@@ -21,6 +21,8 @@ import java.util.List;
 @ESType(indexName = "call_api_logs", shards = 5)
 public class CallApiLog implements ESDocument {
 
+    private static final int MAX_DETAIL_LOGS_IN_MEMORY = 100;
+
     @ESField(type = "keyword") //(name="log_id")
     @Schema(title =  "日志ID", hidden = true)
     private String logId;
@@ -136,8 +138,15 @@ public class CallApiLog implements ESDocument {
     private List<CallApiLogDetail> detailLogs;
 
     public void addDetailLog(CallApiLogDetail detailLog) {
+        if (detailLog == null) {
+            return;
+        }
         if (this.detailLogs == null) {
             this.detailLogs = new ArrayList<>();
+        }
+        if (this.detailLogs.size() >= MAX_DETAIL_LOGS_IN_MEMORY) {
+            // 保留前 90 条和最近 10 条，避免循环/DEBUG 执行导致内存随节点次数增长。
+            this.detailLogs.remove(90);
         }
         this.detailLogs.add(detailLog);
     }

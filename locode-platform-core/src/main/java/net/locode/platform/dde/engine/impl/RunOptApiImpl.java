@@ -72,13 +72,13 @@ public class RunOptApiImpl implements RunOptApi {
             // contains concrete operation outcomes. Keep API successPieces/errorPieces as
             // the existing one-run compatibility counters.
             callApiLog.setNodeCount(optContext.getNodeExecutionCount());
-            callApiLog.setNodeOutcomeCount(runResult.getNodeExecutionCount());
-            callApiLog.setNodeSuccessPieces(runResult.getNodeSuccessCount());
-            callApiLog.setNodeErrorPieces(runResult.getNodeErrorCount());
-            callApiLog.setWarningPieces(runResult.getNodeWarningCount());
-            callApiLog.setNodeSuccessCount(runResult.getSuccessfulNodeCount());
-            callApiLog.setNodeErrorCount(runResult.getFailedNodeCount());
-            callApiLog.setNodeWarningCount(runResult.getWarningNodeCount());
+            callApiLog.setNodeOutcomeCount(optContext.getNodeOutcomeCount());
+            callApiLog.setNodeSuccessPieces(optContext.getNodeSuccessPieces());
+            callApiLog.setNodeErrorPieces(optContext.getNodeErrorPieces());
+            callApiLog.setWarningPieces(optContext.getWarningPieces());
+            callApiLog.setNodeSuccessCount(optContext.getNodeSuccessCount());
+            callApiLog.setNodeErrorCount(optContext.getNodeErrorCount());
+            callApiLog.setNodeWarningCount(optContext.getNodeWarningCount());
             callApiLog.setCancelled(optContext.getCancellationToken().isCancelled());
             callApiLog.setDeadlineExceeded(optContext.isDeadlineExceeded());
             callApiLog.setLimitExceeded(optContext.isLimitExceeded());

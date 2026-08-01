@@ -47,4 +47,18 @@ class CallApiLogObservabilityContractTest {
         Assertions.assertEquals(12, json.getLongValue("outputPieces"));
         Assertions.assertEquals(1, json.getIntValue("retryAttempts"));
     }
+
+    @Test
+    void detailLogsAreBoundedDuringExecution() {
+        CallApiLog log = new CallApiLog();
+        for (int i = 0; i < 150; i++) {
+            CallApiLogDetail detail = new CallApiLogDetail();
+            detail.setOptNodeId("node-" + i);
+            log.addDetailLog(detail);
+        }
+
+        Assertions.assertEquals(100, log.getDetailLogs().size());
+        Assertions.assertEquals("node-0", log.getDetailLogs().get(0).getOptNodeId());
+        Assertions.assertEquals("node-149", log.getDetailLogs().get(99).getOptNodeId());
+    }
 }

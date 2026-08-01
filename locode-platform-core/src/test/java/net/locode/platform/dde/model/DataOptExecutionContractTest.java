@@ -66,4 +66,20 @@ class DataOptExecutionContractTest {
         Assertions.assertEquals(2, context.getNodeExecutionCount());
         Assertions.assertTrue(context.isLimitExceeded());
     }
+
+    @Test
+    void aggregatesNodeCountersWithoutRetainingPerNodeObjects() {
+        DataOptContext context = new DataOptContext(Locale.CHINA);
+
+        context.recordNodeResult(true, 4, 0, 2);
+        context.recordNodeResult(false, 0, 1, 0);
+
+        Assertions.assertEquals(2, context.getNodeOutcomeCount());
+        Assertions.assertEquals(1, context.getNodeSuccessCount());
+        Assertions.assertEquals(1, context.getNodeErrorCount());
+        Assertions.assertEquals(1, context.getNodeWarningCount());
+        Assertions.assertEquals(4, context.getNodeSuccessPieces());
+        Assertions.assertEquals(1, context.getNodeErrorPieces());
+        Assertions.assertEquals(2, context.getWarningPieces());
+    }
 }

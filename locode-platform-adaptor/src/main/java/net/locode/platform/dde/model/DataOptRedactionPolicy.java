@@ -2,6 +2,7 @@ package net.locode.platform.dde.model;
 
 import lombok.Data;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.LinkedHashSet;
 import java.util.Locale;
@@ -11,6 +12,7 @@ import java.util.Set;
 @Data
 public class DataOptRedactionPolicy implements Serializable {
 
+    @Serial
     private static final long serialVersionUID = 1L;
 
     private boolean enabled = true;

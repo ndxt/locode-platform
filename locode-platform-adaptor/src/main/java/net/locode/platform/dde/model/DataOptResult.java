@@ -5,7 +5,6 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
-import com.alibaba.fastjson2.annotation.JSONField;
 import lombok.Getter;
 import lombok.Setter;
 import net.locode.platform.dde.utils.ConstantValue;
@@ -15,8 +14,6 @@ import net.locode.platform.framework.common.ToResponseData;
 
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -52,14 +49,6 @@ public class DataOptResult implements ToResponseData {
     @Setter
     @Getter
     private Object resultObject;
-
-    /** 运行期旁路元信息，不参与普通 ResponseData 序列化。 */
-    @JSONField(serialize = false, deserialize = false)
-    private final Map<String, DatasetDescriptor> datasetDescriptors = new LinkedHashMap<>();
-
-    /** 同一节点循环执行时保留每次 outcome，避免覆盖现有 ResponseData 语义。 */
-    @JSONField(serialize = false, deserialize = false)
-    private final List<NodeOutcome> nodeOutcomes = new ArrayList<>();
 
     /**
      * 默认构造函数
@@ -175,104 +164,6 @@ public class DataOptResult implements ToResponseData {
      */
     public int errorCount(){
         return errorList.size();
-    }
-
-    public void recordDatasetDescriptor(String datasetId, DatasetDescriptor descriptor) {
-        if (datasetId == null || descriptor == null) {
-            return;
-        }
-        DatasetDescriptor stored = descriptor.copy();
-        stored.setDatasetId(datasetId);
-        DatasetDescriptor previous = datasetDescriptors.get(datasetId);
-        stored.setRevision(previous == null ? 1 : previous.getRevision() + 1);
-        datasetDescriptors.put(datasetId, stored);
-    }
-
-    public DatasetDescriptor getDatasetDescriptor(String datasetId) {
-        DatasetDescriptor descriptor = datasetDescriptors.get(datasetId);
-        return descriptor == null ? null : descriptor.copy();
-    }
-
-    public Map<String, DatasetDescriptor> getDatasetDescriptors() {
-        Map<String, DatasetDescriptor> copy = new LinkedHashMap<>();
-        for (Map.Entry<String, DatasetDescriptor> entry : datasetDescriptors.entrySet()) {
-            copy.put(entry.getKey(), entry.getValue().copy());
-        }
-        return Collections.unmodifiableMap(copy);
-    }
-
-    public void removeDatasetDescriptor(String datasetId) {
-        if (datasetId != null) {
-            datasetDescriptors.remove(datasetId);
-        }
-    }
-
-    public void clearDatasetDescriptors() {
-        datasetDescriptors.clear();
-    }
-
-    public void recordNodeOutcome(NodeOutcome outcome) {
-        if (outcome != null) {
-            nodeOutcomes.add(outcome);
-        }
-    }
-
-    public List<NodeOutcome> getNodeOutcomes() {
-        return Collections.unmodifiableList(new ArrayList<>(nodeOutcomes));
-    }
-
-    public NodeOutcome getLastNodeOutcome() {
-        return nodeOutcomes.isEmpty() ? null : nodeOutcomes.get(nodeOutcomes.size() - 1);
-    }
-
-    public long getNodeExecutionCount() {
-        return nodeOutcomes.size();
-    }
-
-    public long getNodeSuccessCount() {
-        return nodeOutcomes.stream()
-            .map(NodeOutcome::getMetrics)
-            .filter(java.util.Objects::nonNull)
-            .mapToLong(NodeExecutionMetrics::getSuccessCount)
-            .sum();
-    }
-
-    /** Number of node executions whose response status was successful. */
-    public long getSuccessfulNodeCount() {
-        return nodeOutcomes.stream()
-            .filter(outcome -> NodeOutcome.STATUS_SUCCESS.equals(outcome.getStatusClass()))
-            .count();
-    }
-
-    /** Number of node executions that ended in a non-success status. */
-    public long getFailedNodeCount() {
-        return nodeOutcomes.stream()
-            .filter(outcome -> !NodeOutcome.STATUS_SUCCESS.equals(outcome.getStatusClass()))
-            .count();
-    }
-
-    public long getNodeErrorCount() {
-        return nodeOutcomes.stream()
-            .map(NodeOutcome::getMetrics)
-            .filter(java.util.Objects::nonNull)
-            .mapToLong(NodeExecutionMetrics::getErrorCount)
-            .sum();
-    }
-
-    public long getNodeWarningCount() {
-        return nodeOutcomes.stream()
-            .map(NodeOutcome::getMetrics)
-            .filter(java.util.Objects::nonNull)
-            .mapToLong(NodeExecutionMetrics::getWarningCount)
-            .sum();
-    }
-
-    public long getWarningNodeCount() {
-        return nodeOutcomes.stream()
-            .map(NodeOutcome::getMetrics)
-            .filter(java.util.Objects::nonNull)
-            .filter(metrics -> metrics.getWarningCount() > 0)
-            .count();
     }
 
     /**

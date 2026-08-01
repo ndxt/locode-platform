@@ -9,6 +9,7 @@ import com.centit.support.file.FileIOOpt;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.dde.model.DataOptRedactionPolicy;
+import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.resource.po.DataDictionary;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -39,7 +40,10 @@ public final class DataSetOptUtil {
     /**
      * 调试字符串采样大小（6KB）
      */
-    private static final int DEBUG_STRING_SAMPLE_SIZE = 6 * 1024;
+    /** DEBUG 序列化前最多遍历的集合元素数，避免先序列化完整大列表。 */
+    private static final int DEBUG_SAMPLE_ITEMS = 64;
+    private static final int DEBUG_SAMPLE_DEPTH = 4;
+    private static final int DEBUG_SAMPLE_STRING_SIZE = 512;
 
     public static final Map<String, ExtendFunc> extendFuncs = new ConcurrentHashMap<>();
 
@@ -286,26 +290,68 @@ public final class DataSetOptUtil {
     }
 
     public static String toDebugString(Object data, DataOptRedactionPolicy redactionPolicy){
-        String jsonStr = SensitiveDataRedactor.toSafeJson(data, redactionPolicy);
-        if(jsonStr.length() <= DEBUG_STRING_MAX_SIZE){
-            return jsonStr;
+        Object sampled = sampleForDebug(data, 0);
+        String jsonStr = SensitiveDataRedactor.toSafeJson(sampled, redactionPolicy);
+        return jsonStr.length() <= DEBUG_STRING_MAX_SIZE
+            ? jsonStr : "DataSet content is to large";
+    }
+
+    private static Object sampleForDebug(Object value, int depth) {
+        if (value == null) {
+            return null;
         }
-        if(data instanceof List<?> list){
-            int s = list.size();
-            if(s<=1) return "DataSet content is to large";
-            s = DEBUG_STRING_SAMPLE_SIZE * s / jsonStr.length();
-            if(s<1) s = 1;
-            s = Math.min(s, list.size());
-            JSONArray jsonArray = new JSONArray(s);
-            for(int i=0;i<s;i++){
-                jsonArray.add(list.get(i));
-            }
-            jsonStr = jsonArray.toJSONString();
-            if(jsonStr.length() <= DEBUG_STRING_MAX_SIZE){
-                return jsonStr;
-            }
+        if (value instanceof FileDataSet) {
+            return "[file data omitted]";
         }
-        return "DataSet content is to large";
+        if (value instanceof byte[] || value instanceof char[]) {
+            return "[binary data omitted]";
+        }
+        if (value instanceof CharSequence sequence) {
+            String text = sequence.toString();
+            return text.length() <= DEBUG_SAMPLE_STRING_SIZE
+                ? text : text.substring(0, DEBUG_SAMPLE_STRING_SIZE) + "...";
+        }
+        if (depth >= DEBUG_SAMPLE_DEPTH) {
+            return "[nested data omitted]";
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> sampled = new LinkedHashMap<>();
+            int count = 0;
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (count++ >= DEBUG_SAMPLE_ITEMS) {
+                    sampled.put("__debug_truncated__", true);
+                    break;
+                }
+                sampled.put(String.valueOf(entry.getKey()),
+                    sampleForDebug(entry.getValue(), depth + 1));
+            }
+            return sampled;
+        }
+        if (value instanceof Collection<?> collection) {
+            List<Object> sampled = new ArrayList<>(Math.min(collection.size(), DEBUG_SAMPLE_ITEMS));
+            int count = 0;
+            for (Object item : collection) {
+                if (count++ >= DEBUG_SAMPLE_ITEMS) {
+                    sampled.add("[debug items truncated]");
+                    break;
+                }
+                sampled.add(sampleForDebug(item, depth + 1));
+            }
+            return sampled;
+        }
+        if (value.getClass().isArray()) {
+            int length = Array.getLength(value);
+            List<Object> sampled = new ArrayList<>(Math.min(length, DEBUG_SAMPLE_ITEMS));
+            int limit = Math.min(length, DEBUG_SAMPLE_ITEMS);
+            for (int i = 0; i < limit; i++) {
+                sampled.add(sampleForDebug(Array.get(value, i), depth + 1));
+            }
+            if (length > limit) {
+                sampled.add("[debug items truncated]");
+            }
+            return sampled;
+        }
+        return value;
     }
 
     public static int compareTwoRow(Map<String, Object> data1, Map<String, Object> data2, List<String> fields, boolean nullAsFirst) {

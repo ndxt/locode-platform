@@ -3,12 +3,14 @@ package net.locode.platform.dde.model;
 import com.alibaba.fastjson2.JSONObject;
 import lombok.Data;
 
+import java.io.Serial;
 import java.io.Serializable;
 
 /** 一次 DDE 执行的资源限制。负数表示保持旧行为的“不设该项上限”。 */
 @Data
 public class DataOptExecutionLimits implements Serializable {
 
+    @Serial
     private static final long serialVersionUID = 1L;
     public static final long UNLIMITED = -1L;
 

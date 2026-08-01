@@ -2,7 +2,9 @@
 
 > 日期：2026-08-01
 > 范围：`BizModel`、`DataOptResult`、`DataOptContext`、`OptNode`、`DataOptStep`、`BizOptFlowImpl`、日志和资源访问
-> 结论：**当前契约可以支持有界、物化、项目自持久化的首期增强；本轮已补上旁路 descriptor、节点 outcome、执行限额/取消、节点级 copy-on-write、日志脱敏和 checkpoint/ack 校验基础，但不能直接支持无限流式、可恢复增量执行和严格安全审计场景。**
+> 结论：**当前契约可以支持有界、物化、项目自持久化的首期增强；P0 曾补入旁路 descriptor、节点 outcome、执行限额/取消、节点级原子发布、日志脱敏和 checkpoint/ack 校验基础，但经性能复核后，运行期 descriptor/outcome/checkpoint 预留和通用快照不再进入热路径。**
+>
+> 精简实施以《P0 运行时精简与性能优先实施方案》为准：执行过程中禁止通用 Copy-on-Write，并禁止为 metrics、descriptor 或未启用的字节限额进行无必要 JSON 序列化。
 
 > 本文前半部分保留“实现前事实分析”，第 10 节记录本轮落地结果；“协议基础已实现”不等于增量消费器、日志可靠投递或外部副作用回滚已经交付。
 

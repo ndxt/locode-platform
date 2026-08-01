@@ -9,8 +9,6 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.Map;
 
 class BizModelExecutionContractTest {
@@ -108,118 +106,13 @@ class BizModelExecutionContractTest {
     }
 
     @Test
-    void copyOnWriteDiscardsInPlaceChangesWhenRolledBack() {
-        BizModel bizModel = new BizModel();
-        Map<String, Object> row = new HashMap<>();
-        row.put("status", "old");
-        List<Map<String, Object>> rows = new ArrayList<>();
-        rows.add(row);
-        bizModel.putDataSet("input", rows);
-
-        bizModel.beginCopyOnWrite();
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> workingRows = (List<Map<String, Object>>) bizModel.getDataSet("input");
-        workingRows.get(0).put("status", "new");
-        bizModel.rollbackCopyOnWrite();
-
-        Assertions.assertEquals("old", rows.get(0).get("status"));
-        Assertions.assertEquals("old",
-            ((List<Map<String, Object>>) bizModel.getDataSet("input")).get(0).get("status"));
-    }
-
-    @Test
-    void copyOnWritePublishesChangesOnlyAfterCommit() {
-        BizModel bizModel = new BizModel();
-        Map<String, Object> row = new HashMap<>();
-        row.put("status", "old");
-        bizModel.putDataSet("input", new ArrayList<>(List.of(row)));
-
-        bizModel.beginCopyOnWrite();
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> workingRows = (List<Map<String, Object>>) bizModel.getDataSet("input");
-        workingRows.get(0).put("status", "new");
-        bizModel.commitCopyOnWrite();
-
-        Assertions.assertEquals("new",
-            ((List<Map<String, Object>>) bizModel.getDataSet("input")).get(0).get("status"));
-    }
-
-    @Test
-    void descriptorIsSideChannelAndDoesNotWrapTheDataset() {
+    void datasetAccessDoesNotCloneOrWrapTheDataset() {
         BizModel bizModel = new BizModel();
         List<Map<String, Object>> rows = List.of(Map.of("id", 1));
-        DatasetDescriptor descriptor = DatasetDescriptor.forDataset("input", rows);
-        descriptor.setDeclaredShape(DatasetDescriptor.SHAPE_LIST);
 
         bizModel.putDataSet("input", rows);
-        bizModel.recordDatasetDescriptor("input", descriptor);
 
         Assertions.assertSame(rows, bizModel.getDataSet("input"));
-        Assertions.assertEquals(DatasetDescriptor.SHAPE_LIST,
-            bizModel.getDatasetDescriptor("input").getDeclaredShape());
-        Assertions.assertEquals(1,
-            bizModel.getDatasetDescriptor("input").getRowCount());
-    }
-
-    @Test
-    void directBizDataMutationIsAlsoIsolatedUntilCommit() {
-        BizModel bizModel = new BizModel();
-        Map<String, Object> row = new HashMap<>();
-        row.put("status", "old");
-        bizModel.putDataSet("input", new ArrayList<>(List.of(row)));
-
-        bizModel.beginCopyOnWrite();
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> workingRows = (List<Map<String, Object>>) bizModel.getBizData().get("input");
-        workingRows.get(0).put("status", "new");
-        bizModel.rollbackCopyOnWrite();
-
-        Assertions.assertEquals("old", row.get("status"));
-    }
-
-    @Test
-    void committedDatasetRemovalAlsoRemovesItsDescriptor() {
-        BizModel bizModel = new BizModel();
-        bizModel.putDataSet("input", List.of(Map.of("id", 1)));
-        bizModel.recordDatasetDescriptor("input", DatasetDescriptor.forDataset("input", bizModel.getDataSet("input")));
-
-        bizModel.beginCopyOnWrite();
-        bizModel.removeDataSet("input");
-        bizModel.commitCopyOnWrite();
-
-        Assertions.assertNull(bizModel.getDataSet("input"));
-        Assertions.assertNull(bizModel.getDatasetDescriptor("input"));
-    }
-
-    @Test
-    void aggregatesNodeExecutionCountsSeparatelyFromResponsePieceCounts() {
-        DataOptResult result = new DataOptResult();
-        NodeExecutionMetrics successMetrics = new NodeExecutionMetrics();
-        successMetrics.setSuccessCount(4);
-        successMetrics.setWarningCount(2);
-        NodeOutcome success = new NodeOutcome();
-        success.setStatusClass(NodeOutcome.STATUS_SUCCESS);
-        success.setMetrics(successMetrics);
-        result.recordNodeOutcome(success);
-
-        NodeOutcome failure = new NodeOutcome();
-        failure.setStatusClass(NodeOutcome.STATUS_SYSTEM_ERROR);
-        failure.setMetrics(new NodeExecutionMetrics());
-        result.recordNodeOutcome(failure);
-
-        Assertions.assertEquals(2, result.getNodeExecutionCount());
-        Assertions.assertEquals(1, result.getSuccessfulNodeCount());
-        Assertions.assertEquals(1, result.getFailedNodeCount());
-        Assertions.assertEquals(4, result.getNodeSuccessCount());
-        Assertions.assertEquals(2, result.getNodeWarningCount());
-        Assertions.assertEquals(1, result.getWarningNodeCount());
-    }
-
-    @Test
-    void redactionPolicyCanBeExtendedByDatasetDescriptorFields() {
-        DataOptRedactionPolicy policy = new DataOptRedactionPolicy();
-        policy.addSensitiveFieldName("customerName");
-        Assertions.assertTrue(policy.isSensitiveField("customerName"));
-        Assertions.assertTrue(policy.copy().isSensitiveField("customerName"));
+        Assertions.assertSame(rows, bizModel.getBizData().get("input"));
     }
 }

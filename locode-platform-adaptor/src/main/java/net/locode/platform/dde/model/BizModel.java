@@ -1,7 +1,5 @@
 package net.locode.platform.dde.model;
 
-import com.alibaba.fastjson2.JSONArray;
-import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.ReflectionOpt;
@@ -15,12 +13,8 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * 业务模型类
@@ -51,11 +45,6 @@ public class BizModel {
     @Getter
     private final DataOptResult optResult;
 
-    /** 当前节点的 copy-on-write 工作区；未开启时保持旧的 bizData Map 行为。 */
-    private Map<String, Object> copyOnWriteData;
-    private Set<String> copyOnWriteClonedKeys;
-    private boolean copyOnWriteActive;
-
     /**
      * 构造函数
      */
@@ -65,7 +54,7 @@ public class BizModel {
     }
 
     public Map<String, Object> getBizData() {
-        return copyOnWriteActive ? copyOnWriteData : bizData;
+        return bizData;
     }
 
     /**
@@ -89,27 +78,12 @@ public class BizModel {
      * @param relationPath 关联路径
      */
     public void removeDataSet(String relationPath) {
-        if (copyOnWriteActive) {
-            if (copyOnWriteData != null) {
-                copyOnWriteData.remove(relationPath);
-            }
-            return;
-        }
         if (bizData != null) {
             bizData.remove(relationPath);
         }
-        optResult.removeDatasetDescriptor(relationPath);
     }
 
     public void putDataSet(String relationPath, Object data) {
-        if (copyOnWriteActive) {
-            if (copyOnWriteData == null) {
-                copyOnWriteData = new LinkedHashMap<>();
-            }
-            copyOnWriteData.put(relationPath, data);
-            copyOnWriteClonedKeys.add(relationPath);
-            return;
-        }
         if (this.bizData == null) {
             this.bizData = new HashMap<>(6);
         }
@@ -175,142 +149,9 @@ public class BizModel {
      * 清空业务数据
      */
     public void clearBizData(){
-        if (copyOnWriteActive) {
-            if (copyOnWriteData != null) {
-                copyOnWriteData.clear();
-            }
-            return;
-        }
         if(this.bizData != null) {
             this.bizData.clear();
         }
-        optResult.clearDatasetDescriptors();
-    }
-
-    public void beginCopyOnWrite() {
-        // Clone all mutable dataset values up front. Operations are allowed to obtain
-        // getBizData() directly, so lazy cloning alone would leave an escape hatch that
-        // could mutate the published map before commit.
-        copyOnWriteData = new LinkedHashMap<>();
-        if (bizData != null) {
-            for (Map.Entry<String, Object> entry : bizData.entrySet()) {
-                copyOnWriteData.put(entry.getKey(), copyOnWriteValue(entry.getValue()));
-            }
-        }
-        copyOnWriteClonedKeys = copyOnWriteData.keySet().isEmpty()
-            ? new HashSet<>() : new HashSet<>(copyOnWriteData.keySet());
-        copyOnWriteActive = true;
-    }
-
-    public void commitCopyOnWrite() {
-        if (!copyOnWriteActive) {
-            return;
-        }
-        bizData = copyOnWriteData;
-        // A committed delete must not leave a descriptor for a dataset that no longer
-        // exists. Descriptor publication remains side-channel and atomic with the data.
-        for (String datasetId : new java.util.ArrayList<>(optResult.getDatasetDescriptors().keySet())) {
-            if (bizData == null || !bizData.containsKey(datasetId)) {
-                optResult.removeDatasetDescriptor(datasetId);
-            }
-        }
-        copyOnWriteData = null;
-        copyOnWriteClonedKeys = null;
-        copyOnWriteActive = false;
-    }
-
-    public void rollbackCopyOnWrite() {
-        copyOnWriteData = null;
-        copyOnWriteClonedKeys = null;
-        copyOnWriteActive = false;
-    }
-
-    public boolean isCopyOnWriteActive() {
-        return copyOnWriteActive;
-    }
-
-    public void recordDatasetDescriptor(String datasetId, DatasetDescriptor descriptor) {
-        if (copyOnWriteActive) {
-            return;
-        }
-        optResult.recordDatasetDescriptor(datasetId, descriptor);
-    }
-
-    public DatasetDescriptor getDatasetDescriptor(String datasetId) {
-        return optResult.getDatasetDescriptor(datasetId);
-    }
-
-    private Object getCopyOnWriteDataSet(String dataSetName) {
-        if (copyOnWriteData == null || !copyOnWriteData.containsKey(dataSetName)) {
-            return null;
-        }
-        if (!copyOnWriteClonedKeys.contains(dataSetName)) {
-            copyOnWriteData.put(dataSetName, copyOnWriteValue(copyOnWriteData.get(dataSetName)));
-            copyOnWriteClonedKeys.add(dataSetName);
-        }
-        return copyOnWriteData.get(dataSetName);
-    }
-
-    private static Object copyOnWriteValue(Object value) {
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof FileDataSet fileDataSet) {
-            FileDataSet copy = new FileDataSet();
-            copy.setData((Map<String, Object>) copyOnWriteValue(fileDataSet.getData()));
-            return copy;
-        }
-        if (value instanceof JSONObject jsonObject) {
-            JSONObject copy = new JSONObject();
-            for (Map.Entry<String, Object> entry : jsonObject.entrySet()) {
-                copy.put(entry.getKey(), copyOnWriteValue(entry.getValue()));
-            }
-            return copy;
-        }
-        if (value instanceof JSONArray jsonArray) {
-            JSONArray copy = new JSONArray(jsonArray.size());
-            for (Object item : jsonArray) {
-                copy.add(copyOnWriteValue(item));
-            }
-            return copy;
-        }
-        if (value instanceof Map<?, ?> map) {
-            Map<Object, Object> copy = new LinkedHashMap<>();
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                copy.put(entry.getKey(), copyOnWriteValue(entry.getValue()));
-            }
-            return copy;
-        }
-        if (value instanceof List<?> list) {
-            List<Object> copy = new java.util.ArrayList<>(list.size());
-            for (Object item : list) {
-                copy.add(copyOnWriteValue(item));
-            }
-            return copy;
-        }
-        if (value instanceof Set<?> set) {
-            Set<Object> copy = new java.util.LinkedHashSet<>();
-            for (Object item : set) {
-                copy.add(copyOnWriteValue(item));
-            }
-            return copy;
-        }
-        if (value instanceof byte[] bytes) {
-            return bytes.clone();
-        }
-        if (value instanceof char[] chars) {
-            return chars.clone();
-        }
-        if (value.getClass().isArray()) {
-            int length = java.lang.reflect.Array.getLength(value);
-            Object copy = java.lang.reflect.Array.newInstance(value.getClass().getComponentType(), length);
-            for (int i = 0; i < length; i++) {
-                java.lang.reflect.Array.set(copy, i,
-                    copyOnWriteValue(java.lang.reflect.Array.get(value, i)));
-            }
-            return copy;
-        }
-        return value;
     }
 
     @JSONField(deserialize = false, serialize = false)
@@ -337,9 +178,6 @@ public class BizModel {
             return getStackData(dataSetName);
         }
 
-        if(this.bizData == null) {
-            return copyOnWriteActive ? getCopyOnWriteDataSet(dataSetName) : null;
-        }
-        return copyOnWriteActive ? getCopyOnWriteDataSet(dataSetName) : this.bizData.get(dataSetName);
+        return this.bizData == null ? null : this.bizData.get(dataSetName);
     }
 }

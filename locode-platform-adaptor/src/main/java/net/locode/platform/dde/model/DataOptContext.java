@@ -28,6 +28,14 @@ import java.util.UUID;
 public class DataOptContext {
     public static final String TRANSACTION_POLICY_COMMIT_PARTIAL = "commitPartial";
     public static final String TRANSACTION_POLICY_ROLLBACK_ON_ERROR = "rollbackOnError";
+    public static final String STATUS_SUCCESS = "success";
+    public static final String STATUS_BUSINESS_REJECTED = "business-rejected";
+    public static final String STATUS_CONFIG_ERROR = "config-error";
+    public static final String STATUS_RESOURCE_ERROR = "resource-error";
+    public static final String STATUS_SYSTEM_ERROR = "system-error";
+    public static final String STATUS_CANCELLED = "cancelled";
+    public static final String STATUS_DEADLINE_EXCEEDED = "deadline-exceeded";
+    public static final String STATUS_LIMIT_EXCEEDED = "limit-exceeded";
     private String runType;
     private Boolean exitWhenError;
     private String transactionErrorPolicy;
@@ -45,6 +53,13 @@ public class DataOptContext {
     private DataOptCancellationToken cancellationToken;
     private DataOptRedactionPolicy redactionPolicy;
     private long nodeExecutionCount;
+    private long nodeOutcomeCount;
+    private long nodeSuccessCount;
+    private long nodeErrorCount;
+    private long nodeWarningCount;
+    private long nodeSuccessPieces;
+    private long nodeErrorPieces;
+    private long warningPieces;
     private int currentNodeRetryAttempts;
     private boolean limitExceeded;
     /**
@@ -67,9 +82,7 @@ public class DataOptContext {
         executionLimits = DataOptExecutionLimits.defaults();
         cancellationToken = new DataOptCancellationToken();
         redactionPolicy = new DataOptRedactionPolicy();
-        nodeExecutionCount = 0;
-        currentNodeRetryAttempts = 0;
-        limitExceeded = false;
+        resetExecutionStatistics();
     }
 
     public String getLogId() {
@@ -133,6 +146,35 @@ public class DataOptContext {
         nodeExecutionCount++;
         checkNodeExecutionLimit(nodeExecutionCount);
         return nodeExecutionCount;
+    }
+
+    public void resetExecutionStatistics() {
+        nodeExecutionCount = 0;
+        nodeOutcomeCount = 0;
+        nodeSuccessCount = 0;
+        nodeErrorCount = 0;
+        nodeWarningCount = 0;
+        nodeSuccessPieces = 0;
+        nodeErrorPieces = 0;
+        warningPieces = 0;
+        currentNodeRetryAttempts = 0;
+        limitExceeded = false;
+    }
+
+    public void recordNodeResult(boolean success, long successPieces,
+                                 long errorPieces, long nodeWarningPieces) {
+        nodeOutcomeCount++;
+        if (success) {
+            nodeSuccessCount++;
+        } else {
+            nodeErrorCount++;
+        }
+        if (nodeWarningPieces > 0) {
+            nodeWarningCount++;
+        }
+        nodeSuccessPieces += Math.max(0, successPieces);
+        nodeErrorPieces += Math.max(0, errorPieces);
+        warningPieces += Math.max(0, nodeWarningPieces);
     }
 
     public String getTransactionErrorPolicy() {
