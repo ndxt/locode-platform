@@ -86,6 +86,9 @@ schemaCompare  schemaInspect + compare
 
 ## 4. 阶段 0：建立可复核基线
 
+阶段 0 的数据模型和执行契约适配性结论见《阶段 0：数据模型与执行契约适配性分析》：
+现有 `BizModel`/`ResponseData` 分离可以继续作为外部兼容契约，但旁路 descriptor、NodeOutcome、执行限额/取消、原子发布和日志脱敏仍是后续增强的必要适配项；当前阶段不应把 manifest 通过误解为这些能力已经完成。
+
 ### 4.1 算子 manifest
 
 新增一个生成/校验脚本（建议放在 `document/dde/improve` 或后端构建脚本中），从以下来源提取集合：
@@ -98,9 +101,21 @@ schemaCompare  schemaInspect + compare
 
 输出版本化 manifest，逐项标记 `concrete/control/backend/gateway/fixture/prompt`，让“85/82/86”不再依靠人工记忆。
 
+已提供可重复执行的脚本和 npm 命令：
+
+```bash
+cd locode-www
+pnpm dde:operators:manifest   # 根据当前源码重写 manifest
+pnpm dde:operators:check      # 发现源码与已提交 manifest 漂移时以非零退出
+```
+
+生成文件为 `document/dde/improve/dde-operator-manifest.json`，实现位于
+`locode-www/scripts/check-dde-operator-manifest.mjs`。脚本不写生成时间和机器绝对路径，控制节点与 Gateway 别名（`end→results`、`loop-*→cycle/finishCycle/jumpCycle`）会被显式记录。
+
 ### 4.2 核心契约测试
 
-在 `locode-platform-core/src/test/java/net/locode/platform/dde/engine/impl` 增加/整理以下测试组：
+在 `locode-platform-core/src/test/java/net/locode/platform/dde/model` 和
+`locode-platform-core/src/test/java/net/locode/platform/dde/engine/impl` 增加/整理以下测试组：
 
 - 数据集与状态分离：节点数据集不被 `ResponseData` 字段替代；
 - `__last_return`、`__last_error`、无错误时的成功响应和 branch expression；
