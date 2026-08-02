@@ -1,7 +1,7 @@
 # DDE 算子现状、执行约束与能力盘点（第一步）
 
-> 状态：代码事实盘点稿，未修改运行时代码
-> 日期：2026-08-01
+> 状态：代码事实盘点与设计约束稿，已完成 adaptor/core 首轮边界清理
+> 日期：2026-08-02
 > 目的：为数据治理能力设计建立可复核的 DDE 基线，不接受“85 个算子”作为未经核实的前提。
 
 ## 1. 结论先行
@@ -56,9 +56,74 @@ PromptDescriptors   = 86     // 当前 AI 提示模板键数
 
 若产品仍要对外宣称“85”，必须先给出版本化的 `operator-manifest.json`，并明确是否包含控制类型、是否包含已注册但未进入 AI 模板的工作流节点。
 
-## 3. 运行时数据模型和执行契约
+## 3. `locode-platform-adaptor` 与 `locode-platform-core` 职责边界
 
-### 3.1 两个存储面：业务数据集与调用栈
+### 3.1 强制设计原则
+
+`locode-platform-adaptor` 是面向第三方算子开发者的最小扩展 SDK，不是 DDE
+运行时实现库。其 DDE 核心只有两个入口：
+
+- `BizOperation` 定义算子执行契约；
+- `BizOptFlow.registerOperation(...)` 向核心引擎注册第三方算子。
+
+adaptor 中其余 DDE 类必须是上述两个入口的公开方法签名类型，或这些类为完成第三方
+算子交互必须暴露的最小传递依赖。统一限额检查、取消和输出发布等会直接影响第三方算子
+正确性的轻量契约方法可以保留，但不得在 adaptor 中实现流程调度、数据处理、脱敏、日志
+持久化、资源访问或具体业务算法。
+
+`locode-platform-core` 是 DDE 的唯一核心实现库，承担流程执行、算子实现、数据/文件/资源算法、
+安全脱敏、调试采样、日志和持久化。模块依赖方向固定为：
+
+```text
+third-party operator ──> locode-platform-adaptor <── locode-platform-core
+```
+
+adaptor 不得依赖 core，core 也不得通过反射、全局旁路状态或复制业务数据来规避该依赖方向。
+
+### 3.2 adaptor 新增代码的准入规则
+
+新类或新方法进入 adaptor 前必须同时满足：
+
+1. 第三方算子仅依赖 adaptor 即可编译，且该类型/方法是实现 `BizOperation` 或调用
+   `registerOperation` 所必需；
+2. 它表达稳定的输入、输出、上下文或执行约束，而不是平台内部实现细节；
+3. 没有可迁移到 core 的纯算法、调试格式化、序列化、资源访问或持久化逻辑；
+4. 没有与 core 工具类重复的实现；通用算法只保留一份，默认放入 core；
+5. 公开契约的删改需同时评估第三方二进制兼容性；不能仅为减少行数破坏必要契约。
+
+代码评审时应先问“第三方算子不获得这个类是否仍能正确实现和注册”。如果答案是能，代码
+应放入 core。
+
+### 3.3 首轮重复/迁移审计结果
+
+| 原 adaptor 内容 | 判定 | 处理 |
+| --- | --- | --- |
+| `BizOptFlow.run(...)` | 流程执行能力，不是算子注册契约 | 迁入 core 的 `BizOptFlowExecutor`；`BizOptFlow` 只保留 `registerOperation` |
+| `IOptApiInfo.attainDataOptStep()` | 暴露了核心调度模型 | 迁入 core 的 `ExecutableOptApiInfo` |
+| `DataOptStep` / `LinkEdge` | 图解析和调度算法 | 迁入 core，包名保持不变 |
+| `DataOptContext.countRows(...)` | 与 `DataSetOptUtil.fetchDataSize(...)` 重复，且对 `byte[]`/`char[]` 语义不一致 | 删除重复实现，统一由 core 的 `fetchDataSize` 计数；二进制和字符数组按一个值处理 |
+| `SensitiveDataRedactor` | 脱敏算法和日志安全实现 | 迁入 core 的 `dde/utils` |
+| `DataOptContext.toDebugString()` / `FileDataSet.toDebugString()` | 调试采样与序列化实现，且与 `DataSetOptUtil` 职责重叠 | 删除 adaptor 实现，统一由 core 有界采样并脱敏 |
+| `CallApiLogDetails` | ES 日志持久化模型，无扩展契约依赖 | 迁入 core |
+
+首轮清理后，adaptor 的 DDE 源文件从 18 个降为 14 个，源码从 2201 行降为 1719 行。
+这是物理归属调整，不改变算子名、节点数据集、`ResponseData` 或流程运行语义。
+
+### 3.4 当前保留项和后续候选
+
+| adaptor 保留内容 | 保留原因 | 后续判断 |
+| --- | --- | --- |
+| `BizModel` / `OptNode` / `DataOptContext` | `BizOperation.runOpt(...)` 的直接入参 | 保留稳定契约，不把 core 实现类塞入这些模型 |
+| `DataOptExecutionLimits` / `DataOptCancellationToken` / `DataOptRedactionPolicy` | 第三方算子必须遵守的限额、取消和敏感字段契约 | 保留轻量数据/契约，具体脱敏算法在 core |
+| `IOptApiInfo` | `DataOptContext` 向算子暴露租户、应用和 API 元数据 | 只保留元数据契约，不再暴露调度模型 |
+| `DataOptResult` | `BizModel` 的 `__last_return/__last_error` 契约依赖 | 在不破坏状态语义前保留 |
+| `FileDataSet` | `BizModel` 对文件数据集有显式契约，第三方文件算子也需要统一封装 | 保留数据封装，调试和文件处理算法放 core |
+| `CallApiLog` / `CallApiLogDetail` | `DataOptContext` 当前直接持有，立即迁移会破坏第三方二进制兼容 | 后续只能在已评审的最小观测契约下迁移，不得引入 ThreadLocal 旁路、全量快照或无界记录 |
+| `ConstantValue` | 数据集、调用栈、文件和控制节点的共享协议值 | 新常量只有在第三方契约中使用时才能加入 |
+
+## 4. 运行时数据模型和执行契约
+
+### 4.1 两个存储面：业务数据集与调用栈
 
 `BizModel` 有两个相互独立的容器：
 
@@ -76,7 +141,7 @@ PromptDescriptors   = 86     // 当前 AI 提示模板键数
 
 因此不能把 `__last_error` 当作“当前节点的业务数据集”；它始终是响应状态视图。
 
-### 3.2 节点响应和错误累计
+### 4.2 节点响应和错误累计
 
 每个普通节点的 `runOpt` 返回 `ResponseData`。引擎执行完成后调用：
 
@@ -93,7 +158,7 @@ bizModel.getOptResult().setStepResponse(nodeId, responseData);
 
 常用成功响应由 `BizOptUtil.createResponseSuccessData(n)` 创建，数据通常形如 `{"success":n,"error":0}`。部分节点直接使用 `ResponseData.makeResponseData` 或自定义字段，不能假设所有响应都有完全一致的字段集合。
 
-### 3.3 返回节点和返回类型
+### 4.3 返回节点和返回类型
 
 `results` 节点读取 `resultType`：
 
@@ -109,7 +174,7 @@ bizModel.getOptResult().setStepResponse(nodeId, responseData);
 
 这解释了为什么新算子不应擅自包装一个统一 `data/errors/summary` envelope：返回节点、已有分页类型和 `DataOptResult` 已经共同构成现有协议。
 
-### 3.4 表达式和参数转换
+### 4.4 表达式和参数转换
 
 `OptNodeParamUtil` 支持 `raw`、`template`、`variable`、`variable-template`、`json-string`、`json-string-template`、`list-as-map`、`fileId` 等类型。表达式由 `VariableFormula` 计算，使用 `BizModelJSONTransform`：
 
@@ -120,9 +185,9 @@ bizModel.getOptResult().setStepResponse(nodeId, responseData);
 
 这套机制支持高组合度，但也意味着表达式是现有 DDE 的核心 API。新算子必须复用它，不应另造一套规则语言，除非有明确的安全沙箱和版本策略。
 
-## 4. 执行、异常、事务和重试
+## 5. 执行、异常、事务和重试
 
-### 4.1 普通节点生命周期
+### 5.1 普通节点生命周期
 
 `BizOptFlowImpl.runOneStepOpt` 的顺序是：取节点 → 找注册操作 → 根据节点重试参数调用 `runOpt` → 可选写 debug 明细 → `setStepResponse` → 推进后继节点。
 
@@ -131,11 +196,11 @@ bizModel.getOptResult().setStepResponse(nodeId, responseData);
 - `exitWhenError` 默认 `true`，出现累计错误后会把结果类型设为状态并抛异常终止；
 - `exitWhenError=false` 才允许错误节点后继续执行，最终由 `DataOptResult` 保留多条错误。
 
-### 4.2 重试
+### 5.2 重试
 
 节点可有 `retryCount`、`retryInterval`、`retryBackoff`、`retrySafe`。只有 `IOException` 或其直接 cause 被视为可重试；如果当前线程已经持有数据源资源，重试会停止，以避免重复副作用。未声明 `retrySafe` 时，`retryCount` 被忽略。写数据库、发送消息、文件/HTTP 变更类算子默认不能假定可安全重试。
 
-### 4.3 事务
+### 5.3 事务
 
 `BizOptFlowImpl.run` 为一次 API 调用建立 `TransactionScope`：
 
@@ -147,9 +212,9 @@ bizModel.getOptResult().setStepResponse(nodeId, responseData);
 
 因此“逐行错误继续”与“流程事务回滚”是两个维度；新批处理节点必须分别定义行策略和事务策略，不能把 `success/error` 计数当作事务保证。
 
-## 5. 日志与可观测性规则
+## 6. 日志与可观测性规则
 
-### 5.1 API 主日志
+### 6.1 API 主日志
 
 `RunOptApiImpl` 在调用开始创建 `CallApiLog`，记录 API、应用、租户、请求 IP、执行人员和请求参数/请求体。结束时：
 
@@ -160,7 +225,7 @@ bizModel.getOptResult().setStepResponse(nodeId, responseData);
 
 请求体和请求参数当前按字符串放入主日志，没有统一按字段脱敏。
 
-### 5.2 节点明细日志
+### 6.2 节点明细日志
 
 日志级别常量：`ERROR=1`、`INFO=3`、`DEBUG=7`。节点只有在 API 为 DEBUG，或 API 为 INFO 且节点级别为 DEBUG 时写明细。明细包括节点 ID、类型/名称、步号、开始结束时间、成功条数、失败条数和 `logInfo`。
 
@@ -174,17 +239,17 @@ bizModel.getOptResult().setStepResponse(nodeId, responseData);
 
 `toDebugString` 最多约 10KB；列表过大时只取前部样本。它没有字段级敏感信息识别，且 SQL debug 日志可能包含参数值。`desensitize` 只能改变节点数据，不能清除之前已经写入请求日志或其它数据集别名中的原值。
 
-### 5.3 异步持久化和丢失语义
+### 6.3 异步持久化和丢失语义
 
 `CallApiLogManagerImpl` 使用容量 1000 的队列、单守护线程、每 5 秒批量写入（每批最多 30 条）。队列满时直接舍弃日志并记录 warning。日志不是业务事务的一部分；新增治理能力不能依赖日志一定存在来保存质量结果、血缘或审计事实。
 
-## 6. 资源、租户和数据权限
+## 7. 资源、租户和数据权限
 
-### 6.1 上下文租户
+### 7.1 上下文租户
 
 `DataOptContext.fetchTopUnit()` 从 API 信息获取租户；`BizModel.fetchTopUnit()` 从 `__api_info` 获取。文件加载、系统用户/机构、字典、工作日、日志等节点均使用上下文租户。节点参数不能安全地覆盖 `topUnit`。
 
-### 6.2 元数据查询/更新与 SQL
+### 7.2 元数据查询/更新与 SQL
 
 - `query` 使用 `MetaObjectService`、`MetaDataCache` 和 `DataScopePowerManager`；当前用户有数据范围时会把过滤条件拼入查询；支持字典映射和一个旧的 `desensitize` 开关。
 - `update` 使用元数据表关系和 `DataScopePowerManager.checkObject`；支持 `new/update/delete/merge/softDelete/updateWithVersion`、级联和字段类型转换；当前实现对数组逐项写入但循环内反复 `putDataSet`，最终只保留最后一项；`JSONObject.from(null)` 也需要单独处理。
@@ -194,11 +259,11 @@ bizModel.getOptResult().setStepResponse(nodeId, responseData);
 
 ES、Redis、HTTP、FTP 等资源节点主要依靠 `MetaDataCache` 取得资源和连接池/客户端；不应假设它们自动获得元数据 SQL 的数据范围过滤。
 
-## 7. 82 个具体算子逐项盘点
+## 8. 82 个具体算子逐项盘点
 
 下表关注“实现事实”，而不是产品宣传名称。`状态` 指 `ResponseData` 计数/错误，`数据` 指 `BizModel` 中供后续节点引用的值。
 
-### 7.1 数据与服务（11）
+### 8.1 数据与服务（11）
 
 | 类型 | 实现能力和关键参数 | 数据集输出 | 副作用/约束 | 数据治理复用 |
 | --- | --- | --- | --- | --- |
@@ -214,7 +279,7 @@ ES、Redis、HTTP、FTP 等资源节点主要依靠 `MetaDataCache` 取得资源
 | `redisRead` | 按资源 ID 和 key 读取 JSON 字符串并解析 | 解析后的对象；缺失时响应错误 | Redis 连接；无 TTL/版本语义 | 缓存、分布式锁/短期检查点（需项目自己设计） |
 | `redisWrite` | key/value JSON 写入，秒/分/时/日 TTL | 无业务数据 | 直接写 Redis；无幂等/版本冲突协议 | 临时缓存，不替代治理业务持久化 |
 
-### 7.2 逻辑与集合（23）
+### 8.2 逻辑与集合（23）
 
 | 类型 | 实现能力和关键参数 | 数据集输出/修改 | 主要边界 | 数据治理复用 |
 | --- | --- | --- | --- | --- |
@@ -242,7 +307,7 @@ ES、Redis、HTTP、FTP 等资源节点主要依靠 `MetaDataCache` 取得资源
 | `signature` | SM2_WITH_SM3 数据/文件签名或验签，raw/base64/hex | 签名字符串/字节或 boolean | 私钥/公钥以 password 参数传入 | 接口完整性、交换确认 |
 | `htmlParse` | jsoup CSS selector 从字符串/文件抽取字段；可给出下一页 URL | 记录列表或原 HTML；另写 `{nodeId}__nextPage` | HTML 全量读内存；选择器和页面循环由流程负责 | 外部目录/标准采集的接入前置 |
 
-### 7.3 文件与交换（22）
+### 8.3 文件与交换（22）
 
 | 类型 | 实现能力和输出 | 副作用/边界 | 数据治理用途 |
 | --- | --- | --- | --- |
@@ -271,7 +336,7 @@ ES、Redis、HTTP、FTP 等资源节点主要依靠 `MetaDataCache` 取得资源
 
 文件参数统一由 `OptNodeParamUtil.getFileParam` 解析：支持文件对象、文件 ID、应用文件路径等形式，并从上下文租户或应用资源取文件。文件数据不应直接放入普通 `bizData` 的深层大对象后再多次复制。
 
-### 7.4 系统与平台数据（15）
+### 8.4 系统与平台数据（15）
 
 | 类型 | 实现能力 | 关键约束/治理用途 |
 | --- | --- | --- |
@@ -291,7 +356,7 @@ ES、Redis、HTTP、FTP 等资源节点主要依靠 `MetaDataCache` 取得资源
 | `sessionData` | 登录、登出、踢会话、修改会话数据 | 安全副作用，治理流程一般不应调用 |
 | `workCalendar` | 工作日判断、区间计算、工作期限、节假日列表 | 整改 SLA/定时任务可复用 |
 
-### 7.5 工作流（11）
+### 8.5 工作流（11）
 
 | 类型 | 实现能力 | 关键约束/治理用途 |
 | --- | --- | --- |
@@ -309,7 +374,7 @@ ES、Redis、HTTP、FTP 等资源节点主要依靠 `MetaDataCache` 取得资源
 
 工作流节点已经能承担“发现 → 问题台账 → 整改 → 审核”的业务流程，不需要新增 `qualityIssue`、`assetLifecycle` 等领域算子。
 
-## 8. 控制类型（7）
+## 9. 控制类型（7）
 
 | 类型 | 引擎实现 | 影响 |
 | --- | --- | --- |
@@ -321,10 +386,11 @@ ES、Redis、HTTP、FTP 等资源节点主要依靠 `MetaDataCache` 取得资源
 | `finishCycle` | 标记循环体结束 | 只改变循环控制 |
 | `callModule` | 调用子 API，隔离请求参数栈，传递部分会话/请求上下文 | 子 API 结果作为调用节点数据集；子 API 错误转父流程状态 |
 
-## 9. 当前基线中的开发约束清单
+## 10. 当前基线中的开发约束清单
 
 ### 必须保持
 
+- 第三方算子只依赖 `locode-platform-adaptor`；adaptor 只保留扩展契约及最小传递依赖，所有算法、流程执行、日志和资源实现放在 core；
 - 节点业务数据仍通过 `putDataSet(nodeId, value)`，不要把状态字段塞进数据集；
 - 节点执行状态仍返回 `ResponseData`，所有错误必须能被 `DataOptResult`、`__last_return`、`__last_error` 和 `branch` 观察；
 - 规则表达式复用 `VariableFormula`，新增规则来源不能绕过受限表达式环境；
@@ -344,7 +410,7 @@ ES、Redis、HTTP、FTP 等资源节点主要依靠 `MetaDataCache` 取得资源
 - `CallApiLog` 队列丢弃、节点计数与 API 总计之间的语义；
 - 资源访问节点的统一数据范围/资源授权门禁。
 
-## 10. 本步产出和下一步入口
+## 11. 本步产出和下一步入口
 
 本文件只回答“现有 DDE 真实有什么、怎么执行、哪些是硬约束”。下一步应基于本基线对原数据治理方案的每一个新增能力做三分决策：
 

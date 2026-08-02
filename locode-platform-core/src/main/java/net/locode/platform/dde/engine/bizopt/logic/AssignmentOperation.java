@@ -128,7 +128,8 @@ public class AssignmentOperation implements BizOperation {
             return BizOptUtil.createResponseSuccessData(1);
         } else { // 对目标对象赋值 assign || property == '.'
             if (".".equals(targetId.getRight())) {
-                dataOptContext.checkOutputForPublication(valueData);
+                dataOptContext.checkOutputForPublication(
+                    valueData, DataSetOptUtil.fetchDataSize(valueData));
             } else {
                 // 嵌套赋值会原地改变父对象，无法无复制地证明 maxBytes；明确拒绝该配置。
                 dataOptContext.rejectInPlaceMaxBytes("assignment.nested");

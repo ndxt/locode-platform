@@ -8,7 +8,7 @@ import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
-import net.locode.platform.dde.engine.IOptApiInfo;
+import net.locode.platform.dde.engine.ExecutableOptApiInfo;
 import net.locode.platform.dde.model.DataOptStep;
 import net.locode.platform.dde.utils.ExtPropsSupport;
 
@@ -20,7 +20,7 @@ import java.util.Map;
 @Entity
 @Table(name = "F_OPT_API_DRAFT")
 @Schema(title = "操作定义草稿，开发环境中的接口定义")
-public class OptApiDraft implements IOptApiInfo {
+public class OptApiDraft implements ExecutableOptApiInfo {
 
     @Id
     @Column(name = "OPT_API_ID")

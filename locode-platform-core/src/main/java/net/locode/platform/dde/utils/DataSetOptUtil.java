@@ -1,14 +1,17 @@
 package net.locode.platform.dde.utils;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.search.utils.TikaTextExtractor;
 import com.centit.support.algorithm.*;
 import com.centit.support.compiler.ExtendFunc;
 import com.centit.support.file.FileIOOpt;
+import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptRedactionPolicy;
 import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.resource.po.DataDictionary;
+import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -292,6 +295,37 @@ public final class DataSetOptUtil {
         String jsonStr = SensitiveDataRedactor.toSafeJson(sampled, redactionPolicy);
         return jsonStr.length() <= DEBUG_STRING_MAX_SIZE
             ? jsonStr : "DataSet content is to large";
+    }
+
+    /** 生成 DDE 启动节点的有界、脱敏调试内容。 */
+    public static String contextToDebugString(DataOptContext context) {
+        if (context == null || context.getCallStackData() == null) {
+            return "{}";
+        }
+        Map<String, Object> callStackData = context.getCallStackData();
+        JSONObject debugData = new JSONObject();
+        Object moduleParams = callStackData.get(ConstantValue.MODULE_CALL_TAG);
+        if (moduleParams != null) {
+            debugData.put(ConstantValue.MODULE_CALL_TAG, moduleParams);
+        } else {
+            for (String key : List.of(ConstantValue.REQUEST_PARAMS_TAG,
+                    ConstantValue.REQUEST_HEADERS_TAG, ConstantValue.REQUEST_URL_PARAMS_TAG)) {
+                if (callStackData.containsKey(key)) {
+                    debugData.put(key, callStackData.get(key));
+                }
+            }
+            // 文件上传内容不进入普通调试日志。
+            if (!callStackData.containsKey(ConstantValue.REQUEST_FILE_TAG)) {
+                debugData.put(ConstantValue.REQUEST_BODY_TAG,
+                    callStackData.get(ConstantValue.REQUEST_BODY_TAG));
+            }
+            UserInfo userDetails = context.getCurrentUser();
+            if (userDetails != null) {
+                debugData.put(ConstantValue.SESSION_DATA_TAG,
+                    userDetails.getUserName() + "(" + userDetails.getUserCode() + ")");
+            }
+        }
+        return toDebugString(debugData, context.getRedactionPolicy());
     }
 
     private static Object sampleForDebug(Object value, int depth) {

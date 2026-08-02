@@ -9,7 +9,8 @@ import jakarta.annotation.PostConstruct;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.engine.BizOperation;
-import net.locode.platform.dde.engine.BizOptFlow;
+import net.locode.platform.dde.engine.BizOptFlowExecutor;
+import net.locode.platform.dde.engine.ExecutableOptApiInfo;
 import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.model.*;
 import net.locode.platform.dde.po.CallApiLogDetail;
@@ -41,7 +42,7 @@ import java.util.concurrent.ThreadLocalRandom;
  * @author codefan@sina.com
  */
 @Service("bizOptFlow")
-public class BizOptFlowImpl implements BizOptFlow {
+public class BizOptFlowImpl implements BizOptFlowExecutor {
 
     protected static final Logger logger = LoggerFactory.getLogger(BizOptFlowImpl.class);
     public static final String RETURN_RESULT_ALL_DATASET = "model";
@@ -99,7 +100,9 @@ public class BizOptFlowImpl implements BizOptFlow {
         if (executionLimits != null) {
             dataOptContext.applyExecutionLimits(DataOptExecutionLimits.fromJson(executionLimits));
         }
-        DataOptStep dataOptStep = optApiInfo.attainDataOptStep();
+        DataOptStep dataOptStep = optApiInfo instanceof ExecutableOptApiInfo executableOptApiInfo
+            ? executableOptApiInfo.attainDataOptStep()
+            : new DataOptStep(optApiInfo.getDataOptDescJson());
         dataOptContext.setExitWhenError(optApiInfo.getExitWhenError());
         String transactionErrorPolicy = optApiInfo.getTransactionErrorPolicy();
         if (StringUtils.isNotBlank(transactionErrorPolicy)
@@ -561,7 +564,7 @@ public class BizOptFlowImpl implements BizOptFlow {
                 detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
             }
             if (ConstantValue.OPT_TYPE_START.equals(optType)) {
-                detailLog.setLogInfo(dataOptContext.toDebugString());
+                detailLog.setLogInfo(DataSetOptUtil.contextToDebugString(dataOptContext));
             } else {
                 if (output != null) {
                     detailLog.setLogInfo(DataSetOptUtil.toDebugString(
@@ -677,7 +680,7 @@ public class BizOptFlowImpl implements BizOptFlow {
     }
 
     private static long countRows(Object value) {
-        return DataOptContext.countRows(value);
+        return DataSetOptUtil.fetchDataSize(value);
     }
 
     /**

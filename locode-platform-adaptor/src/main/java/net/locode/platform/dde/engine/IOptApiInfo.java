@@ -1,7 +1,6 @@
 package net.locode.platform.dde.engine;
 
 import com.alibaba.fastjson2.JSONObject;
-import net.locode.platform.dde.model.DataOptStep;
 
 import java.util.Date;
 import java.util.Map;
@@ -75,7 +74,6 @@ public interface IOptApiInfo {
 
     Boolean isDeleted();
 
-    DataOptStep attainDataOptStep();
     default boolean canRunAsNormal() {
         return ("N".equals(getOptStatus()) || getOptStatus() == null) &&
                 (isDeleted() == null || !isDeleted());

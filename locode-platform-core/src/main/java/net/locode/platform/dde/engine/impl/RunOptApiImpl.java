@@ -8,7 +8,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.security.Md5Encoder;
 import net.locode.platform.dde.dao.OptApiInfoDao;
-import net.locode.platform.dde.engine.BizOptFlow;
+import net.locode.platform.dde.engine.BizOptFlowExecutor;
 import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.engine.RunOptApi;
 import net.locode.platform.dde.model.DataOptContext;
@@ -49,7 +49,7 @@ public class RunOptApiImpl implements RunOptApi {
     private StringRedisTemplate cacheRedisTemplate;
 
     @Autowired
-    private BizOptFlow bizOptFlow;
+    private BizOptFlowExecutor bizOptFlow;
 
     @Autowired
     private OptApiInfoDao optApiInfoDao;

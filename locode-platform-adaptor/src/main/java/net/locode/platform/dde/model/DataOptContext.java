@@ -11,14 +11,12 @@ import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.po.CallApiLog;
 import net.locode.platform.dde.po.CallApiLogDetail;
 import net.locode.platform.dde.utils.ConstantValue;
-import net.locode.platform.dde.utils.SensitiveDataRedactor;
 import net.locode.platform.framework.common.I18nAdaptorSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Strings;
 
 import java.net.InetAddress;
 import java.util.HashMap;
@@ -193,20 +191,6 @@ public class DataOptContext {
         }
     }
 
-    public void beginNodeAttempt() {
-        currentInputCount = 0;
-        currentInputCountKnown = false;
-        currentTruncated = false;
-        currentTruncatedKnown = false;
-        currentAlgorithmVersion = null;
-        currentLimitCheckedOutput = null;
-        currentLimitCheckedRows = 0;
-        currentLimitCheckedBytes = 0;
-        currentLimitCheckedBytesKnown = false;
-        currentOutputSerializationCount = 0;
-        currentDetailLog = null;
-    }
-
     public void clearCurrentNodeState() {
         currentInputCount = 0;
         currentInputCountKnown = false;
@@ -219,6 +203,9 @@ public class DataOptContext {
         currentLimitCheckedBytesKnown = false;
         currentOutputSerializationCount = 0;
         currentDetailLog = null;
+    }
+    public void beginNodeAttempt() {
+        clearCurrentNodeState();
     }
 
     public void recordCurrentInputCount(long inputCount) {
@@ -286,10 +273,6 @@ public class DataOptContext {
         currentLimitCheckedBytesKnown = byteSizeKnown;
     }
 
-    public void checkOutputForPublication(Object output) {
-        checkOutputForPublication(output, countRows(output));
-    }
-
     /** 对文件/流结果使用已知的字节数，避免为限额再次序列化文件包装 Map。 */
     public void markOutputChecked(Object output, long outputRows, long outputBytes) {
         checkOutputRows(outputRows);
@@ -303,19 +286,6 @@ public class DataOptContext {
         currentLimitCheckedRows = outputRows;
         currentLimitCheckedBytes = Math.max(0L, outputBytes);
         currentLimitCheckedBytesKnown = maxBytes >= 0;
-    }
-
-    public static long countRows(Object value) {
-        if (value == null) {
-            return 0;
-        }
-        if (value instanceof java.util.Collection<?> collection) {
-            return collection.size();
-        }
-        if (value.getClass().isArray()) {
-            return java.lang.reflect.Array.getLength(value);
-        }
-        return 1;
     }
 
     public long nextNodeExecution() {
@@ -453,36 +423,6 @@ public class DataOptContext {
             return currentUserDetails.getUserCode();
         }
         return null;
-    }
-
-    /**
-     * 用于记录日志
-     * @return callStackData 的部分内容
-     */
-    public String toDebugString(){
-        //MODULE_CALL_TAG
-        JSONObject objectMap = new JSONObject();
-        Object modulaTag = callStackData.get(ConstantValue.MODULE_CALL_TAG);
-        if(modulaTag != null){
-            objectMap.put(ConstantValue.MODULE_CALL_TAG, modulaTag);
-            return objectMap.toJSONString();
-        }
-        for(String key : callStackData.keySet()){
-            if(Strings.CS.equalsAny(key, ConstantValue.REQUEST_PARAMS_TAG, ConstantValue.REQUEST_HEADERS_TAG,
-                    ConstantValue.REQUEST_URL_PARAMS_TAG)){
-                objectMap.put(key, callStackData.get(key));
-            }
-        }
-        //避免文件上传作为数据记录到日志中
-        if(!callStackData.containsKey(ConstantValue.REQUEST_FILE_TAG)){
-            objectMap.put(ConstantValue.REQUEST_BODY_TAG, callStackData.get(ConstantValue.REQUEST_BODY_TAG));
-        }
-        UserInfo userDetails = this.getCurrentUser();
-        if(userDetails != null ) {
-            objectMap.put(ConstantValue.SESSION_DATA_TAG, userDetails.getUserName() +"(" +userDetails.getUserCode() +")");
-           //objectMap.put("currentUnit", userDetails.getCurrentUnitCode());
-        }
-        return SensitiveDataRedactor.toSafeJson(objectMap, redactionPolicy);
     }
 
     public JSONObject toJSONObject(){

@@ -228,7 +228,13 @@ document/dde/improve/dde-operator-current-state-analysis.md，
 
 
 ----
-在进入下一阶段工作前，我们再做一下事情：划分 locode-platform-adaptor 和 locode-platform-core 的职责
+开始前请阅读：
+1. /Users/codefan/projects/centit/locode/AGENTS.md
+2. document/ai-prompt/model-design/architecture.md
+3. document/dde/improve/data-governance-operators-revised-implementation-plan.md
+4. document/dde/improve/dde-operator-current-state-analysis.md
+
+在进入下一阶段（P1）工作前，我们再做一下事情：划分 locode-platform-adaptor 和 locode-platform-core 的职责
 
 locode-platform-adaptor ： 这个jar包目的只有一个，用于第三方扩展算子，所以它的核心就是 BizOperation 和 BizOptFlow， 前者用于设计接口，后者用registerOperation注册算子，其他locode-platform-adaptor/src/main/java/net/locode/platform/dde中的类，都是这两个接口依赖的类
 locode-platform-core ： 这个是所有的算法核心类，所有的业务逻辑都应该在这个jar中

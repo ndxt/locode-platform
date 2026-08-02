@@ -12,7 +12,7 @@ import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
 import lombok.Setter;
-import net.locode.platform.dde.engine.IOptApiInfo;
+import net.locode.platform.dde.engine.ExecutableOptApiInfo;
 import net.locode.platform.dde.model.DataOptStep;
 import net.locode.platform.dde.utils.ExtPropsSupport;
 
@@ -24,7 +24,7 @@ import java.util.Map;
 @Entity
 @Table(name = "F_OPT_API_INFO")
 @Schema(title = "操作接口定义，运行环境中的接口定义")
-public class OptApiInfo implements IOptApiInfo {
+public class OptApiInfo implements ExecutableOptApiInfo {
 
     @Id
     @Column(name = "OPT_API_ID")

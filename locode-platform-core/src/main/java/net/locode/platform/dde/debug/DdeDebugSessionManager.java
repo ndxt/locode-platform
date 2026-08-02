@@ -2,7 +2,7 @@ package net.locode.platform.dde.debug;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
-import net.locode.platform.dde.engine.BizOptFlow;
+import net.locode.platform.dde.engine.BizOptFlowExecutor;
 import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
@@ -24,7 +24,7 @@ public class DdeDebugSessionManager {
     private static final long DEFAULT_TTL_MILLIS = Duration.ofMinutes(30).toMillis();
 
     @Autowired
-    private BizOptFlow bizOptFlow;
+    private BizOptFlowExecutor bizOptFlow;
 
     private final ConcurrentMap<String, DebugSessionRecord> sessions = new ConcurrentHashMap<>();
     private long ttlMillis = DEFAULT_TTL_MILLIS;
@@ -32,7 +32,7 @@ public class DdeDebugSessionManager {
     public DdeDebugSessionManager() {
     }
 
-    public DdeDebugSessionManager(BizOptFlow bizOptFlow) {
+    public DdeDebugSessionManager(BizOptFlowExecutor bizOptFlow) {
         this.bizOptFlow = bizOptFlow;
     }
 
