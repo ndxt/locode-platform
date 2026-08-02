@@ -1,11 +1,19 @@
 package net.locode.platform.dde.model;
 
 import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.dde.utils.DdeDeadlineInputStream;
+import net.locode.platform.dde.utils.DdeJdbcTimeouts;
 import net.locode.platform.framework.common.ResponseData;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
 import java.util.Locale;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.intThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 class DataOptExecutionContractTest {
 
@@ -81,5 +89,34 @@ class DataOptExecutionContractTest {
         Assertions.assertEquals(4, context.getNodeSuccessPieces());
         Assertions.assertEquals(1, context.getNodeErrorPieces());
         Assertions.assertEquals(2, context.getWarningPieces());
+    }
+
+    @Test
+    void effectiveTimeoutUsesMinimumOfResourceAndDeadline() {
+        DataOptContext context = new DataOptContext(Locale.CHINA);
+        context.setDeadlineEpochMillis(System.currentTimeMillis() + 1500);
+        Assertions.assertTrue(context.effectiveTimeoutMillis(5000) <= 1500);
+        Assertions.assertEquals(200, context.effectiveTimeoutMillis(200, 5000));
+    }
+
+    @Test
+    void jdbcStatementReceivesCeilingSecondsFromRemainingMillis() throws Exception {
+        DataOptContext context = new DataOptContext(Locale.CHINA);
+        context.setDeadlineEpochMillis(System.currentTimeMillis() + 1200);
+        java.sql.PreparedStatement statement = mock(java.sql.PreparedStatement.class);
+
+        DdeJdbcTimeouts.apply(statement, context);
+
+        verify(statement).setQueryTimeout(intThat(seconds -> seconds >= 1 && seconds <= 2));
+    }
+
+    @Test
+    void localFileDeadlineIsCooperativeAtReadBoundaries() throws Exception {
+        DataOptContext context = new DataOptContext(Locale.CHINA);
+        context.setDeadlineEpochMillis(System.currentTimeMillis() - 1);
+        DdeDeadlineInputStream input = new DdeDeadlineInputStream(
+            new ByteArrayInputStream(new byte[]{1}), context);
+
+        assertThrows(java.io.IOException.class, input::read);
     }
 }

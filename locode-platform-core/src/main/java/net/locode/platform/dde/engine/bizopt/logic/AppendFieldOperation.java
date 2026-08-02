@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 public class AppendFieldOperation implements BizOperation {
+    public static final String ALGORITHM_VERSION = "append-field-v1";
 
     /**
      * type: append
@@ -42,14 +43,23 @@ public class AppendFieldOperation implements BizOperation {
      */
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
+        dataOptContext.setCurrentAlgorithmVersion(ALGORITHM_VERSION);
+        dataOptContext.recordCurrentTruncated(false);
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         Map<String, String> mapInfo = OptNodeParamUtil.getStringMapParam(bizOptNode, varTrans,"fieldMap");
         LeftRightPair<String, Object> targetData = OptNodeParamUtil.getLeftValue(bizOptNode, varTrans, "targetData");
         LeftRightPair<String, String> targetId =  ReflectionOpt.splitLabel(targetData.getLeft());
         int count = 0;
         Object data = targetData.getRight();
+        int inputCount = DataSetOptUtil.fetchDataSize(data);
+        dataOptContext.recordCurrentInputCount(inputCount);
+        dataOptContext.checkInputRows(inputCount);
         if (mapInfo != null && data != null) {
-            Object newData = appendDeriveField(varTrans, data, mapInfo.entrySet());
+            dataOptContext.checkOutputRows(inputCount);
+            dataOptContext.rejectInPlaceMaxBytes("append");
+            // 第一遍只计算，验证所有表达式可以完成；不修改目标对象。
+            validateDeriveField(varTrans, data, mapInfo.entrySet(), dataOptContext);
+            Object newData = appendDeriveField(varTrans, data, mapInfo.entrySet(), dataOptContext);
             BizOptUtil.setTargetData(bizModel, targetId, newData);
         }
         return BizOptUtil.createResponseSuccessData(count);
@@ -61,12 +71,15 @@ public class AppendFieldOperation implements BizOperation {
      * @param inData     原始数据集
      * @param formulaMap 字段映射关系， value为计算表达式
      */
-    private static Object appendDeriveField(BizModelJSONTransform varTrans, Object inData, Collection<Map.Entry<String, String>> formulaMap) {
+    private static Object appendDeriveField(BizModelJSONTransform varTrans, Object inData,
+                                            Collection<Map.Entry<String, String>> formulaMap,
+                                            DataOptContext context) {
         if(DataSetOptUtil.DATA_SET_TYPE_TABLE.equals(DataSetOptUtil.getDataSetType(inData))) {
             List<Map<String, Object>> data = DataSetOptUtil.objectToDataList(inData);
             int rowCount = data.size();
             int rowIndex = 0;
             for (Map<String, Object> obj : data) {
+                context.checkExecutionAllowed();
                 obj.putAll(MapDataOperation.mapDataRow(varTrans, obj, rowIndex, rowCount, formulaMap));
                 rowIndex++;
             }
@@ -76,8 +89,28 @@ public class AppendFieldOperation implements BizOperation {
             if(firstRow == null) {
                 return null;
             }
+            context.checkExecutionAllowed();
             firstRow.putAll(MapDataOperation.mapDataRow(varTrans, firstRow, 0, 1, formulaMap));
             return firstRow;
+        }
+    }
+
+    private static void validateDeriveField(BizModelJSONTransform varTrans, Object inData,
+                                            Collection<Map.Entry<String, String>> formulaMap,
+                                            DataOptContext context) {
+        if (DataSetOptUtil.DATA_SET_TYPE_TABLE.equals(DataSetOptUtil.getDataSetType(inData))) {
+            List<Map<String, Object>> data = DataSetOptUtil.objectToDataList(inData);
+            int rowIndex = 0;
+            for (Map<String, Object> row : data) {
+                context.checkExecutionAllowed();
+                MapDataOperation.mapDataRow(varTrans, row, rowIndex++, data.size(), formulaMap);
+            }
+        } else {
+            Map<String, Object> firstRow = DataSetOptUtil.fetchFirstRow(inData);
+            if (firstRow != null) {
+                context.checkExecutionAllowed();
+                MapDataOperation.mapDataRow(varTrans, firstRow, 0, 1, formulaMap);
+            }
         }
     }
 }

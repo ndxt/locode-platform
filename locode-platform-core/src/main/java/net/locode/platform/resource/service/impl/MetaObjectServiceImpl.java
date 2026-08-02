@@ -47,6 +47,40 @@ import java.util.*;
 public class MetaObjectServiceImpl implements MetaObjectService {
     private static final Logger logger = LoggerFactory.getLogger(MetaObjectServiceImpl.class);
 
+    @FunctionalInterface
+    private interface JdbcCall<T> {
+        T run() throws Exception;
+    }
+
+    private <T> T withNetworkTimeout(DataService sourceInfo, long timeoutMillis,
+                                     JdbcCall<T> call) throws Exception {
+        if (timeoutMillis < 0) {
+            return call.run();
+        }
+        Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
+        int previous;
+        try {
+            previous = conn.getNetworkTimeout();
+        } catch (SQLException unsupported) {
+            previous = 0;
+        }
+        int effective = (int) Math.min(Integer.MAX_VALUE, Math.max(1L, timeoutMillis));
+        try {
+            try {
+                conn.setNetworkTimeout(Runnable::run, effective);
+            } catch (SQLException unsupported) {
+                logger.debug("JDBC driver does not support network timeout: {}", unsupported.getMessage());
+            }
+            return call.run();
+        } finally {
+            try {
+                conn.setNetworkTimeout(Runnable::run, previous);
+            } catch (SQLException ignored) {
+                // 关闭/归还连接阶段不覆盖原始业务异常。
+            }
+        }
+    }
+
     @Autowired
     private MetaDataCache metaDataCache;
 
@@ -372,6 +406,22 @@ public class MetaObjectServiceImpl implements MetaObjectService {
             }
             return mainObj;
         } catch (SQLException | IOException e) {
+            throw new ObjectException(pk, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
+        }
+    }
+
+    @Override
+    public Map<String, Object> getObjectWithChildren(String tableId, Map<String, Object> pk,
+                                                     int withChildrenDeep, long timeoutMillis) {
+        MetaTable tableInfo = metaDataCache.getTableInfoAll(tableId);
+        DataService sourceInfo = metaDataCache.getDataService(tableInfo.getServiceId());
+        try {
+            return withNetworkTimeout(sourceInfo, timeoutMillis,
+                () -> getObjectWithChildren(tableId, pk, withChildrenDeep));
+        } catch (Exception e) {
+            if (e instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
             throw new ObjectException(pk, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
         }
     }
@@ -877,6 +927,26 @@ public class MetaObjectServiceImpl implements MetaObjectService {
             pageDesc.setTotalRows(NumberBaseOpt.castObjectToInteger(obj));
             return objs;// DictionaryMapUtils.mapJsonArray(objs, this.fetchDictionaryMapColumns(tableInfo));
         } catch (SQLException | IOException e) {
+            throw new ObjectException(params, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
+        }
+    }
+
+    @Override
+    public JSONArray pageQueryObjects(String tableId, String extFilter, Map<String, Object> params,
+                                      String[] fields, PageDesc pageDesc, long timeoutMillis) {
+        MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
+        if (tableInfo == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                I18nSupport.getMessage("error.604.meta_table_not_found", tableId));
+        }
+        DataService sourceInfo = metaDataCache.getDataService(tableInfo.getServiceId());
+        try {
+            return withNetworkTimeout(sourceInfo, timeoutMillis,
+                () -> pageQueryObjects(tableId, extFilter, params, fields, pageDesc));
+        } catch (Exception e) {
+            if (e instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
             throw new ObjectException(params, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
         }
     }

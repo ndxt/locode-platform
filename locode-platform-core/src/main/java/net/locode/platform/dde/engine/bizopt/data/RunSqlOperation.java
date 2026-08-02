@@ -10,10 +10,7 @@ import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
-import net.locode.platform.dde.utils.BizModelJSONTransform;
-import net.locode.platform.dde.utils.BizOptUtil;
-import net.locode.platform.dde.utils.ConstantValue;
-import net.locode.platform.dde.utils.OptNodeParamUtil;
+import net.locode.platform.dde.utils.*;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
@@ -27,6 +24,7 @@ import java.util.Map;
 
 @Service("runSqlOperation")
 public class RunSqlOperation implements BizOperation {
+    public static final String ALGORITHM_VERSION = "sql-run-v1";
 
     @Autowired
     private MetaDataCache metaDataCache;
@@ -51,6 +49,8 @@ public class RunSqlOperation implements BizOperation {
      */
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
+        dataOptContext.setCurrentAlgorithmVersion(ALGORITHM_VERSION);
+        dataOptContext.recordCurrentTruncated(false);
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         String databaseCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"databaseId",  null);
         String runSql = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "runSql", null);
@@ -64,10 +64,24 @@ public class RunSqlOperation implements BizOperation {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                         messageSource.getMessage("error.701.field_is_blank", new String[]{"runParams"}, dataOptContext.getLocale()));
             }
+            dataOptContext.recordCurrentInputCount(queryParams.size());
+            dataOptContext.checkInputRows(queryParams.size());
+            dataOptContext.checkOutputRows(1);
+            dataOptContext.checkOutputForPublication(runSql, 1);
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect( metaDataCache.getDataService(databaseCode));
+            dataOptContext.checkExecutionAllowed();
+            QueryAndNamedParams batchQap = QueryUtils.translateQuery(runSql, CollectionsOpt.objectToMap(queryParams.get(0)));
+            QueryAndParams batchParams = QueryAndParams.createFromQueryAndNamedParams(batchQap);
             int count = 0;
-            for(Object object : queryParams){
-                count += DatabaseAccess.doExecuteNamedSql(conn, runSql, CollectionsOpt.objectToMap( object));
+            try (java.sql.PreparedStatement statement = conn.prepareStatement(batchParams.getQuery())) {
+                DdeJdbcTimeouts.apply(statement, dataOptContext);
+                for(Object object : queryParams){
+                    dataOptContext.checkExecutionAllowed();
+                    QueryAndNamedParams rowQap = QueryUtils.translateQuery(runSql, CollectionsOpt.objectToMap(object));
+                    QueryAndParams rowParams = QueryAndParams.createFromQueryAndNamedParams(rowQap);
+                    DatabaseAccess.setQueryStmtParameters(statement, rowParams.getParams());
+                    count += statement.executeUpdate();
+                }
             }
             bizModel.putDataSet(bizOptNode.getId(), runSql);
             return BizOptUtil.createResponseSuccessData(count);
@@ -81,13 +95,23 @@ public class RunSqlOperation implements BizOperation {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                         messageSource.getMessage("error.701.field_is_blank", new String[]{"runParams"}, dataOptContext.getLocale()));
             }
+            dataOptContext.recordCurrentInputCount(1);
+            dataOptContext.checkInputRows(1);
+            dataOptContext.checkOutputRows(1);
             QueryAndNamedParams qap = QueryUtils.translateQuery(runSql, queryParams);
             Map<String, Object> executeParams = CollectionsOpt.unionTwoMap(qap.getParams(), queryParams);
             QueryAndNamedParams executeQap = new QueryAndNamedParams(qap.getQuery(), executeParams);
+            dataOptContext.checkOutputForPublication(executeQap, 1);
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect( metaDataCache.getDataService(databaseCode));
             QueryAndParams q = QueryAndParams.createFromQueryAndNamedParams(executeQap);
+            int count;
+            try (java.sql.PreparedStatement statement = conn.prepareStatement(q.getQuery())) {
+                DdeJdbcTimeouts.apply(statement, dataOptContext);
+                DatabaseAccess.setQueryStmtParameters(statement, q.getParams());
+                dataOptContext.checkExecutionAllowed();
+                count = statement.executeUpdate();
+            }
             bizModel.putDataSet(bizOptNode.getId(), executeQap);
-            int count = DatabaseAccess.doExecuteSql(conn, q.getQuery(), q.getParams());
             return BizOptUtil.createResponseSuccessData(count);
         }
     }

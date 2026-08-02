@@ -18,6 +18,7 @@ import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 
 public abstract class FtpOperationUtil {
 
@@ -28,6 +29,12 @@ public abstract class FtpOperationUtil {
         // FTPClient 不是线程安全对象，不能按可变 DataService 放入全局 Map 与多个 DDE
         // 请求共享。FTP 节点使用短生命周期客户端，并由调用方 finally 关闭。
         FTPClient ftpClient = connectFtp(ftpService);
+        ftpClient.changeWorkingDirectory("/");
+        return ftpClient;
+    }
+
+    public FTPClient getFtp(DataService ftpService, long timeoutMillis) throws IOException {
+        FTPClient ftpClient = connectFtp(ftpService, timeoutMillis);
         ftpClient.changeWorkingDirectory("/");
         return ftpClient;
     }
@@ -49,7 +56,7 @@ public abstract class FtpOperationUtil {
         }
     }
 
-    private void reconnect(FTPClient ftp, DataService ftpService) throws IOException {
+    private void reconnect(FTPClient ftp, DataService ftpService, long timeoutMillis) throws IOException {
         String ftpUrl = ftpService.getServiceUrl();
         int ftpPort = NumberBaseOpt.castObjectToInteger(
             ftpService.getExtProp("ftpPort"), 21);
@@ -74,11 +81,21 @@ public abstract class FtpOperationUtil {
         if (StringUtils.isNotBlank(controlEncoding)) {
             ftp.setControlEncoding(controlEncoding);
         }
+        if (timeoutMillis >= 0) {
+            int timeout = (int) Math.min(Integer.MAX_VALUE, Math.max(1L, timeoutMillis));
+            ftp.setConnectTimeout(timeout);
+            ftp.setDefaultTimeout(timeout);
+        }
         int reply;
         if (hasProxy) {
             ftp.setProxy(proxy);
         }
         ftp.connect(ftpUrl, ftpPort);
+        if (timeoutMillis >= 0) {
+            int timeout = (int) Math.min(Integer.MAX_VALUE, Math.max(1L, timeoutMillis));
+            ftp.setSoTimeout(timeout);
+            ftp.setDataTimeout(Duration.ofMillis(timeout));
+        }
         if (StringUtils.isNotBlank(ftpService.getUsername())) {
             boolean loginSuccess = ftp.login(ftpService.getUsername(), ftpService.getClearPassword());
             if (!loginSuccess) {
@@ -97,13 +114,17 @@ public abstract class FtpOperationUtil {
     }
 
     private FTPClient connectFtp(DataService ftpService) {
+        return connectFtp(ftpService, -1L);
+    }
+
+    private FTPClient connectFtp(DataService ftpService, long timeoutMillis) {
         if (ftpService == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("dde.604.ftp_service_not_found"));
         }
         FTPClient ftp = new FTPClient();
         try {
-            reconnect(ftp, ftpService);
+            reconnect(ftp, ftpService, timeoutMillis);
             return ftp;
         } catch (IOException e) {
             closeFtp(ftp);

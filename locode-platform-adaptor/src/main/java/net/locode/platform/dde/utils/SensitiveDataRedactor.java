@@ -4,11 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import net.locode.platform.dde.model.DataOptRedactionPolicy;
 
 import java.lang.reflect.Array;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.regex.Pattern;
 
 /**

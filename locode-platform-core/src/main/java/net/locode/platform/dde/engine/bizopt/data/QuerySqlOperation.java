@@ -11,10 +11,7 @@ import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.utils.*;
 import com.centit.support.report.ExcelExportUtil;
 import net.locode.platform.dde.engine.BizOperation;
-import net.locode.platform.dde.model.BizModel;
-import net.locode.platform.dde.model.DataOptContext;
-import net.locode.platform.dde.model.FileDataSet;
-import net.locode.platform.dde.model.OptNode;
+import net.locode.platform.dde.model.*;
 import net.locode.platform.dde.po.CallApiLogDetail;
 import net.locode.platform.dde.utils.*;
 import net.locode.platform.file.utils.SystemTempFileUtils;
@@ -39,6 +36,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -50,6 +48,7 @@ import java.util.Map;
 public class QuerySqlOperation implements BizOperation {
 
     private static final Logger logger = LoggerFactory.getLogger(QuerySqlOperation.class);
+    public static final String ALGORITHM_VERSION = "sql-query-v1";
 
     @Autowired
     private DataScopePowerManager dataScopePowerManager;
@@ -97,6 +96,9 @@ public class QuerySqlOperation implements BizOperation {
      */
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
+        dataOptContext.recordCurrentInputCount(0);
+        dataOptContext.clearCurrentTruncatedKnowledge();
+        dataOptContext.setCurrentAlgorithmVersion(ALGORITHM_VERSION);
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         String databaseCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"databaseId",  null);
         String querySql = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "querySql", null);
@@ -133,8 +135,14 @@ public class QuerySqlOperation implements BizOperation {
                 JSONObject jsonObj = new JSONObject();
                 jsonObj.put(PageQueryResult.OBJECT_LIST_LABEL, result.getRight());
                 jsonObj.put(PageQueryResult.PAGE_INFO_LABEL, result.getLeft());
+                recordPagingTruncated(dataOptContext, result.getLeft(), result.getRight(),
+                    result.getLeft().getPageSize());
+                dataOptContext.checkOutputForPublication(jsonObj, result.getRight().size());
                 bizModel.putDataSet(bizOptNode.getId(), jsonObj);
             }else{
+                recordPagingTruncated(dataOptContext, result.getLeft(), result.getRight(),
+                    result.getLeft().getPageSize());
+                dataOptContext.checkOutputForPublication(result.getRight(), result.getRight().size());
                 bizModel.putDataSet(bizOptNode.getId(), result.getRight());
             }
             return BizOptUtil.createResponseSuccessData(DataSetOptUtil.fetchDataSize(result.getRight()));
@@ -144,14 +152,36 @@ public class QuerySqlOperation implements BizOperation {
                     queryDatabase(databaseCode, querySql, queryParams, false, false, bizOptNode,dataOptContext);
             if(firstRowAsObject){
                 if(!result.getRight().isEmpty()) {
-                    bizModel.putDataSet(bizOptNode.getId(), result.getRight().get(0));
+                    dataOptContext.recordCurrentTruncated(result.getRight().size() > 1);
+                    Object firstRow = result.getRight().get(0);
+                    dataOptContext.checkOutputForPublication(firstRow, 1);
+                    bizModel.putDataSet(bizOptNode.getId(), firstRow);
                     return BizOptUtil.createResponseSuccessData(1);
                 }
+                dataOptContext.recordCurrentTruncated(false);
                 return BizOptUtil.createResponseSuccessData(0);
             }else{
+                dataOptContext.recordCurrentTruncated(false);
+                dataOptContext.checkOutputForPublication(result.getRight(), result.getRight().size());
                 bizModel.putDataSet(bizOptNode.getId(), result.getRight());
                 return BizOptUtil.createResponseSuccessData(DataSetOptUtil.fetchDataSize(result.getRight()));
             }
+        }
+    }
+
+    private static boolean hasMore(PageDesc pageDesc, JSONArray rows) {
+        return pageDesc != null && pageDesc.getTotalRows() >= 0
+            && pageDesc.getTotalRows() > pageDesc.getRowStart() + (rows == null ? 0 : rows.size());
+    }
+
+    private static void recordPagingTruncated(DataOptContext context, PageDesc pageDesc,
+                                               JSONArray rows, int requestedPageSize) {
+        if (pageDesc != null && pageDesc.getTotalRows() >= 0) {
+            context.recordCurrentTruncated(hasMore(pageDesc, rows));
+        } else if (requestedPageSize > 0 && rows != null && rows.size() < requestedPageSize) {
+            context.recordCurrentTruncated(false);
+        } else {
+            context.clearCurrentTruncatedKnowledge();
         }
     }
 
@@ -174,13 +204,18 @@ public class QuerySqlOperation implements BizOperation {
                     QueryUtils.buildLimitQuerySQL(qap.getQuery(), pageDesc.getRowStart(), pageDesc.getPageSize(),
                             false, databaseInfo.getDBType());
 
-            JSONArray jsonArray = DatabaseAccess.findObjectsByNamedSqlAsJSON(conn, pagingSql, paramsMap);
+            int maxOutputRows = effectiveFetchLimit(dataOptContext, ps);
+            if (maxOutputRows > 0 && (ps < 1 || maxOutputRows < ps)) {
+                pagingSql = QueryUtils.buildLimitQuerySQL(qap.getQuery(), pageDesc.getRowStart(), maxOutputRows,
+                    false, databaseInfo.getDBType());
+            }
+            JSONArray jsonArray = findObjectsByNamedSqlAsJSON(conn, pagingSql, paramsMap, dataOptContext);
             int resSize = jsonArray == null ? 0 : jsonArray.size();
             if(isReturnPageInfo) {
                 // 分页，并且不是最后一页
                 if (ps > 0 && resSize == ps) {
                     String sGetCountSql = QueryUtils.buildGetCountSQL(qap.getQuery());
-                    Object obj = DatabaseAccess.getScalarObjectQuery(conn, sGetCountSql, paramsMap);
+                    Object obj = getScalarObjectQuery(conn, sGetCountSql, paramsMap, dataOptContext);
                     pageDesc.setTotalRows(NumberBaseOpt.castObjectToInteger(obj));
                 } else {
                     if (ps > 0) { // 最后一页
@@ -192,8 +227,53 @@ public class QuerySqlOperation implements BizOperation {
             }
             return LeftRightPair.of(pageDesc, jsonArray);
         } else {
-            JSONArray jsonArray = DatabaseAccess.findObjectsByNamedSqlAsJSON(conn, qap.getQuery(), paramsMap);
+            int fetchLimit = effectiveFetchLimit(dataOptContext, 0);
+            String query = fetchLimit > 0
+                ? QueryUtils.buildLimitQuerySQL(qap.getQuery(), 0, fetchLimit, false, databaseInfo.getDBType())
+                : qap.getQuery();
+            JSONArray jsonArray = findObjectsByNamedSqlAsJSON(conn, query, paramsMap, dataOptContext);
             return LeftRightPair.of(PageDesc.createNotPaging(), jsonArray);
+        }
+    }
+
+    private static int effectiveFetchLimit(DataOptContext context, int requested) {
+        long max = context.getExecutionLimits() == null
+            ? DataOptExecutionLimits.UNLIMITED : context.getExecutionLimits().getMaxOutputRows();
+        if (max < 0) {
+            return requested;
+        }
+        long hard = max == Long.MAX_VALUE ? Integer.MAX_VALUE : max + 1L;
+        if (requested > 0) {
+            hard = Math.min(hard, requested);
+        }
+        return (int) Math.min(Integer.MAX_VALUE, hard);
+    }
+
+    private static JSONArray findObjectsByNamedSqlAsJSON(Connection conn, String sql,
+                                                          Map<String, Object> values,
+                                                          DataOptContext context) throws Exception {
+        QueryAndParams qap = QueryAndParams.createFromQueryAndNamedParams(
+            new QueryAndNamedParams(sql, values));
+        try (PreparedStatement stmt = conn.prepareStatement(qap.getQuery())) {
+            DdeJdbcTimeouts.apply(stmt, context);
+            DatabaseAccess.setQueryStmtParameters(stmt, qap.getParams());
+            try (ResultSet rs = stmt.executeQuery()) {
+                return DatabaseAccess.fetchResultSetToJSONArray(rs, null);
+            }
+        }
+    }
+
+    private static Object getScalarObjectQuery(Connection conn, String sql,
+                                                Map<String, Object> values,
+                                                DataOptContext context) throws Exception {
+        QueryAndParams qap = QueryAndParams.createFromQueryAndNamedParams(
+            new QueryAndNamedParams(sql, values));
+        try (PreparedStatement stmt = conn.prepareStatement(qap.getQuery())) {
+            DdeJdbcTimeouts.apply(stmt, context);
+            DatabaseAccess.setQueryStmtParameters(stmt, qap.getParams());
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next() ? rs.getObject(1) : null;
+            }
         }
     }
 
@@ -247,7 +327,9 @@ public class QuerySqlOperation implements BizOperation {
 
         QueryAndParams qap = QueryAndParams.createFromQueryAndNamedParams(qnp);
         try (PreparedStatement stmt = conn.prepareStatement(qap.getQuery())) {
+            DdeJdbcTimeouts.apply(stmt, dataOptContext);
             DatabaseAccess.setQueryStmtParameters(stmt, qap.getParams());
+            String tempFilePath = null;
             try (ResultSet rs = stmt.executeQuery()) {
                 ResultSetMetaData metaData = rs.getMetaData();
                 int columnCount = metaData.getColumnCount();
@@ -256,22 +338,46 @@ public class QuerySqlOperation implements BizOperation {
                     fieldNames[i] = FieldType.mapPropName(metaData.getColumnLabel(i + 1));
                 }
                 String ext = resolveFileExtension(fileFormat);
-                String tempFilePath = SystemTempFileUtils.getRandomTempFilePath(ext);
+                tempFilePath = SystemTempFileUtils.getRandomTempFilePath(ext);
 
                 long rowCount = switch (fileFormat.toLowerCase()) {
-                    case "json" -> writeResultSetToJson(rs, fieldNames, columnCount, tempFilePath);
-                    case "excel" -> writeResultSetToExcel(rs, fieldNames, columnCount, tempFilePath);
-                    default -> writeResultSetToCsv(rs, fieldNames, columnCount, tempFilePath);
+                    case "json" -> writeResultSetToJson(rs, fieldNames, columnCount, tempFilePath, dataOptContext);
+                    case "excel" -> writeResultSetToExcel(rs, fieldNames, columnCount, tempFilePath, dataOptContext);
+                    default -> writeResultSetToCsv(rs, fieldNames, columnCount, tempFilePath, dataOptContext);
                 };
 
                 File tempFile = new File(tempFilePath);
                 String fileName = "query_" + DatetimeOpt.convertDateToString(
                         DatetimeOpt.currentUtilDate(), "yyyyMMdd_HHmmss") + "." + ext;
-                FileDataSet fileDataSet = new FileDataSet(fileName, tempFile.length(),
-                        new FileInputStream(tempFile));
+                long fileSize = tempFile.length();
+                // 先以文件引用形态完成唯一一次输出限额检查，再打开流对外发布。
+                // 超限或后续打开失败时删除临时文件，避免泄漏；不对文件内容做 JSON 序列化。
+                FileDataSet fileDataSet = new FileDataSet();
+                fileDataSet.setFileContent(fileName, fileSize, null);
+                try {
+                    dataOptContext.markOutputChecked(fileDataSet.getData(), 1, fileSize);
+                    fileDataSet.setFileData(new FileInputStream(tempFile));
+                } catch (Exception e) {
+                    deleteTempFile(tempFile, e);
+                    throw e;
+                }
                 logger.info("离线文件查询完成 - format: {}, rows: {}, file: {}", fileFormat, rowCount, tempFilePath);
                 return fileDataSet;
+            } catch (Exception e) {
+                // 生成/限额阶段失败时不留下不可见的临时文件。
+                if (tempFilePath != null) {
+                    deleteTempFile(new File(tempFilePath), e);
+                }
+                throw e;
             }
+        }
+    }
+
+    private static void deleteTempFile(File tempFile, Exception failure) {
+        try {
+            Files.deleteIfExists(tempFile.toPath());
+        } catch (IOException cleanupException) {
+            failure.addSuppressed(cleanupException);
         }
     }
 
@@ -284,7 +390,7 @@ public class QuerySqlOperation implements BizOperation {
     }
 
     private long writeResultSetToCsv(ResultSet rs, String[] fieldNames, int columnCount,
-                                     String filePath) throws Exception {
+                                     String filePath, DataOptContext context) throws Exception {
         long rowCount = 0;
         try (BufferedWriter writer = new BufferedWriter(
                 new OutputStreamWriter(new FileOutputStream(filePath), StandardCharsets.UTF_8));
@@ -292,6 +398,7 @@ public class QuerySqlOperation implements BizOperation {
             csvPrinter.printRecord((Object[]) fieldNames);
             Object[] values = new Object[columnCount];
             while (rs.next()) {
+                context.checkOutputRows(rowCount + 1);
                 for (int i = 0; i < columnCount; i++) {
                     values[i] = StringBaseOpt.castObjectToString(rs.getObject(i + 1), "");
                 }
@@ -303,12 +410,13 @@ public class QuerySqlOperation implements BizOperation {
     }
 
     private long writeResultSetToJson(ResultSet rs, String[] fieldNames, int columnCount,
-                                      String filePath) throws Exception {
+                                      String filePath, DataOptContext context) throws Exception {
         long rowCount = 0;
         try (BufferedWriter writer = new BufferedWriter(
                 new OutputStreamWriter(new FileOutputStream(filePath), StandardCharsets.UTF_8))) {
             writer.write('[');
             while (rs.next()) {
+                context.checkOutputRows(rowCount + 1);
                 if (rowCount > 0) {
                     writer.write(',');
                 }
@@ -332,7 +440,7 @@ public class QuerySqlOperation implements BizOperation {
     }
 
     private long writeResultSetToExcel(ResultSet rs, String[] fieldNames, int columnCount,
-                                       String filePath) throws Exception {
+                                       String filePath, DataOptContext context) throws Exception {
         long rowCount = 0;
         try (SXSSFWorkbook workbook = new SXSSFWorkbook(200)) {
             SXSSFSheet sheet = workbook.createSheet("Sheet1");
@@ -342,6 +450,7 @@ public class QuerySqlOperation implements BizOperation {
                 cell.setCellValue(fieldNames[i]);
             }
             while (rs.next()) {
+                context.checkOutputRows(rowCount + 1);
                 Row dataRow = sheet.createRow((int) rowCount + 1);
                 for (int i = 0; i < columnCount; i++) {
                     Cell cell = dataRow.createCell(i);

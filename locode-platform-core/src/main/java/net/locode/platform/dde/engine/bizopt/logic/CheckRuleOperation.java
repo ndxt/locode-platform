@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.common.LeftRightPair;
+import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.VariableFormula;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
@@ -22,13 +23,19 @@ import net.locode.platform.resource.utils.DataCheckResult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 @Service("checkRuleOperation")
 public class CheckRuleOperation implements BizOperation {
+    public static final String ALGORITHM_VERSION = "check-rule-v1";
+
+    private record CheckSpec(String ruleId, String checkField, DataCheckRule rule,
+                             Map<String, Object> params) { }
+
+    @FunctionalInterface
+    private interface RowCheck {
+        void accept(Map<String, Object> row) throws Exception;
+    }
 
     @Autowired
     private DataCheckRuleManager dataCheckRuleManager;
@@ -70,6 +77,8 @@ public class CheckRuleOperation implements BizOperation {
      */
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
+        dataOptContext.setCurrentAlgorithmVersion(ALGORITHM_VERSION);
+        dataOptContext.recordCurrentTruncated(false);
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         boolean appendResult = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "appendResult", false);
         boolean appendMsg = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "appendMsg", false);
@@ -77,6 +86,9 @@ public class CheckRuleOperation implements BizOperation {
         String msgFieldName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "msgFieldName", "__check_rule_result_msg");
         //fileName
         JSONArray checkRules = OptNodeParamUtil.getArrayParam(bizOptNode, varTrans,"checkRules");
+        if (checkRules == null) {
+            checkRules = new JSONArray();
+        }
         //引用的表
         List<String> refTables = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "ruleRefTableMate");
         if(refTables!=null){ // 添加引用表的规则
@@ -89,68 +101,137 @@ public class CheckRuleOperation implements BizOperation {
             }
         }
         Set<String> ruleIds = CollectionsOpt.mapCollectionToSet(checkRules,
-                (a) -> ((JSONObject) a).getString("ruleId"));
+                (a) -> a instanceof JSONObject rule ? rule.getString("ruleId") : null);
         //这样只需要查询一次
         List<DataCheckRule> dataCheckRuleList = dataCheckRuleManager.listRulesByIds(ruleIds);
         Map<String,DataCheckRule> dataCheckRuleMap = new HashMap<>();
         for (DataCheckRule dataCheckRule : dataCheckRuleList) {
             dataCheckRuleMap.put(dataCheckRule.getRuleId(),dataCheckRule);
         }
+        List<CheckSpec> specs = buildSpecs(checkRules, dataCheckRuleMap);
         LeftRightPair<String, Object> targetData = OptNodeParamUtil.getLeftValue(bizOptNode, varTrans, "targetData");
-        JSONArray errorDataList = new JSONArray();
-        appendChekData(targetData.getRight(), checkRules,  dataCheckRuleMap,
-                appendResult, appendMsg, resultFieldName, msgFieldName, errorDataList);
-        //LeftRightPair<String, String> targetId =  ReflectionOpt.splitLabel(targetData.getLeft());
-        //BizOptUtil.setTargetData(bizModel, targetId, errorDataList);
-        bizModel.putDataSet(bizOptNode.getId(), errorDataList);
-        return BizOptUtil.createResponseSuccessData(DataSetOptUtil.fetchDataSize(errorDataList));
-    }
+        Object target = targetData.getRight();
+        int inputCount = DataSetOptUtil.fetchDataSize(target);
+        dataOptContext.recordCurrentInputCount(inputCount);
+        dataOptContext.checkInputRows(inputCount);
+        if (appendResult || appendMsg) {
+            dataOptContext.rejectInPlaceMaxBytes("check");
+        }
 
-    private static void appendChekData(Object data, JSONArray checkRules, Map<String, DataCheckRule> ruleMap,
-                                         boolean appendResult, boolean appendMsg, String resultFieldName, String msgFieldName,
-                                       JSONArray errorDataList) {
-        if(data instanceof JSONObject jsonObject){
+        int[] errorCount = {0};
+        long[] candidateCount = {0};
+        forEachRow(target, row -> {
+            dataOptContext.checkExecutionAllowed();
             DataCheckResult result = DataCheckResult.create();
-            for(Object or : checkRules){
-                if(or instanceof JSONObject ruleInfo) {
-                    //组装校验参数
-                    JSONObject paramMap = ruleInfo.getJSONObject("params");
-                    if(paramMap==null){
-                        paramMap = new JSONObject();
-                    }
-                    String ruleId = ruleInfo.getString("ruleId");
-                    DataCheckRule dataCheckRule = ruleMap.get(ruleId);
-                    String checkField = ruleInfo.getString("checkField");
-                    if(checkField == null || checkField.isBlank()){
-                        checkField = ruleInfo.getString("fieldName");
-                    }
-                    paramMap.put(DataCheckRule.CHECK_VALUE_TAG, checkField);
-                    boolean checkResult = result.checkData(jsonObject, dataCheckRule, paramMap, appendMsg, false);
-                    if(!checkResult){
-                        JSONObject errorData = new JSONObject();
-                        errorData.put("data", jsonObject);
-                        errorData.put("ruleId", ruleId);
-                        errorData.put("ruleName", dataCheckRule.getRuleName());
-                        errorData.put("checkField", checkField);
-                        errorData.put("checkValue", VariableFormula.calculate(checkField, jsonObject));
-                        errorData.put("errorMsg", result.getLastError());
-                        errorDataList.add(errorData);
-                    }
+            for (CheckSpec spec : specs) {
+                candidateCount[0]++;
+                dataOptContext.checkCandidateCount(candidateCount[0]);
+                checkRule(row, spec, result, appendMsg);
+            }
+            if (!result.getResult()) {
+                errorCount[0]++;
+            }
+        });
+        dataOptContext.checkOutputRows(errorCount[0]);
+
+        // 第二遍只生成局部错误结果，绝不先改目标数据。
+        JSONArray errorDataList = new JSONArray();
+        forEachRow(target, row -> {
+            dataOptContext.checkExecutionAllowed();
+            DataCheckResult result = DataCheckResult.create();
+            for (CheckSpec spec : specs) {
+                checkRule(row, spec, result, appendMsg);
+                if (!result.getResult()) {
+                    JSONObject errorData = new JSONObject();
+                    errorData.put("data", row);
+                    errorData.put("ruleId", spec.ruleId());
+                    errorData.put("ruleName", spec.rule().getRuleName());
+                    errorData.put("checkField", spec.checkField());
+                    errorData.put("checkValue", VariableFormula.calculate(spec.checkField(), row));
+                    errorData.put("errorMsg", result.getLastError());
+                    errorDataList.add(errorData);
                 }
             }
-            if (appendResult) {
-                jsonObject.put(resultFieldName, result.getResult());
+        });
+        dataOptContext.checkOutputForPublication(errorDataList, errorDataList.size());
+
+        // 只有所有规则已通过且输出限额通过后，才应用原地标注。
+        if (appendResult || appendMsg) {
+            forEachRow(target, row -> {
+                dataOptContext.checkExecutionAllowed();
+                DataCheckResult result = DataCheckResult.create();
+                for (CheckSpec spec : specs) {
+                    checkRule(row, spec, result, appendMsg);
+                }
+                if (appendResult) {
+                    row.put(resultFieldName, result.getResult());
+                }
+                if (appendMsg) {
+                    row.put(msgFieldName, result.getErrorMessage());
+                }
+            });
+        }
+        bizModel.putDataSet(bizOptNode.getId(), errorDataList);
+        return BizOptUtil.createResponseSuccessData(errorDataList.size());
+    }
+
+    private static List<CheckSpec> buildSpecs(JSONArray rules, Map<String, DataCheckRule> ruleMap) {
+        List<CheckSpec> specs = new ArrayList<>(rules.size());
+        for (Object value : rules) {
+            if (!(value instanceof JSONObject ruleInfo)) {
+                throw new com.centit.support.common.ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                    "checkRules 必须是对象数组");
             }
-            if (appendMsg) {
-                jsonObject.put(msgFieldName, result.getErrorMessage());
+            String ruleId = ruleInfo.getString("ruleId");
+            DataCheckRule rule = ruleMap.get(ruleId);
+            if (rule == null) {
+                throw new com.centit.support.common.ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    "校验规则不存在: " + ruleId);
+            }
+            String checkField = ruleInfo.getString("checkField");
+            if (checkField == null || checkField.isBlank()) {
+                checkField = ruleInfo.getString("fieldName");
+            }
+            if (checkField == null || checkField.isBlank() || rule.getRuleFormula() == null) {
+                throw new com.centit.support.common.ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                    "校验规则字段或公式未配置: " + ruleId);
+            }
+            Map<String, Object> params = new HashMap<>();
+            JSONObject configuredParams = ruleInfo.getJSONObject("params");
+            if (configuredParams != null) {
+                params.putAll(configuredParams);
+            }
+            params.put(DataCheckRule.CHECK_VALUE_TAG, checkField);
+            specs.add(new CheckSpec(ruleId, checkField, rule, params));
+        }
+        return specs;
+    }
+
+    private static boolean checkRule(Map<String, Object> row, CheckSpec spec,
+                                     DataCheckResult result, boolean appendMessage) {
+        return result.checkData(row, spec.rule(), spec.params(), appendMessage, false);
+    }
+
+    private static void forEachRow(Object data, RowCheck check) throws Exception {
+        if (data instanceof Map<?, ?> map) {
+            //noinspection unchecked
+            check.accept((Map<String, Object>) map);
+            return;
+        }
+        if (data instanceof Collection<?> collection) {
+            for (Object value : collection) {
+                if (!(value instanceof Map<?, ?> map)) {
+                    throw new com.centit.support.common.ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                        "check 目标数据必须是对象或对象数组");
+                }
+                //noinspection unchecked
+                check.accept((Map<String, Object>) map);
             }
             return;
         }
-
-        if(data instanceof JSONArray jsonArray){
-            for (Object obj : jsonArray) {
-                appendChekData(obj, checkRules, ruleMap, appendResult, appendMsg, resultFieldName, msgFieldName, errorDataList);
-            }
+        if (data != null) {
+            throw new com.centit.support.common.ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                "check 目标数据必须是对象或对象数组");
         }
     }
 }

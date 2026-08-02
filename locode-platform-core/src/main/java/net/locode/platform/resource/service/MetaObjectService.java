@@ -31,6 +31,12 @@ public interface MetaObjectService {
      */
     Map<String, Object> getObjectWithChildren(String tableId, Map<String, Object> pk, int withChildrenDeep);
 
+    /** DDE 窄幅 timeout 入口；旧调用保持默认行为。 */
+    default Map<String, Object> getObjectWithChildren(String tableId, Map<String, Object> pk,
+                                                      int withChildrenDeep, long timeoutMillis) {
+        return getObjectWithChildren(tableId, pk, withChildrenDeep);
+    }
+
     /**
      * 获取数据，包括子表信息
      * @param tableId 表ID
@@ -234,6 +240,12 @@ public interface MetaObjectService {
      * @return 查询结果
      */
     JSONArray pageQueryObjects(String tableId, String extFilter, Map<String, Object> params, String [] fields,PageDesc pageDesc);
+
+    /** DDE 窄幅 timeout 入口；不改变原有分页/返回形态。 */
+    default JSONArray pageQueryObjects(String tableId, String extFilter, Map<String, Object> params,
+                                       String [] fields, PageDesc pageDesc, long timeoutMillis) {
+        return pageQueryObjects(tableId, extFilter, params, fields, pageDesc);
+    }
 
     /**
      * 根据属性查询数据 ，分页返回

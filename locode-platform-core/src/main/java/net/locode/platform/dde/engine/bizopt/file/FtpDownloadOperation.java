@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 
 @Service("ftpDownloadOperation")
 public class FtpDownloadOperation extends FtpOperationUtil implements BizOperation {
@@ -65,11 +66,37 @@ public class FtpDownloadOperation extends FtpOperationUtil implements BizOperati
         }
 
         try {
-            FTPClient ftpClient = getFtp(ftpService);
+            long nodeTimeout = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "timeOut", -1);
+            long resourceTimeout = com.centit.support.algorithm.NumberBaseOpt.castObjectToLong(
+                ftpService.getExtProp("timeout"), -1L);
+            long effectiveTimeout = dataOptContext.effectiveTimeoutMillis(nodeTimeout, resourceTimeout);
+            dataOptContext.checkExecutionAllowed();
+            FTPClient ftpClient = getFtp(ftpService, effectiveTimeout);
             try {
                 String fullFileName = FtpOperationUtil.mergeFileName(ftpService, filePath, fileName);
                 ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-                boolean retrieved = ftpClient.retrieveFile(fullFileName, outputStream);
+                long maxBytes = dataOptContext.getExecutionLimits() == null
+                    ? -1L : dataOptContext.getExecutionLimits().getMaxBytes();
+                OutputStream boundedOutput = new OutputStream() {
+                    @Override
+                    public void write(int value) throws IOException {
+                        ensureCapacity(1);
+                        outputStream.write(value);
+                    }
+
+                    @Override
+                    public void write(byte[] bytes, int offset, int length) throws IOException {
+                        ensureCapacity(length);
+                        outputStream.write(bytes, offset, length);
+                    }
+
+                    private void ensureCapacity(int length) throws IOException {
+                        if (maxBytes >= 0 && outputStream.size() > maxBytes - length) {
+                            throw new IOException("DDE FTP 文件大小超过限额");
+                        }
+                    }
+                };
+                boolean retrieved = ftpClient.retrieveFile(fullFileName, boundedOutput);
                 if (!retrieved) {
                     logger.error("Failed to download file: {} from FTP path: {}", fileName, filePath);
                     return BizOptUtil.createResponseData(0, 1,
@@ -78,6 +105,7 @@ public class FtpDownloadOperation extends FtpOperationUtil implements BizOperati
                 }
 
                 FileDataSet fileDataSet = new FileDataSet(fileName, outputStream.size(), outputStream);
+                dataOptContext.markOutputChecked(fileDataSet.getData(), 1, outputStream.size());
                 //fileDataSet.setFieldValue("changeDir", changeDir);
                 bizModel.putDataSet(bizOptNode.getId(), fileDataSet.getData());
                 return BizOptUtil.createResponseSuccessData(1);

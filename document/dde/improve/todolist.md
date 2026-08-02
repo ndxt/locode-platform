@@ -117,6 +117,7 @@ check、desensitize 要重点考虑一下以前的设计的目标，desensitize 
 4. update-operator-enhancement-plan.md
 5. sql-query-operator-enhancement-plan.md
 6. sql-write-operator-enhancement-plan.md
+7. document/ai-prompt/model-design/architecture.md
 
 每个文档单独分析：
 
@@ -224,3 +225,52 @@ document/dde/improve/dde-operator-current-state-analysis.md，
 -----
 请分析上面的工作，并制定P0收尾工作计划，将计划保存到 document/dde/improve目录中，以便于我确认后，新起动一个session来执行这个计划；
 所以计划文档中需要提供启动新session执行这个计划的提示词
+
+
+----
+在进入下一阶段工作前，我们再做一下事情：划分 locode-platform-adaptor 和 locode-platform-core 的职责
+
+locode-platform-adaptor ： 这个jar包目的只有一个，用于第三方扩展算子，所以它的核心就是 BizOperation 和 BizOptFlow， 前者用于设计接口，后者用registerOperation注册算子，其他locode-platform-adaptor/src/main/java/net/locode/platform/dde中的类，都是这两个接口依赖的类
+locode-platform-core ： 这个是所有的算法核心类，所有的业务逻辑都应该在这个jar中
+----
+现在的问题就是要尽量减少locode-platform-adaptor包的大小，尽量将业务逻辑放到locode-platform-core中； 比如下面的代码就是不合理的：
+locode-platform-adaptor/src/main/java/net/locode/platform/dde/model/DataOptContext.java 中的
+```java
+    public static long countRows(Object value) {
+        if (value == null) {
+            return 0;
+        }
+        if (value instanceof java.util.Collection<?> collection) {
+            return collection.size();
+        }
+        if (value.getClass().isArray()) {
+            return java.lang.reflect.Array.getLength(value);
+        }
+        return 1;
+    }
+```
+这个代码和 locode-platform-core/src/main/java/net/locode/platform/dde/utils/DataSetOptUtil.java 中的
+```java
+    public static int fetchDataSize(Object data){
+        if (data == null) {
+            return 0;
+        }
+        if (data instanceof Collection<?> collection) {
+            return collection.size();
+        }
+
+        Class<?> clazz = data.getClass();
+        if (clazz.isArray() && !(data instanceof byte[])
+                && !(data instanceof char[])) {
+            return Array.getLength(data);
+        }
+        return 1;
+    }
+```
+应该是重复的。
+
+再比如：locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/SensitiveDataRedactor.java 类应该也可以迁移到 locode-platform-core/src/main/java/net/locode/platform/dde/utils中
+----
+现在要做的工作是，将这个设计原则（代码规范）写入到 document/dde/improve/dde-operator-current-state-analysis.md 中作为设计原则
+然后对 locode-platform-adaptor/src/main/java/net/locode/platform/dde 的代码，看看哪些代码和
+locode-platform-core/src/main/java/net/locode/platform/dde中的代码重复，或者可以迁移到locode-platform-core/src/main/java/net/locode/platform/dde中

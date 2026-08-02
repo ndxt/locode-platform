@@ -68,7 +68,7 @@
 - `schemaInspect/sqlAnalyze` 的警告、解析方言、输入来源无法可靠地随数据集传递；
 - debug 日志无法根据数据集敏感标志决定是否输出。
 
-**结论：已满足最小旁路适配。** `DatasetDescriptor` 作为运行期旁路信息已接入 `DataOptResult/BizModel`；设计期声明从 `schemaProps.dde.datasets` 读取，Gateway 保存会合并保留 `schemaProps` 的未知兄弟字段。分页总数、文件真实大小和流式形态仍需各节点显式填充，不能由通用推断冒充完整 schema。
+**当前结论：保持原始数据集契约，不接入运行期 descriptor。** `schemaProps.dde.datasets` 仅是设计期声明；普通执行不解析或保存 descriptor。分页总数、文件真实大小和是否部分返回由具体节点在 primitive/有界日志明细中填充，不能由通用推断冒充完整 schema。
 
 ### 3.2 `BizModel` 是可变引用模型，没有原子发布机制
 
@@ -82,7 +82,7 @@
 - 重试时同一输入对象可能已经被第一次执行改变；
 - 循环节点同一个 nodeId 的数据集会被覆盖，无法表示每轮输出历史。
 
-**结论：节点级原子发布已具备基础。** `BizModel.beginCopyOnWrite/commitCopyOnWrite/rollbackCopyOnWrite` 会深拷贝常见 Map/List/Set/数组值，直接访问工作 Map 的变更也只在 commit 后发布；输出行数/字节限额失败会回滚。任意自定义可变 PO、已提前 `commit` 的外部资源和跨节点组合仍不构成全局原子事务。
+**当前结论：不提供引擎级原子回滚。** 纯计算节点在局部结果完成且限额通过后一次 `putDataSet`；原地节点由具体算子先校验、后应用，允许重复遍历但不保存旧值/快照。外部数据库、HTTP、文件和其它副作用继续遵守各自事务/幂等契约；无法证明原地 `maxBytes` 安全的配置直接拒绝。
 
 ### 3.3 `DataOptResult` 没有状态分类和节点度量
 
@@ -101,7 +101,7 @@
 - `schemaInspect/sqlAnalyze` 的部分解析警告容易被误判成流程错误；
 - 日志只能从非类型安全的 Map 中猜测成功/失败数。
 
-**结论：旁路度量已接入，语义保持分离。** `NodeExecutionMetrics/NodeOutcome` 记录输入未知值、输出行/字节、成功/错误/警告、耗时、重试和状态分类；`ResponseData` 仍决定错误累计、`__last_return/__last_error` 和 branch。未提供度量的旧节点仍可能留下未知/零值，不能把零解释成“没有输入”。
+**当前结论：只保留 `DataOptContext` primitive 计数和有界明细。** 不恢复 `NodeExecutionMetrics/NodeOutcome` 或 per-node 历史集合。`ResponseData` 仍决定错误累计、`__last_return/__last_error` 和 branch；明细中的 `inputPieces/truncated/algorithmVersion` 只在节点实际提供证据时填充，未知不伪装成 0/false。
 
 ### 3.4 `DataOptContext` 缺少限额、截止时间和取消
 
@@ -174,31 +174,33 @@
 - `recordMatch` 这类纯计算可重试，但包含项目写入的组合流程不能整体重试；
 - 项目用 `sqlWrite` 保存结果时需区分数据已写入、事务已提交和外部通知已发送。
 
-**结论：纯计算、节点级 COW 和协议校验满足；跨资源可靠处理不满足。** `DataOptCheckpoint/DataOptRecordBatch/DataOptStreamAck/DataOptCheckpointStore` 定义了项目侧 checkpoint/ack 边界和乐观版本字段，`DataOptStreamProtocol` 只做批次/检查点匹配校验，不执行消费、提交、重试或死信；后续增量/流式阶段不能复用普通节点的默认事务语义。
+**当前结论：平台运行时不加载或保存 checkpoint/record-batch/ack 模型。** 本 P0 只记录项目侧独立立项门槛；没有 Kafka/RabbitMQ 消费器、平台 checkpoint 表、重放、背压或死信。需要可靠增量时由项目表/审计服务定义位点、幂等、提交顺序和恢复。
 
 ## 4. 面向阶段 1～4 的适配矩阵
 
 | 后续能力                            | 当前是否可直接承载   | 主要阻塞                                             | 解决方案与时机                                             |
 | ----------------------------------- | -------------------- | ---------------------------------------------------- | ---------------------------------------------------------- |
 | `check` 输入规则/标注               | 部分                 | 原地修改、规则租户、数据失败与系统错误混淆           | 阶段 1：规则解析→计算→一次发布；增加规则租户查询和结果模式 |
-| `desensitize` 策略输入              | 部分                 | 固定节点参数、失败时可能部分修改、日志原值           | 阶段 1：策略数据集、copy-on-write、统一日志遮蔽            |
+| `desensitize` 策略输入              | 部分                 | 固定节点参数、失败时可能部分修改、日志原值           | 阶段 1：策略数据集、先校验后应用、统一日志遮蔽             |
 | `query/update` 对象 CRUD            | 部分                 | 数组输出最后一条、级联默认、主键回填、参数无静态校验 | 阶段 1：输入顶层形态、relations/深度互斥、后端校验         |
 | `sqlQuery/sqlWrite` 页批/JDBC batch | 可以有界承载         | 没有统一上限/取消，offset 不是游标，批次契约分散     | 阶段 1：固定三种模式和限制；不要引入统一 envelope          |
-| `compare/stat/map/toTree` 增强      | 可以承载有界数据     | 全量内存、无 descriptor、结果度量弱                  | 阶段 1：输入/输出上限、摘要字段、旁路 metrics 设计         |
-| `schemaInspect`                     | 可以承载有界输出     | 需要数据库方言结构访问、资源授权、截断说明           | 阶段 2：资源适配器 + descriptor/metrics                    |
+| `compare/stat/map/toTree` 增强      | 可以承载有界数据     | 全量内存、没有通用 descriptor、结果度量弱            | 阶段 1：输入/输出上限、摘要字段、primitive 统计           |
+| `schemaInspect`                     | 可以承载有界输出     | 需要数据库方言结构访问、资源授权、截断说明           | 阶段 2：资源适配器 + 算子级统计                            |
 | `sqlAnalyze`                        | 可以承载纯计算       | 需要 parser 限制、不可解析警告、版本关联             | 阶段 2：无数据库副作用、固定 parser 版本                   |
-| `recordMatch`                       | 只能在严格上限下承载 | 候选爆炸、算法版本、敏感值、取消                     | 阶段 2：阻断/候选上限、copy-on-write、metrics              |
+| `recordMatch`                       | 只能在严格上限下承载 | 候选爆炸、算法版本、敏感值、取消                     | 阶段 2：阻断/候选上限、先校验后发布、primitive 统计        |
 | `dataProfile`                       | 当前可组合但不完整   | 字段摘要/分位数/采样没有稳定模型                     | 阶段 1 `stat(profile)`；必要时阶段 4 独立节点              |
 | `graphTraverse`                     | 只能树/森林          | 任意图、环、路径上限和拓扑结果缺失                   | 阶段 1 先增强 `toTree`；阶段 4 通过门禁再新增              |
 | `incrementalRead`                   | 不可直接承载可靠增量 | checkpoint、游标一致性、提交/重试                    | 阶段 4，先定义项目 checkpoint 协议                         |
 | `streamConsume`                     | 不可直接承载         | 当前没有消息消费注册、位点/背压/死信协议             | 阶段 4 独立接入工程                                        |
 | `policyEvaluate`                    | 可做简单条件         | obligations、版本、审计和敏感处理缺失                | 先 `query/check/filter/branch` 组合，按实际场景立项        |
 
-## 5. 建议的兼容解决方案
+## 5. 历史建议与当前精简替代
+
+> 5.1、5.2、5.4 保留原评审事实，但其中的 descriptor、NodeOutcome 和 COW 方案已被性能复核否决，不是当前实现任务。当前只使用 `DataOptContext` primitive、`CallApiLogDetail` 有界字段和算子级先校验后应用。
 
 ### 5.1 保持现有外部契约，增加旁路运行信息
 
-不把所有节点数据改成 envelope。建议在 `BizModel` 中增加可选的内部 descriptor Map（名称待实现时确定），概念上包含：
+历史方案曾建议在 `BizModel` 增加 descriptor Map；当前不实施该旁路模型，不把所有节点数据改成 envelope，也不在业务数据中增加诊断字段。
 
 ```text
 DatasetDescriptor
@@ -209,18 +211,18 @@ DatasetDescriptor
   schemaHint / sourceRef / sensitive
 ```
 
-`getDataSet(nodeId)` 仍返回原始对象；descriptor 只供引擎、日志、调试和新算子读取。旧节点不写 descriptor 时按未知/兼容默认处理。
+`getDataSet(nodeId)` 继续返回原始对象；实际输入计数、截断证据和算法版本由具体算子写入当前 primitive，并在已有明细日志允许时填充。
 
-### 5.2 增加内部 NodeOutcome，不替换 ResponseData
+### 5.2 不增加内部 NodeOutcome
 
-建议保留：
+历史建议为：
 
 ```text
 runOpt(...) -> ResponseData                 // 现有分支/错误兼容视图
 engine metrics -> NodeOutcome               // 新的内部度量和诊断视图
 ```
 
-`NodeOutcome` 最少包含 successCount、errorCount、warningCount、inputCount、outputCount、truncated、diagnostics、algorithmVersion 和 statusClass。`ResponseData` 仍决定 `DataOptResult` 是否累计错误；数据质量失败默认不应伪装成系统错误。
+当前裁决是不创建 `NodeOutcome`；`ResponseData` 仍决定 `DataOptResult` 是否累计错误，节点诊断只进入 primitive/有界日志字段。
 
 ### 5.3 为 `DataOptContext` 增加可选限额/关联字段
 
@@ -240,9 +242,9 @@ redactionPolicy
 ### 5.4 原子发布和敏感数据策略
 
 - 纯计算节点：局部结果全部计算成功后再 `putDataSet`；
-- 原地节点：先复制/记录变更，再一次性应用；失败不发布；
+- 原地节点：先校验、后应用；禁止复制/记录全量变更或保存快照；失败不发布；
 - 大结果：先写受控临时文件，数据集只保存文件引用；
-- 日志：统一根据 descriptor/redaction policy 决定是否写样本；SQL 参数默认不记录；
+- 日志：统一根据 redaction policy 先采样后写样本；SQL 参数默认不记录；
 - `results`/debug：增加敏感路径提示，但不承诺物理内存擦除；
 - 项目审计：使用 `sqlWrite/http/logWrite` 显式持久化，不依赖异步 DDE 日志。
 
@@ -297,7 +299,7 @@ backend missing fixture: none
 - manifest 能在干净工作区重复生成，且默认检查能在漂移时非零退出；
 - 后端和前端的控制别名（`end→results`、`loop-*→cycle/finishCycle/jumpCycle`）已显式记录；
 - 本文列出的“不满足”项有负责人/阶段/测试入口，而不是只写在评审意见中；
-- descriptor/NodeOutcome、限额/COW/脱敏和 checkpoint/ack 基础有真实测试入口；
+- primitive 统计、执行限额、无 COW 失败不发布、脱敏和“无平台 checkpoint”边界有真实测试入口；
 - 阶段 1 先实现 `check/desensitize/query/update/sqlQuery/sqlWrite` 的节点级输入校验、资源超时和业务度量填充；
 - 不以 manifest 通过为由宣称数据模型已经支持流式、增量或审计闭环。
 
@@ -350,7 +352,7 @@ manifest 不写时间戳和绝对路径。在任一源文件变化但未重新�
 
 `DataSetDebugStringContractTest` 锁住大列表调试输出不超过 10 KiB 的采样上限；`SensitiveDataRedactorTest` 锁住字段、Bean、URL 查询值、SQL 字符串字面量和参数名输出策略。
 
-已有测试继续覆盖事务默认策略、retrySafe、branch、loop、return、module call、exception 和基础数据流。本轮新增/扩展 `BizModelExecutionContractTest`、`DataOptExecutionContractTest`、`DatasetSchemaPropsSupportTest`、`SensitiveDataRedactorTest`、`DataOptStreamProtocolTest`、`CallApiLogObservabilityContractTest`，锁住 schemaProps descriptor 读取、COW 提交/回滚、deadline/取消/限额、敏感字段/URL/SQL 参数保护、checkpoint/ack 匹配，以及节点次数与数据 pieces 的分离。它们不声称底层流式消费、日志可靠投递或外部副作用可回滚已经满足。
+已有测试继续覆盖事务默认策略、retrySafe、branch、loop、return、module call、exception 和基础数据流。当前保留/扩展 `BizModelExecutionContractTest`、`DataOptExecutionContractTest`、`SensitiveDataRedactorTest`、`CallApiLogObservabilityContractTest` 和算子安全契约测试，锁住数据/状态分离、deadline/取消/限额、单次显式字节检查、敏感字段保护、节点次数与 data pieces 分离，以及无快照失败不发布。不存在 `DatasetSchemaPropsSupportTest` 或 `DataOptStreamProtocolTest` 的当前运行时承诺。
 
 ### 9.3 当前公开差异
 
@@ -376,14 +378,14 @@ backend missing fixture: none
 
 ## 10. 本轮实现契约与边界
 
-### 10.1 `schemaProps` 与运行期 descriptor
+### 10.1 `schemaProps`（仅设计期声明）
 
 `OptApiInfo/OptApiDraft.schemaProps` 正是设计期 API/bizData 元数据的合适持久化入口，但它不是运行期 descriptor 本身。当前分层为：
 
 ```text
 schemaProps.dde.datasets.<datasetId>  -> 设计期声明，可随 API 草稿/正式定义保存
-DataOptResult.datasetDescriptors     -> 单次运行实际观察值，不进入普通 API 响应
-BizModel.getDataSet(datasetId)       -> 原始业务对象，形态不变
+DataOptContext primitive              -> 当前节点实际计数/截断/算法版本，不保存历史
+BizModel.getDataSet(datasetId)        -> 原始业务对象，形态不变
 ```
 
 建议的声明结构如下；`gatewayEditorDocument`、`dde` 和其它功能的兄弟字段在 Gateway 保存时无损合并：
@@ -409,15 +411,14 @@ BizModel.getDataSet(datasetId)       -> 原始业务对象，形态不变
 }
 ```
 
-运行时会保留声明字段并补充 actualShape、rowCount、byteSizeEstimate/revision 等实际信息。descriptor 标记整个数据集敏感时，DEBUG 样本不输出；只声明敏感路径时，路径对应字段加入遮蔽策略。
+运行时不把声明转成 descriptor，也不补充运行期对象。DEBUG 样本继续先有界采样再脱敏；设计期敏感路径只作为配置提示，不能替代运行时 redaction policy。
 
-### 10.2 outcome、限额和原子发布
+### 10.2 primitive 统计、限额和算子级发布
 
-- `NodeOutcome` 不替代 `ResponseData`；同一节点循环执行产生多个 outcome。
+- 不创建 `NodeOutcome`；`runOpt(...)` 继续返回 `ResponseData`，循环执行只累加 primitive counters。
 - `extProps.executionLimits` 可声明 `maxInputRows/maxOutputRows/maxBytes/maxCandidates/maxNodeExecutions/timeoutMillis`；负数或缺失保持原有“不设限”行为。
 - deadline/cancellation 是协作式检查：在节点和重试边界生效；长时间阻塞的驱动调用仍需要资源层 timeout。
-- 每次具体节点执行进入独立 COW 工作区；成功响应且输出未超限才发布，错误响应、异常和限额失败均丢弃工作区。
-- COW 只保证内存数据集发布；数据库、HTTP、消息、文件等外部副作用仍遵守各自事务/幂等契约。
+- 纯计算节点局部完成且限额通过后一次 `putDataSet`；原地节点先校验后应用，不保存旧值/快照。数据库、HTTP、消息、文件等外部副作用仍遵守各自事务/幂等契约。
 
 ### 10.3 日志计数
 
@@ -427,25 +428,25 @@ API 主日志的计数口径固定如下：
 | -------------------------------------------------- | ----------------------------------------------------- |
 | `successPieces/errorPieces`                        | 保留既有 API 一次调用成功/失败兼容计数                |
 | `nodeCount`                                        | 引擎访问的节点总次数，包含控制、return 和循环重复访问 |
-| `nodeOutcomeCount`                                 | 产生结构化 `NodeOutcome` 的具体操作节点次数           |
-| `nodeSuccessCount/nodeErrorCount/nodeWarningCount` | 按 outcome 分类的节点执行次数                         |
-| `nodeSuccessPieces/nodeErrorPieces/warningPieces`  | 节点 ResponseData/metrics 报告的数据条数汇总          |
+| `nodeOutcomeCount`                                 | 保留历史字段名；当前等同于 primitive 当前节点完成次数 |
+| `nodeSuccessCount/nodeErrorCount/nodeWarningCount` | 按当前节点 ResponseData 状态累计，不创建 outcome      |
+| `nodeSuccessPieces/nodeErrorPieces/warningPieces`  | 节点 ResponseData/primitive 报告的数据条数汇总        |
 
 节点明细在现有日志级别允许时补充 statusClass、input/output pieces、warning、duration 和 retryAttempts。日志仍是可丢失的异步诊断渠道，不是 checkpoint、质量结果或审计事实的唯一存储。
 
 ### 10.4 增量与流式协议
 
-本轮只建立独立协议边界：`DataOptStreamProtocol` 校验批次 ID/序号/记录上限，有界 `DataOptRecordBatch` 携带 next checkpoint，ACK 必须匹配 batchId、sequence、streamId、token、checkpoint sequence 和 version；项目实现 `DataOptCheckpointStore`，通过 expectedVersion 做乐观并发，并可校验 checkpoint 单调前进。NACK/ABORT 不推进 checkpoint。平台没有自动建 checkpoint 表，也没有新增 Kafka/RabbitMQ 消费节点。
+本轮不建立平台流式协议模型。DDE 对外只宣称“有界、物化、项目自持久化的批处理”；可靠增量/流式需求必须先满足独立立项门槛，由项目表/项目服务定义批次、游标、幂等键、提交顺序、恢复、背压和死信。平台没有 checkpoint 表、消费者或 ACK/NACK 公共模型。
 
 ### 10.5 P0 完成度和阶段 1 入口
 
-P0 的代码基础与可复核测试已经完成；进入阶段 1 前仍需把以下内容作为具体节点验收条件，而不是继续修改通用 envelope：
+P0 的通用精简基础已完成，本轮已补入六个高频算子的 primitive 统计/限额、HTTP/JDBC/文件/FTP timeout 入口和原地节点安全测试；进入阶段 1 前仍需把以下内容作为持续门禁，而不是继续修改通用 envelope：
 
 1. `check/desensitize/query/update/sqlQuery/sqlWrite` 显式调用输入行/候选限额并填充真实 inputCount、truncated 和 algorithmVersion；
 2. 数据库、HTTP 和文件资源把 DDE deadline 映射到底层 timeout，并验证取消后的资源释放；
 3. 高风险原地节点增加“变更后失败不发布”和“输出超限不发布”的引擎级测试；
-4. 项目增量/流式实现提供 checkpoint 存储、幂等、重放、背压、死信和故障恢复测试后，才能宣称可恢复消费；
-5. 审计要求高于普通诊断日志时，使用项目表/审计服务并明确可靠投递，不依赖 `CallApiLog` 队列。
+4. 项目增量/流式实现只有在独立立项并由项目服务提供 checkpoint、幂等、重放、背压、死信和故障恢复测试后，才能宣称可恢复消费；
+5. 审计要求高于普通诊断日志时，使用项目表/审计服务并明确可靠投递，不依赖 `CallApiLog` 队列；契约样例见 `phase0-project-audit-contract-example.md`。
 
 ## 11. P0 文件与代码变更清单
 
@@ -463,28 +464,18 @@ P0 的代码基础与可复核测试已经完成；进入阶段 1 前仍需把�
 ### 11.2 后端执行模型和契约
 
 - `locode-platform-adaptor/src/main/java/net/locode/platform/dde/engine/IOptApiInfo.java`：增加兼容的 `extProps/schemaProps` 读取入口。
-- `locode-platform-adaptor/src/main/java/net/locode/platform/dde/model/BizModel.java`：数据集旁路 descriptor、COW 工作区和 JSON 类型保持。
+- `locode-platform-adaptor/src/main/java/net/locode/platform/dde/model/BizModel.java`：继续保持业务数据集/调用栈分离，不增加运行期 envelope。
 - `locode-platform-adaptor/src/main/java/net/locode/platform/dde/model/DataOptContext.java`：runId、deadline、取消、限额、重试和脱敏策略。
-- `locode-platform-adaptor/src/main/java/net/locode/platform/dde/model/DataOptResult.java`：descriptor、NodeOutcome 及聚合计数。
-- `locode-platform-adaptor/src/main/java/net/locode/platform/dde/model/DatasetDescriptor.java`：设计期/运行期数据集元信息。
-- `locode-platform-adaptor/src/main/java/net/locode/platform/dde/model/NodeOutcome.java`：节点状态结果旁路模型。
-- `locode-platform-adaptor/src/main/java/net/locode/platform/dde/model/NodeExecutionMetrics.java`：节点输入/输出/耗时/重试度量。
 - `locode-platform-adaptor/src/main/java/net/locode/platform/dde/model/DataOptExecutionLimits.java`：执行限额模型。
 - `locode-platform-adaptor/src/main/java/net/locode/platform/dde/model/DataOptCancellationToken.java`：协作式取消 token。
 - `locode-platform-adaptor/src/main/java/net/locode/platform/dde/model/DataOptRedactionPolicy.java`：字段和敏感路径遮蔽策略。
-- `locode-platform-adaptor/src/main/java/net/locode/platform/dde/model/DataOptCheckpoint.java`：增量检查点模型。
-- `locode-platform-adaptor/src/main/java/net/locode/platform/dde/model/DataOptRecordBatch.java`：有界记录批次模型。
-- `locode-platform-adaptor/src/main/java/net/locode/platform/dde/model/DataOptStreamAck.java`：批次 ACK/NACK/ABORT 模型。
-- `locode-platform-adaptor/src/main/java/net/locode/platform/dde/model/DataOptCheckpointStore.java`：项目侧 checkpoint 存储边界。
-- `locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/DatasetSchemaPropsSupport.java`：`schemaProps.dde.datasets` 读取适配器。
-- `locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/DataOptStreamProtocol.java`：批次、ACK、版本和 checkpoint 单调性校验。
 - `locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/SensitiveDataRedactor.java`：JSON、文本、URL、SQL 脱敏工具。
 
 ### 11.3 后端日志、执行引擎和持久化模型
 
 - `locode-platform-adaptor/src/main/java/net/locode/platform/dde/po/CallApiLog.java`：API 兼容计数、节点计数、outcome 计数和运行标记。
 - `locode-platform-adaptor/src/main/java/net/locode/platform/dde/po/CallApiLogDetail.java`：节点状态、输入/输出、警告、耗时和重试字段。
-- `locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/BizOptFlowImpl.java`：descriptor 加载、限额/取消检查、COW 发布、outcome 和明细观测。
+- `locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/BizOptFlowImpl.java`：限额/取消检查、primitive 汇总和有界明细观测。
 - `locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/RunOptApiImpl.java`：运行关联、API 日志计数和异常日志保护。
 - `locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/HttpServiceOperation.java`：HTTP debug URL/body 脱敏。
 - `locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/QuerySqlOperation.java`：SQL 和参数名保护。
@@ -493,11 +484,9 @@ P0 的代码基础与可复核测试已经完成；进入阶段 1 前仍需把�
 
 ### 11.4 后端契约测试
 
-- `locode-platform-core/src/test/java/net/locode/platform/dde/model/BizModelExecutionContractTest.java`：数据/状态分离、COW、descriptor、节点聚合计数。
+- `locode-platform-core/src/test/java/net/locode/platform/dde/model/BizModelExecutionContractTest.java`：数据/状态分离、节点聚合计数。
 - `locode-platform-core/src/test/java/net/locode/platform/dde/model/DataOptExecutionContractTest.java`：deadline、取消、节点/候选限额。
 - `locode-platform-core/src/test/java/net/locode/platform/dde/model/DataOptContextTransactionPolicyTest.java`：事务错误策略兼容事实。
-- `locode-platform-core/src/test/java/net/locode/platform/dde/utils/DatasetSchemaPropsSupportTest.java`：schemaProps 声明读取。
-- `locode-platform-core/src/test/java/net/locode/platform/dde/utils/DataOptStreamProtocolTest.java`：批次、ACK、版本和 checkpoint 校验。
 - `locode-platform-core/src/test/java/net/locode/platform/dde/utils/SensitiveDataRedactorTest.java`：字段、Bean、URL、SQL 和文本脱敏。
 - `locode-platform-core/src/test/java/net/locode/platform/dde/utils/DataSetDebugStringContractTest.java`：调试采样上限。
 - `locode-platform-core/src/test/java/net/locode/platform/dde/po/CallApiLogObservabilityContractTest.java`：API/节点计数和明细字段序列化。

@@ -1,6 +1,5 @@
 package net.locode.platform.dde.engine.impl;
 
-import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.*;
 import com.centit.support.common.ObjectException;
@@ -13,7 +12,6 @@ import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.engine.BizOptFlow;
 import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.model.*;
-import net.locode.platform.dde.po.CallApiLog;
 import net.locode.platform.dde.po.CallApiLogDetail;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
@@ -498,12 +496,20 @@ public class BizOptFlowImpl implements BizOptFlow {
                 messageSource.getMessage("dde.613.component_not_found", new Object[]{optType}, dataOptContext.getLocale()));
         }
         ResponseData responseData;
-        CallApiLogDetail detailLog = null;
+        CallApiLogDetail detailLog = dataOptContext.getCurrentDetailLog();
         try {
             responseData = runOptWithRetry(opt, bizModel, bizOptNode, dataOptContext);
+            if (detailLog == null) {
+                detailLog = dataOptContext.getCurrentDetailLog();
+            }
         } catch (Exception runOptException) {
             //记录异常日志信息
-            detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
+            if (detailLog == null) {
+                detailLog = dataOptContext.getCurrentDetailLog();
+            }
+            if (detailLog == null) {
+                detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
+            }
             String errMsg = ObjectException.extortExceptionMessage(runOptException);
             detailLog.setLogInfo(SensitiveDataRedactor.redactText(errMsg));
             detailLog.setRunBeginTime(runBeginTime);
@@ -524,11 +530,13 @@ public class BizOptFlowImpl implements BizOptFlow {
                 }
             } else {
                 //添加 异常处理流程
+                dataOptContext.clearCurrentNodeState();
                 throw runOptException;
             }
         }
         Object output = bizModel.getDataSet(bizOptNode.getId());
-        long outputCount = countRows(output);
+        long outputCount = dataOptContext.getCurrentLimitCheckedOutput() == output
+            ? dataOptContext.getCurrentLimitCheckedRows() : countRows(output);
         long successPieces = 0;
         long errorPieces = 0;
         long warningPieces = 0;
@@ -552,14 +560,6 @@ public class BizOptFlowImpl implements BizOptFlow {
             if (detailLog == null) {
                 detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
             }
-            detailLog.setStatusClass(statusClass);
-            detailLog.setOutputPieces(outputCount);
-            detailLog.setRetryAttempts(dataOptContext.getCurrentNodeRetryAttempts());
-            detailLog.setSuccessPieces(NumberBaseOpt.castObjectToInteger(successPieces, 0));
-            detailLog.setErrorPieces(NumberBaseOpt.castObjectToInteger(errorPieces, 0));
-            detailLog.setWarningPieces(warningPieces);
-            detailLog.setDurationMillis(Math.max(0,
-                DatetimeOpt.currentUtilDate().getTime() - runBeginTime.getTime()));
             if (ConstantValue.OPT_TYPE_START.equals(optType)) {
                 detailLog.setLogInfo(dataOptContext.toDebugString());
             } else {
@@ -573,10 +573,26 @@ public class BizOptFlowImpl implements BizOptFlow {
             }
             detailLog.setRunBeginTime(runBeginTime);
         }
+        if (detailLog != null) {
+            detailLog.setStatusClass(statusClass);
+            detailLog.setInputPieces(dataOptContext.isCurrentInputCountKnown()
+                ? dataOptContext.getCurrentInputCount() : null);
+            detailLog.setTruncated(dataOptContext.isCurrentTruncatedKnown()
+                ? dataOptContext.isCurrentTruncated() : null);
+            detailLog.setAlgorithmVersion(dataOptContext.getCurrentAlgorithmVersion());
+            detailLog.setOutputPieces(outputCount);
+            detailLog.setRetryAttempts(dataOptContext.getCurrentNodeRetryAttempts());
+            detailLog.setSuccessPieces(NumberBaseOpt.castObjectToInteger(successPieces, 0));
+            detailLog.setErrorPieces(NumberBaseOpt.castObjectToInteger(errorPieces, 0));
+            detailLog.setWarningPieces(warningPieces);
+            detailLog.setDurationMillis(Math.max(0,
+                DatetimeOpt.currentUtilDate().getTime() - runBeginTime.getTime()));
+        }
         //正确返回也要设置运行结果
         bizModel.getOptResult().setStepResponse(bizOptNode.getId(), responseData);
         // 节点执行完成，将后续节点压入栈中（置于 runOpt 之后：节点真正完成后再推进后继）
         dataOptStep.completeOptNode(bizOptNode.getId());
+        dataOptContext.clearCurrentNodeState();
     }
 
     private static String statusClass(ResponseData response, DataOptContext context) {
@@ -628,6 +644,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         dataOptContext.setCurrentNodeRetryAttempts(0);
         for (int i = 0; i < attempts; i++) {
             dataOptContext.setCurrentNodeRetryAttempts(i);
+            dataOptContext.beginNodeAttempt();
             dataOptContext.checkExecutionAllowed();
             try {
                 ResponseData response = opt.runOpt(bizModel, bizOptNode, dataOptContext);
@@ -656,35 +673,11 @@ public class BizOptFlowImpl implements BizOptFlow {
         if (output == null || context.getExecutionLimits() == null) {
             return;
         }
-        long rowCount = countRows(output);
-        if (context.getExecutionLimits().exceeds(rowCount,
-            context.getExecutionLimits().getMaxOutputRows())) {
-            context.setLimitExceeded(true);
-            throw new ObjectException(ResponseData.ERROR_PROCESS_FAILED,
-                "DDE 节点输出行数超过限额: " + node.getId());
-        }
-        long maxBytes = context.getExecutionLimits().getMaxBytes();
-        if (maxBytes >= 0) {
-            long byteSize = JSON.toJSONBytes(output).length;
-            if (byteSize > maxBytes) {
-                context.setLimitExceeded(true);
-                throw new ObjectException(ResponseData.ERROR_PROCESS_FAILED,
-                    "DDE 节点输出大小超过限额: " + node.getId());
-            }
-        }
+        context.checkOutputForPublication(output, countRows(output));
     }
 
     private static long countRows(Object value) {
-        if (value == null) {
-            return 0;
-        }
-        if (value instanceof Collection<?> collection) {
-            return collection.size();
-        }
-        if (value.getClass().isArray()) {
-            return java.lang.reflect.Array.getLength(value);
-        }
-        return 1;
+        return DataOptContext.countRows(value);
     }
 
     /**

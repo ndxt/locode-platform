@@ -8,6 +8,7 @@ import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
+import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
@@ -50,8 +51,11 @@ public class LoadFileOperation implements BizOperation {
         }
         boolean isPreview = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isPreview", false);
         List<JSONObject> fileInfos = new ArrayList<>(files.size());
+        dataOptContext.recordCurrentInputCount(files.size());
+        dataOptContext.checkInputRows(files.size());
         String topUnit = dataOptContext.fetchTopUnit();
         for(String fileId : files){
+            dataOptContext.checkExecutionAllowed();
             JSONObject fileInfo = isPreview ? fileManager.loadPreviewFileContent(topUnit, fileId)
                     : fileManager.loadFileContent(topUnit, fileId);
             if(fileInfo!=null) {
@@ -64,10 +68,40 @@ public class LoadFileOperation implements BizOperation {
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"fileIds"}, dataOptContext.getLocale()));
         }
         if(fileInfos.size()==1){
+            JSONObject output = fileInfos.get(0);
+            long outputBytes = fileSize(output);
+            if (outputBytes < 0 && dataOptContext.hasMaxBytesLimit()) {
+                throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
+                    "fileLoad 无法取得文件大小，不能安全检查 maxBytes");
+            }
+            dataOptContext.markOutputChecked(output, 1, Math.max(0L, outputBytes));
             bizModel.putDataSet(bizOptNode.getId(), fileInfos.get(0));
         }else{
+            long outputBytes = totalFileSize(fileInfos);
+            if (outputBytes < 0 && dataOptContext.hasMaxBytesLimit()) {
+                throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
+                    "fileLoad 无法取得文件大小，不能安全检查 maxBytes");
+            }
+            dataOptContext.markOutputChecked(fileInfos, fileInfos.size(), Math.max(0L, outputBytes));
             bizModel.putDataSet(bizOptNode.getId(), fileInfos);
         }
         return BizOptUtil.createResponseSuccessData(fileInfos.size());
+    }
+
+    private static long fileSize(JSONObject fileInfo) {
+        return fileInfo == null || !fileInfo.containsKey(ConstantValue.FILE_SIZE)
+            ? -1L : fileInfo.getLongValue(ConstantValue.FILE_SIZE);
+    }
+
+    private static long totalFileSize(List<JSONObject> fileInfos) {
+        long size = 0L;
+        for (JSONObject fileInfo : fileInfos) {
+            long fileSize = fileSize(fileInfo);
+            if (fileSize < 0) {
+                return -1L;
+            }
+            size += fileSize;
+        }
+        return size;
     }
 }

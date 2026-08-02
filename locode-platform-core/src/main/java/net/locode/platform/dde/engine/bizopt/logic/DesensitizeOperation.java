@@ -1,6 +1,7 @@
 package net.locode.platform.dde.engine.bizopt.logic;
 
 import com.centit.support.algorithm.ReflectionOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.security.DesensitizeOptUtils;
 import net.locode.platform.dde.engine.BizOperation;
@@ -14,9 +15,11 @@ import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Map;
 
 public class DesensitizeOperation implements BizOperation {
+    public static final String ALGORITHM_VERSION = "desensitize-v1";
 
     /**
      * type: desensitize
@@ -42,26 +45,80 @@ public class DesensitizeOperation implements BizOperation {
      */
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
+        dataOptContext.setCurrentAlgorithmVersion(ALGORITHM_VERSION);
+        dataOptContext.recordCurrentTruncated(false);
 
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         LeftRightPair<String, Object> targetData = OptNodeParamUtil.getLeftValue(bizOptNode, varTrans, "targetData");
         LeftRightPair<String, String> targetId =  ReflectionOpt.splitLabel(targetData.getLeft());
 
         Map<String, String> mapInfo = OptNodeParamUtil.getStringMapParam(bizOptNode, varTrans, "desensitizeFields");
-        int count = 0;
         Object data = targetData.getRight();
-        if (mapInfo != null && data != null) {
-            count = DataSetOptUtil.fetchDataSize(data);
-            if(data instanceof Collection<?> arrayData ){
-                //noinspection unchecked
-                DesensitizeOptUtils.desensitize((Collection<Object>) arrayData, DesensitizeOptUtils.mapDesensitizeOpt(mapInfo));
-                BizOptUtil.setTargetData(bizModel, targetId, data);
-            } else if(data instanceof Map<?,?> mapData) {
-                //noinspection unchecked
-                DesensitizeOptUtils.desensitize((Map<String, Object>)mapData, DesensitizeOptUtils.mapDesensitizeOpt(mapInfo));
-                BizOptUtil.setTargetData(bizModel, targetId, mapData);
+        int count = DataSetOptUtil.fetchDataSize(data);
+        dataOptContext.recordCurrentInputCount(count);
+        dataOptContext.checkInputRows(count);
+        if (mapInfo == null || mapInfo.isEmpty() || data == null) {
+            return BizOptUtil.createResponseSuccessData(count);
+        }
+        Map<String, DesensitizeOptUtils.SensitiveTypeEnum> options = new HashMap<>(mapInfo.size());
+        for (Map.Entry<String, String> entry : mapInfo.entrySet()) {
+            DesensitizeOptUtils.SensitiveTypeEnum type =
+                DesensitizeOptUtils.mapSensitiveType(entry.getValue());
+            if (type == DesensitizeOptUtils.SensitiveTypeEnum.NONE
+                && entry.getValue() != null && !entry.getValue().isBlank()) {
+                throw new com.centit.support.common.ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
+                    "未知脱敏规则: " + entry.getValue());
+            }
+            if (entry.getKey() == null || entry.getKey().isBlank()) {
+                throw new com.centit.support.common.ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
+                    "脱敏字段未配置");
+            }
+            if (type != DesensitizeOptUtils.SensitiveTypeEnum.NONE) {
+                options.put(entry.getKey(), type);
             }
         }
+        dataOptContext.rejectInPlaceMaxBytes("desensitize");
+        dataOptContext.checkOutputRows(count);
+
+        // 先逐行验证规则和字段形态，不改任何输入对象。
+        forEachMap(data, row -> {
+            dataOptContext.checkExecutionAllowed();
+            for (Map.Entry<String, DesensitizeOptUtils.SensitiveTypeEnum> entry : options.entrySet()) {
+                DesensitizeOptUtils.desensitize(
+                    StringBaseOpt.castObjectToString(row.get(entry.getKey())), entry.getValue());
+            }
+        });
+        // 验证完成后再一次应用；不保存旧值或副本。
+        forEachMap(data, row -> {
+            dataOptContext.checkExecutionAllowed();
+            DesensitizeOptUtils.desensitize(row, options);
+        });
+        BizOptUtil.setTargetData(bizModel, targetId, data);
         return BizOptUtil.createResponseSuccessData(count);
+    }
+
+    @FunctionalInterface
+    private interface MapConsumer {
+        void accept(Map<String, Object> row) throws Exception;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void forEachMap(Object data, MapConsumer consumer) throws Exception {
+        if (data instanceof Map<?, ?> map) {
+            consumer.accept((Map<String, Object>) map);
+            return;
+        }
+        if (data instanceof Collection<?> collection) {
+            for (Object value : collection) {
+                if (!(value instanceof Map<?, ?> map)) {
+                    throw new com.centit.support.common.ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
+                        "desensitize 目标数据必须是对象或对象数组");
+                }
+                consumer.accept((Map<String, Object>) map);
+            }
+            return;
+        }
+        throw new com.centit.support.common.ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
+            "desensitize 目标数据必须是对象或对象数组");
     }
 }

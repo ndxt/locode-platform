@@ -44,6 +44,12 @@ public class CallApiLogDetail {
     @Schema(title = "输入条数")
     private Long inputPieces;
 
+    @Schema(title = "是否由业务主动返回部分结果")
+    private Boolean truncated;
+
+    @Schema(title = "算法或实现版本")
+    private String algorithmVersion;
+
     @Schema(title = "输出条数")
     private Long outputPieces;
 

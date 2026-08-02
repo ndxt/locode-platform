@@ -39,6 +39,8 @@ class CallApiLogObservabilityContractTest {
         detail.setWarningPieces(2L);
         detail.setDurationMillis(15L);
         detail.setRetryAttempts(1);
+        detail.setTruncated(Boolean.TRUE);
+        detail.setAlgorithmVersion("contract-v1");
 
         JSONObject json = JSON.parseObject(JSON.toJSONString(detail));
 
@@ -46,6 +48,8 @@ class CallApiLogObservabilityContractTest {
         Assertions.assertEquals(-1, json.getLongValue("inputPieces"));
         Assertions.assertEquals(12, json.getLongValue("outputPieces"));
         Assertions.assertEquals(1, json.getIntValue("retryAttempts"));
+        Assertions.assertTrue(json.getBooleanValue("truncated"));
+        Assertions.assertEquals("contract-v1", json.getString("algorithmVersion"));
     }
 
     @Test

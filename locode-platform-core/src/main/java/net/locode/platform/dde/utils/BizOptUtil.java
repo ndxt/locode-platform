@@ -24,7 +24,12 @@ public abstract class BizOptUtil {
         detailLog.setLogType(logType);
         detailLog.setStepNo(dataOptContext.getStepNo());
         detailLog.setRunEndTime(detailLog.getRunBeginTime());
-        dataOptContext.getCallApiLog().addDetailLog(detailLog);
+        if (dataOptContext.getCurrentDetailLog() == null) {
+            dataOptContext.setCurrentDetailLog(detailLog);
+        }
+        if (dataOptContext.getCallApiLog() != null) {
+            dataOptContext.getCallApiLog().addDetailLog(detailLog);
+        }
         return detailLog;
     }
 

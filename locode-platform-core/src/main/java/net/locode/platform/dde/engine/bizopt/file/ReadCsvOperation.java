@@ -7,10 +7,7 @@ import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
-import net.locode.platform.dde.utils.BizModelJSONTransform;
-import net.locode.platform.dde.utils.BizOptUtil;
-import net.locode.platform.dde.utils.DataSetOptUtil;
-import net.locode.platform.dde.utils.OptNodeParamUtil;
+import net.locode.platform.dde.utils.*;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.slf4j.Logger;
@@ -54,6 +51,8 @@ public class ReadCsvOperation implements BizOperation {
      */
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
+        dataOptContext.recordCurrentInputCount(0);
+        dataOptContext.recordCurrentTruncated(false);
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
         FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "file");
@@ -63,12 +62,14 @@ public class ReadCsvOperation implements BizOperation {
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
 
-        try (InputStream inputStream = fileDataSet.getFileInputStream()) {
-            if (inputStream == null) {
+        dataOptContext.checkExecutionAllowed();
+        InputStream rawInputStream = fileDataSet.getFileInputStream();
+        if (rawInputStream == null) {
                 logger.error("Failed to get input stream from CSV file: {}", fileDataSet.getFileName());
                 return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                         messageSource.getMessage("dde.604.data_source_not_found2", new String[]{fileDataSet.getFileName()}, dataOptContext.getLocale()));
-            }
+        }
+        try (InputStream inputStream = new DdeDeadlineInputStream(rawInputStream, dataOptContext)) {
             List<String> headers = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "header");
             boolean firstRowAsHeader = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "firstRowAsHeader",
                     headers==null || headers.isEmpty());
@@ -80,6 +81,9 @@ public class ReadCsvOperation implements BizOperation {
             try {
                 List<Map<String, Object>> resultData = CsvFileIO.readDataFromInputStream(inputStream,
                         firstRowAsHeader, headers,  charset);
+                dataOptContext.recordCurrentInputCount(resultData.size());
+                dataOptContext.checkInputRows(resultData.size());
+                dataOptContext.checkOutputForPublication(resultData, resultData.size());
                 bizModel.putDataSet(bizOptNode.getId(), resultData);
                 //logger.debug("Successfully loaded CSV file: {}, rows: {}", fileDataSet.getFileName(), resultData.size());
                 return BizOptUtil.createResponseSuccessData(DataSetOptUtil.fetchDataSize(resultData));

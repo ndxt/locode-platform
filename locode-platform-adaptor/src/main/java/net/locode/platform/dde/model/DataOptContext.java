@@ -1,5 +1,6 @@
 package net.locode.platform.dde.model;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
@@ -8,6 +9,7 @@ import lombok.Data;
 import lombok.Setter;
 import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.po.CallApiLog;
+import net.locode.platform.dde.po.CallApiLogDetail;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.dde.utils.SensitiveDataRedactor;
 import net.locode.platform.framework.common.I18nAdaptorSupport;
@@ -62,6 +64,28 @@ public class DataOptContext {
     private long warningPieces;
     private int currentNodeRetryAttempts;
     private boolean limitExceeded;
+    /** 当前 attempt 的轻量统计；节点结束后清理，不保留执行历史。 */
+    @Setter(lombok.AccessLevel.NONE)
+    private long currentInputCount;
+    @Setter(lombok.AccessLevel.NONE)
+    private boolean currentInputCountKnown;
+    @Setter(lombok.AccessLevel.NONE)
+    private boolean currentTruncated;
+    @Setter(lombok.AccessLevel.NONE)
+    private boolean currentTruncatedKnown;
+    private String currentAlgorithmVersion;
+    /** 只保存已检查输出的身份引用和 primitive 结果，不复制业务数据。 */
+    @Setter(lombok.AccessLevel.NONE)
+    private transient Object currentLimitCheckedOutput;
+    @Setter(lombok.AccessLevel.NONE)
+    private long currentLimitCheckedRows;
+    @Setter(lombok.AccessLevel.NONE)
+    private long currentLimitCheckedBytes;
+    @Setter(lombok.AccessLevel.NONE)
+    private boolean currentLimitCheckedBytesKnown;
+    @Setter(lombok.AccessLevel.NONE)
+    private int currentOutputSerializationCount;
+    private transient CallApiLogDetail currentDetailLog;
     /**
      * 调用参数
      * RequestBody/File
@@ -107,6 +131,33 @@ public class DataOptContext {
         return deadlineEpochMillis != null && System.currentTimeMillis() >= deadlineEpochMillis;
     }
 
+    /** 返回当前剩余毫秒；-1 表示没有 DDE deadline。 */
+    public long remainingTimeMillis() {
+        if (deadlineEpochMillis == null) {
+            return DataOptExecutionLimits.UNLIMITED;
+        }
+        return Math.max(0L, deadlineEpochMillis - System.currentTimeMillis());
+    }
+
+    /**
+     * 合并节点、资源 timeout 与 DDE deadline。负数表示该项未配置，0 表示已经到期。
+     */
+    public long effectiveTimeoutMillis(long... configuredTimeouts) {
+        long effective = DataOptExecutionLimits.UNLIMITED;
+        if (configuredTimeouts != null) {
+            for (long configured : configuredTimeouts) {
+                if (configured >= 0 && (effective < 0 || configured < effective)) {
+                    effective = configured;
+                }
+            }
+        }
+        long remaining = remainingTimeMillis();
+        if (remaining >= 0 && (effective < 0 || remaining < effective)) {
+            effective = remaining;
+        }
+        return effective;
+    }
+
     public void checkExecutionAllowed() {
         if (cancellationToken != null && cancellationToken.isCancelled()) {
             throw new ObjectException(ResponseData.ERROR_PROCESS_FAILED,
@@ -142,6 +193,131 @@ public class DataOptContext {
         }
     }
 
+    public void beginNodeAttempt() {
+        currentInputCount = 0;
+        currentInputCountKnown = false;
+        currentTruncated = false;
+        currentTruncatedKnown = false;
+        currentAlgorithmVersion = null;
+        currentLimitCheckedOutput = null;
+        currentLimitCheckedRows = 0;
+        currentLimitCheckedBytes = 0;
+        currentLimitCheckedBytesKnown = false;
+        currentOutputSerializationCount = 0;
+        currentDetailLog = null;
+    }
+
+    public void clearCurrentNodeState() {
+        currentInputCount = 0;
+        currentInputCountKnown = false;
+        currentTruncated = false;
+        currentTruncatedKnown = false;
+        currentAlgorithmVersion = null;
+        currentLimitCheckedOutput = null;
+        currentLimitCheckedRows = 0;
+        currentLimitCheckedBytes = 0;
+        currentLimitCheckedBytesKnown = false;
+        currentOutputSerializationCount = 0;
+        currentDetailLog = null;
+    }
+
+    public void recordCurrentInputCount(long inputCount) {
+        currentInputCount = Math.max(0L, inputCount);
+        currentInputCountKnown = true;
+    }
+
+    public void recordCurrentTruncated(boolean truncated) {
+        currentTruncated = truncated;
+        currentTruncatedKnown = true;
+    }
+
+    public void clearCurrentTruncatedKnowledge() {
+        currentTruncated = false;
+        currentTruncatedKnown = false;
+    }
+
+    public boolean hasMaxBytesLimit() {
+        return executionLimits != null && executionLimits.getMaxBytes() >= 0;
+    }
+
+    public void rejectInPlaceMaxBytes(String nodeType) {
+        if (hasMaxBytesLimit()) {
+            throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
+                "DDE 原地节点 " + nodeType + " 不支持 maxBytes；请先生成独立输出再检查");
+        }
+    }
+
+    public void checkOutputRows(long outputRows) {
+        if (executionLimits != null && executionLimits.exceeds(
+            outputRows, executionLimits.getMaxOutputRows())) {
+            limitExceeded = true;
+            throw new ObjectException(ResponseData.ERROR_PROCESS_FAILED, "DDE 节点输出行数超过限额");
+        }
+    }
+
+    /**
+     * 发布前检查输出。同一对象在同一 attempt 中最多为 maxBytes 序列化一次；未启用时不序列化。
+     */
+    public void checkOutputForPublication(Object output, long outputRows) {
+        if (output == null) {
+            checkOutputRows(0);
+            return;
+        }
+        if (currentLimitCheckedOutput == output) {
+            return;
+        }
+        checkOutputRows(outputRows);
+        long maxBytes = executionLimits == null
+            ? DataOptExecutionLimits.UNLIMITED : executionLimits.getMaxBytes();
+        long byteSize = 0;
+        boolean byteSizeKnown = false;
+        if (maxBytes >= 0) {
+            byteSize = JSON.toJSONBytes(output).length;
+            byteSizeKnown = true;
+            currentOutputSerializationCount++;
+            if (byteSize > maxBytes) {
+                limitExceeded = true;
+                throw new ObjectException(ResponseData.ERROR_PROCESS_FAILED, "DDE 节点输出大小超过限额");
+            }
+        }
+        currentLimitCheckedOutput = output;
+        currentLimitCheckedRows = outputRows;
+        currentLimitCheckedBytes = byteSize;
+        currentLimitCheckedBytesKnown = byteSizeKnown;
+    }
+
+    public void checkOutputForPublication(Object output) {
+        checkOutputForPublication(output, countRows(output));
+    }
+
+    /** 对文件/流结果使用已知的字节数，避免为限额再次序列化文件包装 Map。 */
+    public void markOutputChecked(Object output, long outputRows, long outputBytes) {
+        checkOutputRows(outputRows);
+        long maxBytes = executionLimits == null
+            ? DataOptExecutionLimits.UNLIMITED : executionLimits.getMaxBytes();
+        if (maxBytes >= 0 && outputBytes > maxBytes) {
+            limitExceeded = true;
+            throw new ObjectException(ResponseData.ERROR_PROCESS_FAILED, "DDE 节点输出大小超过限额");
+        }
+        currentLimitCheckedOutput = output;
+        currentLimitCheckedRows = outputRows;
+        currentLimitCheckedBytes = Math.max(0L, outputBytes);
+        currentLimitCheckedBytesKnown = maxBytes >= 0;
+    }
+
+    public static long countRows(Object value) {
+        if (value == null) {
+            return 0;
+        }
+        if (value instanceof java.util.Collection<?> collection) {
+            return collection.size();
+        }
+        if (value.getClass().isArray()) {
+            return java.lang.reflect.Array.getLength(value);
+        }
+        return 1;
+    }
+
     public long nextNodeExecution() {
         nodeExecutionCount++;
         checkNodeExecutionLimit(nodeExecutionCount);
@@ -159,6 +335,7 @@ public class DataOptContext {
         warningPieces = 0;
         currentNodeRetryAttempts = 0;
         limitExceeded = false;
+        beginNodeAttempt();
     }
 
     public void recordNodeResult(boolean success, long successPieces,
