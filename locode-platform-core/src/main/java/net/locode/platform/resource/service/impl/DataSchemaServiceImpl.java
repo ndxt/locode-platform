@@ -1,7 +1,5 @@
 package net.locode.platform.resource.service.impl;
 
-import com.centit.support.database.utils.SqlStatementAnalyzer;
-import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.database.utils.*;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.MetaColumn;

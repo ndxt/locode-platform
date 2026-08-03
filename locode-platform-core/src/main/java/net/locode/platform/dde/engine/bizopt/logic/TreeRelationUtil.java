@@ -2,12 +2,7 @@ package net.locode.platform.dde.engine.bizopt.logic;
 
 import com.centit.support.common.ObjectException;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.function.BiPredicate;
 
 /** Bounded forest construction shared by toTree and sortAsTree. */

@@ -1,6 +1,5 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
-import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.algorithm.StringBaseOpt;
@@ -10,6 +9,7 @@ import com.centit.support.compiler.VariableFormula;
 import com.centit.support.database.orm.JpaMetadata;
 import com.centit.support.database.orm.TableMapInfo;
 import com.centit.support.database.utils.FieldType;
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.database.utils.QueryAndNamedParams;
 import com.centit.support.database.utils.QueryUtils;
 import com.centit.support.network.HtmlFormUtils;

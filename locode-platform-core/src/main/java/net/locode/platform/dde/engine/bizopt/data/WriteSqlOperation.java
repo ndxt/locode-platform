@@ -1,6 +1,5 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
-import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.algorithm.*;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
@@ -9,8 +8,8 @@ import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.metadata.TableInfo;
 import com.centit.support.database.utils.DatabaseAccess;
 import com.centit.support.database.utils.FieldType;
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.database.utils.QueryLogUtils;
-import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.engine.bizopt.logic.MapDataOperation;
 import net.locode.platform.dde.model.BizModel;
@@ -31,12 +30,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.sql.*;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 /**
  * type: sqlWrite

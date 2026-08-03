@@ -18,6 +18,7 @@ import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.po.FileStoreInfo;
+import net.locode.platform.file.service.FileLibraryManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.SystemTempFileUtils;
@@ -66,6 +67,9 @@ public class UploadController extends BaseController {
 
     @Autowired
     protected FileManager fileManager;
+
+    @Autowired
+    private FileLibraryManager fileLibraryManager;
 
     /**
      * 判断文件是否存在，如果文件已经存在可以实现秒传
@@ -127,24 +131,24 @@ public class UploadController extends BaseController {
 
     private void checkUserUploadFilePower(FileLibraryInfo libraryInfo, FileInfo fileInfo, UserInfo userInfo){
         // 检查租户文件空间是否充足，不足则抛出异常
-        if (!fileManager.checkTenantFileSpace(fileInfo.getTopUnit())) {
+        if (!fileLibraryManager.checkTenantFileSpace(fileInfo.getTopUnit())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.tenant_file_space_not_enough", fileInfo.getTopUnit()));
         }
         // 保存文件信息，返回文件信息
-        FileFolderInfo folderInfo = fileManager.getFileFolderInfoById(fileInfo.getFolderId());
+        FileFolderInfo folderInfo = fileLibraryManager.getFileFolderInfoById(fileInfo.getFolderId());
         if(folderInfo == null){
             if(StringUtils.isBlank(fileInfo.getFolderPath())){
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_folder_required"));
             }
-            folderInfo = fileManager.getExistFolderByPath(libraryInfo, fileInfo.getFolderPath());
-            if(!fileManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){
+            folderInfo = fileLibraryManager.getExistFolderByPath(libraryInfo, fileInfo.getFolderPath());
+            if(!fileLibraryManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_upload_denied"));
             }
-            folderInfo = fileManager.getFolderByPathNoExistCreate(libraryInfo, fileInfo.getFolderPath());
+            folderInfo = fileLibraryManager.getFolderByPathNoExistCreate(libraryInfo, fileInfo.getFolderPath());
             fileInfo.setFolderId(folderInfo.getFolderId());
         } else {
-            if(!fileManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){
+            if(!fileLibraryManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_upload_denied"));
             }
         }
@@ -185,7 +189,7 @@ public class UploadController extends BaseController {
         if(storeInfo == null || !fileStore.checkFile(storeInfo)){
             throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.611.file_not_exist_cannot_instant"));
         }
-        FileLibraryInfo libraryInfo = fileManager.getFileLibraryInfoById(fileInfo.getLibraryId());
+        FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(fileInfo.getLibraryId());
         if(libraryInfo == null ){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_not_exist_cannot_upload"));
         }
@@ -221,7 +225,7 @@ public class UploadController extends BaseController {
         FileInfo fileInfo = formData.getLeft();
         fileInfo.setFileOwner(userInfo.getUserCode());
         fileInfo.setCreator(userInfo.getUserCode());
-        FileLibraryInfo libraryInfo = fileManager.getFileLibraryInfoById(fileInfo.getLibraryId());
+        FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(fileInfo.getLibraryId());
         if(libraryInfo == null ){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_not_exist_cannot_upload"));
         }
@@ -308,7 +312,7 @@ public class UploadController extends BaseController {
         fileInfo.setFileSize(fileSize);
         fileInfo.setFileOwner(userInfo.getUserCode());
         fileInfo.setCreator(userInfo.getUserCode());
-        FileLibraryInfo libraryInfo = fileManager.getFileLibraryInfoById(fileInfo.getLibraryId());
+        FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(fileInfo.getLibraryId());
         if(libraryInfo == null ){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_not_exist_cannot_upload"));
         }

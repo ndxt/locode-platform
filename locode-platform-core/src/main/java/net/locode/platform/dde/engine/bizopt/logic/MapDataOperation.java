@@ -1,7 +1,7 @@
 package net.locode.platform.dde.engine.bizopt.logic;
 
-import com.centit.support.compiler.VariableFormula;
 import com.centit.support.common.ObjectException;
+import com.centit.support.compiler.VariableFormula;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;

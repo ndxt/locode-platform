@@ -4,7 +4,6 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.FieldType;
 import net.locode.platform.dde.model.BizModel;
-import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.MetaRelation;
@@ -22,9 +21,7 @@ import java.sql.Statement;
 import java.util.HashMap;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * query relations 真实元数据级联集成测试（工作流 C2 查询部分）。

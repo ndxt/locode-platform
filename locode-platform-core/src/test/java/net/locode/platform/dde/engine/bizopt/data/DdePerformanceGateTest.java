@@ -3,7 +3,6 @@ package net.locode.platform.dde.engine.bizopt.data;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.FieldType;
 import net.locode.platform.dde.model.BizModel;
-import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
@@ -14,7 +13,6 @@ import org.junit.jupiter.api.Test;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,9 +22,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * DDE 性能门禁（工作流 D3）：100 并发下的连接/线程/上下文泄漏检测。

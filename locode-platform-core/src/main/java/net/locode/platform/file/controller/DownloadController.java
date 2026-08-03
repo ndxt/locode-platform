@@ -13,7 +13,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
+import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.po.FileStoreInfo;
+import net.locode.platform.file.service.FileLibraryManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.AbstractOfficeToPdf;
@@ -22,7 +24,10 @@ import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.JsonResultUtils;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
@@ -56,7 +61,27 @@ public class DownloadController extends BaseController {
     private FileManager fileManager;
 
     @Autowired
+    private FileLibraryManager fileLibraryManager;
+
+    @Autowired
     protected FileStore fileStore;
+
+    private static void writeDownloadFileLog(FileManager fileManager, FileLibraryManager fileLibraryManager,
+                                             FileInfo fileInfo, UserInfo userInfo, HttpServletRequest request) {
+        fileManager.increaseFileDownloadTimes(fileInfo);
+        //这个不可能为null
+        FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(fileInfo.getLibraryId());
+        OperationLogCenter.log(OperationLog.create()
+                .module("file")
+                .user(userInfo.getUserCode())
+                .application(fileInfo.getLibraryId())
+                .unit(fileInfo.getFileUnit())
+                .topUnit(libraryInfo == null ? "any" : libraryInfo.getTopUnit())
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .method("download").tag(fileInfo.getFileId())
+                .content("下载文件：" + fileInfo.getFileName()).newObject(fileInfo));
+
+    }
 
     @RequestMapping(value = "/file/{fileId}", method = RequestMethod.GET)
     @Operation(summary = "根据文件ID下载文件")
@@ -67,7 +92,7 @@ public class DownloadController extends BaseController {
             throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
         UserInfo userInfo = SessionDataUtils.getSessionUser(request);
-        boolean writeLog = fileManager.checkWebAccessFilePower(userInfo, fileInfo);
+        boolean writeLog = fileLibraryManager.checkWebAccessFilePower(userInfo, fileInfo);
         FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
 
         if (fileStoreInfo != null) {
@@ -89,14 +114,15 @@ public class DownloadController extends BaseController {
                     getI18nMessage("error.404.file_not_found", request, "{fileInfo is null}"), response);
         }
         if(writeLog && userInfo!=null) {
-            fileManager.writeDownloadFileLog(fileInfo, userInfo, request);
+            writeDownloadFileLog(fileManager, fileLibraryManager, fileInfo, userInfo, request);
         }
     }
 
-    public static void viewFileInBrowser(FileManager fileManager, FileStore fileStore,
-            FileInfo fileInfo, HttpServletRequest request, HttpServletResponse response){
+    public static void viewFileInBrowser(FileManager fileManager, FileLibraryManager fileLibraryManager,
+                                         FileStore fileStore,  FileInfo fileInfo,
+                                         HttpServletRequest request, HttpServletResponse response){
         UserInfo userInfo = SessionDataUtils.getSessionUser(request);
-        boolean writeLog = fileManager.checkWebAccessFilePower(userInfo, fileInfo);
+        boolean writeLog = fileLibraryManager.checkWebAccessFilePower(userInfo, fileInfo);
         try {
             String fileName = fileInfo.getFileName();
             FileStoreInfo fileStoreInfo = null;
@@ -162,7 +188,7 @@ public class DownloadController extends BaseController {
                         fileStoreInfo.getFileSize(), fileName, "inline", charset);
             }
             if(writeLog && userInfo!=null) {
-                fileManager.writeDownloadFileLog(fileInfo, userInfo, request);
+                writeDownloadFileLog(fileManager, fileLibraryManager, fileInfo, userInfo, request);
             }
         } catch (Exception e) {
             JsonResultUtils.writeErrorMessageJson(e.getMessage(), response);
@@ -179,7 +205,7 @@ public class DownloadController extends BaseController {
         if(fileInfo == null){
             throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
-        DownloadController.viewFileInBrowser(fileManager, fileStore,
+        DownloadController.viewFileInBrowser(fileManager, fileLibraryManager, fileStore,
                 fileInfo, request, response);
     }
 
@@ -191,11 +217,11 @@ public class DownloadController extends BaseController {
                             HttpServletResponse response){
         // 设置缓存控制头，例如 "Cache-Control: public, max-age=604800" //一周 604800 一个与 3794400
         response.setHeader("Cache-Control", "public, max-age=604800");
-        FileInfo fileInfo = fileManager.getLastVersionFileByName(folderId, fileName);
+        FileInfo fileInfo = fileLibraryManager.getLastVersionFileByName(folderId, fileName);
         if(fileInfo == null){
             throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
-        DownloadController.viewFileInBrowser(fileManager, fileStore,
+        DownloadController.viewFileInBrowser(fileManager, fileLibraryManager, fileStore,
                 fileInfo, request, response);
     }
 
@@ -230,7 +256,7 @@ public class DownloadController extends BaseController {
                     getI18nMessage("error.404.file_not_found", request, "{fileInfo is null}"), response);
                 return;
             }
-            boolean writeLog = fileManager.checkWebAccessFilePower(userInfo, fileInfo);
+            boolean writeLog = fileLibraryManager.checkWebAccessFilePower(userInfo, fileInfo);
             FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
             if (fileStoreInfo == null) {
                 JsonResultUtils.writeHttpErrorMessage(
@@ -246,7 +272,7 @@ public class DownloadController extends BaseController {
                         fileSize, fileName, request.getParameter("downloadType"), null);
             }
             if(writeLog) {
-                fileManager.writeDownloadFileLog(fileInfo, userInfo, request);
+                writeDownloadFileLog(fileManager, fileLibraryManager, fileInfo, userInfo, request);
             }
             return;
         }
@@ -254,7 +280,7 @@ public class DownloadController extends BaseController {
         Arrays.sort(fileIds, String::compareTo);
         for (String fid : fileIds) { // 检查权限
             FileInfo fileInfo = fileManager.getFileInfoById(fid);
-            fileManager.checkWebAccessFilePower(userInfo, fileInfo);
+            fileLibraryManager.checkWebAccessFilePower(userInfo, fileInfo);
             fileIdSb.append(fid);
         }
         // 用所有的fileid（排序）的md5 作为文件名保存在临时目录中
@@ -280,7 +306,7 @@ public class DownloadController extends BaseController {
     public void downloadFolderAsZip(@PathVariable("folderId") String folderId, String fileName,
                                   HttpServletRequest request,
                                   HttpServletResponse response) throws IOException {
-        FileFolderInfo folderInfo = fileManager.getFileFolderInfoById(folderId);
+        FileFolderInfo folderInfo = fileLibraryManager.getFileFolderInfoById(folderId);
         if(folderInfo == null){
             JsonResultUtils.writeErrorMessageJson(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     getI18nMessage("error.701.field_is_blank", request, "folderId"),
@@ -289,7 +315,7 @@ public class DownloadController extends BaseController {
         }
 
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        if(!fileManager.checkWebAccessFolderPower(userInfo, folderInfo, "R")){
+        if(!fileLibraryManager.checkWebAccessFolderPower(userInfo, folderInfo, "R")){
             JsonResultUtils.writeErrorMessageJson(ResponseData.ERROR_FORBIDDEN,
                     I18nSupport.getMessage("error.403.file_download_folder_denied"),
                     response);
@@ -337,7 +363,7 @@ public class DownloadController extends BaseController {
 
     /* 压缩一个目录 */
     private void compressFolder(FileFolderInfo folderInfo, ZipArchiveOutputStream out, String basedir) {
-        List<FileInfo> files = fileManager.listFilesByFolderId(folderInfo.getFolderId());
+        List<FileInfo> files = fileLibraryManager.listFilesByFolderId(folderInfo.getFolderId());
         if(files !=null && !files.isEmpty()) {
             String [] fileNames = new String[files.size()+1];
             int len=0;
@@ -346,7 +372,7 @@ public class DownloadController extends BaseController {
                 len++;
             }
         }
-        List<FileFolderInfo> folders = fileManager.listSubFoldersByFolderId(folderInfo.getFolderId());
+        List<FileFolderInfo> folders = fileLibraryManager.listSubFoldersByFolderId(folderInfo.getFolderId());
         if(folders != null && !folders.isEmpty()) {
             for (FileFolderInfo folder : folders) {
                 compressFolder(folder, out, basedir + folder.getFolderName()+"/");

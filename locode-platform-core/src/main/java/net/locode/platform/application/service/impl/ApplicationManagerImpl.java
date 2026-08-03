@@ -18,7 +18,7 @@ import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
-import net.locode.platform.file.service.FileManager;
+import net.locode.platform.file.service.FileLibraryManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
@@ -72,7 +72,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
     private TenantManager tenantManager;
 
     @Autowired
-    private FileManager fileManager;
+    private FileLibraryManager fileLibraryManager;
 
     @Autowired
     private DataServiceDao dataServiceDao;
@@ -205,7 +205,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         fileLibraryInfo.setOwnUser(currentUser.getUserCode());
         fileLibraryInfo.setLastUpdator(currentUser.getUserCode());
         fileLibraryInfo.setOwnUnit(applicationInfo.getTopUnit());
-        fileManager.createFileLibraryInfo(fileLibraryInfo);
+        fileLibraryManager.createFileLibraryInfo(fileLibraryInfo);
         // 创建 项目文件夹
         FileFolderInfo itemFolder = new FileFolderInfo();
         itemFolder.setLibraryId(fileLibraryInfo.getLibraryId());
@@ -218,19 +218,19 @@ public class ApplicationManagerImpl implements ApplicationManager {
         itemFolder.setFolderName("static");
         itemFolder.setReadPower("A"); // 静态资源可以匿名访问 R : A  W : W
         itemFolder.setWritePower("W"); // 只有开发人员可以更新
-        fileManager.saveFileFolderInfo(itemFolder);
+        fileLibraryManager.saveFileFolderInfo(itemFolder);
         // 创建 项目附件文件夹
         itemFolder.setFolderId(UuidOpt.getUuidAsString22());
         itemFolder.setFolderName("attachments");
         itemFolder.setReadPower("P"); // 附件库，下载需要应用程序控制，平台组件授权用户下载
         itemFolder.setWritePower("T"); // 附件库 租户（应用）用户都可以上传
-        fileManager.saveFileFolderInfo(itemFolder);
+        fileLibraryManager.saveFileFolderInfo(itemFolder);
         // 创建 项目文档文件夹
         itemFolder.setFolderId(UuidOpt.getUuidAsString22());
         itemFolder.setFolderName("项目文档");
         itemFolder.setReadPower("W"); // 只有开发人员可以更新
         itemFolder.setWritePower("W"); // 只有开发人员可以更新
-        fileManager.saveFileFolderInfo(itemFolder);
+        fileLibraryManager.saveFileFolderInfo(itemFolder);
     }
 
     @Override

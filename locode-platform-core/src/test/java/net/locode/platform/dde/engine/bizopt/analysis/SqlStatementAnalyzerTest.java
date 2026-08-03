@@ -4,12 +4,9 @@ import com.centit.support.database.utils.SqlAnalysisResult;
 import com.centit.support.database.utils.SqlStatementAnalyzer;
 import org.junit.jupiter.api.Test;
 
-import java.util.Map;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * SqlStatementAnalyzer 的单元测试（纯计算，无数据库连接）。

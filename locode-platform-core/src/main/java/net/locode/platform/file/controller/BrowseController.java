@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.file.po.FileInfo;
+import net.locode.platform.file.service.FileLibraryManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.UploadDownloadUtils;
@@ -36,6 +37,9 @@ public class BrowseController extends BaseController {
     private static final Logger logger = LoggerFactory.getLogger(BrowseController.class);
     @Autowired
     private FileManager fileManager;
+
+    @Autowired
+    private FileLibraryManager fileLibraryManager;
 
     @Autowired
     protected FileStore fileStore;
@@ -75,7 +79,7 @@ public class BrowseController extends BaseController {
         if(fileInfo == null){
             throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
-        DownloadController.viewFileInBrowser(fileManager, fileStore,
+        DownloadController.viewFileInBrowser(fileManager, fileLibraryManager, fileStore,
                 fileInfo, request, response);
     }
 
