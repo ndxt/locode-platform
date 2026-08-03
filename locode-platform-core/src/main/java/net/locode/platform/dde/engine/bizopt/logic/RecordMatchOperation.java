@@ -26,20 +26,23 @@ import java.util.Map;
 /**
  * type: recordMatch
  * 可解释的相似记录候选匹配；纯计算，不写表，不生成黄金记录。
- * leftData : "左数据集，对象或数组，必填",
- * rightData : "右数据集，对象或数组，必填",
- * matchFields : "匹配字段配置数组，必填；每项 {leftField, rightField, algorithm, weight}；algorithm 可选 exact/normalized/levenshtein/jaroWinkler/contains，默认 exact；weight 默认 1",
- * blockingFields : "可选阻断字段数组；配置后按阻断键先过滤右集再精比较，把 O(L×R) 降为 O(L×B)；每项 {leftField, rightField, algorithm}，algorithm 只支持 exact/normalized，默认 exact",
- * threshold : "命中阈值，0~1，默认 0.5；加权总分 >= threshold 视为命中",
- * maxCandidatesPerLeft : "每个左记录最多输出的命中候选数，默认 10，上限 1000；超过按总分降序截断并标记 truncated",
- * dedupeMode : "true|false, 可选，默认 false；为 true 时视为同集去重，跳过右序号 <= 左序号的对（leftData 必须与 rightData 为同一数据集）",
- * 节点数据集输出 {matched:[{leftIndex,rightIndex,left,right,totalScore,fieldScores,candidateStatus}], summary, truncated, algorithmVersion, similarityAlgorithmVersion}。
- * summary 含 matchedPairs/leftWithMatch/leftWithoutMatch/candidateExamined(精比较对数)/discardedPairs(截断丢弃数)/elapsedMillis/blockingUsed，阻断时另含 blockingCandidateTotal。
- * 敏感值不进入日志；候选总数受 maxCandidatesPerLeft 和节点输出行数限额双重约束。
- * @param bizModel 业务模型数据
- * @param bizOptNode 操作节点配置信息
- * @param dataOptContext 数据操作上下文
- * @return 运行结果
+ * <p>功能：对左数据集的每条记录，在右数据集中找出相似候选，输出加权总分与字段分。
+ * 每个匹配字段按指定算法（exact/normalized/levenshtein/jaroWinkler/contains）计算 [0,1]
+ * 相似分，再按权重加权平均得到 totalScore；totalScore &gt;= threshold 视为命中。可选阻断字段
+ * 先按精确/归一化键过滤右集，把 O(L×R) 笛卡尔降到 O(L×B)，避免候选爆炸。每个左记录的命中
+ * 候选按总分降序、最多保留 maxCandidatesPerLeft 个，超出截断并标记 truncated。
+ *
+ * <p>使用场景（通用原语，不限于数据治理）：
+ * <ul>
+ *   <li>主数据/客户匹配：多源数据找出"可能是同一实体"的候选对，交人工确认后再合并。
+ *       典型流程：多源 sqlQuery/http → recordMatch → sqlWrite 候选表 → 页面/工作流确认
+ *       → map/assignment 生成合并对象 → sqlWrite 项目主数据表；</li>
+ *   <li>同集去重：dedupeMode=true 时 leftData 与 rightData 为同一数据集，找出重复候选组，
+ *       再用 stat/map 生成组摘要；</li>
+ *   <li>跨系统对账、地址/商品/身份等"两个集合间找相似项"的场景。</li>
+ * </ul>
+ * 只输出候选对与可解释分数，不自动合并、不生成黄金记录——合并决策由项目表/页面/工作流负责。
+ * @author codefan
  */
 @Service("recordMatchOperation")
 public class RecordMatchOperation implements BizOperation {
@@ -65,6 +68,24 @@ public class RecordMatchOperation implements BizOperation {
     private record BlockingField(String leftField, String rightField, String algorithm) {
     }
 
+    /**
+     * type: recordMatch
+     * 可解释的相似记录候选匹配；纯计算，不写表，不生成黄金记录。
+     * leftData : "左数据集，对象或数组，必填",
+     * rightData : "右数据集，对象或数组，必填",
+     * matchFields : "匹配字段配置数组，必填；每项 {leftField, rightField, algorithm, weight}；algorithm 可选 exact/normalized/levenshtein/jaroWinkler/contains，默认 exact；weight 默认 1",
+     * blockingFields : "可选阻断字段数组；配置后按阻断键先过滤右集再精比较，把 O(L×R) 降为 O(L×B)；每项 {leftField, rightField, algorithm}，algorithm 只支持 exact/normalized，默认 exact",
+     * threshold : "命中阈值，0~1，默认 0.5；加权总分 >= threshold 视为命中",
+     * maxCandidatesPerLeft : "每个左记录最多输出的命中候选数，默认 10，上限 1000；超过按总分降序截断并标记 truncated",
+     * dedupeMode : "true|false, 可选，默认 false；为 true 时视为同集去重，跳过右序号 <= 左序号的对（leftData 必须与 rightData 为同一数据集）",
+     * 节点数据集输出 {matched:[{leftIndex,rightIndex,left,right,totalScore,fieldScores,candidateStatus}], summary, truncated, algorithmVersion, similarityAlgorithmVersion}。
+     * summary 含 matchedPairs/leftWithMatch/leftWithoutMatch/candidateExamined(精比较对数)/discardedPairs(截断丢弃数)/elapsedMillis/blockingUsed，阻断时另含 blockingCandidateTotal。
+     * 敏感值不进入日志；候选总数受 maxCandidatesPerLeft 和节点输出行数限额双重约束。
+     * @param bizModel 业务模型数据
+     * @param bizOptNode 操作节点配置信息
+     * @param dataOptContext 数据操作上下文
+     * @return 运行结果
+     */
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         dataOptContext.setCurrentAlgorithmVersion(ALGORITHM_VERSION);
@@ -167,40 +188,38 @@ public class RecordMatchOperation implements BizOperation {
         long blockingCandidateTotal = 0;
         long startMillis = System.currentTimeMillis();
 
+        // 非阻断模式预构造全量右索引一次，避免在左记录循环内重复装箱。
+        List<Integer> allRightIdxs = rightBlockIndex == null
+            ? new ArrayList<>(rightList.size()) : null;
+        if (allRightIdxs != null) {
+            for (int j = 0; j < rightList.size(); j++) {
+                allRightIdxs.add(j);
+            }
+        }
+
         for (int i = 0; i < leftList.size(); i++) {
             Map<String, Object> left = leftList.get(i);
-            List<Integer> blockedIdxs = null;
+            // 候选索引：阻断时为命中的阻断桶，否则为全量右集。
+            List<Integer> candidateIdxs;
             if (rightBlockIndex != null) {
-                blockedIdxs = rightBlockIndex.get(blockingKey(left, blockingFields, true));
-                if (blockedIdxs == null || blockedIdxs.isEmpty()) {
+                candidateIdxs = rightBlockIndex.get(blockingKey(left, blockingFields, true));
+                if (candidateIdxs == null || candidateIdxs.isEmpty()) {
                     continue;
                 }
-                blockingCandidateTotal += blockedIdxs.size();
+                blockingCandidateTotal += candidateIdxs.size();
+            } else {
+                candidateIdxs = allRightIdxs;
             }
             List<Candidate> cands = new ArrayList<>();
-            if (blockedIdxs != null) {
-                for (int j : blockedIdxs) {
-                    if (dedupeMode && j <= i) {
-                        continue;
-                    }
-                    candidateExamined++;
-                    dataOptContext.checkCandidateCount(candidateExamined);
-                    Candidate c = scorePair(fields, left, rightList.get(j), j, threshold);
-                    if (c != null) {
-                        cands.add(c);
-                    }
+            for (int j : candidateIdxs) {
+                if (dedupeMode && j <= i) {
+                    continue;
                 }
-            } else {
-                for (int j = 0; j < rightList.size(); j++) {
-                    if (dedupeMode && j <= i) {
-                        continue;
-                    }
-                    candidateExamined++;
-                    dataOptContext.checkCandidateCount(candidateExamined);
-                    Candidate c = scorePair(fields, left, rightList.get(j), j, threshold);
-                    if (c != null) {
-                        cands.add(c);
-                    }
+                candidateExamined++;
+                dataOptContext.checkCandidateCount(candidateExamined);
+                Candidate c = scorePair(fields, left, rightList.get(j), j, threshold);
+                if (c != null) {
+                    cands.add(c);
                 }
             }
             if (cands.isEmpty()) {
