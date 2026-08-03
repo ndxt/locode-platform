@@ -26,6 +26,7 @@ import net.locode.platform.resource.service.MetaObjectService;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import net.locode.platform.resource.utils.DataCheckResult;
 import net.locode.platform.resource.utils.SqlDictionaryMapSupplier;
+import net.locode.platform.dde.utils.MetaRelationPathUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
@@ -427,6 +428,81 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getObjectWithRelations(String tableId, Map<String, Object> pk,
+                                                      Collection<String> relationPaths) {
+        MetaTable tableInfo = metaDataCache.getTableInfoAll(tableId);
+        DataService sourceInfo = metaDataCache.getDataService(tableInfo.getServiceId());
+        try {
+            Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
+            Map<String, Object> mainObj = innerGetObjectById(conn, tableInfo, pk);
+            if (mainObj != null) {
+                // Keep the legacy parent enrichment; relations is an explicit child selection.
+                fetchObjectParents(conn, mainObj, tableInfo);
+                fetchObjectRelations(conn, mainObj, tableInfo, relationPaths);
+            }
+            return mainObj;
+        } catch (SQLException | IOException e) {
+            throw new ObjectException(pk, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
+        }
+    }
+
+    @Override
+    public Map<String, Object> getObjectWithRelations(String tableId, Map<String, Object> pk,
+                                                      Collection<String> relationPaths, long timeoutMillis) {
+        MetaTable tableInfo = metaDataCache.getTableInfoAll(tableId);
+        DataService sourceInfo = metaDataCache.getDataService(tableInfo.getServiceId());
+        try {
+            return withNetworkTimeout(sourceInfo, timeoutMillis,
+                () -> getObjectWithRelations(tableId, pk, relationPaths));
+        } catch (Exception e) {
+            if (e instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            throw new ObjectException(pk, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void fetchObjectRelations(Connection conn, Map<String, Object> mainObj,
+                                      MetaTable tableInfo, Collection<String> relationPaths)
+        throws SQLException, IOException {
+        if (mainObj == null || relationPaths == null || relationPaths.isEmpty()
+            || tableInfo == null || tableInfo.getRelations() == null) {
+            return;
+        }
+        for (MetaRelation relation : tableInfo.getRelations()) {
+            String relationName = relation.getRelationName();
+            List<String> childPaths = MetaRelationPathUtil.childPaths(relationPaths, relationName);
+            if (childPaths.isEmpty()) {
+                continue;
+            }
+            MetaTable childTable = metaDataCache.getTableInfoWithRelations(relation.getChildTableId());
+            Map<String, Object> ref = relation.fetchChildFk(mainObj);
+            if (childTable == null || ref == null) {
+                continue;
+            }
+            JSONArray children = GeneralJsonObjectDao.createJsonObjectDao(conn, childTable)
+                .listObjectsByProperties(ref);
+            if (children == null) {
+                children = new JSONArray();
+            }
+            boolean recurse = childPaths.stream().anyMatch(path -> path != null && !path.isEmpty());
+            if (recurse) {
+                List<String> nestedPaths = childPaths.stream()
+                    .filter(path -> path != null && !path.isEmpty())
+                    .toList();
+                for (Object child : children) {
+                    if (child instanceof Map<?, ?> childMap) {
+                        fetchObjectRelations(conn, (Map<String, Object>) childMap, childTable, nestedPaths);
+                    }
+                }
+            }
+            mainObj.put(relationName, children);
+        }
+    }
+
+    @Override
     public Map<String, Object> makeNewObject(String tableId, Map<String, Object> extParams) {
         MetaTable tableInfo = metaDataCache.getTableInfoWithParents(tableId);
         JSONObject objectMap = new JSONObject();
@@ -611,6 +687,13 @@ public class MetaObjectServiceImpl implements MetaObjectService {
 
     @SuppressWarnings("unchecked")
     private int innerSaveObject(String tableId, Map<String, Object> mainObj, Map<String, Object> extParams, boolean isUpdate, int withChildrenDeep) {
+        return innerSaveObject(tableId, mainObj, extParams, isUpdate, withChildrenDeep, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private int innerSaveObject(String tableId, Map<String, Object> mainObj, Map<String, Object> extParams,
+                                boolean isUpdate, int withChildrenDeep,
+                                Map<String, Object> expectedVersionValues) {
         MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
         // 添加规则判段
         checkFieldRule(tableInfo, mainObj);
@@ -621,7 +704,25 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                 GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
                 makeObjectValueByGenerator(mainObj, extParams, tableInfo, dao, 1L, false, false);
                 prepareObjectForSave(mainObj, tableInfo);
-                dao.updateObject(mainObj);
+                if (expectedVersionValues == null || expectedVersionValues.isEmpty()) {
+                    dao.updateObject(mainObj);
+                } else {
+                    Map<String, Object> filter = dao.makePkFieldMap(mainObj);
+                    Map<String, Object> expected = new HashMap<>(expectedVersionValues);
+                    prepareObjectForSave(expected, tableInfo);
+                    filter.putAll(expected);
+                    List<String> updateFields = new ArrayList<>();
+                    for (MetaColumn column : tableInfo.getColumns()) {
+                        if (mainObj.containsKey(column.getPropertyName())) {
+                            updateFields.add(column.getPropertyName());
+                        }
+                    }
+                    int affected = dao.updateObjectsByProperties(updateFields, mainObj, filter);
+                    if (affected == 0) {
+                        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                            I18nSupport.getMessage("error.611.version_check_failed", tableId));
+                    }
+                }
             } else {
                 GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
                 makeObjectValueByGenerator(mainObj, extParams, tableInfo, dao, 1L, false, true);
@@ -711,22 +812,11 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                 I18nSupport.getMessage("error.613.version_field_missing", tableId));
         }
 
-        try {
-            DataService sourceInfo = metaDataCache.getDataService(tableInfo.getServiceId());
-            Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
-            GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
-            Map<String, Object> mainObj = dao.getObjectById(object);
-            for(String field : fields){
-                if(! GeneralAlgorithm.equals(mainObj.get(field), object.get(field))){
-                    throw new ObjectException(object, ObjectException.DATA_VALIDATE_ERROR,
-                        I18nSupport.getMessage("error.611.version_check_failed", tableId));
-                }
-            }
-        } catch (SQLException | IOException e) {
-            throw new ObjectException(object, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
+        Map<String, Object> expectedVersionValues = new HashMap<>(fields.size());
+        for (String field : fields) {
+            expectedVersionValues.put(field, object.get(field));
         }
-
-        return innerSaveObject(tableId, object, null, true, withChildrenDeep);
+        return innerSaveObject(tableId, object, extParams, true, withChildrenDeep, expectedVersionValues);
     }
 
     @Override
@@ -769,6 +859,60 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         } catch (SQLException | IOException e) {
             throw new ObjectException(pk, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
         }
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public void deleteObjectWithRelations(String tableId, Map<String, Object> pk,
+                                           Collection<String> relationPaths) {
+        MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
+        DataService sourceInfo = metaDataCache.getDataService(tableInfo.getServiceId());
+        try {
+            Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
+            deleteObjectWithRelations(conn, tableInfo, pk, relationPaths);
+        } catch (SQLException | IOException e) {
+            throw new ObjectException(pk, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void deleteObjectWithRelations(Connection conn, MetaTable tableInfo,
+                                           Map<String, Object> pk,
+                                           Collection<String> relationPaths)
+        throws SQLException, IOException {
+        GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
+        Map<String, Object> mainObj = dao.getObjectById(pk);
+        if (mainObj == null || mainObj.isEmpty() || relationPaths == null || relationPaths.isEmpty()) {
+            if (mainObj != null && !mainObj.isEmpty()) {
+                dao.deleteObjectById(pk);
+            }
+            return;
+        }
+        if (tableInfo.getRelations() != null) {
+            for (MetaRelation relation : tableInfo.getRelations()) {
+                List<String> childPaths = MetaRelationPathUtil.childPaths(relationPaths,
+                    relation.getRelationName());
+                if (childPaths.isEmpty()) continue;
+                MetaTable childTable = metaDataCache.getTableInfoWithRelations(relation.getChildTableId());
+                Map<String, Object> ref = relation.fetchChildFk(mainObj);
+                if (childTable == null || ref == null || !"T".equals(childTable.getTableType())) continue;
+                JSONArray children = GeneralJsonObjectDao.createJsonObjectDao(conn, childTable)
+                    .listObjectsByProperties(ref);
+                for (Object child : children) {
+                    if (!(child instanceof Map<?, ?> childMap)) continue;
+                    List<String> nested = childPaths.stream()
+                        .filter(path -> path != null && !path.isEmpty()).toList();
+                    if (nested.isEmpty()) {
+                        GeneralJsonObjectDao.createJsonObjectDao(conn, childTable)
+                            .deleteObjectById((Map<String, Object>) childMap);
+                    } else {
+                        deleteObjectWithRelations(conn, childTable,
+                            (Map<String, Object>) childMap, nested);
+                    }
+                }
+            }
+        }
+        dao.deleteObjectById(pk);
     }
 
     @SuppressWarnings("unchecked")
@@ -833,6 +977,64 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
+    public void softDeleteObjectWithRelations(String tableId, Map<String, Object> pk,
+                                               Collection<String> relationPaths) {
+        MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
+        if (StringUtils.isBlank(tableInfo.getDeleteTagField())) {
+            throw new ObjectException(pk, ObjectException.SYSTEM_CONFIG_ERROR,
+                I18nSupport.getMessage("error.613.delete_tag_field_missing", tableId));
+        }
+        DataService sourceInfo = metaDataCache.getDataService(tableInfo.getServiceId());
+        try {
+            Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
+            softDeleteObjectWithRelations(conn, tableInfo, pk, relationPaths);
+        } catch (SQLException | IOException e) {
+            throw new ObjectException(pk, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void softDeleteObjectWithRelations(Connection conn, MetaTable tableInfo,
+                                               Map<String, Object> pk,
+                                               Collection<String> relationPaths)
+        throws SQLException, IOException {
+        GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
+        Map<String, Object> mainObj = dao.getObjectById(pk);
+        if (mainObj == null || mainObj.isEmpty()) return;
+        Map<String, Object> deleteTag = tableInfo.extraDeleteTag();
+        mainObj.putAll(deleteTag);
+        dao.updateObject(deleteTag.keySet(), mainObj);
+        if (relationPaths == null || relationPaths.isEmpty() || tableInfo.getRelations() == null) return;
+        for (MetaRelation relation : tableInfo.getRelations()) {
+            List<String> childPaths = MetaRelationPathUtil.childPaths(relationPaths,
+                relation.getRelationName());
+            if (childPaths.isEmpty()) continue;
+            MetaTable childTable = metaDataCache.getTableInfoWithRelations(relation.getChildTableId());
+            Map<String, Object> ref = relation.fetchChildFk(mainObj);
+            if (childTable == null || ref == null || !"T".equals(childTable.getTableType())) continue;
+            JSONArray children = GeneralJsonObjectDao.createJsonObjectDao(conn, childTable)
+                .listObjectsByProperties(ref);
+            List<String> nested = childPaths.stream()
+                .filter(path -> path != null && !path.isEmpty()).toList();
+            for (Object child : children) {
+                if (!(child instanceof Map<?, ?> childMap)) continue;
+                if (nested.isEmpty()) {
+                    if (StringUtils.isNotBlank(childTable.getDeleteTagField())) {
+                        Map<String, Object> childDeleteTag = childTable.extraDeleteTag();
+                        GeneralJsonObjectDao.createJsonObjectDao(conn, childTable)
+                            .updateObjectsByProperties(childDeleteTag.keySet(), childDeleteTag,
+                                childTable.fetchObjectPk((Map<String, Object>) childMap));
+                    }
+                } else {
+                    softDeleteObjectWithRelations(conn, childTable,
+                        (Map<String, Object>) childMap, nested);
+                }
+            }
+        }
+    }
+
+    @Override
     public int mergeObjectWithChildren(String tableId, Map<String, Object> object, Map<String, Object> extParams, int withChildrenDeep) {
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
         Map<String, Object> dbObjectPk = tableInfo.fetchObjectPk(object);
@@ -877,6 +1079,13 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     public JSONArray pageQueryObjects(String tableId, String extFilter,
                                       Map<String, Object> params, String[] fields,
                                       PageDesc pageDesc) {
+        return pageQueryObjects(tableId, extFilter, params, fields, pageDesc, true);
+    }
+
+    @Override
+    public JSONArray pageQueryObjects(String tableId, String extFilter,
+                                      Map<String, Object> params, String[] fields,
+                                      PageDesc pageDesc, boolean returnPageInfo) {
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
         if (tableInfo == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
@@ -918,13 +1127,15 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                 sourceInfo.getDBType());
             objs = GeneralJsonObjectDao.findObjectsByNamedSql(conn,
                 querySql, params, q.getRight());
-            String sGetCountSql = "select count(1) as totalRows from " + tableInfo.getTableName();
-            if (StringUtils.isNotBlank(filter)) {
-                sGetCountSql = sGetCountSql + " where " + filter;
+            if (returnPageInfo) {
+                String sGetCountSql = "select count(1) as totalRows from " + tableInfo.getTableName();
+                if (StringUtils.isNotBlank(filter)) {
+                    sGetCountSql = sGetCountSql + " where " + filter;
+                }
+                obj = DatabaseAccess.getScalarObjectQuery(conn,
+                    sGetCountSql, params);
+                pageDesc.setTotalRows(NumberBaseOpt.castObjectToInteger(obj));
             }
-            obj = DatabaseAccess.getScalarObjectQuery(conn,
-                sGetCountSql, params);
-            pageDesc.setTotalRows(NumberBaseOpt.castObjectToInteger(obj));
             return objs;// DictionaryMapUtils.mapJsonArray(objs, this.fetchDictionaryMapColumns(tableInfo));
         } catch (SQLException | IOException e) {
             throw new ObjectException(params, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
@@ -934,6 +1145,13 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     @Override
     public JSONArray pageQueryObjects(String tableId, String extFilter, Map<String, Object> params,
                                       String[] fields, PageDesc pageDesc, long timeoutMillis) {
+        return pageQueryObjects(tableId, extFilter, params, fields, pageDesc, timeoutMillis, true);
+    }
+
+    @Override
+    public JSONArray pageQueryObjects(String tableId, String extFilter, Map<String, Object> params,
+                                      String[] fields, PageDesc pageDesc, long timeoutMillis,
+                                      boolean returnPageInfo) {
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
         if (tableInfo == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
@@ -942,7 +1160,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         DataService sourceInfo = metaDataCache.getDataService(tableInfo.getServiceId());
         try {
             return withNetworkTimeout(sourceInfo, timeoutMillis,
-                () -> pageQueryObjects(tableId, extFilter, params, fields, pageDesc));
+                () -> pageQueryObjects(tableId, extFilter, params, fields, pageDesc, returnPageInfo));
         } catch (Exception e) {
             if (e instanceof RuntimeException runtimeException) {
                 throw runtimeException;

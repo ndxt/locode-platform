@@ -1,6 +1,6 @@
 # 面向数据治理工具研发的 DDE 能力提升方案（第三步）
 
-> 状态：P0 基线已实施；运行时精简正在执行，阶段 1 节点增强待实施
+> 状态：P0 基线已实施；阶段 1 算子代码、契约和文档已完成，真实数据库集成与性能门禁待验收
 > 日期：2026-08-01
 > 适用范围：DDE 后端、Gateway 算子契约、AI 节点描述和示例流程
 > 与既有方案的关系：保留“平台不内置治理领域模型”的边界，但不直接采用原方案的 12+5 节点清单。
@@ -128,7 +128,7 @@ schemaCompare  schemaInspect + compare
 | 阶段          | 交付重点                                                                                           | 新增节点 | 退出门槛                                              |
 | ------------- | -------------------------------------------------------------------------------------------------- | -------: | ----------------------------------------------------- |
 | 0. 基线固化   | manifest、契约测试、结果/日志/权限基线                                                             |        0 | 后端、模板、Gateway、fixture 的名称集合可自动比对     |
-| 1. 基础契约   | 修复六个高频节点并增强 `compare/stat/map/toTree`                                                   |        0 | 质量、对账、标准化三个 Demo 不需治理专用节点          |
+| 1. 基础契约   | 修复六个高频节点并增强 `compare/stat/map/toTree`                                                   |        0 | 批处理、关系选择和四个逻辑组件均通过回归            |
 | 2. 三个原语   | `schemaInspect/sqlAnalyze/recordMatch`                                                             |        3 | 三个原语均无治理 PO、有限资源、可写任意项目表         |
 | 3. 组合产品化 | 提供目录、质量、标准、匹配、血缘示例流程和项目表模板（模板而非平台协议）                           |        0 | 至少两个非治理场景复用每个原语；AI 生成流程节点数可控 |
 | 4. 可选扩展   | 评估 `dataProfile` 独立节点、`incrementalRead`、`graphTraverse`、`policyEvaluate`、`streamConsume` |      0-5 | 只有通过实际性能/语义门禁才立项                       |
@@ -192,118 +192,57 @@ pnpm dde:operators:check      # 发现源码与已提交 manifest 漂移时以�
 
 ## 5. 阶段 1：基础契约与高频算子增强
 
-阶段 1 不注册新算子，按以下顺序实施。
+阶段 1 不注册新算子，并以老系统契约为兼容基线。参数名、默认值、输出和副作用只有在存在明确安全
+漏洞、实现缺陷或两个以上真实项目无法组合满足时才允许改变。详细方案以
+《第一阶段：六个基础算子兼容优先增强方案》为准。
 
-### 5.1 `check`：规则输入、租户和输出模式
+### 5.1 `check`
 
-#### 目标契约
+- 保留 `checkRules`、`ruleRefTableMate`、`appendResult/appendMsg` 和默认失败明细输出；
+- 修复平台规则执行的租户边界：当前租户可执行本租户和 `system`，`system` 只执行 `system`；
+- 在同一个 `checkRules` 数组中增加完整运行时规则项，不新增
+  `platformRules/metadataTableIds/rules/resultMode` 替代已有参数；
+- 所有规则先解析和校验，再应用可选标注；错误消息不得携带完整记录或敏感原值。
 
-保留现有 `checkRules`/元数据规则能力，同时增加中性规则来源：
+### 5.2 `desensitize`
 
-```json
-{
-  "targetData": { "__type__": "leftValue", "value": "inputNode" },
-  "platformRules": [
-    { "checkField": "email", "ruleId": "RULE_EMAIL", "params": {} }
-  ],
-  "metadataTableIds": ["table-id"],
-  "rules": { "__type__": "variable", "value": "projectRules" },
-  "resultMode": "annotated",
-  "resultFieldName": "__check_rule_result",
-  "msgFieldName": "__check_rule_result_msg",
-  "errorPolicy": "stop"
-}
-```
+- 保留 `targetData` 和 `desensitizeFields`，不改名为 `policies`，也不增加同义别名；
+- `desensitizeFields` 继续支持旧字段到规则 Map，并兼容运行时 Map 或
+  `{field,rule}`/`{key,value}` 规则行数组；
+- 未知规则、重复字段和非法目标形态在原地修改前失败；
+- 保留现有八种固定遮蔽规则；密钥型 hash/tokenize/encrypt 另行设计；
+- 不在日志和异常中序列化目标数据，不承诺 JVM 内存物理擦除。
 
-`resultMode` 明确区分：
+### 5.3 `query` 和 `update`
 
-- `annotated`：输出与输入同形并追加布尔/消息/可选标签字段；
-- `errors`：输出失败明细数组，作为显式兼容模式，不与标注模式混用。
+`query` 保留旧分页参数回退、内置 `desensitize`、`isAppendRequestParams` 和
+`withChildrenDeep=1`。顶层分页/排序参数可以优先，但不能要求老流程迁移；P1 不删除
+已有便利参数。增加 `relations` 精确关系路径，与 `withChildrenDeep` 互斥；路径、权限
+和循环在访问数据库前校验，`queryType=list` 不允许级联。
 
-#### 实施任务
+`update` 保留 `withChildrenDeep=1` 和全部既有 `updateType`。P1 只修复完整数组输出、
+根/子对象主键回填、空用户扩展参数和数据库原子版本更新，不增加 `validateOnly` 或新的
+元数据批处理语义；同时增加与 query 相同的互斥 `relations` 路径模式，`relations=[]` 只处理根对象。
 
-1. 在 `DataCheckRuleManager` 增加带 `currentTopUnit` 的执行查询：普通租户只能读本租户和 system，system 只读 system；
-2. 将平台规则、元数据列规则和输入规则转换为内部 `CheckRuleSpec`，校验字段、重复 key、公式和参数；
-3. 先计算所有行，再统一应用标注；`stop` 不发布部分结果，`markFailed` 只写安全错误消息；
-4. `appendResult/appendMsg` 旧参数映射到 `resultMode`，明确默认值并更新 Gateway fixture；
-5. 规则异常、业务不通过和无效配置分别计入 ResponseData/结果明细；
-6. 规则错误消息不能插入原始敏感值。
+### 5.4 `sqlQuery` 和 `sqlWrite`
 
-#### 验收
+`sqlQuery` 固定已有普通列表、首行对象、分页和离线文件模式，保留结构化额外过滤和请求参数
+兼容。阶段一将分页正式作为批读取协议：`pageNo` 是批次序号、`pageSize` 是批大小；增加
+可选 `fetchSize/limit/timeoutSeconds`，稳定排序和游标语义由调用方负责。
 
-- 跨租户 ruleId 不能执行；system 规则可被普通租户执行但不可改；
-- 输入对象、数组、空集合和缺字段都有确定输出；
-- `filter(checkNode.__check_rule_result == true/false)` 可直接编排；
-- stop 发生时目标数据没有部分写入；
-- errors 模式与现有失败明细用例兼容并有迁移说明。
+`sqlWrite` 保留 `insert/update/merge/insertIgnore`、`saveAsWhole`、行结果字段和 1000 行
+内部分批。阶段一增加可选 `batchSize/transactionMode/errorPolicy`，缺省由
+`saveAsWhole` 推导，显式配置冲突时失败，不静默改变老流程；同时修复输入同形输出、主键
+回填、错误安全和重复取键。
 
-### 5.2 `desensitize`：策略数据集和失败关闭
+### 5.5 `compare/stat/map/toTree`
 
-#### 实施任务
-
-1. 保留 `targetData` leftValue，增加 `policies` 数据集；`desensitizeFields` 作为兼容输入；
-2. 规则先解析和校验，未知规则、无效参数和策略冲突在计算阶段失败；
-3. 计算阶段不修改目标，应用阶段一次性覆盖；单行缺失字段跳过并统计；
-4. 第一阶段只实现现有固定规则和 `mask/partial` 等不需要密钥的方式；hash/tokenize/encrypt 另做密钥资源设计；
-5. 在调试日志、异常和 `results` 路径增加敏感数据检查/文档提示；
-6. 不能承诺 JVM 内存物理擦除，只承诺节点不再主动发布原始目标数据。
-
-#### 验收
-
-- `policies` 可来自 `query/sqlQuery/http/file` 的项目数据集；
-- 未知规则不会产生部分脱敏输出；
-- 对象、列表、空值和嵌套字段的行为固定；
-- debug/info 日志不出现策略字段原值和密钥。
-
-### 5.3 `query` 和 `update`：元数据对象边界
-
-#### `query`
-
-- `get` 返回对象或 null；`list` 返回列表，显式 `isReturnPageInfo=true` 时才返回 `{objList,pageDesc}`；
-- `isPaging`、`pageNo/pageSize/sort/order` 从专用参数读取，逐步淘汰从 `queryParams` 隐式读取；
-- `withChildrenDeep` 和 `relations` 二选一，list 禁止级联；
-- 删除节点内置脱敏，改由显式 `desensitize` 编排；删除前补资源只读/数据范围门禁；
-- `isAppendRequestParams` 只保留 get 便捷模式。
-
-#### `update`
-
-- `withChildrenDeep` 默认 0；精确 `relations` 路径待实现前不能在 Gateway 暴露为已支持；
-- 处理对象数组时只在全部处理完成后一次 `putDataSet(nodeId, originalData)`；
-- 根对象和子对象的数据库生成主键写回 `MetaColumn.propertyName`；
-- 无当前用户时 extParams 使用空 Map；
-- `updateWithVersion` 使用数据库 `where pk and version` 条件更新，0 行返回 VERSION_CONFLICT；
-- 任一级联失败按 DDE 事务策略处理，节点数据集不混入错误对象。
-
-### 5.4 `sqlQuery` 和 `sqlWrite`：明确批处理而非统一 envelope
-
-#### `sqlQuery`
-
-第一阶段只固定已有三种模式：
-
-1. page batch：`isPaging/pageNo/pageSize`，返回当前列表或 PageQueryResult；
-2. first row：`firstRowAsObject`，与分页和离线互斥；
-3. offline stream：`offlineFile/offlineFileFormat`，返回文件信息。
-
-增加 `limit/fetchSize/timeout` 前先验证数据库方言和连接池支持。必须要求稳定排序或由调用方提供游标 SQL，不能把 offset 分页宣传为一致性快照。
-
-#### `sqlWrite`
-
-- 保留 `insert/update/merge/insertIgnore`、`saveAsWhole` 和现有 1000 行内部批次；
-- 明确批量模式失败是流程错误/回滚候选，逐行模式才产生行结果字段；
-- 统一生成主键回填和原输入形态；
-- `resultTag/resultMsgTag` 命名和默认值写入契约；
-- 只有在真实吞吐测试后才把固定 1000 抽成 `batchSize`，并限制上限；
-- SQL 值全部命名参数，字段只来自 MetaTable/fieldMap 白名单。
-
-### 5.5 现有逻辑增强
-
-| 节点                | 增强内容                                                                                                       | 替代的新节点                      |
-| ------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| `compare`           | 支持单对象兼容模式和集合 `keyFields/compareFields/tolerance/maxDetails`，输出 summary/missing/extra/changed    | `datasetCompare`、`schemaCompare` |
-| `stat`              | 增加可选 `profile` 计算：count/null/blank/distinct/min/max/mean/quantile/length/value sample；仍输出普通数据集 | 首期 `dataProfile`                |
-| `map`               | 增加受限 normalize 函数和规则数据集，记录转换失败字段                                                          | `valueNormalize`                  |
-| `toTree/sortAsTree` | 固定父子 key、深度/环警告和最大节点数；先支持森林/层级                                                         | 首期 `graphTraverse`              |
-| `filter`            | 只增强错误消息和上限，不改变 AND 语义                                                                          | `policyEvaluate` 的简单条件部分   |
+- `compare` 保留单对象模式，增加基于 `keyFields` 的集合比较、`compareFields`、`tolerance`
+  和 `maxDetails`，输出 `summary/missing/extra/changed`；
+- `stat` 保留普通分组统计，显式 `profile` 时增加 null/blank/distinct/长度/采样等剖析字段；
+- `map` 保留 fieldMap，增加受限 normalize 函数和规则数据集；
+- `toTree/sortAsTree` 保留森林语义，增加深度、环和节点数上限；
+- 不新增 `datasetCompare/schemaCompare/dataProfile/valueNormalize/graphTraverse`。
 
 ## 6. 阶段 2：三个新通用原语
 
@@ -373,7 +312,7 @@ schemaInspect → map → sqlWrite(dg_asset_example) → query/page
 
 ```text
 query(project_rules) + sqlQuery(page)
-  → check(annotated) → filter → stat(profile)
+  → check(appendResult=true) → filter → stat
   → sqlWrite(project_run/project_issue) → createFlow/notice
 ```
 
@@ -455,20 +394,20 @@ sqlQuery(source_a/source_b) → recordMatch
 ## 11. 交付顺序和变更控制
 
 1. 先提交阶段 0 manifest 和契约测试；
-2. 再按 `check → desensitize → query/update → sqlQuery/sqlWrite → compare/stat/map` 顺序实施阶段 1，每一项单独评审和回归；
+2. 以 `sqlQuery/sqlWrite` 批处理为主线，随后按 `desensitize → check → query/update → compare/stat/map/toTree` 实施阶段 1，每一项单独评审和回归；
 3. 阶段 1 的三个 Demo 通过后，才注册 `schemaInspect/sqlAnalyze/recordMatch`；
 4. 新节点每次最多一个后端类型，避免一次性改动注册器、Gateway 和 AI 提示；
 5. 任何新增治理 PO、平台规则表依赖或统一 envelope 需求都视为架构变更，必须重新评审；
-6. 如果新契约尚未有生产调用，优先采用清晰的新默认值，不增加不可测试的旧兼容分支；如果已有调用，则通过显式 `contractVersion` 或模式参数迁移，不在数据集里偷偷改变形态。
+6. 从老系统导入的参数名、默认值、输出和副作用视为兼容契约；破坏性修改必须使用显式版本并保留旧执行路径，不能因 Locode 尚未上线而忽略老系统调用经验。
 
 ## 12. 最终推荐清单
 
-### 首期增强（不新增节点）
+### 阶段 1 增强（不新增节点）
 
 ```text
 check          desensitize       query          update
 sqlQuery       sqlWrite          compare        stat
-map            toTree/sortAsTree filter
+map            toTree/sortAsTree
 ```
 
 ### 首期新增（3 个）
@@ -488,6 +427,7 @@ policyEvaluate qualityIssue assetLifecycle dataSubscribe
 ### 后续按门禁评估
 
 ```text
+compare/stat/map/toTree/sortAsTree/filter 的新模式
 dataProfile（若 stat(profile) 不足）
 incrementalRead
 graphTraverse
@@ -508,3 +448,56 @@ streamConsume
 - Gateway、fixture、AI 文档和后端注册表可以自动校验一致；
 - 没有在平台库引入治理领域状态；
 - `pnpm` 的 Gateway/schema 检查和后端最小编译/测试均通过。
+
+## 14. 阶段 1 实施审计与 P2 进入结论（2026-08-03）
+
+### 14.1 已完成的 P1 代码与契约范围
+
+本次逐项核对确认，阶段 1 计划中的代码增强已经落地，且没有把成熟参数改名或删除：
+
+- `check` 保留 `checkRules`，同名数组支持 `ruleId` 平台规则或
+  `checkField/ruleKey/ruleName/ruleFormula/faultMessage/params` 完整运行时规则；同一项互斥，
+  公式受限且错误明细不携带完整数据。
+- `desensitize` 保留 `targetData`、`desensitizeFields` 和原地失败关闭语义；支持旧 Map、
+  运行时 Map 及 `{field,rule}`/`{key,value}` 规则行数组，不引入 `policies` 别名。
+- `query/update` 保留 `withChildrenDeep=1` 及旧输出/副作用；新增精确 `relations` 路径，
+  与显式 `withChildrenDeep` 互斥，`relations=[]` 只处理根对象，query list 不级联。
+- `sqlQuery/sqlWrite` 已完成 P1 主线：分页批读取、`fetchSize/limit/timeoutSeconds`、只读
+  SQL 与结构化 `extraFilters` 校验，以及 JDBC `batchSize/transactionMode/errorPolicy`、
+  批次回滚/继续、输入同形输出和主键回填。
+- `compare/stat/map/toTree/sortAsTree` 的已确认增强均已实现，并保留单对象、普通统计、
+  fieldMap、森林/深度优先等老语义；新增能力均有显式参数、硬上限和环/重复 key 校验。
+
+后端 `runOpt` 注释已同步每个新增参数的名称、默认值、输入格式、互斥关系和安全限制；
+Gateway contracts、fixtures、AI 节点摘要、通用 callParams 规范引用和帮助文档已同步。
+阶段 0 manifest 仍可用于检查后端、Gateway、fixture 和 prompt 的名称集合漂移。
+
+### 14.2 已执行的自动化检查
+
+当前工作区已执行并通过：后端离线 Maven 回归（385 项）、SQL/P1 定向契约测试、Gateway/schema
+和 setter 测试、manifest 数量/集合检查、JSON 解析和 `git diff --check`。最终提交前会再次执行
+全量命令并记录结果；这些检查不等同于真实数据库验收。
+
+### 14.3 尚未完成的最终验收门禁
+
+以下项目需要连接项目实际支持的数据库和驱动后才能得出结论，目前不能把 P1 宣称为“全部验收
+完成”：
+
+1. `sqlWrite` 在 1K/10K/100K 行下的 JDBC batch 吞吐、内存曲线和连接释放；generated keys
+   在实际驱动上的数量/顺序差异；`batch + continue` 的真实回滚后继续行为。
+2. `sqlQuery` 分页批读取、`fetchSize`、`limit`、JDBC timeout 和离线输出的真实数据库行为，
+   以及 P95 不超过基线约束的性能记录。
+3. `query/update relations` 在真实元数据关系、权限拒绝、循环路径和级联写入下的集成回归。
+4. 同一 JVM/机器上的 P1 性能门禁（P95、10K/100K 数据、并发上下文/连接泄漏）及至少一个
+   项目级组合流程验收。
+
+### 14.4 是否进入 P2
+
+结论分为两层：
+
+- **P1 代码/契约实现：完成。** 可以开始 P2（三个新原语）的接口评审、资源边界设计、测试
+  夹具和性能方案准备。
+- **P1 最终验收：未完成。** 在上述真实数据库集成和性能门禁完成前，不应合并 P2 新原语的
+  正式后端注册和生产实现；若门禁发现回退，应先修复 P1 基础契约。
+
+因此当前可以进入 P2 的设计准备阶段，但不能以“P1 全部验收通过”为理由跳过剩余门禁。

@@ -4636,6 +4636,45 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.getByLabelText('queryParams-0-typed-kind')).toHaveValue('template');
   });
 
+  it('typedValue 的 list-as-map 模式兼容旧 mapTable 对象值回显', () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Desensitize',
+      version: '1.0.0',
+      props: defineContractProps({
+        desensitizeFields: {
+          type: 'any',
+          default: {},
+          setter: {
+            type: 'typedValue',
+            valueKinds: ['list-as-map', 'variable'],
+          },
+        },
+      }),
+    };
+    const selectedNode: SchemaNode = {
+      id: 'gateway-desensitize-1',
+      component: 'Gateway.Desensitize',
+      props: {
+        desensitizeFields: {
+          phone: 'phone',
+        },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('desensitizeFields-0-value')).toHaveValue('phone');
+    expect(screen.getByLabelText('desensitizeFields-typed-kind')).toHaveValue('list-as-map');
+  });
+
   it('typedValue 的 queryParams 顶层可直接切到 variable 并按 variable 结构回写', async () => {
     const onPatchProps = vi.fn();
     const contract: ComponentContract = {

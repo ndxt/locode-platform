@@ -50,10 +50,26 @@ export const checkProps: ContractProps = [
   propEntry(
     'checkRules',
     objectListProp(
-      '校验规则列表；每项使用 checkField、ruleId、params',
+      '校验规则列表；每项可使用 checkField、ruleId、params，或使用 ruleKey、ruleName、ruleFormula、faultMessage 完整定义运行时规则（两种形式互斥）',
       [
         { key: 'checkField', label: '字段名', prop: textProp('待校验字段名称', { default: '' }) },
         { key: 'ruleId', label: '规则ID', prop: textProp('规则ID', { default: '' }) },
+        {
+          key: 'ruleKey',
+          label: '运行时规则键',
+          prop: textProp('完整规则的唯一键', { default: '' }),
+        },
+        { key: 'ruleName', label: '规则名称', prop: textProp('完整规则名称', { default: '' }) },
+        {
+          key: 'ruleFormula',
+          label: '规则公式',
+          prop: textProp('受限 VariableFormula 公式', { default: '' }),
+        },
+        {
+          key: 'faultMessage',
+          label: '失败消息',
+          prop: textProp('不通过时的安全提示', { default: '' }),
+        },
         {
           key: 'params',
           label: '规则参数',
@@ -65,7 +81,15 @@ export const checkProps: ContractProps = [
           },
         },
       ],
-      { checkField: '', ruleId: '', params: {} },
+      {
+        checkField: '',
+        ruleId: '',
+        ruleKey: '',
+        ruleName: '',
+        ruleFormula: '',
+        faultMessage: '',
+        params: {},
+      },
       {
         setter: typedValueSetter({
           valueKinds: ['constant', 'template', 'variable'],

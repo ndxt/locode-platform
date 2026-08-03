@@ -15,11 +15,16 @@ public final class DdeJdbcTimeouts {
     }
 
     public static void apply(PreparedStatement statement, DataOptContext context) throws SQLException {
+        apply(statement, context, new long[0]);
+    }
+
+    public static void apply(PreparedStatement statement, DataOptContext context,
+                             long... configuredTimeouts) throws SQLException {
         if (statement == null || context == null) {
             return;
         }
         context.checkExecutionAllowed();
-        long timeoutMillis = context.effectiveTimeoutMillis();
+        long timeoutMillis = context.effectiveTimeoutMillis(configuredTimeouts);
         if (timeoutMillis >= 0) {
             int seconds = (int) Math.min(Integer.MAX_VALUE, Math.max(1L, (timeoutMillis + 999L) / 1000L));
             statement.setQueryTimeout(seconds);

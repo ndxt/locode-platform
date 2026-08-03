@@ -57,6 +57,110 @@ class DdeOperatorSafetyContractTest {
     }
 
     @Test
+    void desensitizeKeepsLegacyFieldMapContract() throws Exception {
+        BizModel model = new BizModel();
+        JSONObject row = JSONObject.of("phone", "13800138000");
+        model.putDataSet("rows", JSONArray.of(row));
+
+        JSONObject legacyFields = new JSONObject();
+        legacyFields.put("__type__", "list-as-map");
+        legacyFields.put("value", JSONArray.of(
+            JSONObject.of("key", "phone", "value", "phone")));
+        JSONObject params = new JSONObject();
+        params.put("targetData", "rows");
+        params.put("desensitizeFields", legacyFields);
+
+        new DesensitizeOperation().runOpt(model, node("desensitize", params), context());
+
+        assertNotEquals("13800138000", row.getString("phone"));
+    }
+
+    @Test
+    void desensitizeAcceptsRuntimeFieldMapUnderLegacyParameterName() throws Exception {
+        BizModel model = new BizModel();
+        JSONObject row = JSONObject.of("phone", "13800138000");
+        model.putDataSet("rows", JSONArray.of(row));
+        model.putDataSet("runtimeRules", JSONObject.of("phone", "phone"));
+
+        JSONObject runtimeFields = new JSONObject();
+        runtimeFields.put("__type__", "variable");
+        runtimeFields.put("value", "runtimeRules");
+        JSONObject params = new JSONObject();
+        params.put("targetData", "rows");
+        params.put("desensitizeFields", runtimeFields);
+
+        new DesensitizeOperation().runOpt(model, node("desensitize", params), context());
+
+        assertNotEquals("13800138000", row.getString("phone"));
+    }
+
+    @Test
+    void desensitizeAcceptsRuntimeRuleRowsUnderLegacyParameterName() throws Exception {
+        BizModel model = new BizModel();
+        JSONObject row = JSONObject.of("phone", "13800138000");
+        model.putDataSet("rows", JSONArray.of(row));
+        model.putDataSet("runtimeRules", JSONArray.of(
+            JSONObject.of("field", "phone", "rule", "phone")));
+
+        JSONObject runtimeFields = new JSONObject();
+        runtimeFields.put("__type__", "variable");
+        runtimeFields.put("value", "runtimeRules");
+        JSONObject params = new JSONObject();
+        params.put("targetData", "rows");
+        params.put("desensitizeFields", runtimeFields);
+
+        new DesensitizeOperation().runOpt(model, node("desensitize", params), context());
+
+        assertNotEquals("13800138000", row.getString("phone"));
+    }
+
+    @Test
+    void desensitizeRejectsDuplicateRuntimeRulesBeforeChangingTarget() {
+        BizModel model = new BizModel();
+        JSONObject row = JSONObject.of("phone", "13800138000");
+        model.putDataSet("rows", JSONArray.of(row));
+        model.putDataSet("runtimeRules", JSONArray.of(
+            JSONObject.of("field", "phone", "rule", "phone"),
+            JSONObject.of("field", "phone", "rule", "account")));
+
+        JSONObject runtimeFields = new JSONObject();
+        runtimeFields.put("__type__", "variable");
+        runtimeFields.put("value", "runtimeRules");
+        JSONObject params = new JSONObject();
+        params.put("targetData", "rows");
+        params.put("desensitizeFields", runtimeFields);
+
+        assertThrows(RuntimeException.class,
+            () -> new DesensitizeOperation().runOpt(model, node("desensitize", params), context()));
+        assertEquals("13800138000", row.getString("phone"));
+    }
+
+    @Test
+    void checkInlineRuleDoesNotPublishTheFullSourceRowInErrorDetails() throws Exception {
+        BizModel model = new BizModel();
+        JSONObject row = JSONObject.of("amount", -1, "secret", "do-not-publish");
+        model.putDataSet("rows", JSONArray.of(row));
+        JSONObject params = new JSONObject();
+        params.put("targetData", "rows");
+        params.put("checkRules", JSONArray.of(JSONObject.of(
+            "checkField", "amount",
+            "ruleKey", "nonNegative",
+            "ruleName", "非负数",
+            "ruleFormula", "checkValue >= 0",
+            "faultMessage", "金额 {checkValue} 必须为非负数")));
+
+        new CheckRuleOperation().runOpt(model, node("check", params), context());
+
+        Object result = model.getDataSet("check-node");
+        assertTrue(result instanceof JSONArray);
+        JSONObject detail = ((JSONArray) result).getJSONObject(0);
+        assertFalse(detail.containsKey("data"));
+        assertFalse(detail.containsKey("checkValue"));
+        assertFalse(detail.toJSONString().contains("do-not-publish"));
+        assertFalse(detail.toJSONString().contains("-1"));
+    }
+
+    @Test
     void assignmentOutputLimitFailsBeforeInPlaceAppend() {
         BizModel model = new BizModel();
         JSONArray rows = new JSONArray();

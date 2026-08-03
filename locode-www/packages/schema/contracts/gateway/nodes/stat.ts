@@ -1,6 +1,7 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
 import {
+  booleanProp,
   enumOption,
   enumProp,
   objectListProp,
@@ -12,9 +13,12 @@ import {
 } from '../props';
 
 export const statProps: ContractProps = [
-  propEntry('data', variableProp('数据集名.变量名', {
-    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
-  })),
+  propEntry(
+    'data',
+    variableProp('数据集名.变量名', {
+      setter: typedValueSetter({ valueKinds: ['variable', 'template'] }),
+    }),
+  ),
   propEntry('groupBy', stringListProp('fieldName，fieldName2，fieldName3')),
   propEntry(
     'calcFields',
@@ -53,6 +57,10 @@ export const statProps: ContractProps = [
       ],
       { targetField: '', statField: '', statType: '' },
     ),
+  ),
+  propEntry(
+    'profile',
+    booleanProp('显式启用字段质量剖析；启用时 calcFields 可省略', { default: false }),
   ),
 ];
 

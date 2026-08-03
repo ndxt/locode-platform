@@ -1,13 +1,26 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {mapTableProp, propEntry, typedValueSetter, variableProp} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import { mapTableProp, propEntry, typedValueSetter, variableProp } from '../props';
 
 export const mapProps: ContractProps = [
-  propEntry('data', variableProp('数据集名.变量名', {
-    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),}
-  )),
-  propEntry('fieldMap', mapTableProp(
-    '字段映射关系，key为字段名，value为计算表达式', '字段名', '表达式')),
+  propEntry(
+    'data',
+    variableProp('数据集名.变量名', {
+      setter: typedValueSetter({ valueKinds: ['variable', 'template'] }),
+    }),
+  ),
+  propEntry(
+    'fieldMap',
+    mapTableProp('字段映射关系，key为字段名，value为计算表达式', '字段名', '表达式'),
+  ),
+  propEntry(
+    'normalize',
+    mapTableProp(
+      '可选标准化规则：trim、lower、upper、collapseWhitespace、nullIfBlank、string、number、coalesce:默认值；仅允许受限函数',
+      '字段名',
+      '函数',
+    ),
+  ),
 ];
 
 export const mapContract: GatewayNodeContract = {

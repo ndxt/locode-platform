@@ -2713,6 +2713,13 @@ function resolveTypedValueKind(
   ) {
     return 'list-as-map';
   }
+  if (
+    isRecord(value) &&
+    !Object.prototype.hasOwnProperty.call(value, '__type__') &&
+    supportedKinds.includes('list-as-map')
+  ) {
+    return 'list-as-map';
+  }
   if (Array.isArray(value) && supportedKinds.includes('list-as-map')) {
     return 'list-as-map';
   }
@@ -2789,7 +2796,9 @@ function normalizeTypedValueListAsMapRows(value: unknown): TypedValueListAsMapRo
       ? value.value
       : Array.isArray(value)
         ? value
-        : [];
+        : isRecord(value) && !Object.prototype.hasOwnProperty.call(value, '__type__')
+          ? Object.entries(value).map(([key, entryValue]) => ({ key, value: entryValue }))
+          : [];
 
   return rawRows.map((entry) => {
     if (!isRecord(entry)) {
@@ -2952,7 +2961,11 @@ function resolveFileValueKinds(setter: ContractPropSetterConfig | undefined): Fi
 }
 
 function resolveFileValueKind(value: unknown, supportedKinds: FileValueKind[]): FileValueKind {
-  if (isRecord(value) && isFileValueKind(value.__type__) && supportedKinds.includes(value.__type__)) {
+  if (
+    isRecord(value) &&
+    isFileValueKind(value.__type__) &&
+    supportedKinds.includes(value.__type__)
+  ) {
     return value.__type__;
   }
   if (typeof value === 'string' && value.includes(':') && supportedKinds.includes('filePath')) {
@@ -3079,7 +3092,10 @@ async function executeProjectFileCommand(
 }
 
 async function loadProjectFileLibrary(pluginContext: PluginContext | undefined) {
-  const library = await executeProjectFileCommand(pluginContext, PROJECT_FILE_COMMAND_IDS.loadLibrary);
+  const library = await executeProjectFileCommand(
+    pluginContext,
+    PROJECT_FILE_COMMAND_IDS.loadLibrary,
+  );
   const record = isRecord(library) ? library : {};
   return {
     libraryId: pickRecordString(record, ['libraryId', 'applicationId', 'id']),
@@ -3091,9 +3107,13 @@ async function listProjectFolder(
   pluginContext: PluginContext | undefined,
   folderId: string,
 ): Promise<ProjectFileEntry[]> {
-  const result = await executeProjectFileCommand(pluginContext, PROJECT_FILE_COMMAND_IDS.listFolder, {
-    folderId,
-  });
+  const result = await executeProjectFileCommand(
+    pluginContext,
+    PROJECT_FILE_COMMAND_IDS.listFolder,
+    {
+      folderId,
+    },
+  );
   return normalizeProjectFileEntries(result);
 }
 
@@ -3186,7 +3206,8 @@ function FileResourceField({
   const fileName = resolveDisplayFileName(currentKind, currentRawValue);
   const resourceLabel = setter?.resourceLabel ?? '文件';
   const canUseFileActions = hasFileCommands && currentKind !== 'variable' && !readOnly;
-  const canOpenFile = hasFileCommands && currentKind !== 'variable' && Boolean(currentRawValue.trim());
+  const canOpenFile =
+    hasFileCommands && currentKind !== 'variable' && Boolean(currentRawValue.trim());
 
   const commitKind = (nextKind: FileValueKind) => {
     onCommit(buildFileValuePayload(nextKind, currentRawValue));
@@ -3243,7 +3264,8 @@ function FileResourceField({
       supportedKinds.includes('filePath') && browserLibraryId
         ? buildFileResourcePath(browserLibraryId, browserFolderPath, entry.name)
         : nextFileId;
-    const nextKind = supportedKinds.includes('filePath') && browserLibraryId ? 'filePath' : 'fileId';
+    const nextKind =
+      supportedKinds.includes('filePath') && browserLibraryId ? 'filePath' : 'fileId';
     onCommit(buildFileValuePayload(nextKind, nextValue));
     setBrowserOpen(false);
     setActionError('');
@@ -3264,11 +3286,15 @@ function FileResourceField({
     try {
       const fileId = await resolveCurrentFileId();
       if (!fileId) throw new Error('未找到可下载文件');
-      const url = await executeProjectFileCommand(pluginContext, PROJECT_FILE_COMMAND_IDS.downloadUrl, {
-        fileId,
-        id: fileId,
-        kind: 'file',
-      });
+      const url = await executeProjectFileCommand(
+        pluginContext,
+        PROJECT_FILE_COMMAND_IDS.downloadUrl,
+        {
+          fileId,
+          id: fileId,
+          kind: 'file',
+        },
+      );
       openExternalUrl(url);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : '下载失败');
@@ -3283,10 +3309,14 @@ function FileResourceField({
     try {
       const fileId = await resolveCurrentFileId();
       if (!fileId) throw new Error('未找到可预览文件');
-      const url = await executeProjectFileCommand(pluginContext, PROJECT_FILE_COMMAND_IDS.previewUrl, {
-        fileId,
-        id: fileId,
-      });
+      const url = await executeProjectFileCommand(
+        pluginContext,
+        PROJECT_FILE_COMMAND_IDS.previewUrl,
+        {
+          fileId,
+          id: fileId,
+        },
+      );
       openExternalUrl(url);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : '预览失败，可尝试下载查看');
@@ -3309,13 +3339,17 @@ function FileResourceField({
       const targetFolderPath = normalizeFolderPath(
         parsedCurrentPath?.folderPath || setter?.defaultFolderPath || '',
       );
-      const result = await executeProjectFileCommand(pluginContext, PROJECT_FILE_COMMAND_IDS.upload, {
-        file,
-        libraryId,
-        applicationId: libraryId,
-        folderPath: targetFolderPath,
-        fileName: file.name,
-      });
+      const result = await executeProjectFileCommand(
+        pluginContext,
+        PROJECT_FILE_COMMAND_IDS.upload,
+        {
+          file,
+          libraryId,
+          applicationId: libraryId,
+          folderPath: targetFolderPath,
+          fileName: file.name,
+        },
+      );
       const resultRecord = isRecord(result) ? result : {};
       const resultFileId = pickRecordString(resultRecord, ['fileId', 'id']);
       const resultFileName = pickRecordString(resultRecord, ['fileName', 'name']) || file.name;
@@ -3402,7 +3436,9 @@ function FileResourceField({
             aria-label={propKey}
             value={currentRawValue}
             readOnly={readOnly}
-            placeholder={setter?.placeholder ?? (currentKind === 'filePath' ? '应用ID:目录/文件名' : '文件ID')}
+            placeholder={
+              setter?.placeholder ?? (currentKind === 'filePath' ? '应用ID:目录/文件名' : '文件ID')
+            }
             onChange={(event) => commitRawValue(event.target.value)}
             onBlur={(event) => commitRawValue(event.target.value)}
             className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
@@ -3535,7 +3571,9 @@ function FileResourceField({
               正在读取文件...
             </div>
           ) : null}
-          {browserError ? <div className="mb-2 text-[11px] text-red-400">{browserError}</div> : null}
+          {browserError ? (
+            <div className="mb-2 text-[11px] text-red-400">{browserError}</div>
+          ) : null}
           {!browserLoading && browserItems.length === 0 ? (
             <div className="rounded border border-dashed border-border-ide p-3 text-center text-[11px] text-text-secondary">
               当前目录暂无文件

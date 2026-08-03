@@ -1,7 +1,6 @@
 package net.locode.platform.dde.engine.bizopt.logic;
 
 import com.alibaba.fastjson2.JSONArray;
-import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.GeneralAlgorithm;
 import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.VariableFormula;
@@ -29,6 +28,9 @@ public class ToTreeOperation implements BizOperation {
      * parentExpress: "数据记录中 从父记录中获取的值的 表达式 ， 和下面的值相等表示父子关系成立",
      * childExpress : "数据记录中 从子记录中获取的值的 表达式 ， 和上面的值相等表示子父关系成立",
      * childrenFiled ："子记录集的字段名， children， 它是一个树形结构的数组"
+     * maxDepth : "可选最大树深度，-1 表示不额外限制",
+     * maxNodes : "可选最大节点数，-1 时遵循执行上下文限制",
+     * 构建过程中检测环并在超过深度/节点上限时失败；保留原有森林语义和 childrenFiled 输出。
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
      * @param dataOptContext 数据操作上下文
@@ -47,14 +49,24 @@ public class ToTreeOperation implements BizOperation {
         }
         Object data = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if(data!=null) {
-            JSONArray treeJSON = CollectionsOpt.sortAsTreeAndToJSON2(DataSetOptUtil.objectToDataList(data),
-                    (p, c) -> GeneralAlgorithm.equals(
-                            VariableFormula.calculate(parentExpress, p),
-                            VariableFormula.calculate(childExpress, c),
-                            false
-                    ), childrenFiled );
+            int maxDepth = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "maxDepth", -1);
+            int maxNodes = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "maxNodes", -1);
+            if (maxNodes < 0 && dataOptContext.getExecutionLimits() != null
+                && dataOptContext.getExecutionLimits().getMaxOutputRows() >= 0) {
+                long limit = dataOptContext.getExecutionLimits().getMaxOutputRows();
+                maxNodes = limit > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) limit;
+            }
+            TreeRelationUtil.TreeResult tree = TreeRelationUtil.build(
+                DataSetOptUtil.objectToDataList(data),
+                (p, c) -> GeneralAlgorithm.equals(
+                    VariableFormula.calculate(parentExpress, p),
+                    VariableFormula.calculate(childExpress, c), false),
+                childrenFiled, maxDepth, maxNodes);
+            JSONArray treeJSON = new JSONArray();
+            treeJSON.addAll(tree.roots());
+            dataOptContext.checkOutputForPublication(treeJSON, tree.roots().size());
             bizModel.putDataSet(bizOptNode.getId(), treeJSON);
-            return BizOptUtil.createResponseSuccessData(1);
+            return BizOptUtil.createResponseSuccessData(tree.roots().size());
         }
         return BizOptUtil.createResponseSuccessData(0);
     }
