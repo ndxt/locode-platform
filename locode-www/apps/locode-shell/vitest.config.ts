@@ -115,6 +115,10 @@ export default defineConfig({
         __dirname,
         '../../vendor/claude-lib/packages/web/src/index.ts',
       ),
+      '@locode2/skills': path.resolve(
+        __dirname,
+        '../../packages/locode-skills/src/browser.mjs',
+      ),
       '@local/claude-code-agent-locode-mcp/browser': path.resolve(
         __dirname,
         '../../vendor/claude-lib/packages/locode-mcp/src/browser.ts',
