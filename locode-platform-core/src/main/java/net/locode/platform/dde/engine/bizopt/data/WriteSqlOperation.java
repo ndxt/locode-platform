@@ -32,8 +32,11 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.sql.*;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * type: sqlWrite
@@ -391,21 +394,6 @@ public class WriteSqlOperation implements BizOperation {
         }
     }
 
-    /** 检查数据行在数据库中是否已存在 */
-    private static boolean checkRowExists(PreparedStatement checkStmt,
-            LeftRightPair<String, List<String>> checkSqlPair, Map<String, Object> objectForSave)
-            throws SQLException {
-        try {
-            DatabaseAccess.setQueryStmtParameters(checkStmt, checkSqlPair.getRight(), objectForSave);
-            try (ResultSet rs = checkStmt.executeQuery()) {
-                Object obj = DatabaseAccess.fetchScalarObject(DatabaseAccess.fetchResultSetToObjectsList(rs));
-                return obj != null && NumberBaseOpt.castObjectToInteger(obj, 0) > 0;
-            }
-        } catch (IOException e) {
-            throw new SQLException("merge existence check failed", e);
-        }
-    }
-
     private static void fetchObjectsId(List<Map<String, Object>> objects, ResultSet rs, MetaColumn column) throws SQLException {
         if (rs == null) {
             throw new SQLException("generated keys result is unavailable");
@@ -527,10 +515,7 @@ public class WriteSqlOperation implements BizOperation {
 
     /** 批量合并（merge / insertIgnore） */
     private static WriteResult batchMerge(WriteContext ctx) throws SQLException {
-        String sql = "select count(*) as checkExists from " + ctx.tableInfo.getTableName()
-                + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(ctx.tableInfo, null);
-        LeftRightPair<String, List<String>> checkSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
-        sql = GeneralJsonObjectDao.buildInsertSql(ctx.tableInfo, ctx.fieldMap.keySet());
+        String sql = GeneralJsonObjectDao.buildInsertSql(ctx.tableInfo, ctx.fieldMap.keySet());
         LeftRightPair<String, List<String>> insertSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
         sql = GeneralJsonObjectDao.buildUpdateSql(ctx.tableInfo, ctx.fieldMap.keySet())
                 + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(ctx.tableInfo, null);
@@ -539,8 +524,17 @@ public class WriteSqlOperation implements BizOperation {
         MetaColumn genKeyCol = ctx.tableInfo.fetchGeneratedKey();
         boolean needFetchId = ctx.tableInfo.hasGeneratedKeys() && genKeyCol != null;
         int rowCount = ctx.optData.size();
-        try (PreparedStatement checkStmt = prepareStatement(ctx, conn, checkSqlPair.getLeft());
-             PreparedStatement insertStmt = needFetchId
+        // B 优化：批量 prepare + 批量存在性检查（IN 查询），消除 merge 逐行 select count 的 N+1。
+        // 不改变写入语义（存在则 update / 不存在则 insert），仅把存在性判断从逐行改为每批一次。
+        List<Map<String, Object>> preparedRows = new ArrayList<>(rowCount);
+        for (int rowIndex = 0; rowIndex < rowCount; rowIndex++) {
+            preparedRows.add(prepareRow(ctx, ctx.optData.get(rowIndex), rowIndex, rowCount));
+        }
+        List<String> pkPropertyNames = pkPropertyNames(ctx.tableInfo);
+        Set<String> existsKeys = pkPropertyNames.isEmpty()
+            ? Collections.emptySet()
+            : batchCheckExists(ctx, conn, preparedRows, pkPropertyNames);
+        try (PreparedStatement insertStmt = needFetchId
                      ? prepareGeneratedStatement(ctx, conn, insertSqlPair.getLeft())
                      : prepareStatement(ctx, conn, insertSqlPair.getLeft());
              PreparedStatement updateStmt = prepareStatement(ctx, conn, updateSqlPair.getLeft())) {
@@ -552,9 +546,9 @@ public class WriteSqlOperation implements BizOperation {
             for (int rowIndex = 0; rowIndex < rowCount; rowIndex++) {
                 ctx.dataOptContext.checkExecutionAllowed();
                 Map<String, Object> object = ctx.optData.get(rowIndex);
-                Map<String, Object> objectForSave = prepareRow(ctx, object, rowIndex, rowCount);
+                Map<String, Object> objectForSave = preparedRows.get(rowIndex);
                 currentOptData = objectForSave;
-                boolean exists = checkRowExists(checkStmt, checkSqlPair, objectForSave);
+                boolean exists = existsKeys.contains(pkKeyOf(objectForSave, pkPropertyNames));
                 if (exists) {
                     if (ctx.mergeData) {
                         DatabaseAccess.setQueryStmtParameters(updateStmt, updateSqlPair.getRight(), objectForSave);
@@ -625,6 +619,93 @@ public class WriteSqlOperation implements BizOperation {
             }
             return WriteResult.success(updateCount +  insertCount);
         }
+    }
+
+    // ======================== merge 批量存在性检查（B 优化：消除 N+1） ========================
+
+    /** 主键属性名列表（按列顺序）；无主键返回空列表。 */
+    private static List<String> pkPropertyNames(MetaTable table) {
+        List<String> names = new ArrayList<>();
+        if (table != null && table.getColumns() != null) {
+            for (MetaColumn col : table.getColumns()) {
+                if (col.isPrimaryKey()) {
+                    names.add(col.getPropertyName());
+                }
+            }
+        }
+        return names;
+    }
+
+    /** 用主键属性值拼接稳定键，用于存在性集合匹配。 */
+    private static String pkKeyOf(Map<String, Object> row, List<String> pkPropertyNames) {
+        if (pkPropertyNames.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String name : pkPropertyNames) {
+            sb.append(row.get(name)).append('\0');
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 批量查询主键存在性：按 batchSize 分批用 IN 查询，返回已存在的主键键集合。
+     * 将原先每行一次 select count(*) 的 N+1 压缩为每批一次 IN 查询；不改变写入语义。
+     */
+    private static Set<String> batchCheckExists(WriteContext ctx, Connection conn,
+                                                List<Map<String, Object>> preparedRows,
+                                                List<String> pkPropertyNames) throws SQLException {
+        Set<String> exists = new HashSet<>();
+        List<String> pkColumnNames = new ArrayList<>();
+        for (MetaColumn col : ctx.tableInfo.getColumns()) {
+            if (col.isPrimaryKey()) {
+                pkColumnNames.add(col.getColumnName());
+            }
+        }
+        int colCount = pkColumnNames.size();
+        int batchSize = Math.max(1, ctx.batchSize);
+        for (int start = 0; start < preparedRows.size(); start += batchSize) {
+            int end = Math.min(preparedRows.size(), start + batchSize);
+            int n = end - start;
+            StringBuilder inSql = new StringBuilder("select ")
+                .append(String.join(",", pkColumnNames))
+                .append(" from ").append(ctx.tableInfo.getTableName())
+                .append(" where (").append(String.join(",", pkColumnNames)).append(") in (");
+            for (int i = 0; i < n; i++) {
+                if (i > 0) {
+                    inSql.append(",");
+                }
+                inSql.append("(");
+                for (int j = 0; j < colCount; j++) {
+                    if (j > 0) {
+                        inSql.append(",");
+                    }
+                    inSql.append("?");
+                }
+                inSql.append(")");
+            }
+            inSql.append(")");
+            try (PreparedStatement stmt = conn.prepareStatement(inSql.toString())) {
+                DdeJdbcTimeouts.apply(stmt, ctx.dataOptContext);
+                int paramIdx = 1;
+                for (int i = start; i < end; i++) {
+                    Map<String, Object> row = preparedRows.get(i);
+                    for (String propName : pkPropertyNames) {
+                        stmt.setObject(paramIdx++, row.get(propName));
+                    }
+                }
+                try (ResultSet rs = stmt.executeQuery()) {
+                    while (rs.next()) {
+                        StringBuilder key = new StringBuilder();
+                        for (int j = 0; j < colCount; j++) {
+                            key.append(rs.getObject(j + 1)).append('\0');
+                        }
+                        exists.add(key.toString());
+                    }
+                }
+            }
+        }
+        return exists;
     }
 
     // ======================== 逐条写入（逐条提交） ========================
