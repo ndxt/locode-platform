@@ -38,6 +38,10 @@ export type GatewayComponentType =
   | 'Gateway.SqlRun'
   | 'Gateway.SqlWrite'
   | 'Gateway.Commit'
+  // Analysis
+  | 'Gateway.SqlAnalyze'
+  | 'Gateway.SchemaInspect'
+  | 'Gateway.RecordMatch'
   // HTTP / Module
   | 'Gateway.Http'
   | 'Gateway.CallModule'

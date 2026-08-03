@@ -3,6 +3,8 @@ package net.locode.platform.resource.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.database.utils.SqlStatementAnalyzer;
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.algorithm.*;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
@@ -1185,7 +1187,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         DataService sourceInfo = metaDataCache.getDataService(tableInfo.getServiceId());
         String orderBy = GeneralJsonObjectDao.fetchSelfOrderSql(namedSql, params);
         final String querySql = StringUtils.isBlank(orderBy) ? namedSql
-            : QueryUtils.removeOrderBy(namedSql) + " order by "
+            : SqlStatementAnalyzer.removeOrderBy(namedSql) + " order by "
             + QueryUtils.cleanSqlStatement(orderBy);
         try {
             JSONArray objs;
@@ -1203,7 +1205,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
 
     @Override
     public JSONArray paramDriverPageQueryObjects(String tableId, String paramDriverSql, Map<String, Object> params, PageDesc pageDesc) {
-        QueryAndNamedParams qap = QueryUtils.translateQuery(paramDriverSql, params);
+        QueryAndNamedParams qap = ParamsDrivenSQL.translateQuery(paramDriverSql, params);
         return pageQueryObjects(tableId, qap.getQuery(), qap.getParams(), pageDesc);
     }
 
@@ -1360,7 +1362,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         DataService sourceInfo = metaDataCache.getDataService(resourceId);
         try {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
-            String sGetCountSql =  QueryUtils.buildGetCountSQL(namedSql);
+            String sGetCountSql =  SqlStatementAnalyzer.buildGetCountSQL(namedSql);
             Object obj = DatabaseAccess.getScalarObjectQuery(conn,
                 sGetCountSql, params);
             pageDesc.setTotalRows(NumberBaseOpt.castObjectToInteger(obj));

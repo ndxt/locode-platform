@@ -2,6 +2,8 @@ package net.locode.platform.dde.engine.bizopt.data;
 
 import jakarta.annotation.PostConstruct;
 import net.locode.platform.dde.engine.BizOptFlow;
+import net.locode.platform.dde.engine.bizopt.analysis.SchemaInspectOperation;
+import net.locode.platform.dde.engine.bizopt.analysis.SqlAnalyzeOperation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
@@ -60,6 +62,14 @@ public class ADataOperationRegister {
     @Qualifier("redisWriteOperation")
     protected RedisWriteOperation redisWriteOperation;
 
+    @Autowired
+    @Qualifier("sqlAnalyzeOperation")
+    protected SqlAnalyzeOperation sqlAnalyzeOperation;
+
+    @Autowired
+    @Qualifier("schemaInspectOperation")
+    protected SchemaInspectOperation schemaInspectOperation;
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("query", metadataQueryOperation);
@@ -73,5 +83,7 @@ public class ADataOperationRegister {
         bizOptFlow.registerOperation("esWrite", esWriteOperation);
         bizOptFlow.registerOperation("redisRead", redisReadOperation);
         bizOptFlow.registerOperation("redisWrite", redisWriteOperation);
+        bizOptFlow.registerOperation("sqlAnalyze", sqlAnalyzeOperation);
+        bizOptFlow.registerOperation("schemaInspect", schemaInspectOperation);
     }
 }

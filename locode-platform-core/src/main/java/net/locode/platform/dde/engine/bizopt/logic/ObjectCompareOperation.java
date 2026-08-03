@@ -34,12 +34,13 @@ public class ObjectCompareOperation implements BizOperation {
 
     /**
      * type: compare
-     * 数据对比，对比两个数据的差异，一般用于写入日志，只能对比两个Map ｜ JSONObject 类型的数据
+     * 数据对比，
+     * 对象模式：对比两个数据的差异，一般用于写入日志，只能对比两个Map ｜ JSONObject 类型的数据
      * data:{
      *     "__type__": "variable",
      *     "value": "数据集名.变量名"
      * },
-     * 集合模式在 data/data2 为对象数组时使用：keyFields 为对齐主键字段数组（必填），可选
+     * 集合模式：在 data/data2 为对象数组时使用：keyFields 为对齐主键字段数组（必填），可选
      * compareFields（默认比较非主键字段）、tolerance（数值容差，默认0）、maxDetails（明细上限，默认1000）。
      * 输出为普通对象：{"summary":{"oldCount":0,"newCount":0,"missingCount":0,"extraCount":0,"changedCount":0},
      * "missing":[],"extra":[],"changed":[]}；重复 key 或超过明细上限时失败。

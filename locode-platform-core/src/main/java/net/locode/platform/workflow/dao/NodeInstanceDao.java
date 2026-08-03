@@ -1,6 +1,7 @@
 package net.locode.platform.workflow.dao;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.framework.core.dao.CodeBook;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
@@ -220,7 +221,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
                 "[ :optApiId| and n.OPT_API_ID = :optApiId]" +
                 "[ :stageCode| and n.STAGE_CODE = :stageCode]" +
                 " order by n.NODE_CODE";
-        QueryAndNamedParams qap = QueryUtils.translateQuery(sql, searchColumn);
+        QueryAndNamedParams qap = ParamsDrivenSQL.translateQuery(sql, searchColumn);
         qap.getParams().put("flowInstId", flowInstId);
         qap.getParams().put("flowCode", flowCode);
         qap.getParams().put("version", version);
@@ -239,7 +240,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
                 "[ :optApiId| and n.OPT_API_ID = :optApiId]" +
                 "[ :stageCode| and n.STAGE_CODE = :stageCode]" +
                 " order by n.NODE_CODE";
-        QueryAndNamedParams qap = QueryUtils.translateQuery(sql, searchColumn);
+        QueryAndNamedParams qap = ParamsDrivenSQL.translateQuery(sql, searchColumn);
         qap.getParams().put("flowCode", flowCode);
         qap.getParams().put("version", version);
         return DatabaseOptUtils.listObjectsByNamedSqlAsJson(this, qap.getQuery(), qap.getParams());
@@ -340,7 +341,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
             sql.append(" group by ").append(groupSql).append(" order by ").append(groupSql);
         }
 
-        QueryAndNamedParams qap = QueryUtils.translateQuery(sql.toString(), filterMap);
+        QueryAndNamedParams qap = ParamsDrivenSQL.translateQuery(sql.toString(), filterMap);
         return DatabaseOptUtils.listObjectsByNamedSqlAsJson(this, qap.getQuery(), qap.getParams());
     }
 

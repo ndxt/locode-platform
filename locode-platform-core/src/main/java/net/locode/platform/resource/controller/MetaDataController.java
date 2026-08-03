@@ -3,6 +3,7 @@ package net.locode.platform.resource.controller;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.algorithm.*;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.metadata.SimpleTableInfo;
@@ -122,7 +123,7 @@ public class MetaDataController extends BaseController {
             case "3" -> {
                 Map<String, Object> searchColumn = collectRequestParameters(request);
                 try (Connection conn = AbstractDBConnectPools.getDbcpConnect(dataService)) {
-                    QueryAndNamedParams qAp = QueryUtils.translateQuery(col.getReferenceData(), searchColumn);
+                    QueryAndNamedParams qAp = ParamsDrivenSQL.translateQuery(col.getReferenceData(), searchColumn);
                     List<Object[]> objects = DatabaseAccess.findObjectsBySql(
                         conn, qAp.getQuery(), qAp.getParams());
                     if (objects != null) {

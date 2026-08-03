@@ -2,6 +2,8 @@ package net.locode.platform.dde.engine.bizopt.data;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.database.utils.SqlStatementAnalyzer;
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
@@ -341,7 +343,7 @@ public class QuerySqlOperation implements BizOperation {
             if(isReturnPageInfo) {
                 // 分页，并且不是最后一页
                 if (ps > 0 && resSize == ps) {
-                    String sGetCountSql = QueryUtils.buildGetCountSQL(qap.getQuery());
+                    String sGetCountSql = SqlStatementAnalyzer.buildGetCountSQL(qap.getQuery());
                     Object obj = getScalarObjectQuery(
                         conn, sGetCountSql, paramsMap, dataOptContext, readOptions);
                     pageDesc.setTotalRows(NumberBaseOpt.castObjectToInteger(obj));
@@ -427,7 +429,7 @@ public class QuerySqlOperation implements BizOperation {
             }
         }
         if (qap == null) {
-            qap = QueryUtils.translateQuery(sqlSen, params);
+            qap = ParamsDrivenSQL.translateQuery(sqlSen, params);
         }
         if (params != null && Boolean.parseBoolean(StringBaseOpt.castObjectToString(params.get("__debugSql"), "false"))) {
             logger.error("SqlQuery debug apiId={}, nodeId={}, rawSql={}, mergedParamNames={}, translatedSql={}, translatedParamNames={}",

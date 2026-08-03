@@ -1,5 +1,6 @@
 package net.locode.platform.system.dao;
 
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.framework.core.dao.CodeBook;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
@@ -97,7 +98,7 @@ public class UnitInfoDao extends BaseDaoImpl<UnitInfo, String> {
                 "where  u.UNIT_NAME = :unitName and" +
                 " u.PARENT_UNIT = :parentUnit [ :unitCode | and u.UNIT_CODE <> :unitCode ]";
         Map<String, Object> filerMap = CollectionsOpt.createHashMap("unitName", unitName, "parentUnit", parentCode, "unitCode", unitCode);
-        QueryAndParams queryAndParams = QueryAndParams.createFromQueryAndNamedParams(QueryUtils.translateQuery(sql, filerMap));
+        QueryAndParams queryAndParams = QueryAndParams.createFromQueryAndNamedParams(ParamsDrivenSQL.translateQuery(sql, filerMap));
         logger.info("sql: {},参数：unitName={},parentCode={},unitCode={}",queryAndParams.getQuery(),unitName,parentCode,unitCode);
         return NumberBaseOpt.castObjectToInteger(
                 DatabaseOptUtils.getScalarObjectQuery(this, queryAndParams.getQuery(),queryAndParams.getParams()))>0;
@@ -126,7 +127,7 @@ public class UnitInfoDao extends BaseDaoImpl<UnitInfo, String> {
     public int countUnitByTopUnit(String topUnit) {
         String sql = " SELECT COUNT(1) COUNT FROM F_UNIT_INFO WHERE 1=1 AND UNIT_STATUS = 'T'  [  :topUnit | AND TOP_UNIT = :topUnit ] ";
         Map<String, Object> params  = StringUtils.isBlank(topUnit)? new HashMap<>():CollectionsOpt.createHashMap("topUnit",topUnit);
-        QueryAndParams queryAndParams = QueryAndParams.createFromQueryAndNamedParams(QueryUtils.translateQuery(sql, params));
+        QueryAndParams queryAndParams = QueryAndParams.createFromQueryAndNamedParams(ParamsDrivenSQL.translateQuery(sql, params));
         logger.info("sql: {},参数：{}",queryAndParams.getQuery(),topUnit);
         return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(this, queryAndParams.getQuery(),queryAndParams.getParams()));
     }

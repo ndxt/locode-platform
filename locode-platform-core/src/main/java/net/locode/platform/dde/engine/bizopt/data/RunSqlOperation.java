@@ -1,6 +1,7 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.database.utils.DatabaseAccess;
 import com.centit.support.database.utils.QueryAndNamedParams;
@@ -70,14 +71,14 @@ public class RunSqlOperation implements BizOperation {
             dataOptContext.checkOutputForPublication(runSql, 1);
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect( metaDataCache.getDataService(databaseCode));
             dataOptContext.checkExecutionAllowed();
-            QueryAndNamedParams batchQap = QueryUtils.translateQuery(runSql, CollectionsOpt.objectToMap(queryParams.get(0)));
+            QueryAndNamedParams batchQap = ParamsDrivenSQL.translateQuery(runSql, CollectionsOpt.objectToMap(queryParams.get(0)));
             QueryAndParams batchParams = QueryAndParams.createFromQueryAndNamedParams(batchQap);
             int count = 0;
             try (java.sql.PreparedStatement statement = conn.prepareStatement(batchParams.getQuery())) {
                 DdeJdbcTimeouts.apply(statement, dataOptContext);
                 for(Object object : queryParams){
                     dataOptContext.checkExecutionAllowed();
-                    QueryAndNamedParams rowQap = QueryUtils.translateQuery(runSql, CollectionsOpt.objectToMap(object));
+                    QueryAndNamedParams rowQap = ParamsDrivenSQL.translateQuery(runSql, CollectionsOpt.objectToMap(object));
                     QueryAndParams rowParams = QueryAndParams.createFromQueryAndNamedParams(rowQap);
                     DatabaseAccess.setQueryStmtParameters(statement, rowParams.getParams());
                     count += statement.executeUpdate();
@@ -98,7 +99,7 @@ public class RunSqlOperation implements BizOperation {
             dataOptContext.recordCurrentInputCount(1);
             dataOptContext.checkInputRows(1);
             dataOptContext.checkOutputRows(1);
-            QueryAndNamedParams qap = QueryUtils.translateQuery(runSql, queryParams);
+            QueryAndNamedParams qap = ParamsDrivenSQL.translateQuery(runSql, queryParams);
             Map<String, Object> executeParams = CollectionsOpt.unionTwoMap(qap.getParams(), queryParams);
             QueryAndNamedParams executeQap = new QueryAndNamedParams(qap.getQuery(), executeParams);
             dataOptContext.checkOutputForPublication(executeQap, 1);

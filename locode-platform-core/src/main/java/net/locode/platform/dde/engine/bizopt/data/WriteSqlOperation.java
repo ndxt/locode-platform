@@ -1,5 +1,6 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.algorithm.*;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
@@ -446,7 +447,7 @@ public class WriteSqlOperation implements BizOperation {
     private static WriteResult batchInsert(WriteContext ctx) throws SQLException {
         String insertSql = GeneralJsonObjectDao.buildInsertSql(ctx.tableInfo, ctx.fieldMap.keySet());
         Connection conn = ctx.fetchConnection();
-        LeftRightPair<String, List<String>> sqlPair = QueryUtils.transNamedParamSqlToParamSql(insertSql);
+        LeftRightPair<String, List<String>> sqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(insertSql);
         boolean hasGenKeys = ctx.tableInfo.hasGeneratedKeys();
         MetaColumn genKeyCol = hasGenKeys ? ctx.tableInfo.fetchGeneratedKey() : null;
         int rowIndex = 0;
@@ -497,7 +498,7 @@ public class WriteSqlOperation implements BizOperation {
     private static WriteResult batchUpdate(WriteContext ctx) throws SQLException {
         String sql = GeneralJsonObjectDao.buildUpdateSql(ctx.tableInfo, ctx.fieldMap.keySet())
                 + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(ctx.tableInfo, null);
-        LeftRightPair<String, List<String>> updateSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
+        LeftRightPair<String, List<String>> updateSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
         Connection conn = ctx.fetchConnection();
         int rowCount = ctx.optData.size();
         int rowIndex = 0;
@@ -528,12 +529,12 @@ public class WriteSqlOperation implements BizOperation {
     private static WriteResult batchMerge(WriteContext ctx) throws SQLException {
         String sql = "select count(*) as checkExists from " + ctx.tableInfo.getTableName()
                 + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(ctx.tableInfo, null);
-        LeftRightPair<String, List<String>> checkSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
+        LeftRightPair<String, List<String>> checkSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
         sql = GeneralJsonObjectDao.buildInsertSql(ctx.tableInfo, ctx.fieldMap.keySet());
-        LeftRightPair<String, List<String>> insertSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
+        LeftRightPair<String, List<String>> insertSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
         sql = GeneralJsonObjectDao.buildUpdateSql(ctx.tableInfo, ctx.fieldMap.keySet())
                 + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(ctx.tableInfo, null);
-        LeftRightPair<String, List<String>> updateSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
+        LeftRightPair<String, List<String>> updateSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
         Connection conn = ctx.fetchConnection();
         MetaColumn genKeyCol = ctx.tableInfo.fetchGeneratedKey();
         boolean needFetchId = ctx.tableInfo.hasGeneratedKeys() && genKeyCol != null;
@@ -659,7 +660,7 @@ public class WriteSqlOperation implements BizOperation {
     /** 逐条插入 */
     private static WriteResult insertOneByOne(WriteContext ctx) throws SQLException {
         String insertSql = GeneralJsonObjectDao.buildInsertSql(ctx.tableInfo, ctx.fieldMap.keySet());
-        LeftRightPair<String, List<String>> sqlPair = QueryUtils.transNamedParamSqlToParamSql(insertSql);
+        LeftRightPair<String, List<String>> sqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(insertSql);
         return executeOneByOne(ctx, (conn, object) ->
                 insertSingleRow(ctx, conn, object, sqlPair));
     }
@@ -668,7 +669,7 @@ public class WriteSqlOperation implements BizOperation {
     private static WriteResult updateOneByOne(WriteContext ctx) throws SQLException {
         String sql = GeneralJsonObjectDao.buildUpdateSql(ctx.tableInfo, ctx.fieldMap.keySet())
                 + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(ctx.tableInfo, null);
-        LeftRightPair<String, List<String>> updateSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
+        LeftRightPair<String, List<String>> updateSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
         return executeOneByOne(ctx, (conn, object) -> {
             Map<String, Object> objectForSave = prepareObjectForSave(ctx.tableInfo,
                     MapDataOperation.mapDataRow(ctx.varTrans, object, 0, 1, ctx.fieldMap.entrySet()));
@@ -683,12 +684,12 @@ public class WriteSqlOperation implements BizOperation {
     private static WriteResult mergeOneByOne(WriteContext ctx) throws SQLException {
         String sql = "select count(*) as checkExists from " + ctx.tableInfo.getTableName()
                 + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(ctx.tableInfo, null);
-        LeftRightPair<String, List<String>> checkSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
+        LeftRightPair<String, List<String>> checkSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
         sql = GeneralJsonObjectDao.buildInsertSql(ctx.tableInfo, ctx.fieldMap.keySet());
-        LeftRightPair<String, List<String>> insertSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
+        LeftRightPair<String, List<String>> insertSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
         sql = GeneralJsonObjectDao.buildUpdateSql(ctx.tableInfo, ctx.fieldMap.keySet())
                 + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(ctx.tableInfo, null);
-        LeftRightPair<String, List<String>> updateSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
+        LeftRightPair<String, List<String>> updateSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
         return executeOneByOne(ctx, (conn, object) ->
                 mergeSingleRow(ctx, conn, object,
                         ctx.mergeData, checkSqlPair, insertSqlPair, updateSqlPair));

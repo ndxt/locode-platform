@@ -1,0 +1,18 @@
+{
+  "sqlAnalyze": "对 SQL 文本做纯计算的语义/引用分析，支持参数驱动 SQL 增强语法，不执行 SQL",
+  "callParams": {
+    "sql": "待分析的 SQL 文本，字符串，必填；支持参数驱动 SQL 增强语法（{table:alias} 外置过滤占位符、[...] 内置条件块）",
+    "dialect": "方言提示（mysql/postgresql/oracle 等，可选，当前主要用于标注）",
+    "sampleParams": {
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "参数名",
+          "template": "字符串模版，或者表达式（=开头），优先级高于下面的value",
+          "value": "数值常量"
+        }
+      ]
+    },
+    "expandOnly": "true|false, 可选，默认 false；为 true 时只返回增强语法全展开后的 SQL（resolvedSql），不做语句类型/表/列等结构分析"
+  }
+}

@@ -1,6 +1,7 @@
 package net.locode.platform.workflow.dao;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.framework.core.dao.CodeBook;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
@@ -56,7 +57,7 @@ public class RoleRelegateDao extends BaseDaoImpl<RoleRelegate, String> {
             " [:moduleId | and a.MODULE_ID= :moduleId ] " +
             " ORDER BY a.GRANTEE, a.RELEGATE_TIME, a.EXPIRE_TIME, a.LAST_UPDATE_TIME DESC ";
 
-        QueryAndNamedParams qap = QueryUtils.translateQuery( querySql, filterMap);
+        QueryAndNamedParams qap = ParamsDrivenSQL.translateQuery( querySql, filterMap);
         qap.addParam("today", DatetimeOpt.currentUtilDate());
         return DatabaseOptUtils.listObjectsByNamedSqlAsJson(this, qap.getQuery(),
             qap.getParams(), pageDesc);

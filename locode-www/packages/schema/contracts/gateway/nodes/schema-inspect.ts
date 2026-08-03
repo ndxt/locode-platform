@@ -1,0 +1,58 @@
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import { booleanProp, numberProp, propEntry, textProp } from '../props';
+
+export const schemaInspectProps: ContractProps = [
+  propEntry(
+    'databaseId',
+    textProp('数据库资源ID', {
+      required: true,
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.database.listBoundResourceOptions',
+      },
+    }),
+  ),
+  propEntry(
+    'schema',
+    textProp('schema 名过滤；省略时探查当前连接可访问的全部 schema（系统库默认排除）', {
+      default: '',
+    }),
+  ),
+  propEntry('objectName', textProp('对象名过滤，支持 % 通配，默认 %', { default: '%' })),
+  propEntry(
+    'objectTypes',
+    textProp('对象类型，逗号分隔，如 TABLE,VIEW；默认 TABLE', { default: 'TABLE' }),
+  ),
+  propEntry(
+    'maxObjects',
+    numberProp('最大对象数，默认 200，上限 1000；超过截断并标记 truncated=true', {
+      default: 200,
+    }),
+  ),
+  propEntry('includeColumns', booleanProp('是否输出列、主键', { default: true })),
+  propEntry('includeIndexes', booleanProp('是否输出索引', { default: true })),
+  propEntry('includeForeignKeys', booleanProp('是否输出外键', { default: true })),
+  propEntry(
+    'includeSystemSchema',
+    booleanProp('是否包含 information_schema/mysql/pg_catalog 等系统 schema', {
+      default: false,
+    }),
+  ),
+];
+
+export const schemaInspectContract: GatewayNodeContract = {
+  componentType: 'Gateway.SchemaInspect',
+  nodeType: 'schema-inspect',
+  displayNameKey: '结构探查',
+  category: 'gateway-analysis',
+  icon: 'ListTree',
+  color: '#10b981',
+  description: '探查数据源的表/视图、列、主键、外键、索引结构；只读，不依赖元数据表',
+  version: COMPONENT_CONTRACT_V1_VERSION,
+  props: schemaInspectProps,
+  ports: {
+    inputs: [{ id: 'params', label: '参数', dataType: 'object' }],
+    outputs: [{ id: 'result', label: '结构信息', dataType: 'object' }],
+  },
+};

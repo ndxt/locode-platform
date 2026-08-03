@@ -2,6 +2,8 @@ package net.locode.platform.workflow.dao;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.database.utils.SqlStatementAnalyzer;
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
@@ -219,7 +221,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
                     + userCompleteTaskBaseSqlPart2;
             default -> userCompleteTaskBaseSqlPart1 + " V_FLOW_INST_STATE " + userCompleteTaskBaseSqlPart2;
         };
-        QueryAndNamedParams queryAndNamedParams = QueryUtils.translateQuery(sql, filter);
+        QueryAndNamedParams queryAndNamedParams = ParamsDrivenSQL.translateQuery(sql, filter);
         JSONArray dataList = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
             queryAndNamedParams.getQuery(), queryAndNamedParams.getParams(), pageDesc);
 
@@ -307,7 +309,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
     @Transactional
     public List<UserTask> listUserStaticTask(Map<String, Object> filter, PageDesc pageDesc) {
 
-        QueryAndNamedParams queryAndNamedParams = QueryUtils.translateQuery(
+        QueryAndNamedParams queryAndNamedParams = ParamsDrivenSQL.translateQuery(
             userStaticTaskBaseSql + " order by " + buildSortSql(filter, true), filter);
         JSONArray dataList = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
             queryAndNamedParams.getQuery(), queryAndNamedParams.getParams(), pageDesc);
@@ -316,7 +318,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
     }
     @Transactional
     public List<UserTask> listUnitTask(Map<String, Object> filter, PageDesc pageDesc) {
-        QueryAndNamedParams queryAndNamedParams = QueryUtils.translateQuery(
+        QueryAndNamedParams queryAndNamedParams = ParamsDrivenSQL.translateQuery(
             unitTaskBaseSql + " order by " + buildSortSql(filter, true), filter);
         JSONArray dataList = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
             queryAndNamedParams.getQuery(), queryAndNamedParams.getParams(), pageDesc);
@@ -326,7 +328,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
     @Transactional
     public List<UserTask> listUserGrantorTask(Map<String, Object> filter, PageDesc pageDesc) {
 
-        QueryAndNamedParams queryAndNamedParams = QueryUtils.translateQuery(
+        QueryAndNamedParams queryAndNamedParams = ParamsDrivenSQL.translateQuery(
             userGrantorTaskBaseSql + " order by " + buildSortSql(filter, true), filter);
 
         queryAndNamedParams.getParams().put("today", DatetimeOpt.currentUtilDate());
@@ -339,12 +341,12 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
     // userStaticTaskBaseSql +" union all " + userGrantorTaskBaseSql;
     @Transactional
     public List<UserTask> listUserStaticAndGrantorTask(Map<String, Object> filter, PageDesc pageDesc) {
-        QueryAndNamedParams staticQuery = QueryUtils.translateQuery(userStaticTaskBaseSql , filter);
+        QueryAndNamedParams staticQuery = ParamsDrivenSQL.translateQuery(userStaticTaskBaseSql , filter);
         String staticSql = staticQuery.getQuery();
-        String staticCountSql = QueryUtils.buildGetCountSQLByReplaceFields(staticSql);//rowcounts
-        QueryAndNamedParams grantorQuery = QueryUtils.translateQuery(userGrantorTaskBaseSql , filter);
+        String staticCountSql = SqlStatementAnalyzer.buildGetCountSQLByReplaceFields(staticSql);//rowcounts
+        QueryAndNamedParams grantorQuery = ParamsDrivenSQL.translateQuery(userGrantorTaskBaseSql , filter);
         String grantorSql = grantorQuery.getQuery();
-        String grantorCountSql = QueryUtils.buildGetCountSQLByReplaceFields(grantorSql);//rowcounts
+        String grantorCountSql = SqlStatementAnalyzer.buildGetCountSQLByReplaceFields(grantorSql);//rowcounts
         //合并参数
         grantorQuery.getParams().putAll(staticQuery.getParams());
         grantorQuery.getParams().put("today", DatetimeOpt.currentUtilDate());
@@ -391,7 +393,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
     @Transactional
     public List<UserTask> listUserDynamicTask(List<UserUnit> userUnits, Map<String, Object> filter, PageDesc pageDesc) {
         String querySql = buildDynamicTaskSql(userUnits);
-        QueryAndNamedParams queryAndNamedParams = QueryUtils.translateQuery(
+        QueryAndNamedParams queryAndNamedParams = ParamsDrivenSQL.translateQuery(
             querySql + " order by " + buildSortSql(filter, true), filter);
         Map<String, Object> queryParamMap = CollectionsOpt.unionTwoMap(queryAndNamedParams.getParams(), filter);
         appendDynamicQueryParams(queryParamMap, userUnits);
@@ -404,15 +406,15 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
     @Transactional
     public List<UserTask> listUserAllTask(List<UserUnit> userUnits, Map<String, Object> filter, PageDesc pageDesc) {
 
-        QueryAndNamedParams staticQuery = QueryUtils.translateQuery(userStaticTaskBaseSql , filter);
+        QueryAndNamedParams staticQuery = ParamsDrivenSQL.translateQuery(userStaticTaskBaseSql , filter);
         String staticSql = staticQuery.getQuery();
-        String staticCountSql = QueryUtils.buildGetCountSQLByReplaceFields(staticSql);//rowcounts
-        QueryAndNamedParams grantorQuery = QueryUtils.translateQuery(userGrantorTaskBaseSql , filter);
+        String staticCountSql = SqlStatementAnalyzer.buildGetCountSQLByReplaceFields(staticSql);//rowcounts
+        QueryAndNamedParams grantorQuery = ParamsDrivenSQL.translateQuery(userGrantorTaskBaseSql , filter);
         String grantorSql = grantorQuery.getQuery();
-        String grantorCountSql = QueryUtils.buildGetCountSQLByReplaceFields(grantorSql);//rowcounts
-        QueryAndNamedParams dynamicQuery = QueryUtils.translateQuery(buildDynamicTaskSql(userUnits) , filter);
+        String grantorCountSql = SqlStatementAnalyzer.buildGetCountSQLByReplaceFields(grantorSql);//rowcounts
+        QueryAndNamedParams dynamicQuery = ParamsDrivenSQL.translateQuery(buildDynamicTaskSql(userUnits) , filter);
         String dynamicSql = dynamicQuery.getQuery();
-        String dynamicCountSql = QueryUtils.buildGetCountSQLByReplaceFields(dynamicSql);//rowcounts
+        String dynamicCountSql = SqlStatementAnalyzer.buildGetCountSQLByReplaceFields(dynamicSql);//rowcounts
 
         Map<String, Object> queryParamMap = CollectionsOpt.unionTwoMap(grantorQuery.getParams(), filter);
         queryParamMap.putAll(dynamicQuery.getParams());

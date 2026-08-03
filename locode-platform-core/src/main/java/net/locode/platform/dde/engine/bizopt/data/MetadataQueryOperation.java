@@ -1,6 +1,7 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.database.utils.PageDesc;
@@ -242,7 +243,7 @@ public class MetadataQueryOperation implements BizOperation {
             }
             normalized.put(entry.getKey(), value);
         }
-        return QueryUtils.pretreatParameters(normalized);
+        return ParamsDrivenSQL.pretreatParameters(normalized);
     }
 
     private static Integer resolvePageParam(OptNode bizOptNode, BizModelJSONTransform varTrans,
