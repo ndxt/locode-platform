@@ -5,6 +5,7 @@ import {
   enumProp,
   numberProp,
   propEntry,
+  stringListProp,
   textProp,
   typedValueSetter,
   variableProp,
@@ -47,8 +48,17 @@ export const updateProps: ContractProps = [
   propEntry(
     'withChildrenDeep',
     numberProp('级联查询深度', {
-      default: 0,
+      default: 1,
     }),
+  ),
+  propEntry(
+    'relations',
+    stringListProp(
+      '按精确关系路径级联更新，例如 items、items.details；与 withChildrenDeep 互斥，空数组仅更新根对象',
+      {
+        default: [],
+      },
+    ),
   ),
 ];
 

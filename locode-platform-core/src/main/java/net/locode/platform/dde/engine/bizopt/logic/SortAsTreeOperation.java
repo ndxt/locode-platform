@@ -1,6 +1,5 @@
 package net.locode.platform.dde.engine.bizopt.logic;
 
-import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.GeneralAlgorithm;
 import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.VariableFormula;
@@ -30,6 +29,9 @@ public class SortAsTreeOperation implements BizOperation {
      * },
      * parentExpress: "数据记录中 从父记录中获取的值的 表达式 ， 和下面的值相等表示父子关系成立",
      * childExpress : "数据记录中 从子记录中获取的值的 表达式 ， 和上面的值相等表示子父关系成立",
+     * maxDepth : "可选最大树深度，-1 表示不额外限制",
+     * maxNodes : "可选最大节点数，-1 时遵循执行上下文限制",
+     * 构建过程中检测环并在超过深度/节点上限时失败；输出仍是原列表的深度优先顺序，不增加 children 字段。
      *
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
@@ -50,16 +52,24 @@ public class SortAsTreeOperation implements BizOperation {
 
         Object data = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if(data!=null) {
-            List<Map<String, Object>> destDs = DataSetOptUtil.objectToDataList(data);
-            CollectionsOpt.sortAsTree(destDs,
-                    (p, c) -> GeneralAlgorithm.equals(
-                            VariableFormula.calculate(parentExpress, p),
-                            VariableFormula.calculate(childExpress, c),
-                            false
-                    )
-            );
+            List<Map<String, Object>> destDs = new java.util.ArrayList<>(DataSetOptUtil.objectToDataList(data));
+            int maxDepth = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "maxDepth", -1);
+            int maxNodes = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "maxNodes", -1);
+            if (maxNodes < 0 && dataOptContext.getExecutionLimits() != null
+                && dataOptContext.getExecutionLimits().getMaxOutputRows() >= 0) {
+                long limit = dataOptContext.getExecutionLimits().getMaxOutputRows();
+                maxNodes = limit > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) limit;
+            }
+            TreeRelationUtil.TreeResult tree = TreeRelationUtil.build(destDs,
+                (p, c) -> GeneralAlgorithm.equals(
+                    VariableFormula.calculate(parentExpress, p),
+                    VariableFormula.calculate(childExpress, c), false),
+                null, maxDepth, maxNodes);
+            destDs.clear();
+            destDs.addAll(tree.flat());
+            dataOptContext.checkOutputForPublication(destDs, destDs.size());
             bizModel.putDataSet(bizOptNode.getId(), destDs);
-            return BizOptUtil.createResponseSuccessData(1);
+            return BizOptUtil.createResponseSuccessData(destDs.size());
         }
         return BizOptUtil.createResponseSuccessData(0);
     }

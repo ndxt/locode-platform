@@ -6,6 +6,7 @@ import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.database.utils.PageDesc;
 import com.centit.support.database.utils.QueryAndNamedParams;
 import com.centit.support.database.utils.QueryUtils;
+import com.centit.support.common.ObjectException;
 import com.centit.support.security.DesensitizeOptUtils;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
@@ -15,6 +16,7 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
+import net.locode.platform.dde.utils.MetaRelationPathUtil;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.DictionaryMapUtils;
@@ -56,6 +58,9 @@ public class MetadataQueryOperation implements BizOperation {
      * queryType : "查询类别： get | list ",
      * desensitize :"true|false, 结果是否脱敏处理",
      * withChildrenDeep : "级联查询深度，queryType = get",
+     * relations : ["items", "items.details"]，queryType=get 时按精确关系路径级联；与显式配置的
+     *     withChildrenDeep 互斥，relations=[] 只查询根对象，queryType=list 不级联；路径在访问
+     *     数据库前校验关系存在、深度/数量、循环和读取权限，
      * pageNo : "页码",
      * pageSize : "每页记录数",
      * sort : "排序字段",
@@ -91,9 +96,31 @@ public class MetadataQueryOperation implements BizOperation {
         }
         String queryType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "queryType", "get");
         boolean desensitize = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "desensitize", false);
+        boolean relationsConfigured = bizOptNode.getCallParams() != null
+            && bizOptNode.getCallParams().containsKey("relations");
+        List<String> relationPaths = null;
+        try {
+            if (relationsConfigured) {
+                relationPaths = MetaRelationPathUtil.normalize(
+                    OptNodeParamUtil.getParam(bizOptNode, varTrans, "relations"));
+                MetaRelationPathUtil.validate(metaDataCache, tableId,
+                    relationPaths == null ? List.of() : relationPaths);
+            }
+        } catch (IllegalArgumentException invalidRelations) {
+            return ResponseData.makeErrorMessage(ObjectException.PARAMETER_NOT_CORRECT,
+                invalidRelations.getMessage());
+        }
+        if (relationsConfigured && bizOptNode.getCallParams().containsKey("withChildrenDeep")) {
+            return ResponseData.makeErrorMessage(ObjectException.PARAMETER_NOT_CORRECT,
+                "withChildrenDeep 与 relations 不能同时配置");
+        }
         String topUnit = dataOptContext.fetchTopUnit();
         switch (queryType){
             case "list": {//查询列表
+                if (relationPaths != null && !relationPaths.isEmpty()) {
+                    return ResponseData.makeErrorMessage(ObjectException.PARAMETER_NOT_CORRECT,
+                        "queryType=list 不支持 relations 级联查询");
+                }
                 boolean isReturnPageInfo = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isReturnPageInfo",false);
                 UserInfo userDetails = dataOptContext.getCurrentUser();
                 String extFilter = null;
@@ -135,7 +162,7 @@ public class MetadataQueryOperation implements BizOperation {
                 int requestedPageSize = pageDesc.getPageSize();
                 pageDesc.setPageSize(limitPageSize(requestedPageSize, dataOptContext));
                 JSONArray jsonArray = metaObjectService.pageQueryObjects(tableId, extFilter, filterParams, null,
-                    pageDesc, effectiveTimeout(bizOptNode, varTrans, dataOptContext));
+                    pageDesc, effectiveTimeout(bizOptNode, varTrans, dataOptContext), isReturnPageInfo);
                 pageDesc.setPageSize(requestedPageSize);
                 //添加数据字典映射
                 jsonArray = DictionaryMapUtils.mapJsonArray(topUnit, jsonArray, metaObjectService.fetchDictionaryMapColumns(tableId));
@@ -164,8 +191,10 @@ public class MetadataQueryOperation implements BizOperation {
             case "get":
             default: {//查看对象，返回一个记录
                 int withChildrenDeep = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "withChildrenDeep", 1);
-                Map<String, Object> data = metaObjectService.getObjectWithChildren(tableId, queryParams, withChildrenDeep,
-                    effectiveTimeout(bizOptNode, varTrans, dataOptContext));
+                long timeout = effectiveTimeout(bizOptNode, varTrans, dataOptContext);
+                Map<String, Object> data = relationsConfigured
+                    ? metaObjectService.getObjectWithRelations(tableId, queryParams, relationPaths, timeout)
+                    : metaObjectService.getObjectWithChildren(tableId, queryParams, withChildrenDeep, timeout);
                 // 添加数据字典映射
                 data = DictionaryMapUtils.mapJsonObject(topUnit, data, metaObjectService.fetchDictionaryMapColumns(tableId));
                 // 脱敏操作

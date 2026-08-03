@@ -1,57 +1,102 @@
-# 第一阶段：六个基础算子针对性增强方案
+# 第一阶段：基础算子与逻辑组件兼容优先增强方案
 
-> 状态：正式上线前的契约重设计评审稿，未实施代码改动
-> 日期：2026-07-31
-> 范围：check、desensitize、query、update、sqlQuery、sqlWrite
-> 目标：增强 Locode 研发数据治理业务系统的能力，而不是在 Locode 平台内建设数据治理业务模块。
-> 前提：项目尚未正式上线，不开发旧契约迁移器或兼容分支，优先保证设计合理、职责清晰和实现简洁。
-> 数据边界：数据标准、质量任务、脱敏策略、问题数据和运行结果等业务数据由被研发项目自己的数据库保存。
+> 状态：兼容性复核完成，代码/契约/文档已实现；真实数据库集成与性能门禁待验收
+>
+> 日期：2026-08-02
+>
+> 范围：六个基础算子 `check`、`desensitize`、`query`、`update`、`sqlQuery`、`sqlWrite`，以及已确认同步增强的 `compare`、`stat`、`map`、`toTree/sortAsTree`
+>
+> 目标：增强 Locode 研发数据治理业务系统的能力，同时保持从老系统导入的成熟算子契约。
+>
+> 数据边界：数据标准、质量任务、脱敏规则、问题数据和运行结果由被研发项目自己的数据库保存。
 
-## 1. 重新整理后的总体结论
+## 1. 本次复核结论
 
-### 1.1 六个组件按三类目标分别设计
+原方案关于数据集与执行状态分离、六个算子分类、分页结构、失败关闭、权限和性能约束的
+总体方向继续保留。需要修正的是原方案中的一个基础假设：Locode 尚未正式上线，不等于
+这些算子没有历史契约。当前算子从已运行多年的老系统导入，参数名、默认值、输出形态和
+副作用语义已经具有实际兼容价值。
 
-| 类别 | 组件 | 本阶段目标 | 不应引入的复杂度 |
-| --- | --- | --- | --- |
-| 规则驱动的数据转换 | check、desensitize | 规则和策略可以由运行时输入，保留原有标注和安全覆盖目标 | 不引入分页、数据库事务或统一查询 envelope |
-| 元数据业务对象操作 | query、update | 保留对象、关系、级联和主键回填能力，整理输出模式 | 不承担大数据批读取和部分提交 |
-| SQL 批数据操作 | sqlQuery、sqlWrite | 增加明确的分批读取和 JDBC batch 写入能力 | 不处理元数据对象关系和级联 |
+因此，阶段一统一采用以下原则：
 
-这三类组件只共享资源权限、参数校验、日志安全等横切能力，不共享一套强制的数据输出结构。
+> 对现有组件进行增强时，没有充分理由，不修改已有规则；能在原参数下兼容扩展的，不更名；
+> 能修复实现的，不重新发明契约。以下三类增强已经确认属于阶段一：SQL 批读取/JDBC batch、
+> `compare/stat/map/toTree` 的通用能力增强、`query/update` 的互斥 `relations` 精确关系模式。
 
-### 1.2 不再把 OperationResult 作为六个节点的统一数据输出
+`desensitizeFields` 改名为 `policies` 不满足上述门槛。P1 保留 `desensitizeFields`，在同一
+参数下增加运行时取值能力，不新增 `policies` 别名，也不要求已有流程迁移。
 
-现有 DDE 已经把两个概念分开：
+## 2. 兼容性与变更门禁
 
-- 节点数据集：通过 bizModel.putDataSet(nodeId, data) 供后续节点使用；
-- 节点执行状态：通过 ResponseData 记录成功数、错误数和错误信息。
+### 2.1 必须保持的外部契约
 
-如果再把每个节点数据集都包成 OperationResult，会产生以下问题：
+- 保留六个算子已有的节点类型名；
+- 保留已有参数名、默认值以及参数省略时的行为；
+- 保留节点数据集与 `ResponseData` 执行状态分离；
+- 保留 `PageQueryResult` 的 `objList`、`pageDesc`；
+- 保留 `targetData` 的 `leftValue` 原地修改语义；
+- 保留 `check` 默认输出不通过明细、可选追加结果字段的语义；
+- 保留 `query` 内置 `desensitize`、`isAppendRequestParams` 和旧分页参数来源；
+- 保留 `query/update` 的 `withChildrenDeep` 默认值；
+- 保留 `sqlWrite.saveAsWhole`、`resultTag`、`resultMsgTag` 及其事务语义；
+- 不增加六个节点共用的 `data/errors/summary` envelope；
+- 不在平台库增加数据治理业务表或治理领域 PO。
 
-- query 的单对象结果需要从 data 中再次取值；
-- 普通列表也被迫携带无用的 errors、page、summary；
-- PageQueryResult 已经约定 objList 和 pageDesc，再增加 data 和 page 会形成两套分页语言；
-- check、desensitize、filter 之间的原始数据传递会多一层无业务价值的路径；
-- update 和 sqlWrite 回填主键后，调用方还要额外解包。
+### 2.2 允许进入 P1 的变更
 
-因此本方案采用：
+变更至少满足以下一项，并有回归测试：
 
-| 节点 | 节点数据集输出 | 执行状态 |
-| --- | --- | --- |
-| query | 单对象、列表或 PageQueryResult | ResponseData |
-| update | 与输入同形的数据，包含回填主键 | ResponseData |
-| sqlQuery | 单对象、列表、PageQueryResult 或 FileDataSet | ResponseData |
-| sqlWrite | 与输入同形的数据，包含回填主键和可选行状态 | ResponseData 批处理摘要 |
-| check | 与输入同形、追加校验字段的数据 | ResponseData |
-| desensitize | 与输入同形、敏感字段已覆盖的数据 | ResponseData |
+1. 修复跨租户访问、敏感数据泄露、SQL 注入或权限绕过；
+2. 修复与既有契约不一致的明确缺陷，例如数组只返回最后一条、单对象被改成数组；
+3. 在不改变旧输入行为的前提下，为同名参数增加新的输入形态；
+4. 增加显式可选的限额、超时或批大小，未配置时保持旧行为；
+5. 消除可测量的 N+1、重复序列化、重复查询或资源泄露问题。
 
-OperationResult 如果后续仍有价值，只能作为 Java 内部执行 DTO，不应改变上述节点数据集契约。
+### 2.3 不进入 P1 的变更
 
-### 1.3 分页字段遵循 PageQueryResult
+- 仅为了命名更“现代”而重命名参数；
+- 删除仍有经济价值的老参数，再用一组新参数重新表达相同行为；
+- 改变参数默认值；
+- 把旧输出替换成另一种默认输出；
+- 为未来可能出现的需求预建通用策略或统一结果模型；
+- 没有真实吞吐数据就重写数据库方言或替换既有事务语义；
+- 把已确认的批处理、四个逻辑组件或 `relations` 继续延期为候选项。
 
-PageQueryResult 的正式字段已经定义为：
+若以后必须实施破坏性变更，应使用明确的契约版本，并保留旧版本执行路径；不能通过同名
+字段静默改变语义。
 
-~~~json
+## 3. 六个算子复核矩阵
+
+| 算子 | 保留的老契约 | P1 必做 | 兼容增强 | 本阶段不做 |
+| --- | --- | --- | --- | --- |
+| `check` | `checkRules`、`ruleRefTableMate`、`appendResult/appendMsg` 和失败明细输出 | 规则租户隔离、失败前不部分标注、错误消息不带原值 | `checkRules` 同名参数可引用运行时规则数组；完整公式规则作为数组项的新增形式 | `platformRules/metadataTableIds/rules/resultMode` 重命名组合 |
+| `desensitize` | `targetData`、`desensitizeFields`、原地覆盖、固定八种规则 | 全量预检查、失败关闭、日志与异常不序列化目标数据 | `desensitizeFields` 支持旧 Map 和运行时规则行数组 | `policies`、密钥型规则、条件策略、策略版本引擎 |
+| `query` | `queryType`、旧分页参数来源、`desensitize`、`isAppendRequestParams`、`withChildrenDeep=1` | 权限、空值、输出形态和 count 行为修复 | 增加 `relations` 精确关系路径，与 `withChildrenDeep` 互斥；旧参数继续有效 | 删除老参数、修改级联默认值 |
+| `update` | 所有 `updateType`、`withChildrenDeep=1`、流程事务 | 完整数组输出、主键回填、空用户、原子版本更新 | 增加 `relations` 精确关系路径，与 `withChildrenDeep` 互斥 | 修改默认深度、引入独立批提交 |
+| `sqlQuery` | 现有分页、首行、离线文件、额外过滤和请求参数语义 | 分页批读取、SQL/资源安全、超时、资源释放、输出形态 | 可选 `fetchSize/limit/timeoutSeconds`，分页直接作为批次协议 | 用统一 envelope 替换现有输出、删除兼容参数 |
+| `sqlWrite` | `saveAsWhole`、四种写类型、逐行标记、默认 1000 内部分批 | 可配置 JDBC batch、事务/错误边界、主键回填、错误安全 | 增加 `batchSize/transactionMode/errorPolicy`，缺省由 `saveAsWhole` 推导 | 删除或静默改变 `saveAsWhole` |
+| `compare` | 两个单对象 Map 差异输出 | 保留单对象模式并增加集合差异 | `keyFields/compareFields/tolerance/maxDetails` | 新增 `datasetCompare/schemaCompare` 节点 |
+| `stat` | 现有分组统计和统计类型 | 保留普通统计并增加可选 profile | `profile` 只在显式配置时启用 | 首期独立 `dataProfile` |
+| `map` | 现有 fieldMap 表达式映射 | 保留字段映射和输出形态 | 增加受限 normalize 函数、规则数据集和安全失败记录 | 治理专用 `valueNormalize` 节点 |
+| `toTree/sortAsTree` | 父子表达式的森林/扁平树语义 | 深度、环和节点数上限 | 增加明确警告和最大节点数，不改变森林语义 | 通用 `graphTraverse` 节点 |
+
+## 4. 共同执行契约
+
+### 4.1 数据和状态
+
+现有 DDE 契约继续保持：
+
+- 业务数据通过 `bizModel.putDataSet(nodeId, data)` 或现有 `leftValue` 目标发布；
+- 执行状态通过 `ResponseData` 返回；
+- `__last_return`、`__last_error` 和 `branch` 继续观察执行状态；
+- 不把执行错误对象混进普通业务数据集；
+- 不建立六个算子的公共 `OperationResult`。
+
+### 4.2 分页
+
+需要返回分页信息时继续使用：
+
+```json
 {
   "objList": [],
   "pageDesc": {
@@ -60,1189 +105,366 @@ PageQueryResult 的正式字段已经定义为：
     "totalRows": 100
   }
 }
-~~~
+```
 
-query 和 sqlQuery 在返回分页信息时统一使用 objList 和 pageDesc，不使用 data、rows 和 page。
+`isReturnPageInfo=false` 时返回原始列表。P1 不引入 `data/rows/page` 等第二套分页字段。
 
-是否返回分页信息与是否执行分页是两个独立概念：
+### 4.3 性能和安全
 
-| isPaging | isReturnPageInfo | 查询行为 | 节点数据集 |
-| --- | --- | --- | --- |
-| false | false | 不分页查询 | 原始列表 |
-| true | false | 按 pageNo、pageSize 查询 | 当前页原始列表 |
-| true | true | 按 pageNo、pageSize 查询并计算分页信息 | PageQueryResult |
-| false | true | 非法组合 | 参数校验失败 |
+- 不在正常热路径增加全量深拷贝、快照或统一 envelope；
+- 原地修改算子使用“先解析和校验，后统一应用”，不创建目标数据副本；
+- 未显式启用 `maxBytes` 时，不为统计或日志序列化完整数据；
+- 日志只取有界样本并执行敏感字段处理；异常不得携带整行或完整目标数据；
+- JDBC、HTTP、文件等阻塞调用在底层实际支持的位置应用 deadline/timeout；
+- 超过硬限额时失败，不用 `truncated=true` 掩盖限额错误。
 
-因此，分页查询仍可只返回当前页的数据列表，不被迫返回额外信息。
+## 5. `desensitize`：保留参数名的运行时增强
 
-### 1.4 单对象和原始数据输出必须保留
+### 5.1 决策
 
-- query 的 queryType=get 返回单个对象或 null；
-- sqlQuery 的 firstRowAsObject=true 返回第一行对象或 null；
-- 列表查询在 isReturnPageInfo=false 时直接返回列表；
-- query 和 sqlQuery 不为这些结果增加额外 envelope；
-- update、sqlWrite、check、desensitize 保持输入数据的对象或集合形态。
+`desensitizeFields` 表达的是“字段到脱敏规则的映射”，与现有八种固定遮蔽规则一致；P1
+没有条件、优先级、密钥引用、策略版本或义务合并等足以形成独立 policy 模型的需求。
+因此不改名为 `policies`。
 
-这里允许“对象”和“数组”两种结果，是节点配置明确决定的静态类型，不是运行时随机分裂。Gateway 可以根据配置展示正确输出类型。
+运行时灵活性通过同名参数的值类型解决：
 
-### 1.5 批处理只增强 sqlQuery 和 sqlWrite
+1. 保留原有字段到规则 Map；
+2. 允许同一参数使用 `variable` 引用运行时 Map；
+3. 允许运行时查询返回 `{field, rule}` 或 `{key, value}` 规则行数组；
+4. 不同时支持 `desensitizeFields` 和 `policies`，避免优先级和冲突规则。
 
-| 节点 | 批处理职责 |
-| --- | --- |
-| sqlQuery | 使用 isPaging、pageNo、pageSize 分批读取，或使用 offlineFile 流式输出 |
-| sqlWrite | 使用 batchSize 分组执行 JDBC batch，并提供明确事务和错误策略 |
-| query | 只保留普通管理分页，不作为大数据抽取工具 |
-| update | 只处理一个或少量元数据业务对象，事务保持业务对象原子性 |
-| check、desensitize | 只处理当前 targetData，批次边界由上游流程决定 |
+### 5.2 兼容输入
 
-推荐的数据治理批处理流程：
+原有输入保持不变：
 
-~~~text
-sqlQuery(isPaging=true, isReturnPageInfo=false)
-  │ 当前页原始列表
-  ▼
-check(targetData=sqlQueryNode)
-  │ 追加校验字段
-  ▼
-filter(data=checkNode)
-  │ 筛选通过或不通过的数据
-  ▼
-desensitize(targetData=filterNode)
-  │ 覆盖敏感字段
-  ▼
-sqlWrite(data=desensitizeNode)
-~~~
-
-## 2. check：增强规则输入灵活性
-
-### 2.1 保留原有设计目标
-
-check 的目标不是生成统一质量报告 envelope，而是给原记录追加校验结果，供 filter 和 branch 使用：
-
-~~~text
-原数据
-  → check 添加 __check_rule_result 和可选消息
-  → filter 按结果字段筛选
-  → 后续整改、入库、告警或统计
-~~~
-
-因此：
-
-- 保留 targetData 的 leftValue 语义；
-- 保留 appendResult、resultFieldName、appendMsg、msgFieldName；
-- 节点本身不删除记录；
-- 节点输出为标注后的 targetData，不再默认输出另一种 envelope；
-- 需要不通过数据时，通过 filter 筛选 false；
-- 需要通过数据时，通过 filter 筛选 true。
-
-### 2.2 规则来源
-
-check 同时支持三类规则来源：
-
-| 来源 | 参数 | 使用场景 |
-| --- | --- | --- |
-| 平台规则引用 | platformRules | 复用当前租户或 system 公共 DataCheckRule |
-| 元数据字段规则 | metadataTableIds | 使用 MetaColumn.checkRuleId 和 checkRuleParams |
-| 完整输入规则 | rules | 项目数据库、HTTP、文件或内联数据中的规则 |
-
-参数示例：
-
-~~~json
-{
-  "targetData": {
-    "__type__": "leftValue",
-    "value": "sqlQueryNode"
-  },
-  "platformRules": [
-    {
-      "checkField": "email",
-      "ruleId": "RULE_EMAIL",
-      "params": {}
-    }
-  ],
-  "metadataTableIds": ["meta-table-id"],
-  "rules": {
-    "__type__": "variable",
-    "value": "projectRuleQuery"
-  },
-  "appendResult": true,
-  "resultFieldName": "__check_rule_result",
-  "appendMsg": true,
-  "msgFieldName": "__check_rule_result_msg",
-  "errorPolicy": "stop"
-}
-~~~
-
-| 参数 | 必填 | 说明 |
-| --- | --- | --- |
-| targetData | 是 | 待标注对象或集合，必须为 leftValue |
-| platformRules | 否 | checkField、ruleId、params 组成的平台规则引用 |
-| metadataTableIds | 否 | 使用指定元数据表字段上绑定的规则 |
-| rules | 否 | 完整输入规则数组 |
-| appendResult | 否 | 是否追加布尔结果，默认 true |
-| resultFieldName | 否 | 结果字段，默认 __check_rule_result |
-| appendMsg | 否 | 是否追加消息，默认 false |
-| msgFieldName | 否 | 消息字段，默认 __check_rule_result_msg |
-| errorPolicy | 否 | stop 或 markFailed，默认 stop |
-
-至少配置一种规则来源。appendResult 和 appendMsg 不能同时为 false。
-
-### 2.3 输入规则模型
-
-~~~json
-{
-  "ruleKey": "email-format-v1",
-  "ruleName": "邮箱格式",
-  "checkField": "email",
-  "ruleFormula": "isEmpty(checkValue) or contains(checkValue, '@')",
-  "params": {},
-  "faultMessage": "邮箱格式不正确",
-  "severity": "error",
-  "nullAsPass": false
-}
-~~~
-
-内部中性模型 CheckRuleSpec：
-
-~~~text
-ruleKey, ruleName, checkField, ruleFormula,
-params, faultMessage, severity, nullAsPass,
-source, sourceTenant
-~~~
-
-DataCheckRule 只是平台规则持久化对象，不再是唯一运行时规则模型。
-
-规则公式继续使用受限 VariableFormula，不允许 Java、文件、网络、反射或进程调用。
-
-### 2.4 system 公共规则
-
-system 是特殊公共规则租户：
-
-| 当前租户 | 可执行平台规则 |
-| --- | --- |
-| 普通租户 T1 | TOP_UNIT=T1 或 TOP_UNIT=system |
-| 普通租户 T2 | TOP_UNIT=T2 或 TOP_UNIT=system |
-| system | TOP_UNIT=system |
-
-实现要求：
-
-1. 新增 listRulesByIdsForExecution(ruleIds, currentTopUnit)；
-2. 普通租户固定查询 current 和 system；
-3. system 当前租户只查询 system；
-4. 普通租户可执行 system 规则，但不能新增、修改或删除；
-5. 不允许执行其他普通租户规则；
-6. 同一 ruleKey 出现多个定义时直接报错，不隐式覆盖。
-
-system 规则公共不意味着 system 的数据源、元数据表和其他资源也公共。
-
-### 2.5 执行和原地修改
-
-leftValue 对 check 是合理的，因为它是显式的数据标注操作。
-
-执行采用计算、应用两阶段：
-
-1. 解析三种规则来源；
-2. 转换成 CheckRuleSpec；
-3. 校验租户、规则字段、重复 key、公式和参数；
-4. 遍历 targetData，先计算每行布尔结果和安全消息；
-5. errorPolicy=stop 时任何规则执行异常立即终止，此时尚未修改 targetData；
-6. errorPolicy=markFailed 时将异常行计算为 false，并使用不含敏感原值的消息；
-7. 全部计算完成后统一写入结果字段和消息字段；
-8. 把同一个 targetData 作为 check 节点数据集输出。
-
-数据不符合规则是 false，不是系统执行错误。
-
-### 2.6 输出和 filter 衔接
-
-check 输出与输入保持同形：
-
-~~~json
-[
-  {
-    "id": "1",
-    "email": "user@example.com",
-    "__check_rule_result": true,
-    "__check_rule_result_msg": ""
-  },
-  {
-    "id": "2",
-    "email": "bad-value",
-    "__check_rule_result": false,
-    "__check_rule_result_msg": "邮箱格式不正确"
-  }
-]
-~~~
-
-filter 示例：
-
-~~~json
-{
-  "data": {
-    "__type__": "variable",
-    "value": "checkNode"
-  },
-  "filters": [
-    {
-      "filter": "__check_rule_result == true",
-      "description": "只保留校验通过的数据"
-    }
-  ]
-}
-~~~
-
-## 3. desensitize：增强策略输入灵活性
-
-### 3.1 保留原有安全目标
-
-desensitize 的目标是覆盖敏感信息，避免后续节点和 results 输出原始值。
-
-因此：
-
-- 保留 targetData leftValue；
-- 策略完全由运行时 policies 输入决定；
-- 输出与 targetData 类型一致；
-- 不增加 data、errors、summary envelope；
-- 不提供发生错误后携带原值继续执行的模式；
-- 不在日志和异常中序列化 targetData。
-
-### 3.2 参数
-
-~~~json
+```json
 {
   "targetData": {
     "__type__": "leftValue",
     "value": "filterNode"
   },
-  "policies": {
-    "__type__": "variable",
-    "value": "policyQuery"
+  "desensitizeFields": {
+    "__type__": "list-as-map",
+    "value": [
+      { "key": "phone", "value": "phone" },
+      { "key": "idCard", "value": "id_card" }
+    ]
   }
 }
-~~~
+```
 
-策略数组：
+运行时 Map：
 
-~~~json
-[
-  { "field": "phone", "rule": "phone", "params": {} },
-  { "field": "idCard", "rule": "id_card", "params": {} },
-  { "field": "email", "rule": "email", "params": {} }
-]
-~~~
-
-只保留两个业务参数：
-
-| 参数 | 必填 | 说明 |
-| --- | --- | --- |
-| targetData | 是 | 需要覆盖敏感值的数据，必须为 leftValue |
-| policies | 是 | 完整策略数组，可来自项目数据库或内联数据 |
-
-不增加 policySource、copyMode 和 continue 策略。输入存在即启用。
-
-### 3.3 策略模型
-
-~~~text
-DesensitizePolicy:
-field, rule, params, version
-~~~
-
-第一阶段复用现有固定遮蔽规则：
-
-~~~text
-chinese_name, id_card, phone, address,
-email, bank_card, account, password
-~~~
-
-hash、tokenize、encrypt 涉及密钥和可逆性，后续作为独立的数据保护策略设计。
-
-### 3.4 预计算和失败关闭
-
-第一阶段只校验并计算，不修改 targetData：
-
-1. policies 必须是合法数组；
-2. field、rule、params 必须符合规则定义；
-3. 未知规则直接失败；
-4. 策略字段在整个数据集中从未出现时视为配置错误；
-5. 单条记录字段缺失或值为 null 时跳过；
-6. 非空值类型无法处理时失败；
-7. 为每个字段计算脱敏值，只暂存字段位置和脱敏值。
-
-第二阶段才统一覆盖目标字段：
-
-1. 只修改策略明确指定的字段；
-2. 不增加辅助字段；
-3. 不保留额外原值副本；
-4. 输出同一个 targetData；
-5. 不可预见错误立即终止流程，不发布部分脱敏节点结果。
-
-### 3.5 输出形态和安全边界
-
-| 输入 | 输出 |
-| --- | --- |
-| JSONObject 或 Map | 同一个 JSONObject 或 Map |
-| JSONArray | 同一个 JSONArray |
-| List | 同一个 List |
-
-leftValue 能降低后续误用目标变量原值的风险，但不能保证物理内存擦除，也不能清除节点执行前已经创建的别名。
-
-还需要：
-
-- Gateway 明确提示“会覆盖目标数据”；
-- results 节点检查已知敏感上游路径；
-- 流程作者只输出 desensitize 之后的数据；
-- 并行分支需要保留原值时必须显式深复制并限制该副本的输出权限。
-
-## 4. query：整理元数据对象查询而非批处理
-
-### 4.1 现有能力判断
-
-MetadataQueryOperation 当前已经具备：
-
-- queryType=get 返回一个 Map；
-- queryType=list 返回 JSONArray；
-- isReturnPageInfo=true 时返回 objList 和 pageDesc；
-- withChildrenDeep 支持 get 模式级联；
-- 元数据字段映射、数据权限和普通分页。
-
-需要改进的是参数边界、关系选择和输出一致性，不是增加大数据批处理。
-
-### 4.2 参数契约
-
-~~~json
+```json
 {
-  "tableId": "meta-table-id",
-  "queryType": "get",
-  "queryParams": {
-    "__type__": "list-as-map",
-    "value": []
+  "targetData": {
+    "__type__": "leftValue",
+    "value": "filterNode"
   },
-  "withChildrenDeep": 1
-}
-~~~
-
-列表模式：
-
-~~~json
-{
-  "tableId": "meta-table-id",
-  "queryType": "list",
-  "queryParams": {
-    "__type__": "list-as-map",
-    "value": []
-  },
-  "sort": "updateTime",
-  "order": "desc",
-  "isPaging": true,
-  "pageNo": 1,
-  "pageSize": 20,
-  "isReturnPageInfo": false
-}
-~~~
-
-| 参数 | 说明 |
-| --- | --- |
-| tableId | 元数据表 ID |
-| queryType | get 或 list |
-| queryParams | 结构化查询条件，不混入排序和分页 |
-| isAppendRequestParams | 是否追加请求参数；仅 get 模式允许作为主键参数便捷输入 |
-| sort | list 模式排序字段，使用元数据 propertyName |
-| order | list 模式排序方向，asc 或 desc |
-| isPaging | list 是否执行普通分页 |
-| pageNo、pageSize | isPaging=true 时有效 |
-| isReturnPageInfo | 是否返回 PageQueryResult，仅分页列表有效，默认 false |
-| withChildrenDeep | get 的深度级联模式，默认 1 |
-| relations | get 的精确关系路径模式 |
-
-删除 query 内置 desensitize。需要脱敏时显式连接 desensitize 节点。
-
-isAppendRequestParams 保留为 get 详情查询的便捷参数来源；list 模式禁止开启，列表过滤必须通过 queryParams 明确映射，避免请求字段意外进入查询条件。
-
-### 4.3 withChildrenDeep 和 relations
-
-两种级联方式都保留：
-
-- withChildrenDeep：便捷深度模式；
-- relations：精确路径模式，例如 items、items.details；
-- relations=[]：只查询根对象；
-- 两者同时配置：返回 RELATION_CONFIG_CONFLICT；
-- 两者都省略：query 使用 withChildrenDeep=1；
-- queryType=list 不允许级联配置。
-
-正式默认值分开定义：query 的 withChildrenDeep=1；update 的 withChildrenDeep=0。现有 update Java 默认值 1 必须改为 0，Gateway update 默认值 0 保持。
-
-isReturnPageInfo 当前 Java 默认值为 false，而 Gateway query 契约出现过默认 true，正式契约统一为 false：默认只返回对象数据，需要分页信息时显式开启。
-
-### 4.4 输出模式
-
-#### get：直接返回对象
-
-~~~json
-{
-  "userCode": "U001",
-  "userName": "张三",
-  "items": []
-}
-~~~
-
-没有记录时返回 null，不增加 objList、pageDesc 或 OperationResult。
-
-#### list，不返回分页信息：直接返回列表
-
-isPaging=false 或 isPaging=true 且 isReturnPageInfo=false：
-
-~~~json
-[
-  { "id": "1", "name": "数据标准A" },
-  { "id": "2", "name": "数据标准B" }
-]
-~~~
-
-#### list，返回分页信息：PageQueryResult
-
-~~~json
-{
-  "objList": [
-    { "id": "1", "name": "数据标准A" }
-  ],
-  "pageDesc": {
-    "pageNo": 1,
-    "pageSize": 20,
-    "totalRows": 126
+  "desensitizeFields": {
+    "__type__": "variable",
+    "value": "desensitizeRuleMap"
   }
 }
-~~~
+```
 
-isReturnPageInfo=false 时不执行 count 查询。
+运行时规则行数组仍使用同一个参数名：
 
-### 4.5 实现要求
-
-1. 新增显式 isPaging，区分不分页和只返回当前页列表；
-2. isPaging=false 使用 PageDesc.createNotPaging，并受平台普通查询最大行数限制；
-3. isPaging=true 使用明确的 pageNo 和 pageSize；
-4. 使用 PageQueryResult.OBJECT_LIST_LABEL 和 PAGE_INFO_LABEL，禁止硬编码另一套字段名；
-5. queryType=get 保持 Map 或 null；
-6. queryType=list 保持 JSONArray 或 PageQueryResult；
-7. pageNo、pageSize、sort 和 order 不再从 queryParams 隐式读取；
-8. isAppendRequestParams 只允许 get 使用；
-9. 关系配置只在 get 生效；
-10. DataResourceAccessGuard 在查询前检查资源和只读授权；
-11. 不在节点数据集中追加统计和执行错误对象。
-
-## 5. update：保留元数据语义并可靠回填主键
-
-### 5.1 现有能力判断
-
-MetadataUpdateOperation 和 MetaObjectServiceImpl 已经支持：
-
-- new、update、delete、merge、softDelete、updateWithVersion；
-- withChildrenDeep 级联；
-- 元数据字段类型转换和自动字段；
-- MetaTable.hasGeneratedKeys 检测自增长主键；
-- saveNewObjectAndFetchGeneratedKeys 获取数据库生成主键；
-- 将生成主键写回输入 Map 的元数据 propertyName。
-
-当前真实问题包括：
-
-- 多个根对象循环写入时反复 putDataSet，最终只保留最后一个对象；
-- 输入单对象和输入数组的输出形态没有正式约定；
-- 根对象和子对象生成主键的回填没有验收标准；
-- 无当前用户时 extParams 构造需要空 Map；
-- updateWithVersion 当前先查后改，不是数据库原子条件更新；
-- relations 路径模式尚未实现。
-
-### 5.2 参数
-
-~~~json
-{
-  "tableId": "meta-table-id",
-  "updateType": "new",
-  "data": {
-    "__type__": "variable",
-    "value": "newObject"
-  },
-  "withChildrenDeep": 1,
-  "validateOnly": false
-}
-~~~
-
-精确关系模式：
-
-~~~json
-{
-  "tableId": "meta-table-id",
-  "updateType": "update",
-  "data": {
-    "__type__": "variable",
-    "value": "businessObject"
-  },
-  "relations": ["items", "attachments"],
-  "validateOnly": false
-}
-~~~
-
-| 参数 | 说明 |
-| --- | --- |
-| tableId | 元数据表 ID |
-| updateType | new、update、delete、merge、softDelete、updateWithVersion |
-| data | 一个业务对象或少量对象数组 |
-| withChildrenDeep | 深度级联模式，默认 0；需要级联更新时必须显式配置 |
-| relations | 精确关系路径模式，空数组只处理根对象 |
-| validateOnly | 只校验，不执行写入 |
-
-不增加 batchSize、部分提交和 continue。大量扁平数据写入使用 sqlWrite。
-
-### 5.3 输出和主键回填
-
-update 节点输出与 data 输入保持同形：
-
-| 输入 | 输出 |
-| --- | --- |
-| 一个 Map | 同一个 Map |
-| JSONArray | 同一个 JSONArray |
-| List | 同一个 List |
-
-new 或 merge 走插入分支时：
-
-1. UUID、序列、Snowflake、公式等元数据生成规则先写回对象；
-2. 根据 MetaTable.hasGeneratedKeys 判断数据库自增长主键；
-3. 使用 Statement.RETURN_GENERATED_KEYS 或现有 DAO 方法获取数据库主键；
-4. 使用 MetaColumn.propertyName 写回原对象；
-5. 级联子对象生成主键时写回对应子对象；
-6. 节点输出完整输入对象或完整输入数组，不再只返回最后一条；
-7. 数据库插入成功并取得主键后立即写回，后续节点可以在同一流程事务中引用；
-8. 如果流程随后回滚，内存中的主键值不代表记录已经持久化，对外结果必须按流程失败处理；
-9. 元数据声明有生成主键但 JDBC 未返回时，写入视为失败，不能静默返回无主键对象。
-
-单对象示例：
-
-~~~json
-{
-  "name": "新建质量任务",
-  "taskId": 10241
-}
-~~~
-
-数组示例：
-
-~~~json
+```json
 [
-  { "name": "任务A", "taskId": 10241 },
-  { "name": "任务B", "taskId": 10242 }
+  { "field": "phone", "rule": "phone" },
+  { "field": "idCard", "rule": "id_card" },
+  { "field": "email", "rule": "email" }
 ]
-~~~
-
-update、delete、softDelete 不生成新主键，输出仍保留输入对象，供后续节点使用其主键和业务字段。
-
-### 5.4 事务和级联
-
-- update 始终加入 DDE 流程事务；
-- 任一根对象或关联对象失败，当前流程事务回滚；
-- withChildrenDeep 和 relations 二选一；
-- 两者都省略时 update 不处理子关系；
-- 关系不存在、无权限或循环时在写入前失败；
-- validateOnly 不通过执行后回滚模拟；
-- updateWithVersion 使用 where pk and version=expectedVersion；
-- 影响行数为 0 返回 VERSION_CONFLICT。
-
-### 5.5 实现要求
-
-1. 保留输入顶层形态，内部可以转换为 List 迭代，但不能用转换结果替换输出类型；
-2. 处理全部对象后一次 putDataSet(nodeId, originalData)；
-3. 增加根对象和子对象生成主键回填测试；
-4. extParams 在无当前用户时使用空 Map；
-5. 实现 relations 路径解析；
-6. 修复原子版本更新；
-7. 保持字段名使用 MetaColumn.propertyName；
-8. ResponseData 记录成功对象数和错误状态，节点数据集只保存对象数据。
-
-## 6. sqlQuery：在现有返回模式上增加批读取能力
-
-### 6.1 现有能力判断
-
-QuerySqlOperation 已经支持：
-
-- firstRowAsObject 返回第一行对象；
-- isPaging、pageNo、pageSize；
-- isReturnPageInfo 控制 PageQueryResult；
-- offlineFile 输出 CSV、JSON 或 Excel；
-- 参数驱动 SQL、命名参数和数据权限；
-- 不返回分页信息时直接返回 JSONArray。
-
-本阶段重点是把现有分页能力正式定义为可编排的批读取协议，并修复安全和资源边界。
-
-### 6.2 参数
-
-~~~json
-{
-  "databaseId": "data-service-id",
-  "querySql": "select ... where status=:status order by id",
-  "queryParams": {
-    "__type__": "list-as-map",
-    "value": []
-  },
-  "isAppendRequestParams": false,
-  "firstRowAsObject": false,
-  "offlineFile": false,
-  "isPaging": true,
-  "pageNo": 1,
-  "pageSize": 1000,
-  "isReturnPageInfo": false,
-  "fetchSize": 1000,
-  "limit": 100000,
-  "timeoutSeconds": 60,
-  "runTag": "extract-001"
-}
-~~~
-
-| 参数 | 说明 |
-| --- | --- |
-| databaseId | 数据源 ID |
-| querySql | 单条参数化只读 SQL |
-| queryParams | 唯一 SQL 参数 Map |
-| isAppendRequestParams | 是否把请求参数追加到参数 Map，默认 false |
-| firstRowAsObject | 只返回第一行对象 |
-| offlineFile | 流式输出文件 |
-| offlineFileFormat | csv、json、excel |
-| isPaging | 是否按页读取 |
-| pageNo、pageSize | 当前读取批次，pageSize 即读取批大小 |
-| isReturnPageInfo | 是否返回 objList 和 pageDesc |
-| fetchSize | JDBC ResultSet 提示 |
-| limit | 单次节点允许读取的最大行数 |
-| timeoutSeconds | JDBC 查询超时 |
-| runTag | 运行批次标识，只写日志和 ResponseData |
-
-互斥规则：
-
-- firstRowAsObject 与 isPaging、offlineFile 互斥；
-- offlineFile 与 isPaging 互斥；
-- isReturnPageInfo=true 必须同时 isPaging=true；
-- pageSize 必须在平台上限内。
-
-### 6.3 批读取协议
-
-sqlQuery 不新增 batchNo 和 batchSize，直接复用 PageDesc 语义：
-
-~~~text
-pageNo   = 当前批次序号
-pageSize = 每批记录数
-~~~
-
-流程循环：
-
-1. pageNo 从 1 开始；
-2. 执行 sqlQuery；
-3. 处理当前返回列表；
-4. 返回数量等于 pageSize 时 pageNo 加 1；
-5. 返回数量小于 pageSize 时结束。
-
-如果 isReturnPageInfo=true，也可以根据 pageDesc.totalRows 计算是否结束。
-
-分批 SQL 必须提供稳定 order by，最好包含唯一键。对数据持续变化或超大偏移量场景，项目 SQL 应显式使用唯一业务键游标，或者使用 offlineFile。
-
-### 6.4 输出模式
-
-#### 第一行对象
-
-firstRowAsObject=true：
-
-~~~json
-{
-  "id": "1",
-  "name": "规则A"
-}
-~~~
-
-无结果返回 null。
-
-#### 原始列表
-
-不分页，或分页但 isReturnPageInfo=false：
-
-~~~json
-[
-  { "id": "1" },
-  { "id": "2" }
-]
-~~~
-
-#### PageQueryResult
-
-isPaging=true 且 isReturnPageInfo=true：
-
-~~~json
-{
-  "objList": [
-    { "id": "1" },
-    { "id": "2" }
-  ],
-  "pageDesc": {
-    "pageNo": 1,
-    "pageSize": 1000,
-    "totalRows": 10000
-  }
-}
-~~~
-
-#### FileDataSet
-
-offlineFile=true 时返回现有 FileDataSet，不再包一层 data。
-
-### 6.5 SQL 安全和资源
-
-1. 只允许单条 SELECT；
-2. 拒绝 DML、DDL、多语句和注释绕过；
-3. 所有值使用命名参数；
-4. 删除 extraFilters 加 condition 的原始 SQL 拼接；
-5. 数据范围使用明确权限锚点；
-6. Statement、ResultSet 和文件使用 try-with-resources；
-7. 设置 fetchSize 和 timeoutSeconds；
-8. 达到 limit 时停止并在 ResponseData 或日志标记 truncated；
-9. isReturnPageInfo=false 时不执行 count；
-10. pageNo 和 pageSize 直接读取顶层参数，不要求在 queryParams 中重复配置；
-11. isAppendRequestParams 只追加参数值，不能改变 SQL 结构；
-12. Excel 超过格式上限时拒绝并提示 CSV。
-
-## 7. sqlWrite：增加明确的 JDBC batch 能力
-
-### 7.1 现有能力判断
-
-WriteSqlOperation 已经具备：
-
-- insert、update、merge、insertIgnore；
-- fieldMap 字段映射和类型转换；
-- saveAsWhole 批量路径和逐条路径；
-- Statement.RETURN_GENERATED_KEYS；
-- resultTag、resultMsgTag 行级状态；
-- 写入后把 optData 保存为节点数据集。
-
-需要改进：
-
-- INT_BATCH_NUM=1000 是硬编码；
-- saveAsWhole 同时混合批执行和错误语义；
-- merge 批路径逐行 select count，存在 N+1；
-- 批异常定位和生成键顺序需要明确；
-- 输入单对象时当前输出会被统一转成 List；
-- 事务边界和错误策略不够清晰。
-
-### 7.2 参数
-
-~~~json
-{
-  "tableId": "meta-table-id",
-  "writeType": "insert",
-  "data": {
-    "__type__": "variable",
-    "value": "desensitizeNode"
-  },
-  "fieldMap": {
-    "__type__": "list-as-map",
-    "value": []
-  },
-  "batchSize": 1000,
-  "transactionMode": "flow",
-  "errorPolicy": "stop",
-  "resultTag": "__rmdb_writer_result",
-  "resultMsgTag": "__rmdb_writer_result_msg",
-  "validateOnly": false
-}
-~~~
-
-| 参数 | 说明 |
-| --- | --- |
-| tableId | 目标元数据表 |
-| writeType | insert、update、merge、insertIgnore |
-| data | 一个对象或对象数组 |
-| fieldMap | 目标元数据 propertyName 到输入表达式的映射 |
-| batchSize | JDBC batch 大小，默认 1000 |
-| transactionMode | flow 或 batch |
-| errorPolicy | stop 或 continue |
-| resultTag | continue 时的行级成功标记 |
-| resultMsgTag | continue 时的安全错误消息 |
-| validateOnly | 只校验，不执行 SQL |
-
-不用 fieldMappings 再创造一个和现有 fieldMap 重复的参数名。
-
-删除 saveAsWhole，用 batchSize、transactionMode 和 errorPolicy 分别表达批大小、提交边界和错误行为。
-
-### 7.3 合法事务组合
-
-| transactionMode | errorPolicy | 语义 |
-| --- | --- | --- |
-| flow | stop | 全部批次加入 DDE 流程事务，任一错误整体回滚 |
-| batch | stop | 当前失败批回滚，已提交批保留，随后停止 |
-| batch | continue | 当前失败批回滚并标记，继续后续批次 |
-
-flow 与 continue 组合非法。需要逐条隔离时设置 batchSize=1。
-
-### 7.4 输出和批处理状态
-
-sqlWrite 节点数据集保持 data 输入形态：
-
-| 输入 | 输出 |
-| --- | --- |
-| Map | 同一个 Map |
-| JSONArray | 同一个 JSONArray |
-| List | 同一个 List |
-
-insert 或 merge 插入分支生成自增长主键时，主键写回原记录的元数据 propertyName。
-
-errorPolicy=continue 时，在原记录上追加 resultTag 和 resultMsgTag，后续可用 filter 筛选成功或失败记录。
-
-节点数据集不包 OperationResult。批处理统计放在 ResponseData.data 中：
-
-~~~json
-{
-  "success": 980,
-  "error": 20,
-  "inputCount": 1000,
-  "committedBatchCount": 1,
-  "insertedCount": 900,
-  "updatedCount": 80,
-  "skippedCount": 0,
-  "truncated": false
-}
-~~~
-
-流程需要读取统计时使用 __last_return.data；业务数据仍直接引用 sqlWriteNode。
-
-### 7.5 生成主键
-
-1. MetaTable.hasGeneratedKeys=true 时使用 RETURN_GENERATED_KEYS；
-2. 按 MetaColumn.propertyName 回填；
-3. 生成键数量必须与成功插入记录数相同；
-4. 驱动能保证生成键顺序时才能批量按序回填；
-5. 驱动不能可靠返回批量生成键时，自动降级为逐条插入或使用数据库方言 returning；
-6. 不允许成功写入但静默遗漏调用方需要的生成主键；
-7. update 和 insertIgnore 跳过分支不生成新主键。
-
-### 7.6 upsert 和错误定位
-
-不保留逐行 select count：
-
-- 优先使用数据库方言原生 upsert 或 merge；
-- 不支持原生语法时，按当前批次主键集合一次查询；
-- 将批次拆成 insert 和 update 两个 JDBC batch；
-- insertIgnore 使用方言或批量已存在键集合；
-- BatchUpdateException.updateCounts 只在驱动信息可靠时定位失败行；
-- continue 时允许失败批最多降级一次为逐行定位，避免递归拆分。
-
-### 7.7 实现要求
-
-1. batchSize 替代 INT_BATCH_NUM；
-2. 保留 originalData 作为节点输出，内部 List 只用于迭代；
-3. fieldMap 目标字段必须属于 MetaTable；
-4. 当前批次全部映射和类型校验成功后再执行；
-5. validateOnly 不执行 SQL；
-6. 错误消息不包含整行敏感数据；
-7. 修复 executeBatchAndFetchIds 中重复调用 fetchObjectsId 的问题；
-8. DataResourceAccessGuard 检查写权限；
-9. ResponseData 返回批统计，节点数据集返回业务数据。
-
-## 8. 公共实现和 Gateway 调整
-
-### 8.1 公共能力而非公共输出
-
-新增或整理：
-
-~~~text
-dde/engine/bizopt/support/
-├── DataResourceAccessGuard.java
-├── MutableDataTarget.java
-├── BatchExecutionSummary.java
-└── SafeOperationMessage.java
-~~~
-
-- DataResourceAccessGuard：query、update、sqlQuery、sqlWrite 共用资源权限；
-- MutableDataTarget：check、desensitize 解析 leftValue 并发布同形输出；
-- BatchExecutionSummary：sqlWrite 的 ResponseData 状态，不是节点数据 envelope；
-- SafeOperationMessage：避免错误日志携带敏感原值。
-
-不新增六节点公共 OperationResult。
-
-### 8.2 check 支持类
-
-~~~text
-dde/engine/bizopt/logic/check/
-├── CheckRuleSpec.java
-├── CheckRuleResolver.java
-├── PlatformRuleProvider.java
-├── MetadataRuleProvider.java
-├── InputRuleProvider.java
-└── CheckAnnotator.java
-~~~
-
-### 8.3 desensitize 支持类
-
-~~~text
-dde/engine/bizopt/logic/desensitize/
-├── DesensitizePolicy.java
-├── DesensitizePolicyResolver.java
-├── DesensitizePreflight.java
-└── DesensitizeInPlaceExecutor.java
-~~~
-
-### 8.4 query 和 update 支持类
-
-~~~text
-dde/engine/bizopt/data/support/
-├── QueryOutputResolver.java
-├── RelationSelection.java
-├── RelationSelectionResolver.java
-└── GeneratedKeySynchronizer.java
-~~~
-
-QueryOutputResolver 只允许以下输出：
-
-~~~text
-Object | JSONArray | PageQueryResult | FileDataSet
-~~~
-
-GeneratedKeySynchronizer 统一根对象和级联子对象主键回填检查。
-
-### 8.5 sqlQuery 和 sqlWrite 支持类
-
-~~~text
-dde/engine/bizopt/data/support/
-├── SqlReadOptions.java
-├── SqlReadExecutor.java
-├── SqlBatchOptions.java
-├── SqlBatchWriter.java
-└── SqlDialectUpsert.java
-~~~
-
-### 8.6 Gateway 契约
-
-同步修改：
-
-~~~text
-packages/schema/contracts/gateway/nodes/check.ts
-packages/schema/contracts/gateway/nodes/desensitize.ts
-packages/schema/contracts/gateway/nodes/query.ts
-packages/schema/contracts/gateway/nodes/update.ts
-packages/schema/contracts/gateway/nodes/sql-query.ts
-packages/schema/contracts/gateway/nodes/sql-write.ts
-packages/schema/contracts/gateway/fixtures/nodeCallParams/*.json
-packages/schema/contracts/gateway/index.test.ts
-document/ai-prompt/template/optNodeList.json
-document/help-doc/chapter4-optflow/4.5-data-nodes.md
-document/help-doc/chapter4-optflow/4.6-transform-nodes.md
-document/help-doc/chapter1-resource/1.3-check-rule.md
-~~~
-
-Gateway 输出类型根据配置解析：
-
-| 节点配置 | 输出类型 |
-| --- | --- |
-| queryType=get | object |
-| queryType=list、isReturnPageInfo=false | array |
-| queryType=list、isReturnPageInfo=true | PageQueryResult |
-| sqlQuery、firstRowAsObject=true | object |
-| sqlQuery、offlineFile=true | file |
-| sqlQuery、isReturnPageInfo=false | array |
-| sqlQuery、isReturnPageInfo=true | PageQueryResult |
-| update、sqlWrite、check、desensitize | 与输入数据形态一致 |
-
-Setter 约定：
-
-| 参数 | Setter |
-| --- | --- |
-| targetData | leftValue，明确提示修改目标 |
-| rules、policies、data | typed value |
-| platformRules、relations | structured list |
-| metadataTableIds、tableId、databaseId | command enum |
-| queryParams、fieldMap | mapTable |
-| isPaging、isReturnPageInfo、firstRowAsObject、offlineFile | boolean |
-| pageNo、pageSize、batchSize、limit、fetchSize | number |
-| queryType、updateType、writeType、transactionMode、errorPolicy | enum |
-
-## 9. 详细实施计划
-
-### 9.1 阶段 A：冻结六个独立契约
-
-1. 不再定义公共 OperationResult JSON Schema；
-2. 固定 query 和 sqlQuery 的四类输出；
-3. 固定 PageQueryResult 的 objList、pageDesc 字段；
-4. 固定 update、sqlWrite 的输入同形输出；
-5. 固定 check、desensitize 的 leftValue 和同形输出；
-6. 固定参数默认值、互斥规则和数量上限；
-7. 检查 Java、TypeScript、fixture 和帮助文档字段一致性。
-
-### 9.2 阶段 B：check 规则输入
-
-1. 实现 CheckRuleSpec；
-2. 实现平台、元数据和输入规则 Provider；
-3. 实现 current 加 system 的规则查询；
-4. 规则全量预检查；
-5. 计算后统一追加结果字段；
-6. 输出标注后的 targetData；
-7. 增加 check 到 filter 联调测试。
-
-### 9.3 阶段 C：desensitize 策略输入
-
-1. 实现 policies typed value；
-2. 策略和数据类型全量预检查；
-3. 计算全部脱敏值；
-4. 预计算成功后统一覆盖；
-5. 输出同一个 targetData；
-6. 增加日志和 results 敏感路径检查。
-
-### 9.4 阶段 D：query 输出和关系
-
-1. 保留 get 的对象输出；
-2. 增加显式 isPaging；
-3. 保留列表原始数组输出；
-4. PageQueryResult 只使用 objList、pageDesc；
-5. isReturnPageInfo=false 不执行 count；
-6. 保留 withChildrenDeep；
-7. 新增 relations；
-8. 删除 query 内置脱敏和自动请求参数混入。
-
-### 9.5 阶段 E：update 主键和事务
-
-1. 保持输入输出形态；
-2. 修复多对象只返回最后一条；
-3. 验证根对象自增主键回填；
-4. 验证级联子对象主键回填；
-5. 无用户 extParams 使用空 Map；
-6. 实现 relations；
-7. updateWithVersion 改为原子条件更新；
-8. validateOnly 不执行数据库写入。
-
-### 9.6 阶段 F：sqlQuery 批读取
-
-1. 将 isPaging、pageNo、pageSize 定义为批读取协议；
-2. 保留 firstRowAsObject；
-3. 保留 isReturnPageInfo 对原始列表和 PageQueryResult 的选择；
-4. 保留 offlineFile 流式输出；
-5. 增加只读 SQL 校验；
-6. 增加 fetchSize、limit 和 timeoutSeconds；
-7. 删除不安全的 extraFilters 拼接；
-8. 验证稳定排序和资源释放。
-
-### 9.7 阶段 G：sqlWrite JDBC batch
-
-1. batchSize 参数化；
-2. transactionMode 和 errorPolicy 解耦；
-3. 实现 insert、update batch；
-4. 实现方言 upsert 和 insertIgnore；
-5. 修复生成主键批量回填；
-6. 保持原始输入形态输出；
-7. continue 模式追加行状态；
-8. ResponseData 返回批统计；
-9. 删除逐行存在性查询。
-
-### 9.8 阶段 H：发布前清理
-
-1. 删除或重建开发期旧 API 和 fixture；
-2. 不开发旧参数转换器；
-3. 更新 AI 组件描述；
-4. 更新正式帮助文档；
-5. 完成 H2 和目标数据库集成测试；
-6. 完成 1 万、10 万、100 万行性能基线。
-
-## 10. 测试与验收
-
-### 10.1 check
-
-| 场景 | 验收 |
-| --- | --- |
-| 当前租户规则 | 可执行 |
-| system 公共规则 | 普通租户可执行但不能管理 |
-| 其他普通租户规则 | 即使知道 ID 也拒绝 |
-| 项目输入规则 | 可直接使用项目查询结果 |
-| 配置错误 | 修改任何记录前失败 |
-| 数据不通过 | 原记录结果字段为 false |
-| filter 衔接 | 能筛选通过和不通过子集 |
-| 输出类型 | 与 targetData 一致 |
-
-### 10.2 desensitize
-
-| 场景 | 验收 |
-| --- | --- |
-| 项目输入策略 | 可直接使用项目查询结果 |
-| 八种现有规则 | 输出符合定义 |
-| 未知规则 | 修改前失败 |
-| 非法值类型 | 修改前失败 |
-| 输出类型 | 与 targetData 一致 |
-| 原地覆盖 | 目标敏感值被替换 |
-| 日志和异常 | 不包含原始敏感值 |
-
-### 10.3 query
-
-| 场景 | 验收 |
-| --- | --- |
-| get 有数据 | 返回对象 |
-| get 无数据 | 返回 null |
-| list 不分页 | 返回数组 |
-| list 分页、不返回页信息 | 返回当前页数组，不执行 count |
-| list 分页、返回页信息 | 只有 objList 和 pageDesc |
-| withChildrenDeep | 按深度级联 |
-| relations | 只查询明确路径 |
-| 两种级联同时出现 | 返回 RELATION_CONFIG_CONFLICT |
-
-### 10.4 update
-
-| 场景 | 验收 |
-| --- | --- |
-| 单对象 new | 输出对象并回填自增主键 |
-| 多对象 new | 输出完整数组，每条主键正确 |
-| 级联 new | 根对象和子对象主键都回填 |
-| update 默认深度 | 未配置级联时只更新根对象 |
-| update、delete、softDelete | 输出保持输入形态 |
-| withChildrenDeep、relations | 两种模式均正确且互斥 |
-| 版本更新 | 数据库原子判定冲突 |
-| 任一对象失败 | 流程事务回滚 |
-
-### 10.5 sqlQuery
-
-| 场景 | 验收 |
-| --- | --- |
-| firstRowAsObject | 对象或 null |
-| 普通查询 | 原始数组 |
-| 分页无页信息 | 当前页数组，不执行 count |
-| 分页有页信息 | objList 和 pageDesc |
-| 多批循环 | 无重复、无漏行、资源释放 |
-| offlineFile | 返回 FileDataSet |
-| 非只读或多语句 | 拒绝 |
-| limit、timeout | 生效并释放资源 |
-
-### 10.6 sqlWrite
-
-| 场景 | 验收 |
-| --- | --- |
-| 单对象输入 | 输出仍为对象 |
-| 数组输入 | 输出仍为完整数组 |
-| batch insert | 数量正确 |
-| batch generated keys | 数量和记录映射正确 |
-| flow、stop | 任一错误整体回滚 |
-| batch、continue | 失败批标记并继续 |
-| upsert | 无逐行 select count |
-| ResponseData | 批统计准确 |
-| 敏感错误 | 不序列化完整行 |
-
-### 10.7 性能基线
-
-- sqlQuery 使用 pageSize 1000 和 5000 的批读取吞吐；
-- sqlQuery 10 万、100 万行的 offlineFile 内存曲线；
-- check 规则数和记录数增长下的耗时；
-- desensitize 预计算和原地覆盖耗时；
-- sqlWrite 不同 batchSize 的 insert 和 upsert 吞吐；
-- continue 模式少量错误和大量错误下的性能；
-- 生成主键回填对批吞吐的影响。
-
-## 11. 第一阶段完成定义
-
-1. 六个节点不再被强制包装成公共 OperationResult；
-2. query 和 sqlQuery 返回分页信息时统一使用 objList 和 pageDesc；
-3. query 保留对象、原始列表和 PageQueryResult 三种明确输出；
-4. sqlQuery 保留对象、原始列表、PageQueryResult 和 FileDataSet 输出；
-5. isPaging 与 isReturnPageInfo 职责分离；
-6. update 输出完整输入数据并可靠回填根对象和子对象生成主键；
-7. sqlWrite 输出保持输入形态，并支持可靠 JDBC batch 和主键回填；
-8. check 支持平台、元数据和项目输入规则，并继续为 filter 标注记录；
-9. system 公共规则可以被所有普通租户执行但不能被其管理；
-10. desensitize 完全由输入策略驱动并保持输入数据形态；
-11. query、update 同时支持 withChildrenDeep 和 relations 两种互斥级联方式；
-12. 只有 sqlQuery、sqlWrite 承担大数据批处理；
-13. 所有治理业务数据由项目数据库保存，Locode 核心不增加治理业务表；
-14. Gateway、Java、fixture、帮助文档和 AI 摘要字段一致。
+```
+
+### 5.3 执行边界
+
+- 保留 `targetData` 的 `leftValue` 语义；
+- 保留现有八种固定规则：`chinese_name/id_card/phone/address/email/bank_card/account/password`；
+- 空规则配置和空目标数据保持原有成功语义；
+- 单行缺字段或值为 `null` 保持跳过语义，不新增“全局未出现即失败”的破坏性规则；
+- 未知规则、空字段名、重复规则行和非法目标形态在修改目标前失败；
+- 全部规则和目标行预检查通过后才统一覆盖；
+- 不增加原值副本，不在日志和异常中输出 `targetData`；
+- 不承诺 JVM 物理内存擦除，也不清除节点执行前已经存在的别名；
+- hash、tokenize、encrypt 等密钥型保护继续由后续独立安全设计处理。
+
+## 6. `check`：在原参数下增强规则来源
+
+### 6.1 保留行为
+
+继续保留：
+
+- `targetData`；
+- `checkRules`；
+- `ruleRefTableMate`；
+- `appendResult=false`、`appendMsg=false`；
+- `resultFieldName`、`msgFieldName`；
+- 节点数据集默认返回不通过明细；
+- 启用追加参数时原地标注目标数据。
+
+P1 不引入 `platformRules`、`metadataTableIds`、`rules` 和 `resultMode` 来替换上述参数。
+
+### 6.2 兼容增强
+
+`checkRules` 已经是数组并支持 typed value。P1 在数组项内区分两种模式：
+
+- 平台规则引用：保留 `{checkField, ruleId, params}`；
+- 完整输入规则：新增 `{ruleKey, ruleName, checkField, ruleFormula, params, faultMessage}`。
+
+完整规则可以来自项目表查询结果，但仍复用受限 `VariableFormula`，不允许 Java、反射、文件、
+网络或进程调用。两种模式不得在同一数组项内混用。
+
+### 6.3 必须修复
+
+- 平台 `ruleId` 只能读取当前租户和 `system` 公共规则；
+- `system` 当前租户只能读取 `system`；
+- 规则、字段、公式和参数在修改目标前完成校验；
+- 业务不通过仍是失败明细，不变成系统异常；
+- 规则执行异常不能留下部分标注；
+- 明细和异常不得插入未脱敏的完整记录值。
+
+## 7. `query`：修复边界，不重写成熟查询契约
+
+### 7.1 保留行为
+
+- `queryType=get` 返回对象或 `null`；
+- `queryType=list` 返回列表，`isReturnPageInfo=true` 时返回 `PageQueryResult`；
+- 保留 `queryParams` 中已有的分页参数兼容读取；
+- 顶层 `pageNo/pageSize/sort/order` 存在时优先；
+- 保留 `isAppendRequestParams` 的已有行为；
+- 保留内置 `desensitize`；显式 `desensitize` 节点可以用于更灵活的出口脱敏，但不替换老能力；
+- `withChildrenDeep` 默认仍为 1。
+
+### 7.2 P1 工作
+
+- 固定对象、列表、`PageQueryResult` 三种已有输出；
+- 修复空记录、空字典映射和元数据不存在时的边界；
+- `isReturnPageInfo=false` 时避免不必要的 count；
+- 顶层参数优先，老 `queryParams` 回退有回归测试；
+- 保持数据范围过滤和资源授权；
+- 增加 `relations` 精确关系路径模式，例如 `items`、`items.details`；
+- `withChildrenDeep` 与 `relations` 同时配置时在访问数据库前返回冲突错误；
+- 先校验路径存在、权限和循环，再按既有 MetaObjectService 关系加载；
+- `queryType=list` 继续禁止级联，避免批量列表隐式放大查询。
+
+## 8. `update`：只修复明确缺陷
+
+### 8.1 保留行为
+
+- 保留 `new/update/delete/merge/softDelete/updateWithVersion`；
+- 保留 `withChildrenDeep`，省略时仍按旧默认值 1；
+- 保留流程事务和数据范围检查；
+- 增加 `relations` 精确关系路径模式，与 `withChildrenDeep` 互斥；
+- `relations=[]` 只处理根对象；路径不存在、无权限或循环在写入前失败；
+- 不把元数据对象更新改造成大数据批写工具。
+
+### 8.2 P1 工作
+
+- 单对象输入仍输出对象，数组输入输出完整数组；
+- 所有对象处理后只发布一次，不能只留下最后一条；
+- 数据库生成主键写回 `MetaColumn.propertyName`；
+- 根对象和级联子对象分别验证主键回填；
+- 无当前用户时扩展参数使用空 Map；
+- `updateWithVersion` 使用数据库原子条件更新，0 行明确返回版本冲突；
+- 任一级联失败继续服从 DDE 流程事务，不把错误对象混进数据集。
+
+## 9. `sqlQuery`：以分页为基础提供可编排批读取
+
+### 9.1 保留模式
+
+1. 普通列表；
+2. `firstRowAsObject=true` 的对象或 `null`；
+3. `isPaging=true` 的当前页列表；
+4. `isReturnPageInfo=true` 的 `PageQueryResult`；
+5. `offlineFile=true` 的现有文件输出；
+6. `queryParams`、`isAppendRequestParams` 和 `extraFilters` 的兼容行为。
+
+### 9.2 批读取协议
+
+- `isPaging=true` 时 `pageNo` 是批次序号，`pageSize` 是批大小；
+- `isReturnPageInfo=false` 返回当前页数组，避免批流程反复解包；
+- 每批返回数量等于 `pageSize` 时递增 `pageNo`，小于时结束；
+- SQL 必须由调用方提供稳定排序，动态变化数据应使用业务键游标或离线文件；
+- 不宣传 offset 分页为一致性快照，也不增加另一套 `batchNo/batchSize` envelope。
+
+### 9.3 P1 工作
+
+- 固定上述输出并补互斥参数校验；
+- 分页参数顶层优先，兼容旧参数来源；
+- SQL 值继续使用命名参数；
+- `extraFilters` 只能通过结构化字段和命名值生成，不能接受任意 SQL 片段；
+- 在 JDBC 驱动和连接池实际支持的位置应用 fetch size、查询超时和 deadline；
+- Statement、ResultSet 和离线文件资源必须可靠关闭；
+- 文档要求批读取使用稳定排序，但不在运行时重写用户 SQL或虚假保证一致性快照；
+- 新增可选 `fetchSize`、`limit`、`timeoutSeconds`，未配置时保持当前默认；
+- `limit` 到达时停止读取并将截断状态写入既有 `ResponseData`/诊断字段，硬限额超出则失败；
+- 校验 `firstRowAsObject/offlineFile/isPaging/isReturnPageInfo` 互斥组合；
+- 保留现有 `extraFilters` 输入，但限制为结构化字段和命名值，禁止任意 SQL 片段。
+
+## 10. `sqlWrite`：保留 `saveAsWhole` 的批写增强
+
+### 10.1 保留行为
+
+- 保留 `insert/update/merge/insertIgnore`；
+- 保留 `saveAsWhole=false` 的逐行提交和行级结果字段；
+- 保留 `saveAsWhole=true` 的整体批写路径；
+- 保留 `resultTag/resultMsgTag` 参数名和默认值；
+- 保留缺省 1000 行内部分批；
+- `saveAsWhole` 继续作为旧配置入口；新增参数存在时必须显式解析冲突，不静默覆盖旧值；
+- 未配置新参数时：`saveAsWhole=true` 推导 `transactionMode=flow,errorPolicy=stop`，
+  `saveAsWhole=false` 保持逐行提交和继续处理。
+
+### 10.2 P1 工作
+
+- 内部迭代可以使用 List，但节点输出保持原输入对象/数组形态；
+- 批量和逐行生成主键都写回原记录；
+- 修复重复读取 generated keys 和键数量不一致；
+- 批执行前完成当前批字段映射与类型校验；
+- 字段只能来自 `MetaTable/fieldMap` 白名单，值继续使用参数绑定；
+- 错误消息不得包含完整数据行；
+- `batchSize` 可选，默认 1000，限制合理上限；内部批次不再依赖硬编码常量；
+- `transactionMode=flow|batch` 和 `errorPolicy=stop|continue` 只影响显式新配置；
+- `flow + continue` 非法；`batch + continue` 在批边界回滚失败批并继续；
+- 当前批全部字段映射和类型校验成功后再执行 JDBC batch；
+- merge 的 N+1 优化必须先验证数据库方言，不能用不可靠的通用 upsert 改变旧语义；
+- 单对象输入输出仍是对象，数组输入输出仍是完整数组；批统计继续进入 ResponseData，不包业务数据。
+
+## 11. `compare/stat/map/toTree`：保留原模式的能力增强
+
+### 11.1 `compare`
+
+- 两个单对象 Map 的旧模式保持不变；
+- 集合模式使用 `keyFields` 对齐记录，支持 `compareFields`、数值 `tolerance` 和 `maxDetails`；
+- 输出仍为比较结果数据集，包含 `summary/missing/extra/changed`，不增加统一 envelope；
+- 超过明细上限明确截断或失败，不序列化完整敏感记录；
+- 不注册 `datasetCompare` 或 `schemaCompare`。
+
+### 11.2 `stat`
+
+- 未配置 `profile` 时完全走现有统计路径；
+- 显式 `profile` 时增加 count/null/blank/distinct/min/max/mean/quantile/length/value sample；
+- profile 采样和分位数算法必须有上限和版本字段，不把普通统计结果改成 profile envelope；
+- 只有 stat profile 无法满足真实流式、类型推断或离线需求时才评估独立节点。
+
+### 11.3 `map`
+
+- 保留 fieldMap 的表达式映射和输出形态；
+- 增加少量受限 normalize 函数及可引用规则数据集；
+- 转换错误可按旧异常语义失败，或在显式错误字段配置时记录安全的字段级错误；
+- 不允许脚本、网络、文件或任意代码进入 normalize。
+
+### 11.4 `toTree/sortAsTree`
+
+- 保留父子表达式、森林和扁平深度优先语义；
+- 增加最大深度、最大节点数和环检测；
+- 超限按 `DataOptContext` 硬限额失败，环和孤儿节点提供不含敏感值的诊断；
+- 不把树算子改造成通用图遍历节点。
+
+## 12. 实施顺序
+
+### P1-A：兼容性基线
+
+1. 为六个节点建立旧参数、默认值、输出形态回归用例；
+2. 记录 Java、Gateway、fixture、AI 模板和帮助文档的字段集合；
+3. 将破坏性提案从阶段一移除或标记为后续版本化候选。
+
+### P1-B：`sqlQuery/sqlWrite` 批处理主线
+
+1. 先固定分页批读取、JDBC batch、事务和错误边界；
+2. 保留 `saveAsWhole`，新增参数只做显式 opt-in；
+3. 修复单对象/数组输入同形输出和 generated keys 回填；
+4. 增加 1K、10K、100K 行吞吐与内存基线。
+
+### P1-C：`desensitize`
+
+1. 保留 `desensitizeFields`；
+2. 增加同名参数的 variable Map 和规则行数组解析；
+3. 保留旧 Map 行为；
+4. 在修改前完成规则和目标形态预检查；
+5. 同步 Gateway setter、fixture、AI 摘要和帮助文档；
+6. 验证旧配置无需修改即可运行。
+
+### P1-D：`check`
+
+1. 修复当前租户加 `system` 的执行查询；
+2. 保留 `checkRules/ruleRefTableMate`；
+3. 在 `checkRules` 内增加完整输入规则形式；
+4. 保留失败明细和追加字段的旧默认语义；
+5. 验证错误前无部分标注。
+
+### P1-E：`query/update`
+
+1. 先补回归测试，再修复明确边界；
+2. 不删除 query 内置脱敏和请求参数兼容；
+3. 不修改两节点的级联默认值；
+4. 实现 `relations` 精确关系路径并校验互斥；
+5. 修复 update 输入同形输出、主键和版本更新。
+
+### P1-F：`compare/stat/map/toTree`
+
+1. 先补单对象/普通统计/普通映射/森林模式回归；
+2. 再分别加入集合比较、profile、normalize、深度/环/节点上限；
+3. 每个组件独立更新 Gateway、fixture 和帮助文档。
+
+### P1-G：同步和收尾
+
+每个算子分别同步并验证：
+
+1. 后端实现与测试；
+2. `packages/schema/contracts/gateway/nodes/*.ts`；
+3. `packages/schema/contracts/gateway/fixtures/nodeCallParams/*.json`；
+4. `document/ai-prompt/template/optNodeList.json`；
+5. Gateway 静态校验；
+6. 正式帮助文档；
+7. 同一 JVM/机器上的 P0 性能基线。
+
+## 12. 验收标准
+
+### 12.1 兼容性
+
+- P1 前的 fixture 和典型老流程无需改参数名即可执行；
+- 省略新增可选参数时，默认值和输出形态不变；
+- Gateway 仍能读取并编辑旧配置；
+- 未出现 `policies`、`platformRules`、`metadataTableIds` 等替代性参数；
+- `transactionMode/errorPolicy/batchSize` 只作为 sqlWrite 的显式可选增强，不能替换 `saveAsWhole`；
+- 未删除 `desensitizeFields`、`checkRules`、`ruleRefTableMate`、`desensitize`、
+  `isAppendRequestParams`、`withChildrenDeep` 或 `saveAsWhole`。
+
+### 12.2 正确性和安全
+
+- `check` 不能跨租户执行规则；
+- `check/desensitize` 失败不留下部分原地修改；
+- 日志和异常不包含脱敏目标、完整失败行、密钥或 SQL 参数值；
+- `update/sqlWrite` 的单对象和数组输出保持输入形态；
+- 生成主键回填数量和记录映射正确；
+- 分页结果只使用 `objList/pageDesc`；
+- 数据、状态和事务结果互不冒充。
+
+### 12.3 性能
+
+- 单节点同步 API P95 相对 P0 基线增幅原则上不超过 5%；
+- 10K/100K 循环和 1000 节点流程保持 P0 阈值；
+- 100 并发无线程、连接或上下文泄漏；
+- 未启用 `maxBytes` 时不新增完整业务数据序列化；
+- 日志明细和临时内存不随执行次数线性增长。
+
+## 13. 阶段一完成定义
+
+当且仅当以下条件全部满足，P1 才完成：
+
+1. 六个算子的成熟参数名、默认值和旧输入语义均保留；
+2. `desensitizeFields` 在不改名的情况下支持运行时 Map 和规则行数组；
+3. `checkRules` 在保留旧规则引用的同时支持项目输入规则；
+4. `check` 的规则读取满足当前租户与 `system` 边界；
+5. `sqlQuery/sqlWrite` 支持分页批读取、JDBC batch、主键回填和明确事务/错误边界；
+6. `query/update` 同时支持互斥的 `withChildrenDeep` 和 `relations`；
+7. `compare/stat/map/toTree` 在保留旧模式的同时完成集合比较、profile、normalize 和树边界增强；
+8. `query/sqlQuery` 的已有对象、列表、分页和文件输出稳定；
+9. `update/sqlWrite` 保持输入形态并可靠回填主键；
+10. `saveAsWhole` 和既有逐行结果语义得到保留和测试；
+11. 所有原地修改算子在可预见错误发生前不发布部分修改；
+12. Gateway、fixture、AI 摘要、帮助文档和后端字段一致；
+13. 后端测试、Gateway/schema 测试、编译和性能门禁通过；
+14. Locode 核心没有新增治理业务表、治理领域 PO 或统一结果 envelope。

@@ -1,10 +1,14 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {expressionStringProp, propEntry} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import { expressionStringProp, numberProp, propEntry, stringListProp } from '../props';
 
 export const compareProps: ContractProps = [
   propEntry('data', expressionStringProp('第一个对象,变量表达式')),
   propEntry('data2', expressionStringProp('第二个对象,变量表达式')),
+  propEntry('keyFields', stringListProp('集合比较时用于对齐记录的主键字段；单对象模式不配置')),
+  propEntry('compareFields', stringListProp('集合比较时需要比较的字段，未配置时比较非主键字段')),
+  propEntry('tolerance', numberProp('集合数值比较容差，默认0', { default: 0 })),
+  propEntry('maxDetails', numberProp('集合比较明细上限，默认1000', { default: 1000 })),
 ];
 
 export const compareContract: GatewayNodeContract = {

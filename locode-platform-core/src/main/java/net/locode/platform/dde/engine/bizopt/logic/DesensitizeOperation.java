@@ -36,6 +36,11 @@ public class DesensitizeOperation implements BizOperation {
      *      }
      *    ]
      *}
+     * 保留参数名 desensitizeFields，不改为 policies。该参数也可通过 variable 引用运行时
+     * Map（例如 {"phone":"phone"}），或引用规则行数组：
+     * [ {"field":"phone","rule":"phone"}, {"key":"email","value":"email"} ]。
+     * 规则名必须是平台固定的脱敏规则；字段重复、未知规则或目标不是对象/对象数组时，
+     * 在原地修改前失败。targetData 使用 leftValue，成功后保持原地覆盖和原有输出形态。
      * 脱敏操作
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
@@ -52,7 +57,8 @@ public class DesensitizeOperation implements BizOperation {
         LeftRightPair<String, Object> targetData = OptNodeParamUtil.getLeftValue(bizOptNode, varTrans, "targetData");
         LeftRightPair<String, String> targetId =  ReflectionOpt.splitLabel(targetData.getLeft());
 
-        Map<String, String> mapInfo = OptNodeParamUtil.getStringMapParam(bizOptNode, varTrans, "desensitizeFields");
+        Map<String, String> mapInfo = resolveDesensitizeFields(
+            OptNodeParamUtil.getParam(bizOptNode, varTrans, "desensitizeFields"));
         Object data = targetData.getRight();
         int count = DataSetOptUtil.fetchDataSize(data);
         dataOptContext.recordCurrentInputCount(count);
@@ -95,6 +101,45 @@ public class DesensitizeOperation implements BizOperation {
         });
         BizOptUtil.setTargetData(bizModel, targetId, data);
         return BizOptUtil.createResponseSuccessData(count);
+    }
+
+    private static Map<String, String> resolveDesensitizeFields(Object configuredFields) {
+        if (configuredFields == null) {
+            return null;
+        }
+        if (configuredFields instanceof Map<?, ?> fieldMap) {
+            Map<String, String> result = new HashMap<>(fieldMap.size());
+            for (Map.Entry<?, ?> entry : fieldMap.entrySet()) {
+                result.put(StringBaseOpt.castObjectToString(entry.getKey()),
+                    StringBaseOpt.castObjectToString(entry.getValue()));
+            }
+            return result;
+        }
+        if (configuredFields instanceof Collection<?> ruleRows) {
+            Map<String, String> result = new HashMap<>(ruleRows.size());
+            for (Object value : ruleRows) {
+                if (!(value instanceof Map<?, ?> ruleRow)) {
+                    throw new com.centit.support.common.ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
+                        "desensitizeFields 运行时规则必须是对象数组");
+                }
+                String field = StringBaseOpt.castObjectToString(
+                    ruleRow.containsKey("field") ? ruleRow.get("field") : ruleRow.get("key"));
+                String rule = StringBaseOpt.castObjectToString(
+                    ruleRow.containsKey("rule") ? ruleRow.get("rule") : ruleRow.get("value"));
+                if (field == null || field.isBlank()) {
+                    throw new com.centit.support.common.ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
+                        "脱敏字段未配置");
+                }
+                if (result.containsKey(field)) {
+                    throw new com.centit.support.common.ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
+                        "脱敏字段重复配置: " + field);
+                }
+                result.put(field, rule);
+            }
+            return result;
+        }
+        throw new com.centit.support.common.ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
+            "desensitizeFields 必须是字段规则映射或规则对象数组");
     }
 
     @FunctionalInterface

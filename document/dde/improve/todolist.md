@@ -280,3 +280,144 @@ locode-platform-adaptor/src/main/java/net/locode/platform/dde/model/DataOptConte
 现在要做的工作是，将这个设计原则（代码规范）写入到 document/dde/improve/dde-operator-current-state-analysis.md 中作为设计原则
 然后对 locode-platform-adaptor/src/main/java/net/locode/platform/dde 的代码，看看哪些代码和
 locode-platform-core/src/main/java/net/locode/platform/dde中的代码重复，或者可以迁移到locode-platform-core/src/main/java/net/locode/platform/dde中
+
+
+_____
+下面我们进入P1（阶段1）的开发工作，先阅读下面的文档：
+1. /Users/codefan/projects/centit/locode/AGENTS.md
+2. document/ai-prompt/model-design/architecture.md
+3. document/dde/improve/data-governance-operators-revised-implementation-plan.md
+4. document/dde/improve/dde-operator-current-state-analysis.md
+5. document/dde/improve/phase1-batch-operator-enhancement-plan.md
+——————
+我们来看一段关于desensitize的增强方案
+
+
+## 3. desensitize：增强策略输入灵活性
+
+### 3.1 保留原有安全目标
+
+desensitize 的目标是覆盖敏感信息，避免后续节点和 results 输出原始值。
+
+因此：
+
+- 保留 targetData leftValue；
+- 策略完全由运行时 policies 输入决定；
+- 输出与 targetData 类型一致；
+- 不增加 data、errors、summary envelope；
+- 不提供发生错误后携带原值继续执行的模式；
+- 不在日志和异常中序列化 targetData。
+
+### 3.2 参数
+
+~~~json
+{
+  "targetData": {
+    "__type__": "leftValue",
+    "value": "filterNode"
+  },
+  "policies": {
+    "__type__": "variable",
+    "value": "policyQuery"
+  }
+}
+~~~
+
+——————
+增强方案将 desensitize 的组件的参数 desensitizeFields 更改为 policies 这个是否有充分的必要性。
+对现有的组件进行增强没有充分的理由不要更改前面的规则，因为前面的规则是从老系统导入进来的。老系统是经过多年的运行验证过的，是经济实用的。
+
+阶段1（phase1-batch-operator-enhancement-plan.md）文档我看过了，感觉还是非常好的，和我的思路基本一致，除了这个一条其他没有什么异议。
+现在请用这个原则再次审视阶段一的所有的工作，整理一个新的更合理的方案，然后我们开始具体的研发工作。
+
+
+————————————
+是不是矫枉过正了，对原来的方案我基本上是认可的，只是在 desensitizeFields 更改为 policies 有点异议；现在我们确认一下以下三件事：
+
+1. 最为重要的 sqlQuery/sqlWrite 要增强批处理能力，这个是数据治理中最为重要的特性
+2. 原方案（data-governance-operators-revised-implementation-plan.md）中的修复六个高频节点 同时增强 compare/stat/map/toTree 这4个组件的能力也是认可的，现在好像没有了
+3. query/update组件保留withChildrenDeep的同时添加 relations 这个参数的支持（互斥），我也是认可的，算合理的增强
+
+————
+请认真分析员方案内容， 方案中明确的问题（包括错误和缺陷）必须优先解决，方案中的增强能力，合理的（不破坏现有结构，不减弱现有能力，代价不高，性能不减）也都要执行的
+
+
+5.5 现有逻辑增强
+
+
+
+节点
+增强内容
+替代的新节点
+
+
+
+
+compare
+支持单对象兼容模式和集合 keyFields/compareFields/tolerance/maxDetails，输出 summary/missing/extra/changed
+
+datasetCompare、schemaCompare
+
+
+
+stat
+增加可选 profile 计算：count/null/blank/distinct/min/max/mean/quantile/length/value sample；仍输出普通数据集
+首期 dataProfile
+
+
+
+map
+增加受限 normalize 函数和规则数据集，记录转换失败字段
+valueNormalize
+
+
+toTree/sortAsTree
+固定父子 key、深度/环警告和最大节点数；先支持森林/层级
+首期 graphTraverse
+
+
+
+filter
+只增强错误消息和上限，不改变 AND 语义
+
+policyEvaluate 的简单条件部分
+
+
+——————————
+2.2 规则来源
+check 同时支持三类规则来源：
+
+
+
+来源
+参数
+使用场景
+
+----
+检查一下 document/dde/improve/data-governance-operators-revised-implementation-plan.md 阶段1的工作是否全部完成，
+是否可以进入下一个阶段（P2/阶段2）的工作；
+
+注意：组件的修改，需要同步更新组件的描述文件和前端配置文件，以及组件的runOpt函数上的注释中的参数说明
+比如：check 组件有 增加同名 checkRules 的运行时完整规 对应的参数的格式是什么形式的
+完成上面的检查工作后，用git提交本次所有的变更的文件和代码
+
+
+关于check的规则，我想实现 document/dde/improve/data-governance-operators-revised-implementation-plan.md 上一个版本中关于
+完整输入规则 的增强， 来描述项目数据库、HTTP、文件或内联数据中的规则
+————————————
+就是新增一个临时的规则，不需要维护系统的规则库
+
+----
+
+下面我们进入P2/P3（阶段2/阶段3）的开发与验证工作，先阅读下面的文档：
+1. /Users/codefan/projects/centit/locode/AGENTS.md
+2. document/ai-prompt/model-design/architecture.md
+3. document/dde/improve/data-governance-operators-revised-implementation-plan.md
+4. document/dde/improve/dde-operator-current-state-analysis.md
+5. document/dde/improve/phase1-batch-operator-enhancement-plan.md
+
+如果全部完成我们现在开始 document/dde/improve/data-governance-operators-revised-implementation-plan.md 中的阶段2的开发工作和阶段3的验证工作
+阶段2中的 sqlAnalyze 需要支持 参数驱动sql的扩展（增强语法）， 参数驱动sql是本项目的一个核心功能，
+相关的文档可以参见 https://cloud.centit.com/locode/doc/#/PageKnowedgeBase/zp_Qn5R5ROSo4sf-eovoWA/b4d70f9dd16a4a02a3824679aa2ac68f
+相关的代码参见 /Users/codefan/projects/centit/centit-persistence/centit-database/src/main/java/com/centit/support/database/utils
+中的 QueryUtils.java 的1959行到2077行的 translateQuery 的函数

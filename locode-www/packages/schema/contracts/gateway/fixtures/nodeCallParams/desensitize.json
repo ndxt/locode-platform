@@ -6,7 +6,7 @@
       "value": "变量表达式.通常指向一个数据集"
     },
     "desensitizeFields": {
-      "__description": "脱敏操作",
+      "__description": "保留 desensitizeFields；支持字段规则 Map、variable 引用运行时 Map，或 field/rule（key/value）规则行数组；不使用 policies",
       "__type__": "list-as-map",
       "value": [
         {

@@ -14,6 +14,7 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
 import org.apache.commons.math3.stat.StatUtils;
 
@@ -36,6 +37,10 @@ public class StatisticOperation implements BizOperation {
      *     "statType" : "count | countDistinct | min | max | mean | sum | sumSq | prod | sumLog | geometricMean | variance | gather | concat"
      *    }
      * ]
+     * profile : true 或配置对象，显式启用字段质量剖析时可省略 calcFields；配置对象可含 fields、
+     * maxRows、sampleSize、maxDistinct、quantiles。输出仍是普通数据集，每字段包含
+     * count/nullCount/blankCount/distinctCount/min/max/mean/quantiles/length/valueSample 等
+     * 有界统计，并记录 algorithmVersion；超过采样、distinct 或输入行上限时不扩张内存。
      *}
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
@@ -51,19 +56,147 @@ public class StatisticOperation implements BizOperation {
                 (a) -> Triple.of(
                         ((JSONObject) a).getString("targetField"),
                         ((JSONObject) a).getString("statField"),
-                        ((JSONObject) a).getString("statType")), true);
-        if(calcFields==null || calcFields.isEmpty()){
+                ((JSONObject) a).getString("statType")), true);
+        boolean profileConfigured = bizOptNode.getCallParams() != null
+            && bizOptNode.getCallParams().containsKey("profile");
+        Object profile = profileConfigured ? OptNodeParamUtil.getParam(bizOptNode, varTrans, "profile") : null;
+        if((!profileConfigured || !isProfileEnabled(profile)) && (calcFields==null || calcFields.isEmpty())){
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "calcFields is empty");
         }
         List<String> groupBy = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "groupBy");
 
         Object data = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if(data!=null) {
-            Object destDs = statDataset(data, groupBy, calcFields);
+            Object destDs = isProfileEnabled(profile)
+                ? profileDataset(data, profile, dataOptContext)
+                : statDataset(data, groupBy, calcFields);
             bizModel.putDataSet(bizOptNode.getId(), destDs);
-            return BizOptUtil.createResponseSuccessData(1);
+            return BizOptUtil.createResponseSuccessData(DataSetOptUtil.fetchDataSize(destDs));
         }
         return BizOptUtil.createResponseSuccessData(0);
+    }
+
+    private static boolean isProfileEnabled(Object profile) {
+        if (profile instanceof Boolean bool) return bool;
+        if (profile instanceof Map<?, ?>) return true;
+        return "true".equalsIgnoreCase(String.valueOf(profile));
+    }
+
+    /** Profile mode is deliberately a row dataset, leaving the legacy stat output untouched. */
+    public static List<Map<String, Object>> profileDataset(Object inData, Object profile,
+                                                            DataOptContext context) {
+        List<Map<String, Object>> rows = DataSetOptUtil.objectToDataList(inData);
+        Map<String, Object> options = profile instanceof Map<?, ?> raw
+            ? (Map<String, Object>) raw : Collections.emptyMap();
+        int maxRows = boundedInt(options.get("maxRows"), 100_000, 1, 1_000_000);
+        int sampleSize = boundedInt(options.get("sampleSize"), 20, 0, 1000);
+        int maxDistinct = boundedInt(options.get("maxDistinct"), 10_000, 1, 1_000_000);
+        List<Double> quantiles = quantiles(options.get("quantiles"));
+        Set<String> fieldSet = new LinkedHashSet<>();
+        List<String> configuredFields = stringList(options.get("fields"));
+        if (configuredFields != null && !configuredFields.isEmpty()) {
+            fieldSet.addAll(configuredFields);
+        } else {
+            for (Map<String, Object> row : rows) fieldSet.addAll(row.keySet());
+        }
+        List<Map<String, Object>> result = new ArrayList<>(fieldSet.size());
+        int inspected = Math.min(rows.size(), maxRows);
+        for (String field : fieldSet) {
+            int count = 0;
+            int nullCount = 0;
+            int blankCount = 0;
+            int lengthMin = Integer.MAX_VALUE;
+            int lengthMax = 0;
+            long lengthTotal = 0;
+            Set<Object> distinct = new LinkedHashSet<>();
+            List<Object> sample = new ArrayList<>(sampleSize);
+            List<Double> numeric = new ArrayList<>();
+            Object min = null;
+            Object max = null;
+            for (int i = 0; i < inspected; i++) {
+                Object value = rows.get(i).get(field);
+                if (value == null) {
+                    nullCount++;
+                    continue;
+                }
+                count++;
+                if (value instanceof CharSequence chars) {
+                    int length = chars.length();
+                    lengthMin = Math.min(lengthMin, length);
+                    lengthMax = Math.max(lengthMax, length);
+                    lengthTotal += length;
+                    if (StringUtils.isBlank(chars)) blankCount++;
+                }
+                if (distinct.size() < maxDistinct) distinct.add(value);
+                if (sample.size() < sampleSize) sample.add(value);
+                Double number = NumberBaseOpt.castObjectToDouble(value);
+                if (number != null && !number.isNaN()) {
+                    numeric.add(number);
+                    min = min == null || number < ((Number) min).doubleValue() ? number : min;
+                    max = max == null || number > ((Number) max).doubleValue() ? number : max;
+                }
+            }
+            Map<String, Object> summary = new LinkedHashMap<>();
+            summary.put("algorithmVersion", "stat-profile-v1");
+            summary.put("fieldName", field);
+            summary.put("count", count);
+            summary.put("nullCount", nullCount);
+            summary.put("blankCount", blankCount);
+            summary.put("distinctCount", distinct.size());
+            summary.put("distinctTruncated", count > maxDistinct && distinct.size() >= maxDistinct);
+            summary.put("min", min);
+            summary.put("max", max);
+            summary.put("mean", numeric.isEmpty() ? null : StatUtils.mean(toArray(numeric)));
+            Map<String, Object> quantileValues = new LinkedHashMap<>();
+            if (!numeric.isEmpty()) {
+                double[] values = toArray(numeric);
+                for (Double quantile : quantiles) {
+                    quantileValues.put(String.valueOf(quantile), StatUtils.percentile(values, quantile * 100d));
+                }
+            }
+            summary.put("quantile", quantileValues);
+            summary.put("lengthMin", lengthMin == Integer.MAX_VALUE ? 0 : lengthMin);
+            summary.put("lengthMax", lengthMax);
+            summary.put("lengthMean", count == 0 ? 0d : (double) lengthTotal / count);
+            summary.put("valueSample", sample);
+            result.add(summary);
+        }
+        context.recordCurrentTruncated(rows.size() > maxRows);
+        context.checkOutputForPublication(result, result.size());
+        return result;
+    }
+
+    private static int boundedInt(Object value, int defaultValue, int min, int max) {
+        int parsed = NumberBaseOpt.castObjectToInteger(value, defaultValue);
+        return Math.max(min, Math.min(max, parsed));
+    }
+
+    private static List<Double> quantiles(Object value) {
+        List<String> values = stringList(value);
+        if (values == null || values.isEmpty()) return List.of(.25d, .5d, .75d, .95d);
+        List<Double> result = new ArrayList<>();
+        for (String item : values) {
+            try {
+                double q = Double.parseDouble(item);
+                if (q >= 0d && q <= 1d) result.add(q);
+            } catch (NumberFormatException ignored) {
+                // Ignore malformed optional quantile values.
+            }
+        }
+        return result.isEmpty() ? List.of(.5d) : result;
+    }
+
+    private static List<String> stringList(Object value) {
+        if (!(value instanceof Collection<?> collection)) return value == null ? null : List.of(String.valueOf(value));
+        List<String> result = new ArrayList<>(collection.size());
+        for (Object item : collection) if (item != null) result.add(String.valueOf(item));
+        return result;
+    }
+
+    private static double[] toArray(List<Double> values) {
+        double[] result = new double[values.size()];
+        for (int i = 0; i < values.size(); i++) result[i] = values.get(i);
+        return result;
     }
 
     private static double[] listDoubleToArray(List<Double> dblist) {

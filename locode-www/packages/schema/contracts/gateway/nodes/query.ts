@@ -7,6 +7,7 @@ import {
   mapTableProp,
   numberProp,
   propEntry,
+  stringListProp,
   textProp,
   typedValueSetter,
 } from '../props';
@@ -38,6 +39,16 @@ export const queryProps: ContractProps = [
       default: 1,
       dependsOn: { field: 'queryType', value: 'get' },
     }),
+  ),
+  propEntry(
+    'relations',
+    stringListProp(
+      'queryType=get 时按精确关系路径加载子表，例如 items、items.details；与 withChildrenDeep 互斥，空数组仅查询根对象',
+      {
+        default: [],
+        dependsOn: { field: 'queryType', value: 'get' },
+      },
+    ),
   ),
   propEntry(
     'queryParams',

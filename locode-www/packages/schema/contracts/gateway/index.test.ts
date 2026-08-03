@@ -83,10 +83,11 @@ describe('gateway contracts align with backend templates', () => {
       (entry) => entry.key,
     );
 
-    expect(queryPropKeys.slice(0, 11)).toEqual([
+    expect(queryPropKeys.slice(0, 12)).toEqual([
       'tableId',
       'queryType',
       'withChildrenDeep',
+      'relations',
       'queryParams',
       'isAppendRequestParams',
       'sort',
@@ -218,6 +219,14 @@ describe('gateway contracts align with backend templates', () => {
     expect(
       contractPropsToRecord(getGatewayContractByKind('append')?.props).fieldMap?.setter,
     ).toEqual(expect.objectContaining({ type: 'mapTable' }));
+    const desensitizeProps = contractPropsToRecord(getGatewayContractByKind('desensitize')?.props);
+    expect(desensitizeProps.desensitizeFields?.setter).toEqual(
+      expect.objectContaining({
+        type: 'typedValue',
+        valueKinds: ['list-as-map', 'variable', 'json-string'],
+      }),
+    );
+    expect(desensitizeProps).not.toHaveProperty('policies');
     expect(
       contractPropsToRecord(getGatewayContractByKind('check')?.props).ruleRefTableMate?.setter,
     ).toEqual(
@@ -232,7 +241,15 @@ describe('gateway contracts align with backend templates', () => {
     ).toEqual(
       expect.objectContaining({
         type: 'objectList',
-        rowTemplate: { checkField: '', ruleId: '', params: {} },
+        rowTemplate: {
+          checkField: '',
+          ruleId: '',
+          ruleKey: '',
+          ruleName: '',
+          ruleFormula: '',
+          faultMessage: '',
+          params: {},
+        },
         columns: expect.arrayContaining([
           expect.objectContaining({ key: 'checkField' }),
           expect.objectContaining({ key: 'ruleId' }),
