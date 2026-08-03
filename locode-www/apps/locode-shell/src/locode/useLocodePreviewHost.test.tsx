@@ -3,7 +3,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocodeShellContext } from './context';
-import { useLocodePreviewHost, type LocodePreviewHostBindings } from './useLocodePreviewHost';
+import {
+  prioritizeTenantOptions,
+  selectAvailableTopUnit,
+  useLocodePreviewHost,
+  type LocodePreviewHostBindings,
+} from './useLocodePreviewHost';
 
 const mocks = vi.hoisted(() => ({
   auth: undefined as any,
@@ -53,15 +58,20 @@ vi.mock('../../../preview/src/locode/LocodeRecoverDialog', () => ({
   LocodeRecoverDialog: () => <div data-testid="forgot-dialog" />,
 }));
 
+vi.mock('../../../preview/src/locode/LocodeSetPassDialog', () => ({
+  LocodeSetPassDialog: () => <div data-testid="set-password-dialog" />,
+}));
+
 vi.mock('./auth', () => ({
   useLocodeAuth: () => mocks.auth,
+  isPasswordExpiredError: (error: unknown) =>
+    error instanceof Error && error.message.includes('密码已过期'),
 }));
 
 vi.mock('./application', () => ({
   createAndHydrateLocodeApplication: (...args: unknown[]) =>
     mocks.createAndHydrateLocodeApplication(...args),
-  ensureLocodeInternalModules: (...args: unknown[]) =>
-    mocks.ensureLocodeInternalModules(...args),
+  ensureLocodeInternalModules: (...args: unknown[]) => mocks.ensureLocodeInternalModules(...args),
   getLocodeFileModuleId: (applicationId: string) => `${applicationId}_files`,
   getLocodeApplicationDetail: (...args: unknown[]) => mocks.getLocodeApplicationDetail(...args),
   getLocodePersonalAppSet: (...args: unknown[]) => mocks.getLocodePersonalAppSet(...args),
@@ -103,13 +113,14 @@ vi.mock('./synced-vfs', () => ({
   },
 }));
 
-function createAuth(topUnit?: string) {
+function createAuth(topUnit?: string, loginName = 'user-1') {
   return {
     state: {
       status: 'authenticated',
       ...(topUnit ? { loginInfo: { topUnit } } : { loginInfo: {} }),
       user: {
         userCode: 'user-1',
+        loginName,
         displayName: '用户一',
       },
     },
@@ -247,8 +258,8 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     vi.unstubAllGlobals();
     document.body.innerHTML = '';
     document.documentElement.className = '';
-    window.localStorage.clear();
-    window.sessionStorage.clear();
+    window.localStorage?.clear?.();
+    window.sessionStorage?.clear?.();
   });
 
   it('reports an external workspace change from realtime WebSocket events without tableDesign polling', async () => {
@@ -273,7 +284,10 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       close() {}
     }
     vi.stubGlobal('WebSocket', FakeWebSocket);
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true })),
+    );
 
     const host = await renderHost(createContext());
     await act(async () => {
@@ -284,14 +298,19 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     });
 
     expect(host.result.previewShellProps.externalWorkspaceChange).toBeUndefined();
+    const statusScope = new URL(instance!.url).searchParams.get('statusScope');
+    expect(statusScope).toBeTruthy();
 
     await act(async () => {
       instance?.onmessage?.({
         data: JSON.stringify({
           type: 'workspace-change',
           applicationId: 'app-1',
+          statusScope,
           source: 'stdio',
           fileTreeUpdatedAt: '2026-06-17T10:00:01.500Z',
+          fileTreeRevision: 'revision-1',
+          changeId: 'change-1',
           reason: 'file-tree-manifest-updated',
           detectedAt: Date.parse('2026-06-17T10:00:01.500Z'),
         }),
@@ -301,8 +320,11 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     expect(host.result.previewShellProps.externalWorkspaceChange).toEqual(
       expect.objectContaining({
         applicationId: 'app-1',
+        statusScope,
         source: 'locode-mcp-realtime',
         fileTreeUpdatedAt: '2026-06-17T10:00:01.500Z',
+        fileTreeRevision: 'revision-1',
+        changeId: 'change-1',
         reason: 'file-tree-manifest-updated',
       }),
     );
@@ -322,6 +344,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
   it('updates Codex MCP status from realtime WebSocket events', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
+    window.history.replaceState(null, '', '/locode2/?id=app-1');
     let instance:
       | {
           url: string;
@@ -346,7 +369,10 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       close() {}
     }
     vi.stubGlobal('WebSocket', FakeWebSocket);
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true })),
+    );
 
     const host = await renderHost(createContext());
     await act(async () => {
@@ -355,7 +381,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await waitForAssertion(() => {
       expect(instance).toBeTruthy();
     });
-    expect(instance?.url).toContain('/api/agent/mcp/status/ws?applicationId=app-1');
+    expect(instance?.url).toContain('/locode2/agents/mcp/status/ws?applicationId=app-1');
     const statusScope = new URL(instance!.url).searchParams.get('statusScope');
     expect(statusScope).toBeTruthy();
 
@@ -406,7 +432,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await host.unmount();
   });
 
-  it('ignores realtime MCP status from another user scope', async () => {
+  it('ignores realtime MCP status from another user scope or application', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
     let instance:
@@ -428,7 +454,10 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       close() {}
     }
     vi.stubGlobal('WebSocket', FakeWebSocket);
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true })),
+    );
 
     const host = await renderHost(createContext());
     await act(async () => {
@@ -437,6 +466,8 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await waitForAssertion(() => {
       expect(instance).toBeTruthy();
     });
+    const statusScope = new URL(instance!.url).searchParams.get('statusScope');
+    expect(statusScope).toBeTruthy();
 
     await act(async () => {
       instance?.onmessage?.({
@@ -459,11 +490,34 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     });
 
     expect(host.result.previewShellProps.codexMcpConnected).toBe(false);
+
+    await act(async () => {
+      instance?.onmessage?.({
+        data: JSON.stringify({
+          type: 'status',
+          status: {
+            applicationId: 'app-2',
+            statusScope,
+            clientId: 'opencode',
+            clientName: 'OpenCode',
+            source: 'stdio',
+            connected: true,
+            active: true,
+            lastSeenAt: '2026-06-17T10:00:00.000Z',
+            lastActivityAt: '2026-06-17T10:00:00.000Z',
+            lastToolName: 'context_get',
+          },
+        }),
+      });
+    });
+
+    expect(host.result.previewShellProps.codexMcpConnected).toBe(false);
     await host.unmount();
   });
 
   it('does not create the realtime WebSocket while the agent API is unavailable', async () => {
     vi.useFakeTimers();
+    window.history.replaceState(null, '', '/locode2/?id=app-1');
     let connectionCount = 0;
     class FakeWebSocket {
       constructor() {
@@ -484,7 +538,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     });
 
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/api/agent/health'),
+      expect.stringContaining('/locode2/agents/health'),
       expect.objectContaining({ method: 'GET', cache: 'no-store' }),
     );
     expect(connectionCount).toBe(0);
@@ -649,7 +703,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
         userGroupRoles: {
           'user-unit': {
             roleCode: 'tenantOwner',
-              roleName: '租户拥有者',
+            roleName: '租户拥有者',
           },
         },
       };
@@ -795,6 +849,40 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await host.unmount();
   });
 
+  it('redirects to the last selected tenant after login when it remains selectable', async () => {
+    window.history.replaceState(null, '', '/?id=app-1');
+    window.localStorage.setItem('locode.lastSelectedTopUnit', 'tenant-2');
+    mocks.auth = createUnauthenticatedAuth();
+    mocks.auth.login.mockResolvedValue(true);
+    mocks.listLocodeUserTenants.mockResolvedValue([
+      { topUnit: 'tenant-1', tenantName: '业务租户一', raw: {} },
+      { topUnit: 'tenant-2', tenantName: '业务租户二', raw: {} },
+    ]);
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.content.props.onSubmit).toBeTypeOf('function');
+    });
+
+    const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+    await act(async () => {
+      await dialogOptions.content.props.onSubmit({
+        username: 'admin',
+        password: '123456',
+        mode: 'password',
+      });
+    });
+
+    expect(mocks.saveLocodePersonalAppSet).toHaveBeenCalledWith(expect.anything(), {
+      topUnit: 'tenant-2',
+    });
+    expect(window.location.search).toBe('?topUnit=tenant-2');
+
+    await host.unmount();
+  });
+
   it('prefers the one-time post-login tenant over stale personal appSet defaults', async () => {
     window.sessionStorage.setItem('locode.postLoginTopUnit', 'tenant-1');
     mocks.getLocodePersonalAppSet.mockResolvedValue({ topUnit: 'appset-unit', raw: {} });
@@ -813,23 +901,87 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await host.unmount();
   });
 
-  it('filters the system tenant from tenant choices and default selection', async () => {
-    mocks.auth = createAuth('system');
+  it('shows the system tenant first for platform admins', async () => {
+    mocks.auth = createAuth('tenant-1', 'admin');
     mocks.getLocodePersonalAppSet.mockResolvedValue({ topUnit: 'system', raw: {} });
     mocks.listLocodeUserTenants.mockResolvedValue([
       { topUnit: 'system', tenantName: '乐扣平台', raw: {} },
       { topUnit: 'tenant-1', tenantName: '业务租户', raw: {} },
     ]);
 
-    const host = await renderHost(createContext('system'));
+    const host = await renderHost(createContext('tenant-1'));
 
     await waitForAssertion(() => {
       expect(host.result.previewShellProps.selectedTopUnit).toBe('tenant-1');
       expect(host.result.previewShellProps.tenantOptions).toEqual([
+        expect.objectContaining({ topUnit: 'system', tenantName: '乐扣平台' }),
         expect.objectContaining({ topUnit: 'tenant-1', tenantName: '业务租户' }),
       ]);
       expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
         topUnit: 'tenant-1',
+        involved: true,
+      });
+    });
+
+    await host.unmount();
+  });
+
+  it('hides the system tenant for non-admin users', async () => {
+    mocks.auth = createAuth('tenant-1', '陶荣');
+    mocks.getLocodePersonalAppSet.mockResolvedValue({ topUnit: 'tenant-1', raw: {} });
+    mocks.listLocodeUserTenants.mockResolvedValue([
+      { topUnit: 'system', tenantName: '乐扣平台', raw: {} },
+      { topUnit: 'tenant-1', tenantName: '业务租户', raw: {} },
+    ]);
+
+    const host = await renderHost(createContext('tenant-1'));
+
+    await waitForAssertion(() => {
+      expect(host.result.previewShellProps.tenantOptions).toEqual([
+        expect.objectContaining({ topUnit: 'tenant-1', tenantName: '业务租户' }),
+      ]);
+    });
+
+    await host.unmount();
+  });
+
+  it('falls back to the first available tenant when saved defaults are not selectable', async () => {
+    mocks.auth = createAuth('missing-login-unit');
+    mocks.getLocodePersonalAppSet.mockResolvedValue({ topUnit: 'missing-appset-unit', raw: {} });
+    mocks.listLocodeUserTenants.mockResolvedValue([
+      { topUnit: 'tenant-1', tenantName: '业务租户一', raw: {} },
+      { topUnit: 'tenant-2', tenantName: '业务租户二', raw: {} },
+    ]);
+
+    const host = await renderHost(createContext('missing-url-unit'));
+
+    await waitForAssertion(() => {
+      expect(host.result.previewShellProps.selectedTopUnit).toBe('tenant-1');
+      expect(host.result.previewShellProps.resolvedTopUnit).toBe('tenant-1');
+      expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
+        topUnit: 'tenant-1',
+        involved: true,
+      });
+    });
+    expect(window.localStorage.getItem('locode.lastSelectedTopUnit:user-1')).toBe('tenant-1');
+
+    await host.unmount();
+  });
+
+  it('restores the last selected tenant when it is still available', async () => {
+    window.localStorage.setItem('locode.lastSelectedTopUnit:user-1', 'tenant-2');
+    mocks.getLocodePersonalAppSet.mockResolvedValue({ topUnit: 'tenant-1', raw: {} });
+    mocks.listLocodeUserTenants.mockResolvedValue([
+      { topUnit: 'tenant-1', tenantName: '业务租户一', raw: {} },
+      { topUnit: 'tenant-2', tenantName: '业务租户二', raw: {} },
+    ]);
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      expect(host.result.previewShellProps.selectedTopUnit).toBe('tenant-2');
+      expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
+        topUnit: 'tenant-2',
         involved: true,
       });
     });
@@ -911,6 +1063,48 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       expect(forgotDialogOptions.content.props.onSendVerifyCode).toBe(mocks.auth.sendVerifyCode);
       expect(forgotDialogOptions.content.props.onSubmit).toBe(mocks.auth.resetPassword);
       expect(forgotDialogOptions.content.props.onReturnToLogin).toBeTypeOf('function');
+    });
+
+    await host.unmount();
+  });
+
+  it('switches to the set-password dialog when login reports an expired password', async () => {
+    mocks.auth = createUnauthenticatedAuth();
+    mocks.auth.login.mockRejectedValue(new Error('密码已过期，请重新设置密码！'));
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.content.props.onSubmit).toBeTypeOf('function');
+    });
+
+    const loginDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+    await act(async () => {
+      await loginDialogOptions.content.props.onSubmit({
+        username: 'zhangsan',
+        password: 'Abc123!@#',
+        mode: 'password',
+      });
+    });
+
+    await waitForAssertion(() => {
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.content.props.initialUsername).toBe('zhangsan');
+      expect(dialogOptions.content.props.noticeMessage).toContain('密码已过期');
+      expect(dialogOptions.content.props.onSuccess).toBeTypeOf('function');
+      expect(dialogOptions.content.props.onReturnToLogin).toBeTypeOf('function');
+    });
+
+    await act(async () => {
+      const setPasswordDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      setPasswordDialogOptions.content.props.onReturnToLogin({ loginName: 'zhangsan' });
+    });
+
+    await waitForAssertion(() => {
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.content.props.initialUsername).toBe('zhangsan');
+      expect(dialogOptions.content.props.onOpenForgotPassword).toBeTypeOf('function');
     });
 
     await host.unmount();
@@ -1033,6 +1227,57 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await waitForAssertion(() => {
       const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
       expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#eaf0f8' }));
+    });
+
+    await host.unmount();
+  });
+});
+
+describe('prioritizeTenantOptions', () => {
+  it('moves the preferred tenant to the front without changing the other order', () => {
+    expect(
+      prioritizeTenantOptions(
+        [
+          { topUnit: 'tenant-1', tenantName: '租户一', raw: {} },
+          { topUnit: 'tenant-2', tenantName: '租户二', raw: {} },
+          { topUnit: 'tenant-3', tenantName: '租户三', raw: {} },
+        ],
+        'tenant-2',
+      ).map((tenant) => tenant.topUnit),
+    ).toEqual(['tenant-2', 'tenant-1', 'tenant-3']);
+  });
+});
+
+describe('selectAvailableTopUnit', () => {
+  it('keeps system as the selected tenant when it is still available', () => {
+    expect(
+      selectAvailableTopUnit(
+        ['system'],
+        [
+          { topUnit: 'tenant-1', tenantName: '业务租户', raw: {} },
+          { topUnit: 'system', tenantName: '乐扣平台', raw: {} },
+        ],
+      ),
+    ).toBe('system');
+  });
+
+  it('restores system for platform admins after it was selected before', async () => {
+    window.localStorage.setItem('locode.lastSelectedTopUnit:user-1', 'system');
+    mocks.auth = createAuth('tenant-1', 'admin');
+    mocks.getLocodePersonalAppSet.mockResolvedValue({ topUnit: 'tenant-1', raw: {} });
+    mocks.listLocodeUserTenants.mockResolvedValue([
+      { topUnit: 'system', tenantName: '乐扣平台', raw: {} },
+      { topUnit: 'tenant-1', tenantName: '业务租户', raw: {} },
+    ]);
+
+    const host = await renderHost(createContext('tenant-1'));
+
+    await waitForAssertion(() => {
+      expect(host.result.previewShellProps.selectedTopUnit).toBe('system');
+      expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
+        topUnit: 'system',
+        involved: true,
+      });
     });
 
     await host.unmount();

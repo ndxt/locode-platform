@@ -1,0 +1,8 @@
+{
+  "name": "locode",
+  "version": "1.1.0",
+  "description": "Locode MCP tools and skills for page, API, flow, database, menu, and mobile development.",
+  "author": {
+    "name": "Locode"
+  }
+}

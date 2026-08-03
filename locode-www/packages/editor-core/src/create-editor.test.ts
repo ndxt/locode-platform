@@ -710,6 +710,26 @@ describe('createEditor', () => {
     await expect(editor.commands.execute('tab.save')).resolves.toEqual({ saved: false });
   });
 
+  it('tab.syncState marks a workbench draft dirty and pins its preview tab', async () => {
+    const tabManager = new TabManager();
+    const editor = createEditor({ tabManager });
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'issues.compose',
+      instanceId: 'new',
+      label: '新建 Issue',
+      preview: true,
+    });
+    const fileId = 'workbench:issues.compose:new';
+
+    await editor.commands.execute('tab.syncState', { fileId, isDirty: true });
+
+    expect(tabManager.getTab(fileId)).toMatchObject({
+      kind: 'workbench',
+      isDirty: true,
+      isPreview: false,
+    });
+  });
+
   it('workbench.openView replaces the active preview workbench tab by default', async () => {
     const initial = createSchema('page-active');
     const vfs = createMemoryVFS(initial);

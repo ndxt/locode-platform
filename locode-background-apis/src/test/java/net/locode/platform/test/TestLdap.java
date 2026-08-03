@@ -12,6 +12,7 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.*;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,7 +35,7 @@ public  class TestLdap {
     private  static void setUserFieldValue(UserInfo userInfo, Map<String, String> userMap) {
         for (Map.Entry<String, String> ent : userMap.entrySet()) {
             String fieldKey = ent.getKey();
-            if (StringUtils.equalsAny(fieldKey,"loginName", "userWord")) continue;
+            if (Strings.CS.equalsAny(fieldKey,"loginName", "userWord")) continue;
             if ("emailId".equals(fieldKey)) {
                 String regEmail = ent.getValue();
                 userInfo.setEmailId(regEmail);
@@ -46,7 +47,7 @@ public  class TestLdap {
                 continue;
             }
             if ("userStatus".equals(fieldKey)) {
-                boolean isDisable = StringUtils.equalsAny(ent.getValue(),
+                boolean isDisable = Strings.CS.equalsAny(ent.getValue(),
                         "F", "false", "514", "546", "66050", "66080", "66082");
                 userInfo.setUserSex(isDisable ? "F" : "T");
                 continue;

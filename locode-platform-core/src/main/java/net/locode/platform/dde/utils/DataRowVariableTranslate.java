@@ -3,7 +3,7 @@ package net.locode.platform.dde.utils;
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.compiler.VariableTranslate;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 /**
  * @author codefan@sina.com
@@ -44,7 +44,7 @@ public class DataRowVariableTranslate
             return this.rowCount;
         }
         if(varName.startsWith(ConstantValue.ROOT_NODE_TAG) ||
-                StringUtils.equalsAny(varName, "topUnit", ConstValueRepo.REQUEST_LOCAL_LANG) ) {
+                Strings.CS.equalsAny(varName, "topUnit", ConstValueRepo.REQUEST_LOCAL_LANG) ) {
             return this.bizModelJSONTransform.fetchRootData(varName.substring(3));
         }
 

@@ -124,11 +124,11 @@ public class TableStruct {
         tableInfo.setTableType(this.tableType);
         if(metadataJson!=null) {
             Object columns = metadataJson.get("columns");
-            if (columns instanceof List) {
-                for (Object col : (List<Object>) columns) {
-                    if (col instanceof Map) {
+            if (columns instanceof List<?> columnList) {
+                for (Object col : columnList) {
+                    if (col instanceof Map<?, ?> columnMap) {
                         MetaColumn column = new MetaColumn();
-                        Map<String, Object> colMap = (Map<String, Object>) col;
+                        Map<String, Object> colMap = (Map<String, Object>) columnMap;
                         column.setColumnName(StringBaseOpt.castObjectToString(colMap.get("columnName")));
                         column.setFieldLabelName(StringBaseOpt.castObjectToString(colMap.get("fieldLabelName")));
                         column.setColumnComment(StringBaseOpt.castObjectToString(colMap.get("columnComment")));
@@ -181,14 +181,13 @@ public class TableStruct {
             columnType = "UNKNOWN";
         }
         StringBuilder sbCreate = new StringBuilder(columnType);
-        //StringUtils.equalsIgnoreCase(str1, str2)
         if ("varchar".equalsIgnoreCase(columnType) || "varchar2".equalsIgnoreCase(columnType)) {
             if (field.getMaxLength() > 0) {
                 sbCreate.append("(").append(field.getMaxLength()).append(")");
             } else {
                 sbCreate.append("(64)");
             }
-        } else if ("number".equalsIgnoreCase(columnType) || "decimal".equalsIgnoreCase(columnType)) {
+        } else if ("number".equalsIgnoreCase(columnType) || "decimal".equalsIgnoreCase(columnType) || "numeric".equalsIgnoreCase(columnType)) {
             if (field.getMaxLength() > 0) {
                 sbCreate.append("(").append(field.getMaxLength());
             } else {

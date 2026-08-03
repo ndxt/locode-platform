@@ -31,6 +31,7 @@ import { commandDescription, commandDisabledReason } from './i18n.js';
 import type { ChatModeOption } from '../protocol.js';
 
 export function Composer({
+  engineLabel,
   prompt,
   chatMode,
   attachments,
@@ -56,6 +57,7 @@ export function Composer({
   onSend,
   onStop,
 }: {
+  engineLabel: string;
   prompt: string;
   chatMode: ChatModeOption;
   attachments: RuntimeAttachment[];
@@ -265,7 +267,11 @@ export function Composer({
             event.preventDefault();
             onAttachFiles(files, 'pasted');
           }}
-          placeholder={running ? t('composer.runningPlaceholder') : t('composer.placeholder')}
+          placeholder={
+            running
+              ? t('composer.runningPlaceholder', { agent: engineLabel })
+              : t('composer.placeholder', { agent: engineLabel })
+          }
         />
         <div className="composer-actions">
           <div className="composer-tools">

@@ -31,3 +31,12 @@
 5. 元数据的配置（包括管理关联关系），与表结构的重构，需要再次确认和联合调试。
 6. IM 即时通讯开发与集成。
 7. 移动端设计与原生壳程序
+
+
+# ElasticSearch 索引的 index.max_result_window 问题
+
+将 /Users/codefan/projects/centit/centit-dde/centit-dde-module/src/main/java/com/centit/dde/controller/TaskLogController.java 中的内容迁移到 locode-platform-core/src/main/java/net/locode/platform/dde/controller/OptLogController.java 类中
+
+继续前面的工作， 注意：
+String topUnit = WebOptUtils.getCurrentTopUnit(request); 这个接口已经弃用，topUnit 参数有前端传入，并通过这个判断接口的权限。
+在代码迁移时接口的url可以重新命名，使得命名更贴切。另外所有的查询接口都添加上权限

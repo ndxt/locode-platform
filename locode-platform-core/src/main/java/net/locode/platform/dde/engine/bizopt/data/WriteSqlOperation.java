@@ -1,6 +1,5 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
-import com.alibaba.fastjson2.JSON;
 import com.centit.support.algorithm.*;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
@@ -16,10 +15,7 @@ import net.locode.platform.dde.engine.bizopt.logic.MapDataOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
-import net.locode.platform.dde.utils.BizModelJSONTransform;
-import net.locode.platform.dde.utils.BizOptUtil;
-import net.locode.platform.dde.utils.DataSetOptUtil;
-import net.locode.platform.dde.utils.OptNodeParamUtil;
+import net.locode.platform.dde.utils.*;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.MetaColumn;
@@ -44,9 +40,11 @@ import java.util.Map;
  */
 @Service("writeSqlOperation")
 public class WriteSqlOperation implements BizOperation {
+    public static final String ALGORITHM_VERSION = "sql-write-v1";
     private static final String WRITER_RESULT_TAG = "__rmdb_writer_result";
     private static final String WRITER_RESULT_MSG_TAG = "__rmdb_writer_result_msg";
     private static final int INT_BATCH_NUM = 1000;
+    private static final int MAX_BATCH_NUM = 10000;
     private static final Logger logger = LoggerFactory.getLogger(WriteSqlOperation.class);
 
     @Autowired
@@ -63,13 +61,15 @@ public class WriteSqlOperation implements BizOperation {
         final MetaTable tableInfo;
         final List<Map<String, Object>> optData;
         final Map<String, String> fieldMap;
+        final DataOptContext dataOptContext;
+        final int batchSize;
         /** true=merge（存在则更新），false=insertIgnore（存在则跳过） */
         final boolean mergeData;
 
         WriteContext(BizModelJSONTransform varTrans, OptNode bizOptNode,
                      DataService databaseInfo, MetaTable tableInfo,
                      List<Map<String, Object>> optData, Map<String, String> fieldMap,
-                     boolean mergeData) {
+                     boolean mergeData, int batchSize, DataOptContext dataOptContext) {
             this.varTrans = varTrans;
             this.bizOptNode = bizOptNode;
             this.databaseInfo = databaseInfo;
@@ -77,10 +77,17 @@ public class WriteSqlOperation implements BizOperation {
             this.optData = optData;
             this.fieldMap = fieldMap;
             this.mergeData = mergeData;
+            this.batchSize = batchSize;
+            this.dataOptContext = dataOptContext;
         }
 
         Connection fetchConnection() throws SQLException {
             return AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
+        }
+
+        WriteContext withData(List<Map<String, Object>> batchData) {
+            return new WriteContext(varTrans, bizOptNode, databaseInfo, tableInfo,
+                batchData, fieldMap, mergeData, batchSize, dataOptContext);
         }
     }
 
@@ -124,12 +131,17 @@ public class WriteSqlOperation implements BizOperation {
      * tableId : "元数据表ID",
      * writeType : "insert | merge | update | insertIgnore",
      * saveAsWhole : "true | false , 整体提交，还是逐条提交",
+     * batchSize : "可选 JDBC batch 大小，默认1000，范围1-10000",
+     * transactionMode : "可选 flow | batch；省略时由 saveAsWhole 推导，flow 为整个流程事务，batch 为每批事务",
+     * errorPolicy : "可选 stop | continue；批次事务 continue 时失败批次回滚并继续，flow + continue 非法",
      * resultTag : "写入结果标记项， saveAsWhole = false 有效",
      * resultMsgTag : "写入结果信息标记项，一般错误时会添加， saveAsWhole = false 有效",
      * data:{
      *    "__type__": "variable",
      *    "value": "变量， 数据集就用这个",
      *}，
+     * 未配置新增批策略参数时，完全保留 saveAsWhole 的既有事务和逐行结果语义；显式策略冲突时失败。
+     * 输入为对象或数组时输出保持同形，自动生成主键回写输入对象；错误消息不携带完整数据行。
      * fieldMap:{
      *    "__type__": "list-as-map",
      *    "value": [
@@ -146,6 +158,8 @@ public class WriteSqlOperation implements BizOperation {
      */
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
+        dataOptContext.setCurrentAlgorithmVersion(ALGORITHM_VERSION);
+        dataOptContext.recordCurrentTruncated(false);
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         // 1. 参数提取和校验
         String tableId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "tableId", null);
@@ -175,21 +189,141 @@ public class WriteSqlOperation implements BizOperation {
         }
         // 2. 构建上下文
         List<Map<String, Object>> optData = DataSetOptUtil.objectToDataList(writeData);
+        int inputCount = optData.size();
+        dataOptContext.recordCurrentInputCount(inputCount);
+        dataOptContext.checkInputRows(inputCount);
+        dataOptContext.checkOutputRows(inputCount);
+        // 写入过程中可能回填主键/逐行结果，无法无复制地提前证明最终字节数。
+        dataOptContext.rejectInPlaceMaxBytes("sqlWrite");
         String writeType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "writeType", "merge");
         boolean saveAsWhole = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "saveAsWhole", false);
+        int batchSize;
+        try {
+            batchSize = resolveBatchSize(
+                OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "batchSize", INT_BATCH_NUM));
+        } catch (ObjectException invalidBatchSize) {
+            return BizOptUtil.createResponseData(0, 1, ObjectException.PARAMETER_NOT_CORRECT,
+                invalidBatchSize.getMessage());
+        }
+        boolean explicitBatchPolicy = hasConfiguredParam(bizOptNode, "transactionMode")
+            || hasConfiguredParam(bizOptNode, "errorPolicy");
+        String transactionMode = normalizePolicy(
+            OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "transactionMode", null));
+        String errorPolicy = normalizePolicy(
+            OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "errorPolicy", null));
+        if (explicitBatchPolicy) {
+            if (transactionMode == null) {
+                transactionMode = saveAsWhole ? "flow" : "batch";
+            }
+            if (errorPolicy == null) {
+                errorPolicy = saveAsWhole ? "stop" : "continue";
+            }
+            if (!"flow".equals(transactionMode) && !"batch".equals(transactionMode)) {
+                return invalidWritePolicy(messageSource, dataOptContext, "transactionMode");
+            }
+            if (!"stop".equals(errorPolicy) && !"continue".equals(errorPolicy)) {
+                return invalidWritePolicy(messageSource, dataOptContext, "errorPolicy");
+            }
+            if ("flow".equals(transactionMode) && "continue".equals(errorPolicy)) {
+                return invalidWritePolicy(messageSource, dataOptContext, "flow + continue");
+            }
+            if (saveAsWhole && "batch".equals(transactionMode)) {
+                return invalidWritePolicy(messageSource, dataOptContext,
+                    "saveAsWhole=true 与 transactionMode=batch");
+            }
+        }
         WriteContext ctx = new WriteContext(varTrans, bizOptNode, databaseInfo,
-                tableInfo, optData, fieldMap, "merge".equals(writeType));
+                tableInfo, optData, fieldMap, "merge".equals(writeType), batchSize, dataOptContext);
         // 3. 按写入类型和提交策略分发
         int dataSize = DataSetOptUtil.fetchDataSize(optData);
-        WriteResult result = switch (writeType) {
-            case "insert" -> saveAsWhole ? batchInsert(ctx) : insertOneByOne(ctx);
-            case "update" -> saveAsWhole ? batchUpdate(ctx) : updateOneByOne(ctx);
-            default -> // merge ｜ insertIgnore
-                    saveAsWhole ? batchMerge(ctx) : mergeOneByOne(ctx);
+        long nodeTimeout = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "timeOut", -1);
+        long resourceTimeout = com.centit.support.algorithm.NumberBaseOpt.castObjectToLong(
+            databaseInfo.getExtProp("timeout"), -1L);
+        try (DdeJdbcTimeouts.NetworkTimeoutScope ignored =
+                 DdeJdbcTimeouts.applyNetworkTimeout(databaseInfo, dataOptContext,
+                     dataOptContext.effectiveTimeoutMillis(nodeTimeout, resourceTimeout))) {
+            WriteResult result;
+            if (explicitBatchPolicy) {
+                result = "flow".equals(transactionMode)
+                    ? runWholeBatch(ctx, writeType)
+                    : runCommittedBatches(ctx, writeType, "continue".equals(errorPolicy));
+            } else {
+                result = switch (writeType) {
+                    case "insert" -> saveAsWhole ? batchInsert(ctx) : insertOneByOne(ctx);
+                    case "update" -> saveAsWhole ? batchUpdate(ctx) : updateOneByOne(ctx);
+                    default -> // merge ｜ insertIgnore
+                            saveAsWhole ? batchMerge(ctx) : mergeOneByOne(ctx);
+                };
+            }
+            // 4. 统一写回结果；不在逐行循环中发布。
+            dataOptContext.checkExecutionAllowed();
+            // 保持节点数据集与 data 输入的顶层形态一致；optData 中的 Map 仍是原记录引用。
+            bizModel.putDataSet(bizOptNode.getId(), writeData);
+            return result.toResponse(dataSize);
+        }
+    }
+
+    private static boolean hasConfiguredParam(OptNode node, String name) {
+        return node.getCallParams() != null && node.getCallParams().containsKey(name);
+    }
+
+    static int resolveBatchSize(int batchSize) {
+        if (batchSize < 1 || batchSize > MAX_BATCH_NUM) {
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                "batchSize 必须在 1-" + MAX_BATCH_NUM + " 范围内");
+        }
+        return batchSize;
+    }
+
+    private static String normalizePolicy(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static ResponseData invalidWritePolicy(MessageSource messageSource,
+                                                   DataOptContext context, String parameter) {
+        return ResponseData.makeErrorMessage(ObjectException.PARAMETER_NOT_CORRECT,
+            messageSource.getMessage("dde.614.parameter_not_correct",
+                new Object[]{parameter}, context.getLocale()));
+    }
+
+    private static WriteResult runWholeBatch(WriteContext context, String writeType) throws SQLException {
+        return switch (writeType) {
+            case "insert" -> batchInsert(context);
+            case "update" -> batchUpdate(context);
+            default -> batchMerge(context);
         };
-        // 4. 统一写回结果
-        bizModel.putDataSet(bizOptNode.getId(), optData);
-        return result.toResponse(dataSize);
+    }
+
+    private static WriteResult runCommittedBatches(WriteContext context, String writeType,
+                                                   boolean continueOnError) throws SQLException {
+        int savedCount = 0;
+        StringBuilder errors = new StringBuilder();
+        for (int start = 0; start < context.optData.size(); start += context.batchSize) {
+            int end = Math.min(context.optData.size(), start + context.batchSize);
+            WriteContext batchContext = context.withData(context.optData.subList(start, end));
+            Connection connection = batchContext.fetchConnection();
+            try {
+                WriteResult result = runWholeBatch(batchContext, writeType);
+                connection.commit();
+                savedCount += result.savedCount;
+            } catch (SQLException exception) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackException) {
+                    exception.addSuppressed(rollbackException);
+                }
+                if (!continueOnError) {
+                    throw exception;
+                }
+                errors.append("sqlWrite batch failed: rows ")
+                    .append(start).append('-').append(end - 1).append("\n");
+            }
+        }
+        return errors.isEmpty() ? WriteResult.success(savedCount)
+            : WriteResult.partial(savedCount, errors.toString());
     }
 
     // ======================== 数据类型转换 ========================
@@ -198,40 +332,25 @@ public class WriteSqlOperation implements BizOperation {
             Object fieldValue = object.get(col.getPropertyName());
             if (fieldValue != null) {
                 switch (col.getFieldType()) {
-                    case FieldType.DATE:
-                    case FieldType.DATETIME:
+                    case FieldType.DATE, FieldType.DATETIME ->
                         object.put(col.getPropertyName(), DatetimeOpt.castObjectToDate(fieldValue));
-                        break;
-                    case FieldType.TIMESTAMP:
+                    case FieldType.TIMESTAMP ->
                         object.put(col.getPropertyName(), DatetimeOpt.castObjectToSqlTimestamp(fieldValue));
-                        break;
-                    case FieldType.INTEGER:
-                    case FieldType.LONG:
+                    case FieldType.INTEGER, FieldType.LONG ->
                         object.put(col.getPropertyName(), NumberBaseOpt.castObjectToLong(fieldValue));
-                        break;
-                    case FieldType.MONEY:
+                    case FieldType.MONEY ->
                         object.put(col.getPropertyName(), NumberBaseOpt.castObjectToBigDecimal(fieldValue));
-                        break;
-                    case FieldType.FLOAT:
-                    case FieldType.DOUBLE:
-                    case FieldType.NUMBER:
+                    case FieldType.FLOAT, FieldType.DOUBLE, FieldType.NUMBER ->
                         object.put(col.getPropertyName(), NumberBaseOpt.castObjectToNumber(fieldValue));
-                        break;
-                    case FieldType.STRING:
-                    case FieldType.TEXT:
+                    case FieldType.STRING, FieldType.TEXT ->
                         object.put(col.getPropertyName(), StringBaseOpt.castObjectToString(fieldValue));
-                        break;
-                    case FieldType.BOOLEAN:
+                    case FieldType.BOOLEAN ->
                         object.put(col.getPropertyName(),
                                 BooleanBaseOpt.castObjectToBoolean(fieldValue, false) ?
                                         BooleanBaseOpt.ONE_CHAR_TRUE : BooleanBaseOpt.ONE_CHAR_FALSE);
-                        break;
-                    case FieldType.BYTE_ARRAY:
-                    case FieldType.FILE:
+                    case FieldType.BYTE_ARRAY, FieldType.FILE ->
                         object.put(col.getPropertyName(), ByteBaseOpt.castObjectToBytes(fieldValue));
-                        break;
-                    default:
-                        break;
+                    default -> { }
                 }
             }
         }
@@ -243,6 +362,20 @@ public class WriteSqlOperation implements BizOperation {
             Map<String, Object> object, int rowIndex, int rowCount) {
         return prepareObjectForSave(ctx.tableInfo,
                 MapDataOperation.mapDataRow(ctx.varTrans, object, rowIndex, rowCount, ctx.fieldMap.entrySet()));
+    }
+
+    private static PreparedStatement prepareStatement(WriteContext ctx, Connection conn,
+                                                       String sql) throws SQLException {
+        PreparedStatement statement = conn.prepareStatement(sql);
+        DdeJdbcTimeouts.apply(statement, ctx.dataOptContext);
+        return statement;
+    }
+
+    private static PreparedStatement prepareGeneratedStatement(WriteContext ctx, Connection conn,
+                                                                String sql) throws SQLException {
+        PreparedStatement statement = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
+        DdeJdbcTimeouts.apply(statement, ctx.dataOptContext);
+        return statement;
     }
 
     // ======================== 批量操作辅助方法 ========================
@@ -259,25 +392,33 @@ public class WriteSqlOperation implements BizOperation {
 
     /** 检查数据行在数据库中是否已存在 */
     private static boolean checkRowExists(PreparedStatement checkStmt,
-            LeftRightPair<String, List<String>> checkSqlPair, Map<String, Object> objectForSave) {
+            LeftRightPair<String, List<String>> checkSqlPair, Map<String, Object> objectForSave)
+            throws SQLException {
         try {
             DatabaseAccess.setQueryStmtParameters(checkStmt, checkSqlPair.getRight(), objectForSave);
             try (ResultSet rs = checkStmt.executeQuery()) {
                 Object obj = DatabaseAccess.fetchScalarObject(DatabaseAccess.fetchResultSetToObjectsList(rs));
                 return obj != null && NumberBaseOpt.castObjectToInteger(obj, 0) > 0;
             }
-        } catch (IOException | SQLException e) {
-            logger.error("checkRowExists error:{}", e.getMessage(), e);
-            return false;
+        } catch (IOException e) {
+            throw new SQLException("merge existence check failed", e);
         }
     }
 
     private static void fetchObjectsId(List<Map<String, Object>> objects, ResultSet rs, MetaColumn column) throws SQLException {
-        if (rs == null) return;
+        if (rs == null) {
+            throw new SQLException("generated keys result is unavailable");
+        }
         int i = 0, l = objects.size();
-        while (rs.next() && i < l) {
+        while (rs.next()) {
+            if (i >= l) {
+                throw new SQLException("generated keys count exceeds batch rows");
+            }
             objects.get(i).put(column.getPropertyName(), rs.getObject(1));
             i++;
+        }
+        if (i != l) {
+            throw new SQLException("generated keys count does not match batch rows");
         }
     }
 
@@ -311,13 +452,14 @@ public class WriteSqlOperation implements BizOperation {
         int rowIndex = 0;
         int rowCount = ctx.optData.size();
         QueryLogUtils.printSql(logger, sqlPair.getLeft(), sqlPair.getRight());
-        List<Map<String, Object>> savedObjects = new ArrayList<>(INT_BATCH_NUM);
-        List<Map<String, Object>> batchErrorObjects = new ArrayList<>(INT_BATCH_NUM);
+        List<Map<String, Object>> savedObjects = new ArrayList<>(ctx.batchSize);
+        List<Map<String, Object>> batchErrorObjects = new ArrayList<>(ctx.batchSize);
         Map<String, Object> currentOptData = null;
         try (PreparedStatement stmt = hasGenKeys
-                ? conn.prepareStatement(sqlPair.getLeft(), Statement.RETURN_GENERATED_KEYS)
-                : conn.prepareStatement(sqlPair.getLeft())) {
+                ? prepareGeneratedStatement(ctx, conn, sqlPair.getLeft())
+                : prepareStatement(ctx, conn, sqlPair.getLeft())) {
             for (Map<String, Object> object : ctx.optData) {
+                ctx.dataOptContext.checkExecutionAllowed();
                 Map<String, Object> row = prepareRow(ctx, object, rowIndex, rowCount);
                 currentOptData = row;
                 savedObjects.add(object);
@@ -325,7 +467,7 @@ public class WriteSqlOperation implements BizOperation {
                 DatabaseAccess.setQueryStmtParameters(stmt, sqlPair.getRight(), row);
                 rowIndex++;
                 stmt.addBatch();
-                if (rowIndex % INT_BATCH_NUM == 0) {
+                if (rowIndex % ctx.batchSize == 0) {
                     try {
                         executeBatchAndFetchIds(stmt, savedObjects, genKeyCol);
                     } catch (SQLException e) {
@@ -337,7 +479,7 @@ public class WriteSqlOperation implements BizOperation {
                     stmt.clearBatch();
                 }
             }
-            if (rowIndex % INT_BATCH_NUM > 0) {
+            if (rowIndex % ctx.batchSize > 0) {
                 try {
                     executeBatchAndFetchIds(stmt, savedObjects, genKeyCol);
                 } catch (SQLException e) {
@@ -346,7 +488,7 @@ public class WriteSqlOperation implements BizOperation {
                 }
             }
         } catch (SQLException e) {
-            throw DatabaseAccess.createAccessExceptionWithData(sqlPair.getLeft(), e, currentOptData);
+            throw DatabaseAccess.createAccessExceptionWithData(sqlPair.getLeft(), e, (Object) null);
         }
         return WriteResult.success(rowIndex);
     }
@@ -360,23 +502,24 @@ public class WriteSqlOperation implements BizOperation {
         int rowCount = ctx.optData.size();
         int rowIndex = 0;
         Map<String, Object> currentOptData = null;
-        try (PreparedStatement updateStmt = conn.prepareStatement(updateSqlPair.getLeft())) {
+        try (PreparedStatement updateStmt = prepareStatement(ctx, conn, updateSqlPair.getLeft())) {
             for (Map<String, Object> object : ctx.optData) {
+                ctx.dataOptContext.checkExecutionAllowed();
                 currentOptData = prepareRow(ctx, object, rowIndex, rowCount);
                 DatabaseAccess.setQueryStmtParameters(updateStmt, updateSqlPair.getRight(), currentOptData);
                 rowIndex++;
                 updateStmt.addBatch();
-                if (rowIndex % INT_BATCH_NUM == 0) {
+                if (rowIndex % ctx.batchSize == 0) {
                     updateStmt.executeBatch();
                     updateStmt.clearBatch();
                 }
             }
-            if (rowIndex % INT_BATCH_NUM > 0) {
+            if (rowIndex % ctx.batchSize > 0) {
                 updateStmt.executeBatch();
                 updateStmt.clearBatch();
             }
         } catch (SQLException e) {
-            throw DatabaseAccess.createAccessExceptionWithData(updateSqlPair.getLeft(), e, currentOptData);
+            throw DatabaseAccess.createAccessExceptionWithData(updateSqlPair.getLeft(), e, (Object) null);
         }
         return WriteResult.success(rowIndex);
     }
@@ -395,17 +538,18 @@ public class WriteSqlOperation implements BizOperation {
         MetaColumn genKeyCol = ctx.tableInfo.fetchGeneratedKey();
         boolean needFetchId = ctx.tableInfo.hasGeneratedKeys() && genKeyCol != null;
         int rowCount = ctx.optData.size();
-        try (PreparedStatement checkStmt = conn.prepareStatement(checkSqlPair.getLeft());
+        try (PreparedStatement checkStmt = prepareStatement(ctx, conn, checkSqlPair.getLeft());
              PreparedStatement insertStmt = needFetchId
-                     ? conn.prepareStatement(insertSqlPair.getLeft(), Statement.RETURN_GENERATED_KEYS)
-                     : conn.prepareStatement(insertSqlPair.getLeft());
-             PreparedStatement updateStmt = conn.prepareStatement(updateSqlPair.getLeft())) {
+                     ? prepareGeneratedStatement(ctx, conn, insertSqlPair.getLeft())
+                     : prepareStatement(ctx, conn, insertSqlPair.getLeft());
+             PreparedStatement updateStmt = prepareStatement(ctx, conn, updateSqlPair.getLeft())) {
             int insertCount = 0, updateCount = 0;
-            List<Map<String, Object>> savedObjects = new ArrayList<>(INT_BATCH_NUM);
-            List<Map<String, Object>> insertBatchObjects = new ArrayList<>(INT_BATCH_NUM);
-            List<Map<String, Object>> updateBatchObjects = new ArrayList<>(INT_BATCH_NUM);
+            List<Map<String, Object>> savedObjects = new ArrayList<>(ctx.batchSize);
+            List<Map<String, Object>> insertBatchObjects = new ArrayList<>(ctx.batchSize);
+            List<Map<String, Object>> updateBatchObjects = new ArrayList<>(ctx.batchSize);
             Map<String, Object> currentOptData = null;
             for (int rowIndex = 0; rowIndex < rowCount; rowIndex++) {
+                ctx.dataOptContext.checkExecutionAllowed();
                 Map<String, Object> object = ctx.optData.get(rowIndex);
                 Map<String, Object> objectForSave = prepareRow(ctx, object, rowIndex, rowCount);
                 currentOptData = objectForSave;
@@ -416,12 +560,12 @@ public class WriteSqlOperation implements BizOperation {
                         updateBatchObjects.add(objectForSave);
                         updateCount++;
                         updateStmt.addBatch();
-                        if (updateCount % INT_BATCH_NUM == 0) {
+                        if (updateCount % ctx.batchSize == 0) {
                             try {
                                 updateStmt.executeBatch();
                             } catch (SQLException e) {
                                 locateFailingObject(e, updateBatchObjects);
-                                throw DatabaseAccess.createAccessExceptionWithData(updateSqlPair.getLeft(), e, currentOptData);
+                                throw DatabaseAccess.createAccessExceptionWithData(updateSqlPair.getLeft(), e, (Object) null);
                             }
                             updateBatchObjects.clear();
                             updateStmt.clearBatch();
@@ -435,12 +579,12 @@ public class WriteSqlOperation implements BizOperation {
                     }
                     insertCount++;
                     insertStmt.addBatch();
-                    if (insertCount % INT_BATCH_NUM == 0) {
+                    if (insertCount % ctx.batchSize == 0) {
                         try {
                             insertStmt.executeBatch();
                         } catch (SQLException e) {
                             locateFailingObject(e, insertBatchObjects);
-                            throw DatabaseAccess.createAccessExceptionWithData(insertSqlPair.getLeft(), e, currentOptData);
+                            throw DatabaseAccess.createAccessExceptionWithData(insertSqlPair.getLeft(), e, (Object) null);
                         }
                         if (needFetchId) {
                             try (ResultSet idRs = insertStmt.getGeneratedKeys()) {
@@ -454,21 +598,21 @@ public class WriteSqlOperation implements BizOperation {
                 }
             }
             // 处理残余批次
-            if (updateCount % INT_BATCH_NUM > 0) {
+            if (updateCount % ctx.batchSize > 0) {
                 try {
                     updateStmt.executeBatch();
                 } catch (SQLException e) {
                     locateFailingObject(e, updateBatchObjects);
-                    throw DatabaseAccess.createAccessExceptionWithData(updateSqlPair.getLeft(), e, currentOptData);
+                    throw DatabaseAccess.createAccessExceptionWithData(updateSqlPair.getLeft(), e, (Object) null);
                 }
                 updateStmt.clearBatch();
             }
-            if (insertCount % INT_BATCH_NUM > 0) {
+            if (insertCount % ctx.batchSize > 0) {
                 try {
                     insertStmt.executeBatch();
                 } catch (SQLException e) {
                     locateFailingObject(e, insertBatchObjects);
-                    throw DatabaseAccess.createAccessExceptionWithData(insertSqlPair.getLeft(), e, currentOptData);
+                    throw DatabaseAccess.createAccessExceptionWithData(insertSqlPair.getLeft(), e, (Object) null);
                 }
                 if (needFetchId) {
                     try (ResultSet idRs = insertStmt.getGeneratedKeys()) {
@@ -492,7 +636,9 @@ public class WriteSqlOperation implements BizOperation {
         Connection conn = ctx.fetchConnection();
         StringBuilder operateMessage = new StringBuilder();
         int savedCount = 0;
+        int rowIndex = 0;
         for (Map<String, Object> object : ctx.optData) {
+            ctx.dataOptContext.checkExecutionAllowed();
             try {
                 rowWriter.write(conn, object);
                 conn.commit();
@@ -503,8 +649,9 @@ public class WriteSqlOperation implements BizOperation {
                 object.put(resultTag, "F");
                 object.put(resultMsgTag, e.getMessage());
                 operateMessage.append(e.getMessage()).append("\r\n")
-                        .append(JSON.toJSONString(object)).append("\r\n");
+                        .append("row=").append(rowIndex).append("\r\n");
             }
+            rowIndex++;
         }
         return WriteResult.partial(savedCount, !operateMessage.isEmpty() ? operateMessage.toString() : null);
     }
@@ -514,7 +661,7 @@ public class WriteSqlOperation implements BizOperation {
         String insertSql = GeneralJsonObjectDao.buildInsertSql(ctx.tableInfo, ctx.fieldMap.keySet());
         LeftRightPair<String, List<String>> sqlPair = QueryUtils.transNamedParamSqlToParamSql(insertSql);
         return executeOneByOne(ctx, (conn, object) ->
-                insertSingleRow(ctx.varTrans, conn, ctx.tableInfo, ctx.fieldMap, object, sqlPair));
+                insertSingleRow(ctx, conn, object, sqlPair));
     }
 
     /** 逐条更新 */
@@ -525,7 +672,7 @@ public class WriteSqlOperation implements BizOperation {
         return executeOneByOne(ctx, (conn, object) -> {
             Map<String, Object> objectForSave = prepareObjectForSave(ctx.tableInfo,
                     MapDataOperation.mapDataRow(ctx.varTrans, object, 0, 1, ctx.fieldMap.entrySet()));
-            try (PreparedStatement updateStmt = conn.prepareStatement(updateSqlPair.getLeft())) {
+            try (PreparedStatement updateStmt = prepareStatement(ctx, conn, updateSqlPair.getLeft())) {
                 DatabaseAccess.setQueryStmtParameters(updateStmt, updateSqlPair.getRight(), objectForSave);
                 updateStmt.executeUpdate();
             }
@@ -543,22 +690,21 @@ public class WriteSqlOperation implements BizOperation {
                 + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(ctx.tableInfo, null);
         LeftRightPair<String, List<String>> updateSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
         return executeOneByOne(ctx, (conn, object) ->
-                mergeSingleRow(ctx.varTrans, conn, ctx.tableInfo, ctx.fieldMap, object,
+                mergeSingleRow(ctx, conn, object,
                         ctx.mergeData, checkSqlPair, insertSqlPair, updateSqlPair));
     }
 
     // ======================== 单行写入操作 ========================
     /** 插入单行数据，如有自增主键则回填 */
-    private static void insertSingleRow(BizModelJSONTransform varTrans, Connection conn,
-            MetaTable tableInfo, Map<String, String> fieldMap,
+    private static void insertSingleRow(WriteContext ctx, Connection conn,
             Map<String, Object> object,
             LeftRightPair<String, List<String>> sqlPair) throws SQLException {
         Map<String, Object> objectForSave =
-                prepareObjectForSave(tableInfo,
-                        MapDataOperation.mapDataRow(varTrans, object, 0, 1, fieldMap.entrySet()));
-        if (tableInfo.hasGeneratedKeys()) {
-            MetaColumn column = tableInfo.fetchGeneratedKey();
-            try (PreparedStatement stmt = conn.prepareStatement(sqlPair.getLeft(), Statement.RETURN_GENERATED_KEYS)) {
+                prepareObjectForSave(ctx.tableInfo,
+                        MapDataOperation.mapDataRow(ctx.varTrans, object, 0, 1, ctx.fieldMap.entrySet()));
+        if (ctx.tableInfo.hasGeneratedKeys()) {
+            MetaColumn column = ctx.tableInfo.fetchGeneratedKey();
+            try (PreparedStatement stmt = prepareGeneratedStatement(ctx, conn, sqlPair.getLeft())) {
                 DatabaseAccess.setQueryStmtParameters(stmt, sqlPair.getRight(), objectForSave);
                 stmt.executeUpdate();
                 try (ResultSet rs = stmt.getGeneratedKeys()) {
@@ -568,7 +714,7 @@ public class WriteSqlOperation implements BizOperation {
                 }
             }
         } else {
-            try (PreparedStatement stmt = conn.prepareStatement(sqlPair.getLeft())) {
+            try (PreparedStatement stmt = prepareStatement(ctx, conn, sqlPair.getLeft())) {
                 DatabaseAccess.setQueryStmtParameters(stmt, sqlPair.getRight(), objectForSave);
                 stmt.executeUpdate();
             }
@@ -576,16 +722,15 @@ public class WriteSqlOperation implements BizOperation {
     }
 
     /** 合并单行数据（存在则更新/跳过，不存在则插入） */
-    private static void mergeSingleRow(BizModelJSONTransform varTrans, Connection conn,
-            MetaTable tableInfo, Map<String, String> fieldMap,
+    private static void mergeSingleRow(WriteContext ctx, Connection conn,
             Map<String, Object> object, boolean mergeData,
             LeftRightPair<String, List<String>> checkSqlPair,
             LeftRightPair<String, List<String>> insertSqlPair,
             LeftRightPair<String, List<String>> updateSqlPair) throws SQLException {
         Map<String, Object> objectForSave =
-                prepareObjectForSave(tableInfo,
-                        MapDataOperation.mapDataRow(varTrans, object, 0, 1, fieldMap.entrySet()));
-        try (PreparedStatement checkStmt = conn.prepareStatement(checkSqlPair.getLeft())) {
+                prepareObjectForSave(ctx.tableInfo,
+                        MapDataOperation.mapDataRow(ctx.varTrans, object, 0, 1, ctx.fieldMap.entrySet()));
+        try (PreparedStatement checkStmt = prepareStatement(ctx, conn, checkSqlPair.getLeft())) {
             DatabaseAccess.setQueryStmtParameters(checkStmt, checkSqlPair.getRight(), objectForSave);
             boolean exists = false;
             try (ResultSet rs = checkStmt.executeQuery()) {
@@ -594,21 +739,20 @@ public class WriteSqlOperation implements BizOperation {
                     exists = NumberBaseOpt.castObjectToInteger(obj, 0) > 0;
                 }
             } catch (IOException e) {
-                logger.error("mergeSingleRow error:{}", e.getMessage(), e);
+                throw new SQLException("merge existence check failed", e);
             }
             if (exists) {
                 if (mergeData) {
-                    try (PreparedStatement updateStmt = conn.prepareStatement(updateSqlPair.getLeft())) {
+                    try (PreparedStatement updateStmt = prepareStatement(ctx, conn, updateSqlPair.getLeft())) {
                         DatabaseAccess.setQueryStmtParameters(updateStmt, updateSqlPair.getRight(), objectForSave);
                         updateStmt.executeUpdate();
                     }
                 }
             } else {
-                MetaColumn column = tableInfo.fetchGeneratedKey();
-                boolean needFetchId = tableInfo.hasGeneratedKeys() && column != null;
+                MetaColumn column = ctx.tableInfo.fetchGeneratedKey();
+                boolean needFetchId = ctx.tableInfo.hasGeneratedKeys() && column != null;
                 if (needFetchId) {
-                    try (PreparedStatement insertStmt = conn.prepareStatement(
-                            insertSqlPair.getLeft(), Statement.RETURN_GENERATED_KEYS)) {
+                    try (PreparedStatement insertStmt = prepareGeneratedStatement(ctx, conn, insertSqlPair.getLeft())) {
                         DatabaseAccess.setQueryStmtParameters(insertStmt, insertSqlPair.getRight(), objectForSave);
                         insertStmt.executeUpdate();
                         try (ResultSet idRs = insertStmt.getGeneratedKeys()) {
@@ -618,7 +762,7 @@ public class WriteSqlOperation implements BizOperation {
                         }
                     }
                 } else {
-                    try (PreparedStatement insertStmt = conn.prepareStatement(insertSqlPair.getLeft())) {
+                    try (PreparedStatement insertStmt = prepareStatement(ctx, conn, insertSqlPair.getLeft())) {
                         DatabaseAccess.setQueryStmtParameters(insertStmt, insertSqlPair.getRight(), objectForSave);
                         insertStmt.executeUpdate();
                     }

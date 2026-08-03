@@ -48,6 +48,50 @@ describe('database document helpers', () => {
     expect(document.nodes.map((node) => node.id)).toEqual(['table-a']);
   });
 
+  it('preserves metadata relation payload when normalizing relation edges', () => {
+    const document = normalizeDatabaseDocument({
+      id: 'db-relation',
+      name: 'relation db',
+      nodes: [
+        {
+          id: 'table-parent',
+          type: 'table',
+          position: { x: 0, y: 0 },
+          data: { tableName: 'PARENT', columns: [] },
+        },
+        {
+          id: 'table-child',
+          type: 'table',
+          position: { x: 320, y: 0 },
+          data: { tableName: 'CHILD', columns: [] },
+        },
+      ],
+      edges: [
+        {
+          id: 'edge-parent-child',
+          type: 'relation',
+          source: 'table-parent',
+          target: 'table-child',
+          data: {
+            relationType: '1:N',
+            metadataRelationId: 'rel-1',
+            relationName: 'fk_child_parent',
+            relationComment: 'child belongs to parent',
+            relationDetail: { id: 'parent_id' },
+          },
+        },
+      ],
+    });
+
+    expect(document.edges[0]?.data).toEqual({
+      relationType: '1:N',
+      metadataRelationId: 'rel-1',
+      relationName: 'fk_child_parent',
+      relationComment: 'child belongs to parent',
+      relationDetail: { id: 'parent_id' },
+    });
+  });
+
   it('creates blank database documents without demo groups or tables', () => {
     const document = createBlankDatabaseDocument('测试 MySQL', 'mysql');
 

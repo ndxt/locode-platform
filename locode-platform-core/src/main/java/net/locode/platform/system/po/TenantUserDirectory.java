@@ -35,7 +35,7 @@ public class TenantUserDirectory {
     private String topUnit;
 
     @Column(name = "directory_type")
-    @Schema(title = "目录类型", description = "目录类型， 目前仅支持 LDAP")
+    @Schema(title = "目录类型", description = "目录类型：LDAP / CAS / OIDC / SAML2。CAS/OIDC/SAML2 为企业单点登录，协议配置见 extProps")
     private String directoryType;
 
     @Column(name = "can_login")
@@ -55,29 +55,8 @@ public class TenantUserDirectory {
     private String userPwd;
 
     /**
-     * LDAP 扩展参数
-     * {
-     *      userSearchBase : "CN=Users,DC=centit,DC=com",
-     *      userSearchFilter : "(&(objectCategory=person)(objectClass=user))",
-     *      unitSearchBase : "CN=Users,DC=centit,DC=com",
-     *      unitSearchFilter : "(objectCategory=group)",
-     *      userUnitField : "memberOf",
-     *      userFieldMap : {
-     *          userName : "displayName",
-     *          userWord : "distinguishedName",
-     *          loginName : "sAMAccountName",
-     *          emailId : "mail",
-     *          phoneNumber : "mobilePhone",
-     *          userDesc : "description",
-     *          userStatus : "userAccountControl"
-     *      },
-     *      unitFieldMap : {
-     *          unitWord : "distinguishedName",
-     *          unitName : "description",
-     *          unitDesc : "name",
-     *      },
-     *      userURIFormat : "{loginName}@centit.com"
-     * }
+     * 按 directoryType 解释的协议扩展参数。字段、默认值和完整示例见：
+     * document/authenticate/tenant-user-directory-ext-props.md
      */
     @Column(name = "EXT_PROPS")
     @Schema(title = "扩展参数", description = "json 扩展参数")

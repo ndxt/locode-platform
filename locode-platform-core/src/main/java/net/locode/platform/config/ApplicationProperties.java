@@ -217,12 +217,11 @@ public class ApplicationProperties {
         private boolean enabled = true;
         private Set<String> excludePaths = Set.of(
                 "/sys/auth/login",
-                "/sys/auth/autoLogin",
-                "/sys/auth/logout",
                 "/sys/auth/checkCaptcha",
                 "/sys/auth/sendVerifyCode",
                 "/sys/auth/beginSlide",
-                "/sys/third/"
+                "/sys/auth/usbkey/challenge", // USBKey 公开挑战接口
+                "/sys/auth/usbkey/login"      // USBKey 公开登录接口
         );
     }
 
@@ -232,6 +231,8 @@ public class ApplicationProperties {
         private int defaultLimit = 100;     // 每分钟默认请求限制
         private int loginLimit = 10;        // 登录接口每分钟限制
         private int smsLimit = 1;           // 短信接口每分钟限制
+        /** 只有在可信反向代理已清洗转发头时才允许使用 X-Forwarded-For。 */
+        private boolean trustForwardedHeaders = false;
     }
 
 }

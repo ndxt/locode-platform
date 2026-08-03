@@ -1,0 +1,13 @@
+{
+  "logLevel": "0",
+  "loginPage": "",
+  "i18n": "zh_CN",
+  "useCss": false,
+  "cssCode": "",
+  "useJs": false,
+  "jsCode": "",
+  "useRoute": false,
+  "routeCode": "",
+  "applicationId": "locode",
+  "publicApiDoc" : true
+}

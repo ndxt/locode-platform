@@ -7,6 +7,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.util.Date;
 import java.util.concurrent.ConcurrentHashMap;
@@ -40,7 +41,7 @@ public final class ResourceLock {
                 // 没有锁，直接获取
                 return newLock;
             }
-            if (StringUtils.equals(lockUser, lockInfo.getUserCode())) {
+            if (Strings.CS.equals(lockUser, lockInfo.getUserCode())) {
                 // 同一用户，更新时间
                 lockInfo.setLockedTime(currentTime);
                 return lockInfo;
@@ -55,7 +56,7 @@ public final class ResourceLock {
         });
 
         // 如果锁被其他用户持有，抛出异常
-        if (existingLock != newLock && !StringUtils.equals(lockUser, existingLock.getUserCode())) {
+        if (existingLock != newLock && !Strings.CS.equals(lockUser, existingLock.getUserCode())) {
             String userName = CodeRepositoryUtil.getUserName(topUnit, existingLock.getUserCode());
             if(StringUtils.isBlank(userName)){
                 userName = existingLock.getUserCode();
@@ -79,7 +80,7 @@ public final class ResourceLock {
         if(lockInfo==null)
             return true;
 
-        if(StringUtils.equals(lockUser, lockInfo.getUserCode())){
+        if(Strings.CS.equals(lockUser, lockInfo.getUserCode())){
             resourceLockMap.remove(resourceId);
             return true;
         }

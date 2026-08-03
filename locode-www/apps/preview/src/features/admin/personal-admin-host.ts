@@ -21,6 +21,8 @@ import {
   type AdminListCommandParams,
   type AdminListCommandResult,
 } from './locode-admin-utils';
+import { LOCODE_ADMIN_TENANT_COMMAND_IDS } from './tenant-admin-host';
+import { LOCODE_ADMIN_USER_COMMAND_IDS } from './user-admin-host';
 
 export const LOCODE_ADMIN_PERSONAL_COMMAND_IDS = {
   getProfile: 'locode.admin.personal.getProfile',
@@ -32,9 +34,12 @@ export const LOCODE_ADMIN_PERSONAL_COMMAND_IDS = {
   changeEmail: 'locode.admin.personal.changeEmail',
   changeLoginName: 'locode.admin.personal.changeLoginName',
   changePassword: 'locode.admin.personal.changePassword',
+  blankOutAccount: 'locode.admin.personal.blankOutAccount',
   loginInfos: 'locode.admin.personal.loginInfos',
   cancelAutoLogin: 'locode.admin.personal.cancelAutoLogin',
   deleteLoginInfo: 'locode.admin.personal.deleteLoginInfo',
+  canCreateTenant: 'locode.admin.personal.canCreateTenant',
+  createTenant: 'locode.admin.personal.createTenant',
   listTenants: 'locode.admin.personal.listTenants',
   listAvailableTenants: 'locode.admin.personal.listAvailableTenants',
   quitTenant: 'locode.admin.personal.quitTenant',
@@ -57,16 +62,24 @@ function supportsPersonalAction(context: AdminHostAdapterContext): boolean {
       'changeEmail',
       'changeLoginName',
       'changePassword',
+      'blankOutAccount',
       'loginInfos',
       'cancelAutoLogin',
       'deleteLoginInfo',
+      'canCreateTenant',
       'listTenants',
       'listAvailableTenants',
+      'detail',
+      'create',
+      'update',
       'quitTenant',
       'cancelJoinTenant',
       'applyJoinTenant',
       'acceptTenant',
       'rejectTenant',
+      'transferTenantOwner',
+      'blankOutTenant',
+      'listUserOptions',
     ].includes(context.request.action)
   );
 }
@@ -102,6 +115,18 @@ function buildTenantListQuery(input: AdminListCommandParams): Record<string, unk
   return q;
 }
 
+function mergeTenantWithStat(tenant: unknown, stat: unknown): Record<string, unknown> {
+  const tenantRecord =
+    tenant && typeof tenant === 'object' && !Array.isArray(tenant)
+      ? (tenant as Record<string, unknown>)
+      : {};
+  const statRecord =
+    stat && typeof stat === 'object' && !Array.isArray(stat)
+      ? (stat as Record<string, unknown>)
+      : {};
+  return { ...tenantRecord, ...statRecord };
+}
+
 export function createLocodePersonalAdminHostAdapter({
   executeCommand,
 }: {
@@ -134,14 +159,11 @@ export function createLocodePersonalAdminHostAdapter({
         }
 
         case 'loadVerifyCaptcha': {
-          const result = await executeCommand(
-            LOCODE_ADMIN_PERSONAL_COMMAND_IDS.loadVerifyCaptcha,
-            {
-              ...getRequestRecord(request.params),
-              topUnit,
-              userCode,
-            },
-          );
+          const result = await executeCommand(LOCODE_ADMIN_PERSONAL_COMMAND_IDS.loadVerifyCaptcha, {
+            ...getRequestRecord(request.params),
+            topUnit,
+            userCode,
+          });
           return { ok: true, data: result };
         }
 
@@ -159,15 +181,21 @@ export function createLocodePersonalAdminHostAdapter({
         case 'changeEmail':
         case 'changeLoginName':
         case 'changePassword': {
-          const result = await executeCommand(
-            LOCODE_ADMIN_PERSONAL_COMMAND_IDS[request.action],
-            {
-              ...getRequestRecord(request.params),
-              topUnit,
-              userCode,
-            },
-          );
+          const result = await executeCommand(LOCODE_ADMIN_PERSONAL_COMMAND_IDS[request.action], {
+            ...getRequestRecord(request.params),
+            topUnit,
+            userCode,
+          });
           return { ok: true, reason: '保存成功', data: result };
+        }
+
+        case 'blankOutAccount': {
+          const result = await executeCommand(LOCODE_ADMIN_PERSONAL_COMMAND_IDS.blankOutAccount, {
+            ...getRequestRecord(request.params),
+            topUnit,
+            userCode,
+          });
+          return { ok: true, reason: '账号已注销', data: result };
         }
 
         case 'loginInfos': {
@@ -181,15 +209,23 @@ export function createLocodePersonalAdminHostAdapter({
 
         case 'cancelAutoLogin':
         case 'deleteLoginInfo': {
+          const result = await executeCommand(LOCODE_ADMIN_PERSONAL_COMMAND_IDS[request.action], {
+            ...getRequestRecord(request.params),
+            topUnit,
+            userCode,
+          });
+          return { ok: true, reason: '操作成功', data: result };
+        }
+
+        case 'canCreateTenant': {
           const result = await executeCommand(
-            LOCODE_ADMIN_PERSONAL_COMMAND_IDS[request.action],
+            LOCODE_ADMIN_PERSONAL_COMMAND_IDS.canCreateTenant,
             {
-              ...getRequestRecord(request.params),
               topUnit,
               userCode,
             },
           );
-          return { ok: true, reason: '操作成功', data: result };
+          return { ok: true, data: result };
         }
 
         case 'listTenants': {
@@ -216,6 +252,71 @@ export function createLocodePersonalAdminHostAdapter({
             },
           );
           return { ok: true, data: result };
+        }
+
+        case 'detail': {
+          const targetTopUnit = pickString(getRequestRecord(request.params), 'topUnit');
+          if (!targetTopUnit) {
+            return { ok: false, reason: '缺少租户代码。' };
+          }
+          const [tenant, stat] = await Promise.all([
+            executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.get, { topUnit: targetTopUnit }),
+            executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.stat, { topUnit: targetTopUnit }),
+          ]);
+          return { ok: true, data: mergeTenantWithStat(tenant, stat) };
+        }
+
+        case 'create': {
+          const result = await executeCommand(
+            LOCODE_ADMIN_PERSONAL_COMMAND_IDS.createTenant,
+            getRequestRecord(request.params),
+          );
+          return { ok: true, reason: '创建成功', data: result };
+        }
+
+        case 'update': {
+          const result = await executeCommand(
+            LOCODE_ADMIN_TENANT_COMMAND_IDS.update,
+            getRequestRecord(request.params),
+          );
+          return { ok: true, reason: '更新成功', data: result };
+        }
+
+        case 'configTenantQuota': {
+          const result = await executeCommand(
+            LOCODE_ADMIN_TENANT_COMMAND_IDS.configQuota,
+            getRequestRecord(request.params),
+          );
+          return { ok: true, reason: '保存成功', data: result };
+        }
+
+        case 'transferTenantOwner': {
+          const result = await executeCommand(
+            LOCODE_ADMIN_TENANT_COMMAND_IDS.transferOwner,
+            getRequestRecord(request.params),
+          );
+          return { ok: true, reason: '转让成功', data: result };
+        }
+
+        case 'blankOutTenant': {
+          const result = await executeCommand(
+            LOCODE_ADMIN_TENANT_COMMAND_IDS.delete,
+            getRequestRecord(request.params),
+          );
+          return { ok: true, reason: '注销成功', data: result };
+        }
+
+        case 'listUserOptions': {
+          const params = getRequestRecord(request.params);
+          const targetTopUnit = pickString(params, 'topUnit') ?? topUnit;
+          if (!targetTopUnit) {
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          }
+          const payload = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.list, {
+            topUnit: targetTopUnit,
+            pageSize: -1,
+          });
+          return { ok: true, data: payload };
         }
 
         case 'quitTenant': {

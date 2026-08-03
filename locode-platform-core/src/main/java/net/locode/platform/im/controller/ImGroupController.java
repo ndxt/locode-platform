@@ -93,9 +93,8 @@ public class ImGroupController extends BaseController {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
         // 验证是否是群成员
         if (!imGroupManager.isGroupMember(groupId, currentUser)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_not_member_view_group"));
+           throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_not_member_view_group"));
         }
-
         return imGroupManager.getGroupById(groupId);
     }
 
@@ -103,10 +102,9 @@ public class ImGroupController extends BaseController {
     @GetMapping("/my")
     @WrapUpResponseBody
     @CertificateFilter
-    public PageQueryResult<ImGroup> listMyGroups(@RequestParam String topUnit, PageDesc pageDesc, HttpServletRequest request) {
+    public List<ImGroup> listMyGroups(@RequestParam String topUnit, @RequestParam String groupType, HttpServletRequest request) {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
-        List<ImGroup> groups = imGroupManager.listUserGroups(currentUser, topUnit, pageDesc);
-        return PageQueryResult.createResult(groups, pageDesc);
+        return imGroupManager.listUserGroups(groupType, topUnit, currentUser);
     }
 
     @Operation(summary = "搜索群组")
@@ -120,7 +118,6 @@ public class ImGroupController extends BaseController {
     }
 
     // ===== 群成员管理接口 =====
-
     @Operation(summary = "添加群成员")
     @PostMapping("/{groupId}/members")
     @WrapUpResponseBody
@@ -130,12 +127,10 @@ public class ImGroupController extends BaseController {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
         String userCode = requestBody.getString("userCode");
         String groupAlias = requestBody.getString("groupAlias");
-
         // 验证是否是群主
         if (!imGroupManager.isGroupMember(groupId, currentUser)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_only_member_can_add"));
         }
-
         ImGroupMember result = imGroupManager.addGroupMember(groupId, userCode, currentUser, groupAlias);
         ImGroup group = imGroupManager.getGroupById(groupId);
         OperationLogCenter.log(OperationLog.create()
@@ -155,7 +150,6 @@ public class ImGroupController extends BaseController {
                                               HttpServletRequest request) {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
         List<String> userCodes = requestBody.getList("userCodes", String.class);
-
         // 验证是否是群主
         if (!imGroupManager.isGroupAdmin(groupId, currentUser)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_only_owner_can_add"));
@@ -194,15 +188,12 @@ public class ImGroupController extends BaseController {
     @GetMapping("/{groupId}/members")
     @WrapUpResponseBody
     @CertificateFilter
-    public PageQueryResult<ImGroupMember> listGroupMembers(@PathVariable String groupId, PageDesc pageDesc, HttpServletRequest request) {
+    public List<ImGroupMember> listGroupMembers(@PathVariable String groupId, HttpServletRequest request) {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
-
         // 验证是否是群成员
         if (!imGroupManager.isGroupMember(groupId, currentUser)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_not_member_view_list"));
         }
-
-        List<ImGroupMember> members = imGroupManager.listGroupMembers(groupId, pageDesc);
-        return PageQueryResult.createResult(members, pageDesc);
+        return imGroupManager.listGroupMembers(groupId);
     }
 }

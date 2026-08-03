@@ -8,6 +8,7 @@ import jakarta.persistence.*;
 import lombok.Data;
 import net.locode.platform.framework.dictionary.DictionaryMap;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.util.Date;
 import java.util.List;
@@ -199,12 +200,12 @@ public class NodeInstance {
     }
 
     public boolean checkIsInRunning() {
-        return StringUtils.equalsAny(this.nodeState,
+        return Strings.CS.equalsAny(this.nodeState,
             "N", "W", "T");
     }
 
     public boolean checkIsNotCompleted() {
-        return StringUtils.equalsAny(this.nodeState,
+        return Strings.CS.equalsAny(this.nodeState,
             "N", "W", "T", "S", "P");
     }
 

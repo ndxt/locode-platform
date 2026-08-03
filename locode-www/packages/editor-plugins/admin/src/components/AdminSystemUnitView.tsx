@@ -33,6 +33,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { getAdminPageModule } from '../admin-page-modules';
+import { canEditAdminSystemResources } from '../admin-permissions';
 import {
   buildTree,
   copyAdminText,
@@ -625,6 +626,7 @@ function UnitTreeTitle({
   node,
   selected,
   hasChildren,
+  readOnly,
   onAddChild,
   onRemove,
   onCopyCode,
@@ -632,6 +634,7 @@ function UnitTreeTitle({
   node: AdminSystemUnitRow;
   selected: boolean;
   hasChildren: boolean;
+  readOnly: boolean;
   onAddChild: () => void;
   onRemove: () => void;
   onCopyCode: (unitCode: string) => void;
@@ -667,41 +670,47 @@ function UnitTreeTitle({
       <span className="admin-tree__status">
         <Tag color={status.color}>{status.text}</Tag>
       </span>
-      <div
-        className="admin-table__actions admin-tree__actions"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <Tooltip title="新建子机构">
-          <Button
-            size="small"
-            className="admin-icon-button"
-            icon={<Plus size={14} />}
-            onClick={onAddChild}
-          />
-        </Tooltip>
-        <Tooltip title={hasChildren ? '请先删除子机构' : '删除机构'}>
-          <span>
-            <Popconfirm
-              title={`删除机构（${node.unitName || node.unitCode || '未命名机构'}）？`}
-              disabled={hasChildren}
-              onConfirm={onRemove}
-            >
-              <Button
-                size="small"
-                danger
-                className="admin-icon-button admin-icon-button--danger"
-                icon={<Trash2 size={14} />}
+      {readOnly ? null : (
+        <div
+          className="admin-table__actions admin-tree__actions"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <Tooltip title="新建子机构">
+            <Button
+              size="small"
+              className="admin-icon-button"
+              icon={<Plus size={14} />}
+              onClick={onAddChild}
+            />
+          </Tooltip>
+          <Tooltip title={hasChildren ? '请先删除子机构' : '删除机构'}>
+            <span>
+              <Popconfirm
+                title={`删除机构（${node.unitName || node.unitCode || '未命名机构'}）？`}
                 disabled={hasChildren}
-              />
-            </Popconfirm>
-          </span>
-        </Tooltip>
-      </div>
+                onConfirm={onRemove}
+              >
+                <Button
+                  size="small"
+                  danger
+                  className="admin-icon-button admin-icon-button--danger"
+                  icon={<Trash2 size={14} />}
+                  disabled={hasChildren}
+                />
+              </Popconfirm>
+            </span>
+          </Tooltip>
+        </div>
+      )}
     </div>
   );
 }
 
-export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUnitViewProps) {
+export function AdminSystemUnitView({
+  pageModule,
+  pluginContext,
+  runtimeContext,
+}: AdminSystemUnitViewProps) {
   const { message } = App.useApp();
   const [treeData, setTreeData] = useState<AdminSystemUnitRow[]>([]);
   const [treeLoading, setTreeLoading] = useState(false);
@@ -789,6 +798,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
   );
 
   const activeUnit = unitDraft ?? selectedUnitView;
+  const isReadOnly = !canEditAdminSystemResources(runtimeContext?.tenantRole);
   const activeUnitStatus = useMemo(
     () => formatUnitStatus(activeUnit?.unitStatus),
     [activeUnit?.unitStatus],
@@ -969,6 +979,11 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
 
   const loadPendingUsers = useCallback(
     async (nextFilters = pendingFilters, nextPagination = pendingPagination, force = false) => {
+      if (isReadOnly) {
+        setPendingRows([]);
+        setPendingTotal(0);
+        return;
+      }
       const requestKey = JSON.stringify({
         topUnit: currentTopUnit,
         unitCode: selectedUnitCode,
@@ -1016,7 +1031,15 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         setPendingLoading(false);
       }
     },
-    [currentTopUnit, invoke, message, pendingFilters, pendingPagination, selectedUnitCode],
+    [
+      currentTopUnit,
+      invoke,
+      isReadOnly,
+      message,
+      pendingFilters,
+      pendingPagination,
+      selectedUnitCode,
+    ],
   );
 
   const loadInviteQueryUsers = useCallback(
@@ -1184,6 +1207,10 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
   );
 
   const loadLdapDirectories = useCallback(async () => {
+    if (isReadOnly) {
+      setLdapRows([]);
+      return;
+    }
     if (!currentTopUnit) {
       void message.warning('缺少 topUnit，暂时无法读取同步目录。');
       return;
@@ -1202,7 +1229,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
     } finally {
       setLdapLoading(false);
     }
-  }, [currentTopUnit, invoke, message]);
+  }, [currentTopUnit, invoke, isReadOnly, message]);
 
   const openLdapModal = useCallback(() => {
     setLdapModalOpen(true);
@@ -1856,10 +1883,16 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       return;
     }
     if (effectiveRelationTab === 'pendingUsers') {
+      if (isReadOnly) {
+        setPendingRows([]);
+        setPendingTotal(0);
+        return;
+      }
       void loadPendingUsers(pendingFilters, pendingPagination);
     }
   }, [
     effectiveRelationTab,
+    isReadOnly,
     loadPendingUsers,
     loadUnitUsers,
     pendingFilters,
@@ -1875,9 +1908,9 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       { title: '机构名称', key: 'unitName' },
       { title: '编码', key: 'unitCode', width: 100 },
       { title: '状态', key: 'unitStatus', width: 70 },
-      { title: '操作', key: 'actions', width: 70 },
+      ...(isReadOnly ? [] : [{ title: '操作', key: 'actions', width: 70 }]),
     ],
-    [],
+    [isReadOnly],
   );
 
   const unitUserColumns = useMemo<TableColumnsType<AdminSystemUnitUserRow>>(
@@ -2049,70 +2082,75 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
           );
         },
       },
-      {
-        title: '操作',
-        key: 'actions',
-        width: 70,
-        className: 'admin-table__actions-cell',
-        render: (_value, row) => {
-          const isEditing = Boolean(unitUserDrafts[row.id]);
-          const rowLocked = relationLocked || (Boolean(activeEditingUnitUserId) && !isEditing);
-          return (
-            <span className="admin-table__actions">
-              {isEditing ? (
-                <>
-                  <Tooltip title="保存机构用户">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<Check size={14} />}
-                      onClick={() => void saveUnitUser(row)}
-                    />
-                  </Tooltip>
-                  <Tooltip title="取消编辑">
-                    <Button
-                      size="small"
-                      className="admin-icon-button admin-icon-button--danger"
-                      icon={<X size={14} />}
-                      onClick={() => cancelUnitUserDraft(row)}
-                    />
-                  </Tooltip>
-                </>
-              ) : (
-                <>
-                  <Tooltip title="编辑机构用户">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<Pencil size={14} />}
-                      disabled={rowLocked}
-                      onClick={() => openEditUnitUser(row)}
-                    />
-                  </Tooltip>
-                  <Tooltip title="删除机构用户">
-                    <Popconfirm
-                      title={`删除用户（${row.userName || row.userCode || ''}）的机构关系？`}
-                      disabled={rowLocked}
-                      onConfirm={() => void removeUnitUser(row)}
-                    >
-                      <Button
-                        size="small"
-                        danger
-                        className="admin-icon-button admin-icon-button--danger"
-                        icon={<Trash2 size={14} />}
-                        disabled={rowLocked}
-                      />
-                    </Popconfirm>
-                  </Tooltip>
-                </>
-              )}
-            </span>
-          );
-        },
-      },
+      ...(isReadOnly
+        ? []
+        : [
+            {
+              title: '操作',
+              key: 'actions',
+              width: 70,
+              className: 'admin-table__actions-cell',
+              render: (_value: unknown, row: AdminSystemUnitUserRow) => {
+                const isEditing = Boolean(unitUserDrafts[row.id]);
+                const rowLocked = relationLocked || (Boolean(activeEditingUnitUserId) && !isEditing);
+                return (
+                  <span className="admin-table__actions">
+                    {isEditing ? (
+                      <>
+                        <Tooltip title="保存机构用户">
+                          <Button
+                            size="small"
+                            className="admin-icon-button"
+                            icon={<Check size={14} />}
+                            onClick={() => void saveUnitUser(row)}
+                          />
+                        </Tooltip>
+                        <Tooltip title="取消编辑">
+                          <Button
+                            size="small"
+                            className="admin-icon-button admin-icon-button--danger"
+                            icon={<X size={14} />}
+                            onClick={() => cancelUnitUserDraft(row)}
+                          />
+                        </Tooltip>
+                      </>
+                    ) : (
+                      <>
+                        <Tooltip title="编辑机构用户">
+                          <Button
+                            size="small"
+                            className="admin-icon-button"
+                            icon={<Pencil size={14} />}
+                            disabled={rowLocked}
+                            onClick={() => openEditUnitUser(row)}
+                          />
+                        </Tooltip>
+                        <Tooltip title="删除机构用户">
+                          <Popconfirm
+                            title={`删除用户（${row.userName || row.userCode || ''}）的机构关系？`}
+                            disabled={rowLocked}
+                            onConfirm={() => void removeUnitUser(row)}
+                          >
+                            <Button
+                              size="small"
+                              danger
+                              className="admin-icon-button admin-icon-button--danger"
+                              icon={<Trash2 size={14} />}
+                              disabled={rowLocked}
+                            />
+                          </Popconfirm>
+                        </Tooltip>
+                      </>
+                    )}
+                  </span>
+                );
+              },
+            },
+          ]),
     ],
     [
       activeEditingUnitUserId,
+      isReadOnly,
       openEditUnitUser,
       currentTopUnit,
       pageModule,
@@ -2191,39 +2229,43 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
           return <Tag color={status.color}>{status.text}</Tag>;
         },
       },
-      {
-        title: '操作',
-        key: 'actions',
-        width: 50,
-        className: 'admin-table__actions-cell',
-        render: (_value, row) => {
-          const isRejected = row.applyState === 'R';
-          const rowLocked = relationLocked;
-          return (
-            <span className="admin-table__actions">
-              <Tooltip title={isRejected ? '该邀请已被拒绝' : '撤销邀请'}>
-                <span>
-                  <Popconfirm
-                    title={`撤销用户（${row.userName || row.userCode || ''}）的邀请？`}
-                    disabled={rowLocked || isRejected}
-                    onConfirm={() => void revokePendingInvite(row)}
-                  >
-                    <Button
-                      size="small"
-                      danger
-                      className="admin-icon-button admin-icon-button--danger"
-                      icon={<Undo2 size={14} />}
-                      disabled={rowLocked || isRejected}
-                    />
-                  </Popconfirm>
-                </span>
-              </Tooltip>
-            </span>
-          );
-        },
-      },
+      ...(isReadOnly
+        ? []
+        : [
+            {
+              title: '操作',
+              key: 'actions',
+              width: 50,
+              className: 'admin-table__actions-cell',
+              render: (_value: unknown, row: AdminSystemUnitPendingRow) => {
+                const isRejected = row.applyState === 'R';
+                const rowLocked = relationLocked;
+                return (
+                  <span className="admin-table__actions">
+                    <Tooltip title={isRejected ? '该邀请已被拒绝' : '撤销邀请'}>
+                      <span>
+                        <Popconfirm
+                          title={`撤销用户（${row.userName || row.userCode || ''}）的邀请？`}
+                          disabled={rowLocked || isRejected}
+                          onConfirm={() => void revokePendingInvite(row)}
+                        >
+                          <Button
+                            size="small"
+                            danger
+                            className="admin-icon-button admin-icon-button--danger"
+                            icon={<Undo2 size={14} />}
+                            disabled={rowLocked || isRejected}
+                          />
+                        </Popconfirm>
+                      </span>
+                    </Tooltip>
+                  </span>
+                );
+              },
+            },
+          ]),
     ],
-    [relationLocked, revokePendingInvite],
+    [isReadOnly, relationLocked, revokePendingInvite],
   );
 
   const inviteQueryColumns = useMemo<TableColumnsType<AdminSystemUnitInviteQueryRow>>(
@@ -2256,29 +2298,33 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
-      {
-        title: '操作',
-        key: 'actions',
-        width: 70,
-        className: 'admin-table__actions-cell',
-        render: (_value, row) => {
-          const invited = pendingInviteDisabledCodes.includes(row.userCode);
-          return invited ? (
-            <Tag color="green">已邀请</Tag>
-          ) : (
-            <Tooltip title="邀请用户">
-              <Button
-                size="small"
-                className="admin-icon-button"
-                icon={<Send size={14} />}
-                onClick={() => openInviteFormForUser(row)}
-              />
-            </Tooltip>
-          );
-        },
-      },
+      ...(isReadOnly
+        ? []
+        : [
+            {
+              title: '操作',
+              key: 'actions',
+              width: 70,
+              className: 'admin-table__actions-cell',
+              render: (_value: unknown, row: AdminSystemUnitInviteQueryRow) => {
+                const invited = pendingInviteDisabledCodes.includes(row.userCode);
+                return invited ? (
+                  <Tag color="green">已邀请</Tag>
+                ) : (
+                  <Tooltip title="邀请用户">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Send size={14} />}
+                      onClick={() => openInviteFormForUser(row)}
+                    />
+                  </Tooltip>
+                );
+              },
+            },
+          ]),
     ],
-    [openInviteFormForUser, pendingInviteDisabledCodes],
+    [isReadOnly, openInviteFormForUser, pendingInviteDisabledCodes],
   );
 
   const ldapColumns = useMemo<TableColumnsType<AdminSystemUnitLdapDirectoryRow>>(
@@ -2297,64 +2343,69 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
-      {
-        title: '操作',
-        key: 'actions',
-        width: 100,
-        className: 'admin-table__actions-cell',
-        render: (_value, row) => {
-          const directoryId = String(row.directoryId ?? row.id ?? '');
-          const syncing = Boolean(directoryId) && ldapSyncingId === directoryId;
-          return (
-            <span className="admin-table__actions">
-              <Tooltip title="修改">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<Pencil size={14} />}
-                  onClick={() => openEditLdapDirectory(row)}
-                />
-              </Tooltip>
-              <Tooltip title="同步">
-                <Popconfirm
-                  title={`同步（${row.directoryName || directoryId}）？`}
-                  onConfirm={() => void syncLdapDirectory(row)}
-                >
-                  <Button
-                    size="small"
-                    className="admin-icon-button"
-                    icon={<RefreshCw size={14} />}
-                    loading={syncing}
-                    disabled={!directoryId}
-                  />
-                </Popconfirm>
-              </Tooltip>
-              <Tooltip title="删除">
-                <Popconfirm
-                  title={`删除（${row.directoryName || directoryId}）？`}
-                  onConfirm={() => void removeLdapDirectory(row)}
-                >
-                  <Button
-                    size="small"
-                    danger
-                    className="admin-icon-button admin-icon-button--danger"
-                    icon={<Trash2 size={14} />}
-                    disabled={!directoryId}
-                  />
-                </Popconfirm>
-              </Tooltip>
-            </span>
-          );
-        },
-      },
+      ...(isReadOnly
+        ? []
+        : [
+            {
+              title: '操作',
+              key: 'actions',
+              width: 100,
+              className: 'admin-table__actions-cell',
+              render: (_value: unknown, row: AdminSystemUnitLdapDirectoryRow) => {
+                const directoryId = String(row.directoryId ?? row.id ?? '');
+                const syncing = Boolean(directoryId) && ldapSyncingId === directoryId;
+                return (
+                  <span className="admin-table__actions">
+                    <Tooltip title="修改">
+                      <Button
+                        size="small"
+                        className="admin-icon-button"
+                        icon={<Pencil size={14} />}
+                        onClick={() => openEditLdapDirectory(row)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="同步">
+                      <Popconfirm
+                        title={`同步（${row.directoryName || directoryId}）？`}
+                        onConfirm={() => void syncLdapDirectory(row)}
+                      >
+                        <Button
+                          size="small"
+                          className="admin-icon-button"
+                          icon={<RefreshCw size={14} />}
+                          loading={syncing}
+                          disabled={!directoryId}
+                        />
+                      </Popconfirm>
+                    </Tooltip>
+                    <Tooltip title="删除">
+                      <Popconfirm
+                        title={`删除（${row.directoryName || directoryId}）？`}
+                        onConfirm={() => void removeLdapDirectory(row)}
+                      >
+                        <Button
+                          size="small"
+                          danger
+                          className="admin-icon-button admin-icon-button--danger"
+                          icon={<Trash2 size={14} />}
+                          disabled={!directoryId}
+                        />
+                      </Popconfirm>
+                    </Tooltip>
+                  </span>
+                );
+              },
+            },
+          ]),
     ],
-    [ldapSyncingId, openEditLdapDirectory, removeLdapDirectory, syncLdapDirectory],
+    [isReadOnly, ldapSyncingId, openEditLdapDirectory, removeLdapDirectory, syncLdapDirectory],
   );
 
   const relationTabExtraContent = useMemo(() => {
     if (
       (effectiveRelationTab !== 'unitUsers' && effectiveRelationTab !== 'pendingUsers') ||
-      relationTabEditingUnit
+      relationTabEditingUnit ||
+      isReadOnly
     ) {
       return null;
     }
@@ -2385,6 +2436,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
   }, [
     effectiveRelationTab,
     hasUnsavedDraft,
+    isReadOnly,
     openCreatePendingInvite,
     openCreateUnitUser,
     relationTabEditingUnit,
@@ -2397,26 +2449,28 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>机构维护</span>
-            <div className="admin-menu-tools">
-              <Tooltip title="新建机构">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<Plus size={14} />}
-                  disabled={treeLoading}
-                  onClick={() => openCreateUnit(selectedUnitView)}
-                />
-              </Tooltip>
-              <Tooltip title="同步用户和机构">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<CloudSync size={14} />}
-                  disabled={!currentTopUnit}
-                  onClick={openLdapModal}
-                />
-              </Tooltip>
-            </div>
+            {isReadOnly ? null : (
+              <div className="admin-menu-tools">
+                <Tooltip title="新建机构">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<Plus size={14} />}
+                    disabled={treeLoading}
+                    onClick={() => openCreateUnit(selectedUnitView)}
+                  />
+                </Tooltip>
+                <Tooltip title="同步用户和机构">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<CloudSync size={14} />}
+                    disabled={!currentTopUnit}
+                    onClick={openLdapModal}
+                  />
+                </Tooltip>
+              </div>
+            )}
           </div>
 
           <div className="admin-params-list">
@@ -2457,9 +2511,9 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             rowKey="unitCode"
             loading={treeLoading}
             treeData={filteredTree}
-            draggable={!treeKeyword.trim()}
+            draggable={!isReadOnly && !treeKeyword.trim()}
             selectedKeys={selectedUnitCode ? [selectedUnitCode] : []}
-            onDrop={(info) => void handleDrop(info)}
+            onDrop={isReadOnly ? undefined : (info) => void handleDrop(info)}
             onSelect={(_, info) =>
               void selectUnit(String((info.node as unknown as AdminSystemUnitRow).unitCode ?? ''))
             }
@@ -2471,6 +2525,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                   node={row}
                   selected={row.unitCode === selectedUnitCode}
                   hasChildren={hasChildren}
+                  readOnly={isReadOnly}
                   onAddChild={() => openCreateUnit(row)}
                   onRemove={() => void removeUnit(row)}
                   onCopyCode={(unitCode) => void copyUnitCode(unitCode)}
@@ -2494,7 +2549,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             )}
 
             <div className="admin-detail-summary__tools">
-              {unitDraft ? (
+              {isReadOnly ? null : unitDraft ? (
                 <>
                   <Tooltip title="保存机构">
                     <Button
@@ -2854,17 +2909,19 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         footer={null}
         onCancel={() => setLdapModalOpen(false)}
       >
-        <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end' }}>
-          <Tooltip title="新建同步目录">
-            <Button
-              size="small"
-              type="primary"
-              className="admin-icon-button"
-              icon={<Plus size={14} />}
-              onClick={openCreateLdapDirectory}
-            />
-          </Tooltip>
-        </div>
+        {isReadOnly ? null : (
+          <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end' }}>
+            <Tooltip title="新建同步目录">
+              <Button
+                size="small"
+                type="primary"
+                className="admin-icon-button"
+                icon={<Plus size={14} />}
+                onClick={openCreateLdapDirectory}
+              />
+            </Tooltip>
+          </div>
+        )}
         <Table<AdminSystemUnitLdapDirectoryRow>
           className="admin-table--compact"
           size="small"

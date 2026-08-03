@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "locode": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/cli.cjs", "serve"],
+      "env": {
+        "LOCODE_BASE_URL": "${LOCODE_BASE_URL}",
+        "LOCODE_API_PREFIX": "${LOCODE_API_PREFIX}",
+        "LOCODE_AUTH_MODE": "${LOCODE_AUTH_MODE}",
+        "LOCODE_AUTH_TOKEN": "${LOCODE_AUTH_TOKEN}",
+        "LOCODE_APPLICATION_ID": "${LOCODE_APPLICATION_ID}",
+        "LOCODE_MCP_STATUS_URL": "${LOCODE_MCP_STATUS_URL}",
+        "LOCODE_MCP_STATUS_SCOPE": "${LOCODE_MCP_STATUS_SCOPE}",
+        "LOCODE_MCP_CLIENT_KIND": "claude-code",
+        "LOCODE_MCP_CLIENT_NAME": "Claude Code"
+      }
+    }
+  }
+}

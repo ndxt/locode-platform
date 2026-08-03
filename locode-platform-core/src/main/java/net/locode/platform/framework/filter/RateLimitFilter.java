@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 基于 Redis 的请求速率限制过滤器
  * <p>
- * 通过 Redis 的 INCR + EXPIRE 实现滑动窗口限流。
+ * 通过 Redis 的 INCR + EXPIRE 实现固定窗口限流。
  * 支持按用户和 IP 进行限制，对不同接口配置不同阈值：
  * - 默认接口：defaultLimit 次/分钟
  * - 登录接口：loginLimit 次/分钟
@@ -31,13 +31,20 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private final int loginLimit;
     private final int smsLimit;
     private final StringRedisTemplate redisTemplate;
+    private final boolean trustForwardedHeaders;
 
     public RateLimitFilter(int defaultLimit, int loginLimit, int smsLimit,
                            StringRedisTemplate redisTemplate) {
+        this(defaultLimit, loginLimit, smsLimit, redisTemplate, false);
+    }
+
+    public RateLimitFilter(int defaultLimit, int loginLimit, int smsLimit,
+                           StringRedisTemplate redisTemplate, boolean trustForwardedHeaders) {
         this.defaultLimit = defaultLimit;
         this.loginLimit = loginLimit;
         this.smsLimit = smsLimit;
         this.redisTemplate = redisTemplate;
+        this.trustForwardedHeaders = trustForwardedHeaders;
     }
 
     @Override
@@ -73,12 +80,16 @@ public class RateLimitFilter extends OncePerRequestFilter {
         } catch (Exception ignored) {
             // 未登录用户，使用 IP
         }
-        return "ip:" + WebOptUtils.getRequestAddr(request);
+        return "ip:" + (trustForwardedHeaders
+                ? WebOptUtils.getRequestAddr(request)
+                : request.getRemoteAddr());
     }
 
     private int resolveLimit(String path) {
         // 登录接口
-        if (path.contains("/sys/auth/login") || path.contains("/sys/third/")) {
+        if (path.contains("/sys/auth/login") || path.contains("/sys/auth/usbkey/")
+                || path.contains("/sys/auth/oauth/token") || path.contains("/sys/mcp/tokens")
+                || path.contains("/sys/third/")) {
             return loginLimit;
         }
         // 短信接口

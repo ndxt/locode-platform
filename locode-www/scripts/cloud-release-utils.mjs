@@ -10,6 +10,8 @@ export const changelogPath = path.join(repoRoot, 'CHANGELOG.md');
 
 export class CloudReleaseError extends Error {}
 
+const NODE_MAX_OLD_SPACE_OPTION = '--max-old-space-size=8192';
+
 export function log(prefix, message) {
   console.log(`[${prefix}] ${message}`);
 }
@@ -110,9 +112,27 @@ export function runGit(prefix, args, label = `git ${args.join(' ')}`) {
   runStep(prefix, label, 'git', args);
 }
 
-export function runPnpm(prefix, args, label = `pnpm ${args.join(' ')}`) {
+export function mergeNodeOptions(existingOptions, requiredOption = NODE_MAX_OLD_SPACE_OPTION) {
+  const existing = (existingOptions ?? '').trim();
+  if (!existing) {
+    return requiredOption;
+  }
+  if (/(^|\s)--max-old-space-size(?:=|\s|$)/.test(existing)) {
+    return existing;
+  }
+  return `${existing} ${requiredOption}`;
+}
+
+export function createNodeMaxOldSpaceEnv(env = process.env) {
+  return {
+    ...env,
+    NODE_OPTIONS: mergeNodeOptions(env.NODE_OPTIONS),
+  };
+}
+
+export function runPnpm(prefix, args, label = `pnpm ${args.join(' ')}`, options = {}) {
   const invocation = resolvePnpmInvocation(args);
-  runStep(prefix, label, invocation.command, invocation.args);
+  runStep(prefix, label, invocation.command, invocation.args, options);
 }
 
 export function readPackageJson() {
@@ -270,6 +290,10 @@ export function parseCloudReleaseArgs(argv, options = {}) {
     dryRun: false,
     noGitPush: false,
     buildOnly: false,
+    pushHarbor: false,
+    harborRegistry: 'hub.centit.com',
+    harborProject: 'locode',
+    harborOverwrite: false,
     notes: [],
     notesFile: undefined,
   };
@@ -285,6 +309,46 @@ export function parseCloudReleaseArgs(argv, options = {}) {
         throw new CloudReleaseError('--build-only is not supported by this script.');
       }
       parsed.buildOnly = true;
+    } else if (arg === '--push-harbor') {
+      if (!options.allowHarborPush) {
+        throw new CloudReleaseError('--push-harbor is not supported by this script.');
+      }
+      parsed.pushHarbor = true;
+    } else if (arg === '--harbor-overwrite') {
+      if (!options.allowHarborPush) {
+        throw new CloudReleaseError('--harbor-overwrite is not supported by this script.');
+      }
+      parsed.harborOverwrite = true;
+    } else if (arg === '--harbor-registry') {
+      if (!options.allowHarborPush) {
+        throw new CloudReleaseError('--harbor-registry is not supported by this script.');
+      }
+      const value = argv[index + 1];
+      if (!value) {
+        throw new CloudReleaseError('--harbor-registry requires a value.');
+      }
+      parsed.harborRegistry = value.replace(/\/+$/, '');
+      index += 1;
+    } else if (arg.startsWith('--harbor-registry=')) {
+      if (!options.allowHarborPush) {
+        throw new CloudReleaseError('--harbor-registry is not supported by this script.');
+      }
+      parsed.harborRegistry = arg.slice('--harbor-registry='.length).replace(/\/+$/, '');
+    } else if (arg === '--harbor-project') {
+      if (!options.allowHarborPush) {
+        throw new CloudReleaseError('--harbor-project is not supported by this script.');
+      }
+      const value = argv[index + 1];
+      if (!value) {
+        throw new CloudReleaseError('--harbor-project requires a value.');
+      }
+      parsed.harborProject = value.replace(/^\/+|\/+$/g, '');
+      index += 1;
+    } else if (arg.startsWith('--harbor-project=')) {
+      if (!options.allowHarborPush) {
+        throw new CloudReleaseError('--harbor-project is not supported by this script.');
+      }
+      parsed.harborProject = arg.slice('--harbor-project='.length).replace(/^\/+|\/+$/g, '');
     } else if (arg === '--notes') {
       const value = argv[index + 1];
       if (!value) {
@@ -441,7 +505,7 @@ export function rollbackRelease({ context, tagCreated }) {
 
 export function buildCloudReleaseMetadata(context, options = {}) {
   return {
-    name: 'shenbi-cloud',
+    name: options.name ?? 'shenbi-cloud',
     version: context.nextVersion,
     tag: context.tagName,
     previousTag: context.previousTag ?? null,
@@ -449,7 +513,7 @@ export function buildCloudReleaseMetadata(context, options = {}) {
     sourceCommit: context.initialHead,
     createdAt: context.createdAt,
     releaseType: options.releaseType ?? 'cloud',
-    artifacts: ['applications', 'preview', 'agent-api'],
+    artifacts: options.artifacts ?? ['applications', 'preview', 'agent-api'],
     images: options.images ?? {},
     notes: context.notes,
     changes: context.changes,

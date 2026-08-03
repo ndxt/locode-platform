@@ -33,6 +33,7 @@ import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -152,10 +153,10 @@ public class UploadController extends BaseController {
     private String checkSensitiveInfo(FileInfo fileInfo, String tempFilePath, String preMsg){
         String retMsg = preMsg;
         //pdf svg 去除脚本
-        if(StringUtils.endsWithIgnoreCase(fileInfo.getFileName(), ".svg") ) {
+        if(Strings.CI.endsWith(fileInfo.getFileName(), ".svg") ) {
             SvgUtils.removeSvgJSAction(tempFilePath, tempFilePath);
             retMsg = "文件上传成功！但SVG文件中有Script脚本，已经被移除";
-        } else if(StringUtils.endsWithIgnoreCase(fileInfo.getFileName(), ".pdf") ) {
+        } else if(Strings.CI.endsWith(fileInfo.getFileName(), ".pdf") ) {
             if(PdfUtil.pdfContainsJSAction(tempFilePath)){
                 fileInfo.setFileName(fileInfo.getFileName()+".rn");
                 retMsg = "PDF文件包含JavaScript代码为避免XSS漏洞文件已被重命名为"+fileInfo.getFileName();

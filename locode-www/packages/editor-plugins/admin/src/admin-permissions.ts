@@ -1,25 +1,58 @@
 /**
- * Permission guard logic migrated from old admin `router/Guard.tsx`.
+ * Admin 插件权限模型说明。
  *
- * Old route → permission mapping:
- *   dept.unit, dept.user     → tenantRole === 'orgAdmin'
- *   role (authorization)     → isAdminUser (tenantOwner | tenantAdmin)
- *   mobile (apk)             → isAdminUser
- *   lessee (current tenant)  → isAdminUser
- *   tenant (tenant mgmt)     → isSystemUser AND isAdminUser
+ * 当前管理端 UI 使用了多层权限控制。这里将它们集中拆分定义，是为了让
+ * 页面路由、导航显示以及页面内只读行为都基于同一份权限来源。
  *
- * New viewId mapping:
- *   admin.dept.unit              → 'orgAdmin'
- *   admin.dept.user              → 'orgAdmin'
- *   admin.application.authorization → 'admin'
- *   admin.application.apk        → 'admin'
- *   admin.tenant.current         → 'admin'
- *   admin.tenant                 → temporarily open for debugging
+ * 1. 页面访问控制（`canAccessAdminView`）
+ *    用于直接拦截完全不允许打开的页面。
+ *    - `admin.dept.unit`、`admin.dept.user`
+ *      仅 `orgAdmin` 可访问
+ *    - `admin.application.authorization`、`admin.application.apk`、
+ *      `admin.tenant.current`
+ *      仅 `tenantOwner | tenantAdmin` 可访问
+ *    - 未在 `PERMISSION_REQUIRED_VIEWS` 中列出的页面
+ *      默认允许打开，但页面内部仍可能进入只读模式。
  *
- * All other views are accessible to any authenticated user.
+ * 2. 应用详情区可见性（`canViewAdminApplicationDetail`）
+ *    控制“我的应用列表”是否显示右侧应用详情区域，以及是否发送相关初始化请求。
+ *    - 可见：`tenantOwner | tenantAdmin | resourceAdmin | systemAdmin`
+ *    - 隐藏：其他所有租户角色
+ *
+ * 3. 资源/系统编辑能力（`canEditAdminSystemResources`）
+ *    控制资源管理与系统管理页面是以可编辑模式运行，还是以只读模式运行。
+ *    - 可编辑：`tenantOwner | tenantAdmin | resourceAdmin`
+ *    - 只读：`orgAdmin` 以及其他所有租户角色
+ *
+ *    当前只读页面包括：
+ *    - 系统管理：机构维护、用户管理
+ *    - 资源管理：数据与服务、数据字典、校验规则、权限表达式
+ *
+ *    在只读模式下，编辑相关操作应隐藏或禁用，且只用于编辑态的初始化请求
+ *    也应跳过，避免触发后端权限错误。
+ *
+ * 4. 导航显示控制
+ *    控制左侧导航中哪些分组可以展示。
+ *    - 部门管理：仅 `orgAdmin`
+ *    - 应用管理：仅 `tenantOwner | tenantAdmin`
+ *    - 租户管理：仅 `system` 下的 `tenantOwner | tenantAdmin`
+ *    - 其他分组：所有已登录且可进入 admin 的用户可见
+ *
+ * 所有角色集合的调整都应集中在本文件中处理，这样组件级权限判断才能保持一致，
+ * 后续角色策略变更也只需要修改一个地方。
  */
 
-import type { AdminViewPermissionLevel } from './types';
+import type { AdminNavigationGroup, AdminViewPermissionLevel } from './types';
+
+export const ADMIN_APP_DETAIL_VISIBLE_ROLES = new Set([
+  'tenantOwner',
+  'tenantAdmin',
+  'resourceAdmin',
+]);
+
+export const ADMIN_EDITABLE_ROLES = new Set(['tenantOwner', 'tenantAdmin', 'resourceAdmin']);
+
+export const ADMIN_NAVIGATION_ADMIN_ROLES = new Set(['tenantOwner', 'tenantAdmin']);
 
 const PERMISSION_REQUIRED_VIEWS: Record<string, AdminViewPermissionLevel> = {
   'admin.dept.unit': 'orgAdmin',
@@ -28,6 +61,61 @@ const PERMISSION_REQUIRED_VIEWS: Record<string, AdminViewPermissionLevel> = {
   'admin.application.apk': 'admin',
   'admin.tenant.current': 'admin',
 };
+
+export function canViewAdminApplicationDetail(
+  tenantRole: string | undefined,
+  isSystemAdmin = false,
+): boolean {
+  return isSystemAdmin || ADMIN_APP_DETAIL_VISIBLE_ROLES.has(tenantRole?.trim() ?? '');
+}
+
+export function canDeleteAdminApplication(
+  tenantRole: string | undefined,
+  isSystemAdmin = false,
+): boolean {
+  return isSystemAdmin || ADMIN_NAVIGATION_ADMIN_ROLES.has(tenantRole?.trim() ?? '');
+}
+
+export function canEditAdminSystemResources(tenantRole: string | undefined): boolean {
+  return ADMIN_EDITABLE_ROLES.has(tenantRole?.trim() ?? '');
+}
+
+export function isTenantAdminRole(tenantRole: string | undefined): boolean {
+  return ADMIN_NAVIGATION_ADMIN_ROLES.has(tenantRole?.trim() ?? '');
+}
+
+export function isOrgAdminRole(tenantRole: string | undefined): boolean {
+  return (tenantRole?.trim() ?? '') === 'orgAdmin';
+}
+
+export function getVisibleAdminNavigationGroups(
+  groups: readonly AdminNavigationGroup[],
+  topUnit: string | undefined,
+  tenantRole: string | undefined,
+): AdminNavigationGroup[] {
+  const role = tenantRole?.trim() ?? '';
+  const isSystem = (topUnit?.trim() ?? '') === 'system';
+  return groups.flatMap((group) => {
+    if (group.id === 'department') {
+      return isOrgAdminRole(role) ? [group] : [];
+    }
+    if (group.id === 'application') {
+      return isTenantAdminRole(role) ? [group] : [];
+    }
+    if (group.id === 'tenant') {
+      if (!isTenantAdminRole(role)) {
+        return [];
+      }
+      return [
+        {
+          ...group,
+          items: group.items.filter((item) => item.id !== 'admin.tenant' || isSystem),
+        },
+      ];
+    }
+    return [group];
+  });
+}
 
 /**
  * Check if the user can access a given admin viewId based on their role.
@@ -47,8 +135,8 @@ export function canAccessAdminView(
 
   const role = tenantRole ?? '';
   const isSystem = topUnit === 'system';
-  const isAdmin = role === 'tenantOwner' || role === 'tenantAdmin';
-  const isOrgAdmin = role === 'orgAdmin';
+  const isAdmin = isTenantAdminRole(role);
+  const isOrgAdmin = isOrgAdminRole(role);
 
   switch (required) {
     case 'orgAdmin':
@@ -65,9 +153,7 @@ export function canAccessAdminView(
 /**
  * Build a user-facing denial reason for display.
  */
-export function getAdminViewPermissionDenialReason(
-  viewId: string,
-): string | undefined {
+export function getAdminViewPermissionDenialReason(viewId: string): string | undefined {
   const required = PERMISSION_REQUIRED_VIEWS[viewId];
   if (!required) return undefined;
 

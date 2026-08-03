@@ -29,7 +29,13 @@ import {
   type SharedFileTreeSyncResult,
   type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
-import type { PluginFileOption, PluginFileSystemService } from '@shenbi/editor-plugin-api';
+import type {
+  PluginDebugCommandRequest,
+  PluginDebugSessionStartOptions,
+  PluginDebugSessionState,
+  PluginFileOption,
+  PluginFileSystemService,
+} from '@shenbi/editor-plugin-api';
 import { useFileWorkspace } from '@shenbi/editor-plugin-files';
 import type { PageSchema } from '@shenbi/schema';
 import { useTabManager } from './useTabManager';
@@ -147,6 +153,7 @@ function flattenFsTree(nodes: FSTreeNode[], parentId: string | null = null): FSN
       path: node.path,
       createdAt: node.updatedAt ?? 0,
       updatedAt: node.updatedAt ?? 0,
+      ...(node.hasSwaggerDoc ? { hasSwaggerDoc: true } : {}),
       sortOrder: index * 1000,
     };
     result.push(metadata);
@@ -233,7 +240,14 @@ function findNodeAncestors(
 type SaveSource = 'manual' | 'auto' | 'agent' | 'external';
 
 const MIN_SAVE_PENDING_MS = 300;
-const PROJECT_ZIP_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'md', 'react-page']);
+const PROJECT_ZIP_FILE_TYPES = new Set<FileType>([
+  'page',
+  'mobile',
+  'api',
+  'md',
+  'react-page',
+  'react-page-module',
+]);
 
 function formatMessageTemplate(template: string, values: Record<string, string | number>): string {
   return Object.entries(values).reduce(
@@ -380,6 +394,24 @@ export interface WorkspaceHostVfsAdapter extends Pick<
         duration: number;
         error?: unknown;
       }>)
+    | undefined;
+  startDebugSession?:
+    | ((
+        projectId: string,
+        fileId: string,
+        request: Record<string, unknown>,
+        options?: PluginDebugSessionStartOptions,
+      ) => Promise<PluginDebugSessionState>)
+    | undefined;
+  sendDebugCommand?:
+    | ((
+        projectId: string,
+        sessionId: string,
+        command: PluginDebugCommandRequest,
+      ) => Promise<PluginDebugSessionState>)
+    | undefined;
+  stopDebugSession?:
+    | ((projectId: string, sessionId: string) => Promise<PluginDebugSessionState>)
     | undefined;
 }
 
@@ -986,7 +1018,7 @@ export function useWorkspaceHost({
       createFile: async (
         name: string,
         fileType: string,
-        content: Record<string, unknown>,
+        content: Record<string, unknown> | string,
         parentId?: string,
         options?: { id?: string | undefined; suppressFileTreeRefresh?: boolean | undefined },
       ) => {
@@ -1010,9 +1042,9 @@ export function useWorkspaceHost({
         return node.id;
       },
       readFile: async (fileId: string) => {
-        return (await vfs.readFile(activeProjectId, fileId)) as Record<string, unknown>;
+        return (await vfs.readFile(activeProjectId, fileId)) as Record<string, unknown> | string;
       },
-      writeFile: async (fileId: string, content: Record<string, unknown>) => {
+      writeFile: async (fileId: string, content: Record<string, unknown> | string) => {
         await vfs.writeFile(activeProjectId, fileId, content);
         await fileEditor.commands.execute('tab.reloadFromVfs', {
           fileId,
@@ -1089,6 +1121,31 @@ export function useWorkspaceHost({
               },
             ) => {
               return await vfs.executeFile!(activeProjectId, fileId, request, options);
+            },
+          }
+        : {}),
+      ...(vfs.startDebugSession
+        ? {
+            startDebugSession: async (
+              fileId: string,
+              request: Record<string, unknown>,
+              options?: PluginDebugSessionStartOptions,
+            ) => {
+              return await vfs.startDebugSession!(activeProjectId, fileId, request, options);
+            },
+          }
+        : {}),
+      ...(vfs.sendDebugCommand
+        ? {
+            sendDebugCommand: async (sessionId: string, command: PluginDebugCommandRequest) => {
+              return await vfs.sendDebugCommand!(activeProjectId, sessionId, command);
+            },
+          }
+        : {}),
+      ...(vfs.stopDebugSession
+        ? {
+            stopDebugSession: async (sessionId: string) => {
+              return await vfs.stopDebugSession!(activeProjectId, sessionId);
             },
           }
         : {}),

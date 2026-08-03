@@ -2,23 +2,50 @@ import type { RuntimeTool, ToolExecutionResult } from '@local/claude-code-agent-
 import type { LocodeArtifactService } from './artifactService.js';
 import {
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
-  LOCODE_ARTIFACT_TOOLS,
+  LOCODE_INTERNAL_TOOLS,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
+  LOCODE_SKILL_LIST_TOOL_NAME,
+  LOCODE_SKILL_READ_TOOL_NAME,
+  LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
+  LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
+  LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
 } from './toolDefinitions.js';
 import { executeLocodeArtifactTool } from './toolHandlers.js';
+import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
+
+export interface LocodeSavedTestCaseRunInput {
+  targetIds: string[];
+  activate?: boolean | undefined;
+  waitForCompletion?: boolean | undefined;
+  timeoutMs?: number | undefined;
+}
+
+export interface LocodeArtifactRuntimeToolOptions {
+  refreshWorkspace?: (() => Promise<unknown> | unknown) | undefined;
+  runSavedTestCases?:
+    | ((input: LocodeSavedTestCaseRunInput) => Promise<unknown> | unknown)
+    | undefined;
+}
 
 export function createLocodeArtifactRuntimeTools(
   service: LocodeArtifactService | undefined,
-  options: { refreshWorkspace?: (() => Promise<unknown> | unknown) | undefined } = {},
+  options: LocodeArtifactRuntimeToolOptions = {},
 ): RuntimeTool[] {
   if (!service) return [];
-  return LOCODE_ARTIFACT_TOOLS.map(
+  return LOCODE_INTERNAL_TOOLS.filter(
+    (definition) =>
+      definition.name !== LOCODE_SKILL_LIST_TOOL_NAME &&
+      definition.name !== LOCODE_SKILL_READ_TOOL_NAME,
+  ).map(
     (definition): RuntimeTool => ({
       ...definition,
       async *execute(input, context) {
         if (
           definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
-          definition.name === LOCODE_GATEWAY_RUN_TOOL_NAME
+          definition.name === LOCODE_GATEWAY_RUN_TOOL_NAME ||
+          definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME ||
+          definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME ||
+          definition.name === LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME
         ) {
           const permission = yield* context.services.permissionChannel.request({
             requestId: `locode-${definition.name}-${Date.now()}`,
@@ -28,7 +55,13 @@ export function createLocodeArtifactRuntimeTools(
             message:
               definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME
                 ? '提交已暂存的 Locode 页面/接口/流程草稿到后台？'
-                : '执行 Locode Gateway API 进行运行时验证？',
+                : definition.name === LOCODE_GATEWAY_RUN_TOOL_NAME
+                  ? '执行 Locode Gateway API 进行运行时验证？'
+                  : definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME
+                    ? '执行已保存的 Locode 测试用例并写回 lastRun/统计？'
+                    : definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME
+                      ? '写入 Locode API 测试用例到接口草稿？'
+                      : '写入 Locode 页面测试用例到页面草稿？',
             preview: { input },
             agentId: context.agentId,
           });
@@ -40,16 +73,73 @@ export function createLocodeArtifactRuntimeTools(
         }
         try {
           const result = await executeLocodeArtifactTool(service, definition.name, input);
-          if (definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME) {
+          let output = result;
+          if (
+            definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
+            definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME ||
+            definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME ||
+            definition.name === LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME
+          ) {
             await options.refreshWorkspace?.();
           }
-          return toolResult(JSON.stringify(result, null, 2), result);
+          if (
+            definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME ||
+            definition.name === LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME
+          ) {
+            output = await appendSavedTestRunResult(input, result, options);
+          }
+          return toolResult(JSON.stringify(output, null, 2), output);
         } catch (error) {
           return toolError(`${definition.name} failed: ${errorToMessage(error)}`, input);
         }
       },
     }),
   );
+}
+
+async function appendSavedTestRunResult(
+  input: unknown,
+  result: unknown,
+  options: LocodeArtifactRuntimeToolOptions,
+): Promise<unknown> {
+  if (!options.runSavedTestCases || !isRecord(result)) {
+    return result;
+  }
+  const targetIds = resolveSavedTestTargetIds(input, result);
+  if (targetIds.length === 0) {
+    return result;
+  }
+  try {
+    const testRun = await options.runSavedTestCases({
+      targetIds,
+      activate: true,
+      waitForCompletion: true,
+      timeoutMs: 120_000,
+    });
+    return { ...result, testRun };
+  } catch (error) {
+    return {
+      ...result,
+      testRun: {
+        status: 'failed',
+        error: errorToMessage(error),
+      },
+    };
+  }
+}
+
+function resolveSavedTestTargetIds(input: unknown, result: Record<string, unknown>): string[] {
+  const ids = [
+    typeof result.fileId === 'string' ? result.fileId : undefined,
+    typeof result.targetFileId === 'string' ? result.targetFileId : undefined,
+    isRecord(input) && typeof input.fileId === 'string' ? input.fileId : undefined,
+    isRecord(input) && typeof input.targetFileId === 'string' ? input.targetFileId : undefined,
+  ].filter((value): value is string => Boolean(value?.trim()));
+  return Array.from(new Set(ids.map((id) => id.trim())));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 function toolResult(content: string, data?: unknown): ToolExecutionResult {
@@ -61,7 +151,7 @@ function toolError(content: string, data?: unknown): ToolExecutionResult {
 }
 
 function errorToMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return sanitizeLocodeMcpMessage(error);
 }
 
 async function* noToolEvents(shouldYield = false): AsyncGenerator<never, void> {

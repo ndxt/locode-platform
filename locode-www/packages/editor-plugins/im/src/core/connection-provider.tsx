@@ -1,7 +1,7 @@
 import React from 'react';
-import { createApi, type Api } from './api';
+import { createApi } from './api';
 import { StompClient } from './stomp-client';
-import { getConversationKey, uniqueMessages } from './message-utils';
+import { getConversationKey, getMessageClientId, uniqueMessages } from './message-utils';
 import type {
   ConnectionProviderProps,
   Conversation,
@@ -11,6 +11,7 @@ import type {
 } from '../types';
 
 const ConnectionContext = React.createContext<ConnectionContextValue | undefined>(undefined);
+const SEND_CONFIRM_TIMEOUT = 8000;
 
 export function ConnectionProvider({
   children,
@@ -20,6 +21,7 @@ export function ConnectionProvider({
   currentUserCode,
   endpoint,
   tokenProvider,
+  onIncomingMessage,
 }: ConnectionProviderProps) {
   const socketRef = React.useRef<StompClient | null>(null);
   const activeConversationKeyRef = React.useRef<string | undefined>(undefined);
@@ -30,6 +32,16 @@ export function ConnectionProvider({
   const [messages, setMessages] = React.useState<Message[]>([]);
   const [conversations, setConversations] = React.useState<Conversation[]>([]);
   const [totalUnread, setTotalUnread] = React.useState(0);
+  const messagesRef = React.useRef<Message[]>([]);
+  const tokenProviderRef = React.useRef(tokenProvider);
+
+  React.useEffect(() => {
+    tokenProviderRef.current = tokenProvider;
+  }, [tokenProvider]);
+
+  React.useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   const refreshConversations = React.useCallback(async () => {
     if (!api) {
@@ -114,37 +126,51 @@ export function ConnectionProvider({
     activeConversationKeyRef.current = undefined;
   }, [resetKey]);
 
+  const handleSocketEvent = React.useEffectEvent((event: SocketEvent) => {
+    if (event.type === 'connected') {
+      setConnected(true);
+      setError(undefined);
+      void refreshConversations();
+      return;
+    }
+    if (event.type === 'disconnected') {
+      setConnected(false);
+      return;
+    }
+    if (event.type === 'error') {
+      setError(event.payload.content || '即时通讯服务异常');
+      return;
+    }
+    if (event.type !== 'message' && event.type !== 'receipt') {
+      return;
+    }
+    if (event.type === 'receipt' && event.payload.msgType === 'R') {
+      void refreshConversations();
+      return;
+    }
+    if (
+      event.type === 'message' &&
+      event.payload.msgType !== 'R' &&
+      event.payload.sender !== currentUserCode
+    ) {
+      onIncomingMessage?.(event.payload);
+    }
+    mergeMessages([event.payload]);
+  });
+
   React.useEffect(() => {
     if (!resolvedEnabled) {
       setConnected(false);
       return;
     }
 
-    const socket = new StompClient({ endpoint, tokenProvider });
+    const socket = new StompClient({
+      endpoint,
+      tokenProvider: () => tokenProviderRef.current?.(),
+    });
     socketRef.current = socket;
     const unsubscribe = socket.addListener((event: SocketEvent) => {
-      if (event.type === 'connected') {
-        setConnected(true);
-        setError(undefined);
-        void refreshConversations();
-        return;
-      }
-      if (event.type === 'disconnected') {
-        setConnected(false);
-        return;
-      }
-      if (event.type === 'error') {
-        setError(event.payload.content || '即时通讯服务异常');
-        return;
-      }
-      if (event.type !== 'message' && event.type !== 'receipt') {
-        return;
-      }
-      if (event.type === 'receipt' && event.payload.msgType === 'R') {
-        void refreshConversations();
-        return;
-      }
-      mergeMessages([event.payload]);
+      handleSocketEvent(event);
     });
     void socket.connect();
 
@@ -154,7 +180,11 @@ export function ConnectionProvider({
       socketRef.current = null;
       setConnected(false);
     };
-  }, [endpoint, mergeMessages, refreshConversations, resolvedEnabled, resetKey, tokenProvider]);
+  }, [
+    endpoint,
+    resolvedEnabled,
+    resetKey,
+  ]);
 
   const setActiveConversation = React.useCallback((conversationKey?: string | undefined) => {
     activeConversationKeyRef.current = conversationKey;
@@ -176,6 +206,18 @@ export function ConnectionProvider({
     if (clearedUnreadCount > 0) {
       setTotalUnread((previous) => Math.max(0, previous - clearedUnreadCount));
     }
+  }, []);
+
+  const clearError = React.useCallback(() => {
+    setError(undefined);
+  }, []);
+
+  const markChatRead = React.useCallback((sender: string) => {
+    return socketRef.current?.markChatRead(sender) ?? false;
+  }, []);
+
+  const markGroupRead = React.useCallback((groupId: string) => {
+    return socketRef.current?.markGroupRead(groupId) ?? false;
   }, []);
 
   const createLocalMessage = React.useCallback(
@@ -200,6 +242,31 @@ export function ConnectionProvider({
     [currentUserCode],
   );
 
+  const markUnconfirmedMessageFailed = React.useCallback((clientMsgId: string) => {
+    window.setTimeout(() => {
+      const hasPendingMessage = messagesRef.current.some(
+        (message) => getMessageClientId(message) === clientMsgId && message.pending,
+      );
+      if (!hasPendingMessage) {
+        return;
+      }
+      setMessages((previous) => {
+        const next = previous.map((message) => {
+          if (getMessageClientId(message) !== clientMsgId || !message.pending) {
+            return message;
+          }
+          return {
+            ...message,
+            pending: false,
+            failed: true,
+          };
+        });
+        return next;
+      });
+      setError('消息未被服务端确认，请检查即时通讯连接后重试');
+    }, SEND_CONFIRM_TIMEOUT);
+  }, []);
+
   const sendPrivateMessage = React.useCallback(
     (receiver: string, content: string, contentType = 'text') => {
       const clientMsgId = `im-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -211,10 +278,11 @@ export function ConnectionProvider({
         mergeMessages([
           createLocalMessage({ msgType: 'C', targetId: receiver, content, contentType, clientMsgId }),
         ]);
+        markUnconfirmedMessageFailed(clientMsgId);
       }
       return sent;
     },
-    [createLocalMessage, mergeMessages],
+    [createLocalMessage, markUnconfirmedMessageFailed, mergeMessages],
   );
 
   const sendGroupMessage = React.useCallback(
@@ -228,10 +296,11 @@ export function ConnectionProvider({
         mergeMessages([
           createLocalMessage({ msgType: 'G', targetId: groupId, content, contentType, clientMsgId }),
         ]);
+        markUnconfirmedMessageFailed(clientMsgId);
       }
       return sent;
     },
-    [createLocalMessage, mergeMessages],
+    [createLocalMessage, markUnconfirmedMessageFailed, mergeMessages],
   );
 
   const value = React.useMemo<ConnectionContextValue>(
@@ -243,20 +312,23 @@ export function ConnectionProvider({
       conversations,
       messages,
       totalUnread,
-      clearError: () => setError(undefined),
+      clearError,
       refreshConversations,
       mergeMessages,
       setActiveConversation,
       sendPrivateMessage,
       sendGroupMessage,
-      markChatRead: (sender) => socketRef.current?.markChatRead(sender) ?? false,
-      markGroupRead: (groupId) => socketRef.current?.markGroupRead(groupId) ?? false,
+      markChatRead,
+      markGroupRead,
     }),
     [
       api,
+      clearError,
       connected,
       conversations,
       error,
+      markChatRead,
+      markGroupRead,
       messages,
       mergeMessages,
       refreshConversations,
@@ -277,4 +349,8 @@ export function useConnection(): ConnectionContextValue {
     throw new Error('useConnection must be used within ConnectionProvider');
   }
   return value;
+}
+
+export function useOptionalConnection(): ConnectionContextValue | undefined {
+  return React.useContext(ConnectionContext);
 }

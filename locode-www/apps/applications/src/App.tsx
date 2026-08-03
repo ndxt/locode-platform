@@ -1,5 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Result, Spin } from 'antd';
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
+import { Button, Layout, Result, Space, Spin } from 'antd';
 import {
   useLocation,
   useNavigate,
@@ -8,9 +18,15 @@ import {
   type NavigateFunction,
 } from 'react-router-dom';
 import type { PageSchema } from '@shenbi/schema';
+import {
+  DocumentsShell,
+} from '@shenbi/editor-plugin-documents';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
-import { useLocodeAuth, type LocodeLdapDirectory } from '../../locode-shell/src/locode/auth';
-import { setLocodeBootstrapAuth } from '../../locode-shell/src/locode/client';
+import {
+  useLocodeAuth,
+  type LocodeLdapDirectory,
+} from '../../locode-shell/src/locode/auth';
+import { LocodeApiClient, setLocodeBootstrapAuth } from '../../locode-shell/src/locode/client';
 import {
   createLocodeAuthorizedFetch,
   createLocodeGatewayDownloader,
@@ -21,16 +37,31 @@ import {
 } from '../../locode-shell/src/locode/runtime-api';
 import type { LocodeApplicationDetail } from '../../locode-shell/src/locode/store';
 import { AdminHeader, ApplicationRuntimeLayout } from './admin/AdminLayout';
+import {
+  findFirstApplicationMenuPageId,
+  loadApplicationMenuModules,
+} from './admin/application-menu';
 import { LoginPage } from './login/LoginPage';
 import { RuntimePageView } from './runtime/RuntimePageView';
 import { buildRuntimePagePath, buildRuntimePageSearch } from './runtime/runtime-router';
+import { ApplicationSwaggerPage } from './swagger/ApplicationSwaggerPage';
+import {
+  loadRuntimeIssueCapabilities,
+  openIssueFeedback,
+  returnToIssue,
+  type RuntimeIssueCapabilities,
+} from './issues/issue-integration';
 
 interface RuntimeRouteContext {
   pageId?: string;
   applicationId?: string;
   unit?: string;
   token?: string;
+  docId?: string;
   directPageRoute?: boolean;
+  swaggerRoute?: boolean;
+  legacySwaggerRoute?: boolean;
+  documentsRoute?: boolean;
 }
 
 interface PageLoadState {
@@ -60,6 +91,7 @@ interface MobilePageCacheEntry {
   application?: LocodeApplicationDetail;
   pageId?: string;
   applicationId?: string;
+  topUnit?: string;
   pageParams?: Record<string, string>;
 }
 
@@ -79,8 +111,20 @@ const DEFAULT_DOCUMENT_TITLE = 'Locode Applications Runtime';
 const SENSITIVE_RUNTIME_QUERY_KEYS = ['token', 'unit'] as const;
 const RUNTIME_ROUTE_QUERY_KEYS = ['pageId', 'fileId', 'applicationId'] as const;
 const MOBILE_ROUTE_CACHE_LIMIT = 6;
+const ReactPageRuntimeView = lazy(async () => {
+  const module = await import('@shenbi/editor-plugin-react-page/runtime');
+  return { default: module.ReactPageRuntimeView };
+});
 type MobileRouteTransitionDirection = 'none' | 'forward' | 'back';
 type MobileRouteTransitionPhase = 'none' | 'enter' | 'exit';
+
+function getRuntimePageShellStyle(page: PageSchema | undefined): CSSProperties | undefined {
+  const fixedWidth = page?.viewport?.mode === 'fixed' ? page.viewport.width : undefined;
+  if (typeof fixedWidth !== 'number' || !Number.isFinite(fixedWidth) || fixedWidth <= 0) {
+    return undefined;
+  }
+  return { minWidth: fixedWidth };
+}
 
 function RuntimeSpin({ description }: { description: string }) {
   return (
@@ -104,6 +148,24 @@ function parseRuntimePathContext(pathname = window.location.pathname): RuntimeRo
   for (let index = 0; index < routeSegments.length; index += 1) {
     const segment = routeSegments[index];
     const next = routeSegments[index + 1]?.trim();
+    if (segment === 'swagger') {
+      context.swaggerRoute = true;
+      if (sawApplicationSegment) {
+        context.legacySwaggerRoute = true;
+      } else if (next) {
+        context.applicationId = decodeURIComponent(next);
+        index += 1;
+      }
+      continue;
+    }
+    if (segment === 'documents' || segment === 'docs') {
+      context.documentsRoute = true;
+      if (next) {
+        context.applicationId = decodeURIComponent(next);
+        index += 1;
+      }
+      continue;
+    }
     if (!next) {
       continue;
     }
@@ -125,7 +187,7 @@ function parseRuntimePathContext(pathname = window.location.pathname): RuntimeRo
   return context;
 }
 
-function parseRuntimeRouteContext(
+export function parseRuntimeRouteContext(
   search = window.location.search,
   pathname = window.location.pathname,
   hash = window.location.hash,
@@ -152,11 +214,23 @@ function parseRuntimeRouteContext(
     undefined;
   const unit = params.get('unit')?.trim() || hashContext.unit || undefined;
   const token = params.get('token')?.trim() || hashContext.token || undefined;
+  const docId = params.get('docId')?.trim() || hashContext.docId || undefined;
   const directPageRoute = Boolean(
     pageId &&
     (pathContext.directPageRoute ||
       browserPathContext.directPageRoute ||
       hashContext.directPageRoute),
+  );
+  const swaggerRoute = Boolean(
+    pathContext.swaggerRoute || browserPathContext.swaggerRoute || hashContext.swaggerRoute,
+  );
+  const documentsRoute = Boolean(
+    pathContext.documentsRoute || browserPathContext.documentsRoute || hashContext.documentsRoute,
+  );
+  const legacySwaggerRoute = Boolean(
+    pathContext.legacySwaggerRoute ||
+    browserPathContext.legacySwaggerRoute ||
+    hashContext.legacySwaggerRoute,
   );
 
   return {
@@ -164,7 +238,11 @@ function parseRuntimeRouteContext(
     ...(applicationId ? { applicationId } : {}),
     ...(unit ? { unit } : {}),
     ...(token ? { token } : {}),
+    ...(docId ? { docId } : {}),
     ...(directPageRoute ? { directPageRoute } : {}),
+    ...(swaggerRoute ? { swaggerRoute } : {}),
+    ...(legacySwaggerRoute ? { legacySwaggerRoute } : {}),
+    ...(documentsRoute ? { documentsRoute } : {}),
   };
 }
 
@@ -240,14 +318,21 @@ function parseRuntimeHashContext(hash = window.location.hash): RuntimeRouteConte
     undefined;
   const unit = params.get('unit')?.trim() || undefined;
   const token = params.get('token')?.trim() || undefined;
+  const docId = params.get('docId')?.trim() || undefined;
 
   return {
     ...(pageId ? { pageId } : {}),
     ...(applicationId ? { applicationId } : {}),
     ...(unit ? { unit } : {}),
     ...(token ? { token } : {}),
+    ...(docId ? { docId } : {}),
+    ...(pathContext.swaggerRoute ? { swaggerRoute: true } : {}),
+    ...(pathContext.legacySwaggerRoute ? { legacySwaggerRoute: true } : {}),
+    ...(pathContext.documentsRoute ? { documentsRoute: true } : {}),
   };
 }
+
+const documentsApiClient = new LocodeApiClient();
 
 function getRuntimeHashSearch(hash: string): { search: string; pathContext: RuntimeRouteContext } {
   if (!hash) {
@@ -441,6 +526,21 @@ export function App() {
     [location.hash, location.pathname, location.search],
   );
   const directPageRoute = routeContext.directPageRoute === true;
+  const documentsRoute = routeContext.documentsRoute === true;
+
+  useEffect(() => {
+    if (!routeContext.legacySwaggerRoute || !routeContext.applicationId) {
+      return;
+    }
+    navigate(
+      {
+        pathname: `/swagger/${encodeURIComponent(routeContext.applicationId)}`,
+        search: location.search,
+        hash: '',
+      },
+      { replace: true },
+    );
+  }, [location.search, navigate, routeContext.applicationId, routeContext.legacySwaggerRoute]);
   const runtimePageParams = useMemo(
     () =>
       readRuntimePageParams(
@@ -507,11 +607,12 @@ export function App() {
   }, [routeContext]);
 
   const [applicationPreload, setApplicationPreload] = useState<ApplicationPreloadState>({
-    loading: Boolean(routeContext.applicationId && !directPageRoute),
+    loading: Boolean(routeContext.applicationId && !directPageRoute && !documentsRoute),
   });
   const auth = useLocodeAuth(locodeContext, {
     enabled:
       directPageRoute ||
+      documentsRoute ||
       !routeContext.applicationId ||
       (applicationPreload.applicationId === routeContext.applicationId &&
         !applicationPreload.loading),
@@ -536,6 +637,11 @@ export function App() {
   const runtimeShellLogoFileId =
     loadState.application?.logoFileId ?? applicationPreload.application?.logoFileId;
   const runtimeShellPageId = loadState.pageId ?? routeContext.pageId;
+  const [currentMenuName, setCurrentMenuName] = useState<string>();
+  const handleCurrentMenuNameChange = useCallback((menuName: string | undefined) => {
+    setCurrentMenuName(menuName);
+  }, []);
+  const [issueCapabilities, setIssueCapabilities] = useState<RuntimeIssueCapabilities>();
   const fileLoader = useCallback(
     async (fileId: string): Promise<PageSchema> => {
       const normalizedFileId = fileId.trim();
@@ -562,7 +668,7 @@ export function App() {
   );
 
   useEffect(() => {
-    if (!routeContext.applicationId || directPageRoute) {
+    if (!routeContext.applicationId || directPageRoute || documentsRoute) {
       setApplicationPreload({ loading: false });
       return;
     }
@@ -600,17 +706,49 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [directPageRoute, routeContext.applicationId]);
+  }, [directPageRoute, documentsRoute, routeContext.applicationId]);
 
   useEffect(() => {
-    document.title =
-      directPageRoute && loadState.page?.name
-        ? loadState.page.name
-        : (runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE);
-  }, [directPageRoute, loadState.page?.name, runtimeShellApplicationName]);
+    if (directPageRoute && loadState.page?.name) {
+      document.title = loadState.page.name;
+      return;
+    }
+    if (documentsRoute) {
+      document.title = `${runtimeShellApplicationName ?? routeContext.applicationId ?? '应用'} - 项目文档`;
+      return;
+    }
+    document.title = currentMenuName
+      ? `${runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE} - ${currentMenuName}`
+      : (runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE);
+  }, [
+    currentMenuName,
+    directPageRoute,
+    documentsRoute,
+    loadState.page?.name,
+    routeContext.applicationId,
+    runtimeShellApplicationName,
+  ]);
+
+  useEffect(() => {
+    if (auth.state.status !== 'authenticated' || !runtimeShellApplicationId) {
+      setIssueCapabilities(undefined);
+      return;
+    }
+    let cancelled = false;
+    void loadRuntimeIssueCapabilities(runtimeShellApplicationId).then((capabilities) => {
+      if (!cancelled) setIssueCapabilities(capabilities);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.state.status, runtimeShellApplicationId]);
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated') {
+      return;
+    }
+    if (routeContext.swaggerRoute || documentsRoute) {
+      setLoadState({ loading: false });
       return;
     }
     if (!routeContext.pageId && !routeContext.applicationId) {
@@ -664,6 +802,10 @@ export function App() {
             throw new Error('应用信息加载失败');
           }
           resolvedPageId = getApplicationEntryPageId(application);
+          if (!resolvedPageId && resolvedApplicationId) {
+            const modules = await loadApplicationMenuModules(resolvedApplicationId);
+            resolvedPageId = findFirstApplicationMenuPageId(modules, resolvedApplicationId);
+          }
           if (!resolvedPageId) {
             throw new Error('应用未配置入口页面');
           }
@@ -701,10 +843,12 @@ export function App() {
     applicationPreload.application,
     applicationPreload.error,
     directPageRoute,
+    documentsRoute,
     location,
     navigate,
     routeContext.applicationId,
     routeContext.pageId,
+    routeContext.swaggerRoute,
     routeContext.unit,
     runtimePageParams,
   ]);
@@ -746,6 +890,7 @@ export function App() {
       ...(loadState.application ? { application: loadState.application } : {}),
       ...(loadState.pageId ? { pageId: loadState.pageId } : {}),
       ...(loadState.applicationId ? { applicationId: loadState.applicationId } : {}),
+      ...(loadState.topUnit ? { topUnit: loadState.topUnit } : {}),
       ...(loadState.pageParams ? { pageParams: loadState.pageParams } : {}),
     };
   }, [
@@ -757,6 +902,7 @@ export function App() {
     loadState.pageDetail,
     loadState.pageId,
     loadState.pageParams,
+    loadState.topUnit,
     loadedRuntimeRouteIdentity,
     loadedRuntimeSurface,
   ]);
@@ -877,6 +1023,7 @@ export function App() {
   // Checking auth
   const isApplicationPreloadPending =
     Boolean(routeContext.applicationId) &&
+    !documentsRoute &&
     (applicationPreload.applicationId !== routeContext.applicationId || applicationPreload.loading);
 
   if (isApplicationPreloadPending || auth.state.status === 'checking') {
@@ -886,6 +1033,31 @@ export function App() {
           {isApplicationPreloadPending ? '正在加载应用信息...' : '正在校验登录状态...'}
         </div>
       </div>
+    );
+  }
+
+  if (documentsRoute && routeContext.applicationId) {
+    const sessionUser = auth.state.status === 'authenticated' ? auth.state.user! : undefined;
+    const documentsTopUnit = auth.state.status === 'authenticated'
+      ? (auth.state.loginInfo?.topUnit ?? routeContext.unit)
+      : routeContext.unit;
+    return (
+      <Layout className="documents-shell">
+        <DocumentsShell
+          status={auth.state.status}
+          user={sessionUser}
+          onLogout={auth.logout}
+          onLogin={() => {
+            navigate({ pathname: '/', search: location.search, hash: '' });
+          }}
+          applicationId={routeContext.applicationId}
+          applicationName={runtimeShellApplicationName}
+          initialDocumentId={routeContext.docId}
+          clientAdapter={documentsApiClient}
+          topUnit={documentsTopUnit}
+          userCode={sessionUser?.userCode}
+        />
+      </Layout>
     );
   }
 
@@ -933,8 +1105,68 @@ export function App() {
     );
   }
 
+  if (routeContext.swaggerRoute && routeContext.applicationId) {
+    return (
+      <Layout className="runtime-swagger-shell">
+        <AdminHeader
+          title={
+            runtimeShellApplicationName ? `${runtimeShellApplicationName} Swagger` : 'Swagger 文档'
+          }
+          user={auth.state.user!}
+          onLogout={auth.logout}
+        />
+        <Layout.Content className="runtime-swagger-shell-content">
+          <ApplicationSwaggerPage
+            applicationId={routeContext.applicationId}
+            applicationName={runtimeShellApplicationName}
+          />
+        </Layout.Content>
+      </Layout>
+    );
+  }
+
   // Authenticated, has runtime target — show runtime page
   const runtimeViewParams = loadState.pageParams ?? runtimePageParams;
+  const sourceIssueNo = runtimeViewParams.sourceIssueNo;
+  const sourceIssueTaskId = runtimeViewParams.sourceIssueTaskId;
+  const sourceIdeOrigin = runtimeViewParams.sourceIdeOrigin;
+  const handleIssueFeedback =
+    runtimeShellApplicationId && runtimeShellPageId && issueCapabilities?.canCreate
+      ? () =>
+          openIssueFeedback(
+            {
+              applicationId: runtimeShellApplicationId,
+              pageId: runtimeShellPageId,
+              pageName: loadState.page?.name ?? runtimeShellPageId,
+            },
+            sourceIdeOrigin,
+          )
+      : undefined;
+  const shouldFloatIssueFeedback = directPageRoute;
+  const issueFeedbackActions =
+    runtimeShellApplicationId &&
+    runtimeShellPageId &&
+    ((sourceIssueNo && sourceIssueTaskId) || (shouldFloatIssueFeedback && handleIssueFeedback)) ? (
+      <Space
+        className={`runtime-issue-actions ${shouldFloatIssueFeedback ? 'is-floating' : 'is-header'}`}
+      >
+        {sourceIssueNo && sourceIssueTaskId ? (
+          <Button
+            size="small"
+            onClick={() =>
+              returnToIssue(runtimeShellApplicationId, sourceIssueTaskId, sourceIdeOrigin)
+            }
+          >
+            返回 Issue #{sourceIssueNo}
+          </Button>
+        ) : null}
+        {shouldFloatIssueFeedback && handleIssueFeedback ? (
+          <Button type="primary" size="small" onClick={handleIssueFeedback}>
+            反馈 Issue
+          </Button>
+        ) : null}
+      </Space>
+    ) : null;
   const shouldRenderMobileExitingPage =
     loadState.loading &&
     Boolean(loadState.page) &&
@@ -961,34 +1193,55 @@ export function App() {
       mobileRouteTransitionDirection,
       routeIdentity,
     ].join(':');
+    const shellStyle = getRuntimePageShellStyle(loadState.page);
+    const reactPageSource = loadState.pageDetail?.reactPageSource;
+    const reactPageProject = loadState.pageDetail?.reactPageProject;
 
     return (
       <main
         key={key}
         className={className}
+        style={shellStyle}
         data-runtime-mobile-transition={
           transitionClassName ? `${phase}:${mobileRouteTransitionDirection}` : undefined
         }
       >
+        {issueFeedbackActions}
         <h1 className="runtime-page-title">
           {loadState.page?.name ?? loadState.application?.appName ?? '应用页面'}
         </h1>
-        <RuntimePageView
-          key={loadedRuntimeRouteIdentity ?? routeIdentity}
-          schema={loadState.page!}
-          fetcher={runtimeFetch}
-          gatewayExecutor={gatewayExecutor}
-          gatewayDownloader={gatewayDownloader}
-          {...(!directPageRoute && runtimeShellApplicationId
-            ? { applicationId: runtimeShellApplicationId }
-            : {})}
-          fileLoader={fileLoader}
-          params={runtimeViewParams}
-          surface={loadState.pageDetail?.surface}
-          onBackResult={(result) =>
-            rememberMobileRouteBackResult(loadedRuntimeRouteIdentity, result)
-          }
-        />
+        {reactPageSource !== undefined ? (
+          <Suspense fallback={<RuntimeSpin description="页面加载中..." />}>
+            <ReactPageRuntimeView
+              key={loadedRuntimeRouteIdentity ?? routeIdentity}
+              source={reactPageProject?.source ?? reactPageSource}
+              entryFileName={reactPageProject?.entryFileName}
+              modules={reactPageProject?.modules}
+              fileName={`${loadState.page?.name ?? loadState.pageId ?? 'react-page'}.page.tsx`}
+              pageId={loadState.pageId ?? loadState.page?.id}
+              appId={directPageRoute ? undefined : runtimeShellApplicationId}
+              fetcher={runtimeFetch}
+            />
+          </Suspense>
+        ) : (
+          <RuntimePageView
+            key={loadedRuntimeRouteIdentity ?? routeIdentity}
+            schema={loadState.page!}
+            fetcher={runtimeFetch}
+            gatewayExecutor={gatewayExecutor}
+            gatewayDownloader={gatewayDownloader}
+            {...(!directPageRoute && runtimeShellApplicationId
+              ? { applicationId: runtimeShellApplicationId }
+              : {})}
+            topUnit={loadState.topUnit}
+            fileLoader={fileLoader}
+            params={runtimeViewParams}
+            surface={loadState.pageDetail?.surface}
+            onBackResult={(result) =>
+              rememberMobileRouteBackResult(loadedRuntimeRouteIdentity, result)
+            }
+          />
+        )}
       </main>
     );
   };
@@ -1011,11 +1264,13 @@ export function App() {
       .filter(Boolean)
       .join(' ');
     const routeResult = active ? mobileRouteResultsRef.current.get(entry.routeIdentity) : undefined;
+    const shellStyle = getRuntimePageShellStyle(entry.page);
 
     return (
       <main
         key={entry.routeIdentity}
         className={className}
+        style={shellStyle}
         hidden={!visible}
         aria-hidden={!active}
         data-runtime-mobile-cache-entry={entry.routeIdentity}
@@ -1033,6 +1288,7 @@ export function App() {
             : undefined
         }
       >
+        {issueFeedbackActions}
         <h1 className="runtime-page-title">
           {entry.page.name ?? entry.application?.appName ?? '应用页面'}
         </h1>
@@ -1045,6 +1301,7 @@ export function App() {
           {...(!entry.directPageRoute && entry.applicationId
             ? { applicationId: entry.applicationId }
             : {})}
+          topUnit={entry.topUnit}
           fileLoader={fileLoader}
           params={entry.pageParams ?? {}}
           surface={entry.pageDetail?.surface}
@@ -1108,6 +1365,8 @@ export function App() {
           applicationName={runtimeShellApplicationName}
           logoFileId={runtimeShellLogoFileId}
           currentPageId={runtimeShellPageId}
+          onCurrentMenuNameChange={handleCurrentMenuNameChange}
+          onIssueFeedback={handleIssueFeedback}
           user={auth.state.user!}
           onLogout={auth.logout}
         >
@@ -1128,6 +1387,8 @@ export function App() {
             applicationName={runtimeShellApplicationName}
             logoFileId={runtimeShellLogoFileId}
             currentPageId={runtimeShellPageId}
+            onCurrentMenuNameChange={handleCurrentMenuNameChange}
+            onIssueFeedback={handleIssueFeedback}
             user={auth.state.user!}
             onLogout={auth.logout}
           >
@@ -1146,6 +1407,8 @@ export function App() {
           applicationName={runtimeShellApplicationName}
           logoFileId={runtimeShellLogoFileId}
           currentPageId={runtimeShellPageId}
+          onCurrentMenuNameChange={handleCurrentMenuNameChange}
+          onIssueFeedback={handleIssueFeedback}
           user={auth.state.user!}
           onLogout={auth.logout}
         >
@@ -1168,6 +1431,8 @@ export function App() {
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
         currentPageId={runtimeShellPageId}
+        onCurrentMenuNameChange={handleCurrentMenuNameChange}
+        onIssueFeedback={handleIssueFeedback}
         user={auth.state.user!}
         onLogout={auth.logout}
       >
@@ -1191,6 +1456,8 @@ export function App() {
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
         currentPageId={runtimeShellPageId}
+        onCurrentMenuNameChange={handleCurrentMenuNameChange}
+        onIssueFeedback={handleIssueFeedback}
         user={auth.state.user!}
         onLogout={auth.logout}
       >
@@ -1212,6 +1479,8 @@ export function App() {
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
         currentPageId={runtimeShellPageId}
+        onCurrentMenuNameChange={handleCurrentMenuNameChange}
+        onIssueFeedback={handleIssueFeedback}
         user={auth.state.user!}
         onLogout={auth.logout}
       >
@@ -1230,6 +1499,8 @@ export function App() {
       applicationName={runtimeShellApplicationName}
       logoFileId={runtimeShellLogoFileId}
       currentPageId={runtimeShellPageId}
+      onCurrentMenuNameChange={handleCurrentMenuNameChange}
+      onIssueFeedback={handleIssueFeedback}
       user={auth.state.user!}
       onLogout={auth.logout}
     >

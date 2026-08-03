@@ -5,6 +5,7 @@ import com.centit.support.file.FileType;
 import com.centit.support.office.OfdUtil;
 import com.centit.support.office.OfficeToPdf;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -38,7 +39,7 @@ public abstract class AbstractOfficeToPdf {
         if(StringUtils.isBlank(fileType)){
             return false;
         }
-        return StringUtils.equalsAnyIgnoreCase(fileType,
+        return Strings.CI.equalsAny(fileType,
             AbstractOfficeToPdf.DOC,
             AbstractOfficeToPdf.DOCX,AbstractOfficeToPdf.OFD,
             AbstractOfficeToPdf.XLS, AbstractOfficeToPdf.XLSX,

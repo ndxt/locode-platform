@@ -4,6 +4,7 @@ package net.locode.platform.framework.userunitengine;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.system.po.UnitInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -162,7 +163,7 @@ public final class SysUnitFilterEngine {
         }
         String [] tags = unitTags.split(",");
         for(String tag : tags){
-            if(StringUtils.equals(tag,unitTag)){
+            if(Strings.CS.equals(tag,unitTag)){
                 return true;
             }
         }

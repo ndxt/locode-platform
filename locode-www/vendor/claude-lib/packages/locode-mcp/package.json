@@ -1,7 +1,7 @@
 {
   "name": "@local/claude-code-agent-locode-mcp",
   "version": "0.1.0",
-  "description": "Shared Locode backend tools and MCP server for Codex agents.",
+  "description": "Shared Locode backend tools and MCP server for external AI agents.",
   "type": "module",
   "private": true,
   "files": [
@@ -22,6 +22,11 @@
       "import": "./dist/runtimeTools.js",
       "default": "./dist/runtimeTools.js"
     },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js",
+      "default": "./dist/browser.js"
+    },
     "./server": {
       "types": "./dist/server.d.ts",
       "import": "./dist/server.js",
@@ -29,6 +34,7 @@
     }
   },
   "dependencies": {
+    "@locode2/skills": "workspace:*",
     "@local/claude-code-agent-runtime": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@shenbi/schema": "workspace:*"

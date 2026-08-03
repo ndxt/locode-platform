@@ -1,6 +1,6 @@
 import type React from 'react';
 import type { ComponentContract, ContextValueSchema, PageSchema, SchemaNode } from '@shenbi/schema';
-import type { PluginContext } from './context';
+import type { PluginContext, PluginFileSystemService } from './context';
 
 export interface OrderedContribution {
   id: string;
@@ -394,7 +394,7 @@ export interface CanvasRendererDocumentContext {
   /** Backward-compatible alias for replaceDocument. */
   syncSchema?: ((schema: object | string) => void) | undefined;
   /** Register callback for host-initiated save (Ctrl+S). Returns unsubscribe. */
-  onSaveRequest: (callback: () => void) => () => void;
+  onSaveRequest: (callback: () => void | Promise<void>) => () => void;
   /** Register callback for host-initiated undo (Ctrl+Z). Returns unsubscribe. */
   onUndoRequest: (callback: () => void) => () => void;
   /** Register callback for host-initiated redo (Ctrl+Y). Returns unsubscribe. */
@@ -406,6 +406,7 @@ export interface CanvasRendererDocumentContext {
 export interface CanvasRendererRenderContext {
   file: FileContributionContext;
   content?: object | string | undefined;
+  filesystem?: PluginFileSystemService | undefined;
   surface: CanvasRendererSurfaceContext;
   environment: PluginEnvironmentContext;
   canvasHost: CanvasRendererHostContext;

@@ -34,6 +34,7 @@ import net.locode.platform.resource.po.*;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.FlowInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -196,7 +197,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
                     moduleInfoDao.updateObject(moduleInfo);
                 }
                 //仅仅记录id变化的对应关系，用于后续的变换
-                if (!StringUtils.equals(oldModuleId, newModuleId)) {
+                if (!Strings.CS.equals(oldModuleId, newModuleId)) {
                     moduleIdMap.put(oldModuleId, newModuleId);
                 }
             }
@@ -271,7 +272,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
         //这个地方无法精确判断表结构是否更改，统一修改为更改，发布的时候会再次检查的
         if (tableStruct != null) {
             //同一个库 更新
-            if (StringUtils.equals(tableStruct.getServiceId(), metaTable.getServiceId())) {
+            if (Strings.CS.equals(tableStruct.getServiceId(), metaTable.getServiceId())) {
                 isNew = false;
                 tableStruct.copyMetaTable(metaTable);
                 tableStruct.setPublishStatus("W");
@@ -288,7 +289,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
             tableStruct.copyMetaTable(metaTable);
             MetaTable dbMetaTable = metaTableDao.getObjectById(metaTable.getTableId());
             if (dbMetaTable != null) {
-                if (StringUtils.equals(dbMetaTable.getServiceId(), metaTable.getServiceId())) {
+                if (Strings.CS.equals(dbMetaTable.getServiceId(), metaTable.getServiceId())) {
                     isNew = true;
                     tableStruct.setPublishStatus("W");
                     newTableId = metaTable.getTableId();
@@ -428,7 +429,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
         for (Object obj : jsonArray) {
             if (obj instanceof JSONObject json) {
                 LeftRightPair<String, String> pair = importDataDictionary(topUnit, appId, json, optUser);
-                if (!StringUtils.equals(pair.getLeft(), pair.getRight())) {
+                if (!Strings.CS.equals(pair.getLeft(), pair.getRight())) {
                     catalogMap.put(pair.getLeft(), pair.getRight());
                 }
             }
@@ -466,7 +467,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
         for (Object obj : jsonArray) {
             if (obj instanceof JSONObject json) {
                 LeftRightPair<String, String> pair = importDataCheckRule(topUnit, json, optUser);
-                if (!StringUtils.equals(pair.getLeft(), pair.getRight())) {
+                if (!Strings.CS.equals(pair.getLeft(), pair.getRight())) {
                     ruleIdMap.put(pair.getLeft(), pair.getRight());
                 }
             }
@@ -545,7 +546,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
         for (Object obj : jsonArray) {
             if (obj instanceof JSONObject json) {
                 LeftRightPair<String, String> pair = importRoleFormula(topUnit, json, optUser);
-                if (!StringUtils.equals(pair.getLeft(), pair.getRight())) {
+                if (!Strings.CS.equals(pair.getLeft(), pair.getRight())) {
                     formulaCodeMap.put(pair.getLeft(), pair.getRight());
                 }
             }
@@ -628,7 +629,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
         for (Object obj : jsonArray) {
             if (obj instanceof JSONObject json) {
                 LeftRightPair<String, String> pair = importPageDraft(topUnit, appId, json, optUser);
-                if (!StringUtils.equals(pair.getLeft(), pair.getRight())) {
+                if (!Strings.CS.equals(pair.getLeft(), pair.getRight())) {
                     pageIdMap.put(pair.getLeft(), pair.getRight());
                 }
             }
@@ -723,7 +724,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
         for (Object obj : jsonArray) {
             if (obj instanceof JSONObject json) {
                 LeftRightPair<String, String> pair = importOptApiDraft(topUnit, appId, json, optUser);
-                if (!StringUtils.equals(pair.getLeft(), pair.getRight())) {
+                if (!Strings.CS.equals(pair.getLeft(), pair.getRight())) {
                     apiIdMap.put(pair.getLeft(), pair.getRight());
                 }
             }
@@ -863,7 +864,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
         for (Object obj : jsonArray) {
             if (obj instanceof JSONObject json) {
                 LeftRightPair<String, String> pair = importFlowDefine(topUnit, appId, json, optUser);
-                if (!StringUtils.equals(pair.getLeft(), pair.getRight())) {
+                if (!Strings.CS.equals(pair.getLeft(), pair.getRight())) {
                     flowCodeMap.put(pair.getLeft(), pair.getRight());
                 }
             }

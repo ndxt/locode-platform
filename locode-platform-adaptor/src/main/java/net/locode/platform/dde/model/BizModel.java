@@ -36,7 +36,6 @@ public class BizModel {
     /**
      * 模型数据
      */
-    @Getter
     private Map<String, Object> bizData;
 
     /**
@@ -52,6 +51,10 @@ public class BizModel {
     public BizModel() {
         this.stackData = new HashMap<>(8);
         this.optResult = new DataOptResult();
+    }
+
+    public Map<String, Object> getBizData() {
+        return bizData;
     }
 
     /**
@@ -75,7 +78,7 @@ public class BizModel {
      * @param relationPath 关联路径
      */
     public void removeDataSet(String relationPath) {
-        if (bizData != null){
+        if (bizData != null) {
             bizData.remove(relationPath);
         }
     }
@@ -168,16 +171,13 @@ public class BizModel {
                 }
             }
 
-            if(ConstantValue.LAST_RETURN_TAG.equals(dataSetName)){
+        if(ConstantValue.LAST_RETURN_TAG.equals(dataSetName)){
                 return optResult.getLastReturn();
             }
 
             return getStackData(dataSetName);
         }
 
-        if(this.bizData == null) {
-            return null;
-        }
-        return this.bizData.get(dataSetName);
+        return this.bizData == null ? null : this.bizData.get(dataSetName);
     }
 }

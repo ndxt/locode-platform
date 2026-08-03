@@ -4,6 +4,7 @@ import {
   LocodeApiClient,
   clearLocodeAuthCache,
   clearLocodeBootstrapAuth,
+  createLocodeMcpAccessToken,
   getAccessToken,
   getLocodeBootstrapAuth,
   getLocodeCache,
@@ -17,30 +18,28 @@ describe('resolveLocodeApiPrefix', () => {
   });
 
   it('uses the deployed locode gateway prefix in production', () => {
-    expect(resolveLocodeApiPrefix(true)).toBe('/locode/shenbi/api/locode');
+    expect(resolveLocodeApiPrefix(true)).toBe('/locode2/api');
   });
 });
 
 describe('LocodeApiClient', () => {
   it('prefixes relative locode requests with the configured api prefix', () => {
-    const client = new LocodeApiClient('/locode/shenbi/api/locode');
+    const client = new LocodeApiClient('/locode2/api');
 
     expect(client['resolvePath']('/sys/auth/currentUser')).toBe(
-      '/locode/shenbi/api/locode/sys/auth/currentUser',
+      '/locode2/api/sys/auth/currentUser',
     );
-    expect(client['resolvePath']('sys/auth/currentUser')).toBe(
-      '/locode/shenbi/api/locode/sys/auth/currentUser',
-    );
+    expect(client['resolvePath']('sys/auth/currentUser')).toBe('/locode2/api/sys/auth/currentUser');
   });
 
   it('preserves explicit absolute locode paths', () => {
-    const client = new LocodeApiClient('/locode/shenbi/api/locode');
+    const client = new LocodeApiClient('/locode2/api');
 
     expect(client['resolvePath']('/apis/locode/sys/auth/currentUser')).toBe(
       '/apis/locode/sys/auth/currentUser',
     );
-    expect(client['resolvePath']('/locode/shenbi/api/locode/sys/auth/currentUser')).toBe(
-      '/locode/shenbi/api/locode/sys/auth/currentUser',
+    expect(client['resolvePath']('/locode2/api/sys/auth/currentUser')).toBe(
+      '/locode2/api/sys/auth/currentUser',
     );
     expect(client['resolvePath']('https://example.com/apis/locode/sys/auth/currentUser')).toBe(
       'https://example.com/apis/locode/sys/auth/currentUser',
@@ -174,6 +173,54 @@ describe('LocodeApiClient', () => {
     expect(init.method).toBe('DELETE');
     expect(init.body).toBe(JSON.stringify({ flowInstId: 'inst-1', varName: 'v1' }));
     expect((init.headers as Headers).get('Content-Type')).toBe('application/json');
+  });
+
+  it('returns PAT response without storing PAT in the browser session cache', async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storage.set(key, value);
+      },
+      removeItem: (key: string) => {
+        storage.delete(key);
+      },
+      clear: () => storage.clear(),
+    });
+    localStorage.setItem('locode2_store', JSON.stringify({ accessToken: 'browser-session-token' }));
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          code: 0,
+          data: {
+            tokenId: 'token-id',
+            tokenName: 'Codex MCP',
+            clientName: 'Codex',
+            scopes: ['locode:mcp'],
+            status: 'T',
+            createdAt: '2026-07-28T00:00:00Z',
+            expiresAt: '2026-10-26T00:00:00Z',
+            token: 'loc_pat_token-id.secret',
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await createLocodeMcpAccessToken(new LocodeApiClient('/apis/locode'), {
+      tokenName: 'Codex MCP',
+      clientName: 'Codex',
+    });
+
+    expect(response.token).toBe('loc_pat_token-id.secret');
+    expect(getAccessToken()).toBe('browser-session-token');
+    expect(JSON.parse(localStorage.getItem('locode2_store') ?? '{}').accessToken).toBe(
+      'browser-session-token',
+    );
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect((init.headers as Headers).get('x-auth-token')).toBe('browser-session-token');
+    expect((init.headers as Headers).has('Authorization')).toBe(false);
   });
 
   it('creates object URLs with JSON body for POST file downloads', async () => {

@@ -6,3 +6,4 @@ export * from './data-entry-1';
 export * from './data-entry-2';
 export * from './data-entry-3';
 export * from './data-entry-4';
+export * from './system-pickers';

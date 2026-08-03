@@ -237,7 +237,13 @@ export const VditorContent = forwardRef<VditorContentHandle, VditorContentProps>
           theme: { current: resolvedTheme },
           hljs: { style: resolvedTheme === 'dark' ? 'native' : 'github' },
         },
-        upload: createLocodeVditorUpload(upload),
+        upload: createLocodeVditorUpload(upload, (markdown) => {
+          if (!editor) {
+            return;
+          }
+          editor.insertMD(markdown);
+          editor.focus();
+        }),
         input: (nextValue: string) => {
           latestValueRef.current = nextValue;
           if (suppressChangeRef.current) {

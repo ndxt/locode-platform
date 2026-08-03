@@ -37,6 +37,7 @@ import {
   Box,
   ArrowLeft,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { ActiveProjectConfig } from './constants';
 import { createLocalProjectConfig } from './constants';
 import { loadProjectList, upsertProjectInList, removeProjectFromList } from './project-registry';
@@ -258,14 +259,14 @@ interface ProjectTemplate {
   id: string;
   name: string;
   description: string;
-  icon: React.ElementType;
+  icon: LucideIcon;
   color: string;
 }
 
 interface ProjectTypeCategory {
   id: string;
   name: string;
-  icon: React.ElementType;
+  icon: LucideIcon;
   templates: ProjectTemplate[];
 }
 

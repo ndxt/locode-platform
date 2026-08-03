@@ -14,6 +14,7 @@ spring:
     multipart:
       max-file-size: 100MB
       max-request-size: 1000MB
+# 备份相关配置信息，这边是必须要配置的内容
 agent:
   name: agent-ip-192.168.133.15
   log-path: /Users/codefan/projects/RunData/locode/logs
@@ -25,8 +26,9 @@ agent:
     - 档案系统ID
   exclude-modules:
     - 模块名称
-# keytool -genkey -alias training -keyalg RSA -keystore training.jks -validity 3650
 # D:/Projects/RunData/demo_home
+# 可以用参数 spring.config.additional-location 指向主应用的配置文件，避免配置差异
+# 比如：--spring.config.additional-location=file:/etc/locode/application-common.yaml
 framework:
   app:
     home: /Users/codefan/projects/RunData/locode
@@ -34,7 +36,7 @@ framework:
     file-dir: ${framework.app.home}/files
     file-db-dir: ${framework.app.home}/dbs
     repo-dir: ${framework.app.home}/repo
-    psw-encrypt-type: Sha1_SALT
+    psw-encrypt-type: Sha1_SALT  # Sha1_SALT / BCrypt (默认) / SM3_SALT / SM3
     psw-validity-period: 180
   jdbc:
     driver: com.mysql.cj.jdbc.Driver
@@ -58,7 +60,6 @@ framework:
   session:
     cookie-fist: false
     cookie-path: /
-    add-access-token: true
     cookie-http-only: true
     cookie-secure: false        # 生产环境建议设为 true（需要 HTTPS）
     cookie-same-site: Lax       # Strict / Lax / None
@@ -82,10 +83,6 @@ framework:
       fields:
         - phoneNumber
         - idCardNo
-  websocket:
-    allowed-origins:
-      - "http://localhost:*"
-      - "http://127.0.0.1:*"
   aliyun-sms-service:
     access-key: aescbc:TONKvx2YV04PN4jFgz133lJh4D+iA6aYruotddfjNso=
     access-secret: ${ALIYUN_SMS_SECRET_KEY}

@@ -59,4 +59,8 @@ public class ImGroup {
     @Column(name = "LAST_UPDATE_TIME")
     @Schema(title = "最后修改时间")
     private Date lastUpdateTime;
+
+    public ImGroup() {
+        this.isDeleted = false;
+    }
 }

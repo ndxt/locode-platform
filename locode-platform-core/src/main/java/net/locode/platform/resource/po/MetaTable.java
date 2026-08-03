@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -273,7 +274,7 @@ public class MetaTable implements TableInfo {
             if(mc !=null) {
                 params.put(mc.getPropertyName(), defaultValue);
             }
-            if(StringUtils.equalsAny(aWord, ",","&")){
+            if(Strings.CS.equalsAny(aWord, ",","&")){
                 field = lexer.getAWord();
             } else {
                 break;

@@ -29,15 +29,15 @@
   },
   "query": {
     "returnData": true,
-    "describe": "功能描述 这个元数据查询类似于hibernate中的对象查询，支持单个对象查询和列表查询，其中单个对象查询支持接连查询，接连查询需要维护表格元数据的关联关系"
+    "describe": "功能描述 这个元数据查询类似于hibernate中的对象查询，支持单个对象查询和列表查询；get 默认保留 withChildrenDeep，也可用与其互斥的 relations 精确关系路径（如 items.details），list 禁止级联"
   },
   "update": {
     "returnData": true,
-    "describe": "功能说明 根据元数据中的表结构自动更新数据库，对于配置关联关系的数据结构可以级联更新"
+    "describe": "功能说明 根据元数据中的表结构自动更新数据库，保留 withChildrenDeep 和全部 updateType，也可用与其互斥的 relations 精确关系路径级联更新"
   },
   "sqlQuery": {
     "returnData": true,
-    "describe": "功能描述 在指定的数据库中执行sql查询语句，并将查询结果作为数据集返回，对于大数据查询可以直接存储到临时文件中，支持json、csv、excel格式"
+    "describe": "功能描述 在指定的数据库中执行只读 SQL 并返回结果；isPaging 分页可编排为批读取（pageNo 为批次号、pageSize 为批大小），支持 fetchSize、limit、timeoutSeconds 和离线文件"
   },
   "sqlRun": {
     "returnData": false,
@@ -45,7 +45,7 @@
   },
   "sqlWrite": {
     "returnData": false,
-    "describe": "功能描述 将指定的数据写入到关系型数据库的特定表中，并将写入结果追加到数据集中"
+    "describe": "功能描述 将指定的数据写入关系型数据库；保留 saveAsWhole 和逐行结果，支持显式 batchSize、transactionMode、errorPolicy 的 JDBC 批写增强"
   },
   "commit": {
     "returnData": false,
@@ -73,7 +73,7 @@
   },
   "map": {
     "returnData": true,
-    "describe": "功能说明 字段映射是将一个数据集中的内容通过表达式方式映射（生成）一个新的数据集"
+    "describe": "功能说明 字段映射是将一个数据集中的内容通过表达式方式映射生成新数据集，可选用受限 normalize 函数标准化结果"
   },
   "filter": {
     "returnData": true,
@@ -85,7 +85,7 @@
   },
   "desensitize": {
     "returnData": true,
-    "describe": "功能描述 对数据中的敏感数据进行脱敏操作，系统支持的脱敏方式包括： 代码 | chinese_name id_card phone address email bank_card account password 参数说明 1，原始数据，需要脱敏的数据集"
+    "describe": "功能描述 对数据中的敏感数据进行原地脱敏。保留参数 targetData 和 desensitizeFields；desensitizeFields 可使用字段到规则映射，也可引用运行时 Map 或 field/rule 规则行数组。系统支持 chinese_name、id_card、phone、address、email、bank_card、account、password。"
   },
   "assignment": {
     "returnData": false,
@@ -93,11 +93,11 @@
   },
   "check": {
     "returnData": true,
-    "describe": "**功能描述** 可以对数据集中的数据按照规则进行校验，并生成校验结果的字段（在原有数据集上添加字段，可配置）, 返回校验不通过的数据和错误信息"
+    "describe": "**功能描述** 按规则校验数据集；保留 ruleId 平台规则引用，并支持 checkRules 内受限 ruleFormula 完整规则，失败明细不携带完整源记录"
   },
   "stat": {
     "returnData": true,
-    "describe": "功能描述 对一个类别列表数据集进行分组统计（分组不是必须的），这个组件的功能类似于sql语句中的（分组）统计查询，如果数据集来自于数据库建议直接使用sql语句统计"
+    "describe": "功能描述 对列表数据集进行分组统计；显式 profile=true 时输出受限字段质量剖析（null、distinct、分位数、长度和采样），仍为普通数据集"
   },
   "interLine": {
     "returnData": true,
@@ -113,11 +113,11 @@
   },
   "sortAsTree": {
     "returnData": true,
-    "describe": "功能描述 按照父子关系进行树形排序，生产的数据结构是按照 *深度优先* 的遍历树的列表，注意结果还是列表"
+    "describe": "功能描述 按照父子表达式进行森林深度优先排序，结果仍是列表；支持 maxDepth、maxNodes 并检测环"
   },
   "toTree": {
     "returnData": true,
-    "describe": "功能描述 这个组件的功能和组件类似，不同的是树形排序仅仅是排序，这个生成一个树形结构的数据集"
+    "describe": "功能描述 按照父子表达式生成树形数据集，保留森林语义；支持 maxDepth、maxNodes 并检测环"
   },
   "join": {
     "returnData": true,
@@ -338,5 +338,21 @@
   "flowScript": {
     "returnData": true,
     "describe": "流程脚本运行，支持在流程中执行自定义脚本，可操作流程变量、全局变量、办理人员与机构等。"
+  },
+  "flowQuery": {
+    "returnData": true,
+    "describe": "流程查询，queryType 为 flow 或 node；支持 queryParams、租户内排序和 pageNo/pageSize 分页，可选 isReturnPageInfo 返回分页信息。"
+  },
+  "flowStats": {
+    "returnData": true,
+    "describe": "流程统计，statsType 为 flow 或 node；支持 queryParams 和 groupBy 按流程、应用、机构、状态或日期汇总当前租户数据。"
+  },
+  "viewFlow": {
+    "returnData": true,
+    "describe": "查看流程实例，flowInstId 必填，viewType 为 nodeList 返回节点时序列表，flowGraph 返回流程状态图；执行时强制校验当前租户。"
+  },
+  "htmlParse": {
+    "returnData": true,
+    "describe": "html文件解析：按CSS或XPath选择器，从HTML字符串/文件中抽取结构化数据列表\""
   }
 }

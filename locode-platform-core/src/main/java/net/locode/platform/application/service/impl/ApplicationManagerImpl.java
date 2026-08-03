@@ -41,6 +41,7 @@ import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.TenantManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -102,6 +103,10 @@ public class ApplicationManagerImpl implements ApplicationManager {
     @Override
     public ApplicationInfo getAppRunningInfoById(String applicationId) {
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectExcludeLazyById(applicationId);
+        if (applicationInfo == null ||
+                !ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(applicationInfo.getAppStatus())) {
+            return null;
+        }
         applicationInfoDao.fetchObjectLazyColumn(applicationInfo, "appSetUp");
         //applicationInfo.setAppSetUp();
         return applicationInfo;
@@ -258,6 +263,9 @@ public class ApplicationManagerImpl implements ApplicationManager {
         if (existingApp == null) {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
         }
+        if (!ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(existingApp.getAppStatus())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用已删除或不可用，不能重复删除");
+        }
         // 软删除，设置状态为已删除
         existingApp.setAppStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE); // 已删除状态
         existingApp.setLastUpdator(currentUser.getUserCode());
@@ -323,7 +331,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         List<WorkGroup> pm = workGroupDao.listMemberByRole(applicationId, ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
         if(pm!=null && !pm.isEmpty()){
             for(WorkGroup workGroup : pm){
-                if(StringUtils.equals(workGroup.getUserCode(), newManagerId)){
+                if(Strings.CS.equals(workGroup.getUserCode(), newManagerId)){
                     return false; // 无需更换
                 }
                 workGroup.setRoleCode(ConstValueRepo.GROUP_ROLE_PROJECT_MEMBER);

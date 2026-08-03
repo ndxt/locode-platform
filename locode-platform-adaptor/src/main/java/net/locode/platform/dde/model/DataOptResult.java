@@ -212,8 +212,8 @@ public class DataOptResult implements ToResponseData {
     @Override
     public ResponseData toResponseData() {
         Object obj = getResultData();
-        if(obj instanceof ResponseData) {
-            return (ResponseData) obj;
+        if(obj instanceof ResponseData responseData) {
+            return responseData;
         } else {
             return ResponseData.makeResponseData(obj);
         }

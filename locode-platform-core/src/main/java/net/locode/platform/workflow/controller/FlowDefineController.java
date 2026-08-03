@@ -26,9 +26,11 @@ import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.dto.FlowCopyCommand;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.service.FlowDefine;
+import net.locode.platform.workflow.service.FlowDefinitionMetadataService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -47,6 +49,9 @@ public class FlowDefineController extends BaseController {
 
     @Autowired
     private FlowDefine flowDefine;
+
+    @Autowired
+    private FlowDefinitionMetadataService flowDefinitionMetadataService;
 
     @Autowired
     private ModuleManager moduleManager;
@@ -129,9 +134,7 @@ public class FlowDefineController extends BaseController {
         } else {
             ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
                 applicationManager, flowInfo.getApplicationId(), request, true);
-            if (StringUtils.isBlank(flowInfo.getTopUnit())) {
-                flowInfo.setTopUnit(applicationInfo.getTopUnit());
-            }
+            flowInfo.setTopUnit(applicationInfo.getTopUnit());
             topUnit = flowInfo.getTopUnit();
         }
         flowDefine.saveNewFlowDefine(flowInfo);
@@ -154,12 +157,9 @@ public class FlowDefineController extends BaseController {
         flowInfo.setFlowVersion(0);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowInfo.setLastUpdator(currentUser.getUserCode());
-        if (StringUtils.isBlank(flowInfo.getApplicationId())) {
-            flowInfo.setApplicationId(dbFlow.getApplicationId());
-        }
-        if (StringUtils.isBlank(flowInfo.getTopUnit())) {
-            flowInfo.setTopUnit(dbFlow.getTopUnit());
-        }
+        flowInfo.setApplicationId(dbFlow.getApplicationId());
+        flowInfo.setModuleId(dbFlow.getModuleId());
+        flowInfo.setTopUnit(dbFlow.getTopUnit());
         flowDefine.updateFlowDefine(flowInfo);
     }
 
@@ -260,8 +260,8 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "复制流程")
     @PostMapping("/copy")
     @WrapUpResponseBody
-    public ResponseData copyWorkFlow(@RequestBody JSONObject params, HttpServletRequest request) {
-        String flowCode = params.getString("flowCode");
+    public ResponseData copyWorkFlow(@RequestBody FlowCopyCommand params, HttpServletRequest request) {
+        String flowCode = params.getFlowCode();
         FlowOptAuthUtil.assertAndLogFlow(flowDefine, flowCode, request, true, null,
             "workflow", "create", "复制流程：" + flowCode);
         String newFlowCode = flowDefine.copyWorkFlow(params);
@@ -279,7 +279,7 @@ public class FlowDefineController extends BaseController {
     @WrapUpResponseBody
     public Map<String, String> listAllOptType(String applicationId, HttpServletRequest request) {
         FlowOptAuthUtil.assertApplication(applicationManager, applicationId, request, false);
-        return flowDefine.listAllOptType();
+        return flowDefinitionMetadataService.listAllOptType();
     }
 
     @Operation(summary = "节点类别")
@@ -287,7 +287,7 @@ public class FlowDefineController extends BaseController {
     @WrapUpResponseBody
     public Map<String, String> listAllNodeType(String applicationId, HttpServletRequest request) {
         FlowOptAuthUtil.assertApplication(applicationManager, applicationId, request, false);
-        return flowDefine.listAllNoteType();
+        return flowDefinitionMetadataService.listAllNodeType();
     }
 
     @Operation(summary = "角色类型")
@@ -295,7 +295,7 @@ public class FlowDefineController extends BaseController {
     @WrapUpResponseBody
     public Map<String, String> listRoleType(String applicationId, HttpServletRequest request) {
         FlowOptAuthUtil.assertApplication(applicationManager, applicationId, request, false);
-        return flowDefine.listRoleType();
+        return flowDefinitionMetadataService.listRoleType();
     }
 
     @Operation(summary = "角色列表")
@@ -304,7 +304,7 @@ public class FlowDefineController extends BaseController {
     public Map<String, Map<String, String>> listAllRole(String applicationId, HttpServletRequest request) {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, applicationId, request, false);
-        return flowDefine.listAllRole(applicationInfo.getTopUnit());
+        return flowDefinitionMetadataService.listAllRole(applicationInfo.getTopUnit());
     }
 
     @Operation(summary = "角色分类列表")
@@ -314,7 +314,7 @@ public class FlowDefineController extends BaseController {
             @PathVariable String roleType, String applicationId, HttpServletRequest request) {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, applicationId, request, false);
-        return flowDefine.listRoleByType(roleType, applicationInfo.getTopUnit());
+        return flowDefinitionMetadataService.listRoleByType(roleType, applicationInfo.getTopUnit());
     }
 
     @Operation(summary = "内置流程机构表达式")
@@ -322,7 +322,7 @@ public class FlowDefineController extends BaseController {
     @WrapUpResponseBody
     public Map<String, String> listInsideUnitExp(String applicationId, HttpServletRequest request) {
         FlowOptAuthUtil.assertApplication(applicationManager, applicationId, request, false);
-        return flowDefine.listInsideUnitExp();
+        return flowDefinitionMetadataService.listInsideUnitExp();
     }
 
     @Operation(summary = "获取流程业务节点")

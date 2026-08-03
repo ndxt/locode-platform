@@ -16,6 +16,22 @@ spring:
       max-request-size: 1000MB
   freemarker:
     check-template-location: false
+  task:
+    scheduling:
+      pool:
+        size: 2
+      shutdown:
+        await-termination: true
+        await-termination-period: 30s
+
+# 多实例部署时，只在指定的一个 API 实例上启用工作流定时任务。
+platform:
+  timed-tasks:
+    flow-enabled: "${PLATFORM_FLOW_TIMED_TASKS_ENABLED:true}"
+    zone: "${PLATFORM_TIMED_TASKS_ZONE:Asia/Shanghai}"
+    flow-cron: "${PLATFORM_FLOW_TASK_CRON:15 3/10 8-19 * * *}"
+    third-auth-cleanup-cron: "${PLATFORM_THIRD_AUTH_CLEANUP_CRON:35 17 * * * *}"
+
 # swagger文档分组展示
 springdoc:
   api-docs:
@@ -53,7 +69,7 @@ framework:
     file-db-dir: ${framework.app.home}/dbs
     repo-dir: ${framework.app.home}/repo
     log-dir: ${framework.app.home}/logs
-    psw-encrypt-type: Sha1_SALT
+    psw-encrypt-type: Sha1_SALT # Sha1_SALT / BCrypt (默认) / SM3_SALT / SM3
     psw-validity-period: 180
   jdbc:
     driver: com.mysql.cj.jdbc.Driver
@@ -70,7 +86,7 @@ framework:
     leak-detection-threshold: 60000
     validation-query: select 1
   cache-redis:
-    host: cloud.centit.com
+    host: 192.168.134.250
     port: 31729
     password: aescbc:EoY+lSH+AfBMQTKsN4IPSg==
     database: 3
@@ -78,7 +94,7 @@ framework:
     cookie-fist: false
     cookie-path: /
     cookie-http-only: true
-    cookie-secure: false        # 生产环境建议设为 true（需要 HTTPS）
+    cookie-secure: ${LOCODE_COOKIE_SECURE:true} # HTTP 本地开发可显式设为 false
     cookie-same-site: Lax       # Strict / Lax / None
     web-max-concurrent-login: -1        # -1=不限制，N=最多N个并发session
     mobile-max-concurrent-login: 1     # -1=不限制，N=最多N个并发session
@@ -87,7 +103,7 @@ framework:
     max-try-times: 5                    # 登录失败最大尝试次数，-1=不限制；超过则锁定账号
     lock-minutes: 15                    # 账号锁定时长（分钟）
   session-redis:
-    host: cloud.centit.com
+    host: 192.168.134.250
     port: 31729
     password: aescbc:EoY+lSH+AfBMQTKsN4IPSg==
     database: 4
@@ -124,15 +140,14 @@ framework:
   # CSRF 防护（来源校验，作为 SameSite=Lax 的第二道防线）
   # 合法来源白名单复用 cors.allowed-origins，此处仅配置豁免来源校验的写操作接口
   csrf:
-    enabled: false           # 默认关闭，用于等保测试时打开
+    enabled: ${LOCODE_CSRF_ENABLED:true}
     exclude-paths:           # 豁免的公开写接口（无有效 session，CSRF 攻击无意义）
       - /sys/auth/login
-      - /sys/auth/autoLogin
-      - /sys/auth/logout
       - /sys/auth/checkCaptcha
       - /sys/auth/sendVerifyCode
       - /sys/auth/beginSlide
-      - /sys/third/
+      - /sys/auth/usbkey/challenge
+      - /sys/auth/usbkey/login
   # 安全响应头
   security-headers:
     enabled: true
@@ -152,7 +167,7 @@ framework:
       - /apis/pm/help
   # 请求速率限制
   rate-limit:
-    enabled: false
+    enabled: ${LOCODE_RATE_LIMIT_ENABLED:true}
     default-limit: 100      # 每分钟默认请求限制
     login-limit: 10         # 登录接口每分钟限制
     sms-limit: 1            # 短信接口每分钟限制
@@ -196,9 +211,39 @@ framework:
       app-number-limit: 2
       file-space-limit: 5000000000
 
-# 第三方认证配置
-third:
-  auth:
+# 认证配置
+auth:
+  # USBKey 认证（默认关闭；开启前需先执行 F_USER_BIND_INFO 增加 PUBLIC_KEY 列的 DDL）
+  usb-key:
+    enabled: false
+    challenge-expire-seconds: 60
+    auth-level: 3
+    default-algorithm: SHA256withRSA
+  # 单点登录(SSO)：按租户用户目录(directoryType=CAS/OIDC/SAML2)启用，协议配置见各目录的 extProps。
+  # 反向代理部署下必须配置 callback-base-url（CAS 票据绑定 service，回调地址必须稳定且与 IdP 注册一致）。
+  sso:
+    callback-base-url:        # 如 https://platform.example.com/apis ；留空则从请求推导
+    state-expire-seconds: 300
+    default-redirect-uri: /
+  # 机器对机器认证（默认关闭）
+  m2m:
+    enabled: false
+    issuer: locode
+    signing-key-base64: ${LOCODE_M2M_JWT_SIGNING_KEY:}
+    access-token-seconds: 7200
+    resource-path-prefix: /dde/gateway
+  # Locode MCP 用户个人访问令牌。仅使用 cacheRedisTemplate，不创建数据库表，
+  # Redis 清空、淘汰或切换 DB 后令牌会失效，但浏览器 Session 不受影响。
+  mcp-token:
+    enabled: ${LOCODE_MCP_TOKEN_ENABLED:false}
+    default-expire-days: 90
+    max-expire-days: 365
+    max-active-tokens: 10
+    redis-key-prefix: locode:mcp:pat:v1
+    history-retention-days: 30
+    max-retained-tokens: 50
+  # 消费级第三方账号绑定与登录
+  third-party:
     # 微信配置
     wx:
       enabled: false
@@ -229,5 +274,14 @@ third:
       scope:
     # 扫码登录配置
     qrcode:
+      enabled: false
       base-url: https://your-domain.com/apis/sys/third/qrcode/scan
       expire-minutes: 3
+    # 第三方授权回调安全配置
+    security:
+      state-expire-minutes: 5
+      validate-redirect-uri: true
+      # 生产环境请替换为实际前端 origin；仅允许同源/白名单地址回跳
+      redirect-uri-whitelist:
+        - https://your-domain.com/
+        - https://cloud.centit.com/

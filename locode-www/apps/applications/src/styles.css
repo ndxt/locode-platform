@@ -48,12 +48,475 @@ body {
   max-height: none;
 }
 
+.runtime-swagger-page {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  background: #fff;
+}
+
+.runtime-swagger-shell {
+  height: 100vh;
+  min-width: 0;
+  overflow: hidden;
+  background: #fff;
+}
+
+.runtime-swagger-shell-content {
+  height: calc(100vh - 64px);
+  min-height: 0;
+  overflow: hidden;
+  background: #fff;
+}
+
+.runtime-swagger-shell .admin-header-title {
+  color: #1f2937;
+}
+
+.runtime-swagger-page-centered {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.runtime-swagger-page-empty {
+  display: flex;
+  flex-direction: column;
+}
+
+.runtime-swagger-empty-result {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
+.runtime-swagger-spin {
+  min-height: 240px;
+}
+
+.runtime-swagger-summary {
+  width: min(1280px, calc(100% - 48px));
+  margin: 32px auto 0;
+}
+
+.runtime-swagger-title.ant-typography {
+  margin-bottom: 4px;
+}
+
+.runtime-swagger-warning {
+  width: min(1280px, calc(100% - 48px));
+  margin: 20px auto 0;
+}
+
+.runtime-swagger-warning-list {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.runtime-swagger-doc {
+  width: min(1280px, calc(100% - 48px));
+  margin: 24px auto 48px;
+}
+
+.runtime-swagger-group {
+  border-top: 1px solid #d9e2ec;
+  padding: 20px 0;
+}
+
+.runtime-swagger-group-summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #1f2937;
+  font-size: 22px;
+  font-weight: 700;
+  list-style: none;
+}
+
+.runtime-swagger-group-summary::-webkit-details-marker,
+.runtime-swagger-operation-summary::-webkit-details-marker {
+  display: none;
+}
+
+.runtime-swagger-group-summary::after {
+  content: '⌄';
+  color: #111827;
+  font-size: 20px;
+}
+
+.runtime-swagger-group[open] > .runtime-swagger-group-summary::after {
+  transform: rotate(180deg);
+}
+
+.runtime-swagger-group-count {
+  margin-left: auto;
+  margin-right: 16px;
+  color: #6b7280;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.runtime-swagger-group-body {
+  margin-top: 16px;
+}
+
+.runtime-swagger-operation {
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  margin-bottom: 12px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.runtime-swagger-operation-summary {
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 88px minmax(180px, 2fr) minmax(120px, 1fr) 24px;
+  gap: 12px;
+  align-items: center;
+  padding: 8px;
+  list-style: none;
+}
+
+.runtime-swagger-operation-summary::after {
+  content: '⌄';
+  justify-self: center;
+  color: #111827;
+  font-size: 18px;
+}
+
+.runtime-swagger-operation[open] > .runtime-swagger-operation-summary::after {
+  transform: rotate(180deg);
+}
+
+.runtime-swagger-method {
+  border-radius: 3px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 30px;
+  text-align: center;
+}
+
+.runtime-swagger-operation-get {
+  border-color: #61affe;
+  background: rgba(97, 175, 254, 0.1);
+}
+
+.runtime-swagger-operation-get .runtime-swagger-method {
+  background: #61affe;
+}
+
+.runtime-swagger-operation-post {
+  border-color: #49cc90;
+  background: rgba(73, 204, 144, 0.1);
+}
+
+.runtime-swagger-operation-post .runtime-swagger-method {
+  background: #49cc90;
+}
+
+.runtime-swagger-operation-put {
+  border-color: #fca130;
+  background: rgba(252, 161, 48, 0.1);
+}
+
+.runtime-swagger-operation-put .runtime-swagger-method {
+  background: #fca130;
+}
+
+.runtime-swagger-operation-delete {
+  border-color: #f93e3e;
+  background: rgba(249, 62, 62, 0.1);
+}
+
+.runtime-swagger-operation-delete .runtime-swagger-method {
+  background: #f93e3e;
+}
+
+.runtime-swagger-operation-patch {
+  border-color: #50e3c2;
+  background: rgba(80, 227, 194, 0.1);
+}
+
+.runtime-swagger-operation-patch .runtime-swagger-method {
+  background: #50e3c2;
+}
+
+.runtime-swagger-operation-id {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.runtime-swagger-operation-title {
+  color: #1f2937;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runtime-swagger-operation-detail {
+  border-top: 1px solid rgba(17, 24, 39, 0.08);
+  background: rgba(255, 255, 255, 0.72);
+  padding: 16px;
+}
+
+.runtime-swagger-operation-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 20px;
+}
+
+.runtime-swagger-operation-meta > div {
+  min-width: 0;
+}
+
+.runtime-swagger-operation-meta dt {
+  margin-bottom: 4px;
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.runtime-swagger-operation-meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: #1f2937;
+  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 13px;
+}
+
+.runtime-swagger-operation-warning {
+  margin-bottom: 20px;
+}
+
+.runtime-swagger-operation-detail h4 {
+  margin: 0 0 12px;
+  color: #1f2937;
+  font-size: 14px;
+}
+
+.runtime-swagger-operation-detail section + section {
+  margin-top: 24px;
+}
+
+.runtime-swagger-muted {
+  margin: 0;
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.runtime-swagger-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  font-size: 13px;
+}
+
+.runtime-swagger-table th,
+.runtime-swagger-table td {
+  border-bottom: 1px solid #e5e7eb;
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.runtime-swagger-table th {
+  color: #374151;
+  font-weight: 700;
+}
+
+.runtime-swagger-parameter-table {
+  table-layout: fixed;
+}
+
+.runtime-swagger-parameter-name-column {
+  width: 18%;
+}
+
+.runtime-swagger-parameter-location-column {
+  width: 12%;
+}
+
+.runtime-swagger-parameter-type-column {
+  width: 16%;
+}
+
+.runtime-swagger-parameter-required-column {
+  width: 10%;
+}
+
+.runtime-swagger-parameter-name {
+  color: #111827;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.runtime-swagger-parameter-type {
+  color: #334155;
+  overflow-wrap: anywhere;
+}
+
+.runtime-swagger-parameter-required {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.runtime-swagger-parameter-required-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.runtime-swagger-parameter-required.is-required {
+  color: #b42318;
+  font-weight: 600;
+}
+
+.runtime-swagger-parameter-required.is-required .runtime-swagger-parameter-required-dot {
+  background: #d92d20;
+}
+
+.runtime-swagger-parameter-required.is-optional {
+  color: #64748b;
+}
+
+.runtime-swagger-parameter-description {
+  color: #334155;
+  line-height: 1.5;
+}
+
+.runtime-swagger-parameter-description.is-empty {
+  color: #94a3b8;
+}
+
+.runtime-swagger-parameter-constraints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.runtime-swagger-parameter-constraints strong {
+  color: #475569;
+  font-weight: 600;
+}
+
+.runtime-swagger-table code,
+.runtime-swagger-code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+}
+
+.runtime-swagger-schema-preview {
+  min-width: 280px;
+}
+
+.runtime-swagger-schema-toolbar {
+  display: flex;
+  justify-content: flex-start;
+  margin-bottom: 8px;
+}
+
+.runtime-swagger-response-content + .runtime-swagger-response-content {
+  margin-top: 16px;
+}
+
+.runtime-swagger-response-content > .ant-typography {
+  display: block;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 760px) {
+  .runtime-swagger-operation-summary {
+    grid-template-columns: 72px minmax(0, 1fr) 24px;
+  }
+
+  .runtime-swagger-operation-title {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .runtime-swagger-operation-id {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .runtime-swagger-operation-summary::after {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+
+  .runtime-swagger-operation-meta {
+    grid-template-columns: 1fr;
+  }
+
+  .runtime-swagger-table {
+    display: block;
+    overflow-x: auto;
+  }
+
+  .runtime-swagger-parameter-table {
+    min-width: 760px;
+  }
+}
+
+.runtime-swagger-code {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  border-radius: 4px;
+  background: #2f2f2f;
+  color: #f9fafb;
+  padding: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .runtime-page-shell {
   flex: 1 1 auto;
   height: 100%;
   min-height: 0;
   overflow: auto;
   background: #fff;
+}
+
+.runtime-issue-actions {
+  position: fixed;
+  z-index: 1100;
+}
+
+.runtime-issue-actions.is-header {
+  top: 14px;
+  right: 190px;
+}
+
+.runtime-issue-actions.is-floating {
+  right: 18px;
+  bottom: 20px;
+  padding: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 12px 34px rgba(15, 23, 42, 0.16);
+  backdrop-filter: blur(10px);
 }
 
 .runtime-direct-page-shell {

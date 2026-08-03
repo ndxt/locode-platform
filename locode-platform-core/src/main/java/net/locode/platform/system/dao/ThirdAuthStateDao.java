@@ -10,9 +10,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class ThirdAuthStateDao extends BaseDaoImpl<ThirdAuthState, String> {
 
-    /**
-     * 根据stateId获取有效的认证状态（未过期且状态为待处理）
-     */
+    /** 根据 stateId 获取未过期的认证状态；具体状态转换由调用方和条件更新共同保证。 */
     public ThirdAuthState getValidState(String stateId) {
         ThirdAuthState state = this.getObjectById(stateId);
         if (state == null) {
@@ -38,28 +36,37 @@ public class ThirdAuthStateDao extends BaseDaoImpl<ThirdAuthState, String> {
     /**
      * 更新状态和第三方用户信息
      */
-    public void updateStateWithThirdUser(String stateId, String status, String thirdUserId, String thirdUserInfo) {
-        DatabaseOptUtils.doExecuteSql(this,
+    public int updateStateWithThirdUser(String stateId, String status, String thirdUserId, String thirdUserInfo) {
+        return DatabaseOptUtils.doExecuteSql(this,
             "UPDATE F_THIRD_AUTH_STATE SET AUTH_STATUS = ?, THIRD_USER_ID = ?, " +
-            "THIRD_USER_INFO = ?, UPDATE_TIME = ? WHERE STATE_ID = ?",
+            "THIRD_USER_INFO = ?, LAST_UPDATE_TIME = ? WHERE STATE_ID = ? AND AUTH_STATUS = 'P'",
             new Object[]{status, thirdUserId, thirdUserInfo, DatetimeOpt.currentUtilDate(), stateId});
     }
 
     /**
      * 更新状态
      */
-    public void updateStatus(String stateId, String status) {
-        DatabaseOptUtils.doExecuteSql(this,
-            "UPDATE F_THIRD_AUTH_STATE SET AUTH_STATUS = ?, UPDATE_TIME = ? WHERE STATE_ID = ?",
+    public int updateStatus(String stateId, String status) {
+        return DatabaseOptUtils.doExecuteSql(this,
+            "UPDATE F_THIRD_AUTH_STATE SET AUTH_STATUS = ?, LAST_UPDATE_TIME = ? WHERE STATE_ID = ?",
             new Object[]{status, DatetimeOpt.currentUtilDate(), stateId});
+    }
+
+    /** 仅在状态仍为 expectedStatus 时完成状态转换，防止并发回调重复消费。 */
+    public int updateStatusFrom(String stateId, String expectedStatus, String status) {
+        return DatabaseOptUtils.doExecuteSql(this,
+            "UPDATE F_THIRD_AUTH_STATE SET AUTH_STATUS = ?, LAST_UPDATE_TIME = ? " +
+            "WHERE STATE_ID = ? AND AUTH_STATUS = ?",
+            new Object[]{status, DatetimeOpt.currentUtilDate(), stateId, expectedStatus});
     }
 
     /**
      * 更新扫码状态和用户信息
      */
-    public void updateScanStatus(String stateId, String status, String userCode) {
-        DatabaseOptUtils.doExecuteSql(this,
-            "UPDATE F_THIRD_AUTH_STATE SET AUTH_STATUS = ?, USER_CODE = ?, UPDATE_TIME = ? WHERE STATE_ID = ?",
+    public int updateScanStatus(String stateId, String status, String userCode) {
+        return DatabaseOptUtils.doExecuteSql(this,
+            "UPDATE F_THIRD_AUTH_STATE SET AUTH_STATUS = ?, USER_CODE = ?, LAST_UPDATE_TIME = ? " +
+            "WHERE STATE_ID = ? AND AUTH_STATUS = 'P'",
             new Object[]{status, userCode, DatetimeOpt.currentUtilDate(), stateId});
     }
 

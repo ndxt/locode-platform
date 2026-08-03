@@ -89,6 +89,108 @@ describe('contract-keys snapshot', () => {
     expect(props.extra?.setterGroup).toBe('advanced');
   });
 
+  it('FileUpload contract exposes backend upload defaults and grouped setters', () => {
+    const fileUpload = builtinContractMap.FileUpload;
+    const props = contractPropsToRecord(fileUpload.props);
+
+    expect(fileUpload.runtimeType).toBe('locode.FileUpload');
+    expect(fileUpload.setterGroups?.map((group) => group.key)).toEqual([
+      'basic',
+      'storage',
+      'upload',
+      'display',
+      'advanced',
+    ]);
+    expect(props.folderPath).toMatchObject({ default: 'static', setterGroup: 'storage' });
+    expect(props.libraryId).toMatchObject({ setterGroup: 'storage', allowExpression: true });
+    expect(props.uploadMode).toMatchObject({
+      enum: ['whole', 'resumable'],
+      default: 'whole',
+      setterGroup: 'upload',
+    });
+    expect(props.listType).toMatchObject({
+      enum: ['text', 'picture', 'picture-card'],
+      default: 'text',
+      setterGroup: 'display',
+    });
+  });
+
+  it('system picker contracts expose code-based single and multiple values', () => {
+    const userPicker = builtinContractMap.UserPicker;
+    const unitPicker = builtinContractMap.UnitPicker;
+    const userProps = contractPropsToRecord(userPicker.props);
+    const unitProps = contractPropsToRecord(unitPicker.props);
+
+    expect(userPicker.runtimeType).toBe('locode.UserPicker');
+    expect(unitPicker.runtimeType).toBe('locode.UnitPicker');
+    expect(userProps.mode).toMatchObject({ enum: ['multiple'], setterGroup: 'basic' });
+    expect(unitProps.mode).toMatchObject({ enum: ['multiple'], setterGroup: 'basic' });
+    expect(userProps.topUnit).toMatchObject({ allowExpression: true, setterGroup: 'advanced' });
+    expect(unitProps.topUnit).toMatchObject({ allowExpression: true, setterGroup: 'advanced' });
+    expect(userPicker.events?.onChange?.params[0]?.type).toBe('string | string[]');
+    expect(unitPicker.events?.onChange?.params[0]?.type).toBe('string | string[]');
+  });
+
+  it('AgentBubble contract exposes profile-only agent settings', () => {
+    const agentBubble = builtinContractMap.AgentBubble;
+    const props = contractPropsToRecord(agentBubble.props);
+
+    expect(agentBubble.runtimeType).toBe('locode.AgentBubble');
+    expect(agentBubble.category).toBe('other');
+    expect(agentBubble.children?.type).toBe('none');
+    expect(agentBubble.setterGroups?.map((group) => group.key)).toEqual([
+      'basic',
+      'knowledge',
+      'tools',
+      'display',
+      'upload',
+      'advanced',
+    ]);
+    expect(props.agentProfileId).toMatchObject({
+      type: 'string',
+      required: true,
+      setterGroup: 'basic',
+    });
+    expect(props.modelSelection).toMatchObject({
+      type: 'string',
+      setterGroup: 'basic',
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.agent.listRuntimeModelOptions',
+      },
+    });
+    expect(props.knowledgeBaseId).toMatchObject({
+      type: 'string',
+      setterGroup: 'knowledge',
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.agent.listKnowledgeBaseOptions',
+      },
+    });
+    expect(props.knowledgeFileIds).toMatchObject({
+      type: 'array',
+      setterGroup: 'knowledge',
+    });
+    expect(props.toolSetId).toMatchObject({
+      type: 'string',
+      setterGroup: 'tools',
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.agent.listRuntimeToolSetOptions',
+      },
+    });
+    expect(props.displayMode).toMatchObject({
+      enum: ['floating', 'inline'],
+      default: 'floating',
+      setterGroup: 'display',
+    });
+    expect(props.allowUpload).toMatchObject({ default: true, setterGroup: 'upload' });
+    expect(props.maxFiles).toMatchObject({ default: 5, setterGroup: 'upload' });
+    expect(props.systemPrompt).toBeUndefined();
+    expect(props.mcpServers).toBeUndefined();
+    expect(props.toolAllowlist).toBeUndefined();
+  });
+
   it('Table contract exposes setter groups for the grouped setter panel', () => {
     const table = builtinContractMap.Table;
     const props = contractPropsToRecord(table.props);

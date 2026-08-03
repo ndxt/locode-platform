@@ -10,6 +10,7 @@ import type { FileContent, FileType } from './adapters/file-storage';
 import type { DocumentProvider, DocumentProviderState } from './document-provider';
 
 type StateListener = (state: DocumentProviderState) => void;
+type SaveCallback = () => void | Promise<void>;
 
 /**
  * Implements DocumentProvider for documents owned by a canvas renderer plugin.
@@ -32,7 +33,7 @@ export class RendererDocumentProvider implements DocumentProvider {
   private readonly listeners = new Set<StateListener>();
 
   // Callback registries for host-initiated actions
-  private readonly saveCallbacks = new Set<() => void>();
+  private readonly saveCallbacks = new Set<SaveCallback>();
   private readonly undoCallbacks = new Set<() => void>();
   private readonly redoCallbacks = new Set<() => void>();
 
@@ -56,15 +57,17 @@ export class RendererDocumentProvider implements DocumentProvider {
 
   subscribe(listener: StateListener): () => void {
     this.listeners.add(listener);
-    return () => { this.listeners.delete(listener); };
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   getDocument(): FileContent | undefined {
     return this.document;
   }
 
-  save(): void {
-    for (const cb of this.saveCallbacks) cb();
+  async save(): Promise<void> {
+    await Promise.all(Array.from(this.saveCallbacks, (callback) => callback()));
   }
 
   undo(): void {
@@ -110,21 +113,27 @@ export class RendererDocumentProvider implements DocumentProvider {
   }
 
   /** Register callback for host-initiated save. Returns unsubscribe. */
-  onSaveRequest(callback: () => void): () => void {
+  onSaveRequest(callback: SaveCallback): () => void {
     this.saveCallbacks.add(callback);
-    return () => { this.saveCallbacks.delete(callback); };
+    return () => {
+      this.saveCallbacks.delete(callback);
+    };
   }
 
   /** Register callback for host-initiated undo. Returns unsubscribe. */
   onUndoRequest(callback: () => void): () => void {
     this.undoCallbacks.add(callback);
-    return () => { this.undoCallbacks.delete(callback); };
+    return () => {
+      this.undoCallbacks.delete(callback);
+    };
   }
 
   /** Register callback for host-initiated redo. Returns unsubscribe. */
   onRedoRequest(callback: () => void): () => void {
     this.redoCallbacks.add(callback);
-    return () => { this.redoCallbacks.delete(callback); };
+    return () => {
+      this.redoCallbacks.delete(callback);
+    };
   }
 
   // ── Internal ─────────────────────────────────────────────

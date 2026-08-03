@@ -17,7 +17,7 @@ import net.locode.platform.system.po.*;
 import net.locode.platform.system.service.PersonalSettingManager;
 import net.locode.platform.system.service.TenantManager;
 import net.locode.platform.system.utils.UserInfoUtil;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -208,13 +208,13 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
                     I18nSupport.getMessage("error.403.user_not_in_tenant_unit", topUnit));
         }
         if(ConstValueRepo.USER_TYPE_ADMIN_CREATE.equals(userInfo.getUserType()) &&
-                StringUtils.equals(topUnit, UserInfoUtil.extraTopUnitFromUserWord(userInfo.getUserWord()))){
+                Strings.CS.equals(topUnit, UserInfoUtil.extraTopUnitFromUserWord(userInfo.getUserWord()))){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.610.cannot_exit_create_tenant"));
         }
         //判断用户和租户的关系
         WorkGroup workGroup = workGroupDao.getMember(topUnit, userInfo.getUserCode());
-        if(StringUtils.equals(tenantInfo.getOwnUser(), userInfo.getUserCode())
+        if(Strings.CS.equals(tenantInfo.getOwnUser(), userInfo.getUserCode())
                 || (workGroup != null && ConstValueRepo.GROUP_ROLE_TENANT_OWNER.equals(workGroup.getRoleCode()))){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.610.cannot_remove_tenant_owner"));

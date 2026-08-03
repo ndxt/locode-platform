@@ -6,6 +6,7 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.web.servlet.i18n.SessionLocaleResolver;
 
 import java.io.IOException;
@@ -74,7 +75,7 @@ public final class WebOptUtils {
         if(agent ==null)
             return false;
         agent = agent.toLowerCase();
-        return StringUtils.containsAny(agent,
+        return Strings.CS.containsAny(agent,
             "android", "iphone", "ipad", "windows phone",
             "mqqbrowser", "opera mini", "mobi");
     }

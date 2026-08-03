@@ -3,6 +3,7 @@ import { FormulaContent, type FormulaExpressionValue } from '@shenbi/formula-too
 import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { canEditAdminSystemResources } from '../admin-permissions';
 import { getAdminInputEventValue } from '../admin-utils';
 import { copyAdminText, getAdminCopyTooltip } from '../admin-utils';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
@@ -129,6 +130,7 @@ export function AdminPermissionExpressionView({
   pluginContext,
   disableListDelete = false,
   invokeHostAction,
+  runtimeContext,
 }: AdminPermissionExpressionViewProps) {
   const { message } = App.useApp();
   const [expressions, setExpressions] = useState<AdminPermissionExpressionRow[]>([]);
@@ -149,6 +151,7 @@ export function AdminPermissionExpressionView({
   pageModuleRef.current = pageModule;
   pluginContextRef.current = pluginContext;
   invokeHostActionRef.current = invokeHostAction;
+  const isReadOnly = !canEditAdminSystemResources(runtimeContext?.tenantRole);
 
   const invoke = useCallback(async (action: AdminHostAction, params?: Record<string, unknown>) => {
     if (invokeHostActionRef.current) {
@@ -447,7 +450,7 @@ export function AdminPermissionExpressionView({
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
-      ...(!disableListDelete
+      ...(!disableListDelete && !isReadOnly
         ? [
             {
               title: '操作',
@@ -477,7 +480,7 @@ export function AdminPermissionExpressionView({
           ]
         : []),
     ],
-    [copyFormulaCode, removeExpression, disableListDelete],
+    [copyFormulaCode, disableListDelete, isReadOnly, removeExpression],
   );
 
   return (
@@ -486,13 +489,15 @@ export function AdminPermissionExpressionView({
         <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>权限表达式列表</span>
-            <div className="admin-menu-tools">
-              <Tooltip title="新建表达式">
-                <Button size="small" className="admin-icon-button" onClick={openCreate}>
-                  <Plus size={14} />
-                </Button>
-              </Tooltip>
-            </div>
+            {isReadOnly ? null : (
+              <div className="admin-menu-tools">
+                <Tooltip title="新建表达式">
+                  <Button size="small" className="admin-icon-button" onClick={openCreate}>
+                    <Plus size={14} />
+                  </Button>
+                </Tooltip>
+              </div>
+            )}
           </div>
 
           <div className="admin-params-list">
@@ -578,7 +583,7 @@ export function AdminPermissionExpressionView({
                     </span>
                   )}
                   <div className="admin-detail-summary__tools">
-                    {isEditing ? (
+                    {isReadOnly ? null : isEditing ? (
                       <>
                         <Tooltip title="保存">
                           <Button

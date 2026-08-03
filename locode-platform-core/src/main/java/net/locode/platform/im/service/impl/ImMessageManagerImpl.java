@@ -28,6 +28,16 @@ import java.util.List;
 public class ImMessageManagerImpl implements ImMessageManager {
 
     //private static final Logger logger = LoggerFactory.getLogger(ImMessageManagerImpl.class);
+    /**
+     * 机器人账号 userCode，需在 F_USER_INFO 中预置（USER_TYPE='S' 系统内置）
+     */
+    public static final String BOT_USER_CODE = "__im_bot__";
+
+    /**
+     * 机器人显示名称
+     */
+    public static final String BOT_DISPLAY_NAME = "AI 助手";
+
 
     @Autowired
     private ImMessageDao imMessageDao;
@@ -173,6 +183,64 @@ public class ImMessageManagerImpl implements ImMessageManager {
     }
 
     @Override
+    public ImMessage sendBotMessage(String receiver, String contentType, String content) {
+        if (StringUtils.isBlank(receiver) || StringUtils.isBlank(content)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_receiver_content_required"));
+        }
+        ImMessage message = new ImMessage();
+        message.setMsgId(UuidOpt.getUuidAsString32());
+        message.setMsgType("C");
+        message.setSender(ImMessageManagerImpl.BOT_USER_CODE);
+        message.setSenderName(ImMessageManagerImpl.BOT_DISPLAY_NAME);
+        message.setReceiver(receiver);
+        message.setContent(content);
+        message.setContentType(StringUtils.isBlank(contentType) ? "text" : contentType);
+        message.setMsgState("U");
+        Date now = DatetimeOpt.currentUtilDate();
+        message.setSendTime(now);
+        imMessageDao.saveMessage(message);
+
+        // 更新接收方会话摘要（机器人会话）
+        String preview = truncate(content, 500);
+        upsertConversation(receiver, "C", ImMessageManagerImpl.BOT_USER_CODE,
+                ImMessageManagerImpl.BOT_DISPLAY_NAME, preview, now, message.getContentType(), true);
+        return message;
+    }
+
+    @Override
+    public List<ImMessage> sendBotGroupMessage(String groupId, String contentType, String content) {
+        if (StringUtils.isBlank(groupId) || StringUtils.isBlank(content)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_sender_group_content_required"));
+        }
+        List<String> memberUserCodes = imGroupMemberDao.listGroupMemberUserCodes(groupId);
+        List<ImMessage> messages = new ArrayList<>();
+        Date now = DatetimeOpt.currentUtilDate();
+        String type = StringUtils.isBlank(contentType) ? "text" : contentType;
+        ImGroup group = imGroupDao.getGroupById(groupId);
+        String groupName = group != null ? group.getGroupName() : groupId;
+        String preview = truncate(content, 500);
+
+        for (String memberUserCode : memberUserCodes) {
+            ImMessage message = new ImMessage();
+            message.setMsgId(UuidOpt.getUuidAsString32());
+            message.setMsgType("G");
+            message.setGroupId(groupId);
+            message.setSender(ImMessageManagerImpl.BOT_USER_CODE);
+            message.setSenderName(ImMessageManagerImpl.BOT_DISPLAY_NAME);
+            message.setReceiver(memberUserCode);
+            message.setContent(content);
+            message.setContentType(type);
+            message.setMsgState("U");
+            message.setSendTime(now);
+            imMessageDao.saveMessage(message);
+            messages.add(message);
+            upsertConversation(memberUserCode, "G", groupId,
+                groupName, preview, now, type, true);
+        }
+        return messages;
+    }
+
+    @Override
     public void markMessageAsRead(String msgId) {
         if (StringUtils.isBlank(msgId)) {
             return;
@@ -208,11 +276,11 @@ public class ImMessageManagerImpl implements ImMessageManager {
     }
 
     @Override
-    public List<ImMessage> listGroupMessages(String groupId, PageDesc pageDesc) {
-        if (StringUtils.isBlank(groupId)) {
+    public List<ImMessage> listGroupMessages(String groupId, String receiver, PageDesc pageDesc) {
+        if (StringUtils.isBlank(groupId) || StringUtils.isBlank(receiver)) {
             return new ArrayList<>();
         }
-        return imMessageDao.listGroupMessages(groupId, pageDesc);
+        return imMessageDao.listGroupMessages(groupId, receiver, pageDesc);
     }
 
     @Override

@@ -1,6 +1,6 @@
 ---
 name: locode-api
-description: Creates, reviews, and validates Locode api-gateway JSON files when Codex needs Gateway API documents, nodes, edges, request params, query/detail/save/delete flows, business data shaping with define-data/assignment, derived fields, next code generation, or page callGateway targets.
+description: Creates, reviews, validates, and documents Locode api-gateway JSON files when an AI agent needs Gateway API documents, Swagger generation, nodes, edges, request params, query/detail/save/delete flows, business data shaping with define-data/assignment, derived fields, next code generation, or page callGateway targets.
 ---
 
 # Locode API
@@ -18,16 +18,16 @@ the smallest operation recipe, read only selected node contracts, then validate.
 
 ## ID Generation
 
-Use `skill_locode-api_generate_locode_id` with `count` for API document ids. Do not invent API
+Use `id_generate` with `count` for API document ids. Do not invent API
 document ids in model text.
 
 ## Progressive Workflow
 
-1. In live backend mode, call `mcp__locode_context__get` first, then use
-   `mcp__locode_file__search` / `mcp__locode_file__read` to inspect related existing
+1. In live backend mode, call `context_get` first, then use
+   `file_search` / `file_read` to inspect related existing
    page/api/flow drafts before editing or replacing them.
 2. For single-table CRUD or SQL/metadata APIs, use `locode-db` live tools
-   `mcp__locode_db__list_resources` and `mcp__locode_db__read_context` before selecting table ids,
+   `db_list_resources` and `db_read_context` before selecting table ids,
    fields, or metadata nodes.
 3. Read `references/api-gateway-schema.md`.
 4. Read `references/value-expressions.md` before writing typed values, templates, variables, or
@@ -50,12 +50,34 @@ document ids in model text.
 13. For single-table CRUD, resolve DB metadata through `locode-db` and the derived
     `database-er-ai-context` / target `database-er-ai-table-context`; do not infer metadata state
     from raw ER files, screenshots, or file-search misses.
-14. Before staging or committing backend drafts, call `mcp__locode_artifact__validate` and
-    `mcp__locode_artifact__diff` on the generated API JSON.
+14. Before staging or committing backend drafts, call `artifact_validate` and
+    `artifact_diff` on the generated API JSON.
 15. After a confirmed commit of an API that can be safely exercised, call
-    `mcp__locode_gateway__run` with a representative request to validate runtime input/output.
+    `gateway_run` with a representative request to validate runtime input/output.
 16. Use complete examples only as final comparison anchors.
 17. Validate according to the Environment Rule.
+
+## Swagger Workflow
+
+When generating or refreshing Swagger for an existing Gateway API:
+
+1. Call `context_get` first to confirm the current application and permissions.
+2. Call `swagger_read_api_context` for the target API before saving anything.
+3. Review `requestSchema`, `responseSchema`, `nodeSchemas`, `schemaSources`, `unresolvedNodes`, and
+   `warnings`. For `query` and `update` nodes, the context must include database metadata resolved
+   from the node `tableId`; public fields use metadata `propertyName`, type, description, primary
+   key, and required status.
+4. Treat a metadata-backed request or response with `properties: {}` as incomplete. Do not call it
+   generated merely because the outer schema has `type: "object"`; fix metadata resolution or
+   retain a clear warning explaining why fields cannot be inferred.
+5. Confirm list responses use `objList` and `pageDesc.pageNo/pageSize/totalRows`, detail responses
+   use one metadata object, SQL results preserve parsed aliases, and file endpoints use a binary
+   response schema.
+6. Call `swagger_save_api_document` only after reviewing the inferred context. The
+   tool writes only `OptApiDraft.extProps.swagger`, preserves `extProps.params` and all custom
+   fields, and must never write `extProps.openapi`.
+7. Do not execute save, delete, approval, stock, or other side-effectful APIs to guess response
+   fields. Unsupported scripts, dynamic SQL, and remote calls remain explicit warnings.
 
 ## Task Router
 

@@ -159,7 +159,14 @@ function normalizeUploadFile(
 
 function getTenantLogoPreviewUrl(logoFileId: string | undefined): string {
   const fileId = String(logoFileId ?? '').trim();
-  return fileId ? `/apis/locode/file/download/preview/${encodeURIComponent(fileId)}` : '';
+  return fileId
+    ? `${resolveLocodeApiPrefix()}/file/download/preview/${encodeURIComponent(fileId)}`
+    : '';
+}
+
+function resolveLocodeApiPrefix(): string {
+  const env = (import.meta as ImportMeta & { env?: { PROD?: boolean } }).env;
+  return env?.PROD ? '/locode2/api' : '/apis/locode';
 }
 
 function createLogoFile(

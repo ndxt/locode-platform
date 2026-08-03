@@ -1,0 +1,32 @@
+{
+  "name": "@shenbi/agent-pi",
+  "version": "0.1.0",
+  "description": "Browser-safe Pi-derived agent runtime for Locode.",
+  "type": "module",
+  "private": true,
+  "files": [
+    "dist",
+    "LICENSE",
+    "UPSTREAM.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "pnpm --filter @shenbi/agent-runtime build && tsc -p tsconfig.json",
+    "type-check": "pnpm --filter @shenbi/agent-runtime build && tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@local/claude-code-agent-runtime": "workspace:*",
+    "@shenbi/agent-runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}

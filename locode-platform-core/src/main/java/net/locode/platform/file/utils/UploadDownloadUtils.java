@@ -15,6 +15,7 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.text.StringEscapeUtils;
@@ -297,7 +298,7 @@ public abstract class UploadDownloadUtils {
             //判断是否传输完成
             //fs.saveFile(tempFilePath, token, size);
             String fileMd5 = FileMD5Maker.makeFileMD5(new File(tempFilePath));
-            if (StringUtils.equals(fileMd5, token)) {
+            if (Strings.CS.equals(fileMd5, token)) {
                 //FileSystemOpt.deleteFile(tempFilePath);
                 //成功上传到临时路径
                 return size;

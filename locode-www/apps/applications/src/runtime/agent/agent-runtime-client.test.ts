@@ -1,0 +1,207 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  createAgentRuntimeClient,
+  parseAgentRuntimeSse,
+  resolveAgentRuntimeBasePath,
+  type AgentRuntimeStreamEvent,
+} from './agent-runtime-client';
+
+describe('agent runtime client', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    window.history.pushState({}, '', '/');
+    localStorage.clear();
+  });
+
+  it('parses runtime SSE events from the agent API', () => {
+    const events = Array.from(
+      parseAgentRuntimeSse(
+        [
+          'event: source',
+          'data: {"id":"doc-1","title":"报销制度"}',
+          '',
+          'event: message_delta',
+          'data: {"text":"可以"}',
+          '',
+          'event: tool_success',
+          'data: {"toolId":"leave_apply","success":true,"input":{"type":"事假"},"result":{"applyId":"L-001"},"message":"已提交"}',
+          '',
+          'event: message_done',
+          'data: {"messageId":"message-1"}',
+          '',
+        ].join('\n'),
+      ),
+    );
+
+    expect(events).toEqual<AgentRuntimeStreamEvent[]>([
+      { type: 'source', source: { id: 'doc-1', title: '报销制度' } },
+      { type: 'message_delta', text: '可以' },
+      {
+        type: 'tool_success',
+        toolId: 'leave_apply',
+        success: true,
+        input: { type: '事假' },
+        result: { applyId: 'L-001' },
+        message: '已提交',
+      },
+      { type: 'message_done', messageId: 'message-1' },
+    ]);
+  });
+
+  it('creates sessions, uploads attachments, and reads streamed messages', async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/sessions')) {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          profileId: 'support-agent',
+          applicationId: 'demo-app',
+          modelProvider: 'openai',
+          model: 'gpt-4o',
+          knowledgeBaseId: 'kb-hr',
+          knowledgeFileIds: ['leave-policy', 'expense-policy'],
+          toolSetId: 'oa-tools',
+        });
+        return jsonResponse({ sessionId: 'session-1' });
+      }
+      if (url.endsWith('/sessions/session-1/attachments?name=invoice.txt&mimeType=text%2Fplain')) {
+        return jsonResponse({ attachmentId: 'attachment-1', name: 'invoice.txt', extracted: true });
+      }
+      if (url.endsWith('/sessions/session-1/messages/stream')) {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          message: '报销要求是什么？',
+          attachmentIds: ['attachment-1'],
+        });
+        return new Response(
+          [
+            'event: message_delta',
+            'data: {"text":"需要发票"}',
+            '',
+            'event: message_done',
+            'data: {"messageId":"message-1"}',
+            '',
+          ].join('\n'),
+          { headers: { 'content-type': 'text/event-stream; charset=utf-8' } },
+        );
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    }) as unknown as typeof fetch;
+    const client = createAgentRuntimeClient({ fetcher });
+
+    const session = await client.createSession({
+      profileId: 'support-agent',
+      applicationId: 'demo-app',
+      modelProvider: 'openai',
+      model: 'gpt-4o',
+      knowledgeBaseId: 'kb-hr',
+      knowledgeFileIds: ['leave-policy', 'expense-policy'],
+      toolSetId: 'oa-tools',
+    });
+    const attachment = await client.uploadAttachment(
+      session.sessionId,
+      new File(['x'], 'invoice.txt', {
+        type: 'text/plain',
+      }),
+    );
+    const events = await collect(
+      client.streamMessage(session.sessionId, {
+        message: '报销要求是什么？',
+        attachmentIds: [attachment.attachmentId],
+      }),
+    );
+
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(events).toEqual([
+      { type: 'message_delta', text: '需要发票' },
+      { type: 'message_done', messageId: 'message-1' },
+    ]);
+  });
+
+  it('registers Locode uploaded files as runtime attachments', async () => {
+    localStorage.setItem('locode2_store', JSON.stringify({ accessToken: 'token-1' }));
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/sessions/session-1/attachments')) {
+        expect(init?.method).toBe('POST');
+        expect(JSON.parse(String(init?.body))).toEqual({ fileId: 'locode-file-1' });
+        const headers = new Headers(init?.headers);
+        expect(headers.get('content-type')).toBe('application/json');
+        expect(headers.get('x-auth-token')).toBe('token-1');
+        return jsonResponse({
+          attachmentId: 'attachment-1',
+          fileId: 'locode-file-1',
+          name: 'invoice.png',
+          extracted: true,
+        });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    }) as unknown as typeof fetch;
+    const client = createAgentRuntimeClient({ fetcher });
+
+    await expect(
+      client.attachLocodeFile('session-1', { fileId: 'locode-file-1' }),
+    ).resolves.toEqual({
+      attachmentId: 'attachment-1',
+      fileId: 'locode-file-1',
+      name: 'invoice.png',
+      extracted: true,
+    });
+  });
+
+  it('resolves the local agent runtime API path by default', () => {
+    window.history.pushState({}, '', '/applications/');
+
+    expect(resolveAgentRuntimeBasePath()).toBe('/api/agent/runtime');
+  });
+
+  it('resolves the deployed Locode agent proxy path', () => {
+    window.history.pushState({}, '', '/locode2/applications/');
+
+    expect(resolveAgentRuntimeBasePath()).toBe('/locode2/agents/runtime');
+  });
+
+  it('resolves a configured cloud agent prefix', () => {
+    vi.stubEnv('VITE_LOCODE_AGENT_PREFIX', '/locode/shenbi/api/agent');
+    window.history.pushState({}, '', '/locode/shenbi/applications/');
+
+    expect(resolveAgentRuntimeBasePath()).toBe('/locode/shenbi/api/agent/runtime');
+  });
+
+  it('uses nested JSON error messages from failed runtime requests', async () => {
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              message: '模型 gpt-4.1-mini 不可用，请重新选择模型',
+            },
+          }),
+          {
+            status: 400,
+            statusText: 'Bad Request',
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
+    ) as unknown as typeof fetch;
+    const client = createAgentRuntimeClient({ fetcher });
+
+    await expect(
+      client.createSession({
+        profileId: 'support-agent',
+      }),
+    ).rejects.toThrow('模型 gpt-4.1-mini 不可用，请重新选择模型');
+  });
+});
+
+function jsonResponse(value: unknown): Response {
+  return new Response(JSON.stringify(value), {
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+async function collect<T>(input: AsyncIterable<T>): Promise<T[]> {
+  const output: T[] = [];
+  for await (const item of input) {
+    output.push(item);
+  }
+  return output;
+}

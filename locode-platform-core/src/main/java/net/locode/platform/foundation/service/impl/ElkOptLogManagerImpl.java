@@ -1,8 +1,15 @@
 package net.locode.platform.foundation.service.impl;
 
+import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch._types.FieldValue;
 import co.elastic.clients.elasticsearch._types.SortOptions;
 import co.elastic.clients.elasticsearch._types.SortOrder;
 import co.elastic.clients.elasticsearch._types.query_dsl.BoolQuery;
+import co.elastic.clients.elasticsearch.core.DeleteByQueryResponse;
+import co.elastic.clients.elasticsearch.core.SearchRequest;
+import co.elastic.clients.elasticsearch.core.SearchResponse;
+import co.elastic.clients.elasticsearch.core.search.Hit;
+import co.elastic.clients.json.JsonData;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.search.service.Impl.ESIndexer;
@@ -20,21 +27,31 @@ import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogWriter;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
-import java.util.Map;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
 
 @Service("optLogManager")
 public class ElkOptLogManagerImpl implements OperationLogWriter {
 
     public static final Logger logger = LoggerFactory.getLogger(ElkOptLogManagerImpl.class);
+    /** Elasticsearch 默认的 index.max_result_window。 */
+    private static final int DEFAULT_MAX_RESULT_WINDOW = 10_000;
+    /** 请求参数：上一页返回的 search_after 游标。 */
+    private static final String SEARCH_AFTER_PARAM = "searchAfter";
+    /** 写回 filterMap，由 controller 放入响应，供下一页请求使用。 */
+    private static final String NEXT_SEARCH_AFTER_PARAM = "nextSearchAfter";
+
+    /** 与 ES 索引的 index.max_result_window 保持一致。 */
+    @Value("${framework.elastic-search.max-result-window:10000}")
+    private int maxResultWindow = DEFAULT_MAX_RESULT_WINDOW;
 
     private final ESIndexer elkOptLogIndexer;
 
@@ -74,11 +91,14 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
         if(sortBuilders.isEmpty()){
             sortBuilders.add(SortOptions.of(s -> s.field(f -> f.field("optTime").order(SortOrder.Desc))));
         }
+        // optTime 可能相同，必须增加唯一字段作为 search_after 的稳定排序条件。
+        sortBuilders.add(SortOptions.of(s -> s.field(f -> f.field("logId").order(SortOrder.Asc))));
         return sortBuilders;
     }
 
     @Override
     public List<OperationLog> listOptLog(String topUnit, Map<String, Object> filterMap, int startPos, int maxRows) {
+        validatePagination(startPos, maxRows);
         BoolQuery.Builder boolQueryBuilder = new BoolQuery.Builder();
 
         buildQueryFilter(topUnit, filterMap, boolQueryBuilder);
@@ -93,6 +113,23 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
             }
         }
         return operationLogList;
+    }
+
+    /**
+     * ESSearcher.esSearch 使用页码参数构造 from/size。校验完整窗口，避免深分页请求
+     * 触发 Elasticsearch 的 Result window is too large 异常。
+     */
+    private void validatePagination(int pageNo, int pageSize) {
+        if (pageSize <= 0) {
+            return;
+        }
+        // ESSearcher 对 pageNo <= 1 统一按第一页处理；兼容历史调用方传入的 0/-1。
+        long resultWindow = (long) Math.max(pageNo - 1, 0) * pageSize + pageSize;
+        if (resultWindow > maxResultWindow) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "Elasticsearch 分页结果不能超过 " + maxResultWindow
+                            + " 条，请减小页码或使用 search_after/scroll 深分页");
+        }
     }
 
     /*
@@ -141,37 +178,131 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
 
     @Override
     public JSONArray listOptLogsAsJson(String[] fields, Map<String, Object> filterMap, PageDesc pageDesc) {
+        if (filterMap == null) {
+            filterMap = new HashMap<>();
+        }
         try {
+            // 这个字段只是响应游标，不应参与查询条件。
+            filterMap.remove(NEXT_SEARCH_AFTER_PARAM);
             BoolQuery.Builder boolQueryBuilder = new BoolQuery.Builder();
             buildQueryFilter(null, filterMap, boolQueryBuilder);
 
-            int from = 0;
-            int size = pageDesc.getPageSize();
-            if(pageDesc.getPageSize() > 0) {
-                from = (pageDesc.getPageNo() > 1) ? (pageDesc.getPageNo() - 1) * pageDesc.getPageSize() : 0;
+            int pageSize = pageDesc.getPageSize();
+            SearchRequest.Builder searchRequestBuilder = new SearchRequest.Builder()
+                    .index(elkOptLogSearcher.getIndexName())
+                    .query(boolQueryBuilder.build()._toQuery())
+                    .trackTotalHits(t -> t.enabled(true))
+                    .sort(createSortBuilder(filterMap));
+
+            if (pageSize > 0) {
+                if (pageSize > maxResultWindow) {
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                            "每页条数不能超过 Elasticsearch 的结果窗口限制: " + maxResultWindow);
+                }
+                String searchAfter = StringBaseOpt.castObjectToString(
+                        filterMap.get(SEARCH_AFTER_PARAM), "");
+                if (StringUtils.isNotBlank(searchAfter)) {
+                    // search_after 不使用 from，适合超过 10000 条的连续翻页。
+                    searchRequestBuilder.searchAfter(decodeSearchAfter(searchAfter));
+                } else {
+                    int pageNo = pageDesc.getPageNo();
+                    if (pageNo < 1) {
+                        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                                "页码必须大于 0");
+                    }
+                    long from = (long) (pageNo - 1) * pageSize;
+                    if (from + pageSize > maxResultWindow) {
+                        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                                "查询页数过深，请使用 searchAfter 游标，或缩小查询范围");
+                    }
+                    searchRequestBuilder.from((int) from);
+                }
+                searchRequestBuilder.size(pageSize);
             }
 
-            Pair<Long, List<Map<String, Object>>> searchResult = elkOptLogSearcher.esSearch(
-                boolQueryBuilder.build()._toQuery(), createSortBuilder(filterMap), from, size);
+            ElasticsearchClient client = elkOptLogSearcher.fetchClient();
+            SearchResponse<JsonData> searchResponse = client.search(searchRequestBuilder.build(), JsonData.class);
 
             JSONArray result = new JSONArray();
             String topUnit = StringBaseOpt.castObjectToString(filterMap.get("topUnit"),"");
 
-            if (searchResult != null && searchResult.getValue() != null) {
-                for (Map<String, Object> objectMap : searchResult.getValue()) {
-                    JSONObject jsonObject = JSONObject.from(objectMap);
+            List<Hit<JsonData>> hits = searchResponse.hits().hits();
+            if (hits != null) {
+                for (Hit<JsonData> hit : hits) {
+                    if (hit.source() == null) {
+                        continue;
+                    }
+                    JSONObject jsonObject = JSONObject.parseObject(hit.source().toJson().toString());
                     jsonObject.put("userName", CodeRepositoryUtil.getValue(topUnit, "userCode", jsonObject.getString("userCode"), "zh_CN"));
                     jsonObject.put("unitName", CodeRepositoryUtil.getValue(topUnit, "unitCode", jsonObject.getString("unitCode"), "zh_CN"));
                     result.add(jsonObject);
                 }
-                pageDesc.setTotalRows(NumberBaseOpt.castObjectToInteger(searchResult.getKey()));
+            }
+            if (searchResponse.hits().total() != null) {
+                pageDesc.setTotalRows(NumberBaseOpt.castObjectToInteger(
+                        searchResponse.hits().total().value()));
+            }
+            if (hits != null && !hits.isEmpty()) {
+                filterMap.put(NEXT_SEARCH_AFTER_PARAM,
+                        encodeSearchAfter(hits.get(hits.size() - 1).sort()));
             }
 
             return result;
+        } catch (ObjectException e) {
+            throw e;
         } catch (Exception e) {
             logger.error("查询异常,异常信息：{}", e.getMessage());
             throw new ObjectException(ObjectException.UNKNOWN_EXCEPTION,
                 I18nSupport.getMessage("error.500.query_log_failed", e.getMessage()), e);
+        }
+    }
+
+    private String encodeSearchAfter(List<FieldValue> sortValues) {
+        JSONArray values = new JSONArray();
+        if (sortValues != null) {
+            for (FieldValue sortValue : sortValues) {
+                if (sortValue == null || sortValue.isNull()) {
+                    values.add(null);
+                } else if (sortValue.isString()) {
+                    values.add(sortValue.stringValue());
+                } else if (sortValue.isLong()) {
+                    values.add(sortValue.longValue());
+                } else if (sortValue.isDouble()) {
+                    values.add(sortValue.doubleValue());
+                } else if (sortValue.isBoolean()) {
+                    values.add(sortValue.booleanValue());
+                } else {
+                    values.add(sortValue.toString());
+                }
+            }
+        }
+        return Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(values.toJSONString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private List<FieldValue> decodeSearchAfter(String cursor) {
+        try {
+            String json = new String(Base64.getUrlDecoder().decode(cursor),
+                    StandardCharsets.UTF_8);
+            JSONArray values = JSONArray.parseArray(json);
+            List<FieldValue> result = new ArrayList<>(values.size());
+            for (Object value : values) {
+                if (value == null) {
+                    result.add(FieldValue.NULL);
+                } else if (value instanceof Boolean) {
+                    result.add(FieldValue.of((Boolean) value));
+                } else if (value instanceof Float || value instanceof Double) {
+                    result.add(FieldValue.of(((Number) value).doubleValue()));
+                } else if (value instanceof Number) {
+                    result.add(FieldValue.of(((Number) value).longValue()));
+                } else {
+                    result.add(FieldValue.of(String.valueOf(value)));
+                }
+            }
+            return result;
+        } catch (Exception e) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "searchAfter 游标格式不正确");
         }
     }
 
@@ -182,28 +313,17 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
         }
         try {
             Long date = DatetimeOpt.smartPraseDate(beginDate).getTime();
-            // 使用现有的方法进行删除，需要先查询再逐个删除
             BoolQuery.Builder boolQueryBuilder = new BoolQuery.Builder();
             boolQueryBuilder.must(q -> q.range(r -> r.field("optTime").lte(co.elastic.clients.json.JsonData.of(date))))
                     .must(q -> q.term(t -> t.field("topUnit").value(topUnit)));
 
-            // 查询需要删除的文档
-            Pair<Long, List<Map<String, Object>>> searchResult = elkOptLogSearcher.esSearch(
-                boolQueryBuilder.build()._toQuery(), new ArrayList<>(), 0, 1000); // 批量处理
-
-            if (searchResult != null && searchResult.getValue() != null) {
-                int deletedCount = 0;
-                for (Map<String, Object> doc : searchResult.getValue()) {
-                    String docId = StringBaseOpt.castObjectToString(doc.get("logId"));
-                    if (StringUtils.isNotBlank(docId)) {
-                        if (elkOptLogIndexer.deleteDocument(docId)) {
-                            deletedCount++;
-                        }
-                    }
-                }
-                return deletedCount;
-            }
-            return 0;
+            // delete_by_query 由 ES 内部按批次处理，不受 from/size 的结果窗口限制，
+            // 也不会像原来的“先查 1000 条再逐条删除”一样漏掉后续数据。
+            ElasticsearchClient client = elkOptLogSearcher.fetchClient();
+            DeleteByQueryResponse response = client.deleteByQuery(request -> request
+                    .index(elkOptLogSearcher.getIndexName())
+                    .query(boolQueryBuilder.build()._toQuery()));
+            return Math.toIntExact(response.deleted());
         } catch (Exception e) {
             logger.error("删除异常,异常信息：" + e.getMessage());
             return 0;
@@ -234,7 +354,7 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
                 String key = entry.getKey();
                 Object value = entry.getValue();
                 if (StringUtils.isNotBlank(key) && value != null) {
-                   if (StringUtils.equalsAnyIgnoreCase(key, "optContent", "newValue", "oldValue", "keyWord")) {
+                   if (Strings.CI.equalsAny(key, "optContent", "newValue", "oldValue", "keyWord")) {
                         boolQueryBuilder.filter(q -> q.multiMatch(m -> m
                             .query(String.valueOf(value))
                             .fields("optContent", "newValue", "oldValue")));
@@ -258,7 +378,7 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
             field = key;
             optSuffix = "_eq";
         }
-        if(!StringUtils.equalsAnyIgnoreCase(field, "optTime", "topUnit", "optTag", "userCode", "unitCode", "optMethod",
+        if(!Strings.CI.equalsAny(field, "optTime", "topUnit", "optTag", "userCode", "unitCode", "optMethod",
             "applicationId", "moduleId", "logLevel", "loginIp", "correlationId", "logId")){
             return ;
         }

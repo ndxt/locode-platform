@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import * as antd from 'antd';
 import type { PageSchema } from '@shenbi/schema';
+import { DocumentsShell } from '@shenbi/editor-plugin-documents';
+import {
+  convertFigmaToPageSchema,
+  parseFigmaImportPackage,
+  type FigmaAssetManifest,
+  type FigmaImportAsset,
+  type FigmaImportMode,
+} from '@shenbi/figma-importer';
+import { sampleFigmaAdminPage } from '@shenbi/figma-importer/fixtures';
 import {
   IndexedDBFileSystemAdapter,
   type FileContent,
@@ -39,6 +48,7 @@ import {
   usePluginContext,
   useScenarioSession,
   useTabManager,
+  isRuntimePreviewableFileType,
 } from '@shenbi/editor-ui';
 import { useCurrentLocale, useTranslation } from '@shenbi/i18n';
 import {
@@ -61,6 +71,7 @@ import type { RuntimeProjectListItem } from './project-catalog';
 import { ProjectManagerDialog } from './ProjectManagerDialog';
 import { PreviewCanvasStage } from './components/PreviewCanvasStage';
 import { PreviewToolbar } from './components/PreviewToolbar';
+import { fetchFigmaUrlImportSource } from './figma-url-import';
 import { CodexMcpSetupDialog } from './locode/CodexMcpSetupDialog';
 import {
   canSchemaNodeAcceptCanvasChildren,
@@ -82,8 +93,10 @@ import {
   ConnectionProvider,
   MembersModal,
   MEMBER_COMMAND_IDS,
+  type ChatTarget,
   type BackendRequest,
 } from '@shenbi/editor-plugin-im';
+import { useImNotifications } from './im/notifications';
 import { LOCODE_PROJECT_FILE_COMMAND_IDS } from './features/project-files/project-files-host';
 import {
   type AppMode,
@@ -106,6 +119,7 @@ import {
 } from './component-contracts';
 import {
   buildCanonicalLocodeAdminUrl,
+  LOCODE_ADMIN_WORKSPACE_ID,
   parseLocodeShellContext,
   resolveLocodeShellWorkspaceId,
 } from '../../locode-shell/src/locode/context';
@@ -114,9 +128,15 @@ import type {
   LocodeTenantOption,
 } from '../../locode-shell/src/locode/application';
 import {
+  createLocodeAuthorizedFetch,
+} from '../../locode-shell/src/locode/runtime-api';
+import {
+  createLocodeMcpAccessToken,
   getAccessToken,
+  listLocodeMcpAccessTokens,
   LocodeApiClient,
   resolveLocodeApiPrefix,
+  revokeLocodeMcpAccessToken,
 } from '../../locode-shell/src/locode/client';
 import {
   createLocodeDatabaseResourceApi,
@@ -130,6 +150,11 @@ import type { LocodeFlowCommandContext } from '../../locode-shell/src/locode/flo
 import { LocodeFlowModuleApi } from '../../locode-shell/src/locode/flow-module-resources';
 import { LocodeFlowInstanceApi } from '../../locode-shell/src/locode/flow-instance-resources';
 import { createLocodeAdminCommandBindings } from '../../locode-shell/src/locode/admin-command-bindings';
+import {
+  buildApplicationDocumentsEntryUrl,
+  buildApplicationSwaggerEntryUrl,
+} from '../../locode-shell/src/locode/application-runtime-url';
+import { useLocodeAuth } from '../../locode-shell/src/locode/auth';
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
 import type { LocodeExternalWorkspaceChange } from '../../locode-shell/src/locode/external-workspace-change';
 
@@ -137,6 +162,7 @@ export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
 
 const TITLE_BAR_TENANT_APPLICATION_LIMIT = 5;
 const LOCODE_ADMIN_WORKSPACE_PROJECT_ID = 'locode-admin-workspace';
+const DOCUMENTS_ROUTE_PATH = '/documents';
 
 interface LocodeRemoteFileTreeRefreshResult {
   changed?: boolean;
@@ -159,10 +185,10 @@ function getRemoteFileTreeRefresh(
 function isReloadableExternalFileType(fileType: string | undefined): boolean {
   return Boolean(
     fileType &&
-      (isPageSchemaFileType(fileType) ||
-        fileType === 'api' ||
-        fileType === 'flow' ||
-        fileType === 'react-page'),
+    (isPageSchemaFileType(fileType) ||
+      fileType === 'api' ||
+      fileType === 'flow' ||
+      fileType === 'react-page'),
   );
 }
 
@@ -222,10 +248,13 @@ type ImportMetaWithOptionalEnv = ImportMeta & {
     DEV?: boolean;
     VITE_DOCUMENTS_URL?: string;
     VITE_APPLICATIONS_ORIGIN?: string;
+    VITE_APPLICATIONS_PUBLIC_BASE?: string;
   };
 };
 
-const DEFAULT_DOCUMENTS_URL = 'https://cloud.centit.com/locode/shenbi/documents/';
+const DEFAULT_DOCUMENTS_URL = '/documents/';
+const DEFAULT_APPLICATIONS_PUBLIC_BASE = '/locode2/applications/';
+const FIGMA_TOKEN_STORAGE_KEY = 'shenbi:preview:figma-token';
 
 function resolveDocumentsUrl(): string {
   const configuredUrl = (import.meta as ImportMetaWithOptionalEnv).env?.VITE_DOCUMENTS_URL?.trim();
@@ -236,12 +265,61 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function resolveApplicationsRuntimeUrl(): URL {
-  const configuredOrigin = (
-    import.meta as ImportMetaWithOptionalEnv
-  ).env?.VITE_APPLICATIONS_ORIGIN?.trim();
+function pickRecordString(value: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const item = value[key];
+    if (typeof item === 'string' && item.trim()) {
+      return item.trim();
+    }
+  }
+  return undefined;
+}
+
+async function readBrowserFileBytes(file: File): Promise<Uint8Array> {
+  if (typeof file.arrayBuffer === 'function') {
+    return new Uint8Array(await file.arrayBuffer());
+  }
+  return new Promise<Uint8Array>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (reader.result instanceof ArrayBuffer) {
+        resolve(new Uint8Array(reader.result));
+        return;
+      }
+      reject(new Error('FileReader did not return an ArrayBuffer'));
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('Failed to read file'));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function bytesToArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
+
+function normalizePublicBase(value: string | undefined, fallback: string): string {
+  const trimmed = value?.trim() || fallback;
+  const normalized =
+    trimmed.startsWith('/') || /^[a-z][a-z\d+\-.]*:\/\//i.test(trimmed) ? trimmed : `/${trimmed}`;
+  return normalized.endsWith('/') ? normalized : `${normalized}/`;
+}
+
+interface ApplicationsRuntimeUrlOptions {
+  isLocalDev?: boolean | undefined;
+  applicationsOrigin?: string | undefined;
+  applicationsPublicBase?: string | undefined;
+}
+
+function resolveApplicationsRuntimeUrl(options: ApplicationsRuntimeUrlOptions = {}): URL {
+  const env = (import.meta as ImportMetaWithOptionalEnv).env;
+  const configuredOrigin = options.applicationsOrigin ?? env?.VITE_APPLICATIONS_ORIGIN?.trim();
+  const configuredPublicBase =
+    options.applicationsPublicBase ?? env?.VITE_APPLICATIONS_PUBLIC_BASE?.trim();
   const url = new URL(window.location.href);
-  const isLocalDev = (import.meta as ImportMetaWithOptionalEnv).env?.DEV === true;
+  const isLocalDev =
+    options.isLocalDev ?? (import.meta as ImportMetaWithOptionalEnv).env?.DEV === true;
 
   if (isLocalDev) {
     if (configuredOrigin) {
@@ -249,7 +327,8 @@ function resolveApplicationsRuntimeUrl(): URL {
     }
     url.pathname = '/applications/';
   } else {
-    url.pathname = '/locode/v2/applications/';
+    const runtimeBase = normalizePublicBase(configuredPublicBase, DEFAULT_APPLICATIONS_PUBLIC_BASE);
+    return new URL(runtimeBase, window.location.origin);
   }
 
   url.search = '';
@@ -257,20 +336,35 @@ function resolveApplicationsRuntimeUrl(): URL {
   return url;
 }
 
-export function buildApplicationsRuntimePageUrl(input: {
-  pageId: string;
-  applicationId?: string | undefined;
-  token?: string | undefined;
-  unit?: string | undefined;
-  direct?: boolean | undefined;
-}): string {
-  const url = resolveApplicationsRuntimeUrl();
+export function buildApplicationsRuntimePageUrl(
+  input: {
+    pageId: string;
+    applicationId?: string | undefined;
+    token?: string | undefined;
+    unit?: string | undefined;
+    direct?: boolean | undefined;
+    issueNo?: string | number | undefined;
+    issueTaskId?: string | undefined;
+    ideOrigin?: string | undefined;
+  },
+  options: ApplicationsRuntimeUrlOptions = {},
+): string {
+  const url = resolveApplicationsRuntimeUrl(options);
   const params = new URLSearchParams();
   if (input.token) {
     params.set('token', input.token);
   }
   if (input.unit) {
     params.set('unit', input.unit);
+  }
+  if (input.issueNo !== undefined) {
+    params.set('sourceIssueNo', String(input.issueNo));
+  }
+  if (input.issueTaskId) {
+    params.set('sourceIssueTaskId', input.issueTaskId);
+  }
+  if (input.ideOrigin) {
+    params.set('sourceIdeOrigin', input.ideOrigin);
   }
   const path =
     !input.direct && input.applicationId
@@ -331,6 +425,38 @@ function isAdminShellReady(input: {
   );
 }
 
+function isDocumentsRoute(pathname: string): boolean {
+  return pathname.replace(/\/+$/, '') === DOCUMENTS_ROUTE_PATH;
+}
+
+function openDocumentsLogin(): void {
+  const redirect = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  window.location.assign(`/?redirect=${encodeURIComponent(redirect)}#login`);
+}
+
+function PreviewDocumentsPage() {
+  const context = useMemo(() => parseLocodeShellContext(), []);
+  const auth = useLocodeAuth(context);
+  const client = useMemo(() => new LocodeApiClient(), []);
+  const applicationId = context.applicationId ?? '';
+  const user = auth.state.status === 'authenticated' ? auth.state.user : undefined;
+  const topUnit = context.bootstrapTopUnit ?? auth.state.loginInfo?.topUnit;
+
+  return (
+    <DocumentsShell
+      status={auth.state.status}
+      user={user}
+      onLogout={() => void auth.logout()}
+      onLogin={openDocumentsLogin}
+      applicationId={applicationId}
+      applicationName={context.appName}
+      clientAdapter={client}
+      topUnit={topUnit}
+      userCode={user?.userCode}
+    />
+  );
+}
+
 export interface PreviewShellAppProps {
   workspaceId?: string;
   vfsAdapter?: VirtualFileSystemAdapter;
@@ -366,6 +492,7 @@ export interface PreviewShellAppProps {
         topUnit?: string;
         userCode?: string;
         tenantRole?: string;
+        isSystemAdmin?: boolean;
       }
     | undefined;
 }
@@ -402,6 +529,10 @@ function PreviewShellAppContent({
   locodeDatabaseHost,
 }: PreviewShellAppProps = {}) {
   const { message: messageApi } = antd.App.useApp();
+  const mcpTokenClient = useMemo(() => new LocodeApiClient(), []);
+  const [notificationApi, notificationContextHolder] = antd.notification.useNotification({
+    placement: 'bottomRight',
+  });
   // If we're inside an OAuth popup (opened by window.open), close it immediately.
   // After GitLab OAuth completes, the redirect_uri points back to our app.
   // The opener (main window) polls popup.closed to detect completion.
@@ -437,6 +568,9 @@ function PreviewShellAppContent({
   const [renderMode, setRenderMode] = useState<RenderMode>(DEFAULT_RENDER_MODE);
   const [showProjectManager, setShowProjectManager] = useState(false);
   const [showMembersModal, setShowMembersModal] = useState(false);
+  const [membersModalFocusTarget, setMembersModalFocusTarget] = useState<ChatTarget | undefined>(
+    undefined,
+  );
   const [showCodexMcpSetupDialog, setShowCodexMcpSetupDialog] = useState(false);
   const [showWelcomeOverride, setShowWelcomeOverride] = useState(false);
   const [localProjects, setLocalProjects] = useState<ActiveProjectConfig[]>([]);
@@ -448,16 +582,32 @@ function PreviewShellAppContent({
   >({});
   const resolvedDocumentsUrl = useMemo(() => documentsUrl ?? resolveDocumentsUrl(), [documentsUrl]);
   const activeRendererDispatchRef = useRef<{
-    save: () => void;
+    save: () => Promise<void>;
     undo: () => void;
     redo: () => void;
   } | null>(null);
+  const suppressNextRendererSaveNotifyRef = useRef(false);
   const locodeDatabasePersistenceRef = useRef<{
     api?: LocodeDatabaseResourceApi | undefined;
     context?: LocodeDatabaseCommandContext | undefined;
   }>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const figmaFileInputRef = useRef<HTMLInputElement>(null);
+  const figmaObjectUrlsRef = useRef<string[]>([]);
+  const [figmaImportDialogOpen, setFigmaImportDialogOpen] = useState(false);
+  const [figmaImportUrl, setFigmaImportUrl] = useState('');
+  const [figmaImportToken, setFigmaImportToken] = useState('');
+  const [figmaRememberToken, setFigmaRememberToken] = useState(false);
+  const [figmaImportMode, setFigmaImportMode] = useState<FigmaImportMode>('pixel');
+  const [figmaImporting, setFigmaImporting] = useState(false);
   const { confirm: dialogConfirm, prompt: dialogPrompt, DialogPortal } = useDialog();
+
+  useEffect(() => {
+    return () => {
+      figmaObjectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      figmaObjectUrlsRef.current = [];
+    };
+  }, []);
 
   // Listen for Clone button event from WelcomeScreen
   useEffect(() => {
@@ -469,15 +619,50 @@ function PreviewShellAppContent({
 
   const usesEmbeddedProject = Boolean(projectId);
   const isExplicitAdminEntry = !usesEmbeddedProject && urlProjectIdOverride === null;
+  const initialIssueWorkbenchView = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    const action = params.get('issueAction');
+    if (action === 'view' && params.get('issueTaskId')) {
+      return {
+        viewId: 'issues.detail',
+        instanceId: params.get('issueTaskId')!,
+        label: 'Issue 详情',
+        preview: false,
+        params: { taskId: params.get('issueTaskId')! },
+      };
+    }
+    if (action !== 'create') return undefined;
+    const issueResourceType = params.get('issueResourceType');
+    const issueResourceId = params.get('issueResourceId');
+    const issueResourceName = params.get('issueResourceName');
+    const issueTemplateId = params.get('issueTemplateId');
+    return {
+      viewId: 'issues.compose',
+      instanceId: 'new',
+      label: '新建 Issue',
+      preview: false,
+      params: {
+        issueTemplateId:
+          issueTemplateId === 'bug' ||
+          issueTemplateId === 'feature' ||
+          issueTemplateId === 'task' ||
+          issueTemplateId === 'blank'
+            ? issueTemplateId
+            : 'bug',
+        ...(issueResourceType === 'page' || issueResourceType === 'api'
+          ? { issueResourceType }
+          : {}),
+        ...(issueResourceId ? { issueResourceId } : {}),
+        ...(issueResourceName ? { issueResourceName } : {}),
+      },
+    };
+  }, []);
   const initialWorkbenchView = useMemo(
     () =>
       isExplicitAdminEntry
-        ? {
-            viewId: 'admin.myApplications',
-            label: '我的应用',
-          }
-        : undefined,
-    [isExplicitAdminEntry],
+        ? { viewId: 'admin.myApplications', label: '我的应用' }
+        : initialIssueWorkbenchView,
+    [initialIssueWorkbenchView, isExplicitAdminEntry],
   );
   const persistenceAdapter = useMemo(() => new LocodeCacheWorkspacePersistenceAdapter(), []);
   const workspacePersistence = useMemo(
@@ -498,7 +683,30 @@ function PreviewShellAppContent({
   const workspaceProjectId = isExplicitAdminEntry
     ? LOCODE_ADMIN_WORKSPACE_PROJECT_ID
     : runtimeProjectId;
-  const canShowCodexMcpSetup = showCodexMcpSetup && Boolean(runtimeProjectId);
+  const canShowCodexMcpSetup = showCodexMcpSetup;
+  const currentProjectTopUnit = topUnit ?? projectState.activeProjectConfig?.topUnit;
+  const handleOpenDocuments = useCallback(() => {
+    if (onOpenDocuments) {
+      onOpenDocuments();
+      return;
+    }
+    const currentProjectId = projectId ?? projectState.activeProjectId ?? urlProjectId ?? '';
+    const targetUrl = currentProjectId
+      ? buildApplicationDocumentsEntryUrl(currentProjectId, {
+          currentOrigin: window.location.origin,
+          topUnit: currentProjectTopUnit,
+        })
+      : resolvedDocumentsUrl;
+    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+  }, [
+    onOpenDocuments,
+    projectId,
+    projectState.activeProjectId,
+    resolvedDocumentsUrl,
+    currentProjectTopUnit,
+    topUnit,
+    urlProjectId,
+  ]);
 
   // If we are at the root path (no projectId in URL) but have an active project
   // loaded from localStorage, redirect to the correct project URL.
@@ -684,7 +892,18 @@ function PreviewShellAppContent({
         },
         actions: {
           save: async () => {
-            await fileEditor.commands.execute('tab.save');
+            const rendererDispatch = activeRendererDispatchRef.current;
+            if (rendererDispatch) {
+              await rendererDispatch.save();
+              suppressNextRendererSaveNotifyRef.current = true;
+            }
+            try {
+              await fileEditor.commands.execute('tab.save');
+            } finally {
+              if (suppressNextRendererSaveNotifyRef.current) {
+                suppressNextRendererSaveNotifyRef.current = false;
+              }
+            }
             if (activeDocumentTab.fileType === 'flow') {
               const flowDocument = fileEditor.sessions?.getSession(activeDocumentTab.fileId)
                 ?.workingContent as Parameters<typeof getFlowCreateInstanceContextWarning>[0];
@@ -697,7 +916,7 @@ function PreviewShellAppContent({
               return;
             }
             const { api, context } = locodeDatabasePersistenceRef.current;
-            if (api && context) {
+            if (!rendererDispatch && api && context) {
               await persistLocodeDatabaseResourceTableDesign(context, api, {
                 fileId: activeDocumentTab.fileId,
               });
@@ -843,6 +1062,7 @@ function PreviewShellAppContent({
   usePreviewPersistence({
     appMode,
     activeProjectId: workspaceProjectId,
+    shellSessionPersistenceEnabled: !isExplicitAdminEntry,
     activeScenario,
     setActiveScenario,
     renderMode,
@@ -998,8 +1218,8 @@ function PreviewShellAppContent({
 
   const handleOpenRuntimePage = useCallback(
     (file: FileTabState) => {
-      if (!isPageSchemaFileType(file.fileType)) {
-        void messageApi.warning('只有页面/手机文件可以打开运行时');
+      if (!isRuntimePreviewableFileType(file.fileType)) {
+        void messageApi.warning('只有页面/手机/React 页面文件可以打开运行时');
         return;
       }
 
@@ -1011,6 +1231,7 @@ function PreviewShellAppContent({
         ...(token ? { token } : {}),
         ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
         ...(isMobileFile ? { direct: true } : {}),
+        ideOrigin: window.location.origin,
       });
       const opened = window.open(runtimeUrl, '_blank');
       if (!opened) {
@@ -1020,12 +1241,69 @@ function PreviewShellAppContent({
     [locodeDatabaseHost?.topUnit, messageApi, runtimeProjectId],
   );
 
+  const handleOpenRuntimeResource = useCallback(
+    async (payload?: unknown) => {
+      if (!runtimeProjectId || !isPlainRecord(payload) || typeof payload.fileId !== 'string') {
+        return { opened: false, reason: 'invalid-resource' };
+      }
+      const node = await vfs.getNode(runtimeProjectId, payload.fileId);
+      const fileType = typeof payload.fileType === 'string' ? payload.fileType : node?.fileType;
+      if (
+        !node ||
+        node.type !== 'file' ||
+        !fileType ||
+        !isRuntimePreviewableFileType(fileType as import('@shenbi/editor-core').FileType)
+      ) {
+        void messageApi.warning('只有页面/手机/React 页面文件可以打开运行时');
+        return { opened: false, reason: 'unsupported-file-type' };
+      }
+      const token = getAccessToken();
+      const isMobileFile = fileType === 'mobile';
+      const runtimeUrl = buildApplicationsRuntimePageUrl({
+        pageId: node.id,
+        ...(!isMobileFile ? { applicationId: runtimeProjectId } : {}),
+        ...(token ? { token } : {}),
+        ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
+        ...(isMobileFile ? { direct: true } : {}),
+        ...(typeof payload.issueNo === 'string' || typeof payload.issueNo === 'number'
+          ? { issueNo: payload.issueNo }
+          : {}),
+        ...(typeof payload.taskId === 'string' ? { issueTaskId: payload.taskId } : {}),
+        ideOrigin: window.location.origin,
+      });
+      const openedWindow = window.open(runtimeUrl, '_blank');
+      if (!openedWindow) {
+        void messageApi.warning('浏览器阻止了新窗口，请允许弹出窗口后重试');
+        return { opened: false, reason: 'popup-blocked' };
+      }
+      return { opened: true, url: runtimeUrl };
+    },
+    [locodeDatabaseHost?.topUnit, messageApi, runtimeProjectId, vfs],
+  );
+
+  const handleOpenSwaggerDocs = useCallback(() => {
+    if (!runtimeProjectId) {
+      void messageApi.warning('当前项目缺少应用 ID，无法打开 Swagger 文档');
+      return;
+    }
+    const token = getAccessToken();
+    const swaggerUrl = buildApplicationSwaggerEntryUrl(runtimeProjectId, {
+      ...(token ? { token } : {}),
+      ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
+    });
+    const opened = window.open(swaggerUrl, '_blank');
+    if (!opened) {
+      void messageApi.warning('浏览器阻止了新窗口，请允许弹出窗口后重试');
+    }
+  }, [locodeDatabaseHost?.topUnit, messageApi, runtimeProjectId]);
+
   const gatewayLoader = useCallback(
     async (gatewayFileId: string) => {
       return (await vfs.readFile(runtimeProjectId, gatewayFileId)) as Record<string, unknown>;
     },
     [runtimeProjectId, vfs],
   );
+  const systemPickerFetcher = useMemo(() => createLocodeAuthorizedFetch(), []);
   const gatewayExecutor = useMemo<GatewayExecutor | undefined>(() => {
     const executeFile = workspaceState.filesystemService?.executeFile;
     if (!executeFile) {
@@ -1087,6 +1365,26 @@ function PreviewShellAppContent({
     }),
     [messageApi],
   );
+  const handleImportFigmaSample = useCallback(
+    (mode: FigmaImportMode = 'pixel') => {
+      if (workspaceState.notifyGenerationLock()) {
+        return;
+      }
+
+      const result = convertFigmaToPageSchema(sampleFigmaAdminPage, { surface: 'page', mode });
+      updateActiveSchema(() => result.schema);
+
+      const warningCount = result.diagnostics.filter((item) => item.level === 'warning').length;
+      if (warningCount > 0) {
+        void messageApi.warning(
+          previewT('import.figmaSampleSuccessWithWarnings', { count: warningCount }),
+        );
+        return;
+      }
+      void messageApi.success(previewT('import.figmaSampleSuccess'));
+    },
+    [messageApi, previewT, updateActiveSchema, workspaceState],
+  );
   const promptFileName = useCallback(
     async (defaultName: string) => {
       return await dialogPrompt(previewT('prompt.enterFileName'), defaultName);
@@ -1110,6 +1408,7 @@ function PreviewShellAppContent({
   const locodeHostTopUnit = locodeDatabaseHost?.topUnit;
   const locodeHostUserCode = locodeDatabaseHost?.userCode;
   const locodeHostTenantRole = locodeDatabaseHost?.tenantRole;
+  const locodeHostIsSystemAdmin = locodeDatabaseHost?.isSystemAdmin === true;
   const hasLocodeDatabaseHost = Boolean(locodeDatabaseHost);
   const stableLocodeDatabaseHost = useMemo(
     () =>
@@ -1119,11 +1418,13 @@ function PreviewShellAppContent({
             ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
             ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
             ...(locodeHostTenantRole ? { tenantRole: locodeHostTenantRole } : {}),
+            ...(locodeHostIsSystemAdmin ? { isSystemAdmin: true } : {}),
           }
         : undefined,
     [
       hasLocodeDatabaseHost,
       locodeHostApplicationId,
+      locodeHostIsSystemAdmin,
       locodeHostTenantRole,
       locodeHostTopUnit,
       locodeHostUserCode,
@@ -1266,6 +1567,19 @@ function PreviewShellAppContent({
     },
     [executeHostPluginCommand],
   );
+  const { handleIncomingImMessage } = useImNotifications({
+    backendRequest: imBackendRequest,
+    notificationApi,
+    activeProjectConfig: projectState.activeProjectConfig,
+    runtimeProjectId,
+    title,
+    onOpenChat: useCallback((target) => {
+      if (target) {
+        setMembersModalFocusTarget(target);
+      }
+      setShowMembersModal(true);
+    }, []),
+  });
   const { executeCommand: executeAppCommand } = useHostCommandPolicy({
     executeBaseCommand,
     interceptors: [
@@ -1281,13 +1595,26 @@ function PreviewShellAppContent({
       },
     ],
     commandHandlers: {
-      'file.saveSchema': (payload) =>
-        appMode === 'shell'
+      'file.saveSchema': (payload) => {
+        const activeTab = workspaceState.tabSnapshot.tabs.find(
+          (tab) => tab.fileId === workspaceState.tabSnapshot.activeTabId,
+        );
+        if (
+          isWorkbenchTabState(activeTab) &&
+          activeTab.isDirty &&
+          (activeTab.viewId === 'issues.compose' || activeTab.viewId === 'issues.detail')
+        ) {
+          return executeBaseCommand('issues.saveActive', payload);
+        }
+        return appMode === 'shell'
           ? workspaceState.handleSaveGuarded()
-          : executeBaseCommand('file.saveSchema', payload),
+          : executeBaseCommand('file.saveSchema', payload);
+      },
       'shell.ensureCurrentTab': workspaceState.ensureCurrentShellTab,
       'workspace.resetDocument': handleResetWorkspace,
+      'workspace.openRuntimeResource': handleOpenRuntimeResource,
       [MEMBER_COMMAND_IDS.openModal]: () => {
+        setMembersModalFocusTarget(undefined);
         setShowMembersModal(true);
         return { open: true };
       },
@@ -1307,6 +1634,233 @@ function PreviewShellAppContent({
       setFormulaDialogHostCommandExecutor(undefined);
     };
   }, [executeAppCommand]);
+
+  const handleOpenFigmaImportDialog = useCallback(() => {
+    try {
+      const savedToken =
+        typeof localStorage !== 'undefined' ? localStorage.getItem(FIGMA_TOKEN_STORAGE_KEY) : null;
+      if (savedToken) {
+        setFigmaImportToken((current) => current || savedToken);
+        setFigmaRememberToken(true);
+      }
+    } catch {
+      // localStorage can be unavailable in restricted browser contexts.
+    }
+    setFigmaImportDialogOpen(true);
+  }, []);
+
+  const clearFigmaObjectUrls = useCallback(() => {
+    figmaObjectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    figmaObjectUrlsRef.current = [];
+  }, []);
+
+  const createLocalFigmaAssetUrl = useCallback((asset: FigmaImportAsset): string | undefined => {
+    if (!asset.bytes || typeof URL.createObjectURL !== 'function') {
+      return undefined;
+    }
+    const blob = new Blob([bytesToArrayBuffer(asset.bytes)], {
+      type: asset.mimeType || 'application/octet-stream',
+    });
+    const url = URL.createObjectURL(blob);
+    figmaObjectUrlsRef.current.push(url);
+    return url;
+  }, []);
+
+  const uploadFigmaAsset = useCallback(
+    async (asset: FigmaImportAsset): Promise<string | undefined> => {
+      if (!asset.bytes || typeof File === 'undefined') {
+        return undefined;
+      }
+      const fileName =
+        asset.path?.split('/').filter(Boolean).pop() ??
+        `${asset.nodeId ?? asset.imageRef ?? 'figma-asset'}.bin`;
+      const file = new File([bytesToArrayBuffer(asset.bytes)], fileName, {
+        type: asset.mimeType || 'application/octet-stream',
+      });
+      try {
+        const uploaded = await executeAppCommand(LOCODE_PROJECT_FILE_COMMAND_IDS.upload, {
+          file,
+          fileName,
+          folderPath: 'figma-import',
+          ...(locodeHostApplicationId || runtimeProjectId
+            ? {
+                applicationId: locodeHostApplicationId || runtimeProjectId,
+                libraryId: locodeHostApplicationId || runtimeProjectId,
+              }
+            : {}),
+          ...(titleBarTopUnit ? { topUnit: titleBarTopUnit } : {}),
+        });
+        if (!isPlainRecord(uploaded)) {
+          return undefined;
+        }
+        const directUrl = pickRecordString(uploaded, ['previewUrl', 'fileUrl', 'url']);
+        if (directUrl) {
+          return directUrl;
+        }
+        const fileId = pickRecordString(uploaded, ['fileId', 'id']);
+        if (!fileId) {
+          return undefined;
+        }
+        const previewUrl = await executeAppCommand(LOCODE_PROJECT_FILE_COMMAND_IDS.previewUrl, {
+          id: fileId,
+          fileId,
+        });
+        return typeof previewUrl === 'string' && previewUrl.trim() ? previewUrl.trim() : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    [executeAppCommand, locodeHostApplicationId, runtimeProjectId, titleBarTopUnit],
+  );
+
+  const resolveFigmaAssetRecord = useCallback(
+    async (
+      record: Record<string, FigmaImportAsset> | undefined,
+    ): Promise<Record<string, FigmaImportAsset> | undefined> => {
+      if (!record) {
+        return undefined;
+      }
+      const entries = await Promise.all(
+        Object.entries(record).map(async ([key, asset]) => {
+          const src =
+            asset.src ?? (await uploadFigmaAsset(asset)) ?? createLocalFigmaAssetUrl(asset);
+          return [key, src ? { ...asset, src } : asset] as const;
+        }),
+      );
+      return Object.fromEntries(entries);
+    },
+    [createLocalFigmaAssetUrl, uploadFigmaAsset],
+  );
+
+  const resolveFigmaAssets = useCallback(
+    async (assets: FigmaAssetManifest): Promise<FigmaAssetManifest> => ({
+      byNodeId: await resolveFigmaAssetRecord(assets.byNodeId),
+      byImageRef: await resolveFigmaAssetRecord(assets.byImageRef),
+    }),
+    [resolveFigmaAssetRecord],
+  );
+
+  const handleImportFigmaUrl = useCallback(async () => {
+    const url = figmaImportUrl.trim();
+    const token = figmaImportToken.trim();
+    if (workspaceState.notifyGenerationLock()) {
+      return;
+    }
+    if (!url) {
+      void messageApi.error(previewT('import.figmaUrlRequired'));
+      return;
+    }
+    if (!token) {
+      void messageApi.error(previewT('import.figmaTokenRequired'));
+      return;
+    }
+
+    setFigmaImporting(true);
+    try {
+      clearFigmaObjectUrls();
+      try {
+        if (typeof localStorage !== 'undefined') {
+          if (figmaRememberToken) {
+            localStorage.setItem(FIGMA_TOKEN_STORAGE_KEY, token);
+          } else {
+            localStorage.removeItem(FIGMA_TOKEN_STORAGE_KEY);
+          }
+        }
+      } catch {
+        // Token persistence is optional; import should continue if storage is blocked.
+      }
+
+      const source = await fetchFigmaUrlImportSource({
+        url,
+        token,
+        mode: figmaImportMode,
+      });
+      const assets = await resolveFigmaAssets(source.assets);
+      const result = convertFigmaToPageSchema(source.figma, {
+        surface: 'page',
+        mode: figmaImportMode,
+        assets,
+        assetUrlResolver: createLocalFigmaAssetUrl,
+      });
+      updateActiveSchema(() => result.schema);
+
+      const warningCount = result.diagnostics.filter((item) => item.level === 'warning').length;
+      if (warningCount > 0) {
+        void messageApi.warning(
+          previewT('import.figmaPackageSuccessWithWarnings', { count: warningCount }),
+        );
+      } else {
+        void messageApi.success(previewT('import.figmaPackageSuccess'));
+      }
+      setFigmaImportDialogOpen(false);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      void messageApi.error(previewT('import.figmaPackageFailed', { message }));
+    } finally {
+      setFigmaImporting(false);
+    }
+  }, [
+    clearFigmaObjectUrls,
+    createLocalFigmaAssetUrl,
+    figmaImportMode,
+    figmaImportToken,
+    figmaImportUrl,
+    figmaRememberToken,
+    messageApi,
+    previewT,
+    resolveFigmaAssets,
+    updateActiveSchema,
+    workspaceState,
+  ]);
+
+  const handleImportFigmaFile = useCallback(
+    async (event: ChangeEvent<HTMLInputElement>, mode: FigmaImportMode = 'pixel') => {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file || workspaceState.notifyGenerationLock()) {
+        return;
+      }
+
+      try {
+        clearFigmaObjectUrls();
+        const isJson = file.name.toLowerCase().endsWith('.json');
+        const bytes = await readBrowserFileBytes(file);
+        const parsed = isJson
+          ? { figma: JSON.parse(new TextDecoder().decode(bytes)) as unknown, assets: {} }
+          : parseFigmaImportPackage(bytes);
+        const assets = await resolveFigmaAssets(parsed.assets);
+        const result = convertFigmaToPageSchema(parsed.figma, {
+          surface: 'page',
+          mode,
+          assets,
+          assetUrlResolver: createLocalFigmaAssetUrl,
+        });
+        updateActiveSchema(() => result.schema);
+
+        const warningCount = result.diagnostics.filter((item) => item.level === 'warning').length;
+        if (warningCount > 0) {
+          void messageApi.warning(
+            previewT('import.figmaPackageSuccessWithWarnings', { count: warningCount }),
+          );
+          return;
+        }
+        void messageApi.success(previewT('import.figmaPackageSuccess'));
+        setFigmaImportDialogOpen(false);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        void messageApi.error(previewT('import.figmaPackageFailed', { message }));
+      }
+    },
+    [
+      clearFigmaObjectUrls,
+      createLocalFigmaAssetUrl,
+      messageApi,
+      previewT,
+      resolveFigmaAssets,
+      updateActiveSchema,
+      workspaceState,
+    ],
+  );
 
   const pluginContext = usePluginContext({
     schema: activeSchema,
@@ -1339,6 +1893,89 @@ function PreviewShellAppContent({
         }
       : {}),
   });
+
+  const issueDeepLinkHandledRef = useRef(false);
+  useEffect(() => {
+    if (
+      issueDeepLinkHandledRef.current ||
+      !initialIssueWorkbenchView ||
+      !workspaceState.vfsInitialized
+    ) {
+      return;
+    }
+    issueDeepLinkHandledRef.current = true;
+    void pluginContext.commands?.execute('workbench.openView', {
+      viewId: initialIssueWorkbenchView.viewId,
+      label: initialIssueWorkbenchView.label,
+      ...(initialIssueWorkbenchView.instanceId
+        ? { instanceId: initialIssueWorkbenchView.instanceId }
+        : {}),
+      ...(typeof initialIssueWorkbenchView.preview === 'boolean'
+        ? { preview: initialIssueWorkbenchView.preview }
+        : {}),
+      params: initialIssueWorkbenchView.params,
+    });
+    const url = new URL(window.location.href);
+    for (const key of [
+      'issueAction',
+      'issueTaskId',
+      'issueTemplateId',
+      'issueResourceType',
+      'issueResourceId',
+      'issueResourceName',
+    ]) {
+      url.searchParams.delete(key);
+    }
+    window.history.replaceState(window.history.state, '', url);
+  }, [initialIssueWorkbenchView, pluginContext.commands, workspaceState.vfsInitialized]);
+
+  useEffect(() => {
+    const configuredOrigin = (import.meta as ImportMetaWithOptionalEnv).env
+      ?.VITE_APPLICATIONS_ORIGIN;
+    const trustedOrigins = new Set([window.location.origin]);
+    if (configuredOrigin) {
+      try {
+        trustedOrigins.add(new URL(configuredOrigin, window.location.href).origin);
+      } catch {
+        /* ignore invalid configuration */
+      }
+    } else if ((import.meta as ImportMetaWithOptionalEnv).env?.DEV) {
+      trustedOrigins.add('http://localhost:8890');
+    }
+    const handleMessage = (event: MessageEvent) => {
+      if (!trustedOrigins.has(event.origin) || !isPlainRecord(event.data)) return;
+      if (event.data.applicationId !== runtimeProjectId) return;
+      if (event.data.type === 'locode:create-issue' && typeof event.data.pageId === 'string') {
+        void pluginContext.commands?.execute('workbench.openView', {
+          viewId: 'issues.compose',
+          instanceId: 'new',
+          label: '新建 Issue',
+          preview: false,
+          params: {
+            issueTemplateId: 'bug',
+            issueResourceType: 'page',
+            issueResourceId: event.data.pageId,
+            ...(typeof event.data.pageName === 'string'
+              ? { issueResourceName: event.data.pageName }
+              : {}),
+          },
+        });
+        window.focus();
+      }
+      if (event.data.type === 'locode:open-issue' && typeof event.data.taskId === 'string') {
+        void pluginContext.commands?.execute('workbench.openView', {
+          viewId: 'issues.detail',
+          instanceId: event.data.taskId,
+          label: 'Issue 详情',
+          preview: false,
+          params: { taskId: event.data.taskId },
+        });
+        window.focus();
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [pluginContext.commands, runtimeProjectId]);
 
   const subscribeLocodeWorkspaceChanges = useCallback(
     (listener: (change?: LocodeWorkspaceChange) => void | Promise<void>) => {
@@ -1459,7 +2096,9 @@ function PreviewShellAppContent({
       currentUserCode={locodeHostUserCode}
       endpoint={`${resolveLocodeApiPrefix()}/ws`}
       tokenProvider={getAccessToken}
+      onIncomingMessage={handleIncomingImMessage}
     >
+      {notificationContextHolder}
       <AppShell
         workspaceId={workspaceId}
         persistenceAdapter={persistenceAdapter}
@@ -1510,13 +2149,15 @@ function PreviewShellAppContent({
         onCloneRepository={disableProjectChrome ? undefined : handleCloneRepository}
         onClearLocalDatabases={handleClearLocalDatabases}
         documentsUrl={resolvedDocumentsUrl}
-        onOpenDocuments={onOpenDocuments}
+        onOpenDocuments={handleOpenDocuments}
         {...(isExplicitAdminEntry
           ? {
               initialWorkbenchModeId: 'admin',
               initialWorkbenchView,
             }
-          : {})}
+          : initialWorkbenchView
+            ? { initialWorkbenchView }
+            : {})}
         sidebarProps={{
           contracts: activeComponentContracts,
           treeNodes: canvasState.treeNodes,
@@ -1581,6 +2222,7 @@ function PreviewShellAppContent({
         onPinTab={workspaceState.handlePinTab}
         onRevealNodeInExplorer={workspaceState.handleRevealNodeInExplorer}
         onOpenRuntimePage={handleOpenRuntimePage}
+        onOpenSwaggerDocs={appMode === 'shell' ? handleOpenSwaggerDocs : undefined}
         onCanvasDocumentDirtyChange={useCallback(
           (fileId: string, dirty: boolean) => {
             void fileEditor.commands.execute('tab.syncState', { fileId, isDirty: dirty });
@@ -1606,18 +2248,22 @@ function PreviewShellAppContent({
           [],
         )}
         onRendererSaveNotify={useCallback(
-          (dispatch: () => void) => {
+          (dispatch: () => Promise<void>) => {
             return fileEditor.eventBus!.on('file:saved', ({ source }) => {
               if (!shouldNotifyRendererSave(source)) {
                 return;
               }
-              dispatch();
+              if (suppressNextRendererSaveNotifyRef.current) {
+                suppressNextRendererSaveNotifyRef.current = false;
+                return;
+              }
+              void dispatch().catch(() => undefined);
             });
           },
           [fileEditor.eventBus],
         )}
         onRendererDocumentDispatchChange={useCallback(
-          (dispatch: { save: () => void; undo: () => void; redo: () => void } | null) => {
+          (dispatch: { save: () => Promise<void>; undo: () => void; redo: () => void } | null) => {
             activeRendererDispatchRef.current = dispatch;
           },
           [],
@@ -1645,10 +2291,15 @@ function PreviewShellAppContent({
             onActiveScenarioChange={setActiveScenario}
             fileInputRef={fileInputRef}
             onImportJSONFile={workspaceState.handleImportJSONFile}
+            figmaFileInputRef={figmaFileInputRef}
+            onImportFigmaFile={handleImportFigmaFile}
+            onOpenFigmaImport={handleOpenFigmaImportDialog}
+            onImportFigmaSample={handleImportFigmaSample}
             onExportJSON={handleExportJSON}
             onDownloadMarkdown={handleDownloadMarkdown}
             showSaveAction={jsonTransferVisibility.save}
             showImportJSON={jsonTransferVisibility.importJSON}
+            showImportFigmaSample={jsonTransferVisibility.importJSON}
             showExportJSON={jsonTransferVisibility.exportJSON}
             showDownloadMarkdown={jsonTransferVisibility.downloadMarkdown}
             showHistoryActions={jsonTransferVisibility.history}
@@ -1679,6 +2330,8 @@ function PreviewShellAppContent({
           shellGenerationReason={workspaceState.shellGenerationReason}
           fileId={activeDocumentTab?.fileId ?? shellSnapshot.currentFileId ?? activeScenario}
           gatewayLoader={gatewayLoader}
+          systemPickerFetcher={systemPickerFetcher}
+          {...(locodeDatabaseHost?.topUnit ? { topUnit: locodeDatabaseHost.topUnit } : {})}
           {...(gatewayExecutor ? { gatewayExecutor } : {})}
           fileLoader={fileLoader}
         />
@@ -1703,19 +2356,85 @@ function PreviewShellAppContent({
         )}
       </AppShell>
 
+      <antd.Modal
+        open={figmaImportDialogOpen}
+        title={previewT('import.figmaDialogTitle')}
+        onCancel={() => setFigmaImportDialogOpen(false)}
+        footer={
+          <>
+            <antd.Button onClick={() => figmaFileInputRef.current?.click()}>
+              {previewT('import.figmaImportPackage')}
+            </antd.Button>
+            <antd.Button onClick={() => setFigmaImportDialogOpen(false)}>
+              {previewT('import.figmaCancel')}
+            </antd.Button>
+            <antd.Button type="primary" loading={figmaImporting} onClick={handleImportFigmaUrl}>
+              {previewT('import.figmaImport')}
+            </antd.Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <label className="block text-xs text-text-secondary">
+            <span className="mb-1 block">{previewT('import.figmaUrlLabel')}</span>
+            <input
+              className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-text-primary outline-none focus:border-blue-500"
+              placeholder={previewT('import.figmaUrlPlaceholder')}
+              value={figmaImportUrl}
+              onChange={(event) => setFigmaImportUrl(event.target.value)}
+            />
+          </label>
+          <label className="block text-xs text-text-secondary">
+            <span className="mb-1 block">{previewT('import.figmaTokenLabel')}</span>
+            <input
+              className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-text-primary outline-none focus:border-blue-500"
+              type="password"
+              placeholder={previewT('import.figmaTokenPlaceholder')}
+              value={figmaImportToken}
+              onChange={(event) => setFigmaImportToken(event.target.value)}
+            />
+          </label>
+          <label className="block text-xs text-text-secondary">
+            <span className="mb-1 block">{previewT('import.figmaModeLabel')}</span>
+            <select
+              className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-text-primary outline-none focus:border-blue-500"
+              aria-label={previewT('import.figmaModeLabel')}
+              value={figmaImportMode}
+              onChange={(event) => setFigmaImportMode(event.target.value as FigmaImportMode)}
+            >
+              <option value="pixel">{previewT('toolbar.importFigmaPixel')}</option>
+              <option value="editable">{previewT('toolbar.importFigmaEditable')}</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-xs text-text-secondary">
+            <input
+              type="checkbox"
+              checked={figmaRememberToken}
+              onChange={(event) => setFigmaRememberToken(event.target.checked)}
+            />
+            <span>{previewT('import.figmaRememberToken')}</span>
+          </label>
+        </div>
+      </antd.Modal>
+
       <CodexMcpSetupDialog
         open={showCodexMcpSetupDialog}
         onClose={() => setShowCodexMcpSetupDialog(false)}
         baseUrl={window.location.origin}
         apiPrefix={resolveLocodeApiPrefix()}
-        authToken={getAccessToken()}
-        applicationId={runtimeProjectId || undefined}
+        legacyAuthToken={getAccessToken()}
         mcpStatusScope={codexMcpStatusScope}
         onRegenerateMcpStatusScope={onRegenerateCodexMcpStatusScope}
+        onCreateMcpToken={(input) => createLocodeMcpAccessToken(mcpTokenClient, input)}
+        onListMcpTokens={() => listLocodeMcpAccessTokens(mcpTokenClient)}
+        onRevokeMcpToken={(tokenId) => revokeLocodeMcpAccessToken(mcpTokenClient, tokenId)}
       />
       <MembersModal
         open={showMembersModal}
-        onClose={() => setShowMembersModal(false)}
+        onClose={() => {
+          setShowMembersModal(false);
+          setMembersModalFocusTarget(undefined);
+        }}
         pluginContext={pluginContext}
         applicationId={locodeHostApplicationId || runtimeProjectId || undefined}
         projectName={
@@ -1723,6 +2442,7 @@ function PreviewShellAppContent({
           runtimeProjectId ||
           undefined
         }
+        focusTarget={membersModalFocusTarget}
       />
       {DialogPortal}
       {!disableProjectChrome &&
@@ -1808,16 +2528,26 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       ...(previewShellProps.resolvedTenantRole
         ? { tenantRole: previewShellProps.resolvedTenantRole }
         : {}),
+      ...(auth.state.user?.loginName === 'admin' || auth.state.user?.userCode === 'admin'
+        ? { isSystemAdmin: true }
+        : {}),
     }),
     [
       auth.state.user?.userCode,
+      auth.state.user?.loginName,
       previewShellProps.resolvedTenantRole,
       projectBootstrap.projectId,
       resolvedHostTopUnit,
     ],
   );
 
-  const workspaceId = useMemo(() => resolveLocodeShellWorkspaceId(context), [context]);
+  const baseWorkspaceId = useMemo(() => resolveLocodeShellWorkspaceId(context), [context]);
+  const workspaceId = useMemo(() => {
+    if (baseWorkspaceId !== LOCODE_ADMIN_WORKSPACE_ID) {
+      return baseWorkspaceId;
+    }
+    return `${baseWorkspaceId}:${resolvedHostTopUnit ?? 'default'}`;
+  }, [baseWorkspaceId, resolvedHostTopUnit]);
   const shellReady = isAdminShellReady({
     projectBootstrap,
     selectedTopUnit: previewShellProps.selectedTopUnit,
@@ -1876,11 +2606,16 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     locodeDatabaseHost,
     showCodexMcpSetup: true,
   } satisfies PreviewShellAppProps;
+  const previewShellKey = [
+    workspaceId,
+    resolvedHostTopUnit ?? '',
+    projectBootstrap.projectId ?? '',
+  ].join(':');
 
   return (
     <>
       {auth.state.status === 'authenticated' && shellReady ? (
-        <PreviewShellAppContent {...previewProps} />
+        <PreviewShellAppContent key={previewShellKey} {...previewProps} />
       ) : (
         <div
           className="theme-light"
@@ -1926,6 +2661,13 @@ function AppContent() {
 }
 
 export function App() {
+  if (isDocumentsRoute(window.location.pathname)) {
+    return (
+      <antd.App>
+        <PreviewDocumentsPage />
+      </antd.App>
+    );
+  }
   return (
     <antd.App>
       <AppContent />

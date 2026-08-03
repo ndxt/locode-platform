@@ -5,6 +5,7 @@ import {
   enumOption,
   enumProp,
   mapTableProp,
+  numberProp,
   propEntry,
   textProp,
   typedValueSetter,
@@ -30,6 +31,23 @@ export const sqlWriteProps: ContractProps = [
     }),
   ),
   propEntry('fieldMap', mapTableProp('字段映射', '数据库中的字段', '表达式')),
+  propEntry('batchSize', numberProp('整体提交时的 JDBC batch 大小，默认 1000，范围 1-10000')),
+  propEntry(
+    'transactionMode',
+    enumProp(
+      '可选事务边界；省略时由 saveAsWhole 推导',
+      [enumOption('flow', '流程事务'), enumOption('batch', '批次事务')],
+      { setter: 'enum' },
+    ),
+  ),
+  propEntry(
+    'errorPolicy',
+    enumProp(
+      '可选批次错误策略；flow 事务不允许 continue',
+      [enumOption('stop', '失败停止'), enumOption('continue', '失败批次回滚并继续')],
+      { setter: 'enum' },
+    ),
+  ),
   propEntry(
     'writeType',
     enumProp(

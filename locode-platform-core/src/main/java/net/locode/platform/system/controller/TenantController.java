@@ -22,7 +22,7 @@ import net.locode.platform.system.po.TenantInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.TenantManager;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -157,7 +157,7 @@ public class TenantController extends BaseController {
     public void deregisterTenant(@RequestBody TenantInfo tenantInfo, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         TenantInfo dbTenant = tenantManager.getTenant(tenantInfo.getTopUnit());
-        if(!StringUtils.equals(dbTenant.getOwnUser(), currentUser.getUserCode())){
+        if(!Strings.CS.equals(dbTenant.getOwnUser(), currentUser.getUserCode())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.403.only_owner_can_deregister"));
         }

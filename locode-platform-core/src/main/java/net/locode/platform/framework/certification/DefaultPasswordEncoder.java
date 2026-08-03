@@ -7,6 +7,7 @@ import net.locode.platform.framework.utils.BCrypt;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 public class DefaultPasswordEncoder implements PasswordEncoder{
 
@@ -46,7 +47,7 @@ public class DefaultPasswordEncoder implements PasswordEncoder{
     }
 
     private static boolean checkPasswordUsShaCodeAsSalt(UserInfo userInfo, String password){
-        return StringUtils.equals(
+        return Strings.CS.equals(
                 userInfo.getUserPin(),
                 encodePasswordUsShaCodeAsSalt(userInfo, password));
     }
@@ -57,7 +58,7 @@ public class DefaultPasswordEncoder implements PasswordEncoder{
     }
 
     private static boolean checkPasswordUsSM3CodeAsSalt(UserInfo userInfo, String password){
-        return StringUtils.equals(
+        return Strings.CS.equals(
                 userInfo.getUserPin(),
                 encodePasswordUsSM3CodeAsSalt(userInfo, password));
     }
@@ -68,7 +69,7 @@ public class DefaultPasswordEncoder implements PasswordEncoder{
     }
 
     private static boolean checkPasswordUsSM3(UserInfo userInfo, String password){
-        return StringUtils.equals(
+        return Strings.CS.equals(
                 userInfo.getUserPin(),
                 encodePasswordUsSM3(userInfo, password));
     }
@@ -95,9 +96,12 @@ public class DefaultPasswordEncoder implements PasswordEncoder{
 
     @Override
     public boolean checkPassword(UserInfo userInfo, String password){
-        return StringUtils.equals(
-                userInfo.getUserPin(),
-                encodePassword(userInfo, password));
+        return switch (pswEncryptType) {
+            case ConstValueRepo.PSW_ENCRYPT_TYPE_SM3 -> checkPasswordUsSM3(userInfo, password);
+            case ConstValueRepo.PSW_ENCRYPT_TYPE_SM3_SALT -> checkPasswordUsSM3CodeAsSalt(userInfo, password);
+            case ConstValueRepo.PSW_ENCRYPT_TYPE_BCRYPT -> checkPasswordUsBCrypt(userInfo, password);
+            default -> checkPasswordUsShaCodeAsSalt(userInfo, password);
+        };
     }
 
 }

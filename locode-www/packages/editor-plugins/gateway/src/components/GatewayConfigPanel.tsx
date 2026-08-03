@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo } from 'react';
 import { Code, GitBranch, Play, Repeat, Square, Variable, X } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
 import type { EditorDiagnostic, PluginContext } from '@shenbi/editor-plugin-api';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
@@ -192,7 +193,7 @@ function buildFieldErrors(
   return next;
 }
 
-const kindIcons: Partial<Record<GatewayNodeKind, React.ElementType>> = {
+const kindIcons: Partial<Record<GatewayNodeKind, LucideIcon>> = {
   start: Play,
   end: Square,
   branch: GitBranch,

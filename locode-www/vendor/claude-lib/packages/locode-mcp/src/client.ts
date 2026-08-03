@@ -9,16 +9,34 @@ import {
 export interface LocodeBackendClientOptions {
   baseUrl?: string;
   apiPrefix?: string;
+  auth?: LocodeAuthCredential;
+  /** @deprecated Use auth: { kind: 'session', token } instead. */
   authToken?: string;
   fetchImpl?: typeof fetch;
   credentials?: RequestCredentials;
   debug?: LocodeDebugLoggerOptions;
 }
 
+export type LocodeAuthKind = 'session' | 'bearer';
+
+export interface LocodeAuthCredential {
+  kind: LocodeAuthKind;
+  token: string;
+}
+
 export interface LocodeRequestOptions {
   method?: string;
   query?: Record<string, unknown>;
   body?: unknown;
+}
+
+export function resolveLocodeFetch(fetchImpl?: typeof fetch): typeof fetch {
+  if (fetchImpl) return fetchImpl;
+  const globalFetch = globalThis.fetch;
+  if (typeof globalFetch !== 'function') {
+    throw new Error('fetch is not available in this runtime.');
+  }
+  return globalFetch.bind(globalThis) as typeof fetch;
 }
 
 export class LocodeBackendError extends Error {
@@ -35,10 +53,12 @@ export class LocodeBackendError extends Error {
 export class LocodeBackendClient {
   private readonly fetchImpl: typeof fetch;
   private readonly logger: LocodeDebugLogger;
+  private readonly auth?: LocodeAuthCredential;
 
   constructor(private readonly options: LocodeBackendClientOptions = {}) {
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = resolveLocodeFetch(options.fetchImpl);
     this.logger = createLocodeDebugLogger(options.debug);
+    this.auth = resolveLocodeAuthCredential(options);
   }
 
   async request<T>(path: string, options: LocodeRequestOptions = {}): Promise<T> {
@@ -47,7 +67,11 @@ export class LocodeBackendClient {
     appendQuery(url, options.query);
 
     const headers = new Headers({ Accept: 'application/json' });
-    if (this.options.authToken?.trim()) headers.set('x-auth-token', this.options.authToken.trim());
+    if (this.auth?.kind === 'session') {
+      headers.set('x-auth-token', this.auth.token);
+    } else if (this.auth?.kind === 'bearer') {
+      headers.set('Authorization', `Bearer ${this.auth.token}`);
+    }
     if (options.body !== undefined && method !== 'GET') {
       headers.set('Content-Type', 'application/json');
     }
@@ -98,12 +122,49 @@ export class LocodeBackendClient {
   private resolvePath(path: string): string {
     if (/^https?:\/\//i.test(path)) return path;
     const baseUrl = this.options.baseUrl?.trim() || 'http://127.0.0.1';
-    const apiPrefix = this.options.apiPrefix?.trim() || '/apis/locode';
-    if (path.startsWith('/apis/') || path.startsWith('/locode/')) {
+    const apiPrefix = this.options.apiPrefix?.trim() || '/locode2/api';
+    if (path.startsWith('/apis/') || path.startsWith('/locode/') || path.startsWith('/locode2/')) {
       return new URL(path, baseUrl).toString();
     }
     return new URL(`${apiPrefix}${path.startsWith('/') ? path : `/${path}`}`, baseUrl).toString();
   }
+}
+
+export function resolveLocodeAuthCredential(
+  options: Pick<LocodeBackendClientOptions, 'auth' | 'authToken'>,
+): LocodeAuthCredential | undefined {
+  const legacyToken = options.authToken?.trim();
+  const explicitToken = options.auth?.token?.trim();
+  const explicitKind = options.auth?.kind;
+  if (
+    options.auth &&
+    (!explicitToken || (explicitKind !== 'session' && explicitKind !== 'bearer'))
+  ) {
+    throw new Error('Locode auth credential is invalid.');
+  }
+  if (
+    legacyToken &&
+    explicitToken &&
+    (explicitKind !== 'session' || legacyToken !== explicitToken)
+  ) {
+    throw new Error('Locode auth and deprecated authToken conflict.');
+  }
+  if (explicitToken && explicitKind) {
+    return { kind: explicitKind, token: explicitToken };
+  }
+  return legacyToken ? { kind: 'session', token: legacyToken } : undefined;
+}
+
+export function resolveLocodeAuthFromEnv(
+  env: Record<string, string | undefined>,
+): LocodeAuthCredential | undefined {
+  const token = env.LOCODE_AUTH_TOKEN?.trim();
+  const rawMode = env.LOCODE_AUTH_MODE?.trim().toLowerCase();
+  if (rawMode && rawMode !== 'session' && rawMode !== 'bearer') {
+    throw new Error('LOCODE_AUTH_MODE must be session or bearer.');
+  }
+  if (!token) return undefined;
+  return { kind: rawMode === 'bearer' ? 'bearer' : 'session', token };
 }
 
 function redactUrl(url: URL): string {
@@ -168,6 +229,9 @@ function extractErrorMessage(payload: unknown, fallbackStatus?: number): string 
       return payload.message.trim();
     }
     if (typeof payload.error === 'string' && payload.error.trim()) {
+      if (typeof payload.error_description === 'string' && payload.error_description.trim()) {
+        return payload.error_description.trim();
+      }
       return payload.error.trim();
     }
   }

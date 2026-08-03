@@ -21,7 +21,7 @@ describe('contracts/runtime verification', () => {
   it('builtinContractMap 与 builtinContracts 一致', () => {
     const keys = Object.keys(builtinContractMap);
     expect(keys.length).toBe(builtinContracts.length);
-    
+
     for (const contract of builtinContracts) {
       expect(builtinContractMap[contract.componentType]).toBe(contract);
     }
@@ -41,7 +41,7 @@ describe('contracts/runtime verification', () => {
     for (const contract of builtinContracts) {
       expect(contract.componentType).toBeTruthy();
       expect(contract.version).toBe('1.0.0');
-      expect(contract.runtimeType).toMatch(/^(antd|shenbi|Chart)\./);
+      expect(contract.runtimeType).toMatch(/^(antd|shenbi|Chart|locode)\./);
     }
   });
 
@@ -164,7 +164,7 @@ describe('contracts/props 结构验证', () => {
     const drawerProps = propsOf(drawer);
     expect(drawerProps.width?.deprecated).toBe(true);
     expect(drawerProps.height?.deprecated).toBe(true);
-    
+
     const tabs = getBuiltinContract('Tabs') as ComponentContract;
     expect(propsOf(tabs).tabPosition?.deprecated).toBe(true);
   });

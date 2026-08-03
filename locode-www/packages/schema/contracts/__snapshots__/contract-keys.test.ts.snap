@@ -18,6 +18,40 @@ exports[`contract-keys snapshot > Affix keys snapshot 1`] = `
 }
 `;
 
+exports[`contract-keys snapshot > AgentBubble keys snapshot 1`] = `
+{
+  "category": "other",
+  "childrenType": "none",
+  "componentType": "AgentBubble",
+  "eventKeys": [
+    "onToolSuccess",
+  ],
+  "propKeys": [
+    "accept",
+    "agentProfileId",
+    "allowUpload",
+    "defaultOpen",
+    "displayMode",
+    "height",
+    "knowledgeBaseId",
+    "knowledgeFileIds",
+    "maxFiles",
+    "modelSelection",
+    "placeholder",
+    "position",
+    "showConversationList",
+    "showSources",
+    "title",
+    "toolSetId",
+    "uploadDescription",
+    "uploadTitle",
+    "welcomeMessage",
+    "width",
+  ],
+  "slotKeys": [],
+}
+`;
+
 exports[`contract-keys snapshot > Alert keys snapshot 1`] = `
 {
   "category": "feedback",
@@ -891,6 +925,41 @@ exports[`contract-keys snapshot > Empty keys snapshot 1`] = `
     "description",
     "image",
     "imageStyle",
+  ],
+  "slotKeys": [],
+}
+`;
+
+exports[`contract-keys snapshot > FileUpload keys snapshot 1`] = `
+{
+  "category": "data-entry",
+  "childrenType": "node",
+  "componentType": "FileUpload",
+  "eventKeys": [
+    "onChange",
+    "onPreview",
+    "onRemove",
+  ],
+  "propKeys": [
+    "accept",
+    "apiPrefix",
+    "applicationId",
+    "buttonText",
+    "chunkSize",
+    "className",
+    "defaultValue",
+    "deleteOnRemove",
+    "disabled",
+    "folderPath",
+    "libraryId",
+    "listType",
+    "maxCount",
+    "multiple",
+    "showUploadList",
+    "style",
+    "topUnit",
+    "uploadMode",
+    "value",
   ],
   "slotKeys": [],
 }
@@ -2436,6 +2505,30 @@ exports[`contract-keys snapshot > Typography.Title keys snapshot 1`] = `
 }
 `;
 
+exports[`contract-keys snapshot > UnitPicker keys snapshot 1`] = `
+{
+  "category": "data-entry",
+  "childrenType": "none",
+  "componentType": "UnitPicker",
+  "eventKeys": [
+    "onChange",
+  ],
+  "propKeys": [
+    "allowClear",
+    "className",
+    "defaultValue",
+    "disabled",
+    "mode",
+    "placeholder",
+    "showSearch",
+    "style",
+    "topUnit",
+    "value",
+  ],
+  "slotKeys": [],
+}
+`;
+
 exports[`contract-keys snapshot > Upload keys snapshot 1`] = `
 {
   "category": "data-entry",
@@ -2503,6 +2596,30 @@ exports[`contract-keys snapshot > Upload.Dragger keys snapshot 1`] = `
 }
 `;
 
+exports[`contract-keys snapshot > UserPicker keys snapshot 1`] = `
+{
+  "category": "data-entry",
+  "childrenType": "none",
+  "componentType": "UserPicker",
+  "eventKeys": [
+    "onChange",
+  ],
+  "propKeys": [
+    "allowClear",
+    "className",
+    "defaultValue",
+    "disabled",
+    "mode",
+    "placeholder",
+    "showSearch",
+    "style",
+    "topUnit",
+    "value",
+  ],
+  "slotKeys": [],
+}
+`;
+
 exports[`contract-keys snapshot > Watermark keys snapshot 1`] = `
 {
   "category": "feedback",
@@ -2524,4 +2641,4 @@ exports[`contract-keys snapshot > Watermark keys snapshot 1`] = `
 }
 `;
 
-exports[`contract-keys snapshot > total component count 1`] = `106`;
+exports[`contract-keys snapshot > total component count 1`] = `110`;

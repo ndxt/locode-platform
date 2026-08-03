@@ -225,8 +225,8 @@ public class OperationLog implements ESDocument {
         if(newValue == null){
             return null;
         }
-        if(newValue instanceof String) {
-            return (String) newValue;
+        if(newValue instanceof String stringValue) {
+            return stringValue;
         }
         return JSON.toJSONString(newValue);
     }

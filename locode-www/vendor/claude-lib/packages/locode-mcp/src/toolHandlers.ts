@@ -1,14 +1,33 @@
 import type { LocodeArtifactService } from './artifactService.js';
-import type { LocodeArtifactInput, LocodeFileOperation, LocodeMenuOperation } from './types.js';
+import type {
+  LocodeApiTestCaseContent,
+  LocodeApiTestCaseInput,
+  LocodeArtifactInput,
+  LocodeFileOperation,
+  LocodeMenuOperation,
+  LocodePageTestCaseContent,
+  LocodePageTestCaseInput,
+} from './types.js';
 import {
+  LOCODE_APPLICATION_LIST_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_CONTEXT_GET_TOOL_NAME,
+  LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
+  LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME,
+  LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
+  LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
+  LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
   LOCODE_DB_READ_CONTEXT_TOOL_NAME,
   LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
+  LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
+  LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME,
+  LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
+  LOCODE_DB_SYNC_METADATA_TOOL_NAME,
+  LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME,
   LOCODE_FILE_SEARCH_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
@@ -19,18 +38,126 @@ import {
   LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
   LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
+  LOCODE_ID_GENERATE_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
   LOCODE_MENU_LIST_TOOL_NAME,
   LOCODE_MENU_STAGE_TOOL_NAME,
   LOCODE_MENU_VALIDATE_TOOL_NAME,
+  LOCODE_SKILL_LIST_TOOL_NAME,
+  LOCODE_SKILL_READ_TOOL_NAME,
+  LOCODE_SWAGGER_READ_API_CONTEXT_TOOL_NAME,
+  LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME,
+  LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
+  LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,
+  LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
+  LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
+  LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
+  LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
+  LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME,
+  resolveLegacyLocodeToolName,
 } from './toolDefinitions.js';
 import { isRecord } from './utils.js';
+import { sha256Hex } from './sha256.js';
+import { sanitizeLocodeMcpOutput } from './outputSanitizer.js';
+
+export interface LocodeSkillToolProvider {
+  list(): unknown[];
+  read(name: string, path: string): string;
+  readSkills?: Set<string>;
+  recordRead?: (name: string) => void;
+  nativeSkillsReady?: () => boolean | Promise<boolean>;
+  bundleVersion?: () => string;
+}
 
 export async function executeLocodeArtifactTool(
   service: LocodeArtifactService,
   name: string,
   input: unknown,
+  skillProvider?: LocodeSkillToolProvider,
 ): Promise<unknown> {
+  return sanitizeLocodeMcpOutput(
+    await executeLocodeArtifactToolInternal(service, name, input, skillProvider),
+  );
+}
+
+async function executeLocodeArtifactToolInternal(
+  service: LocodeArtifactService,
+  name: string,
+  input: unknown,
+  skillProvider?: LocodeSkillToolProvider,
+): Promise<unknown> {
+  name = resolveLegacyLocodeToolName(name);
+  if (name === LOCODE_SKILL_LIST_TOOL_NAME) {
+    if (!skillProvider) throw new Error('Locode skill tools are unavailable in this runtime.');
+    return {
+      bundleVersion: skillProvider.bundleVersion?.(),
+      nativeSkillsReady: skillProvider.nativeSkillsReady
+        ? await skillProvider.nativeSkillsReady()
+        : undefined,
+      skills: skillProvider.list(),
+    };
+  }
+  if (name === LOCODE_SKILL_READ_TOOL_NAME) {
+    if (!skillProvider) throw new Error('Locode skill tools are unavailable in this runtime.');
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.name !== 'string' || !parsed.name.trim()) {
+      throw new Error('name is required.');
+    }
+    const path =
+      typeof parsed.path === 'string' && parsed.path.trim() ? parsed.path.trim() : 'SKILL.md';
+    const skillName = parsed.name.trim();
+    const content = skillProvider.read(skillName, path);
+    skillProvider.readSkills?.add(skillName);
+    skillProvider.recordRead?.(skillName);
+    return {
+      name: skillName,
+      path,
+      bundleVersion: skillProvider.bundleVersion?.(),
+      content,
+    };
+  }
+  if (name === LOCODE_ID_GENERATE_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.value !== 'string') throw new Error('value is required.');
+    const value = parsed.value;
+    const length =
+      typeof parsed.length === 'number' && Number.isInteger(parsed.length)
+        ? Math.min(64, Math.max(1, parsed.length))
+        : 22;
+    const count =
+      typeof parsed.count === 'number' && Number.isInteger(parsed.count)
+        ? Math.min(100, Math.max(1, parsed.count))
+        : 1;
+    const ids = Array.from({ length: count }, (_, index) =>
+      sha256Hex(count === 1 ? value : `${value}:${index}`).slice(0, length),
+    );
+    return {
+      id: ids[0],
+      ids,
+    };
+  }
+  const requestedApplicationId =
+    isRecord(input) && typeof input.applicationId === 'string'
+      ? input.applicationId.trim()
+      : undefined;
+  if (
+    requestedApplicationId &&
+    requestedApplicationId !== service.applicationId &&
+    name !== LOCODE_ARTIFACT_VALIDATE_TOOL_NAME
+  ) {
+    throw new Error(
+      `Tool target application ${requestedApplicationId} does not match service application ${service.applicationId}.`,
+    );
+  }
+  if (name === LOCODE_APPLICATION_LIST_TOOL_NAME) {
+    const context = await service.getContext();
+    return {
+      applications: [context.application],
+      total: 1,
+      issues: [],
+      defaultApplicationId: service.applicationId,
+    };
+  }
   if (name === LOCODE_CONTEXT_GET_TOOL_NAME) return await service.getContext();
   if (name === LOCODE_DB_LIST_RESOURCES_TOOL_NAME) return await service.listDatabaseResources();
   if (name === LOCODE_DB_READ_CONTEXT_TOOL_NAME) {
@@ -44,13 +171,126 @@ export async function executeLocodeArtifactTool(
   }
   if (name === LOCODE_DB_READ_TABLE_DATA_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
-    if (typeof parsed.tableId !== 'string' || !parsed.tableId.trim()) {
-      throw new Error('tableId is required.');
-    }
     return await service.readDatabaseTableData({
-      tableId: parsed.tableId.trim(),
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
+      ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
+      ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+      ...(isRecord(parsed.query) ? { query: parsed.query } : {}),
       ...(typeof parsed.pageNo === 'number' ? { pageNo: parsed.pageNo } : {}),
       ...(typeof parsed.pageSize === 'number' ? { pageSize: parsed.pageSize } : {}),
+    });
+  }
+  if (name === LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.insertDatabaseTableRows({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
+      ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
+      ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+      rows: readRecordArray(parsed.rows),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
+    });
+  }
+  if (name === LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.updateDatabaseTableRows({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
+      ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
+      ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+      updates: readUpdateArray(parsed.updates),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
+    });
+  }
+  if (name === LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.deleteDatabaseTableRows({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
+      ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
+      ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+      keys: readRecordArray(parsed.keys),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
+    });
+  }
+  if (name === LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.seedDatabaseMockData({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      tables: readSeedTables(parsed.tables),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
+    });
+  }
+  if (name === LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.createDatabaseDraftTable({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      tableName: typeof parsed.tableName === 'string' ? parsed.tableName : '',
+      tableLabelName: typeof parsed.tableLabelName === 'string' ? parsed.tableLabelName : '',
+      ...(typeof parsed.tableComment === 'string' ? { tableComment: parsed.tableComment } : {}),
+      columns: readRecordArray(parsed.columns),
+      ...(isPosition(parsed.position) ? { position: parsed.position } : {}),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
+    });
+  }
+  if (name === LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.saveDatabaseDraftTableColumns({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
+      ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
+      ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+      columns: readRecordArray(parsed.columns),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
+    });
+  }
+  if (name === LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.previewDatabasePublishTableSql({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
+      ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
+      ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+    });
+  }
+  if (name === LOCODE_DB_PUBLISH_TABLE_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.publishDatabaseTable({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
+      ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
+      ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+      ...(parsed.confirmPublish === true ? { confirmPublish: true } : {}),
+    });
+  }
+  if (name === LOCODE_DB_SYNC_METADATA_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.syncDatabaseMetadata({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      tableNames: readStringArray(parsed.tableNames),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
+    });
+  }
+  if (name === LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.saveDatabaseMetadataRelation({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.relationId === 'string' ? { relationId: parsed.relationId } : {}),
+      relationName: typeof parsed.relationName === 'string' ? parsed.relationName : '',
+      ...(typeof parsed.parentTableId === 'string' ? { parentTableId: parsed.parentTableId } : {}),
+      ...(typeof parsed.parentTableName === 'string'
+        ? { parentTableName: parsed.parentTableName }
+        : {}),
+      ...(typeof parsed.childTableId === 'string' ? { childTableId: parsed.childTableId } : {}),
+      ...(typeof parsed.childTableName === 'string'
+        ? { childTableName: parsed.childTableName }
+        : {}),
+      referenceColumns: readReferenceColumns(parsed.referenceColumns),
+      ...(typeof parsed.relationComment === 'string'
+        ? { relationComment: parsed.relationComment }
+        : {}),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
     });
   }
   if (name === LOCODE_FILE_READ_TOOL_NAME) {
@@ -69,14 +309,104 @@ export async function executeLocodeArtifactTool(
       ...(typeof parsed.limit === 'number' ? { limit: parsed.limit } : {}),
     });
   }
+  if (name === LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.readApiTestContext({
+      ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
+      ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
+    });
+  }
+  if (name === LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.validateApiStatic({
+      ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
+      ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
+    });
+  }
+  if (name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.fileId !== 'string' || !parsed.fileId.trim()) {
+      throw new Error('fileId is required.');
+    }
+    return await service.saveApiTestCases({
+      fileId: parsed.fileId.trim(),
+      cases: readApiTestCases(parsed.cases),
+      ...(typeof parsed.replaceAiGenerated === 'boolean'
+        ? { replaceAiGenerated: parsed.replaceAiGenerated }
+        : {}),
+    });
+  }
+  if (name === LOCODE_SWAGGER_READ_API_CONTEXT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.readApiSwaggerContext({
+      ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
+      ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
+    });
+  }
+  if (name === LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.fileId !== 'string' || !parsed.fileId.trim()) {
+      throw new Error('fileId is required.');
+    }
+    return await service.saveApiSwaggerDocument({ fileId: parsed.fileId.trim() });
+  }
+  if (name === LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.readPageTestContext({
+      ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
+      ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
+    });
+  }
+  if (name === LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.validatePageStatic({
+      ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
+      ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
+    });
+  }
+  if (name === LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.fileId !== 'string' || !parsed.fileId.trim()) {
+      throw new Error('fileId is required.');
+    }
+    return await service.savePageTestCases({
+      fileId: parsed.fileId.trim(),
+      cases: readPageTestCases(parsed.cases),
+      ...(typeof parsed.replaceAiGenerated === 'boolean'
+        ? { replaceAiGenerated: parsed.replaceAiGenerated }
+        : {}),
+    });
+  }
+  if (name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.runSavedTestCases({
+      ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
+      ...(Array.isArray(parsed.targetIds)
+        ? { targetIds: parsed.targetIds.filter((item): item is string => typeof item === 'string') }
+        : {}),
+      ...(typeof parsed.activate === 'boolean' ? { activate: parsed.activate } : {}),
+      ...(typeof parsed.waitForCompletion === 'boolean'
+        ? { waitForCompletion: parsed.waitForCompletion }
+        : {}),
+      ...(typeof parsed.timeoutMs === 'number' ? { timeoutMs: parsed.timeoutMs } : {}),
+    });
+  }
   if (name === LOCODE_ARTIFACT_DIFF_TOOL_NAME) {
     return await service.diffArtifacts({ artifacts: readArtifacts(input) });
   }
   if (name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME) {
-    return service.validateArtifacts(readArtifacts(input));
+    const artifacts = readArtifacts(input);
+    const skillGate = await validateSkillReadiness(artifacts, skillProvider);
+    if (skillGate) return skillGate;
+    return service.validateArtifacts(artifacts);
   }
   if (name === LOCODE_ARTIFACT_STAGE_TOOL_NAME) {
-    return await service.stageArtifacts(readArtifacts(input));
+    const artifacts = readArtifacts(input);
+    const skillGate = await validateSkillReadiness(artifacts, skillProvider);
+    if (skillGate) {
+      return { ...skillGate, artifacts: [] };
+    }
+    return await service.stageArtifacts(artifacts);
   }
   if (name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
@@ -147,12 +477,66 @@ export async function executeLocodeArtifactTool(
   throw new Error(`Unknown Locode tool: ${name}`);
 }
 
+async function validateSkillReadiness(
+  artifacts: LocodeArtifactInput[],
+  skillProvider?: LocodeSkillToolProvider,
+): Promise<
+  | {
+      ok: false;
+      issues: Array<{
+        artifactIndex: number;
+        severity: 'error';
+        code: 'LOCODE_SKILL_REQUIRED';
+        target: 'skills';
+        requiredSkills: string[];
+        installCommand: string;
+        message: string;
+      }>;
+    }
+  | undefined
+> {
+  if (!skillProvider || artifacts.length === 0) return undefined;
+  if (skillProvider.nativeSkillsReady && (await skillProvider.nativeSkillsReady()))
+    return undefined;
+  const required = new Set<string>(['locode']);
+  for (const artifact of artifacts) {
+    if (artifact.fileType === 'page') {
+      required.add('locode-page');
+      required.add('locode-page-theme');
+    } else if (artifact.fileType === 'mobile') required.add('locode-mobile');
+    else if (artifact.fileType === 'api') required.add('locode-api');
+    else if (artifact.fileType === 'flow') required.add('locode-flow');
+    else if (artifact.fileType === 'react-page') required.add('locode-react-page');
+  }
+  const missing = Array.from(required).filter((name) => !skillProvider.readSkills?.has(name));
+  if (missing.length === 0) return undefined;
+  return {
+    ok: false,
+    issues: [
+      {
+        artifactIndex: 0,
+        severity: 'error',
+        code: 'LOCODE_SKILL_REQUIRED',
+        target: 'skills',
+        requiredSkills: missing,
+        installCommand:
+          'npx --yes @locode2/skills@1.0.0 install --client <codex|opencode|claude-code>',
+        message: `提交前必须读取 Locode Skill：${missing.join(', ')}。请先调用 skill_read，或安装 @locode2/skills@1.0.0。`,
+      },
+    ],
+  };
+}
+
 function readArtifacts(input: unknown): LocodeArtifactInput[] {
   const parsed = isRecord(input) ? input : {};
   if (!Array.isArray(parsed.artifacts)) return [];
   return parsed.artifacts.filter(isRecord).map((artifact) => ({
     fileType: isArtifactType(artifact.fileType) ? artifact.fileType : ('page' as const),
-    content: isRecord(artifact.content) ? artifact.content : {},
+    ...(isRecord(artifact.content) ? { content: artifact.content } : {}),
+    ...(typeof artifact.source === 'string' ? { source: artifact.source } : {}),
+    ...(isReactPageUseCase(artifact.codePageUseCase)
+      ? { codePageUseCase: artifact.codePageUseCase }
+      : {}),
     ...(typeof artifact.fileId === 'string' ? { fileId: artifact.fileId } : {}),
     ...(typeof artifact.name === 'string' ? { name: artifact.name } : {}),
     ...(typeof artifact.moduleId === 'string' ? { moduleId: artifact.moduleId } : {}),
@@ -160,8 +544,121 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
   }));
 }
 
+function readRecordArray(value: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).map((record) => ({ ...record }));
+}
+
+function readStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === 'string');
+}
+
+function readReferenceColumns(value: unknown): Array<{
+  parentColumn: string;
+  childColumn: string;
+}> {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).map((item) => ({
+    parentColumn: typeof item.parentColumn === 'string' ? item.parentColumn : '',
+    childColumn: typeof item.childColumn === 'string' ? item.childColumn : '',
+  }));
+}
+
+function isPosition(value: unknown): value is { x: number; y: number } {
+  return isRecord(value) && typeof value.x === 'number' && typeof value.y === 'number';
+}
+
+function readUpdateArray(value: unknown): Array<{
+  pk: Record<string, unknown>;
+  values: Record<string, unknown>;
+}> {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).map((update) => ({
+    pk: isRecord(update.pk) ? { ...update.pk } : {},
+    values: isRecord(update.values) ? { ...update.values } : {},
+  }));
+}
+
+function readSeedTables(value: unknown): Array<{
+  resourceId?: string;
+  tableId?: string;
+  tableName?: string;
+  tableKey?: string;
+  rows: Record<string, unknown>[];
+}> {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).map((table) => ({
+    ...(typeof table.resourceId === 'string' ? { resourceId: table.resourceId } : {}),
+    ...(typeof table.tableId === 'string' ? { tableId: table.tableId } : {}),
+    ...(typeof table.tableName === 'string' ? { tableName: table.tableName } : {}),
+    ...(typeof table.tableKey === 'string' ? { tableKey: table.tableKey } : {}),
+    rows: readRecordArray(table.rows),
+  }));
+}
+
+function readApiTestCases(value: unknown): LocodeApiTestCaseInput[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).map((item) => {
+    if (typeof item.name !== 'string' || !item.name.trim()) {
+      throw new Error('每个测试用例都必须提供 name。');
+    }
+    if (
+      !isRecord(item.content) ||
+      (item.content.kind !== 'api' && item.content.kind !== 'api-static')
+    ) {
+      throw new Error(`测试用例 ${item.name} 的 content.kind 必须是 api 或 api-static。`);
+    }
+    return {
+      ...(typeof item.caseId === 'string' ? { caseId: item.caseId } : {}),
+      name: item.name.trim(),
+      ...(typeof item.enabled === 'boolean' ? { enabled: item.enabled } : {}),
+      ...(Array.isArray(item.tags)
+        ? { tags: item.tags.filter((tag): tag is string => typeof tag === 'string') }
+        : {}),
+      content: item.content as unknown as LocodeApiTestCaseContent,
+    };
+  });
+}
+
+function readPageTestCases(value: unknown): LocodePageTestCaseInput[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).map((item) => {
+    if (typeof item.name !== 'string' || !item.name.trim()) {
+      throw new Error('每个页面测试用例都必须提供 name。');
+    }
+    if (
+      !isRecord(item.content) ||
+      (item.content.kind !== 'page' && item.content.kind !== 'page-static')
+    ) {
+      throw new Error(`页面测试用例 ${item.name} 的 content.kind 必须是 page 或 page-static。`);
+    }
+    return {
+      ...(typeof item.caseId === 'string' ? { caseId: item.caseId } : {}),
+      name: item.name.trim(),
+      ...(typeof item.enabled === 'boolean' ? { enabled: item.enabled } : {}),
+      ...(Array.isArray(item.tags)
+        ? { tags: item.tags.filter((tag): tag is string => typeof tag === 'string') }
+        : {}),
+      content: item.content as unknown as LocodePageTestCaseContent,
+    };
+  });
+}
+
 function isArtifactType(value: unknown): value is LocodeArtifactInput['fileType'] {
-  return value === 'page' || value === 'mobile' || value === 'api' || value === 'flow';
+  return (
+    value === 'page' ||
+    value === 'mobile' ||
+    value === 'api' ||
+    value === 'flow' ||
+    value === 'react-page'
+  );
+}
+
+function isReactPageUseCase(
+  value: unknown,
+): value is NonNullable<LocodeArtifactInput['codePageUseCase']> {
+  return value === 'explicit-user-confirmed' || value === 'json-impractical';
 }
 
 function isFlowLogKind(value: unknown): value is 'logs' | 'warnings' | 'node' | 'user' {

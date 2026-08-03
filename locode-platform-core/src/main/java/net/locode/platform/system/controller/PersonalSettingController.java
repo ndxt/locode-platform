@@ -28,6 +28,7 @@ import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.UserInfoDto;
 import net.locode.platform.system.po.*;
 import net.locode.platform.system.service.*;
+import net.locode.platform.system.utils.LoginUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -91,13 +92,11 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "用户修改自己登录密码", description = "修改用户密码，必须通过旧密码验证")
     @PutMapping("/changePassword")
     @WrapUpResponseBody
-    @CertificateFilter
     @RecordOperationLog(content = "修改密码", module = "user", method = "changePassword", topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
     public void changePassword(@RequestBody LoginDto loginDto, HttpServletRequest request) {
+        LoginUtil.verifyCheckCode(request, loginDto.getCheckCode());
         loginDto.setPassword(SecurityOptUtils.decodeSecurityString(loginDto.getPassword()));
         loginDto.setNewPassword(SecurityOptUtils.decodeSecurityString(loginDto.getNewPassword()));
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        loginDto.setUserCode(currentUser.getUserCode());
         userInfoManager.changeUserPassword(loginDto, 1);
     }
 
@@ -242,32 +241,25 @@ public class PersonalSettingController extends BaseController {
         JSONObject result = new JSONObject();
         for(String detail: details){
             switch (detail){
-                case "userInfo":
-                    result.put("userInfo", userInfo);
-                    break;
-                case "loginInfo":
+                case "userInfo" -> result.put("userInfo", userInfo);
+                case "loginInfo" ->
                     result.put("loginInfo", SessionDataUtils.getSessionLoginInfo(request));
-                    break;
-                case "appSet":
-                    result.put("appSet", personalSettingManager.getUserAppSetUp(userInfo.getUserCode(), applicationId));
-                    break;
-                case "appApis":
-                    result.put("appApis", userAuthManager.listUserOptPowers(userInfo.getUserCode(), applicationId));
-                    break;
-                case "appModules":
-                    result.put("appModules", userAuthManager.listUserOptModules(userInfo.getUserCode(), applicationId));
-                    break;
-                case "tenantList":
+                case "appSet" ->
+                    result.put("appSet",
+                        personalSettingManager.getUserAppSetUp(userInfo.getUserCode(), applicationId));
+                case "appApis" ->
+                    result.put("appApis",
+                        userAuthManager.listUserOptPowers(userInfo.getUserCode(), applicationId));
+                case "appModules" ->
+                    result.put("appModules",
+                        userAuthManager.listUserOptModules(userInfo.getUserCode(), applicationId));
+                case "tenantList" ->
                     result.put("tenantList", tenantManager.listUserTenants(userInfo.getUserCode()));
-                    break;
-                case "tenant":
-                    result.put("tenant", tenantManager.getTenant(topUnit));
-                    break;
-                case "userPowers":
-                    result.put("userPowers", SecurityMetadata.getUserPowerInfo(topUnit, userInfo.getUserCode()));
-                    break;
-                default:
-                    break;
+                case "tenant" -> result.put("tenant", tenantManager.getTenant(topUnit));
+                case "userPowers" ->
+                    result.put("userPowers",
+                        SecurityMetadata.getUserPowerInfo(topUnit, userInfo.getUserCode()));
+                default -> { }
             }
         }
         return result;
@@ -350,6 +342,14 @@ public class PersonalSettingController extends BaseController {
             HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         return personalSettingManager.listUserApplyJoinTenant(userInfo.getUserCode(), applyType, applyStates);
+    }
+
+    @Operation(summary = "判断用户是否可以创建租户")
+    @GetMapping(value = "/canCreateTenant")
+    @WrapUpResponseBody
+    public boolean canCreateTenant(HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        return tenantManager.countUserCreateTenant(userInfo.getUserCode()) ==0;
     }
 
     @Operation(summary = "创建个人租户, 只能指定租户名和logo，其他的又后台指定", description = "个人只能创建一个租户，如果名下已经有租户不能再次创建")

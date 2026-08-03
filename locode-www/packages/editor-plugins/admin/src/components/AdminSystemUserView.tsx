@@ -61,6 +61,7 @@ import {
   type HTMLAttributes,
   type ReactElement,
 } from 'react';
+import { canEditAdminSystemResources } from '../admin-permissions';
 import { getAdminInputEventValue } from '../admin-utils';
 import { invokeAdminHostAction } from '../admin-host';
 import { AdminDictsBlock } from '../block/AdminDictsBlock';
@@ -544,7 +545,11 @@ function SortableTableRow({ children, ...props }: SortableTableRowProps) {
   );
 }
 
-export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUserViewProps) {
+export function AdminSystemUserView({
+  pageModule,
+  pluginContext,
+  runtimeContext,
+}: AdminSystemUserViewProps) {
   const { message } = App.useApp();
   const [activeLeft, setActiveLeft] = useState<AdminSystemUserLeftTab>('O');
   const [filtersDraft, setFiltersDraft] = useState<AdminSystemUserFilters>(EMPTY_FILTERS);
@@ -603,11 +608,18 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
     () => formatUserType((userDraft ?? selectedUser)?.userType),
     [selectedUser?.userType, userDraft?.userType],
   );
+  const isReadOnly = !canEditAdminSystemResources(runtimeContext?.tenantRole);
   const activeUser = userDraft ?? selectedUser;
   const isUserEditing = Boolean(userDraft);
   const isCreatingUser = Boolean(userDraft?.isNew);
   const relationLocked = isUserEditing;
   const showUserRelations = activeLeft === 'O' && Boolean(selectedUser);
+
+  useEffect(() => {
+    if (isReadOnly && activeLeft !== 'O') {
+      setActiveLeft('O');
+    }
+  }, [activeLeft, isReadOnly]);
 
   useEffect(() => {
     selectedUserCodeRef.current = selectedUser?.userCode || '';
@@ -810,42 +822,23 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
   const startCreateUser = useCallback(() => {
     setEditingUserKey(NEW_USER_KEY);
     setUserDraft(createUserDraft());
-    userForm.setFieldsValue({
-      loginName: '',
-      userName: '',
-      unitCode: '',
-      userStation: '',
-      userRank: '',
-      postRank: '',
-      relType: '',
-      phoneNumber: '',
-      emailId: '',
-      jobNumber: '',
-      userOrder: undefined,
-      userTag: '',
-      userStatus: true,
-    });
-  }, [userForm]);
+  }, []);
 
   const startEditUser = useCallback(
     (row: AdminSystemUserRow) => {
       setEditingUserKey(row.key);
       setUserDraft(cloneUserForEdit(row));
-      userForm.setFieldsValue(buildUserValues(row));
     },
-    [userForm],
+    [],
   );
 
   const cancelUserEdit = useCallback(() => {
     setEditingUserKey('');
     setUserDraft(null);
-    userForm.resetFields();
-    if (selectedUser) {
-      userForm.setFieldsValue(buildUserValues(selectedUser));
-      return;
+    if (!selectedUser) {
+      void loadList(activeLeft, filters, pagination, true);
     }
-    void loadList(activeLeft, filters, pagination, true);
-  }, [activeLeft, filters, loadList, pagination, selectedUser, userForm]);
+  }, [activeLeft, filters, loadList, pagination, selectedUser]);
 
   const saveUser = useCallback(
     async (baseUser: AdminSystemUserRow | null) => {
@@ -939,8 +932,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
     setAuditModalOpen(false);
     setAuditUser(null);
     setAuditSaving(false);
-    auditForm.resetFields();
-  }, [auditForm]);
+  }, []);
 
   const saveAudit = useCallback(async () => {
     if (!auditUser) return;
@@ -1221,41 +1213,45 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
           return <Tag color={status.color}>{status.text}</Tag>;
         },
       },
-      {
-        title: '操作',
-        key: 'operation',
-        width: 70,
-        className: 'admin-table__actions-cell',
-        render: (_, row) => (
-          <span className="admin-table__actions">
-            <Tooltip title="重置密码">
-              <Button
-                size="small"
-                className="admin-icon-button"
-                icon={<KeyRound size={14} />}
-                disabled={Boolean(editingUserKey)}
-                onClick={() => openPasswordModal(row)}
-              />
-            </Tooltip>
-            <Tooltip title="删除用户">
-              <Popconfirm
-                title={`删除用户（${row.userName || row.loginName || row.userCode || ''}）？`}
-                onConfirm={() => void deleteUser(row)}
-              >
-                <Button
-                  size="small"
-                  danger
-                  className="admin-icon-button admin-icon-button--danger"
-                  icon={<Trash2 size={14} />}
-                  disabled={Boolean(editingUserKey)}
-                />
-              </Popconfirm>
-            </Tooltip>
-          </span>
-        ),
-      },
+      ...(isReadOnly
+        ? []
+        : [
+            {
+              title: '操作',
+              key: 'operation',
+              width: 70,
+              className: 'admin-table__actions-cell',
+              render: (_: unknown, row: AdminSystemUserRow) => (
+                <span className="admin-table__actions">
+                  <Tooltip title="重置密码">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<KeyRound size={14} />}
+                      disabled={Boolean(editingUserKey)}
+                      onClick={() => openPasswordModal(row)}
+                    />
+                  </Tooltip>
+                  <Tooltip title="删除用户">
+                    <Popconfirm
+                      title={`删除用户（${row.userName || row.loginName || row.userCode || ''}）？`}
+                      onConfirm={() => void deleteUser(row)}
+                    >
+                      <Button
+                        size="small"
+                        danger
+                        className="admin-icon-button admin-icon-button--danger"
+                        icon={<Trash2 size={14} />}
+                        disabled={Boolean(editingUserKey)}
+                      />
+                    </Popconfirm>
+                  </Tooltip>
+                </span>
+              ),
+            },
+          ]),
     ],
-    [deleteUser, editingUserKey, openPasswordModal, startEditUser],
+    [deleteUser, editingUserKey, isReadOnly, openPasswordModal, startEditUser],
   );
 
   const pendingColumns = useMemo<TableColumnsType<AdminSystemUserPendingRow>>(
@@ -1269,43 +1265,51 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       },
       { title: '登录名', dataIndex: 'loginName', ellipsis: true, render: (value) => value || '-' },
       { title: '部门', dataIndex: 'unitName', ellipsis: true, render: (value) => value || '-' },
-      {
-        title: '操作',
-        key: 'operation',
-        fixed: 'right',
-        width: 70,
-        className: 'admin-table__actions-cell',
-        render: (_, row) => {
-          if (activeLeft === 'U') {
-            return (
-              <Tooltip
-                title={row.applyRemark ? `申请理由：${row.applyRemark}` : '审核加入'}
-              >
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<UserCheck size={14} />}
-                  onClick={() => startAudit(row)}
-                />
-              </Tooltip>
-            );
-          }
-          return row.applyState === 'R' ? (
-            <Tag color="red">已拒绝</Tag>
-          ) : (
-            <Tooltip title="撤销邀请">
-              <Popconfirm
-                title={`撤销邀请（${row.userName || row.userCode}）加入？`}
-                onConfirm={() => void revokeInvite(row)}
-              >
-                <Button size="small" className="admin-icon-button admin-icon-button--danger" icon={<Undo2 size={14} />} />
-              </Popconfirm>
-            </Tooltip>
-          );
-        },
-      },
+      ...(isReadOnly
+        ? []
+        : [
+            {
+              title: '操作',
+              key: 'operation',
+              fixed: 'right' as const,
+              width: 70,
+              className: 'admin-table__actions-cell',
+              render: (_: unknown, row: AdminSystemUserPendingRow) => {
+                if (activeLeft === 'U') {
+                  return (
+                    <Tooltip
+                      title={row.applyRemark ? `申请理由：${row.applyRemark}` : '审核加入'}
+                    >
+                      <Button
+                        size="small"
+                        className="admin-icon-button"
+                        icon={<UserCheck size={14} />}
+                        onClick={() => startAudit(row)}
+                      />
+                    </Tooltip>
+                  );
+                }
+                return row.applyState === 'R' ? (
+                  <Tag color="red">已拒绝</Tag>
+                ) : (
+                  <Tooltip title="撤销邀请">
+                    <Popconfirm
+                      title={`撤销邀请（${row.userName || row.userCode}）加入？`}
+                      onConfirm={() => void revokeInvite(row)}
+                    >
+                      <Button
+                        size="small"
+                        className="admin-icon-button admin-icon-button--danger"
+                        icon={<Undo2 size={14} />}
+                      />
+                    </Popconfirm>
+                  </Tooltip>
+                );
+              },
+            },
+          ]),
     ],
-    [activeLeft, pluginContext, revokeInvite, startAudit],
+    [activeLeft, isReadOnly, pluginContext, revokeInvite, startAudit],
   );
 
   const unitRows = useMemo(() => {
@@ -1569,66 +1573,71 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
             value || '-'
           ),
       },
-      {
-        title: '操作',
-        key: 'operation',
-        width: 80,
-        className: 'admin-table__actions-cell',
-        render: (_, row) =>
-          editingUnitKey === row.key ? (
-            <span className="admin-table__actions">
-              <Tooltip title="保存机构关系">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<Check size={14} />}
-                  onClick={() => void saveUnit(row)}
-                />
-              </Tooltip>
-              <Tooltip title="取消编辑">
-                <Button
-                  size="small"
-                  className="admin-icon-button admin-icon-button--danger"
-                  icon={<X size={14} />}
-                  onClick={() => {
-                    setEditingUnitKey('');
-                    setUnitDraft(null);
-                  }}
-                />
-              </Tooltip>
-            </span>
-          ) : (
-            <span className="admin-table__actions">
-              <Tooltip title="修改机构关系">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<Pencil size={14} />}
-                  disabled={Boolean(editingUnitKey)}
-                  onClick={() => startEditUnit(row)}
-                />
-              </Tooltip>
-              <Tooltip title="删除机构关系">
-                <Popconfirm
-                  title={`删除用户机构（${row.unitName || row.unitCode}）？`}
-                  onConfirm={() => void deleteUnit(row)}
-                >
-                  <Button
-                    size="small"
-                    danger
-                    className="admin-icon-button admin-icon-button--danger"
-                    icon={<Trash2 size={14} />}
-                    disabled={Boolean(editingUnitKey) || userUnits.length <= 1}
-                  />
-                </Popconfirm>
-              </Tooltip>
-            </span>
-          ),
-      },
+      ...(isReadOnly
+        ? []
+        : [
+            {
+              title: '操作',
+              key: 'operation',
+              width: 80,
+              className: 'admin-table__actions-cell',
+              render: (_: unknown, row: AdminSystemUserUnitRow) =>
+                editingUnitKey === row.key ? (
+                  <span className="admin-table__actions">
+                    <Tooltip title="保存机构关系">
+                      <Button
+                        size="small"
+                        className="admin-icon-button"
+                        icon={<Check size={14} />}
+                        onClick={() => void saveUnit(row)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="取消编辑">
+                      <Button
+                        size="small"
+                        className="admin-icon-button admin-icon-button--danger"
+                        icon={<X size={14} />}
+                        onClick={() => {
+                          setEditingUnitKey('');
+                          setUnitDraft(null);
+                        }}
+                      />
+                    </Tooltip>
+                  </span>
+                ) : (
+                  <span className="admin-table__actions">
+                    <Tooltip title="修改机构关系">
+                      <Button
+                        size="small"
+                        className="admin-icon-button"
+                        icon={<Pencil size={14} />}
+                        disabled={Boolean(editingUnitKey)}
+                        onClick={() => startEditUnit(row)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="删除机构关系">
+                      <Popconfirm
+                        title={`删除用户机构（${row.unitName || row.unitCode}）？`}
+                        onConfirm={() => void deleteUnit(row)}
+                      >
+                        <Button
+                          size="small"
+                          danger
+                          className="admin-icon-button admin-icon-button--danger"
+                          icon={<Trash2 size={14} />}
+                          disabled={Boolean(editingUnitKey) || userUnits.length <= 1}
+                        />
+                      </Popconfirm>
+                    </Tooltip>
+                  </span>
+                ),
+            },
+          ]),
     ],
     [
       deleteUnit,
       editingUnitKey,
+      isReadOnly,
       pageModule,
       pluginContext,
       saveUnit,
@@ -1715,64 +1724,68 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
             value || '-'
           ),
       },
-      {
-        title: '操作',
-        key: 'operation',
-        width: 70,
-        className: 'admin-table__actions-cell',
-        render: (_, row) =>
-          editingRoleKey === row.key ? (
-            <span className="admin-table__actions">
-              <Tooltip title="保存角色关系">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<Check size={14} />}
-                  onClick={() => void saveRole(row)}
-                />
-              </Tooltip>
-              <Tooltip title="取消编辑">
-                <Button
-                  size="small"
-                  className="admin-icon-button admin-icon-button--danger"
-                  icon={<X size={14} />}
-                  onClick={() => {
-                    setEditingRoleKey('');
-                    setRoleDraft(null);
-                  }}
-                />
-              </Tooltip>
-            </span>
-          ) : (
-            <span className="admin-table__actions">
-              <Tooltip title="修改角色关系">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<Pencil size={14} />}
-                  disabled={Boolean(editingRoleKey)}
-                  onClick={() => startEditRole(row)}
-                />
-              </Tooltip>
-              <Tooltip title="删除角色关系">
-                <Popconfirm
-                  title={`删除用户角色（${row.roleName || row.roleCode}）？`}
-                  onConfirm={() => void deleteRole(row)}
-                >
-                  <Button
-                    size="small"
-                    danger
-                    className="admin-icon-button admin-icon-button--danger"
-                    icon={<Trash2 size={14} />}
-                    disabled={Boolean(editingRoleKey)}
-                  />
-                </Popconfirm>
-              </Tooltip>
-            </span>
-          ),
-      },
+      ...(isReadOnly
+        ? []
+        : [
+            {
+              title: '操作',
+              key: 'operation',
+              width: 70,
+              className: 'admin-table__actions-cell',
+              render: (_: unknown, row: AdminSystemUserRoleRow) =>
+                editingRoleKey === row.key ? (
+                  <span className="admin-table__actions">
+                    <Tooltip title="保存角色关系">
+                      <Button
+                        size="small"
+                        className="admin-icon-button"
+                        icon={<Check size={14} />}
+                        onClick={() => void saveRole(row)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="取消编辑">
+                      <Button
+                        size="small"
+                        className="admin-icon-button admin-icon-button--danger"
+                        icon={<X size={14} />}
+                        onClick={() => {
+                          setEditingRoleKey('');
+                          setRoleDraft(null);
+                        }}
+                      />
+                    </Tooltip>
+                  </span>
+                ) : (
+                  <span className="admin-table__actions">
+                    <Tooltip title="修改角色关系">
+                      <Button
+                        size="small"
+                        className="admin-icon-button"
+                        icon={<Pencil size={14} />}
+                        disabled={Boolean(editingRoleKey)}
+                        onClick={() => startEditRole(row)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="删除角色关系">
+                      <Popconfirm
+                        title={`删除用户角色（${row.roleName || row.roleCode}）？`}
+                        onConfirm={() => void deleteRole(row)}
+                      >
+                        <Button
+                          size="small"
+                          danger
+                          className="admin-icon-button admin-icon-button--danger"
+                          icon={<Trash2 size={14} />}
+                          disabled={Boolean(editingRoleKey)}
+                        />
+                      </Popconfirm>
+                    </Tooltip>
+                  </span>
+                ),
+            },
+          ]),
     ],
-    [deleteRole, editingRoleKey, pluginContext, saveRole, startEditRole],
+    [deleteRole, editingRoleKey, isReadOnly, pluginContext, saveRole, startEditRole],
   );
 
   useEffect(() => {
@@ -1786,7 +1799,6 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
     setPasswordModalOpen(false);
     setPasswordUser(null);
     closeAuditModal();
-    userForm.resetFields();
     void loadList(activeLeft, filters, nextPagination, true, true);
   }, [
     activeLeft,
@@ -1795,10 +1807,12 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
     loadList,
     pageModule.hostNamespace,
     pageModule.viewId,
-    userForm,
   ]);
 
   useEffect(() => {
+    if (!activeUser) {
+      return;
+    }
     if (userDraft?.isNew) {
       userForm.setFieldsValue({
         loginName: '',
@@ -1822,9 +1836,9 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       return;
     }
     userForm.resetFields();
-  }, [selectedUser, userDraft, userForm]);
+  }, [activeUser, selectedUser, userDraft, userForm]);
 
-  const relationExtra = showUserRelations ? (
+  const relationExtra = showUserRelations && !isReadOnly ? (
     <div className="admin-menu-tools">
       {relationTab === 'userUnits' ? (
         <Tooltip title="新增用户机构">
@@ -1849,6 +1863,68 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       )}
     </div>
   ) : null;
+  const relationTabItems = useMemo(
+    () => [
+      {
+        key: 'userUnits',
+        label: '用户机构',
+        children: relationLocked ? (
+          <div className="admin-empty">请先保存或取消当前用户编辑，再维护用户机构。</div>
+        ) : (
+          <DndContext
+            sensors={unitDragSensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleUnitDragEnd}
+          >
+            <Table<AdminSystemUserUnitRow>
+              className="admin-table--compact"
+              size="small"
+              rowKey="key"
+              columns={unitColumns}
+              dataSource={unitRows}
+              loading={relationLoading}
+              pagination={false}
+              tableLayout="fixed"
+              scroll={{ y: '100%' }}
+              {...(unitTableComponents ? { components: unitTableComponents } : {})}
+              locale={{ emptyText: '当前用户还没有机构关系。' }}
+            />
+          </DndContext>
+        ),
+      },
+      {
+        key: 'userRoles',
+        label: '用户角色',
+        children: relationLocked ? (
+          <div className="admin-empty">请先保存或取消当前用户编辑，再维护用户角色。</div>
+        ) : (
+          <Table<AdminSystemUserRoleRow>
+            className="admin-table--compact"
+            size="small"
+            rowKey="key"
+            columns={roleColumns}
+            dataSource={roleRows}
+            loading={relationLoading}
+            pagination={false}
+            tableLayout="fixed"
+            scroll={{ y: '100%' }}
+            locale={{ emptyText: '当前用户还没有角色关系。' }}
+          />
+        ),
+      },
+    ],
+    [
+      handleUnitDragEnd,
+      relationLoading,
+      relationLocked,
+      roleColumns,
+      roleRows,
+      unitColumns,
+      unitDragSensors,
+      unitRows,
+      unitTableComponents,
+    ],
+  );
 
   return (
     <section className="admin-page admin-management-page">
@@ -1856,27 +1932,31 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>用户管理</span>
-            <div className="admin-menu-tools">
-              <Tooltip title="新增用户">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<Plus size={14} />}
-                  disabled={activeLeft !== 'O' || Boolean(editingUserKey)}
-                  onClick={startCreateUser}
-                />
-              </Tooltip>
-            </div>
+            {isReadOnly ? null : (
+              <div className="admin-menu-tools">
+                <Tooltip title="新增用户">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<Plus size={14} />}
+                    disabled={activeLeft !== 'O' || Boolean(editingUserKey)}
+                    onClick={startCreateUser}
+                  />
+                </Tooltip>
+              </div>
+            )}
           </div>
-          <Tabs
-            activeKey={activeLeft}
-            items={[
-              { key: 'O', label: '已加入用户' },
-              { key: 'U', label: '待审核' },
-              { key: 'T', label: '租户邀请' },
-            ]}
-            onChange={(key) => setActiveLeft(key as AdminSystemUserLeftTab)}
-          />
+          {isReadOnly ? null : (
+            <Tabs
+              activeKey={activeLeft}
+              items={[
+                { key: 'O', label: '已加入用户' },
+                { key: 'U', label: '待审核' },
+                { key: 'T', label: '租户邀请' },
+              ]}
+              onChange={(key) => setActiveLeft(key as AdminSystemUserLeftTab)}
+            />
+          )}
           <div className="admin-params-list">
             <Input
               allowClear
@@ -2055,7 +2135,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
               <span className="admin-detail-summary__empty">请选择左侧用户。</span>
             )}
             <div className="admin-detail-summary__tools">
-              {isUserEditing ? (
+              {isReadOnly ? null : isUserEditing ? (
                 <>
                   <Tooltip title="保存用户">
                     <Button
@@ -2341,59 +2421,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                   activeKey={relationTab}
                   onChange={setRelationTab}
                   tabBarExtraContent={relationExtra}
-                  items={[
-                    {
-                      key: 'userUnits',
-                      label: '用户机构',
-                      children: relationLocked ? (
-                        <div className="admin-empty">
-                          请先保存或取消当前用户编辑，再维护用户机构。
-                        </div>
-                      ) : (
-                        <DndContext
-                          sensors={unitDragSensors}
-                          collisionDetection={closestCenter}
-                          onDragEnd={handleUnitDragEnd}
-                        >
-                          <Table<AdminSystemUserUnitRow>
-                            className="admin-table--compact"
-                            size="small"
-                            rowKey="key"
-                            columns={unitColumns}
-                            dataSource={unitRows}
-                            loading={relationLoading}
-                            pagination={false}
-                            tableLayout="fixed"
-                            scroll={{ y: '100%' }}
-                            {...(unitTableComponents ? { components: unitTableComponents } : {})}
-                            locale={{ emptyText: '当前用户还没有机构关系。' }}
-                          />
-                        </DndContext>
-                      ),
-                    },
-                    {
-                      key: 'userRoles',
-                      label: '用户角色',
-                      children: relationLocked ? (
-                        <div className="admin-empty">
-                          请先保存或取消当前用户编辑，再维护用户角色。
-                        </div>
-                      ) : (
-                        <Table<AdminSystemUserRoleRow>
-                          className="admin-table--compact"
-                          size="small"
-                          rowKey="key"
-                          columns={roleColumns}
-                          dataSource={roleRows}
-                          loading={relationLoading}
-                          pagination={false}
-                          tableLayout="fixed"
-                          scroll={{ y: '100%' }}
-                          locale={{ emptyText: '当前用户还没有角色关系。' }}
-                        />
-                      ),
-                    },
-                  ]}
+                  items={relationTabItems}
                 />
               ) : null}
             </div>

@@ -461,8 +461,4 @@
     margin-left: 0;
     justify-content: flex-start;
   }
-
-  .admin-params__actions .ant-btn {
-    flex-basis: 0;
-  }
 }

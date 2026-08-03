@@ -28,9 +28,15 @@ public class BizOptFlowDebugTest extends BizOptFlowTestBase {
         assertTrue(resultObj instanceof JSONObject, "结果应该是 JSONObject");
         JSONObject debugData = (JSONObject) resultObj;
         assertTrue(debugData.containsKey("stepNo"), "调试数据应包含 stepNo");
+        assertTrue(debugData.containsKey("currentNodeId"), "调试数据应包含 currentNodeId");
+        assertTrue(debugData.containsKey("currentNodeType"), "调试数据应包含 currentNodeType");
+        assertTrue(debugData.containsKey("currentNodeName"), "调试数据应包含 currentNodeName");
         assertTrue(debugData.containsKey("currentNodeData"), "调试数据应包含 currentNodeData");
         assertTrue(debugData.containsKey("dump"), "调试数据应包含 dump");
         assertEquals(2, debugData.getIntValue("stepNo"), "data2是第2步(start=0,data1=1,data2=2)");
+        assertEquals("data2", debugData.getString("currentNodeId"));
+        assertEquals("defineData", debugData.getString("currentNodeType"));
+        assertEquals("第二数据", debugData.getString("currentNodeName"));
     }
 
     @Test

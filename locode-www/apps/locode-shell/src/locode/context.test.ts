@@ -72,13 +72,13 @@ describe('parseLocodeShellContext', () => {
   it('canonicalizes admin URLs to topUnit and strips transient params', () => {
     expect(
       buildCanonicalLocodeAdminUrl(
-        '/locode/shenbi/',
+        '/locode2/',
         '?unit=tenant-a&token=token-1&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90',
         'tenant-a',
       ),
-    ).toBe('/locode/shenbi/?topUnit=tenant-a&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90');
+    ).toBe('/locode2/?topUnit=tenant-a&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90');
     expect(
-      buildCanonicalLocodeAdminUrl('/locode/shenbi/', '?id=P0dqwjri&moduleName=IDE', 'tenant-a'),
+      buildCanonicalLocodeAdminUrl('/locode2/', '?id=P0dqwjri&moduleName=IDE', 'tenant-a'),
     ).toBeNull();
   });
 });

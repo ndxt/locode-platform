@@ -9,8 +9,9 @@ import com.centit.support.database.utils.DBType;
 import net.locode.platform.file.po.FileBackupInfo;
 import net.locode.platform.file.po.FileBackupList;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Repository;
 
-
+@Repository
 public class FileBackupListDao extends BaseDaoImpl<FileBackupList, JSONObject> {
 
     public int createBackupList(FileBackupInfo backupInfo){

@@ -1,6 +1,7 @@
 import React from 'react'
 import { Bot } from 'lucide-react'
 import type { VirtualFileSystemAdapter } from '@shenbi/editor-core'
+import type { AgentEngineId } from '@shenbi/agent-runtime'
 import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api'
 import { LocodeAgentPanel } from './LocodeAgentPanel.js'
 import type { LocodeWorkspaceChange } from './locodeWorkspaceAdapter.js'
@@ -32,6 +33,8 @@ export interface CreateLocodeAgentPluginOptions {
   subscribeWorkspaceChanges?:
     | ((listener: (change?: LocodeWorkspaceChange) => void | Promise<void>) => () => void)
     | undefined
+  enabledAgentEngines?: AgentEngineId[] | undefined
+  defaultAgentEngineId?: AgentEngineId | undefined
 }
 
 export function createLocodeAgentPlugin(

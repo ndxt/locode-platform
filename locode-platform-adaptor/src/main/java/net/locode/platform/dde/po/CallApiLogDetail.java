@@ -30,7 +30,6 @@ public class CallApiLogDetail {
     private Date runEndTime;
 
     @Schema(title =  "任务明细描述")
-    // @Basic(fetch = FetchType.LAZY)
     private String logInfo;
 
     @Schema(title =  "成功条数")
@@ -38,6 +37,30 @@ public class CallApiLogDetail {
 
     @Schema(title =  "失败条数")
     private Integer errorPieces;
+
+    @Schema(title = "节点状态分类")
+    private String statusClass;
+
+    @Schema(title = "输入条数")
+    private Long inputPieces;
+
+    @Schema(title = "是否由业务主动返回部分结果")
+    private Boolean truncated;
+
+    @Schema(title = "算法或实现版本")
+    private String algorithmVersion;
+
+    @Schema(title = "输出条数")
+    private Long outputPieces;
+
+    @Schema(title = "警告条数")
+    private Long warningPieces;
+
+    @Schema(title = "执行耗时毫秒")
+    private Long durationMillis;
+
+    @Schema(title = "重试次数")
+    private Integer retryAttempts;
 
     public CallApiLogDetail(){
         successPieces = 0;

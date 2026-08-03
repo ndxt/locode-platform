@@ -4,6 +4,7 @@ export interface MonacoContentHandle {
   focus: () => void;
   getValue: () => string;
   setValue: (value: string) => void;
+  revealPosition: (lineNumber: number, column?: number) => void;
   insertText: (text: string, cursorOffset?: number) => void;
 }
 

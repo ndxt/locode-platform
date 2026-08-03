@@ -3,6 +3,7 @@
 import {
   changelogCwdPath,
   changelogGitPath,
+  createNodeMaxOldSpaceEnv,
   createCloudReleaseContext,
   ensureCleanWorktree,
   ensureLocalTagMissing,
@@ -21,6 +22,17 @@ import {
 } from './cloud-release-utils.mjs';
 
 const prefix = 'publish:cloud';
+const CLOUD_PUBLISH_ENV = {
+  VITE_PREVIEW_PUBLIC_BASE: '/locode/shenbi/',
+  VITE_APPLICATIONS_PUBLIC_BASE: '/locode/v2/applications/',
+  VITE_LOCODE_API_PREFIX: '/locode/v2/api',
+  VITE_LOCODE_AGENT_PREFIX: '/locode/shenbi/api/agent',
+  VITE_DOCUMENTS_URL: 'https://cloud.centit.com/locode/shenbi/documents/',
+};
+const buildEnv = createNodeMaxOldSpaceEnv({
+  ...process.env,
+  ...CLOUD_PUBLISH_ENV,
+});
 
 let options;
 let context;
@@ -57,7 +69,7 @@ try {
   writeCloudReleaseFiles(context);
   versionWritten = true;
 
-  runPnpm(prefix, ['run', 'build'], 'pnpm build');
+  runPnpm(prefix, ['run', 'build'], 'pnpm build', { env: buildEnv });
   ensureOnlyAllowedDirtyPaths(prefix, 'creating the cloud release commit', [
     packageJsonGitPath,
     changelogGitPath,
@@ -78,8 +90,8 @@ try {
   );
   tagCreated = true;
 
-  runPnpm(prefix, ['run', 'publish:applications'], 'pnpm publish:applications');
-  runPnpm(prefix, ['run', 'publish:preview'], 'pnpm publish:preview');
+  runPnpm(prefix, ['run', 'publish:applications'], 'pnpm publish:applications', { env: buildEnv });
+  runPnpm(prefix, ['run', 'publish:preview'], 'pnpm publish:preview', { env: buildEnv });
   publishCompleted = true;
 
   if (options.noGitPush) {

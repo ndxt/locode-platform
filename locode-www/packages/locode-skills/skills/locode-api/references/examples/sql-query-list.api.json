@@ -1,0 +1,84 @@
+{
+  "id": "7c9a2d81a012",
+  "name": "SQL用户列表查询",
+  "type": "api-gateway",
+  "meta": { "taskType": "G", "routeUrl": "/users/sql-list", "requestBodyType": "obj" },
+  "params": {
+    "userName": { "type": "string", "description": "用户姓名" },
+    "loginName": { "type": "string", "description": "登录名" },
+    "status": { "type": "string", "description": "状态" },
+    "pageNo": { "type": "number", "description": "页码" },
+    "pageSize": { "type": "number", "description": "每页数量" }
+  },
+  "nodes": [
+    {
+      "id": "node_start",
+      "kind": "start",
+      "label": "开始",
+      "position": { "x": 100, "y": 250 },
+      "config": { "httpMethod": "GET", "path": "/users/sql-list" }
+    },
+    {
+      "id": "node_sql",
+      "kind": "sql-query",
+      "label": "SQL用户列表查询",
+      "position": { "x": 380, "y": 250 },
+      "config": {
+        "databaseId": "CwSwQl9kSqaX39CMHaDu3w",
+        "querySql": "select u.user_code, u.user_name, u.login_name, u.status, u.add_time from users u where 1=1 [:(like)userName| and u.user_name like :userName] [:(like)loginName| and u.login_name like :loginName] [:status| and u.status = :status] order by u.add_time desc",
+        "queryParams": {
+          "userName": {
+            "__type__": "template",
+            "value": "${__request_params.userName}"
+          },
+          "loginName": {
+            "__type__": "template",
+            "value": "${__request_params.loginName}"
+          },
+          "status": {
+            "__type__": "template",
+            "value": "${__request_params.status}"
+          },
+          "pageNo": {
+            "__type__": "template",
+            "value": "${__request_params.pageNo}"
+          },
+          "pageSize": {
+            "__type__": "template",
+            "value": "${__request_params.pageSize}"
+          }
+        },
+        "isAppendRequestParams": false,
+        "isPaging": true,
+        "isReturnPageInfo": true,
+        "name": "SQL用户列表查询"
+      }
+    },
+    {
+      "id": "node_end",
+      "kind": "end",
+      "label": "返回结果",
+      "position": { "x": 660, "y": 250 },
+      "config": {
+        "resultType": "data",
+        "returnData": { "__type__": "variable", "value": "node_sql" }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-start-sql",
+      "source": "node_start",
+      "sourceHandle": "request",
+      "target": "node_sql",
+      "targetHandle": "params"
+    },
+    {
+      "id": "edge-sql-end",
+      "source": "node_sql",
+      "sourceHandle": "rows",
+      "target": "node_end",
+      "targetHandle": "result"
+    }
+  ]
+}

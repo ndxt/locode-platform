@@ -153,20 +153,6 @@ public class FileDataSet  {
         return FileIOOpt.castObjectToInputStream(fileObj);
     }
 
-    public String toDebugString(){
-        if(this.getFileSize()<=1024)
-            return JSON.toJSONString(this.data);
-        JSONObject obj = new JSONObject();
-        for(Map.Entry<String, Object> ent : this.data.entrySet()){
-            if(ConstantValue.FILE_CONTENT.equals(ent.getKey())){
-                obj.put(ConstantValue.FILE_CONTENT, "File content is ignored.");
-            }else {
-                obj.put(ent.getKey(), ent.getValue());
-            }
-        }
-        return JSON.toJSONString(obj);
-    }
-
     public static FileDataSet mapDataToFile(Map<String, Object> objectMap) {
         if (objectMap == null)
             return null;

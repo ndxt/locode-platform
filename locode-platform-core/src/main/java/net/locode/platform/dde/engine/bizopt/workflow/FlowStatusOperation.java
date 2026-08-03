@@ -9,7 +9,10 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.workflow.service.FlowInstManager;
+import net.locode.platform.workflow.po.FlowInstance;
+import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.service.FlowInstanceLifecycleService;
+import net.locode.platform.workflow.service.FlowRuntimeQueryService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
@@ -19,7 +22,10 @@ import org.springframework.stereotype.Service;
 public class FlowStatusOperation implements BizOperation {
 
     @Autowired
-    private FlowInstManager flowInstManager;
+    private FlowRuntimeQueryService flowRuntimeQueryService;
+
+    @Autowired
+    private FlowInstanceLifecycleService flowInstanceLifecycleService;
 
     @Autowired
     private MessageSource messageSource;
@@ -77,6 +83,12 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"flowInstId"}, dataOptContext.getLocale()));
         }
+        FlowInstance flowInstance = flowRuntimeQueryService.getFlowInstById(flowInstId);
+        if (flowInstance == null) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
+        }
+        WorkflowDdeTenantGuard.assertFlow(dataOptContext, flowInstance);
         UserInfo managerUser = dataOptContext.getCurrentUser();
         if (managerUser == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -88,9 +100,9 @@ public class FlowStatusOperation implements BizOperation {
             adminDesc = dataOptContext.getOptApiInfo().getOptApiId();
         }
         switch (statusType) {
-            case "stop" -> flowInstManager.stopInstance(flowInstId, managerUser, adminDesc);
-            case "suspend" -> flowInstManager.suspendInstance(flowInstId, managerUser, adminDesc);
-            case "activate" -> flowInstManager.activateInstance(flowInstId, managerUser, adminDesc);
+            case "stop" -> flowInstanceLifecycleService.stopInstance(flowInstId, managerUser, adminDesc);
+            case "suspend" -> flowInstanceLifecycleService.suspendInstance(flowInstId, managerUser, adminDesc);
+            case "activate" -> flowInstanceLifecycleService.activateInstance(flowInstId, managerUser, adminDesc);
             default -> {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("dde.614.parameter_not_correct",
@@ -108,13 +120,20 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"nodeInstId"}, dataOptContext.getLocale()));
         }
+        NodeInstance nodeInstance = flowRuntimeQueryService.getNodeInstById(nodeInstId);
+        FlowInstance flowInstance = nodeInstance == null ? null : flowRuntimeQueryService.getFlowInstById(nodeInstance.getFlowInstId());
+        if (nodeInstance == null || flowInstance == null) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
+        }
+        WorkflowDdeTenantGuard.assertNode(dataOptContext, flowInstance, nodeInstance);
         UserInfo managerUser = dataOptContext.getCurrentUser();
         if (managerUser == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"currentUser"}, dataOptContext.getLocale()));
         }
-        flowInstManager.suspendNodeInstance(nodeInstId, managerUser);
+        flowInstanceLifecycleService.suspendNodeInstance(nodeInstId, managerUser);
         return BizOptUtil.createResponseSuccessData(1);
     }
 
@@ -126,13 +145,20 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"nodeInstId"}, dataOptContext.getLocale()));
         }
+        NodeInstance nodeInstance = flowRuntimeQueryService.getNodeInstById(nodeInstId);
+        FlowInstance flowInstance = nodeInstance == null ? null : flowRuntimeQueryService.getFlowInstById(nodeInstance.getFlowInstId());
+        if (nodeInstance == null || flowInstance == null) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
+        }
+        WorkflowDdeTenantGuard.assertNode(dataOptContext, flowInstance, nodeInstance);
         UserInfo managerUser = dataOptContext.getCurrentUser();
         if (managerUser == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"currentUser"}, dataOptContext.getLocale()));
         }
-        flowInstManager.activizeNodeInstance(nodeInstId, managerUser);
+        flowInstanceLifecycleService.activizeNodeInstance(nodeInstId, managerUser);
         return BizOptUtil.createResponseSuccessData(1);
     }
 
@@ -144,6 +170,13 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"nodeInstId"}, dataOptContext.getLocale()));
         }
+        NodeInstance nodeInstance = flowRuntimeQueryService.getNodeInstById(nodeInstId);
+        FlowInstance flowInstance = nodeInstance == null ? null : flowRuntimeQueryService.getFlowInstById(nodeInstance.getFlowInstId());
+        if (nodeInstance == null || flowInstance == null) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
+        }
+        WorkflowDdeTenantGuard.assertNode(dataOptContext, flowInstance, nodeInstance);
         String newState = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "newState", null);
         if (StringUtils.isBlank(newState)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -156,7 +189,7 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"currentUser"}, dataOptContext.getLocale()));
         }
-        flowInstManager.updateNodeState(nodeInstId, newState, managerUser);
+        flowInstanceLifecycleService.updateNodeState(nodeInstId, newState, managerUser);
         return BizOptUtil.createResponseSuccessData(1);
     }
 
@@ -168,13 +201,19 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"flowInstId"}, dataOptContext.getLocale()));
         }
+        FlowInstance flowInstance = flowRuntimeQueryService.getFlowInstById(flowInstId);
+        if (flowInstance == null) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
+        }
+        WorkflowDdeTenantGuard.assertFlow(dataOptContext, flowInstance);
         UserInfo managerUser = dataOptContext.getCurrentUser();
         if (managerUser == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank",
                             new Object[]{"currentUser"}, dataOptContext.getLocale()));
         }
-        boolean deleted = flowInstManager.deleteFlowInstById(flowInstId, managerUser.getUserCode());
+        boolean deleted = flowInstanceLifecycleService.deleteFlowInstById(flowInstId, managerUser.getUserCode());
         return BizOptUtil.createResponseSuccessData(deleted ? 1 : 0);
     }
 }

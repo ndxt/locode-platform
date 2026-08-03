@@ -31,6 +31,28 @@ public interface MetaObjectService {
      */
     Map<String, Object> getObjectWithChildren(String tableId, Map<String, Object> pk, int withChildrenDeep);
 
+    /** DDE 窄幅 timeout 入口；旧调用保持默认行为。 */
+    default Map<String, Object> getObjectWithChildren(String tableId, Map<String, Object> pk,
+                                                      int withChildrenDeep, long timeoutMillis) {
+        return getObjectWithChildren(tableId, pk, withChildrenDeep);
+    }
+
+    /**
+     * Load only the explicitly requested child relation paths.  The default keeps custom
+     * implementations source-compatible; the platform implementation provides exact path
+     * loading.
+     */
+    default Map<String, Object> getObjectWithRelations(String tableId, Map<String, Object> pk,
+                                                       Collection<String> relationPaths) {
+        return getObjectWithChildren(tableId, pk, 0);
+    }
+
+    default Map<String, Object> getObjectWithRelations(String tableId, Map<String, Object> pk,
+                                                       Collection<String> relationPaths,
+                                                       long timeoutMillis) {
+        return getObjectWithRelations(tableId, pk, relationPaths);
+    }
+
     /**
      * 获取数据，包括子表信息
      * @param tableId 表ID
@@ -189,6 +211,12 @@ public interface MetaObjectService {
      */
     void deleteObjectWithChildren(String tableId, Map<String, Object> pk, int withChildrenDeep);
 
+    default void deleteObjectWithRelations(String tableId, Map<String, Object> pk,
+                                            Collection<String> relationPaths) {
+        deleteObjectWithChildren(tableId, pk,
+            net.locode.platform.dde.utils.MetaRelationPathUtil.maxDepth(relationPaths));
+    }
+
     /**
      * 逻辑删除数据，包括数据的子表信息， 前提是元数据中保存了逻辑删除信息，如果没有将会抛出异常
      * @param tableId 表ID
@@ -196,6 +224,12 @@ public interface MetaObjectService {
      * @param withChildrenDeep 子表层次
      */
     void softDeleteObjectWithChildren(String tableId, Map<String, Object> pk, int withChildrenDeep);
+
+    default void softDeleteObjectWithRelations(String tableId, Map<String, Object> pk,
+                                                Collection<String> relationPaths) {
+        softDeleteObjectWithChildren(tableId, pk,
+            net.locode.platform.dde.utils.MetaRelationPathUtil.maxDepth(relationPaths));
+    }
 
     /**
      * 合并数据，包括数据的子表信息
@@ -234,6 +268,24 @@ public interface MetaObjectService {
      * @return 查询结果
      */
     JSONArray pageQueryObjects(String tableId, String extFilter, Map<String, Object> params, String [] fields,PageDesc pageDesc);
+
+    /** DDE 窄幅 timeout 入口；不改变原有分页/返回形态。 */
+    default JSONArray pageQueryObjects(String tableId, String extFilter, Map<String, Object> params,
+                                       String [] fields, PageDesc pageDesc, long timeoutMillis) {
+        return pageQueryObjects(tableId, extFilter, params, fields, pageDesc);
+    }
+
+    /** DDE narrow-width entry allowing list queries to skip the count query. */
+    default JSONArray pageQueryObjects(String tableId, String extFilter, Map<String, Object> params,
+                                       String [] fields, PageDesc pageDesc, boolean returnPageInfo) {
+        return pageQueryObjects(tableId, extFilter, params, fields, pageDesc);
+    }
+
+    default JSONArray pageQueryObjects(String tableId, String extFilter, Map<String, Object> params,
+                                       String [] fields, PageDesc pageDesc, long timeoutMillis,
+                                       boolean returnPageInfo) {
+        return pageQueryObjects(tableId, extFilter, params, fields, pageDesc, timeoutMillis);
+    }
 
     /**
      * 根据属性查询数据 ，分页返回

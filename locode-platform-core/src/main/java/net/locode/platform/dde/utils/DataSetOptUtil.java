@@ -1,14 +1,17 @@
 package net.locode.platform.dde.utils;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.search.utils.TikaTextExtractor;
 import com.centit.support.algorithm.*;
 import com.centit.support.compiler.ExtendFunc;
 import com.centit.support.file.FileIOOpt;
+import net.locode.platform.dde.model.DataOptContext;
+import net.locode.platform.dde.model.DataOptRedactionPolicy;
+import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.resource.po.DataDictionary;
+import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,7 +41,10 @@ public final class DataSetOptUtil {
     /**
      * 调试字符串采样大小（6KB）
      */
-    private static final int DEBUG_STRING_SAMPLE_SIZE = 6 * 1024;
+    /** DEBUG 序列化前最多遍历的集合元素数，避免先序列化完整大列表。 */
+    private static final int DEBUG_SAMPLE_ITEMS = 64;
+    private static final int DEBUG_SAMPLE_DEPTH = 4;
+    private static final int DEBUG_SAMPLE_STRING_SIZE = 512;
 
     public static final Map<String, ExtendFunc> extendFuncs = new ConcurrentHashMap<>();
 
@@ -139,11 +145,11 @@ public final class DataSetOptUtil {
             if (a == null || a.length < 1)
                 return 0;
             Object o = a[0];
-            if (o instanceof Collection) {
-                return ((Collection<?>) o).size();
+            if (o instanceof Collection<?> collection) {
+                return collection.size();
             }
-            if (o instanceof Map) {
-                return ((Map<?, ?>) o).size();
+            if (o instanceof Map<?, ?> map) {
+                return map.size();
             }
             if (o instanceof Object[] objs) {
                 return objs.length;
@@ -178,8 +184,8 @@ public final class DataSetOptUtil {
         if (data == null) {
             return 0;
         }
-        if (data instanceof Collection) {
-            return ((Collection<?>) data).size();
+        if (data instanceof Collection<?> collection) {
+            return collection.size();
         }
 
         Class<?> clazz = data.getClass();
@@ -281,26 +287,103 @@ public final class DataSetOptUtil {
     }
 
     public static String toDebugString(Object data){
-        String jsonStr = JSON.toJSONString(data);
-        if(jsonStr.length() <= DEBUG_STRING_MAX_SIZE){
-            return jsonStr;
+        return toDebugString(data, new DataOptRedactionPolicy());
+    }
+
+    public static String toDebugString(Object data, DataOptRedactionPolicy redactionPolicy){
+        Object sampled = sampleForDebug(data, 0);
+        String jsonStr = SensitiveDataRedactor.toSafeJson(sampled, redactionPolicy);
+        return jsonStr.length() <= DEBUG_STRING_MAX_SIZE
+            ? jsonStr : "DataSet content is to large";
+    }
+
+    /** 生成 DDE 启动节点的有界、脱敏调试内容。 */
+    public static String contextToDebugString(DataOptContext context) {
+        if (context == null || context.getCallStackData() == null) {
+            return "{}";
         }
-        if(data instanceof List<?> list){
-            int s = list.size();
-            if(s<=1) return "DataSet content is to large";
-            s = DEBUG_STRING_SAMPLE_SIZE * s / jsonStr.length();
-            if(s<1) s = 1;
-            s = Math.min(s, list.size());
-            JSONArray jsonArray = new JSONArray(s);
-            for(int i=0;i<s;i++){
-                jsonArray.add(list.get(i));
+        Map<String, Object> callStackData = context.getCallStackData();
+        JSONObject debugData = new JSONObject();
+        Object moduleParams = callStackData.get(ConstantValue.MODULE_CALL_TAG);
+        if (moduleParams != null) {
+            debugData.put(ConstantValue.MODULE_CALL_TAG, moduleParams);
+        } else {
+            for (String key : List.of(ConstantValue.REQUEST_PARAMS_TAG,
+                    ConstantValue.REQUEST_HEADERS_TAG, ConstantValue.REQUEST_URL_PARAMS_TAG)) {
+                if (callStackData.containsKey(key)) {
+                    debugData.put(key, callStackData.get(key));
+                }
             }
-            jsonStr = jsonArray.toJSONString();
-            if(jsonStr.length() <= DEBUG_STRING_MAX_SIZE){
-                return jsonStr;
+            // 文件上传内容不进入普通调试日志。
+            if (!callStackData.containsKey(ConstantValue.REQUEST_FILE_TAG)) {
+                debugData.put(ConstantValue.REQUEST_BODY_TAG,
+                    callStackData.get(ConstantValue.REQUEST_BODY_TAG));
+            }
+            UserInfo userDetails = context.getCurrentUser();
+            if (userDetails != null) {
+                debugData.put(ConstantValue.SESSION_DATA_TAG,
+                    userDetails.getUserName() + "(" + userDetails.getUserCode() + ")");
             }
         }
-        return "DataSet content is to large";
+        return toDebugString(debugData, context.getRedactionPolicy());
+    }
+
+    private static Object sampleForDebug(Object value, int depth) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof FileDataSet) {
+            return "[file data omitted]";
+        }
+        if (value instanceof byte[] || value instanceof char[]) {
+            return "[binary data omitted]";
+        }
+        if (value instanceof CharSequence sequence) {
+            String text = sequence.toString();
+            return text.length() <= DEBUG_SAMPLE_STRING_SIZE
+                ? text : text.substring(0, DEBUG_SAMPLE_STRING_SIZE) + "...";
+        }
+        if (depth >= DEBUG_SAMPLE_DEPTH) {
+            return "[nested data omitted]";
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> sampled = new LinkedHashMap<>();
+            int count = 0;
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (count++ >= DEBUG_SAMPLE_ITEMS) {
+                    sampled.put("__debug_truncated__", true);
+                    break;
+                }
+                sampled.put(String.valueOf(entry.getKey()),
+                    sampleForDebug(entry.getValue(), depth + 1));
+            }
+            return sampled;
+        }
+        if (value instanceof Collection<?> collection) {
+            List<Object> sampled = new ArrayList<>(Math.min(collection.size(), DEBUG_SAMPLE_ITEMS));
+            int count = 0;
+            for (Object item : collection) {
+                if (count++ >= DEBUG_SAMPLE_ITEMS) {
+                    sampled.add("[debug items truncated]");
+                    break;
+                }
+                sampled.add(sampleForDebug(item, depth + 1));
+            }
+            return sampled;
+        }
+        if (value.getClass().isArray()) {
+            int length = Array.getLength(value);
+            List<Object> sampled = new ArrayList<>(Math.min(length, DEBUG_SAMPLE_ITEMS));
+            int limit = Math.min(length, DEBUG_SAMPLE_ITEMS);
+            for (int i = 0; i < limit; i++) {
+                sampled.add(sampleForDebug(Array.get(value, i), depth + 1));
+            }
+            if (length > limit) {
+                sampled.add("[debug items truncated]");
+            }
+            return sampled;
+        }
+        return value;
     }
 
     public static int compareTwoRow(Map<String, Object> data1, Map<String, Object> data2, List<String> fields, boolean nullAsFirst) {

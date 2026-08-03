@@ -12,6 +12,11 @@ import {
   isFlowDocumentSchema,
   type FlowDocumentSchema,
 } from '@shenbi/editor-plugin-workflow';
+import type {
+  PluginDebugCommandRequest,
+  PluginDebugSessionStartOptions,
+  PluginDebugSessionState,
+} from '@shenbi/editor-plugin-api';
 import { message } from 'antd';
 import {
   isPageSchemaFileType,
@@ -187,6 +192,12 @@ function parseJsonObject<T>(value: unknown, fallback: T): T {
     return value as T;
   }
   return fallback;
+}
+
+function hasSwaggerDocument(extProps: unknown): boolean {
+  const parsed = parseJsonObject<Record<string, unknown>>(extProps, {});
+  const swagger = parseJsonObject<Record<string, unknown>>(parsed.swagger, {});
+  return swagger.openapi === '3.0.3' || isRecord(swagger.spec);
 }
 
 function hasOwnKey(value: Record<string, unknown>, key: string): boolean {
@@ -463,7 +474,10 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
       const api = await this.fetchApi(fileId);
       const gatewayDocument = content as unknown as GatewayDocumentSchema;
       const schemaProps = applyTestsToGatewaySchemaProps(
-        buildGatewaySchemaProps(gatewayDocument),
+        buildGatewaySchemaProps(
+          gatewayDocument,
+          parseJsonObject<Record<string, unknown>>(api.schemaProps, {}),
+        ),
         hasOwnKey(gatewayDocument as unknown as Record<string, unknown>, 'tests')
           ? undefined
           : extractApiDraftTests(api),
@@ -724,13 +738,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     _projectId: string,
     fileId: string,
     request: Record<string, unknown>,
-    options?: {
-      mode?: 'debug' | 'run';
-      method?: string;
-      query?: Record<string, unknown>;
-      headers?: Record<string, unknown>;
-      runTargetNodeId?: string;
-    },
+    options?: PluginDebugSessionStartOptions,
   ): Promise<{
     status: number;
     data: unknown;
@@ -740,8 +748,12 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
   }> {
     const startedAt = Date.now();
     const method = (options?.method || 'POST').toUpperCase();
-    const path = `/dde/${options?.mode === 'run' ? 'run' : 'debug'}/${fileId}`;
-    const query = options?.query ?? this.extractQuery(request);
+    const isRunMode = options?.mode === 'run';
+    const path = `/dde/${isRunMode ? 'run' : 'runDraft'}/${fileId}`;
+    const query = this.withDebugTargetNode(
+      options?.query ?? options?.params ?? this.extractQuery(request),
+      isRunMode ? undefined : options?.runTargetNodeId,
+    );
     const body = this.extractBody(request);
 
     try {
@@ -764,6 +776,49 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
         error,
       };
     }
+  }
+
+  async startDebugSession(
+    _projectId: string,
+    fileId: string,
+    request: Record<string, unknown>,
+    options?: PluginDebugSessionStartOptions,
+  ): Promise<PluginDebugSessionState> {
+    const method = (options?.method || 'POST').toUpperCase();
+    const queryParams = options?.query ?? options?.params ?? this.extractQuery(request);
+    const body = this.extractBody(request);
+    return await this.client.request('/dde/debug/start', {
+      method: 'POST',
+      body: {
+        optApiId: fileId,
+        method,
+        queryParams,
+        ...(body !== undefined ? { body } : {}),
+        ...(options?.headers ? { headers: options.headers } : {}),
+        ...(options?.cookies ? { cookies: options.cookies } : {}),
+        ...(options?.runTargetNodeId ? { runTargetNodeId: options.runTargetNodeId } : {}),
+        ...(options?.debugId ? { debugId: options.debugId } : {}),
+        ...(typeof options?.breakStepNo === 'number' ? { breakStepNo: options.breakStepNo } : {}),
+        ...(options?.breakpoints ? { breakpoints: options.breakpoints } : {}),
+      },
+    });
+  }
+
+  async sendDebugCommand(
+    _projectId: string,
+    sessionId: string,
+    command: PluginDebugCommandRequest,
+  ): Promise<PluginDebugSessionState> {
+    return await this.client.request(`/dde/debug/${sessionId}/command`, {
+      method: 'POST',
+      body: command,
+    });
+  }
+
+  async stopDebugSession(_projectId: string, sessionId: string): Promise<PluginDebugSessionState> {
+    return await this.client.request(`/dde/debug/${sessionId}`, {
+      method: 'DELETE',
+    });
   }
 
   private async ensureApplicationInfo(): Promise<ApplicationInfo> {
@@ -959,6 +1014,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
           path: `${modulePath}/${api.optName}.api.json`,
           createdAt: toTimestamp(api.createTime),
           updatedAt: toTimestamp(api.lastUpdateTime),
+          ...(hasSwaggerDocument(api.extProps) ? { hasSwaggerDoc: true } : {}),
           resourceType: 'api',
         });
       }
@@ -1011,6 +1067,19 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
 
   private extractQuery(request: Record<string, unknown>): Record<string, unknown> {
     return isRecord(request.query) ? request.query : {};
+  }
+
+  private withDebugTargetNode(
+    query: Record<string, unknown>,
+    runTargetNodeId: string | undefined,
+  ): Record<string, unknown> {
+    if (!runTargetNodeId) {
+      return query;
+    }
+    return {
+      ...query,
+      debugId: runTargetNodeId,
+    };
   }
 
   private extractBody(request: Record<string, unknown>): unknown {

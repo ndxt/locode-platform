@@ -28,12 +28,11 @@ public class TableIndexInfo {
         //TODO case indexType
         String it = StringUtils.isBlank(indexType)? "NORMAL" : indexType.toUpperCase();
         switch (it) {
-            case "UNIQUE":
+            case "UNIQUE" ->
                 sqlBuilder.append("create unique index ").append(indexName).append(" on \r\n  ")
                         .append(tableName).append(" (").append(
                                 StringBaseOpt.objectToString(indexFields)).append(" )");
-                break;
-            case "BITMAP":
+            case "BITMAP" -> {
                 if(dbType == DBType.Oracle) {
                     sqlBuilder.append("create bitmap index ").append(indexName).append(" on \r\n  ")
                             .append(tableName).append(" (").append(
@@ -41,8 +40,8 @@ public class TableIndexInfo {
                 } else {
                     sqlBuilder.append("-- 仅Oracle 支持 BITMAP 索引");
                 }
-                break;
-            case "HASH":
+            }
+            case "HASH" -> {
                 if(dbType == DBType.MySql) {
                     sqlBuilder.append("create index ").append(indexName).append(" using hash on \r\n  ")
                             .append(tableName).append(" (").append(
@@ -50,8 +49,8 @@ public class TableIndexInfo {
                 } else {
                     sqlBuilder.append("-- 仅MySQL 支持 HASH 索引");
                 }
-                break;
-            case "FULLTEXT":
+            }
+            case "FULLTEXT" -> {
                 if(dbType == DBType.MySql) {
                     sqlBuilder.append("create fulltext index ").append(indexName).append(" on \r\n  ")
                             .append(tableName).append(" (").append(
@@ -59,13 +58,15 @@ public class TableIndexInfo {
                 } else {
                     sqlBuilder.append("-- 仅MySQL 支持 FULLTEXT 索引");
                 }
-                break;
-            case "NORMAL":
-            default:
+            }
+            case "NORMAL" ->
                 sqlBuilder.append("create index ").append(indexName).append(" on \r\n  ")
                     .append(tableName).append(" (").append(
                             StringBaseOpt.objectToString(indexFields)).append(" )");
-            break;
+            default ->
+                sqlBuilder.append("create index ").append(indexName).append(" on \r\n  ")
+                    .append(tableName).append(" (").append(
+                            StringBaseOpt.objectToString(indexFields)).append(" )");
         }
 
         return sqlBuilder.toString();

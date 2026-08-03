@@ -16,6 +16,8 @@ import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.dde.service.impl.OptApiInfoCache;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.file.utils.UploadDownloadUtils;
+import net.locode.platform.framework.certification.ApiClientAuthenticationContext;
+import net.locode.platform.framework.certification.ApiClientAuthorization;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.JsonResultUtils;
 import net.locode.platform.framework.common.ResponseData;
@@ -23,9 +25,11 @@ import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.dto.ApiClientPrincipal;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.TaskExecutor;
@@ -61,6 +65,34 @@ public abstract class DoApiController extends BaseController {
 
     protected void judgePower(String topUnit, IOptApiInfo optApiInfo, UserInfo ud, HttpServletRequest request){
         List<String> needRoles = SecurityMetadata.getApiRoleList(optApiInfo.getOptApiId());
+        var apiClientPrincipal = ApiClientAuthenticationContext.getPrincipal(request);
+        if(apiClientPrincipal != null){
+            if(ApiClientAuthorization.isAllowed(apiClientPrincipal, topUnit,
+                    optApiInfo.getApplicationId(), needRoles)){
+                return;
+            }
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                    getI18nMessage("dde.403.api_client_forbidden", request));
+        }
+        judgeUserPower(topUnit, optApiInfo, ud, request, needRoles);
+    }
+
+    /**
+     * 草稿 API 的权限判断。不接受 M2M API Client 身份，其他用户仍按 API 配置的角色、
+     * 匿名/登录角色规则判断。
+     */
+    protected void judgeDraftPower(String topUnit, IOptApiInfo optApiInfo, UserInfo ud,
+                                   HttpServletRequest request) {
+        if (ApiClientAuthenticationContext.getPrincipal(request) != null) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                    getI18nMessage("dde.403.api_client_not_supported", request));
+        }
+        judgeUserPower(topUnit, optApiInfo, ud, request,
+                SecurityMetadata.getApiRoleList(optApiInfo.getOptApiId()));
+    }
+
+    private void judgeUserPower(String topUnit, IOptApiInfo optApiInfo, UserInfo ud,
+                                HttpServletRequest request, List<String> needRoles) {
         if (needRoles==null || needRoles.isEmpty() ){
             // 没有配置角色，后面如果严格就抛无权限 ，只有开发人员可以调用
             if(ud != null)  {
@@ -144,10 +176,10 @@ public abstract class DoApiController extends BaseController {
             if (StringBaseOpt.isNvl(contentType)) {
                 contentType="application/json";
             }
-            if (StringUtils.contains(contentType, "application/json")) {
+            if (Strings.CS.contains(contentType, "application/json")) {
                 String bodyString = FileIOOpt.readStringFromInputStream(request.getInputStream(), String.valueOf(StandardCharsets.UTF_8));
                 dataOptContext.setStackData(ConstantValue.REQUEST_BODY_TAG, JSON.parse(bodyString));
-            } else if(StringUtils.contains(contentType, "application/x-www-form-urlencoded")){
+            } else if(Strings.CS.contains(contentType, "application/x-www-form-urlencoded")){
                 Map<String, Object> bodyMap = new HashMap<>(32);
                 for(Map.Entry<String, String[]> ent : request.getParameterMap().entrySet()){
                     if(ent.getValue().length==1){
@@ -157,7 +189,7 @@ public abstract class DoApiController extends BaseController {
                     }
                 }
                 dataOptContext.setStackData(ConstantValue.REQUEST_BODY_TAG, bodyMap);
-            } else if(StringUtils.contains(contentType, "application/octet-stream")){
+            } else if(Strings.CS.contains(contentType, "application/octet-stream")){
                 String filename = request.getHeader("filename");
                 if (StringUtils.isBlank(filename)) {
                     filename = request.getHeader("fileName");
@@ -184,11 +216,11 @@ public abstract class DoApiController extends BaseController {
                                     "fileSize", inputStream.available(),
                                     "fileContent", inputStream));
                 }
-            } else if(StringUtils.contains(contentType, "text/plain")){
+            } else if(Strings.CS.contains(contentType, "text/plain")){
                 String bodyString = FileIOOpt.readStringFromInputStream(request.getInputStream(),
                         String.valueOf(StandardCharsets.UTF_8));
                 dataOptContext.setStackData(ConstantValue.REQUEST_BODY_TAG, bodyString);
-            } else if(StringUtils.contains(contentType, "multipart/form-data")){
+            } else if(Strings.CS.contains(contentType, "multipart/form-data")){
                 MultipartHttpServletRequest multiRequest = multipartResolver.resolveMultipart(request);
                 Map<String, Object> bodyMap = new HashMap<>(32);
                 Map<String, String[]> mParams =  multiRequest.getParameterMap();
@@ -239,7 +271,13 @@ public abstract class DoApiController extends BaseController {
             }
         }
 
-        params.put(ConstValueRepo.SecurityContextTokenName, request.getSession().getId());
+        var apiClientPrincipal = ApiClientAuthenticationContext.getPrincipal(request);
+        if(apiClientPrincipal != null) {
+            params.put(ConstValueRepo.SecurityContextTokenName,
+                    ApiClientPrincipal.USER_CODE_PREFIX + apiClientPrincipal.getClientId());
+        } else {
+            params.put(ConstValueRepo.SecurityContextTokenName, request.getSession().getId());
+        }
         params.put(ConstValueRepo.REQUEST_LOCAL_LANG, WebOptUtils.getCurrentLang(request));
         dataOptContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, params);
         if(urlParams != null && !urlParams.isEmpty()) {
@@ -301,8 +339,12 @@ public abstract class DoApiController extends BaseController {
                     getI18nMessage("dde.405.api_is_disable", request, errorApi));
         }
         UserInfo userDetails = SessionDataUtils.getSessionUser(request);
-        //权限判断
-        judgePower(optApiInfo.getTopUnit(), optApiInfo, userDetails, request);
+        //权限判断：正式接口/Fake 使用通用角色权限，草稿执行拒绝 M2M Client。
+        if (ConstantValue.RUN_TYPE_DEBUG.equals(runType)) {
+            judgeDraftPower(optApiInfo.getTopUnit(), optApiInfo, userDetails, request);
+        } else {
+            judgePower(optApiInfo.getTopUnit(), optApiInfo, userDetails, request);
+        }
         DataOptContext dataOptContext = makeDataOptContext(userDetails,
                 optApiInfo, runType, taskType, urlParams, request);
         if(optApiInfo.isAsyncRun() && applicationTaskExecutor != null){

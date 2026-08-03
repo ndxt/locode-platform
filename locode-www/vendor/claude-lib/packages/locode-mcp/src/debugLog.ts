@@ -73,7 +73,8 @@ function defaultNodeLogFile(): string | undefined {
 }
 
 async function appendNodeLogFile(logFile: string, line: string): Promise<void> {
-  const fs = (await import(/* @vite-ignore */ 'node:fs/promises')) as {
+  const nodeFsSpecifier = 'node:fs/promises';
+  const fs = (await import(/* @vite-ignore */ nodeFsSpecifier)) as {
     appendFile: (path: string, data: string, encoding: string) => Promise<void>;
   };
   await fs.appendFile(logFile, line, 'utf8');

@@ -14,8 +14,16 @@ import {
   setAccessToken,
 } from './client';
 import { normalizeLocodePageDefinition } from './page-schema-normalize';
+import {
+  extractReactPageProjectFromDraft,
+  extractReactPageSourceFromDraft,
+  type ReactPageProjectDraft,
+} from './react-page-draft';
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
+const AGENT_API_PREFIX = '/api/agent';
+const DEPLOYED_LOCODE_PREFIX = '/locode2';
+const DEPLOYED_AGENT_PREFIX = '/locode2/agents';
 
 interface LocodePageDraft {
   pageId?: string;
@@ -40,6 +48,8 @@ export interface LocodeRuntimePageDetail {
   applicationId?: string | undefined;
   topUnit?: string | undefined;
   surface?: PageSurface | undefined;
+  reactPageSource?: string | undefined;
+  reactPageProject?: ReactPageProjectDraft | undefined;
   raw: Record<string, unknown>;
 }
 
@@ -97,10 +107,32 @@ function resolveLocodeRuntimePath(path: string, apiPrefix = resolveLocodeApiPref
   if (/^https?:\/\//.test(path)) {
     return path;
   }
-  if (path.startsWith('/apis/') || path.startsWith('/locode/')) {
+  const agentRuntimePath = resolveAgentRuntimePath(path);
+  if (agentRuntimePath) {
+    return agentRuntimePath;
+  }
+  if (path.startsWith('/apis/') || path.startsWith('/locode/') || path.startsWith('/locode2/')) {
     return path;
   }
   return `${apiPrefix}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+function resolveAgentRuntimePath(path: string): string | undefined {
+  if (path !== AGENT_API_PREFIX && !path.startsWith(`${AGENT_API_PREFIX}/`)) {
+    return undefined;
+  }
+  if (isDeployedLocodePath()) {
+    return `${DEPLOYED_AGENT_PREFIX}${path.slice(AGENT_API_PREFIX.length)}`;
+  }
+  return path;
+}
+
+function isDeployedLocodePath(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  const pathname = window.location?.pathname ?? '';
+  return pathname === DEPLOYED_LOCODE_PREFIX || pathname.startsWith(`${DEPLOYED_LOCODE_PREFIX}/`);
 }
 
 function resolveFetchUrl(input: RequestInfo | URL): string | URL {
@@ -187,6 +219,8 @@ export async function loadLocodeRuntimePageDetail(
   const topUnit = firstString(raw, ['topUnit']);
   const surface =
     readPageSurface(raw) ?? readPageSurface(schema as unknown as Record<string, unknown>);
+  const reactPageSource = extractReactPageSourceFromDraft(raw);
+  const reactPageProject = extractReactPageProjectFromDraft(raw);
   return {
     schema,
     ...(resolvedPageId ? { pageId: resolvedPageId } : {}),
@@ -194,6 +228,8 @@ export async function loadLocodeRuntimePageDetail(
     ...(applicationId ? { applicationId } : {}),
     ...(topUnit ? { topUnit } : {}),
     ...(surface ? { surface } : {}),
+    ...(reactPageSource !== undefined ? { reactPageSource } : {}),
+    ...(reactPageProject ? { reactPageProject } : {}),
     raw,
   };
 }
@@ -202,7 +238,9 @@ export async function loadLocodeRuntimeApplication(
   applicationId: string,
   client = new LocodeApiClient(),
 ) {
-  return await getLocodeApplicationDetail(client, applicationId);
+  return await getLocodeApplicationDetail(client, applicationId, {
+    hydrateTenantName: false,
+  });
 }
 
 export function createLocodeAuthorizedFetch(baseFetch: typeof fetch = fetch): typeof fetch {

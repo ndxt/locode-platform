@@ -1,6 +1,48 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createLocodeWorkspaceAdapter } from '../packages/locode-bridge/src/locodeWorkspaceAdapter.js';
 
+describe('locode workspace adapter glob semantics', () => {
+  it('matches both root and nested files with a leading globstar', async () => {
+    const { adapter } = createAdapter({ globFixtures: true });
+
+    await expect(adapter.glob('**/*', { cwd: adapter.cwd() })).resolves.toEqual([
+      'folder/nested.api.json',
+      'folder/nested.page.json',
+      'home.page.json',
+      'root-api.api.json',
+    ]);
+    await expect(adapter.glob('**/*.page.json', { cwd: adapter.cwd() })).resolves.toEqual([
+      'folder/nested.page.json',
+      'home.page.json',
+    ]);
+    await expect(adapter.glob('**/*.api.json', { cwd: adapter.cwd() })).resolves.toEqual([
+      'folder/nested.api.json',
+      'root-api.api.json',
+    ]);
+    await expect(adapter.glob('*', { cwd: adapter.cwd() })).resolves.toEqual([
+      'home.page.json',
+      'root-api.api.json',
+    ]);
+  });
+
+  it('includes root and nested files when Grep uses a leading globstar filter', async () => {
+    const { adapter } = createAdapter({ globFixtures: true });
+
+    const matches = await adapter.grep('needle', {
+      cwd: adapter.cwd(),
+      include: '**/*.api.json',
+    });
+
+    expect(matches).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: 'root-api.api.json' }),
+        expect.objectContaining({ path: 'folder/nested.api.json' }),
+      ]),
+    );
+    expect(matches).toHaveLength(2);
+  });
+});
+
 describe('locode workspace adapter hidden DB context files', () => {
   it('does not expose hidden DB context files in normal listings', async () => {
     const { adapter, vfs } = createAdapter();
@@ -165,7 +207,7 @@ type TestNode = {
   size: number;
 };
 
-function createAdapter(options?: { markdown?: boolean }) {
+function createAdapter(options?: { markdown?: boolean; globFixtures?: boolean }) {
   const visibleNode: TestNode = {
     id: 'page-1',
     name: 'home',
@@ -209,9 +251,45 @@ function createAdapter(options?: { markdown?: boolean }) {
     updatedAt: 8,
     size: 14,
   };
+  const rootApiNode: TestNode = {
+    id: 'api-root',
+    name: 'root-api',
+    type: 'file',
+    fileType: 'api',
+    parentId: null,
+    path: '/root-api.api.json',
+    createdAt: 9,
+    updatedAt: 10,
+    size: 32,
+  };
+  const nestedPageNode: TestNode = {
+    id: 'page-nested',
+    name: 'nested',
+    type: 'file',
+    fileType: 'page',
+    parentId: folderNode.id,
+    path: '/folder/nested.page.json',
+    createdAt: 11,
+    updatedAt: 12,
+    size: 32,
+  };
+  const nestedApiNode: TestNode = {
+    id: 'api-nested',
+    name: 'nested',
+    type: 'file',
+    fileType: 'api',
+    parentId: folderNode.id,
+    path: '/folder/nested.api.json',
+    createdAt: 13,
+    updatedAt: 14,
+    size: 32,
+  };
   const contentById = new Map<string, Record<string, unknown> | string>([
     [visibleNode.id, { id: 'home', type: 'page' }],
     [markdownNode.id, '# Title\n\nBody'],
+    [rootApiNode.id, { id: 'root-api', marker: 'needle' }],
+    [nestedPageNode.id, { id: 'nested-page', type: 'page' }],
+    [nestedApiNode.id, { id: 'nested-api', marker: 'needle' }],
     [
       hiddenNode.id,
       {
@@ -228,17 +306,26 @@ function createAdapter(options?: { markdown?: boolean }) {
     [visibleNode.id, visibleNode],
     [folderNode.id, folderNode],
     [markdownNode.id, markdownNode],
+    [rootApiNode.id, rootApiNode],
+    [nestedPageNode.id, nestedPageNode],
+    [nestedApiNode.id, nestedApiNode],
     [hiddenNode.id, hiddenNode],
   ]);
   const nodesByPath = new Map([
     [visibleNode.path, visibleNode],
     [folderNode.path, folderNode],
     [markdownNode.path, markdownNode],
+    [rootApiNode.path, rootApiNode],
+    [nestedPageNode.path, nestedPageNode],
+    [nestedApiNode.path, nestedApiNode],
     [hiddenNode.path, hiddenNode],
   ]);
-  const visibleNodes: TestNode[] = options?.markdown
-    ? [visibleNode, folderNode, markdownNode]
-    : [visibleNode, folderNode];
+  const visibleNodes: TestNode[] = [
+    visibleNode,
+    folderNode,
+    ...(options?.markdown ? [markdownNode] : []),
+    ...(options?.globFixtures ? [rootApiNode, nestedPageNode, nestedApiNode] : []),
+  ];
   const updateNode = (node: TestNode) => {
     const previous = nodesById.get(node.id);
     if (previous) nodesByPath.delete(previous.path);

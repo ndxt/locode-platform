@@ -96,17 +96,9 @@ public class OptApiDraftDao extends BaseDaoImpl<OptApiDraft, String> {
                 new Object[]{DatetimeOpt.currentUtilDate(), optApiId});
     }
 
-    public void updateApiDocument(String optApiId, JSONObject requestParams, String fakeData) {
-        String extProps = StringBaseOpt.objectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select EXT_PROPS from F_OPT_API_DRAFT where OPT_API_ID = ?",
-                new Object[]{optApiId}));
-        JSONObject extPropsObj = JSONObject.parseObject(extProps);
-        if(extPropsObj == null){
-            extPropsObj = new JSONObject();
-        }
-        extPropsObj.put("params", requestParams);
+    public void updateApiDocument(String optApiId, JSONObject extProps, String fakeData) {
         DatabaseOptUtils.doExecuteSql(this,
                 "update F_OPT_API_DRAFT set EXT_PROPS = ?, fake_data = ? where OPT_API_ID = ?",
-                new Object[]{extPropsObj.toJSONString(), fakeData, optApiId});
+                new Object[]{extProps == null ? null : extProps.toJSONString(), fakeData, optApiId});
     }
 }

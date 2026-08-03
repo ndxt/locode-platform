@@ -17,6 +17,7 @@ import com.centit.search.service.IndexerSearcherFactory;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.dde.po.CallApiLog;
@@ -27,6 +28,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
@@ -43,6 +45,12 @@ import java.util.Map;
 public class CallApiLogDao {
 
     private final static Logger logger = LoggerFactory.getLogger(CallApiLogDao.class);
+    /** Elasticsearch 默认的 index.max_result_window。 */
+    private static final int DEFAULT_MAX_RESULT_WINDOW = 10_000;
+
+    /** 与 ES 索引的 index.max_result_window 保持一致。 */
+    @Value("${framework.elastic-search.max-result-window:10000}")
+    private int maxResultWindow = DEFAULT_MAX_RESULT_WINDOW;
 
     private final ESIndexer callApiLogIndexer;
     private final ESSearcher callApiLogSearcher;
@@ -56,15 +64,6 @@ public class CallApiLogDao {
         this.callApiLogDetailSearcher = IndexerSearcherFactory.obtainSearcher(applicationProperties.getElasticSearch(), CallApiLogDetails.class);
     }
 
-    public void saveLog(CallApiLog callApiLog) {
-        if(StringUtils.length(callApiLog.getOtherMessage()) > 10240){
-            logger.error("日志信息 ：{} otherMessage length is ：{}",
-                    callApiLog.getTaskId(), StringUtils.length(callApiLog.getOtherMessage()));
-            callApiLog.setOtherMessage(callApiLog.getOtherMessage().substring(0, 10240));
-        }
-        callApiLogIndexer.saveNewDocument(callApiLog);
-    }
-
     /**
      * 批量写入日志 - 使用 ES Bulk API 提高性能
      * @param callApiLogs 日志列表
@@ -76,7 +75,7 @@ public class CallApiLogDao {
         for (CallApiLog log : callApiLogs) {
             if (StringUtils.length(log.getOtherMessage()) > 10240) {
                 logger.error("日志信息 ：{} otherMessage length is ：{}",
-                        log.getTaskId(), StringUtils.length(log.getOtherMessage()));
+                        log.getOptApiId(), StringUtils.length(log.getOtherMessage()));
                 log.setOtherMessage(log.getOtherMessage().substring(0, 10240));
             }
         }
@@ -89,7 +88,7 @@ public class CallApiLogDao {
         }
         CallApiLogDetails details = new CallApiLogDetails();
         details.setLogId(callApiLog.getLogId());
-        details.setTaskId(callApiLog.getTaskId());
+        details.setOptApiId(callApiLog.getOptApiId());
         details.setRunBeginTime(callApiLog.getRunBeginTime());
         int logDetailCount = callApiLog.getDetailLogs().size();
         //保留100条日志明细, 前90条，后10条
@@ -116,13 +115,6 @@ public class CallApiLogDao {
             details.setDetailLogs(callApiLog.getDetailLogs());
         }
         return details;
-    }
-
-    public void saveLogDetails(CallApiLog callApiLog) {
-        CallApiLogDetails details = createLogDetails(callApiLog);
-        if(details!=null){
-            callApiLogDetailIndexer.saveNewDocument(details);
-        }
     }
 
     /**
@@ -168,10 +160,14 @@ public class CallApiLogDao {
     }
 
     public void deleteLogById(String logId) {
-
+        // 主日志和明细日志分别存储在不同的索引中，必须同时清理。
+        // 即使主日志删除失败，也尝试删除明细，避免遗留孤立的明细文档。
+        callApiLogIndexer.deleteDocument(logId);
+        callApiLogDetailIndexer.deleteDocument(logId);
     }
 
     public List<Map<String, Object>> listLogsByProperties(Map<String, Object> param, PageDesc pageDesc) {
+        validatePagination(pageDesc);
         for(String sKey : param.keySet()){
             if(sKey.startsWith("runBeginTime") || sKey.startsWith("runEndTime")){
                 param.computeIfPresent(sKey, (k, timeValue) -> convertLocalToUTC(timeValue.toString()));
@@ -187,6 +183,32 @@ public class CallApiLogDao {
             obj.put("runEndTime", DatetimeOpt.smartPraseDate((String)obj.get("runEndTime")));
         }
         return objectList;
+    }
+
+    /**
+     * ESSearcher.search 最终使用 from/size 分页。先校验完整结果窗口，避免 ES 在深分页时
+     * 返回 HTTP 400（Result window is too large）。需要遍历超过窗口的数据时，应改用
+     * search_after/scroll，而不是继续增大 pageNo。
+     */
+    private void validatePagination(PageDesc pageDesc) {
+        if (pageDesc == null) {
+            return;
+        }
+        int pageNo = pageDesc.getPageNo();
+        int pageSize = pageDesc.getPageSize();
+        if (pageSize <= 0) {
+            return;
+        }
+        if (pageNo < 1) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "页码必须大于 0");
+        }
+        long resultWindow = (long) (pageNo - 1) * pageSize + pageSize;
+        if (resultWindow > maxResultWindow) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "Elasticsearch 分页结果不能超过 " + maxResultWindow
+                            + " 条，请减小页码或使用 search_after/scroll 深分页");
+        }
     }
 
     private  String convertLocalToUTC(String localDateTimeStr) {
@@ -209,10 +231,10 @@ public class CallApiLogDao {
             boolQueryBuilder.must(TermQuery.of(t -> t.field("topUnit").value(typeId))._toQuery());
         } else if("application".equalsIgnoreCase(statType)) {
             boolQueryBuilder.must(TermQuery.of(t -> t.field("applicationId").value(typeId))._toQuery());
-        } else if("opt".equalsIgnoreCase(statType)) {
-            boolQueryBuilder.must(TermQuery.of(t -> t.field("optId").value(typeId))._toQuery());
+        } else if("module".equalsIgnoreCase(statType)) {
+            boolQueryBuilder.must(TermQuery.of(t -> t.field("moduleId").value(typeId))._toQuery());
         } else {
-            boolQueryBuilder.must(TermQuery.of(t -> t.field("taskId").value(typeId))._toQuery());
+            boolQueryBuilder.must(TermQuery.of(t -> t.field("optApiId").value(typeId))._toQuery());
         }
 
         boolQueryBuilder.must(RangeQuery.of(r -> r
@@ -354,14 +376,14 @@ public class CallApiLogDao {
 
     /**
      * 根据optId统计接口的响应时间和成功率（整体统计）
-     * @param taskId 接口ID
+     * @param optApiId 接口ID
      * @param startDate 开始时间
      * @param endDate 结束时间
      * @return 统计结果
      */
-    public JSONObject statApiEfficiency(String taskId, Date startDate, Date endDate){
+    public JSONObject statApiEfficiency(String optApiId, Date startDate, Date endDate){
         BoolQuery boolQuery = BoolQuery.of(b -> b
-                .must(TermQuery.of(t -> t.field("taskId").value(taskId))._toQuery())
+                .must(TermQuery.of(t -> t.field("optApiId").value(optApiId))._toQuery())
                 .must(RangeQuery.of(r -> r
                         .field("runBeginTime")
                         .gte(JsonData.of(startDate))
@@ -429,7 +451,7 @@ public class CallApiLogDao {
 
         } catch (Exception e) {
             logger.error("Error occurred while processing taskId: {}, start date: {}, end date: {}",
-                    taskId, startDate, endDate, e);
+                    optApiId, startDate, endDate, e);
         }
         return result;
     }

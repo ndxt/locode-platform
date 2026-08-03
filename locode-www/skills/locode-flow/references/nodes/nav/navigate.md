@@ -13,6 +13,7 @@ Source: `packages/schema/contracts/action-contracts.ts`
 - `to`: PropValue; expression - 跳转目标
 - `replace`: boolean; default=false - 替换当前历史
 - `back`: boolean; default=false - 返回上一页
+- `result`: PropValue; expression - 返回结果，仅 back 时传给上一个移动端缓存页
 
 ## Sub-Chains
 

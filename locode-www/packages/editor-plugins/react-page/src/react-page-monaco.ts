@@ -21,8 +21,11 @@ declare module 'react' {
     deps: any[] | undefined,
   ): T;
   export function useEffect(effect: () => void | (() => void), deps?: any[]): void;
+  export function useLayoutEffect(effect: () => void | (() => void), deps?: any[]): void;
   export function useRef<T>(initialValue: T): { current: T };
   export function useState<S>(initialState: S | (() => S)): [S, Dispatch<SetStateAction<S>>];
+  export function lazy(factory: any): any;
+  export const Suspense: any;
 
   export const Fragment: any;
 
@@ -31,6 +34,7 @@ declare module 'react' {
     Fragment: typeof Fragment;
     useCallback: typeof useCallback;
     useEffect: typeof useEffect;
+    useLayoutEffect: typeof useLayoutEffect;
     useMemo: typeof useMemo;
     useRef: typeof useRef;
     useState: typeof useState;
@@ -92,6 +96,133 @@ declare module 'lucide-react' {
   const icons: Record<string, any>;
   export default icons;
 }
+
+declare module 'dayjs' {
+  const dayjs: any;
+  export default dayjs;
+}
+
+declare module 'echarts' {
+  export const init: any;
+  export const graphic: any;
+  export const use: any;
+  const echarts: Record<string, any>;
+  export default echarts;
+}
+
+declare module 'three' {
+  export const AmbientLight: any;
+  export const AdditiveBlending: any;
+  export const BackSide: any;
+  export const Box2: any;
+  export const BufferAttribute: any;
+  export const BufferGeometry: any;
+  export const CatmullRomCurve3: any;
+  export const Clock: any;
+  export const Color: any;
+  export const CylinderGeometry: any;
+  export const DoubleSide: any;
+  export const ExtrudeGeometry: any;
+  export const Fog: any;
+  export const Group: any;
+  export const Line: any;
+  export const LineBasicMaterial: any;
+  export const LineSegments: any;
+  export const Mesh: any;
+  export const MeshBasicMaterial: any;
+  export const MeshPhongMaterial: any;
+  export const PerspectiveCamera: any;
+  export const PlaneGeometry: any;
+  export const PointLight: any;
+  export const Points: any;
+  export const PointsMaterial: any;
+  export const Scene: any;
+  export const Shape: any;
+  export const ShapeGeometry: any;
+  export const SphereGeometry: any;
+  export const Vector2: any;
+  export const Vector3: any;
+  export const WebGLRenderer: any;
+  export class TextureLoader {
+    load(url: string, onLoad?: (texture: any) => void): any;
+  }
+  const THREE: Record<string, any>;
+}
+
+declare module '@react-three/fiber' {
+  export const Canvas: any;
+  export function useFrame(callback: any): void;
+  export function useThree(selector?: any): any;
+}
+
+declare module '@react-three/drei' {
+  export const Center: any;
+  export const ContactShadows: any;
+  export const Html: any;
+  export const Instance: any;
+  export const Instances: any;
+  export const MeshReflectorMaterial: any;
+  export const OrbitControls: any;
+  export const Trail: any;
+}
+
+declare module 'autofit.js' {
+  const autofit: any;
+  export default autofit;
+}
+
+declare module 'd3-geo' {
+  export const geoMercator: any;
+  export const geoPath: any;
+}
+
+declare module 'gsap' {
+  export const gsap: any;
+  export default gsap;
+}
+
+declare module 'keli-heatmap.js' {
+  const Heatmap: any;
+  export default Heatmap;
+}
+
+declare module 'styled-components' {
+  const styled: any;
+  export default styled;
+}
+
+declare module 'zustand' {
+  export function create<T = any>(initializer: any): any;
+}
+
+declare type ReactPageRequestOptions = {
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  query?: Record<string, unknown>;
+  body?: unknown;
+  headers?: Record<string, string>;
+};
+
+declare type ReactPageGatewayRequest = ReactPageRequestOptions & {
+  filename?: string;
+};
+
+declare type ReactPageLocode = {
+  pageId?: string;
+  appId?: string;
+  apiPrefix?: string;
+  config?: Record<string, unknown> & {
+    baiduMapAk?: string;
+  };
+  externals?: Record<string, unknown>;
+  loadExternal?: (specifier: 'baidu-map-gl' | string) => Promise<unknown>;
+  assetUrl?: (fileId: string, mode?: 'preview' | 'download') => string;
+  request: <T = unknown>(path: string, options?: ReactPageRequestOptions) => Promise<T>;
+  gateway: <T = unknown>(apiId: string, request?: ReactPageGatewayRequest) => Promise<T>;
+  downloadGateway?: (
+    apiId: string,
+    request?: ReactPageGatewayRequest,
+  ) => Promise<{ url: string; status?: number; filename?: string }>;
+};
 `;
 
 let reactPageMonacoReady = false;

@@ -1,0 +1,4 @@
+interface:
+  display_name: Locode Flow
+  short_description: Build Locode ActionChains and workflow-flow definitions
+  default_prompt: Choose the page ActionChain or standalone workflow format, use only contracted action nodes, place chains in the correct events or methods locations, and validate nested control flow before staging.

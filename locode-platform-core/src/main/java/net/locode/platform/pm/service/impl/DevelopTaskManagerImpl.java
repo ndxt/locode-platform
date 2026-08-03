@@ -1,11 +1,708 @@
 package net.locode.platform.pm.service.impl;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.ObjectException;
+import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.foundation.service.OptFlowNoInfoManager;
+import net.locode.platform.pm.dao.DevelopTaskInfoDao;
+import net.locode.platform.pm.dao.DevelopTaskLogDao;
+import net.locode.platform.pm.po.DevelopTaskInfo;
+import net.locode.platform.pm.po.DevelopTaskLog;
 import net.locode.platform.pm.service.DevelopTaskManager;
+import net.locode.platform.system.po.UserInfo;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional
 public class DevelopTaskManagerImpl implements DevelopTaskManager {
 
+    private static final String ISSUE_SERIAL_CODE = "PM_ISSUE";
+    private static final int ISSUE_METADATA_VERSION = 1;
+    private static final int MAX_LABEL_COUNT = 20;
+    private static final int MAX_LABEL_LENGTH = 64;
+    private static final int MAX_LABELS_LENGTH = 500;
+    private static final int ISSUE_TEMPLATE_VERSION = 1;
+    private static final int BUG_TEMPLATE_VERSION = 2;
+    private static final Pattern TEMPLATE_MARKER_PATTERN = Pattern.compile(
+        "(?m)^\\s*<!--\\s*locode-issue-template:[^>]+-->\\s*");
+    private static final Pattern TEMPLATE_COMMENT_PATTERN = Pattern.compile(
+        "<!--[\\s\\S]*?-->");
+    private static final Pattern EMPTY_TEMPLATE_LIST_ITEM_PATTERN = Pattern.compile(
+        "(?m)^\\s*(?:\\d+[.)、]|[-*+]\\s*(?:\\[[ xX]?\\])?)\\s*(?:\\.{3}|…)?\\s*$");
+
+    @Autowired
+    private DevelopTaskInfoDao developTaskInfoDao;
+
+    @Autowired
+    private DevelopTaskLogDao developTaskLogDao;
+
+    @Autowired
+    private OptFlowNoInfoManager optFlowNoInfoManager;
+
+    @Override
+    public DevelopTaskInfo createIssue(DevelopTaskInfo issue, UserInfo currentUser) {
+        if (issue == null || StringUtils.isBlank(issue.getApplicationId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用编号不能为空");
+        }
+        validateTitle(issue.getTaskTitle());
+        normalizeIssueTemplate(issue);
+
+        Date now = DatetimeOpt.currentUtilDate();
+        issue.setTaskId(UuidOpt.getUuidAsString22());
+        issue.setIssueNo(optFlowNoInfoManager.assignNextLsh(
+            issue.getApplicationId(), ISSUE_SERIAL_CODE));
+        issue.setTaskState(DevelopTaskInfo.ISSUE_STATE_OPEN);
+        issue.setTaskClass(normalizeTaskClass(issue.getTaskClass()));
+        issue.setTaskPriority(normalizePriority(issue.getTaskPriority()));
+        issue.setIssueLabels(normalizeLabelsFromText(issue.getIssueLabels()));
+        issue.setTaskReporter(currentUser.getUserCode());
+        issue.setUserCode(currentUser.getUserCode());
+        issue.setLastUpdator(currentUser.getUserCode());
+        issue.setCreateTime(now);
+        issue.setLastUpdateTime(now);
+        issue.setCloseTime(null);
+        issue.setClosedBy(null);
+        issue.setCommentCount(0);
+        if (StringUtils.isNotBlank(issue.getTaskOfficer())) {
+            issue.setAssignTime(now);
+        } else {
+            issue.setTaskOfficer(null);
+            issue.setAssignTime(null);
+        }
+
+        developTaskInfoDao.saveIssue(issue);
+        developTaskLogDao.saveIssueMetadata(newMetadataLog(issue));
+        return issue;
+    }
+
+    @Override
+    public DevelopTaskInfo getIssue(String taskId) {
+        DevelopTaskInfo task = developTaskInfoDao.getTask(taskId);
+        if (task == null) {
+            return null;
+        }
+        List<DevelopTaskLog> metadataLogs = developTaskLogDao.listIssueMetadata(taskId);
+        if (metadataLogs == null || metadataLogs.isEmpty()) {
+            return null;
+        }
+        DevelopTaskInfo issue = hydrateIssue(task, requireSingleMetadata(taskId, metadataLogs));
+        issue.setCommentCount(developTaskLogDao.countIssueComments(taskId));
+        return issue;
+    }
+
+    @Override
+    public List<DevelopTaskInfo> listIssues(Map<String, Object> filter, PageDesc pageDesc) {
+        List<DevelopTaskInfo> issues = loadIssues(filter);
+        Long issueNo = castIssueNo(filter.get("issueNo"));
+        String label = StringUtils.trimToNull((String) filter.get("label"));
+        issues.removeIf(issue -> issueNo != null && !issueNo.equals(issue.getIssueNo()));
+        issues.removeIf(issue -> label != null && !hasLabel(issue.getIssueLabels(), label));
+        issues.sort(Comparator
+            .comparing(DevelopTaskInfo::getLastUpdateTime,
+                Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(DevelopTaskInfo::getTaskId, Comparator.reverseOrder()));
+        return paginate(issues, pageDesc);
+    }
+
+    @Override
+    public DevelopTaskInfo updateIssue(String taskId, DevelopTaskInfo request, UserInfo currentUser) {
+        DevelopTaskInfo issue = requireIssue(taskId);
+        if (request == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 内容不能为空");
+        }
+        validateTitle(request.getTaskTitle());
+        issue.setTaskTitle(request.getTaskTitle());
+        issue.setTaskContent(request.getTaskContent());
+        issue.setTaskClass(normalizeTaskClass(request.getTaskClass()));
+        issue.setTaskPriority(normalizePriority(request.getTaskPriority()));
+        issue.setDeadlineTime(request.getDeadlineTime());
+        issue.setModuleId(request.getModuleId());
+        issue.setOptMethod(request.getOptMethod());
+        touch(issue, currentUser, DatetimeOpt.currentUtilDate());
+        developTaskInfoDao.updateIssue(issue);
+        updateMetadata(issue);
+        return issue;
+    }
+
+    @Override
+    public DevelopTaskInfo changeIssueState(String taskId, String taskState, UserInfo currentUser) {
+        DevelopTaskInfo issue = requireIssue(taskId);
+        if (!Strings.CS.equalsAny(taskState, DevelopTaskInfo.ISSUE_STATE_OPEN,
+                DevelopTaskInfo.ISSUE_STATE_CLOSED)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 状态只能为 O 或 C");
+        }
+        Date now = DatetimeOpt.currentUtilDate();
+        issue.setTaskState(taskState);
+        if (DevelopTaskInfo.ISSUE_STATE_CLOSED.equals(taskState)) {
+            issue.setCloseTime(now);
+            issue.setClosedBy(currentUser.getUserCode());
+        } else {
+            issue.setCloseTime(null);
+            issue.setClosedBy(null);
+        }
+        touch(issue, currentUser, now);
+        developTaskInfoDao.updateIssueState(issue);
+        updateMetadata(issue);
+        return issue;
+    }
+
+    @Override
+    public DevelopTaskInfo assignIssue(String taskId, String assignee, UserInfo currentUser) {
+        DevelopTaskInfo issue = requireIssue(taskId);
+        Date now = DatetimeOpt.currentUtilDate();
+        issue.setTaskOfficer(StringUtils.trimToNull(assignee));
+        issue.setAssignTime(issue.getTaskOfficer() == null ? null : now);
+        touch(issue, currentUser, now);
+        developTaskInfoDao.updateIssueAssignee(issue);
+        updateMetadata(issue);
+        return issue;
+    }
+
+    @Override
+    public DevelopTaskInfo updateIssueLabels(String taskId, List<String> labels, UserInfo currentUser) {
+        DevelopTaskInfo issue = requireIssue(taskId);
+        issue.setIssueLabels(normalizeLabels(labels));
+        touch(issue, currentUser, DatetimeOpt.currentUtilDate());
+        developTaskInfoDao.updateIssueActivity(issue);
+        updateMetadata(issue);
+        return issue;
+    }
+
+    @Override
+    public List<DevelopTaskLog> listIssueComments(String taskId, PageDesc pageDesc) {
+        return developTaskLogDao.listIssueComments(taskId, pageDesc);
+    }
+
+    @Override
+    public DevelopTaskLog addIssueComment(String taskId, String content, UserInfo currentUser) {
+        DevelopTaskInfo issue = requireIssue(taskId);
+        if (StringUtils.isBlank(content)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "评论内容不能为空");
+        }
+        DevelopTaskLog comment = new DevelopTaskLog();
+        comment.setLogId(UuidOpt.getUuidAsString22());
+        comment.setTaskId(issue.getTaskId());
+        comment.setApplicationId(issue.getApplicationId());
+        comment.setTopUnit(issue.getTopUnit());
+        comment.setLogType(DevelopTaskLog.LOG_TYPE_ISSUE_COMMENT);
+        comment.setLogContent(content);
+        Date now = DatetimeOpt.currentUtilDate();
+        comment.setLogTime(now);
+        comment.setUserCode(currentUser.getUserCode());
+        developTaskLogDao.saveIssueComment(comment);
+        touch(issue, currentUser, now);
+        issue.setCommentCount((issue.getCommentCount() == null ? 0 : issue.getCommentCount()) + 1);
+        developTaskInfoDao.updateIssueActivity(issue);
+        updateMetadata(issue);
+        return comment;
+    }
+
+    @Override
+    public JSONObject countIssues(String topUnit, String applicationId) {
+        JSONObject counts = new JSONObject();
+        long openCount = developTaskInfoDao.countIssues(
+            topUnit, applicationId, DevelopTaskInfo.ISSUE_STATE_OPEN);
+        long closedCount = developTaskInfoDao.countIssues(
+            topUnit, applicationId, DevelopTaskInfo.ISSUE_STATE_CLOSED);
+        counts.put("openCount", openCount);
+        counts.put("closedCount", closedCount);
+        counts.put("totalCount", openCount + closedCount);
+        return counts;
+    }
+
+    @Override
+    public JSONObject getIssueStats(String topUnit, String applicationId, String taskState,
+                                    int days, String currentUserCode) {
+        String normalizedState = normalizeStatsState(taskState);
+        if (days != 7 && days != 30 && days != 90) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "统计天数只能为 7、30 或 90");
+        }
+
+        JSONObject result = new JSONObject();
+        JSONObject totals = countIssues(topUnit, applicationId);
+        totals.put("unassignedCount",
+            developTaskInfoDao.countUnassignedIssues(topUnit, applicationId, normalizedState));
+        totals.put("mineCount",
+            developTaskInfoDao.countAssignedIssues(
+                topUnit, applicationId, normalizedState, currentUserCode));
+        result.put("totals", totals);
+        result.put("trend", buildTrend(topUnit, applicationId, days));
+        result.put("byType", normalizeStatsRows(
+            developTaskInfoDao.groupIssueStats(
+                topUnit, applicationId, normalizedState, "taskClass"), "T"));
+        result.put("byPriority", normalizeStatsRows(
+            developTaskInfoDao.groupIssueStats(
+                topUnit, applicationId, normalizedState, "taskPriority"), "C"));
+        result.put("byAssignee", normalizeStatsRows(
+            developTaskInfoDao.groupIssueStats(
+                topUnit, applicationId, normalizedState, "taskOfficer"), "__unassigned__"));
+        result.put("byLabel", buildLabelStats(
+            loadIssues(issueFilter(topUnit, applicationId, normalizedState))));
+        result.put("taskState", normalizedState == null ? "all" : normalizedState);
+        result.put("days", days);
+        return result;
+    }
+
+    @Override
+    public List<String> listLabelSuggestions(String topUnit, String applicationId) {
+        Set<String> labels = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (DevelopTaskInfo issue : loadIssues(issueFilter(topUnit, applicationId, null))) {
+            labels.addAll(splitLabels(issue.getIssueLabels()));
+        }
+        return new ArrayList<>(labels);
+    }
+
+    private List<DevelopTaskInfo> loadIssues(Map<String, Object> filter) {
+        List<DevelopTaskInfo> tasks = developTaskInfoDao.listIssueCandidates(filter);
+        if (tasks == null || tasks.isEmpty()) {
+            return new ArrayList<>();
+        }
+        String topUnit = String.valueOf(filter.get("topUnit"));
+        String applicationId = String.valueOf(filter.get("applicationId"));
+        Map<String, DevelopTaskLog> metadataByTask = indexMetadata(
+            developTaskLogDao.listIssueMetadata(topUnit, applicationId));
+        List<DevelopTaskInfo> issues = new ArrayList<>(tasks.size());
+        for (DevelopTaskInfo task : tasks) {
+            DevelopTaskLog metadata = metadataByTask.get(task.getTaskId());
+            if (metadata == null) {
+                throw metadataError(task.getTaskId(), "缺少 I 类型元数据");
+            }
+            issues.add(hydrateIssue(task, metadata));
+        }
+        return issues;
+    }
+
+    private Map<String, DevelopTaskLog> indexMetadata(List<DevelopTaskLog> metadataLogs) {
+        Map<String, DevelopTaskLog> metadataByTask = new LinkedHashMap<>();
+        if (metadataLogs == null) {
+            return metadataByTask;
+        }
+        for (DevelopTaskLog metadata : metadataLogs) {
+            if (metadata == null || StringUtils.isBlank(metadata.getTaskId())) {
+                throw metadataError(null, "元数据任务编号为空");
+            }
+            if (metadataByTask.putIfAbsent(metadata.getTaskId(), metadata) != null) {
+                throw metadataError(metadata.getTaskId(), "存在重复 I 类型元数据");
+            }
+        }
+        return metadataByTask;
+    }
+
+    private DevelopTaskLog requireSingleMetadata(String taskId, List<DevelopTaskLog> metadataLogs) {
+        if (metadataLogs == null || metadataLogs.isEmpty()) {
+            throw metadataError(taskId, "缺少 I 类型元数据");
+        }
+        if (metadataLogs.size() != 1) {
+            throw metadataError(taskId, "存在重复 I 类型元数据");
+        }
+        return metadataLogs.get(0);
+    }
+
+    private DevelopTaskInfo hydrateIssue(DevelopTaskInfo issue, DevelopTaskLog metadataLog) {
+        JSONObject metadata = parseMetadata(issue.getTaskId(), metadataLog.getLogContent());
+        Long issueNo = metadata.getLong("issueNo");
+        Date createTime = metadata.getDate("createTime");
+        if (issueNo == null || issueNo <= 0) {
+            throw metadataError(issue.getTaskId(), "Issue 编号无效");
+        }
+        if (createTime == null || metadataLog.getLogTime() == null) {
+            throw metadataError(issue.getTaskId(), "Issue 时间信息不完整");
+        }
+        issue.setIssueNo(issueNo);
+        issue.setIssueLabels(readLabels(issue.getTaskId(), metadata));
+        issue.setCreateTime(createTime);
+        issue.setLastUpdateTime(metadataLog.getLogTime());
+        issue.setLastUpdator(metadataLog.getUserCode());
+        issue.setCloseTime(metadata.getDate("closeTime"));
+        issue.setClosedBy(metadata.getString("closedBy"));
+        return issue;
+    }
+
+    private JSONObject parseMetadata(String taskId, String content) {
+        try {
+            JSONObject metadata = JSONObject.parseObject(content);
+            if (metadata == null || metadata.getIntValue("version") != ISSUE_METADATA_VERSION) {
+                throw metadataError(taskId, "元数据版本无效");
+            }
+            return metadata;
+        } catch (ObjectException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            throw metadataError(taskId, "元数据 JSON 无法解析");
+        }
+    }
+
+    private String readLabels(String taskId, JSONObject metadata) {
+        JSONArray values = metadata.getJSONArray("labels");
+        if (values == null || values.isEmpty()) {
+            return null;
+        }
+        List<String> labels = new ArrayList<>();
+        for (Object value : values) {
+            if (!(value instanceof String label)) {
+                throw metadataError(taskId, "标签元数据格式无效");
+            }
+            labels.add(label);
+        }
+        return normalizeLabels(labels);
+    }
+
+    private DevelopTaskLog newMetadataLog(DevelopTaskInfo issue) {
+        DevelopTaskLog metadata = new DevelopTaskLog();
+        metadata.setLogId(UuidOpt.getUuidAsString22());
+        metadata.setTaskId(issue.getTaskId());
+        metadata.setApplicationId(issue.getApplicationId());
+        metadata.setTopUnit(issue.getTopUnit());
+        metadata.setLogType(DevelopTaskLog.LOG_TYPE_ISSUE_METADATA);
+        applyMetadata(issue, metadata);
+        return metadata;
+    }
+
+    private void updateMetadata(DevelopTaskInfo issue) {
+        DevelopTaskLog metadata = requireSingleMetadata(
+            issue.getTaskId(), developTaskLogDao.listIssueMetadata(issue.getTaskId()));
+        applyMetadata(issue, metadata);
+        developTaskLogDao.updateIssueMetadata(metadata);
+    }
+
+    private void applyMetadata(DevelopTaskInfo issue, DevelopTaskLog metadataLog) {
+        JSONObject metadata = new JSONObject();
+        metadata.put("version", ISSUE_METADATA_VERSION);
+        metadata.put("issueNo", issue.getIssueNo());
+        JSONArray labels = new JSONArray();
+        labels.addAll(splitLabels(issue.getIssueLabels()));
+        metadata.put("labels", labels);
+        metadata.put("createTime", issue.getCreateTime());
+        metadata.put("closeTime", issue.getCloseTime());
+        metadata.put("closedBy", issue.getClosedBy());
+        metadataLog.setLogContent(metadata.toJSONString());
+        metadataLog.setLogTime(issue.getLastUpdateTime());
+        metadataLog.setUserCode(issue.getLastUpdator());
+    }
+
+    private ObjectException metadataError(String taskId, String reason) {
+        return new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+            "Issue 元数据损坏" + (StringUtils.isBlank(taskId) ? "" : "（" + taskId + "）") + "：" + reason);
+    }
+
+    private List<DevelopTaskInfo> paginate(List<DevelopTaskInfo> issues, PageDesc pageDesc) {
+        if (pageDesc == null) {
+            return issues;
+        }
+        pageDesc.setTotalRows(issues.size());
+        int pageSize = pageDesc.getPageSize();
+        if (pageSize <= 0) {
+            return issues;
+        }
+        int pageNo = Math.max(1, pageDesc.getPageNo());
+        int fromIndex = Math.min((pageNo - 1) * pageSize, issues.size());
+        int toIndex = Math.min(fromIndex + pageSize, issues.size());
+        return new ArrayList<>(issues.subList(fromIndex, toIndex));
+    }
+
+    private Long castIssueNo(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        try {
+            return Long.valueOf(String.valueOf(value));
+        } catch (NumberFormatException ex) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 编号格式不正确");
+        }
+    }
+
+    private boolean hasLabel(String rawLabels, String expected) {
+        return splitLabels(rawLabels).stream().anyMatch(label -> label.equalsIgnoreCase(expected));
+    }
+
+    private List<String> splitLabels(String rawLabels) {
+        if (StringUtils.isBlank(rawLabels)) {
+            return new ArrayList<>();
+        }
+        return Arrays.stream(rawLabels.split(","))
+            .map(StringUtils::trimToNull)
+            .filter(value -> value != null)
+            .collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    private Map<String, Object> issueFilter(String topUnit, String applicationId, String taskState) {
+        Map<String, Object> filter = new LinkedHashMap<>();
+        filter.put("topUnit", topUnit);
+        filter.put("applicationId", applicationId);
+        if (taskState != null) {
+            filter.put("taskState", taskState);
+        }
+        return filter;
+    }
+
+    private String normalizeStatsState(String taskState) {
+        if (StringUtils.isBlank(taskState) || "all".equalsIgnoreCase(taskState)) {
+            return null;
+        }
+        if (!StringUtils.equalsAny(taskState, DevelopTaskInfo.ISSUE_STATE_OPEN,
+                DevelopTaskInfo.ISSUE_STATE_CLOSED)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "统计状态只能为 O、C 或 all");
+        }
+        return taskState;
+    }
+
+    private JSONArray normalizeStatsRows(JSONArray rows, String emptyKey) {
+        JSONArray normalized = new JSONArray();
+        if (rows == null) {
+            return normalized;
+        }
+        for (Object value : rows) {
+            JSONObject row = JSONObject.from(value);
+            JSONObject item = new JSONObject();
+            item.put("key", StringUtils.defaultIfBlank(row.getString("statKey"), emptyKey));
+            item.put("value", row.getLongValue("statValue"));
+            normalized.add(item);
+        }
+        return normalized;
+    }
+
+    private JSONArray buildLabelStats(List<DevelopTaskInfo> issues) {
+        Map<String, Long> counts = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (DevelopTaskInfo issue : issues) {
+            Set<String> issueLabels = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+            issueLabels.addAll(splitLabels(issue.getIssueLabels()));
+            for (String label : issueLabels) {
+                counts.merge(label, 1L, Long::sum);
+            }
+        }
+        JSONArray result = new JSONArray();
+        counts.entrySet().stream()
+            .sorted((left, right) -> Long.compare(right.getValue(), left.getValue()))
+            .forEach(entry -> {
+                JSONObject item = new JSONObject();
+                item.put("key", entry.getKey());
+                item.put("value", entry.getValue());
+                result.add(item);
+            });
+        return result;
+    }
+
+    private JSONArray buildTrend(String topUnit, String applicationId, int days) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.set(Calendar.HOUR_OF_DAY, 0);
+        calendar.set(Calendar.MINUTE, 0);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+        calendar.add(Calendar.DAY_OF_MONTH, -(days - 1));
+        Date since = calendar.getTime();
+
+        Map<String, JSONObject> trend = new LinkedHashMap<>();
+        Calendar cursor = (Calendar) calendar.clone();
+        for (int index = 0; index < days; index++) {
+            String date = formatDate(cursor.getTime());
+            JSONObject item = new JSONObject();
+            item.put("date", date);
+            item.put("created", 0L);
+            item.put("closed", 0L);
+            trend.put(date, item);
+            cursor.add(Calendar.DAY_OF_MONTH, 1);
+        }
+
+        for (DevelopTaskInfo issue : loadIssues(issueFilter(topUnit, applicationId, null))) {
+            mergeTrendDate(trend, issue.getCreateTime(), since, "created");
+            mergeTrendDate(trend, issue.getCloseTime(), since, "closed");
+        }
+        return new JSONArray(trend.values());
+    }
+
+    private void mergeTrendDate(Map<String, JSONObject> trend, Date date, Date since, String fieldName) {
+        if (date == null || date.before(since)) {
+            return;
+        }
+        JSONObject item = trend.get(formatDate(date));
+        if (item != null) {
+            item.put(fieldName, item.getLongValue(fieldName) + 1L);
+        }
+    }
+
+    private String formatDate(Date date) {
+        return String.format("%1$tY-%1$tm-%1$td", date);
+    }
+
+    private DevelopTaskInfo requireIssue(String taskId) {
+        if (StringUtils.isBlank(taskId)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 编号不能为空");
+        }
+        DevelopTaskInfo issue = getIssue(taskId);
+        if (issue == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 不存在或已被移除");
+        }
+        return issue;
+    }
+
+    private void touch(DevelopTaskInfo issue, UserInfo currentUser, Date now) {
+        issue.setLastUpdator(currentUser.getUserCode());
+        issue.setLastUpdateTime(now);
+        issue.setUserCode(currentUser.getUserCode());
+    }
+
+    private void validateTitle(String title) {
+        if (StringUtils.isBlank(title)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 标题不能为空");
+        }
+    }
+
+    private String normalizeTaskClass(String taskClass) {
+        if (StringUtils.isBlank(taskClass)) {
+            return DevelopTaskInfo.ISSUE_CLASS_TASK;
+        }
+        if (!Strings.CS.equalsAny(taskClass, DevelopTaskInfo.ISSUE_CLASS_BUG,
+                DevelopTaskInfo.ISSUE_CLASS_FEATURE, DevelopTaskInfo.ISSUE_CLASS_TASK)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 类型只能为 B、F 或 T");
+        }
+        return taskClass;
+    }
+
+    private void normalizeIssueTemplate(DevelopTaskInfo issue) {
+        String templateId = StringUtils.lowerCase(StringUtils.trim(issue.getIssueTemplateId()));
+        if (!StringUtils.equalsAny(templateId,
+                DevelopTaskInfo.ISSUE_TEMPLATE_BUG,
+                DevelopTaskInfo.ISSUE_TEMPLATE_FEATURE,
+                DevelopTaskInfo.ISSUE_TEMPLATE_TASK,
+                DevelopTaskInfo.ISSUE_TEMPLATE_BLANK)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                "Issue 模板只能为 bug、feature、task 或 blank");
+        }
+        issue.setIssueTemplateId(templateId);
+        if (DevelopTaskInfo.ISSUE_TEMPLATE_BLANK.equals(templateId)) {
+            return;
+        }
+
+        String taskClass;
+        String systemLabel;
+        int templateVersion = ISSUE_TEMPLATE_VERSION;
+        String[][] requiredSections;
+        switch (templateId) {
+            case DevelopTaskInfo.ISSUE_TEMPLATE_BUG -> {
+                taskClass = DevelopTaskInfo.ISSUE_CLASS_BUG;
+                systemLabel = "bug";
+                templateVersion = BUG_TEMPLATE_VERSION;
+                requiredSections = new String[][]{
+                    {"问题描述"}, {"复现步骤"}, {"预期结果", "期望结果"}, {"实际结果"}
+                };
+            }
+            case DevelopTaskInfo.ISSUE_TEMPLATE_FEATURE -> {
+                taskClass = DevelopTaskInfo.ISSUE_CLASS_FEATURE;
+                systemLabel = "feature";
+                requiredSections = new String[][]{
+                    {"背景与问题"}, {"目标与价值"}, {"需求说明"}, {"验收标准"}
+                };
+            }
+            case DevelopTaskInfo.ISSUE_TEMPLATE_TASK -> {
+                taskClass = DevelopTaskInfo.ISSUE_CLASS_TASK;
+                systemLabel = "task";
+                requiredSections = new String[][]{
+                    {"任务目标"}, {"工作内容"}, {"交付物"}, {"验收标准"}
+                };
+            }
+            default -> throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "未知 Issue 模板");
+        }
+
+        String content = StringUtils.defaultString(issue.getTaskContent());
+        for (String[] sectionNames : requiredSections) {
+            String sectionContent = findTemplateSection(content, sectionNames);
+            if (!hasMeaningfulTemplateContent(sectionContent)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "Issue 模板必填项不能为空：" + sectionNames[0]);
+            }
+        }
+
+        String contentWithoutMarker = TEMPLATE_MARKER_PATTERN.matcher(content).replaceAll("").trim();
+        issue.setTaskContent("<!-- locode-issue-template:" + templateId + "@" + templateVersion
+            + " -->\n\n" + contentWithoutMarker);
+        issue.setTaskClass(taskClass);
+        List<String> labels = new ArrayList<>();
+        labels.add(systemLabel);
+        if (StringUtils.isNotBlank(issue.getIssueLabels())) {
+            labels.addAll(Arrays.asList(issue.getIssueLabels().split(",")));
+        }
+        issue.setIssueLabels(normalizeLabels(labels));
+    }
+
+    private String findTemplateSection(String content, String[] sectionNames) {
+        String sectionPattern = Arrays.stream(sectionNames)
+            .map(Pattern::quote)
+            .collect(Collectors.joining("|"));
+        Matcher matcher = Pattern.compile(
+            "(?ms)^##\\s*(?:" + sectionPattern + ")\\s*\\R(.*?)(?=^##\\s+|\\z)")
+            .matcher(content);
+        return matcher.find() ? matcher.group(1) : null;
+    }
+
+    private boolean hasMeaningfulTemplateContent(String content) {
+        if (StringUtils.isBlank(content)) {
+            return false;
+        }
+        String normalized = TEMPLATE_COMMENT_PATTERN.matcher(content).replaceAll("");
+        normalized = EMPTY_TEMPLATE_LIST_ITEM_PATTERN.matcher(normalized).replaceAll("");
+        return StringUtils.isNotBlank(normalized);
+    }
+
+    private String normalizePriority(String priority) {
+        if (StringUtils.isBlank(priority)) {
+            return "C";
+        }
+        if (!Strings.CS.equalsAny(priority, "A", "B", "C", "D", "E")) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "优先级只能为 A、B、C、D 或 E");
+        }
+        return priority;
+    }
+
+    private String normalizeLabelsFromText(String labels) {
+        if (StringUtils.isBlank(labels)) {
+            return null;
+        }
+        return normalizeLabels(Arrays.asList(labels.split(",")));
+    }
+
+    private String normalizeLabels(List<String> labels) {
+        if (labels == null || labels.isEmpty()) {
+            return null;
+        }
+        LinkedHashSet<String> normalized = new LinkedHashSet<>();
+        for (String label : labels) {
+            String tag = StringUtils.trimToNull(label);
+            if (tag == null) {
+                continue;
+            }
+            if (tag.indexOf(',') >= 0) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "标签不能包含英文逗号");
+            }
+            if (tag.length() > MAX_LABEL_LENGTH) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "单个标签不能超过 " + MAX_LABEL_LENGTH + " 个字符");
+            }
+            normalized.add(tag);
+        }
+        if (normalized.size() > MAX_LABEL_COUNT) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                "一次最多设置 " + MAX_LABEL_COUNT + " 个标签");
+        }
+        String result = String.join(",", normalized);
+        if (result.length() > MAX_LABELS_LENGTH) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                "标签总长度不能超过 " + MAX_LABELS_LENGTH + " 个字符");
+        }
+        return StringUtils.defaultIfBlank(result, null);
+    }
 }

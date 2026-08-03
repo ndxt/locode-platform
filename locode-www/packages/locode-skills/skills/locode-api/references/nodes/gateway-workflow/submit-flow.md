@@ -1,0 +1,42 @@
+# 提交流程
+
+Source: `packages/schema/contracts/gateway`
+
+- componentType: `Gateway.SubmitFlow`
+- kind: `submit-flow`
+- nodeType: `submit-flow`
+- category: `gateway-workflow`
+- description: 提交流程实例
+
+## Config Props
+
+- `nodeInstId`: string; required; expression; default==; setter=expression - 待提交的流程节点，必填
+- `nodeOptTag`: string; expression; default==; setter=expression - 节点操作标签，非必填，仅用于待办查询
+- `nodeOptDesc`: string; expression; default==; setter=expression - 节点操作描述，非必填, 仅用于待办查询
+- `flowOptTag`: string; expression; default==; setter=expression - 业务标签，用于查询，非必填
+- `flowOptName`: string; expression; default==; setter=expression - 业务名称，用于显示在待办列表中，非必填
+- `unitCode`: string; expression; default==; setter=expression - 业务所属机构、单位，非必填
+- `userCode`: string; required; expression; default==; setter=expression - 创建人员，必填
+- `grantorUser`: string; expression; default==; setter=expression - 授权用户 userCode，非必填
+- `variables`: object; default={}; setter=mapTable, valueKinds=constant|template - 流程变量
+- `globalVariables`: object; default={}; setter=mapTable, valueKinds=constant|template - 流程全局变量
+- `workTeam`: object; default={}; setter=mapTable, valueKinds=constant|template - 办件角色人员
+- `flowOrganize`: object; default={}; setter=mapTable, valueKinds=constant|template - 流程机构角色
+- `optParams`: object; default={}; setter=mapTable, valueKinds=constant|template - 其他操作参数
+- `name`: string; default= - 节点名称，用于生成后台节点 name。
+- `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
+- `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
+- `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+- `retryCount`: number; default=0 - 失败重试次数，0表示不重试，默认0
+- `retryInterval`: number; default=1000 - 首次重试间隔(毫秒)，默认1000
+- `retryBackoff`: number; default=2 - 指数退避系数，重试间隔=retryInterval×系数^次数，默认2
+
+## Ports
+
+### Inputs
+
+- `flowId`: 流程 ID; string
+
+### Outputs
+
+- `result`: 结果; object

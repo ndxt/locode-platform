@@ -109,6 +109,49 @@ describe('database ER view model helpers', () => {
     expect(onPushTable).toHaveBeenCalledWith('USERS');
   });
 
+  it('marks relation-highlighted nodes and columns without mutating display nodes', () => {
+    const displayNodes: DisplayTableNode[] = [
+      {
+        id: 'table-shelf',
+        type: 'table',
+        position: { x: 0, y: 0 },
+        data: {
+          tableName: 'OIL_SHELF',
+          columns: [
+            {
+              name: 'warehouse_id',
+              propertyName: 'warehouseId',
+              displayName: 'warehouseId',
+              type: 'BIGINT',
+              schemaStatus: 'synced',
+              displayStatus: 'synced',
+              compareKind: 'synced',
+            },
+          ],
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+          compareKind: 'synced',
+          statusOrigin: 'both',
+        },
+      },
+    ];
+
+    const interactiveNodes = buildInteractiveTableNodes(displayNodes, {
+      hoveredColumn: null,
+      onHoverColumn: vi.fn(),
+      onEditTable: vi.fn(),
+      onDiffTable: vi.fn(),
+      onPullTable: vi.fn(),
+      onPushTable: vi.fn(),
+      relationHighlightedNodeIds: new Set(['table-shelf']),
+      relationHighlightedColumnNamesByNodeId: new Map([['table-shelf', ['warehouse_id']]]),
+    });
+
+    expect(displayNodes[0]?.data).not.toHaveProperty('isRelationHighlighted');
+    expect(interactiveNodes[0]?.data.isRelationHighlighted).toBe(true);
+    expect(interactiveNodes[0]?.data.relationHighlightedColumnNames).toEqual(['warehouse_id']);
+  });
+
   it('adds edge emphasis flags only to interactive edges', () => {
     const edges: RelationEdge[] = [
       {

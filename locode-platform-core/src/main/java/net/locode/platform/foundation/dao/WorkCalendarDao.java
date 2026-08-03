@@ -3,7 +3,7 @@ package net.locode.platform.foundation.dao;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.support.algorithm.CollectionsOpt;
 import net.locode.platform.foundation.po.WorkCalendar;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.json.JSONObject;
 import org.springframework.stereotype.Repository;
 
@@ -34,7 +34,7 @@ public class WorkCalendarDao extends BaseDaoImpl<WorkCalendar, JSONObject> {
             return workDays.get(0);
         }
         for(WorkCalendar wd : workDays){
-            if(StringUtils.equals(topUnit, wd.getTopUnit())){
+            if(Strings.CS.equals(topUnit, wd.getTopUnit())){
                 return wd;
             }
         }
@@ -48,7 +48,7 @@ public class WorkCalendarDao extends BaseDaoImpl<WorkCalendar, JSONObject> {
 
         Map<String, WorkCalendar> dayMaps = new HashMap<>();
         for(WorkCalendar wd : workDays){
-            if(StringUtils.equals(topUnit, wd.getTopUnit()) || !dayMaps.containsKey(wd.getWorkDay())){
+            if(Strings.CS.equals(topUnit, wd.getTopUnit()) || !dayMaps.containsKey(wd.getWorkDay())){
                 dayMaps.put(wd.getWorkDay(), wd);
             }
         }

@@ -72,6 +72,7 @@ export type AdminHostAction =
   | 'create'
   | 'update'
   | 'delete'
+  | 'deletePreview'
   | 'exactQueryUser'
   | 'changeUserPassword'
   | 'acceptUserApply'
@@ -105,7 +106,9 @@ export type AdminHostAction =
   | 'export'
   | 'preview'
   | 'openIde'
+  | 'openDocuments'
   | 'changeManager'
+  | 'createLocalDatabase'
   | 'listServices'
   | 'listDictionaries'
   | 'listRoleUsers'
@@ -129,9 +132,11 @@ export type AdminHostAction =
   | 'changeEmail'
   | 'changeLoginName'
   | 'changePassword'
+  | 'blankOutAccount'
   | 'loginInfos'
   | 'cancelAutoLogin'
   | 'deleteLoginInfo'
+  | 'canCreateTenant'
   | 'listTenants'
   | 'listAvailableTenants'
   | 'quitTenant'
@@ -340,6 +345,7 @@ export interface AdminHostRuntimeContext {
   topUnit?: string | undefined;
   userCode?: string | undefined;
   tenantRole?: string | undefined;
+  isSystemAdmin?: boolean | undefined;
   authorizationScope?: AdminAuthorizationScope | undefined;
   businessDomain?: AdminBusinessDomain | undefined;
   viewId?: AdminViewId | undefined;
@@ -485,6 +491,7 @@ export interface AdminDictionaryViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
   disableListDelete?: boolean | undefined;
   invokeHostAction?:
     | ((
@@ -654,6 +661,7 @@ export interface AdminDatabaseViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
   selectionMode?: boolean | undefined;
   selectedServiceIds?: string[] | undefined;
   disabledServiceIds?: string[] | undefined;
@@ -665,6 +673,7 @@ export interface AdminDatabaseViewProps {
 export interface AdminApplicationRow {
   applicationId: string;
   appName: string;
+  applicationDesc: string;
   creatorName: string;
   createTime: string;
   projectManager: string;
@@ -674,6 +683,16 @@ export interface AdminApplicationRow {
   logoFileId: string;
   logoPreviewUrl: string;
   raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminApplicationDeletionPreview {
+  applicationId: string;
+  appName: string;
+  topUnit: string;
+  moduleCount: number;
+  pageCount: number;
+  apiCount: number;
+  flowCount: number;
 }
 
 export interface AdminApplicationResourceRow {
@@ -755,11 +774,13 @@ export interface AdminApplicationViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
 }
 
 export interface AdminApplicationFormValues {
   appName: string;
   projectManager: string;
+  createLocalDatabase?: boolean | undefined;
   applicationId?: string | undefined;
   logoFileId?: string | undefined;
 }
@@ -1117,6 +1138,19 @@ export interface AdminPersonalTenantRow {
   topUnit?: string | undefined;
   tenantName?: string | undefined;
   tenantDesc?: string | undefined;
+  remarks?: string | undefined;
+  logoFileId?: string | undefined;
+  ownUser?: string | undefined;
+  ownerName?: string | undefined;
+  appNumberLimit?: number | undefined;
+  appCount?: number | undefined;
+  serviceNumberLimit?: number | undefined;
+  serviceCount?: number | undefined;
+  userNumberLimit?: number | undefined;
+  userCount?: number | undefined;
+  unitNumberLimit?: number | undefined;
+  unitCount?: number | undefined;
+  fileSpaceLimit?: number | undefined;
   applyState?: string | undefined;
   applyRemark?: string | undefined;
   approveRemark?: string | undefined;
@@ -1202,6 +1236,7 @@ export interface AdminValidationRuleViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
   disableListDelete?: boolean | undefined;
   invokeHostAction?:
     | ((
@@ -1304,6 +1339,7 @@ export interface AdminSystemUnitViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
 }
 
 export interface AdminSystemUnitLdapDirectoryRow extends Record<string, unknown> {
@@ -1472,6 +1508,7 @@ export interface AdminSystemUserViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
 }
 
 // ---------- Admin Department Views ----------
@@ -1667,7 +1704,7 @@ export interface AdminPermissionExpressionFilters {
   formulaName: string;
 }
 
-export interface AdminPermissionExpressionDraft extends AdminPermissionExpressionRow {}
+export type AdminPermissionExpressionDraft = AdminPermissionExpressionRow;
 
 export interface AdminPermissionExpressionFormValues {
   formulaCode: string;
@@ -1680,6 +1717,7 @@ export interface AdminPermissionExpressionViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
   disableListDelete?: boolean | undefined;
   invokeHostAction?:
     | ((

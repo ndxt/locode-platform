@@ -7,8 +7,16 @@ import type { ModelOptions, ModelSelection } from './modelOptions.js';
 import { RuntimeControls } from './RuntimeControls.js';
 import { SessionTitleEditor } from './SessionTitleEditor.js';
 import type { ThinkingEffortOption } from '../protocol.js';
+import type {
+  AgentCapabilities,
+  AgentEngineId,
+} from '@local/claude-code-agent-runtime/browser';
+import { AgentEngineSelector } from './AgentEngineSelector.js';
 
 export function ChatHeader({
+  engineId,
+  engineOptions,
+  capabilities,
   hostStatus,
   rawEventCount,
   running,
@@ -25,6 +33,7 @@ export function ChatHeader({
   sessions,
   canManageSessions,
   onModelSelectionChange,
+  onEngineChange,
   onSubagentsEnabledChange,
   onThinkingEnabledChange,
   onThinkingEffortChange,
@@ -36,6 +45,9 @@ export function ChatHeader({
   onShowDebug,
   headerActionSlot,
 }: {
+  engineId: AgentEngineId;
+  engineOptions: import('./chatPanelTypes.js').ChatEngineOption[];
+  capabilities: AgentCapabilities;
   hostStatus: 'loading' | 'ready' | 'error';
   rawEventCount: number;
   running: boolean;
@@ -52,6 +64,7 @@ export function ChatHeader({
   sessions: ChatSessionSummary[];
   canManageSessions: boolean;
   onModelSelectionChange(selection: ModelSelection): void;
+  onEngineChange(engineId: AgentEngineId): void;
   onSubagentsEnabledChange(enabled: boolean): void;
   onThinkingEnabledChange(enabled: boolean): void;
   onThinkingEffortChange(effort: ThinkingEffortOption): void;
@@ -133,6 +146,12 @@ export function ChatHeader({
         </div>
       </div>
       <div className="chat-model-row">
+        <AgentEngineSelector
+          value={engineId}
+          options={engineOptions}
+          disabled={controlsDisabled}
+          onChange={onEngineChange}
+        />
         <ModelSelector
           disabled={controlsDisabled}
           options={modelOptions}
@@ -148,6 +167,8 @@ export function ChatHeader({
           thinkingEnabled={thinkingEnabled}
           thinkingEffort={thinkingEffort}
           contextUsage={contextUsage}
+          showSubagents={capabilities.subagents}
+          showThinking={capabilities.thinking}
           onSubagentsEnabledChange={onSubagentsEnabledChange}
           onThinkingEnabledChange={onThinkingEnabledChange}
           onThinkingEffortChange={onThinkingEffortChange}
@@ -173,6 +194,9 @@ export function ChatHeader({
                   }}
                 >
                   <span className="chat-history-title">{session.title}</span>
+                  <span className={`chat-history-engine chat-history-engine--${session.engineId ?? 'claude'}`}>
+                    {session.engineId === 'pi' ? 'Pi' : 'Claude'}
+                  </span>
                   <span className="chat-history-meta">
                     {formatSessionTimestamp(session.updatedAt)} ·{' '}
                     {t('sessions.messages', { count: session.messageCount })}

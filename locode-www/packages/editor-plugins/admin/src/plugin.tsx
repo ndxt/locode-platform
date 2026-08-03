@@ -9,7 +9,11 @@ import {
   ADMIN_NAVIGATION_GROUPS,
   findAdminNavigationItem,
 } from './admin-navigation';
-import { canAccessAdminView, getAdminViewPermissionDenialReason } from './admin-permissions';
+import {
+  canAccessAdminView,
+  getAdminViewPermissionDenialReason,
+  getVisibleAdminNavigationGroups,
+} from './admin-permissions';
 import type { AdminViewId, CreateAdminPluginOptions } from './types';
 import './styles/admin.css';
 import './styles/admin-block.css';
@@ -48,6 +52,11 @@ function createAdminWorkbenchViewContribution(
 
 export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
   const runtimeContext = options.runtimeContext ?? {};
+  const visibleNavigationGroups = getVisibleAdminNavigationGroups(
+    ADMIN_NAVIGATION_GROUPS,
+    runtimeContext.topUnit,
+    runtimeContext.tenantRole,
+  );
   const hostAdapterRegistry = createAdminHostAdapterRegistry({
     runtimeContext,
     adapters: options.hostAdapters ?? [],
@@ -104,7 +113,7 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
             label: '我的应用',
           },
         },
-        ...ADMIN_NAVIGATION_GROUPS.map((group, index) => ({
+        ...visibleNavigationGroups.map((group, index) => ({
           id: `admin.group.${group.id}`,
           modeId: 'admin',
           order: getAdminGroupActivityOrder(group.id, index),

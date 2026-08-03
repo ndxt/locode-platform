@@ -51,7 +51,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 
 - Generated files should be grouped under business capability folders. Root technical-layer folders such as `api/`, `pages/`, `flow/`, `menu/`, or `db/` are invalid unless the user explicitly requested that layout.
 - A generated page and the APIs, metadata, or flow documents that belong to the same capability should be in the same business folder.
-- In live backend mode, application menus should be synced through `mcp__locode_menu__get_sync_context` and `mcp__locode_menu__sync_generated_menus`. In offline mode, the application menu should be a single root `菜单.menu.json` document. Per-business menu files are invalid unless the user explicitly requested them.
+- In live backend mode, application menus should be synced through `menu_list` and `menu_validate`, `menu_stage`, and confirmed `menu_commit`. In offline mode, the application menu should be a single root `菜单.menu.json` document. Per-business menu files are invalid unless the user explicitly requested them.
 - Do not generate metadata, pages, or APIs for built-in employees/personnel/users, organizations/units, roles, permissions, approval metadata, or approval APIs.
 - Do not generate menu entries for built-in employees/personnel/users, organizations/units, roles, or permissions.
 - Create DB metadata by default for custom stored business data. For menus, sync backend ModuleInfo by default in live backend mode; create one root menu document only in offline mode unless the user explicitly rejects menus.

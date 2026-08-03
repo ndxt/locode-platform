@@ -261,8 +261,8 @@ export function LocodeVerifyCodeSuffix({
       if (error?.errorFields) {
         return;
       }
-      message.error(error instanceof Error && error.message ? error.message : '发送失败');
-      verifyForm.resetFields(['captchaCode']);
+      const errorMessage = error instanceof Error && error.message ? error.message : '发送失败';
+      verifyForm.setFields([{ name: 'captchaCode', value: '', errors: [errorMessage] }]);
       await refreshVerifyCaptcha();
     } finally {
       setVerifySubmitting(false);

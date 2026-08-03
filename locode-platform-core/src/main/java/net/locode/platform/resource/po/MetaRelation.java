@@ -15,7 +15,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.util.Date;
 import java.util.HashMap;
@@ -100,7 +100,7 @@ public class MetaRelation implements TableReference {
     public boolean containColumn(String sCol) {
         if(relationDetail==null) return false;
         for (Object childCol : relationDetail.values() ) {
-            if(StringUtils.equals(sCol, StringBaseOpt.castObjectToString(childCol)))
+            if(Strings.CS.equals(sCol, StringBaseOpt.castObjectToString(childCol)))
                 return true;
         }
         return false;

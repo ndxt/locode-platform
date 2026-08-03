@@ -2,7 +2,11 @@ import { useCallback, useMemo } from 'react';
 import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import { getAdminPageModule } from '../admin-page-modules';
 import { findAdminNavigationGroupByViewId, findAdminNavigationItem } from '../admin-navigation';
-import { canAccessAdminView, getAdminViewPermissionDenialReason } from '../admin-permissions';
+import {
+  canAccessAdminView,
+  getAdminViewPermissionDenialReason,
+  getVisibleAdminNavigationGroups,
+} from '../admin-permissions';
 import type { AdminHostRuntimeContext, AdminViewId, AdminWorkbenchViewProps } from '../types';
 import { AdminApplicationView } from './AdminApplicationView';
 import { AdminApkView } from './AdminApkView';
@@ -39,12 +43,11 @@ export function AdminWorkbenchView({
     if (!activeGroup) {
       return undefined;
     }
-    return {
-      ...activeGroup,
-      items: activeGroup.items.filter((item) =>
-        canAccessAdminView(item.id, runtimeContext?.topUnit, runtimeContext?.tenantRole),
-      ),
-    };
+    return getVisibleAdminNavigationGroups(
+      [activeGroup],
+      runtimeContext?.topUnit,
+      runtimeContext?.tenantRole,
+    )[0];
   }, [activeGroup, runtimeContext?.tenantRole, runtimeContext?.topUnit]);
   const currentViewDeniedReason = useMemo(() => {
     if (!pageModule || canAccessCurrentView) {
@@ -88,6 +91,7 @@ export function AdminWorkbenchView({
       viewId,
       pageModule,
       pluginContext,
+      runtimeContext,
     };
 
     if (viewId === 'admin.myApplications') {

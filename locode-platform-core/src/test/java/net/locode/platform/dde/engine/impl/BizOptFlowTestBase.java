@@ -49,7 +49,7 @@ public abstract class BizOptFlowTestBase {
      */
     private MessageSource createMessageSource() {
         ResourceBundleMessageSource source = new ResourceBundleMessageSource();
-        source.setBasename("i18n/messages");
+        source.setBasename("i18n/dde");
         source.setDefaultEncoding("UTF-8");
         return source;
     }

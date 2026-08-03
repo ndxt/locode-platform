@@ -28,7 +28,7 @@ public class RoleRelegateDao extends BaseDaoImpl<RoleRelegate, String> {
         filterField.put("(date)relegateTime", "relegateTime < :relegateTime");
         filterField.put("(date)expireTime", "expireTime > :expireTime");
         filterField.put("grantDesc", CodeBook.LIKE_HQL_ID);
-        filterField.put(CodeBook.SELF_ORDER_BY, "recordDate desc");
+        filterField.put(CodeBook.SELF_ORDER_BY, "lastUpdateTime desc");
         return filterField;
     }
 
@@ -41,19 +41,20 @@ public class RoleRelegateDao extends BaseDaoImpl<RoleRelegate, String> {
     }
 
     public JSONArray listRelegateListByUser(Map<String, Object> filterMap, PageDesc pageDesc) {
-        String querySql = "select a.RELEGATE_NO, a.GRANTOR, a.GRANTEE, a.IS_VALID, a.RELEGATE_TIME," +
+        String querySql = "select a.RELEGATE_ID, a.GRANTOR, a.GRANTEE, a.RELEGATE_STATUS, a.RELEGATE_TIME," +
             " a.EXPIRE_TIME, a.UNIT_CODE, a.ROLE_TYPE, a.ROLE_CODE, a.GRANT_DESC," +
-            " a.RECORDER, a.RECORD_DATE, a.MODULE_ID, b.OPT_NAME, a.TOP_UNIT " +
+            " a.LAST_UPDATOR, a.LAST_UPDATE_TIME, a.MODULE_ID, b.MODULE_NAME, a.TOP_UNIT " +
                 //f_opt_info --> F_MODULE_INFO
             "from f_role_relegate a left join F_MODULE_INFO b on a.MODULE_ID = b.MODULE_ID " +
-            " where (a.EXPIRE_TIME is null or a.EXPIRE_TIME> :today) " +
+            " where a.RELEGATE_STATUS = 'T' " +
+            " and (a.EXPIRE_TIME is null or a.EXPIRE_TIME> :today) " +
             " [:grantor | and a.GRANTOR= :grantor ] " +
             " [:grantee | and a.GRANTEE= :grantee ] " +
             " [:roleType | and a.ROLE_TYPE= :roleType ] " +
             " [:roleCode | and a.ROLE_CODE= :roleCode ] " +
             " [:topUnit | and a.TOP_UNIT= :topUnit ] " +
             " [:moduleId | and a.MODULE_ID= :moduleId ] " +
-            " ORDER BY a.GRANTEE, a.RELEGATE_TIME, a.EXPIRE_TIME, a.RECORD_DATE DESC ";
+            " ORDER BY a.GRANTEE, a.RELEGATE_TIME, a.EXPIRE_TIME, a.LAST_UPDATE_TIME DESC ";
 
         QueryAndNamedParams qap = QueryUtils.translateQuery( querySql, filterMap);
         qap.addParam("today", DatetimeOpt.currentUtilDate());
@@ -61,26 +62,26 @@ public class RoleRelegateDao extends BaseDaoImpl<RoleRelegate, String> {
             qap.getParams(), pageDesc);
     }
 
-    public List<RoleRelegate> listGranteeListByRank(String grantor, String unitCode, String userRank) {
-        return this.listObjectsByFilter(" where GRANTOR = ?  and (UNIT_CODE is null or UNIT_CODE = ?)" +
-                "and (ROLE_CODE is null or ROLE_CODE = ?)  " +
+    public List<RoleRelegate> listGranteeListByRank(String topUnit, String grantor, String unitCode, String userRank) {
+        return this.listObjectsByFilter(" where TOP_UNIT = ? and GRANTOR = ?  and (UNIT_CODE is null or UNIT_CODE = ?)" +
+                "and (ROLE_CODE is null or ROLE_CODE = ?) and RELEGATE_STATUS = 'T' " +
                 "and RELEGATE_TIME < ? and( EXPIRE_TIME is null or EXPIRE_TIME> ?)",
-            new Object[]{grantor, unitCode, userRank, DatetimeOpt.currentUtilDate(), DatetimeOpt.currentUtilDate() });
+            new Object[]{topUnit, grantor, unitCode, userRank, DatetimeOpt.currentUtilDate(), DatetimeOpt.currentUtilDate() });
     }
 
-    public int checkGrantee(String grantor, String grantee, String unitCode, String userRank) {
+    public int checkGrantee(String topUnit, String grantor, String grantee, String unitCode, String userRank) {
         return NumberBaseOpt.castObjectToInteger( DatabaseOptUtils.getScalarObjectQuery (
             this,"select count(*) as granted from f_role_relegate where " +
-                "GRANTOR = ? and GRANTEE = ? and (UNIT_CODE is null or UNIT_CODE = ?)" +
-                "and (ROLE_CODE is null or ROLE_CODE = ?)  " +
+                "TOP_UNIT = ? and GRANTOR = ? and GRANTEE = ? and (UNIT_CODE is null or UNIT_CODE = ?)" +
+                "and (ROLE_CODE is null or ROLE_CODE = ?) and RELEGATE_STATUS = 'T' " +
                 "and RELEGATE_TIME < ? and( EXPIRE_TIME is null or EXPIRE_TIME> ?)",
-            new Object[]{grantor, grantee, unitCode, userRank, DatetimeOpt.currentUtilDate(), DatetimeOpt.currentUtilDate()}), 0);
+            new Object[]{topUnit, grantor, grantee, unitCode, userRank, DatetimeOpt.currentUtilDate(), DatetimeOpt.currentUtilDate()}), 0);
     }
 
-    public void deleteOptRelegate(String grantor, String grantee) {
+    public void deleteOptRelegate(String topUnit, String grantor, String grantee) {
         DatabaseOptUtils.doExecuteSql(this,
-            "delete from f_role_relegate where GRANTOR = ? and GRANTEE = ? " +
+            "delete from f_role_relegate where TOP_UNIT = ? and GRANTOR = ? and GRANTEE = ? " +
                 " and( EXPIRE_TIME is null or EXPIRE_TIME> ?)",
-            new Object[]{grantor, grantee, DatetimeOpt.currentUtilDate()});
+            new Object[]{topUnit, grantor, grantee, DatetimeOpt.currentUtilDate()});
     }
 }

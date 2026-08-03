@@ -22,6 +22,7 @@ import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.service.TableStructManager;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
@@ -91,7 +92,7 @@ public class TableStructManagerImpl implements TableStructManager {
                 return;
             }
         }
-        if(!StringUtils.equals(dbStruct.getTableId(), tableStruct.getTableId())){
+        if(!Strings.CS.equals(dbStruct.getTableId(), tableStruct.getTableId())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.702.table_already_exists", tableStruct.getTableName()));
         }
@@ -100,7 +101,7 @@ public class TableStructManagerImpl implements TableStructManager {
         }else {
             DataService databaseInfo = metaDataCache.getDataService(tableStruct.getServiceId());
             MetaTable dbTable =  metaDataCache.getTableInfo(dbStruct.getTableId());
-            if(tableStruct.getServiceId() !=null && !StringUtils.equals(dbTable.getServiceId(), dbStruct.getServiceId())){
+            if(tableStruct.getServiceId() !=null && !Strings.CS.equals(dbTable.getServiceId(), dbStruct.getServiceId())){
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                         I18nSupport.getMessage("error.702.table_cannot_change_database", tableStruct.getTableName()));
             }
@@ -144,7 +145,7 @@ public class TableStructManagerImpl implements TableStructManager {
     private MetaColumn findTableColumn(List<MetaColumn> columns, String columnName){
         for(MetaColumn column : columns){
             //字段名忽略大小写
-            if(StringUtils.equalsAnyIgnoreCase(columnName, column.getColumnName())){
+            if(Strings.CI.equalsAny(columnName, column.getColumnName())){
                 return column;
             }
         }
@@ -393,7 +394,7 @@ public class TableStructManagerImpl implements TableStructManager {
     }
 
     private static boolean isDefaultValueChanged(TableField oldColumn, TableField newColumn) {
-        return !StringUtils.equals(
+        return !Strings.CS.equals(
                 StringUtils.trimToEmpty(oldColumn.getDefaultValue()),
                 StringUtils.trimToEmpty(newColumn.getDefaultValue()));
     }
@@ -403,7 +404,7 @@ public class TableStructManagerImpl implements TableStructManager {
             return sql;
         }
         Matcher matcher = COMMENT_BEFORE_DEFAULT_PATTERN.matcher(sql);
-        StringBuffer buffer = new StringBuffer();
+        StringBuilder buffer = new StringBuilder();
         while (matcher.find()) {
             matcher.appendReplacement(buffer, Matcher.quoteReplacement(" " + matcher.group(2).trim() + matcher.group(1)));
         }

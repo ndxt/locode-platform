@@ -239,7 +239,7 @@ oldValue       // 更新前旧值
 | OptScopeController | updateScope | 注解 | update | 修改数据权限范围 |
 | OptScopeController | deleteScope | 注解 | delete | 删除数据权限范围 |
 | RunApiController | runApi | 不记录 | - | DDE已有独立的CallApiLog |
-| DebugApiController | * | 不记录 | - | 调试操作不记录 |
+| RunDraftController | * | 不记录 | - | 草稿执行操作不记录 |
 
 ### 3.6 workflow 模块（工作流）- 已有较好覆盖
 

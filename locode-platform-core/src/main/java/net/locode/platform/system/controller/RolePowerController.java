@@ -28,6 +28,7 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.service.RolePowerManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -151,7 +152,7 @@ public class RolePowerController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                     I18nSupport.getMessage("error.604.role_not_found"));
         }
-        if(StringUtils.equalsAny(rolePower.getRoleCode(), ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
+        if(Strings.CS.equalsAny(rolePower.getRoleCode(), ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
             if(StringUtils.isBlank(topUnit)){
                 throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
                         I18nSupport.getMessage("error.611.builtin_role_topunit_required"));
@@ -174,7 +175,7 @@ public class RolePowerController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                     I18nSupport.getMessage("error.604.role_not_found"));
         }
-        if(StringUtils.equalsAny(roleCode, ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
+        if(Strings.CS.equalsAny(roleCode, ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
             if(StringUtils.isBlank(topUnit)){
                 throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
                         I18nSupport.getMessage("error.611.builtin_role_topunit_required"));
@@ -199,7 +200,7 @@ public class RolePowerController extends BaseController {
     public List<RolePower> listRolePowersByRole(@PathVariable String roleCode, String topUnit, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
-        if(StringUtils.equalsAny(roleCode, ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
+        if(Strings.CS.equalsAny(roleCode, ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
             if(StringUtils.isBlank(topUnit)){
                 throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
                         I18nSupport.getMessage("error.611.builtin_role_topunit_required"));

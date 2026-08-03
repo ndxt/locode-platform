@@ -2,11 +2,27 @@ import type { BackendDatabaseType } from '../types';
 
 export interface DatabaseBrandMeta {
   label: string;
-  abbr: string;
+  icon: DatabaseBrandIconKind;
   background: string;
   color: string;
   borderColor: string;
 }
+
+export type DatabaseBrandIconKind =
+  | 'access'
+  | 'clickhouse'
+  | 'database'
+  | 'db2'
+  | 'dm'
+  | 'gbase'
+  | 'h2'
+  | 'kingbase'
+  | 'mysql'
+  | 'oracle'
+  | 'postgresql'
+  | 'shentong'
+  | 'sqlite'
+  | 'sqlserver';
 
 export interface DatabaseBrandResolutionInput {
   serviceUrl?: string | undefined;
@@ -16,79 +32,100 @@ export interface DatabaseBrandResolutionInput {
 const DATABASE_BRAND_META: Record<string, DatabaseBrandMeta> = {
   mysql: {
     label: 'MySQL',
-    abbr: 'MY',
+    icon: 'mysql',
     background: '#e7f3f7',
     color: '#00758f',
     borderColor: '#b5dbe4',
   },
   postgresql: {
     label: 'PostgreSQL',
-    abbr: 'PG',
+    icon: 'postgresql',
     background: '#edf3f8',
     color: '#336791',
     borderColor: '#c2d2e3',
   },
   oracle: {
     label: 'Oracle',
-    abbr: 'OR',
+    icon: 'oracle',
     background: '#fdeceb',
     color: '#f80000',
     borderColor: '#f7c0bd',
   },
   sqlserver: {
     label: 'SQL Server',
-    abbr: 'MS',
+    icon: 'sqlserver',
     background: '#fdeceb',
     color: '#cc2927',
     borderColor: '#f3c2c1',
   },
   clickhouse: {
     label: 'ClickHouse',
-    abbr: 'CH',
+    icon: 'clickhouse',
     background: '#fff5d8',
     color: '#b7791f',
     borderColor: '#f3df9f',
   },
   dm: {
     label: '达梦 DM',
-    abbr: 'DM',
+    icon: 'dm',
     background: '#fdecee',
     color: '#c81e3a',
     borderColor: '#f3c1cb',
   },
   kingbase: {
     label: 'Kingbase',
-    abbr: 'KB',
+    icon: 'kingbase',
     background: '#edf2ff',
     color: '#4f46e5',
     borderColor: '#c8d0ff',
   },
   sqlite: {
     label: 'SQLite',
-    abbr: 'SQ',
+    icon: 'sqlite',
     background: '#ebf6fc',
     color: '#0f80cc',
     borderColor: '#bfddf2',
   },
   h2: {
     label: 'H2',
-    abbr: 'H2',
+    icon: 'h2',
     background: '#e9f9f1',
     color: '#0f9d58',
     borderColor: '#bde9cf',
   },
   shentong: {
     label: '神通数据库',
-    abbr: 'ST',
+    icon: 'shentong',
     background: '#ecfeff',
     color: '#0891b2',
     borderColor: '#b7eef5',
+  },
+  db2: {
+    label: 'IBM Db2',
+    icon: 'db2',
+    background: '#eaf2ff',
+    color: '#0f62fe',
+    borderColor: '#bfd7ff',
+  },
+  access: {
+    label: 'Access',
+    icon: 'access',
+    background: '#fbecef',
+    color: '#a4373a',
+    borderColor: '#efc1c8',
+  },
+  gbase: {
+    label: 'GBase',
+    icon: 'gbase',
+    background: '#eefaf3',
+    color: '#16834f',
+    borderColor: '#bee8cf',
   },
 };
 
 export const DEFAULT_DATABASE_BRAND_META: DatabaseBrandMeta = {
   label: '数据库',
-  abbr: 'DB',
+  icon: 'database',
   background: '#f1f5f9',
   color: '#475569',
   borderColor: '#cbd5e1',
@@ -187,9 +224,7 @@ export function formatBackendDatabaseTypeLabel(dbtype: BackendDatabaseType | und
   }
 }
 
-export function getDatabaseBrandMeta(
-  dbtype: BackendDatabaseType | undefined,
-): DatabaseBrandMeta {
+export function getDatabaseBrandMeta(dbtype: BackendDatabaseType | undefined): DatabaseBrandMeta {
   const normalized = normalizeBackendDatabaseType(dbtype);
   return normalized
     ? (DATABASE_BRAND_META[normalized] ?? DEFAULT_DATABASE_BRAND_META)

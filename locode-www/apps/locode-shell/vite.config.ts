@@ -9,6 +9,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/locode/shell/' : '/',
   server: {
+    // Allow the dev server to be opened through the host machine's LAN IP.
+    // Override with VITE_DEV_HOST when a narrower bind address is preferred.
+    host: process.env.VITE_DEV_HOST ?? '0.0.0.0',
     proxy: {
       '/apis/locode': {
         target: 'https://cloud.centit.com/locode/v2',
@@ -53,6 +56,10 @@ export default defineConfig(({ command }) => ({
       '@shenbi/editor-plugin-app-settings': path.resolve(
         __dirname,
         '../../packages/editor-plugins/app-settings/src/index.ts',
+      ),
+      '@shenbi/editor-plugin-documents': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/documents/src/index.ts',
       ),
       '@shenbi/editor-plugin-workflow': path.resolve(
         __dirname,
@@ -104,6 +111,10 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../packages/editor-ui/src/context-schema-editor.tsx',
       ),
+      '@shenbi/editor-ui/canvas-preview': path.resolve(
+        __dirname,
+        '../../packages/editor-ui/src/canvas-preview.ts',
+      ),
       '@shenbi/editor-ui': path.resolve(__dirname, '../../packages/editor-ui/src/index.ts'),
       '@shenbi/editor-plugin-gateway': path.resolve(
         __dirname,
@@ -149,6 +160,14 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../vendor/claude-lib/packages/web/src/index.ts',
       ),
+      '@locode2/skills': path.resolve(
+        __dirname,
+        '../../packages/locode-skills/src/browser.mjs',
+      ),
+      '@local/claude-code-agent-locode-mcp/browser': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-mcp/src/browser.ts',
+      ),
       '@local/claude-code-agent-locode-mcp/runtime-tools': path.resolve(
         __dirname,
         '../../vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts',
@@ -161,6 +180,12 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../vendor/claude-lib/packages/locode-bridge/src/index.ts',
       ),
+      '@shenbi/editor-plugin-agent': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/agent/src/index.ts',
+      ),
+      '@shenbi/agent-runtime': path.resolve(__dirname, '../../packages/agent-runtime/src/index.ts'),
+      '@shenbi/agent-pi': path.resolve(__dirname, '../../packages/agent-pi/src/index.ts'),
     },
   },
 }));

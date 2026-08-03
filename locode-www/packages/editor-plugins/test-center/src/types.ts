@@ -1,4 +1,8 @@
-import type { PageSchema } from '@shenbi/schema';
+import type {
+  GatewayApiStaticCheckCategory,
+  PageSchema,
+  PageStaticCheckCategory,
+} from '@shenbi/schema';
 
 export type TestTargetFileType = 'page' | 'mobile' | 'api';
 export type TestCaseSource = 'manual' | 'preset' | 'ai';
@@ -66,6 +70,21 @@ export interface ApiSandboxDataset {
   mockResponse?: unknown | undefined;
 }
 
+export interface ApiTestStep {
+  id?: string | undefined;
+  name?: string | undefined;
+  fileId?: string | undefined;
+  method?: ApiHttpMethod | undefined;
+  path?: string | undefined;
+  query?: Record<string, unknown> | undefined;
+  params?: Record<string, unknown> | undefined;
+  headers?: Record<string, unknown> | undefined;
+  body?: unknown | undefined;
+  requestSchema?: ApiRequestSchema | undefined;
+  assertions?: TestAssertion[] | undefined;
+  capture?: Record<string, string> | undefined;
+}
+
 export interface ApiTestCaseContent {
   kind: 'api';
   executionMode?: ApiExecutionMode | undefined;
@@ -79,6 +98,20 @@ export interface ApiTestCaseContent {
   expected?: ApiExpectedResponse | undefined;
   assertions?: TestAssertion[] | undefined;
   sandbox?: ApiSandboxDataset | undefined;
+  steps?: ApiTestStep[] | undefined;
+  cleanupSteps?: ApiTestStep[] | undefined;
+}
+
+export interface ApiStaticTestCaseContent {
+  kind: 'api-static';
+  validatorVersion?: 1 | undefined;
+  checks?: GatewayApiStaticCheckCategory[] | undefined;
+}
+
+export interface PageStaticTestCaseContent {
+  kind: 'page-static';
+  validatorVersion?: 1 | undefined;
+  checks?: PageStaticCheckCategory[] | undefined;
 }
 
 export type PageStepType =
@@ -86,13 +119,17 @@ export type PageStepType =
   | 'fill'
   | 'select'
   | 'check'
+  | 'submitForm'
+  | 'confirmPopconfirm'
   | 'waitFor'
   | 'assertVisible'
   | 'assertText'
   | 'assertRequest'
+  | 'assertGatewayPayload'
   | 'assertState'
   | 'assertModalOpen'
   | 'assertDrawerOpen'
+  | 'assertDialogClosed'
   | 'assertFormError'
   | 'assertTablePage'
   | 'assertTableSort';
@@ -132,7 +169,11 @@ export interface PageTestCaseContent {
   schemaSnapshot?: PageSchema | undefined;
 }
 
-export type TestCaseContent = ApiTestCaseContent | PageTestCaseContent;
+export type TestCaseContent =
+  | ApiTestCaseContent
+  | ApiStaticTestCaseContent
+  | PageTestCaseContent
+  | PageStaticTestCaseContent;
 
 export interface TestRunLogEntry {
   level: 'info' | 'warning' | 'error';
@@ -224,6 +265,18 @@ export function isApiTestCaseContent(content: TestCaseContent): content is ApiTe
   return content.kind === 'api';
 }
 
+export function isApiStaticTestCaseContent(
+  content: TestCaseContent,
+): content is ApiStaticTestCaseContent {
+  return content.kind === 'api-static';
+}
+
 export function isPageTestCaseContent(content: TestCaseContent): content is PageTestCaseContent {
   return content.kind === 'page';
+}
+
+export function isPageStaticTestCaseContent(
+  content: TestCaseContent,
+): content is PageStaticTestCaseContent {
+  return content.kind === 'page-static';
 }

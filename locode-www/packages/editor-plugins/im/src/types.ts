@@ -83,6 +83,14 @@ export type BackendRequest = <T>(
   options?: { method?: string; query?: Record<string, unknown>; body?: unknown },
 ) => Promise<T>;
 
+export interface UploadedFile {
+  fileId?: string | undefined;
+  fileName?: string | undefined;
+  fileUrl?: string | undefined;
+  previewUrl?: string | undefined;
+  url?: string | undefined;
+}
+
 export interface PageQuery {
   pageSize?: number | undefined;
   currentPage?: number | undefined;
@@ -134,6 +142,7 @@ export interface ConnectionProviderProps {
   currentUserCode?: string | undefined;
   endpoint?: string | undefined;
   tokenProvider?: (() => string | undefined) | undefined;
+  onIncomingMessage?: ((message: Message) => void) | undefined;
 }
 
 export interface CreateImPluginContext {
@@ -148,6 +157,7 @@ export interface MembersModalProps {
   pluginContext: PluginContext;
   applicationId?: string | undefined;
   projectName?: string | undefined;
+  focusTarget?: ChatTarget | undefined;
 }
 
 export interface PanelProps {
@@ -156,6 +166,65 @@ export interface PanelProps {
   currentUserCode?: string | undefined;
   projectName?: string | undefined;
   members: Member[];
+  groups: Group[];
+  groupsLoaded?: boolean | undefined;
   activeTarget?: ChatTarget | undefined;
-  onOpenGroupChat?: (() => void) | undefined;
+  skipAutoLoadGroupId?: string | undefined;
+  onGroupMemberSelect?: ((member: Member) => void) | undefined;
+  onGroupMemberRemove?: ((groupId: string, userCode: string) => Promise<void>) | undefined;
+  onGroupUpdated?: ((group: Group) => void) | undefined;
+}
+
+export interface UploadButtonProps {
+  disabled?: boolean | undefined;
+  onFilesSelected: (files: File[]) => void;
+  title?: string | undefined;
+}
+
+export interface LoadMessagesOptions {
+  silent?: boolean;
+  markRead?: boolean;
+}
+
+export interface ImFilePayload {
+  url?: string | undefined;
+  name?: string | undefined;
+  fileId?: string | undefined;
+  size?: number | undefined;
+  mime?: string | undefined;
+}
+
+export type GroupKindCode = 'W' | 'U' | 'G';
+
+export type DirectoryView =
+  | 'members'
+  | 'work-groups'
+  | 'organization-groups'
+  | 'group-chats';
+
+export interface AddMemberFormValues {
+  userCodes?: string[] | undefined;
+}
+
+export interface CreateGroupFormValues {
+  groupName?: string | undefined;
+  groupNotice?: string | undefined;
+  userCodes?: string[] | undefined;
+}
+
+export interface PropagationEvent {
+  preventDefault?: () => void;
+  stopPropagation?: () => void;
+}
+
+export interface FloatingDialogProps {
+  open: boolean;
+  title: React.ReactNode;
+  width: number;
+  height: number;
+  top?: number;
+  zIndex?: number;
+  className?: string | undefined;
+  children: React.ReactNode;
+  onClose: () => void;
 }

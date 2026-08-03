@@ -8,8 +8,10 @@ rules needed before routing to specialized skills and small recipes.
 A Locode business set is a group of JSON definition files for custom business capabilities.
 
 - `.db.json`: business metadata tables and table node ids.
-- Menu entries: in live Locode backend mode, sync through `mcp__locode_menu__get_sync_context` and `mcp__locode_menu__sync_generated_menus`; in offline/file-only mode, use one application-level `菜单.menu.json` document for visible navigation entries and permission keys.
+- Menu entries: in live Locode backend mode, sync through `menu_list` and `menu_validate`, `menu_stage`, and confirmed `menu_commit`; in offline/file-only mode, use one application-level `菜单.menu.json` document for visible navigation entries and permission keys.
 - `.page.json`: list, form, detail, todo, or approval handling pages.
+- `.page.tsx`: optional React Page code drafts, only when the user explicitly asks for TSX/code
+  pages or the requested UI is impractical to express as PageSchema JSON.
 - `.api.json`: Gateway APIs called by pages.
 - `.flow.json`: workflow topology, only for explicit approval processes.
 
@@ -24,7 +26,7 @@ Do not create root technical-layer folders such as `api/`, `pages/`, `flow/`, `m
 ## Ids
 
 - DB/page/API/flow document ids, offline single menu document id, and DB table node ids are 12-character lowercase hex ids.
-- Generate ids with `skill_locode_generate_locode_id` and `count`.
+- Generate ids with `id_generate` and `count`.
 - Keep a key-to-id map such as `menu`, `db`, `table`, `list`, `form`, `detail`, `query`, `get`, `save`, and `delete`.
 - For new files, the generated document id is the real workspace/backend `fileId`; write it as the JSON top-level `id` before creating the file.
 - For existing files, preserve the existing real `fileId` / top-level `id` and do not regenerate document ids.
@@ -56,6 +58,9 @@ For menus, do not repeat the shape per business folder. In live backend mode, sy
 For Chinese business output, use these Chinese business-description file names by default. Do not
 default to English slugs such as `user-list.page.json` or `user-query.api.json` just because the
 physical table, route path, or runtime field keys are English.
+
+React Page code drafts use the same Chinese business-description naming with `.page.tsx`, such as
+`报销单.page.tsx`, but they remain opt-in exceptions to the default JSON page flow.
 
 ## Cross-File References
 

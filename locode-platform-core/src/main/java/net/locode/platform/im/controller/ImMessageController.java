@@ -71,7 +71,7 @@ public class ImMessageController extends BaseController {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_not_member_view_message"));
         }
 
-        List<ImMessage> messages = imMessageManager.listGroupMessages(groupId, pageDesc);
+        List<ImMessage> messages = imMessageManager.listGroupMessages(groupId, currentUser, pageDesc);
         return PageQueryResult.createResult(messages, pageDesc);
     }
 

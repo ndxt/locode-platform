@@ -1,0 +1,100 @@
+# Locode PageSchema
+
+Use this reference before writing or reviewing a page JSON document.
+
+## Top-Level Shape
+
+A page document is a JSON object. Common fields:
+
+- `id`: stable 12-character lowercase hex page id used by `Model.props.fileId`; for new files it must also be the real workspace/backend `fileId`.
+- `name`: user-facing page name.
+- `viewport`: editor simulation viewport. Omit only for legacy compatibility; new standard pages must set it. List/table management pages use `{ "mode": "fixed", "width": 1200, "height": 800 }`. Form/detail content pages use `{ "mode": "content", "widthMode": "fill" }`; content mode height is always treated as `auto`.
+- `state`: page-local state fields with `type` and `default`.
+- `params`: runtime default values passed from parent pages, usually through `Model.props.params`.
+- `paramsSchema`: parameter type descriptions; for metadata-backed form/detail pages, use the real
+  primary key param such as `params.userCode` instead of forcing every page to `params.id`.
+- `methods`: named action chains for query, submit, open dialog, and row actions.
+- `watchers`: reactive handlers, often used by detail pages to reload on their primary key param
+  such as `params.userCode`. When present, it must be an array. Each watcher needs `watch` as a
+  non-empty string/string array or `sourcePath`, plus `methodName` or a non-empty `handler` action
+  array.
+- `lifecycle`: page lifecycle actions such as `onMount`.
+- `body`: root component or component array.
+- `dialogs`: Modal/Drawer definitions for nested page composition. When present, this must be an array of SchemaNodes such as `[{ "id": "form-dialog", "component": "Modal", ... }]`, not an object dictionary.
+
+Component nodes use `component` for the registered component name. Do not use `_component`.
+Every component node must include a stable page-local `id`, and every component `id` must be
+unique within the whole page document. This includes nodes nested under `Table.columns[].render`,
+`Table.columns[].editRender`, `dialogs`, `slots`, and prop-node content. Duplicate or missing ids
+can cause editor selection ambiguity and React list key warnings.
+
+## Action Basics
+
+- Use `setState` to update local state.
+- Use `callMethod` to reuse a page method.
+- Use `callGateway` to invoke a Gateway API document.
+- Use `navigate` for visible runtime route changes between application pages.
+- Use `setQuery` to update URL query parameters without changing the current page.
+- Use `openUrl` for external links or non-Locode URLs.
+- Use `modal` and `drawer` actions to open or close dialogs.
+- Use `confirm` before destructive actions.
+- Use `message` for success, warning, and error feedback.
+- Use `tryCatch` when a method has loading state and error handling.
+- Component interaction ActionChains are stored under `node.events`, not under `node.props`.
+- Nested component callbacks use dotted event keys. For example, Table row selection writes
+  `events["rowSelection.onChange"]`, while `props.rowSelection` only keeps data options such as
+  `selectedRowKeys`.
+- Do not generate event-like ActionChain props such as `props.onClick: [...]` or
+  `props.rowSelection.onChange: [...]`. Those are runtime functions in AntD, but Locode page
+  actions must go through the PageSchema `events` map.
+- For application page route jumps, prefer object targets so the runtime can preserve the current
+  application route shell:
+
+```json
+{
+  "type": "navigate",
+  "to": {
+    "pageId": "target8id",
+    "query": {
+      "userCode": "{{ params.record.userCode }}"
+    },
+    "params": {
+      "userCode": "{{ params.record.userCode }}"
+    }
+  }
+}
+```
+
+- `navigate.to.pageId` / `navigate.to.fileId` must be the target page's real 12-character page id.
+  For route-jump CRUD, put the real metadata primary key in both `to.query` and `to.params`;
+  target pages declare the same key in top-level `params` / `paramsSchema` and read
+  `params.<primaryKey>` for detail/edit loading.
+  Use `replace: true` to replace the current history entry, or `{ "type": "navigate", "back": true }`
+  to return to the previous route.
+
+## Component Basics
+
+- `body` should start with a layout component such as `Container`, `Flex`, `Space`, `Row`, or `Col`.
+- The root layout node should include padding so generated pages do not touch the canvas edges. Standard backend templates usually use `24`; compact embedded forms may use `0`; minimal custom pages may use `8`.
+- A blank page can use `{ "component": "Container", "props": { "style": { "padding": 8 } }, "children": [] }` or an array containing that node.
+- Use `Form` and `Form.Item` for editable forms.
+- Use `Table` for list pages and keep row actions in method calls.
+- Use `Descriptions` for detail pages; bind `Descriptions.props.dataSource` to the detail object and set each `Descriptions.Item.props.name` to the field path.
+- Use `Modal` or `Drawer` in `dialogs` for nested workflows.
+- Use `Model` only to embed another page by `props.fileId`; never use `PageEmbed`.
+- In `Tabs`, keep editable content as `Tabs.TabPane` children with `props.key` and `props.label`. The runtime converts panes to Ant Design `items`.
+- For `Card`, use `props.variant: "outlined"` or `"borderless"` instead of deprecated `props.bordered`.
+- For `Space` and `Space.Compact`, use `props.orientation` instead of deprecated `props.direction`.
+
+## Expressions
+
+- Template expressions use `{{ ... }}`.
+- Read page state with `state.<key>`.
+- Read incoming params with `params.<key>`.
+- Read method params with `params.<name>`.
+- Read gateway response inside `onSuccess` with `response`. In applications runtime,
+  `LocodeApiClient` unwraps the backend envelope `{ code, data, message }`, so `response` is the API
+  `data` payload. Standard paged lists read `response.objList` and `response.pageDesc`, not
+  `response.data.objList`.
+- Read gateway errors inside `onError` with `error`.
+- Read dialog payload inside `dialogs` with `dialogPayload`.

@@ -17,18 +17,29 @@ import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.po.UserUnit;
-import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.FlowVariableDao;
+import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.po.*;
-import net.locode.platform.workflow.service.FlowInstManager;
+import net.locode.platform.workflow.service.FlowOrganizeService;
+import net.locode.platform.workflow.service.FlowTeamService;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
+import org.springframework.context.MessageSource;
 
 import java.util.*;
 import java.util.function.Supplier;
 
 public abstract class FlowOptUtils {
     //private static final Logger logger = LoggerFactory.getLogger(FlowOptUtils.class);
+
+    /**
+     * 统一 i18n 消息获取（默认文本 "Message:&lt;code&gt;"），供各 Service 复用，
+     * 消除多个 Impl 各自复制 private getI18nMessage 的重复。
+     */
+    public static String getI18nMessage(MessageSource messageSource, String code, Locale locale, Object... args) {
+        return messageSource.getMessage(code, args, "Message:" + code, locale);
+    }
 
     /**
      * 创建流程实例
@@ -187,7 +198,7 @@ public abstract class FlowOptUtils {
             timeLimitType = trans.getLimitType();
         }
 
-        if(StringUtils.equalsAny(timeLimitType, NodeInfo.TIME_LIMIT_TYPE_FIX, NodeInfo.TIME_LIMIT_TYPE_CYCLE)){
+        if(Strings.CS.equalsAny(timeLimitType, NodeInfo.TIME_LIMIT_TYPE_FIX, NodeInfo.TIME_LIMIT_TYPE_CYCLE)){
             nodeInst.setTimerStatus(FlowWarning.TIMER_STATUS_RUN);
             if (NodeInfo.TIME_LIMIT_TYPE_CYCLE.equals(timeLimitType)) {
                 NodeInstance sameInst = flowInst.findLastSameNodeInst(nodeInst.getNodeId(), nodeInst, nodeInst.getNodeInstId());
@@ -266,7 +277,8 @@ public abstract class FlowOptUtils {
 
     public static FlowVariableTranslate createVariableTranslate(
             NodeInstance nodeInstance, FlowInstanceDao flowInstanceDao, FlowInstance flowInstance,
-            FlowVariableDao flowVariableDao, FlowInstManager flowInstManager,
+            FlowVariableDao flowVariableDao, FlowOrganizeService flowOrganizeService,
+            FlowTeamService flowTeamService,
             FlowOptParamOptions options) {
         assert flowInstance != null;
         FlowVariableTranslate flowVarTrans = new FlowVariableTranslate(nodeInstance, flowInstance);
@@ -325,7 +337,7 @@ public abstract class FlowOptUtils {
 
         Map<String, List<String>> flowOrgs = new HashMap<>(64);
         for(int i = flowInstPath.size()-1; i>=0; i--){
-            Map<String, List<String>> tempOrgs = flowInstManager.viewFlowOrganize(flowInstPath.get(i));
+            Map<String, List<String>> tempOrgs = flowOrganizeService.viewFlowOrganize(flowInstPath.get(i));
             if (tempOrgs != null && !tempOrgs.isEmpty())
                 flowOrgs.putAll(tempOrgs);
         }
@@ -333,7 +345,7 @@ public abstract class FlowOptUtils {
 
         List<FlowWorkTeam> flowTeams =  new ArrayList<>(64);
         for(int i = flowInstPath.size()-1; i>=0; i--){
-            List<FlowWorkTeam> tempTeams = flowInstManager.viewFlowWorkTeam(flowInstPath.get(i));
+            List<FlowWorkTeam> tempTeams = flowTeamService.viewFlowWorkTeam(flowInstPath.get(i));
             if (null!=tempTeams)
                 flowTeams.addAll(tempTeams);
         }

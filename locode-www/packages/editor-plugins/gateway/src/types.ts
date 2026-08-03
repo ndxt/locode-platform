@@ -98,6 +98,10 @@ export type GatewayNodeKind =
   | 'flow-runtime'
   | 'flow-status'
   | 'flow-dispatch'
+  | 'flow-script'
+  | 'flow-query'
+  | 'flow-stats'
+  | 'view-flow'
   // System
   | 'unit-filter'
   | 'user-filter'

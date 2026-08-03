@@ -17,6 +17,8 @@ export function buildInteractiveTableNodes(
     onSyncMetadata?: (tableName: string) => void;
     publishingTableName?: string | null;
     syncingTableName?: string | null;
+    relationHighlightedNodeIds?: ReadonlySet<string>;
+    relationHighlightedColumnNamesByNodeId?: ReadonlyMap<string, readonly string[]>;
   },
 ): InteractiveTableNode[] {
   return displayNodes.map((node) => ({
@@ -25,6 +27,10 @@ export function buildInteractiveTableNodes(
       ...node.data,
       highlightedColumnName:
         options.hoveredColumn?.nodeId === node.id ? options.hoveredColumn.columnName : null,
+      isRelationHighlighted: Boolean(options.relationHighlightedNodeIds?.has(node.id)),
+      relationHighlightedColumnNames: [
+        ...(options.relationHighlightedColumnNamesByNodeId?.get(node.id) ?? []),
+      ],
       onHoverColumn: (columnName: string | null) => {
         options.onHoverColumn(node.id, columnName);
       },

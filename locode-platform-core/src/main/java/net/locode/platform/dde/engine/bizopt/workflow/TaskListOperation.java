@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.workflow;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.dde.engine.BizOperation;
@@ -15,13 +16,17 @@ import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.workflow.dto.UserTask;
-import net.locode.platform.workflow.service.FlowTaskManager;
+import net.locode.platform.workflow.po.FlowInstance;
+import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.service.FlowRuntimeQueryService;
+import net.locode.platform.workflow.service.FlowTaskQueryService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -58,7 +63,10 @@ public class TaskListOperation implements BizOperation {
      * nodeOperators 需要 flowInstId 或 nodeInstId
      */
     @Autowired
-    private FlowTaskManager flowTaskManager;
+    private FlowTaskQueryService flowTaskQueryService;
+
+    @Autowired
+    private FlowRuntimeQueryService flowRuntimeQueryService;
 
     @Autowired
     private MessageSource messageSource;
@@ -74,16 +82,14 @@ public class TaskListOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         Map<String, Object> queryParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "queryParams");
+        if(queryParams==null){
+            queryParams = new HashMap<>();
+        }
         applySortParams(bizOptNode, varTrans, queryParams);
         PageDesc pageDesc = buildPageDesc(varTrans, bizOptNode);
 
-        String topUnit = dataOptContext.fetchTopUnit();
-        if (StringUtils.isBlank(topUnit)) {
-            topUnit = bizModel.fetchTopUnit();
-        }
-        if (StringUtils.isNotBlank(topUnit)) {
-            queryParams.put("topUnit", topUnit);
-        }
+        String topUnit = WorkflowDdeTenantGuard.requireTopUnit(dataOptContext);
+        queryParams.put("topUnit", topUnit);
 
         String taskType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "taskType", null);
         if (StringUtils.isBlank(taskType)) {
@@ -95,31 +101,31 @@ public class TaskListOperation implements BizOperation {
 
         return switch (taskType) {
             case "static" -> handleTaskQuery(bizModel, bizOptNode, topUnit,
-                flowTaskManager.listUserStaticTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
+                flowTaskQueryService.listUserStaticTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
             case "grantor" -> handleTaskQuery(bizModel, bizOptNode, topUnit,
-                flowTaskManager.listUserGrantorTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
+                flowTaskQueryService.listUserGrantorTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
             case "dynamic" -> {
                 ResponseData error = validateUserCode(queryParams, dataOptContext);
                 if (error != null) {
                     yield error;
                 }
                 yield handleTaskQuery(bizModel, bizOptNode, topUnit,
-                    flowTaskManager.listUserDynamicTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
+                    flowTaskQueryService.listUserDynamicTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
             }
             case "staticGrantor" -> handleTaskQuery(bizModel, bizOptNode, topUnit,
-                flowTaskManager.listUserStaticAndGrantorTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
+                flowTaskQueryService.listUserStaticAndGrantorTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
             case "all" -> {
                 ResponseData error = validateUserCode(queryParams, dataOptContext);
                 if (error != null) {
                     yield error;
                 }
                 yield handleTaskQuery(bizModel, bizOptNode, topUnit,
-                    flowTaskManager.listUserAllTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
+                    flowTaskQueryService.listUserAllTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
             }
             case "nodeOperators" -> handleNodeOperators(bizModel, bizOptNode, topUnit,
                 queryParams, pageDesc, isReturnPageInfo, dataOptContext);
             case "unit" -> handleTaskQuery(bizModel, bizOptNode, topUnit,
-                flowTaskManager.listUnitTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
+                    flowTaskQueryService.listUnitTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
             default -> ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("dde.614.parameter_not_correct", new Object[]{"taskType"},
                     dataOptContext.getLocale()));
@@ -137,9 +143,27 @@ public class TaskListOperation implements BizOperation {
                     dataOptContext.getLocale()));
         }
 
+        if (StringUtils.isNotBlank(nodeInstId)) {
+            NodeInstance nodeInstance = flowRuntimeQueryService.getNodeInstById(nodeInstId);
+            FlowInstance flowInstance = nodeInstance == null ? null
+                : flowRuntimeQueryService.getFlowInstById(nodeInstance.getFlowInstId());
+            if (nodeInstance == null || flowInstance == null) {
+                return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
+            }
+            WorkflowDdeTenantGuard.assertNode(dataOptContext, flowInstance, nodeInstance);
+        } else {
+            FlowInstance flowInstance = flowRuntimeQueryService.getFlowInstById(flowInstId);
+            if (flowInstance == null) {
+                return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
+            }
+            WorkflowDdeTenantGuard.assertFlow(dataOptContext, flowInstance);
+        }
+
         List<UserTask> tasks = StringUtils.isNotBlank(nodeInstId)
-            ? flowTaskManager.listNodeOperators(nodeInstId)
-            : flowTaskManager.listFlowActiveNodeOperators(flowInstId);
+            ? flowTaskQueryService.listNodeOperators(nodeInstId)
+            : flowTaskQueryService.listFlowActiveNodeOperators(flowInstId);
         return handleTaskQuery(bizModel, bizOptNode, topUnit, tasks, pageDesc, isReturnPageInfo);
     }
 
@@ -177,6 +201,9 @@ public class TaskListOperation implements BizOperation {
         PageDesc pageDesc = new PageDesc();
         Number pageNo = OptNodeParamUtil.getNumberParam(bizOptNode, varTrans, "pageNo", 1);
         Number pageSize = OptNodeParamUtil.getNumberParam(bizOptNode, varTrans, "pageSize", 20);
+        if (pageNo.intValue() < 1 || pageSize.intValue() < 1 || pageSize.intValue() > 1000) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "pageNo/pageSize 参数不合法");
+        }
         pageDesc.setPageNo(pageNo.intValue());
         pageDesc.setPageSize(pageSize.intValue());
         return pageDesc;

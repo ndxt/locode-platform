@@ -11,6 +11,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { canPublishTable, canSyncMetadata, getPublishActionLabel } from '../compare-kind';
+import { isColumnRelationHighlighted } from '../relation-highlight';
 import type { DisplayColumn, InteractiveTableNode } from '../types';
 import '../styles/er.css';
 
@@ -148,6 +149,19 @@ function areColumnsEqual(previousColumns: DisplayColumn[], nextColumns: DisplayC
   });
 }
 
+function areStringArraysEqual(previous?: string[], next?: string[]) {
+  if (previous === next) {
+    return true;
+  }
+  if (!previous || !next) {
+    return !previous?.length && !next?.length;
+  }
+  if (previous.length !== next.length) {
+    return false;
+  }
+  return previous.every((value, index) => value === next[index]);
+}
+
 function areTableNodePropsEqual(previousProps: TableNodeProps, nextProps: TableNodeProps) {
   const previousData = previousProps.data;
   const nextData = nextProps.data;
@@ -171,6 +185,11 @@ function areTableNodePropsEqual(previousProps: TableNodeProps, nextProps: TableN
     previousData.physicalDriftStatus === nextData.physicalDriftStatus &&
     previousData.isReadonly === nextData.isReadonly &&
     previousData.highlightedColumnName === nextData.highlightedColumnName &&
+    previousData.isRelationHighlighted === nextData.isRelationHighlighted &&
+    areStringArraysEqual(
+      previousData.relationHighlightedColumnNames,
+      nextData.relationHighlightedColumnNames,
+    ) &&
     previousData.isInteractionLocked === nextData.isInteractionLocked &&
     previousData.isSyncingMetadata === nextData.isSyncingMetadata &&
     previousData.isPublishing === nextData.isPublishing &&
@@ -206,6 +225,7 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
         data.isRemoteProjection ? 'er-table-node--remote-projection' : '',
         isPhysicalMissing ? 'er-table-node--physical-missing' : '',
         selected ? 'er-table-node--selected' : '',
+        data.isRelationHighlighted ? 'er-table-node--relation-highlighted' : '',
         data.syncState ? `er-table-node--sync-${data.syncState}` : '',
       ]
         .filter(Boolean)
@@ -288,6 +308,10 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
             const columnDisplayName = normalizeDisplayText(col.displayName) ?? col.name;
             const columnLabel = resolveInlineLabel(columnDisplayName, col.label);
             const columnComment = resolveColumnComment(col);
+            const isRelationHighlighted = isColumnRelationHighlighted(
+              col,
+              data.relationHighlightedColumnNames,
+            );
             const columnTitle = buildTitleText([
               renderTooltipField('字段', col.name),
               col.displayName && col.displayName !== col.name
@@ -305,6 +329,9 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
                   getRowClassName(col),
                   columnLabel ? 'er-table-node__row--has-secondary' : '',
                   data.highlightedColumnName === col.name ? 'er-table-node__row--highlighted' : '',
+                  isRelationHighlighted
+                    ? 'er-table-node__row--relation-highlighted'
+                    : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}

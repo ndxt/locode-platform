@@ -16,6 +16,7 @@ import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.CallDdeApi;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,7 +31,7 @@ import java.util.Map;
 @Service("callDdeApi")
 public class CallDdeApiImpl implements CallDdeApi {
 
-    private static Logger logger = LoggerFactory.getLogger(CallDdeApiImpl.class);
+    private static final Logger logger = LoggerFactory.getLogger(CallDdeApiImpl.class);
 
     @Autowired
     private RunOptApi runOptApi;
@@ -61,7 +62,7 @@ public class CallDdeApiImpl implements CallDdeApi {
             DefaultJSONTransformDataSupport jsonTransformDataSupport = new DefaultJSONTransformDataSupport(varTrans);
             String firstWord = Lexer.getFirstWord(nodeParams);
             Object objParams = JSONTransformer.transformer(
-                 StringUtils.endsWithAny(firstWord, "{","[")? JSON.parse(nodeParams) : nodeParams, jsonTransformDataSupport);
+                 Strings.CS.endsWithAny(firstWord, "{","[")? JSON.parse(nodeParams) : nodeParams, jsonTransformDataSupport);
             if(objParams instanceof JSONObject jsonParams){
                 params.putAll(jsonParams);
             }else{

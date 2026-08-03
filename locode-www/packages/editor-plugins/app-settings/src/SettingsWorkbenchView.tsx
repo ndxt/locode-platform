@@ -16,7 +16,11 @@ import {
   Upload,
 } from 'antd';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
-import { getPluginCommandAccess, getPluginFeedbackAccess } from '@shenbi/editor-plugin-api';
+import {
+  getPluginCommandAccess,
+  getPluginFeedbackAccess,
+  getPluginStorageAccess,
+} from '@shenbi/editor-plugin-api';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import { MonacoDialog } from '@shenbi/monaco-tools';
 import {
@@ -256,8 +260,13 @@ function normalizeLogLevel(value: unknown): SettingsFormValues['logLevel'] {
 function buildLogoPreviewUrl(logoFileId: string): string {
   const normalizedFileId = logoFileId.trim();
   return normalizedFileId
-    ? `/apis/locode/file/download/preview/${encodeURIComponent(normalizedFileId)}`
+    ? `${resolveLocodeApiPrefix()}/file/download/preview/${encodeURIComponent(normalizedFileId)}`
     : '';
+}
+
+function resolveLocodeApiPrefix(): string {
+  const env = (import.meta as ImportMeta & { env?: { PROD?: boolean } }).env;
+  return env?.PROD ? '/locode2/api' : '/apis/locode';
 }
 
 function normalizeSettingsState(
@@ -417,6 +426,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     string | undefined
   >();
   const commandAccess = React.useMemo(() => getPluginCommandAccess(pluginContext), [pluginContext]);
+  const storageAccess = React.useMemo(() => getPluginStorageAccess(pluginContext), [pluginContext]);
   const feedbackAccess = React.useMemo(
     () => getPluginFeedbackAccess(pluginContext),
     [pluginContext],
@@ -569,7 +579,10 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
       if (!applicationId) return;
       setProjectMembersSubmitting(true);
       try {
-        await executeHostCommand(PROJECT_MEMBER_COMMAND_IDS.removeMember, { applicationId, userCode });
+        await executeHostCommand(PROJECT_MEMBER_COMMAND_IDS.removeMember, {
+          applicationId,
+          userCode,
+        });
         notifySuccess('移除成功');
         await loadProjectMembers();
       } catch (error) {
@@ -617,7 +630,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
   const loginPageOptions = React.useMemo(() => {
     const currentValue = formValues.loginPage.trim();
     const pageOptions =
-      pluginContext.filesystem
+      storageAccess.filesystem
         ?.queryFileOptions?.('page')
         .map((option) => {
           const fileId = option.rawValue.trim();
@@ -639,7 +652,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
       nextOptions.push({ value: currentValue, label: currentValue });
     }
     return dedupeSelectOptions(nextOptions);
-  }, [formValues.loginPage, pluginContext.filesystem]);
+  }, [formValues.loginPage, storageAccess.filesystem]);
 
   const copyApplicationId = React.useCallback(async () => {
     const currentApplicationId = form.getFieldValue('applicationId') || applicationId;
@@ -916,163 +929,163 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
         labelCol={{ span: 6 }}
         wrapperCol={{ flex: 'auto' }}
       >
-            <div className="settings-basic-form__header">
-              <h2 className="settings-section-title">
-                <Info size={18} color="#1668dc" />
-                <span>基本信息</span>
-              </h2>
-              <div className="settings-basic-form__header-actions">
-                <Button
-                  type="primary"
-                  className="settings-save-button"
-                  loading={saving || loading}
-                  onClick={() => void handleSave()}
-                >
-                  <Save size={14} />
-                  保存
-                </Button>
-                <Button
-                  danger
-                  className="settings-save-button"
-                  loading={working || loading}
-                  disabled={working || loading}
-                  onClick={() => void handleDelete()}
-                >
-                  <Trash2 size={14} />
-                  删除
-                </Button>
-              </div>
+        <div className="settings-basic-form__header">
+          <h2 className="settings-section-title">
+            <Info size={18} color="#1668dc" />
+            <span>基本信息</span>
+          </h2>
+          <div className="settings-basic-form__header-actions">
+            <Button
+              type="primary"
+              className="settings-save-button"
+              loading={saving || loading}
+              onClick={() => void handleSave()}
+            >
+              <Save size={14} />
+              保存
+            </Button>
+            <Button
+              danger
+              className="settings-save-button"
+              loading={working || loading}
+              disabled={working || loading}
+              onClick={() => void handleDelete()}
+            >
+              <Trash2 size={14} />
+              删除
+            </Button>
+          </div>
+        </div>
+
+        <Form.Item name="logoFileId" hidden>
+          <Input />
+        </Form.Item>
+        <Form.Item name="cssCode" hidden>
+          <Input />
+        </Form.Item>
+        <Form.Item name="jsCode" hidden>
+          <Input />
+        </Form.Item>
+        <Form.Item name="routeCode" hidden>
+          <Input />
+        </Form.Item>
+
+        <div className="settings-basic-grid">
+          <section className="settings-basic-section">
+            <div className="settings-basic-fields settings-basic-fields--3-col">
+              <Form.Item label="应用ID" name="applicationId">
+                <Input
+                  readOnly
+                  suffix={
+                    <IconButton
+                      label="复制应用ID"
+                      icon={Copy}
+                      disabled={working}
+                      onClick={() => void copyApplicationId()}
+                    />
+                  }
+                />
+              </Form.Item>
+              <Form.Item
+                label="应用名称"
+                name="appName"
+                rules={[{ required: true, message: '请输入应用名称' }]}
+              >
+                <Input />
+              </Form.Item>
+              <Form.Item label="国际化" name="i18n">
+                <Select aria-label="国际化" options={I18N_OPTIONS} />
+              </Form.Item>
+              <Form.Item label="Logo">
+                <LogoUploadDropzone
+                  previewUrl={logoPreviewUrl}
+                  uploading={uploadingLogo}
+                  onUpload={(file) => {
+                    void handleLogoUpload(file);
+                  }}
+                />
+              </Form.Item>
+              <Form.Item label="描述" name="applicationDesc">
+                <TextArea rows={4} />
+              </Form.Item>
             </div>
+          </section>
 
-            <Form.Item name="logoFileId" hidden>
-              <Input />
-            </Form.Item>
-            <Form.Item name="cssCode" hidden>
-              <Input />
-            </Form.Item>
-            <Form.Item name="jsCode" hidden>
-              <Input />
-            </Form.Item>
-            <Form.Item name="routeCode" hidden>
-              <Input />
-            </Form.Item>
+          <section className="settings-basic-section">
+            <h3 className="settings-section-title">
+              <Shield size={18} color="#1668dc" />
+              <span>访问与运行</span>
+            </h3>
+            <div className="settings-basic-fields settings-basic-fields--3-col">
+              <Form.Item label="日志级别" name="logLevel">
+                <Select aria-label="日志级别" options={LOG_LEVEL_OPTIONS} />
+              </Form.Item>
+              <Form.Item label="登录页" name="loginPage">
+                <Select aria-label="登录页" options={loginPageOptions} />
+              </Form.Item>
+              <Form.Item
+                label="限制登录权限"
+                name="powerLimit"
+                valuePropName="checked"
+                extra="需要显式配置权限的用户才能访问"
+              >
+                <Switch />
+              </Form.Item>
+              <Form.Item
+                label="禁用心跳"
+                name="heartbeat"
+                valuePropName="checked"
+                extra="需要刷新页面生效"
+              >
+                <Switch />
+              </Form.Item>
+            </div>
+          </section>
 
-            <div className="settings-basic-grid">
-              <section className="settings-basic-section">
-                <div className="settings-basic-fields settings-basic-fields--3-col">
-                  <Form.Item label="应用ID" name="applicationId">
-                    <Input
-                      readOnly
-                      suffix={
-                        <IconButton
-                          label="复制应用ID"
-                          icon={Copy}
-                          disabled={working}
-                          onClick={() => void copyApplicationId()}
-                        />
-                      }
-                    />
-                  </Form.Item>
-                  <Form.Item
-                    label="应用名称"
-                    name="appName"
-                    rules={[{ required: true, message: '请输入应用名称' }]}
-                  >
-                    <Input />
-                  </Form.Item>
-                  <Form.Item label="国际化" name="i18n">
-                    <Select aria-label="国际化" options={I18N_OPTIONS} />
-                  </Form.Item>
-                  <Form.Item label="Logo">
-                    <LogoUploadDropzone
-                      previewUrl={logoPreviewUrl}
-                      uploading={uploadingLogo}
-                      onUpload={(file) => {
-                        void handleLogoUpload(file);
-                      }}
-                    />
-                  </Form.Item>
-                  <Form.Item label="描述" name="applicationDesc">
-                    <TextArea rows={4} />
-                  </Form.Item>
-                </div>
-              </section>
-
-              <section className="settings-basic-section">
-                <h3 className="settings-section-title">
-                  <Shield size={18} color="#1668dc" />
-                  <span>访问与运行</span>
-                </h3>
-                <div className="settings-basic-fields settings-basic-fields--3-col">
-                  <Form.Item label="日志级别" name="logLevel">
-                    <Select aria-label="日志级别" options={LOG_LEVEL_OPTIONS} />
-                  </Form.Item>
-                  <Form.Item label="登录页" name="loginPage">
-                    <Select aria-label="登录页" options={loginPageOptions} />
-                  </Form.Item>
-                  <Form.Item
-                    label="限制登录权限"
-                    name="powerLimit"
-                    valuePropName="checked"
-                    extra="需要显式配置权限的用户才能访问"
-                  >
-                    <Switch />
-                  </Form.Item>
-                  <Form.Item
-                    label="禁用心跳"
-                    name="heartbeat"
-                    valuePropName="checked"
-                    extra="需要刷新页面生效"
-                  >
-                    <Switch />
-                  </Form.Item>
-                </div>
-              </section>
-
-              <section className="settings-basic-section">
-                <h3 className="settings-section-title">
-                  <Code2 size={18} color="#1668dc" />
-                  <span>扩展脚本</span>
-                </h3>
-                <div className="settings-basic-fields settings-basic-fields--3-col">
-                  {SCRIPT_ITEMS.map((script) => {
-                    const enabled = Boolean(formValues[script.enabledField]);
-                    return (
-                      <Form.Item key={script.enabledField} label={script.label}>
-                        <Space size={10}>
-                          <Form.Item name={script.enabledField} valuePropName="checked" noStyle>
-                            <Switch />
-                          </Form.Item>
-                          <MonacoDialog
-                            disabled={!enabled}
-                            height={520}
-                            language={script.language}
-                            title={script.codeTitle}
-                            value={String(formValues[script.codeField] ?? '')}
-                            width={1000}
-                            onConfirm={(nextValue) => {
-                              form.setFieldValue(script.codeField, nextValue);
-                            }}
-                            trigger={({ disabled, openDialog }) => (
-                              <Tooltip title={disabled ? '启用后可编辑' : script.codeTitle}>
-                                <Button
-                                  aria-label={script.codeTitle}
-                                  className="settings-icon-button"
-                                  disabled={disabled}
-                                  onClick={openDialog}
-                                >
-                                  <SquareFunction size={14} />
-                                </Button>
-                              </Tooltip>
-                            )}
-                          />
-                        </Space>
+          <section className="settings-basic-section">
+            <h3 className="settings-section-title">
+              <Code2 size={18} color="#1668dc" />
+              <span>扩展脚本</span>
+            </h3>
+            <div className="settings-basic-fields settings-basic-fields--3-col">
+              {SCRIPT_ITEMS.map((script) => {
+                const enabled = Boolean(formValues[script.enabledField]);
+                return (
+                  <Form.Item key={script.enabledField} label={script.label}>
+                    <Space size={10}>
+                      <Form.Item name={script.enabledField} valuePropName="checked" noStyle>
+                        <Switch />
                       </Form.Item>
-                    );
-                  })}
-                </div>
-              </section>
+                      <MonacoDialog
+                        disabled={!enabled}
+                        height={520}
+                        language={script.language}
+                        title={script.codeTitle}
+                        value={String(formValues[script.codeField] ?? '')}
+                        width={1000}
+                        onConfirm={(nextValue) => {
+                          form.setFieldValue(script.codeField, nextValue);
+                        }}
+                        trigger={({ disabled, openDialog }) => (
+                          <Tooltip title={disabled ? '启用后可编辑' : script.codeTitle}>
+                            <Button
+                              aria-label={script.codeTitle}
+                              className="settings-icon-button"
+                              disabled={disabled}
+                              onClick={openDialog}
+                            >
+                              <SquareFunction size={14} />
+                            </Button>
+                          </Tooltip>
+                        )}
+                      />
+                    </Space>
+                  </Form.Item>
+                );
+              })}
             </div>
+          </section>
+        </div>
       </Form>
     </ResizableSplitPane>
   );

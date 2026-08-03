@@ -6,12 +6,15 @@
  *   create:           POST   /apis/app/info
  *   set:              PUT    /apis/app/info
  *   remove:           DELETE /apis/app/info/{applicationId}
+ *   deletePreview:    GET    /apis/app/info/{applicationId}/statistics
  *   detail:           GET    /apis/app/info/detail/{applicationId} + /apis/app/info/manager/{applicationId}
  *   changeManager:    PUT    /apis/app/info/chgPM/{applicationId}
  *   listServices:     GET    /apis/app/info/resources/services/{applicationId}
  *   listDictionaries: GET    /apis/app/info/resources/dictionaries/{applicationId}
  *   listRules:        GET    /apis/app/info/resources/checkRules/{applicationId}
  *   listFormulas:     GET    /apis/app/info/resources/roleFormulas/{applicationId}
+ *   createLocalDatabase:
+ *                    POST   /apis/res/service/createH2/{applicationId}
  *   addDispense:      POST   /apis/app/info/resources
  *   removeDispense:   DELETE /apis/app/info/resources/{applicationId}/{resourceId}
  */
@@ -40,10 +43,13 @@ export const LOCODE_ADMIN_APPLICATION_COMMAND_IDS = {
   create: 'locode.admin.application.create',
   set: 'locode.admin.application.set',
   remove: 'locode.admin.application.remove',
+  deletePreview: 'locode.admin.application.deletePreview',
   detail: 'locode.admin.application.detail',
   preview: 'locode.admin.application.preview',
   openIde: 'locode.admin.application.openIde',
+  openDocuments: 'locode.admin.application.openDocuments',
   changeManager: 'locode.admin.application.changeManager',
+  createLocalDatabase: 'locode.admin.application.createLocalDatabase',
   listServices: 'locode.admin.application.listServices',
   listDictionaries: 'locode.admin.application.listDictionaries',
   listRules: 'locode.admin.application.listRules',
@@ -63,9 +69,13 @@ function supportsApplicationAction(context: AdminHostAdapterContext): boolean {
       'refresh',
       'create',
       'detail',
+      'deletePreview',
+      'delete',
       'preview',
       'openIde',
+      'openDocuments',
       'changeManager',
+      'createLocalDatabase',
       'listServices',
       'listDictionaries',
       'listUserOptions',
@@ -161,8 +171,34 @@ export function createLocodeApplicationAdminHostAdapter({
           return { ok: true, data: result };
         }
 
+        case 'deletePreview': {
+          const applicationId = getApplicationId(request.params);
+          if (!applicationId) return { ok: false, reason: '缺少应用 ID' };
+          const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.deletePreview, {
+            applicationId,
+          });
+          return { ok: true, data: result };
+        }
+
+        case 'delete': {
+          const record = getRequestRecord(request.params);
+          const applicationId = pickString(record, 'applicationId');
+          const confirmApplicationId = pickString(record, 'confirmApplicationId');
+          const confirmAppName = pickString(record, 'confirmAppName');
+          if (!applicationId || !confirmApplicationId || !confirmAppName) {
+            return { ok: false, reason: '缺少应用删除确认信息' };
+          }
+          const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.remove, {
+            applicationId,
+            confirmApplicationId,
+            confirmAppName,
+          });
+          return { ok: true, reason: '应用已删除', data: result };
+        }
+
         case 'preview':
-        case 'openIde': {
+        case 'openIde':
+        case 'openDocuments': {
           const applicationId = getApplicationId(request.params);
           if (!applicationId) return { ok: false, reason: '缺少应用 ID' };
           const result = await executeCommand(
@@ -187,6 +223,27 @@ export function createLocodeApplicationAdminHostAdapter({
             newManagerId,
           });
           return { ok: true, reason: '更换成功', data: result };
+        }
+
+        case 'createLocalDatabase': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const record = getRequestRecord(request.params);
+          const applicationId = getApplicationId(request.params);
+          if (!applicationId) return { ok: false, reason: '缺少应用 ID' };
+          const created = await executeCommand(
+            LOCODE_ADMIN_APPLICATION_COMMAND_IDS.createLocalDatabase,
+            {
+              ...record,
+              applicationId,
+              topUnit,
+            },
+          );
+          return {
+            ok: true,
+            reason: '应用本地数据库创建成功',
+            data: created,
+          };
         }
 
         case 'listServices':

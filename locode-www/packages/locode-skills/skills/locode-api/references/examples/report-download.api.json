@@ -1,0 +1,166 @@
+{
+  "id": "3a6d9f24a00f",
+  "name": "空白证申领表Word下载",
+  "type": "api-gateway",
+  "meta": {
+    "taskType": "G",
+    "routeUrl": "/blank-cert-apply/export-word",
+    "requestBodyType": "obj"
+  },
+  "params": {
+    "applyId": {
+      "type": "string",
+      "description": "申请ID"
+    }
+  },
+  "nodes": [
+    {
+      "id": "node_start",
+      "kind": "start",
+      "label": "开始",
+      "position": {
+        "x": 100,
+        "y": 250
+      },
+      "config": {
+        "httpMethod": "GET",
+        "path": "/blank-cert-apply/export-word"
+      }
+    },
+    {
+      "id": "node_main",
+      "kind": "sql-query",
+      "label": "查询申请主表",
+      "position": {
+        "x": 360,
+        "y": 250
+      },
+      "config": {
+        "databaseId": "CwSwQl9kSqaX39CMHaDu3w",
+        "querySql": "select a.apply_id, a.apply_organization, a.contact_personnel, a.contact_phone, to_char(a.apply_date, 'YYYY-MM-DD') as apply_date, to_char(a.collar_date, 'YYYY-MM-DD') as collar_date, a.remark, a.opinion from blank_cert_application a where a.apply_id = :applyId",
+        "queryParams": {
+          "applyId": {
+            "__type__": "template",
+            "value": "${__request_params.applyId}"
+          }
+        },
+        "isAppendRequestParams": false,
+        "isPaging": false,
+        "firstRowAsObject": true,
+        "name": "查询申请主表"
+      }
+    },
+    {
+      "id": "node_detail",
+      "kind": "sql-query",
+      "label": "查询申请明细",
+      "position": {
+        "x": 620,
+        "y": 250
+      },
+      "config": {
+        "databaseId": "CwSwQl9kSqaX39CMHaDu3w",
+        "querySql": "select d.blank_cert_type, d.blank_cert_type_name, d.apply_num from blank_cert_application_detail d where d.apply_id = :applyId order by d.blank_cert_type",
+        "queryParams": {
+          "applyId": {
+            "__type__": "template",
+            "value": "${__request_params.applyId}"
+          }
+        },
+        "isAppendRequestParams": false,
+        "isPaging": false,
+        "name": "查询申请明细"
+      }
+    },
+    {
+      "id": "node_script",
+      "kind": "script",
+      "label": "组装文书数据",
+      "position": {
+        "x": 880,
+        "y": 250
+      },
+      "config": {
+        "scriptType": "js",
+        "scriptText": "function readValue(row, key) {\n  if (row == null) {\n    return '';\n  }\n  if (typeof row.get === 'function') {\n    var value = row.get(key);\n    return value == null ? '' : value;\n  }\n  var direct = row[key];\n  return direct == null ? '' : direct;\n}\n\nfunction runOpt(bizModel) {\n  var main = bizModel.getDataSet('node_main');\n  var details = bizModel.getDataSet('node_detail');\n  var lines = [];\n  if (details != null) {\n    for (var i = 0; i < details.size(); i++) {\n      var row = details.get(i);\n      lines.push(readValue(row, 'blankCertTypeName') + ' ' + readValue(row, 'applyNum') + ' 份');\n    }\n  }\n  return {\n    applyId: readValue(main, 'applyId'),\n    applyOrganization: readValue(main, 'applyOrganization'),\n    contactPersonnel: readValue(main, 'contactPersonnel'),\n    contactPhone: readValue(main, 'contactPhone'),\n    applyDate: readValue(main, 'applyDate'),\n    collarDate: readValue(main, 'collarDate'),\n    remark: readValue(main, 'remark'),\n    opinion: readValue(main, 'opinion'),\n    detailText: lines.join('\\n')\n  };\n}",
+        "name": "组装文书数据"
+      }
+    },
+    {
+      "id": "node_report",
+      "kind": "report",
+      "label": "生成申领表",
+      "position": {
+        "x": 1140,
+        "y": 250
+      },
+      "config": {
+        "data": {
+          "__type__": "variable",
+          "value": "node_script"
+        },
+        "templateFile": {
+          "__type__": "filePath",
+          "value": "P5r46zx8:blank-cert/templates/空白证书申领表.docx"
+        },
+        "fileName": "空白证书申领表_${__request_params.applyId}",
+        "toPdf": false,
+        "pictures": {},
+        "name": "生成申领表"
+      }
+    },
+    {
+      "id": "node_end",
+      "kind": "end",
+      "label": "返回文件",
+      "position": {
+        "x": 1400,
+        "y": 250
+      },
+      "config": {
+        "resultType": "file",
+        "returnData": {
+          "__type__": "variable",
+          "value": "node_report"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-start-main",
+      "source": "node_start",
+      "sourceHandle": "request",
+      "target": "node_main",
+      "targetHandle": "params"
+    },
+    {
+      "id": "edge-main-detail",
+      "source": "node_main",
+      "sourceHandle": "rows",
+      "target": "node_detail",
+      "targetHandle": "params"
+    },
+    {
+      "id": "edge-detail-script",
+      "source": "node_detail",
+      "sourceHandle": "rows",
+      "target": "node_script",
+      "targetHandle": "input"
+    },
+    {
+      "id": "edge-script-report",
+      "source": "node_script",
+      "sourceHandle": "output",
+      "target": "node_report",
+      "targetHandle": "data"
+    },
+    {
+      "id": "edge-report-end",
+      "source": "node_report",
+      "sourceHandle": "file",
+      "target": "node_end",
+      "targetHandle": "result"
+    }
+  ]
+}

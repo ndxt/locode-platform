@@ -1429,7 +1429,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
               ref={detailLayoutRef}
               className={`test-center-detail-grid${
                 layoutResize ? ' test-center-detail-grid--resizing' : ''
-              }`}
+              }${resultDetailsOpen ? ' test-center-detail-grid--details-open' : ''}`}
               style={detailLayoutStyle}
             >
               <div className="test-center-top-row">

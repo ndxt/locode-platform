@@ -5,6 +5,7 @@ import com.centit.support.security.SecurityOptUtils;
 import net.locode.platform.framework.session.SmartHttpSessionResolver;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -18,6 +19,8 @@ import org.springframework.session.data.redis.config.annotation.web.http.EnableR
  * Created by codefan@sina.com on 2017/6/14.
  */
 @Configuration
+@ConditionalOnProperty(prefix = "framework.session-redis", name = "enabled",
+        havingValue = "true", matchIfMissing = true)
 @EnableRedisIndexedHttpSession(maxInactiveIntervalInSeconds = 7200)
 public class RedisSessionPersistenceConfig {
     //private Logger logger = LoggerFactory.getLogger(RedisSessionPersistenceConfig.class);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TableNode } from '../types';
+import type { RelationEdge, TableNode } from '../types';
 import {
   ER_AUTO_LAYOUT_CONFIG,
   buildErAutoLayout,
@@ -19,6 +19,27 @@ function createTableNode(id: string, columnCount: number): TableNode {
       })),
     },
   };
+}
+
+function createRelationEdge(id: string, source: string, target: string): RelationEdge {
+  return {
+    id,
+    type: 'relation',
+    source,
+    target,
+  };
+}
+
+function intersects(
+  first: { x: number; y: number; width: number; height: number },
+  second: { x: number; y: number; width: number; height: number },
+) {
+  return (
+    first.x < second.x + second.width &&
+    first.x + first.width > second.x &&
+    first.y < second.y + second.height &&
+    first.y + first.height > second.y
+  );
 }
 
 describe('er-canvas-layout', () => {
@@ -72,15 +93,20 @@ describe('er-canvas-layout', () => {
     expect(position.y % ER_AUTO_LAYOUT_CONFIG.gridSize).toBe(0);
   });
 
-  it('reduces columns on narrow canvases and caps wide canvases at four columns', () => {
-    const nodes = Array.from({ length: 8 }, (_, index) => createTableNode(`table_${index}`, 2));
+  it('uses balanced multi-column layout for multi-table canvases', () => {
+    const nodes = Array.from({ length: 12 }, (_, index) => createTableNode(`table_${index}`, 2));
 
     expect(
       buildErAutoLayout(nodes, { viewportSize: { width: 700, height: 600 } }).columnCount,
-    ).toBe(1);
+    ).toBeGreaterThanOrEqual(2);
     expect(
       buildErAutoLayout(nodes, { viewportSize: { width: 2200, height: 1000 } }).columnCount,
     ).toBe(4);
+    expect(
+      buildErAutoLayout([createTableNode('single_table', 2)], {
+        viewportSize: { width: 700, height: 600 },
+      }).columnCount,
+    ).toBe(1);
   });
 
   it('returns positions only for the nodes passed into the visible layout set', () => {
@@ -91,6 +117,50 @@ describe('er-canvas-layout', () => {
 
     expect([...result.positions.keys()]).toEqual(['visible_a', 'visible_b']);
     expect(result.positions.has('hidden')).toBe(false);
+  });
+
+  it('uses relation edges to place parent tables before child tables', () => {
+    const account = createTableNode('account', 4);
+    const order = createTableNode('order', 8);
+    const item = createTableNode('item', 6);
+    const result = buildErAutoLayout([account, order, item], {
+      viewportSize: { width: 1200, height: 800 },
+      edges: [
+        createRelationEdge('rel-account-order', account.id, order.id),
+        createRelationEdge('rel-order-item', order.id, item.id),
+      ],
+    });
+
+    expect(result.positions.get(account.id)!.x).toBeLessThan(result.positions.get(order.id)!.x);
+    expect(result.positions.get(order.id)!.x).toBeLessThan(result.positions.get(item.id)!.x);
+  });
+
+  it('lays out disconnected relation components without overlap', () => {
+    const nodes = [
+      createTableNode('account', 6),
+      createTableNode('order', 6),
+      createTableNode('product', 6),
+      createTableNode('stock', 6),
+    ];
+    const result = buildErAutoLayout(nodes, {
+      viewportSize: { width: 1440, height: 900 },
+      edges: [
+        createRelationEdge('rel-account-order', 'account', 'order'),
+        createRelationEdge('rel-product-stock', 'product', 'stock'),
+      ],
+    });
+
+    const rects = nodes.map((node) => {
+      const position = result.positions.get(node.id)!;
+      const size = result.sizes.get(node.id)!;
+      return { ...position, ...size };
+    });
+
+    for (let index = 0; index < rects.length; index += 1) {
+      for (let nextIndex = index + 1; nextIndex < rects.length; nextIndex += 1) {
+        expect(intersects(rects[index], rects[nextIndex])).toBe(false);
+      }
+    }
   });
 
   it('builds a viewport that keeps the graph inside the bottom drawer safe area', () => {

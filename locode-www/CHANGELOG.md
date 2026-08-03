@@ -1,3 +1,379 @@
 # CHANGELOG
 
+## cloud-v0.1.10 - 2026-07-07
+
+- Version: 0.1.10
+- Previous tag: cloud-v0.1.9
+- Source commit: 8800d6618364171257ab8c44cd737f2191c68594
+
+### Changes
+
+- 8800d6618 Merge remote-tracking branch 'origin/master'
+- 660f16fcf Merge branch 'codex/fix-admin-jump-prefix'
+- 3a767a3a9 整理代码，准备下一步DOC文档开发
+- 180d0df85 整理代码，准备下一步DOC文档开发
+- f8010d94d docs(dde): 新增接口元数据/接口文档/MCP 工具规范与研发计划
+- 6e604be07 feat(locode-mcp): 新增已保存测试执行工具
+- 301317924 fix(locode-mcp): 补强页面和接口测试用例规则
+- 5f6b27be7 merge: 合并 Locode AI 测试联动修复
+- b36bf9d31 fix(locode-ai): 联动测试中心执行并修复失败用例
+- 9fb71e9e3 fix(locode-ai): 修复内置 AI 工具重复注册
+- 30ef0f3bc fix: 应用无 pageId 时默认打开首个菜单页
+- 4bd9539e6 fix: 修复图标组件类型构建错误
+
+## cloud-v0.1.9 - 2026-07-06
+
+- Version: 0.1.9
+- Previous tag: cloud-v0.1.8
+- Source commit: f01d1617763c9ba0754ae509175db6737f8356f1
+
+### Changes
+
+- f01d16177 fix: 修复云发布构建类型错误
+- c0ae5fe8a fix: 修正应用和 IDE 跳转前缀
+- dc1a32405 暂存下
+- c21d597c0 fix: 修复AI发票附件识别失败状态
+- b15f2fb8e Merge remote-tracking branch 'origin/master'
+- 424b6eded fix: 改用Locode文件接口上传AI附件
+- f14113722 整理代码
+- 974d61c83 整理代码
+- 09283a772 fix: 避免只读AI工具触发页面写操作
+- 50f552336 Merge remote-tracking branch 'origin/master'
+- 354000467 feat: 完善请假报销 AI 工作台确认与发票上传
+- 257d6ce90 feat: add captcha input for locode password reset
+- ab1cf627e fix(test-center): 运行前清理测试旧结果
+- ee9413002 fix(agent): 保留运行时对话历史
+- da0a803f1 fix(test-center): 增强当前文件批量执行反馈
+- ea09232f2 fix(agent): 注入运行时日期上下文
+- 39d5b09ec Merge branch 'codex/ai-kb-config-chat'
+- 7aebd168c Merge branch 'codex/figma'
+- 62634ea66 fix(test-center): 按可见顺序执行全局测试
+- ecaf7e03c fix(test-center): 按可见顺序执行全局测试
+- f9c8b60dd merge: 合并 master AI 工作台工具联动
+- 1f2ccd248 merge: 合并 AI 工作台工具联动
+- 05f881c5e feat: 支持 AI 工作台工具成功联动
+- 0f94101ee fix(test-center): 优化总体执行控制
+- cf978fe02 fix(test-center): 优化总体执行控制
+- 5fc78db6c merge: 合并测试中心总体执行总数修复
+- 13a701dd3 fix(test-center): 校准总体执行真实用例总数
+- 3e145f5b8 Merge branch 'codex/ai-kb-config-chat'
+- 4fb13a978 docs(skill): 补充 React Page 多文件与接口调用规范
+- f538193cd fix(test-center): 修复总体执行队列卡住
+- 7cb844846 merge: 合并知识库文档查看接口
+- b29d766d7 feat(agent): 增强知识库文档查看接口
+- 4b2f23d66 merge: 合并测试中心总体批量执行
+- 15bdae625 feat(test-center): 支持总体批量执行用例
+- 9eda3cac5 整理代码
+- 98e20f1c9 merge: 合并 Agent Runtime 调试修复
+- ec4742394 fix(agent): 修复知识库与业务工具运行时调试链路
+- 31f34cdb0 整理代码, 给修改密码添加验证码
+- 609e20a56 feat(react-page): 支持 Locode 运行时请求
+- d5a3faa49 merge: 合并测试中心用例详情视觉优化
+- 895546330 feat(test-center): 优化用例详情视觉呈现
+- cf1625368 fix(applications): 优化菜单背景色预设
+- 355e068a5 merge: 合并 Locode MCP 数据库表结构工具
+- 0e51bd59c feat(mcp): 补齐 Locode 数据库表结构工具
+- 3b9f15c5a feat(applications): 增强外观设置抽屉
+- a98a81225 fix(react-page): 修复编辑态模块预览解析
+- d0c14f837 fix(applications): 设置抽屉内容宽度文案中文化
+- eb24d6133 merge: 合并应用外观设置抽屉
+- 251423eba feat(applications): 新增应用外观设置抽屉
+- 2aac403f3 Merge branch 'codex/sc-datav'
+- 0e93413b3 Merge remote-tracking branch 'origin/master'
+- d462a802d fix(react-page): 展开多文件模块草稿
+- 783031476 merge: 合并接口测试用例清理
+- 070e222b9 test: 清理无效接口测试用例
+- 91a9d6482 merge: 合并 Agent Runtime 路径修复
+- 6a6f249ad fix(runtime): 修正 Agent Runtime 请求路径
+- dfe86b206 merge: 合并 Agent 工具集管理接口
+- 776b77bc8 chore: 更新 Claude Code 本地命令权限白名单
+- 0e2ee33a9 refactor(im): listMyOneTimePages 支持过滤条件+分页查询
+- 02d542463 feat(im): OneTimePage 增加保存接口 + creator 权限校验
+- 0543fbf19 test: 完善页面静态与行为测试用例
+- d5028c586 feat(agent): 增加工具集管理接口
+- 19442d4c7 merge: 同步远端 master
+- 3446a03ec merge: 合并 React Page 多文件模块能力
+- 63d0a849b feat: 完善 AgentBubble 模型配置与工具运行时
+- fc4691084 feat: 支持 React Page 多文件模块草稿
+- 363aaaa08 feat(test-center): 支持 API 静态结构测试
+- 19b24c076 feat(figma): 支持通过链接直连导入设计
+- ec18dba7c feat(agent): 打通文档知识库问答闭环
+- 07d1d3af3 feat(test-center): 支持接口生命周期测试用例
+- b6e1f401f feat(figma-importer): 支持 Figma 像素级导入模式
+- 4181916a3 feat(agent): 增加知识库文档与提示词配置接口
+- dc6a46ca1 feat(AgentBubble): 支持知识库文档配置
+- 81db38a3c fix(figma-importer): 拒绝非 Figma JSON 导入
+- 4bc8bae83 fix(AgentBubble): 修复流式 Markdown 显示
+- a483e3c32 feat(react-page): 支持源码级大屏依赖
+- cef9a35b0 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 373769e79 接通websocket
+- e13725937 未登录修改密码时后台自主获取用户信息
+- 76be1d4c1 merge: 合并远端 master
+- c6971ce08 fix(IM): 修复 WebSocket 消息处理器注册
+- b5047aceb feat(react-page): 支持源码级大屏依赖
+- 21085340d merge: 合并 AgentBubble 编辑态预览修复
+- d16cc63a9 fix(AgentBubble): 对齐编辑态预览并支持画布选中
+- 0e00c7da5 fix(preview): 修复依赖预构建解析
+- 7cd96f06f feat(react-page): 支持复杂 TSX 页面资产引用
+- 8daa1a0b4 refactor(测试中心): 重构用例详情布局
+- 3b456204e merge: 合并 AgentBubble 运行时模型配置
+- 8c3752ab7 feat(AgentBubble): 支持运行时模型下拉配置
+- 5b9a97d17 fix(测试中心): 优化用例删除与结果布局
+- 3e191e691 fix(短信): 增强阿里云短信失败诊断
+- 0268d3ecb feat(文件上传): 增加源文件下载按钮
+- 01b8900dc fix: 补全 sc-datav 示例类型入口
+- a4538a6eb fix(文件): 修正预览文件响应扩展名
+- a91d79508 merge: 同步 master 到 AgentBubble 运行时修复分支
+- 8a44d566b fix(applications): 修复 AgentBubble 运行时接口前缀
+- 19effabbf merge: 合并 sc-datav React 页面示例
+- 7329fe794 feat: 接入 sc-datav 大屏 React 页面示例
+- 9294660c5 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 4277be39d 小报错
+- 1d58d32df feat: 支持基于接口节点生成测试用例
+- 748a48b1d debug(im): 添加 STOMP 客户端调试日志
+- 2cee29d9e Merge branch 'master' into codex/x-mcp-im
+- a1c253e83 fix: 补全 AgentBubble 画布预览输入区
+- 55a7c9365 fix(im): 添加 IM 消息服务端确认回执
+- 524d11d80 fix(preview): 注册文件上传组件预览
+- f2c750104 feat(editor-ui): 支持拖拽调整调试结果宽度
+- 94629a948 整理代码
+- 65b1c4293 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- c231e414b 密码过期重置密码
+- 7069a40e0 修改 修改密码认证权限的bug
+- 449ea31e1 修改 修改密码认证权限的bug
+- 3efada00b refactor(im): 架构纠偏 v3 — Agent 前置到前端浏览器（子系统B 模式）
+- ba7dc4fb9 merge: 合并 Figma 页面导入试验
+- de0a8a2c5 feat(preview): add figma page import spike
+- 847337dfe merge: 合并 AgentBubble 智能聊天组件
+- c072014c0 feat: 新增前台 AgentBubble 智能聊天组件
+- 17ee46f44 fix: 修复文件上传分类参数
+- 0eb88c271 fix(react-page): 修复 iframe 预览组件点选
+- 98b0430a0 feat(react-page): 支持画布选中组件并编辑属性
+- 0b3913b54 feat(im): 第一阶段 P1 — IM 智能助手 Java 基础设施
+- efccb9d10 docs(im): IM 智能助手开发方案与 MCP 能力描述接口设计
+
+## cloud-v0.1.8 - 2026-07-01
+
+- Version: 0.1.8
+- Previous tag: cloud-v0.1.7
+- Source commit: 3f19fe71a38ad168e5d63620c31aea79361018ef
+
+### Changes
+
+- 3f19fe71a fix(publish): 修复 Cloud 发布前缀
+- cbb48802b merge: 同步远端 master
+- 53ce514c0 加一个注销账号
+
+## cloud-v0.1.7 - 2026-07-01
+
+- Version: 0.1.7
+- Previous tag: cloud-v0.1.5
+- Source commit: 2f734b442c7eb0f1e5d6b3207b37caca7091f6d2
+
+### Changes
+
+- 2f734b442 fix(publish): 为 Cloud 发布注入构建内存参数
+- f033eb14e build node max
+- ccdf1b4ff Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 7ed37faa3 登录后租户默认选择bug
+- 876f77ff1 fix(locode-shell): 修复 React Page 画布子路径解析
+- f3d1d550c merge: 同步远端 master
+- bffdf6406 feat(react-page): 对齐 JSON 画布编辑体验
+- 6b71b2684 fix(applications): 统一表格加载提示
+- 4ae202f16 暂存
+- 907febb0a feat(react-page): 支持代码优先运行时预览
+- 8c7abcecb fix(preview): 复用已启动的 web-api 服务
+- ce10be5da 暂存
+- 4ba2015d3 fix(dev): 修复本地端口占用误判
+- a835ff829 chore(gateway): 更新测试 React 版本
+- 007f52f36 feat(debug): 接入 DDE 单步调试会话
+- 58232e817 chore(applications): 复用已启动的运行时服务
+- a945a57dd docs: 补充文件上传组件使用规范
+- d643f0b3e feat: 新增文件上传业务组件
+- b17142cc1 feat(react-page): 支持 Three.js 受控外部依赖
+- aa622e94d Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- e83a0a6d7 个人创建租户
+- 8ecb761e1 Merge branch 'codex/mcp-context-relations'
+- 1de4ffc28 feat(react-page): 支持受控外部依赖加载
+- ddb46d2ca 添加消息类型，和生成式页面存储表 F_ONE_TIME_PAGE
+- 09d2cfc85 fix(applications): 修复运行页固定宽度与弹窗交互
+- 01ed4ac8b docs(mcp): 细化 P0~P5 执行计划，补充 JSON 转换规范与附录
+- 585cd1e6b feat(skills): 新增 Locode React Page TSX skill
+- 23e930fb5 feat(locode-mcp): 支持元数据表数据 CRUD
+- 5b03e2ed3 feat(mcp): 支持创建 React Page TSX 草稿
+- 901497f49 feat(database-er): 支持 AI 创建元数据关联并优化 ER 关系展示
+- 395c4b2e3 feat(admin): 修正应用本地数据库创建与解除关联
+- d2e97bbd9 feat(租户管理): 支持系统管理员邀请用户直接加入租户
+- 41b0bb2a0 feat(database-er): 完善数据库类型品牌图标
+- 21ff33940 feat(database-er): 使用数据库品牌图标替换缩写徽标
+- 68c8f05c5 fix(database-er): 修正发布后结构差异误判
+- 565dc96c8 feat(database-er): 增加 ER 状态颜色图例
+- 1ac234b38 fix(database-er): 修复 AI 发布后 ER 状态刷新
+- 9ffa08c70 fix(database-er): 减少资源打开重复请求并增加加载提示
+- 164a3cfd8 fix(database-er): 修复 ER 布局保存后丢失
+- b2f3670d5 fix(database-er): 修复 ER 自动布局和位置持久化
+- 5b9090678 fix: 修复 AI 生成 ER 表字段丢失
+- 82cd6d397 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 049729499 后端没有把 /ws 握手绑定到当前登录用户的 userCode
+- b71024a0c feat(react-page): 补齐代码页面配置面板
+- 75ab5a486 feat(docker): 支持前后台一体 Cloud 镜像
+- 04ec7500c fix(docker): 保留进入 IDE 的应用 ID 参数
+- 0b1326806 feat(docker): 支持 Cloud 镜像代理后台接口
+- 1cb4c8c68 feat(docker): 统一 Cloud 前台 publicUrl 为 locode2
+- fa005a9ea Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 6b8ed4491 聊天上传文件
+- dcd1c2038 fix(deploy): 修复 Cloud 单镜像本地启动失败
+- a52afb6b4 feat(deploy): 支持前台 Cloud 单镜像 Harbor 发布
+- d727b6fe9 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 4500f224a 完善IM
+- fb4d29236 docs(mcp): MCP 服务现状分析与生成能力提升方案
+- 2a014780c fix(test-center): 修复接口结果区拖拽布局
+- 6856277d2 feat(test-center): 支持结果面板拖拽布局
+- 723391f62 fix(deploy): 修复 Cloud Docker 干净环境构建
+- 750861604 fix(react-page): 修复 TSX 编辑诊断和图标
+- a558be93c fix(react-page): 按 TSX 解析裸文件名页面
+- f0c2b3f09 docs(locode-api): 补充网关节点端口规范
+- 75894f1ea fix(test-center): 优化执行结果展示
+- eccca3a74 fix: preview:web 自动递增预览端口
+- 0850c3829 fix: preview:web 复用已启动服务
+- 6f362c502 feat(test-center): 优化接口单元测试结果区
+- 85e009f08 feat: 新增 React 代码页面 PoC
+- 34a2a82d3 feat(deploy): 支持前台 Cloud Docker 一键发布
+- 9dcda916a feat(test-center): 优化接口单元测试右侧结果区
+- 72233b3f3 fix(editor-ui): 统一顶部 Tab 与默认面板联动
+- 8ddfff14b feat: 支持文件树 Manifest 差异预览
+- 4291670df fix(editor-ui): 修复顶部 Tab 与左侧面板联动
+- 345b92981 feat: 增加文件树 Manifest 手动同步
+- 1a9af20ac feat(ui): 将项目导入导出迁移到标题栏
+- 6006a7494 feat(files): 支持多选复制移动并同步文件上下文
+- 1d190cd8c fix(editor-ui): 修复顶部 Tab 切换联动面板
+- ec97eefa8 重构IM体系
+- 752134efb Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- e9cef5af3 搭建IM架构
+- 7607c198e docs(workflow): 添加工作流引擎分析与优化方案文档
+- b14d1236e Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- cd111e4a7 整理代码
+- 739154562 fix(appshell): workbench 自动同步 effect 用 isNewWorkbenchPanelTarget 短路，避免覆写用户点击 activity bar 后的状态
+- 05c5da6dd feat(inspector): 属性面板顶部显示文件ID并支持一键复制
+- 709b56581 feat(gateway): 接口配置面板显示文件ID并支持一键复制
+- b0eaf7242 chore(dev): web-api 未启动时 preview 代理返回 503，避免启动期 ECONNREFUSED 噪音
+- 7fda2f183 fix(artifacts): 替换 node:crypto 为 Web Crypto，修复浏览器构建报错
+- 621163d4d 安全增强：新增 CSRF 防护过滤器 + 启用账号登录失败锁定
+- d6cf1113d chore: 升级 pnpm 至 11.9.0
+- 41bcf696d Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- a920dc554 统一Locode文档ID为12位小写hex：新生成12位，校验器兼容历史8位
+- 7569dfe38 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 843d577c5 修复VditorContent bug
+- 4ce241fec 代码整理：清理 unused import 及格式调整
+- 990060c09 用 Caffeine 重写框架缓存（阶段3收尾-5）：MetaDataCache evict接入/optApiCachedMap/extendedCodeRepo
+- 260e4fe30 用 Caffeine 重写框架缓存（阶段3收尾-5）：MetaDataCache evict接入/optApiCachedMap/extendedCodeRepo
+- e4e0bdee2 阶段日志
+- 2c6ace834 用 Caffeine 重写框架缓存（阶段3收尾-5）：MetaDataCache evict接入/optApiCachedMap/extendedCodeRepo
+- 9e02cbdc8 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- ac2dc125e 创建vditor-tools插件
+- 001fbd770 用 Caffeine 重写框架缓存（阶段0-3）：CodeRepositoryCache/SecurityMetadata/RouteMetadata/MetaDataCache
+- bfbd4b9a2 修改测试用例
+- e430a084d 修复框架缓存漏刷导致的数据不一致问题
+- 55cee2c5e Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 0e1d3bea1 小bug
+- b099e2d34 feat: 增强 Locode MCP 工具能力
+- 275dc5521 添加缓存刷新
+
+## cloud-v0.1.6 - 2026-07-01
+
+- Version: 0.1.6
+- Previous tag: cloud-v0.1.5
+- Source commit: ce10be5da594abdd2057445a521e868302e7e92f
+
+### Changes
+
+- ce10be5da 暂存
+- aa622e94d Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- e83a0a6d7 个人创建租户
+- 8ecb761e1 Merge branch 'codex/mcp-context-relations'
+- 1de4ffc28 feat(react-page): 支持受控外部依赖加载
+- ddb46d2ca 添加消息类型，和生成式页面存储表 F_ONE_TIME_PAGE
+- 09d2cfc85 fix(applications): 修复运行页固定宽度与弹窗交互
+- 01ed4ac8b docs(mcp): 细化 P0~P5 执行计划，补充 JSON 转换规范与附录
+- 585cd1e6b feat(skills): 新增 Locode React Page TSX skill
+- 23e930fb5 feat(locode-mcp): 支持元数据表数据 CRUD
+- 5b03e2ed3 feat(mcp): 支持创建 React Page TSX 草稿
+- 901497f49 feat(database-er): 支持 AI 创建元数据关联并优化 ER 关系展示
+- 395c4b2e3 feat(admin): 修正应用本地数据库创建与解除关联
+- d2e97bbd9 feat(租户管理): 支持系统管理员邀请用户直接加入租户
+- 41b0bb2a0 feat(database-er): 完善数据库类型品牌图标
+- 21ff33940 feat(database-er): 使用数据库品牌图标替换缩写徽标
+- 68c8f05c5 fix(database-er): 修正发布后结构差异误判
+- 565dc96c8 feat(database-er): 增加 ER 状态颜色图例
+- 1ac234b38 fix(database-er): 修复 AI 发布后 ER 状态刷新
+- 9ffa08c70 fix(database-er): 减少资源打开重复请求并增加加载提示
+- 164a3cfd8 fix(database-er): 修复 ER 布局保存后丢失
+- b2f3670d5 fix(database-er): 修复 ER 自动布局和位置持久化
+- 5b9090678 fix: 修复 AI 生成 ER 表字段丢失
+- 82cd6d397 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 049729499 后端没有把 /ws 握手绑定到当前登录用户的 userCode
+- b71024a0c feat(react-page): 补齐代码页面配置面板
+- 75ab5a486 feat(docker): 支持前后台一体 Cloud 镜像
+- 04ec7500c fix(docker): 保留进入 IDE 的应用 ID 参数
+- 0b1326806 feat(docker): 支持 Cloud 镜像代理后台接口
+- 1cb4c8c68 feat(docker): 统一 Cloud 前台 publicUrl 为 locode2
+- fa005a9ea Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 6b8ed4491 聊天上传文件
+- dcd1c2038 fix(deploy): 修复 Cloud 单镜像本地启动失败
+- a52afb6b4 feat(deploy): 支持前台 Cloud 单镜像 Harbor 发布
+- d727b6fe9 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 4500f224a 完善IM
+- fb4d29236 docs(mcp): MCP 服务现状分析与生成能力提升方案
+- 2a014780c fix(test-center): 修复接口结果区拖拽布局
+- 6856277d2 feat(test-center): 支持结果面板拖拽布局
+- 723391f62 fix(deploy): 修复 Cloud Docker 干净环境构建
+- 750861604 fix(react-page): 修复 TSX 编辑诊断和图标
+- a558be93c fix(react-page): 按 TSX 解析裸文件名页面
+- f0c2b3f09 docs(locode-api): 补充网关节点端口规范
+- 75894f1ea fix(test-center): 优化执行结果展示
+- eccca3a74 fix: preview:web 自动递增预览端口
+- 0850c3829 fix: preview:web 复用已启动服务
+- 6f362c502 feat(test-center): 优化接口单元测试结果区
+- 85e009f08 feat: 新增 React 代码页面 PoC
+- 34a2a82d3 feat(deploy): 支持前台 Cloud Docker 一键发布
+- 9dcda916a feat(test-center): 优化接口单元测试右侧结果区
+- 72233b3f3 fix(editor-ui): 统一顶部 Tab 与默认面板联动
+- 8ddfff14b feat: 支持文件树 Manifest 差异预览
+- 4291670df fix(editor-ui): 修复顶部 Tab 与左侧面板联动
+- 345b92981 feat: 增加文件树 Manifest 手动同步
+- 1a9af20ac feat(ui): 将项目导入导出迁移到标题栏
+- 6006a7494 feat(files): 支持多选复制移动并同步文件上下文
+- 1d190cd8c fix(editor-ui): 修复顶部 Tab 切换联动面板
+- ec97eefa8 重构IM体系
+- 752134efb Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- e9cef5af3 搭建IM架构
+- 7607c198e docs(workflow): 添加工作流引擎分析与优化方案文档
+- b14d1236e Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- cd111e4a7 整理代码
+- 739154562 fix(appshell): workbench 自动同步 effect 用 isNewWorkbenchPanelTarget 短路，避免覆写用户点击 activity bar 后的状态
+- 05c5da6dd feat(inspector): 属性面板顶部显示文件ID并支持一键复制
+- 709b56581 feat(gateway): 接口配置面板显示文件ID并支持一键复制
+- b0eaf7242 chore(dev): web-api 未启动时 preview 代理返回 503，避免启动期 ECONNREFUSED 噪音
+- 7fda2f183 fix(artifacts): 替换 node:crypto 为 Web Crypto，修复浏览器构建报错
+- 621163d4d 安全增强：新增 CSRF 防护过滤器 + 启用账号登录失败锁定
+- d6cf1113d chore: 升级 pnpm 至 11.9.0
+- 41bcf696d Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- a920dc554 统一Locode文档ID为12位小写hex：新生成12位，校验器兼容历史8位
+- 7569dfe38 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 843d577c5 修复VditorContent bug
+- 4ce241fec 代码整理：清理 unused import 及格式调整
+- 990060c09 用 Caffeine 重写框架缓存（阶段3收尾-5）：MetaDataCache evict接入/optApiCachedMap/extendedCodeRepo
+- 260e4fe30 用 Caffeine 重写框架缓存（阶段3收尾-5）：MetaDataCache evict接入/optApiCachedMap/extendedCodeRepo
+- e4e0bdee2 阶段日志
+- 2c6ace834 用 Caffeine 重写框架缓存（阶段3收尾-5）：MetaDataCache evict接入/optApiCachedMap/extendedCodeRepo
+- 9e02cbdc8 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- ac2dc125e 创建vditor-tools插件
+- 001fbd770 用 Caffeine 重写框架缓存（阶段0-3）：CodeRepositoryCache/SecurityMetadata/RouteMetadata/MetaDataCache
+- bfbd4b9a2 修改测试用例
+- e430a084d 修复框架缓存漏刷导致的数据不一致问题
+- 55cee2c5e Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 0e1d3bea1 小bug
+- b099e2d34 feat: 增强 Locode MCP 工具能力
+- 275dc5521 添加缓存刷新
+
 Cloud release entries are generated by `pnpm publish:cloud` and `pnpm publish:cloud:docker`.

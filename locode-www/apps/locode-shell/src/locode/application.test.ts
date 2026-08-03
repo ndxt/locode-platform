@@ -58,6 +58,33 @@ describe('locode application tenant metadata', () => {
     });
   });
 
+  it('skips tenantName hydration when application detail is loaded for the public runtime', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/app/info/app-runtime') {
+        return {
+          applicationId: 'app-runtime',
+          appName: '公开运行应用',
+          topUnit: 'tenant-1',
+        };
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+
+    await expect(
+      getLocodeApplicationDetail(
+        createClient(request as LocodeApiClient['request']),
+        'app-runtime',
+        { hydrateTenantName: false },
+      ),
+    ).resolves.toMatchObject({
+      applicationId: 'app-runtime',
+      appName: '公开运行应用',
+      topUnit: 'tenant-1',
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith('/app/info/app-runtime');
+  });
+
   it('hydrates application list tenantName once per missing topUnit', async () => {
     const request = vi.fn(async (path: string) => {
       if (path === '/app/info') {
@@ -129,10 +156,14 @@ describe('locode application tenant metadata', () => {
           {
             topUnit: 'tenant-1',
             tenantName: '乐扣平台',
+            ownerName: '张三',
+            ownUser: 'U0000001',
           },
           {
             topUnit: 'tenant-2',
             tenantName: '测试租户',
+            createUserName: '李四',
+            createUserCode: 'U0000002',
           },
         ];
       }
@@ -144,8 +175,18 @@ describe('locode application tenant metadata', () => {
       topUnit: 'tenant-1',
     });
     await expect(listLocodeUserTenants(client)).resolves.toEqual([
-      expect.objectContaining({ topUnit: 'tenant-1', tenantName: '乐扣平台' }),
-      expect.objectContaining({ topUnit: 'tenant-2', tenantName: '测试租户' }),
+      expect.objectContaining({
+        topUnit: 'tenant-1',
+        tenantName: '乐扣平台',
+        creatorName: '张三',
+        creatorCode: 'U0000001',
+      }),
+      expect.objectContaining({
+        topUnit: 'tenant-2',
+        tenantName: '测试租户',
+        creatorName: '李四',
+        creatorCode: 'U0000002',
+      }),
     ]);
   });
 

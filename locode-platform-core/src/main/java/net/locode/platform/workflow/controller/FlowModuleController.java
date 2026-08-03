@@ -1,5 +1,6 @@
 package net.locode.platform.workflow.controller;
 
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -19,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Tag(name = "流程模块管理", description = "模块阶段、模块变量、模块机构、模块角色")
@@ -42,10 +44,7 @@ public class FlowModuleController extends BaseController {
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
         FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
         List<FlowRoleDefine> roles = flowModuleManager.listFlowRoleDefines(moduleId);
-        if (roles != null) {
-            pageDesc.setTotalRows(roles.size());
-        }
-        return PageQueryResult.createResult(roles, pageDesc);
+        return PageQueryResult.createResult(page(roles, pageDesc), pageDesc);
     }
 
     @Operation(summary = "获取模块角色定义列表(含通用模块)")
@@ -55,10 +54,7 @@ public class FlowModuleController extends BaseController {
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
         FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
         List<FlowRoleDefine> roles = flowModuleManager.listFlowRoleDefinesForMap(moduleId);
-        if (roles != null) {
-            pageDesc.setTotalRows(roles.size());
-        }
-        return PageQueryResult.createResult(roles, pageDesc);
+        return PageQueryResult.createResult(page(roles, pageDesc), pageDesc);
     }
 
     @Operation(summary = "新增流程角色定义")
@@ -101,10 +97,7 @@ public class FlowModuleController extends BaseController {
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
         FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
         List<FlowVariableDefine> variables = flowModuleManager.listFlowVariableDefines(moduleId);
-        if (variables != null) {
-            pageDesc.setTotalRows(variables.size());
-        }
-        return PageQueryResult.createResult(variables, pageDesc);
+        return PageQueryResult.createResult(page(variables, pageDesc), pageDesc);
     }
 
     @Operation(summary = "获取模块变量定义列表(含通用模块)")
@@ -114,10 +107,7 @@ public class FlowModuleController extends BaseController {
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
         FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
         List<FlowVariableDefine> variables = flowModuleManager.listFlowVariableDefinesForMap(moduleId);
-        if (variables != null) {
-            pageDesc.setTotalRows(variables.size());
-        }
-        return PageQueryResult.createResult(variables, pageDesc);
+        return PageQueryResult.createResult(page(variables, pageDesc), pageDesc);
     }
 
     @Operation(summary = "新增流程变量定义")
@@ -160,10 +150,7 @@ public class FlowModuleController extends BaseController {
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
         FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
         List<FlowStageDefine> stages = flowModuleManager.listFlowStageDefines(moduleId);
-        if (stages != null) {
-            pageDesc.setTotalRows(stages.size());
-        }
-        return PageQueryResult.createResult(stages, pageDesc);
+        return PageQueryResult.createResult(page(stages, pageDesc), pageDesc);
     }
 
     @Operation(summary = "获取模块阶段定义列表(含通用模块)")
@@ -173,10 +160,7 @@ public class FlowModuleController extends BaseController {
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
         FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
         List<FlowStageDefine> stages = flowModuleManager.listFlowStageDefinesForMap(moduleId);
-        if (stages != null) {
-            pageDesc.setTotalRows(stages.size());
-        }
-        return PageQueryResult.createResult(stages, pageDesc);
+        return PageQueryResult.createResult(page(stages, pageDesc), pageDesc);
     }
 
     @Operation(summary = "新增流程阶段定义")
@@ -219,10 +203,7 @@ public class FlowModuleController extends BaseController {
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
         FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
         List<FlowOrganizeDefine> organizes = flowModuleManager.listFlowOrganizeDefines(moduleId);
-        if (organizes != null) {
-            pageDesc.setTotalRows(organizes.size());
-        }
-        return PageQueryResult.createResult(organizes, pageDesc);
+        return PageQueryResult.createResult(page(organizes, pageDesc), pageDesc);
     }
 
     @Operation(summary = "获取模块机构定义列表(含通用模块)")
@@ -232,10 +213,7 @@ public class FlowModuleController extends BaseController {
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
         FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
         List<FlowOrganizeDefine> organizes = flowModuleManager.listFlowOrganizeDefinesForMap(moduleId);
-        if (organizes != null) {
-            pageDesc.setTotalRows(organizes.size());
-        }
-        return PageQueryResult.createResult(organizes, pageDesc);
+        return PageQueryResult.createResult(page(organizes, pageDesc), pageDesc);
     }
 
     @Operation(summary = "新增流程机构定义")
@@ -269,5 +247,23 @@ public class FlowModuleController extends BaseController {
             "workflow", "delete", "删除流程机构定义：" + roleCode);
         flowModuleManager.deleteFlowOrganizeDefineById(moduleId, roleCode);
         return ResponseData.makeSuccessResponse();
+    }
+
+    private <T> List<T> page(List<T> records, PageDesc pageDesc) {
+        List<T> source = records == null ? List.of() : records;
+        if (pageDesc == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "分页参数不能为空");
+        }
+        if (pageDesc.getPageNo() < 1 || pageDesc.getPageSize() < 1 || pageDesc.getPageSize() > 1000) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "pageNo/pageSize 参数不合法");
+        }
+        pageDesc.setTotalRows(source.size());
+        int pageSize = pageDesc.getPageSize();
+        int start = Math.max(0, pageDesc.getRowStart());
+        if (start >= source.size()) {
+            return new ArrayList<>();
+        }
+        int end = Math.min(source.size(), start + pageSize);
+        return new ArrayList<>(source.subList(start, end));
     }
 }

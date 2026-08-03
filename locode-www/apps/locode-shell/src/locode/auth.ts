@@ -71,6 +71,20 @@ export interface LocodeResetPasswordPayload {
   newPassword: string;
 }
 
+export type LocodeLoginHostAction = 'changePassword';
+
+export interface LocodeLoginHostChangePasswordPayload {
+  username: string;
+  password: string;
+  newPassword: string;
+  checkCode?: string;
+}
+
+export interface LocodeLoginHostInvokeResult {
+  ok: boolean;
+  reason?: string;
+}
+
 export interface LocodeSendVerifyCodePayload {
   verifyType: 'R' | 'F';
   loginCode: string;
@@ -382,6 +396,55 @@ function buildVerifyChannelPayload(loginCode: string): Record<string, unknown> {
   };
 }
 
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  if (typeof error === 'string') {
+    return error;
+  }
+  if (isRecord(error)) {
+    const data = isRecord(error.data) ? error.data : undefined;
+    const originMessage =
+      (typeof data?.originMessage === 'string' && data.originMessage) ||
+      (typeof error.originMessage === 'string' && error.originMessage) ||
+      (typeof error.message === 'string' && error.message) ||
+      '';
+    return originMessage;
+  }
+  return '';
+}
+
+export function isPasswordExpiredError(error: unknown): boolean {
+  const message = getErrorMessage(error);
+  const text = message.trim();
+  if (!text) {
+    return false;
+  }
+  return (
+    text.includes('密码已过期') ||
+    text.includes('password_expired') ||
+    /password\s+has\s+expired/i.test(text)
+  );
+}
+
+export async function invokeLoginHostAction(
+  action: LocodeLoginHostAction,
+  payload: LocodeLoginHostChangePasswordPayload,
+): Promise<LocodeLoginHostInvokeResult> {
+  const client = new LocodeApiClient();
+  switch (action) {
+    case 'changePassword':
+      await client.request('/sys/person/changePassword', {
+        method: 'PUT',
+        body: payload,
+      });
+      return { ok: true };
+    default:
+      return { ok: false, reason: '无效的 login host action' };
+  }
+}
+
 export function useLocodeAuth(
   context: LocodeShellContext | null,
   options: UseLocodeAuthOptions = {},
@@ -441,6 +504,16 @@ export function useLocodeAuth(
     applyBootstrapAuth();
     const ticket = Date.now();
     refreshTicketRef.current = ticket;
+
+    // Skip the currentUser call if there's nothing to restore from.
+    // Without a cached user or bootstrap token, currentUser would return 401
+    // anyway (no session cookie expected on fresh login).
+    const cache = getLocodeCache();
+    if (!cache.user && !context?.bootstrapToken) {
+      markUnauthenticated();
+      return false;
+    }
+
     setState((previous) => ({
       status: 'checking',
       ...(previous.user ? { user: previous.user } : {}),
@@ -511,9 +584,11 @@ export function useLocodeAuth(
   const loadLdapDirectories = useCallback(async () => {
     setLdapDirectoriesLoading(true);
     try {
-      const response = await client.request<unknown>('/sys/ldap/listCanLogin');
+      const response = await client.request<unknown>('/sys/user-directory/listCanLogin/LDAP');
       const directories = normalizeLdapDirectories(response).filter(
-        (item) => item.canLogin !== false,
+        (item) =>
+          item.canLogin !== false &&
+          (!item.directoryType || item.directoryType.toUpperCase() === 'LDAP'),
       );
       setLdapDirectories(directories);
       return directories;
@@ -523,15 +598,18 @@ export function useLocodeAuth(
   }, [client]);
 
   useEffect(() => {
-    if (state.status !== 'unauthenticated') {
+    if (!enabled || state.status !== 'unauthenticated') {
       return;
     }
     void loadLdapDirectories().catch(() => {
       setLdapDirectories([]);
     });
-  }, [loadLdapDirectories, state.status]);
+  }, [enabled, loadLdapDirectories, state.status]);
 
   useEffect(() => {
+    if (!enabled || state.status === 'unauthenticated') {
+      return;
+    }
     const handleUnauthorized = () => {
       markUnauthenticated();
     };
@@ -539,7 +617,7 @@ export function useLocodeAuth(
     return () => {
       window.removeEventListener(LOCODE_AUTH_REQUIRED_EVENT, handleUnauthorized);
     };
-  }, [markUnauthenticated]);
+  }, [enabled, markUnauthenticated, state.status]);
 
   const login = useCallback(
     async (payload: LocodeLoginPayload) => {
@@ -559,9 +637,35 @@ export function useLocodeAuth(
         body: requestBody,
       });
       clearLocodeBootstrapAuth();
-      return await refreshSession();
+      try {
+        const currentUser = await client.request('/sys/auth/currentUser', {
+          unauthorizedMode: 'throw',
+        });
+        const loginInfoResponse = await client.request('/sys/auth/loginInfo');
+        const nextUser = normalizeUser(currentUser);
+        const nextLoginInfo = mergeLoginInfoWithBootstrap(
+          normalizeLoginInfo(loginInfoResponse),
+          context,
+        );
+        if (nextLoginInfo.accessToken) {
+          setAccessToken(nextLoginInfo.accessToken);
+        }
+        persistAuthenticatedSession(nextUser, nextLoginInfo);
+        clearCaptcha();
+        setState({
+          status: 'authenticated',
+          user: nextUser,
+          loginInfo: nextLoginInfo,
+        });
+        return true;
+      } catch (error) {
+        if (isPasswordExpiredError(error)) {
+          throw error;
+        }
+        return false;
+      }
     },
-    [client, refreshSession],
+    [clearCaptcha, client, context],
   );
 
   const logout = useCallback(async () => {
@@ -574,35 +678,43 @@ export function useLocodeAuth(
   }, [clearCaptcha, client, markUnauthenticated]);
 
   const loadCaptcha = useCallback(async () => {
-    if (!captchaRequestRef.current) {
-      const previousCaptchaUrl = captchaUrlRef.current;
+    while (true) {
       const captchaVersion = captchaVersionRef.current;
-      captchaRequestRef.current = client
-        .createObjectUrl(`/sys/auth/captcha?rand=${Math.random()}`)
-        .then((nextCaptchaUrl) => {
-          if (captchaVersionRef.current !== captchaVersion) {
-            if (nextCaptchaUrl.startsWith('blob:')) {
-              URL.revokeObjectURL(nextCaptchaUrl);
+      let request = captchaRequestRef.current;
+      if (!request) {
+        const previousCaptchaUrl = captchaUrlRef.current;
+        request = client
+          .createObjectUrl(`/sys/auth/captcha?rand=${Math.random()}`)
+          .then((nextCaptchaUrl) => {
+            if (captchaVersionRef.current !== captchaVersion) {
+              if (nextCaptchaUrl.startsWith('blob:')) {
+                URL.revokeObjectURL(nextCaptchaUrl);
+              }
+              return nextCaptchaUrl;
             }
+            if (
+              previousCaptchaUrl &&
+              previousCaptchaUrl !== nextCaptchaUrl &&
+              previousCaptchaUrl.startsWith('blob:')
+            ) {
+              URL.revokeObjectURL(previousCaptchaUrl);
+            }
+            captchaUrlRef.current = nextCaptchaUrl;
             return nextCaptchaUrl;
-          }
-          if (
-            previousCaptchaUrl &&
-            previousCaptchaUrl !== nextCaptchaUrl &&
-            previousCaptchaUrl.startsWith('blob:')
-          ) {
-            URL.revokeObjectURL(previousCaptchaUrl);
-          }
-          captchaUrlRef.current = nextCaptchaUrl;
-          return nextCaptchaUrl;
-        })
-        .finally(() => {
-          if (captchaVersionRef.current === captchaVersion) {
-            captchaRequestRef.current = null;
-          }
-        });
+          })
+          .finally(() => {
+            if (captchaRequestRef.current === request) {
+              captchaRequestRef.current = null;
+            }
+          });
+        captchaRequestRef.current = request;
+      }
+
+      const captchaUrl = await request;
+      if (captchaVersionRef.current === captchaVersion && captchaUrlRef.current === captchaUrl) {
+        return captchaUrl;
+      }
     }
-    return await captchaRequestRef.current;
   }, [client]);
 
   const loadFreshCaptcha = useCallback(async () => {

@@ -33,6 +33,7 @@ import {
   RotateCcw,
   Smartphone,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type {
   FSTreeNode,
   FileType,
@@ -54,7 +55,9 @@ export interface FileExplorerProps {
   visibleFileTypes?: readonly FileType[] | undefined;
   emptyText?: string | undefined;
   renderNodeMeta?: ((node: FSTreeNode) => React.ReactNode) | undefined;
+  toolbarExtra?: React.ReactNode;
   fileOpenTrigger?: FileExplorerOpenTrigger | undefined;
+  onVisibleFileOrderChange?: ((fileIds: string[]) => void) | undefined;
   recycleBin?: FileExplorerRecycleBinProps | undefined;
   dirtyFileIds?: Set<string> | undefined;
   savingFileIds?: Set<string> | undefined;
@@ -259,7 +262,7 @@ interface FileTypeOption {
   fileType: FileType;
   labelZh: string;
   labelEn: string;
-  icon: React.ElementType;
+  icon: LucideIcon;
   iconColor: string;
 }
 
@@ -273,6 +276,13 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
     labelEn: 'React Page',
     icon: Braces,
     iconColor: 'text-cyan-400',
+  },
+  {
+    fileType: 'react-page-module',
+    labelZh: 'React 模块',
+    labelEn: 'React Module',
+    icon: Braces,
+    iconColor: 'text-cyan-300',
   },
   {
     fileType: 'mobile',
@@ -313,25 +323,27 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
 ];
 
 const FILE_CREATION_OPTIONS = FILE_TYPE_OPTIONS.filter((option) =>
-  ['page', 'react-page', 'mobile', 'api', 'md'].includes(option.fileType),
+  ['page', 'react-page', 'react-page-module', 'mobile', 'api', 'md'].includes(option.fileType),
 );
 
 const FILE_TYPE_ORDER: Record<string, number> = {
   page: 1,
   'react-page': 2,
-  mobile: 3,
-  api: 4,
-  flow: 5,
-  db: 6,
-  dict: 7,
-  md: 8,
+  'react-page-module': 3,
+  mobile: 4,
+  api: 5,
+  flow: 6,
+  db: 7,
+  dict: 8,
+  md: 9,
 };
 
-function getFileIcon(fileType?: FileType): React.ElementType {
+function getFileIcon(fileType?: FileType): LucideIcon {
   switch (fileType) {
     case 'page':
       return FileCode;
     case 'react-page':
+    case 'react-page-module':
       return Braces;
     case 'mobile':
       return Smartphone;
@@ -357,6 +369,8 @@ function getFileIconColorValue(fileType?: FileType, _isActive?: boolean): string
       return '#519aba';
     case 'react-page':
       return '#22d3ee';
+    case 'react-page-module':
+      return '#67e8f9';
     case 'mobile':
       return '#818cf8';
     case 'api':
@@ -381,6 +395,8 @@ function getFileTypeColor(fileType: FileType): string {
       return '#519aba';
     case 'react-page':
       return '#22d3ee';
+    case 'react-page-module':
+      return '#67e8f9';
     case 'mobile':
       return '#818cf8';
     case 'api':
@@ -800,7 +816,7 @@ function SharedFileTreeSyncDropdown({
 
   const items: Array<{
     mode: SharedFileTreeSyncMode;
-    icon: React.ElementType;
+    icon: LucideIcon;
     label: string;
   }> = [
     {
@@ -1204,7 +1220,7 @@ function TreeNodeItem({
     }
   };
 
-  const Icon: React.ElementType | null = isRecycleRoot
+  const Icon = isRecycleRoot
     ? RecycleBinIcon
     : isRecycleStatus
       ? node.recycleStatus === 'loading'
@@ -1676,7 +1692,7 @@ function ToolbarBtn({
   disabled,
   isActive,
 }: {
-  icon: React.ElementType;
+  icon: LucideIcon;
   title: string;
   onClick?: React.MouseEventHandler<HTMLButtonElement> | undefined;
   onFocus?: React.FocusEventHandler<HTMLButtonElement> | undefined;
@@ -1957,7 +1973,9 @@ export function FileExplorer({
   visibleFileTypes,
   emptyText,
   renderNodeMeta,
+  toolbarExtra,
   fileOpenTrigger = 'singleClick',
+  onVisibleFileOrderChange,
   recycleBin,
   dirtyFileIds,
   savingFileIds,
@@ -2100,6 +2118,25 @@ export function FileExplorer({
     };
     return filterNodes(visibleTree);
   }, [visibleTree, filterType, sortBy, sortOrder]);
+
+  const visibleFileOrder = useMemo(() => {
+    const fileIds: string[] = [];
+    const walk = (nodes: FSTreeNode[]) => {
+      for (const node of nodes) {
+        if (node.type === 'directory') {
+          if (node.children?.length) walk(node.children);
+        } else {
+          fileIds.push(node.id);
+        }
+      }
+    };
+    walk(processedTree);
+    return fileIds;
+  }, [processedTree]);
+
+  useEffect(() => {
+    onVisibleFileOrderChange?.(visibleFileOrder);
+  }, [onVisibleFileOrderChange, visibleFileOrder]);
 
   const recycleRootNode = useMemo<ExplorerTreeNode | null>(() => {
     if (!recycleBin) {
@@ -3308,6 +3345,9 @@ export function FileExplorer({
             title={t('toolbar.collapseAll')}
             onClick={collapseAll}
           />
+          {toolbarExtra ? (
+            <span className="ml-auto flex min-w-0 items-center">{toolbarExtra}</span>
+          ) : null}
         </span>
       </div>
 

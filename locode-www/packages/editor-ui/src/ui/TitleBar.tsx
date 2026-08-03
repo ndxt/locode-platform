@@ -23,6 +23,7 @@ import {
   PackageCheck,
   PackageOpen,
   PlugZap,
+  Braces,
   Skull,
   CircleHelp,
   Building2,
@@ -49,6 +50,8 @@ export interface ProjectDropdownItem {
 export interface TenantDropdownItem {
   topUnit: string;
   tenantName?: string | undefined;
+  creatorName?: string | undefined;
+  creatorCode?: string | undefined;
   creator?: string | undefined;
 }
 
@@ -119,15 +122,20 @@ function getProjectInitialStyle(name: string): React.CSSProperties {
   );
 }
 
-export const titleBarBrowserApi = {
-  reloadCurrentPage(): void {
-    try {
-      window.location.reload();
-    } catch {
-      // jsdom throws "Not implemented: navigation" in tests.
-    }
-  },
-};
+function formatTenantMetaLabel(tenant: TenantDropdownItem): string | undefined {
+  const topUnit = tenant.topUnit.trim();
+  if (!topUnit) {
+    return undefined;
+  }
+  const creatorName = tenant.creatorName?.trim();
+  const creatorCode = tenant.creatorCode?.trim();
+  const legacyCreator = tenant.creator?.trim();
+  const creatorLabel =
+    creatorName && creatorCode
+      ? `${creatorName}/${creatorCode}`
+      : creatorName || creatorCode || legacyCreator;
+  return creatorLabel ? `${topUnit}（${creatorLabel}）` : topUnit;
+}
 
 interface TitleBarProps {
   theme: ThemeMode;
@@ -208,6 +216,8 @@ interface TitleBarProps {
     | undefined;
   /** Called when user exports the current project package */
   onExportProject?: (() => void | Promise<void>) | undefined;
+  /** Called when user opens the current application's Swagger docs */
+  onOpenSwaggerDocs?: (() => void) | undefined;
   /** Called when user clicks Codex MCP setup */
   onOpenCodexMcpSetup?: (() => void) | undefined;
   /** Detailed external Codex MCP connection/activity state */
@@ -268,6 +278,7 @@ export function TitleBar({
   onOpenDocuments,
   onImportProject,
   onExportProject,
+  onOpenSwaggerDocs,
   onOpenCodexMcpSetup,
   codexMcpStatus,
   codexMcpConnected = false,
@@ -455,11 +466,7 @@ export function TitleBar({
                       {tenantOptions.map((tenant) => {
                         const isActive = tenant.topUnit === selectedTopUnit;
                         const tenantDisplayName = tenant.tenantName ?? tenant.topUnit;
-                        const tenantMetaLabel =
-                          tenant.creator ??
-                          (tenant.tenantName && tenant.tenantName !== tenant.topUnit
-                            ? tenant.topUnit
-                            : undefined);
+                        const tenantMetaLabel = formatTenantMetaLabel(tenant);
                         return (
                           <button
                             key={tenant.topUnit}
@@ -473,7 +480,6 @@ export function TitleBar({
                                 void (async () => {
                                   try {
                                     await onSelectTenant(tenant.topUnit);
-                                    titleBarBrowserApi.reloadCurrentPage();
                                   } catch {
                                     // The host callback owns user-facing error handling.
                                   }
@@ -788,6 +794,15 @@ export function TitleBar({
             <PackageCheck size={16} />
           </TooltipButton>
         ) : null}
+        {onOpenSwaggerDocs ? (
+          <TooltipButton
+            label="Swagger 文档"
+            onClick={onOpenSwaggerDocs}
+            className="p-1.5 rounded transition-colors text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+          >
+            <Braces size={16} />
+          </TooltipButton>
+        ) : null}
         {onOpenCodexMcpSetup ? (
           <TooltipButton
             label={codexMcpLabel}
@@ -1004,7 +1019,7 @@ export function TitleBar({
             )}
             {userName && (
               <span className="max-w-[180px] truncate text-[11px] text-text-secondary">
-                {userTenantRoleName ? `${userName} ⌈${userTenantRoleName}⌋` : userName}
+                {userTenantRoleName ? `${userName}「${userTenantRoleName}」` : userName}
               </span>
             )}
             {onLogout && (

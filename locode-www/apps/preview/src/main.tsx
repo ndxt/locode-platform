@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import 'antd/dist/reset.css';
+import './im/style.css';
 import { useAntdLocale } from '@shenbi/i18n';
 import { App } from './App';
 import { bootstrapWorkspaceLocale } from './bootstrap-locale';

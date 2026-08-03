@@ -28,6 +28,7 @@ import net.locode.platform.system.po.TenantInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -70,7 +71,7 @@ public class FileManagerImpl implements FileManager {
     public JSONObject loadFileContent(String topUnit, String fileId) {
         FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
         if (fileInfo == null) return null;
-        if (!StringUtils.equals(topUnit, fileInfo.getTopUnit())) {
+        if (!Strings.CS.equals(topUnit, fileInfo.getTopUnit())) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                     I18nSupport.getMessage("error.403.file_not_belong_to_tenant", fileId));
         }
@@ -90,7 +91,7 @@ public class FileManagerImpl implements FileManager {
     public JSONObject loadPreviewFileContent(String topUnit, String fileId) {
         FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
         if (fileInfo == null) return null;
-        if (!StringUtils.equals(topUnit, fileInfo.getTopUnit())) {
+        if (!Strings.CS.equals(topUnit, fileInfo.getTopUnit())) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                     I18nSupport.getMessage("error.403.file_not_belong_to_tenant", fileId));
         }
@@ -134,7 +135,7 @@ public class FileManagerImpl implements FileManager {
     public InputStream loadFileStream(String topUnit, String fileId) throws IOException {
         FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
         if (fileInfo == null) return null;
-        if (!StringUtils.equals(topUnit, fileInfo.getTopUnit())) {
+        if (!Strings.CS.equals(topUnit, fileInfo.getTopUnit())) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                     I18nSupport.getMessage("error.403.file_not_belong_to_tenant", fileId));
         }
@@ -157,7 +158,7 @@ public class FileManagerImpl implements FileManager {
     public void deleteFile(String libraryId, String fileId) {
         FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
         if (fileInfo == null) return;
-        if (StringUtils.equalsAny(libraryId, fileInfo.getLibraryId(), fileInfo.getApplicationId())) {
+        if (Strings.CS.equalsAny(libraryId, fileInfo.getLibraryId(), fileInfo.getApplicationId())) {
             deleteFile(fileId);
         } else {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
@@ -169,7 +170,7 @@ public class FileManagerImpl implements FileManager {
     public void authFileAccess(String fileId, String userCode, String author, String autoDesc) {
         FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
         if (fileInfo == null) return;
-        if (StringUtils.equals(userCode, fileInfo.getFileOwner())) {
+        if (Strings.CS.equals(userCode, fileInfo.getFileOwner())) {
             return;
         }
         if (!SecurityMetadata.isTenantUser(fileInfo.getTopUnit(), userCode)) {
@@ -401,7 +402,7 @@ public class FileManagerImpl implements FileManager {
             return true;
         }
         if(StringUtils.isNotBlank(libraryInfo.getOwnUser()) &&
-                StringUtils.equals(libraryInfo.getOwnUser(), userCode)){
+                Strings.CS.equals(libraryInfo.getOwnUser(), userCode)){
             return true;
         }
         if("U".equalsIgnoreCase(libraryInfo.getLibraryType())){
@@ -456,7 +457,7 @@ public class FileManagerImpl implements FileManager {
         if (userInfo == null){
             return false;
         }
-        if ("G".equals(power) /*|| StringUtils.equals(userInfo.getUserCode(), folderInfo.getCreator())*/){
+        if ("G".equals(power) /*|| Strings.CS.equals(userInfo.getUserCode(), folderInfo.getCreator())*/){
             return true;
         }
         FileLibraryInfo libraryInfo = fileLibraryInfoDao.getObjectById(folderInfo.getLibraryId());
@@ -464,7 +465,7 @@ public class FileManagerImpl implements FileManager {
             return false;
         }
         // O : owner
-        if (StringUtils.equals(userInfo.getUserCode(), libraryInfo.getOwnUser())){
+        if (Strings.CS.equals(userInfo.getUserCode(), libraryInfo.getOwnUser())){
             return true;
         }
 
@@ -599,7 +600,7 @@ public class FileManagerImpl implements FileManager {
         if (userInfo == null){
             throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN, I18nSupport.getMessage("error.403.file_access_denied"));
         }
-        if ("G".equals(power) || StringUtils.equals(userInfo.getUserCode(), fileInfo.getFileOwner())){
+        if ("G".equals(power) || Strings.CS.equals(userInfo.getUserCode(), fileInfo.getFileOwner())){
             return true;
         }
 
@@ -615,7 +616,7 @@ public class FileManagerImpl implements FileManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_data_library_missing"));
         }
         // O : owner
-        if (StringUtils.equals(userInfo.getUserCode(), libraryInfo.getOwnUser())){
+        if (Strings.CS.equals(userInfo.getUserCode(), libraryInfo.getOwnUser())){
             return true;
         }
 

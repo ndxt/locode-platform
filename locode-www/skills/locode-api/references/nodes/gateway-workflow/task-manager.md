@@ -22,6 +22,7 @@ Source: `packages/schema/contracts/gateway`
 - `roleType`: string; setter=typedValue, valueKinds=constant|template; dependsOn={"field":"taskType","value":"createRelegate"} - 角色类型（createRelegate）
 - `roleCode`: string; setter=typedValue, valueKinds=constant|template; dependsOn={"field":"taskType","value":"createRelegate"} - 角色代码（createRelegate）
 - `expireTime`: string; default=; setter=typedValue, valueKinds=template|constant; dependsOn={"field":"taskType","value":"createRelegate"} - 委托过期时间（createRelegate）
+- `relegateStatus`: string; setter=typedValue, valueKinds=constant|template; dependsOn={"field":"taskType","value":"createRelegate"} - 委托状态（createRelegate）
 - `grantDesc`: string; dependsOn={"field":"taskType","value":"createRelegate"} - 委托描述（createRelegate）
 - `relegateId`: string; setter=typedValue, valueKinds=template|constant; dependsOn={"field":"taskType","value":"deleteRelegate"} - 委托ID（deleteRelegate）
 - `flowCode`: string; setter=typedValue, valueKinds=constant|template; dependsOn={"field":"taskType","value":"moveTask"} - 流程代码过滤（moveTask）
@@ -33,6 +34,9 @@ Source: `packages/schema/contracts/gateway`
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
 - `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+- `retryCount`: number; default=0 - 失败重试次数，0表示不重试，默认0
+- `retryInterval`: number; default=1000 - 首次重试间隔(毫秒)，默认1000
+- `retryBackoff`: number; default=2 - 指数退避系数，重试间隔=retryInterval×系数^次数，默认2
 
 ## Ports
 
@@ -43,4 +47,3 @@ Source: `packages/schema/contracts/gateway`
 ### Outputs
 
 - `result`: 结果; object
-

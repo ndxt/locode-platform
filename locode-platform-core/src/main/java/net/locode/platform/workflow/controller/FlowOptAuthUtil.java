@@ -17,7 +17,7 @@ import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowDefine;
-import net.locode.platform.workflow.service.FlowEngine;
+import net.locode.platform.workflow.service.FlowRuntimeQueryService;
 import org.apache.commons.lang3.StringUtils;
 
 public abstract class FlowOptAuthUtil {
@@ -83,9 +83,9 @@ public abstract class FlowOptAuthUtil {
         return flowInfo;
     }
 
-    public static FlowInstance assertFlowInstance(FlowEngine flowEngine, String flowInstId,
+    public static FlowInstance assertFlowInstance(FlowRuntimeQueryService flowRuntimeQueryService, String flowInstId,
                                                   HttpServletRequest request, boolean requireAdmin) {
-        FlowInstance flowInst = flowEngine.getFlowInstById(flowInstId);
+        FlowInstance flowInst = flowRuntimeQueryService.getFlowInstById(flowInstId);
         if (flowInst == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                 I18nSupport.getMessage("error.604.flow_instance_not_found"));
@@ -94,14 +94,14 @@ public abstract class FlowOptAuthUtil {
         return flowInst;
     }
 
-    public static FlowInstance assertFlowInstanceByNode(FlowEngine flowEngine, String nodeInstId,
+    public static FlowInstance assertFlowInstanceByNode(FlowRuntimeQueryService flowRuntimeQueryService, String nodeInstId,
                                                         HttpServletRequest request, boolean requireAdmin) {
-        NodeInstance nodeInst = flowEngine.getNodeInstById(nodeInstId);
+        NodeInstance nodeInst = flowRuntimeQueryService.getNodeInstById(nodeInstId);
         if (nodeInst == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                 I18nSupport.getMessage("error.604.node_instance_not_found"));
         }
-        return assertFlowInstance(flowEngine, nodeInst.getFlowInstId(), request, requireAdmin);
+        return assertFlowInstance(flowRuntimeQueryService, nodeInst.getFlowInstId(), request, requireAdmin);
     }
 
     public static void assertAndLogApplication(ApplicationManager applicationManager,
@@ -143,10 +143,10 @@ public abstract class FlowOptAuthUtil {
         return flowInfo;
     }
 
-    public static FlowInstance assertAndLogFlowInstance(FlowEngine flowEngine, String flowInstId,
+    public static FlowInstance assertAndLogFlowInstance(FlowRuntimeQueryService flowRuntimeQueryService, String flowInstId,
                                                         HttpServletRequest request, boolean requireAdmin,
                                                         String logModule, String logMethod, String logContent) {
-        FlowInstance flowInst = assertFlowInstance(flowEngine, flowInstId, request, requireAdmin);
+        FlowInstance flowInst = assertFlowInstance(flowRuntimeQueryService, flowInstId, request, requireAdmin);
         OperationLogCenter.log(OperationLog.create()
             .module(logModule).method(logMethod)
             .user(SessionDataUtils.getSessionUserCode(request))
@@ -156,15 +156,15 @@ public abstract class FlowOptAuthUtil {
         return flowInst;
     }
 
-    public static FlowInstance assertAndLogFlowInstanceByNode(FlowEngine flowEngine, String nodeInstId,
+    public static FlowInstance assertAndLogFlowInstanceByNode(FlowRuntimeQueryService flowRuntimeQueryService, String nodeInstId,
                                                               HttpServletRequest request, boolean requireAdmin,
                                                               String logModule, String logMethod, String logContent) {
-        NodeInstance nodeInst = flowEngine.getNodeInstById(nodeInstId);
+        NodeInstance nodeInst = flowRuntimeQueryService.getNodeInstById(nodeInstId);
         if (nodeInst == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                 I18nSupport.getMessage("error.604.node_instance_not_found"));
         }
-        return assertAndLogFlowInstance(flowEngine, nodeInst.getFlowInstId(), request, requireAdmin,
+        return assertAndLogFlowInstance(flowRuntimeQueryService, nodeInst.getFlowInstId(), request, requireAdmin,
             logModule, logMethod, logContent);
     }
 }

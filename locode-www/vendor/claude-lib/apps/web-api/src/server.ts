@@ -1,6 +1,6 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import type { Server } from 'node:http';
-import { readFile } from 'node:fs/promises';
 import { delimiter, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
@@ -13,6 +13,7 @@ import {
   createModelAdapter,
   createNodeWorkspaceAdapter,
   extractAttachmentText,
+  isAttachmentImageMime,
   type ModelAdapter,
   type RuntimeMessage,
   type ThinkingRuntimeOptions,
@@ -24,6 +25,21 @@ import {
   registerMobileAgentPairingRoutes,
 } from './mobilePairing.js';
 import { mcpStatusHub, type McpStatusInput } from './mcpStatusHub.js';
+import {
+  buildRuntimeAgentSystemPrompt,
+  createRuntimeAgentRouter,
+  type RuntimeAgentGatewayApiSummary,
+  type RuntimeAgentGatewayTool,
+  type RuntimeAgentKnowledgeDocument,
+  type RuntimeAgentKnowledgeFileResolverInput,
+  type RuntimeAgentModelStreamChunk,
+  type RuntimeAgentPendingToolCall,
+  type RuntimeAgentPersistedState,
+  type RuntimeAgentSession,
+  type RuntimeAgentStreamInput,
+  type RuntimeAgentToolResultEvent,
+  type RuntimeAgentToolSuccessEvent,
+} from './runtimeAgent.js';
 import { buildSessionTitleMessages, sanitizeGeneratedSessionTitle } from './sessionTitle.js';
 import { createWebSkillRegistry } from './webSkillRegistry.js';
 
@@ -42,10 +58,11 @@ const DEFAULT_MAX_MARKDOWN_CHARS = 100_000;
 const DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES = 50 * 1024 * 1024;
 const DEFAULT_MAX_INSTRUCTION_CHARS = 100_000;
 const DEFAULT_TIMEOUT_MS = 60_000;
+const DEFAULT_APPLICATIONS_PORT = 8890;
+const MAX_RUNTIME_TOOL_TURNS = 4;
 const MAX_REDIRECTS = 10;
 const LOCODE_SKILLS_MCP_SERVER = 'locode-skills';
 const SKILL_RESOURCE_PREFIX = 'skill://';
-const LOCODE_DEPLOY_PREFIX = '/locode/shenbi';
 const loadedEnvFile = await loadEnvLocal(process.cwd());
 const locodeWwwRoot = resolveLocodeWwwRoot(process.cwd());
 const agentSkillDirs = resolveAgentSkillDirs();
@@ -66,10 +83,10 @@ const webSkillRegistry = createWebSkillRegistry({
   server: LOCODE_SKILLS_MCP_SERVER,
   skillResourcePrefix: SKILL_RESOURCE_PREFIX,
 });
+const agentRuntimeModelOptions = resolveModelOptions(process.env);
 
 export const app = new Hono();
 app.use('*', cors());
-app.all(`${LOCODE_DEPLOY_PREFIX}/*`, (context) => forwardWithoutLocodeDeployPrefix(context));
 
 app.get('/health', (context) => context.json({ status: 'ok' }));
 
@@ -276,13 +293,23 @@ app.post('/api/agent/webfetch/apply', async (context) => {
 
 app.post('/api/agent/attachments/extract-text', extractAttachmentResponse);
 
+// Engine-neutral Skill APIs. The legacy MCP-prefixed routes below remain
+// aliases for Claude sessions and retain their original payloads.
+app.get('/api/agent/skills', listAgentSkillsResponse);
+
+app.post('/api/agent/skill', (context) => loadAgentSkillResponse(context, 'generic'));
+
+app.get('/api/agent/skill-resources', listAgentMcpResourcesResponse);
+
+app.post('/api/agent/skill-resource', readAgentMcpResourceResponse);
+
 app.get('/api/agent/mcp/resources', listAgentMcpResourcesResponse);
 
 app.post('/api/agent/mcp/resource', readAgentMcpResourceResponse);
 
 app.get('/api/agent/mcp/skills', listAgentSkillsResponse);
 
-app.post('/api/agent/mcp/skill', loadAgentSkillResponse);
+app.post('/api/agent/mcp/skill', (context) => loadAgentSkillResponse(context, 'mcp'));
 
 app.post('/api/agent/mcp/status', async (context) => {
   let body: McpStatusInput;
@@ -292,11 +319,686 @@ app.post('/api/agent/mcp/status', async (context) => {
     return context.json({ error: 'Invalid JSON body.' }, 400);
   }
   try {
+    if (Array.isArray(body.applicationIds)) {
+      return context.json({ ok: true, statuses: mcpStatusHub.updateMany(body) });
+    }
     return context.json({ ok: true, status: mcpStatusHub.update(body) });
   } catch (error) {
     return context.json({ error: errorToMessage(error) }, 400);
   }
 });
+
+app.route(
+  '/api/agent/runtime',
+  createRuntimeAgentRouter({
+    extractAttachmentText: (bytes, name, mimeType) =>
+      extractRuntimeAttachmentText(bytes, name, { mimeType }),
+    resolveKnowledgeFileDocuments: resolveLocodeKnowledgeFileDocuments,
+    resolveAttachmentFile: resolveLocodeRuntimeAttachmentFile,
+    listLocodeGatewayApis,
+    streamModel: streamRuntimeAgentModel,
+    modelOptions: agentRuntimeModelOptions,
+    persistedState: loadRuntimeAgentState(),
+    onPersistState: persistRuntimeAgentState,
+  }),
+);
+
+export interface InvoiceImageRecognitionInput {
+  bytes: Buffer;
+  name: string;
+  mimeType?: string | undefined;
+  modelProvider?: string | undefined;
+  model?: string | undefined;
+}
+
+export type InvoiceImageRecognitionResult = Record<string, unknown>;
+
+export interface RuntimeAttachmentTextOptions {
+  mimeType?: string | undefined;
+  modelProvider?: string | undefined;
+  model?: string | undefined;
+  baseExtractor?: typeof extractAttachmentText;
+  recognizeInvoiceImage?: (
+    input: InvoiceImageRecognitionInput,
+  ) => Promise<InvoiceImageRecognitionResult>;
+}
+
+export async function extractRuntimeAttachmentText(
+  bytes: Buffer,
+  name: string,
+  options: RuntimeAttachmentTextOptions = {},
+): Promise<{ text: string; extracted: boolean; error?: string }> {
+  const mimeType = options.mimeType;
+  const baseExtractor = options.baseExtractor ?? extractAttachmentText;
+  if (isRuntimeInvoiceImage(name, mimeType)) {
+    const recognizer = options.recognizeInvoiceImage ?? recognizeInvoiceImageWithRuntimeModel;
+    try {
+      const invoice = await recognizer({
+        bytes,
+        name,
+        mimeType,
+        ...(options.modelProvider ? { modelProvider: options.modelProvider } : {}),
+        ...(options.model ? { model: options.model } : {}),
+      });
+      return {
+        text: formatInvoiceRecognitionText(name, invoice),
+        extracted: true,
+      };
+    } catch (error) {
+      return {
+        text: '',
+        extracted: false,
+        error: `发票图片识别失败：${errorToMessage(error)}`,
+      };
+    }
+  }
+  return baseExtractor(bytes, name, mimeType);
+}
+
+function isRuntimeInvoiceImage(name: string, mimeType: string | undefined): boolean {
+  if (isAttachmentImageMime(mimeType)) return true;
+  return /\.(png|jpe?g|webp)$/i.test(name);
+}
+
+function formatInvoiceRecognitionText(
+  name: string,
+  invoice: InvoiceImageRecognitionResult,
+): string {
+  return [`发票识别结果（${name}）：`, '```json', JSON.stringify(invoice, null, 2), '```'].join(
+    '\n',
+  );
+}
+
+async function recognizeInvoiceImageWithRuntimeModel({
+  bytes,
+  name,
+  mimeType,
+  modelProvider,
+  model,
+}: InvoiceImageRecognitionInput): Promise<InvoiceImageRecognitionResult> {
+  const config = resolveModelConfig(
+    optionalEnv('AGENT_RUNTIME_VISION_PROVIDER') ??
+      optionalEnv('AGENT_RUNTIME_INVOICE_PROVIDER') ??
+      modelProvider,
+    optionalEnv('AGENT_RUNTIME_VISION_MODEL') ??
+      optionalEnv('AGENT_RUNTIME_INVOICE_MODEL') ??
+      model,
+  );
+  const adapter = createModelAdapter(config);
+  let text = '';
+  const prompt =
+    '请识别这张发票图片，返回严格 JSON 对象，不要输出解释文字。字段：' +
+    'invoiceNo, amount, taxAmount, invoiceDate, sellerName, buyerName。' +
+    '金额和税额使用数字，无法识别的字段用空字符串或 0。';
+  for await (const event of adapter.stream({
+    model: config.model,
+    system: '你是发票图片结构化识别助手，只输出 JSON。',
+    messages: [
+      {
+        id: 'invoice-image',
+        role: 'user',
+        content: `${prompt}\n文件名：${name}`,
+        contentBlocks: [
+          { type: 'text', text: `${prompt}\n文件名：${name}` },
+          {
+            type: 'image',
+            mimeType: mimeType ?? 'image/png',
+            data: bytes.toString('base64'),
+          },
+        ],
+      },
+    ],
+    tools: [],
+    thinking: { mode: 'none', enabled: false, type: 'disabled' },
+    metadata: {
+      querySource: 'runtime_invoice_image_recognition',
+      provider: config.provider,
+    },
+  })) {
+    if (event.type === 'text_delta') {
+      text += event.text;
+    }
+    if (event.type === 'error') {
+      throw event.error instanceof Error ? event.error : new Error(String(event.error));
+    }
+  }
+  return parseInvoiceJson(text);
+}
+
+function parseInvoiceJson(text: string): InvoiceImageRecognitionResult {
+  const trimmed = text.trim();
+  const candidates = [
+    trimmed,
+    trimmed.match(/```(?:json)?\s*([\s\S]*?)```/)?.[1]?.trim(),
+    trimmed.match(/\{[\s\S]*\}/)?.[0],
+  ].filter((value): value is string => Boolean(value));
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as InvoiceImageRecognitionResult;
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+  throw new Error('模型未返回可解析的发票 JSON。');
+}
+
+interface LocodeKnowledgeResolverOptions {
+  fetcher?: typeof fetch;
+  locodeApiBaseUrl?: string | undefined;
+  extractAttachmentText?: typeof extractAttachmentText;
+}
+
+export async function resolveLocodeKnowledgeFileDocuments(
+  input: RuntimeAgentKnowledgeFileResolverInput,
+  options: LocodeKnowledgeResolverOptions = {},
+): Promise<RuntimeAgentKnowledgeDocument[]> {
+  const fetcher = options.fetcher ?? fetch;
+  const extractor = options.extractAttachmentText ?? extractAttachmentText;
+  const baseUrl = normalizeLocodeApiBaseUrl(
+    options.locodeApiBaseUrl ?? resolveLocodeApiBaseUrlFromEnv(),
+  );
+  const headers = buildForwardedLocodeHeaders(input.requestHeaders);
+  const documents: RuntimeAgentKnowledgeDocument[] = [];
+
+  for (const fileId of input.fileIds) {
+    const normalizedFileId = fileId.trim();
+    if (!normalizedFileId) continue;
+
+    const infoUrl = buildLocodeApiUrl(
+      baseUrl,
+      `/file/info/file/${encodeURIComponent(normalizedFileId)}`,
+    );
+    const infoResponse = await fetcher(infoUrl, { headers });
+    if (!infoResponse.ok) {
+      throw new Error(`读取文件信息失败 (${normalizedFileId}): HTTP ${infoResponse.status}`);
+    }
+    const info = unwrapLocodePayload(await readResponseJson(infoResponse));
+    const title = pickLocodeFileTitle(info) ?? normalizedFileId;
+    const mimeType = pickLocodeFileMimeType(info);
+
+    const downloadUrl = buildLocodeApiUrl(
+      baseUrl,
+      `/file/download/file/${encodeURIComponent(normalizedFileId)}`,
+    );
+    const downloadResponse = await fetcher(downloadUrl, { headers });
+    if (!downloadResponse.ok) {
+      throw new Error(`下载文件失败 (${title}): HTTP ${downloadResponse.status}`);
+    }
+    const bytes = Buffer.from(await downloadResponse.arrayBuffer());
+    const extracted = await extractor(bytes, title, mimeType);
+    if (!extracted.extracted || !extracted.text.trim()) {
+      throw new Error(`文件 "${title}" 文本解析失败: ${extracted.error ?? '未提取到文本'}`);
+    }
+
+    documents.push({
+      id: normalizedFileId,
+      title,
+      content: extracted.text.trim(),
+      ...(mimeType ? { type: mimeType } : {}),
+    });
+  }
+
+  return documents;
+}
+
+interface LocodeRuntimeAttachmentFileResolverOptions {
+  fetcher?: typeof fetch;
+  locodeApiBaseUrl?: string | undefined;
+  extractAttachmentText?: typeof extractRuntimeAttachmentText;
+}
+
+export async function resolveLocodeRuntimeAttachmentFile(
+  input: {
+    fileId: string;
+    applicationId?: string | undefined;
+    modelProvider?: string | undefined;
+    model?: string | undefined;
+    requestHeaders?: Headers | undefined;
+  },
+  options: LocodeRuntimeAttachmentFileResolverOptions = {},
+): Promise<{
+  fileId: string;
+  name: string;
+  mimeType?: string | undefined;
+  size: number;
+  text: string;
+  extracted: boolean;
+  error?: string | undefined;
+}> {
+  const normalizedFileId = input.fileId.trim();
+  if (!normalizedFileId) {
+    throw new Error('fileId is required');
+  }
+
+  const fetcher = options.fetcher ?? fetch;
+  const extractor = options.extractAttachmentText ?? extractRuntimeAttachmentText;
+  const baseUrl = normalizeLocodeApiBaseUrl(
+    options.locodeApiBaseUrl ?? resolveLocodeApiBaseUrlFromEnv(),
+  );
+  const headers = buildForwardedLocodeHeaders(input.requestHeaders);
+
+  const infoUrl = buildLocodeApiUrl(
+    baseUrl,
+    `/file/info/file/${encodeURIComponent(normalizedFileId)}`,
+  );
+  const infoResponse = await fetcher(infoUrl, { headers });
+  if (!infoResponse.ok) {
+    throw new Error(`读取文件信息失败 (${normalizedFileId}): HTTP ${infoResponse.status}`);
+  }
+  const info = unwrapLocodePayload(await readResponseJson(infoResponse));
+  const title = pickLocodeFileTitle(info) ?? normalizedFileId;
+  const infoMimeType = pickLocodeFileMimeType(info);
+
+  const downloadUrl = buildLocodeApiUrl(
+    baseUrl,
+    `/file/download/file/${encodeURIComponent(normalizedFileId)}`,
+  );
+  const downloadResponse = await fetcher(downloadUrl, { headers });
+  if (!downloadResponse.ok) {
+    throw new Error(`下载文件失败 (${title}): HTTP ${downloadResponse.status}`);
+  }
+  const bytes = Buffer.from(await downloadResponse.arrayBuffer());
+  const mimeType = infoMimeType || downloadResponse.headers.get('content-type') || undefined;
+  const extracted = await extractor(bytes, title, {
+    mimeType,
+    ...(input.modelProvider ? { modelProvider: input.modelProvider } : {}),
+    ...(input.model ? { model: input.model } : {}),
+  });
+
+  return {
+    fileId: normalizedFileId,
+    name: title,
+    ...(mimeType ? { mimeType } : {}),
+    size: bytes.byteLength,
+    text: extracted.text,
+    extracted: extracted.extracted,
+    ...(extracted.error ? { error: extracted.error } : {}),
+  };
+}
+
+interface LocodeGatewayApiListOptions {
+  fetcher?: typeof fetch;
+  locodeApiBaseUrl?: string | undefined;
+}
+
+export async function listLocodeGatewayApis(
+  input: {
+    applicationId?: string | undefined;
+    requestHeaders?: Headers | undefined;
+  },
+  options: LocodeGatewayApiListOptions = {},
+): Promise<RuntimeAgentGatewayApiSummary[]> {
+  const applicationId = input.applicationId?.trim();
+  if (!applicationId) {
+    return [];
+  }
+
+  const fetcher = options.fetcher ?? fetch;
+  const baseUrl = normalizeLocodeApiBaseUrl(
+    options.locodeApiBaseUrl ?? resolveLocodeApiBaseUrlFromEnv(),
+  );
+  const headers = buildForwardedLocodeHeaders(input.requestHeaders);
+  headers.set('Accept', 'application/json');
+  const moduleId = `${applicationId}_files`;
+  const response = await fetcher(
+    buildLocodeApiUrl(baseUrl, `/dde/info/draft/module/${encodeURIComponent(moduleId)}`),
+    { headers },
+  );
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      `读取 Gateway API 列表失败 (${moduleId}): HTTP ${response.status}${text ? ` ${text}` : ''}`,
+    );
+  }
+
+  return extractLocodeGatewayApiRows(await readResponseJson(response))
+    .map(normalizeLocodeGatewayApiSummary)
+    .filter((api): api is RuntimeAgentGatewayApiSummary => Boolean(api))
+    .sort((left, right) =>
+      `${left.routeUrl ?? ''}/${left.name}/${left.fileId}`.localeCompare(
+        `${right.routeUrl ?? ''}/${right.name}/${right.fileId}`,
+      ),
+    );
+}
+
+interface LocodeGatewayToolExecutorOptions {
+  fetcher?: typeof fetch;
+  locodeApiBaseUrl?: string | undefined;
+}
+
+export async function executeLocodeGatewayTool(
+  input: {
+    tool: RuntimeAgentGatewayTool;
+    input: unknown;
+    requestHeaders?: Headers | undefined;
+  },
+  options: LocodeGatewayToolExecutorOptions = {},
+): Promise<unknown> {
+  const fetcher = options.fetcher ?? fetch;
+  const baseUrl = normalizeLocodeApiBaseUrl(
+    options.locodeApiBaseUrl ?? resolveLocodeApiBaseUrlFromEnv(),
+  );
+  const method = (input.tool.method || 'POST').toUpperCase();
+  const headers = buildForwardedLocodeHeaders(input.requestHeaders);
+  headers.set('Accept', 'application/json');
+
+  const path = `/dde/run/${encodeURIComponent(input.tool.gatewayFileId)}`;
+  let url = buildLocodeApiUrl(baseUrl, path);
+  const init: RequestInit = { method, headers };
+  if (method === 'GET' || method === 'DELETE') {
+    const query = buildGatewayToolQuery(input.input);
+    if (query) {
+      url = `${url}?${query}`;
+    }
+  } else {
+    headers.set('content-type', 'application/json');
+    init.body = JSON.stringify(normalizeGatewayToolBody(input.tool, input.input));
+  }
+
+  const response = await fetcher(url, init);
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      `Locode Gateway tool "${input.tool.label || input.tool.id}" failed: HTTP ${response.status}${
+        text ? ` ${text}` : ''
+      }`,
+    );
+  }
+  return unwrapLocodeResponsePayload(await readResponseJson(response));
+}
+
+function buildGatewayToolQuery(input: unknown): string {
+  if (!isRecord(input)) {
+    return '';
+  }
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(input)) {
+    if (value === undefined || value === null) continue;
+    query.set(key, typeof value === 'string' ? value : JSON.stringify(value));
+  }
+  return query.toString();
+}
+
+function normalizeGatewayToolBody(tool: RuntimeAgentGatewayTool, input: unknown): unknown {
+  const body = isRecord(input) ? { ...input } : { input };
+  if (tool.id === 'leave_apply') {
+    normalizeLeaveApplyBody(body);
+  } else if (tool.id === 'leave_approve') {
+    normalizeApprovalBody(body);
+  } else if (tool.id === 'expense_apply') {
+    normalizeExpenseApplyBody(body);
+  } else if (tool.id === 'expense_approve') {
+    normalizeApprovalBody(body);
+  } else if (tool.id === 'invoice_save') {
+    normalizeInvoiceSaveBody(body);
+  }
+  return body;
+}
+
+function normalizeLeaveApplyBody(body: Record<string, unknown>): void {
+  if (body.leaveType === undefined && typeof body.type === 'string') {
+    body.leaveType = mapLeaveType(body.type);
+  }
+  if (body.leaveHours === undefined && body.days !== undefined) {
+    const days = Number(body.days);
+    if (Number.isFinite(days)) {
+      body.leaveHours = days * 8;
+    }
+  }
+}
+
+function normalizeExpenseApplyBody(body: Record<string, unknown>): void {
+  if (body.expenseType === undefined && typeof body.type === 'string') {
+    body.expenseType = mapExpenseType(body.type);
+  }
+  if (body.totalAmount === undefined && body.amount !== undefined) {
+    body.totalAmount = body.amount;
+  }
+  if (body.description === undefined && body.reason !== undefined) {
+    body.description = body.reason;
+  }
+  if (body.expenseTitle === undefined) {
+    body.expenseTitle =
+      body.reason ??
+      body.invoiceTitle ??
+      (typeof body.type === 'string' && body.type.trim()
+        ? `${body.type.trim()}报销`
+        : 'AI 报销申请');
+  }
+}
+
+function normalizeApprovalBody(body: Record<string, unknown>): void {
+  if (body.id === undefined) {
+    body.id = body.applyId ?? body.expenseId ?? body.requestId;
+  }
+  if (body.approvalStatus === undefined) {
+    body.approvalStatus = mapApprovalStatus(body.status ?? body.action ?? body.result);
+  }
+  if (body.approveComment === undefined && body.comment !== undefined) {
+    body.approveComment = body.comment;
+  }
+}
+
+function normalizeInvoiceSaveBody(body: Record<string, unknown>): void {
+  if (body.totalAmount === undefined && body.amount !== undefined) {
+    body.totalAmount = body.amount;
+  }
+  if (
+    body.amountWithoutTax === undefined &&
+    body.amount !== undefined &&
+    body.taxAmount !== undefined
+  ) {
+    const amount = Number(body.amount);
+    const taxAmount = Number(body.taxAmount);
+    if (Number.isFinite(amount) && Number.isFinite(taxAmount)) {
+      body.amountWithoutTax = amount - taxAmount;
+    }
+  }
+  if (body.ocrJson === undefined) {
+    body.ocrJson = body.invoiceItems ?? body;
+  }
+}
+
+function mapLeaveType(value: string): string {
+  const normalized = value.trim();
+  if (normalized.includes('年')) return '1';
+  if (normalized.includes('事')) return '2';
+  if (normalized.includes('病')) return '3';
+  if (normalized.includes('调')) return '4';
+  if (/^[1-5]$/.test(normalized)) return normalized;
+  return '5';
+}
+
+function mapExpenseType(value: string): string {
+  const normalized = value.trim();
+  if (normalized.includes('差旅')) return '1';
+  if (normalized.includes('办公')) return '2';
+  if (normalized.includes('招待')) return '3';
+  if (normalized.includes('交通')) return '4';
+  if (/^[1-5]$/.test(normalized)) return normalized;
+  return '5';
+}
+
+function mapApprovalStatus(value: unknown): string {
+  const normalized = typeof value === 'string' ? value.trim() : String(value ?? '').trim();
+  if (normalized.includes('驳回') || normalized.toLowerCase() === 'reject' || normalized === '2') {
+    return '2';
+  }
+  if (normalized.includes('撤回') || normalized === '3') {
+    return '3';
+  }
+  return '1';
+}
+
+function unwrapLocodeResponsePayload(payload: unknown): unknown {
+  if (!isRecord(payload)) return payload;
+  for (const key of ['data', 'obj', 'result']) {
+    if (key in payload) return payload[key];
+  }
+  return payload;
+}
+
+function loadRuntimeAgentState(): RuntimeAgentPersistedState {
+  const filePath = resolveRuntimeAgentStateFile();
+  if (!existsSync(filePath)) {
+    return {};
+  }
+  try {
+    return JSON.parse(readFileSync(filePath, 'utf8')) as RuntimeAgentPersistedState;
+  } catch {
+    return {};
+  }
+}
+
+async function persistRuntimeAgentState(state: RuntimeAgentPersistedState): Promise<void> {
+  const filePath = resolveRuntimeAgentStateFile();
+  await mkdir(dirname(filePath), { recursive: true });
+  await writeFile(filePath, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+}
+
+function resolveRuntimeAgentStateFile(): string {
+  const configured = optionalEnv('AGENT_RUNTIME_STATE_FILE');
+  return configured
+    ? resolve(configured)
+    : resolve(process.cwd(), '.agent-runtime', 'runtime-agent-state.json');
+}
+
+function resolveLocodeApiBaseUrlFromEnv(): string {
+  const configuredApplicationsPort =
+    optionalEnv('APPLICATIONS_PORT') ?? optionalEnv('VITE_APPLICATIONS_PORT');
+  const parsedApplicationsPort = Number(configuredApplicationsPort);
+  const applicationsPort =
+    Number.isInteger(parsedApplicationsPort) &&
+    parsedApplicationsPort > 0 &&
+    parsedApplicationsPort <= 65535
+      ? parsedApplicationsPort
+      : DEFAULT_APPLICATIONS_PORT;
+
+  return (
+    optionalEnv('LOCODE_API_BASE_URL') ??
+    optionalEnv('AGENT_LOCODE_API_BASE_URL') ??
+    `http://localhost:${applicationsPort}/apis/locode`
+  );
+}
+
+function normalizeLocodeApiBaseUrl(value: string): string {
+  return value.replace(/\/+$/, '');
+}
+
+function buildLocodeApiUrl(baseUrl: string, path: string): string {
+  return `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+function buildForwardedLocodeHeaders(source: Headers | undefined): Headers {
+  const headers = new Headers();
+  for (const name of [
+    'authorization',
+    'cookie',
+    'x-auth-token',
+    'x-access-token',
+    'x-user-code',
+    'x-user-id',
+  ]) {
+    const value = source?.get(name);
+    if (value) headers.set(name, value);
+  }
+  return headers;
+}
+
+async function readResponseJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return {};
+  }
+}
+
+function unwrapLocodePayload(payload: unknown): Record<string, unknown> {
+  if (!isRecord(payload)) return {};
+  for (const key of ['data', 'obj', 'result']) {
+    const value = payload[key];
+    if (isRecord(value)) return value;
+  }
+  return payload;
+}
+
+function extractLocodeGatewayApiRows(payload: unknown): unknown[] {
+  if (Array.isArray(payload)) return payload;
+  if (!isRecord(payload)) return [];
+  for (const key of ['data', 'obj', 'result', 'objList', 'items', 'rows', 'list', 'records']) {
+    const value = payload[key];
+    if (Array.isArray(value)) return value;
+    if (isRecord(value)) {
+      const nested = extractLocodeGatewayApiRows(value);
+      if (nested.length > 0) return nested;
+    }
+  }
+  return [];
+}
+
+function normalizeLocodeGatewayApiSummary(
+  value: unknown,
+): RuntimeAgentGatewayApiSummary | undefined {
+  if (!isRecord(value)) return undefined;
+  const fileId = pickString(value, ['optApiId', 'apiId', 'fileId', 'id']);
+  const name = pickString(value, ['optName', 'apiName', 'name', 'fileName']);
+  if (!fileId || !name) return undefined;
+
+  const routeUrl = pickString(value, ['routeUrl', 'apiUrl', 'url']);
+  const method = normalizeLocodeGatewayMethod(
+    pickString(value, ['method', 'httpMethod', 'requestMethod', 'taskType']),
+  );
+  const path = pickString(value, ['path', 'filePath', 'fullPath']);
+  return {
+    fileId,
+    name,
+    ...(path ? { path } : {}),
+    ...(routeUrl ? { routeUrl } : {}),
+    ...(method ? { method } : {}),
+  };
+}
+
+function normalizeLocodeGatewayMethod(value: string | undefined): string | undefined {
+  const normalized = value?.trim().toUpperCase();
+  if (!normalized) return undefined;
+  const aliases: Record<string, string> = {
+    G: 'GET',
+    GET: 'GET',
+    P: 'POST',
+    POST: 'POST',
+    U: 'PUT',
+    PUT: 'PUT',
+    PATCH: 'PATCH',
+    D: 'DELETE',
+    DELETE: 'DELETE',
+  };
+  return aliases[normalized];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function pickLocodeFileTitle(info: Record<string, unknown>): string | undefined {
+  return pickString(info, ['fileName', 'name', 'originFileName', 'originalName', 'title']);
+}
+
+function pickLocodeFileMimeType(info: Record<string, unknown>): string | undefined {
+  return pickString(info, ['mimeType', 'contentType', 'fileType']);
+}
+
+function pickString(record: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+  }
+  return undefined;
+}
 
 export async function startServer() {
   const port = numberEnv('WEB_API_PORT') ?? numberEnv('PORT') ?? 3100;
@@ -320,21 +1022,6 @@ export async function startServer() {
 
 if (isMainModule()) {
   await startServer();
-}
-
-function forwardWithoutLocodeDeployPrefix(context: Context): Response | Promise<Response> {
-  const rawRequest = context.req.raw;
-  const url = new URL(rawRequest.url);
-  url.pathname = url.pathname.slice(LOCODE_DEPLOY_PREFIX.length) || '/';
-  const init: RequestInit & { duplex?: 'half' } = {
-    method: rawRequest.method,
-    headers: rawRequest.headers,
-    body: rawRequest.body,
-    redirect: rawRequest.redirect,
-    signal: rawRequest.signal,
-  };
-  if (rawRequest.body) init.duplex = 'half';
-  return app.fetch(new Request(url, init), context.env);
 }
 
 async function streamModelResponse(context: Context) {
@@ -409,6 +1096,401 @@ async function generateAgentSessionTitleResponse(context: Context) {
   } catch (error) {
     return context.json({ title: '', error: errorToMessage(error) }, 500);
   }
+}
+
+async function* streamRuntimeAgentModel(
+  input: RuntimeAgentStreamInput,
+): AsyncIterable<RuntimeAgentModelStreamChunk> {
+  const config = resolveRuntimeAgentModelConfig(input.profile.modelProvider, input.profile.model);
+  const adapter = createModelAdapter(config);
+  yield* streamRuntimeAgentModelWithAdapter(input, adapter, config, (toolInput) =>
+    executeLocodeGatewayTool({
+      ...toolInput,
+      requestHeaders: input.requestHeaders,
+    }),
+  );
+}
+
+type RuntimeModelConfig = ReturnType<typeof resolveModelConfig>;
+
+function resolveRuntimeAgentModelConfig(
+  providerArg: string | undefined,
+  modelArg: string | undefined,
+): RuntimeModelConfig {
+  const config = resolveModelConfig(providerArg, modelArg);
+  return {
+    ...config,
+    webSearch: resolveRuntimeAgentWebSearchConfig(),
+  };
+}
+
+function resolveRuntimeAgentWebSearchConfig(): RuntimeModelConfig['webSearch'] {
+  const modeValue = optionalEnv('AGENT_RUNTIME_WEB_SEARCH');
+  if (!modeValue || isOffValue(modeValue)) return undefined;
+  const mode = parseWebSearchMode(modeValue);
+  const forcedSearch = optionalBooleanEnv('AGENT_RUNTIME_WEB_SEARCH_FORCE');
+  const searchOptions =
+    parseJsonObjectEnv('AGENT_RUNTIME_WEB_SEARCH_OPTIONS') ??
+    parseJsonObjectEnv('MODEL_WEB_SEARCH_OPTIONS');
+  return {
+    enabled: true,
+    ...(mode ? { mode } : {}),
+    ...(forcedSearch !== undefined ? { forcedSearch } : {}),
+    ...(searchOptions ? { searchOptions } : {}),
+  };
+}
+
+type RuntimeToolCallAccumulator = {
+  index: number;
+  id?: string;
+  name?: string;
+  inputText: string;
+};
+
+type RuntimeAgentToolExecutor = (input: {
+  tool: RuntimeAgentGatewayTool;
+  input: unknown;
+  session: RuntimeAgentSession;
+}) => Promise<unknown>;
+
+type RuntimeToolCall = {
+  id: string;
+  name: string;
+  input: unknown;
+};
+
+type RuntimePendingToolDecision = 'confirm' | 'cancel' | 'continue';
+
+function resolvePendingRuntimeToolDecision(
+  pendingToolCall: RuntimeAgentPendingToolCall | undefined,
+  prompt: string,
+): RuntimePendingToolDecision {
+  if (!pendingToolCall) return 'continue';
+  const message = extractRuntimeUserQuestion(prompt).trim();
+  if (!message) return 'continue';
+  if (/^(确认|确认提交|提交|执行|是|好的|可以|同意|确定)$/i.test(message)) {
+    return 'confirm';
+  }
+  if (/^(取消|不提交|先不提交|不要提交|放弃|撤销)$/i.test(message) || message.includes('取消')) {
+    return 'cancel';
+  }
+  return 'continue';
+}
+
+function extractRuntimeUserQuestion(prompt: string): string {
+  const match = prompt.match(/<user_question>\s*([\s\S]*?)\s*<\/user_question>/);
+  return match?.[1] ?? prompt;
+}
+
+function findRuntimeToolById(
+  tools: RuntimeAgentGatewayTool[],
+  toolId: string,
+): RuntimeAgentGatewayTool | undefined {
+  return tools.find((tool) => tool.id === toolId);
+}
+
+function formatRuntimeToolConfirmationMessage(
+  tool: RuntimeAgentGatewayTool,
+  input: unknown,
+): string {
+  return [
+    `请确认是否执行「${tool.label}」。`,
+    '',
+    '```json',
+    JSON.stringify(input ?? {}, null, 2),
+    '```',
+    '',
+    '确认执行请回复“确认提交”，需要调整请回复“取消”或直接说明修改内容。',
+  ].join('\n');
+}
+
+export async function* streamRuntimeAgentModelWithAdapter(
+  input: RuntimeAgentStreamInput,
+  adapter: ModelAdapter,
+  config: RuntimeModelConfig,
+  executeTool?: RuntimeAgentToolExecutor,
+): AsyncIterable<RuntimeAgentModelStreamChunk> {
+  const toolBindings = buildRuntimeToolBindings(input.tools);
+  const messages = buildRuntimeModelMessages(input.messages, input.prompt);
+  const pendingDecision = resolvePendingRuntimeToolDecision(
+    input.session.pendingToolCall,
+    input.prompt,
+  );
+  if (pendingDecision === 'confirm') {
+    if (!executeTool) {
+      throw new Error('Runtime agent tool execution is not configured.');
+    }
+    const pendingTool = input.session.pendingToolCall;
+    const tool = pendingTool ? findRuntimeToolById(input.tools, pendingTool.toolId) : undefined;
+    if (!pendingTool || !tool) {
+      delete input.session.pendingToolCall;
+      yield '待确认的工具已失效，请重新发起操作。';
+      return;
+    }
+    delete input.session.pendingToolCall;
+    const result = await executeTool({ tool, input: pendingTool.input, session: input.session });
+    if (isSuccessfulToolResult(result)) {
+      yield toRuntimeToolStreamChunk(tool, pendingTool.input, result);
+    }
+    yield toolResultText(result, `${tool.label}已执行。`);
+    return;
+  }
+  if (pendingDecision === 'cancel') {
+    const label = input.session.pendingToolCall?.toolLabel ?? '当前操作';
+    delete input.session.pendingToolCall;
+    yield `已取消${label}。`;
+    return;
+  }
+
+  for (let turn = 0; turn < MAX_RUNTIME_TOOL_TURNS; turn += 1) {
+    let assistantText = '';
+    const toolAccumulators = new Map<string, RuntimeToolCallAccumulator>();
+    for await (const event of adapter.stream({
+      model: input.profile.model || config.model,
+      system: buildRuntimeAgentSystemPrompt(input.profile),
+      messages,
+      tools: toolBindings.schemas,
+      thinking: { mode: 'none', enabled: false, type: 'disabled' },
+      metadata: {
+        querySource: 'runtime_agent',
+        provider: config.provider,
+        profileId: input.profile.id,
+        sessionId: input.session.id,
+      },
+      signal: input.signal,
+    })) {
+      if (event.type === 'text_delta') {
+        assistantText += event.text;
+        yield event.text;
+        continue;
+      }
+      if (event.type === 'tool_use_delta') {
+        accumulateRuntimeToolCall(toolAccumulators, event);
+        continue;
+      }
+      if (event.type === 'error') {
+        throw event.error instanceof Error ? event.error : new Error(String(event.error));
+      }
+    }
+
+    const toolCalls = parseRuntimeToolCalls(toolAccumulators).filter((toolCall) =>
+      toolBindings.byName.has(toolCall.name),
+    );
+    if (toolCalls.length === 0) {
+      return;
+    }
+    if (!executeTool) {
+      throw new Error('Runtime agent tool execution is not configured.');
+    }
+
+    messages.push({
+      id: `assistant_tool_${turn}`,
+      role: 'assistant',
+      content: assistantText,
+      toolCalls,
+    });
+
+    for (const toolCall of toolCalls) {
+      const tool = toolBindings.byName.get(toolCall.name);
+      if (!tool) continue;
+      if (tool.confirmationRequired) {
+        input.session.pendingToolCall = {
+          id: toolCall.id,
+          toolId: tool.id,
+          toolLabel: tool.label,
+          input: toolCall.input,
+          createdAt: new Date().toISOString(),
+        };
+        yield {
+          type: 'tool_confirmation',
+          toolId: tool.id,
+          message: formatRuntimeToolConfirmationMessage(tool, toolCall.input),
+          input: toolCall.input,
+        };
+        return;
+      }
+      const result = await executeTool({ tool, input: toolCall.input, session: input.session });
+      if (isSuccessfulToolResult(result)) {
+        yield toRuntimeToolStreamChunk(tool, toolCall.input, result);
+      }
+      messages.push({
+        id: `tool_${toolCall.id}`,
+        role: 'tool',
+        toolCallId: toolCall.id,
+        name: toolCall.name,
+        content: JSON.stringify(result),
+      });
+    }
+  }
+
+  throw new Error(`Runtime agent exceeded max tool turns (${MAX_RUNTIME_TOOL_TURNS}).`);
+}
+
+function toRuntimeToolStreamChunk(
+  tool: RuntimeAgentGatewayTool,
+  input: unknown,
+  result: unknown,
+): RuntimeAgentToolSuccessEvent | RuntimeAgentToolResultEvent {
+  const message = toolResultMessage(result);
+  if (tool.readOnly) {
+    return {
+      type: 'tool_result',
+      toolId: tool.id,
+      success: true,
+      input,
+      result,
+      readOnly: true,
+      ...message,
+    };
+  }
+  return {
+    type: 'tool_success',
+    toolId: tool.id,
+    success: true,
+    input,
+    result,
+    ...message,
+  };
+}
+
+function buildRuntimeModelMessages(
+  history: RuntimeAgentStreamInput['messages'],
+  prompt: string,
+): RuntimeMessage[] {
+  const historyWithoutCurrentUser =
+    history.at(-1)?.role === 'user' ? history.slice(0, -1) : history;
+  return [
+    ...historyWithoutCurrentUser
+      .filter((message) => message.content.trim())
+      .map((message) => ({
+        id: message.id,
+        role: message.role,
+        content: message.content,
+      })),
+    {
+      id: 'runtime_agent_user',
+      role: 'user',
+      content: prompt,
+    },
+  ];
+}
+
+function toolResultMessage(result: unknown): { message?: string } {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) {
+    return {};
+  }
+  const message = (result as Record<string, unknown>).message;
+  return typeof message === 'string' && message.trim() ? { message: message.trim() } : {};
+}
+
+function toolResultText(result: unknown, fallback: string): string {
+  const message = toolResultMessage(result).message;
+  if (message) return message;
+  if (!isSuccessfulToolResult(result)) {
+    return `执行失败：${JSON.stringify(result)}`;
+  }
+  return fallback;
+}
+
+function isSuccessfulToolResult(result: unknown): boolean {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) {
+    return true;
+  }
+  const record = result as Record<string, unknown>;
+  return record.success !== false && record.ok !== false;
+}
+
+function buildRuntimeToolBindings(tools: RuntimeAgentGatewayTool[]): {
+  schemas: ModelRequest['tools'];
+  byName: Map<string, RuntimeAgentGatewayTool>;
+} {
+  const byName = new Map<string, RuntimeAgentGatewayTool>();
+  const schemas: ModelRequest['tools'] = [];
+  for (const tool of tools) {
+    const name = uniqueRuntimeToolName(tool.id, byName);
+    byName.set(name, tool);
+    schemas.push({
+      name,
+      description: [tool.label, tool.description].filter(Boolean).join('\n'),
+      inputSchema: normalizeRuntimeToolSchema(tool.inputSchema),
+    });
+  }
+  return { schemas, byName };
+}
+
+function uniqueRuntimeToolName(
+  toolId: string,
+  existing: Map<string, RuntimeAgentGatewayTool>,
+): string {
+  const base = sanitizeRuntimeToolName(toolId) || 'runtime_tool';
+  if (!existing.has(base)) return base;
+  for (let index = 2; index < 1000; index += 1) {
+    const candidate = `${base}_${index}`;
+    if (!existing.has(candidate)) return candidate;
+  }
+  return `${base}_${existing.size + 1}`;
+}
+
+function sanitizeRuntimeToolName(value: string): string {
+  return value
+    .replace(/[^A-Za-z0-9_-]/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 64);
+}
+
+function normalizeRuntimeToolSchema(
+  schema: Record<string, unknown> | undefined,
+): ModelRequest['tools'][number]['inputSchema'] {
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) {
+    return { type: 'object', properties: {}, additionalProperties: false };
+  }
+  return { ...schema, type: 'object' };
+}
+
+function accumulateRuntimeToolCall(
+  accumulators: Map<string, RuntimeToolCallAccumulator>,
+  event: Extract<ModelStreamEvent, { type: 'tool_use_delta' }>,
+): void {
+  const key = runtimeToolCallKey(event);
+  const accumulator =
+    accumulators.get(key) ??
+    ({
+      index: event.index ?? accumulators.size,
+      id: event.toolUseId,
+      name: event.name,
+      inputText: '',
+    } satisfies RuntimeToolCallAccumulator);
+  if (event.toolUseId) accumulator.id = event.toolUseId;
+  if (event.name) accumulator.name = event.name;
+  if (event.inputDelta) accumulator.inputText += event.inputDelta;
+  accumulators.set(key, accumulator);
+}
+
+function parseRuntimeToolCalls(
+  accumulators: Map<string, RuntimeToolCallAccumulator>,
+): RuntimeToolCall[] {
+  return [...accumulators.values()]
+    .sort((left, right) => left.index - right.index)
+    .map((accumulator) => ({
+      id: accumulator.id ?? `tool_${accumulator.index}`,
+      name: accumulator.name ?? '',
+      input: parseRuntimeToolInput(accumulator.inputText),
+    }))
+    .filter((toolCall) => toolCall.name);
+}
+
+function parseRuntimeToolInput(inputText: string): unknown {
+  const trimmed = inputText.trim();
+  if (!trimmed) return {};
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return { _raw: inputText };
+  }
+}
+
+function runtimeToolCallKey(event: Extract<ModelStreamEvent, { type: 'tool_use_delta' }>): string {
+  return event.index === undefined ? (event.toolUseId ?? 'index:0') : `index:${event.index}`;
 }
 
 async function generateAgentSessionTitle(input: {
@@ -544,7 +1626,7 @@ async function logStartupAgentSkills(): Promise<void> {
   }
 }
 
-async function loadAgentSkillResponse(context: Context) {
+async function loadAgentSkillResponse(context: Context, resourceMode: 'generic' | 'mcp' = 'mcp') {
   const body = await context.req.json<{
     name?: string;
     cwd?: string;
@@ -569,7 +1651,10 @@ async function loadAgentSkillResponse(context: Context) {
         404,
       );
     }
-    return context.json({ name: body.name, skill: sanitizeLoadedSkill(skill) });
+    return context.json({
+      name: body.name,
+      skill: sanitizeLoadedSkill(skill, resourceMode),
+    });
   } catch (error) {
     return context.json({ name: body.name, skill: undefined, error: errorToMessage(error) }, 500);
   }
@@ -615,12 +1700,12 @@ function sanitizeSkillDefinition(skill: SkillDefinition): SkillDefinition {
   };
 }
 
-function sanitizeLoadedSkill(skill: LoadedSkill): LoadedSkill {
+function sanitizeLoadedSkill(skill: LoadedSkill, resourceMode: 'generic' | 'mcp'): LoadedSkill {
   const definition = sanitizeSkillDefinition(skill);
   return {
     ...skill,
     ...definition,
-    content: sanitizeLoadedSkillContent(skill),
+    content: sanitizeLoadedSkillContent(skill, resourceMode),
     files: skill.files?.map((file) => ({
       ...file,
       path: resourceUriForSkillPath(skill, file.path) ?? file.path,
@@ -641,16 +1726,20 @@ function sanitizeSkillMetadata(skill: SkillDefinition): Record<string, unknown> 
   return metadata;
 }
 
-function sanitizeLoadedSkillContent(skill: LoadedSkill): string {
+function sanitizeLoadedSkillContent(skill: LoadedSkill, resourceMode: 'generic' | 'mcp'): string {
   const content = replaceLocalSkillPaths(
     skill.content.replace(/^Base directory for this skill: .+\n\n/, ''),
     skill,
   );
   return [
     `Base directory for this skill: ${skillRootResourceUri(skill.name)}`,
-    'Sidecar skill files are exposed as MCP resources, not files in `/workspace`.',
+    resourceMode === 'mcp'
+      ? 'Sidecar skill files are exposed as MCP resources, not files in `/workspace`.'
+      : 'Sidecar skill files are exposed as skill:// resources, not files in `/workspace`.',
     `Read ${skillResourceUri(skill.name, 'references/_index.md')} first, then read exact reference URIs from that index.`,
-    `If using Read as a compatibility fallback, pass a ${SKILL_RESOURCE_PREFIX}<skill>/<path> URI and never use a local filesystem path.`,
+    resourceMode === 'mcp'
+      ? `If using Read as a compatibility fallback, pass a ${SKILL_RESOURCE_PREFIX}<skill>/<path> URI and never use a local filesystem path.`
+      : `Use ReadSkillResource with an exact ${SKILL_RESOURCE_PREFIX}<skill>/<path> URI and never use a local filesystem path.`,
     '',
     content,
   ].join('\n');

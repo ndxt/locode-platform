@@ -1,4 +1,41 @@
 package net.locode.platform.pm.service;
 
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.pm.po.DevelopTaskInfo;
+import net.locode.platform.pm.po.DevelopTaskLog;
+import net.locode.platform.system.po.UserInfo;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Issue Lite 服务，复用研发任务和研发任务日志两张原表。
+ */
 public interface DevelopTaskManager {
+
+    DevelopTaskInfo createIssue(DevelopTaskInfo issue, UserInfo currentUser);
+
+    DevelopTaskInfo getIssue(String taskId);
+
+    List<DevelopTaskInfo> listIssues(Map<String, Object> filter, PageDesc pageDesc);
+
+    DevelopTaskInfo updateIssue(String taskId, DevelopTaskInfo request, UserInfo currentUser);
+
+    DevelopTaskInfo changeIssueState(String taskId, String taskState, UserInfo currentUser);
+
+    DevelopTaskInfo assignIssue(String taskId, String assignee, UserInfo currentUser);
+
+    DevelopTaskInfo updateIssueLabels(String taskId, List<String> labels, UserInfo currentUser);
+
+    List<DevelopTaskLog> listIssueComments(String taskId, PageDesc pageDesc);
+
+    DevelopTaskLog addIssueComment(String taskId, String content, UserInfo currentUser);
+
+    JSONObject countIssues(String topUnit, String applicationId);
+
+    JSONObject getIssueStats(String topUnit, String applicationId, String taskState,
+                             int days, String currentUserCode);
+
+    List<String> listLabelSuggestions(String topUnit, String applicationId);
 }

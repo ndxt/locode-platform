@@ -418,7 +418,7 @@ export interface FlowInstanceNodeSubmitPayload extends FlowInstanceNodeOperation
 export interface FlowInstanceNodeTaskMovePayload extends FlowInstanceNodeOperationPayload {
   nodeInstIds: string[];
   applicationId?: string | undefined;
-  formUser?: string | undefined;
+  fromUser?: string | undefined;
   toUser: string;
   operatorUser?: string | undefined;
   moveDesc?: string | undefined;

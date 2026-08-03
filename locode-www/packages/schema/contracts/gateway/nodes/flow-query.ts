@@ -1,0 +1,106 @@
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import {
+  booleanProp,
+  enumOption,
+  enumProp,
+  mapTableProp,
+  numberProp,
+  propEntry,
+  typedValueSetter,
+} from '../props';
+
+export const flowQueryProps: ContractProps = [
+  propEntry(
+    'queryType',
+    enumProp(
+      '查询对象：流程实例或流程节点实例（待办）',
+      [enumOption('flow', '流程实例'), enumOption('node', '流程节点（待办）')],
+      { default: 'flow', setter: 'enum' },
+    ),
+  ),
+  propEntry(
+    'queryParams',
+    mapTableProp(
+      '查询条件；租户 topUnit 由运行上下文强制提供。支持时间、应用、业务、节点、状态、部门和用户等条件',
+      '条件名',
+      '条件值',
+      {
+        setter: {
+          valueKinds: ['constant', 'template', 'variable'],
+          mapTableLayout: 'table',
+        },
+      },
+    ),
+  ),
+  propEntry(
+    'sortField',
+    enumProp(
+      '排序字段',
+      [
+        enumOption('createTime', '创建时间'),
+        enumOption('lastUpdateTime', '最后更新时间'),
+        enumOption('flowInstId', '流程实例ID'),
+        enumOption('flowCode', '流程代码'),
+        enumOption('flowOptName', '业务名称'),
+        enumOption('applicationId', '应用'),
+        enumOption('unitCode', '部门'),
+        enumOption('userCode', '用户'),
+        enumOption('nodeInstId', '节点实例ID', {
+          dependsOn: { field: 'queryType', value: 'node' },
+        }),
+        enumOption('nodeCode', '节点代码', {
+          dependsOn: { field: 'queryType', value: 'node' },
+        }),
+        enumOption('nodeName', '节点名称', {
+          dependsOn: { field: 'queryType', value: 'node' },
+        }),
+        enumOption('nodeState', '节点状态', {
+          dependsOn: { field: 'queryType', value: 'node' },
+        }),
+        enumOption('instState', '流程状态', {
+          dependsOn: { field: 'queryType', value: 'flow' },
+        }),
+      ],
+      { default: 'createTime', setter: 'enum' },
+    ),
+  ),
+  propEntry(
+    'sortOrder',
+    enumProp('排序方向', [enumOption('asc', '升序'), enumOption('desc', '降序')], {
+      default: 'desc',
+      setter: 'enum',
+    }),
+  ),
+  propEntry(
+    'pageNo',
+    numberProp('页码，默认1', {
+      default: 1,
+      setter: typedValueSetter({ valueKinds: ['constant', 'template', 'variable'] }),
+    }),
+  ),
+  propEntry(
+    'pageSize',
+    numberProp('每页数量，默认20', {
+      default: 20,
+      setter: typedValueSetter({ valueKinds: ['constant', 'template', 'variable'] }),
+    }),
+  ),
+  propEntry('isReturnPageInfo', booleanProp('是否返回分页信息', { default: false })),
+];
+
+export const flowQueryContract: GatewayNodeContract = {
+  componentType: 'Gateway.FlowQuery',
+  nodeType: 'flow-query',
+  displayNameKey: '流程查询',
+  category: 'gateway-workflow',
+  icon: 'Search',
+  color: '#3b82f6',
+  description: '按时间、应用、业务、节点和状态等条件查询当前租户的流程实例或节点',
+  version: COMPONENT_CONTRACT_V1_VERSION,
+  props: flowQueryProps,
+  ports: {
+    inputs: [{ id: 'params', label: '查询条件', dataType: 'object' }],
+    outputs: [{ id: 'records', label: '查询结果', dataType: 'array' }],
+  },
+};

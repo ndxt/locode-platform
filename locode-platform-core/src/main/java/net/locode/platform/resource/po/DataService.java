@@ -10,7 +10,7 @@ import com.centit.support.security.SecurityOptUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.util.Date;
 
@@ -96,10 +96,10 @@ public class DataService implements IDatabaseInfo {
         if (obj == null)
             return false;
         if(obj instanceof DataService o){
-            return StringUtils.equals(this.serviceUrl, o.serviceUrl) &&
-                StringUtils.equals(this.serviceId, o.serviceId) &&
-                StringUtils.equals(this.username, o.username) &&
-                StringUtils.equals(this.password, o.password);
+            return Strings.CS.equals(this.serviceUrl, o.serviceUrl) &&
+                Strings.CS.equals(this.serviceId, o.serviceId) &&
+                Strings.CS.equals(this.username, o.username) &&
+                Strings.CS.equals(this.password, o.password);
         }
         return false;
     }

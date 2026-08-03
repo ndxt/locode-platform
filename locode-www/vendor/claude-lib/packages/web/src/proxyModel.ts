@@ -23,6 +23,7 @@ export interface ProxyModelUsageLogOptions {
   userName?: string;
   sessionId?: string | (() => string | undefined);
   cwd?: string;
+  engineId?: 'claude' | 'pi';
   creditMultiplier?: number;
   pricing?: ModelPricingMetadata;
 }
@@ -167,6 +168,7 @@ function createPendingUsageLog(
       if (!usageLog?.db) return;
       const normalized = normalizeModelUsage(usage);
       const cost = calculateAiRequestCost(normalized, usageLog.pricing);
+      const contextBreakdown = estimateContextBreakdown(request);
       const record: WebAiRequestLogRecord = {
         id: `ai_req_${started.getTime().toString(36)}_${Math.random().toString(36).slice(2)}`,
         sessionId: resolveMaybeFunction(usageLog.sessionId),
@@ -176,6 +178,7 @@ function createPendingUsageLog(
         userCode: usageLog.userCode,
         userName: usageLog.userName,
         cwd: usageLog.cwd,
+        engineId: request.metadata?.engineId === 'pi' ? 'pi' : (usageLog.engineId ?? 'claude'),
         provider: options.provider,
         model: request.model ?? options.model,
         startedAt: started.toISOString(),
@@ -193,6 +196,8 @@ function createPendingUsageLog(
         outputTokens: normalized.outputTokens,
         inputCacheTokens: normalized.inputCacheTokens,
         totalTokens: normalized.totalTokens,
+        ...contextBreakdown,
+        compactionCount: nonNegativeNumber(request.metadata?.compactionCount),
         creditMultiplier: multiplier,
         credits: calculateAiRequestCredits(normalized, multiplier),
         inputMissCost: cost?.inputMissCost,
@@ -229,4 +234,49 @@ function resolveMaybeFunction<T>(value: T | (() => T) | undefined): T | undefine
 
 function positiveNumber(value: number | undefined): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+function nonNegativeNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+function estimateContextBreakdown(
+  request: ModelRequest,
+): Pick<
+  WebAiRequestLogRecord,
+  | 'systemPromptTokensEstimate'
+  | 'toolSchemaTokensEstimate'
+  | 'historyTokensEstimate'
+  | 'toolResultTokensEstimate'
+> {
+  const metadata = asRecord(request.metadata?.contextComponents);
+  const systemChars = nonNegativeNumber(metadata?.systemChars) ?? request.system.length;
+  const toolSchemaChars =
+    nonNegativeNumber(metadata?.toolSchemaChars) ?? JSON.stringify(request.tools).length;
+  const historyChars =
+    nonNegativeNumber(metadata?.historyChars) ??
+    request.messages
+      .filter((message) => message.role !== 'tool')
+      .reduce((sum, message) => sum + message.content.length, 0);
+  const toolResultChars =
+    nonNegativeNumber(metadata?.toolResultChars) ??
+    request.messages
+      .filter((message) => message.role === 'tool')
+      .reduce((sum, message) => sum + message.content.length, 0);
+  return {
+    systemPromptTokensEstimate: charsToTokenEstimate(systemChars),
+    toolSchemaTokensEstimate: charsToTokenEstimate(toolSchemaChars),
+    historyTokensEstimate: charsToTokenEstimate(historyChars),
+    toolResultTokensEstimate: charsToTokenEstimate(toolResultChars),
+  };
+}
+
+function charsToTokenEstimate(chars: number): number {
+  return Math.ceil(chars / 4);
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
 }

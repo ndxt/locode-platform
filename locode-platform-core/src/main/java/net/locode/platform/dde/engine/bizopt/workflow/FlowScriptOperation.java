@@ -9,14 +9,15 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.FlowVariableDao;
+import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.FlowEngine;
-import net.locode.platform.workflow.service.FlowInstManager;
-import net.locode.platform.workflow.service.FlowScriptRunTime;
+import net.locode.platform.workflow.service.FlowOrganizeService;
+import net.locode.platform.workflow.service.FlowRuntimeQueryService;
+import net.locode.platform.workflow.service.FlowScriptRuntime;
+import net.locode.platform.workflow.service.FlowTeamService;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import org.apache.commons.lang3.StringUtils;
@@ -30,10 +31,10 @@ import java.util.Map;
 public class FlowScriptOperation implements BizOperation {
 
     @Autowired
-    private FlowEngine flowEngine;
+    private FlowRuntimeQueryService flowRuntimeQueryService;
 
     @Autowired
-    private FlowScriptRunTime flowScriptRunTime;
+    private FlowScriptRuntime flowScriptRuntime;
 
     @Autowired
     private FlowInstanceDao flowInstanceDao;
@@ -42,7 +43,10 @@ public class FlowScriptOperation implements BizOperation {
     private FlowVariableDao flowVariableDao;
 
     @Autowired
-    private FlowInstManager flowInstManager;
+    private FlowOrganizeService flowOrganizeService;
+
+    @Autowired
+    private FlowTeamService flowTeamService;
 
     @Autowired
     private MessageSource messageSource;
@@ -119,16 +123,17 @@ public class FlowScriptOperation implements BizOperation {
                     new Object[]{"flowInstId | nodeInstId | userCode"}, dataOptContext.getLocale()));
         }
 
-        FlowInstance flowInst = flowEngine.getFlowInstById(flowInstId);
+        FlowInstance flowInst = flowRuntimeQueryService.getFlowInstById(flowInstId);
         if (flowInst == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
         }
-        NodeInstance nodeInst = flowEngine.getNodeInstById(nodeInstId);
+        NodeInstance nodeInst = flowRuntimeQueryService.getNodeInstById(nodeInstId);
         if (nodeInst == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
         }
+        WorkflowDdeTenantGuard.assertNode(dataOptContext, flowInst, nodeInst);
 
         String unitCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "unitCode", null);
         if (StringUtils.isBlank(unitCode)) {
@@ -140,10 +145,7 @@ public class FlowScriptOperation implements BizOperation {
 
         FlowOptParamOptions options = FlowOptParamOptions.create();
         options.user(userCode).unit(unitCode);
-        String topUnit = dataOptContext.fetchTopUnit();
-        if (StringUtils.isBlank(topUnit)) {
-            topUnit = flowInst.getTopUnit();
-        }
+        String topUnit = WorkflowDdeTenantGuard.requireTopUnit(dataOptContext);
         options.tenant(topUnit);
         options.optId(flowInst.getFlowOptId());
         options.optTag(flowInst.getFlowOptTag());
@@ -156,8 +158,9 @@ public class FlowScriptOperation implements BizOperation {
         }
 
         FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-            nodeInst, flowInstanceDao, flowInst, flowVariableDao, flowInstManager, options);
-        Map<String, Object> result = flowScriptRunTime.runFlowScript(script, flowInst, nodeInst, flowVarTrans, options);
+            nodeInst, flowInstanceDao, flowInst, flowVariableDao,
+            flowOrganizeService, flowTeamService, options);
+        Map<String, Object> result = flowScriptRuntime.runFlowScript(script, flowInst, nodeInst, flowVarTrans, options);
         if (result != null) {
             bizModel.putDataSet(bizOptNode.getId(), result);
             return BizOptUtil.createResponseSuccessData(result.size());

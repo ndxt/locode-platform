@@ -101,6 +101,14 @@ export default defineConfig({
         __dirname,
         '../../packages/expression-tools/src/index.ts',
       ),
+      '@shenbi/figma-importer/fixtures': path.resolve(
+        __dirname,
+        '../../packages/figma-importer/src/fixtures/index.ts',
+      ),
+      '@shenbi/figma-importer': path.resolve(
+        __dirname,
+        '../../packages/figma-importer/src/index.ts',
+      ),
       '@shenbi/formula-tools': path.resolve(__dirname, '../../packages/formula-tools/src/index.ts'),
       '@shenbi/monaco-tools': path.resolve(__dirname, '../../packages/monaco-tools/src/index.ts'),
       '@shenbi/vditor-tools': path.resolve(__dirname, '../../packages/vditor-tools/src/index.ts'),
@@ -118,6 +126,10 @@ export default defineConfig({
       '@shenbi/editor-ui/context-schema-editor': path.resolve(
         __dirname,
         '../../packages/editor-ui/src/context-schema-editor.tsx',
+      ),
+      '@shenbi/editor-ui/canvas-preview': path.resolve(
+        __dirname,
+        '../../packages/editor-ui/src/canvas-preview.ts',
       ),
       '@shenbi/editor-ui': path.resolve(__dirname, '../../packages/editor-ui/src/index.ts'),
       '@local/claude-code-agent-core/browser': path.resolve(
@@ -148,6 +160,14 @@ export default defineConfig({
         __dirname,
         '../../vendor/claude-lib/packages/web/src/index.ts',
       ),
+      '@locode2/skills': path.resolve(
+        __dirname,
+        '../../packages/locode-skills/src/browser.mjs',
+      ),
+      '@local/claude-code-agent-locode-mcp/browser': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-mcp/src/browser.ts',
+      ),
       '@local/claude-code-agent-locode-mcp/runtime-tools': path.resolve(
         __dirname,
         '../../vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts',
@@ -160,6 +180,12 @@ export default defineConfig({
         __dirname,
         '../../vendor/claude-lib/packages/locode-bridge/src/index.ts',
       ),
+      '@shenbi/editor-plugin-agent': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/agent/src/index.ts',
+      ),
+      '@shenbi/agent-runtime': path.resolve(__dirname, '../../packages/agent-runtime/src/index.ts'),
+      '@shenbi/agent-pi': path.resolve(__dirname, '../../packages/agent-pi/src/index.ts'),
     },
   },
   test: {

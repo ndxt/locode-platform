@@ -29,6 +29,7 @@ import {
 import type { ChangeEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { canEditAdminSystemResources } from '../admin-permissions';
 import {
   copyAdminText,
   getAdminCopyTooltip,
@@ -488,6 +489,7 @@ export function AdminDictionaryView({
   selectedCatalogIds = [],
   disabledCatalogIds = [],
   onSelectionChange,
+  runtimeContext,
 }: AdminDictionaryViewProps) {
   const { message: messageApi } = App.useApp();
   const [catalogs, setCatalogs] = useState<DictCatalog[]>([]);
@@ -540,6 +542,7 @@ export function AdminDictionaryView({
   pageModuleRef.current = pageModule;
   const invokeHostActionRef = useRef(invokeHostAction);
   invokeHostActionRef.current = invokeHostAction;
+  const isReadOnly = !canEditAdminSystemResources(runtimeContext?.tenantRole);
 
   // ---------- Actions ----------
 
@@ -1081,95 +1084,100 @@ export function AdminDictionaryView({
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
-      {
-        title: '操作',
-        key: 'actions',
-        width: 70,
-        className: 'admin-table__actions-cell',
-        render: (_, catalog) => {
-          const isEditing = catalogDraft?.id === catalog.id;
-          const canDelete = canDeleteCatalog(catalog);
-          const rowDisabled = saving || (Boolean(catalogDraft) && !isEditing);
-          return (
-            <span className="admin-table__actions">
-              {isEditing ? (
-                <>
-                  <Tooltip title="保存字典">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<Check size={14} />}
-                      disabled={saving}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void saveCatalog();
-                      }}
-                    />
-                  </Tooltip>
-                  <Tooltip title="取消编辑">
-                    <Button
-                      size="small"
-                      className="admin-icon-button admin-icon-button--danger"
-                      icon={<X size={14} />}
-                      disabled={saving}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        if (catalogDraft) {
-                          cancelCatalogEdit(catalogDraft);
-                        }
-                      }}
-                    />
-                  </Tooltip>
-                </>
-              ) : (
-                <>
-                  <Tooltip title="编辑字典信息">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<Pencil size={14} />}
-                      disabled={rowDisabled}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        startEditCatalog(catalog);
-                      }}
-                    />
-                  </Tooltip>
-                  {!disableListDelete ? (
-                    <Tooltip title={canDelete ? '删除字典' : '系统内置字典不允许删除'}>
-                      <span onClick={(event) => event.stopPropagation()}>
-                        <Popconfirm
-                          title={`删除字典（${catalog.catalogName || catalog.catalogCode || '未命名字典'}）？`}
-                          okText="删除"
-                          cancelText="取消"
-                          disabled={rowDisabled || !canDelete}
-                          onConfirm={(event) => {
-                            event?.stopPropagation();
-                            void deleteCatalog(catalog);
-                          }}
-                        >
+      ...(!isReadOnly
+        ? [
+            {
+              title: '操作',
+              key: 'actions',
+              width: 70,
+              className: 'admin-table__actions-cell',
+              render: (_: unknown, catalog: DictCatalog) => {
+                const isEditing = catalogDraft?.id === catalog.id;
+                const canDelete = canDeleteCatalog(catalog);
+                const rowDisabled = saving || (Boolean(catalogDraft) && !isEditing);
+                return (
+                  <span className="admin-table__actions">
+                    {isEditing ? (
+                      <>
+                        <Tooltip title="保存字典">
+                          <Button
+                            size="small"
+                            className="admin-icon-button"
+                            icon={<Check size={14} />}
+                            disabled={saving}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void saveCatalog();
+                            }}
+                          />
+                        </Tooltip>
+                        <Tooltip title="取消编辑">
                           <Button
                             size="small"
                             className="admin-icon-button admin-icon-button--danger"
-                            icon={<Trash2 size={14} />}
-                            disabled={rowDisabled || !canDelete}
+                            icon={<X size={14} />}
+                            disabled={saving}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              if (catalogDraft) {
+                                cancelCatalogEdit(catalogDraft);
+                              }
+                            }}
                           />
-                        </Popconfirm>
-                      </span>
-                    </Tooltip>
-                  ) : null}
-                </>
-              )}
-            </span>
-          );
-        },
-      },
+                        </Tooltip>
+                      </>
+                    ) : (
+                      <>
+                        <Tooltip title="编辑字典信息">
+                          <Button
+                            size="small"
+                            className="admin-icon-button"
+                            icon={<Pencil size={14} />}
+                            disabled={rowDisabled}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              startEditCatalog(catalog);
+                            }}
+                          />
+                        </Tooltip>
+                        {!disableListDelete ? (
+                          <Tooltip title={canDelete ? '删除字典' : '系统内置字典不允许删除'}>
+                            <span onClick={(event) => event.stopPropagation()}>
+                              <Popconfirm
+                                title={`删除字典（${catalog.catalogName || catalog.catalogCode || '未命名字典'}）？`}
+                                okText="删除"
+                                cancelText="取消"
+                                disabled={rowDisabled || !canDelete}
+                                onConfirm={(event) => {
+                                  event?.stopPropagation();
+                                  void deleteCatalog(catalog);
+                                }}
+                              >
+                                <Button
+                                  size="small"
+                                  className="admin-icon-button admin-icon-button--danger"
+                                  icon={<Trash2 size={14} />}
+                                  disabled={rowDisabled || !canDelete}
+                                />
+                              </Popconfirm>
+                            </span>
+                          </Tooltip>
+                        ) : null}
+                      </>
+                    )}
+                  </span>
+                );
+              },
+            } satisfies TableColumnsType<DictCatalog>[number],
+          ]
+        : []),
     ],
     [
       catalogDraft,
       cancelCatalogEdit,
       copyCatalogCode,
       deleteCatalog,
+      isReadOnly,
       saving,
       saveCatalog,
       startEditCatalog,
@@ -1627,12 +1635,13 @@ export function AdminDictionaryView({
 
   const detailToolbarDisabled = useMemo(
     () =>
+      isReadOnly ||
       detailLoading ||
       saving ||
       Boolean(catalogDraft) ||
       Boolean(selectedCatalog?.isNew) ||
       Boolean(activeEditingDetailId),
-    [activeEditingDetailId, catalogDraft, detailLoading, saving, selectedCatalog?.isNew],
+    [activeEditingDetailId, catalogDraft, detailLoading, isReadOnly, saving, selectedCatalog?.isNew],
   );
 
   const detailDragDisabled = useMemo(
@@ -1671,13 +1680,19 @@ export function AdminDictionaryView({
 
   const detailColumns = useMemo<AdminTableTreeColumn<DictDetail>[]>(
     () => [
-      {
-        title: '',
-        key: 'sort',
-        width: 'auto',
-        className: 'admin-table__drag-cell',
-        render: (_value, row) => <AdminTableTreeDragHandle depth={row.depth} />,
-      },
+      ...(!isReadOnly
+        ? [
+            {
+              title: '',
+              key: 'sort',
+              width: 'auto',
+              className: 'admin-table__drag-cell',
+              render: (_value: unknown, row: { depth: number }) => (
+                <AdminTableTreeDragHandle depth={row.depth} />
+              ),
+            } satisfies AdminTableTreeColumn<DictDetail>,
+          ]
+        : []),
       {
         title: '名称',
         dataIndex: 'dataValue',
@@ -1821,94 +1836,100 @@ export function AdminDictionaryView({
           );
         },
       },
-      {
-        title: '操作',
-        key: 'actions',
-        width: 70,
-        className: 'admin-table__actions-cell',
-        render: (_value, row) => {
-          const detail = row.record;
-          const isEditing = Boolean(detailDrafts[detail.id]);
-          const hasChildren = selectedDetails.some((item) => item.parentCode === detail.dataCode);
-          const rowDisabled =
-            saving ||
-            Boolean(catalogDraft) ||
-            Boolean(selectedCatalog?.isNew) ||
-            (Boolean(activeEditingDetailId) && !isEditing);
-          return (
-            <span className="admin-table__actions">
-              {isEditing ? (
-                <>
-                  <Tooltip title="保存明细">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<Check size={14} />}
-                      disabled={saving}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void saveDetail(detail);
-                      }}
-                    />
-                  </Tooltip>
-                  <Tooltip title="取消编辑明细">
-                    <Button
-                      size="small"
-                      className="admin-icon-button admin-icon-button--danger"
-                      icon={<X size={14} />}
-                      disabled={saving}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        cancelDetailEdit(detail);
-                      }}
-                    />
-                  </Tooltip>
-                </>
-              ) : (
-                <>
-                  <Tooltip title="编辑明细">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<Pencil size={14} />}
-                      disabled={rowDisabled}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setDetailDrafts((previous) => ({
-                          ...previous,
-                          [detail.id]: { ...detail },
-                        }));
-                      }}
-                    />
-                  </Tooltip>
-                  <Tooltip title={hasChildren ? '请先删除下级明细' : '删除明细'}>
-                    <span onClick={(event) => event.stopPropagation()}>
-                      <Popconfirm
-                        title={`删除明细（${detail.dataValue || detail.dataCode || '未命名明细'}）？`}
-                        okText="删除"
-                        cancelText="取消"
-                        disabled={rowDisabled || hasChildren}
-                        onConfirm={(event) => {
-                          event?.stopPropagation();
-                          void deleteDetail(detail);
-                        }}
-                      >
-                        <Button
-                          size="small"
-                          danger
-                          className="admin-icon-button admin-icon-button--danger"
-                          icon={<Trash2 size={14} />}
-                          disabled={rowDisabled || hasChildren}
-                        />
-                      </Popconfirm>
-                    </span>
-                  </Tooltip>
-                </>
-              )}
-            </span>
-          );
-        },
-      },
+      ...(!isReadOnly
+        ? [
+            {
+              title: '操作',
+              key: 'actions',
+              width: 70,
+              className: 'admin-table__actions-cell',
+              render: (_value: unknown, row: { record: DictDetail }) => {
+                const detail = row.record;
+                const isEditing = Boolean(detailDrafts[detail.id]);
+                const hasChildren = selectedDetails.some(
+                  (item) => item.parentCode === detail.dataCode,
+                );
+                const rowDisabled =
+                  saving ||
+                  Boolean(catalogDraft) ||
+                  Boolean(selectedCatalog?.isNew) ||
+                  (Boolean(activeEditingDetailId) && !isEditing);
+                return (
+                  <span className="admin-table__actions">
+                    {isEditing ? (
+                      <>
+                        <Tooltip title="保存明细">
+                          <Button
+                            size="small"
+                            className="admin-icon-button"
+                            icon={<Check size={14} />}
+                            disabled={saving}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void saveDetail(detail);
+                            }}
+                          />
+                        </Tooltip>
+                        <Tooltip title="取消编辑明细">
+                          <Button
+                            size="small"
+                            className="admin-icon-button admin-icon-button--danger"
+                            icon={<X size={14} />}
+                            disabled={saving}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              cancelDetailEdit(detail);
+                            }}
+                          />
+                        </Tooltip>
+                      </>
+                    ) : (
+                      <>
+                        <Tooltip title="编辑明细">
+                          <Button
+                            size="small"
+                            className="admin-icon-button"
+                            icon={<Pencil size={14} />}
+                            disabled={rowDisabled}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setDetailDrafts((previous) => ({
+                                ...previous,
+                                [detail.id]: { ...detail },
+                              }));
+                            }}
+                          />
+                        </Tooltip>
+                        <Tooltip title={hasChildren ? '请先删除下级明细' : '删除明细'}>
+                          <span onClick={(event) => event.stopPropagation()}>
+                            <Popconfirm
+                              title={`删除明细（${detail.dataValue || detail.dataCode || '未命名明细'}）？`}
+                              okText="删除"
+                              cancelText="取消"
+                              disabled={rowDisabled || hasChildren}
+                              onConfirm={(event) => {
+                                event?.stopPropagation();
+                                void deleteDetail(detail);
+                              }}
+                            >
+                              <Button
+                                size="small"
+                                danger
+                                className="admin-icon-button admin-icon-button--danger"
+                                icon={<Trash2 size={14} />}
+                                disabled={rowDisabled || hasChildren}
+                              />
+                            </Popconfirm>
+                          </span>
+                        </Tooltip>
+                      </>
+                    )}
+                  </span>
+                );
+              },
+            } satisfies AdminTableTreeColumn<DictDetail>,
+          ]
+        : []),
     ],
     [
       activeEditingDetailId,
@@ -1917,6 +1938,7 @@ export function AdminDictionaryView({
       deleteDetail,
       detailDrafts,
       getDetailDraft,
+      isReadOnly,
       saveDetail,
       saving,
       selectedCatalog?.catalogType,
@@ -1932,17 +1954,19 @@ export function AdminDictionaryView({
         <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>数据字典列表</span>
-            <div className="admin-menu-tools">
-              <Tooltip title="新建字典">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<Plus size={14} />}
-                  disabled={saving}
-                  onClick={createCatalog}
-                />
-              </Tooltip>
-            </div>
+            {isReadOnly ? null : (
+              <div className="admin-menu-tools">
+                <Tooltip title="新建字典">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<Plus size={14} />}
+                    disabled={saving}
+                    onClick={createCatalog}
+                  />
+                </Tooltip>
+              </div>
+            )}
           </div>
 
           <div className="admin-params-list">
@@ -2067,7 +2091,7 @@ export function AdminDictionaryView({
                     {selectedCatalogView.catalogDesc}
                   </span>
                 ) : null}
-                {selectedCatalog ? (
+                {selectedCatalog && !isReadOnly ? (
                   <div className="admin-detail-summary__tools">
                     <Tooltip title="新增明细">
                       <Button
@@ -2149,146 +2173,154 @@ export function AdminDictionaryView({
           )}
         </div>
       </ResizableSplitPane>
-      <input
-        ref={importInputRef}
-        className="dictionary-hidden-file-input"
-        type="file"
-        accept=".xls,.xlsx"
-        onChange={importExcel}
-      />
-      <Modal
-        title={'同步数据字典'}
-        open={syncOpen}
-        centered
-        mask={{ closable: false }}
-        forceRender
-        okText={'同步并保存'}
-        confirmLoading={syncLoading || saving}
-        onOk={submitSyncDetails}
-        onCancel={() => setSyncOpen(false)}
-      >
-        <Form
-          form={syncForm}
-          labelCol={{ span: 5 }}
-          className="admin-modal-form"
-          initialValues={EMPTY_SYNC_FORM}
-          onValuesChange={handleSyncValuesChange}
-        >
-          <Form.Item
-            label={'资源库'}
-            name="resId"
-            rules={[{ required: true, message: '请选择资源库' }]}
+      {isReadOnly ? null : (
+        <>
+          <input
+            ref={importInputRef}
+            className="dictionary-hidden-file-input"
+            type="file"
+            accept=".xls,.xlsx"
+            onChange={importExcel}
+          />
+          <Modal
+            title={'同步数据字典'}
+            open={syncOpen}
+            centered
+            mask={{ closable: false }}
+            forceRender
+            okText={'同步并保存'}
+            confirmLoading={syncLoading || saving}
+            onOk={submitSyncDetails}
+            onCancel={() => setSyncOpen(false)}
           >
-            <Select
-              showSearch
-              allowClear
-              popupMatchSelectWidth={false}
-              optionFilterProp="label"
-              placeholder={'请选择资源库'}
-              loading={syncResourceLoading}
-              disabled={syncLoading || saving}
-              options={syncResourceOptions}
-            />
-          </Form.Item>
-          <Form.Item label={'表'} name="tableId" rules={[{ required: true, message: '请选择表' }]}>
-            <Select
-              showSearch
-              allowClear
-              popupMatchSelectWidth={false}
-              optionFilterProp="label"
-              placeholder={'请选择数据表'}
-              loading={syncTableLoading}
-              disabled={!syncResId || syncLoading || saving}
-              options={syncTableOptions}
-            />
-          </Form.Item>
-          <Form.Item
-            label={'值字段'}
-            name="valueKey"
-            rules={[{ required: true, message: '请选择值字段' }]}
+            <Form
+              form={syncForm}
+              labelCol={{ span: 5 }}
+              className="admin-modal-form"
+              initialValues={EMPTY_SYNC_FORM}
+              onValuesChange={handleSyncValuesChange}
+            >
+              <Form.Item
+                label={'资源库'}
+                name="resId"
+                rules={[{ required: true, message: '请选择资源库' }]}
+              >
+                <Select
+                  showSearch
+                  allowClear
+                  popupMatchSelectWidth={false}
+                  optionFilterProp="label"
+                  placeholder={'请选择资源库'}
+                  loading={syncResourceLoading}
+                  disabled={syncLoading || saving}
+                  options={syncResourceOptions}
+                />
+              </Form.Item>
+              <Form.Item
+                label={'表'}
+                name="tableId"
+                rules={[{ required: true, message: '请选择表' }]}
+              >
+                <Select
+                  showSearch
+                  allowClear
+                  popupMatchSelectWidth={false}
+                  optionFilterProp="label"
+                  placeholder={'请选择数据表'}
+                  loading={syncTableLoading}
+                  disabled={!syncResId || syncLoading || saving}
+                  options={syncTableOptions}
+                />
+              </Form.Item>
+              <Form.Item
+                label={'值字段'}
+                name="valueKey"
+                rules={[{ required: true, message: '请选择值字段' }]}
+              >
+                <Select
+                  showSearch
+                  allowClear
+                  popupMatchSelectWidth={false}
+                  optionFilterProp="label"
+                  placeholder={'请选择值字段'}
+                  loading={syncFieldLoading}
+                  disabled={!syncTableId || syncLoading || saving}
+                  options={syncFieldOptions}
+                />
+              </Form.Item>
+              <Form.Item
+                label={'标题字段'}
+                name="titleKey"
+                rules={[{ required: true, message: '请选择标题字段' }]}
+              >
+                <Select
+                  showSearch
+                  allowClear
+                  popupMatchSelectWidth={false}
+                  optionFilterProp="label"
+                  placeholder={'请选择标题字段'}
+                  loading={syncFieldLoading}
+                  disabled={!syncTableId || syncLoading || saving}
+                  options={syncFieldOptions}
+                />
+              </Form.Item>
+              <Form.Item
+                label={'排序字段'}
+                name="sort"
+                rules={[{ required: true, message: '请选择排序字段' }]}
+              >
+                <Select
+                  showSearch
+                  allowClear
+                  popupMatchSelectWidth={false}
+                  optionFilterProp="label"
+                  placeholder={'请选择排序字段'}
+                  loading={syncFieldLoading}
+                  disabled={!syncTableId || syncLoading || saving}
+                  options={syncFieldOptions}
+                />
+              </Form.Item>
+              <Form.Item label={'顺序'} name="order">
+                <Radio.Group
+                  disabled={syncLoading || saving}
+                  options={[
+                    { label: '正序', value: 'asc' },
+                    { label: '倒序', value: 'desc' },
+                  ]}
+                />
+              </Form.Item>
+              <Form.Item label={'过滤参数'} name="params">
+                <Input.TextArea
+                  rows={3}
+                  placeholder={'输入形如：name=admin&type=tree'}
+                  disabled={syncLoading || saving}
+                />
+              </Form.Item>
+            </Form>
+          </Modal>
+          <Modal
+            title={'字段说明'}
+            open={fieldDescOpen}
+            centered
+            mask={{ closable: false }}
+            forceRender
+            okText={'保存'}
+            cancelText={'取消'}
+            width={560}
+            confirmLoading={saving}
+            onOk={saveFieldDesc}
+            onCancel={() => setFieldDescOpen(false)}
           >
-            <Select
-              showSearch
-              allowClear
-              popupMatchSelectWidth={false}
-              optionFilterProp="label"
-              placeholder={'请选择值字段'}
-              loading={syncFieldLoading}
-              disabled={!syncTableId || syncLoading || saving}
-              options={syncFieldOptions}
-            />
-          </Form.Item>
-          <Form.Item
-            label={'标题字段'}
-            name="titleKey"
-            rules={[{ required: true, message: '请选择标题字段' }]}
-          >
-            <Select
-              showSearch
-              allowClear
-              popupMatchSelectWidth={false}
-              optionFilterProp="label"
-              placeholder={'请选择标题字段'}
-              loading={syncFieldLoading}
-              disabled={!syncTableId || syncLoading || saving}
-              options={syncFieldOptions}
-            />
-          </Form.Item>
-          <Form.Item
-            label={'排序字段'}
-            name="sort"
-            rules={[{ required: true, message: '请选择排序字段' }]}
-          >
-            <Select
-              showSearch
-              allowClear
-              popupMatchSelectWidth={false}
-              optionFilterProp="label"
-              placeholder={'请选择排序字段'}
-              loading={syncFieldLoading}
-              disabled={!syncTableId || syncLoading || saving}
-              options={syncFieldOptions}
-            />
-          </Form.Item>
-          <Form.Item label={'顺序'} name="order">
-            <Radio.Group
-              disabled={syncLoading || saving}
-              options={[
-                { label: '正序', value: 'asc' },
-                { label: '倒序', value: 'desc' },
-              ]}
-            />
-          </Form.Item>
-          <Form.Item label={'过滤参数'} name="params">
-            <Input.TextArea
-              rows={3}
-              placeholder={'输入形如：name=admin&type=tree'}
-              disabled={syncLoading || saving}
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
-      <Modal
-        title={'字段说明'}
-        open={fieldDescOpen}
-        centered
-        mask={{ closable: false }}
-        forceRender
-        okText={'保存'}
-        cancelText={'取消'}
-        width={560}
-        confirmLoading={saving}
-        onOk={saveFieldDesc}
-        onCancel={() => setFieldDescOpen(false)}
-      >
-        <Form form={fieldDescForm} labelCol={{ span: 4 }} className="admin-modal-form">
-          {DEFAULT_FIELD_DESC_KEYS.map((key) => (
-            <Form.Item key={key} label={FIELD_DESC_LABELS[key]} name={key}>
-              <Input placeholder={key} disabled={saving} />
-            </Form.Item>
-          ))}
-        </Form>
-      </Modal>
+            <Form form={fieldDescForm} labelCol={{ span: 4 }} className="admin-modal-form">
+              {DEFAULT_FIELD_DESC_KEYS.map((key) => (
+                <Form.Item key={key} label={FIELD_DESC_LABELS[key]} name={key}>
+                  <Input placeholder={key} disabled={saving} />
+                </Form.Item>
+              ))}
+            </Form>
+          </Modal>
+        </>
+      )}
     </section>
   );
 }

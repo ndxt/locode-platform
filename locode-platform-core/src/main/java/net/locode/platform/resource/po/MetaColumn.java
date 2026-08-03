@@ -160,11 +160,9 @@ public class MetaColumn  implements TableField {
         this.accessType = StringUtils.isBlank(this.accessType) ? "N" : this.accessType;
         return this;
     }
+
     public Integer getColumnLength() {
-        if(StringUtils.equalsAnyIgnoreCase(this.fieldType, FieldType.STRING,
-                FieldType.FLOAT, FieldType.DOUBLE, FieldType.MONEY, FieldType.INTEGER, FieldType.LONG))
-            return columnLength == null ? 0 : columnLength;
-        return 0;
+        return columnLength == null ? 0 : columnLength;
     }
 
     @Override
@@ -176,12 +174,8 @@ public class MetaColumn  implements TableField {
     @Override
     @Schema(hidden = true)
     public Integer getScale() {
-        if(StringUtils.equalsAnyIgnoreCase(this.fieldType,
-                FieldType.FLOAT, FieldType.DOUBLE, FieldType.MONEY))
-            return scale ==null ? 0 : scale;
-        return 0;
+        return scale ==null ? 0 : scale;
     }
-
 
     @Override
     public String getColumnType() {
@@ -214,4 +208,5 @@ public class MetaColumn  implements TableField {
     public Class<?> getJavaType() {
         return FieldType.mapToJavaType(fieldType, scale==null? 0 : scale);
     }
+
 }

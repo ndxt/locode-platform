@@ -12,6 +12,7 @@ import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
+import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +25,7 @@ import java.util.Map;
 
 @Service("assignmentOperation")
 public class AssignmentOperation implements BizOperation {
+    public static final String ALGORITHM_VERSION = "assignment-v1";
 
     @Autowired
     private MessageSource messageSource;
@@ -51,10 +53,14 @@ public class AssignmentOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
 
+        dataOptContext.setCurrentAlgorithmVersion(ALGORITHM_VERSION);
+        dataOptContext.recordCurrentTruncated(false);
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         //赋值目标
         LeftRightPair<String, Object> targetData = OptNodeParamUtil.getLeftValue(bizOptNode, varTrans, "targetData");
         LeftRightPair<String, String> targetId =  ReflectionOpt.splitLabel(targetData.getLeft());
+        dataOptContext.recordCurrentInputCount(DataSetOptUtil.fetchDataSize(targetData.getRight()));
+        dataOptContext.checkInputRows(dataOptContext.getCurrentInputCount());
         if(".".equals(targetId.getLeft())){ // 不能直接对bizModel赋值
             return BizOptUtil.createResponseData(0,1, ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{targetId.getLeft()+"，"+targetId.getRight()}, dataOptContext.getLocale()));
@@ -66,6 +72,7 @@ public class AssignmentOperation implements BizOperation {
             String property = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "property", ".");
             if(".".equals(property)){
                 if(".".equals(targetId.getRight())){
+                    dataOptContext.checkOutputRows(0);
                     bizModel.removeDataSet(targetId.getLeft());
                     return BizOptUtil.createResponseSuccessData(1);
                 }
@@ -73,6 +80,8 @@ public class AssignmentOperation implements BizOperation {
                         messageSource.getMessage("dde.614.property_not_configured_delete", new String[]{property}, dataOptContext.getLocale()));
             }
             if(deleteData!=null) {
+                dataOptContext.rejectInPlaceMaxBytes("assignment.delete");
+                dataOptContext.checkOutputRows(DataSetOptUtil.fetchDataSize(deleteData));
                 deleteProperty(deleteData, property);
                 BizOptUtil.setTargetData(bizModel, targetId, deleteData);
             }
@@ -91,19 +100,41 @@ public class AssignmentOperation implements BizOperation {
                 throw new ObjectException(ObjectException.SYSTEM_CONFIG_ERROR,
                         messageSource.getMessage("dde.614.property_not_configured_assign", new String[]{property}, dataOptContext.getLocale()));
             }
+            dataOptContext.rejectInPlaceMaxBytes("assignment.property");
+            dataOptContext.checkOutputRows(DataSetOptUtil.fetchDataSize(tData));
             int setResult = setProperty(tData, property);
             BizOptUtil.setTargetData(bizModel, targetId, tData);
             return BizOptUtil.createResponseSuccessData(setResult);
         } else if("append".equals(assignType)) { // 追加
             Object tData = targetData.getRight();
+            long projectedRows = DataOptUtilCount.countAfterAppend(tData, valueData);
+            dataOptContext.checkOutputRows(projectedRows);
+            if (tData != null) {
+                dataOptContext.rejectInPlaceMaxBytes("assignment.append");
+            }
             List<Object> targetArr = unionTwoObject(tData, valueData);
+            if (tData == null) {
+                // 检查实际发布对象，避免先检查 valueData 后又为新列表重复序列化。
+                dataOptContext.checkOutputForPublication(targetArr, projectedRows);
+            }
             BizOptUtil.setTargetData(bizModel, targetId, targetArr);
             return BizOptUtil.createResponseSuccessData(targetArr.size());
         } else if("merge".equals(assignType)){ // 合并属性
+            validateMergeShape(targetData.getRight(), valueData, dataOptContext);
+            dataOptContext.rejectInPlaceMaxBytes("assignment.merge");
+            dataOptContext.checkOutputRows(DataSetOptUtil.fetchDataSize(targetData.getRight()));
             Object tObject = mergeTwoObject(targetData.getRight(), valueData, dataOptContext);
             BizOptUtil.setTargetData(bizModel, targetId, tObject);
             return BizOptUtil.createResponseSuccessData(1);
         } else { // 对目标对象赋值 assign || property == '.'
+            if (".".equals(targetId.getRight())) {
+                dataOptContext.checkOutputForPublication(
+                    valueData, DataSetOptUtil.fetchDataSize(valueData));
+            } else {
+                // 嵌套赋值会原地改变父对象，无法无复制地证明 maxBytes；明确拒绝该配置。
+                dataOptContext.rejectInPlaceMaxBytes("assignment.nested");
+                dataOptContext.checkOutputRows(DataSetOptUtil.fetchDataSize(targetData.getRight()));
+            }
             BizOptUtil.setTargetData(bizModel, targetId, valueData);
             return BizOptUtil.createResponseSuccessData(1);
         }
@@ -166,11 +197,42 @@ public class AssignmentOperation implements BizOperation {
                     for(int i=0; i<tArr.size(); i++){
                         mergeTwoObject(tArr.get(i), aArr.get(i), dataOptContext);
                     }
+                } else {
+                    throw new ObjectException(ObjectException.RUN_FUNC_NOT_CORRECT,
+                        messageSource.getMessage("dde.614.data_length_not_aligned", null, dataOptContext.getLocale()));
                 }
                 return tArr;
             }
         }
         throw new ObjectException(ObjectException.RUN_FUNC_NOT_CORRECT,
                 messageSource.getMessage("dde.614.data_length_not_aligned", null, dataOptContext.getLocale()));
+    }
+
+    private static void validateMergeShape(Object target, Object append, DataOptContext context) {
+        if (target instanceof JSONObject && append instanceof JSONObject) {
+            return;
+        }
+        if (target instanceof JSONArray targetArray) {
+            if (append instanceof JSONObject) {
+                return;
+            }
+            if (append instanceof JSONArray appendArray && targetArray.size() == appendArray.size()) {
+                for (int i = 0; i < targetArray.size(); i++) {
+                    validateMergeShape(targetArray.get(i), appendArray.get(i), context);
+                }
+                return;
+            }
+        }
+        throw new ObjectException(ObjectException.RUN_FUNC_NOT_CORRECT,
+            "assignment.merge 数据长度或形态不一致");
+    }
+
+    private static final class DataOptUtilCount {
+        private static long countAfterAppend(Object left, Object right) {
+            if (left == null) return net.locode.platform.dde.utils.DataSetOptUtil.fetchDataSize(right);
+            if (right == null) return net.locode.platform.dde.utils.DataSetOptUtil.fetchDataSize(left);
+            return net.locode.platform.dde.utils.DataSetOptUtil.fetchDataSize(left)
+                + net.locode.platform.dde.utils.DataSetOptUtil.fetchDataSize(right);
+        }
     }
 }

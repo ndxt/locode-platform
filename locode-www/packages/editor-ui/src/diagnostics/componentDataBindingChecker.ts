@@ -53,6 +53,7 @@ const FORM_VALUE_CONTROL_COMPONENTS = new Set([
   'TimePicker',
   'Transfer',
   'TreeSelect',
+  'FileUpload',
   'Upload',
   'Upload.Dragger',
 ]);

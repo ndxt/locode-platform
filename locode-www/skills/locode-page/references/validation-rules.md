@@ -69,7 +69,13 @@ Use these rules to interpret bundled validator output or to manually validate fi
   render functions are invalid because the engine ignores non-node renders.
 - Table column renderers with editable value controls must wrap each control in a named `Form.Item`.
 - Form pages should have `handleSubmit`.
-- Any `Form.Item` wrapping a value control (`Input`, `InputNumber`, `Select`, `DatePicker`, `Checkbox`, `Radio`, `Switch`, `Upload`, `Cascader`, `TreeSelect`, etc.) must set `props.name` so AntD Form can collect, validate, reset, and submit the value.
+- Any `Form.Item` wrapping a value control (`Input`, `InputNumber`, `Select`, `DatePicker`, `Checkbox`, `Radio`, `Switch`, `FileUpload`, `UserPicker`, `UnitPicker`, `Upload`, `Cascader`, `TreeSelect`, etc.) must set `props.name` so AntD Form can collect, validate, reset, and submit the value.
+- Platform person fields use `UserPicker` and persist `userCode`/`userCode[]`; platform organization fields use `UnitPicker` and persist `unitCode`/`unitCode[]`. Do not replace them with free-text inputs or locally maintained identity tables.
+- Desktop business file, attachment, avatar, image, certificate, or evidence upload fields should
+  use `FileUpload` by default. It saves `fileId`/`fileId[]` and automatically uses Locode `/file`
+  upload/info/preview APIs, so no Gateway API or AntD `action` configuration is needed. Use native
+  `Upload` / `Upload.Dragger` only for explicit custom backend, third-party upload, directory
+  upload, or raw AntD upload behavior.
 - Desktop page text areas must use `component: "Input.TextArea"`; standalone
   `component: "TextArea"` is invalid outside mobile pages.
 - `Button.props.icon` must be an `Icon` SchemaNode with its own `id`, for example

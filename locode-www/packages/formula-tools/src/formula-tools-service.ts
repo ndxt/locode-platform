@@ -36,6 +36,7 @@ interface ResponseWrapper {
 
 type ImportMetaWithEnv = ImportMeta & {
   env?: {
+    PROD?: boolean | undefined;
     VITE_LOCODE_API_PREFIX?: string | undefined;
     VITE_API_PREFIX?: string | undefined;
   };
@@ -143,7 +144,7 @@ function resolveApiPrefix(input?: FormulaDialogServiceOptions): string {
   if (configuredPrefix?.trim()) {
     return configuredPrefix.trim().replace(/\/$/, '');
   }
-  return '/apis/locode';
+  return env?.PROD ? '/locode2/api' : '/apis/locode';
 }
 
 function buildUrl(

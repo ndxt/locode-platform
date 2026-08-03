@@ -1,0 +1,4 @@
+interface:
+  display_name: Locode Gateway API
+  short_description: Create and validate Locode api-gateway documents with backend contracts
+  default_prompt: Read the API schema, value expressions, selected node contracts and ports; use __request_params, __request_body, __session_user, metadata propertyName values, and validate the complete graph before staging.

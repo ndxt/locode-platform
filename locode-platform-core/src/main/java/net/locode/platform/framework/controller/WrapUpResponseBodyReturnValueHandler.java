@@ -72,8 +72,8 @@ public class WrapUpResponseBodyReturnValueHandler implements HandlerMethodReturn
                 }
                 return;
             case IMAGE:
-                if (value instanceof RenderedImage) {
-                    JsonResultUtils.writeOriginalImage((RenderedImage) value,
+                if (value instanceof RenderedImage image) {
+                    JsonResultUtils.writeOriginalImage(image,
                         httpResponse.getServletResponse());
                 } else {
                     throw new ObjectException(500, I18nSupport.getMessage("error.500.image_type_required"));
@@ -94,11 +94,11 @@ public class WrapUpResponseBodyReturnValueHandler implements HandlerMethodReturn
                 JsonResultUtils.writeOriginalHtml(value, httpResponse.getServletResponse());
                 return;
             case FILE:
-                if (value instanceof File) {
-                    JsonResultUtils.writeOriginalFile((File) value,
+                if (value instanceof File file) {
+                    JsonResultUtils.writeOriginalFile(file,
                         httpResponse.getServletResponse());
-                } else if (value instanceof InputStream) {
-                    try(InputStream inputStream = (InputStream) value) {
+                } else if (value instanceof InputStream inputStream) {
+                    try(inputStream) {
                         JsonResultUtils.writeOriginalFile(inputStream, "未命名文件",
                             httpResponse.getServletResponse());
                     } catch (IOException e) {
@@ -120,10 +120,10 @@ public class WrapUpResponseBodyReturnValueHandler implements HandlerMethodReturn
             return;
         }
 
-        if (value instanceof ToResponseData){
-            outputValue = ((ToResponseData)value).toResponseData();
-        } else if (value instanceof ResponseData) {
-            outputValue = (ResponseData) value;
+        if (value instanceof ToResponseData responseDataConverter){
+            outputValue = responseDataConverter.toResponseData();
+        } else if (value instanceof ResponseData responseData) {
+            outputValue = responseData;
         } else {
             outputValue = ResponseData.makeResponseData(value);
         }

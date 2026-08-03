@@ -2,16 +2,15 @@ package net.locode.platform.dde.po;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.GeneralAlgorithm;
-import com.centit.support.algorithm.NumberBaseOpt;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
-import net.locode.platform.dde.engine.IOptApiInfo;
+import net.locode.platform.dde.engine.ExecutableOptApiInfo;
 import net.locode.platform.dde.model.DataOptStep;
+import net.locode.platform.dde.utils.ExtPropsSupport;
 
 import java.util.Date;
 import java.util.HashMap;
@@ -21,7 +20,7 @@ import java.util.Map;
 @Entity
 @Table(name = "F_OPT_API_DRAFT")
 @Schema(title = "操作定义草稿，开发环境中的接口定义")
-public class OptApiDraft implements IOptApiInfo {
+public class OptApiDraft implements ExecutableOptApiInfo {
 
     @Id
     @Column(name = "OPT_API_ID")
@@ -62,7 +61,7 @@ public class OptApiDraft implements IOptApiInfo {
     private JSONObject dataOptDescJson;
 
     @Column(name = "EXT_PROPS")
-    @Schema(title = "扩展信息", description = "扩展信息 桩数据信息、请求默认参数信息、kafka消息")
+    @Schema(title = "扩展信息 请求默认参数信息、返回值格式描述，其他参数等等")
     @Basic(fetch = FetchType.LAZY)
     private JSONObject extProps;
 
@@ -165,6 +164,11 @@ public class OptApiDraft implements IOptApiInfo {
     }
 
     @Override
+    public String getTransactionErrorPolicy() {
+        return extProps == null ? null : extProps.getString("transactionErrorPolicy");
+    }
+
+    @Override
     public Boolean isAsyncRun() {
         return asyncRun != null && asyncRun;
     }
@@ -188,23 +192,23 @@ public class OptApiDraft implements IOptApiInfo {
             return params;
         }
         for (Object param : paramsJson) {
-            if(param instanceof JSONObject apiParam) {
-                Object value = apiParam.get("defaultValue");
-                if (value != null) {
-                    String paramType = GeneralAlgorithm.nvl(apiParam.getString("paramType"), "S");
-                    switch (paramType) {
-                        case "N":
-                            params.put(apiParam.getString("paramName"), NumberBaseOpt.castObjectToNumber(value));
-                            break;
-                        case "T":
-                            params.put(apiParam.getString("paramName"),  DatetimeOpt.castObjectToDate(value));
-                            break;
-                        default:
-                            params.put(apiParam.getString("paramName"),  value);
-                            break;
-                    }
-                }
+            if (!(param instanceof JSONObject apiParam)) {
+                continue;
             }
+            // header 参数不进业务参数上下文（见 01 §4.4）
+            if ("header".equalsIgnoreCase(apiParam.getString("paramIn"))) {
+                continue;
+            }
+            Object value = apiParam.get("defaultValue");
+            if (value == null) {
+                continue;
+            }
+            String name = apiParam.getString("paramName");
+            if (name == null || name.isBlank()) {
+                continue;
+            }
+            String type = GeneralAlgorithm.nvl(apiParam.getString("type"), "string");
+            params.put(name, ExtPropsSupport.castDefaultValue(value, type, apiParam.getString("format")));
         }
         return params;
     }

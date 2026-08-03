@@ -18,6 +18,7 @@ import net.locode.platform.resource.po.RoleFormula;
 import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.service.OrganizeManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -106,7 +107,7 @@ public class UnitFilterOperation implements BizOperation {
                     unitArray = organizeManager.mapUnitListToJsonArray(unitInfos, isIncludeUsers);
                 }
             }
-        } else if(StringUtils.equalsAny(filterType, "express", "roleFormula")){
+        } else if(Strings.CS.equalsAny(filterType, "express", "roleFormula")){
             String unitFilter = null;
             if("roleFormula".equals(filterType)){
                 String formulaCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "formulaCode", null);

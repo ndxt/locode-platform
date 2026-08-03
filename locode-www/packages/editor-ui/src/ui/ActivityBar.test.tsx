@@ -37,6 +37,32 @@ describe('ActivityBar', () => {
     expect(screen.getByLabelText('Rocket')).toBeInTheDocument();
   });
 
+  it('renders badge content provided by a custom activity icon component', () => {
+    function IconWithBadge() {
+      return (
+        <span className="relative inline-flex">
+          <Rocket size={24} strokeWidth={1.5} />
+          <span aria-label="未读消息 12">12</span>
+        </span>
+      );
+    }
+
+    const items: ActivityBarItemContribution[] = [
+      {
+        id: 'members',
+        label: '项目组员',
+        icon: IconWithBadge,
+        order: 99,
+        section: 'main',
+      },
+    ];
+
+    render(<ActivityBar items={items} />);
+
+    expect(screen.getByLabelText('项目组员')).toBeInTheDocument();
+    expect(screen.getByLabelText('未读消息 12')).toBeInTheDocument();
+  });
+
   it('按工作区模式过滤活动栏入口', () => {
     const items: ActivityBarItemContribution[] = [
       {

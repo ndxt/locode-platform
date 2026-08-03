@@ -16,6 +16,165 @@ function apiCase(content: TestCaseDraft['content']): TestCaseDraft {
 }
 
 describe('api sandbox runner', () => {
+  it('runs remote lifecycle steps with captured values and always executes cleanup', async () => {
+    const calls: Array<{ fileId: string; request: Record<string, unknown>; options?: unknown }> =
+      [];
+    const result = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        executionMode: 'remoteDebug',
+        steps: [
+          {
+            id: 'create',
+            name: '创建测试批次',
+            fileId: 'save-api',
+            method: 'POST',
+            path: '/oil/purchase-batch/save',
+            body: { batchCode: 'AI_TEST_BATCH_001', purchaseQty: 100 },
+            assertions: [
+              { target: 'status', operator: 'equals', expected: 200 },
+              { target: '$.code', operator: 'equals', expected: 0 },
+              { target: '$.data.id', operator: 'exists' },
+            ],
+            capture: { createdId: '$.data.id', batchCode: '$.data.batchCode' },
+          },
+          {
+            id: 'detail',
+            name: '验证详情',
+            fileId: 'detail-api',
+            method: 'GET',
+            path: '/oil/purchase-batch/detail',
+            query: { id: '{{createdId}}' },
+            assertions: [
+              { target: 'status', operator: 'equals', expected: 200 },
+              { target: '$.data.batchCode', operator: 'equals', expected: '{{batchCode}}' },
+            ],
+          },
+          {
+            id: 'update',
+            name: '修改测试批次',
+            fileId: 'save-api',
+            method: 'POST',
+            path: '/oil/purchase-batch/save',
+            body: { id: '{{createdId}}', batchCode: '{{batchCode}}', purchaseQty: 120 },
+            assertions: [{ target: '$.data.purchaseQty', operator: 'equals', expected: 999 }],
+          },
+        ],
+        cleanupSteps: [
+          {
+            id: 'cleanup-delete',
+            name: '删除测试批次',
+            fileId: 'delete-api',
+            method: 'DELETE',
+            path: '/oil/purchase-batch/delete',
+            query: { id: '{{createdId}}' },
+            assertions: [
+              { target: 'status', operator: 'equals', expected: 200 },
+              { target: '$.code', operator: 'equals', expected: 0 },
+            ],
+          },
+        ],
+      }),
+      {
+        remoteExecutor: {
+          executeFile: async (fileId, request, options) => {
+            calls.push({ fileId, request, options });
+            const requestBody = request.body as { id?: unknown } | undefined;
+            if (fileId === 'save-api' && requestBody?.id) {
+              return {
+                status: 200,
+                data: {
+                  code: 0,
+                  data: {
+                    id: requestBody.id,
+                    batchCode: 'AI_TEST_BATCH_001',
+                    purchaseQty: 120,
+                  },
+                },
+              };
+            }
+            if (fileId === 'save-api') {
+              return {
+                status: 200,
+                data: {
+                  code: 0,
+                  data: { id: 9001, batchCode: 'AI_TEST_BATCH_001', purchaseQty: 100 },
+                },
+              };
+            }
+            if (fileId === 'detail-api') {
+              return {
+                status: 200,
+                data: { code: 0, data: { id: 9001, batchCode: 'AI_TEST_BATCH_001' } },
+              };
+            }
+            return { status: 200, data: { code: 0, data: null } };
+          },
+        },
+      },
+    );
+
+    expect(result.status).toBe('failed');
+    expect(calls.map((call) => call.fileId)).toEqual([
+      'save-api',
+      'detail-api',
+      'save-api',
+      'delete-api',
+    ]);
+    expect(calls[1]?.request.query).toEqual({ id: 9001 });
+    expect(calls[2]?.request.body).toEqual({
+      id: 9001,
+      batchCode: 'AI_TEST_BATCH_001',
+      purchaseQty: 120,
+    });
+    expect(calls[3]?.request.query).toEqual({ id: 9001 });
+    expect(result.logs.some((entry) => entry.message.includes('清理'))).toBe(true);
+  });
+
+  it('marks cleanup failures on otherwise successful lifecycle cases', async () => {
+    const result = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        executionMode: 'remoteDebug',
+        steps: [
+          {
+            id: 'create',
+            name: '创建测试数据',
+            fileId: 'save-api',
+            method: 'POST',
+            path: '/save',
+            body: { code: 'AI_TEST_CLEANUP_001' },
+            assertions: [{ target: '$.code', operator: 'equals', expected: 0 }],
+            capture: { createdId: '$.data.id' },
+          },
+        ],
+        cleanupSteps: [
+          {
+            id: 'cleanup',
+            name: '清理测试数据',
+            fileId: 'delete-api',
+            method: 'DELETE',
+            path: '/delete',
+            query: { id: '{{createdId}}' },
+            assertions: [{ target: '$.code', operator: 'equals', expected: 0 }],
+          },
+        ],
+      }),
+      {
+        remoteExecutor: {
+          executeFile: async (fileId) =>
+            fileId === 'delete-api'
+              ? { status: 500, data: { code: 500, message: 'delete failed' } }
+              : { status: 200, data: { code: 0, data: { id: 1 } } },
+        },
+      },
+    );
+
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain('cleanup');
+    expect(result.assertionResults.some((item) => item.name.includes('清理'))).toBe(true);
+  });
+
   it('handles pagination, sorting and filtering with rollback', async () => {
     const seedData = [
       { id: 1, name: 'Alpha', status: 'enabled' },
@@ -285,6 +444,34 @@ describe('api sandbox runner', () => {
 
     expect(result.status).toBe('passed');
     expect(result.snapshot).toEqual({ code: 0, data: { value: 'actual' } });
+  });
+
+  it('wraps successful unwrapped remote responses for assertions', async () => {
+    const result = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        executionMode: 'remoteDebug',
+        method: 'GET',
+        assertions: [
+          { target: 'status', operator: 'equals', expected: 200 },
+          { target: '$.code', operator: 'equals', expected: 0 },
+          { target: '$.data.objList', operator: 'typeOf', expected: 'array' },
+          { target: '$.data.pageDesc.totalRows', operator: 'gte', expected: 1 },
+        ],
+      }),
+      {
+        remoteExecutor: {
+          executeFile: async () => ({
+            status: 200,
+            data: { objList: [{ id: 1 }], pageDesc: { totalRows: 1 } },
+            duration: 12,
+          }),
+        },
+      },
+    );
+
+    expect(result.status).toBe('passed');
+    expect(result.snapshot).toEqual({ objList: [{ id: 1 }], pageDesc: { totalRows: 1 } });
   });
 
   it('fails on request schema and assertion errors', async () => {

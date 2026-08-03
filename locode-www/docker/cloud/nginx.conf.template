@@ -9,12 +9,27 @@ server {
 
   root /usr/share/nginx/html;
   index index.html;
+  absolute_redirect off;
+  resolver 127.0.0.11 valid=30s ipv6=off;
+  set $locode_backend_origin "${LOCODE_BACKEND_ORIGIN}";
 
   gzip on;
   gzip_types text/plain text/css application/json application/javascript application/xml image/svg+xml;
 
   location = / {
-    return 302 /locode/shenbi/;
+    return 302 /locode2/$is_args$args;
+  }
+
+  location = /locode2 {
+    return 301 /locode2/$is_args$args;
+  }
+
+  location = /locode2/applications {
+    return 301 /locode2/applications/$is_args$args;
+  }
+
+  location = /locode2/agents {
+    return 301 /locode2/agents/$is_args$args;
   }
 
   location = /release.json {
@@ -22,7 +37,8 @@ server {
     try_files /release.json =404;
   }
 
-  location /api/agent/ {
+  location /locode2/agents/ {
+    rewrite ^/locode2/agents/?(.*)$ /api/agent/$1 break;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
@@ -32,67 +48,28 @@ server {
     proxy_set_header Connection $connection_upgrade;
     proxy_read_timeout 3600s;
     proxy_send_timeout 3600s;
-    proxy_pass ${AGENT_API_ORIGIN};
+    proxy_pass http://127.0.0.1:3100;
   }
 
-  location /locode/shenbi/api/agent/ {
+  location ^~ /locode2/api {
+    rewrite ^/locode2/api/?(.*)$ /locode/v2/api/$1 break;
     proxy_http_version 1.1;
-    proxy_set_header Host $host;
+    proxy_ssl_server_name on;
+    proxy_set_header Host $proxy_host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection $connection_upgrade;
     proxy_read_timeout 3600s;
     proxy_send_timeout 3600s;
-    proxy_pass ${AGENT_API_ORIGIN};
+    proxy_pass $locode_backend_origin;
   }
 
-  location /locode/v2/api/ {
-    proxy_ssl_server_name on;
-    proxy_set_header Host $proxy_host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_pass ${LOCODE_BACKEND_ORIGIN};
+  location /locode2/applications/ {
+    try_files $uri $uri/ /locode2/applications/index.html;
   }
 
-  location /locode/shenbi/api/locode/ {
-    rewrite ^/locode/shenbi/api/locode/?(.*)$ /locode/v2/api/$1 break;
-    proxy_ssl_server_name on;
-    proxy_set_header Host $proxy_host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_pass ${LOCODE_BACKEND_ORIGIN};
-  }
-
-  location /apis/locode/ {
-    rewrite ^/apis/locode/?(.*)$ /locode/v2/api/$1 break;
-    proxy_ssl_server_name on;
-    proxy_set_header Host $proxy_host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_pass ${LOCODE_BACKEND_ORIGIN};
-  }
-
-  location /locode/shenbi/api/ {
-    rewrite ^/locode/shenbi/api/?(.*)$ /locode/v2/api/$1 break;
-    proxy_ssl_server_name on;
-    proxy_set_header Host $proxy_host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_pass ${LOCODE_BACKEND_ORIGIN};
-  }
-
-  location /locode/shenbi/ {
-    try_files $uri $uri/ /locode/shenbi/index.html;
-  }
-
-  location /locode/v2/applications/ {
-    try_files $uri $uri/ /locode/v2/applications/index.html;
+  location /locode2/ {
+    try_files $uri $uri/ /locode2/index.html;
   }
 
   location / {

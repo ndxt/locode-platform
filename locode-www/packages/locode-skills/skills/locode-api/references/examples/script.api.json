@@ -1,0 +1,81 @@
+{
+  "id": "5d9f0a12a010",
+  "name": "脚本规范化请求体",
+  "type": "api-gateway",
+  "meta": {
+    "taskType": "P",
+    "routeUrl": "/script/normalize-body",
+    "requestBodyType": "obj"
+  },
+  "params": {
+    "userCode": {
+      "type": "string",
+      "description": "用户编码"
+    },
+    "status": {
+      "type": "string",
+      "description": "状态"
+    }
+  },
+  "nodes": [
+    {
+      "id": "node_start",
+      "kind": "start",
+      "label": "开始",
+      "position": {
+        "x": 100,
+        "y": 250
+      },
+      "config": {
+        "httpMethod": "POST",
+        "path": "/script/normalize-body"
+      }
+    },
+    {
+      "id": "node_script",
+      "kind": "script",
+      "label": "规范化请求体",
+      "position": {
+        "x": 380,
+        "y": 250
+      },
+      "config": {
+        "scriptType": "js",
+        "scriptText": "function runOpt(bizModel) {\n  var body = bizModel.getDataSet(\"__request_body\");\n  if (body == null) {\n    return {};\n  }\n  return {\n    userCode: body.get(\"userCode\"),\n    status: body.get(\"status\") == null ? \"T\" : body.get(\"status\")\n  };\n}",
+        "name": "规范化请求体"
+      }
+    },
+    {
+      "id": "node_end",
+      "kind": "end",
+      "label": "返回结果",
+      "position": {
+        "x": 660,
+        "y": 250
+      },
+      "config": {
+        "resultType": "data",
+        "returnData": {
+          "__type__": "variable",
+          "value": "node_script"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-start-script",
+      "source": "node_start",
+      "sourceHandle": "request",
+      "target": "node_script",
+      "targetHandle": "input"
+    },
+    {
+      "id": "edge-script-end",
+      "source": "node_script",
+      "sourceHandle": "output",
+      "target": "node_end",
+      "targetHandle": "result"
+    }
+  ]
+}

@@ -2,7 +2,6 @@ package net.locode.platform.system.controller;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
@@ -40,6 +39,7 @@ import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.CodeVerifyManager;
 import net.locode.platform.system.service.UserAuthManager;
+import net.locode.platform.system.utils.LoginUtil;
 import net.locode.platform.system.utils.UserInfoUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -116,11 +116,9 @@ public class AuthController extends BaseController {
                 request.getSession().getAttribute(
                         CaptchaImageUtil.SESSIONCHECKCODE));
         Boolean checkResult = CaptchaImageUtil.checkcodeMatch(sessionCode, checkcode);
-
         //清除临时验证码，避免多次重复验证
         request.getSession().setAttribute(
                 CaptchaImageUtil.SESSIONCHECKCODE, CaptchaImageUtil.getRandomString(6));
-
         request.getSession().setAttribute(ConstValueRepo.AJAX_CHECK_CAPTCHA_RESULT,
                 checkResult);
         return ResponseData.makeResponseData(checkResult);
@@ -139,7 +137,6 @@ public class AuthController extends BaseController {
         if(submitTime != null && DateTimeSpan.calcDateTimeSpanAsAbs(submitTime, DatetimeOpt.currentUtilDate())
                 .compareTo( DateTimeSpan.MINUTE_MILLISECONDS * 5) < 0){
             String randomStr =  UuidOpt.randomString(12);
-
             request.getSession().setAttribute(
                     ConstValueRepo.AJAX_CHECK_CAPTCHA_RESULT, false);
             request.getSession().setAttribute(
@@ -158,18 +155,7 @@ public class AuthController extends BaseController {
     @RequestMapping(value = "/login", method = RequestMethod.POST)
     @WrapUpResponseBody
     public JSONObject login(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
-        boolean ajaxCheckResult = BooleanBaseOpt.castObjectToBoolean(
-                request.getSession().getAttribute(ConstValueRepo.AJAX_CHECK_CAPTCHA_RESULT), false);
-        if(! ajaxCheckResult) {
-            String sessionCheckCode = StringBaseOpt.castObjectToString(
-                    request.getSession().getAttribute(CaptchaImageUtil.SESSIONCHECKCODE));
-            request.getSession().removeAttribute(CaptchaImageUtil.SESSIONCHECKCODE);
-            if (!CaptchaImageUtil.checkcodeMatch(sessionCheckCode, loginInfo.getCheckCode())) {
-                throw new ObjectException(701, getI18nMessage("error.701.invalid_check_code", request));
-            }
-        } else {
-            request.getSession().setAttribute(ConstValueRepo.AJAX_CHECK_CAPTCHA_RESULT, false);
-        }
+        LoginUtil.verifyCheckCode(request, loginInfo.getCheckCode());
         // 记录日志 - 登录
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));

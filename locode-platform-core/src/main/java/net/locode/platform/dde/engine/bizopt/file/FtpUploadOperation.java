@@ -8,6 +8,7 @@ import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
+import net.locode.platform.dde.utils.DdeDeadlineInputStream;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
@@ -67,21 +68,30 @@ public class FtpUploadOperation extends FtpOperationUtil implements BizOperation
         }
         String filePath = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "filePath", null);
         try {
-            FTPClient ftpClient = getFtp(ftpService);
-            String fullFileName = FtpOperationUtil.mergeFileName(ftpService, filePath, fileData.getFileName());
-            boolean uploaded;
-            try (InputStream inputStream = fileData.getFileInputStream()) {
-                uploaded = ftpClient.storeFile(fullFileName, inputStream);
+            long nodeTimeout = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "timeOut", -1);
+            long resourceTimeout = com.centit.support.algorithm.NumberBaseOpt.castObjectToLong(
+                ftpService.getExtProp("timeout"), -1L);
+            long effectiveTimeout = dataOptContext.effectiveTimeoutMillis(nodeTimeout, resourceTimeout);
+            dataOptContext.checkExecutionAllowed();
+            FTPClient ftpClient = getFtp(ftpService, effectiveTimeout);
+            try {
+                String fullFileName = FtpOperationUtil.mergeFileName(ftpService, filePath, fileData.getFileName());
+                boolean uploaded;
+                try (InputStream inputStream = fileData.getFileInputStream()) {
+                    uploaded = ftpClient.storeFile(fullFileName,
+                        new DdeDeadlineInputStream(inputStream, dataOptContext));
+                }
+                if (!uploaded) {
+                    logger.error("Failed to upload file: {} to FTP path: {}", fileData.getFileName(), filePath);
+                    return BizOptUtil.createResponseData(0, 1,
+                            ResponseData.ERROR_PROCESS_FAILED,
+                            messageSource.getMessage("error.upload.failed", null, dataOptContext.getLocale()));
+                }
+                bizModel.putDataSet(bizOptNode.getId(), fileData.getData());
+                return BizOptUtil.createResponseSuccessData(1);
+            } finally {
+                FtpOperationUtil.closeFtp(ftpClient);
             }
-            if (!uploaded) {
-                logger.error("Failed to upload file: {} to FTP path: {}", fileData.getFileName(), filePath);
-                return BizOptUtil.createResponseData(0, 1,
-                        ResponseData.ERROR_PROCESS_FAILED,
-                        messageSource.getMessage("error.upload.failed", null, dataOptContext.getLocale()));
-
-            }
-            bizModel.putDataSet(bizOptNode.getId(), fileData.getData());
-            return BizOptUtil.createResponseSuccessData(1);
         } catch (Exception e) {
             logger.error("FTP upload error: {}", e.getMessage(), e);
             return BizOptUtil.createResponseData(0, 1,

@@ -9,7 +9,8 @@ import jakarta.annotation.PostConstruct;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.engine.BizOperation;
-import net.locode.platform.dde.engine.BizOptFlow;
+import net.locode.platform.dde.engine.BizOptFlowExecutor;
+import net.locode.platform.dde.engine.ExecutableOptApiInfo;
 import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.model.*;
 import net.locode.platform.dde.po.CallApiLogDetail;
@@ -20,7 +21,10 @@ import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.HttpRespondData;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
+import net.locode.platform.resource.transaction.TransactionOutcomeException;
+import net.locode.platform.resource.transaction.TransactionScope;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,7 +42,7 @@ import java.util.concurrent.ThreadLocalRandom;
  * @author codefan@sina.com
  */
 @Service("bizOptFlow")
-public class BizOptFlowImpl implements BizOptFlow {
+public class BizOptFlowImpl implements BizOptFlowExecutor {
 
     protected static final Logger logger = LoggerFactory.getLogger(BizOptFlowImpl.class);
     public static final String RETURN_RESULT_ALL_DATASET = "model";
@@ -90,8 +94,24 @@ public class BizOptFlowImpl implements BizOptFlow {
     private DataOptResult runInner(IOptApiInfo optApiInfo, DataOptContext dataOptContext) throws Exception {
         BizModel bizModel = new BizModel();
         bizModel.setCallStackData(dataOptContext.getCallStackData());
-        DataOptStep dataOptStep = optApiInfo.attainDataOptStep();
+        dataOptContext.resetExecutionStatistics();
+        JSONObject extProps = optApiInfo.getExtProps();
+        JSONObject executionLimits = extProps == null ? null : extProps.getJSONObject("executionLimits");
+        if (executionLimits != null) {
+            dataOptContext.applyExecutionLimits(DataOptExecutionLimits.fromJson(executionLimits));
+        }
+        DataOptStep dataOptStep = optApiInfo instanceof ExecutableOptApiInfo executableOptApiInfo
+            ? executableOptApiInfo.attainDataOptStep()
+            : new DataOptStep(optApiInfo.getDataOptDescJson());
         dataOptContext.setExitWhenError(optApiInfo.getExitWhenError());
+        String transactionErrorPolicy = optApiInfo.getTransactionErrorPolicy();
+        if (StringUtils.isNotBlank(transactionErrorPolicy)
+            && !DataOptContext.TRANSACTION_POLICY_COMMIT_PARTIAL.equalsIgnoreCase(transactionErrorPolicy.trim())
+            && !DataOptContext.TRANSACTION_POLICY_ROLLBACK_ON_ERROR.equalsIgnoreCase(transactionErrorPolicy.trim())) {
+            logger.warn("未知 DDE 事务错误策略，回退到 commitPartial: apiId={}, policy={}",
+                optApiInfo.getOptApiId(), transactionErrorPolicy);
+        }
+        dataOptContext.setTransactionErrorPolicy(transactionErrorPolicy);
         dataOptContext.setOptApiInfo(optApiInfo);
         dataOptContext.setLogLevel(optApiInfo.getLogLevel());
         runModule(bizModel, dataOptStep, dataOptContext);
@@ -100,13 +120,21 @@ public class BizOptFlowImpl implements BizOptFlow {
 
     @Override
     public DataOptResult run(IOptApiInfo optApiInfo, DataOptContext dataOptContext) throws Exception {
+        TransactionScope scope = AbstractSourceConnectThreadHolder.beginScope();
         try {
             DataOptResult result = runInner(optApiInfo, dataOptContext);
-            AbstractSourceConnectThreadHolder.commitAndRelease();
+            if (result.hasErrors() && dataOptContext.isRollbackOnError()) {
+                scope.rollback(new ObjectException(ResponseData.ERROR_OPERATION,
+                    "DDE 流程包含节点错误，事务策略要求回滚"));
+                return result;
+            }
+            scope.commit();
             return result;
-        } catch (Exception exception) {
-            AbstractSourceConnectThreadHolder.rollbackAndRelease();
+        } catch (Exception | Error exception) {
+            scope.rollback(exception);
             throw exception;
+        } finally {
+            scope.close();
         }
     }
 
@@ -128,6 +156,8 @@ public class BizOptFlowImpl implements BizOptFlow {
     }
 
     private void runStep(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) throws Exception {
+        dataOptContext.checkExecutionAllowed();
+        dataOptContext.nextNodeExecution();
         //根据节点类型分别调用不同的子函数
         OptNode stepNode = dataOptStep.peekCurrentStep();//.getJSONObject("properties");
         String stepType = stepNode.getType();
@@ -168,7 +198,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         if (ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType())) {
             boolean isBreak = dataOptContext.getBreakStepNo() != -1 ?
                     dataOptContext.getStepNo() >= dataOptContext.getBreakStepNo() :
-                StringUtils.equals(dataOptContext.getDebugId(), stepNode.getId());
+                Strings.CS.equals(dataOptContext.getDebugId(), stepNode.getId());
 
             if (isBreak) {
                 String currentNodeId = stepNode.getId();
@@ -178,6 +208,9 @@ public class BizOptFlowImpl implements BizOptFlow {
                 dump.put("stackData", bizModel.dumpStackData());
                 //添加计步器
                 bizData.put("stepNo", dataOptContext.getStepNo());
+                bizData.put("currentNodeId", currentNodeId);
+                bizData.put("currentNodeType", stepType);
+                bizData.put("currentNodeName", stepNode.getName());
                 //添加当前节点数据
                 Object currentNodeData = bizModel.getDataSet(currentNodeId);
                 if (currentNodeData == null) {
@@ -455,7 +488,8 @@ public class BizOptFlowImpl implements BizOptFlow {
         dataOptStep.completeOptNode(cycleEndNode.getId());
     }
 
-    private void runOneStepOpt(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) throws Exception {
+    private void runOneStepOpt(BizModel bizModel, DataOptStep dataOptStep,
+                               DataOptContext dataOptContext) throws Exception {
         Date runBeginTime = DatetimeOpt.currentUtilDate();// 获取当期时间
         OptNode bizOptNode = dataOptStep.popCurrentStep();//.getJSONObject("properties");
         String optType = bizOptNode.getType();
@@ -465,18 +499,31 @@ public class BizOptFlowImpl implements BizOptFlow {
                 messageSource.getMessage("dde.613.component_not_found", new Object[]{optType}, dataOptContext.getLocale()));
         }
         ResponseData responseData;
+        CallApiLogDetail detailLog = dataOptContext.getCurrentDetailLog();
         try {
             responseData = runOptWithRetry(opt, bizModel, bizOptNode, dataOptContext);
+            if (detailLog == null) {
+                detailLog = dataOptContext.getCurrentDetailLog();
+            }
         } catch (Exception runOptException) {
             //记录异常日志信息
-            CallApiLogDetail detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
+            if (detailLog == null) {
+                detailLog = dataOptContext.getCurrentDetailLog();
+            }
+            if (detailLog == null) {
+                detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
+            }
             String errMsg = ObjectException.extortExceptionMessage(runOptException);
-            detailLog.setLogInfo(errMsg);
+            detailLog.setLogInfo(SensitiveDataRedactor.redactText(errMsg));
             detailLog.setRunBeginTime(runBeginTime);
             if (bizOptNode.isExceptionAsError()) {
                 if (runOptException instanceof ObjectException objectException) {
                     responseData = ResponseData.makeErrorMessageWithData(objectException.getObjectData(),
                         objectException.getExceptionCode(), objectException.getMessage());
+                } else if (runOptException instanceof TransactionOutcomeException transactionException) {
+                    responseData = ResponseData.makeErrorMessageWithData(
+                        transactionException.getOutcome().toMap(), ResponseData.ERROR_PROCESS_FAILED,
+                        transactionException.getMessage());
                 } else {
                     responseData = ResponseData.makeErrorMessageWithData(
                         CollectionsOpt.createHashMap("exception", runOptException.getClass().getName(),
@@ -486,61 +533,132 @@ public class BizOptFlowImpl implements BizOptFlow {
                 }
             } else {
                 //添加 异常处理流程
+                dataOptContext.clearCurrentNodeState();
                 throw runOptException;
             }
         }
+        Object output = bizModel.getDataSet(bizOptNode.getId());
+        long outputCount = dataOptContext.getCurrentLimitCheckedOutput() == output
+            ? dataOptContext.getCurrentLimitCheckedRows() : countRows(output);
+        long successPieces = 0;
+        long errorPieces = 0;
+        long warningPieces = 0;
+        if (responseData != null && responseData.getData() != null) {
+            Map<String, Object> responseMap = CollectionsOpt.objectToMap(responseData.getData());
+            if (responseMap != null) {
+                successPieces = NumberBaseOpt.castObjectToInteger(responseMap.get("success"), 0);
+                errorPieces = NumberBaseOpt.castObjectToInteger(responseMap.get("error"), 0);
+                warningPieces = NumberBaseOpt.castObjectToInteger(responseMap.get("warning"), 0);
+            }
+        }
+        boolean responseSuccess = responseData != null
+            && (responseData.getCode() == ResponseData.RESULT_OK
+            || responseData.getCode() == ResponseData.HTTP_OK);
+        String statusClass = statusClass(responseData, dataOptContext);
+        dataOptContext.recordNodeResult(responseSuccess, successPieces, errorPieces, warningPieces);
         // 记录日志 debug 模式下的 日志 需要特殊处理的 分散到各个 业务节点中
         if (ConstantValue.LOGLEVEL_TYPE_DEBUG == dataOptContext.getLogLevel() ||
                 (ConstantValue.LOGLEVEL_TYPE_INFO == dataOptContext.getLogLevel()
                         && ConstantValue.LOGLEVEL_TYPE_DEBUG == bizOptNode.getLogLevel()) ) {
-            CallApiLogDetail detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
-            Map<String, Object> jsonObject = CollectionsOpt.objectToMap(responseData.getData());
-            if (jsonObject != null) {
-                detailLog.setSuccessPieces(NumberBaseOpt.castObjectToInteger(jsonObject.get("success"), 0));
-                detailLog.setErrorPieces(NumberBaseOpt.castObjectToInteger(jsonObject.get("error"), 0));
+            if (detailLog == null) {
+                detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
             }
             if (ConstantValue.OPT_TYPE_START.equals(optType)) {
-                detailLog.setLogInfo(dataOptContext.toDebugString());
+                detailLog.setLogInfo(DataSetOptUtil.contextToDebugString(dataOptContext));
             } else {
-                Object dataSet = bizModel.getDataSet(bizOptNode.getId());
-                /*if ("append".equals(optType) || "desensitize".equals(optType)) { // 派生 和 脱敏
-                    dataSet = bizModel.getDataSet(bizOptNode.getString("source"));
-                } else if (ConstantValue.ASSIGNMENT.equals(optType)) { // 赋值
-                    dataSet = bizModel.getDataSet(bizOptNode.getString("target"));
+                if (output != null) {
+                    detailLog.setLogInfo(DataSetOptUtil.toDebugString(
+                        output, dataOptContext.getRedactionPolicy()));
                 } else {
-                    dataSet = bizModel.getDataSet(bizOptNode.getId());
-                }*/
-                if (dataSet != null) {
-                    detailLog.setLogInfo(DataSetOptUtil.toDebugString(dataSet));
-                } else {
-                    detailLog.setLogInfo(responseData.toJSONString());
+                    detailLog.setLogInfo(SensitiveDataRedactor.toSafeJson(
+                        responseData, dataOptContext.getRedactionPolicy()));
                 }
             }
             detailLog.setRunBeginTime(runBeginTime);
+        }
+        if (detailLog != null) {
+            detailLog.setStatusClass(statusClass);
+            detailLog.setInputPieces(dataOptContext.isCurrentInputCountKnown()
+                ? dataOptContext.getCurrentInputCount() : null);
+            detailLog.setTruncated(dataOptContext.isCurrentTruncatedKnown()
+                ? dataOptContext.isCurrentTruncated() : null);
+            detailLog.setAlgorithmVersion(dataOptContext.getCurrentAlgorithmVersion());
+            detailLog.setOutputPieces(outputCount);
+            detailLog.setRetryAttempts(dataOptContext.getCurrentNodeRetryAttempts());
+            detailLog.setSuccessPieces(NumberBaseOpt.castObjectToInteger(successPieces, 0));
+            detailLog.setErrorPieces(NumberBaseOpt.castObjectToInteger(errorPieces, 0));
+            detailLog.setWarningPieces(warningPieces);
+            detailLog.setDurationMillis(Math.max(0,
+                DatetimeOpt.currentUtilDate().getTime() - runBeginTime.getTime()));
         }
         //正确返回也要设置运行结果
         bizModel.getOptResult().setStepResponse(bizOptNode.getId(), responseData);
         // 节点执行完成，将后续节点压入栈中（置于 runOpt 之后：节点真正完成后再推进后继）
         dataOptStep.completeOptNode(bizOptNode.getId());
+        dataOptContext.clearCurrentNodeState();
+    }
+
+    private static String statusClass(ResponseData response, DataOptContext context) {
+        if (context.getCancellationToken() != null && context.getCancellationToken().isCancelled()) {
+            return DataOptContext.STATUS_CANCELLED;
+        }
+        if (context.isDeadlineExceeded()) {
+            return DataOptContext.STATUS_DEADLINE_EXCEEDED;
+        }
+        if (context.isLimitExceeded()) {
+            return DataOptContext.STATUS_LIMIT_EXCEEDED;
+        }
+        if (response == null) {
+            return DataOptContext.STATUS_SYSTEM_ERROR;
+        }
+        if (response.getCode() == ResponseData.RESULT_OK
+            || response.getCode() == ResponseData.HTTP_OK) {
+            return DataOptContext.STATUS_SUCCESS;
+        }
+        if (response.getCode() == ResponseData.ERROR_FIELD_INPUT_NOT_VALID
+            || response.getCode() == ResponseData.ERROR_FIELD_INPUT_CONFLICT
+            || response.getCode() == ResponseData.ERROR_POSTCONDITION_FAILED) {
+            return DataOptContext.STATUS_BUSINESS_REJECTED;
+        }
+        if (response.getCode() == ResponseData.ERROR_PRECONDITION_FAILED) {
+            return DataOptContext.STATUS_CONFIG_ERROR;
+        }
+        if (response.getCode() == ResponseData.ERROR_BAD_PROCESS_DATASCOPE
+            || response.getCode() == ResponseData.ERROR_BAD_PROCESS_POWER) {
+            return DataOptContext.STATUS_RESOURCE_ERROR;
+        }
+        return DataOptContext.STATUS_SYSTEM_ERROR;
     }
 
     /**
      * 包装节点的 runOpt，按节点配置的 retryCount/retryInterval/retryBackoff 做失败重试。
      * 仅对可重试的瞬时异常（如 IOException）重试；业务/致命错误立即抛出。
+     * 节点必须自行遵守“先校验、后发布”的输入修改约定；引擎不复制数据集，也不提供内存回滚。
      * 重试耗尽后抛出最后一次异常，交回 runOneStepOpt 原有 catch 逻辑（isExceptionAsError / __last_error 记录）。
      */
     private ResponseData runOptWithRetry(BizOperation opt, BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         int attempts = bizOptNode.getRetryCount() + 1;
-        if (attempts <= 1) {
-            return opt.runOpt(bizModel, bizOptNode, dataOptContext);
+        if (attempts > 1 && !bizOptNode.isRetrySafe()) {
+            logger.warn("DDE 节点未声明 retrySafe，忽略 retryCount 以避免重复副作用: nodeId={}, type={}",
+                bizOptNode.getId(), bizOptNode.getType());
+            attempts = 1;
         }
         Exception lastException = null;
+        dataOptContext.setCurrentNodeRetryAttempts(0);
         for (int i = 0; i < attempts; i++) {
+            dataOptContext.setCurrentNodeRetryAttempts(i);
+            dataOptContext.beginNodeAttempt();
+            dataOptContext.checkExecutionAllowed();
             try {
-                return opt.runOpt(bizModel, bizOptNode, dataOptContext);
+                ResponseData response = opt.runOpt(bizModel, bizOptNode, dataOptContext);
+                validateOutputLimits(bizModel, bizOptNode, dataOptContext);
+                return response;
             } catch (Exception e) {
                 lastException = e;
-                if (!isRetryable(e) || i == attempts - 1) {
+                // 事务 scope 已持有资源时禁止自动重试：第一次操作可能已经产生部分
+                // 写入或远端副作用，继续复用同一 scope 会导致重复执行。
+                if (!isRetryable(e) || i == attempts - 1
+                        || AbstractSourceConnectThreadHolder.hasActiveResources()) {
                     break;
                 }
                 long wait = calcRetryBackoff(bizOptNode.getRetryInterval(), bizOptNode.getRetryBackoff(), i);
@@ -550,6 +668,19 @@ public class BizOptFlowImpl implements BizOptFlow {
             }
         }
         throw lastException;
+    }
+
+    private static void validateOutputLimits(BizModel bizModel, OptNode node,
+                                             DataOptContext context) {
+        Object output = bizModel.getDataSet(node.getId());
+        if (output == null || context.getExecutionLimits() == null) {
+            return;
+        }
+        context.checkOutputForPublication(output, countRows(output));
+    }
+
+    private static long countRows(Object value) {
+        return DataSetOptUtil.fetchDataSize(value);
     }
 
     /**
@@ -617,6 +748,12 @@ public class BizOptFlowImpl implements BizOptFlow {
                 messageSource.getMessage("dde.405.api_is_disable", new Object[]{errorApi}, dataOptContext.getLocale()));
         }
         DataOptContext moduleOptContext = new DataOptContext(dataOptContext.getLocale());
+        moduleOptContext.setRunId(dataOptContext.getRunId() + "/" + stepNode.getId());
+        moduleOptContext.setParentRunId(dataOptContext.getRunId());
+        moduleOptContext.setDeadlineEpochMillis(dataOptContext.getDeadlineEpochMillis());
+        moduleOptContext.setExecutionLimits(dataOptContext.getExecutionLimits());
+        moduleOptContext.setCancellationToken(dataOptContext.getCancellationToken());
+        moduleOptContext.setRedactionPolicy(dataOptContext.getRedactionPolicy());
         moduleOptContext.setCallApiLog(dataOptContext.getCallApiLog());
         moduleOptContext.setOptApiInfo(subApiInfo);
         moduleOptContext.setExitWhenError(dataOptContext.getExitWhenError());

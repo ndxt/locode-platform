@@ -47,7 +47,9 @@ export function resolveModelOptions(env: Record<string, string | undefined>): Mo
   const configuredProviders = parseCsv(env.AI_PROVIDERS);
   const defaultProvider = clean(env.AI_PROVIDER) ?? configuredProviders[0] ?? 'openai';
   const providers = unique([...configuredProviders, defaultProvider]);
-  const providerOptions = providers.map((provider) => resolveProviderOption(env, provider));
+  const providerOptions = providers.map((provider) =>
+    resolveProviderOption(env, provider, defaultProvider),
+  );
   const defaultOption =
     providerOptions.find((option) => option.provider === defaultProvider) ?? providerOptions[0];
   return {
@@ -60,6 +62,7 @@ export function resolveModelOptions(env: Record<string, string | undefined>): Mo
 function resolveProviderOption(
   env: Record<string, string | undefined>,
   provider: string,
+  defaultProvider: string,
 ): ModelProviderOption {
   const prefix = providerPrefix(provider);
   const apiFormat = (
@@ -67,6 +70,7 @@ function resolveProviderOption(
   )?.toLowerCase();
   const fallbackModel = apiFormat === 'anthropic' ? 'claude-sonnet-4-20250514' : 'gpt-4.1-mini';
   const providerModels = uniqueModelEntries([
+    ...(provider === defaultProvider ? [clean(env.AGENT_RUNTIME_MODEL), clean(env.MODEL)] : []),
     clean(env[`${prefix}_BLOCK_MODEL`]),
     clean(env[`${prefix}_PLANNER_MODEL`]),
     clean(env[`${prefix}_MODEL`]),

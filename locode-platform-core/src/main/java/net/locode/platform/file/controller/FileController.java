@@ -23,6 +23,7 @@ import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -246,7 +247,7 @@ public class FileController extends BaseController {
         if(folderInfo == null){
             return ResponseData.makeSuccessResponse();
         }
-        if(StringUtils.equals("/", folderInfo.getParentFolder())){
+        if(Strings.CS.equals("/", folderInfo.getParentFolder())){
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_folder_delete_root_denied"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
@@ -359,7 +360,7 @@ public class FileController extends BaseController {
             dbFileInfo.setFileUnit(fileInfo.getFileUnit());
         }
         if(StringUtils.isNotBlank(fileInfo.getFolderId())
-                && !StringUtils.equals(fileInfo.getFolderId(), dbFileInfo.getFolderId())){
+                && !Strings.CS.equals(fileInfo.getFolderId(), dbFileInfo.getFolderId())){
             FileFolderInfo targetFolder = fileManager.getFileFolderInfoById(fileInfo.getFolderId());
             if(targetFolder == null){
                 throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_target_not_found"));

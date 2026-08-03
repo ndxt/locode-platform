@@ -10,6 +10,7 @@ import com.centit.support.database.orm.JpaMetadata;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.po.TableStruct;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Repository;
 
@@ -25,8 +26,8 @@ public class TableStructDao extends BaseDaoImpl<TableStruct, String> {
         int words = 0;
         while (StringUtils.isNotBlank(aWord)){
             String sopt ="+";
-            while(StringUtils.equalsAny(aWord, "+", "-", ",", ".", "，", "。", "：", "=", "—")){
-                if(StringUtils.equalsAny(aWord, "+","-")) {
+            while(Strings.CS.equalsAny(aWord, "+", "-", ",", ".", "，", "。", "：", "=", "—")){
+                if(Strings.CS.equalsAny(aWord, "+","-")) {
                     sopt = aWord;
                 }
                 aWord = lexer.getAWord();

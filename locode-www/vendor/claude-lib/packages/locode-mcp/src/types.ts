@@ -1,4 +1,6 @@
-export type LocodeArtifactType = 'page' | 'mobile' | 'api' | 'flow';
+export type LocodeArtifactType = 'page' | 'mobile' | 'api' | 'flow' | 'react-page';
+
+export type LocodeReactPageCodeUseCase = 'explicit-user-confirmed' | 'json-impractical';
 
 export interface LocodeApplicationInfo {
   applicationId?: string;
@@ -31,7 +33,9 @@ export interface LocodeArtifactRef {
 
 export interface LocodeArtifactInput {
   fileType: LocodeArtifactType;
-  content: Record<string, unknown>;
+  content?: Record<string, unknown>;
+  source?: string;
+  codePageUseCase?: LocodeReactPageCodeUseCase;
   fileId?: string;
   name?: string;
   moduleId?: string;
@@ -41,6 +45,10 @@ export interface LocodeArtifactInput {
 export interface LocodeArtifactValidationIssue {
   artifactIndex: number;
   severity: 'error' | 'warning';
+  code?: string;
+  target?: string;
+  requiredSkills?: string[];
+  installCommand?: string;
   message: string;
 }
 
@@ -64,6 +72,9 @@ export interface LocodeStageResult extends LocodeArtifactValidationResult {
 
 export interface LocodeCommitResult {
   stageId: string;
+  status?: 'completed';
+  replayed?: boolean;
+  expiresAt?: string;
   committed: Array<{
     fileId: string;
     fileType: LocodeArtifactType;
@@ -143,6 +154,9 @@ export interface LocodeMenuStageResult extends LocodeMenuValidationResult {
 
 export interface LocodeMenuCommitResult {
   stageId: string;
+  status?: 'completed';
+  replayed?: boolean;
+  expiresAt?: string;
   committed: LocodeMenuOperationPreview[];
 }
 
@@ -204,6 +218,9 @@ export interface LocodeFileOperationStageResult extends LocodeFileOperationValid
 
 export interface LocodeFileOperationCommitResult {
   stageId: string;
+  status?: 'completed';
+  replayed?: boolean;
+  expiresAt?: string;
   committed: LocodeFileOperationPreview[];
 }
 
@@ -246,7 +263,6 @@ export interface LocodeDatabaseResourceSummary {
   serviceId: string;
   serviceName?: string;
   dbtype?: string;
-  serviceUrl?: string;
   serviceDesc?: string;
   asDefault?: string;
   raw: Record<string, unknown>;
@@ -257,6 +273,17 @@ export interface LocodeDatabaseTableOption {
   tableName: string;
   tableLabelName?: string;
   raw: Record<string, unknown>;
+}
+
+export interface LocodeDatabaseRelationContext {
+  relationId: string;
+  relationName: string;
+  relationComment?: string;
+  parentTableId: string;
+  parentTableName?: string;
+  childTableId: string;
+  childTableName?: string;
+  relationDetail: Record<string, string>;
 }
 
 export interface LocodeDatabaseResourceListResult {
@@ -273,6 +300,13 @@ export interface LocodeDatabaseReadContextInput {
   tableKey?: string;
 }
 
+export interface LocodeDatabaseTableSelector {
+  resourceId?: string;
+  tableId?: string;
+  tableName?: string;
+  tableKey?: string;
+}
+
 export interface LocodeDatabaseReadContextResult {
   resource: LocodeDatabaseResourceSummary;
   context: {
@@ -281,6 +315,7 @@ export interface LocodeDatabaseReadContextResult {
     resourceId: string;
     resourceName?: string;
     tables: LocodeDatabaseTableOption[];
+    relations?: LocodeDatabaseRelationContext[];
   };
   tableContext?: {
     type: 'database-er-ai-table-context';
@@ -294,18 +329,193 @@ export interface LocodeDatabaseReadContextResult {
   issues: string[];
 }
 
-export interface LocodeDatabaseReadTableDataInput {
-  tableId: string;
+export interface LocodeDatabaseReadTableDataInput extends LocodeDatabaseTableSelector {
+  query?: Record<string, unknown>;
   pageNo?: number;
   pageSize?: number;
 }
 
 export interface LocodeDatabaseReadTableDataResult {
   tableId: string;
+  tableName?: string;
   rows: Record<string, unknown>[];
   pageNo: number;
   pageSize: number;
   total?: number;
+}
+
+export interface LocodeDatabaseInsertTableRowsInput extends LocodeDatabaseTableSelector {
+  rows: Record<string, unknown>[];
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDatabaseUpdateTableRowInput {
+  pk: Record<string, unknown>;
+  values: Record<string, unknown>;
+}
+
+export interface LocodeDatabaseUpdateTableRowsInput extends LocodeDatabaseTableSelector {
+  updates: LocodeDatabaseUpdateTableRowInput[];
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDatabaseDeleteTableRowsInput extends LocodeDatabaseTableSelector {
+  keys: Record<string, unknown>[];
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDatabaseSeedMockTableInput extends LocodeDatabaseTableSelector {
+  rows: Record<string, unknown>[];
+}
+
+export interface LocodeDatabaseSeedMockDataInput {
+  resourceId?: string;
+  tables: LocodeDatabaseSeedMockTableInput[];
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDatabaseDraftColumnInput {
+  columnName?: string;
+  fieldLabelName?: string;
+  fieldType?: string;
+  maxLength?: number;
+  scale?: number;
+  primaryKey?: boolean;
+  mandatory?: boolean;
+  defaultValue?: string | number | boolean | null;
+  columnComment?: string;
+  index?: number;
+  [key: string]: unknown;
+}
+
+export interface LocodeDatabaseDraftTableCreateInput {
+  resourceId?: string;
+  tableName: string;
+  tableLabelName: string;
+  tableComment?: string;
+  columns: LocodeDatabaseDraftColumnInput[];
+  position?: { x: number; y: number };
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDatabaseDraftTableColumnsSaveInput extends LocodeDatabaseTableSelector {
+  columns: LocodeDatabaseDraftColumnInput[];
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDatabasePublishTableInput extends LocodeDatabaseTableSelector {
+  confirmPublish?: boolean;
+}
+
+export interface LocodeDatabaseMetadataSyncInput {
+  resourceId?: string;
+  tableNames: string[];
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDatabaseMetadataRelationSaveInput {
+  resourceId?: string;
+  relationId?: string;
+  relationName: string;
+  parentTableId?: string;
+  parentTableName?: string;
+  childTableId?: string;
+  childTableName?: string;
+  referenceColumns: Array<{ parentColumn: string; childColumn: string }>;
+  relationComment?: string;
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDatabaseDraftTableMutationResult {
+  operation: 'create_draft_table' | 'save_draft_table_columns';
+  confirmed: boolean;
+  requiresConfirmation: boolean;
+  resourceId: string;
+  tableId?: string;
+  tableName: string;
+  tableLabelName?: string;
+  endpoint: string;
+  method: 'POST' | 'PUT';
+  payload: Record<string, unknown>;
+  draftTable?: Record<string, unknown>;
+  issues: string[];
+}
+
+export interface LocodeDatabasePublishSqlPreviewResult {
+  operation: 'preview_publish_table_sql';
+  resourceId: string;
+  tableId: string;
+  tableName?: string;
+  endpoint: string;
+  method: 'GET';
+  sql: string;
+  sqlList: string[];
+}
+
+export interface LocodeDatabasePublishTableResult {
+  operation: 'publish_table';
+  confirmed: boolean;
+  requiresConfirmation: boolean;
+  resourceId?: string;
+  tableId: string;
+  tableName?: string;
+  endpoint: string;
+  method: 'POST';
+  sql: string;
+  sqlList: string[];
+  publishResult?: unknown;
+  issues: string[];
+}
+
+export interface LocodeDatabaseMetadataSyncResult {
+  operation: 'sync_metadata';
+  confirmed: boolean;
+  requiresConfirmation: boolean;
+  resourceId: string;
+  endpoint: string;
+  method: 'POST';
+  payload: { databaseId: string; tableNames: string[] };
+  result?: unknown;
+  issues: string[];
+}
+
+export interface LocodeDatabaseMetadataRelationSaveResult {
+  operation: 'save_metadata_relation';
+  confirmed: boolean;
+  requiresConfirmation: boolean;
+  resourceId: string;
+  endpoint: string;
+  method: 'POST' | 'PUT';
+  payload: {
+    relationId?: string;
+    parentTableId: string;
+    childTableId: string;
+    relationName: string;
+    relationDetail: Record<string, string>;
+    relationComment?: string;
+  };
+  result?: unknown;
+  issues: string[];
+}
+
+export interface LocodeDatabaseWritePreviewItem {
+  tableId: string;
+  tableName?: string;
+  rowCount: number;
+  rows: Record<string, unknown>[];
+}
+
+export interface LocodeDatabaseWriteResult {
+  operation: 'insert' | 'update' | 'delete' | 'seed';
+  confirmed: boolean;
+  requiresConfirmation: boolean;
+  preview: LocodeDatabaseWritePreviewItem[];
+  issues: string[];
+  written?: Array<{
+    tableId: string;
+    tableName?: string;
+    rowCount: number;
+  }>;
 }
 
 export interface LocodeGatewayRunInput {
@@ -322,6 +532,539 @@ export interface LocodeGatewayRunResult {
   data: unknown;
   duration: number;
   error?: unknown;
+}
+
+export type LocodeApiTestAssertionOperator =
+  | 'equals'
+  | 'notEquals'
+  | 'contains'
+  | 'exists'
+  | 'notExists'
+  | 'gt'
+  | 'gte'
+  | 'lt'
+  | 'lte'
+  | 'matches'
+  | 'typeOf';
+
+export interface LocodeApiTestAssertion {
+  id?: string;
+  name?: string;
+  target: string;
+  operator: LocodeApiTestAssertionOperator;
+  expected?: unknown;
+}
+
+export type LocodeApiStaticCheckCategory =
+  | 'graph'
+  | 'ports'
+  | 'control-flow'
+  | 'node-config'
+  | 'expressions';
+
+export type LocodePageStaticCheckCategory =
+  | 'schema'
+  | 'components'
+  | 'events'
+  | 'forms'
+  | 'tables'
+  | 'dialogs'
+  | 'gateway'
+  | 'antd';
+
+export interface LocodeApiRuntimeTestCaseContent {
+  kind: 'api';
+  executionMode?: 'sandbox' | 'remoteDebug';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  path?: string;
+  query?: Record<string, unknown>;
+  params?: Record<string, unknown>;
+  headers?: Record<string, unknown>;
+  body?: unknown;
+  requestSchema?: {
+    required?: string[];
+    fieldTypes?: Record<string, 'string' | 'number' | 'boolean' | 'object' | 'array'>;
+  };
+  expected?: {
+    status?: number;
+    response?: unknown;
+    template?: 'standardList' | 'standardMutation' | 'empty';
+  };
+  assertions?: LocodeApiTestAssertion[];
+  sandbox?: {
+    seedData?: Record<string, unknown>[];
+    idField?: string;
+    mockStatus?: number;
+    mockResponse?: unknown;
+  };
+  steps?: LocodeApiTestStep[];
+  cleanupSteps?: LocodeApiTestStep[];
+}
+
+export interface LocodeApiStaticTestCaseContent {
+  kind: 'api-static';
+  validatorVersion?: 1;
+  checks?: LocodeApiStaticCheckCategory[];
+}
+
+export type LocodeApiTestCaseContent =
+  | LocodeApiRuntimeTestCaseContent
+  | LocodeApiStaticTestCaseContent;
+
+export interface LocodePageTestStepLocator {
+  nodeId?: string;
+  component?: string;
+  role?: string;
+  text?: string;
+  css?: string;
+}
+
+export type LocodePageTestStepType =
+  | 'click'
+  | 'fill'
+  | 'select'
+  | 'check'
+  | 'submitForm'
+  | 'confirmPopconfirm'
+  | 'waitFor'
+  | 'assertVisible'
+  | 'assertText'
+  | 'assertRequest'
+  | 'assertGatewayPayload'
+  | 'assertState'
+  | 'assertModalOpen'
+  | 'assertDrawerOpen'
+  | 'assertDialogClosed'
+  | 'assertFormError'
+  | 'assertTablePage'
+  | 'assertTableSort';
+
+export interface LocodePageTestStep {
+  id?: string;
+  name?: string;
+  type: LocodePageTestStepType;
+  locator?: LocodePageTestStepLocator;
+  value?: unknown;
+  expected?: unknown;
+  timeoutMs?: number;
+}
+
+export interface LocodePageRuntimeTestCaseContent {
+  kind: 'page';
+  mockParams?: Record<string, unknown>;
+  mockApiRoutes?: Array<{
+    id?: string;
+    method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+    path: string;
+    response: unknown;
+    delayMs?: number;
+  }>;
+  steps?: LocodePageTestStep[];
+  assertions?: LocodeApiTestAssertion[];
+  schemaSnapshot?: Record<string, unknown>;
+}
+
+export interface LocodePageStaticTestCaseContent {
+  kind: 'page-static';
+  validatorVersion?: 1;
+  checks?: LocodePageStaticCheckCategory[];
+}
+
+export type LocodePageTestCaseContent =
+  | LocodePageRuntimeTestCaseContent
+  | LocodePageStaticTestCaseContent;
+
+export interface LocodeApiTestStep {
+  id?: string;
+  name?: string;
+  fileId?: string;
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  path?: string;
+  query?: Record<string, unknown>;
+  params?: Record<string, unknown>;
+  headers?: Record<string, unknown>;
+  body?: unknown;
+  requestSchema?: {
+    required?: string[];
+    fieldTypes?: Record<string, 'string' | 'number' | 'boolean' | 'object' | 'array'>;
+  };
+  assertions?: LocodeApiTestAssertion[];
+  capture?: Record<string, string>;
+}
+
+export interface LocodeApiTestCaseInput {
+  caseId?: string;
+  name: string;
+  enabled?: boolean;
+  tags?: string[];
+  content: LocodeApiTestCaseContent;
+}
+
+export interface LocodePageTestCaseInput {
+  caseId?: string;
+  name: string;
+  enabled?: boolean;
+  tags?: string[];
+  content: LocodePageTestCaseContent;
+}
+
+export interface LocodeApiTestCaseDraft {
+  caseId: string;
+  applicationId?: string;
+  targetFileId: string;
+  targetFileType: 'api';
+  targetPath?: string;
+  name: string;
+  enabled: boolean;
+  source: 'manual' | 'preset' | 'ai';
+  tags: string[];
+  content: LocodeApiTestCaseContent;
+  lastRun?: unknown;
+  createdBy?: string;
+  updatedBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface LocodePageTestCaseDraft {
+  caseId: string;
+  applicationId?: string;
+  targetFileId: string;
+  targetFileType: 'page' | 'mobile';
+  targetPath?: string;
+  name: string;
+  enabled: boolean;
+  source: 'manual' | 'preset' | 'ai';
+  tags: string[];
+  content: LocodePageTestCaseContent;
+  lastRun?: unknown;
+  createdBy?: string;
+  updatedBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface LocodeApiTestContextInput {
+  fileId?: string;
+  path?: string;
+}
+
+export interface LocodeApiTestContextResult {
+  ref: LocodeArtifactRef;
+  api: {
+    fileId: string;
+    name: string;
+    method: string;
+    path: string;
+    taskType?: string;
+    requestBodyType?: string;
+  };
+  requestRoot: 'query' | 'body';
+  nodes: Array<{
+    id: string;
+    kind: string;
+    label?: string;
+    config: Record<string, unknown>;
+    inputKeys: string[];
+    outputKeys: string[];
+  }>;
+  edges: Array<Record<string, unknown>>;
+  requestParams: Record<string, unknown>;
+  returnNode?: {
+    id: string;
+    kind: string;
+    label?: string;
+    config: Record<string, unknown>;
+  };
+  existingTests: LocodeApiTestCaseDraft[];
+}
+
+export interface LocodeApiSwaggerContextInput {
+  fileId?: string;
+  path?: string;
+}
+
+export interface LocodeApiSwaggerContextResult {
+  ref: LocodeArtifactRef;
+  api: {
+    fileId: string;
+    name: string;
+    method: string;
+    path: string;
+    taskType?: string;
+    requestBodyType?: string;
+  };
+  requestRoot: 'query' | 'body';
+  requestParams: Record<string, unknown>;
+  requestSchema: Record<string, unknown>;
+  responseSchema: Record<string, unknown>;
+  swagger: Record<string, unknown>;
+  existingSwagger?: unknown;
+  warnings: string[];
+  nodeSchemas: Record<string, Record<string, unknown>>;
+  schemaSources: Array<{
+    nodeId: string;
+    kind: string;
+    source: string;
+    tableId?: string;
+    tableName?: string;
+  }>;
+  unresolvedNodes: Array<{
+    nodeId: string;
+    kind: string;
+    reason: string;
+  }>;
+}
+
+export interface LocodeApiSwaggerSaveInput {
+  fileId: string;
+}
+
+export interface LocodeApiSwaggerSaveResult {
+  fileId: string;
+  path?: string;
+  method: string;
+  routePath: string;
+  swagger: Record<string, unknown>;
+  warnings: string[];
+  result: unknown;
+}
+
+export interface LocodePageTestContextInput {
+  fileId?: string;
+  path?: string;
+}
+
+export interface LocodePageTestContextResult {
+  ref: LocodeArtifactRef;
+  page: {
+    fileId: string;
+    name: string;
+    surface?: string;
+    routeUrl?: string;
+  };
+  components: Array<{
+    id?: string;
+    component: string;
+    label?: string;
+    propsKeys: string[];
+    eventNames: string[];
+  }>;
+  buttons: Array<{
+    id?: string;
+    label?: string;
+    eventNames: string[];
+    inTableColumn?: boolean;
+  }>;
+  forms: Array<{
+    id?: string;
+    fields: Array<{ name: string; component?: string; label?: string; required?: boolean }>;
+  }>;
+  tables: Array<{
+    id?: string;
+    rowKey?: string;
+    columns: Array<{ title?: string; dataIndex?: string; sorter?: boolean }>;
+  }>;
+  dialogs: Array<{
+    id?: string;
+    component: 'Modal' | 'Drawer';
+  }>;
+  gatewayCalls: Array<{
+    path: string;
+    gatewayFileId?: string;
+    method?: string;
+    hasData: boolean;
+    hasParams: boolean;
+    dataKeys?: string[];
+    paramsKeys?: string[];
+  }>;
+  existingTests: LocodePageTestCaseDraft[];
+}
+
+export interface LocodeApiStaticValidationIssue {
+  ruleId: string;
+  category: LocodeApiStaticCheckCategory;
+  severity: 'error' | 'warning';
+  message: string;
+  target?: string;
+  nodeId?: string;
+  edgeId?: string;
+  expected?: unknown;
+  actual?: unknown;
+}
+
+export interface LocodeApiStaticValidationResult {
+  ref: LocodeArtifactRef;
+  api: {
+    fileId: string;
+    name: string;
+    method: string;
+    path: string;
+    taskType?: string;
+    requestBodyType?: string;
+  };
+  ok: boolean;
+  checkedCategories: LocodeApiStaticCheckCategory[];
+  issues: LocodeApiStaticValidationIssue[];
+}
+
+export interface LocodePageStaticValidationIssue {
+  ruleId: string;
+  category: LocodePageStaticCheckCategory;
+  severity: 'error' | 'warning';
+  message: string;
+  target?: string;
+  nodeId?: string;
+  expected?: unknown;
+  actual?: unknown;
+}
+
+export interface LocodePageStaticValidationResult {
+  ref: LocodeArtifactRef;
+  page: {
+    fileId: string;
+    name: string;
+    surface?: string;
+    routeUrl?: string;
+  };
+  ok: boolean;
+  checkedCategories: LocodePageStaticCheckCategory[];
+  issues: LocodePageStaticValidationIssue[];
+}
+
+export interface LocodeApiTestCasesSaveInput {
+  fileId: string;
+  cases: LocodeApiTestCaseInput[];
+  replaceAiGenerated?: boolean;
+}
+
+export interface LocodePageTestCasesSaveInput {
+  fileId: string;
+  cases: LocodePageTestCaseInput[];
+  replaceAiGenerated?: boolean;
+}
+
+export interface LocodeApiTestCasesSaveResult {
+  fileId: string;
+  path?: string;
+  method: string;
+  routePath: string;
+  savedCount: number;
+  replacedCount: number;
+  total: number;
+  stats: {
+    targetFileType: 'api';
+    total: number;
+    enabled: number;
+    passed: number;
+    failed: number;
+    skipped: number;
+    notRun: number;
+  };
+  cases: LocodeApiTestCaseDraft[];
+}
+
+export interface LocodePageTestCasesSaveResult {
+  fileId: string;
+  path?: string;
+  savedCount: number;
+  replacedCount: number;
+  total: number;
+  stats: {
+    targetFileType: 'page' | 'mobile';
+    total: number;
+    enabled: number;
+    passed: number;
+    failed: number;
+    skipped: number;
+    notRun: number;
+  };
+  cases: LocodePageTestCaseDraft[];
+}
+
+export type LocodeSavedTestTargetFileType = 'page' | 'mobile' | 'api';
+export type LocodeSavedTestRunCaseStatus = 'passed' | 'failed' | 'skipped';
+
+export interface LocodeSavedTestCasesRunInput {
+  targetIds?: string[];
+  fileId?: string;
+  activate?: boolean;
+  waitForCompletion?: boolean;
+  timeoutMs?: number;
+}
+
+export interface LocodeTestCaseStats {
+  targetFileType?: LocodeSavedTestTargetFileType;
+  total: number;
+  enabled: number;
+  passed: number;
+  failed: number;
+  skipped: number;
+  notRun: number;
+  lastStatus?: LocodeSavedTestRunCaseStatus;
+}
+
+export interface LocodeTestRunLogEntry {
+  level: 'info' | 'warning' | 'error';
+  message: string;
+  timestamp: string;
+}
+
+export interface LocodeTestRequestLogEntry {
+  method?: string;
+  path?: string;
+  status?: number;
+  request?: unknown;
+  response?: unknown;
+  duration?: number;
+}
+
+export interface LocodeTestAssertionResult {
+  id?: string;
+  name: string;
+  target?: string;
+  operator?: LocodeApiTestAssertionOperator;
+  passed: boolean;
+  message?: string;
+  actual?: unknown;
+  expected?: unknown;
+}
+
+export interface LocodeTestRunResult {
+  status: LocodeSavedTestRunCaseStatus;
+  duration: number;
+  logs: LocodeTestRunLogEntry[];
+  requestLogs: LocodeTestRequestLogEntry[];
+  assertionResults: LocodeTestAssertionResult[];
+  snapshot?: unknown;
+  error?: string;
+}
+
+export interface LocodeSavedTestRunFailure {
+  targetFileId: string;
+  targetName?: string;
+  targetFileType?: LocodeSavedTestTargetFileType;
+  caseId?: string;
+  caseName?: string;
+  error?: string;
+  logs?: Array<Pick<LocodeTestRunLogEntry, 'level' | 'message'>>;
+  requestLogs?: LocodeTestRequestLogEntry[];
+  assertionResults?: LocodeTestAssertionResult[];
+}
+
+export interface LocodeSavedTestTargetRunResult {
+  targetFileId: string;
+  targetName?: string;
+  targetFileType?: LocodeSavedTestTargetFileType;
+  stats: LocodeTestCaseStats;
+}
+
+export interface LocodeSavedTestCasesRunResult {
+  status: 'completed' | 'failed' | 'timeout' | 'running';
+  runId: number;
+  totals: LocodeTestCaseStats;
+  failures: LocodeSavedTestRunFailure[];
+  targetResults: LocodeSavedTestTargetRunResult[];
 }
 
 export interface LocodeFlowListInstancesInput {

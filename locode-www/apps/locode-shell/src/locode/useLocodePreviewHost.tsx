@@ -13,7 +13,8 @@ import { LocodeLoginBackground } from '../../../preview/src/locode/LocodeLoginBa
 import { LocodeLoginDialog } from '../../../preview/src/locode/LocodeLoginDialog';
 import { LocodeRecoverDialog } from '../../../preview/src/locode/LocodeRecoverDialog';
 import { LocodeRegisterDialog } from '../../../preview/src/locode/LocodeRegisterDialog';
-import { useLocodeAuth } from './auth';
+import { LocodeSetPassDialog } from '../../../preview/src/locode/LocodeSetPassDialog';
+import { isPasswordExpiredError, useLocodeAuth } from './auth';
 import {
   createAndHydrateLocodeApplication,
   ensureLocodeInternalModules,
@@ -48,8 +49,9 @@ interface UseLocodePreviewHostOptions {
   notifyWarning: (message: string) => void;
 }
 
-type LocodeAuthDialogView = 'login' | 'register' | 'forgot';
+type LocodeAuthDialogView = 'login' | 'register' | 'forgot' | 'setPassword';
 const LOCODE_POST_LOGIN_TOP_UNIT_KEY = 'locode.postLoginTopUnit';
+const LOCODE_LAST_SELECTED_TOP_UNIT_KEY = 'locode.lastSelectedTopUnit';
 const LOCODE_MCP_CONNECTION_TTL_MS = 75_000;
 const LOCODE_MCP_ACTIVITY_TTL_MS = 5_000;
 const LOCODE_MCP_REALTIME_RECONNECT_MS = 3_000;
@@ -102,12 +104,16 @@ function readCodexMcpStatus(
 
 function readRealtimeMcpStatus(
   payload: unknown,
+  expectedApplicationId: string,
   expectedStatusScope: string,
   now = Date.now(),
 ): CodexMcpStatus | undefined {
   const message = parseOptionalJsonRecord(payload);
   if (message?.type === 'snapshot' && Array.isArray(message.clients)) {
-    if (message.statusScope !== expectedStatusScope) {
+    if (
+      message.applicationId !== expectedApplicationId ||
+      message.statusScope !== expectedStatusScope
+    ) {
       return undefined;
     }
     const clients = Object.fromEntries(
@@ -123,7 +129,10 @@ function readRealtimeMcpStatus(
     return readCodexMcpStatus(clients, now);
   }
   if (message?.type === 'status' && isRecord(message.status)) {
-    if (message.status.statusScope !== expectedStatusScope) {
+    if (
+      message.status.applicationId !== expectedApplicationId ||
+      message.status.statusScope !== expectedStatusScope
+    ) {
       return undefined;
     }
     return readCodexMcpStatus({ current: message.status }, now);
@@ -134,22 +143,40 @@ function readRealtimeMcpStatus(
 function readRealtimeWorkspaceChange(
   payload: unknown,
   expectedApplicationId: string,
+  expectedStatusScope: string,
 ): LocodeExternalWorkspaceChange | undefined {
-  const message = parseOptionalJsonRecord(payload);
+  const envelope = parseOptionalJsonRecord(payload);
+  const message =
+    envelope?.type === 'snapshot' ? parseOptionalJsonRecord(envelope.workspaceChange) : envelope;
   if (message?.type !== 'workspace-change') {
     return undefined;
   }
   const applicationId =
     typeof message.applicationId === 'string' ? message.applicationId.trim() : '';
+  const statusScope = typeof message.statusScope === 'string' ? message.statusScope.trim() : '';
   const fileTreeUpdatedAt =
     typeof message.fileTreeUpdatedAt === 'string' ? message.fileTreeUpdatedAt.trim() : '';
-  if (!applicationId || applicationId !== expectedApplicationId || !fileTreeUpdatedAt) {
+  const fileTreeRevision =
+    typeof message.fileTreeRevision === 'string' ? message.fileTreeRevision.trim() : '';
+  const changeId = typeof message.changeId === 'string' ? message.changeId.trim() : '';
+  if (
+    !applicationId ||
+    applicationId !== expectedApplicationId ||
+    !statusScope ||
+    statusScope !== expectedStatusScope ||
+    !fileTreeUpdatedAt ||
+    !fileTreeRevision ||
+    !changeId
+  ) {
     return undefined;
   }
   return {
     applicationId,
+    statusScope,
     source: 'locode-mcp-realtime',
     fileTreeUpdatedAt,
+    fileTreeRevision,
+    changeId,
     reason: 'file-tree-manifest-updated',
     detectedAt:
       typeof message.detectedAt === 'number' && Number.isFinite(message.detectedAt)
@@ -181,7 +208,9 @@ function readMcpConnectionClient(
   const activityTimestamp = parseMcpTimestamp(client?.lastActivityAt);
   const hasActivityTimestamp = Number.isFinite(activityTimestamp);
   const normalizedLastActivityAt =
-    hasActivityTimestamp && typeof client?.lastActivityAt === 'string' && client.lastActivityAt.trim()
+    hasActivityTimestamp &&
+    typeof client?.lastActivityAt === 'string' &&
+    client.lastActivityAt.trim()
       ? client.lastActivityAt.trim()
       : hasActivityTimestamp
         ? new Date(activityTimestamp).toISOString()
@@ -189,10 +218,10 @@ function readMcpConnectionClient(
   const activeAllowed = client?.active !== false;
   const isActive = Boolean(
     activeAllowed &&
-      lastToolName &&
-      (hasActivityTimestamp
-        ? now - activityTimestamp <= LOCODE_MCP_ACTIVITY_TTL_MS
-        : now - timestamp <= LOCODE_MCP_ACTIVITY_TTL_MS),
+    lastToolName &&
+    (hasActivityTimestamp
+      ? now - activityTimestamp <= LOCODE_MCP_ACTIVITY_TTL_MS
+      : now - timestamp <= LOCODE_MCP_ACTIVITY_TTL_MS),
   );
   return {
     timestamp,
@@ -213,17 +242,11 @@ function parseMcpTimestamp(value: unknown): number {
   return Number.NaN;
 }
 
-function resolveAgentWebSocketUrl(
-  path: string,
-  query: Record<string, string>,
-): string | undefined {
+function resolveAgentWebSocketUrl(path: string, query: Record<string, string>): string | undefined {
   if (typeof window === 'undefined') {
     return undefined;
   }
-  const pathnamePrefix = window.location.pathname.startsWith('/locode/shenbi/')
-    ? '/locode/shenbi'
-    : '';
-  const url = new URL(`${pathnamePrefix}${path}`, window.location.href);
+  const url = new URL(resolveAgentPublicPath(path), window.location.href);
   url.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   Object.entries(query).forEach(([key, value]) => {
     url.searchParams.set(key, value);
@@ -235,10 +258,15 @@ function resolveAgentHttpUrl(path: string): string | undefined {
   if (typeof window === 'undefined') {
     return undefined;
   }
-  const pathnamePrefix = window.location.pathname.startsWith('/locode/shenbi/')
-    ? '/locode/shenbi'
-    : '';
-  return new URL(`${pathnamePrefix}${path}`, window.location.href).toString();
+  return new URL(resolveAgentPublicPath(path), window.location.href).toString();
+}
+
+function resolveAgentPublicPath(path: string): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  if (window.location.pathname.startsWith('/locode2/') && normalizedPath.startsWith('/api/agent')) {
+    return `/locode2/agents${normalizedPath.slice('/api/agent'.length)}`;
+  }
+  return normalizedPath;
 }
 
 function normalizeTopUnit(value: string | undefined): string | undefined {
@@ -269,6 +297,90 @@ function clearPostLoginTopUnit(): void {
     return;
   }
   sessionStorage.removeItem(LOCODE_POST_LOGIN_TOP_UNIT_KEY);
+}
+
+function readLastSelectedTopUnit(userCode?: string): string | undefined {
+  if (typeof localStorage === 'undefined') {
+    return undefined;
+  }
+  const normalizedUserCode = normalizeTopUnit(userCode);
+  if (normalizedUserCode) {
+    const userValue = normalizeTopUnit(
+      localStorage.getItem(`${LOCODE_LAST_SELECTED_TOP_UNIT_KEY}:${normalizedUserCode}`) ??
+        undefined,
+    );
+    if (userValue) {
+      return userValue;
+    }
+  }
+  return normalizeTopUnit(localStorage.getItem(LOCODE_LAST_SELECTED_TOP_UNIT_KEY) ?? undefined);
+}
+
+function writeLastSelectedTopUnit(topUnit: string, userCode?: string): void {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+  const normalizedTopUnit = normalizeTopUnit(topUnit);
+  if (!normalizedTopUnit) {
+    return;
+  }
+  localStorage.setItem(LOCODE_LAST_SELECTED_TOP_UNIT_KEY, normalizedTopUnit);
+  const normalizedUserCode = normalizeTopUnit(userCode);
+  if (normalizedUserCode) {
+    localStorage.setItem(
+      `${LOCODE_LAST_SELECTED_TOP_UNIT_KEY}:${normalizedUserCode}`,
+      normalizedTopUnit,
+    );
+  }
+}
+
+export function selectAvailableTopUnit(
+  candidates: Array<string | undefined>,
+  tenants: LocodeTenantOption[],
+  options: { allowUnknownWhenNoTenants?: boolean } = {},
+): string | undefined {
+  const normalizedCandidates = candidates
+    .map((candidate) => normalizeTopUnit(candidate))
+    .filter((candidate): candidate is string => Boolean(candidate));
+  if (tenants.length > 0) {
+    return (
+      normalizedCandidates.find((candidate) =>
+        tenants.some((tenant) => tenant.topUnit === candidate),
+      ) ?? tenants[0]?.topUnit
+    );
+  }
+  return options.allowUnknownWhenNoTenants ? normalizedCandidates[0] : undefined;
+}
+
+export function prioritizeTenantOptions(
+  tenants: LocodeTenantOption[],
+  preferredTopUnit?: string,
+): LocodeTenantOption[] {
+  const normalizedPreferredTopUnit = normalizeTopUnit(preferredTopUnit);
+  if (!normalizedPreferredTopUnit) {
+    return tenants;
+  }
+  const preferredIndex = tenants.findIndex(
+    (tenant) => tenant.topUnit === normalizedPreferredTopUnit,
+  );
+  if (preferredIndex <= 0) {
+    return tenants;
+  }
+  const preferredTenant = tenants[preferredIndex];
+  if (!preferredTenant) {
+    return tenants;
+  }
+  return [
+    preferredTenant,
+    ...tenants.slice(0, preferredIndex),
+    ...tenants.slice(preferredIndex + 1),
+  ];
+}
+
+function isPlatformAdminUser(
+  user?: { loginName?: string; userCode?: string } | undefined,
+): boolean {
+  return user?.loginName === 'admin' || user?.userCode === 'admin';
 }
 
 function buildLocodeAdminRedirectUrl(
@@ -360,6 +472,9 @@ export function useLocodePreviewHost({
   const auth = useLocodeAuth(context);
   const [authDialogView, setAuthDialogView] = useState<LocodeAuthDialogView>('login');
   const [prefilledLoginName, setPrefilledLoginName] = useState<string | undefined>(undefined);
+  const [expiredLoginPayload, setExpiredLoginPayload] = useState<
+    { username: string; password: string; reason?: string } | undefined
+  >(undefined);
   const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [loginDialogSession, setLoginDialogSession] = useState(0);
   const [loginCaptchaRefreshToken, setLoginCaptchaRefreshToken] = useState(0);
@@ -404,6 +519,7 @@ export function useLocodePreviewHost({
     ) {
       setAuthDialogView('login');
       setPrefilledLoginName(undefined);
+      setExpiredLoginPayload(undefined);
       setLoginDialogSession((current) => current + 1);
     }
     previousAuthStatusRef.current = auth.state.status;
@@ -474,9 +590,14 @@ export function useLocodePreviewHost({
     [matchedApplicationId, knownBackendApplications],
   );
   const bootstrapFallbackTopUnit = auth.state.loginInfo?.topUnit ?? context.bootstrapTopUnit;
+  const isSystemAdmin = isPlatformAdminUser(auth.state.user);
   const selectedTenantName = tenantOptions.find(
     (tenant) => tenant.topUnit === selectedTopUnit,
   )?.tenantName;
+  const orderedTenantOptions = useMemo(
+    () => prioritizeTenantOptions(tenantOptions, isSystemAdmin ? 'system' : selectedTopUnit),
+    [isSystemAdmin, selectedTopUnit, tenantOptions],
+  );
   const loginInfoTopUnit =
     auth.state.loginInfo?.topUnit && auth.state.loginInfo.topUnit !== 'system'
       ? auth.state.loginInfo.topUnit
@@ -519,18 +640,21 @@ export function useLocodePreviewHost({
   }, [activeLocodeProjectId, locodeClient]);
 
   const redirectToAdminAfterLogin = useCallback(async () => {
-    let targetTopUnit = normalizeTopUnit(context.bootstrapTopUnit);
-    if (!targetTopUnit) {
-      try {
-        const tenants = await listLocodeUserTenants(locodeClient);
-        targetTopUnit = tenants.find((tenant) => normalizeTopUnit(tenant.topUnit))?.topUnit?.trim();
-      } catch {
-        targetTopUnit = undefined;
-      }
+    let targetTopUnit: string | undefined;
+    try {
+      const tenants = await listLocodeUserTenants(locodeClient);
+      const availableTenants = tenants.filter((tenant) => tenant.topUnit !== 'system');
+      targetTopUnit = selectAvailableTopUnit(
+        [context.bootstrapTopUnit, readLastSelectedTopUnit(auth.state.user?.userCode)],
+        availableTenants,
+      );
+    } catch {
+      targetTopUnit = normalizeTopUnit(context.bootstrapTopUnit);
     }
 
     if (targetTopUnit) {
       writePostLoginTopUnit(targetTopUnit);
+      writeLastSelectedTopUnit(targetTopUnit, auth.state.user?.userCode);
       try {
         await saveLocodePersonalAppSet(locodeClient, { topUnit: targetTopUnit });
       } catch {
@@ -549,7 +673,7 @@ export function useLocodePreviewHost({
         window.location.hash,
       ),
     );
-  }, [closeCustom, context.bootstrapTopUnit, locodeClient]);
+  }, [auth.state.user?.userCode, closeCustom, context.bootstrapTopUnit, locodeClient]);
 
   useEffect(() => {
     const topUnit = effectiveTenantTopUnit?.trim();
@@ -606,10 +730,11 @@ export function useLocodePreviewHost({
 
       const tenants =
         tenantsResult.status === 'fulfilled'
-          ? tenantsResult.value.filter((tenant) => tenant.topUnit !== 'system')
+          ? tenantsResult.value.filter((tenant) => isSystemAdmin || tenant.topUnit !== 'system')
           : [];
       const appSetTopUnit =
         appSetResult.status === 'fulfilled' ? appSetResult.value.topUnit : undefined;
+      const lastSelectedTopUnit = readLastSelectedTopUnit(auth.state.user?.userCode);
       const loginTopUnit =
         auth.state.loginInfo?.topUnit && auth.state.loginInfo.topUnit !== 'system'
           ? auth.state.loginInfo.topUnit
@@ -619,11 +744,11 @@ export function useLocodePreviewHost({
           ? context.bootstrapTopUnit
           : undefined;
       const fallbackTopUnit =
-        postLoginTopUnit ??
-        (appSetTopUnit && appSetTopUnit !== 'system' ? appSetTopUnit : undefined) ??
-        loginTopUnit ??
-        bootstrapTopUnit ??
-        tenants[0]?.topUnit;
+        selectAvailableTopUnit(
+          [postLoginTopUnit, lastSelectedTopUnit, appSetTopUnit, loginTopUnit, bootstrapTopUnit],
+          tenants,
+          { allowUnknownWhenNoTenants: tenantsResult.status !== 'fulfilled' },
+        ) ?? tenants[0]?.topUnit;
 
       if (appSetResult.status === 'rejected' || tenantsResult.status === 'rejected') {
         notifyWarning('租户偏好或租户列表加载失败，已使用当前登录租户继续');
@@ -631,14 +756,20 @@ export function useLocodePreviewHost({
 
       setTenantOptions(tenants);
       setSelectedTopUnit((previous) => {
-        if (
-          previous &&
-          previous !== 'system' &&
-          (tenants.length === 0 || tenants.some((tenant) => tenant.topUnit === previous))
-        ) {
-          return previous;
-        }
-        return fallbackTopUnit;
+        return (
+          selectAvailableTopUnit(
+            [
+              previous,
+              postLoginTopUnit,
+              lastSelectedTopUnit,
+              appSetTopUnit,
+              loginTopUnit,
+              bootstrapTopUnit,
+            ],
+            tenants,
+            { allowUnknownWhenNoTenants: tenantsResult.status !== 'fulfilled' },
+          ) ?? fallbackTopUnit
+        );
       });
     })();
 
@@ -648,6 +779,7 @@ export function useLocodePreviewHost({
   }, [
     auth.state.loginInfo?.topUnit,
     auth.state.status,
+    auth.state.user?.userCode,
     context.bootstrapTopUnit,
     locodeClient,
     notifyWarning,
@@ -660,13 +792,13 @@ export function useLocodePreviewHost({
     const refreshTenantOptions = () => {
       void listLocodeUserTenants(locodeClient)
         .then((result) => {
-          const tenants = result.filter((tenant) => tenant.topUnit !== 'system');
+          const tenants = result.filter((tenant) => isSystemAdmin || tenant.topUnit !== 'system');
           setTenantOptions(tenants);
           setSelectedTopUnit((previous) => {
-            if (previous && tenants.some((tenant) => tenant.topUnit === previous)) {
-              return previous;
-            }
-            return tenants[0]?.topUnit;
+            return selectAvailableTopUnit(
+              [previous, readLastSelectedTopUnit(auth.state.user?.userCode)],
+              tenants,
+            );
           });
         })
         .catch(() => {
@@ -677,7 +809,14 @@ export function useLocodePreviewHost({
     return () => {
       window.removeEventListener('locode:tenant-list-changed', refreshTenantOptions);
     };
-  }, [auth.state.status, locodeClient, notifyWarning]);
+  }, [auth.state.status, auth.state.user?.userCode, isSystemAdmin, locodeClient, notifyWarning]);
+
+  useEffect(() => {
+    if (auth.state.status !== 'authenticated' || !selectedTopUnit) {
+      return;
+    }
+    writeLastSelectedTopUnit(selectedTopUnit, auth.state.user?.userCode);
+  }, [auth.state.status, auth.state.user?.userCode, selectedTopUnit]);
 
   const handleSelectTenant = useCallback(
     async (topUnit: string) => {
@@ -686,6 +825,7 @@ export function useLocodePreviewHost({
         return;
       }
       setSelectedTopUnit(nextTopUnit);
+      writeLastSelectedTopUnit(nextTopUnit, auth.state.user?.userCode);
       try {
         await saveLocodePersonalAppSet(locodeClient, { topUnit: nextTopUnit });
       } catch (error) {
@@ -696,7 +836,7 @@ export function useLocodePreviewHost({
         );
       }
     },
-    [locodeClient, notifyWarning, selectedTopUnit],
+    [auth.state.user?.userCode, locodeClient, notifyWarning, selectedTopUnit],
   );
 
   const handleCreateLocodeProject = useCallback(
@@ -832,7 +972,7 @@ export function useLocodePreviewHost({
 
   useEffect(() => {
     const userCode = auth.state.user?.userCode?.trim();
-    if (auth.state.status !== 'authenticated' || !activeLocodeProjectId || !userCode) {
+    if (auth.state.status !== 'authenticated' || !userCode) {
       setCodexMcpStatusScope(undefined);
       setExternalWorkspaceChange(undefined);
       setCodexMcpStatus(createDisconnectedCodexMcpStatus());
@@ -848,7 +988,7 @@ export function useLocodePreviewHost({
 
   const regenerateCodexMcpStatusScope = useCallback(() => {
     const userCode = auth.state.user?.userCode?.trim();
-    if (auth.state.status !== 'authenticated' || !activeLocodeProjectId || !userCode) {
+    if (auth.state.status !== 'authenticated' || !userCode) {
       return undefined;
     }
     const nextScope = regenerateLocodeMcpStatusScope({
@@ -866,6 +1006,7 @@ export function useLocodePreviewHost({
       setCodexMcpStatus(createDisconnectedCodexMcpStatus());
       return;
     }
+    setExternalWorkspaceChange(undefined);
     const url = resolveAgentWebSocketUrl('/api/agent/mcp/status/ws', {
       applicationId: activeLocodeProjectId,
       statusScope: codexMcpStatusScope,
@@ -899,16 +1040,19 @@ export function useLocodePreviewHost({
       if (!Number.isFinite(nextRefreshAt)) {
         return;
       }
-      refreshTimer = window.setTimeout(() => {
-        if (cancelled) {
-          return;
-        }
-        setCodexMcpStatus((current) => {
-          const nextStatus = readCodexMcpStatus({ current }, Date.now());
-          scheduleStatusRefresh(nextStatus);
-          return nextStatus;
-        });
-      }, Math.max(0, nextRefreshAt - now));
+      refreshTimer = window.setTimeout(
+        () => {
+          if (cancelled) {
+            return;
+          }
+          setCodexMcpStatus((current) => {
+            const nextStatus = readCodexMcpStatus({ current }, Date.now());
+            scheduleStatusRefresh(nextStatus);
+            return nextStatus;
+          });
+        },
+        Math.max(0, nextRefreshAt - now),
+      );
     };
 
     const scheduleReconnect = (delayMs: number) => {
@@ -952,14 +1096,26 @@ export function useLocodePreviewHost({
         opened = true;
       };
       socket.onmessage = (event) => {
+        if (cancelled) {
+          return;
+        }
         try {
           const payload = JSON.parse(String(event.data)) as unknown;
-          const status = readRealtimeMcpStatus(payload, codexMcpStatusScope, Date.now());
+          const status = readRealtimeMcpStatus(
+            payload,
+            activeLocodeProjectId,
+            codexMcpStatusScope,
+            Date.now(),
+          );
           if (status) {
             setCodexMcpStatus(status);
             scheduleStatusRefresh(status);
           }
-          const workspaceChange = readRealtimeWorkspaceChange(payload, activeLocodeProjectId);
+          const workspaceChange = readRealtimeWorkspaceChange(
+            payload,
+            activeLocodeProjectId,
+            codexMcpStatusScope,
+          );
           if (workspaceChange) {
             setExternalWorkspaceChange(workspaceChange);
           }
@@ -1167,7 +1323,7 @@ export function useLocodePreviewHost({
         },
         showCloseButton: false,
         maxWidth: 400,
-        content: (
+        content:
           authDialogView === 'register' ? (
             <LocodeRegisterDialog
               key={`${loginDialogSession}-register`}
@@ -1191,6 +1347,24 @@ export function useLocodePreviewHost({
                 setAuthDialogView('login');
               }}
             />
+          ) : authDialogView === 'setPassword' && expiredLoginPayload ? (
+            <LocodeSetPassDialog
+              key={`${loginDialogSession}-set-password`}
+              open
+              initialUsername={expiredLoginPayload.username}
+              noticeMessage={expiredLoginPayload.reason}
+              onRefreshCaptcha={auth.loadCaptcha}
+              onSuccess={(options) => {
+                setPrefilledLoginName(options?.loginName ?? expiredLoginPayload.username);
+                setExpiredLoginPayload(undefined);
+                setAuthDialogView('login');
+              }}
+              onReturnToLogin={(options) => {
+                setPrefilledLoginName(options?.loginName ?? expiredLoginPayload.username);
+                setExpiredLoginPayload(undefined);
+                setAuthDialogView('login');
+              }}
+            />
           ) : (
             <LocodeLoginDialog
               key={`${loginDialogSession}-login`}
@@ -1210,7 +1384,29 @@ export function useLocodePreviewHost({
               onSubmit={async (payload) => {
                 setLoginSubmitting(true);
                 try {
-                  const success = await auth.login(payload);
+                  let success = false;
+                  try {
+                    success = await auth.login(payload);
+                  } catch (error) {
+                    if (isPasswordExpiredError(error)) {
+                      notifyWarning(
+                        error instanceof Error && error.message
+                          ? error.message
+                          : '密码已过期，请重新设置密码',
+                      );
+                      setPrefilledLoginName(payload.username);
+                      setExpiredLoginPayload({
+                        username: payload.username,
+                        password: payload.password,
+                        ...(error instanceof Error && error.message
+                          ? { reason: error.message }
+                          : {}),
+                      });
+                      setAuthDialogView('setPassword');
+                      return;
+                    }
+                    throw error;
+                  }
                   if (!success) {
                     throw new Error('登录失败，请检查账号信息后重试');
                   }
@@ -1220,8 +1416,7 @@ export function useLocodePreviewHost({
                 }
               }}
             />
-          )
-        ),
+          ),
       });
       return;
     }
@@ -1279,7 +1474,7 @@ export function useLocodePreviewHost({
       },
       onCreateProject: handleCreateLocodeProject,
       backendApplications: knownBackendApplications,
-      tenantOptions,
+      tenantOptions: orderedTenantOptions,
       ...(selectedTopUnit ? { selectedTopUnit } : {}),
       tenantApplicationsLoading,
       onSelectTenant: handleSelectTenant,

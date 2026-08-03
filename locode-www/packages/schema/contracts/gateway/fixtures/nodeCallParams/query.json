@@ -5,6 +5,7 @@
     "queryType": "查询类别:get(查询单条记录)|list(查询列表),默认get",
     "desensitize": "true|false,结果是否脱敏处理,默认false",
     "withChildrenDeep": "级联查询深度,仅queryType=get时有效,默认1",
+    "relations": "queryType=get 时按精确关系路径加载子表，例如 items、items.details；与 withChildrenDeep 互斥，空数组仅查询根对象",
     "pageNo": "页码",
     "pageSize": "每页记录数",
     "sort": "排序字段,仅queryType=list时有效",

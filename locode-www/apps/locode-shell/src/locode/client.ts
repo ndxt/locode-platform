@@ -23,7 +23,7 @@ export function resolveLocodeApiPrefix(isProduction = isLocodeProductionEnvironm
   if (configuredPrefix?.trim()) {
     return configuredPrefix.trim();
   }
-  return isProduction ? '/locode/shenbi/api/locode' : '/apis/locode';
+  return isProduction ? '/locode2/api' : '/apis/locode';
 }
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
@@ -188,7 +188,7 @@ export async function resolveLocodeTenantRole(
       }
       return {
         ...(roleCode ? { roleCode } : {}),
-        ...(roleName ?? fallbackRoleName ? { roleName: roleName ?? fallbackRoleName } : {}),
+        ...((roleName ?? fallbackRoleName) ? { roleName: roleName ?? fallbackRoleName } : {}),
       };
     })
     .catch(() => undefined)
@@ -321,11 +321,31 @@ function unwrapResponseBody(payload: unknown): unknown {
   return payload;
 }
 
+function isFormDataBody(value: unknown): value is FormData {
+  return typeof FormData !== 'undefined' && value instanceof FormData;
+}
+
 export interface LocodeRequestOptions {
   method?: string;
   query?: Record<string, unknown>;
   body?: unknown;
   unauthorizedMode?: 'emit' | 'throw';
+}
+
+export interface LocodeMcpAccessTokenView {
+  tokenId: string;
+  tokenName: string;
+  clientName: string;
+  scopes: string[];
+  status: string;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt?: string | undefined;
+  lastUsedAt?: string | undefined;
+}
+
+export interface LocodeMcpAccessTokenCreateResponse extends LocodeMcpAccessTokenView {
+  token: string;
 }
 
 export class LocodeApiClient {
@@ -335,7 +355,7 @@ export class LocodeApiClient {
     if (/^https?:\/\//.test(path)) {
       return path;
     }
-    if (path.startsWith('/apis/') || path.startsWith('/locode/')) {
+    if (path.startsWith('/apis/') || path.startsWith('/locode/') || path.startsWith('/locode2/')) {
       return path;
     }
     return `${this.apiPrefix}${path.startsWith('/') ? path : `/${path}`}`;
@@ -345,6 +365,11 @@ export class LocodeApiClient {
     const method = (options.method || 'GET').toUpperCase();
     const url = new URL(this.resolvePath(path), window.location.origin);
     appendQuery(url, options.query);
+    const hasRequestBody = options.body !== undefined && method !== 'GET';
+    let requestBody: BodyInit | undefined;
+    if (hasRequestBody) {
+      requestBody = isFormDataBody(options.body) ? options.body : JSON.stringify(options.body);
+    }
 
     const headers = new Headers({
       Accept: 'application/json',
@@ -353,7 +378,7 @@ export class LocodeApiClient {
     if (token) {
       headers.set('x-auth-token', token);
     }
-    if (options.body !== undefined && method !== 'GET') {
+    if (hasRequestBody && !isFormDataBody(options.body)) {
       headers.set('Content-Type', 'application/json');
     }
 
@@ -361,9 +386,7 @@ export class LocodeApiClient {
       method,
       credentials: 'include',
       headers,
-      ...(options.body !== undefined && method !== 'GET'
-        ? { body: JSON.stringify(options.body) }
-        : {}),
+      ...(requestBody !== undefined ? { body: requestBody } : {}),
     });
 
     const nextToken = response.headers.get('x-auth-token');
@@ -436,4 +459,33 @@ export class LocodeApiClient {
     const blob = await response.blob();
     return URL.createObjectURL(blob);
   }
+}
+
+export async function createLocodeMcpAccessToken(
+  client: LocodeApiClient,
+  input: {
+    tokenName?: string | undefined;
+    clientName: string;
+    expiresInDays?: number | undefined;
+  },
+): Promise<LocodeMcpAccessTokenCreateResponse> {
+  return client.request<LocodeMcpAccessTokenCreateResponse>('/sys/mcp/tokens', {
+    method: 'POST',
+    body: input,
+  });
+}
+
+export async function listLocodeMcpAccessTokens(
+  client: LocodeApiClient,
+): Promise<LocodeMcpAccessTokenView[]> {
+  return client.request<LocodeMcpAccessTokenView[]>('/sys/mcp/tokens');
+}
+
+export async function revokeLocodeMcpAccessToken(
+  client: LocodeApiClient,
+  tokenId: string,
+): Promise<void> {
+  await client.request(`/sys/mcp/tokens/${encodeURIComponent(tokenId)}`, {
+    method: 'DELETE',
+  });
 }

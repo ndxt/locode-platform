@@ -181,6 +181,16 @@ function sanitizeNodeConfigForBackend(
     delete nextConfig.elseBranch;
   }
 
+  // Gateway nodes materialize defaults in the editor config.  When an explicit relation
+  // path is selected, omit only the materialized legacy depth default so the backend can
+  // still reject a genuinely user-specified withChildrenDeep value as a conflict.
+  if ((kind === 'query' || kind === 'update') && Array.isArray(nextConfig.relations)) {
+    const defaultDepth = 1;
+    if (nextConfig.withChildrenDeep === defaultDepth) {
+      delete nextConfig.withChildrenDeep;
+    }
+  }
+
   if (kind === 'loop-break') {
     nextConfig.endType = 'break';
   }
@@ -808,8 +818,12 @@ export function getGatewayRouteUrl(document: GatewayDocumentSchema): string {
   return applyGatewayMetaToDocument(document).meta?.routeUrl ?? '/';
 }
 
-export function buildGatewaySchemaProps(document: GatewayDocumentSchema): Record<string, unknown> {
+export function buildGatewaySchemaProps(
+  document: GatewayDocumentSchema,
+  schemaProps?: Record<string, unknown>,
+): Record<string, unknown> {
   return {
+    ...(schemaProps ?? {}),
     gatewayEditorDocument: applyGatewayMetaToDocument(document),
   };
 }

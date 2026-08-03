@@ -36,6 +36,15 @@ Source: `packages/schema/contracts/page`
 - `getPopupContainer`: function - 设置表格内浮层渲染父节点
 - `editable`: object; expression - 扩展字段：editingKey 等
 
+## Events
+
+- `onChange` Params: pagination:any, filters:any, sorter:any, extra:any.
+- `rowSelection.onChange` Params: selectedRowKeys:any[], selectedRows:any[], info:any.
+
+## Children
+
+- type: `none`
+
 ## Column render
 
 - `props.columns[].render` must be a PageSchema node object such as `{ "component": "Space", ... }`.

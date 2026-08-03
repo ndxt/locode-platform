@@ -35,6 +35,9 @@ export interface WebBlobRecord {
 
 export interface WebSessionRecord {
   sessionId: string;
+  engineId?: 'claude' | 'pi';
+  parentSessionId?: string;
+  visibility?: 'visible' | 'internal';
   cwd?: string;
   createdAt: string;
   updatedAt: string;
@@ -45,6 +48,16 @@ export interface WebSessionRecord {
   provider?: string;
   metadata?: Record<string, unknown>;
   messages: unknown[];
+}
+
+export interface WebPiSessionEntryRecord {
+  id: string;
+  sessionId: string;
+  parentSessionId?: string;
+  sequence: number;
+  createdAt: string;
+  kind: 'message' | 'compaction' | 'fork';
+  payload: unknown;
 }
 
 export interface WebSidechainRecord {
@@ -97,6 +110,7 @@ export interface WebAiRequestLogRecord {
   cwd?: string;
   provider?: string;
   model?: string;
+  engineId?: 'claude' | 'pi';
   startedAt: string;
   firstTokenAt?: string;
   endedAt: string;
@@ -110,6 +124,11 @@ export interface WebAiRequestLogRecord {
   outputTokens: number;
   inputCacheTokens: number;
   totalTokens: number;
+  systemPromptTokensEstimate?: number;
+  toolSchemaTokensEstimate?: number;
+  historyTokensEstimate?: number;
+  toolResultTokensEstimate?: number;
+  compactionCount?: number;
   creditMultiplier: number;
   credits: number;
   inputMissCost?: number;
@@ -130,6 +149,7 @@ export class ClaudeWebDatabase extends Dexie {
   agentMetadata!: Table<WebAgentMetadataRecord, string>;
   attachments!: Table<WebAttachmentRecord, string>;
   aiRequestLogs!: Table<WebAiRequestLogRecord, string>;
+  piSessionEntries!: Table<WebPiSessionEntryRecord, string>;
 
   constructor(name = 'claude-code-agent-web') {
     super(name);
@@ -162,12 +182,75 @@ export class ClaudeWebDatabase extends Dexie {
       aiRequestLogs:
         'id, startedAt, [provider+model+startedAt], [projectId+startedAt], [sessionId+startedAt], [status+startedAt]',
     });
+    this.version(4)
+      .stores({
+        workspaces: 'id, root, updatedAt',
+        entries: 'key, workspaceId, path, parentPath, kind, updatedAt, [workspaceId+path]',
+        blobs: 'key, workspaceId, path',
+        sessions:
+          'sessionId, engineId, cwd, parentSessionId, visibility, updatedAt, [cwd+updatedAt], [cwd+engineId+updatedAt]',
+        sidechains: 'agentId, sessionId, updatedAt',
+        agentMetadata: 'agentId, sessionId, updatedAt',
+        attachments: 'id, sessionId, hash, updatedAt, [sessionId+updatedAt]',
+        aiRequestLogs:
+          'id, engineId, startedAt, [provider+model+startedAt], [projectId+startedAt], [sessionId+startedAt], [status+startedAt]',
+        piSessionEntries: 'id, sessionId, parentSessionId, sequence, [sessionId+sequence]',
+      })
+      .upgrade(async (transaction) => {
+        await transaction
+          .table<WebSessionRecord, string>('sessions')
+          .toCollection()
+          .modify((session) => {
+            session.engineId ??= 'claude';
+            session.visibility ??= 'visible';
+            session.metadata = {
+              ...(session.metadata ?? {}),
+              engineId: session.engineId,
+              visibility: session.visibility,
+            };
+          });
+      });
+  }
+
+  async deleteSessionTree(rootSessionId: string): Promise<string[]> {
+    return this.transaction(
+      'rw',
+      [this.sessions, this.sidechains, this.agentMetadata, this.attachments, this.piSessionEntries],
+      async () => {
+        const sessionIds = new Set<string>([rootSessionId]);
+        let frontier = [rootSessionId];
+        while (frontier.length > 0) {
+          const children = await this.sessions
+            .where('parentSessionId')
+            .anyOf(frontier)
+            .primaryKeys();
+          frontier = children.filter((sessionId) => !sessionIds.has(sessionId));
+          for (const sessionId of frontier) sessionIds.add(sessionId);
+        }
+        const ids = [...sessionIds];
+        await Promise.all([
+          this.sessions.bulkDelete(ids),
+          this.sidechains.where('sessionId').anyOf(ids).delete(),
+          this.agentMetadata.where('sessionId').anyOf(ids).delete(),
+          this.attachments.where('sessionId').anyOf(ids).delete(),
+          this.piSessionEntries.where('sessionId').anyOf(ids).delete(),
+          this.piSessionEntries.where('parentSessionId').anyOf(ids).delete(),
+        ]);
+        return ids;
+      },
+    );
   }
 }
+
+export { ClaudeWebDatabase as AgentWebDatabase };
 
 let defaultDb: ClaudeWebDatabase | undefined;
 
 export function getDefaultClaudeWebDatabase(): ClaudeWebDatabase {
   defaultDb ??= new ClaudeWebDatabase();
   return defaultDb;
+}
+
+export function getDefaultAgentWebDatabase(): ClaudeWebDatabase {
+  return getDefaultClaudeWebDatabase();
 }

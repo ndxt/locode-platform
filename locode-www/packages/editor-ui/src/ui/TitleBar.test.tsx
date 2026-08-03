@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { TitleBar, titleBarBrowserApi } from './TitleBar';
+import { TitleBar } from './TitleBar';
 
 function renderTitleBar(overrides: Partial<React.ComponentProps<typeof TitleBar>> = {}) {
   return render(
@@ -44,7 +44,38 @@ describe('TitleBar', () => {
       userTenantRoleName: '租户管理员',
     });
 
-    expect(screen.getByText('张三 ⌈租户管理员⌋')).toBeInTheDocument();
+    expect(screen.getByText('张三「租户管理员」')).toBeInTheDocument();
+  });
+
+  it('renders the swagger docs button only when a handler is provided', () => {
+    const onOpenSwaggerDocs = vi.fn();
+    const { rerender } = renderTitleBar({ onOpenSwaggerDocs });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Swagger 文档' }));
+
+    expect(onOpenSwaggerDocs).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <TitleBar
+        theme="light"
+        onToggleTheme={vi.fn()}
+        locale="zh-CN"
+        onChangeLocale={vi.fn()}
+        showSidebar
+        onToggleSidebar={vi.fn()}
+        showInspector
+        onToggleInspector={vi.fn()}
+        showConsole={false}
+        onToggleConsole={vi.fn()}
+        showAssistantPanel={false}
+        onToggleAssistantPanel={vi.fn()}
+        isMaximized={false}
+        onToggleMaximize={vi.fn()}
+        title="考勤管理系统"
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Swagger 文档' })).toBeNull();
   });
 
   it('offers project manager access without requiring cloud applications in the recent list', () => {
@@ -146,16 +177,23 @@ describe('TitleBar', () => {
 
   it('uses tenant switching instead of project switching in the admin variant', async () => {
     const onSelectTenant = vi.fn().mockResolvedValue(undefined);
-    const reloadSpy = vi
-      .spyOn(titleBarBrowserApi, 'reloadCurrentPage')
-      .mockImplementation(() => undefined);
     renderTitleBar({
       switcherVariant: 'tenant',
       tenantName: '南大先腾',
       topUnit: 'tenant-1',
       tenantOptions: [
-        { topUnit: 'tenant-1', tenantName: '南大先腾', creator: '张三' },
-        { topUnit: 'tenant-2', tenantName: '华东租户', creator: '李四' },
+        {
+          topUnit: 'tenant-1',
+          tenantName: '南大先腾',
+          creatorName: '张三',
+          creatorCode: 'U0000001',
+        },
+        {
+          topUnit: 'tenant-2',
+          tenantName: '华东租户',
+          creatorName: '李四',
+          creatorCode: 'U0000002',
+        },
       ],
       selectedTopUnit: 'tenant-1',
       onSelectTenant,
@@ -187,14 +225,13 @@ describe('TitleBar', () => {
     expect(screen.getByText('租户')).toBeInTheDocument();
     expect(screen.queryByText('新建项目...')).toBeNull();
     expect(screen.queryByText('最近项目')).toBeNull();
-    expect(screen.getByText('张三')).toBeInTheDocument();
-    expect(screen.getByText('李四')).toBeInTheDocument();
+    expect(screen.getByText('tenant-1（张三/U0000001）')).toBeInTheDocument();
+    expect(screen.getByText('tenant-2（李四/U0000002）')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('华东租户'));
 
     await waitFor(() => {
       expect(onSelectTenant).toHaveBeenCalledWith('tenant-2');
-      expect(reloadSpy).toHaveBeenCalledTimes(1);
     });
   });
 

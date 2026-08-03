@@ -1,13 +1,168 @@
+/** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS } from '../../../preview/src/features/admin/authorization-admin-host';
 import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from '../../../preview/src/features/admin/application-admin-host';
 import { LOCODE_ADMIN_TENANT_COMMAND_IDS } from '../../../preview/src/features/admin/tenant-admin-host';
 import { MEMBER_COMMAND_IDS } from '@shenbi/editor-plugin-im';
 import { createLocodeAdminCommandBindings } from './admin-command-bindings';
+import { clearLocodeAuthCache, setAccessToken } from './client';
 
 describe('createLocodeAdminCommandBindings', () => {
   afterEach(() => {
+    clearLocodeAuthCache();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('lists runtime agent model options for commandEnum setters', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      void input;
+      void init;
+      return new Response(
+        JSON.stringify({
+          defaultProvider: 'openai',
+          defaultModel: 'gpt-4o',
+          providers: [
+            {
+              provider: 'openai',
+              models: ['gpt-4o', 'openai/custom:model'],
+              defaultModel: 'gpt-4o',
+            },
+            {
+              provider: 'anthropic',
+              models: ['claude-sonnet-4-20250514'],
+              defaultModel: 'claude-sonnet-4-20250514',
+            },
+          ],
+        }),
+        { headers: { 'content-type': 'application/json' } },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('window', {
+      location: {
+        pathname: '/locode2/',
+        origin: 'https://cloud.centit.com',
+      },
+    });
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: undefined,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+
+    const result = await bindings['locode.agent.listRuntimeModelOptions']!();
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      'https://cloud.centit.com/locode2/agents/model/options',
+    );
+    expect(result).toEqual({
+      options: [
+        { value: 'openai::gpt-4o', label: 'gpt-4o', groupLabel: 'openai' },
+        {
+          value: 'openai::openai%2Fcustom%3Amodel',
+          label: 'openai/custom:model',
+          groupLabel: 'openai',
+        },
+        {
+          value: 'anthropic::claude-sonnet-4-20250514',
+          label: 'claude-sonnet-4-20250514',
+          groupLabel: 'anthropic',
+        },
+      ],
+    });
+  });
+
+  it('lists runtime agent knowledge base options for commandEnum setters', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      void input;
+      void init;
+      return new Response(
+        JSON.stringify({
+          options: [
+            { value: 'kb-hr', label: '人事制度', groupLabel: 'demo-app' },
+            { value: 'kb-finance', label: '财务制度' },
+          ],
+        }),
+        { headers: { 'content-type': 'application/json' } },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('window', {
+      location: {
+        pathname: '/locode2/',
+        origin: 'https://cloud.centit.com',
+      },
+    });
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: undefined,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: { applicationId: 'demo-app' },
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+
+    const result = await bindings['locode.agent.listKnowledgeBaseOptions']!();
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      'https://cloud.centit.com/locode2/agents/runtime/knowledge/bases/options?applicationId=demo-app',
+    );
+    expect(result).toEqual({
+      options: [
+        { value: 'kb-hr', label: '人事制度', groupLabel: 'demo-app' },
+        { value: 'kb-finance', label: '财务制度' },
+      ],
+    });
+  });
+
+  it('lists runtime agent tool set options for commandEnum setters', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      void input;
+      void init;
+      return new Response(
+        JSON.stringify({
+          options: [
+            { value: 'oa-tools', label: '请假报销工具', groupLabel: 'demo-app' },
+            { value: 'read-only-tools', label: '查询工具' },
+          ],
+        }),
+        { headers: { 'content-type': 'application/json' } },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('window', {
+      location: {
+        pathname: '/locode2/',
+        origin: 'https://cloud.centit.com',
+      },
+    });
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: undefined,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: { applicationId: 'demo-app' },
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+
+    const result = await bindings['locode.agent.listRuntimeToolSetOptions']!();
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      'https://cloud.centit.com/locode2/agents/runtime/tool-sets/options?applicationId=demo-app',
+    );
+    expect(result).toEqual({
+      options: [
+        { value: 'oa-tools', label: '请假报销工具', groupLabel: 'demo-app' },
+        { value: 'read-only-tools', label: '查询工具' },
+      ],
+    });
   });
 
   it('requests the permission tree from /dde/info/apiTree/{topUnit}', async () => {
@@ -141,6 +296,39 @@ describe('createLocodeAdminCommandBindings', () => {
     });
   });
 
+  it('creates an application local database through POST /res/service/createH2/{applicationId}', async () => {
+    const request = vi.fn(async () => ({ serviceId: 'svc-local-1' }));
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: {
+        request,
+      } as never,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+    const createLocalDatabase =
+      bindings['locode.admin.application.createLocalDatabase' as keyof typeof bindings]!;
+
+    const result = await createLocalDatabase({
+      applicationId: 'app 1',
+      topUnit: 'tenant-a',
+      source: 'admin.myApplications',
+    });
+
+    expect(request).toHaveBeenCalledWith('/res/service/createH2/app%201', {
+      method: 'POST',
+      body: {
+        applicationId: 'app 1',
+        topUnit: 'tenant-a',
+        source: 'admin.myApplications',
+      },
+    });
+    expect(result).toEqual({ serviceId: 'svc-local-1' });
+  });
+
   it('reads application detail from /app/info/detail/{applicationId} and merges manager info', async () => {
     const request = vi.fn(async (path: string) => {
       if (path === '/app/info/detail/app-1') {
@@ -200,14 +388,43 @@ describe('createLocodeAdminCommandBindings', () => {
 
     await removeApplication({
       applicationId: 'app-1',
+      confirmApplicationId: 'app-1',
+      confirmAppName: 'Demo App',
     });
 
     expect(request).toHaveBeenCalledWith('/app/info/app-1', {
       method: 'DELETE',
+      query: {
+        confirmApplicationId: 'app-1',
+        confirmAppName: 'Demo App',
+      },
     });
   });
 
-  it('opens the application runtime entry under /locode/v2/applications/#/app/{applicationId}', async () => {
+  it('reuses application statistics for the deletion preview', async () => {
+    const request = vi.fn(async () => ({ applicationId: 'app-1' }));
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: {
+        request,
+      } as never,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+
+    await bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.deletePreview]!({
+      applicationId: 'app 1',
+    });
+
+    expect(request).toHaveBeenCalledWith('/app/info/app%201/statistics');
+  });
+
+  it('returns the application runtime entry URL from the preview command', async () => {
+    vi.stubEnv('DEV', false);
+    setAccessToken('token +/=');
     const bindings = createLocodeAdminCommandBindings({
       locodeDatabaseApiClient: undefined,
       locodeDatabaseApi: undefined,
@@ -221,10 +438,11 @@ describe('createLocodeAdminCommandBindings', () => {
 
     const result = await preview({
       applicationId: 'app-1',
+      topUnit: 'tenant/1',
     });
 
     expect(result).toEqual({
-      url: '/locode/v2/applications/#/app/app-1',
+      url: '/locode2/applications/#/app/app-1?token=token+%2B%2F%3D&unit=tenant%2F1',
     });
   });
 
@@ -257,7 +475,66 @@ describe('createLocodeAdminCommandBindings', () => {
     });
   });
 
+  it('opens the Docker /locode2 IDE entry with the application id', async () => {
+    vi.stubGlobal('window', {
+      location: {
+        href: 'http://127.0.0.1:28080/locode2/?topUnit=Txuy9xgj',
+        origin: 'http://127.0.0.1:28080',
+        hostname: '127.0.0.1',
+      },
+    });
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: undefined,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+    const openIde = bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.openIde]!;
+
+    const result = await openIde({
+      applicationId: 'P5r46zx8',
+      topUnit: 'Txuy9xgj',
+    });
+
+    expect(result).toEqual({
+      url: 'http://127.0.0.1:28080/locode2/?id=P5r46zx8',
+    });
+  });
+
   it('opens the production IDE entry with only the application id online', async () => {
+    vi.stubGlobal('window', {
+      location: {
+        href: 'https://cloud.centit.com/locode/admin',
+        origin: 'https://cloud.centit.com',
+        hostname: 'cloud.centit.com',
+      },
+    });
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: undefined,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+    const openIde = bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.openIde]!;
+
+    const result = await openIde({
+      applicationId: 'P0dqwjri',
+      topUnit: 'tenant-a',
+    });
+
+    expect(result).toEqual({
+      url: 'https://cloud.centit.com/locode2/?id=P0dqwjri',
+    });
+  });
+
+  it('opens the configured cloud IDE entry with the application id', async () => {
+    vi.stubEnv('VITE_PREVIEW_PUBLIC_BASE', '/locode/shenbi/');
     vi.stubGlobal('window', {
       location: {
         href: 'https://cloud.centit.com/locode/admin',
@@ -372,6 +649,37 @@ describe('createLocodeAdminCommandBindings', () => {
       query: {
         topUnit: 'tenant-a',
         groupId: 'app-1',
+        userCode: 'user-1',
+      },
+    });
+  });
+
+  it('removes a group member through DELETE /im/group/{groupId}/members/{userCode}', async () => {
+    const request = vi.fn(async () => ({}));
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: {
+        request,
+      } as never,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: {
+        topUnit: 'tenant-a',
+      } as never,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+
+    await bindings[MEMBER_COMMAND_IDS.removeGroupMember]!({
+      groupId: 'group-1',
+      userCode: 'user-1',
+    });
+
+    expect(request).toHaveBeenCalledWith('/im/group/group-1/members/user-1', {
+      method: 'DELETE',
+      query: {
+        topUnit: 'tenant-a',
+        groupId: 'group-1',
         userCode: 'user-1',
       },
     });

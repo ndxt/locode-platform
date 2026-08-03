@@ -1,0 +1,35 @@
+{
+  "name": "@shenbi/editor-plugin-issues",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "type-check": "tsc -p tsconfig.json --noEmit",
+    "test": "node ./node_modules/vitest/vitest.mjs run --passWithNoTests"
+  },
+  "dependencies": {
+    "@ant-design/charts": "^2.6.7",
+    "@shenbi/editor-plugin-api": "workspace:*",
+    "@shenbi/vditor-tools": "workspace:*",
+    "antd": "^6.3.0",
+    "dayjs": "^1.11.19",
+    "lucide-react": "^0.575.0"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.2",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "jsdom": "^26.0.0",
+    "typescript": "^5.7.3",
+    "vitest": "^4.1.0"
+  }
+}

@@ -21,16 +21,15 @@ export function LoginPage({ appName, loadCaptcha, onLogin }: LoginPageProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [captchaUrl, setCaptchaUrl] = useState<string | null>(null);
-  const prevCaptchaUrl = useRef<string | null>(null);
+  const captchaRequestIdRef = useRef(0);
 
   const refreshCaptcha = async () => {
+    const requestId = ++captchaRequestIdRef.current;
     try {
       const url = await loadCaptcha();
-      if (prevCaptchaUrl.current) {
-        URL.revokeObjectURL(prevCaptchaUrl.current);
+      if (captchaRequestIdRef.current === requestId) {
+        setCaptchaUrl(url);
       }
-      prevCaptchaUrl.current = url;
-      setCaptchaUrl(url);
     } catch {
       // ignore captcha load failure
     }
@@ -39,9 +38,7 @@ export function LoginPage({ appName, loadCaptcha, onLogin }: LoginPageProps) {
   useEffect(() => {
     void refreshCaptcha();
     return () => {
-      if (prevCaptchaUrl.current) {
-        URL.revokeObjectURL(prevCaptchaUrl.current);
-      }
+      captchaRequestIdRef.current += 1;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -131,7 +128,13 @@ export function LoginPage({ appName, loadCaptcha, onLogin }: LoginPageProps) {
                 ) : (
                   <div
                     className="login-captcha-img"
-                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: '#9ca3af' }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 12,
+                      color: '#9ca3af',
+                    }}
                     onClick={() => void refreshCaptcha()}
                   >
                     加载中...

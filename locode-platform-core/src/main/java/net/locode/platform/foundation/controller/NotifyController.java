@@ -13,7 +13,7 @@ import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -107,8 +107,8 @@ public class NotifyController extends BaseController {
                                    @RequestParam String topUnit,
                                    @RequestParam String applicationId) {
         SystemNotice notice = systemNoticeManager.getSystemNoticeById(noticeId, userCode);
-        if(StringUtils.equals(notice.getTopUnit(), topUnit)
-                && StringUtils.equals(notice.getApplicationId(), applicationId)) {
+        if(Strings.CS.equals(notice.getTopUnit(), topUnit)
+                && Strings.CS.equals(notice.getApplicationId(), applicationId)) {
             systemNoticeManager.deleteSystemNotice(noticeId, userCode);
         }
     }

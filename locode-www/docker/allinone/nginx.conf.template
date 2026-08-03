@@ -1,0 +1,92 @@
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  '' close;
+}
+
+server {
+  listen 80;
+  server_name _;
+
+  root /usr/share/nginx/html;
+  index index.html;
+  absolute_redirect off;
+  set $java_backend_origin "${JAVA_BACKEND_ORIGIN}";
+
+  gzip on;
+  gzip_types text/plain text/css application/json application/javascript application/xml image/svg+xml;
+
+  location = / {
+    return 302 /locode2/$is_args$args;
+  }
+
+  location = /locode2 {
+    return 301 /locode2/$is_args$args;
+  }
+
+  location = /locode2/applications {
+    return 301 /locode2/applications/$is_args$args;
+  }
+
+  location = /locode2/agents {
+    return 301 /locode2/agents/$is_args$args;
+  }
+
+  location = /release.json {
+    add_header Cache-Control "no-store";
+    try_files /release.json =404;
+  }
+
+  location /locode2/agents/ {
+    rewrite ^/locode2/agents/?(.*)$ /api/agent/$1 break;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+    proxy_pass http://127.0.0.1:3100;
+  }
+
+  location ^~ /locode2/api {
+    rewrite ^/locode2/api/?(.*)$ /apis/$1 break;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+    proxy_pass $java_backend_origin;
+  }
+
+  # The web bundle falls back to the dev-style '/apis/locode' API prefix when
+  # the page is opened via localhost/127.0.0.1/::1 (the dev vite proxy rewrites
+  # the same prefix to '/apis'). Mirror that behavior so localhost access to
+  # this image works the same way.
+  location /apis/locode/ {
+    rewrite ^/apis/locode/?(.*)$ /apis/$1 break;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+    proxy_pass $java_backend_origin;
+  }
+
+  location /locode2/applications/ {
+    try_files $uri $uri/ /locode2/applications/index.html;
+  }
+
+  location /locode2/ {
+    try_files $uri $uri/ /locode2/index.html;
+  }
+
+  location / {
+    try_files $uri $uri/ =404;
+  }
+}

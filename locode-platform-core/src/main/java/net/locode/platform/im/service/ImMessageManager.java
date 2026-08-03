@@ -33,6 +33,26 @@ public interface ImMessageManager {
     ImMessage sendSystemMessage(String receiver, String content);
 
     /**
+     * 机器人向单个用户发消息（如生成的一次性表单 pageId、文本回复）
+     * <p>
+     * 发送方固定为机器人账号，不校验机器人是否为好友/群成员。
+     * @param receiver 接收人 userCode
+     * @param contentType 消息内容类型（text/json/genPage 等）
+     * @param content 消息内容
+     * @return 消息对象
+     */
+    ImMessage sendBotMessage(String receiver, String contentType, String content);
+
+    /**
+     * 机器人向群发消息（每个群成员一条）
+     * @param groupId 群ID
+     * @param contentType 消息内容类型
+     * @param content 消息内容
+     * @return 发送给各成员的消息列表
+     */
+    List<ImMessage> sendBotGroupMessage(String groupId, String contentType, String content);
+
+    /**
      * 标记消息为已读
      * @param msgId 消息ID
      */
@@ -64,10 +84,11 @@ public interface ImMessageManager {
     /**
      * 获取群聊消息列表
      * @param groupId 群组ID
+     * @param receiver 当前接收人
      * @param pageDesc 分页信息
      * @return 消息列表
      */
-    List<ImMessage> listGroupMessages(String groupId, PageDesc pageDesc);
+    List<ImMessage> listGroupMessages(String groupId, String receiver, PageDesc pageDesc);
 
     /**
      * 获取未读消息列表

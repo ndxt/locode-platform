@@ -1,0 +1,120 @@
+# List Search Form Recipe
+
+Use this when a custom list page has filters. Add the methods to `methods` and place
+the Form inside the full-width `search-card`, above `table-card`.
+
+## Methods
+
+```json
+{
+  "handleSearch": {
+    "params": ["values"],
+    "body": [
+      { "type": "setState", "key": "filterValues", "value": "{{ params.values || {} }}" },
+      {
+        "type": "setState",
+        "key": "pagination",
+        "value": "{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}"
+      },
+      {
+        "type": "callMethod",
+        "name": "query",
+        "params": {
+          "filters": "{{ params.values || {} }}",
+          "pagination": "{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}"
+        }
+      }
+    ]
+  },
+  "handleReset": {
+    "params": [],
+    "body": [
+      { "type": "resetForm", "formRef": "search-form" },
+      { "type": "setState", "key": "filterValues", "value": {} },
+      {
+        "type": "setState",
+        "key": "pagination",
+        "value": "{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}"
+      },
+      {
+        "type": "callMethod",
+        "name": "query",
+        "params": {
+          "filters": {},
+          "pagination": "{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}"
+        }
+      }
+    ]
+  }
+}
+```
+
+## Form skeleton
+
+```json
+{
+  "id": "search-form",
+  "component": "Form",
+  "props": {
+    "layout": "inline",
+    "initialValues": "{{ state.filterValues }}",
+    "style": { "width": "100%", "rowGap": 12 }
+  },
+  "events": {
+    "onFinish": [
+      { "type": "callMethod", "name": "handleSearch", "params": { "values": "{{ event }}" } }
+    ]
+  },
+  "children": [
+    {
+      "id": "filter-keyword",
+      "component": "Form.Item",
+      "props": { "label": "关键词", "name": "keyword" },
+      "children": [
+        {
+          "id": "filter-keyword-input",
+          "component": "Input",
+          "props": { "placeholder": "请输入关键词", "allowClear": true }
+        }
+      ]
+    },
+    {
+      "id": "filter-actions",
+      "component": "Form.Item",
+      "children": [
+        {
+          "id": "filter-actions-space",
+          "component": "Space",
+          "children": [
+            {
+              "id": "btn-search",
+              "component": "Button",
+              "props": { "type": "primary", "htmlType": "submit" },
+              "children": "查询"
+            },
+            {
+              "id": "btn-reset",
+              "component": "Button",
+              "props": { "htmlType": "button" },
+              "events": { "onClick": [{ "type": "callMethod", "name": "handleReset" }] },
+              "children": "清空"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+## Rules
+
+- Add one `Form.Item` per filter and bind its `props.name`.
+- If a filter comes from DB metadata, set `props.name` from column `propertyName`. The page sends that key in `callGateway.params`; the Gateway list API reads it from `__request_params.<propertyName>` and maps metadata `queryParams` with backend suffixes such as `(like)<propertyName>_lk` or `<propertyName>_eq`.
+- Search Form must have a stable `id`, usually `search-form`, so reset actions can target it.
+- Search button uses `htmlType: "submit"`; `Form.events.onFinish` receives AntD Form values in `event` and must pass them into `handleSearch`.
+- Filter child controls should not bind `props.value` or `events.onChange` for normal collection; the named `Form.Item` owns collection and `handleSearch(event)` owns filter state updates.
+- Search must reset `pagination.pageNo` to `1`. Do not generate `pagination.current`; it is only an AntD event/prop field.
+- Query must merge `params.filters || state.filterValues` with pagination before `callGateway`.
+- Reset must call `resetForm`, clear `filterValues`, reset pagination, and call `query` with `{}` filters; do not rely on `htmlType: "reset"` alone and do not call `query` with no params right after `setState`. Keep `Form.props.initialValues` bound to `{{ state.filterValues }}` so runtime clears any stale Select/Input UI values when filters become `{}`.
+- Do not place the search Form in a narrow side card beside the table.

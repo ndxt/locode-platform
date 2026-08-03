@@ -11,6 +11,10 @@ const translations: Record<string, string> = {
   'toolbar.save': '保存 (Ctrl+S)',
   'toolbar.saving': '保存中...',
   'toolbar.importJSON': '导入 JSON 文件',
+  'toolbar.importFigmaSample': '导入 Figma',
+  'toolbar.importFigmaPixel': '像素级还原',
+  'toolbar.importFigmaEditable': '大概可编辑还原',
+  'toolbar.exportJSON': '导出 JSON 文件',
   'toolbar.downloadMarkdown': '下载 Markdown 文件',
   'toolbar.undo': '撤销 (Ctrl+Z)',
   'toolbar.redo': '重做 (Ctrl+Shift+Z)',
@@ -25,6 +29,7 @@ function renderToolbar(overrides: Partial<PreviewToolbarProps> = {}) {
     onActiveScenarioChange: vi.fn(),
     fileInputRef: createRef<HTMLInputElement>(),
     onImportJSONFile: vi.fn(),
+    onImportFigmaSample: vi.fn(),
     onExportJSON: vi.fn(),
     isDirty: true,
     isSaving: false,
@@ -100,5 +105,49 @@ describe('PreviewToolbar', () => {
     renderToolbar();
 
     expect(screen.queryByRole('button', { name: '下载 Markdown 文件' })).not.toBeInTheDocument();
+  });
+
+  it('imports the Figma sample with pixel mode from the mode menu when no package input is provided', () => {
+    const onImportFigmaSample = vi.fn();
+    renderToolbar({ onImportFigmaSample });
+
+    const button = screen.getByRole('button', { name: '导入 Figma' });
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole('menuitem', { name: '像素级还原' }));
+
+    expect(onImportFigmaSample).toHaveBeenCalledWith('pixel');
+  });
+
+  it('imports the Figma sample with editable mode from the mode menu', () => {
+    const onImportFigmaSample = vi.fn();
+    renderToolbar({ onImportFigmaSample });
+
+    fireEvent.click(screen.getByRole('button', { name: '导入 Figma' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '大概可编辑还原' }));
+
+    expect(onImportFigmaSample).toHaveBeenCalledWith('editable');
+  });
+
+  it('opens the Figma link import dialog when URL import is available', () => {
+    const onOpenFigmaImport = vi.fn();
+    renderToolbar({ onOpenFigmaImport });
+
+    fireEvent.click(screen.getByRole('button', { name: '导入 Figma' }));
+
+    expect(onOpenFigmaImport).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('opens a Figma package file input when package import is available', () => {
+    const figmaFileInputRef = createRef<HTMLInputElement>();
+    const onImportFigmaFile = vi.fn();
+    const clickSpy = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    renderToolbar({ figmaFileInputRef, onImportFigmaFile });
+
+    fireEvent.click(screen.getByRole('button', { name: '导入 Figma' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '像素级还原' }));
+
+    expect(figmaFileInputRef.current).toHaveAttribute('accept', '.figma-import.zip,.zip,.json');
+    expect(clickSpy).toHaveBeenCalledTimes(1);
   });
 });

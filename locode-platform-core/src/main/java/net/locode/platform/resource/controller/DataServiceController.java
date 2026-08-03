@@ -24,6 +24,7 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.DataServiceManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
+import net.locode.platform.resource.transaction.AbstractRedisConnectPools;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +35,7 @@ import java.io.File;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Tag(name = "数据资源维护接口", description = "数据资源包括：数据库、文件服务器、消息队列、第三方服务等等")
 @Controller
@@ -132,10 +134,13 @@ public class DataServiceController extends BaseController {
         }
         dataService.setCreator(dbResource.getCreator());
         dataService.setCreateTime(dbResource.getCreateTime());
+        boolean resourceConfigChanged = !Objects.equals(dataService.getServiceType(), dbResource.getServiceType())
+                || !Objects.equals(dataService.getServiceUrl(), dbResource.getServiceUrl())
+                || !Objects.equals(dataService.getUsername(), dbResource.getUsername())
+                || !Objects.equals(dataService.getPassword(), dbResource.getPassword())
+                || !Objects.equals(dataService.getExtProps(), dbResource.getExtProps());
         if (DataService.TYPE_DATABASE.equals(dataService.getServiceType())
-                && (!StringUtils.equals(dataService.getServiceUrl(), dbResource.getServiceUrl())
-                || !StringUtils.equals(dataService.getUsername(), dbResource.getUsername())
-                || !StringUtils.equals(dataService.getPassword(), dbResource.getPassword()))) {
+                && resourceConfigChanged) {
             try {
                 AbstractDBConnectPools.testConnect(dataService);
             } catch (SQLException e) {
@@ -143,8 +148,10 @@ public class DataServiceController extends BaseController {
             }
         }
         dataServiceManager.updateService(dataService);
-        if (DataService.TYPE_DATABASE.equals(dataService.getServiceType())) {
+        if (DataService.TYPE_DATABASE.equals(dataService.getServiceType()) && resourceConfigChanged) {
             AbstractDBConnectPools.refreshDataSource(dataService);
+        } else if (DataService.TYPE_REDIS.equals(dataService.getServiceType()) && resourceConfigChanged) {
+            AbstractRedisConnectPools.refreshRedisClient(dataService);
         }
         return ResponseData.makeSuccessResponse();
     }
@@ -166,6 +173,8 @@ public class DataServiceController extends BaseController {
         dataServiceManager.deleteService(resourceId);
         if (DataService.TYPE_DATABASE.equals(dataService.getServiceType())) {
             AbstractDBConnectPools.delDataSource(dataService);
+        } else if (DataService.TYPE_REDIS.equals(dataService.getServiceType())) {
+            AbstractRedisConnectPools.delRedisClient(dataService);
         }
         return ResponseData.makeSuccessResponse();
     }

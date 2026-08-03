@@ -2,7 +2,7 @@ package net.locode.platform.system.dao;
 
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import net.locode.platform.system.po.RoleInfo;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -19,7 +19,7 @@ public class RoleInfoDao extends BaseDaoImpl<RoleInfo, String>{
                     " where TOP_UNIT = ?",
                     new Object[]{topUnit});
         }
-        if(StringUtils.equalsAny(roleType,"D","S","G","I")) {
+        if(Strings.CS.equalsAny(roleType,"D","S","G","I")) {
             return super.listObjectsByFilter(
                     " where ROLE_TYPE = ? and TOP_UNIT = ?",
                     new Object[]{roleType, topUnit});

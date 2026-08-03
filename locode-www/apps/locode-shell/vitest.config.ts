@@ -115,6 +115,14 @@ export default defineConfig({
         __dirname,
         '../../vendor/claude-lib/packages/web/src/index.ts',
       ),
+      '@locode2/skills': path.resolve(
+        __dirname,
+        '../../packages/locode-skills/src/browser.mjs',
+      ),
+      '@local/claude-code-agent-locode-mcp/browser': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-mcp/src/browser.ts',
+      ),
       '@local/claude-code-agent-locode-mcp/runtime-tools': path.resolve(
         __dirname,
         '../../vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts',
@@ -127,6 +135,12 @@ export default defineConfig({
         __dirname,
         '../../vendor/claude-lib/packages/locode-bridge/src/index.ts',
       ),
+      '@shenbi/editor-plugin-agent': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/agent/src/index.ts',
+      ),
+      '@shenbi/agent-runtime': path.resolve(__dirname, '../../packages/agent-runtime/src/index.ts'),
+      '@shenbi/agent-pi': path.resolve(__dirname, '../../packages/agent-pi/src/index.ts'),
     },
   },
 });

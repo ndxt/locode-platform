@@ -5,7 +5,6 @@ import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.StringBaseOpt;
-import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.im.po.ImGroupMember;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,14 +49,9 @@ public class ImGroupMemberDao extends BaseDaoImpl<ImGroupMember, JSONObject> {
         return super.getObjectById(Map.of("groupId", groupId, "userCode", userCode));
     }
 
-    public List<ImGroupMember> listGroupMembers(String groupId, PageDesc pageDesc) {
+    public List<ImGroupMember> listGroupMembers(String groupId) {
         Map<String, Object> filterMap = CollectionsOpt.createHashMap("groupId", groupId);
-        return super.listObjectsByProperties(filterMap, pageDesc);
-    }
-
-    public List<ImGroupMember> listUserGroups(String userCode, PageDesc pageDesc) {
-        Map<String, Object> filterMap = CollectionsOpt.createHashMap("userCode", userCode);
-        return super.listObjectsByProperties(filterMap, pageDesc);
+        return super.listObjectsByProperties(filterMap);
     }
 
     public boolean isGroupMember(String groupId, String userCode) {

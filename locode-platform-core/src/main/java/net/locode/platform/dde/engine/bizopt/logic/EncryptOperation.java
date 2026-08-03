@@ -14,7 +14,6 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.*;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.codec.binary.Base64;
-import org.apache.commons.codec.binary.Hex;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.Pair;
@@ -23,6 +22,7 @@ import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
@@ -112,32 +112,22 @@ public class EncryptOperation  implements BizOperation {
     }
 
     private byte[] encryptData(byte[] plainBytes, String algorithm, String password) throws Exception {
-        byte[] cipherText;
-        switch (algorithm) {
-            case "SM4":
-                cipherText = SM4Util.encryptEcbPadding(password.getBytes(StandardCharsets.UTF_8), plainBytes);
-                break;
-            case "AES_CBC": {
+        return switch (algorithm) {
+            case "SM4" ->
+                SM4Util.encryptEcbPadding(password.getBytes(StandardCharsets.UTF_8), plainBytes);
+            case "AES_CBC" -> {
                 Pair<byte[], byte[]> keyAndIv = SecurityOptUtils.makeCbcKey(password, "AES");
-                cipherText = AESSecurityUtils.encryptAsCBCType(plainBytes,
+                yield AESSecurityUtils.encryptAsCBCType(plainBytes,
                         keyAndIv.getKey(), keyAndIv.getValue());
             }
-            break;
-            case "SM4_CBC": {
+            case "SM4_CBC" -> {
                 Pair<byte[], byte[]> keyAndIv = SecurityOptUtils.makeCbcKey(password, "SM4");
-                cipherText = SM4Util.encryptAsCBCType(plainBytes,
+                yield SM4Util.encryptAsCBCType(plainBytes,
                         keyAndIv.getKey(), keyAndIv.getValue());
             }
-            break;
-            case "SM2":
-                cipherText = SM2Util.encryptUsePublicKey(plainBytes, password);
-                break;
-            case "AES":
-            default:
-                cipherText = AESSecurityUtils.encrypt(plainBytes, password);
-                break;
-        }
-        return cipherText;
+            case "SM2" -> SM2Util.encryptUsePublicKey(plainBytes, password);
+            default -> AESSecurityUtils.encrypt(plainBytes, password);
+        };
     }
 
     private Pair<Integer, Object> encodeBytes(byte[] bytes, String encodeType) {
@@ -147,8 +137,8 @@ public class EncryptOperation  implements BizOperation {
                 yield new MutablePair<>(base64String.length(), base64String);
             }
             case "hex" -> {
-                String HexString = String.valueOf(Hex.encodeHex(bytes));
-                yield new MutablePair<>(HexString.length(), HexString);
+                String hexString = HexFormat.of().formatHex(bytes);
+                yield new MutablePair<>(hexString.length(), hexString);
             }
             default -> new MutablePair<>(bytes.length, bytes);
         };

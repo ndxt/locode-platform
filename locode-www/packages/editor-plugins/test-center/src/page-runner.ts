@@ -138,6 +138,31 @@ function getStateValue(state: Record<string, unknown> | undefined, path: string)
   return current;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function deepPartialMatch(actual: unknown, expected: unknown): boolean {
+  if (expected === undefined) return true;
+  if (Array.isArray(expected)) {
+    if (!Array.isArray(actual)) return false;
+    return expected.every((item, index) => deepPartialMatch(actual[index], item));
+  }
+  if (isRecord(expected)) {
+    if (!isRecord(actual)) return false;
+    return Object.entries(expected).every(([key, value]) => deepPartialMatch(actual[key], value));
+  }
+  return Object.is(actual, expected);
+}
+
+function extractRequestPayload(log: TestRequestLogEntry): unknown {
+  const request = log.request;
+  if (isRecord(request)) {
+    return request.data ?? request.body ?? request.query ?? request.params ?? request;
+  }
+  return request;
+}
+
 function findVisibleBySelectors(root: ParentNode, selectors: string[]) {
   for (const selector of selectors) {
     const element = Array.from(root.querySelectorAll(selector)).find(isVisible);
@@ -154,7 +179,9 @@ async function runStep(
 ): Promise<TestAssertionResult> {
   const element = resolvePageStepElement(root, step.locator);
   if (
-    ['click', 'fill', 'select', 'check', 'assertVisible', 'assertText'].includes(step.type) &&
+    ['click', 'fill', 'select', 'check', 'submitForm', 'assertVisible', 'assertText'].includes(
+      step.type,
+    ) &&
     !element
   ) {
     return failure(step, '未找到目标元素');
@@ -182,6 +209,23 @@ async function runStep(
     input.checked = Boolean(step.value ?? true);
     dispatchInputEvent(input, 'change');
     return success(step, input.checked, Boolean(step.value ?? true));
+  }
+  if (step.type === 'submitForm') {
+    const form =
+      element?.tagName.toLowerCase() === 'form' ? element : element?.querySelector('form');
+    if (!form) return failure(step, '未找到表单元素');
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    return success(step);
+  }
+  if (step.type === 'confirmPopconfirm') {
+    const confirmButton = findVisibleBySelectors(root, [
+      '.ant-popconfirm .ant-btn-primary',
+      '.ant-popconfirm button',
+      '[data-testid*="popconfirm"] button',
+    ]);
+    if (!confirmButton) return failure(step, '未找到 Popconfirm 确认按钮');
+    (confirmButton as HTMLElement).click();
+    return success(step);
   }
   if (step.type === 'waitFor') {
     const passed = await waitUntil(() => {
@@ -214,6 +258,27 @@ async function runStep(
       ? success(step, matched, expected)
       : failure(step, '未匹配到请求日志', options.requestLogs ?? [], expected);
   }
+  if (step.type === 'assertGatewayPayload') {
+    const expected = isRecord(step.expected) ? step.expected : {};
+    const logs = options.requestLogs ?? [];
+    const matched = logs.find((item) => {
+      const request = isRecord(item.request) ? item.request : {};
+      const methodMatches =
+        typeof expected.method !== 'string' ||
+        String(item.method ?? '').toUpperCase() === expected.method;
+      const pathMatches =
+        typeof expected.path !== 'string' || String(item.path ?? '').includes(expected.path);
+      const gatewayMatches =
+        typeof expected.gatewayFileId !== 'string' ||
+        request.gatewayFileId === expected.gatewayFileId ||
+        request.fileId === expected.gatewayFileId;
+      const payloadMatches = deepPartialMatch(extractRequestPayload(item), expected.payload);
+      return methodMatches && pathMatches && gatewayMatches && payloadMatches;
+    });
+    return matched
+      ? success(step, matched, expected)
+      : failure(step, '未匹配到 Gateway 请求 payload', logs, expected);
+  }
   if (step.type === 'assertState') {
     const key = typeof step.value === 'string' ? step.value : '';
     const actual = getStateValue(options.state, key);
@@ -233,6 +298,16 @@ async function runStep(
   if (step.type === 'assertDrawerOpen') {
     const drawer = findVisibleBySelectors(root, ['.ant-drawer', '[data-testid*="drawer"]']);
     return drawer ? success(step) : failure(step, '抽屉未打开');
+  }
+  if (step.type === 'assertDialogClosed') {
+    const dialog = findVisibleBySelectors(root, [
+      '.ant-modal',
+      '[role="dialog"]',
+      '.ant-drawer',
+      '[data-testid*="modal"]',
+      '[data-testid*="drawer"]',
+    ]);
+    return dialog ? failure(step, '弹窗或抽屉仍然可见') : success(step);
   }
   if (step.type === 'assertFormError') {
     const error = findVisibleBySelectors(root, [

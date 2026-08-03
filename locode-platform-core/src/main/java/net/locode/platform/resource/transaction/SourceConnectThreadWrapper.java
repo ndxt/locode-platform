@@ -5,9 +5,13 @@ import com.centit.search.service.ElasticsearchClientFactory;
 import com.centit.support.network.HttpExecutorContext;
 import io.lettuce.core.api.StatefulRedisConnection;
 import net.locode.platform.resource.po.DataService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -15,20 +19,30 @@ import java.util.concurrent.ConcurrentHashMap;
  * @author zhf
  */
 class SourceConnectThreadWrapper {
-    private final Map<DataService, Object> connectPools;
+    private static final Logger logger = LoggerFactory.getLogger(SourceConnectThreadWrapper.class);
+    private final Map<String, Object> connectPools;
 
     SourceConnectThreadWrapper() {
         this.connectPools = new ConcurrentHashMap<>(4);
     }
 
+    boolean isEmpty() {
+        return connectPools.isEmpty();
+    }
+
     Connection fetchConnect(DataService description, boolean createIfNull) throws SQLException {
         if (DataService.TYPE_DATABASE.equals(description.getServiceType())) {
-            Connection conn = (Connection) connectPools.get(description);
+            String key = resourceKey(description);
+            Object resource = connectPools.get(key);
+            Connection conn = resource instanceof Connection ? (Connection) resource : null;
             if (conn == null || conn.isClosed()) {
                 if(createIfNull) {
                     conn = AbstractDBConnectPools.getDbcpConnect(description);
-                    connectPools.put(description, conn);
+                    connectPools.put(key, conn);
                     return conn;
+                }
+                if (resource != null) {
+                    connectPools.remove(key, resource);
                 }
                 return null;
             }
@@ -40,11 +54,17 @@ class SourceConnectThreadWrapper {
     StatefulRedisConnection<String, String> fetchRedisClient(DataService description)  {
         if (DataService.TYPE_REDIS.equals(description.getServiceType())) {
             //noinspection unchecked
-            StatefulRedisConnection<String, String> client =
-                (StatefulRedisConnection<String, String>) connectPools.get(description);
-            if (client == null) {
+            String key = resourceKey(description);
+            Object resource = connectPools.get(key);
+            StatefulRedisConnection<String, String> client = resource instanceof StatefulRedisConnection
+                ? (StatefulRedisConnection<String, String>) resource : null;
+            if (client == null || !client.isOpen()) {
+                if (resource != null) {
+                    connectPools.remove(key, resource);
+                }
+                AbstractRedisConnectPools.closeConnect(client);
                 client = AbstractRedisConnectPools.getRedisConnect(description);
-                connectPools.put(description, client);
+                connectPools.put(key, client);
             }
             return client;
         }
@@ -53,10 +73,13 @@ class SourceConnectThreadWrapper {
 
     HttpExecutorContext fetchHttpContext(DataService description) throws Exception {
         if (DataService.TYPE_HTTP.equals(description.getServiceType())) {
-            HttpExecutorContext conn = (HttpExecutorContext) connectPools.get(description);
+            String key = resourceKey(description);
+            Object resource = connectPools.get(key);
+            HttpExecutorContext conn = resource instanceof HttpExecutorContext
+                ? (HttpExecutorContext) resource : null;
             if (conn == null) {
                 conn = AbstractHttpContextCreator.createHttpConnect(description);
-                connectPools.put(description, conn);
+                connectPools.put(key, conn);
             }
             return conn;
         }
@@ -65,10 +88,13 @@ class SourceConnectThreadWrapper {
 
     ElasticsearchClient fetchESClient(DataService description) throws Exception {
         if (DataService.TYPE_ES.equals(description.getServiceType())) {
-            ElasticsearchClient conn = (ElasticsearchClient) connectPools.get(description);
+            String key = resourceKey(description);
+            Object resource = connectPools.get(key);
+            ElasticsearchClient conn = resource instanceof ElasticsearchClient
+                ? (ElasticsearchClient) resource : null;
             if (conn == null) {
                 conn = AbstractEsClientPools.fetchElasticClient(description);
-                connectPools.put(description, conn);
+                connectPools.put(key, conn);
             }
             return conn;
         }
@@ -79,12 +105,38 @@ class SourceConnectThreadWrapper {
         if (connectPools.isEmpty()) {
             return;
         }
-        for (Map.Entry<DataService, Object> map : connectPools.entrySet()) {
-            if (DataService.TYPE_DATABASE.equals(map.getKey().getServiceType())) {
-                Connection conn = (Connection) map.getValue();
-                if(!conn.isClosed())
-                    conn.commit();
+        List<String> committedResources = new ArrayList<>();
+        List<String> failedResources = new ArrayList<>();
+        List<String> inDoubtResources = new ArrayList<>();
+        List<SQLException> failures = new ArrayList<>();
+        for (Map.Entry<String, Object> entry : connectPools.entrySet()) {
+            if (entry.getValue() instanceof Connection conn) {
+                try {
+                    if (!conn.isClosed()) {
+                        conn.commit();
+                        committedResources.add(entry.getKey());
+                    } else {
+                        failedResources.add(entry.getKey() + "(closed)");
+                    }
+                } catch (SQLException e) {
+                    // commit 返回异常时，数据库实际是否已经提交无法确定，必须记录为 in-doubt。
+                    inDoubtResources.add(entry.getKey() + "(" + e.getMessage() + ")");
+                    failures.add(new SQLException(
+                        "提交数据库事务失败，resource=" + entry.getKey(), e));
+                }
             }
+        }
+        if (!failures.isEmpty()) {
+            String status = committedResources.isEmpty()
+                ? "COMMIT_FAILED" : "PARTIALLY_COMMITTED";
+            TransactionOutcomeException result = new TransactionOutcomeException(
+                new TransactionOutcome("commit", status, committedResources,
+                    List.of(), failedResources, inDoubtResources));
+            for (SQLException failure : failures) {
+                result.addSuppressed(failure);
+            }
+            logger.error(result.getMessage(), result);
+            throw result;
         }
     }
 
@@ -92,12 +144,35 @@ class SourceConnectThreadWrapper {
         if (connectPools.isEmpty()) {
             return;
         }
-        for (Map.Entry<DataService, Object> map : connectPools.entrySet()) {
-            if (DataService.TYPE_DATABASE.equals(map.getKey().getServiceType())) {
-                Connection conn = (Connection) map.getValue();
-                if(!conn.isClosed())
-                    conn.rollback();
+        List<String> rolledBackResources = new ArrayList<>();
+        List<String> failedResources = new ArrayList<>();
+        List<SQLException> failures = new ArrayList<>();
+        for (Map.Entry<String, Object> entry : connectPools.entrySet()) {
+            if (entry.getValue() instanceof Connection conn) {
+                try {
+                    if (!conn.isClosed()) {
+                        conn.rollback();
+                        rolledBackResources.add(entry.getKey());
+                    } else {
+                        failedResources.add(entry.getKey() + "(closed)");
+                    }
+                } catch (SQLException e) {
+                    failedResources.add(entry.getKey() + "(" + e.getMessage() + ")");
+                    failures.add(new SQLException(
+                        "回滚数据库事务失败，resource=" + entry.getKey(), e));
+                }
             }
+        }
+        if (!failures.isEmpty()) {
+            String status = rolledBackResources.isEmpty()
+                ? "ROLLBACK_FAILED" : "PARTIALLY_ROLLED_BACK";
+            TransactionOutcomeException result = new TransactionOutcomeException(
+                new TransactionOutcome("rollback", status, List.of(),
+                    rolledBackResources, failedResources, List.of()));
+            for (SQLException failure : failures) {
+                result.addSuppressed(failure);
+            }
+            throw result;
         }
     }
 
@@ -106,22 +181,35 @@ class SourceConnectThreadWrapper {
         if (connectPools.isEmpty()) {
             return;
         }
-        for (Map.Entry<DataService, Object> map : connectPools.entrySet()) {
-            if (DataService.TYPE_DATABASE.equals(map.getKey().getServiceType())) {
-                Connection conn = (Connection) map.getValue();
-                AbstractDBConnectPools.closeConnect(conn);
-            } else if (DataService.TYPE_HTTP.equals(map.getKey().getServiceType())) {
-                HttpExecutorContext conn = (HttpExecutorContext) map.getValue();
-                AbstractHttpContextCreator.closeHttpConnect(conn);
-            } else if (DataService.TYPE_REDIS.equals(map.getKey().getServiceType())) {
-                StatefulRedisConnection<String, String> conn = (StatefulRedisConnection<String, String>) map.getValue();
-                AbstractRedisConnectPools.closeConnect(conn);
-            } else if (DataService.TYPE_ES.equals(map.getKey().getServiceType())) {
-                //释放ESClient
-                ElasticsearchClient conn = (ElasticsearchClient) map.getValue();
-                ElasticsearchClientFactory.closeClient(conn);
+        try {
+            for (Object resource : connectPools.values()) {
+                try {
+                    if (resource instanceof Connection conn) {
+                        AbstractDBConnectPools.closeConnect(conn);
+                    } else if (resource instanceof HttpExecutorContext conn) {
+                        AbstractHttpContextCreator.closeHttpConnect(conn);
+                    } else if (resource instanceof StatefulRedisConnection<?, ?> rawConnection) {
+                        StatefulRedisConnection<String, String> conn =
+                            (StatefulRedisConnection<String, String>) rawConnection;
+                        AbstractRedisConnectPools.closeConnect(conn);
+                    } else if (resource instanceof ElasticsearchClient conn) {
+                        //释放ESClient
+                        ElasticsearchClientFactory.closeClient(conn);
+                    }
+                } catch (Exception e) {
+                    logger.error("关闭资源连接异常", e);
+                }
             }
+        } finally {
+            connectPools.clear();
         }
-        connectPools.clear();
+    }
+
+    private static String resourceKey(DataService description) {
+        if (description == null || description.getDatabaseCode() == null
+                || description.getDatabaseCode().isBlank()) {
+            throw new IllegalArgumentException("数据资源代码不能为空");
+        }
+        return description.getServiceType() + ":" + description.getDatabaseCode();
     }
 }

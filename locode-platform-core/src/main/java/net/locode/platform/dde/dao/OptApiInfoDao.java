@@ -7,7 +7,6 @@ import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.orm.JpaMetadata;
@@ -89,18 +88,10 @@ public class OptApiInfoDao extends BaseDaoImpl<OptApiInfo, String> {
                 new Object[]{DatetimeOpt.currentUtilDate(), optApiId});
     }
 
-    public void updateApiDocument(String optApiId, JSONObject requestParams, String fakeData) {
-        String extProps = StringBaseOpt.objectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select EXT_PROPS from F_OPT_API_INFO where OPT_API_ID = ?",
-                new Object[]{optApiId}));
-        JSONObject extPropsObj = JSONObject.parseObject(extProps);
-        if(extPropsObj == null){
-            extPropsObj = new JSONObject();
-        }
-        extPropsObj.put("params", requestParams);
+    public void updateApiDocument(String optApiId, JSONObject extProps, String fakeData) {
         DatabaseOptUtils.doExecuteSql(this,
                 "update F_OPT_API_INFO set EXT_PROPS = ?, fake_data = ? where OPT_API_ID = ?",
-                new Object[]{extPropsObj.toJSONString(), fakeData, optApiId});
+                new Object[]{extProps == null ? null : extProps.toJSONString(), fakeData, optApiId});
     }
 
     public JSONObject getApiDocument(String optApiId) {

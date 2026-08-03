@@ -14,11 +14,11 @@ import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.handler.annotation.SendTo;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Controller;
 
 import java.security.Principal;
 
-@Component
+@Controller
 @MessageMapping("/chat")
 public class ImWebSocketController {
 
@@ -51,12 +51,15 @@ public class ImWebSocketController {
                                  SimpMessageHeaderAccessor headerAccessor,
                                  Principal principal) {
         if (principal == null) {
-            logger.warn("未认证的 WebSocket 连接，拒绝处理消息");
+            logger.error("IM WebSocket 私聊消息未认证，拒绝处理: receiver={}, msgType={}, contentType={}, contentLength={}",
+                receiver, msgType(message), contentType(message), contentLength(message));
             return;
         }
         String sender = principal.getName();
+        /*logger.debug("IM WebSocket 收到私聊消息: sender={}, receiver={}, msgType={}, contentType={}, contentLength={}",
+            sender, receiver, msgType(message), contentType(message), contentLength(message));*/
         if (StringUtils.isBlank(sender) || StringUtils.isBlank(receiver)) {
-            logger.warn("发送者或接收者为空: sender={}, receiver={}", sender, receiver);
+            logger.error("IM WebSocket 私聊消息发送者或接收者为空: sender={}, receiver={}", sender, receiver);
             sendError(sender, "发送者或接收者为空");
             return;
         }
@@ -76,18 +79,21 @@ public class ImWebSocketController {
                                   SimpMessageHeaderAccessor headerAccessor,
                                   Principal principal) {
         if (principal == null) {
-            logger.warn("未认证的 WebSocket 连接，拒绝处理消息");
+            logger.error("IM WebSocket 群聊消息未认证，拒绝处理: groupId={}, msgType={}, contentType={}, contentLength={}",
+                groupId, msgType(message), contentType(message), contentLength(message));
             return;
         }
         String sender = principal.getName();
+        /*logger.debug("IM WebSocket 收到群聊消息: sender={}, groupId={}, msgType={}, contentType={}, contentLength={}",
+            sender, groupId, msgType(message), contentType(message), contentLength(message));*/
         if (StringUtils.isBlank(sender) || StringUtils.isBlank(groupId)) {
-            logger.warn("发送者或群组ID为空: sender={}, groupId={}", sender, groupId);
+            logger.error("IM WebSocket 群聊消息发送者或群组ID为空: sender={}, groupId={}", sender, groupId);
             sendError(sender, "发送者或群组ID为空");
             return;
         }
         // 验证发送者是否是群成员
         if (!imGroupManager.isGroupMember(groupId, sender)) {
-            logger.warn("用户不是群成员，无法发送消息: user={}, groupId={}", sender, groupId);
+            logger.error("IM WebSocket 用户不是群成员，无法发送消息: user={}, groupId={}", sender, groupId);
             sendError(sender, "您不是该群成员，无法发送消息");
             return;
         }
@@ -103,10 +109,13 @@ public class ImWebSocketController {
     @MessageMapping("/read")
     public void handleReadMessage(@Payload JSONObject readInfo, Principal principal) {
         if (principal == null) {
-            logger.warn("未认证的 WebSocket 连接，拒绝处理消息");
+            logger.error("IM WebSocket 已读消息未认证，拒绝处理: sender={}, groupId={}",
+                readString(readInfo, "sender"), readString(readInfo, "groupId"));
             return;
         }
         String reader = principal.getName();
+        /*logger.debug("IM WebSocket 收到已读消息: reader={}, sender={}, groupId={}",
+            reader, readString(readInfo, "sender"), readString(readInfo, "groupId"));*/
         ImMessage readNotification = new ImMessage();
         readNotification.setSender(readInfo.getString("sender"));
         readNotification.setReceiver(reader);
@@ -122,7 +131,7 @@ public class ImWebSocketController {
     @SendTo("/topic/online")
     public ImMessage handleUserOnline(@Payload ImMessage message, Principal principal) {
         if (principal == null) {
-            logger.warn("未认证的 WebSocket 连接，拒绝处理消息");
+            logger.error("IM WebSocket 上线消息未认证，拒绝处理");
             return null;
         }
         String userCode = principal.getName();
@@ -131,7 +140,7 @@ public class ImWebSocketController {
         onlineMessage.setSender(userCode);
         onlineMessage.setContent("用户上线");
         onlineMessage.setSendTime(new java.util.Date());
-        logger.info("用户上线: {}", userCode);
+        //logger.debug("IM WebSocket 用户上线: {}", userCode);
         return onlineMessage;
     }
 
@@ -143,7 +152,7 @@ public class ImWebSocketController {
     @SendTo("/topic/online")
     public ImMessage handleUserOffline(@Payload ImMessage message, Principal principal) {
         if (principal == null) {
-            logger.warn("未认证的 WebSocket 连接，拒绝处理消息");
+            logger.error("IM WebSocket 下线消息未认证，拒绝处理");
             return null;
         }
         String userCode = principal.getName();
@@ -152,7 +161,23 @@ public class ImWebSocketController {
         offlineMessage.setSender(userCode);
         offlineMessage.setContent("用户下线");
         offlineMessage.setSendTime(new java.util.Date());
-        logger.info("用户下线: {}", userCode);
+        //logger.debug("IM WebSocket 用户下线: {}", userCode);
         return offlineMessage;
+    }
+
+    private String msgType(ImMessage message) {
+        return message == null ? null : message.getMsgType();
+    }
+
+    private String contentType(ImMessage message) {
+        return message == null ? null : message.getContentType();
+    }
+
+    private int contentLength(ImMessage message) {
+        return message == null || message.getContent() == null ? 0 : message.getContent().length();
+    }
+
+    private String readString(JSONObject json, String key) {
+        return json == null ? null : json.getString(key);
     }
 }

@@ -113,53 +113,40 @@ public class DecipherOperation implements BizOperation {
     }
 
     private byte[] decipherBytes(byte[] cipherBytes, String algorithm, String password) throws Exception {
-        byte[] objectText;
-        switch (algorithm){
-            case "SM4":
-                objectText = SM4Util.decryptEcbPadding(password.getBytes(StandardCharsets.UTF_8),
-                        cipherBytes);
-                break;
-            case "AES_CBC": {
+        return switch (algorithm){
+            case "SM4" -> SM4Util.decryptEcbPadding(password.getBytes(StandardCharsets.UTF_8),
+                    cipherBytes);
+            case "AES_CBC" -> {
                 Pair<byte[], byte[]> keyAndIv = SecurityOptUtils.makeCbcKey(password, "AES");
-                objectText = AESSecurityUtils.decryptAsCBCType(cipherBytes,
+                yield AESSecurityUtils.decryptAsCBCType(cipherBytes,
                         keyAndIv.getKey(), keyAndIv.getValue());
             }
-            break;
-            case "SM4_CBC": {
+            case "SM4_CBC" -> {
                 Pair<byte[], byte[]> keyAndIv = SecurityOptUtils.makeCbcKey(password, "SM4");
-                objectText = SM4Util.decryptAsCBCType(cipherBytes,
+                yield SM4Util.decryptAsCBCType(cipherBytes,
                         keyAndIv.getKey(), keyAndIv.getValue());
             }
-            break;
-            case "SM2":
-                objectText = SM2Util.decryptUserPrivateKey(cipherBytes, password);
-                break;
-            case "AES":
-            default:
-                objectText = AESSecurityUtils.decrypt(cipherBytes, password);
-                break;
-        }
-        return objectText;
+            case "SM2" -> SM2Util.decryptUserPrivateKey(cipherBytes, password);
+            default -> AESSecurityUtils.decrypt(cipherBytes, password);
+        };
     }
 
     private byte[] decodeBytes(Object cipherData, String encodeType, DataOptContext dataOptContext) {
-        switch (encodeType) {
-            case "base64": {
+        return switch (encodeType) {
+            case "base64" -> {
                 String cipherText = StringBaseOpt.castObjectToString(cipherData);
-                return Base64.decodeBase64(cipherText);
+                yield Base64.decodeBase64(cipherText);
             }
-            case "hex": {
+            case "hex" -> {
                 try {
                     String cipherText = StringBaseOpt.castObjectToString(cipherData);
-                    return Hex.decodeHex(cipherText);
+                    yield Hex.decodeHex(cipherText);
                 } catch (Exception e) {
                     throw new ObjectException(ObjectException.ILLEGALACCESS_EXCEPTION,
                             messageSource.getMessage("dde.611.hex_decode_failed", new String[]{e.getMessage()}, dataOptContext.getLocale()), e);
                 }
             }
-            case "raw":
-            default:
-                return ByteBaseOpt.castObjectToBytes(cipherData);
-        }
+            default -> ByteBaseOpt.castObjectToBytes(cipherData);
+        };
     }
 }

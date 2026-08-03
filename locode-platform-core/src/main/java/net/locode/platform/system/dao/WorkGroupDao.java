@@ -61,4 +61,8 @@ public class WorkGroupDao extends BaseDaoImpl<WorkGroup, JSONObject> {
         return this.listObjectsByProperties(CollectionsOpt.createHashMap("groupId", groupId,
                 "roleCode", roleCode));
     }
+
+    public List<WorkGroup> listGroupMember(String groupId){
+        return this.listObjectsByProperties(CollectionsOpt.createHashMap("groupId", groupId));
+    }
 }

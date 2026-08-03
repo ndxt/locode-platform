@@ -170,7 +170,7 @@ function writeNodeFile(contract) {
     lines.push('- none');
   }
   lines.push('');
-  fs.writeFileSync(output, `${lines.join('\n')}\n`, 'utf8');
+  fs.writeFileSync(output, `${lines.join('\n').replace(/\n+$/, '')}\n`, 'utf8');
   return relative;
 }
 
@@ -204,7 +204,7 @@ function writeIndex(contracts, fileByKind) {
     }
     lines.push('');
   }
-  fs.writeFileSync(path.join(nodesRoot, 'index.md'), `${lines.join('\n')}\n`, 'utf8');
+  fs.writeFileSync(path.join(nodesRoot, 'index.md'), `${lines.join('\n').replace(/\n+$/, '')}\n`, 'utf8');
 }
 
 function main() {

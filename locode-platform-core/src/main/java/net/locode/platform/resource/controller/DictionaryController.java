@@ -29,7 +29,7 @@ import net.locode.platform.resource.po.DataCatalog;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.resource.service.DictionaryManager;
 import net.locode.platform.system.po.UserInfo;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -85,7 +85,7 @@ public class DictionaryController extends BaseController {
     @CertificateFilter(topUnit = "topUnit")
     public DataCatalog getCatalog(@PathVariable String catalogCode, String topUnit) {
         DataCatalog dataCatalog = dictionaryManager.getCatalogIncludeDataPiece(catalogCode);
-        if(StringUtils.equals(dataCatalog.getTopUnit(), topUnit)){
+        if(Strings.CS.equals(dataCatalog.getTopUnit(), topUnit)){
             return dataCatalog;
         }
         return null;
@@ -184,7 +184,7 @@ public class DictionaryController extends BaseController {
             return null;
         }
         //任何人都可以获取系统数据字典
-        if( ! StringUtils.equals(catalog.getTopUnit(), ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)){
+        if( ! Strings.CS.equals(catalog.getTopUnit(), ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)){
             UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
             SecurityMetadata.assertTenantUser(catalog.getTopUnit(), userInfo.getUserCode());
         }
@@ -193,7 +193,7 @@ public class DictionaryController extends BaseController {
         List<DataDictionary> dictionaries = dictionaryManager.listDataDictionaries(searchColumn);
         if ("T".equals(catalog.getCatalogType())) {
             CollectionsOpt.sortAsTree(dictionaries,
-                    (p, c) -> StringUtils.equals(p.getDataCode(), c.getExtraCode()));
+                    (p, c) -> Strings.CS.equals(p.getDataCode(), c.getExtraCode()));
         }
         return dictionaries;
     }
@@ -219,7 +219,7 @@ public class DictionaryController extends BaseController {
                 dictionaries.add(dataDictionary);
             }
             DataCatalog dataCatalog = dictionaryManager.getDataCatalog(catalogCode);
-            if (dataCatalog == null || !StringUtils.equals(dataCatalog.getTopUnit(), topUnit)) {
+            if (dataCatalog == null || !Strings.CS.equals(dataCatalog.getTopUnit(), topUnit)) {
                 return null;
             }
             dictionaryManager.updateDataDictionaryPiece(dataCatalog, dictionaries);
@@ -239,7 +239,7 @@ public class DictionaryController extends BaseController {
                                  HttpServletRequest request, HttpServletResponse response)
             throws IOException{
         DataCatalog dataCatalog = dictionaryManager.getDataCatalog(catalogCode);
-        if (dataCatalog == null || !StringUtils.equals(dataCatalog.getTopUnit(), topUnit)) {
+        if (dataCatalog == null || !Strings.CS.equals(dataCatalog.getTopUnit(), topUnit)) {
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
                     this.getI18nMessage("error.403.permission_denied", request));
         }

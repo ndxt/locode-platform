@@ -1,0 +1,144 @@
+package net.locode.platform.framework.filter;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import net.locode.platform.framework.certification.McpAccessTokenAuthenticationContext;
+import net.locode.platform.framework.common.WebOptUtils;
+import net.locode.platform.system.dto.McpAccessTokenPrincipal;
+import net.locode.platform.system.service.McpAccessTokenManager;
+import net.locode.platform.system.service.impl.McpAccessTokenManagerImpl;
+import org.apache.commons.lang3.StringUtils;
+import org.jetbrains.annotations.NotNull;
+import org.springframework.dao.DataAccessException;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+import java.util.Set;
+
+/**
+ * Locode MCP PAT 旁路认证。非 loc_pat_ 凭证完全透传到原有认证链路。
+ */
+public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
+
+    private static final String BEARER_PREFIX = "Bearer ";
+    private static final String SESSION_HEADER = "x-auth-token";
+    private static final Set<String> COMMON_METHODS =
+            Set.of("GET", "POST", "PUT", "PATCH", "DELETE");
+
+    private final McpAccessTokenManager mcpAccessTokenManager;
+
+    public McpAccessTokenAuthenticationFilter(McpAccessTokenManager mcpAccessTokenManager) {
+        this.mcpAccessTokenManager = mcpAccessTokenManager;
+    }
+
+    @Override
+    protected void doFilterInternal(@NotNull HttpServletRequest request,
+                                    @NotNull HttpServletResponse response,
+                                    @NotNull FilterChain filterChain)
+            throws ServletException, IOException {
+        String authorization = StringUtils.trimToNull(request.getHeader("Authorization"));
+        String sessionHeader = StringUtils.trimToNull(request.getHeader(SESSION_HEADER));
+        String cookieHeader = StringUtils.trimToNull(request.getHeader("Cookie"));
+        String bearerToken = extractBearer(authorization);
+        boolean bearerPat = isPat(bearerToken);
+        boolean headerPat = isPat(sessionHeader);
+
+        if (!bearerPat && !headerPat) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+        if ((bearerPat && sessionHeader != null)
+                || (headerPat && authorization != null)
+                || cookieHeader != null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "invalid_request", "MCP访问令牌不能与其他认证凭证同时使用");
+            return;
+        }
+
+        String path = requestPath(request);
+        if (!isAllowed(path, request.getMethod())) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN,
+                    "insufficient_scope", "MCP访问令牌不允许访问该接口");
+            return;
+        }
+
+        String rawToken = bearerPat ? bearerToken : sessionHeader;
+        McpAccessTokenPrincipal principal;
+        try {
+            principal = mcpAccessTokenManager.authenticate(
+                    rawToken, WebOptUtils.getRequestAddr(request));
+        } catch (DataAccessException e) {
+            writeError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                    "temporarily_unavailable", "MCP访问令牌服务暂时不可用");
+            return;
+        }
+        if (principal == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
+                    "invalid_token", "MCP访问令牌无效、已过期或已撤销");
+            return;
+        }
+
+        McpAccessTokenAuthenticationContext.setPrincipal(request, principal);
+        filterChain.doFilter(request, response);
+    }
+
+    private String extractBearer(String authorization) {
+        if (authorization == null
+                || !authorization.regionMatches(true, 0, BEARER_PREFIX, 0, BEARER_PREFIX.length())) {
+            return null;
+        }
+        return StringUtils.trimToNull(authorization.substring(BEARER_PREFIX.length()));
+    }
+
+    private boolean isPat(String token) {
+        return token != null && token.startsWith(McpAccessTokenManagerImpl.TOKEN_PREFIX);
+    }
+
+    private String requestPath(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (StringUtils.isNotEmpty(contextPath) && path.startsWith(contextPath)) {
+            return path.substring(contextPath.length());
+        }
+        return path;
+    }
+
+    private boolean isAllowed(String path, String method) {
+        if ("GET".equals(method)
+                && ("/sys/auth/currentUser".equals(path) || "/sys/user/listTenant".equals(path))) {
+            return true;
+        }
+        if (startsWithPath(path, "/app/info")) {
+            return "GET".equals(method);
+        }
+        if (startsWithPath(path, "/sys/power/rolePower")) {
+            return "GET".equals(method) || "DELETE".equals(method);
+        }
+        if (!COMMON_METHODS.contains(method)) {
+            return false;
+        }
+        return startsWithPath(path, "/app/module")
+                || startsWithPath(path, "/page/info")
+                || startsWithPath(path, "/dde/info")
+                || startsWithPath(path, "/dde/run")
+                || startsWithPath(path, "/flow/define")
+                || startsWithPath(path, "/flow/manager")
+                || startsWithPath(path, "/flow/view")
+                || startsWithPath(path, "/res");
+    }
+
+    private boolean startsWithPath(String path, String prefix) {
+        return path.equals(prefix) || path.startsWith(prefix + "/");
+    }
+
+    private void writeError(HttpServletResponse response, int status,
+                            String error, String description) throws IOException {
+        response.setStatus(status);
+        response.setHeader("WWW-Authenticate", "Bearer error=\"" + error + "\"");
+        response.setContentType("application/json;charset=UTF-8");
+        response.getWriter().write("{\"error\":\"" + error + "\",\"error_description\":\""
+                + description + "\"}");
+    }
+}

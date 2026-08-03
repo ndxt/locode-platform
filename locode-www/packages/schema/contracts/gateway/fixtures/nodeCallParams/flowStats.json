@@ -1,0 +1,21 @@
+{
+  "flowStats": "流程实例和流程节点分组统计",
+  "callParams": {
+    "statsType": "flow | node",
+    "queryParams": {
+      "__description": "统计过滤条件。topUnit 由运行上下文强制提供；过滤字段与 flowQuery 相同",
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "beginTime",
+          "template": "${__request.beginTime}"
+        },
+        {
+          "key": "endTime",
+          "template": "${__request.endTime}"
+        }
+      ]
+    },
+    "groupBy": ["flowCode", "applicationId", "state", "createMonth"]
+  }
+}

@@ -1,6 +1,6 @@
 ---
 name: locode-page
-description: Creates, reviews, and validates Locode PageSchema JSON files when Codex needs list pages, form pages, detail pages, dashboards, dialogs, nested Model components, page state, or page layout definitions. For visible backend/admin pages, use locode-page-theme after this skill by default to apply the admin page shell, panels, density, spacing, timelines, and visual hierarchy.
+description: Creates, reviews, and validates Locode PageSchema JSON files when an AI agent needs list pages, form pages, detail pages, dashboards, dialogs, nested Model components, page state, or page layout definitions. For visible backend/admin pages, use locode-page-theme after this skill by default to apply the admin page shell, panels, density, spacing, timelines, and visual hierarchy.
 ---
 
 # Locode Page
@@ -19,7 +19,7 @@ template generator and small recipes over complete examples.
 
 ## ID Generation
 
-Use `skill_locode-page_generate_locode_id` with `count` for page document ids. Do not invent page
+Use `id_generate` with `count` for page document ids. Do not invent page
 document ids in model text.
 
 ## Progressive Workflow
@@ -86,6 +86,15 @@ document ids in model text.
   `defaultValue` first; use current timestamps only for audit datetime fields.
 - Every value `Form.Item` has `props.name`. Use `props.required: true` for simple required fields;
   reserve `rules` for complex validation.
+- Desktop business file, attachment, avatar, image, or evidence upload fields use `FileUpload` by
+  default. `FileUpload` stores `fileId`/`fileId[]`, auto-wires Locode `/file` upload/info/preview
+  APIs, and does not need a Gateway API or manual AntD `action`. Use native `Upload` or
+  `Upload.Dragger` only when the user explicitly needs a custom backend, third-party upload, or raw
+  AntD upload behavior.
+- Business people fields that refer to platform accounts use `UserPicker`, storing `userCode` or
+  `userCode[]`; organization/department fields use `UnitPicker`, storing `unitCode` or
+  `unitCode[]`. Do not generate local user/organization option tables or free-text person fields
+  when the business meaning is a platform identity.
 - DatePicker default values and edit echoes use `utils.dayjs(...)` in expressions. Do not generate
   bare `dayjs(...)`; the page runtime exposes date helpers under `utils`.
 - DatePicker values sent to Gateway APIs must be formatted before submission, for example

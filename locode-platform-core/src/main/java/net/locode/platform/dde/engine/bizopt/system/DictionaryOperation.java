@@ -15,6 +15,7 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.resource.po.DataDictionary;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -76,7 +77,7 @@ public class DictionaryOperation implements BizOperation {
         // 根据asTree参数返回不同格式的数据
         if(asTree) {
             List<TreeNode<DataDictionary>> tree = CollectionsOpt.storedAsTree(dicts,
-                    (p, c) -> StringUtils.equals( p.getDataCode(), c.getParentCode()));
+                    (p, c) -> Strings.CS.equals( p.getDataCode(), c.getParentCode()));
             bizModel.putDataSet(bizOptNode.getId(), CollectionsOpt.treeToJSONArray(tree, "children"));
         } else {
             // 返回平铺的列表数据

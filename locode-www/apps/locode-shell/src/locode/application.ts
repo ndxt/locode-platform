@@ -21,6 +21,10 @@ export interface LocodeApplicationListInput {
   involved?: boolean | undefined;
 }
 
+export interface GetLocodeApplicationDetailOptions {
+  hydrateTenantName?: boolean | undefined;
+}
+
 export interface LocodePersonalAppSet {
   topUnit?: string | undefined;
   raw: Record<string, unknown>;
@@ -35,6 +39,8 @@ export interface LocodeTenantInfo {
 export interface LocodeTenantOption {
   topUnit: string;
   tenantName?: string | undefined;
+  creatorName?: string | undefined;
+  creatorCode?: string | undefined;
   creator?: string | undefined;
   raw: Record<string, unknown>;
 }
@@ -155,18 +161,27 @@ function normalizeTenantOption(payload: unknown): LocodeTenantOption | null {
     return null;
   }
   const tenantName = firstString(payload, ['tenantName', 'topUnitName', 'unitName', 'name']);
-  const creator = firstString(payload, [
+  const creatorName = firstString(payload, [
+    'creatorName',
+    'createUserName',
+    'ownerName',
+    'ownUserName',
+    'tenantOwnerName',
+  ]);
+  const creatorCode = firstString(payload, [
     'creator',
     'createUser',
-    'createUserName',
     'createUserCode',
     'tenantOwner',
     'owner',
+    'ownUser',
   ]);
   return {
     topUnit,
     ...(tenantName ? { tenantName } : {}),
-    ...(creator ? { creator } : {}),
+    ...(creatorName ? { creatorName } : {}),
+    ...(creatorCode ? { creatorCode } : {}),
+    ...(creatorCode ? { creator: creatorCode } : {}),
     raw: payload,
   };
 }
@@ -474,9 +489,13 @@ export async function createLocodeApplication(
 export async function getLocodeApplicationDetail(
   client: LocodeApiClient,
   applicationId: string,
+  options: GetLocodeApplicationDetailOptions = {},
 ): Promise<LocodeApplicationDetail> {
   const payload = await client.request<unknown>(`/app/info/${applicationId}`);
-  return hydrateApplicationTenantName(client, normalizeApplicationInfo(payload));
+  const application = normalizeApplicationInfo(payload);
+  return options.hydrateTenantName === false
+    ? application
+    : hydrateApplicationTenantName(client, application);
 }
 
 export async function listLocodeApplications(

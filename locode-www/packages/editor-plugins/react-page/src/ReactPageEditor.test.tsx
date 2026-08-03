@@ -1,9 +1,26 @@
 /* @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
-import { ReactPageEditor } from './ReactPageEditor';
+import { ReactPageEditor, resolveReactPageClickTarget } from './ReactPageEditor';
 import { createReactPageTemplate } from './react-page-template';
+
+const externalDepsMock = vi.hoisted(() => ({
+  loadReactPageExternalDependency: vi.fn(),
+  loadReactPageExternalModules: vi.fn(),
+  readReactPageExternalConfig: vi.fn(() => ({})),
+}));
+
+vi.mock('./react-page-external-deps', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('./react-page-external-deps')>();
+  return {
+    ...actual,
+    loadReactPageExternalDependency: externalDepsMock.loadReactPageExternalDependency,
+    loadReactPageExternalModules: externalDepsMock.loadReactPageExternalModules,
+    readReactPageExternalConfig: externalDepsMock.readReactPageExternalConfig,
+  };
+});
 
 vi.mock('@shenbi/monaco-tools', () => ({
   monaco: {
@@ -44,6 +61,10 @@ vi.mock('@shenbi/monaco-tools', () => ({
 }));
 
 afterEach(() => {
+  externalDepsMock.loadReactPageExternalDependency.mockReset();
+  externalDepsMock.loadReactPageExternalModules.mockReset();
+  externalDepsMock.readReactPageExternalConfig.mockReset();
+  externalDepsMock.readReactPageExternalConfig.mockReturnValue({});
   cleanup();
 });
 
@@ -90,6 +111,201 @@ describe('ReactPageEditor', () => {
     expect(screen.getByLabelText('React page source').getAttribute('data-model-uri')).toBe(
       'file:///locode/react-pages/page-1.page.tsx',
     );
+  });
+
+  it('renders source code beside a JSON-style canvas stage with runtime preview entry', () => {
+    const onOpenRuntimePage = vi.fn();
+    const source = createReactPageTemplate('Demo');
+
+    const { container } = render(
+      <ReactPageEditor
+        file={{ id: 'page-1', name: 'Demo', type: 'react-page' }}
+        content={source}
+        surface={{ readOnly: false }}
+        environment={{}}
+        canvasHost={{
+          selection: {},
+          editing: {},
+          overlay: {},
+          interaction: { onOpenRuntimePage },
+        }}
+        document={createDocumentContext()}
+      />,
+    );
+
+    expect(screen.getByLabelText('React page source')).toBeTruthy();
+    expect(
+      screen.getByRole('separator', { name: '调整 React Page 代码和画布区域宽度' }),
+    ).toBeTruthy();
+    expect(container.querySelector('.canvas-grid')).not.toBeNull();
+    expect(container.querySelector('.stage-viewport')).not.toBeNull();
+    expect(container.querySelector('.device-preview-bar')).not.toBeNull();
+    expect(container.querySelector('.canvas-zoom-hud')).not.toBeNull();
+    expect(screen.getByText('1920')).toBeTruthy();
+    expect(screen.getByText('1080')).toBeTruthy();
+    expect(screen.queryByText('Preview')).toBeNull();
+    expect(screen.queryByRole('button', { name: '代码' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '分屏' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '预览' })).toBeNull();
+    expect(container.querySelector('.selection-overlay')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '打开运行时页面' }));
+
+    expect(onOpenRuntimePage).toHaveBeenCalledTimes(1);
+  });
+
+  it('collects owned sidecar module files for the runtime preview', async () => {
+    const source = `import Demo from './demo';
+
+export default function Page() {
+  return <Demo />;
+}`;
+    const moduleSource = `export default function Demo() {
+  return <strong>来自模块</strong>;
+}`;
+
+    render(
+      <ReactPageEditor
+        file={{
+          id: 'page-1',
+          name: 'Demo',
+          type: 'react-page',
+          path: '/React Page 示例/Demo.page.tsx',
+        }}
+        content={source}
+        surface={{ readOnly: false }}
+        environment={{}}
+        canvasHost={{
+          selection: {},
+          editing: {},
+          overlay: {},
+          interaction: {},
+        }}
+        filesystem={{
+          listTree: vi.fn(async () => [
+            {
+              id: 'react-page-module-dir:page-1:root',
+              name: 'Demo.modules',
+              type: 'directory',
+              path: '/React Page 示例/Demo.modules',
+            },
+            {
+              id: 'react-page-module:page-1:.%2Fdemo.tsx',
+              name: 'demo',
+              type: 'file',
+              fileType: 'react-page-module',
+              path: '/React Page 示例/Demo.modules/demo.tsx',
+            },
+          ]),
+          readFile: vi.fn(async (fileId: string) =>
+            fileId === 'react-page-module:page-1:.%2Fdemo.tsx' ? moduleSource : source,
+          ),
+        }}
+        document={createDocumentContext()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('来自模块')).toBeTruthy();
+    });
+  });
+
+  it('collects sidecar module files when the active file path is unavailable', async () => {
+    const source = `import Demo from './demo';
+
+export default function Page() {
+  return <Demo />;
+}`;
+    const moduleSource = `export default function Demo() {
+  return <strong>路径缺失模块</strong>;
+}`;
+
+    render(
+      <ReactPageEditor
+        file={{
+          id: 'page-1',
+          name: 'Demo',
+          type: 'react-page',
+        }}
+        content={source}
+        surface={{ readOnly: false }}
+        environment={{}}
+        canvasHost={{
+          selection: {},
+          editing: {},
+          overlay: {},
+          interaction: {},
+        }}
+        filesystem={{
+          listTree: vi.fn(async () => [
+            {
+              id: 'react-page-module-dir:page-1:root',
+              name: 'Demo.modules',
+              type: 'directory',
+              path: '/React Page 示例/Demo.modules',
+            },
+            {
+              id: 'module-demo-random-id',
+              name: 'demo',
+              type: 'file',
+              fileType: 'react-page-module',
+              path: '/React Page 示例/Demo.modules/demo.tsx',
+            },
+          ]),
+          readFile: vi.fn(async (fileId: string) =>
+            fileId === 'module-demo-random-id' ? moduleSource : source,
+          ),
+        }}
+        document={createDocumentContext()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('路径缺失模块')).toBeTruthy();
+    });
+  });
+
+  it('selects an instrumented JSX element from the canvas and opens the props inspector', async () => {
+    const requestInspectorTab = vi.fn();
+    const source = createReactPageTemplate('Demo');
+
+    const { container } = render(
+      <ReactPageEditor
+        file={{ id: 'page-1', name: 'Demo', type: 'react-page' }}
+        content={source}
+        surface={{ readOnly: false }}
+        environment={{}}
+        canvasHost={{
+          selection: {},
+          editing: {},
+          overlay: {},
+          interaction: { requestInspectorTab },
+        }}
+        document={createDocumentContext()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-shenbi-node-id="0"]')).not.toBeNull();
+    });
+
+    fireEvent.click(container.querySelector('[data-shenbi-node-id="0"]') as Element);
+
+    expect(requestInspectorTab).toHaveBeenCalledWith('react-page.props');
+  });
+
+  it('recognizes click targets from an iframe document realm', () => {
+    const iframe = document.createElement('iframe');
+    document.body.appendChild(iframe);
+    const iframeDocument = iframe.contentDocument;
+    expect(iframeDocument).toBeTruthy();
+    const iframeButton = iframeDocument!.createElement('button');
+    iframeDocument!.body.appendChild(iframeButton);
+
+    expect(iframeButton instanceof Element).toBe(false);
+    expect(resolveReactPageClickTarget(iframeButton)).toBe(iframeButton);
+
+    document.body.removeChild(iframe);
   });
 
   it('pushes source edits into the renderer document context', () => {
@@ -144,5 +360,53 @@ describe('ReactPageEditor', () => {
     }
 
     expect(document.markDirty).toHaveBeenCalledWith(false);
+  });
+
+  it('loads static external imports before reporting the preview as compiled', async () => {
+    externalDepsMock.loadReactPageExternalModules.mockResolvedValue({
+      dayjs: {
+        __esModule: true,
+        default: () => ({
+          format: () => '2026-07-01',
+        }),
+      },
+    });
+    const source = `import dayjs from 'dayjs';
+
+type ReactPageProps = {
+  React: typeof import('react');
+  antd: typeof import('antd');
+  icons: typeof import('lucide-react');
+  locode: { pageId?: string; appId?: string };
+};
+
+export default function Page({ React }: ReactPageProps) {
+  return <main>{dayjs('2026-07-01').format('YYYY-MM-DD')}</main>;
+}
+`;
+
+    render(
+      <ReactPageEditor
+        file={{ id: 'page-1', name: 'Demo', type: 'react-page' }}
+        content={source}
+        surface={{ readOnly: false }}
+        environment={{}}
+        canvasHost={{
+          selection: {},
+          editing: {},
+          overlay: {},
+          interaction: {},
+        }}
+        document={createDocumentContext()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(externalDepsMock.loadReactPageExternalModules).toHaveBeenCalledWith(
+        ['dayjs'],
+        expect.objectContaining({ config: {} }),
+      );
+      expect(screen.getByTestId('react-page-compile-status').textContent).toBe('Compiled');
+    });
   });
 });

@@ -5,6 +5,7 @@ export const LOCODE_DB_SYNC_METADATA_TOOL_NAME = 'mcp__locode_db__sync_metadata'
 export const LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME = 'mcp__locode_db__create_draft_table';
 export const LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME =
   'mcp__locode_db__save_draft_table_columns';
+export const LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME = 'mcp__locode_db__save_metadata_relation';
 export const LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME =
   'mcp__locode_db__preview_publish_table_sql';
 export const LOCODE_DB_PUBLISH_TABLE_TOOL_NAME = 'mcp__locode_db__publish_table';
@@ -13,6 +14,7 @@ const SYNC_SINGLE_TABLE_COMMAND = 'locode.database.syncSingleTableMetadata';
 const SYNC_TABLES_COMMAND = 'locode.database.syncTables';
 const CREATE_DRAFT_TABLE_COMMAND = 'locode.database.createDraftTable';
 const SAVE_DRAFT_TABLE_COLUMNS_COMMAND = 'locode.database.saveDraftTableColumns';
+const SAVE_METADATA_RELATION_COMMAND = 'locode.database.saveMetadataRelation';
 const PREVIEW_PUBLISH_TABLE_SQL_COMMAND = 'locode.database.previewPublishTableSql';
 const PUBLISH_TABLE_COMMAND = 'locode.database.publishTable';
 const READ_CACHED_SCHEMA_BUNDLE_COMMAND = 'locode.database.readCachedSchemaBundle';
@@ -53,6 +55,18 @@ type SaveDraftTableColumnsInput = {
   columns?: unknown;
 };
 
+type SaveMetadataRelationInput = {
+  fileId?: unknown;
+  relationId?: unknown;
+  relationName?: unknown;
+  parentTableName?: unknown;
+  parentTableId?: unknown;
+  childTableName?: unknown;
+  childTableId?: unknown;
+  referenceColumns?: unknown;
+  relationComment?: unknown;
+};
+
 type PublishTableInput = {
   fileId?: unknown;
   tableId?: unknown;
@@ -60,6 +74,7 @@ type PublishTableInput = {
 };
 
 type ColumnPayload = Record<string, unknown>;
+type ReferenceColumnPayload = { parentColumn: string; childColumn: string };
 
 interface DraftTableIdentity {
   tableId: string;
@@ -74,6 +89,7 @@ export function createLocodeDatabaseMcpTools(
     createSyncMetadataTool(bridge),
     createCreateDraftTableTool(bridge),
     createSaveDraftTableColumnsTool(bridge),
+    createSaveMetadataRelationTool(bridge),
     createPreviewPublishTableSqlTool(bridge),
     createPublishTableTool(bridge),
   ];
@@ -362,6 +378,165 @@ function createSaveDraftTableColumnsTool(bridge: LocodeDatabaseMcpToolBridge): R
   };
 }
 
+function createSaveMetadataRelationTool(bridge: LocodeDatabaseMcpToolBridge): RuntimeTool {
+  return {
+    name: LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME,
+    description:
+      'Create or update a Locode metadata table relation through the editor host. Use this only for tables that have already been published or synchronized into metadata; it writes platform metadata/ER relations and does not create physical foreign keys or publish DDL.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: {
+          type: 'string',
+          description:
+            'Optional DB resource file id, hidden DB AI context file id, or hidden DB table context file id. Defaults to the active DB file.',
+        },
+        relationId: {
+          type: 'string',
+          description: 'Existing metadata relation id. Pass it to update a known relation.',
+        },
+        relationName: {
+          type: 'string',
+          description: 'Required metadata relation name.',
+        },
+        parentTableName: {
+          type: 'string',
+          description: 'Parent metadata table name. Required unless parentTableId is provided.',
+        },
+        parentTableId: {
+          type: 'string',
+          description: 'Parent metadata table id. Preferred when known.',
+        },
+        childTableName: {
+          type: 'string',
+          description: 'Child metadata table name. Required unless childTableId is provided.',
+        },
+        childTableId: {
+          type: 'string',
+          description: 'Child metadata table id. Preferred when known.',
+        },
+        referenceColumns: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            properties: {
+              parentColumn: { type: 'string' },
+              childColumn: { type: 'string' },
+            },
+            required: ['parentColumn', 'childColumn'],
+            additionalProperties: false,
+          },
+          description:
+            'Column mapping from parent table columns to child table columns. The host saves this as relationDetail: { parentColumn: childColumn }.',
+        },
+        relationComment: {
+          type: 'string',
+          description: 'Optional relation comment.',
+        },
+      },
+      required: ['relationName', 'referenceColumns'],
+      additionalProperties: false,
+    },
+    async *execute(input, context) {
+      const parsed = input as SaveMetadataRelationInput;
+      const fileId = resolveFileId(bridge, parsed.fileId);
+      const relationId = normalizeString(parsed.relationId);
+      const relationName = normalizeString(parsed.relationName);
+      const parentTableName = normalizeString(parsed.parentTableName);
+      const parentTableId = normalizeString(parsed.parentTableId);
+      const childTableName = normalizeString(parsed.childTableName);
+      const childTableId = normalizeString(parsed.childTableId);
+      const relationComment = normalizeString(parsed.relationComment);
+      const referenceColumns = normalizeReferenceColumns(parsed.referenceColumns);
+      if (
+        !fileId ||
+        !relationName ||
+        (!parentTableName && !parentTableId) ||
+        (!childTableName && !childTableId) ||
+        referenceColumns.length === 0
+      ) {
+        return toolError(
+          `${LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME} failed: fileId, relationName, parent table, child table, and non-empty referenceColumns are required.`,
+          { fileId, relationName, parentTableName, parentTableId, childTableName, childTableId },
+        );
+      }
+
+      const tableNames = Array.from(
+        new Set(
+          [parentTableName ?? parentTableId, childTableName ?? childTableId].filter(
+            (value): value is string => Boolean(value),
+          ),
+        ),
+      );
+      const relationDetail = Object.fromEntries(
+        referenceColumns.map((item) => [item.parentColumn, item.childColumn]),
+      );
+      const commandPayload = {
+        fileId,
+        ...(relationId ? { relationId } : {}),
+        relationName,
+        ...(relationComment ? { relationComment } : {}),
+        ...(parentTableName ? { parentTableName } : {}),
+        ...(parentTableId ? { parentTableId } : {}),
+        ...(childTableName ? { childTableName } : {}),
+        ...(childTableId ? { childTableId } : {}),
+        relationDetail,
+      };
+      const permissionPayload = {
+        ...commandPayload,
+        referenceColumns,
+      };
+      const permission = yield* context.services.permissionChannel.request({
+        requestId: createRequestId(),
+        toolUseId: context.toolUseId,
+        toolName: LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME,
+        input: permissionPayload,
+        message: `保存元数据关联关系 ${relationName}？`,
+        preview: {
+          fileId,
+          relationName,
+          tableNames,
+          referenceColumns,
+          command: SAVE_METADATA_RELATION_COMMAND,
+        },
+        agentId: context.agentId,
+      });
+      if (permission.behavior === 'deny') {
+        return toolError(
+          permission.message ?? 'User rejected metadata relation save.',
+          permissionPayload,
+        );
+      }
+
+      try {
+        const saveResult = await bridge.executeCommand(
+          SAVE_METADATA_RELATION_COMMAND,
+          commandPayload,
+        );
+        const refreshResult = await bridge.refreshWorkspace?.({
+          fileId,
+          tableNames,
+          operation: 'save_metadata_relation',
+          result: saveResult,
+        });
+        return buildMetadataRelationResult({
+          fileId,
+          relationName,
+          tableNames,
+          result: saveResult,
+          refreshResult,
+        });
+      } catch (error) {
+        return toolError(
+          `${LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME} failed: ${errorToMessage(error)}`,
+          commandPayload,
+        );
+      }
+    },
+  };
+}
+
 function createPreviewPublishTableSqlTool(bridge: LocodeDatabaseMcpToolBridge): RuntimeTool {
   return {
     name: LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
@@ -618,6 +793,37 @@ function buildDraftMutationResult(input: {
   });
 }
 
+function buildMetadataRelationResult(input: {
+  fileId: string;
+  relationName: string;
+  tableNames: string[];
+  result: unknown;
+  refreshResult: unknown;
+}): ToolExecutionResult {
+  const relationSource = asRecord(asRecord(input.result)?.relation) ?? asRecord(input.result);
+  const relationId = normalizeString(relationSource?.relationId);
+  const parentTableName = normalizeString(relationSource?.parentTableName);
+  const childTableName = normalizeString(relationSource?.childTableName);
+  const refreshedFileId = normalizeString(asRecord(input.refreshResult)?.fileId);
+  const content = [
+    `Saved metadata relation ${input.relationName}.`,
+    relationId ? `Relation id: ${relationId}.` : undefined,
+    refreshedFileId ? `Refreshed ER canvas file: ${refreshedFileId}.` : undefined,
+    'Re-read database-er-ai-context and the related database-er-ai-table-context files before continuing.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return toolResult(content, {
+    fileId: input.fileId,
+    relationName: input.relationName,
+    tableNames: input.tableNames,
+    ...(relationId ? { relationId } : {}),
+    ...(parentTableName ? { parentTableName } : {}),
+    ...(childTableName ? { childTableName } : {}),
+    ...(refreshedFileId ? { refreshedFileId } : {}),
+  });
+}
+
 function buildPublishResult(input: {
   fileId: string;
   tableId: string;
@@ -657,9 +863,68 @@ function normalizeColumns(value: unknown): ColumnPayload[] | undefined {
   for (const item of value) {
     const record = asRecord(item);
     if (!record) return undefined;
-    columns.push(record);
+    const column = normalizeDraftColumn(record);
+    if (!column) return undefined;
+    columns.push(column);
   }
   return columns;
+}
+
+function normalizeReferenceColumns(value: unknown): ReferenceColumnPayload[] {
+  if (!Array.isArray(value)) return [];
+  const referenceColumns: ReferenceColumnPayload[] = [];
+  const parentColumns = new Set<string>();
+  const childColumns = new Set<string>();
+  for (const item of value) {
+    const record = asRecord(item);
+    if (!record) continue;
+    const parentColumn = pickString(record, ['parentColumn', 'parent', 'sourceColumn']);
+    const childColumn = pickString(record, ['childColumn', 'child', 'targetColumn']);
+    if (!parentColumn || !childColumn) continue;
+    const parentKey = parentColumn.toUpperCase();
+    const childKey = childColumn.toUpperCase();
+    if (parentColumns.has(parentKey) || childColumns.has(childKey)) continue;
+    parentColumns.add(parentKey);
+    childColumns.add(childKey);
+    referenceColumns.push({ parentColumn, childColumn });
+  }
+  return referenceColumns;
+}
+
+function normalizeDraftColumn(column: Record<string, unknown>): ColumnPayload | undefined {
+  const name = pickString(column, ['name', 'columnName', 'propertyName', 'fieldName']);
+  const type = pickString(column, ['type', 'fieldType', 'columnType']);
+  if (!name || !type) return undefined;
+
+  const fieldType = pickString(column, ['fieldType', 'type', 'columnType']) ?? type;
+  const label = pickString(column, ['label', 'fieldLabelName']);
+  const comment = pickString(column, ['comment', 'columnComment']);
+  const length = pickNumber(column, ['length', 'maxLength', 'columnLength', 'column_length']);
+  const scale = pickNumber(column, ['scale']);
+  const isPrimaryKey = pickBoolean(column, ['isPrimaryKey', 'primaryKey']);
+  const isForeignKey = pickBoolean(column, ['isForeignKey', 'foreignKey']);
+  const notNull = pickBoolean(column, ['notNull', 'mandatory', 'isNotNull']);
+  const autoIncrement = pickBoolean(column, ['autoIncrement', 'isAutoIncrement']);
+  const defaultValue = normalizeDefaultValue(column.defaultValue);
+  const propertyName = pickString(column, ['propertyName']);
+  const index = pickNumber(column, ['index']);
+
+  return {
+    name,
+    type,
+    fieldType,
+    ...(label ? { label } : {}),
+    ...(comment ? { comment } : {}),
+    ...(length !== undefined ? { length } : {}),
+    ...(scale !== undefined ? { scale } : {}),
+    ...(isPrimaryKey !== undefined ? { isPrimaryKey } : {}),
+    ...(isForeignKey !== undefined ? { isForeignKey } : {}),
+    ...(notNull !== undefined ? { notNull } : {}),
+    ...(autoIncrement !== undefined ? { autoIncrement } : {}),
+    ...(defaultValue !== undefined ? { defaultValue } : {}),
+    ...(propertyName ? { propertyName } : {}),
+    ...(index !== undefined ? { index } : {}),
+  };
 }
 
 function normalizePosition(value: unknown): { x: number; y: number } | undefined {
@@ -694,6 +959,53 @@ function normalizeString(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const normalized = value.trim();
   return normalized ? normalized : undefined;
+}
+
+function normalizeDefaultValue(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'boolean') return String(value);
+  return undefined;
+}
+
+function pickString(record: Record<string, unknown>, keys: readonly string[]): string | undefined {
+  for (const key of keys) {
+    const value = normalizeString(record[key]);
+    if (value) return value;
+  }
+  return undefined;
+}
+
+function pickNumber(record: Record<string, unknown>, keys: readonly string[]): number | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string') {
+      const parsed = Number(value.trim());
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return undefined;
+}
+
+function pickBoolean(
+  record: Record<string, unknown>,
+  keys: readonly string[],
+): boolean | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'number') {
+      if (value === 1) return true;
+      if (value === 0) return false;
+    }
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (['true', 't', 'yes', 'y', '1'].includes(normalized)) return true;
+      if (['false', 'f', 'no', 'n', '0'].includes(normalized)) return false;
+    }
+  }
+  return undefined;
 }
 
 function extractMetadataTableIds(

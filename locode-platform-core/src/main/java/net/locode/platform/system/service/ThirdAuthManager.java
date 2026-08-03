@@ -1,6 +1,7 @@
 package net.locode.platform.system.service;
 
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.system.auth.ThirdPartyAuthenticationMethod;
 import net.locode.platform.system.dto.*;
 import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -18,9 +19,10 @@ public interface ThirdAuthManager {
      * 生成授权URL
      * @param request 授权请求参数
      * @param userCode 当前用户(绑定时需要)
+     * @param httpRequest 发起授权的浏览器请求，用于绑定 Session
      * @return 授权URL
      */
-    String generateAuthUrl(ThirdAuthRequestDto request, String userCode);
+    String generateAuthUrl(ThirdAuthRequestDto request, String userCode, HttpServletRequest httpRequest);
 
     /**
      * 处理OAuth回调
@@ -39,7 +41,7 @@ public interface ThirdAuthManager {
      * @param bindDto 绑定请求
      * @return 绑定结果
      */
-    boolean bindThirdAccount(String userCode, BindThirdAccountDto bindDto);
+    boolean bindThirdAccount(String userCode, BindThirdAccountDto bindDto, HttpServletRequest httpRequest);
 
     /**
      * 解绑第三方账号
@@ -77,14 +79,14 @@ public interface ThirdAuthManager {
      * 生成扫码登录二维码
      * @return 二维码信息
      */
-    QrCodeLoginDto generateQrCode();
+    QrCodeLoginDto generateQrCode(HttpServletRequest httpRequest);
 
     /**
      * 查询扫码状态
      * @param qrToken 二维码令牌
      * @return 状态信息
      */
-    QrCodeLoginDto checkQrCodeStatus(String qrToken);
+    QrCodeLoginDto checkQrCodeStatus(String qrToken, HttpServletRequest httpRequest);
 
     /**
      * 扫描二维码(移动端调用，标记为已扫描)
@@ -108,7 +110,7 @@ public interface ThirdAuthManager {
      * @param qrToken 二维码令牌
      * @return 取消结果
      */
-    boolean cancelQrCodeLogin(String qrToken);
+    boolean cancelQrCodeLogin(String qrToken, HttpServletRequest httpRequest);
 
     /**
      * 完成扫码登录(Web端轮询成功后调用)
@@ -117,4 +119,10 @@ public interface ThirdAuthManager {
      * @return 用户信息
      */
     UserInfo completeQrCodeLogin(String qrToken, HttpServletRequest httpRequest);
+
+    /**
+     * 校验第三方账号是否已绑定本地用户，返回绑定的用户；未绑定或用户已禁用返回 null。
+     * 不写 Session、不落登录记录。供 {@link ThirdPartyAuthenticationMethod} 复用。
+     */
+    UserInfo validateThirdPartyBinding(String platform, ThirdUserInfoDto thirdUser);
 }

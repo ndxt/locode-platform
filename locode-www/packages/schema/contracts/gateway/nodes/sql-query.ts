@@ -145,6 +145,27 @@ export const sqlQueryProps: ContractProps = [
       },
     }),
   ),
+  propEntry(
+    'fetchSize',
+    numberProp('JDBC ResultSet fetch size，可选；不配置时使用驱动默认值', {
+      dependsOn: {
+        all: [
+          { field: 'firstRowAsObject', op: 'falsy' },
+          { field: 'offlineFile', op: 'falsy' },
+        ],
+      },
+    }),
+  ),
+  propEntry(
+    'limit',
+    numberProp('单次节点允许读取的最大行数，可选；超过时按既有截断/限额语义处理', {
+      dependsOn: { field: 'firstRowAsObject', op: 'falsy' },
+    }),
+  ),
+  propEntry(
+    'timeoutSeconds',
+    numberProp('JDBC 查询超时时间（秒），可选；与 API deadline 取较小值'),
+  ),
 ];
 
 export const sqlQueryContract: GatewayNodeContract = {

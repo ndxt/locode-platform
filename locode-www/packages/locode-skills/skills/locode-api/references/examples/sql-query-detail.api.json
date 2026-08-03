@@ -1,0 +1,63 @@
+{
+  "id": "2e8f4b10a011",
+  "name": "SQL用户详情",
+  "type": "api-gateway",
+  "meta": { "taskType": "G", "routeUrl": "/users/sql-detail", "requestBodyType": "obj" },
+  "params": {
+    "userCode": { "type": "string", "description": "用户编码" }
+  },
+  "nodes": [
+    {
+      "id": "node_start",
+      "kind": "start",
+      "label": "开始",
+      "position": { "x": 100, "y": 250 },
+      "config": { "httpMethod": "GET", "path": "/users/sql-detail" }
+    },
+    {
+      "id": "node_sql",
+      "kind": "sql-query",
+      "label": "SQL用户详情查询",
+      "position": { "x": 380, "y": 250 },
+      "config": {
+        "databaseId": "CwSwQl9kSqaX39CMHaDu3w",
+        "querySql": "select u.user_code, u.user_name, u.login_name, u.status from users u where u.user_code = :userCode",
+        "queryParams": {
+          "userCode": {
+            "__type__": "template",
+            "value": "${__request_params.userCode}"
+          }
+        },
+        "isAppendRequestParams": false,
+        "firstRowAsObject": true,
+        "name": "SQL用户详情查询"
+      }
+    },
+    {
+      "id": "node_end",
+      "kind": "end",
+      "label": "返回结果",
+      "position": { "x": 660, "y": 250 },
+      "config": {
+        "resultType": "data",
+        "returnData": { "__type__": "variable", "value": "node_sql" }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-start-sql",
+      "source": "node_start",
+      "sourceHandle": "request",
+      "target": "node_sql",
+      "targetHandle": "params"
+    },
+    {
+      "id": "edge-sql-end",
+      "source": "node_sql",
+      "sourceHandle": "rows",
+      "target": "node_end",
+      "targetHandle": "result"
+    }
+  ]
+}

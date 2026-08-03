@@ -74,6 +74,60 @@ describe('files-host-adapter', () => {
     expect(workspace.handleCloseTab).toHaveBeenCalledWith('page-1');
   });
 
+  it('renders a swagger badge for api files with generated swagger metadata', () => {
+    const workspace = {
+      ...createWorkspace(),
+      fsTree: [
+        {
+          id: 'api-1',
+          name: '保存接口',
+          type: 'file' as const,
+          fileType: 'api' as const,
+          path: '/保存接口.api.json',
+          hasSwaggerDoc: true,
+        },
+        {
+          id: 'api-2',
+          name: '普通接口',
+          type: 'file' as const,
+          fileType: 'api' as const,
+          path: '/普通接口.api.json',
+        },
+      ],
+      dirtyFileIds: new Set<string>(),
+      tabSnapshot: { tabs: [], activeTabId: undefined },
+    };
+    const adapter = createWorkspaceFilesHostAdapter(workspace as never);
+    const plugin = createFilesHostPlugin({
+      hostAdapter: adapter,
+      files: [],
+      activeFileId: undefined,
+      status: 'idle',
+      onOpenFile: vi.fn(),
+      onSaveFile: vi.fn(),
+      onSaveAsFile: vi.fn(),
+      onRefresh: vi.fn(),
+    });
+
+    const panel = plugin.contributes?.primaryPanels?.[0];
+    render(<>{panel?.render()}</>);
+
+    expect(screen.getByText('保存接口')).toBeInTheDocument();
+    expect(screen.getByTitle('已生成 Swagger 文档')).toBeInTheDocument();
+    expect(screen.getAllByTitle('已生成 Swagger 文档')).toHaveLength(1);
+  });
+
+  it('passes custom node meta renderer through the workspace files host adapter', () => {
+    const renderNodeMeta = vi.fn(() => <span data-testid="custom-meta">M</span>);
+    const workspace = {
+      ...createWorkspace(),
+      renderFileNodeMeta: renderNodeMeta,
+    };
+    const adapter = createWorkspaceFilesHostAdapter(workspace as never);
+
+    expect(adapter.explorerProps.renderNodeMeta).toBe(renderNodeMeta);
+  });
+
   it('passes recycle bin props when the workspace supports recycle operations', () => {
     const workspace = {
       ...createWorkspace(),

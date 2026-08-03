@@ -13,6 +13,7 @@ import { ExpressionContent } from '@shenbi/expression-tools';
 import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { canEditAdminSystemResources } from '../admin-permissions';
 import { AdminDictsBlock } from '../block/AdminDictsBlock';
 import { copyAdminText, getAdminCopyTooltip, getAdminInputEventValue } from '../admin-utils';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
@@ -216,6 +217,7 @@ export function AdminValidationRuleView({
   pluginContext,
   disableListDelete = false,
   invokeHostAction,
+  runtimeContext,
 }: AdminValidationRuleViewProps) {
   const { message } = App.useApp();
   const [rules, setRules] = useState<AdminValidationRuleRow[]>([]);
@@ -237,6 +239,7 @@ export function AdminValidationRuleView({
   pageModuleRef.current = pageModule;
   pluginContextRef.current = pluginContext;
   invokeHostActionRef.current = invokeHostAction;
+  const isReadOnly = !canEditAdminSystemResources(runtimeContext?.tenantRole);
 
   const invoke = useCallback(async (action: AdminHostAction, params?: Record<string, unknown>) => {
     if (invokeHostActionRef.current) {
@@ -625,7 +628,7 @@ export function AdminValidationRuleView({
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
-      ...(!disableListDelete
+      ...(!disableListDelete && !isReadOnly
         ? [
             {
               title: '操作',
@@ -655,7 +658,7 @@ export function AdminValidationRuleView({
           ]
         : []),
     ],
-    [copyRuleId, removeRule, disableListDelete],
+    [copyRuleId, disableListDelete, isReadOnly, removeRule],
   );
 
   return (
@@ -664,13 +667,15 @@ export function AdminValidationRuleView({
         <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>校验规则列表</span>
-            <div className="admin-menu-tools">
-              <Tooltip title="新建规则">
-                <Button size="small" className="admin-icon-button" onClick={openCreate}>
-                  <Plus size={14} />
-                </Button>
-              </Tooltip>
-            </div>
+            {isReadOnly ? null : (
+              <div className="admin-menu-tools">
+                <Tooltip title="新建规则">
+                  <Button size="small" className="admin-icon-button" onClick={openCreate}>
+                    <Plus size={14} />
+                  </Button>
+                </Tooltip>
+              </div>
+            )}
           </div>
 
           <div className="admin-params-list">
@@ -765,7 +770,7 @@ export function AdminValidationRuleView({
                     {activeRule.ruleName || '未命名规则'}
                   </span>
                   <div className="admin-detail-summary__tools">
-                    {isEditing ? (
+                    {isReadOnly ? null : isEditing ? (
                       <>
                         <Tooltip title="保存">
                           <Button
@@ -875,7 +880,7 @@ export function AdminValidationRuleView({
                   <div className="admin-form__params">
                     <div className="admin-form__params-header">
                       <span>参数描述</span>
-                      {isEditing ? (
+                      {isEditing && !isReadOnly ? (
                         <Tooltip title="新增参数">
                           <Button size="small" className="admin-icon-button" onClick={addParam}>
                             <Plus size={14} />
@@ -923,7 +928,7 @@ export function AdminValidationRuleView({
                                   </div>
                                 )}
                                 <>
-                                  {isEditing ? (
+                                  {isEditing && !isReadOnly ? (
                                     <Tooltip title="删除参数">
                                       <Button
                                         size="small"
@@ -938,7 +943,7 @@ export function AdminValidationRuleView({
                                       </Button>
                                     </Tooltip>
                                   ) : null}
-                                  {isEditing ? null : (
+                                  {isEditing && !isReadOnly ? null : (
                                     <span className="admin-form__param-action-placeholder">-</span>
                                   )}
                                 </>

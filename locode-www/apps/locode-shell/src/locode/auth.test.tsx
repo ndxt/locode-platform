@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useLocodeAuth, type LocodeAuthState } from './auth';
+import { invokeLoginHostAction, useLocodeAuth, type LocodeAuthState } from './auth';
 import { getAccessToken, getLocodeCache, setLocodeCache } from './client';
 
 let latestAuth:
@@ -84,7 +84,7 @@ describe('useLocodeAuth', () => {
       if (url.includes('/sys/auth/currentUser')) {
         return new Response(JSON.stringify({ code: 401, message: '未登录' }), { status: 401 });
       }
-      if (url.includes('/sys/ldap/listCanLogin')) {
+      if (url.includes('/sys/user-directory/listCanLogin/LDAP')) {
         return new Response(JSON.stringify({ code: 0, data: [] }), { status: 200 });
       }
       return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
@@ -106,7 +106,117 @@ describe('useLocodeAuth', () => {
     await host.unmount();
   });
 
+  it('loads login directories from the unified LDAP discovery endpoint', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/sys/user-directory/listCanLogin/LDAP')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: [
+              {
+                directoryId: 'ldap-enabled',
+                directoryName: '企业 LDAP',
+                directoryType: 'LDAP',
+                canLogin: true,
+                topUnit: 'tenant-1',
+              },
+              {
+                directoryId: 'ldap-disabled',
+                directoryName: '停用 LDAP',
+                directoryType: 'LDAP',
+                canLogin: false,
+              },
+              {
+                directoryId: 'oidc-enabled',
+                directoryName: '企业 OIDC',
+                directoryType: 'OIDC',
+                canLogin: true,
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const host = await renderAuth(false);
+
+    let directories: Awaited<ReturnType<typeof host.auth.loadLdapDirectories>> = [];
+    await act(async () => {
+      directories = await host.auth.loadLdapDirectories();
+    });
+
+    expect(directories).toEqual([
+      expect.objectContaining({
+        directoryId: 'ldap-enabled',
+        directoryName: '企业 LDAP',
+        directoryType: 'LDAP',
+        canLogin: true,
+        topUnit: 'tenant-1',
+      }),
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/sys/user-directory/listCanLogin/LDAP');
+    expect(String(fetchMock.mock.calls[0]?.[0])).not.toContain('/sys/ldap/listCanLogin');
+
+    await host.unmount();
+  });
+
+  it('ignores global unauthorized events while authentication is disabled', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const host = await renderAuth(false);
+
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('locode-auth-required'));
+    });
+
+    expect(host.auth.state.status).toBe('checking');
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await host.unmount();
+  });
+
+  it('does not clear the active captcha after authentication is already unauthenticated', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/sys/auth/captcha')) {
+        return new Response(new Blob(['captcha']), { status: 200 });
+      }
+      if (url.includes('/sys/user-directory/listCanLogin/LDAP')) {
+        return new Response(JSON.stringify({ code: 0, data: [] }), { status: 200 });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const host = await renderAuth();
+
+    await waitForAssertion(() => {
+      expect(host.auth.state.status).toBe('unauthenticated');
+    });
+    await expect(host.auth.loadCaptcha()).resolves.toBe('blob:captcha');
+
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('locode-auth-required'));
+    });
+
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith('blob:captcha');
+
+    await host.unmount();
+  });
+
   it('persists user, loginInfo, and the loginInfo accessToken after refresh', async () => {
+    // Pre-populate cached user so refreshSession knows there's a session to validate.
+    // Without cached user or bootstrap token, currentUser would be skipped.
+    setLocodeCache({
+      user: {
+        userCode: 'u1',
+        loginName: 'zhang',
+        raw: { userCode: 'u1', loginName: 'zhang' },
+      },
+    });
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/sys/auth/currentUser')) {
@@ -178,7 +288,7 @@ describe('useLocodeAuth', () => {
       if (url.includes('/sys/auth/loginInfo')) {
         return new Response(JSON.stringify({ code: 302, message: '未登录' }), { status: 200 });
       }
-      if (url.includes('/sys/ldap/listCanLogin')) {
+      if (url.includes('/sys/user-directory/listCanLogin/LDAP')) {
         return new Response(JSON.stringify({ code: 0, data: [] }), { status: 200 });
       }
       return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
@@ -192,6 +302,45 @@ describe('useLocodeAuth', () => {
     });
     expect(
       fetchMock.mock.calls.some((call) => String(call[0]).includes('/sys/auth/autoLogin')),
+    ).toBe(false);
+
+    await host.unmount();
+  });
+
+  it('throws the expired-password error when currentUser reports password expiry after login', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/sys/auth/login')) {
+        return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+      }
+      if (url.includes('/sys/auth/currentUser')) {
+        return new Response(
+          JSON.stringify({
+            code: 101,
+            data: {
+              originMessage: '密码已过期，请重新设置密码！',
+            },
+            message: '密码已过期，请重新设置密码！',
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const host = await renderAuth(false);
+
+    await expect(
+      host.auth.login({
+        username: 'demo-user',
+        password: 'old-password',
+        checkCode: '1234',
+        mode: 'password',
+      }),
+    ).rejects.toThrow('密码已过期');
+    expect(
+      fetchMock.mock.calls.some((call) => String(call[0]).includes('/sys/auth/loginInfo')),
     ).toBe(false);
 
     await host.unmount();
@@ -301,7 +450,7 @@ describe('useLocodeAuth', () => {
           status: 200,
         });
       }
-      if (url.includes('/sys/ldap/listCanLogin')) {
+      if (url.includes('/sys/user-directory/listCanLogin/LDAP')) {
         return new Response(JSON.stringify({ code: 0, data: [] }), { status: 200 });
       }
       return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
@@ -422,6 +571,35 @@ describe('useLocodeAuth', () => {
     await host.unmount();
   });
 
+  it('submits changePassword payloads with checkCode when provided', async () => {
+    const fetchMock = vi.fn(async () => {
+      return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => {
+      await invokeLoginHostAction('changePassword', {
+        username: 'test',
+        password: 'OldPass@123',
+        newPassword: 'NewPass@123',
+        checkCode: 'TPFZ',
+      });
+    });
+
+    const [firstUrl, firstInit] = fetchMock.mock.calls[0] as unknown as [
+      RequestInfo | URL,
+      RequestInit,
+    ];
+    const body = JSON.parse(String(firstInit.body ?? '{}'));
+    expect(String(firstUrl)).toContain('/sys/person/changePassword');
+    expect(body).toMatchObject({
+      username: 'test',
+      password: 'OldPass@123',
+      newPassword: 'NewPass@123',
+      checkCode: 'TPFZ',
+    });
+  });
+
   it('deduplicates concurrent captcha requests', async () => {
     let resolveCaptcha: ((response: Response) => void) | undefined;
     const fetchMock = vi.fn(
@@ -446,6 +624,56 @@ describe('useLocodeAuth', () => {
     await host.unmount();
   });
 
+  it('releases the active captcha after login succeeds', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/sys/auth/captcha')) {
+        return new Response(new Blob(['captcha']), { status: 200 });
+      }
+      if (url.includes('/sys/auth/loginInfo')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: { accessToken: 'token-new', topUnit: 'tenant-1' },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/sys/auth/currentUser')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: { userCode: 'u1', loginName: 'zhang', userName: '张三' },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/sys/auth/login')) {
+        return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const host = await renderAuth(false);
+
+    await expect(host.auth.loadCaptcha()).resolves.toBe('blob:captcha');
+    await act(async () => {
+      await expect(
+        host.auth.login({
+          username: 'zhang',
+          password: 'Locode@123',
+          checkCode: '7k2a',
+          mode: 'password',
+        }),
+      ).resolves.toBe(true);
+    });
+
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:captcha');
+    expect(host.auth.state.status).toBe('authenticated');
+
+    await host.unmount();
+  });
+
   it('clears cached and stale captcha requests after logout', async () => {
     let captchaCallCount = 0;
     let resolveFirstCaptcha: ((response: Response) => void) | undefined;
@@ -458,7 +686,9 @@ describe('useLocodeAuth', () => {
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/sys/auth/logout')) {
-        return Promise.resolve(new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 }));
+        return Promise.resolve(
+          new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 }),
+        );
       }
       if (url.includes('/sys/auth/captcha')) {
         captchaCallCount += 1;
@@ -483,9 +713,12 @@ describe('useLocodeAuth', () => {
     const secondRequest = host.auth.loadCaptcha();
 
     resolveFirstCaptcha?.(new Response(new Blob(['captcha-1'])));
+    await waitForAssertion(() => {
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:captcha-1');
+    });
     resolveSecondCaptcha?.(new Response(new Blob(['captcha-2'])));
 
-    await expect(firstRequest).resolves.toBe('blob:captcha-1');
+    await expect(firstRequest).resolves.toBe('blob:captcha-2');
     await expect(secondRequest).resolves.toBe('blob:captcha-2');
     expect(
       fetchMock.mock.calls.filter((call) => String(call[0]).includes('/sys/auth/captcha')),

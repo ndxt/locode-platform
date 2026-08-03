@@ -1,0 +1,2138 @@
+{
+  "schemaVersion": 1,
+  "generatedBy": "locode-www/scripts/check-dde-operator-manifest.mjs",
+  "sources": {
+    "backendRegisters": [
+      "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/ADataOperationRegister.java",
+      "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java",
+      "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java",
+      "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java",
+      "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/AWorkflowOperationRegister.java"
+    ],
+    "controlTypes": [
+      {
+        "type": "start",
+        "constant": "OPT_TYPE_START",
+        "source": "locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/ConstantValue.java",
+        "executionSource": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/BizOptFlowImpl.java"
+      },
+      {
+        "type": "results",
+        "constant": "OPT_TYPE_RETURN_RESULT",
+        "source": "locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/ConstantValue.java",
+        "executionSource": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/BizOptFlowImpl.java"
+      },
+      {
+        "type": "branch",
+        "constant": "OPT_TYPE_BRANCH",
+        "source": "locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/ConstantValue.java",
+        "executionSource": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/BizOptFlowImpl.java"
+      },
+      {
+        "type": "cycle",
+        "constant": "OPT_TYPE_CYCLE",
+        "source": "locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/ConstantValue.java",
+        "executionSource": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/BizOptFlowImpl.java"
+      },
+      {
+        "type": "jumpCycle",
+        "constant": "OPT_TYPE_JUMP_OUT_CYCLE",
+        "source": "locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/ConstantValue.java",
+        "executionSource": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/BizOptFlowImpl.java"
+      },
+      {
+        "type": "finishCycle",
+        "constant": "OPT_TYPE_FINISH_CYCLE",
+        "source": "locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/ConstantValue.java",
+        "executionSource": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/BizOptFlowImpl.java"
+      },
+      {
+        "type": "callModule",
+        "constant": "OPT_TYPE_CALL_MODULE",
+        "source": "locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/ConstantValue.java",
+        "executionSource": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/BizOptFlowImpl.java"
+      }
+    ],
+    "gatewayContracts": "locode-www/packages/schema/contracts/gateway/nodes",
+    "gatewayContractsIndex": "locode-www/packages/schema/contracts/gateway/nodes/index.ts",
+    "gatewayFixtures": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams",
+    "promptDescriptors": "document/ai-prompt/template/optNodeList.json"
+  },
+  "counts": {
+    "backendConcrete": 82,
+    "controlTypes": 7,
+    "backendRuntime": 89,
+    "gatewayContractFiles": 90,
+    "gatewayContractRecords": 90,
+    "gatewayUniqueTypes": 89,
+    "fixtures": 89,
+    "promptDescriptors": 89
+  },
+  "drift": {
+    "backendMissingPrompt": [],
+    "promptUnknownType": [],
+    "backendMissingGateway": [],
+    "gatewayUnknownType": [],
+    "backendMissingFixture": [],
+    "fixtureUnknownType": [],
+    "duplicateBackendRegistration": [],
+    "inactiveGatewayContractFiles": [],
+    "missingGatewayContractExports": []
+  },
+  "entries": [
+    {
+      "type": "append",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "appendContract",
+          "type": "append",
+          "nodeType": "append",
+          "componentType": "Gateway.Append",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/append.ts"
+        }
+      ],
+      "fixture": {
+        "type": "append",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/append.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "assignment",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "assignmentContract",
+          "type": "assignment",
+          "nodeType": "assignment",
+          "componentType": "Gateway.Assignment",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/assignment.ts"
+        }
+      ],
+      "fixture": {
+        "type": "assignment",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/assignment.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "branch",
+      "role": "control",
+      "backend": {
+        "registered": true,
+        "group": "control",
+        "source": "locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/ConstantValue.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "branchContract",
+          "type": "branch",
+          "nodeType": "branch",
+          "componentType": "Gateway.Branch",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/branch.ts"
+        }
+      ],
+      "fixture": {
+        "type": "branch",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/branch.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "callModule",
+      "role": "control",
+      "backend": {
+        "registered": true,
+        "group": "control",
+        "source": "locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/ConstantValue.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "callModuleContract",
+          "type": "callModule",
+          "nodeType": "call-module",
+          "componentType": "Gateway.CallModule",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/call-module.ts"
+        }
+      ],
+      "fixture": {
+        "type": "callModule",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/callModule.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "chartImage",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "chartImageContract",
+          "type": "chartImage",
+          "nodeType": "chart-image",
+          "componentType": "Gateway.ChartImage",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/chart-image.ts"
+        }
+      ],
+      "fixture": {
+        "type": "chartImage",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/chartImage.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "check",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "checkContract",
+          "type": "check",
+          "nodeType": "check",
+          "componentType": "Gateway.Check",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/check.ts"
+        }
+      ],
+      "fixture": {
+        "type": "check",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/check.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "commit",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "data",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/ADataOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "commitContract",
+          "type": "commit",
+          "nodeType": "commit",
+          "componentType": "Gateway.Commit",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/commit.ts"
+        }
+      ],
+      "fixture": {
+        "type": "commit",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/commit.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "compare",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "compareContract",
+          "type": "compare",
+          "nodeType": "compare",
+          "componentType": "Gateway.Compare",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/compare.ts"
+        }
+      ],
+      "fixture": {
+        "type": "compare",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/compare.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "createFlow",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "workflow",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/AWorkflowOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "createFlowContract",
+          "type": "createFlow",
+          "nodeType": "create-flow",
+          "componentType": "Gateway.CreateFlow",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/create-flow.ts"
+        }
+      ],
+      "fixture": {
+        "type": "createFlow",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/createFlow.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "crossTable",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "crossTableContract",
+          "type": "crossTable",
+          "nodeType": "cross-table",
+          "componentType": "Gateway.CrossTable",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/cross-table.ts"
+        }
+      ],
+      "fixture": {
+        "type": "crossTable",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/crossTable.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "csvRead",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "csvReadContract",
+          "type": "csvRead",
+          "nodeType": "csv-read",
+          "componentType": "Gateway.CsvRead",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/csv-read.ts"
+        }
+      ],
+      "fixture": {
+        "type": "csvRead",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/csvRead.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "csvWrite",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "csvWriteContract",
+          "type": "csvWrite",
+          "nodeType": "csv-write",
+          "componentType": "Gateway.CsvWrite",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/csv-write.ts"
+        }
+      ],
+      "fixture": {
+        "type": "csvWrite",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/csvWrite.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "cycle",
+      "role": "control",
+      "backend": {
+        "registered": true,
+        "group": "control",
+        "source": "locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/ConstantValue.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "loopStartContract",
+          "type": "cycle",
+          "nodeType": "loop-start",
+          "componentType": "Gateway.LoopStart",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/loop-start.ts"
+        }
+      ],
+      "fixture": {
+        "type": "cycle",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/cycle.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "decipher",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "decipherContract",
+          "type": "decipher",
+          "nodeType": "decipher",
+          "componentType": "Gateway.Decipher",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/decipher.ts"
+        }
+      ],
+      "fixture": {
+        "type": "decipher",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/decipher.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "defineData",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "defineDataContract",
+          "type": "defineData",
+          "nodeType": "define-data",
+          "componentType": "Gateway.DefineData",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/define-data.ts"
+        }
+      ],
+      "fixture": {
+        "type": "defineData",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/defineData.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "desensitize",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "desensitizeContract",
+          "type": "desensitize",
+          "nodeType": "desensitize",
+          "componentType": "Gateway.Desensitize",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/desensitize.ts"
+        }
+      ],
+      "fixture": {
+        "type": "desensitize",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/desensitize.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "dictionary",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "system",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "dictionaryContract",
+          "type": "dictionary",
+          "nodeType": "dictionary",
+          "componentType": "Gateway.Dictionary",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/dictionary.ts"
+        }
+      ],
+      "fixture": {
+        "type": "dictionary",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/dictionary.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "encrypt",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "encryptContract",
+          "type": "encrypt",
+          "nodeType": "encrypt",
+          "componentType": "Gateway.Encrypt",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/encrypt.ts"
+        }
+      ],
+      "fixture": {
+        "type": "encrypt",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/encrypt.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "esQuery",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "data",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/ADataOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "esQueryContract",
+          "type": "esQuery",
+          "nodeType": "es-query",
+          "componentType": "Gateway.EsQuery",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/es-query.ts"
+        }
+      ],
+      "fixture": {
+        "type": "esQuery",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/esQuery.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "esWrite",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "data",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/ADataOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "esWriteContract",
+          "type": "esWrite",
+          "nodeType": "es-write",
+          "componentType": "Gateway.EsWrite",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/es-write.ts"
+        }
+      ],
+      "fixture": {
+        "type": "esWrite",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/esWrite.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "excelIn",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "excelInContract",
+          "type": "excelIn",
+          "nodeType": "excel-in",
+          "componentType": "Gateway.ExcelIn",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/excel-in.ts"
+        }
+      ],
+      "fixture": {
+        "type": "excelIn",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/excelIn.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "excelOut",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "excelOutContract",
+          "type": "excelOut",
+          "nodeType": "excel-out",
+          "componentType": "Gateway.ExcelOut",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/excel-out.ts"
+        }
+      ],
+      "fixture": {
+        "type": "excelOut",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/excelOut.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "fileAuth",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "fileAuthContract",
+          "type": "fileAuth",
+          "nodeType": "file-auth",
+          "componentType": "Gateway.FileAuth",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/file-auth.ts"
+        }
+      ],
+      "fixture": {
+        "type": "fileAuth",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/fileAuth.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "fileCheck",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "fileCheckContract",
+          "type": "fileCheck",
+          "nodeType": "file-check",
+          "componentType": "Gateway.FileCheck",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/file-check.ts"
+        }
+      ],
+      "fixture": {
+        "type": "fileCheck",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/fileCheck.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "fileDelete",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "fileDeleteContract",
+          "type": "fileDelete",
+          "nodeType": "file-delete",
+          "componentType": "Gateway.FileDelete",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/file-delete.ts"
+        }
+      ],
+      "fixture": {
+        "type": "fileDelete",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/fileDelete.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "fileLoad",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "fileLoadContract",
+          "type": "fileLoad",
+          "nodeType": "file-load",
+          "componentType": "Gateway.FileLoad",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/file-load.ts"
+        }
+      ],
+      "fixture": {
+        "type": "fileLoad",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/fileLoad.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "fileMerge",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "fileMergeContract",
+          "type": "fileMerge",
+          "nodeType": "file-merge",
+          "componentType": "Gateway.FileMerge",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/file-merge.ts"
+        }
+      ],
+      "fixture": {
+        "type": "fileMerge",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/fileMerge.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "fileSave",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "fileSaveContract",
+          "type": "fileSave",
+          "nodeType": "file-save",
+          "componentType": "Gateway.FileSave",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/file-save.ts"
+        }
+      ],
+      "fixture": {
+        "type": "fileSave",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/fileSave.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "filter",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "filterContract",
+          "type": "filter",
+          "nodeType": "filter",
+          "componentType": "Gateway.Filter",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/filter.ts"
+        }
+      ],
+      "fixture": {
+        "type": "filter",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/filter.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "finishCycle",
+      "role": "control",
+      "backend": {
+        "registered": true,
+        "group": "control",
+        "source": "locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/ConstantValue.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "loopEndContract",
+          "type": "finishCycle",
+          "nodeType": "finish-cycle",
+          "componentType": "Gateway.LoopEnd",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/loop-end.ts"
+        }
+      ],
+      "fixture": {
+        "type": "finishCycle",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/finishCycle.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "flowDispatch",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "workflow",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/AWorkflowOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "flowDispatchContract",
+          "type": "flowDispatch",
+          "nodeType": "flow-dispatch",
+          "componentType": "Gateway.FlowDispatch",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/flow-dispatch.ts"
+        }
+      ],
+      "fixture": {
+        "type": "flowDispatch",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/flowDispatch.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "flowQuery",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "workflow",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/AWorkflowOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "flowQueryContract",
+          "type": "flowQuery",
+          "nodeType": "flow-query",
+          "componentType": "Gateway.FlowQuery",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/flow-query.ts"
+        }
+      ],
+      "fixture": {
+        "type": "flowQuery",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/flowQuery.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "flowRuntime",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "workflow",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/AWorkflowOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "flowRuntimeContract",
+          "type": "flowRuntime",
+          "nodeType": "flow-runtime",
+          "componentType": "Gateway.FlowRuntime",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/flow-runtime.ts"
+        }
+      ],
+      "fixture": {
+        "type": "flowRuntime",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/flowRuntime.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "flowScript",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "workflow",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/AWorkflowOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "flowScriptContract",
+          "type": "flowScript",
+          "nodeType": "flow-script",
+          "componentType": "Gateway.FlowScript",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/flow-script.ts"
+        }
+      ],
+      "fixture": {
+        "type": "flowScript",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/flowScript.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "flowStats",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "workflow",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/AWorkflowOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "flowStatsContract",
+          "type": "flowStats",
+          "nodeType": "flow-stats",
+          "componentType": "Gateway.FlowStats",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/flow-stats.ts"
+        }
+      ],
+      "fixture": {
+        "type": "flowStats",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/flowStats.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "flowStatus",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "workflow",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/AWorkflowOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "flowStatusContract",
+          "type": "flowStatus",
+          "nodeType": "flow-status",
+          "componentType": "Gateway.FlowStatus",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/flow-status.ts"
+        }
+      ],
+      "fixture": {
+        "type": "flowStatus",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/flowStatus.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "ftpDownload",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "ftpDownloadContract",
+          "type": "ftpDownload",
+          "nodeType": "ftp-download",
+          "componentType": "Gateway.FtpDownload",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/ftp-download.ts"
+        }
+      ],
+      "fixture": {
+        "type": "ftpDownload",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/ftpDownload.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "ftpUpload",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "ftpUploadContract",
+          "type": "ftpUpload",
+          "nodeType": "ftp-upload",
+          "componentType": "Gateway.FtpUpload",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/ftp-upload.ts"
+        }
+      ],
+      "fixture": {
+        "type": "ftpUpload",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/ftpUpload.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "htmlParse",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "htmlParseContract",
+          "type": "htmlParse",
+          "nodeType": "htmlParse",
+          "componentType": "Gateway.HtmlParse",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/html-parse.ts"
+        }
+      ],
+      "fixture": {
+        "type": "htmlParse",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/htmlParse.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "http",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "data",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/ADataOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "httpContract",
+          "type": "http",
+          "nodeType": "http",
+          "componentType": "Gateway.Http",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/http.ts"
+        }
+      ],
+      "fixture": {
+        "type": "http",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/http.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "interLine",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "interLineContract",
+          "type": "interLine",
+          "nodeType": "inter-line",
+          "componentType": "Gateway.InterLine",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/inter-line.ts"
+        }
+      ],
+      "fixture": {
+        "type": "interLine",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/interLine.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "intersect",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "intersectContract",
+          "type": "intersect",
+          "nodeType": "intersect",
+          "componentType": "Gateway.Intersect",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/intersect.ts"
+        }
+      ],
+      "fixture": {
+        "type": "intersect",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/intersect.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "join",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "joinContract",
+          "type": "join",
+          "nodeType": "join",
+          "componentType": "Gateway.Join",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/join.ts"
+        }
+      ],
+      "fixture": {
+        "type": "join",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/join.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "jumpCycle",
+      "role": "control",
+      "backend": {
+        "registered": true,
+        "group": "control",
+        "source": "locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/ConstantValue.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "loopBreakContract",
+          "type": "jumpCycle",
+          "nodeType": "jump-cycle",
+          "componentType": "Gateway.LoopBreak",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/loop-break.ts"
+        },
+        {
+          "exportName": "loopContinueContract",
+          "type": "jumpCycle",
+          "nodeType": "jump-cycle",
+          "componentType": "Gateway.LoopContinue",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/loop-continue.ts"
+        }
+      ],
+      "fixture": {
+        "type": "jumpCycle",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/jumpCycle.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "logQuery",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "system",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "logQueryContract",
+          "type": "logQuery",
+          "nodeType": "log-query",
+          "componentType": "Gateway.LogQuery",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/log-query.ts"
+        }
+      ],
+      "fixture": {
+        "type": "logQuery",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/logQuery.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "logWrite",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "system",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "logWriteContract",
+          "type": "logWrite",
+          "nodeType": "log-write",
+          "componentType": "Gateway.LogWrite",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/log-write.ts"
+        }
+      ],
+      "fixture": {
+        "type": "logWrite",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/logWrite.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "map",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "mapContract",
+          "type": "map",
+          "nodeType": "map",
+          "componentType": "Gateway.Map",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/map.ts"
+        }
+      ],
+      "fixture": {
+        "type": "map",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/map.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "markShade",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "markShadeContract",
+          "type": "markShade",
+          "nodeType": "mark-shade",
+          "componentType": "Gateway.MarkShade",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/mark-shade.ts"
+        }
+      ],
+      "fixture": {
+        "type": "markShade",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/markShade.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "minus",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "minusContract",
+          "type": "minus",
+          "nodeType": "minus",
+          "componentType": "Gateway.Minus",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/minus.ts"
+        }
+      ],
+      "fixture": {
+        "type": "minus",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/minus.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "notice",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "system",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "noticeContract",
+          "type": "notice",
+          "nodeType": "notice",
+          "componentType": "Gateway.Notice",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/notice.ts"
+        }
+      ],
+      "fixture": {
+        "type": "notice",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/notice.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "objRead",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "objReadContract",
+          "type": "objRead",
+          "nodeType": "obj-read",
+          "componentType": "Gateway.ObjRead",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/obj-read.ts"
+        }
+      ],
+      "fixture": {
+        "type": "objRead",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/objRead.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "objWrite",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "objWriteContract",
+          "type": "objWrite",
+          "nodeType": "obj-write",
+          "componentType": "Gateway.ObjWrite",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/obj-write.ts"
+        }
+      ],
+      "fixture": {
+        "type": "objWrite",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/objWrite.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "qrCode",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "qrCodeContract",
+          "type": "qrCode",
+          "nodeType": "qr-code",
+          "componentType": "Gateway.QrCode",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/qr-code.ts"
+        }
+      ],
+      "fixture": {
+        "type": "qrCode",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/qrCode.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "query",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "data",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/ADataOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "queryContract",
+          "type": "query",
+          "nodeType": "query",
+          "componentType": "Gateway.Query",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/query.ts"
+        }
+      ],
+      "fixture": {
+        "type": "query",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/query.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "redisRead",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "data",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/ADataOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "redisReadContract",
+          "type": "redisRead",
+          "nodeType": "redis-read",
+          "componentType": "Gateway.RedisRead",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/redis-read.ts"
+        }
+      ],
+      "fixture": {
+        "type": "redisRead",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/redisRead.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "redisWrite",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "data",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/ADataOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "redisWriteContract",
+          "type": "redisWrite",
+          "nodeType": "redis-write",
+          "componentType": "Gateway.RedisWrite",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/redis-write.ts"
+        }
+      ],
+      "fixture": {
+        "type": "redisWrite",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/redisWrite.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "report",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "reportContract",
+          "type": "report",
+          "nodeType": "report",
+          "componentType": "Gateway.Report",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/report.ts"
+        }
+      ],
+      "fixture": {
+        "type": "report",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/report.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "results",
+      "role": "control",
+      "backend": {
+        "registered": true,
+        "group": "control",
+        "source": "locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/ConstantValue.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "endContract",
+          "type": "results",
+          "nodeType": "end",
+          "componentType": "Gateway.End",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/end.ts"
+        }
+      ],
+      "fixture": {
+        "type": "results",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/results.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "script",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "scriptContract",
+          "type": "script",
+          "nodeType": "script",
+          "componentType": "Gateway.Script",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/script.ts"
+        }
+      ],
+      "fixture": {
+        "type": "script",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/script.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "serialNumber",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "system",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "serialNumberContract",
+          "type": "serialNumber",
+          "nodeType": "serial-number",
+          "componentType": "Gateway.SerialNumber",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/serial-number.ts"
+        }
+      ],
+      "fixture": {
+        "type": "serialNumber",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/serialNumber.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "sessionData",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "system",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "sessionDataContract",
+          "type": "sessionData",
+          "nodeType": "session-data",
+          "componentType": "Gateway.SessionData",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/session-data.ts"
+        }
+      ],
+      "fixture": {
+        "type": "sessionData",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sessionData.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "signature",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "signatureContract",
+          "type": "signature",
+          "nodeType": "signature",
+          "componentType": "Gateway.Signature",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/signature.ts"
+        }
+      ],
+      "fixture": {
+        "type": "signature",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/signature.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "sort",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "sortContract",
+          "type": "sort",
+          "nodeType": "sort",
+          "componentType": "Gateway.Sort",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/sort.ts"
+        }
+      ],
+      "fixture": {
+        "type": "sort",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sort.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "sortAsTree",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "sortAsTreeContract",
+          "type": "sortAsTree",
+          "nodeType": "sort-as-tree",
+          "componentType": "Gateway.SortAsTree",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/sort-as-tree.ts"
+        }
+      ],
+      "fixture": {
+        "type": "sortAsTree",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sortAsTree.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "sqliteIn",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "sqliteInContract",
+          "type": "sqliteIn",
+          "nodeType": "sqlite-in",
+          "componentType": "Gateway.SqliteIn",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/sqlite-in.ts"
+        }
+      ],
+      "fixture": {
+        "type": "sqliteIn",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sqliteIn.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "sqliteOut",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "sqliteOutContract",
+          "type": "sqliteOut",
+          "nodeType": "sqlite-out",
+          "componentType": "Gateway.SqliteOut",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/sqlite-out.ts"
+        }
+      ],
+      "fixture": {
+        "type": "sqliteOut",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sqliteOut.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "sqlQuery",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "data",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/ADataOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "sqlQueryContract",
+          "type": "sqlQuery",
+          "nodeType": "sql-query",
+          "componentType": "Gateway.SqlQuery",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/sql-query.ts"
+        }
+      ],
+      "fixture": {
+        "type": "sqlQuery",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sqlQuery.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "sqlRun",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "data",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/ADataOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "sqlRunContract",
+          "type": "sqlRun",
+          "nodeType": "sql-run",
+          "componentType": "Gateway.SqlRun",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/sql-run.ts"
+        }
+      ],
+      "fixture": {
+        "type": "sqlRun",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sqlRun.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "sqlWrite",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "data",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/ADataOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "sqlWriteContract",
+          "type": "sqlWrite",
+          "nodeType": "sql-write",
+          "componentType": "Gateway.SqlWrite",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/sql-write.ts"
+        }
+      ],
+      "fixture": {
+        "type": "sqlWrite",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sqlWrite.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "start",
+      "role": "control",
+      "backend": {
+        "registered": true,
+        "group": "control",
+        "source": "locode-platform-adaptor/src/main/java/net/locode/platform/dde/utils/ConstantValue.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "startContract",
+          "type": "start",
+          "nodeType": "start",
+          "componentType": "Gateway.Start",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/start.ts"
+        }
+      ],
+      "fixture": {
+        "type": "start",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/start.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "stat",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "statContract",
+          "type": "stat",
+          "nodeType": "stat",
+          "componentType": "Gateway.Stat",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/stat.ts"
+        }
+      ],
+      "fixture": {
+        "type": "stat",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/stat.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "submitFlow",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "workflow",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/AWorkflowOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "submitFlowContract",
+          "type": "submitFlow",
+          "nodeType": "submit-flow",
+          "componentType": "Gateway.SubmitFlow",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/submit-flow.ts"
+        }
+      ],
+      "fixture": {
+        "type": "submitFlow",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/submitFlow.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "taskList",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "workflow",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/AWorkflowOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "taskListContract",
+          "type": "taskList",
+          "nodeType": "task-list",
+          "componentType": "Gateway.TaskList",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/task-list.ts"
+        }
+      ],
+      "fixture": {
+        "type": "taskList",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/taskList.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "taskManager",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "workflow",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/AWorkflowOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "taskManagerContract",
+          "type": "taskManager",
+          "nodeType": "task-manager",
+          "componentType": "Gateway.TaskManager",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/task-manager.ts"
+        }
+      ],
+      "fixture": {
+        "type": "taskManager",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/taskManager.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "toPdf",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "toPdfContract",
+          "type": "toPdf",
+          "nodeType": "to-pdf",
+          "componentType": "Gateway.ToPdf",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/to-pdf.ts"
+        }
+      ],
+      "fixture": {
+        "type": "toPdf",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/toPdf.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "toTree",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "toTreeContract",
+          "type": "toTree",
+          "nodeType": "to-tree",
+          "componentType": "Gateway.ToTree",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/to-tree.ts"
+        }
+      ],
+      "fixture": {
+        "type": "toTree",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/toTree.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "union",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "unionContract",
+          "type": "union",
+          "nodeType": "union",
+          "componentType": "Gateway.Union",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/union.ts"
+        }
+      ],
+      "fixture": {
+        "type": "union",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/union.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "unitFilter",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "system",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "unitFilterContract",
+          "type": "unitFilter",
+          "nodeType": "unit-filter",
+          "componentType": "Gateway.UnitFilter",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/unit-filter.ts"
+        }
+      ],
+      "fixture": {
+        "type": "unitFilter",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/unitFilter.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "unitManager",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "system",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "unitManagerContract",
+          "type": "unitManager",
+          "nodeType": "unit-manager",
+          "componentType": "Gateway.UnitManager",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/unit-manager.ts"
+        }
+      ],
+      "fixture": {
+        "type": "unitManager",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/unitManager.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "update",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "data",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/ADataOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "updateContract",
+          "type": "update",
+          "nodeType": "update",
+          "componentType": "Gateway.Update",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/update.ts"
+        }
+      ],
+      "fixture": {
+        "type": "update",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/update.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "userFilter",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "system",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "userFilterContract",
+          "type": "userFilter",
+          "nodeType": "user-filter",
+          "componentType": "Gateway.UserFilter",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/user-filter.ts"
+        }
+      ],
+      "fixture": {
+        "type": "userFilter",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/userFilter.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "userManager",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "system",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "userManagerContract",
+          "type": "userManager",
+          "nodeType": "user-manager",
+          "componentType": "Gateway.UserManager",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/user-manager.ts"
+        }
+      ],
+      "fixture": {
+        "type": "userManager",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/userManager.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "userRoleM",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "system",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "userRoleMContract",
+          "type": "userRoleM",
+          "nodeType": "user-role-m",
+          "componentType": "Gateway.UserRoleM",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/user-role-m.ts"
+        }
+      ],
+      "fixture": {
+        "type": "userRoleM",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/userRoleM.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "userRoleQ",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "system",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "userRoleQContract",
+          "type": "userRoleQ",
+          "nodeType": "user-role-q",
+          "componentType": "Gateway.UserRoleQ",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/user-role-q.ts"
+        }
+      ],
+      "fixture": {
+        "type": "userRoleQ",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/userRoleQ.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "userUnitM",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "system",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "userUnitMContract",
+          "type": "userUnitM",
+          "nodeType": "user-unit-m",
+          "componentType": "Gateway.UserUnitM",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/user-unit-m.ts"
+        }
+      ],
+      "fixture": {
+        "type": "userUnitM",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/userUnitM.json"
+      },
+      "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "userUnitQ",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "system",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "userUnitQContract",
+          "type": "userUnitQ",
+          "nodeType": "user-unit-q",
+          "componentType": "Gateway.UserUnitQ",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/user-unit-q.ts"
+        }
+      ],
+      "fixture": {
+        "type": "userUnitQ",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/userUnitQ.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "viewFlow",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "workflow",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/AWorkflowOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "flowViewContract",
+          "type": "viewFlow",
+          "nodeType": "view-flow",
+          "componentType": "Gateway.FlowView",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/flow-view.ts"
+        }
+      ],
+      "fixture": {
+        "type": "viewFlow",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/viewFlow.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "workCalendar",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "system",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "workCalendarContract",
+          "type": "workCalendar",
+          "nodeType": "work-calendar",
+          "componentType": "Gateway.WorkCalendar",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/work-calendar.ts"
+        }
+      ],
+      "fixture": {
+        "type": "workCalendar",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/workCalendar.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "zip",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "file",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "zipContract",
+          "type": "zip",
+          "nodeType": "zip",
+          "componentType": "Gateway.Zip",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/zip.ts"
+        }
+      ],
+      "fixture": {
+        "type": "zip",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/zip.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    }
+  ]
+}

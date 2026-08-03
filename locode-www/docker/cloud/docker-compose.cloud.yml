@@ -1,20 +1,11 @@
 services:
-  web:
-    image: shenbi-cloud-web:${SHENBI_CLOUD_VERSION}
-    depends_on:
-      agent-api:
-        condition: service_started
+  cloud:
+    image: ${SHENBI_CLOUD_IMAGE:-shenbi-cloud:${SHENBI_CLOUD_VERSION}}
     ports:
       - '${SHENBI_HTTP_PORT:-8080}:80'
     environment:
-      AGENT_API_ORIGIN: http://agent-api:3100
-      LOCODE_BACKEND_ORIGIN: ${LOCODE_BACKEND_ORIGIN:-https://cloud.centit.com}
-    restart: unless-stopped
-
-  agent-api:
-    image: shenbi-cloud-agent:${SHENBI_CLOUD_VERSION}
-    environment:
       WEB_API_PORT: '3100'
+      LOCODE_BACKEND_ORIGIN: ${LOCODE_BACKEND_ORIGIN:-https://cloud.centit.com}
       AI_PROVIDER: ${AI_PROVIDER:-}
       CENTIT_BASE_URL: ${CENTIT_BASE_URL:-}
       CENTIT_API_KEY: ${CENTIT_API_KEY:-}
@@ -58,7 +49,7 @@ services:
       test:
         [
           'CMD-SHELL',
-          'node -e "fetch(''http://127.0.0.1:3100/api/agent/health'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"',
+          'node -e "fetch(''http://127.0.0.1/locode2/agents/health'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"',
         ]
       interval: 30s
       timeout: 5s

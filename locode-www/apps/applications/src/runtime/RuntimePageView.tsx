@@ -19,7 +19,10 @@ import {
   noMotionTheme,
   notification,
 } from './runtime-component-registry';
+import { FileUploadRuntimeContext } from './file-upload-context';
 import { createApplicationRuntimeRouterAdapter } from './runtime-router';
+import { AgentRuntimeContext } from './agent/agent-runtime-context';
+import { SystemPickerRuntimeProvider } from '../../../locode-shell/src/locode/system-pickers';
 
 type RuntimeModalType = 'confirm' | 'info' | 'success' | 'warning' | 'error';
 
@@ -42,9 +45,13 @@ interface RuntimeConfirmConfig {
 export interface RuntimePageViewProps {
   schema: PageSchema;
   fetcher: typeof fetch;
+  agentRuntimeFetcher?: typeof fetch | undefined;
+  agentRuntimeBasePath?: string | undefined;
   gatewayExecutor: GatewayExecutor;
   gatewayDownloader?: GatewayDownloader | undefined;
   applicationId?: string | undefined;
+  topUnit?: string | undefined;
+  fileApiPrefix?: string | undefined;
   fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
   params?: Record<string, unknown> | undefined;
   surface?: PageSurface | undefined;
@@ -80,12 +87,18 @@ export function createRuntimeConfirmAdapter(
   };
 }
 
+const defaultAgentRuntimeFetcher: typeof fetch = (...args) => globalThis.fetch(...args);
+
 function RuntimePageViewContent({
   schema,
   fetcher,
+  agentRuntimeFetcher,
+  agentRuntimeBasePath,
   gatewayExecutor,
   gatewayDownloader,
   applicationId,
+  topUnit,
+  fileApiPrefix,
   fileLoader,
   params,
   surface,
@@ -153,25 +166,45 @@ function RuntimePageViewContent({
     [schema, resolver],
   );
   const runtimeSurface = resolvePageSchemaSurface(schema, surface);
+  const agentRuntimeContextValue = useMemo(
+    () => ({
+      fetcher: agentRuntimeFetcher ?? defaultAgentRuntimeFetcher,
+      ...(agentRuntimeBasePath ? { basePath: agentRuntimeBasePath } : {}),
+      ...(applicationId ? { applicationId } : {}),
+    }),
+    [agentRuntimeBasePath, agentRuntimeFetcher, applicationId],
+  );
 
   const pageElement = (
-    <ShenbiPage
-      schema={schema}
-      resolver={resolver}
-      runtime={runtime}
-      compiledBody={compiledBody}
-      compiledDialogs={compiledDialogs as any}
-      fileLoader={fileLoader}
-      gatewayExecutor={gatewayExecutor}
-      {...(gatewayDownloader ? { gatewayDownloader } : {})}
-      message={messageApi}
-      notification={notificationApi}
-      router={router}
-      {...(confirm ? { confirm } : {})}
-      onRootReady={setPageRoot}
-      mode="runtime"
-      nestedModuleRegistry={nestedModuleRegistryRef.current}
-    />
+    <AgentRuntimeContext.Provider value={agentRuntimeContextValue}>
+      <SystemPickerRuntimeProvider fetcher={fetcher} topUnit={topUnit}>
+        <FileUploadRuntimeContext.Provider
+          value={{
+            ...(fileApiPrefix ? { apiPrefix: fileApiPrefix } : {}),
+            ...(applicationId ? { applicationId } : {}),
+            ...(topUnit ? { topUnit } : {}),
+          }}
+        >
+          <ShenbiPage
+            schema={schema}
+            resolver={resolver}
+            runtime={runtime}
+            compiledBody={compiledBody}
+            compiledDialogs={compiledDialogs as any}
+            fileLoader={fileLoader}
+            gatewayExecutor={gatewayExecutor}
+            {...(gatewayDownloader ? { gatewayDownloader } : {})}
+            message={messageApi}
+            notification={notificationApi}
+            router={router}
+            {...(confirm ? { confirm } : {})}
+            onRootReady={setPageRoot}
+            mode="runtime"
+            nestedModuleRegistry={nestedModuleRegistryRef.current}
+          />
+        </FileUploadRuntimeContext.Provider>
+      </SystemPickerRuntimeProvider>
+    </AgentRuntimeContext.Provider>
   );
 
   return (

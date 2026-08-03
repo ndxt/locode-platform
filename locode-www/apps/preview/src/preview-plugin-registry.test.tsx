@@ -238,6 +238,7 @@ describe('preview-plugin-registry', () => {
       'local.claude-code-agent.locode',
       'shenbi.plugin.ai-usage',
       'shenbi.plugin.page-canvas',
+      'shenbi.plugin.react-page',
       'shenbi.plugin.files',
       'shenbi.plugin.files.commands',
       'shenbi.plugin.gitlab-sync',
@@ -260,6 +261,7 @@ describe('preview-plugin-registry', () => {
       'local.claude-code-agent.locode',
       'shenbi.plugin.ai-usage',
       'shenbi.plugin.page-canvas',
+      'shenbi.plugin.react-page',
       'shenbi.plugin.files',
       'shenbi.plugin.files.commands',
       'shenbi.plugin.gitlab-sync',
@@ -323,6 +325,7 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.shadow-docs-viewer',
       'shenbi.plugin.database-er',
       'shenbi.plugin.page-canvas',
+      'shenbi.plugin.react-page',
     ]);
   });
 

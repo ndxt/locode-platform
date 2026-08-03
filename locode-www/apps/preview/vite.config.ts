@@ -2,13 +2,15 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createLocodeApiProxy } from '../locode-proxy.config';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
 
 const DEFAULT_PREVIEW_PORT = 5173;
-const DEFAULT_APPLICATIONS_PORT = 8888;
+const DEFAULT_APPLICATIONS_PORT = 8890;
 
 function resolvePort(value: string | undefined, fallback: number): number {
   const parsed = Number(value);
@@ -26,8 +28,18 @@ const applicationsPort = resolvePort(
 const applicationsOrigin =
   process.env.VITE_APPLICATIONS_ORIGIN || `http://localhost:${applicationsPort}`;
 
+function normalizePublicBase(value: string | undefined, fallback: string): string {
+  const trimmed = value?.trim() || fallback;
+  const normalized =
+    trimmed.startsWith('/') || /^[a-z][a-z\d+\-.]*:\/\//i.test(trimmed) ? trimmed : `/${trimmed}`;
+  return normalized.endsWith('/') ? normalized : `${normalized}/`;
+}
+
 export default defineConfig(({ command, mode }) => ({
-  base: command === 'build' ? '/locode/shenbi/' : '/',
+  base:
+    command === 'build'
+      ? normalizePublicBase(process.env.VITE_PREVIEW_PUBLIC_BASE, '/locode2/')
+      : '/',
   define: {
     'import.meta.env.VITE_APPLICATIONS_ORIGIN': JSON.stringify(applicationsOrigin),
     global: 'globalThis',
@@ -68,6 +80,12 @@ export default defineConfig(({ command, mode }) => ({
             // 其他错误保持默认行为（打日志）。
           });
         },
+      },
+      '/locode2/agents': {
+        target: 'http://127.0.0.1:3100',
+        changeOrigin: true,
+        ws: true,
+        rewrite: (proxyPath) => proxyPath.replace(/^\/locode2\/agents/, '/api/agent'),
       },
       '/apis/locode': createLocodeApiProxy({
         appName: 'preview',
@@ -119,6 +137,10 @@ export default defineConfig(({ command, mode }) => ({
         __dirname,
         '../../packages/editor-plugins/app-settings/src/index.ts',
       ),
+      '@shenbi/editor-plugin-documents': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/documents/src/index.ts',
+      ),
       '@shenbi/editor-plugin-workflow': path.resolve(
         __dirname,
         '../../packages/editor-plugins/workflow/src/index.ts',
@@ -146,6 +168,14 @@ export default defineConfig(({ command, mode }) => ({
       '@shenbi/expression-tools': path.resolve(
         __dirname,
         '../../packages/expression-tools/src/index.ts',
+      ),
+      '@shenbi/figma-importer/fixtures': path.resolve(
+        __dirname,
+        '../../packages/figma-importer/src/fixtures/index.ts',
+      ),
+      '@shenbi/figma-importer': path.resolve(
+        __dirname,
+        '../../packages/figma-importer/src/index.ts',
       ),
       '@shenbi/formula-tools': path.resolve(__dirname, '../../packages/formula-tools/src/index.ts'),
       '@shenbi/monaco-tools': path.resolve(__dirname, '../../packages/monaco-tools/src/index.ts'),
@@ -176,6 +206,10 @@ export default defineConfig(({ command, mode }) => ({
       '@shenbi/editor-ui/context-schema-editor': path.resolve(
         __dirname,
         '../../packages/editor-ui/src/context-schema-editor.tsx',
+      ),
+      '@shenbi/editor-ui/canvas-preview': path.resolve(
+        __dirname,
+        '../../packages/editor-ui/src/canvas-preview.ts',
       ),
       '@shenbi/editor-ui': path.resolve(__dirname, '../../packages/editor-ui/src/index.ts'),
       '@shenbi/editor-plugin-gateway': path.resolve(
@@ -222,6 +256,14 @@ export default defineConfig(({ command, mode }) => ({
         __dirname,
         '../../vendor/claude-lib/packages/web/src/index.ts',
       ),
+      '@locode2/skills': path.resolve(
+        __dirname,
+        '../../packages/locode-skills/src/browser.mjs',
+      ),
+      '@local/claude-code-agent-locode-mcp/browser': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-mcp/src/browser.ts',
+      ),
       '@local/claude-code-agent-locode-mcp/runtime-tools': path.resolve(
         __dirname,
         '../../vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts',
@@ -234,6 +276,13 @@ export default defineConfig(({ command, mode }) => ({
         __dirname,
         '../../vendor/claude-lib/packages/locode-bridge/src/index.ts',
       ),
+      '@shenbi/editor-plugin-agent': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/agent/src/index.ts',
+      ),
+      '@shenbi/agent-runtime': path.resolve(__dirname, '../../packages/agent-runtime/src/index.ts'),
+      '@shenbi/agent-pi': path.resolve(__dirname, '../../packages/agent-pi/src/index.ts'),
+      tslib: require.resolve('tslib/tslib.es6.mjs'),
     },
   },
   build: {

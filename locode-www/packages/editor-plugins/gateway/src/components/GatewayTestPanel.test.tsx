@@ -156,4 +156,113 @@ describe('GatewayTestPanel', () => {
       formData: { name: 'demo' },
     });
   });
+
+  it('启动单步调试会话时会传递请求参数和目标断点', async () => {
+    const startDebugSession = vi.fn().mockResolvedValue({
+      sessionId: 'debug-1',
+      status: 'paused',
+    });
+    const hostAdapter: GatewayHostAdapter = {
+      fileId: 'api-post',
+      fileName: 'Post API',
+      loadDocument: vi.fn(),
+      saveDocument: vi.fn(),
+      startDebugSession,
+      notifyError: vi.fn(),
+    };
+    useExecutionStore.setState({
+      debugDraft: {
+        ...DEFAULT_GATEWAY_DEBUG_DRAFT,
+        query: '{"pageNo":1}',
+        urlParams: '{"tenantId":"t1"}',
+        body: '{"name":"demo"}',
+        headers: '{"x-token":"abc"}',
+        cookies: '{"sid":"cookie-1"}',
+      },
+      runTargetNodeId: 'data2',
+    });
+
+    render(
+      <GatewayTestPanel
+        document={createDocument() as any}
+        fileId="api-post"
+        hostAdapter={hostAdapter}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '单步' }));
+
+    await waitFor(() => expect(startDebugSession).toHaveBeenCalledTimes(1));
+    const [request, options] = startDebugSession.mock.calls[0]!;
+    expect(request).toMatchObject({
+      method: 'POST',
+      path: '/orders',
+      query: { pageNo: '1' },
+      params: { tenantId: 't1' },
+      body: { name: 'demo' },
+      headers: { 'x-token': 'abc' },
+    });
+    expect(options).toMatchObject({
+      mode: 'debug',
+      method: 'POST',
+      query: { pageNo: '1' },
+      params: { tenantId: 't1' },
+      headers: { 'x-token': 'abc' },
+      cookies: { sid: 'cookie-1' },
+      bodyMode: 'json',
+      runTargetNodeId: 'data2',
+      breakpoints: ['data2'],
+    });
+  });
+
+  it('调试会话按钮会发送下一步、继续和停止命令', async () => {
+    const startDebugSession = vi.fn().mockResolvedValue({
+      sessionId: 'debug-1',
+      status: 'paused',
+    });
+    const sendDebugCommand = vi.fn().mockResolvedValue({
+      sessionId: 'debug-1',
+      status: 'paused',
+    });
+    const stopDebugSession = vi.fn().mockResolvedValue({
+      sessionId: 'debug-1',
+      status: 'stopped',
+    });
+    const hostAdapter: GatewayHostAdapter = {
+      fileId: 'api-post',
+      fileName: 'Post API',
+      loadDocument: vi.fn(),
+      saveDocument: vi.fn(),
+      startDebugSession,
+      sendDebugCommand,
+      stopDebugSession,
+      notifyError: vi.fn(),
+    };
+
+    render(
+      <GatewayTestPanel
+        document={createDocument() as any}
+        fileId="api-post"
+        hostAdapter={hostAdapter}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '单步' }));
+    await waitFor(() => expect(startDebugSession).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+    await waitFor(() =>
+      expect(sendDebugCommand).toHaveBeenLastCalledWith('debug-1', { command: 'stepInto' }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '继续' }));
+    await waitFor(() =>
+      expect(sendDebugCommand).toHaveBeenLastCalledWith('debug-1', { command: 'continue' }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '停止' }));
+    await waitFor(() => expect(stopDebugSession).toHaveBeenCalledWith('debug-1'));
+  });
 });

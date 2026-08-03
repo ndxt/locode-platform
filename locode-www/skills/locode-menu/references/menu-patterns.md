@@ -9,8 +9,8 @@ When the user asks for Locode business capabilities, create/sync visible menu en
 In live Locode backend mode:
 
 - Do not create `菜单.menu.json`.
-- Call `mcp__locode_menu__get_sync_context`, then `mcp__locode_menu__sync_generated_menus` with the generated `menus` payload.
-- Let the host write ModuleInfo, hidden menu permission APIs, and optional RolePower grants.
+- Call `menu_list`, then `menu_validate`, `menu_stage`, and confirmed `menu_commit` with an `operations` batch.
+- Let menu commit write ModuleInfo and required hidden menu permission APIs. It does not mutate RolePower grants.
 
 In offline/file-only mode:
 
@@ -79,4 +79,4 @@ In live backend mode, ModuleInfo owns the complete generated business menu tree.
 
 In offline mode, `菜单.menu.json` owns the complete generated business menu tree. When adding another generated business capability, update this file's `menus` array instead of creating `<业务>菜单.menu.json`.
 
-Keep `menuRoleGrants` empty unless the user explicitly asks for role authorization. Do not invent role ids.
+Keep offline `menuRoleGrants` empty unless the user explicitly asks for role authorization. Do not invent role ids. Live MCP menu operations do not mutate grants.

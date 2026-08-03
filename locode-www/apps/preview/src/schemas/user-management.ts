@@ -2,7 +2,7 @@
 
 import type { PageSchema } from '@shenbi/schema';
 
-const PREVIEW_API_BASE = import.meta.env.PROD ? '/locode/shenbi/api' : '/api';
+const PREVIEW_API_BASE = import.meta.env.PROD ? '/locode2/api' : '/api';
 
 export const userManagementSchema: PageSchema = {
   id: 'user-management',
@@ -63,7 +63,8 @@ export const userManagementSchema: PageSchema = {
         {
           type: 'setState',
           key: 'currentRecord',
-          value: '{{ { name: "", email: "", status: "enabled", role: "viewer", permissionGroup: "" } }}',
+          value:
+            '{{ { name: "", email: "", status: "enabled", role: "viewer", permissionGroup: "" } }}',
         },
         {
           type: 'modal',
@@ -187,7 +188,11 @@ export const userManagementSchema: PageSchema = {
                     type: 'validate',
                     formRef: 'user-dialog-form',
                     onSuccess: [
-                      { type: 'setState', key: 'currentRecord', value: '{{ { ...state.currentRecord, ...values } }}' },
+                      {
+                        type: 'setState',
+                        key: 'currentRecord',
+                        value: '{{ { ...state.currentRecord, ...values } }}',
+                      },
                       {
                         type: 'condition',
                         if: '{{state.dialogMode === "edit"}}',
@@ -237,7 +242,11 @@ export const userManagementSchema: PageSchema = {
           },
           events: {
             onValuesChange: [
-              { type: 'setState', key: 'currentRecord', value: '{{ { ...state.currentRecord, ...event[1] } }}' },
+              {
+                type: 'setState',
+                key: 'currentRecord',
+                value: '{{ { ...state.currentRecord, ...event[1] } }}',
+              },
             ],
           },
           children: [
@@ -358,7 +367,9 @@ export const userManagementSchema: PageSchema = {
                       value: '{{state.keyword}}',
                     },
                     events: {
-                      onChange: [{ type: 'setState', key: 'keyword', value: '{{event.target.value}}' }],
+                      onChange: [
+                        { type: 'setState', key: 'keyword', value: '{{event.target.value}}' },
+                      ],
                     },
                   },
                 ],
@@ -487,8 +498,16 @@ export const userManagementSchema: PageSchema = {
             },
             events: {
               onChange: [
-                { type: 'setState', key: 'pagination.current', value: '{{event[0]?.current ?? state.pagination.current}}' },
-                { type: 'setState', key: 'pagination.pageSize', value: '{{event[0]?.pageSize ?? state.pagination.pageSize}}' },
+                {
+                  type: 'setState',
+                  key: 'pagination.current',
+                  value: '{{event[0]?.current ?? state.pagination.current}}',
+                },
+                {
+                  type: 'setState',
+                  key: 'pagination.pageSize',
+                  value: '{{event[0]?.pageSize ?? state.pagination.pageSize}}',
+                },
                 { type: 'setState', key: 'sorter.field', value: '{{event[2]?.field ?? null}}' },
                 { type: 'setState', key: 'sorter.order', value: '{{event[2]?.order ?? null}}' },
                 { type: 'callMethod', name: 'fetchUsers' },
@@ -509,7 +528,13 @@ export const userManagementSchema: PageSchema = {
                     value: '{{state.editingData.name}}',
                   },
                   events: {
-                    onChange: [{ type: 'setState', key: 'editingData.name', value: '{{event.target.value}}' }],
+                    onChange: [
+                      {
+                        type: 'setState',
+                        key: 'editingData.name',
+                        value: '{{event.target.value}}',
+                      },
+                    ],
                   },
                 },
               },
@@ -523,7 +548,13 @@ export const userManagementSchema: PageSchema = {
                     value: '{{state.editingData.email}}',
                   },
                   events: {
-                    onChange: [{ type: 'setState', key: 'editingData.email', value: '{{event.target.value}}' }],
+                    onChange: [
+                      {
+                        type: 'setState',
+                        key: 'editingData.email',
+                        value: '{{event.target.value}}',
+                      },
+                    ],
                   },
                 },
               },

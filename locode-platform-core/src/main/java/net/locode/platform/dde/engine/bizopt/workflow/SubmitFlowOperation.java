@@ -8,8 +8,12 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.workflow.commons.SubmitOptOptions;
-import net.locode.platform.workflow.service.FlowEngine;
+import net.locode.platform.workflow.commons.WorkflowExecutionContext;
+import net.locode.platform.workflow.dto.SubmitOptOptions;
+import net.locode.platform.workflow.po.FlowInstance;
+import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.service.FlowExecutionService;
+import net.locode.platform.workflow.service.FlowRuntimeQueryService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
@@ -27,7 +31,10 @@ import java.util.Map;
 public class SubmitFlowOperation implements BizOperation {
 
     @Autowired
-    private FlowEngine flowEngine;
+    private FlowExecutionService flowExecutionService;
+
+    @Autowired
+    private FlowRuntimeQueryService flowRuntimeQueryService;
 
     @Autowired
     private MessageSource messageSource;
@@ -99,6 +106,13 @@ public class SubmitFlowOperation implements BizOperation {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank", new String[]{"nodeInstId ｜ userCode "}, dataOptContext.getLocale()));
         }
+        NodeInstance nodeInstance = flowRuntimeQueryService.getNodeInstById(nodeInstId);
+        FlowInstance flowInstance = nodeInstance == null ? null : flowRuntimeQueryService.getFlowInstById(nodeInstance.getFlowInstId());
+        if (nodeInstance == null || flowInstance == null) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
+        }
+        WorkflowDdeTenantGuard.assertNode(dataOptContext, flowInstance, nodeInstance);
         String unitCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"unitCode", null);
         String flowOptName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"flowOptName", null);
         String flowOptTag = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"flowOptTag", null);
@@ -116,7 +130,8 @@ public class SubmitFlowOperation implements BizOperation {
         //字段信息
         Map<String, Object> optParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "optParams");
         submitOptOption.loadFromMap(optParams);
-        List<String> nextNodeInstIds = flowEngine.submitOpt(submitOptOption);
+        List<String> nextNodeInstIds = flowExecutionService.submitOpt(submitOptOption,
+            WorkflowExecutionContext.fromDataOptContext(dataOptContext));
         if (nextNodeInstIds != null) {
             bizModel.putDataSet(bizOptNode.getId(), nextNodeInstIds);
         }

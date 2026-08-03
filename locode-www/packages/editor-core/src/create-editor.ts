@@ -145,7 +145,7 @@ function validatePageSchema(schema: unknown): asserts schema is PageSchema {
 }
 
 function validateFileContent(fileType: FileType, content: unknown): asserts content is FileContent {
-  if (fileType === 'md' || fileType === 'react-page') {
+  if (fileType === 'md' || fileType === 'react-page' || fileType === 'react-page-module') {
     if (typeof content !== 'string') {
       throw new Error(`${fileType} file content must be a string`);
     }
@@ -1255,19 +1255,22 @@ function registerVFSCommands(
         typeof args.id === 'string' && args.id.trim() ? args.id.trim() : undefined;
       const content =
         isRecord(args.content) ||
-        ((fileType === 'md' || fileType === 'react-page') && typeof args.content === 'string')
+        ((fileType === 'md' || fileType === 'react-page' || fileType === 'react-page-module') &&
+          typeof args.content === 'string')
           ? args.content
           : fileType === 'md'
             ? createDefaultMarkdownContent(args.name)
             : fileType === 'react-page'
               ? createDefaultReactPageContent(args.name)
-              : fileType === 'api'
-                ? createDefaultApiContent(args.name)
-                : fileType === 'flow'
-                  ? createDefaultFlowContent(args.name)
-                  : fileType === 'menu'
-                    ? createDefaultMenuContent(args.name)
-                    : createDefaultPageFileContent(fileType, args.name);
+              : fileType === 'react-page-module'
+                ? 'export {};\n'
+                : fileType === 'api'
+                  ? createDefaultApiContent(args.name)
+                  : fileType === 'flow'
+                    ? createDefaultFlowContent(args.name)
+                    : fileType === 'menu'
+                      ? createDefaultMenuContent(args.name)
+                      : createDefaultPageFileContent(fileType, args.name);
       const node = await vfs.createFile(
         projectId,
         parentId,
@@ -1986,7 +1989,20 @@ function registerTabCommands(
     async execute(_currentState, args) {
       const incomingFileId = extractFileIdFromArgs(args);
       const existingTab = tabManager.getTab(incomingFileId);
-      if (!existingTab || !isFileTabState(existingTab)) {
+      if (!existingTab) {
+        return { synced: false };
+      }
+      if (isWorkbenchTabState(existingTab)) {
+        if (!isRecord(args) || typeof args.isDirty !== 'boolean') {
+          return { synced: false };
+        }
+        tabManager.updateTab(incomingFileId, { isDirty: args.isDirty });
+        if (existingTab.isDirty !== args.isDirty) {
+          eventBus.emit('tab:dirtyChanged', { fileId: incomingFileId, isDirty: args.isDirty });
+        }
+        return { synced: true };
+      }
+      if (!isFileTabState(existingTab)) {
         return { synced: false };
       }
       const {

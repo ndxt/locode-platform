@@ -33,6 +33,15 @@ import type { RuntimeProjectListItem } from './project-catalog';
 const modeSwitchLabel = /^(模式切换|Mode switch)$/;
 const scenarioSwitchLabel = /^(场景切换|Scenario switch)$/;
 const eventsTabLabel = /^(Events|事件)$/;
+const FIGMA_IMPORT_ZIP_BASE64 =
+  'UEsDBBQAAAAIAHyv4lxFXULeqAAAAAcBAAARAAAAZmlnbWEtaW1wb3J0Lmpzb259zbEKgzAQBuBXkZsdNDiUbCp2ailI6VI6pElIQjURE21F8u6NbdGty3H/8XPfDJq0HDDk1nIXdYQ+iOAQAzN0aLl2gGdQLBQSnIbzr10SPRIbspu6Je/r/FiFSO7WNIPjhRk0U1oU5rU8CCOJYfrMp2JOAk6TsEuuhAzELvExUKka1nMN+LqSaCMPRpho5NSZfnMvVXk+1X/h9CunaKVRtsko8/7m/RtQSwMEFAAAAAgAfK/iXExbkOdtAAAAgQAAABQAAABhc3NldHMvbWFuaWZlc3QuanNvbiWLzQrCMBCE32WuBluDp7yBd28iEsiSLJq0uKFaSt+9m/Y0883Pgom+wkOBuxh4EaoC91jw5hLgUIZAMLvcGvfOKo6+JoVj3vUve5Ypap45030eSTvOPlKn8emfP1r9OLSPvRok4phq8+tz3QBQSwMEFAAAAAgAfK/iXNu0iQZAAAAARQAAAA4AAABhc3NldHMvMF8yLnN2Z7MpLktXqMjNySu2VcooKSmw0tcvLy/XKzfWyy9K1zcyMDDQB6pQUijPTCnJsFUyMlFSyEjNTM8oAbPtbECydgBQSwECFAAUAAAACAB8r+JcRV1C3qgAAAAHAQAAEQAAAAAAAAAAAAAAAAAAAAAAZmlnbWEtaW1wb3J0Lmpzb25QSwECFAAUAAAACAB8r+JcTFuQ520AAACBAAAAFAAAAAAAAAAAAAAAAADXAAAAYXNzZXRzL21hbmlmZXN0Lmpzb25QSwECFAAUAAAACAB8r+Jc27SJBkAAAABFAAAADgAAAAAAAAAAAAAAAAB2AQAAYXNzZXRzLzBfMi5zdmdQSwUGAAAAAAMAAwC9AAAA4gEAAAAA';
+
+function decodeBase64Zip(value: string): ArrayBuffer {
+  const bytes = Uint8Array.from(Buffer.from(value, 'base64'));
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
 
 class ResizeObserverMock {
   observe() {}
@@ -226,6 +235,8 @@ vi.mock('antd', async (importOriginal) => {
     }
     return [formRef.current];
   };
+  (Form as any).useWatch = (name: string, form: ReturnType<typeof createMockFormStore>) =>
+    form?.getFieldValue?.(name);
 
   const FormItem = (props: any) => {
     const ctx = useContext(FormContext);
@@ -277,10 +288,17 @@ vi.mock('antd', async (importOriginal) => {
   const Space = (props: any) => createElement('div', null, props.children);
   const Row = (props: any) => createElement('div', null, props.children);
   const Col = (props: any) => createElement('div', null, props.children);
+  const typographyProps = (props: any) => ({
+    ...(props.className ? { className: props.className } : {}),
+    ...(props.style ? { style: props.style } : {}),
+    ...(props['data-shenbi-node-id']
+      ? { 'data-shenbi-node-id': props['data-shenbi-node-id'] }
+      : {}),
+  });
   const Typography = {
-    Title: (props: any) => createElement('h1', null, props.children),
-    Text: (props: any) => createElement('span', null, props.children),
-    Paragraph: (props: any) => createElement('p', null, props.children),
+    Title: (props: any) => createElement('h1', typographyProps(props), props.children),
+    Text: (props: any) => createElement('span', typographyProps(props), props.children),
+    Paragraph: (props: any) => createElement('p', typographyProps(props), props.children),
   };
 
   const Tag = (props: any) =>
@@ -344,6 +362,7 @@ vi.mock('antd', async (importOriginal) => {
     notification: notificationMock,
     modal: Modal,
   });
+  (notificationMock as any).useNotification = () => [notificationMock, null];
 
   const resolveRowKey = (rowKey: any, record: Record<string, any>, index: number) => {
     if (typeof rowKey === 'function') {
@@ -668,6 +687,10 @@ describe('title bar tenant application selection', () => {
 });
 
 describe('buildApplicationsRuntimePageUrl', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('builds hash runtime page urls for applications deployment', () => {
     const url = buildApplicationsRuntimePageUrl({
       applicationId: 'app-1',
@@ -693,6 +716,27 @@ describe('buildApplicationsRuntimePageUrl', () => {
     expect(url).toContain(`${window.location.origin}/applications/page/mobile-page?`);
     expect(url).not.toContain('#/page/mobile-page');
     expect(url).not.toContain('/app/app-1/page/mobile-page');
+    expect(url).toContain('token=token-1');
+    expect(url).toContain('unit=unit-1');
+  });
+
+  it('uses configured Cloud applications base in production builds', () => {
+    const url = buildApplicationsRuntimePageUrl(
+      {
+        applicationId: 'app-1',
+        pageId: 'page-1',
+        token: 'token-1',
+        unit: 'unit-1',
+      },
+      {
+        isLocalDev: false,
+        applicationsPublicBase: '/locode/v2/applications/',
+      },
+    );
+
+    expect(url).toContain(
+      `${window.location.origin}/locode/v2/applications/#/app/app-1/page/page-1?`,
+    );
     expect(url).toContain('token=token-1');
     expect(url).toContain('unit=unit-1');
   });
@@ -775,10 +819,18 @@ describe('preview/App integration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.history.replaceState(null, '', '/?mode=scenarios');
-    window.localStorage.clear();
+    window.localStorage?.clear();
     clearShellModeFlag();
     vi.stubGlobal('ResizeObserver', ResizeObserverMock as unknown as typeof ResizeObserver);
     vi.stubGlobal('indexedDB', {});
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:figma-asset'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
+    });
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
       configurable: true,
       value: vi.fn(),
@@ -841,8 +893,172 @@ describe('preview/App integration', () => {
 
     expect(screen.queryByLabelText('Canvas render mode')).toBeNull();
     expect(screen.getByRole('button', { name: /导入 JSON|Import JSON/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /导入 Figma|Import Figma/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /导出 JSON|Export JSON/i })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /清除本地数据库/i }).length).toBeGreaterThan(0);
+  });
+
+  it('默认会按当前项目 id 打开文档', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    renderPreviewShellApp();
+
+    await screen.findByRole('button', { name: /Open Documents|打开文档/ });
+    fireEvent.click(screen.getByRole('button', { name: /Open Documents|打开文档/ }));
+
+    expect(openSpy).toHaveBeenCalledWith(
+      expect.stringContaining(`/documents?id=${TEST_PROJECT_ID}`),
+      '_blank',
+      'noopener,noreferrer',
+    );
+    openSpy.mockRestore();
+  });
+
+  it('打开文档时会带上当前租户 topUnit', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    render(
+      <PreviewShellApp
+        projectId={TEST_PROJECT_ID}
+        topUnit="tenant-1"
+        urlProjectIdOverride={null}
+        disableProjectChrome={true}
+        vfsAdapter={createPreviewTestVfs()}
+        autoOpenFileId={TEST_PAGE_ID}
+      />,
+    );
+
+    await screen.findByRole('button', { name: /Open Documents|打开文档/ });
+    fireEvent.click(screen.getByRole('button', { name: /Open Documents|打开文档/ }));
+
+    expect(openSpy).toHaveBeenCalledWith(
+      expect.stringContaining(`/documents?id=${TEST_PROJECT_ID}&topUnit=tenant-1`),
+      '_blank',
+      'noopener,noreferrer',
+    );
+    openSpy.mockRestore();
+  });
+
+  it('shell 工具栏的 Figma 弹窗可以打开导出包输入框', async () => {
+    await renderAppAndWaitFirstPage();
+    const clickSpy = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+
+    fireEvent.click(screen.getByRole('button', { name: /导入 Figma|Import Figma/i }));
+    fireEvent.click(screen.getByRole('button', { name: /从导出包导入|Import export package/i }));
+
+    expect(document.querySelector('input[accept=".figma-import.zip,.zip,.json"]')).not.toBeNull();
+    expect(clickSpy).toHaveBeenCalled();
+  });
+
+  it('shell 工具栏可以通过 Figma 链接和 PAT 直连导入节点资产', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith('https://api.figma.com/v1/files/figmaFile123/nodes')) {
+        expect(init?.headers).toMatchObject({ 'X-Figma-Token': 'figd_pat_123' });
+        return new Response(
+          JSON.stringify({
+            name: 'Figma URL import',
+            nodes: {
+              '12:34': {
+                document: {
+                  id: '12:34',
+                  name: 'Imported frame',
+                  type: 'FRAME',
+                  absoluteBoundingBox: { x: 0, y: 0, width: 120, height: 80 },
+                  children: [
+                    {
+                      id: '12:35',
+                      name: 'Logo mark',
+                      type: 'VECTOR',
+                      absoluteBoundingBox: { x: 10, y: 12, width: 24, height: 24 },
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+          { headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.startsWith('https://api.figma.com/v1/images/figmaFile123')) {
+        expect(init?.headers).toMatchObject({ 'X-Figma-Token': 'figd_pat_123' });
+        return new Response(
+          JSON.stringify({
+            images: {
+              '12:35': 'https://figma-assets.test/logo.svg',
+            },
+          }),
+          { headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url === 'https://figma-assets.test/logo.svg') {
+        return new Response('<svg xmlns="http://www.w3.org/2000/svg"></svg>', {
+          headers: { 'Content-Type': 'image/svg+xml' },
+        });
+      }
+      if (url.startsWith('/api/agent/model/options')) {
+        return new Response(JSON.stringify({ models: [] }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await renderAppAndWaitFirstPage();
+
+    fireEvent.click(screen.getByRole('button', { name: /导入 Figma|Import Figma/i }));
+    fireEvent.change(screen.getByPlaceholderText(/https:\/\/www\.figma\.com\/design/i), {
+      target: {
+        value: 'https://www.figma.com/design/figmaFile123/Test?node-id=12-34',
+      },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Figma Personal Access Token/i), {
+      target: { value: 'figd_pat_123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^导入$/ }));
+
+    await waitFor(() => {
+      expect(screen.getByAltText('Logo mark')).toBeInTheDocument();
+    });
+    expect((screen.getByAltText('Logo mark') as HTMLImageElement).getAttribute('src')).toBe(
+      'blob:figma-asset',
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/v1/files/figmaFile123/nodes'),
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'X-Figma-Token': 'figd_pat_123' }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/v1/images/figmaFile123'),
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'X-Figma-Token': 'figd_pat_123' }),
+      }),
+    );
+    expect(messageMock.success).toHaveBeenCalledWith('已导入 Figma 页面');
+  });
+
+  it('shell 工具栏可以导入 Figma zip 包并使用导出的图片资产', async () => {
+    await renderAppAndWaitFirstPage();
+
+    fireEvent.click(screen.getByRole('button', { name: /导入 Figma|Import Figma/i }));
+    fireEvent.click(screen.getByRole('button', { name: /从导出包导入|Import export package/i }));
+
+    const figmaInput = document.querySelector(
+      'input[accept=".figma-import.zip,.zip,.json"]',
+    ) as HTMLInputElement | null;
+    expect(figmaInput).not.toBeNull();
+    const file = new File([decodeBase64Zip(FIGMA_IMPORT_ZIP_BASE64)], 'figma.figma-import.zip', {
+      type: 'application/zip',
+    });
+    fireEvent.change(figmaInput!, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(screen.getByAltText('Logo vector')).toBeInTheDocument();
+    });
+    const image = screen.getByAltText('Logo vector') as HTMLImageElement;
+    expect(image.getAttribute('src')).toBe('blob:figma-asset');
+    expect(messageMock.success).toHaveBeenCalledWith('已导入 Figma 页面');
   });
 
   it('编辑器：Delete 会删除当前选中的节点', async () => {

@@ -1,8 +1,10 @@
 package net.locode.platform.system.dao;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
-import com.centit.support.algorithm.BooleanBaseOpt;
+import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import net.locode.platform.system.po.TenantUserDirectory;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -19,7 +21,13 @@ public class TenantUserDirectoryDao extends BaseDaoImpl<TenantUserDirectory, Str
         return this.listObjectsByProperties(Map.of("topUnit", topUnit));
     }
 
-    public List<TenantUserDirectory> listLoginUserDirectory(){
-        return this.listObjectsByProperties(Map.of("canLogin", BooleanBaseOpt.ONE_CHAR_TRUE));
+    public JSONArray listLoginUserDirectory(String directoryType){
+        String sql = "select directory_id, directory_name, top_unit, directory_type, can_login " +
+                " from f_tenant_user_directory where can_login = 'T' ";
+        if(StringUtils.isNotBlank(directoryType) && !"all".equalsIgnoreCase(directoryType)) {
+            return DatabaseOptUtils.listObjectsBySqlAsJson(this, sql+" and directory_type =?",
+                    new Object[]{directoryType});
+        }
+        return DatabaseOptUtils.listObjectsBySqlAsJson(this, sql);
     }
 }

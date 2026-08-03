@@ -16,11 +16,14 @@ Source: `packages/schema/contracts/gateway`
 - `appendMsg`: boolean; default=false - 是否在源数据中追加校验结果描述
 - `msgFieldName`: string; default=\_\_check_rule_result_msg; dependsOn={"field":"appendMsg","op":"truthy"} - 校验结果描述属性标签
 - `ruleRefTableMate`: array; default=[]; setter=commandEnum, command=locode.database.listMetadataTableOptions - 表 ID，可以是多个
-- `checkRules`: array; default=[]; setter=objectList, valueKinds=constant|template|variable - 校验规则列表；每项使用 `checkField`、`ruleId`、`params`
+- `checkRules`: array; default=[]; setter=objectList, valueKinds=constant|template|variable - 校验规则列表；每项使用 checkField、ruleId、params
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
 - `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+- `retryCount`: number; default=0 - 失败重试次数，0表示不重试，默认0
+- `retryInterval`: number; default=1000 - 首次重试间隔(毫秒)，默认1000
+- `retryBackoff`: number; default=2 - 指数退避系数，重试间隔=retryInterval×系数^次数，默认2
 
 ## Ports
 

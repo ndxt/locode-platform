@@ -75,6 +75,42 @@ describe('embedded test case storage', () => {
     expect(draft.lastRun?.status).toBe('passed');
   });
 
+  it('drops stale invalid static lastRun created by the wrong runner', () => {
+    const draft = normalizeTestCaseDraft(
+      {
+        caseId: 'static-case',
+        targetFileId: 'api-1',
+        targetFileType: 'api',
+        name: '静态结构检查',
+        enabled: true,
+        source: 'ai',
+        tags: ['ai', 'static'],
+        content: {
+          kind: 'api-static',
+          validatorVersion: 1,
+          checks: ['graph'],
+        },
+        lastRun: {
+          status: 'failed',
+          duration: 0,
+          logs: [
+            {
+              level: 'error',
+              message: '当前用例不是页面用例',
+              timestamp: '2026-07-03T01:00:00.000Z',
+            },
+          ],
+          requestLogs: [],
+          assertionResults: [],
+          error: 'invalid-case',
+        },
+      },
+      input,
+    );
+
+    expect(draft.lastRun).toBeUndefined();
+  });
+
   it('creates embedded drafts with stable preset ids and metadata', () => {
     const draft = createEmbeddedTestCaseDraft({
       ...input,
@@ -244,12 +280,40 @@ describe('embedded test case storage', () => {
       nodes: [{ id: 'api-1', type: 'file', fileType: 'api' }],
       tombstones: [],
     };
+    const tableDesign = {
+      rootExtension: { preserved: true },
+      locodeIde: {
+        fileTree,
+        ideExtension: 'preserved',
+        testCenterStats: {
+          version: 7,
+          statsExtension: { preserved: true },
+          statsByTargetId: {
+            'api-1': {
+              targetFileType: 'api',
+              total: 3,
+              enabled: 3,
+              passed: 2,
+              failed: 1,
+              skipped: 0,
+              notRun: 0,
+              targetExtension: 'preserved',
+            },
+            'page-2': {
+              targetFileType: 'page',
+              total: 4,
+              customField: 'untouched',
+            },
+          },
+        },
+      },
+    };
     const backendRequest = vi.fn(async (path: string, options?: unknown) => {
       const requestOptions = options as
         | { method?: string; body?: Record<string, unknown> }
         | undefined;
       if (path === '/app/module/tableDesign/app-1_files' && requestOptions?.method !== 'PUT') {
-        return { locodeIde: { fileTree } };
+        return tableDesign;
       }
       if (path === '/app/module/tableDesign/app-1_files' && requestOptions?.method === 'PUT') {
         return requestOptions.body ?? {};
@@ -271,23 +335,63 @@ describe('embedded test case storage', () => {
       }),
     ).resolves.toBe(true);
 
-    expect(backendRequest).toHaveBeenLastCalledWith('/app/module/tableDesign/app-1_files', {
+    expect(backendRequest).toHaveBeenNthCalledWith(
+      1,
+      '/app/module/tableDesign/app-1_files',
+      undefined,
+    );
+    expect(backendRequest).toHaveBeenNthCalledWith(2, '/app/module/tableDesign/app-1_files', {
       method: 'PUT',
       body: expect.objectContaining({
+        rootExtension: { preserved: true },
         locodeIde: expect.objectContaining({
           fileTree,
+          ideExtension: 'preserved',
           testCenterStats: expect.objectContaining({
+            version: 1,
+            statsExtension: { preserved: true },
             statsByTargetId: expect.objectContaining({
               'api-1': expect.objectContaining({
                 targetFileType: 'api',
                 total: 7,
                 passed: 6,
+                targetExtension: 'preserved',
               }),
+              'page-2': {
+                targetFileType: 'page',
+                total: 4,
+                customField: 'untouched',
+              },
             }),
           }),
         }),
       }),
     });
+  });
+
+  it('does not PUT test case stats when the fresh tableDesign read fails', async () => {
+    const backendRequest = vi.fn(async (path: string, options?: unknown) => {
+      const requestOptions = options as { method?: string } | undefined;
+      if (path === '/app/module/tableDesign/app-1_files' && requestOptions?.method !== 'PUT') {
+        throw new Error('tableDesign unavailable');
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const { context } = createContext({ id: 'api-1', tests: [] }, backendRequest);
+
+    await expect(
+      saveTestCaseStatsForTarget(context, target, {
+        total: 1,
+        enabled: 1,
+        passed: 0,
+        failed: 0,
+        skipped: 0,
+        notRun: 1,
+      }),
+    ).rejects.toThrow('tableDesign unavailable');
+
+    expect(backendRequest).toHaveBeenCalledTimes(1);
+    expect(backendRequest.mock.calls.some(([, options]) => options !== undefined)).toBe(false);
   });
 
   it('saves api tests to backend gateway editor document before local VFS', async () => {

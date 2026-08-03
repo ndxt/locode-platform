@@ -2,7 +2,6 @@ import { createElement, useState, type ComponentProps } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CODEX_MCP_LOCAL_WORKSPACE_PATH_KEY } from './codex-mcp-setup';
 import { CodexMcpSetupDialog } from './CodexMcpSetupDialog';
 
 const messageMock = vi.hoisted(() => ({
@@ -22,13 +21,6 @@ vi.mock('antd', () => {
       },
       props.children,
     );
-  const Input = (props: any) =>
-    createElement('input', {
-      id: props.id,
-      placeholder: props.placeholder,
-      value: props.value ?? '',
-      onChange: props.onChange,
-    });
   const Modal = (props: any) => {
     if (!props.open) {
       return null;
@@ -47,10 +39,12 @@ vi.mock('antd', () => {
       props.activeKey ?? props.defaultActiveKey ?? props.items?.[0]?.key,
     );
     const currentKey = props.activeKey ?? activeKey;
-    return createElement('div', null, [
+    return createElement(
+      'div',
+      null,
       createElement(
         'div',
-        { key: 'tabs', role: 'tablist' },
+        { role: 'tablist' },
         props.items?.map((item: any) =>
           createElement(
             'button',
@@ -68,12 +62,11 @@ vi.mock('antd', () => {
           ),
         ),
       ),
-    ]);
+    );
   };
 
   return {
     Button,
-    Input,
     Modal,
     Alert,
     Tag,
@@ -84,19 +77,37 @@ vi.mock('antd', () => {
   };
 });
 
+const createdToken = {
+  tokenId: 'token-id',
+  tokenName: 'Codex MCP',
+  clientName: 'Codex',
+  scopes: ['locode:mcp'],
+  status: 'ACTIVE',
+  createdAt: '2026-07-28T00:00:00Z',
+  expiresAt: '2026-10-26T00:00:00Z',
+  token: 'loc_pat_token-id.token-secret-1234',
+};
+
 function renderDialog(overrides: Partial<ComponentProps<typeof CodexMcpSetupDialog>> = {}) {
   return render(
     <CodexMcpSetupDialog
       open
       onClose={vi.fn()}
       baseUrl="http://localhost:5173"
-      apiPrefix="/apis/locode"
-      authToken="token-secret-1234"
-      applicationId="app-001"
+      apiPrefix="/locode2/api"
+      legacyAuthToken="browser-session-token"
       mcpStatusScope="scope-user-app"
+      onCreateMcpToken={vi.fn().mockResolvedValue(createdToken)}
+      onListMcpTokens={vi.fn().mockResolvedValue([])}
+      onRevokeMcpToken={vi.fn().mockResolvedValue(undefined)}
       {...overrides}
     />,
   );
+}
+
+async function createPat(): Promise<void> {
+  await userEvent.click(await screen.findByRole('button', { name: '为 Codex 创建 90 天访问令牌' }));
+  await screen.findByText(/令牌 Codex MCP 已创建/);
 }
 
 describe('CodexMcpSetupDialog', () => {
@@ -105,87 +116,127 @@ describe('CodexMcpSetupDialog', () => {
     vi.clearAllMocks();
   });
 
-  it('loads saved workspace path and copies TOML with the real token', async () => {
+  it('creates a PAT and copies path-free bearer TOML while masking its preview', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText },
     });
-    window.localStorage.setItem(
-      CODEX_MCP_LOCAL_WORKSPACE_PATH_KEY,
-      String.raw`C:\Users\zhang\Code\Centit\locode-platform\locode-www`,
-    );
-
     renderDialog();
 
     expect(screen.getByRole('dialog')).toHaveTextContent('Locode MCP 配置向导');
     expect(screen.getByRole('tab', { name: /Codex/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('已读取')).toBeInTheDocument();
-    expect(screen.getByText('toke***1234')).toBeInTheDocument();
+    expect(screen.getByText('bearer（PAT）')).toBeInTheDocument();
+    await createPat();
+
+    const preview = screen.getByLabelText('~/.codex/config.toml 片段') as HTMLTextAreaElement;
+    expect(preview.value).toContain('loc_***1234');
+    expect(preview.value).not.toContain(createdToken.token);
 
     await userEvent.click(screen.getAllByRole('button', { name: '复制，包含真实 token' })[0]!);
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const copiedText = writeText.mock.calls[0]?.[0] as string;
-    expect(copiedText).toContain('LOCODE_AUTH_TOKEN = "token-secret-1234"');
-    expect(copiedText).toContain('LOCODE_APPLICATION_ID = "app-001"');
+    expect(copiedText).toContain(`LOCODE_AUTH_TOKEN = "${createdToken.token}"`);
+    expect(copiedText).toContain('LOCODE_AUTH_MODE = "bearer"');
     expect(copiedText).toContain('LOCODE_MCP_STATUS_SCOPE = "scope-user-app"');
-    expect(copiedText).toContain(
-      String.raw`cwd = "C:\\Users\\zhang\\Code\\Centit\\locode-platform\\locode-www"`,
-    );
+    expect(copiedText).toContain('@locode2/mcp@1.0.1');
+    expect(copiedText).not.toContain('cwd =');
   });
 
-  it('switches client tabs and copies the active client configuration', async () => {
+  it('switches client tabs, creates a client-specific token, and copies its configuration', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
+    const createToken = vi.fn().mockImplementation(async ({ clientName }) => ({
+      ...createdToken,
+      tokenName: `${clientName} MCP`,
+      clientName,
+    }));
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText },
     });
-    window.localStorage.setItem(
-      CODEX_MCP_LOCAL_WORKSPACE_PATH_KEY,
-      String.raw`C:\Users\zhang\Code\Centit\locode-platform\locode-www`,
-    );
-
-    renderDialog();
+    renderDialog({ onCreateMcpToken: createToken });
 
     await userEvent.click(screen.getByRole('tab', { name: /Claude Code/ }));
-
-    expect(screen.getByRole('tab', { name: /Claude Code/ })).toHaveAttribute(
-      'aria-selected',
-      'true',
+    await userEvent.click(
+      await screen.findByRole('button', { name: '为 Claude Code 创建 90 天访问令牌' }),
     );
-    expect(screen.getByText('.mcp.json 片段')).toBeInTheDocument();
-    expect(screen.getByText('PowerShell claude mcp add 命令')).toBeInTheDocument();
+    await screen.findByText(/令牌 Claude Code MCP 已创建/);
 
+    expect(createToken).toHaveBeenCalledWith({
+      tokenName: 'Claude Code MCP',
+      clientName: 'Claude Code',
+    });
+    expect(screen.getByText('.mcp.json 片段（覆盖已有 locode 配置）')).toBeInTheDocument();
+    expect(
+      screen.getByText('PowerShell 验证、安装 Skills 并更新 Claude Code 配置'),
+    ).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole('button', { name: '复制，包含真实 token' })[0]!);
-
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
-    expect(writeText.mock.calls[0]?.[0]).toContain('"mcpServers"');
-    expect(writeText.mock.calls[0]?.[0]).toContain('"LOCODE_AUTH_TOKEN": "token-secret-1234"');
-    expect(writeText.mock.calls[0]?.[0]).toContain('"LOCODE_MCP_STATUS_SCOPE": "scope-user-app"');
-
-    await userEvent.click(screen.getByRole('tab', { name: /OpenCode/ }));
-
-    expect(screen.getByRole('tab', { name: /OpenCode/ })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-    expect(screen.getByText('opencode.jsonc 片段')).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('button', { name: '复制，包含真实 token' }));
-
-    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
-    expect(writeText.mock.calls[1]?.[0]).toContain('"type": "local"');
-    expect(writeText.mock.calls[1]?.[0]).toContain('"environment"');
+    expect(writeText.mock.calls[0]?.[0]).toContain('"LOCODE_AUTH_MODE": "bearer"');
+    expect(writeText.mock.calls[0]?.[0]).toContain('"LOCODE_MCP_CLIENT_NAME": "Claude Code"');
   });
 
-  it('blocks copy when token, application id, or status scope is missing', () => {
-    renderDialog({ authToken: undefined, applicationId: undefined, mcpStatusScope: undefined });
+  it('blocks copy until a PAT and status scope are available', async () => {
+    renderDialog({ mcpStatusScope: undefined });
 
-    const copyButtons = screen.getAllByRole('button', { name: '复制，包含真实 token' });
-    expect(copyButtons[0]).toBeDisabled();
-    expect(screen.getByText(/还缺少/)).toHaveTextContent('登录 token、当前应用 applicationId');
-    expect(screen.getByText(/还缺少/)).toHaveTextContent('当前用户连接范围');
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: '复制，包含真实 token' })[0]).toBeDisabled(),
+    );
+    expect(screen.getByText(/还缺少/)).toHaveTextContent('MCP 访问令牌');
+    expect(screen.getByText(/还缺少/)).toHaveTextContent('账号连接范围');
+  });
+
+  it('shows explicit legacy Session fallback only when PAT endpoints are unavailable', async () => {
+    const unavailable = Object.assign(new Error('not found'), { status: 404 });
+    renderDialog({ onListMcpTokens: vi.fn().mockRejectedValue(unavailable) });
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: '使用旧后台临时 Session 模式' }),
+    );
+
+    expect(screen.getByText('session（临时兼容）')).toBeInTheDocument();
+    expect(screen.getByText('brow***oken')).toBeInTheDocument();
+    expect(
+      (screen.getByLabelText('~/.codex/config.toml 片段') as HTMLTextAreaElement).value,
+    ).toContain('LOCODE_AUTH_MODE = "session"');
+  });
+
+  it('revokes a PAT without changing the browser session credential', async () => {
+    const revoke = vi.fn().mockResolvedValue(undefined);
+    renderDialog({
+      onListMcpTokens: vi.fn().mockResolvedValue([createdToken]),
+      onRevokeMcpToken: revoke,
+    });
+
+    await userEvent.click(await screen.findByRole('button', { name: '撤销' }));
+
+    expect(revoke).toHaveBeenCalledWith('token-id');
+    expect(messageMock.success).toHaveBeenCalledWith('访问令牌已撤销，不影响当前浏览器登录');
+  });
+
+  it('clears the one-time PAT when the dialog closes', async () => {
+    const props: ComponentProps<typeof CodexMcpSetupDialog> = {
+      open: true,
+      onClose: vi.fn(),
+      baseUrl: 'http://localhost:5173',
+      apiPrefix: '/locode2/api',
+      mcpStatusScope: 'scope-user-app',
+      onCreateMcpToken: vi.fn().mockResolvedValue(createdToken),
+      onListMcpTokens: vi.fn().mockResolvedValue([]),
+    };
+    const view = render(<CodexMcpSetupDialog {...props} />);
+    await createPat();
+
+    view.rerender(<CodexMcpSetupDialog {...props} open={false} />);
+    view.rerender(<CodexMcpSetupDialog {...props} open />);
+
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: '复制，包含真实 token' })[0]).toBeDisabled(),
+    );
+    expect(
+      (screen.getByLabelText('~/.codex/config.toml 片段') as HTMLTextAreaElement).value,
+    ).not.toContain(createdToken.token);
   });
 
   it('regenerates the MCP status scope from the dialog', async () => {
@@ -198,17 +249,10 @@ describe('CodexMcpSetupDialog', () => {
     expect(messageMock.success).toHaveBeenCalledWith('已重新生成连接范围，请重新复制 MCP 配置');
   });
 
-  it('saves the local workspace path to localStorage', async () => {
-    const user = userEvent.setup();
+  it('states that no source checkout or local path is required', async () => {
     renderDialog();
-
-    expect(screen.getByText(/灰字只是示例/)).toBeInTheDocument();
-    const input = screen.getByLabelText('本地 locode-www 路径');
-    await user.clear(input);
-    await user.type(input, String.raw`D:\work\locode-www`);
-
-    expect(window.localStorage.getItem(CODEX_MCP_LOCAL_WORKSPACE_PATH_KEY)).toBe(
-      String.raw`D:\work\locode-www`,
-    );
+    await screen.findByRole('button', { name: '为 Codex 创建 90 天访问令牌' });
+    expect(screen.getByText(/无需 locode-www 源码/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('本地 locode-www 路径')).not.toBeInTheDocument();
   });
 });

@@ -32,28 +32,28 @@ public class OptNodeParamUtil {
             if (StringUtils.isBlank(type)) {
                 type = "raw";
             }
-            switch (type) {
-                case "template": {
+            return switch (type) {
+                case "template" -> {
                     Object expression = jsonObject.get("value");
-                    return JSONTransformer.transformer(expression, varTrains);
+                    yield JSONTransformer.transformer(expression, varTrains);
                 }
-                case "variable": {
+                case "variable" -> {
                     String variable = StringBaseOpt.castObjectToString(jsonObject.get("value"));
-                    return varTrains.attainExpressionValue(variable);
+                    yield varTrains.attainExpressionValue(variable);
                 }
-                case "variable-template": {
+                case "variable-template" -> {
                     String variable = StringBaseOpt.castObjectToString(jsonObject.get("value"));
-                    return JSONTransformer.transformer(varTrains.attainExpressionValue(variable), varTrains);
+                    yield JSONTransformer.transformer(varTrains.attainExpressionValue(variable), varTrains);
                 }
-                case "json-string": {
+                case "json-string" -> {
                     String jsonString = StringBaseOpt.castObjectToString(jsonObject.get("value"));
-                    return JSON.parse(jsonString);
+                    yield JSON.parse(jsonString);
                 }
-                case "json-string-template": {
+                case "json-string-template" -> {
                     String jsonString = StringBaseOpt.castObjectToString(jsonObject.get("value"));
-                    return JSONTransformer.transformer(JSON.parse(jsonString), varTrains);
+                    yield JSONTransformer.transformer(JSON.parse(jsonString), varTrains);
                 }
-                case "list-as-map": {
+                case "list-as-map" -> {
                     JSONArray listAsMapArray = jsonObject.getJSONArray("value");
                     JSONObject resultMap = new JSONObject();
                     if (listAsMapArray != null) {
@@ -70,19 +70,17 @@ public class OptNodeParamUtil {
                             }
                         }
                     }
-                    return resultMap;
+                    yield resultMap;
                 }
-                case "fileId": {
-                    return jsonObject;
-                }
-                default: {
+                case "fileId" -> jsonObject;
+                default -> {
                     JSONObject valueJson = new JSONObject();
                     for (Map.Entry<String, Object> entry : jsonObject.entrySet()) {
                         valueJson.put(entry.getKey(), fetchValue(varTrains, entry.getValue()));
                     }
-                    return valueJson;
+                    yield valueJson;
                 }
-            }
+            };
         }
 
         if (value instanceof JSONArray jsonArray) {
@@ -165,13 +163,13 @@ public class OptNodeParamUtil {
             for (Object o : jsonArray) {
                 list.add(StringBaseOpt.castObjectToString(o));
             }
-        }
-        if (obj instanceof Collection<?> arr) {
+        } else if (obj instanceof Collection<?> arr) {
             for (Object o : arr) {
                 list.add(StringBaseOpt.castObjectToString(o));
             }
+        } else {
+            list.add(StringBaseOpt.castObjectToString(obj));
         }
-        list.add(StringBaseOpt.castObjectToString(obj));
         return list;
     }
 

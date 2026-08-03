@@ -122,7 +122,7 @@ public class EsWriteOperation implements BizOperation {
                         messageSource.getMessage("error.701.field_is_blank", new String[]{"documentId"}, dataOptContext.getLocale()));
 
             switch (operationType) {
-                case "insert":
+                case "insert" ->
                     bulkOperations.add(BulkOperation.of(b -> b
                             .index(IndexOperation.of(i -> i
                                     .index(indexName)
@@ -130,8 +130,7 @@ public class EsWriteOperation implements BizOperation {
                                     .document(jsonData)
                             ))
                     ));
-                    break;
-                case "update":
+                case "update" ->
                     bulkOperations.add(BulkOperation.of(b -> b
                             .update(UpdateOperation.of(u -> u
                                     .index(indexName)
@@ -139,8 +138,7 @@ public class EsWriteOperation implements BizOperation {
                                     .action(a -> a.doc(jsonData))
                             ))
                     ));
-                    break;
-                default: //合并
+                default -> { //合并
                     if (documentIdExist(elasticsearchClient, indexName,documentId)){
                         bulkOperations.add(BulkOperation.of(b -> b
                                 .update(UpdateOperation.of(u -> u
@@ -158,6 +156,7 @@ public class EsWriteOperation implements BizOperation {
                                 ))
                         ));
                     }
+                }
             }
         }
         BulkRequest bulkRequest = BulkRequest.of(b -> b.operations(bulkOperations));
@@ -175,14 +174,9 @@ public class EsWriteOperation implements BizOperation {
                 // 成功的情况
                 if (bulkItemResponse.operationType() != null) {
                     switch (bulkItemResponse.operationType()) {
-                        case Index:
-                            addCount++;
-                            break;
-                        case Update:
-                            updateCount++;
-                            break;
-                        default:
-                            break;
+                        case Index -> addCount++;
+                        case Update -> updateCount++;
+                        default -> { }
                     }
                 }
             } else {

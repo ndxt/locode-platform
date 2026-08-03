@@ -1,0 +1,240 @@
+# Locode 现有总体架构（第一版基线）
+
+> 状态：基于当前代码库的架构盘点，供后续智能设计与本体模型设计使用。
+>
+> 范围：Java 后端、`locode-www` 现代前端、表结构 / 页面 / API / 工作流四类设计工件，以及 `document/mcp` 已分析的 AI 与 MCP 能力。本文描述**已经存在的实现**，不把目标方案当作现状。未覆盖的细节将在后续专题中细化。
+
+## 1. 一句话定位
+
+Locode 是一个以租户、应用和模块作为业务边界，把数据资源、页面、可执行 API、工作流等工件以可编辑描述保存，并由运行时引擎执行的低代码平台。现代前端提供统一编辑器与多种领域插件；后端提供元数据、DDE、工作流等领域服务；AI 能力目前以工件上下文、MCP 工具和浏览器内 Agent Runtime 的方式接入这些已有能力。
+
+平台的核心不是单一的“页面生成器”，而是下列链路：
+
+```mermaid
+flowchart TB
+  User[用户 / 开发者 / 外部 Agent]
+
+  subgraph Web[设计与交互层：locode-www]
+    Shell[Locode Shell / Preview\nReact + TypeScript + Vite]
+    Editor[编辑器宿主\neditor-ui + editor-core]
+    Plugins[领域插件\n数据 ER、页面、Gateway API、工作流、文件等]
+    Runtime[页面运行引擎\nengine]
+    Shell --> Editor --> Plugins
+    Editor --> Runtime
+  end
+
+  subgraph API[平台服务层：Spring Boot]
+    Gateway[主 API 进程\nlocode-background-apis /apis]
+    System[系统、认证、租户、组织、权限、应用]
+    Resource[资源与元数据\n数据服务、表结构、字典、规则]
+    Page[页面草稿与发布]
+    DDE[DDE API 定义与执行引擎]
+    Flow[工作流定义与运行引擎]
+    Base[文件、消息、日志、项目等基础领域]
+    Gateway --> System & Resource & Page & DDE & Flow & Base
+  end
+
+  subgraph Infra[基础设施与外部资源]
+    MainDB[平台关系库]
+    Redis[Redis：缓存 / Session]
+    FileStore[文件存储]
+    DataSource[租户数据服务\n外部或受管数据库 / ES / HTTP / Redis]
+    TaskAgent[独立定时任务进程\nlocode-timed-task-agent]
+  end
+
+  User --> Shell
+  Shell <--> Gateway
+  Gateway <--> MainDB
+  Gateway <--> Redis
+  Gateway <--> FileStore
+  Resource <--> DataSource
+  DDE <--> DataSource
+  TaskAgent --> DDE
+  TaskAgent <--> MainDB
+```
+
+## 2. 分层与部署边界
+
+| 层次 | 当前实现 | 主要职责 |
+| --- | --- | --- |
+| 设计与运行前端 | `locode-www` pnpm monorepo，React 19、TypeScript、Vite | 应用工作台、可视化编辑、草稿同步、页面预览、插件装配、AI 交互入口。活跃实现位于 `apps/*`、`packages/*`、`packages/editor-plugins/*`。 |
+| 主 API 进程 | `locode-background-apis` | Spring Boot 主服务，默认上下文为 `/apis`；聚合系统、应用、资源、页面、DDE、工作流、文件等控制器。 |
+| 核心领域库 | `locode-platform-core` | 领域 PO / DAO / Manager / Controller，以及资源、DDE、工作流等执行逻辑。 |
+| 适配契约库 | `locode-platform-adaptor` | DDE 图模型、业务操作接口、文件与响应等跨模块契约，避免执行模型直接耦合于具体领域实现。 |
+| 定时任务进程 | `locode-timed-task-agent` | 独立 Spring Boot / Quartz 进程，按配置筛选定时 DDE API 并调用 `RunOptApi.callApiFromAgent(...)`；这里的 *agent* 指任务代理，不等同于 LLM Agent。 |
+| 外部依赖 | JDBC 数据库、Redis、文件系统、可选 Elasticsearch、受管数据服务 | 平台库保存身份、工件、定义、日志和运行态；资源模块还可连接应用数据源。 |
+
+主 API 的 Springdoc 分组也反映了当前后端领域边界：系统、平台与应用、基础服务、文件、资源与元数据、页面、DDE、工作流、项目管理、IM。
+
+## 3. 租户、应用和资源隔离模型
+
+### 3.1 逻辑作用域
+
+当前系统以 `topUnit`（顶级机构 / 租户）作为核心租户键，而不是在代码中把每个租户固定映射为一个独立的主库或独立部署单元。`TenantInfo`、应用、页面、DDE API、流程定义和流程实例等对象均保存 `topUnit`；用户通过机构成员关系进入租户。
+
+```mermaid
+flowchart LR
+  Tenant[租户 topUnit]
+  Unit[机构 / 用户组]
+  User[用户]
+  Role[角色与组角色]
+  App[应用 applicationId]
+  Module[模块 moduleId]
+  Resource[资源 resourceId\n数据服务、字典、规则、权限表达式]
+  Artifact[设计工件\n表 / 页面 / API / 流程]
+
+  Tenant --> Unit --> User
+  User --> Role
+  Tenant --> App --> Module --> Artifact
+  Tenant --> Resource
+  App -->|ApplicationResources\nR / W 关联| Resource
+  Role -->|应用成员 / 开发者 / 管理员| App
+```
+
+隔离和授权由多层共同完成：
+
+- **用户隔离**：`UserUnit` 的租户成员关系是 `SecurityMetadata.isTenantUser(...)` 的基础；认证信息由 Session / JWT 过滤链提供。
+- **角色隔离**：`CertificateFilterAspect` 从控制器参数解析 `topUnit`、`applicationId` 等表达式，校验租户成员、租户管理员、项目经理或项目开发者等角色；业务代码也会调用 `SecurityMetadata.assertAdminOrDeveloper(...)` 等断言。
+- **应用隔离**：`ApplicationInfo` 归属 `topUnit`；`ModuleInfo` 归属应用；应用资源关系 `ApplicationResources` 记录资源类型及只读 (`R`) / 可写 (`W`) 关联。
+- **资源隔离**：`DataService` 是可配置的数据服务；表结构、元数据和数据操作通过 `serviceId` 选择资源。资源授权、应用绑定、控制器权限和 DDE 数据权限共同决定可访问范围。
+
+因此，现状可概括为“**共享平台服务 + 租户键、成员关系、应用归属和资源授权的逻辑隔离**”。具体数据源是否物理独立由数据服务配置决定，不能仅由 `topUnit` 字段推断为固定的一租户一库。
+
+## 4. 统一工件模型：设计态、发布态与运行态
+
+四类核心低代码工件都已经具备可被 AI 消费的结构化载体，但描述格式和生命周期尚未统一为单一模型。
+
+| 工件 | 设计态 | 发布 / 运行态 | 主要描述载体 | 执行或消费者 |
+| --- | --- | --- | --- | --- |
+| 数据资源与表 | `TableStruct`、模块 `tableDesignJson` | 物理表 / 视图与 `MetaTable`、`MetaColumn`、`MetaRelation` | 表、列、关系、视图 SQL、ER 图 JSON | `TableStructManagerImpl`、元数据查询 / DDE 数据节点 |
+| 页面 | `PageDraft` | `PageDefine` | PC / 移动页面定义 JSON、数据结构 | 前端 `@shenbi/engine` 渲染；后端页面定义接口 |
+| 业务 API | `OptApiDraft` | `OptApiInfo` | `dataOptDescJson`（节点图）、`extProps`（请求 / 返回等）、`schemaProps` | 动态路由、`RunOptApiImpl`、`BizOptFlowImpl` |
+| 工作流 | `FlowInfo(flowVersion=0)` | `FlowInfo(flowVersion>0)` 与 `FlowInstance`、节点实例 | `flowJsonDesc`、节点、连线、角色、变量、阶段 | 工作流服务族、待办与实例运行时 |
+
+页面和 DDE API 的发布逻辑是把草稿内容复制到同 ID 的正式记录；DDE 发布后会刷新应用的路由元数据。工作流用版本 `0` 表示草稿、正版本表示发布定义，实例记录其使用的流程版本。表结构是其中最接近物理资源的工件：发布前生成并校验 DDL，实际执行后记录发布日志，并同步元数据。
+
+这说明当前平台已具备“**可编辑定义 → 审核 / 发布 → 可执行运行态**”的共同骨架；但各工件的 JSON Schema、版本语义、校验结果和依赖关系仍分散在各领域中，是后续统一智能设计模型需要优先面对的事实。
+
+## 5. 核心领域与执行链路
+
+### 5.1 资源管理与表结构设计
+
+资源域不仅管理表，还包含数据服务、元数据、数据字典、校验规则、角色公式与国际化。表结构设计的关键类是 `TableStructManagerImpl`：
+
+1. 保存 / 修改 `TableStruct`，维护未发布、待发布、已发布等状态；可从创建 SQL 或视图 SQL 反推部分结构。
+2. 根据 `DataService` 的数据库类型，比较待发布结构和已同步的 `MetaTable`，生成创建或变更 DDL。
+3. `publishTable(...)` 校验定义、在目标 JDBC 数据源事务中执行 DDL、写入 `TablePublishLog`。
+4. 成功后将表 / 列 / 关系同步到 `MetaTable`、`MetaColumn`、`MetaRelation`，供数据查询、ER 图、DDE 节点及 AI 上下文复用。
+
+资源事务包中的 `ResourceScope`、`TransactionScope` 和连接池封装用于在 DDE 等跨资源操作中管理连接和事务结果。
+
+### 5.2 页面设计与页面运行
+
+后端页面域维护 `PageDraft` 与 `PageDefine`，包含页面定义、移动端定义及数据结构字段；`PageDefineManagerImpl.publishPageDraft(...)` 将草稿发布为正式页。现代前端则将页面能力拆为清晰的三层：
+
+- `@shenbi/schema`：页面 Schema、动作、表达式、组件契约、上下文 Schema 的唯一类型来源；
+- `@shenbi/engine`：将 `PageSchema` 编译、运行并渲染为 React 页面；
+- `@shenbi/editor-core` / `@shenbi/editor-ui`：编辑器状态、命令、历史、文件持久化、宿主壳与扩展点。
+
+应用 shell 通过后端同步 VFS 保存和读取草稿，本地 IndexedDB 用于工作区映射与写穿缓存；页面画布、React 页面编辑等能力作为插件接入宿主。
+
+### 5.3 DDE：可视化 API / 业务逻辑引擎
+
+DDE（数据处理引擎）把一个 API 定义为可执行的有向图：`OptApiDraft` / `OptApiInfo` 的 `dataOptDescJson` 被解析为 `DataOptStep`、`OptNode` 和 `LinkEdge`。定义同时携带路由、方法 / 触发类型、默认参数、缓存、日志、异常回滚和请求 / 返回描述。
+
+运行链路为：
+
+```text
+HTTP 动态路由 / 调试 / 定时任务
+  → RunOptApiImpl（上下文、缓存、日志、定时信息）
+  → BizOptFlowImpl（图调度、分支、循环、模块调用、重试、事务）
+  → BizOperation 注册表中的具体节点
+  → 数据源 / 文件 / 系统服务 / 工作流 / 外部 HTTP 等
+  → DataOptResult / 调用日志
+```
+
+节点按数据、文件、逻辑、系统、工作流等类别注册，已有 SQL / 元数据 / Redis / ES / HTTP、文件读写与报表、脚本和集合操作、字典 / 用户 / 消息，以及工作流创建 / 提交 / 查询等能力。DDE 因而既是业务 API 引擎，也是当前最适合被封装为 AI Action / Tool 的可执行能力库。
+
+### 5.4 工作流引擎
+
+工作流域分离定义、实例、节点实例、事件、变量、阶段、组织角色、任务和委托等持久模型。`FlowInfo` 维护流程图、节点和迁移；`FlowInstance` 记录运行版本、发起人、租户 / 应用 / 模块、状态和计时信息；服务实现按定义、生命周期、执行、路由、节点派发、任务查询、转办、变量、定时器、版本迁移等职责拆分。
+
+工作流可通过 DDE 节点调用或被 DDE API 调用，待办查询则以应用和 `topUnit` 作为授权边界。前端 `editor-plugins/workflow` 同时提供流程定义画布、运行实例列表 / 图、上下文、诊断、日志和管理面板。
+
+## 6. 现代前端架构
+
+前端的稳定分层与协议关系如下（箭头表示主要依赖或装配方向，不表示所有包都是串行依赖）：
+
+```text
+schema ──> engine（页面编译 / 运行 / 渲染）
+  │
+  └──> editor-core（状态、命令、历史、VFS、Schema patch）
+          └──> editor-ui（工作台壳、插件运行时、宿主桥接）
+
+editor-plugin-api（唯一插件协议） <──> editor-ui
+editor-plugin-api ────────────────────> editor-plugins/*（数据库 ER、Gateway、工作流、页面等）
+editor-ui + editor-plugins/* + engine ──> apps/locode-shell 与 apps/preview（具体宿主）
+```
+
+其中，`editor-plugin-api` 定义 `PluginContext`、命令、菜单、面板、画布渲染器与快捷键等贡献点；领域功能不应直接写进编辑器壳。与本目标直接相关的插件包括：
+
+- `database-er`：数据服务、表、关系、设计 / 元数据 / 物理库差异视图；
+- `gateway`：`.api.json` 的 React Flow 编排。保存时会把参数默认值写入 DDE `extProps.params`，把 Gateway 编辑文档写入 `schemaProps.gatewayEditorDocument`；
+- `workflow`：流程定义文档与后端流程格式互转，并呈现流程实例运行态；
+- `page-canvas`、`react-page`、`setter`、`files`：页面编辑、源码页面、属性配置及工件文件工作流。
+
+`apps/locode-shell` 是后端同步的正式宿主，`apps/preview` 是预览与集成宿主。二者通过 API 客户端访问 Java 后端，并由 shell 的 VFS / draft-link 机制维护本地文件与远端草稿 ID 的对应关系。
+
+## 7. AI、Agent 与 MCP：当前是三条能力线
+
+`document/mcp` 的既有分析表明，当前 AI 相关实现不应被理解为单一“内置 Agent 服务”。至少存在以下三条已实现链路：
+
+| 能力线 | 位置 | 作用与边界 |
+| --- | --- | --- |
+| DDE 的 MCP 工具描述 | `ApiMetaController`、`ApiMetaDataServiceImpl`、`McpToolBuilder` | `/dde/meta/mcp-tools` 按用户、租户、应用等过滤已发布 DDE API，并生成工具描述。这是“把平台业务 API 变成可发现工具”的后端能力；该控制器本身不是 MCP stdio Server。 |
+| 外部 CLI MCP Server | `locode-www/vendor/claude-lib/packages/locode-mcp` | 独立 Node 进程，通过 MCP over stdio 面向 Codex、Claude Code、OpenCode 等客户端；工具处理器以 HTTP 调用 Java 后端，支持工件读取、校验、暂存、提交、数据库、流程、菜单等能力。Shell 负责生成配置和展示连接状态，不代理模型工具流量。 |
+| 应用内 Agent Runtime | `locode-bridge`、`core`、web API | 浏览器内 Runtime 把编辑器命令和部分后端能力封装为本地 `RuntimeTool`，可请求用户权限后执行；资源 / skill 还通过 MCP 风格的 facade 暴露。它采用 MCP 命名和语义，但不等价于对外 stdio MCP 传输。 |
+
+三者共同使用的关键资产是：应用 / 模块 / 工件的结构化上下文、数据库元数据、DDE API 的参数与返回描述、工作流运行态，以及明确区分只读、暂存、校验、提交和真实写入的工具语义。外部 MCP 与应用内 Runtime 的连接状态可在状态端点汇聚，但其工具调用路径不同。
+
+本次盘点未把 Maven 中的 AI 相关依赖视作“已完成的后端 LLM 编排”：在所分析的生产 Java 代码中，已经确认的是 DDE 工具描述生成，未将依赖声明本身作为模型调用或多 Agent 调度的证据。
+
+## 8. 对后续智能设计的架构含义（现状结论）
+
+现有平台已经具备建设智能设计层的四项基础：
+
+1. **结构化事实源**：资源元数据、页面 / API / 流程 JSON、模块需求描述、运行日志和流程实例均可提供 Agent 上下文。
+2. **受控可执行能力**：DDE 节点、工作流服务和资源发布流程已有权限、事务、日志、缓存、校验和发布边界，可被包装为 Action / Tool，而不需要让模型直接拼接生产操作。
+3. **人机协作落点**：前端已有草稿、诊断、文件、差异、暂存 / 提交和可视化编辑器，适合呈现 AI 生成结果、校验结果及人工确认。
+4. **多入口接入能力**：外部 Agent、浏览器内 Agent 与 DDE MCP 描述已并存，后续应围绕同一授权、上下文和工件版本语义收敛，而不是复制新的工具体系。
+
+同时，当前架构也明确暴露出后续要解决的统一性问题：
+
+- 表、页面、API、流程各有 JSON 格式、草稿 / 发布机制和版本规则，跨工件依赖没有一个统一、可查询的语义图；
+- 权限检查分布在注解切面、服务断言、资源授权和 DDE 数据权限中，Agent 的最小权限上下文需要显式汇总，不能只依赖提示词；
+- MCP Server、浏览器 Runtime 和 DDE 工具描述是互补实现，工具目录、授权、审计和写入确认需要定义统一边界；
+- 表结构发布、API 执行、流程推进都可能产生真实副作用，AI 方案必须把“生成 / 校验 / 暂存 / 人工确认 / 发布 / 回滚或审计”作为一等生命周期，而非一次工具调用。
+
+## 9. 代码与文档索引
+
+| 主题 | 首要入口 |
+| --- | --- |
+| 启动与基础设施 | `locode-background-apis/src/main/java/net/locode/platform/config/IdePlatformApplication.java`、`SystemBeanConfig.java`、`src/main/resources/application.yaml` |
+| 租户与权限 | `locode-platform-core/.../system/po/TenantInfo.java`、`framework/certification/CertificateFilterAspect.java`、`SecurityMetadata.java` |
+| 应用、模块、资源绑定 | `application/po/ApplicationInfo.java`、`ModuleInfo.java`、`ApplicationResources.java` |
+| 表结构与元数据 | `resource/service/impl/TableStructManagerImpl.java`、`resource/po/TableStruct.java`、`MetaTable.java` |
+| 页面 | `page/po/PageDraft.java`、`PageDefine.java`、`page/service/impl/PageDefineManagerImpl.java` |
+| DDE | `dde/po/OptApiDraft.java`、`OptApiInfo.java`、`dde/engine/impl/RunOptApiImpl.java`、`BizOptFlowImpl.java` |
+| 工作流 | `workflow/po/FlowInfo.java`、`FlowInstance.java`、`workflow/service/impl/*` |
+| 前端编辑器 | `locode-www/packages/schema`、`engine`、`editor-core`、`editor-ui`、`editor-plugins` |
+| MCP / Agent | `document/mcp/README.md`、`document/mcp/01-architecture.md`、`locode-www/vendor/claude-lib/packages/locode-mcp`、`locode-bridge` |
+
+## 10. 后续细化顺序
+
+第一版先建立共同词汇和边界。建议后续按以下顺序补充，而不是立即改动现有实现：
+
+1. 形成跨工件清单：页面、API、流程、表、数据服务、模块之间的引用与发布依赖。
+2. 细化统一的租户 / 应用 / 资源 / 数据权限模型，明确每一种 Agent 工具的授权输入和审计输出。
+3. 归纳四类工件 JSON 的共同元模型，确定哪些字段可成为“业务对象、关系、动作、约束”的本体层候选。
+4. 以 DDE、表发布、工作流推进为样本，定义 AI 的生成、验证、暂存、审批、发布与回滚契约。
+5. 最后再统一外部 MCP、应用内 Agent Runtime 与 DDE 工具目录，建立可演进的 Agent 工具治理。

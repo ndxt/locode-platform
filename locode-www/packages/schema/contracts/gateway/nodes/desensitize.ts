@@ -1,16 +1,27 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {mapTableProp, propEntry, leftValueProp} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import { leftValueProp, propEntry, textProp, typedValueSetter } from '../props';
 
 export const desensitizeProps: ContractProps = [
-  propEntry('targetData',{
+  propEntry('targetData', {
     ...leftValueProp('变量表达式.通常指向一个数据集'),
-    required: true
+    required: true,
   }),
-  propEntry(
-    'desensitizeFields',
-    mapTableProp('脱敏字段：key 为字段名，value 脱密规则',
-      '字段名', '脱敏规则')),
+  propEntry('desensitizeFields', {
+    type: 'any',
+    default: {
+      __type__: 'list-as-map',
+      value: [],
+    },
+    description: '脱敏字段规则；保留字段到规则映射，也可引用运行时 Map 或 field/rule 规则行数组',
+    setter: typedValueSetter({
+      valueKinds: ['list-as-map', 'variable', 'json-string'],
+      columns: [
+        { key: 'key', label: '字段名', prop: textProp('需要脱敏的字段名') },
+        { key: 'value', label: '脱敏规则', prop: textProp('固定脱敏规则') },
+      ],
+    }),
+  }),
 ];
 
 export const desensitizeContract: GatewayNodeContract = {

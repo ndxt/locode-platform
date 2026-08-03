@@ -2,6 +2,7 @@ import type {
   AssertionValueType,
   ApiHttpMethod,
   ApiTestCaseContent,
+  ApiTestStep,
   TestAssertion,
   TestAssertionResult,
   TestCaseDraft,
@@ -21,6 +22,7 @@ export interface ApiRemoteExecutor {
       params?: Record<string, unknown>;
       headers?: Record<string, unknown>;
       bodyMode?: 'json' | 'formData';
+      body?: unknown;
     },
   ) => Promise<{
     status: number;
@@ -41,6 +43,13 @@ interface ApiSandboxResponse {
   data: unknown;
   requestLog: TestRequestLogEntry;
 }
+
+type ApiRequestInput = Pick<
+  ApiTestCaseContent,
+  'method' | 'path' | 'query' | 'params' | 'headers' | 'body' | 'requestSchema' | 'assertions'
+>;
+
+type ApiRuntimeContext = Record<string, unknown>;
 
 const FILTER_QUERY_KEYS = new Set([
   'page',
@@ -108,14 +117,14 @@ function compareValue(left: unknown, right: unknown): number {
   return String(left ?? '').localeCompare(String(right ?? ''), 'zh-Hans-CN', { numeric: true });
 }
 
-function getRequestField(content: ApiTestCaseContent, key: string): unknown {
+function getRequestField(content: ApiRequestInput, key: string): unknown {
   if (content.query && key in content.query) return content.query[key];
   if (content.params && key in content.params) return content.params[key];
   if (isRecord(content.body) && key in content.body) return content.body[key];
   return undefined;
 }
 
-function validateRequestSchema(content: ApiTestCaseContent): TestAssertionResult[] {
+function validateRequestSchema(content: ApiRequestInput): TestAssertionResult[] {
   const schema = content.requestSchema;
   if (!schema) return [];
   const results: TestAssertionResult[] = [];
@@ -223,11 +232,12 @@ function evaluateAssertions(
   responseData: unknown,
 ): TestAssertionResult[] {
   const results: TestAssertionResult[] = [];
+  const assertionData = buildAssertionResponseData(responseStatus, responseData);
   for (const assertion of assertions ?? []) {
     const actualValue =
       assertion.target === 'status'
         ? responseStatus
-        : getJsonPathValue(responseData, assertion.target);
+        : getJsonPathValue(assertionData, assertion.target);
     const passed = matchesOperator(actualValue, assertion);
     results.push({
       id: assertion.id,
@@ -243,19 +253,108 @@ function evaluateAssertions(
   return results;
 }
 
-function buildRemoteExecuteOptions(content: ApiTestCaseContent) {
+function buildAssertionResponseData(responseStatus: number, responseData: unknown): unknown {
+  if (isRecord(responseData) && Object.prototype.hasOwnProperty.call(responseData, 'code')) {
+    return responseData;
+  }
+  if (isRecord(responseData) && Object.prototype.hasOwnProperty.call(responseData, 'data')) {
+    return responseData;
+  }
+  if (responseStatus >= 200 && responseStatus < 300) {
+    return { code: 0, data: responseData };
+  }
+  return responseData;
+}
+
+function buildRemoteExecuteOptions(content: ApiRequestInput) {
   const options: {
     mode: 'debug';
     method?: string;
     query?: Record<string, unknown>;
     params?: Record<string, unknown>;
     headers?: Record<string, unknown>;
+    body?: unknown;
   } = { mode: 'debug' };
   if (content.method) options.method = content.method;
   if (content.query) options.query = content.query;
   if (content.params) options.params = content.params;
   if (content.headers) options.headers = content.headers;
+  if (content.body !== undefined) options.body = content.body;
   return options;
+}
+
+function resolveTemplates<T>(value: T, context: ApiRuntimeContext, missing: Set<string>): T {
+  if (typeof value === 'string') {
+    const exact = value.match(/^\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}$/);
+    if (exact) {
+      const key = exact[1]!;
+      if (!Object.prototype.hasOwnProperty.call(context, key)) {
+        missing.add(key);
+        return undefined as T;
+      }
+      return context[key] as T;
+    }
+    return value.replace(/\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g, (_match, key: string) => {
+      if (!Object.prototype.hasOwnProperty.call(context, key)) {
+        missing.add(key);
+        return '';
+      }
+      return String(context[key] ?? '');
+    }) as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => resolveTemplates(item, context, missing)) as T;
+  }
+  if (isRecord(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, child]) => [key, resolveTemplates(child, context, missing)]),
+    ) as T;
+  }
+  return value;
+}
+
+function resolveStepInput(
+  step: ApiTestStep,
+  context: ApiRuntimeContext,
+): {
+  input: ApiRequestInput;
+  missing: string[];
+} {
+  const missing = new Set<string>();
+  const input: ApiRequestInput = {
+    ...step,
+    query: resolveTemplates(step.query, context, missing),
+    params: resolveTemplates(step.params, context, missing),
+    headers: resolveTemplates(step.headers, context, missing),
+    body: resolveTemplates(step.body, context, missing),
+    assertions: resolveTemplates(step.assertions, context, missing),
+  };
+  return { input, missing: Array.from(missing) };
+}
+
+function prefixAssertionResults(
+  step: ApiTestStep,
+  results: TestAssertionResult[],
+): TestAssertionResult[] {
+  const stepName = step.name ?? step.id ?? step.path ?? '步骤';
+  return results.map((result) => ({
+    ...result,
+    name: `${stepName} / ${result.name}`,
+  }));
+}
+
+function captureStepValues(
+  step: ApiTestStep,
+  responseStatus: number,
+  responseData: unknown,
+  context: ApiRuntimeContext,
+): void {
+  const capture = step.capture;
+  if (!capture) return;
+  const assertionData = buildAssertionResponseData(responseStatus, responseData);
+  for (const [key, path] of Object.entries(capture)) {
+    context[key] = getJsonPathValue(assertionData, path);
+  }
 }
 
 function applyListQuery(
@@ -404,6 +503,155 @@ function finalResult(
   };
 }
 
+async function executeRemoteInput(
+  remote: ApiRemoteExecutor,
+  fileId: string,
+  input: ApiRequestInput,
+): Promise<{
+  status: number;
+  data: unknown;
+  logs?: unknown[];
+  duration?: number;
+  error?: unknown;
+}> {
+  return await remote.executeFile(
+    fileId,
+    {
+      method: input.method,
+      query: input.query,
+      params: input.params,
+      headers: input.headers,
+      body: input.body,
+    },
+    buildRemoteExecuteOptions(input),
+  );
+}
+
+async function runRemoteStep(
+  step: ApiTestStep,
+  options: {
+    remote: ApiRemoteExecutor;
+    defaultFileId: string;
+    context: ApiRuntimeContext;
+    logs: TestRunLogEntry[];
+    requestLogs: TestRequestLogEntry[];
+    assertionResults: TestAssertionResult[];
+    cleanup?: boolean;
+  },
+): Promise<boolean> {
+  const { input, missing } = resolveStepInput(step, options.context);
+  const stepName = step.name ?? step.id ?? input.path ?? '步骤';
+  if (missing.length > 0) {
+    const message = `${stepName} 缺少运行变量：${missing.join(', ')}`;
+    options.logs.push(log(options.cleanup ? 'warning' : 'error', message));
+    if (!options.cleanup) {
+      options.assertionResults.push({
+        name: `${stepName} / 运行变量`,
+        passed: false,
+        actual: missing,
+        expected: '已捕获变量',
+        message,
+      });
+    }
+    return false;
+  }
+
+  const schemaResults = prefixAssertionResults(step, validateRequestSchema(input));
+  options.assertionResults.push(...schemaResults);
+  if (schemaResults.some((item) => !item.passed)) return false;
+
+  const fileId = step.fileId ?? options.defaultFileId;
+  const remoteStartedAt = Date.now();
+  options.logs.push(log('info', `${options.cleanup ? '清理' : '执行'}步骤：${stepName}`));
+  try {
+    const remoteResult = await executeRemoteInput(options.remote, fileId, input);
+    options.requestLogs.push({
+      method: input.method,
+      path: input.path,
+      status: remoteResult.status,
+      request: input,
+      response: remoteResult.data,
+      duration: remoteResult.duration ?? Date.now() - remoteStartedAt,
+    });
+    const stepAssertions = prefixAssertionResults(
+      step,
+      evaluateAssertions(input.assertions, remoteResult.status, remoteResult.data),
+    );
+    options.assertionResults.push(...stepAssertions);
+    captureStepValues(step, remoteResult.status, remoteResult.data, options.context);
+    return !remoteResult.error && !stepAssertions.some((item) => !item.passed);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    options.logs.push(log('error', `${stepName} 执行失败：${message}`));
+    options.assertionResults.push({
+      name: `${stepName} / 远程执行`,
+      passed: false,
+      actual: message,
+      expected: '执行成功',
+      message,
+    });
+    return false;
+  }
+}
+
+async function runRemoteLifecycleTestCase(
+  testCase: TestCaseDraft,
+  content: ApiTestCaseContent,
+  startedAt: number,
+  options: ApiRunnerOptions,
+  logs: TestRunLogEntry[],
+): Promise<TestRunResult> {
+  logs.push(log('info', '执行模式：真实 Debug 生命周期'));
+  const remote = options.remoteExecutor;
+  if (!remote) {
+    return finalResult(
+      startedAt,
+      [...logs, log('error', '未接入远程 debug 执行器')],
+      [],
+      [],
+      undefined,
+      'remote-debug-unavailable',
+    );
+  }
+  const requestLogs: TestRequestLogEntry[] = [];
+  const assertionResults: TestAssertionResult[] = [];
+  const context: ApiRuntimeContext = {};
+  let failed = false;
+
+  for (const step of content.steps ?? []) {
+    const passed = await runRemoteStep(step, {
+      remote,
+      defaultFileId: testCase.targetFileId,
+      context,
+      logs,
+      requestLogs,
+      assertionResults,
+    });
+    if (!passed) {
+      failed = true;
+      break;
+    }
+  }
+
+  let cleanupFailed = false;
+  for (const step of content.cleanupSteps ?? []) {
+    const passed = await runRemoteStep(step, {
+      remote,
+      defaultFileId: testCase.targetFileId,
+      context,
+      logs,
+      requestLogs,
+      assertionResults,
+      cleanup: true,
+    });
+    if (!passed) cleanupFailed = true;
+  }
+
+  const snapshot = requestLogs.at(-1)?.response;
+  const error = cleanupFailed ? 'cleanup failed' : failed ? 'lifecycle step failed' : undefined;
+  return finalResult(startedAt, logs, requestLogs, assertionResults, snapshot, error);
+}
+
 export async function runApiTestCase(
   testCase: TestCaseDraft,
   options: ApiRunnerOptions = {},
@@ -424,6 +672,10 @@ export async function runApiTestCase(
   }
 
   logs.push(log('info', `开始执行接口用例：${testCase.name}`));
+  if (Array.isArray(content.steps) && content.steps.length > 0) {
+    return await runRemoteLifecycleTestCase(testCase, content, startedAt, options, logs);
+  }
+
   const schemaResults = validateRequestSchema(content);
   if (schemaResults.some((item) => !item.passed)) {
     return finalResult(startedAt, logs, requestLogs, schemaResults, undefined);

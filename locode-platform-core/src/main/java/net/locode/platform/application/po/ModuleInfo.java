@@ -11,6 +11,7 @@ import jakarta.persistence.*;
 import lombok.Data;
 import net.locode.platform.resource.po.MetaRelation;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -151,7 +152,7 @@ public class ModuleInfo {
                     JSONObject tableInfo = tableMap.getJSONObject("info");
                     JSONObject extInfo = tableMap.getJSONObject("extends");
                     if (tableInfo!=null && extInfo!=null) {
-                        if(StringUtils.equals(extInfo.getString("id"), nodeId)) {
+                        if(Strings.CS.equals(extInfo.getString("id"), nodeId)) {
                             return StringBaseOpt.castObjectToString(tableInfo.get("tableId"));
                         }
                     }

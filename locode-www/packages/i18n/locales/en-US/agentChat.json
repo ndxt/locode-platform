@@ -118,8 +118,8 @@
     "elapsed": "Elapsed"
   },
   "composer": {
-    "runningPlaceholder": "Agent is running; /context is available",
-    "placeholder": "Message Claude...",
+    "runningPlaceholder": "{{agent}} is running; /context is available",
+    "placeholder": "Message {{agent}}...",
     "modeLabel": "Chat mode",
     "mode": {
       "assistant": "Assistant",

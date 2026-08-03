@@ -1,20 +1,15 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
-import com.alibaba.fastjson2.JSON;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.Pretreatment;
-import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileType;
 import com.centit.support.json.JSONOpt;
 import com.centit.support.network.*;
 import com.centit.support.xml.XMLObject;
 import net.locode.platform.dde.engine.BizOperation;
-import net.locode.platform.dde.model.BizModel;
-import net.locode.platform.dde.model.DataOptContext;
-import net.locode.platform.dde.model.FileDataSet;
-import net.locode.platform.dde.model.OptNode;
+import net.locode.platform.dde.model.*;
 import net.locode.platform.dde.po.CallApiLogDetail;
 import net.locode.platform.dde.utils.*;
 import net.locode.platform.file.service.FileManager;
@@ -24,6 +19,7 @@ import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.classic.methods.HttpPost;
 import org.apache.hc.client5.http.classic.methods.HttpPut;
@@ -132,27 +128,28 @@ public class HttpServiceOperation implements BizOperation {
         Map<String, String> headers = new HashMap<>();
         String bodyType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,  "bodyType", "");
         String soapNameSpace = null;
-        HttpExecutorContext httpExecutorContext = getHttpClientContext(sourceInfo);
+        HttpExecutorContext baseHttpExecutorContext = getHttpClientContext(sourceInfo);
         int timeOut = OptNodeParamUtil.getIntParam(bizOptNode, varTrans,  "timeOut", -1);
+        long resourceTimeout = -1L;
         if (sourceInfo.getExtProps() != null) {
             Map<String, String> extProps = CollectionsOpt.objectMapToStringMap(sourceInfo.getExtProps());
             for(Map.Entry<String, String> ent : extProps.entrySet()) {
-                if(StringUtils.equalsAnyIgnoreCase(ent.getKey(), //"Content-Type",
+                if(Strings.CI.equalsAny(ent.getKey(), //"Content-Type",
                         "Accept", "Accept-Encoding", "Accept-Language", "Connection",
                         "Host", "User-Agent", "Cache-Control", "Date", "Pragma",
                         "Trailer", "Transfer-Encoding", "Via", "Referer", "Cookie")) {
                     headers.put(ent.getKey(), ent.getValue());
                 }
             }
-            if(timeOut == -1){
-                timeOut = NumberBaseOpt.castObjectToInteger(extProps.get("timeout"), -1);
-            }
+            resourceTimeout = NumberBaseOpt.castObjectToLong(extProps.get("timeout"), -1L);
             soapNameSpace = extProps.get("soapNameSpace");
-            if(StringUtils.endsWith(soapNameSpace, "/")){
+            if(Strings.CS.endsWith(soapNameSpace, "/")){
                 soapNameSpace = soapNameSpace.substring(0, soapNameSpace.length() - 1);
             }
         }
-        httpExecutorContext.timeout(timeOut);
+        long effectiveTimeout = dataOptContext.effectiveTimeoutMillis(timeOut, resourceTimeout);
+        dataOptContext.checkExecutionAllowed();
+        HttpExecutorContext httpExecutorContext = effectiveHttpContext(baseHttpExecutorContext, effectiveTimeout);
         boolean inheritHeader = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "inheritHeader", false);
         if(inheritHeader){
             //noinspection unchecked
@@ -175,7 +172,7 @@ public class HttpServiceOperation implements BizOperation {
         }
         String requestServerAddress = sourceInfo.getDatabaseUrl();
         if(ConstantValue.SOAP_REQUEST_TYPE.equals(bodyType)){
-            if(StringUtils.startsWith(transUrl, "/")){
+            if(Strings.CS.startsWith(transUrl, "/")){
                 transUrl = transUrl.substring(1);
             }
             int p = transUrl.indexOf(":");
@@ -216,13 +213,12 @@ public class HttpServiceOperation implements BizOperation {
         String respondType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "respondType", "json");
         HttpRespondData respond = null;
         switch (method) {
-            case "post":
-            case "put":
+            case "post", "put" -> {
                 if(ConstantValue.MULTIPART_REQUEST_TYPE.equals(bodyType)){
                     FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "file");
                     Object requestBody = OptNodeParamUtil.getParam(bizOptNode, varTrans, "body");
                     String fieldName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,  "fileFieldName", "file");
-                    MultipartEntityBuilder builder = buildMultiPartEntity(requestBody, Map.of(fieldName, fileDataSet));
+                    MultipartEntityBuilder builder = buildMultiPartEntity(requestBody, Map.of(fieldName, fileDataSet), dataOptContext);
                     saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, requestParams, fileDataSet);
                     if("put".equals(method)){
                         HttpPut httpPut = new HttpPut(UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams));
@@ -246,12 +242,14 @@ public class HttpServiceOperation implements BizOperation {
                     try (InputStream fileIS = fileInfo.getFileInputStream()) {
                         if (fileIS != null) {
                             if("put".equals(method)){
-                                respond = stringToRespondData(HttpExecutor.inputStreamUploadPut(httpExecutorContext,
-                                        UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams), fileIS,
+                            respond = stringToRespondData(HttpExecutor.inputStreamUploadPut(httpExecutorContext,
+                                        UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams),
+                                        new DdeDeadlineInputStream(fileIS, dataOptContext),
                                         "file", ContentType.APPLICATION_OCTET_STREAM, fileInfo.getFileName()), respondType);
                             } else {
                                 respond = stringToRespondData(HttpExecutor.inputStreamUpload(httpExecutorContext,
-                                        UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams), fileIS,
+                                        UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams),
+                                        new DdeDeadlineInputStream(fileIS, dataOptContext),
                                         "file", ContentType.APPLICATION_OCTET_STREAM, fileInfo.getFileName()), respondType);
                             }
                         }
@@ -292,11 +290,13 @@ public class HttpServiceOperation implements BizOperation {
                         }
                     }
                 }
-                break;
-            case "get":
+            }
+            case "get" -> {
                 saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, requestParams, null);
                 if("file".equals(respondType)){
-                    FileDataSet fileDataSet = fetchFileDataSetByUrl(httpExecutorContext, requestServerAddress, requestParams);
+                    FileDataSet fileDataSet = fetchFileDataSetByUrl(httpExecutorContext, requestServerAddress, requestParams,
+                        dataOptContext);
+                    dataOptContext.markOutputChecked(fileDataSet.getData(), 1, fileDataSet.getFileSize());
                     bizModel.putDataSet(bizOptNode.getId(), fileDataSet);
                     return BizOptUtil.createResponseSuccessData(1);
                 }
@@ -304,14 +304,15 @@ public class HttpServiceOperation implements BizOperation {
                 if (respond.getCode() != ResponseData.RESULT_OK && respond.getCode() != ResponseData.HTTP_OK) {
                     return BizOptUtil.createResponseData(0, 1, respond.getCode(), respond.getMessage());
                 }
-                break;
-            case "delete":
+            }
+            case "delete" -> {
                 saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, requestParams, null);
                 respond = stringToRespondData(HttpExecutor.simpleDelete(httpExecutorContext, requestServerAddress, requestParams), respondType);
-                break;
-            default:
+            }
+            default -> {
                 return BizOptUtil.createResponseData(0, 1, 500,
                         messageSource.getMessage("dde.611.invalid_request", null, dataOptContext.getLocale()));
+            }
         }
         if (respond != null) {
             Object dataSet;
@@ -321,6 +322,7 @@ public class HttpServiceOperation implements BizOperation {
                 dataSet = respond.getData();
             }
 
+            dataOptContext.checkOutputForPublication(dataSet, 1);
             bizModel.putDataSet(bizOptNode.getId(), dataSet);
             if("innerJson".equals(respondType)) {
                 return BizOptUtil.createResponseData(1, 0, respond.getCode(), respond.getMessage());
@@ -342,15 +344,17 @@ public class HttpServiceOperation implements BizOperation {
                         && ConstantValue.LOGLEVEL_TYPE_DEBUG == bizOptNode.getLogLevel()) ) {
             CallApiLogDetail detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
             Map<String, Object> paramsMap = CollectionsOpt.createHashMap(
-                    "url", UrlOptUtils.appendParamsToUrl(url, requestParams));
+                    "url", SensitiveDataRedactor.redactUrl(url),
+                    "requestParameterNames", SensitiveDataRedactor.parameterNames(requestParams));
             if(requestBody != null){
                 if(requestBody instanceof FileDataSet fileDataSet){
-                    paramsMap.put("requestBody", fileDataSet.toDebugString());
+                    paramsMap.put("requestBody", "[file data omitted]");
                 }else {
-                    paramsMap.put("requestBody", DataSetOptUtil.toDebugString(requestBody));
+                    paramsMap.put("requestBody", requestBody);
                 }
             }
-            detailLog.setLogInfo(JSON.toJSONString(paramsMap));
+            detailLog.setLogInfo(SensitiveDataRedactor.toSafeJson(
+                paramsMap, dataOptContext.getRedactionPolicy()));
         }
     }
 
@@ -385,32 +389,63 @@ public class HttpServiceOperation implements BizOperation {
         return HttpExecutorContext.create();
     }
 
-    private static FileDataSet fetchFileDataFromResponse(final ClassicHttpResponse response) throws IOException, HttpException {
+    /** 有限 timeout 使用本次请求专用 client，避免污染资源级共享 context。 */
+    private static HttpExecutorContext effectiveHttpContext(HttpExecutorContext base, long timeoutMillis) {
+        if (timeoutMillis < 0) {
+            return base;
+        }
+        int timeoutSeconds = (int) Math.min(Integer.MAX_VALUE,
+            Math.max(1L, (timeoutMillis + 999L) / 1000L));
+        HttpExecutorContext context = HttpExecutorContext.create()
+            .timeout(timeoutSeconds)
+            .enableSSL(base.isUseSSL())
+            .enableCookie(base.isStoreCookie());
+        if (base.getHttpContext() != null) {
+            context.context(base.getHttpContext());
+        }
+        if (base.getHttpProxy() != null) {
+            context.proxy(base.getHttpProxy());
+        }
+        return context;
+    }
+
+    private static FileDataSet fetchFileDataFromResponse(final ClassicHttpResponse response,
+                                                         DataOptContext context) throws IOException, HttpException {
         org.apache.hc.core5.http.Header[] contentTypeHeader = response.getHeaders("Content-Type");
         if (contentTypeHeader == null || contentTypeHeader.length < 1 ||
-                StringUtils.indexOf( contentTypeHeader[0].getValue(), "text/") >= 0) {
+                Strings.CS.indexOf( contentTypeHeader[0].getValue(), "text/") >= 0) {
             String responseContent = StringResponseHandler.UTF8StringHandler
                     .handleResponse(response);
             throw new ObjectException(responseContent);
         }
         String fileName = HttpExecutor.extraFileName(response);
         FileDataSet fileDataSet = new FileDataSet();
-        try (InputStream inputStream = InputStreamResponseHandler.INSTANCE
-                .handleResponse(response)) {
-            int fileSize = inputStream.available();
-            if(fileSize<0){
-                fileSize = 10485760;
-            } else {
-                fileSize += 10;
+        try (InputStream inputStream = new DdeDeadlineInputStream(InputStreamResponseHandler.INSTANCE
+                .handleResponse(response), context)) {
+            int available = inputStream.available();
+            int initialCapacity = available < 0 ? 8192 : Math.min(available + 10, 1024 * 1024);
+            ByteArrayOutputStream outputStream = new ByteArrayOutputStream(initialCapacity);
+            long maxBytes = context.getExecutionLimits() == null
+                ? DataOptExecutionLimits.UNLIMITED : context.getExecutionLimits().getMaxBytes();
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = inputStream.read(buffer)) >= 0) {
+                if (read > 0) {
+                    if (maxBytes >= 0 && outputStream.size() > maxBytes - read) {
+                        throw new ObjectException(ResponseData.ERROR_PROCESS_FAILED,
+                            "DDE HTTP 文件响应大小超过限额");
+                    }
+                    outputStream.write(buffer, 0, read);
+                }
             }
-            ByteArrayOutputStream outputStream = new ByteArrayOutputStream(fileSize);
-            FileIOOpt.writeInputStreamToOutputStream(inputStream, outputStream);
             fileDataSet.setFileContent(fileName, outputStream.size(), outputStream);
         }
         return fileDataSet;
     }
 
-    private FileDataSet fetchFileDataSetByUrl(HttpExecutorContext executorContext, String uri, Map<String, Object> queryParam) throws IOException {
+    private FileDataSet fetchFileDataSetByUrl(HttpExecutorContext executorContext, String uri,
+                                              Map<String, Object> queryParam,
+                                              DataOptContext context) throws IOException {
         HttpGet httpGet = new HttpGet(UrlOptUtils.appendParamsToUrl(uri, queryParam));
         boolean createSelfClient = executorContext.getHttpclient() == null;
         CloseableHttpClient httpClient = createSelfClient? HttpExecutor.createHttpClient(executorContext):
@@ -418,7 +453,8 @@ public class HttpServiceOperation implements BizOperation {
         // 添加对应的参数设置
         HttpExecutor.prepareHttpRequest(executorContext, httpGet);
         try {
-            FileDataSet fileDataSet = httpClient.execute(httpGet, executorContext.getHttpContext(), HttpServiceOperation::fetchFileDataFromResponse);
+            FileDataSet fileDataSet = httpClient.execute(httpGet, executorContext.getHttpContext(),
+                response -> fetchFileDataFromResponse(response, context));
             if(StringUtils.isBlank(fileDataSet.getFileName())){
                 fileDataSet.setFileName(UrlOptUtils.fetchFilenameFromUrl(uri));
             }
@@ -432,7 +468,8 @@ public class HttpServiceOperation implements BizOperation {
         }
     }
 
-    private static MultipartEntityBuilder buildMultiPartEntity(Object requestBody, Map<String, FileDataSet> files) throws IOException {
+    private static MultipartEntityBuilder buildMultiPartEntity(Object requestBody, Map<String, FileDataSet> files,
+                                                               DataOptContext context) throws IOException {
         MultipartEntityBuilder builder = MultipartEntityBuilder.create();
         builder.setMode(HttpMultipartMode.LEGACY);
         builder.setBoundary(HttpExecutor.BOUNDARY);
@@ -449,7 +486,7 @@ public class HttpServiceOperation implements BizOperation {
         if(!files.isEmpty()){
             for(Map.Entry<String, FileDataSet> ent : files.entrySet()){
                 String contentType = FileType.getFileMimeType(ent.getValue().getFileName());
-                try (InputStream inputStream = ent.getValue().getFileInputStream()) {
+                try (InputStream inputStream = new DdeDeadlineInputStream(ent.getValue().getFileInputStream(), context)) {
                     builder.addBinaryBody(ent.getKey(), inputStream,
                             ContentType.create(contentType),
                             ent.getValue().getFileName());

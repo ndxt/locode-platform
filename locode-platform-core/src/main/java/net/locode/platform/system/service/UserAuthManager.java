@@ -24,4 +24,6 @@ public interface UserAuthManager {
     Set<String> listUserOptPowers(String userCode, String applicationId);
 
     List<TreeNode<ModuleInfo>> listUserOptModules(String userCode, String applicationId);
+
+    UserInfo validatePasswordCredential(LoginDto loginUser);
 }

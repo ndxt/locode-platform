@@ -119,6 +119,7 @@ import {
   canUseDesignerPanels as canUseDesignerPanelsForMode,
   getTabWorkbenchModeId,
 } from './workbench-mode';
+import type { AuxiliaryPanelContribution } from '@shenbi/editor-plugin-api';
 
 const TOOLBAR_FILE_TYPES = new Set<FileType>([
   'page',
@@ -130,6 +131,26 @@ const TOOLBAR_FILE_TYPES = new Set<FileType>([
   'react-page',
 ]);
 const IMAGE_EXPORT_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'flow', 'db']);
+const MY_APPLICATIONS_HIDDEN_AUXILIARY_PANEL_IDS = new Set(['locode-ai-agents']);
+
+export function resolveVisibleAuxiliaryPanels(
+  panels: readonly AuxiliaryPanelContribution[],
+  activeWorkbenchViewId?: string | undefined,
+): AuxiliaryPanelContribution[] {
+  return [...panels]
+    .filter(
+      (panel) =>
+        !(
+          activeWorkbenchViewId === 'admin.myApplications' &&
+          MY_APPLICATIONS_HIDDEN_AUXILIARY_PANEL_IDS.has(panel.id)
+        ),
+    )
+    .sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
+}
+
+export function isRuntimePreviewableFileType(fileType: FileType | undefined): boolean {
+  return Boolean(fileType && (isPageSchemaFileType(fileType) || fileType === 'react-page'));
+}
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -145,6 +166,7 @@ interface AppShellProps {
     | ((event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>)
     | undefined;
   onExportProject?: (() => void | Promise<void>) | undefined;
+  onOpenSwaggerDocs?: (() => void) | undefined;
   onOpenCodexMcpSetup?: (() => void) | undefined;
   codexMcpStatus?: CodexMcpStatus | undefined;
   codexMcpConnected?: boolean | undefined;
@@ -201,14 +223,14 @@ interface AppShellProps {
   /** Subscribe to renderer-save-notify events from the host. When called, renderer
    * save dispatch is triggered so the renderer can mark its history as saved.
    * Pass a `subscribe(callback)` function; AppShell calls dispatch.save() in the callback. */
-  onRendererSaveNotify?: ((dispatch: () => void) => () => void) | undefined;
+  onRendererSaveNotify?: ((dispatch: () => Promise<void>) => () => void) | undefined;
   /** Read initial content for a renderer-owned tab from DocumentSessionManager. */
   getRendererContent?: ((fileId: string) => FileContent | undefined) | undefined;
   /** Invalidation signal for same-tab renderer content updates in the host session. */
   rendererContentVersion?: number | undefined;
   /** Exposes the active renderer document dispatch so host toolbars can trigger save/undo/redo. */
   onRendererDocumentDispatchChange?:
-    | ((dispatch: { save: () => void; undo: () => void; redo: () => void } | null) => void)
+    | ((dispatch: { save: () => Promise<void>; undo: () => void; redo: () => void } | null) => void)
     | undefined;
   /** Title displayed in the title bar (defaults to 'Shenbi IDE') */
   title?: string;
@@ -271,6 +293,8 @@ interface AppShellProps {
     | {
         viewId: string;
         label?: string | undefined;
+        instanceId?: string | undefined;
+        preview?: boolean | undefined;
         params?: Record<string, unknown> | undefined;
       }
     | undefined;
@@ -746,6 +770,7 @@ export function AppShell({
   toolbarExtra,
   onImportProject,
   onExportProject,
+  onOpenSwaggerDocs,
   onOpenCodexMcpSetup,
   codexMcpStatus,
   codexMcpConnected = false,
@@ -1022,8 +1047,7 @@ export function AppShell({
     [activityItems],
   );
   const primaryPanels = React.useMemo(
-    () =>
-      allPrimaryPanels.filter((panel) => (panel.modeId ?? 'ide') === activeWorkbenchModeId),
+    () => allPrimaryPanels.filter((panel) => (panel.modeId ?? 'ide') === activeWorkbenchModeId),
     [activeWorkbenchModeId, allPrimaryPanels],
   );
   const resolvedActivityItems = React.useMemo(
@@ -1116,6 +1140,7 @@ export function AppShell({
   const resolvedPageDebugActive = pageDebugActive ?? internalPageDebugActive;
   const resolvedPageDebugRunEpoch = pageDebugRunEpoch ?? internalPageDebugRunEpoch;
   const isPageSurfaceActive = isPageSchemaFileType(activeFileTab?.fileType);
+  const isRuntimePreviewableActive = isRuntimePreviewableFileType(activeFileTab?.fileType);
   const pageDebugLockActive = isPageSurfaceActive && resolvedPageDebugActive;
   const effectiveCanvasReadOnly = canvasReadOnly || pageDebugLockActive;
   const canOpenComponentQuickInsert = Boolean(
@@ -1575,12 +1600,16 @@ export function AppShell({
   }, [clearAllDiagnostics, clearFileDiagnostics, tabs]);
   React.useEffect(() => {
     if (!activeActivityItemId) {
-      setActiveActivityItemId(activeWorkbenchActivitySync.activityItem?.id ?? defaultActivityItemId);
+      setActiveActivityItemId(
+        activeWorkbenchActivitySync.activityItem?.id ?? defaultActivityItemId,
+      );
       return;
     }
     const exists = resolvedActivityItems.some((item) => item.id === activeActivityItemId);
     if (!exists) {
-      setActiveActivityItemId(activeWorkbenchActivitySync.activityItem?.id ?? defaultActivityItemId);
+      setActiveActivityItemId(
+        activeWorkbenchActivitySync.activityItem?.id ?? defaultActivityItemId,
+      );
     }
   }, [
     activeActivityItemId,
@@ -1633,12 +1662,15 @@ export function AppShell({
   const effectiveShowFileContextPanel = effectiveCanToggleFileContextPanel && showFileContextPanel;
   const effectiveShowInspector = canUseDesignerPanels && showInspector;
   const effectiveShowConsole = canUseDesignerPanels && showConsole;
+  const isAdminWorkbenchMode = activeWorkbenchModeId === 'admin';
+  const registeredAuxiliaryPanels = React.useMemo(
+    () => resolveVisibleAuxiliaryPanels(pluginContributes.auxiliaryPanels),
+    [pluginContributes.auxiliaryPanels],
+  );
   const auxiliaryPanels = React.useMemo(
     () =>
-      [...pluginContributes.auxiliaryPanels].sort(
-        (left, right) => (left.order ?? 0) - (right.order ?? 0),
-      ),
-    [pluginContributes.auxiliaryPanels],
+      resolveVisibleAuxiliaryPanels(pluginContributes.auxiliaryPanels, activeWorkbenchTab?.viewId),
+    [activeWorkbenchTab?.viewId, pluginContributes.auxiliaryPanels],
   );
   const activeAuxiliaryPanel = React.useMemo(
     () =>
@@ -1711,8 +1743,7 @@ export function AppShell({
       );
       const nextActivityItems = allResolvedActivityItems.filter(
         (item) =>
-          (item.modeId ?? 'ide') === modeId &&
-          !shouldHideActivityItemInWorkbenchMode(item, modeId),
+          (item.modeId ?? 'ide') === modeId && !shouldHideActivityItemInWorkbenchMode(item, modeId),
       );
       const activityItem = resolvePanelActivityItem(panelId, nextActivityItems, nextPrimaryPanels);
       const resolvedPanelId = activityItem
@@ -1737,8 +1768,7 @@ export function AppShell({
       );
       const nextActivityItems = allResolvedActivityItems.filter(
         (item) =>
-          (item.modeId ?? 'ide') === modeId &&
-          !shouldHideActivityItemInWorkbenchMode(item, modeId),
+          (item.modeId ?? 'ide') === modeId && !shouldHideActivityItemInWorkbenchMode(item, modeId),
       );
       const activityPanel = resolveFileTabActivityPanel(
         fileTab.fileType,
@@ -1764,8 +1794,7 @@ export function AppShell({
     const lastActiveFileTabId = lastActiveFileTabIdRef.current;
     const lastActiveFileTab = lastActiveFileTabId
       ? tabs?.find(
-          (tab): tab is FileTabState =>
-            isFileTabState(tab) && tab.fileId === lastActiveFileTabId,
+          (tab): tab is FileTabState => isFileTabState(tab) && tab.fileId === lastActiveFileTabId,
         )
       : undefined;
     return lastActiveFileTab ?? tabs?.find(isFileTabState);
@@ -2255,7 +2284,7 @@ export function AppShell({
     return context;
   }, [hostCommandMap, persistence, pluginContext, pluginContributes.commands, workspaceId]);
   React.useEffect(() => {
-    if (!initialWorkbenchView || activeEditorTab) {
+    if (!initialWorkbenchView) {
       return;
     }
     const view = workbenchViews.find((entry) => entry.id === initialWorkbenchView.viewId);
@@ -2276,6 +2305,10 @@ export function AppShell({
     void resolvedPluginContext.commands?.execute('workbench.openView', {
       viewId: initialWorkbenchView.viewId,
       label: initialWorkbenchView.label ?? view.label ?? initialWorkbenchView.viewId,
+      ...(initialWorkbenchView.instanceId ? { instanceId: initialWorkbenchView.instanceId } : {}),
+      ...(typeof initialWorkbenchView.preview === 'boolean'
+        ? { preview: initialWorkbenchView.preview }
+        : {}),
       ...(initialWorkbenchView.params ? { params: initialWorkbenchView.params } : {}),
     });
   }, [
@@ -2684,22 +2717,25 @@ export function AppShell({
   }, [currentLocale, persistence, preferencesHydrated, theme, workspaceId]);
 
   React.useEffect(() => {
-    if (auxiliaryPanels.length === 0) {
+    if (registeredAuxiliaryPanels.length === 0) {
       setShowAssistantPanel(false);
       setActiveAuxiliaryPanelId(undefined);
       return;
     }
-    const fallbackPanel = auxiliaryPanels.find((panel) => panel.defaultOpen) ?? auxiliaryPanels[0];
+    const fallbackPanel =
+      registeredAuxiliaryPanels.find((panel) => panel.defaultOpen) ?? registeredAuxiliaryPanels[0];
     setActiveAuxiliaryPanelId((prev) =>
-      prev && auxiliaryPanels.some((panel) => panel.id === prev) ? prev : fallbackPanel?.id,
+      prev && registeredAuxiliaryPanels.some((panel) => panel.id === prev)
+        ? prev
+        : fallbackPanel?.id,
     );
     if (
       loadedLayoutState?.showAssistantPanel === undefined &&
-      auxiliaryPanels.some((panel) => panel.defaultOpen)
+      registeredAuxiliaryPanels.some((panel) => panel.defaultOpen)
     ) {
       setShowAssistantPanel((prev) => prev || true);
     }
-  }, [auxiliaryPanels, loadedLayoutState?.showAssistantPanel]);
+  }, [loadedLayoutState?.showAssistantPanel, registeredAuxiliaryPanels]);
 
   React.useEffect(() => {
     if (!activeAuxiliaryPanel) {
@@ -2818,6 +2854,13 @@ export function AppShell({
     layoutInteractionVersionRef.current += 1;
     item.onClick?.();
     activityBarProps?.onSelectItem?.(item);
+    if (item.target?.type === 'action') {
+      if (item.closeAuxiliaryOnSelect) {
+        setShowAssistantPanel(false);
+      }
+      return;
+    }
+    setActiveActivityItemId(item.id);
     if (item.closeAuxiliaryOnSelect) {
       setShowAssistantPanel(false);
     }
@@ -3236,15 +3279,15 @@ export function AppShell({
           ? {
               runActive: pageDebugLockActive,
               onRun: () => handleGlobalRunRef.current(),
-              ...(onOpenRuntimePage
-                ? {
-                    onOpenRuntimePage: () => {
-                      if (activeFileTab && isPageSchemaFileType(activeFileTab.fileType)) {
-                        onOpenRuntimePage(activeFileTab);
-                      }
-                    },
-                  }
-                : {}),
+            }
+          : {}),
+        ...(isRuntimePreviewableActive && onOpenRuntimePage
+          ? {
+              onOpenRuntimePage: () => {
+                if (activeFileTab && isRuntimePreviewableFileType(activeFileTab.fileType)) {
+                  onOpenRuntimePage(activeFileTab);
+                }
+              },
             }
           : {}),
       },
@@ -3262,6 +3305,7 @@ export function AppShell({
       handleSurfacePointerSelection,
       hoveredNodeSchemaId,
       handleRequestInspectorTab,
+      isRuntimePreviewableActive,
       isPageSurfaceActive,
       activeFileTab,
       pageDebugLockActive,
@@ -3618,7 +3662,7 @@ export function AppShell({
     return onRendererSaveNotify(() => {
       invalidateGatewaySchema();
       setDiagnosticSaveEpoch((value) => value + 1);
-      canvasDocDispatchRef.current.save();
+      return canvasDocDispatchRef.current.save();
     });
   }, [onRendererSaveNotify]);
 
@@ -3823,7 +3867,6 @@ export function AppShell({
     () => getAvailableInspectorTabs(resolvedInspectorTabs, inspectorAvailabilityContext).length > 0,
     [inspectorAvailabilityContext, inspectorTabAvailabilityVersion, resolvedInspectorTabs],
   );
-  const isAdminWorkbenchMode = activeWorkbenchModeId === 'admin';
   const titleBarSwitcherVariant: TitleBarSwitcherVariant = isAdminWorkbenchMode
     ? 'tenant'
     : 'project';
@@ -3909,6 +3952,7 @@ export function AppShell({
         onOpenDocuments={handleOpenDocuments}
         onImportProject={onImportProject}
         onExportProject={onExportProject}
+        onOpenSwaggerDocs={onOpenSwaggerDocs}
         onOpenCodexMcpSetup={onOpenCodexMcpSetup}
         codexMcpStatus={codexMcpStatus}
         codexMcpConnected={codexMcpConnected}
@@ -3993,11 +4037,11 @@ export function AppShell({
               onExportImage={handleExportActiveCanvasImage}
               canExportImage={canExportActiveCanvasImage && Boolean(canvasRuntime?.exportImage)}
               canOpenRuntimePage={Boolean(
-                isPageSchemaFileType(activeFileTab?.fileType) && onOpenRuntimePage,
+                isRuntimePreviewableFileType(activeFileTab?.fileType) && onOpenRuntimePage,
               )}
-              showRuntimePageButton={isPageSchemaFileType(activeFileTab?.fileType)}
+              showRuntimePageButton={isRuntimePreviewableFileType(activeFileTab?.fileType)}
               onOpenRuntimePage={() => {
-                if (activeFileTab && isPageSchemaFileType(activeFileTab.fileType)) {
+                if (activeFileTab && isRuntimePreviewableFileType(activeFileTab.fileType)) {
                   onOpenRuntimePage?.(activeFileTab);
                 }
               }}
@@ -4086,6 +4130,9 @@ export function AppShell({
                     {activeCanvasRenderer.render({
                       file: canvasRendererFile,
                       ...(canvasRendererContent ? { content: canvasRendererContent } : {}),
+                      ...(resolvedPluginContext.filesystem
+                        ? { filesystem: resolvedPluginContext.filesystem }
+                        : {}),
                       surface: canvasRendererSurface,
                       environment: canvasRendererEnvironment,
                       canvasHost,

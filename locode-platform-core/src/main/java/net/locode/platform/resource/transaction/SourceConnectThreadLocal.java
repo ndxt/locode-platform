@@ -28,4 +28,8 @@ class SourceConnectThreadLocal extends ThreadLocal<SourceConnectThreadWrapper> {
     void superRemove() {
         super.remove();
     }
+
+    SourceConnectThreadWrapper peek() {
+        return super.get();
+    }
 }

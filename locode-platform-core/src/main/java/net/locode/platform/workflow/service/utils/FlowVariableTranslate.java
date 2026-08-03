@@ -12,7 +12,7 @@ import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowVariable;
 import net.locode.platform.workflow.po.FlowWorkTeam;
 import net.locode.platform.workflow.po.NodeInstance;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.util.*;
 
@@ -40,7 +40,7 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
         List<FlowWorkTeam> users = new ArrayList<>();
         if(flowWorkTeam!=null && !flowWorkTeam.isEmpty()){
             for(FlowWorkTeam u : flowWorkTeam){
-                if(StringUtils.equals(roleCode ,u.getRoleCode())){
+                if(Strings.CS.equals(roleCode ,u.getRoleCode())){
                     users.add(u);
                 }
             }
@@ -169,7 +169,7 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
 
         // 找到最匹配的token
         for(FlowWorkTeam team : flowWorkTeam){
-            if(StringUtils.equals(varName, team.getRoleCode())){
+            if(Strings.CS.equals(varName, team.getRoleCode())){
                 String currToken = team.getRunToken();
                 int cTL = currToken.length();
                 if( (NodeInstance.RUN_TOKEN_GLOBAL.equals(thisToken) || thisToken==null
@@ -183,8 +183,8 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
         //找到所有的对应额的用户
         List<String> sValue = new ArrayList<>();
         for(FlowWorkTeam team : flowWorkTeam){
-            if(StringUtils.equals(varName, team.getRoleCode())
-                    && StringUtils.equals(currentToken, team.getRunToken())){
+            if(Strings.CS.equals(varName, team.getRoleCode())
+                    && Strings.CS.equals(currentToken, team.getRunToken())){
                 sValue.add(team.getUserCode());
             }
         }

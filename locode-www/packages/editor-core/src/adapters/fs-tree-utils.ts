@@ -7,6 +7,7 @@ interface InternalTreeNode {
   fileType?: string | undefined;
   path: string;
   updatedAt: number;
+  hasSwaggerDoc?: boolean | undefined;
   children: InternalTreeNode[] | undefined;
   _sortOrder: number;
 }
@@ -27,6 +28,7 @@ export function buildFSTree(nodes: FSNodeMetadata[]): FSTreeNode[] {
       path: meta.path,
       updatedAt: meta.updatedAt,
       fileType: meta.fileType,
+      hasSwaggerDoc: meta.hasSwaggerDoc,
       children: meta.type === 'directory' ? [] : undefined,
       _sortOrder: meta.sortOrder ?? 0,
     };
@@ -77,6 +79,9 @@ export function buildFSTree(nodes: FSNodeMetadata[]): FSTreeNode[] {
     };
     if (node.fileType) {
       result.fileType = node.fileType as FSTreeNode['fileType'];
+    }
+    if (node.hasSwaggerDoc) {
+      result.hasSwaggerDoc = true;
     }
     if (node.children) {
       result.children = node.children.map(toFSTreeNode);

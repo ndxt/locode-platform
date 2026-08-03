@@ -29,6 +29,17 @@ public class UserBindInfoDao extends BaseDaoImpl<UserBindInfo, JSONObject> {
     }
 
     /**
+     * 按用户 + 信息类别精确查询绑定信息（复合主键 userCode + infoType）。
+     * 适用于 USBKey(UK) 等一个用户最多一条记录的场景。
+     */
+    public UserBindInfo getByUserCodeAndInfoType(String userCode, String infoType) {
+        return this.getObjectByProperties(CollectionsOpt.createHashMap(
+            "userCode", userCode,
+            "infoType", infoType
+        ));
+    }
+
+    /**
      * 查询用户的所有第三方绑定（不包括设备绑定）
      * @param userCode 用户ID
      * @return 第三方绑定列表

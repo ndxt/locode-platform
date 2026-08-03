@@ -29,6 +29,7 @@
       "@shenbi/editor-plugin-gitlab-sync": ["packages/editor-plugins/gitlab-sync/src/index.ts"],
       "@shenbi/editor-plugin-setter": ["packages/editor-plugins/setter/src/index.ts"],
       "@shenbi/editor-plugin-react-page": ["packages/editor-plugins/react-page/src/index.ts"],
+      "@shenbi/editor-ui/canvas-preview": ["packages/editor-ui/src/canvas-preview.ts"],
       "@shenbi/monaco-tools": ["packages/monaco-tools/src/index.ts"],
       "@shenbi/editor-plugin-shadow-docs-viewer": [
         "packages/editor-plugins/shadow-docs-viewer/src/index.ts"

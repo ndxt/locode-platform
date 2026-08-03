@@ -28,6 +28,7 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.service.OrganizeManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -218,7 +219,7 @@ public class OrganizeController extends BaseController {
         if(userUnits.isEmpty()){
             return new JSONArray();
         }
-        if(!StringUtils.equals(userUnits.get(0).getTopUnit(), topUnit)){
+        if(!Strings.CS.equals(userUnits.get(0).getTopUnit(), topUnit)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.data_validate_error"));
         }
@@ -245,15 +246,16 @@ public class OrganizeController extends BaseController {
     @PostMapping("/inviteUser")
     @WrapUpResponseBody
     @Operation(summary = "邀请用户加入租户", description = "租户管理员邀请用户加入租户")
-    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "tenantMemberApply.topUnit")
+    @CertificateFilter
     @RecordOperationLog(content = "邀请用户加入租户：{tenantMemberApply.userCode}", module = "organize", method = "inviteUser", topUnit = "tenantMemberApply.topUnit")
     public void inviteUserJoinTenant(
-            @RequestBody TenantMemberApply tenantMemberApply) {
+            @RequestBody TenantMemberApply tenantMemberApply, HttpServletRequest request) {
         if(StringUtils.isBlank(tenantMemberApply.getUserCode())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.611.user_code_required"));
         }
-        organizeManager.inviteUserJoinTenant(tenantMemberApply);
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        organizeManager.inviteUserJoinTenant(tenantMemberApply, currentUser);
     }
 
     @PostMapping("/cancelInvite")

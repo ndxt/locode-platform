@@ -24,4 +24,3 @@ Source: `packages/schema/contracts/action-contracts.ts`
   "wait": 1000
 }
 ```
-

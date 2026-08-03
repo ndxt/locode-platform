@@ -29,6 +29,7 @@ import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.TenantManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -328,7 +329,7 @@ public class TenantManagerImpl implements TenantManager {
                 "tenantName", "tenantDesc", "logoFileId", "lastUpdator", "lastUpdateTime"},
                 tenantInfo);
         if (StringUtils.isNotBlank(tenantInfo.getTenantName())
-                && !StringUtils.equals(dbTenant.getTenantName(), tenantInfo.getTenantName())) {
+                && !Strings.CS.equals(dbTenant.getTenantName(), tenantInfo.getTenantName())) {
             UnitInfo unitInfo = unitInfoDao.getObjectById(dbTenant.getTopUnit());
             if (unitInfo != null) {
                 unitInfo.setUnitName(tenantInfo.getTenantName());
@@ -340,8 +341,8 @@ public class TenantManagerImpl implements TenantManager {
     @Override
     public void configureResources(TenantInfo tenantInfo) {
         tenantInfoDao.updateObject(new String[]{
-                "userNumberLimit","unitNumberLimit","databaseNumberLimit","appNumberLimit",
-                        "fileSpaceLimit","dataSpaceLimit", "useLimitTime"},
+                "userNumberLimit", "unitNumberLimit", "serviceNumberLimit", "appNumberLimit",
+                        "fileSpaceLimit", "dataSpaceLimit", "useLimitTime"},
                 tenantInfo );
     }
 
@@ -354,34 +355,30 @@ public class TenantManagerImpl implements TenantManager {
                     I18nSupport.getMessage("error.604.tenant_not_found", topUnit));
         }
         switch (resourceType){
-            case "A":{
+            case "A" -> {
                 if(tenantInfo.getAppNumberLimit() <= applicationInfoDao.countApplicationByTopUnit(topUnit)){
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                             I18nSupport.getMessage("error.611.tenant_app_limit_reached", tenantInfo.getAppNumberLimit()));
                 }
             }
-            break;
-            case "S":{
+            case "S" -> {
                 if(tenantInfo.getServiceNumberLimit() <= dataServiceDao.countServicesByUnit(topUnit)){
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                             I18nSupport.getMessage("error.611.tenant_db_limit_reached", tenantInfo.getServiceNumberLimit()));
                 }
             }
-            break;
-            case "U":{
+            case "U" -> {
                 if(tenantInfo.getUserNumberLimit() <= userUnitDao.countUserByTopUnit(topUnit)){
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                             I18nSupport.getMessage("error.611.tenant_user_limit_reached", tenantInfo.getUserNumberLimit()));
                 }
             }
-            break;
-            case "D":{
+            case "D" -> {
                 if(tenantInfo.getUnitNumberLimit() <= unitInfoDao.countUnitByTopUnit(topUnit)){
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                             I18nSupport.getMessage("error.611.tenant_unit_limit_reached", tenantInfo.getUnitNumberLimit()));
                 }
             }
-            break;
         }
     }
 

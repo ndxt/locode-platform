@@ -24,6 +24,7 @@ import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.TenantManager;
 import net.locode.platform.system.service.UserInfoManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -210,7 +211,21 @@ public class UserInfoManagerImpl implements UserInfoManager {
      */
     @Override
     public void changeUserPassword(LoginDto loginDto, int changType) {
-        UserInfo userInfo = userInfoDao.getUserByCode(loginDto.getUserCode());
+        UserInfo userInfo;
+        if(StringUtils.isNotBlank(loginDto.getUserCode())){
+            userInfo = userInfoDao.getUserByCode(loginDto.getUserCode());
+        } else if(StringUtils.isNotBlank(loginDto.getUsername())){
+            String userId = loginDto.getUsername();
+            if(userId.indexOf('@') >= 0){
+                userInfo = userInfoDao.getUserByEmailId(userId);
+            } else if(DataValidateUtils.isCellPhoneNumber(userId)){
+                userInfo = userInfoDao.getUserByPhoneNumber(userId);
+            } else {
+                userInfo = userInfoDao.getUserByLoginName(userId);
+            }
+        } else {
+            userInfo = null;
+        }
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.604.user_not_exist"));
@@ -241,7 +256,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.604.user_not_exist_or_self_register"));
         }
-        if(! StringUtils.equalsAny(userStatus, ConstValueRepo.DATA_VALID_STATUS_TRUE,
+        if(! Strings.CS.equalsAny(userStatus, ConstValueRepo.DATA_VALID_STATUS_TRUE,
                 ConstValueRepo.DATA_VALID_STATUS_FALSE)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.invalid_user_status"));

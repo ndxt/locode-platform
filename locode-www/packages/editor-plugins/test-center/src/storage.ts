@@ -70,6 +70,35 @@ function normalizeRunStatus(value: unknown): TestRunResult['status'] | undefined
   return value === 'passed' || value === 'failed' || value === 'skipped' ? value : undefined;
 }
 
+function containsText(value: unknown, text: string): boolean {
+  if (typeof value === 'string') {
+    return value.includes(text);
+  }
+  if (Array.isArray(value)) {
+    return value.some((item) => containsText(item, text));
+  }
+  if (!isRecord(value)) {
+    return false;
+  }
+  return Object.values(value).some((item) => containsText(item, text));
+}
+
+function isWrongRunnerInvalidLastRun(
+  content: TestCaseDraft['content'],
+  lastRun: TestRunResult | undefined,
+): boolean {
+  if (!lastRun || lastRun.error !== 'invalid-case') {
+    return false;
+  }
+  if (content.kind === 'api-static') {
+    return containsText(lastRun, '当前用例不是页面用例');
+  }
+  if (content.kind === 'page-static') {
+    return containsText(lastRun, '当前用例不是接口用例');
+  }
+  return false;
+}
+
 function normalizeStatsFileType(value: unknown): TestTargetFileType | undefined {
   return value === 'page' || value === 'mobile' || value === 'api' ? value : undefined;
 }
@@ -118,7 +147,7 @@ function extractTestCenterStats(tableDesign: unknown): Record<string, TestCaseSt
 
 function buildTestCenterStatsPayload(
   tableDesign: unknown,
-  statsByTargetId: Record<string, TestCaseStats | Record<string, unknown>>,
+  statsByTargetId: Record<string, unknown>,
 ): Record<string, unknown> {
   const payload = parseJsonRecord(tableDesign);
   const locodeIde = parseJsonRecord(payload.locodeIde);
@@ -224,6 +253,7 @@ export function normalizeTestCaseDraft(
     record.lastRun ?? record.lastRunJson,
     fallback.lastRun,
   );
+  const normalizedLastRun = isWrongRunnerInvalidLastRun(content, lastRun) ? undefined : lastRun;
 
   return {
     caseId:
@@ -253,7 +283,7 @@ export function normalizeTestCaseDraft(
     source: normalizeSource(record.source, fallback.source ?? 'manual'),
     tags: normalizeTags(record.tags ?? record.tagsJson ?? fallback.tags),
     content,
-    lastRun,
+    lastRun: normalizedLastRun,
     createdBy: typeof record.createdBy === 'string' ? record.createdBy : undefined,
     updatedBy: typeof record.updatedBy === 'string' ? record.updatedBy : undefined,
     createdAt,
@@ -445,13 +475,21 @@ export async function saveTestCaseStatsForTarget(
   if (tableDesign === undefined) {
     return false;
   }
-  const current = extractTestCenterStats(tableDesign);
-  const serialized: Record<string, Record<string, unknown>> = {};
-  for (const [targetId, value] of Object.entries(current)) {
-    serialized[targetId] = { ...value };
-  }
-  serialized[target.id] = serializeTestCaseStats(target, stats);
-  return writeTableDesign(context, buildTestCenterStatsPayload(tableDesign, serialized));
+  const payload = parseJsonRecord(tableDesign);
+  const locodeIde = parseJsonRecord(payload.locodeIde);
+  const testCenterStats = parseJsonRecord(locodeIde.testCenterStats);
+  const statsByTargetId = parseJsonRecord(testCenterStats.statsByTargetId);
+  const currentTargetStats = parseJsonRecord(statsByTargetId[target.id]);
+  return writeTableDesign(
+    context,
+    buildTestCenterStatsPayload(tableDesign, {
+      ...statsByTargetId,
+      [target.id]: {
+        ...currentTargetStats,
+        ...serializeTestCaseStats(target, stats),
+      },
+    }),
+  );
 }
 
 async function writeBackendDraft(

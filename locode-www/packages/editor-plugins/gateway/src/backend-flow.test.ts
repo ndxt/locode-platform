@@ -575,4 +575,32 @@ describe('backend-flow', () => {
     });
     expect(rebuilt.tests).toEqual(document.tests);
   });
+
+  it('preserves dataset descriptors and unknown schema props when updating the editor document', () => {
+    const document = createBranchDocument();
+    const existingSchemaProps = {
+      dde: {
+        datasets: {
+          orders: {
+            fields: [{ name: 'orderId', type: 'string', nullable: false }],
+            sensitive: true,
+          },
+        },
+      },
+      extensionOwnedByAnotherFeature: {
+        enabled: true,
+      },
+      gatewayEditorDocument: {
+        id: 'stale-document',
+      },
+    };
+
+    const schemaProps = buildGatewaySchemaProps(document, existingSchemaProps);
+
+    expect(schemaProps.dde).toEqual(existingSchemaProps.dde);
+    expect(schemaProps.extensionOwnedByAnotherFeature).toEqual(
+      existingSchemaProps.extensionOwnedByAnotherFeature,
+    );
+    expect(schemaProps.gatewayEditorDocument).toEqual(expect.objectContaining({ id: document.id }));
+  });
 });

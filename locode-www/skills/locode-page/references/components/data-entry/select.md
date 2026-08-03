@@ -17,6 +17,16 @@ Source: `packages/schema/contracts/page`
 - `disabled`: boolean; expression; default=false
 - `style`: object; expression
 
+## Events
+
+- `onChange` Params: value:any, option:any.
+- `onSearch` Params: value:string.
+- `onClear`
+
+## Children
+
+- type: `none`
+
 ## Options and values
 
 - `options[].value` should be a primitive string, number, or boolean by default. Do not use objects

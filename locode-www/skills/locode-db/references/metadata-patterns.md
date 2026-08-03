@@ -8,11 +8,11 @@ When a live Locode DB resource or hidden DB AI context is available, treat the E
 
 Use these Agent tools when available:
 
-- `mcp__locode_db__create_draft_table`: create a `/res/table` table-structure draft for a new ER table.
-- `mcp__locode_db__save_draft_table_columns`: replace the saved draft column list for one table.
-- `mcp__locode_db__preview_publish_table_sql`: read the SQL that backend would execute for a saved draft.
-- `mcp__locode_db__publish_table`: preview SQL, request confirmation, publish the draft to the real table, and refresh current table context.
-- `mcp__locode_db__sync_metadata`: synchronize an existing `physical_only` physical table into platform metadata.
+- `db_create_draft_table`: create a `/res/table` table-structure draft for a new ER table.
+- `db_save_draft_table_columns`: replace the saved draft column list for one table.
+- `db_preview_publish_table_sql`: read the SQL that backend would execute for a saved draft.
+- `db_publish_table`: preview SQL, request confirmation, publish the draft to the real table, and refresh current table context.
+- `db_sync_metadata`: synchronize an existing `physical_only` physical table into platform metadata.
 
 After any create/save/sync/publish operation, re-read `database-er-ai-context` and the target `database-er-ai-table-context` before generating API/page work.
 
@@ -71,7 +71,7 @@ Never use `draftTableId`, `physicalTableId`, `table:<NAME>`, graph/layout ids, g
 For a new business table in live Locode:
 
 1. Build the complete draft column list.
-2. Call `mcp__locode_db__create_draft_table` with `fileId`, `tableName`, `tableLabelName`, optional `tableComment`, `columns`, and optional `position`.
+2. Call `db_create_draft_table` with `fileId`, `tableName`, `tableLabelName`, optional `tableComment`, `columns`, and optional `position`.
 3. Re-read hidden context before using the table in downstream work.
 
 For modifying an existing table:
@@ -79,7 +79,7 @@ For modifying an existing table:
 1. Read the target table context to get `draftTableId`/state and source-specific columns.
    Use `draftColumns` as the complete replacement baseline when present; otherwise start from runtime `columns`.
 2. Build the complete replacement `columns` list, including unchanged columns.
-3. Call `mcp__locode_db__save_draft_table_columns` with `fileId`, `tableName`, and `columns`.
+3. Call `db_save_draft_table_columns` with `fileId`, `tableName`, and `columns`.
 4. Re-read hidden context.
 
 Column payloads should use the backend draft structure: `columnName`, `fieldLabelName`, `fieldType`, `maxLength`, `scale`, `primaryKey`, `mandatory`, `defaultValue`, `columnComment`, and `index`.
@@ -94,9 +94,9 @@ After saving a draft, Page/Gateway/API generation still uses runtime `columns` u
 Publishing is a separate, confirmed operation:
 
 1. Ensure the draft is saved and there are no unsaved local edits.
-2. Call `mcp__locode_db__preview_publish_table_sql` with `fileId` and either `tableId` or `tableName`.
+2. Call `db_preview_publish_table_sql` with `fileId` and either `tableId` or `tableName`.
 3. Present or inspect the SQL.
-4. Call `mcp__locode_db__publish_table` only after confirmation. The tool previews SQL again before requesting permission.
+4. Call `db_publish_table` only after confirmation. The tool previews SQL again before requesting permission.
 5. Re-read the hidden DB context and target table context. After successful publish, use the refreshed `metadataTableId` for Gateway metadata nodes.
 
 ## Physical Table Without Metadata
@@ -108,7 +108,7 @@ Ask the user whether to:
 1. Run metadata sync, then use metadata `query` / `update` nodes.
 2. Skip metadata sync and use `locode-api` SQL nodes.
 
-If the user chooses sync, call `mcp__locode_db__sync_metadata` with the current DB context `fileId` and `tableNames`. If the tool is unavailable, use the ER canvas sync action or host commands `locode.database.syncSingleTableMetadata` / `locode.database.syncTables`, backed by `POST /res/meta/syncTables`.
+If the user chooses sync, call `db_sync_metadata` with the current DB context `fileId` and `tableNames`. If the tool is unavailable, use the ER canvas sync action or host commands `locode.database.syncSingleTableMetadata` / `locode.database.syncTables`, backed by `POST /res/meta/syncTables`.
 
 Only after synchronization succeeds and refreshed context provides a real `metadataTableId` should metadata-backed Gateway nodes use that table.
 

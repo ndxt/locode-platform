@@ -18,6 +18,7 @@ import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,7 +52,7 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
                 I18nSupport.getMessage("error.604.resource_not_found"));
         }
         String userGroupRole = SecurityMetadata.getUserGroupRoleCode(dataService.getTopUnit(), userCode, dataService.getTopUnit());
-        if(StringUtils.equalsAny(userGroupRole,
+        if(Strings.CS.equalsAny(userGroupRole,
                 ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN,
                 ConstValueRepo.GROUP_ROLE_TENANT_ADMIN,
                 ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){

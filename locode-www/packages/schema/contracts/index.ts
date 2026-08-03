@@ -111,6 +111,9 @@ import {
 import {
   transferContract,
   treeSelectContract,
+  fileUploadContract,
+  userPickerContract,
+  unitPickerContract,
   uploadContract,
   uploadDraggerContract,
 } from './page/data-entry';
@@ -167,7 +170,13 @@ import {
 } from './page/feedback';
 
 // ================== Other ==================
-import { affixContract, appContract, configProviderContract, backTopContract } from './page/other';
+import {
+  affixContract,
+  appContract,
+  configProviderContract,
+  backTopContract,
+  agentBubbleContract,
+} from './page/other';
 
 // ================== Charts ==================
 import {
@@ -254,6 +263,9 @@ export const builtinContracts: ComponentContract[] = [
   mentionsContract,
   transferContract,
   treeSelectContract,
+  fileUploadContract,
+  userPickerContract,
+  unitPickerContract,
   uploadContract,
   uploadDraggerContract,
 
@@ -307,6 +319,7 @@ export const builtinContracts: ComponentContract[] = [
   appContract,
   configProviderContract,
   backTopContract,
+  agentBubbleContract,
 
   // Charts
   chartLineContract,

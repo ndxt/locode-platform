@@ -1,9 +1,36 @@
 export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
+export const LOCODE_APPLICATION_LIST_TOOL_NAME = 'mcp__locode_application__list';
+export const LOCODE_SKILL_LIST_TOOL_NAME = 'mcp__locode_skill__list';
+export const LOCODE_SKILL_READ_TOOL_NAME = 'mcp__locode_skill__read';
+export const LOCODE_ID_GENERATE_TOOL_NAME = 'mcp__locode_id__generate';
 export const LOCODE_DB_LIST_RESOURCES_TOOL_NAME = 'mcp__locode_db__list_resources';
 export const LOCODE_DB_READ_CONTEXT_TOOL_NAME = 'mcp__locode_db__read_context';
 export const LOCODE_DB_READ_TABLE_DATA_TOOL_NAME = 'mcp__locode_db__read_table_data';
+export const LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME = 'mcp__locode_db__insert_table_rows';
+export const LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME = 'mcp__locode_db__update_table_rows';
+export const LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME = 'mcp__locode_db__delete_table_rows';
+export const LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME = 'mcp__locode_db__seed_mock_data';
+export const LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME = 'mcp__locode_db__create_draft_table';
+export const LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME =
+  'mcp__locode_db__save_draft_table_columns';
+export const LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME =
+  'mcp__locode_db__preview_publish_table_sql';
+export const LOCODE_DB_PUBLISH_TABLE_TOOL_NAME = 'mcp__locode_db__publish_table';
+export const LOCODE_DB_SYNC_METADATA_TOOL_NAME = 'mcp__locode_db__sync_metadata';
+export const LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME = 'mcp__locode_db__save_metadata_relation';
 export const LOCODE_FILE_READ_TOOL_NAME = 'mcp__locode_file__read';
 export const LOCODE_FILE_SEARCH_TOOL_NAME = 'mcp__locode_file__search';
+export const LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME =
+  'mcp__locode_test__read_api_test_context';
+export const LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME = 'mcp__locode_test__validate_api_static';
+export const LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME = 'mcp__locode_test__save_api_test_cases';
+export const LOCODE_SWAGGER_READ_API_CONTEXT_TOOL_NAME = 'mcp__locode_swagger__read_api_context';
+export const LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME = 'mcp__locode_swagger__save_api_document';
+export const LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME =
+  'mcp__locode_test__read_page_test_context';
+export const LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME = 'mcp__locode_test__validate_page_static';
+export const LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME = 'mcp__locode_test__save_page_test_cases';
+export const LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME = 'mcp__locode_test__run_saved_test_cases';
 export const LOCODE_ARTIFACT_DIFF_TOOL_NAME = 'mcp__locode_artifact__diff';
 export const LOCODE_ARTIFACT_VALIDATE_TOOL_NAME = 'mcp__locode_artifact__validate';
 export const LOCODE_ARTIFACT_STAGE_TOOL_NAME = 'mcp__locode_artifact__stage';
@@ -29,11 +56,59 @@ type ToolInputSchema = {
   [key: string]: unknown;
 };
 
-export const LOCODE_ARTIFACT_TOOLS = [
+const LOCODE_BASE_TOOLS: Array<{
+  name: string;
+  description: string;
+  inputSchema: ToolInputSchema;
+}> = [
+  {
+    name: LOCODE_SKILL_LIST_TOOL_NAME,
+    description:
+      'List bundled Locode skills. Prefer a client-native installed skill when available; use skill_read as the portable fallback.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: LOCODE_SKILL_READ_TOOL_NAME,
+    description:
+      'Read a bundled Locode skill file by skill name and relative path. Paths are confined to that skill directory.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        path: { type: 'string', default: 'SKILL.md' },
+      },
+      required: ['name'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ID_GENERATE_TOOL_NAME,
+    description: 'Generate a stable Locode identifier from a string value using SHA-256.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        value: { type: 'string' },
+        length: { type: 'number', minimum: 1, maximum: 64, default: 22 },
+        count: { type: 'number', minimum: 1, maximum: 100, default: 1 },
+      },
+      required: ['value'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_APPLICATION_LIST_TOOL_NAME,
+    description:
+      'List all Locode applications the authenticated user participates in across their tenants. Use refresh:true to bypass the five-minute cache.',
+    inputSchema: {
+      type: 'object',
+      properties: { refresh: { type: 'boolean' } },
+      additionalProperties: false,
+    },
+  },
   {
     name: LOCODE_CONTEXT_GET_TOOL_NAME,
     description:
-      'Read Locode application context, modules, current page/api/flow drafts, default module ids, and available locode skills.',
+      'Read Locode application context, modules, current page/api/flow/react-page drafts, default module ids, and available locode skills.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -60,27 +135,218 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
     description:
-      'Read a small page of backend table data by tableId for validation, preview data checks, or sample-driven API/page generation.',
+      'Read a small page of metadata-backed backend table data by tableId/tableName for validation, preview data checks, or sample-driven API/page generation.',
     inputSchema: {
       type: 'object',
       properties: {
+        resourceId: { type: 'string' },
         tableId: { type: 'string' },
+        tableName: { type: 'string' },
+        tableKey: { type: 'string' },
+        query: { type: 'object', additionalProperties: true },
         pageNo: { type: 'number' },
         pageSize: { type: 'number' },
       },
-      required: ['tableId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME,
+    description:
+      'Preview or insert rows into a metadata-backed backend table. Requires confirmWrite:true to write real data.',
+    inputSchema: databaseRowsInputSchema('rows'),
+  },
+  {
+    name: LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME,
+    description:
+      'Preview or update rows in a metadata-backed backend table by explicit primary-key objects. Requires confirmWrite:true to write real data.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tableId: { type: 'string' },
+        tableName: { type: 'string' },
+        tableKey: { type: 'string' },
+        updates: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              pk: { type: 'object', additionalProperties: true },
+              values: { type: 'object', additionalProperties: true },
+            },
+            required: ['pk', 'values'],
+            additionalProperties: false,
+          },
+        },
+        confirmWrite: { type: 'boolean' },
+      },
+      required: ['updates'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME,
+    description:
+      'Preview or delete rows from a metadata-backed backend table by explicit primary-key objects. Requires confirmWrite:true to delete real data.',
+    inputSchema: databaseRowsInputSchema('keys'),
+  },
+  {
+    name: LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
+    description:
+      'Preview or insert mock data into multiple metadata-backed tables. Uses metadata relations to order parent tables before children and can fill child foreign-key columns from _mockRef/_relationRefs. Requires confirmWrite:true to write real data.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tables: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              resourceId: { type: 'string' },
+              tableId: { type: 'string' },
+              tableName: { type: 'string' },
+              tableKey: { type: 'string' },
+              rows: { type: 'array', items: { type: 'object', additionalProperties: true } },
+            },
+            required: ['rows'],
+            additionalProperties: false,
+          },
+        },
+        confirmWrite: { type: 'boolean' },
+      },
+      required: ['tables'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
+    description:
+      'Preview or create a Locode ER table-structure draft. Requires confirmWrite:true to write /res/table.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tableName: { type: 'string' },
+        tableLabelName: { type: 'string' },
+        tableComment: { type: 'string' },
+        columns: draftColumnsSchema(),
+        position: positionSchema(),
+        confirmWrite: { type: 'boolean' },
+      },
+      required: ['tableName', 'tableLabelName', 'columns'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
+    description:
+      'Preview or replace columns on an existing Locode ER table-structure draft. Requires confirmWrite:true to write /res/table.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tableId: { type: 'string' },
+        tableName: { type: 'string' },
+        tableKey: { type: 'string' },
+        columns: draftColumnsSchema(),
+        confirmWrite: { type: 'boolean' },
+      },
+      required: ['columns'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
+    description:
+      'Preview SQL for publishing a Locode table-structure draft. This tool is read-only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tableId: { type: 'string' },
+        tableName: { type: 'string' },
+        tableKey: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
+    description:
+      'Preview SQL and optionally publish a Locode table-structure draft to the real physical table. Requires confirmPublish:true to call /res/table/publish/{tableId}.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tableId: { type: 'string' },
+        tableName: { type: 'string' },
+        tableKey: { type: 'string' },
+        confirmPublish: { type: 'boolean' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_SYNC_METADATA_TOOL_NAME,
+    description:
+      'Preview or synchronize metadata for existing physical tables through /res/meta/syncTables. Requires confirmWrite:true to write metadata.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tableNames: { type: 'array', minItems: 1, items: { type: 'string' } },
+        confirmWrite: { type: 'boolean' },
+      },
+      required: ['tableNames'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME,
+    description:
+      'Preview or create/update a Locode metadata table relation. Requires confirmWrite:true to write /res/meta/relation.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        relationId: { type: 'string' },
+        relationName: { type: 'string' },
+        parentTableId: { type: 'string' },
+        parentTableName: { type: 'string' },
+        childTableId: { type: 'string' },
+        childTableName: { type: 'string' },
+        referenceColumns: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            properties: {
+              parentColumn: { type: 'string' },
+              childColumn: { type: 'string' },
+            },
+            required: ['parentColumn', 'childColumn'],
+            additionalProperties: false,
+          },
+        },
+        relationComment: { type: 'string' },
+        confirmWrite: { type: 'boolean' },
+      },
+      required: ['relationName', 'referenceColumns'],
       additionalProperties: false,
     },
   },
   {
     name: LOCODE_FILE_READ_TOOL_NAME,
-    description: 'Read a Locode page/api/flow draft as editor JSON by fileId or path.',
+    description:
+      'Read a Locode page/api/flow draft as editor JSON, or a react-page draft as TSX source, by fileId or path.',
     inputSchema: {
       type: 'object',
       properties: {
         fileId: { type: 'string' },
         path: { type: 'string' },
-        fileType: { enum: ['page', 'mobile', 'api', 'flow'] },
+        fileType: { enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
       },
       additionalProperties: false,
     },
@@ -88,13 +354,167 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_FILE_SEARCH_TOOL_NAME,
     description:
-      'Search Locode page/api/flow drafts by id, name, path, route, module id, or file type before reading a specific file.',
+      'Search Locode page/api/flow/react-page drafts by id, name, path, route, module id, or file type before reading a specific file.',
     inputSchema: {
       type: 'object',
       properties: {
         query: { type: 'string' },
-        fileType: { enum: ['page', 'mobile', 'api', 'flow'] },
+        fileType: { enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
         limit: { type: 'number' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
+    description:
+      'Read one Locode Gateway API draft for node-derived test-case generation, including method/path, request root, node summaries, return node, and existing embedded tests. Use this context to cover static structure, normal requests, request parameter placement, list/detail response shape, negative parameter validation, and write lifecycle cleanup.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        path: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
+    description:
+      'Validate one Locode Gateway API draft statically as a test case source, checking graph structure, port handles, control-flow pairing, required node config, and legacy expressions without running backend data.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        path: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
+    description:
+      'Save AI-generated API test cases into schemaProps.gatewayEditorDocument.tests for a Gateway API draft. By default replaces older source:ai cases and preserves manual/preset cases. Requires method/path to match the API, GET parameters to stay out of body, body-root POST/PUT/PATCH parameters to use body, enabled mutation success cases to use AI_TEST data plus cleanupSteps, and valid negative cases to assert an error status or non-zero business code.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        replaceAiGenerated: { type: 'boolean' },
+        cases: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            properties: {
+              caseId: { type: 'string' },
+              name: { type: 'string' },
+              enabled: { type: 'boolean' },
+              tags: { type: 'array', items: { type: 'string' } },
+              content: { type: 'object', additionalProperties: true },
+            },
+            required: ['name', 'content'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['fileId', 'cases'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_SWAGGER_READ_API_CONTEXT_TOOL_NAME,
+    description:
+      'Read one Locode Gateway API draft and derive OpenAPI 3.0 Swagger context from its route, Gateway nodes, request references, SQL projection, and database metadata. This read-only tool returns nodeSchemas, schemaSources, unresolvedNodes, and warnings for structures that cannot be inferred reliably.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        path: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME,
+    description:
+      'After reviewing read_api_context, generate and save node- and metadata-aware OpenAPI 3.0 Swagger into OptApiDraft.extProps.swagger, preserving existing extProps fields such as params and never writing extProps.openapi.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+      },
+      required: ['fileId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,
+    description:
+      'Read one Locode PageSchema draft for schema-derived page test-case generation, including component labels, forms, table columns, dialogs, Gateway call data/params keys, and existing embedded tests. Use this context to cover static structure, visibility, query/reset, table paging/sorting, modal/drawer flows, form validation/submission, delete confirmation, and Gateway payload assertions.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        path: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME,
+    description:
+      'Validate one Locode PageSchema draft statically as a test case source, checking schema shape, component contracts, event placement, forms, tables, dialogs, gateway calls, and AntD compatibility without running backend requests.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        path: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
+    description:
+      'Save AI-generated page static and behavior test cases into dataStructure.tests for a PageSchema draft. By default replaces older source:ai cases of the same content kinds and preserves manual/preset cases. Page behavior cases must include valid steps; interaction steps need a locator, fill/select/check need value, and key assertion steps need expected data or another verifiable target.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        replaceAiGenerated: { type: 'boolean' },
+        cases: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            properties: {
+              caseId: { type: 'string' },
+              name: { type: 'string' },
+              enabled: { type: 'boolean' },
+              tags: { type: 'array', items: { type: 'string' } },
+              content: { type: 'object', additionalProperties: true },
+            },
+            required: ['name', 'content'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['fileId', 'cases'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
+    description:
+      'Run saved Locode page/API test cases for one fileId or multiple targetIds, persist lastRun and Test Center stats, and return bounded structured failures for AI repair and rerun loops. API and static cases can run headlessly; page behavior cases require the editor Test Center runtime and are reported as unsupported in stdio headless mode.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        targetIds: { type: 'array', items: { type: 'string' } },
+        activate: { type: 'boolean' },
+        waitForCompletion: { type: 'boolean' },
+        timeoutMs: { type: 'number' },
       },
       additionalProperties: false,
     },
@@ -102,24 +522,25 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_ARTIFACT_DIFF_TOOL_NAME,
     description:
-      'Diff generated Locode page/api/flow JSON against existing backend drafts without writing data.',
+      'Diff generated Locode page/api/flow JSON or react-page TSX source against existing backend drafts without writing data.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
-    description: 'Validate generated Locode page/api/flow JSON without writing backend drafts.',
+    description:
+      'Validate generated Locode page/api/flow JSON or explicitly confirmed react-page TSX without writing backend drafts. For Locode PageSchema file fields, prefer FileUpload over native Upload because it auto-wires backend /file upload, info echo, and preview APIs.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_STAGE_TOOL_NAME,
     description:
-      'Stage generated Locode page/api/flow JSON for review. This validates and stores an in-memory stage, but does not write backend drafts.',
+      'Stage generated Locode page/api/flow JSON or explicitly confirmed react-page TSX for review. This validates and stores a staged review record, but does not write backend drafts. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
     description:
-      'Commit a previously staged Locode page/api/flow artifact batch to backend drafts after user confirmation.',
+      'Commit a previously staged Locode page/api/flow/react-page artifact batch after user confirmation. Supported page/api/flow drafts are published; react-page remains draft-only.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -193,7 +614,7 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_MENU_STAGE_TOOL_NAME,
     description:
-      'Stage a Locode menu operation batch for review. This validates and stores an in-memory stage, but does not write backend data.',
+      'Stage a Locode menu operation batch for review. This validates and stores a durable stage, but does not write backend data.',
     inputSchema: menuBatchInputSchema(),
   },
   {
@@ -224,7 +645,7 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
     description:
-      'Stage a Locode file tree operation batch for review. This validates and stores an in-memory stage, but does not write backend data.',
+      'Stage a Locode file tree operation batch for review. This validates and stores a durable stage, but does not write backend data.',
     inputSchema: fileOperationBatchInputSchema(),
   },
   {
@@ -246,7 +667,110 @@ export const LOCODE_ARTIFACT_TOOLS = [
   inputSchema: ToolInputSchema;
 }>;
 
+const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
+  LOCODE_APPLICATION_LIST_TOOL_NAME,
+  LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+  LOCODE_SKILL_LIST_TOOL_NAME,
+  LOCODE_SKILL_READ_TOOL_NAME,
+  LOCODE_ID_GENERATE_TOOL_NAME,
+]);
+
+export const LOCODE_INTERNAL_TOOLS = LOCODE_BASE_TOOLS.map((tool) => {
+  if (APPLICATION_INDEPENDENT_TOOL_NAMES.has(tool.name)) return tool;
+  return {
+    ...tool,
+    description: `${tool.description} Pass applicationId explicitly when the MCP server has no legacy default application.`,
+    inputSchema: withApplicationSelector(tool.inputSchema),
+  };
+});
+
+export const LOCODE_TOOL_NAME_REGISTRY = LOCODE_INTERNAL_TOOLS.map((definition) => ({
+  logicalId: legacyToolNameToLogicalId(definition.name),
+  wireName: legacyToolNameToWireName(definition.name),
+  legacyName: definition.name,
+}));
+
+const LEGACY_TOOL_NAME_BY_WIRE_NAME = new Map(
+  LOCODE_TOOL_NAME_REGISTRY.map((entry) => [entry.wireName, entry.legacyName]),
+);
+
+export const LOCODE_ARTIFACT_TOOLS = LOCODE_INTERNAL_TOOLS.map((tool) => ({
+  ...tool,
+  name: legacyToolNameToWireName(tool.name),
+}));
+
 export const LOCODE_TOOLS = LOCODE_ARTIFACT_TOOLS;
+
+export function resolveLegacyLocodeToolName(name: string): string {
+  return LEGACY_TOOL_NAME_BY_WIRE_NAME.get(name) ?? name;
+}
+
+export function resolveLocodeToolWireName(name: string): string {
+  return legacyToolNameToWireName(resolveLegacyLocodeToolName(name));
+}
+
+function legacyToolNameToWireName(name: string): string {
+  const match = /^mcp__locode_([a-z0-9_]+)__([a-z0-9_]+)$/.exec(name);
+  return match ? `${match[1]}_${match[2]}` : name;
+}
+
+function legacyToolNameToLogicalId(name: string): string {
+  const match = /^mcp__locode_([a-z0-9_]+)__([a-z0-9_]+)$/.exec(name);
+  return match ? `${match[1]}.${match[2]}` : name;
+}
+
+function withApplicationSelector(schema: ToolInputSchema): ToolInputSchema {
+  return {
+    ...schema,
+    properties: {
+      applicationId: {
+        type: 'string',
+        description:
+          'Target Locode application id. Required unless LOCODE_APPLICATION_ID supplies a legacy default.',
+      },
+      ...(schema.properties ?? {}),
+    },
+  };
+}
+
+function databaseRowsInputSchema(rowsField: 'rows' | 'keys'): ToolInputSchema {
+  return {
+    type: 'object',
+    properties: {
+      resourceId: { type: 'string' },
+      tableId: { type: 'string' },
+      tableName: { type: 'string' },
+      tableKey: { type: 'string' },
+      [rowsField]: {
+        type: 'array',
+        items: { type: 'object', additionalProperties: true },
+      },
+      confirmWrite: { type: 'boolean' },
+    },
+    required: [rowsField],
+    additionalProperties: false,
+  };
+}
+
+function draftColumnsSchema(): Record<string, unknown> {
+  return {
+    type: 'array',
+    minItems: 1,
+    items: { type: 'object', additionalProperties: true },
+  };
+}
+
+function positionSchema(): Record<string, unknown> {
+  return {
+    type: 'object',
+    properties: {
+      x: { type: 'number' },
+      y: { type: 'number' },
+    },
+    required: ['x', 'y'],
+    additionalProperties: false,
+  };
+}
 
 function artifactBatchInputSchema(): ToolInputSchema {
   return {
@@ -258,14 +782,18 @@ function artifactBatchInputSchema(): ToolInputSchema {
         items: {
           type: 'object',
           properties: {
-            fileType: { enum: ['page', 'mobile', 'api', 'flow'] },
+            fileType: { enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
             fileId: { type: 'string' },
             name: { type: 'string' },
             moduleId: { type: 'string' },
             path: { type: 'string' },
             content: { type: 'object' },
+            source: { type: 'string' },
+            codePageUseCase: {
+              enum: ['explicit-user-confirmed', 'json-impractical'],
+            },
           },
-          required: ['fileType', 'content'],
+          required: ['fileType'],
           additionalProperties: false,
         },
       },
