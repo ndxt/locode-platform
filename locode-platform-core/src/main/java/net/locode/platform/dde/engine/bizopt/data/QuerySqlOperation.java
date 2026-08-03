@@ -248,7 +248,7 @@ public class QuerySqlOperation implements BizOperation {
     static void validateExtraFilters(Map<String, Object> extraFilters) {
         if (extraFilters == null) return;
         for (String key : extraFilters.keySet()) {
-            if (key == null || !key.matches("[A-Za-z_][A-Za-z0-9_.]*(?:_[A-Za-z][A-Za-z0-9_]*)?")) {
+            if (key == null || !key.matches("[A-Za-z_][A-Za-z0-9_]*(?:_[A-Za-z][A-Za-z0-9_]*)?")) {
                 throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                     "sqlQuery extraFilters 字段名不合法");
             }
@@ -341,18 +341,19 @@ public class QuerySqlOperation implements BizOperation {
                 conn, pagingSql, paramsMap, dataOptContext, readOptions);
             int resSize = jsonArray == null ? 0 : jsonArray.size();
             if(isReturnPageInfo) {
-                // 分页，并且不是最后一页
-                if (ps > 0 && resSize == ps) {
+                // limit 小于 pageSize 时当前页可能被截断，无法据此推断总数，标记为未知避免误判为最后一页。
+                if (readOptions.limit() > 0 && readOptions.limit() < ps) {
+                    pageDesc.setTotalRows(-1);
+                } else if (ps > 0 && resSize == ps) {
+                    // 分页，并且不是最后一页
                     String sGetCountSql = SqlStatementAnalyzer.buildGetCountSQL(qap.getQuery());
                     Object obj = getScalarObjectQuery(
                         conn, sGetCountSql, paramsMap, dataOptContext, readOptions);
                     pageDesc.setTotalRows(NumberBaseOpt.castObjectToInteger(obj));
-                } else {
-                    if (ps > 0) { // 最后一页
-                        pageDesc.setTotalRows((pn - 1) * ps + resSize);
-                    } else { //错误的分页数据
-                        pageDesc.setTotalRows(resSize);
-                    }
+                } else if (ps > 0) { // 最后一页
+                    pageDesc.setTotalRows((pn - 1) * ps + resSize);
+                } else { //错误的分页数据
+                    pageDesc.setTotalRows(resSize);
                 }
             }
             return LeftRightPair.of(pageDesc, jsonArray);

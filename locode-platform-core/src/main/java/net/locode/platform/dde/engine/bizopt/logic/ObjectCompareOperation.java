@@ -62,6 +62,9 @@ public class ObjectCompareOperation implements BizOperation {
         Object oldDataSet = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         //新数据
         Object newDataSet = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data2");
+        int inputCount = DataSetOptUtil.fetchDataSize(oldDataSet) + DataSetOptUtil.fetchDataSize(newDataSet);
+        dataOptContext.recordCurrentInputCount(inputCount);
+        dataOptContext.checkInputRows(inputCount);
 
         boolean collectionMode = DataSetOptUtil.DATA_SET_TYPE_TABLE.equals(DataSetOptUtil.getDataSetType(oldDataSet))
             || DataSetOptUtil.DATA_SET_TYPE_TABLE.equals(DataSetOptUtil.getDataSetType(newDataSet));

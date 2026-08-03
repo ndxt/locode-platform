@@ -6,11 +6,13 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.resource.dao.DataCheckRuleDao;
 import net.locode.platform.resource.po.DataCheckRule;
 import net.locode.platform.resource.service.DataCheckRuleManager;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -53,6 +55,25 @@ public class DataCheckRuleManagerImpl implements DataCheckRuleManager {
     @Override
     public List<DataCheckRule> listRulesByIds(Collection<String> ruleIds){
         return dataCheckRuleDao.listObjectsByProperties(Map.of("ruleId_in",ruleIds));
+    }
+
+    /**
+     * 按规则 ID 批量查询，并在 SQL 层限定租户边界：普通租户可读取本租户与 system 公共规则；
+     * system 租户只能读取 system 规则；topUnit 为空时不返回任何规则。
+     */
+    @Override
+    public List<DataCheckRule> listRulesByIdsForExecution(Collection<String> ruleIds, String topUnit){
+        if (ruleIds == null || ruleIds.isEmpty() || StringUtils.isBlank(topUnit)) {
+            return List.of();
+        }
+        Map<String, Object> filter = new HashMap<>();
+        filter.put("ruleId_in", ruleIds);
+        if (ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(topUnit)) {
+            filter.put("topUnit", topUnit);
+        } else {
+            filter.put("topUnit_in", new String[]{topUnit, ConstValueRepo.SYSTEM_TENANT_TOP_UNIT});
+        }
+        return dataCheckRuleDao.listObjectsByProperties(filter);
     }
 
     @Override

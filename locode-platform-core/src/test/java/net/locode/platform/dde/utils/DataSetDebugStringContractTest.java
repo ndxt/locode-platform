@@ -12,16 +12,35 @@ import java.util.stream.IntStream;
 class DataSetDebugStringContractTest {
 
     @Test
-    void capsLargeListDebugOutputWithoutClaimingSensitiveFieldRedaction() {
+    void capsLargeListDebugOutputAtTenKiB() {
         List<Map<String, Object>> rows = IntStream.range(0, 200)
             .mapToObj(index -> Map.<String, Object>of("id", index, "payload", "x".repeat(200)))
             .toList();
 
         String debugOutput = DataSetOptUtil.toDebugString(rows);
 
-        // The current contract limits debug samples to 10 KiB; field-level redaction is
-        // intentionally not asserted here because it is a later phase-1 prerequisite.
+        // 调试采样受 10KiB 上限约束；字段级脱敏由 redactsSensitiveFieldsWithinBoundedDebugSample 验证。
         Assertions.assertTrue(debugOutput.length() <= 10 * 1024);
+    }
+
+    @Test
+    void redactsSensitiveFieldsWithinBoundedDebugSample() {
+        List<Map<String, Object>> rows = IntStream.range(0, 50)
+            .mapToObj(index -> {
+                Map<String, Object> row = new java.util.LinkedHashMap<>();
+                row.put("id", index);
+                row.put("password", "super-secret-" + index);
+                row.put("name", "visible-" + index);
+                return row;
+            })
+            .toList();
+
+        String debugOutput = DataSetOptUtil.toDebugString(rows);
+
+        Assertions.assertTrue(debugOutput.length() <= 10 * 1024, "调试采样应受 10KiB 上限约束");
+        Assertions.assertFalse(debugOutput.contains("super-secret"), "敏感字段 password 不应出现在调试输出");
+        Assertions.assertTrue(debugOutput.contains("***"), "敏感字段应被遮蔽");
+        Assertions.assertTrue(debugOutput.contains("visible"), "非敏感字段应保留");
     }
 
     @Test

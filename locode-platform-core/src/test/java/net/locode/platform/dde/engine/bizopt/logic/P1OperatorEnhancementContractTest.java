@@ -11,6 +11,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class P1OperatorEnhancementContractTest {
 
@@ -65,6 +66,22 @@ class P1OperatorEnhancementContractTest {
             Map.of("sampleSize", 1, "maxRows", 2), new DataOptContext(Locale.CHINA));
         assertEquals(2, result.size());
         assertEquals("stat-profile-v1", result.get(0).get("algorithmVersion"));
+    }
+
+    @Test
+    void profileTruncatesFieldsBeyondMaxFields() {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("f1", 1);
+        row.put("f2", 2);
+        row.put("f3", 3);
+        row.put("f4", 4);
+        row.put("f5", 5);
+        row.put("f6", 6);
+        DataOptContext context = new DataOptContext(Locale.CHINA);
+        List<Map<String, Object>> result = StatisticOperation.profileDataset(
+            List.of(row), Map.of("maxFields", 3), context);
+        assertEquals(3, result.size(), "超过 maxFields 的字段应被截断");
+        assertTrue(context.isCurrentTruncated(), "字段截断应标记 truncated");
     }
 
     private static Map<String, Object> row(int id, Integer parentId) {

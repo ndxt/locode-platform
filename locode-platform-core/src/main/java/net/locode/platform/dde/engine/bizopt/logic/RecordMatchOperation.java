@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.logic;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,10 +29,12 @@ import java.util.Map;
  * leftData : "左数据集，对象或数组，必填",
  * rightData : "右数据集，对象或数组，必填",
  * matchFields : "匹配字段配置数组，必填；每项 {leftField, rightField, algorithm, weight}；algorithm 可选 exact/normalized/levenshtein/jaroWinkler/contains，默认 exact；weight 默认 1",
+ * blockingFields : "可选阻断字段数组；配置后按阻断键先过滤右集再精比较，把 O(L×R) 降为 O(L×B)；每项 {leftField, rightField, algorithm}，algorithm 只支持 exact/normalized，默认 exact",
  * threshold : "命中阈值，0~1，默认 0.5；加权总分 >= threshold 视为命中",
  * maxCandidatesPerLeft : "每个左记录最多输出的命中候选数，默认 10，上限 1000；超过按总分降序截断并标记 truncated",
- * dedupeMode : "true|false, 可选，默认 false；为 true 时视为同集去重，跳过右序号 <= 左序号的对（leftData 应与 rightData 相同）",
- * 节点数据集输出 {matched:[{leftIndex,rightIndex,left,right,totalScore,fieldScores}], summary, truncated, algorithmVersion}。
+ * dedupeMode : "true|false, 可选，默认 false；为 true 时视为同集去重，跳过右序号 <= 左序号的对（leftData 必须与 rightData 为同一数据集）",
+ * 节点数据集输出 {matched:[{leftIndex,rightIndex,left,right,totalScore,fieldScores,candidateStatus}], summary, truncated, algorithmVersion, similarityAlgorithmVersion}。
+ * summary 含 matchedPairs/leftWithMatch/leftWithoutMatch/candidateExamined(精比较对数)/discardedPairs(截断丢弃数)/elapsedMillis/blockingUsed，阻断时另含 blockingCandidateTotal。
  * 敏感值不进入日志；候选总数受 maxCandidatesPerLeft 和节点输出行数限额双重约束。
  * @param bizModel 业务模型数据
  * @param bizOptNode 操作节点配置信息
@@ -44,6 +48,10 @@ public class RecordMatchOperation implements BizOperation {
     private static final int DEFAULT_MAX_CANDIDATES = 10;
     private static final int HARD_MAX_CANDIDATES = 1000;
     private static final double DEFAULT_THRESHOLD = 0.5;
+    /** 阻断键字段分隔符（ASCII 单元分隔符 0x1F），数据中罕见，避免多字段值拼接碰撞。 */
+    private static final String BLOCK_SEPARATOR = String.valueOf((char) 0x1F);
+    /** 阻断键中 null 字段的占位（ASCII 0x00），与非 null 的空串区分。 */
+    private static final String NULL_BLOCK_TOKEN = String.valueOf((char) 0);
 
     private final MessageSource messageSource;
 
@@ -54,9 +62,11 @@ public class RecordMatchOperation implements BizOperation {
     private record MatchField(String leftField, String rightField, String algorithm, double weight) {
     }
 
+    private record BlockingField(String leftField, String rightField, String algorithm) {
+    }
+
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
-        dataOptContext.recordCurrentInputCount(0);
         dataOptContext.setCurrentAlgorithmVersion(ALGORITHM_VERSION);
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
@@ -64,6 +74,9 @@ public class RecordMatchOperation implements BizOperation {
         Object rightRaw = OptNodeParamUtil.getParam(bizOptNode, varTrans, "rightData");
         List<Map<String, Object>> leftList = toRowList(leftRaw);
         List<Map<String, Object>> rightList = toRowList(rightRaw);
+        int inputCount = leftList.size() + rightList.size();
+        dataOptContext.recordCurrentInputCount(inputCount);
+        dataOptContext.checkInputRows(inputCount);
         if (leftList.isEmpty() || rightList.isEmpty()) {
             JSONObject empty = emptyResult();
             bizModel.putDataSet(bizOptNode.getId(), empty);
@@ -102,32 +115,92 @@ public class RecordMatchOperation implements BizOperation {
                 "recordMatch maxCandidatesPerLeft 必须在 1~" + HARD_MAX_CANDIDATES + " 之间");
         }
         boolean dedupeMode = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "dedupeMode", false);
+        if (dedupeMode && leftRaw != rightRaw) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                "recordMatch dedupeMode=true 时 leftData 与 rightData 必须为同一数据集");
+        }
+
+        // 阻断字段：配置后先按阻断键对右集建索引，将 O(L×R) 笛卡尔精比较降为 O(L×B)。
+        // 阻断算法仅接受轻量的 exact/normalized，避免在阻断阶段执行字符串相似度。
+        List<BlockingField> blockingFields = new ArrayList<>();
+        JSONArray blockingArr = OptNodeParamUtil.getArrayParam(bizOptNode, varTrans, "blockingFields");
+        if (blockingArr != null) {
+            for (Object o : blockingArr) {
+                if (!(o instanceof JSONObject bf)) {
+                    continue;
+                }
+                String lf = bf.getString("leftField");
+                String rf = bf.getString("rightField");
+                if (StringUtils.isBlank(lf) || StringUtils.isBlank(rf)) {
+                    return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                        "recordMatch blockingFields 每项必须包含 leftField 和 rightField");
+                }
+                String bAlg = bf.getString("algorithm");
+                if (StringUtils.isBlank(bAlg)) {
+                    bAlg = RecordSimilarity.ALG_EXACT;
+                }
+                if (!RecordSimilarity.ALG_EXACT.equalsIgnoreCase(bAlg)
+                    && !RecordSimilarity.ALG_NORMALIZED.equalsIgnoreCase(bAlg)) {
+                    return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                        "recordMatch blockingFields algorithm 只支持 exact/normalized");
+                }
+                blockingFields.add(new BlockingField(lf, rf, bAlg));
+            }
+        }
+
+        // 阻断索引：右集按阻断键分组。未配置阻断字段时为 null，退化为全笛卡尔（兼容旧行为）。
+        Map<String, List<Integer>> rightBlockIndex = null;
+        if (!blockingFields.isEmpty()) {
+            rightBlockIndex = new HashMap<>();
+            for (int j = 0; j < rightList.size(); j++) {
+                String key = blockingKey(rightList.get(j), blockingFields, false);
+                rightBlockIndex.computeIfAbsent(key, k -> new ArrayList<>()).add(j);
+            }
+        }
 
         JSONArray matched = new JSONArray();
         boolean truncated = false;
         int leftWithMatch = 0;
         int emitted = 0;
+        int discardedPairs = 0;
+        long candidateExamined = 0;
+        long blockingCandidateTotal = 0;
+        long startMillis = System.currentTimeMillis();
 
         for (int i = 0; i < leftList.size(); i++) {
             Map<String, Object> left = leftList.get(i);
-            List<Candidate> cands = new ArrayList<>();
-            for (int j = 0; j < rightList.size(); j++) {
-                if (dedupeMode && j <= i) {
+            List<Integer> blockedIdxs = null;
+            if (rightBlockIndex != null) {
+                blockedIdxs = rightBlockIndex.get(blockingKey(left, blockingFields, true));
+                if (blockedIdxs == null || blockedIdxs.isEmpty()) {
                     continue;
                 }
-                Map<String, Object> right = rightList.get(j);
-                double weighted = 0;
-                double weightSum = 0;
-                Map<String, Double> fieldScores = new LinkedHashMap<>();
-                for (MatchField mf : fields) {
-                    double fs = RecordSimilarity.score(mf.algorithm(), left.get(mf.leftField()), right.get(mf.rightField()));
-                    weighted += fs * mf.weight();
-                    weightSum += mf.weight();
-                    fieldScores.put(mf.leftField(), fs);
+                blockingCandidateTotal += blockedIdxs.size();
+            }
+            List<Candidate> cands = new ArrayList<>();
+            if (blockedIdxs != null) {
+                for (int j : blockedIdxs) {
+                    if (dedupeMode && j <= i) {
+                        continue;
+                    }
+                    candidateExamined++;
+                    dataOptContext.checkCandidateCount(candidateExamined);
+                    Candidate c = scorePair(fields, left, rightList.get(j), j, threshold);
+                    if (c != null) {
+                        cands.add(c);
+                    }
                 }
-                double totalScore = weightSum > 0 ? weighted / weightSum : 0;
-                if (totalScore >= threshold) {
-                    cands.add(new Candidate(j, totalScore, fieldScores));
+            } else {
+                for (int j = 0; j < rightList.size(); j++) {
+                    if (dedupeMode && j <= i) {
+                        continue;
+                    }
+                    candidateExamined++;
+                    dataOptContext.checkCandidateCount(candidateExamined);
+                    Candidate c = scorePair(fields, left, rightList.get(j), j, threshold);
+                    if (c != null) {
+                        cands.add(c);
+                    }
                 }
             }
             if (cands.isEmpty()) {
@@ -137,21 +210,24 @@ public class RecordMatchOperation implements BizOperation {
             cands.sort(Comparator.comparingDouble(Candidate::totalScore).reversed());
             if (cands.size() > maxCandidates) {
                 truncated = true;
+                discardedPairs += cands.size() - maxCandidates;
                 cands = cands.subList(0, maxCandidates);
             }
             for (Candidate c : cands) {
                 JSONObject pair = new JSONObject(new LinkedHashMap<>());
                 pair.put("leftIndex", i);
-                pair.put("rightIndex", c.rightIndex);
+                pair.put("rightIndex", c.rightIndex());
                 pair.put("left", left);
-                pair.put("right", rightList.get(c.rightIndex));
-                pair.put("totalScore", round(c.totalScore));
-                pair.put("fieldScores", c.fieldScores);
+                pair.put("right", rightList.get(c.rightIndex()));
+                pair.put("totalScore", round(c.totalScore()));
+                pair.put("fieldScores", c.fieldScores());
+                pair.put("candidateStatus", "hit");
                 emitted++;
                 dataOptContext.checkOutputRows(emitted);
                 matched.add(pair);
             }
         }
+        long elapsedMillis = System.currentTimeMillis() - startMillis;
 
         JSONObject result = new JSONObject(new LinkedHashMap<>());
         result.put("matched", matched);
@@ -161,13 +237,56 @@ public class RecordMatchOperation implements BizOperation {
         summary.put("matchedPairs", emitted);
         summary.put("leftWithMatch", leftWithMatch);
         summary.put("leftWithoutMatch", leftList.size() - leftWithMatch);
+        summary.put("candidateExamined", candidateExamined);
+        summary.put("discardedPairs", discardedPairs);
+        summary.put("elapsedMillis", elapsedMillis);
+        summary.put("blockingUsed", !blockingFields.isEmpty());
+        if (rightBlockIndex != null) {
+            summary.put("blockingCandidateTotal", blockingCandidateTotal);
+        }
         result.put("summary", summary);
         result.put("truncated", truncated);
         result.put("algorithmVersion", ALGORITHM_VERSION);
+        result.put("similarityAlgorithmVersion", RecordSimilarity.ALGORITHM_VERSION);
         dataOptContext.recordCurrentTruncated(truncated);
         dataOptContext.checkOutputForPublication(result, emitted);
         bizModel.putDataSet(bizOptNode.getId(), result);
         return BizOptUtil.createResponseSuccessData(emitted);
+    }
+
+    /** 对一对记录按 matchFields 计算加权总分；低于阈值返回 null（不命中）。 */
+    private static Candidate scorePair(List<MatchField> fields, Map<String, Object> left,
+                                       Map<String, Object> right, int rightIndex, double threshold) {
+        double weighted = 0;
+        double weightSum = 0;
+        Map<String, Double> fieldScores = new LinkedHashMap<>();
+        for (MatchField mf : fields) {
+            double fs = RecordSimilarity.score(mf.algorithm(), left.get(mf.leftField()), right.get(mf.rightField()));
+            weighted += fs * mf.weight();
+            weightSum += mf.weight();
+            fieldScores.put(mf.leftField(), fs);
+        }
+        double totalScore = weightSum > 0 ? weighted / weightSum : 0;
+        return totalScore >= threshold ? new Candidate(rightIndex, totalScore, fieldScores) : null;
+    }
+
+    /** 计算阻断键：按阻断字段顺序拼接（左记录取 leftField，右记录取 rightField）。 */
+    private static String blockingKey(Map<String, Object> row, List<BlockingField> bfs, boolean leftSide) {
+        StringBuilder sb = new StringBuilder();
+        for (BlockingField bf : bfs) {
+            String field = leftSide ? bf.leftField() : bf.rightField();
+            Object value = row.get(field);
+            if (value == null) {
+                sb.append(BLOCK_SEPARATOR).append(NULL_BLOCK_TOKEN);
+                continue;
+            }
+            String token = StringBaseOpt.objectToString(value);
+            if (RecordSimilarity.ALG_NORMALIZED.equalsIgnoreCase(bf.algorithm())) {
+                token = token.trim().toLowerCase().replaceAll("\\s+", "");
+            }
+            sb.append(BLOCK_SEPARATOR).append(token);
+        }
+        return sb.toString();
     }
 
     private static JSONObject emptyResult() {
@@ -180,6 +299,7 @@ public class RecordMatchOperation implements BizOperation {
         result.put("summary", summary);
         result.put("truncated", false);
         result.put("algorithmVersion", ALGORITHM_VERSION);
+        result.put("similarityAlgorithmVersion", RecordSimilarity.ALGORITHM_VERSION);
         return result;
     }
 

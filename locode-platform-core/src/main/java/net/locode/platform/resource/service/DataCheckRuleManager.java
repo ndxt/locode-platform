@@ -46,6 +46,15 @@ public interface DataCheckRuleManager {
      */
     List<DataCheckRule> listRulesByIds(Collection<String> ruleIds);
 
+    /**
+     * 按规则 ID 批量查询，并在 SQL 层限定租户边界：普通租户读取本租户 + system 公共规则，
+     * system 租户只读 system；topUnit 为空时不返回任何规则。
+     * @param ruleIds 规则Ids
+     * @param topUnit 当前租户
+     * @return 校验规则列表
+     */
+    List<DataCheckRule> listRulesByIdsForExecution(Collection<String> ruleIds, String topUnit);
+
     List<DataCheckRule> listRulesByTopUnitWithSystem(String topUnit);
 
     List<DataCheckRule> listRulesByFilter(String topUnit, Map<String, Object> filterMap, PageDesc pageDesc);

@@ -49,6 +49,9 @@ public class ToTreeOperation implements BizOperation {
         }
         Object data = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if(data!=null) {
+            int inputCount = DataSetOptUtil.fetchDataSize(data);
+            dataOptContext.recordCurrentInputCount(inputCount);
+            dataOptContext.checkInputRows(inputCount);
             int maxDepth = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "maxDepth", -1);
             int maxNodes = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "maxNodes", -1);
             if (maxNodes < 0 && dataOptContext.getExecutionLimits() != null
@@ -64,7 +67,8 @@ public class ToTreeOperation implements BizOperation {
                 childrenFiled, maxDepth, maxNodes);
             JSONArray treeJSON = new JSONArray();
             treeJSON.addAll(tree.roots());
-            dataOptContext.checkOutputForPublication(treeJSON, tree.roots().size());
+            // 输出限额按总节点数（扁平深度优先序列）校验，避免仅按根节点数放行超大树。
+            dataOptContext.checkOutputForPublication(treeJSON, tree.flat().size());
             bizModel.putDataSet(bizOptNode.getId(), treeJSON);
             return BizOptUtil.createResponseSuccessData(tree.roots().size());
         }

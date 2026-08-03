@@ -52,6 +52,9 @@ public class MapDataOperation implements BizOperation{
         if (mapInfo == null) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "fieldMap is empty");
         }
+        int inputCount = DataSetOptUtil.fetchDataSize(dataSet);
+        dataOptContext.recordCurrentInputCount(inputCount);
+        dataOptContext.checkInputRows(inputCount);
         Object destDs = mapDateSetByFormula(varTrans, dataSet, mapInfo.entrySet(), normalize);
         bizModel.putDataSet(bizOptNode.getId(), destDs);
         return BizOptUtil.createResponseSuccessData(1);

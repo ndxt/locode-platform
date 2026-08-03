@@ -647,9 +647,14 @@ public class WriteSqlOperation implements BizOperation {
                 object.put(resultTag, "T");
                 object.put(resultMsgTag, "OK");
             } catch (SQLException e) {
+                // 错误消息截断并去除换行，避免暴露过长/多行数据库异常细节。
+                String msg = e.getMessage() == null ? "" : e.getMessage().replaceAll("[\r\n]+", " ");
+                if (msg.length() > 200) {
+                    msg = msg.substring(0, 200);
+                }
                 object.put(resultTag, "F");
-                object.put(resultMsgTag, e.getMessage());
-                operateMessage.append(e.getMessage()).append("\r\n")
+                object.put(resultMsgTag, msg);
+                operateMessage.append(msg).append("\r\n")
                         .append("row=").append(rowIndex).append("\r\n");
             }
             rowIndex++;

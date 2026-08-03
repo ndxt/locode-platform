@@ -21,6 +21,9 @@ public final class RecordSimilarity {
     public static final String ALG_JARO_WINKLER = "jarowinkler";
     public static final String ALG_CONTAINS = "contains";
 
+    /** 相似度算法版本，供上层（如 recordMatch 摘要）追溯算法行为。 */
+    public static final String ALGORITHM_VERSION = "record-similarity-v1";
+
     private RecordSimilarity() {
         throw new IllegalAccessError("Utility class");
     }

@@ -43,8 +43,8 @@ import java.util.Set;
  * includeIndexes : "true|false, 可选，默认 true；是否输出索引",
  * includeForeignKeys : "true|false, 可选，默认 true；是否输出外键",
  * includeSystemSchema : "true|false, 可选，默认 false；是否包含 information_schema/mysql/pg_catalog 等系统 schema",
- * 节点数据集输出 {databaseCode, schema, tables:[{name,schema,type,remarks,columns,primaryKey,foreignKeys,indexes}], tableCount, truncated}。
- * 不可访问对象/字段以安全错误明细返回，不泄露连接凭据。
+ * 节点数据集输出 {databaseCode, schema, summary:{dialect,objectTotal,returned,inaccessibleCount,inaccessibleObjects:[{name,part,reason}],elapsedMillis}, tables:[{name,schema,type,remarks,columns,primaryKey,foreignKeys,indexes}], tableCount, truncated}。
+ * 单个对象的列/主键/外键/索引无权限或异常时记入 summary.inaccessibleObjects，继续处理其它对象，不整体失败、不泄露连接凭据。
  * @param bizModel 业务模型数据
  * @param bizOptNode 操作节点配置信息
  * @param dataOptContext 数据操作上下文
@@ -100,14 +100,15 @@ public class SchemaInspectOperation implements BizOperation {
         dataOptContext.checkExecutionAllowed();
         Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
 
-        JSONObject result = new JSONObject();
-        result.put("databaseCode", databaseCode);
-        result.put("schema", schema);
+        long startMillis = System.currentTimeMillis();
         JSONArray tables = new JSONArray();
+        JSONArray inaccessibleObjects = new JSONArray();
         int tableCount = 0;
         boolean truncated = false;
+        String dialect = null;
         try {
             DatabaseMetaData md = conn.getMetaData();
+            dialect = md.getDatabaseProductName();
             try (ResultSet rs = md.getTables(null, schema, objectName, objectTypes)) {
                 while (rs.next()) {
                     String tableSchema = rs.getString("TABLE_SCHEM");
@@ -126,15 +127,28 @@ public class SchemaInspectOperation implements BizOperation {
                     tableObj.put("catalog", tableCatalog);
                     tableObj.put("type", rs.getString("TABLE_TYPE"));
                     tableObj.put("remarks", rs.getString("REMARKS"));
+                    // 每个对象的明细独立收集：单个对象无权限或异常时记入错误明细，不中断其它对象。
                     if (includeColumns) {
-                        tableObj.put("columns", collectColumns(md, tableCatalog, tableSchema, tableName));
-                        tableObj.put("primaryKey", collectPrimaryKey(md, tableCatalog, tableSchema, tableName));
+                        try {
+                            tableObj.put("columns", collectColumns(md, tableCatalog, tableSchema, tableName));
+                            tableObj.put("primaryKey", collectPrimaryKey(md, tableCatalog, tableSchema, tableName));
+                        } catch (SQLException colEx) {
+                            inaccessibleObjects.add(inaccessible(tableName, "columns", colEx));
+                        }
                     }
                     if (includeForeignKeys) {
-                        tableObj.put("foreignKeys", collectForeignKeys(md, tableCatalog, tableSchema, tableName));
+                        try {
+                            tableObj.put("foreignKeys", collectForeignKeys(md, tableCatalog, tableSchema, tableName));
+                        } catch (SQLException fkEx) {
+                            inaccessibleObjects.add(inaccessible(tableName, "foreignKeys", fkEx));
+                        }
                     }
                     if (includeIndexes) {
-                        tableObj.put("indexes", collectIndexes(md, tableCatalog, tableSchema, tableName));
+                        try {
+                            tableObj.put("indexes", collectIndexes(md, tableCatalog, tableSchema, tableName));
+                        } catch (SQLException idxEx) {
+                            inaccessibleObjects.add(inaccessible(tableName, "indexes", idxEx));
+                        }
                     }
                     dataOptContext.checkOutputRows(tableCount + 1);
                     tables.add(tableObj);
@@ -145,6 +159,20 @@ public class SchemaInspectOperation implements BizOperation {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_PROCESS_FAILED,
                 "schemaInspect 读取结构失败：" + safeMessage(e));
         }
+        long elapsedMillis = System.currentTimeMillis() - startMillis;
+
+        JSONObject summary = new JSONObject(new LinkedHashMap<>());
+        summary.put("dialect", dialect);
+        summary.put("objectTotal", tableCount);
+        summary.put("returned", tableCount);
+        summary.put("inaccessibleCount", inaccessibleObjects.size());
+        summary.put("inaccessibleObjects", inaccessibleObjects);
+        summary.put("elapsedMillis", elapsedMillis);
+
+        JSONObject result = new JSONObject(new LinkedHashMap<>());
+        result.put("databaseCode", databaseCode);
+        result.put("schema", schema);
+        result.put("summary", summary);
         result.put("tables", tables);
         result.put("tableCount", tableCount);
         result.put("truncated", truncated);
@@ -241,5 +269,14 @@ public class SchemaInspectOperation implements BizOperation {
             msg = msg.substring(0, 200);
         }
         return "SQLState=" + e.getSQLState() + ", " + msg;
+    }
+
+    /** 构造单个不可访问对象的错误明细（不含连接凭据）。 */
+    private static JSONObject inaccessible(String tableName, String part, SQLException e) {
+        JSONObject obj = new JSONObject(new LinkedHashMap<>());
+        obj.put("name", tableName);
+        obj.put("part", part);
+        obj.put("reason", safeMessage(e));
+        return obj;
     }
 }

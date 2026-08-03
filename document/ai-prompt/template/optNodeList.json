@@ -49,11 +49,11 @@
   },
   "schemaInspect": {
     "returnData": true,
-    "describe": "功能说明 探查数据源的表/视图、列、主键、外键、索引结构；只读，通过 JDBC DatabaseMetaData 跨库获取，不依赖元数据表，不开启写；支持 schema/对象名/类型过滤、maxObjects 上限和系统 schema 排除"
+    "describe": "功能说明 探查数据源的表/视图、列、主键、外键、索引结构；只读，通过 JDBC DatabaseMetaData 跨库获取，不依赖元数据表，不开启写；支持 schema/对象名/类型过滤、maxObjects 上限和系统 schema 排除；输出含 summary（dialect/对象数/不可访问对象明细/耗时），单个对象无权限或异常时记入 summary.inaccessibleObjects 并继续处理其它对象，不整体失败"
   },
   "recordMatch": {
     "returnData": true,
-    "describe": "功能说明 可解释的相似记录候选匹配；按 matchFields（字段+算法 exact/normalized/levenshtein/jaroWinkler/contains +权重）计算加权总分，输出命中候选（含字段分）、统计与截断标记；纯计算，不写表、不生成黄金记录，候选数受 maxCandidatesPerLeft 和节点输出行数限额双重约束"
+    "describe": "功能说明 可解释的相似记录候选匹配；按 matchFields（字段+算法 exact/normalized/levenshtein/jaroWinkler/contains +权重）计算加权总分，输出命中候选（含字段分、candidateStatus）、统计（含 candidateExamined/elapsedMillis/blockingUsed）与截断标记；可用 blockingFields 先按阻断键（exact/normalized）过滤右集，把 O(L×R) 笛卡尔精比较降为 O(L×B)；纯计算，不写表、不生成黄金记录，候选数受 maxCandidatesPerLeft 和节点输出行数限额双重约束"
   },
   "sqlWrite": {
     "returnData": false,

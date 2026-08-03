@@ -23,6 +23,13 @@ export const recordMatchProps: ContractProps = [
       '匹配字段配置数组，每项 {leftField, rightField, algorithm, weight}；algorithm 可选 exact/normalized/levenshtein/jaroWinkler/contains，默认 exact；weight 默认 1',
     setter: { type: 'code', language: 'json' },
   }),
+  propEntry('blockingFields', {
+    type: 'array',
+    default: [],
+    description:
+      '可选阻断字段数组；配置后按阻断键先过滤右集再精比较，把 O(L×R) 降为 O(L×B)；每项 {leftField, rightField, algorithm}，algorithm 只支持 exact/normalized，默认 exact',
+    setter: { type: 'code', language: 'json' },
+  }),
   propEntry(
     'threshold',
     numberProp('命中阈值 0~1，默认 0.5；加权总分 >= threshold 视为命中', { default: 0.5 }),
