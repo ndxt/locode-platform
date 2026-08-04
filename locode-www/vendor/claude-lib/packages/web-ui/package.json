@@ -36,8 +36,8 @@
   "devDependencies": {
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
-    "react": "^19.2.6",
-    "react-dom": "^19.2.6"
+    "react": "19.2.7",
+    "react-dom": "19.2.7"
   },
   "scripts": {
     "build": "pnpm --filter @local/claude-code-agent-web build && tsc -p tsconfig.json",
