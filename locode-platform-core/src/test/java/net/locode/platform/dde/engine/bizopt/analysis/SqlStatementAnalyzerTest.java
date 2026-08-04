@@ -180,4 +180,23 @@ class SqlStatementAnalyzerTest {
         assertTrue(r.getSourceTables().isEmpty(), "不可识别语句不应伪造源表");
         assertFalse(r.getWarnings().isEmpty(), "不可识别语句应写入警告");
     }
+
+    // ---- 血缘完整性实证：CTE 内部表 / merge using 子查询源表 ----
+
+    @Test
+    void cteExposesInnerRealTables() {
+        SqlAnalysisResult r = SqlStatementAnalyzer.analyze(
+            "with sales_cte as (select * from orders) select * from sales_cte");
+        assertTrue(r.getSourceTables().stream().anyMatch(t -> "orders".equals(t.getName())),
+            "CTE 定义体内引用的真实表应作为源表暴露，血缘才完整");
+    }
+
+    @Test
+    void mergeUsingSubqueryExposesSource() {
+        SqlAnalysisResult r = SqlStatementAnalyzer.analyze(
+            "merge into target_t using (select id from source_s) sub on target_t.id = sub.id "
+                + "when matched then update set target_t.a = sub.id");
+        assertTrue(r.getSourceTables().stream().anyMatch(t -> "source_s".equals(t.getName())),
+            "merge using 子查询内的表应作为源表暴露");
+    }
 }
