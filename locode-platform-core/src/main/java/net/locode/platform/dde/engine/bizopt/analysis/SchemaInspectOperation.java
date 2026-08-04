@@ -51,6 +51,7 @@ public class SchemaInspectOperation implements BizOperation {
      * 任意数据源结构探查；只读，不依赖 MetaTable，不开启写。通过 JDBC DatabaseMetaData 跨库获取
      * 表/视图、列、主键、外键、索引信息。
      * databaseId : "数据库资源ID，必填",
+     * catalog : "可选，catalog 名过滤（MySQL 中 catalog 即 database）；省略时探查所有 catalog，MySQL 会跨库",
      * schema : "可选，schema 名过滤；省略时探查当前连接可访问的全部 schema（系统库默认排除）",
      * objectName : "可选，对象名过滤，支持 % 通配，默认 %",
      * objectTypes : "可选，对象类型，逗号分隔，如 TABLE,VIEW；默认 TABLE",
@@ -78,6 +79,7 @@ public class SchemaInspectOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank", new String[]{"databaseId"}, dataOptContext.getLocale()));
         }
         String schema = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "schema", null);
+        String catalog = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "catalog", null);
         String objectName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "objectName", "%");
         if (StringUtils.isBlank(objectName)) {
             objectName = "%";
@@ -131,7 +133,7 @@ public class SchemaInspectOperation implements BizOperation {
         try {
             DatabaseMetaData md = conn.getMetaData();
             dialect = md.getDatabaseProductName();
-            try (ResultSet rs = md.getTables(null, schema, objectName, objectTypes)) {
+            try (ResultSet rs = md.getTables(catalog, schema, objectName, objectTypes)) {
                 while (rs.next()) {
                     dataOptContext.checkExecutionAllowed();
                     String tableSchema = rs.getString("TABLE_SCHEM");
