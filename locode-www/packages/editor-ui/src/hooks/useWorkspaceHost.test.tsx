@@ -1113,13 +1113,16 @@ describe('useWorkspaceHost', () => {
     expect(event.target.value).toBe('');
   });
 
-  it('exposes filesystem deleteFile and refreshes the tree after deletion', async () => {
+  it('routes filesystem deleteFile through the core batch command', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,
       value: {},
     });
     useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
     const vfs = createVfs();
+    const execute = vi.fn(async (commandId: string) =>
+      commandId === 'fs.deleteNodes' ? { deletedNodeIds: ['page-1'], failures: [] } : undefined,
+    );
 
     const { result } = renderWorkspaceHost({
       appMode: 'shell',
@@ -1127,7 +1130,7 @@ describe('useWorkspaceHost', () => {
       activeScenarioSnapshot: createSnapshot('scenario'),
       consumePendingMigration: () => null,
       fileEditor: {
-        commands: { execute: vi.fn(async () => undefined) },
+        commands: { execute },
         eventBus: { on: vi.fn(() => () => undefined) },
       },
       shellSnapshot: {
@@ -1162,13 +1165,12 @@ describe('useWorkspaceHost', () => {
       expect(result.current.filesystemService).toBeDefined();
     });
 
-    const initialListTreeCalls = vfs.listTree.mock.calls.length;
     await result.current.filesystemService!.deleteFile('page-1');
 
-    expect(vfs.deleteFile).toHaveBeenCalledWith('project-1', 'page-1');
-    await waitFor(() => {
-      expect(vfs.listTree.mock.calls.length).toBeGreaterThan(initialListTreeCalls);
+    expect(execute).toHaveBeenCalledWith('fs.deleteNodes', {
+      nodeIds: ['page-1'],
     });
+    expect(vfs.deleteFile).not.toHaveBeenCalled();
   });
 
   it('removes deleted files from filesystem query options immediately', async () => {
@@ -1200,6 +1202,9 @@ describe('useWorkspaceHost', () => {
     };
     vfs.listTree.mockResolvedValue([pageNode, otherPageNode]);
     vfs.getNode.mockResolvedValue(pageNode as never);
+    const execute = vi.fn(async (commandId: string) =>
+      commandId === 'fs.deleteNodes' ? { deletedNodeIds: ['page-1'], failures: [] } : undefined,
+    );
 
     const { result } = renderWorkspaceHost({
       appMode: 'shell',
@@ -1207,7 +1212,7 @@ describe('useWorkspaceHost', () => {
       activeScenarioSnapshot: createSnapshot('scenario'),
       consumePendingMigration: () => null,
       fileEditor: {
-        commands: { execute: vi.fn(async () => undefined) },
+        commands: { execute },
         eventBus: { on: vi.fn(() => () => undefined) },
       },
       shellSnapshot: {
@@ -1238,7 +1243,7 @@ describe('useWorkspaceHost', () => {
       await service.deleteFile('page-1');
     });
 
-    expect(vfs.deleteFile).toHaveBeenCalledWith('project-1', 'page-1');
+    expect(execute).toHaveBeenCalledWith('fs.deleteNodes', { nodeIds: ['page-1'] });
     expect(service.queryFileOptions?.('page').map((option) => option.rawValue)).toEqual(['page-2']);
   });
 
@@ -1278,10 +1283,14 @@ describe('useWorkspaceHost', () => {
     });
 
     await expect(result.current.handleDeleteNode('page-1')).resolves.toBeUndefined();
+    await expect(result.current.handleDeleteNodes(['page-1', 'page-2'])).resolves.toBeUndefined();
     await expect(result.current.handleMoveNode('page-1', 'dir-1', null)).resolves.toBeUndefined();
     await expect(result.current.handleCopyNode('page-1', null)).resolves.toBeUndefined();
 
     expect(execute).toHaveBeenCalledWith('fs.deleteNode', { nodeId: 'page-1' });
+    expect(execute).toHaveBeenCalledWith('fs.deleteNodes', {
+      nodeIds: ['page-1', 'page-2'],
+    });
     expect(execute).toHaveBeenCalledWith('fs.move', {
       nodeId: 'page-1',
       newParentId: 'dir-1',
@@ -1768,6 +1777,88 @@ describe('useWorkspaceHost', () => {
         { id: 'page-1', name: 'Deleted Page', fileType: 'page' },
       ]);
     });
+  });
+
+  it('ignores a recycle response from the previous project when it arrives late', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const vfs = {
+      ...createVfs(),
+      listRecycleFiles: vi.fn(async () => []),
+    };
+    let resolveOld!: (value: unknown) => void;
+    let resolveNew!: (value: unknown) => void;
+    const oldResponse = new Promise<unknown>((resolve) => {
+      resolveOld = resolve;
+    });
+    const newResponse = new Promise<unknown>((resolve) => {
+      resolveNew = resolve;
+    });
+    let recycleRequestCount = 0;
+    const execute = vi.fn(async (commandId: string) => {
+      if (commandId !== 'fs.listRecycleFiles') {
+        return undefined;
+      }
+      recycleRequestCount += 1;
+      return await (recycleRequestCount === 1 ? oldResponse : newResponse);
+    });
+    const eventBus = { on: vi.fn(() => () => undefined) };
+    const tabManager = new TabManager();
+    const messages = createMessages();
+    const notifications = {
+      warning: vi.fn(),
+      error: vi.fn(),
+      success: vi.fn(),
+    };
+    const consumePendingMigration = () => null;
+    const activeScenarioSnapshot = createSnapshot('scenario');
+    const shellSnapshot = {
+      schema: createSchema('shell'),
+      currentFileId: 'page-1',
+      isDirty: false,
+      canUndo: false,
+      canRedo: false,
+    };
+    const { result, rerender } = renderHook(
+      ({ projectId }) =>
+        useWorkspaceHost({
+          appMode: 'shell',
+          activeProjectId: projectId,
+          activeScenarioSnapshot,
+          consumePendingMigration,
+          fileEditor: { commands: { execute }, eventBus },
+          shellSnapshot,
+          tabManager,
+          vfs,
+          createEmptySchema: () => createSchema('empty'),
+          messages,
+          notifications,
+        }),
+      { initialProps: { projectId: 'project-old' } },
+    );
+
+    await waitFor(() => {
+      expect(recycleRequestCount).toBe(1);
+    });
+    rerender({ projectId: 'project-new' });
+    await waitFor(() => {
+      expect(recycleRequestCount).toBe(2);
+    });
+    resolveNew([{ id: 'new-page', name: 'New Page', fileType: 'page' }]);
+    await waitFor(() => {
+      expect(result.current.recycleBinFiles).toEqual([
+        { id: 'new-page', name: 'New Page', fileType: 'page' },
+      ]);
+    });
+    resolveOld([{ id: 'old-page', name: 'Old Page', fileType: 'page' }]);
+    await oldResponse;
+
+    expect(result.current.recycleBinFiles).toEqual([
+      { id: 'new-page', name: 'New Page', fileType: 'page' },
+    ]);
   });
 
   it('dispatches recycle bin operation callbacks through core commands', async () => {

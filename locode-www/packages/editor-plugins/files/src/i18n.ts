@@ -7,6 +7,7 @@ export const filesLocaleResources = {
     empty: '暂无文件，点击上方按钮创建',
     confirmDelete: '确定删除？',
     confirmDeleteMultiple: '确定删除选中的 {{count}} 项？',
+    confirmDeleteDirty: '其中 {{count}} 个文件有未保存修改，删除后这些修改将丢失。',
     recycleBin: {
       title: '回收站',
       loading: '加载中...',
@@ -111,6 +112,8 @@ export const filesLocaleResources = {
     empty: 'No files. Click the button above to create one.',
     confirmDelete: 'Are you sure you want to delete this item?',
     confirmDeleteMultiple: 'Are you sure you want to delete the selected {{count}} items?',
+    confirmDeleteDirty:
+      '{{count}} file(s) have unsaved changes. Those changes will be lost after deletion.',
     recycleBin: {
       title: 'Recycle Bin',
       loading: 'Loading...',

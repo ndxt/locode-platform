@@ -31,6 +31,7 @@ type WorkspaceFilesHostSource = Pick<
   | 'handleCreateFile'
   | 'handleCreateDirectory'
   | 'handleDeleteNode'
+  | 'handleDeleteNodes'
   | 'handleRefreshRecycleBin'
   | 'handleRestoreRecycleFiles'
   | 'handleDeleteRecycleFiles'
@@ -110,6 +111,7 @@ export function createWorkspaceFilesHostAdapter(
       onCreateFile: workspace.handleCreateFile,
       onCreateDirectory: workspace.handleCreateDirectory,
       onDeleteNode: workspace.handleDeleteNode,
+      onDeleteNodes: workspace.handleDeleteNodes,
       onRenameNode: workspace.handleRenameNode,
       onRefresh: workspace.refreshFsTree,
       onMoveNode: workspace.handleMoveNode,

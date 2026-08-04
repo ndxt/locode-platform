@@ -74,6 +74,7 @@ export interface FileExplorerProps {
   onCreateFile: (parentId: string | null, name: string, fileType: FileType) => void;
   onCreateDirectory: (parentId: string | null, name: string) => void;
   onDeleteNode: (nodeId: string) => void | Promise<void>;
+  onDeleteNodes?: ((nodeIds: string[]) => void | Promise<void>) | undefined;
   onRenameNode: (nodeId: string, newName: string) => void;
   onRefresh: () => void;
   onMoveNode?:
@@ -1991,6 +1992,7 @@ export function FileExplorer({
   onCreateFile,
   onCreateDirectory,
   onDeleteNode,
+  onDeleteNodes,
   onRenameNode,
   onRefresh,
   onMoveNode,
@@ -2027,6 +2029,7 @@ export function FileExplorer({
   const containerRef = useRef<HTMLDivElement>(null);
   const newFileBtnRef = useRef<HTMLButtonElement>(null);
   const [toolbarHover, setToolbarHover] = useState(false);
+  const deleteInFlightRef = useRef(false);
 
   // New-file type dropdown (from toolbar + button)
   const [typeDropdown, setTypeDropdown] = useState<{
@@ -2736,82 +2739,107 @@ export function FileExplorer({
 
   const handleDeleteNodes = useCallback(
     async (nodeIds: string[]) => {
-      if (readOnly) {
+      if (readOnly || deleteInFlightRef.current) {
         return;
       }
-      const requested = new Set(nodeIds);
-      const orderedIds = orderedNodeIds.filter((id) => requested.has(id));
-      for (const id of nodeIds) {
-        if (!orderedIds.includes(id) && availableNodeIds.has(id)) {
-          orderedIds.push(id);
+      deleteInFlightRef.current = true;
+      try {
+        const requested = new Set(nodeIds);
+        const orderedIds = orderedNodeIds.filter((id) => requested.has(id));
+        for (const id of nodeIds) {
+          if (!orderedIds.includes(id) && availableNodeIds.has(id)) {
+            orderedIds.push(id);
+          }
         }
-      }
-      const targetNodeIds = pruneNestedNodeIds(orderedIds).filter((id) =>
-        isSelectableNodeKind(getExplorerNodeKind(nodeLookup.get(id))),
-      );
-      if (targetNodeIds.length === 0) {
-        return;
-      }
-      const recycleTargets = targetNodeIds
-        .map((id) => recycleTargetByNodeId.get(id))
-        .filter((target): target is RecycleFileTarget => Boolean(target));
-      if (recycleTargets.length > 0) {
+        const targetNodeIds = pruneNestedNodeIds(orderedIds).filter((id) =>
+          isSelectableNodeKind(getExplorerNodeKind(nodeLookup.get(id))),
+        );
+        if (targetNodeIds.length === 0) {
+          return;
+        }
+        const recycleTargets = targetNodeIds
+          .map((id) => recycleTargetByNodeId.get(id))
+          .filter((target): target is RecycleFileTarget => Boolean(target));
+        if (recycleTargets.length > 0) {
+          const message =
+            recycleTargets.length > 1
+              ? t('recycleBin.confirmDeleteMultiple', { count: recycleTargets.length })
+              : t('recycleBin.confirmDelete');
+          const ok = await (confirmDelete?.(message) ?? window.confirm(message));
+          if (!ok) {
+            return;
+          }
+          const recycleNodeIds = new Set(
+            targetNodeIds.filter((id) => recycleTargetByNodeId.has(id)),
+          );
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            for (const id of recycleNodeIds) {
+              next.delete(id);
+            }
+            return next;
+          });
+          setSelectionAnchorId((prev) => (prev && recycleNodeIds.has(prev) ? undefined : prev));
+          await recycleBin?.onDelete?.(recycleTargets);
+          return;
+        }
+        const dirtyTargetIds = new Set<string>();
+        const collectDirtyFiles = (node: ExplorerTreeNode | undefined): void => {
+          if (!node) {
+            return;
+          }
+          if (node.type === 'file' && dirtyFileIds?.has(node.id)) {
+            dirtyTargetIds.add(node.id);
+          }
+          for (const child of node.children ?? []) {
+            collectDirtyFiles(child);
+          }
+        };
+        for (const nodeId of targetNodeIds) {
+          collectDirtyFiles(nodeLookup.get(nodeId));
+        }
+        const baseMessage =
+          targetNodeIds.length > 1
+            ? t('confirmDeleteMultiple', { count: targetNodeIds.length })
+            : t('confirmDelete');
         const message =
-          recycleTargets.length > 1
-            ? t('recycleBin.confirmDeleteMultiple', { count: recycleTargets.length })
-            : t('recycleBin.confirmDelete');
+          dirtyTargetIds.size > 0
+            ? `${baseMessage}\n\n${t('confirmDeleteDirty', { count: dirtyTargetIds.size })}`
+            : baseMessage;
         const ok = await (confirmDelete?.(message) ?? window.confirm(message));
         if (!ok) {
           return;
         }
-        const recycleNodeIds = new Set(targetNodeIds.filter((id) => recycleTargetByNodeId.has(id)));
         setSelectedIds((prev) => {
           const next = new Set(prev);
-          for (const id of recycleNodeIds) {
+          for (const id of targetNodeIds) {
             next.delete(id);
           }
           return next;
         });
-        setSelectionAnchorId((prev) => (prev && recycleNodeIds.has(prev) ? undefined : prev));
-        void recycleBin?.onDelete?.(recycleTargets);
-        return;
-      }
-      const message =
-        orderedIds.length > 1
-          ? t('confirmDeleteMultiple', { count: orderedIds.length })
-          : t('confirmDelete');
-      const ok = await (confirmDelete?.(message) ?? window.confirm(message));
-      if (!ok) {
-        return;
-      }
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        for (const id of targetNodeIds) {
-          next.delete(id);
+        setSelectionAnchorId((prev) => (prev && targetNodeIds.includes(prev) ? undefined : prev));
+        try {
+          if (onDeleteNodes) {
+            await onDeleteNodes(targetNodeIds);
+          } else {
+            for (const nodeId of targetNodeIds) {
+              await onDeleteNode(nodeId);
+            }
+          }
+        } catch {
+          // Host callbacks already surface the operation failure.
         }
-        return next;
-      });
-      setSelectionAnchorId((prev) => (prev && targetNodeIds.includes(prev) ? undefined : prev));
-      let didDelete = false;
-      try {
-        for (const nodeId of targetNodeIds) {
-          await onDeleteNode(nodeId);
-          didDelete = true;
-        }
-      } catch {
-        // Host callbacks already surface the operation failure.
       } finally {
-        if (didDelete && orderedIds.length > 1) {
-          await onRefresh();
-        }
+        deleteInFlightRef.current = false;
       }
     },
     [
       availableNodeIds,
       confirmDelete,
+      dirtyFileIds,
       readOnly,
       onDeleteNode,
-      onRefresh,
+      onDeleteNodes,
       nodeLookup,
       orderedNodeIds,
       pruneNestedNodeIds,

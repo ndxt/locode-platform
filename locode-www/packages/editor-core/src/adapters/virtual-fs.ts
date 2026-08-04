@@ -17,6 +17,16 @@ export interface CopyNodeResult {
   nodes: FSNodeMetadata[];
 }
 
+export interface DeleteNodesFailure {
+  nodeId: string;
+  message: string;
+}
+
+export interface DeleteNodesResult {
+  deletedNodeIds: string[];
+  failures: DeleteNodesFailure[];
+}
+
 export type SharedFileTreeSyncMode = 'merge' | 'pullManifest' | 'pushLocal';
 
 export interface SharedFileTreeSyncResult {
@@ -87,6 +97,7 @@ export interface VirtualFileSystemAdapter {
   readFile(projectId: string, fileId: string): Promise<FileContent>;
   writeFile(projectId: string, fileId: string, content: FileContent): Promise<void>;
   deleteFile(projectId: string, fileId: string): Promise<void>;
+  deleteNodes?(projectId: string, nodeIds: string[]): Promise<DeleteNodesResult>;
 
   // Directory CRUD
   createDirectory(

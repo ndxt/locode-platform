@@ -13,6 +13,7 @@ import {
   type FileType,
 } from './adapters/file-storage';
 import type {
+  DeleteNodesResult,
   RecycleFileTarget,
   RecycleFileType,
   SharedFileTreeSyncMode,
@@ -1241,6 +1242,122 @@ function registerVFSCommands(
   projectId: string,
   tabManager?: TabManager,
 ): void {
+  const deleteNodes = async (args: unknown): Promise<DeleteNodesResult> => {
+    if (!isRecord(args) || !Array.isArray(args.nodeIds)) {
+      throw new Error('fs.deleteNodes expects args: { nodeIds: string[] }');
+    }
+
+    const requestedNodeIds = [
+      ...new Set(
+        args.nodeIds
+          .filter((nodeId): nodeId is string => typeof nodeId === 'string')
+          .map((nodeId) => nodeId.trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (requestedNodeIds.length === 0) {
+      return { deletedNodeIds: [], failures: [] };
+    }
+
+    const allNodes = await vfs.listTree(projectId);
+    const nodeById = new Map(allNodes.map((node) => [node.id, node]));
+    const requestedSet = new Set(requestedNodeIds);
+    const rootNodeIds = requestedNodeIds.filter((nodeId) => {
+      let current = nodeById.get(nodeId);
+      while (current?.parentId) {
+        if (requestedSet.has(current.parentId)) {
+          return false;
+        }
+        current = nodeById.get(current.parentId);
+      }
+      return true;
+    });
+    const missingFailures = requestedNodeIds
+      .filter((nodeId) => !nodeById.has(nodeId))
+      .map((nodeId) => ({ nodeId, message: `Node not found: ${nodeId}` }));
+    const existingRootNodeIds = rootNodeIds.filter((nodeId) => nodeById.has(nodeId));
+
+    const affectedNodeIds = new Set<string>();
+    const collectDescendants = (parentId: string): void => {
+      for (const node of allNodes) {
+        if (node.parentId !== parentId || affectedNodeIds.has(node.id)) {
+          continue;
+        }
+        affectedNodeIds.add(node.id);
+        if (node.type === 'directory') {
+          collectDescendants(node.id);
+        }
+      }
+    };
+    for (const nodeId of existingRootNodeIds) {
+      affectedNodeIds.add(nodeId);
+      if (nodeById.get(nodeId)?.type === 'directory') {
+        collectDescendants(nodeId);
+      }
+    }
+
+    let result: DeleteNodesResult;
+    if (vfs.deleteNodes) {
+      result = await vfs.deleteNodes(projectId, existingRootNodeIds);
+    } else {
+      const deletedNodeIds: string[] = [];
+      const failures: DeleteNodesResult['failures'] = [];
+      for (const nodeId of existingRootNodeIds) {
+        const node = nodeById.get(nodeId);
+        if (!node) {
+          continue;
+        }
+        try {
+          if (node.type === 'directory') {
+            await vfs.deleteDirectory(projectId, nodeId, true);
+            for (const affectedNodeId of affectedNodeIds) {
+              let current = nodeById.get(affectedNodeId);
+              while (current) {
+                if (current.id === nodeId) {
+                  deletedNodeIds.push(affectedNodeId);
+                  break;
+                }
+                current = current.parentId ? nodeById.get(current.parentId) : undefined;
+              }
+            }
+          } else {
+            await vfs.deleteFile(projectId, nodeId);
+            deletedNodeIds.push(nodeId);
+          }
+        } catch (error) {
+          failures.push({
+            nodeId,
+            message: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+      result = { deletedNodeIds: [...new Set(deletedNodeIds)], failures };
+    }
+
+    const normalizedResult: DeleteNodesResult = {
+      deletedNodeIds: [...new Set(result.deletedNodeIds)],
+      failures: [...missingFailures, ...result.failures],
+    };
+    if (tabManager) {
+      for (const nodeId of normalizedResult.deletedNodeIds) {
+        const node = nodeById.get(nodeId);
+        if (node?.type === 'file' && tabManager.getTab(nodeId)) {
+          await commands.execute('tab.close', { fileId: nodeId });
+        }
+      }
+    }
+    for (const nodeId of normalizedResult.deletedNodeIds) {
+      const node = nodeById.get(nodeId);
+      if (node) {
+        eventBus.emit('fs:nodeDeleted', { nodeId, path: node.path });
+      }
+    }
+    if (normalizedResult.deletedNodeIds.length > 0 && args.suppressTreeChanged !== true) {
+      eventBus.emit('fs:treeChanged', undefined);
+    }
+    return normalizedResult;
+  };
+
   commands.register({
     id: 'fs.createFile',
     label: 'Create File',
@@ -1309,6 +1426,15 @@ function registerVFSCommands(
   });
 
   commands.register({
+    id: 'fs.deleteNodes',
+    label: 'Delete Nodes',
+    recordHistory: false,
+    async execute(_currentState, args) {
+      return deleteNodes(args);
+    },
+  });
+
+  commands.register({
     id: 'fs.deleteNode',
     label: 'Delete Node',
     recordHistory: false,
@@ -1316,40 +1442,14 @@ function registerVFSCommands(
       if (!isRecord(args) || typeof args.nodeId !== 'string') {
         throw new Error('fs.deleteNode expects args: { nodeId }');
       }
-      const node = await vfs.getNode(projectId, args.nodeId);
-      if (!node) {
-        throw new Error(`Node not found: ${args.nodeId}`);
+      const result = await deleteNodes({
+        nodeIds: [args.nodeId],
+        ...(args.suppressTreeChanged === true ? { suppressTreeChanged: true } : {}),
+      });
+      if (result.failures.length > 0) {
+        throw new Error(result.failures.map((failure) => failure.message).join('; '));
       }
-      if (node.type === 'directory') {
-        // Close tabs for all files in the directory before deleting
-        if (tabManager) {
-          const allNodes = await vfs.listTree(projectId);
-          const collectFileIds = (parentId: string, ids: Set<string>) => {
-            for (const n of allNodes) {
-              if (n.parentId === parentId) {
-                if (n.type === 'file') ids.add(n.id);
-                else collectFileIds(n.id, ids);
-              }
-            }
-          };
-          const fileIds = new Set<string>();
-          collectFileIds(args.nodeId, fileIds);
-          for (const fid of fileIds) {
-            if (tabManager.getTab(fid)) {
-              await commands.execute('tab.close', { fileId: fid });
-            }
-          }
-        }
-        await vfs.deleteDirectory(projectId, args.nodeId, true);
-      } else {
-        // Close the tab for this file if open
-        if (tabManager?.getTab(args.nodeId)) {
-          await commands.execute('tab.close', { fileId: args.nodeId });
-        }
-        await vfs.deleteFile(projectId, args.nodeId);
-      }
-      eventBus.emit('fs:nodeDeleted', { nodeId: args.nodeId, path: node.path });
-      eventBus.emit('fs:treeChanged', undefined);
+      return result;
     },
   });
 

@@ -270,6 +270,7 @@ describe('FileExplorer', () => {
         onCreateFile={onCreateFile}
         onCreateDirectory={onCreateDirectory}
         onDeleteNode={overrides.onDeleteNode ?? onDeleteNode}
+        onDeleteNodes={overrides.onDeleteNodes}
         onRenameNode={overrides.onRenameNode ?? onRenameNode}
         onRefresh={overrides.onRefresh ?? onRefresh}
         onMoveNode={overrides.onMoveNode}
@@ -794,15 +795,17 @@ describe('FileExplorer', () => {
     expect(onMoveNode).toHaveBeenCalledWith('dir-1', 'dir-2', null);
   });
 
-  it('批量删除只弹一次确认，并按裁剪后的节点调用 onDeleteNode', async () => {
+  it('批量删除只弹一次确认，并按裁剪后的节点调用一次 onDeleteNodes', async () => {
     const confirmDelete = vi.fn(() => true);
     const onDeleteNode = vi.fn();
+    const onDeleteNodes = vi.fn();
     const { onRefresh } = renderExplorer({
       tree: multiSelectTree,
       activeFileId: undefined,
       initialExpandedIds: ['dir-1'],
       confirmDelete,
       onDeleteNode,
+      onDeleteNodes,
     });
 
     fireEvent.click(await screen.findByText('pages'), { ctrlKey: true });
@@ -812,11 +815,42 @@ describe('FileExplorer', () => {
 
     await waitFor(() => {
       expect(confirmDelete).toHaveBeenCalledTimes(1);
-      expect(onDeleteNode).toHaveBeenCalledTimes(1);
-      expect(onRefresh).toHaveBeenCalledTimes(1);
+      expect(onDeleteNodes).toHaveBeenCalledTimes(1);
     });
-    expect(confirmDelete).toHaveBeenCalledWith('确定删除选中的 2 项？');
-    expect(onDeleteNode).toHaveBeenCalledWith('dir-1');
+    expect(confirmDelete).toHaveBeenCalledWith(
+      '确定删除？\n\n其中 1 个文件有未保存修改，删除后这些修改将丢失。',
+    );
+    expect(onDeleteNodes).toHaveBeenCalledWith(['dir-1']);
+    expect(onDeleteNode).not.toHaveBeenCalled();
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it('删除请求未完成时忽略重复删除操作', async () => {
+    let resolveDelete!: () => void;
+    const deletePromise = new Promise<void>((resolve) => {
+      resolveDelete = resolve;
+    });
+    const onDeleteNodes = vi.fn(() => deletePromise);
+    renderExplorer({
+      tree: multiSelectTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      initialFocusedId: 'file-1',
+      dirtyFileIds: new Set(),
+      confirmDelete: vi.fn(() => true),
+      onDeleteNodes,
+    });
+    const treeContainer = (await screen.findByText('home')).closest('[tabindex="0"]');
+    expect(treeContainer).not.toBeNull();
+
+    fireEvent.keyDown(treeContainer as Element, { key: 'Delete' });
+    fireEvent.keyDown(treeContainer as Element, { key: 'Delete' });
+
+    await waitFor(() => {
+      expect(onDeleteNodes).toHaveBeenCalledTimes(1);
+    });
+    resolveDelete();
+    await deletePromise;
   });
 
   it('Delete 键优先删除多选集合；无多选时保持 focused 单删', async () => {
@@ -843,7 +877,9 @@ describe('FileExplorer', () => {
       expect(onDeleteNode).toHaveBeenCalledWith('file-1');
       expect(onDeleteNode).toHaveBeenCalledWith('file-2');
     });
-    expect(confirmDelete).toHaveBeenCalledWith('确定删除选中的 2 项？');
+    expect(confirmDelete).toHaveBeenCalledWith(
+      '确定删除选中的 2 项？\n\n其中 1 个文件有未保存修改，删除后这些修改将丢失。',
+    );
 
     fireEvent.click(screen.getByText('about'));
     fireEvent.keyDown(treeContainer as Element, { key: 'Delete' });
