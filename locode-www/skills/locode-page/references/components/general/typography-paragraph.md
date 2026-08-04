@@ -26,4 +26,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `text` - 段落内容
-

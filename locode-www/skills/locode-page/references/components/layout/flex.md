@@ -22,4 +22,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `nodes` - 子元素
-

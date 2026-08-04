@@ -54,4 +54,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `none` - 使用 treeData 属性配置
-

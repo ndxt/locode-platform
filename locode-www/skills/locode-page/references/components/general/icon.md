@@ -21,4 +21,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `none`
-

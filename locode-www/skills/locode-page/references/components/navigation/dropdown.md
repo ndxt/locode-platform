@@ -22,4 +22,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `node` - 触发元素
-

@@ -18,4 +18,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `node` - 包裹元素
-

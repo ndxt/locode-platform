@@ -24,4 +24,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `nodes` - 需要添加水印的内容
-

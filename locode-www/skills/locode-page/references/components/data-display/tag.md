@@ -20,4 +20,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `text` - 标签内容
-

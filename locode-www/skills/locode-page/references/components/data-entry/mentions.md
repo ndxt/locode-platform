@@ -16,7 +16,7 @@ Source: `packages/schema/contracts/page`
 - `options`: array; expression - 下拉菜单数据
 - `placeholder`: string; expression - 输入框提示
 - `prefix`: array; expression; default=["@"] - 设置触发关键字
-- `split`: string; expression; default=  - 设置选中项前后分隔符
+- `split`: string; expression; default= - 设置选中项前后分隔符
 - `status`: enum; expression; enum=error | warning - 校验状态
 - `value`: string; expression - 输入框的值
 
@@ -31,4 +31,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `none`
-

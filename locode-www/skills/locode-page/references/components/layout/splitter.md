@@ -20,4 +20,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `nodes` - Splitter.Panel 列表
-

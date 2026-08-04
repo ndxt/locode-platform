@@ -24,4 +24,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `nodes` - 轮播内容
-
