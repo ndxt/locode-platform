@@ -23,6 +23,10 @@ export const sqlAnalyzeProps: ContractProps = [
     }),
   ),
   propEntry(
+    'defaultSchema',
+    textProp('默认 schema 标注；不拼接进 SQL，不改变原文解析结果', { default: '' }),
+  ),
+  propEntry(
     'sampleParams',
     mapTableProp(
       '示例参数 Map；提供时额外输出按这些参数翻译后的实际 SQL（translatedSampleSql），用于预览参数驱动 SQL 的运行形态',

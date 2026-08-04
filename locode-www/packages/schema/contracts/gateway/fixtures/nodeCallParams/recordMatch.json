@@ -5,6 +5,10 @@
     "rightData": "右数据集名.变量",
     "matchFields": "匹配字段配置数组，每项 {leftField, rightField, algorithm, weight}；algorithm 可选 exact/normalized/levenshtein/jaroWinkler/contains，默认 exact；weight 默认 1",
     "blockingFields": "可选阻断字段数组；配置后按阻断键先过滤右集再精比较，把 O(L×R) 降为 O(L×B)；每项 {leftField, rightField, algorithm}，algorithm 只支持 exact/normalized，默认 exact",
+    "maxCandidatePairs": "最多精比较候选对数，默认1000000，上限5000000；超过直接失败，避免无界笛卡尔计算",
+    "leftKeyField": "左侧稳定业务键字段；省略时尝试 id/code/key，找不到时使用索引并标记 keyStable=false",
+    "rightKeyField": "右侧稳定业务键字段；省略时尝试 id/code/key，找不到时使用索引并标记 keyStable=false",
+    "includeSourceRecords": "是否在候选中回传左右原始记录，默认false；敏感数据场景应保持关闭",
     "threshold": "命中阈值 0~1，默认 0.5；加权总分 >= threshold 视为命中",
     "maxCandidatesPerLeft": "每个左记录最多输出的命中候选数，默认 10，上限 1000",
     "dedupeMode": "true|false, 同集去重模式；为 true 时跳过右序号 <= 左序号的对（leftData 应与 rightData 相同）"

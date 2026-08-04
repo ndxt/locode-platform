@@ -45,7 +45,7 @@
   },
   "sqlAnalyze": {
     "returnData": true,
-    "describe": "功能说明 对 SQL 文本做纯计算的语义/引用分析，支持参数驱动 SQL 增强语法（{table:alias} 外置过滤占位符、[...] 内置条件块），输出语句类型、源表/目标表、列、条件字段、聚合、命名参数、增强语法元素和全展开后的 SQL；不执行 SQL、不连库"
+    "describe": "功能说明 对 SQL 文本做纯计算的语义/引用分析，支持参数驱动 SQL 增强语法（{table:alias} 外置过滤占位符、[...] 内置条件块），输出语句类型、源表/目标表、列、条件字段、聚合、命名参数、增强语法元素、方言/默认 schema 标注和全展开后的 SQL；不执行 SQL、不连库"
   },
   "schemaInspect": {
     "returnData": true,
@@ -53,7 +53,7 @@
   },
   "recordMatch": {
     "returnData": true,
-    "describe": "功能说明 可解释的相似记录候选匹配；按 matchFields（字段+算法 exact/normalized/levenshtein/jaroWinkler/contains +权重）计算加权总分，输出命中候选（含字段分、candidateStatus）、统计（含 candidateExamined/elapsedMillis/blockingUsed）与截断标记；可用 blockingFields 先按阻断键（exact/normalized）过滤右集，把 O(L×R) 笛卡尔精比较降为 O(L×B)；纯计算，不写表、不生成黄金记录，候选数受 maxCandidatesPerLeft 和节点输出行数限额双重约束"
+    "describe": "功能说明 可解释的相似记录候选匹配；按 matchFields（字段+算法 exact/normalized/levenshtein/jaroWinkler/contains +权重）计算加权总分，输出稳定键、命中候选（含字段分、candidateStatus）、统计（含 candidateExamined/rejectedPairs/elapsedMillis/blockingUsed）与截断标记；可用 blockingFields 先按阻断键过滤右集，maxCandidatePairs 对精比较候选对数设硬上限；默认不回传原始记录，需显式 includeSourceRecords；纯计算，不写表、不生成黄金记录"
   },
   "sqlWrite": {
     "returnData": false,

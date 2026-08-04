@@ -71,6 +71,10 @@ public class DataOptContext {
     private boolean currentTruncated;
     @Setter(lombok.AccessLevel.NONE)
     private boolean currentTruncatedKnown;
+    /**
+     * -- SETTER --
+     * 记录当前节点使用的算法版本，供日志与可追溯性使用；不参与限额计算。
+     */
     private String currentAlgorithmVersion;
     /** 只保存已检查输出的身份引用和 primitive 结果，不复制业务数据。 */
     @Setter(lombok.AccessLevel.NONE)
@@ -81,6 +85,10 @@ public class DataOptContext {
     private long currentLimitCheckedBytes;
     @Setter(lombok.AccessLevel.NONE)
     private boolean currentLimitCheckedBytesKnown;
+    /**
+     * -- GETTER --
+     * 当前节点输出在发布前为 maxBytes 限额而序列化的次数；未启用 maxBytes 时恒为 0。
+     */
     @Setter(lombok.AccessLevel.NONE)
     private int currentOutputSerializationCount;
     private transient CallApiLogDetail currentDetailLog;

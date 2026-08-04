@@ -9,6 +9,7 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
@@ -91,6 +92,23 @@ public class SchemaInspectOperation implements BizOperation {
         boolean includeSystemSchema = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "includeSystemSchema", false);
 
         DataService databaseInfo = metaDataCache.getDataService(databaseCode);
+        if (databaseInfo == null) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_PRECONDITION_FAILED,
+                "schemaInspect 数据库资源不存在: " + databaseCode);
+        }
+        if (!StringUtils.equalsIgnoreCase(DataService.TYPE_DATABASE, databaseInfo.getServiceType())) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                "schemaInspect 只支持关系型数据库资源");
+        }
+        String topUnit = dataOptContext.fetchTopUnit();
+        String resourceTopUnit = databaseInfo.getTopUnit();
+        if (StringUtils.isBlank(topUnit) || StringUtils.isBlank(resourceTopUnit)
+            || (!StringUtils.equals(topUnit, resourceTopUnit)
+            && !ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(resourceTopUnit)
+            && !ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(topUnit))) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_BAD_PROCESS_DATASCOPE,
+                "schemaInspect 无权访问该数据库资源");
+        }
         dataOptContext.checkExecutionAllowed();
         Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
 
@@ -105,6 +123,7 @@ public class SchemaInspectOperation implements BizOperation {
             dialect = md.getDatabaseProductName();
             try (ResultSet rs = md.getTables(null, schema, objectName, objectTypes)) {
                 while (rs.next()) {
+                    dataOptContext.checkExecutionAllowed();
                     String tableSchema = rs.getString("TABLE_SCHEM");
                     String tableCatalog = rs.getString("TABLE_CAT");
                     if (!includeSystemSchema && (isSystemName(tableSchema) || isSystemName(tableCatalog))) {
@@ -159,6 +178,7 @@ public class SchemaInspectOperation implements BizOperation {
         summary.put("dialect", dialect);
         summary.put("objectTotal", tableCount);
         summary.put("returned", tableCount);
+        summary.put("totalKnown", !truncated);
         summary.put("inaccessibleCount", inaccessibleObjects.size());
         summary.put("inaccessibleObjects", inaccessibleObjects);
         summary.put("elapsedMillis", elapsedMillis);

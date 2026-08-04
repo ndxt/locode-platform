@@ -3,6 +3,7 @@
   "callParams": {
     "sql": "待分析的 SQL 文本，字符串，必填；支持参数驱动 SQL 增强语法（{table:alias} 外置过滤占位符、[...] 内置条件块）",
     "dialect": "方言提示（mysql/postgresql/oracle 等，可选，当前主要用于标注）",
+    "defaultSchema": "默认 schema 标注；不拼接进 SQL，不改变原文解析结果",
     "sampleParams": {
       "__type__": "list-as-map",
       "value": [

@@ -39,7 +39,8 @@ public class SqlAnalyzeOperation implements BizOperation {
      * 对 SQL 文本做纯计算的语义/引用分析，支持参数驱动 SQL 的增强语法（方法一 {table:alias} 外置过滤占位符、
      * 方法二 [...] 内置条件块）。不开启数据库连接，不执行 SQL。
      * sql : "待分析的 SQL 文本，字符串，必填；可以是普通 SQL 或参数驱动 SQL",
-     * dialect : "可选，方言提示（mysql/postgresql/oracle 等），当前主要用于标注，不影响通用词法分析",
+     * dialect : "可选，方言提示（mysql/postgresql/oracle 等），当前用于结果标注；解析器保持通用语义，不据此执行 SQL",
+     * defaultSchema : "可选，默认 schema 标注；不拼接进 SQL，不改变原文解析结果",
      * sampleParams : "可选，示例参数 Map；提供时额外输出按这些参数翻译后的实际 SQL（translatedSampleSql），用于预览；不提供则只做全展开静态分析",
      * expandOnly : "true|false, 可选，默认 false；为 true 时只返回增强语法全展开后的 SQL（resolvedSql），不做语句类型/表/列等结构分析",
      * 节点数据集输出结构化分析结果（statementType/sourceTables/targetTables/columns/conditionColumns/aggregates/
@@ -64,6 +65,10 @@ public class SqlAnalyzeOperation implements BizOperation {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 "sqlAnalyze 的 SQL 文本超过上限(" + MAX_SQL_TEXT_LENGTH + " 字符)");
         }
+        String dialect = StringUtils.trimToNull(
+            OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "dialect", null));
+        String defaultSchema = StringUtils.trimToNull(
+            OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "defaultSchema", null));
         boolean expandOnly = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "expandOnly", false);
         Map<String, Object> sampleParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "sampleParams");
 
@@ -75,6 +80,8 @@ public class SqlAnalyzeOperation implements BizOperation {
             SqlAnalysisResult analysis = SqlStatementAnalyzer.analyze(sql);
             result = toAnalysisJson(analysis);
         }
+        result.put("dialect", dialect);
+        result.put("defaultSchema", defaultSchema);
 
         // 可选：提供示例参数时，额外输出按参数翻译后的实际 SQL，便于预览参数驱动 SQL 的运行形态
         if (sampleParams != null && !sampleParams.isEmpty()) {
@@ -85,9 +92,11 @@ public class SqlAnalyzeOperation implements BizOperation {
         dataOptContext.checkOutputForPublication(result, 1);
         bizModel.putDataSet(bizOptNode.getId(), result);
 
+        // logLevel 未配置时为 null（如单元测试直接构造的上下文），需显式判空，避免 int == Integer 拆箱 NPE。
+        Integer contextLogLevel = dataOptContext.getLogLevel();
         if (ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType())
-            || ConstantValue.LOGLEVEL_TYPE_DEBUG == dataOptContext.getLogLevel()
-            || (ConstantValue.LOGLEVEL_TYPE_INFO == dataOptContext.getLogLevel()
+            || (contextLogLevel != null && ConstantValue.LOGLEVEL_TYPE_DEBUG == contextLogLevel)
+            || (contextLogLevel != null && ConstantValue.LOGLEVEL_TYPE_INFO == contextLogLevel
             && ConstantValue.LOGLEVEL_TYPE_DEBUG == bizOptNode.getLogLevel())) {
             CallApiLogDetail detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
             detailLog.setLogInfo("sql=" + SensitiveDataRedactor.redactSql(sql)

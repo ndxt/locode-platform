@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.logic;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
@@ -45,6 +46,8 @@ public class RecordMatchOperation implements BizOperation {
     public static final String ALGORITHM_VERSION = "record-match-v1";
     private static final int DEFAULT_MAX_CANDIDATES = 10;
     private static final int HARD_MAX_CANDIDATES = 1000;
+    private static final long DEFAULT_MAX_CANDIDATE_PAIRS = 1_000_000L;
+    private static final long HARD_MAX_CANDIDATE_PAIRS = 5_000_000L;
     private static final double DEFAULT_THRESHOLD = 0.5;
     /** 阻断键字段分隔符（ASCII 单元分隔符 0x1F），数据中罕见，避免多字段值拼接碰撞。 */
     private static final String BLOCK_SEPARATOR = String.valueOf((char) 0x1F);
@@ -72,9 +75,12 @@ public class RecordMatchOperation implements BizOperation {
      * blockingFields : "可选阻断字段数组；配置后按阻断键先过滤右集再精比较，把 O(L×R) 降为 O(L×B)；每项 {leftField, rightField, algorithm}，algorithm 只支持 exact/normalized，默认 exact",
      * threshold : "命中阈值，0~1，默认 0.5；加权总分 >= threshold 视为命中",
      * maxCandidatesPerLeft : "每个左记录最多输出的命中候选数，默认 10，上限 1000；超过按总分降序截断并标记 truncated",
+     * maxCandidatePairs : "最多精比较候选对数，默认1000000，上限5000000；超过直接失败，避免无界笛卡尔计算",
+     * leftKeyField/rightKeyField : "可选稳定业务键字段；未配置时尝试 id/code/key，找不到时仅输出索引并标记 keyStable=false",
+     * includeSourceRecords : "是否在候选中回传左右原始记录，默认 false；敏感数据场景应保持关闭",
      * dedupeMode : "true|false, 可选，默认 false；为 true 时视为同集去重，跳过右序号 <= 左序号的对（leftData 必须与 rightData 为同一数据集）",
-     * 节点数据集输出 {matched:[{leftIndex,rightIndex,left,right,totalScore,fieldScores,candidateStatus}], summary, truncated, algorithmVersion, similarityAlgorithmVersion}。
-     * summary 含 matchedPairs/leftWithMatch/leftWithoutMatch/candidateExamined(精比较对数)/discardedPairs(截断丢弃数)/elapsedMillis/blockingUsed，阻断时另含 blockingCandidateTotal。
+     * 节点数据集输出 {matched:[{leftIndex,rightIndex,leftKey,rightKey,left,right,totalScore,fieldScores,candidateStatus}], summary, truncated, algorithmVersion, similarityAlgorithmVersion}。
+     * summary 含 matchedPairs/leftWithMatch/leftWithoutMatch/candidateExamined(精比较对数)/rejectedPairs/missingFieldPairs/discardedPairs(截断丢弃数)/elapsedMillis/blockingUsed。
      * 敏感值不进入日志；候选总数受 maxCandidatesPerLeft 和节点输出行数限额双重约束。
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
@@ -107,7 +113,7 @@ public class RecordMatchOperation implements BizOperation {
         List<MatchField> fields = new ArrayList<>();
         for (Object o : matchFieldsArr) {
             if (!(o instanceof JSONObject mf)) {
-                continue;
+                return invalid("recordMatch matchFields 必须是对象数组");
             }
             String leftField = mf.getString("leftField");
             String rightField = mf.getString("rightField");
@@ -119,17 +125,40 @@ public class RecordMatchOperation implements BizOperation {
             if (StringUtils.isBlank(algorithm)) {
                 algorithm = RecordSimilarity.ALG_EXACT;
             }
+            if (!isSupportedAlgorithm(algorithm)) {
+                return invalid("recordMatch 不支持匹配算法: " + algorithm);
+            }
             Double weightObj = mf.getDouble("weight");
             double weight = weightObj == null ? 1.0 : weightObj;
+            if (!Double.isFinite(weight) || weight < 0) {
+                return invalid("recordMatch weight 必须是非负有限数");
+            }
             fields.add(new MatchField(leftField, rightField, algorithm, weight));
+        }
+        if (fields.isEmpty() || fields.stream().mapToDouble(MatchField::weight).sum() <= 0) {
+            return invalid("recordMatch 至少需要一个正权重匹配字段");
         }
 
         double threshold = OptNodeParamUtil.getDoubleParam(bizOptNode, varTrans, "threshold", DEFAULT_THRESHOLD);
+        if (!Double.isFinite(threshold) || threshold < 0 || threshold > 1) {
+            return invalid("recordMatch threshold 必须在 0~1 之间");
+        }
         int maxCandidates = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "maxCandidatesPerLeft", DEFAULT_MAX_CANDIDATES);
         if (maxCandidates <= 0 || maxCandidates > HARD_MAX_CANDIDATES) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 "recordMatch maxCandidatesPerLeft 必须在 1~" + HARD_MAX_CANDIDATES + " 之间");
         }
+        long maxCandidatePairs = OptNodeParamUtil.getLongParam(
+            bizOptNode, varTrans, "maxCandidatePairs", DEFAULT_MAX_CANDIDATE_PAIRS);
+        if (maxCandidatePairs <= 0 || maxCandidatePairs > HARD_MAX_CANDIDATE_PAIRS) {
+            return invalid("recordMatch maxCandidatePairs 必须在 1~" + HARD_MAX_CANDIDATE_PAIRS + " 之间");
+        }
+        String leftKeyField = StringUtils.trimToNull(
+            OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "leftKeyField", null));
+        String rightKeyField = StringUtils.trimToNull(
+            OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "rightKeyField", null));
+        boolean includeSourceRecords = OptNodeParamUtil.getBooleanParam(
+            bizOptNode, varTrans, "includeSourceRecords", false);
         boolean dedupeMode = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "dedupeMode", false);
         if (dedupeMode && leftRaw != rightRaw) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -143,7 +172,7 @@ public class RecordMatchOperation implements BizOperation {
         if (blockingArr != null) {
             for (Object o : blockingArr) {
                 if (!(o instanceof JSONObject bf)) {
-                    continue;
+                    return invalid("recordMatch blockingFields 必须是对象数组");
                 }
                 String lf = bf.getString("leftField");
                 String rf = bf.getString("rightField");
@@ -174,11 +203,24 @@ public class RecordMatchOperation implements BizOperation {
             }
         }
 
+        long theoreticalPairs = safeMultiply(leftList.size(), rightList.size());
+        if (dedupeMode) {
+            theoreticalPairs = Math.min(theoreticalPairs,
+                ((long) leftList.size() * Math.max(0, leftList.size() - 1)) / 2);
+        }
+        if (rightBlockIndex == null && theoreticalPairs > maxCandidatePairs) {
+            throw new ObjectException(ResponseData.ERROR_PROCESS_FAILED,
+                "recordMatch 未配置 blockingFields，候选对数 " + theoreticalPairs
+                    + " 超过 maxCandidatePairs=" + maxCandidatePairs);
+        }
+
         JSONArray matched = new JSONArray();
         boolean truncated = false;
         int leftWithMatch = 0;
         int emitted = 0;
-        int discardedPairs = 0;
+        long discardedPairs = 0;
+        long rejectedPairs = 0;
+        long missingFieldPairs = 0;
         long candidateExamined = 0;
         long blockingCandidateTotal = 0;
         long startMillis = System.currentTimeMillis();
@@ -193,6 +235,7 @@ public class RecordMatchOperation implements BizOperation {
         }
 
         for (int i = 0; i < leftList.size(); i++) {
+            dataOptContext.checkExecutionAllowed();
             Map<String, Object> left = leftList.get(i);
             // 候选索引：阻断时为命中的阻断桶，否则为全量右集。
             List<Integer> candidateIdxs;
@@ -205,34 +248,63 @@ public class RecordMatchOperation implements BizOperation {
             } else {
                 candidateIdxs = allRightIdxs;
             }
-            List<Candidate> cands = new ArrayList<>();
+            PriorityQueue<Candidate> cands = new PriorityQueue<>(
+                Comparator.comparingDouble(Candidate::totalScore));
+            int leftHitCount = 0;
             for (int j : candidateIdxs) {
                 if (dedupeMode && j <= i) {
                     continue;
                 }
                 candidateExamined++;
                 dataOptContext.checkCandidateCount(candidateExamined);
+                if (candidateExamined > maxCandidatePairs) {
+                    throw new ObjectException(ResponseData.ERROR_PROCESS_FAILED,
+                        "recordMatch 候选对数超过 maxCandidatePairs=" + maxCandidatePairs);
+                }
+                if ((candidateExamined & 1023L) == 0) {
+                    dataOptContext.checkExecutionAllowed();
+                }
+                if (hasMissingMatchField(fields, left, rightList.get(j))) {
+                    missingFieldPairs++;
+                }
                 Candidate c = scorePair(fields, left, rightList.get(j), j, threshold);
                 if (c != null) {
-                    cands.add(c);
+                    leftHitCount++;
+                    if (cands.size() < maxCandidates) {
+                        cands.add(c);
+                    } else if (c.totalScore() > cands.peek().totalScore()) {
+                        cands.poll();
+                        cands.add(c);
+                    }
+                }
+                if (c == null) {
+                    rejectedPairs++;
                 }
             }
-            if (cands.isEmpty()) {
+            if (leftHitCount == 0) {
                 continue;
             }
             leftWithMatch++;
-            cands.sort(Comparator.comparingDouble(Candidate::totalScore).reversed());
-            if (cands.size() > maxCandidates) {
+            if (leftHitCount > maxCandidates) {
                 truncated = true;
-                discardedPairs += cands.size() - maxCandidates;
-                cands = cands.subList(0, maxCandidates);
+                discardedPairs += leftHitCount - maxCandidates;
             }
-            for (Candidate c : cands) {
+            List<Candidate> sortedCandidates = new ArrayList<>(cands);
+            sortedCandidates.sort(Comparator.comparingDouble(Candidate::totalScore).reversed());
+            for (Candidate c : sortedCandidates) {
                 JSONObject pair = new JSONObject(new LinkedHashMap<>());
                 pair.put("leftIndex", i);
                 pair.put("rightIndex", c.rightIndex());
-                pair.put("left", left);
-                pair.put("right", rightList.get(c.rightIndex()));
+                Object leftKey = resolveKey(left, leftKeyField, i);
+                Object rightKey = resolveKey(rightList.get(c.rightIndex()), rightKeyField, c.rightIndex());
+                pair.put("leftKey", leftKey);
+                pair.put("rightKey", rightKey);
+                pair.put("keyStable", isStableKey(left, leftKeyField) &&
+                    isStableKey(rightList.get(c.rightIndex()), rightKeyField));
+                if (includeSourceRecords) {
+                    pair.put("left", left);
+                    pair.put("right", rightList.get(c.rightIndex()));
+                }
                 pair.put("totalScore", round(c.totalScore()));
                 pair.put("fieldScores", c.fieldScores());
                 pair.put("candidateStatus", "hit");
@@ -252,9 +324,12 @@ public class RecordMatchOperation implements BizOperation {
         summary.put("leftWithMatch", leftWithMatch);
         summary.put("leftWithoutMatch", leftList.size() - leftWithMatch);
         summary.put("candidateExamined", candidateExamined);
+        summary.put("rejectedPairs", rejectedPairs);
+        summary.put("missingFieldPairs", missingFieldPairs);
         summary.put("discardedPairs", discardedPairs);
         summary.put("elapsedMillis", elapsedMillis);
         summary.put("blockingUsed", !blockingFields.isEmpty());
+        summary.put("sourceRecordsIncluded", includeSourceRecords);
         if (rightBlockIndex != null) {
             summary.put("blockingCandidateTotal", blockingCandidateTotal);
         }
@@ -301,6 +376,75 @@ public class RecordMatchOperation implements BizOperation {
             sb.append(BLOCK_SEPARATOR).append(token);
         }
         return sb.toString();
+    }
+
+    private static ResponseData invalid(String message) {
+        return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, message);
+    }
+
+    private static boolean isSupportedAlgorithm(String algorithm) {
+        if (algorithm == null) {
+            return false;
+        }
+        return switch (algorithm.toLowerCase(Locale.ROOT)) {
+            case RecordSimilarity.ALG_EXACT,
+                RecordSimilarity.ALG_NORMALIZED,
+                RecordSimilarity.ALG_LEVENSHTEIN,
+                RecordSimilarity.ALG_JARO_WINKLER,
+                RecordSimilarity.ALG_CONTAINS,
+                "jaro_winkler", "jaro" -> true;
+            default -> false;
+        };
+    }
+
+    private static long safeMultiply(long left, long right) {
+        if (left <= 0 || right <= 0) {
+            return 0;
+        }
+        if (left > Long.MAX_VALUE / right) {
+            return Long.MAX_VALUE;
+        }
+        return left * right;
+    }
+
+    private static boolean hasMissingMatchField(List<MatchField> fields,
+                                                Map<String, Object> left,
+                                                Map<String, Object> right) {
+        for (MatchField field : fields) {
+            if (isBlankValue(left.get(field.leftField())) || isBlankValue(right.get(field.rightField()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isBlankValue(Object value) {
+        return value == null || (value instanceof CharSequence sequence
+            && StringUtils.isBlank(sequence.toString()));
+    }
+
+    private static Object resolveKey(Map<String, Object> row, String configuredField, int index) {
+        if (StringUtils.isNotBlank(configuredField) && row.containsKey(configuredField)) {
+            return row.get(configuredField);
+        }
+        for (String field : List.of("id", "code", "key")) {
+            if (row.containsKey(field) && !isBlankValue(row.get(field))) {
+                return row.get(field);
+            }
+        }
+        return index;
+    }
+
+    private static boolean isStableKey(Map<String, Object> row, String configuredField) {
+        if (StringUtils.isNotBlank(configuredField)) {
+            return row.containsKey(configuredField) && !isBlankValue(row.get(configuredField));
+        }
+        for (String field : List.of("id", "code", "key")) {
+            if (row.containsKey(field) && !isBlankValue(row.get(field))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static JSONObject emptyResult() {

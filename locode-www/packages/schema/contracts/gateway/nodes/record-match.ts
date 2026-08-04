@@ -41,7 +41,7 @@ export const recordMatchProps: ContractProps = [
   propEntry(
     'matchFields',
     objectListProp(
-      '匹配字段配置；每项指定左右字段、匹配算法和权重。',
+      '匹配字段配置数组；每项指定左右字段、匹配算法和权重；algorithm 可选 exact/normalized/levenshtein/jaroWinkler/contains，默认 exact；weight 默认 1',
       [
         {
           key: 'leftField',
@@ -88,7 +88,7 @@ export const recordMatchProps: ContractProps = [
   propEntry(
     'blockingFields',
     objectListProp(
-      '可选阻断字段；先按阻断键过滤右侧候选，再执行精细匹配以减少计算量。',
+      '可选阻断字段数组；先按阻断键过滤右侧候选再精比较，把 O(L×R) 降为 O(L×B)；algorithm 只支持 exact/normalized，默认 exact',
       [
         {
           key: 'leftField',
@@ -123,6 +123,26 @@ export const recordMatchProps: ContractProps = [
         },
       },
     ),
+  ),
+  propEntry(
+    'maxCandidatePairs',
+    numberProp('最多精比较候选对数，默认 1000000，上限 5000000；超过直接失败', {
+      default: 1000000,
+    }),
+  ),
+  propEntry(
+    'leftKeyField',
+    textProp('左侧稳定业务键字段；省略时尝试 id/code/key', { default: '' }),
+  ),
+  propEntry(
+    'rightKeyField',
+    textProp('右侧稳定业务键字段；省略时尝试 id/code/key', { default: '' }),
+  ),
+  propEntry(
+    'includeSourceRecords',
+    booleanProp('是否在输出中回传左右原始记录，默认 false；敏感数据场景应关闭', {
+      default: false,
+    }),
   ),
   propEntry(
     'threshold',

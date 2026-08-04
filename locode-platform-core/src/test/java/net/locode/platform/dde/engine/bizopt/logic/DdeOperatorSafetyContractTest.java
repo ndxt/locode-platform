@@ -296,6 +296,48 @@ class DdeOperatorSafetyContractTest {
     }
 
     @Test
+    void recordMatchRejectsUnboundedCartesianCandidateSet() {
+        BizModel model = new BizModel();
+        model.putDataSet("left", JSONArray.of(
+            JSONObject.of("id", "L1", "name", "same"),
+            JSONObject.of("id", "L2", "name", "same")));
+        model.putDataSet("right", JSONArray.of(
+            JSONObject.of("id", "R1", "name", "same"),
+            JSONObject.of("id", "R2", "name", "same")));
+        JSONObject params = new JSONObject();
+        params.put("leftData", JSONObject.of("__type__", "variable", "value", "left"));
+        params.put("rightData", JSONObject.of("__type__", "variable", "value", "right"));
+        params.put("matchFields", JSONArray.of(JSONObject.of(
+            "leftField", "name", "rightField", "name", "algorithm", "exact")));
+        params.put("maxCandidatePairs", 3);
+
+        assertThrows(RuntimeException.class,
+            () -> new RecordMatchOperation(ddeMessageSource()).runOpt(model, node("recordMatch", params), context()));
+    }
+
+    @Test
+    void recordMatchReturnsStableKeysWithoutSourceRecordsByDefault() throws Exception {
+        BizModel model = new BizModel();
+        model.putDataSet("left", JSONArray.of(JSONObject.of("id", "L1", "name", "张三")));
+        model.putDataSet("right", JSONArray.of(JSONObject.of("id", "R1", "name", "张三")));
+        JSONObject params = new JSONObject();
+        params.put("leftData", JSONObject.of("__type__", "variable", "value", "left"));
+        params.put("rightData", JSONObject.of("__type__", "variable", "value", "right"));
+        params.put("matchFields", JSONArray.of(JSONObject.of(
+            "leftField", "name", "rightField", "name", "algorithm", "exact")));
+
+        new RecordMatchOperation(ddeMessageSource()).runOpt(model, node("recordMatch", params), context());
+
+        JSONObject result = (JSONObject) model.getDataSet("recordMatch-node");
+        JSONObject pair = result.getJSONArray("matched").getJSONObject(0);
+        assertEquals("L1", pair.getString("leftKey"));
+        assertEquals("R1", pair.getString("rightKey"));
+        assertTrue(pair.getBooleanValue("keyStable"));
+        assertFalse(pair.containsKey("left"));
+        assertFalse(pair.containsKey("right"));
+    }
+
+    @Test
     void explicitMaxBytesIsSerializedAtMostOnceAndDisabledPathNeverSerializes() {
         DataOptContext unlimited = context();
         JSONObject value = JSONObject.of("value", "small");
