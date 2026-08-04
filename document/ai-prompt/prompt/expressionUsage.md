@@ -2,6 +2,8 @@
 
 本文档描述 DDE Java 后台当前实际支持的参数表达式、模板表达式、变量引用和 JSONTransformer 模板规则。内容以 `OptNodeParamUtil`、`BizModelJSONTransform`、`JSONTransformer`、`VariableFormula` 的运行结果为准；对应行为由 `OptNodeParamUtilExpressionTest` 和 `JsonTransformerTemplateTest` 覆盖。
 
+> **权威文档分工（冲突时以下列为准）**：表达式语法 / 运算符 / `${}` 双场景语义见 [formula.md](formula.md)；JSON 模板转换（value/key 修饰符、循环）见 [JSONTransformer.md](JSONTransformer.md)；内置 + 扩展函数清单见 [funcDesc.md](funcDesc.md)；callParams `__type__` 包装层见 [optNodeCallParams.md](optNodeCallParams.md)。本文为**测试基准 + 用法补充**，与上述权威文档冲突时以权威文档为准。
+
 ## 1. 后台执行链路
 
 业务节点参数统一从 `OptNode.callParams` 读取：
