@@ -46,6 +46,13 @@ type WorkspaceFilesHostSource = Pick<
   | 'sharedFileTreeInspectionError'
   | 'handleInspectSharedFileTree'
   | 'handleSyncSharedFileTree'
+  | 'remoteOrphanSupported'
+  | 'remoteOrphanScan'
+  | 'remoteOrphanLoading'
+  | 'remoteOrphanError'
+  | 'handleScanRemoteOrphans'
+  | 'handleRestoreRemoteOrphans'
+  | 'handleRecycleRemoteOrphans'
 >;
 
 type WorkspaceFilesHostSourceWithMeta = WorkspaceFilesHostSource & {
@@ -123,6 +130,16 @@ export function createWorkspaceFilesHostAdapter(
             sharedFileTreeInspectionError: workspace.sharedFileTreeInspectionError,
             onInspectSharedFileTree: workspace.handleInspectSharedFileTree,
             onSyncSharedFileTree: workspace.handleSyncSharedFileTree,
+            ...(workspace.remoteOrphanSupported
+              ? {
+                  remoteOrphanScan: workspace.remoteOrphanScan,
+                  remoteOrphanLoading: workspace.remoteOrphanLoading,
+                  remoteOrphanError: workspace.remoteOrphanError,
+                  onScanRemoteOrphans: workspace.handleScanRemoteOrphans,
+                  onRestoreRemoteOrphans: workspace.handleRestoreRemoteOrphans,
+                  onRecycleRemoteOrphans: workspace.handleRecycleRemoteOrphans,
+                }
+              : {}),
           }
         : {}),
       ...(workspace.recycleBinSupported

@@ -25,6 +25,8 @@ import {
   hasSchemaContent,
   type RecycleFileMetadata,
   type RecycleFileTarget,
+  type RemoteOrphanBatchResult,
+  type RemoteOrphanScanResult,
   type SharedFileTreeInspectionResult,
   type SharedFileTreeSyncMode,
   type SharedFileTreeSyncResult,
@@ -347,6 +349,9 @@ export interface WorkspaceHostVfsAdapter extends Pick<
   clearRecycleBin?: VirtualFileSystemAdapter['clearRecycleBin'];
   syncSharedFileTree?: VirtualFileSystemAdapter['syncSharedFileTree'];
   inspectSharedFileTree?: VirtualFileSystemAdapter['inspectSharedFileTree'];
+  scanRemoteOrphans?: VirtualFileSystemAdapter['scanRemoteOrphans'];
+  restoreRemoteOrphans?: VirtualFileSystemAdapter['restoreRemoteOrphans'];
+  recycleRemoteOrphans?: VirtualFileSystemAdapter['recycleRemoteOrphans'];
   hasFiles?: ((projectId: string) => Promise<boolean>) | undefined;
   copyProject?: ((sourceProjectId: string, targetProjectId: string) => Promise<void>) | undefined;
   executeFile?:
@@ -458,6 +463,13 @@ export interface WorkspaceHostState {
   sharedFileTreeInspectionError?: string | undefined;
   handleInspectSharedFileTree: () => Promise<SharedFileTreeInspectionResult | undefined>;
   handleSyncSharedFileTree: (mode: SharedFileTreeSyncMode) => Promise<void>;
+  remoteOrphanSupported: boolean;
+  remoteOrphanScan?: RemoteOrphanScanResult | undefined;
+  remoteOrphanLoading: boolean;
+  remoteOrphanError?: string | undefined;
+  handleScanRemoteOrphans: () => Promise<RemoteOrphanScanResult | undefined>;
+  handleRestoreRemoteOrphans: (remoteIds: string[]) => Promise<RemoteOrphanBatchResult>;
+  handleRecycleRemoteOrphans: (remoteIds: string[]) => Promise<RemoteOrphanBatchResult>;
   handleImportJSONFile: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
   handleExportProjectZip: () => Promise<void>;
   handleImportProjectZip: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
@@ -543,6 +555,10 @@ export function useWorkspaceHost({
   const [sharedFileTreeInspectionError, setSharedFileTreeInspectionError] = useState<
     string | undefined
   >();
+  const [remoteOrphanScan, setRemoteOrphanScan] = useState<RemoteOrphanScanResult | undefined>();
+  const [remoteOrphanLoading, setRemoteOrphanLoading] = useState(false);
+  const [remoteOrphanError, setRemoteOrphanError] = useState<string | undefined>();
+  const remoteOrphanGenerationRef = useRef(0);
   const [recycleBinFiles, setRecycleBinFiles] = useState<RecycleFileMetadata[]>([]);
   const [recycleBinLoading, setRecycleBinLoading] = useState(false);
   const [recycleBinError, setRecycleBinError] = useState<string | undefined>();
@@ -554,9 +570,13 @@ export function useWorkspaceHost({
   const vfsInitializationGenerationRef = useRef(0);
 
   useEffect(() => {
+    remoteOrphanGenerationRef.current += 1;
     setSharedFileTreeInspection(undefined);
     setSharedFileTreeInspectionError(undefined);
     setSharedFileTreeInspectionLoading(false);
+    setRemoteOrphanScan(undefined);
+    setRemoteOrphanError(undefined);
+    setRemoteOrphanLoading(false);
   }, [activeProjectId]);
   const [savingFileIds, setSavingFileIds] = useState<Set<string>>(() => new Set());
   const [rendererContentVersion, setRendererContentVersion] = useState(0);
@@ -615,9 +635,10 @@ export function useWorkspaceHost({
           setVfsInitialized(true);
         }
       })
-      .catch(() => {
+      .catch((error) => {
         if (vfsInitializationGenerationRef.current === generation) {
           setVfsInitializationFailed(true);
+          notificationsRef.current.error(`文件同步初始化失败: ${getErrorMessage(error)}`);
         }
       });
     return () => {
@@ -1523,6 +1544,152 @@ export function useWorkspaceHost({
     [fileEditor.commands, handleInspectSharedFileTree, refreshFsTree, refreshRecycleBin, vfs],
   );
 
+  const remoteOrphanSupported = Boolean(
+    vfsInitialized && vfs.scanRemoteOrphans && vfs.restoreRemoteOrphans && vfs.recycleRemoteOrphans,
+  );
+
+  const handleScanRemoteOrphans = useCallback(async (): Promise<
+    RemoteOrphanScanResult | undefined
+  > => {
+    if (!vfsInitialized || !vfs.scanRemoteOrphans) {
+      return undefined;
+    }
+    const generation = remoteOrphanGenerationRef.current;
+    setRemoteOrphanLoading(true);
+    setRemoteOrphanError(undefined);
+    try {
+      const result = await vfs.scanRemoteOrphans(activeProjectId);
+      if (remoteOrphanGenerationRef.current === generation) {
+        setRemoteOrphanScan(result);
+      }
+      if (result.status !== 'complete' && remoteOrphanGenerationRef.current === generation) {
+        setRemoteOrphanError(
+          result.errors.map((error) => `${error.source}: ${error.message}`).join('; '),
+        );
+      }
+      return result;
+    } catch (error) {
+      const message = getErrorMessage(error);
+      if (remoteOrphanGenerationRef.current === generation) {
+        setRemoteOrphanError(message);
+      }
+      throw error;
+    } finally {
+      if (remoteOrphanGenerationRef.current === generation) {
+        setRemoteOrphanLoading(false);
+      }
+    }
+  }, [activeProjectId, vfs, vfsInitialized]);
+
+  const handleRestoreRemoteOrphans = useCallback(
+    async (remoteIds: string[]): Promise<RemoteOrphanBatchResult> => {
+      if (!vfs.restoreRemoteOrphans) {
+        throw new Error('VFS remote orphan restore is not supported');
+      }
+      const generation = remoteOrphanGenerationRef.current;
+      setRemoteOrphanLoading(true);
+      setRemoteOrphanError(undefined);
+      try {
+        const result = await vfs.restoreRemoteOrphans(activeProjectId, remoteIds);
+        if (remoteOrphanGenerationRef.current !== generation) {
+          return result;
+        }
+        refreshFsTree();
+        if (result.succeededRemoteIds.length > 0) {
+          notificationsRef.current.success(
+            `已恢复 ${result.succeededRemoteIds.length} 个孤儿草稿${
+              result.failures.length > 0 ? `，${result.failures.length} 个失败` : ''
+            }`,
+          );
+        }
+        if (result.failures.length > 0) {
+          notificationsRef.current.error(
+            `孤儿草稿恢复失败: ${result.failures.map((failure) => failure.message).join('; ')}`,
+          );
+        }
+        if (vfs.scanRemoteOrphans) {
+          const nextScan = await vfs.scanRemoteOrphans(activeProjectId);
+          if (remoteOrphanGenerationRef.current === generation) {
+            setRemoteOrphanScan(nextScan);
+            setRemoteOrphanError(
+              nextScan.status === 'complete'
+                ? undefined
+                : nextScan.errors.map((error) => `${error.source}: ${error.message}`).join('; '),
+            );
+          }
+        }
+        return result;
+      } catch (error) {
+        const message = getErrorMessage(error);
+        if (remoteOrphanGenerationRef.current === generation) {
+          setRemoteOrphanError(message);
+          notificationsRef.current.error(`孤儿草稿恢复失败: ${message}`);
+        }
+        throw error;
+      } finally {
+        if (remoteOrphanGenerationRef.current === generation) {
+          setRemoteOrphanLoading(false);
+        }
+      }
+    },
+    [activeProjectId, refreshFsTree, vfs],
+  );
+
+  const handleRecycleRemoteOrphans = useCallback(
+    async (remoteIds: string[]): Promise<RemoteOrphanBatchResult> => {
+      if (!vfs.recycleRemoteOrphans) {
+        throw new Error('VFS remote orphan recycle is not supported');
+      }
+      const generation = remoteOrphanGenerationRef.current;
+      setRemoteOrphanLoading(true);
+      setRemoteOrphanError(undefined);
+      try {
+        const result = await vfs.recycleRemoteOrphans(activeProjectId, remoteIds);
+        if (remoteOrphanGenerationRef.current !== generation) {
+          return result;
+        }
+        refreshFsTree();
+        refreshRecycleBin();
+        if (result.succeededRemoteIds.length > 0) {
+          notificationsRef.current.success(
+            `已将 ${result.succeededRemoteIds.length} 个孤儿草稿移入回收站${
+              result.failures.length > 0 ? `，${result.failures.length} 个失败` : ''
+            }`,
+          );
+        }
+        if (result.failures.length > 0) {
+          notificationsRef.current.error(
+            `孤儿草稿回收失败: ${result.failures.map((failure) => failure.message).join('; ')}`,
+          );
+        }
+        if (vfs.scanRemoteOrphans) {
+          const nextScan = await vfs.scanRemoteOrphans(activeProjectId);
+          if (remoteOrphanGenerationRef.current === generation) {
+            setRemoteOrphanScan(nextScan);
+            setRemoteOrphanError(
+              nextScan.status === 'complete'
+                ? undefined
+                : nextScan.errors.map((error) => `${error.source}: ${error.message}`).join('; '),
+            );
+          }
+        }
+        return result;
+      } catch (error) {
+        const message = getErrorMessage(error);
+        if (remoteOrphanGenerationRef.current === generation) {
+          setRemoteOrphanError(message);
+          notificationsRef.current.error(`孤儿草稿回收失败: ${message}`);
+        }
+        throw error;
+      } finally {
+        if (remoteOrphanGenerationRef.current === generation) {
+          setRemoteOrphanLoading(false);
+        }
+      }
+    },
+    [activeProjectId, refreshFsTree, refreshRecycleBin, vfs],
+  );
+
   // tabSnapshot is read via ref so handleImportJSONFile doesn't cascade
   const tabSnapshotRef = useRef(tabSnapshot);
   tabSnapshotRef.current = tabSnapshot;
@@ -1872,6 +2039,13 @@ export function useWorkspaceHost({
     sharedFileTreeInspectionError,
     handleInspectSharedFileTree,
     handleSyncSharedFileTree,
+    remoteOrphanSupported,
+    remoteOrphanScan,
+    remoteOrphanLoading,
+    remoteOrphanError,
+    handleScanRemoteOrphans,
+    handleRestoreRemoteOrphans,
+    handleRecycleRemoteOrphans,
     handleImportJSONFile,
     handleExportProjectZip,
     handleImportProjectZip,

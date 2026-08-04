@@ -66,6 +66,52 @@ export interface SharedFileTreeInspectionResult {
   manifestUpdatedAt?: string | undefined;
 }
 
+export type RemoteOrphanScanStatus = 'complete' | 'partial' | 'error';
+
+export type RemoteOrphanErrorCode =
+  | 'REMOTE_ORPHAN_NOT_FOUND'
+  | 'REMOTE_ORPHAN_SCAN_INCOMPLETE'
+  | 'REMOTE_ORPHAN_CONTENT_FAILED'
+  | 'REMOTE_ORPHAN_PATH_CONFLICT'
+  | 'REMOTE_ORPHAN_MANIFEST_CONFLICT'
+  | 'REMOTE_ORPHAN_RECYCLE_FAILED'
+  | 'REMOTE_ORPHAN_LOCAL_ROLLBACK_FAILED';
+
+export interface RemoteOrphanDraftMetadata {
+  remoteId: string;
+  name: string;
+  fileType: FileType;
+  proposedName: string;
+  proposedPath: string;
+  pathConflict: boolean;
+  hasLocalSnapshot: boolean;
+  createdAt?: number | undefined;
+  updatedAt?: number | undefined;
+}
+
+export interface RemoteOrphanScanError {
+  source: 'page' | 'api' | 'flow' | 'recycle';
+  message: string;
+}
+
+export interface RemoteOrphanScanResult {
+  status: RemoteOrphanScanStatus;
+  items: RemoteOrphanDraftMetadata[];
+  errors: RemoteOrphanScanError[];
+  scannedAt: string;
+}
+
+export interface RemoteOrphanBatchFailure {
+  remoteId: string;
+  code: RemoteOrphanErrorCode;
+  message: string;
+}
+
+export interface RemoteOrphanBatchResult {
+  succeededRemoteIds: string[];
+  failures: RemoteOrphanBatchFailure[];
+}
+
 export type RecycleFileType = Extract<FileType, 'page' | 'api' | 'flow'>;
 
 export interface RecycleFileTarget {
@@ -128,6 +174,9 @@ export interface VirtualFileSystemAdapter {
     mode: SharedFileTreeSyncMode,
   ): Promise<SharedFileTreeSyncResult>;
   inspectSharedFileTree?(projectId: string): Promise<SharedFileTreeInspectionResult>;
+  scanRemoteOrphans?(projectId: string): Promise<RemoteOrphanScanResult>;
+  restoreRemoteOrphans?(projectId: string, remoteIds: string[]): Promise<RemoteOrphanBatchResult>;
+  recycleRemoteOrphans?(projectId: string, remoteIds: string[]): Promise<RemoteOrphanBatchResult>;
 
   // Query
   getNode(projectId: string, nodeId: string): Promise<FSNodeMetadata | undefined>;

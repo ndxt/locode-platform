@@ -280,6 +280,12 @@ describe('FileExplorer', () => {
         sharedFileTreeInspectionError={overrides.sharedFileTreeInspectionError}
         onInspectSharedFileTree={overrides.onInspectSharedFileTree}
         onSyncSharedFileTree={overrides.onSyncSharedFileTree}
+        remoteOrphanScan={overrides.remoteOrphanScan}
+        remoteOrphanLoading={overrides.remoteOrphanLoading}
+        remoteOrphanError={overrides.remoteOrphanError}
+        onScanRemoteOrphans={overrides.onScanRemoteOrphans}
+        onRestoreRemoteOrphans={overrides.onRestoreRemoteOrphans}
+        onRecycleRemoteOrphans={overrides.onRecycleRemoteOrphans}
         confirmDelete={overrides.confirmDelete}
       />,
     );
@@ -492,6 +498,55 @@ describe('FileExplorer', () => {
     expect(screen.getByText('远端页面')).toBeInTheDocument();
     expect(screen.getByText('本地改名')).toBeInTheDocument();
     expect(onInspectSharedFileTree).toHaveBeenCalledTimes(1);
+  });
+
+  it('scans and restores selected manifest-external drafts without opening them', async () => {
+    const remoteOrphanScan = {
+      status: 'complete' as const,
+      items: [
+        {
+          remoteId: 'beeb78c3',
+          name: '商品库存详情抽屉',
+          fileType: 'page' as const,
+          proposedName: '商品库存详情抽屉',
+          proposedPath: '/商品库存详情抽屉.page.json',
+          pathConflict: false,
+          hasLocalSnapshot: true,
+        },
+      ],
+      errors: [],
+      scannedAt: '2026-08-04T00:00:00.000Z',
+    };
+    const onScanRemoteOrphans = vi.fn(async () => remoteOrphanScan);
+    const onRestoreRemoteOrphans = vi.fn(async () => ({
+      succeededRemoteIds: ['beeb78c3'],
+      failures: [],
+    }));
+    renderExplorer({
+      sharedFileTreeInspection,
+      onInspectSharedFileTree: vi.fn(async () => sharedFileTreeInspection),
+      onSyncSharedFileTree: vi.fn(async () => undefined),
+      remoteOrphanScan,
+      onScanRemoteOrphans,
+      onRestoreRemoteOrphans,
+      onRecycleRemoteOrphans: vi.fn(async () => ({
+        succeededRemoteIds: [],
+        failures: [],
+      })),
+    });
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    expect(await screen.findByText('孤儿草稿恢复')).toBeInTheDocument();
+    expect(screen.getByText('商品库存详情抽屉')).toBeInTheDocument();
+    expect(screen.getByText('/商品库存详情抽屉.page.json')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('扫描'));
+    expect(onScanRemoteOrphans).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByText('恢复选中项'));
+
+    await waitFor(() => {
+      expect(onRestoreRemoteOrphans).toHaveBeenCalledWith(['beeb78c3']);
+    });
   });
 
   it('does not show manifest sync action when unsupported', async () => {

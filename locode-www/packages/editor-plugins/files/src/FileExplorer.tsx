@@ -39,6 +39,8 @@ import type {
   FileType,
   RecycleFileMetadata,
   RecycleFileTarget,
+  RemoteOrphanBatchResult,
+  RemoteOrphanScanResult,
   SharedFileTreeInspectionResult,
   SharedFileTreeSyncMode,
 } from '@shenbi/editor-core';
@@ -92,6 +94,12 @@ export interface FileExplorerProps {
   sharedFileTreeInspectionError?: string | undefined;
   onInspectSharedFileTree?: (() => Promise<SharedFileTreeInspectionResult | undefined>) | undefined;
   onSyncSharedFileTree?: ((mode: SharedFileTreeSyncMode) => void | Promise<void>) | undefined;
+  remoteOrphanScan?: RemoteOrphanScanResult | undefined;
+  remoteOrphanLoading?: boolean | undefined;
+  remoteOrphanError?: string | undefined;
+  onScanRemoteOrphans?: (() => Promise<RemoteOrphanScanResult | undefined>) | undefined;
+  onRestoreRemoteOrphans?: ((remoteIds: string[]) => Promise<RemoteOrphanBatchResult>) | undefined;
+  onRecycleRemoteOrphans?: ((remoteIds: string[]) => Promise<RemoteOrphanBatchResult>) | undefined;
   confirmDelete?: ((message: string) => boolean | Promise<boolean>) | undefined;
   dialogPortal?: React.ReactNode;
 }
@@ -780,6 +788,12 @@ function SharedFileTreeSyncDropdown({
   inspection,
   inspectionLoading,
   inspectionError,
+  orphanScan,
+  orphanLoading,
+  orphanError,
+  onScanOrphans,
+  onRestoreOrphans,
+  onRecycleOrphans,
   onSelect,
   onClose,
   onMouseEnter,
@@ -792,6 +806,12 @@ function SharedFileTreeSyncDropdown({
   inspection?: SharedFileTreeInspectionResult | undefined;
   inspectionLoading?: boolean | undefined;
   inspectionError?: string | undefined;
+  orphanScan?: RemoteOrphanScanResult | undefined;
+  orphanLoading?: boolean | undefined;
+  orphanError?: string | undefined;
+  onScanOrphans?: (() => Promise<RemoteOrphanScanResult | undefined>) | undefined;
+  onRestoreOrphans?: ((remoteIds: string[]) => Promise<RemoteOrphanBatchResult>) | undefined;
+  onRecycleOrphans?: ((remoteIds: string[]) => Promise<RemoteOrphanBatchResult>) | undefined;
   onSelect: (mode: SharedFileTreeSyncMode) => void;
   onClose: () => void;
   onMouseEnter?: React.MouseEventHandler<HTMLDivElement> | undefined;
@@ -799,6 +819,30 @@ function SharedFileTreeSyncDropdown({
   t: (key: string, _def: string, values?: Record<string, string | number>) => string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [orphanQuery, setOrphanQuery] = useState('');
+  const [selectedOrphanIds, setSelectedOrphanIds] = useState<Set<string>>(() => new Set());
+  const [orphanActionLoading, setOrphanActionLoading] = useState(false);
+
+  const visibleOrphans = useMemo(() => {
+    const query = orphanQuery.trim().toLocaleLowerCase();
+    if (!query) {
+      return orphanScan?.items ?? [];
+    }
+    return (orphanScan?.items ?? []).filter(
+      (item) =>
+        item.name.toLocaleLowerCase().includes(query) ||
+        item.remoteId.toLocaleLowerCase().includes(query) ||
+        item.proposedPath.toLocaleLowerCase().includes(query),
+    );
+  }, [orphanQuery, orphanScan]);
+
+  useEffect(() => {
+    const availableIds = new Set((orphanScan?.items ?? []).map((item) => item.remoteId));
+    setSelectedOrphanIds((current) => {
+      const next = new Set(Array.from(current).filter((id) => availableIds.has(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [orphanScan]);
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
@@ -877,6 +921,26 @@ function SharedFileTreeSyncDropdown({
       .map((item) => item.name)
       .join('、');
 
+  const runOrphanAction = async (action: 'restore' | 'recycle') => {
+    const remoteIds = Array.from(selectedOrphanIds);
+    const callback = action === 'restore' ? onRestoreOrphans : onRecycleOrphans;
+    if (remoteIds.length === 0 || !callback || orphanActionLoading) {
+      return;
+    }
+    setOrphanActionLoading(true);
+    try {
+      const result = await callback(remoteIds);
+      const succeeded = new Set(result.succeededRemoteIds);
+      setSelectedOrphanIds(
+        (current) => new Set(Array.from(current).filter((id) => !succeeded.has(id))),
+      );
+    } catch {
+      // The host owns user-facing error reporting; prevent an unhandled event promise here.
+    } finally {
+      setOrphanActionLoading(false);
+    }
+  };
+
   return (
     <div
       ref={ref}
@@ -885,7 +949,10 @@ function SharedFileTreeSyncDropdown({
       style={{
         position: 'fixed',
         zIndex: 50,
-        minWidth: 260,
+        width: 420,
+        maxWidth: 'calc(100vw - 24px)',
+        maxHeight: 'min(70vh, 620px)',
+        overflowY: 'auto',
         borderRadius: 5,
         border: '1px solid var(--color-border-ide)',
         background: 'var(--color-bg-panel)',
@@ -976,6 +1043,167 @@ function SharedFileTreeSyncDropdown({
           </div>
         )}
       </div>
+      {onScanOrphans ? (
+        <div
+          style={{
+            padding: '8px 10px',
+            borderBottom: '1px solid var(--color-border-ide)',
+            display: 'grid',
+            gap: 7,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text-primary)' }}>
+              {t('sync.orphanTitle', '孤儿草稿恢复')}
+            </span>
+            <button
+              type="button"
+              disabled={Boolean(orphanLoading || orphanActionLoading)}
+              onClick={() => void onScanOrphans().catch(() => undefined)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                border: 0,
+                background: 'transparent',
+                color: 'var(--color-primary)',
+                cursor: orphanLoading ? 'wait' : 'pointer',
+                fontSize: 12,
+              }}
+            >
+              {orphanLoading ? (
+                <Loader2 size={12} className="animate-spin" />
+              ) : (
+                <RefreshCw size={12} />
+              )}
+              {t('sync.orphanScan', '扫描')}
+            </button>
+          </div>
+          {orphanError ? (
+            <div style={{ fontSize: 12, color: 'var(--color-danger)' }}>{orphanError}</div>
+          ) : null}
+          {orphanScan ? (
+            <>
+              <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                {orphanScan.status === 'complete'
+                  ? t('sync.orphanCount', '发现 {{count}} 个 Manifest 外草稿', {
+                      count: orphanScan.items.length,
+                    })
+                  : t('sync.orphanPartial', '扫描不完整，已禁用批量回收')}
+              </div>
+              {orphanScan.items.length > 0 ? (
+                <>
+                  <input
+                    value={orphanQuery}
+                    onChange={(event) => setOrphanQuery(event.target.value)}
+                    placeholder={t('sync.orphanSearch', '搜索名称或远端 ID')}
+                    style={{
+                      width: '100%',
+                      height: 28,
+                      boxSizing: 'border-box',
+                      borderRadius: 4,
+                      border: '1px solid var(--color-border-ide)',
+                      background: 'var(--color-bg-input, var(--color-bg-panel))',
+                      color: 'var(--color-text-primary)',
+                      padding: '0 8px',
+                      fontSize: 12,
+                    }}
+                  />
+                  <div style={{ maxHeight: 210, overflowY: 'auto', display: 'grid', gap: 2 }}>
+                    {visibleOrphans.slice(0, 100).map((item) => (
+                      <label
+                        key={item.remoteId}
+                        title={`${item.remoteId}\n${item.proposedPath}`}
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: '16px minmax(0, 1fr) auto',
+                          alignItems: 'center',
+                          gap: 6,
+                          padding: '4px 2px',
+                          fontSize: 12,
+                          color: 'var(--color-text-primary)',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedOrphanIds.has(item.remoteId)}
+                          onChange={(event) => {
+                            setSelectedOrphanIds((current) => {
+                              const next = new Set(current);
+                              if (event.target.checked) next.add(item.remoteId);
+                              else next.delete(item.remoteId);
+                              return next;
+                            });
+                          }}
+                        />
+                        <span style={{ minWidth: 0 }}>
+                          <span
+                            style={{
+                              display: 'block',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {item.name}
+                          </span>
+                          <span
+                            style={{
+                              display: 'block',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              color: 'var(--color-text-secondary)',
+                              fontSize: 11,
+                            }}
+                          >
+                            {item.proposedPath}
+                          </span>
+                        </span>
+                        <span style={{ color: 'var(--color-text-secondary)', fontSize: 11 }}>
+                          {item.hasLocalSnapshot
+                            ? t('sync.orphanLocalSnapshot', '本地快照')
+                            : item.fileType}
+                        </span>
+                      </label>
+                    ))}
+                    {visibleOrphans.length > 100 ? (
+                      <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
+                        {t('sync.orphanLimited', '仅显示前 100 项，请使用搜索缩小范围')}
+                      </div>
+                    ) : null}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                    <button
+                      type="button"
+                      disabled={selectedOrphanIds.size === 0 || orphanActionLoading}
+                      onClick={() => void runOrphanAction('restore')}
+                    >
+                      {t('sync.orphanRestore', '恢复选中项')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        selectedOrphanIds.size === 0 ||
+                        orphanActionLoading ||
+                        orphanScan.status !== 'complete'
+                      }
+                      onClick={() => void runOrphanAction('recycle')}
+                    >
+                      {t('sync.orphanRecycle', '移入回收站')}
+                    </button>
+                  </div>
+                </>
+              ) : null}
+            </>
+          ) : (
+            <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+              {t('sync.orphanHint', '仅扫描元数据，恢复时才读取文件内容')}
+            </div>
+          )}
+        </div>
+      ) : null}
       {items.map((item) => (
         <MenuItemBtn
           key={item.mode}
@@ -2002,6 +2230,12 @@ export function FileExplorer({
   sharedFileTreeInspectionError,
   onInspectSharedFileTree,
   onSyncSharedFileTree,
+  remoteOrphanScan,
+  remoteOrphanLoading,
+  remoteOrphanError,
+  onScanRemoteOrphans,
+  onRestoreRemoteOrphans,
+  onRecycleRemoteOrphans,
   confirmDelete,
   dialogPortal,
 }: FileExplorerProps) {
@@ -3494,6 +3728,12 @@ export function FileExplorer({
           inspection={sharedFileTreeInspection}
           inspectionLoading={sharedFileTreeInspectionLoading}
           inspectionError={sharedFileTreeInspectionError}
+          orphanScan={remoteOrphanScan}
+          orphanLoading={remoteOrphanLoading}
+          orphanError={remoteOrphanError}
+          onScanOrphans={onScanRemoteOrphans}
+          onRestoreOrphans={onRestoreRemoteOrphans}
+          onRecycleOrphans={onRecycleRemoteOrphans}
           onSelect={(mode) => void handleSharedFileTreeSync(mode)}
           onClose={() => {
             clearTimeout(syncDropdownCloseTimerRef.current);

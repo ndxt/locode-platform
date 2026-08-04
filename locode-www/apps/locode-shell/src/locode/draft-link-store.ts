@@ -5,6 +5,7 @@ const DB_VERSION = 1;
 const STORE_NAME = 'draft_links';
 
 export type LocodeDraftSyncStatus = 'pending' | 'synced';
+export type LocodeDraftVisibility = 'workspace' | 'recovery';
 
 export interface LocodeDraftLink {
   projectId: string;
@@ -12,6 +13,8 @@ export interface LocodeDraftLink {
   fileType: FileType;
   remoteId: string;
   syncStatus: LocodeDraftSyncStatus;
+  visibility?: LocodeDraftVisibility | undefined;
+  orphanReason?: string | undefined;
   lastSyncedDigest?: string | undefined;
   lastPublishedDigest?: string | undefined;
   lastRemoteUpdateTime?: string | undefined;
@@ -81,6 +84,10 @@ function normalizeLink(link: StoredLocodeDraftLink | undefined): LocodeDraftLink
     fileType: link.fileType,
     remoteId: link.remoteId,
     syncStatus: link.syncStatus,
+    ...(link.visibility === 'recovery' ? { visibility: link.visibility } : {}),
+    ...(typeof link.orphanReason === 'string' && link.orphanReason.trim()
+      ? { orphanReason: link.orphanReason.trim() }
+      : {}),
     ...(link.lastSyncedDigest ? { lastSyncedDigest: link.lastSyncedDigest } : {}),
     ...(link.lastPublishedDigest ? { lastPublishedDigest: link.lastPublishedDigest } : {}),
     ...(typeof link.lastRemoteUpdateTime === 'string' && link.lastRemoteUpdateTime.trim()
