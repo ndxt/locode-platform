@@ -59,7 +59,7 @@ public class ConstantValue {
 
     public static final String DATASET_JOIN_TYPE_INNER = "inner";// join
     public static final String DATASET_JOIN_TYPE_APPEND = "append";
-    public static final String DATASET_JOIN_TYPE_LEFT = "leftJ";
+    public static final String DATASET_JOIN_TYPE_LEFT = "left";
     public static final String DATASET_JOIN_TYPE_RIGHT = "right";
     public static final String DATASET_JOIN_TYPE_OUTER = "outer";
 
