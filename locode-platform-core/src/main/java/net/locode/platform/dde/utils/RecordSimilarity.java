@@ -47,7 +47,7 @@ public final class RecordSimilarity {
         }
         String alg = algorithm == null ? ALG_EXACT : algorithm.toLowerCase();
         return switch (alg) {
-            case ALG_EXACT -> sa.equals(sb) ? 1.0 : 0.0;
+            // case ALG_EXACT -> sa.equals(sb) ? 1.0 : 0.0;
             case ALG_NORMALIZED -> normalize(sa).equals(normalize(sb)) ? 1.0 : 0.0;
             case ALG_LEVENSHTEIN -> levenshteinScore(sa, sb);
             case ALG_JARO_WINKLER, "jaro_winkler", "jaro" -> jaroWinkler(sa, sb);

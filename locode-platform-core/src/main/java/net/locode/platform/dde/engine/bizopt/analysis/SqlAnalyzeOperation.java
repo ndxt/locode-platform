@@ -19,22 +19,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.Map;
 
-/**
- * type: sqlAnalyze
- * 对 SQL 文本做纯计算的语义/引用分析，支持参数驱动 SQL 的增强语法（方法一 {table:alias} 外置过滤占位符、
- * 方法二 [...] 内置条件块）。不开启数据库连接，不执行 SQL。
- * sql : "待分析的 SQL 文本，字符串，必填；可以是普通 SQL 或参数驱动 SQL",
- * dialect : "可选，方言提示（mysql/postgresql/oracle 等），当前主要用于标注，不影响通用词法分析",
- * sampleParams : "可选，示例参数 Map；提供时额外输出按这些参数翻译后的实际 SQL（translatedSampleSql），用于预览；不提供则只做全展开静态分析",
- * expandOnly : "true|false, 可选，默认 false；为 true 时只返回增强语法全展开后的 SQL（resolvedSql），不做语句类型/表/列等结构分析",
- * 节点数据集输出结构化分析结果（statementType/sourceTables/targetTables/columns/conditionColumns/aggregates/
- * parameters/paramDrivenElements/resolvedSql/warnings）；不可解析处写入 warnings，不伪造血缘。
- * 日志只记录脱敏后的 SQL 和参数名，不记录 SQL 参数原值或敏感片段。
- * @param bizModel 业务模型数据
- * @param bizOptNode 操作节点配置信息
- * @param dataOptContext 数据操作上下文
- * @return 运行结果
- */
+
 @Service("sqlAnalyzeOperation")
 public class SqlAnalyzeOperation implements BizOperation {
 
@@ -49,6 +34,22 @@ public class SqlAnalyzeOperation implements BizOperation {
         this.messageSource = messageSource;
     }
 
+    /**
+     * type: sqlAnalyze
+     * 对 SQL 文本做纯计算的语义/引用分析，支持参数驱动 SQL 的增强语法（方法一 {table:alias} 外置过滤占位符、
+     * 方法二 [...] 内置条件块）。不开启数据库连接，不执行 SQL。
+     * sql : "待分析的 SQL 文本，字符串，必填；可以是普通 SQL 或参数驱动 SQL",
+     * dialect : "可选，方言提示（mysql/postgresql/oracle 等），当前主要用于标注，不影响通用词法分析",
+     * sampleParams : "可选，示例参数 Map；提供时额外输出按这些参数翻译后的实际 SQL（translatedSampleSql），用于预览；不提供则只做全展开静态分析",
+     * expandOnly : "true|false, 可选，默认 false；为 true 时只返回增强语法全展开后的 SQL（resolvedSql），不做语句类型/表/列等结构分析",
+     * 节点数据集输出结构化分析结果（statementType/sourceTables/targetTables/columns/conditionColumns/aggregates/
+     * parameters/paramDrivenElements/resolvedSql/warnings）；不可解析处写入 warnings，不伪造血缘。
+     * 日志只记录脱敏后的 SQL 和参数名，不记录 SQL 参数原值或敏感片段。
+     * @param bizModel 业务模型数据
+     * @param bizOptNode 操作节点配置信息
+     * @param dataOptContext 数据操作上下文
+     * @return 运行结果
+     */
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         dataOptContext.recordCurrentInputCount(0);

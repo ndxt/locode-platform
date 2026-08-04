@@ -23,32 +23,13 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.*;
 
-/**
- * type: schemaInspect
- * 任意数据源结构探查；只读，不依赖 MetaTable，不开启写。通过 JDBC DatabaseMetaData 跨库获取
- * 表/视图、列、主键、外键、索引信息。
- * databaseId : "数据库资源ID，必填",
- * schema : "可选，schema 名过滤；省略时探查当前连接可访问的全部 schema（系统库默认排除）",
- * objectName : "可选，对象名过滤，支持 % 通配，默认 %",
- * objectTypes : "可选，对象类型，逗号分隔，如 TABLE,VIEW；默认 TABLE",
- * maxObjects : "可选，最大对象数，默认 200，上限 1000；超过截断并标记 truncated=true",
- * includeColumns : "true|false, 可选，默认 true；是否输出列、主键",
- * includeIndexes : "true|false, 可选，默认 true；是否输出索引",
- * includeForeignKeys : "true|false, 可选，默认 true；是否输出外键",
- * includeSystemSchema : "true|false, 可选，默认 false；是否包含 information_schema/mysql/pg_catalog 等系统 schema",
- * 节点数据集输出 {databaseCode, schema, summary:{dialect,objectTotal,returned,inaccessibleCount,inaccessibleObjects:[{name,part,reason}],elapsedMillis}, tables:[{name,schema,type,remarks,columns,primaryKey,foreignKeys,indexes}], tableCount, truncated}。
- * 单个对象的列/主键/外键/索引无权限或异常时记入 summary.inaccessibleObjects，继续处理其它对象，不整体失败、不泄露连接凭据。
- * @param bizModel 业务模型数据
- * @param bizOptNode 操作节点配置信息
- * @param dataOptContext 数据操作上下文
- * @return 运行结果
- */
+
 @Service("schemaInspectOperation")
 public class SchemaInspectOperation implements BizOperation {
 
     public static final String ALGORITHM_VERSION = "schema-inspect-v1";
     private static final int DEFAULT_MAX_OBJECTS = 200;
-    private static final int HARD_MAX_OBJECTS = 1000;
+    private static final int HARD_MAX_OBJECTS = 2000;
     private static final Set<String> SYSTEM_SCHEMAS = new HashSet<>(Arrays.asList(
         "information_schema", "mysql", "performance_schema", "sys",
         "pg_catalog", "pg_toast", "PUBLIC"));
@@ -61,6 +42,26 @@ public class SchemaInspectOperation implements BizOperation {
         this.messageSource = messageSource;
     }
 
+    /**
+     * type: schemaInspect
+     * 任意数据源结构探查；只读，不依赖 MetaTable，不开启写。通过 JDBC DatabaseMetaData 跨库获取
+     * 表/视图、列、主键、外键、索引信息。
+     * databaseId : "数据库资源ID，必填",
+     * schema : "可选，schema 名过滤；省略时探查当前连接可访问的全部 schema（系统库默认排除）",
+     * objectName : "可选，对象名过滤，支持 % 通配，默认 %",
+     * objectTypes : "可选，对象类型，逗号分隔，如 TABLE,VIEW；默认 TABLE",
+     * maxObjects : "可选，最大对象数，默认 200，上限 2000；超过截断并标记 truncated=true",
+     * includeColumns : "true|false, 可选，默认 true；是否输出列、主键",
+     * includeIndexes : "true|false, 可选，默认 true；是否输出索引",
+     * includeForeignKeys : "true|false, 可选，默认 true；是否输出外键",
+     * includeSystemSchema : "true|false, 可选，默认 false；是否包含 information_schema/mysql/pg_catalog 等系统 schema",
+     * 节点数据集输出 {databaseCode, schema, summary:{dialect,objectTotal,returned,inaccessibleCount,inaccessibleObjects:[{name,part,reason}],elapsedMillis}, tables:[{name,schema,type,remarks,columns,primaryKey,foreignKeys,indexes}], tableCount, truncated}。
+     * 单个对象的列/主键/外键/索引无权限或异常时记入 summary.inaccessibleObjects，继续处理其它对象，不整体失败、不泄露连接凭据。
+     * @param bizModel 业务模型数据
+     * @param bizOptNode 操作节点配置信息
+     * @param dataOptContext 数据操作上下文
+     * @return 运行结果
+     */
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         dataOptContext.recordCurrentInputCount(0);
