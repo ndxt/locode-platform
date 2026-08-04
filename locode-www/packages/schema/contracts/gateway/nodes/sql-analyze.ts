@@ -19,6 +19,7 @@ export const sqlAnalyzeProps: ContractProps = [
     'dialect',
     textProp('方言提示（mysql/postgresql/oracle 等，可选，当前主要用于标注）', {
       default: 'mysql',
+      setter: { type: 'text', placeholder: 'mysql / postgresql / oracle' },
     }),
   ),
   propEntry(

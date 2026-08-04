@@ -17,12 +17,22 @@ export const schemaInspectProps: ContractProps = [
     'schema',
     textProp('schema 名过滤；省略时探查当前连接可访问的全部 schema（系统库默认排除）', {
       default: '',
+      setter: { type: 'text', placeholder: '例如 public；留空表示全部可访问 schema' },
     }),
   ),
-  propEntry('objectName', textProp('对象名过滤，支持 % 通配，默认 %', { default: '%' })),
+  propEntry(
+    'objectName',
+    textProp('对象名过滤，支持 % 通配，默认 %', {
+      default: '%',
+      setter: { type: 'text', placeholder: '例如 user_%' },
+    }),
+  ),
   propEntry(
     'objectTypes',
-    textProp('对象类型，逗号分隔，如 TABLE,VIEW；默认 TABLE', { default: 'TABLE' }),
+    textProp('对象类型，逗号分隔，如 TABLE,VIEW；默认 TABLE', {
+      default: 'TABLE',
+      setter: { type: 'text', placeholder: 'TABLE,VIEW' },
+    }),
   ),
   propEntry(
     'maxObjects',

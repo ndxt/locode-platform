@@ -388,6 +388,66 @@ describe('gateway contracts align with backend templates', () => {
     );
   });
 
+  it('analysis nodes expose task-specific visual setters', () => {
+    const recordMatchProps = contractPropsToRecord(getGatewayContractByKind('record-match')?.props);
+    const matchFieldsSetter = recordMatchProps.matchFields?.setter;
+    const blockingFieldsSetter = recordMatchProps.blockingFields?.setter;
+
+    expect(matchFieldsSetter).toEqual(
+      expect.objectContaining({
+        type: 'objectList',
+        layout: 'compactList',
+        rowTemplate: {
+          leftField: '',
+          rightField: '',
+          algorithm: 'exact',
+          weight: 1,
+        },
+      }),
+    );
+    expect(
+      (matchFieldsSetter as { columns?: Array<{ key: string; placement?: string }> })?.columns,
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'leftField' }),
+        expect.objectContaining({ key: 'rightField' }),
+        expect.objectContaining({ key: 'algorithm', placement: 'advanced' }),
+        expect.objectContaining({ key: 'weight', placement: 'advanced' }),
+      ]),
+    );
+    expect(blockingFieldsSetter).toEqual(
+      expect.objectContaining({
+        type: 'objectList',
+        layout: 'compactList',
+        rowTemplate: { leftField: '', rightField: '', algorithm: 'exact' },
+      }),
+    );
+
+    const schemaInspectProps = contractPropsToRecord(
+      getGatewayContractByKind('schema-inspect')?.props,
+    );
+    expect(schemaInspectProps.databaseId?.setter).toEqual(
+      expect.objectContaining({
+        type: 'commandEnum',
+        commandId: 'locode.database.listBoundResourceOptions',
+      }),
+    );
+    expect(schemaInspectProps.objectTypes?.setter).toEqual(
+      expect.objectContaining({ type: 'text', placeholder: 'TABLE,VIEW' }),
+    );
+
+    const sqlAnalyzeProps = contractPropsToRecord(getGatewayContractByKind('sql-analyze')?.props);
+    expect(sqlAnalyzeProps.sql?.setter).toEqual(
+      expect.objectContaining({ type: 'code', language: 'sql' }),
+    );
+    expect(sqlAnalyzeProps.sampleParams?.setter).toEqual(
+      expect.objectContaining({
+        type: 'mapTable',
+        valueKinds: ['variable', 'template', 'constant'],
+      }),
+    );
+  });
+
   it('object payload setters expose backend variable-template capable value kinds', () => {
     expect(
       contractPropsToRecord(getGatewayContractByKind('call-module')?.props).requestParams?.setter,

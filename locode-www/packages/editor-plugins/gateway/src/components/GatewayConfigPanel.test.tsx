@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
 import type { GatewayNode } from '../types';
@@ -96,6 +96,139 @@ describe('GatewayConfigPanel', () => {
 
     fireEvent.click(screen.getByRole('textbox', { name: 'scriptText' }));
     expect(screen.getByTestId('monaco-dialog')).toHaveAttribute('data-language', 'python');
+  });
+
+  it('记录匹配节点使用结构化字段列表和受约束算法 Setter', () => {
+    render(
+      <GatewayConfigPanel
+        selectedNode={createGatewayNode('record-match', {
+          leftData: { __type__: 'variable', value: 'leftRecords' },
+          rightData: { __type__: 'variable', value: 'rightRecords' },
+          matchFields: [
+            {
+              leftField: 'name',
+              rightField: 'fullName',
+              algorithm: 'jaroWinkler',
+              weight: 2,
+            },
+          ],
+          blockingFields: [
+            {
+              leftField: 'tenantId',
+              rightField: 'tenantId',
+              algorithm: 'exact',
+            },
+          ],
+          threshold: 0.8,
+          maxCandidatesPerLeft: 20,
+          dedupeMode: false,
+        })}
+        onUpdateConfig={vi.fn()}
+      />,
+    );
+
+    expect((screen.getByLabelText('leftData-typed-kind') as HTMLSelectElement).value).toBe(
+      'variable',
+    );
+    expect((screen.getByLabelText('rightData-typed-kind') as HTMLSelectElement).value).toBe(
+      'variable',
+    );
+    expect(screen.getByRole('button', { name: '添加匹配字段' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '添加阻断字段' })).toBeTruthy();
+
+    const matchRow = screen.getByTestId('compact-list-matchFields-row-0');
+    expect((within(matchRow).getByLabelText(/左字段$/) as HTMLInputElement).value).toBe('name');
+    expect((within(matchRow).getByLabelText(/右字段$/) as HTMLInputElement).value).toBe('fullName');
+    fireEvent.click(within(matchRow).getByRole('button', { name: /展开|expand/i }));
+    expect(
+      (within(matchRow).getByRole('combobox', { name: /匹配算法$/ }) as HTMLSelectElement).value,
+    ).toBe('jaroWinkler');
+    expect((within(matchRow).getByLabelText(/权重$/) as HTMLInputElement).valueAsNumber).toBe(2);
+
+    const blockingRow = screen.getByTestId('compact-list-blockingFields-row-0');
+    fireEvent.click(within(blockingRow).getByRole('button', { name: /展开|expand/i }));
+    expect(within(blockingRow).getByRole('radiogroup', { name: /阻断算法$/ })).toBeTruthy();
+
+    expect(
+      (screen.getByRole('spinbutton', { name: 'threshold' }) as HTMLInputElement).valueAsNumber,
+    ).toBe(0.8);
+    expect(
+      (
+        screen.getByRole('spinbutton', {
+          name: 'maxCandidatesPerLeft',
+        }) as HTMLInputElement
+      ).valueAsNumber,
+    ).toBe(20);
+    expect(screen.getByRole('switch', { name: 'dedupeMode' }).getAttribute('aria-checked')).toBe(
+      'false',
+    );
+  });
+
+  it('结构探查与 SQL 分析节点使用数据源、SQL 和参数映射 Setter', () => {
+    const { unmount } = render(
+      <GatewayConfigPanel
+        selectedNode={createGatewayNode('schema-inspect', {
+          databaseId: 'db-main',
+          schema: 'public',
+          objectName: 'user_%',
+          objectTypes: 'TABLE,VIEW',
+          maxObjects: 200,
+          includeColumns: true,
+          includeIndexes: true,
+          includeForeignKeys: true,
+          includeSystemSchema: false,
+        })}
+        onUpdateConfig={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('combobox', { name: 'databaseId' })).toBeTruthy();
+    expect((screen.getByRole('textbox', { name: 'schema' }) as HTMLInputElement).value).toBe(
+      'public',
+    );
+    expect((screen.getByRole('textbox', { name: 'objectName' }) as HTMLInputElement).value).toBe(
+      'user_%',
+    );
+    expect((screen.getByRole('textbox', { name: 'objectTypes' }) as HTMLInputElement).value).toBe(
+      'TABLE,VIEW',
+    );
+    expect(
+      (screen.getByRole('spinbutton', { name: 'maxObjects' }) as HTMLInputElement).valueAsNumber,
+    ).toBe(200);
+    expect(
+      screen.getByRole('switch', { name: 'includeColumns' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(
+      screen.getByRole('switch', { name: 'includeSystemSchema' }).getAttribute('aria-checked'),
+    ).toBe('false');
+
+    unmount();
+
+    render(
+      <GatewayConfigPanel
+        selectedNode={createGatewayNode('sql-analyze', {
+          sql: 'select * from users where id = :id',
+          dialect: 'postgresql',
+          sampleParams: {},
+          expandOnly: false,
+        })}
+        onUpdateConfig={vi.fn()}
+      />,
+    );
+
+    const sqlInput = screen.getByRole('textbox', { name: 'sql' });
+    expect(sqlInput.hasAttribute('readonly')).toBe(true);
+    fireEvent.click(sqlInput);
+    expect(screen.getByTestId('monaco-dialog').getAttribute('data-language')).toBe('sql');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect((screen.getByRole('textbox', { name: 'dialect' }) as HTMLInputElement).value).toBe(
+      'postgresql',
+    );
+    expect(screen.getByRole('button', { name: 'sampleParams-add' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'expandOnly' }).getAttribute('aria-checked')).toBe(
+      'false',
+    );
   });
 
   it('所有 Gateway 节点固定显示基础字段，并能把 name 回写为节点标题', () => {
@@ -854,8 +987,9 @@ describe('GatewayConfigPanel', () => {
     const respondTypeSelect = screen.getByRole('combobox', {
       name: 'respondType',
     }) as HTMLSelectElement;
-    expect(Array.from(respondTypeSelect.options).some((option) => option.value.endsWith(':file')))
-      .toBe(true);
+    expect(
+      Array.from(respondTypeSelect.options).some((option) => option.value.endsWith(':file')),
+    ).toBe(true);
     expect(screen.queryByRole('combobox', { name: 'bodyType' })).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'body' })).not.toBeInTheDocument();
 

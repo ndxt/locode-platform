@@ -1,6 +1,29 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { booleanProp, numberProp, propEntry, typedValueSetter, variableProp } from '../props';
+import {
+  booleanProp,
+  enumOption,
+  enumProp,
+  numberProp,
+  objectListProp,
+  propEntry,
+  textProp,
+  typedValueSetter,
+  variableProp,
+} from '../props';
+
+const recordMatchAlgorithmOptions = [
+  enumOption('exact', '精确匹配'),
+  enumOption('normalized', '标准化匹配'),
+  enumOption('levenshtein', 'Levenshtein 相似度'),
+  enumOption('jaroWinkler', 'Jaro-Winkler 相似度'),
+  enumOption('contains', '包含匹配'),
+];
+
+const recordBlockingAlgorithmOptions = [
+  enumOption('exact', '精确匹配'),
+  enumOption('normalized', '标准化匹配'),
+];
 
 export const recordMatchProps: ContractProps = [
   propEntry(
@@ -15,21 +38,92 @@ export const recordMatchProps: ContractProps = [
       setter: typedValueSetter({ valueKinds: ['variable', 'template'] }),
     }),
   ),
-  propEntry('matchFields', {
-    type: 'array',
-    default: [],
-    required: true,
-    description:
-      '匹配字段配置数组，每项 {leftField, rightField, algorithm, weight}；algorithm 可选 exact/normalized/levenshtein/jaroWinkler/contains，默认 exact；weight 默认 1',
-    setter: { type: 'code', language: 'json' },
-  }),
-  propEntry('blockingFields', {
-    type: 'array',
-    default: [],
-    description:
-      '可选阻断字段数组；配置后按阻断键先过滤右集再精比较，把 O(L×R) 降为 O(L×B)；每项 {leftField, rightField, algorithm}，algorithm 只支持 exact/normalized，默认 exact',
-    setter: { type: 'code', language: 'json' },
-  }),
+  propEntry(
+    'matchFields',
+    objectListProp(
+      '匹配字段配置；每项指定左右字段、匹配算法和权重。',
+      [
+        {
+          key: 'leftField',
+          label: '左字段',
+          prop: textProp('左数据中的字段名', { default: '', required: true }),
+        },
+        {
+          key: 'rightField',
+          label: '右字段',
+          prop: textProp('右数据中的字段名', { default: '', required: true }),
+        },
+        {
+          key: 'algorithm',
+          label: '匹配算法',
+          placement: 'advanced',
+          summary: { hideDefault: true },
+          prop: enumProp('字段相似度算法', recordMatchAlgorithmOptions, {
+            default: 'exact',
+            setter: { type: 'enum', hideDefaultOption: true },
+          }),
+        },
+        {
+          key: 'weight',
+          label: '权重',
+          placement: 'advanced',
+          summary: { prefix: '权重:', hideDefault: true },
+          prop: numberProp('该字段在总分中的权重，默认 1', { default: 1 }),
+        },
+      ],
+      { leftField: '', rightField: '', algorithm: 'exact', weight: 1 },
+      {
+        required: true,
+        setter: {
+          layout: 'compactList',
+          rowTitleKey: 'leftField',
+          sortable: true,
+          confirmDelete: true,
+          addLabel: '添加匹配字段',
+          emptyLabel: '请至少添加一个匹配字段。',
+        },
+      },
+    ),
+  ),
+  propEntry(
+    'blockingFields',
+    objectListProp(
+      '可选阻断字段；先按阻断键过滤右侧候选，再执行精细匹配以减少计算量。',
+      [
+        {
+          key: 'leftField',
+          label: '左字段',
+          prop: textProp('左数据中的阻断字段名', { default: '', required: true }),
+        },
+        {
+          key: 'rightField',
+          label: '右字段',
+          prop: textProp('右数据中的阻断字段名', { default: '', required: true }),
+        },
+        {
+          key: 'algorithm',
+          label: '阻断算法',
+          placement: 'advanced',
+          summary: { hideDefault: true },
+          prop: enumProp('阻断算法仅支持精确匹配或标准化匹配', recordBlockingAlgorithmOptions, {
+            default: 'exact',
+            setter: { type: 'enum', hideDefaultOption: true },
+          }),
+        },
+      ],
+      { leftField: '', rightField: '', algorithm: 'exact' },
+      {
+        setter: {
+          layout: 'compactList',
+          rowTitleKey: 'leftField',
+          sortable: true,
+          confirmDelete: true,
+          addLabel: '添加阻断字段',
+          emptyLabel: '未配置阻断字段，将比较全部候选记录。',
+        },
+      },
+    ),
+  ),
   propEntry(
     'threshold',
     numberProp('命中阈值 0~1，默认 0.5；加权总分 >= threshold 视为命中', { default: 0.5 }),

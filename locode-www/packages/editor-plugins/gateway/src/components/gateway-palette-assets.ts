@@ -1,5 +1,5 @@
 import type { GatewayNodeContract } from '@shenbi/schema';
-import { gatewayContracts, gatewayContractByKind } from '@shenbi/schema';
+import { gatewayContractByKind } from '@shenbi/schema';
 import type { PaletteAsset, PaletteAssetGroup } from '@shenbi/editor-ui';
 import type { GatewayNodeKind } from '../types';
 import { getContractInputs, getContractOutputs } from '../types';
@@ -142,6 +142,14 @@ const GATEWAY_GROUPS: Record<string, GatewayGroupConfig> = {
       buildGatewayNodeAsset(gatewayContractByKind['sql-run']!, 'database', '数据库'),
       buildGatewayNodeAsset(gatewayContractByKind['sql-write']!, 'database', '数据库'),
       buildGatewayNodeAsset(gatewayContractByKind['commit']!, 'database', '数据库'),
+    ],
+  },
+  analysis: {
+    name: '数据分析',
+    assets: [
+      buildGatewayNodeAsset(gatewayContractByKind['schema-inspect']!, 'analysis', '数据分析'),
+      buildGatewayNodeAsset(gatewayContractByKind['sql-analyze']!, 'analysis', '数据分析'),
+      buildGatewayNodeAsset(gatewayContractByKind['record-match']!, 'analysis', '数据分析'),
     ],
   },
   'http-module': {

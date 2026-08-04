@@ -35,6 +35,10 @@ export type GatewayNodeKind =
   | 'sql-run'
   | 'sql-write'
   | 'commit'
+  // Analysis
+  | 'sql-analyze'
+  | 'schema-inspect'
+  | 'record-match'
   // HTTP / Module
   | 'http'
   | 'call-module'
