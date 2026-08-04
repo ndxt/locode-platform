@@ -1015,6 +1015,77 @@ function hasSharedTombstone(
   );
 }
 
+/**
+ * Durable local queue for tombstones whose shared-manifest upload failed after
+ * the local delete already happened. Without it, a failed upload loses the
+ * tombstone and the next hydrate would pull the remote draft back as an
+ * "orphan", resurrecting the deleted file. Replayed by the next successful
+ * syncSharedFileTreeFromLocal call (also attempted at hydrate time).
+ */
+const PENDING_SHARED_TOMBSTONES_STORAGE_KEY_PREFIX = 'locode:pending-shared-tombstones:';
+
+function getPendingSharedTombstonesStorageKey(applicationId: string, projectId: string): string {
+  return `${PENDING_SHARED_TOMBSTONES_STORAGE_KEY_PREFIX}${applicationId}:${projectId}`;
+}
+
+function readPendingSharedTombstones(
+  applicationId: string,
+  projectId: string,
+): SharedFileTreeTombstone[] {
+  if (typeof localStorage === 'undefined') {
+    return [];
+  }
+  try {
+    const raw = localStorage.getItem(getPendingSharedTombstonesStorageKey(applicationId, projectId));
+    if (!raw) {
+      return [];
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed.filter((item): item is SharedFileTreeTombstone => {
+      return (
+        isRecord(item) && typeof item.id === 'string' && typeof item.deletedAt === 'string'
+      );
+    });
+  } catch {
+    return [];
+  }
+}
+
+function writePendingSharedTombstones(
+  applicationId: string,
+  projectId: string,
+  tombstones: SharedFileTreeTombstone[],
+): void {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+  const key = getPendingSharedTombstonesStorageKey(applicationId, projectId);
+  try {
+    if (tombstones.length === 0) {
+      localStorage.removeItem(key);
+    } else {
+      localStorage.setItem(key, JSON.stringify(tombstones));
+    }
+  } catch {
+    // Quota/serialization failures: pending tombstones are a best-effort net.
+  }
+}
+
+function mergePendingSharedTombstones(
+  ...groups: SharedFileTreeTombstone[][]
+): SharedFileTreeTombstone[] {
+  const byId = new Map<string, SharedFileTreeTombstone>();
+  for (const group of groups) {
+    for (const tombstone of group) {
+      byId.set(tombstone.id, tombstone);
+    }
+  }
+  return Array.from(byId.values());
+}
+
 function sharedManifestNodeToDiffItem(
   node: SharedFileTreeNode,
   reason: SharedFileTreeDiffItem['reason'],
@@ -1815,14 +1886,26 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       ? []
       : await this.buildTombstonesForNodes(projectId, node ? [node] : []);
     if (node?.type === 'file' && link?.syncStatus === 'synced' && !isInternalRuntimeFile) {
-      if (isPageSchemaFileType(node.fileType) || node.fileType === REACT_PAGE_FILE_TYPE) {
-        await this.client.request(`/page/info/recycle/${link.remoteId}`, { method: 'POST' });
-      } else if (node.fileType === 'api') {
-        await this.client.request(`/dde/info/recycle/${link.remoteId}`, { method: 'POST' });
-      } else if (node.fileType === 'flow') {
-        await this.client.request(`/flow/define/recycle/${link.remoteId}`, { method: 'PUT' });
+      try {
+        if (isPageSchemaFileType(node.fileType) || node.fileType === REACT_PAGE_FILE_TYPE) {
+          await this.client.request(`/page/info/recycle/${link.remoteId}`, { method: 'POST' });
+        } else if (node.fileType === 'api') {
+          await this.client.request(`/dde/info/recycle/${link.remoteId}`, { method: 'POST' });
+        } else if (node.fileType === 'flow') {
+          await this.client.request(`/flow/define/recycle/${link.remoteId}`, { method: 'PUT' });
+        }
+        this.invalidateSharedRecycleRemoteIdsCache();
+      } catch (error) {
+        // Remote recycle failures (e.g. an older backend without the recycle
+        // endpoints) must not abort the local delete; the tombstone written
+        // below carries remoteId and hides the remote draft during hydrate.
+        this.debug('deleteFile:remote-recycle-failed', {
+          projectId,
+          fileId,
+          remoteId: link.remoteId,
+          message: error instanceof Error ? error.message : String(error),
+        });
       }
-      this.invalidateSharedRecycleRemoteIdsCache();
     }
     await this.baseVfs.deleteFile(projectId, fileId);
     await removeLocodeDraftLink(projectId, fileId);
@@ -1834,11 +1917,32 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     ) {
       return;
     }
-    await this.syncSharedFileTreeFromLocal(
-      projectId,
-      tombstones,
-      `deleteFile:${node?.type ?? 'missing'}:${node?.name ?? fileId}`,
-    );
+    try {
+      await this.syncSharedFileTreeFromLocal(
+        projectId,
+        tombstones,
+        `deleteFile:${node?.type ?? 'missing'}:${node?.name ?? fileId}`,
+      );
+    } catch (error) {
+      // The local delete already happened; queue the tombstones locally so the
+      // next successful sync (or hydrate replay) uploads them instead of
+      // resurrecting the remote draft as an orphan.
+      if (tombstones.length > 0) {
+        writePendingSharedTombstones(
+          this.options.applicationId,
+          projectId,
+          mergePendingSharedTombstones(
+            readPendingSharedTombstones(this.options.applicationId, projectId),
+            tombstones,
+          ),
+        );
+      }
+      this.debug('deleteFile:shared-tree-sync-failed-pending', {
+        projectId,
+        fileId,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   async createDirectory(
@@ -1866,7 +1970,27 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (isInternalRuntimeDelete) {
       return;
     }
-    await this.syncSharedFileTreeFromLocal(projectId, tombstones, `deleteDirectory:${dirId}`);
+    try {
+      await this.syncSharedFileTreeFromLocal(projectId, tombstones, `deleteDirectory:${dirId}`);
+    } catch (error) {
+      // Same durable-queue fallback as deleteFile: keep the tombstones locally
+      // so a failed upload does not resurrect the deleted directory contents.
+      if (tombstones.length > 0) {
+        writePendingSharedTombstones(
+          this.options.applicationId,
+          projectId,
+          mergePendingSharedTombstones(
+            readPendingSharedTombstones(this.options.applicationId, projectId),
+            tombstones,
+          ),
+        );
+      }
+      this.debug('deleteDirectory:shared-tree-sync-failed-pending', {
+        projectId,
+        dirId,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   async rename(projectId: string, nodeId: string, newName: string): Promise<FSNodeMetadata> {
@@ -2252,6 +2376,21 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
 
   private async hydrateSharedFileTreeOnce(projectId: string): Promise<HydrateResult | undefined> {
     await this.ensureFileModule();
+    if (readPendingSharedTombstones(this.options.applicationId, projectId).length > 0) {
+      // Replay tombstones whose manifest upload previously failed before
+      // reconciling, otherwise the orphan guard would pull their remote
+      // drafts back into the local tree.
+      await this.syncSharedFileTreeFromLocal(
+        projectId,
+        [],
+        'hydrate:replay-pending-tombstones',
+      ).catch((error) => {
+        this.debug('hydrate:replay-pending-tombstones-failed', {
+          projectId,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      });
+    }
     const storageState = await this.readSharedFileTreeManifestStorage(
       projectId,
       'hydrateSharedFileTreeOnce',
@@ -2587,19 +2726,43 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       { stack: true },
     );
     await this.ensureFileModule();
+    const pendingTombstones = readPendingSharedTombstones(this.options.applicationId, projectId);
+    const mergedTombstones =
+      pendingTombstones.length > 0
+        ? mergePendingSharedTombstones(pendingTombstones, tombstones)
+        : tombstones;
+    const clearPendingTombstones = () => {
+      if (pendingTombstones.length > 0) {
+        writePendingSharedTombstones(this.options.applicationId, projectId, []);
+      }
+    };
     const storageState = await this.readSharedFileTreeManifestStorage(
       projectId,
       `syncSharedFileTreeFromLocal:${reason}`,
     );
     const existingManifest = storageState.manifest;
+    const persistManifest = async (nextManifest: SharedFileTreeManifest): Promise<void> => {
+      try {
+        await this.writeSharedFileTreeManifest(nextManifest, storageState);
+      } catch (error) {
+        // Re-queue drained/passed tombstones so a failed upload cannot lose them.
+        if (mergedTombstones.length > 0) {
+          writePendingSharedTombstones(this.options.applicationId, projectId, mergedTombstones);
+        }
+        throw error;
+      }
+      clearPendingTombstones();
+    };
     const { manifest, skippedFileIds } = await this.buildSharedFileTreeManifestFromLocal(
       projectId,
       existingManifest,
-      tombstones,
+      mergedTombstones,
     );
     if (isSameSharedFileTreeManifestContent(existingManifest, manifest)) {
       if (storageState.source === 'legacyModuleConfig') {
-        await this.writeSharedFileTreeManifest(existingManifest, storageState);
+        await persistManifest(existingManifest);
+      } else {
+        clearPendingTombstones();
       }
       this.debug('shared-tree:sync-from-local:skip-same-content', {
         projectId,
@@ -2626,7 +2789,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       nodes: manifest.nodes.length,
       tombstones: manifest.tombstones.length,
     });
-    await this.writeSharedFileTreeManifest(manifest, storageState);
+    await persistManifest(manifest);
     this.hydratedManifestUpdatedAtByProject.set(projectId, manifest.updatedAt);
     this.markSharedFileTreeHydrated(projectId);
     return {
@@ -2915,17 +3078,24 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const deletedAt = new Date().toISOString();
     const deletedBy = this.options.getUserCode?.();
     const tombstones: SharedFileTreeTombstone[] = [];
-    for (const node of nodes) {
-      if (isAgentRuntimeNode(node)) {
-        continue;
-      }
-      if (node.type === 'file' && !isSharedFileType(node.fileType)) {
-        continue;
-      }
+    const tombstonableNodes = nodes.filter(
+      (node) =>
+        !isAgentRuntimeNode(node) && (node.type !== 'file' || isSharedFileType(node.fileType)),
+    );
+    if (tombstonableNodes.length === 0) {
+      return tombstones;
+    }
+    // Only shared files carry remoteIds, so skip the manifest read entirely
+    // for local-only nodes (e.g. db documents must stay off the remote path).
+    const manifestRemoteIdById = tombstonableNodes.some((node) => node.type === 'file')
+      ? await this.loadSharedManifestRemoteIds(projectId)
+      : new Map<string, string>();
+    for (const node of tombstonableNodes) {
       const link = node.type === 'file' ? await loadLocodeDraftLink(projectId, node.id) : undefined;
+      const remoteId = link?.remoteId ?? manifestRemoteIdById.get(node.id);
       tombstones.push({
         id: node.id,
-        ...(link?.remoteId ? { remoteId: link.remoteId } : {}),
+        ...(remoteId ? { remoteId } : {}),
         ...(node.type === 'file' && isSharedFileType(node.fileType)
           ? { fileType: node.fileType }
           : {}),
@@ -2934,6 +3104,35 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       });
     }
     return tombstones;
+  }
+
+  /**
+   * Resolve remoteIds from the shared manifest as a fallback for nodes whose
+   * draft link is missing (or has no remoteId). A tombstone without remoteId
+   * is not recognized by the orphan-materialization guard, so the remote
+   * draft would be pulled back into the local tree on the next hydrate and
+   * the deleted file would "come back" after a refresh. On read failure this
+   * degrades to the previous behavior (tombstone with local id only).
+   */
+  private async loadSharedManifestRemoteIds(projectId: string): Promise<Map<string, string>> {
+    const remoteIdById = new Map<string, string>();
+    try {
+      const { manifest } = await this.readSharedFileTreeManifestStorage(
+        projectId,
+        'buildTombstonesForNodes',
+      );
+      for (const node of manifest.nodes) {
+        if (node.type === 'file' && node.remoteId) {
+          remoteIdById.set(node.id, node.remoteId);
+        }
+      }
+    } catch (error) {
+      this.debug('buildTombstonesForNodes:manifest-fallback-failed', {
+        projectId,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return remoteIdById;
   }
 
   private invalidateSharedRecycleRemoteIdsCache(): void {
