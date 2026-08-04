@@ -31,6 +31,9 @@ public class SchemaInspectOperation implements BizOperation {
     public static final String ALGORITHM_VERSION = "schema-inspect-v1";
     private static final int DEFAULT_MAX_OBJECTS = 200;
     private static final int HARD_MAX_OBJECTS = 2000;
+    /** 单个对象每种明细（列/索引/外键）的采集上限：防宽表/多索引导致内存爆炸。 */
+    private static final int DEFAULT_MAX_DETAILS = 500;
+    private static final int HARD_MAX_DETAILS = 5000;
     private static final Set<String> SYSTEM_SCHEMAS = new HashSet<>(Arrays.asList(
         "information_schema", "mysql", "performance_schema", "sys",
         "pg_catalog", "pg_toast", "PUBLIC"));
@@ -56,7 +59,8 @@ public class SchemaInspectOperation implements BizOperation {
      * includeIndexes : "true|false, 可选，默认 true；是否输出索引",
      * includeForeignKeys : "true|false, 可选，默认 true；是否输出外键",
      * includeSystemSchema : "true|false, 可选，默认 false；是否包含 information_schema/mysql/pg_catalog 等系统 schema",
-     * 节点数据集输出 {databaseCode, schema, summary:{dialect,objectTotal,returned,inaccessibleCount,inaccessibleObjects:[{name,part,reason}],elapsedMillis}, tables:[{name,schema,type,remarks,columns,primaryKey,foreignKeys,indexes}], tableCount, truncated}。
+     * maxDetailsPerObject : "可选，单个对象每种明细(列/索引/外键)的采集上限，默认 500，上限 5000；超过截断并在该对象 truncatedDetails 标记对应类型",
+     * 节点数据集输出 {databaseCode, schema, summary:{dialect,objectTotal,returned,inaccessibleCount,inaccessibleObjects:[{name,part,reason}],objectDetailTruncated,elapsedMillis}, tables:[{name,schema,type,remarks,columns,primaryKey,foreignKeys,indexes,truncatedDetails}], tableCount, truncated}。
      * 单个对象的列/主键/外键/索引无权限或异常时记入 summary.inaccessibleObjects，继续处理其它对象，不整体失败、不泄露连接凭据。
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
@@ -90,6 +94,11 @@ public class SchemaInspectOperation implements BizOperation {
         boolean includeIndexes = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "includeIndexes", true);
         boolean includeForeignKeys = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "includeForeignKeys", true);
         boolean includeSystemSchema = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "includeSystemSchema", false);
+        int maxDetails = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "maxDetailsPerObject", DEFAULT_MAX_DETAILS);
+        if (maxDetails <= 0 || maxDetails > HARD_MAX_DETAILS) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                "schemaInspect 的 maxDetailsPerObject 必须在 1~" + HARD_MAX_DETAILS + " 之间");
+        }
 
         DataService databaseInfo = metaDataCache.getDataService(databaseCode);
         if (databaseInfo == null) {
@@ -117,6 +126,7 @@ public class SchemaInspectOperation implements BizOperation {
         JSONArray inaccessibleObjects = new JSONArray();
         int tableCount = 0;
         boolean truncated = false;
+        int objectDetailTruncated = 0;
         String dialect = null;
         try {
             DatabaseMetaData md = conn.getMetaData();
@@ -141,9 +151,14 @@ public class SchemaInspectOperation implements BizOperation {
                     tableObj.put("type", rs.getString("TABLE_TYPE"));
                     tableObj.put("remarks", rs.getString("REMARKS"));
                     // 每个对象的明细独立收集：单个对象无权限或异常时记入错误明细，不中断其它对象。
+                    List<String> truncatedDetails = new ArrayList<>();
                     if (includeColumns) {
                         try {
-                            tableObj.put("columns", collectColumns(md, tableCatalog, tableSchema, tableName));
+                            DetailCollectResult cols = collectColumns(md, tableCatalog, tableSchema, tableName, maxDetails);
+                            tableObj.put("columns", cols.data());
+                            if (cols.truncated()) {
+                                truncatedDetails.add("columns");
+                            }
                             tableObj.put("primaryKey", collectPrimaryKey(md, tableCatalog, tableSchema, tableName));
                         } catch (SQLException colEx) {
                             inaccessibleObjects.add(inaccessible(tableName, "columns", colEx));
@@ -151,17 +166,29 @@ public class SchemaInspectOperation implements BizOperation {
                     }
                     if (includeForeignKeys) {
                         try {
-                            tableObj.put("foreignKeys", collectForeignKeys(md, tableCatalog, tableSchema, tableName));
+                            DetailCollectResult fks = collectForeignKeys(md, tableCatalog, tableSchema, tableName, maxDetails);
+                            tableObj.put("foreignKeys", fks.data());
+                            if (fks.truncated()) {
+                                truncatedDetails.add("foreignKeys");
+                            }
                         } catch (SQLException fkEx) {
                             inaccessibleObjects.add(inaccessible(tableName, "foreignKeys", fkEx));
                         }
                     }
                     if (includeIndexes) {
                         try {
-                            tableObj.put("indexes", collectIndexes(md, tableCatalog, tableSchema, tableName));
+                            DetailCollectResult idx = collectIndexes(md, tableCatalog, tableSchema, tableName, maxDetails);
+                            tableObj.put("indexes", idx.data());
+                            if (idx.truncated()) {
+                                truncatedDetails.add("indexes");
+                            }
                         } catch (SQLException idxEx) {
                             inaccessibleObjects.add(inaccessible(tableName, "indexes", idxEx));
                         }
+                    }
+                    if (!truncatedDetails.isEmpty()) {
+                        tableObj.put("truncatedDetails", truncatedDetails);
+                        objectDetailTruncated++;
                     }
                     dataOptContext.checkOutputRows(tableCount + 1);
                     tables.add(tableObj);
@@ -181,6 +208,7 @@ public class SchemaInspectOperation implements BizOperation {
         summary.put("totalKnown", !truncated);
         summary.put("inaccessibleCount", inaccessibleObjects.size());
         summary.put("inaccessibleObjects", inaccessibleObjects);
+        summary.put("objectDetailTruncated", objectDetailTruncated);
         summary.put("elapsedMillis", elapsedMillis);
 
         JSONObject result = new JSONObject(new LinkedHashMap<>());
@@ -203,10 +231,15 @@ public class SchemaInspectOperation implements BizOperation {
         return SYSTEM_SCHEMAS.contains(name.toLowerCase(Locale.ROOT));
     }
 
-    private static JSONArray collectColumns(DatabaseMetaData md, String catalog, String schema, String table) throws SQLException {
+    private static DetailCollectResult collectColumns(DatabaseMetaData md, String catalog, String schema, String table, int max) throws SQLException {
         JSONArray columns = new JSONArray();
+        boolean truncated = false;
         try (ResultSet rs = md.getColumns(catalog, schema, table, "%")) {
             while (rs.next()) {
+                if (columns.size() >= max) {
+                    truncated = true;
+                    break;
+                }
                 JSONObject col = new JSONObject(new LinkedHashMap<>());
                 col.put("name", rs.getString("COLUMN_NAME"));
                 col.put("typeName", rs.getString("TYPE_NAME"));
@@ -219,7 +252,7 @@ public class SchemaInspectOperation implements BizOperation {
                 columns.add(col);
             }
         }
-        return columns;
+        return new DetailCollectResult(columns, truncated);
     }
 
     private static List<String> collectPrimaryKey(DatabaseMetaData md, String catalog, String schema, String table) throws SQLException {
@@ -232,10 +265,15 @@ public class SchemaInspectOperation implements BizOperation {
         return pk;
     }
 
-    private static JSONArray collectForeignKeys(DatabaseMetaData md, String catalog, String schema, String table) throws SQLException {
+    private static DetailCollectResult collectForeignKeys(DatabaseMetaData md, String catalog, String schema, String table, int max) throws SQLException {
         JSONArray fks = new JSONArray();
+        boolean truncated = false;
         try (ResultSet rs = md.getImportedKeys(catalog, schema, table)) {
             while (rs.next()) {
+                if (fks.size() >= max) {
+                    truncated = true;
+                    break;
+                }
                 JSONObject fk = new JSONObject(new LinkedHashMap<>());
                 fk.put("name", rs.getString("FK_NAME"));
                 fk.put("columnName", rs.getString("FKCOLUMN_NAME"));
@@ -245,17 +283,23 @@ public class SchemaInspectOperation implements BizOperation {
                 fks.add(fk);
             }
         }
-        return fks;
+        return new DetailCollectResult(fks, truncated);
     }
 
-    private static JSONArray collectIndexes(DatabaseMetaData md, String catalog, String schema, String table) throws SQLException {
+    private static DetailCollectResult collectIndexes(DatabaseMetaData md, String catalog, String schema, String table, int max) throws SQLException {
         // indexInfoByTable -> 同一索引多列会多次返回，按索引名聚合
         Map<String, JSONObject> indexMap = new LinkedHashMap<>();
+        boolean truncated = false;
         try (ResultSet rs = md.getIndexInfo(catalog, schema, table, false, true)) {
             while (rs.next()) {
                 String indexName = rs.getString("INDEX_NAME");
                 if (indexName == null) {
                     continue;
+                }
+                // 仅在新索引且已达上限时截断，避免给已聚合索引追加列时误判
+                if (!indexMap.containsKey(indexName) && indexMap.size() >= max) {
+                    truncated = true;
+                    break;
                 }
                 JSONObject idx = indexMap.computeIfAbsent(indexName, k -> {
                     JSONObject o = new JSONObject(new LinkedHashMap<>());
@@ -273,7 +317,7 @@ public class SchemaInspectOperation implements BizOperation {
                 }
             }
         }
-        return new JSONArray(indexMap.values());
+        return new DetailCollectResult(new JSONArray(indexMap.values()), truncated);
     }
 
     /** 安全的错误消息：不暴露连接字符串/凭据，仅保留 SQLState 与简短文本 */
@@ -292,5 +336,9 @@ public class SchemaInspectOperation implements BizOperation {
         obj.put("part", part);
         obj.put("reason", safeMessage(e));
         return obj;
+    }
+
+    /** 单类明细采集结果：数据 + 是否因达到 maxDetailsPerObject 上限而截断。 */
+    private record DetailCollectResult(JSONArray data, boolean truncated) {
     }
 }

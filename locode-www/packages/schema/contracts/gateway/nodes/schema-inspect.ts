@@ -36,9 +36,18 @@ export const schemaInspectProps: ContractProps = [
   ),
   propEntry(
     'maxObjects',
-    numberProp('最大对象数，默认 200，上限 1000；超过截断并标记 truncated=true', {
+    numberProp('最大对象数，默认 200，上限 2000；超过截断并标记 truncated=true', {
       default: 200,
     }),
+  ),
+  propEntry(
+    'maxDetailsPerObject',
+    numberProp(
+      '单个对象每种明细(列/索引/外键)的采集上限，默认 500，上限 5000；超过截断并在对象 truncatedDetails 标记',
+      {
+        default: 500,
+      },
+    ),
   ),
   propEntry('includeColumns', booleanProp('是否输出列、主键', { default: true })),
   propEntry('includeIndexes', booleanProp('是否输出索引', { default: true })),

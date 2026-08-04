@@ -113,4 +113,71 @@ class SqlStatementAnalyzerTest {
         assertTrue(params.contains("p1"));
         assertTrue(params.contains("p2"));
     }
+
+    // ---- 阶段2 A3：parser 能力边界与"不可解析不伪造血缘"场景 ----
+
+    @Test
+    void deleteFromTargetTable() {
+        SqlAnalysisResult r = SqlStatementAnalyzer.analyze("delete from orders where id = :i");
+        assertEquals(SqlAnalysisResult.TYPE_DELETE, r.getStatementType());
+        assertTrue(r.isParseSuccess());
+        assertTrue(r.getTargetTables().contains("orders"), "delete from 的表应作为目标表");
+        assertTrue(r.getParameters().contains("i"));
+    }
+
+    @Test
+    void cteWithNamesCollectedAsSource() {
+        SqlAnalysisResult r = SqlStatementAnalyzer.analyze(
+            "with sales_cte as (select * from orders) select * from sales_cte");
+        assertEquals(SqlAnalysisResult.TYPE_WITH, r.getStatementType());
+        assertTrue(r.getSourceTables().stream().anyMatch(t -> "sales_cte".equals(t.getName())),
+            "CTE 名应作为虚拟源表暴露，便于血缘追溯");
+    }
+
+    @Test
+    void nestedSubqueryTablesResolved() {
+        SqlAnalysisResult r = SqlStatementAnalyzer.analyze(
+            "select a from (select b from inner_table) sub");
+        assertTrue(r.getSourceTables().stream().anyMatch(t -> "inner_table".equals(t.getName())),
+            "子查询内的表应被递归解析为源表");
+    }
+
+    @Test
+    void updateFromRecordsSourceTable() {
+        SqlAnalysisResult r = SqlStatementAnalyzer.analyze(
+            "update t1 set a = 1 from t2 where b = :k");
+        assertEquals(SqlAnalysisResult.TYPE_UPDATE, r.getStatementType());
+        assertEquals("UPDATE_FROM", r.getSubType(), "update ... from 应识别为 UPDATE_FROM 子类型");
+        assertTrue(r.getTargetTables().contains("t1"));
+        assertTrue(r.getSourceTables().stream().anyMatch(t -> "t2".equals(t.getName())));
+        assertTrue(r.getParameters().contains("k"));
+    }
+
+    @Test
+    void mergeRecordsTargetAndSource() {
+        SqlAnalysisResult r = SqlStatementAnalyzer.analyze(
+            "merge into target_t using source_s on target_t.id = source_s.id "
+                + "when matched then update set target_t.a = source_s.a");
+        assertEquals(SqlAnalysisResult.TYPE_MERGE, r.getStatementType());
+        assertTrue(r.getTargetTables().contains("target_t"), "merge into 的表应作为目标表");
+        assertTrue(r.getSourceTables().stream().anyMatch(t -> "source_s".equals(t.getName())),
+            "using 的表应作为源表");
+    }
+
+    @Test
+    void starSelectDoesNotForgeConcreteColumns() {
+        SqlAnalysisResult r = SqlStatementAnalyzer.analyze("select * from customer");
+        assertTrue(r.getSourceTables().stream().anyMatch(t -> "customer".equals(t.getName())));
+        assertTrue(r.getColumns().stream().noneMatch(c -> "customer".equals(c.getName())),
+            "* 不可解析为具体列，不应伪造业务列名");
+    }
+
+    @Test
+    void unrecognisedStatementDoesNotForgeLineage() {
+        SqlAnalysisResult r = SqlStatementAnalyzer.analyze("explain analyze garbage");
+        assertNotEquals(SqlAnalysisResult.TYPE_SELECT, r.getStatementType());
+        assertTrue(r.getTargetTables().isEmpty(), "不可识别语句不应伪造目标表");
+        assertTrue(r.getSourceTables().isEmpty(), "不可识别语句不应伪造源表");
+        assertFalse(r.getWarnings().isEmpty(), "不可识别语句应写入警告");
+    }
 }

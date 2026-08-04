@@ -43,6 +43,16 @@ class SchemaInspectOperationContractTest {
     }
 
     @Test
+    void rejectsOutOfRangeMaxDetailsPerObject() throws Exception {
+        JSONObject params = new JSONObject();
+        params.put("databaseId", "db1");
+        params.put("maxDetailsPerObject", 0);
+
+        ResponseData rd = runInspect(params, mock(MetaDataCache.class), context());
+        assertNotEquals(ResponseData.RESULT_OK, rd.getCode(), "maxDetailsPerObject 必须在 1~5000 之间");
+    }
+
+    @Test
     void rejectsMissingResource() throws Exception {
         JSONObject params = new JSONObject();
         params.put("databaseId", "db1");
