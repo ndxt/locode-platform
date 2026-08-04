@@ -1,0 +1,22 @@
+{
+  "description": "血缘 Demo：defineData(SQL定义) → cycle forEach 逐条 → sqlAnalyze → map(展平 source/target 为血缘边) → sqlWrite 血缘表 → 返回。\n修正报告§5.4：sqlAnalyze 逐条(cycle forEach + loopObject)；map 展平 sourceTables/targetTables；循环体内每轮写一条边。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"defs","type":"defineData","name":"SQL定义清单","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":"[{\"def_id\":\"D1\",\"api_name\":\"订单查询\",\"sql_text\":\"select a, b from orders where a = :p1\"},{\"def_id\":\"D2\",\"api_name\":\"入账\",\"sql_text\":\"insert into account (amt) select sum(amount) from orders where status = :s\"}]"}},
+    {"id":"cyc","type":"cycle","name":"逐条分析","exceptionAsError":true,"logLevel":"info","callParams":{"cycleType":"forEach","loopObject":{"__type__":"template","value":"=defs"}}},
+    {"id":"analyze","type":"sqlAnalyze","name":"分析当前SQL","exceptionAsError":true,"logLevel":"info","callParams":{"sql":{"__type__":"variable","value":"cyc.sql_text"}}},
+    {"id":"mapEdge","type":"map","name":"展平为血缘边","exceptionAsError":true,"logLevel":"info","callParams":{"data":{"__type__":"variable","value":"analyze"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"edge_id","value":"${statementType}"},{"key":"def_id","value":"${statementType}"},{"key":"edge_type","value":"${statementType}"},{"key":"source_obj","value":"${sourceTables}"},{"key":"target_obj","value":"${targetTables}"}]}}},
+    {"id":"writeEdge","type":"sqlWrite","name":"写入血缘边","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"project_lineage","writeType":"insert","saveAsWhole":true,"data":{"__type__":"variable","value":"mapEdge"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"edge_id","value":"${edge_id}"},{"key":"source_obj","value":"${source_obj}"},{"key":"target_obj","value":"${target_obj}"},{"key":"def_id","value":"${def_id}"},{"key":"edge_type","value":"${edge_type}"}]}}},
+    {"id":"finishCyc","type":"finishCycle","name":"结束循环","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"results","type":"results","name":"返回","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"defs","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"defs","targetNodeId":"cyc","stepOrder":"1","edgeType":"P"},
+    {"id":"e3","sourceNodeId":"cyc","targetNodeId":"analyze","stepOrder":"1","edgeType":"T"},
+    {"id":"e4","sourceNodeId":"analyze","targetNodeId":"mapEdge","stepOrder":"1","edgeType":"T"},
+    {"id":"e5","sourceNodeId":"mapEdge","targetNodeId":"writeEdge","stepOrder":"1","edgeType":"T"},
+    {"id":"e6","sourceNodeId":"writeEdge","targetNodeId":"finishCyc","stepOrder":"1","edgeType":"T"},
+    {"id":"e7","sourceNodeId":"finishCyc","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}

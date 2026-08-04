@@ -1,0 +1,8 @@
+{
+  "sqlDefinitions": [
+    {"def_id": "D1", "api_name": "订单查询", "sql_text": "select a, b from orders where a = :p1"},
+    {"def_id": "D2", "api_name": "入账", "sql_text": "insert into account (amt) select sum(amount) from orders where status = :s"}
+  ],
+  "expectedEdges": 2,
+  "note": "逐条 cycle 分析：D1 source=orders(SELECT)；D2 target=account、source=orders(INSERT_SELECT)。每条写一行 project_lineage。"
+}

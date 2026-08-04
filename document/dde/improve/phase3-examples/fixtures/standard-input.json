@@ -1,0 +1,15 @@
+{
+  "codeTable": [
+    {"std_code": "M", "std_name": "男", "src_code": "m"},
+    {"std_code": "M", "std_name": "男", "src_code": "1"},
+    {"std_code": "F", "std_name": "女", "src_code": "f"}
+  ],
+  "rawData": [
+    {"rec_id": "R1", "raw_code": "M"},
+    {"rec_id": "R2", "raw_code": "1"},
+    {"rec_id": "R3", "raw_code": "X"}
+  ],
+  "expectedMatched": 2,
+  "expectedUnmatched": 1,
+  "note": "R1(M→m)、R2(1) 命中标准码；R3(X) 未匹配 → matched=0，写入 standard_result 3 行"
+}

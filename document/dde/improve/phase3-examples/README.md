@@ -1,9 +1,11 @@
 # 阶段 3 示例流程：三原语组合数据治理场景
 
-> 状态：设计级示例（建表模板 + 流程节点链），业务表名均为可替换的中性名，不依赖 `dg_*` 固定表，
-> 证明 `schemaInspect / sqlAnalyze / recordMatch` 三个原语无治理领域耦合、可自由组合。
+> 状态：**可执行示例**（流程 JSON + 建表 SQL + fixture + 真实 MySQL 集成测试，2026-08-04 五类 Demo 全绿）。
+> 业务表名均为可替换的中性名，不依赖 `dg_*` 固定表，证明 `schemaInspect / sqlAnalyze / recordMatch`
+> 三个原语无治理领域耦合、可自由组合。
 >
-> 真实数据库跑通与 P1 真实库验收一并处理；本文件聚焦"算子组合可行性"。
+> 运行：`mvn -pl locode-platform-core -am test -Dtest='DirectoryDemoTest,QualityDemoTest,StandardDemoTest,LineageDemoTest,MatchingDemoTest'`
+> 验收矩阵：[tests/phase3-acceptance-matrix.md](./tests/phase3-acceptance-matrix.md) ｜ 执行总结：[../data-governance-phase3-execution-report.md](../data-governance-phase3-execution-report.md)
 
 ## 0. 三原语定位
 

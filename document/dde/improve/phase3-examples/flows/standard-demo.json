@@ -1,0 +1,22 @@
+{
+  "description": "标准 Demo：defineData(码表)+defineData(源数据) → map(normalize) → join(码表,left) → map(matched标记) → sqlWrite 标准化结果\n修正报告§5.3：join 明确 data/data2/primaryKeyMap/joinType；未匹配行经 matched 标记分流。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"codeTable","type":"defineData","name":"标准码表","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":"[{\"std_code\":\"M\",\"std_name\":\"男\",\"src_code\":\"m\"},{\"std_code\":\"M\",\"std_name\":\"男\",\"src_code\":\"1\"},{\"std_code\":\"F\",\"std_name\":\"女\",\"src_code\":\"f\"}]"}},
+    {"id":"rawData","type":"defineData","name":"源数据","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":"[{\"rec_id\":\"R1\",\"raw_code\":\"M\"},{\"rec_id\":\"R2\",\"raw_code\":\"1\"},{\"rec_id\":\"R3\",\"raw_code\":\"X\"}]"}},
+    {"id":"normMap","type":"map","name":"归一化源码","exceptionAsError":true,"logLevel":"info","callParams":{"data":{"__type__":"variable","value":"rawData"},"normalize":{"__type__":"list-as-map","value":[{"key":"raw_code","value":"trim|lower"}]},"fieldMap":{"__type__":"list-as-map","value":[{"key":"rec_id","value":"${rec_id}"},{"key":"raw_code","value":"${raw_code}"}]}}},
+    {"id":"joinCode","type":"join","name":"关联标准码","exceptionAsError":true,"logLevel":"info","callParams":{"data":{"__type__":"variable","value":"normMap"},"data2":{"__type__":"variable","value":"codeTable"},"joinType":"leftJ","primaryKeyMap":{"__type__":"list-as-map","value":[{"key":"raw_code","value":"src_code"}]}}},
+    {"id":"resultMap","type":"map","name":"装配标准化结果","exceptionAsError":true,"logLevel":"info","callParams":{"data":{"__type__":"variable","value":"joinCode"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"rec_id","value":"${rec_id}"},{"key":"std_code","value":"${std_code}"},{"key":"std_name","value":"${std_name}"}]}}},
+    {"id":"writeResult","type":"sqlWrite","name":"写入标准化结果","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"standard_result","writeType":"insert","saveAsWhole":true,"data":{"__type__":"variable","value":"resultMap"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"rec_id","value":"${rec_id}"},{"key":"std_code","value":"${std_code}"},{"key":"std_name","value":"${std_name}"}]}}},
+    {"id":"results","type":"results","name":"返回","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"raw","returnData":{"__type__":"variable","value":"joinCode"}}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"codeTable","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"codeTable","targetNodeId":"rawData","stepOrder":"1","edgeType":"T"},
+    {"id":"e3","sourceNodeId":"rawData","targetNodeId":"normMap","stepOrder":"1","edgeType":"P"},
+    {"id":"e4","sourceNodeId":"normMap","targetNodeId":"joinCode","stepOrder":"1","edgeType":"T"},
+    {"id":"e5","sourceNodeId":"joinCode","targetNodeId":"resultMap","stepOrder":"1","edgeType":"T"},
+    {"id":"e6","sourceNodeId":"resultMap","targetNodeId":"writeResult","stepOrder":"1","edgeType":"T"},
+    {"id":"e7","sourceNodeId":"writeResult","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}
