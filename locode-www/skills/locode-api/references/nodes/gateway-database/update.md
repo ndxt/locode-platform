@@ -13,7 +13,8 @@ Source: `packages/schema/contracts/gateway`
 - `tableId`: string; required; setter=commandEnum, command=locode.database.listMetadataTableOptions - 元数据表ID
 - `updateType`: enum; default=update; enum=new | update | delete | merge | softDelete | updateWithVersion; setter=enum - 修改类别
 - `data`: object; required; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template|variable-template - 待更新的数据集。new/update/merge/updateWithVersion 使用对象字段，delete/softDelete 使用主键 Map；都必须使用原始元数据 propertyName，例如 userCode、userName；只有元数据字段名就是 id 时才用 id。不要使用过滤后缀 id_eq / userCode_eq，也不要使用物理列名。删除主键字段应和请求参数同名，例如 userCode -> \_\_request_params.userCode，不要改成 id。
-- `withChildrenDeep`: number; default=0 - 级联查询深度
+- `withChildrenDeep`: number; default=1 - 级联查询深度，默认1
+- `relations`: array; default=[]; setter=stringList - 按精确关系路径级联更新，例如 items、items.details；与 withChildrenDeep 互斥，空数组仅更新根对象
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
@@ -31,6 +32,16 @@ Source: `packages/schema/contracts/gateway`
 ### Outputs
 
 - `result`: 更新结果; object
+
+## Relations
+
+`relations` 按元数据中已定义的精确关系路径级联写入子表，例如 `["items", "items.details"]`，
+语义与 `query.relations` 对应。它与 `withChildrenDeep` 互斥：显式配置两者会失败。
+
+- `relations` 缺省 = `withChildrenDeep=1` 的旧级联语义。
+- `relations: []`（空数组）只更新根对象，不级联。
+- 配置 `relations` 时会校验写权限；根对象与子对象主键在写入后回填到输出。
+- 路径存在性、深度、数量与循环在写入前校验。
 
 ## tableId Resolution
 
