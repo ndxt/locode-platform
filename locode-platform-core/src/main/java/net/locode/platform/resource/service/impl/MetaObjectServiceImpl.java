@@ -43,6 +43,24 @@ import java.sql.SQLException;
 import java.util.*;
 
 
+/**
+ * 动态数据源（非平台自有库）元数据 CRUD 服务。
+ *
+ * <p><b>事务/连接契约</b>：本类中所有访问动态数据源的方法通过
+ * {@link net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder#fetchConnect}
+ * 取得的是<b>当前 DDE 事务 scope 复用的连接</b>，必须在以下入口建立的 scope 内调用：
+ * <ul>
+ *   <li>DDE 流程：{@code BizOptFlowImpl.run()} 的 {@code beginScope/commit/rollback/close}；</li>
+ *   <li>REST 入口：{@code @MetadataJdbcTransaction} AOP 建立 scope。</li>
+ * </ul>
+ * 连接的提交、回滚和释放由<b>外层 scope 统一负责</b>；本类方法只负责关闭自身创建的
+ * Statement/ResultSet，<b>不得关闭</b> {@code fetchConnect} 返回的共享 Connection，否则会破坏
+ * 同一 scope 内后续节点的连接复用。{@code fetchConnect} 在无活动 scope 时会直接抛
+ * {@link IllegalStateException}，故该契约为强制前置条件而非可选约束。
+ *
+ * <p>类级 {@code @Transactional} 管理的是<b>平台自有数据源</b>（Spring 默认事务管理器），
+ * 与上述动态数据源的 scope 管理相互独立。
+ */
 @Service
 @Transactional
 public class MetaObjectServiceImpl implements MetaObjectService {
@@ -76,8 +94,13 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         } finally {
             try {
                 conn.setNetworkTimeout(Runnable::run, previous);
-            } catch (SQLException ignored) {
-                // 关闭/归还连接阶段不覆盖原始业务异常。
+            } catch (SQLException restoreFailure) {
+                // 恢复失败通常意味着连接已失效：标记为不可复用，避免后续节点复用状态异常的连接
+                // （与 RDB-06 淘汰策略一致）。不抛出以免覆盖原始业务异常；markInDoubt 会使本 scope
+                // 后续 fetchConnect 抛 SQLException 并置 rollbackOnly。
+                logger.warn("恢复数据库连接 networkTimeout 失败，连接标记为不可复用: {}",
+                    restoreFailure.getMessage());
+                AbstractSourceConnectThreadHolder.markInDoubt(sourceInfo, restoreFailure);
             }
         }
     }
