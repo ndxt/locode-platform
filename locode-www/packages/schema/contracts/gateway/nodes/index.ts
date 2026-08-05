@@ -11,6 +11,9 @@ import { loopContinueContract, loopContinueProps } from './loop-continue';
 import { queryContract, queryProps } from './query';
 import { updateContract, updateProps } from './update';
 import { sqlRunContract, sqlRunProps } from './sql-run';
+import { sqlAnalyzeContract, sqlAnalyzeProps } from './sql-analyze';
+import { schemaInspectContract, schemaInspectProps } from './schema-inspect';
+import { recordMatchContract, recordMatchProps } from './record-match';
 import { sqlWriteContract, sqlWriteProps } from './sql-write';
 import { commitContract, commitProps } from './commit';
 import { httpContract, httpProps } from './http';
@@ -102,6 +105,9 @@ export { loopContinueContract, loopContinueProps } from './loop-continue';
 export { queryContract, queryProps } from './query';
 export { updateContract, updateProps } from './update';
 export { sqlRunContract, sqlRunProps } from './sql-run';
+export { sqlAnalyzeContract, sqlAnalyzeProps } from './sql-analyze';
+export { schemaInspectContract, schemaInspectProps } from './schema-inspect';
+export { recordMatchContract, recordMatchProps } from './record-match';
 export { sqlWriteContract, sqlWriteProps } from './sql-write';
 export { commitContract, commitProps } from './commit';
 export { httpContract, httpProps } from './http';
@@ -194,6 +200,9 @@ export const gatewayNodeContracts: GatewayNodeContract[] = [
   queryContract,
   updateContract,
   sqlRunContract,
+  sqlAnalyzeContract,
+  schemaInspectContract,
+  recordMatchContract,
   sqlWriteContract,
   commitContract,
   httpContract,
@@ -287,6 +296,9 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, ContractProps>> 
   'Gateway.Query': queryProps,
   'Gateway.Update': updateProps,
   'Gateway.SqlRun': sqlRunProps,
+  'Gateway.SqlAnalyze': sqlAnalyzeProps,
+  'Gateway.SchemaInspect': schemaInspectProps,
+  'Gateway.RecordMatch': recordMatchProps,
   'Gateway.SqlWrite': sqlWriteProps,
   'Gateway.Commit': commitProps,
   'Gateway.Http': httpProps,

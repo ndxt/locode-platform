@@ -6,7 +6,10 @@ import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptExecutionLimits;
 import net.locode.platform.dde.model.OptNode;
+import net.locode.platform.framework.common.ResponseData;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.MessageSource;
+import org.springframework.context.support.ResourceBundleMessageSource;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -161,6 +164,53 @@ class DdeOperatorSafetyContractTest {
     }
 
     @Test
+    void checkReportsEachFailingRuleIndependently() throws Exception {
+        // 一条记录：字段 a 违反非负规则，字段 b 满足非负规则。
+        // 修复前用累计布尔判定时，b 规则也会被误记为失败、错误消息指向 a 规则。
+        BizModel model = new BizModel();
+        model.putDataSet("rows", JSONArray.of(JSONObject.of("a", -1, "b", 5)));
+        JSONObject params = new JSONObject();
+        params.put("targetData", "rows");
+        params.put("checkRules", JSONArray.of(
+            JSONObject.of("checkField", "a", "ruleKey", "nonNegA", "ruleName", "A非负",
+                "ruleFormula", "checkValue >= 0", "faultMessage", "A必须非负"),
+            JSONObject.of("checkField", "b", "ruleKey", "nonNegB", "ruleName", "B非负",
+                "ruleFormula", "checkValue >= 0", "faultMessage", "B必须非负")));
+
+        new CheckRuleOperation().runOpt(model, node("check", params), context());
+
+        JSONArray details = (JSONArray) model.getDataSet("check-node");
+        assertEquals(1, details.size(), "通过的规则不应被累计布尔误判为失败");
+        assertEquals("A非负", details.getJSONObject(0).getString("ruleName"));
+        assertEquals("nonNegA", details.getJSONObject(0).getString("ruleId"));
+    }
+
+    @Test
+    void toTreeOutputLimitCountsAllNodesNotJustRoots() {
+        // 显式配置足够大的 maxNodes，使 build 内的节点数检查不先拦截；
+        // 此时输出限额必须按总节点数（4）而非根节点数（1）校验。
+        BizModel model = new BizModel();
+        JSONArray rows = new JSONArray();
+        rows.add(JSONObject.of("id", 1, "pid", null));
+        rows.add(JSONObject.of("id", 2, "pid", 1));
+        rows.add(JSONObject.of("id", 3, "pid", 1));
+        rows.add(JSONObject.of("id", 4, "pid", 1));
+        model.putDataSet("rows", rows);
+        JSONObject params = new JSONObject();
+        params.put("data", JSONObject.of("__type__", "variable", "value", "rows"));
+        params.put("parentExpress", "id");
+        params.put("childExpress", "pid");
+        params.put("maxNodes", 100);
+        DataOptContext context = context();
+        DataOptExecutionLimits limits = DataOptExecutionLimits.defaults();
+        limits.setMaxOutputRows(3);
+        context.setExecutionLimits(limits);
+
+        assertThrows(RuntimeException.class,
+            () -> new ToTreeOperation().runOpt(model, node("toTree", params), context));
+    }
+
+    @Test
     void assignmentOutputLimitFailsBeforeInPlaceAppend() {
         BizModel model = new BizModel();
         JSONArray rows = new JSONArray();
@@ -179,6 +229,112 @@ class DdeOperatorSafetyContractTest {
         assertThrows(RuntimeException.class,
             () -> new AssignmentOperation().runOpt(model, node("assignment", params), context));
         assertEquals(1, rows.size(), "超限输出不能发布或修改原数组");
+    }
+
+    @Test
+    void recordMatchBlockingFieldsReduceCandidateExamination() throws Exception {
+        BizModel model = new BizModel();
+        model.putDataSet("left", JSONArray.of(
+            JSONObject.of("id", "L1", "region", "北", "name", "张三"),
+            JSONObject.of("id", "L2", "region", "南", "name", "李四")));
+        model.putDataSet("right", JSONArray.of(
+            JSONObject.of("id", "R1", "region", "北", "name", "张三"),
+            JSONObject.of("id", "R2", "region", "北", "name", "张叁"),
+            JSONObject.of("id", "R3", "region", "南", "name", "李四"),
+            JSONObject.of("id", "R4", "region", "南", "name", "李肆")));
+        JSONObject params = new JSONObject();
+        params.put("leftData", JSONObject.of("__type__", "variable", "value", "left"));
+        params.put("rightData", JSONObject.of("__type__", "variable", "value", "right"));
+        params.put("matchFields", JSONArray.of(JSONObject.of(
+            "leftField", "name", "rightField", "name", "algorithm", "levenshtein")));
+        params.put("blockingFields", JSONArray.of(JSONObject.of(
+            "leftField", "region", "rightField", "region", "algorithm", "exact")));
+        params.put("threshold", 0.5);
+
+        new RecordMatchOperation(ddeMessageSource()).runOpt(model, node("recordMatch", params), context());
+
+        JSONObject result = (JSONObject) model.getDataSet("recordMatch-node");
+        JSONObject summary = result.getJSONObject("summary");
+        assertTrue(summary.getBooleanValue("blockingUsed"), "应启用阻断");
+        // 阻断后每个左记录只比较同 region 的 2 条：2 左 × 2 = 4 次（全笛卡尔为 2×4=8）
+        assertEquals(4, summary.getIntValue("candidateExamined"));
+        assertEquals("record-similarity-v1", result.getString("similarityAlgorithmVersion"));
+        assertEquals("hit", result.getJSONArray("matched").getJSONObject(0).getString("candidateStatus"));
+    }
+
+    @Test
+    void recordMatchBlockingAlgorithmRestrictedToExactAndNormalized() throws Exception {
+        BizModel model = new BizModel();
+        model.putDataSet("left", JSONArray.of(JSONObject.of("id", "L1", "name", "a")));
+        model.putDataSet("right", JSONArray.of(JSONObject.of("id", "R1", "name", "a")));
+        JSONObject params = new JSONObject();
+        params.put("leftData", JSONObject.of("__type__", "variable", "value", "left"));
+        params.put("rightData", JSONObject.of("__type__", "variable", "value", "right"));
+        params.put("matchFields", JSONArray.of(JSONObject.of("leftField", "name", "rightField", "name")));
+        params.put("blockingFields", JSONArray.of(JSONObject.of(
+            "leftField", "name", "rightField", "name", "algorithm", "levenshtein")));
+
+        ResponseData rd = new RecordMatchOperation(ddeMessageSource())
+            .runOpt(model, node("recordMatch", params), context());
+        assertNotEquals(0, rd.getCode(), "阻断算法只支持 exact/normalized");
+    }
+
+    @Test
+    void recordMatchDedupeModeRequiresSameDataset() throws Exception {
+        BizModel model = new BizModel();
+        model.putDataSet("left", JSONArray.of(JSONObject.of("id", 1)));
+        model.putDataSet("right", JSONArray.of(JSONObject.of("id", 2)));
+        JSONObject params = new JSONObject();
+        params.put("leftData", JSONObject.of("__type__", "variable", "value", "left"));
+        params.put("rightData", JSONObject.of("__type__", "variable", "value", "right"));
+        params.put("matchFields", JSONArray.of(JSONObject.of("leftField", "id", "rightField", "id")));
+        params.put("dedupeMode", true);
+
+        ResponseData rd = new RecordMatchOperation(ddeMessageSource())
+            .runOpt(model, node("recordMatch", params), context());
+        assertNotEquals(0, rd.getCode(), "dedupeMode=true 时 leftData 必须与 rightData 同一");
+    }
+
+    @Test
+    void recordMatchRejectsUnboundedCartesianCandidateSet() {
+        BizModel model = new BizModel();
+        model.putDataSet("left", JSONArray.of(
+            JSONObject.of("id", "L1", "name", "same"),
+            JSONObject.of("id", "L2", "name", "same")));
+        model.putDataSet("right", JSONArray.of(
+            JSONObject.of("id", "R1", "name", "same"),
+            JSONObject.of("id", "R2", "name", "same")));
+        JSONObject params = new JSONObject();
+        params.put("leftData", JSONObject.of("__type__", "variable", "value", "left"));
+        params.put("rightData", JSONObject.of("__type__", "variable", "value", "right"));
+        params.put("matchFields", JSONArray.of(JSONObject.of(
+            "leftField", "name", "rightField", "name", "algorithm", "exact")));
+        params.put("maxCandidatePairs", 3);
+
+        assertThrows(RuntimeException.class,
+            () -> new RecordMatchOperation(ddeMessageSource()).runOpt(model, node("recordMatch", params), context()));
+    }
+
+    @Test
+    void recordMatchReturnsStableKeysWithoutSourceRecordsByDefault() throws Exception {
+        BizModel model = new BizModel();
+        model.putDataSet("left", JSONArray.of(JSONObject.of("id", "L1", "name", "张三")));
+        model.putDataSet("right", JSONArray.of(JSONObject.of("id", "R1", "name", "张三")));
+        JSONObject params = new JSONObject();
+        params.put("leftData", JSONObject.of("__type__", "variable", "value", "left"));
+        params.put("rightData", JSONObject.of("__type__", "variable", "value", "right"));
+        params.put("matchFields", JSONArray.of(JSONObject.of(
+            "leftField", "name", "rightField", "name", "algorithm", "exact")));
+
+        new RecordMatchOperation(ddeMessageSource()).runOpt(model, node("recordMatch", params), context());
+
+        JSONObject result = (JSONObject) model.getDataSet("recordMatch-node");
+        JSONObject pair = result.getJSONArray("matched").getJSONObject(0);
+        assertEquals("L1", pair.getString("leftKey"));
+        assertEquals("R1", pair.getString("rightKey"));
+        assertTrue(pair.getBooleanValue("keyStable"));
+        assertFalse(pair.containsKey("left"));
+        assertFalse(pair.containsKey("right"));
     }
 
     @Test
@@ -210,5 +366,12 @@ class DdeOperatorSafetyContractTest {
         node.put("exceptionAsError", true);
         node.put("callParams", callParams);
         return new OptNode(node);
+    }
+
+    private static MessageSource ddeMessageSource() {
+        ResourceBundleMessageSource source = new ResourceBundleMessageSource();
+        source.setBasename("i18n/dde");
+        source.setDefaultEncoding("UTF-8");
+        return source;
     }
 }

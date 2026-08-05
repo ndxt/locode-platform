@@ -16,8 +16,9 @@
     "format:check": "prettier --check .",
     "lint:plugin-context-boundaries": "node scripts/check-plugin-context-boundaries.mjs",
     "test:plugin-context-boundaries": "node --test scripts/check-plugin-context-boundaries.test.mjs",
+    "check:react-singleton": "node scripts/check-react-singleton.mjs",
     "build": "pnpm -r run build",
-    "type-check": "pnpm -r run type-check && pnpm lint:plugin-context-boundaries",
+    "type-check": "pnpm check:react-singleton && pnpm -r run type-check && pnpm lint:plugin-context-boundaries",
     "web:dev": "pnpm --filter @local/claude-code-agent-web-api --filter @shenbi/locode-shell --parallel dev",
     "preview:web": "node scripts/preview-web.mjs",
     "publish:cloud": "node scripts/publish-cloud.mjs",
@@ -52,6 +53,8 @@
     "lint-staged": "^15.2.2",
     "plop": "^4.0.4",
     "prettier": "^3.3.3",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
     "typescript": "^5.9.3"
   },
   "lint-staged": {

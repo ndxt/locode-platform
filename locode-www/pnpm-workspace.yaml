@@ -11,3 +11,7 @@ allowBuilds:
   core-js-pure: false
   esbuild: false
   vue-demi: false
+
+overrides:
+  react: 19.2.7
+  react-dom: 19.2.7

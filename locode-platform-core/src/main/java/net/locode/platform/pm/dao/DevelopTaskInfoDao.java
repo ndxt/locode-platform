@@ -4,8 +4,8 @@ import com.alibaba.fastjson2.JSONArray;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.NumberBaseOpt;
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.database.utils.QueryAndNamedParams;
-import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.pm.po.DevelopTaskInfo;
 import org.springframework.stereotype.Repository;
 
@@ -61,7 +61,7 @@ public class DevelopTaskInfoDao extends BaseDaoImpl<DevelopTaskInfo, String> {
     }
 
     public List<DevelopTaskInfo> listIssueCandidates(Map<String, Object> filter) {
-        QueryAndNamedParams query = QueryUtils.translateQuery(ISSUE_CANDIDATE_SQL, filter);
+        QueryAndNamedParams query = ParamsDrivenSQL.translateQuery(ISSUE_CANDIDATE_SQL, filter);
         JSONArray rows = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
             query.getQuery(), query.getParams(), null);
         return rows == null ? new ArrayList<>() : rows.toJavaList(DevelopTaskInfo.class);

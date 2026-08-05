@@ -19,4 +19,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `nodes` - Layout 子组件（Header, Content, Footer, Sider）
-

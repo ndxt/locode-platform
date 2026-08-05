@@ -14,6 +14,7 @@ import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.orm.OrmUtils;
 import com.centit.support.database.utils.*;
 import com.centit.support.security.Md5Encoder;
+import net.locode.platform.dde.utils.MetaRelationPathUtil;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
@@ -26,7 +27,6 @@ import net.locode.platform.resource.service.MetaObjectService;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import net.locode.platform.resource.utils.DataCheckResult;
 import net.locode.platform.resource.utils.SqlDictionaryMapSupplier;
-import net.locode.platform.dde.utils.MetaRelationPathUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
@@ -1185,7 +1185,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         DataService sourceInfo = metaDataCache.getDataService(tableInfo.getServiceId());
         String orderBy = GeneralJsonObjectDao.fetchSelfOrderSql(namedSql, params);
         final String querySql = StringUtils.isBlank(orderBy) ? namedSql
-            : QueryUtils.removeOrderBy(namedSql) + " order by "
+            : SqlStatementAnalyzer.removeOrderBy(namedSql) + " order by "
             + QueryUtils.cleanSqlStatement(orderBy);
         try {
             JSONArray objs;
@@ -1203,7 +1203,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
 
     @Override
     public JSONArray paramDriverPageQueryObjects(String tableId, String paramDriverSql, Map<String, Object> params, PageDesc pageDesc) {
-        QueryAndNamedParams qap = QueryUtils.translateQuery(paramDriverSql, params);
+        QueryAndNamedParams qap = ParamsDrivenSQL.translateQuery(paramDriverSql, params);
         return pageQueryObjects(tableId, qap.getQuery(), qap.getParams(), pageDesc);
     }
 
@@ -1360,7 +1360,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         DataService sourceInfo = metaDataCache.getDataService(resourceId);
         try {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
-            String sGetCountSql =  QueryUtils.buildGetCountSQL(namedSql);
+            String sGetCountSql =  SqlStatementAnalyzer.buildGetCountSQL(namedSql);
             Object obj = DatabaseAccess.getScalarObjectQuery(conn,
                 sGetCountSql, params);
             pageDesc.setTotalRows(NumberBaseOpt.castObjectToInteger(obj));

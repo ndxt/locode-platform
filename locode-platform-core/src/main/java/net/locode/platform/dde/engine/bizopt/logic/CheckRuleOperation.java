@@ -10,13 +10,8 @@ import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
-import net.locode.platform.dde.utils.BizModelJSONTransform;
-import net.locode.platform.dde.utils.BizOptUtil;
-import net.locode.platform.dde.utils.DataSetOptUtil;
-import net.locode.platform.dde.utils.OptNodeParamUtil;
-import net.locode.platform.dde.utils.SensitiveDataRedactor;
+import net.locode.platform.dde.utils.*;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.resource.po.DataCheckRule;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.service.DataCheckRuleManager;
@@ -112,15 +107,13 @@ public class CheckRuleOperation implements BizOperation {
         Set<String> ruleIds = new HashSet<>(CollectionsOpt.mapCollectionToSet(checkRules,
                 (a) -> a instanceof JSONObject rule ? rule.getString("ruleId") : null));
         ruleIds.removeIf(StringUtils::isBlank);
-        //这样只需要查询一次
-        List<DataCheckRule> dataCheckRuleList = ruleIds.isEmpty()
-            ? List.of() : dataCheckRuleManager.listRulesByIds(ruleIds);
-        Map<String,DataCheckRule> dataCheckRuleMap = new HashMap<>();
+        // 租户边界在 SQL 层限定：普通租户读取本租户 + system 公共规则，system 只读 system。
         String currentTopUnit = dataOptContext.fetchTopUnit();
+        List<DataCheckRule> dataCheckRuleList = ruleIds.isEmpty()
+            ? List.of() : dataCheckRuleManager.listRulesByIdsForExecution(ruleIds, currentTopUnit);
+        Map<String,DataCheckRule> dataCheckRuleMap = new HashMap<>();
         for (DataCheckRule dataCheckRule : dataCheckRuleList) {
-            if (isRuleVisibleToTenant(dataCheckRule, currentTopUnit)) {
-                dataCheckRuleMap.put(dataCheckRule.getRuleId(),dataCheckRule);
-            }
+            dataCheckRuleMap.put(dataCheckRule.getRuleId(), dataCheckRule);
         }
         List<CheckSpec> specs = buildSpecs(checkRules, dataCheckRuleMap);
         LeftRightPair<String, Object> targetData = OptNodeParamUtil.getLeftValue(bizOptNode, varTrans, "targetData");
@@ -132,30 +125,28 @@ public class CheckRuleOperation implements BizOperation {
             dataOptContext.rejectInPlaceMaxBytes("check");
         }
 
+        // 单遍执行规则：每条规则用独立的 DataCheckResult 判定，既产出错误明细，又记录每行
+        // 标注信息（passed/msg）。规则公式只求值一次，避免对同一规则集多次遍历；独立判定
+        // 也修正了累计布尔（一旦为 false 不复位）导致通过规则被误记为失败、错误消息指向
+        // 其它规则的缺陷。
         int[] errorCount = {0};
         long[] candidateCount = {0};
+        JSONArray errorDataList = new JSONArray();
+        final boolean needAnnotation = appendResult || appendMsg;
+        List<Boolean> rowPassedByIdx = needAnnotation ? new ArrayList<>() : null;
+        List<String> rowMsgByIdx = needAnnotation ? new ArrayList<>() : null;
         forEachRow(target, (row, rowIndex) -> {
             dataOptContext.checkExecutionAllowed();
-            DataCheckResult result = DataCheckResult.create();
+            boolean rowPassed = true;
+            StringBuilder rowMsg = null;
             for (CheckSpec spec : specs) {
                 candidateCount[0]++;
                 dataOptContext.checkCandidateCount(candidateCount[0]);
-                checkRule(row, spec, result, appendMsg);
-            }
-            if (!result.getResult()) {
-                errorCount[0]++;
-            }
-        });
-        dataOptContext.checkOutputRows(errorCount[0]);
-
-        // 第二遍只生成局部错误结果，绝不先改目标数据。
-        JSONArray errorDataList = new JSONArray();
-        forEachRow(target, (row, rowIndex) -> {
-            dataOptContext.checkExecutionAllowed();
-            DataCheckResult result = DataCheckResult.create();
-            for (CheckSpec spec : specs) {
-                checkRule(row, spec, result, appendMsg);
-                if (!result.getResult()) {
+                DataCheckResult specResult = DataCheckResult.create();
+                checkRule(row, spec, specResult, appendMsg);
+                if (!specResult.getResult()) {
+                    rowPassed = false;
+                    String msg = safeErrorMessage(specResult.getLastError(), row, spec);
                     JSONObject errorData = new JSONObject();
                     // Do not place the full source row (or the checked value) in a result
                     // detail; a source dataset may contain passwords or other sensitive data.
@@ -163,26 +154,43 @@ public class CheckRuleOperation implements BizOperation {
                     errorData.put("ruleId", spec.ruleId());
                     errorData.put("ruleName", spec.rule().getRuleName());
                     errorData.put("checkField", spec.checkField());
-                    errorData.put("errorMsg", safeErrorMessage(result.getLastError(), row, spec));
+                    errorData.put("errorMsg", msg);
                     errorDataList.add(errorData);
+                    if (appendMsg) {
+                        if (rowMsg == null) {
+                            rowMsg = new StringBuilder();
+                        } else {
+                            rowMsg.append("; ");
+                        }
+                        rowMsg.append(msg);
+                    }
                 }
             }
+            if (needAnnotation) {
+                while (rowPassedByIdx.size() <= rowIndex) {
+                    rowPassedByIdx.add(Boolean.TRUE);
+                    rowMsgByIdx.add(null);
+                }
+                rowPassedByIdx.set(rowIndex, rowPassed);
+                rowMsgByIdx.set(rowIndex, rowMsg == null ? null : rowMsg.toString());
+            }
+            if (!rowPassed) {
+                errorCount[0]++;
+            }
         });
+        dataOptContext.checkOutputRows(errorCount[0]);
         dataOptContext.checkOutputForPublication(errorDataList, errorDataList.size());
 
-        // 只有所有规则已通过且输出限额通过后，才应用原地标注。
-        if (appendResult || appendMsg) {
+        // 输出限额通过后才原地标注，避免限额失败时留下半标注；标注遍历只写字段，不重新求值规则。
+        if (needAnnotation) {
             forEachRow(target, (row, rowIndex) -> {
-                dataOptContext.checkExecutionAllowed();
-                DataCheckResult result = DataCheckResult.create();
-                for (CheckSpec spec : specs) {
-                    checkRule(row, spec, result, appendMsg);
-                }
                 if (appendResult) {
-                    row.put(resultFieldName, result.getResult());
+                    row.put(resultFieldName, rowIndex < rowPassedByIdx.size()
+                        ? rowPassedByIdx.get(rowIndex) : Boolean.TRUE);
                 }
                 if (appendMsg) {
-                    row.put(msgFieldName, safeErrorMessage(result.getErrorMessage(), row, specs));
+                    String msg = rowIndex < rowMsgByIdx.size() ? rowMsgByIdx.get(rowIndex) : null;
+                    row.put(msgFieldName, msg == null ? "" : msg);
                 }
             });
         }
@@ -242,17 +250,6 @@ public class CheckRuleOperation implements BizOperation {
             specs.add(new CheckSpec(ruleId, checkField, rule, params));
         }
         return specs;
-    }
-
-    private static boolean isRuleVisibleToTenant(DataCheckRule rule, String topUnit) {
-        if (rule == null || StringUtils.isBlank(topUnit) || StringUtils.isBlank(rule.getTopUnit())) {
-            return false;
-        }
-        if (ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(topUnit)) {
-            return ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(rule.getTopUnit());
-        }
-        return topUnit.equals(rule.getTopUnit())
-            || ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(rule.getTopUnit());
     }
 
     private static void validateRuleFormula(String formula) {

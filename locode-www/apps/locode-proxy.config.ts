@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-type LocodeApiPreset = 'local' | 'yang' | 'company-ip' | 'company-cloud';
+type LocodeApiPreset = 'local' | 'localhost' | 'yang' | 'company-ip' | 'company-cloud';
 type LocodeApiRewritePrefix = '/apis' | '/api';
 
 interface LocodeApiPresetConfig {
@@ -31,6 +31,10 @@ const DEFAULT_PRESET: LocodeApiPreset = 'local';
 const LOCODE_API_PRESETS: Record<LocodeApiPreset, LocodeApiPresetConfig> = {
   local: {
     target: 'http://192.168.137.10:8080',
+    rewritePrefix: '/apis',
+  },
+  localhost: {
+    target: 'http://localhost:8080',
     rewritePrefix: '/apis',
   },
   yang: {

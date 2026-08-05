@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { NODE_CONTRACTS, DRAGGABLE_NODE_KINDS, getNodeContract, getContractInputs, getContractOutputs } from './types';
+import {
+  NODE_CONTRACTS,
+  DRAGGABLE_NODE_KINDS,
+  getNodeContract,
+  getContractInputs,
+  getContractOutputs,
+} from './types';
 import type { GatewayNodeKind } from './types';
 
 describe('NODE_CONTRACTS', () => {
@@ -15,6 +21,9 @@ describe('NODE_CONTRACTS', () => {
       'loop-end',
       'loop-break',
       'loop-continue',
+      'sql-analyze',
+      'schema-inspect',
+      'record-match',
     ];
     for (const kind of kinds) {
       expect(NODE_CONTRACTS[kind]).toBeDefined();
@@ -103,6 +112,9 @@ describe('DRAGGABLE_NODE_KINDS', () => {
     expect(DRAGGABLE_NODE_KINDS).toContain('loop-end');
     expect(DRAGGABLE_NODE_KINDS).toContain('loop-break');
     expect(DRAGGABLE_NODE_KINDS).toContain('loop-continue');
+    expect(DRAGGABLE_NODE_KINDS).toContain('sql-analyze');
+    expect(DRAGGABLE_NODE_KINDS).toContain('schema-inspect');
+    expect(DRAGGABLE_NODE_KINDS).toContain('record-match');
   });
 });
 

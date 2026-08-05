@@ -1,0 +1,7 @@
+{
+  "input": "schemaInspect 探查 databaseId=demo-mysql 的 TABLE 结构（Demo 无 defineData 输入，输入即源库本身）",
+  "mapOutputSample": [
+    {"asset_id": "asset_example", "schema_name": null, "table_name": "asset_example", "table_type": "TABLE"}
+  ],
+  "note": "actual tables depend on the test database; expect Demo tables (asset_example/project_*/source_*/match_candidate) to appear"
+}

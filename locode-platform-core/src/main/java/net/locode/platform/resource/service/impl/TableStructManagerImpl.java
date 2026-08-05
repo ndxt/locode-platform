@@ -161,7 +161,7 @@ public class TableStructManagerImpl implements TableStructManager {
     public TableStruct updateViewSql(TableStruct tableStruct) {
         String viewSql = tableStruct.extraViewSql();
         List<MetaColumn> oldColumns = tableStruct.toTableInfo(DBType.MySql).getColumns();
-        Pair<List<Pair<String, String>>, Map<String, String>> viewQueryStruct = QueryUtils.extraFieldAndTable(viewSql);
+        Pair<List<Pair<String, String>>, Map<String, String>> viewQueryStruct = SqlStatementAnalyzer.extraFieldAndTable(viewSql);
 
         //检查是否正确解析了 sql语句，如果没有直接返回
         if(viewQueryStruct == null || viewQueryStruct.getLeft()==null || viewQueryStruct.getRight()==null)

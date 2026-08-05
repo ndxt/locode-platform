@@ -33,7 +33,7 @@ public class DataSchemaServiceImpl implements DataSchemaService {
 
     @Override
     public Set<String> generateSqlParams(String sql) {
-        return QueryUtils.getSqlTemplateParameters(sql);
+        return ParamsDrivenSQL.getSqlTemplateParameters(sql);
     }
 
     @Override
@@ -57,15 +57,15 @@ public class DataSchemaServiceImpl implements DataSchemaService {
     @MetadataJdbcTransaction
     public List<ColumnSchema> generateSqlFields(String databaseCode, String sql, Map<String, Object> params) {
         if(StringUtils.isBlank(databaseCode)){
-            return buildColumnSchemas(QueryUtils.getSqlFiledNames(sql));
+            return buildColumnSchemas(SqlStatementAnalyzer.getSqlFiledNames(sql));
         }
         DataService databaseInfo = metaDataCache.getDataService(databaseCode);
         if(databaseInfo == null){
-            return buildColumnSchemas(QueryUtils.getSqlFiledNames(sql));
+            return buildColumnSchemas(SqlStatementAnalyzer.getSqlFiledNames(sql));
         }
         List<ColumnSchema> columns = new ArrayList<>();
 
-        QueryAndParams qap = QueryAndParams.createFromQueryAndNamedParams(QueryUtils.translateQuery(sql, params));
+        QueryAndParams qap = QueryAndParams.createFromQueryAndNamedParams(ParamsDrivenSQL.translateQuery(sql, params));
         String limitSql = QueryUtils.buildLimitQuerySQL(qap.getQuery(), 0, 2, false,
             DBType.mapDBType(databaseInfo.getDatabaseUrl()));
         try {
@@ -88,7 +88,7 @@ public class DataSchemaServiceImpl implements DataSchemaService {
             }
         } catch (SQLException e) {
             logger.error("执行查询出错，SQL：{},Param:{}", limitSql, qap.getParams());
-            return buildColumnSchemas(QueryUtils.getSqlFiledNames(sql));
+            return buildColumnSchemas(SqlStatementAnalyzer.getSqlFiledNames(sql));
         }
         return columns;
     }

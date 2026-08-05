@@ -59,7 +59,10 @@
       "logLevel": "debug",
       "callParams": {
         "cycleType": "forEach",
-        "source": "querysKXEryP7"
+        "loopObject": {
+          "__type__": "template",
+          "value": "=querysKXEryP7"
+        }
       },
       "position": {
         "x": 200,
@@ -229,7 +232,7 @@
       "sourceNodeId": "cyclek6ydfExk",
       "targetNodeId": "httpf6RIY9BZ",
       "stepOrder": "1",
-      "edgeType": "P",
+      "edgeType": "T",
       "expression": "",
       "description": "将当前循环项传递给HTTP调用",
       "layout": {

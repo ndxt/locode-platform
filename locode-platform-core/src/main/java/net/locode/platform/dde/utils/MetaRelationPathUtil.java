@@ -6,14 +6,7 @@ import net.locode.platform.resource.service.MetaDataCache;
 import org.apache.commons.lang3.StringUtils;
 
 import java.lang.reflect.Array;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 /**
  * Validation and small shape helpers for the optional query/update relation-path mode.
@@ -169,7 +162,6 @@ public final class MetaRelationPathUtil {
      * Scalar fields are copied as-is; nested maps/lists are copied so the legacy service can
      * safely write generated keys back without mutating an unselected branch.
      */
-    @SuppressWarnings("unchecked")
     public static Map<String, Object> copyForUpdate(MetaDataCache cache, MetaTable table,
                                                     Map<String, Object> source,
                                                     Collection<String> paths) {

@@ -8,8 +8,8 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.database.utils.PageDesc;
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.database.utils.QueryAndNamedParams;
-import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.workflow.po.RoleRelegate;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
@@ -56,7 +56,7 @@ public class RoleRelegateDao extends BaseDaoImpl<RoleRelegate, String> {
             " [:moduleId | and a.MODULE_ID= :moduleId ] " +
             " ORDER BY a.GRANTEE, a.RELEGATE_TIME, a.EXPIRE_TIME, a.LAST_UPDATE_TIME DESC ";
 
-        QueryAndNamedParams qap = QueryUtils.translateQuery( querySql, filterMap);
+        QueryAndNamedParams qap = ParamsDrivenSQL.translateQuery( querySql, filterMap);
         qap.addParam("today", DatetimeOpt.currentUtilDate());
         return DatabaseOptUtils.listObjectsByNamedSqlAsJson(this, qap.getQuery(),
             qap.getParams(), pageDesc);

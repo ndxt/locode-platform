@@ -225,6 +225,13 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- MySQL 驱动：DDE 算子真实数据库集成测试与性能门禁使用（专用 test 库） -->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <dependency>
             <groupId>org.eclipse.jgit</groupId>
             <artifactId>org.eclipse.jgit</artifactId>

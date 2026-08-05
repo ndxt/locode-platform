@@ -38,4 +38,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `nodes` - 应用内容
-

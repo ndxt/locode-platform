@@ -38,7 +38,7 @@ public class StatisticOperation implements BizOperation {
      *    }
      * ]
      * profile : true 或配置对象，显式启用字段质量剖析时可省略 calcFields；配置对象可含 fields、
-     * maxRows、sampleSize、maxDistinct、quantiles。输出仍是普通数据集，每字段包含
+     * maxRows、maxFields、sampleSize、maxDistinct、quantiles。输出仍是普通数据集，每字段包含
      * count/nullCount/blankCount/distinctCount/min/max/mean/quantiles/length/valueSample 等
      * 有界统计，并记录 algorithmVersion；超过采样、distinct 或输入行上限时不扩张内存。
      *}
@@ -67,6 +67,9 @@ public class StatisticOperation implements BizOperation {
 
         Object data = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if(data!=null) {
+            int inputCount = DataSetOptUtil.fetchDataSize(data);
+            dataOptContext.recordCurrentInputCount(inputCount);
+            dataOptContext.checkInputRows(inputCount);
             Object destDs = isProfileEnabled(profile)
                 ? profileDataset(data, profile, dataOptContext)
                 : statDataset(data, groupBy, calcFields);
@@ -91,6 +94,7 @@ public class StatisticOperation implements BizOperation {
         int maxRows = boundedInt(options.get("maxRows"), 100_000, 1, 1_000_000);
         int sampleSize = boundedInt(options.get("sampleSize"), 20, 0, 1000);
         int maxDistinct = boundedInt(options.get("maxDistinct"), 10_000, 1, 1_000_000);
+        int maxFields = boundedInt(options.get("maxFields"), 100, 1, 1000);
         List<Double> quantiles = quantiles(options.get("quantiles"));
         Set<String> fieldSet = new LinkedHashSet<>();
         List<String> configuredFields = stringList(options.get("fields"));
@@ -98,6 +102,17 @@ public class StatisticOperation implements BizOperation {
             fieldSet.addAll(configuredFields);
         } else {
             for (Map<String, Object> row : rows) fieldSet.addAll(row.keySet());
+        }
+        boolean fieldsTruncated = false;
+        if (fieldSet.size() > maxFields) {
+            fieldsTruncated = true;
+            Set<String> bounded = new LinkedHashSet<>();
+            int kept = 0;
+            for (String f : fieldSet) {
+                if (kept++ >= maxFields) break;
+                bounded.add(f);
+            }
+            fieldSet = bounded;
         }
         List<Map<String, Object>> result = new ArrayList<>(fieldSet.size());
         int inspected = Math.min(rows.size(), maxRows);
@@ -161,7 +176,7 @@ public class StatisticOperation implements BizOperation {
             summary.put("valueSample", sample);
             result.add(summary);
         }
-        context.recordCurrentTruncated(rows.size() > maxRows);
+        context.recordCurrentTruncated(rows.size() > maxRows || fieldsTruncated);
         context.checkOutputForPublication(result, result.size());
         return result;
     }

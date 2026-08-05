@@ -59,14 +59,14 @@
     "promptDescriptors": "document/ai-prompt/template/optNodeList.json"
   },
   "counts": {
-    "backendConcrete": 82,
+    "backendConcrete": 85,
     "controlTypes": 7,
-    "backendRuntime": 89,
-    "gatewayContractFiles": 90,
-    "gatewayContractRecords": 90,
-    "gatewayUniqueTypes": 89,
-    "fixtures": 89,
-    "promptDescriptors": 89
+    "backendRuntime": 92,
+    "gatewayContractFiles": 93,
+    "gatewayContractRecords": 93,
+    "gatewayUniqueTypes": 92,
+    "fixtures": 92,
+    "promptDescriptors": 92
   },
   "drift": {
     "backendMissingPrompt": [],
@@ -1330,6 +1330,29 @@
       "prompt": { "present": true, "returnData": true }
     },
     {
+      "type": "recordMatch",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "logic",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "recordMatchContract",
+          "type": "recordMatch",
+          "nodeType": "record-match",
+          "componentType": "Gateway.RecordMatch",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/record-match.ts"
+        }
+      ],
+      "fixture": {
+        "type": "recordMatch",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/recordMatch.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
       "type": "redisRead",
       "role": "concrete",
       "backend": {
@@ -1420,6 +1443,29 @@
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/results.json"
       },
       "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "schemaInspect",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "data",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/ADataOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "schemaInspectContract",
+          "type": "schemaInspect",
+          "nodeType": "schema-inspect",
+          "componentType": "Gateway.SchemaInspect",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/schema-inspect.ts"
+        }
+      ],
+      "fixture": {
+        "type": "schemaInspect",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/schemaInspect.json"
+      },
+      "prompt": { "present": true, "returnData": true }
     },
     {
       "type": "script",
@@ -1556,6 +1602,29 @@
       "fixture": {
         "type": "sortAsTree",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sortAsTree.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "sqlAnalyze",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "data",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/ADataOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "sqlAnalyzeContract",
+          "type": "sqlAnalyze",
+          "nodeType": "sql-analyze",
+          "componentType": "Gateway.SqlAnalyze",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/sql-analyze.ts"
+        }
+      ],
+      "fixture": {
+        "type": "sqlAnalyze",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sqlAnalyze.json"
       },
       "prompt": { "present": true, "returnData": true }
     },

@@ -1,0 +1,13 @@
+{
+  "bizData": [
+    {"order_id": "O1", "amount": 100, "status": "active"},
+    {"order_id": "O2", "amount": -50, "status": "active"},
+    {"order_id": "O3", "amount": 200, "status": "closed"}
+  ],
+  "rules": [
+    {"checkField": "amount", "ruleFormula": "checkValue >= 0", "faultMessage": "金额必须非负"},
+    {"checkField": "status", "ruleFormula": "checkValue == 'active'", "faultMessage": "状态必须为active"}
+  ],
+  "expectedIssues": 2,
+  "note": "O2 违反金额非负、O3 违反状态有效 → check 输出 2 条失败明细 → 写入 project_issue 2 行"
+}

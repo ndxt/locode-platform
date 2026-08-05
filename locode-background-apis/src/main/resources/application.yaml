@@ -73,7 +73,7 @@ framework:
     psw-validity-period: 180
   jdbc:
     driver: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://192.168.134.250:30308/locodetest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://192.168.134.250:30308/locodetest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
     username: locode2
     password: aescbc:k556Ug617iPVULItZldkOQ==
     maximum-pool-size: 20

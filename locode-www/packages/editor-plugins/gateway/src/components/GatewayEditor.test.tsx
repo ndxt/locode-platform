@@ -1,5 +1,4 @@
 import React from 'react';
-import '@testing-library/jest-dom/vitest';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GatewayHostAdapter } from '../gateway-host-adapter';

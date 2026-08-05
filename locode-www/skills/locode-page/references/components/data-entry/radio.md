@@ -19,4 +19,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `text` - 单选框文本
-

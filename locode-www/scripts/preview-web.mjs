@@ -8,10 +8,12 @@ import {
 import { canBindPort, findAvailablePort, resolvePort } from './preview-web-port-utils.mjs';
 
 const TARGET_PRESETS = {
+  0: 'localhost',
   1: 'local',
   2: 'yang',
   3: 'company-ip',
   4: 'company-cloud',
+  localhost: 'localhost',
   local: 'local',
   yang: 'yang',
   'company-ip': 'company-ip',
@@ -19,6 +21,7 @@ const TARGET_PRESETS = {
 };
 
 const TARGET_LABELS = {
+  localhost: 'http://localhost:8080',
   local: 'http://192.168.137.10:8080',
   yang: 'http://192.168.133.23:8080',
   'company-ip': 'http://192.168.134.250:30659',
@@ -61,24 +64,30 @@ function resolvePnpmInvocation(args) {
 }
 
 function printHelp() {
-  console.log(`Usage: pnpm preview:web [-t target]
+  console.log(`Usage: pnpm preview:web [-t target] [-p port]
 
 Targets:
+  0, localhost      ${TARGET_LABELS.localhost}
   1, local          ${TARGET_LABELS.local}
   2, yang           ${TARGET_LABELS.yang}
   3, company-ip     ${TARGET_LABELS['company-ip']}
   4, company-cloud  ${TARGET_LABELS['company-cloud']}
+
+Options:
+  -p, --port <port>  Localhost backend port override (default 8080);
+                     only valid with the localhost target.
 `);
 }
 
 function parseArgs(argv) {
   const passThroughArgs = [];
   let target;
+  let port;
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '-h' || arg === '--help') {
-      return { help: true, passThroughArgs, target };
+      return { help: true, passThroughArgs, target, port };
     }
     if (arg === '-t' || arg === '--target') {
       target = argv[index + 1];
@@ -93,10 +102,23 @@ function parseArgs(argv) {
       target = arg.slice('--target='.length);
       continue;
     }
+    if (arg === '-p' || arg === '--port') {
+      port = argv[index + 1];
+      index += 1;
+      continue;
+    }
+    if (arg.startsWith('-p=')) {
+      port = arg.slice('-p='.length);
+      continue;
+    }
+    if (arg.startsWith('--port=')) {
+      port = arg.slice('--port='.length);
+      continue;
+    }
     passThroughArgs.push(arg);
   }
 
-  return { help: false, passThroughArgs, target };
+  return { help: false, passThroughArgs, target, port };
 }
 
 const options = parseArgs(process.argv.slice(2));
@@ -115,8 +137,28 @@ if (normalizedTarget && !preset) {
   process.exit(1);
 }
 
+const normalizedPort = options.port?.trim();
+let localhostTarget;
+
+if (normalizedPort) {
+  if (preset !== 'localhost') {
+    console.error('The -p/--port option is only valid with the localhost target (-t 0).');
+    printHelp();
+    process.exit(1);
+  }
+  const port = Number(normalizedPort);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    console.error(`Invalid port "${normalizedPort}"; expected an integer between 1 and 65535.`);
+    printHelp();
+    process.exit(1);
+  }
+  localhostTarget = `http://localhost:${port}`;
+}
+
 if (preset) {
-  console.log(`[preview:web] LOCODE_API_PRESET=${preset} (${TARGET_LABELS[preset]})`);
+  console.log(
+    `[preview:web] LOCODE_API_PRESET=${preset} (${localhostTarget ?? TARGET_LABELS[preset]})`,
+  );
 }
 
 const webApiPort = resolvePort(process.env.WEB_API_PORT ?? process.env.PORT, 3100);
@@ -168,6 +210,7 @@ try {
       APPLICATIONS_PORT: String(applicationsPort),
       PREVIEW_PORT: String(previewPort),
       ...(preset ? { LOCODE_API_PRESET: preset } : {}),
+      ...(localhostTarget ? { LOCODE_API_TARGET: localhostTarget } : {}),
     },
     stdio: 'inherit',
   });

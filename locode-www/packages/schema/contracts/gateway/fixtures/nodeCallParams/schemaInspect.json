@@ -1,0 +1,16 @@
+{
+  "schemaInspect": "探查数据源的表/视图、列、主键、外键、索引结构；只读，不依赖元数据表",
+  "callParams": {
+    "databaseId": "数据库资源ID",
+    "catalog": "catalog 名过滤（MySQL 中 catalog=database）；省略探查所有 catalog，MySQL 跨库时用此项限定单库",
+    "schema": "schema 名过滤；省略时探查当前连接可访问的全部 schema（系统库默认排除）",
+    "objectName": "对象名过滤，支持 % 通配，默认 %",
+    "objectTypes": "对象类型，逗号分隔，如 TABLE,VIEW；默认 TABLE",
+    "maxObjects": "最大对象数，默认 200，上限 2000；超过截断并标记 truncated=true",
+    "maxDetailsPerObject": "单个对象每种明细(列/索引/外键)的采集上限，默认 500，上限 5000；超过截断并在对象 truncatedDetails 标记对应类型",
+    "includeColumns": "true|false, 是否输出列、主键",
+    "includeIndexes": "true|false, 是否输出索引",
+    "includeForeignKeys": "true|false, 是否输出外键",
+    "includeSystemSchema": "true|false, 是否包含 information_schema/mysql/pg_catalog 等系统 schema"
+  }
+}

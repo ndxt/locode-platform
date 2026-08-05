@@ -43,6 +43,18 @@
     "returnData": false,
     "describe": "功能说明 执行sql组件一次只能执行参数驱动sql语句，语句可以是 update、insert、delete 或者存储过程（函数）调用"
   },
+  "sqlAnalyze": {
+    "returnData": true,
+    "describe": "功能说明 对 SQL 文本做纯计算的语义/引用分析，支持参数驱动 SQL 增强语法（{table:alias} 外置过滤占位符、[...] 内置条件块），输出语句类型、源表/目标表、列、条件字段、聚合、命名参数、增强语法元素、方言/默认 schema 标注和全展开后的 SQL；不执行 SQL、不连库"
+  },
+  "schemaInspect": {
+    "returnData": true,
+    "describe": "功能说明 探查数据源的表/视图、列、主键、外键、索引结构；只读，通过 JDBC DatabaseMetaData 跨库获取，不依赖元数据表，不开启写；支持 catalog/schema/对象名/类型过滤、maxObjects 对象数上限、maxDetailsPerObject 单对象明细(列/索引/外键)上限和系统 schema 排除；输出含 summary（dialect/对象数/不可访问对象明细/明细截断对象数/耗时）与每对象 truncatedDetails，单个对象无权限或异常时记入 summary.inaccessibleObjects 并继续处理其它对象，不整体失败"
+  },
+  "recordMatch": {
+    "returnData": true,
+    "describe": "功能说明 可解释的相似记录候选匹配；按 matchFields（字段+算法 exact/normalized/levenshtein/jaroWinkler/contains +权重）计算加权总分，输出稳定键、命中候选（含字段分、candidateStatus）、统计（含 candidateExamined/rejectedPairs/elapsedMillis/blockingUsed）与截断标记；可用 blockingFields 先按阻断键过滤右集，maxCandidatePairs 对精比较候选对数设硬上限；默认不回传原始记录，需显式 includeSourceRecords；纯计算，不写表、不生成黄金记录"
+  },
   "sqlWrite": {
     "returnData": false,
     "describe": "功能描述 将指定的数据写入关系型数据库；保留 saveAsWhole 和逐行结果，支持显式 batchSize、transactionMode、errorPolicy 的 JDBC 批写增强"

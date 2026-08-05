@@ -17,4 +17,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `nodes` - Footer 内容
-

@@ -122,7 +122,7 @@ public class MetaDataController extends BaseController {
             case "3" -> {
                 Map<String, Object> searchColumn = collectRequestParameters(request);
                 try (Connection conn = AbstractDBConnectPools.getDbcpConnect(dataService)) {
-                    QueryAndNamedParams qAp = QueryUtils.translateQuery(col.getReferenceData(), searchColumn);
+                    QueryAndNamedParams qAp = ParamsDrivenSQL.translateQuery(col.getReferenceData(), searchColumn);
                     List<Object[]> objects = DatabaseAccess.findObjectsBySql(
                         conn, qAp.getQuery(), qAp.getParams());
                     if (objects != null) {

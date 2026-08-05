@@ -20,4 +20,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `nodes` - 瀑布流子元素
-

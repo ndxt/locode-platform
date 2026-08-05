@@ -24,4 +24,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `nodes` - Collapse.Panel 列表
-

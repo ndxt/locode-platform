@@ -1,5 +1,4 @@
 import React from 'react';
-import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { readPaletteDragPayload } from '@shenbi/editor-ui';
@@ -48,6 +47,10 @@ describe('GatewayNodePanel', () => {
     expect(screen.getByText('返回结果')).toBeInTheDocument();
     expect(screen.getByText('SQL 查询')).toBeInTheDocument();
     expect(screen.getByText('循环')).toBeInTheDocument();
+    expect(screen.getByText('数据分析')).toBeInTheDocument();
+    expect(screen.getByText('结构探查')).toBeInTheDocument();
+    expect(screen.getByText('SQL 分析')).toBeInTheDocument();
+    expect(screen.getByText('记录匹配')).toBeInTheDocument();
   });
 
   it('filters items by search keyword', () => {

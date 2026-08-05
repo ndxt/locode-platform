@@ -10,8 +10,8 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.PageDesc;
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.database.utils.QueryAndNamedParams;
-import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
 import org.springframework.stereotype.Repository;
@@ -220,7 +220,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
                 "[ :optApiId| and n.OPT_API_ID = :optApiId]" +
                 "[ :stageCode| and n.STAGE_CODE = :stageCode]" +
                 " order by n.NODE_CODE";
-        QueryAndNamedParams qap = QueryUtils.translateQuery(sql, searchColumn);
+        QueryAndNamedParams qap = ParamsDrivenSQL.translateQuery(sql, searchColumn);
         qap.getParams().put("flowInstId", flowInstId);
         qap.getParams().put("flowCode", flowCode);
         qap.getParams().put("version", version);
@@ -239,7 +239,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
                 "[ :optApiId| and n.OPT_API_ID = :optApiId]" +
                 "[ :stageCode| and n.STAGE_CODE = :stageCode]" +
                 " order by n.NODE_CODE";
-        QueryAndNamedParams qap = QueryUtils.translateQuery(sql, searchColumn);
+        QueryAndNamedParams qap = ParamsDrivenSQL.translateQuery(sql, searchColumn);
         qap.getParams().put("flowCode", flowCode);
         qap.getParams().put("version", version);
         return DatabaseOptUtils.listObjectsByNamedSqlAsJson(this, qap.getQuery(), qap.getParams());
@@ -340,7 +340,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
             sql.append(" group by ").append(groupSql).append(" order by ").append(groupSql);
         }
 
-        QueryAndNamedParams qap = QueryUtils.translateQuery(sql.toString(), filterMap);
+        QueryAndNamedParams qap = ParamsDrivenSQL.translateQuery(sql.toString(), filterMap);
         return DatabaseOptUtils.listObjectsByNamedSqlAsJson(this, qap.getQuery(), qap.getParams());
     }
 

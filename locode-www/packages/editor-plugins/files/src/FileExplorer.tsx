@@ -2793,17 +2793,24 @@ export function FileExplorer({
       });
       setSelectionAnchorId((prev) => (prev && targetNodeIds.includes(prev) ? undefined : prev));
       let didDelete = false;
-      try {
-        for (const nodeId of targetNodeIds) {
+      const failedNodeIds: string[] = [];
+      for (const nodeId of targetNodeIds) {
+        try {
           await onDeleteNode(nodeId);
           didDelete = true;
+        } catch {
+          // Host callbacks already surface the operation failure; keep
+          // deleting the rest so one failing node does not abort the batch.
+          failedNodeIds.push(nodeId);
         }
-      } catch {
-        // Host callbacks already surface the operation failure.
-      } finally {
-        if (didDelete && orderedIds.length > 1) {
-          await onRefresh();
-        }
+      }
+      if (failedNodeIds.length > 0) {
+        // Keep failed nodes selected so the user can see what remains and retry.
+        setSelectedIds(new Set(failedNodeIds));
+        setSelectionAnchorId(failedNodeIds.at(0));
+      }
+      if (didDelete && orderedIds.length > 1) {
+        await onRefresh();
       }
     },
     [

@@ -1,824 +1,189 @@
-# 表达式解释器内置函数说明文档
+# 表达式内置函数（funcDesc）
 
-本文档描述了 `EmbedFunc` 类中实现的表达式解释器的所有内置函数。这些函数可在表达式运算中使用，涵盖数学运算、字符串处理、日期操作、类型转换、条件判断等多个功能域。
-
-## 目录
-
-- [数组和取值函数](#数组和取值函数)
-- [数学运算函数](#数学运算函数)
-- [字符串函数](#字符串函数)
-- [日期时间函数](#日期时间函数)
-- [条件判断函数](#条件判断函数)
-- [类型转换函数](#类型转换函数)
-- [聚合统计函数](#聚合统计函数)
-- [加密编码函数](#加密编码函数)
-- [工具函数](#工具函数)
+> 对应 `centit-utils` 的 `EmbedFunc`（83 个内置函数）+ locode 注册的扩展函数。这些函数在 [formula.md](./formula.md) 描述的表达式里调用（如 `map` fieldMap、`check` ruleFormula、`filter` 条件、`=expr`）。
+>
+> 运算符（`+ - * / % ^`、比较、逻辑 `&& || !`、`IN/LIKE/BETWEEN/IS`）见 [formula.md](./formula.md) §4，本文只列**函数**。
 
 ---
 
-## 数组和取值函数
+## 一、调用语法
 
-### getat
-**功能**: 获取数组或参数列表中指定位置的元素  
-**语法**: `getat(index, value1, value2, ...)`  
-**参数**: 
-- `index`: 索引位置（支持负数，-1表示最后一个元素）
-- `value1, value2, ...`: 值列表
-
-**示例**:
 ```
-getat(0, "a", "b", "c")     // 返回 "a"
-getat(1, 2, 3, 4)           // 返回 3
-getat(-1, 10, 20, 30)       // 返回 30（最后一个元素）
+funcName(arg1, arg2, ...)        // 括号必须紧跟函数名
+concat(substr('abcdef', 2, 3), if(x > 0, 'A', 'B'))   // 参数本身是表达式，支持嵌套
+today()                          // 零参函数
 ```
 
-### attr
-**功能**: 获取对象的属性值  
-**语法**: `attr(object, attributeName)`  
-**参数**:
-- `object`: 目标对象
-- `attributeName`: 属性名称
-
-**示例**:
-```
-attr(user, "name")          // 获取user对象的name属性
-attr(data, "user.age")      // 获取嵌套属性
-```
-
-### setAttr
-**功能**: 设置对象的属性值  
-**语法**: `setAttr(object, attributeName, value)`  
-**参数**:
-- `object`: 目标对象
-- `attributeName`: 属性名称
-- `value`: 要设置的值
-
-**示例**:
-```
-setAttr(user, "name", "张三")    // 设置user对象的name属性为"张三"
-setAttr(data, "age", 25)         // 设置age属性为25
-```
+- **函数名大小写**：内置函数**不区分大小写**（`SUM()`/`sum()` 等价）；**扩展函数区分大小写**（注册为 `uuid` 必须写 `uuid()`）。
+- **可变参数**：聚合/字符串类大多支持不定参数（注册 `nPrmSum=-1`）；嵌套数组/集合会被自动拍平（`sum([1,2,3], 4)` 合法）。
+- **字符串字面量**：单引号 `'...'` 或双引号 `"..."`（引号要配对一致）。**反斜杠是转义符**，正则/路径里的 `\` 必须**双写**（`'\\d'` 才能得到 `\d`），详见 [formula.md](./formula.md) §2。
+- **列表字面量**：`[a, b, c]` 或 `(a, b, c)`。
+- **日期无字面量**：用 `today()` / `toDate('2024-01-01')`。
 
 ---
 
-## 数学运算函数
+## 二、内置函数（83，按类别）
 
-### byte
-**功能**: 获取数字或字符串指定位置的字符/数字  
-**语法**: `byte(value, position)`  
-**参数**:
-- `value`: 数字或字符串
-- `position`: 位置索引
+### 1. 逻辑 / 控制 / 判空
 
-**示例**:
-```
-byte(4321.789, 0)           // 返回 "1"（个位数）
-byte("hello", 1)            // 返回 "e"（第1位字符）
-```
+| 函数 | 功能 | 示例 |
+|---|---|---|
+| `if(cond, val1, val2)` | 三元（**短路**，只求被选中分支；cond 为 null 返回 null） | `if(age>=18, '成年', '未成年')` |
+| `nvl(value, default)` | value 为 null 返回 default | `nvl(name, '匿名')` |
+| `case(cond, c1,v1, c2,v2, ..., [default])` | 多分支：cond 为 true 走布尔；为数字走数值匹配；否则字符串等值 | `case(level, 1,'低', 2,'中', 3,'高')` |
+| `isempty(x1, x2, ...)` | 全部为空才 true | `isempty('', null)` → true |
+| `isnotempty(x1, x2, ...)` | 任一非空就 true | `isnotempty('', 'x')` → true |
 
-### max/min
-**功能**: 求参数中的最大值/最小值  
-**语法**: `max(value1, value2, ...)` / `min(value1, value2, ...)`  
-**参数**: 可变参数列表
+### 2. 聚合 / 统计（均可变参数，自动拍平嵌套集合）
 
-**示例**:
-```
-max(1, 2, 3, 5, 4)          // 返回 5
-min(1, 2, 3, 5, 4)          // 返回 1
-max([1, 5, 3], 2, 4)        // 返回 5（支持数组展开）
-```
+| 函数 | 功能 | 示例 |
+|---|---|---|
+| `max(...)` / `min(...)` | 最大/最小（通用比较） | `max(1,2,3,5,4)` → 5 |
+| `sum(...)` | 求和（非数字跳过） | `sum(1,2,3,4,5)` → 15 |
+| `ave(...)` | 算术平均 | `ave(1,2,3)` → 2 |
+| `count(...)` | 参数个数（含空） | `count(1,'2',null,3)` → 4 |
+| `countnotnull(...)` / `countnull(...)` | 非空/空参数个数 | |
+| `stddev(...)` | 样本标准差（n<2 返 null） | |
+| `distinct(...)` | 去重，返回 List | `distinct(1,2,2,3)` |
+| `getat(index, item1, item2, ...)` | 按索引取（**支持负索引** -1=末尾） | `getat(-1,'a','b','c')` → "c" |
 
-### round/floor/ceil
-**功能**: 数字四舍五入/向下取整/向上取整  
-**语法**: `round(number, [precision])` / `floor(number, [precision])` / `ceil(number, [precision])`  
-**参数**:
-- `number`: 要处理的数字
-- `precision`: 精度（可选，默认为0）
+### 3. 数学
 
-**示例**:
-```
-round(3.14159, 2)           // 返回 3.14
-floor(3.14159, 2)           // 返回 3.14
-ceil(3.14159, 2)            // 返回 3.15
-round(123.456)              // 返回 123
-```
+| 函数 | 功能 | 示例 |
+|---|---|---|
+| `round(x, [pos])` | 四舍五入；pos=0 返 long，≠0 返 double | `round(3.14159, 2)` → 3.14 |
+| `floor(x, [pos])` / `ceil(x, [pos])` | 向下/向上取整 | `ceil(3.2)` → 4 |
+| `int(x)`（别名 `integer`） | 取整数部分 | `int(12.34)` → 12 |
+| `frac(x)` | 取小数部分（保留符号） | `frac(12.34)` → 0.34 |
+| `exp(x)` 或 `exp(a, b)` | 一参 eˣ；**两参 a^b** | `exp(2, 10)` → 1024 |
+| `log(x)` 或 `log(a, b)` | 一参 log₁₀；**两参 logₐb** | `log(2, 8)` → 3 |
+| `ln(x)` | 自然对数（x≤0 返 null） | |
+| `sqrt(x)` | 平方根（x<0 返 null） | `sqrt(16)` → 4 |
+| `sin(x)` / `cos(x)` / `tan(x)` / `ctan(x)` | 三角函数（弧度） | |
 
-### int/integer
-**功能**: 取数字的整数部分  
-**语法**: `int(number)` / `integer(number)`  
-**参数**: `number`: 数字
+> 幂运算用运算符 `^`（`2^10`）或函数 `exp(2,10)`；取模用 `%` 或 `MOD`。
 
-**示例**:
-```
-int(12.34)                  // 返回 12
-int(-12.34)                 // 返回 -12
-```
+### 4. 字符串
 
-### frac
-**功能**: 取数字的小数部分  
-**语法**: `frac(number)`  
-**参数**: `number`: 数字
+| 函数 | 功能 | 示例 |
+|---|---|---|
+| `strlen(s)` | 长度 | `strlen('abc')` → 3 |
+| `concat(s1, s2, ...)`（别名 `strcat`） | 拼接 | `concat('12','34')` → "1234" |
+| `substr(s, start, [len])` | 子串；start 可负（从尾部）；len 缺省到末尾 | `substr('123456', 2, 3)` → "345"；`substr('123456', -2)` → "56" |
+| `lpad(s, len, [pad])` / `rpad(s, len, [pad])` | 左/右填充（pad 缺省空格） | `lpad('5', 3, '0')` → "005" |
+| `upcase(s)` / `lowcase(s)` | 转大/小写 | `upcase('abc')` → "ABC" |
+| `find(hay, needle, [start], [type])` | 查找位置（找不到 -1）；首参为 List 返回 indexOf；type: `C`=区分大小写、`W`=整词 | `find('123456','34')` → 2 |
+| `frequence(hay, needle)` | 子串出现次数 | `frequence('ababab','ab')` → 3 |
+| `split(s, [sep])` | 分割；sep 缺省 `,`；单字符按字面、多字符按正则 | `split('a,b,c', ',')` → ["a","b","c"] |
+| `replace(s, old1,new1, old2,new2, ...)` 或 `replace(s, Map)` | 替换（可多对；区分大小写） | `replace('abc','b','X')` → "aXc" |
+| `byte(obj, n)` | 数字取位 / 字符串取第 n 字符 | `byte('abc', 1)` → "b" |
+| `capital(num, [type])` | 中文大写；type: `R/rmb/yuan`=元整、`yjf`=元角分、`S`=简写 | `capital(123.45, 'R')` → "壹佰贰拾叁元肆角伍分" |
+| `getpy(str, [type])` | 汉字拼音；type: `0`=首字母(默认)、`1`=全拼 | `getpy('中国','1')` → "zhongguo" |
 
-**示例**:
-```
-frac(12.34)                 // 返回 0.34
-frac(-12.34)                // 返回 -0.34
-```
+### 5. 正则 / 匹配
 
-### 三角函数
-**功能**: 数学三角函数运算  
-**语法**: `sin(x)` / `cos(x)` / `tan(x)` / `ctan(x)`  
-**参数**: `x`: 角度值（弧度制）
+| 函数 | 功能 | 示例 |
+|---|---|---|
+| `match(pattern, str, [wildcardType])` | 通配符匹配（`* ?`） | `match('a??d', 'abcd')` → true |
+| `regexmatch(pattern, str)` | 正则 find，返回布尔 | `regexmatch('^1[3-9]\\d{9}$', '13901390139')` → true |
+| `regexmatchvalue(pattern, str)` | 提取匹配；0 组→null、1 组→String、多组→List | |
+| `regexmatchgroups(pattern, str, name1, name2, ...)` | 多分组匹配；返回 Map(单)/List<Map>(多)/null；未命名分组键 `g1/g2...` | `regexmatchgroups('(\\w+)=(\\w+)', 'a=1', 'key', 'val')` |
 
-**示例**:
-```
-sin(3.14159/2)              // 返回 1
-cos(0)                      // 返回 1
-tan(3.14159/4)              // 返回约 1
-```
+> ⚠️ 正则里的 `\` 必须**双写**：表达式写 `'\\d'`。
 
-### 对数和指数函数
-**功能**: 对数和指数运算
-**语法**: `log(x)` / `log(base, x)` / `ln(x)` / `exp(x)` / `exp(base, exponent)` / `sqrt(x)`
-**参数**:
-- `log(x)`: 以 10 为底的对数
-- `log(base, x)`: 以 base 为底 x 的对数（换底公式）；要求 base > 0 且 ≠ 1、x > 0，否则返回 null
-- `ln(x)`: 自然对数；要求 x > 0，否则返回 null
-- `exp(x)`: e 的 x 次方
-- `exp(base, exponent)`: base 的 exponent 次幂
-- `sqrt(x)`: 平方根
+### 6. 日期时间
 
-**示例**:
-```
-log(100)                    // 返回 2（以10为底的对数）
-log(2, 8)                   // 返回 3（以2为底8的对数）
-ln(2.718)                   // 返回约 1（自然对数）
-exp(1)                      // 返回约 2.718（e的1次方）
-exp(2, 3)                   // 返回 8（2的3次幂）
-sqrt(16)                    // 返回 4（平方根）
-```
+| 函数 | 功能 | 示例 |
+|---|---|---|
+| `today()`（别名 `currentDatetime`） | 当前日期时间（含时分秒） | |
+| `currentDate()` | 当前日期（截断到日） | |
+| `currentTimestamp()` | 当前 SQL Timestamp | |
+| `year([d])` / `month([d])` / `day([d])` | 取年/月/日；无参默认当前 | `year(today())` |
+| `week([d])` / `weekday([d])` | 这年第几周 / 星期几（**周日=0**） | |
+| `dateinfo(field, [d])` | 取 Calendar.field 原始值 | |
+| `formatdate(fmt, [d])` 或 `formatdate(d, fmt)` | 格式化（参数顺序自适应） | `formatdate('yyyy-MM-dd', today())` |
+| `dayspan(d1, d2)` | 相差天数 | |
+| `timespan(d1, d2)` | 返回 DateTimeSpan | |
+| `addtime([d], span)` / `adddays([d], n)` / `addmonths([d], n)` / `addyears([d], n)` | 日期加（无参 d=now） | `adddays(today(), 7)` |
+| `truncdate([d], 'Y/M/D/W')` | 截断到年初/月初/日零点/周一 | |
+| `lastofmonth([d])` | 月末 | |
+| `toDate(str, [fmt])` 或 `toDate(date)` | 转 Date（无参 now） | `toDate('2024-01-01')` |
 
----
+### 7. 类型转换
 
-## 字符串函数
+| 函数 | 功能 | 示例 |
+|---|---|---|
+| `toString(x1, x2, ...)` | 转字符串，返回第一个非空的字符串形式 | `toString(null, 123)` → "123" |
+| `toJsonString(obj)` | JSON 序列化 | |
+| `toUrlString(obj)` | URL 编码 | |
+| `toObject(str, [type])` | 转 JSON 对象；type=`xml` 走 XML 解析 | `toObject('{"a":1}')` |
+| `toNumber(str, [default])` | 转 Number；失败返 default | `toNumber('123')` → 123 |
+| `toByteArray(obj)` | 转 byte[] | |
 
-### strlen
-**功能**: 获取字符串长度  
-**语法**: `strlen(string)`  
-**参数**: `string`: 字符串
+### 8. 对象 / 属性
 
-**示例**:
-```
-strlen("hello")             // 返回 5
-strlen("你好")              // 返回 2
-```
+| 函数 | 功能 | 示例 |
+|---|---|---|
+| `attr(obj, path)` | 反射取属性（支持点路径 `a.b.c`） | `attr(order, 'user.address.city')` |
+| `setAttr(obj, path, value)` | 设置属性，返回更新后的对象 | `setAttr(obj, 'name', 'Tom')` |
 
-### concat/strcat
-**功能**: 连接多个字符串  
-**语法**: `concat(str1, str2, ...)` / `strcat(str1, str2, ...)`  
-**参数**: 多个字符串参数
+### 9. 加密 / 编码 / 动态求值
 
-**示例**:
-```
-concat("hello", " ", "world")   // 返回 "hello world"
-strcat("数字:", 123)            // 返回 "数字:123"
-```
+| 函数 | 功能 | 示例 |
+|---|---|---|
+| `hash(obj, [alg], [key/encode], [encode])` | 哈希；alg: `MD5`(默认)/`SHA`/`SM3`/`HMAC-SHA`/`HMAC-SM3`；无密钥第三参=encode，有密钥第三参=secretKey | `hash('abc', 'md5')`；`hash('d', 'hmac-sha1', 'secret', 'base64')` |
+| `encode(bytes, [type])` | 编码；type: `HEX`(默认)/`BASE64`/`BASE64URL` | |
+| `decode(str, [type])` | 解码；type: `HEX`(默认)/`BASE64` | |
+| `eval(exprString)` | 把字符串当**新表达式**递归求值（共享变量上下文与扩展函数表） | `eval('1 + 2 * 3')` → 7 |
 
-### substr
-**功能**: 获取字符串子串  
-**语法**: `substr(string, start, [length])`  
-**参数**:
-- `string`: 原字符串
-- `start`: 起始位置
-- `length`: 长度（可选）
+### 10. 其他
 
-**示例**:
-```
-substr("hello world", 6)        // 返回 "world"
-substr("hello world", 0, 5)     // 返回 "hello"
-substr("测试字符串", 2, 2)       // 返回 "字符"
-```
-
-### lpad/rpad
-**功能**: 左侧/右侧填充字符串到指定长度  
-**语法**: `lpad(string, length, [padString])` / `rpad(string, length, [padString])`  
-**参数**:
-- `string`: 原字符串
-- `length`: 目标长度
-- `padString`: 填充字符（可选，默认为空格）
-
-**示例**:
-```
-lpad("123", 5, "0")         // 返回 "00123"
-rpad("abc", 6, "*")         // 返回 "abc***"
-lpad("hello", 10)           // 返回 "     hello"
-```
-
-### upcase/lowcase
-**功能**: 字符串大小写转换  
-**语法**: `upcase(string)` / `lowcase(string)`  
-**参数**: `string`: 字符串
-
-**示例**:
-```
-upcase("Hello World")       // 返回 "HELLO WORLD"
-lowcase("Hello World")      // 返回 "hello world"
-```
-
-### find
-**功能**: 查找子字符串位置或元素在集合中的索引  
-**语法**: `find(source, target, [start], [findType])`  
-**参数**:
-- `source`: 源字符串或集合
-- `target`: 要查找的子字符串或元素
-- `start`: 开始位置（可选）
-- `findType`: 查找类型（"C"=区分大小写，"W"=单词匹配）
-
-**示例**:
-```
-find("hello world", "world")    // 返回 6
-find("Hello World", "WORLD")    // 返回 6（不区分大小写）
-find("Hello World", "WORLD", 0, "C")  // 返回 -1（区分大小写）
-find([1,2,3], 2)                // 返回 1（数组索引）
-```
-
-### frequence
-**功能**: 统计子字符串在字符串中出现的次数  
-**语法**: `frequence(string, substring)`  
-**参数**:
-- `string`: 源字符串
-- `substring`: 子字符串
-
-**示例**:
-```
-frequence("hello world", "l")   // 返回 3
-frequence("abcabc", "ab")       // 返回 2
-```
-
-### split
-**功能**: 分割字符串为数组  
-**语法**: `split(string, [delimiter])`  
-**参数**:
-- `string`: 要分割的字符串
-- `delimiter`: 分隔符（可选，默认为","）
-
-**示例**:
-```
-split("a,b,c")              // 返回 ["a", "b", "c"]
-split("a;b;c", ";")         // 返回 ["a", "b", "c"]
-split("a.b.c", "\\.")       // 返回 ["a", "b", "c"]（转义特殊字符）
-```
-
-### replace
-**功能**: 字符串替换  
-**语法**: `replace(string, oldValue1, newValue1, [oldValue2, newValue2, ...])` 或 `replace(string, replaceMap)`  
-**参数**:
-- `string`: 源字符串
-- 多对替换值或替换映射表
-
-**示例**:
-```
-replace("hello world", "world", "java")    // 返回 "hello java"
-replace("abc", "a", "1", "b", "2")         // 返回 "12c"
-replace("test", {"e":"3", "t":"7"})        // 返回 "7es7"
-```
-
-### match
-**功能**: 通配符匹配  
-**语法**: `match(pattern, string, [wildcardType])`  
-**参数**:
-- `pattern`: 模式字符串（支持 * 和 ? 通配符）
-- `string`: 要匹配的字符串
-- `wildcardType`: 通配符类型（0-2，默认2）
-
-**示例**:
-```
-match("a??d", "abcd")       // 返回 true
-match("test*", "testing")   // 返回 true
-match("a*c", "abc")         // 返回 true
-```
-
-### regexmatch
-**功能**: 正则表达式匹配  
-**语法**: `regexmatch(pattern, string)`  
-**参数**:
-- `pattern`: 正则表达式
-- `string`: 要匹配的字符串
-
-**示例**:
-```
-regexmatch("^1[3-9]\\d{9}$", "13901390139")    // 返回 true（手机号验证）
-regexmatch("\\d+", "abc123def")                 // 返回 true（包含数字）
-```
-
-### regexmatchvalue
-**功能**: 正则表达式匹配并返回匹配的值  
-**语法**: `regexmatchvalue(pattern, string)`  
-**参数**:
-- `pattern`: 正则表达式
-- `string`: 要匹配的字符串
-
-**示例**:
-```
-regexmatchvalue("\\d+", "abc123def456")    // 返回 ["123", "456"]
-regexmatchvalue("(\\d+)", "price:100yuan") // 返回 "100"（捕获组）
-```
-
-### regexmatchgroups
-**功能**: 正则表达式多分组匹配，按命名捕获组返回结构化结果  
-**语法**: `regexmatchgroups(pattern, string, name1, name2, ...)`  
-**参数**:
-- `pattern`: 正则表达式（含捕获组）
-- `string`: 要匹配的字符串
-- `name1, name2, ...`: 可选，捕获组名称；name1 对应 group(1)，name2 对应 group(2)，依此类推；也可整体以数组/列表传入
-
-**返回**: 单匹配返回 Map，多匹配返回 List<Map>，无匹配返回 null。未命名的捕获组用 g1/g2... 作为键；无捕获组时整匹配放入 name1 或 "match"
-
-**示例**:
-```
-regexmatchgroups("(\\w+)=(\\w+)", "a=1&b=2", "key", "value")
-// 返回 [{key=a, value=1}, {key=b, value=2}]
-regexmatchgroups("(\\d{4})-(\\d{2})-(\\d{2})", "2026-06-18", "year", "month", "day")
-// 返回 {year=2026, month=06, day=18}（单匹配返回 Map）
-regexmatchgroups("(\\w+)=(\\w+)", "a=1", "key", "value")
-// 返回 {key=a, value=1}
-regexmatchgroups("(\\w+)=(\\w+)", "a=1&b=2", ["key", "value"])
-// names 也可数组整体传入，返回 [{key=a, value=1}, {key=b, value=2}]
-```
-
-### capital
-**功能**: 数字大写转换（中文）  
-**语法**: `capital(number, [type])`  
-**参数**:
-- `number`: 数字
-- `type`: 类型（"N"=普通，"R"/"RMB"=人民币，"YJF"=元角分，"S"=简化）
-
-**示例**:
-```
-capital(123.45)                 // 返回 "一百二十三点四五"
-capital(123.45, "R")            // 返回 "壹佰贰拾叁圆肆角伍分"
-capital(123.45, "YJF")          // 返回 "壹佰贰拾叁元肆角伍分"
-capital("hello")                // 返回 "HELLO"（非数字时转大写）
-```
-
-### getpy
-**功能**: 获取汉字拼音  
-**语法**: `getpy(chineseString, [type])`  
-**参数**:
-- `chineseString`: 中文字符串
-- `type`: 类型（"0"=首字母，"1"=全拼）
-
-**示例**:
-```
-getpy("中国", "0")              // 返回 "ZG"（首字母）
-getpy("中国", "1")              // 返回 "zhongguo"（全拼）
-getpy("测试")                   // 返回 "CS"（默认首字母）
-```
+| 函数 | 功能 | 示例 |
+|---|---|---|
+| `random(...)` | `()`→[0,1)；`(max)`→[0,max) 整数；`(min,max)`→[min,max) 整数；`('str', len)`→随机字符串；`('str','uuid'/'uuid32'/'uuid22'/'uuid36')`→UUID | `random(1,100)` |
+| `nextValue(x)` | 数字+1；日期+1 天；字符串进位（`A01`→`A02`，`A99`→`B00`） | `nextValue('A01')` → "A02" |
+| `prevValue(x)` | 数字-1；日期-1 天；字符串退位 | `prevValue(5)` → 4 |
 
 ---
 
-## 日期时间函数
+## 三、locode 扩展函数（项目级，区别于 centit-utils 内置）
 
-### 当前时间函数
-**功能**: 获取当前日期时间  
-**语法**: `currentDate()` / `currentDatetime()` / `currentTimestamp()` / `today()`  
+> 扩展函数名**区分大小写**。求值时**扩展函数优先于内置**（同名且大小写一致时扩展覆盖内置）。
 
-**示例**:
-```
-currentDate()               // 返回当前日期（不含时间）
-currentDatetime()           // 返回当前日期时间
-today()                     // 返回当前日期时间
-currentTimestamp()          // 返回当前时间戳
-```
+### 1. 全局扩展（`DataSetOptUtil.extendFuncs`，DDE/JSONTransformer 通用）
 
-### 日期部分提取
-**功能**: 提取日期的年、月、日等部分  
-**语法**: `year([date])` / `month([date])` / `day([date])` / `week([date])` / `weekday([date])`  
-**参数**: `date`: 日期（可选，默认为当前日期）
+| 函数 | 功能 | 示例 |
+|---|---|---|
+| `uuid()` | 32 位 UUID（建议改用 `random('str','uuid')`） | |
+| `dict(catalogCode, valueCsv, [field], [keepNull])` | 字典翻译；field: `auto/value/code/dataValue/dataCode/extraCode/parentCode/dataOrder/dataDesc/dataStatus`；按 `__topUnit` 和语言取 | `dict('gender', 'M,F', 'dataDesc')` |
+| `dictTrans(catalogCode, expression)` | 字典表达式翻译 | |
+| `size(obj)` | Collection/Map/Array.size()；null=0；其他=1（字符串建议用 `strlen`） | |
+| `fileToText(fileObjOrMap)` | 用 Tika 从文件流提取文本 | |
+| `loadFile(fileId)` | 按 `__topUnit` + fileId 加载文件为 byte[] | |
 
-**示例**:
-```
-year("2023-12-25")          // 返回 2023
-month("2023-12-25")         // 返回 12
-day("2023-12-25")           // 返回 25
-week("2023-12-25")          // 返回年中第几周
-weekday("2023-12-25")       // 返回星期几（0=周日，1-6=周一到周六）
-```
+### 2. 工作流上下文扩展（`FlowOptUtils`，工作流表达式专用）
 
-### 日期格式化
-**功能**: 格式化日期为字符串  
-**语法**: `formatdate(date, [pattern])`  
-**参数**:
-- `date`: 日期
-- `pattern`: 格式模式（可选）
+| 函数 | 功能 |
+|---|---|
+| `userRank(userCode)` | 用户职级 |
+| `userType(userCode)` | 用户类型 |
+| `unitType(unitCode)` | 组织机构类型 |
+| `userUnits(userCode)` | 用户所属机构 code 集合 |
+| `unitUsers(unitCode)` | 机构下用户 code 集合 |
+| `userRoles(userCode, [roleType])` | 用户角色集合；roleType: `SYSTEM`(角色)/`GW`(岗位)/默认(职级) |
+| `calcUnits(expression)` | 按表达式计算机构集合 |
+| `calcUsers(expression)` | 按表达式计算人员集合 |
 
-**示例**:
-```
-formatdate("2023-12-25", "yyyy年MM月dd日")  // 返回 "2023年12月25日"
-formatdate("2023-12-25", "yyyy-MM-dd HH:mm:ss")
-```
+### 3. 数据校验扩展（`DataCheckResult.extraFunc`，`check` 规则专用）
 
-### 日期计算
-**功能**: 日期加减运算  
-**语法**: `addTime(date, days)` / `adddays(date, days)` / `addmonths(date, months)` / `addyears(date, years)`  
-**参数**:
-- `date`: 基准日期（可选，默认为当前日期）
-- 数值: 要加减的数量
-
-**示例**:
-```
-adddays("2023-12-25", 7)        // 返回 "2024-01-01"
-addmonths("2023-12-25", 1)      // 返回 "2024-01-25"
-addyears("2023-12-25", 1)       // 返回 "2024-12-25"
-addTime(10)                     // 当前日期加10天
-addTime("2023-12-25 12:00:00", "10D5H")  // 2024-01-04 17:00:00
-```
-
-### 日期差值
-**功能**: 计算两个日期之间的差值  
-**语法**: `dayspan(date1, date2)` / `timespan(date1, date2)`  
-**参数**: 两个日期
-
-**示例**:
-```
-dayspan("2023-12-31", "2023-12-25")    // 返回 6（天数差）
-timespan("5D3H")   // 返回日期差对象 DateTimeSpan
-timespan("2024-01-01", "2023-12-25")   // 返回日期差对象 DateTimeSpan
-```
-
-### 日期截断
-**功能**: 将日期截断到指定单位  
-**语法**: `truncdate([date], unit)`  
-**参数**:
-- `date`: 日期（可选，默认当前日期）
-- `unit`: 截断单位（"Y"=年，"M"=月，"D"=日，"W"=周）
-
-**示例**:
-```
-truncdate("2023-12-25", "Y")    // 返回 "2023-01-01"（年初）
-truncdate("2023-12-25", "M")    // 返回 "2023-12-01"（月初）
-truncdate("2023-12-25", "W")    // 返回本周周一
-```
-
-### lastofmonth
-**功能**: 获取月末日期  
-**语法**: `lastofmonth([date])`  
-**参数**: `date`: 日期（可选，默认当前日期）
-
-**示例**:
-```
-lastofmonth("2023-02-15")       // 返回 "2023-02-28"
-lastofmonth("2024-02-15")       // 返回 "2024-02-29"（闰年）
-```
-
-### dateinfo
-**功能**: 获取日期的详细信息  
-**语法**: `dateinfo(field, [date])`  
-**参数**:
-- `field`: 字段常量（Calendar字段）
-- `date`: 日期（可选，默认当前日期）
-
-**示例**:
-```
-dateinfo(1, "2023-12-25")       // 返回年份
-dateinfo(2, "2023-12-25")       // 返回月份
-dateinfo(5, "2023-12-25")       // 返回日期
-```
+含 `checkIdCardNo`（身份证校验）、`inDictionary`（字典归属）等，仅在 `check` 算子的规则公式中可用。
 
 ---
 
-## 条件判断函数
+## 四、别名与注意
 
-### if
-**功能**: 条件判断  
-**语法**: `if(condition, trueValue, [falseValue])`  
-**参数**:
-- `condition`: 条件表达式
-- `trueValue`: 条件为真时的返回值
-- `falseValue`: 条件为假时的返回值（可选）
-
-**示例**:
-```
-if(1, "是", "否")               // 返回 "是"
-if(0, "是", "否")               // 返回 "否"
-if(age > 18, "成年人", "未成年")
-```
-
-### nvl
-**功能**: 空值替换  
-**语法**: `nvl(value, defaultValue)`  
-**参数**:
-- `value`: 要检查的值
-- `defaultValue`: 默认值
-
-**示例**:
-```
-nvl(null, "默认值")             // 返回 "默认值"
-nvl("有值", "默认值")           // 返回 "有值"
-nvl("", "默认值")               // 返回 ""（空字符串不是null）
-```
-
-### case
-**功能**: 多分支条件判断  
-**语法**: `case(condition, candidate1, value1, candidate2, value2, [defaultValue])`  
-**参数**:
-- `condition`: 条件值
-- 候选值和对应返回值对
-- `defaultValue`: 默认值（可选）
-
-**示例**:
-```
-case(1, 1, "一", 2, "二", "其他")     // 返回 "一"
-case("A", "A", "优秀", "B", "良好", "一般")  // 返回 "优秀"
-case(true, true, "是", false, "否")   // 返回 "是"
-```
-
-### isempty/isnotempty
-**功能**: 判断值是否为空  
-**语法**: `isempty(value1, [value2, ...])` / `isnotempty(value1, [value2, ...])`  
-**参数**: 一个或多个值
-
-**示例**:
-```
-isempty("")                     // 返回 true
-isempty(null)                   // 返回 true
-isempty("hello")                // 返回 false
-isnotempty("hello")             // 返回 true
-isempty("", null, "")           // 返回 true（所有参数都为空）
-isnotempty("", "hello", null)   // 返回 true（存在非空参数）
-```
-
----
-
-## 类型转换函数
-
-### toDate
-**功能**: 转换为日期类型  
-**语法**: `toDate(value, [pattern])`  
-**参数**:
-- `value`: 要转换的值
-- `pattern`: 日期格式（可选）
-
-**示例**:
-```
-toDate("2023-12-25")            // 返回日期对象
-toDate("25/12/2023", "dd/MM/yyyy")  // 按指定格式转换
-toDate()                        // 返回当前日期
-```
-
-### toString
-**功能**: 转换为字符串  
-**语法**: `toString(value1, [value2, ...])`  
-**参数**: 一个或多个值（返回第一个非空字符串）
-
-**示例**:
-```
-toString(123)                   // 返回 "123"
-toString(null, "", "hello")     // 返回 "hello"
-toString(true)                  // 返回 "true"
-```
-
-### toJsonString
-**功能**: 转换为JSON字符串  
-**语法**: `toJsonString(object)`  
-**参数**: `object`: 要转换的对象
-
-**示例**:
-```
-toJsonString({"name":"张三","age":25})  // 返回 JSON 字符串
-toJsonString([1,2,3])                   // 返回 "[1,2,3]"
-```
-
-### toUrlString
-**功能**: 转换为URL编码字符串  
-**语法**: `toUrlString(object)`  
-**参数**: `object`: 要转换的对象
-
-**示例**:
-```
-toUrlString({"name":"张三","city":"北京"})  // 返回 URL 编码格式
-```
-
-### toObject
-**功能**: 转换为对象  
-**语法**: `toObject(string, [type])`  
-**参数**:
-- `string`: JSON或XML字符串
-- `type`: 类型（"json"或"xml"，默认"json"）
-
-**示例**:
-```
-toObject('{"name":"张三"}')                // 返回 JSON 对象
-toObject('<user><name>张三</name></user>', "xml")  // 返回 XML 对象
-```
-
-### toNumber
-**功能**: 转换为数字  
-**语法**: `toNumber(value, [defaultValue])`  
-**参数**:
-- `value`: 要转换的值
-- `defaultValue`: 默认值（可选）
-
-**示例**:
-```
-toNumber("123")                 // 返回 123
-toNumber("abc", 0)              // 返回 0（无法转换时返回默认值）
-toNumber("3.14")                // 返回 3.14
-```
-
-### toByteArray
-**功能**: 转换为字节数组  
-**语法**: `toByteArray(value)`  
-**参数**: `value`: 要转换的值
-
-**示例**:
-```
-toByteArray("hello")            // 返回字符串的字节数组
-toByteArray(123)                // 返回数字的字节数组
-```
-
----
-
-## 聚合统计函数
-
-### count/countnotnull/countnull
-**功能**: 计数函数  
-**语法**: `count(...)` / `countnotnull(...)` / `countnull(...)`  
-**参数**: 可变参数列表
-
-**示例**:
-```
-count(1, "2", 3, "5", 1, 1, 4)      // 返回 7（总参数个数）
-countnotnull(1, null, "2", "", null) // 返回 3（非空参数个数）
-countnull(1, null, "2", "", null)    // 返回 2（空参数个数）
-```
-
-### sum/ave
-**功能**: 求和/求平均值  
-**语法**: `sum(...)` / `ave(...)`  
-**参数**: 数字参数列表
-
-**示例**:
-```
-sum(1, 2, 3, 4, 5)              // 返回 15
-ave(1, 2, 3, 4, 5)              // 返回 3
-sum([1, 2, 3], [4, 5])          // 返回 15（支持数组展开）
-```
-
-### stddev
-**功能**: 计算标准偏差  
-**语法**: `stddev(...)`  
-**参数**: 数字参数列表
-
-**示例**:
-```
-stddev(1, 2, 3, 4, 5)           // 返回标准偏差值
-stddev([10, 12, 14, 16, 18])    // 返回标准偏差值
-```
-
-### distinct
-**功能**: 去重  
-**语法**: `distinct(...)`  
-**参数**: 可变参数列表
-
-**示例**:
-```
-distinct(1, 2, 2, 3, 1)         // 返回 [1, 2, 3]
-distinct("a", "b", "a", "c")    // 返回 ["a", "b", "c"]
-```
-
----
-
-## 加密编码函数
-
-### hash
-**功能**: 计算哈希值  
-**语法**: `hash(data, [algorithm], [encoding/secretKey], [encoding])`  
-**参数**:
-- `data`: 要哈希的数据
-- `algorithm`: 算法（"MD5"/"SHA"/"SM3"/"HMAC-SHA1"/"HMAC-SM3"）
-- `encoding`: 编码方式（"HEX"/"BASE64"/"BASE64URL"）或HMAC密钥
-- `encoding`: HMAC时的编码方式
-
-**示例**:
-```
-hash("hello")                           // 返回 MD5 哈希（HEX编码）
-hash("hello", "SHA1")                   // 返回 SHA1 哈希
-hash("hello", "MD5", "BASE64")          // 返回 BASE64 编码的 MD5
-hash("hello", "HMAC-SHA1", "secret")    // 返回 HMAC-SHA1
-hash("hello", "HMAC-SHA1", "secret", "BASE64")  // BASE64编码的HMAC
-```
-
-### encode/decode
-**功能**: 编码/解码  
-**语法**: `encode(data, [type])` / `decode(data, [type])`  
-**参数**:
-- `data`: 要编码/解码的数据
-- `type`: 编码类型（"HEX"/"BASE64"/"BASE64URL"）
-
-**示例**:
-```
-encode("hello", "HEX")          // 返回十六进制编码
-encode("hello", "BASE64")       // 返回 BASE64 编码
-decode("68656c6c6f", "HEX")     // 返回 "hello"
-decode("aGVsbG8=", "BASE64")    // 返回 "hello"
-```
-
----
-
-## 工具函数
-
-### random
-**功能**: 生成随机数或字符串  
-**语法**: `random([type], [param])`  
-**参数**:
-- 无参数: 返回0-1的随机数
-- 1个参数: 返回0到指定数的随机整数
-- 2个数字参数: 返回指定范围的随机整数
-- "str"类型: 生成随机字符串
-
-**示例**:
-```
-random()                        // 返回 0-1 的随机小数
-random(100)                     // 返回 0-99 的随机整数
-random(10, 20)                  // 返回 10-19 的随机整数
-random("str", 8)                // 返回8位随机字符串
-random("str", "uuid")           // 返回UUID字符串（32位）
-random("str", "uuid22")         // 返回22位UUID
-random("str", "uuid36")         // 返回36位UUID（含连字符）
-```
-
-### eval
-**功能**: 动态执行表达式  
-**语法**: `eval(expression, [context])`  
-**参数**:
-- `expression`: 要执行的表达式字符串
-- `context`: 执行上下文（可选）
-
-**示例**:
-```
-eval("1 + 2")                   // 返回 3
-eval("max(a, b)", {"a":10, "b":5})  // 返回 10
-```
-
-### nextValue/prevValue
-**功能**: 求相邻的下一个/上一个值，按参数类型自动选择处理方式
-**语法**: `nextValue(value)` / `prevValue(value)`
-**参数**: `value`: 输入值（数字、日期或字符串）
-
-**处理规则**:
-- **数字**（含数字字符串）：加/减 1，整数返回整数类型，浮点数返回浮点类型
-- **日期类型**（Date/LocalDateTime/LocalDate）：加/减 1 天
-- **其他字符串**：转字符串后调用 `StringBaseOpt.nextCode`/`prevCode` 做字符进位（9→0 并进位、z→a 并进位、Z→A 并进位）
-
-**示例**:
-```
-nextValue(123)                    // 返回 124
-prevValue(123)                    // 返回 122
-nextValue(3.14)                   // 返回 4.14
-nextValue(today())                // 返回明天的日期（日期加1天）
-prevValue(toDate("2026-06-23"))   // 返回 2026-06-22 对应的日期
-nextValue("000AZZZ")              // 返回 "000BAAA"（字符进位）
-nextValue("ORD0001")              // 返回 "ORD0002"
-prevValue("ORD0002")              // 返回 "ORD0001"
-```
-
-> **注意**：纯数字字符串（如 `"0000200"`）会被当作数字处理，返回 `201`（前导零丢失），而非 `"0000201"`；若需保留前导零的编码进位，请让字符串包含非数字字符（如 `"NO000200"` → `"NO000201"`）。同理，字符串形式的日期（如 `"2026-06-23"`）不会被识别为日期，会走字符串进位分支，日期加减请先用 `toDate()` 转为日期类型。
-
----
-
-## 函数使用注意事项
-
-1. **参数类型**: 大多数函数会自动进行类型转换，但建议传入正确的参数类型
-2. **空值处理**: 函数对null值有不同的处理策略，具体查看各函数说明
-3. **数组展开**: 支持数组展开的函数会自动将数组参数展开为单个元素
-4. **索引**: 大部分索引从0开始，负数表示从后往前计算
-5. **正则表达式**: 正则函数中的反斜杠需要双写——表达式引擎读入时会再做一次转义，每两个反斜杠对应正则里的一个。如正则 `\w+` 在表达式中应写成 `\\w+`（双反斜杠），否则反斜杠会被吞掉；其他特殊字符按正则语法本身处理
-6. **日期格式**: 日期函数支持多种常见的日期格式自动识别
-
----
-
-## 常用函数组合示例
-
-```
-// 数据处理组合
-nvl(toString(attr(user, "name")), "未知用户")
-
-// 日期计算组合  
-formatdate(adddays(today(), 7), "yyyy-MM-dd")
-
-// 条件判断组合
-case(
-  weekday(today()),
-  1, "周一", 2, "周二", 3, "周三", 4, "周四", 5, "周五",
-  "周末"
-)
-
-// 字符串处理组合
-concat(upcase(substr(name, 0, 1)), lowcase(substr(name, 1)))
-
-// 数据验证组合
-if(regexmatch("^1[3-9]\\d{9}$", phone), "有效", "无效")
-```
-
-这份文档涵盖了 EmbedFunc 类中所有82个内置函数的详细说明和使用示例，可以作为表达式解释器的完整参考手册。
+- **别名**：`integer`=`int`、`strcat`=`concat`、`currentDatetime`=`today`（共享同一函数 ID）。
+- **可变参数**：聚合与字符串拼接类大多支持；嵌套数组/集合自动拍平。
+- **正则反斜杠双写**：`regexmatch`/`regexmatchvalue`/`regexmatchgroups` 的 pattern 里 `\` 写成 `\\`。
+- **`eval`** 是特殊函数：不在 switch 中实现，由求值器拦截后递归 `VariableFormula.calculate`，**共享当前变量上下文与扩展函数表**。
+- 求值顺序：表达式遇到标识符+`(` 时，**先查扩展函数表（区分大小写），再查内置函数表（不区分大小写），都不是才当变量**。

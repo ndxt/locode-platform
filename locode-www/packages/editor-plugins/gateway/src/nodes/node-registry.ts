@@ -11,6 +11,7 @@ import { SqlQueryNode } from './SqlQueryNode';
 import { BranchNode } from './BranchNode';
 import { LoopNode } from './LoopNode';
 import { BaseNode } from './BaseNode';
+import { NODE_CONTRACTS } from '../types';
 
 // Specialized node components
 const specializedNodes: NodeTypes = {
@@ -26,42 +27,13 @@ const specializedNodes: NodeTypes = {
   'loop-continue': LoopNode,
 };
 
-// All gateway node kinds — use BaseNode as default for any kind without a specialized component
-const allGatewayKinds = [
-  // Endpoints
-  'start', 'end', 'data-definition', 'metadata', 'sql-query',
-  // Flow Control
-  'branch', 'loop-start', 'loop-end', 'loop-break', 'loop-continue',
-  // Database
-  'query', 'update', 'sql-run', 'sql-write', 'commit',
-  // HTTP / Module
-  'http', 'call-module',
-  // Data Processing
-  'define-data', 'map', 'filter', 'append', 'desensitize', 'assignment', 'check', 'stat',
-  'inter-line', 'cross-table', 'sort', 'sort-as-tree', 'to-tree', 'join', 'union',
-  'intersect', 'minus', 'compare', 'script', 'encrypt', 'decipher', 'signature',
-  // ES / Redis
-  'es-query', 'es-write', 'redis-read', 'redis-write',
-  // File
-  'excel-in', 'excel-out', 'zip', 'report', 'mark-shade', 'qr-code', 'file-load',
-  'file-save', 'file-delete', 'file-auth', 'chart-image', 'to-pdf', 'ftp-upload',
-  'ftp-download', 'file-check', 'file-merge', 'csv-read', 'csv-write', 'obj-read',
-  'obj-write', 'sqlite-out', 'sqlite-in',
-  // Workflow
-  'create-flow', 'submit-flow', 'task-list', 'task-manager', 'flow-runtime',
-  'flow-status', 'flow-dispatch',
-  // System
-  'unit-filter', 'user-filter', 'user-manager', 'unit-manager', 'user-role-m',
-  'user-unit-m', 'user-role-q', 'user-unit-q', 'dictionary', 'notice', 'log-write',
-  'log-query', 'serial-number', 'session-data', 'work-calendar',
-] as const;
-
 export const nodeTypes: NodeTypes = {
   ...specializedNodes,
-  // Use BaseNode as fallback for all other gateway kinds
+  // Contracts are the node-kind source of truth. Every kind without a
+  // specialized renderer must still use the shared Gateway card shell.
   ...Object.fromEntries(
-    allGatewayKinds
+    Object.keys(NODE_CONTRACTS)
       .filter((k) => !(k in specializedNodes))
-      .map((k) => [k, BaseNode])
+      .map((k) => [k, BaseNode]),
   ),
 };

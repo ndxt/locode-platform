@@ -52,6 +52,9 @@ public class SortAsTreeOperation implements BizOperation {
 
         Object data = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if(data!=null) {
+            int inputCount = DataSetOptUtil.fetchDataSize(data);
+            dataOptContext.recordCurrentInputCount(inputCount);
+            dataOptContext.checkInputRows(inputCount);
             List<Map<String, Object>> destDs = new java.util.ArrayList<>(DataSetOptUtil.objectToDataList(data));
             int maxDepth = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "maxDepth", -1);
             int maxNodes = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "maxNodes", -1);

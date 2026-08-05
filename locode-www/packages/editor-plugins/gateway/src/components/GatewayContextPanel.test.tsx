@@ -1,5 +1,4 @@
 import React from 'react';
-import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { useDiagnosticStore } from '@shenbi/editor-ui';

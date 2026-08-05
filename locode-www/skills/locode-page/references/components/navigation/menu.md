@@ -30,4 +30,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `none` - 使用 items 配置
-

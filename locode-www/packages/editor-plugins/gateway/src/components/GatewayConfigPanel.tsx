@@ -1,5 +1,16 @@
 import React, { useCallback, useMemo } from 'react';
-import { Code, GitBranch, Play, Repeat, Square, Variable, X } from 'lucide-react';
+import {
+  Code,
+  GitBranch,
+  GitCompare,
+  ListTree,
+  Play,
+  Repeat,
+  Search,
+  Square,
+  Variable,
+  X,
+} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
 import type { EditorDiagnostic, PluginContext } from '@shenbi/editor-plugin-api';
@@ -204,6 +215,9 @@ const kindIcons: Partial<Record<GatewayNodeKind, LucideIcon>> = {
   'loop-break': Repeat,
   'loop-continue': Repeat,
   script: Code,
+  'sql-analyze': Search,
+  'schema-inspect': ListTree,
+  'record-match': GitCompare,
 };
 
 export function GatewayConfigPanel({

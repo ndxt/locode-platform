@@ -4,6 +4,7 @@ import {
   type ContractPropEntry,
   type ContractProps,
   type ContractPropSetterConfig,
+  type ContractPropSetterColumn,
   type ContractPropSetterType,
   type ContractTypedValueKind,
 } from '../../types/contract';
@@ -137,7 +138,7 @@ export function fileProp(description: string, options: Partial<ContractProp> = {
 
 export function objectListProp(
   description: string,
-  columns: Array<{ key: string; label?: string; prop: ContractProp }>,
+  columns: ContractPropSetterColumn[],
   rowTemplate: Record<string, unknown>,
   options: PropOptions = {},
 ): ContractProp {

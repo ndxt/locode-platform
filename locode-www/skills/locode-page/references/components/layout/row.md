@@ -19,4 +19,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `nodes` - Col 组件列表
-

@@ -18,4 +18,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `nodes` - Image 列表
-

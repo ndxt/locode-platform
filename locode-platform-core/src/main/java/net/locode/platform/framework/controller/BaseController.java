@@ -3,7 +3,7 @@ package net.locode.platform.framework.controller;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
-import com.centit.support.database.utils.QueryUtils;
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.framework.common.JsonResultUtils;
@@ -158,12 +158,12 @@ public abstract class BaseController {
                 continue;
             Object paramValue = values.length==1 ? values[0] : values;
 
-            ImmutableTriple<String, String, String> paramDesc = QueryUtils.parseParameter(pretreatmentSql);
+            ImmutableTriple<String, String, String> paramDesc = ParamsDrivenSQL.parseParameter(pretreatmentSql);
             String pretreatment = paramDesc.getRight();
             String valueName = StringUtils.isBlank(paramDesc.getMiddle()) ? paramDesc.getLeft() : paramDesc.getMiddle();
 
             if(StringUtils.isNotBlank(pretreatment)){
-                paramValue = QueryUtils.pretreatParameter(pretreatment, paramValue);
+                paramValue = ParamsDrivenSQL.pretreatParameter(pretreatment, paramValue);
             }
             map.put(valueName, paramValue);
         }

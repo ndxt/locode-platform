@@ -235,7 +235,8 @@ public class OptNodeParamUtil {
         return new ImmutableTriple<>(libraryId, Arrays.asList(pathPieces).subList(0, n - 1), pathPieces[n - 1]);
     }
 
-    private static FileDataSet fetchFileDataSetByPath(FileManager fileManager, String defaultLibraryId, String filePath, boolean throwException) {
+    private static FileDataSet fetchFileDataSetByPath(FileManager fileManager,
+                                                       String defaultLibraryId, String filePath, boolean throwException) {
         try {
             ImmutableTriple<String, List<String>, String> t = splitFilePath(defaultLibraryId, filePath);
             FileInfo fileInfo = fileManager.getLastVersionFileByPath(t.getLeft() ,

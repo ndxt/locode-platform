@@ -8,8 +8,8 @@ import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.metadata.TableInfo;
 import com.centit.support.database.utils.DatabaseAccess;
 import com.centit.support.database.utils.FieldType;
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.database.utils.QueryLogUtils;
-import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.engine.bizopt.logic.MapDataOperation;
 import net.locode.platform.dde.model.BizModel;
@@ -30,9 +30,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.sql.*;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
  * type: sqlWrite
@@ -390,21 +388,6 @@ public class WriteSqlOperation implements BizOperation {
         }
     }
 
-    /** 检查数据行在数据库中是否已存在 */
-    private static boolean checkRowExists(PreparedStatement checkStmt,
-            LeftRightPair<String, List<String>> checkSqlPair, Map<String, Object> objectForSave)
-            throws SQLException {
-        try {
-            DatabaseAccess.setQueryStmtParameters(checkStmt, checkSqlPair.getRight(), objectForSave);
-            try (ResultSet rs = checkStmt.executeQuery()) {
-                Object obj = DatabaseAccess.fetchScalarObject(DatabaseAccess.fetchResultSetToObjectsList(rs));
-                return obj != null && NumberBaseOpt.castObjectToInteger(obj, 0) > 0;
-            }
-        } catch (IOException e) {
-            throw new SQLException("merge existence check failed", e);
-        }
-    }
-
     private static void fetchObjectsId(List<Map<String, Object>> objects, ResultSet rs, MetaColumn column) throws SQLException {
         if (rs == null) {
             throw new SQLException("generated keys result is unavailable");
@@ -446,7 +429,7 @@ public class WriteSqlOperation implements BizOperation {
     private static WriteResult batchInsert(WriteContext ctx) throws SQLException {
         String insertSql = GeneralJsonObjectDao.buildInsertSql(ctx.tableInfo, ctx.fieldMap.keySet());
         Connection conn = ctx.fetchConnection();
-        LeftRightPair<String, List<String>> sqlPair = QueryUtils.transNamedParamSqlToParamSql(insertSql);
+        LeftRightPair<String, List<String>> sqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(insertSql);
         boolean hasGenKeys = ctx.tableInfo.hasGeneratedKeys();
         MetaColumn genKeyCol = hasGenKeys ? ctx.tableInfo.fetchGeneratedKey() : null;
         int rowIndex = 0;
@@ -497,7 +480,7 @@ public class WriteSqlOperation implements BizOperation {
     private static WriteResult batchUpdate(WriteContext ctx) throws SQLException {
         String sql = GeneralJsonObjectDao.buildUpdateSql(ctx.tableInfo, ctx.fieldMap.keySet())
                 + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(ctx.tableInfo, null);
-        LeftRightPair<String, List<String>> updateSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
+        LeftRightPair<String, List<String>> updateSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
         Connection conn = ctx.fetchConnection();
         int rowCount = ctx.optData.size();
         int rowIndex = 0;
@@ -526,20 +509,26 @@ public class WriteSqlOperation implements BizOperation {
 
     /** 批量合并（merge / insertIgnore） */
     private static WriteResult batchMerge(WriteContext ctx) throws SQLException {
-        String sql = "select count(*) as checkExists from " + ctx.tableInfo.getTableName()
-                + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(ctx.tableInfo, null);
-        LeftRightPair<String, List<String>> checkSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
-        sql = GeneralJsonObjectDao.buildInsertSql(ctx.tableInfo, ctx.fieldMap.keySet());
-        LeftRightPair<String, List<String>> insertSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
+        String sql = GeneralJsonObjectDao.buildInsertSql(ctx.tableInfo, ctx.fieldMap.keySet());
+        LeftRightPair<String, List<String>> insertSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
         sql = GeneralJsonObjectDao.buildUpdateSql(ctx.tableInfo, ctx.fieldMap.keySet())
                 + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(ctx.tableInfo, null);
-        LeftRightPair<String, List<String>> updateSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
+        LeftRightPair<String, List<String>> updateSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
         Connection conn = ctx.fetchConnection();
         MetaColumn genKeyCol = ctx.tableInfo.fetchGeneratedKey();
         boolean needFetchId = ctx.tableInfo.hasGeneratedKeys() && genKeyCol != null;
         int rowCount = ctx.optData.size();
-        try (PreparedStatement checkStmt = prepareStatement(ctx, conn, checkSqlPair.getLeft());
-             PreparedStatement insertStmt = needFetchId
+        // B 优化：批量 prepare + 批量存在性检查（IN 查询），消除 merge 逐行 select count 的 N+1。
+        // 不改变写入语义（存在则 update / 不存在则 insert），仅把存在性判断从逐行改为每批一次。
+        List<Map<String, Object>> preparedRows = new ArrayList<>(rowCount);
+        for (int rowIndex = 0; rowIndex < rowCount; rowIndex++) {
+            preparedRows.add(prepareRow(ctx, ctx.optData.get(rowIndex), rowIndex, rowCount));
+        }
+        List<String> pkPropertyNames = pkPropertyNames(ctx.tableInfo);
+        Set<String> existsKeys = pkPropertyNames.isEmpty()
+            ? Collections.emptySet()
+            : batchCheckExists(ctx, conn, preparedRows, pkPropertyNames);
+        try (PreparedStatement insertStmt = needFetchId
                      ? prepareGeneratedStatement(ctx, conn, insertSqlPair.getLeft())
                      : prepareStatement(ctx, conn, insertSqlPair.getLeft());
              PreparedStatement updateStmt = prepareStatement(ctx, conn, updateSqlPair.getLeft())) {
@@ -551,9 +540,9 @@ public class WriteSqlOperation implements BizOperation {
             for (int rowIndex = 0; rowIndex < rowCount; rowIndex++) {
                 ctx.dataOptContext.checkExecutionAllowed();
                 Map<String, Object> object = ctx.optData.get(rowIndex);
-                Map<String, Object> objectForSave = prepareRow(ctx, object, rowIndex, rowCount);
+                Map<String, Object> objectForSave = preparedRows.get(rowIndex);
                 currentOptData = objectForSave;
-                boolean exists = checkRowExists(checkStmt, checkSqlPair, objectForSave);
+                boolean exists = existsKeys.contains(pkKeyOf(objectForSave, pkPropertyNames));
                 if (exists) {
                     if (ctx.mergeData) {
                         DatabaseAccess.setQueryStmtParameters(updateStmt, updateSqlPair.getRight(), objectForSave);
@@ -626,6 +615,93 @@ public class WriteSqlOperation implements BizOperation {
         }
     }
 
+    // ======================== merge 批量存在性检查（B 优化：消除 N+1） ========================
+
+    /** 主键属性名列表（按列顺序）；无主键返回空列表。 */
+    private static List<String> pkPropertyNames(MetaTable table) {
+        List<String> names = new ArrayList<>();
+        if (table != null && table.getColumns() != null) {
+            for (MetaColumn col : table.getColumns()) {
+                if (col.isPrimaryKey()) {
+                    names.add(col.getPropertyName());
+                }
+            }
+        }
+        return names;
+    }
+
+    /** 用主键属性值拼接稳定键，用于存在性集合匹配。 */
+    private static String pkKeyOf(Map<String, Object> row, List<String> pkPropertyNames) {
+        if (pkPropertyNames.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String name : pkPropertyNames) {
+            sb.append(row.get(name)).append('\0');
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 批量查询主键存在性：按 batchSize 分批用 IN 查询，返回已存在的主键键集合。
+     * 将原先每行一次 select count(*) 的 N+1 压缩为每批一次 IN 查询；不改变写入语义。
+     */
+    private static Set<String> batchCheckExists(WriteContext ctx, Connection conn,
+                                                List<Map<String, Object>> preparedRows,
+                                                List<String> pkPropertyNames) throws SQLException {
+        Set<String> exists = new HashSet<>();
+        List<String> pkColumnNames = new ArrayList<>();
+        for (MetaColumn col : ctx.tableInfo.getColumns()) {
+            if (col.isPrimaryKey()) {
+                pkColumnNames.add(col.getColumnName());
+            }
+        }
+        int colCount = pkColumnNames.size();
+        int batchSize = Math.max(1, ctx.batchSize);
+        for (int start = 0; start < preparedRows.size(); start += batchSize) {
+            int end = Math.min(preparedRows.size(), start + batchSize);
+            int n = end - start;
+            StringBuilder inSql = new StringBuilder("select ")
+                .append(String.join(",", pkColumnNames))
+                .append(" from ").append(ctx.tableInfo.getTableName())
+                .append(" where (").append(String.join(",", pkColumnNames)).append(") in (");
+            for (int i = 0; i < n; i++) {
+                if (i > 0) {
+                    inSql.append(",");
+                }
+                inSql.append("(");
+                for (int j = 0; j < colCount; j++) {
+                    if (j > 0) {
+                        inSql.append(",");
+                    }
+                    inSql.append("?");
+                }
+                inSql.append(")");
+            }
+            inSql.append(")");
+            try (PreparedStatement stmt = conn.prepareStatement(inSql.toString())) {
+                DdeJdbcTimeouts.apply(stmt, ctx.dataOptContext);
+                int paramIdx = 1;
+                for (int i = start; i < end; i++) {
+                    Map<String, Object> row = preparedRows.get(i);
+                    for (String propName : pkPropertyNames) {
+                        stmt.setObject(paramIdx++, row.get(propName));
+                    }
+                }
+                try (ResultSet rs = stmt.executeQuery()) {
+                    while (rs.next()) {
+                        StringBuilder key = new StringBuilder();
+                        for (int j = 0; j < colCount; j++) {
+                            key.append(rs.getObject(j + 1)).append('\0');
+                        }
+                        exists.add(key.toString());
+                    }
+                }
+            }
+        }
+        return exists;
+    }
+
     // ======================== 逐条写入（逐条提交） ========================
     /** 统一的逐条写入模板方法：遍历数据集，逐条执行写入操作，标记每条结果 */
     private static WriteResult executeOneByOne(WriteContext ctx, SingleRowWriter rowWriter) throws SQLException {
@@ -646,9 +722,14 @@ public class WriteSqlOperation implements BizOperation {
                 object.put(resultTag, "T");
                 object.put(resultMsgTag, "OK");
             } catch (SQLException e) {
+                // 错误消息截断并去除换行，避免暴露过长/多行数据库异常细节。
+                String msg = e.getMessage() == null ? "" : e.getMessage().replaceAll("[\r\n]+", " ");
+                if (msg.length() > 200) {
+                    msg = msg.substring(0, 200);
+                }
                 object.put(resultTag, "F");
-                object.put(resultMsgTag, e.getMessage());
-                operateMessage.append(e.getMessage()).append("\r\n")
+                object.put(resultMsgTag, msg);
+                operateMessage.append(msg).append("\r\n")
                         .append("row=").append(rowIndex).append("\r\n");
             }
             rowIndex++;
@@ -659,7 +740,7 @@ public class WriteSqlOperation implements BizOperation {
     /** 逐条插入 */
     private static WriteResult insertOneByOne(WriteContext ctx) throws SQLException {
         String insertSql = GeneralJsonObjectDao.buildInsertSql(ctx.tableInfo, ctx.fieldMap.keySet());
-        LeftRightPair<String, List<String>> sqlPair = QueryUtils.transNamedParamSqlToParamSql(insertSql);
+        LeftRightPair<String, List<String>> sqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(insertSql);
         return executeOneByOne(ctx, (conn, object) ->
                 insertSingleRow(ctx, conn, object, sqlPair));
     }
@@ -668,7 +749,7 @@ public class WriteSqlOperation implements BizOperation {
     private static WriteResult updateOneByOne(WriteContext ctx) throws SQLException {
         String sql = GeneralJsonObjectDao.buildUpdateSql(ctx.tableInfo, ctx.fieldMap.keySet())
                 + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(ctx.tableInfo, null);
-        LeftRightPair<String, List<String>> updateSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
+        LeftRightPair<String, List<String>> updateSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
         return executeOneByOne(ctx, (conn, object) -> {
             Map<String, Object> objectForSave = prepareObjectForSave(ctx.tableInfo,
                     MapDataOperation.mapDataRow(ctx.varTrans, object, 0, 1, ctx.fieldMap.entrySet()));
@@ -683,12 +764,12 @@ public class WriteSqlOperation implements BizOperation {
     private static WriteResult mergeOneByOne(WriteContext ctx) throws SQLException {
         String sql = "select count(*) as checkExists from " + ctx.tableInfo.getTableName()
                 + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(ctx.tableInfo, null);
-        LeftRightPair<String, List<String>> checkSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
+        LeftRightPair<String, List<String>> checkSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
         sql = GeneralJsonObjectDao.buildInsertSql(ctx.tableInfo, ctx.fieldMap.keySet());
-        LeftRightPair<String, List<String>> insertSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
+        LeftRightPair<String, List<String>> insertSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
         sql = GeneralJsonObjectDao.buildUpdateSql(ctx.tableInfo, ctx.fieldMap.keySet())
                 + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(ctx.tableInfo, null);
-        LeftRightPair<String, List<String>> updateSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
+        LeftRightPair<String, List<String>> updateSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
         return executeOneByOne(ctx, (conn, object) ->
                 mergeSingleRow(ctx, conn, object,
                         ctx.mergeData, checkSqlPair, insertSqlPair, updateSqlPair));

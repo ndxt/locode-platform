@@ -21,4 +21,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `nodes` - 面板内容
-

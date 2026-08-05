@@ -8,8 +8,8 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.PageDesc;
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.database.utils.QueryAndNamedParams;
-import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.workflow.po.FlowInstance;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -164,7 +164,7 @@ public class FlowInstanceDao extends BaseDaoImpl<FlowInstance, String> {
             sql.append(" group by ").append(groupSql).append(" order by ").append(groupSql);
         }
 
-        QueryAndNamedParams qap = QueryUtils.translateQuery(sql.toString(), filterMap);
+        QueryAndNamedParams qap = ParamsDrivenSQL.translateQuery(sql.toString(), filterMap);
         return DatabaseOptUtils.listObjectsByNamedSqlAsJson(this, qap.getQuery(), qap.getParams());
     }
 

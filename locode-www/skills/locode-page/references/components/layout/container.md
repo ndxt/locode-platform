@@ -19,4 +19,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `mixed` - 容器子节点
-

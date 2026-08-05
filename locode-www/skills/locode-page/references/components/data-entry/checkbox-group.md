@@ -20,4 +20,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `none` - 使用 options 配置
-

@@ -102,7 +102,21 @@
       "Bash(mvn -pl locode-platform-core dependency:tree)",
       "Read(//tmp/**)",
       "Bash(cd /Users/codefan/projects/centit/locode)",
-      "Bash(export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk21/Contents/Home)"
+      "Bash(export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk21/Contents/Home)",
+      "Bash(/usr/libexec/java_home -v 21)",
+      "Bash(JAVA_HOME=$\\(/usr/libexec/java_home -v 21\\) mvn -f /Users/codefan/projects/centit/centit-persistence/pom.xml clean install -DskipTests)",
+      "Bash(JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk21/Contents/Home mvn -f /Users/codefan/projects/centit/locode/pom.xml -pl locode-platform-core -am test -Dtest='RecordSimilarityTest,SqlStatementAnalyzerTest' -DfailIfNoTests=false)",
+      "Bash(JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk21/Contents/Home mvn -f /Users/codefan/projects/centit/locode/pom.xml -pl locode-platform-core -am test -Dtest='RecordSimilarityTest,SqlStatementAnalyzerTest' -Dsurefire.failIfNoSpecifiedTests=false)",
+      "Bash(JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-17.0.8.jdk/Contents/Home/ mvn -f /Users/codefan/projects/centit/centit-persistence/pom.xml clean install -DskipTests)",
+      "Bash(JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-17.0.8.jdk/Contents/Home/ mvn -f /Users/codefan/projects/centit/locode/pom.xml -pl locode-platform-core -am test -Dtest='RecordSimilarityTest,SqlStatementAnalyzerTest' -Dsurefire.failIfNoSpecifiedTests=false)",
+      "Bash(git -C /Users/codefan/projects/centit/centit-persistence status --short)",
+      "Bash(git -C /Users/codefan/projects/centit/centit-persistence diff -- centit-database/src/main/java/com/centit/support/database/metadata/JdbcMetadata.java)",
+      "Bash(git -C /Users/codefan/projects/centit/locode diff -- locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ObjectCompareOperation.java)",
+      "Bash(git -C /Users/codefan/projects/centit/centit-persistence check-ignore .DS_Store)",
+      "Bash(git -C /Users/codefan/projects/centit/locode check-ignore .claude/settings.local.json)",
+      "Bash(unzip -l /Users/codefan/appdata/maven/repo/com/centit/support/centit-persistence-jdbc/JDK21-SNAPSHOT/centit-persistence-jdbc-JDK21-SNAPSHOT.jar)",
+      "Bash(unzip -l /Users/codefan/appdata/maven/repo/com/centit/support/centit-persistence-jdbc/JDK21-SNAPSHOT/centit-persistence-jdbc-JDK21-SNAPSHOT-sources.jar)",
+      "Bash(npx vitest *)"
     ],
     "deny": [],
     "ask": []

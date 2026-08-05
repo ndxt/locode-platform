@@ -9,6 +9,7 @@ import com.centit.support.compiler.VariableFormula;
 import com.centit.support.database.orm.JpaMetadata;
 import com.centit.support.database.orm.TableMapInfo;
 import com.centit.support.database.utils.FieldType;
+import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.database.utils.QueryAndNamedParams;
 import com.centit.support.database.utils.QueryUtils;
 import com.centit.support.network.HtmlFormUtils;
@@ -99,7 +100,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
         return ReflectionOpt.attainExpressionValue(sourceData, labelName);
     }
 
-    public static class DataPowerFilterTranslate implements QueryUtils.IFilterTranslate {
+    public static class DataPowerFilterTranslate implements ParamsDrivenSQL.IFilterTranslate {
         private Map<String,String> tableAlias;
         private final boolean jointSql;
         private final DataPowerFilter dataPowerFilter;
@@ -205,7 +206,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
      */
     public QueryAndNamedParams translateQuery(String queryStatement, Collection<String> filters,
                                               boolean jointSql, boolean isUnion){
-        return QueryUtils.translateQuery(queryStatement,
+        return ParamsDrivenSQL.translateQuery(queryStatement,
                 filters, isUnion, new DataPowerFilterTranslate(jointSql,this));
     }
 
@@ -232,7 +233,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
          boolean jointSql, boolean isUnion){
         DataPowerFilterTranslate translater = new DataPowerFilterTranslate(jointSql,this);
         translater.setTableAlias(tableMap);
-        return QueryUtils.translateQueryFilter(
+        return ParamsDrivenSQL.translateQueryFilter(
             filters, translater, isUnion);
     }
 
@@ -311,7 +312,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
                 varMorp.seekTo('}');
                 prePos = varMorp.getCurrPos();
                 String valueDesc =  filter.substring(curPos,prePos-1).trim();
-                ImmutableTriple<String, String, String> paramMeta = QueryUtils.parseParameter(valueDesc);
+                ImmutableTriple<String, String, String> paramMeta = ParamsDrivenSQL.parseParameter(valueDesc);
                 String paramName = StringUtils.isBlank(paramMeta.left) ? paramMeta.middle : paramMeta.left;
                 Object fieldValue = translater.mapParamFormula(paramName);
                 checkStatement.append(QueryUtils.buildObjectStringForQuery(fieldValue));

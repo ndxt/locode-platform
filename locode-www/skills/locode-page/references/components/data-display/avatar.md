@@ -15,7 +15,7 @@ Source: `packages/schema/contracts/page`
 - `src`: string; expression - 图片类头像资源地址
 - `srcSet`: string; expression - 图片响应式资源地址
 - `draggable`: any; expression - 图片是否允许拖动
-- `crossOrigin`: enum; expression; enum=anonymous | use-credentials |  - CORS 属性
+- `crossOrigin`: enum; expression; enum=anonymous | use-credentials | - CORS 属性
 
 ## Events
 
@@ -24,4 +24,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `text` - 文字头像内容
-

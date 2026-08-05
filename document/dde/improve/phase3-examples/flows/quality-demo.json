@@ -1,0 +1,18 @@
+{
+  "description": "质量 Demo：defineData(业务数据) → check(运行时规则, appendResult) → map(失败明细→issue) → sqlWrite 问题台账\n修正报告§5.2：check 追加字段用 __check_rule_result（非 __check_passed）；check 输出失败明细列表，经 map 装配为 issue 字段。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"bizData","type":"defineData","name":"业务数据","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":"[{\"order_id\":\"O1\",\"amount\":100,\"status\":\"active\"},{\"order_id\":\"O2\",\"amount\":-50,\"status\":\"active\"},{\"order_id\":\"O3\",\"amount\":200,\"status\":\"closed\"}]"}},
+    {"id":"check","type":"check","name":"规则校验","exceptionAsError":true,"logLevel":"info","callParams":{"targetData":{"__type__":"leftValue","value":"bizData"},"appendResult":true,"resultFieldName":"__check_rule_result","checkRules":[{"checkField":"amount","ruleKey":"nonNeg","ruleName":"金额非负","ruleFormula":"checkValue >= 0","faultMessage":"金额必须非负"},{"checkField":"status","ruleKey":"activeStatus","ruleName":"有效状态","ruleFormula":"checkValue == 'active'","faultMessage":"状态必须为active"}]}},
+    {"id":"mapIssue","type":"map","name":"失败明细装配为issue","exceptionAsError":true,"logLevel":"info","callParams":{"data":{"__type__":"variable","value":"check"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"issue_id","value":"'ISS-' + rowIndex"},{"key":"rule_id","value":"${ruleId}"},{"key":"biz_key","value":"${rowIndex}"},{"key":"fault_message","value":"${ruleName}"}]}}},
+    {"id":"writeIssue","type":"sqlWrite","name":"写入问题台账","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"project_issue","writeType":"insert","saveAsWhole":true,"data":{"__type__":"variable","value":"mapIssue"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"issue_id","value":"${issue_id}"},{"key":"rule_id","value":"${rule_id}"},{"key":"biz_key","value":"${biz_key}"},{"key":"fault_message","value":"${fault_message}"}]}}},
+    {"id":"results","type":"results","name":"返回","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"bizData","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"bizData","targetNodeId":"check","stepOrder":"1","edgeType":"P"},
+    {"id":"e3","sourceNodeId":"check","targetNodeId":"mapIssue","stepOrder":"1","edgeType":"T"},
+    {"id":"e4","sourceNodeId":"mapIssue","targetNodeId":"writeIssue","stepOrder":"1","edgeType":"T"},
+    {"id":"e5","sourceNodeId":"writeIssue","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}
