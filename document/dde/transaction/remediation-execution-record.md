@@ -134,3 +134,24 @@ owner，也没有改变测试 fixture 直接使用 `AbstractDBConnectPools.getDb
 * `mvn -o -f locode-platform-core/pom.xml -Dtest=DataServiceManagerRuntimeRefreshTest test`：3 个测试，0 失败，0 错误（阶段 5 变更的针对性验证）。
 
 未完成：阶段 5 的配置刷新集中化代码已开始并待单独提交；仍未引入非 Spring runtime owner。
+
+## 阶段 5
+
+日期：2026-08-05
+
+修改：
+
+* 将 DataService 运行时资源切换集中到 `DataServiceManagerImpl.updateService/deleteService()`：
+  先读取旧配置，再按旧/新 serviceType 处理数据库池和 Redis 客户端的 refresh/drain/delete；
+  D→R/H/E、R→D 和同类型 URL/凭据/extProps 更新均不再依赖 Controller 才生效。
+* `DataServiceController` 仅负责校验、连通性测试和持久化调用，不再根据新 serviceType 直接调
+  静态 refresh；绕过 Controller 的 service 更新与删除会执行同一运行时生命周期。
+* 补充 H2 资源服务契约测试：直接 service 更新触发池版本切换、数据库→Redis 关闭旧池、
+  Redis→数据库由下一 scope 使用新配置、直接删除 draining 旧池；测试资源均为 `dde_fix_` 前缀。
+
+测试命令与结果：
+
+* `mvn -o -f locode-platform-core/pom.xml -Dtest=DataServiceManagerRuntimeRefreshTest test`：4 个测试，0 失败，0 错误；
+* 阶段 4 联合回归 `mvn -o -f locode-platform-core/pom.xml -Dtest=CommitTransactionOperationOutcomeTest,TransactionOutcomeTest,WriteSqlOperationCommitFailureTest test`：7 个测试，0 失败，0 错误。
+
+未完成：阶段 6 的低层活动 scope 断言和服务 scope 契约测试待实现；未新增生产配置或非 Spring owner。
