@@ -27,10 +27,6 @@ public class ALogicOperationRegister {
     @Qualifier("htmlParseOperation")
     protected HtmlParseOperation htmlParseOperation;
 
-    @Autowired
-    @Qualifier("recordMatchOperation")
-    protected RecordMatchOperation recordMatchOperation;
-
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("map", new MapDataOperation());
@@ -56,6 +52,5 @@ public class ALogicOperationRegister {
         bizOptFlow.registerOperation("decipher", new DecipherOperation());
         bizOptFlow.registerOperation("signature", signatureVerifyOperation);
         bizOptFlow.registerOperation("htmlParse", htmlParseOperation);
-        bizOptFlow.registerOperation("recordMatch", recordMatchOperation);
     }
 }

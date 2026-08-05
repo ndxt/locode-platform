@@ -1,4 +1,4 @@
-package net.locode.platform.dde.engine.bizopt.logic;
+package net.locode.platform.dde.engine.bizopt.analysis;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
