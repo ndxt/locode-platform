@@ -85,4 +85,4 @@ Merge audit fields:
 ```
 
 Use `template` with `=expr` when the assigned value must keep number, boolean, object, array, or
-date type. Use `${expr}` only when the result should be a string.
+date type. Use `{expr}` (or legacy `${expr}`) only when the result should be a string.

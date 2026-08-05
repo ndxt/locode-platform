@@ -44,7 +44,7 @@ Source: `packages/schema/contracts/gateway`
 
 `sql-query.queryParams` 的编辑器契约是 `constant|template`。如果 POST/PUT 接口需要用
 request body 做查询参数，不要写 `variable`，也不要直接写 `=__request_body.applyId` 或
-`${__request_body.applyId}`；这些写法在 SQL 查询参数 Map 中容易解析为空或在编辑器中显示为错误类型。
+`{__request_body.applyId}`（旧写法 `${__request_body.applyId}`）；这些写法在 SQL 查询参数 Map 中容易解析为空或在编辑器中显示为错误类型。
 
 标准写法是先串联一个脚本节点提取 body：
 

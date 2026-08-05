@@ -25,7 +25,7 @@
         "queryParams": {
           "userCode": {
             "__type__": "template",
-            "value": "${__request_params.userCode}"
+            "value": "{__request_params.userCode}"
           }
         },
         "isAppendRequestParams": false,
