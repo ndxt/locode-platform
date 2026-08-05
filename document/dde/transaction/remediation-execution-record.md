@@ -197,7 +197,11 @@ ApplicationContext close 后的完整池关闭验收待处理。
 
 * `mvn -o -f locode-platform-core/pom.xml -Dtest=ResourcePoolLifecycleTest,TransactionScopeTest test`：13 个测试，0 失败，0 错误；
 * `mvn -o -f locode-platform-core/pom.xml -Dtest=ActiveScopeContractTest,SqlDictionaryMapSupplierScopeTest test`：5 个测试，0 失败，0 错误；
-* 前述两个入口 Context Bean smoke tests 在阶段 1 已通过；本阶段未改动其生产配置。
+* `mvn -o -f locode-background-apis/pom.xml -Dtest=BackgroundApisContextLoadTest test`：1 个测试通过；
+* `mvn -o -f locode-timed-task-agent/pom.xml -Dtest=AgentContextLoadTest test`：1 个测试通过；
+* `mvn -o -f locode-background-apis/pom.xml -Dtest=BackgroundApisDynamicJdbcScopeTest,FlowTimedTaskSchedulerDdeScopeTest test`：7 个测试通过；
+* `mvn -o -f locode-timed-task-agent/pom.xml -Dtest=RunTaskJobDdeScopeTest test`：2 个测试通过；
+* `mvn -o -f locode-platform-core/pom.xml test`：502 个测试中 501 个通过，0 错误；唯一失败为下述既有 `StandardDemoTest`。
 
 剩余风险：核心全量回归仍可独立复现 `StandardDemoTest` 左连接断言失败（与本整改改动无差异）；
 该既有问题未扩展为本任务之外的 join 算子重构。
