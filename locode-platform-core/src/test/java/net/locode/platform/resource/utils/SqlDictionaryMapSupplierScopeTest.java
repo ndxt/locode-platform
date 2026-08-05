@@ -19,6 +19,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** SQL 字典首次加载、TTL 重载和共享连接关闭责任验证。 */
 class SqlDictionaryMapSupplierScopeTest {
@@ -88,6 +89,13 @@ class SqlDictionaryMapSupplierScopeTest {
             reloadScope.close();
         }
         assertReleased();
+    }
+
+    @Test
+    void supplierRejectsUseOutsideAnActiveScope() {
+        SqlDictionaryMapSupplier supplier = new SqlDictionaryMapSupplier(dataService,
+            "SELECT code_value, label_value FROM " + TABLE);
+        assertThrows(IllegalStateException.class, supplier::get);
     }
 
     private void prepareTable() throws SQLException {

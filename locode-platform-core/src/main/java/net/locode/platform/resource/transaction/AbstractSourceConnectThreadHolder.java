@@ -158,6 +158,7 @@ public abstract class AbstractSourceConnectThreadHolder {
     }
 
     public static Connection fetchConnect(DataService description) throws SQLException {
+        assertManagedScope("fetchConnect");
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         Connection connection = wrapper.fetchConnect(description, true);
         registerScopeResource(description);
@@ -180,6 +181,7 @@ public abstract class AbstractSourceConnectThreadHolder {
     }
 
     public static StatefulRedisConnection<String, String> fetchRedisConnect(DataService description)  {
+        assertManagedScope("fetchRedisConnect");
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         StatefulRedisConnection<String, String> connection = wrapper.fetchRedisClient(description);
         registerScopeResource(description);
@@ -187,6 +189,7 @@ public abstract class AbstractSourceConnectThreadHolder {
     }
 
     public static HttpExecutorContext fetchHttpContext(DataService description) throws Exception {
+        assertManagedScope("fetchHttpContext");
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         HttpExecutorContext context = wrapper.fetchHttpContext(description);
         registerScopeResource(description);
@@ -194,6 +197,7 @@ public abstract class AbstractSourceConnectThreadHolder {
     }
 
     public static ElasticsearchClient fetchESClient(DataService description) throws Exception {
+        assertManagedScope("fetchESClient");
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         ElasticsearchClient client = wrapper.fetchESClient(description);
         registerScopeResource(description);
@@ -270,6 +274,12 @@ public abstract class AbstractSourceConnectThreadHolder {
         if (state != null && description != null) {
             TransactionScopeMetrics.scopeResourceUsed(state.scopeId,
                 description.getServiceType() + ":" + description.getDatabaseCode());
+        }
+    }
+
+    private static void assertManagedScope(String operation) {
+        if (!isManagedScopeActive()) {
+            throw new IllegalStateException(operation + " 必须在活动的 DDE 事务 scope 内调用");
         }
     }
 

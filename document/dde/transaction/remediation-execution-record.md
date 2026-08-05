@@ -155,3 +155,22 @@ owner，也没有改变测试 fixture 直接使用 `AbstractDBConnectPools.getDb
 * 阶段 4 联合回归 `mvn -o -f locode-platform-core/pom.xml -Dtest=CommitTransactionOperationOutcomeTest,TransactionOutcomeTest,WriteSqlOperationCommitFailureTest test`：7 个测试，0 失败，0 错误。
 
 未完成：阶段 6 的低层活动 scope 断言和服务 scope 契约测试待实现；未新增生产配置或非 Spring owner。
+
+## 阶段 6
+
+日期：2026-08-05
+
+修改：
+
+* `AbstractSourceConnectThreadHolder.fetchConnect/fetchRedisConnect/fetchHttpContext/fetchESClient`
+  统一要求活动 DDE scope；无 scope 直接抛出明确的 `IllegalStateException`，避免低层入口遗留
+  ThreadLocal 连接。`DdeMysqlIntegrationTestBase` 继续使用直接池连接 fixture，未被该断言影响。
+* 新增 MetaObjectService、DataSchemaService.generateSqlFields 和 SqlDictionary Supplier 的
+  scope 契约测试；Supplier 在 scope 内仍只复用共享连接，不主动关闭它，scope 外拒绝调用。
+
+测试命令与结果：
+
+* `mvn -o -f locode-platform-core/pom.xml -Dtest=ActiveScopeContractTest,SqlDictionaryMapSupplierScopeTest test`：5 个测试，0 失败，0 错误。
+
+未完成：阶段 7/8 的只读短事务评估、池参数/年龄/version/draining/in-doubt 指标和两个真实
+ApplicationContext close 后的完整池关闭验收待处理。
