@@ -174,6 +174,11 @@ public abstract class AbstractSourceConnectThreadHolder {
         }
     }
 
+    public static boolean hasActiveResource(DataService description) {
+        SourceConnectThreadWrapper wrapper = threadLocal.peek();
+        return wrapper != null && wrapper.hasActiveConnection(description);
+    }
+
     public static StatefulRedisConnection<String, String> fetchRedisConnect(DataService description)  {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         StatefulRedisConnection<String, String> connection = wrapper.fetchRedisClient(description);
@@ -226,6 +231,7 @@ public abstract class AbstractSourceConnectThreadHolder {
             try {
                 conn.commit();
             } catch (SQLException e) {
+                markInDoubt(description, e);
                 ScopeState state = scopeState.get();
                 if (state != null) {
                     state.rollbackOnly = true;

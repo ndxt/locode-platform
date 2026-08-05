@@ -33,6 +33,21 @@ class SourceConnectThreadWrapper {
         return connectPools.isEmpty();
     }
 
+    boolean hasActiveConnection(DataService description) {
+        if (description == null || !DataService.TYPE_DATABASE.equals(description.getServiceType())) {
+            return false;
+        }
+        Object resource = connectPools.get(resourceKey(description));
+        if (!(resource instanceof Connection conn) || inDoubtResources.containsKey(resourceKey(description))) {
+            return false;
+        }
+        try {
+            return !conn.isClosed();
+        } catch (SQLException e) {
+            return false;
+        }
+    }
+
     Connection fetchConnect(DataService description, boolean createIfNull) throws SQLException {
         if (DataService.TYPE_DATABASE.equals(description.getServiceType())) {
             String key = resourceKey(description);
@@ -121,11 +136,13 @@ class SourceConnectThreadWrapper {
             return;
         }
         List<String> committedResources = new ArrayList<>();
+        List<String> attemptedResources = new ArrayList<>();
         List<String> failedResources = new ArrayList<>();
         List<String> inDoubtResources = new ArrayList<>();
         List<SQLException> failures = new ArrayList<>();
         for (Map.Entry<String, Object> entry : connectPools.entrySet()) {
             if (entry.getValue() instanceof Connection conn) {
+                attemptedResources.add(entry.getKey());
                 try {
                     if (this.inDoubtResources.containsKey(entry.getKey())) {
                         inDoubtResources.add(entry.getKey());
@@ -155,8 +172,8 @@ class SourceConnectThreadWrapper {
             String status = committedResources.isEmpty()
                 ? "COMMIT_FAILED" : "PARTIALLY_COMMITTED";
             TransactionOutcomeException result = new TransactionOutcomeException(
-                new TransactionOutcome("commit", status, committedResources,
-                    List.of(), failedResources, inDoubtResources));
+                new TransactionOutcome("commit", status, attemptedResources, committedResources,
+                    List.of(), failedResources, inDoubtResources, List.of()));
             for (SQLException failure : failures) {
                 result.addSuppressed(failure);
             }
@@ -170,10 +187,12 @@ class SourceConnectThreadWrapper {
             return;
         }
         List<String> rolledBackResources = new ArrayList<>();
+        List<String> attemptedResources = new ArrayList<>();
         List<String> failedResources = new ArrayList<>();
         List<SQLException> failures = new ArrayList<>();
         for (Map.Entry<String, Object> entry : connectPools.entrySet()) {
             if (entry.getValue() instanceof Connection conn) {
+                attemptedResources.add(entry.getKey());
                 try {
                     if (this.inDoubtResources.containsKey(entry.getKey())) {
                         failedResources.add(entry.getKey() + "(in-doubt)");
@@ -201,8 +220,8 @@ class SourceConnectThreadWrapper {
             String status = rolledBackResources.isEmpty()
                 ? "ROLLBACK_FAILED" : "PARTIALLY_ROLLED_BACK";
             TransactionOutcomeException result = new TransactionOutcomeException(
-                new TransactionOutcome("rollback", status, List.of(),
-                    rolledBackResources, failedResources, List.of()));
+                new TransactionOutcome("rollback", status, attemptedResources, List.of(),
+                    rolledBackResources, failedResources, List.of(), List.of()));
             for (SQLException failure : failures) {
                 result.addSuppressed(failure);
             }

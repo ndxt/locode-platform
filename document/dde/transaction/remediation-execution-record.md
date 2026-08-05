@@ -113,3 +113,24 @@ owner，也没有改变测试 fixture 直接使用 `AbstractDBConnectPools.getDb
 
 未完成：阶段 4 继续统一手工事务段、写算子和 outer scope 的 segment outcome；当前用户已有
 `.claude/settings.local.json` 未纳入提交。
+
+## 阶段 4
+
+日期：2026-08-05
+
+修改：
+
+* `TransactionOutcome` 统一增加 `attemptedResources` 与 `committedSegments`，并保留原有构造
+  兼容性；`toMap()`/摘要会同时暴露资源列表和已提交事务段。
+* outer `SourceConnectThreadWrapper` commit/rollback outcome、`WriteSqlOperation` 行/批故障
+  outcome 和 `CommitTransactionOperation` all/list outcome 均使用同一字段模型。
+* 手工 list commit/rollback 在没有活动连接时返回 `NO_ACTIVE_TRANSACTION`；list commit 异常
+  记录 in-doubt，成功资源与失败资源不再被合并为普通成功。
+* 补充两数据库一成一败、无活动连接和写算子 commit 故障测试。
+
+测试命令与结果：
+
+* `mvn -o -f locode-platform-core/pom.xml -Dtest=CommitTransactionOperationOutcomeTest,TransactionOutcomeTest,WriteSqlOperationCommitFailureTest test`：7 个测试，0 失败，0 错误；
+* `mvn -o -f locode-platform-core/pom.xml -Dtest=DataServiceManagerRuntimeRefreshTest test`：3 个测试，0 失败，0 错误（阶段 5 变更的针对性验证）。
+
+未完成：阶段 5 的配置刷新集中化代码已开始并待单独提交；仍未引入非 Spring runtime owner。

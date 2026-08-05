@@ -373,7 +373,9 @@ public class WriteSqlOperation implements BizOperation {
         List<String> inDoubt = List.of(resourceKey(context.databaseInfo) + "(" +
             (cause.getMessage() == null ? "commit failed" : cause.getMessage()) + ")");
         TransactionOutcome outcome = new TransactionOutcome("commit", "IN_DOUBT",
-            committed, List.of(), List.of(attemptedSegment), inDoubt);
+            List.of(resourceKey(context.databaseInfo)), committed.isEmpty()
+                ? List.of() : List.of(resourceKey(context.databaseInfo)), List.of(),
+            List.of(attemptedSegment), inDoubt, committed);
         return new TransactionOutcomeException(outcome, cause);
     }
 
@@ -381,7 +383,8 @@ public class WriteSqlOperation implements BizOperation {
                                                                        SQLException cause,
                                                                        String attemptedSegment) {
         TransactionOutcome outcome = new TransactionOutcome("rollback", "ROLLBACK_FAILED",
-            List.of(), List.of(), List.of(attemptedSegment), List.of());
+            List.of(resourceKey(context.databaseInfo)), List.of(), List.of(),
+            List.of(attemptedSegment), List.of(), List.of());
         return new TransactionOutcomeException(outcome, cause);
     }
 
