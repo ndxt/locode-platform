@@ -196,16 +196,13 @@ public abstract class AbstractRedisConnectPools {
 
     private static void cleanupClosedDrainingClients() {
         DRAINING_CLIENTS.removeIf(entry -> entry.getState() == PoolEntry.State.CLOSED
-            || entry.getState() == PoolEntry.State.FORCED_CLOSED);
+            || entry.getState() == PoolEntry.State.FORCED_CLOSED
+            || entry.getState() == PoolEntry.State.CLOSE_FAILED);
     }
 
-    private static void closeClient(RedisClient client) {
+    private static void closeClient(RedisClient client) throws Exception {
         if (client != null) {
-            try {
-                client.shutdown();
-            } catch (Exception e) {
-                logger.error("关闭 Redis 客户端异常", e);
-            }
+            client.shutdown();
         }
     }
 

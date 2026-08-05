@@ -248,7 +248,8 @@ public abstract class AbstractDBConnectPools {
                     return null;
                 }
                 if ("isClosed".equals(method.getName()) &&
-                    (released.get() || entry.getState() == PoolEntry.State.FORCED_CLOSED)) {
+                    (released.get() || entry.getState() == PoolEntry.State.FORCED_CLOSED
+                        || entry.getState() == PoolEntry.State.CLOSE_FAILED)) {
                     return true;
                 }
                 try {
@@ -261,7 +262,8 @@ public abstract class AbstractDBConnectPools {
 
     private static void cleanupClosedDrainingPools() {
         DRAINING_POOLS.removeIf(entry -> entry.getState() == PoolEntry.State.CLOSED
-            || entry.getState() == PoolEntry.State.FORCED_CLOSED);
+            || entry.getState() == PoolEntry.State.FORCED_CLOSED
+            || entry.getState() == PoolEntry.State.CLOSE_FAILED);
     }
 
     private static String resourceKey(DataService dsDesc) {
@@ -299,22 +301,14 @@ public abstract class AbstractDBConnectPools {
         }
     }
 
-    public static void closeConnect(Connection conn) {
+    public static void closeConnect(Connection conn) throws SQLException {
         if (conn != null) {
-            try {
-                conn.close();
-            } catch (SQLException e) {
-                logger.error(e.getMessage(), e);
-            }
+            conn.close();
         }
     }
 
-    private static void closeDataSource(HikariDataSource dataSource) {
-        try {
-            dataSource.close();
-        } catch (Exception e) {
-            logger.error("关闭数据库连接池异常", e);
-        }
+    private static void closeDataSource(HikariDataSource dataSource) throws Exception {
+        dataSource.close();
     }
 
     public static void testConnect(DataService sourceInfo) throws SQLException {

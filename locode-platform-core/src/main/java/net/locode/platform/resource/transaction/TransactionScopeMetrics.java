@@ -16,6 +16,7 @@ public final class TransactionScopeMetrics {
     private static final AtomicLong partialCommits = new AtomicLong();
     private static final AtomicLong inDoubtResources = new AtomicLong();
     private static final AtomicLong forcedCloses = new AtomicLong();
+    private static final AtomicLong closeFailures = new AtomicLong();
     private static final Map<Long, MutableScopeStatus> activeScopes = new ConcurrentHashMap<>();
 
     private TransactionScopeMetrics() {
@@ -65,6 +66,11 @@ public final class TransactionScopeMetrics {
         forcedCloses.incrementAndGet();
     }
 
+    /** 资源（池或连接）物理关闭失败时递增；逻辑引用仍按已关闭清理，但失败不再被静默吞掉。 */
+    static void closeFailure() {
+        closeFailures.incrementAndGet();
+    }
+
     public static Snapshot snapshot() {
         Map<Long, ScopeStatus> scopes = new LinkedHashMap<>();
         for (Map.Entry<Long, MutableScopeStatus> entry : activeScopes.entrySet()) {
@@ -76,7 +82,7 @@ public final class TransactionScopeMetrics {
         }
         return new Snapshot(active.get(), committed.get(), rolledBack.get(),
             rejectedDirtyEntry.get(), partialCommits.get(), inDoubtResources.get(),
-            forcedCloses.get(), Map.copyOf(scopes));
+            forcedCloses.get(), closeFailures.get(), Map.copyOf(scopes));
     }
 
     private static void closeScope(long scopeId) {
@@ -87,7 +93,7 @@ public final class TransactionScopeMetrics {
 
     public record Snapshot(long active, long committed, long rolledBack,
                            long rejectedDirtyEntry, long partialCommits,
-                           long inDoubtResources, long forcedCloses,
+                           long inDoubtResources, long forcedCloses, long closeFailures,
                            Map<Long, ScopeStatus> activeScopes) {
     }
 

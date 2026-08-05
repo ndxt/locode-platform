@@ -251,6 +251,7 @@ class SourceConnectThreadWrapper {
                     }
                 } catch (Exception e) {
                     logger.error("关闭资源连接异常", e);
+                    TransactionScopeMetrics.closeFailure();
                 }
             }
         } finally {
