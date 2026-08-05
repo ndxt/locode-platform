@@ -15,7 +15,7 @@ export function createDocumentsPlugin(
         {
           id: 'documents.workspace',
           modeId: 'documents',
-          label: '项目文档',
+          label: '帮助文档',
           icon: BookText,
           order: 10,
           render: (context) => (
@@ -29,7 +29,7 @@ export function createDocumentsPlugin(
       commands: [
         {
           id: 'documents.refresh',
-          title: '刷新项目文档',
+          title: '刷新帮助文档',
           category: 'Documents',
           execute: () => ({ refreshed: true }),
         },

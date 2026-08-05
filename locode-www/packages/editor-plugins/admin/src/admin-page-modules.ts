@@ -193,8 +193,8 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
   },
   openDocuments: {
     action: 'openDocuments',
-    label: '项目文档',
-    description: '通过宿主命令解析应用项目文档入口',
+    label: '帮助文档',
+    description: '通过宿主命令解析应用帮助文档入口',
   },
   changeManager: {
     action: 'changeManager',
