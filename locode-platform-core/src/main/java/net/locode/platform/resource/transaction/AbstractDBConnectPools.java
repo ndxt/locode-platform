@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public abstract class AbstractDBConnectPools {
     private static final Logger logger = LoggerFactory.getLogger(AbstractDBConnectPools.class);
     private static final int MAX_CONNECTION_TIMEOUT_MS = 60000;
+    private static final int MAX_POOL_SIZE = 1000;
     private static final long DEFAULT_DRAIN_TIMEOUT_MS = 60000L;
     private static final AtomicLong POOL_VERSION = new AtomicLong();
     private static final ConcurrentHashMap<String, PoolEntry<HikariDataSource>> DATABASE_SOURCE_POOLS
@@ -49,6 +50,7 @@ public abstract class AbstractDBConnectPools {
     }
 
     private static HikariDataSource createDataSource(DataService dsDesc, long version) {
+        PoolParameters parameters = validatePoolParameters(dsDesc);
         HikariDataSource ds = new HikariDataSource();
         DBType dbType = DBType.mapDBType(dsDesc.getDatabaseUrl());
         ds.setDriverClassName(DBType.getDbDriver(dbType));
@@ -67,15 +69,13 @@ public abstract class AbstractDBConnectPools {
             ds.setLeakDetectionThreshold(leakDetectionThreshold);
         }
         ds.setAutoCommit(false);
-        ds.setMaximumPoolSize(NumberBaseOpt.castObjectToInteger(
-            dsDesc.getExtProp("maxActive"), 50));
+        ds.setMaximumPoolSize(parameters.maxActive());
         ds.setMaxLifetime(NumberBaseOpt.castObjectToInteger(
             dsDesc.getExtProp("maxLifetime"), 1800000));
         ds.setIdleTimeout(NumberBaseOpt.castObjectToInteger(
             dsDesc.getExtProp("idleTimeout"), 600000));
-        ds.setConnectionTimeout(resolveConnectionTimeout(dsDesc));
-        ds.setMinimumIdle(NumberBaseOpt.castObjectToInteger(
-            dsDesc.getExtProp("minIdle"), 5));
+        ds.setConnectionTimeout(parameters.connectionTimeout());
+        ds.setMinimumIdle(parameters.minIdle());
         ds.setValidationTimeout(NumberBaseOpt.castObjectToInteger(
             dsDesc.getExtProp("validationTimeout"), 5000));
 
@@ -91,6 +91,9 @@ public abstract class AbstractDBConnectPools {
     private static int resolveConnectionTimeout(DataService dsDesc) {
         int configured = NumberBaseOpt.castObjectToInteger(
             dsDesc.getExtProp("connectionTimeout"), 5000);
+        if (configured <= 0) {
+            throw new IllegalArgumentException("connectionTimeout 必须大于 0");
+        }
         if (configured > MAX_CONNECTION_TIMEOUT_MS) {
             logger.warn("数据源 [{}] 的 connectionTimeout 配置为 {}ms，超过保护上限 {}ms，已夹紧为上限。"
                     + "过大的 connectionTimeout 会让单次获取连接挂住线程数分钟，请检查是否把秒当成了毫秒。",
@@ -98,6 +101,28 @@ public abstract class AbstractDBConnectPools {
             return MAX_CONNECTION_TIMEOUT_MS;
         }
         return configured;
+    }
+
+    /** 在创建 Hikari 前校验并归一化池参数，避免错误配置延迟到首次借连接才失败。 */
+    public static PoolParameters validatePoolParameters(DataService dsDesc) {
+        Objects.requireNonNull(dsDesc, "数据资源不能为空");
+        int maxActive = NumberBaseOpt.castObjectToInteger(dsDesc.getExtProp("maxActive"), 50);
+        if (maxActive < 1 || maxActive > MAX_POOL_SIZE) {
+            throw new IllegalArgumentException("maxActive 必须在 1-" + MAX_POOL_SIZE + " 范围内");
+        }
+        int configuredMinIdle = NumberBaseOpt.castObjectToInteger(dsDesc.getExtProp("minIdle"), 5);
+        if (configuredMinIdle < 0) {
+            throw new IllegalArgumentException("minIdle 不能小于 0");
+        }
+        int minIdle = Math.min(configuredMinIdle, maxActive);
+        if (configuredMinIdle != minIdle) {
+            logger.warn("数据源 [{}] 的 minIdle={} 大于 maxActive={}，已夹紧为 maxActive。",
+                dsDesc.getDatabaseCode(), configuredMinIdle, maxActive);
+        }
+        return new PoolParameters(maxActive, minIdle, resolveConnectionTimeout(dsDesc));
+    }
+
+    public record PoolParameters(int maxActive, int minIdle, int connectionTimeout) {
     }
 
     public static synchronized void refreshDataSource(DataService dsDesc) {

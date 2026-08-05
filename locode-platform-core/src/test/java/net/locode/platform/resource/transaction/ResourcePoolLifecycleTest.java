@@ -61,6 +61,7 @@ class ResourcePoolLifecycleTest {
 
     @Test
     void drainingTimeoutUsesExplicitForceClosePolicy() throws Exception {
+        TransactionScopeMetrics.Snapshot before = TransactionScopeMetrics.snapshot();
         AtomicBoolean closed = new AtomicBoolean();
         AtomicBoolean warned = new AtomicBoolean();
         PoolEntry<Object> entry = new PoolEntry<>("timeout", 1L, new Object(),
@@ -72,6 +73,7 @@ class ResourcePoolLifecycleTest {
 
         assertTrue(warned.get());
         assertTrue(closed.get());
+        assertTrue(TransactionScopeMetrics.snapshot().forcedCloses() > before.forcedCloses());
         assertEquals(1, entry.getReferences());
         entry.release();
     }
@@ -164,6 +166,23 @@ class ResourcePoolLifecycleTest {
         } finally {
             scope.close();
         }
+    }
+
+    @Test
+    void poolParametersAreValidatedBeforePoolCreation() {
+        DataService dataService = h2DataService("pool-parameters", 1_000L, true, 2, 500);
+        dataService.getExtProps().put("minIdle", 5);
+        assertEquals(2, AbstractDBConnectPools.validatePoolParameters(dataService).minIdle());
+        dataService.getExtProps().put("maxActive", 0);
+        assertThrows(IllegalArgumentException.class,
+            () -> AbstractDBConnectPools.validatePoolParameters(dataService));
+        dataService.getExtProps().put("maxActive", 2_000);
+        assertThrows(IllegalArgumentException.class,
+            () -> AbstractDBConnectPools.validatePoolParameters(dataService));
+        dataService.getExtProps().put("maxActive", 2);
+        dataService.getExtProps().put("minIdle", -1);
+        assertThrows(IllegalArgumentException.class,
+            () -> AbstractDBConnectPools.validatePoolParameters(dataService));
     }
 
     private static AbstractDBConnectPools.PoolStatus currentStatus(String serviceId) {

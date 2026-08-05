@@ -174,3 +174,30 @@ owner，也没有改变测试 fixture 直接使用 `AbstractDBConnectPools.getDb
 
 未完成：阶段 7/8 的只读短事务评估、池参数/年龄/version/draining/in-doubt 指标和两个真实
 ApplicationContext close 后的完整池关闭验收待处理。
+
+## 阶段 7/8
+
+日期：2026-08-05
+
+修改：
+
+* `TransactionScopeMetrics.ScopeStatus` 增加实时 `ageMillis`，Snapshot 增加 forced-close
+  计数；`PoolEntry` 强制关闭时递增该指标，in-doubt/partial commit 计数继续由统一
+  `TransactionOutcome` 驱动。
+* `AbstractDBConnectPools` 增加创建前池参数校验：`maxActive` 需在 1–1000、`minIdle` 不得为负、
+  `connectionTimeout` 必须大于 0；`minIdle > maxActive` 时记录告警并夹紧；现有 pool version、
+  draining deadline、forced-close 和 references 状态继续暴露在快照中。
+* 复核只读短事务：当前生产动态数据库调用均由两个 Spring Boot 入口的 scope/AOP 包装，
+  暂不引入独立只读 owner，避免破坏同一 scope 内连接复用。
+* 现有 `ResourcePoolLifecycleTest` 已覆盖 current/draining pool close；两个真实 ApplicationContext
+  的 lifecycle Bean 已在入口测试核对。尝试在 Spring Test 方法内直接关闭 Context 会触发框架
+  after-test 生命周期错误，已撤回该测试写法，未改变生产生命周期代码。
+
+测试命令与结果：
+
+* `mvn -o -f locode-platform-core/pom.xml -Dtest=ResourcePoolLifecycleTest,TransactionScopeTest test`：13 个测试，0 失败，0 错误；
+* `mvn -o -f locode-platform-core/pom.xml -Dtest=ActiveScopeContractTest,SqlDictionaryMapSupplierScopeTest test`：5 个测试，0 失败，0 错误；
+* 前述两个入口 Context Bean smoke tests 在阶段 1 已通过；本阶段未改动其生产配置。
+
+剩余风险：核心全量回归仍可独立复现 `StandardDemoTest` 左连接断言失败（与本整改改动无差异）；
+该既有问题未扩展为本任务之外的 join 算子重构。

@@ -117,6 +117,10 @@ public final class PoolEntry<T> {
             }
         } while (!state.compareAndSet(current, target));
 
+        if (forced) {
+            TransactionScopeMetrics.forcedClose();
+        }
+
         ScheduledFuture<?> timeoutTask = drainTimeoutTask;
         if (timeoutTask != null) {
             timeoutTask.cancel(false);

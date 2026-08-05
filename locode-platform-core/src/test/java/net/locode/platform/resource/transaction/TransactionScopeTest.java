@@ -57,6 +57,20 @@ class TransactionScopeTest {
     }
 
     @Test
+    void activeScopeSnapshotReportsAge() throws Exception {
+        TransactionScope scope = AbstractSourceConnectThreadHolder.beginScope();
+        try {
+            Thread.sleep(5L);
+            TransactionScopeMetrics.Snapshot snapshot = TransactionScopeMetrics.snapshot();
+            assertFalse(snapshot.activeScopes().isEmpty());
+            assertTrue(snapshot.activeScopes().values().iterator().next().ageMillis() >= 0);
+        } finally {
+            scope.rollback(null);
+            scope.close();
+        }
+    }
+
+    @Test
     void failedRegisteredAsyncTaskCausesCommitToFailAndScopeCanRollback() {
         TransactionScope scope = AbstractSourceConnectThreadHolder.beginScope();
         java.util.concurrent.CompletableFuture<Void> task = new java.util.concurrent.CompletableFuture<>();
