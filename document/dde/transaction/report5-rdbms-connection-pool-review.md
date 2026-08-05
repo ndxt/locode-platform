@@ -1,17 +1,28 @@
-# 非 Spring 托管关系数据库连接（池）管理专项分析
+# 动态关系数据库连接（池）管理专项分析
 
 审查日期：2026-08-05
-审查版本：`ddceffda`
+审查版本：`dc53c3a8`
 审查范围：
 
 * `document/dde/transaction` 中的现有设计和历史审查文档；
 * `net.locode.platform.resource.transaction` 中的连接池、资源 scope 和事务实现；
 * `net.locode.platform.dde.engine` 中的 DDE 执行入口和关系数据库节点；
-* `MetaObjectServiceImpl` 中动态数据源连接的使用方式；
+* `MetaObjectServiceImpl`、`DataSchemaServiceImpl` 中动态数据源连接的使用方式；
 * 与池刷新、关闭和 DDE 事务策略直接相关的少量调用代码。
 
 本报告聚焦平台自行管理的动态关系数据库连接，不评价 Spring 默认数据源的
-`PlatformTransactionManager`。审查方式为静态代码和调用链分析，没有执行压力测试或数据库故障注入。
+`PlatformTransactionManager`。这里的“非 Spring 托管”指动态数据源连接不由 Spring 的默认事务管理器
+托管，不表示应用进程脱离 Spring。当前项目的生产运行入口只有两个：
+
+* `locode-background-apis` 的 `IdePlatformApplication`；
+* `locode-timed-task-agent` 的 `AgentApplication`。
+
+两者都通过 `SpringApplication.run()` 启动，都会扫描 `net.locode.platform`，并注册
+`ResourcePoolLifecycle`。生产运行中没有发现 core/DDE 被嵌入非 Spring 进程，也没有独立生产测试容器或
+手工创建生产对象的事实。测试源码中确实存在 `DdeMysqlIntegrationTestBase` 这类不启动 Spring、直接
+配置 Hikari 并手工注入算子的集成 fixture；它只服务于测试，不是生产运行入口，不能反推生产存在非
+Spring 生命周期缺陷。因此本报告只把两个 Spring Boot 应用的实际路径列为生产结论；后续整改计划另行
+安排对应的 MySQL 集成验证。
 
 ## 1. 结论摘要
 
@@ -21,35 +32,33 @@ owner/depth/rollback-only scope，AOP 改成了 `@Around`，提交/回滚和连�
 `finally` 路径。正常通过 `BizOptFlowImpl.run()` 或带 `@MetadataJdbcTransaction` 的入口执行时，
 没有发现普通成功/异常路径必然泄漏数据库连接。
 
-但当前设计仍不能被判定为“非 Spring 调用下连接生命周期闭环”。最主要的问题是：
+但当前动态连接和 DDE 事务语义仍有缺陷。已确认的实际应用问题主要是：
 
-1. `fetchConnect()` 仍允许在没有活动 scope 时借出连接，底层会把连接放入 ThreadLocal，
-   但没有自动关闭边界；这是一条确定的条件性连接泄漏路径。
-2. `WriteSqlOperation` 的逐行提交路径在写入或 `commit()` 抛出 `SQLException` 后没有先
+1. `WriteSqlOperation` 的逐行提交路径在写入或 `commit()` 抛出 `SQLException` 后没有先
    `rollback()`，却继续复用同一个连接；提交异常还会被降级为普通行错误，丢失 in-doubt 语义。
-3. draining 超时默认可强制关闭仍在使用的池，但 scope 提交时遇到 closed connection 只记录
+2. draining 超时默认可强制关闭仍在使用的池，但 scope 提交时遇到 closed connection 只记录
    `failedResources`，不会抛异常，存在“实际未提交、scope 却记为 committed”的错误结果。
-4. 手工事务段、批次提交和多数据源提交的结果模型尚未统一；外层 rollback 无法撤销已经提交的
+3. 手工事务段、批次提交和多数据源提交的结果模型尚未统一；外层 rollback 无法撤销已经提交的
    行或批次，部分路径也没有正确记录 in-doubt。
-5. 全局池的关闭仍由 Spring `@PreDestroy` 桥接；非 Spring 容器必须自行调用 closeAll，
-   `PoolEntry` 的静态 draining 调度线程也没有显式关闭 API。
+4. 资源类型变化和运行时配置更新的池替换没有统一由资源服务编排；Controller 之外的更新入口也
+   没有同步刷新静态池。
+5. `fetchConnect()` 没有活动 scope 的防护，但当前已审计的两个生产入口都经过 DDE scope 或
+   `@MetadataJdbcTransaction`；这属于 API 防御和测试缺口，不应再表述为已发生的生产泄漏。
 
 ### 1.1 当前问题清单
 
 | 编号 | 优先级 | 问题 | 判定 |
 | --- | --- | --- | --- |
-| RDB-01 | P0 | `fetchConnect()` 不强制活动 scope，独立 Service/Supplier/异步线程调用可长期占用连接 | 条件明确的连接泄漏 |
-| RDB-02 | P0 | `WriteSqlOperation` 逐行失败不 rollback，commit 失败仍可能继续复用连接 | 数据一致性和事务状态错误 |
-| RDB-03 | P1 | 顶层 `beginScope()` 发现脏 ThreadLocal 只拒绝、不清理，且该资源不进入 scope 指标 | 泄漏持续并污染线程 |
-| RDB-04 | P1 | draining 强制关闭后，closed connection 可能被外层当作提交/回滚成功 | 事务结果错误 |
-| RDB-05 | P1 | 手工 commit/list 和批次 commit 的 outcome 不完整，未使用连接也可被记为成功 | in-doubt/结果失真 |
-| RDB-06 | P1 | 资源类型变更及绕过 Controller 的配置更新没有统一摘除/刷新旧池 | 条件性旧池遗留和配置不一致 |
-| RDB-07 | P1 | 非 Spring 生命周期没有统一 owner，draining executor 不能关闭 | 热重载/嵌入式运行生命周期不完整 |
-| RDB-08 | P1 | close 失败主要只记日志，PoolEntry/ThreadLocal 仍按已关闭清理 | 真实资源状态不可确认 |
-| RDB-09 | P2 | 所有借用连接均 `autoCommit=false`，只读和混合流程也持有到最外层 scope 结束 | 长事务和池压力 |
-| RDB-10 | P2 | 多数据库仍是非确定顺序的 best-effort commit，outcome 未持久化 | 已声明限制，仍需业务补偿 |
-| RDB-11 | P2 | 嵌套 scope/异步任务依赖调用约定，漏掉 nested close 可留下整个外层 scope | API 易误用 |
-| RDB-12 | P2 | 池参数校验、超龄 scope、未受管借用和连接状态恢复的观测不足 | 运维和定位能力不足 |
+| RDB-01 | P0 | `WriteSqlOperation` 逐行失败不 rollback，commit 失败仍可能继续复用连接 | 数据一致性和事务状态错误 |
+| RDB-02 | P1 | draining 强制关闭后，closed connection 可能被外层当作提交/回滚成功 | 事务结果错误 |
+| RDB-03 | P1 | 手工 commit/list 和批次 commit 的 outcome 不完整，未使用连接也可被记为成功 | in-doubt/结果失真 |
+| RDB-04 | P1 | 资源类型变更及绕过 Controller 的配置更新没有统一摘除/刷新旧池 | 条件性旧池遗留和配置不一致 |
+| RDB-05 | P1 | Controller/Agent 以外的内部调用没有 scope 断言；当前生产调用虽已受管但 API 契约隐式 | 防御和回归缺口 |
+| RDB-06 | P1 | close 失败主要只记日志，PoolEntry/ThreadLocal 仍按已关闭清理 | 真实资源状态不可确认 |
+| RDB-07 | P2 | 所有借用连接均 `autoCommit=false`，只读和混合流程也持有到最外层 scope 结束 | 长事务和池压力 |
+| RDB-08 | P2 | 多数据库仍是非确定顺序的 best-effort commit，outcome 未持久化 | 已声明限制，仍需业务补偿 |
+| RDB-09 | P2 | 当前 DDE 没有异步资源节点；scope API 对 nested close/异步使用的误用缺少断言 | API 防御缺口 |
+| RDB-10 | P2 | 池参数校验、超龄 scope、连接状态恢复和版本关联观测不足 | 运维和定位能力不足 |
 
 ## 2. 历史问题与当前状态
 
@@ -66,8 +75,9 @@ owner/depth/rollback-only scope，AOP 改成了 `@Around`，提交/回滚和连�
 | 配置刷新/Context 关闭缺乏池状态 | 基本修复 | `snapshotPoolStatus()`、`ResourcePoolLifecycle` 和 Hikari MXBean |
 | 多数据库强原子性 | 未实现且已明确为非目标 | 当前仍为本地事务 best-effort commit |
 
-需要特别说明：`ResourcePoolLifecycle` 只在 Spring 容器注册并销毁该 Bean 时生效；它不能证明
-静态资源管理在纯非 Spring 运行环境中已经闭环，也不能清理其他线程里的 ThreadLocal wrapper。
+事实澄清后，`ResourcePoolLifecycle` 不再是当前生产生命周期缺陷：两个实际 Spring Boot 入口都扫描
+并注册该组件。它在 ApplicationContext 销毁时关闭当前和 draining 的全局 DB/Redis 池；本报告仍建议
+验证两个应用的销毁流程，但不再要求额外设计一个非 Spring runtime owner。
 
 ## 3. 当前连接和事务生命周期
 
@@ -111,63 +121,43 @@ rollback-only。连接由整个 scope 复用，业务节点只关闭 Statement/R
 
 * DDE 正常入口：`RunOptApiImpl -> BizOptFlowImpl.run -> beginScope -> 节点 -> commit/rollback -> close`。
 * DDE 模块调用使用 `runInner()`，不会在子模块提前提交或释放外层连接。
-* `MetaObjectController` 的动态数据接口通过 `@MetadataJdbcTransaction` 建立 scope。
+* `MetaObjectController` 和 `DataSchemaController.generateSqlColumn()` 通过
+  `@MetadataJdbcTransaction` 建立 scope；后者委托 `DataSchemaServiceImpl.generateSqlFields()`。
 * `QuerySqlOperation`、`RunSqlOperation`、`WriteSqlOperation` 中直接创建的
   `PreparedStatement/ResultSet` 基本都采用 try-with-resources。
 
-### 3.4 不安全调用链
+### 3.4 当前实际调用链审计
 
-以下调用方式没有类型或运行时检查保证连接最终关闭：
+当前生产调用已核对为两条入口：
 
 ```text
-直接调用 MetaObjectServiceImpl 公共方法
-直接执行某个 BizOperation.runOpt()
-SqlDictionaryMapSupplier.get()
-自定义/缓存/定时/异步线程调用 fetchConnect()
-              │
+IdePlatformApplication / AgentApplication
+              │ Spring component / scheduler / Quartz
               ▼
-fetchConnect() 创建 ThreadLocal wrapper 并借连接
-              │
-              └─ 没有 scope owner，也没有自动 release
+RunOptApi -> BizOptFlowImpl.run()
+              ├─ MetadataQuery/MetadataUpdate -> MetaObjectServiceImpl
+              ├─ QuerySql/RunSql/WriteSql/SchemaInspect
+              └─ 最外层 scope commit/rollback/release
+
+API 动态数据 Controller
+              │ @MetadataJdbcTransaction
+              ├─ MetaObjectController -> MetaObjectServiceImpl / SqlDictionaryMapSupplier
+              └─ DataSchemaController -> DataSchemaServiceImpl.generateSqlFields
+                    └─ AOP scope commit/rollback/release
 ```
+
+`locode-background-apis` 中，`MetaObjectController` 和 `DataSchemaController` 都通过 Spring AOP
+进入 `@MetadataJdbcTransaction`：前者调用 `MetaObjectServiceImpl`/`SqlDictionaryMapSupplier`，后者
+调用 `DataSchemaServiceImpl.generateSqlFields()`。`locode-timed-task-agent` 排除了 Controller，当前
+源码检索也没有发现它直接调用 `DataSchemaService`；其已确认的动态数据库路径是 Quartz -> `RunOptApi`
+-> `BizOptFlowImpl.run()`。没有发现当前两个生产应用把 `MetaObjectServiceImpl`、`DataSchemaServiceImpl`、
+`SqlDictionaryMapSupplier` 或单个 `BizOperation.runOpt()` 作为无 scope 的独立任务执行。
+`fetchConnect()` 无 scope 校验仍是 API 防御缺口，但应按“未被当前生产调用触发的潜在误用”记录，不应描述为
+已发生的线上连接泄漏。
 
 ## 4. 详细问题分析
 
-### RDB-01（P0）：无 scope 借用连接仍被允许
-
-`AbstractSourceConnectThreadHolder.fetchConnect()` 无条件创建/取得 wrapper，再调用
-`wrapper.fetchConnect(description, true)`。`registerScopeResource()` 只在 ScopeState 存在时记录指标，
-但没有在 ScopeState 不存在时拒绝借用。
-
-连接随后被保存在 ThreadLocal Map 中。除非调用方显式执行旧兼容 API
-`commitAndRelease()/rollbackAndRelease()`，或者之后进入一个能够正常完成的 scope，否则没有代码会
-调用 `Connection.close()`。
-
-当前容易触发该问题的可复用组件是 `MetaObjectServiceImpl`：类中有二十余处
-`fetchConnect()`，公共方法本身既不建立 scope，也不关闭连接。类上的 Spring `@Transactional`
-只管理 Spring 配置的数据源，不能管理这里按 `DataService` 动态创建的 Hikari connection。
-
-`SqlDictionaryMapSupplier` 同样直接调用 `fetchConnect()`。当前 REST 和 DDE 主路径有外层 scope，
-但 Supplier 被全局缓存后可以在任意调用线程执行；一旦在无 scope 的后台/异步线程中加载，连接会
-留在线程上。
-
-影响：
-
-* 在线程池中每个线程、每个 serviceId 最多长期持有一条 active connection；
-* 连接默认 `autoCommit=false`，写调用还可能留下未提交事务和数据库锁；
-* Hikari `maxLifetime/idleTimeout` 不能正常回收仍处于 active 状态的借出连接；
-* 默认 `maxActive=50` 时，约 50 个泄漏线程即可使单个数据源池耗尽。
-
-建议：
-
-1. `fetchConnect/fetchRedisConnect/fetchHttpContext/fetchESClient` 默认要求
-   `isManagedScopeActive()==true`，在借出任何资源前失败。
-2. 为非事务短查询提供独立 API，例如 `executeRead(DataService, SqlWork<T>)`，内部直接借连接并
-   try-with-resources；不要把短查询连接放入 ThreadLocal。
-3. 为事务调用提供统一模板 `executeInScope(...)`，把 begin/commit/rollback/close 固化在一处。
-4. 旧 `commitAndRelease()/rollbackAndRelease()` 标记为兼容 API，逐步禁止新代码调用。
-
-### RDB-02（P0）：逐行提交失败后连接状态没有恢复
+### RDB-01（P0）：逐行提交失败后连接状态没有恢复
 
 `WriteSqlOperation.executeOneByOne()` 对每一行执行：
 
@@ -197,23 +187,7 @@ rollback 不能证明该批次未提交。`continueOnError=true` 时仍可能继
 3. 成功提交的行/批次写入 `committedSegments`，API 结果必须明确“部分提交不可回滚”。
 4. `transactionMode=batch/row` 与外层 `transactionErrorPolicy` 联动校验，禁止返回普通整体回滚语义。
 
-### RDB-03（P1）：脏 ThreadLocal 被拒绝但不会清理
-
-顶层 `beginScope()` 发现 wrapper 非空时会增加 `dirtyEntryRejected` 并抛出异常。这能够避免把上一调用
-遗留的连接误提交到新 DDE API，是必要保护；但异常路径没有 rollback、release 或 ThreadLocal remove。
-
-结果是同一个工作线程后续每次进入 DDE 都会继续被拒绝，原连接仍保持 active。因为该连接是在没有
-ScopeState 时创建的，`TransactionScopeMetrics.activeScopes` 也看不到它，只能从 Hikari active 数量
-间接判断。
-
-建议的处理顺序是：
-
-1. 先通过 RDB-01 从源头禁止新的未受管借用；
-2. 为遗留兼容调用增加显式 `abortUnmanagedResources()`，只允许 rollback + release，绝不 commit；
-3. 顶层入口发现脏资源时记录 serviceId、持有时长和首次借用栈，执行可配置的安全回滚清理后仍返回错误；
-4. 增加 `unmanagedResourceCount` 和按线程的快照，不能只记录拒绝次数。
-
-### RDB-04（P1）：closed connection 没有使 scope 提交失败
+### RDB-02（P1）：closed connection 没有使 scope 提交失败
 
 `SourceConnectThreadWrapper.commitAllWork()` 遇到 `conn.isClosed()==true` 时只把资源加入
 `failedResources`；最终是否抛出异常却只判断 `failures`（即 commit 抛出的 SQLException）是否为空。
@@ -236,7 +210,7 @@ rollback 失败向上传播。
 * PoolEntry 强制关闭应能通知对应 scope/lease 已失效，使 owner 在返回业务成功前明确失败；
 * 增加“drain 强制关闭后 scope commit”的故障注入测试。
 
-### RDB-05（P1）：手工事务段的结果模型不完整
+### RDB-03（P1）：手工事务段的结果模型不完整
 
 当前有三套显式提交方式：
 
@@ -269,7 +243,7 @@ committedSegments
 
 不存在活动 connection 时应返回 `NO_ACTIVE_TRANSACTION`，不能记为成功提交。
 
-### RDB-06（P1）：资源配置更新没有统一管理旧池
+### RDB-04（P1）：资源配置更新没有统一管理旧池
 
 池自身已改用稳定 serviceId，解决了旧报告中的可变键问题；但配置变更的 orchestration 仍位于
 `DataServiceController`，没有下沉到资源管理服务。
@@ -296,27 +270,25 @@ committedSegments
    静态池工具类。
 4. 为 D→R、D→H、R→D、绕过 Controller 更新配置补回归测试。
 
-### RDB-07（P1）：非 Spring 生命周期不完整
+### RDB-05（P1）：当前生产入口缺少 scope 断言和专项回归
 
-`ResourcePoolLifecycle` 是 Spring `@Component`，只有 Spring 销毁 ApplicationContext 时才会调用
-`@PreDestroy closeAll()`。如果 core/DDE 被嵌入非 Spring 进程、独立测试容器或手工创建对象，静态
-Hikari registry 没有自动关闭 owner。
+事实审计没有发现当前两个 Spring Boot 应用从无 scope 调用动态数据库连接：REST 动态数据接口由
+`MetadataJdbcTransactionAspect` 建立 scope，DDE 及 Quartz/`@Scheduled` 触发的 `RunOptApi` 由
+`BizOptFlowImpl.run()` 建立 scope，模块内部使用 `runInner()`。
 
-同时 `PoolEntry` 使用静态单线程 `ScheduledExecutorService` 处理 draining timeout。线程虽然是 daemon，
-但没有 shutdown 方法；热重载或多 ClassLoader 场景下可能保留旧类加载器和调度线程。
+但 `AbstractSourceConnectThreadHolder.fetchConnect()` 本身不检查 scope，
+`MetaObjectServiceImpl` 的公共方法也不表达这个前置条件。该设计使调用链安全依赖静态审计，后续新增
+Spring Bean 或调度任务时容易遗漏事务边界。`SqlDictionaryMapSupplier` 的全局缓存延迟加载也应当由
+当前实际调用链测试证明始终发生在已有 scope 内。
 
-建议提供显式、幂等、可组合的生命周期组件：
+建议：
 
-```java
-try (ResourcePoolManager pools = ResourcePoolManager.open()) {
-    // DDE runtime
-}
-```
+1. 不改变当前两个 Spring Boot 入口的生命周期模型，在低层 fetch 增加活动 scope 断言；
+2. 给两个应用分别增加 Controller、`@Scheduled`、Quartz DDE 成功/异常后的连接归还测试；
+3. 给 `MetaObjectServiceImpl`/Supplier 增加“scope 内允许、scope 外明确失败”的契约测试；
+4. 不为不存在的非 Spring 生产入口增加另一个 ResourcePoolManager 生命周期分支。
 
-`close()` 应关闭 current/draining 池、取消任务并 shutdown draining executor。Spring
-`ResourcePoolLifecycle` 只作为该组件的适配器，而不是唯一 owner。
-
-### RDB-08（P1）：关闭失败被隐藏后仍清除注册信息
+### RDB-06（P1）：关闭失败被隐藏后仍清除注册信息
 
 `AbstractDBConnectPools.closeDataSource()` 捕获异常后只写日志；`PoolEntry.close()` 已经先把状态切换为
 CLOSED/FORCED_CLOSED，随后无论 closeAction 是否真正成功都会执行 callback。ThreadLocal 的
@@ -331,7 +303,7 @@ CLOSED/FORCED_CLOSED，随后无论 closeAction 是否真正成功都会执行 c
 * Connection close 失败时仍要释放逻辑引用，但必须把物理关闭失败关联到 scope outcome；
 * 对 close、Hikari shutdown 和驱动异常做故障注入测试。
 
-### RDB-09（P2）：只读操作也持有长事务连接
+### RDB-07（P2）：只读操作也持有长事务连接
 
 每个 HikariDataSource 默认 `autoCommit=false`。`QuerySqlOperation`、`SchemaInspectOperation`、
 `MetaObjectServiceImpl` 的查询以及 SQL 字典加载都会把 connection 保留到最外层 DDE scope 结束。
@@ -347,7 +319,7 @@ CLOSED/FORCED_CLOSED，随后无论 closeAction 是否真正成功都会执行 c
 
 同时设置最大 scope 时长/最大 connection 持有时长，超过阈值告警或取消流程。
 
-### RDB-10（P2）：多数据库仍是 best-effort 本地事务
+### RDB-08（P2）：多数据库仍是 best-effort 本地事务
 
 `commitAllWork()` 遍历 ConcurrentHashMap 中的连接逐个 commit。遍历顺序不构成稳定业务顺序；数据库 A
 成功、数据库 B 失败时无法回滚 A。当前 `TransactionOutcome` 已能表达 committed/failed/in-doubt，
@@ -356,25 +328,24 @@ CLOSED/FORCED_CLOSED，随后无论 closeAction 是否真正成功都会执行 c
 如果业务需要强原子性，应使用 XA/JTA；如果接受最终一致性，应使用 Saga/Outbox/补偿，并持久化每个
 事务段的 outcome。仅再次调用 rollback 不能消除已提交或 in-doubt 状态。
 
-### RDB-11（P2）：嵌套 scope 和异步任务 API 易误用
+### RDB-09（P2）：当前 DDE 尚无异步资源节点，scope API 仍需防误用
 
+当前 DDE engine 没有发现 `CompletableFuture`、线程池或 parallel stream 访问动态数据库资源的生产节点。
 嵌套 `beginScope()` 增加全局 depth。若 nested scope 没有执行 `close()`，owner commit 看到
 `depth > 1` 会直接返回，owner close 只减少一次 depth，最终 ScopeState 和连接都可能保留在线程上。
 
-当前生产入口都使用 finally close，正常 DDE 模块还直接调用 `runInner()`，因此主路径安全；但公开 API
-仍允许非 Spring 调用者漏掉 nested close。
-
-异步任务只通过 `registerAsyncTask()` 注册“等待关系”，不会传播 ThreadLocal connection。子线程若直接
-调用 `fetchConnect()`，会建立独立且无 owner 的 ThreadLocal 资源，重新触发 RDB-01。
+当前两个生产入口都使用 finally close，正常 DDE 模块还直接调用 `runInner()`，因此主路径安全。
+`registerAsyncTask()` 目前只提供等待关系；如果将来新增异步资源节点，必须在子线程建立独立 scope，
+不能传播父线程的 JDBC Connection。该项是接口防御和未来开发约束，不是当前已发生的泄漏。
 
 建议：
 
-* 所有 scope 用 try-with-resources 模板，禁止手工分散调用；
+* 所有手工 scope 用 try-with-resources 模板，禁止手工分散调用；
 * owner close 时校验 depth 必须回到 1，发现未关闭 nested token 时 rollback/release 并报警；
-* 不跨线程传播 JDBC Connection；异步任务必须在自己的线程内建立并关闭独立 scope；
-* 提供受控 executor wrapper，而不是只提供 `CompletionStage` 等待列表。
+* 不跨线程传播 JDBC Connection；若新增异步节点，必须在自己的线程内建立并关闭独立 scope；
+* 在新增异步能力前先补 executor 和 scope 归属测试。
 
-### RDB-12（P2）：参数、连接状态和可观测性仍可加强
+### RDB-10（P2）：参数、连接状态和可观测性仍可加强
 
 当前已有 poolName、可选 leakDetectionThreshold、Hikari MXBean 和 scope 计数，但仍有以下缺口：
 
@@ -406,15 +377,52 @@ CLOSED/FORCED_CLOSED，随后无论 closeAction 是否真正成功都会执行 c
 
 因此当前这些主路径会在最外层提交/回滚后归还连接。
 
-### 5.2 结构性风险
+`DataSchemaServiceImpl.generateSqlFields()` 是另一个真实的 API 应用入口。它由
+`DataSchemaController.generateSqlColumn()` 调用，方法本身标注 `@MetadataJdbcTransaction`，并在
+scope 内调用 `AbstractSourceConnectThreadHolder.fetchConnect()` 执行元数据查询；正常返回、异常和
+`Error` 路径均由同一 AOP advice 负责提交/回滚/释放。`DataSchemaServiceImpl.generateTableColumns()`
+只读取已缓存的 `MetaTable`，不借用动态 JDBC 连接。由于 timed-task-agent 排除了 Controller，且未发现
+其余生产调用点，本入口目前只计入 `locode-background-apis` 的 Controller 审计。
 
-该类是公开 Spring Service，类级 `@Transactional` 容易让调用者误以为其中所有数据库连接均由 Spring
-管理；实际动态连接完全依赖 `AbstractSourceConnectThreadHolder`。任何新的 Service、任务、监听器或
-脚本直接调用其公共方法，都可能绕过自定义 scope。
+该方法会捕获元数据查询的 `SQLException` 并退回 SQL 文本解析结果，因此数据库不可用可能表现为
+“字段推断成功但未使用数据库元数据”。这不改变 scope 的释放责任，但整改测试必须分别验证连接归还和
+错误可观测性；建议至少增加 fallback 计数/日志上下文，避免把连接故障完全隐藏。
 
-`withNetworkTimeout()` 也会先调用 `fetchConnect()`，它只恢复连接属性，不负责连接生命周期。
-`fetchColumnRefData()` 中直接构造的 `SqlDictionaryMapSupplier` 和 `fetchDictionaryMapColumns()` 注册的
-延迟 Supplier 同样继承这一风险。
+### 5.2 当前事实和改进点
+
+该类是公开 Spring Service，类级 `@Transactional` 管理的是平台自身数据源；动态数据源连接仍由
+`AbstractSourceConnectThreadHolder` 管理。不过当前源码中的所有生产调用点已核对：Controller 调用有
+`@MetadataJdbcTransaction`，DDE 调用位于 `BizOptFlowImpl.run()`。因此没有证据表明当前两个应用存在
+绕过 scope 的 MetaObjectService 生产调用。
+
+`withNetworkTimeout()` 会先调用 `fetchConnect()`，只负责恢复连接属性，不负责连接生命周期；在已知
+Controller/DDE scope 内行为正确。`fetchColumnRefData()` 中的 `SqlDictionaryMapSupplier`、
+`fetchDictionaryMapColumns()` 的延迟 Supplier，以及 `DataSchemaServiceImpl.generateSqlFields()` 的
+元数据查询也都由 API Controller 或 DDE scope 触发，应通过实际应用测试确认缓存命中、TTL 重载和字段
+推断始终发生在 scope 内。
+
+### 5.3 `SqlDictionaryMapSupplier` 中 `Connection` 的关闭责任
+
+`SqlDictionaryMapSupplier.get()` 中的：
+
+```java
+Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
+```
+
+没有在 Supplier 内直接调用 `conn.close()`。这不是当前正常生产路径上的遗漏：这里取得的是
+`SourceConnectThreadWrapper` 按 scope 复用的 lease，连接关闭/归还必须由最外层
+`TransactionScope.commit()`、`rollback()` 和 `close()` 统一完成；Supplier 只应关闭其内部的
+Statement/ResultSet（由 `DatabaseAccess.findObjectsBySql` 负责）。在 API 应用的
+`MetaObjectController` 或 DDE 的 `BizOptFlowImpl.run()` scope 中，Supplier 返回、抛出
+`SQLException`/`IOException`，连接都会沿 AOP/DDE 的 finally 路径释放。
+
+真正的风险是调用契约没有被低层 API 强制：若未来在无 scope 的线程直接执行 Supplier，当前
+`fetchConnect()` 仍可能把 lease 留在 ThreadLocal，Supplier 自身也没有兜底关闭。因此该代码应标记为
+“scope 契约和回归测试缺口”，而不是“当前两个生产入口已经发生连接泄漏”。整改时优先在
+`fetchConnect()` 增加 scope 断言，并为 scope 内/外分别增加契约测试；不要在 Supplier 中盲目关闭共享连接，
+否则会破坏同一事务 scope 后续节点的连接复用。
+
+当前更实际的改进是把调用边界写成代码契约，而不是为不存在的非 Spring 入口增加生命周期组件：
 
 建议重构为两层：
 
@@ -425,14 +433,15 @@ Public MetaObject executor
 ```
 
 外层 Public API 明确事务模式；内部方法接收现有 Connection，避免每个方法自行访问 ThreadLocal。
-如果暂时不能重构，至少在所有公共入口增加活动 scope 断言和明确的 JavaDoc 契约。
+如果暂时不能重构，至少在所有公共入口增加活动 scope 断言和明确的 JavaDoc 契约，并保留两个实际
+Spring Boot 入口的集成测试。
 
 ## 6. 建议目标架构
 
 ```text
-ResourcePoolManager (AutoCloseable, 非 Spring 可直接拥有)
+Spring ResourcePoolLifecycle（两个应用均注册）
   ├─ DataSourceRegistry<serviceId, versioned PoolEntry>
-  ├─ DrainingScheduler（可 shutdown）
+  ├─ close current/draining pools at Context shutdown
   └─ metrics/health
 
 TransactionExecutor
@@ -454,29 +463,28 @@ TransactionContext（线程封闭）
 2. Connection 只能由它的 scope/短查询模板关闭，业务节点不得关闭共享连接。
 3. 任何 commit exception 都先视为结果未知，不能继续复用连接。
 4. 资源配置更新必须按 old/new config 统一替换，不能由 Controller 拼接多个静态调用。
-5. Spring 只负责适配生命周期和注解，核心资源管理本身必须可在非 Spring 环境正确启动和关闭。
+5. 两个 Spring Boot 应用共享同一套 registry 和 scope 实现；Spring 负责应用生命周期，DDE scope
+   负责请求/任务级动态连接提交、回滚和归还。
 
 ## 7. 分阶段整改建议
 
 ### P0：先消除泄漏入口和错误事务复用
 
-1. `fetchConnect()` 在无活动 scope 时拒绝借连接；提供明确短查询 API。
-2. 修复 `WriteSqlOperation.executeOneByOne()`：写失败 rollback；commit 失败停止、淘汰连接并标记 in-doubt。
-3. closed connection 必须使 commit/rollback outcome 失败，不能把 scope 计为 committed/rolledBack。
-4. 为 `MetaObjectServiceImpl` 和 SQL 字典 Supplier 补无 scope 防护测试。
+1. 修复 `WriteSqlOperation.executeOneByOne()`：写失败 rollback；commit 失败停止、淘汰连接并标记 in-doubt。
+2. closed connection 必须使 commit/rollback outcome 失败，不能把 scope 计为 committed/rolledBack。
+3. 对 `fetchConnect()` 增加 scope 断言，并为 MetaObject/Supplier 补 scope 内外契约测试。
 
 ### P1：统一事务段、配置更新和生命周期
 
 1. 统一 `CommitTransactionOperation`、row/batch commit 和 outer scope 的 outcome/segment 状态。
-2. 增加脏 ThreadLocal 的 rollback-only 清理通道和可观测信息。
-3. 将 DataService 变更下沉到 ResourceRegistry service，正确处理 serviceType 变化。
-4. 提供非 Spring `ResourcePoolManager.close()`，同时关闭 draining executor。
-5. 关闭失败进入结构化状态和指标，不再仅写日志后丢失引用。
+2. 将 DataService 变更下沉到 ResourceRegistry service，正确处理 serviceType 变化。
+3. 在两个 Spring Boot 应用的 Context close 流程中验证 current/draining 池全部关闭。
+4. 关闭失败进入结构化状态和指标，不再仅写日志后丢失引用。
 
 ### P2：缩短持有时间并完善运营能力
 
 1. 增加 read-only statement/短事务段模式，避免整个混合流程长期占用 JDBC connection。
-2. 增加 scope 深度不变量、异步 executor 契约和 connection 状态恢复失败处理。
+2. 增加 scope 深度不变量、未来异步 executor 契约和 connection 状态恢复失败处理。
 3. 校验所有池参数，增加 Micrometer/JMX、超龄 scope、借用栈采样和告警。
 4. 对需要跨数据库一致性的流程引入 XA/JTA 或持久化 Saga/Outbox outcome。
 
@@ -486,21 +494,22 @@ TransactionContext（线程封闭）
 
 | 编号 | 场景 | 验收标准 |
 | --- | --- | --- |
-| T-01 | 无 scope 直接 `fetchConnect()` | 借连接前失败，Hikari active 不增加 |
-| T-02 | 线程池直接调用 `MetaObjectServiceImpl`/SQL 字典 Supplier | 不泄漏；必须显式建立 scope 或走短查询模板 |
-| T-03 | 制造脏 ThreadLocal 后进入新 DDE | 旧资源 rollback+release，有明确告警和 serviceId |
-| T-04 | 逐行写 SQL 失败 | 该行先 rollback，下一行从干净事务开始 |
-| T-05 | 逐行/批次 commit 抛异常 | 停止继续写，结果包含 in-doubt，连接不再复用 |
-| T-06 | draining 超时强制关闭活动连接 | scope commit 明确失败，不能计为 committed |
-| T-07 | 手工 commit 不存在的连接 | 返回 NO_ACTIVE_TRANSACTION，不计成功 |
-| T-08 | 手工 list commit 部分失败 | committed/failed/in-doubt 列表正确 |
-| T-09 | DataService 类型 D→R/H/E | 旧 Hikari 池进入 draining 并最终关闭 |
-| T-10 | 绕过 Controller 更新 URL/凭据/extProps | 运行时池同步刷新或服务层拒绝该调用 |
-| T-11 | 非 Spring runtime close | current/draining 池关闭，drainer 线程退出 |
-| T-12 | nested scope 漏 close | owner 检测并 rollback/release，不留下 ThreadLocal |
-| T-13 | 连接 close/Hikari shutdown 故障 | close failure 可观察，注册表状态不伪装为成功 |
-| T-14 | 长只读 + HTTP/文件混合流程 | 只读模式在查询后归还连接，或有超龄告警 |
-| T-15 | 两个数据库 commit 一成一败 | 结构化并持久化部分提交/in-doubt 结果 |
+| T-01 | API 应用 `MetaObjectController` 动态数据成功请求 | `@MetadataJdbcTransaction` 完成后 active=0、scope 回到基线 |
+| T-02 | API 应用 `MetaObjectController` 抛 RuntimeException/checked/Error | rollback/release 都执行，原异常或错误继续传播 |
+| T-03 | timed-task-agent Quartz `RunTaskJob` 执行 DDE | job 正常/异常后连接归还，`runningTask` finally 不影响 scope 清理 |
+| T-04 | background-apis `FlowTimedTaskScheduler` 执行 DDE | `@Scheduled` 成功/异常后连接归还 |
+| T-05 | MetaObject SQL 字典首次加载和 TTL 重载 | 两种加载都发生在 DDE/Controller scope 内，active=0 |
+| T-06 | API 应用 `DataSchemaController.generateSqlColumn` 成功/异常 | `DataSchemaServiceImpl.generateSqlFields()` 的 scope 提交/回滚后 active=0 |
+| T-07 | 逐行写 SQL 失败 | 该行先 rollback，下一行从干净事务开始 |
+| T-08 | 逐行/批次 commit 抛异常 | 停止继续写，结果包含 in-doubt，连接不再复用 |
+| T-09 | draining 超时强制关闭活动连接 | scope commit 明确失败，不能计为 committed |
+| T-10 | 手工 commit 不存在的连接 | 返回 `NO_ACTIVE_TRANSACTION`，不计成功 |
+| T-11 | 手工 list commit 部分失败 | committed/failed/in-doubt 列表正确 |
+| T-12 | DataService 类型 D→R/H/E | 旧 Hikari 池进入 draining 并最终关闭 |
+| T-13 | Controller 修改 URL/凭据/extProps | 新 scope 使用新池，旧池按引用归还并关闭 |
+| T-14 | 两个应用的 ApplicationContext 关闭 | current/draining DB/Redis 池全部关闭，active scope 有告警 |
+| T-15 | nested scope 漏 close（契约测试） | owner 检测并 rollback/release，不留下 ThreadLocal |
+| T-16 | 两个数据库 commit 一成一败 | 结构化并持久化部分提交/in-doubt 结果 |
 
 ## 9. 最终判断
 
@@ -508,14 +517,14 @@ TransactionContext（线程封闭）
 连接归还机制基本成立。但资源 API 仍允许无 owner 借用，事务节点又可以直接 commit 同一条 scope
 connection，导致“池生命周期改进”和“事务结果正确性”之间仍有缺口。
 
-整改优先级不应再放在重写 Hikari 池缓存，而应集中在三条主线：
+整改优先级不应再放在重写 Hikari 池缓存，而应集中在三个实际生产边界：
 
-1. 强制所有 ThreadLocal connection 都有 scope owner；
+1. 强制 API Controller、Quartz/`@Scheduled` DDE 和内部动态数据服务都遵守 scope owner；
 2. 统一外层事务、手工事务段和 row/batch commit 的 outcome；
-3. 让资源 registry 在非 Spring 环境也拥有完整、可关闭、可观测的生命周期。
+3. 让两个 Spring Boot 应用的资源 registry、Context close 和配置刷新行为可验证、可观测。
 
-完成 P0/P1 并通过上述故障注入前，不能仅凭常规 HTTP/DDE 成功请求中的 active connection 回落，
-认定整个非 Spring 关系数据库连接管理已经闭环。
+完成 P0/P1 并通过两个应用的 MySQL 集成和故障注入前，不能仅凭常规 HTTP/DDE 成功请求中的 active
+connection 回落，认定动态关系数据库连接管理已经闭环。
 
 ## 附录：关键源码证据
 
@@ -531,8 +540,10 @@ connection，导致“池生命周期改进”和“事务结果正确性”之�
 | `resource/transaction/SourceConnectThreadWrapper.java` | 104-177 | 多连接 commit/rollback outcome |
 | `resource/transaction/SourceConnectThreadWrapper.java` | 179-205 | 资源关闭异常和 Map 清理 |
 | `resource/transaction/TransactionScope.java` | 25-82 | owner commit/rollback/close 和异步等待 |
-| `resource/transaction/ResourcePoolLifecycle.java` | 15-28 | 仅由 Spring `@PreDestroy` 驱动的全局池关闭 |
-| `dde/engine/impl/BizOptFlowImpl.java` | 121-138 | DDE 非 Spring scope 主边界 |
+| `resource/transaction/ResourcePoolLifecycle.java` | 15-28 | 两个 Spring Boot 应用共享的全局池关闭桥接 |
+| `background-apis/.../IdePlatformApplication.java` | 8-14 | API 应用唯一生产启动入口 |
+| `timed-task-agent/.../AgentApplication.java` | 17-33 | 定时任务应用唯一生产启动入口 |
+| `dde/engine/impl/BizOptFlowImpl.java` | 121-138 | DDE 自定义 scope 主边界 |
 | `dde/engine/impl/BizOptFlowImpl.java` | 633-670 | 重试与活动资源保护 |
 | `dde/engine/impl/BizOptFlowImpl.java` | 710-769 | 子模块使用 `runInner()` 复用外层 scope |
 | `dde/engine/bizopt/data/CommitTransactionOperation.java` | 49-115 | 手工事务段和不完整 in-doubt 表达 |
@@ -542,3 +553,6 @@ connection，导致“池生命周期改进”和“事务结果正确性”之�
 | `resource/service/impl/MetaObjectServiceImpl.java` | 46-83 | Spring 注解和共享连接 timeout 包装 |
 | `resource/service/impl/MetaObjectServiceImpl.java` | 全类多处 `fetchConnect` | 公共 Service 对外层自定义 scope 的隐式依赖 |
 | `resource/controller/DataServiceController.java` | 137-155 | 配置变化判断和按新类型刷新 |
+| `resource/controller/DataSchemaController.java` | 43-58 | API 应用真实字段推断入口，委托带 `@MetadataJdbcTransaction` 的 Service |
+| `resource/service/impl/DataSchemaServiceImpl.java` | 57-93 | 在 AOP scope 内借用动态连接执行 SQL 元数据查询 |
+| `src/test/.../DdeMysqlIntegrationTestBase.java` | 42-96, 145-190 | 非 Spring MySQL 测试 fixture；直接配置池并显式包裹 scope，不代表生产入口 |

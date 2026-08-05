@@ -9,3 +9,42 @@ dde引擎的事务管理代码参见 locode-platform-core/src/main/java/net/loco
 
 ---
 这个 ResourcePoolLifecycle 类是如何生效的，它什么时候运行
+
+
+--
+数据库连接未关闭情况分析：
+分析 locode-platform-core/src/main/java/net/locode/platform/resource/utils/SqlDictionaryMapSupplier.java 代码中de
+Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
+是否存在连接没有关闭的情况。
+平台连接管理参见：
+1. 文档参见 document/dde/transaction/report4.md  document/dde/transaction/design-plan.md
+2. 代码参见 locode-platform-core/src/main/java/net/locode/platform/resource/transaction 目录中的类
+
+继续做批次C和批次D的所有工作
+测试数据库用MySql数据库 jdbc:mysql://192.168.137.63:30308/test?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=UTC
+数据库为 test 用户名为 root 密码为 iIl1o0O
+cipher:gwCHZmD+XZckUyzNjGDjAg==
+
+
+# 分析系统中的关系数据库连接（池）管理的缺陷和可以改进的空间
+阅读 document/dde/transaction 中的文档
+和 ocode-platform-core/src/main/java/net/locode/platform/resource/transaction 目录中的代码 
+以及 locode-platform-core/src/main/java/net/locode/platform/dde/engine 和 locode-platform-core/src/main/java/net/locode/platform/resource/service/impl/MetaObjectServiceImpl.java 代码
+分析整个项目中关系数据库连接（池）管理的缺陷和可以改进的空间（ 非spring托管部分）
+并形成文档写入到 document/dde/transaction 目录中
+
+
+# 事实澄清
+项目的运行入口只有两个 locode-background-apis 和 locode-timed-task-agent 。
+1. 这样是否存在  core/DDE 被嵌入非 Spring 进程、独立测试容器或手工创建对象 的情况？
+2. 所有的情况都仅仅考虑现在项目的实际情况，不需要考虑未成事实的假想情况。
+3. 测试数据库可以用用MySql数据库 jdbc:mysql://192.168.137.63:30308/test?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=UTC
+   数据库为 test 用户名为 root 密码为 iIl1o0O  这个数据库中没有任何有价值的数据，所以不存在数据污染的情况，可以大胆使用
+
+根据上面的澄清，请更新前面的分析报告 report5-rdbms-connection-pool-review.md，并另外制定一个完整的、分步骤的整改计划 同样写入到 document/dde/transaction 目录中 
+并附上一个重启新session（chat）来执行这个任务的提示词
+
+
+请用git提交现有的变更，然后开始执行后面所有的开发工作
+每个阶段的 实施记录 不要追加到 remediation-plan-rdbms-connection-pool.md 中，另开一个文件记录所有阶段的执行结果
+没完成一个阶段提交一下，并自动进入下一阶段的开发工作
