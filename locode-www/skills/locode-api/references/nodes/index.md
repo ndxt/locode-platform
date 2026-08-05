@@ -84,6 +84,12 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 87.
 - `loop-end` -> `gateway-flow/loop-end.md` - 结束当前循环体并输出汇总结果; ports: input:in:any, output:out:any
 - `loop-start` -> `gateway-flow/loop-start.md` - 开始遍历数组或集合，并把当前项送入循环体; ports: items:in:array, item:out:any
 
+## gateway-analysis
+
+- `record-match` -> `gateway-analysis/record-match.md` - 可解释的相似记录候选匹配，输出加权总分与字段分；不写表、不生成黄金记录; ports: left:in:array, right:in:array, matched:out:object
+- `schema-inspect` -> `gateway-analysis/schema-inspect.md` - 探查数据源的表/视图、列、主键、外键、索引结构；只读，不依赖元数据表; ports: params:in:object, result:out:object
+- `sql-analyze` -> `gateway-analysis/sql-analyze.md` - 对 SQL 文本做纯计算的语义/引用分析，支持参数驱动 SQL 增强语法；不执行 SQL; ports: params:in:object, result:out:object
+
 ## gateway-http
 
 - `call-module` -> `gateway-http/call-module.md` - 调用指定子 API 并返回结果数据集; ports: params:in:object, result:out:any
@@ -196,6 +202,12 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 87.
 - `loop-continue` -> `gateway-flow/loop-continue.md` - 跳过当前剩余步骤，直接进入下一次循环; ports: input:in:any, output:out:any
 - `loop-end` -> `gateway-flow/loop-end.md` - 结束当前循环体并输出汇总结果; ports: input:in:any, output:out:any
 - `loop-start` -> `gateway-flow/loop-start.md` - 开始遍历数组或集合，并把当前项送入循环体; ports: items:in:array, item:out:any
+
+## gateway-analysis
+
+- `record-match` -> `gateway-analysis/record-match.md` - 可解释的相似记录候选匹配，输出加权总分与字段分；不写表、不生成黄金记录; ports: left:in:array, right:in:array, matched:out:object
+- `schema-inspect` -> `gateway-analysis/schema-inspect.md` - 探查数据源的表/视图、列、主键、外键、索引结构；只读，不依赖元数据表; ports: params:in:object, result:out:object
+- `sql-analyze` -> `gateway-analysis/sql-analyze.md` - 对 SQL 文本做纯计算的语义/引用分析，支持参数驱动 SQL 增强语法；不执行 SQL; ports: params:in:object, result:out:object
 
 ## gateway-http
 
