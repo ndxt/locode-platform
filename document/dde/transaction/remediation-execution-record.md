@@ -205,3 +205,76 @@ ApplicationContext close 后的完整池关闭验收待处理。
 
 剩余风险：核心全量回归仍可独立复现 `StandardDemoTest` 左连接断言失败（与本整改改动无差异）；
 该既有问题未扩展为本任务之外的 join 算子重构。
+
+## 阶段补强：RDB-06 close 失败可观测性（P1）
+
+日期：2026-08-05
+
+阶段 7/8 暴露了 forced-close 计数与池参数校验，但 report5 的 RDB-06（close 失败被静默吞掉、
+注册表显示已关闭而真实驱动资源可能仍存活）尚未闭合。本阶段补齐 close 失败的可观测性，不改变
+best-effort 清理语义（逻辑引用与注册表仍按已关闭清理）。
+
+修改：
+
+* `TransactionScopeMetrics` 新增 `closeFailures` 计数与 `closeFailure()` 入口，并在 `Snapshot`
+  暴露该字段。
+* `PoolEntry` 新增 `CLOSE_FAILED` 终态，并把 `closeAction` 由 `Consumer<T>` 改为可抛异常的
+  `CloseAction<T>` 函数式接口；`close()` 捕获关闭动作异常时切换到 `CLOSE_FAILED`、递增
+  `closeFailures` 并记录告警，`finally` 仍执行关闭回调以清理注册表。CAS 循环与 `setClosedCallback`
+  把 `CLOSE_FAILED` 一并视为终态。
+* `AbstractDBConnectPools.closeDataSource` 不再吞异常（改为 `throws`），由 `PoolEntry` 统一观测；
+  `cleanupClosedDrainingPools` 和 `leasedConnection` 的 `isClosed` 判定纳入 `CLOSE_FAILED`。
+  `AbstractRedisConnectPools.closeClient` 同样改为抛出，`cleanupClosedDrainingClients` 纳入
+  `CLOSE_FAILED`。
+* `AbstractDBConnectPools.closeConnect` 改为 `throws SQLException`，使连接级 close 失败能传播到
+  `SourceConnectThreadWrapper.releaseAllConnect()` 的 `catch`；该 catch 现在递增 `closeFailures`，
+  连接 close 失败不再仅写日志后丢失。lease proxy 的 `finally` 仍保证引用释放。
+* 新增 `PoolCloseFailureTest`：注入池关闭动作异常 → 断言 `CLOSE_FAILED` 终态、回调仍执行、
+  `forcedCloses`/`closeFailures` 递增、重复 close 不再触发关闭动作；注入连接 close 异常 → 断言
+  `releaseAllConnect` 仍清空 Map 且 `closeFailures` 递增。
+
+测试命令与结果：
+
+* `mvn -o -f locode-platform-core/pom.xml -Dtest=PoolCloseFailureTest,TransactionOutcomeTest,ResourcePoolLifecycleTest,ActiveScopeContractTest test`：18 个测试，0 失败，0 错误；
+* `mvn -o -f locode-platform-core/pom.xml test`：506 个测试，0 失败，0 错误（原 502 + 本补强 3 + 阶段 9 的 A-13 1）。
+
+## 阶段 9：发布前验收矩阵
+
+日期：2026-08-05
+
+将 remediation-plan 阶段 9 的验收矩阵 A-01~A-13 逐项映射到既有测试，并补齐此前缺失的 A-13
+重复运行用例。除下述新增外，A-01~A-12 已由阶段 1–8 的测试覆盖。
+
+修改：
+
+* 新增 `RdbmsConnectionPoolRepeatTest`（A-13）：在 MySQL 测试库上重复 20 次成功/异常 DDE 写入，
+  逐次断言池保持 `ACTIVE`、版本不变、`references=0`、Hikari `activeConnections=0`、无等待线程；
+  收尾断言池实例仍为 1（不累计）、活动 scope 不累积、仅成功写入持久化（异常路径已回滚）。
+  测试表 `dde_fix_repeat` 在 `@AfterEach` 删除。
+
+验收矩阵映射：
+
+| 编号 | 覆盖测试 | 结果 |
+| --- | --- | --- |
+| A-01/A-02 | `BackgroundApisDynamicJdbcScopeTest`（Controller 成功/异常） | 通过 |
+| A-03 | `BackgroundApisDynamicJdbcScopeTest`（`generateSqlColumn` 成功/SQLException fallback/RuntimeException） | 通过 |
+| A-04/A-05 | `FlowTimedTaskSchedulerDdeScopeTest`（`@Scheduled` 成功/异常） | 通过 |
+| A-06/A-07 | `RunTaskJobDdeScopeTest`（Quartz 成功/异常） | 通过 |
+| A-08 | `WriteSqlOperationIntegrationTest` + `WriteSqlOperationCommitFailureTest` | 通过 |
+| A-09 | `CommitTransactionOperationOutcomeTest` | 通过 |
+| A-10 | `ResourcePoolLifecycleTest`（refresh/draining/forced close） | 通过 |
+| A-11 | `DataServiceManagerRuntimeRefreshTest`（D→R、R→D、删除、直接更新） | 通过 |
+| A-12 | `ResourcePoolLifecycleTest` + `BackgroundApisContextLoadTest`/`AgentContextLoadTest`（lifecycle Bean） | 通过 |
+| A-13 | `RdbmsConnectionPoolRepeatTest`（20 次重复，池不累计、表清理） | 通过 |
+
+测试命令与结果：
+
+* `mvn -o -f locode-platform-core/pom.xml -Dtest=RdbmsConnectionPoolRepeatTest test`：1 个测试通过；
+* `mvn -o -f locode-platform-core/pom.xml test`：506 个测试，0 失败，0 错误；
+* `mvn -o -f locode-background-apis/pom.xml -Dtest=BackgroundApisContextLoadTest,BackgroundApisDynamicJdbcScopeTest,FlowTimedTaskSchedulerDdeScopeTest test`：8 个测试通过；
+* `mvn -o -f locode-timed-task-agent/pom.xml -Dtest=AgentContextLoadTest,RunTaskJobDdeScopeTest test`：3 个测试通过。
+
+剩余风险：本环境（专用 `test` 库）下核心全量回归已 506/506 全绿，阶段 7/8 记录的既有
+`StandardDemoTest` 左连接断言失败在当前库状态下已不再复现；该用例对数据状态敏感，未做 join 算子
+改动。report5 中 RDB-07（只读短事务持有时间，P2）、RDB-08（多库 best-effort，已声明为非目标）、
+RDB-09（异步节点防误用，当前无生产异步节点）维持阶段 7/8 的结论，不在此阶段新增生产代码。
