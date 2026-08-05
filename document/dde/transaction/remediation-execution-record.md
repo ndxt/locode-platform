@@ -42,3 +42,29 @@ smoke test 为隔离 core 中既有 IM sender 依赖而提供了测试专用内�
 模块本身未携带 background-apis 的 `WebSocketConfig`，该上下文差异记录在测试中，不在阶段 0 扩大
 为生产 WebSocket 或新的资源生命周期改造。测试 profile 的 `TaskSchedulers` 会尝试访问空 H2 表并
 产生可忽略的测试日志；未观察到动态连接池泄漏。
+
+## 阶段 1
+
+日期：2026-08-05
+
+修改：
+
+* 在真实 `IdePlatformApplication` Context 中覆盖 `MetaObjectController` 成功/异常、
+  `DataSchemaController.generateSqlColumn()` 成功、`SQLException` fallback 和运行时异常路径；
+  断言 fallback 结果可解释且动态连接已释放。
+* 新增 `FlowTimedTaskScheduler -> RunOptApi -> BizOptFlowImpl.run()` 成功/异常 scope 测试。
+* 新增 `AgentApplication` 的 `RunTaskJob -> RunOptApi -> BizOptFlowImpl.run()` 成功/异常 scope 测试。
+* 新增 SQL 字典 Supplier 首次加载、共享连接不被 Supplier 关闭和 TTL 重载测试。
+* 每个测试用例均检查 active=0、`PoolEntry.references=0`、awaiting=0 及 ThreadLocal scope
+  回到基线；动态测试对象使用 `dde_fix_` 前缀，未新增生产凭据或配置。
+
+测试命令与结果：
+
+* `mvn -o -f locode-platform-core/pom.xml test`：485 个测试，0 失败，0 错误；
+* `mvn -o -f locode-platform-core/pom.xml -Dtest=SqlDictionaryMapSupplierScopeTest test`：通过；
+* `mvn -o -f locode-background-apis/pom.xml -Dtest=BackgroundApisDynamicJdbcScopeTest,FlowTimedTaskSchedulerDdeScopeTest test`：5+2 个测试通过；
+* `mvn -o -f locode-timed-task-agent/pom.xml -Dtest=RunTaskJobDdeScopeTest test`：2 个测试通过。
+
+未完成：阶段 2 的写事务失败/提交故障语义尚未开始。timed-task-agent 测试仍使用测试专用内存
+`SimpMessagingTemplate`/`SimpUserRegistry`，不改变生产 WebSocket 配置；测试 profile 中对空 H2
+`f_opt_api_info` 的日志仍可忽略，未发现动态连接泄漏。
