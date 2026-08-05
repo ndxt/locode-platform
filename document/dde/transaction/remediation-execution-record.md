@@ -92,3 +92,24 @@ smoke test 为隔离 core 中既有 IM sender 依赖而提供了测试专用内�
 
 未完成：阶段 3 的 closed lease/draining 超时 outcome 仍待处理；本阶段没有新增非 Spring runtime
 owner，也没有改变测试 fixture 直接使用 `AbstractDBConnectPools.getDbcpConnect()` 的方式。
+
+## 阶段 3
+
+日期：2026-08-05
+
+修改：
+
+* `SourceConnectThreadWrapper.commitAllWork()` 遇到 closed connection 时同时记录 failed/in-doubt
+  并抛出 `TransactionOutcomeException`；`rollbackAllWork()` 遇到 closed connection 时记录失败
+  并抛出结构化 rollback outcome，closed-only scope 不再被记为成功。
+* 强制 draining 后，池 lease 的 `isClosed()` 会反映 `FORCED_CLOSED` 状态；scope owner commit
+  因此明确失败，随后仍执行 best-effort 清理和 scope release。
+* 补充 closed commit/rollback、draining timeout force-close 后 scope commit 的故障注入测试。
+
+测试命令与结果：
+
+* `mvn -o -f locode-platform-core/pom.xml -Dtest=TransactionOutcomeTest,ResourcePoolLifecycleTest test`：11 个测试，0 失败，0 错误；
+* `mvn -o -f locode-platform-core/pom.xml test`：490 个测试中 489 个通过；唯一失败仍为当前环境独立复现的既有 `StandardDemoTest.standardFlowNormalizesAndWritesResults`（join 左连接结果 2 行而非断言的 3 行），与阶段 3 改动无关。
+
+未完成：阶段 4 继续统一手工事务段、写算子和 outer scope 的 segment outcome；当前用户已有
+`.claude/settings.local.json` 未纳入提交。

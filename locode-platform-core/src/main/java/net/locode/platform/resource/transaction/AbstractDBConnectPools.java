@@ -222,7 +222,8 @@ public abstract class AbstractDBConnectPools {
                     }
                     return null;
                 }
-                if ("isClosed".equals(method.getName()) && released.get()) {
+                if ("isClosed".equals(method.getName()) &&
+                    (released.get() || entry.getState() == PoolEntry.State.FORCED_CLOSED)) {
                     return true;
                 }
                 try {

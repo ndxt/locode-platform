@@ -46,6 +46,34 @@ class TransactionOutcomeTest {
             .anyMatch(resource -> resource.startsWith("D:failed(")));
     }
 
+    @Test
+    void closedConnectionFailsCommitAndIsMarkedInDoubt() throws Exception {
+        SourceConnectThreadWrapper wrapper = new SourceConnectThreadWrapper();
+        resourceMap(wrapper).put("D:closed", connection(true, true));
+
+        TransactionOutcomeException exception = assertThrows(TransactionOutcomeException.class,
+            wrapper::commitAllWork);
+
+        assertEquals("COMMIT_FAILED", exception.getOutcome().getStatus());
+        assertTrue(exception.getOutcome().getFailedResources().stream()
+            .anyMatch(resource -> resource.startsWith("D:closed(closed)")));
+        assertTrue(exception.getOutcome().getInDoubtResources().stream()
+            .anyMatch(resource -> resource.startsWith("D:closed(closed)")));
+    }
+
+    @Test
+    void closedConnectionFailsRollback() throws Exception {
+        SourceConnectThreadWrapper wrapper = new SourceConnectThreadWrapper();
+        resourceMap(wrapper).put("D:closed", connection(true, true));
+
+        TransactionOutcomeException exception = assertThrows(TransactionOutcomeException.class,
+            wrapper::rollbackAllWork);
+
+        assertEquals("ROLLBACK_FAILED", exception.getOutcome().getStatus());
+        assertTrue(exception.getOutcome().getFailedResources().stream()
+            .anyMatch(resource -> resource.startsWith("D:closed(closed)")));
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> resourceMap(SourceConnectThreadWrapper wrapper) throws Exception {
         Field field = SourceConnectThreadWrapper.class.getDeclaredField("connectPools");
@@ -54,13 +82,17 @@ class TransactionOutcomeTest {
     }
 
     private static Connection connection(boolean fail) {
+        return connection(fail, false);
+    }
+
+    private static Connection connection(boolean fail, boolean closed) {
         AtomicInteger calls = new AtomicInteger();
         return (Connection) Proxy.newProxyInstance(
             TransactionOutcomeTest.class.getClassLoader(),
             new Class[]{Connection.class},
             (proxy, method, args) -> {
                 if ("isClosed".equals(method.getName())) {
-                    return false;
+                    return closed;
                 }
                 if ("commit".equals(method.getName()) || "rollback".equals(method.getName())) {
                     calls.incrementAndGet();

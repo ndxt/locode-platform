@@ -139,6 +139,9 @@ class SourceConnectThreadWrapper {
                         committedResources.add(entry.getKey());
                     } else {
                         failedResources.add(entry.getKey() + "(closed)");
+                        inDoubtResources.add(entry.getKey() + "(closed)");
+                        failures.add(new SQLException(
+                            "提交数据库事务失败，连接已关闭，resource=" + entry.getKey()));
                     }
                 } catch (SQLException e) {
                     // commit 返回异常时，数据库实际是否已经提交无法确定，必须记录为 in-doubt。
@@ -184,6 +187,8 @@ class SourceConnectThreadWrapper {
                         rolledBackResources.add(entry.getKey());
                     } else {
                         failedResources.add(entry.getKey() + "(closed)");
+                        failures.add(new SQLException(
+                            "回滚数据库事务失败，连接已关闭，resource=" + entry.getKey()));
                     }
                 } catch (SQLException e) {
                     failedResources.add(entry.getKey() + "(" + e.getMessage() + ")");

@@ -77,6 +77,27 @@ class ResourcePoolLifecycleTest {
     }
 
     @Test
+    void forcedCloseDuringDrainMakesScopeCommitFail() throws Exception {
+        DataService dataService = h2DataService("scope-force-close", 30L, true, 1, 500);
+        TransactionScope scope = AbstractSourceConnectThreadHolder.beginScope();
+        AbstractSourceConnectThreadHolder.fetchConnect(dataService);
+        long oldVersion = currentStatus(dataService.getServiceId()).version();
+        try {
+            AbstractDBConnectPools.refreshDataSource(dataService);
+            // forceClose 后 closed callback 会移除 draining entry；在 scope 仍持有 lease 的前提下，
+            // 该条目消失即证明发生了强制关闭，而不是正常释放。
+            waitUntil(() -> !AbstractDBConnectPools.snapshotPoolStatus().containsKey(
+                dataService.getServiceId() + "#" + oldVersion), 1_000L);
+
+            assertThrows(TransactionOutcomeException.class, scope::commit,
+                "force close 后 scope 不能被记为成功提交");
+        } finally {
+            scope.close();
+        }
+        assertFalse(AbstractSourceConnectThreadHolder.isManagedScopeActive());
+    }
+
+    @Test
     void exhaustedPoolReturnsSQLExceptionAndReportsPoolState() throws Exception {
         DataService dataService = h2DataService("pool-exhausted", 1_000L, true, 1, 300);
         try (Connection first = AbstractDBConnectPools.getDbcpConnect(dataService)) {
