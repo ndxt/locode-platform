@@ -68,3 +68,27 @@ smoke test 为隔离 core 中既有 IM sender 依赖而提供了测试专用内�
 未完成：阶段 2 的写事务失败/提交故障语义尚未开始。timed-task-agent 测试仍使用测试专用内存
 `SimpMessagingTemplate`/`SimpUserRegistry`，不改变生产 WebSocket 配置；测试 profile 中对空 H2
 `f_opt_api_info` 的日志仍可忽略，未发现动态连接泄漏。
+
+## 阶段 2
+
+日期：2026-08-05
+
+修改：
+
+* 修复 `WriteSqlOperation.executeOneByOne()`：写语句失败先 rollback；rollback 失败立即抛出
+  `ROLLBACK_FAILED`，不再继续后续行；rollback 成功则记录该行失败并从下一行继续。
+* 将 commit 异常与写异常分开处理：commit 异常标记当前数据库为 in-doubt，禁止同一 scope
+  再次获取该连接并停止后续行/批次；外层释放时仍关闭该 lease。
+* 修复 `runCommittedBatches()`：只有批次写失败且 rollback 成功时才按 `errorPolicy=continue`
+  继续；commit 异常总是停止并返回 `IN_DOUBT`；响应增加 `committedSegments` 和
+  `transactionStatus`，明确 `PARTIALLY_COMMITTED` 语义。
+* 将逐行/批次验收表统一为 `dde_fix_` 前缀，补充 MySQL 唯一键行失败、批次回滚后继续和
+  proxy commit 故障注入测试；未写入新的生产凭据或配置。
+
+测试命令与结果：
+
+* `mvn -o -f locode-platform-core/pom.xml -Dtest=WriteSqlOperationIntegrationTest,WriteSqlOperationCommitFailureTest test`：10 个测试，0 失败，0 错误；
+* `mvn -o -f locode-platform-core/pom.xml test`：487 个测试中 486 个通过；`StandardDemoTest.standardFlowNormalizesAndWritesResults` 在当前环境独立复现为既有的 join 左连接仅返回 2 行（与本阶段修改无差异，阶段 0/1 的记录曾在同一专用 MySQL 库通过）。其余无失败、无错误。
+
+未完成：阶段 3 的 closed lease/draining 超时 outcome 仍待处理；本阶段没有新增非 Spring runtime
+owner，也没有改变测试 fixture 直接使用 `AbstractDBConnectPools.getDbcpConnect()` 的方式。

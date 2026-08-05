@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class WriteSqlOperationIntegrationTest extends DdeMysqlIntegrationTestBase {
 
-    private static final String TABLE = "dde_acc_user";
+    private static final String TABLE = "dde_fix_write";
     private static final String TABLE_ID = "t_user_acc";
     private static final String RESULT_TAG = "__rmdb_writer_result";
     private static final String RESULT_MSG_TAG = "__rmdb_writer_result_msg";
@@ -35,7 +35,7 @@ class WriteSqlOperationIntegrationTest extends DdeMysqlIntegrationTestBase {
     void setUpTable() {
         dropTableIfExists(TABLE);
         executeDdl("CREATE TABLE " + TABLE
-            + " (id BIGINT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(50), age INT)");
+            + " (id BIGINT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(50) UNIQUE, age INT)");
         table = metaTable(TABLE_ID, TABLE, DEFAULT_SERVICE_ID,
             column("id", FieldType.LONG, true, "A"),
             column("name", FieldType.STRING, false, null),
@@ -222,6 +222,9 @@ class WriteSqlOperationIntegrationTest extends DdeMysqlIntegrationTestBase {
         assertNull(findRowByName("a"), "失败批的行不应保留");
         // partial 结果携带错误信息
         assertNotNull(response.getMessage());
+        Map<?, ?> responseData = assertInstanceOf(Map.class, response.getData());
+        assertEquals("PARTIALLY_COMMITTED", responseData.get("transactionStatus"));
+        assertEquals(List.of("rows:2-3"), responseData.get("committedSegments"));
     }
 
     /**
@@ -243,6 +246,35 @@ class WriteSqlOperationIntegrationTest extends DdeMysqlIntegrationTestBase {
             assertEquals("T", rows.get(i).get(RESULT_TAG), "第 " + i + " 行应标记成功");
             assertEquals("OK", rows.get(i).get(RESULT_MSG_TAG));
         }
+    }
+
+    /**
+     * 逐行写失败必须先 rollback，随后行应从干净事务继续执行。
+     * 唯一键冲突只影响第二行，第一行和第三行均应提交。
+     */
+    @Test
+    void oneByOneFailureRollsBackBeforeContinuing() throws Exception {
+        executeDdl("INSERT INTO " + TABLE + " (name, age) VALUES ('dup', 0)");
+        List<Map<String, Object>> rows = List.of(
+            row("name", "first", "age", 1),
+            row("name", "dup", "age", 2),
+            row("name", "third", "age", 3));
+
+        BizModel bizModel = new BizModel();
+        bizModel.putDataSet("rows", rows);
+        ResponseData response = runInScope(operation, bizModel,
+            sqlWriteNode("insert", false, null, null, null), context());
+
+        assertEquals(ResponseData.ERROR_PROCESS_ERROR, response.getCode());
+        assertEquals(3, countRows(TABLE), "失败行回滚后后续行仍应执行");
+        assertNotNull(findRowByName("first"));
+        assertNotNull(findRowByName("third"));
+        assertEquals("F", rows.get(1).get(RESULT_TAG));
+        assertEquals("T", rows.get(2).get(RESULT_TAG));
+        assertNotNull(response.getMessage());
+        Map<?, ?> responseData = assertInstanceOf(Map.class, response.getData());
+        assertEquals("PARTIALLY_COMMITTED", responseData.get("transactionStatus"));
+        assertEquals(List.of("row:0", "row:2"), responseData.get("committedSegments"));
     }
 
     /**

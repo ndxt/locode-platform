@@ -164,6 +164,16 @@ public abstract class AbstractSourceConnectThreadHolder {
         return connection;
     }
 
+    /** 将提交结果未知的连接标记为不可复用，连接由当前 scope 结束时统一关闭。 */
+    public static void markInDoubt(DataService description, SQLException cause) {
+        SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
+        wrapper.markInDoubt(description, cause);
+        ScopeState state = scopeState.get();
+        if (state != null) {
+            state.rollbackOnly = true;
+        }
+    }
+
     public static StatefulRedisConnection<String, String> fetchRedisConnect(DataService description)  {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         StatefulRedisConnection<String, String> connection = wrapper.fetchRedisClient(description);

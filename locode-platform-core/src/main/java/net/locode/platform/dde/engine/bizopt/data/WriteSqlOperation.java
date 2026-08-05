@@ -22,6 +22,8 @@ import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
+import net.locode.platform.resource.transaction.TransactionOutcome;
+import net.locode.platform.resource.transaction.TransactionOutcomeException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -93,10 +95,19 @@ public class WriteSqlOperation implements BizOperation {
     private static class WriteResult {
         final int savedCount;
         final String message;
+        final List<String> committedSegments;
+        final String transactionStatus;
 
         private WriteResult(int savedCount, String message) {
+            this(savedCount, message, List.of(), null);
+        }
+
+        private WriteResult(int savedCount, String message,
+                            List<String> committedSegments, String transactionStatus) {
             this.savedCount = savedCount;
             this.message = message;
+            this.committedSegments = List.copyOf(committedSegments);
+            this.transactionStatus = transactionStatus;
         }
 
         static WriteResult success(int count) {
@@ -107,12 +118,27 @@ public class WriteSqlOperation implements BizOperation {
             return new WriteResult(savedCount, message);
         }
 
+        WriteResult withCommittedSegments(List<String> segments, String status) {
+            return new WriteResult(savedCount, message, segments, status);
+        }
+
         ResponseData toResponse(int dataSize) {
-            if (message == null) {
-                return BizOptUtil.createResponseSuccessData(savedCount);
+            Map<String, Object> response = new LinkedHashMap<>();
+            response.put("success", savedCount);
+            response.put("error", dataSize - savedCount);
+            if (!committedSegments.isEmpty()) {
+                response.put("committedSegments", committedSegments);
             }
-            return BizOptUtil.createResponseData(savedCount, dataSize - savedCount,
-                    dataSize == savedCount ? ResponseData.RESULT_OK : ResponseData.ERROR_PROCESS_ERROR, message);
+            if (transactionStatus != null) {
+                response.put("transactionStatus", transactionStatus);
+            }
+            ResponseData result = ResponseData.makeResponseData(response);
+            if (message != null) {
+                ((net.locode.platform.framework.common.ResponseSingleData) result).setCode(
+                    dataSize == savedCount ? ResponseData.RESULT_OK : ResponseData.ERROR_PROCESS_ERROR);
+                ((net.locode.platform.framework.common.ResponseSingleData) result).setMessage(message);
+            }
+            return result;
         }
     }
 
@@ -299,29 +325,68 @@ public class WriteSqlOperation implements BizOperation {
                                                    boolean continueOnError) throws SQLException {
         int savedCount = 0;
         StringBuilder errors = new StringBuilder();
+        List<String> committedSegments = new ArrayList<>();
         for (int start = 0; start < context.optData.size(); start += context.batchSize) {
             int end = Math.min(context.optData.size(), start + context.batchSize);
             WriteContext batchContext = context.withData(context.optData.subList(start, end));
             Connection connection = batchContext.fetchConnection();
+            WriteResult result;
             try {
-                WriteResult result = runWholeBatch(batchContext, writeType);
-                connection.commit();
-                savedCount += result.savedCount;
+                result = runWholeBatch(batchContext, writeType);
             } catch (SQLException exception) {
                 try {
                     connection.rollback();
                 } catch (SQLException rollbackException) {
                     exception.addSuppressed(rollbackException);
+                    throw rollbackFailedOutcome(context, exception,
+                        "rows:" + start + "-" + (end - 1));
                 }
                 if (!continueOnError) {
                     throw exception;
                 }
                 errors.append("sqlWrite batch failed: rows ")
                     .append(start).append('-').append(end - 1).append("\n");
+                continue;
+            }
+            try {
+                connection.commit();
+                savedCount += result.savedCount;
+                committedSegments.add("rows:" + start + "-" + (end - 1));
+            } catch (SQLException commitException) {
+                AbstractSourceConnectThreadHolder.markInDoubt(context.databaseInfo, commitException);
+                throw inDoubtOutcome(context, commitException, committedSegments,
+                    "rows:" + start + "-" + (end - 1));
             }
         }
-        return errors.isEmpty() ? WriteResult.success(savedCount)
+        WriteResult result = errors.isEmpty() ? WriteResult.success(savedCount)
             : WriteResult.partial(savedCount, errors.toString());
+        return result.withCommittedSegments(committedSegments,
+            committedSegments.isEmpty() ? (errors.isEmpty() ? "COMMITTED" : "ROLLED_BACK")
+                : (errors.isEmpty() ? "COMMITTED" : "PARTIALLY_COMMITTED"));
+    }
+
+    private static TransactionOutcomeException inDoubtOutcome(WriteContext context,
+                                                               SQLException cause,
+                                                               List<String> committedSegments,
+                                                               String attemptedSegment) {
+        List<String> committed = new ArrayList<>(committedSegments);
+        List<String> inDoubt = List.of(resourceKey(context.databaseInfo) + "(" +
+            (cause.getMessage() == null ? "commit failed" : cause.getMessage()) + ")");
+        TransactionOutcome outcome = new TransactionOutcome("commit", "IN_DOUBT",
+            committed, List.of(), List.of(attemptedSegment), inDoubt);
+        return new TransactionOutcomeException(outcome, cause);
+    }
+
+    private static TransactionOutcomeException rollbackFailedOutcome(WriteContext context,
+                                                                       SQLException cause,
+                                                                       String attemptedSegment) {
+        TransactionOutcome outcome = new TransactionOutcome("rollback", "ROLLBACK_FAILED",
+            List.of(), List.of(), List.of(attemptedSegment), List.of());
+        return new TransactionOutcomeException(outcome, cause);
+    }
+
+    private static String resourceKey(DataService service) {
+        return service.getServiceType() + ":" + service.getDatabaseCode();
     }
 
     // ======================== 数据类型转换 ========================
@@ -711,16 +776,13 @@ public class WriteSqlOperation implements BizOperation {
                 "resultTag", WRITER_RESULT_TAG);
         Connection conn = ctx.fetchConnection();
         StringBuilder operateMessage = new StringBuilder();
+        List<String> committedSegments = new ArrayList<>();
         int savedCount = 0;
         int rowIndex = 0;
         for (Map<String, Object> object : ctx.optData) {
             ctx.dataOptContext.checkExecutionAllowed();
             try {
                 rowWriter.write(conn, object);
-                conn.commit();
-                savedCount++;
-                object.put(resultTag, "T");
-                object.put(resultMsgTag, "OK");
             } catch (SQLException e) {
                 // 错误消息截断并去除换行，避免暴露过长/多行数据库异常细节。
                 String msg = e.getMessage() == null ? "" : e.getMessage().replaceAll("[\r\n]+", " ");
@@ -731,10 +793,32 @@ public class WriteSqlOperation implements BizOperation {
                 object.put(resultMsgTag, msg);
                 operateMessage.append(msg).append("\r\n")
                         .append("row=").append(rowIndex).append("\r\n");
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackException) {
+                    e.addSuppressed(rollbackException);
+                    throw rollbackFailedOutcome(ctx, e, "row:" + rowIndex);
+                }
+                rowIndex++;
+                continue;
+            }
+            try {
+                conn.commit();
+                savedCount++;
+                committedSegments.add("row:" + rowIndex);
+                object.put(resultTag, "T");
+                object.put(resultMsgTag, "OK");
+            } catch (SQLException commitException) {
+                AbstractSourceConnectThreadHolder.markInDoubt(ctx.databaseInfo, commitException);
+                throw inDoubtOutcome(ctx, commitException, committedSegments,
+                    "row:" + rowIndex);
             }
             rowIndex++;
         }
-        return WriteResult.partial(savedCount, !operateMessage.isEmpty() ? operateMessage.toString() : null);
+        WriteResult result = WriteResult.partial(savedCount,
+            !operateMessage.isEmpty() ? operateMessage.toString() : null);
+        return result.withCommittedSegments(committedSegments,
+            operateMessage.isEmpty() ? "COMMITTED" : "PARTIALLY_COMMITTED");
     }
 
     /** 逐条插入 */
