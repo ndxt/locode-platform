@@ -1,5 +1,6 @@
 package net.locode.platform.application.service.impl;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 
 @Slf4j
 @Service
@@ -95,10 +97,44 @@ public class ModuleManagerImpl implements ModuleManager {
 
     @Override
     public void updateModuleTableDesignJson(ModuleInfo moduleInfo, JSONObject tableDesignJson, UserInfo currentUser) {
-        moduleInfo.setTableDesignJson(tableDesignJson);
+        JSONObject lockedTableDesign = moduleInfoDao.getModuleTableDesignJsonForUpdate(moduleInfo.getModuleId());
+        JSONObject nextTableDesign = tableDesignJson == null
+                ? new JSONObject()
+                : JSON.parseObject(tableDesignJson.toJSONString());
+        JSONObject lockedLocodeIde = parseObject(lockedTableDesign.get("locodeIde"));
+        JSONObject workspaceSync = parseObject(lockedLocodeIde.get("workspaceSync"));
+        if ("v2".equalsIgnoreCase(workspaceSync.getString("mode"))) {
+            JSONObject incomingLocodeIde = parseObject(nextTableDesign.get("locodeIde"));
+            JSONObject nextLocodeIde = parseObject(lockedLocodeIde);
+            nextLocodeIde.putAll(incomingLocodeIde);
+            if (incomingLocodeIde.containsKey("fileTree") &&
+                    !Objects.equals(incomingLocodeIde.get("fileTree"),
+                            lockedLocodeIde.get("fileTree"))) {
+                throw new ObjectException(409,
+                        "WORKSPACE_SYNC_V2_REQUIRED: V2 项目必须通过工作区提交接口修改文件清单");
+            }
+            nextLocodeIde.put("fileTree", lockedLocodeIde.get("fileTree"));
+            nextLocodeIde.put("workspaceSync", workspaceSync);
+            nextTableDesign.put("locodeIde", nextLocodeIde);
+        }
+        moduleInfo.setTableDesignJson(nextTableDesign);
         moduleInfo.setLastUpdator(currentUser.getUserCode());
         moduleInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         moduleInfoDao.updateModuleTableDesignJson(moduleInfo);
+    }
+
+    private JSONObject parseObject(Object value) {
+        if (value instanceof JSONObject jsonObject) {
+            return JSON.parseObject(jsonObject.toJSONString());
+        }
+        if (value instanceof String text && StringUtils.isNotBlank(text)) {
+            try {
+                return JSON.parseObject(text);
+            } catch (RuntimeException ignored) {
+                return new JSONObject();
+            }
+        }
+        return new JSONObject();
     }
 
     @Override

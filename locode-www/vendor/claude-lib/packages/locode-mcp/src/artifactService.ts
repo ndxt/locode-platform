@@ -7,6 +7,7 @@ import {
 import { inspectInstallation, listSkills, loadManifest } from '@locode2/skills';
 import {
   LocodeBackendClient,
+  LocodeBackendError,
   resolveLocodeAuthCredential,
   resolveLocodeAuthFromEnv,
   resolveLocodeFetch,
@@ -220,6 +221,7 @@ interface SharedFileTreeManifest {
 interface SharedFileTreeStorageState {
   manifest: SharedFileTreeManifest;
   exists: boolean;
+  workspaceRevision?: string;
 }
 
 export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions {
@@ -623,22 +625,52 @@ export class LocodeArtifactService {
         for (let index = 0; index < staged.operations.length; index += 1) {
           const operation = staged.operations[index]!;
           const step = stage.steps[index]!;
-          if (step.state === 'completed') {
-            if (step.result) committed.push(step.result as LocodeFileOperationPreview);
-            continue;
+          const operationOptions = {
+            application,
+            operationIndex: index,
+            plannedIds: staged.plannedIds[index] ?? [],
+          };
+          if (step.state === 'completed' && operation.action === 'copy') {
+            const existingNodeIds = new Set(nodes.map((node) => node.id));
+            const appliedCopyIds = operationOptions.plannedIds.filter((id) =>
+              existingNodeIds.has(id),
+            );
+            if (
+              operationOptions.plannedIds.length > 0 &&
+              appliedCopyIds.length === operationOptions.plannedIds.length
+            ) {
+              const completedPreview = step.result as LocodeFileOperationPreview | undefined;
+              if (!completedPreview) {
+                throw new Error(`Completed copy operation ${index} is missing its staged result.`);
+              }
+              committed.push(completedPreview);
+              continue;
+            }
+            if (appliedCopyIds.length > 0) {
+              throw new Error(
+                `Staged copy operation ${index} is only partially present in the current manifest; refresh and restage the operation.`,
+              );
+            }
           }
           const validation = validateFileOperationBatch(nodes, [operation], {
-            0: staged.plannedIds[index] ?? [],
+            0: operationOptions.plannedIds,
           });
           if (!validation.ok) {
             const message = validation.issues.map((issue) => issue.message).join('; ');
             throw new Error(message || `Invalid file operation at index ${index}`);
           }
-          const result = await this.applyFileOperation(nodes, operation, {
-            application,
-            operationIndex: index,
-            plannedIds: staged.plannedIds[index] ?? [],
-          });
+          if (step.state === 'completed') {
+            const replay = await this.applyFileOperation(nodes, operation, {
+              ...operationOptions,
+              persistDrafts: false,
+            });
+            nodes = replay.nodes;
+            committed.push(
+              (step.result as LocodeFileOperationPreview | undefined) ?? replay.preview,
+            );
+            continue;
+          }
+          const result = await this.applyFileOperation(nodes, operation, operationOptions);
           nodes = result.nodes;
           committed.push(result.preview);
           step.state = 'completed';
@@ -648,14 +680,17 @@ export class LocodeArtifactService {
           await this.stageRepository.update(stage);
         }
         const fileTreeUpdatedAt = new Date().toISOString();
-        await this.writeSharedFileTreeManifest({
-          ...storageState.manifest,
-          nodes: pruneEmptyDirectories(nodes),
-          updatedAt: fileTreeUpdatedAt,
-          ...(firstString(application.raw, ['lastUpdator', 'creator'])
-            ? { updatedBy: firstString(application.raw, ['lastUpdator', 'creator']) }
-            : {}),
-        });
+        await this.writeSharedFileTreeManifest(
+          {
+            ...storageState.manifest,
+            nodes: pruneEmptyDirectories(nodes),
+            updatedAt: fileTreeUpdatedAt,
+            ...(firstString(application.raw, ['lastUpdator', 'creator'])
+              ? { updatedBy: firstString(application.raw, ['lastUpdator', 'creator']) }
+              : {}),
+          },
+          storageState.workspaceRevision,
+        );
         await this.writeMcpWorkspaceChange(fileTreeUpdatedAt);
         const result: LocodeFileOperationCommitResult = {
           stageId,
@@ -1703,6 +1738,7 @@ export class LocodeArtifactService {
       application: LocodeApplicationInfo;
       operationIndex: number;
       plannedIds: string[];
+      persistDrafts?: boolean;
     },
   ): Promise<{ nodes: SharedFileTreeNode[]; preview: LocodeFileOperationPreview }> {
     const now = Date.now();
@@ -1713,7 +1749,7 @@ export class LocodeArtifactService {
     if (operation.action === 'rename') {
       const newName = normalizeString(operation.newName);
       if (!newName) throw new Error('newName is required for rename.');
-      if (source.type === 'file') {
+      if (source.type === 'file' && options.persistDrafts !== false) {
         await this.syncCopiedOrRenamedFileDraft(
           source,
           newName,
@@ -1773,17 +1809,19 @@ export class LocodeArtifactService {
       plannedIds: options.plannedIds,
       newName: normalizeString(operation.newName),
     });
-    for (const copiedNode of copiedNodes) {
-      if (copiedNode.type !== 'file') continue;
-      const sourceNode = nodes.find((node) => node.id === copiedNode.sourceId);
-      if (!sourceNode || sourceNode.type !== 'file') continue;
-      await this.syncCopiedOrRenamedFileDraft(
-        sourceNode,
-        copiedNode.name,
-        copiedNode.remoteId,
-        options.application,
-        'create',
-      );
+    if (options.persistDrafts !== false) {
+      for (const copiedNode of copiedNodes) {
+        if (copiedNode.type !== 'file') continue;
+        const sourceNode = nodes.find((node) => node.id === copiedNode.sourceId);
+        if (!sourceNode || sourceNode.type !== 'file') continue;
+        await this.syncCopiedOrRenamedFileDraft(
+          sourceNode,
+          copiedNode.name,
+          copiedNode.remoteId,
+          options.application,
+          'create',
+        );
+      }
     }
     const nextNodes = [
       ...nodes,
@@ -1897,17 +1935,33 @@ export class LocodeArtifactService {
 
     const updatedBy = firstString(application.raw, ['lastUpdator', 'creator']);
     const fileTreeUpdatedAt = new Date().toISOString();
-    await this.writeSharedFileTreeManifest({
-      ...manifest,
-      updatedAt: fileTreeUpdatedAt,
-      ...(updatedBy ? { updatedBy } : {}),
-    });
+    await this.writeSharedFileTreeManifest(
+      {
+        ...manifest,
+        updatedAt: fileTreeUpdatedAt,
+        ...(updatedBy ? { updatedBy } : {}),
+      },
+      storageState.workspaceRevision,
+    );
     return fileTreeUpdatedAt;
   }
 
   private async readSharedFileTreeManifest(
     application: LocodeApplicationInfo,
   ): Promise<SharedFileTreeStorageState> {
+    const workspaceSnapshot = await this.readWorkspaceSnapshotWhenSupported();
+    if (isRecord(workspaceSnapshot) && workspaceSnapshot.mode === 'v2') {
+      const workspaceState = normalizeSharedFileTreeManifestState(
+        workspaceSnapshot.fileTree,
+        this.applicationId,
+      );
+      if (workspaceState.exists) {
+        return {
+          ...workspaceState,
+          workspaceRevision: firstString(workspaceSnapshot, ['revision']) ?? '0',
+        };
+      }
+    }
     const fileModuleId = getLocodeFileModuleId(this.applicationId);
     const tableDesign = await this.client
       .request<unknown>(`/app/module/tableDesign/${fileModuleId}`)
@@ -1945,7 +1999,34 @@ export class LocodeArtifactService {
     };
   }
 
-  private async writeSharedFileTreeManifest(manifest: SharedFileTreeManifest): Promise<void> {
+  private async writeSharedFileTreeManifest(
+    manifest: SharedFileTreeManifest,
+    workspaceRevision?: string,
+  ): Promise<void> {
+    if (workspaceRevision !== undefined) {
+      const operationId = createId('locode-mcp-workspace');
+      await this.client.request(`/app/workspace/${encodeURIComponent(this.applicationId)}/commit`, {
+        method: 'POST',
+        body: {
+          operationId,
+          transactionId: createId('locode-mcp-transaction'),
+          clientId: 'locode-mcp',
+          baseRevision: workspaceRevision,
+          operations: [
+            {
+              kind: 'replaceManifest',
+              nodeId: '*',
+              manifest,
+            },
+          ],
+        },
+      });
+      return;
+    }
+    const workspaceSnapshot = await this.readWorkspaceSnapshotWhenSupported();
+    if (isRecord(workspaceSnapshot) && workspaceSnapshot.mode === 'v2') {
+      throw new Error('工作区已启用 V2，请重新读取最新文件树后再提交');
+    }
     const fileModuleId = getLocodeFileModuleId(this.applicationId);
     const tableDesign = await this.readFileModuleTableDesign();
     const locodeIde = parseOptionalJsonObject(tableDesign.locodeIde) ?? {};
@@ -1959,6 +2040,19 @@ export class LocodeArtifactService {
         },
       },
     });
+  }
+
+  private async readWorkspaceSnapshotWhenSupported(): Promise<unknown | undefined> {
+    try {
+      return await this.client.request<unknown>(
+        `/app/workspace/${encodeURIComponent(this.applicationId)}/snapshot`,
+      );
+    } catch (error) {
+      if (error instanceof LocodeBackendError && (error.status === 404 || error.status === 405)) {
+        return undefined;
+      }
+      throw error;
+    }
   }
 
   private async writeTestCenterStats(

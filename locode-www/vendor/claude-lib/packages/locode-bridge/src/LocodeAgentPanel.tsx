@@ -340,8 +340,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const [runtimePreferencesReady, setRuntimePreferencesReady] = useState(false);
   const [storedPreferences, setStoredPreferences] = useState<AgentRuntimePreferences>();
   const [appliedRuntimeConfig, setAppliedRuntimeConfig] = useState<AppliedRuntimeConfig>();
-  const [activeEngineId, setActiveEngineId] =
-    useState<AgentEngineId>(defaultAgentEngineId);
+  const [activeEngineId, setActiveEngineId] = useState<AgentEngineId>(defaultAgentEngineId);
   const [modelSelectionByEngine, setModelSelectionByEngine] = useState<
     Record<AgentEngineId, ModelSelection>
   >(() => {
@@ -421,14 +420,28 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     await refreshWorkspaceFiles(hostRef.current);
   }, []);
 
-  const workspace = useMemo(() => {
-    if (!projectId) return undefined;
-    return createLocodeWorkspaceAdapter({
+  const [workspaceState, setWorkspaceState] = useState<{
+    projectId: string;
+    vfs: CreateLocodeAgentPluginOptions['vfs'];
+    adapter: LocodeWorkspaceAdapter;
+  }>();
+  useEffect(() => {
+    if (!projectId) {
+      setWorkspaceState(undefined);
+      return;
+    }
+    const adapter = createLocodeWorkspaceAdapter({
       projectId,
       vfs: options.vfs,
       onDidChange: handleWorkspaceDidChange,
     });
+    setWorkspaceState({ projectId, vfs: options.vfs, adapter });
+    return () => adapter.dispose();
   }, [handleWorkspaceDidChange, options.vfs, projectId]);
+  const workspace =
+    workspaceState && workspaceState.projectId === projectId && workspaceState.vfs === options.vfs
+      ? workspaceState.adapter
+      : undefined;
 
   const runSavedTestCasesThroughTestCenter = useCallback(
     async (input: LocodeSavedTestCaseRunInput) => {
@@ -675,103 +688,103 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     const configurationKey = runtimeHostConfigurationKey(projectId, appliedRuntimeConfig);
     const createHost = () =>
       createLocodeRuntimeHost({
-      engineId: appliedRuntimeConfig.engineId,
-      projectId,
-      workspace,
-      provider: appliedRuntimeConfig.modelSelection.provider,
-      model: appliedRuntimeConfig.modelSelection.model,
-      sessionId: sessionTarget.sessionId,
-      resume:
-        sessionTarget.engineId && sessionTarget.engineId !== appliedRuntimeConfig.engineId
-          ? false
-          : (sessionTarget.resume ?? true),
-      chatMode: appliedRuntimeConfig.chatMode,
-      subagentsEnabled: appliedRuntimeConfig.subagentsEnabled,
-      thinking: resolveThinkingOptions(
-        appliedRuntimeConfig.thinkingEnabled,
-        appliedRuntimeConfig.thinkingEffort,
-      ),
-      context: runtimeContextOptions(modelOptions, appliedRuntimeConfig.modelSelection),
-      locodeContext,
-      applicationName: locodeContext?.applicationName ?? projectName,
-      creditMultiplier: selectedModelContext?.creditMultiplier ?? 1,
-      pricing: selectedModelContext?.pricing,
-      metadata: {
-        ...locodeContext,
-        projectName,
-        chatMode: appliedRuntimeConfig.chatMode,
         engineId: appliedRuntimeConfig.engineId,
-      },
-      locodeDatabaseMcpTools: {
-        executeCommand: (commandId, payload) => {
-          const execute = pluginContextRef.current.commands?.execute;
-          if (!execute) {
-            throw new Error('Locode command service is unavailable.');
-          }
-          return execute(commandId, payload);
+        projectId,
+        workspace,
+        provider: appliedRuntimeConfig.modelSelection.provider,
+        model: appliedRuntimeConfig.modelSelection.model,
+        sessionId: sessionTarget.sessionId,
+        resume:
+          sessionTarget.engineId && sessionTarget.engineId !== appliedRuntimeConfig.engineId
+            ? false
+            : (sessionTarget.resume ?? true),
+        chatMode: appliedRuntimeConfig.chatMode,
+        subagentsEnabled: appliedRuntimeConfig.subagentsEnabled,
+        thinking: resolveThinkingOptions(
+          appliedRuntimeConfig.thinkingEnabled,
+          appliedRuntimeConfig.thinkingEffort,
+        ),
+        context: runtimeContextOptions(modelOptions, appliedRuntimeConfig.modelSelection),
+        locodeContext,
+        applicationName: locodeContext?.applicationName ?? projectName,
+        creditMultiplier: selectedModelContext?.creditMultiplier ?? 1,
+        pricing: selectedModelContext?.pricing,
+        metadata: {
+          ...locodeContext,
+          projectName,
+          chatMode: appliedRuntimeConfig.chatMode,
+          engineId: appliedRuntimeConfig.engineId,
         },
-        getActiveFile: () =>
-          resolveLocodeDatabaseMcpActiveFile(
-            optionsRef.current.getActiveFile?.(),
-            autoHydratedDatabaseContextRef.current,
-          ),
-        refreshWorkspace: async ({ fileId }) => {
-          const refreshedDraft = await pluginContextRef.current.commands?.execute?.(
-            'locode.database.openResourceDraft',
-            {
-              fileId,
-              openTab: false,
-            },
-          );
-          if (isDatabaseResourceDraftOpenResult(refreshedDraft)) {
-            await pluginContextRef.current.commands?.execute?.('tab.reloadFromVfs', {
-              fileId: refreshedDraft.fileId,
-              content: refreshedDraft.document,
-              source: 'agent',
-              force: true,
-            });
-          }
-          optionsRef.current.refreshWorkspace?.();
-          await refreshWorkspaceFiles();
-          return refreshedDraft;
+        locodeDatabaseMcpTools: {
+          executeCommand: (commandId, payload) => {
+            const execute = pluginContextRef.current.commands?.execute;
+            if (!execute) {
+              throw new Error('Locode command service is unavailable.');
+            }
+            return execute(commandId, payload);
+          },
+          getActiveFile: () =>
+            resolveLocodeDatabaseMcpActiveFile(
+              optionsRef.current.getActiveFile?.(),
+              autoHydratedDatabaseContextRef.current,
+            ),
+          refreshWorkspace: async ({ fileId }) => {
+            const refreshedDraft = await pluginContextRef.current.commands?.execute?.(
+              'locode.database.openResourceDraft',
+              {
+                fileId,
+                openTab: false,
+              },
+            );
+            if (isDatabaseResourceDraftOpenResult(refreshedDraft)) {
+              await pluginContextRef.current.commands?.execute?.('tab.reloadFromVfs', {
+                fileId: refreshedDraft.fileId,
+                content: refreshedDraft.document,
+                source: 'agent',
+                force: true,
+              });
+            }
+            optionsRef.current.refreshWorkspace?.();
+            await refreshWorkspaceFiles();
+            return refreshedDraft;
+          },
         },
-      },
-      locodeMenuMcpTools: {
-        executeCommand: (commandId, payload) => {
-          const execute = pluginContextRef.current.commands?.execute;
-          if (!execute) {
-            throw new Error('Locode command service is unavailable.');
-          }
-          return execute(commandId, payload);
+        locodeMenuMcpTools: {
+          executeCommand: (commandId, payload) => {
+            const execute = pluginContextRef.current.commands?.execute;
+            if (!execute) {
+              throw new Error('Locode command service is unavailable.');
+            }
+            return execute(commandId, payload);
+          },
+          refreshWorkspace: async () => {
+            optionsRef.current.refreshWorkspace?.();
+            await refreshWorkspaceFiles();
+          },
         },
+        locodeArtifactService: locodeContext?.applicationId
+          ? new LocodeArtifactService({
+              applicationId: locodeContext.applicationId,
+              baseUrl:
+                typeof window !== 'undefined' && window.location?.origin
+                  ? window.location.origin
+                  : undefined,
+              apiPrefix: resolveBrowserLocodeApiPrefix(),
+              authToken: readLocodeAccessToken(),
+              fetchImpl:
+                typeof window !== 'undefined' && typeof window.fetch === 'function'
+                  ? window.fetch.bind(window)
+                  : undefined,
+              credentials: 'include',
+            })
+          : undefined,
         refreshWorkspace: async () => {
           optionsRef.current.refreshWorkspace?.();
           await refreshWorkspaceFiles();
         },
-      },
-      locodeArtifactService: locodeContext?.applicationId
-        ? new LocodeArtifactService({
-            applicationId: locodeContext.applicationId,
-            baseUrl:
-              typeof window !== 'undefined' && window.location?.origin
-                ? window.location.origin
-                : undefined,
-            apiPrefix: resolveBrowserLocodeApiPrefix(),
-            authToken: readLocodeAccessToken(),
-            fetchImpl:
-              typeof window !== 'undefined' && typeof window.fetch === 'function'
-                ? window.fetch.bind(window)
-                : undefined,
-            credentials: 'include',
-          })
-        : undefined,
-      refreshWorkspace: async () => {
-        optionsRef.current.refreshWorkspace?.();
-        await refreshWorkspaceFiles();
-      },
-      runSavedTestCases: runSavedTestCasesThroughTestCenter,
-      allowAllPermissions: (request) =>
-        shouldAutoAllowPermission(allowedPermissionScopesRef.current, request),
+        runSavedTestCases: runSavedTestCasesThroughTestCenter,
+        allowAllPermissions: (request) =>
+          shouldAutoAllowPermission(allowedPermissionScopesRef.current, request),
       });
     void (async () => {
       const previousHost = hostRef.current;
@@ -785,8 +798,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         const nextSession = await cached.host.createSession({
           sessionId: sessionTarget.sessionId,
           resume:
-            sessionTarget.engineId &&
-            sessionTarget.engineId !== appliedRuntimeConfig.engineId
+            sessionTarget.engineId && sessionTarget.engineId !== appliedRuntimeConfig.engineId
               ? false
               : (sessionTarget.resume ?? true),
         });
@@ -800,10 +812,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         nextHost = await createHost();
         createdRuntime = true;
       }
-      if (
-        disposed ||
-        initializationGeneration !== hostInitializationGenerationRef.current
-      ) {
+      if (disposed || initializationGeneration !== hostInitializationGenerationRef.current) {
         await nextHost.session.dispose();
         if (createdRuntime) {
           await nextHost.runtime.dispose();
@@ -1436,7 +1445,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           pendingPermission ||
           event.engineId === activeEngineId ||
           !enabledAgentEngineSet.has(event.engineId)
-        ) return;
+        )
+          return;
         {
           const nextSelections = {
             ...modelSelectionByEngine,
@@ -2042,11 +2052,8 @@ function normalizeAgentRuntimePreferences(
 ): AgentRuntimePreferences | undefined {
   if (!value || typeof value !== 'object') return undefined;
   return {
-    ...(isAgentEngineId(value.activeEngineId)
-      ? { activeEngineId: value.activeEngineId }
-      : {}),
-    ...(value.modelSelectionByEngine &&
-    typeof value.modelSelectionByEngine === 'object'
+    ...(isAgentEngineId(value.activeEngineId) ? { activeEngineId: value.activeEngineId } : {}),
+    ...(value.modelSelectionByEngine && typeof value.modelSelectionByEngine === 'object'
       ? {
           modelSelectionByEngine: {
             ...(value.modelSelectionByEngine.claude &&
@@ -2082,13 +2089,9 @@ function isChatMode(value: unknown): value is ChatModeOption {
   return value === 'assistant' || value === 'design';
 }
 
-function resolveEnabledAgentEngines(
-  configured: AgentEngineId[] | undefined,
-): AgentEngineId[] {
+function resolveEnabledAgentEngines(configured: AgentEngineId[] | undefined): AgentEngineId[] {
   const defaults: AgentEngineId[] = ['claude', 'pi'];
-  const enabled = [
-    ...new Set<AgentEngineId>(configured?.filter(isAgentEngineId) ?? defaults),
-  ];
+  const enabled = [...new Set<AgentEngineId>(configured?.filter(isAgentEngineId) ?? defaults)];
   return enabled.length > 0 ? enabled : ['claude'];
 }
 
@@ -2107,10 +2110,7 @@ function appliedRuntimeConfigEquals(
   );
 }
 
-function runtimeHostConfigurationKey(
-  projectId: string,
-  config: AppliedRuntimeConfig,
-): string {
+function runtimeHostConfigurationKey(projectId: string, config: AppliedRuntimeConfig): string {
   return JSON.stringify({
     projectId,
     engineId: config.engineId,

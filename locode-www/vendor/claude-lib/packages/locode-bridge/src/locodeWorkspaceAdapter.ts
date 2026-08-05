@@ -51,6 +51,7 @@ export type LocodeWorkspaceAdapter = WorkspaceAdapter & {
   nodeIdForPath(path: string): Promise<string | undefined>;
   fileIdForPath(path: string): Promise<string | undefined>;
   pathForFileId(fileId: string): Promise<string | undefined>;
+  dispose(): void;
 };
 
 export function createLocodeWorkspaceAdapter({
@@ -60,10 +61,66 @@ export function createLocodeWorkspaceAdapter({
   onDidChange,
 }: LocodeWorkspaceAdapterOptions): LocodeWorkspaceAdapter {
   const workspaceRoot = normalizeAbsoluteRoot(root);
+  let initializePromise: Promise<void> | undefined;
+  let nodeSnapshotPromise: Promise<FSNodeMetadata[]> | undefined;
+  let workspaceChangeTimer: ReturnType<typeof setTimeout> | undefined;
+  let disposed = false;
+
+  const invalidateNodeSnapshot = (): void => {
+    nodeSnapshotPromise = undefined;
+  };
+
+  const scheduleWorkspaceChange = (): void => {
+    invalidateNodeSnapshot();
+    if (!onDidChange || disposed || workspaceChangeTimer !== undefined) return;
+    workspaceChangeTimer = setTimeout(() => {
+      workspaceChangeTimer = undefined;
+      if (!disposed) void onDidChange();
+    }, 0);
+  };
+
+  const emitWorkspaceChange = async (change?: LocodeWorkspaceChange): Promise<void> => {
+    invalidateNodeSnapshot();
+    if (workspaceChangeTimer !== undefined) {
+      clearTimeout(workspaceChangeTimer);
+      workspaceChangeTimer = undefined;
+    }
+    await onDidChange?.(change);
+  };
+
+  const unsubscribeWorkspace = vfs.subscribeWorkspace?.(projectId, () => {
+    scheduleWorkspaceChange();
+  });
+
+  async function ensureInitialized(): Promise<void> {
+    if (!initializePromise) {
+      initializePromise = vfs.initialize(projectId);
+    }
+    const pending = initializePromise;
+    try {
+      await pending;
+    } catch (error) {
+      if (initializePromise === pending) initializePromise = undefined;
+      throw error;
+    }
+  }
 
   async function listNodes(): Promise<FSNodeMetadata[]> {
-    await vfs.initialize(projectId);
-    return (await vfs.listTree(projectId)).filter((node) => !isLocodeDatabaseSnapshotNode(node));
+    await ensureInitialized();
+    if (!nodeSnapshotPromise) {
+      nodeSnapshotPromise = (
+        vfs.getSnapshot
+          ? vfs.getSnapshot(projectId).then((snapshot) => snapshot.nodes)
+          : vfs.listTree(projectId)
+      ).then((nodes) => nodes.filter((node) => !isLocodeDatabaseSnapshotNode(node)));
+    }
+    const pending = nodeSnapshotPromise;
+    try {
+      return await pending;
+    } catch (error) {
+      if (nodeSnapshotPromise === pending) nodeSnapshotPromise = undefined;
+      throw error;
+    }
   }
 
   async function findNodeByWorkspacePath(path: string): Promise<FSNodeMetadata | undefined> {
@@ -161,10 +218,11 @@ export function createLocodeWorkspaceAdapter({
         continue;
       }
       const created = await vfs.createDirectory(projectId, parentId, part);
+      invalidateNodeSnapshot();
       nodesByPath.set(normalizeNodePath(created.path), created);
       parentId = created.id;
     }
-    onDidChange?.();
+    scheduleWorkspaceChange();
     return parentId;
   }
 
@@ -268,7 +326,7 @@ export function createLocodeWorkspaceAdapter({
       if (existingNode) {
         if (existingNode.type !== 'file') throw new Error(`Cannot write a directory: ${fullPath}`);
         await vfs.writeFile(projectId, existingNode.id, parsedContent);
-        await onDidChange?.({
+        await emitWorkspaceChange({
           operation: 'write',
           fileId: existingNode.id,
           path: fullPath,
@@ -297,7 +355,7 @@ export function createLocodeWorkspaceAdapter({
         parsedContent,
         requestedFileId ? { id: requestedFileId } : undefined,
       );
-      await onDidChange?.({
+      await emitWorkspaceChange({
         operation: 'create',
         fileId: created.id,
         path: fullPath,
@@ -364,6 +422,37 @@ export function createLocodeWorkspaceAdapter({
         workspaceRoot,
       );
       const include = options?.include ? globToRegExp(options.include) : undefined;
+      if (vfs.searchWorkspace) {
+        const maxMatches = options?.maxMatches
+          ? Math.max(1, options.maxMatches)
+          : Number.POSITIVE_INFINITY;
+        const matches: GrepMatch[] = [];
+        let cursor: string | undefined;
+        do {
+          const result = await vfs.searchWorkspace(projectId, {
+            kind: 'regex',
+            query: pattern,
+            limit: Number.isFinite(maxMatches)
+              ? Math.min(1_000, Math.max(maxMatches * 2, 100))
+              : 1_000,
+            ...(cursor ? { cursor } : {}),
+          });
+          for (const match of result.matches) {
+            const absolutePath = nodePathToWorkspacePath(match.path, workspaceRoot);
+            const relative = relativeWorkspacePath(base, absolutePath, workspaceRoot);
+            if (relative.startsWith('..')) continue;
+            if (include && !include.test(relative)) continue;
+            matches.push({
+              path: relative,
+              line: match.line ?? 1,
+              text: match.preview ?? '',
+            });
+            if (matches.length >= maxMatches) return matches;
+          }
+          cursor = result.nextCursor;
+        } while (cursor);
+        return matches;
+      }
       const re = new RegExp(pattern, 'i');
       const files = await adapter.listFiles();
       const matches: GrepMatch[] = [];
@@ -392,7 +481,7 @@ export function createLocodeWorkspaceAdapter({
       } else {
         await vfs.deleteFile(projectId, node.id);
       }
-      await onDidChange?.(
+      await emitWorkspaceChange(
         node.type === 'file'
           ? {
               operation: 'delete',
@@ -465,7 +554,7 @@ export function createLocodeWorkspaceAdapter({
       if (nameChanged) {
         movedNode = await vfs.rename(projectId, movedNode.id, targetName);
       }
-      await onDidChange?.({
+      await emitWorkspaceChange({
         operation: 'move',
         fileId: movedNode.id,
         previousPath: sourcePath,
@@ -494,6 +583,16 @@ export function createLocodeWorkspaceAdapter({
     async pathForFileId(fileId) {
       const node = await findNodeById(fileId);
       return node?.type === 'file' ? nodePathToWorkspacePath(node.path, workspaceRoot) : undefined;
+    },
+    dispose() {
+      disposed = true;
+      if (workspaceChangeTimer !== undefined) {
+        clearTimeout(workspaceChangeTimer);
+        workspaceChangeTimer = undefined;
+      }
+      unsubscribeWorkspace?.();
+      initializePromise = undefined;
+      nodeSnapshotPromise = undefined;
     },
   };
 

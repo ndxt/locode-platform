@@ -1337,6 +1337,7 @@ function registerVFSCommands(
     const normalizedResult: DeleteNodesResult = {
       deletedNodeIds: [...new Set(result.deletedNodeIds)],
       failures: [...missingFailures, ...result.failures],
+      ...(result.recycleRefreshDeferred ? { recycleRefreshDeferred: true } : {}),
     };
     if (tabManager) {
       for (const nodeId of normalizedResult.deletedNodeIds) {
@@ -1354,6 +1355,9 @@ function registerVFSCommands(
     }
     if (normalizedResult.deletedNodeIds.length > 0 && args.suppressTreeChanged !== true) {
       eventBus.emit('fs:treeChanged', undefined);
+      if (!normalizedResult.recycleRefreshDeferred) {
+        eventBus.emit('fs:recycleChanged', undefined);
+      }
     }
     return normalizedResult;
   };

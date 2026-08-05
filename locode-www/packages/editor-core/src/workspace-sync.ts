@@ -1,0 +1,215 @@
+import type { FileContent, FileType, FSNodeMetadata } from './adapters/file-storage';
+
+export type WorkspaceFileSyncStatus =
+  | 'local-only'
+  | 'metadata-only'
+  | 'clean'
+  | 'pending'
+  | 'syncing'
+  | 'conflict'
+  | 'error'
+  | 'recovery';
+
+export interface WorkspaceFileSyncState {
+  fileId: string;
+  fileType?: FileType | undefined;
+  remoteId?: string | undefined;
+  status: WorkspaceFileSyncStatus;
+  localRevision: number;
+  remoteNodeRevision?: string | undefined;
+  remoteContentRevision?: string | undefined;
+  lastSyncedDigest?: string | undefined;
+  lastPublishedDigest?: string | undefined;
+  lastError?: string | undefined;
+  updatedAt: number;
+}
+
+export interface WorkspaceSnapshot {
+  projectId: string;
+  version: number;
+  nodes: FSNodeMetadata[];
+  createdAt: number;
+}
+
+export interface VersionedFileContent {
+  node: FSNodeMetadata;
+  content: FileContent;
+  localRevision: number;
+}
+
+export interface WorkspaceSyncSummary {
+  mode: 'v1' | 'v2';
+  revision: string;
+  pending: number;
+  syncing: number;
+  conflicts: number;
+  failed: number;
+  online: boolean;
+  lastPulledAt?: number | undefined;
+  lastPushedAt?: number | undefined;
+  lastError?: string | undefined;
+}
+
+export interface WorkspaceSyncOperationSummary {
+  id: string;
+  aggregateIds: string[];
+  state: WorkspaceOutboxState;
+  attempts: number;
+  nextAttemptAt: number;
+  createdAt: number;
+  updatedAt: number;
+  lastError?: string | undefined;
+}
+
+export interface WorkspaceSyncDetails {
+  summary: WorkspaceSyncSummary;
+  operations: WorkspaceSyncOperationSummary[];
+  conflicts: WorkspaceConflictRecord[];
+}
+
+export interface WorkspaceChangeNotification {
+  /** The remote recycle bin changed after a durable workspace commit. */
+  recycleChanged?: boolean | undefined;
+  /** Files whose committed metadata/content changed or disappeared from the local cache. */
+  changedFileIds?: string[] | undefined;
+}
+
+export type WorkspaceOutboxState =
+  | 'preparing'
+  | 'pending'
+  | 'sending'
+  | 'retry'
+  | 'conflict'
+  | 'failed';
+
+export interface WorkspaceOutboxRecord {
+  id: string;
+  projectId: string;
+  transactionId: string;
+  aggregateIds: string[];
+  state: WorkspaceOutboxState;
+  payload: unknown;
+  localRevisions: Record<string, number>;
+  attempts: number;
+  nextAttemptAt: number;
+  createdAt: number;
+  updatedAt: number;
+  lastError?: string | undefined;
+}
+
+export interface WorkspaceConflictRecord {
+  id: string;
+  projectId: string;
+  fileId: string;
+  /** Remote node involved when a local path is occupied by a different node id. */
+  remoteFileId?: string | undefined;
+  operationId: string;
+  base?: FileContent | undefined;
+  local?: FileContent | undefined;
+  remote?: FileContent | undefined;
+  remoteNodeRevision?: string | undefined;
+  remoteContentRevision?: string | undefined;
+  reason: string;
+  createdAt: number;
+}
+
+export interface WorkspaceMetaRecord {
+  key: string;
+  value: unknown;
+  updatedAt: number;
+}
+
+export interface WorkspaceRemoteMetadataEntry {
+  node: FSNodeMetadata;
+  state: WorkspaceFileSyncState;
+}
+
+export interface WorkspaceRemoteMetadataApplyResult {
+  snapshot: WorkspaceSnapshot;
+  conflictedFileIds: string[];
+  pathConflicts: Array<{ remoteFileId: string; localFileId: string }>;
+  removedFileIds: string[];
+  invalidatedContentFileIds: string[];
+  applied: boolean;
+  revision: string;
+}
+
+export interface WorkspaceRemoteMetadataApplyOptions {
+  /** Remote revision committed together with the metadata mutation. */
+  revision?: string | undefined;
+  /** Apply only when the locally committed remote revision still equals this value. */
+  expectedRevision?: string | undefined;
+  /** A snapshot replaces remote-owned metadata; a delta only mutates supplied ids. */
+  mode?: 'replace' | 'merge' | undefined;
+  /** First V2 bootstrap must not trust V1 content that has no verified sync state. */
+  invalidateUntrackedContent?: boolean | undefined;
+}
+
+export interface WorkspaceSearchQuery {
+  kind: 'path' | 'text' | 'regex';
+  query: string;
+  fileTypes?: FileType[] | undefined;
+  limit?: number | undefined;
+  cursor?: string | undefined;
+}
+
+export interface WorkspaceSearchMatch {
+  fileId: string;
+  path: string;
+  line?: number | undefined;
+  preview?: string | undefined;
+}
+
+export interface WorkspaceSearchResult {
+  matches: WorkspaceSearchMatch[];
+  nextCursor?: string | undefined;
+  complete: boolean;
+}
+
+export interface WorkspaceSyncPersistenceCapability {
+  getWorkspaceSnapshot(projectId: string): Promise<WorkspaceSnapshot>;
+  readFileVersioned(projectId: string, fileId: string): Promise<VersionedFileContent>;
+  writeFileAtomic(
+    projectId: string,
+    fileId: string,
+    content: FileContent,
+  ): Promise<VersionedFileContent>;
+  writeRemoteFileAtomic(
+    projectId: string,
+    fileId: string,
+    content: FileContent,
+    state: WorkspaceFileSyncState,
+  ): Promise<VersionedFileContent>;
+  applyRemoteMetadataSnapshot(
+    projectId: string,
+    entries: WorkspaceRemoteMetadataEntry[],
+    tombstonedFileIds?: string[],
+    options?: WorkspaceRemoteMetadataApplyOptions,
+  ): Promise<WorkspaceRemoteMetadataApplyResult>;
+  advanceWorkspaceRevision(projectId: string, revision: string): Promise<string>;
+  listFileSyncStates(projectId: string): Promise<WorkspaceFileSyncState[]>;
+  getFileSyncState(projectId: string, fileId: string): Promise<WorkspaceFileSyncState | undefined>;
+  putFileSyncState(projectId: string, state: WorkspaceFileSyncState): Promise<void>;
+  deleteFileSyncState(projectId: string, fileId: string): Promise<void>;
+  listOutboxRecords(projectId: string): Promise<WorkspaceOutboxRecord[]>;
+  putOutboxRecord(projectId: string, record: WorkspaceOutboxRecord): Promise<void>;
+  deleteOutboxRecord(projectId: string, operationId: string): Promise<void>;
+  listWorkspaceConflicts(projectId: string): Promise<WorkspaceConflictRecord[]>;
+  putWorkspaceConflict(projectId: string, conflict: WorkspaceConflictRecord): Promise<void>;
+  deleteWorkspaceConflict(projectId: string, conflictId: string): Promise<void>;
+  getWorkspaceMeta<T>(projectId: string, key: string): Promise<T | undefined>;
+  putWorkspaceMeta(projectId: string, record: WorkspaceMetaRecord): Promise<void>;
+  dispose?(): void;
+}
+
+export function hasWorkspaceSyncPersistence(
+  value: unknown,
+): value is WorkspaceSyncPersistenceCapability {
+  const candidate = value as Partial<WorkspaceSyncPersistenceCapability> | undefined;
+  return Boolean(
+    candidate &&
+    typeof candidate.getWorkspaceSnapshot === 'function' &&
+    typeof candidate.listOutboxRecords === 'function' &&
+    typeof candidate.putOutboxRecord === 'function',
+  );
+}

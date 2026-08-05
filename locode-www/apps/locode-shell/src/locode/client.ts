@@ -330,6 +330,48 @@ export interface LocodeRequestOptions {
   query?: Record<string, unknown>;
   body?: unknown;
   unauthorizedMode?: 'emit' | 'throw';
+  signal?: AbortSignal | undefined;
+  timeoutMs?: number | undefined;
+  headers?: Record<string, string> | undefined;
+  cache?: RequestCache | undefined;
+  allowNotModified?: boolean | undefined;
+}
+
+export class LocodeApiError extends Error {
+  readonly status: number;
+
+  readonly payload: unknown;
+
+  constructor(message: string, status: number, payload?: unknown) {
+    super(message);
+    this.name = 'LocodeApiError';
+    this.status = status;
+    this.payload = payload;
+  }
+}
+
+function createRequestSignal(
+  externalSignal: AbortSignal | undefined,
+  timeoutMs: number,
+): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController();
+  const abortFromExternal = () => controller.abort(externalSignal?.reason);
+  if (externalSignal?.aborted) {
+    abortFromExternal();
+  } else {
+    externalSignal?.addEventListener('abort', abortFromExternal, { once: true });
+  }
+  const timeout = window.setTimeout(
+    () => controller.abort(new DOMException('请求超时', 'TimeoutError')),
+    Math.max(1, timeoutMs),
+  );
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      window.clearTimeout(timeout);
+      externalSignal?.removeEventListener('abort', abortFromExternal);
+    },
+  };
 }
 
 export interface LocodeMcpAccessTokenView {
@@ -373,6 +415,7 @@ export class LocodeApiClient {
 
     const headers = new Headers({
       Accept: 'application/json',
+      ...options.headers,
     });
     const token = getAccessToken();
     if (token) {
@@ -382,19 +425,38 @@ export class LocodeApiClient {
       headers.set('Content-Type', 'application/json');
     }
 
-    const response = await fetch(url.toString(), {
-      method,
-      credentials: 'include',
-      headers,
-      ...(requestBody !== undefined ? { body: requestBody } : {}),
-    });
+    const requestSignal = createRequestSignal(options.signal, options.timeoutMs ?? 30_000);
+    let response: Response;
+    try {
+      response = await fetch(url.toString(), {
+        method,
+        credentials: 'include',
+        headers,
+        signal: requestSignal.signal,
+        cache: options.cache ?? 'default',
+        ...(requestBody !== undefined ? { body: requestBody } : {}),
+      });
+    } catch (error) {
+      requestSignal.cleanup();
+      throw error;
+    }
+
+    if (response.status === 304 && options.allowNotModified) {
+      requestSignal.cleanup();
+      return undefined as T;
+    }
 
     const nextToken = response.headers.get('x-auth-token');
     if (nextToken) {
       setAccessToken(nextToken);
     }
 
-    const text = await response.text();
+    let text: string;
+    try {
+      text = await response.text();
+    } finally {
+      requestSignal.cleanup();
+    }
     let payload: unknown = undefined;
     if (text) {
       try {
@@ -404,10 +466,15 @@ export class LocodeApiClient {
       }
     }
     if (!response.ok) {
-      const error = new Error(
-        isRecord(payload) ? extractErrorMessage(payload) : `请求失败：${response.status}`,
-      ) as Error & { status?: number };
-      error.status = response.status;
+      const errorPayload =
+        isRecord(payload) && hasOwnCode(payload) && normalizeResponseCode(payload.code) === 0
+          ? payload.data
+          : payload;
+      const error = new LocodeApiError(
+        isRecord(errorPayload) ? extractErrorMessage(errorPayload) : `请求失败：${response.status}`,
+        response.status,
+        errorPayload,
+      );
       if (response.status === 401 && options.unauthorizedMode !== 'throw') {
         clearLocodeAuthCache();
         window.dispatchEvent(new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT));
@@ -415,15 +482,26 @@ export class LocodeApiClient {
       throw error;
     }
 
-    const data = unwrapResponseBody(payload);
-    return data as T;
+    try {
+      return unwrapResponseBody(payload) as T;
+    } catch (error) {
+      const responseCode =
+        error instanceof Error && typeof (error as Error & { status?: unknown }).status === 'number'
+          ? (error as Error & { status: number }).status
+          : 400;
+      throw new LocodeApiError(
+        error instanceof Error ? error.message : extractErrorMessage(payload),
+        responseCode >= 400 ? responseCode : 400,
+        payload,
+      );
+    }
   }
 
   async createObjectUrl(path: string, options: LocodeRequestOptions = {}): Promise<string> {
     const method = (options.method || 'GET').toUpperCase();
     const url = new URL(this.resolvePath(path), window.location.origin);
     appendQuery(url, options.query);
-    const headers = new Headers();
+    const headers = new Headers(options.headers);
     const token = getAccessToken();
     if (token) {
       headers.set('x-auth-token', token);
@@ -431,33 +509,40 @@ export class LocodeApiClient {
     if (options.body !== undefined && method !== 'GET') {
       headers.set('Content-Type', 'application/json');
     }
-    const response = await fetch(url.toString(), {
-      method,
-      credentials: 'include',
-      headers,
-      ...(options.body !== undefined && method !== 'GET'
-        ? { body: JSON.stringify(options.body) }
-        : {}),
-    });
-    if (!response.ok) {
-      let message = `请求失败：${response.status}`;
-      try {
-        const text = await response.text();
-        if (text) {
-          const payload = JSON.parse(text) as unknown;
-          message = isRecord(payload) ? extractErrorMessage(payload) : message;
+    const requestSignal = createRequestSignal(options.signal, options.timeoutMs ?? 60_000);
+    try {
+      const response = await fetch(url.toString(), {
+        method,
+        credentials: 'include',
+        headers,
+        signal: requestSignal.signal,
+        cache: options.cache ?? 'default',
+        ...(options.body !== undefined && method !== 'GET'
+          ? { body: JSON.stringify(options.body) }
+          : {}),
+      });
+      if (!response.ok) {
+        let message = `请求失败：${response.status}`;
+        try {
+          const text = await response.text();
+          if (text) {
+            const payload = JSON.parse(text) as unknown;
+            message = isRecord(payload) ? extractErrorMessage(payload) : message;
+          }
+        } catch {
+          // Keep the status-based fallback when the file endpoint does not return JSON.
         }
-      } catch {
-        // Keep the status-based fallback when the file endpoint does not return JSON.
+        if (response.status === 401) {
+          clearLocodeAuthCache();
+          window.dispatchEvent(new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT));
+        }
+        throw new LocodeApiError(message, response.status);
       }
-      if (response.status === 401) {
-        clearLocodeAuthCache();
-        window.dispatchEvent(new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT));
-      }
-      throw new Error(message);
+      const blob = await response.blob();
+      return URL.createObjectURL(blob);
+    } finally {
+      requestSignal.cleanup();
     }
-    const blob = await response.blob();
-    return URL.createObjectURL(blob);
   }
 }
 

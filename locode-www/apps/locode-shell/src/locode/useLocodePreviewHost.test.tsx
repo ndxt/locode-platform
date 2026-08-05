@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocodeShellContext } from './context';
@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => ({
   saveLocodePersonalAppSet: vi.fn(),
   upsertProjectInList: vi.fn(),
   indexedDBPreferences: undefined as { theme?: string } | undefined,
+  vfsDispose: vi.fn(),
+  vfsInstances: [] as any[],
   vfsOptions: [] as any[],
 }));
 
@@ -105,10 +107,17 @@ vi.mock('./project-bootstrap', () => ({
 vi.mock('./synced-vfs', () => ({
   LocodeSyncedVfsAdapter: class LocodeSyncedVfsAdapter {
     options: any;
+    disposed = false;
 
     constructor(options: any) {
       this.options = options;
       mocks.vfsOptions.push(options);
+      mocks.vfsInstances.push(this);
+    }
+
+    dispose() {
+      this.disposed = true;
+      mocks.vfsDispose(this);
     }
   },
 }));
@@ -174,14 +183,22 @@ function HostHarness({ context }: { context: LocodeShellContext }) {
   return null;
 }
 
-async function renderHost(context: LocodeShellContext) {
+async function renderHost(context: LocodeShellContext, strictMode = false) {
   latestResult = undefined;
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root: Root = createRoot(container);
 
   await act(async () => {
-    root.render(<HostHarness context={context} />);
+    root.render(
+      strictMode ? (
+        <StrictMode>
+          <HostHarness context={context} />
+        </StrictMode>
+      ) : (
+        <HostHarness context={context} />
+      ),
+    );
   });
 
   return {
@@ -223,6 +240,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubGlobal('WebSocket', undefined);
+    mocks.vfsInstances.length = 0;
     mocks.vfsOptions.length = 0;
     mocks.indexedDBPreferences = undefined;
     mocks.auth = createAuth('user-unit');
@@ -260,6 +278,21 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     document.documentElement.className = '';
     window.localStorage?.clear?.();
     window.sessionStorage?.clear?.();
+  });
+
+  it('keeps the active VFS alive during StrictMode effect replay and disposes it on unmount', async () => {
+    const host = await renderHost(createContext(), true);
+    await waitForAssertion(() => {
+      expect(host.result.previewShellProps.vfsAdapter).toBeTruthy();
+    });
+
+    const activeAdapter = host.result.previewShellProps.vfsAdapter as unknown as {
+      disposed: boolean;
+    };
+    expect(activeAdapter.disposed).toBe(false);
+
+    await host.unmount();
+    expect(activeAdapter.disposed).toBe(true);
   });
 
   it('reports an external workspace change from realtime WebSocket events without tableDesign polling', async () => {

@@ -43,8 +43,10 @@ import type {
   RemoteOrphanScanResult,
   SharedFileTreeInspectionResult,
   SharedFileTreeSyncMode,
+  WorkspaceSyncDetails,
 } from '@shenbi/editor-core';
 import { useTranslation } from '@shenbi/i18n';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { FloatingTooltip, TooltipButton } from './FloatingTooltip';
 import './i18n';
 
@@ -94,6 +96,15 @@ export interface FileExplorerProps {
   sharedFileTreeInspectionError?: string | undefined;
   onInspectSharedFileTree?: (() => Promise<SharedFileTreeInspectionResult | undefined>) | undefined;
   onSyncSharedFileTree?: ((mode: SharedFileTreeSyncMode) => void | Promise<void>) | undefined;
+  workspaceSyncDetails?: WorkspaceSyncDetails | undefined;
+  workspaceSyncLoading?: boolean | undefined;
+  workspaceSyncError?: string | undefined;
+  onRefreshWorkspaceSync?: (() => Promise<WorkspaceSyncDetails | undefined>) | undefined;
+  onRetrySyncOperation?: ((operationId: string) => Promise<void>) | undefined;
+  onDiscardSyncOperation?: ((operationId: string) => Promise<void>) | undefined;
+  onResolveWorkspaceConflict?:
+    | ((conflictId: string, resolution: 'keep-local' | 'accept-remote') => Promise<void>)
+    | undefined;
   remoteOrphanScan?: RemoteOrphanScanResult | undefined;
   remoteOrphanLoading?: boolean | undefined;
   remoteOrphanError?: string | undefined;
@@ -788,6 +799,14 @@ function SharedFileTreeSyncDropdown({
   inspection,
   inspectionLoading,
   inspectionError,
+  workspaceSyncDetails,
+  workspaceSyncLoading,
+  workspaceSyncError,
+  onRefreshWorkspaceSync,
+  onRetrySyncOperation,
+  onDiscardSyncOperation,
+  onResolveWorkspaceConflict,
+  confirmAction,
   orphanScan,
   orphanLoading,
   orphanError,
@@ -806,6 +825,16 @@ function SharedFileTreeSyncDropdown({
   inspection?: SharedFileTreeInspectionResult | undefined;
   inspectionLoading?: boolean | undefined;
   inspectionError?: string | undefined;
+  workspaceSyncDetails?: WorkspaceSyncDetails | undefined;
+  workspaceSyncLoading?: boolean | undefined;
+  workspaceSyncError?: string | undefined;
+  onRefreshWorkspaceSync?: (() => Promise<WorkspaceSyncDetails | undefined>) | undefined;
+  onRetrySyncOperation?: ((operationId: string) => Promise<void>) | undefined;
+  onDiscardSyncOperation?: ((operationId: string) => Promise<void>) | undefined;
+  onResolveWorkspaceConflict?:
+    | ((conflictId: string, resolution: 'keep-local' | 'accept-remote') => Promise<void>)
+    | undefined;
+  confirmAction?: ((message: string) => boolean | Promise<boolean>) | undefined;
   orphanScan?: RemoteOrphanScanResult | undefined;
   orphanLoading?: boolean | undefined;
   orphanError?: string | undefined;
@@ -822,6 +851,7 @@ function SharedFileTreeSyncDropdown({
   const [orphanQuery, setOrphanQuery] = useState('');
   const [selectedOrphanIds, setSelectedOrphanIds] = useState<Set<string>>(() => new Set());
   const [orphanActionLoading, setOrphanActionLoading] = useState(false);
+  const [syncActionId, setSyncActionId] = useState<string | undefined>();
 
   const visibleOrphans = useMemo(() => {
     const query = orphanQuery.trim().toLocaleLowerCase();
@@ -941,6 +971,23 @@ function SharedFileTreeSyncDropdown({
     }
   };
 
+  const runSyncAction = async (id: string, action: () => Promise<void>) => {
+    if (syncActionId) return;
+    setSyncActionId(id);
+    try {
+      await action();
+      await onRefreshWorkspaceSync?.();
+    } catch {
+      // The host reports the actionable error.
+    } finally {
+      setSyncActionId(undefined);
+    }
+  };
+
+  const failedOperations =
+    workspaceSyncDetails?.operations.filter((operation) => operation.state === 'failed') ?? [];
+  const syncSummary = workspaceSyncDetails?.summary;
+
   return (
     <div
       ref={ref}
@@ -962,6 +1009,150 @@ function SharedFileTreeSyncDropdown({
         left,
       }}
     >
+      {onRefreshWorkspaceSync ? (
+        <div
+          style={{
+            padding: '7px 10px 8px',
+            borderBottom: '1px solid var(--color-border-ide)',
+            display: 'grid',
+            gap: 6,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text-primary)' }}>
+              {t('sync.centerTitle', '后台同步状态')}
+            </span>
+            <button
+              type="button"
+              disabled={workspaceSyncLoading}
+              onClick={() => void onRefreshWorkspaceSync().catch(() => undefined)}
+              style={{ border: 0, background: 'transparent', color: 'var(--color-primary)' }}
+            >
+              {workspaceSyncLoading ? (
+                <Loader2 size={12} className="animate-spin" />
+              ) : (
+                <RefreshCw size={12} />
+              )}
+            </button>
+          </div>
+          {workspaceSyncError ? (
+            <div style={{ fontSize: 12, color: 'var(--color-danger)' }}>{workspaceSyncError}</div>
+          ) : syncSummary ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: 11 }}>
+              <span>
+                {t('sync.pending', '待同步')} {syncSummary.pending}
+              </span>
+              <span>
+                {t('sync.syncing', '同步中')} {syncSummary.syncing}
+              </span>
+              <span style={{ color: syncSummary.failed ? 'var(--color-danger)' : undefined }}>
+                {t('sync.failed', '失败')} {syncSummary.failed}
+              </span>
+              <span style={{ color: syncSummary.conflicts ? 'var(--color-danger)' : undefined }}>
+                {t('sync.conflicts', '冲突')} {syncSummary.conflicts}
+              </span>
+              <span>
+                {syncSummary.online ? t('sync.online', '在线') : t('sync.offline', '离线')}
+              </span>
+            </div>
+          ) : (
+            <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
+              {t('sync.statusUnavailable', '尚未读取同步状态')}
+            </div>
+          )}
+          {!workspaceSyncError && syncSummary?.lastError ? (
+            <div style={{ fontSize: 11, color: 'var(--color-danger)' }}>
+              {syncSummary.lastError}
+            </div>
+          ) : null}
+          {failedOperations.map((operation) => (
+            <div
+              key={operation.id}
+              style={{ padding: '5px 0', borderTop: '1px solid var(--color-border-ide)' }}
+            >
+              <div
+                title={operation.lastError}
+                style={{ fontSize: 11, color: 'var(--color-danger)' }}
+              >
+                {operation.lastError ?? t('sync.operationFailed', '同步任务失败')}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 4 }}>
+                <button
+                  type="button"
+                  disabled={!onRetrySyncOperation || Boolean(syncActionId)}
+                  onClick={() =>
+                    void runSyncAction(`retry:${operation.id}`, () =>
+                      onRetrySyncOperation!(operation.id),
+                    )
+                  }
+                >
+                  {t('sync.retry', '重试')}
+                </button>
+                <button
+                  type="button"
+                  disabled={!onDiscardSyncOperation || Boolean(syncActionId)}
+                  onClick={() =>
+                    void (async () => {
+                      const confirmed = await confirmAction?.(
+                        t(
+                          'sync.confirmDiscard',
+                          '放弃该同步任务？本地文件会保留并标记为同步错误。',
+                        ),
+                      );
+                      if (confirmed === false) return;
+                      await runSyncAction(`discard:${operation.id}`, () =>
+                        onDiscardSyncOperation!(operation.id),
+                      );
+                    })()
+                  }
+                >
+                  {t('sync.discard', '放弃')}
+                </button>
+              </div>
+            </div>
+          ))}
+          {(workspaceSyncDetails?.conflicts ?? []).map((conflict) => (
+            <div
+              key={conflict.id}
+              style={{ padding: '5px 0', borderTop: '1px solid var(--color-border-ide)' }}
+            >
+              <div title={conflict.reason} style={{ fontSize: 11, color: 'var(--color-danger)' }}>
+                {conflict.reason}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 4 }}>
+                <button
+                  type="button"
+                  disabled={!onResolveWorkspaceConflict || Boolean(syncActionId)}
+                  onClick={() =>
+                    void runSyncAction(`local:${conflict.id}`, () =>
+                      onResolveWorkspaceConflict!(conflict.id, 'keep-local'),
+                    )
+                  }
+                >
+                  {t('sync.keepLocal', '保留本地')}
+                </button>
+                <button
+                  type="button"
+                  disabled={!onResolveWorkspaceConflict || Boolean(syncActionId)}
+                  onClick={() =>
+                    void (async () => {
+                      const confirmed = await confirmAction?.(
+                        t('sync.confirmAcceptRemote', '接受远端版本？当前本地冲突内容将被替换。'),
+                      );
+                      if (confirmed === false) return;
+                      await runSyncAction(`remote:${conflict.id}`, () =>
+                        onResolveWorkspaceConflict!(conflict.id, 'accept-remote'),
+                      );
+                    })()
+                  }
+                >
+                  {t('sync.acceptRemote', '接受远端')}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
       <div
         style={{
           padding: '6px 10px 8px',
@@ -1333,6 +1524,7 @@ interface TreeNodeItemProps {
   onDragLeave?: ((e: React.DragEvent) => void) | undefined;
   onDrop?: ((e: React.DragEvent, node: ExplorerTreeNode, isExpanded: boolean) => void) | undefined;
   onDragEnd?: ((e: React.DragEvent) => void) | undefined;
+  renderChildren?: boolean | undefined;
 }
 
 function TreeNodeItem({
@@ -1365,6 +1557,7 @@ function TreeNodeItem({
   onDragLeave,
   onDrop,
   onDragEnd,
+  renderChildren = true,
 }: TreeNodeItemProps) {
   const { t } = useTranslation('pluginFiles');
   const explorerKind = getExplorerNodeKind(node);
@@ -1686,40 +1879,41 @@ function TreeNodeItem({
 
       {isDir && isExpanded && (
         <>
-          {node.children?.map((child) => (
-            <TreeNodeItem
-              key={child.id}
-              node={child}
-              depth={depth + 1}
-              activeFileId={activeFileId}
-              focusedId={focusedId}
-              dirtyFileIds={dirtyFileIds}
-              savingFileIds={savingFileIds}
-              problemCountByFileId={problemCountByFileId}
-              renderNodeMeta={renderNodeMeta}
-              expandedIds={expandedIds}
-              selectedIds={selectedIds}
-              renamingId={renamingId}
-              creating={creating}
-              fileOpenTrigger={fileOpenTrigger}
-              onToggleExpand={onToggleExpand}
-              onOpenFile={onOpenFile}
-              onStartRename={onStartRename}
-              onCommitRename={onCommitRename}
-              onCancelRename={onCancelRename}
-              onContextMenu={onContextMenu}
-              onCommitCreate={onCommitCreate}
-              onCancelCreate={onCancelCreate}
-              onClickNode={onClickNode}
-              dragState={dragState}
-              readOnly={readOnly}
-              onDragStart={onDragStart}
-              onDragOver={onDragOver}
-              onDragLeave={onDragLeave}
-              onDrop={onDrop}
-              onDragEnd={onDragEnd}
-            />
-          ))}
+          {renderChildren &&
+            node.children?.map((child) => (
+              <TreeNodeItem
+                key={child.id}
+                node={child}
+                depth={depth + 1}
+                activeFileId={activeFileId}
+                focusedId={focusedId}
+                dirtyFileIds={dirtyFileIds}
+                savingFileIds={savingFileIds}
+                problemCountByFileId={problemCountByFileId}
+                renderNodeMeta={renderNodeMeta}
+                expandedIds={expandedIds}
+                selectedIds={selectedIds}
+                renamingId={renamingId}
+                creating={creating}
+                fileOpenTrigger={fileOpenTrigger}
+                onToggleExpand={onToggleExpand}
+                onOpenFile={onOpenFile}
+                onStartRename={onStartRename}
+                onCommitRename={onCommitRename}
+                onCancelRename={onCancelRename}
+                onContextMenu={onContextMenu}
+                onCommitCreate={onCommitCreate}
+                onCancelCreate={onCancelCreate}
+                onClickNode={onClickNode}
+                dragState={dragState}
+                readOnly={readOnly}
+                onDragStart={onDragStart}
+                onDragOver={onDragOver}
+                onDragLeave={onDragLeave}
+                onDrop={onDrop}
+                onDragEnd={onDragEnd}
+              />
+            ))}
           {showCreateInput && (
             <InlineCreateInput
               depth={depth + 1}
@@ -1920,6 +2114,7 @@ function ToolbarBtn({
   onMouseLeave,
   disabled,
   isActive,
+  badge,
 }: {
   icon: LucideIcon;
   title: string;
@@ -1930,6 +2125,7 @@ function ToolbarBtn({
   onMouseLeave?: React.MouseEventHandler<HTMLButtonElement> | undefined;
   disabled?: boolean | undefined;
   isActive?: boolean | undefined;
+  badge?: number | undefined;
 }) {
   const [hover, setHover] = useState(false);
   return (
@@ -1948,7 +2144,7 @@ function ToolbarBtn({
         onMouseLeave?.(event);
       }}
       className={`
-        flex h-[22px] w-[22px] items-center justify-center rounded border-0 transition-all
+        relative flex h-[22px] w-[22px] items-center justify-center rounded border-0 transition-all
         ${isActive && !disabled ? 'bg-[var(--color-hover-bg)] text-[var(--color-primary)]' : ''}
         ${!isActive && hover && !disabled ? 'bg-[var(--color-hover-bg)] text-[var(--color-text-primary)]' : ''}
         ${!hover && !isActive && !disabled ? 'text-[var(--color-text-secondary)]' : ''}
@@ -1956,6 +2152,26 @@ function ToolbarBtn({
       `}
     >
       <Icon size={15} />
+      {badge && badge > 0 ? (
+        <span
+          style={{
+            position: 'absolute',
+            top: -4,
+            right: -5,
+            minWidth: 13,
+            height: 13,
+            borderRadius: 7,
+            padding: '0 3px',
+            background: 'var(--color-danger, #dc2626)',
+            color: '#fff',
+            fontSize: 9,
+            lineHeight: '13px',
+            fontWeight: 700,
+          }}
+        >
+          {badge > 99 ? '99+' : badge}
+        </span>
+      ) : null}
     </TooltipButton>
   );
 }
@@ -2230,6 +2446,13 @@ export function FileExplorer({
   sharedFileTreeInspectionError,
   onInspectSharedFileTree,
   onSyncSharedFileTree,
+  workspaceSyncDetails,
+  workspaceSyncLoading,
+  workspaceSyncError,
+  onRefreshWorkspaceSync,
+  onRetrySyncOperation,
+  onDiscardSyncOperation,
+  onResolveWorkspaceConflict,
   remoteOrphanScan,
   remoteOrphanLoading,
   remoteOrphanError,
@@ -2435,6 +2658,34 @@ export function FileExplorer({
     const normalNodes = processedTree as ExplorerTreeNode[];
     return recycleRootNode ? [...normalNodes, recycleRootNode] : normalNodes;
   }, [processedTree, recycleRootNode]);
+
+  const visibleTreeRows = useMemo(() => {
+    const rows: Array<{ node: ExplorerTreeNode; depth: number }> = [];
+    const walk = (nodes: ExplorerTreeNode[], depth: number): void => {
+      for (const node of nodes) {
+        rows.push({ node, depth });
+        if (node.type === 'directory' && expandedIds.has(node.id) && node.children?.length) {
+          walk(node.children, depth + 1);
+        }
+      }
+    };
+    walk(displayTree, 0);
+    return rows;
+  }, [displayTree, expandedIds]);
+  const treeScrollRef = useRef<HTMLDivElement>(null);
+  const shouldVirtualizeTree = visibleTreeRows.length > 200;
+  const treeVirtualizer = useVirtualizer({
+    count: shouldVirtualizeTree ? visibleTreeRows.length : 0,
+    getScrollElement: () => treeScrollRef.current,
+    estimateSize: () => 22,
+    overscan: 16,
+    getItemKey: (index) => visibleTreeRows[index]?.node.id ?? index,
+  });
+  useEffect(() => {
+    if (!shouldVirtualizeTree || !focusedId) return;
+    const index = visibleTreeRows.findIndex((row) => row.node.id === focusedId);
+    if (index >= 0) treeVirtualizer.scrollToIndex(index, { align: 'auto' });
+  }, [focusedId, shouldVirtualizeTree, treeVirtualizer, visibleTreeRows]);
 
   // ── Flatten visible nodes for keyboard nav ──
   const flatVisibleNodes = useMemo(() => {
@@ -3430,23 +3681,43 @@ export function FileExplorer({
     if (!onInspectSharedFileTree || syncInspectionPromiseRef.current) {
       return;
     }
+    const inspectedAt = sharedFileTreeInspection?.inspectedAt
+      ? Date.parse(sharedFileTreeInspection.inspectedAt)
+      : Number.NaN;
+    if (Number.isFinite(inspectedAt) && Date.now() - inspectedAt < 5_000) {
+      return;
+    }
     const promise = onInspectSharedFileTree()
       .catch(() => undefined)
       .finally(() => {
         syncInspectionPromiseRef.current = null;
       });
     syncInspectionPromiseRef.current = promise;
-  }, [onInspectSharedFileTree]);
+  }, [onInspectSharedFileTree, sharedFileTreeInspection?.inspectedAt]);
 
   const openSyncDropdownFromButton = useCallback(
     (button: HTMLButtonElement) => {
       keepSyncDropdownOpen();
       const rect = button.getBoundingClientRect();
       setSyncDropdownOpen({ top: rect.bottom + 4, left: rect.left });
+      if (syncDropdownOpen) return;
       requestSharedFileTreeInspection();
+      void onRefreshWorkspaceSync?.().catch(() => undefined);
     },
-    [keepSyncDropdownOpen, requestSharedFileTreeInspection],
+    [
+      keepSyncDropdownOpen,
+      onRefreshWorkspaceSync,
+      requestSharedFileTreeInspection,
+      syncDropdownOpen,
+    ],
   );
+
+  const workspaceSyncBadge = workspaceSyncDetails
+    ? workspaceSyncDetails.summary.pending +
+      workspaceSyncDetails.summary.syncing +
+      workspaceSyncDetails.summary.failed +
+      workspaceSyncDetails.summary.conflicts
+    : 0;
 
   const handleSharedFileTreeSync = useCallback(
     async (mode: SharedFileTreeSyncMode) => {
@@ -3464,6 +3735,41 @@ export function FileExplorer({
   );
 
   // Open type dropdown for toolbar "+" button  (handleToolbarNewFile removed – use ref directly)
+
+  const renderTreeRow = ({ node, depth }: { node: ExplorerTreeNode; depth: number }) => (
+    <TreeNodeItem
+      node={node}
+      depth={depth}
+      activeFileId={activeFileId}
+      focusedId={focusedId}
+      dirtyFileIds={dirtyFileIds}
+      savingFileIds={savingFileIds}
+      problemCountByFileId={problemCountByFileId}
+      renderNodeMeta={renderNodeMeta}
+      expandedIds={expandedIds}
+      selectedIds={selectedIds}
+      renamingId={renamingId}
+      creating={creating}
+      fileOpenTrigger={fileOpenTrigger}
+      onToggleExpand={toggleExpand}
+      onOpenFile={onOpenFile}
+      onStartRename={startRename}
+      onCommitRename={commitRename}
+      onCancelRename={cancelRename}
+      onContextMenu={handleContextMenu}
+      onCommitCreate={commitCreate}
+      onCancelCreate={cancelCreate}
+      onClickNode={handleNodeClick}
+      dragState={dragState}
+      readOnly={readOnly}
+      onDragStart={!readOnly && onMoveNode ? handleDragStart : undefined}
+      onDragOver={!readOnly && onMoveNode ? handleDragOver : undefined}
+      onDragLeave={!readOnly && onMoveNode ? handleDragLeave : undefined}
+      onDrop={!readOnly && onMoveNode ? handleDrop : undefined}
+      onDragEnd={!readOnly && onMoveNode ? handleDragEnd : undefined}
+      renderChildren={false}
+    />
+  );
 
   return (
     <div
@@ -3495,6 +3801,7 @@ export function FileExplorer({
                   icon={syncingSharedFileTree ? Loader2 : CloudCog}
                   title={t('toolbar.syncManifest')}
                   disabled={syncingSharedFileTree}
+                  badge={workspaceSyncBadge}
                   onFocus={(e) => openSyncDropdownFromButton(e.currentTarget)}
                   onBlur={scheduleCloseSyncDropdown}
                   onMouseEnter={(e) => openSyncDropdownFromButton(e.currentTarget)}
@@ -3615,6 +3922,7 @@ export function FileExplorer({
 
       {/* ── Tree ── */}
       <div
+        ref={treeScrollRef}
         className="flex-1 overflow-auto outline-none"
         tabIndex={0}
         onKeyDown={handleTreeKeyDown}
@@ -3629,40 +3937,39 @@ export function FileExplorer({
           </div>
         ) : (
           <>
-            {displayTree.map((node) => (
-              <TreeNodeItem
-                key={node.id}
-                node={node}
-                depth={0}
-                activeFileId={activeFileId}
-                focusedId={focusedId}
-                dirtyFileIds={dirtyFileIds}
-                savingFileIds={savingFileIds}
-                problemCountByFileId={problemCountByFileId}
-                renderNodeMeta={renderNodeMeta}
-                expandedIds={expandedIds}
-                selectedIds={selectedIds}
-                renamingId={renamingId}
-                creating={creating}
-                fileOpenTrigger={fileOpenTrigger}
-                onToggleExpand={toggleExpand}
-                onOpenFile={onOpenFile}
-                onStartRename={startRename}
-                onCommitRename={commitRename}
-                onCancelRename={cancelRename}
-                onContextMenu={handleContextMenu}
-                onCommitCreate={commitCreate}
-                onCancelCreate={cancelCreate}
-                onClickNode={handleNodeClick}
-                dragState={dragState}
-                readOnly={readOnly}
-                onDragStart={!readOnly && onMoveNode ? handleDragStart : undefined}
-                onDragOver={!readOnly && onMoveNode ? handleDragOver : undefined}
-                onDragLeave={!readOnly && onMoveNode ? handleDragLeave : undefined}
-                onDrop={!readOnly && onMoveNode ? handleDrop : undefined}
-                onDragEnd={!readOnly && onMoveNode ? handleDragEnd : undefined}
-              />
-            ))}
+            {shouldVirtualizeTree ? (
+              <div
+                style={{
+                  height: treeVirtualizer.getTotalSize(),
+                  position: 'relative',
+                  width: '100%',
+                }}
+              >
+                {treeVirtualizer.getVirtualItems().map((virtualRow) => {
+                  const row = visibleTreeRows[virtualRow.index];
+                  return row ? (
+                    <div
+                      key={row.node.id}
+                      data-index={virtualRow.index}
+                      ref={treeVirtualizer.measureElement}
+                      style={{
+                        left: 0,
+                        position: 'absolute',
+                        top: 0,
+                        transform: `translateY(${virtualRow.start}px)`,
+                        width: '100%',
+                      }}
+                    >
+                      {renderTreeRow(row)}
+                    </div>
+                  ) : null;
+                })}
+              </div>
+            ) : (
+              visibleTreeRows.map((row) => (
+                <React.Fragment key={row.node.id}>{renderTreeRow(row)}</React.Fragment>
+              ))
+            )}
             {showRootCreateInput && (
               <InlineCreateInput
                 depth={0}
@@ -3728,6 +4035,14 @@ export function FileExplorer({
           inspection={sharedFileTreeInspection}
           inspectionLoading={sharedFileTreeInspectionLoading}
           inspectionError={sharedFileTreeInspectionError}
+          workspaceSyncDetails={workspaceSyncDetails}
+          workspaceSyncLoading={workspaceSyncLoading}
+          workspaceSyncError={workspaceSyncError}
+          onRefreshWorkspaceSync={onRefreshWorkspaceSync}
+          onRetrySyncOperation={onRetrySyncOperation}
+          onDiscardSyncOperation={onDiscardSyncOperation}
+          onResolveWorkspaceConflict={onResolveWorkspaceConflict}
+          confirmAction={confirmDelete}
           orphanScan={remoteOrphanScan}
           orphanLoading={remoteOrphanLoading}
           orphanError={remoteOrphanError}

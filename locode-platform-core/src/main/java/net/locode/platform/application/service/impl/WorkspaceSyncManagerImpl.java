@@ -1,0 +1,1311 @@
+package net.locode.platform.application.service.impl;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.common.ObjectException;
+import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.dao.ModuleInfoDao;
+import net.locode.platform.application.dto.WorkspaceSyncCommitCommand;
+import net.locode.platform.application.dto.WorkspaceSyncOperation;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.application.service.WorkspaceSyncConflictException;
+import net.locode.platform.application.service.WorkspaceSyncManager;
+import net.locode.platform.dde.po.OptApiDraft;
+import net.locode.platform.dde.service.OptApiInfoManager;
+import net.locode.platform.page.po.PageDraft;
+import net.locode.platform.page.service.PageDefineManager;
+import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.po.FlowInfo;
+import net.locode.platform.workflow.service.FlowDefine;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+
+@Service
+@Transactional
+public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
+    private static final int MAX_CHANGE_COUNT = 1000;
+    private static final int MAX_CHANGE_BYTES = 1024 * 1024;
+    private static final int MAX_RECEIPT_COUNT = 200;
+    private static final int MAX_RECEIPT_BYTES = 256 * 1024;
+    private static final long RECEIPT_RETENTION_MILLIS = 7L * 24L * 60L * 60L * 1000L;
+
+    @Autowired
+    private ModuleInfoDao moduleInfoDao;
+
+    @Autowired
+    private ApplicationInfoDao applicationInfoDao;
+
+    @Autowired
+    private PageDefineManager pageDefineManager;
+
+    @Autowired
+    private OptApiInfoManager optApiInfoManager;
+
+    @Autowired
+    private FlowDefine flowDefine;
+
+    @Override
+    @Transactional(readOnly = true)
+    public JSONObject getSnapshot(String applicationId) {
+        ModuleInfo moduleInfo = requireFileModule(applicationId);
+        JSONObject tableDesign = moduleInfoDao.getModuleTableDesignJson(moduleInfo.getModuleId());
+        return buildSnapshot(applicationId, tableDesign);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public JSONObject getChanges(String applicationId, String sinceRevision) {
+        ModuleInfo moduleInfo = requireFileModule(applicationId);
+        JSONObject tableDesign = moduleInfoDao.getModuleTableDesignJson(moduleInfo.getModuleId());
+        JSONObject locodeIde = object(tableDesign.get("locodeIde"));
+        JSONObject workspaceSync = normalizeWorkspaceSync(locodeIde.get("workspaceSync"));
+        long since = parseRevision(sinceRevision, 0L);
+        long current = parseRevision(workspaceSync.getString("revision"), 0L);
+        long minimum = parseRevision(workspaceSync.getString("minRetainedRevision"), current);
+        JSONObject result = new JSONObject();
+        result.put("applicationId", applicationId);
+        result.put("mode", workspaceSync.getString("mode"));
+        result.put("revision", String.valueOf(current));
+        result.put("minRetainedRevision", String.valueOf(minimum));
+        if (since > current) {
+            result.put("resetRequired", true);
+            result.put("changes", new JSONArray());
+            return result;
+        }
+        if (since < minimum && since != current) {
+            result.put("resetRequired", true);
+            result.put("changes", new JSONArray());
+            return result;
+        }
+        JSONArray selected = new JSONArray();
+        for (Object value : array(workspaceSync.get("changes"))) {
+            JSONObject change = object(value);
+            if (parseRevision(change.getString("revision"), 0L) > since) {
+                selected.add(deepCopy(change));
+            }
+        }
+        result.put("resetRequired", false);
+        result.put("changes", selected);
+        return result;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public JSONObject getContents(String applicationId, JSONArray items) {
+        requireFileModule(applicationId);
+        if (items != null && items.size() > 100) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "单次最多读取 100 个工作区文件");
+        }
+        JSONArray results = new JSONArray();
+        for (Object value : items == null ? new JSONArray() : items) {
+            JSONObject request = object(value);
+            String remoteId = request.getString("remoteId");
+            String fileType = request.getString("fileType");
+            JSONObject item = new JSONObject();
+            item.put("remoteId", remoteId);
+            item.put("fileType", fileType);
+            Object draft = readDraft(applicationId, fileType, remoteId);
+            if (draft == null) {
+                item.put("status", "not_found");
+            } else {
+                item.put("status", "ok");
+                item.put("draft", JSON.toJSON(draft));
+            }
+            results.add(item);
+        }
+        JSONObject response = new JSONObject();
+        response.put("applicationId", applicationId);
+        response.put("items", results);
+        return response;
+    }
+
+    @Override
+    public JSONObject commit(
+            String applicationId,
+            WorkspaceSyncCommitCommand command,
+            UserInfo currentUser) {
+        validateCommand(command);
+        LockedWorkspace locked = lockWorkspace(applicationId);
+        JSONObject workspaceSync = locked.workspaceSync();
+        if (!"v2".equalsIgnoreCase(workspaceSync.getString("mode"))) {
+            throw conflict("WORKSPACE_SYNC_V2_REQUIRED",
+                    "当前项目尚未启用工作区同步 V2", workspaceSync, false, new JSONArray());
+        }
+
+        String requestFingerprint = requestFingerprint(command);
+        JSONObject existingReceipt = findReceipt(workspaceSync, command.getOperationId());
+        if (existingReceipt != null) {
+            String existingFingerprint = existingReceipt.getString("fingerprint");
+            if (StringUtils.isNotBlank(existingFingerprint) &&
+                    !Objects.equals(existingFingerprint, requestFingerprint)) {
+                throw conflict("WORKSPACE_IDEMPOTENCY_MISMATCH",
+                        "operationId 已用于不同的工作区请求",
+                        workspaceSync, false, new JSONArray());
+            }
+            JSONObject result = deepCopy(object(existingReceipt.get("result")));
+            if (command.getOperations().stream()
+                    .anyMatch(operation -> "replaceManifest".equals(operation.getKind()))) {
+                result.put("fileTree", normalizeManifest(locked.locodeIde().get("fileTree"), applicationId));
+            }
+            result.put("idempotentReplay", true);
+            return result;
+        }
+
+        long currentRevision = parseRevision(workspaceSync.getString("revision"), 0L);
+        long baseRevision = parseRequiredRevision(command.getBaseRevision(), "baseRevision");
+        JSONArray changes = array(workspaceSync.get("changes"));
+        JSONObject manifest = normalizeManifest(locked.locodeIde().get("fileTree"), applicationId);
+        stampMissingRevisions(manifest, String.valueOf(currentRevision));
+        validateBaseRevision(command, workspaceSync, changes, manifest,
+                baseRevision, currentRevision);
+        JSONObject previousManifest = deepCopy(manifest);
+        Set<String> previousNodeIds = new HashSet<>(manifestNodesById(manifest).keySet());
+        validateExpectedVersions(command.getOperations(), manifest, workspaceSync);
+        long nextRevision = currentRevision + 1L;
+        String revision = String.valueOf(nextRevision);
+        Date now = DatetimeOpt.currentUtilDate();
+        String nowText = now.toInstant().toString();
+
+        for (WorkspaceSyncOperation operation : command.getOperations()) {
+            applyDraftOperation(applicationId, operation, currentUser, now);
+            manifest = applyManifestOperation(manifest, operation, revision, currentUser.getUserCode());
+        }
+        manifest.put("applicationId", applicationId);
+        manifest.put("updatedAt", nowText);
+        manifest.put("updatedBy", currentUser.getUserCode());
+        validateManifest(manifest);
+
+        JSONObject result = new JSONObject();
+        result.put("status", "committed");
+        result.put("applicationId", applicationId);
+        result.put("operationId", command.getOperationId());
+        result.put("transactionId", command.getTransactionId());
+        result.put("revision", revision);
+        result.put("nodes", committedNodes(manifest, command.getOperations()));
+        result.put("deletedNodeIds", deletedNodeIds(previousNodeIds, manifest));
+        if (command.getOperations().stream()
+                .anyMatch(operation -> "replaceManifest".equals(operation.getKind()))) {
+            // A full replacement may stamp many node/content revisions. Returning the
+            // committed manifest lets V2 clients update their local metadata atomically
+            // without issuing another full snapshot request.
+            result.put("fileTree", deepCopy(manifest));
+        }
+
+        JSONObject change = buildChange(command, revision, nowText,
+                previousManifest, manifest, previousNodeIds);
+        changes.add(change);
+        trimArray(changes, MAX_CHANGE_COUNT, MAX_CHANGE_BYTES);
+        workspaceSync.put("protocolVersion", 2);
+        workspaceSync.put("mode", "v2");
+        workspaceSync.put("revision", revision);
+        workspaceSync.put("changes", changes);
+        workspaceSync.put("minRetainedRevision", minimumRetainedRevision(changes, revision));
+        workspaceSync.put("updatedAt", nowText);
+        workspaceSync.put("updatedBy", currentUser.getUserCode());
+        appendReceipt(workspaceSync, command.getOperationId(), requestFingerprint,
+                revision, now.getTime(), result);
+
+        JSONObject locodeIde = locked.locodeIde();
+        locodeIde.put("fileTree", manifest);
+        locodeIde.put("workspaceSync", workspaceSync);
+        locked.tableDesign().put("locodeIde", locodeIde);
+        updateLockedModule(locked.moduleInfo(), locked.tableDesign(), currentUser, now);
+        return result;
+    }
+
+    @Override
+    public JSONObject setMode(String applicationId, String mode, UserInfo currentUser) {
+        if (!"v1".equalsIgnoreCase(mode) && !"v2".equalsIgnoreCase(mode)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "工作区同步模式只能是 v1 或 v2");
+        }
+        LockedWorkspace locked = lockWorkspace(applicationId);
+        JSONObject manifest = normalizeManifest(locked.locodeIde().get("fileTree"), applicationId);
+        validateManifest(manifest);
+        JSONObject workspaceSync = locked.workspaceSync();
+        Date now = DatetimeOpt.currentUtilDate();
+        String nowText = now.toInstant().toString();
+        if ("v2".equalsIgnoreCase(mode) &&
+                !"v2".equalsIgnoreCase(workspaceSync.getString("mode"))) {
+            long nextRevision = Math.max(
+                    1L,
+                    parseRevision(workspaceSync.getString("revision"), 0L) + 1L);
+            workspaceSync = new JSONObject();
+            workspaceSync.put("protocolVersion", 2);
+            workspaceSync.put("mode", "v2");
+            workspaceSync.put("revision", String.valueOf(nextRevision));
+            workspaceSync.put("minRetainedRevision", String.valueOf(nextRevision));
+            workspaceSync.put("changes", new JSONArray());
+            workspaceSync.put("recentOperations", new JSONArray());
+            stampMissingRevisions(manifest, String.valueOf(nextRevision));
+        } else {
+            workspaceSync.put("protocolVersion", 2);
+            workspaceSync.put("mode", mode.toLowerCase(Locale.ROOT));
+            if (StringUtils.isBlank(workspaceSync.getString("revision"))) {
+                workspaceSync.put("revision", "0");
+            }
+        }
+        workspaceSync.put("updatedAt", nowText);
+        workspaceSync.put("updatedBy", currentUser.getUserCode());
+        locked.locodeIde().put("fileTree", manifest);
+        locked.locodeIde().put("workspaceSync", workspaceSync);
+        locked.tableDesign().put("locodeIde", locked.locodeIde());
+        updateLockedModule(locked.moduleInfo(), locked.tableDesign(), currentUser, now);
+        return buildSnapshot(applicationId, locked.tableDesign());
+    }
+
+    private void validateCommand(WorkspaceSyncCommitCommand command) {
+        if (command == null || StringUtils.isBlank(command.getOperationId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "operationId 不能为空");
+        }
+        if (StringUtils.isBlank(command.getTransactionId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "transactionId 不能为空");
+        }
+        if (StringUtils.isBlank(command.getClientId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "clientId 不能为空");
+        }
+        validateIdentifier(command.getOperationId(), "operationId");
+        validateIdentifier(command.getTransactionId(), "transactionId");
+        validateIdentifier(command.getClientId(), "clientId");
+        parseRequiredRevision(command.getBaseRevision(), "baseRevision");
+        if (command.getOperations() == null || command.getOperations().isEmpty()) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "operations 不能为空");
+        }
+        if (command.getOperations().size() > 100) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "单次最多提交 100 个工作区操作");
+        }
+        Set<String> supportedKinds = Set.of(
+                "upsert", "metadata", "delete", "restore", "replaceManifest");
+        long replaceCount = command.getOperations().stream()
+                .filter(operation -> operation != null &&
+                        "replaceManifest".equals(operation.getKind()))
+                .count();
+        if (replaceCount > 0 && command.getOperations().size() != 1) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "replaceManifest 必须作为唯一操作提交");
+        }
+        for (WorkspaceSyncOperation operation : command.getOperations()) {
+            if (operation == null || !supportedKinds.contains(operation.getKind())) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "不支持的工作区操作: " +
+                                (operation == null ? "null" : operation.getKind()));
+            }
+            validateOperation(operation);
+        }
+    }
+
+    private void validateIdentifier(String value, String field) {
+        if (value.length() > 160) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    field + " 长度不能超过 160");
+        }
+    }
+
+    private void validateOperation(WorkspaceSyncOperation operation) {
+        String kind = operation.getKind();
+        if ("replaceManifest".equals(kind)) {
+            if (operation.getManifest() == null) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "replaceManifest 缺少 manifest");
+            }
+            return;
+        }
+        String nodeId = operationNodeId(operation);
+        if (StringUtils.isBlank(nodeId)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "同步操作缺少 nodeId");
+        }
+        validateIdentifier(nodeId, "nodeId");
+        if (operation.getNode() != null &&
+                StringUtils.isNotBlank(operation.getNode().getString("id")) &&
+                !nodeId.equals(operation.getNode().getString("id"))) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "nodeId 与节点元数据 ID 不一致: " + nodeId);
+        }
+        if ("delete".equals(kind)) {
+            if (StringUtils.isNotBlank(operation.getFileType())) {
+                validateFileType(operation.getFileType());
+            }
+            return;
+        }
+        if (operation.getNode() == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    kind + " 缺少节点元数据: " + nodeId);
+        }
+        String type = operation.getNode().getString("type");
+        if (!"file".equals(type) && !"directory".equals(type)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "节点类型必须是 file 或 directory: " + nodeId);
+        }
+        if (StringUtils.isBlank(operation.getNode().getString("name"))) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "节点名称不能为空: " + nodeId);
+        }
+        if ("file".equals(type)) {
+            String fileType = StringUtils.defaultIfBlank(
+                    operation.getFileType(), operation.getNode().getString("fileType"));
+            validateFileType(fileType);
+            if (StringUtils.isBlank(operation.getRemoteId()) &&
+                    StringUtils.isBlank(operation.getNode().getString("remoteId"))) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "文件节点缺少 remoteId: " + nodeId);
+            }
+            if ("upsert".equals(kind) && operation.getDraft() == null) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "upsert 缺少草稿负载: " + nodeId);
+            }
+        } else if (StringUtils.isNotBlank(operation.getFileType())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "目录节点不能声明 fileType: " + nodeId);
+        }
+    }
+
+    private void validateFileType(String fileType) {
+        if (!Set.of("page", "mobile", "react-page", "api", "flow").contains(fileType)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "不支持的工作区文件类型: " + fileType);
+        }
+    }
+
+    private ModuleInfo requireFileModule(String applicationId) {
+        if (StringUtils.isBlank(applicationId)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "applicationId 不能为空");
+        }
+        ModuleInfo moduleInfo = moduleInfoDao.getModuleById(fileModuleId(applicationId));
+        if (moduleInfo == null || !applicationId.equals(moduleInfo.getApplicationId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作区文件模块不存在");
+        }
+        return moduleInfo;
+    }
+
+    private LockedWorkspace lockWorkspace(String applicationId) {
+        ModuleInfo moduleInfo = requireFileModule(applicationId);
+        JSONObject tableDesign = moduleInfoDao.getModuleTableDesignJsonForUpdate(moduleInfo.getModuleId());
+        JSONObject locodeIde = object(tableDesign.get("locodeIde"));
+        JSONObject workspaceSync = normalizeWorkspaceSync(locodeIde.get("workspaceSync"));
+        return new LockedWorkspace(moduleInfo, tableDesign, locodeIde, workspaceSync);
+    }
+
+    private JSONObject buildSnapshot(String applicationId, JSONObject source) {
+        JSONObject tableDesign = source == null ? new JSONObject() : source;
+        JSONObject locodeIde = object(tableDesign.get("locodeIde"));
+        JSONObject workspaceSync = normalizeWorkspaceSync(locodeIde.get("workspaceSync"));
+        JSONObject response = new JSONObject();
+        response.put("applicationId", applicationId);
+        response.put("mode", workspaceSync.getString("mode"));
+        response.put("revision", workspaceSync.getString("revision"));
+        response.put("minRetainedRevision", workspaceSync.getString("minRetainedRevision"));
+        response.put("fileTree", normalizeManifest(locodeIde.get("fileTree"), applicationId));
+        JSONObject publicWorkspaceSync = new JSONObject();
+        publicWorkspaceSync.put("protocolVersion", workspaceSync.getIntValue("protocolVersion"));
+        publicWorkspaceSync.put("mode", workspaceSync.getString("mode"));
+        publicWorkspaceSync.put("revision", workspaceSync.getString("revision"));
+        publicWorkspaceSync.put("minRetainedRevision",
+                workspaceSync.getString("minRetainedRevision"));
+        if (workspaceSync.containsKey("updatedAt")) {
+            publicWorkspaceSync.put("updatedAt", workspaceSync.get("updatedAt"));
+        }
+        if (workspaceSync.containsKey("updatedBy")) {
+            publicWorkspaceSync.put("updatedBy", workspaceSync.get("updatedBy"));
+        }
+        response.put("workspaceSync", publicWorkspaceSync);
+        return response;
+    }
+
+    private JSONObject normalizeWorkspaceSync(Object value) {
+        JSONObject workspaceSync = object(value);
+        workspaceSync.putIfAbsent("protocolVersion", 2);
+        workspaceSync.putIfAbsent("mode", "v1");
+        workspaceSync.putIfAbsent("revision", "0");
+        workspaceSync.putIfAbsent("minRetainedRevision", workspaceSync.getString("revision"));
+        workspaceSync.put("changes", array(workspaceSync.get("changes")));
+        workspaceSync.put("recentOperations", array(workspaceSync.get("recentOperations")));
+        return workspaceSync;
+    }
+
+    private JSONObject normalizeManifest(Object value, String applicationId) {
+        JSONObject manifest = object(value);
+        manifest.putIfAbsent("version", 1);
+        manifest.put("applicationId", applicationId);
+        manifest.putIfAbsent("updatedAt", "");
+        manifest.put("nodes", array(manifest.get("nodes")));
+        manifest.put("tombstones", array(manifest.get("tombstones")));
+        return manifest;
+    }
+
+    private void validateBaseRevision(
+            WorkspaceSyncCommitCommand command,
+            JSONObject workspaceSync,
+            JSONArray changes,
+            JSONObject manifest,
+            long baseRevision,
+            long currentRevision) {
+        if (baseRevision > currentRevision) {
+            throw conflict("WORKSPACE_REVISION_AHEAD", "客户端版本高于服务端版本",
+                    workspaceSync, true, new JSONArray());
+        }
+        if (baseRevision == currentRevision) {
+            return;
+        }
+        long minimum = parseRevision(workspaceSync.getString("minRetainedRevision"), currentRevision);
+        if (baseRevision < minimum) {
+            throw conflict("WORKSPACE_HISTORY_EXPIRED", "增量历史已过期，请重新获取快照",
+                    workspaceSync, true, new JSONArray());
+        }
+        Set<String> incoming = touchedNodeIds(command.getOperations(), manifest);
+        JSONArray collisions = new JSONArray();
+        for (Object value : changes) {
+            JSONObject change = object(value);
+            if (parseRevision(change.getString("revision"), 0L) <= baseRevision) {
+                continue;
+            }
+            JSONArray changedNodeIds = array(change.get("touchedNodeIds"));
+            boolean wildcardCollision = incoming.contains("*") || changedNodeIds.contains("*");
+            for (Object touched : changedNodeIds) {
+                String nodeId = String.valueOf(touched);
+                String collisionId = wildcardCollision ? "*" : nodeId;
+                if ((wildcardCollision || incoming.contains(nodeId)) &&
+                        !collisions.contains(collisionId)) {
+                    collisions.add(collisionId);
+                }
+            }
+        }
+        if (!collisions.isEmpty()) {
+            throw conflict("WORKSPACE_CONFLICT", "工作区已包含相同节点的更新",
+                    workspaceSync, false, collisions);
+        }
+    }
+
+    private void validateExpectedVersions(
+            List<WorkspaceSyncOperation> operations,
+            JSONObject manifest,
+            JSONObject workspaceSync) {
+        Map<String, JSONObject> nodes = manifestNodesById(manifest);
+        JSONArray conflicts = new JSONArray();
+        for (WorkspaceSyncOperation operation : operations) {
+            if ("replaceManifest".equals(operation.getKind())) {
+                continue;
+            }
+            String nodeId = operationNodeId(operation);
+            JSONObject existing = nodes.get(nodeId);
+            if (StringUtils.isNotBlank(operation.getExpectedNodeRevision()) &&
+                    !Objects.equals(operation.getExpectedNodeRevision(),
+                            existing == null ? null : existing.getString("nodeRevision"))) {
+                conflicts.add(versionConflict(nodeId, "nodeRevision",
+                        operation.getExpectedNodeRevision(),
+                        existing == null ? null : existing.getString("nodeRevision")));
+            }
+            if (StringUtils.isNotBlank(operation.getExpectedContentRevision()) &&
+                    !Objects.equals(operation.getExpectedContentRevision(),
+                            existing == null ? null : existing.getString("contentRevision"))) {
+                conflicts.add(versionConflict(nodeId, "contentRevision",
+                        operation.getExpectedContentRevision(),
+                        existing == null ? null : existing.getString("contentRevision")));
+            }
+        }
+        if (!conflicts.isEmpty()) {
+            throw conflict("WORKSPACE_VERSION_CONFLICT", "文件版本已经变化",
+                    workspaceSync, false, conflicts);
+        }
+    }
+
+    private JSONObject applyManifestOperation(
+            JSONObject manifest,
+            WorkspaceSyncOperation operation,
+            String revision,
+            String userCode) {
+        String kind = StringUtils.defaultString(operation.getKind());
+        if ("replaceManifest".equals(kind)) {
+            if (operation.getManifest() == null) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "replaceManifest 缺少 manifest");
+            }
+            JSONObject replacement = deepCopy(operation.getManifest());
+            replacement.put("nodes", array(replacement.get("nodes")));
+            replacement.put("tombstones", array(replacement.get("tombstones")));
+            stampReplacementRevisions(manifest, replacement, revision);
+            return replacement;
+        }
+        String nodeId = operationNodeId(operation);
+        if (StringUtils.isBlank(nodeId)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "同步操作缺少 nodeId");
+        }
+        JSONArray nodes = array(manifest.get("nodes"));
+        JSONArray tombstones = array(manifest.get("tombstones"));
+        if ("delete".equals(kind)) {
+            Set<String> removedIds = collectSubtreeIds(nodes, nodeId);
+            removedIds.add(nodeId);
+            nodes.removeIf(value -> removedIds.contains(object(value).getString("id")));
+            JSONObject tombstone = operation.getTombstone() == null
+                    ? new JSONObject()
+                    : deepCopy(operation.getTombstone());
+            tombstone.put("id", nodeId);
+            if (StringUtils.isNotBlank(operation.getRemoteId())) {
+                tombstone.put("remoteId", operation.getRemoteId());
+            }
+            if (StringUtils.isNotBlank(operation.getFileType())) {
+                tombstone.put("fileType", operation.getFileType());
+            }
+            tombstone.putIfAbsent("deletedAt", new Date().toInstant().toString());
+            tombstone.putIfAbsent("deletedBy", userCode);
+            mergeTombstone(tombstones, tombstone);
+        } else {
+            JSONObject node = operation.getNode() == null
+                    ? findNode(nodes, nodeId)
+                    : deepCopy(operation.getNode());
+            if (node == null) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "同步操作缺少节点元数据: " + nodeId);
+            }
+            node.put("id", nodeId);
+            node.put("nodeRevision", revision);
+            if (operation.getDraft() != null) {
+                node.put("contentRevision", revision);
+            }
+            replaceNode(nodes, node);
+            tombstones.removeIf(value -> tombstoneMatches(object(value), nodeId, operation.getRemoteId()));
+        }
+        manifest.put("nodes", nodes);
+        manifest.put("tombstones", tombstones);
+        return manifest;
+    }
+
+    private void applyDraftOperation(
+            String applicationId,
+            WorkspaceSyncOperation operation,
+            UserInfo currentUser,
+            Date now) {
+        String kind = StringUtils.defaultString(operation.getKind());
+        if ("metadata".equals(kind) || "replaceManifest".equals(kind) ||
+                StringUtils.isBlank(operation.getFileType())) {
+            return;
+        }
+        String remoteId = StringUtils.defaultIfBlank(operation.getRemoteId(), operationNodeId(operation));
+        if ("delete".equals(kind)) {
+            recycleDraft(applicationId, operation.getFileType(), remoteId);
+            return;
+        }
+        if ("restore".equals(kind)) {
+            restoreDraft(applicationId, operation.getFileType(), remoteId);
+            return;
+        }
+        if (!"upsert".equals(kind) || operation.getDraft() == null) {
+            return;
+        }
+        ApplicationInfo applicationInfo = applicationInfoDao.getObjectExcludeLazyById(applicationId);
+        if (applicationInfo == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用不存在");
+        }
+        String fileType = operation.getFileType();
+        if (isPageType(fileType)) {
+            PageDraft draft = operation.getDraft().toJavaObject(PageDraft.class);
+            PageDraft existing = pageDefineManager.getPageDraft(remoteId);
+            if (existing != null) {
+                assertApplication(applicationId, existing.getApplicationId(), remoteId);
+            }
+            draft.setPageId(remoteId);
+            draft.setApplicationId(applicationId);
+            draft.setModuleId(fileModuleId(applicationId));
+            draft.setTopUnit(applicationInfo.getTopUnit());
+            draft.setLastUpdator(currentUser.getUserCode());
+            draft.setLastUpdateTime(now);
+            if (existing == null) {
+                pageDefineManager.createPageDraft(draft);
+            } else {
+                pageDefineManager.updatePageDraft(draft);
+            }
+            if (Boolean.TRUE.equals(operation.getPublish())) {
+                pageDefineManager.publishPageDraft(remoteId, currentUser.getUserCode());
+            }
+            return;
+        }
+        if ("api".equals(fileType)) {
+            OptApiDraft draft = operation.getDraft().toJavaObject(OptApiDraft.class);
+            OptApiDraft existing = optApiInfoManager.getOptApiDraft(remoteId);
+            if (existing != null) {
+                assertApplication(applicationId, existing.getApplicationId(), remoteId);
+            }
+            draft.setOptApiId(remoteId);
+            draft.setApplicationId(applicationId);
+            draft.setModuleId(fileModuleId(applicationId));
+            draft.setTopUnit(applicationInfo.getTopUnit());
+            draft.setLastUpdator(currentUser.getUserCode());
+            draft.setLastUpdateTime(now);
+            if (existing == null) {
+                draft.setCreator(currentUser.getUserCode());
+                draft.setCreateTime(now);
+                optApiInfoManager.createOptApiDraft(draft);
+            } else {
+                optApiInfoManager.updateOptApiDraft(draft);
+            }
+            if (Boolean.TRUE.equals(operation.getPublish())) {
+                optApiInfoManager.publishOptApiDraft(remoteId, currentUser.getUserCode());
+            }
+            return;
+        }
+        if ("flow".equals(fileType)) {
+            FlowInfo draft = operation.getDraft().toJavaObject(FlowInfo.class);
+            FlowInfo existing = flowDefine.getFlowInfo(remoteId, 0);
+            if (existing != null) {
+                assertApplication(applicationId, existing.getApplicationId(), remoteId);
+            }
+            draft.setFlowCode(remoteId);
+            draft.setFlowVersion(0);
+            draft.setApplicationId(applicationId);
+            draft.setModuleId(flowModuleId(applicationId));
+            draft.setTopUnit(applicationInfo.getTopUnit());
+            draft.setLastUpdator(currentUser.getUserCode());
+            draft.setLastUpdateTime(now);
+            if (existing == null) {
+                flowDefine.saveNewFlowDefine(draft);
+            } else {
+                flowDefine.updateFlowDefine(draft);
+            }
+            if (Boolean.TRUE.equals(operation.getPublish())) {
+                flowDefine.publishFlowDef(remoteId);
+            }
+        }
+    }
+
+    private Object readDraft(String applicationId, String fileType, String remoteId) {
+        if (StringUtils.isBlank(remoteId) || StringUtils.isBlank(fileType)) {
+            return null;
+        }
+        if (isPageType(fileType)) {
+            PageDraft draft = pageDefineManager.getPageDraft(remoteId);
+            if (draft != null) {
+                assertApplication(applicationId, draft.getApplicationId(), remoteId);
+            }
+            return draft;
+        }
+        if ("api".equals(fileType)) {
+            OptApiDraft draft = optApiInfoManager.getOptApiDraft(remoteId);
+            if (draft != null) {
+                assertApplication(applicationId, draft.getApplicationId(), remoteId);
+            }
+            return draft;
+        }
+        if ("flow".equals(fileType)) {
+            FlowInfo draft = flowDefine.getFlowInfo(remoteId, 0);
+            if (draft != null) {
+                assertApplication(applicationId, draft.getApplicationId(), remoteId);
+            }
+            return draft;
+        }
+        return null;
+    }
+
+    private void recycleDraft(String applicationId, String fileType, String remoteId) {
+        Object draft = readDraft(applicationId, fileType, remoteId);
+        if (draft == null) {
+            return;
+        }
+        if (isPageType(fileType)) {
+            pageDefineManager.moveToRecycleBin(remoteId);
+        } else if ("api".equals(fileType)) {
+            optApiInfoManager.moveToRecycleBin(remoteId);
+        } else if ("flow".equals(fileType)) {
+            flowDefine.moveToRecycleBin(remoteId);
+        }
+    }
+
+    private void restoreDraft(String applicationId, String fileType, String remoteId) {
+        Object draft = readDraft(applicationId, fileType, remoteId);
+        if (draft == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "待恢复草稿不存在: " + remoteId);
+        }
+        if (isPageType(fileType)) {
+            pageDefineManager.recoverFromRecycleBin(remoteId);
+        } else if ("api".equals(fileType)) {
+            optApiInfoManager.recoverFromRecycleBin(remoteId);
+        } else if ("flow".equals(fileType)) {
+            flowDefine.recoverFromRecycleBin(remoteId);
+        }
+    }
+
+    private void assertApplication(String expected, String actual, String remoteId) {
+        if (!expected.equals(actual)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "草稿不属于当前应用: " + remoteId);
+        }
+    }
+
+    private JSONObject buildChange(
+            WorkspaceSyncCommitCommand command,
+            String revision,
+            String timestamp,
+            JSONObject previousManifest,
+            JSONObject manifest,
+            Set<String> previousNodeIds) {
+        JSONObject change = new JSONObject();
+        change.put("revision", revision);
+        change.put("operationId", command.getOperationId());
+        change.put("transactionId", command.getTransactionId());
+        change.put("clientId", command.getClientId());
+        change.put("timestamp", timestamp);
+        change.put("touchedNodeIds",
+                new JSONArray(touchedNodeIds(command.getOperations(), previousManifest)));
+        JSONArray summaries = new JSONArray();
+        for (WorkspaceSyncOperation operation : command.getOperations()) {
+            JSONObject summary = new JSONObject();
+            summary.put("kind", operation.getKind());
+            summary.put("nodeId", operationNodeId(operation));
+            summary.put("remoteId", operation.getRemoteId());
+            summary.put("fileType", operation.getFileType());
+            summaries.add(summary);
+        }
+        change.put("operations", summaries);
+        change.put("nodes", committedNodes(manifest, command.getOperations()));
+        JSONArray deletedIds = deletedNodeIds(previousNodeIds, manifest);
+        change.put("deletedNodeIds", deletedIds);
+        JSONArray tombstones = new JSONArray();
+        for (Object value : array(manifest.get("tombstones"))) {
+            JSONObject tombstone = object(value);
+            if (deletedIds.contains(tombstone.getString("id"))) {
+                tombstones.add(deepCopy(tombstone));
+            }
+        }
+        change.put("tombstones", tombstones);
+        change.put("requiresSnapshot", command.getOperations().stream()
+                .anyMatch(operation -> "replaceManifest".equals(operation.getKind())));
+        return change;
+    }
+
+    private void appendReceipt(
+            JSONObject workspaceSync,
+            String operationId,
+            String fingerprint,
+            String revision,
+            long timestamp,
+            JSONObject result) {
+        JSONArray receipts = array(workspaceSync.get("recentOperations"));
+        long cutoff = timestamp - RECEIPT_RETENTION_MILLIS;
+        receipts.removeIf(value -> object(value).getLongValue("timestamp") < cutoff);
+        JSONObject receipt = new JSONObject();
+        receipt.put("operationId", operationId);
+        receipt.put("fingerprint", fingerprint);
+        receipt.put("revision", revision);
+        receipt.put("timestamp", timestamp);
+        JSONObject compactResult = deepCopy(result);
+        // Full manifests can be much larger than the bounded receipt log. Rebuild the
+        // authoritative fileTree from the locked module on an idempotent replay instead.
+        compactResult.remove("fileTree");
+        receipt.put("result", compactResult);
+        receipts.add(receipt);
+        trimArray(receipts, MAX_RECEIPT_COUNT, MAX_RECEIPT_BYTES);
+        workspaceSync.put("recentOperations", receipts);
+    }
+
+    private String requestFingerprint(WorkspaceSyncCommitCommand command) {
+        JSONObject request = new JSONObject();
+        request.put("operationId", command.getOperationId());
+        request.put("transactionId", command.getTransactionId());
+        request.put("clientId", command.getClientId());
+        request.put("baseRevision", command.getBaseRevision());
+        request.put("operations", JSON.toJSON(command.getOperations()));
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(request.toJSONString().getBytes(StandardCharsets.UTF_8));
+            StringBuilder encoded = new StringBuilder(digest.length * 2);
+            for (byte value : digest) {
+                encoded.append(String.format("%02x", value & 0xff));
+            }
+            return encoded.toString();
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is not available", exception);
+        }
+    }
+
+    private JSONObject findReceipt(JSONObject workspaceSync, String operationId) {
+        for (Object value : array(workspaceSync.get("recentOperations"))) {
+            JSONObject receipt = object(value);
+            if (operationId.equals(receipt.getString("operationId"))) {
+                return receipt;
+            }
+        }
+        return null;
+    }
+
+    private void updateLockedModule(
+            ModuleInfo moduleInfo,
+            JSONObject tableDesign,
+            UserInfo currentUser,
+            Date now) {
+        moduleInfo.setTableDesignJson(tableDesign);
+        moduleInfo.setLastUpdator(currentUser.getUserCode());
+        moduleInfo.setLastUpdateTime(now);
+        moduleInfoDao.updateModuleTableDesignJson(moduleInfo);
+    }
+
+    private WorkspaceSyncConflictException conflict(
+            String code,
+            String message,
+            JSONObject workspaceSync,
+            boolean resetRequired,
+            JSONArray conflicts) {
+        JSONObject payload = new JSONObject();
+        payload.put("status", "conflict");
+        payload.put("code", code);
+        payload.put("message", message);
+        payload.put("currentRevision", workspaceSync.getString("revision"));
+        payload.put("resetRequired", resetRequired);
+        payload.put("conflicts", conflicts);
+        return new WorkspaceSyncConflictException(message, payload);
+    }
+
+    private JSONObject versionConflict(
+            String nodeId,
+            String field,
+            String expected,
+            String actual) {
+        JSONObject conflict = new JSONObject();
+        conflict.put("nodeId", nodeId);
+        conflict.put("field", field);
+        conflict.put("expected", expected);
+        conflict.put("actual", actual);
+        return conflict;
+    }
+
+    private Set<String> touchedNodeIds(
+            List<WorkspaceSyncOperation> operations,
+            JSONObject manifest) {
+        Set<String> result = new HashSet<>();
+        JSONArray manifestNodes = array(manifest.get("nodes"));
+        Map<String, JSONObject> existingById = manifestNodesById(manifest);
+        for (WorkspaceSyncOperation operation : operations) {
+            String nodeId = operationNodeId(operation);
+            if (StringUtils.isNotBlank(nodeId)) {
+                result.add(nodeId);
+            }
+            if ("replaceManifest".equals(operation.getKind())) {
+                result.add("*");
+                continue;
+            }
+            JSONObject existing = existingById.get(nodeId);
+            if ("delete".equals(operation.getKind())) {
+                result.addAll(collectSubtreeIds(manifestNodes, nodeId));
+                if (existing != null && StringUtils.isNotBlank(existing.getString("parentId"))) {
+                    result.add(existing.getString("parentId"));
+                }
+                continue;
+            }
+            JSONObject node = operation.getNode();
+            if (node == null) {
+                continue;
+            }
+            boolean metadataChanged = existing == null || anyFieldChanged(
+                    existing, node,
+                    "type", "fileType", "name", "parentId", "sortOrder", "remoteId");
+            if (!metadataChanged) {
+                continue;
+            }
+            if (existing != null && StringUtils.isNotBlank(existing.getString("parentId"))) {
+                result.add(existing.getString("parentId"));
+            }
+            if (StringUtils.isNotBlank(node.getString("parentId"))) {
+                result.add(node.getString("parentId"));
+            }
+        }
+        return result;
+    }
+
+    private String operationNodeId(WorkspaceSyncOperation operation) {
+        if (StringUtils.isNotBlank(operation.getNodeId())) {
+            return operation.getNodeId();
+        }
+        return operation.getNode() == null ? null : operation.getNode().getString("id");
+    }
+
+    private Map<String, JSONObject> manifestNodesById(JSONObject manifest) {
+        Map<String, JSONObject> result = new LinkedHashMap<>();
+        for (Object value : array(manifest.get("nodes"))) {
+            JSONObject node = object(value);
+            if (StringUtils.isNotBlank(node.getString("id"))) {
+                result.put(node.getString("id"), node);
+            }
+        }
+        return result;
+    }
+
+    private Set<String> collectSubtreeIds(JSONArray nodes, String rootId) {
+        Map<String, List<String>> children = new LinkedHashMap<>();
+        for (Object value : nodes) {
+            JSONObject node = object(value);
+            String parentId = node.getString("parentId");
+            if (parentId != null) {
+                children.computeIfAbsent(parentId, key -> new ArrayList<>()).add(node.getString("id"));
+            }
+        }
+        Set<String> result = new HashSet<>();
+        List<String> queue = new ArrayList<>();
+        queue.add(rootId);
+        for (int index = 0; index < queue.size(); index++) {
+            String current = queue.get(index);
+            for (String child : children.getOrDefault(current, List.of())) {
+                if (child != null && result.add(child)) {
+                    queue.add(child);
+                }
+            }
+        }
+        return result;
+    }
+
+    private JSONObject findNode(JSONArray nodes, String nodeId) {
+        for (Object value : nodes) {
+            JSONObject node = object(value);
+            if (nodeId.equals(node.getString("id"))) {
+                return deepCopy(node);
+            }
+        }
+        return null;
+    }
+
+    private JSONArray committedNodes(
+            JSONObject manifest,
+            List<WorkspaceSyncOperation> operations) {
+        JSONArray result = new JSONArray();
+        JSONArray nodes = array(manifest.get("nodes"));
+        Set<String> added = new HashSet<>();
+        for (WorkspaceSyncOperation operation : operations) {
+            if ("delete".equals(operation.getKind()) ||
+                    "replaceManifest".equals(operation.getKind())) {
+                continue;
+            }
+            String nodeId = operationNodeId(operation);
+            JSONObject node = findNode(nodes, nodeId);
+            if (node != null && added.add(nodeId)) {
+                result.add(node);
+            }
+        }
+        return result;
+    }
+
+    private JSONArray deletedNodeIds(Set<String> previousNodeIds, JSONObject manifest) {
+        Set<String> remainingIds = manifestNodesById(manifest).keySet();
+        JSONArray result = new JSONArray();
+        for (String nodeId : previousNodeIds) {
+            if (!remainingIds.contains(nodeId)) result.add(nodeId);
+        }
+        return result;
+    }
+
+    private void replaceNode(JSONArray nodes, JSONObject replacement) {
+        String nodeId = replacement.getString("id");
+        for (int index = 0; index < nodes.size(); index++) {
+            if (nodeId.equals(object(nodes.get(index)).getString("id"))) {
+                nodes.set(index, replacement);
+                return;
+            }
+        }
+        nodes.add(replacement);
+    }
+
+    private void stampReplacementRevisions(
+            JSONObject previousManifest,
+            JSONObject replacementManifest,
+            String revision) {
+        Map<String, JSONObject> previousById = manifestNodesById(previousManifest);
+        JSONArray stampedNodes = new JSONArray();
+        for (Object value : array(replacementManifest.get("nodes"))) {
+            JSONObject node = object(value);
+            JSONObject previous = previousById.get(node.getString("id"));
+            boolean metadataChanged = previous == null || anyFieldChanged(
+                    previous, node,
+                    "type", "fileType", "name", "parentId", "sortOrder", "remoteId");
+            boolean contentChanged = previous == null || anyFieldChanged(
+                    previous, node,
+                    "updatedAt", "lastUpdateTime", "remoteUpdatedAt", "remoteId", "fileType");
+            node.put("nodeRevision", metadataChanged
+                    ? revision
+                    : StringUtils.defaultIfBlank(previous.getString("nodeRevision"), revision));
+            if ("file".equals(node.getString("type"))) {
+                node.put("contentRevision", contentChanged
+                        ? revision
+                        : StringUtils.defaultIfBlank(
+                                previous.getString("contentRevision"), revision));
+            }
+            stampedNodes.add(node);
+        }
+        replacementManifest.put("nodes", stampedNodes);
+    }
+
+    private void stampMissingRevisions(JSONObject manifest, String revision) {
+        JSONArray nodes = new JSONArray();
+        for (Object value : array(manifest.get("nodes"))) {
+            JSONObject node = object(value);
+            node.putIfAbsent("nodeRevision", revision);
+            if ("file".equals(node.getString("type"))) {
+                node.putIfAbsent("contentRevision", revision);
+            }
+            nodes.add(node);
+        }
+        manifest.put("nodes", nodes);
+    }
+
+    private boolean anyFieldChanged(JSONObject previous, JSONObject next, String... fields) {
+        for (String field : fields) {
+            if (!Objects.equals(previous.get(field), next.get(field))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void mergeTombstone(JSONArray tombstones, JSONObject replacement) {
+        String id = replacement.getString("id");
+        String remoteId = replacement.getString("remoteId");
+        tombstones.removeIf(value -> tombstoneMatches(object(value), id, remoteId));
+        tombstones.add(replacement);
+    }
+
+    private boolean tombstoneMatches(JSONObject tombstone, String id, String remoteId) {
+        return Objects.equals(id, tombstone.getString("id")) ||
+                (StringUtils.isNotBlank(remoteId) &&
+                        Objects.equals(remoteId, tombstone.getString("remoteId")));
+    }
+
+    private void validateManifest(JSONObject manifest) {
+        JSONArray nodes = array(manifest.get("nodes"));
+        Set<String> ids = new HashSet<>();
+        Set<String> paths = new HashSet<>();
+        Set<String> siblings = new HashSet<>();
+        Set<String> activeRemoteIds = new HashSet<>();
+        Map<String, JSONObject> nodesById = new LinkedHashMap<>();
+        for (Object value : nodes) {
+            JSONObject node = object(value);
+            String id = node.getString("id");
+            if (StringUtils.isBlank(id) || !ids.add(id)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "Manifest 包含空 ID 或重复 ID: " + id);
+            }
+            nodesById.put(id, node);
+            String type = node.getString("type");
+            if (!"file".equals(type) && !"directory".equals(type)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "Manifest 节点类型错误: " + id);
+            }
+            String name = node.getString("name");
+            if (StringUtils.isBlank(name) || name.contains("/") || name.contains("\\")) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "Manifest 节点名称无效: " + id);
+            }
+            if (!(node.get("createdAt") instanceof Number) ||
+                    !(node.get("updatedAt") instanceof Number)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "Manifest 节点缺少有效时间戳: " + id);
+            }
+            String fileType = node.getString("fileType");
+            if ("file".equals(type)) {
+                validateFileType(fileType);
+                if (StringUtils.isBlank(node.getString("remoteId"))) {
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                            "Manifest 文件缺少 remoteId: " + id);
+                }
+                if (!activeRemoteIds.add(node.getString("remoteId"))) {
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                            "Manifest 包含重复 remoteId: " + node.getString("remoteId"));
+                }
+            } else if (StringUtils.isNotBlank(fileType)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "Manifest 目录不能声明 fileType: " + id);
+            }
+            String siblingKey = StringUtils.defaultString(node.getString("parentId"), "<root>") +
+                    "|" + canonicalPathSegment(type, fileType, name).toLowerCase(Locale.ROOT);
+            if (!siblings.add(siblingKey)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "Manifest 包含同目录重名节点: " + name);
+            }
+            String path = node.getString("path");
+            if (StringUtils.isNotBlank(path) && !paths.add(path.toLowerCase(Locale.ROOT))) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "Manifest 包含重复路径: " + path);
+            }
+        }
+        for (Object value : nodes) {
+            JSONObject node = object(value);
+            String parentId = node.getString("parentId");
+            if (StringUtils.isNotBlank(parentId) && !ids.contains(parentId)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "Manifest 节点父目录不存在: " + node.getString("id"));
+            }
+            if (StringUtils.isNotBlank(parentId) &&
+                    !"directory".equals(nodesById.get(parentId).getString("type"))) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "Manifest 节点父级不是目录: " + node.getString("id"));
+            }
+        }
+        Map<String, String> parentById = new LinkedHashMap<>();
+        for (Object value : nodes) {
+            JSONObject node = object(value);
+            parentById.put(node.getString("id"), node.getString("parentId"));
+        }
+        for (String nodeId : parentById.keySet()) {
+            Set<String> visited = new HashSet<>();
+            String current = nodeId;
+            while (StringUtils.isNotBlank(current)) {
+                if (!visited.add(current)) {
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                            "Manifest 包含父子循环: " + nodeId);
+                }
+                current = parentById.get(current);
+            }
+        }
+        Set<String> tombstoneIds = new HashSet<>();
+        Set<String> tombstoneRemoteIds = new HashSet<>();
+        for (Object value : array(manifest.get("tombstones"))) {
+            JSONObject tombstone = object(value);
+            String id = tombstone.getString("id");
+            if (StringUtils.isBlank(id) || !tombstoneIds.add(id)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "Manifest 包含空或重复墓碑 ID: " + id);
+            }
+            String remoteId = tombstone.getString("remoteId");
+            if (StringUtils.isNotBlank(remoteId) && !tombstoneRemoteIds.add(remoteId)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "Manifest 包含重复墓碑 remoteId: " + remoteId);
+            }
+            if (ids.contains(id) ||
+                    (StringUtils.isNotBlank(remoteId) && activeRemoteIds.contains(remoteId))) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "Manifest 活动节点与墓碑冲突: " + id);
+            }
+            if (StringUtils.isBlank(tombstone.getString("deletedAt"))) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "Manifest 墓碑缺少 deletedAt: " + id);
+            }
+        }
+    }
+
+    private String canonicalPathSegment(String type, String fileType, String name) {
+        if (!"file".equals(type)) return name;
+        return switch (fileType) {
+            case "page" -> name + ".page.json";
+            case "mobile" -> name + ".mobile.json";
+            case "react-page" -> name + ".page.tsx";
+            case "api" -> name + ".api.json";
+            case "flow" -> name + ".flow.json";
+            default -> name;
+        };
+    }
+
+    private void trimArray(JSONArray values, int maxCount, int maxBytes) {
+        while (values.size() > maxCount ||
+                values.toJSONString().getBytes(StandardCharsets.UTF_8).length > maxBytes) {
+            if (values.isEmpty()) {
+                return;
+            }
+            values.remove(0);
+        }
+    }
+
+    private String minimumRetainedRevision(JSONArray changes, String fallback) {
+        if (changes.isEmpty()) {
+            return fallback;
+        }
+        long firstRevision = parseRevision(
+                object(changes.get(0)).getString("revision"),
+                parseRevision(fallback, 0L));
+        return String.valueOf(Math.max(0L, firstRevision - 1L));
+    }
+
+    private long parseRequiredRevision(String value, String field) {
+        if (StringUtils.isBlank(value)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, field + " 不能为空");
+        }
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException exception) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, field + " 格式错误");
+        }
+    }
+
+    private long parseRevision(String value, long fallback) {
+        if (StringUtils.isBlank(value)) {
+            return fallback;
+        }
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException exception) {
+            return fallback;
+        }
+    }
+
+    private boolean isPageType(String fileType) {
+        return "page".equals(fileType) || "mobile".equals(fileType) ||
+                "react-page".equals(fileType);
+    }
+
+    private String fileModuleId(String applicationId) {
+        return applicationId + "_files";
+    }
+
+    private String flowModuleId(String applicationId) {
+        return applicationId + "_flow";
+    }
+
+    private JSONObject object(Object value) {
+        if (value instanceof JSONObject jsonObject) {
+            return deepCopy(jsonObject);
+        }
+        if (value instanceof Map<?, ?> map) {
+            return JSON.parseObject(JSON.toJSONString(map));
+        }
+        if (value instanceof String text && StringUtils.isNotBlank(text)) {
+            try {
+                return JSON.parseObject(text);
+            } catch (RuntimeException ignored) {
+                return new JSONObject();
+            }
+        }
+        return new JSONObject();
+    }
+
+    private JSONArray array(Object value) {
+        if (value instanceof JSONArray jsonArray) {
+            return JSON.parseArray(jsonArray.toJSONString());
+        }
+        if (value instanceof List<?> list) {
+            return JSON.parseArray(JSON.toJSONString(list));
+        }
+        if (value instanceof String text && StringUtils.isNotBlank(text)) {
+            try {
+                return JSON.parseArray(text);
+            } catch (RuntimeException ignored) {
+                return new JSONArray();
+            }
+        }
+        return new JSONArray();
+    }
+
+    private JSONObject deepCopy(JSONObject value) {
+        return value == null ? new JSONObject() : JSON.parseObject(value.toJSONString());
+    }
+
+    private record LockedWorkspace(
+            ModuleInfo moduleInfo,
+            JSONObject tableDesign,
+            JSONObject locodeIde,
+            JSONObject workspaceSync) {
+    }
+}

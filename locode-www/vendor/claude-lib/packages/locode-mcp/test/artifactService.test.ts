@@ -1396,6 +1396,7 @@ test('Locode menu validation rejects invalid move and sibling sort batches', asy
 
 test('Locode file tree tools list and commit staged rename operations', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  let manifestPutAttempts = 0;
   let tableDesign: Record<string, unknown> = {
     locodeIde: {
       fileTree: {
@@ -1449,6 +1450,13 @@ test('Locode file tree tools list and commit staged rename operations', async ()
       return jsonResponse({ code: 0, data: tableDesign });
     }
     if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      manifestPutAttempts += 1;
+      if (manifestPutAttempts === 1) {
+        return new Response(JSON.stringify({ code: 500, message: 'manifest unavailable' }), {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
       tableDesign = body as Record<string, unknown>;
       return jsonResponse({ code: 0, data: tableDesign });
     }
@@ -1489,21 +1497,177 @@ test('Locode file tree tools list and commit staged rename operations', async ()
 
   assert.equal(stage.ok, true);
   assert.ok(stage.stageId);
+  await assert.rejects(
+    () => service.commitFileOperationStage(stage.stageId!),
+    /manifest unavailable/,
+  );
   await service.commitFileOperationStage(stage.stageId!);
 
-  const pageWrite = requests.find(
+  const pageWrites = requests.filter(
     (request) => request.method === 'PUT' && request.pathname.endsWith('/page/info/draft'),
   );
-  assert.equal((pageWrite?.body as { pageName?: string }).pageName, '新首页');
+  assert.equal(pageWrites.length, 1);
+  assert.equal((pageWrites[0]?.body as { pageName?: string }).pageName, '新首页');
   assert.equal(
-    requests.some(
+    requests.filter(
       (request) =>
         request.method === 'POST' && request.pathname.endsWith('/page/info/publish/page1'),
-    ),
-    true,
+    ).length,
+    1,
   );
+  assert.equal(manifestPutAttempts, 2);
   const locodeIde = tableDesign.locodeIde as { fileTree?: { nodes?: Array<{ name?: string }> } };
   assert.equal(locodeIde.fileTree?.nodes?.find((node) => node.name === '新首页')?.name, '新首页');
+});
+
+test('Locode V2 staged copy retry does not duplicate an already committed copy', async () => {
+  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  let workspaceRevision = '1';
+  let workspaceCommitAttempts = 0;
+  let workspaceManifest: Record<string, unknown> = {
+    version: 1,
+    applicationId: 'app1',
+    updatedAt: '2026-06-17T10:00:00.000Z',
+    nodes: [
+      {
+        id: 'dir1',
+        type: 'directory',
+        name: '页面',
+        parentId: null,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: 'file1',
+        type: 'file',
+        fileType: 'page',
+        name: '首页',
+        parentId: 'dir1',
+        remoteId: 'page1',
+        remoteModuleId: 'app1_files',
+        createdAt: 2,
+        updatedAt: 2,
+      },
+    ],
+    tombstones: [],
+  };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, body });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({ code: 0, data: { applicationId: 'app1', topUnit: 'UNIT1' } });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [
+          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
+          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+        ],
+      });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/app/workspace/app1/snapshot')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          applicationId: 'app1',
+          mode: 'v2',
+          revision: workspaceRevision,
+          minRetainedRevision: '0',
+          fileTree: workspaceManifest,
+        },
+      });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/page/info/draft/page1')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          pageId: 'page1',
+          pageName: '首页',
+          pageDefinition: {
+            id: 'page',
+            component: 'Container',
+            props: {},
+            children: [],
+          },
+          dataStructure: {},
+        },
+      });
+    }
+    if (method === 'POST' && parsed.pathname.endsWith('/app/workspace/app1/commit')) {
+      const commitBody = body as {
+        operationId?: string;
+        transactionId?: string;
+        operations?: Array<{ manifest?: Record<string, unknown> }>;
+      };
+      const nextManifest = commitBody.operations?.[0]?.manifest;
+      assert.ok(nextManifest);
+      workspaceManifest = nextManifest;
+      workspaceRevision = String(Number(workspaceRevision) + 1);
+      workspaceCommitAttempts += 1;
+      if (workspaceCommitAttempts === 1) {
+        return new Response(
+          JSON.stringify({ code: 500, message: 'workspace commit response lost' }),
+          {
+            status: 500,
+            headers: { 'content-type': 'application/json' },
+          },
+        );
+      }
+      return jsonResponse({
+        code: 0,
+        data: {
+          status: 'committed',
+          applicationId: 'app1',
+          operationId: commitBody.operationId,
+          transactionId: commitBody.transactionId,
+          revision: workspaceRevision,
+          fileTree: workspaceManifest,
+        },
+      });
+    }
+    return jsonResponse({ code: 0, data: body ?? {} });
+  };
+
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+  const stage = await service.stageFileOperations([{ action: 'copy', nodeId: 'file1' }]);
+  const copiedNodeId = stage.preview[0]?.createdNodeIds?.[0];
+  assert.equal(stage.ok, true);
+  assert.ok(stage.stageId);
+  assert.ok(copiedNodeId);
+
+  await assert.rejects(
+    () => service.commitFileOperationStage(stage.stageId!),
+    /workspace commit response lost/,
+  );
+  const retried = await service.commitFileOperationStage(stage.stageId!);
+
+  assert.equal(retried.status, 'completed');
+  assert.equal(workspaceCommitAttempts, 2);
+  const manifestNodes = workspaceManifest.nodes as Array<{ id?: string }>;
+  assert.equal(manifestNodes.filter((node) => node.id === copiedNodeId).length, 1);
+  assert.equal(
+    requests.filter(
+      (request) => request.method === 'POST' && request.pathname.endsWith('/page/info/draft'),
+    ).length,
+    1,
+  );
+  assert.equal(
+    requests.filter(
+      (request) =>
+        request.method === 'POST' &&
+        request.pathname.endsWith(`/page/info/publish/${copiedNodeId}`),
+    ).length,
+    1,
+  );
 });
 
 test('LocodeArtifactService no longer stores MCP heartbeat in tableDesign', async () => {

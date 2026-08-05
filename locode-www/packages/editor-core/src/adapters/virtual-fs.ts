@@ -1,4 +1,14 @@
 import type { FileContent, FileType, FSNodeMetadata } from './file-storage';
+import type {
+  VersionedFileContent,
+  WorkspaceChangeNotification,
+  WorkspaceConflictRecord,
+  WorkspaceSearchQuery,
+  WorkspaceSearchResult,
+  WorkspaceSnapshot,
+  WorkspaceSyncDetails,
+  WorkspaceSyncSummary,
+} from '../workspace-sync';
 
 export interface CreateFileOptions {
   id?: string | undefined;
@@ -25,6 +35,8 @@ export interface DeleteNodesFailure {
 export interface DeleteNodesResult {
   deletedNodeIds: string[];
   failures: DeleteNodesFailure[];
+  /** The backend recycle operation is queued; refresh when subscribeWorkspace confirms it. */
+  recycleRefreshDeferred?: boolean | undefined;
 }
 
 export type SharedFileTreeSyncMode = 'merge' | 'pullManifest' | 'pushLocal';
@@ -127,6 +139,10 @@ export interface RecycleFileMetadata extends RecycleFileTarget {
   updatedAt?: number | undefined;
 }
 
+export interface WorkspaceTrackedMutationOptions {
+  trackSync?: boolean | undefined;
+}
+
 export interface VirtualFileSystemAdapter {
   initialize(projectId: string): Promise<void>;
   listTree(projectId: string): Promise<FSNodeMetadata[]>;
@@ -155,12 +171,18 @@ export interface VirtualFileSystemAdapter {
   deleteDirectory(projectId: string, dirId: string, recursive?: boolean): Promise<void>;
 
   // Rename & Move
-  rename(projectId: string, nodeId: string, newName: string): Promise<FSNodeMetadata>;
+  rename(
+    projectId: string,
+    nodeId: string,
+    newName: string,
+    options?: WorkspaceTrackedMutationOptions,
+  ): Promise<FSNodeMetadata>;
   move(
     projectId: string,
     nodeId: string,
     newParentId: string | null,
     afterNodeId?: string | null,
+    options?: WorkspaceTrackedMutationOptions,
   ): Promise<FSNodeMetadata>;
   copy?(
     projectId: string,
@@ -187,4 +209,36 @@ export interface VirtualFileSystemAdapter {
   restoreRecycleFiles?(projectId: string, targets: RecycleFileTarget[]): Promise<void>;
   deleteRecycleFiles?(projectId: string, targets: RecycleFileTarget[]): Promise<void>;
   clearRecycleBin?(projectId: string): Promise<void>;
+
+  // Optional high-performance and synchronization capabilities.
+  getSnapshot?(projectId: string): Promise<WorkspaceSnapshot>;
+  readFileVersioned?(projectId: string, fileId: string): Promise<VersionedFileContent>;
+  writeFileAtomic?(
+    projectId: string,
+    fileId: string,
+    content: FileContent,
+  ): Promise<VersionedFileContent>;
+  getSyncSummary?(projectId: string): Promise<WorkspaceSyncSummary>;
+  getSyncDetails?(projectId: string): Promise<WorkspaceSyncDetails>;
+  flushPendingChanges?(projectId: string): Promise<WorkspaceSyncSummary>;
+  requestRemotePull?(projectId: string): Promise<WorkspaceSyncSummary>;
+  retrySyncOperation?(projectId: string, operationId: string): Promise<void>;
+  discardSyncOperation?(projectId: string, operationId: string): Promise<void>;
+  listConflicts?(projectId: string): Promise<WorkspaceConflictRecord[]>;
+  resolveConflict?(
+    projectId: string,
+    conflictId: string,
+    resolution: 'keep-local' | 'accept-remote' | 'merged',
+    mergedContent?: FileContent,
+  ): Promise<void>;
+  searchWorkspace?(
+    projectId: string,
+    query: WorkspaceSearchQuery,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceSearchResult>;
+  subscribeWorkspace?(
+    projectId: string,
+    listener: (notification?: WorkspaceChangeNotification) => void,
+  ): () => void;
+  dispose?(): void;
 }

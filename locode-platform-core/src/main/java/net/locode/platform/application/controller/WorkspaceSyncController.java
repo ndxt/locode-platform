@@ -1,0 +1,105 @@
+package net.locode.platform.application.controller;
+
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import net.locode.platform.application.dto.WorkspaceSyncCommitCommand;
+import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.application.service.WorkspaceSyncConflictException;
+import net.locode.platform.application.service.WorkspaceSyncManager;
+import net.locode.platform.framework.controller.BaseController;
+import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.po.UserInfo;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+@Tag(name = "工作区同步", description = "VFS 与后台草稿的版本化增量同步")
+@Controller
+@RequestMapping("/app/workspace")
+public class WorkspaceSyncController extends BaseController {
+
+    @Autowired
+    private WorkspaceSyncManager workspaceSyncManager;
+
+    @Autowired
+    private ApplicationManager applicationManager;
+
+    @Operation(summary = "读取工作区元数据快照")
+    @GetMapping("/{applicationId}/snapshot")
+    @WrapUpResponseBody
+    public JSONObject getSnapshot(
+            @Parameter(description = "应用ID") @PathVariable String applicationId,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        JSONObject snapshot = workspaceSyncManager.getSnapshot(applicationId);
+        response.setHeader("ETag", "\"workspace-" + snapshot.getString("revision") + "\"");
+        return snapshot;
+    }
+
+    @Operation(summary = "读取工作区增量")
+    @GetMapping("/{applicationId}/changes")
+    @WrapUpResponseBody
+    public JSONObject getChanges(
+            @PathVariable String applicationId,
+            @RequestParam(required = false) String sinceRevision,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        return workspaceSyncManager.getChanges(applicationId, sinceRevision);
+    }
+
+    @Operation(summary = "批量读取文件草稿内容")
+    @PostMapping("/{applicationId}/contents:batch")
+    @WrapUpResponseBody
+    public JSONObject getContents(
+            @PathVariable String applicationId,
+            @RequestBody JSONArray items,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        return workspaceSyncManager.getContents(applicationId, items);
+    }
+
+    @Operation(summary = "原子提交工作区操作")
+    @PostMapping("/{applicationId}/commit")
+    @WrapUpResponseBody
+    public JSONObject commit(
+            @PathVariable String applicationId,
+            @RequestBody WorkspaceSyncCommitCommand command,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        try {
+            return workspaceSyncManager.commit(applicationId, command, currentUser);
+        } catch (WorkspaceSyncConflictException conflict) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return conflict.getConflict();
+        }
+    }
+
+    @Operation(summary = "切换项目工作区同步模式")
+    @PostMapping("/{applicationId}/mode")
+    @WrapUpResponseBody
+    public JSONObject setMode(
+            @PathVariable String applicationId,
+            @RequestBody JSONObject body,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        return workspaceSyncManager.setMode(applicationId, body.getString("mode"), currentUser);
+    }
+}

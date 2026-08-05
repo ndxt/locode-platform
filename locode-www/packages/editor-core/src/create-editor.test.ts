@@ -253,7 +253,9 @@ describe('createEditor', () => {
     vfs.deleteNodes = deleteNodes;
     const editor = createEditor({ vfs, projectId: 'project-1' });
     const treeChanged = vi.fn();
+    const recycleChanged = vi.fn();
     editor.eventBus.on('fs:treeChanged', treeChanged);
+    editor.eventBus.on('fs:recycleChanged', recycleChanged);
 
     const result = await editor.commands.execute('fs.deleteNodes', {
       nodeIds: [directory.id, child.id, directory.id],
@@ -266,10 +268,37 @@ describe('createEditor', () => {
       failures: [],
     });
     expect(treeChanged).toHaveBeenCalledTimes(1);
+    expect(recycleChanged).toHaveBeenCalledTimes(1);
 
     await editor.commands.execute('fs.deleteNode', { nodeId: 'demo' });
     expect(deleteNodes).toHaveBeenLastCalledWith('project-1', ['demo']);
     expect(treeChanged).toHaveBeenCalledTimes(2);
+    expect(recycleChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it('defers recycle refresh until a queued backend delete is committed', async () => {
+    const vfs = createMemoryVFS();
+    vfs.deleteNodes = vi.fn(async (_projectId: string, nodeIds: string[]) => ({
+      deletedNodeIds: nodeIds,
+      failures: [],
+      recycleRefreshDeferred: true,
+    }));
+    const editor = createEditor({ vfs, projectId: 'project-1' });
+    const treeChanged = vi.fn();
+    const recycleChanged = vi.fn();
+    editor.eventBus.on('fs:treeChanged', treeChanged);
+    editor.eventBus.on('fs:recycleChanged', recycleChanged);
+
+    await expect(editor.commands.execute('fs.deleteNodes', { nodeIds: ['demo'] })).resolves.toEqual(
+      {
+        deletedNodeIds: ['demo'],
+        failures: [],
+        recycleRefreshDeferred: true,
+      },
+    );
+
+    expect(treeChanged).toHaveBeenCalledTimes(1);
+    expect(recycleChanged).not.toHaveBeenCalled();
   });
 
   it('keeps tabs open for nodes that fail during a batch delete', async () => {

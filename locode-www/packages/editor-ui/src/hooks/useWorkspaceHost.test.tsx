@@ -1772,11 +1772,15 @@ describe('useWorkspaceHost', () => {
     });
 
     await waitFor(() => {
+      expect(result.current.vfsInitialized).toBe(true);
+    });
+    await waitFor(() => {
       expect(result.current.recycleBinSupported).toBe(true);
       expect(result.current.recycleBinFiles).toEqual([
         { id: 'page-1', name: 'Deleted Page', fileType: 'page' },
       ]);
     });
+    expect(execute).toHaveBeenCalledTimes(1);
   });
 
   it('ignores a recycle response from the previous project when it arrives late', async () => {
@@ -1841,9 +1845,15 @@ describe('useWorkspaceHost', () => {
     );
 
     await waitFor(() => {
+      expect(result.current.vfsInitialized).toBe(true);
+    });
+    await waitFor(() => {
       expect(recycleRequestCount).toBe(1);
     });
     rerender({ projectId: 'project-new' });
+    await waitFor(() => {
+      expect(result.current.vfsInitialized).toBe(true);
+    });
     await waitFor(() => {
       expect(recycleRequestCount).toBe(2);
     });
@@ -1920,6 +1930,112 @@ describe('useWorkspaceHost', () => {
       expect(execute).toHaveBeenCalledWith('fs.deleteRecycleFiles', { targets });
       expect(execute).toHaveBeenCalledWith('fs.clearRecycleBin');
     });
+  });
+
+  it('reloads clean changed tabs and closes clean tabs removed by workspace sync', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    let workspaceListener:
+      | ((notification?: { changedFileIds?: string[]; recycleChanged?: boolean }) => void)
+      | undefined;
+    const existingNode = {
+      id: 'clean-page',
+      name: 'Clean Page',
+      type: 'file' as const,
+      fileType: 'page' as const,
+      parentId: null,
+      path: '/clean-page.page.json',
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    const vfs = {
+      ...createVfs(),
+      getNode: vi.fn(async (_projectId: string, fileId: string) =>
+        fileId === 'removed-page' ? undefined : { ...existingNode, id: fileId },
+      ),
+      subscribeWorkspace: vi.fn(
+        (
+          _projectId: string,
+          listener: (notification?: {
+            changedFileIds?: string[];
+            recycleChanged?: boolean;
+          }) => void,
+        ) => {
+          workspaceListener = listener;
+          return () => {
+            workspaceListener = undefined;
+          };
+        },
+      ),
+    };
+    const tabManager = new TabManager();
+    for (const [fileId, isDirty] of [
+      ['clean-page', false],
+      ['dirty-page', true],
+      ['removed-page', false],
+    ] as const) {
+      tabManager.openTab(
+        fileId,
+        {
+          filePath: `/${fileId}.page.json`,
+          fileType: 'page',
+          fileName: fileId,
+          isDirty,
+        },
+        { preview: false },
+      );
+    }
+    const execute = vi.fn(async () => undefined);
+
+    renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'clean-page',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager,
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+    });
+
+    await waitFor(() => expect(vfs.subscribeWorkspace).toHaveBeenCalled());
+    act(() => {
+      workspaceListener?.({
+        changedFileIds: ['clean-page', 'dirty-page', 'removed-page'],
+      });
+    });
+
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledWith('tab.reloadFromVfs', {
+        fileId: 'clean-page',
+        source: 'external',
+      });
+      expect(execute).toHaveBeenCalledWith('tab.close', { fileId: 'removed-page' });
+    });
+    expect(execute).not.toHaveBeenCalledWith(
+      'tab.reloadFromVfs',
+      expect.objectContaining({ fileId: 'dirty-page' }),
+    );
+    expect(vfs.getNode).not.toHaveBeenCalledWith('project-1', 'dirty-page');
   });
 
   it('reports invalid json during import without falling through to read errors', async () => {

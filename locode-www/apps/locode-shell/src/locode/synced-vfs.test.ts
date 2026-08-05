@@ -11,9 +11,12 @@ import type { LocodeDraftLink } from './draft-link-store';
 
 const {
   ensureLocodeInternalModulesMock,
+  listLocodeDraftLinksMock,
   loadLocodeDraftLinkMock,
   saveLocodeDraftLinkMock,
+  saveLocodeDraftLinksMock,
   removeLocodeDraftLinkMock,
+  removeLocodeDraftLinksMock,
 } = vi.hoisted(() => ({
   ensureLocodeInternalModulesMock: vi.fn(async (...args: unknown[]) => {
     void args;
@@ -25,11 +28,20 @@ const {
       return undefined;
     },
   ),
+  listLocodeDraftLinksMock: vi.fn(async (): Promise<LocodeDraftLink[]> => []),
   saveLocodeDraftLinkMock: vi.fn(async (...args: unknown[]) => {
     void args;
     return undefined;
   }),
+  saveLocodeDraftLinksMock: vi.fn(async (...args: unknown[]) => {
+    void args;
+    return undefined;
+  }),
   removeLocodeDraftLinkMock: vi.fn(async (...args: unknown[]) => {
+    void args;
+    return undefined;
+  }),
+  removeLocodeDraftLinksMock: vi.fn(async (...args: unknown[]) => {
     void args;
     return undefined;
   }),
@@ -45,9 +57,13 @@ vi.mock('./application', async () => {
 });
 
 vi.mock('./draft-link-store', () => ({
+  configureLocodeDraftLinkScope: vi.fn(() => () => undefined),
+  listLocodeDraftLinks: listLocodeDraftLinksMock,
   loadLocodeDraftLink: loadLocodeDraftLinkMock,
   saveLocodeDraftLink: saveLocodeDraftLinkMock,
+  saveLocodeDraftLinks: saveLocodeDraftLinksMock,
   removeLocodeDraftLink: removeLocodeDraftLinkMock,
+  removeLocodeDraftLinks: removeLocodeDraftLinksMock,
 }));
 
 function createPageSchema(name: string): PageSchema {
@@ -554,13 +570,25 @@ describe('LocodeSyncedVfsAdapter', () => {
     });
     loadLocodeDraftLinkMock.mockReset();
     loadLocodeDraftLinkMock.mockResolvedValue(undefined);
+    listLocodeDraftLinksMock.mockReset();
+    listLocodeDraftLinksMock.mockResolvedValue([]);
     saveLocodeDraftLinkMock.mockReset();
     saveLocodeDraftLinkMock.mockImplementation(async (...args: unknown[]) => {
       void args;
       return undefined;
     });
+    saveLocodeDraftLinksMock.mockReset();
+    saveLocodeDraftLinksMock.mockImplementation(async (...args: unknown[]) => {
+      void args;
+      return undefined;
+    });
     removeLocodeDraftLinkMock.mockReset();
     removeLocodeDraftLinkMock.mockImplementation(async (...args: unknown[]) => {
+      void args;
+      return undefined;
+    });
+    removeLocodeDraftLinksMock.mockReset();
+    removeLocodeDraftLinksMock.mockImplementation(async (...args: unknown[]) => {
       void args;
       return undefined;
     });
@@ -1192,19 +1220,19 @@ describe('LocodeSyncedVfsAdapter', () => {
       ],
       tombstones: [],
     };
+    const localLink: LocodeDraftLink = {
+      projectId: 'app-1',
+      fileId: localNode.id,
+      fileType: 'page',
+      remoteId: 'remote-local-page',
+      syncStatus: 'synced',
+      lastSyncedDigest: createDraftDigest(localNode, localContent),
+      lastPublishedDigest: createDraftDigest(localNode, localContent),
+    };
     loadLocodeDraftLinkMock.mockImplementation(async (...args: unknown[]) =>
-      args[1] === localNode.id
-        ? {
-            projectId: 'app-1',
-            fileId: localNode.id,
-            fileType: 'page',
-            remoteId: 'remote-local-page',
-            syncStatus: 'synced',
-            lastSyncedDigest: createDraftDigest(localNode, localContent),
-            lastPublishedDigest: createDraftDigest(localNode, localContent),
-          }
-        : undefined,
+      args[1] === localNode.id ? localLink : undefined,
     );
+    listLocodeDraftLinksMock.mockResolvedValue([localLink]);
     const request = createSharedFileTreeRequest(fileTree);
     const adapter = new LocodeSyncedVfsAdapter({
       applicationId: 'app-1',
@@ -1507,19 +1535,19 @@ describe('LocodeSyncedVfsAdapter', () => {
     };
     const { vfs, contents } = createStatefulBaseVfs([dirNode, pageNode]);
     contents.set(pageNode.id, createPageSchema('本地页面'));
+    const localLink: LocodeDraftLink = {
+      projectId: 'app-1',
+      fileId: pageNode.id,
+      fileType: 'page',
+      remoteId: 'remote-linked-page',
+      syncStatus: 'synced',
+      lastSyncedDigest: createDraftDigest(pageNode, createPageSchema('本地页面')),
+      lastPublishedDigest: createDraftDigest(pageNode, createPageSchema('本地页面')),
+    };
     loadLocodeDraftLinkMock.mockImplementation(async (...args: unknown[]) =>
-      args[1] === pageNode.id
-        ? {
-            projectId: 'app-1',
-            fileId: pageNode.id,
-            fileType: 'page',
-            remoteId: 'remote-linked-page',
-            syncStatus: 'synced',
-            lastSyncedDigest: createDraftDigest(pageNode, createPageSchema('本地页面')),
-            lastPublishedDigest: createDraftDigest(pageNode, createPageSchema('本地页面')),
-          }
-        : undefined,
+      args[1] === pageNode.id ? localLink : undefined,
     );
+    listLocodeDraftLinksMock.mockResolvedValue([localLink]);
     let lastModuleConfig: unknown = {};
     const request = vi.fn(async (path: string, options?: { body?: Record<string, unknown> }) => {
       if (path === '/app/module/app-1_files') {
@@ -1574,13 +1602,13 @@ describe('LocodeSyncedVfsAdapter', () => {
       '/page/info/draft/module/app-1_files',
     );
     expect(getTableDesignPutFileTree(request)?.nodes).toEqual([]);
-    expect(saveLocodeDraftLinkMock).toHaveBeenCalledWith(
+    expect(saveLocodeDraftLinksMock).toHaveBeenCalledWith([
       expect.objectContaining({
         fileId: 'local-linked-page',
         visibility: 'recovery',
         orphanReason: 'manifest_external',
       }),
-    );
+    ]);
   });
 
   it('keeps an unlinked local file local when its id happens to match a remote draft', async () => {
@@ -2608,8 +2636,17 @@ describe('LocodeSyncedVfsAdapter', () => {
       syncStatus: 'synced',
     };
     loadLocodeDraftLinkMock.mockImplementation(async () => link);
+    listLocodeDraftLinksMock.mockImplementation(async () => [{ ...link }]);
     saveLocodeDraftLinkMock.mockImplementation(async (...args: unknown[]) => {
       link = { ...(args[0] as LocodeDraftLink) };
+    });
+    saveLocodeDraftLinksMock.mockImplementation(async (...args: unknown[]) => {
+      const changedLink = (args[0] as LocodeDraftLink[]).find(
+        (candidate) => candidate.fileId === localNode.id,
+      );
+      if (changedLink) {
+        link = { ...changedLink };
+      }
     });
     const fileTree = {
       version: 1,
@@ -3439,13 +3476,15 @@ describe('LocodeSyncedVfsAdapter', () => {
     const pageNode = createNode();
     const { vfs, contents } = createStatefulBaseVfs([pageNode]);
     contents.set(pageNode.id, createPageSchema('Page 1'));
-    loadLocodeDraftLinkMock.mockResolvedValue({
+    const localLink: LocodeDraftLink = {
       projectId: 'app-1',
       fileId: pageNode.id,
       fileType: 'page',
       remoteId: 'remote-page-1',
       syncStatus: 'synced',
-    });
+    };
+    loadLocodeDraftLinkMock.mockResolvedValue(localLink);
+    listLocodeDraftLinksMock.mockResolvedValue([localLink]);
     let tableDesign: Record<string, unknown> = {};
     const request = vi.fn(
       async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
@@ -5143,13 +5182,15 @@ export default function Page() {
         },
       ),
     };
-    loadLocodeDraftLinkMock.mockResolvedValue({
+    const localLink: LocodeDraftLink = {
       projectId: 'app-1',
       fileId: 'mobile-1',
       fileType: 'mobile',
       remoteId: 'remote-mobile-1',
       syncStatus: 'synced',
-    });
+    };
+    loadLocodeDraftLinkMock.mockResolvedValue(localLink);
+    listLocodeDraftLinksMock.mockResolvedValue([localLink]);
 
     const adapter = new LocodeSyncedVfsAdapter({
       applicationId: 'app-1',
