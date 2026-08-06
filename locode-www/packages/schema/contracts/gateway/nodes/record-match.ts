@@ -167,7 +167,7 @@ export const recordMatchContract: GatewayNodeContract = {
   componentType: 'Gateway.RecordMatch',
   nodeType: 'record-match',
   displayNameKey: '记录匹配',
-  category: 'gateway-analysis',
+  category: 'gateway-data-hub',
   icon: 'GitCompare',
   color: '#10b981',
   description: '可解释的相似记录候选匹配，输出加权总分与字段分；不写表、不生成黄金记录',

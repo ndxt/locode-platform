@@ -12,6 +12,8 @@ import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
+import net.locode.platform.dde.model.DataPowerFilter;
+import net.locode.platform.dde.service.DataScopePowerManager;
 import net.locode.platform.dde.utils.*;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;

@@ -24,7 +24,6 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.DataServiceManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
-import net.locode.platform.resource.transaction.AbstractRedisConnectPools;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -148,11 +147,6 @@ public class DataServiceController extends BaseController {
             }
         }
         dataServiceManager.updateService(dataService);
-        if (DataService.TYPE_DATABASE.equals(dataService.getServiceType()) && resourceConfigChanged) {
-            AbstractDBConnectPools.refreshDataSource(dataService);
-        } else if (DataService.TYPE_REDIS.equals(dataService.getServiceType()) && resourceConfigChanged) {
-            AbstractRedisConnectPools.refreshRedisClient(dataService);
-        }
         return ResponseData.makeSuccessResponse();
     }
 
@@ -171,11 +165,6 @@ public class DataServiceController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         SecurityMetadata.assertResourceAdmin(dataService.getTopUnit(), currentUser.getUserCode());
         dataServiceManager.deleteService(resourceId);
-        if (DataService.TYPE_DATABASE.equals(dataService.getServiceType())) {
-            AbstractDBConnectPools.delDataSource(dataService);
-        } else if (DataService.TYPE_REDIS.equals(dataService.getServiceType())) {
-            AbstractRedisConnectPools.delRedisClient(dataService);
-        }
         return ResponseData.makeSuccessResponse();
     }
 

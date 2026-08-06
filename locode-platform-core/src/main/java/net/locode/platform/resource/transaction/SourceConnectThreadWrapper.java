@@ -21,18 +21,40 @@ import java.util.concurrent.ConcurrentHashMap;
 class SourceConnectThreadWrapper {
     private static final Logger logger = LoggerFactory.getLogger(SourceConnectThreadWrapper.class);
     private final Map<String, Object> connectPools;
+    /** 事务结果未知的连接只能等待 scope 结束释放，不能再次借给业务代码。 */
+    private final Map<String, SQLException> inDoubtResources;
 
     SourceConnectThreadWrapper() {
         this.connectPools = new ConcurrentHashMap<>(4);
+        this.inDoubtResources = new ConcurrentHashMap<>(2);
     }
 
     boolean isEmpty() {
         return connectPools.isEmpty();
     }
 
+    boolean hasActiveConnection(DataService description) {
+        if (description == null || !DataService.TYPE_DATABASE.equals(description.getServiceType())) {
+            return false;
+        }
+        Object resource = connectPools.get(resourceKey(description));
+        if (!(resource instanceof Connection conn) || inDoubtResources.containsKey(resourceKey(description))) {
+            return false;
+        }
+        try {
+            return !conn.isClosed();
+        } catch (SQLException e) {
+            return false;
+        }
+    }
+
     Connection fetchConnect(DataService description, boolean createIfNull) throws SQLException {
         if (DataService.TYPE_DATABASE.equals(description.getServiceType())) {
             String key = resourceKey(description);
+            SQLException inDoubt = inDoubtResources.get(key);
+            if (inDoubt != null) {
+                throw new SQLException("数据库事务结果未知，连接不能继续复用，resource=" + key, inDoubt);
+            }
             Object resource = connectPools.get(key);
             Connection conn = resource instanceof Connection ? (Connection) resource : null;
             if (conn == null || conn.isClosed()) {
@@ -49,6 +71,14 @@ class SourceConnectThreadWrapper {
             return conn;
         }
         return null;
+    }
+
+    void markInDoubt(DataService description, SQLException cause) {
+        if (description == null || !DataService.TYPE_DATABASE.equals(description.getServiceType())) {
+            return;
+        }
+        inDoubtResources.put(resourceKey(description), cause == null
+            ? new SQLException("数据库事务结果未知") : cause);
     }
 
     StatefulRedisConnection<String, String> fetchRedisClient(DataService description)  {
@@ -106,17 +136,29 @@ class SourceConnectThreadWrapper {
             return;
         }
         List<String> committedResources = new ArrayList<>();
+        List<String> attemptedResources = new ArrayList<>();
         List<String> failedResources = new ArrayList<>();
         List<String> inDoubtResources = new ArrayList<>();
         List<SQLException> failures = new ArrayList<>();
         for (Map.Entry<String, Object> entry : connectPools.entrySet()) {
             if (entry.getValue() instanceof Connection conn) {
+                attemptedResources.add(entry.getKey());
                 try {
+                    if (this.inDoubtResources.containsKey(entry.getKey())) {
+                        inDoubtResources.add(entry.getKey());
+                        failures.add(new SQLException(
+                            "事务结果未知，不能再次提交，resource=" + entry.getKey(),
+                            this.inDoubtResources.get(entry.getKey())));
+                        continue;
+                    }
                     if (!conn.isClosed()) {
                         conn.commit();
                         committedResources.add(entry.getKey());
                     } else {
                         failedResources.add(entry.getKey() + "(closed)");
+                        inDoubtResources.add(entry.getKey() + "(closed)");
+                        failures.add(new SQLException(
+                            "提交数据库事务失败，连接已关闭，resource=" + entry.getKey()));
                     }
                 } catch (SQLException e) {
                     // commit 返回异常时，数据库实际是否已经提交无法确定，必须记录为 in-doubt。
@@ -130,8 +172,8 @@ class SourceConnectThreadWrapper {
             String status = committedResources.isEmpty()
                 ? "COMMIT_FAILED" : "PARTIALLY_COMMITTED";
             TransactionOutcomeException result = new TransactionOutcomeException(
-                new TransactionOutcome("commit", status, committedResources,
-                    List.of(), failedResources, inDoubtResources));
+                new TransactionOutcome("commit", status, attemptedResources, committedResources,
+                    List.of(), failedResources, inDoubtResources, List.of()));
             for (SQLException failure : failures) {
                 result.addSuppressed(failure);
             }
@@ -145,16 +187,27 @@ class SourceConnectThreadWrapper {
             return;
         }
         List<String> rolledBackResources = new ArrayList<>();
+        List<String> attemptedResources = new ArrayList<>();
         List<String> failedResources = new ArrayList<>();
         List<SQLException> failures = new ArrayList<>();
         for (Map.Entry<String, Object> entry : connectPools.entrySet()) {
             if (entry.getValue() instanceof Connection conn) {
+                attemptedResources.add(entry.getKey());
                 try {
+                    if (this.inDoubtResources.containsKey(entry.getKey())) {
+                        failedResources.add(entry.getKey() + "(in-doubt)");
+                        failures.add(new SQLException(
+                            "事务结果未知，不能回滚，resource=" + entry.getKey(),
+                            this.inDoubtResources.get(entry.getKey())));
+                        continue;
+                    }
                     if (!conn.isClosed()) {
                         conn.rollback();
                         rolledBackResources.add(entry.getKey());
                     } else {
                         failedResources.add(entry.getKey() + "(closed)");
+                        failures.add(new SQLException(
+                            "回滚数据库事务失败，连接已关闭，resource=" + entry.getKey()));
                     }
                 } catch (SQLException e) {
                     failedResources.add(entry.getKey() + "(" + e.getMessage() + ")");
@@ -167,8 +220,8 @@ class SourceConnectThreadWrapper {
             String status = rolledBackResources.isEmpty()
                 ? "ROLLBACK_FAILED" : "PARTIALLY_ROLLED_BACK";
             TransactionOutcomeException result = new TransactionOutcomeException(
-                new TransactionOutcome("rollback", status, List.of(),
-                    rolledBackResources, failedResources, List.of()));
+                new TransactionOutcome("rollback", status, attemptedResources, List.of(),
+                    rolledBackResources, failedResources, List.of(), List.of()));
             for (SQLException failure : failures) {
                 result.addSuppressed(failure);
             }
@@ -198,10 +251,12 @@ class SourceConnectThreadWrapper {
                     }
                 } catch (Exception e) {
                     logger.error("关闭资源连接异常", e);
+                    TransactionScopeMetrics.closeFailure();
                 }
             }
         } finally {
             connectPools.clear();
+            inDoubtResources.clear();
         }
     }
 

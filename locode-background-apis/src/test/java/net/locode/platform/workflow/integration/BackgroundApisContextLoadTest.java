@@ -1,6 +1,10 @@
 package net.locode.platform.workflow.integration;
 
 import net.locode.platform.config.IdePlatformApplication;
+import net.locode.platform.dde.engine.BizOptFlowExecutor;
+import net.locode.platform.dde.engine.RunOptApi;
+import net.locode.platform.resource.transaction.MetadataJdbcTransactionAspect;
+import net.locode.platform.resource.transaction.ResourcePoolLifecycle;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -30,6 +34,14 @@ class BackgroundApisContextLoadTest {
     @Test
     void contextLoads() {
         assertNotNull(context, "主应用应以 H2 + 禁用 Redis/ES 启动");
+        assertNotNull(context.getBean(ResourcePoolLifecycle.class),
+            "主应用应注册动态资源池生命周期 Bean");
+        assertNotNull(context.getBean(MetadataJdbcTransactionAspect.class),
+            "主应用应注册动态 JDBC 事务切面");
+        assertNotNull(context.getBean(RunOptApi.class),
+            "主应用应注册 DDE API 执行 Bean");
+        assertNotNull(context.getBean(BizOptFlowExecutor.class),
+            "主应用应注册 DDE 流程执行 Bean");
     }
 
     /** 测试环境不连接 Redis，但保留 SessionDataManager 的仓库类型依赖。 */

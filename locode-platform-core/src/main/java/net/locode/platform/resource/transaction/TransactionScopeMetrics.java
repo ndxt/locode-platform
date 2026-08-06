@@ -15,6 +15,8 @@ public final class TransactionScopeMetrics {
     private static final AtomicLong rejectedDirtyEntry = new AtomicLong();
     private static final AtomicLong partialCommits = new AtomicLong();
     private static final AtomicLong inDoubtResources = new AtomicLong();
+    private static final AtomicLong forcedCloses = new AtomicLong();
+    private static final AtomicLong closeFailures = new AtomicLong();
     private static final Map<Long, MutableScopeStatus> activeScopes = new ConcurrentHashMap<>();
 
     private TransactionScopeMetrics() {
@@ -60,16 +62,27 @@ public final class TransactionScopeMetrics {
         inDoubtResources.addAndGet(outcome.getInDoubtResources().size());
     }
 
+    static void forcedClose() {
+        forcedCloses.incrementAndGet();
+    }
+
+    /** 资源（池或连接）物理关闭失败时递增；逻辑引用仍按已关闭清理，但失败不再被静默吞掉。 */
+    static void closeFailure() {
+        closeFailures.incrementAndGet();
+    }
+
     public static Snapshot snapshot() {
         Map<Long, ScopeStatus> scopes = new LinkedHashMap<>();
         for (Map.Entry<Long, MutableScopeStatus> entry : activeScopes.entrySet()) {
             MutableScopeStatus value = entry.getValue();
             scopes.put(entry.getKey(), new ScopeStatus(value.scopeId, value.ownerThreadId,
-                value.ownerThreadName, value.openedAt, Set.copyOf(value.resourceKeys)));
+                value.ownerThreadName, value.openedAt,
+                Math.max(0L, System.currentTimeMillis() - value.openedAt),
+                Set.copyOf(value.resourceKeys)));
         }
         return new Snapshot(active.get(), committed.get(), rolledBack.get(),
             rejectedDirtyEntry.get(), partialCommits.get(), inDoubtResources.get(),
-            Map.copyOf(scopes));
+            forcedCloses.get(), closeFailures.get(), Map.copyOf(scopes));
     }
 
     private static void closeScope(long scopeId) {
@@ -80,11 +93,12 @@ public final class TransactionScopeMetrics {
 
     public record Snapshot(long active, long committed, long rolledBack,
                            long rejectedDirtyEntry, long partialCommits,
-                           long inDoubtResources, Map<Long, ScopeStatus> activeScopes) {
+                           long inDoubtResources, long forcedCloses, long closeFailures,
+                           Map<Long, ScopeStatus> activeScopes) {
     }
 
     public record ScopeStatus(long scopeId, long ownerThreadId, String ownerThreadName,
-                              long openedAt, Set<String> resourceKeys) {
+                              long openedAt, long ageMillis, Set<String> resourceKeys) {
     }
 
     private static final class MutableScopeStatus {

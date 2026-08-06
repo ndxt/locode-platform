@@ -25,7 +25,7 @@
         "queryParams": {
           "userName": {
             "__type__": "template",
-            "value": "${__request_params.userName}"
+            "value": "{__request_params.userName}"
           }
         },
         "isAppendRequestParams": false,

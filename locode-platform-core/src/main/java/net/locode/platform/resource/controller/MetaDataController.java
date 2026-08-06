@@ -125,6 +125,8 @@ public class MetaDataController extends BaseController {
                     QueryAndNamedParams qAp = ParamsDrivenSQL.translateQuery(col.getReferenceData(), searchColumn);
                     List<Object[]> objects = DatabaseAccess.findObjectsBySql(
                         conn, qAp.getQuery(), qAp.getParams());
+                    // 只读短连接：显式结束事务，避免连接带未提交事务归还池后被下一个借用者继承。
+                    conn.commit();
                     if (objects != null) {
                         Map<String, String> stringMap = new HashMap<>(objects.size() * 3 / 2 + 1);
                         for (Object[] objs : objects) {

@@ -158,13 +158,30 @@ public abstract class AbstractSourceConnectThreadHolder {
     }
 
     public static Connection fetchConnect(DataService description) throws SQLException {
+        assertManagedScope("fetchConnect");
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         Connection connection = wrapper.fetchConnect(description, true);
         registerScopeResource(description);
         return connection;
     }
 
+    /** 将提交结果未知的连接标记为不可复用，连接由当前 scope 结束时统一关闭。 */
+    public static void markInDoubt(DataService description, SQLException cause) {
+        SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
+        wrapper.markInDoubt(description, cause);
+        ScopeState state = scopeState.get();
+        if (state != null) {
+            state.rollbackOnly = true;
+        }
+    }
+
+    public static boolean hasActiveResource(DataService description) {
+        SourceConnectThreadWrapper wrapper = threadLocal.peek();
+        return wrapper != null && wrapper.hasActiveConnection(description);
+    }
+
     public static StatefulRedisConnection<String, String> fetchRedisConnect(DataService description)  {
+        assertManagedScope("fetchRedisConnect");
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         StatefulRedisConnection<String, String> connection = wrapper.fetchRedisClient(description);
         registerScopeResource(description);
@@ -172,6 +189,7 @@ public abstract class AbstractSourceConnectThreadHolder {
     }
 
     public static HttpExecutorContext fetchHttpContext(DataService description) throws Exception {
+        assertManagedScope("fetchHttpContext");
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         HttpExecutorContext context = wrapper.fetchHttpContext(description);
         registerScopeResource(description);
@@ -179,6 +197,7 @@ public abstract class AbstractSourceConnectThreadHolder {
     }
 
     public static ElasticsearchClient fetchESClient(DataService description) throws Exception {
+        assertManagedScope("fetchESClient");
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         ElasticsearchClient client = wrapper.fetchESClient(description);
         registerScopeResource(description);
@@ -216,6 +235,7 @@ public abstract class AbstractSourceConnectThreadHolder {
             try {
                 conn.commit();
             } catch (SQLException e) {
+                markInDoubt(description, e);
                 ScopeState state = scopeState.get();
                 if (state != null) {
                     state.rollbackOnly = true;
@@ -254,6 +274,12 @@ public abstract class AbstractSourceConnectThreadHolder {
         if (state != null && description != null) {
             TransactionScopeMetrics.scopeResourceUsed(state.scopeId,
                 description.getServiceType() + ":" + description.getDatabaseCode());
+        }
+    }
+
+    private static void assertManagedScope(String operation) {
+        if (!isManagedScopeActive()) {
+            throw new IllegalStateException(operation + " 必须在活动的 DDE 事务 scope 内调用");
         }
     }
 
