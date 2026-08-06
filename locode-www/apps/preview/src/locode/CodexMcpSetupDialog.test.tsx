@@ -116,7 +116,7 @@ describe('CodexMcpSetupDialog', () => {
     vi.clearAllMocks();
   });
 
-  it('creates a PAT and copies path-free bearer TOML while masking its preview', async () => {
+  it('creates a PAT and copies an Agent setup prompt while masking its preview', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -129,19 +129,41 @@ describe('CodexMcpSetupDialog', () => {
     expect(screen.getByText('bearer（PAT）')).toBeInTheDocument();
     await createPat();
 
-    const preview = screen.getByLabelText('~/.codex/config.toml 片段') as HTMLTextAreaElement;
+    const advanced = screen
+      .getByText('高级手动配置与故障排查')
+      .closest('details') as HTMLDetailsElement;
+    expect(advanced.open).toBe(false);
+
+    const preview = screen.getByLabelText('Codex 自动配置提示词') as HTMLTextAreaElement;
     expect(preview.value).toContain('loc_***1234');
     expect(preview.value).not.toContain(createdToken.token);
+    expect(preview.value).toContain('@locode2/skills@1.0.0');
+    expect(preview.value).toContain('@locode2/mcp@1.1.0');
+    expect(preview.value).toContain('"clientCliRequired": false');
+    expect(preview.value).toContain('CLI 缺失只记录并启用配置文件回退');
 
-    await userEvent.click(screen.getAllByRole('button', { name: '复制，包含真实 token' })[0]!);
+    await userEvent.click(screen.getByText('高级手动配置与故障排查'));
+    expect(advanced.open).toBe(true);
+    expect(
+      (
+        screen.getByLabelText(
+          '~/.codex/config.toml 片段（只复制配置，不安装 Skills）',
+        ) as HTMLTextAreaElement
+      ).value,
+    ).toContain('LOCODE_AUTH_TOKEN = "loc_***1234"');
+
+    await userEvent.click(screen.getByRole('button', { name: '复制给 Codex 自动配置' }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const copiedText = writeText.mock.calls[0]?.[0] as string;
-    expect(copiedText).toContain(`LOCODE_AUTH_TOKEN = "${createdToken.token}"`);
-    expect(copiedText).toContain('LOCODE_AUTH_MODE = "bearer"');
-    expect(copiedText).toContain('LOCODE_MCP_STATUS_SCOPE = "scope-user-app"');
-    expect(copiedText).toContain('@locode2/mcp@1.0.1');
-    expect(copiedText).not.toContain('cwd =');
+    expect(copiedText).toContain(`"LOCODE_AUTH_TOKEN": "${createdToken.token}"`);
+    expect(copiedText).toContain('"LOCODE_AUTH_MODE": "bearer"');
+    expect(copiedText).toContain('"LOCODE_MCP_STATUS_SCOPE": "scope-user-app"');
+    expect(copiedText).toContain('@locode2/mcp@1.1.0');
+    expect(copiedText).not.toContain('locode-www');
+    expect(messageMock.success).toHaveBeenCalledWith(
+      expect.stringContaining('只粘贴到可信的 Codex 会话'),
+    );
   });
 
   it('switches client tabs, creates a client-specific token, and copies its configuration', async () => {
@@ -167,21 +189,34 @@ describe('CodexMcpSetupDialog', () => {
       tokenName: 'Claude Code MCP',
       clientName: 'Claude Code',
     });
-    expect(screen.getByText('.mcp.json 片段（覆盖已有 locode 配置）')).toBeInTheDocument();
     expect(
-      screen.getByText('PowerShell 验证、安装 Skills 并更新 Claude Code 配置'),
+      screen.getByText('推荐：复制给 Claude Code，让它自动安装 MCP 和 Skills'),
     ).toBeInTheDocument();
-    await userEvent.click(screen.getAllByRole('button', { name: '复制，包含真实 token' })[0]!);
+    const preview = screen.getByLabelText('Claude Code 自动配置提示词') as HTMLTextAreaElement;
+    expect(preview.value).toContain('"kind": "claude-code"');
+    expect(preview.value).toContain('loc_***1234');
+    expect(preview.value).toContain('claude mcp add-json --scope user');
+    expect(preview.value).toContain('~/.claude.json');
+    expect(
+      screen.getByLabelText('~/.claude.json 用户级 mcpServers 片段（不要写入项目 .mcp.json）'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('.mcp.json 片段（只复制配置，不安装 Skills）'),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: '复制给 Claude Code 自动配置' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(writeText.mock.calls[0]?.[0]).toContain('"LOCODE_AUTH_MODE": "bearer"');
     expect(writeText.mock.calls[0]?.[0]).toContain('"LOCODE_MCP_CLIENT_NAME": "Claude Code"');
+    expect(writeText.mock.calls[0]?.[0]).toContain('--client claude-code --strict');
+    expect(writeText.mock.calls[0]?.[0]).toContain('不得把 PAT 写入项目 .mcp.json');
   });
 
   it('blocks copy until a PAT and status scope are available', async () => {
     renderDialog({ mcpStatusScope: undefined });
 
     await waitFor(() =>
-      expect(screen.getAllByRole('button', { name: '复制，包含真实 token' })[0]).toBeDisabled(),
+      expect(screen.getByRole('button', { name: '复制给 Codex 自动配置' })).toBeDisabled(),
     );
     expect(screen.getByText(/还缺少/)).toHaveTextContent('MCP 访问令牌');
     expect(screen.getByText(/还缺少/)).toHaveTextContent('账号连接范围');
@@ -197,8 +232,14 @@ describe('CodexMcpSetupDialog', () => {
 
     expect(screen.getByText('session（临时兼容）')).toBeInTheDocument();
     expect(screen.getByText('brow***oken')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Codex 自动配置提示词')).not.toBeInTheDocument();
+    expect(screen.getByText(/为避免把浏览器 Session 发送到 Agent 聊天/)).toBeInTheDocument();
     expect(
-      (screen.getByLabelText('~/.codex/config.toml 片段') as HTMLTextAreaElement).value,
+      (
+        screen.getByLabelText(
+          '~/.codex/config.toml 片段（只复制配置，不安装 Skills）',
+        ) as HTMLTextAreaElement
+      ).value,
     ).toContain('LOCODE_AUTH_MODE = "session"');
   });
 
@@ -232,10 +273,10 @@ describe('CodexMcpSetupDialog', () => {
     view.rerender(<CodexMcpSetupDialog {...props} open />);
 
     await waitFor(() =>
-      expect(screen.getAllByRole('button', { name: '复制，包含真实 token' })[0]).toBeDisabled(),
+      expect(screen.getByRole('button', { name: '复制给 Codex 自动配置' })).toBeDisabled(),
     );
     expect(
-      (screen.getByLabelText('~/.codex/config.toml 片段') as HTMLTextAreaElement).value,
+      (screen.getByLabelText('Codex 自动配置提示词') as HTMLTextAreaElement).value,
     ).not.toContain(createdToken.token);
   });
 
@@ -252,7 +293,7 @@ describe('CodexMcpSetupDialog', () => {
   it('states that no source checkout or local path is required', async () => {
     renderDialog();
     await screen.findByRole('button', { name: '为 Codex 创建 90 天访问令牌' });
-    expect(screen.getByText(/无需 locode-www 源码/)).toBeInTheDocument();
+    expect(screen.getByText(/无需源码、本地路径或客户端 CLI/)).toBeInTheDocument();
     expect(screen.queryByLabelText('本地 locode-www 路径')).not.toBeInTheDocument();
   });
 });

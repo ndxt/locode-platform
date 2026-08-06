@@ -7,6 +7,7 @@ import type {
 import {
   buildClaudeCodeMcpAddCommand,
   buildClaudeCodeMcpJson,
+  buildLocodeAgentSetupPrompt,
   buildCodexMcpAddCommand,
   buildCodexMcpToml,
   buildOpenCodeMcpJsonc,
@@ -15,6 +16,7 @@ import {
   maskCodexMcpToken,
   type CodexMcpSetupInput,
   type CodexMcpSetupMissingField,
+  type LocodeMcpClientKind,
 } from './codex-mcp-setup';
 
 type McpClientKey = 'codex' | 'claudeCode' | 'openCode';
@@ -45,6 +47,12 @@ const clientLabels: Record<McpClientKey, string> = {
   codex: 'Codex',
   claudeCode: 'Claude Code',
   openCode: 'OpenCode',
+};
+
+const clientKinds: Record<McpClientKey, LocodeMcpClientKind> = {
+  codex: 'codex',
+  claudeCode: 'claude-code',
+  openCode: 'opencode',
 };
 
 const clientBadgeStyles: Record<McpClientKey, CSSProperties> = {
@@ -124,6 +132,85 @@ function CopyBlock({
           minHeight: 178,
           display: 'block',
           border: 0,
+          resize: 'vertical',
+          padding: 12,
+          color: '#111827',
+          background: '#ffffff',
+          fontFamily:
+            'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+          fontSize: 12,
+          lineHeight: 1.6,
+          outline: 'none',
+        }}
+      />
+    </div>
+  );
+}
+
+function AgentPromptBlock({
+  clientLabel,
+  displayValue,
+  disabled,
+  onCopy,
+}: {
+  clientLabel: string;
+  displayValue: string;
+  disabled: boolean;
+  onCopy: () => void;
+}) {
+  const title = `推荐：复制给 ${clientLabel}，让它自动安装 MCP 和 Skills`;
+  return (
+    <div
+      style={{
+        display: 'grid',
+        gap: 12,
+        padding: 16,
+        border: '1px solid #91caff',
+        borderRadius: 8,
+        background: '#f0f7ff',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+        }}
+      >
+        <div>
+          <div style={{ color: '#111827', fontWeight: 600 }}>{title}</div>
+          <div style={{ color: '#475569', fontSize: 12, marginTop: 4 }}>
+            适合普通用户；客户端 CLI 不是必需条件，没有 CLI 时 Agent 会安全修改用户配置文件。
+          </div>
+        </div>
+        <antd.Button type="primary" disabled={disabled} onClick={onCopy}>
+          复制给 {clientLabel} 自动配置
+        </antd.Button>
+      </div>
+
+      <ol style={{ margin: 0, paddingLeft: 20, color: '#334155', lineHeight: 1.8 }}>
+        <li>先创建当前客户端的专用访问令牌。</li>
+        <li>复制并粘贴给 {clientLabel}，按提示批准 Skills、doctor 和用户配置操作。</li>
+        <li>安装完成后重启 {clientLabel} 或新建会话，再验证连接。</li>
+      </ol>
+
+      <antd.Alert
+        type="warning"
+        showIcon
+        message={`复制内容包含 ${clientLabel} 专用 PAT，只能粘贴到可信的 ${clientLabel} 会话，禁止发送到共享聊天、工单或公开渠道。`}
+      />
+
+      <textarea
+        readOnly
+        value={displayValue}
+        aria-label={`${clientLabel} 自动配置提示词`}
+        style={{
+          width: '100%',
+          minHeight: 210,
+          display: 'block',
+          border: '1px solid #bfdbfe',
+          borderRadius: 6,
           resize: 'vertical',
           padding: 12,
           color: '#111827',
@@ -228,46 +315,61 @@ export function CodexMcpSetupDialog({
     () => buildOpenCodeMcpSetupCommand(setupInput),
     [setupInput],
   );
+  const agentSetupPrompt = useMemo(
+    () => buildLocodeAgentSetupPrompt(setupInput, clientKinds[activeClient]),
+    [activeClient, setupInput],
+  );
 
   const copyBlocks = useMemo(
     () => ({
       codex: [
-        { title: '~/.codex/config.toml 片段（只复制配置，不安装 Skills）', value: toml, copyLabel: 'config.toml 片段' },
         {
-          title: 'PowerShell 验证、安装 Skills 并更新 Codex 配置',
+          title: '~/.codex/config.toml 片段（只复制配置，不安装 Skills）',
+          value: toml,
+          copyLabel: 'config.toml 片段',
+        },
+        {
+          title: 'PowerShell 验证并安装 Skills（不依赖 Codex CLI，配置片段需另行合并）',
           value: addCommand,
-          copyLabel: 'Codex 安装命令',
+          copyLabel: 'Codex 验证与 Skills 安装命令',
         },
       ],
       claudeCode: [
         {
-          title: '.mcp.json 片段（只复制配置，不安装 Skills）',
+          title: '~/.claude.json 用户级 mcpServers 片段（不要写入项目 .mcp.json）',
           value: claudeCodeMcpJson,
-          copyLabel: 'Claude Code .mcp.json 片段',
+          copyLabel: 'Claude Code 用户级配置片段',
         },
         {
-          title: 'PowerShell 验证、安装 Skills 并更新 Claude Code 配置',
+          title: 'PowerShell 验证、安装 Skills 并通过 Claude CLI 更新用户级配置',
           value: claudeCodeAddCommand,
-          copyLabel: 'claude mcp add 命令',
+          copyLabel: 'claude mcp add-json --scope user 命令',
         },
       ],
       openCode: [
         {
-          title: 'PowerShell 验证、安装 Skills 并检查 OpenCode 配置',
+          title: 'PowerShell 验证并安装 Skills（不依赖 OpenCode CLI，配置片段需另行合并）',
           value: openCodeSetupCommand,
-          copyLabel: 'OpenCode 安装命令',
+          copyLabel: 'OpenCode 验证与 Skills 安装命令',
         },
         {
-          title: 'opencode.jsonc 片段（只复制配置，不安装 Skills）',
+          title: '用户级 opencode.jsonc 稳定 V1 片段（只复制配置，不安装 Skills）',
           value: openCodeJsonc,
-          copyLabel: 'OpenCode opencode.jsonc 片段',
+          copyLabel: 'OpenCode 用户级稳定 V1 配置片段',
         },
       ],
     }),
-    [addCommand, claudeCodeAddCommand, claudeCodeMcpJson, openCodeJsonc, openCodeSetupCommand, toml],
+    [
+      addCommand,
+      claudeCodeAddCommand,
+      claudeCodeMcpJson,
+      openCodeJsonc,
+      openCodeSetupCommand,
+      toml,
+    ],
   );
 
-  const copyText = async (label: string, value: string) => {
+  const copyText = async (label: string, value: string, agentPrompt = false) => {
     if (!canCopy) {
       void message.warning('请先创建 MCP 访问令牌');
       return;
@@ -277,7 +379,11 @@ export function CodexMcpSetupDialog({
       return;
     }
     await navigator.clipboard.writeText(value);
-    void message.success(`已复制 ${label}`);
+    void message.success(
+      agentPrompt
+        ? `已复制 ${label}，内容包含专用 PAT，请只粘贴到可信的 ${clientLabels[activeClient]} 会话`
+        : `已复制 ${label}`,
+    );
   };
 
   const createToken = async () => {
@@ -344,7 +450,7 @@ export function CodexMcpSetupDialog({
         <antd.Alert
           type="info"
           showIcon
-          message="MCP 使用独立 PAT，不会读取、替换或轮换浏览器登录 Session。公开 npm 包可直接启动，无需 locode-www 源码或本地路径。"
+          message="MCP 使用独立 PAT，不会读取、替换或轮换浏览器登录 Session。公开 npm 包可直接启动，无需源码、本地路径或客户端 CLI。"
         />
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
@@ -460,7 +566,7 @@ export function CodexMcpSetupDialog({
           <antd.Alert
             type="success"
             showIcon
-            message={`令牌 ${issuedToken.tokenName} 已创建，有效期至 ${formatDate(issuedToken.expiresAt)}。请现在复制配置。`}
+            message={`令牌 ${issuedToken.tokenName} 已创建，有效期至 ${formatDate(issuedToken.expiresAt)}。请立即复制给 ${clientLabels[activeClient]} 自动配置。`}
           />
         ) : null}
 
@@ -472,16 +578,64 @@ export function CodexMcpSetupDialog({
           />
         ) : null}
 
-        {copyBlocks[activeClient].map((block) => (
-          <CopyBlock
-            key={block.title}
-            title={block.title}
-            value={block.value}
-            displayValue={redactToken(block.value, rawAuthToken)}
+        {!legacyMode ? (
+          <AgentPromptBlock
+            clientLabel={clientLabels[activeClient]}
+            displayValue={redactToken(agentSetupPrompt, rawAuthToken)}
             disabled={!canCopy}
-            onCopy={() => void copyText(block.copyLabel, block.value)}
+            onCopy={() =>
+              void copyText(`${clientLabels[activeClient]} 自动配置提示词`, agentSetupPrompt, true)
+            }
           />
-        ))}
+        ) : (
+          <antd.Alert
+            type="warning"
+            showIcon
+            message="当前使用旧后台 Session 兼容模式。为避免把浏览器 Session 发送到 Agent 聊天，不提供自动配置提示词，请仅使用下方高级手动配置。"
+          />
+        )}
+
+        <details
+          style={{
+            border: '1px solid #e5e7eb',
+            borderRadius: 8,
+            background: '#ffffff',
+          }}
+        >
+          <summary
+            style={{
+              cursor: 'pointer',
+              padding: '12px 14px',
+              color: '#334155',
+              fontWeight: 600,
+            }}
+          >
+            高级手动配置与故障排查
+          </summary>
+          <div
+            style={{
+              display: 'grid',
+              gap: 12,
+              padding: '0 14px 14px',
+              borderTop: '1px solid #f1f5f9',
+            }}
+          >
+            <div style={{ color: '#64748b', fontSize: 12, paddingTop: 12 }}>
+              自动配置失败、Agent 缺少终端权限或需要人工检查时再使用。配置文件片段不依赖客户端
+              CLI；标明 CLI 的命令仅在对应命令可用时运行。以下复制内容同样包含真实凭证。
+            </div>
+            {copyBlocks[activeClient].map((block) => (
+              <CopyBlock
+                key={block.title}
+                title={block.title}
+                value={block.value}
+                displayValue={redactToken(block.value, rawAuthToken)}
+                disabled={!canCopy}
+                onCopy={() => void copyText(block.copyLabel, block.value)}
+              />
+            ))}
+          </div>
+        </details>
 
         {apiAvailability === 'available' ? (
           <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: 12 }}>
