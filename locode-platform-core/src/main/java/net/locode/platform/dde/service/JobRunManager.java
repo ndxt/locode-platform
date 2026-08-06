@@ -31,8 +31,8 @@ public interface JobRunManager {
 
     JobRun getJobRun(String runId);
 
-    /** 状态机：PENDING → RUNNING，记录 beginTime。 */
-    void markRunning(String runId);
+    /** 状态机：PENDING → RUNNING，记录 beginTime。返回是否抢占成功（CAS，供多 agent 轮询抢占）。 */
+    boolean markRunning(String runId);
 
     /** 状态机：→ SUCCESS，记录 endTime。 */
     void markSuccess(String runId);
@@ -57,6 +57,9 @@ public interface JobRunManager {
 
     /** 按租户+状态查询（监控/调度用）。 */
     List<JobRun> listByTopUnitAndState(String topUnit, String state);
+
+    /** 按状态查询所有租户的实例（agent 轮询 PENDING 用）。 */
+    List<JobRun> listByState(String state);
 
     void deleteJobRun(String runId);
 

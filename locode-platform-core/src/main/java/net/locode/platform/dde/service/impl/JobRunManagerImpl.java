@@ -58,12 +58,13 @@ public class JobRunManagerImpl implements JobRunManager {
     }
 
     @Override
-    public void markRunning(String runId) {
+    public boolean markRunning(String runId) {
         Date now = DatetimeOpt.currentUtilDate();
-        DatabaseOptUtils.doExecuteSql(jobRunDao,
+        int rows = DatabaseOptUtils.doExecuteSql(jobRunDao,
             "update F_DDE_JOB_RUN set JOB_STATE = ?, BEGIN_TIME = ?, LAST_UPDATE_TIME = ? "
                 + "where RUN_ID = ? and JOB_STATE = ?",
             new Object[]{ JobRunState.RUNNING.name(), now, now, runId, JobRunState.PENDING.name() });
+        return rows > 0;
     }
 
     @Override
@@ -132,6 +133,13 @@ public class JobRunManagerImpl implements JobRunManager {
     public List<JobRun> listByTopUnitAndState(String topUnit, String state) {
         Map<String, Object> filter = new HashMap<>(4);
         filter.put("topUnit", topUnit);
+        filter.put("jobState", state);
+        return jobRunDao.listObjectsByProperties(filter);
+    }
+
+    @Override
+    public List<JobRun> listByState(String state) {
+        Map<String, Object> filter = new HashMap<>(2);
         filter.put("jobState", state);
         return jobRunDao.listObjectsByProperties(filter);
     }

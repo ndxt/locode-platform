@@ -29,18 +29,13 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 数据中台作业执行器：把"一次 DDE API 调用"封装为"一个作业实例"异步执行，
- * 并联动 JobRun 状态机（PENDING → RUNNING → SUCCESS/FAILED）。
+ * 数据中台作业执行器（PENDING 队列模式）。
  *
- * <p>能力：</p>
- * <ul>
- *   <li>M0.2 异步执行 + 状态机（submit/executeRun + hasActive 并发控制）</li>
- *   <li>M0.3 失败重试（scheduleRetry，triggerType=RETRY，retryAttempt 递增）；
- *       断点续跑依赖 progress_json + jobContext 算子（M0.6）</li>
- *   <li>M0.4 DAG 依赖触发（triggerDownstream，推模式，成功后触发下游）+ 补数据（submitBackfill）</li>
- * </ul>
+ * <p>所有触发（CRON/MANUAL/BACKFILL/UPSTREAM/RETRY）都只创建 PENDING JobRun；
+ * 由 {@link JobRunPoller} 轮询 PENDING → markRunning 抢占（CAS，多 agent 竞争）→ 调用 {@link #execute} 异步执行。</p>
  *
- * <p>失败告警（M0.5）在 {@link #scheduleRetry} 重试耗尽处扩展。</p>
+ * <p>能力：异步执行 + 状态机（M0.2）、失败重试（M0.3）、DAG 依赖触发 + 补数据（M0.4）。
+ * 失败告警（M0.5）在 {@link #scheduleRetry} 重试耗尽处扩展。</p>
  */
 @Service
 public class JobExecutor {
@@ -84,7 +79,7 @@ public class JobExecutor {
     }
 
     /**
-     * 提交作业：创建 PENDING 实例并异步执行。
+     * 提交作业：创建 PENDING 实例（不直接执行，由 {@link JobRunPoller} 轮询消费）。
      *
      * @return 作业运行实例ID；不可运行或已有运行中实例时返回 null。
      */
@@ -101,15 +96,13 @@ public class JobExecutor {
         }
         JobRun run = jobRunManager.createJobRun(null, optApiId, api.getTopUnit(), api.getApplicationId(),
             businessDate, triggerType.name(), parentRunId, retryAttempt);
-        String runId = run.getRunId();
-        executorService.submit(() -> executeRun(runId, optApiId));
-        logger.info("作业已提交：optApiId={}, runId={}, trigger={}, businessDate={}",
-            optApiId, runId, triggerType, businessDate);
-        return runId;
+        logger.info("作业已入队（PENDING）：optApiId={}, runId={}, trigger={}, businessDate={}",
+            optApiId, run.getRunId(), triggerType, businessDate);
+        return run.getRunId();
     }
 
     /**
-     * 补数据（M0.4）：按 businessDate 区间逐日提交作业（BACKFILL）。
+     * 补数据（M0.4）：按 businessDate 区间逐日创建 BACKFILL 作业（PENDING）。
      * businessDateExpr 的复杂解析（如 T-1）后续阶段补，M0.4 按日期本身逐日。
      */
     public void submitBackfill(String optApiId, Date startDate, Date endDate) {
@@ -124,12 +117,19 @@ public class JobExecutor {
             day = DatetimeOpt.addDays(day, 1);
             count++;
         }
-        logger.info("补数据提交：optApiId={}, 区间={}~{}, 共 {} 天", optApiId, startDate, endDate, count);
+        logger.info("补数据已入队：optApiId={}, 区间={}~{}, 共 {} 天", optApiId, startDate, endDate, count);
     }
 
-    private void executeRun(String runId, String optApiId) {
+    /**
+     * 供 {@link JobRunPoller} 抢占成功后调用：提交执行池异步执行。
+     */
+    public void execute(String runId, String optApiId) {
+        executorService.submit(() -> doExecute(runId, optApiId));
+    }
+
+    private void doExecute(String runId, String optApiId) {
         try {
-            jobRunManager.markRunning(runId);
+            // markRunning 已由 JobRunPoller 抢占时完成
             DataOptResult result = runOptApi.callApiForJob(optApiId, runId, null);
             if (result != null && result.hasErrors()) {
                 String msg = safeErrorMsg(result);
@@ -139,7 +139,7 @@ public class JobExecutor {
             } else {
                 jobRunManager.markSuccess(runId);
                 logger.info("作业运行成功：runId={}", runId);
-                // M0.4 DAG 依赖触发下游（推模式）
+                // M0.4 DAG 依赖触发下游（推模式，下游 submit 创建 PENDING，轮询器消费）
                 JobRun run = jobRunManager.getJobRun(runId);
                 Date businessDate = run == null ? null : run.getBusinessDate();
                 triggerDownstream(optApiId, runId, businessDate);
@@ -152,10 +152,9 @@ public class JobExecutor {
     }
 
     /**
-     * DAG 依赖触发（推模式，M0.4）：查找以 optApiId 为上游的下游作业，逐个触发。
+     * DAG 依赖触发（推模式，M0.4）：查找以 optApiId 为上游的下游作业，逐个 submit（创建 PENDING）。
      * MVP 全扫描 taskType=T 作业解析 upstreamDeps（作业数有限可接受）；
      * 不检测循环依赖（由作业配置保证无环），后续可加反向索引与环检测优化。
-     * 多 agent 分片时，下游 submit 受 hasActive 控制，不会重复执行。
      */
     private void triggerDownstream(String upstreamApiId, String upstreamRunId, Date businessDate) {
         Map<String, Object> filter = new HashMap<>(4);
@@ -171,14 +170,13 @@ public class JobExecutor {
             }
             JobConfig config = JobConfig.fromExtProps(job.getExtProps());
             if (config.getUpstreamDeps().contains(upstreamApiId)) {
-                // 下游：UPSTREAM 触发，parentRunId 关联上游，businessDate 对齐
                 submit(job.getOptApiId(), JobTriggerType.UPSTREAM, businessDate, upstreamRunId, 0);
             }
         }
     }
 
     /**
-     * 失败重试（M0.3）：读取 JobConfig.retryCount，未超限则延迟创建重试实例并执行。
+     * 失败重试（M0.3）：读取 JobConfig.retryCount，未超限则延迟创建 RETRY 作业（PENDING，由轮询器消费）。
      */
     private void scheduleRetry(String optApiId, String failedRunId) {
         OptApiInfo api = optApiInfoDao.getObjectById(optApiId);
@@ -202,15 +200,15 @@ public class JobExecutor {
         String topUnit = api.getTopUnit();
         String applicationId = api.getApplicationId();
         Date businessDate = failedRun == null ? null : failedRun.getBusinessDate();
-        logger.info("作业 {} 将在 {}s 后重试（第 {}/{} 次）", optApiId, delay, nextAttempt, config.getRetryCount());
+        logger.info("作业 {} 将在 {}s 后创建重试实例（第 {}/{} 次）", optApiId, delay, nextAttempt, config.getRetryCount());
         retryScheduler.schedule(() -> {
             try {
-                // 重试实例：triggerType=RETRY，parentRunId 关联上次失败实例（重试链），retryAttempt 递增
-                JobRun retryRun = jobRunManager.createJobRun(null, optApiId, topUnit, applicationId,
+                // 重试 PENDING：triggerType=RETRY，parentRunId 关联上次失败（重试链），retryAttempt 递增
+                // 由 JobRunPoller 轮询消费
+                jobRunManager.createJobRun(null, optApiId, topUnit, applicationId,
                     businessDate, JobTriggerType.RETRY.name(), failedRunId, nextAttempt);
-                executorService.submit(() -> executeRun(retryRun.getRunId(), optApiId));
             } catch (Exception e) {
-                logger.error("调度作业重试失败：optApiId={}, failedRunId={}", optApiId, failedRunId, e);
+                logger.error("创建重试作业失败：optApiId={}, failedRunId={}", optApiId, failedRunId, e);
             }
         }, delay, TimeUnit.SECONDS);
     }
