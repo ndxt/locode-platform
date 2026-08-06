@@ -160,7 +160,7 @@ export interface LocodeMenuCommitResult {
   committed: LocodeMenuOperationPreview[];
 }
 
-export type LocodeFileOperationAction = 'rename' | 'move' | 'copy' | 'mkdir';
+export type LocodeFileOperationAction = 'rename' | 'move' | 'copy' | 'mkdir' | 'rmdir';
 
 export interface LocodeFileOperation {
   action: LocodeFileOperationAction;

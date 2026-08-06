@@ -5226,8 +5226,18 @@ function validateSingleFileOperation(
     severity: 'error',
     message,
   });
-  if (!['rename', 'move', 'copy', 'mkdir'].includes(operation.action)) {
+  if (!['rename', 'move', 'copy', 'mkdir', 'rmdir'].includes(operation.action)) {
     return [issue('Unsupported action.')];
+  }
+
+  if (operation.action === 'rmdir') {
+    const source = resolveFileOperationNode(nodes, operation);
+    if (!source) return [issue('Source directory not found.')];
+    if (source.type !== 'directory') return [issue('rmdir only supports directories.')];
+    if (nodes.some((node) => node.parentId === source.id)) {
+      return [issue('Directory must be empty before rmdir.')];
+    }
+    return [];
   }
 
   if (operation.action === 'mkdir') {
@@ -5382,6 +5392,17 @@ function applyFileOperationLocally(
 
   const source = resolveFileOperationNode(nodes, operation);
   if (!source) throw new Error(`Source node not found for operation ${options.operationIndex}`);
+  if (operation.action === 'rmdir') {
+    return {
+      nodes: nodes.filter((node) => node.id !== source.id),
+      preview: {
+        operationIndex: options.operationIndex,
+        action: 'rmdir',
+        nodeId: source.id,
+        nodeName: source.name,
+      },
+    };
+  }
   if (operation.action === 'rename') {
     const newName = normalizeString(operation.newName)!;
     return {

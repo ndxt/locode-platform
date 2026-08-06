@@ -139,6 +139,7 @@ test('Locode MCP tool list includes menu management tools', () => {
   assert.equal(toolNames.includes('file_operation_commit'), true);
   const fileStageTool = LOCODE_ARTIFACT_TOOLS.find((tool) => tool.name === 'file_operation_stage');
   assert.match(JSON.stringify(fileStageTool?.inputSchema), /"mkdir"/);
+  assert.match(JSON.stringify(fileStageTool?.inputSchema), /"rmdir"/);
   assert.equal(toolNames.includes('skill_list'), true);
   assert.equal(toolNames.includes('skill_read'), true);
   assert.equal(toolNames.includes('id_generate'), true);
@@ -1735,6 +1736,46 @@ test('Locode file operations create directories sequentially and preserve canoni
 
   const tree = await harness.service.listFileTree();
   assert.deepEqual(tree.workspaceSync, { mode: 'v2', revision: '2' });
+});
+
+test('Locode file operations remove only empty directories', async () => {
+  const harness = createV2FileOperationHarness([
+    testDirectoryNode('empty', '空目录'),
+    testDirectoryNode('non-empty', '非空目录'),
+    testFileNode('child', '子文件', 'page', 'non-empty'),
+  ]);
+
+  const invalid = await harness.service.validateFileOperations([
+    { action: 'rmdir', nodeId: 'non-empty' },
+  ]);
+  assert.equal(invalid.ok, false);
+  assert.match(invalid.issues[0]?.message ?? '', /empty|空/);
+
+  const stage = await harness.service.stageFileOperations([{ action: 'rmdir', nodeId: 'empty' }]);
+  assert.equal(stage.ok, true, JSON.stringify(stage.issues));
+  assert.equal(stage.preview[0]?.action, 'rmdir');
+
+  const committed = await harness.service.commitFileOperationStage(stage.stageId!);
+  assert.equal(committed.revision, '2');
+  const nodes = harness.getManifestNodes();
+  assert.equal(
+    nodes.some((node) => node.id === 'empty'),
+    false,
+  );
+  assert.equal(
+    nodes.some((node) => node.id === 'non-empty'),
+    true,
+  );
+  assert.equal(
+    nodes.some((node) => node.id === 'child'),
+    true,
+  );
+  assert.equal(
+    harness.requests.filter(
+      (request) => request.method === 'POST' && request.pathname.endsWith('/commit'),
+    ).length,
+    1,
+  );
 });
 
 test('Locode file operations commit 38 directories and 184 moves as one V2 replacement', async () => {

@@ -8,7 +8,7 @@ import {
   resolveLocodeAuthFromEnv,
 } from '../../../vendor/claude-lib/packages/locode-mcp/src/client.js';
 
-const PACKAGE_VERSION = '1.2.0';
+const PACKAGE_VERSION = '1.3.1';
 
 type SkillClient = 'codex' | 'opencode' | 'claude-code' | 'all';
 

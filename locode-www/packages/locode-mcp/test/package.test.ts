@@ -38,6 +38,6 @@ test('package and Claude plugin versions stay aligned', () => {
     readFileSync(join(process.cwd(), '.claude-plugin', 'plugin.json'), 'utf8'),
   ) as { version?: string };
 
-  assert.equal(packageJson.version, '1.2.0');
+  assert.equal(packageJson.version, '1.3.1');
   assert.equal(pluginJson.version, packageJson.version);
 });

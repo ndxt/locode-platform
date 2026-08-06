@@ -7,7 +7,7 @@ Standalone Locode MCP server for Codex, OpenCode, Claude Code, and other MCP cli
 Requires Node.js 20.19 or newer.
 
 ```bash
-npx --yes @locode2/mcp@1.2.0 serve
+npx --yes @locode2/mcp@1.3.1 serve
 ```
 
 Configure `LOCODE_BASE_URL`, `LOCODE_AUTH_MODE`, and `LOCODE_AUTH_TOKEN`. Set
@@ -34,7 +34,7 @@ or written.
 Validate a new credential before replacing an existing client configuration:
 
 ```bash
-npx --yes @locode2/mcp@1.2.0 doctor
+npx --yes @locode2/mcp@1.3.1 doctor
 ```
 
 `doctor` verifies the current user and tenant list and reports network, 401, and
@@ -43,8 +43,9 @@ npx --yes @locode2/mcp@1.2.0 doctor
 revision before replacing an existing client configuration.
 
 Workspace V2 projects use the versioned snapshot and atomic commit endpoints.
-File structure batches support `mkdir`, `rename`, `move`, and `copy` in order,
-so a directory can be created and populated in one staged commit. V1 projects
+File structure batches support `mkdir`, `rmdir`, `rename`, `move`, and `copy` in order;
+`rmdir` is restricted to empty directories, so it cannot remove files. A directory
+can be created and populated in one staged commit. V1 projects
 continue to use the legacy whole-document tableDesign fallback.
 
 ## Portable skills
