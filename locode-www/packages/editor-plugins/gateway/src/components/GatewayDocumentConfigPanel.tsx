@@ -131,6 +131,37 @@ function buildContract(meta: GatewayDocumentMeta): ComponentContract {
       default: meta.taskCron ?? '',
       description: '定时任务 Cron 表达式',
     };
+    // 数据中台作业配置（写入 extProps.job，后端 JobConfig 读取；详见阶段0计划）
+    props.jobUpstreamDeps = {
+      type: 'string',
+      default: meta.jobUpstreamDeps ?? '',
+      description: '上游作业ID列表（逗号分隔，DAG 依赖）',
+    };
+    props.jobBusinessDateExpr = {
+      type: 'string',
+      default: meta.jobBusinessDateExpr ?? '',
+      description: '业务日期表达式（如 T-1）',
+    };
+    props.jobRetryCount = {
+      type: 'string',
+      default: meta.jobRetryCount ?? '',
+      description: '失败重试次数（0=不重试）',
+    };
+    props.jobRetryIntervalSeconds = {
+      type: 'string',
+      default: meta.jobRetryIntervalSeconds ?? '',
+      description: '重试间隔秒（默认 300）',
+    };
+    props.jobTimeoutSeconds = {
+      type: 'string',
+      default: meta.jobTimeoutSeconds ?? '',
+      description: '作业超时秒（<=0 不限时）',
+    };
+    props.jobAlertTargets = {
+      type: 'string',
+      default: meta.jobAlertTargets ?? '',
+      description: '告警目标（逗号分隔，用户/角色 code）',
+    };
   }
 
   if (meta.taskType === 'G' || meta.taskType === 'P' || meta.taskType === 'U' || meta.taskType === 'D') {

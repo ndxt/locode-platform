@@ -832,13 +832,64 @@ export function buildGatewayExtProps(
   document: GatewayDocumentSchema,
   extProps?: Record<string, unknown>,
 ): Record<string, unknown> | undefined {
+  const meta = normalizeMeta(document);
+  const job = buildJobConfigFromMeta(meta);
   const nextExtProps = {
     ...(extProps ?? {}),
     ...(document.params && Object.keys(document.params).length > 0
       ? { params: document.params }
       : {}),
+    ...(job ? { job } : {}),
   };
   return Object.keys(nextExtProps).length > 0 ? nextExtProps : undefined;
+}
+
+/**
+ * 从 meta 的扁平作业字段组装 extProps.job（后端 JobConfig.fromExtProps 读取）。
+ * 仅当配置了任意作业属性时输出 job 节点。
+ */
+function buildJobConfigFromMeta(meta: GatewayDocumentMeta): Record<string, unknown> | undefined {
+  const job: Record<string, unknown> = {};
+  const upstreamDeps = splitCsv(meta.jobUpstreamDeps);
+  if (upstreamDeps.length > 0) {
+    job.upstreamDeps = upstreamDeps;
+  }
+  if (typeof meta.jobBusinessDateExpr === 'string' && meta.jobBusinessDateExpr.trim()) {
+    job.businessDateExpr = meta.jobBusinessDateExpr.trim();
+  }
+  const retryCount = parseNumber(meta.jobRetryCount);
+  if (retryCount !== undefined) {
+    job.retryCount = retryCount;
+  }
+  const retryInterval = parseNumber(meta.jobRetryIntervalSeconds);
+  job.retryIntervalSeconds = retryInterval ?? 300;
+  const timeout = parseNumber(meta.jobTimeoutSeconds);
+  if (timeout !== undefined) {
+    job.timeoutSeconds = timeout;
+  }
+  const alertTargets = splitCsv(meta.jobAlertTargets);
+  if (alertTargets.length > 0) {
+    job.alertTargets = alertTargets;
+  }
+  return Object.keys(job).length > 0 ? job : undefined;
+}
+
+function splitCsv(value: string | undefined): string[] {
+  if (typeof value !== 'string' || !value.trim()) {
+    return [];
+  }
+  return value
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function parseNumber(value: string | undefined): number | undefined {
+  if (typeof value !== 'string' || !value.trim()) {
+    return undefined;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 export function getPortById(
