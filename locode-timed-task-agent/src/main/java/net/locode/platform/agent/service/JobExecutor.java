@@ -3,9 +3,10 @@ package net.locode.platform.agent.service;
 import jakarta.annotation.PostConstruct;
 import net.locode.platform.agent.config.AgentConfig;
 import net.locode.platform.dde.dao.OptApiInfoDao;
-import net.locode.platform.dde.model.DataOptResult;
+import net.locode.platform.dde.engine.JobConfig;
 import net.locode.platform.dde.engine.JobTriggerType;
 import net.locode.platform.dde.engine.RunOptApi;
+import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.JobRun;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.JobRunManager;
@@ -16,7 +17,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.Date;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
@@ -27,7 +30,12 @@ import java.util.concurrent.TimeUnit;
  * <p>提交后立即返回 runId，不阻塞调用方；执行在线程池中异步进行。
  * 同一 optApiId 已有 PENDING/RUNNING 实例时跳过（并发控制）。</p>
  *
- * <p>重试（M0.3）、依赖触发下游（M0.4）、失败告警（M0.5）在 {@link #executeRun} 扩展。</p>
+ * <p>失败重试（M0.3）：按 {@link JobConfig#getRetryCount()} 延迟重试，重试实例 triggerType=RETRY、
+ * parentRunId 关联上次失败实例、retryAttempt 递增；重试耗尽则终态 FAILED。
+ * 断点续跑依赖 progress_json（M0.1 {@link JobRunManager#updateProgress}）+
+ * jobContext 算子（M0.6）读 progress 跳过已完成批次。</p>
+ *
+ * <p>依赖触发下游（M0.4）、失败告警（M0.5）在 {@link #executeRun} 扩展。</p>
  */
 @Service
 public class JobExecutor {
@@ -47,6 +55,7 @@ public class JobExecutor {
     private AgentConfig agentConfig;
 
     private ThreadPoolExecutor executorService;
+    private ScheduledExecutorService retryScheduler;
 
     @PostConstruct
     void init() {
@@ -61,17 +70,17 @@ public class JobExecutor {
                 return t;
             },
             new ThreadPoolExecutor.CallerRunsPolicy());
+        retryScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "dde-job-retry");
+            t.setDaemon(true);
+            return t;
+        });
         logger.info("JobExecutor 初始化：core={}, max={}, queue={}", core, max, queue);
     }
 
     /**
      * 提交作业：创建 PENDING 实例并异步执行。
      *
-     * @param optApiId     作业API ID
-     * @param triggerType  触发类型
-     * @param businessDate 业务日期（补数据/依赖对齐）
-     * @param parentRunId  上游运行实例ID（DAG 推模式触发下游时传入）
-     * @param retryAttempt 重试次数（首次 0）
      * @return 作业运行实例ID；不可运行或已有运行中实例时返回 null。
      */
     public String submit(String optApiId, JobTriggerType triggerType, Date businessDate,
@@ -102,7 +111,7 @@ public class JobExecutor {
                 String msg = safeErrorMsg(result);
                 logger.warn("作业运行失败：runId={}, msg={}", runId, msg);
                 jobRunManager.markFailed(runId, msg);
-                // M0.3 失败重试 / M0.5 告警 在此扩展
+                scheduleRetry(optApiId, runId);
             } else {
                 jobRunManager.markSuccess(runId);
                 logger.info("作业运行成功：runId={}", runId);
@@ -111,7 +120,46 @@ public class JobExecutor {
         } catch (Exception e) {
             logger.error("作业运行异常：runId={}", runId, e);
             jobRunManager.markFailed(runId, e.getMessage());
+            scheduleRetry(optApiId, runId);
         }
+    }
+
+    /**
+     * 失败重试（M0.3）：读取 JobConfig.retryCount，未超限则延迟创建重试实例并执行。
+     */
+    private void scheduleRetry(String optApiId, String failedRunId) {
+        OptApiInfo api = optApiInfoDao.getObjectById(optApiId);
+        if (api == null) {
+            return;
+        }
+        JobConfig config = JobConfig.fromExtProps(api.getExtProps());
+        if (config.getRetryCount() <= 0) {
+            // 未配置重试；M0.5 告警在此扩展
+            return;
+        }
+        JobRun failedRun = jobRunManager.getJobRun(failedRunId);
+        int nextAttempt = (failedRun == null ? 0 : failedRun.getRetryAttempt()) + 1;
+        if (nextAttempt > config.getRetryCount()) {
+            logger.warn("作业 {} 重试耗尽（{} 次），最终失败；lastFailedRunId={}",
+                optApiId, config.getRetryCount(), failedRunId);
+            // M0.5 最终失败告警在此扩展
+            return;
+        }
+        long delay = config.getRetryIntervalSeconds();
+        String topUnit = api.getTopUnit();
+        String applicationId = api.getApplicationId();
+        Date businessDate = failedRun == null ? null : failedRun.getBusinessDate();
+        logger.info("作业 {} 将在 {}s 后重试（第 {}/{} 次）", optApiId, delay, nextAttempt, config.getRetryCount());
+        retryScheduler.schedule(() -> {
+            try {
+                // 重试实例：triggerType=RETRY，parentRunId 关联上次失败实例（重试链），retryAttempt 递增
+                JobRun retryRun = jobRunManager.createJobRun(null, optApiId, topUnit, applicationId,
+                    businessDate, JobTriggerType.RETRY.name(), failedRunId, nextAttempt);
+                executorService.submit(() -> executeRun(retryRun.getRunId(), optApiId));
+            } catch (Exception e) {
+                logger.error("调度作业重试失败：optApiId={}, failedRunId={}", optApiId, failedRunId, e);
+            }
+        }, delay, TimeUnit.SECONDS);
     }
 
     private static String safeErrorMsg(DataOptResult result) {

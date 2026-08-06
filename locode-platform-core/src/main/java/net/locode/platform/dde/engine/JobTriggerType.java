@@ -11,5 +11,7 @@ public enum JobTriggerType {
     /** 上游作业成功后自动触发（DAG 推模式）。 */
     UPSTREAM,
     /** 补数据。 */
-    BACKFILL
+    BACKFILL,
+    /** 失败重试触发（M0.3）。 */
+    RETRY
 }
