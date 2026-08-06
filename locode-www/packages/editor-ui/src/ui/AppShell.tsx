@@ -131,19 +131,15 @@ const TOOLBAR_FILE_TYPES = new Set<FileType>([
   'react-page',
 ]);
 const IMAGE_EXPORT_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'flow', 'db']);
-const MY_APPLICATIONS_HIDDEN_AUXILIARY_PANEL_IDS = new Set(['locode-ai-agents']);
+const ADMIN_HIDDEN_AUXILIARY_PANEL_IDS = new Set(['locode-ai-agents']);
 
 export function resolveVisibleAuxiliaryPanels(
   panels: readonly AuxiliaryPanelContribution[],
-  activeWorkbenchViewId?: string | undefined,
+  activeWorkbenchModeId?: WorkbenchModeId | undefined,
 ): AuxiliaryPanelContribution[] {
   return [...panels]
     .filter(
-      (panel) =>
-        !(
-          activeWorkbenchViewId === 'admin.myApplications' &&
-          MY_APPLICATIONS_HIDDEN_AUXILIARY_PANEL_IDS.has(panel.id)
-        ),
+      (panel) => !(activeWorkbenchModeId === 'admin' && ADMIN_HIDDEN_AUXILIARY_PANEL_IDS.has(panel.id)),
     )
     .sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
 }
@@ -1664,13 +1660,12 @@ export function AppShell({
   const effectiveShowConsole = canUseDesignerPanels && showConsole;
   const isAdminWorkbenchMode = activeWorkbenchModeId === 'admin';
   const registeredAuxiliaryPanels = React.useMemo(
-    () => resolveVisibleAuxiliaryPanels(pluginContributes.auxiliaryPanels),
-    [pluginContributes.auxiliaryPanels],
+    () => resolveVisibleAuxiliaryPanels(pluginContributes.auxiliaryPanels, activeWorkbenchModeId),
+    [activeWorkbenchModeId, pluginContributes.auxiliaryPanels],
   );
   const auxiliaryPanels = React.useMemo(
-    () =>
-      resolveVisibleAuxiliaryPanels(pluginContributes.auxiliaryPanels, activeWorkbenchTab?.viewId),
-    [activeWorkbenchTab?.viewId, pluginContributes.auxiliaryPanels],
+    () => resolveVisibleAuxiliaryPanels(pluginContributes.auxiliaryPanels, activeWorkbenchModeId),
+    [activeWorkbenchModeId, pluginContributes.auxiliaryPanels],
   );
   const activeAuxiliaryPanel = React.useMemo(
     () =>
@@ -3798,6 +3793,30 @@ export function AppShell({
     }
     window.open(resolvedDocumentsUrl, '_blank', 'noopener,noreferrer');
   }, [onOpenDocuments, resolvedDocumentsUrl]);
+  const handleOpenUserSettings = React.useCallback(() => {
+    if (!isAdminWorkbenchMode) {
+      return;
+    }
+    void Promise.resolve(
+      resolvedPluginContext.commands?.execute('admin.openView', {
+        viewId: 'admin.personalSettings',
+      }),
+    )
+      .then((result) => {
+        if (
+          isRecord(result) &&
+          result.opened === false &&
+          typeof result.reason === 'string' &&
+          result.reason.trim()
+        ) {
+          resolvedPluginContext.notifications?.warning?.(result.reason.trim());
+        }
+      })
+      .catch((error) => {
+        const message = error instanceof Error ? error.message : '个人设置打开失败';
+        resolvedPluginContext.notifications?.warning?.(message);
+      });
+  }, [isAdminWorkbenchMode, resolvedPluginContext.commands, resolvedPluginContext.notifications]);
 
   const handleActivityBarOrderChange = React.useCallback(
     (order: ActivityBarOrderState) => {
@@ -3950,12 +3969,13 @@ export function AppShell({
         onClearLocalDatabases={onClearLocalDatabases}
         documentsUrl={resolvedDocumentsUrl}
         onOpenDocuments={handleOpenDocuments}
-        onImportProject={onImportProject}
-        onExportProject={onExportProject}
-        onOpenSwaggerDocs={onOpenSwaggerDocs}
-        onOpenCodexMcpSetup={onOpenCodexMcpSetup}
-        codexMcpStatus={codexMcpStatus}
-        codexMcpConnected={codexMcpConnected}
+        onOpenUserSettings={isAdminWorkbenchMode ? handleOpenUserSettings : undefined}
+        onImportProject={isAdminWorkbenchMode ? undefined : onImportProject}
+        onExportProject={isAdminWorkbenchMode ? undefined : onExportProject}
+        onOpenSwaggerDocs={isAdminWorkbenchMode ? undefined : onOpenSwaggerDocs}
+        onOpenCodexMcpSetup={isAdminWorkbenchMode ? undefined : onOpenCodexMcpSetup}
+        codexMcpStatus={isAdminWorkbenchMode ? undefined : codexMcpStatus}
+        codexMcpConnected={isAdminWorkbenchMode ? false : codexMcpConnected}
       />
 
       {/* Main Container */}

@@ -2554,6 +2554,72 @@ describe('AppShell', () => {
     expect(screen.queryByRole('button', { name: '返回设计器' })).toBeNull();
   });
 
+  it('keeps admin title bar focused on tenant help and personal settings', () => {
+    const execute = vi.fn();
+    const onOpenDocuments = vi.fn();
+    const adminTab = {
+      kind: 'workbench' as const,
+      fileId: 'workbench:admin.myApplications',
+      viewId: 'admin.myApplications',
+      fileName: '我的应用',
+      isDirty: false,
+    };
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.admin-title-bar-actions',
+        name: 'Admin Title Bar Actions Plugin',
+        contributes: {
+          workbenchViews: [
+            {
+              id: 'admin.myApplications',
+              modeId: 'admin',
+              label: '我的应用',
+              render: () => <div>Admin My Applications View</div>,
+            },
+            {
+              id: 'admin.personalSettings',
+              modeId: 'admin',
+              label: '个人设置',
+              render: () => <div>Admin Personal Settings View</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell
+        tabs={[adminTab]}
+        activeTabId={adminTab.fileId}
+        plugins={plugins}
+        pluginContext={{ commands: { execute } }}
+        userName="杨准生"
+        userTenantRoleName="租户管理员"
+        onOpenDocuments={onOpenDocuments}
+        onImportProject={vi.fn()}
+        onExportProject={vi.fn()}
+        onOpenSwaggerDocs={vi.fn()}
+        onOpenCodexMcpSetup={vi.fn()}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByRole('button', { name: /打开文档|Open Documents/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /导入项目包|Import Project Package/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /导出项目包|Export Project Package/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Swagger 文档' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Locode MCP 配置|Locode MCP Setup/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /打开文档|Open Documents/ }));
+    expect(onOpenDocuments).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /个人设置|Personal Settings/ }));
+    expect(execute).toHaveBeenCalledWith('admin.openView', {
+      viewId: 'admin.personalSettings',
+    });
+  });
+
   it('opens the configured initial admin view instead of restoring an ide layout mode', async () => {
     const execute = vi.fn();
     const persistenceAdapter = new LocalWorkspacePersistenceAdapter();
@@ -4004,7 +4070,7 @@ describe('AppShell', () => {
     });
   });
 
-  it('hides the locode AI agents auxiliary panel on my applications only', () => {
+  it('hides the locode AI agents auxiliary panel in admin mode', () => {
     const panels = [
       {
         id: 'plugin-helper',
@@ -4024,32 +4090,21 @@ describe('AppShell', () => {
       'locode-ai-agents',
       'plugin-helper',
     ]);
-    expect(
-      resolveVisibleAuxiliaryPanels(panels, 'admin.personalSettings').map((panel) => panel.id),
-    ).toEqual(['locode-ai-agents', 'plugin-helper']);
-    expect(
-      resolveVisibleAuxiliaryPanels(panels, 'admin.application.authorization').map(
-        (panel) => panel.id,
-      ),
-    ).toEqual(['locode-ai-agents', 'plugin-helper']);
-    expect(
-      resolveVisibleAuxiliaryPanels(panels, 'admin.myApplications').map((panel) => panel.id),
-    ).toEqual(['plugin-helper']);
+    expect(resolveVisibleAuxiliaryPanels(panels, 'ide').map((panel) => panel.id)).toEqual([
+      'locode-ai-agents',
+      'plugin-helper',
+    ]);
+    expect(resolveVisibleAuxiliaryPanels(panels, 'admin').map((panel) => panel.id)).toEqual([
+      'plugin-helper',
+    ]);
   });
 
-  it('restores the locode AI agents panel after leaving my applications', async () => {
-    const myApplicationsTab = {
+  it('hides the locode AI agents panel for admin tabs and restores it in ide mode', async () => {
+    const adminTab = {
       kind: 'workbench' as const,
-      fileId: 'workbench:admin.myApplications',
-      viewId: 'admin.myApplications',
-      fileName: '我的应用',
-      isDirty: false,
-    };
-    const authorizationTab = {
-      kind: 'workbench' as const,
-      fileId: 'workbench:admin.application.authorization',
-      viewId: 'admin.application.authorization',
-      fileName: '授权管理',
+      fileId: 'workbench:admin.personalSettings',
+      viewId: 'admin.personalSettings',
+      fileName: '个人设置',
       isDirty: false,
     };
     const plugins = [
@@ -4059,16 +4114,10 @@ describe('AppShell', () => {
         contributes: {
           workbenchViews: [
             {
-              id: 'admin.myApplications',
+              id: 'admin.personalSettings',
               modeId: 'admin',
-              label: '我的应用',
-              render: () => <div>My Applications View</div>,
-            },
-            {
-              id: 'admin.application.authorization',
-              modeId: 'admin',
-              label: '授权管理',
-              render: () => <div>Authorization View</div>,
+              label: '个人设置',
+              render: () => <div>Personal Settings View</div>,
             },
           ],
           auxiliaryPanels: [
@@ -4087,40 +4136,24 @@ describe('AppShell', () => {
         },
       }),
     ];
-    const tabs = [myApplicationsTab, authorizationTab];
-    const { rerender } = render(
+    const { unmount } = render(
       <AppShell
         workspaceId="admin-ai-agent-visibility-test"
-        tabs={tabs}
-        activeTabId={authorizationTab.fileId}
+        tabs={[adminTab]}
+        activeTabId={adminTab.fileId}
         plugins={plugins}
       >
         <div>Content</div>
       </AppShell>,
     );
 
-    expect(await screen.findByText('AI Agents Panel')).toBeInTheDocument();
+    expect(screen.queryByText('AI Agents Panel')).not.toBeInTheDocument();
 
-    rerender(
+    unmount();
+
+    render(
       <AppShell
         workspaceId="admin-ai-agent-visibility-test"
-        tabs={tabs}
-        activeTabId={myApplicationsTab.fileId}
-        plugins={plugins}
-      >
-        <div>Content</div>
-      </AppShell>,
-    );
-
-    await waitFor(() => {
-      expect(screen.queryByText('AI Agents Panel')).not.toBeInTheDocument();
-    });
-
-    rerender(
-      <AppShell
-        workspaceId="admin-ai-agent-visibility-test"
-        tabs={tabs}
-        activeTabId={authorizationTab.fileId}
         plugins={plugins}
       >
         <div>Content</div>

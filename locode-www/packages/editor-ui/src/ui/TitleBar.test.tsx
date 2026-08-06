@@ -235,7 +235,7 @@ describe('TitleBar', () => {
     });
   });
 
-  it('can hide admin context info and workbench controls while keeping the tenant switcher', () => {
+  it('can hide admin context info and workbench controls while keeping tenant switcher and help', () => {
     const { container } = renderTitleBar({
       switcherVariant: 'tenant',
       tenantName: '南大先腾',
@@ -253,9 +253,22 @@ describe('TitleBar', () => {
     expect(container.querySelector('.lucide-panel-left')).toBeNull();
     expect(container.querySelector('.lucide-search')).toBeNull();
     expect(container.querySelector('.lucide-maximize')).toBeNull();
-    expect(container.querySelector('.lucide-circle-help')).toBeNull();
+    expect(screen.getByRole('button', { name: '打开文档' })).toBeInTheDocument();
     expect(container.querySelector('.lucide-languages')).toBeNull();
     expect(container.querySelector('.lucide-palette')).toBeNull();
+  });
+
+  it('opens user settings from the user/avatar area when configured', () => {
+    const onOpenUserSettings = vi.fn();
+    renderTitleBar({
+      userName: '杨准生',
+      userTenantRoleName: '租户管理员',
+      onOpenUserSettings,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '个人设置' }));
+
+    expect(onOpenUserSettings).toHaveBeenCalledTimes(1);
   });
 
   it('shows Locode MCP setup outside the workbench-only controls', () => {
