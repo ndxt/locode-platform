@@ -52,9 +52,16 @@ public class JobContextOperation implements BizOperation {
         String action = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "action", "get");
         String key = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "key", null);
 
+        if (!"get".equalsIgnoreCase(action) && !"set".equalsIgnoreCase(action)) {
+            return invalid("jobContext action 只支持 get 或 set", dataOptContext);
+        }
         if (StringUtils.isBlank(key)) {
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                messageSource.getMessage("error.701.field_is_blank", new String[]{"jobContext key"}, dataOptContext.getLocale()));
+            return invalid(messageSource.getMessage("error.701.field_is_blank",
+                new String[]{"jobContext key"}, dataOptContext.getLocale()), dataOptContext);
+        }
+        key = key.trim();
+        if (!isSupportedKey(key)) {
+            return invalid("jobContext key 不受支持: " + key, dataOptContext);
         }
 
         String runId = (String) dataOptContext.getStackData(ConstantValue.JOB_RUN_ID_TAG);
@@ -70,8 +77,13 @@ public class JobContextOperation implements BizOperation {
 
         if ("set".equalsIgnoreCase(action)) {
             String value = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "value", null);
-            writeValue(key, value, progress);
-            jobRunManager.updateProgress(runId, progress);
+            if (value == null) {
+                return invalid("jobContext set 必须提供 value", dataOptContext);
+            }
+            if ("businessDate".equals(key) || "runId".equals(key)) {
+                return invalid("jobContext key 只读: " + key, dataOptContext);
+            }
+            jobRunManager.updateProgressValue(runId, key, value);
             bizModel.putDataSet(bizOptNode.getId(), true);
             return BizOptUtil.createResponseSuccessData(1);
         }
@@ -98,31 +110,21 @@ public class JobContextOperation implements BizOperation {
                     JSONObject vars = progress.getJSONObject("variables");
                     return vars == null ? null : vars.get(key.substring(VARIABLES_PREFIX.length()));
                 }
-                return progress.get(key);
+                return null;
         }
     }
 
-    private void writeValue(String key, Object value, JSONObject progress) {
-        switch (key) {
-            case "businessDate":
-            case "runId":
-                // 只读，忽略
-                return;
-            case "watermark":
-            case "progress":
-                progress.put(key, value);
-                return;
-            default:
-                if (key.startsWith(VARIABLES_PREFIX)) {
-                    JSONObject vars = progress.getJSONObject("variables");
-                    if (vars == null) {
-                        vars = new JSONObject();
-                        progress.put("variables", vars);
-                    }
-                    vars.put(key.substring(VARIABLES_PREFIX.length()), value);
-                    return;
-                }
-                progress.put(key, value);
+    private static boolean isSupportedKey(String key) {
+        if ("businessDate".equals(key) || "runId".equals(key)
+            || "watermark".equals(key) || "progress".equals(key)) {
+            return true;
         }
+        return key.startsWith(VARIABLES_PREFIX)
+            && key.length() > VARIABLES_PREFIX.length()
+            && key.substring(VARIABLES_PREFIX.length()).matches("[A-Za-z0-9_][A-Za-z0-9_.-]*");
+    }
+
+    private ResponseData invalid(String message, DataOptContext context) {
+        return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, message);
     }
 }

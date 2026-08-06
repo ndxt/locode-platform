@@ -968,6 +968,39 @@ CREATE TABLE `f_opt_api_info` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 
+-- 阶段0：数据中台作业运行实例表 f_dde_job_run
+-- 权威定义见 document/sql/p8_create_f_dde_job_run.sql；此处保持平台全量建表脚本一致。
+
+CREATE TABLE IF NOT EXISTS `f_dde_job_run` (
+    `RUN_ID` varchar(32) NOT NULL COMMENT '作业运行实例ID（= CallApiLog.runId）',
+    `OPT_API_ID` varchar(32) NOT NULL COMMENT '作业API ID（关联 f_opt_api_info.OPT_API_ID）',
+    `DEDUPE_KEY` varchar(255) DEFAULT NULL COMMENT '一次逻辑触发的幂等键',
+    `TOP_UNIT` varchar(32) DEFAULT NULL COMMENT '所属租户',
+    `APPLICATION_ID` varchar(64) DEFAULT NULL COMMENT '关联应用ID',
+    `BUSINESS_DATE` date DEFAULT NULL COMMENT '业务日期（补数据/依赖对齐用）',
+    `JOB_STATE` varchar(16) NOT NULL COMMENT '作业状态：PENDING/RUNNING/SUCCESS/FAILED/CANCELLED',
+    `TRIGGER_TYPE` varchar(16) NOT NULL COMMENT '触发类型：CRON/MANUAL/UPSTREAM/BACKFILL/RETRY',
+    `PARENT_RUN_ID` varchar(32) DEFAULT NULL COMMENT '触发本作业的上游运行实例ID（DAG依赖链）',
+    `RETRY_ATTEMPT` int DEFAULT 0 COMMENT '重试次数（0=首次执行）',
+    `NEXT_RETRY_TIME` datetime DEFAULT NULL COMMENT '下次重试到点时间（RETRY PENDING 用；NULL=立即可消费）',
+    `PROGRESS_JSON` longtext COMMENT '进度/水位/自定义变量（JSON，供 jobContext 算子读写）',
+    `PROGRESS_VERSION` bigint NOT NULL DEFAULT 0 COMMENT '进度乐观锁版本号',
+    `ERROR_MESSAGE` varchar(1024) DEFAULT NULL COMMENT '错误信息',
+    `BEGIN_TIME` datetime DEFAULT NULL COMMENT '开始时间',
+    `END_TIME` datetime DEFAULT NULL COMMENT '结束时间',
+    `creator` varchar(32) DEFAULT NULL COMMENT '创建人',
+    `last_updator` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '更新人',
+    `CREATE_TIME` datetime DEFAULT NULL COMMENT '创建时间',
+    `LAST_UPDATE_TIME` datetime DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (`RUN_ID`),
+    UNIQUE KEY `uk_dedupe_key` (`DEDUPE_KEY`),
+    KEY `idx_opt_api_state` (`OPT_API_ID`, `JOB_STATE`),
+    KEY `idx_parent_run` (`PARENT_RUN_ID`),
+    KEY `idx_top_state` (`TOP_UNIT`, `JOB_STATE`),
+    KEY `idx_business_date` (`BUSINESS_DATE`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+
 -- locodetest.f_opt_data_scope definition
 
 CREATE TABLE `f_opt_data_scope` (

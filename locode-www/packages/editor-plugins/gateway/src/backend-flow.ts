@@ -511,7 +511,40 @@ function extractDraftMeta(draft: BackendOptApiDraftLike): GatewayDocumentMeta {
     ...(typeof draft.logLevel === 'number' ? { logLevel: draft.logLevel } : {}),
     ...(typeof draft.apiTag === 'string' ? { apiTag: draft.apiTag } : {}),
     ...(typeof draft.fakeData === 'string' ? { fakeData: draft.fakeData } : {}),
+    ...extractJobMeta(draft.extProps),
   });
+}
+
+/** 将后端 canonical 的 extProps.job 投影回配置面板的扁平字段。 */
+function extractJobMeta(extProps: unknown): Partial<GatewayDocumentMeta> {
+  if (!isRecord(extProps) || !isRecord(extProps.job)) {
+    return {};
+  }
+  const job = extProps.job;
+  const next: Partial<GatewayDocumentMeta> = {};
+  if (Array.isArray(job.upstreamDeps)) {
+    next.jobUpstreamDeps = job.upstreamDeps
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      .join(',');
+  }
+  if (typeof job.businessDateExpr === 'string') {
+    next.jobBusinessDateExpr = job.businessDateExpr;
+  }
+  if (typeof job.retryCount === 'number' && Number.isFinite(job.retryCount)) {
+    next.jobRetryCount = String(job.retryCount);
+  }
+  if (typeof job.retryIntervalSeconds === 'number' && Number.isFinite(job.retryIntervalSeconds)) {
+    next.jobRetryIntervalSeconds = String(job.retryIntervalSeconds);
+  }
+  if (typeof job.timeoutSeconds === 'number' && Number.isFinite(job.timeoutSeconds)) {
+    next.jobTimeoutSeconds = String(job.timeoutSeconds);
+  }
+  if (Array.isArray(job.alertTargets)) {
+    next.jobAlertTargets = job.alertTargets
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      .join(',');
+  }
+  return next;
 }
 
 function extractStoredGatewayDocument(schemaProps: unknown): GatewayDocumentSchema | undefined {
@@ -833,7 +866,8 @@ export function buildGatewayExtProps(
   extProps?: Record<string, unknown>,
 ): Record<string, unknown> | undefined {
   const meta = normalizeMeta(document);
-  const job = buildJobConfigFromMeta(meta);
+  const existingJob = isRecord(extProps?.job) ? extProps.job : undefined;
+  const job = buildJobConfigFromMeta(meta, existingJob);
   const nextExtProps = {
     ...(extProps ?? {}),
     ...(document.params && Object.keys(document.params).length > 0
@@ -848,28 +882,49 @@ export function buildGatewayExtProps(
  * 从 meta 的扁平作业字段组装 extProps.job（后端 JobConfig.fromExtProps 读取）。
  * 仅当配置了任意作业属性时输出 job 节点。
  */
-function buildJobConfigFromMeta(meta: GatewayDocumentMeta): Record<string, unknown> | undefined {
-  const job: Record<string, unknown> = {};
+function buildJobConfigFromMeta(
+  meta: GatewayDocumentMeta,
+  existingJob?: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  const job: Record<string, unknown> = { ...(existingJob ?? {}) };
   const upstreamDeps = splitCsv(meta.jobUpstreamDeps);
-  if (upstreamDeps.length > 0) {
-    job.upstreamDeps = upstreamDeps;
+  if (meta.jobUpstreamDeps !== undefined) {
+    if (upstreamDeps.length > 0) {
+      job.upstreamDeps = upstreamDeps;
+    } else {
+      delete job.upstreamDeps;
+    }
   }
   if (typeof meta.jobBusinessDateExpr === 'string' && meta.jobBusinessDateExpr.trim()) {
     job.businessDateExpr = meta.jobBusinessDateExpr.trim();
+  } else if (meta.jobBusinessDateExpr !== undefined) {
+    delete job.businessDateExpr;
   }
   const retryCount = parseNumber(meta.jobRetryCount);
-  if (retryCount !== undefined) {
+  if (meta.jobRetryCount !== undefined && retryCount !== undefined) {
     job.retryCount = retryCount;
+  } else if (meta.jobRetryCount !== undefined) {
+    delete job.retryCount;
   }
   const retryInterval = parseNumber(meta.jobRetryIntervalSeconds);
-  job.retryIntervalSeconds = retryInterval ?? 300;
+  if (meta.jobRetryIntervalSeconds !== undefined && retryInterval !== undefined) {
+    job.retryIntervalSeconds = retryInterval;
+  } else if (meta.jobRetryIntervalSeconds !== undefined) {
+    delete job.retryIntervalSeconds;
+  }
   const timeout = parseNumber(meta.jobTimeoutSeconds);
-  if (timeout !== undefined) {
+  if (meta.jobTimeoutSeconds !== undefined && timeout !== undefined) {
     job.timeoutSeconds = timeout;
+  } else if (meta.jobTimeoutSeconds !== undefined) {
+    delete job.timeoutSeconds;
   }
   const alertTargets = splitCsv(meta.jobAlertTargets);
-  if (alertTargets.length > 0) {
-    job.alertTargets = alertTargets;
+  if (meta.jobAlertTargets !== undefined) {
+    if (alertTargets.length > 0) {
+      job.alertTargets = alertTargets;
+    } else {
+      delete job.alertTargets;
+    }
   }
   return Object.keys(job).length > 0 ? job : undefined;
 }
@@ -881,7 +936,8 @@ function splitCsv(value: string | undefined): string[] {
   return value
     .split(',')
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .filter((item, index, values) => values.indexOf(item) === index);
 }
 
 function parseNumber(value: string | undefined): number | undefined {

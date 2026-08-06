@@ -4,6 +4,8 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+import java.util.TimeZone;
+
 /**
  * @author codefan@sina.com
  */
@@ -28,4 +30,7 @@ public class AgentConfig {
 
     /** stale RUNNING 回收阈值（秒）：BEGIN_TIME 超过此值的 RUNNING 视为 agent 崩溃遗留，回收并重试 */
     private long jobStaleSeconds = 3600L;
+
+    /** 业务日期解析时区；未配置时沿用 JVM 默认时区。 */
+    private String timeZone = TimeZone.getDefault().getID();
 }

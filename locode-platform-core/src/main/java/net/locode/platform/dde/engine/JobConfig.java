@@ -7,7 +7,13 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Calendar;
+import java.util.Date;
 import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.TimeZone;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 作业配置：从 {@code OptApiInfo.extProps} 的 {@code job} 节点解析。
@@ -28,6 +34,9 @@ import java.util.List;
  */
 @Data
 public class JobConfig {
+
+    private static final Pattern RELATIVE_DATE = Pattern.compile("^T(?:-(\\d+))?$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ABSOLUTE_DATE = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
 
     /** 上游作业 optApiId 列表（DAG 依赖）。 */
     private List<String> upstreamDeps = Collections.emptyList();
@@ -60,6 +69,47 @@ public class JobConfig {
         return new JobConfig();
     }
 
+    /**
+     * 按 agent 时区解析业务日期。阶段 0 只支持 T、T-N 和 yyyy-MM-dd，避免引入脚本表达式。
+     * 空表达式按当天处理；返回值始终是指定时区当天 00:00:00 对应的 Date。
+     */
+    public Date resolveBusinessDate(Date now, TimeZone timeZone) {
+        Date reference = now == null ? new Date() : now;
+        TimeZone zone = timeZone == null ? TimeZone.getDefault() : timeZone;
+        String expression = StringUtils.defaultIfBlank(businessDateExpr, "T").trim();
+        Calendar calendar = Calendar.getInstance(zone);
+        calendar.setTime(reference);
+        calendar.set(Calendar.HOUR_OF_DAY, 0);
+        calendar.set(Calendar.MINUTE, 0);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+
+        Matcher relative = RELATIVE_DATE.matcher(expression);
+        if (relative.matches()) {
+            String days = relative.group(1);
+            if (days != null) {
+                calendar.add(Calendar.DAY_OF_MONTH, -Integer.parseInt(days));
+            }
+            return calendar.getTime();
+        }
+
+        if (ABSOLUTE_DATE.matcher(expression).matches()) {
+            Calendar explicit = Calendar.getInstance(zone);
+            explicit.clear();
+            explicit.setLenient(false);
+            try {
+                explicit.set(Calendar.YEAR, Integer.parseInt(expression.substring(0, 4)));
+                explicit.set(Calendar.MONTH, Integer.parseInt(expression.substring(5, 7)) - 1);
+                explicit.set(Calendar.DAY_OF_MONTH, Integer.parseInt(expression.substring(8, 10)));
+                return explicit.getTime();
+            } catch (IllegalArgumentException ex) {
+                throw new IllegalArgumentException("业务日期无效: " + expression, ex);
+            }
+        }
+        throw new IllegalArgumentException("不支持的业务日期表达式: " + expression
+            + "（仅支持 T、T-N 或 yyyy-MM-dd）");
+    }
+
     /** 从 extProps 解析作业配置；extProps 为空或无 job 节点返回 empty。 */
     public static JobConfig fromExtProps(JSONObject extProps) {
         JobConfig config = new JobConfig();
@@ -73,11 +123,11 @@ public class JobConfig {
         config.upstreamDeps = toStringList(job.getJSONArray("upstreamDeps"));
         config.businessDateExpr = job.getString("businessDateExpr");
         Integer retryCount = job.getInteger("retryCount");
-        config.retryCount = retryCount == null ? 0 : retryCount;
+        config.retryCount = retryCount == null ? 0 : Math.max(0, retryCount);
         Long retryInterval = job.getLong("retryIntervalSeconds");
         config.retryIntervalSeconds = retryInterval == null || retryInterval <= 0 ? 300L : retryInterval;
         Long timeout = job.getLong("timeoutSeconds");
-        config.timeoutSeconds = timeout == null ? 0L : timeout;
+        config.timeoutSeconds = timeout == null ? 0L : Math.max(0L, timeout);
         config.alertTargets = toStringList(job.getJSONArray("alertTargets"));
         return config;
     }
@@ -86,12 +136,12 @@ public class JobConfig {
         if (array == null || array.isEmpty()) {
             return Collections.emptyList();
         }
-        List<String> list = new ArrayList<>(array.size());
+        LinkedHashSet<String> unique = new LinkedHashSet<>(array.size());
         for (Object item : array) {
             if (item != null && StringUtils.isNotBlank(item.toString())) {
-                list.add(item.toString());
+                unique.add(item.toString().trim());
             }
         }
-        return list;
+        return unique.isEmpty() ? Collections.emptyList() : new ArrayList<>(unique);
     }
 }

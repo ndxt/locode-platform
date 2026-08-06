@@ -33,6 +33,16 @@ public interface JobRunManager {
                         Date businessDate, String triggerType, String parentRunId, int retryAttempt,
                         Date nextRetryTime);
 
+    /** 原子 insert-if-absent 版本；dedupeKey 非空时由平台库唯一约束保证并发幂等。 */
+    JobRun createJobRun(String runId, String optApiId, String topUnit, String applicationId,
+                        Date businessDate, String triggerType, String parentRunId, int retryAttempt,
+                        Date nextRetryTime, String dedupeKey);
+
+    /** 创建带初始断点的运行实例，避免 RETRY 先插入再复制进度的窗口。 */
+    JobRun createJobRun(String runId, String optApiId, String topUnit, String applicationId,
+                        Date businessDate, String triggerType, String parentRunId, int retryAttempt,
+                        Date nextRetryTime, String dedupeKey, JSONObject initialProgress);
+
     JobRun getJobRun(String runId);
 
     /** 状态机：PENDING → RUNNING，记录 beginTime。返回是否抢占成功（CAS，供多 agent 轮询抢占）。 */
@@ -49,6 +59,9 @@ public interface JobRunManager {
 
     /** 更新进度/水位/自定义变量（PROGRESS_JSON），供 jobContext 算子与断点续跑使用。 */
     void updateProgress(String runId, JSONObject progress);
+
+    /** 对一个进度键做带版本的原子更新，供 jobContext 并发写入使用。 */
+    void updateProgressValue(String runId, String key, String value);
 
     /** 读取 PROGRESS_JSON 为 JSONObject；无则 null。 */
     JSONObject getProgress(String runId);
@@ -78,6 +91,9 @@ public interface JobRunManager {
      * businessDate 非 null 时按业务日期匹配；为 null 时不限日期（存在 SUCCESS 即可）。
      */
     boolean hasSuccessRun(String optApiId, Date businessDate);
+
+    /** 按租户隔离的 DAG barrier 查询。 */
+    boolean hasSuccessRun(String optApiId, Date businessDate, String topUnit);
 
     /** 分页查询作业运行实例（监控页用）。 */
     List<JobRun> listJobRuns(Map<String, Object> filter, PageDesc pageDesc);

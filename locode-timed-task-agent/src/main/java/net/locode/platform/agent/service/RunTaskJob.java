@@ -1,6 +1,5 @@
 package net.locode.platform.agent.service;
 
-import com.centit.support.algorithm.DatetimeOpt;
 import net.locode.platform.dde.engine.JobTriggerType;
 import org.apache.commons.lang3.StringUtils;
 import org.quartz.Job;
@@ -52,9 +51,8 @@ public class RunTaskJob implements Job {
             logger.info("execute scheduled task, taskId:{}, scheduledTime:{}, nextFireTime:{}",
                 apiId, context.getScheduledFireTime(), context.getNextFireTime());
             // 提交为作业异步执行：JobExecutor 创建 JobRun + 线程池执行 + 状态机联动
-            // P1-2：业务日期取当天（截断到日），使多上游 DAG barrier 能按业务日期对齐（T-1 等表达式解析留后续）
-            jobExecutor.submit(apiId, JobTriggerType.CRON,
-                DatetimeOpt.truncateToDay(DatetimeOpt.currentUtilDate()), null, 0);
+            // 业务日期由 JobExecutor 按 JobConfig.businessDateExpr 和 agent 时区解析。
+            jobExecutor.submit(apiId, JobTriggerType.CRON, null, null, 0);
         } catch (RuntimeException e) {
             logger.error("提交定时作业失败，taskId: {}", apiId, e);
         } finally {

@@ -2,6 +2,7 @@ package net.locode.platform.dde.controller;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
@@ -10,6 +11,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.engine.JobTriggerType;
+import net.locode.platform.dde.engine.JobConfig;
+import net.locode.platform.dde.engine.JobRunState;
 import net.locode.platform.dde.po.JobRun;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.JobRunManager;
@@ -84,12 +87,13 @@ public class JobController extends BaseController {
         }
         SecurityMetadata.assertAdminOrDeveloper(api.getTopUnit(), api.getApplicationId(),
             SessionDataUtils.assertGetSessionUserCode(request));
-        if (jobRunManager.hasActive(optApiId)) {
-            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "作业已有运行中/待执行实例: " + optApiId);
+        if (businessDate == null) {
+            businessDate = JobConfig.fromExtProps(api.getExtProps())
+                .resolveBusinessDate(DatetimeOpt.currentUtilDate(), java.util.TimeZone.getDefault());
         }
         // 创建 MANUAL PENDING，由 agent 轮询消费
         return jobRunManager.createJobRun(null, optApiId, api.getTopUnit(), api.getApplicationId(),
-            businessDate, JobTriggerType.MANUAL.name(), null, 0, null);
+            businessDate, JobTriggerType.MANUAL.name(), null, 0, null, null);
     }
 
     @Operation(summary = "补数据（按业务日期区间逐日创建）")
@@ -110,10 +114,13 @@ public class JobController extends BaseController {
         }
         Date day = DatetimeOpt.truncateToDay(startDate);
         Date end = DatetimeOpt.truncateToDay(endDate);
+        if (day.after(end)) {
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "startDate 不能晚于 endDate");
+        }
         int count = 0;
         while (!day.after(end)) {
             jobRunManager.createJobRun(null, optApiId, api.getTopUnit(), api.getApplicationId(),
-                day, JobTriggerType.BACKFILL.name(), null, 0, null);
+                day, JobTriggerType.BACKFILL.name(), null, 0, null, null);
             day = DatetimeOpt.addDays(day, 1);
             count++;
         }
@@ -130,13 +137,18 @@ public class JobController extends BaseController {
         }
         SecurityMetadata.assertAdminOrDeveloper(orig.getTopUnit(), orig.getApplicationId(),
             SessionDataUtils.assertGetSessionUserCode(request));
+        if (orig.getJobState() == null || !JobRunState.valueOf(orig.getJobState()).isTerminal()) {
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                "只有终态作业实例允许重跑: " + runId);
+        }
         if (jobRunManager.hasActive(orig.getOptApiId())) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                 "作业已有运行中/待执行实例: " + orig.getOptApiId());
         }
         // 基于原实例创建新 MANUAL PENDING（同 optApiId/businessDate，retryAttempt=0）
         return jobRunManager.createJobRun(null, orig.getOptApiId(), orig.getTopUnit(), orig.getApplicationId(),
-            orig.getBusinessDate(), JobTriggerType.MANUAL.name(), null, 0, null);
+            orig.getBusinessDate(), JobTriggerType.MANUAL.name(), null, 0, null,
+            "rerun|" + UuidOpt.getUuidAsString22());
     }
 
     @Operation(summary = "取消作业实例")

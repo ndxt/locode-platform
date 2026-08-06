@@ -3,6 +3,7 @@ import type { GatewayDocumentSchema } from './types';
 import {
   applyGatewayMetaToDocument,
   backendDraftToGatewayDocument,
+  buildGatewayExtProps,
   buildGatewaySchemaProps,
   gatewayDocumentToBackendFlow,
 } from './backend-flow';
@@ -602,5 +603,59 @@ describe('backend-flow', () => {
       existingSchemaProps.extensionOwnedByAnotherFeature,
     );
     expect(schemaProps.gatewayEditorDocument).toEqual(expect.objectContaining({ id: document.id }));
+  });
+
+  it('hydrates flat job metadata from extProps.job and preserves it when taskType leaves T', () => {
+    const rebuilt = backendDraftToGatewayDocument({
+      optApiId: 'job-api',
+      optName: 'Job API',
+      taskType: 'T',
+      taskCron: '0 0 * * * ?',
+      extProps: {
+        job: {
+          upstreamDeps: ['a', 'a', 'b'],
+          businessDateExpr: 'T-1',
+          retryCount: 2,
+          retryIntervalSeconds: 30,
+          timeoutSeconds: 90,
+          alertTargets: ['role-a', 'role-b'],
+          futureOption: 'preserve-me',
+        },
+      },
+      dataOptDescJson: { nodes: [], edges: [] },
+    });
+
+    expect(rebuilt.meta).toEqual(
+      expect.objectContaining({
+        taskType: 'T',
+        jobUpstreamDeps: 'a,a,b',
+        jobBusinessDateExpr: 'T-1',
+        jobRetryCount: '2',
+        jobRetryIntervalSeconds: '30',
+        jobTimeoutSeconds: '90',
+        jobAlertTargets: 'role-a,role-b',
+      }),
+    );
+
+    const switched = applyGatewayMetaToDocument({
+      ...rebuilt,
+      meta: { ...rebuilt.meta, taskType: 'P' },
+    });
+    const extProps = buildGatewayExtProps(switched, {
+      job: { futureOption: 'preserve-me' },
+      params: { source: 'test' },
+    });
+    expect(extProps?.job).toEqual(
+      expect.objectContaining({
+        futureOption: 'preserve-me',
+        upstreamDeps: ['a', 'b'],
+        businessDateExpr: 'T-1',
+        retryCount: 2,
+        retryIntervalSeconds: 30,
+        timeoutSeconds: 90,
+        alertTargets: ['role-a', 'role-b'],
+      }),
+    );
+    expect(extProps?.params).toEqual({ source: 'test' });
   });
 });

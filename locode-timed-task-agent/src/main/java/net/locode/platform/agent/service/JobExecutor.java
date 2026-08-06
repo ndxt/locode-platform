@@ -5,6 +5,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import net.locode.platform.agent.config.AgentConfig;
+import net.locode.platform.agent.dto.JobExecutorStatus;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.engine.JobConfig;
 import net.locode.platform.dde.engine.JobRunState;
@@ -19,6 +20,7 @@ import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.notification.NoticeMessage;
 import net.locode.platform.framework.notification.NotificationCenter;
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,10 +31,12 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 数据中台作业执行器（PENDING 队列模式，单 agent 前提）。
@@ -70,6 +74,12 @@ public class JobExecutor {
 
     /** 当前正在执行的作业取消令牌（runId → token），供 scanCancellation 桥接控制面取消。 */
     private final Map<String, DataOptCancellationToken> activeTokens = new ConcurrentHashMap<>();
+    private final AtomicLong lastClaimLatencyMs = new AtomicLong();
+    private final AtomicLong maxClaimLatencyMs = new AtomicLong();
+    private final AtomicLong retryEnqueueCount = new AtomicLong();
+    private final AtomicLong alertFailureCount = new AtomicLong();
+    private volatile int staleCandidateCount;
+    private volatile String lastStatusError;
 
     @PostConstruct
     void init() {
@@ -106,20 +116,24 @@ public class JobExecutor {
             logger.warn("作业 {} 不可运行（不存在或已禁用），跳过提交", optApiId);
             return null;
         }
-        if (jobRunManager.hasActive(optApiId)) {
-            logger.info("作业 {} 已有运行中/待执行实例，跳过本次触发", optApiId);
-            return null;
+        JobConfig jobConfig = JobConfig.fromExtProps(api.getExtProps());
+        Date effectiveBusinessDate = businessDate;
+        if (effectiveBusinessDate == null
+            && triggerType != JobTriggerType.BACKFILL
+            && triggerType != JobTriggerType.UPSTREAM
+            && triggerType != JobTriggerType.RETRY) {
+            effectiveBusinessDate = jobConfig.resolveBusinessDate(DatetimeOpt.currentUtilDate(), agentTimeZone());
         }
         JobRun run = jobRunManager.createJobRun(null, optApiId, api.getTopUnit(), api.getApplicationId(),
-            businessDate, triggerType.name(), parentRunId, retryAttempt, null);
+            effectiveBusinessDate, triggerType.name(), parentRunId, retryAttempt, null, null);
         logger.info("作业已入队（PENDING）：optApiId={}, runId={}, trigger={}, businessDate={}",
-            optApiId, run.getRunId(), triggerType, businessDate);
+            optApiId, run.getRunId(), triggerType, effectiveBusinessDate);
         return run.getRunId();
     }
 
     /**
      * 补数据（M0.4）：按 businessDate 区间逐日创建 BACKFILL 作业（PENDING）。
-     * businessDateExpr 的复杂解析（如 T-1）后续阶段补，M0.4 按日期本身逐日。
+     * 每个日期通过 dedupeKey 原子入队；同一日期的重复 backfill 请求返回同一实例。
      */
     public void submitBackfill(String optApiId, Date startDate, Date endDate) {
         if (startDate == null || endDate == null) {
@@ -206,9 +220,16 @@ public class JobExecutor {
             }
             JobConfig config = JobConfig.fromExtProps(job.getExtProps());
             List<String> deps = config.getUpstreamDeps();
+            String upstreamTopUnit = findApiTopUnit(upstreamApiId);
+            if (StringUtils.isBlank(job.getTopUnit()) || StringUtils.isBlank(upstreamTopUnit)
+                || !StringUtils.equals(job.getTopUnit(), upstreamTopUnit)) {
+                logger.warn("跳过跨租户 DAG 依赖：upstreamApiId={}, downstreamApiId={}",
+                    upstreamApiId, job.getOptApiId());
+                continue;
+            }
             // barrier：上游之一是刚成功的 upstreamApiId，且该下游全部上游在当前 businessDate 下都 SUCCESS
             if (deps.contains(upstreamApiId)
-                && deps.stream().allMatch(dep -> jobRunManager.hasSuccessRun(dep, businessDate))) {
+                && deps.stream().allMatch(dep -> jobRunManager.hasSuccessRun(dep, businessDate, job.getTopUnit()))) {
                 submit(job.getOptApiId(), JobTriggerType.UPSTREAM, businessDate, upstreamRunId, 0);
             }
         }
@@ -240,13 +261,13 @@ public class JobExecutor {
         long delay = config.getRetryIntervalSeconds();
         Date nextRetryTime = new Date(System.currentTimeMillis() + delay * 1000L);
         Date businessDate = failedRun == null ? null : failedRun.getBusinessDate();
-        JobRun retryRun = jobRunManager.createJobRun(null, optApiId, api.getTopUnit(), api.getApplicationId(),
-            businessDate, JobTriggerType.RETRY.name(), failedRunId, nextAttempt, nextRetryTime);
-        // 复制失败实例的进度/水位/断点，重试从断点继续
         JSONObject progress = jobRunManager.getProgress(failedRunId);
-        if (progress != null) {
-            jobRunManager.updateProgress(retryRun.getRunId(), progress);
-        }
+        String rootDedupe = failedRun == null ? failedRunId : failedRun.getDedupeKey();
+        String retryDedupe = (rootDedupe == null ? failedRunId : rootDedupe) + "|attempt=" + nextAttempt;
+        JobRun retryRun = jobRunManager.createJobRun(null, optApiId, api.getTopUnit(), api.getApplicationId(),
+            businessDate, JobTriggerType.RETRY.name(), failedRunId, nextAttempt, nextRetryTime,
+            retryDedupe, progress);
+        retryEnqueueCount.incrementAndGet();
         logger.info("作业 {} 重试已入队（PENDING，{}s 后到点）：第 {}/{} 次，retryRunId={}",
             optApiId, delay, nextAttempt, config.getRetryCount(), retryRun.getRunId());
     }
@@ -282,22 +303,27 @@ public class JobExecutor {
         try {
             List<JobRun> running = jobRunManager.listByState(JobRunState.RUNNING.name());
             if (running == null || running.isEmpty()) {
+                staleCandidateCount = 0;
                 return;
             }
             long now = System.currentTimeMillis();
             long staleMs = Math.max(60L, agentConfig.getJobStaleSeconds()) * 1000L;
+            int candidates = 0;
             for (JobRun run : running) {
                 if (run.getBeginTime() == null || activeTokens.containsKey(run.getRunId())) {
                     continue;
                 }
                 if (now - run.getBeginTime().getTime() > staleMs) {
+                    candidates++;
                     logger.warn("回收 stale RUNNING：runId={}, optApiId={}, beginTime={}",
                         run.getRunId(), run.getOptApiId(), run.getBeginTime());
                     jobRunManager.markFailed(run.getRunId(), "agent 重启/超时回收 stale RUNNING");
                     scheduleRetry(run.getOptApiId(), run.getRunId());
                 }
             }
+            staleCandidateCount = candidates;
         } catch (Exception e) {
+            lastStatusError = e.getMessage();
             logger.error("扫描 stale RUNNING 失败", e);
         }
     }
@@ -322,6 +348,8 @@ public class JobExecutor {
                 notificationCenter.sendMessageAppointedType(NotificationCenter.SEND_TYPE_INNER,
                     "taskAgent", receiver, message);
             } catch (Exception e) {
+                alertFailureCount.incrementAndGet();
+                lastStatusError = e.getMessage();
                 logger.error("发送作业失败告警失败: receiver={}, runId={}", receiver, failedRunId, e);
             }
         }
@@ -334,5 +362,47 @@ public class JobExecutor {
         } catch (Exception e) {
             return "error: " + e.getMessage();
         }
+    }
+
+    private TimeZone agentTimeZone() {
+        String configured = agentConfig.getTimeZone();
+        if (configured == null || configured.isBlank()) {
+            return TimeZone.getDefault();
+        }
+        return TimeZone.getTimeZone(configured);
+    }
+
+    /** 供 Poller 记录从入队到原子 claim 的延迟。 */
+    void recordClaim(JobRun run) {
+        long latency = run == null || run.getCreateTime() == null
+            ? 0L : Math.max(0L, System.currentTimeMillis() - run.getCreateTime().getTime());
+        lastClaimLatencyMs.set(latency);
+        maxClaimLatencyMs.accumulateAndGet(latency, Math::max);
+    }
+
+    public JobExecutorStatus getStatus() {
+        JobExecutorStatus status = new JobExecutorStatus();
+        status.setObservedAt(new Date());
+        status.setActiveExecutionCount(activeTokens.size());
+        status.setStaleCandidateCount(staleCandidateCount);
+        status.setLastClaimLatencyMs(lastClaimLatencyMs.get());
+        status.setMaxClaimLatencyMs(maxClaimLatencyMs.get());
+        status.setRetryEnqueueCount(retryEnqueueCount.get());
+        status.setAlertFailureCount(alertFailureCount.get());
+        status.setLastError(lastStatusError);
+        try {
+            List<JobRun> pending = jobRunManager.listPendingDue();
+            List<JobRun> running = jobRunManager.listByState(JobRunState.RUNNING.name());
+            status.setPendingDueCount(pending == null ? 0 : pending.size());
+            status.setRunningCount(running == null ? 0 : running.size());
+        } catch (Exception e) {
+            status.setLastError(e.getMessage());
+        }
+        return status;
+    }
+
+    private String findApiTopUnit(String optApiId) {
+        OptApiInfo api = optApiInfoDao.getObjectById(optApiId);
+        return api == null ? null : api.getTopUnit();
     }
 }

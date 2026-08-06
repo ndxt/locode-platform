@@ -39,6 +39,11 @@ public class JobRun implements Serializable {
     @Schema(title = "作业API ID（关联 F_OPT_API_INFO）")
     private String optApiId;
 
+    /** 一次逻辑触发的幂等键；重试 attempt 使用同一逻辑前缀加 attempt 后缀。 */
+    @Column(name = "DEDUPE_KEY")
+    @Schema(title = "触发幂等键")
+    private String dedupeKey;
+
     @Column(name = "TOP_UNIT")
     @Schema(title = "所属租户")
     private String topUnit;
@@ -78,6 +83,11 @@ public class JobRun implements Serializable {
     @Column(name = "PROGRESS_JSON")
     @Schema(title = "进度/水位/自定义变量JSON")
     private String progressJson;
+
+    /** PROGRESS_JSON 的乐观版本号，防止并发 jobContext 写入互相覆盖。 */
+    @Column(name = "PROGRESS_VERSION")
+    @Schema(title = "进度版本号")
+    private long progressVersion;
 
     @Column(name = "ERROR_MESSAGE")
     @Schema(title = "错误信息")

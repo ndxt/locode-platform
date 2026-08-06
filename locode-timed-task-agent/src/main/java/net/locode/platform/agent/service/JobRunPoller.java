@@ -42,6 +42,7 @@ public class JobRunPoller {
                 }
                 // 抢占：markRunning CAS（PENDING→RUNNING），多 agent 竞争只有一个成功
                 if (jobRunManager.markRunning(run.getRunId())) {
+                    jobExecutor.recordClaim(run);
                     logger.info("agent 抢占到作业：runId={}, optApiId={}", run.getRunId(), run.getOptApiId());
                     jobExecutor.execute(run.getRunId(), run.getOptApiId());
                 }

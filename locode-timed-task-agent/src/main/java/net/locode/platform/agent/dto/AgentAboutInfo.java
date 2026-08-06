@@ -17,9 +17,12 @@ public class AgentAboutInfo implements Serializable {
 
     private final AgentConfig agentConfig;
     private final TaskSchedulerStatus taskScheduler;
+    private final JobExecutorStatus jobExecutor;
 
-    public AgentAboutInfo(AgentConfig agentConfig, TaskSchedulerStatus taskScheduler) {
+    public AgentAboutInfo(AgentConfig agentConfig, TaskSchedulerStatus taskScheduler,
+                          JobExecutorStatus jobExecutor) {
         this.agentConfig = agentConfig;
         this.taskScheduler = taskScheduler;
+        this.jobExecutor = jobExecutor;
     }
 }
