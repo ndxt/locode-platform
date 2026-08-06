@@ -89,6 +89,7 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 87.
 - `record-match` -> `gateway-data-hub/record-match.md` - 可解释的相似记录候选匹配，输出加权总分与字段分；不写表、不生成黄金记录; ports: left:in:array, right:in:array, matched:out:object
 - `schema-inspect` -> `gateway-data-hub/schema-inspect.md` - 探查数据源的表/视图、列、主键、外键、索引结构；只读，不依赖元数据表; ports: params:in:object, result:out:object
 - `sql-analyze` -> `gateway-data-hub/sql-analyze.md` - 对 SQL 文本做纯计算的语义/引用分析，支持参数驱动 SQL 增强语法；不执行 SQL; ports: params:in:object, result:out:object
+- `job-context` -> `gateway-data-hub/job-context.md` - 读写作业运行上下文（businessDate/runId/watermark/progress/variables）；仅在作业运行中可用; ports: params:in:object, value:out:any
 
 ## gateway-http
 
@@ -208,6 +209,7 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 87.
 - `record-match` -> `gateway-data-hub/record-match.md` - 可解释的相似记录候选匹配，输出加权总分与字段分；不写表、不生成黄金记录; ports: left:in:array, right:in:array, matched:out:object
 - `schema-inspect` -> `gateway-data-hub/schema-inspect.md` - 探查数据源的表/视图、列、主键、外键、索引结构；只读，不依赖元数据表; ports: params:in:object, result:out:object
 - `sql-analyze` -> `gateway-data-hub/sql-analyze.md` - 对 SQL 文本做纯计算的语义/引用分析，支持参数驱动 SQL 增强语法；不执行 SQL; ports: params:in:object, result:out:object
+- `job-context` -> `gateway-data-hub/job-context.md` - 读写作业运行上下文（businessDate/runId/watermark/progress/variables）；仅在作业运行中可用; ports: params:in:object, value:out:any
 
 ## gateway-http
 

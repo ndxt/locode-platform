@@ -366,5 +366,9 @@
   "htmlParse": {
     "returnData": true,
     "describe": "html文件解析：按CSS或XPath选择器，从HTML字符串/文件中抽取结构化数据列表\""
+  },
+  "jobContext": {
+    "returnData": true,
+    "describe": "作业运行上下文读写：action=get|set，key=businessDate|runId|watermark|progress|variables.<name>，value=set时的值（表达式）；仅在作业运行中可用（callApiForJob 注入 __job_run_id）；watermark/progress/variables 读写 JobRun.progress_json，set 持久化供断点续跑/下游读"
   }
 }

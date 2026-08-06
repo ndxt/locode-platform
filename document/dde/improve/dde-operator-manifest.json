@@ -7,7 +7,8 @@
       "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java",
       "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/AFileOperationRegister.java",
       "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java",
-      "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/AWorkflowOperationRegister.java"
+      "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/AWorkflowOperationRegister.java",
+      "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/hub/AHubOperationRegister.java"
     ],
     "controlTypes": [
       {
@@ -59,14 +60,14 @@
     "promptDescriptors": "document/ai-prompt/template/optNodeList.json"
   },
   "counts": {
-    "backendConcrete": 85,
+    "backendConcrete": 86,
     "controlTypes": 7,
-    "backendRuntime": 92,
-    "gatewayContractFiles": 93,
-    "gatewayContractRecords": 93,
-    "gatewayUniqueTypes": 92,
-    "fixtures": 92,
-    "promptDescriptors": 92
+    "backendRuntime": 93,
+    "gatewayContractFiles": 94,
+    "gatewayContractRecords": 94,
+    "gatewayUniqueTypes": 93,
+    "fixtures": 93,
+    "promptDescriptors": 93
   },
   "drift": {
     "backendMissingPrompt": [],
@@ -1047,6 +1048,29 @@
       "prompt": { "present": true, "returnData": true }
     },
     {
+      "type": "jobContext",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "hub",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/hub/AHubOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "jobContextContract",
+          "type": "jobContext",
+          "nodeType": "job-context",
+          "componentType": "Gateway.JobContext",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/job-context.ts"
+        }
+      ],
+      "fixture": {
+        "type": "jobContext",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/jobContext.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
       "type": "join",
       "role": "concrete",
       "backend": {
@@ -1334,8 +1358,8 @@
       "role": "concrete",
       "backend": {
         "registered": true,
-        "group": "logic",
-        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/ALogicOperationRegister.java"
+        "group": "hub",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/hub/AHubOperationRegister.java"
       },
       "gatewayContracts": [
         {
@@ -1449,8 +1473,8 @@
       "role": "concrete",
       "backend": {
         "registered": true,
-        "group": "data",
-        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/ADataOperationRegister.java"
+        "group": "hub",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/hub/AHubOperationRegister.java"
       },
       "gatewayContracts": [
         {
@@ -1610,8 +1634,8 @@
       "role": "concrete",
       "backend": {
         "registered": true,
-        "group": "data",
-        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/ADataOperationRegister.java"
+        "group": "hub",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/hub/AHubOperationRegister.java"
       },
       "gatewayContracts": [
         {

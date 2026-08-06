@@ -15,8 +15,10 @@ import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.CallApiLog;
 import net.locode.platform.dde.po.CallApiLogDetail;
+import net.locode.platform.dde.po.JobRun;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.CallApiLogManager;
+import net.locode.platform.dde.service.JobRunManager;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.dde.utils.SensitiveDataRedactor;
 import net.locode.platform.framework.common.ResponseData;
@@ -56,6 +58,9 @@ public class RunOptApiImpl implements RunOptApi {
 
     @Autowired
     private CallApiLogManager callApiLogManager;
+
+    @Autowired
+    private JobRunManager jobRunManager;
 
     private static final Logger logger = LoggerFactory.getLogger(RunOptApiImpl.class);
     private DataOptResult innerRunApi(IOptApiInfo optApiInfo, DataOptContext optContext){
@@ -213,7 +218,12 @@ public class RunOptApiImpl implements RunOptApi {
         userInfo.setUserName(messageSource.getMessage("workflow.task.runner", null, LocaleContextHolder.getLocale()));
         optContext.setStackData(ConstantValue.SESSION_DATA_TAG, userInfo);
         optContext.setStackData(ConstantValue.JOB_RUN_ID_TAG, jobRunId);
-        // M0.2 暂用 API 默认参数；extraParams（作业参数覆盖，如解析后的 businessDate）留给后续阶段
+        // M0.6 注入 businessDate（从 JobRun 查），供 jobContext 算子读取
+        JobRun jobRun = jobRunManager.getJobRun(jobRunId);
+        if (jobRun != null && jobRun.getBusinessDate() != null) {
+            optContext.setStackData(ConstantValue.JOB_BUSINESS_DATE_TAG, jobRun.getBusinessDate());
+        }
+        // M0.2 暂用 API 默认参数；extraParams（作业参数覆盖）留给后续阶段
         optContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, optApiInfo.getApiDefaultParams());
         return innerRunApi(optApiInfo, optContext);
     }

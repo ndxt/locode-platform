@@ -29,6 +29,10 @@ const backendRegisterFiles = [
     'workflow',
     'locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/AWorkflowOperationRegister.java',
   ],
+  [
+    'hub',
+    'locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/hub/AHubOperationRegister.java',
+  ],
 ];
 
 const constantValuePath =
