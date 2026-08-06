@@ -58,10 +58,18 @@ const routing = {
   mobile: ['locode', 'locode-mobile'],
   reactPage: ['locode', 'locode-react-page'],
 };
-await writeFile(
-  join(packageRoot, 'skills-manifest.json'),
-  JSON.stringify({ schemaVersion: 1, bundleVersion: '1.0.0', skills, routing }, null, 2) + '\n',
+const manifest = { schemaVersion: 1, bundleVersion: '1.0.0', skills, routing };
+const routingEntries = Object.entries(routing)
+  .map(
+    ([key, values]) =>
+      `    ${JSON.stringify(key)}: [${values.map((value) => JSON.stringify(value)).join(', ')}]`,
+  )
+  .join(',\n');
+const manifestText = JSON.stringify(manifest, null, 2).replace(
+  /  "routing": \{[\s\S]*?\n  \}\n\}/,
+  `  "routing": {\n${routingEntries}\n  }\n}`,
 );
+await writeFile(join(packageRoot, 'skills-manifest.json'), `${manifestText}\n`);
 
 async function digestDirectory(root) {
   const files = [];
@@ -71,10 +79,29 @@ async function digestDirectory(root) {
   for (const file of files) {
     hash.update(file.relativePath);
     hash.update('\0');
-    hash.update(await readFile(file.fullPath));
+    hash.update(normalizeLineEndings(await readFile(file.fullPath)));
     hash.update('\0');
   }
   return hash.digest('hex');
+}
+
+function normalizeLineEndings(buffer) {
+  const normalized = Buffer.allocUnsafe(buffer.length);
+  let writeIndex = 0;
+
+  for (let readIndex = 0; readIndex < buffer.length; readIndex += 1) {
+    const byte = buffer[readIndex];
+    if (byte === 0x0d) {
+      normalized[writeIndex] = 0x0a;
+      writeIndex += 1;
+      if (buffer[readIndex + 1] === 0x0a) readIndex += 1;
+      continue;
+    }
+    normalized[writeIndex] = byte;
+    writeIndex += 1;
+  }
+
+  return normalized.subarray(0, writeIndex);
 }
 async function collect(root, current, result) {
   for (const entry of await readdir(current, { withFileTypes: true })) {
