@@ -268,6 +268,18 @@ interface RemoteDraftVersion {
   remoteUpdatedAt?: number | undefined;
 }
 
+type LocalSharedFileContentState = 'clean' | 'dirty' | 'missing';
+
+const LOCAL_CONTENT_MISSING_ERROR_CODE = 'LOCAL_CONTENT_MISSING';
+
+function createLocalContentMissingError(fileId: string): Error & { code: string } {
+  const error = new Error(`本地文件内容已丢失，无法保留本地版本: ${fileId}`) as Error & {
+    code: string;
+  };
+  error.code = LOCAL_CONTENT_MISSING_ERROR_CODE;
+  return error;
+}
+
 const RECYCLE_PAGE_SIZE = 500;
 const REMOTE_DRAFT_PAGE_SIZE = 500;
 const SHARED_FILE_TREE_HYDRATE_TTL_MS = 1000;
@@ -2720,11 +2732,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   async getSyncDetails(projectId: string): Promise<WorkspaceSyncDetails> {
     await this.ensureWorkspaceSyncReady(projectId);
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
-    const [outboxSummary, records, conflicts] = await Promise.all([
+    const [outboxSummary, records, rawConflicts] = await Promise.all([
       outbox.getSummary(),
       this.syncPersistence?.listOutboxRecords(projectId) ?? [],
       this.syncPersistence?.listWorkspaceConflicts(projectId) ?? [],
     ]);
+    const conflicts = await this.decorateWorkspaceConflicts(projectId, rawConflicts);
     const bootstrapError = this.workspaceSyncBootstrapErrorByProject.get(projectId);
     const reconciledSummary = { ...outboxSummary, conflicts: conflicts.length };
     const summary =
@@ -3040,7 +3053,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   async listConflicts(projectId: string): Promise<WorkspaceConflictRecord[]> {
-    return this.syncPersistence ? await this.syncPersistence.listWorkspaceConflicts(projectId) : [];
+    if (!this.syncPersistence) return [];
+    return await this.decorateWorkspaceConflicts(
+      projectId,
+      await this.syncPersistence.listWorkspaceConflicts(projectId),
+    );
   }
 
   async resolveConflict(
@@ -3179,6 +3196,13 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       try {
         const applied = await this.applyWorkspaceSyncSnapshot(projectId, snapshot);
         if (!applied) throw new Error('远端版本在冲突处理期间再次变化，请重试');
+        const remoteNode = snapshot.fileTree.nodes.find((node) => node.id === conflict.fileId);
+        if (remoteNode?.type === 'file') {
+          // Accepting the remote version must repair a missing local content
+          // row before the durable conflict is removed. The force path is
+          // intentional: the local value is being discarded by this action.
+          await this.loadRemoteWorkspaceFile(projectId, conflict.fileId, { force: true });
+        }
         outbox.configure(snapshot.mode, snapshot.revision, Date.now());
       } catch (error) {
         await Promise.all(
@@ -3201,6 +3225,22 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       this.notifyWorkspace(projectId);
       void outbox.flush();
       return;
+    }
+    if (resolution === 'keep-local' && conflictedOperations.length === 0) {
+      const localFile = await this.baseVfs.getNode(projectId, conflict.fileId);
+      if (localFile?.type === 'file') {
+        const localLink = await this.loadDraftLink(projectId, conflict.fileId).catch(
+          () => undefined,
+        );
+        const localContentState = await this.getLocalSharedFileContentState(
+          projectId,
+          localFile,
+          localLink,
+        );
+        if (localContentState === 'missing') {
+          throw createLocalContentMissingError(conflict.fileId);
+        }
+      }
     }
     const applied = await this.applyWorkspaceSyncSnapshot(projectId, snapshot);
     if (!applied) throw new Error('远端版本在冲突处理期间再次变化，请重试');
@@ -6702,21 +6742,52 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     throw new Error(`Remote draft pagination exceeded 1000 pages: ${path}`);
   }
 
-  private async isLocalSharedFileDirty(
+  private async getLocalSharedFileContentState(
     projectId: string,
     node: FSNodeMetadata,
     link: LocodeDraftLink | undefined,
-  ): Promise<boolean> {
-    if (!link?.lastSyncedDigest && !link?.lastPublishedDigest) {
-      return true;
+  ): Promise<LocalSharedFileContentState> {
+    // IndexedDB exposes this bit without reading the content store. This is
+    // important during hydration: a missing row must be repairable without
+    // turning every file refresh into a full content read.
+    if (node.contentCached === false) {
+      return 'missing';
     }
     try {
       const content = await this.baseVfs.readFile(projectId, node.id);
+      if (!link?.lastSyncedDigest && !link?.lastPublishedDigest) {
+        return 'dirty';
+      }
       const digest = getDraftDigest(node, content);
-      return digest !== link.lastSyncedDigest && digest !== link.lastPublishedDigest;
+      return digest !== link.lastSyncedDigest && digest !== link.lastPublishedDigest
+        ? 'dirty'
+        : 'clean';
     } catch {
-      return true;
+      return 'missing';
     }
+  }
+
+  private async canHydrateMissingSharedFileContent(
+    projectId: string,
+    fileId: string,
+  ): Promise<boolean> {
+    const state = await this.syncPersistence?.getFileSyncState(projectId, fileId);
+    return !state || state.status === 'metadata-only' || state.status === 'clean';
+  }
+
+  private async decorateWorkspaceConflicts(
+    projectId: string,
+    conflicts: WorkspaceConflictRecord[],
+  ): Promise<WorkspaceConflictRecord[]> {
+    if (!this.syncPersistence || conflicts.length === 0) return conflicts;
+    const snapshot = await this.syncPersistence.getWorkspaceSnapshot(projectId);
+    const nodeById = new Map(snapshot.nodes.map((node) => [node.id, node]));
+    return conflicts.map((conflict) => {
+      const node = nodeById.get(conflict.fileId);
+      return node?.type === 'file' && node.contentCached === false
+        ? { ...conflict, localContentMissing: true }
+        : conflict;
+    });
   }
 
   private async quarantineManifestExternalLocalFiles(
@@ -6995,10 +7066,19 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           comparisonVersion.remoteUpdatedAt,
         );
       const remoteMissingFromList = Boolean(remoteDrafts && !remote);
-      const shouldHydrateContent = !contentHydrationAlreadyCurrent && !remoteMissingFromList;
-      const isDirty = shouldHydrateContent
-        ? await this.isLocalSharedFileDirty(projectId, existing, existingLink)
-        : false;
+      const localContentState =
+        !contentHydrationAlreadyCurrent || existing.contentCached === false
+          ? await this.getLocalSharedFileContentState(projectId, existing, existingLink)
+          : 'clean';
+      const canHydrateMissingContent =
+        localContentState !== 'missing' ||
+        (await this.canHydrateMissingSharedFileContent(projectId, existing.id));
+      const shouldHydrateContent =
+        !remoteMissingFromList &&
+        (!contentHydrationAlreadyCurrent ||
+          (localContentState === 'missing' && canHydrateMissingContent));
+      const isDirty = localContentState === 'dirty';
+      const unresolvedMissingContent = localContentState === 'missing' && !canHydrateMissingContent;
       let current = existing;
       if (current.name !== fileNode.name) {
         current = await this.baseVfs.rename(projectId, current.id, fileNode.name);
@@ -7083,16 +7163,17 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         }
       }
       if (
-        existingLink?.remoteId !== fileNode.remoteId ||
-        existingLink?.syncStatus !== 'synced' ||
-        (!isDirty &&
-          !remoteMissingFromList &&
-          hasRemoteVersion(remoteVersion) &&
-          shouldBackfillRemoteVersion(
-            existingLink?.lastRemoteUpdateTime,
-            existingLink?.lastRemoteUpdatedAt,
-            remoteVersion,
-          ))
+        (existingLink?.remoteId !== fileNode.remoteId ||
+          existingLink?.syncStatus !== 'synced' ||
+          (!isDirty &&
+            !remoteMissingFromList &&
+            hasRemoteVersion(remoteVersion) &&
+            shouldBackfillRemoteVersion(
+              existingLink?.lastRemoteUpdateTime,
+              existingLink?.lastRemoteUpdatedAt,
+              remoteVersion,
+            ))) &&
+        !unresolvedMissingContent
       ) {
         await this.saveDraftLink({
           projectId,
@@ -7215,10 +7296,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             comparisonVersion.remoteUpdatedAt,
           );
         const remoteMissingFromList = Boolean(remoteDrafts && !remote);
-        const shouldHydrateContent = !contentHydrationAlreadyCurrent && !remoteMissingFromList;
-        const isDirty = shouldHydrateContent
-          ? await this.isLocalSharedFileDirty(projectId, existing, existingLink)
-          : false;
+        const localContentState =
+          !contentHydrationAlreadyCurrent || existing.contentCached === false
+            ? await this.getLocalSharedFileContentState(projectId, existing, existingLink)
+            : 'clean';
+        const canHydrateMissingContent =
+          localContentState !== 'missing' ||
+          (await this.canHydrateMissingSharedFileContent(projectId, existing.id));
+        const shouldHydrateContent =
+          !remoteMissingFromList &&
+          (!contentHydrationAlreadyCurrent ||
+            (localContentState === 'missing' && canHydrateMissingContent));
+        const isDirty = localContentState === 'dirty';
         shouldLoad =
           (shouldHydrateContent && !isDirty) ||
           (!shouldHydrateContent &&

@@ -110,6 +110,11 @@ export interface WorkspaceConflictRecord {
   remoteNodeRevision?: string | undefined;
   remoteContentRevision?: string | undefined;
   reason: string;
+  /**
+   * Computed when conflict details are read. It is intentionally not persisted
+   * because the local content store is the source of truth for this condition.
+   */
+  localContentMissing?: boolean | undefined;
   createdAt: number;
 }
 

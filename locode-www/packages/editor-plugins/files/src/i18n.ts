@@ -67,6 +67,8 @@ export const filesLocaleResources = {
       diffMetadataDifferent: '元数据不同',
       diffSkippedLocal: '跳过本地草稿',
       diffTombstones: '删除记录',
+      localContentMissing: '本地内容已丢失，无法保留本地版本；请接受远端恢复',
+      acceptRemoteAndRestore: '接受远端并恢复本地内容',
     },
     filter: {
       view: '视图过滤',
@@ -178,6 +180,9 @@ export const filesLocaleResources = {
       diffMetadataDifferent: 'Metadata differs',
       diffSkippedLocal: 'Skipped local drafts',
       diffTombstones: 'Deletion records',
+      localContentMissing:
+        'Local content is missing; the local version cannot be kept. Accept the remote version to restore it.',
+      acceptRemoteAndRestore: 'Accept remote and restore local content',
     },
     filter: {
       view: 'View filter',

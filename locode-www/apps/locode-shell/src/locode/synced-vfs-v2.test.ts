@@ -387,6 +387,139 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     adapter.dispose();
   });
 
+  it('repairs a missing local content row before accepting a remote conflict', async () => {
+    const projectId = 'project-missing-content-conflict';
+    const applicationId = 'app-missing-content-conflict';
+    const now = Date.now();
+    const remoteNode = {
+      id: 'page-missing-content',
+      type: 'file' as const,
+      fileType: 'page' as const,
+      name: '远端页面',
+      parentId: null,
+      remoteId: 'draft-missing-content',
+      remoteModuleId: `${applicationId}_files`,
+      createdAt: now,
+      updatedAt: now,
+      nodeRevision: '1',
+      contentRevision: '1',
+    };
+    const contentRequests: string[] = [];
+    const client = {
+      request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
+        if (path === `/app/module/list/${applicationId}`) {
+          return [
+            { moduleId: `${applicationId}_files`, applicationId, moduleName: '文件' },
+            { moduleId: `${applicationId}_flow`, applicationId, moduleName: '流程' },
+            { moduleId: `${applicationId}_db`, applicationId, moduleName: '数据资源' },
+          ];
+        }
+        if (path === `/app/workspace/${applicationId}/snapshot`) {
+          return {
+            applicationId,
+            mode: 'v2',
+            revision: '1',
+            minRetainedRevision: '1',
+            fileTree: {
+              version: 1,
+              applicationId,
+              updatedAt: new Date(now).toISOString(),
+              nodes: [remoteNode],
+              tombstones: [],
+            },
+            workspaceSync: {
+              protocolVersion: 2,
+              mode: 'v2',
+              revision: '1',
+              minRetainedRevision: '1',
+            },
+          };
+        }
+        if (path === `/app/workspace/${applicationId}/contents:batch`) {
+          const items = (options?.body ?? []) as Array<{ remoteId: string }>;
+          contentRequests.push(...items.map((item) => item.remoteId));
+          return {
+            applicationId,
+            items: items.map((item) => ({
+              remoteId: item.remoteId,
+              fileType: 'page',
+              status: 'ok',
+              draft: {
+                pageId: item.remoteId,
+                pageName: '远端页面',
+                pageDefinition: {
+                  id: item.remoteId,
+                  name: '远端页面',
+                  marker: 'remote-restored',
+                  body: [],
+                },
+                dataStructure: {},
+              },
+            })),
+          };
+        }
+        throw new Error(`unexpected request: ${path}`);
+      }),
+    } as unknown as LocodeApiClient;
+    const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: 'missing-content-test' });
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId,
+      baseVfs,
+      client,
+      scopeKey: 'missing-content-test',
+      workspaceSyncV2: true,
+    });
+
+    await adapter.initialize(projectId);
+    await adapter.getSyncSummary(projectId);
+    await baseVfs.putFileSyncState(projectId, {
+      fileId: remoteNode.id,
+      fileType: 'page',
+      remoteId: remoteNode.remoteId,
+      status: 'conflict',
+      localRevision: 0,
+      remoteNodeRevision: remoteNode.nodeRevision,
+      remoteContentRevision: remoteNode.contentRevision,
+      updatedAt: now,
+    });
+    await baseVfs.putWorkspaceConflict(projectId, {
+      id: 'metadata-version:1:page-missing-content',
+      projectId,
+      fileId: remoteNode.id,
+      operationId: 'snapshot:1',
+      reason: '远端文件与本地未同步修改冲突，已保留本地版本',
+      createdAt: now,
+    });
+
+    const details = await adapter.getSyncDetails(projectId);
+    expect(details.conflicts).toEqual([
+      expect.objectContaining({
+        fileId: remoteNode.id,
+        localContentMissing: true,
+      }),
+    ]);
+    await expect(
+      adapter.resolveConflict(projectId, details.conflicts[0]!.id, 'keep-local'),
+    ).rejects.toMatchObject({ code: 'LOCAL_CONTENT_MISSING' });
+    await expect(adapter.getSyncDetails(projectId)).resolves.toEqual(
+      expect.objectContaining({ summary: expect.objectContaining({ conflicts: 1 }) }),
+    );
+
+    await adapter.resolveConflict(projectId, details.conflicts[0]!.id, 'accept-remote');
+    expect(contentRequests).toEqual([remoteNode.remoteId]);
+    await expect(baseVfs.readFile(projectId, remoteNode.id)).resolves.toEqual(
+      expect.objectContaining({ marker: 'remote-restored' }),
+    );
+    await expect(adapter.getSyncDetails(projectId)).resolves.toEqual(
+      expect.objectContaining({
+        summary: expect.objectContaining({ conflicts: 0 }),
+        conflicts: [],
+      }),
+    );
+
+    adapter.dispose();
+  });
+
   it('preserves a local file under a deterministic backup name when resolving a remote path conflict', async () => {
     const projectId = 'project-path-conflict';
     const applicationId = 'app-path-conflict';

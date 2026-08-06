@@ -1124,11 +1124,26 @@ function SharedFileTreeSyncDropdown({
             >
               <div title={conflict.reason} style={{ fontSize: 11, color: 'var(--color-danger)' }}>
                 {conflict.reason}
+                {conflict.localContentMissing
+                  ? `；${t('sync.localContentMissing', '本地内容已丢失，无法保留本地版本；请接受远端恢复')}`
+                  : ''}
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 4 }}>
                 <button
                   type="button"
-                  disabled={!onResolveWorkspaceConflict || Boolean(syncActionId)}
+                  disabled={
+                    !onResolveWorkspaceConflict ||
+                    Boolean(syncActionId) ||
+                    conflict.localContentMissing === true
+                  }
+                  title={
+                    conflict.localContentMissing
+                      ? t(
+                          'sync.localContentMissing',
+                          '本地内容已丢失，无法保留本地版本；请接受远端恢复',
+                        )
+                      : undefined
+                  }
                   onClick={() =>
                     void runSyncAction(`local:${conflict.id}`, () =>
                       onResolveWorkspaceConflict!(conflict.id, 'keep-local'),
@@ -1152,7 +1167,9 @@ function SharedFileTreeSyncDropdown({
                     })()
                   }
                 >
-                  {t('sync.acceptRemote', '接受远端')}
+                  {conflict.localContentMissing
+                    ? t('sync.acceptRemoteAndRestore', '接受远端并恢复本地内容')
+                    : t('sync.acceptRemote', '接受远端')}
                 </button>
               </div>
             </div>
