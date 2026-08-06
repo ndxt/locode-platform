@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS `f_dde_job_run` (
     `BEGIN_TIME` datetime DEFAULT NULL COMMENT '开始时间',
     `END_TIME` datetime DEFAULT NULL COMMENT '结束时间',
     `creator` varchar(32) DEFAULT NULL COMMENT '创建人',
-    `last_updator` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '更新人',
+    `last_updator` varchar(32) DEFAULT NULL COMMENT '更新人',
     `CREATE_TIME` datetime DEFAULT NULL COMMENT '创建时间',
     `LAST_UPDATE_TIME` datetime DEFAULT NULL COMMENT '更新时间',
     PRIMARY KEY (`RUN_ID`),
