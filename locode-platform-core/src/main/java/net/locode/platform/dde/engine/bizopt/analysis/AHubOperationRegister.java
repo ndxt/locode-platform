@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
  * @author codefan@sina.com
  */
 @Component
-public class AAnalysisOperationRegister {
+public class AHubOperationRegister {
 
     @Autowired
     protected BizOptFlow bizOptFlow;

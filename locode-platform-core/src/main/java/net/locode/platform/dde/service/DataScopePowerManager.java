@@ -1,5 +1,6 @@
-package net.locode.platform.dde.engine.bizopt.data;
+package net.locode.platform.dde.service;
 
+import net.locode.platform.dde.model.DataPowerFilter;
 import net.locode.platform.system.po.UserInfo;
 
 import java.util.List;

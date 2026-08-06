@@ -1,4 +1,4 @@
-package net.locode.platform.dde.engine.bizopt.data;
+package net.locode.platform.dde.model;
 
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.ReflectionOpt;
