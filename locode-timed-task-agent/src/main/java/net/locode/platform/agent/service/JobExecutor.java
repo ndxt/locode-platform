@@ -13,6 +13,8 @@ import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.JobRunManager;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.notification.NoticeMessage;
+import net.locode.platform.framework.notification.NotificationCenter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +55,9 @@ public class JobExecutor {
 
     @Autowired
     private AgentConfig agentConfig;
+
+    @Autowired
+    private NotificationCenter notificationCenter;
 
     private ThreadPoolExecutor executorService;
     private ScheduledExecutorService retryScheduler;
@@ -185,7 +190,7 @@ public class JobExecutor {
         }
         JobConfig config = JobConfig.fromExtProps(api.getExtProps());
         if (config.getRetryCount() <= 0) {
-            // 未配置重试；M0.5 告警在此扩展
+            alertFailure(api, config, failedRunId); // 未配置重试，失败即告警
             return;
         }
         JobRun failedRun = jobRunManager.getJobRun(failedRunId);
@@ -193,7 +198,7 @@ public class JobExecutor {
         if (nextAttempt > config.getRetryCount()) {
             logger.warn("作业 {} 重试耗尽（{} 次），最终失败；lastFailedRunId={}",
                 optApiId, config.getRetryCount(), failedRunId);
-            // M0.5 最终失败告警在此扩展
+            alertFailure(api, config, failedRunId); // 重试耗尽告警
             return;
         }
         long delay = config.getRetryIntervalSeconds();
@@ -211,6 +216,31 @@ public class JobExecutor {
                 logger.error("创建重试作业失败：optApiId={}, failedRunId={}", optApiId, failedRunId, e);
             }
         }, delay, TimeUnit.SECONDS);
+    }
+
+    /**
+     * 失败告警（M0.5）：复用平台 NotificationCenter 向 alertTargets 发内部消息。
+     */
+    private void alertFailure(OptApiInfo api, JobConfig config, String failedRunId) {
+        List<String> targets = config.getAlertTargets();
+        if (targets == null || targets.isEmpty()) {
+            return;
+        }
+        JobRun failedRun = jobRunManager.getJobRun(failedRunId);
+        String errorMsg = failedRun == null ? "" : failedRun.getErrorMessage();
+        NoticeMessage message = NoticeMessage.create()
+            .subject("数据中台作业失败告警: " + api.getOptName())
+            .content(String.format("作业 %s 运行失败（最终）。\nrunId: %s\n错误: %s",
+                api.getOptApiId(), failedRunId, errorMsg))
+            .topUnit(api.getTopUnit());
+        for (String receiver : targets) {
+            try {
+                notificationCenter.sendMessageAppointedType(NotificationCenter.SEND_TYPE_INNER,
+                    "taskAgent", receiver, message);
+            } catch (Exception e) {
+                logger.error("发送作业失败告警失败: receiver={}, runId={}", receiver, failedRunId, e);
+            }
+        }
     }
 
     private static String safeErrorMsg(DataOptResult result) {

@@ -1,10 +1,12 @@
 package net.locode.platform.dde.service;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.dde.po.JobRun;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 作业运行实例管理：创建/查询、状态机流转、进度（水位/断点）读写、DAG 关系查询。
@@ -65,4 +67,7 @@ public interface JobRunManager {
 
     /** 是否存在运行中或待执行的实例（PENDING/RUNNING），用于作业并发控制。 */
     boolean hasActive(String optApiId);
+
+    /** 分页查询作业运行实例（监控页用）。 */
+    List<JobRun> listJobRuns(Map<String, Object> filter, PageDesc pageDesc);
 }

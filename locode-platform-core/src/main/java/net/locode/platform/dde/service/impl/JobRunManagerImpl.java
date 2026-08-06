@@ -3,6 +3,7 @@ package net.locode.platform.dde.service.impl;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.dde.dao.JobRunDao;
 import net.locode.platform.dde.engine.JobRunState;
 import net.locode.platform.dde.po.JobRun;
@@ -155,6 +156,11 @@ public class JobRunManagerImpl implements JobRunManager {
             "select count(*) from F_DDE_JOB_RUN where OPT_API_ID = ? and JOB_STATE in (?, ?)",
             new Object[]{ optApiId, JobRunState.PENDING.name(), JobRunState.RUNNING.name() });
         return obj instanceof Number n && n.intValue() > 0;
+    }
+
+    @Override
+    public List<JobRun> listJobRuns(Map<String, Object> filter, PageDesc pageDesc) {
+        return jobRunDao.listObjectsByProperties(filter, pageDesc);
     }
 
     private static String truncate(String message) {
