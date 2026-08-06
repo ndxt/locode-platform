@@ -9,6 +9,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.Date;
 
 /**
@@ -21,7 +23,10 @@ import java.util.Date;
 @Entity
 @Table(name = "F_DDE_JOB_RUN")
 @Schema(title = "数据中台作业运行实例")
-public class JobRun {
+public class JobRun implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     /** 作业运行实例ID（= CallApiLog.runId）。未显式赋值时由 UUID22 生成。 */
     @Id
@@ -51,9 +56,9 @@ public class JobRun {
     @Schema(title = "作业状态：PENDING/RUNNING/SUCCESS/FAILED/CANCELLED")
     private String jobState;
 
-    /** CRON/MANUAL/UPSTREAM/BACKFILL，见 JobTriggerType。 */
+    /** CRON/MANUAL/UPSTREAM/BACKFILL/RETRY，见 JobTriggerType。 */
     @Column(name = "TRIGGER_TYPE")
-    @Schema(title = "触发类型：CRON/MANUAL/UPSTREAM/BACKFILL")
+    @Schema(title = "触发类型：CRON/MANUAL/UPSTREAM/BACKFILL/RETRY")
     private String triggerType;
 
     @Column(name = "PARENT_RUN_ID")

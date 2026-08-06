@@ -155,7 +155,12 @@ public class JobExecutor {
                 logger.info("作业已取消：runId={}", runId);
                 return;
             }
-            if (result != null && result.hasErrors()) {
+            if (result == null) {
+                // P1-3：空结果视为失败（防御 callApiForJob 异常返回 null），不能当成功
+                logger.warn("作业运行返回空结果：runId={}", runId);
+                jobRunManager.markFailed(runId, "作业执行返回空结果");
+                scheduleRetry(optApiId, runId);
+            } else if (result.hasErrors()) {
                 String msg = safeErrorMsg(result);
                 logger.warn("作业运行失败：runId={}, msg={}", runId, msg);
                 jobRunManager.markFailed(runId, msg);

@@ -3,14 +3,14 @@
 -- 存储：平台主库 MySQL（与 f_opt_api_info 同库）；与 CallApiLog（ES，执行明细）通过 RUN_ID 关联。
 -- 风格：参照 f_opt_api_info（字段业务关键字段大写、标准列小写、utf8mb4）。
 
-CREATE TABLE `f_dde_job_run` (
+CREATE TABLE IF NOT EXISTS `f_dde_job_run` (
     `RUN_ID` varchar(32) NOT NULL COMMENT '作业运行实例ID（= CallApiLog.runId）',
     `OPT_API_ID` varchar(32) NOT NULL COMMENT '作业API ID（关联 f_opt_api_info.OPT_API_ID）',
     `TOP_UNIT` varchar(32) DEFAULT NULL COMMENT '所属租户',
     `APPLICATION_ID` varchar(64) DEFAULT NULL COMMENT '关联应用ID',
     `BUSINESS_DATE` date DEFAULT NULL COMMENT '业务日期（补数据/依赖对齐用）',
     `JOB_STATE` varchar(16) NOT NULL COMMENT '作业状态：PENDING/RUNNING/SUCCESS/FAILED/CANCELLED',
-    `TRIGGER_TYPE` varchar(16) NOT NULL COMMENT '触发类型：CRON/MANUAL/UPSTREAM/BACKFILL',
+    `TRIGGER_TYPE` varchar(16) NOT NULL COMMENT '触发类型：CRON/MANUAL/UPSTREAM/BACKFILL/RETRY',
     `PARENT_RUN_ID` varchar(32) DEFAULT NULL COMMENT '触发本作业的上游运行实例ID（DAG依赖链）',
     `RETRY_ATTEMPT` int DEFAULT 0 COMMENT '重试次数（0=首次执行）',
     `NEXT_RETRY_TIME` datetime DEFAULT NULL COMMENT '下次重试到点时间（RETRY PENDING 用；NULL=立即可消费）',

@@ -130,6 +130,10 @@ public class JobController extends BaseController {
         }
         SecurityMetadata.assertAdminOrDeveloper(orig.getTopUnit(), orig.getApplicationId(),
             SessionDataUtils.assertGetSessionUserCode(request));
+        if (jobRunManager.hasActive(orig.getOptApiId())) {
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                "作业已有运行中/待执行实例: " + orig.getOptApiId());
+        }
         // 基于原实例创建新 MANUAL PENDING（同 optApiId/businessDate，retryAttempt=0）
         return jobRunManager.createJobRun(null, orig.getOptApiId(), orig.getTopUnit(), orig.getApplicationId(),
             orig.getBusinessDate(), JobTriggerType.MANUAL.name(), null, 0, null);
