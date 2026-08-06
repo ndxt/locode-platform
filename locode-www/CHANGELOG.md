@@ -1,5 +1,285 @@
 # CHANGELOG
 
+## cloud-v0.1.11 - 2026-08-06
+
+- Version: 0.1.11
+- Previous tag: cloud-v0.1.10
+- Source commit: f4f899572746859928bc19f70dbca585b026aae2
+
+### Changes
+
+- f4f899572 fix: 修复云发布构建后的 Git 状态误判
+- 7c6727677 fix: 修复技能清单跨平台构建漂移
+- 53f2449d8 fix: 修复同步冲突内容缺失恢复
+- e428251ba feat(mcp): 支持文件结构批处理与工作区 V2
+- 551742a00 feat(mcp): 支持三客户端无 CLI 自动配置
+- db9249a32 fix(文件管理): 明确空目录状态并修正同步冲突摘要
+- 3b0680fae feat(文件管理): 重构双源工作区增量同步与本地缓存
+- 1aae0c166 fix(文件管理): 修复文件加载半提交与孤儿草稿循环
+- ce9b615db fix(文件管理): 修复批量删除竞态与文件复活
+- 796ba3d9d fix: 统一 React 19.2.7 并修复 Gateway 测试环境
+- fc1a681e7 test(dde): sqlAnalyze 补 CTE/merge using 子查询血缘完整性测试
+- a60991da4 feat(dde): schemaInspect 细粒度明细上限与 sqlAnalyze parser 场景测试
+- 4f83aaccf fix(dde): 完善数据治理三原语资源/安全契约并补 Operation 级测试
+- 0693a947c style(skills): 规范化源 md 末尾换行，根治 build 产物 diff 循环
+- d10400eb6 feat(gateway): 接入数据分析节点并统一画布渲染
+- 16aec34c7 chore(skills): 同步 skills 产物到源
+- 8bc137bcc fix(www): 修复 locode-skills 构建与 applications vite build OOM
+- f0af9d6d8 feat(www): preview:web 新增 -t 0 localhost 后台预设，支持 -p 指定端口
+- eb4be9dbb docs(dde): 添加阶段2阶段3交叉验证报告
+- 03a45fb17 修改注释位置
+- e307c1d31 refactor(file): 拆分 FileManager 为 FileLibraryManager，OptNodeParamUtil 下沉 adaptor
+- a04ce8f46 test(dde): 新增 sqlWrite/sqlQuery/relations 真实 MySQL 集成测试与性能门禁(39 项)
+- 486319625 perf(dde): sqlWrite merge 批量化消除 N+1 并启用 rewriteBatchedStatements
+- ec3c47149 docs(dde): 补充 recordMatch 算子功能与使用场景注释并合并重复循环
+- 1a39e3ad6 fix(dde): 实施数据治理算子审查报告的三批收尾修复
+- 96361632b feat(dde): 新增 sqlAnalyze/schemaInspect/recordMatch 三原语并同步 QueryUtils 重构
+- 9928e542c Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 712cbc635 启动报错
+- 7cdcaff2a feat: complete P1 DDE operator enhancements
+- 36c02666f refactor(dde): clarify adaptor and core boundaries
+- 518d71ea3 feat(dde): complete phase0 closeout
+- 4031b69de docs(dde): record performance-first closeout constraints
+- 9e14bf7ac refactor(dde): simplify runtime execution and serialization
+- 11569506d feat(dde): establish P0 governance execution baseline
+- 7c61dbaa9 docs: establish DDE phase0 operator baseline
+- 57d996de1 docs: add DDE data governance operator analysis
+- eb3b358e6 docs: add check operator enhancement plan
+- 0b5e9d52b 修改注释中的错误信息
+- 4363ec272 chore(skills): 同步 Locode Skill 生成内容
+- e781ff4cc fix(auth): 修复登录验证码与认证流程
+- 352179730 fix(agent): 修复 Pi 上下文压缩消息顺序
+- 4b3077982 docs: refine six operator enhancement plan
+- 44ac5e87a fix(locode-shell): 支持局域网 IP 访问前台开发服务
+- 3451feafd feat(skills): 独立发布 Locode Skills 并强化 MCP 契约校验
+- 833dc1308 fix(agent): 修复 Locode Glob 根目录文件匹配
+- a05cc23d5 fix(agent): 修复 Pi 工具调用分片聚合
+- d0cce09de fix(applications): 将 Issue 反馈入口移入用户菜单
+- b5513b7dc fix(locode-shell): 恢复应用运行预览登录态传递
+- 6b7aa26f1 fix(dev): 迁移 applications 本地端口并修复误复用
+- 1df08a7ab fix(documents): 补充编辑器依赖与开发别名
+- a4e293536 chore(repo): 忽略 Locode 迁移临时目录
+- 516c68af5 feat(agent): 支持 Claude 与 Pi 双 Agent 切换
+- 985e552d8 feat(locode): 完善待办系统 MCP 与人员机构组件
+- b5b2a896f fix(locode-shell): 应用 Logo 等文件预览地址在开发环境不可达
+- 8aae7697f feat(admin): 我的应用列表支持列表/卡片视图切换
+- c0940fc3c chore(mcp): 将 npm 包迁移至 @locode2 作用域
+- 2c3f2aa8f feat(mcp): 改用 Redis 存储个人访问令牌
+- 1160bb385 feat(mcp): 增加 PAT 隔离认证与安全配置向导
+- 2301a6c0d fix(mcp): 隔离浏览器与 Node 运行时依赖
+- e956bd661 feat(mcp): 支持独立运行与多客户端协作
+- e55b0c32c test(core): 修正 JWT 篡改令牌用例的篡改位置
+- e48129810 fix(docker): 一体化镜像 nginx 增加 /apis/locode/ 代理
+- 14451a083 chore(config): 更新 Redis 服务地址
+- 76aff0d1f docs: clarify cascade configuration modes
+- aea814eb7 docs: simplify pre-release batch operator design
+- 0a1329ccc 记录提示词
+- 743e76e74 docs: add phase one batch operator enhancement plan
+- 2bfb77881 整理代码
+- d2d85c82a docs: clarify data governance operator abstraction
+- b5ef59a91 docs: add data governance operator enhancement plan
+- ac9eafd1e docs: add ontology investment decision report
+- c7f846b00 docs: add ontology development plan
+- 9f72d7426 docs: add business ontology design proposal
+- 1c45734f7 整理代码
+- 16553f8ae feat(transaction): complete P2 resource pool lifecycle
+- 3d8b074bb 整理代码
+- 3318fab4c implement DDE P1 transaction safeguards
+- e066d6796 整理代码
+- 83bbfcc05 add structured DDE transaction outcomes
+- dc565e239 document DDE transaction design and roadmap
+- 31bef2d51 report manual multi-database transaction outcomes
+- 35914c51f record multi-database transaction outcomes
+- fe71af0e2 fix DDE transaction and resource lifecycle management
+- 73fbf040f refactor workflow services and converge node closing
+- da446b814 refactor(workflow): 碎片类合并 + 低风险清理（Cleanup/Stats 合并、死依赖、事务修复、i18n 下沉）
+- bcb1e759b refactor(workflow): FlowEngine 归位删除 + 命名/语义一致性重构
+- 369397c30 fix(workflow): publishFlowDef 锁包住事务修复发布版本号竞态
+- 01261ff78 refactor(workflow): 拆出 FlowDefinitionMetadataService + 优化只读事务
+- d23a76132 refactor(workflow): 清理旧拼写命名与零调用死代码
+- dacc85568 refactor(workflow): 统一任务迁移 Command/计数/事务语义
+- a59a69cbf refactor(workflow): 统一流程状态批量联动规则
+- ef517e94a refactor(workflow): 任务查询 Service 入口强制可信租户
+- 353cd9833 docs(workflow): consolidate refactoring plans and review
+- d9769f215 refactor(workflow): remove legacy manager facades
+- 8a17e432b refactor(workflow): Phase5 续 FlowView 端点和服务更名统一 + 流程执行上下文增强
+- dab990cc3 refactor(workflow): Phase5-P0 删 7 个零调用死代码方法 + 修 FlowInstManagerImplTest 项3 测试债
+- 597fb0db6 sql 添加创建V_FLOW_INST_STATE视图脚本
+- 71f0315b8 refactor(workflow): Phase4 P2/P3/P4 结构清理(分页兜底+FlowWarning去重+@Transactional去冗余)
+- 6280315f9 fix(workflow): Phase4-4 FlowTimedTaskImpl 修 expire 单项隔离缺失与定义未判空
+- 50b6dc033 refactor(workflow): Phase4-1 UserTaskListDao 抽共享 SQL 片段重构 4 非方言方法
+- 54e678b9d docs(workflow): Phase4 项1 UserTaskListDao 重构方案 + H2 视图测试策略
+- c54f0a7b5 refactor(workflow): Phase4-3 抽 FlowInstanceCleanupService
+- 5aa92b725 refactor(workflow): 补 3.1-viewFlowInstance 拆 FlowViewProjectionService，Phase 3 收尾
+- 7e45bb684 refactor(workflow): 3.5-2 迁移流转核心到 FlowExecutionService，FlowEngine 作 Facade
+- 46a3a8904 fix documents tree drag while editing
+- 2435568dd refactor(workflow): 3.5-1 抽 FlowExecutionService（close+end 独立关闭）
+- 9745d7b84 refactor(workflow): 3.4-2 抽 FlowAssigneeResolver + 补 selectTransitions 到 FlowRoutingService
+- e1595e09c refactor(workflow): 3.4-1 抽 FlowRoutingService（路由出口选择）
+- aa2739792 docs(workflow): Phase 3.4/3.5 引擎核心重构方案 + 新会话恢复指引
+- c228ba4ef docs(workflow): 集成测试完成（createInstance+submitOpt+不变式3/4），3.4/3.5 安全前提就位
+- 779367a96 fix documents editor theme and upload handling
+- 63e48d26c test(workflow): submitOpt H2 集成测试通过（不变式 3/4 完整覆盖）
+- bd55de013 test(workflow): createInstance H2 集成测试通过（端到端创建流程实例+首节点）
+- 30c8b2388 docs(workflow): 记录集成测试基础设施突破（context+建表+DAO 打通）
+- 9b81a18ef test(workflow): centit DAO + H2 端到端验证通过（FlowInstance save/get）
+- dbea76359 test(workflow): H2 建表验证通过（schema.sql 75 表加载成功）
+- 8b2223198 test(workflow): 主应用 H2 集成测试基础设施打通（context 启动成功）
+- 4497c112c docs(workflow): 补集成测试明确方案（6 步）+ core 已 install
+- 3ae194c43 docs(workflow): 记录集成测试多障碍调研（core 跨模块 + background-apis 独立 + H2 兼容 + Redis/ES）
+- 908fd7624 docs(workflow): 更新进展——集成测试 core 受阻调研 + 写命令守卫测试
+- 8d3778f97 chore(workflow): 添加 H2 测试依赖，补充 createTables.sql 建表脚本
+- 326f95f28 test(workflow): 补 FlowEngineImpl 写命令守卫测试（createInstance/submitOpt 入口）
+- 2e65c16d7 docs(workflow): 更新 Phase 3 进展（3.3 完成 + 3.4/3.5/3.6 风险评估）
+- 21ce5a17d refactor(workflow): 拆分任务服务 Query/Delegation/Transfer（Phase 3.3）
+- a6c8e5aec docs(workflow): Phase 3 路线图与进展日志
+- 28356db15 refactor(workflow): 拆分上下文服务 Variable/Team/Organize/Timer（Phase 3.2）
+- d814329f0 refactor(workflow): 拆分 FlowQueryService/FlowStatsService（Phase 3.1 第一步）
+- bd1fdf074 test(workflow): 补工作流 Phase 3 不变式测试保护网
+- d354a427c 完善项目文档功能及相关适配
+- 5b8e01492 refactor(workflow): Phase 2 收尾——4 处写命令 JSONObject 改为强类型 DTO
+- 071f8d4a8 refactor(workflow): Phase 2 命令与查询契约统一
+- c51dfb415 fix(workflow): 任务迁移方法加事务并修正 ByOs→ByApp 命名
+- 48324550e docs(workflow): Phase 2 重做方案与 P0/P1 核查更正
+- 9bfea59fe fix(workflow): internationalize DDE tenant guard errors
+- 083b0e8b9 fix(workflow): complete phase 0 and phase 1 fixes
+- 733691767 docs(workflow): prioritize confirmed fixes before refactoring
+- 488e2b781 docs(workflow): explain priority and phase mapping
+- 443d92d5d docs(workflow): clarify DDE authorization boundary
+- 47ccd87fe docs(workflow): 补充引擎代码评审与重构计划
+- 5dc47fee7 不符合规范
+- 49e97fb44 feat(workflow): 添加流程查询与统计组件
+- 5338234c0 修改npe缺陷
+- bcf6a5553 文档接口前端参数名不对
+- 9115493ca fix: tenant switch persistence
+- 50c3911ee 整理代码
+- 4104299f1 保持一致
+- bbb728028 refactor DDE API log naming
+- 988fa841e refactor DDE log management and permissions
+- 4cf151a62 更新依赖和 admin 插件样式调整
+- 198f95aac 重构 documents 插件：合并组件、简化 API、优化样式
+- 082d5645f fix Elasticsearch deep pagination and add help document search
+- d042c5167 完善注释
+- 066b001b4 ！删除废弃apps/admin
+- 4a6771047 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 6653a10a3 二级菜单租户管理权限
+- c82f8ad9e Merge remote-tracking branch 'origin/master'
+- 8ba19578e 添加注释
+- a8fd34d9d 修复一体化 Docker 构建依赖
+- cc276b73d feat(mcp): 支持多应用连接与应用级路由
+- 09aee58e6 feat(test-center): 重构测试用例工作台
+- b04a55400 Merge remote-tracking branch 'origin/master'
+- f2e13339b 修改了一个标题
+- de3f6ebaa fix(issues): 恢复 GitHub 风格 Issues 图标
+- 354ca8596 fix(issues): 使用任务日志保存 Issue 元数据
+- 46bdce1f0 fix(application): 复用原有应用统计接口
+- 48627c2c1 fix(admin): 补充应用删除预检动作白名单
+- 7da881d32 feat(application): 增加应用安全删除与强确认流程
+- 29f86e231 fix(editor-ui): 仅在我的应用页隐藏 AI Agents 面板
+- 62c285bca feat(applications): 菜单切换时更新浏览器标题
+- f023f6ae8 feat(issues): 完善 Issue 模板与富文本编辑体验
+- 07c2451b2 fix(issues): 修复图片粘贴上传与预览闪烁
+- 264dc9a02 feat(issues): 完成 Issue 前后端与 IDE 深度集成
+- b0b08b0df docs(propaganda): 新增乐扣宣传260716 PPT 与改版结构大纲
+- d919936a2 整理代码
+- ed3f4b2df feat(agent): expose scheduler runtime status
+- 8c8d98b2c 修改配置想默认值
+- 03c9b5398 fix(api): separate mandatory and optional scheduled tasks
+- 6a52a3e7a refactor(api): configure maintenance tasks with Spring scheduling
+- e9fd52abe 移除 对 centit-quartz-extend 的依赖
+- 96a2e4e82 refactor(agent): remove custom quartz extension dependency
+- de2d24075 更新配置文件
+- d1ba8fa28 更新配置文件
+- ba4eff52f feat: bind file backup options from configuration
+- 79b98d373 refactor: execute file backup with ApplicationRunner
+- 2c1f8f0e6 docs: document task agent configuration and startup
+- 44b936566 refactor: migrate file backup to Spring Boot configuration
+- 677612ad3 整理代码摘要
+- cd0d98fd9 perf: simplify equivalent stream and hex processing
+- 6c87ed917 refactor: modernize equivalent switch branches
+- f1b10690a refactor: simplify repeated type casts
+- 670d7e002 refactor: modernize low-risk JDK17 syntax
+- 5d1ce038c build: establish JDK17 release and test baseline
+- 435e636e7 整理代码
+- e1e1b1dfe refactor: 替换废弃的 StringUtils API
+- 9334b1ff5 整理代码
+- 9e29bd934 国际化默认设置为中文
+- f7749367f refactor(workflow): internationalize flow engine errors
+- 24c52a5db feat(system): add tenant API client management
+- 088f83d55 整理代码
+- 80cb5f434 refactor: isolate draft and debug session authorization
+- 15d76a97e refactor: separate draft run and debug session routes
+- d52c286c4 build: centralize core dependency versions
+- 874a9617b docs: add authentication refactor handoff report
+- 4570fe241 docs: clarify directory extensions and m2m tokens
+- 614cdb4bd refactor: harden authentication flows
+- 18de0a59c 更改配置文件参数
+- 0d8194517 use unified tenant directory routes
+- 8d094d6d3 refactor tenant directory and LDAP responsibilities
+- 113add93f fix(认证): 接入第三方状态清理定时任务
+- a24f745cb 整理代码
+- c91544917 feat(认证): 完成 P7 M2M JWT 认证
+- ff9fa3e75 docs(认证): 同步重构现状与后续研发路径
+- eda3a84f1 feat(认证): 完成 P5 并统一认证配置
+- 1b0343e6b feat(pm): 完成 Issue Lite 后台接口与测试
+- 3d1f7d72d feat(认证): P4 SSO 协议适配器抽象 + CAS 打样
+- 420d21eed feat(认证): P2 USBKey 挑战-应答登录方式
+- 9585b3f13 refactor(认证): P0/P1 收尾调整：包结构与接口下沉
+- 84a72db6a 小bug
+- 147d5d42e Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- a9083e388 泡泡
+- 4ff60eacf feat(接口文档): 优化 Swagger 请求参数展示
+- c9574f2ec fix(接口文档): 避免显式结构显示无效推导警告
+- 69ec2770c Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 85a65e8ce Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 84f950a64 修改群消息重复bug、新增群添加成员
+- c35b572e0 feat(接口文档): 完善 Swagger 生成与展示
+- 543e085ff refactor(认证): P1 引入 AuthenticationMethod 抽象包装现有三条登录路径
+- f25eee50e refactor(认证): P0 抽取登录收尾逻辑 LoginSessionHelper
+- f6962f1ed docs(认证): 从认证重构方案中移除实名认证内容
+- b57642463 认证方案增强路线与计划
+- 8c0b6e887 feat(im): improve group avatars and image paste send
+- dad6bae5a 更改初始化脚本
+- 28fed4a9c fix(应用): 修复 Swagger 文档展示与路由
+- 2b57d2e80 docs(审批): 提交实施清单并忽略临时目录
+- 60cfa72ed feat(应用): 添加 Swagger 文档页与入口
+- 28d6d97ad fix(接口): 修复 Swagger 图标标记读取
+- 87ae0ded1 refactor: 抽取应用运行入口 URL 公共方法
+- 0621f4417 feat(接口): 支持 Swagger 文档生成与文件树标识
+- de0a1d8a6 docs(propaganda): 丰富 PPT 大纲并生成 shenbiIDE.pptx
+- 9995c4e52 docs(propaganda): 新增 PPT 大纲文档
+- 4c78e4b99 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 44778578a 合并测试专用 i18n 资源到主 dde 消息文件
+- dae97d886 refactor: clean up im plugin types and styles
+- 9fa4fc2d5 暂存下
+- 717e01676 feat: 优化个人设置租户创建流程
+- 5a52d1e07 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 0255e067c feat: 优化IM群聊与成员管理交互
+- 3b7ad563c 重命名资源文件
+- 5db7940de 删除没有意义的日志信息
+- e62b78599 修改bug，字段名错误
+- 3f772647a 注释掉没有什么价值的日志信息
+- 13095ae07 添加函数 canCreateTenant
+- c822063d9 给isDeleted 设置默认值false
+- 412e5fc69 迁移老版本中的合理修改代码
+- 17f4980cf Polish IM image preview overlay
+- e7927688a IM群组管理和查询均有错误，已修复
+- 034bc0c5b Adjust IM chat avatar presentation
+- fa3eb8dad Refine editor shell and IM behavior
+- 0f6f5be73 feat(admin): refine role-based readonly behavior
+- 302328b07 整理代码
+- c4f9c6101 Restrict admin activity groups by tenant role
+- 694095f75 Adjust admin application permissions and IM badges
+- 09da98aae Refine preview IM notifications and member permissions
+- b2f41ba14 完善IM的上传，群聊
+- 08ebde0af 新消息提示框
+- 8182164e3 优化代码
+- 63c037bad feat(dde): 接口文档端点加访问权限控制
+- 63bdaf5b1 refactor(dde): MCP 端点改名 user-tools → mcp-tools + 清理未用 import
+- a5ba0438c feat(dde): P1 收尾 - user-tools detail/cursor + 应用目录关联 + 单测
+- 27a80a5c4 Merge remote-tracking branch 'origin/master'
+- ba7b29a79 feat(dde): P1 后端 - 接口元数据/文档组装/MCP/Postman 导出
+
 ## cloud-v0.1.10 - 2026-07-07
 
 - Version: 0.1.10
