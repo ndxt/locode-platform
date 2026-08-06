@@ -25,4 +25,7 @@ public class AgentConfig {
     private int jobMaxPoolSize = 16;
     /** 作业执行线程池：队列容量 */
     private int jobQueueCapacity = 100;
+
+    /** stale RUNNING 回收阈值（秒）：BEGIN_TIME 超过此值的 RUNNING 视为 agent 崩溃遗留，回收并重试 */
+    private long jobStaleSeconds = 3600L;
 }

@@ -33,7 +33,8 @@ public class JobRunManagerImpl implements JobRunManager {
 
     @Override
     public JobRun createJobRun(String runId, String optApiId, String topUnit, String applicationId,
-                               Date businessDate, String triggerType, String parentRunId, int retryAttempt) {
+                               Date businessDate, String triggerType, String parentRunId, int retryAttempt,
+                               Date nextRetryTime) {
         JobRun jobRun = new JobRun();
         if (StringUtils.isNotBlank(runId)) {
             jobRun.setRunId(runId);
@@ -46,6 +47,7 @@ public class JobRunManagerImpl implements JobRunManager {
         jobRun.setTriggerType(triggerType);
         jobRun.setParentRunId(parentRunId);
         jobRun.setRetryAttempt(retryAttempt);
+        jobRun.setNextRetryTime(nextRetryTime);
         Date now = DatetimeOpt.currentUtilDate();
         jobRun.setCreateTime(now);
         jobRun.setLastUpdateTime(now);
@@ -146,6 +148,14 @@ public class JobRunManagerImpl implements JobRunManager {
     }
 
     @Override
+    public List<JobRun> listPendingDue() {
+        return jobRunDao.listObjectsBySql(
+            "select * from F_DDE_JOB_RUN where JOB_STATE = ? "
+                + "and (NEXT_RETRY_TIME is null or NEXT_RETRY_TIME <= ?) order by CREATE_TIME",
+            new Object[]{ JobRunState.PENDING.name(), DatetimeOpt.currentUtilDate() });
+    }
+
+    @Override
     public void deleteJobRun(String runId) {
         jobRunDao.deleteObjectById(runId);
     }
@@ -155,6 +165,18 @@ public class JobRunManagerImpl implements JobRunManager {
         Object obj = DatabaseOptUtils.getScalarObjectQuery(jobRunDao,
             "select count(*) from F_DDE_JOB_RUN where OPT_API_ID = ? and JOB_STATE in (?, ?)",
             new Object[]{ optApiId, JobRunState.PENDING.name(), JobRunState.RUNNING.name() });
+        return obj instanceof Number n && n.intValue() > 0;
+    }
+
+    @Override
+    public boolean hasSuccessRun(String optApiId, Date businessDate) {
+        String sql = businessDate == null
+            ? "select count(*) from F_DDE_JOB_RUN where OPT_API_ID = ? and JOB_STATE = ?"
+            : "select count(*) from F_DDE_JOB_RUN where OPT_API_ID = ? and BUSINESS_DATE = ? and JOB_STATE = ?";
+        Object[] params = businessDate == null
+            ? new Object[]{ optApiId, JobRunState.SUCCESS.name() }
+            : new Object[]{ optApiId, businessDate, JobRunState.SUCCESS.name() };
+        Object obj = DatabaseOptUtils.getScalarObjectQuery(jobRunDao, sql, params);
         return obj instanceof Number n && n.intValue() > 0;
     }
 

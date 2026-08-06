@@ -10,7 +10,9 @@ import com.centit.support.security.Md5Encoder;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.engine.BizOptFlowExecutor;
 import net.locode.platform.dde.engine.IOptApiInfo;
+import net.locode.platform.dde.engine.JobConfig;
 import net.locode.platform.dde.engine.RunOptApi;
+import net.locode.platform.dde.model.DataOptCancellationToken;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.CallApiLog;
@@ -197,7 +199,8 @@ public class RunOptApiImpl implements RunOptApi {
     }
 
     @Override
-    public DataOptResult callApiForJob(String apiId, String jobRunId, Map<String, Object> extraParams) {
+    public DataOptResult callApiForJob(String apiId, String jobRunId,
+                                       DataOptCancellationToken cancellationToken, Map<String, Object> extraParams) {
         OptApiInfo optApiInfo = optApiInfoDao.getObjectById(apiId);
         if (optApiInfo == null) {
             logger.error(messageSource.getMessage("dde.log.timer_task_not_found",
@@ -213,11 +216,22 @@ public class RunOptApiImpl implements RunOptApi {
         }
         DataOptContext optContext = new DataOptContext(Locale.SIMPLIFIED_CHINESE);
         optContext.setOptApiInfo(optApiInfo);
+        // P0-2：runId 与 JobRun.runId 对齐，buildLogInfo 落库的 CallApiLog.runId 即 jobRunId，便于关联执行明细
+        optContext.setRunId(jobRunId);
+        // P0-5：绑定外部取消令牌（JobExecutor 注册；JobController.cancel 改 DB 后由扫描器触发取消）
+        if (cancellationToken != null) {
+            optContext.setCancellationToken(cancellationToken);
+        }
         UserInfo userInfo = new UserInfo();
         userInfo.setUserCode("taskAgent");
         userInfo.setUserName(messageSource.getMessage("workflow.task.runner", null, LocaleContextHolder.getLocale()));
         optContext.setStackData(ConstantValue.SESSION_DATA_TAG, userInfo);
         optContext.setStackData(ConstantValue.JOB_RUN_ID_TAG, jobRunId);
+        // P0-5：按 JobConfig.timeoutSeconds 设置执行截止时间，引擎经 effectiveTimeoutMillis 下发到 JDBC/HTTP 真实超时
+        JobConfig jobConfig = JobConfig.fromExtProps(optApiInfo.getExtProps());
+        if (jobConfig.getTimeoutSeconds() > 0) {
+            optContext.setDeadlineEpochMillis(System.currentTimeMillis() + jobConfig.getTimeoutSeconds() * 1000L);
+        }
         // M0.6 注入 businessDate（从 JobRun 查），供 jobContext 算子读取
         JobRun jobRun = jobRunManager.getJobRun(jobRunId);
         if (jobRun != null && jobRun.getBusinessDate() != null) {

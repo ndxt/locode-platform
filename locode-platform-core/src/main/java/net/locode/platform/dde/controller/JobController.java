@@ -89,7 +89,7 @@ public class JobController extends BaseController {
         }
         // 创建 MANUAL PENDING，由 agent 轮询消费
         return jobRunManager.createJobRun(null, optApiId, api.getTopUnit(), api.getApplicationId(),
-            businessDate, JobTriggerType.MANUAL.name(), null, 0);
+            businessDate, JobTriggerType.MANUAL.name(), null, 0, null);
     }
 
     @Operation(summary = "补数据（按业务日期区间逐日创建）")
@@ -113,7 +113,7 @@ public class JobController extends BaseController {
         int count = 0;
         while (!day.after(end)) {
             jobRunManager.createJobRun(null, optApiId, api.getTopUnit(), api.getApplicationId(),
-                day, JobTriggerType.BACKFILL.name(), null, 0);
+                day, JobTriggerType.BACKFILL.name(), null, 0, null);
             day = DatetimeOpt.addDays(day, 1);
             count++;
         }
@@ -132,7 +132,7 @@ public class JobController extends BaseController {
             SessionDataUtils.assertGetSessionUserCode(request));
         // 基于原实例创建新 MANUAL PENDING（同 optApiId/businessDate，retryAttempt=0）
         return jobRunManager.createJobRun(null, orig.getOptApiId(), orig.getTopUnit(), orig.getApplicationId(),
-            orig.getBusinessDate(), JobTriggerType.MANUAL.name(), null, 0);
+            orig.getBusinessDate(), JobTriggerType.MANUAL.name(), null, 0, null);
     }
 
     @Operation(summary = "取消作业实例")

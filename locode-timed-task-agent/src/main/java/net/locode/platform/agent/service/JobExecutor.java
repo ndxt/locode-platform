@@ -1,12 +1,16 @@
 package net.locode.platform.agent.service;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import net.locode.platform.agent.config.AgentConfig;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.engine.JobConfig;
+import net.locode.platform.dde.engine.JobRunState;
 import net.locode.platform.dde.engine.JobTriggerType;
 import net.locode.platform.dde.engine.RunOptApi;
+import net.locode.platform.dde.model.DataOptCancellationToken;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.JobRun;
 import net.locode.platform.dde.po.OptApiInfo;
@@ -18,26 +22,29 @@ import net.locode.platform.framework.notification.NotificationCenter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 数据中台作业执行器（PENDING 队列模式）。
+ * 数据中台作业执行器（PENDING 队列模式，单 agent 前提）。
  *
- * <p>所有触发（CRON/MANUAL/BACKFILL/UPSTREAM/RETRY）都只创建 PENDING JobRun；
- * 由 {@link JobRunPoller} 轮询 PENDING → markRunning 抢占（CAS，多 agent 竞争）→ 调用 {@link #execute} 异步执行。</p>
+ * <p>设计前提（P6 不过度设计）：相关联任务有意分配到同一个 agent，不考虑多 agent 协同。
+ * 所有触发（CRON/MANUAL/BACKFILL/UPSTREAM/RETRY）都只创建 PENDING JobRun；
+ * 由 {@link JobRunPoller} 轮询已到点的 PENDING → markRunning 抢占 → 调用 {@link #execute} 异步执行。</p>
  *
  * <p>能力：异步执行 + 状态机（M0.2）、失败重试（M0.3）、DAG 依赖触发 + 补数据（M0.4）。
- * 失败告警（M0.5）在 {@link #scheduleRetry} 重试耗尽处扩展。</p>
+ * 重试持久化为带 NEXT_RETRY_TIME 的 RETRY PENDING（P0-4，agent 重启不丢）；
+ * 取消/超时/崩溃接管（P0-5）：doExecute 绑定取消令牌，scanCancellation 桥接控制面取消，
+ * scanStaleRunning 回收 agent 重启遗留的 RUNNING。</p>
  */
 @Service
 public class JobExecutor {
@@ -60,7 +67,9 @@ public class JobExecutor {
     private NotificationCenter notificationCenter;
 
     private ThreadPoolExecutor executorService;
-    private ScheduledExecutorService retryScheduler;
+
+    /** 当前正在执行的作业取消令牌（runId → token），供 scanCancellation 桥接控制面取消。 */
+    private final Map<String, DataOptCancellationToken> activeTokens = new ConcurrentHashMap<>();
 
     @PostConstruct
     void init() {
@@ -75,16 +84,18 @@ public class JobExecutor {
                 return t;
             },
             new ThreadPoolExecutor.CallerRunsPolicy());
-        retryScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r, "dde-job-retry");
-            t.setDaemon(true);
-            return t;
-        });
         logger.info("JobExecutor 初始化：core={}, max={}, queue={}", core, max, queue);
     }
 
+    @PreDestroy
+    void destroy() {
+        if (executorService != null) {
+            executorService.shutdown();
+        }
+    }
+
     /**
-     * 提交作业：创建 PENDING 实例（不直接执行，由 {@link JobRunPoller} 轮询消费）。
+     * 提交作业：创建 PENDING 实例（立即可消费，由 {@link JobRunPoller} 轮询消费）。
      *
      * @return 作业运行实例ID；不可运行或已有运行中实例时返回 null。
      */
@@ -100,7 +111,7 @@ public class JobExecutor {
             return null;
         }
         JobRun run = jobRunManager.createJobRun(null, optApiId, api.getTopUnit(), api.getApplicationId(),
-            businessDate, triggerType.name(), parentRunId, retryAttempt);
+            businessDate, triggerType.name(), parentRunId, retryAttempt, null);
         logger.info("作业已入队（PENDING）：optApiId={}, runId={}, trigger={}, businessDate={}",
             optApiId, run.getRunId(), triggerType, businessDate);
         return run.getRunId();
@@ -133,9 +144,17 @@ public class JobExecutor {
     }
 
     private void doExecute(String runId, String optApiId) {
+        // P0-5：创建并注册取消令牌，供 scanCancellation 桥接控制面取消（控制面改 DB CANCELLED → 本 agent 扫描触发）
+        DataOptCancellationToken token = new DataOptCancellationToken();
+        activeTokens.put(runId, token);
         try {
             // markRunning 已由 JobRunPoller 抢占时完成
-            DataOptResult result = runOptApi.callApiForJob(optApiId, runId, null);
+            DataOptResult result = runOptApi.callApiForJob(optApiId, runId, token, null);
+            if (token.isCancelled()) {
+                // 已被取消：状态已由控制面 markCancelled，不计失败、不重试
+                logger.info("作业已取消：runId={}", runId);
+                return;
+            }
             if (result != null && result.hasErrors()) {
                 String msg = safeErrorMsg(result);
                 logger.warn("作业运行失败：runId={}, msg={}", runId, msg);
@@ -150,16 +169,23 @@ public class JobExecutor {
                 triggerDownstream(optApiId, runId, businessDate);
             }
         } catch (Exception e) {
+            if (token.isCancelled()) {
+                logger.info("作业已取消（异常路径）：runId={}", runId);
+                return;
+            }
             logger.error("作业运行异常：runId={}", runId, e);
             jobRunManager.markFailed(runId, e.getMessage());
             scheduleRetry(optApiId, runId);
+        } finally {
+            activeTokens.remove(runId, token);
         }
     }
 
     /**
-     * DAG 依赖触发（推模式，M0.4）：查找以 optApiId 为上游的下游作业，逐个 submit（创建 PENDING）。
-     * MVP 全扫描 taskType=T 作业解析 upstreamDeps（作业数有限可接受）；
-     * 不检测循环依赖（由作业配置保证无环），后续可加反向索引与环检测优化。
+     * DAG 依赖触发（推模式，M0.4）：查找以 optApiId 为上游的下游作业。
+     * 多上游 barrier（P0-3）：仅当该下游在当前 businessDate 下的所有上游均 SUCCESS 才提交，
+     * 避免"A+B→C 时 A 先成功就误触发 C"。hasActive 仍负责并发去重。
+     * MVP 全扫描 taskType=T 作业解析 upstreamDeps（作业数有限可接受）；不检测循环依赖（由作业配置保证无环）。
      */
     private void triggerDownstream(String upstreamApiId, String upstreamRunId, Date businessDate) {
         Map<String, Object> filter = new HashMap<>(4);
@@ -174,14 +200,19 @@ public class JobExecutor {
                 continue;
             }
             JobConfig config = JobConfig.fromExtProps(job.getExtProps());
-            if (config.getUpstreamDeps().contains(upstreamApiId)) {
+            List<String> deps = config.getUpstreamDeps();
+            // barrier：上游之一是刚成功的 upstreamApiId，且该下游全部上游在当前 businessDate 下都 SUCCESS
+            if (deps.contains(upstreamApiId)
+                && deps.stream().allMatch(dep -> jobRunManager.hasSuccessRun(dep, businessDate))) {
                 submit(job.getOptApiId(), JobTriggerType.UPSTREAM, businessDate, upstreamRunId, 0);
             }
         }
     }
 
     /**
-     * 失败重试（M0.3）：读取 JobConfig.retryCount，未超限则延迟创建 RETRY 作业（PENDING，由轮询器消费）。
+     * 失败重试（M0.3 + P0-4）：读取 JobConfig.retryCount，未超限则创建带 NEXT_RETRY_TIME 的 RETRY PENDING
+     * （持久化到 DB，agent 重启后由 JobRunPoller 继续消费，不丢），并复制失败实例的 progressJson 作为断点，
+     * 使重试从断点继续而非从空进度开始。
      */
     private void scheduleRetry(String optApiId, String failedRunId) {
         OptApiInfo api = optApiInfoDao.getObjectById(optApiId);
@@ -202,20 +233,68 @@ public class JobExecutor {
             return;
         }
         long delay = config.getRetryIntervalSeconds();
-        String topUnit = api.getTopUnit();
-        String applicationId = api.getApplicationId();
+        Date nextRetryTime = new Date(System.currentTimeMillis() + delay * 1000L);
         Date businessDate = failedRun == null ? null : failedRun.getBusinessDate();
-        logger.info("作业 {} 将在 {}s 后创建重试实例（第 {}/{} 次）", optApiId, delay, nextAttempt, config.getRetryCount());
-        retryScheduler.schedule(() -> {
+        JobRun retryRun = jobRunManager.createJobRun(null, optApiId, api.getTopUnit(), api.getApplicationId(),
+            businessDate, JobTriggerType.RETRY.name(), failedRunId, nextAttempt, nextRetryTime);
+        // 复制失败实例的进度/水位/断点，重试从断点继续
+        JSONObject progress = jobRunManager.getProgress(failedRunId);
+        if (progress != null) {
+            jobRunManager.updateProgress(retryRun.getRunId(), progress);
+        }
+        logger.info("作业 {} 重试已入队（PENDING，{}s 后到点）：第 {}/{} 次，retryRunId={}",
+            optApiId, delay, nextAttempt, config.getRetryCount(), retryRun.getRunId());
+    }
+
+    /**
+     * 取消桥接（P0-5）：周期扫描正在执行的作业，若控制面已将其置为 CANCELLED，则触发取消令牌，
+     * 引擎在下一个算子检查点（checkExecutionAllowed）抛异常停止。单 agent 前提下无需跨进程消息。
+     */
+    @Scheduled(fixedDelayString = "${agent.jobCancelScanMs:5000}")
+    public void scanCancellation() {
+        if (activeTokens.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<String, DataOptCancellationToken> entry : activeTokens.entrySet()) {
             try {
-                // 重试 PENDING：triggerType=RETRY，parentRunId 关联上次失败（重试链），retryAttempt 递增
-                // 由 JobRunPoller 轮询消费
-                jobRunManager.createJobRun(null, optApiId, topUnit, applicationId,
-                    businessDate, JobTriggerType.RETRY.name(), failedRunId, nextAttempt);
+                JobRun run = jobRunManager.getJobRun(entry.getKey());
+                if (run != null && JobRunState.CANCELLED.name().equals(run.getJobState())) {
+                    entry.getValue().cancel("用户取消");
+                }
             } catch (Exception e) {
-                logger.error("创建重试作业失败：optApiId={}, failedRunId={}", optApiId, failedRunId, e);
+                logger.error("扫描取消状态失败：runId={}", entry.getKey(), e);
             }
-        }, delay, TimeUnit.SECONDS);
+        }
+    }
+
+    /**
+     * stale RUNNING 回收（P0-5）：agent 重启/崩溃后，遗留的 RUNNING 实例（无活跃执行线程）按 BEGIN_TIME
+     * 超过阈值回收为 FAILED 并触发重试。复用现有 BEGIN_TIME，不引入 lease/workerId（P6 简洁）；
+     * 本 agent 正在执行（在 activeTokens 中）的不回收。
+     */
+    @Scheduled(fixedDelayString = "${agent.jobStaleScanMs:30000}")
+    public void scanStaleRunning() {
+        try {
+            List<JobRun> running = jobRunManager.listByState(JobRunState.RUNNING.name());
+            if (running == null || running.isEmpty()) {
+                return;
+            }
+            long now = System.currentTimeMillis();
+            long staleMs = Math.max(60L, agentConfig.getJobStaleSeconds()) * 1000L;
+            for (JobRun run : running) {
+                if (run.getBeginTime() == null || activeTokens.containsKey(run.getRunId())) {
+                    continue;
+                }
+                if (now - run.getBeginTime().getTime() > staleMs) {
+                    logger.warn("回收 stale RUNNING：runId={}, optApiId={}, beginTime={}",
+                        run.getRunId(), run.getOptApiId(), run.getBeginTime());
+                    jobRunManager.markFailed(run.getRunId(), "agent 重启/超时回收 stale RUNNING");
+                    scheduleRetry(run.getOptApiId(), run.getRunId());
+                }
+            }
+        } catch (Exception e) {
+            logger.error("扫描 stale RUNNING 失败", e);
+        }
     }
 
     /**

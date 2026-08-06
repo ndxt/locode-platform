@@ -64,6 +64,11 @@ public class JobRun {
     @Schema(title = "重试次数（0=首次执行）")
     private int retryAttempt;
 
+    /** 下次重试到点时间（RETRY PENDING 用；null=立即可消费，由 JobRunPoller 立即抢占）。 */
+    @Column(name = "NEXT_RETRY_TIME")
+    @Schema(title = "下次重试到点时间（RETRY PENDING 用；null=立即可消费）")
+    private Date nextRetryTime;
+
     /** 进度/水位/自定义变量 JSON 字符串，供 jobContext 算子读写。 */
     @Column(name = "PROGRESS_JSON")
     @Schema(title = "进度/水位/自定义变量JSON")

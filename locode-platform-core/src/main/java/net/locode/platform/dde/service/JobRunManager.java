@@ -27,9 +27,11 @@ public interface JobRunManager {
      * @param triggerType   触发类型（见 JobTriggerType）
      * @param parentRunId   触发本作业的上游运行实例ID（DAG 依赖链；可为空）
      * @param retryAttempt  重试次数（首次为 0）
+     * @param nextRetryTime 下次重试到点时间（RETRY PENDING 用；null=立即可消费）
      */
     JobRun createJobRun(String runId, String optApiId, String topUnit, String applicationId,
-                        Date businessDate, String triggerType, String parentRunId, int retryAttempt);
+                        Date businessDate, String triggerType, String parentRunId, int retryAttempt,
+                        Date nextRetryTime);
 
     JobRun getJobRun(String runId);
 
@@ -60,13 +62,22 @@ public interface JobRunManager {
     /** 按租户+状态查询（监控/调度用）。 */
     List<JobRun> listByTopUnitAndState(String topUnit, String state);
 
-    /** 按状态查询所有租户的实例（agent 轮询 PENDING 用）。 */
+    /** 按状态查询所有租户的实例。 */
     List<JobRun> listByState(String state);
+
+    /** 查询已到点的 PENDING 实例（next_retry_time 为空或已到期），供 JobRunPoller 抢占消费。 */
+    List<JobRun> listPendingDue();
 
     void deleteJobRun(String runId);
 
     /** 是否存在运行中或待执行的实例（PENDING/RUNNING），用于作业并发控制。 */
     boolean hasActive(String optApiId);
+
+    /**
+     * 某作业是否存在 SUCCESS 的运行实例（DAG 多上游 barrier 用）。
+     * businessDate 非 null 时按业务日期匹配；为 null 时不限日期（存在 SUCCESS 即可）。
+     */
+    boolean hasSuccessRun(String optApiId, Date businessDate);
 
     /** 分页查询作业运行实例（监控页用）。 */
     List<JobRun> listJobRuns(Map<String, Object> filter, PageDesc pageDesc);

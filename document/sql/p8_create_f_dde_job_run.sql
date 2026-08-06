@@ -13,6 +13,7 @@ CREATE TABLE `f_dde_job_run` (
     `TRIGGER_TYPE` varchar(16) NOT NULL COMMENT '触发类型：CRON/MANUAL/UPSTREAM/BACKFILL',
     `PARENT_RUN_ID` varchar(32) DEFAULT NULL COMMENT '触发本作业的上游运行实例ID（DAG依赖链）',
     `RETRY_ATTEMPT` int DEFAULT 0 COMMENT '重试次数（0=首次执行）',
+    `NEXT_RETRY_TIME` datetime DEFAULT NULL COMMENT '下次重试到点时间（RETRY PENDING 用；NULL=立即可消费）',
     `PROGRESS_JSON` longtext COMMENT '进度/水位/自定义变量（JSON，供 jobContext 算子读写）',
     `ERROR_MESSAGE` varchar(1024) DEFAULT NULL COMMENT '错误信息',
     `BEGIN_TIME` datetime DEFAULT NULL COMMENT '开始时间',
@@ -27,3 +28,6 @@ CREATE TABLE `f_dde_job_run` (
     KEY `idx_top_state` (`TOP_UNIT`, `JOB_STATE`),
     KEY `idx_business_date` (`BUSINESS_DATE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- 升级（阶段0 P0-4 重试持久化）：已建环境执行下式加列（项目未上线也可直接重建表）
+-- ALTER TABLE `f_dde_job_run` ADD COLUMN `NEXT_RETRY_TIME` datetime DEFAULT NULL COMMENT '下次重试到点时间（RETRY PENDING 用；NULL=立即可消费）';

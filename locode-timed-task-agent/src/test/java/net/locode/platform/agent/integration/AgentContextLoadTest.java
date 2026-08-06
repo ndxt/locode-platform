@@ -1,6 +1,7 @@
 package net.locode.platform.agent.integration;
 
 import net.locode.platform.agent.AgentApplication;
+import net.locode.platform.agent.service.JobExecutor;
 import net.locode.platform.agent.service.RunTaskJob;
 import net.locode.platform.agent.service.TaskSchedulers;
 import net.locode.platform.dde.engine.BizOptFlowExecutor;
@@ -48,7 +49,8 @@ class AgentContextLoadTest {
             "Agent 应注册 DDE 流程执行 Bean");
         assertNotNull(context.getBean(Scheduler.class), "Agent 应注册 Quartz Scheduler");
         assertNotNull(context.getBean(TaskSchedulers.class), "Agent 应注册 Quartz 任务协调 Bean");
-        assertNotNull(new RunTaskJob(runOptApi), "Quartz Job 应能取得 RunOptApi 构造依赖");
+        assertNotNull(new RunTaskJob(context.getBean(JobExecutor.class)),
+            "Quartz Job 应能取得 JobExecutor 构造依赖");
     }
 
     /** 测试环境不连接 Redis，但保留 SessionDataManager 的仓库类型依赖。 */
