@@ -1,4 +1,4 @@
-package net.locode.platform.dde.engine.bizopt.analysis;
+package net.locode.platform.dde.engine.bizopt.hub;
 
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.dde.engine.IOptApiInfo;

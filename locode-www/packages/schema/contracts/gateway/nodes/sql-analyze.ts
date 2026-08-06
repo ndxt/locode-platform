@@ -52,7 +52,7 @@ export const sqlAnalyzeContract: GatewayNodeContract = {
   componentType: 'Gateway.SqlAnalyze',
   nodeType: 'sql-analyze',
   displayNameKey: 'SQL 分析',
-  category: 'gateway-analysis',
+  category: 'gateway-data-hub',
   icon: 'Search',
   color: '#10b981',
   description: '对 SQL 文本做纯计算的语义/引用分析，支持参数驱动 SQL 增强语法；不执行 SQL',

@@ -1,4 +1,4 @@
-package net.locode.platform.dde.engine.bizopt.analysis;
+package net.locode.platform.dde.engine.bizopt.hub;
 
 import net.locode.platform.dde.model.DataOptResult;
 import org.junit.jupiter.api.Test;

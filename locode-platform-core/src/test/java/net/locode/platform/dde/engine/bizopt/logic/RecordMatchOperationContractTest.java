@@ -2,7 +2,7 @@ package net.locode.platform.dde.engine.bizopt.logic;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import net.locode.platform.dde.engine.bizopt.analysis.RecordMatchOperation;
+import net.locode.platform.dde.engine.bizopt.hub.RecordMatchOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;

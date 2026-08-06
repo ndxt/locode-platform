@@ -5,7 +5,7 @@ Source: `packages/schema/contracts/gateway`
 - componentType: `Gateway.SchemaInspect`
 - kind: `schema-inspect`
 - nodeType: `schema-inspect`
-- category: `gateway-analysis`
+- category: `gateway-data-hub`
 - description: 探查数据源的表/视图、列、主键、外键、索引结构；只读（JDBC DatabaseMetaData 跨库），不依赖元数据表、不开启写
 
 ## Config Props

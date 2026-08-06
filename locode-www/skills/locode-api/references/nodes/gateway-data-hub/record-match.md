@@ -5,7 +5,7 @@ Source: `packages/schema/contracts/gateway`
 - componentType: `Gateway.RecordMatch`
 - kind: `record-match`
 - nodeType: `record-match`
-- category: `gateway-analysis`
+- category: `gateway-data-hub`
 - description: 可解释的相似记录候选匹配，输出加权总分与字段分；纯计算，不写表、不生成黄金记录
 
 ## Config Props

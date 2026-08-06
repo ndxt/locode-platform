@@ -5,7 +5,7 @@ Source: `packages/schema/contracts/gateway`
 - componentType: `Gateway.SqlAnalyze`
 - kind: `sql-analyze`
 - nodeType: `sql-analyze`
-- category: `gateway-analysis`
+- category: `gateway-data-hub`
 - description: 对 SQL 文本做纯计算的语义/引用分析，支持参数驱动 SQL 增强语法；不执行 SQL
 
 ## Config Props

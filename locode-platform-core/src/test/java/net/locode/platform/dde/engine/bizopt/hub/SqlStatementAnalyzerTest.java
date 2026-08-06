@@ -1,4 +1,4 @@
-package net.locode.platform.dde.engine.bizopt.analysis;
+package net.locode.platform.dde.engine.bizopt.hub;
 
 import com.centit.support.database.utils.SqlAnalysisResult;
 import com.centit.support.database.utils.SqlStatementAnalyzer;

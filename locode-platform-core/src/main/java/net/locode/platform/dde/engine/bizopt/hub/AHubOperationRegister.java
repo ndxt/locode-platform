@@ -1,4 +1,4 @@
-package net.locode.platform.dde.engine.bizopt.analysis;
+package net.locode.platform.dde.engine.bizopt.hub;
 
 import jakarta.annotation.PostConstruct;
 import net.locode.platform.dde.engine.BizOptFlow;
