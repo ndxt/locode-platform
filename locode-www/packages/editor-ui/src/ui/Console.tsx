@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import type { EditorDiagnostic } from '@shenbi/editor-plugin-api';
 import { useExecutionStore } from '../store/executionStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
-import { ApiLogsPanel } from './ApiLogsPanel';
+import { ApiLogsPanel, type JobStatusController } from './ApiLogsPanel';
 import { ExecutionOutput } from './ExecutionOutput';
 import { PageDebugPanel } from './PageDebugPanel';
 import { ResourcePanel } from './ResourcePanel';
@@ -15,15 +15,20 @@ export function Console({
   debugFocusTick = 0,
   problemFocusTick = 0,
   resourceCommandExecutor,
+  jobController,
 }: {
   activeFile?: {
     fileId: string;
     fileType: string;
     fileName?: string;
+    /** 定时任务接口类型（'T' 时在接口日志面板展示任务状态区） */
+    taskType?: string;
   };
   debugFocusTick?: number;
   problemFocusTick?: number;
   resourceCommandExecutor?: ((commandId: string, payload?: unknown) => Promise<unknown>) | undefined;
+  /** 作业控制接口，透传给接口日志面板的任务状态区 */
+  jobController?: JobStatusController;
 }) {
   const [activeTab, setActiveTab] = useState<ConsoleTabId>('problems');
   const { lastResult, isRunning } = useExecutionStore();
@@ -109,7 +114,11 @@ export function Console({
         ) : activeTab === 'resources' ? (
           <ResourcePanel resourceCommandExecutor={resourceCommandExecutor} />
         ) : activeTab === 'output' ? (
-          <ApiLogsPanel />
+          <ApiLogsPanel
+            {...(activeFile?.fileId ? { optApiId: activeFile.fileId } : {})}
+            {...(activeFile?.taskType ? { taskType: activeFile.taskType } : {})}
+            {...(jobController ? { jobController } : {})}
+          />
         ) : activeTab === 'debug' ? (
           activeFile?.fileType === 'api' ? (
             <ExecutionOutput />

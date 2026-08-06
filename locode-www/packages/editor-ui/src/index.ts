@@ -4,6 +4,7 @@ export * from './ui/Inspector';
 export * from './ui/TitleBar';
 export * from './ui/ActivityBar';
 export * from './ui/Console';
+export * from './ui/ApiLogsPanel';
 export * from './ui/StatusBar';
 export * from './ui/EditorTabs';
 export * from './ui/WorkbenchToolbar';
