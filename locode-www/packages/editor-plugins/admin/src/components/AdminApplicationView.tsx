@@ -652,7 +652,7 @@ export function AdminApplicationView({
       });
       if (!result.ok) {
         const actionLabel =
-          action === 'preview' ? '应用运行地址' : action === 'openIde' ? 'IDE 地址' : '项目文档地址';
+          action === 'preview' ? '应用运行地址' : action === 'openIde' ? 'IDE 地址' : '帮助文档地址';
         notifyWarning(
           result.reason ?? `${actionLabel}获取失败。`,
         );
@@ -662,7 +662,7 @@ export function AdminApplicationView({
       const url = isRecord(payload) ? pickString(payload, 'url') : String(payload ?? '');
       if (!url) {
         const actionLabel =
-          action === 'preview' ? '应用运行地址' : action === 'openIde' ? 'IDE 地址' : '项目文档地址';
+          action === 'preview' ? '应用运行地址' : action === 'openIde' ? 'IDE 地址' : '帮助文档地址';
         notifyWarning(`${actionLabel}为空。`);
         return;
       }
@@ -795,7 +795,7 @@ export function AdminApplicationView({
                 <ExternalLink size={14} />
               </Button>
             </Tooltip>
-            <Tooltip title="项目文档">
+            <Tooltip title="帮助文档">
               <Button
                 size="small"
                 className="admin-icon-button"

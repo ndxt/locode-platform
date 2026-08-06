@@ -484,6 +484,38 @@ function collectMetaDiagnostics(
       );
     }
   }
+  if (meta?.taskType === 'T') {
+    const nonNegativeFields: Array<[string, string]> = [
+      ['jobRetryCount', '重试次数'],
+      ['jobRetryIntervalSeconds', '重试间隔秒'],
+      ['jobTimeoutSeconds', '超时秒数'],
+    ];
+    for (const [fieldKey, label] of nonNegativeFields) {
+      const raw = meta[fieldKey as keyof typeof meta];
+      if (raw === undefined || raw === null || raw === '') {
+        continue;
+      }
+      const numberValue = typeof raw === 'number' ? raw : Number(raw);
+      const integerRequired = fieldKey === 'jobRetryCount';
+      if (
+        !Number.isFinite(numberValue) ||
+        numberValue < 0 ||
+        (integerRequired && !Number.isInteger(numberValue))
+      ) {
+        output.push(
+          createDiagnostic(
+            context,
+            `GW_META_${fieldKey.toUpperCase()}_INVALID`,
+            `${label}必须是非负${integerRequired ? '整数' : '数值'}`,
+            {
+              fileId: context.file.id,
+              fieldKey,
+            },
+          ),
+        );
+      }
+    }
+  }
 }
 
 function collectRequiredNodeDiagnostics(

@@ -49,6 +49,8 @@ import {
   useScenarioSession,
   useTabManager,
   isRuntimePreviewableFileType,
+  type JobRunRecord,
+  type JobStatusController,
 } from '@shenbi/editor-ui';
 import { useCurrentLocale, useTranslation } from '@shenbi/i18n';
 import {
@@ -1473,6 +1475,35 @@ function PreviewShellAppContent({
       locodeDatabaseApiClient ? new LocodeFlowInstanceApi(locodeDatabaseApiClient) : undefined,
     [locodeDatabaseApiClient],
   );
+  // 数据中台定时任务控制接口：供接口日志面板的任务状态区查询/取消/触发作业（/dde/job）。
+  const jobController = useMemo<JobStatusController | undefined>(
+    () =>
+      locodeDatabaseApiClient
+        ? {
+            listRuns: async (optApiId: string) => {
+              const result = await locodeDatabaseApiClient.request<{
+                objList?: JobRunRecord[];
+              }>('/dde/job/runs', {
+                query: { topUnit: locodeHostTopUnit ?? '', optApiId },
+              });
+              return result?.objList ?? [];
+            },
+            cancel: async (runId: string) => {
+              await locodeDatabaseApiClient.request(
+                `/dde/job/runs/${encodeURIComponent(runId)}/cancel`,
+                { method: 'POST' },
+              );
+            },
+            trigger: async (optApiId: string) => {
+              return locodeDatabaseApiClient.request<JobRunRecord | undefined>('/dde/job/submit', {
+                method: 'POST',
+                body: { optApiId },
+              });
+            },
+          }
+        : undefined,
+    [locodeDatabaseApiClient, locodeHostTopUnit],
+  );
   const locodeDatabaseCommandContext = useMemo<LocodeDatabaseCommandContext | undefined>(
     () =>
       stableLocodeDatabaseHost
@@ -2185,6 +2216,7 @@ function PreviewShellAppContent({
         plugins={plugins}
         pluginContext={pluginContext}
         resourceCommandExecutor={executeAppCommand}
+        {...(jobController ? { jobController } : {})}
         onCanvasSelectNode={canvasState.handleCanvasSelectNode}
         onCanvasDeselectNode={canvasState.handleCanvasDeselectNode}
         {...(canvasState.selectedNodeId ? { selectedNodeTreeId: canvasState.selectedNodeId } : {})}

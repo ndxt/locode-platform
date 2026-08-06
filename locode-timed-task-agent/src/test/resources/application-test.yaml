@@ -1,0 +1,51 @@
+spring:
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:agent-test-schema.sql
+  quartz:
+    job-store-type: memory
+    auto-startup: false
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+      - org.springframework.boot.autoconfigure.elasticsearch.ElasticsearchRestClientAutoConfiguration
+      - org.springframework.boot.autoconfigure.mail.MailSenderAutoConfiguration
+
+framework:
+  session-redis:
+    enabled: false
+  app:
+    home: ${java.io.tmpdir}/locode-agent-test
+    temp-dir: ${java.io.tmpdir}/locode-agent-test/temp
+    file-dir: ${java.io.tmpdir}/locode-agent-test/files
+    file-db-dir: ${java.io.tmpdir}/locode-agent-test/dbs
+    repo-dir: ${java.io.tmpdir}/locode-agent-test/repo
+    log-dir: ${java.io.tmpdir}/locode-agent-test/logs
+    psw-encrypt-type: BCrypt
+  jdbc:
+    driver: org.h2.Driver
+    url: jdbc:h2:mem:locodeagenttest;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    maximum-pool-size: 5
+    minimum-idle: 1
+    connection-test-query: SELECT 1
+    pool-name: HikariPool-locode-agent-test
+    validation-query: select 1
+  cache-redis:
+    host: localhost
+    port: 6379
+    password:
+    database: 0
+
+agent:
+  name: locode-agent-test
+  log-path: ${java.io.tmpdir}/locode-agent-test/logs
+
+logging:
+  level:
+    root: WARN
+    net.locode: INFO
+    com.centit: WARN

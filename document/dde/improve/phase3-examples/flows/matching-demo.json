@@ -1,0 +1,20 @@
+{
+  "description": "匹配 Demo：双源 defineData → recordMatch(cert_no 阻断 + 姓名/cert 加权) → map 展平 matched → sqlWrite 候选表\n修正报告§5.5：map.data=recordMatch.matched 展平；稳定键 leftKey/rightKey；配置 blockingFields 避免全笛卡尔。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"srcA","type":"defineData","name":"源数据集A","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":"[{\"cust_id\":\"A1\",\"cust_name\":\"张三\",\"cert_no\":\"110101199001011234\",\"phone\":\"13800000001\"},{\"cust_id\":\"A2\",\"cust_name\":\"李四\",\"cert_no\":\"110101199002022345\",\"phone\":\"13800000002\"}]"}},
+    {"id":"srcB","type":"defineData","name":"源数据集B","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":"[{\"cust_id\":\"B1\",\"cust_name\":\"张三\",\"cert_no\":\"110101199001011234\",\"phone\":\"13800000001\"},{\"cust_id\":\"B2\",\"cust_name\":\"王五\",\"cert_no\":\"110101199003033456\",\"phone\":\"13800000003\"}]"}},
+    {"id":"match","type":"recordMatch","name":"候选匹配","exceptionAsError":true,"logLevel":"info","callParams":{"leftData":{"__type__":"variable","value":"srcA"},"rightData":{"__type__":"variable","value":"srcB"},"matchFields":[{"leftField":"cust_name","rightField":"cust_name","algorithm":"levenshtein","weight":1},{"leftField":"cert_no","rightField":"cert_no","algorithm":"exact","weight":3}],"blockingFields":[{"leftField":"cert_no","rightField":"cert_no","algorithm":"exact"}],"threshold":0.7,"maxCandidatesPerLeft":5,"leftKeyField":"cust_id","rightKeyField":"cust_id"}},
+    {"id":"mapCand","type":"map","name":"展平为候选记录","exceptionAsError":true,"logLevel":"info","callParams":{"data":{"__type__":"variable","value":"match.matched"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"candidate_id","value":"leftKey + '-' + rightKey"},{"key":"left_key","value":"${leftKey}"},{"key":"right_key","value":"${rightKey}"},{"key":"total_score","value":"${totalScore}"},{"key":"status","value":"pending"}]}}},
+    {"id":"writeCand","type":"sqlWrite","name":"写入候选表","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"match_candidate","writeType":"insert","saveAsWhole":true,"data":{"__type__":"variable","value":"mapCand"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"candidate_id","value":"${candidate_id}"},{"key":"left_key","value":"${left_key}"},{"key":"right_key","value":"${right_key}"},{"key":"total_score","value":"${total_score}"},{"key":"status","value":"${status}"}]}}},
+    {"id":"results","type":"results","name":"返回","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"srcA","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"srcA","targetNodeId":"srcB","stepOrder":"1","edgeType":"T"},
+    {"id":"e3","sourceNodeId":"srcB","targetNodeId":"match","stepOrder":"1","edgeType":"P"},
+    {"id":"e4","sourceNodeId":"match","targetNodeId":"mapCand","stepOrder":"1","edgeType":"T"},
+    {"id":"e5","sourceNodeId":"mapCand","targetNodeId":"writeCand","stepOrder":"1","edgeType":"T"},
+    {"id":"e6","sourceNodeId":"writeCand","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}

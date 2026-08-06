@@ -210,6 +210,8 @@ interface TitleBarProps {
   documentsUrl?: string | undefined;
   /** Called when user clicks the documents help button */
   onOpenDocuments?: (() => void) | undefined;
+  /** Called when user clicks the user/avatar area */
+  onOpenUserSettings?: (() => void) | undefined;
   /** Called when user imports a project package */
   onImportProject?:
     | ((event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>)
@@ -276,6 +278,7 @@ export function TitleBar({
   onClearLocalDatabases,
   documentsUrl,
   onOpenDocuments,
+  onOpenUserSettings,
   onImportProject,
   onExportProject,
   onOpenSwaggerDocs,
@@ -820,6 +823,16 @@ export function TitleBar({
           </TooltipButton>
         ) : null}
 
+        {onOpenDocuments || documentsUrl ? (
+          <TooltipButton
+            label={t('titleBar.openDocuments')}
+            onClick={handleOpenDocuments}
+            className="p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
+          >
+            <CircleHelp size={16} />
+          </TooltipButton>
+        ) : null}
+
         {showWorkbenchControls ? (
           <div className="flex items-center gap-1 bg-bg-panel border border-border-ide rounded p-0.5 mr-2">
             <TooltipButton
@@ -916,16 +929,6 @@ export function TitleBar({
               {isMaximized ? <Minimize size={16} /> : <Maximize size={16} />}
             </TooltipButton>
 
-            {onOpenDocuments || documentsUrl ? (
-              <TooltipButton
-                label={t('titleBar.openDocuments')}
-                onClick={handleOpenDocuments}
-                className="p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
-              >
-                <CircleHelp size={16} />
-              </TooltipButton>
-            ) : null}
-
             {onClearLocalDatabases ? (
               <TooltipButton
                 label={t('titleBar.clearLocalDatabases')}
@@ -1010,17 +1013,40 @@ export function TitleBar({
         ) : null}
         {userAvatarUrl || userName ? (
           <div className="flex items-center gap-1.5 pl-2 border-l border-border-ide ml-1">
-            {userAvatarUrl ? (
-              <img src={userAvatarUrl} alt="" className="w-5 h-5 rounded-full" />
+            {onOpenUserSettings ? (
+              <TooltipButton
+                label={t('titleBar.personalSettings')}
+                onClick={onOpenUserSettings}
+                className="flex items-center gap-1.5 rounded px-0.5 py-0.5 text-left text-text-secondary hover:text-text-primary hover:bg-bg-panel"
+              >
+                {userAvatarUrl ? (
+                  <img src={userAvatarUrl} alt="" className="w-5 h-5 rounded-full" />
+                ) : (
+                  <div className="w-5 h-5 rounded-full bg-[#4b9efa] text-white text-[10px] font-semibold flex items-center justify-center">
+                    {(userName ?? '?').trim().charAt(0).toUpperCase()}
+                  </div>
+                )}
+                {userName && (
+                  <span className="max-w-[180px] truncate text-[11px] text-text-secondary">
+                    {userTenantRoleName ? `${userName}「${userTenantRoleName}」` : userName}
+                  </span>
+                )}
+              </TooltipButton>
             ) : (
-              <div className="w-5 h-5 rounded-full bg-[#4b9efa] text-white text-[10px] font-semibold flex items-center justify-center">
-                {(userName ?? '?').trim().charAt(0).toUpperCase()}
-              </div>
-            )}
-            {userName && (
-              <span className="max-w-[180px] truncate text-[11px] text-text-secondary">
-                {userTenantRoleName ? `${userName}「${userTenantRoleName}」` : userName}
-              </span>
+              <>
+                {userAvatarUrl ? (
+                  <img src={userAvatarUrl} alt="" className="w-5 h-5 rounded-full" />
+                ) : (
+                  <div className="w-5 h-5 rounded-full bg-[#4b9efa] text-white text-[10px] font-semibold flex items-center justify-center">
+                    {(userName ?? '?').trim().charAt(0).toUpperCase()}
+                  </div>
+                )}
+                {userName && (
+                  <span className="max-w-[180px] truncate text-[11px] text-text-secondary">
+                    {userTenantRoleName ? `${userName}「${userTenantRoleName}」` : userName}
+                  </span>
+                )}
+              </>
             )}
             {onLogout && (
               <TooltipButton

@@ -14,6 +14,16 @@ export const schemaInspectProps: ContractProps = [
     }),
   ),
   propEntry(
+    'catalog',
+    textProp(
+      'catalog 名过滤（MySQL 中 catalog=database）；省略探查所有 catalog，MySQL 跨库时用此项限定单库',
+      {
+        default: '',
+        setter: { type: 'text', placeholder: '例如 test；留空表示全部 catalog' },
+      },
+    ),
+  ),
+  propEntry(
     'schema',
     textProp('schema 名过滤；省略时探查当前连接可访问的全部 schema（系统库默认排除）', {
       default: '',
@@ -64,7 +74,7 @@ export const schemaInspectContract: GatewayNodeContract = {
   componentType: 'Gateway.SchemaInspect',
   nodeType: 'schema-inspect',
   displayNameKey: '结构探查',
-  category: 'gateway-analysis',
+  category: 'gateway-data-hub',
   icon: 'ListTree',
   color: '#10b981',
   description: '探查数据源的表/视图、列、主键、外键、索引结构；只读，不依赖元数据表',

@@ -775,7 +775,7 @@ function DocumentsPage({
         <div className="documents-page__sider">
           <div className="documents-page__sidebar-head">
             <Typography.Title level={4} className="documents-page__title">
-              项目文档
+              帮助文档
             </Typography.Title>
             <Space>
               {editable ? (

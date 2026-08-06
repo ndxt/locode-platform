@@ -48,6 +48,9 @@ public class CommitTransactionOperation implements BizOperation {
 
         if("rollback".equalsIgnoreCase(optType)){
             if ("all".equals(databaseType)) {//默认提交当前线程所有事物
+                if (!AbstractSourceConnectThreadHolder.hasActiveResources()) {
+                    throw noActiveOutcome("rollback");
+                }
                 AbstractSourceConnectThreadHolder.rollbackAll();
                 return BizOptUtil.createResponseSuccessData(1);
             }
@@ -55,10 +58,18 @@ public class CommitTransactionOperation implements BizOperation {
             assert databaseCodeArray != null;
             List<String> success = new ArrayList<>();
             List<String> failed = new ArrayList<>();
+            List<String> attempted = new ArrayList<>(databaseCodeArray);
+            List<String> inDoubt = new ArrayList<>();
             List<SQLException> failures = new ArrayList<>();
             for (String databaseCode : databaseCodeArray) {//回滚选中库的事物
                 try {
                     DataService sourceInfo = metaDataCache.getDataService(databaseCode);
+                    if (!AbstractSourceConnectThreadHolder.hasActiveResource(sourceInfo)) {
+                        failed.add(databaseCode + "(no-active-transaction)");
+                        failures.add(asSqlException(databaseCode,
+                            new IllegalStateException("没有活动事务连接")));
+                        continue;
+                    }
                     AbstractSourceConnectThreadHolder.rollback(sourceInfo);
                     success.add(databaseCode);
                 } catch (Exception e) {
@@ -67,11 +78,14 @@ public class CommitTransactionOperation implements BizOperation {
                 }
             }
             if (!failures.isEmpty()) {
-                throw transactionSegmentException("回滚", success, failed, failures);
+                throw transactionSegmentException("回滚", attempted, success, failed, inDoubt, failures);
             }
             return BizOptUtil.createResponseSuccessData(databaseCodeArray.size());
         } else {
             if ("all".equals(databaseType)) {//默认提交当前线程所有事物
+                if (!AbstractSourceConnectThreadHolder.hasActiveResources()) {
+                    throw noActiveOutcome("commit");
+                }
                 AbstractSourceConnectThreadHolder.commitAll();
                 return BizOptUtil.createResponseSuccessData(1);
             }
@@ -79,36 +93,49 @@ public class CommitTransactionOperation implements BizOperation {
             assert databaseCodeArray != null;
             List<String> success = new ArrayList<>();
             List<String> failed = new ArrayList<>();
+            List<String> attempted = new ArrayList<>(databaseCodeArray);
+            List<String> inDoubt = new ArrayList<>();
             List<SQLException> failures = new ArrayList<>();
             for (String databaseCode : databaseCodeArray) {//提交选中库的事务
                 try {
                     DataService sourceInfo = metaDataCache.getDataService(databaseCode);
+                    if (!AbstractSourceConnectThreadHolder.hasActiveResource(sourceInfo)) {
+                        failed.add(databaseCode + "(no-active-transaction)");
+                        failures.add(asSqlException(databaseCode,
+                            new IllegalStateException("没有活动事务连接")));
+                        continue;
+                    }
                     AbstractSourceConnectThreadHolder.commit(sourceInfo);
                     success.add(databaseCode);
                 } catch (Exception e) {
                     failed.add(databaseCode + "(" + e.getMessage() + ")");
+                    inDoubt.add(databaseCode + "(" + (e.getMessage() == null
+                        ? "commit failed" : e.getMessage()) + ")");
                     failures.add(asSqlException(databaseCode, e));
                 }
             }
             if (!failures.isEmpty()) {
-                throw transactionSegmentException("提交", success, failed, failures);
+                throw transactionSegmentException("提交", attempted, success, failed, inDoubt, failures);
             }
             return BizOptUtil.createResponseSuccessData(databaseCodeArray.size());
         }
     }
 
     private static TransactionOutcomeException transactionSegmentException(String operation,
+                                                                           List<String> attempted,
                                                                            List<String> success,
                                                                            List<String> failed,
+                                                                           List<String> inDoubt,
                                                                            List<SQLException> failures) {
-        String status = success.isEmpty()
+        boolean noActive = success.isEmpty() && !failed.isEmpty()
+            && failed.stream().allMatch(resource -> resource.contains("no-active-transaction"));
+        String status = noActive ? "NO_ACTIVE_TRANSACTION" : success.isEmpty()
             ? operation.equals("提交") ? "COMMIT_FAILED" : "ROLLBACK_FAILED"
             : operation.equals("提交") ? "PARTIALLY_COMMITTED" : "PARTIALLY_ROLLED_BACK";
         TransactionOutcomeException result = new TransactionOutcomeException(
             new TransactionOutcome(operation.equals("提交") ? "commit" : "rollback", status,
-                operation.equals("提交") ? success : List.of(),
-                operation.equals("回滚") ? success : List.of(),
-                failed, List.of()));
+                attempted, operation.equals("提交") ? success : List.of(),
+                operation.equals("回滚") ? success : List.of(), failed, inDoubt, List.of()));
         for (SQLException failure : failures) {
             result.addSuppressed(failure);
         }
@@ -117,5 +144,10 @@ public class CommitTransactionOperation implements BizOperation {
 
     private static SQLException asSqlException(String databaseCode, Exception cause) {
         return new SQLException("事务分段操作失败，resource=" + databaseCode, cause);
+    }
+
+    private static TransactionOutcomeException noActiveOutcome(String operation) {
+        return new TransactionOutcomeException(new TransactionOutcome(operation,
+            "NO_ACTIVE_TRANSACTION", List.of(), List.of(), List.of(), List.of(), List.of(), List.of()));
     }
 }

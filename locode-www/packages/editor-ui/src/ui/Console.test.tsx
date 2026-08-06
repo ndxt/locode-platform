@@ -97,10 +97,10 @@ describe('Console', () => {
     expect(screen.getByText('methods.query.body[0].key')).toBeInTheDocument();
   });
 
-  it('接口日志页会展示默认错误记录详情', () => {
+  it('日志与状态页会展示默认错误记录详情', () => {
     render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
 
-    fireEvent.click(screen.getByText('接口日志'));
+    fireEvent.click(screen.getByText('日志与状态'));
 
     expect(screen.getByText('历史执行记录')).toBeInTheDocument();
     expect(screen.getByText('基础信息')).toBeInTheDocument();
@@ -109,10 +109,10 @@ describe('Console', () => {
     expect(screen.getAllByText('USER-SERVICE-500').length).toBeGreaterThan(0);
   });
 
-  it('接口日志页支持展开节点查看入参并折叠卸载数据', () => {
+  it('日志与状态页支持展开节点查看入参并折叠卸载数据', () => {
     render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
 
-    fireEvent.click(screen.getByText('接口日志'));
+    fireEvent.click(screen.getByText('日志与状态'));
     fireEvent.click(screen.getByRole('button', { name: /请求参数/ }));
 
     expect(screen.getByText(/"query": \{/)).toBeInTheDocument();
@@ -123,10 +123,10 @@ describe('Console', () => {
     expect(screen.queryByText(/"query": \{/)).not.toBeInTheDocument();
   });
 
-  it('接口日志页支持在节点数据 tab 间切换', () => {
+  it('日志与状态页支持在节点数据 tab 间切换', () => {
     render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
 
-    fireEvent.click(screen.getByText('接口日志'));
+    fireEvent.click(screen.getByText('日志与状态'));
 
     expect(screen.getAllByText(/Connection refused/).length).toBeGreaterThan(0);
 
@@ -140,10 +140,10 @@ describe('Console', () => {
     expect(screen.getAllByText('USER-SERVICE-500').length).toBeGreaterThan(0);
   });
 
-  it('接口日志页支持选择历史记录切换详情', () => {
+  it('日志与状态页支持选择历史记录切换详情', () => {
     render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
 
-    fireEvent.click(screen.getByText('接口日志'));
+    fireEvent.click(screen.getByText('日志与状态'));
     fireEvent.click(screen.getByText('req-8f7a3e1c'));
 
     expect(screen.getByText(/查询订单列表/)).toBeInTheDocument();
@@ -152,10 +152,10 @@ describe('Console', () => {
     expect(screen.getByText(/"total": 128/)).toBeInTheDocument();
   });
 
-  it('接口日志页支持状态筛选', () => {
+  it('日志与状态页支持状态筛选', () => {
     render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
 
-    fireEvent.click(screen.getByText('接口日志'));
+    fireEvent.click(screen.getByText('日志与状态'));
     fireEvent.change(screen.getByLabelText('状态筛选'), { target: { value: 'timeout' } });
 
     expect(screen.getByText(/生成统计报表/)).toBeInTheDocument();
@@ -163,10 +163,10 @@ describe('Console', () => {
     expect(screen.getByText('GATEWAY-TIMEOUT')).toBeInTheDocument();
   });
 
-  it('接口日志页支持搜索请求 ID 或接口名', () => {
+  it('日志与状态页支持搜索请求 ID 或接口名', () => {
     render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
 
-    fireEvent.click(screen.getByText('接口日志'));
+    fireEvent.click(screen.getByText('日志与状态'));
     fireEvent.change(screen.getByLabelText('搜索请求ID或接口名'), {
       target: { value: '查询订单' },
     });
@@ -176,10 +176,10 @@ describe('Console', () => {
     expect(screen.queryByText(/获取用户信息/)).not.toBeInTheDocument();
   });
 
-  it('接口日志页支持清空本地模拟日志', () => {
+  it('日志与状态页支持清空本地模拟日志', () => {
     render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
 
-    fireEvent.click(screen.getByText('接口日志'));
+    fireEvent.click(screen.getByText('日志与状态'));
     fireEvent.click(screen.getByRole('button', { name: '清空' }));
 
     expect(screen.getAllByText('暂无接口日志').length).toBeGreaterThan(0);

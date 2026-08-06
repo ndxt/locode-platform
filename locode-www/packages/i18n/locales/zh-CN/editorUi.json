@@ -295,7 +295,7 @@
   },
   "console": {
     "problems": "问题",
-    "output": "接口日志",
+    "output": "日志与状态",
     "debug": "调试",
     "terminal": "终端",
     "resources": "文件资源",
@@ -360,6 +360,7 @@
     "restoreLayout": "恢复布局",
     "maximizeCenterArea": "最大化中心区域",
     "openDocuments": "打开文档",
+    "personalSettings": "个人设置",
     "clearLocalDatabases": "清除本地数据库",
     "changeLanguage": "切换语言",
     "selectLanguage": "选择语言",

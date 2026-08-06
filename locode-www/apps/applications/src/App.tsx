@@ -714,7 +714,7 @@ export function App() {
       return;
     }
     if (documentsRoute) {
-      document.title = `${runtimeShellApplicationName ?? routeContext.applicationId ?? '应用'} - 项目文档`;
+      document.title = `${runtimeShellApplicationName ?? routeContext.applicationId ?? '应用'} - 帮助文档`;
       return;
     }
     document.title = currentMenuName

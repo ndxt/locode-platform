@@ -59,7 +59,7 @@ public class ConstantValue {
 
     public static final String DATASET_JOIN_TYPE_INNER = "inner";// join
     public static final String DATASET_JOIN_TYPE_APPEND = "append";
-    public static final String DATASET_JOIN_TYPE_LEFT = "leftJ";
+    public static final String DATASET_JOIN_TYPE_LEFT = "left";
     public static final String DATASET_JOIN_TYPE_RIGHT = "right";
     public static final String DATASET_JOIN_TYPE_OUTER = "outer";
 
@@ -82,6 +82,10 @@ public class ConstantValue {
     public static final String LAST_ERROR_TAG = "__last_error";
 
     public static final String LAST_RETURN_TAG = "__last_return";
+
+    // 数据中台作业运行上下文（callApiForJob 注入，供 jobContext 算子读写作业运行态）
+    public static final String JOB_RUN_ID_TAG = "__job_run_id";
+    public static final String JOB_BUSINESS_DATE_TAG = "__job_business_date";
 
     public static final String DOUBLE_UNDERLINE = "__";
     public static final String FILE_REQUEST_TYPE="file";

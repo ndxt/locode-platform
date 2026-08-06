@@ -103,36 +103,17 @@ export default defineConfig(({ command, mode }) => {
           find: 'tslib',
           replacement: require.resolve('tslib/tslib.es6.mjs'),
         },
-        {
-          find: '@shenbi/engine',
-          replacement: path.resolve(__dirname, '../../packages/engine/src/index.ts'),
-        },
+        // @shenbi/schema 仍以 dist 为入口，需显式 alias 到源码；
+        // 其余 @shenbi/* 包均由各自 package.json 直接指向 src，无需 alias。
         {
           find: '@shenbi/schema',
           replacement: path.resolve(__dirname, '../../packages/schema/types/index.ts'),
         },
-        {
-          find: '@shenbi/editor-plugin-documents',
-          replacement: path.resolve(
-            __dirname,
-            '../../packages/editor-plugins/documents/src/index.ts',
-          ),
-        },
-        {
-          find: '@shenbi/editor-plugin-setter',
-          replacement: path.resolve(__dirname, '../../packages/editor-plugins/setter/src/index.ts'),
-        },
-        {
-          find: '@shenbi/editor-plugin-api',
-          replacement: path.resolve(__dirname, '../../packages/editor-plugins/api/src/index.ts'),
-        },
+        // editor-ui ↔ logic-flow/page-canvas 存在循环依赖：插件侧无法在
+        // package.json 中声明对 editor-ui 的依赖，需 alias 兜底。
         {
           find: '@shenbi/editor-ui',
           replacement: path.resolve(__dirname, '../../packages/editor-ui/src/index.ts'),
-        },
-        {
-          find: '@shenbi/vditor-tools',
-          replacement: path.resolve(__dirname, '../../packages/vditor-tools/src/index.ts'),
         },
       ],
     },

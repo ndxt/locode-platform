@@ -1,0 +1,14 @@
+{
+  "description": "目录 Demo：schemaInspect 探查源库结构 → map 展平 tables 为资产清单 → 返回。\n（落库：实际项目用 sqlWrite 写资产表；test 库跨多个 catalog 存在同名表，需项目侧按 catalog/schema 重命名或限定探查范围后再写库，故本 Demo 返回展平结果供核对）",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"inspect","type":"schemaInspect","name":"探查源库结构","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"demo-mysql","schema":"test","objectTypes":"TABLE","maxObjects":200,"includeColumns":true,"includeIndexes":false,"includeForeignKeys":false,"includeSystemSchema":false}},
+    {"id":"mapAsset","type":"map","name":"展平为资产记录","exceptionAsError":true,"logLevel":"info","callParams":{"data":{"__type__":"variable","value":"inspect.tables"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"asset_id","value":"${catalog}${name}"},{"key":"schema_name","value":"${catalog}"},{"key":"table_name","value":"${name}"},{"key":"table_type","value":"${type}"}]}}},
+    {"id":"results","type":"results","name":"返回资产清单","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"raw","returnData":{"__type__":"variable","value":"mapAsset"}}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"inspect","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"inspect","targetNodeId":"mapAsset","stepOrder":"1","edgeType":"P"},
+    {"id":"e3","sourceNodeId":"mapAsset","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}

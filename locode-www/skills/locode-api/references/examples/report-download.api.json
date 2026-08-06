@@ -41,7 +41,7 @@
         "queryParams": {
           "applyId": {
             "__type__": "template",
-            "value": "${__request_params.applyId}"
+            "value": "{__request_params.applyId}"
           }
         },
         "isAppendRequestParams": false,
@@ -64,7 +64,7 @@
         "queryParams": {
           "applyId": {
             "__type__": "template",
-            "value": "${__request_params.applyId}"
+            "value": "{__request_params.applyId}"
           }
         },
         "isAppendRequestParams": false,
@@ -103,7 +103,7 @@
           "__type__": "filePath",
           "value": "P5r46zx8:blank-cert/templates/空白证书申领表.docx"
         },
-        "fileName": "空白证书申领表_${__request_params.applyId}",
+        "fileName": "空白证书申领表_{__request_params.applyId}",
         "toPdf": false,
         "pictures": {},
         "name": "生成申领表"

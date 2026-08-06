@@ -295,7 +295,7 @@
   },
   "console": {
     "problems": "Problems",
-    "output": "API Logs",
+    "output": "Logs & Status",
     "debug": "Debug",
     "terminal": "Terminal",
     "resources": "File Resources",
@@ -360,6 +360,7 @@
     "restoreLayout": "Restore Layout",
     "maximizeCenterArea": "Maximize Center Area",
     "openDocuments": "Open Documents",
+    "personalSettings": "Personal Settings",
     "clearLocalDatabases": "Clear Local Databases",
     "changeLanguage": "Change Language",
     "selectLanguage": "Select Language",

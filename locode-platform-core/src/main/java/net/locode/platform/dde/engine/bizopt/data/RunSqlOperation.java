@@ -34,9 +34,15 @@ public class RunSqlOperation implements BizOperation {
 
     /**
      * type: sqlRun
-     * 运行sql语句，可以是delete、update、insert、 merge 或者 存储过程
+     * 运行 sql 语句。底层走 JDBC 的 PreparedStatement.executeUpdate()，因此除 DML（insert、update、
+     * delete、merge）和存储过程外，**也可以执行 DDL**（create、alter、drop、truncate 等建表 / 改结构语句）。
+     * 注意：
+     * 1) DDL 不返回受影响行数，executeUpdate() 恒返回 0；
+     * 2) 多数数据库（MySQL、Oracle 等）执行 DDL 会触发隐式 COMMIT，可能提前提交当前事务、影响回滚语义；
+     * 3) isBatch = false 时仍要求 runParams 非空（可配合 isAppendRequestParams = true 注入请求参数），
+     *    DDL 无参数占位符时传一个非空对象即可通过校验。
      * databaseId : "数据库资源ID",
-     * runSql : "查询SQL 语句，字符串, 当 isBatch = false 这个可以是 参数驱动sql",
+     * runSql : "SQL 语句，字符串, 当 isBatch = false 这个可以是 参数驱动sql",
      * isBatch: "true|false, 是否是批量数据",
      * isAppendRequestParams: "true|false, 是否添加请求参数 isBatch = false，只有不是批量时有效",
      * runParams:{ // 可以是数组 isBatch = true ，也可以是对象 isBatch = false

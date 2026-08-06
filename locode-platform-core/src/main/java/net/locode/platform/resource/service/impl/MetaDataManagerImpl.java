@@ -143,7 +143,10 @@ public class MetaDataManagerImpl implements MetaDataManager {
             } else if (Strings.CS.contains(sourceInfo.getDatabaseUrl(), CONTAIN_ORACLE)) {
                 jdbcMetadata.setDBSchema(sourceInfo.getUsername().toUpperCase());
             }
-            return jdbcMetadata.listTables(withColumn, tableNames);
+            List<SimpleTableInfo> tables = jdbcMetadata.listTables(withColumn, tableNames);
+            // 只读元数据查询：显式结束事务，避免连接带未提交事务归还池后被下一个借用者继承。
+            conn.commit();
+            return tables;
         } catch (SQLException  e) {
             logger.error("连接数据库【{}】出错", sourceInfo.getDatabaseName());
             throw new ObjectException(I18nSupport.getMessage("error.500.db_connect_failed", e.getMessage()), e);

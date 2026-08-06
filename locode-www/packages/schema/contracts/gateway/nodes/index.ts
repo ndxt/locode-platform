@@ -14,6 +14,7 @@ import { sqlRunContract, sqlRunProps } from './sql-run';
 import { sqlAnalyzeContract, sqlAnalyzeProps } from './sql-analyze';
 import { schemaInspectContract, schemaInspectProps } from './schema-inspect';
 import { recordMatchContract, recordMatchProps } from './record-match';
+import { jobContextContract, jobContextProps } from './job-context';
 import { sqlWriteContract, sqlWriteProps } from './sql-write';
 import { commitContract, commitProps } from './commit';
 import { httpContract, httpProps } from './http';
@@ -108,6 +109,7 @@ export { sqlRunContract, sqlRunProps } from './sql-run';
 export { sqlAnalyzeContract, sqlAnalyzeProps } from './sql-analyze';
 export { schemaInspectContract, schemaInspectProps } from './schema-inspect';
 export { recordMatchContract, recordMatchProps } from './record-match';
+export { jobContextContract, jobContextProps } from './job-context';
 export { sqlWriteContract, sqlWriteProps } from './sql-write';
 export { commitContract, commitProps } from './commit';
 export { httpContract, httpProps } from './http';
@@ -203,6 +205,7 @@ export const gatewayNodeContracts: GatewayNodeContract[] = [
   sqlAnalyzeContract,
   schemaInspectContract,
   recordMatchContract,
+  jobContextContract,
   sqlWriteContract,
   commitContract,
   httpContract,
@@ -299,6 +302,7 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, ContractProps>> 
   'Gateway.SqlAnalyze': sqlAnalyzeProps,
   'Gateway.SchemaInspect': schemaInspectProps,
   'Gateway.RecordMatch': recordMatchProps,
+  'Gateway.JobContext': jobContextProps,
   'Gateway.SqlWrite': sqlWriteProps,
   'Gateway.Commit': commitProps,
   'Gateway.Http': httpProps,

@@ -941,6 +941,36 @@ describe('FileExplorer', () => {
     await deletePromise;
   });
 
+  it('批量删除时单个节点失败不中断后续删除，并保留失败项选中', async () => {
+    const confirmDelete = vi.fn(() => true);
+    const onDeleteNode = vi.fn(async (nodeId: string) => {
+      if (nodeId === 'file-1') {
+        throw new Error('sync failed');
+      }
+    });
+    const { onRefresh } = renderExplorer({
+      tree: multiSelectTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      confirmDelete,
+      onDeleteNode,
+    });
+
+    fireEvent.click(await screen.findByText('home'), { ctrlKey: true });
+    fireEvent.click(screen.getByText('settings'), { ctrlKey: true });
+    fireEvent.contextMenu(getNodeRow('file-1'));
+    fireEvent.click(screen.getByText('删除 2 项'));
+
+    await waitFor(() => {
+      expect(onDeleteNode).toHaveBeenCalledTimes(2);
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+    });
+    expect(onDeleteNode).toHaveBeenCalledWith('file-1');
+    expect(onDeleteNode).toHaveBeenCalledWith('file-2');
+    expectSelected('file-1', true);
+    expectSelected('file-2', false);
+  });
+
   it('Delete 键优先删除多选集合；无多选时保持 focused 单删', async () => {
     const confirmDelete = vi.fn(() => true);
     const onDeleteNode = vi.fn();

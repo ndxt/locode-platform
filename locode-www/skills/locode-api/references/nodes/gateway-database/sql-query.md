@@ -22,6 +22,9 @@ Source: `packages/schema/contracts/gateway`
 - `pageNo`: number; default=1; setter=typedValue, valueKinds=constant|template; dependsOn={"all":[{"field":"firstRowAsObject","op":"falsy"},{"field":"offlineFile","op":"falsy"},{"field":"isPaging","value":true}]} - 页码，默认1；当前 SQL query 后台分页读取最终参数 Map，生成配置时也要写 queryParams.pageNo
 - `pageSize`: number; default=20; setter=typedValue, valueKinds=constant|template|variable; dependsOn={"all":[{"field":"firstRowAsObject","op":"falsy"},{"field":"offlineFile","op":"falsy"},{"field":"isPaging","value":true}]} - 每页数量，默认20；当前 SQL query 后台分页读取最终参数 Map，生成配置时也要写 queryParams.pageSize
 - `isReturnPageInfo`: boolean; default=false; dependsOn={"all":[{"field":"firstRowAsObject","op":"falsy"},{"field":"offlineFile","op":"falsy"},{"field":"isPaging","value":true}]} - 是否返回分页数据，仅分页查询时有效，默认false
+- `fetchSize`: number; default=-1; dependsOn={"all":[{"field":"firstRowAsObject","op":"falsy"},{"field":"offlineFile","op":"falsy"}]} - JDBC ResultSet fetch size，可选；-1/不配置时用驱动默认值，用于大结果集游标读取
+- `limit`: number; default=-1; dependsOn={"field":"firstRowAsObject","op":"falsy"} - 单次节点最大读取行数，可选；-1 表示不额外限制，超过时按既有截断/限额语义处理
+- `timeoutSeconds`: number; default=-1 - JDBC 查询超时秒数，可选；与 API deadline 取较小值生效
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
@@ -44,7 +47,7 @@ Source: `packages/schema/contracts/gateway`
 
 `sql-query.queryParams` 的编辑器契约是 `constant|template`。如果 POST/PUT 接口需要用
 request body 做查询参数，不要写 `variable`，也不要直接写 `=__request_body.applyId` 或
-`${__request_body.applyId}`；这些写法在 SQL 查询参数 Map 中容易解析为空或在编辑器中显示为错误类型。
+`{__request_body.applyId}`（旧写法 `${__request_body.applyId}`）；这些写法在 SQL 查询参数 Map 中容易解析为空或在编辑器中显示为错误类型。
 
 标准写法是先串联一个脚本节点提取 body：
 
@@ -101,3 +104,16 @@ request body 做查询参数，不要写 `variable`，也不要直接写 `=__req
   `stock.get("stockNum")`, not `stock.get("stock_num")`.
 - When `offlineFile: true`, the node stores a file dataset instead of rows. For Excel downloads set
   `offlineFileFormat: "excel"` and return the node through `end.resultType: "file"`.
+
+## Read Limits
+
+`fetchSize` / `limit` / `timeoutSeconds` are optional read controls (ignored for `firstRowAsObject`
+and, for `fetchSize`, for `offlineFile`):
+
+- `fetchSize` is passed straight to the JDBC driver `Statement.setFetchSize` for cursor-style reads of
+  large result sets. Invalid values (< -1 or over the platform cap) fail the node.
+- `limit` caps the rows a single node invocation reads; `limit == 0` is invalid. When `limit > 0` and
+  smaller than `pageSize`, the current page may be truncated, so `totalRows` is marked unknown rather
+  than misreported as the last page.
+- `timeoutSeconds` is combined with the API `deadline` (the smaller wins) and applied as the JDBC
+  query timeout.

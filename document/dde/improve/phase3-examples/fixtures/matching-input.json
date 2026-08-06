@@ -1,0 +1,12 @@
+{
+  "sourceA": [
+    {"cust_id": "A1", "cust_name": "张三", "cert_no": "110101199001011234", "phone": "13800000001"},
+    {"cust_id": "A2", "cust_name": "李四", "cert_no": "110101199002022345", "phone": "13800000002"}
+  ],
+  "sourceB": [
+    {"cust_id": "B1", "cust_name": "张三", "cert_no": "110101199001011234", "phone": "13800000001"},
+    {"cust_id": "B2", "cust_name": "王五", "cert_no": "110101199003033456", "phone": "13800000003"}
+  ],
+  "expectedMatchedPairs": 1,
+  "note": "A1-B1：cert_no 同→阻断命中，姓名 levenshtein=1 + cert exact=1 → total=1.0≥0.7 命中；A2/A3 cert_no 不同被阻断排除 → matched=1，写入 match_candidate 1 行"
+}

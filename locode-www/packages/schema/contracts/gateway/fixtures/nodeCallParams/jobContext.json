@@ -1,0 +1,8 @@
+{
+  "jobContext": "读写作业运行上下文（businessDate/runId/watermark/progress/variables）；仅在作业运行中可用（callApiForJob 注入 __job_run_id）；watermark/progress/variables 读写 JobRun.progress_json，set 持久化供断点续跑/下游读",
+  "callParams": {
+    "action": "get|set，默认 get",
+    "key": "businessDate | runId | watermark | progress | variables.<name>，必填",
+    "value": "写入值（表达式），仅 set 时必填"
+  }
+}

@@ -5,6 +5,8 @@
 - `centit-utils` 中 `com.centit.support.compiler.EmbedFunc` 的内置函数。
 - locode 后台 `DataSetOptUtil.extendFuncs` 注册的业务扩展函数。
 
+> **权威函数清单见 [funcDesc.md](funcDesc.md)**（83 内置 + locode 全局/工作流/校验扩展，已校正）。本文为**函数测试基准**（覆盖示例 + 已验证行为），与 funcDesc.md 冲突时以 funcDesc.md 为准（例如 `exp(a,b)` 两参即 a^b、`log(a,b)` 即 logₐb）。
+
 表达式通过 `BizModelJSONTransform.attainExpressionValue(...)` 执行，可用于 `__type__: "variable"`、`__type__: "template"` 的 `=expr`、普通模板字符串 `${expr}`、JSONTransformer 动态 key 和循环 key。
 
 相关行为由 `ExpressionFunctionTest` 覆盖；随机、当前时间、外部字典、文件服务等函数只断言稳定性质或在文档中说明运行前提。

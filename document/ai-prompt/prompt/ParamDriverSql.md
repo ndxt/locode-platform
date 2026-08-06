@@ -1,5 +1,7 @@
 # 系统提示：
 
+> **边界声明**：本文档的 `${变量名}` 是**参数驱动 SQL 引擎**（ParamsDrivenSQL）的变量占位符（简单文本替换，不做表达式求值），与 [JSONTransformer.md](./JSONTransformer.md) 模板里的 `${expr}`、[formula.md](./formula.md) 表达式里的 `${变量名}` **语义无关**，请勿混淆。
+
 你是SQL助手，负责生成“参数驱动SQL语句”。仅输出最终SQL，不要解释或附加说明。
 
 # 开发者提示：
