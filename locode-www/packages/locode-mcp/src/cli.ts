@@ -8,7 +8,7 @@ import {
   resolveLocodeAuthFromEnv,
 } from '../../../vendor/claude-lib/packages/locode-mcp/src/client.js';
 
-const PACKAGE_VERSION = '1.1.0';
+const PACKAGE_VERSION = '1.2.0';
 
 type SkillClient = 'codex' | 'opencode' | 'claude-code' | 'all';
 
@@ -56,6 +56,8 @@ async function doctor(argv: string[]): Promise<void> {
   const statusUrlConfigured = Boolean(process.env.LOCODE_MCP_STATUS_URL?.trim());
   const requestedClient =
     readOptionalClient(argv) ?? normalizeEnvClient(process.env.LOCODE_MCP_CLIENT_KIND);
+  const applicationId =
+    readStringOption(argv, '--application-id') ?? process.env.LOCODE_APPLICATION_ID?.trim();
   const checks: Array<[string, boolean]> = [
     ['Node.js >= 20.19', isSupportedNode()],
     ['@locode2/skills bundle', isSkillsBundleReady()],
@@ -119,6 +121,40 @@ async function doctor(argv: string[]): Promise<void> {
     process.stdout.write(
       `failed  backend connectivity: ${error instanceof Error ? error.message : String(error)}\n`,
     );
+    return;
+  }
+
+  if (applicationId) {
+    try {
+      const snapshot = await client.request<Record<string, unknown>>(
+        `/app/workspace/${encodeURIComponent(applicationId)}/snapshot`,
+      );
+      const mode = typeof snapshot?.mode === 'string' ? snapshot.mode : undefined;
+      const revision = typeof snapshot?.revision === 'string' ? snapshot.revision : undefined;
+      if ((mode !== 'v1' && mode !== 'v2') || !revision) {
+        throw new Error('workspace snapshot is missing mode or revision');
+      }
+      process.stdout.write(
+        `ok  workspace access verified (${applicationId}, mode=${mode}, revision=${revision})\n`,
+      );
+    } catch (error) {
+      process.exitCode = 1;
+      if (error instanceof LocodeBackendError && error.status === 403) {
+        process.stdout.write(
+          `failed  workspace access for ${applicationId}: backend PAT scope does not allow Workspace V2 or the user lacks developer permission (403)\n`,
+        );
+        return;
+      }
+      if (error instanceof LocodeBackendError && error.status === 401) {
+        process.stdout.write(
+          `failed  workspace access for ${applicationId}: authentication token is invalid, expired, or revoked (401)\n`,
+        );
+        return;
+      }
+      process.stdout.write(
+        `failed  workspace access for ${applicationId}: ${error instanceof Error ? error.message : String(error)}\n`,
+      );
+    }
   }
 }
 
@@ -171,6 +207,13 @@ function readOptionalClient(argv: string[]): SkillClient | undefined {
   if (value === 'codex' || value === 'opencode' || value === 'claude-code' || value === 'all')
     return value;
   throw new Error(`Unsupported Skill client: ${value}`);
+}
+
+function readStringOption(argv: string[], option: string): string | undefined {
+  const index = argv.indexOf(option);
+  const value = index >= 0 ? argv[index + 1]?.trim() : undefined;
+  if (index >= 0 && !value) throw new Error(`${option} requires a value.`);
+  return value || undefined;
 }
 
 function normalizeEnvClient(value: string | undefined): SkillClient | undefined {

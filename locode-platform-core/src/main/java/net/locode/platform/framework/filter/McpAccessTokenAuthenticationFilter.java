@@ -116,6 +116,9 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
         if (startsWithPath(path, "/sys/power/rolePower")) {
             return "GET".equals(method) || "DELETE".equals(method);
         }
+        if (isAllowedWorkspacePath(path, method)) {
+            return true;
+        }
         if (!COMMON_METHODS.contains(method)) {
             return false;
         }
@@ -127,6 +130,27 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
                 || startsWithPath(path, "/flow/manager")
                 || startsWithPath(path, "/flow/view")
                 || startsWithPath(path, "/res");
+    }
+
+    private boolean isAllowedWorkspacePath(String path, String method) {
+        String prefix = "/app/workspace/";
+        if (!path.startsWith(prefix)) {
+            return false;
+        }
+        String remainder = path.substring(prefix.length());
+        int separator = remainder.indexOf('/');
+        if (separator <= 0 || separator == remainder.length() - 1
+                || remainder.indexOf('/', separator + 1) >= 0) {
+            return false;
+        }
+        String endpoint = remainder.substring(separator + 1);
+        if ("GET".equals(method)) {
+            return "snapshot".equals(endpoint) || "changes".equals(endpoint);
+        }
+        if ("POST".equals(method)) {
+            return "contents:batch".equals(endpoint) || "commit".equals(endpoint);
+        }
+        return false;
     }
 
     private boolean startsWithPath(String path, String prefix) {

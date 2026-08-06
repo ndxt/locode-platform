@@ -138,7 +138,7 @@ describe('CodexMcpSetupDialog', () => {
     expect(preview.value).toContain('loc_***1234');
     expect(preview.value).not.toContain(createdToken.token);
     expect(preview.value).toContain('@locode2/skills@1.0.0');
-    expect(preview.value).toContain('@locode2/mcp@1.1.0');
+    expect(preview.value).toContain('@locode2/mcp@1.2.0');
     expect(preview.value).toContain('"clientCliRequired": false');
     expect(preview.value).toContain('CLI 缺失只记录并启用配置文件回退');
 
@@ -159,7 +159,7 @@ describe('CodexMcpSetupDialog', () => {
     expect(copiedText).toContain(`"LOCODE_AUTH_TOKEN": "${createdToken.token}"`);
     expect(copiedText).toContain('"LOCODE_AUTH_MODE": "bearer"');
     expect(copiedText).toContain('"LOCODE_MCP_STATUS_SCOPE": "scope-user-app"');
-    expect(copiedText).toContain('@locode2/mcp@1.1.0');
+    expect(copiedText).toContain('@locode2/mcp@1.2.0');
     expect(copiedText).not.toContain('locode-www');
     expect(messageMock.success).toHaveBeenCalledWith(
       expect.stringContaining('只粘贴到可信的 Codex 会话'),

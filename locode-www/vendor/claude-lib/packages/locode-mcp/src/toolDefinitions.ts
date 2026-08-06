@@ -639,7 +639,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_FILE_OPERATION_VALIDATE_TOOL_NAME,
     description:
-      'Validate a Locode file tree operation batch without writing backend data. Supports rename, move, and copy.',
+      'Validate a Locode file tree operation batch without writing backend data. Supports mkdir, rename, move, and copy in sequential order.',
     inputSchema: fileOperationBatchInputSchema(),
   },
   {
@@ -813,7 +813,7 @@ function fileOperationBatchInputSchema(): ToolInputSchema {
         items: {
           type: 'object',
           properties: {
-            action: { enum: ['rename', 'move', 'copy'] },
+            action: { enum: ['rename', 'move', 'copy', 'mkdir'] },
             nodeId: { type: 'string' },
             path: { type: 'string' },
             newName: { type: 'string' },
