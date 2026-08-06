@@ -1,0 +1,62 @@
+package net.locode.platform.dde.service;
+
+import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.dde.po.JobRun;
+
+import java.util.Date;
+import java.util.List;
+
+/**
+ * 作业运行实例管理：创建/查询、状态机流转、进度（水位/断点）读写、DAG 关系查询。
+ *
+ * <p>状态流转方法（markRunning/markSuccess/markFailed/markCancelled）以 SQL 原子更新，
+ * 避免并发覆盖 PROGRESS_JSON；已 CANCELLED 的实例不再流转。</p>
+ */
+public interface JobRunManager {
+
+    /**
+     * 创建一条 PENDING 作业运行实例。
+     *
+     * @param runId         实例ID（= CallApiLog.runId）；为空时自动生成
+     * @param optApiId      作业API ID
+     * @param topUnit       所属租户
+     * @param applicationId 关联应用ID
+     * @param businessDate  业务日期（补数据/依赖对齐）
+     * @param triggerType   触发类型（见 JobTriggerType）
+     * @param parentRunId   触发本作业的上游运行实例ID（DAG 依赖链；可为空）
+     * @param retryAttempt  重试次数（首次为 0）
+     */
+    JobRun createJobRun(String runId, String optApiId, String topUnit, String applicationId,
+                        Date businessDate, String triggerType, String parentRunId, int retryAttempt);
+
+    JobRun getJobRun(String runId);
+
+    /** 状态机：PENDING → RUNNING，记录 beginTime。 */
+    void markRunning(String runId);
+
+    /** 状态机：→ SUCCESS，记录 endTime。 */
+    void markSuccess(String runId);
+
+    /** 状态机：→ FAILED，记录 endTime 与错误信息。 */
+    void markFailed(String runId, String errorMessage);
+
+    /** 状态机：→ CANCELLED，记录 endTime。 */
+    void markCancelled(String runId);
+
+    /** 更新进度/水位/自定义变量（PROGRESS_JSON），供 jobContext 算子与断点续跑使用。 */
+    void updateProgress(String runId, JSONObject progress);
+
+    /** 读取 PROGRESS_JSON 为 JSONObject；无则 null。 */
+    JSONObject getProgress(String runId);
+
+    /** 查询某作业的全部运行实例。 */
+    List<JobRun> listByOptApiId(String optApiId);
+
+    /** 查询由指定上游运行实例触发的下游实例（DAG 推模式：parent_run_id = parentRunId）。 */
+    List<JobRun> listDownstream(String parentRunId);
+
+    /** 按租户+状态查询（监控/调度用）。 */
+    List<JobRun> listByTopUnitAndState(String topUnit, String state);
+
+    void deleteJobRun(String runId);
+}
