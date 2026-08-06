@@ -201,6 +201,10 @@ export function getWorktreeStatus() {
   return runCapture('git', ['status', '--porcelain']).stdout;
 }
 
+function refreshWorktreeIndex() {
+  runCapture('git', ['update-index', '--refresh'], { allowedStatuses: [0, 1] });
+}
+
 export function ensureCleanWorktree(prefix, context) {
   const status = getWorktreeStatus();
   if (status.trim()) {
@@ -217,6 +221,10 @@ function parseStatusPath(line) {
 
 export function ensureOnlyAllowedDirtyPaths(prefix, context, allowedPaths) {
   const allowed = new Set(allowedPaths.map((filePath) => toGitPath(filePath)));
+  // Windows may report a tracked file as modified after a build rewrites the
+  // same bytes. Refresh Git's stat cache before validating the release files;
+  // real content changes remain visible to the subsequent status check.
+  refreshWorktreeIndex();
   const status = getWorktreeStatus();
   const dirtyPaths = status
     .split(/\r?\n/)
