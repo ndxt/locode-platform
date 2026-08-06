@@ -18,4 +18,11 @@ public class AgentConfig {
     private String[] excludeApps;
     private String[] includeModules;
     private String[] excludeModules;
+
+    /** 作业执行线程池：核心线程数 */
+    private int jobCorePoolSize = 4;
+    /** 作业执行线程池：最大线程数 */
+    private int jobMaxPoolSize = 16;
+    /** 作业执行线程池：队列容量 */
+    private int jobQueueCapacity = 100;
 }

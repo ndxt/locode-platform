@@ -141,6 +141,14 @@ public class JobRunManagerImpl implements JobRunManager {
         jobRunDao.deleteObjectById(runId);
     }
 
+    @Override
+    public boolean hasActive(String optApiId) {
+        Object obj = DatabaseOptUtils.getScalarObjectQuery(jobRunDao,
+            "select count(*) from F_DDE_JOB_RUN where OPT_API_ID = ? and JOB_STATE in (?, ?)",
+            new Object[]{ optApiId, JobRunState.PENDING.name(), JobRunState.RUNNING.name() });
+        return obj instanceof Number n && n.intValue() > 0;
+    }
+
     private static String truncate(String message) {
         if (message == null) {
             return null;

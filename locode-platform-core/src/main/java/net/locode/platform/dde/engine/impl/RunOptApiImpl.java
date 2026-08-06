@@ -191,6 +191,33 @@ public class RunOptApiImpl implements RunOptApi {
         innerRunApi(optApiInfo, optContext);
     }
 
+    @Override
+    public DataOptResult callApiForJob(String apiId, String jobRunId, Map<String, Object> extraParams) {
+        OptApiInfo optApiInfo = optApiInfoDao.getObjectById(apiId);
+        if (optApiInfo == null) {
+            logger.error(messageSource.getMessage("dde.log.timer_task_not_found",
+                new Object[]{apiId}, LocaleContextHolder.getLocale()));
+            return DataOptResult.createExceptionResult(ResponseData.makeErrorMessage(
+                ResponseData.ERROR_PROCESS_FAILED, "api not found: " + apiId));
+        }
+        if (!optApiInfo.canRunAsNormal()) {
+            logger.error(messageSource.getMessage("dde.log.timer_task_disabled",
+                new Object[]{optApiInfo.getOptName()}, LocaleContextHolder.getLocale()));
+            return DataOptResult.createExceptionResult(ResponseData.makeErrorMessage(
+                ResponseData.ERROR_PROCESS_FAILED, "api disabled: " + optApiInfo.getOptName()));
+        }
+        DataOptContext optContext = new DataOptContext(Locale.SIMPLIFIED_CHINESE);
+        optContext.setOptApiInfo(optApiInfo);
+        UserInfo userInfo = new UserInfo();
+        userInfo.setUserCode("taskAgent");
+        userInfo.setUserName(messageSource.getMessage("workflow.task.runner", null, LocaleContextHolder.getLocale()));
+        optContext.setStackData(ConstantValue.SESSION_DATA_TAG, userInfo);
+        optContext.setStackData(ConstantValue.JOB_RUN_ID_TAG, jobRunId);
+        // M0.2 暂用 API 默认参数；extraParams（作业参数覆盖，如解析后的 businessDate）留给后续阶段
+        optContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, optApiInfo.getApiDefaultParams());
+        return innerRunApi(optApiInfo, optContext);
+    }
+
     private boolean notNeedBuf(IOptApiInfo optApiInfo) {
         return cacheRedisTemplate == null
                 || ! ConstantValue.TASK_TYPE_GET.equals(optApiInfo.getTaskType())

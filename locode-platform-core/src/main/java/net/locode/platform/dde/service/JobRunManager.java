@@ -59,4 +59,7 @@ public interface JobRunManager {
     List<JobRun> listByTopUnitAndState(String topUnit, String state);
 
     void deleteJobRun(String runId);
+
+    /** 是否存在运行中或待执行的实例（PENDING/RUNNING），用于作业并发控制。 */
+    boolean hasActive(String optApiId);
 }
