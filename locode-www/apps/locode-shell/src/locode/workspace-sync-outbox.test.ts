@@ -187,6 +187,53 @@ describe('WorkspaceSyncOutbox', () => {
     outbox.dispose();
   });
 
+  it('clears an in-memory error after its outbox record no longer exists', async () => {
+    const { persistence, records, states } = createPersistence();
+    states.set('file-1', {
+      fileId: 'file-1',
+      status: 'pending',
+      localRevision: 1,
+      updatedAt: 1,
+    });
+    const client = {
+      commit: vi.fn(async () => {
+        throw new LocodeApiError('参数错误', 400);
+      }),
+    } as unknown as LocodeWorkspaceSyncClient;
+    const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
+    await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
+    outbox.configure('v2', '5');
+
+    await outbox.flush();
+    await expect(outbox.getSummary()).resolves.toEqual(
+      expect.objectContaining({ failed: 1, lastError: '参数错误' }),
+    );
+
+    records.clear();
+    const recovered = await outbox.getSummary();
+    expect(recovered.failed).toBe(0);
+    expect(recovered).not.toHaveProperty('lastError');
+    outbox.dispose();
+  });
+
+  it('restores the summary error from a durable failed outbox record', async () => {
+    const { persistence, records } = createPersistence();
+    records.set('operation-1', {
+      ...createRecord('operation-1', 'file-1', 1),
+      state: 'failed',
+      lastError: '持久化同步错误',
+      updatedAt: 2,
+    });
+    const outbox = new WorkspaceSyncOutbox('project-1', persistence, {
+      commit: vi.fn(),
+    } as unknown as LocodeWorkspaceSyncClient);
+
+    await expect(outbox.getSummary()).resolves.toEqual(
+      expect.objectContaining({ failed: 1, lastError: '持久化同步错误' }),
+    );
+    outbox.dispose();
+  });
+
   it('rebases the first pending operation onto a newer revision committed by another instance', async () => {
     const { persistence, states } = createPersistence();
     states.set('file-1', {

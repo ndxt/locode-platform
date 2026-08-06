@@ -251,6 +251,7 @@ describe('FileExplorer', () => {
     render(
       <FileExplorer
         tree={overrides.tree ?? tree}
+        treeLoadState={overrides.treeLoadState}
         activeFileId={overrides.activeFileId ?? 'file-1'}
         readOnly={overrides.readOnly}
         visibleFileTypes={overrides.visibleFileTypes}
@@ -300,6 +301,38 @@ describe('FileExplorer', () => {
       onRefresh,
     };
   }
+
+  it('shows an explicit loaded-empty state inside an expanded directory', async () => {
+    renderExplorer({
+      tree: nestedMultiSelectTree,
+      initialExpandedIds: ['dir-2'],
+    });
+
+    const emptyState = await screen.findByTestId('file-explorer-empty-directory');
+    expect(emptyState).toHaveTextContent('目录已加载，当前视图无文件');
+    expect(emptyState).toHaveAttribute('data-parent-id', 'dir-2');
+
+    fireEvent.click(screen.getByText('archive'));
+    expect(screen.queryByTestId('file-explorer-empty-directory')).not.toBeInTheDocument();
+  });
+
+  it('distinguishes a loading root tree from a genuinely empty tree', () => {
+    renderExplorer({
+      tree: [],
+      treeLoadState: 'loading',
+      recycleBin: { files: [] },
+    });
+
+    expect(screen.getByText('文件树加载中...')).toBeInTheDocument();
+    expect(screen.getByText('回收站')).toBeInTheDocument();
+    expect(screen.queryByText('暂无文件，点击上方按钮创建')).not.toBeInTheDocument();
+  });
+
+  it('shows an actionable root tree load failure', () => {
+    renderExplorer({ tree: [], treeLoadState: 'error' });
+
+    expect(screen.getByText('文件树加载失败，请点击刷新重试')).toBeInTheDocument();
+  });
 
   it('hides db files from the explorer tree', async () => {
     render(

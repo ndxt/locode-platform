@@ -2692,7 +2692,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   async getSyncSummary(projectId: string): Promise<WorkspaceSyncSummary> {
-    if (!this.options.workspaceSyncV2 || !this.syncPersistence) {
+    const persistence = this.syncPersistence;
+    if (!this.options.workspaceSyncV2 || !persistence) {
       return {
         mode: 'v1',
         revision: '0',
@@ -2704,7 +2705,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       };
     }
     await this.ensureWorkspaceSyncReady(projectId);
-    const summary = await (await this.ensureWorkspaceSyncOutbox(projectId)).getSummary();
+    const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
+    const [outboxSummary, conflicts] = await Promise.all([
+      outbox.getSummary(),
+      persistence.listWorkspaceConflicts(projectId),
+    ]);
+    const summary = { ...outboxSummary, conflicts: conflicts.length };
     const bootstrapError = this.workspaceSyncBootstrapErrorByProject.get(projectId);
     return bootstrapError && !summary.lastError
       ? { ...summary, lastError: bootstrapError }
@@ -2720,10 +2726,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       this.syncPersistence?.listWorkspaceConflicts(projectId) ?? [],
     ]);
     const bootstrapError = this.workspaceSyncBootstrapErrorByProject.get(projectId);
+    const reconciledSummary = { ...outboxSummary, conflicts: conflicts.length };
     const summary =
-      bootstrapError && !outboxSummary.lastError
-        ? { ...outboxSummary, lastError: bootstrapError }
-        : outboxSummary;
+      bootstrapError && !reconciledSummary.lastError
+        ? { ...reconciledSummary, lastError: bootstrapError }
+        : reconciledSummary;
     return {
       summary,
       operations: records
@@ -2756,7 +2763,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     await this.ensureWorkspaceSyncReady(projectId);
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
     await outbox.flush();
-    return await outbox.getSummary();
+    return await this.getSyncSummary(projectId);
   }
 
   async requestRemotePull(projectId: string): Promise<WorkspaceSyncSummary> {
@@ -2840,7 +2847,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     this.workspaceSyncReadyProjects.add(projectId);
     this.workspaceSyncRetryAfterByProject.delete(projectId);
     this.workspaceSyncBootstrapErrorByProject.delete(projectId);
-    return await outbox.getSummary();
+    return await this.getSyncSummary(projectId);
   }
 
   private async applyWorkspaceSyncChanges(

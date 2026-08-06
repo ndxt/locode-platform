@@ -13,6 +13,8 @@ import { useDialog } from '../../hooks/use-dialog';
 type WorkspaceFilesHostSource = Pick<
   WorkspaceHostState,
   | 'fsTree'
+  | 'vfsInitialized'
+  | 'vfsInitializationFailed'
   | 'tabSnapshot'
   | 'dirtyFileIds'
   | 'savingFileIds'
@@ -107,6 +109,11 @@ export function createWorkspaceFilesHostAdapter(
   return {
     explorerProps: {
       tree: workspace.fsTree,
+      treeLoadState: workspace.vfsInitializationFailed
+        ? 'error'
+        : workspace.vfsInitialized
+          ? 'ready'
+          : 'loading',
       activeFileId,
       dirtyFileIds: workspace.dirtyFileIds,
       savingFileIds: workspace.savingFileIds,

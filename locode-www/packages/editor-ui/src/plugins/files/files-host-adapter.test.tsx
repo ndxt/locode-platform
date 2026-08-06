@@ -10,6 +10,8 @@ import {
 function createWorkspace() {
   return {
     fsTree: [],
+    vfsInitialized: true,
+    vfsInitializationFailed: false,
     tabSnapshot: {
       tabs: [
         {
@@ -64,6 +66,7 @@ describe('files-host-adapter', () => {
 
     expect(adapter.activeFileId).toBe('page-1');
     expect(adapter.explorerProps.activeFileId).toBe('page-1');
+    expect(adapter.explorerProps.treeLoadState).toBe('ready');
     expect(adapter.explorerProps.savingFileIds).toBe(workspace.savingFileIds);
     expect(adapter.explorerProps.statusText).toBe('Unsaved');
     expect(adapter.explorerProps.canSaveActiveFile).toBe(true);
@@ -72,6 +75,18 @@ describe('files-host-adapter', () => {
     expect('onImportProject' in adapter.explorerProps).toBe(false);
     adapter.closeActiveFile();
     expect(workspace.handleCloseTab).toHaveBeenCalledWith('page-1');
+  });
+
+  it('maps workspace initialization failure to the file tree load state', () => {
+    const workspace = {
+      ...createWorkspace(),
+      vfsInitialized: false,
+      vfsInitializationFailed: true,
+    };
+
+    const adapter = createWorkspaceFilesHostAdapter(workspace as never);
+
+    expect(adapter.explorerProps.treeLoadState).toBe('error');
   });
 
   it('renders a swagger badge for api files with generated swagger metadata', () => {

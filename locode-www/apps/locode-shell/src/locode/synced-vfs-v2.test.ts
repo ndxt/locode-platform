@@ -478,8 +478,11 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       workspaceSyncV2: true,
     });
     await adapter.initialize(projectId);
-    await adapter.getSyncSummary(projectId);
+    await expect(adapter.getSyncSummary(projectId)).resolves.toEqual(
+      expect.objectContaining({ conflicts: 1 }),
+    );
     const details = await adapter.getSyncDetails(projectId);
+    expect(details.summary.conflicts).toBe(1);
     expect(details.conflicts).toEqual([
       expect.objectContaining({
         fileId: 'local-page',
@@ -488,7 +491,9 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     ]);
 
     await adapter.resolveConflict(projectId, details.conflicts[0]!.id, 'accept-remote');
-    await adapter.flushPendingChanges(projectId);
+    await expect(adapter.flushPendingChanges(projectId)).resolves.toEqual(
+      expect.objectContaining({ conflicts: 0 }),
+    );
 
     const nodes = await adapter.listTree(projectId);
     expect(nodes).toEqual(
@@ -501,7 +506,10 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       expect.objectContaining({ marker: 'keep-me' }),
     );
     await expect(adapter.getSyncDetails(projectId)).resolves.toEqual(
-      expect.objectContaining({ conflicts: [] }),
+      expect.objectContaining({
+        summary: expect.objectContaining({ conflicts: 0 }),
+        conflicts: [],
+      }),
     );
     adapter.dispose();
   });

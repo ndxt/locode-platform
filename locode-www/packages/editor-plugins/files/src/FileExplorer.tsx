@@ -51,9 +51,11 @@ import { FloatingTooltip, TooltipButton } from './FloatingTooltip';
 import './i18n';
 
 export type FileExplorerOpenTrigger = 'singleClick' | 'doubleClick' | 'manual';
+export type FileExplorerTreeLoadState = 'loading' | 'ready' | 'error';
 
 export interface FileExplorerProps {
   tree: FSTreeNode[];
+  treeLoadState?: FileExplorerTreeLoadState | undefined;
   activeFileId: string | undefined;
   readOnly?: boolean | undefined;
   visibleFileTypes?: readonly FileType[] | undefined;
@@ -134,6 +136,10 @@ interface ExplorerTreeNode extends FSTreeNode {
   recycleStatus?: RecycleStatusKind | undefined;
   children?: ExplorerTreeNode[] | undefined;
 }
+
+type VisibleTreeRow =
+  | { kind: 'node'; node: ExplorerTreeNode; depth: number }
+  | { kind: 'empty-directory'; parentId: string; depth: number };
 
 type SelectionKind = 'normal' | 'recycle';
 
@@ -2413,6 +2419,7 @@ function ContextMenuPanel({
 
 export function FileExplorer({
   tree,
+  treeLoadState = 'ready',
   activeFileId,
   readOnly = false,
   visibleFileTypes,
@@ -2660,18 +2667,22 @@ export function FileExplorer({
   }, [processedTree, recycleRootNode]);
 
   const visibleTreeRows = useMemo(() => {
-    const rows: Array<{ node: ExplorerTreeNode; depth: number }> = [];
+    const rows: VisibleTreeRow[] = [];
     const walk = (nodes: ExplorerTreeNode[], depth: number): void => {
       for (const node of nodes) {
-        rows.push({ node, depth });
-        if (node.type === 'directory' && expandedIds.has(node.id) && node.children?.length) {
-          walk(node.children, depth + 1);
+        rows.push({ kind: 'node', node, depth });
+        if (node.type === 'directory' && expandedIds.has(node.id)) {
+          if (node.children?.length) {
+            walk(node.children, depth + 1);
+          } else if (getExplorerNodeKind(node) === 'normal' && creating?.parentId !== node.id) {
+            rows.push({ kind: 'empty-directory', parentId: node.id, depth: depth + 1 });
+          }
         }
       }
     };
     walk(displayTree, 0);
     return rows;
-  }, [displayTree, expandedIds]);
+  }, [creating?.parentId, displayTree, expandedIds]);
   const treeScrollRef = useRef<HTMLDivElement>(null);
   const shouldVirtualizeTree = visibleTreeRows.length > 200;
   const treeVirtualizer = useVirtualizer({
@@ -2679,11 +2690,16 @@ export function FileExplorer({
     getScrollElement: () => treeScrollRef.current,
     estimateSize: () => 22,
     overscan: 16,
-    getItemKey: (index) => visibleTreeRows[index]?.node.id ?? index,
+    getItemKey: (index) => {
+      const row = visibleTreeRows[index];
+      return row ? (row.kind === 'node' ? row.node.id : `empty-directory:${row.parentId}`) : index;
+    },
   });
   useEffect(() => {
     if (!shouldVirtualizeTree || !focusedId) return;
-    const index = visibleTreeRows.findIndex((row) => row.node.id === focusedId);
+    const index = visibleTreeRows.findIndex(
+      (row) => row.kind === 'node' && row.node.id === focusedId,
+    );
     if (index >= 0) treeVirtualizer.scrollToIndex(index, { align: 'auto' });
   }, [focusedId, shouldVirtualizeTree, treeVirtualizer, visibleTreeRows]);
 
@@ -3771,6 +3787,30 @@ export function FileExplorer({
     />
   );
 
+  const renderVisibleTreeRow = (row: VisibleTreeRow) => {
+    if (row.kind === 'node') {
+      return renderTreeRow(row);
+    }
+    return (
+      <div
+        data-testid="file-explorer-empty-directory"
+        data-parent-id={row.parentId}
+        title={t('tree.emptyDirectory')}
+        className="flex h-[22px] items-center truncate text-[11px] text-[var(--text-secondary)] opacity-60"
+        style={{ paddingLeft: row.depth * 16 + 26 }}
+      >
+        {t('tree.emptyDirectory')}
+      </div>
+    );
+  };
+
+  const rootEmptyText =
+    treeLoadState === 'loading'
+      ? t('tree.loading')
+      : treeLoadState === 'error'
+        ? t('tree.loadFailed')
+        : (emptyText ?? t('empty'));
+
   return (
     <div
       className="h-full flex flex-col text-[13px] text-[var(--text-primary)] bg-[var(--bg-sidebar)]"
@@ -3933,10 +3973,15 @@ export function FileExplorer({
       >
         {displayTree.length === 0 && !showRootCreateInput ? (
           <div className="px-4 pt-6 text-[11px] text-[var(--text-secondary)] opacity-60">
-            {emptyText ?? t('empty')}
+            {rootEmptyText}
           </div>
         ) : (
           <>
+            {processedTree.length === 0 && treeLoadState !== 'ready' && !showRootCreateInput ? (
+              <div className="px-4 py-3 text-[11px] text-[var(--text-secondary)] opacity-60">
+                {rootEmptyText}
+              </div>
+            ) : null}
             {shouldVirtualizeTree ? (
               <div
                 style={{
@@ -3949,7 +3994,7 @@ export function FileExplorer({
                   const row = visibleTreeRows[virtualRow.index];
                   return row ? (
                     <div
-                      key={row.node.id}
+                      key={row.kind === 'node' ? row.node.id : `empty-directory:${row.parentId}`}
                       data-index={virtualRow.index}
                       ref={treeVirtualizer.measureElement}
                       style={{
@@ -3960,14 +4005,18 @@ export function FileExplorer({
                         width: '100%',
                       }}
                     >
-                      {renderTreeRow(row)}
+                      {renderVisibleTreeRow(row)}
                     </div>
                   ) : null;
                 })}
               </div>
             ) : (
               visibleTreeRows.map((row) => (
-                <React.Fragment key={row.node.id}>{renderTreeRow(row)}</React.Fragment>
+                <React.Fragment
+                  key={row.kind === 'node' ? row.node.id : `empty-directory:${row.parentId}`}
+                >
+                  {renderVisibleTreeRow(row)}
+                </React.Fragment>
               ))
             )}
             {showRootCreateInput && (

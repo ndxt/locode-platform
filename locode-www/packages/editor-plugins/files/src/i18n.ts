@@ -5,6 +5,11 @@ export const filesLocaleResources = {
     title: '文件',
     pluginName: '文件插件',
     empty: '暂无文件，点击上方按钮创建',
+    tree: {
+      loading: '文件树加载中...',
+      loadFailed: '文件树加载失败，请点击刷新重试',
+      emptyDirectory: '目录已加载，当前视图无文件',
+    },
     confirmDelete: '确定删除？',
     confirmDeleteMultiple: '确定删除选中的 {{count}} 项？',
     confirmDeleteDirty: '其中 {{count}} 个文件有未保存修改，删除后这些修改将丢失。',
@@ -110,6 +115,11 @@ export const filesLocaleResources = {
     title: 'Files',
     pluginName: 'Files Plugin',
     empty: 'No files. Click the button above to create one.',
+    tree: {
+      loading: 'Loading file tree...',
+      loadFailed: 'Failed to load the file tree. Click Refresh to retry.',
+      emptyDirectory: 'Directory loaded; no files in the current view.',
+    },
     confirmDelete: 'Are you sure you want to delete this item?',
     confirmDeleteMultiple: 'Are you sure you want to delete the selected {{count}} items?',
     confirmDeleteDirty:

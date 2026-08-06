@@ -181,6 +181,14 @@ export class WorkspaceSyncOutbox {
 
   async getSummary(): Promise<WorkspaceSyncSummary> {
     const records = await this.persistence.listOutboxRecords(this.projectId);
+    const activeErrorRecords = records
+      .filter((record) => ['retry', 'failed', 'conflict'].includes(record.state))
+      .sort((left, right) => right.updatedAt - left.updatedAt || right.id.localeCompare(left.id));
+    const hasActiveError = activeErrorRecords.length > 0;
+    if (!hasActiveError) {
+      this.lastError = undefined;
+    }
+    const activeErrorMessage = this.lastError ?? activeErrorRecords[0]?.lastError;
     return {
       mode: this.mode,
       revision: this.revision,
@@ -192,7 +200,7 @@ export class WorkspaceSyncOutbox {
       online: isOnline(),
       ...(this.lastPulledAt !== undefined ? { lastPulledAt: this.lastPulledAt } : {}),
       ...(this.lastPushedAt !== undefined ? { lastPushedAt: this.lastPushedAt } : {}),
-      ...(this.lastError ? { lastError: this.lastError } : {}),
+      ...(activeErrorMessage ? { lastError: activeErrorMessage } : {}),
     };
   }
 
