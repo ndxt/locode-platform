@@ -208,11 +208,6 @@ class RunTaskJobDdeScopeTest {
         }
 
         @Override
-        public void callApiFromAgent(String apiId) {
-            directCallApi(apiId, Map.of());
-        }
-
-        @Override
         public DataOptResult callApiForJob(String apiId, String jobRunId,
                                            DataOptCancellationToken cancellationToken, Map<String, Object> extraParams) {
             // 测试替身：直接执行 DDE 流程验证 scope，不依赖 JobRun 表/取消令牌

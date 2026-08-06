@@ -12,8 +12,6 @@ public interface RunOptApi {
 
     DataOptResult directCallApi(String apiId, Map<String, Object> queryParams);
 
-    void callApiFromAgent(String apiId);
-
     /**
      * 以作业方式调用 API（数据中台作业执行器使用）：将作业运行实例ID注入 DDE 上下文（runId 与 __job_run_id），
      * 供流程内的 jobContext 算子读写作业状态；按 JobConfig.timeoutSeconds 设置执行截止时间；

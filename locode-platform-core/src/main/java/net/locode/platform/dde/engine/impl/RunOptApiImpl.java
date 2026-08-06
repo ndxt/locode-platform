@@ -176,29 +176,6 @@ public class RunOptApiImpl implements RunOptApi {
     }
 
     @Override
-    public void callApiFromAgent(String apiId) {
-        OptApiInfo optApiInfo = optApiInfoDao.getObjectById(apiId);
-        if (optApiInfo == null) {
-            logger.error(messageSource.getMessage("dde.log.timer_task_not_found", new Object[]{apiId}, LocaleContextHolder.getLocale()));
-            return;
-        }
-        if(!optApiInfo.canRunAsNormal()) {
-            logger.error(messageSource.getMessage("dde.log.timer_task_disabled", new Object[]{optApiInfo.getOptName()}, LocaleContextHolder.getLocale()));
-            return;
-        }
-        DataOptContext optContext = new DataOptContext(Locale.SIMPLIFIED_CHINESE);
-        //ApplicationInfo appInfo = applicationInfoDao.getObjectById(apiInfo.getApplicationId());
-        //dataOptContext.setStackData(ConstantValue.APPLICATION_INFO_TAG, appInfo);
-        optContext.setOptApiInfo(optApiInfo);
-        UserInfo userInfo = new UserInfo();
-        userInfo.setUserCode("taskAgent");
-        userInfo.setUserName(messageSource.getMessage("workflow.task.runner", null, LocaleContextHolder.getLocale()));
-        optContext.setStackData(ConstantValue.SESSION_DATA_TAG, userInfo);
-        optContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, optApiInfo.getApiDefaultParams());
-        innerRunApi(optApiInfo, optContext);
-    }
-
-    @Override
     public DataOptResult callApiForJob(String apiId, String jobRunId,
                                        DataOptCancellationToken cancellationToken, Map<String, Object> extraParams) {
         OptApiInfo optApiInfo = optApiInfoDao.getObjectById(apiId);
