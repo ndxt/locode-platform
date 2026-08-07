@@ -1,5 +1,87 @@
 # CHANGELOG
 
+## cloud-v0.1.12 - 2026-08-07
+
+- Version: 0.1.12
+- Previous tag: cloud-v0.1.11
+- Source commit: d8845a9b9bb4a39beb598fbec1494665b08a562a
+
+### Notes
+
+- 修复 Manifest 同步面板点击扫描后自动关闭，并补充孤儿草稿回收确认
+
+### Changes
+
+- d8845a9b9 chore(skills): 同步 Locode Skills 发布镜像
+- fcf96531e fix(files): 修复 Manifest 同步弹层交互
+- 5a9786533 chore(git): 忽略考勤审计产物
+- 0541f40bc fix(后台): 默认启用 MCP PAT 并放行云端来源
+- e64d8e230 docs: add data middle platform stage2 plan
+- f72ee2f88 merge: 合并数据中台阶段1交付
+- 2aba5278a feat: 完成数据中台阶段1集成闭环
+- 2a03ebe84 fix(发布): 稳定后台镜像构建与推送
+- 4096d9736 feat(mcp): 支持空目录删除并升级版本
+- 6e5f9e0fd chore: 合并远端 master 完成云端发布
+- 283dc9ed1 整理代码
+- 1385e931d feat(dde): M0.8 前端 作业配置i18n + 日志与状态面板(T类型任务状态)
+- 04384c898 feat(dde): complete stage0 S2-S7 repairs
+- d0a026553 plan(dde-midplatform): 确认 sqlRun 支持 DDL，闭合 ddlSync 前置
+- e77d7683d stage0(plan): 更新 M0.8/M0.9 交接（P0 修复后状态）+ 纳入验收复核报告
+- de235219a stage0(cleanup): 删除重构遗留死代码（callApiFromAgent / LEGACY_TASK_EXCHANGE）
+- fcfcc7d53 stage0(P1/P2): A 档低成本修复
+- d9306d776 stage0(P0): 修复 M0.2–M0.7 六项阻断问题
+- 691569b6d stage0(plan): 新增 P6「不过度设计」原则与 P0-6 单 agent 前提说明
+- 0b8d49e7f stage0(plan): 新增 M0.8/M0.9 续作交接文档
+- ee01f2d82 stage0(M0.7): 作业配置 UI（gateway 编辑器扩展）
+- 8a3ceb571 stage0(M0.6): jobContext 算子 + 四源同步 + businessDate 注入
+- 7779f3634 stage0(M0.5): 告警 + 作业管理 REST API
+- 6d100d214 stage0(refactor): M0.2-M0.4 调整为 PENDING 队列模式（控制/执行分离）
+- 6630cd46d stage0(M0.4): DAG 依赖触发 + 补数据
+- 4c5c19b03 stage0(M0.3): 失败重试 + 断点续跑
+- 897d111a4 stage0(plan): 补充前端里程碑 M0.7/M0.8（作业配置UI + JobRun监控页）
+- 319dd346f stage0(M0.2): 异步执行 + JobRun 状态机
+- 8ace51bfd stage0(M0.1): JobRun 模型 + JobConfig 解析
+- de2ca6933 stage0(dde): 新增 f_dde_job_run 建表 SQL 并统一计划表名
+- f71cdc09d Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 075d110b6 功能限制
+- c70c60317 docs(dde): 澄清阶段0 JobRun 存储策略——存平台 MySQL 而非 ES
+- 151a6b3f5 docs(dde): 新增阶段0增强 timed-task-agent 详细工作计划
+- 206891087 refactor(dde): 重命名 analysis 包为 hub、gateway-analysis 为 gateway-data-hub
+- 93a6028b9 重构代码
+- 5794ffa69 docs(dde): 新增数据中台业务拓展差距分析与开发计划
+- 37f4e6c5e test(dde): drop flaky timing baselines, keep memory guard in sqlWrite perf test
+- 49b354630 docs(transaction): record rdb-connection recheck findings and p3 outcomes
+- 8b9082206 fix(resource): finalize read-only leases and harden dynamic jdbc edges
+- f76ca5fe0 docs(transaction): record rdb-06 and acceptance matrix results
+- 86cd4024a test(transaction): verify pool non-accumulation over repeat runs
+- 4f5208531 fix(transaction): expose close failures as observable state
+- bc31b0845 docs(transaction): finalize remediation execution record
+- 71c17fa4d 整理代码
+- 9c8f488fb docs(skills): 同步数据治理算子 P1 增强到节点契约描述
+- 8f29f8f13 整理代码
+- 381171d53 docs(skills): 补全 gateway-analysis 三原语组件契约描述
+- c65f43559 feat(transaction): expose scope age and pool safeguards
+- 1d9c17ca4 docs(skills): examples/nodes 对齐 ${} 双场景结论（模板推荐 {expr}，cycle source 已废弃）
+- 8128faa65 test(transaction): enforce active scope contracts
+- d2b171866 fix(resource): centralize runtime service refresh
+- cc94812f4 fix(transaction): unify transaction segment outcomes
+- 8ddf77708 fix(transaction): fail closed leases during scope completion
+- 260e4392a fix(transaction): make write failures rollback-safe
+- 0689d4a3c test(transaction): verify production entrypoint scopes
+- a998a785e fix(transaction): establish rdbms connection lifecycle baseline
+- dc53c3a88 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 1dd6322e0 name
+- 57510d3e3 docs(transaction): analyze non-spring rdbms pool management
+- ddceffda0 docs(ai-prompt): 模板场景推荐用 {expr}（省略 $），${expr} 仅向前兼容
+- fb881ce53 docs(ai-prompt): 澄清 ${} 在表达式里仅用于特殊变量名，普通变量名直接写
+- f97a1a0f6 docs(ai-prompt): 新建 formula.md 表达式解释器文档并统一 AI 契约
+- 7e6ff72d8 fix(dde): Demo map 拼接改用直接表达式（${} 是模板写法，不包拼接表达式）
+- 1d7200e32 fix(dde): schemaInspect 加 catalog 参数 + optFlowExample cycle 更新 loopObject
+- a0cb780e6 fix(dde): 修正 DATASET_JOIN_TYPE_LEFT 拼写错误 leftJ→left
+- 3ef01f64e fix(www): 修复同步项目文件删除后刷新复活及批量删除中断
+- b4ec0465d fix(www): 统一插件包入口为源码，修复 applications 依赖解析失败
+- df3bf1376 feat(dde): 阶段3五类组合Demo文件化与真实MySQL运行（批次C+D）
+
 ## cloud-v0.1.11 - 2026-08-06
 
 - Version: 0.1.11
