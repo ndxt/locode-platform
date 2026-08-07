@@ -37,6 +37,10 @@ public class AHubOperationRegister {
     @Qualifier("jobSubmitOperation")
     protected JobSubmitOperation jobSubmitOperation;
 
+    @Autowired
+    @Qualifier("jobDependencyOperation")
+    protected JobDependencyOperation jobDependencyOperation;
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("recordMatch", recordMatchOperation);
@@ -44,5 +48,6 @@ public class AHubOperationRegister {
         bizOptFlow.registerOperation("schemaInspect", schemaInspectOperation);
         bizOptFlow.registerOperation("jobContext", jobContextOperation);
         bizOptFlow.registerOperation("jobSubmit", jobSubmitOperation);
+        bizOptFlow.registerOperation("jobDependency", jobDependencyOperation);
     }
 }
