@@ -7,9 +7,7 @@ import org.quartz.JobExecutionContext;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 /**
  * RunTaskJob 行为验证：Quartz 触发时将 API 委托给 {@link JobExecutor#submit}（异步作业提交），

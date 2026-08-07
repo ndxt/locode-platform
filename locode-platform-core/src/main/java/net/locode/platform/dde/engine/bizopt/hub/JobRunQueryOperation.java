@@ -17,12 +17,7 @@ import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Date;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
+import java.util.*;
 
 /** type: jobRunQuery；只读查询平台 JobRun，不触发执行或修改状态。 */
 @Service("jobRunQueryOperation")

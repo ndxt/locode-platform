@@ -8,8 +8,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.dde.dao.OptApiInfoDao;
-import net.locode.platform.dde.engine.BusinessDateResolver;
 import net.locode.platform.dde.po.JobRun;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.JobOrchestrationService;
@@ -25,11 +23,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Date;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
-import java.util.Map;
 
 /**
  * 数据中台作业管理接口：作业运行实例的查询、手动触发（立即运行）、补数据、重跑、取消。

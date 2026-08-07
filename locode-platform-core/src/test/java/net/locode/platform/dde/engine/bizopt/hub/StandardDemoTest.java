@@ -3,7 +3,8 @@ package net.locode.platform.dde.engine.bizopt.hub;
 import net.locode.platform.dde.model.DataOptResult;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * 标准 Demo 流程级集成测试：defineData(码表)+defineData(源数据) → map(normalize) → join(码表) → map(matched) → sqlWrite。

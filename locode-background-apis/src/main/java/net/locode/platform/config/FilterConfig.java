@@ -1,12 +1,7 @@
 package net.locode.platform.config;
 
 import net.locode.platform.framework.certification.JwtTokenService;
-import net.locode.platform.framework.filter.CsrfFilter;
-import net.locode.platform.framework.filter.JwtAuthenticationFilter;
-import net.locode.platform.framework.filter.McpAccessTokenAuthenticationFilter;
-import net.locode.platform.framework.filter.RateLimitFilter;
-import net.locode.platform.framework.filter.SecurityHeadersFilter;
-import net.locode.platform.framework.filter.XssFilter;
+import net.locode.platform.framework.filter.*;
 import net.locode.platform.system.service.McpAccessTokenManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
