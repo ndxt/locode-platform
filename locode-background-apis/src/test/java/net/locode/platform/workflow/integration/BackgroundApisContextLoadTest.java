@@ -1,10 +1,12 @@
 package net.locode.platform.workflow.integration;
 
+import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.config.IdePlatformApplication;
 import net.locode.platform.dde.engine.BizOptFlowExecutor;
 import net.locode.platform.dde.engine.RunOptApi;
 import net.locode.platform.resource.transaction.MetadataJdbcTransactionAspect;
 import net.locode.platform.resource.transaction.ResourcePoolLifecycle;
+import net.locode.platform.system.controller.McpAccessTokenController;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -18,6 +20,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 主应用集成测试可行性验证：centit framework + 完整上下文 + H2（禁用 Redis/ES/Mail）能否启动。
@@ -31,6 +34,9 @@ class BackgroundApisContextLoadTest {
     @Autowired
     private ApplicationContext context;
 
+    @Autowired
+    private ApplicationProperties applicationProperties;
+
     @Test
     void contextLoads() {
         assertNotNull(context, "主应用应以 H2 + 禁用 Redis/ES 启动");
@@ -42,6 +48,12 @@ class BackgroundApisContextLoadTest {
             "主应用应注册 DDE API 执行 Bean");
         assertNotNull(context.getBean(BizOptFlowExecutor.class),
             "主应用应注册 DDE 流程执行 Bean");
+        assertNotNull(context.getBean(McpAccessTokenController.class),
+            "Locode 后台默认应注册 MCP PAT 接口");
+        assertTrue(applicationProperties.getCors().getAllowedOrigins().contains("https://cloud.centit.com"),
+            "Locode 后台默认应允许云端前台发起 CORS/CSRF 写请求");
+        assertTrue(applicationProperties.getWebsocket().getAllowedOrigins().contains("https://cloud.centit.com"),
+            "Locode 后台默认应允许云端前台建立 WebSocket 连接");
     }
 
     /** 测试环境不连接 Redis，但保留 SessionDataManager 的仓库类型依赖。 */

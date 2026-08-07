@@ -198,6 +198,32 @@ docker push hub.centit.com/locode/locode-background-apis:26
 
 推送后可再次查询 Harbor API，确认新标签已出现。
 
+## MCP PAT 运行配置
+
+`locode-background-apis` 默认启用 Locode MCP 个人访问令牌接口，部署时无需额外增加
+`LOCODE_MCP_TOKEN_ENABLED`。如某个环境不允许使用 PAT，可在 Deployment 容器环境变量中
+显式关闭：
+
+```text
+LOCODE_MCP_TOKEN_ENABLED=false
+```
+
+修改运行环境变量后需要滚动更新 Deployment 才会生效。PAT 元数据存储在 Redis 中，不新增
+数据库表；关闭此开关不会影响浏览器 Session 登录。
+
+## 前端来源配置
+
+后台默认允许 `https://cloud.centit.com` 及本地开发地址发起 CORS、CSRF 写请求和
+WebSocket 连接，生产云端无需额外配置。如果私有化部署使用其他前端域名，可在 Deployment
+容器环境变量中覆盖：
+
+```text
+LOCODE_PUBLIC_ORIGIN=https://locode.example.com
+```
+
+只填写 `scheme://host[:port]`，不要带路径或末尾斜杠。如需允许多个额外来源，可使用 Spring Boot
+配置 `framework.cors.allowed-origins` 和 `framework.websocket.allowed-origins` 覆盖完整列表。
+
 ## 常见问题
 
 - `docker` 命令不可用：先安装 Docker Desktop 或把 Docker CLI 加入 `PATH`。
