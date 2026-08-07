@@ -44,6 +44,33 @@ public class JobDependencyOperation implements BizOperation {
         this.jobRunManager = jobRunManager;
     }
 
+    /**
+     * 运行时依赖 sensor：检查或有界等待同租户、同业务日期的上游 JobRun 就绪状态。
+     * DAG 依赖声明仍由 {@code OptApiInfo.extProps.job.upstreamDeps} 维护，本算子只做运行时 check/wait，不重复声明。
+     *
+     * <p>节点 callParams（均支持变量插值）：
+     * <ul>
+     *   <li>{@code upstreamJobIds}（StringList/CSV，必填）— 上游 API ID，最多 50 个</li>
+     *   <li>{@code businessDate}（Date，可选）— 业务日期；省略时取当前作业上下文的 businessDate</li>
+     *   <li>{@code mode}（String，可选，默认 check）— check 只查一次；wait 在 timeoutSeconds 内有界轮询，期间每 pollIntervalMillis 检查取消令牌</li>
+     *   <li>{@code requireAll}（boolean，可选，默认 true）— true 需全部上游 SUCCESS 才 READY；false 任一 SUCCESS 即 READY</li>
+     *   <li>{@code failOnUpstreamError}（boolean，可选，默认 true）— 上游 FAILED/CANCELLED 是否直接报错</li>
+     *   <li>{@code timeoutSeconds}（long，wait 时必填，1~300）— wait 超时上限，并与上下文剩余执行时间取小</li>
+     *   <li>{@code pollIntervalMillis}（long，可选，默认 1000，200~10000）— wait 轮询间隔</li>
+     * </ul>
+     *
+     * <p>输出数据集（节点 id）：{@code status}（READY/BLOCKED/FAILED/NOT_FOUND/TIMEOUT）与
+     * {@code upstreams} 数组（每项 {@code optApiId / latestRunId / state / businessDate}）。
+     *
+     * <p>status 语义：READY 全部/任一就绪；BLOCKED 未就绪但可继续等待（含指定日期未运行但其它日期已运行）；
+     * FAILED 上游失败/取消；NOT_FOUND 上游从未运行；TIMEOUT wait 超时。
+     *
+     * @param bizModel 业务模型，用于变量插值与写入输出数据集
+     * @param bizOptNode 当前算子节点，提供 callParams
+     * @param dataOptContext 数据操作上下文，提供租户/应用、作业运行态、执行许可与剩余时间
+     * @return 成功返回上游数量；参数错误、上游失败（failOnUpstreamError）或 wait 超时返回错误 ResponseData
+     * @throws Exception 执行中抛出，由上层按 DDE 错误策略处理
+     */
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode,
                                DataOptContext dataOptContext) throws Exception {

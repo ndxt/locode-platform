@@ -30,6 +30,24 @@ public class JobRunControlOperation implements BizOperation {
         this.jobOrchestrationService = jobOrchestrationService;
     }
 
+    /**
+     * 对当前租户的 JobRun 执行可靠控制动作，只支持 cancel 与 rerun；pause/resume 明确不支持。
+     *
+     * <p>节点 callParams（均支持变量插值）：
+     * <ul>
+     *   <li>{@code action}（String，必填）— cancel 取消活动实例（PENDING/RUNNING），终态实例幂等返回 alreadyTerminal；
+     *   rerun 对终态实例创建新 PENDING，活动实例存在时拒绝；传入 pause/resume 返回"当前版本不支持"</li>
+     *   <li>{@code runId}（String，必填）— 目标 JobRun ID，须在当前租户/应用范围内</li>
+     * </ul>
+     *
+     * <p>输出数据集（节点 id）：{@code action / alreadyTerminal / runId / optApiId / jobState / businessDate / triggerType}。
+     *
+     * @param bizModel 业务模型，用于变量插值与写入输出数据集
+     * @param bizOptNode 当前算子节点，提供 callParams
+     * @param dataOptContext 数据操作上下文，提供租户/应用边界
+     * @return 成功返回单行结果；参数错误、跨租户、pause/resume 或控制竞态返回对应错误 ResponseData
+     * @throws Exception 执行中抛出，由上层按 DDE 错误策略处理
+     */
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode,
                                DataOptContext dataOptContext) throws Exception {

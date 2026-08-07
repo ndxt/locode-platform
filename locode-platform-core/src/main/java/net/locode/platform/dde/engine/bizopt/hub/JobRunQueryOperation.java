@@ -31,6 +31,31 @@ public class JobRunQueryOperation implements BizOperation {
         this.jobOrchestrationService = jobOrchestrationService;
     }
 
+    /**
+     * 只读查询当前租户隔离的 JobRun 列表或单条详情，不触发执行、不修改状态。
+     * jobState/triggerType 走白名单校验；pageSize 硬上限 200；progress 默认隐藏。
+     *
+     * <p>节点 callParams（均支持变量插值）：
+     * <ul>
+     *   <li>{@code runId}（String，可选）— 精确 JobRun ID，给出时仅返回该实例（须在租户/应用范围内）</li>
+     *   <li>{@code optApiId}（String，可选）— 按作业 API ID 过滤</li>
+     *   <li>{@code businessDate}（Date，可选）— 单日业务日期过滤</li>
+     *   <li>{@code jobState}（CSV，可选）— PENDING/RUNNING/SUCCESS/FAILED/CANCELLED 白名单</li>
+     *   <li>{@code triggerType}（CSV，可选）— CRON/MANUAL/UPSTREAM/BACKFILL/RETRY 白名单</li>
+     *   <li>{@code pageNo}（int，可选，默认 1）— 页码从 1 开始</li>
+     *   <li>{@code pageSize}（int，可选，默认 20，最大 200）— 每页行数</li>
+     *   <li>{@code includeProgress}（boolean，可选，默认 false）— 是否携带 progress（开启后仍按 8KiB 截断）</li>
+     * </ul>
+     *
+     * <p>输出数据集（节点 id）：{@code runs} 数组（JobRun 字段，includeProgress 时含 progress），
+     * 以及 {@code count / pageNo / pageSize / hasMore}。
+     *
+     * @param bizModel 业务模型，用于变量插值与写入输出数据集
+     * @param bizOptNode 当前算子节点，提供 callParams
+     * @param dataOptContext 数据操作上下文，提供租户/应用与执行许可
+     * @return 成功返回命中行数；指定 runId 不存在或无权访问返回 NOT_FOUND 错误
+     * @throws Exception 执行中抛出，由上层按 DDE 错误策略处理
+     */
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode,
                                DataOptContext dataOptContext) throws Exception {
