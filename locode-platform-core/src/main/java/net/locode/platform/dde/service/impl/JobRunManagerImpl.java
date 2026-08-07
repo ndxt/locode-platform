@@ -306,6 +306,44 @@ public class JobRunManagerImpl implements JobRunManager {
     }
 
     @Override
+    public boolean hasActive(String optApiId, String topUnit, String applicationId) {
+        StringBuilder sql = new StringBuilder(
+            "select count(*) from F_DDE_JOB_RUN where OPT_API_ID = ? and TOP_UNIT = ? "
+                + "and JOB_STATE in (?, ?)");
+        List<Object> params = new java.util.ArrayList<>();
+        params.add(optApiId);
+        params.add(topUnit);
+        params.add(JobRunState.PENDING.name());
+        params.add(JobRunState.RUNNING.name());
+        if (StringUtils.isNotBlank(applicationId)) {
+            sql.append(" and APPLICATION_ID = ?");
+            params.add(applicationId);
+        }
+        Object obj = DatabaseOptUtils.getScalarObjectQuery(jobRunDao, sql.toString(), params.toArray());
+        return obj instanceof Number n && n.intValue() > 0;
+    }
+
+    @Override
+    public JobRun findLatestRun(String optApiId, Date businessDate, String topUnit, String applicationId) {
+        StringBuilder sql = new StringBuilder(
+            "select * from F_DDE_JOB_RUN where OPT_API_ID = ? and TOP_UNIT = ?");
+        List<Object> params = new java.util.ArrayList<>();
+        params.add(optApiId);
+        params.add(topUnit);
+        if (businessDate != null) {
+            sql.append(" and BUSINESS_DATE = ?");
+            params.add(businessDate);
+        }
+        if (StringUtils.isNotBlank(applicationId)) {
+            sql.append(" and APPLICATION_ID = ?");
+            params.add(applicationId);
+        }
+        sql.append(" order by CREATE_TIME desc limit 1");
+        List<JobRun> runs = jobRunDao.listObjectsBySql(sql.toString(), params.toArray());
+        return runs == null || runs.isEmpty() ? null : runs.get(0);
+    }
+
+    @Override
     public boolean hasSuccessRun(String optApiId, Date businessDate) {
         String sql = businessDate == null
             ? "select count(*) from F_DDE_JOB_RUN where OPT_API_ID = ? and JOB_STATE = ?"

@@ -95,6 +95,12 @@ public interface JobRunManager {
     /** 按租户隔离的 DAG barrier 查询。 */
     boolean hasSuccessRun(String optApiId, Date businessDate, String topUnit);
 
+    /** 按租户/应用隔离判断是否存在活动实例。 */
+    boolean hasActive(String optApiId, String topUnit, String applicationId);
+
+    /** 读取指定作业在租户/应用下的最新运行实例；businessDate 为 null 时不限日期。 */
+    JobRun findLatestRun(String optApiId, Date businessDate, String topUnit, String applicationId);
+
     /** 分页查询作业运行实例（监控页用）。 */
     List<JobRun> listJobRuns(Map<String, Object> filter, PageDesc pageDesc);
 }
