@@ -7,6 +7,7 @@ import jakarta.annotation.PreDestroy;
 import net.locode.platform.agent.config.AgentConfig;
 import net.locode.platform.agent.dto.JobExecutorStatus;
 import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.dde.engine.BusinessDateResolver;
 import net.locode.platform.dde.engine.JobConfig;
 import net.locode.platform.dde.engine.JobRunState;
 import net.locode.platform.dde.engine.JobTriggerType;
@@ -68,6 +69,9 @@ public class JobExecutor {
     private AgentConfig agentConfig;
 
     @Autowired
+    private BusinessDateResolver businessDateResolver;
+
+    @Autowired
     private NotificationCenter notificationCenter;
 
     private ThreadPoolExecutor executorService;
@@ -122,7 +126,7 @@ public class JobExecutor {
             && triggerType != JobTriggerType.BACKFILL
             && triggerType != JobTriggerType.UPSTREAM
             && triggerType != JobTriggerType.RETRY) {
-            effectiveBusinessDate = jobConfig.resolveBusinessDate(DatetimeOpt.currentUtilDate(), agentTimeZone());
+            effectiveBusinessDate = businessDateResolver.resolve(jobConfig, DatetimeOpt.currentUtilDate(), agentTimeZone());
         }
         JobRun run = jobRunManager.createJobRun(null, optApiId, api.getTopUnit(), api.getApplicationId(),
             effectiveBusinessDate, triggerType.name(), parentRunId, retryAttempt, null, null);

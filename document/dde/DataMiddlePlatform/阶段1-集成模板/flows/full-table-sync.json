@@ -1,0 +1,14 @@
+{
+  "description": "M1.2 全量同步组合模板。调用方/JobExecutor 以 pageNo 循环调用本 API，直到当前页为空；不注册 dataSync 节点，不累计历史页。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"page","type":"sqlQuery","name":"源端稳定页批","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{sourceDatabaseId}}","querySql":"select id, name, amount from {{sourceTable}} order by id","isPaging":true,"isReturnPageInfo":true,"pageNo":"{{pageNo}}","pageSize":"{{pageSize}}","queryParams":{}}},
+    {"id":"write","type":"sqlWrite","name":"目标幂等写入","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"{{targetTableId}}","writeType":"merge","saveAsWhole":true,"batchSize":"{{batchSize}}","data":{"__type__":"variable","value":"page.objList"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"id","value":"${id}"},{"key":"name","value":"${name}"},{"key":"amount","value":"${amount}"}]} }},
+    {"id":"results","type":"results","name":"返回本页状态","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"page","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"page","targetNodeId":"write","stepOrder":"1","edgeType":"T"},
+    {"id":"e3","sourceNodeId":"write","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}
