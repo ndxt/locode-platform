@@ -41,6 +41,14 @@ public class AHubOperationRegister {
     @Qualifier("jobDependencyOperation")
     protected JobDependencyOperation jobDependencyOperation;
 
+    @Autowired
+    @Qualifier("jobRunQueryOperation")
+    protected JobRunQueryOperation jobRunQueryOperation;
+
+    @Autowired
+    @Qualifier("jobRunControlOperation")
+    protected JobRunControlOperation jobRunControlOperation;
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("recordMatch", recordMatchOperation);
@@ -49,5 +57,7 @@ public class AHubOperationRegister {
         bizOptFlow.registerOperation("jobContext", jobContextOperation);
         bizOptFlow.registerOperation("jobSubmit", jobSubmitOperation);
         bizOptFlow.registerOperation("jobDependency", jobDependencyOperation);
+        bizOptFlow.registerOperation("jobRunQuery", jobRunQueryOperation);
+        bizOptFlow.registerOperation("jobRunControl", jobRunControlOperation);
     }
 }
