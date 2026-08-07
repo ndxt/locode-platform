@@ -1,0 +1,7 @@
+{
+  "jobRunControl": "控制当前租户的 JobRun；只支持 cancel 和 rerun，pause/resume 当前不支持",
+  "callParams": {
+    "runId": "目标 JobRun ID（必填）",
+    "action": "cancel 取消活动实例，或 rerun 重跑终态实例"
+  }
+}

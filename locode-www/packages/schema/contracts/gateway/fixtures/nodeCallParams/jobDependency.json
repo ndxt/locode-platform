@@ -1,0 +1,12 @@
+{
+  "jobDependency": "检查或有界等待同租户、同业务日期的上游 JobRun；不重复声明 extProps.job.upstreamDeps",
+  "callParams": {
+    "upstreamJobIds": "上游 API ID，CSV 或数组，最多 50 个",
+    "businessDate": "业务日期，可选；省略取当前 JobRun businessDate",
+    "mode": "check 只查一次或 wait 有界等待",
+    "requireAll": "是否全部 SUCCESS，默认 true",
+    "timeoutSeconds": "wait 超时 1~300 秒",
+    "pollIntervalMillis": "轮询间隔 200~10000 毫秒",
+    "failOnUpstreamError": "上游失败/取消是否报错，默认 true"
+  }
+}

@@ -24,6 +24,10 @@ describe('NODE_CONTRACTS', () => {
       'sql-analyze',
       'schema-inspect',
       'record-match',
+      'job-submit',
+      'job-dependency',
+      'job-run-query',
+      'job-run-control',
     ];
     for (const kind of kinds) {
       expect(NODE_CONTRACTS[kind]).toBeDefined();
@@ -115,6 +119,10 @@ describe('DRAGGABLE_NODE_KINDS', () => {
     expect(DRAGGABLE_NODE_KINDS).toContain('sql-analyze');
     expect(DRAGGABLE_NODE_KINDS).toContain('schema-inspect');
     expect(DRAGGABLE_NODE_KINDS).toContain('record-match');
+    expect(DRAGGABLE_NODE_KINDS).toContain('job-submit');
+    expect(DRAGGABLE_NODE_KINDS).toContain('job-dependency');
+    expect(DRAGGABLE_NODE_KINDS).toContain('job-run-query');
+    expect(DRAGGABLE_NODE_KINDS).toContain('job-run-control');
   });
 });
 
