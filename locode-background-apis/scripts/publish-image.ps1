@@ -86,6 +86,52 @@ function Invoke-External {
   }
 }
 
+function Invoke-ExternalWithRetry {
+  param(
+    [string]$File,
+    [string[]]$Arguments,
+    [string]$WorkingDirectory,
+    [string]$InputText,
+    [int]$MaxAttempts = 3,
+    [int[]]$RetryDelaySeconds = @(2, 5)
+  )
+
+  if ($MaxAttempts -lt 1) {
+    throw 'MaxAttempts must be at least 1.'
+  }
+
+  for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+    try {
+      Invoke-External -File $File -Arguments $Arguments -WorkingDirectory $WorkingDirectory -InputText $InputText
+      return
+    } catch {
+      if ($attempt -ge $MaxAttempts) {
+        throw
+      }
+
+      $delaySeconds = 0
+      if ($RetryDelaySeconds.Count -gt 0) {
+        $delayIndex = [Math]::Min($attempt - 1, $RetryDelaySeconds.Count - 1)
+        $delaySeconds = $RetryDelaySeconds[$delayIndex]
+      }
+
+      Write-Warning "Command attempt $attempt/$MaxAttempts failed. Retrying in $delaySeconds second(s): $File $($Arguments -join ' ')"
+      if ($delaySeconds -gt 0) {
+        Start-Sleep -Seconds $delaySeconds
+      }
+    }
+  }
+}
+
+function Assert-DockerReady {
+  $serverVersion = & docker info --format '{{.ServerVersion}}' 2>$null
+  if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace([string]$serverVersion)) {
+    throw 'Docker daemon is not running. Start Docker Desktop and wait for the Linux engine before publishing.'
+  }
+
+  Write-Host "Docker server: $serverVersion"
+}
+
 function Get-NextImageVersion {
   param(
     [string]$ApiBase,
@@ -132,13 +178,47 @@ function Test-HarborTag {
   )
 }
 
+function Wait-HarborTag {
+  param(
+    [string]$ApiBase,
+    [string]$ProjectName,
+    [string]$RepositoryName,
+    [string]$Tag,
+    [int]$MaxAttempts = 4,
+    [int[]]$RetryDelaySeconds = @(2, 3, 5)
+  )
+
+  for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+    if ($attempt -gt 1) {
+      $delayIndex = [Math]::Min($attempt - 2, $RetryDelaySeconds.Count - 1)
+      if ($RetryDelaySeconds.Count -gt 0) {
+        Start-Sleep -Seconds $RetryDelaySeconds[$delayIndex]
+      }
+    }
+
+    try {
+      if (Test-HarborTag -ApiBase $ApiBase -ProjectName $ProjectName -RepositoryName $RepositoryName -Tag $Tag) {
+        return $true
+      }
+    } catch {
+      if ($attempt -ge $MaxAttempts) {
+        throw
+      }
+
+      Write-Warning "Harbor verification attempt $attempt/$MaxAttempts failed: $($_.Exception.Message)"
+    }
+  }
+
+  return $false
+}
+
 if (-not $EnvFile) {
   $EnvFile = Join-Path $moduleDir '.harbor.env'
 }
 Import-EnvFile -Path $EnvFile
 
 if (-not $Registry) { $Registry = if ($env:HARBOR_REGISTRY) { $env:HARBOR_REGISTRY } else { 'hub.centit.com' } }
-if (-not $PushRegistry) { $PushRegistry = if ($env:HARBOR_PUSH_REGISTRY) { $env:HARBOR_PUSH_REGISTRY } else { 'hub.centit.com:80' } }
+if (-not $PushRegistry) { $PushRegistry = if ($env:HARBOR_PUSH_REGISTRY) { $env:HARBOR_PUSH_REGISTRY } else { 'hub.centit.com' } }
 if (-not $HarborApiBase) { $HarborApiBase = if ($env:HARBOR_API_BASE) { $env:HARBOR_API_BASE } else { "http://$Registry" } }
 if (-not $Project) { $Project = if ($env:HARBOR_PROJECT) { $env:HARBOR_PROJECT } else { 'locode' } }
 if (-not $Repository) { $Repository = if ($env:HARBOR_REPOSITORY) { $env:HARBOR_REPOSITORY } else { 'locode-background-apis' } }
@@ -147,9 +227,27 @@ if (-not $Password) { $Password = $env:HARBOR_PASSWORD }
 if (-not $RootMavenGoals) { $RootMavenGoals = if ($env:ROOT_MAVEN_GOALS) { $env:ROOT_MAVEN_GOALS } else { 'clean install' } }
 if (-not $ModuleMavenGoals) { $ModuleMavenGoals = if ($env:MODULE_MAVEN_GOALS) { $env:MODULE_MAVEN_GOALS } else { 'clean package' } }
 
+$Registry = $Registry.TrimEnd('/')
+$PushRegistry = $PushRegistry.TrimEnd('/')
+if ($Registry -match '://') {
+  throw 'HARBOR_REGISTRY must be a Docker registry name without http:// or https://.'
+}
+if ($PushRegistry -match '://') {
+  throw 'HARBOR_PUSH_REGISTRY must be a Docker registry name without http:// or https://.'
+}
+if ($PushRegistry -ieq 'hub.centit.com:80') {
+  Write-Warning 'Legacy HARBOR_PUSH_REGISTRY hub.centit.com:80 was normalized to hub.centit.com.'
+  $PushRegistry = 'hub.centit.com'
+}
+
 Require-Command -Name git
 Require-Command -Name mvn
 Require-Command -Name docker
+Assert-DockerReady
+
+if (-not $NoPush -and -not $SkipDockerLogin -and (-not $Username -or -not $Password)) {
+  throw 'HARBOR_USERNAME and HARBOR_PASSWORD must be set in the environment or .harbor.env.'
+}
 
 if (-not $Version) {
   $Version = [string](Get-NextImageVersion -ApiBase $HarborApiBase -ProjectName $Project -RepositoryName $Repository)
@@ -187,7 +285,7 @@ if (-not (Test-Path -LiteralPath $dockerfilePath)) {
   ) | Set-Content -LiteralPath $dockerfilePath -Encoding ASCII
 }
 
-Invoke-External -File docker -Arguments @('build', '-t', $image, '.') -WorkingDirectory $moduleDir
+Invoke-External -File docker -Arguments @('build', '--provenance=false', '-t', $image, '.') -WorkingDirectory $moduleDir
 
 if ($pushImage -ne $image) {
   Invoke-External -File docker -Arguments @('tag', $image, $pushImage) -WorkingDirectory $moduleDir
@@ -195,17 +293,13 @@ if ($pushImage -ne $image) {
 
 if (-not $NoPush) {
   if (-not $SkipDockerLogin) {
-    if (-not $Username -or -not $Password) {
-      throw 'HARBOR_USERNAME and HARBOR_PASSWORD must be set in the environment or .harbor.env.'
-    }
-    Invoke-External -File docker -Arguments @('login', $PushRegistry, '-u', $Username, '--password-stdin') -WorkingDirectory $moduleDir -InputText $Password
+    Invoke-ExternalWithRetry -File docker -Arguments @('login', $PushRegistry, '-u', $Username, '--password-stdin') -WorkingDirectory $moduleDir -InputText $Password
   }
 
-  Invoke-External -File docker -Arguments @('push', $pushImage) -WorkingDirectory $moduleDir
+  Invoke-ExternalWithRetry -File docker -Arguments @('push', $pushImage) -WorkingDirectory $moduleDir
 
   if (-not $NoVerify) {
-    Start-Sleep -Seconds 2
-    if (-not (Test-HarborTag -ApiBase $HarborApiBase -ProjectName $Project -RepositoryName $Repository -Tag $Version)) {
+    if (-not (Wait-HarborTag -ApiBase $HarborApiBase -ProjectName $Project -RepositoryName $Repository -Tag $Version)) {
       throw "Push finished, but Harbor tag '$Version' was not found."
     }
     Write-Host "Verified Harbor tag: $Version"
