@@ -24,6 +24,11 @@ spring:
         await-termination: true
         await-termination-period: 30s
 
+# DDE 作业控制面与 timed-task-agent 共用的业务日期时区。
+dde:
+  job:
+    time-zone: ${DDE_JOB_TIME_ZONE:Asia/Shanghai}
+
 # 多实例部署时，只在指定的一个 API 实例上启用工作流定时任务。
 platform:
   timed-tasks:

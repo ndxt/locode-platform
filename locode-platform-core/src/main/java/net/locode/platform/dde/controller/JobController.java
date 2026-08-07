@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.dde.engine.BusinessDateResolver;
 import net.locode.platform.dde.engine.JobTriggerType;
 import net.locode.platform.dde.engine.JobConfig;
 import net.locode.platform.dde.engine.JobRunState;
@@ -47,6 +48,9 @@ public class JobController extends BaseController {
 
     @Autowired
     private OptApiInfoDao optApiInfoDao;
+
+    @Autowired
+    private BusinessDateResolver businessDateResolver;
 
     @Operation(summary = "查询作业运行实例列表")
     @GetMapping("/runs")
@@ -88,8 +92,7 @@ public class JobController extends BaseController {
         SecurityMetadata.assertAdminOrDeveloper(api.getTopUnit(), api.getApplicationId(),
             SessionDataUtils.assertGetSessionUserCode(request));
         if (businessDate == null) {
-            businessDate = JobConfig.fromExtProps(api.getExtProps())
-                .resolveBusinessDate(DatetimeOpt.currentUtilDate(), java.util.TimeZone.getDefault());
+            businessDate = businessDateResolver.resolve(JobConfig.fromExtProps(api.getExtProps()), new Date());
         }
         // 创建 MANUAL PENDING，由 agent 轮询消费
         return jobRunManager.createJobRun(null, optApiId, api.getTopUnit(), api.getApplicationId(),
@@ -112,8 +115,8 @@ public class JobController extends BaseController {
         if (startDate == null || endDate == null) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "补数据需要 startDate 和 endDate");
         }
-        Date day = DatetimeOpt.truncateToDay(startDate);
-        Date end = DatetimeOpt.truncateToDay(endDate);
+        Date day = businessDateResolver.truncateToDay(startDate);
+        Date end = businessDateResolver.truncateToDay(endDate);
         if (day.after(end)) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "startDate 不能晚于 endDate");
         }
@@ -121,7 +124,7 @@ public class JobController extends BaseController {
         while (!day.after(end)) {
             jobRunManager.createJobRun(null, optApiId, api.getTopUnit(), api.getApplicationId(),
                 day, JobTriggerType.BACKFILL.name(), null, 0, null, null);
-            day = DatetimeOpt.addDays(day, 1);
+            day = businessDateResolver.addDays(day, 1);
             count++;
         }
         return count;

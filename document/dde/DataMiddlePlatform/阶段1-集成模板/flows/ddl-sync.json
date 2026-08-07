@@ -1,0 +1,18 @@
+{
+  "description": "M1.4 结构同步安全模板。schemaInspect 只读，项目侧 compare/map 生成差异并写审批表；sqlRun 仅在审批后的 create/additive/manual-sql 分支执行，执行后必须重新探查。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"sourceSchema","type":"schemaInspect","name":"探查源端","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{sourceDatabaseId}}","schema":"{{sourceSchema}}","objectTypes":"TABLE","maxObjects":"{{maxObjects}}","includeColumns":true,"includeIndexes":true,"includeForeignKeys":true,"includeSystemSchema":false}},
+    {"id":"targetSchema","type":"schemaInspect","name":"探查目标端","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{targetDatabaseId}}","schema":"{{targetSchema}}","objectTypes":"TABLE","maxObjects":"{{maxObjects}}","includeColumns":true,"includeIndexes":true,"includeForeignKeys":true,"includeSystemSchema":false}},
+    {"id":"compare","type":"compare","name":"生成结构差异","exceptionAsError":true,"logLevel":"info","callParams":{"data":{"__type__":"variable","value":"sourceSchema.tables"},"data2":{"__type__":"variable","value":"targetSchema.tables"},"keyFields":["name"],"maxDetails":1000}},
+    {"id":"audit","type":"sqlWrite","name":"写入差异审批表","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"{{diffTableId}}","writeType":"insert","saveAsWhole":true,"data":{"__type__":"variable","value":"compare.changed"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"diff_id","value":"${key}"},{"key":"status","value":"PENDING"}]} }},
+    {"id":"results","type":"results","name":"返回 dry-run","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"sourceSchema","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"sourceSchema","targetNodeId":"targetSchema","stepOrder":"1","edgeType":"T"},
+    {"id":"e3","sourceNodeId":"targetSchema","targetNodeId":"compare","stepOrder":"1","edgeType":"T"},
+    {"id":"e4","sourceNodeId":"compare","targetNodeId":"audit","stepOrder":"1","edgeType":"T"},
+    {"id":"e5","sourceNodeId":"audit","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}
