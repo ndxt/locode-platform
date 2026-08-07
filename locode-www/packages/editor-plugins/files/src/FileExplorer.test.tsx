@@ -582,6 +582,68 @@ describe('FileExplorer', () => {
     });
   });
 
+  it('keeps the manifest panel open while scanning and recycles selected orphan drafts', async () => {
+    vi.useFakeTimers();
+    try {
+      const remoteOrphanScan = {
+        status: 'complete' as const,
+        items: [
+          {
+            remoteId: 'beeb78c3',
+            name: '商品库存详情抽屉',
+            fileType: 'page' as const,
+            proposedName: '商品库存详情抽屉',
+            proposedPath: '/商品库存详情抽屉.page.json',
+            pathConflict: false,
+            hasLocalSnapshot: true,
+          },
+        ],
+        errors: [],
+        scannedAt: '2026-08-04T00:00:00.000Z',
+      };
+      const onScanRemoteOrphans = vi.fn(async () => remoteOrphanScan);
+      const onRecycleRemoteOrphans = vi.fn(async () => ({
+        succeededRemoteIds: ['beeb78c3'],
+        failures: [],
+      }));
+      const confirmDelete = vi.fn(() => true);
+      renderExplorer({
+        sharedFileTreeInspection,
+        onInspectSharedFileTree: vi.fn(async () => sharedFileTreeInspection),
+        onSyncSharedFileTree: vi.fn(async () => undefined),
+        remoteOrphanScan,
+        onScanRemoteOrphans,
+        onRestoreRemoteOrphans: vi.fn(async () => ({
+          succeededRemoteIds: [],
+          failures: [],
+        })),
+        onRecycleRemoteOrphans,
+        confirmDelete,
+      });
+
+      const syncButton = screen.getByRole('button', { name: '同步 Manifest' });
+      fireEvent.click(syncButton);
+      fireEvent.blur(syncButton);
+      fireEvent.click(screen.getByText('扫描'));
+      await vi.advanceTimersByTimeAsync(300);
+
+      expect(screen.getByText('孤儿草稿恢复')).toBeInTheDocument();
+      expect(onScanRemoteOrphans).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(screen.getByRole('checkbox'));
+      fireEvent.click(screen.getByText('移入回收站'));
+      await vi.runAllTimersAsync();
+
+      expect(confirmDelete).toHaveBeenCalledWith(
+        '将选中的 1 个孤儿草稿移入回收站？这些草稿仍可从回收站恢复。',
+      );
+      expect(onRecycleRemoteOrphans).toHaveBeenCalledWith(['beeb78c3']);
+      expect(screen.getByText('孤儿草稿恢复')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not show manifest sync action when unsupported', async () => {
     renderExplorer();
 

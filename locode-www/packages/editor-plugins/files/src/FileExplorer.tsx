@@ -963,6 +963,18 @@ function SharedFileTreeSyncDropdown({
     if (remoteIds.length === 0 || !callback || orphanActionLoading) {
       return;
     }
+    if (action === 'recycle') {
+      const confirmed = await confirmAction?.(
+        t(
+          'sync.confirmOrphanRecycle',
+          '将选中的 {{count}} 个孤儿草稿移入回收站？这些草稿仍可从回收站恢复。',
+          { count: remoteIds.length },
+        ),
+      );
+      if (confirmed === false) {
+        return;
+      }
+    }
     setOrphanActionLoading(true);
     try {
       const result = await callback(remoteIds);
@@ -3860,7 +3872,6 @@ export function FileExplorer({
                   disabled={syncingSharedFileTree}
                   badge={workspaceSyncBadge}
                   onFocus={(e) => openSyncDropdownFromButton(e.currentTarget)}
-                  onBlur={scheduleCloseSyncDropdown}
                   onMouseEnter={(e) => openSyncDropdownFromButton(e.currentTarget)}
                   onMouseLeave={scheduleCloseSyncDropdown}
                   onClick={(e) => {
