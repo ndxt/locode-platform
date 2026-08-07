@@ -30,6 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /** JobOrchestrationService 的 core 实现。 */
@@ -51,6 +52,9 @@ public class JobOrchestrationServiceImpl implements JobOrchestrationService {
 
     @Autowired
     private BusinessDateResolver businessDateResolver;
+
+    /** rerun 按 (optApiId, topUnit) 串行化，避免同一 JVM 内活动检查与创建之间的 TOCTOU。 */
+    private final Map<String, Object> rerunLocks = new ConcurrentHashMap<>();
 
     @Override
     public OptApiInfo requireRunnableApi(String optApiId, String topUnit, String applicationId) {
@@ -125,17 +129,21 @@ public class JobOrchestrationServiceImpl implements JobOrchestrationService {
             JobRun latest = jobRunManager.findLatestRun(id, expectedDate, api.getTopUnit(),
                 applicationId == null ? null : api.getApplicationId());
             if (latest == null && expectedDate != null) {
-                // 找到其它业务日期的最新实例时，返回 BLOCKED 明细而不是错误放行。
+                // 指定业务日期未命中时回退查任意日期，用于区分"从未运行"(NOT_FOUND)
+                // 与"该日期尚未就绪但其它日期已运行"(BLOCKED)，避免把未就绪误报为不存在。
                 latest = jobRunManager.findLatestRun(id, null, api.getTopUnit(),
                     applicationId == null ? null : api.getApplicationId());
             }
-            boolean dateMatches = latest != null && (expectedDate == null
-                || sameBusinessDay(latest.getBusinessDate(), expectedDate));
-            String state = latest == null ? null : latest.getJobState();
-            if (latest == null || !dateMatches) {
+            if (latest == null) {
+                // 上游从未运行过任何实例，才是真正的 NOT_FOUND。
                 hasNotFound = true;
                 allReady = false;
+                items.add(new DependencyItem(id, null, null, null));
+                continue;
             }
+            boolean dateMatches = expectedDate == null
+                || sameBusinessDay(latest.getBusinessDate(), expectedDate);
+            String state = latest.getJobState();
             boolean success = dateMatches && JobRunState.SUCCESS.name().equals(state);
             anyReady |= success;
             allReady &= success;
@@ -144,11 +152,13 @@ public class JobOrchestrationServiceImpl implements JobOrchestrationService {
                 hasFailure = true;
                 allReady = false;
             }
-            items.add(new DependencyItem(id, latest == null ? null : latest.getRunId(), state,
-                latest == null ? null : latest.getBusinessDate()));
+            // dateMatches == false（其它日期运行过、指定日期未就绪）：不记 NOT_FOUND，
+            // 仅 allReady=false 使整体落在 BLOCKED，让 wait 模式继续等待而非误报 NOT_FOUND。
+            items.add(new DependencyItem(id, latest.getRunId(), dateMatches ? state : null,
+                latest.getBusinessDate()));
         }
         String status;
-        if (failOnError && hasFailure) {
+        if (hasFailure) {
             status = "FAILED";
         } else if (requireAll ? allReady : anyReady) {
             status = "READY";
@@ -239,15 +249,23 @@ public class JobOrchestrationServiceImpl implements JobOrchestrationService {
         if (original.getJobState() == null || !JobRunState.valueOf(original.getJobState()).isTerminal()) {
             throw invalid("只有终态作业实例允许重跑: " + runId);
         }
-        if (jobRunManager.hasActive(original.getOptApiId(), original.getTopUnit(),
-            applicationId == null ? null : original.getApplicationId())) {
-            throw invalid("作业已有运行中/待执行实例: " + original.getOptApiId());
+        String applicationScope = applicationId == null ? null : original.getApplicationId();
+        // 同进程内按 (optApiId, topUnit) 串行化"活动检查 + 创建"，消除 TOCTOU 窗口。
+        // 跨进程（主 API 与 agent 同时 rerun 同一终态实例，且在 agent 抢占新 PENDING 之前）的极窄窗口
+        // 仍需目标作业幂等写入兜底；彻底消除需为 F_DDE_JOB_RUN 增加"活动实例唯一"约束（另立）。
+        Object lock = rerunLocks.computeIfAbsent(
+            original.getOptApiId() + "|" + original.getTopUnit(), k -> new Object());
+        synchronized (lock) {
+            if (jobRunManager.hasActive(original.getOptApiId(), original.getTopUnit(), applicationScope)) {
+                throw invalid("作业已有运行中/待执行实例: " + original.getOptApiId());
+            }
+            OptApiInfo api = requireRunnableApi(original.getOptApiId(), topUnit, applicationId);
+            Submission submission = createPending(api.getOptApiId(), api.getTopUnit(),
+                api.getApplicationId(), null,
+                new SubmitSpec(original.getBusinessDate(), JobTriggerType.MANUAL.name(), null,
+                    "rerun-" + UuidOpt.getUuidAsString22()), false);
+            return submission.run();
         }
-        OptApiInfo api = requireRunnableApi(original.getOptApiId(), topUnit, applicationId);
-        Submission submission = createPending(api.getOptApiId(), api.getTopUnit(), api.getApplicationId(), null,
-            new SubmitSpec(original.getBusinessDate(), JobTriggerType.MANUAL.name(), null,
-                "rerun-" + UuidOpt.getUuidAsString22()), false);
-        return submission.run();
     }
 
     private Submission createPending(String optApiId, String topUnit, String applicationId,

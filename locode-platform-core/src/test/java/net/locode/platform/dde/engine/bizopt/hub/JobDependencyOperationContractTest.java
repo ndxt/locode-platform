@@ -68,6 +68,20 @@ class JobDependencyOperationContractTest {
         verifyNoInteractions(service);
     }
 
+    @Test
+    void checkCanExposeFailedStatusWithoutFailingWhenConfigured() throws Exception {
+        JobOrchestrationService service = mock(JobOrchestrationService.class);
+        JobRunManager manager = mock(JobRunManager.class);
+        when(service.checkDependency(anyString(), anyString(), any()))
+            .thenReturn(new JobOrchestrationService.DependencyResult("FAILED", List.of()));
+        BizModel model = new BizModel();
+        ResponseData response = new JobDependencyOperation(service, manager)
+            .runOpt(model, node(JSONObject.of("upstreamJobIds", "A", "businessDate", "2026-08-07",
+                "failOnUpstreamError", false)), context());
+        assertEquals(ResponseData.RESULT_OK, response.getCode());
+        assertEquals("FAILED", ((JSONObject) model.getDataSet("job-dependency-node")).getString("status"));
+    }
+
     private static DataOptContext context() {
         DataOptContext context = new DataOptContext(Locale.CHINA);
         OptApiInfo api = new OptApiInfo();

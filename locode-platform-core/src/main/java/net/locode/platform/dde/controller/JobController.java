@@ -58,7 +58,7 @@ public class JobController extends BaseController {
             HttpServletRequest request) {
         JobOrchestrationService.QuerySpec spec = new JobOrchestrationService.QuerySpec(
             request.getParameter("runId"), request.getParameter("optApiId"),
-            parseDate(request.getParameter("businessDate")),
+                DatetimeOpt.castObjectToDate(request.getParameter("businessDate")),
             splitCsv(request.getParameter("jobState")), splitCsv(request.getParameter("triggerType")),
             Boolean.parseBoolean(request.getParameter("includeProgress")));
         JobOrchestrationService.QueryResult result = jobOrchestrationService.queryRuns(
@@ -79,7 +79,13 @@ public class JobController extends BaseController {
         }
         SecurityMetadata.assertAdminOrDeveloper(run.getTopUnit(), run.getApplicationId(),
             SessionDataUtils.assertGetSessionUserCode(request));
-        return run;
+        // 走服务层 queryRuns 精确路径：progress 按规则截断，统一 scope/裁剪逻辑，避免与列表查询旁路差异。
+        JobOrchestrationService.QueryResult result = jobOrchestrationService.queryRuns(
+            run.getTopUnit(), run.getApplicationId(),
+            new JobOrchestrationService.QuerySpec(runId, null, null, java.util.Collections.emptyList(),
+                java.util.Collections.emptyList(), true),
+            new PageDesc(1, 1));
+        return result.runs().isEmpty() ? null : result.runs().get(0);
     }
 
     @Operation(summary = "手动提交作业（立即运行）")
@@ -87,7 +93,7 @@ public class JobController extends BaseController {
     @WrapUpResponseBody
     public JobRun submit(@RequestBody JSONObject body, HttpServletRequest request) {
         String optApiId = body.getString("optApiId");
-        Date businessDate = parseDate(body.get("businessDate"));
+        Date businessDate = DatetimeOpt.castObjectToDate(body.get("businessDate"));
         OptApiInfo api = jobOrchestrationService.requireRunnableApi(optApiId, null, null);
         SecurityMetadata.assertAdminOrDeveloper(api.getTopUnit(), api.getApplicationId(),
             SessionDataUtils.assertGetSessionUserCode(request));
@@ -103,8 +109,8 @@ public class JobController extends BaseController {
     @WrapUpResponseBody
     public int backfill(@RequestBody JSONObject body, HttpServletRequest request) {
         String optApiId = body.getString("optApiId");
-        Date startDate = parseDate(body.get("startDate"));
-        Date endDate = parseDate(body.get("endDate"));
+        Date startDate = DatetimeOpt.castObjectToDate(body.get("startDate"));
+        Date endDate = DatetimeOpt.castObjectToDate(body.get("endDate"));
         OptApiInfo api = jobOrchestrationService.requireRunnableApi(optApiId, null, null);
         SecurityMetadata.assertAdminOrDeveloper(api.getTopUnit(), api.getApplicationId(),
             SessionDataUtils.assertGetSessionUserCode(request));
@@ -136,13 +142,6 @@ public class JobController extends BaseController {
         SecurityMetadata.assertAdminOrDeveloper(run.getTopUnit(), run.getApplicationId(),
             SessionDataUtils.assertGetSessionUserCode(request));
         jobOrchestrationService.cancel(runId, run.getTopUnit(), run.getApplicationId());
-    }
-
-    private static Date parseDate(Object value) {
-        if (value == null) {
-            return null;
-        }
-        return DatetimeOpt.castObjectToDate(value);
     }
 
     private static List<String> splitCsv(String value) {

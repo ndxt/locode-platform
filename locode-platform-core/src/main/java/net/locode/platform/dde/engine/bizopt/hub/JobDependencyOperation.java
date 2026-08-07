@@ -137,7 +137,7 @@ public class JobDependencyOperation implements BizOperation {
                     return ResponseData.makeErrorMessage(ResponseData.ERROR_PROCESS_FAILED,
                         "jobDependency wait 超时");
                 }
-                LockSupport.parkNanos(Math.min(pollInterval, remaining) * 1_000_000L);
+                parkWithCancellationChecks(dataOptContext, Math.min(pollInterval, remaining));
             }
         } catch (ObjectException e) {
             return ResponseData.makeErrorMessage(e.getExceptionCode(), safeMessage(e.getMessage()));
@@ -155,6 +155,17 @@ public class JobDependencyOperation implements BizOperation {
             deadline = Math.min(deadline, now + remaining);
         }
         return deadline;
+    }
+
+    /** 将一次轮询等待切成短片段，避免取消令牌在长 pollInterval 内无法被观察。 */
+    private static void parkWithCancellationChecks(DataOptContext context, long millis) {
+        long remaining = Math.max(0L, millis);
+        while (remaining > 0L) {
+            context.checkExecutionAllowed();
+            long slice = Math.min(50L, remaining);
+            LockSupport.parkNanos(slice * 1_000_000L);
+            remaining -= slice;
+        }
     }
 
     private static JSONObject toOutput(JobOrchestrationService.DependencyResult result) {

@@ -124,6 +124,26 @@ class JobOrchestrationServiceTest {
     }
 
     @Test
+    void dependencyReportsBlockedWhenUpstreamRanOnAnotherDate() {
+        OptApiInfo a = api("A", "tenant-a", "app-a");
+        when(optApiInfoDao.getObjectById("A")).thenReturn(a);
+        Date day = new Date(10_000L);
+        // 指定业务日期当天没有实例（返回 null）……
+        when(jobRunManager.findLatestRun(eq("A"), eq(day), eq("tenant-a"), eq("app-a"))).thenReturn(null);
+        // ……但其它日期已经运行过：此时应判 BLOCKED（继续等待），而不是 NOT_FOUND。
+        JobRun otherDay = run("run-other", "A", "tenant-a", "app-a", JobRunState.SUCCESS.name());
+        otherDay.setBusinessDate(new Date(20_000L));
+        when(jobRunManager.findLatestRun(eq("A"), isNull(), eq("tenant-a"), eq("app-a"))).thenReturn(otherDay);
+
+        JobOrchestrationService.DependencyResult result = service.checkDependency("tenant-a", "app-a",
+            new JobOrchestrationService.DependencySpec(List.of("A"), day, true, true));
+
+        assertEquals("BLOCKED", result.status());
+        assertEquals(1, result.upstreams().size());
+        assertEquals("run-other", result.upstreams().get(0).latestRunId());
+    }
+
+    @Test
     void cancelTerminalIsIdempotentAndRerunCreatesNewRun() {
         JobRun original = run("run-1", "api-a", "tenant-a", "app-a", JobRunState.SUCCESS.name());
         when(jobRunManager.getJobRun("run-1")).thenReturn(original);
@@ -140,6 +160,18 @@ class JobOrchestrationServiceTest {
 
         assertEquals("run-2", service.rerun("run-1", "tenant-a", "app-a").getRunId());
         verify(jobRunManager).hasActive("api-a", "tenant-a", "app-a");
+    }
+
+    @Test
+    void rerunRejectsWhenAnotherActiveRunExists() {
+        JobRun original = run("run-1", "api-a", "tenant-a", "app-a", JobRunState.FAILED.name());
+        when(jobRunManager.getJobRun("run-1")).thenReturn(original);
+        when(jobRunManager.hasActive("api-a", "tenant-a", "app-a")).thenReturn(true);
+
+        assertThrows(RuntimeException.class, () -> service.rerun("run-1", "tenant-a", "app-a"));
+        verify(jobRunManager, never()).createJobRun(any(), any(), any(), any(), any(), any(), any(),
+            anyInt(), any(), any(), any());
+        verify(optApiInfoDao, never()).getObjectById(anyString());
     }
 
     private static OptApiInfo api(String id, String topUnit, String applicationId) {
