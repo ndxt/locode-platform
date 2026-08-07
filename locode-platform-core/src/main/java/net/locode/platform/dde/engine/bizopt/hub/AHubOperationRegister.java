@@ -32,11 +32,17 @@ public class AHubOperationRegister {
     @Autowired
     @Qualifier("jobContextOperation")
     protected JobContextOperation jobContextOperation;
+
+    @Autowired
+    @Qualifier("jobSubmitOperation")
+    protected JobSubmitOperation jobSubmitOperation;
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("recordMatch", recordMatchOperation);
         bizOptFlow.registerOperation("sqlAnalyze", sqlAnalyzeOperation);
         bizOptFlow.registerOperation("schemaInspect", schemaInspectOperation);
         bizOptFlow.registerOperation("jobContext", jobContextOperation);
+        bizOptFlow.registerOperation("jobSubmit", jobSubmitOperation);
     }
 }
