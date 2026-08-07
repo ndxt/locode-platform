@@ -13,6 +13,8 @@ Source: `packages/schema/contracts/gateway`
 - `data`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量名
 - `parentExpress`: string - 数据记录中 从父记录中获取的值的 表达式，和下面的值相等表示父子关系成立
 - `childExpress`: string - 数据记录中 从子记录中获取的值的 表达式，和上面的值相等表示子父关系成立
+- `maxDepth`: number; default=-1 - 最大树深度，-1 表示不额外限制
+- `maxNodes`: number; default=-1 - 最大节点数，-1 时遵循执行上下文 maxOutputRows 限制
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
@@ -30,3 +32,10 @@ Source: `packages/schema/contracts/gateway`
 ### Outputs
 
 - `output`: 输出; array
+
+## Tree Limits
+
+- 与 `to-tree` 一致：`maxDepth` / `maxNodes` 默认 -1（不额外限制），`maxNodes` 为 -1 时从执行
+  上下文 `maxOutputRows` 推导。
+- 输出为深度优先遍历的扁平列表，行数直接受 `maxOutputRows` 和 `checkInputRows` 约束。
+- 后端 `TreeRelationUtil` 做三色标记环检测，形成环时直接失败。
