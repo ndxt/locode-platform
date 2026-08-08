@@ -1,0 +1,14 @@
+{
+  "description": "场景2：多上游 barrier。作业 C 的 extProps.job.upstreamDeps=[A,B]——机制A 下，只有 A 与 B 在同一 businessDate 都 SUCCESS，agent 的 triggerDownstream 才自动 submit C（用 hasSuccessRun 逐个上游判定，A 先成功不会误推 C）。本 flow 是 C 的流程，开头放 jobDependency(mode=check, requireAll=true) 做运行时复核（非必需：自动推已保证 barrier 满足；这里仅示范流程内传感器二次确认）。requireAll=true 表示 A、B 必须全部 SUCCESS 才 READY。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"checkUpstreams","type":"jobDependency","name":"复核多上游A+B就绪","exceptionAsError":true,"logLevel":"info","callParams":{"upstreamJobIds":"{{upstreamOptApiIdA}},{{upstreamOptApiIdB}}","mode":"check","businessDate":"{{businessDate}}","requireAll":true,"failOnUpstreamError":true}},
+    {"id":"businessStep","type":"sqlQuery","name":"C的业务步骤(占位)","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{targetDatabaseId}}","querySql":"select 1","isPaging":false}},
+    {"id":"results","type":"results","name":"返回状态","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"checkUpstreams","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"checkUpstreams","targetNodeId":"businessStep","stepOrder":"1","edgeType":"T"},
+    {"id":"e3","sourceNodeId":"businessStep","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}
