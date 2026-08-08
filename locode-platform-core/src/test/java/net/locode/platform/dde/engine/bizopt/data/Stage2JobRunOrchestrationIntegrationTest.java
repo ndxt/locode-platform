@@ -17,10 +17,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -213,6 +220,68 @@ class Stage2JobRunOrchestrationIntegrationTest extends DdeMysqlIntegrationTestBa
         assertEquals("run-x", own.runs().get(0).getRunId());
     }
 
+    @Test
+    void concurrentRerunAcrossServiceInstancesCreatesOnlyOneActiveRun() throws Exception {
+        Date day = java.sql.Date.valueOf("2026-08-07");
+        manager.createJobRun("run-rerun-source", "api-rerun", "tenant-a", "app-a", day,
+            "MANUAL", null, 0, null, "dedupe-rerun-source", null);
+        manager.markRunning("run-rerun-source");
+        manager.markSuccess("run-rerun-source");
+        when(optApiInfoDao.getObjectById("api-rerun"))
+            .thenReturn(api("api-rerun", "tenant-a", "app-a"));
+
+        JobOrchestrationServiceImpl secondService = new JobOrchestrationServiceImpl();
+        ReflectionTestUtils.setField(secondService, "jobRunManager", manager);
+        ReflectionTestUtils.setField(secondService, "optApiInfoDao", optApiInfoDao);
+        ReflectionTestUtils.setField(secondService, "businessDateResolver", businessDateResolver);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<JobRun> first = pool.submit(() -> service.rerun(
+                "run-rerun-source", "tenant-a", "app-a"));
+            Future<JobRun> second = pool.submit(() -> secondService.rerun(
+                "run-rerun-source", "tenant-a", "app-a"));
+            int successful = 0;
+            int rejected = 0;
+            for (Future<JobRun> future : List.of(first, second)) {
+                try {
+                    assertEquals(JobRunState.PENDING.name(), future.get().getJobState());
+                    successful++;
+                } catch (ExecutionException exception) {
+                    rejected++;
+                }
+            }
+            assertEquals(1, successful, "跨 JVM 等价的并发 rerun 只能创建一个活动实例");
+            assertEquals(1, rejected, "第二个并发 rerun 必须看到活动实例并拒绝");
+            assertTrue(manager.hasActive("api-rerun", "tenant-a", "app-a"));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void query100kJobRunsKeepsPageBoundedAndUsesBoundParameters() throws Exception {
+        Date day = java.sql.Date.valueOf("2026-08-07");
+        insertPerformanceRows(100_000, day);
+        JobOrchestrationService.QuerySpec spec = new JobOrchestrationService.QuerySpec(
+            null, "api-perf", day, List.of("SUCCESS"), List.of("MANUAL"), false);
+
+        long started = System.nanoTime();
+        JobOrchestrationService.QueryResult first = service.queryRuns(
+            "tenant-perf", "app-perf", spec, new PageDesc(1, 9999));
+        JobOrchestrationService.QueryResult last = service.queryRuns(
+            "tenant-perf", "app-perf", spec, new PageDesc(500, 200));
+        long elapsedMillis = (System.nanoTime() - started) / 1_000_000L;
+
+        assertEquals(100_000, first.count());
+        assertEquals(200, first.runs().size());
+        assertEquals(200, last.runs().size());
+        assertTrue(first.hasMore());
+        assertFalse(last.hasMore());
+        assertTrue(elapsedMillis < 30_000L, "100K JobRun 分页查询过慢: " + elapsedMillis + "ms");
+        explainPerformanceQuery();
+    }
+
     private static OptApiInfo api(String id, String topUnit, String applicationId) {
         OptApiInfo api = new OptApiInfo();
         api.setOptApiId(id);
@@ -222,6 +291,58 @@ class Stage2JobRunOrchestrationIntegrationTest extends DdeMysqlIntegrationTestBa
         api.setOptStatus("N");
         api.setDeleted(false);
         return api;
+    }
+
+    private void insertPerformanceRows(int count, Date businessDate) throws Exception {
+        String sql = "insert into F_DDE_JOB_RUN (RUN_ID, OPT_API_ID, DEDUPE_KEY, TOP_UNIT, "
+            + "APPLICATION_ID, BUSINESS_DATE, JOB_STATE, TRIGGER_TYPE, RETRY_ATTEMPT, "
+            + "PROGRESS_VERSION, CREATE_TIME, LAST_UPDATE_TIME) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        try (Connection connection = net.locode.platform.resource.transaction.AbstractDBConnectPools
+                 .getDbcpConnect(dataService());
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (int i = 0; i < count; i++) {
+                statement.setString(1, "perf-run-" + i);
+                statement.setString(2, "api-perf");
+                statement.setString(3, "perf-dedupe-" + i);
+                statement.setString(4, "tenant-perf");
+                statement.setString(5, "app-perf");
+                statement.setDate(6, new java.sql.Date(businessDate.getTime()));
+                statement.setString(7, JobRunState.SUCCESS.name());
+                statement.setString(8, "MANUAL");
+                statement.setInt(9, 0);
+                statement.setLong(10, 0L);
+                statement.setTimestamp(11, new java.sql.Timestamp(System.currentTimeMillis()));
+                statement.setTimestamp(12, new java.sql.Timestamp(System.currentTimeMillis()));
+                statement.addBatch();
+                if ((i + 1) % 1000 == 0) {
+                    statement.executeBatch();
+                }
+            }
+            statement.executeBatch();
+            connection.commit();
+        }
+    }
+
+    private void explainPerformanceQuery() throws Exception {
+        String sql = "explain select RUN_ID from F_DDE_JOB_RUN where TOP_UNIT = ? "
+            + "and OPT_API_ID = ? and JOB_STATE = ? and BUSINESS_DATE = ? "
+            + "order by CREATE_TIME limit 200";
+        try (Connection connection = net.locode.platform.resource.transaction.AbstractDBConnectPools
+                 .getDbcpConnect(dataService());
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, "tenant-perf");
+            statement.setString(2, "api-perf");
+            statement.setString(3, JobRunState.SUCCESS.name());
+            statement.setDate(4, java.sql.Date.valueOf("2026-08-07"));
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (resultSet.next()) {
+                    System.out.println("[Stage2 JobRun EXPLAIN] key=" + resultSet.getString("key")
+                        + ", rows=" + resultSet.getString("rows")
+                        + ", extra=" + resultSet.getString("Extra"));
+                }
+            }
+            connection.commit();
+        }
     }
 
     private void executeScript(String path) throws Exception {

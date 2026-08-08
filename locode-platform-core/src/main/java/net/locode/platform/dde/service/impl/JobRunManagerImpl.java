@@ -13,6 +13,9 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -321,6 +324,101 @@ public class JobRunManagerImpl implements JobRunManager {
         }
         Object obj = DatabaseOptUtils.getScalarObjectQuery(jobRunDao, sql.toString(), params.toArray());
         return obj instanceof Number n && n.intValue() > 0;
+    }
+
+    @Override
+    public JobRun createRerunIfNoActive(String optApiId, String topUnit, String applicationId,
+                                        Date businessDate, String sourceRunId, String runId,
+                                        String dedupeKey) {
+        if (StringUtils.isBlank(sourceRunId) || StringUtils.isBlank(runId)
+            || StringUtils.isBlank(dedupeKey)) {
+            throw new IllegalArgumentException("rerun 锁定参数不能为空");
+        }
+        if (jobRunDao.getDataSource() == null) {
+            throw new IllegalStateException("JobRunDao 未配置数据源");
+        }
+        String lockSql = "select JOB_STATE from F_DDE_JOB_RUN where RUN_ID = ? for update";
+        String activeSql = "select count(*) from F_DDE_JOB_RUN where OPT_API_ID = ? "
+            + "and TOP_UNIT = ? and APPLICATION_ID <=> ? and JOB_STATE in (?, ?)";
+        String insertSql = "insert into F_DDE_JOB_RUN (RUN_ID, OPT_API_ID, DEDUPE_KEY, TOP_UNIT, "
+            + "APPLICATION_ID, BUSINESS_DATE, JOB_STATE, TRIGGER_TYPE, PARENT_RUN_ID, "
+            + "RETRY_ATTEMPT, NEXT_RETRY_TIME, PROGRESS_JSON, PROGRESS_VERSION, CREATE_TIME, "
+            + "LAST_UPDATE_TIME) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        Date now = DatetimeOpt.currentUtilDate();
+        try (Connection connection = jobRunDao.getDataSource().getConnection()) {
+            boolean previousAutoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try {
+                String sourceState;
+                try (PreparedStatement statement = connection.prepareStatement(lockSql)) {
+                    statement.setString(1, sourceRunId);
+                    try (ResultSet resultSet = statement.executeQuery()) {
+                        if (!resultSet.next()) {
+                            throw new IllegalArgumentException("源作业实例不存在: " + sourceRunId);
+                        }
+                        sourceState = resultSet.getString(1);
+                    }
+                }
+                if (!JobRunState.SUCCESS.name().equals(sourceState)
+                    && !JobRunState.FAILED.name().equals(sourceState)
+                    && !JobRunState.CANCELLED.name().equals(sourceState)) {
+                    connection.rollback();
+                    return null;
+                }
+
+                try (PreparedStatement statement = connection.prepareStatement(activeSql)) {
+                    statement.setString(1, optApiId);
+                    statement.setString(2, topUnit);
+                    statement.setString(3, applicationId);
+                    statement.setString(4, JobRunState.PENDING.name());
+                    statement.setString(5, JobRunState.RUNNING.name());
+                    try (ResultSet resultSet = statement.executeQuery()) {
+                        resultSet.next();
+                        if (resultSet.getLong(1) > 0) {
+                            connection.rollback();
+                            return null;
+                        }
+                    }
+                }
+
+                try (PreparedStatement statement = connection.prepareStatement(insertSql)) {
+                    statement.setString(1, runId);
+                    statement.setString(2, optApiId);
+                    statement.setString(3, dedupeKey);
+                    statement.setString(4, topUnit);
+                    statement.setString(5, applicationId);
+                    statement.setDate(6, businessDate == null ? null : new java.sql.Date(businessDate.getTime()));
+                    statement.setString(7, JobRunState.PENDING.name());
+                    statement.setString(8, "MANUAL");
+                    statement.setString(9, null);
+                    statement.setInt(10, 0);
+                    statement.setTimestamp(11, null);
+                    statement.setString(12, null);
+                    statement.setLong(13, 0L);
+                    statement.setTimestamp(14, new java.sql.Timestamp(now.getTime()));
+                    statement.setTimestamp(15, new java.sql.Timestamp(now.getTime()));
+                    statement.executeUpdate();
+                }
+                connection.commit();
+            } catch (Exception exception) {
+                try {
+                    connection.rollback();
+                } catch (Exception rollbackException) {
+                    exception.addSuppressed(rollbackException);
+                }
+                if (exception instanceof RuntimeException runtimeException) {
+                    throw runtimeException;
+                }
+                throw new IllegalStateException("rerun 原子创建失败", exception);
+            } finally {
+                connection.setAutoCommit(previousAutoCommit);
+            }
+        } catch (RuntimeException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new IllegalStateException("rerun 原子创建失败", exception);
+        }
+        return getJobRun(runId);
     }
 
     @Override

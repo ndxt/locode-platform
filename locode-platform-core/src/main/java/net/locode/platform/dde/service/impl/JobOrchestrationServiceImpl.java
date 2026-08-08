@@ -238,22 +238,20 @@ public class JobOrchestrationServiceImpl implements JobOrchestrationService {
         if (original.getJobState() == null || !JobRunState.valueOf(original.getJobState()).isTerminal()) {
             throw invalid("只有终态作业实例允许重跑: " + runId);
         }
-        String applicationScope = applicationId == null ? null : original.getApplicationId();
-        // 同进程内按 (optApiId, topUnit) 串行化"活动检查 + 创建"，消除 TOCTOU 窗口。
-        // 跨进程（主 API 与 agent 同时 rerun 同一终态实例，且在 agent 抢占新 PENDING 之前）的极窄窗口
-        // 仍需目标作业幂等写入兜底；彻底消除需为 F_DDE_JOB_RUN 增加"活动实例唯一"约束（另立）。
+        // 数据库方法会在同一事务中锁定源终态行，再检查活动实例并插入 PENDING；
+        // 进程内锁只减少本 JVM 的竞争，不承担跨 JVM 正确性。
         Object lock = rerunLocks.computeIfAbsent(
             original.getOptApiId() + "|" + original.getTopUnit(), k -> new Object());
         synchronized (lock) {
-            if (jobRunManager.hasActive(original.getOptApiId(), original.getTopUnit(), applicationScope)) {
+            OptApiInfo api = requireRunnableApi(original.getOptApiId(), topUnit, applicationId);
+            JobRun rerun = jobRunManager.createRerunIfNoActive(
+                api.getOptApiId(), api.getTopUnit(), api.getApplicationId(), original.getBusinessDate(),
+                original.getRunId(), UuidOpt.getUuidAsString22(),
+                "rerun|" + original.getRunId() + "|" + UuidOpt.getUuidAsString22());
+            if (rerun == null) {
                 throw invalid("作业已有运行中/待执行实例: " + original.getOptApiId());
             }
-            OptApiInfo api = requireRunnableApi(original.getOptApiId(), topUnit, applicationId);
-            Submission submission = createPending(api.getOptApiId(), api.getTopUnit(),
-                api.getApplicationId(), null,
-                new SubmitSpec(original.getBusinessDate(), JobTriggerType.MANUAL.name(), null,
-                    "rerun-" + UuidOpt.getUuidAsString22()), false);
-            return submission.run();
+            return rerun;
         }
     }
 

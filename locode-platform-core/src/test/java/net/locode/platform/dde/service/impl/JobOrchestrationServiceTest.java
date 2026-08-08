@@ -152,25 +152,26 @@ class JobOrchestrationServiceTest {
 
         OptApiInfo api = api("api-a", "tenant-a", "app-a");
         when(optApiInfoDao.getObjectById("api-a")).thenReturn(api);
-        when(jobRunManager.hasActive("api-a", "tenant-a", "app-a")).thenReturn(false);
         JobRun rerun = run("run-2", "api-a", "tenant-a", "app-a", JobRunState.PENDING.name());
-        when(jobRunManager.createJobRun(anyString(), eq("api-a"), eq("tenant-a"), eq("app-a"),
-            any(Date.class), eq("MANUAL"), isNull(), eq(0), isNull(), anyString(), isNull())).thenReturn(rerun);
+        when(jobRunManager.createRerunIfNoActive(eq("api-a"), eq("tenant-a"), eq("app-a"),
+            any(Date.class), eq("run-1"), anyString(), anyString())).thenReturn(rerun);
 
         assertEquals("run-2", service.rerun("run-1", "tenant-a", "app-a").getRunId());
-        verify(jobRunManager).hasActive("api-a", "tenant-a", "app-a");
+        verify(jobRunManager).createRerunIfNoActive(eq("api-a"), eq("tenant-a"), eq("app-a"),
+            any(Date.class), eq("run-1"), anyString(), anyString());
     }
 
     @Test
     void rerunRejectsWhenAnotherActiveRunExists() {
         JobRun original = run("run-1", "api-a", "tenant-a", "app-a", JobRunState.FAILED.name());
         when(jobRunManager.getJobRun("run-1")).thenReturn(original);
-        when(jobRunManager.hasActive("api-a", "tenant-a", "app-a")).thenReturn(true);
+        when(optApiInfoDao.getObjectById("api-a")).thenReturn(api("api-a", "tenant-a", "app-a"));
+        when(jobRunManager.createRerunIfNoActive(eq("api-a"), eq("tenant-a"), eq("app-a"),
+            any(Date.class), eq("run-1"), anyString(), anyString())).thenReturn(null);
 
         assertThrows(RuntimeException.class, () -> service.rerun("run-1", "tenant-a", "app-a"));
-        verify(jobRunManager, never()).createJobRun(any(), any(), any(), any(), any(), any(), any(),
-            anyInt(), any(), any(), any());
-        verify(optApiInfoDao, never()).getObjectById(anyString());
+        verify(jobRunManager).createRerunIfNoActive(eq("api-a"), eq("tenant-a"), eq("app-a"),
+            any(Date.class), eq("run-1"), anyString(), anyString());
     }
 
     private static OptApiInfo api(String id, String topUnit, String applicationId) {

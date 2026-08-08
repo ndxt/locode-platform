@@ -47,15 +47,28 @@ public abstract class DdeMysqlIntegrationTestBase {
      * 这是 MySQL 标准的 batch 优化，测得的才是真正的"JDBC batch 吞吐"。未启用时 100K 逐条 batch
      * 约 135s/741 items/s（配置瓶颈，非算子缺陷）——该发现记入验收报告。
      */
-    protected static final String MYSQL_URL =
-        "jdbc:mysql://192.168.137.63:30308/test?characterEncoding=UTF-8&useSSL=false"
-            + "&useUnicode=true&serverTimezone=UTC&rewriteBatchedStatements=true";
-    protected static final String MYSQL_USER = "root";
-    protected static final String MYSQL_PASSWORD = "iIl1o0O";
+    protected static final String MYSQL_URL = requiredMysqlSetting(
+        "dde.test.mysql.url", "DDE_TEST_MYSQL_URL");
+    protected static final String MYSQL_USER = requiredMysqlSetting(
+        "dde.test.mysql.user", "DDE_TEST_MYSQL_USER");
+    protected static final String MYSQL_PASSWORD = requiredMysqlSetting(
+        "dde.test.mysql.password", "DDE_TEST_MYSQL_PASSWORD");
     protected static final String DEFAULT_SERVICE_ID = "dde-acc-mysql";
 
     private DataService dataService;
     private MessageSource messageSource;
+
+    private static String requiredMysqlSetting(String propertyName, String environmentName) {
+        String value = System.getProperty(propertyName);
+        if (value == null || value.isBlank()) {
+            value = System.getenv(environmentName);
+        }
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException("缺少真实 MySQL 测试配置：请设置系统属性 "
+                + propertyName + " 或环境变量 " + environmentName);
+        }
+        return value;
+    }
 
     @BeforeEach
     void setUpBaseEnvironment() {

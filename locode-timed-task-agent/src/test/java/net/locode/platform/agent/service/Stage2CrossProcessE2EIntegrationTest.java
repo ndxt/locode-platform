@@ -24,12 +24,14 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.sql.Connection;
 import java.sql.Statement;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -47,10 +49,12 @@ import static org.mockito.Mockito.*;
  */
 class Stage2CrossProcessE2EIntegrationTest {
 
-    private static final String MYSQL_URL =
-        "jdbc:mysql://192.168.137.63:30308/test?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=UTC";
-    private static final String MYSQL_USER = "root";
-    private static final String MYSQL_PWD = "iIl1o0O";
+    private static final String MYSQL_URL = requiredMysqlSetting(
+        "dde.test.mysql.url", "DDE_TEST_MYSQL_URL");
+    private static final String MYSQL_USER = requiredMysqlSetting(
+        "dde.test.mysql.user", "DDE_TEST_MYSQL_USER");
+    private static final String MYSQL_PWD = requiredMysqlSetting(
+        "dde.test.mysql.password", "DDE_TEST_MYSQL_PASSWORD");
 
     private DataService dataService;
     private JobRunManager manager;
@@ -58,6 +62,18 @@ class Stage2CrossProcessE2EIntegrationTest {
     private JobRunPoller poller;
     private StubRunOptApi stubApi;
     private OptApiInfoDao optApiInfoDao;
+
+    private static String requiredMysqlSetting(String propertyName, String environmentName) {
+        String value = System.getProperty(propertyName);
+        if (value == null || value.isBlank()) {
+            value = System.getenv(environmentName);
+        }
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException("缺少真实 MySQL 测试配置：请设置系统属性 "
+                + propertyName + " 或环境变量 " + environmentName);
+        }
+        return value;
+    }
 
     @BeforeEach
     void setUp() throws Exception {
@@ -115,6 +131,26 @@ class Stage2CrossProcessE2EIntegrationTest {
     }
 
     @Test
+    void realJobSubmitInSeparateControlJvmIsConsumedByAgent() throws Exception {
+        when(optApiInfoDao.getObjectById("api-b")).thenReturn(job("api-b", "tenant-a", "app-a", 0));
+        stubApi.mode = StubRunOptApi.SUCCESS;
+
+        ProcessResult control = runControlProcess("stage2-process-request");
+        assertEquals(0, control.exitCode(), "控制面 JVM 输出：" + control.output());
+        String[] fields = control.output().trim().split("\\R");
+        assertTrue(fields.length > 0, "控制面 JVM 必须输出 runId|jobState");
+        String[] runFields = fields[fields.length - 1].split("\\|");
+        assertEquals(2, runFields.length, "控制面输出格式错误：" + control.output());
+        String runId = runFields[0];
+        assertEquals(JobRunState.PENDING.name(), runFields[1]);
+        assertEquals(JobRunState.PENDING.name(), manager.getJobRun(runId).getJobState());
+
+        poller.pollAndExecute();
+        awaitState(runId, JobRunState.SUCCESS.name(), 5000);
+        assertTrue(stubApi.invokedRunIds.contains(runId), "agent JVM 必须执行控制面提交的 runId");
+    }
+
+    @Test
     void failedRunSchedulesRetryPending() throws Exception {
         when(optApiInfoDao.getObjectById("api-a")).thenReturn(job("api-a", "tenant-a", "app-a", 2));
         stubApi.mode = StubRunOptApi.FAIL;
@@ -128,6 +164,24 @@ class Stage2CrossProcessE2EIntegrationTest {
         assertEquals(1, retry.getRetryAttempt(), "首次失败应入队第 1 次重试");
         assertEquals(JobTriggerType.RETRY.name(), retry.getTriggerType());
         assertEquals("run-1", retry.getParentRunId(), "重试实例应关联失败实例");
+    }
+
+    @Test
+    void staleRunningIsRecoveredAndRetryKeepsProgress() throws Exception {
+        when(optApiInfoDao.getObjectById("api-stale")).thenReturn(job("api-stale", "tenant-a", "app-a", 1));
+        JSONObject progress = JSONObject.of("variables", JSONObject.of("checkpoint", "v1"));
+        manager.createJobRun("run-stale", "api-stale", "tenant-a", "app-a", day(),
+            "MANUAL", null, 0, null, "dedupe-stale", progress);
+        manager.markRunning("run-stale");
+        ReflectionTestUtils.setField(executor, "agentConfig", staleConfig());
+        setBeginTime("run-stale", new Date(System.currentTimeMillis() - 10_000L));
+
+        executor.scanStaleRunning();
+
+        assertEquals(JobRunState.FAILED.name(), manager.getJobRun("run-stale").getJobState());
+        JobRun retry = awaitRetryOf("run-stale", 5000);
+        assertEquals(JobRunState.PENDING.name(), retry.getJobState());
+        assertEquals(progress.toJSONString(), retry.getProgressJson(), "stale 重试必须复制 checkpoint");
     }
 
     @Test
@@ -217,6 +271,41 @@ class Stage2CrossProcessE2EIntegrationTest {
             Thread.sleep(30);
         }
         return cond.ok();
+    }
+
+    private ProcessResult runControlProcess(String requestKey) throws Exception {
+        String javaCommand = java.nio.file.Path.of(System.getProperty("java.home"), "bin", "java")
+            .toString();
+        Process process = new ProcessBuilder(javaCommand, "-cp", System.getProperty("java.class.path"),
+            Stage2JobSubmitControlProcess.class.getName(), requestKey)
+            .redirectErrorStream(true)
+            .start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertTrue(process.waitFor(15, TimeUnit.SECONDS), "控制面 JVM 超时：" + output);
+        return new ProcessResult(process.exitValue(), output);
+    }
+
+    private AgentConfig staleConfig() {
+        AgentConfig config = new AgentConfig();
+        config.setJobStaleSeconds(1);
+        config.setJobCorePoolSize(1);
+        config.setJobMaxPoolSize(1);
+        config.setJobQueueCapacity(16);
+        return config;
+    }
+
+    private void setBeginTime(String runId, Date beginTime) throws Exception {
+        try (Connection connection = AbstractDBConnectPools.getDbcpConnect(dataService);
+             java.sql.PreparedStatement statement = connection.prepareStatement(
+                 "update F_DDE_JOB_RUN set BEGIN_TIME = ? where RUN_ID = ?")) {
+            statement.setTimestamp(1, new java.sql.Timestamp(beginTime.getTime()));
+            statement.setString(2, runId);
+            statement.executeUpdate();
+            connection.commit();
+        }
+    }
+
+    private record ProcessResult(int exitCode, String output) {
     }
 
     private static OptApiInfo job(String id, String tenant, String app, int retryCount) {

@@ -98,6 +98,14 @@ public interface JobRunManager {
     /** 按租户/应用隔离判断是否存在活动实例。 */
     boolean hasActive(String optApiId, String topUnit, String applicationId);
 
+    /**
+     * 在同一数据库事务中锁定源终态实例，检查活动实例并创建 rerun PENDING。
+     * 返回 null 表示已有活动实例；用于跨 JVM 消除 rerun 的 TOCTOU 窗口。
+     */
+    JobRun createRerunIfNoActive(String optApiId, String topUnit, String applicationId,
+                                 Date businessDate, String sourceRunId, String runId,
+                                 String dedupeKey);
+
     /** 读取指定作业在租户/应用下的最新运行实例；businessDate 为 null 时不限日期。 */
     JobRun findLatestRun(String optApiId, Date businessDate, String topUnit, String applicationId);
 
