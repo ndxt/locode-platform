@@ -1,0 +1,14 @@
+{
+  "description": "场景6：监控与人工介入。在 DDE 流程内串起 jobRunQuery（按作业/状态查链路）+ jobRunControl(cancel) 停掉卡住的实例。日常运维也可直接走 REST：GET /dde/job/runs（查询）、POST /dde/job/runs/{runId}/cancel（取消）、POST /dde/job/runs/{runId}/rerun（重跑）；本 flow 示范在流程内编排『查到卡住实例 → 取消』。cancel 的 runId 取自 query 结果（实际编排需选定具体实例，示意用占位 stuckRunId）。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"query","type":"jobRunQuery","name":"查询卡住的RUNNING实例","exceptionAsError":true,"logLevel":"info","callParams":{"optApiId":"{{targetOptApiId}}","jobState":"RUNNING","pageNo":1,"pageSize":50}},
+    {"id":"cancel","type":"jobRunControl","name":"取消卡住实例","exceptionAsError":false,"logLevel":"info","callParams":{"action":"cancel","runId":"{{stuckRunId}}"}},
+    {"id":"results","type":"results","name":"返回状态","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"query","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"query","targetNodeId":"cancel","stepOrder":"1","edgeType":"T"},
+    {"id":"e3","sourceNodeId":"cancel","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}

@@ -60,14 +60,14 @@
     "promptDescriptors": "document/ai-prompt/template/optNodeList.json"
   },
   "counts": {
-    "backendConcrete": 86,
+    "backendConcrete": 90,
     "controlTypes": 7,
-    "backendRuntime": 93,
-    "gatewayContractFiles": 94,
-    "gatewayContractRecords": 94,
-    "gatewayUniqueTypes": 93,
-    "fixtures": 93,
-    "promptDescriptors": 93
+    "backendRuntime": 97,
+    "gatewayContractFiles": 98,
+    "gatewayContractRecords": 98,
+    "gatewayUniqueTypes": 97,
+    "fixtures": 97,
+    "promptDescriptors": 97
   },
   "drift": {
     "backendMissingPrompt": [],
@@ -1067,6 +1067,98 @@
       "fixture": {
         "type": "jobContext",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/jobContext.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "jobDependency",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "hub",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/hub/AHubOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "jobDependencyContract",
+          "type": "jobDependency",
+          "nodeType": "job-dependency",
+          "componentType": "Gateway.JobDependency",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/job-dependency.ts"
+        }
+      ],
+      "fixture": {
+        "type": "jobDependency",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/jobDependency.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "jobRunControl",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "hub",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/hub/AHubOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "jobRunControlContract",
+          "type": "jobRunControl",
+          "nodeType": "job-run-control",
+          "componentType": "Gateway.JobRunControl",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/job-run-control.ts"
+        }
+      ],
+      "fixture": {
+        "type": "jobRunControl",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/jobRunControl.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "jobRunQuery",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "hub",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/hub/AHubOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "jobRunQueryContract",
+          "type": "jobRunQuery",
+          "nodeType": "job-run-query",
+          "componentType": "Gateway.JobRunQuery",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/job-run-query.ts"
+        }
+      ],
+      "fixture": {
+        "type": "jobRunQuery",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/jobRunQuery.json"
+      },
+      "prompt": { "present": true, "returnData": true }
+    },
+    {
+      "type": "jobSubmit",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "hub",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/hub/AHubOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "jobSubmitContract",
+          "type": "jobSubmit",
+          "nodeType": "job-submit",
+          "componentType": "Gateway.JobSubmit",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/job-submit.ts"
+        }
+      ],
+      "fixture": {
+        "type": "jobSubmit",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/jobSubmit.json"
       },
       "prompt": { "present": true, "returnData": true }
     },

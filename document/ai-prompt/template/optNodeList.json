@@ -370,5 +370,21 @@
   "jobContext": {
     "returnData": true,
     "describe": "作业运行上下文读写：action=get|set，key=businessDate|runId|watermark|progress|variables.<name>，value=set时的值（表达式）；仅在作业运行中可用（callApiForJob 注入 __job_run_id）；watermark/progress/variables 读写 JobRun.progress_json，set 持久化供断点续跑/下游读"
+  },
+  "jobSubmit": {
+    "returnData": true,
+    "describe": "异步提交作业：校验同租户可运行 API，在平台 F_DDE_JOB_RUN 创建 PENDING 并立即返回 runId；支持 businessDate、MANUAL/UPSTREAM、受限 variables 和 requestKey，不调用 agent 或等待执行"
+  },
+  "jobDependency": {
+    "returnData": true,
+    "describe": "作业依赖运行时 sensor：按同租户和 businessDate 检查最多 50 个上游 JobRun，mode=check 返回 READY/BLOCKED/FAILED/NOT_FOUND，mode=wait 只在 READY 时继续并有 1~300 秒超时；不声明 extProps.job.upstreamDeps"
+  },
+  "jobRunQuery": {
+    "returnData": true,
+    "describe": "只读查询当前租户隔离的 JobRun：支持 runId、optApiId、businessDate、状态/触发类型白名单和 pageNo/pageSize（最大 200）；progress 默认隐藏"
+  },
+  "jobRunControl": {
+    "returnData": true,
+    "describe": "可靠控制当前租户 JobRun：action=cancel 取消 PENDING/RUNNING，或 action=rerun 重跑终态实例；活动实例重跑会拒绝，pause/resume 当前不支持"
   }
 }

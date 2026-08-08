@@ -49,8 +49,26 @@ PREPARE dde_job_run_stmt FROM @sql;
 EXECUTE dde_job_run_stmt;
 DEALLOCATE PREPARE dde_job_run_stmt;
 
+-- 阶段2 JobRun 分页查询：按租户/API/状态/业务日期过滤并按创建时间排序。
+-- 该索引由 100K 真实 JobRun EXPLAIN 证实需要；重复执行无副作用。
+SET @missing_query_index := (
+    SELECT COUNT(*) = 0
+    FROM information_schema.statistics
+    WHERE table_schema = DATABASE() AND table_name = 'f_dde_job_run'
+      AND index_name = 'idx_top_api_state_date'
+);
+SET @sql := IF(@job_run_table_exists = 0,
+    'SELECT 1',
+    IF(@missing_query_index,
+        'ALTER TABLE `f_dde_job_run` ADD KEY `idx_top_api_state_date` (`TOP_UNIT`, `OPT_API_ID`, `JOB_STATE`, `BUSINESS_DATE`, `CREATE_TIME`)',
+        'SELECT 1'));
+PREPARE dde_job_run_stmt FROM @sql;
+EXECUTE dde_job_run_stmt;
+DEALLOCATE PREPARE dde_job_run_stmt;
+
 -- 迁移验收：
 -- SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE FROM information_schema.columns
 -- WHERE table_schema = DATABASE() AND table_name = 'f_dde_job_run'
 -- AND column_name IN ('DEDUPE_KEY', 'PROGRESS_VERSION');
 -- SHOW INDEX FROM `f_dde_job_run` WHERE Key_name = 'uk_dedupe_key';
+-- SHOW INDEX FROM `f_dde_job_run` WHERE Key_name = 'idx_top_api_state_date';

@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS `f_dde_job_run` (
     KEY `idx_opt_api_state` (`OPT_API_ID`, `JOB_STATE`),
     KEY `idx_parent_run` (`PARENT_RUN_ID`),
     KEY `idx_top_state` (`TOP_UNIT`, `JOB_STATE`),
+    KEY `idx_top_api_state_date` (`TOP_UNIT`, `OPT_API_ID`, `JOB_STATE`, `BUSINESS_DATE`, `CREATE_TIME`),
     KEY `idx_business_date` (`BUSINESS_DATE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 

@@ -43,6 +43,26 @@ public class JobContextOperation implements BizOperation {
         this.messageSource = messageSource;
     }
 
+    /**
+     * 读写当前作业运行上下文，是作业内部步骤与作业执行器之间的桥梁。
+     * 仅在作业运行中（callApiForJob 注入了 {@code __job_run_id}）可用；普通 API 调用返回错误。
+     *
+     * <p>节点 callParams（均支持变量插值）：
+     * <ul>
+     *   <li>{@code action}（String，可选，默认 get）— get 读取；set 写入</li>
+     *   <li>{@code key}（String，必填）— businessDate / runId 为只读（由作业执行器设定）；
+     *   watermark / progress / variables.&lt;name&gt; 读写 JobRun.progress_json，set 持久化供断点续跑与下游读取</li>
+     *   <li>{@code value}（String，仅 set 必填）— 写入值，按表达式求值后字符串化</li>
+     * </ul>
+     *
+     * <p>输出数据集（节点 id）：get 写入读到的值（可能为 null，对应行数 0/1）；set 写入 {@code true}。
+     *
+     * @param bizModel 业务模型，用于变量插值与写入输出数据集
+     * @param bizOptNode 当前算子节点，提供 callParams
+     * @param dataOptContext 数据操作上下文，提供作业 runId、businessDate 与国际化消息
+     * @return 成功返回行数（get 为 0/1、set 为 1）；参数错误或非作业上下文返回错误 ResponseData
+     * @throws Exception 执行中抛出，由上层按 DDE 错误策略处理
+     */
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         dataOptContext.recordCurrentInputCount(0);

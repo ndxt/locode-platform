@@ -39,6 +39,11 @@ export type GatewayNodeKind =
   | 'sql-analyze'
   | 'schema-inspect'
   | 'record-match'
+  // Job orchestration
+  | 'job-submit'
+  | 'job-dependency'
+  | 'job-run-query'
+  | 'job-run-control'
   // HTTP / Module
   | 'http'
   | 'call-module'

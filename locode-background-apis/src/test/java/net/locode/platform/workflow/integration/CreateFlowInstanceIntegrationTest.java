@@ -4,18 +4,10 @@ import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.config.IdePlatformApplication;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.workflow.dto.CreateFlowOptions;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
-import net.locode.platform.workflow.dao.FlowInfoDao;
-import net.locode.platform.workflow.dao.FlowInstanceDao;
-import net.locode.platform.workflow.dao.FlowTransitionDao;
-import net.locode.platform.workflow.dao.NodeInfoDao;
-import net.locode.platform.workflow.dao.NodeInstanceDao;
-import net.locode.platform.workflow.po.FlowInfo;
-import net.locode.platform.workflow.po.FlowInstance;
-import net.locode.platform.workflow.po.FlowTransition;
-import net.locode.platform.workflow.po.NodeInfo;
-import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.dao.*;
+import net.locode.platform.workflow.dto.CreateFlowOptions;
+import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowExecutionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,10 +17,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * FlowExecutionService.createInstance 端到端集成测试（Phase 3.4/3.5 安全前提）。

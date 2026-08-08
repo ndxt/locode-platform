@@ -133,6 +133,67 @@ function createBranchDocument(): GatewayDocumentSchema {
 }
 
 describe('backend-flow', () => {
+  it('round-trips all four stage2 job orchestration kinds with explicit backend types', () => {
+    const document: GatewayDocumentSchema = {
+      id: 'api-job-orchestration',
+      name: 'Job Orchestration',
+      type: 'api-gateway',
+      nodes: [
+        {
+          id: 'submit',
+          kind: 'job-submit',
+          label: '提交作业',
+          position: { x: 0, y: 0 },
+          config: { optApiId: 'job-b', triggerType: 'MANUAL', requestKey: 'req-1' },
+        },
+        {
+          id: 'dependency',
+          kind: 'job-dependency',
+          label: '依赖',
+          position: { x: 220, y: 0 },
+          config: { upstreamJobIds: 'job-a,job-b', mode: 'wait', timeoutSeconds: 30 },
+        },
+        {
+          id: 'query',
+          kind: 'job-run-query',
+          label: '查询实例',
+          position: { x: 440, y: 0 },
+          config: { jobState: 'PENDING,RUNNING', pageSize: 20 },
+        },
+        {
+          id: 'control',
+          kind: 'job-run-control',
+          label: '控制实例',
+          position: { x: 660, y: 0 },
+          config: { runId: '${query.runId}', action: 'cancel' },
+        },
+      ],
+      edges: [],
+    };
+
+    const flow = gatewayDocumentToBackendFlow(document);
+    expect(flow.nodes.map((node) => node.type)).toEqual([
+      'jobSubmit',
+      'jobDependency',
+      'jobRunQuery',
+      'jobRunControl',
+    ]);
+    const rebuilt = backendDraftToGatewayDocument({
+      optApiId: document.id,
+      optName: document.name,
+      dataOptDescJson: flow,
+    });
+    expect(rebuilt.nodes.map((node) => node.kind)).toEqual([
+      'job-submit',
+      'job-dependency',
+      'job-run-query',
+      'job-run-control',
+    ]);
+    expect(rebuilt.nodes.find((node) => node.kind === 'job-run-control')?.config.action).toBe(
+      'cancel',
+    );
+  });
+
   it('treats document meta as the source of truth for HTTP taskType and routeUrl', () => {
     const document = applyGatewayMetaToDocument({
       id: 'api-http-meta',

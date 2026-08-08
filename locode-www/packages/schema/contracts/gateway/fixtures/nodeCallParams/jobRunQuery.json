@@ -1,0 +1,13 @@
+{
+  "jobRunQuery": "只读查询当前租户隔离的 JobRun；状态和触发类型使用白名单，分页 pageSize 硬上限 200",
+  "callParams": {
+    "runId": "精确 JobRun ID，可选",
+    "optApiId": "作业 API ID 过滤，可选",
+    "businessDate": "单日业务日期过滤，可选",
+    "jobState": "PENDING/RUNNING/SUCCESS/FAILED/CANCELLED CSV",
+    "triggerType": "CRON/MANUAL/UPSTREAM/BACKFILL/RETRY CSV",
+    "pageNo": "页码从 1 开始，默认 1",
+    "pageSize": "默认 20，最大 200",
+    "includeProgress": "默认 false；显式开启仍限制 progress 大小"
+  }
+}

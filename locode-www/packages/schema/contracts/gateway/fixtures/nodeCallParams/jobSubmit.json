@@ -1,0 +1,10 @@
+{
+  "jobSubmit": "创建同租户可运行 API 的 PENDING JobRun，立即返回 runId；由 agent Poller 异步消费，不等待执行",
+  "callParams": {
+    "optApiId": "目标作业 API ID（必填）",
+    "businessDate": "yyyy-MM-dd，可选；省略按目标 JobConfig 和共享时区解析",
+    "triggerType": "MANUAL 或 UPSTREAM，默认 MANUAL",
+    "variables": "初始变量 JSON 对象，最多 50 个键、8KiB，不放凭据",
+    "requestKey": "显式幂等请求键，可选，最长 128 字符"
+  }
+}

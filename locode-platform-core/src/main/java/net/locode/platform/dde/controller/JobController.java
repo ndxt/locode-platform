@@ -2,20 +2,15 @@ package net.locode.platform.dde.controller;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.dde.dao.OptApiInfoDao;
-import net.locode.platform.dde.engine.BusinessDateResolver;
-import net.locode.platform.dde.engine.JobTriggerType;
-import net.locode.platform.dde.engine.JobConfig;
-import net.locode.platform.dde.engine.JobRunState;
 import net.locode.platform.dde.po.JobRun;
 import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.dde.service.JobOrchestrationService;
 import net.locode.platform.dde.service.JobRunManager;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
@@ -28,9 +23,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
-import java.util.Map;
 
 /**
  * 数据中台作业管理接口：作业运行实例的查询、手动触发（立即运行）、补数据、重跑、取消。
@@ -47,10 +43,7 @@ public class JobController extends BaseController {
     private JobRunManager jobRunManager;
 
     @Autowired
-    private OptApiInfoDao optApiInfoDao;
-
-    @Autowired
-    private BusinessDateResolver businessDateResolver;
+    private JobOrchestrationService jobOrchestrationService;
 
     @Operation(summary = "查询作业运行实例列表")
     @GetMapping("/runs")
@@ -60,10 +53,17 @@ public class JobController extends BaseController {
             @Parameter(description = "租户代码", required = true) @RequestParam String topUnit,
             @Parameter(description = "分页信息") PageDesc pageDesc,
             HttpServletRequest request) {
-        Map<String, Object> parameters = collectRequestParameters(request);
-        parameters.put("topUnit", topUnit);
-        List<JobRun> runs = jobRunManager.listJobRuns(parameters, pageDesc);
-        return PageQueryResult.createResult(runs, pageDesc);
+        JobOrchestrationService.QuerySpec spec = new JobOrchestrationService.QuerySpec(
+            request.getParameter("runId"), request.getParameter("optApiId"),
+                DatetimeOpt.castObjectToDate(request.getParameter("businessDate")),
+            splitCsv(request.getParameter("jobState")), splitCsv(request.getParameter("triggerType")),
+            Boolean.parseBoolean(request.getParameter("includeProgress")));
+        JobOrchestrationService.QueryResult result = jobOrchestrationService.queryRuns(
+            topUnit, null, spec, pageDesc);
+        if (result.exactNotFound()) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "作业实例不存在");
+        }
+        return PageQueryResult.createResult(result.runs(), pageDesc);
     }
 
     @Operation(summary = "查询作业运行实例详情")
@@ -76,7 +76,13 @@ public class JobController extends BaseController {
         }
         SecurityMetadata.assertAdminOrDeveloper(run.getTopUnit(), run.getApplicationId(),
             SessionDataUtils.assertGetSessionUserCode(request));
-        return run;
+        // 走服务层 queryRuns 精确路径：progress 按规则截断，统一 scope/裁剪逻辑，避免与列表查询旁路差异。
+        JobOrchestrationService.QueryResult result = jobOrchestrationService.queryRuns(
+            run.getTopUnit(), run.getApplicationId(),
+            new JobOrchestrationService.QuerySpec(runId, null, null, java.util.Collections.emptyList(),
+                java.util.Collections.emptyList(), true),
+            new PageDesc(1, 1));
+        return result.runs().isEmpty() ? null : result.runs().get(0);
     }
 
     @Operation(summary = "手动提交作业（立即运行）")
@@ -84,19 +90,15 @@ public class JobController extends BaseController {
     @WrapUpResponseBody
     public JobRun submit(@RequestBody JSONObject body, HttpServletRequest request) {
         String optApiId = body.getString("optApiId");
-        Date businessDate = parseDate(body.get("businessDate"));
-        OptApiInfo api = optApiInfoDao.getObjectById(optApiId);
-        if (api == null || !api.canRunAsNormal()) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "作业不存在或已禁用: " + optApiId);
-        }
+        Date businessDate = DatetimeOpt.castObjectToDate(body.get("businessDate"));
+        OptApiInfo api = jobOrchestrationService.requireRunnableApi(optApiId, null, null);
         SecurityMetadata.assertAdminOrDeveloper(api.getTopUnit(), api.getApplicationId(),
             SessionDataUtils.assertGetSessionUserCode(request));
-        if (businessDate == null) {
-            businessDate = businessDateResolver.resolve(JobConfig.fromExtProps(api.getExtProps()), new Date());
-        }
-        // 创建 MANUAL PENDING，由 agent 轮询消费
-        return jobRunManager.createJobRun(null, optApiId, api.getTopUnit(), api.getApplicationId(),
-            businessDate, JobTriggerType.MANUAL.name(), null, 0, null, null);
+        JobOrchestrationService.Submission submission = jobOrchestrationService.submitPending(
+            optApiId, api.getTopUnit(), api.getApplicationId(), null,
+            new JobOrchestrationService.SubmitSpec(businessDate, "MANUAL",
+                body.getJSONObject("variables"), body.getString("requestKey")));
+        return submission.run();
     }
 
     @Operation(summary = "补数据（按业务日期区间逐日创建）")
@@ -104,30 +106,13 @@ public class JobController extends BaseController {
     @WrapUpResponseBody
     public int backfill(@RequestBody JSONObject body, HttpServletRequest request) {
         String optApiId = body.getString("optApiId");
-        Date startDate = parseDate(body.get("startDate"));
-        Date endDate = parseDate(body.get("endDate"));
-        OptApiInfo api = optApiInfoDao.getObjectById(optApiId);
-        if (api == null || !api.canRunAsNormal()) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "作业不存在或已禁用: " + optApiId);
-        }
+        Date startDate = DatetimeOpt.castObjectToDate(body.get("startDate"));
+        Date endDate = DatetimeOpt.castObjectToDate(body.get("endDate"));
+        OptApiInfo api = jobOrchestrationService.requireRunnableApi(optApiId, null, null);
         SecurityMetadata.assertAdminOrDeveloper(api.getTopUnit(), api.getApplicationId(),
             SessionDataUtils.assertGetSessionUserCode(request));
-        if (startDate == null || endDate == null) {
-            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "补数据需要 startDate 和 endDate");
-        }
-        Date day = businessDateResolver.truncateToDay(startDate);
-        Date end = businessDateResolver.truncateToDay(endDate);
-        if (day.after(end)) {
-            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "startDate 不能晚于 endDate");
-        }
-        int count = 0;
-        while (!day.after(end)) {
-            jobRunManager.createJobRun(null, optApiId, api.getTopUnit(), api.getApplicationId(),
-                day, JobTriggerType.BACKFILL.name(), null, 0, null, null);
-            day = businessDateResolver.addDays(day, 1);
-            count++;
-        }
-        return count;
+        return jobOrchestrationService.submitBackfill(optApiId, api.getTopUnit(), api.getApplicationId(),
+            startDate, endDate);
     }
 
     @Operation(summary = "重跑作业实例")
@@ -140,18 +125,7 @@ public class JobController extends BaseController {
         }
         SecurityMetadata.assertAdminOrDeveloper(orig.getTopUnit(), orig.getApplicationId(),
             SessionDataUtils.assertGetSessionUserCode(request));
-        if (orig.getJobState() == null || !JobRunState.valueOf(orig.getJobState()).isTerminal()) {
-            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                "只有终态作业实例允许重跑: " + runId);
-        }
-        if (jobRunManager.hasActive(orig.getOptApiId())) {
-            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                "作业已有运行中/待执行实例: " + orig.getOptApiId());
-        }
-        // 基于原实例创建新 MANUAL PENDING（同 optApiId/businessDate，retryAttempt=0）
-        return jobRunManager.createJobRun(null, orig.getOptApiId(), orig.getTopUnit(), orig.getApplicationId(),
-            orig.getBusinessDate(), JobTriggerType.MANUAL.name(), null, 0, null,
-            "rerun|" + UuidOpt.getUuidAsString22());
+        return jobOrchestrationService.rerun(runId, orig.getTopUnit(), orig.getApplicationId());
     }
 
     @Operation(summary = "取消作业实例")
@@ -164,13 +138,19 @@ public class JobController extends BaseController {
         }
         SecurityMetadata.assertAdminOrDeveloper(run.getTopUnit(), run.getApplicationId(),
             SessionDataUtils.assertGetSessionUserCode(request));
-        jobRunManager.markCancelled(runId);
+        jobOrchestrationService.cancel(runId, run.getTopUnit(), run.getApplicationId());
     }
 
-    private static Date parseDate(Object value) {
-        if (value == null) {
-            return null;
+    private static List<String> splitCsv(String value) {
+        if (value == null || value.isBlank()) {
+            return Collections.emptyList();
         }
-        return DatetimeOpt.castObjectToDate(value);
+        List<String> values = new ArrayList<>();
+        for (String item : value.split(",")) {
+            if (!item.isBlank() && !values.contains(item.trim())) {
+                values.add(item.trim());
+            }
+        }
+        return values;
     }
 }

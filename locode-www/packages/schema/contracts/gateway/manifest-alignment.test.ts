@@ -16,8 +16,8 @@ describe('DDE operator manifest alignment', () => {
       cwd: repoRoot,
     });
     expect(output).toContain('DDE operator manifest is up to date.');
-    // 阶段 2 后三个新原语已注册，后端具体算子数为 85、运行时类型 92。
-    expect(output).toContain('backend=85');
-    expect(output).toContain('runtime=92');
+    // 数据中台 M2 四个作业编排算子注册后，后端具体算子数为 90、运行时类型 97。
+    expect(output).toContain('backend=90');
+    expect(output).toContain('runtime=97');
   });
 });

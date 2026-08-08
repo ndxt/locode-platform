@@ -43,6 +43,10 @@ export type GatewayComponentType =
   | 'Gateway.SchemaInspect'
   | 'Gateway.RecordMatch'
   | 'Gateway.JobContext'
+  | 'Gateway.JobSubmit'
+  | 'Gateway.JobDependency'
+  | 'Gateway.JobRunQuery'
+  | 'Gateway.JobRunControl'
   // HTTP / Module
   | 'Gateway.Http'
   | 'Gateway.CallModule'

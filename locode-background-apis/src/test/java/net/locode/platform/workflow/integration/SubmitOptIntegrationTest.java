@@ -5,20 +5,12 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.config.IdePlatformApplication;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.commons.WorkflowException;
+import net.locode.platform.workflow.commons.WorkflowExecutionContext;
+import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.dto.CreateFlowOptions;
 import net.locode.platform.workflow.dto.SubmitOptOptions;
-import net.locode.platform.workflow.commons.WorkflowExecutionContext;
-import net.locode.platform.workflow.commons.WorkflowException;
-import net.locode.platform.workflow.dao.FlowInfoDao;
-import net.locode.platform.workflow.dao.FlowInstanceDao;
-import net.locode.platform.workflow.dao.FlowTransitionDao;
-import net.locode.platform.workflow.dao.NodeInfoDao;
-import net.locode.platform.workflow.dao.NodeInstanceDao;
-import net.locode.platform.workflow.po.FlowInfo;
-import net.locode.platform.workflow.po.FlowInstance;
-import net.locode.platform.workflow.po.FlowTransition;
-import net.locode.platform.workflow.po.NodeInfo;
-import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowExecutionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,11 +22,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * FlowExecutionService.submitOpt 端到端集成测试（Phase 3.4/3.5 的核心安全前提）。

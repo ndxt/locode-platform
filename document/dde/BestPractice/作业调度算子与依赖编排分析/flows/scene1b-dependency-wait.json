@@ -1,0 +1,14 @@
+{
+  "description": "场景1（机制B）：下游作业 B 的 DDE 流程。B 被 jobSubmit(MANUAL) 或 CRON 起头后，在流程内用 jobDependency(mode=wait) 有界等待同 businessDate 的上游 A 就绪（READY），再执行自身业务步骤。与机制A（配置 extProps.job.upstreamDeps，由 agent 在上游 SUCCESS 后自动推下游）对比：机制B 把『等上游』显式写在流程里，适合『我的流程跑到一半要确认上游就绪再继续』的细粒度编排。businessStep 仅为占位，替换为实际业务算子链。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"waitUpstream","type":"jobDependency","name":"等待上游A就绪","exceptionAsError":true,"logLevel":"info","callParams":{"upstreamJobIds":"{{upstreamOptApiIdA}}","mode":"wait","businessDate":"{{businessDate}}","requireAll":true,"failOnUpstreamError":true,"timeoutSeconds":300,"pollIntervalMillis":1000}},
+    {"id":"businessStep","type":"sqlQuery","name":"下游业务步骤(占位,替换为实际业务)","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{targetDatabaseId}}","querySql":"select 1","isPaging":false}},
+    {"id":"results","type":"results","name":"返回状态","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"waitUpstream","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"waitUpstream","targetNodeId":"businessStep","stepOrder":"1","edgeType":"T"},
+    {"id":"e3","sourceNodeId":"businessStep","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}

@@ -15,6 +15,10 @@ import { sqlAnalyzeContract, sqlAnalyzeProps } from './sql-analyze';
 import { schemaInspectContract, schemaInspectProps } from './schema-inspect';
 import { recordMatchContract, recordMatchProps } from './record-match';
 import { jobContextContract, jobContextProps } from './job-context';
+import { jobSubmitContract, jobSubmitProps } from './job-submit';
+import { jobDependencyContract, jobDependencyProps } from './job-dependency';
+import { jobRunQueryContract, jobRunQueryProps } from './job-run-query';
+import { jobRunControlContract, jobRunControlProps } from './job-run-control';
 import { sqlWriteContract, sqlWriteProps } from './sql-write';
 import { commitContract, commitProps } from './commit';
 import { httpContract, httpProps } from './http';
@@ -110,6 +114,10 @@ export { sqlAnalyzeContract, sqlAnalyzeProps } from './sql-analyze';
 export { schemaInspectContract, schemaInspectProps } from './schema-inspect';
 export { recordMatchContract, recordMatchProps } from './record-match';
 export { jobContextContract, jobContextProps } from './job-context';
+export { jobSubmitContract, jobSubmitProps } from './job-submit';
+export { jobDependencyContract, jobDependencyProps } from './job-dependency';
+export { jobRunQueryContract, jobRunQueryProps } from './job-run-query';
+export { jobRunControlContract, jobRunControlProps } from './job-run-control';
 export { sqlWriteContract, sqlWriteProps } from './sql-write';
 export { commitContract, commitProps } from './commit';
 export { httpContract, httpProps } from './http';
@@ -206,6 +214,10 @@ export const gatewayNodeContracts: GatewayNodeContract[] = [
   schemaInspectContract,
   recordMatchContract,
   jobContextContract,
+  jobSubmitContract,
+  jobDependencyContract,
+  jobRunQueryContract,
+  jobRunControlContract,
   sqlWriteContract,
   commitContract,
   httpContract,
@@ -303,6 +315,10 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, ContractProps>> 
   'Gateway.SchemaInspect': schemaInspectProps,
   'Gateway.RecordMatch': recordMatchProps,
   'Gateway.JobContext': jobContextProps,
+  'Gateway.JobSubmit': jobSubmitProps,
+  'Gateway.JobDependency': jobDependencyProps,
+  'Gateway.JobRunQuery': jobRunQueryProps,
+  'Gateway.JobRunControl': jobRunControlProps,
   'Gateway.SqlWrite': sqlWriteProps,
   'Gateway.Commit': commitProps,
   'Gateway.Http': httpProps,

@@ -86,6 +86,10 @@ const FRONTEND_TO_BACKEND_KIND: Partial<Record<GatewayNodeKind, string>> = {
   'loop-continue': 'jumpCycle',
   'call-module': 'callModule',
   'define-data': 'defineData',
+  'job-submit': 'jobSubmit',
+  'job-dependency': 'jobDependency',
+  'job-run-query': 'jobRunQuery',
+  'job-run-control': 'jobRunControl',
 };
 
 const BACKEND_TO_FRONTEND_KIND: Record<string, GatewayNodeKind> = {
@@ -145,6 +149,10 @@ const BACKEND_TO_FRONTEND_KIND: Record<string, GatewayNodeKind> = {
   serialNumber: 'serial-number',
   sessionData: 'session-data',
   workCalendar: 'work-calendar',
+  jobSubmit: 'job-submit',
+  jobDependency: 'job-dependency',
+  jobRunQuery: 'job-run-query',
+  jobRunControl: 'job-run-control',
 };
 
 function gatewayKindToBackendType(kind: GatewayNodeKind): string {
