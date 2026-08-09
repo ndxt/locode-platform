@@ -1,0 +1,12 @@
+{
+  "description": "阶段3 lineageQuery 上游查询模板（MySQL 8+）：有界递归、路径去环、命名参数。source_object/target_object 必须是规范化对象键；项目必须白名单化起点并替换表名/字段。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"query","type":"sqlQuery","name":"递归查询上游链","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{projectDatabaseId}}","querySql":"WITH RECURSIVE lineage_path AS ( SELECT source_object AS upstream_object, target_object AS downstream_object, 1 AS depth, CAST(CONCAT('|', source_object, '|', target_object, '|') AS CHAR(16384)) AS path_text FROM dmp_lineage_edge WHERE target_object = :startObject AND source_object IS NOT NULL AND target_object IS NOT NULL UNION ALL SELECT e.source_object, e.target_object, p.depth + 1, CAST(CONCAT(p.path_text, e.source_object, '|', e.target_object, '|') AS CHAR(16384)) FROM lineage_path p JOIN dmp_lineage_edge e ON e.target_object = p.upstream_object WHERE p.depth < CAST(:maxDepth AS UNSIGNED) AND e.source_object IS NOT NULL AND e.target_object IS NOT NULL AND LOCATE(CONCAT('|', e.source_object, '|'), p.path_text) = 0 ) SELECT upstream_object, downstream_object, depth, path_text FROM lineage_path ORDER BY depth, upstream_object","queryParams":{"startObject":"{{startObject}}","maxDepth":"{{maxDepth}}"},"isPaging":false,"firstRowAsObject":false,"limit":"{{maxRows}}","timeoutSeconds":"{{timeoutSeconds}}"}},
+    {"id":"results","type":"results","name":"返回上游链","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"raw","returnData":{"__type__":"variable","value":"query"}}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"query","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"query","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}

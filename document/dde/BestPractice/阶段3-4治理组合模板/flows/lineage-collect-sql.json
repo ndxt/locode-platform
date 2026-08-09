@@ -1,0 +1,22 @@
+{
+  "description": "阶段3 lineageCollect 的 SQL 表级模板：项目 SQL 定义 → cycle → sqlAnalyze → defineData/map → sqlWrite。默认把 source/target/columns 保存到 JSON 摘要字段，不把数组误写成可递归查询的单个对象键；逐源×目标规范化边与字段级模式必须通过 M3.2 fixture 后再启用。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"definitions","type":"sqlQuery","name":"读取 SQL 定义","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{projectDatabaseId}}","querySql":"select def_id, api_id, database_id, sql_text from dmp_sql_definition where status = :status order by def_id","queryParams":{"status":"ACTIVE"},"isPaging":true,"isReturnPageInfo":true,"pageNo":"{{pageNo}}","pageSize":"{{pageSize}}"}},
+    {"id":"defLoop","type":"cycle","name":"逐条分析定义","exceptionAsError":true,"logLevel":"info","callParams":{"cycleType":"forEach","loopObject":{"__type__":"template","value":"=definitions.objList"},"maxLoopTimes":"{{maxDefinitions}}"}},
+    {"id":"analyze","type":"sqlAnalyze","name":"解析 SQL 引用","exceptionAsError":true,"logLevel":"info","callParams":{"sql":{"__type__":"variable","value":"defLoop.sqlText"},"dialect":"{{dialect}}","defaultSchema":"{{defaultSchema}}"}},
+    {"id":"edgeData","type":"defineData","name":"装配表级血缘摘要","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":{"edge_id":"=defLoop.defId","lineage_run_id":"{{lineageRunId}}","job_run_id":"{{jobRunId}}","source_database_id":"=defLoop.databaseId","source_object":null,"target_object":null,"source_objects_json":"=analyze.sourceTables","target_objects_json":"=analyze.targetTables","columns_json":"=analyze.columns","warnings_json":"=analyze.warnings","edge_type":"=if(analyze.statementType == null, 'UNKNOWN', analyze.statementType)","evidence_type":"SQL_ANALYSIS_ARRAY","confidence":null,"warning_text":"=if(analyze.parseSuccess == true, null, 'SQL_PARSE_WARNING')","observed_at":"{{observedAt}}"}}},
+    {"id":"writeEdge","type":"sqlWrite","name":"写入血缘摘要","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"{{lineageEdgeTableId}}","writeType":"merge","saveAsWhole":true,"data":{"__type__":"variable","value":"edgeData"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"edge_id","value":"${edge_id}"},{"key":"lineage_run_id","value":"${lineage_run_id}"},{"key":"job_run_id","value":"${job_run_id}"},{"key":"source_database_id","value":"${source_database_id}"},{"key":"source_object","value":"${source_object}"},{"key":"target_object","value":"${target_object}"},{"key":"source_objects_json","value":"=source_objects_json"},{"key":"target_objects_json","value":"=target_objects_json"},{"key":"columns_json","value":"=columns_json"},{"key":"warnings_json","value":"=warnings_json"},{"key":"edge_type","value":"${edge_type}"},{"key":"evidence_type","value":"${evidence_type}"},{"key":"confidence","value":"${confidence}"},{"key":"warning_text","value":"${warning_text}"},{"key":"observed_at","value":"${observed_at}"}]}}},
+    {"id":"finishDef","type":"finishCycle","name":"结束定义循环","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"results","type":"results","name":"返回采集状态","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"definitions","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"definitions","targetNodeId":"defLoop","stepOrder":"1","edgeType":"P"},
+    {"id":"e3","sourceNodeId":"defLoop","targetNodeId":"analyze","stepOrder":"1","edgeType":"T"},
+    {"id":"e4","sourceNodeId":"analyze","targetNodeId":"edgeData","stepOrder":"1","edgeType":"T"},
+    {"id":"e5","sourceNodeId":"edgeData","targetNodeId":"writeEdge","stepOrder":"1","edgeType":"T"},
+    {"id":"e6","sourceNodeId":"writeEdge","targetNodeId":"finishDef","stepOrder":"1","edgeType":"T"},
+    {"id":"e7","sourceNodeId":"finishDef","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}

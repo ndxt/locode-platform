@@ -1,0 +1,32 @@
+{
+  "description": "阶段3 metadataSync 列目录模板：schemaInspect → 完整性发布门 → tableLoop → columnLoop → map → sqlWrite。行映射通过 __. 根路径读取外层 tableLoop，避免依赖不稳定的 .. 表达式；object_key 示例包含 databaseId 的可读路径，正式项目应使用稳定 hash。索引/外键可按同一模式增加循环。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"inspect","type":"schemaInspect","name":"探查列结构","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{sourceDatabaseId}}","catalog":"{{catalog}}","schema":"{{schema}}","objectName":"{{objectName}}","objectTypes":"TABLE,VIEW","maxObjects":"{{maxObjects}}","maxDetailsPerObject":"{{maxDetailsPerObject}}","includeColumns":true,"includeIndexes":false,"includeForeignKeys":false,"includeSystemSchema":false}},
+    {"id":"scanState","type":"defineData","name":"装配扫描状态","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":{"scan_run_id":"{{scanRunId}}","status":"=if(inspect.summary.totalKnown == true && inspect.truncated == false && inspect.summary.inaccessibleCount == 0 && inspect.summary.objectDetailTruncated == 0, 'SUCCEEDED', 'PARTIAL')"}}},
+    {"id":"publishGate","type":"branch","name":"完整扫描发布门","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"tableLoop","type":"cycle","name":"逐表","exceptionAsError":true,"logLevel":"info","callParams":{"cycleType":"forEach","loopObject":{"__type__":"template","value":"=inspect.tables"},"maxLoopTimes":"{{maxObjects}}"}},
+    {"id":"columnLoop","type":"cycle","name":"逐列","exceptionAsError":true,"logLevel":"info","callParams":{"cycleType":"forEach","loopObject":{"__type__":"template","value":"=tableLoop.columns"},"maxLoopTimes":"{{maxDetailsPerObject}}"}},
+    {"id":"columnRow","type":"map","name":"装配列记录","exceptionAsError":true,"logLevel":"info","callParams":{"data":{"__type__":"variable","value":"columnLoop"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"source_id","value":"'{{sourceId}}'"},{"key":"object_key","value":"'{{sourceDatabaseId}}|' + __.tableLoop.catalog + '|' + __.tableLoop.schema + '|' + __.tableLoop.type + '|' + __.tableLoop.name"},{"key":"column_name","value":"${name}"},{"key":"ordinal_position","value":"${ordinal}"},{"key":"type_name","value":"${typeName}"},{"key":"jdbc_data_type","value":"${dataType}"},{"key":"length_or_precision","value":"${length}"},{"key":"nullable","value":"if(nullable, 1, 0)"},{"key":"default_value","value":"${defaultValue}"},{"key":"remarks","value":"${remarks}"},{"key":"last_scan_run_id","value":"'{{scanRunId}}'"},{"key":"observed_at","value":"'{{observedAt}}'"}]} }},
+    {"id":"writeColumn","type":"sqlWrite","name":"写入列目录","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"{{metaColumnTableId}}","writeType":"merge","saveAsWhole":true,"batchSize":"{{batchSize}}","data":{"__type__":"variable","value":"columnRow"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"source_id","value":"${source_id}"},{"key":"object_key","value":"${object_key}"},{"key":"column_name","value":"${column_name}"},{"key":"ordinal_position","value":"${ordinal_position}"},{"key":"type_name","value":"${type_name}"},{"key":"jdbc_data_type","value":"${jdbc_data_type}"},{"key":"length_or_precision","value":"${length_or_precision}"},{"key":"nullable","value":"${nullable}"},{"key":"default_value","value":"${default_value}"},{"key":"remarks","value":"${remarks}"},{"key":"last_scan_run_id","value":"${last_scan_run_id}"},{"key":"observed_at","value":"${observed_at}"}]} }},
+    {"id":"finishColumn","type":"finishCycle","name":"结束列循环","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"finishTable","type":"finishCycle","name":"结束表循环","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"partialState","type":"defineData","name":"记录部分扫描状态","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":{"scan_run_id":"{{scanRunId}}","status":"PARTIAL","publish":"SKIPPED","reason":"truncated_or_inaccessible_details"}}},
+    {"id":"completeResults","type":"results","name":"返回列同步状态","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}},
+    {"id":"partialResults","type":"results","name":"返回部分扫描状态","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"data","returnData":{"__type__":"variable","value":"partialState"}}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"inspect","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"inspect","targetNodeId":"scanState","stepOrder":"1","edgeType":"T"},
+    {"id":"e3","sourceNodeId":"scanState","targetNodeId":"publishGate","stepOrder":"1","edgeType":"T"},
+    {"id":"e4","sourceNodeId":"publishGate","targetNodeId":"tableLoop","stepOrder":"1","edgeType":"P","expression":"scanState.status == 'SUCCEEDED'"},
+    {"id":"e5","sourceNodeId":"publishGate","targetNodeId":"partialState","stepOrder":"2","edgeType":"T","expression":"else"},
+    {"id":"e6","sourceNodeId":"tableLoop","targetNodeId":"columnLoop","stepOrder":"1","edgeType":"T"},
+    {"id":"e7","sourceNodeId":"columnLoop","targetNodeId":"columnRow","stepOrder":"1","edgeType":"T"},
+    {"id":"e8","sourceNodeId":"columnRow","targetNodeId":"writeColumn","stepOrder":"1","edgeType":"T"},
+    {"id":"e9","sourceNodeId":"writeColumn","targetNodeId":"finishColumn","stepOrder":"1","edgeType":"T"},
+    {"id":"e10","sourceNodeId":"finishColumn","targetNodeId":"finishTable","stepOrder":"1","edgeType":"T"},
+    {"id":"e11","sourceNodeId":"finishTable","targetNodeId":"completeResults","stepOrder":"1","edgeType":"T"},
+    {"id":"e12","sourceNodeId":"partialState","targetNodeId":"partialResults","stepOrder":"1","edgeType":"T"}
+  ]
+}
