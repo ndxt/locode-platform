@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "bundleVersion": "1.0.0",
+  "bundleVersion": "1.0.1",
   "skills": [
     {
       "name": "locode",
@@ -14,7 +14,7 @@
       "entry": "SKILL.md",
       "description": "Creates, reviews, validates, and documents Locode api-gateway JSON files when an AI agent needs Gateway API documents, Swagger generation, nodes, edges, request params, query/detail/save/delete flows, business data shaping with define-data/assignment, derived fields, next code generation, or page callGateway targets.",
       "resourceUri": "locode://skills/locode-api/SKILL.md",
-      "digest": "f6d75b8dad411a1ad48fee5a667e2493d9c2eeb41c61099a6ae0d7777ba339e0"
+      "digest": "3c63785ccbc9700256a7b3bf04840c84b794c22ab21c68a71c8cbe6606ec6eeb"
     },
     {
       "name": "locode-db",
@@ -49,7 +49,7 @@
       "entry": "SKILL.md",
       "description": "Creates, reviews, and validates Locode PageSchema JSON files when an AI agent needs list pages, form pages, detail pages, dashboards, dialogs, nested Model components, page state, or page layout definitions. For visible backend/admin pages, use locode-page-theme after this skill by default to apply the admin page shell, panels, density, spacing, timelines, and visual hierarchy.",
       "resourceUri": "locode://skills/locode-page/SKILL.md",
-      "digest": "42f239b591800823bfb80e1b79e440b0af1f1f86425a3217592337bc05161a61"
+      "digest": "afa7a5d5086a7957b336ed207fdc0df211e90f08478451fe9b4a7c48102bb8f9"
     },
     {
       "name": "locode-page-theme",

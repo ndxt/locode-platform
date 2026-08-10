@@ -9,6 +9,10 @@
 - `SetterPanel`
 - `ActionPanel`
 
+Calendar 的 Props tab 额外提供“日期格模板”区域：可原子应用考勤月历预设、跳转到模板
+根节点或清空模板。预设会同时补齐 Calendar props、children、事件和页面 state，避免出现
+只更新视图节点但表达式上下文缺字段的半成品。
+
 ## 当前稳定依赖契约
 
 Setter 插件对 schema 的写操作应统一通过 `PluginContext.document.patchSelectedNode.*` 完成：
@@ -23,6 +27,9 @@ Setter 插件对 schema 的写操作应统一通过 `PluginContext.document.patc
 
 - `selection.getSelectedNode()`
 - `selection.getSelectedNodeId()`
+
+从 Setter 跳转到嵌套模板节点时使用 Inspector contribution 的
+`selection.onSelectNode(nodeId)`，由宿主同步画布与大纲树选区。
 
 如果是 inspector tab 适配层，需要兼容 `PluginContext` 的宿主兑现差异，统一走 `editor-plugin-api` 的 grouped accessor，尤其是：
 

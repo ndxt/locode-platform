@@ -5,6 +5,7 @@ import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
 import {
   buttonContract,
+  calendarContract,
   descriptionsContract,
   descriptionsItemContract,
   defineContractProps,
@@ -53,6 +54,97 @@ function editExpressionField(label: string, value: string) {
   });
   fireEvent.blur(editor);
 }
+
+describe('SetterPanel/Calendar date-cell template', () => {
+  it('applies the attendance preset as one page schema patch', async () => {
+    const selectedNode: SchemaNode = {
+      id: 'calendar-1',
+      component: 'Calendar',
+      props: { fullscreen: false },
+    };
+    const schema: PageSchema = { id: 'page-1', body: [selectedNode] };
+    const onPatchSchema = vi.fn();
+    const success = vi.fn();
+
+    render(
+      <SetterPanel
+        activeTab="props"
+        selectedNode={selectedNode}
+        contract={calendarContract}
+        schema={schema}
+        onPatchSchema={onPatchSchema}
+        pluginContext={{ notifications: { success } }}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /应用考勤月历模板|Apply Attendance Template/ }),
+    );
+
+    await waitFor(() => expect(onPatchSchema).toHaveBeenCalledTimes(1));
+    const patch = onPatchSchema.mock.calls[0]?.[0] as PageSchema;
+    expect(patch.state?.attendanceByDate?.default).toEqual({});
+    expect(JSON.stringify(patch.body)).toContain('calendar-1-attendance-cell');
+    expect(success).toHaveBeenCalled();
+  });
+
+  it('asks before replacing a custom template and honors cancellation', async () => {
+    const selectedNode: SchemaNode = {
+      id: 'calendar-custom',
+      component: 'Calendar',
+      children: [{ id: 'custom-root', component: 'Container' }],
+    };
+    const onPatchSchema = vi.fn();
+    const confirm = vi.fn().mockResolvedValue(false);
+
+    render(
+      <SetterPanel
+        activeTab="props"
+        selectedNode={selectedNode}
+        contract={calendarContract}
+        schema={{ id: 'page-1', body: [selectedNode] }}
+        onPatchSchema={onPatchSchema}
+        pluginContext={{ dialogs: { confirm } }}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /应用考勤月历模板|Apply Attendance Template/ }),
+    );
+
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    expect(onPatchSchema).not.toHaveBeenCalled();
+  });
+
+  it('can select the template root and clear it after confirmation', async () => {
+    const selectedNode: SchemaNode = {
+      id: 'calendar-custom',
+      component: 'Calendar',
+      children: [{ id: 'custom-root', component: 'Container' }],
+    };
+    const onSelectNode = vi.fn();
+    const onPatchChildren = vi.fn();
+    const confirm = vi.fn().mockResolvedValue(true);
+
+    render(
+      <SetterPanel
+        activeTab="props"
+        selectedNode={selectedNode}
+        contract={calendarContract}
+        schema={{ id: 'page-1', body: [selectedNode] }}
+        onSelectNode={onSelectNode}
+        onPatchChildren={onPatchChildren}
+        pluginContext={{ dialogs: { confirm } }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /选择模板根节点|Select Template Root/ }));
+    expect(onSelectNode).toHaveBeenCalledWith('custom-root');
+
+    fireEvent.click(screen.getByRole('button', { name: /清空模板|Clear Template/ }));
+    await waitFor(() => expect(onPatchChildren).toHaveBeenCalledWith([]));
+  });
+});
 
 describe('SetterPanel/Props contract-driven controls', () => {
   it('boolean 属性使用开关并回写布尔值', () => {

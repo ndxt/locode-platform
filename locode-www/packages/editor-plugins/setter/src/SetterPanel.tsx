@@ -33,12 +33,17 @@ import type {
 import { i18n, useTranslation } from '@shenbi/i18n';
 import { ExpressionInput, MethodBindInput, VariableSelectInput } from '@shenbi/expression-input';
 import type { VariableCategory, VariableOption } from '@shenbi/expression-input';
-import { getPluginStorageAccess } from '@shenbi/editor-plugin-api';
+import {
+  getPluginDocumentAccess,
+  getPluginFeedbackAccess,
+  getPluginStorageAccess,
+} from '@shenbi/editor-plugin-api';
 import { formatCode, MonacoDialog } from '@shenbi/monaco-tools';
 import {
   ArrowRight,
   ArrowUpDown,
   Box,
+  CalendarDays,
   Check,
   ChevronDown,
   CircleHelp,
@@ -75,6 +80,11 @@ import {
   type EventAssistOpenTarget,
   type EventAssistValidationIssue,
 } from './event-assists';
+import {
+  applyAttendanceCalendarPreset,
+  createAttendanceCalendarNode,
+  isAttendanceCalendarTemplate,
+} from './calendar-attendance-preset';
 import './SetterPanel.css';
 
 function SetterHelpTooltip({
@@ -149,6 +159,7 @@ export interface SetterPanelProps {
   currentFileId?: string;
   showLogicSection?: boolean;
   selectedNodeTreeId?: string | undefined;
+  onSelectNode?: ((nodeId: string) => void) | undefined;
   onEventAssistNavigate?: (target: EventAssistNavigateTarget) => void;
   eventAssistOpenRequest?: EventAssistOpenRequest | undefined;
 }
@@ -173,6 +184,7 @@ export function SetterPanel({
   currentFileId,
   showLogicSection = true,
   selectedNodeTreeId,
+  onSelectNode,
   onEventAssistNavigate,
   eventAssistOpenRequest,
 }: SetterPanelProps) {
@@ -185,9 +197,12 @@ export function SetterPanel({
         {...(contract ? { contract } : {})}
         {...(schema ? { schema } : {})}
         {...(fieldErrors ? { fieldErrors } : {})}
+        {...(onPatchSchema ? { onPatchSchema } : {})}
         {...(onPatchProps ? { onPatchProps } : {})}
         {...(onPatchChildren ? { onPatchChildren } : {})}
         {...(onPatchColumns ? { onPatchColumns } : {})}
+        {...(onPatchEvents ? { onPatchEvents } : {})}
+        {...(onSelectNode ? { onSelectNode } : {})}
         {...(pluginContext ? { pluginContext } : {})}
         {...(variableOptions ? { variableOptions } : {})}
         {...(currentFileId ? { currentFileId } : {})}
@@ -1179,14 +1194,177 @@ function updateRulesRequiredMessage(rulesValue: unknown, message: string): RuleO
   });
 }
 
+interface CalendarTemplateFieldProps {
+  selectedNode: SchemaNode;
+  schema?: PageSchema | undefined;
+  onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
+  onPatchProps?: ((patch: Record<string, unknown>) => void) | undefined;
+  onPatchChildren?: ((children: unknown) => void) | undefined;
+  onPatchEvents?: ((patch: Record<string, unknown>) => void) | undefined;
+  onSelectNode?: ((nodeId: string) => void) | undefined;
+  pluginContext?: PluginContext | undefined;
+}
+
+function getFirstTemplateNode(children: unknown): SchemaNode | undefined {
+  if (!Array.isArray(children)) {
+    return undefined;
+  }
+  return children.find(
+    (child): child is SchemaNode =>
+      Boolean(child) &&
+      typeof child === 'object' &&
+      !Array.isArray(child) &&
+      typeof (child as SchemaNode).component === 'string',
+  );
+}
+
+function CalendarTemplateField({
+  selectedNode,
+  schema,
+  onPatchSchema,
+  onPatchProps,
+  onPatchChildren,
+  onPatchEvents,
+  onSelectNode,
+  pluginContext,
+}: CalendarTemplateFieldProps) {
+  const { t } = useTranslation('pluginSetter');
+  const templateRoot = getFirstTemplateNode(selectedNode.children);
+  const hasTemplate = Boolean(templateRoot);
+  const isAttendanceTemplate = isAttendanceCalendarTemplate(selectedNode.children);
+  const feedback = pluginContext ? getPluginFeedbackAccess(pluginContext) : undefined;
+
+  const confirmDestructiveChange = async (message: string): Promise<boolean> => {
+    if (feedback?.dialogs?.confirm) {
+      return feedback.dialogs.confirm(message);
+    }
+    feedback?.notifications?.warning?.(t('calendarTemplate.confirmUnavailable'));
+    return false;
+  };
+
+  const handleApplyPreset = async () => {
+    if (hasTemplate && !isAttendanceTemplate) {
+      const confirmed = await confirmDestructiveChange(t('calendarTemplate.replaceConfirm'));
+      if (!confirmed) {
+        return;
+      }
+    }
+    if (!schema) {
+      feedback?.notifications?.warning?.(t('calendarTemplate.schemaUnavailable'));
+      return;
+    }
+    const nextSchema = applyAttendanceCalendarPreset(schema, selectedNode);
+    if (!nextSchema) {
+      feedback?.notifications?.warning?.(t('calendarTemplate.nodeUnavailable'));
+      return;
+    }
+
+    if (onPatchSchema) {
+      onPatchSchema(nextSchema);
+    } else if (pluginContext && getPluginDocumentAccess(pluginContext).replaceSchema(nextSchema)) {
+      // The document service applied the complete node + state update atomically.
+    } else {
+      const replacement = createAttendanceCalendarNode(selectedNode);
+      const removalPatch = {
+        cellRender: undefined,
+        fullCellRender: undefined,
+        dateCellRender: undefined,
+        dateFullCellRender: undefined,
+        monthCellRender: undefined,
+        monthFullCellRender: undefined,
+        defaultValue: undefined,
+      };
+      onPatchProps?.({ ...removalPatch, ...(replacement.props ?? {}) });
+      onPatchChildren?.(replacement.children ?? []);
+      onPatchEvents?.(replacement.events ?? {});
+      feedback?.notifications?.warning?.(t('calendarTemplate.stateUpdateUnavailable'));
+      return;
+    }
+    feedback?.notifications?.success?.(t('calendarTemplate.applied'));
+  };
+
+  const handleClearTemplate = async () => {
+    if (!hasTemplate) {
+      return;
+    }
+    const confirmed = await confirmDestructiveChange(t('calendarTemplate.clearConfirm'));
+    if (!confirmed) {
+      return;
+    }
+    onPatchChildren?.([]);
+    feedback?.notifications?.success?.(t('calendarTemplate.cleared'));
+  };
+
+  return (
+    <section
+      aria-label={t('calendarTemplate.title')}
+      className="overflow-hidden rounded border border-border-ide bg-bg-canvas"
+    >
+      <div className="flex items-center gap-2 border-b border-border-ide/60 px-2 py-2">
+        <CalendarDays size={14} className="shrink-0 text-primary" />
+        <div className="min-w-0 flex-1">
+          <div className="text-[12px] font-semibold text-text-primary">
+            {t('calendarTemplate.title')}
+          </div>
+          <div className="mt-0.5 truncate text-[10px] text-text-secondary">
+            {hasTemplate
+              ? isAttendanceTemplate
+                ? t('calendarTemplate.attendanceConfigured')
+                : t('calendarTemplate.customConfigured')
+              : t('calendarTemplate.empty')}
+          </div>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-1.5 p-2">
+        <button
+          type="button"
+          className="col-span-2 inline-flex h-7 items-center justify-center gap-1.5 rounded bg-primary px-2 text-[11px] font-medium text-white hover:bg-primary/90"
+          onClick={() => void handleApplyPreset()}
+        >
+          <CalendarDays size={12} />
+          {t('calendarTemplate.applyAttendance')}
+        </button>
+        <button
+          type="button"
+          disabled={!templateRoot?.id || !onSelectNode}
+          className="inline-flex h-7 items-center justify-center gap-1 rounded border border-border-ide bg-bg-sidebar px-2 text-[11px] text-text-primary hover:border-primary/40 disabled:cursor-not-allowed disabled:opacity-45"
+          onClick={() => {
+            if (templateRoot?.id) {
+              onSelectNode?.(templateRoot.id);
+            }
+          }}
+        >
+          <MousePointer2 size={12} />
+          {t('calendarTemplate.selectRoot')}
+        </button>
+        <button
+          type="button"
+          disabled={!hasTemplate || !onPatchChildren}
+          className="inline-flex h-7 items-center justify-center gap-1 rounded border border-border-ide bg-bg-sidebar px-2 text-[11px] text-red-500 hover:border-red-400/60 disabled:cursor-not-allowed disabled:opacity-45"
+          onClick={() => void handleClearTemplate()}
+        >
+          <Trash2 size={12} />
+          {t('calendarTemplate.clear')}
+        </button>
+      </div>
+      <div className="border-t border-border-ide/60 px-2 py-1.5 text-[10px] leading-4 text-text-secondary">
+        {t('calendarTemplate.contextHint')}
+      </div>
+    </section>
+  );
+}
+
 interface PropsSetterProps {
   selectedNode?: SchemaNode;
   contract?: ComponentContract;
   schema?: PageSchema | undefined;
   fieldErrors?: Record<string, string | undefined>;
+  onPatchSchema?: (patch: Partial<PageSchema>) => void;
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchChildren?: (children: unknown) => void;
   onPatchColumns?: (columns: unknown[]) => void;
+  onPatchEvents?: (patch: Record<string, unknown>) => void;
+  onSelectNode?: ((nodeId: string) => void) | undefined;
   pluginContext?: PluginContext | undefined;
   variableOptions?: VariableOption[] | undefined;
   currentFileId?: string;
@@ -1197,9 +1375,12 @@ function PropsSetter({
   contract,
   schema,
   fieldErrors = {},
+  onPatchSchema,
   onPatchProps,
   onPatchChildren,
   onPatchColumns,
+  onPatchEvents,
+  onSelectNode,
   pluginContext,
   variableOptions,
   currentFileId,
@@ -1438,6 +1619,19 @@ function PropsSetter({
           </span>
         ) : null}
       </div>
+
+      {selectedNode.component === 'Calendar' ? (
+        <CalendarTemplateField
+          selectedNode={selectedNode}
+          schema={schema}
+          onPatchSchema={onPatchSchema}
+          onPatchProps={onPatchProps}
+          onPatchChildren={patchChildren}
+          onPatchEvents={onPatchEvents}
+          onSelectNode={onSelectNode}
+          pluginContext={pluginContext}
+        />
+      ) : null}
 
       {propEntriesForRender.length === 0 && !showChildrenField ? (
         <div className="text-[12px] text-text-secondary">{t('empty.noProps')}</div>

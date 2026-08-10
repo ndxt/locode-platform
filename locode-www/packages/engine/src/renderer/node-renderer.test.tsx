@@ -1783,6 +1783,188 @@ describe('NodeRenderer', () => {
     expect(screen.getByText('原始文本')).toBeTruthy();
   });
 
+  it('Calendar 未配置日期格模板时保持原生渲染函数不变', () => {
+    const nativeRender = vi.fn(() => createElement('span', null, 'native-custom-cell'));
+    const CalendarComp = (props: any) =>
+      createElement('div', null, props.fullCellRender?.({}, { type: 'date' }));
+    const node: CompiledNode = {
+      id: 'calendar-native',
+      Component: CalendarComp,
+      componentType: 'Calendar',
+      staticProps: { fullCellRender: nativeRender },
+      dynamicProps: {},
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    expect(nativeRender).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('native-custom-cell')).toBeTruthy();
+  });
+
+  it('Calendar 日期格模板收到 calendarDate、calendarInfo 和 originNode 上下文', () => {
+    const date = { format: () => '2026-08-10' };
+    const originNode = createElement('span', null, 'origin-cell');
+    const CalendarComp = (props: any) =>
+      createElement(
+        'div',
+        null,
+        props.fullCellRender?.(date, { type: 'date', originNode, today: date }),
+      );
+    const node: CompiledNode = {
+      id: 'calendar-template',
+      Component: CalendarComp,
+      componentType: 'Calendar',
+      staticProps: {},
+      dynamicProps: {},
+      compiledChildren: [
+        {
+          id: 'calendar-template-text',
+          Component: 'span',
+          componentType: 'Typography.Text',
+          staticProps: {},
+          dynamicProps: {},
+          childrenFn: expr('{{ calendarDate }}', (ctx) => {
+            const scoped = ctx as any;
+            return `${scoped.calendarDate.format('YYYY-MM-DD')}|${scoped.calendarInfo.type}|${
+              scoped.originNode ? 'origin' : 'missing'
+            }`;
+          }),
+          allDeps: [],
+        },
+      ],
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    expect(screen.getByText('2026-08-10|date|origin')).toBeTruthy();
+    expect(screen.queryByText('origin-cell')).toBeNull();
+  });
+
+  it('Calendar 日期格模板只替换月视图日期格，年视图月份格保留 originNode', () => {
+    const date = { format: () => '2026-08-10' };
+    const CalendarComp = (props: any) =>
+      createElement(
+        'div',
+        null,
+        props.fullCellRender?.(date, {
+          type: 'month',
+          originNode: createElement('span', null, 'native-month-cell'),
+          today: date,
+        }),
+      );
+    const node: CompiledNode = {
+      id: 'calendar-year',
+      Component: CalendarComp,
+      componentType: 'Calendar',
+      staticProps: {},
+      dynamicProps: {},
+      compiledChildren: [
+        {
+          id: 'calendar-year-template',
+          Component: 'span',
+          componentType: 'Typography.Text',
+          staticProps: {},
+          dynamicProps: {},
+          childrenFn: expr('template-cell', () => 'template-cell'),
+          allDeps: [],
+        },
+      ],
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    expect(screen.getByText('native-month-cell')).toBeTruthy();
+    expect(screen.queryByText('template-cell')).toBeNull();
+  });
+
+  it('Calendar 高级渲染函数可返回 PageSchema 节点', () => {
+    const CalendarComp = (props: any) =>
+      createElement('div', null, props.cellRender?.({}, { type: 'date' }));
+    const TextComp = (props: any) => createElement('span', props, props.children);
+    const node: CompiledNode = {
+      id: 'calendar-schema-render',
+      Component: CalendarComp,
+      componentType: 'Calendar',
+      staticProps: {
+        cellRender: () => ({
+          id: 'calendar-schema-text',
+          component: 'Typography.Text',
+          props: { title: 'schema-node' },
+          children: 'schema-rendered-cell',
+        }),
+      },
+      dynamicProps: {},
+      allDeps: [],
+    };
+
+    renderWithContext(node, {}, undefined, { 'Typography.Text': TextComp });
+
+    expect(screen.getByText('schema-rendered-cell').getAttribute('title')).toBe('schema-node');
+  });
+
+  it('Calendar 模板优先于 fullCellRender，设计态仅一个重复实例携带节点选区标记', () => {
+    const selectedDate = { format: () => '2026-08-10' };
+    const otherDate = { format: () => '2026-08-11' };
+    const CalendarComp = (props: any) =>
+      createElement(
+        'div',
+        null,
+        props.fullCellRender?.(selectedDate, {
+          type: 'date',
+          originNode: createElement('span', null, 'native-selected'),
+          today: selectedDate,
+        }),
+        props.fullCellRender?.(otherDate, {
+          type: 'date',
+          originNode: createElement('span', null, 'native-other'),
+          today: selectedDate,
+        }),
+      );
+    const node: CompiledNode = {
+      id: 'calendar-design',
+      Component: CalendarComp,
+      componentType: 'Calendar',
+      staticProps: {
+        defaultValue: selectedDate,
+        fullCellRender: () => createElement('span', null, 'advanced-render'),
+      },
+      dynamicProps: {},
+      compiledChildren: [
+        {
+          id: 'calendar-repeated-template',
+          Component: 'span',
+          componentType: 'Typography.Text',
+          staticProps: {},
+          dynamicProps: {},
+          childrenFn: expr('{{ calendarDate }}', (ctx) =>
+            (ctx as any).calendarDate.format('YYYY-MM-DD'),
+          ),
+          allDeps: [],
+        },
+      ],
+      allDeps: [],
+    };
+    const runtime = createMockRuntime();
+    const resolver = createMockResolver();
+    const view = render(
+      createElement(
+        ShenbiContext,
+        { value: { runtime, resolver, mode: 'design' as const } },
+        createElement(NodeRenderer, { node }),
+      ),
+    );
+
+    expect(screen.getByText('2026-08-10')).toBeTruthy();
+    expect(screen.getByText('2026-08-11')).toBeTruthy();
+    expect(screen.queryByText('advanced-render')).toBeNull();
+    expect(
+      view.container.querySelectorAll('[data-shenbi-node-id="calendar-repeated-template"]'),
+    ).toHaveLength(1);
+  });
+
   it('Form: 自动创建实例并注册 ref，initialValues 变化时调用 setFieldsValue', () => {
     const formInstance = {
       setFieldsValue: vi.fn(),

@@ -41,6 +41,9 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
           <SetterPanel
             activeTab="props"
             {...(context.document?.schema ? { schema: context.document.schema } : {})}
+            {...(context.document?.onPatchSchema
+              ? { onPatchSchema: context.document.onPatchSchema }
+              : {})}
             {...(context.selection.selectedNode
               ? { selectedNode: context.selection.selectedNode }
               : {})}
@@ -48,7 +51,11 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
             {...(handlers.onPatchProps ? { onPatchProps: handlers.onPatchProps } : {})}
             {...(handlers.onPatchChildren ? { onPatchChildren: handlers.onPatchChildren } : {})}
             {...(handlers.onPatchColumns ? { onPatchColumns: handlers.onPatchColumns } : {})}
+            {...(handlers.onPatchEvents ? { onPatchEvents: handlers.onPatchEvents } : {})}
             {...(handlers.onPatchLogic ? { onPatchLogic: handlers.onPatchLogic } : {})}
+            {...(context.selection.onSelectNode
+              ? { onSelectNode: context.selection.onSelectNode }
+              : {})}
             {...(context.environment?.pluginContext
               ? { pluginContext: context.environment.pluginContext }
               : {})}

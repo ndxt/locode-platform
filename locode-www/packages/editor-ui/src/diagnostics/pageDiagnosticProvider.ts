@@ -1989,6 +1989,7 @@ export async function collectPageSchemaDiagnostics(
           actual: diagnostic.actual,
           expected: diagnostic.expected,
         },
+        diagnostic.level,
       ),
     );
   }

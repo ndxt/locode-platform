@@ -60,6 +60,10 @@
 - `notifications`
 - `dialogs`
 
+Inspector contribution 的 `selection` 上下文同时提供只读选中信息和可选的
+`onSelectNode(nodeId)` 导航回调。属性插件需要从重复渲染的模板实例跳转到真实 Schema
+节点时应使用这个回调，不要新增插件私有的 selection 服务。
+
 ## 导出面原则
 
 `@shenbi/editor-plugin-api` 根入口只应暴露三类东西：

@@ -520,8 +520,8 @@ async function validateSkillReadiness(
         target: 'skills',
         requiredSkills: missing,
         installCommand:
-          'npx --yes @locode2/skills@1.0.0 install --client <codex|opencode|claude-code>',
-        message: `提交前必须读取 Locode Skill：${missing.join(', ')}。请先调用 skill_read，或安装 @locode2/skills@1.0.0。`,
+          'npx --yes @locode2/skills@1.0.1 install --client <codex|opencode|claude-code>',
+        message: `提交前必须读取 Locode Skill：${missing.join(', ')}。请先调用 skill_read，或安装 @locode2/skills@1.0.1。`,
       },
     ],
   };

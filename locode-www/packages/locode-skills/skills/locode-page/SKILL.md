@@ -51,6 +51,8 @@ document ids in model text.
 - Form pages with editable detail rows, line items, or child-table add/remove: add
   `editable-detail-table.md`.
 - Explicit batch/multi-select only: add `batch-selection.md`.
+- Attendance, scheduling, duty roster, booking, or business month calendar: add
+  `calendar-cell-template.md`.
 - Runtime expressions or callback values: add `runtime-context.md`.
 - Params/state/method typing: add `context-schema.md`.
 
@@ -100,6 +102,9 @@ document ids in model text.
 - DatePicker values sent to Gateway APIs must be formatted before submission, for example
   `value.format('YYYY-MM-DD')`. Do not send raw Dayjs values when the API SQL uses
   `TO_DATE(:date, 'YYYY-MM-DD')`; JSON serialization turns them into ISO timestamps.
+- Calendar keeps native Ant Design behavior when `children` is absent. Use `children` only as a
+  month-view date-cell template, read the date from `calendarDate`, and use `event[0]` in
+  `onSelect`/`onChange` ActionChains. Do not combine the visual template with `fullCellRender`.
 - Desktop page text areas use `component: "Input.TextArea"`. Do not use standalone
   `component: "TextArea"` in desktop pages; standalone `TextArea` is a mobile contract.
 - `Button.props.icon` must be a SchemaNode, normally

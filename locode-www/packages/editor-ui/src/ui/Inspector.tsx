@@ -30,6 +30,7 @@ export interface InspectorProps {
   onPatchEventMeta?: (patch: Record<string, unknown>) => void;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   selectedNodeTreeId?: string | undefined;
+  onSelectNode?: ((nodeId: string) => void) | undefined;
   onEventAssistNavigate?: (target: EventAssistNavigateTarget) => void;
   activeTabRequest?: { tabId: string; requestId: number } | undefined;
   onActiveTabChange?: ((tabId: string) => void) | undefined;
@@ -50,6 +51,7 @@ export function Inspector({
   onPatchEventMeta,
   onPatchLogic,
   selectedNodeTreeId,
+  onSelectNode,
   onEventAssistNavigate,
   activeTabRequest,
   onActiveTabChange,
@@ -102,6 +104,7 @@ export function Inspector({
         ...(selectedNode ? { selectedNode } : {}),
         ...(contract ? { contract } : {}),
         ...(selectedNodeTreeId ? { selectedNodeTreeId } : {}),
+        ...(onSelectNode ? { onSelectNode } : {}),
       },
       editing: {
         ...(onPatchProps ? { onPatchProps } : {}),
@@ -132,6 +135,7 @@ export function Inspector({
       onPatchLogic,
       onPatchProps,
       onPatchStyle,
+      onSelectNode,
       pluginContext,
       selectedNode,
       selectedNodeTreeId,

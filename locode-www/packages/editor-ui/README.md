@@ -52,6 +52,10 @@
 
 但插件协议本身不在这里定义，唯一来源是 `@shenbi/editor-plugin-api`。
 
+`Inspector` 会把画布的节点选择能力桥接为
+`InspectorTabRenderContext.selection.onSelectNode`。插件从 Inspector 发起节点跳转时仍由宿主执行
+真实选择，确保大纲树、画布选区和属性面板保持一致。
+
 `editor-ui` 内部如果需要从 `PluginContext` 读取宿主能力，也应优先对齐 `editor-plugin-api` 的 grouped accessor 风格，不要在宿主层重新发明一组零散 helper。
 
 ## 当前冻结规则

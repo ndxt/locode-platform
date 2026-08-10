@@ -140,7 +140,8 @@ export function resolveVisibleAuxiliaryPanels(
 ): AuxiliaryPanelContribution[] {
   return [...panels]
     .filter(
-      (panel) => !(activeWorkbenchModeId === 'admin' && ADMIN_HIDDEN_AUXILIARY_PANEL_IDS.has(panel.id)),
+      (panel) =>
+        !(activeWorkbenchModeId === 'admin' && ADMIN_HIDDEN_AUXILIARY_PANEL_IDS.has(panel.id)),
     )
     .sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
 }
@@ -3861,6 +3862,7 @@ export function AppShell({
         ...(inspectorProps?.selectedNode ? { selectedNode: inspectorProps.selectedNode } : {}),
         ...(inspectorProps?.contract ? { contract: inspectorProps.contract } : {}),
         ...(selectedNodeTreeId ? { selectedNodeTreeId } : {}),
+        ...(!pageDebugLockActive && onCanvasSelectNode ? { onSelectNode: onCanvasSelectNode } : {}),
       },
       editing: {
         ...(inspectorProps?.onPatchProps ? { onPatchProps: inspectorProps.onPatchProps } : {}),
@@ -3896,6 +3898,8 @@ export function AppShell({
       inspectorProps?.onPatchProps,
       inspectorProps?.onPatchStyle,
       inspectorProps?.selectedNode,
+      onCanvasSelectNode,
+      pageDebugLockActive,
       resolvedPluginContext,
       selectedNodeTreeId,
     ],
@@ -4278,6 +4282,9 @@ export function AppShell({
                   tabs={inspectorTabs}
                   pluginContext={resolvedPluginContext}
                   {...(selectedNodeTreeId ? { selectedNodeTreeId } : {})}
+                  {...(!pageDebugLockActive && onCanvasSelectNode
+                    ? { onSelectNode: onCanvasSelectNode }
+                    : {})}
                   onEventAssistNavigate={handleEventAssistNavigate}
                   onActiveTabChange={setActiveInspectorTabId}
                   {...(inspectorActiveTabRequest

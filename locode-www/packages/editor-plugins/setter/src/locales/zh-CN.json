@@ -537,6 +537,24 @@
     "selectNodeFirst": "请先在组件树中选择一个节点。",
     "selectNodeFirstCanvas": "请先在组件树或画布中选择一个节点。"
   },
+  "calendarTemplate": {
+    "title": "日期格模板",
+    "empty": "未配置，将保持 Ant Design 原生日历",
+    "attendanceConfigured": "已应用考勤月历模板",
+    "customConfigured": "已配置自定义日期格模板",
+    "applyAttendance": "应用考勤月历模板",
+    "selectRoot": "选择模板根节点",
+    "clear": "清空模板",
+    "contextHint": "模板可使用 calendarDate、calendarInfo、originNode 表达式上下文。",
+    "replaceConfirm": "当前 Calendar 已有日期格模板。确认用考勤月历模板覆盖吗？",
+    "clearConfirm": "确认清空当前 Calendar 的日期格模板吗？",
+    "confirmUnavailable": "当前宿主无法显示确认框，未执行可能覆盖模板的操作。",
+    "schemaUnavailable": "无法读取当前页面 Schema，未应用考勤月历模板。",
+    "nodeUnavailable": "在当前页面 Schema 中找不到选中的 Calendar 节点。",
+    "stateUpdateUnavailable": "模板已更新，但宿主无法原子补齐页面状态，请检查 selectedDate 与 attendanceByDate。",
+    "applied": "已应用考勤月历模板。",
+    "cleared": "已清空日期格模板。"
+  },
   "actions": {
     "newFlow": "新建流",
     "searchPlaceholder": "搜索 Action...",

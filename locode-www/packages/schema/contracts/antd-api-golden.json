@@ -1864,7 +1864,20 @@
       },
       "placement": {
         "type": "enum",
-        "values": ["top", "left", "right", "bottom", "topLeft", "topRight", "bottomLeft", "bottomRight", "leftTop", "leftBottom", "rightTop", "rightBottom"],
+        "values": [
+          "top",
+          "left",
+          "right",
+          "bottom",
+          "topLeft",
+          "topRight",
+          "bottomLeft",
+          "bottomRight",
+          "leftTop",
+          "leftBottom",
+          "rightTop",
+          "rightBottom"
+        ],
         "deprecated": false
       },
       "trigger": {
@@ -1947,7 +1960,20 @@
       },
       "placement": {
         "type": "enum",
-        "values": ["top", "left", "right", "bottom", "topLeft", "topRight", "bottomLeft", "bottomRight", "leftTop", "leftBottom", "rightTop", "rightBottom"],
+        "values": [
+          "top",
+          "left",
+          "right",
+          "bottom",
+          "topLeft",
+          "topRight",
+          "bottomLeft",
+          "bottomRight",
+          "leftTop",
+          "leftBottom",
+          "rightTop",
+          "rightBottom"
+        ],
         "deprecated": false
       },
       "trigger": {
@@ -2030,7 +2056,20 @@
       },
       "placement": {
         "type": "enum",
-        "values": ["top", "left", "right", "bottom", "topLeft", "topRight", "bottomLeft", "bottomRight", "leftTop", "leftBottom", "rightTop", "rightBottom"],
+        "values": [
+          "top",
+          "left",
+          "right",
+          "bottom",
+          "topLeft",
+          "topRight",
+          "bottomLeft",
+          "bottomRight",
+          "leftTop",
+          "leftBottom",
+          "rightTop",
+          "rightBottom"
+        ],
         "deprecated": false
       },
       "trigger": {
@@ -3305,6 +3344,93 @@
     "events": {
       "onClick": {
         "params": ["MouseEvent"]
+      }
+    }
+  },
+  "Calendar": {
+    "props": {
+      "cellRender": {
+        "type": "function",
+        "deprecated": false
+      },
+      "fullCellRender": {
+        "type": "function",
+        "deprecated": false
+      },
+      "dateFullCellRender": {
+        "type": "function",
+        "deprecated": true
+      },
+      "dateCellRender": {
+        "type": "function",
+        "deprecated": true
+      },
+      "monthFullCellRender": {
+        "type": "function",
+        "deprecated": true
+      },
+      "monthCellRender": {
+        "type": "function",
+        "deprecated": true
+      },
+      "defaultValue": {
+        "type": "any",
+        "deprecated": false
+      },
+      "disabledDate": {
+        "type": "function",
+        "deprecated": false
+      },
+      "fullscreen": {
+        "type": "boolean",
+        "default": true,
+        "deprecated": false
+      },
+      "showWeek": {
+        "type": "boolean",
+        "default": false,
+        "deprecated": false
+      },
+      "headerRender": {
+        "type": "function",
+        "deprecated": false
+      },
+      "locale": {
+        "type": "object",
+        "deprecated": false
+      },
+      "mode": {
+        "type": "enum",
+        "values": ["month", "year"],
+        "default": "month",
+        "deprecated": false
+      },
+      "validRange": {
+        "type": "array",
+        "deprecated": false
+      },
+      "value": {
+        "type": "any",
+        "deprecated": false
+      },
+      "classNames": {
+        "type": "object",
+        "deprecated": false
+      },
+      "styles": {
+        "type": "object",
+        "deprecated": false
+      }
+    },
+    "events": {
+      "onChange": {
+        "params": ["date"]
+      },
+      "onPanelChange": {
+        "params": ["date", "mode"]
+      },
+      "onSelect": {
+        "params": ["date", "info"]
       }
     }
   }

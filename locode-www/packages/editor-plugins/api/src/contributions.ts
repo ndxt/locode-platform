@@ -194,6 +194,8 @@ interface InspectorTabSelectionContext {
   selectedNode?: SchemaNode;
   contract?: ComponentContract;
   selectedNodeTreeId?: string | undefined;
+  /** Select a schema node from an inspector-owned navigation action. */
+  onSelectNode?: ((nodeId: string) => void) | undefined;
 }
 
 interface InspectorTabEditingContext {

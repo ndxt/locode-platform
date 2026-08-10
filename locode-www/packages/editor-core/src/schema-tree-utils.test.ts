@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { calendarContract, type PageSchema, type SchemaNode } from '@shenbi/schema';
 import {
   canSchemaNodeAcceptCanvasChildren,
   cloneSchemaNodeWithFreshIds,
@@ -21,7 +22,7 @@ describe('schema-tree-utils', () => {
             children: [],
           },
         ],
-      } as any),
+      } as PageSchema),
     ).toBe(false);
     expect(
       hasSchemaContent({
@@ -38,7 +39,7 @@ describe('schema-tree-utils', () => {
             ],
           },
         ],
-      } as any),
+      } as PageSchema),
     ).toBe(true);
   });
 
@@ -57,18 +58,38 @@ describe('schema-tree-utils', () => {
         },
       ],
     };
-    const resolveContract = (componentType: string) => (
-      componentType === 'Card'
-        ? { children: { type: 'nodes' } }
-        : undefined
-    );
+    const resolveContract = (componentType: string) =>
+      componentType === 'Card' ? { children: { type: 'nodes' } } : undefined;
 
-    expect(canSchemaNodeAcceptCanvasChildren(schema as any, 'card-1', resolveContract)).toBe(true);
-    expect(canSchemaNodeAcceptCanvasChildren(schema as any, 'input-1', resolveContract)).toBe(false);
-    expect(resolveCanvasDropPosition(schema as any, {
-      placement: 'inside',
-      targetNodeSchemaId: 'input-1',
-    }, resolveContract)).toBeUndefined();
+    expect(canSchemaNodeAcceptCanvasChildren(schema as PageSchema, 'card-1', resolveContract)).toBe(
+      true,
+    );
+    expect(
+      canSchemaNodeAcceptCanvasChildren(schema as PageSchema, 'input-1', resolveContract),
+    ).toBe(false);
+    expect(
+      resolveCanvasDropPosition(
+        schema as PageSchema,
+        {
+          placement: 'inside',
+          targetNodeSchemaId: 'input-1',
+        },
+        resolveContract,
+      ),
+    ).toBeUndefined();
+  });
+
+  it('Calendar 契约允许日期格模板节点拖入 children', () => {
+    const schema = {
+      id: 'calendar-page',
+      body: [{ id: 'calendar-1', component: 'Calendar', children: [] }],
+    };
+
+    expect(
+      canSchemaNodeAcceptCanvasChildren(schema as PageSchema, 'calendar-1', (componentType) =>
+        componentType === 'Calendar' ? calendarContract : undefined,
+      ),
+    ).toBe(true);
   });
 
   it('mixed 组件会按当前 children 状态判断是否能作为容器', () => {
@@ -111,15 +132,31 @@ describe('schema-tree-utils', () => {
       return undefined;
     };
 
-    expect(canSchemaNodeAcceptCanvasChildren(schema as any, 'button-text', resolveContract)).toBe(false);
-    expect(canSchemaNodeAcceptCanvasChildren(schema as any, 'button-empty', resolveContract)).toBe(false);
-    expect(canSchemaNodeAcceptCanvasChildren(schema as any, 'button-container', resolveContract)).toBe(true);
-    expect(canSchemaNodeAcceptCanvasChildren(schema as any, 'card-empty', resolveContract)).toBe(true);
-    expect(canSchemaNodeAcceptCanvasChildren(schema as any, 'card-legacy', resolveContract)).toBe(true);
-    expect(resolveCanvasDropPosition(schema as any, {
-      placement: 'inside',
-      targetNodeSchemaId: 'button-empty',
-    }, resolveContract)).toBeUndefined();
+    expect(
+      canSchemaNodeAcceptCanvasChildren(schema as PageSchema, 'button-text', resolveContract),
+    ).toBe(false);
+    expect(
+      canSchemaNodeAcceptCanvasChildren(schema as PageSchema, 'button-empty', resolveContract),
+    ).toBe(false);
+    expect(
+      canSchemaNodeAcceptCanvasChildren(schema as PageSchema, 'button-container', resolveContract),
+    ).toBe(true);
+    expect(
+      canSchemaNodeAcceptCanvasChildren(schema as PageSchema, 'card-empty', resolveContract),
+    ).toBe(true);
+    expect(
+      canSchemaNodeAcceptCanvasChildren(schema as PageSchema, 'card-legacy', resolveContract),
+    ).toBe(true);
+    expect(
+      resolveCanvasDropPosition(
+        schema as PageSchema,
+        {
+          placement: 'inside',
+          targetNodeSchemaId: 'button-empty',
+        },
+        resolveContract,
+      ),
+    ).toBeUndefined();
   });
 
   it('复制节点时会为整棵子树刷新 id', () => {
@@ -136,10 +173,10 @@ describe('schema-tree-utils', () => {
           component: 'Input',
         },
       ],
-    } as any);
+    } as SchemaNode);
 
     expect(cloned.id).toBe('card-11111111');
-    expect((cloned.children as any[])?.[0]?.id).toBe('input-11111111');
+    expect((cloned.children as SchemaNode[])?.[0]?.id).toBe('input-11111111');
   });
 
   it('会解析 body 和 children 数组位置', () => {
@@ -173,11 +210,12 @@ describe('schema-tree-utils', () => {
       ],
     };
 
-    expect(resolveCanvasDropPosition(schema as any, { placement: 'root' }, () => undefined))
-      .toEqual({
-        parentTreeId: 'body.0',
-        index: 1,
-      });
+    expect(
+      resolveCanvasDropPosition(schema as PageSchema, { placement: 'root' }, () => undefined),
+    ).toEqual({
+      parentTreeId: 'body.0',
+      index: 1,
+    });
   });
 
   it('唯一根 Container 页面会识别根容器 children 和透明布局内节点为画布根层级', () => {
@@ -217,10 +255,14 @@ describe('schema-tree-utils', () => {
       ],
     };
 
-    expect(isCanvasRootLevelTreeId(schema as any, 'body.0')).toBe(true);
-    expect(isCanvasRootLevelTreeId(schema as any, 'body.0.children.0')).toBe(true);
-    expect(isCanvasRootLevelTreeId(schema as any, 'body.0.children.1.children.0')).toBe(true);
-    expect(isCanvasRootLevelTreeId(schema as any, 'body.0.children.2.children.0')).toBe(false);
+    expect(isCanvasRootLevelTreeId(schema as PageSchema, 'body.0')).toBe(true);
+    expect(isCanvasRootLevelTreeId(schema as PageSchema, 'body.0.children.0')).toBe(true);
+    expect(isCanvasRootLevelTreeId(schema as PageSchema, 'body.0.children.1.children.0')).toBe(
+      true,
+    );
+    expect(isCanvasRootLevelTreeId(schema as PageSchema, 'body.0.children.2.children.0')).toBe(
+      false,
+    );
   });
 
   it('多根 body 页面仍会把 root 落点解析到 body 末尾', () => {
@@ -238,7 +280,8 @@ describe('schema-tree-utils', () => {
       ],
     };
 
-    expect(resolveCanvasDropPosition(schema as any, { placement: 'root' }, () => undefined))
-      .toEqual({ index: 2 });
+    expect(
+      resolveCanvasDropPosition(schema as PageSchema, { placement: 'root' }, () => undefined),
+    ).toEqual({ index: 2 });
   });
 });

@@ -64,6 +64,7 @@ const REACT_NODE_PROP_NAMES = new Set([
   'title',
 ]);
 const ACTION_CHAIN_FUNCTION_PROP_NAMES = new Set(['loadMore']);
+const CALENDAR_SCHEMA_RENDER_PROP_NAMES = ['cellRender', 'fullCellRender', 'headerRender'] as const;
 
 function isActionChainValue(value: unknown): value is ActionChain {
   return (
@@ -640,6 +641,50 @@ function convertSchemaLikeReactNodeProps(
   }
 }
 
+function toCalendarDateKey(value: unknown): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+  if (typeof (value as { format?: unknown }).format === 'function') {
+    try {
+      return (value as { format: (pattern: string) => string }).format('YYYY-MM-DD');
+    } catch {
+      // Fall through to valueOf/String for non-Dayjs date-like objects.
+    }
+  }
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10);
+  }
+  try {
+    const primitive = (value as { valueOf?: () => unknown }).valueOf?.();
+    if (primitive !== undefined && primitive !== value) {
+      return String(primitive);
+    }
+  } catch {
+    // Fall through to String.
+  }
+  return String(value);
+}
+
+function wrapSchemaReturningRenderProps(
+  props: Record<string, any>,
+  resolver: ShenbiContextValue['resolver'],
+  nodeId: string | undefined,
+): void {
+  for (const propName of CALENDAR_SCHEMA_RENDER_PROP_NAMES) {
+    const render = props[propName];
+    if (typeof render !== 'function') {
+      continue;
+    }
+    props[propName] = (...args: any[]) =>
+      convertSchemaLikeToReactNode(
+        render(...args),
+        resolver,
+        `${nodeId ?? 'calendar'}-${propName}`,
+      );
+  }
+}
+
 function tryParseOptions(input: unknown): unknown {
   if (typeof input !== 'string') return input;
   const text = input.trim();
@@ -672,6 +717,7 @@ export function NodeRenderer({
 }: NodeRendererProps): ReactElement | null {
   const { runtime, resolver, getPopupContainer, mode } = useShenbi();
   const isDesign = mode === 'design';
+  const suppressDesignNodeMarkers = isDesign && extraContext?.__suppressDesignNodeMarkers === true;
   const ctx: ExpressionContext = runtime.getContext(extraContext);
 
   // Step 2: 权限检查
@@ -820,7 +866,7 @@ export function NodeRenderer({
   }
 
   // 为编辑器画布提供可点击选中能力
-  if (node.id && Comp !== Fragment) {
+  if (node.id && Comp !== Fragment && !suppressDesignNodeMarkers) {
     resolvedProps['data-shenbi-node-id'] = node.id;
     resolvedProps['data-shenbi-component-type'] = node.componentType;
   }
@@ -1365,13 +1411,58 @@ export function NodeRenderer({
     });
   }
 
+  const usesCalendarCellTemplate =
+    node.componentType === 'Calendar' &&
+    Boolean(node.compiledChildren && node.compiledChildren.length > 0);
+
+  if (node.componentType === 'Calendar') {
+    wrapSchemaReturningRenderProps(resolvedProps, resolver, node.id);
+
+    if (usesCalendarCellTemplate && node.compiledChildren) {
+      const templateChildren = node.compiledChildren;
+      const preferredDesignDate = resolvedProps.value ?? resolvedProps.defaultValue;
+      resolvedProps.fullCellRender = (calendarDate: any, calendarInfo: Record<string, any>) => {
+        if (calendarInfo?.type !== 'date') {
+          return calendarInfo?.originNode ?? null;
+        }
+
+        const cellKey = toCalendarDateKey(calendarDate) ?? 'calendar-cell';
+        const previewKey = toCalendarDateKey(
+          preferredDesignDate ?? calendarInfo?.today ?? calendarDate,
+        );
+        const suppressReplicaMarkers =
+          suppressDesignNodeMarkers || (isDesign && previewKey !== cellKey);
+        const templateContext: Record<string, any> = {
+          ...extraContext,
+          calendarDate,
+          calendarInfo,
+          originNode: calendarInfo?.originNode,
+          ...(suppressReplicaMarkers ? { __suppressDesignNodeMarkers: true } : {}),
+        };
+
+        return createElement(
+          Fragment,
+          null,
+          ...templateChildren.map((child, index) =>
+            renderChild(child, `${cellKey}-${child.id ?? index}`, templateContext),
+          ),
+        );
+      };
+    }
+  }
+
   normalizeAntdCompatProps(node.componentType, resolvedProps);
 
   // Step 11: children
   let children: ReactNode = resolvedProps.children;
   if (node.childrenFn) {
     children = evalExpr(node.childrenFn, ctx);
-  } else if (node.compiledChildren && node.compiledChildren.length > 0 && !isItemsBased) {
+  } else if (
+    node.compiledChildren &&
+    node.compiledChildren.length > 0 &&
+    !isItemsBased &&
+    !usesCalendarCellTemplate
+  ) {
     const renderedChildren = node.compiledChildren.map((child, i) =>
       renderChild(child, child.id ?? i, extraContext),
     );
@@ -1379,6 +1470,9 @@ export function NodeRenderer({
       node.componentType === 'Form.Item' && renderedChildren.length === 1
         ? renderedChildren[0]
         : renderedChildren;
+  }
+  if (usesCalendarCellTemplate) {
+    children = undefined;
   }
   children = convertSchemaLikeToReactNode(children, resolver, node.id);
 

@@ -8,6 +8,6 @@ if (!existsSync(manifest)) {
   throw new Error('Missing @locode2/skills build. Run pnpm --filter @locode2/skills build first.');
 }
 const data = JSON.parse(readFileSync(manifest, 'utf8'));
-if (data.bundleVersion !== '1.0.0' || data.skills?.length !== 9) {
+if (data.bundleVersion !== '1.0.1' || data.skills?.length !== 9) {
   throw new Error('The @locode2/skills manifest is incomplete or has an unsupported version.');
 }

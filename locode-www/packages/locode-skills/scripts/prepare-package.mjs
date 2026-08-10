@@ -58,7 +58,7 @@ const routing = {
   mobile: ['locode', 'locode-mobile'],
   reactPage: ['locode', 'locode-react-page'],
 };
-const manifest = { schemaVersion: 1, bundleVersion: '1.0.0', skills, routing };
+const manifest = { schemaVersion: 1, bundleVersion: '1.0.1', skills, routing };
 const routingEntries = Object.entries(routing)
   .map(
     ([key, values]) =>

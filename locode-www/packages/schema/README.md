@@ -53,6 +53,13 @@
 4. 页面 / 接口上下文的新字段必须优先复用 `ContextValueSchema`，不要在消费侧新增一套平行的类型描述。
 5. 组件属性存在条件显隐、前置字段依赖或隐藏后重置规则时，先按 Setter 条件依赖规范扩展 `ContractProp`，不要在 Setter 或 Gateway 面板里写死字段名。
 
+## Calendar 日期格模板契约
+
+`Calendar.children` 是月视图日期格模板节点集合。模板表达式运行时可读取
+`calendarDate`、`calendarInfo` 和 `originNode`；未配置 children 时保持 Ant Design 原生行为。
+高级 `fullCellRender` 与模板同时存在时由模板优先，页面诊断会给出 warning。年视图月份格不套用
+日期模板。
+
 ## Gateway Contract Props 约定
 
 Gateway 节点 contract 的字段类型由基础 prop helper 表达，例如 `numberProp`、`textProp`、`booleanProp`、`enumProp`。如果某个基础字段需要支持“常量值 / 模板 / 变量”等复杂值切换，不要新增 `typedNumberProp`、`typedStringProp` 这类类型专用 helper，而是在基础 prop 上配置 `typedValueSetter`。

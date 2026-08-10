@@ -7,12 +7,42 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const scriptDir = path.dirname(new URL(import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1');
 const skillDir = path.resolve(scriptDir, '..');
-const repoRoot = path.resolve(skillDir, '..', '..');
+const repoRoot = findRepoRoot(skillDir);
 const schemaRoot = path.join(repoRoot, 'packages', 'schema');
 const typeScriptPath = path.join(repoRoot, 'node_modules', 'typescript');
 const componentsRoot = path.join(skillDir, 'references', 'components');
 
 const ts = require(typeScriptPath);
+const requestedComponents = readRequestedComponents(process.argv.slice(2));
+
+function findRepoRoot(start) {
+  let current = path.resolve(start);
+  while (true) {
+    if (
+      fs.existsSync(path.join(current, 'packages', 'schema')) &&
+      fs.existsSync(path.join(current, 'node_modules', 'typescript'))
+    ) {
+      return current;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) {
+      throw new Error(`Cannot locate the Locode repository root from ${start}`);
+    }
+    current = parent;
+  }
+}
+
+function readRequestedComponents(argv) {
+  const names = new Set();
+  for (let index = 0; index < argv.length; index += 1) {
+    if (argv[index] !== '--component') continue;
+    const name = argv[index + 1]?.trim();
+    if (!name) throw new Error('--component requires a component type');
+    names.add(name);
+    index += 1;
+  }
+  return names;
+}
 
 function rmDir(dir) {
   fs.rmSync(dir, { recursive: true, force: true });
@@ -21,19 +51,20 @@ function rmDir(dir) {
 function walkTsFiles(dir) {
   const files = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name.startsWith('.') || entry.name === 'node_modules' || entry.name === 'dist') continue;
+    if (entry.name.startsWith('.') || entry.name === 'node_modules' || entry.name === 'dist')
+      continue;
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       files.push(...walkTsFiles(fullPath));
       continue;
     }
     if (
-    entry.isFile() &&
-    entry.name.endsWith('.ts') &&
-    !entry.name.endsWith('.d.ts') &&
-    !entry.name.endsWith('.test.ts') &&
-    !entry.name.endsWith('.test.tsx')
-  ) {
+      entry.isFile() &&
+      entry.name.endsWith('.ts') &&
+      !entry.name.endsWith('.d.ts') &&
+      !entry.name.endsWith('.test.ts') &&
+      !entry.name.endsWith('.test.tsx')
+    ) {
       files.push(fullPath);
     }
   }
@@ -84,7 +115,10 @@ function slugifyComponent(componentType) {
 }
 
 function safeFileName(value) {
-  return value.replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  return value
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
 }
 
 function jsonSummary(value) {
@@ -97,7 +131,7 @@ function jsonSummary(value) {
 function enumSummary(values) {
   if (!Array.isArray(values) || values.length === 0) return '';
   return values
-    .map(item => {
+    .map((item) => {
       if (item && typeof item === 'object' && 'value' in item) return String(item.value);
       return String(item);
     })
@@ -123,9 +157,10 @@ function propLine(entry, { deprecated = false } = {}) {
 }
 
 function eventLine([name, event]) {
-  const params = Array.isArray(event?.params) && event.params.length > 0
-    ? ` Params: ${event.params.map(param => `${param.name}:${param.type}`).join(', ')}.`
-    : '';
+  const params =
+    Array.isArray(event?.params) && event.params.length > 0
+      ? ` Params: ${event.params.map((param) => `${param.name}:${param.type}`).join(', ')}.`
+      : '';
   return `- \`${name}\`${event?.description ? `: ${event.description}` : ''}${params}`;
 }
 
@@ -148,8 +183,7 @@ function writeMarkdown(filePath, lines) {
   const legacyLines = [...lines];
   if (legacyLines[legacyLines.length - 1] !== '') legacyLines.push('');
   const legacyContent = `${legacyLines.join(os.EOL)}${os.EOL}`;
-  const normalizeForCompare = (content) =>
-    content.replace(/\r\n/g, '\n').replace(/(?:\n)+$/, '\n');
+  const normalizeForCompare = (content) => content.replace(/\r\n/g, '\n').replace(/(?:\n)+$/, '\n');
   if (
     fs.existsSync(filePath) &&
     normalizeForCompare(fs.readFileSync(filePath, 'utf8')) === normalizeForCompare(legacyContent)
@@ -233,14 +267,22 @@ function writeIndex(contracts, fileByComponent) {
   const lines = [];
   lines.push('# Page Component Index');
   lines.push('');
-  lines.push('Read this index first. After deciding which components a page needs, read only the listed component contract files for those components.');
+  lines.push(
+    'Read this index first. After deciding which components a page needs, read only the listed component contract files for those components.',
+  );
   lines.push('');
-  lines.push(`Generated from \`packages/schema/contracts/page\`. Total components: ${contracts.length}.`);
+  lines.push(
+    `Generated from \`packages/schema/contracts/page\`. Total components: ${contracts.length}.`,
+  );
   lines.push('');
-  for (const [category, categoryContracts] of [...byCategory.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [category, categoryContracts] of [...byCategory.entries()].sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
     lines.push(`## ${category}`);
     lines.push('');
-    for (const contract of categoryContracts.sort((a, b) => a.componentType.localeCompare(b.componentType))) {
+    for (const contract of categoryContracts.sort((a, b) =>
+      a.componentType.localeCompare(b.componentType),
+    )) {
       const file = fileByComponent.get(contract.componentType);
       const summary = contract.usageScenario || contract.description || contract.runtimeType || '';
       lines.push(`- \`${contract.componentType}\` -> \`${file}\`${summary ? ` - ${summary}` : ''}`);
@@ -254,23 +296,42 @@ function main() {
   const tempRoot = compileSchemaToTemp();
   try {
     const contractsIndex = require(path.join(tempRoot, 'contracts', 'index.js'));
-    const contracts = [...contractsIndex.builtinContracts].filter(contract => contract?.componentType);
-    fs.mkdirSync(componentsRoot, { recursive: true });
-    const staleFiles = new Set(
-      walkMarkdownFiles(componentsRoot).map((file) =>
-        path.relative(componentsRoot, file).replace(/\\/g, '/'),
-      ),
+    const allContracts = [...contractsIndex.builtinContracts].filter(
+      (contract) => contract?.componentType,
     );
+    const contracts =
+      requestedComponents.size > 0
+        ? allContracts.filter((contract) => requestedComponents.has(contract.componentType))
+        : allContracts;
+    if (requestedComponents.size > 0 && contracts.length !== requestedComponents.size) {
+      const found = new Set(contracts.map((contract) => contract.componentType));
+      const missing = [...requestedComponents].filter((name) => !found.has(name));
+      throw new Error(`Unknown component contract: ${missing.join(', ')}`);
+    }
+    fs.mkdirSync(componentsRoot, { recursive: true });
+    const staleFiles =
+      requestedComponents.size === 0
+        ? new Set(
+            walkMarkdownFiles(componentsRoot).map((file) =>
+              path.relative(componentsRoot, file).replace(/\\/g, '/'),
+            ),
+          )
+        : new Set();
     const fileByComponent = new Map();
-    for (const contract of contracts.sort((a, b) => a.componentType.localeCompare(b.componentType))) {
+    for (const contract of contracts.sort((a, b) =>
+      a.componentType.localeCompare(b.componentType),
+    )) {
       const relative = writeContractFile(contract);
       fileByComponent.set(contract.componentType, relative);
       staleFiles.delete(relative);
     }
-    writeIndex(contracts, fileByComponent);
-    staleFiles.delete('index.md');
-    for (const relative of staleFiles) fs.rmSync(path.join(componentsRoot, relative), { force: true });
-    console.log(`Generated ${contracts.length} component references in ${componentsRoot}`);
+    if (requestedComponents.size === 0) {
+      writeIndex(contracts, fileByComponent);
+      staleFiles.delete('index.md');
+    }
+    for (const relative of staleFiles)
+      fs.rmSync(path.join(componentsRoot, relative), { force: true });
+    console.log(`Generated ${contracts.length} component reference(s) in ${componentsRoot}`);
   } finally {
     rmDir(tempRoot);
   }

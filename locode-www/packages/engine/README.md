@@ -55,6 +55,13 @@
 
 如果某个能力只在编辑器里成立，不应放进这个包。
 
+## Calendar 模板渲染
+
+`NodeRenderer` 将 Calendar 的嵌套 children 作为月视图日期格模板执行，并注入
+`calendarDate`、`calendarInfo`、`originNode` 表达式上下文。无模板时不改写 Calendar；年视图保留
+Ant Design 原生月份格。设计态重复日期格只允许一个模板实例携带 Schema 节点标记，避免重复 ID
+造成画布选区漂移。Calendar 高级渲染函数返回 SchemaNode 时也会转换为 React 内容。
+
 ## 变更规则
 
 1. 公开类型优先做增量扩展，不做破坏性重命名。

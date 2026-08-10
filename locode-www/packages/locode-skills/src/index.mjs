@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const BUNDLE_VERSION = '1.0.0';
+export const BUNDLE_VERSION = '1.0.1';
 export const SKILL_NAMES = [
   'locode',
   'locode-api',
@@ -150,9 +150,7 @@ export async function installSkills({
   if (client === 'all') {
     const results = [];
     for (const name of ['codex', 'opencode', 'claude-code']) {
-      results.push(
-        await installSkills({ client: name, migrateKnownLegacy, home, cwd, dryRun }),
-      );
+      results.push(await installSkills({ client: name, migrateKnownLegacy, home, cwd, dryRun }));
     }
     return {
       client,
@@ -174,8 +172,12 @@ export async function installSkills({
       digest: await computeDirectoryDigest(conflict.path),
     });
   }
-  const unmanagedLegacy = legacyDetails.filter((conflict) => !knownOfficialDigests.has(conflict.digest));
-  const managedLegacy = legacyDetails.filter((conflict) => knownOfficialDigests.has(conflict.digest));
+  const unmanagedLegacy = legacyDetails.filter(
+    (conflict) => !knownOfficialDigests.has(conflict.digest),
+  );
+  const managedLegacy = legacyDetails.filter((conflict) =>
+    knownOfficialDigests.has(conflict.digest),
+  );
   const projectConflicts = conflicts.filter(
     (conflict) =>
       !legacyConflicts.some((legacy) => resolve(legacy.path) === resolve(conflict.path)),
@@ -191,12 +193,12 @@ export async function installSkills({
   const unmanagedTarget = targetEntries.filter(
     (entry) => !entry.current && !knownOfficialDigests.has(entry.digest),
   );
-  const managedTarget = targetEntries.filter(
-    (entry) => !entry.current && knownOfficialDigests.has(entry.digest),
-  ).map((entry) => ({
-    ...entry,
-    rootName: target.replaceAll(':', '').replaceAll('\\', '_').replaceAll('/', '_'),
-  }));
+  const managedTarget = targetEntries
+    .filter((entry) => !entry.current && knownOfficialDigests.has(entry.digest))
+    .map((entry) => ({
+      ...entry,
+      rootName: target.replaceAll(':', '').replaceAll('\\', '_').replaceAll('/', '_'),
+    }));
   if (projectConflicts.length > 0) {
     throw new Error(
       `发现项目级同名 Locode Skill，拒绝覆盖：${projectConflicts.map((item) => item.path).join(', ')}。请先手工处理项目副本。`,

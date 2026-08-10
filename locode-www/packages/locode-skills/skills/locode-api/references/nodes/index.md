@@ -2,7 +2,7 @@
 
 Read this index first. After deciding which Gateway nodes an API needs, read only the listed node contract files for those node kinds.
 
-Generated from `packages/schema/contracts/gateway`. Total node contracts: 87.
+Generated from `packages/schema/contracts/gateway`. Total node contracts: 98.
 
 ## gateway-data
 

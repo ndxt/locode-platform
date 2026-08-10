@@ -1,6 +1,6 @@
 export const LOCODE_MCP_STATUS_SCOPE_KEY_PREFIX = 'locode.mcp.statusScope';
-export const LOCODE_MCP_NPM_PACKAGE = '@locode2/mcp@1.3.1';
-export const LOCODE_SKILLS_NPM_PACKAGE = '@locode2/skills@1.0.0';
+export const LOCODE_MCP_NPM_PACKAGE = '@locode2/mcp@1.3.2';
+export const LOCODE_SKILLS_NPM_PACKAGE = '@locode2/skills@1.0.1';
 export const LOCODE_NODE_MINIMUM_VERSION = '20.19.0';
 
 const DEFAULT_LOCODE_AGENT_PREFIX = '/locode2/agents';

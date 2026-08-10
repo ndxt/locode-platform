@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ComponentContract } from '@shenbi/schema';
+import { builtinContracts, type ComponentContract } from '@shenbi/schema';
 import { buildPagePaletteAssets } from './page-palette-assets';
 
 const t = (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key;
@@ -35,5 +35,17 @@ describe('buildPagePaletteAssets', () => {
     expect(layoutGroup?.assets[0]?.id).toBe('Layout');
     expect(layoutGroup?.assets[0]?.children?.[0]?.id).toBe('Layout.Header');
     expect(generalGroup?.assets[0]?.id).toBe('Button');
+  });
+
+  it('keeps exactly one Calendar entry in the component palette', () => {
+    const groups = buildPagePaletteAssets(builtinContracts, t);
+    const calendarAssets = groups
+      .flatMap((group) => group.assets)
+      .filter((asset) => {
+        return asset.id === 'Calendar';
+      });
+
+    expect(calendarAssets).toHaveLength(1);
+    expect(calendarAssets[0]?.dragPayload.type).toBe('Calendar');
   });
 });

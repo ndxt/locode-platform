@@ -236,6 +236,33 @@ function isCollectableFormItem(node: SchemaNode): boolean {
 
 export const builtinComponentBindingRules: ComponentBindingRuleContribution[] = [
   {
+    id: 'builtin.calendar.templateRenderConflict',
+    componentTypes: ['Calendar'],
+    check: (context) => {
+      const hasCellTemplate =
+        Array.isArray(context.node.children) &&
+        context.node.children.some((child) => Boolean(toSchemaNode(child)));
+      const fullCellRender = context.node.props?.fullCellRender;
+      const hasFullCellRender =
+        fullCellRender !== undefined &&
+        fullCellRender !== null &&
+        (typeof fullCellRender !== 'string' || fullCellRender.trim().length > 0);
+      if (!hasCellTemplate || !hasFullCellRender) {
+        return [];
+      }
+      return [
+        {
+          code: 'CALENDAR_TEMPLATE_RENDER_CONFLICT',
+          level: 'warning',
+          message:
+            'Calendar date-cell template overrides fullCellRender in month view; clear one of them to remove the ambiguity',
+          nodePath: context.nodePath,
+          fieldKey: 'fullCellRender',
+        },
+      ];
+    },
+  },
+  {
     id: 'builtin.table.dataSourceType',
     componentTypes: ['Table'],
     check: (context) => {

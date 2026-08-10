@@ -8,7 +8,7 @@ import {
   resolveLocodeAuthFromEnv,
 } from '../../../vendor/claude-lib/packages/locode-mcp/src/client.js';
 
-const PACKAGE_VERSION = '1.3.1';
+const PACKAGE_VERSION = '1.3.2';
 
 type SkillClient = 'codex' | 'opencode' | 'claude-code' | 'all';
 
@@ -228,7 +228,7 @@ function isSkillsBundleReady(): boolean {
   try {
     const manifest = loadManifest();
     return (
-      manifest.bundleVersion === '1.0.0' &&
+      manifest.bundleVersion === '1.0.1' &&
       manifest.skills.length === 9 &&
       existsSync(resolve(__dirname, '..'))
     );

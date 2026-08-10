@@ -1796,7 +1796,7 @@ importers:
   packages/locode-mcp:
     dependencies:
       '@locode2/skills':
-        specifier: 1.0.0
+        specifier: 1.0.1
         version: link:../locode-skills
     devDependencies:
       '@types/node':

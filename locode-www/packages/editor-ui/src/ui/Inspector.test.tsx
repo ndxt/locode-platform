@@ -122,4 +122,25 @@ describe('Inspector', () => {
 
     expect(onEventAssistNavigate).toHaveBeenCalledWith({ type: 'method', name: 'openDialog' });
   });
+
+  it('向插件 tab 透传节点选择回调', () => {
+    const onSelectNode = vi.fn();
+    const tabs: InspectorTabContribution[] = [
+      {
+        id: 'props',
+        label: '属性配置',
+        order: 10,
+        render: (context) => (
+          <button type="button" onClick={() => context.selection.onSelectNode?.('cell-root')}>
+            选择模板根节点
+          </button>
+        ),
+      },
+    ];
+
+    render(<Inspector tabs={tabs} onSelectNode={onSelectNode} />);
+    fireEvent.click(screen.getByRole('button', { name: '选择模板根节点' }));
+
+    expect(onSelectNode).toHaveBeenCalledWith('cell-root');
+  });
 });

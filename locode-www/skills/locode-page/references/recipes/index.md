@@ -25,6 +25,11 @@ then assemble one complete PageSchema JSON file.
 - `editable-detail-table.md`: form-owned editable Table detail rows, add/remove rows, disabled
   selected options, quantity validation, and submit value merging.
 
+## Rich component fragments
+
+- `calendar-cell-template.md`: full-size Calendar date-cell templates, runtime context, selection
+  handling, and attendance month-view guidance.
+
 ## Context and schema helpers
 
 - `runtime-context.md`: runtime variables available in events, Table renders, dialogs, methods, Gateway callbacks, and watchers.
@@ -41,6 +46,8 @@ then assemble one complete PageSchema JSON file.
 - Detail through an embedded child page: add `drawer-model-detail.md` and `detail-load.md`.
 - Form pages with editable detail rows, line items, child-table rows, or "新增明细/申请详情":
   add `editable-detail-table.md`.
+- Attendance, scheduling, duty roster, or booking month views: add
+  `calendar-cell-template.md`.
 - Delete: add `delete-confirm.md`.
 - Batch operations: add `batch-selection.md` and the relevant request recipe only when explicitly requested.
 - Expressions or callbacks: add `runtime-context.md`.

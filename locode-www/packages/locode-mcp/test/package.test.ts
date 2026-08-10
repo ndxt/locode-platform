@@ -8,7 +8,7 @@ test('MCP consumes the complete independent skill catalog', () => {
   const manifest = loadManifest();
 
   assert.equal(manifest.schemaVersion, 1);
-  assert.equal(manifest.bundleVersion, '1.0.0');
+  assert.equal(manifest.bundleVersion, '1.0.1');
   assert.deepEqual(
     manifest.skills.map((skill) => skill.name),
     [
@@ -38,6 +38,6 @@ test('package and Claude plugin versions stay aligned', () => {
     readFileSync(join(process.cwd(), '.claude-plugin', 'plugin.json'), 'utf8'),
   ) as { version?: string };
 
-  assert.equal(packageJson.version, '1.3.1');
+  assert.equal(packageJson.version, '1.3.2');
   assert.equal(pluginJson.version, packageJson.version);
 });

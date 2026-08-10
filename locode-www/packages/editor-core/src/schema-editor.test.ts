@@ -101,6 +101,37 @@ describe('schema-editor/patchSchemaNodeEvents', () => {
     expect(body[1]?.id).toBe('__auto_body_1');
   });
 
+  it('Calendar 日期格模板节点会同步显示在编辑器大纲树', () => {
+    const schema: PageSchema = {
+      id: 'calendar-page',
+      body: {
+        id: 'calendar-1',
+        component: 'Calendar',
+        children: [
+          {
+            id: 'calendar-cell-root',
+            component: 'Container',
+            children: [
+              {
+                id: 'calendar-cell-status',
+                component: 'Tag',
+                children: '出勤',
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const tree = buildEditorTree(schema);
+
+    expect(tree[0]?.children?.[0]?.type).toBe('Container');
+    expect(tree[0]?.children?.[0]?.children?.[0]?.type).toBe('Tag');
+    expect(getTreeIdBySchemaNodeId(schema, 'calendar-cell-status')).toBe(
+      'body.children.0.children.0',
+    );
+  });
+
   it('父节点已有 id 时使用父 id 作为子节点自动 id 基准', () => {
     const schema: PageSchema = {
       id: 'table-page',

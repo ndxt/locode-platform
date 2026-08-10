@@ -14,8 +14,11 @@ import {
 
 test('manifest exposes all nine Locode skills', () => {
   const manifest = loadManifest();
-  assert.equal(manifest.bundleVersion, '1.0.0');
-  assert.deepEqual(manifest.skills.map((skill) => skill.name), SKILL_NAMES);
+  assert.equal(manifest.bundleVersion, '1.0.1');
+  assert.deepEqual(
+    manifest.skills.map((skill) => skill.name),
+    SKILL_NAMES,
+  );
   for (const skill of manifest.skills) {
     assert.equal(skill.entry, 'SKILL.md');
     assert.ok(existsSync(join(resolveBundledSkillsRoot(), skill.name, skill.entry)));
@@ -28,19 +31,14 @@ test('install refuses unknown or modified copies and migrates known official cop
     const targetSkill = join(home, '.agents', 'skills', 'locode');
     await mkdir(targetSkill, { recursive: true });
     await writeFile(join(targetSkill, 'SKILL.md'), 'user-modified skill\n');
-    await assert.rejects(
-      () => installSkills({ client: 'codex', home, cwd: home }),
-      /拒绝覆盖/,
-    );
+    await assert.rejects(() => installSkills({ client: 'codex', home, cwd: home }), /拒绝覆盖/);
 
     await rm(targetSkill, { recursive: true, force: true });
     await installSkills({ client: 'codex', home, cwd: home });
     await mkdir(join(home, '.codex', 'skills'), { recursive: true });
-    await cp(
-      join(home, '.agents', 'skills', 'locode'),
-      join(home, '.codex', 'skills', 'locode'),
-      { recursive: true },
-    );
+    await cp(join(home, '.agents', 'skills', 'locode'), join(home, '.codex', 'skills', 'locode'), {
+      recursive: true,
+    });
     await assert.rejects(
       () => installSkills({ client: 'codex', home, cwd: home }),
       /官方旧版 Locode Skill/,
@@ -51,7 +49,7 @@ test('install refuses unknown or modified copies and migrates known official cop
     await removeSkills({ client: 'codex', home });
     assert.equal(existsSync(join(home, '.agents', 'skills', 'locode')), false);
     assert.equal(
-      (await readFile(join(home, '.locode2', 'skills', 'state.json')).catch(() => '')),
+      await readFile(join(home, '.locode2', 'skills', 'state.json')).catch(() => ''),
       '',
     );
   } finally {

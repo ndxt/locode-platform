@@ -53,8 +53,8 @@ describe('codex-mcp-setup', () => {
     const command = buildCodexMcpAddCommand(completeInput);
 
     expect(command).toContain(`npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`);
-    expect(command).toContain('npx --yes @locode2/skills@1.0.0 install --client codex');
-    expect(command).toContain('npx --yes @locode2/skills@1.0.0 doctor --client codex --strict');
+    expect(command).toContain('npx --yes @locode2/skills@1.0.1 install --client codex');
+    expect(command).toContain('npx --yes @locode2/skills@1.0.1 doctor --client codex --strict');
     expect(command).not.toContain('codex mcp');
     expect(command).toContain("$env:LOCODE_BASE_URL = 'http://localhost:5173'");
     expect(command).toContain("$env:LOCODE_AUTH_MODE = 'bearer'");
@@ -97,9 +97,9 @@ describe('codex-mcp-setup', () => {
     expect(command).toContain('claude mcp add-json --scope user locode');
     expect(command).toContain('claude mcp remove --scope user locode');
     expect(command).toContain(`npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`);
-    expect(command).toContain('npx --yes @locode2/skills@1.0.0 install --client claude-code');
+    expect(command).toContain('npx --yes @locode2/skills@1.0.1 install --client claude-code');
     expect(command).toContain(
-      'npx --yes @locode2/skills@1.0.0 doctor --client claude-code --strict',
+      'npx --yes @locode2/skills@1.0.1 doctor --client claude-code --strict',
     );
     expect(command).toContain('"type":"stdio"');
     expect(command).toContain('"LOCODE_AUTH_TOKEN":"token-secret-1234"');
@@ -135,8 +135,8 @@ describe('codex-mcp-setup', () => {
     expect(parsed.mcp.locode.environment.LOCODE_MCP_CLIENT_NAME).toBe('OpenCode');
     expect(parsed.mcp.locode.environment.LOCODE_APPLICATION_ID).toBeUndefined();
     expect(parsed.mcp.locode.timeout).toBe(120000);
-    expect(command).toContain('npx --yes @locode2/skills@1.0.0 install --client opencode');
-    expect(command).toContain('npx --yes @locode2/skills@1.0.0 doctor --client opencode --strict');
+    expect(command).toContain('npx --yes @locode2/skills@1.0.1 install --client opencode');
+    expect(command).toContain('npx --yes @locode2/skills@1.0.1 doctor --client opencode --strict');
   });
 
   it('builds safe self-contained Agent setup prompts for every supported client', () => {
@@ -167,10 +167,10 @@ describe('codex-mcp-setup', () => {
 
       expect(prompt).toContain(`请为当前用户的 ${client.name} 完成 Locode MCP`);
       expect(prompt).toContain(
-        `npx --yes @locode2/skills@1.0.0 install --client ${client.kind} --migrate-known-legacy`,
+        `npx --yes @locode2/skills@1.0.1 install --client ${client.kind} --migrate-known-legacy`,
       );
       expect(prompt).toContain(
-        `npx --yes @locode2/skills@1.0.0 doctor --client ${client.kind} --strict`,
+        `npx --yes @locode2/skills@1.0.1 doctor --client ${client.kind} --strict`,
       );
       expect(prompt).toContain(`npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`);
       expect(prompt).toContain(client.strategy);

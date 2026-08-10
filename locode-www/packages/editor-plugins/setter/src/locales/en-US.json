@@ -537,6 +537,24 @@
     "selectNodeFirst": "Please select a node from the component tree first.",
     "selectNodeFirstCanvas": "Please select a node from the component tree or canvas first."
   },
+  "calendarTemplate": {
+    "title": "Date Cell Template",
+    "empty": "Not configured; the native Ant Design calendar is preserved",
+    "attendanceConfigured": "Attendance calendar template is active",
+    "customConfigured": "A custom date cell template is configured",
+    "applyAttendance": "Apply Attendance Template",
+    "selectRoot": "Select Template Root",
+    "clear": "Clear Template",
+    "contextHint": "Templates can use calendarDate, calendarInfo, and originNode expression context.",
+    "replaceConfirm": "This Calendar already has a date cell template. Replace it with the attendance template?",
+    "clearConfirm": "Clear the current Calendar date cell template?",
+    "confirmUnavailable": "The host cannot show a confirmation dialog, so the destructive action was not run.",
+    "schemaUnavailable": "The current page schema is unavailable; the attendance template was not applied.",
+    "nodeUnavailable": "The selected Calendar node could not be found in the current page schema.",
+    "stateUpdateUnavailable": "The template changed, but the host could not atomically add page state. Check selectedDate and attendanceByDate.",
+    "applied": "Attendance calendar template applied.",
+    "cleared": "Date cell template cleared."
+  },
   "actions": {
     "newFlow": "New Flow",
     "searchPlaceholder": "Search Action...",

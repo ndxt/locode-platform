@@ -29,6 +29,18 @@ Use row buttons like:
 - Table `onChange` uses `event[0]` pagination, `event[1]` filters, `event[2]` sorter, and `event[3]` extra.
 - `rowSelection.onChange` uses `event[0]` selected row keys and `event[1]` selected rows.
 
+## Calendar date-cell template context
+
+Inside `Calendar.children`, the renderer injects these values for each month-view date cell:
+
+- `calendarDate`: the current Dayjs date value.
+- `calendarInfo`: Ant Design cell metadata, including `type`, `originNode`, and `today`.
+- `originNode`: shorthand for `calendarInfo.originNode`.
+
+Use `calendarDate.format('YYYY-MM-DD')` to index page state. Calendar `onSelect` is a
+multi-argument event, so read its date from `event[0]` and selection info from `event[1]`.
+Year-view month cells keep their native content and do not instantiate the date template.
+
 ## Dialog context
 
 Inside top-level `dialogs`, `ShenbiPage` injects:

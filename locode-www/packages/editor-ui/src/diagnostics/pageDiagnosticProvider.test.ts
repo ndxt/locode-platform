@@ -680,6 +680,37 @@ describe('collectPageSchemaDiagnostics', () => {
     ).toBe(false);
   });
 
+  it('Calendar 同时配置日期格模板和 fullCellRender 时产生 warning 诊断', async () => {
+    const diagnostics = await collectPageSchemaDiagnostics(
+      createContext({
+        id: 'calendar-page',
+        name: 'Calendar Page',
+        body: [
+          {
+            id: 'calendar-1',
+            component: 'Calendar',
+            props: {
+              fullCellRender: '{{ () => null }}',
+            },
+            children: [
+              {
+                id: 'calendar-cell',
+                component: 'Container',
+                children: [{ component: 'Typography.Text', children: '{{ calendarDate }}' }],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(
+      diagnostics.some(
+        (item) => item.code === 'CALENDAR_TEMPLATE_RENDER_CONFLICT' && item.level === 'warning',
+      ),
+    ).toBe(true);
+  });
+
   it('会按 typeRef 解析最新元数据并发现已删除字段引用', async () => {
     const diagnostics = await collectPageSchemaDiagnostics({
       ...createContext({
