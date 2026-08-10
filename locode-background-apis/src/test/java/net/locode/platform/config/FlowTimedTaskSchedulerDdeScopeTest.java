@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.engine.RunOptApi;
 import net.locode.platform.dde.engine.impl.BizOptFlowImpl;
+import net.locode.platform.dde.model.DataOptCancellationToken;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.OptApiInfo;
@@ -27,9 +28,7 @@ import java.sql.Statement;
 import java.util.Locale;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.*;
 
 /** FlowTimedTaskScheduler -> RunOptApi -> BizOptFlow.run 的 scope 边界验证。 */
 class FlowTimedTaskSchedulerDdeScopeTest {
@@ -206,8 +205,10 @@ class FlowTimedTaskSchedulerDdeScopeTest {
         }
 
         @Override
-        public void callApiFromAgent(String apiId) {
-            directCallApi(apiId, Map.of());
+        public DataOptResult callApiForJob(String apiId, String jobRunId,
+                                           DataOptCancellationToken cancellationToken, Map<String, Object> extraParams) {
+            // 测试替身：直接执行 DDE 流程验证 scope，不依赖 JobRun 表/取消令牌
+            return callOptApi(apiInfo, new DataOptContext(Locale.CHINA));
         }
     }
 }

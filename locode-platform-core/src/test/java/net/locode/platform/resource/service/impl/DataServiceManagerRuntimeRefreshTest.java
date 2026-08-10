@@ -10,8 +10,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.sql.Connection;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 class DataServiceManagerRuntimeRefreshTest {

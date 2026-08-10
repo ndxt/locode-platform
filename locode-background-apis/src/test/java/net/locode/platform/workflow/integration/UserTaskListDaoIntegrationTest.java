@@ -1,5 +1,6 @@
 package net.locode.platform.workflow.integration;
 
+import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.config.IdePlatformApplication;
 import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.workflow.dao.UserTaskListDao;
@@ -10,17 +11,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import com.centit.support.database.utils.PageDesc;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * UserTaskListDao 5 个 list 方法在 H2（MODE=MySQL）上的端到端查询测试。

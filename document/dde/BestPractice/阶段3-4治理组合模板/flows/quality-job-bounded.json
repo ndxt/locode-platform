@@ -1,0 +1,31 @@
+{
+  "description": "阶段4 qualityJob 有界问题明细/告警模板：sqlQuery 页批 → 动态 check 规则 → 项目问题明细表 → 有问题才 notice(alert)。逐规则汇总报告必须由项目侧按 quality_run_id/rule_id merge 到 dmp_quality_result；本模板不把多条明细写进汇总表，也不把隐式 branch 当作 abort。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"rules","type":"sqlQuery","name":"读取项目规则","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{projectDatabaseId}}","querySql":"select rule_id, rule_code, target_object, check_field, rule_formula, severity, fail_action from dmp_quality_rule where status = :status and target_object = :targetObject order by rule_id","queryParams":{"status":"ACTIVE","targetObject":"{{targetObject}}"},"isPaging":false,"limit":"{{maxRules}}","timeoutSeconds":"{{timeoutSeconds}}"}},
+    {"id":"ruleSpecs","type":"defineData","name":"转换为 checkRules 对象数组","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":{"__type__":"template","value":{"#rules":{"ruleKey":"=ruleId","checkField":"=checkField","ruleFormula":"=ruleFormula","ruleName":"=ruleCode","faultMessage":"质量规则未通过"}}}}},
+    {"id":"runContext","type":"defineData","name":"固定本次运行上下文","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":{"qualityRunId":"{{qualityRunId}}","targetObject":"{{targetObject}}","businessDate":"{{businessDate}}"}}},
+    {"id":"data","type":"sqlQuery","name":"读取业务数据页","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{businessDatabaseId}}","querySql":"{{validatedBusinessQuery}}","queryParams":{},"isPaging":true,"isReturnPageInfo":true,"pageNo":"{{pageNo}}","pageSize":"{{pageSize}}","limit":"{{maxRowsPerPage}}","timeoutSeconds":"{{timeoutSeconds}}"}},
+    {"id":"check","type":"check","name":"执行规则校验","exceptionAsError":true,"logLevel":"info","callParams":{"targetData":{"__type__":"leftValue","value":"data.objList"},"appendResult":false,"appendMsg":true,"checkRules":{"__type__":"variable","value":"ruleSpecs"}}},
+    {"id":"issues","type":"map","name":"装配失败明细","exceptionAsError":true,"logLevel":"info","callParams":{"data":{"__type__":"variable","value":"check"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"issue_id","value":"__.runContext.qualityRunId + '-' + ruleId + '-' + {{pageNo}} + '-' + rowIndex"},{"key":"quality_run_id","value":"__.runContext.qualityRunId"},{"key":"rule_id","value":"${ruleId}"},{"key":"target_object","value":"__.runContext.targetObject"},{"key":"row_locator","value":"{{pageNo}} + ':' + rowIndex"},{"key":"safe_message","value":"${errorMsg}"}]} }},
+    {"id":"writeIssues","type":"sqlWrite","name":"写入质量问题明细","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"{{qualityIssueTableId}}","writeType":"merge","saveAsWhole":true,"batchSize":"{{batchSize}}","data":{"__type__":"variable","value":"issues"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"issue_id","value":"${issue_id}"},{"key":"quality_run_id","value":"${quality_run_id}"},{"key":"rule_id","value":"${rule_id}"},{"key":"target_object","value":"${target_object}"},{"key":"row_locator","value":"${row_locator}"},{"key":"safe_message","value":"${safe_message}"}]} }},
+    {"id":"safeResult","type":"defineData","name":"装配脱敏状态","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":{"quality_run_id":"=runContext.qualityRunId","target_object":"=runContext.targetObject","issue_count":"=check.__data_size","page_no":"{{pageNo}}"}}},
+    {"id":"alertGate","type":"branch","name":"有问题才告警（不承担熔断）","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"notice","type":"notice","name":"质量告警（可选）","exceptionAsError":false,"logLevel":"info","callParams":{"sendType":"inner","userType":"system","receivers":"{{alertReceivers}}","subject":"{{alertSubject}}","content":"{{alertContent}}","msgType":"warning","optTag":"{{qualityRunId}}"}},
+    {"id":"results","type":"results","name":"返回脱敏质量状态","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"data","returnData":{"__type__":"variable","value":"safeResult"}}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"rules","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"rules","targetNodeId":"ruleSpecs","stepOrder":"1","edgeType":"T"},
+    {"id":"e3","sourceNodeId":"ruleSpecs","targetNodeId":"runContext","stepOrder":"1","edgeType":"T"},
+    {"id":"e4","sourceNodeId":"runContext","targetNodeId":"data","stepOrder":"1","edgeType":"T"},
+    {"id":"e5","sourceNodeId":"data","targetNodeId":"check","stepOrder":"1","edgeType":"T"},
+    {"id":"e6","sourceNodeId":"check","targetNodeId":"issues","stepOrder":"1","edgeType":"T"},
+    {"id":"e7","sourceNodeId":"issues","targetNodeId":"writeIssues","stepOrder":"1","edgeType":"T"},
+    {"id":"e8","sourceNodeId":"writeIssues","targetNodeId":"safeResult","stepOrder":"1","edgeType":"T"},
+    {"id":"e9","sourceNodeId":"safeResult","targetNodeId":"alertGate","stepOrder":"1","edgeType":"T"},
+    {"id":"e10","sourceNodeId":"alertGate","targetNodeId":"notice","stepOrder":"1","edgeType":"T","expression":"check.__data_size > 0"},
+    {"id":"e11","sourceNodeId":"alertGate","targetNodeId":"results","stepOrder":"2","edgeType":"T","expression":"else"},
+    {"id":"e12","sourceNodeId":"notice","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}

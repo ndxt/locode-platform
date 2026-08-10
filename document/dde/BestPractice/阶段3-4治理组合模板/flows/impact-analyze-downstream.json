@@ -1,0 +1,14 @@
+{
+  "description": "阶段3 impactAnalyze 下游影响模板（MySQL 8+）：从规范化对象键向下游递归，输出对象、深度和去环路径，并保留 stat 汇总结果。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"query","type":"sqlQuery","name":"递归查询影响链","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{projectDatabaseId}}","querySql":"WITH RECURSIVE impact_path AS ( SELECT source_object AS upstream_object, target_object AS impacted_object, 1 AS depth, CAST(CONCAT('|', source_object, '|', target_object, '|') AS CHAR(16384)) AS path_text FROM dmp_lineage_edge WHERE source_object = :startObject AND source_object IS NOT NULL AND target_object IS NOT NULL UNION ALL SELECT e.source_object, e.target_object, p.depth + 1, CAST(CONCAT(p.path_text, e.target_object, '|') AS CHAR(16384)) FROM impact_path p JOIN dmp_lineage_edge e ON e.source_object = p.impacted_object WHERE p.depth < CAST(:maxDepth AS UNSIGNED) AND e.source_object IS NOT NULL AND e.target_object IS NOT NULL AND LOCATE(CONCAT('|', e.target_object, '|'), p.path_text) = 0 ) SELECT upstream_object, impacted_object, depth, path_text FROM impact_path ORDER BY depth, impacted_object","queryParams":{"startObject":"{{startObject}}","maxDepth":"{{maxDepth}}"},"isPaging":false,"firstRowAsObject":false,"limit":"{{maxRows}}","timeoutSeconds":"{{timeoutSeconds}}"}},
+    {"id":"impactCount","type":"stat","name":"汇总影响对象","exceptionAsError":true,"logLevel":"info","callParams":{"data":{"__type__":"variable","value":"query"},"calcFields":[{"targetField":"impacted_count","statField":"impacted_object","statType":"countDistinct"}]}},
+    {"id":"results","type":"results","name":"返回影响链","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"model"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"query","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"query","targetNodeId":"impactCount","stepOrder":"1","edgeType":"T"},
+    {"id":"e3","sourceNodeId":"impactCount","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}

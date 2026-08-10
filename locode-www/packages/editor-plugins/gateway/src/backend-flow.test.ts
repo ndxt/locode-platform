@@ -3,6 +3,7 @@ import type { GatewayDocumentSchema } from './types';
 import {
   applyGatewayMetaToDocument,
   backendDraftToGatewayDocument,
+  buildGatewayExtProps,
   buildGatewaySchemaProps,
   gatewayDocumentToBackendFlow,
 } from './backend-flow';
@@ -132,6 +133,67 @@ function createBranchDocument(): GatewayDocumentSchema {
 }
 
 describe('backend-flow', () => {
+  it('round-trips all four stage2 job orchestration kinds with explicit backend types', () => {
+    const document: GatewayDocumentSchema = {
+      id: 'api-job-orchestration',
+      name: 'Job Orchestration',
+      type: 'api-gateway',
+      nodes: [
+        {
+          id: 'submit',
+          kind: 'job-submit',
+          label: '提交作业',
+          position: { x: 0, y: 0 },
+          config: { optApiId: 'job-b', triggerType: 'MANUAL', requestKey: 'req-1' },
+        },
+        {
+          id: 'dependency',
+          kind: 'job-dependency',
+          label: '依赖',
+          position: { x: 220, y: 0 },
+          config: { upstreamJobIds: 'job-a,job-b', mode: 'wait', timeoutSeconds: 30 },
+        },
+        {
+          id: 'query',
+          kind: 'job-run-query',
+          label: '查询实例',
+          position: { x: 440, y: 0 },
+          config: { jobState: 'PENDING,RUNNING', pageSize: 20 },
+        },
+        {
+          id: 'control',
+          kind: 'job-run-control',
+          label: '控制实例',
+          position: { x: 660, y: 0 },
+          config: { runId: '${query.runId}', action: 'cancel' },
+        },
+      ],
+      edges: [],
+    };
+
+    const flow = gatewayDocumentToBackendFlow(document);
+    expect(flow.nodes.map((node) => node.type)).toEqual([
+      'jobSubmit',
+      'jobDependency',
+      'jobRunQuery',
+      'jobRunControl',
+    ]);
+    const rebuilt = backendDraftToGatewayDocument({
+      optApiId: document.id,
+      optName: document.name,
+      dataOptDescJson: flow,
+    });
+    expect(rebuilt.nodes.map((node) => node.kind)).toEqual([
+      'job-submit',
+      'job-dependency',
+      'job-run-query',
+      'job-run-control',
+    ]);
+    expect(rebuilt.nodes.find((node) => node.kind === 'job-run-control')?.config.action).toBe(
+      'cancel',
+    );
+  });
+
   it('treats document meta as the source of truth for HTTP taskType and routeUrl', () => {
     const document = applyGatewayMetaToDocument({
       id: 'api-http-meta',
@@ -602,5 +664,59 @@ describe('backend-flow', () => {
       existingSchemaProps.extensionOwnedByAnotherFeature,
     );
     expect(schemaProps.gatewayEditorDocument).toEqual(expect.objectContaining({ id: document.id }));
+  });
+
+  it('hydrates flat job metadata from extProps.job and preserves it when taskType leaves T', () => {
+    const rebuilt = backendDraftToGatewayDocument({
+      optApiId: 'job-api',
+      optName: 'Job API',
+      taskType: 'T',
+      taskCron: '0 0 * * * ?',
+      extProps: {
+        job: {
+          upstreamDeps: ['a', 'a', 'b'],
+          businessDateExpr: 'T-1',
+          retryCount: 2,
+          retryIntervalSeconds: 30,
+          timeoutSeconds: 90,
+          alertTargets: ['role-a', 'role-b'],
+          futureOption: 'preserve-me',
+        },
+      },
+      dataOptDescJson: { nodes: [], edges: [] },
+    });
+
+    expect(rebuilt.meta).toEqual(
+      expect.objectContaining({
+        taskType: 'T',
+        jobUpstreamDeps: 'a,a,b',
+        jobBusinessDateExpr: 'T-1',
+        jobRetryCount: '2',
+        jobRetryIntervalSeconds: '30',
+        jobTimeoutSeconds: '90',
+        jobAlertTargets: 'role-a,role-b',
+      }),
+    );
+
+    const switched = applyGatewayMetaToDocument({
+      ...rebuilt,
+      meta: { ...rebuilt.meta, taskType: 'P' },
+    });
+    const extProps = buildGatewayExtProps(switched, {
+      job: { futureOption: 'preserve-me' },
+      params: { source: 'test' },
+    });
+    expect(extProps?.job).toEqual(
+      expect.objectContaining({
+        futureOption: 'preserve-me',
+        upstreamDeps: ['a', 'b'],
+        businessDateExpr: 'T-1',
+        retryCount: 2,
+        retryIntervalSeconds: 30,
+        timeoutSeconds: 90,
+        alertTargets: ['role-a', 'role-b'],
+      }),
+    );
+    expect(extProps?.params).toEqual({ source: 'test' });
   });
 });

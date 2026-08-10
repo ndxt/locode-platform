@@ -49,6 +49,8 @@ import {
   useScenarioSession,
   useTabManager,
   isRuntimePreviewableFileType,
+  type JobRunRecord,
+  type JobStatusController,
 } from '@shenbi/editor-ui';
 import { useCurrentLocale, useTranslation } from '@shenbi/i18n';
 import {
@@ -127,9 +129,7 @@ import type {
   LocodeApplicationListItem,
   LocodeTenantOption,
 } from '../../locode-shell/src/locode/application';
-import {
-  createLocodeAuthorizedFetch,
-} from '../../locode-shell/src/locode/runtime-api';
+import { createLocodeAuthorizedFetch } from '../../locode-shell/src/locode/runtime-api';
 import {
   createLocodeMcpAccessToken,
   getAccessToken,
@@ -826,6 +826,8 @@ function PreviewShellAppContent({
       }),
   });
   const documentTabSnapshot = useTabManager(tabManager);
+  const documentTabsRef = useRef(documentTabSnapshot.tabs);
+  documentTabsRef.current = documentTabSnapshot.tabs;
   const activeDocumentTab = useMemo(() => {
     const tab = documentTabSnapshot.tabs.find(
       (item) => item.fileId === documentTabSnapshot.activeTabId,
@@ -1018,11 +1020,16 @@ function PreviewShellAppContent({
           return;
         }
         workspaceState.refreshFsTree();
+        // Synced VFS emits precise file ids after applying the pull. The host subscription
+        // owns clean-tab reloads in that mode, avoiding two reloads for the same change.
+        if ('subscribeWorkspace' in vfs && typeof vfs.subscribeWorkspace === 'function') {
+          return;
+        }
         const changedFileIds = new Set(refreshResult?.changedFileIds ?? []);
         if (changedFileIds.size === 0) {
           return;
         }
-        const tabsToReload = documentTabSnapshot.tabs
+        const tabsToReload = documentTabsRef.current
           .filter(isFileTabState)
           .filter(
             (tab) =>
@@ -1051,7 +1058,6 @@ function PreviewShellAppContent({
     };
   }, [
     appMode,
-    documentTabSnapshot.tabs,
     externalWorkspaceChange,
     fileEditor.commands,
     runtimeProjectId,
@@ -1468,6 +1474,35 @@ function PreviewShellAppContent({
     () =>
       locodeDatabaseApiClient ? new LocodeFlowInstanceApi(locodeDatabaseApiClient) : undefined,
     [locodeDatabaseApiClient],
+  );
+  // 数据中台定时任务控制接口：供接口日志面板的任务状态区查询/取消/触发作业（/dde/job）。
+  const jobController = useMemo<JobStatusController | undefined>(
+    () =>
+      locodeDatabaseApiClient
+        ? {
+            listRuns: async (optApiId: string) => {
+              const result = await locodeDatabaseApiClient.request<{
+                objList?: JobRunRecord[];
+              }>('/dde/job/runs', {
+                query: { topUnit: locodeHostTopUnit ?? '', optApiId },
+              });
+              return result?.objList ?? [];
+            },
+            cancel: async (runId: string) => {
+              await locodeDatabaseApiClient.request(
+                `/dde/job/runs/${encodeURIComponent(runId)}/cancel`,
+                { method: 'POST' },
+              );
+            },
+            trigger: async (optApiId: string) => {
+              return locodeDatabaseApiClient.request<JobRunRecord | undefined>('/dde/job/submit', {
+                method: 'POST',
+                body: { optApiId },
+              });
+            },
+          }
+        : undefined,
+    [locodeDatabaseApiClient, locodeHostTopUnit],
   );
   const locodeDatabaseCommandContext = useMemo<LocodeDatabaseCommandContext | undefined>(
     () =>
@@ -2181,6 +2216,7 @@ function PreviewShellAppContent({
         plugins={plugins}
         pluginContext={pluginContext}
         resourceCommandExecutor={executeAppCommand}
+        {...(jobController ? { jobController } : {})}
         onCanvasSelectNode={canvasState.handleCanvasSelectNode}
         onCanvasDeselectNode={canvasState.handleCanvasDeselectNode}
         {...(canvasState.selectedNodeId ? { selectedNodeTreeId: canvasState.selectedNodeId } : {})}
@@ -2554,6 +2590,8 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     resolvedTopUnit: previewShellProps.resolvedTopUnit,
     tenantApplicationsLoading: previewShellProps.tenantApplicationsLoading,
   });
+  const editorReady =
+    shellReady && (!projectBootstrap.projectId || Boolean(previewShellProps.vfsAdapter));
   const previewProps = {
     workspaceId,
     ...(projectBootstrap.projectId !== undefined ? { projectId: projectBootstrap.projectId } : {}),
@@ -2614,7 +2652,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
 
   return (
     <>
-      {auth.state.status === 'authenticated' && shellReady ? (
+      {auth.state.status === 'authenticated' && editorReady ? (
         <PreviewShellAppContent key={previewShellKey} {...previewProps} />
       ) : (
         <div
@@ -2635,7 +2673,9 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
                 ? '正在校验乐扣登录状态...'
                 : auth.state.status === 'authenticated'
                   ? projectBootstrap.status === 'ready'
-                    ? '正在加载租户应用...'
+                    ? projectBootstrap.projectId && !previewShellProps.vfsAdapter
+                      ? '正在初始化本地工作区...'
+                      : '正在加载租户应用...'
                     : '正在初始化项目...'
                   : '请先登录乐扣后台...'
             }

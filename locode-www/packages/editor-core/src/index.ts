@@ -16,3 +16,4 @@ export * from './document-provider';
 export * from './page-document-provider';
 export * from './renderer-document-provider';
 export * from './schema-tree-utils';
+export * from './workspace-sync';

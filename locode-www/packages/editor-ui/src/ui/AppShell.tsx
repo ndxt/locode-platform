@@ -42,6 +42,7 @@ import { Inspector } from './Inspector';
 import { CommandPalette, type CommandPaletteItem } from './CommandPalette';
 import { ContextMenuOverlay, type ContextMenuItem } from './ContextMenuOverlay';
 import { Console } from './Console';
+import type { JobStatusController } from './ApiLogsPanel';
 import { StatusBar } from './StatusBar';
 import { resolvePrimaryPanels, type PrimaryPanelContribution } from './primary-panels';
 import { MarkdownDocumentEditor } from './MarkdownDocumentEditor';
@@ -174,6 +175,8 @@ interface AppShellProps {
   resourceCommandExecutor?:
     | ((commandId: string, payload?: unknown) => Promise<unknown>)
     | undefined;
+  /** 作业控制接口（数据中台定时任务），透传给 Console 的接口日志面板 */
+  jobController?: JobStatusController;
   persistenceAdapter?: WorkspacePersistenceAdapter;
   onCanvasSelectNode?: (nodeId: string) => void;
   /** 点击画布空白区域时取消选中 */
@@ -776,6 +779,7 @@ export function AppShell({
   plugins,
   pluginContext,
   resourceCommandExecutor,
+  jobController,
   persistenceAdapter,
   onCanvasSelectNode,
   onCanvasDeselectNode,
@@ -3476,6 +3480,20 @@ export function AppShell({
     getRendererContent,
     rendererContentVersionValue,
   ]);
+  // 数据中台定时任务：从当前接口（gateway 文档 meta）提取 taskType，供 Console 接口日志面板的任务状态区判断是否展示。
+  const activeApiTaskType = React.useMemo(() => {
+    if (!activeFileTab || activeFileTab.fileType !== 'api') {
+      return undefined;
+    }
+    const content = getRendererContent?.(activeFileTab.fileId) ?? canvasRendererContent;
+    if (!isRecord(content)) {
+      return undefined;
+    }
+    const meta = content.meta;
+    const taskType = isRecord(meta) ? meta.taskType : undefined;
+    return typeof taskType === 'string' ? taskType : undefined;
+  }, [activeFileTab, getRendererContent, canvasRendererContent]);
+
   const activeJsonViewerData = React.useMemo(() => {
     if (activeFileTab) {
       if (isPageSchemaFileType(activeFileTab.fileType)) {
@@ -4225,6 +4243,7 @@ export function AppShell({
                   />
                   <Console
                     resourceCommandExecutor={resourceCommandExecutor}
+                    {...(jobController ? { jobController } : {})}
                     debugFocusTick={debugFocusTick}
                     problemFocusTick={problemFocusTick}
                     {...(activeFileTab
@@ -4233,6 +4252,7 @@ export function AppShell({
                             fileId: activeFileTab.fileId,
                             fileType: activeFileTab.fileType,
                             fileName: activeFileTab.fileName,
+                            ...(activeApiTaskType ? { taskType: activeApiTaskType } : {}),
                           },
                         }
                       : {})}

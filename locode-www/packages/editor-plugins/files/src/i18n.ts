@@ -5,8 +5,14 @@ export const filesLocaleResources = {
     title: '文件',
     pluginName: '文件插件',
     empty: '暂无文件，点击上方按钮创建',
+    tree: {
+      loading: '文件树加载中...',
+      loadFailed: '文件树加载失败，请点击刷新重试',
+      emptyDirectory: '目录已加载，当前视图无文件',
+    },
     confirmDelete: '确定删除？',
     confirmDeleteMultiple: '确定删除选中的 {{count}} 项？',
+    confirmDeleteDirty: '其中 {{count}} 个文件有未保存修改，删除后这些修改将丢失。',
     recycleBin: {
       title: '回收站',
       loading: '加载中...',
@@ -61,6 +67,9 @@ export const filesLocaleResources = {
       diffMetadataDifferent: '元数据不同',
       diffSkippedLocal: '跳过本地草稿',
       diffTombstones: '删除记录',
+      confirmOrphanRecycle: '将选中的 {{count}} 个孤儿草稿移入回收站？这些草稿仍可从回收站恢复。',
+      localContentMissing: '本地内容已丢失，无法保留本地版本；请接受远端恢复',
+      acceptRemoteAndRestore: '接受远端并恢复本地内容',
     },
     filter: {
       view: '视图过滤',
@@ -109,8 +118,15 @@ export const filesLocaleResources = {
     title: 'Files',
     pluginName: 'Files Plugin',
     empty: 'No files. Click the button above to create one.',
+    tree: {
+      loading: 'Loading file tree...',
+      loadFailed: 'Failed to load the file tree. Click Refresh to retry.',
+      emptyDirectory: 'Directory loaded; no files in the current view.',
+    },
     confirmDelete: 'Are you sure you want to delete this item?',
     confirmDeleteMultiple: 'Are you sure you want to delete the selected {{count}} items?',
+    confirmDeleteDirty:
+      '{{count}} file(s) have unsaved changes. Those changes will be lost after deletion.',
     recycleBin: {
       title: 'Recycle Bin',
       loading: 'Loading...',
@@ -165,6 +181,11 @@ export const filesLocaleResources = {
       diffMetadataDifferent: 'Metadata differs',
       diffSkippedLocal: 'Skipped local drafts',
       diffTombstones: 'Deletion records',
+      confirmOrphanRecycle:
+        'Move the selected {{count}} orphan drafts to the recycle bin? They can still be restored from there.',
+      localContentMissing:
+        'Local content is missing; the local version cannot be kept. Accept the remote version to restore it.',
+      acceptRemoteAndRestore: 'Accept remote and restore local content',
     },
     filter: {
       view: 'View filter',

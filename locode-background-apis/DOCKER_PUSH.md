@@ -6,7 +6,7 @@
 
 - JDK 17
 - Maven 3.x
-- Docker CLI / Docker Desktop，并确保 `docker --version` 可执行
+- Docker CLI / Docker Desktop，并确保 Docker Linux 引擎已经启动
 - Harbor 账号，需要有 `hub.centit.com/locode/locode-background-apis` 推送权限
 
 ## 更新代码
@@ -109,15 +109,16 @@ cd C:\Users\zhang\Code\Centit\locode-platform\locode-background-apis
 
 ```text
 HARBOR_REGISTRY=hub.centit.com
-HARBOR_PUSH_REGISTRY=hub.centit.com:80
+HARBOR_PUSH_REGISTRY=hub.centit.com
 HARBOR_API_BASE=http://hub.centit.com
 HARBOR_PROJECT=locode
 HARBOR_REPOSITORY=locode-background-apis
 ```
 
-`HARBOR_PUSH_REGISTRY` 使用 `hub.centit.com:80` 是因为当前 Harbor 无端口推送会返回
-`http://hub.centit.com:443/...`，导致 `400 Bad Request`；使用 `:80` 推送后 Harbor 中仍显示为
-`locode/locode-background-apis` 仓库标签。
+Docker 镜像名不能包含 `http://` 协议前缀，因此推送地址使用无端口的
+`hub.centit.com`；Harbor API 查询单独通过 `HARBOR_API_BASE=http://hub.centit.com` 使用
+HTTP。脚本会自动兼容旧配置中的 `hub.centit.com:80` 并归一化为无端口地址；构建时会关闭
+BuildKit provenance，避免旧版 Harbor 拒绝 attestation manifest。
 
 凭据不要写入脚本。可以二选一配置：
 
@@ -165,18 +166,6 @@ docker info
 
 确认 `docker info` 的 `Insecure Registries` 中包含 `hub.centit.com`。
 
-当前 Harbor 的无端口推送可能返回错误的上传地址 `http://hub.centit.com:443/...`，导致
-`400 Bad Request`。实际推送时可将 `hub.centit.com:80` 也加入 `insecure-registries`，并使用
-`hub.centit.com:80` 登录和推送：
-
-```shell
-docker login hub.centit.com:80
-docker tag hub.centit.com/locode/locode-background-apis:26 hub.centit.com:80/locode/locode-background-apis:26
-docker push hub.centit.com:80/locode/locode-background-apis:26
-```
-
-推送后 Harbor 中仍显示为 `locode/locode-background-apis` 仓库标签。
-
 不要把密码写入脚本或提交到代码仓库。执行：
 
 ```shell
@@ -209,8 +198,37 @@ docker push hub.centit.com/locode/locode-background-apis:26
 
 推送后可再次查询 Harbor API，确认新标签已出现。
 
+## MCP PAT 运行配置
+
+`locode-background-apis` 默认启用 Locode MCP 个人访问令牌接口，部署时无需额外增加
+`LOCODE_MCP_TOKEN_ENABLED`。如某个环境不允许使用 PAT，可在 Deployment 容器环境变量中
+显式关闭：
+
+```text
+LOCODE_MCP_TOKEN_ENABLED=false
+```
+
+修改运行环境变量后需要滚动更新 Deployment 才会生效。PAT 元数据存储在 Redis 中，不新增
+数据库表；关闭此开关不会影响浏览器 Session 登录。
+
+## 前端来源配置
+
+后台默认允许 `https://cloud.centit.com` 及本地开发地址发起 CORS、CSRF 写请求和
+WebSocket 连接，生产云端无需额外配置。如果私有化部署使用其他前端域名，可在 Deployment
+容器环境变量中覆盖：
+
+```text
+LOCODE_PUBLIC_ORIGIN=https://locode.example.com
+```
+
+只填写 `scheme://host[:port]`，不要带路径或末尾斜杠。如需允许多个额外来源，可使用 Spring Boot
+配置 `framework.cors.allowed-origins` 和 `framework.websocket.allowed-origins` 覆盖完整列表。
+
 ## 常见问题
 
 - `docker` 命令不可用：先安装 Docker Desktop 或把 Docker CLI 加入 `PATH`。
+- Docker daemon 未运行：启动 Docker Desktop，等待 Linux 引擎就绪后重新执行脚本。
 - 基础镜像拉取失败：确认已 `docker login hub.centit.com`，并且账号有 `library/openjdk` 拉取权限。
+- 推送遇到 EOF：脚本会自动有限重试；若重试耗尽，检查 Harbor Registry 和 token 服务状态。
+- 推送返回 attestation 或 provenance 相关的 `400 Bad Request`：确认使用最新脚本，构建命令应包含 `--provenance=false`。
 - 推送失败：确认账号有 `locode/locode-background-apis` 推送权限，并确认标签未被 Harbor immutable rule 锁定。

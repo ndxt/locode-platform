@@ -4,7 +4,7 @@ import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.resource.po.DataService;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
 /**
  * ES 资源地址解析（I-2）：验证 {@code host:port} 与 {@code scheme://host:port} 均能正确解析，

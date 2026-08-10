@@ -1,0 +1,14 @@
+{
+  "description": "M1.3 项目水位增量模板。先由项目读取 checkpoint 并计算上下界，再调用本 API；目标 merge 成功后由项目以 expected_version CAS 推进水位。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"source","type":"sqlQuery","name":"水位窗口增量读取","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{sourceDatabaseId}}","querySql":"select id, name, amount, updated_at from {{sourceTable}} where updated_at > :lowerWatermark and updated_at <= :upperWatermark order by updated_at, id","queryParams":{"lowerWatermark":"{{lowerWatermark}}","upperWatermark":"{{upperWatermark}}"},"isPaging":true,"isReturnPageInfo":true,"pageNo":"{{pageNo}}","pageSize":"{{pageSize}}"}},
+    {"id":"write","type":"sqlWrite","name":"目标幂等合并","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"{{targetTableId}}","writeType":"merge","saveAsWhole":true,"batchSize":"{{batchSize}}","data":{"__type__":"variable","value":"source.objList"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"id","value":"${id}"},{"key":"name","value":"${name}"},{"key":"amount","value":"${amount}"},{"key":"updated_at","value":"${updatedAt}"}]} }},
+    {"id":"results","type":"results","name":"返回本页状态","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"source","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"source","targetNodeId":"write","stepOrder":"1","edgeType":"T"},
+    {"id":"e3","sourceNodeId":"write","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}

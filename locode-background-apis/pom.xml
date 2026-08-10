@@ -151,12 +151,6 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
-                <configuration>
-                    <!-- 仅本地 mvn spring-boot:run 默认开启 PAT；打包部署仍由环境变量控制。 -->
-                    <environmentVariables>
-                        <LOCODE_MCP_TOKEN_ENABLED>true</LOCODE_MCP_TOKEN_ENABLED>
-                    </environmentVariables>
-                </configuration>
             </plugin>
         </plugins>
     </build>

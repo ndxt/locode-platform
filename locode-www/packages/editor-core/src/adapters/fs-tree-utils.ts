@@ -8,6 +8,11 @@ interface InternalTreeNode {
   path: string;
   updatedAt: number;
   hasSwaggerDoc?: boolean | undefined;
+  syncStatus?: FSNodeMetadata['syncStatus'];
+  localRevision?: number | undefined;
+  remoteNodeRevision?: string | undefined;
+  remoteContentRevision?: string | undefined;
+  contentCached?: boolean | undefined;
   children: InternalTreeNode[] | undefined;
   _sortOrder: number;
 }
@@ -29,6 +34,11 @@ export function buildFSTree(nodes: FSNodeMetadata[]): FSTreeNode[] {
       updatedAt: meta.updatedAt,
       fileType: meta.fileType,
       hasSwaggerDoc: meta.hasSwaggerDoc,
+      syncStatus: meta.syncStatus,
+      localRevision: meta.localRevision,
+      remoteNodeRevision: meta.remoteNodeRevision,
+      remoteContentRevision: meta.remoteContentRevision,
+      contentCached: meta.contentCached,
       children: meta.type === 'directory' ? [] : undefined,
       _sortOrder: meta.sortOrder ?? 0,
     };
@@ -83,6 +93,11 @@ export function buildFSTree(nodes: FSNodeMetadata[]): FSTreeNode[] {
     if (node.hasSwaggerDoc) {
       result.hasSwaggerDoc = true;
     }
+    if (node.syncStatus) result.syncStatus = node.syncStatus;
+    if (node.localRevision !== undefined) result.localRevision = node.localRevision;
+    if (node.remoteNodeRevision) result.remoteNodeRevision = node.remoteNodeRevision;
+    if (node.remoteContentRevision) result.remoteContentRevision = node.remoteContentRevision;
+    if (node.contentCached !== undefined) result.contentCached = node.contentCached;
     if (node.children) {
       result.children = node.children.map(toFSTreeNode);
     }

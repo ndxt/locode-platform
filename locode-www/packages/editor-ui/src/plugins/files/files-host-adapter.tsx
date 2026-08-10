@@ -1,5 +1,5 @@
 import React from 'react';
-import { Braces } from 'lucide-react';
+import { AlertTriangle, Braces, Cloud, LoaderCircle } from 'lucide-react';
 import {
   createFilesPlugin,
   FileExplorer,
@@ -13,6 +13,8 @@ import { useDialog } from '../../hooks/use-dialog';
 type WorkspaceFilesHostSource = Pick<
   WorkspaceHostState,
   | 'fsTree'
+  | 'vfsInitialized'
+  | 'vfsInitializationFailed'
   | 'tabSnapshot'
   | 'dirtyFileIds'
   | 'savingFileIds'
@@ -31,6 +33,7 @@ type WorkspaceFilesHostSource = Pick<
   | 'handleCreateFile'
   | 'handleCreateDirectory'
   | 'handleDeleteNode'
+  | 'handleDeleteNodes'
   | 'handleRefreshRecycleBin'
   | 'handleRestoreRecycleFiles'
   | 'handleDeleteRecycleFiles'
@@ -45,6 +48,20 @@ type WorkspaceFilesHostSource = Pick<
   | 'sharedFileTreeInspectionError'
   | 'handleInspectSharedFileTree'
   | 'handleSyncSharedFileTree'
+  | 'workspaceSyncDetails'
+  | 'workspaceSyncLoading'
+  | 'workspaceSyncError'
+  | 'handleRefreshWorkspaceSync'
+  | 'handleRetrySyncOperation'
+  | 'handleDiscardSyncOperation'
+  | 'handleResolveWorkspaceConflict'
+  | 'remoteOrphanSupported'
+  | 'remoteOrphanScan'
+  | 'remoteOrphanLoading'
+  | 'remoteOrphanError'
+  | 'handleScanRemoteOrphans'
+  | 'handleRestoreRemoteOrphans'
+  | 'handleRecycleRemoteOrphans'
 >;
 
 type WorkspaceFilesHostSourceWithMeta = WorkspaceFilesHostSource & {
@@ -92,6 +109,11 @@ export function createWorkspaceFilesHostAdapter(
   return {
     explorerProps: {
       tree: workspace.fsTree,
+      treeLoadState: workspace.vfsInitializationFailed
+        ? 'error'
+        : workspace.vfsInitialized
+          ? 'ready'
+          : 'loading',
       activeFileId,
       dirtyFileIds: workspace.dirtyFileIds,
       savingFileIds: workspace.savingFileIds,
@@ -110,6 +132,7 @@ export function createWorkspaceFilesHostAdapter(
       onCreateFile: workspace.handleCreateFile,
       onCreateDirectory: workspace.handleCreateDirectory,
       onDeleteNode: workspace.handleDeleteNode,
+      onDeleteNodes: workspace.handleDeleteNodes,
       onRenameNode: workspace.handleRenameNode,
       onRefresh: workspace.refreshFsTree,
       onMoveNode: workspace.handleMoveNode,
@@ -121,6 +144,23 @@ export function createWorkspaceFilesHostAdapter(
             sharedFileTreeInspectionError: workspace.sharedFileTreeInspectionError,
             onInspectSharedFileTree: workspace.handleInspectSharedFileTree,
             onSyncSharedFileTree: workspace.handleSyncSharedFileTree,
+            workspaceSyncDetails: workspace.workspaceSyncDetails,
+            workspaceSyncLoading: workspace.workspaceSyncLoading,
+            workspaceSyncError: workspace.workspaceSyncError,
+            onRefreshWorkspaceSync: workspace.handleRefreshWorkspaceSync,
+            onRetrySyncOperation: workspace.handleRetrySyncOperation,
+            onDiscardSyncOperation: workspace.handleDiscardSyncOperation,
+            onResolveWorkspaceConflict: workspace.handleResolveWorkspaceConflict,
+            ...(workspace.remoteOrphanSupported
+              ? {
+                  remoteOrphanScan: workspace.remoteOrphanScan,
+                  remoteOrphanLoading: workspace.remoteOrphanLoading,
+                  remoteOrphanError: workspace.remoteOrphanError,
+                  onScanRemoteOrphans: workspace.handleScanRemoteOrphans,
+                  onRestoreRemoteOrphans: workspace.handleRestoreRemoteOrphans,
+                  onRecycleRemoteOrphans: workspace.handleRecycleRemoteOrphans,
+                }
+              : {}),
           }
         : {}),
       ...(workspace.recycleBinSupported
@@ -149,10 +189,47 @@ export function createWorkspaceFilesHostAdapter(
 function renderWorkspaceFileNodeMeta(
   node: Parameters<NonNullable<FileExplorerProps['renderNodeMeta']>>[0],
 ) {
-  if (node.fileType !== 'api' || !node.hasSwaggerDoc) {
-    return null;
-  }
-  return <SwaggerFileBadge />;
+  const swagger = node.fileType === 'api' && node.hasSwaggerDoc ? <SwaggerFileBadge /> : null;
+  const sync = node.syncStatus ? <WorkspaceSyncBadge status={node.syncStatus} /> : null;
+  return swagger || sync ? (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+      {sync}
+      {swagger}
+    </span>
+  ) : null;
+}
+
+function WorkspaceSyncBadge({
+  status,
+}: {
+  status: NonNullable<FileExplorerProps['tree'][number]['syncStatus']>;
+}) {
+  if (status === 'clean') return null;
+  const config =
+    status === 'metadata-only'
+      ? { title: '内容将在首次打开时下载', color: '#64748b', Icon: Cloud }
+      : status === 'syncing'
+        ? { title: '正在同步到后台', color: '#2563eb', Icon: LoaderCircle }
+        : status === 'conflict' || status === 'error'
+          ? {
+              title: status === 'conflict' ? '存在同步冲突' : '同步失败，可稍后重试',
+              color: '#dc2626',
+              Icon: AlertTriangle,
+            }
+          : {
+              title: status === 'recovery' ? '待恢复文件' : '本地修改等待同步',
+              color: '#d97706',
+              Icon: Cloud,
+            };
+  return (
+    <span
+      title={config.title}
+      aria-label={config.title}
+      style={{ display: 'inline-flex', color: config.color, flexShrink: 0 }}
+    >
+      <config.Icon size={12} className={status === 'syncing' ? 'animate-spin' : undefined} />
+    </span>
+  );
 }
 
 function SwaggerFileBadge() {

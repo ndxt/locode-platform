@@ -51,6 +51,53 @@ class McpAccessTokenAuthenticationFilterTest {
     }
 
     @Test
+    void allowsOnlyWorkspaceV2ReadAndCommitEndpointsForPat() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        String[][] requests = {
+                {"GET", "/apis/app/workspace/app-1/snapshot"},
+                {"GET", "/apis/app/workspace/app-1/changes"},
+                {"POST", "/apis/app/workspace/app-1/contents:batch"},
+                {"POST", "/apis/app/workspace/app-1/commit"}
+        };
+
+        for (String[] item : requests) {
+            MockHttpServletRequest request = request(item[0], item[1]);
+            request.addHeader("Authorization",
+                    "Bearer loc_pat_token1234567890.secret12345678901234567890123456789012");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilter(request, response, new MockFilterChain());
+            Assertions.assertEquals(200, response.getStatus(), item[0] + " " + item[1]);
+        }
+        Assertions.assertEquals(requests.length, manager.calls.get());
+    }
+
+    @Test
+    void rejectsWorkspaceModeWrongMethodsAndUnknownWorkspaceEndpointsForPat() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        String[][] requests = {
+                {"POST", "/apis/app/workspace/app-1/mode"},
+                {"POST", "/apis/app/workspace/app-1/snapshot"},
+                {"GET", "/apis/app/workspace/app-1/commit"},
+                {"DELETE", "/apis/app/workspace/app-1/changes"},
+                {"GET", "/apis/app/workspace/app-1/unknown"},
+                {"GET", "/apis/app/workspace/app-1/snapshot/extra"},
+                {"GET", "/apis/app/workspace//snapshot"}
+        };
+
+        for (String[] item : requests) {
+            MockHttpServletRequest request = request(item[0], item[1]);
+            request.addHeader("Authorization",
+                    "Bearer loc_pat_token1234567890.secret12345678901234567890123456789012");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilter(request, response, new MockFilterChain());
+            Assertions.assertEquals(403, response.getStatus(), item[0] + " " + item[1]);
+        }
+        Assertions.assertEquals(0, manager.calls.get());
+    }
+
+    @Test
     void passesExistingSessionHeaderWithoutCallingPatManager() throws Exception {
         StubManager manager = new StubManager();
         McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);

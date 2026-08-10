@@ -83,6 +83,10 @@ public class ConstantValue {
 
     public static final String LAST_RETURN_TAG = "__last_return";
 
+    // 数据中台作业运行上下文（callApiForJob 注入，供 jobContext 算子读写作业运行态）
+    public static final String JOB_RUN_ID_TAG = "__job_run_id";
+    public static final String JOB_BUSINESS_DATE_TAG = "__job_business_date";
+
     public static final String DOUBLE_UNDERLINE = "__";
     public static final String FILE_REQUEST_TYPE="file";
     public static final String JSON_REQUEST_TYPE="json";

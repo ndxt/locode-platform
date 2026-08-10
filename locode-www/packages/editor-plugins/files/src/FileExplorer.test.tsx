@@ -251,6 +251,7 @@ describe('FileExplorer', () => {
     render(
       <FileExplorer
         tree={overrides.tree ?? tree}
+        treeLoadState={overrides.treeLoadState}
         activeFileId={overrides.activeFileId ?? 'file-1'}
         readOnly={overrides.readOnly}
         visibleFileTypes={overrides.visibleFileTypes}
@@ -270,6 +271,7 @@ describe('FileExplorer', () => {
         onCreateFile={onCreateFile}
         onCreateDirectory={onCreateDirectory}
         onDeleteNode={overrides.onDeleteNode ?? onDeleteNode}
+        onDeleteNodes={overrides.onDeleteNodes}
         onRenameNode={overrides.onRenameNode ?? onRenameNode}
         onRefresh={overrides.onRefresh ?? onRefresh}
         onMoveNode={overrides.onMoveNode}
@@ -279,6 +281,12 @@ describe('FileExplorer', () => {
         sharedFileTreeInspectionError={overrides.sharedFileTreeInspectionError}
         onInspectSharedFileTree={overrides.onInspectSharedFileTree}
         onSyncSharedFileTree={overrides.onSyncSharedFileTree}
+        remoteOrphanScan={overrides.remoteOrphanScan}
+        remoteOrphanLoading={overrides.remoteOrphanLoading}
+        remoteOrphanError={overrides.remoteOrphanError}
+        onScanRemoteOrphans={overrides.onScanRemoteOrphans}
+        onRestoreRemoteOrphans={overrides.onRestoreRemoteOrphans}
+        onRecycleRemoteOrphans={overrides.onRecycleRemoteOrphans}
         confirmDelete={overrides.confirmDelete}
       />,
     );
@@ -293,6 +301,38 @@ describe('FileExplorer', () => {
       onRefresh,
     };
   }
+
+  it('shows an explicit loaded-empty state inside an expanded directory', async () => {
+    renderExplorer({
+      tree: nestedMultiSelectTree,
+      initialExpandedIds: ['dir-2'],
+    });
+
+    const emptyState = await screen.findByTestId('file-explorer-empty-directory');
+    expect(emptyState).toHaveTextContent('目录已加载，当前视图无文件');
+    expect(emptyState).toHaveAttribute('data-parent-id', 'dir-2');
+
+    fireEvent.click(screen.getByText('archive'));
+    expect(screen.queryByTestId('file-explorer-empty-directory')).not.toBeInTheDocument();
+  });
+
+  it('distinguishes a loading root tree from a genuinely empty tree', () => {
+    renderExplorer({
+      tree: [],
+      treeLoadState: 'loading',
+      recycleBin: { files: [] },
+    });
+
+    expect(screen.getByText('文件树加载中...')).toBeInTheDocument();
+    expect(screen.getByText('回收站')).toBeInTheDocument();
+    expect(screen.queryByText('暂无文件，点击上方按钮创建')).not.toBeInTheDocument();
+  });
+
+  it('shows an actionable root tree load failure', () => {
+    renderExplorer({ tree: [], treeLoadState: 'error' });
+
+    expect(screen.getByText('文件树加载失败，请点击刷新重试')).toBeInTheDocument();
+  });
 
   it('hides db files from the explorer tree', async () => {
     render(
@@ -491,6 +531,117 @@ describe('FileExplorer', () => {
     expect(screen.getByText('远端页面')).toBeInTheDocument();
     expect(screen.getByText('本地改名')).toBeInTheDocument();
     expect(onInspectSharedFileTree).toHaveBeenCalledTimes(1);
+  });
+
+  it('scans and restores selected manifest-external drafts without opening them', async () => {
+    const remoteOrphanScan = {
+      status: 'complete' as const,
+      items: [
+        {
+          remoteId: 'beeb78c3',
+          name: '商品库存详情抽屉',
+          fileType: 'page' as const,
+          proposedName: '商品库存详情抽屉',
+          proposedPath: '/商品库存详情抽屉.page.json',
+          pathConflict: false,
+          hasLocalSnapshot: true,
+        },
+      ],
+      errors: [],
+      scannedAt: '2026-08-04T00:00:00.000Z',
+    };
+    const onScanRemoteOrphans = vi.fn(async () => remoteOrphanScan);
+    const onRestoreRemoteOrphans = vi.fn(async () => ({
+      succeededRemoteIds: ['beeb78c3'],
+      failures: [],
+    }));
+    renderExplorer({
+      sharedFileTreeInspection,
+      onInspectSharedFileTree: vi.fn(async () => sharedFileTreeInspection),
+      onSyncSharedFileTree: vi.fn(async () => undefined),
+      remoteOrphanScan,
+      onScanRemoteOrphans,
+      onRestoreRemoteOrphans,
+      onRecycleRemoteOrphans: vi.fn(async () => ({
+        succeededRemoteIds: [],
+        failures: [],
+      })),
+    });
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    expect(await screen.findByText('孤儿草稿恢复')).toBeInTheDocument();
+    expect(screen.getByText('商品库存详情抽屉')).toBeInTheDocument();
+    expect(screen.getByText('/商品库存详情抽屉.page.json')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('扫描'));
+    expect(onScanRemoteOrphans).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByText('恢复选中项'));
+
+    await waitFor(() => {
+      expect(onRestoreRemoteOrphans).toHaveBeenCalledWith(['beeb78c3']);
+    });
+  });
+
+  it('keeps the manifest panel open while scanning and recycles selected orphan drafts', async () => {
+    vi.useFakeTimers();
+    try {
+      const remoteOrphanScan = {
+        status: 'complete' as const,
+        items: [
+          {
+            remoteId: 'beeb78c3',
+            name: '商品库存详情抽屉',
+            fileType: 'page' as const,
+            proposedName: '商品库存详情抽屉',
+            proposedPath: '/商品库存详情抽屉.page.json',
+            pathConflict: false,
+            hasLocalSnapshot: true,
+          },
+        ],
+        errors: [],
+        scannedAt: '2026-08-04T00:00:00.000Z',
+      };
+      const onScanRemoteOrphans = vi.fn(async () => remoteOrphanScan);
+      const onRecycleRemoteOrphans = vi.fn(async () => ({
+        succeededRemoteIds: ['beeb78c3'],
+        failures: [],
+      }));
+      const confirmDelete = vi.fn(() => true);
+      renderExplorer({
+        sharedFileTreeInspection,
+        onInspectSharedFileTree: vi.fn(async () => sharedFileTreeInspection),
+        onSyncSharedFileTree: vi.fn(async () => undefined),
+        remoteOrphanScan,
+        onScanRemoteOrphans,
+        onRestoreRemoteOrphans: vi.fn(async () => ({
+          succeededRemoteIds: [],
+          failures: [],
+        })),
+        onRecycleRemoteOrphans,
+        confirmDelete,
+      });
+
+      const syncButton = screen.getByRole('button', { name: '同步 Manifest' });
+      fireEvent.click(syncButton);
+      fireEvent.blur(syncButton);
+      fireEvent.click(screen.getByText('扫描'));
+      await vi.advanceTimersByTimeAsync(300);
+
+      expect(screen.getByText('孤儿草稿恢复')).toBeInTheDocument();
+      expect(onScanRemoteOrphans).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(screen.getByRole('checkbox'));
+      fireEvent.click(screen.getByText('移入回收站'));
+      await vi.runAllTimersAsync();
+
+      expect(confirmDelete).toHaveBeenCalledWith(
+        '将选中的 1 个孤儿草稿移入回收站？这些草稿仍可从回收站恢复。',
+      );
+      expect(onRecycleRemoteOrphans).toHaveBeenCalledWith(['beeb78c3']);
+      expect(screen.getByText('孤儿草稿恢复')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not show manifest sync action when unsupported', async () => {
@@ -794,15 +945,17 @@ describe('FileExplorer', () => {
     expect(onMoveNode).toHaveBeenCalledWith('dir-1', 'dir-2', null);
   });
 
-  it('批量删除只弹一次确认，并按裁剪后的节点调用 onDeleteNode', async () => {
+  it('批量删除只弹一次确认，并按裁剪后的节点调用一次 onDeleteNodes', async () => {
     const confirmDelete = vi.fn(() => true);
     const onDeleteNode = vi.fn();
+    const onDeleteNodes = vi.fn();
     const { onRefresh } = renderExplorer({
       tree: multiSelectTree,
       activeFileId: undefined,
       initialExpandedIds: ['dir-1'],
       confirmDelete,
       onDeleteNode,
+      onDeleteNodes,
     });
 
     fireEvent.click(await screen.findByText('pages'), { ctrlKey: true });
@@ -812,11 +965,42 @@ describe('FileExplorer', () => {
 
     await waitFor(() => {
       expect(confirmDelete).toHaveBeenCalledTimes(1);
-      expect(onDeleteNode).toHaveBeenCalledTimes(1);
-      expect(onRefresh).toHaveBeenCalledTimes(1);
+      expect(onDeleteNodes).toHaveBeenCalledTimes(1);
     });
-    expect(confirmDelete).toHaveBeenCalledWith('确定删除选中的 2 项？');
-    expect(onDeleteNode).toHaveBeenCalledWith('dir-1');
+    expect(confirmDelete).toHaveBeenCalledWith(
+      '确定删除？\n\n其中 1 个文件有未保存修改，删除后这些修改将丢失。',
+    );
+    expect(onDeleteNodes).toHaveBeenCalledWith(['dir-1']);
+    expect(onDeleteNode).not.toHaveBeenCalled();
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it('删除请求未完成时忽略重复删除操作', async () => {
+    let resolveDelete!: () => void;
+    const deletePromise = new Promise<void>((resolve) => {
+      resolveDelete = resolve;
+    });
+    const onDeleteNodes = vi.fn(() => deletePromise);
+    renderExplorer({
+      tree: multiSelectTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      initialFocusedId: 'file-1',
+      dirtyFileIds: new Set(),
+      confirmDelete: vi.fn(() => true),
+      onDeleteNodes,
+    });
+    const treeContainer = (await screen.findByText('home')).closest('[tabindex="0"]');
+    expect(treeContainer).not.toBeNull();
+
+    fireEvent.keyDown(treeContainer as Element, { key: 'Delete' });
+    fireEvent.keyDown(treeContainer as Element, { key: 'Delete' });
+
+    await waitFor(() => {
+      expect(onDeleteNodes).toHaveBeenCalledTimes(1);
+    });
+    resolveDelete();
+    await deletePromise;
   });
 
   it('批量删除时单个节点失败不中断后续删除，并保留失败项选中', async () => {
@@ -873,7 +1057,9 @@ describe('FileExplorer', () => {
       expect(onDeleteNode).toHaveBeenCalledWith('file-1');
       expect(onDeleteNode).toHaveBeenCalledWith('file-2');
     });
-    expect(confirmDelete).toHaveBeenCalledWith('确定删除选中的 2 项？');
+    expect(confirmDelete).toHaveBeenCalledWith(
+      '确定删除选中的 2 项？\n\n其中 1 个文件有未保存修改，删除后这些修改将丢失。',
+    );
 
     fireEvent.click(screen.getByText('about'));
     fireEvent.keyDown(treeContainer as Element, { key: 'Delete' });

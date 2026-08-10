@@ -7,7 +7,7 @@ Standalone Locode MCP server for Codex, OpenCode, Claude Code, and other MCP cli
 Requires Node.js 20.19 or newer.
 
 ```bash
-npx --yes @locode2/mcp@1.1.0 serve
+npx --yes @locode2/mcp@1.3.1 serve
 ```
 
 Configure `LOCODE_BASE_URL`, `LOCODE_AUTH_MODE`, and `LOCODE_AUTH_TOKEN`. Set
@@ -34,16 +34,19 @@ or written.
 Validate a new credential before replacing an existing client configuration:
 
 ```bash
-npx --yes @locode2/mcp@1.1.0 doctor
+npx --yes @locode2/mcp@1.3.1 doctor
 ```
 
 `doctor` verifies the current user and tenant list and reports network, 401, and
-403 failures separately.
+403 failures separately. Pass `--application-id <id>` (or set
+`LOCODE_APPLICATION_ID`) to also verify Workspace snapshot access, mode, and
+revision before replacing an existing client configuration.
 
-The server uses the existing whole-document
-`GET/PUT /app/module/tableDesign/{moduleId}` endpoints, so no additional Locode
-backend API is required. These shared metadata writes use last-writer-wins
-semantics; concurrent clients can overwrite one another.
+Workspace V2 projects use the versioned snapshot and atomic commit endpoints.
+File structure batches support `mkdir`, `rmdir`, `rename`, `move`, and `copy` in order;
+`rmdir` is restricted to empty directories, so it cannot remove files. A directory
+can be created and populated in one staged commit. V1 projects
+continue to use the legacy whole-document tableDesign fallback.
 
 ## Portable skills
 
@@ -82,6 +85,6 @@ Stages are retained for 24 hours. Override the state location with
 
 - `serve` (default): run the stdio MCP server.
 - `setup --client <name>`: install the client-specific native skills and print a path-free MCP config.
-- `doctor`: check Node, bundled skills, configuration, backend authentication, and tenant access.
+- `doctor [--application-id <id>]`: check Node, bundled skills, authentication, tenant access, and optional Workspace access.
 - `skills status|update|remove --client <name>`: compatibility proxy to the independent Skills package.
 - `version`: print the package version.

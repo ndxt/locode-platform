@@ -69,10 +69,29 @@ export async function computeDirectoryDigest(root) {
   for (const file of files) {
     hash.update(file.relativePath.replaceAll('\\', '/'));
     hash.update('\0');
-    hash.update(await readFile(file.fullPath));
+    hash.update(normalizeLineEndings(await readFile(file.fullPath)));
     hash.update('\0');
   }
   return hash.digest('hex');
+}
+
+function normalizeLineEndings(buffer) {
+  const normalized = Buffer.allocUnsafe(buffer.length);
+  let writeIndex = 0;
+
+  for (let readIndex = 0; readIndex < buffer.length; readIndex += 1) {
+    const byte = buffer[readIndex];
+    if (byte === 0x0d) {
+      normalized[writeIndex] = 0x0a;
+      writeIndex += 1;
+      if (buffer[readIndex + 1] === 0x0a) readIndex += 1;
+      continue;
+    }
+    normalized[writeIndex] = byte;
+    writeIndex += 1;
+  }
+
+  return normalized.subarray(0, writeIndex);
 }
 
 export async function inspectInstallation({

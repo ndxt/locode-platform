@@ -1,0 +1,44 @@
+{
+  "metadata": {
+    "sourceId": "source-demo",
+    "databaseId": "{{sourceDatabaseId}}",
+    "objectKeyMode": "short_fixture_name_only",
+    "objectKeyNote": "递归查询前必须替换为 database/catalog/schema/type/name 规范化键；短名只用于脱敏样例。",
+    "catalog": "test",
+    "schema": "",
+    "expectedTables": ["dmp_fixture_orders", "dmp_fixture_order_item"],
+    "expectedColumns": ["order_id", "amount", "updated_at"]
+  },
+  "sqlDefinitions": [
+    {
+      "def_id": "def-select-1",
+      "database_id": "{{businessDatabaseId}}",
+      "sql_text": "select o.order_id, o.amount from dmp_fixture_orders o where o.updated_at >= :fromTime"
+    },
+    {
+      "def_id": "def-load-1",
+      "database_id": "{{businessDatabaseId}}",
+      "sql_text": "insert into dmp_fixture_order_item(order_id, amount) select order_id, amount from dmp_fixture_orders"
+    },
+    {
+      "def_id": "def-cte-1",
+      "database_id": "{{businessDatabaseId}}",
+      "sql_text": "with recent_orders as (select order_id from dmp_fixture_orders) select order_id from recent_orders"
+    }
+  ],
+  "lineageEdges": [
+    {"edge_id":"e-orders-items","source_object":"dmp_fixture_orders","target_object":"dmp_fixture_order_item","edge_type":"SQL_REFERENCE"},
+    {"edge_id":"e-items-report","source_object":"dmp_fixture_order_item","target_object":"dmp_fixture_report","edge_type":"SQL_REFERENCE"},
+    {"edge_id":"e-report-dashboard","source_object":"dmp_fixture_report","target_object":"dmp_fixture_dashboard","edge_type":"SQL_REFERENCE"},
+    {"edge_id":"e-dashboard-orders","source_object":"dmp_fixture_dashboard","target_object":"dmp_fixture_orders","edge_type":"SQL_REFERENCE"}
+  ],
+  "qualityRules": [
+    {"rule_id":"amount-non-negative","check_field":"amount","rule_formula":"checkValue >= 0","severity":"STRONG","fail_action":"ABORT"},
+    {"rule_id":"order-id-required","check_field":"orderId","rule_formula":"checkValue != null","severity":"WEAK","fail_action":"ALERT"}
+  ],
+  "qualityRows": [
+    {"order_id":"O1","amount":100,"updated_at":"2026-08-08 08:00:00"},
+    {"order_id":"O2","amount":-1,"updated_at":"2026-08-08 08:01:00"},
+    {"order_id":null,"amount":20,"updated_at":"2026-08-08 08:02:00"}
+  ]
+}

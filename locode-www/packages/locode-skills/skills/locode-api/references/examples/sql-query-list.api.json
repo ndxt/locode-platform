@@ -29,23 +29,23 @@
         "queryParams": {
           "userName": {
             "__type__": "template",
-            "value": "${__request_params.userName}"
+            "value": "{__request_params.userName}"
           },
           "loginName": {
             "__type__": "template",
-            "value": "${__request_params.loginName}"
+            "value": "{__request_params.loginName}"
           },
           "status": {
             "__type__": "template",
-            "value": "${__request_params.status}"
+            "value": "{__request_params.status}"
           },
           "pageNo": {
             "__type__": "template",
-            "value": "${__request_params.pageNo}"
+            "value": "{__request_params.pageNo}"
           },
           "pageSize": {
             "__type__": "template",
-            "value": "${__request_params.pageSize}"
+            "value": "{__request_params.pageSize}"
           }
         },
         "isAppendRequestParams": false,

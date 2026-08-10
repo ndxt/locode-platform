@@ -1,4 +1,5 @@
 import type { PageSchema } from '@shenbi/schema';
+import type { WorkspaceFileSyncStatus } from '../workspace-sync';
 
 // ---------------------------------------------------------------------------
 // File type definitions (extensible)
@@ -54,6 +55,11 @@ export interface FSNodeMetadata {
   size?: number | undefined;
   sortOrder?: number | undefined;
   hasSwaggerDoc?: boolean | undefined;
+  syncStatus?: WorkspaceFileSyncStatus | undefined;
+  localRevision?: number | undefined;
+  remoteNodeRevision?: string | undefined;
+  remoteContentRevision?: string | undefined;
+  contentCached?: boolean | undefined;
 }
 
 export type FileContent = PageSchema | Record<string, unknown> | string;
@@ -66,6 +72,11 @@ export interface FSTreeNode {
   path: string;
   updatedAt?: number | undefined;
   hasSwaggerDoc?: boolean | undefined;
+  syncStatus?: WorkspaceFileSyncStatus | undefined;
+  localRevision?: number | undefined;
+  remoteNodeRevision?: string | undefined;
+  remoteContentRevision?: string | undefined;
+  contentCached?: boolean | undefined;
   children?: FSTreeNode[] | undefined;
 }
 

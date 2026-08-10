@@ -5,8 +5,24 @@ import type {
   CopyNodeResult,
   CreateDirectoryOptions,
   CreateFileOptions,
+  DeleteNodesResult,
   VirtualFileSystemAdapter,
+  WorkspaceTrackedMutationOptions,
 } from './virtual-fs';
+import type {
+  VersionedFileContent,
+  WorkspaceConflictRecord,
+  WorkspaceFileSyncState,
+  WorkspaceMetaRecord,
+  WorkspaceOutboxRecord,
+  WorkspaceRemoteMetadataApplyOptions,
+  WorkspaceRemoteMetadataApplyResult,
+  WorkspaceRemoteMetadataEntry,
+  WorkspaceSearchQuery,
+  WorkspaceSearchResult,
+  WorkspaceSnapshot,
+  WorkspaceSyncPersistenceCapability,
+} from '../workspace-sync';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -102,11 +118,118 @@ function collectNodeSubtree(nodes: FSNodeMetadata[], rootId: string): FSNodeMeta
   return result;
 }
 
-function dbName(projectId: string): string {
-  return `shenbi-vfs-${projectId}`;
+const DB_VERSION = 2;
+const SYNC_STATE_STORE = 'fs_sync_state';
+const SYNC_BASE_STORE = 'fs_sync_base';
+const OUTBOX_STORE = 'fs_outbox';
+const CONFLICT_STORE = 'fs_conflicts';
+const WORKSPACE_META_STORE = 'fs_workspace_meta';
+const SEARCH_INDEX_STORE = 'fs_search_index';
+const LEGACY_SCOPE_OWNER_PREFIX = 'shenbi-vfs-legacy-owner:';
+const LEGACY_SCOPE_MIGRATION_META_KEY = 'legacy-scope-migration:v1';
+const SCOPE_IDENTITY_META_KEY = 'workspace-scope-identity:v1';
+const fallbackMigrationLocks = new Map<string, Promise<void>>();
+const fallbackLegacyOwners = new Map<string, string>();
+const ALL_STORE_NAMES = [
+  'fs_nodes',
+  'fs_content',
+  SYNC_STATE_STORE,
+  SYNC_BASE_STORE,
+  OUTBOX_STORE,
+  CONFLICT_STORE,
+  WORKSPACE_META_STORE,
+  SEARCH_INDEX_STORE,
+] as const;
+
+export interface IndexedDBFileSystemAdapterOptions {
+  /** Tenant/user scope. It is hashed before becoming part of the browser database name. */
+  scopeKey?: string | undefined;
 }
 
-function openDB(name: string, version = 1): Promise<IDBDatabase> {
+function searchableText(content: FileContent): string {
+  return typeof content === 'string' ? content : JSON.stringify(content, null, 2);
+}
+
+function stableScopeHash(value: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+function dbName(projectId: string, scopeKey?: string): string {
+  const scope = scopeKey?.trim();
+  return scope ? `shenbi-vfs-${stableScopeHash(scope)}-${projectId}` : `shenbi-vfs-${projectId}`;
+}
+
+function compareRevision(left: string, right: string): number {
+  try {
+    const leftValue = BigInt(left);
+    const rightValue = BigInt(right);
+    return leftValue < rightValue ? -1 : leftValue > rightValue ? 1 : 0;
+  } catch {
+    return left.localeCompare(right, undefined, { numeric: true });
+  }
+}
+
+async function withMigrationLock<T>(projectId: string, task: () => Promise<T>): Promise<T> {
+  const lockManager =
+    typeof navigator !== 'undefined'
+      ? (
+          navigator as Navigator & {
+            locks?: { request: <R>(name: string, callback: () => Promise<R>) => Promise<R> };
+          }
+        ).locks
+      : undefined;
+  if (lockManager) {
+    return await lockManager.request(`locode-vfs-legacy-migration:${projectId}`, task);
+  }
+  const previous = fallbackMigrationLocks.get(projectId) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = previous.catch(() => undefined).then(() => gate);
+  fallbackMigrationLocks.set(projectId, tail);
+  await previous.catch(() => undefined);
+  try {
+    return await task();
+  } finally {
+    release();
+    if (fallbackMigrationLocks.get(projectId) === tail) fallbackMigrationLocks.delete(projectId);
+  }
+}
+
+function readLegacyOwner(projectId: string): string | undefined {
+  if (typeof localStorage !== 'undefined') {
+    try {
+      return localStorage.getItem(`${LEGACY_SCOPE_OWNER_PREFIX}${projectId}`) ?? undefined;
+    } catch {
+      // Storage can be blocked in private/sandboxed browser contexts.
+      return fallbackLegacyOwners.get(projectId);
+    }
+  }
+  return fallbackLegacyOwners.get(projectId);
+}
+
+function claimLegacyOwner(projectId: string, owner: string): boolean {
+  const current = readLegacyOwner(projectId);
+  if (current && current !== owner) return false;
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(`${LEGACY_SCOPE_OWNER_PREFIX}${projectId}`, owner);
+      return true;
+    } catch {
+      // Fall back to process-local ownership when persistent storage is unavailable.
+    }
+  }
+  fallbackLegacyOwners.set(projectId, owner);
+  return true;
+}
+
+function openDB(name: string, version = DB_VERSION): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(name, version);
     request.onupgradeneeded = () => {
@@ -119,8 +242,37 @@ function openDB(name: string, version = 1): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains('fs_content')) {
         db.createObjectStore('fs_content', { keyPath: 'fileId' });
       }
+      if (!db.objectStoreNames.contains(SYNC_STATE_STORE)) {
+        const store = db.createObjectStore(SYNC_STATE_STORE, { keyPath: 'fileId' });
+        store.createIndex('by-status', 'status', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(SYNC_BASE_STORE)) {
+        db.createObjectStore(SYNC_BASE_STORE, { keyPath: 'fileId' });
+      }
+      if (!db.objectStoreNames.contains(OUTBOX_STORE)) {
+        const store = db.createObjectStore(OUTBOX_STORE, { keyPath: 'id' });
+        store.createIndex('by-state', 'state', { unique: false });
+        store.createIndex('by-next-attempt', 'nextAttemptAt', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(CONFLICT_STORE)) {
+        const store = db.createObjectStore(CONFLICT_STORE, { keyPath: 'id' });
+        store.createIndex('by-file', 'fileId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(WORKSPACE_META_STORE)) {
+        db.createObjectStore(WORKSPACE_META_STORE, { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains(SEARCH_INDEX_STORE)) {
+        db.createObjectStore(SEARCH_INDEX_STORE, { keyPath: 'fileId' });
+      }
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onblocked = () => {
+      console.warn(`[IndexedDB VFS] 数据库升级被旧页面阻塞: ${name}`);
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
     request.onerror = () => reject(request.error);
   });
 }
@@ -168,6 +320,22 @@ function getAll<T>(store: IDBObjectStore): Promise<T[]> {
   return new Promise((resolve, reject) => {
     const request = store.getAll();
     request.onsuccess = () => resolve(request.result as T[]);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function waitForTransaction(transaction: IDBTransaction, message: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error(message));
+    transaction.onabort = () => reject(transaction.error ?? new Error(message));
+  });
+}
+
+function getAllKeys(store: IDBObjectStore): Promise<IDBValidKey[]> {
+  return new Promise((resolve, reject) => {
+    const request = store.getAllKeys();
+    request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
@@ -245,19 +413,50 @@ function removeLegacyFiles(): void {
 // IndexedDBFileSystemAdapter
 // ---------------------------------------------------------------------------
 
-export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
-  private dbCache = new Map<string, IDBDatabase>();
+export class IndexedDBFileSystemAdapter
+  implements VirtualFileSystemAdapter, WorkspaceSyncPersistenceCapability
+{
+  private readonly dbCache = new Map<string, Promise<IDBDatabase>>();
+
+  private readonly dbInstances = new Set<IDBDatabase>();
+
+  private readonly legacyMigrationByProject = new Map<string, Promise<void>>();
+
+  constructor(private readonly options: IndexedDBFileSystemAdapterOptions = {}) {}
 
   private async getDB(projectId: string): Promise<IDBDatabase> {
-    const cached = this.dbCache.get(projectId);
-    if (cached) return cached;
-    const db = await openDB(dbName(projectId));
-    this.dbCache.set(projectId, db);
-    return db;
+    const name = dbName(projectId, this.options.scopeKey);
+    const cached = this.dbCache.get(name);
+    if (cached) return await cached;
+    const promise = openDB(name)
+      .then((db) => {
+        this.dbInstances.add(db);
+        return db;
+      })
+      .catch((error) => {
+        this.dbCache.delete(name);
+        throw error;
+      });
+    this.dbCache.set(name, promise);
+    return await promise;
   }
 
   async initialize(projectId: string): Promise<void> {
     const db = await this.getDB(projectId);
+    const scope = this.options.scopeKey?.trim();
+    if (scope) {
+      await this.ensureScopeIdentity(db, scope);
+      let migration = this.legacyMigrationByProject.get(projectId);
+      if (!migration) {
+        migration = this.migrateLegacyWorkspace(projectId, db).finally(() => {
+          if (this.legacyMigrationByProject.get(projectId) === migration) {
+            this.legacyMigrationByProject.delete(projectId);
+          }
+        });
+        this.legacyMigrationByProject.set(projectId, migration);
+      }
+      await migration;
+    }
 
     // Check if there are any nodes already
     const existingNodes = await tx<FSNodeMetadata[]>(db, 'fs_nodes', 'readonly', (transaction) => {
@@ -272,12 +471,94 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
     removeLegacyFiles();
   }
 
-  async listTree(projectId: string): Promise<FSNodeMetadata[]> {
-    const db = await this.getDB(projectId);
-    return tx<FSNodeMetadata[]>(db, 'fs_nodes', 'readonly', (transaction) => {
-      const store = transaction.objectStore('fs_nodes');
-      return getAll(store);
+  private async ensureScopeIdentity(db: IDBDatabase, scope: string): Promise<void> {
+    await tx<void>(db, WORKSPACE_META_STORE, 'readwrite', async (transaction) => {
+      const store = transaction.objectStore(WORKSPACE_META_STORE);
+      const current = await getByKey<WorkspaceMetaRecord>(store, SCOPE_IDENTITY_META_KEY);
+      if (current !== undefined && current.value !== scope) {
+        throw new Error('Workspace cache scope collision detected');
+      }
+      if (current === undefined) {
+        store.put({
+          key: SCOPE_IDENTITY_META_KEY,
+          value: scope,
+          updatedAt: Date.now(),
+        } satisfies WorkspaceMetaRecord);
+      }
     });
+  }
+
+  private async migrateLegacyWorkspace(projectId: string, targetDb: IDBDatabase): Promise<void> {
+    const scope = this.options.scopeKey?.trim();
+    if (!scope) return;
+    const owner = stableScopeHash(scope);
+    await withMigrationLock(projectId, async () => {
+      if (!claimLegacyOwner(projectId, owner)) return;
+      const [targetNodes, migrationRecord] = await tx<
+        [FSNodeMetadata[], WorkspaceMetaRecord | undefined]
+      >(
+        targetDb,
+        ['fs_nodes', WORKSPACE_META_STORE],
+        'readonly',
+        async (transaction) =>
+          await Promise.all([
+            getAll<FSNodeMetadata>(transaction.objectStore('fs_nodes')),
+            getByKey<WorkspaceMetaRecord>(
+              transaction.objectStore(WORKSPACE_META_STORE),
+              LEGACY_SCOPE_MIGRATION_META_KEY,
+            ),
+          ]),
+      );
+      if (migrationRecord?.value === owner) return;
+
+      const markMigrationComplete = async () => {
+        await tx<void>(targetDb, WORKSPACE_META_STORE, 'readwrite', (transaction) =>
+          putRecord(transaction.objectStore(WORKSPACE_META_STORE), {
+            key: LEGACY_SCOPE_MIGRATION_META_KEY,
+            value: owner,
+            updatedAt: Date.now(),
+          } satisfies WorkspaceMetaRecord),
+        );
+      };
+      if (targetNodes.length > 0) {
+        await markMigrationComplete();
+        return;
+      }
+
+      const legacyDb = await openDB(dbName(projectId));
+      try {
+        const snapshots = await Promise.all(
+          ALL_STORE_NAMES.map(async (storeName) => {
+            if (!legacyDb.objectStoreNames.contains(storeName)) return [storeName, []] as const;
+            const values = await tx<unknown[]>(legacyDb, storeName, 'readonly', (transaction) =>
+              getAll<unknown>(transaction.objectStore(storeName)),
+            );
+            return [storeName, values] as const;
+          }),
+        );
+        if (snapshots.every(([, values]) => values.length === 0)) {
+          await markMigrationComplete();
+          return;
+        }
+        const stores = snapshots
+          .map(([storeName]) => storeName)
+          .filter((storeName) => targetDb.objectStoreNames.contains(storeName));
+        const transaction = targetDb.transaction(stores, 'readwrite');
+        for (const [storeName, values] of snapshots) {
+          if (!targetDb.objectStoreNames.contains(storeName)) continue;
+          const store = transaction.objectStore(storeName);
+          for (const value of values) store.put(cloneJsonValue(value));
+        }
+        await waitForTransaction(transaction, 'IndexedDB legacy workspace migration failed');
+        await markMigrationComplete();
+      } finally {
+        legacyDb.close();
+      }
+    });
+  }
+
+  async listTree(projectId: string): Promise<FSNodeMetadata[]> {
+    return (await this.getWorkspaceSnapshot(projectId)).nodes;
   }
 
   async createFile(
@@ -315,11 +596,16 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
       size,
     };
 
-    const transaction = db.transaction(['fs_nodes', 'fs_content'], 'readwrite');
+    const transaction = db.transaction(['fs_nodes', 'fs_content', SEARCH_INDEX_STORE], 'readwrite');
     transaction.objectStore('fs_nodes').put(node);
     transaction.objectStore('fs_content').put({
       fileId: nodeId,
       content,
+      updatedAt: now,
+    });
+    transaction.objectStore(SEARCH_INDEX_STORE).put({
+      fileId: nodeId,
+      text: searchableText(content),
       updatedAt: now,
     });
 
@@ -352,46 +638,59 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
   }
 
   async writeFile(projectId: string, fileId: string, content: FileContent): Promise<void> {
+    await this.writeFileTransaction(projectId, fileId, content, false);
+  }
+
+  async deleteFile(projectId: string, fileId: string): Promise<void> {
     const db = await this.getDB(projectId);
-    const now = Date.now();
-    const size = JSON.stringify(content).length;
-
-    const transaction = db.transaction(['fs_nodes', 'fs_content'], 'readwrite');
-    const nodeStore = transaction.objectStore('fs_nodes');
-
-    // Update node metadata -- use IDBRequest callback to stay within the transaction
-    const getRequest = nodeStore.get(fileId);
-    getRequest.onsuccess = () => {
-      const existingNode = getRequest.result as FSNodeMetadata | undefined;
-      if (existingNode) {
-        existingNode.updatedAt = now;
-        existingNode.size = size;
-        nodeStore.put(existingNode);
-      }
-    };
-
-    // Update content
-    transaction.objectStore('fs_content').put({
-      fileId,
-      content,
-      updatedAt: now,
-    });
-
+    const transaction = db.transaction(['fs_nodes', 'fs_content', SEARCH_INDEX_STORE], 'readwrite');
+    transaction.objectStore('fs_nodes').delete(fileId);
+    transaction.objectStore('fs_content').delete(fileId);
+    transaction.objectStore(SEARCH_INDEX_STORE).delete(fileId);
     await new Promise<void>((resolve, reject) => {
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error);
     });
   }
 
-  async deleteFile(projectId: string, fileId: string): Promise<void> {
+  async deleteNodes(projectId: string, nodeIds: string[]): Promise<DeleteNodesResult> {
+    const requestedIds = [...new Set(nodeIds.map((nodeId) => nodeId.trim()).filter(Boolean))];
+    if (requestedIds.length === 0) return { deletedNodeIds: [], failures: [] };
     const db = await this.getDB(projectId);
-    const transaction = db.transaction(['fs_nodes', 'fs_content'], 'readwrite');
-    transaction.objectStore('fs_nodes').delete(fileId);
-    transaction.objectStore('fs_content').delete(fileId);
-    await new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error);
-    });
+    const allNodes = await tx<FSNodeMetadata[]>(db, 'fs_nodes', 'readonly', (transaction) =>
+      getAll<FSNodeMetadata>(transaction.objectStore('fs_nodes')),
+    );
+    const nodeById = new Map(allNodes.map((node) => [node.id, node]));
+    const childrenByParentId = new Map<string, string[]>();
+    for (const node of allNodes) {
+      if (!node.parentId) continue;
+      const children = childrenByParentId.get(node.parentId) ?? [];
+      children.push(node.id);
+      childrenByParentId.set(node.parentId, children);
+    }
+    const failures: DeleteNodesResult['failures'] = requestedIds
+      .filter((nodeId) => !nodeById.has(nodeId))
+      .map((nodeId) => ({ nodeId, message: `Node not found: ${nodeId}` }));
+    const toDelete = new Set<string>();
+    const collect = (nodeId: string): void => {
+      if (toDelete.has(nodeId) || !nodeById.has(nodeId)) return;
+      toDelete.add(nodeId);
+      for (const childId of childrenByParentId.get(nodeId) ?? []) collect(childId);
+    };
+    for (const nodeId of requestedIds) collect(nodeId);
+    if (toDelete.size === 0) return { deletedNodeIds: [], failures };
+
+    const transaction = db.transaction(['fs_nodes', 'fs_content', SEARCH_INDEX_STORE], 'readwrite');
+    const nodeStore = transaction.objectStore('fs_nodes');
+    const contentStore = transaction.objectStore('fs_content');
+    const searchStore = transaction.objectStore(SEARCH_INDEX_STORE);
+    for (const nodeId of toDelete) {
+      nodeStore.delete(nodeId);
+      contentStore.delete(nodeId);
+      searchStore.delete(nodeId);
+    }
+    await waitForTransaction(transaction, 'IndexedDB batch delete failed');
+    return { deletedNodeIds: [...toDelete], failures };
   }
 
   async createDirectory(
@@ -451,24 +750,33 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
 
     // Recursive delete: collect all descendant IDs
     const allNodes = await this.listTree(projectId);
+    const childrenByParentId = new Map<string, string[]>();
+    for (const node of allNodes) {
+      if (!node.parentId) continue;
+      const children = childrenByParentId.get(node.parentId) ?? [];
+      children.push(node.id);
+      childrenByParentId.set(node.parentId, children);
+    }
     const toDelete = new Set<string>();
     const collectDescendants = (parentId: string) => {
       toDelete.add(parentId);
-      for (const node of allNodes) {
-        if (node.parentId === parentId && !toDelete.has(node.id)) {
-          collectDescendants(node.id);
+      for (const childId of childrenByParentId.get(parentId) ?? []) {
+        if (!toDelete.has(childId)) {
+          collectDescendants(childId);
         }
       }
     };
     collectDescendants(dirId);
 
-    const transaction = db.transaction(['fs_nodes', 'fs_content'], 'readwrite');
+    const transaction = db.transaction(['fs_nodes', 'fs_content', SEARCH_INDEX_STORE], 'readwrite');
     const nodeStore = transaction.objectStore('fs_nodes');
     const contentStore = transaction.objectStore('fs_content');
+    const searchStore = transaction.objectStore(SEARCH_INDEX_STORE);
 
     for (const id of toDelete) {
       nodeStore.delete(id);
       contentStore.delete(id); // safe even if no content exists
+      searchStore.delete(id);
     }
 
     await new Promise<void>((resolve, reject) => {
@@ -477,7 +785,12 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
     });
   }
 
-  async rename(projectId: string, nodeId: string, newName: string): Promise<FSNodeMetadata> {
+  async rename(
+    projectId: string,
+    nodeId: string,
+    newName: string,
+    options?: WorkspaceTrackedMutationOptions,
+  ): Promise<FSNodeMetadata> {
     const db = await this.getDB(projectId);
     const allNodes = await this.listTree(projectId);
     const node = allNodes.find((n) => n.id === nodeId);
@@ -502,13 +815,19 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
     node.path = newPath;
     node.updatedAt = now;
 
-    const transaction = db.transaction('fs_nodes', 'readwrite');
+    const transaction = db.transaction(
+      options?.trackSync ? ['fs_nodes', SYNC_STATE_STORE] : 'fs_nodes',
+      'readwrite',
+    );
     const store = transaction.objectStore('fs_nodes');
     store.put(node);
 
     // Update descendant paths if directory
     if (node.type === 'directory') {
       this.updateDescendantPathsSync(store, allNodes, nodeId, oldPath, newPath);
+    }
+    if (options?.trackSync) {
+      this.markSyncStatesPending(transaction, [nodeId], now);
     }
 
     await new Promise<void>((resolve, reject) => {
@@ -524,6 +843,7 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
     nodeId: string,
     newParentId: string | null,
     afterNodeId?: string | null,
+    options?: WorkspaceTrackedMutationOptions,
   ): Promise<FSNodeMetadata> {
     const db = await this.getDB(projectId);
     const allNodes = await this.listTree(projectId);
@@ -559,6 +879,7 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
 
     // Calculate sortOrder when afterNodeId is explicitly provided
     const siblingNodes: FSNodeMetadata[] = [];
+    const renormalizedSiblingIds: string[] = [];
     if (afterNodeId !== undefined) {
       for (const n of allNodes) {
         if (n.parentId === newParentId && n.id !== nodeId) {
@@ -588,6 +909,7 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
             // Gap exhausted — renormalize all siblings
             for (let i = 0; i < siblingNodes.length; i++) {
               siblingNodes[i]!.sortOrder = i * 1000;
+              renormalizedSiblingIds.push(siblingNodes[i]!.id);
             }
             const newAfterIdx = siblingNodes.findIndex((n) => n.id === afterNodeId);
             const renormAfter = siblingNodes[newAfterIdx]!;
@@ -614,7 +936,10 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
     node.path = newPath;
     node.updatedAt = now;
 
-    const transaction = db.transaction('fs_nodes', 'readwrite');
+    const transaction = db.transaction(
+      options?.trackSync ? ['fs_nodes', SYNC_STATE_STORE] : 'fs_nodes',
+      'readwrite',
+    );
     const store = transaction.objectStore('fs_nodes');
     store.put(node);
 
@@ -628,6 +953,9 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
     // Update descendant paths if directory
     if (node.type === 'directory') {
       this.updateDescendantPathsSync(store, allNodes, nodeId, oldPath, newPath);
+    }
+    if (options?.trackSync) {
+      this.markSyncStatesPending(transaction, [nodeId, ...renormalizedSiblingIds], now);
     }
 
     await new Promise<void>((resolve, reject) => {
@@ -696,15 +1024,26 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
       throw new Error(`Target already contains a node named ${requestedName}`);
     }
 
-    const contentRecords = await tx<{ fileId: string; content: FileContent }[]>(
+    const sourceFileIds = sourceNodes.filter((node) => node.type === 'file').map((node) => node.id);
+    const contentRecords = await tx<Array<{ fileId: string; content: FileContent } | undefined>>(
       db,
       'fs_content',
       'readonly',
-      (transaction) =>
-        getAll<{ fileId: string; content: FileContent }>(transaction.objectStore('fs_content')),
+      async (transaction) => {
+        const store = transaction.objectStore('fs_content');
+        return await Promise.all(
+          sourceFileIds.map((fileId) =>
+            getByKey<{ fileId: string; content: FileContent }>(store, fileId),
+          ),
+        );
+      },
     );
     const contentByFileId = new Map(
-      contentRecords.map((record) => [record.fileId, record.content]),
+      contentRecords
+        .filter(
+          (record): record is { fileId: string; content: FileContent } => record !== undefined,
+        )
+        .map((record) => [record.fileId, record.content]),
     );
     const now = Date.now();
     const copiedNodes: FSNodeMetadata[] = [];
@@ -732,19 +1071,26 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
       copiedNodeBySourceId.set(source.id, copiedNode);
     }
 
-    const transaction = db.transaction(['fs_nodes', 'fs_content'], 'readwrite');
+    const sourceByCopiedId = new Map(sourceNodes.map((source) => [idMap.get(source.id)!, source]));
+    const transaction = db.transaction(['fs_nodes', 'fs_content', SEARCH_INDEX_STORE], 'readwrite');
     const nodeStore = transaction.objectStore('fs_nodes');
     const contentStore = transaction.objectStore('fs_content');
+    const searchStore = transaction.objectStore(SEARCH_INDEX_STORE);
     for (const copiedNode of copiedNodes) {
       nodeStore.put(copiedNode);
       if (copiedNode.type === 'file') {
-        const source = sourceNodes.find((candidate) => idMap.get(candidate.id) === copiedNode.id);
+        const source = sourceByCopiedId.get(copiedNode.id);
         const sourceContent = source ? contentByFileId.get(source.id) : undefined;
         const copiedContent = normalizeCopiedFileContent(sourceContent, copiedNode);
         if (copiedContent !== undefined) {
           contentStore.put({
             fileId: copiedNode.id,
             content: copiedContent,
+            updatedAt: now,
+          });
+          searchStore.put({
+            fileId: copiedNode.id,
+            text: searchableText(copiedContent),
             updatedAt: now,
           });
         }
@@ -780,15 +1126,802 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
     });
   }
 
+  async getSnapshot(projectId: string): Promise<WorkspaceSnapshot> {
+    return await this.getWorkspaceSnapshot(projectId);
+  }
+
+  async getWorkspaceSnapshot(projectId: string): Promise<WorkspaceSnapshot> {
+    const db = await this.getDB(projectId);
+    const [nodes, syncStates, contentKeys] = await tx<
+      [FSNodeMetadata[], WorkspaceFileSyncState[], IDBValidKey[]]
+    >(
+      db,
+      ['fs_nodes', 'fs_content', SYNC_STATE_STORE],
+      'readonly',
+      async (transaction) =>
+        await Promise.all([
+          getAll<FSNodeMetadata>(transaction.objectStore('fs_nodes')),
+          getAll<WorkspaceFileSyncState>(transaction.objectStore(SYNC_STATE_STORE)),
+          getAllKeys(transaction.objectStore('fs_content')),
+        ]),
+    );
+    const syncStateByFileId = new Map(syncStates.map((state) => [state.fileId, state]));
+    const cachedContentIds = new Set(contentKeys.map(String));
+    let version = 2166136261;
+    const mixVersion = (value: unknown): void => {
+      const text = String(value ?? '');
+      for (let index = 0; index < text.length; index += 1) {
+        version ^= text.charCodeAt(index);
+        version = Math.imul(version, 16777619);
+      }
+    };
+    const decoratedNodes = nodes.map((node) => {
+      const state = syncStateByFileId.get(node.id);
+      const contentCached = cachedContentIds.has(node.id);
+      mixVersion(node.id);
+      mixVersion(node.path);
+      mixVersion(node.parentId);
+      mixVersion(node.name);
+      mixVersion(node.type);
+      mixVersion(node.fileType);
+      mixVersion(node.sortOrder);
+      mixVersion(node.updatedAt);
+      mixVersion(contentCached);
+      mixVersion(state?.status);
+      mixVersion(state?.localRevision);
+      mixVersion(state?.remoteNodeRevision);
+      mixVersion(state?.remoteContentRevision);
+      if (!state) {
+        return node.type === 'file' ? { ...node, contentCached } : node;
+      }
+      return {
+        ...node,
+        syncStatus: state.status,
+        localRevision: state.localRevision,
+        ...(state.remoteNodeRevision ? { remoteNodeRevision: state.remoteNodeRevision } : {}),
+        ...(state.remoteContentRevision
+          ? { remoteContentRevision: state.remoteContentRevision }
+          : {}),
+        ...(node.type === 'file' ? { contentCached } : {}),
+      };
+    });
+    return {
+      projectId,
+      version: version >>> 0,
+      nodes: decoratedNodes,
+      createdAt: Date.now(),
+    };
+  }
+
+  async readFileVersioned(projectId: string, fileId: string): Promise<VersionedFileContent> {
+    const db = await this.getDB(projectId);
+    const [node, contentRow, state] = await tx<
+      [
+        FSNodeMetadata | undefined,
+        { fileId: string; content: FileContent; updatedAt: number } | undefined,
+        WorkspaceFileSyncState | undefined,
+      ]
+    >(
+      db,
+      ['fs_nodes', 'fs_content', SYNC_STATE_STORE],
+      'readonly',
+      async (transaction) =>
+        await Promise.all([
+          getByKey<FSNodeMetadata>(transaction.objectStore('fs_nodes'), fileId),
+          getByKey<{ fileId: string; content: FileContent; updatedAt: number }>(
+            transaction.objectStore('fs_content'),
+            fileId,
+          ),
+          getByKey<WorkspaceFileSyncState>(transaction.objectStore(SYNC_STATE_STORE), fileId),
+        ]),
+    );
+    if (!node || node.type !== 'file') {
+      throw new Error(`File not found: ${fileId}`);
+    }
+    if (!contentRow) throw new Error(`File content not found: ${fileId}`);
+    return {
+      node,
+      content: contentRow.content,
+      localRevision: state?.localRevision ?? node.updatedAt,
+    };
+  }
+
+  async writeFileAtomic(
+    projectId: string,
+    fileId: string,
+    content: FileContent,
+  ): Promise<VersionedFileContent> {
+    return await this.writeFileTransaction(projectId, fileId, content, true);
+  }
+
+  async writeRemoteFileAtomic(
+    projectId: string,
+    fileId: string,
+    content: FileContent,
+    state: WorkspaceFileSyncState,
+  ): Promise<VersionedFileContent> {
+    const db = await this.getDB(projectId);
+    const now = Date.now();
+    const transaction = db.transaction(
+      ['fs_nodes', 'fs_content', SYNC_STATE_STORE, SEARCH_INDEX_STORE],
+      'readwrite',
+    );
+    const nodeStore = transaction.objectStore('fs_nodes');
+    const contentStore = transaction.objectStore('fs_content');
+    const syncStore = transaction.objectStore(SYNC_STATE_STORE);
+    const searchStore = transaction.objectStore(SEARCH_INDEX_STORE);
+    let updatedNode: FSNodeMetadata | undefined;
+    let currentNode: FSNodeMetadata | undefined;
+    let currentState: WorkspaceFileSyncState | undefined;
+    let nodeLoaded = false;
+    let stateLoaded = false;
+    let writeBlocked = false;
+    let applied = false;
+    const applyWhenReady = () => {
+      if (!nodeLoaded || !stateLoaded || applied) return;
+      if (!currentNode || currentNode.type !== 'file' || !currentState) {
+        transaction.abort();
+        return;
+      }
+      const revisionChanged =
+        currentState.localRevision !== state.localRevision ||
+        currentState.remoteNodeRevision !== state.remoteNodeRevision ||
+        currentState.remoteContentRevision !== state.remoteContentRevision;
+      if (revisionChanged || !['metadata-only', 'clean'].includes(currentState.status)) {
+        writeBlocked = true;
+        transaction.abort();
+        return;
+      }
+      applied = true;
+      updatedNode = {
+        ...currentNode,
+        updatedAt: Math.max(currentNode.updatedAt, now),
+        size: JSON.stringify(content).length,
+      };
+      nodeStore.put(updatedNode);
+      contentStore.put({ fileId, content, updatedAt: now });
+      searchStore.put({ fileId, text: searchableText(content), updatedAt: now });
+      syncStore.put({
+        ...currentState,
+        ...state,
+        fileId,
+        status: 'clean',
+        localRevision: currentState.localRevision,
+        updatedAt: now,
+      } satisfies WorkspaceFileSyncState);
+    };
+    const nodeRequest = nodeStore.get(fileId);
+    nodeRequest.onsuccess = () => {
+      currentNode = nodeRequest.result as FSNodeMetadata | undefined;
+      nodeLoaded = true;
+      applyWhenReady();
+    };
+    const stateRequest = syncStore.get(fileId);
+    stateRequest.onsuccess = () => {
+      currentState = stateRequest.result as WorkspaceFileSyncState | undefined;
+      stateLoaded = true;
+      applyWhenReady();
+    };
+    try {
+      await waitForTransaction(transaction, `IndexedDB remote content write failed: ${fileId}`);
+    } catch (error) {
+      if (writeBlocked) {
+        throw new Error(`Local file changed while remote content was loading: ${fileId}`, {
+          cause: error,
+        });
+      }
+      throw error;
+    }
+    if (!updatedNode) {
+      throw new Error(`File not found: ${fileId}`);
+    }
+    return {
+      node: updatedNode,
+      content,
+      localRevision: state.localRevision,
+    };
+  }
+
+  async applyRemoteMetadataSnapshot(
+    projectId: string,
+    entries: WorkspaceRemoteMetadataEntry[],
+    tombstonedFileIds: string[] = [],
+    options: WorkspaceRemoteMetadataApplyOptions = {},
+  ): Promise<WorkspaceRemoteMetadataApplyResult> {
+    const db = await this.getDB(projectId);
+    const mode = options.mode ?? 'replace';
+    const transaction = db.transaction(
+      ['fs_nodes', 'fs_content', SYNC_STATE_STORE, SEARCH_INDEX_STORE, WORKSPACE_META_STORE],
+      'readwrite',
+    );
+    const completion = waitForTransaction(transaction, 'IndexedDB remote metadata apply failed');
+    const nodeStore = transaction.objectStore('fs_nodes');
+    const contentStore = transaction.objectStore('fs_content');
+    const stateStore = transaction.objectStore(SYNC_STATE_STORE);
+    const searchStore = transaction.objectStore(SEARCH_INDEX_STORE);
+    const metaStore = transaction.objectStore(WORKSPACE_META_STORE);
+    const [currentNodes, currentStates, contentKeys, revisionRecord] = await Promise.all([
+      getAll<FSNodeMetadata>(nodeStore),
+      getAll<WorkspaceFileSyncState>(stateStore),
+      getAllKeys(contentStore),
+      getByKey<WorkspaceMetaRecord>(metaStore, 'workspace-sync:revision'),
+    ]);
+    const currentRevision = typeof revisionRecord?.value === 'string' ? revisionRecord.value : '0';
+    const incomingRevision = options.revision ?? currentRevision;
+    const expectedMatches =
+      options.expectedRevision === undefined || options.expectedRevision === currentRevision;
+    const isStale = compareRevision(incomingRevision, currentRevision) < 0;
+    if (!expectedMatches || isStale) {
+      await completion;
+      return {
+        snapshot: await this.getWorkspaceSnapshot(projectId),
+        conflictedFileIds: [],
+        pathConflicts: [],
+        removedFileIds: [],
+        invalidatedContentFileIds: [],
+        applied: false,
+        revision: currentRevision,
+      };
+    }
+    const remoteById = new Map(entries.map((entry) => [entry.node.id, entry]));
+    const currentNodeById = new Map(currentNodes.map((node) => [node.id, node]));
+    const currentStateById = new Map(currentStates.map((state) => [state.fileId, state]));
+    const cachedContentIds = new Set(contentKeys.map(String));
+    const tombstones = new Set(tombstonedFileIds);
+    const protectedStatuses = new Set<WorkspaceFileSyncState['status']>([
+      'local-only',
+      'pending',
+      'syncing',
+      'conflict',
+      'error',
+      'recovery',
+    ]);
+    const nextNodes = new Map<string, FSNodeMetadata>();
+    const nextStates = new Map<string, WorkspaceFileSyncState>();
+    const occupiedPaths = new Map<string, string>();
+    const removedFileIds: string[] = [];
+    const invalidatedContentFileIds: string[] = [];
+    const conflictedFileIds: string[] = [];
+    const pathConflicts: Array<{ remoteFileId: string; localFileId: string }> = [];
+    const pathConflictLocalIds = new Set<string>();
+    const appliedRemoteIds = new Set<string>();
+    const entryDepthById = new Map<string, number>();
+    const entryDepth = (fileId: string, visiting = new Set<string>()): number => {
+      const cached = entryDepthById.get(fileId);
+      if (cached !== undefined) return cached;
+      const entry = remoteById.get(fileId);
+      if (!entry?.node.parentId || visiting.has(fileId)) return 0;
+      visiting.add(fileId);
+      const depth = 1 + entryDepth(entry.node.parentId, visiting);
+      visiting.delete(fileId);
+      entryDepthById.set(fileId, depth);
+      return depth;
+    };
+    const orderedEntries = [...entries].sort(
+      (left, right) => entryDepth(left.node.id) - entryDepth(right.node.id),
+    );
+    const protectLocalPathConflict = (localFileId: string): void => {
+      const localNode = nextNodes.get(localFileId) ?? currentNodeById.get(localFileId);
+      if (!localNode) return;
+      const state = nextStates.get(localFileId) ?? currentStateById.get(localFileId);
+      nextStates.set(localFileId, {
+        ...(state ?? {}),
+        fileId: localFileId,
+        ...(localNode.type === 'file' ? { fileType: localNode.fileType } : {}),
+        status: 'conflict',
+        localRevision: Math.max(1, state?.localRevision ?? 0),
+        updatedAt: Date.now(),
+      });
+      pathConflictLocalIds.add(localFileId);
+    };
+
+    // A pending local delete intentionally has sync state without a local node.
+    // Keep that durable state while applying a remote snapshot so the outbox can
+    // still be retried or resolved as an entire transaction.
+    for (const state of currentStates) {
+      if (!currentNodeById.has(state.fileId) && protectedStatuses.has(state.status)) {
+        nextStates.set(state.fileId, state);
+      }
+    }
+
+    for (const node of currentNodes) {
+      const state = currentStateById.get(node.id);
+      const isProtected = Boolean(state && protectedStatuses.has(state.status));
+      const isKnownRemote =
+        Boolean(state?.remoteId) || ['clean', 'metadata-only'].includes(state?.status ?? '');
+      if (tombstones.has(node.id) && !isProtected) {
+        removedFileIds.push(node.id);
+        continue;
+      }
+      if (mode === 'replace' && isKnownRemote && !remoteById.has(node.id) && !isProtected) {
+        removedFileIds.push(node.id);
+        continue;
+      }
+      if (mode === 'merge' || !remoteById.has(node.id) || isProtected) {
+        nextNodes.set(node.id, node);
+        occupiedPaths.set(node.path.toLocaleLowerCase(), node.id);
+        if (state) nextStates.set(node.id, state);
+      }
+    }
+
+    for (const entry of orderedEntries) {
+      const currentNode = currentNodeById.get(entry.node.id);
+      const currentState = currentStateById.get(entry.node.id);
+      if (currentState && protectedStatuses.has(currentState.status)) {
+        const remoteVersionChanged =
+          currentState.remoteNodeRevision !== entry.state.remoteNodeRevision ||
+          currentState.remoteContentRevision !== entry.state.remoteContentRevision;
+        if (remoteVersionChanged) {
+          conflictedFileIds.push(entry.node.id);
+          continue;
+        }
+        const identityUnchanged = Boolean(
+          currentNode &&
+          currentNode.type === entry.node.type &&
+          currentNode.fileType === entry.node.fileType &&
+          currentNode.name === entry.node.name &&
+          currentNode.parentId === entry.node.parentId,
+        );
+        if (currentNode && identityUnchanged && currentNode.path !== entry.node.path) {
+          const parentPath = entry.node.parentId ? nextNodes.get(entry.node.parentId)?.path : '';
+          const expectedPath =
+            parentPath === undefined
+              ? undefined
+              : `${parentPath}/${getNodePathSegment(entry.node, entry.node.name)}`;
+          if (expectedPath === entry.node.path) {
+            const currentPathKey = currentNode.path.toLocaleLowerCase();
+            const nextPathKey = entry.node.path.toLocaleLowerCase();
+            occupiedPaths.delete(currentPathKey);
+            const occupiedBy = occupiedPaths.get(nextPathKey);
+            if (occupiedBy && occupiedBy !== entry.node.id) {
+              occupiedPaths.set(currentPathKey, entry.node.id);
+              conflictedFileIds.push(entry.node.id);
+              pathConflicts.push({
+                remoteFileId: entry.node.id,
+                localFileId: occupiedBy,
+              });
+              protectLocalPathConflict(occupiedBy);
+              continue;
+            }
+            nextNodes.set(entry.node.id, { ...currentNode, path: entry.node.path });
+            occupiedPaths.set(nextPathKey, entry.node.id);
+          }
+        }
+        continue;
+      }
+      if (currentNode) occupiedPaths.delete(currentNode.path.toLocaleLowerCase());
+      const pathKey = entry.node.path.toLocaleLowerCase();
+      const occupiedBy = occupiedPaths.get(pathKey);
+      if (occupiedBy && occupiedBy !== entry.node.id) {
+        conflictedFileIds.push(entry.node.id);
+        pathConflicts.push({ remoteFileId: entry.node.id, localFileId: occupiedBy });
+        protectLocalPathConflict(occupiedBy);
+        continue;
+      }
+      const contentRevisionChanged = Boolean(
+        currentState?.remoteContentRevision &&
+        entry.state.remoteContentRevision &&
+        currentState.remoteContentRevision !== entry.state.remoteContentRevision,
+      );
+      const invalidateUntracked = Boolean(
+        options.invalidateUntrackedContent &&
+        cachedContentIds.has(entry.node.id) &&
+        (!currentState ||
+          (!currentState.remoteContentRevision && Boolean(entry.state.remoteContentRevision))),
+      );
+      const hasCachedContent =
+        cachedContentIds.has(entry.node.id) && !contentRevisionChanged && !invalidateUntracked;
+      const nextState: WorkspaceFileSyncState = {
+        ...entry.state,
+        localRevision: currentState?.localRevision ?? entry.state.localRevision,
+        status:
+          entry.node.type === 'file' && !hasCachedContent ? 'metadata-only' : entry.state.status,
+        updatedAt: Date.now(),
+      };
+      nextNodes.set(entry.node.id, {
+        ...(currentNode ?? {}),
+        ...entry.node,
+        ...(entry.node.type === 'file' ? { contentCached: hasCachedContent } : {}),
+      });
+      nextStates.set(entry.node.id, nextState);
+      occupiedPaths.set(pathKey, entry.node.id);
+      appliedRemoteIds.add(entry.node.id);
+      if (contentRevisionChanged || invalidateUntracked) {
+        invalidatedContentFileIds.push(entry.node.id);
+      }
+    }
+
+    let removedInvalidRemoteParent = true;
+    while (removedInvalidRemoteParent) {
+      removedInvalidRemoteParent = false;
+      for (const fileId of [...appliedRemoteIds]) {
+        const node = nextNodes.get(fileId);
+        if (!node?.parentId || nextNodes.has(node.parentId)) continue;
+        nextNodes.delete(fileId);
+        nextStates.delete(fileId);
+        appliedRemoteIds.delete(fileId);
+        if (!conflictedFileIds.includes(fileId)) conflictedFileIds.push(fileId);
+        if (node.type === 'file' && !invalidatedContentFileIds.includes(fileId)) {
+          invalidatedContentFileIds.push(fileId);
+        }
+        removedInvalidRemoteParent = true;
+      }
+    }
+
+    if (mode === 'replace') {
+      nodeStore.clear();
+      stateStore.clear();
+      for (const node of nextNodes.values()) nodeStore.put(node);
+      for (const state of nextStates.values()) stateStore.put(state);
+    } else {
+      const changedIds = new Set([
+        ...entries.map((entry) => entry.node.id),
+        ...pathConflictLocalIds,
+      ]);
+      for (const fileId of [...removedFileIds, ...changedIds]) {
+        nodeStore.delete(fileId);
+        stateStore.delete(fileId);
+      }
+      for (const fileId of changedIds) {
+        const node = nextNodes.get(fileId);
+        const state = nextStates.get(fileId);
+        if (node) nodeStore.put(node);
+        if (state) stateStore.put(state);
+      }
+    }
+    for (const fileId of [...removedFileIds, ...invalidatedContentFileIds]) {
+      contentStore.delete(fileId);
+      searchStore.delete(fileId);
+    }
+    metaStore.put({
+      key: 'workspace-sync:revision',
+      value: incomingRevision,
+      updatedAt: Date.now(),
+    } satisfies WorkspaceMetaRecord);
+    await completion;
+    return {
+      snapshot: await this.getWorkspaceSnapshot(projectId),
+      conflictedFileIds,
+      pathConflicts,
+      removedFileIds,
+      invalidatedContentFileIds,
+      applied: true,
+      revision: incomingRevision,
+    };
+  }
+
+  async advanceWorkspaceRevision(projectId: string, revision: string): Promise<string> {
+    const db = await this.getDB(projectId);
+    const transaction = db.transaction(WORKSPACE_META_STORE, 'readwrite');
+    const completion = waitForTransaction(transaction, 'IndexedDB revision update failed');
+    const store = transaction.objectStore(WORKSPACE_META_STORE);
+    const current = await getByKey<WorkspaceMetaRecord>(store, 'workspace-sync:revision');
+    const currentRevision = typeof current?.value === 'string' ? current.value : '0';
+    const nextRevision =
+      compareRevision(revision, currentRevision) >= 0 ? revision : currentRevision;
+    if (nextRevision !== currentRevision) {
+      store.put({
+        key: 'workspace-sync:revision',
+        value: nextRevision,
+        updatedAt: Date.now(),
+      } satisfies WorkspaceMetaRecord);
+    }
+    await completion;
+    return nextRevision;
+  }
+
+  async listFileSyncStates(projectId: string): Promise<WorkspaceFileSyncState[]> {
+    const db = await this.getDB(projectId);
+    return await tx<WorkspaceFileSyncState[]>(db, SYNC_STATE_STORE, 'readonly', (transaction) =>
+      getAll<WorkspaceFileSyncState>(transaction.objectStore(SYNC_STATE_STORE)),
+    );
+  }
+
+  async getFileSyncState(
+    projectId: string,
+    fileId: string,
+  ): Promise<WorkspaceFileSyncState | undefined> {
+    const db = await this.getDB(projectId);
+    return await tx<WorkspaceFileSyncState | undefined>(
+      db,
+      SYNC_STATE_STORE,
+      'readonly',
+      (transaction) => getByKey(transaction.objectStore(SYNC_STATE_STORE), fileId),
+    );
+  }
+
+  async putFileSyncState(projectId: string, state: WorkspaceFileSyncState): Promise<void> {
+    const db = await this.getDB(projectId);
+    await tx<void>(db, SYNC_STATE_STORE, 'readwrite', (transaction) =>
+      putRecord(transaction.objectStore(SYNC_STATE_STORE), state),
+    );
+  }
+
+  async deleteFileSyncState(projectId: string, fileId: string): Promise<void> {
+    const db = await this.getDB(projectId);
+    await tx<void>(db, SYNC_STATE_STORE, 'readwrite', (transaction) =>
+      deleteRecord(transaction.objectStore(SYNC_STATE_STORE), fileId),
+    );
+  }
+
+  async listOutboxRecords(projectId: string): Promise<WorkspaceOutboxRecord[]> {
+    const db = await this.getDB(projectId);
+    return await tx<WorkspaceOutboxRecord[]>(db, OUTBOX_STORE, 'readonly', (transaction) =>
+      getAll<WorkspaceOutboxRecord>(transaction.objectStore(OUTBOX_STORE)),
+    );
+  }
+
+  async putOutboxRecord(projectId: string, record: WorkspaceOutboxRecord): Promise<void> {
+    const db = await this.getDB(projectId);
+    await tx<void>(db, OUTBOX_STORE, 'readwrite', (transaction) =>
+      putRecord(transaction.objectStore(OUTBOX_STORE), record),
+    );
+  }
+
+  async deleteOutboxRecord(projectId: string, operationId: string): Promise<void> {
+    const db = await this.getDB(projectId);
+    await tx<void>(db, OUTBOX_STORE, 'readwrite', (transaction) =>
+      deleteRecord(transaction.objectStore(OUTBOX_STORE), operationId),
+    );
+  }
+
+  async listWorkspaceConflicts(projectId: string): Promise<WorkspaceConflictRecord[]> {
+    const db = await this.getDB(projectId);
+    return await tx<WorkspaceConflictRecord[]>(db, CONFLICT_STORE, 'readonly', (transaction) =>
+      getAll<WorkspaceConflictRecord>(transaction.objectStore(CONFLICT_STORE)),
+    );
+  }
+
+  async putWorkspaceConflict(projectId: string, conflict: WorkspaceConflictRecord): Promise<void> {
+    const db = await this.getDB(projectId);
+    await tx<void>(db, CONFLICT_STORE, 'readwrite', (transaction) =>
+      putRecord(transaction.objectStore(CONFLICT_STORE), conflict),
+    );
+  }
+
+  async deleteWorkspaceConflict(projectId: string, conflictId: string): Promise<void> {
+    const db = await this.getDB(projectId);
+    await tx<void>(db, CONFLICT_STORE, 'readwrite', (transaction) =>
+      deleteRecord(transaction.objectStore(CONFLICT_STORE), conflictId),
+    );
+  }
+
+  async getWorkspaceMeta<T>(projectId: string, key: string): Promise<T | undefined> {
+    const db = await this.getDB(projectId);
+    const record = await tx<WorkspaceMetaRecord | undefined>(
+      db,
+      WORKSPACE_META_STORE,
+      'readonly',
+      (transaction) => getByKey(transaction.objectStore(WORKSPACE_META_STORE), key),
+    );
+    return record?.value as T | undefined;
+  }
+
+  async putWorkspaceMeta(projectId: string, record: WorkspaceMetaRecord): Promise<void> {
+    const db = await this.getDB(projectId);
+    await tx<void>(db, WORKSPACE_META_STORE, 'readwrite', (transaction) =>
+      putRecord(transaction.objectStore(WORKSPACE_META_STORE), record),
+    );
+  }
+
+  async searchWorkspace(
+    projectId: string,
+    query: WorkspaceSearchQuery,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceSearchResult> {
+    const db = await this.getDB(projectId);
+    const [nodes, indexRows] = await tx<
+      [FSNodeMetadata[], Array<{ fileId: string; text: string; updatedAt: number }>]
+    >(
+      db,
+      ['fs_nodes', SEARCH_INDEX_STORE],
+      'readonly',
+      async (transaction) =>
+        await Promise.all([
+          getAll<FSNodeMetadata>(transaction.objectStore('fs_nodes')),
+          getAll<{ fileId: string; text: string; updatedAt: number }>(
+            transaction.objectStore(SEARCH_INDEX_STORE),
+          ),
+        ]),
+    );
+    if (signal?.aborted) throw signal.reason;
+    const allowedTypes = query.fileTypes ? new Set(query.fileTypes) : undefined;
+    const files = nodes
+      .filter(
+        (node) =>
+          node.type === 'file' &&
+          (!allowedTypes || (node.fileType && allowedTypes.has(node.fileType))),
+      )
+      .sort((left, right) => left.path.localeCompare(right.path));
+    const offset = Math.max(0, Number.parseInt(query.cursor ?? '0', 10) || 0);
+    const limit = Math.min(1_000, Math.max(1, query.limit ?? 100));
+    const matches: WorkspaceSearchResult['matches'] = [];
+    if (query.kind === 'path') {
+      const needle = query.query.toLocaleLowerCase();
+      for (const node of files) {
+        if (node.path.toLocaleLowerCase().includes(needle)) {
+          matches.push({ fileId: node.id, path: node.path });
+        }
+      }
+      const page = matches.slice(offset, offset + limit);
+      return {
+        matches: page,
+        ...(offset + page.length < matches.length
+          ? { nextCursor: String(offset + page.length) }
+          : {}),
+        complete: true,
+      };
+    }
+
+    const indexById = new Map(indexRows.map((row) => [row.fileId, row]));
+    const missingIndexIds = files.filter((node) => !indexById.has(node.id)).map((node) => node.id);
+    if (missingIndexIds.length > 0) {
+      const cachedRows = await tx<
+        Array<{ fileId: string; content: FileContent; updatedAt: number } | undefined>
+      >(db, 'fs_content', 'readonly', async (transaction) => {
+        const store = transaction.objectStore('fs_content');
+        return await Promise.all(
+          missingIndexIds.map((fileId) =>
+            getByKey<{ fileId: string; content: FileContent; updatedAt: number }>(store, fileId),
+          ),
+        );
+      });
+      const backfilled = cachedRows.flatMap((row) =>
+        row
+          ? [{ fileId: row.fileId, text: searchableText(row.content), updatedAt: row.updatedAt }]
+          : [],
+      );
+      if (backfilled.length > 0) {
+        await tx<void>(db, SEARCH_INDEX_STORE, 'readwrite', async (transaction) => {
+          const store = transaction.objectStore(SEARCH_INDEX_STORE);
+          for (const row of backfilled) store.put(row);
+        });
+        for (const row of backfilled) indexById.set(row.fileId, row);
+      }
+    }
+    const expression = query.kind === 'regex' ? new RegExp(query.query, 'i') : undefined;
+    const needle = query.query.toLocaleLowerCase();
+    for (const node of files) {
+      if (signal?.aborted) throw signal.reason;
+      const row = indexById.get(node.id);
+      if (!row) continue;
+      const lines = row.text.split('\n');
+      for (let index = 0; index < lines.length; index += 1) {
+        const line = lines[index] ?? '';
+        const matched = expression
+          ? expression.test(line)
+          : line.toLocaleLowerCase().includes(needle);
+        if (expression) expression.lastIndex = 0;
+        if (!matched) continue;
+        matches.push({
+          fileId: node.id,
+          path: node.path,
+          line: index + 1,
+          preview: line.trim().slice(0, 240),
+        });
+      }
+    }
+    const page = matches.slice(offset, offset + limit);
+    return {
+      matches: page,
+      ...(offset + page.length < matches.length
+        ? { nextCursor: String(offset + page.length) }
+        : {}),
+      complete: files.every((node) => indexById.has(node.id)),
+    };
+  }
+
+  dispose(): void {
+    for (const db of this.dbInstances) {
+      db.close();
+    }
+    this.dbInstances.clear();
+    this.dbCache.clear();
+  }
+
   // -----------------------------------------------------------------------
   // Private helpers
   // -----------------------------------------------------------------------
+
+  private markSyncStatesPending(
+    transaction: IDBTransaction,
+    fileIds: string[],
+    updatedAt: number,
+  ): void {
+    const store = transaction.objectStore(SYNC_STATE_STORE);
+    for (const fileId of new Set(fileIds)) {
+      const request = store.get(fileId);
+      request.onsuccess = () => {
+        const state = request.result as WorkspaceFileSyncState | undefined;
+        if (!state) return;
+        store.put({
+          ...state,
+          status: 'pending',
+          localRevision: state.localRevision + 1,
+          updatedAt,
+        } satisfies WorkspaceFileSyncState);
+      };
+    }
+  }
+
+  private async writeFileTransaction(
+    projectId: string,
+    fileId: string,
+    content: FileContent,
+    markPending: boolean,
+  ): Promise<VersionedFileContent> {
+    const db = await this.getDB(projectId);
+    const now = Date.now();
+    const size = JSON.stringify(content).length;
+    const stores = markPending
+      ? ['fs_nodes', 'fs_content', SYNC_STATE_STORE, SEARCH_INDEX_STORE]
+      : ['fs_nodes', 'fs_content', SEARCH_INDEX_STORE];
+    const transaction = db.transaction(stores, 'readwrite');
+    const nodeStore = transaction.objectStore('fs_nodes');
+    const contentStore = transaction.objectStore('fs_content');
+    const searchStore = transaction.objectStore(SEARCH_INDEX_STORE);
+    let updatedNode: FSNodeMetadata | undefined;
+    let localRevision = now;
+
+    const nodeRequest = nodeStore.get(fileId);
+    nodeRequest.onsuccess = () => {
+      const existingNode = nodeRequest.result as FSNodeMetadata | undefined;
+      if (!existingNode || existingNode.type !== 'file') {
+        transaction.abort();
+        return;
+      }
+      updatedNode = {
+        ...existingNode,
+        updatedAt: now,
+        size,
+      };
+      nodeStore.put(updatedNode);
+      contentStore.put({ fileId, content, updatedAt: now });
+      searchStore.put({ fileId, text: searchableText(content), updatedAt: now });
+      if (markPending) {
+        const syncStore = transaction.objectStore(SYNC_STATE_STORE);
+        const syncRequest = syncStore.get(fileId);
+        syncRequest.onsuccess = () => {
+          const existingState = syncRequest.result as WorkspaceFileSyncState | undefined;
+          localRevision = (existingState?.localRevision ?? 0) + 1;
+          syncStore.put({
+            ...(existingState ?? {}),
+            fileId,
+            ...(existingNode.fileType ? { fileType: existingNode.fileType } : {}),
+            status: 'pending',
+            localRevision,
+            updatedAt: now,
+          } satisfies WorkspaceFileSyncState);
+        };
+      }
+    };
+
+    await new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () =>
+        reject(transaction.error ?? new Error(`IndexedDB write transaction failed: ${fileId}`));
+      transaction.onabort = () =>
+        reject(
+          transaction.error ??
+            new Error(
+              updatedNode ? `IndexedDB write aborted: ${fileId}` : `File not found: ${fileId}`,
+            ),
+        );
+    });
+    if (!updatedNode) {
+      throw new Error(`File not found: ${fileId}`);
+    }
+    return { node: updatedNode, content, localRevision };
+  }
 
   private async getNodePath(db: IDBDatabase, nodeId: string): Promise<string> {
     const node = await tx<FSNodeMetadata | undefined>(db, 'fs_nodes', 'readonly', (transaction) => {
       return getByKey(transaction.objectStore('fs_nodes'), nodeId);
     });
-    return node?.path ?? '';
+    if (!node || node.type !== 'directory') {
+      throw new Error(`Parent directory not found: ${nodeId}`);
+    }
+    return node.path;
   }
 
   private updateDescendantPathsSync(

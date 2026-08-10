@@ -14,7 +14,7 @@
       "entry": "SKILL.md",
       "description": "Creates, reviews, validates, and documents Locode api-gateway JSON files when an AI agent needs Gateway API documents, Swagger generation, nodes, edges, request params, query/detail/save/delete flows, business data shaping with define-data/assignment, derived fields, next code generation, or page callGateway targets.",
       "resourceUri": "locode://skills/locode-api/SKILL.md",
-      "digest": "ff7ffae064060339b9d3486c0897e09f26b1b463ace9349caeb33c2d054f8082"
+      "digest": "f6d75b8dad411a1ad48fee5a667e2493d9c2eeb41c61099a6ae0d7777ba339e0"
     },
     {
       "name": "locode-db",

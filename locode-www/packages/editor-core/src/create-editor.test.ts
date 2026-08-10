@@ -236,6 +236,90 @@ describe('createEditor', () => {
     expect(editor.commands.has('editor.redo')).toBe(true);
   });
 
+  it('uses one VFS batch call and one tree event for fs.deleteNodes', async () => {
+    const vfs = createMemoryVFS();
+    const directory = await vfs.createDirectory('project-1', null, 'pages');
+    const child = await vfs.createFile(
+      'project-1',
+      directory.id,
+      'child',
+      'page',
+      createSchema('child'),
+    );
+    const deleteNodes = vi.fn(async (_projectId: string, nodeIds: string[]) => ({
+      deletedNodeIds: nodeIds.includes(directory.id) ? [directory.id, child.id] : nodeIds,
+      failures: [],
+    }));
+    vfs.deleteNodes = deleteNodes;
+    const editor = createEditor({ vfs, projectId: 'project-1' });
+    const treeChanged = vi.fn();
+    const recycleChanged = vi.fn();
+    editor.eventBus.on('fs:treeChanged', treeChanged);
+    editor.eventBus.on('fs:recycleChanged', recycleChanged);
+
+    const result = await editor.commands.execute('fs.deleteNodes', {
+      nodeIds: [directory.id, child.id, directory.id],
+    });
+
+    expect(deleteNodes).toHaveBeenCalledTimes(1);
+    expect(deleteNodes).toHaveBeenCalledWith('project-1', [directory.id]);
+    expect(result).toEqual({
+      deletedNodeIds: [directory.id, child.id],
+      failures: [],
+    });
+    expect(treeChanged).toHaveBeenCalledTimes(1);
+    expect(recycleChanged).toHaveBeenCalledTimes(1);
+
+    await editor.commands.execute('fs.deleteNode', { nodeId: 'demo' });
+    expect(deleteNodes).toHaveBeenLastCalledWith('project-1', ['demo']);
+    expect(treeChanged).toHaveBeenCalledTimes(2);
+    expect(recycleChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it('defers recycle refresh until a queued backend delete is committed', async () => {
+    const vfs = createMemoryVFS();
+    vfs.deleteNodes = vi.fn(async (_projectId: string, nodeIds: string[]) => ({
+      deletedNodeIds: nodeIds,
+      failures: [],
+      recycleRefreshDeferred: true,
+    }));
+    const editor = createEditor({ vfs, projectId: 'project-1' });
+    const treeChanged = vi.fn();
+    const recycleChanged = vi.fn();
+    editor.eventBus.on('fs:treeChanged', treeChanged);
+    editor.eventBus.on('fs:recycleChanged', recycleChanged);
+
+    await expect(editor.commands.execute('fs.deleteNodes', { nodeIds: ['demo'] })).resolves.toEqual(
+      {
+        deletedNodeIds: ['demo'],
+        failures: [],
+        recycleRefreshDeferred: true,
+      },
+    );
+
+    expect(treeChanged).toHaveBeenCalledTimes(1);
+    expect(recycleChanged).not.toHaveBeenCalled();
+  });
+
+  it('keeps tabs open for nodes that fail during a batch delete', async () => {
+    const vfs = createMemoryVFS();
+    const tabManager = new TabManager();
+    vfs.deleteNodes = vi.fn(async (_projectId: string, nodeIds: string[]) => ({
+      deletedNodeIds: [],
+      failures: nodeIds.map((nodeId) => ({ nodeId, message: 'remote recycle failed' })),
+    }));
+    const editor = createEditor({ vfs, projectId: 'project-1', tabManager });
+    await editor.commands.execute('tab.open', { fileId: 'demo', preview: false });
+
+    const result = await editor.commands.execute('fs.deleteNodes', { nodeIds: ['demo'] });
+
+    expect(result).toEqual({
+      deletedNodeIds: [],
+      failures: [{ nodeId: 'demo', message: 'remote recycle failed' }],
+    });
+    expect(tabManager.getTab('demo')).toBeTruthy();
+  });
+
   it('schema.replace validates input', async () => {
     const editor = createEditor();
     await expect(editor.commands.execute('schema.replace', {})).rejects.toThrow('expects args');

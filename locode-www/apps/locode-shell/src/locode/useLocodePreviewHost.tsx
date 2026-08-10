@@ -626,18 +626,47 @@ export function useLocodePreviewHost({
     selectedTopUnit ??
     (!isWaitingForApplicationTopUnit ? (loginInfoTopUnit ?? contextBootstrapTopUnit) : undefined);
   latestTopUnitRef.current = resolvedTopUnit;
-  const locodeVfsAdapter = useMemo(() => {
-    if (!activeLocodeProjectId) {
-      return undefined;
+  const workspaceScopeKey = useMemo(() => {
+    const topUnit = isWaitingForApplicationTopUnit ? undefined : resolvedTopUnit?.trim();
+    const userCode = auth.state.user?.userCode?.trim();
+    return auth.state.status === 'authenticated' && topUnit && userCode
+      ? `tenant:${topUnit}|user:${userCode}`
+      : undefined;
+  }, [
+    auth.state.status,
+    auth.state.user?.userCode,
+    isWaitingForApplicationTopUnit,
+    resolvedTopUnit,
+  ]);
+  const workspaceVfsKey =
+    activeLocodeProjectId && workspaceScopeKey
+      ? `${activeLocodeProjectId}\u0000${workspaceScopeKey}`
+      : undefined;
+  const [workspaceVfsState, setWorkspaceVfsState] = useState<{
+    key: string;
+    adapter: LocodeSyncedVfsAdapter;
+  }>();
+  useEffect(() => {
+    if (!activeLocodeProjectId || !workspaceScopeKey || !workspaceVfsKey) {
+      setWorkspaceVfsState(undefined);
+      return;
     }
-    return new LocodeSyncedVfsAdapter({
+    const adapter = new LocodeSyncedVfsAdapter({
       applicationId: activeLocodeProjectId,
       client: locodeClient,
-      baseVfs: new IndexedDBFileSystemAdapter(),
+      baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: workspaceScopeKey }),
       getTopUnit: () => latestTopUnitRef.current,
       getUserCode: () => latestUserCodeRef.current,
+      scopeKey: workspaceScopeKey,
+      workspaceSyncV2: true,
     });
-  }, [activeLocodeProjectId, locodeClient]);
+    setWorkspaceVfsState({ key: workspaceVfsKey, adapter });
+    return () => adapter.dispose();
+  }, [activeLocodeProjectId, locodeClient, workspaceScopeKey, workspaceVfsKey]);
+  const locodeVfsAdapter =
+    workspaceVfsState && workspaceVfsState.key === workspaceVfsKey
+      ? workspaceVfsState.adapter
+      : undefined;
 
   const redirectToAdminAfterLogin = useCallback(async () => {
     let targetTopUnit: string | undefined;
@@ -743,12 +772,14 @@ export function useLocodePreviewHost({
         context.bootstrapTopUnit && context.bootstrapTopUnit !== 'system'
           ? context.bootstrapTopUnit
           : undefined;
+      const preferredTenantCandidates =
+        appSetTopUnit === 'system'
+          ? [postLoginTopUnit, lastSelectedTopUnit, loginTopUnit, bootstrapTopUnit, appSetTopUnit]
+          : [postLoginTopUnit, lastSelectedTopUnit, appSetTopUnit, loginTopUnit, bootstrapTopUnit];
       const fallbackTopUnit =
-        selectAvailableTopUnit(
-          [postLoginTopUnit, lastSelectedTopUnit, appSetTopUnit, loginTopUnit, bootstrapTopUnit],
-          tenants,
-          { allowUnknownWhenNoTenants: tenantsResult.status !== 'fulfilled' },
-        ) ?? tenants[0]?.topUnit;
+        selectAvailableTopUnit(preferredTenantCandidates, tenants, {
+          allowUnknownWhenNoTenants: tenantsResult.status !== 'fulfilled',
+        }) ?? tenants[0]?.topUnit;
 
       if (appSetResult.status === 'rejected' || tenantsResult.status === 'rejected') {
         notifyWarning('租户偏好或租户列表加载失败，已使用当前登录租户继续');
@@ -757,18 +788,9 @@ export function useLocodePreviewHost({
       setTenantOptions(tenants);
       setSelectedTopUnit((previous) => {
         return (
-          selectAvailableTopUnit(
-            [
-              previous,
-              postLoginTopUnit,
-              lastSelectedTopUnit,
-              appSetTopUnit,
-              loginTopUnit,
-              bootstrapTopUnit,
-            ],
-            tenants,
-            { allowUnknownWhenNoTenants: tenantsResult.status !== 'fulfilled' },
-          ) ?? fallbackTopUnit
+          selectAvailableTopUnit([previous, ...preferredTenantCandidates], tenants, {
+            allowUnknownWhenNoTenants: tenantsResult.status !== 'fulfilled',
+          }) ?? fallbackTopUnit
         );
       });
     })();

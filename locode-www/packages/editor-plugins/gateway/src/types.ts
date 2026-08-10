@@ -39,6 +39,11 @@ export type GatewayNodeKind =
   | 'sql-analyze'
   | 'schema-inspect'
   | 'record-match'
+  // Job orchestration
+  | 'job-submit'
+  | 'job-dependency'
+  | 'job-run-query'
+  | 'job-run-control'
   // HTTP / Module
   | 'http'
   | 'call-module'
@@ -142,6 +147,13 @@ export interface GatewayDocumentMeta {
   logLevel?: number | undefined;
   apiTag?: string | undefined;
   fakeData?: string | undefined;
+  // 数据中台作业配置（taskType='T' 时编辑，buildGatewayExtProps 组装为 extProps.job，后端 JobConfig 读取）
+  jobUpstreamDeps?: string | undefined;
+  jobBusinessDateExpr?: string | undefined;
+  jobRetryCount?: string | undefined;
+  jobRetryIntervalSeconds?: string | undefined;
+  jobTimeoutSeconds?: string | undefined;
+  jobAlertTargets?: string | undefined;
 }
 
 /** Runtime data stored on each React Flow node */

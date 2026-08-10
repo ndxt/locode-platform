@@ -1,0 +1,300 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  WorkspaceConflictRecord,
+  WorkspaceFileSyncState,
+  WorkspaceOutboxRecord,
+  WorkspaceSyncPersistenceCapability,
+} from '@shenbi/editor-core';
+import { LocodeApiError } from './client';
+import { WorkspaceSyncOutbox } from './workspace-sync-outbox';
+import type {
+  LocodeWorkspaceSyncClient,
+  WorkspaceSyncCommitCommand,
+  WorkspaceSyncCommitResponse,
+} from './workspace-sync-protocol';
+
+function createPersistence() {
+  const records = new Map<string, WorkspaceOutboxRecord>();
+  const states = new Map<string, WorkspaceFileSyncState>();
+  const conflicts = new Map<string, WorkspaceConflictRecord>();
+  const persistence = {
+    listOutboxRecords: vi.fn(async () => [...records.values()]),
+    putOutboxRecord: vi.fn(async (_projectId: string, record: WorkspaceOutboxRecord) => {
+      records.set(record.id, structuredClone(record));
+    }),
+    deleteOutboxRecord: vi.fn(async (_projectId: string, operationId: string) => {
+      records.delete(operationId);
+    }),
+    getFileSyncState: vi.fn(async (_projectId: string, fileId: string) => states.get(fileId)),
+    putFileSyncState: vi.fn(async (_projectId: string, state: WorkspaceFileSyncState) => {
+      states.set(state.fileId, structuredClone(state));
+    }),
+    putWorkspaceConflict: vi.fn(async (_projectId: string, conflict: WorkspaceConflictRecord) => {
+      conflicts.set(conflict.id, structuredClone(conflict));
+    }),
+    getWorkspaceMeta: vi.fn(async () => undefined),
+  } as unknown as WorkspaceSyncPersistenceCapability;
+  return { conflicts, persistence, records, states };
+}
+
+function createRecord(id: string, fileId: string, createdAt: number): WorkspaceOutboxRecord {
+  return {
+    id,
+    projectId: 'project-1',
+    transactionId: `transaction-${id}`,
+    aggregateIds: [fileId],
+    state: 'pending',
+    payload: {
+      operationId: id,
+      transactionId: `transaction-${id}`,
+      clientId: 'client-1',
+      baseRevision: '1',
+      operations: [{ kind: 'metadata', nodeId: fileId }],
+    } satisfies WorkspaceSyncCommitCommand,
+    localRevisions: { [fileId]: 1 },
+    attempts: 0,
+    nextAttemptAt: 0,
+    createdAt,
+    updatedAt: createdAt,
+  };
+}
+
+function committed(
+  command: WorkspaceSyncCommitCommand,
+  revision: string,
+): WorkspaceSyncCommitResponse {
+  return {
+    status: 'committed',
+    applicationId: 'app-1',
+    operationId: command.operationId,
+    transactionId: command.transactionId,
+    revision,
+  };
+}
+
+describe('WorkspaceSyncOutbox', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('serializes records and rebases each first attempt onto the last committed revision', async () => {
+    const { persistence, records, states } = createPersistence();
+    states.set('file-1', {
+      fileId: 'file-1',
+      status: 'pending',
+      localRevision: 1,
+      updatedAt: 1,
+    });
+    states.set('file-2', {
+      fileId: 'file-2',
+      status: 'pending',
+      localRevision: 1,
+      updatedAt: 1,
+    });
+    const commands: WorkspaceSyncCommitCommand[] = [];
+    const client = {
+      commit: vi.fn(async (command: WorkspaceSyncCommitCommand) => {
+        commands.push(structuredClone(command));
+        return committed(command, String(6 + commands.length - 1));
+      }),
+    } as unknown as LocodeWorkspaceSyncClient;
+    const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
+    await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
+    await outbox.enqueue(createRecord('operation-2', 'file-2', 2));
+    outbox.configure('v2', '5');
+
+    await outbox.flush();
+
+    expect(commands.map((command) => command.baseRevision)).toEqual(['5', '6']);
+    expect(records.size).toBe(0);
+    expect(outbox.getRevision()).toBe('7');
+    outbox.dispose();
+  });
+
+  it('does not overtake an older record while it is waiting for a network retry', async () => {
+    const { persistence, records, states } = createPersistence();
+    for (const fileId of ['file-1', 'file-2']) {
+      states.set(fileId, {
+        fileId,
+        status: 'pending',
+        localRevision: 1,
+        updatedAt: 1,
+      });
+    }
+    const client = {
+      commit: vi.fn(async () => {
+        throw new Error('network unavailable');
+      }),
+    } as unknown as LocodeWorkspaceSyncClient;
+    const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
+    await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
+    await outbox.enqueue(createRecord('operation-2', 'file-2', 2));
+    outbox.configure('v2', '5');
+
+    await outbox.flush();
+    await outbox.flush();
+
+    expect(client.commit).toHaveBeenCalledTimes(1);
+    expect(records.get('operation-1')).toEqual(
+      expect.objectContaining({ state: 'retry', attempts: 1 }),
+    );
+    expect(records.get('operation-1')!.nextAttemptAt - Date.now()).toBe(1_000);
+    expect(records.get('operation-2')?.state).toBe('pending');
+    expect(states.get('file-1')?.status).toBe('pending');
+    outbox.dispose();
+  });
+
+  it('records a stable conflict and blocks subsequent operations until resolution', async () => {
+    const { conflicts, persistence, records, states } = createPersistence();
+    for (const fileId of ['file-1', 'file-2']) {
+      states.set(fileId, {
+        fileId,
+        status: 'pending',
+        localRevision: 1,
+        updatedAt: 1,
+      });
+    }
+    const client = {
+      commit: vi.fn(async () => {
+        throw new LocodeApiError('远端版本冲突', 409, {
+          message: '远端版本冲突',
+          currentRevision: '9',
+        });
+      }),
+    } as unknown as LocodeWorkspaceSyncClient;
+    const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
+    await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
+    await outbox.enqueue(createRecord('operation-2', 'file-2', 2));
+    outbox.configure('v2', '5');
+
+    await outbox.flush();
+    await outbox.flush();
+
+    expect(client.commit).toHaveBeenCalledTimes(1);
+    expect(records.get('operation-1')?.state).toBe('conflict');
+    expect(records.get('operation-2')?.state).toBe('pending');
+    expect(states.get('file-1')?.status).toBe('conflict');
+    expect(conflicts.get('conflict:operation-1')).toEqual(
+      expect.objectContaining({ fileId: 'file-1', reason: '远端版本冲突' }),
+    );
+    outbox.dispose();
+  });
+
+  it('clears an in-memory error after its outbox record no longer exists', async () => {
+    const { persistence, records, states } = createPersistence();
+    states.set('file-1', {
+      fileId: 'file-1',
+      status: 'pending',
+      localRevision: 1,
+      updatedAt: 1,
+    });
+    const client = {
+      commit: vi.fn(async () => {
+        throw new LocodeApiError('参数错误', 400);
+      }),
+    } as unknown as LocodeWorkspaceSyncClient;
+    const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
+    await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
+    outbox.configure('v2', '5');
+
+    await outbox.flush();
+    await expect(outbox.getSummary()).resolves.toEqual(
+      expect.objectContaining({ failed: 1, lastError: '参数错误' }),
+    );
+
+    records.clear();
+    const recovered = await outbox.getSummary();
+    expect(recovered.failed).toBe(0);
+    expect(recovered).not.toHaveProperty('lastError');
+    outbox.dispose();
+  });
+
+  it('restores the summary error from a durable failed outbox record', async () => {
+    const { persistence, records } = createPersistence();
+    records.set('operation-1', {
+      ...createRecord('operation-1', 'file-1', 1),
+      state: 'failed',
+      lastError: '持久化同步错误',
+      updatedAt: 2,
+    });
+    const outbox = new WorkspaceSyncOutbox('project-1', persistence, {
+      commit: vi.fn(),
+    } as unknown as LocodeWorkspaceSyncClient);
+
+    await expect(outbox.getSummary()).resolves.toEqual(
+      expect.objectContaining({ failed: 1, lastError: '持久化同步错误' }),
+    );
+    outbox.dispose();
+  });
+
+  it('rebases the first pending operation onto a newer revision committed by another instance', async () => {
+    const { persistence, states } = createPersistence();
+    states.set('file-1', {
+      fileId: 'file-1',
+      status: 'pending',
+      localRevision: 1,
+      updatedAt: 1,
+    });
+    vi.mocked(persistence.getWorkspaceMeta).mockResolvedValue('9');
+    const client = {
+      commit: vi.fn(async (command: WorkspaceSyncCommitCommand) => committed(command, '10')),
+    } as unknown as LocodeWorkspaceSyncClient;
+    const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
+    await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
+    outbox.configure('v2', '5');
+
+    await outbox.flush();
+
+    expect(client.commit).toHaveBeenCalledWith(
+      expect.objectContaining({ baseRevision: '9' }),
+      expect.any(AbortSignal),
+    );
+    expect(outbox.getRevision()).toBe('10');
+    outbox.dispose();
+  });
+
+  it('keeps strict order after a permanent validation failure until it is discarded', async () => {
+    const { persistence, records, states } = createPersistence();
+    for (const fileId of ['file-1', 'file-2']) {
+      states.set(fileId, {
+        fileId,
+        status: 'pending',
+        localRevision: 1,
+        updatedAt: 1,
+      });
+    }
+    const client = {
+      commit: vi
+        .fn<LocodeWorkspaceSyncClient['commit']>()
+        .mockRejectedValueOnce(new LocodeApiError('参数错误', 400))
+        .mockImplementation(async (command) => committed(command, '6')),
+    } as unknown as LocodeWorkspaceSyncClient;
+    const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
+    await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
+    await outbox.enqueue(createRecord('operation-2', 'file-2', 2));
+    outbox.configure('v2', '5');
+
+    await outbox.flush();
+    await outbox.flush();
+
+    expect(client.commit).toHaveBeenCalledTimes(1);
+    expect(records.get('operation-1')).toEqual(
+      expect.objectContaining({ state: 'failed', lastError: '参数错误' }),
+    );
+    expect(records.get('operation-2')?.state).toBe('pending');
+
+    await outbox.discard('operation-1');
+    await outbox.flush();
+
+    expect(client.commit).toHaveBeenCalledTimes(2);
+    expect(records.size).toBe(0);
+    outbox.dispose();
+  });
+});

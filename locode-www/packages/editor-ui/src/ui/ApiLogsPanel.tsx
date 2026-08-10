@@ -4,10 +4,15 @@ import {
   ChevronDown,
   ChevronRight,
   Filter,
+  Info,
+  Loader2,
+  Play,
   RefreshCw,
   Search,
   Settings,
+  StopCircle,
   Trash2,
+  X,
   XCircle,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -416,7 +421,39 @@ const statusTabs: Array<{ id: ApiLogStatus; label: string }> = [
   { id: 'timeout', label: '超时' },
 ];
 
-export function ApiLogsPanel() {
+export interface JobRunRecord {
+  runId: string;
+  optApiId?: string;
+  jobState?: string;
+  triggerType?: string;
+  businessDate?: string;
+  beginTime?: string;
+  endTime?: string;
+  errorMessage?: string;
+  retryAttempt?: number;
+  nextRetryTime?: string;
+  progressJson?: string;
+  createTime?: string;
+  lastUpdateTime?: string;
+}
+
+export interface JobStatusController {
+  listRuns(optApiId: string): Promise<JobRunRecord[]>;
+  cancel(runId: string): Promise<void>;
+  trigger(optApiId: string): Promise<JobRunRecord | undefined>;
+}
+
+export interface ApiLogsPanelProps {
+  /** 当前接口 ID（定时任务 T 类型时用于查询/控制作业） */
+  optApiId?: string;
+  /** 当前接口类型；为 'T'（定时任务）时显示任务状态区 */
+  taskType?: string;
+  /** 作业控制接口，由宿主（preview/gateway 层）实现并注入 */
+  jobController?: JobStatusController;
+}
+
+export function ApiLogsPanel({ optApiId, taskType, jobController }: ApiLogsPanelProps = {}) {
+  const showJobStatus = taskType === 'T' && Boolean(optApiId) && Boolean(jobController);
   const [records, setRecords] = React.useState<ApiLogRecord[]>(initialApiLogRecords);
   const [selectedId, setSelectedId] = React.useState(initialApiLogRecords[0]?.id ?? null);
   const [statusFilter, setStatusFilter] = React.useState<ApiLogStatus>('all');
@@ -477,7 +514,7 @@ export function ApiLogsPanel() {
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-bg-canvas text-[12px] text-text-primary">
       <div className="flex h-9 shrink-0 items-center justify-between border-b border-border-ide bg-bg-panel px-3">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="font-semibold">接口日志查看</span>
+          <span className="font-semibold">日志与状态查看</span>
           <span className="hidden truncate text-text-secondary md:inline">{lastActionText}</span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -486,6 +523,10 @@ export function ApiLogsPanel() {
           <PanelToolButton icon={Settings} label="设置" onClick={() => setLastActionText('已打开设置入口')} />
         </div>
       </div>
+
+      {showJobStatus ? (
+        <JobStatusBar optApiId={optApiId!} jobController={jobController!} />
+      ) : null}
 
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-[340px] shrink-0 flex-col border-r border-border-ide bg-bg-panel">
@@ -601,6 +642,344 @@ export function ApiLogsPanel() {
         <main className="min-w-0 flex-1 overflow-auto bg-bg-canvas p-4">
           {selectedRecord ? <ApiLogDetail record={selectedRecord} /> : <EmptyDetail />}
         </main>
+      </div>
+    </div>
+  );
+}
+
+const JOB_POLL_INTERVAL_MS = 6000;
+
+function isRunningOrPending(state: string | undefined): boolean {
+  return state === 'RUNNING' || state === 'PENDING';
+}
+
+function jobStateLabel(state: string | undefined): string {
+  switch (state) {
+    case 'RUNNING':
+      return '运行中';
+    case 'PENDING':
+      return '待执行';
+    case 'SUCCESS':
+      return '成功';
+    case 'FAILED':
+      return '失败';
+    case 'CANCELLED':
+      return '已取消';
+    default:
+      return state ?? '未知';
+  }
+}
+
+function jobStateTone(
+  state: string | undefined,
+): 'running' | 'pending' | 'success' | 'error' | 'muted' {
+  switch (state) {
+    case 'RUNNING':
+      return 'running';
+    case 'PENDING':
+      return 'pending';
+    case 'SUCCESS':
+      return 'success';
+    case 'FAILED':
+      return 'error';
+    default:
+      return 'muted';
+  }
+}
+
+function sortRunsDesc(list: JobRunRecord[]): JobRunRecord[] {
+  const timeOf = (run: JobRunRecord): number => {
+    const raw = run.beginTime ?? run.endTime ?? run.createTime ?? run.lastUpdateTime;
+    if (!raw) {
+      return 0;
+    }
+    const parsed = Date.parse(raw);
+    return Number.isNaN(parsed) ? raw.charCodeAt(0) : parsed;
+  };
+  return [...list].sort((a, b) => timeOf(b) - timeOf(a));
+}
+
+function formatProgressJson(raw: string): string {
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+}
+
+function JobStateBadge({ state, loading }: { state: string | undefined; loading?: boolean }) {
+  if (loading) {
+    return (
+      <span className="inline-flex h-6 items-center gap-1 rounded border border-border-ide bg-bg-canvas px-2 text-[12px] text-text-secondary">
+        <Loader2 size={12} className="animate-spin" /> 加载中
+      </span>
+    );
+  }
+  const tone = jobStateTone(state);
+  const toneClass =
+    tone === 'running'
+      ? 'border-blue-200 bg-blue-50 text-blue-600'
+      : tone === 'pending'
+        ? 'border-amber-200 bg-amber-50 text-amber-600'
+        : tone === 'success'
+          ? 'border-emerald-200 bg-emerald-50 text-emerald-600'
+          : tone === 'error'
+            ? 'border-red-200 bg-red-50 text-red-600'
+            : 'border-border-ide bg-bg-canvas text-text-secondary';
+  const dotClass =
+    tone === 'running'
+      ? 'bg-blue-500'
+      : tone === 'pending'
+        ? 'bg-amber-500'
+        : tone === 'success'
+          ? 'bg-emerald-500'
+          : tone === 'error'
+            ? 'bg-red-500'
+            : 'bg-text-muted';
+  return (
+    <span
+      className={`inline-flex h-6 items-center gap-1.5 rounded border px-2 text-[12px] font-semibold ${toneClass}`}
+    >
+      <span className={`inline-block h-1.5 w-1.5 rounded-full ${dotClass}`} />
+      {jobStateLabel(state)}
+    </span>
+  );
+}
+
+function JobStatusBar({
+  optApiId,
+  jobController,
+}: {
+  optApiId: string;
+  jobController: JobStatusController;
+}) {
+  const [runs, setRuns] = React.useState<JobRunRecord[]>([]);
+  const [loading, setLoading] = React.useState(false);
+  const [actionPending, setActionPending] = React.useState(false);
+  const [hint, setHint] = React.useState<string | null>(null);
+  const [detailOpen, setDetailOpen] = React.useState(false);
+
+  const refresh = React.useCallback(async () => {
+    try {
+      setLoading(true);
+      const list = await jobController.listRuns(optApiId);
+      setRuns(sortRunsDesc(list));
+    } catch (error) {
+      setHint(`任务状态刷新失败：${(error as Error)?.message ?? error}`);
+    } finally {
+      setLoading(false);
+    }
+  }, [jobController, optApiId]);
+
+  React.useEffect(() => {
+    void refresh();
+    const timer = setInterval(() => {
+      void refresh();
+    }, JOB_POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [refresh]);
+
+  const activeRun = runs.find((run) => isRunningOrPending(run.jobState));
+  const latestRun = runs[0];
+  const statusText = activeRun
+    ? `运行中 · ${activeRun.runId.slice(0, 12)}`
+    : latestRun
+      ? `空闲 · 最近 ${jobStateLabel(latestRun.jobState)}`
+      : '空闲 · 暂无运行记录';
+
+  const handleCancel = async () => {
+    if (!activeRun) {
+      return;
+    }
+    try {
+      setActionPending(true);
+      await jobController.cancel(activeRun.runId);
+      setHint('已请求取消，正在停止…');
+      await refresh();
+    } catch (error) {
+      setHint(`取消失败：${(error as Error)?.message ?? error}`);
+    } finally {
+      setActionPending(false);
+    }
+  };
+
+  const handleTrigger = async () => {
+    try {
+      setActionPending(true);
+      await jobController.trigger(optApiId);
+      setHint('已触发，等待执行…');
+      await refresh();
+    } catch (error) {
+      setHint(`触发失败：${(error as Error)?.message ?? error}`);
+    } finally {
+      setActionPending(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border-ide bg-bg-panel px-3 py-2 text-[12px]">
+        <span className="font-semibold">任务状态</span>
+        <JobStateBadge
+          state={(activeRun ?? latestRun)?.jobState}
+          loading={loading && runs.length === 0}
+        />
+        <span className="min-w-0 truncate text-text-secondary">{statusText}</span>
+        <div className="ml-auto flex items-center gap-2">
+          {hint ? (
+            <span className="max-w-[220px] truncate text-text-secondary">{hint}</span>
+          ) : null}
+          {activeRun ? (
+            <button
+              type="button"
+              disabled={actionPending}
+              onClick={() => void handleCancel()}
+              className="inline-flex h-7 items-center gap-1.5 rounded border border-red-200 bg-red-50 px-2 text-[12px] font-medium text-red-600 hover:bg-red-100 disabled:opacity-50"
+            >
+              <StopCircle size={13} /> 取消
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={actionPending}
+              onClick={() => void handleTrigger()}
+              className="inline-flex h-7 items-center gap-1.5 rounded border border-primary/30 bg-primary/10 px-2 text-[12px] font-medium text-primary hover:bg-primary/15 disabled:opacity-50"
+            >
+              <Play size={13} /> 手动触发
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setDetailOpen(true)}
+            className="inline-flex h-7 items-center gap-1.5 rounded px-2 text-[12px] text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
+          >
+            <Info size={13} /> 任务详情
+          </button>
+        </div>
+      </div>
+      {detailOpen ? (
+        <JobRunDetailDrawer
+          runs={runs}
+          loading={loading}
+          onClose={() => setDetailOpen(false)}
+          onRefresh={() => void refresh()}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function JobRunDetailDrawer({
+  runs,
+  loading,
+  onClose,
+  onRefresh,
+}: {
+  runs: JobRunRecord[];
+  loading: boolean;
+  onClose: () => void;
+  onRefresh: () => void;
+}) {
+  const [selectedId, setSelectedId] = React.useState<string | null>(runs[0]?.runId ?? null);
+  const selected = runs.find((run) => run.runId === selectedId) ?? runs[0];
+
+  React.useEffect(() => {
+    if (!selectedId && runs[0]) {
+      setSelectedId(runs[0].runId);
+    }
+  }, [runs, selectedId]);
+
+  return (
+    <div className="fixed inset-0 z-[1100] flex justify-end bg-black/30" onClick={onClose}>
+      <div
+        className="flex h-full w-[460px] max-w-[90vw] flex-col border-l border-border-ide bg-bg-panel shadow-xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex h-10 shrink-0 items-center justify-between border-b border-border-ide px-3">
+          <span className="font-semibold">任务详情</span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onRefresh}
+              className="inline-flex h-7 items-center gap-1.5 rounded px-2 text-[12px] text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
+            >
+              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> 刷新
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex h-7 w-7 items-center justify-center rounded text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
+              aria-label="关闭"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-auto p-3">
+          <div className="mb-2 text-[12px] font-medium text-text-secondary">
+            运行记录（{runs.length}）
+          </div>
+          {runs.length > 0 ? (
+            <div className="mb-3 flex flex-col gap-1">
+              {runs.map((run) => (
+                <button
+                  key={run.runId}
+                  type="button"
+                  onClick={() => setSelectedId(run.runId)}
+                  className={`flex items-center gap-2 rounded border px-2 py-1.5 text-left text-[12px] transition-colors ${
+                    selected?.runId === run.runId
+                      ? 'border-primary/30 bg-primary/10'
+                      : 'border-border-ide hover:bg-text-primary/[0.03]'
+                  }`}
+                >
+                  <JobStateBadge state={run.jobState} />
+                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-text-secondary">
+                    {run.runId}
+                  </span>
+                  <span className="shrink-0 text-text-secondary">
+                    {run.beginTime ?? run.createTime ?? '-'}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="mb-3 flex h-20 items-center justify-center rounded border border-dashed border-border-ide text-text-secondary">
+              暂无运行记录
+            </div>
+          )}
+
+          {selected ? (
+            <div className="rounded border border-border-ide bg-bg-canvas p-3">
+              <div className="mb-2 flex items-center gap-2">
+                <JobStateBadge state={selected.jobState} />
+                <span className="font-mono text-[11px] text-text-secondary">{selected.runId}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-x-6 gap-y-2">
+                <InfoItem label="触发类型" value={selected.triggerType ?? '-'} />
+                <InfoItem label="业务日期" value={selected.businessDate ?? '-'} />
+                <InfoItem label="开始时间" value={selected.beginTime ?? '-'} />
+                <InfoItem label="结束时间" value={selected.endTime ?? '-'} />
+                <InfoItem label="重试次数" value={String(selected.retryAttempt ?? 0)} />
+                <InfoItem label="下次重试" value={selected.nextRetryTime ?? '-'} />
+              </div>
+              {selected.errorMessage ? (
+                <div className="mt-2 rounded border border-red-200 bg-red-50 p-2 text-[12px] text-red-700">
+                  <div className="mb-1 font-semibold">错误信息</div>
+                  <div className="whitespace-pre-wrap break-all">{selected.errorMessage}</div>
+                </div>
+              ) : null}
+              {selected.progressJson ? (
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-[12px] text-text-secondary">进度信息</summary>
+                  <pre className="mt-1 max-h-[200px] overflow-auto rounded border border-border-ide bg-bg-panel p-2 font-mono text-[11px] leading-5 text-blue-600">
+                    {formatProgressJson(selected.progressJson)}
+                  </pre>
+                </details>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       </div>
     </div>
   );

@@ -13,7 +13,7 @@ function runDoctor(
   return new Promise((resolveResult, reject) => {
     const child = spawn(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'doctor', ...args], {
       cwd: packageRoot,
-      env: { ...process.env, ...env },
+      env: { ...process.env, LOCODE_APPLICATION_ID: '', ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';
@@ -102,6 +102,72 @@ test('doctor reports 403 separately', async (t) => {
 
   assert.equal(result.code, 1);
   assert.match(result.stdout, /permission is insufficient \(403\)/);
+});
+
+test('doctor verifies an application Workspace V2 snapshot when requested', async (t) => {
+  const seenPaths: string[] = [];
+  const server = createServer((request, response) => {
+    seenPaths.push(request.url ?? '');
+    response.setHeader('Content-Type', 'application/json');
+    const data = request.url?.includes('/app/workspace/app%201/snapshot')
+      ? { applicationId: 'app 1', mode: 'v2', revision: '17' }
+      : request.url?.includes('listTenant')
+        ? []
+        : {};
+    response.end(JSON.stringify({ code: 0, data }));
+  });
+  await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
+  t.after(() => server.close());
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+
+  const result = await runDoctor(
+    {
+      LOCODE_BASE_URL: `http://127.0.0.1:${address.port}`,
+      LOCODE_API_PREFIX: '/api',
+      LOCODE_AUTH_MODE: 'bearer',
+      LOCODE_AUTH_TOKEN: 'loc_pat_test.secret',
+      LOCODE_MCP_STATUS_URL: '',
+      LOCODE_MCP_STATUS_SCOPE: '',
+    },
+    ['--application-id', 'app 1'],
+  );
+
+  assert.equal(result.code, 0, result.stderr || result.stdout);
+  assert.match(result.stdout, /workspace access verified \(app 1, mode=v2, revision=17\)/);
+  assert.equal(
+    seenPaths.some((path) => path.includes('/app/workspace/app%201/snapshot')),
+    true,
+  );
+});
+
+test('doctor explains a Workspace PAT scope failure separately', async (t) => {
+  const server = createServer((request, response) => {
+    response.setHeader('Content-Type', 'application/json');
+    if (request.url?.includes('/app/workspace/app1/snapshot')) {
+      response.statusCode = 403;
+      response.end(JSON.stringify({ error: 'insufficient_scope' }));
+      return;
+    }
+    response.end(JSON.stringify({ code: 0, data: request.url?.includes('listTenant') ? [] : {} }));
+  });
+  await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
+  t.after(() => server.close());
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+
+  const result = await runDoctor({
+    LOCODE_BASE_URL: `http://127.0.0.1:${address.port}`,
+    LOCODE_API_PREFIX: '/api',
+    LOCODE_AUTH_MODE: 'bearer',
+    LOCODE_AUTH_TOKEN: 'loc_pat_test.secret',
+    LOCODE_APPLICATION_ID: 'app1',
+    LOCODE_MCP_STATUS_URL: '',
+    LOCODE_MCP_STATUS_SCOPE: '',
+  });
+
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /backend PAT scope does not allow Workspace V2/);
 });
 
 test('doctor reports network failures separately', async () => {

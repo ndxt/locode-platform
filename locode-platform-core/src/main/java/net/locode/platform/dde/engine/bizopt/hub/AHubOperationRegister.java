@@ -28,10 +28,36 @@ public class AHubOperationRegister {
     @Autowired
     @Qualifier("recordMatchOperation")
     protected RecordMatchOperation recordMatchOperation;
+
+    @Autowired
+    @Qualifier("jobContextOperation")
+    protected JobContextOperation jobContextOperation;
+
+    @Autowired
+    @Qualifier("jobSubmitOperation")
+    protected JobSubmitOperation jobSubmitOperation;
+
+    @Autowired
+    @Qualifier("jobDependencyOperation")
+    protected JobDependencyOperation jobDependencyOperation;
+
+    @Autowired
+    @Qualifier("jobRunQueryOperation")
+    protected JobRunQueryOperation jobRunQueryOperation;
+
+    @Autowired
+    @Qualifier("jobRunControlOperation")
+    protected JobRunControlOperation jobRunControlOperation;
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("recordMatch", recordMatchOperation);
         bizOptFlow.registerOperation("sqlAnalyze", sqlAnalyzeOperation);
         bizOptFlow.registerOperation("schemaInspect", schemaInspectOperation);
+        bizOptFlow.registerOperation("jobContext", jobContextOperation);
+        bizOptFlow.registerOperation("jobSubmit", jobSubmitOperation);
+        bizOptFlow.registerOperation("jobDependency", jobDependencyOperation);
+        bizOptFlow.registerOperation("jobRunQuery", jobRunQueryOperation);
+        bizOptFlow.registerOperation("jobRunControl", jobRunControlOperation);
     }
 }

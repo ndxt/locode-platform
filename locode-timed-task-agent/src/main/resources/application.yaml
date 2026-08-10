@@ -17,6 +17,7 @@ spring:
 # 备份相关配置信息，这边是必须要配置的内容
 agent:
   name: agent-ip-192.168.133.15
+  time-zone: ${DDE_JOB_TIME_ZONE:Asia/Shanghai}
   log-path: /Users/codefan/projects/RunData/locode/logs
   include-apps:
     - 档案系统ID
@@ -26,6 +27,11 @@ agent:
     - 档案系统ID
   exclude-modules:
     - 模块名称
+
+# 与 background-apis 的 JobController 共用，agent.time-zone 仅作为兼容回退。
+dde:
+  job:
+    time-zone: ${DDE_JOB_TIME_ZONE:Asia/Shanghai}
 # D:/Projects/RunData/demo_home
 # 可以用参数 spring.config.additional-location 指向主应用的配置文件，避免配置差异
 # 比如：--spring.config.additional-location=file:/etc/locode/application-common.yaml

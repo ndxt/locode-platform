@@ -160,7 +160,7 @@ export interface LocodeMenuCommitResult {
   committed: LocodeMenuOperationPreview[];
 }
 
-export type LocodeFileOperationAction = 'rename' | 'move' | 'copy';
+export type LocodeFileOperationAction = 'rename' | 'move' | 'copy' | 'mkdir' | 'rmdir';
 
 export interface LocodeFileOperation {
   action: LocodeFileOperationAction;
@@ -180,6 +180,7 @@ export interface LocodeFileTreeNode {
   path: string;
   fileType?: LocodeArtifactType;
   remoteId?: string;
+  sortOrder?: number;
   children?: LocodeFileTreeNode[];
 }
 
@@ -187,6 +188,10 @@ export interface LocodeFileTreeResult {
   application: LocodeApplicationInfo;
   nodes: LocodeFileTreeNode[];
   flatNodes: LocodeFileTreeNode[];
+  workspaceSync: {
+    mode: 'v1' | 'v2';
+    revision?: string;
+  };
 }
 
 export interface LocodeFileOperationIssue {
@@ -214,6 +219,7 @@ export interface LocodeFileOperationPreview {
 export interface LocodeFileOperationStageResult extends LocodeFileOperationValidationResult {
   stageId?: string;
   preview: LocodeFileOperationPreview[];
+  baseRevision?: string;
 }
 
 export interface LocodeFileOperationCommitResult {
@@ -222,6 +228,7 @@ export interface LocodeFileOperationCommitResult {
   replayed?: boolean;
   expiresAt?: string;
   committed: LocodeFileOperationPreview[];
+  revision?: string;
 }
 
 export interface LocodeFileSearchInput {

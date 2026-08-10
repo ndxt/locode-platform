@@ -1,4 +1,14 @@
 import type { FileContent, FileType, FSNodeMetadata } from './file-storage';
+import type {
+  VersionedFileContent,
+  WorkspaceChangeNotification,
+  WorkspaceConflictRecord,
+  WorkspaceSearchQuery,
+  WorkspaceSearchResult,
+  WorkspaceSnapshot,
+  WorkspaceSyncDetails,
+  WorkspaceSyncSummary,
+} from '../workspace-sync';
 
 export interface CreateFileOptions {
   id?: string | undefined;
@@ -15,6 +25,18 @@ export interface CopyNodeOptions {
 export interface CopyNodeResult {
   root: FSNodeMetadata;
   nodes: FSNodeMetadata[];
+}
+
+export interface DeleteNodesFailure {
+  nodeId: string;
+  message: string;
+}
+
+export interface DeleteNodesResult {
+  deletedNodeIds: string[];
+  failures: DeleteNodesFailure[];
+  /** The backend recycle operation is queued; refresh when subscribeWorkspace confirms it. */
+  recycleRefreshDeferred?: boolean | undefined;
 }
 
 export type SharedFileTreeSyncMode = 'merge' | 'pullManifest' | 'pushLocal';
@@ -56,6 +78,52 @@ export interface SharedFileTreeInspectionResult {
   manifestUpdatedAt?: string | undefined;
 }
 
+export type RemoteOrphanScanStatus = 'complete' | 'partial' | 'error';
+
+export type RemoteOrphanErrorCode =
+  | 'REMOTE_ORPHAN_NOT_FOUND'
+  | 'REMOTE_ORPHAN_SCAN_INCOMPLETE'
+  | 'REMOTE_ORPHAN_CONTENT_FAILED'
+  | 'REMOTE_ORPHAN_PATH_CONFLICT'
+  | 'REMOTE_ORPHAN_MANIFEST_CONFLICT'
+  | 'REMOTE_ORPHAN_RECYCLE_FAILED'
+  | 'REMOTE_ORPHAN_LOCAL_ROLLBACK_FAILED';
+
+export interface RemoteOrphanDraftMetadata {
+  remoteId: string;
+  name: string;
+  fileType: FileType;
+  proposedName: string;
+  proposedPath: string;
+  pathConflict: boolean;
+  hasLocalSnapshot: boolean;
+  createdAt?: number | undefined;
+  updatedAt?: number | undefined;
+}
+
+export interface RemoteOrphanScanError {
+  source: 'page' | 'api' | 'flow' | 'recycle';
+  message: string;
+}
+
+export interface RemoteOrphanScanResult {
+  status: RemoteOrphanScanStatus;
+  items: RemoteOrphanDraftMetadata[];
+  errors: RemoteOrphanScanError[];
+  scannedAt: string;
+}
+
+export interface RemoteOrphanBatchFailure {
+  remoteId: string;
+  code: RemoteOrphanErrorCode;
+  message: string;
+}
+
+export interface RemoteOrphanBatchResult {
+  succeededRemoteIds: string[];
+  failures: RemoteOrphanBatchFailure[];
+}
+
 export type RecycleFileType = Extract<FileType, 'page' | 'api' | 'flow'>;
 
 export interface RecycleFileTarget {
@@ -69,6 +137,10 @@ export interface RecycleFileMetadata extends RecycleFileTarget {
   moduleId?: string | undefined;
   createdAt?: number | undefined;
   updatedAt?: number | undefined;
+}
+
+export interface WorkspaceTrackedMutationOptions {
+  trackSync?: boolean | undefined;
 }
 
 export interface VirtualFileSystemAdapter {
@@ -87,6 +159,7 @@ export interface VirtualFileSystemAdapter {
   readFile(projectId: string, fileId: string): Promise<FileContent>;
   writeFile(projectId: string, fileId: string, content: FileContent): Promise<void>;
   deleteFile(projectId: string, fileId: string): Promise<void>;
+  deleteNodes?(projectId: string, nodeIds: string[]): Promise<DeleteNodesResult>;
 
   // Directory CRUD
   createDirectory(
@@ -98,12 +171,18 @@ export interface VirtualFileSystemAdapter {
   deleteDirectory(projectId: string, dirId: string, recursive?: boolean): Promise<void>;
 
   // Rename & Move
-  rename(projectId: string, nodeId: string, newName: string): Promise<FSNodeMetadata>;
+  rename(
+    projectId: string,
+    nodeId: string,
+    newName: string,
+    options?: WorkspaceTrackedMutationOptions,
+  ): Promise<FSNodeMetadata>;
   move(
     projectId: string,
     nodeId: string,
     newParentId: string | null,
     afterNodeId?: string | null,
+    options?: WorkspaceTrackedMutationOptions,
   ): Promise<FSNodeMetadata>;
   copy?(
     projectId: string,
@@ -117,6 +196,9 @@ export interface VirtualFileSystemAdapter {
     mode: SharedFileTreeSyncMode,
   ): Promise<SharedFileTreeSyncResult>;
   inspectSharedFileTree?(projectId: string): Promise<SharedFileTreeInspectionResult>;
+  scanRemoteOrphans?(projectId: string): Promise<RemoteOrphanScanResult>;
+  restoreRemoteOrphans?(projectId: string, remoteIds: string[]): Promise<RemoteOrphanBatchResult>;
+  recycleRemoteOrphans?(projectId: string, remoteIds: string[]): Promise<RemoteOrphanBatchResult>;
 
   // Query
   getNode(projectId: string, nodeId: string): Promise<FSNodeMetadata | undefined>;
@@ -127,4 +209,36 @@ export interface VirtualFileSystemAdapter {
   restoreRecycleFiles?(projectId: string, targets: RecycleFileTarget[]): Promise<void>;
   deleteRecycleFiles?(projectId: string, targets: RecycleFileTarget[]): Promise<void>;
   clearRecycleBin?(projectId: string): Promise<void>;
+
+  // Optional high-performance and synchronization capabilities.
+  getSnapshot?(projectId: string): Promise<WorkspaceSnapshot>;
+  readFileVersioned?(projectId: string, fileId: string): Promise<VersionedFileContent>;
+  writeFileAtomic?(
+    projectId: string,
+    fileId: string,
+    content: FileContent,
+  ): Promise<VersionedFileContent>;
+  getSyncSummary?(projectId: string): Promise<WorkspaceSyncSummary>;
+  getSyncDetails?(projectId: string): Promise<WorkspaceSyncDetails>;
+  flushPendingChanges?(projectId: string): Promise<WorkspaceSyncSummary>;
+  requestRemotePull?(projectId: string): Promise<WorkspaceSyncSummary>;
+  retrySyncOperation?(projectId: string, operationId: string): Promise<void>;
+  discardSyncOperation?(projectId: string, operationId: string): Promise<void>;
+  listConflicts?(projectId: string): Promise<WorkspaceConflictRecord[]>;
+  resolveConflict?(
+    projectId: string,
+    conflictId: string,
+    resolution: 'keep-local' | 'accept-remote' | 'merged',
+    mergedContent?: FileContent,
+  ): Promise<void>;
+  searchWorkspace?(
+    projectId: string,
+    query: WorkspaceSearchQuery,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceSearchResult>;
+  subscribeWorkspace?(
+    projectId: string,
+    listener: (notification?: WorkspaceChangeNotification) => void,
+  ): () => void;
+  dispose?(): void;
 }

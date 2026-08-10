@@ -30,11 +30,11 @@
         "queryParams": {
           "(like)employeeName_lk": {
             "__type__": "template",
-            "value": "${__request_params.employeeName}"
+            "value": "{__request_params.employeeName}"
           },
           "approvalStatus_eq": {
             "__type__": "template",
-            "value": "${__request_params.approvalStatus}"
+            "value": "{__request_params.approvalStatus}"
           }
         },
         "isAppendRequestParams": false,
@@ -48,11 +48,11 @@
         },
         "pageNo": {
           "__type__": "template",
-          "value": "${__request_params.pageNo}"
+          "value": "{__request_params.pageNo}"
         },
         "pageSize": {
           "__type__": "template",
-          "value": "${__request_params.pageSize}"
+          "value": "{__request_params.pageSize}"
         },
         "isReturnPageInfo": true,
         "name": "查询考勤审批列表"

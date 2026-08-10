@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.engine.RunOptApi;
 import net.locode.platform.dde.engine.impl.BizOptFlowImpl;
+import net.locode.platform.dde.model.DataOptCancellationToken;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.OptApiInfo;
@@ -16,8 +17,6 @@ import net.locode.platform.resource.transaction.TransactionScopeMetrics;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.quartz.JobDataMap;
-import org.quartz.JobExecutionContext;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -28,13 +27,15 @@ import java.sql.Statement;
 import java.util.Locale;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.*;
 
-/** RunTaskJob -> RunOptApi -> BizOptFlow.run 的 scope 边界验证。 */
+/**
+ * callApiForJob → BizOptFlow.run 的 DDE scope 边界验证：
+ * 成功路径提交事务、失败路径回滚，且两种路径都释放连接 scope（无泄漏）。
+ *
+ * <p>注：RunTaskJob 已不再同步执行 DDE（改为提交作业），DDE scope 行为由 callApiForJob 负责，
+ * 故本测试直接调用 callApiForJob 验证。</p>
+ */
 class RunTaskJobDdeScopeTest {
     private static final String SERVICE_ID = "dde-fix-quartz-job";
     private static final String TABLE = "dde_fix_quartz_job";
@@ -59,31 +60,24 @@ class RunTaskJobDdeScopeTest {
     }
 
     @Test
-    void quartzJobSuccessCommitsAndReleasesDdeScope() {
-        RunTaskJob job = new RunTaskJob(runOptApi(false));
+    void callApiForJobSuccessCommitsAndReleasesDdeScope() {
+        RunOptApi api = runOptApi(false);
 
-        job.execute(jobContext());
+        api.callApiForJob("phase1-quartz", "fake-run-id", null, null);
 
         assertEquals(1, countRows());
         assertReleased();
     }
 
     @Test
-    void quartzJobFailureRollsBackAndReleasesDdeScope() {
-        RunTaskJob job = new RunTaskJob(runOptApi(true));
+    void callApiForJobFailureRollsBackAndReleasesDdeScope() {
+        RunOptApi api = runOptApi(true);
 
-        job.execute(jobContext());
+        assertThrows(IllegalStateException.class,
+            () -> api.callApiForJob("phase1-quartz", "fake-run-id", null, null));
 
         assertEquals(0, countRows());
         assertReleased();
-    }
-
-    private JobExecutionContext jobContext() {
-        JobDataMap dataMap = new JobDataMap();
-        dataMap.put(RunTaskJob.TASK_API_ID, "phase1-quartz");
-        JobExecutionContext context = mock(JobExecutionContext.class);
-        when(context.getMergedJobDataMap()).thenReturn(dataMap);
-        return context;
     }
 
     private RunOptApi runOptApi(boolean fail) {
@@ -211,8 +205,10 @@ class RunTaskJobDdeScopeTest {
         }
 
         @Override
-        public void callApiFromAgent(String apiId) {
-            directCallApi(apiId, Map.of());
+        public DataOptResult callApiForJob(String apiId, String jobRunId,
+                                           DataOptCancellationToken cancellationToken, Map<String, Object> extraParams) {
+            // 测试替身：直接执行 DDE 流程验证 scope，不依赖 JobRun 表/取消令牌
+            return callOptApi(apiInfo, new DataOptContext(Locale.CHINA));
         }
     }
 }

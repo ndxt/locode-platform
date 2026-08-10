@@ -21,13 +21,17 @@ import {
   type TabManager,
   type TabManagerSnapshot,
   cloneSchema,
+  type DeleteNodesResult,
   hasSchemaContent,
   type RecycleFileMetadata,
   type RecycleFileTarget,
+  type RemoteOrphanBatchResult,
+  type RemoteOrphanScanResult,
   type SharedFileTreeInspectionResult,
   type SharedFileTreeSyncMode,
   type SharedFileTreeSyncResult,
   type VirtualFileSystemAdapter,
+  type WorkspaceSyncDetails,
 } from '@shenbi/editor-core';
 import type {
   PluginDebugCommandRequest,
@@ -169,30 +173,6 @@ function cloneFsTree(nodes: FSTreeNode[]): FSTreeNode[] {
     ...node,
     ...(node.children ? { children: cloneFsTree(node.children) } : {}),
   }));
-}
-
-function removeNodeFromFsTree(nodes: FSTreeNode[], targetId: string): FSTreeNode[] {
-  let changed = false;
-  const nextNodes: FSTreeNode[] = [];
-  for (const node of nodes) {
-    if (node.id === targetId) {
-      changed = true;
-      continue;
-    }
-    if (node.children) {
-      const nextChildren = removeNodeFromFsTree(node.children, targetId);
-      if (nextChildren !== node.children) {
-        changed = true;
-        nextNodes.push({
-          ...node,
-          children: nextChildren,
-        });
-        continue;
-      }
-    }
-    nextNodes.push(node);
-  }
-  return changed ? nextNodes : nodes;
 }
 
 function replaceNodeInFlatTree(
@@ -359,6 +339,7 @@ export interface WorkspaceHostVfsAdapter extends Pick<
   | 'readFile'
   | 'writeFile'
   | 'deleteFile'
+  | 'deleteNodes'
   | 'createDirectory'
   | 'getNode'
   | 'getNodeByPath'
@@ -369,6 +350,14 @@ export interface WorkspaceHostVfsAdapter extends Pick<
   clearRecycleBin?: VirtualFileSystemAdapter['clearRecycleBin'];
   syncSharedFileTree?: VirtualFileSystemAdapter['syncSharedFileTree'];
   inspectSharedFileTree?: VirtualFileSystemAdapter['inspectSharedFileTree'];
+  scanRemoteOrphans?: VirtualFileSystemAdapter['scanRemoteOrphans'];
+  restoreRemoteOrphans?: VirtualFileSystemAdapter['restoreRemoteOrphans'];
+  recycleRemoteOrphans?: VirtualFileSystemAdapter['recycleRemoteOrphans'];
+  subscribeWorkspace?: VirtualFileSystemAdapter['subscribeWorkspace'];
+  getSyncDetails?: VirtualFileSystemAdapter['getSyncDetails'];
+  retrySyncOperation?: VirtualFileSystemAdapter['retrySyncOperation'];
+  discardSyncOperation?: VirtualFileSystemAdapter['discardSyncOperation'];
+  resolveConflict?: VirtualFileSystemAdapter['resolveConflict'];
   hasFiles?: ((projectId: string) => Promise<boolean>) | undefined;
   copyProject?: ((sourceProjectId: string, targetProjectId: string) => Promise<void>) | undefined;
   executeFile?:
@@ -462,6 +451,7 @@ export interface WorkspaceHostState {
   handleCreateFile: (parentId: string | null, name: string, fileType: string) => void;
   handleCreateDirectory: (parentId: string | null, name: string) => void;
   handleDeleteNode: (nodeId: string) => Promise<void>;
+  handleDeleteNodes: (nodeIds: string[]) => Promise<void>;
   handleRefreshRecycleBin: () => void;
   handleRestoreRecycleFiles: (targets: RecycleFileTarget[]) => void;
   handleDeleteRecycleFiles: (targets: RecycleFileTarget[]) => void;
@@ -479,6 +469,23 @@ export interface WorkspaceHostState {
   sharedFileTreeInspectionError?: string | undefined;
   handleInspectSharedFileTree: () => Promise<SharedFileTreeInspectionResult | undefined>;
   handleSyncSharedFileTree: (mode: SharedFileTreeSyncMode) => Promise<void>;
+  workspaceSyncDetails?: WorkspaceSyncDetails | undefined;
+  workspaceSyncLoading: boolean;
+  workspaceSyncError?: string | undefined;
+  handleRefreshWorkspaceSync: () => Promise<WorkspaceSyncDetails | undefined>;
+  handleRetrySyncOperation: (operationId: string) => Promise<void>;
+  handleDiscardSyncOperation: (operationId: string) => Promise<void>;
+  handleResolveWorkspaceConflict: (
+    conflictId: string,
+    resolution: 'keep-local' | 'accept-remote',
+  ) => Promise<void>;
+  remoteOrphanSupported: boolean;
+  remoteOrphanScan?: RemoteOrphanScanResult | undefined;
+  remoteOrphanLoading: boolean;
+  remoteOrphanError?: string | undefined;
+  handleScanRemoteOrphans: () => Promise<RemoteOrphanScanResult | undefined>;
+  handleRestoreRemoteOrphans: (remoteIds: string[]) => Promise<RemoteOrphanBatchResult>;
+  handleRecycleRemoteOrphans: (remoteIds: string[]) => Promise<RemoteOrphanBatchResult>;
   handleImportJSONFile: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
   handleExportProjectZip: () => Promise<void>;
   handleImportProjectZip: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
@@ -564,18 +571,48 @@ export function useWorkspaceHost({
   const [sharedFileTreeInspectionError, setSharedFileTreeInspectionError] = useState<
     string | undefined
   >();
+  const [workspaceSyncDetails, setWorkspaceSyncDetails] = useState<
+    WorkspaceSyncDetails | undefined
+  >();
+  const [workspaceSyncLoading, setWorkspaceSyncLoading] = useState(false);
+  const [workspaceSyncError, setWorkspaceSyncError] = useState<string | undefined>();
+  const workspaceSyncGenerationRef = useRef(0);
+  const workspaceSyncInFlightRef = useRef<Promise<WorkspaceSyncDetails | undefined> | undefined>(
+    undefined,
+  );
+  const workspaceSyncRefreshQueuedRef = useRef(false);
+  const refreshWorkspaceSyncRef = useRef<
+    (() => Promise<WorkspaceSyncDetails | undefined>) | undefined
+  >(undefined);
+  const [remoteOrphanScan, setRemoteOrphanScan] = useState<RemoteOrphanScanResult | undefined>();
+  const [remoteOrphanLoading, setRemoteOrphanLoading] = useState(false);
+  const [remoteOrphanError, setRemoteOrphanError] = useState<string | undefined>();
+  const remoteOrphanGenerationRef = useRef(0);
   const [recycleBinFiles, setRecycleBinFiles] = useState<RecycleFileMetadata[]>([]);
   const [recycleBinLoading, setRecycleBinLoading] = useState(false);
   const [recycleBinError, setRecycleBinError] = useState<string | undefined>();
   const [fileExplorerExpandedIds, setFileExplorerExpandedIds] = useState<string[]>([]);
   const [fileExplorerFocusedId, setFileExplorerFocusedId] = useState<string | undefined>();
   const [shellSaveSources, setShellSaveSources] = useState<Record<string, SaveSource>>({});
+  const notificationsRef = useRef(notifications);
+  notificationsRef.current = notifications;
+  const vfsInitializationGenerationRef = useRef(0);
 
   useEffect(() => {
+    remoteOrphanGenerationRef.current += 1;
+    workspaceSyncGenerationRef.current += 1;
+    workspaceSyncInFlightRef.current = undefined;
+    workspaceSyncRefreshQueuedRef.current = false;
     setSharedFileTreeInspection(undefined);
     setSharedFileTreeInspectionError(undefined);
     setSharedFileTreeInspectionLoading(false);
-  }, [activeProjectId]);
+    setRemoteOrphanScan(undefined);
+    setRemoteOrphanError(undefined);
+    setRemoteOrphanLoading(false);
+    setWorkspaceSyncDetails(undefined);
+    setWorkspaceSyncError(undefined);
+    setWorkspaceSyncLoading(false);
+  }, [activeProjectId, vfs]);
   const [savingFileIds, setSavingFileIds] = useState<Set<string>>(() => new Set());
   const [rendererContentVersion, setRendererContentVersion] = useState(0);
   const savingFileIdsRef = useRef(savingFileIds);
@@ -591,12 +628,6 @@ export function useWorkspaceHost({
     [],
   );
 
-  const removeNodeFromFsTreeSnapshot = useCallback((nodeId: string) => {
-    const next = removeNodeFromFsTree(fsTreeRef.current, nodeId);
-    fsTreeRef.current = next;
-    setFsTree(next);
-  }, []);
-
   useEffect(() => {
     setVfsInitialized(false);
     setVfsInitializationFailed(false);
@@ -604,17 +635,23 @@ export function useWorkspaceHost({
     setRecycleBinFiles([]);
     setRecycleBinLoading(false);
     setRecycleBinError(undefined);
-  }, [activeProjectId, setFsTreeSnapshot]);
+  }, [activeProjectId, setFsTreeSnapshot, vfs]);
 
   useEffect(() => {
+    const generation = ++vfsInitializationGenerationRef.current;
     if (typeof indexedDB === 'undefined') {
-      setVfsInitializationFailed(true);
+      if (vfsInitializationGenerationRef.current === generation) {
+        setVfsInitializationFailed(true);
+      }
       return;
     }
 
     void vfs
       .initialize(activeProjectId)
       .then(async () => {
+        if (vfsInitializationGenerationRef.current !== generation) {
+          return;
+        }
         const migration = consumePendingMigration();
         if (migration && vfs.hasFiles && vfs.copyProject) {
           try {
@@ -629,11 +666,21 @@ export function useWorkspaceHost({
             // Non-critical migration failure.
           }
         }
-        setVfsInitialized(true);
+        if (vfsInitializationGenerationRef.current === generation) {
+          setVfsInitialized(true);
+        }
       })
-      .catch(() => {
-        setVfsInitializationFailed(true);
+      .catch((error) => {
+        if (vfsInitializationGenerationRef.current === generation) {
+          setVfsInitializationFailed(true);
+          notificationsRef.current.error(`文件同步初始化失败: ${getErrorMessage(error)}`);
+        }
       });
+    return () => {
+      if (vfsInitializationGenerationRef.current === generation) {
+        vfsInitializationGenerationRef.current += 1;
+      }
+    };
   }, [activeProjectId, consumePendingMigration, vfs]);
 
   const recycleBinSupported = Boolean(vfs.listRecycleFiles);
@@ -668,6 +715,11 @@ export function useWorkspaceHost({
             setFsTreeSnapshot(
               buildFSTree(nodes.filter((node) => !shouldSuppressFileTreeRefreshForNode(node))),
             );
+          }
+        })
+        .catch((error) => {
+          if (fsTreeRefreshGenerationRef.current === generation) {
+            notificationsRef.current.error(`文件树刷新失败: ${getErrorMessage(error)}`);
           }
         })
         .finally(() => {
@@ -714,32 +766,189 @@ export function useWorkspaceHost({
     };
   }, [activeProjectId, vfs]);
 
+  const recycleRefreshInFlightRef = useRef(false);
+  const recycleRefreshQueuedRef = useRef(false);
+  const recycleRefreshGenerationRef = useRef(0);
+  const recycleRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const refreshRecycleBin = useCallback(() => {
     if (!vfsInitialized || !recycleBinSupported) {
       return;
     }
-    setRecycleBinLoading(true);
-    setRecycleBinError(undefined);
-    void fileEditor.commands
-      .execute('fs.listRecycleFiles')
-      .then((files) => {
-        setRecycleBinFiles(normalizeRecycleFiles(files));
+    if (recycleRefreshTimerRef.current !== null) {
+      clearTimeout(recycleRefreshTimerRef.current);
+      recycleRefreshTimerRef.current = null;
+    }
+    if (recycleRefreshInFlightRef.current) {
+      recycleRefreshQueuedRef.current = true;
+      return;
+    }
+
+    const runRefresh = (generation: number): void => {
+      recycleRefreshInFlightRef.current = true;
+      setRecycleBinLoading(true);
+      setRecycleBinError(undefined);
+      void fileEditor.commands
+        .execute('fs.listRecycleFiles')
+        .then((files) => {
+          if (recycleRefreshGenerationRef.current === generation) {
+            setRecycleBinFiles(normalizeRecycleFiles(files));
+          }
+        })
+        .catch((error) => {
+          if (recycleRefreshGenerationRef.current === generation) {
+            const message = getErrorMessage(error);
+            setRecycleBinFiles([]);
+            setRecycleBinError(message);
+            notificationsRef.current.error(`回收站刷新失败: ${message}`);
+          }
+        })
+        .finally(() => {
+          if (recycleRefreshGenerationRef.current !== generation) {
+            return;
+          }
+          if (recycleRefreshQueuedRef.current) {
+            recycleRefreshQueuedRef.current = false;
+            runRefresh(generation);
+            return;
+          }
+          recycleRefreshInFlightRef.current = false;
+          setRecycleBinLoading(false);
+        });
+    };
+
+    const generation = recycleRefreshGenerationRef.current;
+    recycleRefreshTimerRef.current = setTimeout(() => {
+      recycleRefreshTimerRef.current = null;
+      if (recycleRefreshGenerationRef.current !== generation) {
+        return;
+      }
+      if (recycleRefreshInFlightRef.current) {
+        recycleRefreshQueuedRef.current = true;
+        return;
+      }
+      runRefresh(generation);
+    }, FS_TREE_REFRESH_DEBOUNCE_MS);
+  }, [fileEditor.commands, recycleBinSupported, vfsInitialized]);
+
+  useEffect(() => {
+    recycleRefreshGenerationRef.current += 1;
+    recycleRefreshInFlightRef.current = false;
+    recycleRefreshQueuedRef.current = false;
+    if (recycleRefreshTimerRef.current !== null) {
+      clearTimeout(recycleRefreshTimerRef.current);
+      recycleRefreshTimerRef.current = null;
+    }
+    return () => {
+      if (recycleRefreshTimerRef.current !== null) {
+        clearTimeout(recycleRefreshTimerRef.current);
+        recycleRefreshTimerRef.current = null;
+      }
+    };
+  }, [activeProjectId, vfs]);
+
+  const handleRefreshWorkspaceSync = useCallback(async (): Promise<
+    WorkspaceSyncDetails | undefined
+  > => {
+    if (!vfsInitialized || !vfs.getSyncDetails) {
+      setWorkspaceSyncDetails(undefined);
+      return undefined;
+    }
+    const existing = workspaceSyncInFlightRef.current;
+    if (existing) {
+      workspaceSyncRefreshQueuedRef.current = true;
+      return await existing;
+    }
+    const generation = workspaceSyncGenerationRef.current;
+    setWorkspaceSyncLoading(true);
+    setWorkspaceSyncError(undefined);
+    let pending!: Promise<WorkspaceSyncDetails | undefined>;
+    pending = vfs
+      .getSyncDetails(activeProjectId)
+      .then((details) => {
+        if (workspaceSyncGenerationRef.current === generation) {
+          setWorkspaceSyncDetails(details);
+        }
+        return details;
       })
       .catch((error) => {
-        setRecycleBinFiles([]);
-        setRecycleBinError(getErrorMessage(error));
+        if (workspaceSyncGenerationRef.current === generation) {
+          setWorkspaceSyncError(getErrorMessage(error));
+        }
+        throw error;
       })
       .finally(() => {
-        setRecycleBinLoading(false);
+        if (workspaceSyncInFlightRef.current === pending) {
+          workspaceSyncInFlightRef.current = undefined;
+        }
+        if (workspaceSyncGenerationRef.current === generation) {
+          setWorkspaceSyncLoading(false);
+          if (workspaceSyncRefreshQueuedRef.current) {
+            workspaceSyncRefreshQueuedRef.current = false;
+            queueMicrotask(() => void refreshWorkspaceSyncRef.current?.().catch(() => undefined));
+          }
+        }
       });
-  }, [fileEditor.commands, recycleBinSupported, vfsInitialized]);
+    workspaceSyncInFlightRef.current = pending;
+    return await pending;
+  }, [activeProjectId, vfs, vfsInitialized]);
+  refreshWorkspaceSyncRef.current = handleRefreshWorkspaceSync;
+
+  const refreshChangedOpenTabs = useCallback(
+    async (changedFileIds: string[]) => {
+      const changed = new Set(changedFileIds);
+      if (changed.size === 0) return;
+      const cleanOpenFileIds = tabManager
+        .getTabs()
+        .filter((tab) => tab.kind === 'file' && !tab.isDirty && changed.has(tab.fileId))
+        .map((tab) => tab.fileId);
+      await Promise.all(
+        cleanOpenFileIds.map(async (fileId) => {
+          const currentTab = tabManager.getTab(fileId);
+          if (!currentTab || currentTab.isDirty) return;
+          const node = await vfs.getNode(activeProjectId, fileId).catch(() => undefined);
+          const latestTab = tabManager.getTab(fileId);
+          if (!latestTab || latestTab.isDirty) return;
+          await fileEditor.commands.execute(node ? 'tab.reloadFromVfs' : 'tab.close', {
+            fileId,
+            ...(node ? { source: 'external' } : {}),
+          });
+        }),
+      );
+    },
+    [activeProjectId, fileEditor.commands, tabManager, vfs],
+  );
 
   useEffect(() => {
     if (vfsInitialized && appMode === 'shell') {
       refreshFsTree();
       refreshRecycleBin();
+      void handleRefreshWorkspaceSync().catch(() => undefined);
     }
-  }, [appMode, refreshFsTree, refreshRecycleBin, vfsInitialized]);
+  }, [appMode, handleRefreshWorkspaceSync, refreshFsTree, refreshRecycleBin, vfsInitialized]);
+
+  useEffect(() => {
+    if (!vfsInitialized || appMode !== 'shell' || !vfs.subscribeWorkspace) {
+      return;
+    }
+    return vfs.subscribeWorkspace(activeProjectId, (notification) => {
+      refreshFsTree();
+      if (notification?.recycleChanged) refreshRecycleBin();
+      if (notification?.changedFileIds?.length) {
+        void refreshChangedOpenTabs(notification.changedFileIds).catch(() => undefined);
+      }
+      void handleRefreshWorkspaceSync().catch(() => undefined);
+    });
+  }, [
+    activeProjectId,
+    appMode,
+    handleRefreshWorkspaceSync,
+    refreshFsTree,
+    refreshRecycleBin,
+    refreshChangedOpenTabs,
+    vfs,
+    vfsInitialized,
+  ]);
 
   useEffect(() => {
     if (appMode !== 'shell') {
@@ -747,10 +956,14 @@ export function useWorkspaceHost({
     }
     const unsubscribe = fileEditor.eventBus?.on?.('fs:treeChanged', () => {
       refreshFsTree();
-      refreshRecycleBin();
     });
     return unsubscribe;
-  }, [appMode, fileEditor.eventBus, refreshFsTree, refreshRecycleBin]);
+  }, [appMode, fileEditor.eventBus, refreshFsTree]);
+
+  useEffect(() => {
+    if (appMode !== 'shell') return;
+    return fileEditor.eventBus?.on?.('fs:recycleChanged', () => refreshRecycleBin());
+  }, [appMode, fileEditor.eventBus, refreshRecycleBin]);
 
   useEffect(() => {
     if (appMode !== 'shell') {
@@ -931,8 +1144,6 @@ export function useWorkspaceHost({
   // because it's a dependency of handleSaveGuarded, handleUndoGuarded,
   // handleRedoGuarded, and handleImportJSONFile. Without this, any change
   // to notifications/shellGenerationLock cascades into ALL those callbacks.
-  const notificationsRef = useRef(notifications);
-  notificationsRef.current = notifications;
   const shellGenerationLockRef = useRef(shellGenerationLock);
   shellGenerationLockRef.current = shellGenerationLock;
   const shellGenerationReasonRef = useRef(shellGenerationReason);
@@ -1058,7 +1269,6 @@ export function useWorkspaceHost({
         options?: { suppressFileTreeRefresh?: boolean | undefined },
       ) => {
         const node = await vfs.getNode(activeProjectId, fileId).catch(() => undefined);
-        await vfs.deleteFile(activeProjectId, fileId);
         const shouldRefreshVisibleTree =
           !options?.suppressFileTreeRefresh &&
           !shouldSuppressFileTreeRefreshForNode(
@@ -1069,10 +1279,21 @@ export function useWorkspaceHost({
                 }
               : undefined,
           );
+        const result = await fileEditor.commands.execute('fs.deleteNodes', {
+          nodeIds: [fileId],
+          ...(!shouldRefreshVisibleTree ? { suppressTreeChanged: true } : {}),
+        });
+        if (isRecord(result) && Array.isArray(result.failures) && result.failures.length > 0) {
+          throw new Error(
+            (result.failures as DeleteNodesResult['failures'])
+              .map((failure) => failure.message)
+              .join('; '),
+          );
+        }
         if (shouldRefreshVisibleTree) {
-          removeNodeFromFsTreeSnapshot(fileId);
-          refreshFsTree();
-          refreshRecycleBin();
+          setFsTreeSnapshot((current) =>
+            buildFSTree(flattenFsTree(current).filter((treeNode) => treeNode.id !== fileId)),
+          );
         }
       },
       renameNode: async (nodeId: string, newName: string) => {
@@ -1180,15 +1401,7 @@ export function useWorkspaceHost({
         return options;
       },
     };
-  }, [
-    activeProjectId,
-    fileEditor.commands,
-    refreshFsTree,
-    refreshRecycleBin,
-    removeNodeFromFsTreeSnapshot,
-    vfs,
-    vfsInitialized,
-  ]);
+  }, [activeProjectId, fileEditor.commands, refreshFsTree, setFsTreeSnapshot, vfs, vfsInitialized]);
 
   const handleActivateTab = useCallback(
     (fileId: string) => {
@@ -1329,6 +1542,36 @@ export function useWorkspaceHost({
     [executeFileTreeMutationCommand],
   );
 
+  const handleDeleteNodes = useCallback(
+    async (nodeIds: string[]): Promise<void> => {
+      try {
+        const rawResult = await fileEditor.commands.execute('fs.deleteNodes', {
+          nodeIds,
+        });
+        const result: DeleteNodesResult =
+          isRecord(rawResult) &&
+          Array.isArray(rawResult.deletedNodeIds) &&
+          Array.isArray(rawResult.failures)
+            ? (rawResult as unknown as DeleteNodesResult)
+            : { deletedNodeIds: [], failures: [] };
+        if (result.failures.length > 0) {
+          const details = result.failures
+            .slice(0, 3)
+            .map((failure) => `${failure.nodeId}: ${failure.message}`)
+            .join('；');
+          const remaining = result.failures.length - 3;
+          notificationsRef.current.warning(
+            `批量删除完成：成功 ${result.deletedNodeIds.length} 项，失败 ${result.failures.length} 项。${details}${remaining > 0 ? `；另有 ${remaining} 项失败` : ''}`,
+          );
+        }
+      } catch (error) {
+        notificationsRef.current.error(getErrorMessage(error));
+        throw error;
+      }
+    },
+    [fileEditor.commands],
+  );
+
   const handleRefreshRecycleBin = useCallback(() => {
     refreshRecycleBin();
   }, [refreshRecycleBin]);
@@ -1338,17 +1581,11 @@ export function useWorkspaceHost({
       if (targets.length === 0) {
         return;
       }
-      void fileEditor.commands
-        .execute('fs.restoreRecycleFiles', { targets })
-        .then(() => {
-          refreshFsTree();
-          refreshRecycleBin();
-        })
-        .catch((error) => {
-          notificationsRef.current.error(getErrorMessage(error));
-        });
+      void fileEditor.commands.execute('fs.restoreRecycleFiles', { targets }).catch((error) => {
+        notificationsRef.current.error(getErrorMessage(error));
+      });
     },
-    [fileEditor.commands, refreshFsTree, refreshRecycleBin],
+    [fileEditor.commands],
   );
 
   const handleDeleteRecycleFiles = useCallback(
@@ -1356,30 +1593,18 @@ export function useWorkspaceHost({
       if (targets.length === 0) {
         return;
       }
-      void fileEditor.commands
-        .execute('fs.deleteRecycleFiles', { targets })
-        .then(() => {
-          refreshFsTree();
-          refreshRecycleBin();
-        })
-        .catch((error) => {
-          notificationsRef.current.error(getErrorMessage(error));
-        });
+      void fileEditor.commands.execute('fs.deleteRecycleFiles', { targets }).catch((error) => {
+        notificationsRef.current.error(getErrorMessage(error));
+      });
     },
-    [fileEditor.commands, refreshFsTree, refreshRecycleBin],
+    [fileEditor.commands],
   );
 
   const handleClearRecycleBin = useCallback(() => {
-    void fileEditor.commands
-      .execute('fs.clearRecycleBin')
-      .then(() => {
-        refreshFsTree();
-        refreshRecycleBin();
-      })
-      .catch((error) => {
-        notificationsRef.current.error(getErrorMessage(error));
-      });
-  }, [fileEditor.commands, refreshFsTree, refreshRecycleBin]);
+    void fileEditor.commands.execute('fs.clearRecycleBin').catch((error) => {
+      notificationsRef.current.error(getErrorMessage(error));
+    });
+  }, [fileEditor.commands]);
 
   const handleRenameNode = useCallback(
     (nodeId: string, newName: string) => {
@@ -1452,6 +1677,195 @@ export function useWorkspaceHost({
       }
     },
     [fileEditor.commands, handleInspectSharedFileTree, refreshFsTree, refreshRecycleBin, vfs],
+  );
+
+  const handleRetrySyncOperation = useCallback(
+    async (operationId: string): Promise<void> => {
+      if (!vfs.retrySyncOperation) throw new Error('VFS sync retry is not supported');
+      try {
+        await vfs.retrySyncOperation(activeProjectId, operationId);
+        await handleRefreshWorkspaceSync();
+      } catch (error) {
+        notificationsRef.current.error(`重试同步失败: ${getErrorMessage(error)}`);
+        throw error;
+      }
+    },
+    [activeProjectId, handleRefreshWorkspaceSync, vfs],
+  );
+
+  const handleDiscardSyncOperation = useCallback(
+    async (operationId: string): Promise<void> => {
+      if (!vfs.discardSyncOperation) throw new Error('VFS sync discard is not supported');
+      try {
+        await vfs.discardSyncOperation(activeProjectId, operationId);
+        await handleRefreshWorkspaceSync();
+      } catch (error) {
+        notificationsRef.current.error(`放弃同步任务失败: ${getErrorMessage(error)}`);
+        throw error;
+      }
+    },
+    [activeProjectId, handleRefreshWorkspaceSync, vfs],
+  );
+
+  const handleResolveWorkspaceConflict = useCallback(
+    async (conflictId: string, resolution: 'keep-local' | 'accept-remote'): Promise<void> => {
+      if (!vfs.resolveConflict) throw new Error('VFS conflict resolution is not supported');
+      try {
+        await vfs.resolveConflict(activeProjectId, conflictId, resolution);
+        refreshFsTree();
+        await handleRefreshWorkspaceSync();
+      } catch (error) {
+        notificationsRef.current.error(`处理同步冲突失败: ${getErrorMessage(error)}`);
+        throw error;
+      }
+    },
+    [activeProjectId, handleRefreshWorkspaceSync, refreshFsTree, vfs],
+  );
+
+  const remoteOrphanSupported = Boolean(
+    vfsInitialized && vfs.scanRemoteOrphans && vfs.restoreRemoteOrphans && vfs.recycleRemoteOrphans,
+  );
+
+  const handleScanRemoteOrphans = useCallback(async (): Promise<
+    RemoteOrphanScanResult | undefined
+  > => {
+    if (!vfsInitialized || !vfs.scanRemoteOrphans) {
+      return undefined;
+    }
+    const generation = remoteOrphanGenerationRef.current;
+    setRemoteOrphanLoading(true);
+    setRemoteOrphanError(undefined);
+    try {
+      const result = await vfs.scanRemoteOrphans(activeProjectId);
+      if (remoteOrphanGenerationRef.current === generation) {
+        setRemoteOrphanScan(result);
+      }
+      if (result.status !== 'complete' && remoteOrphanGenerationRef.current === generation) {
+        setRemoteOrphanError(
+          result.errors.map((error) => `${error.source}: ${error.message}`).join('; '),
+        );
+      }
+      return result;
+    } catch (error) {
+      const message = getErrorMessage(error);
+      if (remoteOrphanGenerationRef.current === generation) {
+        setRemoteOrphanError(message);
+      }
+      throw error;
+    } finally {
+      if (remoteOrphanGenerationRef.current === generation) {
+        setRemoteOrphanLoading(false);
+      }
+    }
+  }, [activeProjectId, vfs, vfsInitialized]);
+
+  const handleRestoreRemoteOrphans = useCallback(
+    async (remoteIds: string[]): Promise<RemoteOrphanBatchResult> => {
+      if (!vfs.restoreRemoteOrphans) {
+        throw new Error('VFS remote orphan restore is not supported');
+      }
+      const generation = remoteOrphanGenerationRef.current;
+      setRemoteOrphanLoading(true);
+      setRemoteOrphanError(undefined);
+      try {
+        const result = await vfs.restoreRemoteOrphans(activeProjectId, remoteIds);
+        if (remoteOrphanGenerationRef.current !== generation) {
+          return result;
+        }
+        refreshFsTree();
+        if (result.succeededRemoteIds.length > 0) {
+          notificationsRef.current.success(
+            `已恢复 ${result.succeededRemoteIds.length} 个孤儿草稿${
+              result.failures.length > 0 ? `，${result.failures.length} 个失败` : ''
+            }`,
+          );
+        }
+        if (result.failures.length > 0) {
+          notificationsRef.current.error(
+            `孤儿草稿恢复失败: ${result.failures.map((failure) => failure.message).join('; ')}`,
+          );
+        }
+        if (vfs.scanRemoteOrphans) {
+          const nextScan = await vfs.scanRemoteOrphans(activeProjectId);
+          if (remoteOrphanGenerationRef.current === generation) {
+            setRemoteOrphanScan(nextScan);
+            setRemoteOrphanError(
+              nextScan.status === 'complete'
+                ? undefined
+                : nextScan.errors.map((error) => `${error.source}: ${error.message}`).join('; '),
+            );
+          }
+        }
+        return result;
+      } catch (error) {
+        const message = getErrorMessage(error);
+        if (remoteOrphanGenerationRef.current === generation) {
+          setRemoteOrphanError(message);
+          notificationsRef.current.error(`孤儿草稿恢复失败: ${message}`);
+        }
+        throw error;
+      } finally {
+        if (remoteOrphanGenerationRef.current === generation) {
+          setRemoteOrphanLoading(false);
+        }
+      }
+    },
+    [activeProjectId, refreshFsTree, vfs],
+  );
+
+  const handleRecycleRemoteOrphans = useCallback(
+    async (remoteIds: string[]): Promise<RemoteOrphanBatchResult> => {
+      if (!vfs.recycleRemoteOrphans) {
+        throw new Error('VFS remote orphan recycle is not supported');
+      }
+      const generation = remoteOrphanGenerationRef.current;
+      setRemoteOrphanLoading(true);
+      setRemoteOrphanError(undefined);
+      try {
+        const result = await vfs.recycleRemoteOrphans(activeProjectId, remoteIds);
+        if (remoteOrphanGenerationRef.current !== generation) {
+          return result;
+        }
+        refreshFsTree();
+        refreshRecycleBin();
+        if (result.succeededRemoteIds.length > 0) {
+          notificationsRef.current.success(
+            `已将 ${result.succeededRemoteIds.length} 个孤儿草稿移入回收站${
+              result.failures.length > 0 ? `，${result.failures.length} 个失败` : ''
+            }`,
+          );
+        }
+        if (result.failures.length > 0) {
+          notificationsRef.current.error(
+            `孤儿草稿回收失败: ${result.failures.map((failure) => failure.message).join('; ')}`,
+          );
+        }
+        if (vfs.scanRemoteOrphans) {
+          const nextScan = await vfs.scanRemoteOrphans(activeProjectId);
+          if (remoteOrphanGenerationRef.current === generation) {
+            setRemoteOrphanScan(nextScan);
+            setRemoteOrphanError(
+              nextScan.status === 'complete'
+                ? undefined
+                : nextScan.errors.map((error) => `${error.source}: ${error.message}`).join('; '),
+            );
+          }
+        }
+        return result;
+      } catch (error) {
+        const message = getErrorMessage(error);
+        if (remoteOrphanGenerationRef.current === generation) {
+          setRemoteOrphanError(message);
+          notificationsRef.current.error(`孤儿草稿回收失败: ${message}`);
+        }
+        throw error;
+      } finally {
+        if (remoteOrphanGenerationRef.current === generation) {
+          setRemoteOrphanLoading(false);
+        }
+      }
+    },
+    [activeProjectId, refreshFsTree, refreshRecycleBin, vfs],
   );
 
   // tabSnapshot is read via ref so handleImportJSONFile doesn't cascade
@@ -1789,6 +2203,7 @@ export function useWorkspaceHost({
     handleCreateFile,
     handleCreateDirectory,
     handleDeleteNode,
+    handleDeleteNodes,
     handleRefreshRecycleBin,
     handleRestoreRecycleFiles,
     handleDeleteRecycleFiles,
@@ -1802,6 +2217,20 @@ export function useWorkspaceHost({
     sharedFileTreeInspectionError,
     handleInspectSharedFileTree,
     handleSyncSharedFileTree,
+    workspaceSyncDetails,
+    workspaceSyncLoading,
+    workspaceSyncError,
+    handleRefreshWorkspaceSync,
+    handleRetrySyncOperation,
+    handleDiscardSyncOperation,
+    handleResolveWorkspaceConflict,
+    remoteOrphanSupported,
+    remoteOrphanScan,
+    remoteOrphanLoading,
+    remoteOrphanError,
+    handleScanRemoteOrphans,
+    handleRestoreRemoteOrphans,
+    handleRecycleRemoteOrphans,
     handleImportJSONFile,
     handleExportProjectZip,
     handleImportProjectZip,

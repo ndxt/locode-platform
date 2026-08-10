@@ -1,0 +1,16 @@
+{
+  "description": "场景5：作业内部断点续跑。长流程用 jobContext(set watermark) 把运行态进度写入 JobRun.progress_json（经 PROGRESS_VERSION 乐观锁）；失败后 agent 的 scheduleRetry 会复制 progress 作为重试实例的断点，重试时 jobContext(get) 读回续跑。重要：阶段1模板把『业务水位』放在项目库 dmp_sync_checkpoint 表（用 sqlWrite/sqlQuery 按 expected_version CAS 维护），progress_json 更适合断点续跑/重试恢复/步骤间传值这类运行态记忆。注意 rerun 不复制 progress（是干净的新跑，断点不继承）。loadCheckpoint 的输出（jobContext get 把值写入节点数据集）应绑定到 businessStep 的下界参数 lastWatermark。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"loadCheckpoint","type":"jobContext","name":"读取上次断点水位","exceptionAsError":false,"logLevel":"info","callParams":{"action":"get","key":"watermark"}},
+    {"id":"businessStep","type":"sqlQuery","name":"按断点水位增量处理(占位)","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{sourceDatabaseId}}","querySql":"select id, updated_at from {{sourceTable}} where updated_at > :wm order by updated_at, id","queryParams":{"wm":"{{lastWatermark}}"},"isPaging":true,"pageSize":"{{pageSize}}"}},
+    {"id":"saveCheckpoint","type":"jobContext","name":"保存新断点水位","exceptionAsError":true,"logLevel":"info","callParams":{"action":"set","key":"watermark","value":"{{newWatermark}}"}},
+    {"id":"results","type":"results","name":"返回状态","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"loadCheckpoint","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"loadCheckpoint","targetNodeId":"businessStep","stepOrder":"1","edgeType":"T"},
+    {"id":"e3","sourceNodeId":"businessStep","targetNodeId":"saveCheckpoint","stepOrder":"1","edgeType":"T"},
+    {"id":"e4","sourceNodeId":"saveCheckpoint","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}
