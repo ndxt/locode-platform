@@ -12,11 +12,14 @@ standard CRUD, and load detailed references only when the current task needs the
 ## Fast Path
 
 1. Read `references/minimal-dsl.md`.
-2. Decide business capability folders before writing files. Use business folders, not root
+2. In live MCP mode, inspect `context_get.applicationMap`. When a baseline exists, use
+   `locode-application-map` and call `application_map_get` before generating menus, pages, mobile
+   pages, React Pages, or APIs.
+3. Decide business capability folders before writing files. Use business folders, not root
    technical folders such as `api/`, `pages/`, `flow/`, `menu/`, or `db/`.
-3. Generate every DB/page/API/flow/menu document id and DB table node id with
+4. Generate every DB/page/API/flow/menu document id and DB table node id with
    `id_generate` in one batch by passing `count`.
-4. Use specialized skills only for artifacts actually being written:
+5. Use specialized skills only for artifacts actually being written:
    - DB metadata: `locode-db`.
    - Page JSON: `locode-page`; visible backend/admin pages also use `locode-page-theme`.
    - React Page TSX: `locode-react-page`, only when the user explicitly asks for React/TSX/code
@@ -24,14 +27,14 @@ standard CRUD, and load detailed references only when the current task needs the
    - Gateway API JSON: `locode-api`.
    - Menu definitions/backend sync: `locode-menu`.
    - Page ActionChains or approval flow files: `locode-flow`.
-5. For standard backend list/form/detail CRUD pages, create compact page template specs and use
+6. For standard backend list/form/detail CRUD pages, create compact page template specs and use
    `locode-page/scripts/generate-page-template.mjs` as the default path. In Web mode, mirror the
    generator shape manually instead of composing pages from large examples.
-6. For standard CRUD APIs, use `locode-api/references/recipes/crud-api-set.md` and the smallest
+7. For standard CRUD APIs, use `locode-api/references/recipes/crud-api-set.md` and the smallest
    metadata query/update recipes needed by the operation.
-7. Read examples only as final comparison anchors or for special patterns not covered by the
+8. Read examples only as final comparison anchors or for special patterns not covered by the
    template/recipe path.
-8. At final review only, read `references/checklist.md` and `references/validation-rules.md`, then
+9. At final review only, read `references/checklist.md` and `references/validation-rules.md`, then
    validate according to the environment.
 
 ## Live MCP Mode
@@ -43,14 +46,17 @@ Use this mode when MCP tools named `context_get`, `file_read`,
 1. Call `context_get` before generating page/API/flow files so application, module,
    current drafts, default module ids, and available Locode skills are grounded in live backend
    state.
-2. Use this skill and the specialized `locode-page`, `locode-api`, and `locode-flow` skills to
+2. If `context_get.applicationMap.baselineVersion` is present, read the relevant full graph or
+   neighborhood with `application_map_get` and keep generation differences as soft warnings with
+   an explicit `deviationReason`.
+3. Use this skill and the specialized `locode-page`, `locode-api`, and `locode-flow` skills to
    generate JSON. Use `locode-react-page` only for explicit or justified TSX code pages. The MCP
    server supplies context and draft IO; it does not replace skill-guided generation.
-3. Call `artifact_validate` on generated page/API/flow JSON or explicit React Page
+4. Call `artifact_validate` on generated page/API/flow JSON or explicit React Page
    TSX before staging.
-4. Call `artifact_stage` only for validation-clean artifacts. Treat the returned
+5. Call `artifact_stage` only for validation-clean artifacts. Treat the returned
    `stageId`, target module ids, operations, and file ids as the review summary.
-5. Call `artifact_commit` only after the user confirms the staged artifacts. Commit writes
+6. Call `artifact_commit` only after the user confirms the staged artifacts. Commit writes
    backend drafts and publishes supported page/API/flow drafts; React Page remains draft-only.
 
 ## Reference Router
@@ -103,6 +109,9 @@ Use this mode when MCP tools named `context_get`, `file_read`,
 - In live MCP mode, do not bypass skills by asking MCP to generate the page/API/flow/react-page.
   Generate with skills, then use MCP only for backend context, read, validate, stage, and confirmed
   draft commit.
+- When a confirmed application-map baseline exists, pass `applicationMapNodeId` for resources that
+  realize a planned node and pass `deviationReason` for intentional differences. Do not treat a
+  baseline warning as a hard failure or silently overwrite a conflicting node binding.
 
 ## Validation
 

@@ -1,4 +1,8 @@
 export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
+export const LOCODE_APPLICATION_MAP_GET_TOOL_NAME = 'mcp__locode_application_map__get';
+export const LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME = 'mcp__locode_application_map__validate';
+export const LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME = 'mcp__locode_application_map__stage';
+export const LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME = 'mcp__locode_application_map__commit';
 export const LOCODE_APPLICATION_LIST_TOOL_NAME = 'mcp__locode_application__list';
 export const LOCODE_SKILL_LIST_TOOL_NAME = 'mcp__locode_skill__list';
 export const LOCODE_SKILL_READ_TOOL_NAME = 'mcp__locode_skill__read';
@@ -110,6 +114,44 @@ const LOCODE_BASE_TOOLS: Array<{
     description:
       'Read Locode application context, modules, current page/api/flow/react-page drafts, default module ids, and available locode skills.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: LOCODE_APPLICATION_MAP_GET_TOOL_NAME,
+    description:
+      'Read the complete application map or a bounded node neighborhood. This is the source for application skeleton planning; API nodes can be omitted for a folded view.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        nodeIds: { type: 'array', items: { type: 'string' } },
+        depth: { type: 'number', minimum: 0, maximum: 8, default: 1 },
+        includeApiNodes: { type: 'boolean', default: false },
+        includeBaseline: { type: 'boolean', default: false },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME,
+    description:
+      'Validate an application map proposal and return structural diagnostics plus draft/baseline differences. Baseline deviations are warnings, not hard blockers.',
+    inputSchema: applicationMapDraftInputSchema(false),
+  },
+  {
+    name: LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME,
+    description:
+      'Stage an application map proposal without writing it. Returns a structured diff and diagnostics; commit only after explicit user confirmation.',
+    inputSchema: applicationMapDraftInputSchema(true),
+  },
+  {
+    name: LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME,
+    description:
+      'Commit a previously staged application map proposal to the draft with optimistic revision protection. This tool cannot confirm a baseline.',
+    inputSchema: {
+      type: 'object',
+      properties: { stageId: { type: 'string' } },
+      required: ['stageId'],
+      additionalProperties: false,
+    },
   },
   {
     name: LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
@@ -752,6 +794,18 @@ function databaseRowsInputSchema(rowsField: 'rows' | 'keys'): ToolInputSchema {
   };
 }
 
+function applicationMapDraftInputSchema(requireRevision: boolean): ToolInputSchema {
+  return {
+    type: 'object',
+    properties: {
+      expectedRevision: { type: 'number', minimum: 0 },
+      draft: { type: 'object', additionalProperties: true },
+    },
+    required: requireRevision ? ['expectedRevision', 'draft'] : ['draft'],
+    additionalProperties: false,
+  };
+}
+
 function draftColumnsSchema(): Record<string, unknown> {
   return {
     type: 'array',
@@ -792,6 +846,8 @@ function artifactBatchInputSchema(): ToolInputSchema {
             codePageUseCase: {
               enum: ['explicit-user-confirmed', 'json-impractical'],
             },
+            applicationMapNodeId: { type: 'string' },
+            deviationReason: { type: 'string' },
           },
           required: ['fileType'],
           additionalProperties: false,
@@ -854,6 +910,8 @@ function menuBatchInputSchema(): ToolInputSchema {
               type: 'array',
               items: { type: 'string' },
             },
+            applicationMapNodeId: { type: 'string' },
+            deviationReason: { type: 'string' },
           },
           required: ['action'],
           additionalProperties: false,

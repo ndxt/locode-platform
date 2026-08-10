@@ -363,6 +363,32 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     );
 
     await act(async () => {
+      instance?.onmessage?.({
+        data: JSON.stringify({
+          type: 'workspace-change',
+          applicationId: 'app-1',
+          statusScope,
+          source: 'stdio',
+          applicationMapRevision: 7,
+          changeId: 'map-change-1',
+          reason: 'application-map-updated',
+          detectedAt: Date.parse('2026-06-17T10:00:02.000Z'),
+        }),
+      });
+    });
+
+    expect(host.result.previewShellProps.externalWorkspaceChange).toEqual(
+      expect.objectContaining({
+        applicationId: 'app-1',
+        statusScope,
+        source: 'locode-mcp-realtime',
+        applicationMapRevision: 7,
+        changeId: 'map-change-1',
+        reason: 'application-map-updated',
+      }),
+    );
+
+    await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);
     });
 

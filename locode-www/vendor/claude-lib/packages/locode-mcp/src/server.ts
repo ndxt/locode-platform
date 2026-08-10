@@ -59,7 +59,7 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
         prompts: {},
       },
       instructions:
-        'Locode generation must follow the bundled Locode Skills. Use locode first, then route page work to locode-page (and locode-page-theme for visible admin pages), ActionChains to locode-flow, Gateway APIs to locode-api, database metadata to locode-db, menus to locode-menu, mobile pages to locode-mobile, and explicit TSX to locode-react-page. Prefer client-native Skills when installed; otherwise call skill_list and skill_read or read locode://skills resources. Use context_get before generation, validate before staging, and only call commit tools after explicit confirmation.',
+        'Locode generation must follow the bundled Locode Skills. Use locode first, inspect the confirmed application-map baseline with locode-application-map before generating menus/pages/APIs, then route page work to locode-page (and locode-page-theme for visible admin pages), ActionChains to locode-flow, Gateway APIs to locode-api, database metadata to locode-db, menus to locode-menu, mobile pages to locode-mobile, and explicit TSX to locode-react-page. Prefer client-native Skills when installed; otherwise call skill_list and skill_read or read locode://skills resources. Use context_get before generation, validate before staging, and only call commit tools after explicit confirmation.',
     },
   );
 

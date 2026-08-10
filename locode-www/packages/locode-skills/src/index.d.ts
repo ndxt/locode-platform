@@ -17,6 +17,7 @@ export interface Skill {
 
 /** skills-manifest.json 的结构。 */
 export interface SkillManifest {
+  schemaVersion: number;
   bundleVersion: string;
   skills: Skill[];
   routing?: Record<string, string[]>;

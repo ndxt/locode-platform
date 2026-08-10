@@ -12,6 +12,7 @@
     "test:e2e:html": "playwright test --reporter=list,html",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:crud": "playwright test e2e/crud.spec.ts",
+    "test:e2e:application-map": "playwright test e2e/application-map.spec.ts",
     "test:e2e:report": "node scripts/show-playwright-report.cjs",
     "test:e2e:install": "playwright install"
   },
@@ -25,6 +26,7 @@
     "@shenbi/editor-plugin-ai-usage": "workspace:*",
     "@shenbi/editor-plugin-agent": "workspace:*",
     "@shenbi/editor-plugin-app-settings": "workspace:*",
+    "@shenbi/editor-plugin-application-map": "workspace:*",
     "@shenbi/editor-plugin-database-er": "workspace:*",
     "@shenbi/editor-plugin-dictionary": "workspace:*",
     "@shenbi/editor-plugin-documents": "workspace:*",

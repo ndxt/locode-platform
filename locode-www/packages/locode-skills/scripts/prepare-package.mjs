@@ -10,6 +10,7 @@ const distRoot = join(packageRoot, 'dist');
 const skillNames = [
   'locode',
   'locode-api',
+  'locode-application-map',
   'locode-db',
   'locode-flow',
   'locode-menu',
@@ -49,6 +50,7 @@ await cp(join(packageRoot, 'src/index.d.ts'), join(distRoot, 'index.d.ts'));
 await cp(join(packageRoot, 'src/cli.mjs'), join(distRoot, 'cli.mjs'));
 const routing = {
   locode: ['locode'],
+  applicationMap: ['locode', 'locode-application-map'],
   page: ['locode', 'locode-page'],
   adminPage: ['locode-page-theme'],
   api: ['locode', 'locode-api'],

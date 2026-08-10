@@ -24,6 +24,12 @@ public interface ModuleManager {
 
     void updateModuleTableDesignJson(ModuleInfo moduleInfo, JSONObject tableDesignJson, UserInfo currentUser);
 
+    JSONObject getApplicationMap(String applicationId);
+
+    JSONObject updateApplicationMap(ModuleInfo fileModule, JSONObject requestJson, UserInfo currentUser);
+
+    JSONObject confirmApplicationMapBaseline(ModuleInfo fileModule, JSONObject requestJson, UserInfo currentUser);
+
     List<ModuleInfo> listModulesByApp(String applicationId, boolean onlyInToolbar);
 
     List<ModuleInfo> listSubModules(String moduleId, boolean onlyInToolbar);

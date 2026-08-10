@@ -229,7 +229,7 @@ function isSkillsBundleReady(): boolean {
     const manifest = loadManifest();
     return (
       manifest.bundleVersion === '1.0.0' &&
-      manifest.skills.length === 9 &&
+      manifest.skills.length === 10 &&
       existsSync(resolve(__dirname, '..'))
     );
   } catch {

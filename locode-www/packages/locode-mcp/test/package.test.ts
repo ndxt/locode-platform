@@ -14,6 +14,7 @@ test('MCP consumes the complete independent skill catalog', () => {
     [
       'locode',
       'locode-api',
+      'locode-application-map',
       'locode-db',
       'locode-flow',
       'locode-menu',

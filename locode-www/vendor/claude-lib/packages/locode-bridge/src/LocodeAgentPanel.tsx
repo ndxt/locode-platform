@@ -68,6 +68,9 @@ import {
   LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
   LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_GET_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME,
   LocodeArtifactService,
 } from '@local/claude-code-agent-locode-mcp/browser';
 import {
@@ -89,6 +92,7 @@ import {
 } from './permissions.js';
 import { resolveAgentApiPath } from './agentApi.js';
 import type { CreateLocodeAgentPluginOptions } from './plugin.js';
+import { subscribeLocodeAgentCompose } from './composeBridge.js';
 import {
   LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
   LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
@@ -155,6 +159,11 @@ const LOCODE_ARTIFACT_TOOL_PROMPT_HINT =
   `use ${LOCODE_GATEWAY_RUN_TOOL_NAME} for confirmed Gateway runtime validation, and ` +
   `${LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME}/${LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME}/` +
   `${LOCODE_FLOW_LIST_LOGS_TOOL_NAME} for workflow diagnosis`;
+const LOCODE_APPLICATION_MAP_TOOL_PROMPT_HINT =
+  `applicationMapTools: inspect the confirmed baseline with ${LOCODE_APPLICATION_MAP_GET_TOOL_NAME} ` +
+  `before generating menus/pages/APIs; use ${LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME} for review ` +
+  `and only ${LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME} after explicit confirmation. Map commit ` +
+  'updates the draft only and never confirms a baseline';
 const LOCODE_TEST_GENERATION_PROMPT_HINT =
   'testCaseGeneration: for API tests cover static structure, normal request, request parameter ' +
   'placement, list/detail response shape, negative parameter validation, and write lifecycle with ' +
@@ -356,6 +365,13 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const [thinkingEnabled, setThinkingEnabled] = useState(true);
   const [thinkingEffort, setThinkingEffort] = useState<ThinkingEffort>(DEFAULT_THINKING_EFFORT);
   const [prompt, setPrompt] = useState('');
+  useEffect(
+    () =>
+      subscribeLocodeAgentCompose((request) => {
+        setPrompt(request.prompt);
+      }),
+    [],
+  );
   const [attachments, setAttachments] = useState<RuntimeAttachment[]>([]);
   const [attachmentHistory, setAttachmentHistory] = useState<WebAttachmentRecord[]>([]);
   const [workspaceFiles, setWorkspaceFiles] = useState<
@@ -2182,6 +2198,7 @@ export function buildLocodePrompt(
         : MENU_SYNC_TOOL_PROMPT_HINT
       : undefined,
     !leanPiContext && locode?.applicationId ? LOCODE_ARTIFACT_TOOL_PROMPT_HINT : undefined,
+    !leanPiContext && locode?.applicationId ? LOCODE_APPLICATION_MAP_TOOL_PROMPT_HINT : undefined,
     !leanPiContext && locode?.applicationId ? LOCODE_TEST_GENERATION_PROMPT_HINT : undefined,
     !leanPiContext && locode?.applicationId && pluginContext.commands?.execute
       ? LOCODE_TEST_RUN_PROMPT_HINT

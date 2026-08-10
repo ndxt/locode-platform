@@ -17,3 +17,9 @@ export {
   type LocodeRuntimeHost,
   type LocodeRuntimeHostOptions,
 } from './runtimeHost.js';
+
+export {
+  publishLocodeAgentCompose,
+  subscribeLocodeAgentCompose,
+  type LocodeAgentComposeRequest,
+} from './composeBridge.js';

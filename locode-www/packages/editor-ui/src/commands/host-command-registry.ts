@@ -37,6 +37,7 @@ export interface HostCommandRegistryOptions {
   setShowAssistantPanel: (value: boolean) => void;
   setShowCommandPalette: (value: boolean) => void;
   openPrimaryPanel?: ((panelId: string) => void) | undefined;
+  openAuxiliaryPanel?: ((panelId?: string) => boolean) | undefined;
   enterWorkbenchMode?: ((payload?: unknown) => void) | undefined;
   revealNodeInExplorer?: ((nodeId: string) => void) | undefined;
   openComponentQuickInsert?: (() => void) | undefined;
@@ -205,6 +206,21 @@ export function createHostCommandRegistry(
         }
         options.openPrimaryPanel(panelId);
         return { opened: true, panelId };
+      },
+    },
+    {
+      id: 'workbench.openAuxiliaryPanel',
+      title: 'Open Auxiliary Panel',
+      category: t('hostCommands.category.workbench'),
+      aliases: ['open assistant panel', 'show ai agents'],
+      keywords: ['assistant', 'auxiliary', 'panel', 'ai'],
+      description: 'Open an auxiliary panel by id without toggling it closed.',
+      priority: 60,
+      execute: (payload) => {
+        const record = isRecord(payload) ? payload : {};
+        const panelId = typeof record.panelId === 'string' ? record.panelId.trim() : undefined;
+        const opened = options.openAuxiliaryPanel?.(panelId) ?? false;
+        return { opened, ...(panelId ? { panelId } : {}) };
       },
     },
     {

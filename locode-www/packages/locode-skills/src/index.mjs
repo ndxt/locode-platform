@@ -9,6 +9,7 @@ export const BUNDLE_VERSION = '1.0.0';
 export const SKILL_NAMES = [
   'locode',
   'locode-api',
+  'locode-application-map',
   'locode-db',
   'locode-flow',
   'locode-menu',

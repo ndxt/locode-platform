@@ -12,7 +12,7 @@ import {
   SKILL_NAMES,
 } from '../src/index.mjs';
 
-test('manifest exposes all nine Locode skills', () => {
+test('manifest exposes the complete Locode skill catalog', () => {
   const manifest = loadManifest();
   assert.equal(manifest.bundleVersion, '1.0.0');
   assert.deepEqual(manifest.skills.map((skill) => skill.name), SKILL_NAMES);

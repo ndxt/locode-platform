@@ -7,14 +7,21 @@
       "entry": "SKILL.md",
       "description": "Creates, reviews, and validates Locode JSON definition workspaces when an AI agent needs overall file relationships, business-folder organization, metadata/menu defaults, page-to-api references, page workflow coordination, or coordination between Locode db, menu, page, flow, and api-gateway files.",
       "resourceUri": "locode://skills/locode/SKILL.md",
-      "digest": "513748b8072da2cbcb11d2aeb52ac2e0ad2cb9e873720f10c45119740c99467b"
+      "digest": "96e8c20342440e036ffff9f946de590579cbaa1023355ba0937f602baa9ad951"
     },
     {
       "name": "locode-api",
       "entry": "SKILL.md",
       "description": "Creates, reviews, validates, and documents Locode api-gateway JSON files when an AI agent needs Gateway API documents, Swagger generation, nodes, edges, request params, query/detail/save/delete flows, business data shaping with define-data/assignment, derived fields, next code generation, or page callGateway targets.",
       "resourceUri": "locode://skills/locode-api/SKILL.md",
-      "digest": "f6d75b8dad411a1ad48fee5a667e2493d9c2eeb41c61099a6ae0d7777ba339e0"
+      "digest": "3c63785ccbc9700256a7b3bf04840c84b794c22ab21c68a71c8cbe6606ec6eeb"
+    },
+    {
+      "name": "locode-application-map",
+      "entry": "SKILL.md",
+      "description": "Plans, reads, validates, stages, and commits Locode application maps when an AI agent needs an application skeleton, recursive menu/page/module/interaction/API relationships, baseline-aware generation constraints, existing-application map completion, or planned-node binding for generated Locode resources.",
+      "resourceUri": "locode://skills/locode-application-map/SKILL.md",
+      "digest": "140049df9c1369894c91a0ebcba939be20c2425d31fd7b8ff920a0edcf37f22d"
     },
     {
       "name": "locode-db",
@@ -68,6 +75,7 @@
   ],
   "routing": {
     "locode": ["locode"],
+    "applicationMap": ["locode", "locode-application-map"],
     "page": ["locode", "locode-page"],
     "adminPage": ["locode-page-theme"],
     "api": ["locode", "locode-api"],

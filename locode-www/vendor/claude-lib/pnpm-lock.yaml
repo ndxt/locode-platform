@@ -92,6 +92,18 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
+  ../../packages/application-map:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.19.19
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.10(@types/node@22.19.19)(jsdom@26.1.0)(vite@8.0.12(@types/node@22.19.19)(esbuild@0.27.7)(tsx@4.21.0))
+
   ../../packages/editor-core:
     dependencies:
       '@shenbi/schema':
@@ -271,6 +283,61 @@ importers:
       typescript:
         specifier: ^5.7.3
         version: 5.9.3
+
+  ../../packages/editor-plugins/application-map:
+    dependencies:
+      '@shenbi/application-map':
+        specifier: workspace:*
+        version: link:../../application-map
+      '@shenbi/editor-plugin-api':
+        specifier: workspace:*
+        version: link:../api
+      '@shenbi/editor-ui':
+        specifier: workspace:*
+        version: link:../../editor-ui
+      '@xyflow/react':
+        specifier: ^12.0.0
+        version: 12.11.2(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      dagre:
+        specifier: 0.8.5
+        version: 0.8.5
+      lucide-react:
+        specifier: ^0.575.0
+        version: 0.575.0(react@19.2.7)
+    devDependencies:
+      '@testing-library/jest-dom':
+        specifier: ^6.9.1
+        version: 6.9.1
+      '@testing-library/react':
+        specifier: ^16.3.2
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@types/dagre':
+        specifier: ^0.7.54
+        version: 0.7.54
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.19.19
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.2.14
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.2.3(@types/react@19.2.14)
+      jsdom:
+        specifier: ^26.0.0
+        version: 26.1.0
+      react:
+        specifier: 19.2.7
+        version: 19.2.7
+      react-dom:
+        specifier: 19.2.7
+        version: 19.2.7(react@19.2.7)
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.10(@types/node@22.19.19)(jsdom@26.1.0)(vite@8.0.12(@types/node@22.19.19)(esbuild@0.27.7)(tsx@4.21.0))
 
   ../../packages/editor-plugins/database-er:
     dependencies:
@@ -1342,7 +1409,7 @@ importers:
   ../../packages/locode-mcp:
     dependencies:
       '@locode2/skills':
-        specifier: workspace:1.0.0
+        specifier: 1.0.0
         version: link:../locode-skills
     devDependencies:
       '@types/node':
@@ -1576,6 +1643,9 @@ importers:
       '@types/react-dom':
         specifier: ^19.0.0
         version: 19.2.3(@types/react@19.2.14)
+      tsx:
+        specifier: ^4.21.0
+        version: 4.21.0
       typescript:
         specifier: ^5.7.3
         version: 5.9.3
@@ -1591,6 +1661,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.29.0
         version: 1.29.0(zod@4.4.3)
+      '@shenbi/application-map':
+        specifier: workspace:*
+        version: link:../../../../packages/application-map
       '@shenbi/schema':
         specifier: workspace:*
         version: link:../../../../packages/schema

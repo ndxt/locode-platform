@@ -1009,6 +1009,18 @@ function PreviewShellAppContent({
     ) {
       return undefined;
     }
+    if (externalWorkspaceChange.reason === 'application-map-updated') {
+      window.dispatchEvent(
+        new CustomEvent('application-map-updated', {
+          detail: {
+            applicationId: externalWorkspaceChange.applicationId,
+            revision: externalWorkspaceChange.applicationMapRevision,
+            changeId: externalWorkspaceChange.changeId,
+          },
+        }),
+      );
+      return undefined;
+    }
     let cancelled = false;
     void (async () => {
       try {

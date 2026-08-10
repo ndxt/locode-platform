@@ -196,6 +196,51 @@ public class ModuleController extends BaseController {
         return ResponseData.makeSuccessResponse();
     }
 
+    @Operation(summary = "获取应用网站地图", description = "读取应用文件模块中的应用地图草稿与最近确认基线")
+    @GetMapping("/applicationMap/{applicationId}")
+    @WrapUpResponseBody
+    public JSONObject getApplicationMap(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ModuleInfo fileModule = checkModuleAndPower(applicationId + "_files", currentUser, false);
+        assertApplicationMapModule(applicationId, fileModule);
+        return moduleManager.getApplicationMap(applicationId);
+    }
+
+    @Operation(summary = "保存应用网站地图", description = "使用乐观版本锁保存应用地图草稿")
+    @PutMapping("/applicationMap/{applicationId}")
+    @WrapUpResponseBody
+    public JSONObject updateApplicationMap(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @RequestBody JSONObject requestJson,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ModuleInfo fileModule = checkModuleAndPower(applicationId + "_files", currentUser, true);
+        assertApplicationMapModule(applicationId, fileModule);
+        return moduleManager.updateApplicationMap(fileModule, requestJson, currentUser);
+    }
+
+    @Operation(summary = "确认应用网站地图基线", description = "将当前草稿复制为最近一次确认基线")
+    @PostMapping("/applicationMap/{applicationId}/baseline")
+    @WrapUpResponseBody
+    public JSONObject confirmApplicationMapBaseline(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @RequestBody JSONObject requestJson,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ModuleInfo fileModule = checkModuleAndPower(applicationId + "_files", currentUser, true);
+        assertApplicationMapModule(applicationId, fileModule);
+        return moduleManager.confirmApplicationMapBaseline(fileModule, requestJson, currentUser);
+    }
+
+    private void assertApplicationMapModule(String applicationId, ModuleInfo fileModule) {
+        if (!applicationId.equals(fileModule.getApplicationId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "APPLICATION_MAP_MODULE_MISMATCH: 文件模块不属于当前应用");
+        }
+    }
+
     /**
      * 9. 按应用获取模块列表（树状结构）
      */

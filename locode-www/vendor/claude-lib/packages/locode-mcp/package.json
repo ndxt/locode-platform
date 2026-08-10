@@ -37,6 +37,7 @@
     "@locode2/skills": "workspace:*",
     "@local/claude-code-agent-runtime": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.29.0",
+    "@shenbi/application-map": "workspace:*",
     "@shenbi/schema": "workspace:*"
   },
   "devDependencies": {

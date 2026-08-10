@@ -8,6 +8,11 @@ if (!existsSync(manifest)) {
   throw new Error('Missing @locode2/skills build. Run pnpm --filter @locode2/skills build first.');
 }
 const data = JSON.parse(readFileSync(manifest, 'utf8'));
-if (data.bundleVersion !== '1.0.0' || data.skills?.length !== 9) {
+const skillNames = new Set(data.skills?.map((skill) => skill.name));
+if (
+  data.bundleVersion !== '1.0.0' ||
+  !skillNames.has('locode-application-map') ||
+  data.routing?.applicationMap?.includes('locode-application-map') !== true
+) {
   throw new Error('The @locode2/skills manifest is incomplete or has an unsupported version.');
 }
