@@ -2,7 +2,12 @@
   "extends": "../../vendor/claude-lib/tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
-    "types": ["node"]
+    "types": ["node"],
+    "allowJs": true,
+    "baseUrl": ".",
+    "paths": {
+      "@locode2/skills": ["../locode-skills/src/index.mjs"]
+    }
   },
   "include": ["src/**/*.ts", "test/**/*.ts"]
 }

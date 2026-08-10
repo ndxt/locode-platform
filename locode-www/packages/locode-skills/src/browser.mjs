@@ -1,9 +1,10 @@
-import manifest from '../skills-manifest.json';
+import manifest from 'virtual:locode-skills-manifest';
 
 const bundledSkills = Array.isArray(manifest.skills) ? manifest.skills : [];
 
 export const BUNDLE_VERSION = manifest.bundleVersion;
 export const SKILL_NAMES = bundledSkills.map((skill) => skill.name);
+export const CLIENT_TARGETS = {};
 
 export function loadManifest() {
   return manifest;
@@ -11,6 +12,12 @@ export function loadManifest() {
 
 export function listSkills() {
   return bundledSkills.map((skill) => ({ ...skill }));
+}
+
+export function getRouting() {
+  return Object.fromEntries(
+    Object.entries(manifest.routing ?? {}).map(([key, names]) => [key, [...names]]),
+  );
 }
 
 export async function inspectInstallation({ client = 'browser' } = {}) {
@@ -36,4 +43,8 @@ export function resolveBundledSkillsRoot() {
 
 export function readSkillFile(skillName, requestedPath = 'SKILL.md') {
   throw new Error(`Skill files are not available in the browser: ${skillName}/${requestedPath}`);
+}
+
+export async function computeDirectoryDigest() {
+  throw new Error('Skill directory digests are not available in the browser.');
 }

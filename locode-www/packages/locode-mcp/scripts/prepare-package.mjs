@@ -1,13 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import {
+  BUNDLE_VERSION,
+  createSkillsManifest,
+  resolveCanonicalSkillsRoot,
+  SKILL_NAMES,
+} from '../../locode-skills/src/manifest.mjs';
 
-const packageRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const manifest = resolve(packageRoot, '../locode-skills/skills-manifest.json');
-if (!existsSync(manifest)) {
-  throw new Error('Missing @locode2/skills build. Run pnpm --filter @locode2/skills build first.');
-}
-const data = JSON.parse(readFileSync(manifest, 'utf8'));
-if (data.bundleVersion !== '1.0.1' || data.skills?.length !== 9) {
+const data = createSkillsManifest(resolveCanonicalSkillsRoot());
+if (data.bundleVersion !== BUNDLE_VERSION || data.skills.length !== SKILL_NAMES.length) {
   throw new Error('The @locode2/skills manifest is incomplete or has an unsupported version.');
 }

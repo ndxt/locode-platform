@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -230,7 +229,7 @@ function writeMarkdown(filePath, lines) {
   while (trimmedLines.length > 0 && trimmedLines[trimmedLines.length - 1] === '') {
     trimmedLines.pop();
   }
-  const content = `${trimmedLines.join(os.EOL)}${os.EOL}`;
+  const content = `${trimmedLines.join('\n')}\n`;
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, content, 'utf8');
 }

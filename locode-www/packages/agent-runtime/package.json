@@ -15,7 +15,7 @@
     }
   },
   "scripts": {
-    "build": "pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json",
     "type-check": "pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test test/*.test.ts"
   },

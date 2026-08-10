@@ -1,4 +1,0 @@
-interface:
-  display_name: Locode Menu
-  short_description: Create and synchronize Locode permission menus
-  default_prompt: Resolve the application menu context, preserve ModuleInfo-backed ids and parent relationships, and validate route, visibility, order, and permission changes before syncing.

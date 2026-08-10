@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createLocodeApiProxy } from '../locode-proxy.config';
+import { locodeSkillsManifestPlugin } from '../../packages/locode-skills/src/vite-plugin.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -49,7 +50,7 @@ export default defineConfig(({ command, mode }) => ({
       },
     }),
   },
-  plugins: [react(), tailwindcss()],
+  plugins: [locodeSkillsManifestPlugin(), react(), tailwindcss()],
   server: {
     port: previewPort,
     proxy: {
@@ -256,10 +257,7 @@ export default defineConfig(({ command, mode }) => ({
         __dirname,
         '../../vendor/claude-lib/packages/web/src/index.ts',
       ),
-      '@locode2/skills': path.resolve(
-        __dirname,
-        '../../packages/locode-skills/src/browser.mjs',
-      ),
+      '@locode2/skills': path.resolve(__dirname, '../../packages/locode-skills/src/browser.mjs'),
       '@local/claude-code-agent-locode-mcp/browser': path.resolve(
         __dirname,
         '../../vendor/claude-lib/packages/locode-mcp/src/browser.ts',

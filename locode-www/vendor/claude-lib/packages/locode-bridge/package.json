@@ -36,7 +36,7 @@
     "typescript": "^5.7.3"
   },
   "scripts": {
-    "build": "pnpm --filter @shenbi/agent-pi build && pnpm --filter @local/claude-code-agent-locode-mcp build && pnpm --filter @local/claude-code-agent-web-ui build && tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json",
     "type-check": "pnpm --filter @shenbi/agent-pi build && pnpm --filter @local/claude-code-agent-locode-mcp build && pnpm --filter @local/claude-code-agent-web-ui build && tsc -p tsconfig.json --noEmit",
     "check": "pnpm run type-check"
   }

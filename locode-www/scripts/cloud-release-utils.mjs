@@ -188,6 +188,7 @@ export function readGitRoot() {
 }
 
 export const gitRoot = readGitRoot();
+export const repoRootGitPath = toGitPath(path.relative(gitRoot, repoRoot));
 export const packageJsonGitPath = toGitPath(path.relative(gitRoot, packageJsonPath));
 export const packageJsonCwdPath = toGitPath(path.relative(repoRoot, packageJsonPath));
 export const changelogGitPath = toGitPath(path.relative(gitRoot, changelogPath));
@@ -197,43 +198,71 @@ export function cwdPath(filePath) {
   return toGitPath(path.relative(repoRoot, filePath));
 }
 
-export function getWorktreeStatus() {
-  return runCapture('git', ['status', '--porcelain']).stdout;
+function parseNulSeparatedPaths(output) {
+  return output.split('\0').filter(Boolean).map(toGitPath);
 }
 
-function refreshWorktreeIndex() {
-  runCapture('git', ['update-index', '--refresh'], { allowedStatuses: [0, 1] });
+function readChangedPaths(args, options = {}) {
+  const capture = options.runCapture ?? runCapture;
+  return parseNulSeparatedPaths(capture('git', args, { cwd: options.cwd ?? gitRoot }).stdout);
+}
+
+export function getWorktreeChanges(options = {}) {
+  const staged = readChangedPaths(
+    ['diff', '--cached', '--name-only', '--no-renames', '-z'],
+    options,
+  );
+  const unstaged = readChangedPaths(['diff', '--name-only', '--no-renames', '-z'], options);
+  const untracked = readChangedPaths(
+    ['ls-files', '--others', '--exclude-standard', '--full-name', '-z'],
+    options,
+  );
+
+  return {
+    staged,
+    unstaged,
+    untracked,
+    paths: [...new Set([...staged, ...unstaged, ...untracked])],
+  };
+}
+
+export function getWorktreeStatus(options = {}) {
+  return formatWorktreeChanges(getWorktreeChanges(options));
+}
+
+function formatWorktreeChanges(changes) {
+  const staged = new Set(changes.staged);
+  const unstaged = new Set(changes.unstaged);
+  const untracked = new Set(changes.untracked);
+
+  return changes.paths
+    .map((filePath) => {
+      if (untracked.has(filePath)) {
+        return `untracked       ${filePath}`;
+      }
+      const locations = [
+        staged.has(filePath) ? 'index' : undefined,
+        unstaged.has(filePath) ? 'worktree' : undefined,
+      ].filter(Boolean);
+      return `${locations.join('+').padEnd(15)} ${filePath}`;
+    })
+    .join('\n');
 }
 
 export function ensureCleanWorktree(prefix, context) {
-  const status = getWorktreeStatus();
-  if (status.trim()) {
-    console.error(status.trimEnd());
+  const changes = getWorktreeChanges();
+  if (changes.paths.length > 0) {
+    console.error(formatWorktreeChanges(changes));
     throw new CloudReleaseError(`Git worktree must be clean before ${context}.`);
   }
 }
 
-function parseStatusPath(line) {
-  const rawPath = line.slice(3).replace(/^"|"$/g, '');
-  const renameArrowIndex = rawPath.indexOf(' -> ');
-  return renameArrowIndex === -1 ? rawPath : rawPath.slice(renameArrowIndex + 4);
-}
-
 export function ensureOnlyAllowedDirtyPaths(prefix, context, allowedPaths) {
   const allowed = new Set(allowedPaths.map((filePath) => toGitPath(filePath)));
-  // Windows may report a tracked file as modified after a build rewrites the
-  // same bytes. Refresh Git's stat cache before validating the release files;
-  // real content changes remain visible to the subsequent status check.
-  refreshWorktreeIndex();
-  const status = getWorktreeStatus();
-  const dirtyPaths = status
-    .split(/\r?\n/)
-    .filter((line) => line.trim())
-    .map(parseStatusPath);
-
-  const unexpectedPaths = dirtyPaths.filter((filePath) => !allowed.has(filePath));
+  const changes = getWorktreeChanges();
+  const unexpectedPaths = changes.paths.filter((filePath) => !allowed.has(filePath));
   if (unexpectedPaths.length > 0) {
-    console.error(status.trimEnd());
+    console.error(formatWorktreeChanges(changes));
     throw new CloudReleaseError(`Only ${[...allowed].join(', ')} may change before ${context}.`);
   }
 }
@@ -258,9 +287,9 @@ export function ensureRemoteTagMissing(tagName) {
   }
 }
 
-export function deleteLocalTag(tagName) {
+export function deleteLocalTag(tagName, options = {}) {
   const result = spawnSync('git', ['tag', '-d', tagName], {
-    cwd: repoRoot,
+    cwd: options.cwd ?? repoRoot,
     stdio: 'inherit',
     windowsHide: true,
   });
@@ -419,8 +448,6 @@ export function createCloudReleaseContext({ prefix, notes = [], bumpVersion = tr
     notes,
     createdAt: new Date().toISOString(),
     initialHead: getCurrentHead(),
-    originalPackageJsonText: fs.readFileSync(packageJsonPath, 'utf8'),
-    originalChangelogText: readOptionalText(changelogPath),
   };
 }
 
@@ -494,21 +521,179 @@ export function writeCloudReleaseFiles(context) {
   writeChangelogEntry(context);
 }
 
-function restoreText(filePath, text) {
-  if (text === undefined) {
-    fs.rmSync(filePath, { force: true });
-    return;
-  }
-  fs.writeFileSync(filePath, text);
+function isPathInsideRoot(rootPath, candidatePath) {
+  const relativePath = path.relative(rootPath, candidatePath);
+  return (
+    relativePath !== '' &&
+    relativePath !== '..' &&
+    !relativePath.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relativePath)
+  );
 }
 
-export function rollbackRelease({ context, tagCreated }) {
-  if (tagCreated) {
-    deleteLocalTag(context.tagName);
+function isPathAtOrInsideRoot(rootPath, candidatePath) {
+  return (
+    path.resolve(rootPath) === path.resolve(candidatePath) ||
+    isPathInsideRoot(rootPath, candidatePath)
+  );
+}
+
+function assertSafeDirectoryPath(rootPath, directoryPath, label) {
+  const absoluteRoot = path.resolve(rootPath);
+  const absoluteDirectory = path.resolve(directoryPath);
+  if (!isPathAtOrInsideRoot(absoluteRoot, absoluteDirectory)) {
+    throw new CloudReleaseError(`${label} must be inside its trusted root: ${absoluteDirectory}`);
   }
-  runCapture('git', ['reset', '--hard', context.initialHead]);
-  restoreText(packageJsonPath, context.originalPackageJsonText);
-  restoreText(changelogPath, context.originalChangelogText);
+
+  const realRoot = fs.realpathSync.native(absoluteRoot);
+  const relativeDirectory = path.relative(absoluteRoot, absoluteDirectory);
+  let currentPath = absoluteRoot;
+  for (const segment of relativeDirectory.split(path.sep).filter(Boolean)) {
+    currentPath = path.join(currentPath, segment);
+    let stats;
+    try {
+      stats = fs.lstatSync(currentPath);
+    } catch (error) {
+      if (error.code === 'ENOENT') {
+        break;
+      }
+      throw error;
+    }
+    if (stats.isSymbolicLink()) {
+      throw new CloudReleaseError(
+        `${label} must not contain a symbolic link or junction: ${currentPath}`,
+      );
+    }
+    if (!stats.isDirectory()) {
+      throw new CloudReleaseError(
+        `${label} contains a non-directory path component: ${currentPath}`,
+      );
+    }
+    const realCurrentPath = fs.realpathSync.native(currentPath);
+    if (!isPathAtOrInsideRoot(realRoot, realCurrentPath)) {
+      throw new CloudReleaseError(`${label} resolves outside its trusted root: ${currentPath}`);
+    }
+  }
+
+  if (fs.existsSync(absoluteDirectory)) {
+    const realDirectory = fs.realpathSync.native(absoluteDirectory);
+    if (!isPathAtOrInsideRoot(realRoot, realDirectory)) {
+      throw new CloudReleaseError(
+        `${label} resolves outside its trusted root: ${absoluteDirectory}`,
+      );
+    }
+  }
+}
+
+function resolveReleaseUntrackedFiles(cwd, untrackedPaths) {
+  const rollbackGitRoot = path.resolve(
+    runCapture('git', ['rev-parse', '--show-toplevel'], { cwd }).stdout.trim(),
+  );
+  const realGitRoot = fs.realpathSync.native(rollbackGitRoot);
+
+  return [...new Set(untrackedPaths)]
+    .map((gitPath) => {
+      const candidatePath = path.resolve(rollbackGitRoot, ...gitPath.split('/'));
+      if (!isPathInsideRoot(rollbackGitRoot, candidatePath)) {
+        throw new CloudReleaseError(
+          `Refusing to recover untracked path outside Git root: ${gitPath}`,
+        );
+      }
+
+      let stats;
+      try {
+        stats = fs.lstatSync(candidatePath);
+      } catch (error) {
+        if (error.code === 'ENOENT') {
+          return undefined;
+        }
+        throw error;
+      }
+
+      if (stats.isDirectory()) {
+        throw new CloudReleaseError(
+          `Refusing to recursively recover untracked directory: ${gitPath}`,
+        );
+      }
+
+      const realCandidatePath = fs.realpathSync.native(candidatePath);
+      if (!isPathInsideRoot(realGitRoot, realCandidatePath)) {
+        throw new CloudReleaseError(
+          `Refusing to recover untracked path whose real path is outside Git root: ${gitPath}`,
+        );
+      }
+
+      return { candidatePath, gitPath, rollbackGitRoot };
+    })
+    .filter(Boolean);
+}
+
+function moveUntrackedFilesToRecovery(cwd, context, files) {
+  if (files.length === 0) {
+    return { recoveredPaths: [], recoveryDirectory: undefined };
+  }
+
+  const rollbackGitRoot = files[0].rollbackGitRoot;
+  const recoveryRoot = path.resolve(cwd, '.cloud-release', 'recovery');
+  if (!isPathInsideRoot(rollbackGitRoot, recoveryRoot)) {
+    throw new CloudReleaseError(
+      `Release recovery directory must be inside Git root: ${recoveryRoot}`,
+    );
+  }
+  const recoveryGitPath = toGitPath(path.relative(rollbackGitRoot, recoveryRoot));
+  const ignoreCheck = runCapture('git', ['check-ignore', '-q', '--', recoveryGitPath], {
+    allowedStatuses: [0, 1],
+    cwd: rollbackGitRoot,
+  });
+  if (ignoreCheck.status !== 0) {
+    throw new CloudReleaseError(
+      `Release recovery directory must be ignored by Git: ${recoveryRoot}`,
+    );
+  }
+  assertSafeDirectoryPath(rollbackGitRoot, recoveryRoot, 'Release recovery directory');
+  fs.mkdirSync(recoveryRoot, { recursive: true });
+  assertSafeDirectoryPath(rollbackGitRoot, recoveryRoot, 'Release recovery directory');
+  const safeTagName = context.tagName.replace(/[^a-zA-Z0-9._-]/g, '-');
+  const recoveryDirectory = fs.mkdtempSync(path.join(recoveryRoot, `${safeTagName}-`));
+  assertSafeDirectoryPath(rollbackGitRoot, recoveryDirectory, 'Release recovery directory');
+  const recoveredPaths = [];
+
+  try {
+    files.forEach(({ candidatePath, gitPath }) => {
+      const recoveryPath = path.resolve(recoveryDirectory, ...gitPath.split('/'));
+      if (!isPathInsideRoot(recoveryDirectory, recoveryPath)) {
+        throw new CloudReleaseError(`Invalid recovery path for untracked file: ${gitPath}`);
+      }
+      const recoveryParent = path.dirname(recoveryPath);
+      fs.mkdirSync(recoveryParent, { recursive: true });
+      assertSafeDirectoryPath(recoveryDirectory, recoveryParent, 'Recovered file parent directory');
+      fs.renameSync(candidatePath, recoveryPath);
+      recoveredPaths.push({ gitPath, recoveryPath });
+    });
+  } catch (error) {
+    error.recoveryDirectory = recoveryDirectory;
+    throw error;
+  }
+
+  return { recoveredPaths, recoveryDirectory };
+}
+
+export function rollbackRelease({ context, tagCreated, cwd = repoRoot, untrackedPaths = [] }) {
+  let filesToRecover = [];
+  let cleanupValidationError;
+  try {
+    filesToRecover = resolveReleaseUntrackedFiles(cwd, untrackedPaths);
+  } catch (error) {
+    cleanupValidationError = error;
+  }
+  if (tagCreated) {
+    deleteLocalTag(context.tagName, { cwd });
+  }
+  runCapture('git', ['reset', '--hard', context.initialHead], { cwd });
+  if (cleanupValidationError) {
+    throw cleanupValidationError;
+  }
+  return moveUntrackedFilesToRecovery(cwd, context, filesToRecover);
 }
 
 export function buildCloudReleaseMetadata(context, options = {}) {

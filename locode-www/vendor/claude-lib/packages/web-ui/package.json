@@ -40,7 +40,7 @@
     "react-dom": "19.2.7"
   },
   "scripts": {
-    "build": "pnpm --filter @local/claude-code-agent-web build && tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json",
     "check": "pnpm --filter @local/claude-code-agent-web build && tsc -p tsconfig.json --noEmit"
   }
 }

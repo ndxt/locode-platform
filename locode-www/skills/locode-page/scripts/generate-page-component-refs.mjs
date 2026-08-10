@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
@@ -180,22 +179,13 @@ function childrenLine(children) {
 }
 
 function writeMarkdown(filePath, lines) {
-  const legacyLines = [...lines];
-  if (legacyLines[legacyLines.length - 1] !== '') legacyLines.push('');
-  const legacyContent = `${legacyLines.join(os.EOL)}${os.EOL}`;
-  const normalizeForCompare = (content) => content.replace(/\r\n/g, '\n').replace(/(?:\n)+$/, '\n');
-  if (
-    fs.existsSync(filePath) &&
-    normalizeForCompare(fs.readFileSync(filePath, 'utf8')) === normalizeForCompare(legacyContent)
-  ) {
-    return;
-  }
-
   const trimmedLines = [...lines];
   while (trimmedLines.length > 0 && trimmedLines[trimmedLines.length - 1] === '') {
     trimmedLines.pop();
   }
-  fs.writeFileSync(filePath, `${trimmedLines.join(os.EOL)}${os.EOL}`, 'utf8');
+  const content = `${trimmedLines.join('\n')}\n`;
+  if (fs.existsSync(filePath) && fs.readFileSync(filePath, 'utf8') === content) return;
+  fs.writeFileSync(filePath, content, 'utf8');
 }
 
 function writeContractFile(contract) {

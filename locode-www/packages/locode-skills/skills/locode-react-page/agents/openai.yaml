@@ -1,4 +1,0 @@
-interface:
-  display_name: Locode React Page
-  short_description: Create explicitly requested Locode React Page TSX drafts
-  default_prompt: Use React Page only for explicit TSX requests or JSON-impractical layouts, preserve the Locode runtime bridge and draft contract, and validate the source before staging.

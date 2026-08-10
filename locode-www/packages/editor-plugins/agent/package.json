@@ -15,7 +15,7 @@
     }
   },
   "scripts": {
-    "build": "pnpm --filter @local/claude-code-agent-locode-bridge build && tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json",
     "type-check": "pnpm --filter @local/claude-code-agent-locode-bridge build && tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

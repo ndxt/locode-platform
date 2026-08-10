@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { locodeSkillsManifestPlugin } from '../../packages/locode-skills/src/vite-plugin.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -33,7 +34,7 @@ export default defineConfig(({ command }) => ({
       },
     },
   },
-  plugins: [react(), tailwindcss()],
+  plugins: [locodeSkillsManifestPlugin(), react(), tailwindcss()],
   appType: 'spa',
   optimizeDeps: {
     exclude: ['monaco-editor'],
@@ -160,10 +161,7 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../vendor/claude-lib/packages/web/src/index.ts',
       ),
-      '@locode2/skills': path.resolve(
-        __dirname,
-        '../../packages/locode-skills/src/browser.mjs',
-      ),
+      '@locode2/skills': path.resolve(__dirname, '../../packages/locode-skills/src/browser.mjs'),
       '@local/claude-code-agent-locode-mcp/browser': path.resolve(
         __dirname,
         '../../vendor/claude-lib/packages/locode-mcp/src/browser.ts',

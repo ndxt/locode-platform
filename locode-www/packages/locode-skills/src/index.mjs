@@ -1,22 +1,20 @@
-import { createHash } from 'node:crypto';
-import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  BUNDLE_VERSION,
+  computeDirectoryDigestSync,
+  computeLegacyDirectoryDigestSync,
+  createSkillsBundle,
+  readSkillSourceFiles,
+  resolveCanonicalSkillsRoot,
+  SKILL_NAMES,
+  writeSkillFiles,
+} from './manifest.mjs';
 
-export const BUNDLE_VERSION = '1.0.1';
-export const SKILL_NAMES = [
-  'locode',
-  'locode-api',
-  'locode-db',
-  'locode-flow',
-  'locode-menu',
-  'locode-mobile',
-  'locode-page',
-  'locode-page-theme',
-  'locode-react-page',
-];
+export { BUNDLE_VERSION, SKILL_NAMES };
 
 export const CLIENT_TARGETS = {
   codex: join(homedir(), '.agents', 'skills'),
@@ -24,16 +22,22 @@ export const CLIENT_TARGETS = {
   'claude-code': join(homedir(), '.claude', 'skills'),
 };
 
+const moduleDirectory = dirname(fileURLToPath(import.meta.url));
+const isPackagedBuild = basename(moduleDirectory) === 'dist';
+let cachedSourceBundle;
+let cachedPackagedManifest;
+
 export function resolveBundledSkillsRoot() {
-  const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  const packaged = join(packageRoot, 'skills');
-  if (existsSync(packaged)) return packaged;
-  return resolve(packageRoot, '..', '..', 'skills');
+  return isPackagedBuild ? join(moduleDirectory, 'skills') : resolveCanonicalSkillsRoot();
 }
 
+/** @returns {import('./index.d.ts').SkillManifest} */
 export function loadManifest() {
-  const manifestPath = join(resolveBundledSkillsRoot(), '..', 'skills-manifest.json');
-  return JSON.parse(readFileSync(manifestPath, 'utf8'));
+  if (!isPackagedBuild) return cloneManifest(loadSourceBundle().manifest);
+  cachedPackagedManifest ??= JSON.parse(
+    readFileSync(join(moduleDirectory, 'skills-manifest.json'), 'utf8'),
+  );
+  return cloneManifest(cachedPackagedManifest);
 }
 
 export function readSkillFile(skillName, requestedPath = 'SKILL.md') {
@@ -48,10 +52,16 @@ export function readSkillFile(skillName, requestedPath = 'SKILL.md') {
   ) {
     throw new Error('Skill path must stay inside the selected skill directory.');
   }
-  if (!existsSync(target)) throw new Error(`Skill file not found: ${skillName}/${requestedPath}`);
-  return readFileSync(target, 'utf8');
+  const relativePath = targetRelative.replaceAll('\\', '/');
+  const files = isPackagedBuild
+    ? readSkillSourceFiles(skillRoot)
+    : loadSourceBundle().filesBySkill.get(skillName);
+  const file = files?.find((candidate) => candidate.relativePath === relativePath);
+  if (!file) throw new Error(`Skill file not found: ${skillName}/${requestedPath}`);
+  return file.content.toString('utf8');
 }
 
+/** @returns {import('./index.d.ts').Skill[]} */
 export function listSkills() {
   const manifest = loadManifest();
   return manifest.skills.map((skill) => ({ ...skill }));
@@ -62,36 +72,7 @@ export function getRouting() {
 }
 
 export async function computeDirectoryDigest(root) {
-  const hash = createHash('sha256');
-  const files = [];
-  await collectFiles(root, root, files);
-  files.sort((left, right) => left.relativePath.localeCompare(right.relativePath));
-  for (const file of files) {
-    hash.update(file.relativePath.replaceAll('\\', '/'));
-    hash.update('\0');
-    hash.update(normalizeLineEndings(await readFile(file.fullPath)));
-    hash.update('\0');
-  }
-  return hash.digest('hex');
-}
-
-function normalizeLineEndings(buffer) {
-  const normalized = Buffer.allocUnsafe(buffer.length);
-  let writeIndex = 0;
-
-  for (let readIndex = 0; readIndex < buffer.length; readIndex += 1) {
-    const byte = buffer[readIndex];
-    if (byte === 0x0d) {
-      normalized[writeIndex] = 0x0a;
-      writeIndex += 1;
-      if (buffer[readIndex + 1] === 0x0a) readIndex += 1;
-      continue;
-    }
-    normalized[writeIndex] = byte;
-    writeIndex += 1;
-  }
-
-  return normalized.subarray(0, writeIndex);
+  return computeDirectoryDigestSync(root);
 }
 
 export async function inspectInstallation({
@@ -170,13 +151,17 @@ export async function installSkills({
     legacyDetails.push({
       ...conflict,
       digest: await computeDirectoryDigest(conflict.path),
+      legacyDigest: computeLegacyDirectoryDigestSync(conflict.path),
     });
   }
   const unmanagedLegacy = legacyDetails.filter(
-    (conflict) => !knownOfficialDigests.has(conflict.digest),
+    (conflict) =>
+      !knownOfficialDigests.has(conflict.digest) &&
+      !knownOfficialDigests.has(conflict.legacyDigest),
   );
-  const managedLegacy = legacyDetails.filter((conflict) =>
-    knownOfficialDigests.has(conflict.digest),
+  const managedLegacy = legacyDetails.filter(
+    (conflict) =>
+      knownOfficialDigests.has(conflict.digest) || knownOfficialDigests.has(conflict.legacyDigest),
   );
   const projectConflicts = conflicts.filter(
     (conflict) =>
@@ -187,14 +172,28 @@ export async function installSkills({
     const path = join(target, name);
     if (!existsSync(join(path, 'SKILL.md'))) continue;
     const digest = await computeDirectoryDigest(path);
+    const legacyDigest = computeLegacyDirectoryDigestSync(path);
     const currentDigest = manifest.skills.find((skill) => skill.name === name)?.digest;
-    targetEntries.push({ name, path, digest, current: digest === currentDigest });
+    targetEntries.push({
+      name,
+      path,
+      digest,
+      legacyDigest,
+      current: digest === currentDigest,
+    });
   }
   const unmanagedTarget = targetEntries.filter(
-    (entry) => !entry.current && !knownOfficialDigests.has(entry.digest),
+    (entry) =>
+      !entry.current &&
+      !knownOfficialDigests.has(entry.digest) &&
+      !knownOfficialDigests.has(entry.legacyDigest),
   );
   const managedTarget = targetEntries
-    .filter((entry) => !entry.current && knownOfficialDigests.has(entry.digest))
+    .filter(
+      (entry) =>
+        !entry.current &&
+        (knownOfficialDigests.has(entry.digest) || knownOfficialDigests.has(entry.legacyDigest)),
+    )
     .map((entry) => ({
       ...entry,
       rootName: target.replaceAll(':', '').replaceAll('\\', '_').replaceAll('/', '_'),
@@ -221,6 +220,7 @@ export async function installSkills({
     );
   }
   const sourceRoot = resolveBundledSkillsRoot();
+  const sourceBundle = isPackagedBuild ? createSkillsBundle(sourceRoot) : loadSourceBundle();
   const stageSession = `.stage-${process.pid}-${Date.now()}`;
   const stageRoot = join(stateRoot, stageSession, client);
   if (!dryRun) await mkdir(stageRoot, { recursive: true });
@@ -230,7 +230,9 @@ export async function installSkills({
     const destination = join(target, name);
     actions.push({ name, source, destination });
     if (dryRun) continue;
-    await cp(source, join(stageRoot, name), { recursive: true });
+    const files = sourceBundle.filesBySkill.get(name);
+    if (!files) throw new Error(`Locode skill bundle is incomplete: ${name}`);
+    writeSkillFiles(files, join(stageRoot, name));
   }
   if (!dryRun) {
     await mkdir(target, { recursive: true });
@@ -317,7 +319,10 @@ export async function removeSkills({ client = 'codex', home = homedir() } = {}) 
     const path = join(target, skill.name);
     if (!existsSync(path)) continue;
     const digest = await computeDirectoryDigest(path);
-    if (digest !== skill.digest) throw new Error(`拒绝删除已被修改的 Skill：${path}`);
+    const legacyDigest = computeLegacyDirectoryDigestSync(path);
+    if (digest !== skill.digest && legacyDigest !== skill.digest) {
+      throw new Error(`拒绝删除已被修改的 Skill：${path}`);
+    }
     await rm(path, { recursive: true, force: true });
     removed.push(skill.name);
   }
@@ -403,12 +408,11 @@ async function knownUserConflicts(client, home, cwd, target) {
   return result;
 }
 
-async function collectFiles(root, current, result) {
-  const entries = await readdir(current, { withFileTypes: true });
-  for (const entry of entries) {
-    if (entry.name === 'node_modules' || entry.name === '.DS_Store') continue;
-    const fullPath = join(current, entry.name);
-    if (entry.isDirectory()) await collectFiles(root, fullPath, result);
-    else if (entry.isFile()) result.push({ fullPath, relativePath: relative(root, fullPath) });
-  }
+function loadSourceBundle() {
+  cachedSourceBundle ??= createSkillsBundle(resolveCanonicalSkillsRoot());
+  return cachedSourceBundle;
+}
+
+function cloneManifest(manifest) {
+  return structuredClone(manifest);
 }

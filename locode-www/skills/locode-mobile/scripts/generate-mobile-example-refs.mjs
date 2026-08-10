@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -189,7 +188,7 @@ function relativeExamplePath(entry) {
 function writeMarkdown(filePath, lines) {
   while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, `${lines.join(os.EOL)}${os.EOL}`, 'utf8');
+  fs.writeFileSync(filePath, `${lines.join('\n')}\n`, 'utf8');
 }
 
 async function buildExample(entry) {
@@ -233,15 +232,12 @@ function updateComponentFile(entry, exampleRelative) {
   const relFromComponent = path
     .relative(path.dirname(filePath), path.join(examplesRoot, exampleRelative))
     .replace(/\\/g, '/');
-  let content = fs.readFileSync(filePath, 'utf8');
+  let content = fs.readFileSync(filePath, 'utf8').replace(/\r\n?/g, '\n');
   const exampleLine = `- Local progressive example index: \`${relFromComponent}\`.`;
   if (content.includes('Local progressive example index:')) {
     content = content.replace(/- Local progressive example index: `[^`]+`\./, exampleLine);
   } else {
-    content = content.replace(
-      /## Example Index\r?\n\r?\n/,
-      `## Example Index${os.EOL}${os.EOL}${exampleLine}${os.EOL}`,
-    );
+    content = content.replace(/## Example Index\r?\n\r?\n/, `## Example Index\n\n${exampleLine}\n`);
   }
   fs.writeFileSync(filePath, content, 'utf8');
 }
@@ -329,7 +325,7 @@ function writeExamplesIndex(entries, exampleByComponent) {
 
 function updateStatusFile(entries) {
   if (!fs.existsSync(componentStatusPath)) return;
-  let content = fs.readFileSync(componentStatusPath, 'utf8');
+  let content = fs.readFileSync(componentStatusPath, 'utf8').replace(/\r\n?/g, '\n');
   const block = [
     '## Example Coverage',
     '',
@@ -338,11 +334,11 @@ function updateStatusFile(entries) {
     '- source index: `references/examples/index.md`',
     '- mode: progressive example indexes with official demo/source links',
     '',
-  ].join(os.EOL);
+  ].join('\n');
   if (content.includes('## Example Coverage')) {
     content = content.replace(/## Example Coverage[\s\S]*?(?=\r?\n## |$)/, block.trimEnd());
   } else {
-    content = `${content.trimEnd()}${os.EOL}${os.EOL}${block.trimEnd()}${os.EOL}`;
+    content = `${content.trimEnd()}\n\n${block.trimEnd()}\n`;
   }
   fs.writeFileSync(componentStatusPath, content, 'utf8');
 }

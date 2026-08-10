@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { locodeSkillsManifestPlugin } from '../../packages/locode-skills/src/vite-plugin.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const monacoEditorMockId = path.resolve(__dirname, 'src/test/monaco-editor.mock.ts');
@@ -9,6 +10,7 @@ const monacoWorkerMockId = path.resolve(__dirname, 'src/test/monaco-worker.mock.
 
 export default defineConfig({
   plugins: [
+    locodeSkillsManifestPlugin(),
     {
       name: 'preview-vitest-monaco-editor-mock',
       enforce: 'pre',
@@ -160,10 +162,7 @@ export default defineConfig({
         __dirname,
         '../../vendor/claude-lib/packages/web/src/index.ts',
       ),
-      '@locode2/skills': path.resolve(
-        __dirname,
-        '../../packages/locode-skills/src/browser.mjs',
-      ),
+      '@locode2/skills': path.resolve(__dirname, '../../packages/locode-skills/src/browser.mjs'),
       '@local/claude-code-agent-locode-mcp/browser': path.resolve(
         __dirname,
         '../../vendor/claude-lib/packages/locode-mcp/src/browser.ts',

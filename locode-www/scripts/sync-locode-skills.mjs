@@ -3,8 +3,14 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  createSkillsBundle,
+  resolveCanonicalSkillsRoot,
+  SKILL_NAMES,
+  writeSkillFiles,
+} from '../packages/locode-skills/src/manifest.mjs';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const scriptPath = fileURLToPath(import.meta.url);
 
 function printUsage() {
   console.log(`Usage: node scripts/sync-locode-skills.mjs [options]
@@ -17,10 +23,10 @@ Options:
 `);
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const options = {
     dryRun: false,
-    source: path.join(repoRoot, 'skills'),
+    source: resolveCanonicalSkillsRoot(),
     dest: path.join(os.homedir(), '.agents', 'skills'),
   };
 
@@ -65,43 +71,25 @@ async function pathExists(filePath) {
   }
 }
 
-async function listLocodeSkills(sourceRoot) {
-  const entries = await fs.readdir(sourceRoot, { withFileTypes: true });
-  const skills = [];
-
-  for (const entry of entries) {
-    if (!entry.isDirectory() || !entry.name.startsWith('locode')) continue;
-    const sourcePath = path.join(sourceRoot, entry.name);
-    const skillFile = path.join(sourcePath, 'SKILL.md');
-    if (!(await pathExists(skillFile))) {
-      throw new Error(`Missing SKILL.md in source skill: ${sourcePath}`);
-    }
-    skills.push({
-      name: entry.name,
-      sourcePath,
-      destPath: '',
-    });
+export async function syncLocodeSkills({ source, dest, dryRun = false }) {
+  if (!(await pathExists(source))) {
+    throw new Error(`Source skills directory does not exist: ${source}`);
   }
+  const bundle = createSkillsBundle(source);
+  if (!dryRun) await fs.mkdir(dest, { recursive: true });
+  const actions = [];
 
-  return skills.sort((left, right) => left.name.localeCompare(right.name));
-}
-
-async function syncSkill(skill, dryRun) {
-  const exists = await pathExists(skill.destPath);
-  const action = exists ? 'overwrite' : 'install';
-
-  if (dryRun) {
-    console.log(`[dry-run] ${action}: ${skill.name}`);
-    console.log(`  from: ${skill.sourcePath}`);
-    console.log(`  to:   ${skill.destPath}`);
-    return;
+  for (const name of SKILL_NAMES) {
+    const sourcePath = path.join(source, name);
+    const destPath = path.join(dest, name);
+    const action = (await pathExists(destPath)) ? 'overwrite' : 'install';
+    actions.push({ name, sourcePath, destPath, action });
+    if (dryRun) continue;
+    const files = bundle.filesBySkill.get(name);
+    if (!files) throw new Error(`Locode skill bundle is incomplete: ${name}`);
+    writeSkillFiles(files, destPath);
   }
-
-  if (exists) {
-    await fs.rm(skill.destPath, { recursive: true, force: true });
-  }
-  await fs.cp(skill.sourcePath, skill.destPath, { recursive: true, force: true });
-  console.log(`${action}: ${skill.name}`);
+  return actions;
 }
 
 async function main() {
@@ -111,29 +99,24 @@ async function main() {
     return;
   }
 
-  if (!(await pathExists(options.source))) {
-    throw new Error(`Source skills directory does not exist: ${options.source}`);
+  const actions = await syncLocodeSkills(options);
+  for (const action of actions) {
+    if (options.dryRun) {
+      console.log(`[dry-run] ${action.action}: ${action.name}`);
+      console.log(`  from: ${action.sourcePath}`);
+      console.log(`  to:   ${action.destPath}`);
+    } else {
+      console.log(`${action.action}: ${action.name}`);
+    }
   }
-
-  const skills = await listLocodeSkills(options.source);
-  if (skills.length === 0) {
-    throw new Error(`No locode* skills found in: ${options.source}`);
-  }
-
-  await fs.mkdir(options.dest, { recursive: true });
-  for (const skill of skills) {
-    skill.destPath = path.join(options.dest, skill.name);
-    await syncSkill(skill, options.dryRun);
-  }
-
   const mode = options.dryRun ? 'Dry run complete' : 'Sync complete';
-  console.log(`${mode}: ${skills.length} locode skill(s).`);
-  if (!options.dryRun) {
-    console.log('Restart your agent client to pick up updated skills.');
-  }
+  console.log(`${mode}: ${actions.length} locode skill(s).`);
+  if (!options.dryRun) console.log('Restart your agent client to pick up updated skills.');
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === scriptPath) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
+}

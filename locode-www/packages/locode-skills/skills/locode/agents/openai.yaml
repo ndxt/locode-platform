@@ -1,4 +1,0 @@
-interface:
-  display_name: Locode Workspace
-  short_description: Route Locode work across page, API, DB, flow, menu, and mobile Skills
-  default_prompt: Start with the Locode workspace rules, identify the artifact types, route to the matching specialized Skills, preserve real file ids and metadata propertyName values, then validate before staging.

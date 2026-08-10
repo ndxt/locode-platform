@@ -15,14 +15,17 @@
     },
     "./manifest": {
       "types": "./dist/index.d.ts",
-      "import": "./skills-manifest.json",
-      "default": "./skills-manifest.json"
+      "import": "./dist/skills-manifest.json",
+      "default": "./dist/skills-manifest.json"
+    },
+    "./vite-plugin": {
+      "types": "./dist/vite-plugin.d.mts",
+      "import": "./dist/vite-plugin.mjs",
+      "default": "./dist/vite-plugin.mjs"
     }
   },
   "files": [
     "dist",
-    "skills",
-    "skills-manifest.json",
     "README.md",
     "LICENSE"
   ],
@@ -34,8 +37,9 @@
   },
   "scripts": {
     "build": "node scripts/prepare-package.mjs",
+    "skills:check": "node scripts/check-skills.mjs",
     "prepack": "pnpm run build",
-    "type-check": "node --check src/index.mjs && node --check src/cli.mjs",
+    "type-check": "node --check src/manifest.mjs && node --check src/index.mjs && node --check src/browser.mjs && node --check src/vite-plugin.mjs && node --check src/cli.mjs && pnpm run skills:check",
     "test": "pnpm run build && node --test test/*.test.mjs"
   }
 }

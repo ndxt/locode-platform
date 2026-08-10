@@ -1,4 +1,0 @@
-interface:
-  display_name: Locode Database
-  short_description: Read and maintain Locode database ER and metadata contracts
-  default_prompt: Resolve the live database resource and table context, preserve physical and metadata identifiers, and validate relations, primary keys, propertyName mappings, and draft changes before publishing.

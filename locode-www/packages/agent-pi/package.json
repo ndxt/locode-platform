@@ -17,7 +17,7 @@
     }
   },
   "scripts": {
-    "build": "pnpm --filter @shenbi/agent-runtime build && tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json",
     "type-check": "pnpm --filter @shenbi/agent-runtime build && tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test test/*.test.ts"
   },
