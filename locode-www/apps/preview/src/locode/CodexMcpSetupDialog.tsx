@@ -14,9 +14,11 @@ import {
   buildOpenCodeMcpSetupCommand,
   getCodexMcpSetupMissingFields,
   maskCodexMcpToken,
+  resolveLocodeMcpTargetApplication,
   type CodexMcpSetupInput,
   type CodexMcpSetupMissingField,
   type LocodeMcpClientKind,
+  type LocodeMcpTargetApplicationInput,
 } from './codex-mcp-setup';
 
 type McpClientKey = 'codex' | 'claudeCode' | 'openCode';
@@ -29,6 +31,7 @@ interface CodexMcpSetupDialogProps {
   apiPrefix?: string | undefined;
   legacyAuthToken?: string | undefined;
   mcpStatusScope?: string | undefined;
+  targetApplication?: LocodeMcpTargetApplicationInput | undefined;
   onRegenerateMcpStatusScope?: (() => string | undefined) | undefined;
   onCreateMcpToken?: (input: {
     tokenName: string;
@@ -42,6 +45,14 @@ const missingFieldLabels: Record<CodexMcpSetupMissingField, string> = {
   authToken: 'MCP 访问令牌',
   mcpStatusScope: '账号连接范围',
 };
+
+const targetBindingIssueLabels = {
+  'missing-application': '当前未打开具体应用',
+  'missing-tenant': '当前应用缺少租户绑定信息',
+  'missing-backend-record': '后端应用列表中未找到当前应用，无法确认租户绑定',
+  'context-conflict': '当前应用与租户上下文不一致，请等待页面切换完成',
+  'invalid-identifier': '当前应用或租户标识格式无效',
+} as const;
 
 const clientLabels: Record<McpClientKey, string> = {
   codex: 'Codex',
@@ -247,6 +258,7 @@ export function CodexMcpSetupDialog({
   apiPrefix,
   legacyAuthToken,
   mcpStatusScope,
+  targetApplication,
   onRegenerateMcpStatusScope,
   onCreateMcpToken,
   onListMcpTokens,
@@ -291,6 +303,10 @@ export function CodexMcpSetupDialog({
   }, [open]);
 
   const rawAuthToken = legacyMode ? legacyAuthToken : issuedToken?.token;
+  const resolvedTargetApplication = useMemo(
+    () => resolveLocodeMcpTargetApplication(targetApplication),
+    [targetApplication],
+  );
   const setupInput = useMemo<CodexMcpSetupInput>(
     () => ({
       baseUrl,
@@ -298,8 +314,9 @@ export function CodexMcpSetupDialog({
       authMode: legacyMode ? 'session' : 'bearer',
       authToken: rawAuthToken,
       mcpStatusScope,
+      targetApplication,
     }),
-    [apiPrefix, baseUrl, legacyMode, mcpStatusScope, rawAuthToken],
+    [apiPrefix, baseUrl, legacyMode, mcpStatusScope, rawAuthToken, targetApplication],
   );
   const missingFields = useMemo(() => getCodexMcpSetupMissingFields(setupInput), [setupInput]);
   const canCopy = missingFields.length === 0;
@@ -450,8 +467,55 @@ export function CodexMcpSetupDialog({
         <antd.Alert
           type="info"
           showIcon
-          message="MCP 使用独立 PAT，不会读取、替换或轮换浏览器登录 Session。公开 npm 包可直接启动，无需源码、本地路径或客户端 CLI。"
+          message="MCP 使用用户级独立 PAT，不绑定租户或应用，也不会读取、替换或轮换浏览器登录 Session。PAT 泄露会影响当前用户有权访问的全部 MCP 应用，请妥善保管。公开 npm 包可直接启动，无需源码、本地路径或客户端 CLI。"
         />
+
+        <div
+          aria-label="本次操作目标（应用及其绑定租户）"
+          style={{
+            border: `1px solid ${
+              resolvedTargetApplication.bindingState === 'bound' ? '#bbf7d0' : '#fde68a'
+            }`,
+            borderRadius: 8,
+            background: resolvedTargetApplication.bindingState === 'bound' ? '#f0fdf4' : '#fffbeb',
+            padding: '12px 14px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+            <strong style={{ color: '#111827' }}>本次操作目标（应用及其绑定租户）</strong>
+            <antd.Tag color={resolvedTargetApplication.bindingState === 'bound' ? 'green' : 'gold'}>
+              {resolvedTargetApplication.bindingState === 'bound' ? '已自动绑定' : '未绑定'}
+            </antd.Tag>
+          </div>
+          {resolvedTargetApplication.bindingState === 'bound' ? (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                gap: 8,
+                color: '#334155',
+                fontSize: 13,
+              }}
+            >
+              <div>
+                租户：{resolvedTargetApplication.tenantName || '未读取名称'}（topUnit=
+                {resolvedTargetApplication.topUnit}）
+              </div>
+              <div>
+                应用：{resolvedTargetApplication.applicationName || '未读取名称'}（applicationId=
+                {resolvedTargetApplication.applicationId}）
+              </div>
+              <div style={{ gridColumn: '1 / -1', color: '#64748b', fontSize: 12 }}>
+                这些标识只用于防止项目操作串线，不会写入用户级 PAT 或固定到 MCP 环境变量。
+              </div>
+            </div>
+          ) : (
+            <div style={{ color: '#92400e', fontSize: 13 }}>
+              {targetBindingIssueLabels[resolvedTargetApplication.reason]}。仍可配置 MCP 和 Skills，
+              但提示词会禁止项目写入，直到后续任务明确并核对 applicationId 与 topUnit。
+            </div>
+          )}
+        </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
           <div>
@@ -471,7 +535,9 @@ export function CodexMcpSetupDialog({
             </antd.Tag>
           </div>
           <div>
-            <div style={{ color: '#6b7280', fontSize: 12, marginBottom: 4 }}>LOCODE_AUTH_TOKEN</div>
+            <div style={{ color: '#6b7280', fontSize: 12, marginBottom: 4 }}>
+              LOCODE_AUTH_TOKEN（用户级，不绑定租户或应用）
+            </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <antd.Tag color={rawAuthToken ? 'green' : 'red'}>
                 {rawAuthToken ? '已生成' : '待创建'}
@@ -481,7 +547,7 @@ export function CodexMcpSetupDialog({
           </div>
           <div style={{ gridColumn: '1 / -1' }}>
             <div style={{ color: '#6b7280', fontSize: 12, marginBottom: 4 }}>
-              LOCODE_MCP_STATUS_SCOPE（账号级）
+              LOCODE_MCP_STATUS_SCOPE（账号连接标识，不是租户）
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <antd.Tag color={normalizedStatusScope ? 'green' : 'red'}>

@@ -75,6 +75,7 @@ import { PreviewCanvasStage } from './components/PreviewCanvasStage';
 import { PreviewToolbar } from './components/PreviewToolbar';
 import { fetchFigmaUrlImportSource } from './figma-url-import';
 import { CodexMcpSetupDialog } from './locode/CodexMcpSetupDialog';
+import type { LocodeMcpTargetApplicationInput } from './locode/codex-mcp-setup';
 import {
   canSchemaNodeAcceptCanvasChildren,
   cloneSchema,
@@ -241,6 +242,80 @@ export function selectTitleBarTenantApplications(
       };
     })
     .filter((project): project is ProjectDropdownItem => Boolean(project));
+}
+
+export interface LocodeMcpActiveTargetContext {
+  backendApplications: LocodeApplicationListItem[];
+  tenantOptions?: LocodeTenantOption[] | undefined;
+  hostApplicationId?: string | undefined;
+  runtimeApplicationId?: string | undefined;
+  activeProject?: ActiveProjectConfig | undefined;
+  hostTopUnit?: string | undefined;
+  titleBarTopUnit?: string | undefined;
+}
+
+export function resolveLocodeMcpActiveTarget(
+  context: LocodeMcpActiveTargetContext,
+): LocodeMcpTargetApplicationInput {
+  const normalize = (value?: string) => value?.trim() || '';
+  const hostApplicationId = normalize(context.hostApplicationId);
+  const runtimeApplicationId = normalize(context.runtimeApplicationId);
+  const activeApplicationId = normalize(context.activeProject?.applicationId);
+  const applicationId = hostApplicationId || runtimeApplicationId || activeApplicationId;
+  if (!applicationId) {
+    return {};
+  }
+
+  const applicationIds = new Set(
+    [hostApplicationId, runtimeApplicationId, activeApplicationId].filter(Boolean),
+  );
+  const backendMatches = context.backendApplications.filter(
+    (application) => normalize(application.applicationId) === applicationId,
+  );
+  const backendApplication = backendMatches.length === 1 ? backendMatches[0] : undefined;
+  if (!backendApplication) {
+    return {
+      applicationId,
+      verificationIssue:
+        backendMatches.length > 1 || applicationIds.size > 1
+          ? 'context-conflict'
+          : 'missing-backend-record',
+    };
+  }
+
+  const backendTopUnit = normalize(backendApplication.topUnit);
+  const activeProjectMatches = Boolean(
+    activeApplicationId === applicationId ||
+    (!activeApplicationId &&
+      (normalize(context.activeProject?.id) === applicationId ||
+        normalize(context.activeProject?.vfsProjectId) === applicationId)),
+  );
+  const topUnits = new Set(
+    [
+      backendTopUnit,
+      normalize(context.hostTopUnit),
+      activeProjectMatches ? normalize(context.activeProject?.topUnit) : '',
+      normalize(context.titleBarTopUnit),
+    ].filter(Boolean),
+  );
+  const tenantName =
+    normalize(backendApplication.tenantName) ||
+    normalize(
+      context.tenantOptions?.find(
+        (tenantOption) => normalize(tenantOption.topUnit) === backendTopUnit,
+      )?.tenantName,
+    );
+  const contextConflict = applicationIds.size > 1 || topUnits.size > 1;
+
+  return {
+    applicationId,
+    ...(normalize(backendApplication.appName)
+      ? { applicationName: normalize(backendApplication.appName) }
+      : {}),
+    ...(backendTopUnit ? { topUnit: backendTopUnit } : {}),
+    ...(tenantName ? { tenantName } : {}),
+    ...(contextConflict ? { verificationIssue: 'context-conflict' as const } : {}),
+  };
 }
 
 type ImportMetaWithOptionalEnv = ImportMeta & {
@@ -770,6 +845,31 @@ function PreviewShellAppContent({
   const titleBarTenantName = tenantName ?? projectState.activeProjectConfig?.tenantName;
   const titleBarTopUnit = topUnit ?? projectState.activeProjectConfig?.topUnit;
   const resolvedHostTopUnit = locodeDatabaseHost?.topUnit;
+  const locodeMcpTargetApplication = useMemo<LocodeMcpTargetApplicationInput>(
+    () =>
+      resolveLocodeMcpActiveTarget({
+        backendApplications,
+        tenantOptions,
+        ...(locodeDatabaseHost?.applicationId
+          ? { hostApplicationId: locodeDatabaseHost.applicationId }
+          : {}),
+        ...(runtimeProjectId ? { runtimeApplicationId: runtimeProjectId } : {}),
+        ...(projectState.activeProjectConfig
+          ? { activeProject: projectState.activeProjectConfig }
+          : {}),
+        ...(locodeDatabaseHost?.topUnit ? { hostTopUnit: locodeDatabaseHost.topUnit } : {}),
+        ...(titleBarTopUnit ? { titleBarTopUnit } : {}),
+      }),
+    [
+      backendApplications,
+      locodeDatabaseHost?.applicationId,
+      locodeDatabaseHost?.topUnit,
+      projectState.activeProjectConfig,
+      runtimeProjectId,
+      tenantOptions,
+      titleBarTopUnit,
+    ],
+  );
 
   // Sync browser tab title with project name
   useEffect(() => {
@@ -2460,6 +2560,7 @@ function PreviewShellAppContent({
         apiPrefix={resolveLocodeApiPrefix()}
         legacyAuthToken={getAccessToken()}
         mcpStatusScope={codexMcpStatusScope}
+        targetApplication={locodeMcpTargetApplication}
         onRegenerateMcpStatusScope={onRegenerateCodexMcpStatusScope}
         onCreateMcpToken={(input) => createLocodeMcpAccessToken(mcpTokenClient, input)}
         onListMcpTokens={() => listLocodeMcpAccessTokens(mcpTokenClient)}

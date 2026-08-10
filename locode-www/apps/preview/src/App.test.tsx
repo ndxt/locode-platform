@@ -23,6 +23,7 @@ import {
   canSchemaNodeAcceptCanvasChildren,
   resolveForcedOpenDialogId,
   resolveCanvasDropPosition,
+  resolveLocodeMcpActiveTarget,
   selectTitleBarTenantApplications,
   shouldNotifyRendererSave,
   type PreviewShellAppProps,
@@ -683,6 +684,75 @@ describe('title bar tenant application selection', () => {
 
     expect(result).toHaveLength(5);
     expect(result.map((item) => item.id)).toEqual(['app-2', 'app-3', 'app-4', 'app-5', 'app-6']);
+  });
+});
+
+describe('Locode MCP active target resolution', () => {
+  it('binds the current application to the exact backend application and tenant record', () => {
+    expect(
+      resolveLocodeMcpActiveTarget({
+        backendApplications: [
+          {
+            applicationId: 'Ppyd01tq',
+            appName: '企业信息化建设',
+            topUnit: 'Trrpl7gb',
+            tenantName: '济拓',
+            raw: {},
+          },
+        ],
+        tenantOptions: [{ topUnit: 'Trrpl7gb', tenantName: '济拓', raw: {} }],
+        hostApplicationId: 'Ppyd01tq',
+        runtimeApplicationId: 'Ppyd01tq',
+        activeProject: {
+          id: 'Ppyd01tq',
+          vfsProjectId: 'Ppyd01tq',
+          projectName: '本地旧名称',
+          applicationId: 'Ppyd01tq',
+          topUnit: 'Trrpl7gb',
+          lastOpenedAt: 1,
+        },
+        hostTopUnit: 'Trrpl7gb',
+        titleBarTopUnit: 'Trrpl7gb',
+      }),
+    ).toEqual({
+      applicationId: 'Ppyd01tq',
+      applicationName: '企业信息化建设',
+      topUnit: 'Trrpl7gb',
+      tenantName: '济拓',
+    });
+  });
+
+  it('blocks binding when the backend record is missing or the tenant context conflicts', () => {
+    expect(
+      resolveLocodeMcpActiveTarget({
+        backendApplications: [],
+        runtimeApplicationId: 'Ppyd01tq',
+      }),
+    ).toEqual({
+      applicationId: 'Ppyd01tq',
+      verificationIssue: 'missing-backend-record',
+    });
+
+    expect(
+      resolveLocodeMcpActiveTarget({
+        backendApplications: [
+          {
+            applicationId: 'Ppyd01tq',
+            appName: '企业信息化建设',
+            topUnit: 'Trrpl7gb',
+            raw: {},
+          },
+        ],
+        hostApplicationId: 'Ppyd01tq',
+        runtimeApplicationId: 'Ppyd01tq',
+        hostTopUnit: 'Trrpl7gb',
+        titleBarTopUnit: 'wrong-tenant',
+      }),
+    ).toMatchObject({
+      applicationId: 'Ppyd01tq',
+      topUnit: 'Trrpl7gb',
+      verificationIssue: 'context-conflict',
+    });
   });
 });
 

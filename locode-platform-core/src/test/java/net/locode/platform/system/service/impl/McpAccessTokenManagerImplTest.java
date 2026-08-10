@@ -42,6 +42,17 @@ class McpAccessTokenManagerImplTest {
         Assertions.assertEquals("ACTIVE", response.getStatus());
         Assertions.assertEquals(List.of("locode:mcp"), response.getScopes());
         Assertions.assertEquals("user-1", principal.getUserInfo().getUserCode());
+        Assertions.assertEquals("user-1", stored.getUserCode());
+        Set<String> tokenFields = Arrays.stream(McpAccessTokenRecord.class.getDeclaredFields())
+                .map(field -> field.getName())
+                .collect(java.util.stream.Collectors.toSet());
+        Set<String> createRequestFields = Arrays.stream(McpAccessTokenCreateRequest.class.getDeclaredFields())
+                .map(field -> field.getName())
+                .collect(java.util.stream.Collectors.toSet());
+        Assertions.assertFalse(tokenFields.contains("topUnit"));
+        Assertions.assertFalse(tokenFields.contains("applicationId"));
+        Assertions.assertFalse(createRequestFields.contains("topUnit"));
+        Assertions.assertFalse(createRequestFields.contains("applicationId"));
         Assertions.assertNotNull(stored.getLastUsedTime());
         Assertions.assertEquals("127.0.0.1", stored.getCreateIp());
         Assertions.assertEquals("127.0.0.2", stored.getLastUsedIp());

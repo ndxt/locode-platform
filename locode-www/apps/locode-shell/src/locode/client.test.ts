@@ -221,6 +221,12 @@ describe('LocodeApiClient', () => {
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect((init.headers as Headers).get('x-auth-token')).toBe('browser-session-token');
     expect((init.headers as Headers).has('Authorization')).toBe(false);
+    expect(JSON.parse(String(init.body))).toEqual({
+      tokenName: 'Codex MCP',
+      clientName: 'Codex',
+    });
+    expect(String(init.body)).not.toContain('topUnit');
+    expect(String(init.body)).not.toContain('applicationId');
   });
 
   it('creates object URLs with JSON body for POST file downloads', async () => {

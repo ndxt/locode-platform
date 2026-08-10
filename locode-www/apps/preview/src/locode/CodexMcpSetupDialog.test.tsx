@@ -97,6 +97,12 @@ function renderDialog(overrides: Partial<ComponentProps<typeof CodexMcpSetupDial
       apiPrefix="/locode2/api"
       legacyAuthToken="browser-session-token"
       mcpStatusScope="scope-user-app"
+      targetApplication={{
+        applicationId: 'Ppyd01tq',
+        applicationName: '企业信息化建设',
+        topUnit: 'Trrpl7gb',
+        tenantName: '济拓',
+      }}
       onCreateMcpToken={vi.fn().mockResolvedValue(createdToken)}
       onListMcpTokens={vi.fn().mockResolvedValue([])}
       onRevokeMcpToken={vi.fn().mockResolvedValue(undefined)}
@@ -127,6 +133,16 @@ describe('CodexMcpSetupDialog', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('Locode MCP 配置向导');
     expect(screen.getByRole('tab', { name: /Codex/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('bearer（PAT）')).toBeInTheDocument();
+    expect(screen.getByLabelText('本次操作目标（应用及其绑定租户）')).toHaveTextContent(
+      '租户：济拓（topUnit=Trrpl7gb）',
+    );
+    expect(screen.getByLabelText('本次操作目标（应用及其绑定租户）')).toHaveTextContent(
+      '应用：企业信息化建设（applicationId=Ppyd01tq）',
+    );
+    expect(screen.getByText(/LOCODE_AUTH_TOKEN（用户级，不绑定租户或应用）/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/LOCODE_MCP_STATUS_SCOPE（账号连接标识，不是租户）/),
+    ).toBeInTheDocument();
     await createPat();
 
     const advanced = screen
@@ -159,7 +175,13 @@ describe('CodexMcpSetupDialog', () => {
     expect(copiedText).toContain(`"LOCODE_AUTH_TOKEN": "${createdToken.token}"`);
     expect(copiedText).toContain('"LOCODE_AUTH_MODE": "bearer"');
     expect(copiedText).toContain('"LOCODE_MCP_STATUS_SCOPE": "scope-user-app"');
+    expect(copiedText).toContain('"schemaVersion": 3');
+    expect(copiedText).toContain('"subject": "user"');
+    expect(copiedText).toContain('"tenantBound": false');
+    expect(copiedText).toContain('"applicationId": "Ppyd01tq"');
+    expect(copiedText).toContain('"topUnit": "Trrpl7gb"');
     expect(copiedText).toContain('@locode2/mcp@1.3.2');
+    expect(copiedText).not.toContain('LOCODE_APPLICATION_ID');
     expect(copiedText).not.toContain('locode-www');
     expect(messageMock.success).toHaveBeenCalledWith(
       expect.stringContaining('只粘贴到可信的 Codex 会话'),
@@ -208,6 +230,8 @@ describe('CodexMcpSetupDialog', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(writeText.mock.calls[0]?.[0]).toContain('"LOCODE_AUTH_MODE": "bearer"');
     expect(writeText.mock.calls[0]?.[0]).toContain('"LOCODE_MCP_CLIENT_NAME": "Claude Code"');
+    expect(writeText.mock.calls[0]?.[0]).toContain('"applicationId": "Ppyd01tq"');
+    expect(writeText.mock.calls[0]?.[0]).toContain('"topUnit": "Trrpl7gb"');
     expect(writeText.mock.calls[0]?.[0]).toContain('--client claude-code --strict');
     expect(writeText.mock.calls[0]?.[0]).toContain('不得把 PAT 写入项目 .mcp.json');
   });
@@ -220,6 +244,27 @@ describe('CodexMcpSetupDialog', () => {
     );
     expect(screen.getByText(/还缺少/)).toHaveTextContent('MCP 访问令牌');
     expect(screen.getByText(/还缺少/)).toHaveTextContent('账号连接范围');
+  });
+
+  it('allows generic setup without an active application while warning that writes are blocked', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    renderDialog({ targetApplication: undefined });
+
+    expect(screen.getByLabelText('本次操作目标（应用及其绑定租户）')).toHaveTextContent(
+      '当前未打开具体应用',
+    );
+    await createPat();
+    await userEvent.click(screen.getByRole('button', { name: '复制给 Codex 自动配置' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+
+    const copiedText = writeText.mock.calls[0]?.[0] as string;
+    expect(copiedText).toContain('"bindingState": "unbound"');
+    expect(copiedText).toContain('"reason": "missing-application"');
+    expect(copiedText).toContain('本次仍完成 MCP 和 Skills 配置，但禁止项目写入');
   });
 
   it('shows explicit legacy Session fallback only when PAT endpoints are unavailable', async () => {

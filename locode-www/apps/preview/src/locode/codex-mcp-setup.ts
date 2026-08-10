@@ -22,6 +22,38 @@ export type LocodeMcpSetupMissingField = CodexMcpSetupMissingField;
 export type LocodeMcpAuthMode = 'session' | 'bearer';
 export type LocodeMcpClientKind = 'codex' | 'opencode' | 'claude-code';
 
+export interface LocodeMcpTargetApplicationInput {
+  applicationId?: string | undefined;
+  applicationName?: string | undefined;
+  topUnit?: string | undefined;
+  tenantName?: string | undefined;
+  contextConflict?: boolean | undefined;
+  verificationIssue?: 'context-conflict' | 'missing-backend-record' | undefined;
+}
+
+interface LocodeMcpTargetApplicationIdentity {
+  applicationId?: string | undefined;
+  applicationName?: string | undefined;
+  topUnit?: string | undefined;
+  tenantName?: string | undefined;
+}
+
+export type LocodeMcpTargetApplication =
+  | (LocodeMcpTargetApplicationIdentity & {
+      bindingState: 'bound';
+      applicationId: string;
+      topUnit: string;
+    })
+  | (LocodeMcpTargetApplicationIdentity & {
+      bindingState: 'unbound';
+      reason:
+        | 'missing-application'
+        | 'missing-tenant'
+        | 'missing-backend-record'
+        | 'context-conflict'
+        | 'invalid-identifier';
+    });
+
 export interface CodexMcpSetupInput {
   localWorkspacePath?: string | undefined;
   baseUrl?: string | undefined;
@@ -29,6 +61,7 @@ export interface CodexMcpSetupInput {
   authMode?: LocodeMcpAuthMode | undefined;
   authToken?: string | undefined;
   mcpStatusScope?: string | undefined;
+  targetApplication?: LocodeMcpTargetApplicationInput | undefined;
 }
 export type LocodeMcpSetupInput = CodexMcpSetupInput;
 
@@ -139,6 +172,49 @@ function normalizeText(value?: string | undefined): string {
   return (value ?? '').trim();
 }
 
+const LOCODE_TARGET_IDENTIFIER_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
+export function resolveLocodeMcpTargetApplication(
+  input?: LocodeMcpTargetApplicationInput | undefined,
+): LocodeMcpTargetApplication {
+  const applicationId = normalizeText(input?.applicationId);
+  const applicationName = normalizeText(input?.applicationName);
+  const topUnit = normalizeText(input?.topUnit);
+  const tenantName = normalizeText(input?.tenantName);
+  const identity: LocodeMcpTargetApplicationIdentity = {
+    ...(applicationId ? { applicationId } : {}),
+    ...(applicationName ? { applicationName } : {}),
+    ...(topUnit ? { topUnit } : {}),
+    ...(tenantName ? { tenantName } : {}),
+  };
+
+  if (input?.verificationIssue) {
+    return { bindingState: 'unbound', reason: input.verificationIssue, ...identity };
+  }
+  if (input?.contextConflict) {
+    return { bindingState: 'unbound', reason: 'context-conflict', ...identity };
+  }
+  if (!applicationId) {
+    return { bindingState: 'unbound', reason: 'missing-application', ...identity };
+  }
+  if (!topUnit) {
+    return { bindingState: 'unbound', reason: 'missing-tenant', ...identity };
+  }
+  if (
+    !LOCODE_TARGET_IDENTIFIER_PATTERN.test(applicationId) ||
+    !LOCODE_TARGET_IDENTIFIER_PATTERN.test(topUnit)
+  ) {
+    return { bindingState: 'unbound', reason: 'invalid-identifier', ...identity };
+  }
+  return {
+    bindingState: 'bound',
+    applicationId,
+    topUnit,
+    ...(applicationName ? { applicationName } : {}),
+    ...(tenantName ? { tenantName } : {}),
+  };
+}
+
 function createRandomStatusScope(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -221,6 +297,32 @@ function powershellSingleQuote(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
+function buildLocodeMcpDoctorCommand(input: LocodeMcpSetupInput): string {
+  const targetApplication = resolveLocodeMcpTargetApplication(input.targetApplication);
+  const applicationArg =
+    targetApplication.bindingState === 'bound'
+      ? ` --application-id ${powershellSingleQuote(targetApplication.applicationId)}`
+      : '';
+  return `npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor${applicationArg}`;
+}
+
+function buildLocodePostRestartMessage(targetApplication: LocodeMcpTargetApplication): string {
+  if (targetApplication.bindingState === 'bound') {
+    return [
+      '请检查 Locode Skills 安装状态，使用 Locode MCP 调用 skill_list 并读取 locode Skill；',
+      '执行 application_list(refresh=true)，自动确认',
+      `applicationId=${targetApplication.applicationId} 与 topUnit=${targetApplication.topUnit} 完全匹配，`,
+      `再执行 context_get(applicationId=${targetApplication.applicationId}) 验证连接。`,
+      '任何标识不匹配时立即停止，不执行项目写入。',
+    ].join('');
+  }
+  return [
+    '请检查 Locode Skills 安装状态，使用 Locode MCP 调用 skill_list 并读取 locode Skill；',
+    '执行 application_list(refresh=true) 验证连接。当前未绑定具体应用，',
+    '在后续任务明确给出并核对 applicationId 与 topUnit 前，不执行任何项目写入。',
+  ].join('');
+}
+
 function normalizePathPrefix(prefix: string | undefined, fallback: string): string {
   const trimmed = prefix?.trim() || fallback;
   const normalized = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
@@ -275,11 +377,50 @@ export function buildLocodeAgentSetupPrompt(
   const clientName = locodeMcpClientNames[client];
   const env = buildLocodeMcpEnv(input, clientName);
   const configuration = locodeMcpClientConfigurationProfiles[client];
+  const targetApplication = resolveLocodeMcpTargetApplication(input.targetApplication);
+  const targetDoctor =
+    targetApplication.bindingState === 'bound'
+      ? {
+          command: 'npx',
+          args: [
+            '--yes',
+            LOCODE_MCP_NPM_PACKAGE,
+            'doctor',
+            '--application-id',
+            targetApplication.applicationId,
+          ],
+        }
+      : undefined;
   const setupData = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     targetClient: {
       kind: client,
       name: clientName,
+    },
+    credentialScope: {
+      subject: 'user',
+      scope: 'locode:mcp',
+      tenantBound: false,
+      applicationBound: false,
+      authorization: '服务端按每次请求的 applicationId、应用所属 topUnit 和当前用户权限重新鉴权',
+      exposureBoundary: 'PAT 泄露会影响该用户当前有权访问的全部 MCP 应用',
+    },
+    targetApplication,
+    targetValidation: {
+      requiredBeforeProjectOperations: true,
+      applicationList: {
+        tool: 'application_list',
+        input: { refresh: true },
+      },
+      exactMatchFields: ['applicationId', 'topUnit'],
+      contextGet: {
+        tool: 'context_get',
+        applicationIdSource: 'targetApplication.applicationId',
+      },
+      requireExplicitApplicationIdForApplicationScopedTools: true,
+      mismatchAction: '停止且不得执行 validate、stage、commit 或其他项目写操作',
+      unboundAction: '只完成 MCP 和 Skills 配置；在任务明确并核对目标前禁止项目写入',
+      statusScopePolicy: 'LOCODE_MCP_STATUS_SCOPE 是账号连接标识，不是租户或应用标识',
     },
     prerequisites: {
       nodeMinimumVersion: LOCODE_NODE_MINIMUM_VERSION,
@@ -303,6 +444,7 @@ export function buildLocodeAgentSetupPrompt(
       command: 'npx',
       args: ['--yes', LOCODE_MCP_NPM_PACKAGE, 'serve'],
       doctorCommand: `npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`,
+      ...(targetDoctor ? { targetDoctor } : {}),
       desiredTimeouts: {
         startupMilliseconds: 20000,
         executionMilliseconds: 120000,
@@ -315,6 +457,9 @@ export function buildLocodeAgentSetupPrompt(
       backupPolicy: '写入前在同目录创建时间戳备份；新文件无需备份',
       writePolicy: '同目录临时文件写入、重新解析验证、原子替换；失败恢复备份',
       secretPolicy: '不得在回复或日志摘要中回显完整 LOCODE_AUTH_TOKEN',
+    },
+    postRestart: {
+      message: buildLocodePostRestartMessage(targetApplication),
     },
   };
 
@@ -330,6 +475,9 @@ export function buildLocodeAgentSetupPrompt(
     '- 不静默删除或覆盖来源未知、已被用户修改的同名 Skill；遇到冲突时停止并报告准确路径。',
     '- 目标客户端 CLI 是可选能力；CLI 不存在时必须继续 Skills、doctor 和用户配置文件回退。',
     '- 如果缺少终端或配置文件写权限，停止自动配置并说明需要使用 Locode 向导中的“高级手动配置与故障排查”。',
+    '- MCP PAT 是用户级凭证，不绑定租户或应用；不得按 targetApplication 重新签发 PAT，也不得把目标标识加入 MCP 环境变量。',
+    '- 用户级 PAT 泄露会影响该用户有权访问的全部 MCP 应用；只能写入目标客户端用户配置或用于临时 doctor，不得进入项目文件或共享渠道。',
+    '- targetApplication 仅是项目操作目标。LOCODE_MCP_STATUS_SCOPE 只是账号连接标识，二者都不得互相替代。',
     '',
     '<locode_setup_data>',
     JSON.stringify(setupData, null, 2),
@@ -339,15 +487,20 @@ export function buildLocodeAgentSetupPrompt(
     `1. 检查 Node.js 版本不低于 ${LOCODE_NODE_MINIMUM_VERSION} 且 npx 可用；这是硬前置。另行探测目标客户端 CLI，但 CLI 缺失只记录并启用配置文件回退，不得因此停止。`,
     `2. 执行 Skills install，安装或迁移 ${setupData.skills.expectedCount} 个 Locode Skills。`,
     '3. 执行 Skills strict doctor；发现未知或用户修改过的副本时停止并报告。',
-    '4. 仅为 MCP doctor 进程设置 JSON 中的环境变量并执行 doctor；任何验证失败都不得替换现有 locode 配置。',
+    '4. 仅为 MCP doctor 进程设置 JSON 中的环境变量；存在 mcpServer.targetDoctor 时按其 command/args 验证目标应用，否则执行 doctorCommand。任何验证失败都不得替换现有 locode 配置。',
     '5. 按 configuration 检查用户配置路径、自定义配置和更高优先级同名 locode；不得修改项目级配置，存在遮蔽或无法确认的冲突时停止并报告准确来源。',
     `6. 验证全部成功后配置客户端：${locodeMcpClientConfigurationInstructions[client]}`,
     '7. 写入前备份现有用户配置，只替换 locode MCP 项；通过同目录临时文件重新解析并验证后原子替换。不得改变其他 MCP、注释、换行、客户端状态或认证模式。',
     '8. 检查最终生效配置包含 JSON 中全部环境变量、stdio 命令和该客户端支持的超时设置；客户端 CLI 可用时再用其 get/list 辅助复查。失败时恢复备份。',
     '9. 最终只报告各步骤成功或失败、使用了 CLI 还是配置文件回退、已安装的 Skills 版本和脱敏后的凭证状态，不输出完整 PAT。',
     '',
+    '项目目标规则：',
+    '10. targetApplication.bindingState 为 bound 时，后续项目任务必须先执行 application_list(refresh=true)，按 applicationId 查找并严格核对 topUnit，再调用 context_get；不得仅凭名称判断。',
+    '11. 所有应用级 MCP 调用必须显式传 targetApplication.applicationId。任一标识不匹配时立即停止，不得 validate、stage、commit 或执行其他项目写入。',
+    '12. targetApplication.bindingState 为 unbound 时，本次仍完成 MCP 和 Skills 配置，但禁止项目写入；不得猜测或从 LOCODE_MCP_STATUS_SCOPE 推导租户。',
+    '',
     `完成后提醒用户重启 ${clientName} 或新建会话，并在新会话发送：`,
-    '“请检查 Locode Skills 安装状态，使用 Locode MCP 调用 skill_list、读取 locode Skill，并执行 application_list 验证连接。”',
+    `“${setupData.postRestart.message}”`,
   ].join('\n');
 }
 
@@ -407,6 +560,7 @@ export function buildCodexMcpToml(input: CodexMcpSetupInput): string {
 
 export function buildCodexMcpAddCommand(input: CodexMcpSetupInput): string {
   const env = buildLocodeMcpEnv(input, 'Codex');
+  const doctorCommand = buildLocodeMcpDoctorCommand(input);
   const envAssignments = [
     `$env:LOCODE_BASE_URL = ${powershellSingleQuote(env.LOCODE_BASE_URL)}`,
     `$env:LOCODE_API_PREFIX = ${powershellSingleQuote(env.LOCODE_API_PREFIX)}`,
@@ -424,7 +578,7 @@ export function buildCodexMcpAddCommand(input: CodexMcpSetupInput): string {
     "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 安装失败，未修改 Codex 配置。' }",
     `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client codex --strict`,
     "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 校验失败，未修改 Codex 配置。' }",
-    `npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`,
+    doctorCommand,
     "if ($LASTEXITCODE -ne 0) { throw 'Locode MCP doctor 验证失败，未修改 Codex 配置。' }",
     "Write-Host '验证通过。Codex CLI 不是必需条件；请将上方 config.toml 片段安全合并到用户级配置并重启 Codex。'",
   ].join('\n');
@@ -443,6 +597,7 @@ function buildClaudeCodeMcpServer(input: LocodeMcpSetupInput) {
 export function buildClaudeCodeMcpAddCommand(input: LocodeMcpSetupInput): string {
   const env = buildLocodeMcpEnv(input, 'Claude Code');
   const serverJson = JSON.stringify(buildClaudeCodeMcpServer(input));
+  const doctorCommand = buildLocodeMcpDoctorCommand(input);
 
   return [
     `$env:LOCODE_BASE_URL = ${powershellSingleQuote(env.LOCODE_BASE_URL)}`,
@@ -457,7 +612,7 @@ export function buildClaudeCodeMcpAddCommand(input: LocodeMcpSetupInput): string
     "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 安装失败，未修改 Claude Code 配置。' }",
     `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client claude-code --strict`,
     "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 校验失败，未修改 Claude Code 配置。' }",
-    `npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`,
+    doctorCommand,
     "if ($LASTEXITCODE -ne 0) { throw 'Locode MCP doctor 验证失败，未修改 Claude Code 配置。' }",
     'claude mcp remove --scope user locode *> $null',
     `claude mcp add-json --scope user locode ${powershellSingleQuote(serverJson)}`,
@@ -498,6 +653,7 @@ export function buildOpenCodeMcpJsonc(input: LocodeMcpSetupInput): string {
 
 export function buildOpenCodeMcpSetupCommand(input: LocodeMcpSetupInput): string {
   const env = buildLocodeMcpEnv(input, 'OpenCode');
+  const doctorCommand = buildLocodeMcpDoctorCommand(input);
   return [
     `$env:LOCODE_BASE_URL = ${powershellSingleQuote(env.LOCODE_BASE_URL)}`,
     `$env:LOCODE_API_PREFIX = ${powershellSingleQuote(env.LOCODE_API_PREFIX)}`,
@@ -511,7 +667,7 @@ export function buildOpenCodeMcpSetupCommand(input: LocodeMcpSetupInput): string
     "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 安装失败，未更新 OpenCode 配置。' }",
     `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client opencode --strict`,
     "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 校验失败，未更新 OpenCode 配置。' }",
-    `npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`,
+    doctorCommand,
     "if ($LASTEXITCODE -ne 0) { throw 'Locode MCP doctor 验证失败，未更新 OpenCode 配置。' }",
     "Write-Host '验证通过。OpenCode CLI 不是必需条件；请将下方稳定 V1 opencode.jsonc 片段安全合并到用户级配置并重启 OpenCode。'",
   ].join('\n');
