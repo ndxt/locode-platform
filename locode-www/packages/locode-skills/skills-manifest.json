@@ -49,7 +49,7 @@
       "entry": "SKILL.md",
       "description": "Creates, reviews, and validates Locode PageSchema JSON files when an AI agent needs list pages, form pages, detail pages, dashboards, dialogs, nested Model components, page state, or page layout definitions. For visible backend/admin pages, use locode-page-theme after this skill by default to apply the admin page shell, panels, density, spacing, timelines, and visual hierarchy.",
       "resourceUri": "locode://skills/locode-page/SKILL.md",
-      "digest": "afa7a5d5086a7957b336ed207fdc0df211e90f08478451fe9b4a7c48102bb8f9"
+      "digest": "58c91bf911c71b5082992ab3380515208c94f2b6773972f155e11b05d6b9f6f9"
     },
     {
       "name": "locode-page-theme",
