@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { EditorDiagnostic } from '@shenbi/editor-plugin-api';
+import { Maximize, Minimize } from 'lucide-react';
 import { useExecutionStore } from '../store/executionStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import { ApiLogsPanel } from './ApiLogsPanel';
@@ -26,6 +27,7 @@ export function Console({
   resourceCommandExecutor?: ((commandId: string, payload?: unknown) => Promise<unknown>) | undefined;
 }) {
   const [activeTab, setActiveTab] = useState<ConsoleTabId>('problems');
+  const [isMaximized, setIsMaximized] = useState(false);
   const { lastResult, isRunning } = useExecutionStore();
   const diagnosticFiles = useDiagnosticStore((state) => state.files);
   const currentFileDiagnostics = React.useMemo(() => {
@@ -65,10 +67,16 @@ export function Console({
     }
   }, [problemFocusTick]);
 
+  const handleToggleMaximize = React.useCallback(() => {
+    setIsMaximized((current) => !current);
+  }, []);
+
   return (
-    <div className="w-full h-full bg-bg-panel border-t border-border-ide flex flex-col shrink-0">
-      <div className="h-9 px-4 border-b border-border-ide flex items-center shrink-0">
-        <div className="flex gap-4 h-full">
+    <div
+      className={`w-full h-full bg-bg-panel border-t border-border-ide flex flex-col shrink-0 ${isMaximized ? 'fixed inset-0 z-[100] border-t-0 shadow-2xl' : ''}`}
+    >
+      <div className="h-9 px-4 border-b border-border-ide flex items-center justify-between shrink-0">
+        <div className="flex gap-4 h-full min-w-0">
           <ConsoleTab
             label={i18n.t('console.problems', { ns: 'editorUi', defaultValue: 'Problems' })}
             count={problemCount}
@@ -99,6 +107,15 @@ export function Console({
             onClick={() => setActiveTab('resources')}
           />
         </div>
+        <button
+          type="button"
+          className="ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border-ide text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
+          aria-label={isMaximized ? '还原控制台' : '最大化控制台'}
+          title={isMaximized ? '还原控制台' : '最大化控制台'}
+          onClick={handleToggleMaximize}
+        >
+          {isMaximized ? <Minimize size={14} /> : <Maximize size={14} />}
+        </button>
       </div>
       <div className="flex-1 overflow-hidden min-h-0 bg-bg-canvas">
         {activeTab === 'problems' ? (
