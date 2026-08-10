@@ -1,5 +1,41 @@
 # CHANGELOG
 
+## cloud-v0.1.13 - 2026-08-10
+
+- Version: 0.1.13
+- Previous tag: cloud-v0.1.12
+- Source commit: eda22bda8bb7dfdcb6026a917b9ddb5f79c0fd44
+
+### Changes
+
+- eda22bda8 chore(skills): 同步 Locode Skills 发布清单
+- 54cb78fbd feat(mcp): 增加用户级令牌与租户防串线校验
+- d30ec6aa5 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 94279308f chore: ignore local generated reports
+- 54c828c85 feat(calendar): add visual attendance cell templates
+- e125c830c Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- e7fb76ebc zuida huanyuan
+- 529ebaf94 stage3-4: 新增治理组合模板与真实库集成测试基线
+- 045cce7a3 Merge branch 'feature/dde-stage2-job-orchestration' into master
+- a9fe16899 stage2: correct dependency test evidence
+- b4292ebaa stage2: align roadmap control scope
+- 4a661a19d stage2: record closeout evidence and conditions
+- 6b31c226d stage2: add JobRun query performance index
+- f341c332b stage2: close orchestration race and e2e gaps
+- 9d7ade1eb stage2(docs): 同步迁移后的文档引用到 BestPractice，并忽略 .pnpm-store
+- a318d9db6 stage2(docs): 新增作业调度算子编排分析并归集最佳实践文档
+- aeb8f2df1 stage2: document hub operator runOpt contracts
+- db77cd16e 整理代码
+- 1f3b3a050 stage2(m2.7): acceptance report and doc closure
+- ba64b5d0e stage2(m2.6): real MySQL cross-process E2E coverage
+- 7b58e6139 stage2: fix job orchestration correctness bugs
+- ba5251786 stage2(m2.5): sync gateway contracts and operator descriptors
+- 039ce4c45 stage2(m2.4): add jobRun query and control operations
+- 37bdc1719 stage2(m2.3): add jobDependency sensor
+- dd5a5a663 stage2(m2.2): add jobSubmit operation
+- fac6ef2d5 stage2(m2.1): share job orchestration service
+- 570186dc1 stage2(m2.0): freeze job orchestration contract
+
 ## cloud-v0.1.12 - 2026-08-07
 
 - Version: 0.1.12
