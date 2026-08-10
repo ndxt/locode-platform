@@ -13,6 +13,7 @@ import {
   getOrCreateLocodeMcpStatusScope,
   LOCODE_MCP_NPM_PACKAGE,
   LOCODE_NODE_MINIMUM_VERSION,
+  LOCODE_SKILLS_NPM_PACKAGE,
   maskCodexMcpToken,
   normalizeCodexMcpWorkspacePath,
   resolveLocodeMcpTargetApplication,
@@ -35,6 +36,11 @@ const completeInput = {
 describe('codex-mcp-setup', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  it('derives the public package specs from package metadata', () => {
+    expect(LOCODE_SKILLS_NPM_PACKAGE).toBe('@locode2/skills@1.0.2');
+    expect(LOCODE_MCP_NPM_PACKAGE).toBe('@locode2/mcp@1.3.3');
   });
 
   it('builds complete Codex MCP TOML', () => {
@@ -61,8 +67,10 @@ describe('codex-mcp-setup', () => {
 
     expect(command).toContain(`npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`);
     expect(command).toContain("--application-id 'Ppyd01tq'");
-    expect(command).toContain('npx --yes @locode2/skills@1.0.1 install --client codex');
-    expect(command).toContain('npx --yes @locode2/skills@1.0.1 doctor --client codex --strict');
+    expect(command).toContain(`npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client codex`);
+    expect(command).toContain(
+      `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client codex --strict`,
+    );
     expect(command).not.toContain('codex mcp');
     expect(command).toContain("$env:LOCODE_BASE_URL = 'http://localhost:5173'");
     expect(command).toContain("$env:LOCODE_AUTH_MODE = 'bearer'");
@@ -105,9 +113,11 @@ describe('codex-mcp-setup', () => {
     expect(command).toContain('claude mcp add-json --scope user locode');
     expect(command).toContain('claude mcp remove --scope user locode');
     expect(command).toContain(`npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`);
-    expect(command).toContain('npx --yes @locode2/skills@1.0.1 install --client claude-code');
     expect(command).toContain(
-      'npx --yes @locode2/skills@1.0.1 doctor --client claude-code --strict',
+      `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client claude-code`,
+    );
+    expect(command).toContain(
+      `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client claude-code --strict`,
     );
     expect(command).toContain('"type":"stdio"');
     expect(command).toContain('"LOCODE_AUTH_TOKEN":"token-secret-1234"');
@@ -143,8 +153,10 @@ describe('codex-mcp-setup', () => {
     expect(parsed.mcp.locode.environment.LOCODE_MCP_CLIENT_NAME).toBe('OpenCode');
     expect(parsed.mcp.locode.environment.LOCODE_APPLICATION_ID).toBeUndefined();
     expect(parsed.mcp.locode.timeout).toBe(120000);
-    expect(command).toContain('npx --yes @locode2/skills@1.0.1 install --client opencode');
-    expect(command).toContain('npx --yes @locode2/skills@1.0.1 doctor --client opencode --strict');
+    expect(command).toContain(`npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client opencode`);
+    expect(command).toContain(
+      `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client opencode --strict`,
+    );
   });
 
   it('builds safe self-contained Agent setup prompts for every supported client', () => {
@@ -175,10 +187,10 @@ describe('codex-mcp-setup', () => {
 
       expect(prompt).toContain(`请为当前用户的 ${client.name} 完成 Locode MCP`);
       expect(prompt).toContain(
-        `npx --yes @locode2/skills@1.0.1 install --client ${client.kind} --migrate-known-legacy`,
+        `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client ${client.kind} --migrate-known-legacy`,
       );
       expect(prompt).toContain(
-        `npx --yes @locode2/skills@1.0.1 doctor --client ${client.kind} --strict`,
+        `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client ${client.kind} --strict`,
       );
       expect(prompt).toContain(`npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`);
       expect(prompt).toContain(client.strategy);
@@ -195,13 +207,17 @@ describe('codex-mcp-setup', () => {
       expect(setupDataMatch?.[1]).toBeTruthy();
 
       const setupData = JSON.parse(setupDataMatch![1]!);
-      expect(setupData.schemaVersion).toBe(3);
+      expect(setupData.schemaVersion).toBe(4);
       expect(setupData.targetClient).toEqual({ kind: client.kind, name: client.name });
       expect(setupData.credentialScope).toMatchObject({
         subject: 'user',
         scope: 'locode:mcp',
         tenantBound: false,
         applicationBound: false,
+      });
+      expect(setupData.credentialSource).toMatchObject({
+        mode: 'inline-created-token',
+        plaintextIncluded: true,
       });
       expect(setupData.targetApplication).toEqual({
         bindingState: 'bound',
@@ -260,6 +276,47 @@ describe('codex-mcp-setup', () => {
     expect(toml).not.toContain('LOCODE_TOP_UNIT');
     expect(claude.mcpServers.locode.env.LOCODE_APPLICATION_ID).toBeUndefined();
     expect(openCode.mcp.locode.environment.LOCODE_APPLICATION_ID).toBeUndefined();
+  });
+
+  it('builds a secret-free prompt that reuses and validates an existing client token', () => {
+    const tokenId = 'PAtTokenId123456789012';
+    const prompt = buildLocodeAgentSetupPrompt(
+      {
+        ...completeInput,
+        authToken: undefined,
+        existingCredential: {
+          tokenId,
+          tokenName: 'Codex MCP',
+          clientName: 'Codex',
+        },
+      },
+      'codex',
+    );
+    const setupDataMatch = /<locode_setup_data>\n([\s\S]+)\n<\/locode_setup_data>/.exec(prompt);
+    const setupData = JSON.parse(setupDataMatch![1]!);
+
+    expect(setupData.schemaVersion).toBe(4);
+    expect(setupData.credentialSource).toEqual({
+      mode: 'existing-client-config',
+      plaintextIncluded: false,
+      tokenId,
+      tokenName: 'Codex MCP',
+      clientName: 'Codex',
+      expectedTokenPrefix: `loc_pat_${tokenId}.`,
+      expectedTokenPattern: `^loc_pat_${tokenId}\\.[A-Za-z0-9_-]{32,128}$`,
+      onMissingOrMismatch: 'stop-without-writing-or-creating-token',
+    });
+    expect(setupData.mcpServer.env.LOCODE_AUTH_TOKEN).toBeUndefined();
+    expect(setupData.mcpServer.preserveEnvFromExistingUserConfig).toEqual(['LOCODE_AUTH_TOKEN']);
+    expect(prompt).toContain('只从现有 locode MCP 项读取 LOCODE_AUTH_TOKEN');
+    expect(prompt).toContain('不得创建令牌、运行 doctor 或改写配置');
+    expect(prompt).not.toContain('token-secret-1234');
+    expect(
+      getCodexMcpSetupMissingFields({
+        existingCredential: { tokenId },
+        mcpStatusScope: 'scope-user-app',
+      }),
+    ).toEqual([]);
   });
 
   it('allows generic setup without an active application but prohibits project writes', () => {

@@ -3,7 +3,11 @@ import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync 
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const BUNDLE_VERSION = '1.0.1';
+const packageMetadata = JSON.parse(
+  readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'),
+);
+
+export const BUNDLE_VERSION = packageMetadata.version;
 
 export const SKILL_NAMES = Object.freeze([
   'locode',

@@ -510,6 +510,7 @@ async function validateSkillReadiness(
   }
   const missing = Array.from(required).filter((name) => !skillProvider.readSkills?.has(name));
   if (missing.length === 0) return undefined;
+  const bundleVersion = skillProvider.bundleVersion?.() ?? 'latest';
   return {
     ok: false,
     issues: [
@@ -519,9 +520,8 @@ async function validateSkillReadiness(
         code: 'LOCODE_SKILL_REQUIRED',
         target: 'skills',
         requiredSkills: missing,
-        installCommand:
-          'npx --yes @locode2/skills@1.0.1 install --client <codex|opencode|claude-code>',
-        message: `提交前必须读取 Locode Skill：${missing.join(', ')}。请先调用 skill_read，或安装 @locode2/skills@1.0.1。`,
+        installCommand: `npx --yes @locode2/skills@${bundleVersion} install --client <codex|opencode|claude-code>`,
+        message: `提交前必须读取 Locode Skill：${missing.join(', ')}。请先调用 skill_read，或安装 @locode2/skills@${bundleVersion}。`,
       },
     ],
   };

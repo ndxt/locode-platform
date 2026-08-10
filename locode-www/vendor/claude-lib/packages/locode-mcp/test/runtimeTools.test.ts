@@ -34,6 +34,7 @@ test('artifact validation requires the matching Locode Skills before staging', a
     read: (name: string) => `# ${name}`,
     readSkills: new Set<string>(),
     nativeSkillsReady: () => false,
+    bundleVersion: () => '1.0.2',
   };
   const service = {
     validateArtifacts: () => ({ ok: true, issues: [] }),
@@ -65,7 +66,12 @@ test('artifact validation requires the matching Locode Skills before staging', a
     provider,
   )) as {
     ok?: boolean;
-    issues?: Array<{ code?: string; requiredSkills?: string[] }>;
+    issues?: Array<{
+      code?: string;
+      requiredSkills?: string[];
+      installCommand?: string;
+      message?: string;
+    }>;
   };
   assert.equal(blocked.ok, false);
   assert.equal(blocked.issues?.[0]?.code, 'LOCODE_SKILL_REQUIRED');
@@ -74,6 +80,11 @@ test('artifact validation requires the matching Locode Skills before staging', a
     'locode-page',
     'locode-page-theme',
   ]);
+  assert.equal(
+    blocked.issues?.[0]?.installCommand,
+    'npx --yes @locode2/skills@1.0.2 install --client <codex|opencode|claude-code>',
+  );
+  assert.match(blocked.issues?.[0]?.message ?? '', /@locode2\/skills@1\.0\.2/);
 
   for (const name of ['locode', 'locode-page', 'locode-page-theme']) provider.readSkills.add(name);
   const allowed = (await executeLocodeArtifactTool(

@@ -42,7 +42,7 @@ interface CodexMcpSetupDialogProps {
 }
 
 const missingFieldLabels: Record<CodexMcpSetupMissingField, string> = {
-  authToken: 'MCP 访问令牌',
+  authToken: 'MCP 访问令牌或可复用配置',
   mcpStatusScope: '账号连接范围',
 };
 
@@ -162,11 +162,13 @@ function AgentPromptBlock({
   clientLabel,
   displayValue,
   disabled,
+  credentialMode,
   onCopy,
 }: {
   clientLabel: string;
   displayValue: string;
   disabled: boolean;
+  credentialMode: 'inline-created-token' | 'existing-client-config' | 'missing';
   onCopy: () => void;
 }) {
   const title = `推荐：复制给 ${clientLabel}，让它自动安装 MCP 和 Skills`;
@@ -201,15 +203,23 @@ function AgentPromptBlock({
       </div>
 
       <ol style={{ margin: 0, paddingLeft: 20, color: '#334155', lineHeight: 1.8 }}>
-        <li>先创建当前客户端的专用访问令牌。</li>
+        <li>
+          {credentialMode === 'existing-client-config'
+            ? '复用下方已选择的有效令牌；Agent 会从当前客户端用户配置中安全读取并核对。'
+            : '首次配置时创建当前客户端的专用访问令牌。'}
+        </li>
         <li>复制并粘贴给 {clientLabel}，按提示批准 Skills、doctor 和用户配置操作。</li>
         <li>安装完成后重启 {clientLabel} 或新建会话，再验证连接。</li>
       </ol>
 
       <antd.Alert
-        type="warning"
+        type={credentialMode === 'existing-client-config' ? 'info' : 'warning'}
         showIcon
-        message={`复制内容包含 ${clientLabel} 专用 PAT，只能粘贴到可信的 ${clientLabel} 会话，禁止发送到共享聊天、工单或公开渠道。`}
+        message={
+          credentialMode === 'existing-client-config'
+            ? `复制内容不包含 PAT；仅适用于 ${clientLabel} 用户级配置中仍保存所选令牌的情况。缺失或不匹配时 Agent 会停止。`
+            : `复制内容包含 ${clientLabel} 专用 PAT，只能粘贴到可信的 ${clientLabel} 会话，禁止发送到共享聊天、工单或公开渠道。`
+        }
       />
 
       <textarea
@@ -251,6 +261,34 @@ function formatDate(value?: string): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
+function dateValue(value?: string): number {
+  if (!value) {
+    return Number.NEGATIVE_INFINITY;
+  }
+  const timestamp = new Date(value).getTime();
+  return Number.isNaN(timestamp) ? Number.NEGATIVE_INFINITY : timestamp;
+}
+
+function isActiveToken(token: LocodeMcpAccessTokenView): boolean {
+  return token.status === 'ACTIVE' && !token.revokedAt && dateValue(token.expiresAt) > Date.now();
+}
+
+function isReusableToken(token: LocodeMcpAccessTokenView, clientName: string): boolean {
+  return isActiveToken(token) && token.clientName === clientName;
+}
+
+function selectPreferredToken(
+  tokens: LocodeMcpAccessTokenView[],
+  clientName: string,
+): LocodeMcpAccessTokenView | undefined {
+  return tokens
+    .filter((token) => isReusableToken(token, clientName))
+    .sort((left, right) => {
+      const lastUsedDifference = dateValue(right.lastUsedAt) - dateValue(left.lastUsedAt);
+      return lastUsedDifference || dateValue(right.createdAt) - dateValue(left.createdAt);
+    })[0];
+}
+
 export function CodexMcpSetupDialog({
   open,
   onClose,
@@ -267,6 +305,7 @@ export function CodexMcpSetupDialog({
   const { message } = antd.App.useApp();
   const [activeClient, setActiveClient] = useState<McpClientKey>('codex');
   const [issuedToken, setIssuedToken] = useState<LocodeMcpAccessTokenCreateResponse>();
+  const [selectedTokenId, setSelectedTokenId] = useState<string>();
   const [tokens, setTokens] = useState<LocodeMcpAccessTokenView[]>([]);
   const [apiAvailability, setApiAvailability] = useState<McpTokenApiAvailability>('loading');
   const [creating, setCreating] = useState(false);
@@ -294,6 +333,7 @@ export function CodexMcpSetupDialog({
   useEffect(() => {
     if (!open) {
       setIssuedToken(undefined);
+      setSelectedTokenId(undefined);
       setLegacyMode(false);
       return;
     }
@@ -302,7 +342,37 @@ export function CodexMcpSetupDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  useEffect(() => {
+    if (!open || issuedToken) {
+      return;
+    }
+    const clientName = clientLabels[activeClient];
+    setSelectedTokenId((current) => {
+      const currentToken = tokens.find((token) => token.tokenId === current);
+      if (currentToken && isReusableToken(currentToken, clientName)) {
+        return current;
+      }
+      return selectPreferredToken(tokens, clientName)?.tokenId;
+    });
+  }, [activeClient, issuedToken, open, tokens]);
+
   const rawAuthToken = legacyMode ? legacyAuthToken : issuedToken?.token;
+  const selectedToken = useMemo(
+    () => tokens.find((token) => token.tokenId === selectedTokenId),
+    [selectedTokenId, tokens],
+  );
+  const reusableSelectedToken =
+    selectedToken && isReusableToken(selectedToken, clientLabels[activeClient])
+      ? selectedToken
+      : undefined;
+  const existingCredential =
+    !legacyMode && !rawAuthToken && reusableSelectedToken
+      ? {
+          tokenId: reusableSelectedToken.tokenId,
+          tokenName: reusableSelectedToken.tokenName,
+          clientName: reusableSelectedToken.clientName,
+        }
+      : undefined;
   const resolvedTargetApplication = useMemo(
     () => resolveLocodeMcpTargetApplication(targetApplication),
     [targetApplication],
@@ -313,13 +383,28 @@ export function CodexMcpSetupDialog({
       apiPrefix,
       authMode: legacyMode ? 'session' : 'bearer',
       authToken: rawAuthToken,
+      existingCredential,
       mcpStatusScope,
       targetApplication,
     }),
-    [apiPrefix, baseUrl, legacyMode, mcpStatusScope, rawAuthToken, targetApplication],
+    [
+      apiPrefix,
+      baseUrl,
+      existingCredential,
+      legacyMode,
+      mcpStatusScope,
+      rawAuthToken,
+      targetApplication,
+    ],
   );
   const missingFields = useMemo(() => getCodexMcpSetupMissingFields(setupInput), [setupInput]);
-  const canCopy = missingFields.length === 0;
+  const canCopyAgentPrompt = missingFields.length === 0;
+  const canCopyManualConfiguration = Boolean(rawAuthToken && mcpStatusScope?.trim());
+  const credentialMode = rawAuthToken
+    ? 'inline-created-token'
+    : existingCredential
+      ? 'existing-client-config'
+      : 'missing';
   const toml = useMemo(() => buildCodexMcpToml(setupInput), [setupInput]);
   const addCommand = useMemo(() => buildCodexMcpAddCommand(setupInput), [setupInput]);
   const claudeCodeMcpJson = useMemo(() => buildClaudeCodeMcpJson(setupInput), [setupInput]);
@@ -387,8 +472,11 @@ export function CodexMcpSetupDialog({
   );
 
   const copyText = async (label: string, value: string, agentPrompt = false) => {
-    if (!canCopy) {
-      void message.warning('请先创建 MCP 访问令牌');
+    const copyAllowed = agentPrompt ? canCopyAgentPrompt : canCopyManualConfiguration;
+    if (!copyAllowed) {
+      void message.warning(
+        agentPrompt ? '请选择可复用令牌或创建新令牌' : '完整手工配置需要本次新建的令牌',
+      );
       return;
     }
     if (!navigator.clipboard?.writeText) {
@@ -398,7 +486,9 @@ export function CodexMcpSetupDialog({
     await navigator.clipboard.writeText(value);
     void message.success(
       agentPrompt
-        ? `已复制 ${label}，内容包含专用 PAT，请只粘贴到可信的 ${clientLabels[activeClient]} 会话`
+        ? credentialMode === 'existing-client-config'
+          ? `已复制 ${label}，内容不含 PAT，将复用 ${clientLabels[activeClient]} 用户级配置中的所选令牌`
+          : `已复制 ${label}，内容包含专用 PAT，请只粘贴到可信的 ${clientLabels[activeClient]} 会话`
         : `已复制 ${label}`,
     );
   };
@@ -415,6 +505,7 @@ export function CodexMcpSetupDialog({
         clientName,
       });
       setIssuedToken(created);
+      setSelectedTokenId(created.tokenId);
       setLegacyMode(false);
       await refreshTokens();
       void message.success('访问令牌已创建；明文仅在本次对话框打开期间保留');
@@ -423,6 +514,20 @@ export function CodexMcpSetupDialog({
     } finally {
       setCreating(false);
     }
+  };
+
+  const requestCreateToken = () => {
+    if (!reusableSelectedToken && !issuedToken) {
+      void createToken();
+      return;
+    }
+    antd.Modal.confirm({
+      title: '已有可复用的有效令牌',
+      content: '继续创建会增加一个新令牌。仅在首次配置、原配置丢失或主动轮换时使用。',
+      okText: '仍然创建',
+      cancelText: '取消',
+      onOk: createToken,
+    });
   };
 
   const revokeToken = async (tokenId: string) => {
@@ -435,6 +540,9 @@ export function CodexMcpSetupDialog({
       if (issuedToken?.tokenId === tokenId) {
         setIssuedToken(undefined);
       }
+      if (selectedTokenId === tokenId) {
+        setSelectedTokenId(undefined);
+      }
       await refreshTokens();
       void message.success('访问令牌已撤销，不影响当前浏览器登录');
     } catch (error) {
@@ -446,6 +554,7 @@ export function CodexMcpSetupDialog({
 
   const closeDialog = () => {
     setIssuedToken(undefined);
+    setSelectedTokenId(undefined);
     setLegacyMode(false);
     onClose();
   };
@@ -539,10 +648,20 @@ export function CodexMcpSetupDialog({
               LOCODE_AUTH_TOKEN（用户级，不绑定租户或应用）
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <antd.Tag color={rawAuthToken ? 'green' : 'red'}>
-                {rawAuthToken ? '已生成' : '待创建'}
+              <antd.Tag color={rawAuthToken || reusableSelectedToken ? 'green' : 'red'}>
+                {rawAuthToken
+                  ? '本次新建'
+                  : reusableSelectedToken
+                    ? '复用已有配置'
+                    : '待选择或创建'}
               </antd.Tag>
-              <span style={{ color: '#111827' }}>{maskCodexMcpToken(rawAuthToken)}</span>
+              <span style={{ color: '#111827' }}>
+                {rawAuthToken
+                  ? maskCodexMcpToken(rawAuthToken)
+                  : reusableSelectedToken
+                    ? `${reusableSelectedToken.tokenName || reusableSelectedToken.clientName}（tokenId=${reusableSelectedToken.tokenId}）`
+                    : '未选择有效令牌'}
+              </span>
             </div>
           </div>
           <div style={{ gridColumn: '1 / -1' }}>
@@ -609,6 +728,7 @@ export function CodexMcpSetupDialog({
           onChange={(key) => {
             setActiveClient(key as McpClientKey);
             setIssuedToken(undefined);
+            setSelectedTokenId(undefined);
             setLegacyMode(false);
           }}
           items={(Object.keys(clientLabels) as McpClientKey[]).map((key) => ({
@@ -619,11 +739,19 @@ export function CodexMcpSetupDialog({
 
         {apiAvailability === 'available' ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <antd.Button type="primary" loading={creating} onClick={() => void createToken()}>
-              为 {clientLabels[activeClient]} 创建 90 天访问令牌
+            <antd.Button
+              type={reusableSelectedToken || issuedToken ? 'default' : 'primary'}
+              loading={creating}
+              onClick={requestCreateToken}
+            >
+              {reusableSelectedToken || issuedToken
+                ? '创建新令牌（仅首次/轮换）'
+                : `为 ${clientLabels[activeClient]} 创建 90 天访问令牌`}
             </antd.Button>
             <span style={{ color: '#6b7280', fontSize: 12 }}>
-              每次创建都会产生新令牌；明文关闭对话框后即清除。
+              {reusableSelectedToken
+                ? '已自动选择最近使用的有效令牌，可直接复制下方提示词。'
+                : '首次配置或原配置丢失时才需创建；明文关闭对话框后即清除。'}
             </span>
           </div>
         ) : null}
@@ -648,7 +776,8 @@ export function CodexMcpSetupDialog({
           <AgentPromptBlock
             clientLabel={clientLabels[activeClient]}
             displayValue={redactToken(agentSetupPrompt, rawAuthToken)}
-            disabled={!canCopy}
+            disabled={!canCopyAgentPrompt}
+            credentialMode={credentialMode}
             onCopy={() =>
               void copyText(`${clientLabels[activeClient]} 自动配置提示词`, agentSetupPrompt, true)
             }
@@ -687,19 +816,28 @@ export function CodexMcpSetupDialog({
             }}
           >
             <div style={{ color: '#64748b', fontSize: 12, paddingTop: 12 }}>
-              自动配置失败、Agent 缺少终端权限或需要人工检查时再使用。配置文件片段不依赖客户端
-              CLI；标明 CLI 的命令仅在对应命令可用时运行。以下复制内容同样包含真实凭证。
+              {!rawAuthToken && reusableSelectedToken
+                ? '当前正在安全复用客户端已有配置；令牌列表只有标识信息，没有可用于手工片段的 PAT 明文。'
+                : '自动配置失败、Agent 缺少终端权限或需要人工检查时再使用。配置文件片段不依赖客户端 CLI；标明 CLI 的命令仅在对应命令可用时运行。以下复制内容同样包含真实凭证。'}
             </div>
-            {copyBlocks[activeClient].map((block) => (
-              <CopyBlock
-                key={block.title}
-                title={block.title}
-                value={block.value}
-                displayValue={redactToken(block.value, rawAuthToken)}
-                disabled={!canCopy}
-                onCopy={() => void copyText(block.copyLabel, block.value)}
+            {!rawAuthToken && reusableSelectedToken ? (
+              <antd.Alert
+                type="info"
+                showIcon
+                message="令牌列表不保存 PAT 明文，因此复用模式不生成可能写入空令牌的手工配置。请使用上方自动配置提示词；如本地客户端配置已丢失，请创建一次新令牌。"
               />
-            ))}
+            ) : (
+              copyBlocks[activeClient].map((block) => (
+                <CopyBlock
+                  key={block.title}
+                  title={block.title}
+                  value={block.value}
+                  displayValue={redactToken(block.value, rawAuthToken)}
+                  disabled={!canCopyManualConfiguration}
+                  onCopy={() => void copyText(block.copyLabel, block.value)}
+                />
+              ))
+            )}
           </div>
         </details>
 
@@ -711,24 +849,40 @@ export function CodexMcpSetupDialog({
             ) : (
               <div style={{ display: 'grid', gap: 8 }}>
                 {tokens.map((token) => {
-                  const active = token.status === 'ACTIVE' && !token.revokedAt;
+                  const active = isActiveToken(token);
+                  const reusable = isReusableToken(token, clientLabels[activeClient]);
+                  const selected = selectedTokenId === token.tokenId;
                   return (
                     <div
                       key={token.tokenId}
                       style={{
                         display: 'grid',
                         gridTemplateColumns:
-                          'minmax(160px, 1fr) minmax(150px, 1fr) minmax(150px, 1fr) auto',
+                          'auto minmax(190px, 1fr) minmax(150px, 1fr) minmax(150px, 1fr) auto',
                         gap: 12,
                         alignItems: 'center',
                         padding: 10,
-                        border: '1px solid #e5e7eb',
+                        border: `1px solid ${selected ? '#1677ff' : '#e5e7eb'}`,
                         borderRadius: 6,
+                        background: selected ? '#f0f7ff' : '#ffffff',
                       }}
                     >
+                      <input
+                        type="radio"
+                        name={`locode-mcp-token-${activeClient}`}
+                        aria-label={`使用 ${token.tokenName || token.clientName}`}
+                        checked={selected}
+                        disabled={!reusable}
+                        onChange={() => {
+                          setIssuedToken(undefined);
+                          setLegacyMode(false);
+                          setSelectedTokenId(token.tokenId);
+                        }}
+                      />
                       <div>
                         <div>{token.tokenName || token.clientName}</div>
                         <div style={{ color: '#6b7280', fontSize: 12 }}>{token.clientName}</div>
+                        <div style={{ color: '#94a3b8', fontSize: 11 }}>ID：{token.tokenId}</div>
                       </div>
                       <div style={{ fontSize: 12 }}>过期：{formatDate(token.expiresAt)}</div>
                       <div style={{ fontSize: 12 }}>最后使用：{formatDate(token.lastUsedAt)}</div>

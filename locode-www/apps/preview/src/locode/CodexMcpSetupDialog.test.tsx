@@ -9,6 +9,9 @@ const messageMock = vi.hoisted(() => ({
   warning: vi.fn(),
   error: vi.fn(),
 }));
+const confirmMock = vi.hoisted(() =>
+  vi.fn((options: { onOk?: () => void | Promise<void> }) => options.onOk?.()),
+);
 
 vi.mock('antd', () => {
   const Button = (props: any) =>
@@ -31,6 +34,7 @@ vi.mock('antd', () => {
       createElement('div', { key: 'footer' }, props.footer),
     ]);
   };
+  Modal.confirm = confirmMock;
   const Alert = (props: any) =>
     createElement('div', { role: 'alert' }, props.message ?? props.title ?? '');
   const Tag = (props: any) => createElement('span', null, props.children);
@@ -78,14 +82,14 @@ vi.mock('antd', () => {
 });
 
 const createdToken = {
-  tokenId: 'token-id',
+  tokenId: 'PAtTokenId123456789012',
   tokenName: 'Codex MCP',
   clientName: 'Codex',
   scopes: ['locode:mcp'],
   status: 'ACTIVE',
   createdAt: '2026-07-28T00:00:00Z',
-  expiresAt: '2026-10-26T00:00:00Z',
-  token: 'loc_pat_token-id.token-secret-1234',
+  expiresAt: '2099-10-26T00:00:00Z',
+  token: 'loc_pat_PAtTokenId123456789012.token-secret-123456789012345678901234',
 };
 
 function renderDialog(overrides: Partial<ComponentProps<typeof CodexMcpSetupDialog>> = {}) {
@@ -153,8 +157,8 @@ describe('CodexMcpSetupDialog', () => {
     const preview = screen.getByLabelText('Codex 自动配置提示词') as HTMLTextAreaElement;
     expect(preview.value).toContain('loc_***1234');
     expect(preview.value).not.toContain(createdToken.token);
-    expect(preview.value).toContain('@locode2/skills@1.0.1');
-    expect(preview.value).toContain('@locode2/mcp@1.3.2');
+    expect(preview.value).toContain('@locode2/skills@1.0.2');
+    expect(preview.value).toContain('@locode2/mcp@1.3.3');
     expect(preview.value).toContain('"clientCliRequired": false');
     expect(preview.value).toContain('CLI 缺失只记录并启用配置文件回退');
 
@@ -175,17 +179,109 @@ describe('CodexMcpSetupDialog', () => {
     expect(copiedText).toContain(`"LOCODE_AUTH_TOKEN": "${createdToken.token}"`);
     expect(copiedText).toContain('"LOCODE_AUTH_MODE": "bearer"');
     expect(copiedText).toContain('"LOCODE_MCP_STATUS_SCOPE": "scope-user-app"');
-    expect(copiedText).toContain('"schemaVersion": 3');
+    expect(copiedText).toContain('"schemaVersion": 4');
+    expect(copiedText).toContain('"mode": "inline-created-token"');
     expect(copiedText).toContain('"subject": "user"');
     expect(copiedText).toContain('"tenantBound": false');
     expect(copiedText).toContain('"applicationId": "Ppyd01tq"');
     expect(copiedText).toContain('"topUnit": "Trrpl7gb"');
-    expect(copiedText).toContain('@locode2/mcp@1.3.2');
+    expect(copiedText).toContain('@locode2/mcp@1.3.3');
     expect(copiedText).not.toContain('LOCODE_APPLICATION_ID');
     expect(copiedText).not.toContain('locode-www');
     expect(messageMock.success).toHaveBeenCalledWith(
       expect.stringContaining('只粘贴到可信的 Codex 会话'),
     );
+  });
+
+  it('auto-selects the most recently used token and copies a secret-free reuse prompt', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    const olderToken = {
+      ...createdToken,
+      tokenId: 'OlderTokenId12345678901',
+      tokenName: '较早令牌',
+      createdAt: '2026-07-01T00:00:00Z',
+      lastUsedAt: '2026-08-01T00:00:00Z',
+    };
+    const recentToken = {
+      ...createdToken,
+      tokenId: 'RecentTokenId1234567890',
+      tokenName: '最近使用令牌',
+      createdAt: '2026-06-01T00:00:00Z',
+      lastUsedAt: '2026-08-09T00:00:00Z',
+    };
+    renderDialog({ onListMcpTokens: vi.fn().mockResolvedValue([olderToken, recentToken]) });
+
+    const recentRadio = await screen.findByRole('radio', { name: '使用 最近使用令牌' });
+    await waitFor(() => expect(recentRadio).toBeChecked());
+    expect(screen.getByRole('button', { name: '复制给 Codex 自动配置' })).toBeEnabled();
+    expect(screen.getByText(/已自动选择最近使用的有效令牌/)).toBeInTheDocument();
+
+    const preview = screen.getByLabelText('Codex 自动配置提示词') as HTMLTextAreaElement;
+    expect(preview.value).toContain('"mode": "existing-client-config"');
+    expect(preview.value).toContain('"tokenId": "RecentTokenId1234567890"');
+    expect(preview.value).not.toContain('"LOCODE_AUTH_TOKEN":');
+    expect(preview.value).not.toContain(createdToken.token);
+
+    await userEvent.click(screen.getByRole('radio', { name: '使用 较早令牌' }));
+    await waitFor(() => expect(preview.value).toContain('"tokenId": "OlderTokenId12345678901"'));
+    await userEvent.click(screen.getByRole('button', { name: '复制给 Codex 自动配置' }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0]?.[0]).toContain('"mode": "existing-client-config"');
+    expect(writeText.mock.calls[0]?.[0]).not.toContain('"LOCODE_AUTH_TOKEN":');
+    expect(messageMock.success).toHaveBeenCalledWith(expect.stringContaining('内容不含 PAT'));
+
+    await userEvent.click(screen.getByText('高级手动配置与故障排查'));
+    expect(screen.getByText(/复用模式不生成可能写入空令牌的手工配置/)).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('~/.codex/config.toml 片段（只复制配置，不安装 Skills）'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('requires confirmation before rotating when an active token already exists', async () => {
+    const createToken = vi.fn().mockResolvedValue(createdToken);
+    renderDialog({
+      onCreateMcpToken: createToken,
+      onListMcpTokens: vi.fn().mockResolvedValue([createdToken]),
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: '使用 Codex MCP' })).toBeChecked(),
+    );
+    await userEvent.click(screen.getByRole('button', { name: '创建新令牌（仅首次/轮换）' }));
+
+    expect(confirmMock).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '已有可复用的有效令牌', okText: '仍然创建' }),
+    );
+    await waitFor(() => expect(createToken).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not allow selecting expired or other-client tokens', async () => {
+    renderDialog({
+      onListMcpTokens: vi.fn().mockResolvedValue([
+        {
+          ...createdToken,
+          tokenId: 'ExpiredTokenId123456789',
+          tokenName: '已过期令牌',
+          status: 'EXPIRED',
+          expiresAt: '2026-01-01T00:00:00Z',
+        },
+        {
+          ...createdToken,
+          tokenId: 'ClaudeTokenId12345678901',
+          tokenName: 'Claude 令牌',
+          clientName: 'Claude Code',
+        },
+      ]),
+    });
+
+    expect(await screen.findByRole('radio', { name: '使用 已过期令牌' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: '使用 Claude 令牌' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '复制给 Codex 自动配置' })).toBeDisabled();
   });
 
   it('switches client tabs, creates a client-specific token, and copies its configuration', async () => {
@@ -290,15 +386,28 @@ describe('CodexMcpSetupDialog', () => {
 
   it('revokes a PAT without changing the browser session credential', async () => {
     const revoke = vi.fn().mockResolvedValue(undefined);
+    const replacementToken = {
+      ...createdToken,
+      tokenId: 'ReplacementId12345678901',
+      tokenName: '备用令牌',
+      lastUsedAt: '2026-07-01T00:00:00Z',
+    };
+    const listTokens = vi
+      .fn()
+      .mockResolvedValueOnce([createdToken, replacementToken])
+      .mockResolvedValue([replacementToken]);
     renderDialog({
-      onListMcpTokens: vi.fn().mockResolvedValue([createdToken]),
+      onListMcpTokens: listTokens,
       onRevokeMcpToken: revoke,
     });
 
-    await userEvent.click(await screen.findByRole('button', { name: '撤销' }));
+    await userEvent.click(await screen.findByRole('radio', { name: '使用 Codex MCP' }));
+    expect(screen.getByRole('radio', { name: '使用 Codex MCP' })).toBeChecked();
+    await userEvent.click((await screen.findAllByRole('button', { name: '撤销' }))[0]!);
 
-    expect(revoke).toHaveBeenCalledWith('token-id');
+    expect(revoke).toHaveBeenCalledWith(createdToken.tokenId);
     expect(messageMock.success).toHaveBeenCalledWith('访问令牌已撤销，不影响当前浏览器登录');
+    await waitFor(() => expect(screen.getByRole('radio', { name: '使用 备用令牌' })).toBeChecked());
   });
 
   it('clears the one-time PAT when the dialog closes', async () => {

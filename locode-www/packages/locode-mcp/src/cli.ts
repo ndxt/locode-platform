@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { inspectInstallation, installSkills, loadManifest, removeSkills } from '@locode2/skills';
 import { startStdioServer } from '../../../vendor/claude-lib/packages/locode-mcp/src/server.js';
@@ -8,7 +8,15 @@ import {
   resolveLocodeAuthFromEnv,
 } from '../../../vendor/claude-lib/packages/locode-mcp/src/client.js';
 
-const PACKAGE_VERSION = '1.3.2';
+const packageMetadata = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf8')) as {
+  version: string;
+  dependencies: Record<string, string>;
+};
+const PACKAGE_VERSION = packageMetadata.version;
+const SKILLS_PACKAGE_VERSION = packageMetadata.dependencies['@locode2/skills']?.replace(
+  /^workspace:/,
+  '',
+);
 
 type SkillClient = 'codex' | 'opencode' | 'claude-code' | 'all';
 
@@ -228,7 +236,7 @@ function isSkillsBundleReady(): boolean {
   try {
     const manifest = loadManifest();
     return (
-      manifest.bundleVersion === '1.0.1' &&
+      manifest.bundleVersion === SKILLS_PACKAGE_VERSION &&
       manifest.skills.length === 9 &&
       existsSync(resolve(__dirname, '..'))
     );
