@@ -273,6 +273,16 @@ function isActiveToken(token: LocodeMcpAccessTokenView): boolean {
   return token.status === 'ACTIVE' && !token.revokedAt && dateValue(token.expiresAt) > Date.now();
 }
 
+function isRevokedToken(token: LocodeMcpAccessTokenView): boolean {
+  return token.status.toUpperCase() === 'REVOKED' || Boolean(token.revokedAt);
+}
+
+function getUnavailableTokenLabel(token: LocodeMcpAccessTokenView): string {
+  return token.status.toUpperCase() === 'EXPIRED' || dateValue(token.expiresAt) <= Date.now()
+    ? '已过期'
+    : '不可用';
+}
+
 function isReusableToken(token: LocodeMcpAccessTokenView, clientName: string): boolean {
   return isActiveToken(token) && token.clientName === clientName;
 }
@@ -320,7 +330,7 @@ export function CodexMcpSetupDialog({
     setApiAvailability('loading');
     try {
       const nextTokens = await onListMcpTokens();
-      setTokens(nextTokens);
+      setTokens(nextTokens.filter((token) => !isRevokedToken(token)));
       setApiAvailability('available');
     } catch (error) {
       const status = getErrorStatus(error);
@@ -537,6 +547,7 @@ export function CodexMcpSetupDialog({
     setRevokingTokenId(tokenId);
     try {
       await onRevokeMcpToken(tokenId);
+      setTokens((current) => current.filter((token) => token.tokenId !== tokenId));
       if (issuedToken?.tokenId === tokenId) {
         setIssuedToken(undefined);
       }
@@ -893,7 +904,7 @@ export function CodexMcpSetupDialog({
                         loading={revokingTokenId === token.tokenId}
                         onClick={() => void revokeToken(token.tokenId)}
                       >
-                        {active ? '撤销' : '已撤销'}
+                        {active ? '撤销' : getUnavailableTokenLabel(token)}
                       </antd.Button>
                     </div>
                   );

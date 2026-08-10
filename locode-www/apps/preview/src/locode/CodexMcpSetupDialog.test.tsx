@@ -280,8 +280,28 @@ describe('CodexMcpSetupDialog', () => {
     });
 
     expect(await screen.findByRole('radio', { name: '使用 已过期令牌' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '已过期' })).toBeDisabled();
     expect(screen.getByRole('radio', { name: '使用 Claude 令牌' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '复制给 Codex 自动配置' })).toBeDisabled();
+  });
+
+  it('does not render tokens that were already revoked', async () => {
+    const revokedToken = {
+      ...createdToken,
+      tokenId: 'RevokedTokenId123456789',
+      tokenName: '已撤销令牌',
+      status: 'REVOKED',
+      revokedAt: '2026-08-10T00:00:00Z',
+    };
+    renderDialog({
+      onListMcpTokens: vi.fn().mockResolvedValue([revokedToken, createdToken]),
+    });
+
+    const activeRadio = await screen.findByRole('radio', { name: '使用 Codex MCP' });
+    await waitFor(() => expect(activeRadio).toBeChecked());
+    expect(screen.queryByText('已撤销令牌')).not.toBeInTheDocument();
+    expect(screen.queryByText(`ID：${revokedToken.tokenId}`)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '已撤销' })).not.toBeInTheDocument();
   });
 
   it('switches client tabs, creates a client-specific token, and copies its configuration', async () => {
@@ -395,7 +415,14 @@ describe('CodexMcpSetupDialog', () => {
     const listTokens = vi
       .fn()
       .mockResolvedValueOnce([createdToken, replacementToken])
-      .mockResolvedValue([replacementToken]);
+      .mockResolvedValue([
+        {
+          ...createdToken,
+          status: 'REVOKED',
+          revokedAt: '2026-08-10T00:00:00Z',
+        },
+        replacementToken,
+      ]);
     renderDialog({
       onListMcpTokens: listTokens,
       onRevokeMcpToken: revoke,
@@ -407,6 +434,7 @@ describe('CodexMcpSetupDialog', () => {
 
     expect(revoke).toHaveBeenCalledWith(createdToken.tokenId);
     expect(messageMock.success).toHaveBeenCalledWith('访问令牌已撤销，不影响当前浏览器登录');
+    expect(screen.queryByText(`ID：${createdToken.tokenId}`)).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('radio', { name: '使用 备用令牌' })).toBeChecked());
   });
 
