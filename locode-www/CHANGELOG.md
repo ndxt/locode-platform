@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## cloud-v0.1.14 - 2026-08-10
+
+- Version: 0.1.14
+- Previous tag: cloud-v0.1.13
+- Source commit: 30e48713d0b6b61a0501a451d63509ff180699d6
+
+### Changes
+
+- 30e48713d feat(mcp): 支持安全复用令牌并同步发布版本
+- aa6d359f9 fix(cloud): 根治 Skills 漂移与重复构建
+
 ## cloud-v0.1.13 - 2026-08-10
 
 - Version: 0.1.13
