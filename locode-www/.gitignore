@@ -35,3 +35,5 @@ packages/schema/contracts/**/*.js
 
 # Local attendance audit evidence and generated reports
 artifacts/attendance-audit/
+artifacts/ai-productivity-summary/
+tmp_fix_person_day_scope.py
