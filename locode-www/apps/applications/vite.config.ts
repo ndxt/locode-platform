@@ -109,6 +109,10 @@ export default defineConfig(({ command, mode }) => {
           find: '@shenbi/schema',
           replacement: path.resolve(__dirname, '../../packages/schema/types/index.ts'),
         },
+        {
+          find: '@shenbi/editor-plugin-api',
+          replacement: path.resolve(__dirname, '../../packages/editor-plugins/api/src/index.ts'),
+        },
         // editor-ui ↔ logic-flow/page-canvas 存在循环依赖：插件侧无法在
         // package.json 中声明对 editor-ui 的依赖，需 alias 兜底。
         {

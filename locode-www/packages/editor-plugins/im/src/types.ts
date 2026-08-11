@@ -197,6 +197,7 @@ export interface ImFilePayload {
 export type GroupKindCode = 'W' | 'U' | 'G';
 
 export type DirectoryView =
+  | 'recent-chats'
   | 'members'
   | 'work-groups'
   | 'organization-groups'
