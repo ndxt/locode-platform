@@ -12,6 +12,17 @@ import type { CompactSessionOptions } from '../../runtime/types.js'
 import type { RuntimeTool } from '../../tools/types.js'
 import { buildSystemPrompt } from './systemPrompt.js'
 import {
+  MODEL_STREAM_INCOMPLETE_CODE,
+  MODEL_PROVIDER_INCOMPLETE_CODE,
+  isStructuredModelError,
+  type ModelStreamDiagnostics,
+} from '../../adapters/modelErrors.js'
+import {
+  emitAgentTrace,
+  toAgentTraceError,
+  type AgentTraceContext,
+} from '../../protocol/trace.js'
+import {
   assertNeverModelEvent,
   createMessageId,
 } from './queryHelpers.js'
@@ -50,6 +61,7 @@ export type TurnResult = {
   webSearches?: TurnWebSearch[]
   stopReason?: string | null
   usage?: unknown
+  diagnostics?: ModelStreamDiagnostics
 }
 
 export type RunModelTurnOptions = {
@@ -64,6 +76,7 @@ export async function* runModelTurn(input: {
   parentToolUseId?: string
   agentPrompt?: string
   options?: RunModelTurnOptions
+  trace?: AgentTraceContext
   compactMessages(options: CompactSessionOptions): Promise<AgentStreamEvent>
   persistTranscript(): Promise<void>
 }): AsyncGenerator<AgentStreamEvent, TurnResult> {
@@ -97,6 +110,7 @@ export async function* runModelTurn(input: {
   let reasoning = ''
   let stopReason: string | null | undefined
   let usage: unknown
+  let diagnostics: ModelStreamDiagnostics | undefined
   const modelTools = tools.map(tool => ({
     name: tool.name,
     description: tool.description,
@@ -115,11 +129,35 @@ export async function* runModelTurn(input: {
     },
   })
   if (shouldAutoCompact(contextUsage)) {
-    yield await input.compactMessages({
+    if (input.trace) {
+      emitAgentTrace(container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'info',
+        category: 'compaction',
+        name: 'context.compaction.started',
+        context: input.trace,
+        data: { reason: 'auto', messageCount: messages.length },
+      })
+    }
+    const compactEvent = await input.compactMessages({
       reason: 'auto',
       ...container.context?.compact,
     })
+    yield compactEvent
     await input.persistTranscript()
+    if (input.trace) {
+      emitAgentTrace(container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'info',
+        category: 'compaction',
+        name: 'context.compaction.completed',
+        context: input.trace,
+        data: {
+          reason: 'auto',
+          metadata: compactEvent.type === 'compact_boundary' ? compactEvent.metadata : undefined,
+        },
+      })
+    }
     contextUsage = await analyzeContextUsage({
       adapter: container.adapters.model,
       context: container.context,
@@ -135,6 +173,21 @@ export async function* runModelTurn(input: {
     })
   }
   yield contextUsage
+  if (input.trace) {
+    emitAgentTrace(container.adapters.trace, {
+      source: 'core.runtime',
+      level: contextUsage.status === 'blocked' ? 'error' : contextUsage.status === 'warning' ? 'warn' : 'debug',
+      category: 'context',
+      name: 'context.analyzed',
+      context: input.trace,
+      data: {
+        status: contextUsage.status,
+        inputTokensEstimate: contextUsage.inputTokensEstimate,
+        maxInputTokens: contextUsage.maxInputTokens,
+        compacted: contextUsage.compacted,
+      },
+    })
+  }
   if (shouldBlockContext(contextUsage)) {
     throw new Error(
       `Context budget exceeded: estimated ${contextUsage.inputTokensEstimate} input tokens, blockAt=${contextUsage.blockAt}.`,
@@ -153,6 +206,7 @@ export async function* runModelTurn(input: {
         thinking: container.thinking,
         signal: container.abortController.signal,
         metadata: container.metadata,
+        trace: input.trace,
       })) {
         if (event.type === 'message_start') {
           messageId = event.messageId
@@ -287,6 +341,7 @@ export async function* runModelTurn(input: {
           stopReason = event.stopReason
           usage = event.usage
           if (event.reasoning !== undefined) reasoning = event.reasoning
+          diagnostics = event.diagnostics
           continue
         }
         if (event.type === 'error') {
@@ -311,7 +366,88 @@ export async function* runModelTurn(input: {
         reasoning.length === 0 &&
         toolAccumulators.size === 0 &&
         webSearchAccumulators.size === 0
-      if (!canRetry) throw error
+      if (!canRetry) {
+        if (text.length > 0 || reasoning.length > 0) {
+          const structured = isStructuredModelError(error) ? error : undefined
+          const aborted =
+            structured?.diagnostics?.transportEnd === 'client_abort' ||
+            structured?.diagnostics?.protocolOutcome === 'aborted' ||
+            (error instanceof Error && error.name === 'AbortError')
+          const incomplete =
+            !aborted &&
+            Boolean(
+              structured &&
+                (structured.code === MODEL_STREAM_INCOMPLETE_CODE ||
+                  structured.code === MODEL_PROVIDER_INCOMPLETE_CODE ||
+                  structured.diagnostics?.protocolOutcome === 'missing_terminal' ||
+                  structured.diagnostics?.protocolOutcome === 'provider_incomplete'),
+            )
+          const partialStatus = aborted ? 'aborted' : incomplete ? 'incomplete' : 'error'
+          const partialMessage: RuntimeMessage = {
+            id: messageId,
+            role: 'assistant',
+            content: text,
+            toolCalls: [],
+            metadata: {
+              incomplete,
+              partialResponseStatus: partialStatus,
+              ...(aborted ? { aborted: true } : {}),
+              stopReason: partialStatus,
+              errorCode:
+                structured?.code ?? (aborted ? 'MODEL_STREAM_ABORTED' : 'MODEL_STREAM_ERROR'),
+              traceId: input.trace?.traceId,
+              runId: input.trace?.runId,
+              turnId: input.trace?.turnId,
+              modelRequestId: input.trace?.modelRequestId ?? structured?.diagnostics?.requestId,
+              ...(structured?.diagnostics
+                ? { modelStreamDiagnostics: structured.diagnostics }
+                : {}),
+              ...(reasoning ? { reasoningContent: reasoning } : {}),
+              ...(toolAccumulators.size > 0
+                ? incomplete
+                  ? { droppedToolCallsDueToIncompleteStream: toolAccumulators.size }
+                  : { droppedToolCallsDueToFailedStream: toolAccumulators.size }
+                : {}),
+            },
+          }
+          messages.push(partialMessage)
+          if (error && typeof error === 'object') {
+            const errorWithDetails = error as Error & { details?: Record<string, unknown> }
+            errorWithDetails.details = {
+              ...(errorWithDetails.details ?? {}),
+              partialAssistant: {
+                messageId,
+                text,
+                status: partialStatus,
+                modelRequestId:
+                  input.trace?.modelRequestId ?? structured?.diagnostics?.requestId,
+                spanId: input.trace?.spanId,
+                parentSpanId: input.trace?.parentSpanId,
+              },
+            }
+          }
+          await input.persistTranscript()
+          if (input.trace) {
+            emitAgentTrace(container.adapters.trace, {
+              source: 'core.runtime',
+              level: aborted ? 'warn' : 'error',
+              category: 'checkpoint',
+              name: `session.checkpoint.${partialStatus}_assistant`,
+              context: input.trace,
+              data: {
+                messageId,
+                textLength: text.length,
+                reasoningLength: reasoning.length,
+                status: partialStatus,
+                droppedToolCalls: toolAccumulators.size,
+                modelStreamDiagnostics: structured?.diagnostics,
+              },
+              error: toAgentTraceError(error),
+            })
+          }
+        }
+        throw error
+      }
       promptTooLongRetried = true
       const compactEvent = await input.compactMessages({
         reason: 'auto',
@@ -349,6 +485,7 @@ export async function* runModelTurn(input: {
     reasoning,
     stopReason,
     usage,
+    diagnostics,
     toolCalls: parseToolCalls(toolAccumulators),
     webSearches: webSearchResults(webSearchAccumulators),
   }

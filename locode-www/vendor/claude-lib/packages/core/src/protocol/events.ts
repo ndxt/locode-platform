@@ -2,6 +2,7 @@ import type { AgentDefinitionView, PermissionMode } from './agents.js';
 import type { PermissionDecision, PermissionSuggestion } from './permissions.js';
 import type { RuntimeToolCall, StructuredPatchHunk } from './tools.js';
 import type { SkillDefinitionView } from './skills.js';
+import type { AgentTraceContext } from './trace.js';
 
 export interface RuntimeAttachment {
   type: 'image' | 'file' | 'document';
@@ -22,6 +23,7 @@ export type UserInput =
       text: string;
       attachments?: RuntimeAttachment[];
       metadata?: Record<string, unknown>;
+      trace?: AgentTraceContext;
     };
 
 export type RuntimeMessageRole = 'system' | 'user' | 'assistant' | 'tool';
@@ -297,6 +299,9 @@ export interface RuntimeErrorEvent {
   code?: string;
   error?: unknown;
   agentId?: string;
+  traceId?: string;
+  runId?: string;
+  modelRequestId?: string;
 }
 
 export interface FinalResultEvent {
@@ -309,4 +314,7 @@ export interface FinalResultEvent {
   costUsd?: number;
   durationMs?: number;
   errors?: string[];
+  traceId?: string;
+  runId?: string;
+  modelRequestId?: string;
 }

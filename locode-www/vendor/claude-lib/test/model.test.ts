@@ -2,6 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { createAnthropicCompatibleModelAdapter } from '../packages/core/src/adapters/anthropicModel.js'
 import { createModelAdapter } from '../packages/core/src/adapters/modelFactory.js'
 import { createOpenAICompatibleModelAdapter } from '../packages/core/src/adapters/model.js'
+import {
+  MODEL_PROVIDER_FAILED_CODE,
+  MODEL_PROVIDER_INCOMPLETE_CODE,
+  MODEL_MALFORMED_TOOL_CALL_CODE,
+  MODEL_STREAM_INCOMPLETE_CODE,
+  MODEL_STREAM_PARSE_ERROR_CODE,
+} from '../packages/core/src/adapters/modelErrors.js'
+import type { AgentTraceEvent } from '../packages/core/src/protocol/trace.js'
 
 describe('OpenAI-compatible model adapter', () => {
   it('maps text, reasoning, and chunked tool_calls deltas', async () => {
@@ -613,7 +621,7 @@ describe('OpenAI-compatible model adapter', () => {
       events.push(event)
     }
 
-    expect(events.filter(event => event.type === 'message_stop')).toHaveLength(2)
+    expect(events.filter(event => event.type === 'message_stop')).toHaveLength(1)
     expect(events.at(-1)).toMatchObject({ type: 'message_stop', stopReason: 'stop', usage })
 
     vi.unstubAllGlobals()
@@ -634,23 +642,38 @@ describe('OpenAI-compatible model adapter', () => {
       .mockResolvedValueOnce(new Response(body, { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
 
+    const traces: AgentTraceEvent[] = []
     const adapter = createOpenAICompatibleModelAdapter({
       baseURL: 'https://example.test/v1',
       model: 'model-a',
       maxRetries: 1,
       retryBaseDelayMs: 0,
+      trace: { emit: event => traces.push(event) },
     })
     const events = []
     for await (const event of adapter.stream({
       system: 'system',
       messages: [],
       tools: [],
+      trace: {
+        traceId: 'trace-retry',
+        runId: 'run-retry',
+        rootRunId: 'run-retry',
+        modelRequestId: 'model-retry',
+        spanId: 'span-model-retry',
+        parentSpanId: 'span-turn-retry',
+      },
     })) {
       events.push(event)
     }
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(events.some(event => event.type === 'text_delta' && event.text === 'ok')).toBe(true)
+    const attempts = traces.filter(event => event.name === 'model.upstream.attempt.started')
+    expect(attempts).toHaveLength(2)
+    expect(new Set(attempts.map(event => event.context.spanId)).size).toBe(2)
+    expect(attempts.every(event => event.context.parentSpanId === 'span-model-retry')).toBe(true)
+    expect(attempts.every(event => event.context.spanId !== event.context.parentSpanId)).toBe(true)
 
     vi.unstubAllGlobals()
   })
@@ -1141,6 +1164,120 @@ describe('OpenAI-compatible model adapter', () => {
 
     vi.unstubAllGlobals()
   })
+
+  it('reports [DONE] without finish_reason as an incomplete stream', async () => {
+    const body = modelStream([
+      'data: {"choices":[{"delta":{"content":"partial"}}]}\n\n',
+      'data: [DONE]\n\n',
+    ])
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 200 })))
+    const adapter = createOpenAICompatibleModelAdapter({
+      baseURL: 'http://localhost:11434/v1',
+      model: 'small-local-model',
+    })
+    const events = []
+    for await (const event of adapter.stream({ system: 'system', messages: [], tools: [] })) {
+      events.push(event)
+    }
+
+    expect(events.some(event => event.type === 'text_delta' && event.text === 'partial')).toBe(true)
+    expect(events.filter(event => event.type === 'message_stop')).toHaveLength(0)
+    expect(events.at(-1)).toMatchObject({
+      type: 'error',
+      error: { code: MODEL_STREAM_INCOMPLETE_CODE },
+      diagnostics: { transportEnd: 'done', protocolOutcome: 'missing_terminal' },
+    })
+    vi.unstubAllGlobals()
+  })
+
+  it('emits only one terminal event when a provider repeats finish_reason', async () => {
+    const body = modelStream([
+      'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n',
+      'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"total_tokens":3}}\n\n',
+      'data: [DONE]\n\n',
+    ])
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 200 })))
+    const adapter = createOpenAICompatibleModelAdapter({
+      baseURL: 'https://example.test/v1',
+      model: 'model-a',
+    })
+    const events = []
+    for await (const event of adapter.stream({ system: 'system', messages: [], tools: [] })) {
+      events.push(event)
+    }
+    expect(events.filter(event => event.type === 'message_stop')).toHaveLength(1)
+    expect(events.filter(event => event.type === 'error')).toHaveLength(0)
+    vi.unstubAllGlobals()
+  })
+
+  it('reports malformed model JSON as a stable parse error', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+      modelStream(['data: {not-json}\n\n']),
+      { status: 200 },
+    )))
+    const adapter = createOpenAICompatibleModelAdapter({
+      baseURL: 'https://example.test/v1',
+      model: 'model-a',
+    })
+    const events = []
+    for await (const event of adapter.stream({ system: 'system', messages: [], tools: [] })) {
+      events.push(event)
+    }
+    expect(events.at(-1)).toMatchObject({
+      type: 'error',
+      error: { code: MODEL_STREAM_PARSE_ERROR_CODE },
+    })
+    vi.unstubAllGlobals()
+  })
+
+  it('does not accept a terminal response with truncated tool JSON', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(modelStream([
+      'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"Read","arguments":"{\\"file_path\\":\\"a.txt\\""}}]},"finish_reason":"tool_calls"}]}\n\n',
+      'data: [DONE]\n\n',
+    ]), { status: 200 })))
+    const adapter = createOpenAICompatibleModelAdapter({
+      baseURL: 'https://example.test/v1',
+      model: 'model-a',
+    })
+    const events = []
+    for await (const event of adapter.stream({ system: 'system', messages: [], tools: [] })) {
+      events.push(event)
+    }
+    expect(events.filter(event => event.type === 'message_stop')).toHaveLength(0)
+    expect(events.at(-1)).toMatchObject({
+      type: 'error',
+      error: { code: MODEL_MALFORMED_TOOL_CALL_CODE },
+      diagnostics: { protocolOutcome: 'malformed_tool_json' },
+    })
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['response.incomplete', MODEL_PROVIDER_INCOMPLETE_CODE, 'provider_incomplete'],
+    ['response.failed', MODEL_PROVIDER_FAILED_CODE, 'provider_failed'],
+  ] as const)('classifies %s as an error terminal', async (type, code, protocolOutcome) => {
+    const body = modelStream([
+      `data: ${JSON.stringify({ type, response: { id: 'resp_1', status: type.slice('response.'.length) } })}\n\n`,
+    ])
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 200 })))
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'qwen',
+      baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      model: 'qwen3.6-plus',
+      webSearch: { enabled: true, mode: 'responses_web_search' },
+    })
+    const events = []
+    for await (const event of adapter.stream({ system: 'system', messages: [], tools: [] })) {
+      events.push(event)
+    }
+    expect(events.filter(event => event.type === 'message_stop')).toHaveLength(0)
+    expect(events.at(-1)).toMatchObject({
+      type: 'error',
+      error: { code },
+      diagnostics: { transportEnd: 'terminal', protocolOutcome },
+    })
+    vi.unstubAllGlobals()
+  })
 })
 
 describe('Anthropic-compatible model adapter', () => {
@@ -1394,4 +1531,39 @@ describe('Anthropic-compatible model adapter', () => {
 
     vi.unstubAllGlobals()
   })
+
+  it('reports EOF without message_stop and preserves partial text events', async () => {
+    const body = modelStream([
+      'data: {"type":"message_start","message":{"id":"msg_partial"}}\n\n',
+      'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"partial"}}\n\n',
+    ])
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 200 })))
+    const adapter = createAnthropicCompatibleModelAdapter({
+      baseURL: 'https://api.anthropic.com',
+      model: 'claude-sonnet-4-20250514',
+    })
+    const events = []
+    for await (const event of adapter.stream({ system: 'system', messages: [], tools: [] })) {
+      events.push(event)
+    }
+
+    expect(events.some(event => event.type === 'text_delta' && event.text === 'partial')).toBe(true)
+    expect(events.filter(event => event.type === 'message_stop')).toHaveLength(0)
+    expect(events.at(-1)).toMatchObject({
+      type: 'error',
+      error: { code: MODEL_STREAM_INCOMPLETE_CODE },
+      diagnostics: { transportEnd: 'eof', protocolOutcome: 'missing_terminal' },
+    })
+    vi.unstubAllGlobals()
+  })
 })
+
+function modelStream(chunks: string[]): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      const encoder = new TextEncoder()
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk))
+      controller.close()
+    },
+  })
+}

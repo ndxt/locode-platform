@@ -1,8 +1,11 @@
+import type { AgentTraceSinkLike } from '../protocol/trace.js'
+
 export interface ModelDebugOptions {
   debug?: boolean
   debugRaw?: boolean
   debugSink?: (label: string, payload: Record<string, unknown>) => void
   debugSinkRaw?: boolean
+  trace?: AgentTraceSinkLike
 }
 
 export function debug(

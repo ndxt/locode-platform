@@ -26,6 +26,7 @@
     "type-check": "pnpm skills:check && pnpm check:react-singleton && pnpm -r run type-check && pnpm lint:plugin-context-boundaries",
     "web:dev": "pnpm --filter @local/claude-code-agent-web-api --filter @shenbi/locode-shell --parallel dev",
     "preview:web": "node scripts/preview-web.mjs",
+    "agent:logs": "pnpm --dir vendor/claude-lib --filter @local/claude-code-agent-cwd exec tsx src/show-log.ts --dir ../../../../.agent-runtime/traces --recursive",
     "publish:cloud": "node scripts/publish-cloud.mjs",
     "publish:cloud:docker": "node scripts/publish-cloud-docker.mjs",
     "publish:cloud:docker:push": "node scripts/publish-cloud-docker.mjs --push-harbor",

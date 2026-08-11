@@ -3,10 +3,21 @@ import path from 'node:path'
 import process from 'node:process'
 
 type LogRecord = {
+  schemaVersion?: number
   ts?: string
+  timestamp?: string
   type?: string
+  name?: string
+  source?: string
+  sourceSequence?: number
+  level?: string
+  category?: string
+  context?: Record<string, unknown>
   turnId?: string
+  // The viewer supports historical JSONL records whose payloads predate a shared schema.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   data?: any
+  error?: Record<string, unknown>
 }
 
 type Args = {
@@ -17,6 +28,8 @@ type Args = {
   latest: boolean
   raw: boolean
   text: boolean
+  recursive: boolean
+  trace?: string
   types?: Set<string>
 }
 
@@ -31,7 +44,7 @@ async function main(): Promise<void> {
 
   const file = args.file
     ? path.resolve(args.file)
-    : await findLogFile(path.resolve(args.dir), args.latest)
+    : await findLogFile(path.resolve(args.dir), args.latest, args.recursive, args.trace)
 
   if (!file) {
     console.log(`No JSONL logs found in ${path.resolve(args.dir)}.`)
@@ -51,6 +64,13 @@ async function main(): Promise<void> {
   const summary = summarize(records)
   console.log(`log: ${file}`)
   console.log(`lines: ${lines.length}`)
+  const traceRecords = records.filter(record => record.schemaVersion === 1 && record.context?.traceId)
+  if (traceRecords.length > 0) {
+    const errors = traceRecords.filter(record => record.level === 'error').length
+    const traceIds = new Set(traceRecords.map(record => String(record.context?.traceId)))
+    const runs = new Set(traceRecords.map(record => String(record.context?.runId ?? '')).filter(Boolean))
+    console.log(`traceEvents=${traceRecords.length} traces=${traceIds.size} runs=${runs.size} errors=${errors}`)
+  }
   console.log(
     [
       `turns=${summary.turns}`,
@@ -65,8 +85,9 @@ async function main(): Promise<void> {
       `thinkingChars=${summary.thinkingChars}`,
     ].join(' '),
   )
-  if (!summary.runEnded) console.log('status: log has no run_end record; the run may still be active or was interrupted.')
-  if (!summary.lastResult) console.log('status: no final result event found.')
+  if (traceRecords.length === 0 && !summary.runEnded)
+    console.log('status: log has no run_end record; the run may still be active or was interrupted.')
+  if (traceRecords.length === 0 && !summary.lastResult) console.log('status: no final result event found.')
   if (summary.finishReasons.size > 0) {
     console.log(`finishReasons: ${formatMap(summary.finishReasons)}`)
   }
@@ -80,9 +101,7 @@ async function main(): Promise<void> {
   }
   console.log('')
 
-  const displayLines = records
-    .map(record => formatRecord(record, args))
-    .filter((line): line is string => Boolean(line))
+  const displayLines = records.map(record => formatRecord(record, args)).filter((line): line is string => Boolean(line))
   const selected = args.all ? displayLines : displayLines.slice(-args.tail)
   for (const line of selected) console.log(line)
 
@@ -102,9 +121,11 @@ function parseArgs(argv: string[]): Args {
     latest: false,
     raw: false,
     text: false,
+    recursive: false,
   }
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index]
+    if (arg === '--') continue
     if (arg === '--help' || arg === '-h') return { ...args, file: '__help__' }
     if (arg === '--file' || arg === '-f') {
       args.file = requireValue(argv, ++index, arg)
@@ -146,6 +167,18 @@ function parseArgs(argv: string[]): Args {
       args.text = true
       continue
     }
+    if (arg === '--recursive') {
+      args.recursive = true
+      continue
+    }
+    if (arg === '--trace') {
+      args.trace = requireValue(argv, ++index, arg)
+      continue
+    }
+    if (arg.startsWith('--trace=')) {
+      args.trace = arg.slice('--trace='.length)
+      continue
+    }
     if (arg === '--type') {
       args.types = parseTypes(requireValue(argv, ++index, arg))
       continue
@@ -159,15 +192,23 @@ function parseArgs(argv: string[]): Args {
   return args
 }
 
-async function findLogFile(dir: string, latest: boolean): Promise<string | undefined> {
+async function findLogFile(
+  dir: string,
+  latest: boolean,
+  recursive: boolean,
+  trace: string | undefined,
+): Promise<string | undefined> {
   let entries: Array<{ file: string; mtimeMs: number; size: number }>
   try {
-    const dirEntries = await readdir(dir, { withFileTypes: true })
+    const files = await collectJsonlFiles(dir, recursive)
     entries = await Promise.all(
-      dirEntries
-        .filter(entry => entry.isFile() && entry.name.endsWith('.jsonl'))
-        .map(async entry => {
-          const file = path.join(dir, entry.name)
+      files
+        .filter(file => {
+          if (!trace) return true
+          const name = path.basename(file)
+          return name === `${trace}.jsonl` || name === `${trace}.detail.jsonl`
+        })
+        .map(async file => {
           const info = await stat(file)
           return { file, mtimeMs: info.mtimeMs, size: info.size }
         }),
@@ -177,14 +218,40 @@ async function findLogFile(dir: string, latest: boolean): Promise<string | undef
   }
 
   entries.sort((a, b) => b.mtimeMs - a.mtimeMs)
-  if (latest) return entries[0]?.file
+  if (trace) {
+    return entries.find(entry => path.basename(entry.file) === `${trace}.jsonl`)?.file ?? entries[0]?.file
+  }
+  if (latest) return preferMetadataFile(entries)
 
   for (const entry of entries) {
     if (entry.size === 0) continue
     const content = await readFile(entry.file, 'utf8')
     if (content.includes('"type":"turn_start"')) return entry.file
   }
-  return entries.find(entry => entry.size > 0)?.file ?? entries[0]?.file
+  const nonEmpty = entries.filter(entry => entry.size > 0)
+  return preferMetadataFile(nonEmpty) ?? preferMetadataFile(entries)
+}
+
+function preferMetadataFile(entries: Array<{ file: string; mtimeMs: number; size: number }>): string | undefined {
+  const newest = entries[0]
+  if (!newest) return undefined
+  if (!newest.file.endsWith('.detail.jsonl')) return newest.file
+  const metadataPath = newest.file.replace(/\.detail\.jsonl$/, '.jsonl')
+  return entries.find(entry => entry.file === metadataPath)?.file ?? newest.file
+}
+
+async function collectJsonlFiles(dir: string, recursive: boolean): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true })
+  const files = entries
+    .filter(entry => entry.isFile() && entry.name.endsWith('.jsonl'))
+    .map(entry => path.join(dir, entry.name))
+  if (!recursive) return files
+  const nested = await Promise.all(
+    entries
+      .filter(entry => entry.isDirectory())
+      .map(entry => collectJsonlFiles(path.join(dir, entry.name), true).catch(() => [])),
+  )
+  return [...files, ...nested.flat()]
 }
 
 function parseRecord(line: string): LogRecord {
@@ -279,7 +346,15 @@ function summarize(records: LogRecord[]): {
 }
 
 function formatRecord(record: LogRecord, args: Args): string | undefined {
-  if (args.types && record.type && !args.types.has(record.type)) return undefined
+  const recordType = record.type ?? record.name
+  if (args.types && recordType && !args.types.has(recordType)) return undefined
+  if (record.schemaVersion === 1 && record.name && record.context?.traceId) {
+    const trace = record.context.traceId
+    const run = record.context.runId
+    const modelRequest = record.context.modelRequestId
+    const error = record.error ? ` error=${trim(JSON.stringify(record.error), 240)}` : ''
+    return `[${record.timestamp ?? record.ts ?? '?'}] ${record.level ?? 'info'} ${record.source ?? 'unknown'} ${record.category ?? ''}/${record.name} trace=${trace} run=${run ?? ''} modelRequest=${modelRequest ?? ''} ${trim(JSON.stringify(record.data ?? {}), 320)}${error}`
+  }
   switch (record.type) {
     case 'run_start':
       return `[${record.ts}] run provider=${record.data?.provider} model=${record.data?.model} cwd=${record.data?.cwd}`
@@ -323,7 +398,9 @@ function formatModelInput(record: LogRecord): string {
 function formatModelOutput(record: LogRecord): string {
   const payload = record.data?.payload ?? {}
   const toolCalls = Array.isArray(payload.toolCalls) ? payload.toolCalls : []
-  const names = toolCalls.map((call: any) => call?.name).filter(Boolean)
+  const names = toolCalls
+    .map((call: unknown) => (call && typeof call === 'object' ? (call as { name?: unknown }).name : undefined))
+    .filter(Boolean)
   const error = payload.error ? ` error=${trim(JSON.stringify(payload.error), 180)}` : ''
   return `[${record.ts}]${formatTurn(record)} model_output requestId=${payload.requestId ?? ''} stopReason=${payload.stopReason ?? ''} usage=${formatUsage(payload.usage)} textChars=${payload.textLength ?? 0} reasoningChars=${payload.reasoningLength ?? 0} toolCalls=${toolCalls.length} toolNames=${JSON.stringify(names)} chunks=${payload.chunks ?? 0}${error}`
 }
@@ -432,7 +509,12 @@ function formatTurn(record: LogRecord): string {
 }
 
 function parseTypes(value: string): Set<string> {
-  return new Set(value.split(',').map(item => item.trim()).filter(Boolean))
+  return new Set(
+    value
+      .split(',')
+      .map(item => item.trim())
+      .filter(Boolean),
+  )
 }
 
 function requireValue(args: string[], index: number, flag: string): string {
@@ -458,6 +540,8 @@ Options:
   --all                 Show all formatted lines.
   --raw                 Print raw JSONL lines instead of a readable summary.
   --text                Also print aggregated assistant text.
+  --recursive           Search date-partitioned subdirectories.
+  --trace <traceId>     Find the metadata log for a trace ID.
   --type <a,b>          Only show top-level JSONL record types, for example event,model_chunk.
   -h, --help            Show this help.
 `)

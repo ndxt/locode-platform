@@ -6,6 +6,7 @@ import type { RuntimeContainer } from './RuntimeContainer.js';
 import { enterPlanModeState, exitPlanModeState } from './planMode.js';
 import type { CompactSessionOptions } from './types.js';
 import type { AgentCapabilities, AgentSessionMode, ClaudeCodeAgentSession } from './types.js';
+import { flushAgentTrace } from '../protocol/trace.js';
 
 export class ClaudeCodeSession implements ClaudeCodeAgentSession {
   readonly id: string;
@@ -135,6 +136,7 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
       }
     } finally {
       this.sending = false;
+      await flushAgentTrace(this.container.adapters.trace);
     }
   }
 

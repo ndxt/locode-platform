@@ -1,10 +1,15 @@
 export {
   ClaudeWebDatabase,
   AgentWebDatabase,
+  createClaudeWebDatabaseV4MigrationFixture,
   getDefaultAgentWebDatabase,
   getDefaultClaudeWebDatabase,
   type WebAiRequestLogRecord,
   type WebAiRequestStatus,
+  type WebAgentTraceEventRecord,
+  type WebAgentTraceLevel,
+  type WebAgentTraceRunRecord,
+  type WebAgentTraceSeverity,
   type WebAgentMetadataRecord,
   type WebAttachmentRecord,
   type WebBlobRecord,
@@ -14,6 +19,24 @@ export {
   type WebWorkspaceEntryRecord,
   type WebWorkspaceRecord,
 } from './database.js';
+
+export {
+  BoundedTraceDetailBuffer,
+  BrowserAgentTraceRecorder,
+  clearAgentTraces,
+  createBrowserAgentTraceRecorder,
+  enforceAgentTraceRetention,
+  exportAgentTraceBundle,
+  listAgentTraceEvents,
+  listAgentTraceRuns,
+  type AgentTraceBundleResult,
+  type AgentTraceEventQuery,
+  type AgentTraceRunQuery,
+  type BrowserAgentTraceRecorderOptions,
+  type BrowserAgentTraceRetentionOptions,
+  type ClearAgentTraceQuery,
+  type ExportAgentTraceBundleOptions,
+} from './agentTrace.js';
 
 export {
   calculateAiRequestCredits,
@@ -77,7 +100,11 @@ export {
   type BrowserWorkspaceSkill,
 } from './skills.js';
 
-export { createProxyModelAdapter, type ProxyModelAdapterOptions } from './proxyModel.js';
+export {
+  createProxyModelAdapter,
+  type ProxyModelAdapterOptions,
+  type ProxyModelUsageLogOptions,
+} from './proxyModel.js';
 
 export {
   createProxyWebFetchServiceFactory,

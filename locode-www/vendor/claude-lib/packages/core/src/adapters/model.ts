@@ -8,6 +8,25 @@ import { resolveModelProviderProfile } from './modelProfiles/registry.js'
 import type { ModelProviderProfile } from './modelProfiles/types.js'
 import { debug, normalizeError } from './modelDebug.js'
 import {
+  MODEL_PROVIDER_FAILED_CODE,
+  MODEL_PROVIDER_INCOMPLETE_CODE,
+  MODEL_MALFORMED_TOOL_CALL_CODE,
+  MODEL_STREAM_INCOMPLETE_CODE,
+  MODEL_STREAM_PARSE_ERROR_CODE,
+  createModelStreamDiagnostics,
+  createStructuredModelError,
+  isStructuredModelError,
+  protocolOutcomeForStopReason,
+  snapshotModelStreamDiagnostics,
+  type ModelStreamDiagnostics,
+} from './modelErrors.js'
+import {
+  createAgentTraceContext,
+  emitAgentTrace,
+  toAgentTraceError,
+  type AgentTraceSinkLike,
+} from '../protocol/trace.js'
+import {
   buildResponsesRequestBody,
   stringValue,
   toOpenAIMessages,
@@ -29,8 +48,9 @@ import {
   extractReasoning,
   extractToolCalls,
   formatAggregatedModelOutput,
+  hasMalformedToolCallArguments,
   mergeReasoning,
-  parseSse,
+  parseModelStream,
   shouldEmitThinking,
   summarizeChunk,
 } from './modelStreamParser.js'
@@ -60,6 +80,7 @@ export interface OpenAICompatibleModelAdapterOptions {
   fallbackModel?: string
   replayReasoningContent?: boolean
   webSearch?: OpenAICompatibleWebSearchOptions
+  trace?: AgentTraceSinkLike
 }
 
 export function createOpenAICompatibleModelAdapter(
@@ -69,7 +90,15 @@ export function createOpenAICompatibleModelAdapter(
 
   return {
     async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
-      const requestId = `model_${Date.now().toString(36)}_${requestCounter++}`
+      const requestId = request.trace?.modelRequestId ?? `model_${Date.now().toString(36)}_${requestCounter++}`
+      const startedAt = Date.now()
+      const hasModelSpan = request.trace?.modelRequestId === requestId && request.trace.spanId
+      const traceContext = createAgentTraceContext({
+        ...request.trace,
+        modelRequestId: requestId,
+        spanId: hasModelSpan ? request.trace?.spanId : `span_${requestId}`,
+        parentSpanId: hasModelSpan ? request.trace?.parentSpanId : request.trace?.spanId,
+      })
       const controller = new AbortController()
       const abort = () => controller.abort()
       request.signal?.addEventListener('abort', abort, { once: true })
@@ -100,6 +129,22 @@ export function createOpenAICompatibleModelAdapter(
       })
       const tools = request.tools.map(toOpenAITool)
 
+      emitAgentTrace(options.trace, {
+        source: 'core.model.openai',
+        level: 'info',
+        category: 'model',
+        name: 'model.request.started',
+        context: traceContext,
+        data: {
+          provider: options.provider ?? profile.id,
+          model: activeModel,
+          messageCount: request.messages.length,
+          toolCount: request.tools.length,
+          api: webSearch?.mode === 'responses_web_search' ? 'responses' : 'chat_completions',
+        },
+      })
+
+      let diagnostics: ModelStreamDiagnostics | undefined
       try {
         if (webSearch?.mode === 'responses_web_search') {
           yield* streamResponsesModel({
@@ -115,19 +160,22 @@ export function createOpenAICompatibleModelAdapter(
             setModel: model => {
               activeModel = model
             },
+            traceContext,
+            startedAt,
           })
           return
         }
 
         const response = await fetchModelResponse({
           options,
-          request,
+          request: { ...request, trace: traceContext },
           requestId,
           url,
           profile,
           messages,
           tools,
           signal: controller.signal,
+          clientSignal: request.signal,
           model: activeModel,
           setModel: model => {
             activeModel = model
@@ -138,22 +186,68 @@ export function createOpenAICompatibleModelAdapter(
             ...formatAggregatedModelOutput(modelOutput),
             error: normalizeError(response.error),
           })
-          yield { type: 'error', error: response.error }
+          emitAgentTrace(options.trace, {
+            source: 'core.model.openai',
+            level: 'error',
+            category: 'model',
+            name: 'model.request.failed',
+            context: traceContext,
+            error: toAgentTraceError(response.error),
+          })
+          yield {
+            type: 'error',
+            error: response.error,
+            diagnostics: isStructuredModelError(response.error)
+              ? response.error.diagnostics
+              : undefined,
+          }
           return
         }
+
+        diagnostics = diagnosticsForResponse(requestId, response.response)
 
         const messageId = `msg_${cryptoRandom()}`
         modelOutput.messageId = messageId
         yield { type: 'message_start', messageId }
         const chatWebSearchState = createChatWebSearchState(options.provider ?? profile.id)
-        for await (const payload of parseSse(response.response.body as ReadableStream<Uint8Array>)) {
-          if (payload === '[DONE]') break
+        let sawStop = false
+        let sawFirstEvent = false
+        let terminalRaw: unknown
+        for await (const payload of parseModelStream(
+          response.response.body as ReadableStream<Uint8Array>,
+          { contentType: response.response.headers.get('content-type'), diagnostics },
+        )) {
+          if (payload === '[DONE]') {
+            diagnostics.sawDone = true
+            if (!sawStop) diagnostics.transportEnd = 'done'
+            break
+          }
           modelOutput.chunks += 1
           let json: any
           try {
             json = JSON.parse(payload)
-          } catch {
-            continue
+          } catch (cause) {
+            diagnostics.malformedFrameCount += 1
+            diagnostics.transportEnd = 'parse_error'
+            throw createStructuredModelError({
+              code: MODEL_STREAM_PARSE_ERROR_CODE,
+              message: 'Model stream contained a malformed JSON frame.',
+              source: 'protocol',
+              retryable: true,
+              diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+              cause,
+            })
+          }
+          if (!sawFirstEvent) {
+            sawFirstEvent = true
+            emitAgentTrace(options.trace, {
+              source: 'core.model.openai',
+              level: 'debug',
+              category: 'model',
+              name: 'model.stream.first_event',
+              context: traceContext,
+              durationMs: Math.max(0, Date.now() - startedAt),
+            })
           }
           if (webSearch?.mode === 'chat_enable_search') {
             for (const webSearchEvent of chatWebSearchEvents(json, chatWebSearchState)) {
@@ -166,6 +260,7 @@ export function createOpenAICompatibleModelAdapter(
           const usage = json.usage
           if (usage !== undefined && usage !== null) modelOutput.usage = usage
           debug(options, 'chunk', summarizeChunk(json, toolCalls))
+          if (sawStop) continue
           const reasoning = extractReasoning(json, profile)
           if (reasoning) {
             const reasoningDelta = mergeReasoning(modelOutput, reasoning)
@@ -190,30 +285,85 @@ export function createOpenAICompatibleModelAdapter(
           }
           if (choice?.finish_reason) {
             modelOutput.stopReason = choice.finish_reason
-            yield {
-              type: 'message_stop',
-              stopReason: choice.finish_reason,
-              usage: modelOutput.usage,
-              reasoning: modelOutput.reasoning || undefined,
-              raw: json,
-            }
-          } else if (usage !== undefined && usage !== null) {
-            yield {
-              type: 'message_stop',
-              stopReason: modelOutput.stopReason,
-              usage,
-              reasoning: modelOutput.reasoning || undefined,
-              raw: json,
-            }
+            diagnostics.transportEnd = 'terminal'
+            diagnostics.protocolOutcome = protocolOutcomeForStopReason(choice.finish_reason)
+            diagnostics.sawProtocolTerminal = true
+            terminalRaw = json
+            sawStop = true
           }
         }
+        if (!sawStop) {
+          const error = incompleteStreamError(diagnostics)
+          emitAgentTrace(options.trace, {
+            source: 'core.model.openai',
+            level: 'error',
+            category: 'model',
+            name: 'model.stream.incomplete',
+            context: traceContext,
+            data: { diagnostics: error.diagnostics },
+            error: toAgentTraceError(error),
+          })
+          yield { type: 'error', error, diagnostics: error.diagnostics }
+          return
+        }
+        if (modelOutput.toolCalls.size > 0 && diagnostics.protocolOutcome === 'completed') {
+          diagnostics.protocolOutcome = 'tool_calls'
+        }
+        if (
+          diagnostics.protocolOutcome === 'tool_calls' &&
+          hasMalformedToolCallArguments(modelOutput)
+        ) {
+          const error = malformedToolCallError(diagnostics)
+          emitAgentTrace(options.trace, {
+            source: 'core.model.openai',
+            level: 'error',
+            category: 'model',
+            name: 'model.tool_call.malformed',
+            context: traceContext,
+            data: { diagnostics: error.diagnostics },
+            error: toAgentTraceError(error),
+          })
+          yield { type: 'error', error, diagnostics: error.diagnostics, raw: terminalRaw }
+          return
+        }
+        const terminalDiagnostics = snapshotModelStreamDiagnostics(diagnostics)
+        yield {
+          type: 'message_stop',
+          stopReason: modelOutput.stopReason,
+          usage: modelOutput.usage,
+          reasoning: modelOutput.reasoning || undefined,
+          diagnostics: terminalDiagnostics,
+          raw: terminalRaw,
+        }
+        emitAgentTrace(options.trace, {
+          source: 'core.model.openai',
+          level: 'info',
+          category: 'model',
+          name: 'model.request.completed',
+          context: traceContext,
+          data: {
+            stopReason: modelOutput.stopReason,
+            diagnostics: terminalDiagnostics,
+          },
+          durationMs: Math.max(0, Date.now() - startedAt),
+        })
         debug(options, 'output', formatAggregatedModelOutput(modelOutput))
       } catch (error) {
+        const structured = normalizeStreamingError(error, diagnostics, controller, request.signal)
         debug(options, 'output', {
           ...formatAggregatedModelOutput(modelOutput),
-          error: normalizeError(error),
+          error: normalizeError(structured),
         })
-        yield { type: 'error', error }
+        emitAgentTrace(options.trace, {
+          source: 'core.model.openai',
+          level: 'error',
+          category: 'model',
+          name: 'model.request.failed',
+          context: traceContext,
+          data: structured.diagnostics ? { diagnostics: structured.diagnostics } : undefined,
+          error: toAgentTraceError(structured),
+        })
+        yield { type: 'error', error: structured, diagnostics: structured.diagnostics }
       } finally {
         if (timeout) clearTimeout(timeout)
         request.signal?.removeEventListener('abort', abort)
@@ -237,18 +387,21 @@ async function* streamResponsesModel(input: {
   modelOutput: ReturnType<typeof createAggregatedModelOutput>
   activeModel: string
   setModel(model: string): void
+  traceContext: ReturnType<typeof createAgentTraceContext>
+  startedAt: number
 }): AsyncIterable<ModelStreamEvent> {
   const url = `${input.options.baseURL.replace(/\/$/, '')}/responses`
   const responseTools = input.request.tools.map(toOpenAIResponsesTool)
   const response = await fetchModelResponse({
     options: input.options,
-    request: input.request,
+    request: { ...input.request, trace: input.traceContext },
     requestId: input.requestId,
     url,
     profile: input.profile,
     messages: input.messages,
     tools: responseTools,
     signal: input.signal,
+    clientSignal: input.request.signal,
     model: input.activeModel,
     setModel: input.setModel,
     buildRequestBody: model => buildResponsesRequestBody(
@@ -267,7 +420,21 @@ async function* streamResponsesModel(input: {
       ...formatAggregatedModelOutput(input.modelOutput),
       error: normalizeError(response.error),
     })
-    yield { type: 'error', error: response.error }
+    emitAgentTrace(input.options.trace, {
+      source: 'core.model.responses',
+      level: 'error',
+      category: 'model',
+      name: 'model.request.failed',
+      context: input.traceContext,
+      error: toAgentTraceError(response.error),
+    })
+    yield {
+      type: 'error',
+      error: response.error,
+      diagnostics: isStructuredModelError(response.error)
+        ? response.error.diagnostics
+        : undefined,
+    }
     return
   }
 
@@ -276,30 +443,82 @@ async function* streamResponsesModel(input: {
   yield { type: 'message_start', messageId }
 
   const state = createResponsesStreamState(input.options.provider ?? input.profile.id)
-  let sawStop = false
-  for await (const payload of parseSse(response.response.body as ReadableStream<Uint8Array>)) {
-    if (payload === '[DONE]') break
+  const diagnostics = diagnosticsForResponse(input.requestId, response.response)
+  let sawTerminal = false
+  let terminalError: unknown
+  let sawFirstEvent = false
+  for await (const payload of parseModelStream(
+    response.response.body as ReadableStream<Uint8Array>,
+    { contentType: response.response.headers.get('content-type'), diagnostics },
+  )) {
+    if (payload === '[DONE]') {
+      diagnostics.sawDone = true
+      if (!sawTerminal) diagnostics.transportEnd = 'done'
+      break
+    }
     input.modelOutput.chunks += 1
     let json: any
     try {
       json = JSON.parse(payload)
-    } catch {
-      continue
+    } catch (cause) {
+      diagnostics.malformedFrameCount += 1
+      diagnostics.transportEnd = 'parse_error'
+      throw createStructuredModelError({
+        code: MODEL_STREAM_PARSE_ERROR_CODE,
+        message: 'Responses stream contained a malformed JSON frame.',
+        source: 'protocol',
+        retryable: true,
+        diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+        cause,
+      })
     }
     debug(input.options, 'chunk', summarizeResponsesChunk(json))
-    for (const event of responsesModelEvents(json, state, input.modelOutput)) {
-      if (event.type === 'message_stop') sawStop = true
+    for (const event of responsesModelEvents(json, state, input.modelOutput, diagnostics)) {
+      if (event.type === 'message_stop' || event.type === 'error') sawTerminal = true
+      if (event.type === 'error') terminalError = event.error
       yield event
     }
-  }
-  if (!sawStop) {
-    yield {
-      type: 'message_stop',
-      stopReason: input.modelOutput.stopReason,
-      usage: input.modelOutput.usage,
-      reasoning: input.modelOutput.reasoning || undefined,
+    if (!sawFirstEvent) {
+      sawFirstEvent = true
+      emitAgentTrace(input.options.trace, {
+        source: 'core.model.responses',
+        level: 'debug',
+        category: 'model',
+        name: 'model.stream.first_event',
+        context: input.traceContext,
+        durationMs: Math.max(0, Date.now() - input.startedAt),
+      })
     }
+    if (sawTerminal) break
   }
+  if (!sawTerminal) {
+    const error = incompleteStreamError(diagnostics)
+    emitAgentTrace(input.options.trace, {
+      source: 'core.model.responses',
+      level: 'error',
+      category: 'model',
+      name: 'model.stream.incomplete',
+      context: input.traceContext,
+      data: { diagnostics: error.diagnostics },
+      error: toAgentTraceError(error),
+    })
+    yield { type: 'error', error, diagnostics: error.diagnostics }
+    return
+  }
+  emitAgentTrace(input.options.trace, {
+    source: 'core.model.responses',
+    level: terminalError ? 'error' : diagnostics.protocolOutcome === 'completed' ? 'info' : 'warn',
+    category: 'model',
+    name: terminalError
+      ? 'model.request.failed'
+      : diagnostics.protocolOutcome === 'completed'
+      ? 'model.request.completed'
+      : 'model.request.terminal',
+    context: input.traceContext,
+    data: { stopReason: input.modelOutput.stopReason, diagnostics: snapshotModelStreamDiagnostics(diagnostics) },
+    durationMs: Math.max(0, Date.now() - input.startedAt),
+    ...(terminalError ? { error: toAgentTraceError(terminalError) } : {}),
+  })
   debug(input.options, 'output', formatAggregatedModelOutput(input.modelOutput))
 }
 
@@ -382,6 +601,7 @@ function responsesModelEvents(
   json: any,
   state: ResponsesStreamState,
   modelOutput: ReturnType<typeof createAggregatedModelOutput>,
+  diagnostics: ModelStreamDiagnostics,
 ): ModelStreamEvent[] {
   const out: ModelStreamEvent[] = []
   const type = typeof json?.type === 'string' ? json.type : ''
@@ -483,17 +703,52 @@ function responsesModelEvents(
     out.push({ type: 'tool_use_delta', index, toolUseId: id, inputDelta: json.delta, raw: json })
   }
 
-  if (type === 'response.completed' || type === 'response.failed' || type === 'response.incomplete') {
+  if (type === 'response.completed') {
     modelOutput.stopReason = responseStopReason(json)
     const usage = json.response?.usage ?? json.usage
     if (usage !== undefined && usage !== null) modelOutput.usage = usage
+    diagnostics.transportEnd = 'terminal'
+    diagnostics.protocolOutcome = protocolOutcomeForStopReason(modelOutput.stopReason)
+    if (modelOutput.toolCalls.size > 0 && diagnostics.protocolOutcome === 'completed') {
+      diagnostics.protocolOutcome = 'tool_calls'
+    }
+    diagnostics.sawProtocolTerminal = true
+    if (
+      diagnostics.protocolOutcome === 'tool_calls' &&
+      hasMalformedToolCallArguments(modelOutput)
+    ) {
+      const error = malformedToolCallError(diagnostics)
+      out.push({ type: 'error', error, diagnostics: error.diagnostics, raw: json })
+      return out
+    }
     out.push({
       type: 'message_stop',
       stopReason: modelOutput.stopReason,
       usage: modelOutput.usage,
       reasoning: modelOutput.reasoning || undefined,
+      diagnostics: snapshotModelStreamDiagnostics(diagnostics),
       raw: json,
     })
+  }
+
+  if (type === 'response.failed' || type === 'response.incomplete') {
+    const incomplete = type === 'response.incomplete'
+    modelOutput.stopReason = incomplete ? 'incomplete' : 'error'
+    diagnostics.transportEnd = 'terminal'
+    diagnostics.protocolOutcome = incomplete ? 'provider_incomplete' : 'provider_failed'
+    diagnostics.sawProtocolTerminal = true
+    const error = createStructuredModelError({
+      code: incomplete ? MODEL_PROVIDER_INCOMPLETE_CODE : MODEL_PROVIDER_FAILED_CODE,
+      message: responsesErrorMessage(json, incomplete),
+      source: 'provider',
+      retryable: incomplete,
+      diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+      details: {
+        responseId: stringValue(json?.response?.id) ?? stringValue(json?.id),
+        status: incomplete ? 'incomplete' : 'failed',
+      },
+    })
+    out.push({ type: 'error', error, diagnostics: error.diagnostics, raw: json })
   }
 
   return out
@@ -556,6 +811,15 @@ function responseStopReason(json: any): string | null {
   return status ?? null
 }
 
+function responsesErrorMessage(json: any, incomplete: boolean): string {
+  const error = objectValue(json?.response?.error) ?? objectValue(json?.error)
+  const message = stringValue(error?.message) ?? stringValue(json?.message)
+  if (message) return message
+  return incomplete
+    ? 'The model provider reported an incomplete response.'
+    : 'The model provider reported a failed response.'
+}
+
 function summarizeResponsesChunk(json: any): Record<string, unknown> {
   return {
     id: json?.response?.id ?? json?.id,
@@ -571,4 +835,75 @@ function objectValue(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
     : undefined
+}
+
+function diagnosticsForResponse(
+  requestId: string,
+  response: Response,
+): ModelStreamDiagnostics {
+  const contentType = response.headers.get('content-type') ?? undefined
+  return createModelStreamDiagnostics(requestId, {
+    contentType,
+    providerRequestId:
+      response.headers.get('x-request-id') ??
+      response.headers.get('request-id') ??
+      response.headers.get('openai-request-id') ??
+      undefined,
+  })
+}
+
+function incompleteStreamError(diagnostics: ModelStreamDiagnostics) {
+  diagnostics.protocolOutcome = 'missing_terminal'
+  diagnostics.sawProtocolTerminal = false
+  return createStructuredModelError({
+    code: MODEL_STREAM_INCOMPLETE_CODE,
+    message: 'Model stream ended before a protocol-level terminal event was received.',
+    source: 'protocol',
+    retryable: true,
+    diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+  })
+}
+
+function malformedToolCallError(diagnostics: ModelStreamDiagnostics) {
+  diagnostics.protocolOutcome = 'malformed_tool_json'
+  return createStructuredModelError({
+    code: MODEL_MALFORMED_TOOL_CALL_CODE,
+    message: 'Model returned a malformed tool call JSON payload.',
+    source: 'protocol',
+    retryable: true,
+    diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+  })
+}
+
+function normalizeStreamingError(
+  error: unknown,
+  diagnostics: ModelStreamDiagnostics | undefined,
+  controller: AbortController,
+  requestSignal: AbortSignal | undefined,
+) {
+  if (isStructuredModelError(error)) return error
+  const state = diagnostics ?? createModelStreamDiagnostics('unknown')
+  if (controller.signal.aborted) {
+    state.transportEnd = requestSignal?.aborted ? 'client_abort' : 'server_abort'
+    state.protocolOutcome = 'aborted'
+    return createStructuredModelError({
+      code: requestSignal?.aborted ? 'MODEL_REQUEST_ABORTED' : 'MODEL_REQUEST_TIMEOUT',
+      message: requestSignal?.aborted
+        ? 'Model request was cancelled by the client.'
+        : 'Model request timed out or was aborted.',
+      source: 'transport',
+      retryable: !requestSignal?.aborted,
+      diagnostics: snapshotModelStreamDiagnostics(state),
+      cause: error,
+    })
+  }
+  state.transportEnd = 'network_error'
+  return createStructuredModelError({
+    code: 'MODEL_STREAM_NETWORK_ERROR',
+    message: error instanceof Error ? error.message : String(error),
+    source: 'transport',
+    retryable: true,
+    diagnostics: snapshotModelStreamDiagnostics(state),
+    cause: error,
+  })
 }

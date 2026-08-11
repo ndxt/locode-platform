@@ -1,5 +1,19 @@
 import Dexie, { type Table } from 'dexie';
 
+const CLAUDE_WEB_DATABASE_V4_STORES = {
+  workspaces: 'id, root, updatedAt',
+  entries: 'key, workspaceId, path, parentPath, kind, updatedAt, [workspaceId+path]',
+  blobs: 'key, workspaceId, path',
+  sessions:
+    'sessionId, engineId, cwd, parentSessionId, visibility, updatedAt, [cwd+updatedAt], [cwd+engineId+updatedAt]',
+  sidechains: 'agentId, sessionId, updatedAt',
+  agentMetadata: 'agentId, sessionId, updatedAt',
+  attachments: 'id, sessionId, hash, updatedAt, [sessionId+updatedAt]',
+  aiRequestLogs:
+    'id, engineId, startedAt, [provider+model+startedAt], [projectId+startedAt], [sessionId+startedAt], [status+startedAt]',
+  piSessionEntries: 'id, sessionId, parentSessionId, sequence, [sessionId+sequence]',
+} as const;
+
 export interface WebWorkspaceRecord {
   id: string;
   name: string;
@@ -97,10 +111,68 @@ export interface WebAttachmentRecord {
   bytes?: Blob;
 }
 
-export type WebAiRequestStatus = 'success' | 'error' | 'aborted';
+export type WebAiRequestStatus = 'success' | 'incomplete' | 'error' | 'aborted' | 'timeout';
+
+export type WebAgentTraceLevel = 'off' | 'metadata' | 'detailed';
+export type WebAgentTraceSeverity = 'debug' | 'info' | 'warn' | 'error';
+
+export interface WebAgentTraceRunRecord {
+  /** Stable IndexedDB key. A trace can contain multiple (sub-)agent runs. */
+  id: string;
+  traceId: string;
+  runId: string;
+  rootRunId: string;
+  parentRunId?: string;
+  projectId?: string;
+  sessionId?: string;
+  rootSessionId?: string;
+  agentId?: string;
+  engineId?: 'claude' | 'pi';
+  level: WebAgentTraceLevel;
+  status: 'running' | 'completed' | 'incomplete' | 'error' | 'aborted' | 'timeout';
+  startedAt: string;
+  endedAt?: string;
+  updatedAt: string;
+  eventCount: number;
+  errorCode?: string;
+}
+
+export interface WebAgentTraceEventRecord {
+  id: string;
+  traceId: string;
+  runId: string;
+  projectId?: string;
+  sessionId?: string;
+  rootSessionId?: string;
+  rootRunId?: string;
+  parentRunId?: string;
+  agentId?: string;
+  turnId?: string;
+  modelRequestId?: string;
+  toolUseId?: string;
+  spanId?: string;
+  parentSpanId?: string;
+  timestamp: string;
+  source: string;
+  sourceSequence: number;
+  level: WebAgentTraceSeverity;
+  event: string;
+  terminal?: boolean;
+  detail?: boolean;
+  data?: Record<string, unknown>;
+  /** Approximate serialized bytes, used for deterministic retention. */
+  sizeBytes: number;
+}
 
 export interface WebAiRequestLogRecord {
   id: string;
+  traceId?: string;
+  runId?: string;
+  rootRunId?: string;
+  parentRunId?: string;
+  turnId?: string;
+  agentId?: string;
+  modelRequestId?: string;
   sessionId?: string;
   projectId?: string;
   applicationId?: string;
@@ -138,6 +210,10 @@ export interface WebAiRequestLogRecord {
   currency?: string;
   pricingMatchedModel?: string;
   stopReason?: string | null;
+  transportEnd?: string;
+  protocolOutcome?: string;
+  terminalObserved?: boolean;
+  errorCode?: string;
 }
 
 export class ClaudeWebDatabase extends Dexie {
@@ -150,6 +226,8 @@ export class ClaudeWebDatabase extends Dexie {
   attachments!: Table<WebAttachmentRecord, string>;
   aiRequestLogs!: Table<WebAiRequestLogRecord, string>;
   piSessionEntries!: Table<WebPiSessionEntryRecord, string>;
+  agentTraceRuns!: Table<WebAgentTraceRunRecord, string>;
+  agentTraceEvents!: Table<WebAgentTraceEventRecord, string>;
 
   constructor(name = 'claude-code-agent-web') {
     super(name);
@@ -183,19 +261,7 @@ export class ClaudeWebDatabase extends Dexie {
         'id, startedAt, [provider+model+startedAt], [projectId+startedAt], [sessionId+startedAt], [status+startedAt]',
     });
     this.version(4)
-      .stores({
-        workspaces: 'id, root, updatedAt',
-        entries: 'key, workspaceId, path, parentPath, kind, updatedAt, [workspaceId+path]',
-        blobs: 'key, workspaceId, path',
-        sessions:
-          'sessionId, engineId, cwd, parentSessionId, visibility, updatedAt, [cwd+updatedAt], [cwd+engineId+updatedAt]',
-        sidechains: 'agentId, sessionId, updatedAt',
-        agentMetadata: 'agentId, sessionId, updatedAt',
-        attachments: 'id, sessionId, hash, updatedAt, [sessionId+updatedAt]',
-        aiRequestLogs:
-          'id, engineId, startedAt, [provider+model+startedAt], [projectId+startedAt], [sessionId+startedAt], [status+startedAt]',
-        piSessionEntries: 'id, sessionId, parentSessionId, sequence, [sessionId+sequence]',
-      })
+      .stores(CLAUDE_WEB_DATABASE_V4_STORES)
       .upgrade(async (transaction) => {
         await transaction
           .table<WebSessionRecord, string>('sessions')
@@ -210,12 +276,38 @@ export class ClaudeWebDatabase extends Dexie {
             };
           });
       });
+    this.version(5).stores({
+      workspaces: 'id, root, updatedAt',
+      entries: 'key, workspaceId, path, parentPath, kind, updatedAt, [workspaceId+path]',
+      blobs: 'key, workspaceId, path',
+      sessions:
+        'sessionId, engineId, cwd, parentSessionId, visibility, updatedAt, [cwd+updatedAt], [cwd+engineId+updatedAt]',
+      sidechains: 'agentId, sessionId, updatedAt',
+      agentMetadata: 'agentId, sessionId, updatedAt',
+      attachments: 'id, sessionId, hash, updatedAt, [sessionId+updatedAt]',
+      aiRequestLogs:
+        'id, engineId, traceId, runId, modelRequestId, startedAt, [provider+model+startedAt], [projectId+startedAt], [sessionId+startedAt], [status+startedAt], [traceId+startedAt], [runId+startedAt]',
+      piSessionEntries: 'id, sessionId, parentSessionId, sequence, [sessionId+sequence]',
+      agentTraceRuns:
+        'id, traceId, runId, rootRunId, parentRunId, projectId, sessionId, agentId, status, startedAt, updatedAt, [traceId+startedAt], [projectId+startedAt], [sessionId+startedAt], [parentRunId+startedAt]',
+      agentTraceEvents:
+        'id, traceId, runId, projectId, sessionId, agentId, modelRequestId, source, level, event, timestamp, [traceId+timestamp], [runId+timestamp], [projectId+timestamp], [sessionId+timestamp], [source+timestamp], [level+timestamp], [event+timestamp]',
+    });
   }
 
   async deleteSessionTree(rootSessionId: string): Promise<string[]> {
     return this.transaction(
       'rw',
-      [this.sessions, this.sidechains, this.agentMetadata, this.attachments, this.piSessionEntries],
+      [
+        this.sessions,
+        this.sidechains,
+        this.agentMetadata,
+        this.attachments,
+        this.piSessionEntries,
+        this.aiRequestLogs,
+        this.agentTraceRuns,
+        this.agentTraceEvents,
+      ],
       async () => {
         const sessionIds = new Set<string>([rootSessionId]);
         let frontier = [rootSessionId];
@@ -235,6 +327,9 @@ export class ClaudeWebDatabase extends Dexie {
           this.attachments.where('sessionId').anyOf(ids).delete(),
           this.piSessionEntries.where('sessionId').anyOf(ids).delete(),
           this.piSessionEntries.where('parentSessionId').anyOf(ids).delete(),
+          this.aiRequestLogs.where('sessionId').anyOf(ids).delete(),
+          this.agentTraceRuns.where('sessionId').anyOf(ids).delete(),
+          this.agentTraceEvents.where('sessionId').anyOf(ids).delete(),
         ]);
         return ids;
       },
@@ -243,6 +338,13 @@ export class ClaudeWebDatabase extends Dexie {
 }
 
 export { ClaudeWebDatabase as AgentWebDatabase };
+
+/** @internal Creates the exact legacy schema used by the v4-to-v5 migration fixture. */
+export function createClaudeWebDatabaseV4MigrationFixture(name: string): Dexie {
+  const database = new Dexie(name);
+  database.version(4).stores(CLAUDE_WEB_DATABASE_V4_STORES);
+  return database;
+}
 
 let defaultDb: ClaudeWebDatabase | undefined;
 

@@ -4,6 +4,7 @@ import {
   createToolPool,
   type CreateRuntimeOptions,
   type ContextRuntimeOptions,
+  type AgentTraceLevel,
   type PermissionAdapter,
   type RuntimeAttachment,
   type RuntimeTool,
@@ -20,6 +21,7 @@ import type {
 import type { PiSessionEntryStore } from '@shenbi/agent-pi';
 import {
   ClaudeWebDatabase,
+  createBrowserAgentTraceRecorder,
   createBrowserAgentProvider,
   createBrowserLspAdapter,
   createBrowserSkillProvider,
@@ -34,6 +36,7 @@ import {
   createProxyWebFetchServiceFactory,
   runtimeAttachmentFromFile,
   type ModelPricingMetadata,
+  type BrowserAgentTraceRecorder,
   type WebAttachmentRecord,
 } from '@local/claude-code-agent-web';
 import {
@@ -114,9 +117,11 @@ export interface LocodeRuntimeHost {
   provider?: string | undefined;
   model?: string | undefined;
   projectId: string;
+  traceRecorder: BrowserAgentTraceRecorder;
   createSession(
     options?: Pick<CreateSessionOptions, 'sessionId' | 'resume'>,
   ): Promise<AgentSession>;
+  dispose(): Promise<void>;
 }
 
 export interface LocodeRuntimeHostOptions {
@@ -144,6 +149,9 @@ export interface LocodeRuntimeHostOptions {
     | ((input: LocodeSavedTestCaseRunInput) => Promise<unknown> | unknown)
     | undefined;
   allowAllPermissions?: ((request: ToolPermissionRequest) => boolean) | undefined;
+  traceLevel?: AgentTraceLevel | undefined;
+  traceConsoleMirror?: boolean | undefined;
+  onTraceLevelChange?: ((level: AgentTraceLevel) => void) | undefined;
 }
 
 export async function createLocodeRuntimeHost(
@@ -153,6 +161,15 @@ export async function createLocodeRuntimeHost(
   const storage = createIndexedDbStorageAdapter({ db });
   const engineId = options.engineId ?? 'claude';
   let activeSessionId = options.sessionId;
+  const traceRecorder = createBrowserAgentTraceRecorder({
+    db,
+    projectId: options.projectId,
+    sessionId: () => activeSessionId,
+    endpoint: resolveAgentApiPath('/api/agent-traces'),
+    level: options.traceLevel ?? 'metadata',
+    consoleMirror: options.traceConsoleMirror ?? false,
+    onLevelChange: options.onTraceLevelChange,
+  });
   const chatMode = options.chatMode ?? 'assistant';
   const designMode = chatMode === 'design';
   const permissionAdapter: PermissionAdapter = {
@@ -202,6 +219,8 @@ export async function createLocodeRuntimeHost(
         endpoint: resolveAgentApiPath('/api/agent/model/stream'),
         provider: options.provider,
         model: options.model,
+        traceRecorder,
+        traceLevel: options.traceLevel,
         usageLog: {
           db,
           projectId: options.projectId,
@@ -217,6 +236,7 @@ export async function createLocodeRuntimeHost(
         },
       }),
       workspace: options.workspace,
+      trace: traceRecorder,
       permissions: permissionAdapter,
       storage,
       agents: createBrowserAgentProvider(),
@@ -255,27 +275,31 @@ export async function createLocodeRuntimeHost(
       }),
     },
   };
-  const runtime =
-    engineId === 'pi'
-      ? await import('@shenbi/agent-pi').then(({ createPiAgentRuntime }) =>
-          createPiAgentRuntime({
-            ...sharedRuntimeOptions,
-            systemPrompt:
-              'You are Pi Agent in the Locode visual development editor. Work against the provided virtual workspace, use matching Skills for Locode conventions, and keep responses concise.',
-            skillResources: createProxySkillResourceProvider({
-              listEndpoint: resolveAgentApiPath('/api/agent/skill-resources'),
-              readEndpoint: resolveAgentApiPath('/api/agent/skill-resource'),
+  let runtime: AgentRuntime | undefined;
+  try {
+    runtime =
+      engineId === 'pi'
+        ? await import('@shenbi/agent-pi').then(({ createPiAgentRuntime }) =>
+            createPiAgentRuntime({
+              ...sharedRuntimeOptions,
+              systemPrompt:
+                'You are Pi Agent in the Locode visual development editor. Work against the provided virtual workspace, use matching Skills for Locode conventions, and keep responses concise.',
+              skillResources: createProxySkillResourceProvider({
+                listEndpoint: resolveAgentApiPath('/api/agent/skill-resources'),
+                readEndpoint: resolveAgentApiPath('/api/agent/skill-resource'),
+              }),
+              sessionEntryStore: createPiSessionEntryStore(db),
+              toolActivation: { maxActivatedTools: 8 },
             }),
-            sessionEntryStore: createPiSessionEntryStore(db),
-            toolActivation: { maxActivatedTools: 8 },
-          }),
-        )
-      : await createClaudeCodeAgentRuntime(sharedRuntimeOptions);
+          )
+        : await createClaudeCodeAgentRuntime(sharedRuntimeOptions);
+    if (!runtime) throw new Error('Agent runtime initialization returned no runtime.');
+    const activeRuntime: AgentRuntime = runtime;
 
-  const createSession = async (
-    sessionOptions: Pick<CreateSessionOptions, 'sessionId' | 'resume'> = {},
-  ): Promise<AgentSession> => {
-    const nextSession = await runtime.createSession({
+    const createSession = async (
+      sessionOptions: Pick<CreateSessionOptions, 'sessionId' | 'resume'> = {},
+    ): Promise<AgentSession> => {
+      const nextSession = await activeRuntime.createSession({
       cwd: options.workspace.cwd(),
       permissionMode: designMode ? 'plan' : 'default',
       planMode: designMode ? { enabled: true } : undefined,
@@ -292,8 +316,8 @@ export async function createLocodeRuntimeHost(
         thinking: options.thinking,
       },
     });
-    activeSessionId = nextSession.id;
-    await ensureSessionRecord({
+      activeSessionId = nextSession.id;
+      await ensureSessionRecord({
       db,
       sessionId: nextSession.id,
       cwd: options.workspace.cwd(),
@@ -305,26 +329,54 @@ export async function createLocodeRuntimeHost(
         engineId,
         chatMode,
       },
+      });
+      return nextSession;
+    };
+
+    const session = await createSession({
+      sessionId: options.sessionId,
+      resume: options.resume,
     });
-    return nextSession;
-  };
 
-  const session = await createSession({
-    sessionId: options.sessionId,
-    resume: options.resume,
-  });
-
-  return {
-    engineId,
-    runtime,
-    session,
-    workspace: options.workspace,
-    db,
-    provider: options.provider,
-    model: options.model,
-    projectId: options.projectId,
-    createSession,
-  };
+    return {
+      engineId,
+      runtime: activeRuntime,
+      session,
+      workspace: options.workspace,
+      db,
+      provider: options.provider,
+      model: options.model,
+      projectId: options.projectId,
+      traceRecorder,
+      createSession,
+      async dispose() {
+        try {
+          await activeRuntime.dispose();
+        } finally {
+          try {
+            await traceRecorder.close();
+          } finally {
+            db.close();
+          }
+        }
+      },
+    };
+  } catch (error) {
+    try {
+      await runtime?.dispose();
+    } catch {
+      // Preserve the original initialization error while still closing diagnostics resources.
+    } finally {
+      try {
+        await traceRecorder.close();
+      } catch {
+        // Trace cleanup is diagnostic-only and must not replace the initialization error.
+      } finally {
+        db.close();
+      }
+    }
+    throw error;
+  }
 }
 
 type LocodeRuntimeToolRegistryOptions = {

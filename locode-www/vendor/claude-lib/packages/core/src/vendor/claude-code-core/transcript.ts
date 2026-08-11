@@ -2,6 +2,7 @@ import type { AgentStreamEvent, RuntimeMessage } from '../../protocol/events.js'
 import type { RuntimeContainer } from '../../runtime/RuntimeContainer.js'
 import type { CompactSessionOptions } from '../../runtime/types.js'
 import { createMessageId } from './queryHelpers.js'
+import type { AgentTraceContext } from '../../protocol/trace.js'
 
 const COMPACT_SUMMARY_INPUT_MAX_CHARS = 80_000
 
@@ -39,6 +40,7 @@ export async function compactMessages(input: {
   container: RuntimeContainer
   messages: RuntimeMessage[]
   options: CompactSessionOptions
+  trace?: AgentTraceContext
 }): Promise<AgentStreamEvent> {
   const keepLastMessages = Math.max(2, input.options.keepLastMessages ?? 12)
   const summaryMaxChars = Math.max(1000, input.options.summaryMaxChars ?? 8000)
@@ -83,6 +85,7 @@ export async function compactMessages(input: {
     mode: input.options.summaryMode ?? 'model-first',
     agents,
     skills,
+    trace: input.trace,
   })
   const summaryMessage: RuntimeMessage = {
     id: createMessageId('compact'),
@@ -118,6 +121,7 @@ async function buildCompactSummary(input: {
   mode: NonNullable<CompactSessionOptions['summaryMode']>
   agents: string[]
   skills: string[]
+  trace?: AgentTraceContext
 }): Promise<{ summary: string; source: 'model' | 'local' }> {
   if (input.mode !== 'local') {
     try {
@@ -137,6 +141,7 @@ async function buildModelCompactSummary(input: {
   summaryMaxChars: number
   agents: string[]
   skills: string[]
+  trace?: AgentTraceContext
 }): Promise<string | undefined> {
   let text = ''
   for await (const event of input.container.adapters.model.stream({
@@ -167,6 +172,14 @@ async function buildModelCompactSummary(input: {
       querySource: 'compact_summary',
       compactReason: input.reason,
     },
+    trace: input.trace
+      ? {
+          ...input.trace,
+          modelRequestId: `compact_${input.trace.modelRequestId ?? input.trace.turnId ?? input.trace.runId}`,
+          spanId: createMessageId('span'),
+          parentSpanId: input.trace.spanId,
+        }
+      : undefined,
   })) {
     if (event.type === 'text_delta') text += event.text
     if (event.type === 'error') throw event.error

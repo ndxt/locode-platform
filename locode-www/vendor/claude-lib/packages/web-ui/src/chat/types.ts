@@ -181,6 +181,9 @@ export interface RuntimeErrorTimelineItem extends BaseTimelineItem {
   message: string;
   code?: string;
   error?: unknown;
+  traceId?: string;
+  runId?: string;
+  modelRequestId?: string;
 }
 
 export interface ResultTimelineItem extends BaseTimelineItem {
@@ -191,6 +194,9 @@ export interface ResultTimelineItem extends BaseTimelineItem {
   costUsd?: number;
   durationMs?: number;
   errors?: string[];
+  traceId?: string;
+  runId?: string;
+  modelRequestId?: string;
 }
 
 export interface CompactTimelineItem extends BaseTimelineItem {

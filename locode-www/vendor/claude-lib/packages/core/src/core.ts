@@ -5,6 +5,27 @@ export { createOpenAICompatibleModelAdapter } from './adapters/model.js';
 export { resolveModelProviderProfile } from './adapters/modelProfiles/registry.js';
 export { createManualPermissionAdapter } from './adapters/permissions.js';
 export { createMemoryStorageAdapter } from './adapters/memoryStorage.js';
+export {
+  MODEL_PROVIDER_FAILED_CODE,
+  MODEL_PROVIDER_INCOMPLETE_CODE,
+  MODEL_MALFORMED_TOOL_CALL_CODE,
+  MODEL_STREAM_INCOMPLETE_CODE,
+  MODEL_STREAM_PARSE_ERROR_CODE,
+  UNSUPPORTED_STREAM_FORMAT_CODE,
+  StructuredModelError,
+  createModelStreamDiagnostics,
+  createStructuredModelError,
+  isStructuredModelError,
+  protocolOutcomeForStopReason,
+  snapshotModelStreamDiagnostics,
+} from './adapters/modelErrors.js';
+export {
+  createAgentTraceContext,
+  createChildAgentTraceContext,
+  emitAgentTrace,
+  flushAgentTrace,
+  toAgentTraceError,
+} from './protocol/trace.js';
 export { createToolPool } from './tools/createToolPool.js';
 export {
   ASK_USER_QUESTION_TOOL_CHIP_WIDTH,
@@ -21,6 +42,26 @@ export type {
   AskUserQuestionOutput,
   AskUserQuestionParseResult,
 } from './protocol/userQuestions.js';
+
+export type {
+  AgentTraceCategory,
+  AgentTraceContext,
+  AgentTraceError,
+  AgentTraceEvent,
+  AgentTraceEventInput,
+  AgentTraceEventLevel,
+  AgentTraceLevel,
+  AgentTraceSink,
+  AgentTraceSinkLike,
+} from './protocol/trace.js';
+
+export type {
+  CreateStructuredModelErrorInput,
+  ModelProtocolOutcome,
+  ModelStreamDiagnostics,
+  ModelStreamTransportEnd,
+  StructuredModelErrorSource,
+} from './adapters/modelErrors.js';
 
 export {
   buildLoadedSkillContent,

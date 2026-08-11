@@ -96,10 +96,21 @@ export async function renderEvent(
       console.log(`${indent}[write_applied] ${event.mode} ${event.filePath}`)
       activity.update('Write applied', event.filePath)
       return false
+    case 'file_write_stream':
+      activity.update(
+        event.complete ? 'Write stream complete' : 'Writing file',
+        `${event.filePath} (${event.content.length} chars)`,
+      )
+      return false
     case 'file_delete_applied':
       activity.clear()
       console.log(`${indent}[delete_applied] ${event.isDirectory ? 'directory' : 'file'} ${event.filePath}`)
       activity.update('Delete applied', event.filePath)
+      return false
+    case 'file_move_applied':
+      activity.clear()
+      console.log(`${indent}[move_applied] ${event.sourcePath} -> ${event.destinationPath}`)
+      activity.update('Move applied', event.destinationPath)
       return false
     case 'directory_create_applied':
       activity.clear()

@@ -1,4 +1,13 @@
 export type {
+  AgentTraceCategory,
+  AgentTraceContext,
+  AgentTraceError,
+  AgentTraceEvent,
+  AgentTraceEventInput,
+  AgentTraceEventLevel,
+  AgentTraceLevel,
+  AgentTraceSink,
+  AgentTraceSinkLike,
   AgentCapabilities,
   AgentEngineId,
   AgentRuntime,
@@ -11,8 +20,11 @@ export type {
   CreateSessionOptions,
   LoadedSkill,
   ModelAdapter,
+  ModelProtocolOutcome,
   ModelRequest,
+  ModelStreamDiagnostics,
   ModelStreamEvent,
+  ModelStreamTransportEnd,
   PermissionAdapter,
   PermissionDecision,
   RuntimeAdapters,
@@ -32,6 +44,21 @@ export type {
   ToolRegistry,
   UserInput,
   WorkspaceAdapter,
+} from '@local/claude-code-agent-runtime/browser';
+
+export {
+  MODEL_PROVIDER_FAILED_CODE,
+  MODEL_PROVIDER_INCOMPLETE_CODE,
+  MODEL_STREAM_INCOMPLETE_CODE,
+  MODEL_STREAM_PARSE_ERROR_CODE,
+  UNSUPPORTED_STREAM_FORMAT_CODE,
+  createAgentTraceContext,
+  createChildAgentTraceContext,
+  createStructuredModelError,
+  emitAgentTrace,
+  flushAgentTrace,
+  isStructuredModelError,
+  toAgentTraceError,
 } from '@local/claude-code-agent-runtime/browser';
 
 import type {

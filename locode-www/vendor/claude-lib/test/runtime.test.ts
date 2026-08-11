@@ -3,6 +3,13 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createClaudeCodeAgentRuntime } from '../packages/node/src/index.js';
 import type { ModelStreamEvent } from '../packages/core/src/adapters/types.js';
+import type { AgentTraceEvent } from '../packages/core/src/protocol/trace.js';
+import {
+  MODEL_PROVIDER_FAILED_CODE,
+  MODEL_STREAM_INCOMPLETE_CODE,
+  createModelStreamDiagnostics,
+  createStructuredModelError,
+} from '../packages/core/src/adapters/modelErrors.js';
 import { createNodeWorkspaceAdapter } from '../packages/node/src/adapters/workspace.js';
 import { createMemoryStorageAdapter } from '../packages/node/src/adapters/storage.js';
 import {
@@ -73,6 +80,184 @@ function waitForAbort(signal: AbortSignal | undefined, label: string): Promise<n
 }
 
 describe('ClaudeCodeAgentRuntime', () => {
+  it('persists an incomplete partial assistant, drops residual tools, and emits correlated trace events', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const diagnostics = createModelStreamDiagnostics('model_local_1', {
+        transportEnd: 'eof',
+        protocolOutcome: 'missing_terminal',
+        frameCount: 3,
+      });
+      const incomplete = createStructuredModelError({
+        code: MODEL_STREAM_INCOMPLETE_CODE,
+        message: 'local model disconnected',
+        source: 'protocol',
+        retryable: true,
+        diagnostics,
+      });
+      const model = new ScriptedModel(async () => streamEvents([
+        { type: 'message_start', messageId: 'partial_message' },
+        { type: 'text_delta', text: 'half answer' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'residual_tool',
+          name: 'Read',
+          inputDelta: '{"file_path":"secret.txt"',
+        },
+        { type: 'error', error: incomplete, diagnostics },
+      ]));
+      const traces: AgentTraceEvent[] = [];
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage: createMemoryStorageAdapter(),
+          trace: { emit: (event) => traces.push(event) },
+        },
+      });
+      const session = await runtime.createSession({ cwd: workspace.cwd, sessionId: 'trace_session' });
+      const events = await collect(session.send({
+        text: 'ask local model',
+        trace: {
+          traceId: 'trace_test',
+          runId: 'run_test',
+          rootRunId: 'run_test',
+          level: 'detailed',
+        },
+      }));
+
+      expect(events.some((event) => event.type === 'tool_use_start')).toBe(false);
+      expect(events.find((event) => event.type === 'runtime_error')).toMatchObject({
+        type: 'runtime_error',
+        code: MODEL_STREAM_INCOMPLETE_CODE,
+        traceId: 'trace_test',
+        runId: 'run_test',
+        modelRequestId: expect.any(String),
+      });
+      expect(events.at(-1)).toMatchObject({
+        type: 'result',
+        text: 'half answer',
+        isError: true,
+        stopReason: 'incomplete',
+        traceId: 'trace_test',
+        runId: 'run_test',
+      });
+      const messages = await session.getMessages();
+      expect(messages.at(-1)).toMatchObject({
+        id: 'partial_message',
+        role: 'assistant',
+        content: 'half answer',
+        toolCalls: [],
+        metadata: {
+          incomplete: true,
+          errorCode: MODEL_STREAM_INCOMPLETE_CODE,
+          traceId: 'trace_test',
+          runId: 'run_test',
+          droppedToolCallsDueToIncompleteStream: 1,
+        },
+      });
+      expect(traces.map((event) => event.name)).toEqual(expect.arrayContaining([
+        'agent.run.started',
+        'agent.turn.started',
+        'model.turn.started',
+        'model.turn.failed',
+        'session.checkpoint.incomplete_assistant',
+        'agent.run.failed',
+      ]));
+      expect(model.requests[0]?.trace).toMatchObject({
+        traceId: 'trace_test',
+        runId: 'run_test',
+        modelRequestId: expect.any(String),
+      });
+      const runStarted = traces.find((event) => event.name === 'agent.run.started');
+      const turnStarted = traces.find((event) => event.name === 'agent.turn.started');
+      const modelStarted = traces.find((event) => event.name === 'model.turn.started');
+      const checkpointStarted = traces.find(
+        (event) =>
+          event.name === 'session.checkpoint.started' &&
+          event.context.parentSpanId === modelStarted?.context.spanId,
+      );
+      expect(turnStarted?.context.parentSpanId).toBe(runStarted?.context.spanId);
+      expect(modelStarted?.context.parentSpanId).toBe(turnStarted?.context.spanId);
+      expect(checkpointStarted).toBeDefined();
+      expect(
+        traces.every(
+          (event) =>
+            !event.context.spanId || event.context.spanId !== event.context.parentSpanId,
+        ),
+      ).toBe(true);
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('checkpoints partial assistant text when the provider fails after streaming output', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const diagnostics = createModelStreamDiagnostics('model_network_1', {
+        transportEnd: 'network_error',
+        protocolOutcome: 'provider_failed',
+        frameCount: 2,
+      });
+      const providerFailure = createStructuredModelError({
+        code: MODEL_PROVIDER_FAILED_CODE,
+        message: 'local provider connection reset',
+        source: 'transport',
+        retryable: true,
+        diagnostics,
+      });
+      const model = new ScriptedModel(async () => (async function* () {
+        yield { type: 'message_start', messageId: 'network_partial' } as ModelStreamEvent;
+        yield { type: 'text_delta', text: 'recoverable partial text' } as ModelStreamEvent;
+        yield {
+          type: 'error',
+          error: providerFailure,
+          diagnostics,
+        } as ModelStreamEvent;
+      })());
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage: createMemoryStorageAdapter(),
+        },
+      });
+      const session = await runtime.createSession({
+        cwd: workspace.cwd,
+        sessionId: 'network_partial_session',
+      });
+
+      const events = await collect(session.send({ text: 'stream then fail' }));
+
+      expect(events.at(-1)).toMatchObject({
+        type: 'result',
+        text: 'recoverable partial text',
+        isError: true,
+        stopReason: 'error',
+      });
+      expect((await session.getMessages()).at(-1)).toMatchObject({
+        id: 'network_partial',
+        role: 'assistant',
+        content: 'recoverable partial text',
+        toolCalls: [],
+        metadata: {
+          incomplete: false,
+          partialResponseStatus: 'error',
+          errorCode: MODEL_PROVIDER_FAILED_CODE,
+          modelStreamDiagnostics: {
+            transportEnd: 'network_error',
+            protocolOutcome: 'provider_failed',
+          },
+        },
+      });
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
   it('creates a session, streams tool events, and keeps multi-turn history', async () => {
     const workspace = await createTempWorkspace({ 'note.txt': 'alpha\nbeta\n' });
     try {
@@ -852,11 +1037,13 @@ describe('ClaudeCodeAgentRuntime', () => {
           { type: 'message_stop', stopReason: 'tool_calls' },
         ]);
       });
+      const traces: AgentTraceEvent[] = [];
       const runtime = await createClaudeCodeAgentRuntime({
         adapters: {
           model,
           workspace: createNodeWorkspaceAdapter(workspace.cwd),
           permissions: autoPermission(),
+          trace: { emit: (event) => traces.push(event) },
         },
       });
       const session = await runtime.createSession({ cwd: workspace.cwd });
@@ -868,6 +1055,19 @@ describe('ClaudeCodeAgentRuntime', () => {
         events.some((event) => event.type === 'subagent_result' && event.result === 'child done'),
       ).toBe(true);
       expect(events.at(-1)).toMatchObject({ type: 'result', text: 'parent done', isError: false });
+      const subagentStarted = traces.find((event) => event.name === 'subagent.started');
+      expect(subagentStarted).toMatchObject({
+        category: 'subagent',
+        context: {
+          traceId: expect.any(String),
+          runId: expect.any(String),
+          parentRunId: expect.any(String),
+          rootRunId: expect.any(String),
+          agentId: expect.stringMatching(/^agent_/),
+        },
+      });
+      expect(subagentStarted?.context.runId).not.toBe(subagentStarted?.context.parentRunId);
+      expect(traces.some((event) => event.name === 'subagent.completed')).toBe(true);
     } finally {
       await workspace.cleanup();
     }

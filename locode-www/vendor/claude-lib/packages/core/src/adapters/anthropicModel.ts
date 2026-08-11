@@ -8,10 +8,27 @@ import type { RuntimeContentBlock, RuntimeMessage } from '../protocol/events.js'
 import type { RuntimeToolSchema } from '../protocol/tools.js'
 import { debug, normalizeError, type ModelDebugOptions } from './modelDebug.js'
 import {
+  MODEL_STREAM_INCOMPLETE_CODE,
+  MODEL_MALFORMED_TOOL_CALL_CODE,
+  MODEL_STREAM_PARSE_ERROR_CODE,
+  createModelStreamDiagnostics,
+  createStructuredModelError,
+  isStructuredModelError,
+  protocolOutcomeForStopReason,
+  snapshotModelStreamDiagnostics,
+  type ModelStreamDiagnostics,
+} from './modelErrors.js'
+import {
+  createAgentTraceContext,
+  emitAgentTrace,
+  toAgentTraceError,
+} from '../protocol/trace.js'
+import {
   addModelOutputToolCall,
   createAggregatedModelOutput,
   formatAggregatedModelOutput,
-  parseSse,
+  hasMalformedToolCallArguments,
+  parseModelStream,
   shouldEmitThinking,
 } from './modelStreamParser.js'
 import {
@@ -76,7 +93,15 @@ export function createAnthropicCompatibleModelAdapter(
 
   return {
     async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
-      const requestId = `model_${Date.now().toString(36)}_${requestCounter++}`
+      const requestId = request.trace?.modelRequestId ?? `model_${Date.now().toString(36)}_${requestCounter++}`
+      const startedAt = Date.now()
+      const hasModelSpan = request.trace?.modelRequestId === requestId && request.trace.spanId
+      const traceContext = createAgentTraceContext({
+        ...request.trace,
+        modelRequestId: requestId,
+        spanId: hasModelSpan ? request.trace?.spanId : `span_${requestId}`,
+        parentSpanId: hasModelSpan ? request.trace?.parentSpanId : request.trace?.spanId,
+      })
       const controller = new AbortController()
       const abort = () => controller.abort()
       request.signal?.addEventListener('abort', abort, { once: true })
@@ -90,6 +115,21 @@ export function createAnthropicCompatibleModelAdapter(
       const body = buildAnthropicRequestBody(options, request, activeModel)
       const url = anthropicMessagesUrl(options.baseURL)
 
+      emitAgentTrace(options.trace, {
+        source: 'core.model.anthropic',
+        level: 'info',
+        category: 'model',
+        name: 'model.request.started',
+        context: traceContext,
+        data: {
+          provider: options.provider ?? 'anthropic',
+          model: activeModel,
+          messageCount: request.messages.length,
+          toolCount: request.tools.length,
+        },
+      })
+
+      let diagnostics: ModelStreamDiagnostics | undefined
       try {
         debug(options, 'request', {
           requestId,
@@ -110,52 +150,141 @@ export function createAnthropicCompatibleModelAdapter(
           body,
           signal: controller.signal,
           model: activeModel,
-          request,
+          request: { ...request, trace: traceContext },
+          requestId,
         })
         if (response.type === 'error') {
           debug(options, 'output', {
             ...formatAggregatedModelOutput(modelOutput),
             error: normalizeError(response.error),
           })
-          yield { type: 'error', error: response.error }
+          emitAgentTrace(options.trace, {
+            source: 'core.model.anthropic',
+            level: 'error',
+            category: 'model',
+            name: 'model.request.failed',
+            context: traceContext,
+            error: toAgentTraceError(response.error),
+          })
+          yield {
+            type: 'error',
+            error: response.error,
+            diagnostics: isStructuredModelError(response.error)
+              ? response.error.diagnostics
+              : undefined,
+          }
           return
         }
+
+        diagnostics = diagnosticsForAnthropicResponse(requestId, response.response)
 
         const state: AnthropicStreamState = {
           contentBlocks: new Map(),
           webSearches: new Map(),
         }
-        let sawStop = false
-        for await (const payload of parseSse(response.response.body as ReadableStream<Uint8Array>)) {
-          if (payload === '[DONE]') break
+        let sawTerminal = false
+        let terminalError: unknown
+        let sawFirstEvent = false
+        for await (const payload of parseModelStream(
+          response.response.body as ReadableStream<Uint8Array>,
+          { contentType: response.response.headers.get('content-type'), diagnostics },
+        )) {
+          if (payload === '[DONE]') {
+            diagnostics.sawDone = true
+            if (!sawTerminal) diagnostics.transportEnd = 'done'
+            break
+          }
           modelOutput.chunks += 1
           let json: any
           try {
             json = JSON.parse(payload)
-          } catch {
-            continue
+          } catch (cause) {
+            diagnostics.malformedFrameCount += 1
+            diagnostics.transportEnd = 'parse_error'
+            throw createStructuredModelError({
+              code: MODEL_STREAM_PARSE_ERROR_CODE,
+              message: 'Anthropic stream contained a malformed JSON frame.',
+              source: 'protocol',
+              retryable: true,
+              diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+              cause,
+            })
+          }
+          if (!sawFirstEvent) {
+            sawFirstEvent = true
+            emitAgentTrace(options.trace, {
+              source: 'core.model.anthropic',
+              level: 'debug',
+              category: 'model',
+              name: 'model.stream.first_event',
+              context: traceContext,
+              durationMs: Math.max(0, Date.now() - startedAt),
+            })
           }
           debug(options, 'chunk', summarizeAnthropicChunk(json))
-          for (const event of anthropicModelEvents(json, state, modelOutput, options, request)) {
-            if (event.type === 'message_stop') sawStop = true
+          for (const event of anthropicModelEvents(
+            json,
+            state,
+            modelOutput,
+            options,
+            request,
+            diagnostics,
+          )) {
+            if (event.type === 'message_stop' || event.type === 'error') sawTerminal = true
+            if (event.type === 'error') terminalError = event.error
             yield event
           }
+          if (sawTerminal) break
         }
-        if (!sawStop) {
-          yield {
-            type: 'message_stop',
-            stopReason: modelOutput.stopReason ?? state.stopReason,
-            usage: modelOutput.usage ?? state.usage,
-            reasoning: modelOutput.reasoning || undefined,
-          }
+        if (!sawTerminal) {
+          const error = incompleteAnthropicStreamError(diagnostics)
+          emitAgentTrace(options.trace, {
+            source: 'core.model.anthropic',
+            level: 'error',
+            category: 'model',
+            name: 'model.stream.incomplete',
+            context: traceContext,
+            data: { diagnostics: error.diagnostics },
+            error: toAgentTraceError(error),
+          })
+          yield { type: 'error', error, diagnostics: error.diagnostics }
+          return
         }
+        emitAgentTrace(options.trace, {
+          source: 'core.model.anthropic',
+          level: terminalError ? 'error' : 'info',
+          category: 'model',
+          name: terminalError ? 'model.request.failed' : 'model.request.completed',
+          context: traceContext,
+          data: {
+            stopReason: modelOutput.stopReason,
+            diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+          },
+          durationMs: Math.max(0, Date.now() - startedAt),
+          ...(terminalError ? { error: toAgentTraceError(terminalError) } : {}),
+        })
         debug(options, 'output', formatAggregatedModelOutput(modelOutput))
       } catch (error) {
+        const structured = normalizeAnthropicStreamingError(
+          error,
+          diagnostics,
+          controller,
+          request.signal,
+        )
         debug(options, 'output', {
           ...formatAggregatedModelOutput(modelOutput),
-          error: normalizeError(error),
+          error: normalizeError(structured),
         })
-        yield { type: 'error', error }
+        emitAgentTrace(options.trace, {
+          source: 'core.model.anthropic',
+          level: 'error',
+          category: 'model',
+          name: 'model.request.failed',
+          context: traceContext,
+          data: structured.diagnostics ? { diagnostics: structured.diagnostics } : undefined,
+          error: toAgentTraceError(structured),
+        })
+        yield { type: 'error', error: structured, diagnostics: structured.diagnostics }
       } finally {
         if (timeout) clearTimeout(timeout)
         request.signal?.removeEventListener('abort', abort)
@@ -426,6 +555,7 @@ function anthropicModelEvents(
   modelOutput: ReturnType<typeof createAggregatedModelOutput>,
   options: AnthropicCompatibleModelAdapterOptions,
   request: ModelRequest,
+  diagnostics: ModelStreamDiagnostics,
 ): ModelStreamEvent[] {
   const out: ModelStreamEvent[] = []
   const type = stringValue(json?.type)
@@ -572,18 +702,44 @@ function anthropicModelEvents(
   if (type === 'message_stop') {
     modelOutput.stopReason = state.stopReason ?? modelOutput.stopReason
     modelOutput.usage = state.usage ?? modelOutput.usage
+    diagnostics.transportEnd = 'terminal'
+    diagnostics.protocolOutcome = protocolOutcomeForStopReason(modelOutput.stopReason)
+    if (modelOutput.toolCalls.size > 0 && diagnostics.protocolOutcome === 'completed') {
+      diagnostics.protocolOutcome = 'tool_calls'
+    }
+    diagnostics.sawProtocolTerminal = true
+    if (
+      diagnostics.protocolOutcome === 'tool_calls' &&
+      hasMalformedToolCallArguments(modelOutput)
+    ) {
+      diagnostics.protocolOutcome = 'malformed_tool_json'
+      const error = createStructuredModelError({
+        code: MODEL_MALFORMED_TOOL_CALL_CODE,
+        message: 'Model returned a malformed tool call JSON payload.',
+        source: 'protocol',
+        retryable: true,
+        diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+      })
+      out.push({ type: 'error', error, diagnostics: error.diagnostics, raw: json })
+      return out
+    }
     out.push({
       type: 'message_stop',
       stopReason: modelOutput.stopReason,
       usage: modelOutput.usage,
       reasoning: modelOutput.reasoning || undefined,
+      diagnostics: snapshotModelStreamDiagnostics(diagnostics),
       raw: json,
     })
     return out
   }
 
   if (type === 'error') {
-    out.push({ type: 'error', error: anthropicStreamError(json), raw: json } as ModelStreamEvent)
+    diagnostics.transportEnd = 'terminal'
+    diagnostics.protocolOutcome = 'provider_failed'
+    diagnostics.sawProtocolTerminal = true
+    const error = anthropicStreamError(json, diagnostics)
+    out.push({ type: 'error', error, diagnostics: error.diagnostics, raw: json })
   }
 
   return out
@@ -596,6 +752,7 @@ async function fetchAnthropicResponse(input: {
   signal: AbortSignal
   model: string
   request: ModelRequest
+  requestId: string
 }): Promise<{ type: 'ok'; response: Response } | { type: 'error'; error: Error }> {
   const maxRetries = Math.max(0, input.options.maxRetries ?? 0)
   const retryStatusCodes = new Set(input.options.retryStatusCodes ?? [429, 500, 502, 503, 504, 529])
@@ -604,7 +761,22 @@ async function fetchAnthropicResponse(input: {
   let attempt = 0
 
   while (true) {
+    const attemptStartedAt = Date.now()
+    const traceContext = createAgentTraceContext({
+      ...input.request.trace,
+      modelRequestId: input.requestId,
+      spanId: `span_${input.requestId}_attempt_${attempt}`,
+      parentSpanId: input.request.trace?.spanId,
+    })
     const body = { ...input.body, model }
+    emitAgentTrace(input.options.trace, {
+      source: 'core.model.upstream',
+      level: 'debug',
+      category: 'model',
+      name: 'model.upstream.attempt.started',
+      context: traceContext,
+      data: { attempt, model, profile: 'anthropic' },
+    })
     try {
       const response = await fetch(input.url, {
         method: 'POST',
@@ -618,24 +790,86 @@ async function fetchAnthropicResponse(input: {
         body: JSON.stringify(body),
         signal: input.signal,
       })
-      if (response.ok && response.body) return { type: 'ok', response }
+      if (response.ok && response.body) {
+        emitAgentTrace(input.options.trace, {
+          source: 'core.model.upstream',
+          level: 'debug',
+          category: 'model',
+          name: 'model.upstream.attempt.completed',
+          context: traceContext,
+          durationMs: Math.max(0, Date.now() - attemptStartedAt),
+          data: {
+            attempt,
+            model,
+            status: response.status,
+            providerRequestId:
+              response.headers.get('request-id') ?? response.headers.get('x-request-id') ?? undefined,
+          },
+        })
+        return { type: 'ok', response }
+      }
 
       const text = await response.text().catch(() => '')
       if (attempt < maxRetries && retryStatusCodes.has(response.status)) {
+        emitAgentTrace(input.options.trace, {
+          source: 'core.model.upstream',
+          level: 'warn',
+          category: 'model',
+          name: 'model.upstream.attempt.retrying',
+          context: traceContext,
+          data: { attempt, model, status: response.status },
+        })
         await delayForRetry(input.options, attempt)
         attempt += 1
         continue
       }
       if (input.options.fallbackModel && !usingFallback) {
+        emitAgentTrace(input.options.trace, {
+          source: 'core.model.upstream',
+          level: 'warn',
+          category: 'model',
+          name: 'model.upstream.fallback.selected',
+          context: traceContext,
+          data: { fromModel: model, toModel: input.options.fallbackModel },
+        })
         usingFallback = true
         model = input.options.fallbackModel
         attempt = 0
         continue
       }
-      return { type: 'error', error: modelRequestError(response.status, text) }
+      const structured = modelRequestError(input.requestId, response.status, text)
+      emitAgentTrace(input.options.trace, {
+        source: 'core.model.upstream',
+        level: 'error',
+        category: 'model',
+        name: 'model.upstream.attempt.failed',
+        context: traceContext,
+        durationMs: Math.max(0, Date.now() - attemptStartedAt),
+        data: { attempt, model, status: response.status },
+        error: toAgentTraceError(structured),
+      })
+      return { type: 'error', error: structured }
     } catch (error) {
       if (input.signal.aborted) {
-        return { type: 'error', error: error instanceof Error ? error : new Error(String(error)) }
+        const structured = anthropicTransportError(
+          input.requestId,
+          error,
+          input.request.signal?.aborted ? 'client_abort' : 'server_abort',
+        )
+        emitAgentTrace(input.options.trace, {
+          source: 'core.model.upstream',
+          level: input.request.signal?.aborted ? 'warn' : 'error',
+          category: 'model',
+          name: 'model.upstream.attempt.failed',
+          context: traceContext,
+          durationMs: Math.max(0, Date.now() - attemptStartedAt),
+          data: { attempt, model },
+          error: toAgentTraceError(structured),
+        })
+        return {
+          type: 'error',
+          error: structured,
+        }
       }
       if (attempt < maxRetries && isRetryableNetworkError(error)) {
         await delayForRetry(input.options, attempt)
@@ -648,7 +882,18 @@ async function fetchAnthropicResponse(input: {
         attempt = 0
         continue
       }
-      return { type: 'error', error: error instanceof Error ? error : new Error(String(error)) }
+      const structured = anthropicTransportError(input.requestId, error, 'network_error')
+      emitAgentTrace(input.options.trace, {
+        source: 'core.model.upstream',
+        level: 'error',
+        category: 'model',
+        name: 'model.upstream.attempt.failed',
+        context: traceContext,
+        durationMs: Math.max(0, Date.now() - attemptStartedAt),
+        data: { attempt, model },
+        error: toAgentTraceError(structured),
+      })
+      return { type: 'error', error: structured }
     }
   }
 }
@@ -676,15 +921,45 @@ function betaHeaderValues(value: string | string[] | undefined): string[] {
   return Array.isArray(value) ? value : value.split(',')
 }
 
-function modelRequestError(status: number, body: string): Error {
+function modelRequestError(requestId: string, status: number, body: string): Error {
   const normalized = body.toLowerCase()
   const code =
     normalized.includes('prompt') && (normalized.includes('too long') || normalized.includes('maximum context'))
       ? 'prompt_too_long'
       : `http_${status}`
-  const error = new Error(`Model request failed (${code}): ${status} ${body}`)
-  error.name = code
-  return error
+  return createStructuredModelError({
+    code,
+    message: `Model request failed (${code}): HTTP ${status}.`,
+    source: 'provider',
+    retryable: status === 429 || status >= 500,
+    diagnostics: createModelStreamDiagnostics(requestId, {
+      transportEnd: 'http_error',
+      protocolOutcome: 'provider_failed',
+    }),
+    details: { status, body },
+  })
+}
+
+function anthropicTransportError(
+  requestId: string,
+  cause: unknown,
+  transportEnd: 'client_abort' | 'server_abort' | 'network_error',
+): Error {
+  return createStructuredModelError({
+    code: transportEnd === 'client_abort'
+      ? 'MODEL_REQUEST_ABORTED'
+      : transportEnd === 'server_abort'
+        ? 'MODEL_REQUEST_TIMEOUT'
+        : 'MODEL_NETWORK_ERROR',
+    message: cause instanceof Error ? cause.message : String(cause),
+    source: 'transport',
+    retryable: transportEnd !== 'client_abort',
+    diagnostics: createModelStreamDiagnostics(requestId, {
+      transportEnd,
+      protocolOutcome: transportEnd === 'network_error' ? 'unknown' : 'aborted',
+    }),
+    cause,
+  })
 }
 
 function isRetryableNetworkError(error: unknown): boolean {
@@ -886,16 +1161,81 @@ function parseJsonObject(value: string): unknown {
   }
 }
 
-function anthropicStreamError(json: any): Error {
+function anthropicStreamError(
+  json: any,
+  diagnostics: ModelStreamDiagnostics,
+) {
   const error = json?.error
   const message = stringValue(error?.message) ?? stringValue(json?.message) ?? 'Anthropic stream error'
-  const out = new Error(message)
-  out.name = stringValue(error?.type) ?? stringValue(json?.type) ?? 'anthropic_error'
-  return out
+  return createStructuredModelError({
+    code: stringValue(error?.type) ?? 'MODEL_PROVIDER_FAILED',
+    message,
+    source: 'provider',
+    retryable: false,
+    diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+  })
 }
 
 function cryptoRandom(): string {
   return Math.random().toString(36).slice(2)
+}
+
+function diagnosticsForAnthropicResponse(
+  requestId: string,
+  response: Response,
+): ModelStreamDiagnostics {
+  return createModelStreamDiagnostics(requestId, {
+    contentType: response.headers.get('content-type') ?? undefined,
+    providerRequestId:
+      response.headers.get('request-id') ??
+      response.headers.get('x-request-id') ??
+      undefined,
+  })
+}
+
+function incompleteAnthropicStreamError(diagnostics: ModelStreamDiagnostics) {
+  diagnostics.protocolOutcome = 'missing_terminal'
+  diagnostics.sawProtocolTerminal = false
+  return createStructuredModelError({
+    code: MODEL_STREAM_INCOMPLETE_CODE,
+    message: 'Anthropic stream ended before message_stop was received.',
+    source: 'protocol',
+    retryable: true,
+    diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+  })
+}
+
+function normalizeAnthropicStreamingError(
+  error: unknown,
+  diagnostics: ModelStreamDiagnostics | undefined,
+  controller: AbortController,
+  requestSignal: AbortSignal | undefined,
+) {
+  if (isStructuredModelError(error)) return error
+  const state = diagnostics ?? createModelStreamDiagnostics('unknown')
+  if (controller.signal.aborted) {
+    state.transportEnd = requestSignal?.aborted ? 'client_abort' : 'server_abort'
+    state.protocolOutcome = 'aborted'
+    return createStructuredModelError({
+      code: requestSignal?.aborted ? 'MODEL_REQUEST_ABORTED' : 'MODEL_REQUEST_TIMEOUT',
+      message: requestSignal?.aborted
+        ? 'Model request was cancelled by the client.'
+        : 'Model request timed out or was aborted.',
+      source: 'transport',
+      retryable: !requestSignal?.aborted,
+      diagnostics: snapshotModelStreamDiagnostics(state),
+      cause: error,
+    })
+  }
+  state.transportEnd = 'network_error'
+  return createStructuredModelError({
+    code: 'MODEL_STREAM_NETWORK_ERROR',
+    message: error instanceof Error ? error.message : String(error),
+    source: 'transport',
+    retryable: true,
+    diagnostics: snapshotModelStreamDiagnostics(state),
+    cause: error,
+  })
 }
 
 function objectValue(value: unknown): Record<string, unknown> | undefined {

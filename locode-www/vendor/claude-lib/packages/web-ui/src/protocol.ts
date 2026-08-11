@@ -7,6 +7,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { AtMentionMatch, AtSuggestion } from './chat/atSuggestions.js';
 import type { CommandMatch, CommandSuggestion } from './chat/commands/commandTypes.js';
 import type { ModelSelection } from './chat/modelOptions.js';
+import type { AgentTraceCaptureLevel } from './chat/chatPanelTypes.js';
 
 export interface SubscriptionStore<TSnapshot> {
   getSnapshot(): TSnapshot;
@@ -48,6 +49,12 @@ export type WebUiEvent =
   | { type: 'chat.send' }
   | { type: 'chat.retryLastError' }
   | { type: 'chat.stop' }
+  | { type: 'chat.debug.open' }
+  | { type: 'chat.debug.level'; level: AgentTraceCaptureLevel }
+  | { type: 'chat.debug.consoleMirror'; enabled: boolean }
+  | { type: 'chat.debug.trace.select'; traceId: string; runId?: string }
+  | { type: 'chat.debug.export'; traceId?: string }
+  | { type: 'chat.debug.clear'; traceId?: string }
   | { type: 'permission.resolve'; decision: PermissionDecision; options?: { allowAll?: boolean } }
   | { type: 'file.open'; path: string; options?: FileOpenOptions }
   | { type: 'file.delete'; path: string }

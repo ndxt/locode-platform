@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  MODEL_PROVIDER_FAILED_CODE,
+  MODEL_STREAM_INCOMPLETE_CODE,
   createClaudeCodeAgentRuntime,
   createMemoryStorageAdapter,
+  createStructuredModelError,
   createToolPool,
+  type AgentTraceEvent,
   type ModelAdapter,
   type RuntimeMessage,
   type RuntimeTool,
@@ -19,6 +23,189 @@ import {
   ScriptedBrowserModel,
 } from '../../../vendor/claude-lib/test/browserHarness.ts';
 import { createPiAgentRuntime } from '../src/index.ts';
+
+test('Pi persists partial text and classifies a missing model terminal without executing tools', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const traceEvents: AgentTraceEvent[] = [];
+  let toolExecutions = 0;
+  const model: ModelAdapter = {
+    async *stream() {
+      yield { type: 'message_start', messageId: 'partial-message' } as const;
+      yield { type: 'text_delta', text: '已经生成的部分回答' } as const;
+      yield {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: 'partial-tool',
+        name: 'Write',
+        inputDelta: '{"path":"unfinished',
+      } as const;
+      const diagnostics = {
+        requestId: 'model-request-incomplete',
+        transportEnd: 'eof' as const,
+        protocolOutcome: 'missing_terminal' as const,
+        bytesReceived: 128,
+        transportChunkCount: 2,
+        frameCount: 3,
+        malformedFrameCount: 0,
+        sawProtocolTerminal: false,
+      };
+      const error = createStructuredModelError({
+        code: MODEL_STREAM_INCOMPLETE_CODE,
+        message: 'stream ended before finish_reason',
+        source: 'protocol',
+        retryable: true,
+        diagnostics,
+      });
+      yield { type: 'error', error, diagnostics } as const;
+    },
+  };
+  const toolRegistry: ToolRegistry = {
+    createTools: () => [
+      {
+        name: 'Write',
+        description: 'must never execute from an incomplete stream',
+        inputSchema: { type: 'object' },
+        // eslint-disable-next-line require-yield
+        async *execute() {
+          toolExecutions += 1;
+          return { content: 'unexpected' };
+        },
+      },
+    ],
+  };
+  const runtime = await createPiAgentRuntime({
+    toolRegistry,
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+      trace: { emit: (event) => traceEvents.push(event) },
+    },
+  });
+  const session = await runtime.createSession({
+    cwd: workspace.cwd(),
+    sessionId: 'pi_incomplete',
+  });
+  const events = await collectBrowserEvents(
+    session.send({
+      text: 'start',
+      trace: {
+        traceId: 'trace_pi_incomplete',
+        runId: 'run_pi_incomplete',
+        rootRunId: 'run_pi_incomplete',
+        level: 'metadata',
+      },
+    }),
+  );
+
+  const runtimeError = events.find((event) => event.type === 'runtime_error');
+  const result = events.find((event) => event.type === 'result');
+  assert.equal(
+    runtimeError?.type === 'runtime_error' ? runtimeError.code : undefined,
+    MODEL_STREAM_INCOMPLETE_CODE,
+  );
+  assert.equal(
+    runtimeError?.type === 'runtime_error' ? runtimeError.traceId : undefined,
+    'trace_pi_incomplete',
+  );
+  assert.equal(result?.type === 'result' ? result.stopReason : undefined, 'incomplete');
+  assert.equal(result?.type === 'result' ? result.text : undefined, '已经生成的部分回答');
+  assert.equal(toolExecutions, 0);
+
+  const messages = await session.getMessages();
+  const partial = messages.find((message) => message.id === 'partial-message');
+  assert.equal(partial?.content, '已经生成的部分回答');
+  assert.equal(partial?.metadata?.incomplete, true);
+  assert.equal(partial?.metadata?.partialResponseStatus, 'incomplete');
+  assert.equal(partial?.metadata?.errorCode, MODEL_STREAM_INCOMPLETE_CODE);
+  assert.equal(partial?.metadata?.traceId, 'trace_pi_incomplete');
+  assert.deepEqual(partial?.toolCalls ?? [], []);
+  assert.equal(
+    traceEvents.some(
+      (event) => event.category === 'model' && event.name === 'request_incomplete',
+    ),
+    true,
+  );
+  assert.equal(
+    traceEvents.some(
+      (event) =>
+        event.category === 'run' &&
+        event.name === 'incomplete' &&
+        event.context.traceId === 'trace_pi_incomplete',
+    ),
+    true,
+  );
+  const runStarted = traceEvents.find(
+    (event) => event.category === 'run' && event.name === 'started',
+  );
+  const turnStarted = traceEvents.find(
+    (event) => event.category === 'turn' && event.name === 'started',
+  );
+  const modelStarted = traceEvents.find(
+    (event) => event.category === 'model' && event.name === 'request_started',
+  );
+  assert.equal(turnStarted?.context.parentSpanId, runStarted?.context.spanId);
+  assert.equal(modelStarted?.context.parentSpanId, turnStarted?.context.spanId);
+  assert.equal(
+    traceEvents.every(
+      (event) =>
+        event.context.spanId === undefined || event.context.spanId !== event.context.parentSpanId,
+    ),
+    true,
+  );
+  await runtime.dispose();
+});
+
+test('Pi restores provider-failed partial text as an error instead of incomplete', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const model: ModelAdapter = {
+    async *stream() {
+      yield { type: 'message_start', messageId: 'provider-failed-partial' } as const;
+      yield { type: 'text_delta', text: 'partial before provider reset' } as const;
+      const diagnostics = {
+        requestId: 'model-provider-failed',
+        transportEnd: 'network_error' as const,
+        protocolOutcome: 'provider_failed' as const,
+        bytesReceived: 96,
+        transportChunkCount: 2,
+        frameCount: 2,
+        malformedFrameCount: 0,
+        sawProtocolTerminal: false,
+      };
+      const error = createStructuredModelError({
+        code: MODEL_PROVIDER_FAILED_CODE,
+        message: 'provider reset',
+        source: 'transport',
+        retryable: true,
+        diagnostics,
+      });
+      yield { type: 'error', error, diagnostics } as const;
+    },
+  };
+  const runtime = await createPiAgentRuntime({
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+
+  const events = await collectBrowserEvents(session.send({ text: 'start' }));
+
+  const final = events.at(-1);
+  assert.equal(final?.type === 'result' ? final.stopReason : undefined, 'error');
+  const partial = (await session.getMessages()).find(
+    (message) => message.id === 'provider-failed-partial',
+  );
+  assert.equal(partial?.content, 'partial before provider reset');
+  assert.equal(partial?.metadata?.incomplete, false);
+  assert.equal(partial?.metadata?.partialResponseStatus, 'error');
+  assert.equal(partial?.metadata?.errorCode, MODEL_PROVIDER_FAILED_CODE);
+  await runtime.dispose();
+});
 
 test('Pi streams text and executes a file write exactly once', async () => {
   const workspace = createMemoryWorkspaceAdapter();
@@ -661,6 +848,7 @@ test('Pi repeated compaction always keeps the synthetic summary as user context'
 test('fork Skills persist an isolated internal Pi child session linked to the parent', async () => {
   const workspace = createMemoryWorkspaceAdapter();
   const storage = createMemoryStorageAdapter();
+  const traceEvents: AgentTraceEvent[] = [];
   const storedEntrySessions = new Map<string, unknown[]>();
   const skills: SkillProvider = {
     async listSkills() {
@@ -697,6 +885,7 @@ test('fork Skills persist an isolated internal Pi child session linked to the pa
       permissions: browserAutoPermission(),
       storage,
       skills,
+      trace: { emit: (event) => traceEvents.push(event) },
     },
     sessionEntryStore: {
       async replaceSession(sessionId, entries) {
@@ -708,7 +897,17 @@ test('fork Skills persist an isolated internal Pi child session linked to the pa
     cwd: workspace.cwd(),
     sessionId: 'pi-parent',
   });
-  const events = await collectBrowserEvents(parent.send('/forked'));
+  const events = await collectBrowserEvents(
+    parent.send({
+      text: '/forked',
+      trace: {
+        traceId: 'trace-pi-fork',
+        runId: 'run-pi-parent',
+        rootRunId: 'run-pi-parent',
+        level: 'metadata',
+      },
+    }),
+  );
   const childStart = events.find((event) => event.type === 'subagent_start');
   assert.equal(childStart?.type, 'subagent_start');
   const childSessionId = childStart?.type === 'subagent_start' ? childStart.agentId : '';
@@ -735,6 +934,18 @@ test('fork Skills persist an isolated internal Pi child session linked to the pa
     'internal',
   );
   assert.equal(storedEntrySessions.has(childSessionId), true);
+  const rootRun = traceEvents.find(
+    (event) => event.category === 'run' && event.name === 'started' && !event.context.parentRunId,
+  );
+  const childRun = traceEvents.find(
+    (event) => event.category === 'subagent' && event.name === 'started',
+  );
+  assert.equal(childRun?.context.traceId, 'trace-pi-fork');
+  assert.equal(childRun?.context.rootRunId, 'run-pi-parent');
+  assert.equal(childRun?.context.parentRunId, 'run-pi-parent');
+  assert.notEqual(childRun?.context.runId, 'run-pi-parent');
+  assert.equal(childRun?.context.parentSpanId, rootRun?.context.spanId);
+  assert.ok(childRun?.context.spanId);
   await runtime.dispose();
 });
 

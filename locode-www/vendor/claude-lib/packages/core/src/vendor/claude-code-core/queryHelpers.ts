@@ -1,6 +1,8 @@
 import type { AgentDefinition } from '../../protocol/agents.js'
 import type { AgentStreamEvent } from '../../protocol/events.js'
 import { randomUUID } from '../../runtime/ids.js'
+import type { AgentTraceContext } from '../../protocol/trace.js'
+import { isStructuredModelError } from '../../adapters/modelErrors.js'
 
 export function createMessageId(prefix: string): string {
   return `${prefix}_${randomUUID()}`
@@ -12,7 +14,7 @@ export function finalResult(
   isError: boolean,
   stopReason?: string | null,
   usage?: unknown,
-  options: { errors?: string[]; durationMs?: number } = {},
+  options: { errors?: string[]; durationMs?: number; trace?: AgentTraceContext } = {},
 ): AgentStreamEvent {
   return {
     type: 'result',
@@ -23,15 +25,27 @@ export function finalResult(
     usage,
     durationMs: options.durationMs,
     errors: options.errors,
+    traceId: options.trace?.traceId,
+    runId: options.trace?.runId,
+    modelRequestId: options.trace?.modelRequestId,
   }
 }
 
-export function runtimeError(message: string, agentId?: string, error?: unknown): AgentStreamEvent {
+export function runtimeError(
+  message: string,
+  agentId?: string,
+  error?: unknown,
+  trace?: AgentTraceContext,
+): AgentStreamEvent {
   return {
     type: 'runtime_error',
     message,
     error,
     agentId,
+    code: isStructuredModelError(error) ? error.code : undefined,
+    traceId: trace?.traceId,
+    runId: trace?.runId,
+    modelRequestId: trace?.modelRequestId,
   }
 }
 

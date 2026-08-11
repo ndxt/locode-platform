@@ -3,6 +3,8 @@ import type { RuntimeMessage } from '../protocol/events.js';
 import type { ToolPermissionRequest, PermissionDecision } from '../protocol/permissions.js';
 import type { LoadedSkill, SkillDefinition } from '../protocol/skills.js';
 import type { RuntimeToolSchema } from '../protocol/tools.js';
+import type { AgentTraceContext, AgentTraceSinkLike } from '../protocol/trace.js';
+import type { ModelStreamDiagnostics } from './modelErrors.js';
 
 export interface RuntimeAdapters {
   model: ModelAdapter;
@@ -14,6 +16,7 @@ export interface RuntimeAdapters {
   mcp?: McpAdapter;
   lsp?: LspAdapter;
   telemetry?: TelemetryAdapter;
+  trace?: AgentTraceSinkLike;
 }
 
 export type ModelThinkingEffort = 'low' | 'medium' | 'high' | 'max';
@@ -36,6 +39,7 @@ export interface ModelRequest {
   thinking?: ThinkingRuntimeOptions;
   signal?: AbortSignal;
   metadata?: Record<string, unknown>;
+  trace?: AgentTraceContext;
 }
 
 export interface WebSearchSource {
@@ -86,9 +90,10 @@ export type ModelStreamEvent =
       stopReason?: string | null;
       usage?: unknown;
       reasoning?: string;
+      diagnostics?: ModelStreamDiagnostics;
       raw?: unknown;
     }
-  | { type: 'error'; error: unknown };
+  | { type: 'error'; error: unknown; diagnostics?: ModelStreamDiagnostics; raw?: unknown };
 
 export interface ModelAdapter {
   stream(request: ModelRequest): AsyncIterable<ModelStreamEvent>;

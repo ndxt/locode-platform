@@ -45,6 +45,69 @@ export interface ChatSnapshot {
   currentSessionTitle: string;
   sessions: ChatSessionSummary[];
   canManageSessions: boolean;
+  agentDebug?: AgentDebugSnapshot;
+}
+
+export type AgentTraceCaptureLevel = 'off' | 'metadata' | 'detailed';
+
+export interface AgentTraceRunView {
+  traceId: string;
+  runId: string;
+  rootRunId?: string;
+  parentRunId?: string;
+  sessionId?: string;
+  rootSessionId?: string;
+  agentId?: string;
+  engineId?: AgentEngineId;
+  provider?: string;
+  model?: string;
+  durationMs?: number;
+  modelDurationMs?: number;
+  firstTokenLatencyMs?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  transportEnd?: string;
+  protocolOutcome?: string;
+  errorCode?: string;
+  startedAt: string;
+  endedAt?: string;
+  status: 'running' | 'success' | 'incomplete' | 'error' | 'aborted' | 'timeout';
+}
+
+export interface AgentTraceEventView {
+  eventId: string;
+  traceId: string;
+  runId: string;
+  parentRunId?: string;
+  timestamp: string;
+  source: string;
+  sourceSequence: number;
+  level: 'debug' | 'info' | 'warn' | 'error';
+  type: string;
+  phase?: 'start' | 'progress' | 'end';
+  outcome?: string;
+  agentId?: string;
+  turnId?: string;
+  modelRequestId?: string;
+  toolUseId?: string;
+  spanId?: string;
+  parentSpanId?: string;
+  toolName?: string;
+  model?: string;
+  data?: Record<string, unknown>;
+}
+
+export interface AgentDebugSnapshot {
+  openToken: number;
+  level: AgentTraceCaptureLevel;
+  consoleMirror: boolean;
+  activeTraceId?: string;
+  selectedTraceId?: string;
+  selectedRunId?: string;
+  runs: AgentTraceRunView[];
+  events: AgentTraceEventView[];
+  loading?: boolean;
+  warning?: string;
 }
 
 export interface ChatContextUsage {

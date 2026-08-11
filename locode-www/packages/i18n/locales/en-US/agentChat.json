@@ -2,7 +2,7 @@
   "header": {
     "newSession": "New session",
     "clearSessionHistory": "Clear current session history",
-    "showRawEvents": "Show raw events",
+    "showRawEvents": "Open Agent debug",
     "sessionTitle": "Session title",
     "renameSessionHint": "Double-click to rename session"
   },

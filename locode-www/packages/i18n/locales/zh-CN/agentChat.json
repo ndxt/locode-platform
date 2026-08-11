@@ -2,7 +2,7 @@
   "header": {
     "newSession": "新建会话",
     "clearSessionHistory": "清空当前会话历史",
-    "showRawEvents": "显示原始事件",
+    "showRawEvents": "打开 Agent 调试",
     "sessionTitle": "会话标题",
     "renameSessionHint": "双击重命名会话"
   },

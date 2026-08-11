@@ -13,6 +13,12 @@ import type {
 } from '../../tools/types.js'
 import { toolError } from '../../tools/types.js'
 import { errorToMessage } from './queryHelpers.js'
+import {
+  createAgentTraceContext,
+  emitAgentTrace,
+  type AgentTraceContext,
+} from '../../protocol/trace.js'
+import { randomUUID } from '../../runtime/ids.js'
 
 export async function* executeToolCall(input: {
   toolCall: RuntimeToolCall
@@ -29,8 +35,27 @@ export async function* executeToolCall(input: {
     maxTurns?: number
     parentToolUseId?: string
   }): AsyncGenerator<AgentStreamEvent, string>
+  trace?: AgentTraceContext
 }): AsyncGenerator<AgentStreamEvent, ToolExecutionResult> {
   const { toolCall, tools, container, agentId } = input
+  const trace = input.trace
+    ? createAgentTraceContext({
+        ...input.trace,
+        toolUseId: toolCall.id,
+        spanId: `span_${randomUUID()}`,
+        parentSpanId: input.trace.spanId,
+      })
+    : undefined
+  if (trace) {
+    emitAgentTrace(container.adapters.trace, {
+      source: 'core.runtime',
+      level: 'info',
+      category: 'tool',
+      name: 'tool.execution.started',
+      context: trace,
+      data: { toolName: toolCall.name },
+    })
+  }
   yield {
     type: 'tool_use_start',
     toolUseId: toolCall.id,
@@ -50,11 +75,21 @@ export async function* executeToolCall(input: {
       isError: true,
       agentId,
     }
+    if (trace) {
+      emitAgentTrace(container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'error',
+        category: 'tool',
+        name: 'tool.execution.failed',
+        context: trace,
+        data: { toolName: toolCall.name, reason: 'unavailable' },
+      })
+    }
     return result
   }
 
   const context: ToolExecutionContext = {
-    services: createToolServices(container),
+    services: createToolServices(container, trace),
     toolUseId: toolCall.id,
     agentId,
     runSubagent: subagentInput => input.runSubagent(subagentInput),
@@ -78,6 +113,16 @@ export async function* executeToolCall(input: {
     result: eventResult,
     isError: result.isError,
     agentId,
+  }
+  if (trace) {
+    emitAgentTrace(container.adapters.trace, {
+      source: 'core.runtime',
+      level: result.isError ? 'error' : 'info',
+      category: 'tool',
+      name: result.isError ? 'tool.execution.failed' : 'tool.execution.completed',
+      context: trace,
+      data: { toolName: toolCall.name, isError: Boolean(result.isError) },
+    })
   }
   return {
     ...result,
@@ -127,14 +172,17 @@ async function* drainTool(
   }
 }
 
-function createToolServices(container: RuntimeContainer): ToolServices {
+function createToolServices(
+  container: RuntimeContainer,
+  trace?: AgentTraceContext,
+): ToolServices {
   const skillsProvider = createRuntimeSkillProvider(container.adapters)
   return {
     sessionId: container.sessionId,
     cwd: container.cwd,
     currentDirectory: container.currentDirectory,
     workspace: container.adapters.workspace,
-    permissionChannel: createPermissionService(container),
+    permissionChannel: createPermissionService(container, trace),
     appState: container.appState,
     fileState: container.fileState,
     abortSignal: container.abortController.signal,
@@ -154,9 +202,29 @@ function createToolServices(container: RuntimeContainer): ToolServices {
   }
 }
 
-function createPermissionService(container: RuntimeContainer): ToolPermissionService {
+function createPermissionService(
+  container: RuntimeContainer,
+  trace?: AgentTraceContext,
+): ToolPermissionService {
   return {
     async *request(request: Omit<ToolPermissionRequest, 'sessionId'>) {
+      const permissionTrace = trace
+        ? createAgentTraceContext({
+            ...trace,
+            spanId: `span_${randomUUID()}`,
+            parentSpanId: trace.spanId,
+          })
+        : undefined
+      if (permissionTrace) {
+        emitAgentTrace(container.adapters.trace, {
+          source: 'core.runtime',
+          level: 'info',
+          category: 'permission',
+          name: 'permission.requested',
+          context: permissionTrace,
+          data: { requestId: request.requestId, toolName: request.toolName },
+        })
+      }
       if (!request.forceAsk && isAllowedByActiveSkill(request.toolName, container.appState.get().skillAllowedTools)) {
         const decision: PermissionDecision = { behavior: 'allow' }
         yield {
@@ -164,9 +232,30 @@ function createPermissionService(container: RuntimeContainer): ToolPermissionSer
           requestId: request.requestId,
           decision,
         }
+        if (permissionTrace) {
+          emitAgentTrace(container.adapters.trace, {
+            source: 'core.runtime',
+            level: 'info',
+            category: 'permission',
+            name: 'permission.resolved',
+            context: permissionTrace,
+            data: { requestId: request.requestId, behavior: decision.behavior, automatic: true },
+          })
+        }
         return decision
       }
-      return yield* container.permissionChannel.request(request)
+      const decision = yield* container.permissionChannel.request(request)
+      if (permissionTrace) {
+        emitAgentTrace(container.adapters.trace, {
+          source: 'core.runtime',
+          level: decision.behavior === 'deny' ? 'warn' : 'info',
+          category: 'permission',
+          name: 'permission.resolved',
+          context: permissionTrace,
+          data: { requestId: request.requestId, behavior: decision.behavior },
+        })
+      }
+      return decision
     },
   }
 }

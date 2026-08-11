@@ -231,6 +231,7 @@ export const RuntimeErrorCard = memo(function RuntimeErrorCard({
         ) : null}
       </summary>
       {item.code && <div className="card-note">{item.code}</div>}
+      {item.traceId && <div className="card-note">Trace: {item.traceId}</div>}
       {item.error !== undefined && <pre>{formatUnknown(item.error)}</pre>}
     </details>
   );
@@ -245,6 +246,7 @@ export const ResultCard = memo(function ResultCard({
 }) {
   const { t } = useTranslation('agentChat');
   const summary = formatResultSummary(item, t);
+  const incomplete = item.stopReason === 'incomplete';
   return (
     <article
       className={item.isError ? 'timeline-card result-card error' : 'timeline-card result-card'}
@@ -252,7 +254,9 @@ export const ResultCard = memo(function ResultCard({
       <div className="card-title">
         {item.isError ? <XCircle size={15} /> : <CheckCircle2 size={15} />}
         <span className="card-main">
-          <span>{item.isError ? t('timeline.runFailed') : t('timeline.runComplete')}</span>
+          <span>
+            {incomplete ? '不完整回答' : item.isError ? t('timeline.runFailed') : t('timeline.runComplete')}
+          </span>
           {summary && <small>{summary}</small>}
           {typeof item.costUsd === 'number' && (
             <small>{t('timeline.cost', { cost: item.costUsd.toFixed(4) })}</small>
@@ -263,6 +267,7 @@ export const ResultCard = memo(function ResultCard({
         <CardChevron />
       </div>
       {item.errors?.length ? <pre>{item.errors.join('\n')}</pre> : null}
+      {item.traceId ? <div className="card-note">Trace: {item.traceId}</div> : null}
     </article>
   );
 });

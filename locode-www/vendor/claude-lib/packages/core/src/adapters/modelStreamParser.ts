@@ -1,5 +1,13 @@
 import type { ModelProviderProfile } from './modelProfiles/types.js'
 import type { ThinkingRuntimeOptions } from './types.js'
+import {
+  MODEL_STREAM_PARSE_ERROR_CODE,
+  UNSUPPORTED_STREAM_FORMAT_CODE,
+  createModelStreamDiagnostics,
+  createStructuredModelError,
+  snapshotModelStreamDiagnostics,
+  type ModelStreamDiagnostics,
+} from './modelErrors.js'
 
 export type NormalizedToolCall = {
   index?: number
@@ -160,25 +168,195 @@ export function mergeReasoning(output: AggregatedModelOutput, reasoning: Extract
   return reasoning.text === previous ? '' : reasoning.text
 }
 
-export async function* parseSse(body: ReadableStream<Uint8Array>): AsyncIterable<string> {
-  const decoder = new TextDecoder()
+export interface ModelStreamParserOptions {
+  contentType?: string | null
+  diagnostics?: ModelStreamDiagnostics
+}
+
+export function hasMalformedToolCallArguments(output: AggregatedModelOutput): boolean {
+  for (const toolCall of output.toolCalls.values()) {
+    const value = toolCall.arguments.trim()
+    if (!value) continue
+    try {
+      const parsed = JSON.parse(value)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return true
+    } catch {
+      return true
+    }
+  }
+  return false
+}
+
+export async function* parseModelStream(
+  body: ReadableStream<Uint8Array>,
+  options: ModelStreamParserOptions = {},
+): AsyncIterable<string> {
+  const contentType = options.contentType?.split(';', 1)[0]?.trim().toLowerCase()
+  if (!contentType || contentType === 'text/event-stream') {
+    yield* parseSse(body, options.diagnostics)
+    return
+  }
+  if (
+    contentType === 'application/x-ndjson' ||
+    contentType === 'application/ndjson' ||
+    contentType === 'application/jsonl' ||
+    contentType === 'application/json-seq'
+  ) {
+    yield* parseNdjson(body, options.diagnostics)
+    return
+  }
+  const diagnostics = options.diagnostics ?? createModelStreamDiagnostics('unknown')
+  diagnostics.contentType = options.contentType ?? undefined
+  diagnostics.transportEnd = 'parse_error'
+  throw createStructuredModelError({
+    code: UNSUPPORTED_STREAM_FORMAT_CODE,
+    message: `Unsupported model stream content type: ${options.contentType ?? 'unknown'}`,
+    source: 'protocol',
+    retryable: false,
+    diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+  })
+}
+
+export async function* parseSse(
+  body: ReadableStream<Uint8Array>,
+  diagnostics?: ModelStreamDiagnostics,
+): AsyncIterable<string> {
+  const state = diagnostics ?? createModelStreamDiagnostics('unknown')
+  state.streamFormat = 'sse'
+  const decoder = new TextDecoder('utf-8', { fatal: true })
   const reader = body.getReader()
   let buffer = ''
-  while (true) {
-    const { value, done } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    let index: number
-    while ((index = buffer.indexOf('\n\n')) !== -1) {
-      const frame = buffer.slice(0, index)
-      buffer = buffer.slice(index + 2)
-      const data = frame
-        .split(/\r?\n/)
-        .filter(line => line.startsWith('data:'))
-        .map(line => line.slice(5).trim())
-        .join('\n')
-      if (data) yield data
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      state.bytesReceived += value.byteLength
+      state.transportChunkCount += 1
+      buffer += decodeChunk(decoder, value, true, state)
+      while (true) {
+        const boundary = findSseFrameBoundary(buffer)
+        if (!boundary) break
+        const frame = buffer.slice(0, boundary.index)
+        buffer = buffer.slice(boundary.index + boundary.length)
+        const payload = parseSseFrame(frame, state)
+        if (payload !== undefined) yield payload
+      }
     }
+    buffer += decodeChunk(decoder, undefined, false, state)
+    if (buffer.length > 0) {
+      const payload = parseSseFrame(buffer, state)
+      if (payload !== undefined) yield payload
+    }
+  } finally {
+    reader.releaseLock()
+  }
+}
+
+export async function* parseNdjson(
+  body: ReadableStream<Uint8Array>,
+  diagnostics?: ModelStreamDiagnostics,
+): AsyncIterable<string> {
+  const state = diagnostics ?? createModelStreamDiagnostics('unknown')
+  state.streamFormat = 'ndjson'
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  const reader = body.getReader()
+  let buffer = ''
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      state.bytesReceived += value.byteLength
+      state.transportChunkCount += 1
+      buffer += decodeChunk(decoder, value, true, state)
+      let lineBreak: RegExpExecArray | null
+      while ((lineBreak = /\r?\n/.exec(buffer)) !== null) {
+        const line = buffer.slice(0, lineBreak.index)
+        buffer = buffer.slice(lineBreak.index + lineBreak[0].length)
+        const payload = parseNdjsonLine(line, state)
+        if (payload !== undefined) yield payload
+      }
+    }
+    buffer += decodeChunk(decoder, undefined, false, state)
+    const payload = parseNdjsonLine(buffer, state)
+    if (payload !== undefined) yield payload
+  } finally {
+    reader.releaseLock()
+  }
+}
+
+function parseSseFrame(
+  frame: string,
+  diagnostics: ModelStreamDiagnostics,
+): string | undefined {
+  const dataLines: string[] = []
+  let meaningfulLine = false
+  for (const line of frame.split(/\r?\n/)) {
+    if (!line || line.startsWith(':')) continue
+    if (line === 'data') {
+      dataLines.push('')
+      meaningfulLine = true
+      continue
+    }
+    if (line.startsWith('data:')) {
+      const value = line.slice(5)
+      dataLines.push(value.startsWith(' ') ? value.slice(1) : value)
+      meaningfulLine = true
+      continue
+    }
+    if (!line.startsWith('event:') && !line.startsWith('id:') && !line.startsWith('retry:')) {
+      meaningfulLine = true
+    }
+  }
+  if (dataLines.length === 0) {
+    if (meaningfulLine) diagnostics.malformedFrameCount += 1
+    return undefined
+  }
+  const payload = dataLines.join('\n')
+  if (!payload) return undefined
+  markParsedFrame(diagnostics)
+  return payload
+}
+
+function parseNdjsonLine(
+  line: string,
+  diagnostics: ModelStreamDiagnostics,
+): string | undefined {
+  const payload = line.trim()
+  if (!payload) return undefined
+  markParsedFrame(diagnostics)
+  return payload
+}
+
+function markParsedFrame(diagnostics: ModelStreamDiagnostics): void {
+  diagnostics.frameCount += 1
+  diagnostics.lastEventAt = new Date().toISOString()
+}
+
+function findSseFrameBoundary(
+  buffer: string,
+): { index: number; length: number } | undefined {
+  const match = /\r?\n\r?\n/.exec(buffer)
+  return match ? { index: match.index, length: match[0].length } : undefined
+}
+
+function decodeChunk(
+  decoder: TextDecoder,
+  value: Uint8Array | undefined,
+  stream: boolean,
+  diagnostics: ModelStreamDiagnostics,
+): string {
+  try {
+    return value ? decoder.decode(value, { stream }) : decoder.decode()
+  } catch (cause) {
+    diagnostics.transportEnd = 'parse_error'
+    throw createStructuredModelError({
+      code: MODEL_STREAM_PARSE_ERROR_CODE,
+      message: 'Model stream contains invalid or truncated UTF-8.',
+      source: 'protocol',
+      retryable: true,
+      diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+      cause,
+    })
   }
 }
 

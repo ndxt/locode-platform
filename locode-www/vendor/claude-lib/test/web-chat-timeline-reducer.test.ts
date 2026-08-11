@@ -425,6 +425,66 @@ describe('web chat timeline reducer', () => {
     expect(visibleItems[0]).toMatchObject({ text: 'after clear' });
   });
 
+  it('restores an incomplete answer marker and trace identity from transcript metadata', () => {
+    const items = transcriptToTimelineItems([
+      {
+        id: 'partial-a1',
+        role: 'assistant',
+        content: 'partial response',
+        metadata: {
+          incomplete: true,
+          errorCode: 'MODEL_STREAM_INCOMPLETE',
+          traceId: 'trace-1',
+          runId: 'run-1',
+          modelRequestId: 'model-1',
+        },
+      },
+    ]);
+
+    expect(items[0]).toMatchObject({
+      type: 'assistant',
+      text: 'partial response',
+      streaming: false,
+    });
+    expect(items[1]).toMatchObject({
+      type: 'result',
+      text: 'partial response',
+      isError: true,
+      stopReason: 'incomplete',
+      errors: ['MODEL_STREAM_INCOMPLETE'],
+      traceId: 'trace-1',
+      runId: 'run-1',
+      modelRequestId: 'model-1',
+    });
+  });
+
+  it('restores a provider failure marker without relabeling it as incomplete', () => {
+    const items = transcriptToTimelineItems([
+      {
+        id: 'partial-network-a1',
+        role: 'assistant',
+        content: 'partial before reset',
+        metadata: {
+          incomplete: false,
+          partialResponseStatus: 'error',
+          errorCode: 'MODEL_PROVIDER_FAILED',
+          traceId: 'trace-network',
+          runId: 'run-network',
+          modelRequestId: 'model-network',
+        },
+      },
+    ]);
+
+    expect(items[1]).toMatchObject({
+      type: 'result',
+      text: 'partial before reset',
+      isError: true,
+      stopReason: 'error',
+      errors: ['MODEL_PROVIDER_FAILED'],
+      traceId: 'trace-network',
+    });
+  });
+
   it('restores tool summaries and file operation cards from transcript history', () => {
     const items = transcriptToTimelineItems([
       {

@@ -1,5 +1,5 @@
 import type { PermissionDecision } from '@local/claude-code-agent-runtime/browser'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { AtMentionMatch, AtSuggestion } from './atSuggestions.js'
 import { ChatHeader } from './ChatHeader.js'
 import { ChatTimeline } from './ChatTimeline.js'
@@ -11,6 +11,10 @@ import type { ModelSelection } from './modelOptions.js'
 import type { ChatModeOption, ThinkingEffortOption, WebUiEventBus } from '../protocol.js'
 
 export type {
+  AgentDebugSnapshot,
+  AgentTraceCaptureLevel,
+  AgentTraceEventView,
+  AgentTraceRunView,
   ChatContextUsage,
   ChatEngineOption,
   ChatSessionSummary,
@@ -43,6 +47,12 @@ export function ChatPanel({ snapshot, bus }: { snapshot: ChatSnapshot; bus: WebU
       onSend={() => bus.publish({ type: 'chat.send' })}
       onRetryLastError={() => bus.publish({ type: 'chat.retryLastError' })}
       onStop={() => bus.publish({ type: 'chat.stop' })}
+      onDebugLevelChange={level => bus.publish({ type: 'chat.debug.level', level })}
+      onDebugConsoleMirrorChange={enabled => bus.publish({ type: 'chat.debug.consoleMirror', enabled })}
+      onDebugTraceSelect={(traceId, runId) =>
+        bus.publish({ type: 'chat.debug.trace.select', traceId, runId })}
+      onDebugExport={traceId => bus.publish({ type: 'chat.debug.export', traceId })}
+      onDebugClear={traceId => bus.publish({ type: 'chat.debug.clear', traceId })}
       onResolvePermission={(decision, options) => bus.publish({ type: 'permission.resolve', decision, options })}
       onOpenFile={path => bus.publish({ type: 'file.open', path, options: { revealInFileTree: true } })}
     />
@@ -85,6 +95,7 @@ export function ChatPanelView({
   currentSessionTitle,
   sessions,
   canManageSessions,
+  agentDebug,
   onChatModeChange,
   onEngineChange,
   onModelSelectionChange,
@@ -109,6 +120,11 @@ export function ChatPanelView({
   onStop,
   onResolvePermission,
   onOpenFile,
+  onDebugLevelChange,
+  onDebugConsoleMirrorChange,
+  onDebugTraceSelect,
+  onDebugExport,
+  onDebugClear,
 }: ChatSnapshot & {
   onChatModeChange(mode: ChatModeOption): void
   onEngineChange(engineId: ChatSnapshot['engineId']): void
@@ -134,8 +150,17 @@ export function ChatPanelView({
   onStop(): void
   onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
   onOpenFile(path: string): void
+  onDebugLevelChange(level: NonNullable<ChatSnapshot['agentDebug']>['level']): void
+  onDebugConsoleMirrorChange(enabled: boolean): void
+  onDebugTraceSelect(traceId: string, runId?: string): void
+  onDebugExport(traceId?: string): void
+  onDebugClear(traceId?: string): void
 }) {
   const [debugOpen, setDebugOpen] = useState(false)
+
+  useEffect(() => {
+    if ((agentDebug?.openToken ?? 0) > 0) setDebugOpen(true)
+  }, [agentDebug?.openToken])
 
   return (
     <aside className="chat-pane">
@@ -210,7 +235,17 @@ export function ChatPanelView({
         onSend={onSend}
         onStop={onStop}
       />
-      <DebugEventDrawer events={rawEvents} open={debugOpen} onClose={() => setDebugOpen(false)} />
+      <DebugEventDrawer
+        events={rawEvents}
+        debug={agentDebug}
+        open={debugOpen}
+        onClose={() => setDebugOpen(false)}
+        onLevelChange={onDebugLevelChange}
+        onConsoleMirrorChange={onDebugConsoleMirrorChange}
+        onTraceSelect={onDebugTraceSelect}
+        onExport={onDebugExport}
+        onClear={onDebugClear}
+      />
     </aside>
   )
 }

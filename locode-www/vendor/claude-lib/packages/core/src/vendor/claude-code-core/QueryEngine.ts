@@ -30,6 +30,18 @@ import {
   persistTranscript as persistRuntimeTranscript,
 } from './transcript.js'
 import { executeToolCall, toolResultMetadata } from './toolExecution.js'
+import {
+  MODEL_STREAM_INCOMPLETE_CODE,
+  MODEL_PROVIDER_INCOMPLETE_CODE,
+  isStructuredModelError,
+} from '../../adapters/modelErrors.js'
+import {
+  createAgentTraceContext,
+  createChildAgentTraceContext,
+  emitAgentTrace,
+  toAgentTraceError,
+  type AgentTraceContext,
+} from '../../protocol/trace.js'
 
 const MAX_OUTPUT_TOKENS_RECOVERY_LIMIT = 3
 const AGENT_TOOL_NAME = 'Agent'
@@ -63,6 +75,7 @@ export class QueryEngine {
   private readonly agentId?: string
   private readonly parentToolUseId?: string
   private readonly agentPrompt?: string
+  private activeTrace?: AgentTraceContext
 
   constructor(options: QueryEngineOptions) {
     this.container = options.container
@@ -85,16 +98,47 @@ export class QueryEngine {
 
   async *submitMessage(input: string | UserInput): AsyncGenerator<AgentStreamEvent, string> {
     const startedAt = Date.now()
+    const suppliedTrace = typeof input === 'string' ? undefined : input.trace
+    const runTrace = createAgentTraceContext({
+      ...suppliedTrace,
+      sessionId: this.container.sessionId,
+      rootSessionId: suppliedTrace?.rootSessionId ?? suppliedTrace?.sessionId ?? this.container.sessionId,
+      agentId: this.agentId ?? suppliedTrace?.agentId,
+      spanId: suppliedTrace?.spanId ?? `span_${randomUUID()}`,
+    })
+    this.activeTrace = runTrace
+    emitAgentTrace(this.container.adapters.trace, {
+      source: 'core.runtime',
+      level: 'info',
+      category: 'run',
+      name: 'agent.run.started',
+      context: runTrace,
+      data: { model: this.container.model, agentId: this.agentId, engineId: 'claude' },
+    })
     const makeFinalResult = (
       text: string,
       isError: boolean,
       resultStopReason?: string | null,
       resultUsage?: unknown,
       errors?: string[],
-    ): AgentStreamEvent => finalResult(this.container.sessionId, text, isError, resultStopReason, resultUsage, {
-      errors,
-      durationMs: Math.max(0, Date.now() - startedAt),
-    })
+    ): AgentStreamEvent => {
+      const trace = this.activeTrace ?? runTrace
+      const durationMs = Math.max(0, Date.now() - startedAt)
+      emitAgentTrace(this.container.adapters.trace, {
+        source: 'core.runtime',
+        level: isError ? 'error' : 'info',
+        category: 'run',
+        name: isError ? 'agent.run.failed' : 'agent.run.completed',
+        context: trace,
+        durationMs,
+        data: { stopReason: resultStopReason, usage: resultUsage, errors },
+      })
+      return finalResult(this.container.sessionId, text, isError, resultStopReason, resultUsage, {
+        errors,
+        durationMs,
+        trace,
+      })
+    }
 
     const planCommand = await handlePlanSlashCommand(input, this.container)
     if (planCommand.type === 'result') {
@@ -129,9 +173,39 @@ export class QueryEngine {
     let outputTokenRecoveries = 0
 
     for (let turn = 0; turn < this.container.maxTurns; turn++) {
+      const turnTrace = createAgentTraceContext({
+        ...runTrace,
+        turnId: `turn_${turn + 1}_${randomUUID()}`,
+        spanId: `span_${randomUUID()}`,
+        parentSpanId: runTrace.spanId,
+        modelRequestId: undefined,
+        toolUseId: undefined,
+      })
+      this.activeTrace = turnTrace
+      emitAgentTrace(this.container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'info',
+        category: 'turn',
+        name: 'agent.turn.started',
+        context: turnTrace,
+        data: { turn: turn + 1 },
+      })
       if (this.container.abortController.signal.aborted) {
         const reason = this.container.abortController.signal.reason
-        yield runtimeError(`Interrupted${reason ? `: ${String(reason)}` : ''}`, this.agentId)
+        yield runtimeError(
+          `Interrupted${reason ? `: ${String(reason)}` : ''}`,
+          this.agentId,
+          undefined,
+          turnTrace,
+        )
+        emitAgentTrace(this.container.adapters.trace, {
+          source: 'core.runtime',
+          level: 'warn',
+          category: 'turn',
+          name: 'agent.turn.failed',
+          context: turnTrace,
+          data: { stopReason: 'interrupted' },
+        })
         yield makeFinalResult(finalText, true, 'interrupted', usage)
         await this.persistTranscript()
         return finalText
@@ -144,8 +218,34 @@ export class QueryEngine {
           assistant = yield* this.runModelTurn({ toolChoice: 'required' })
         }
       } catch (error) {
-        yield runtimeError(errorToMessage(error), this.agentId, error)
-        yield makeFinalResult(finalText, true, 'error', usage, [
+        const partial = partialAssistantResult(error)
+        if (partial) {
+          finalText = partial.text
+          this.activeTrace = createAgentTraceContext({
+            ...turnTrace,
+            modelRequestId: partial.modelRequestId ?? turnTrace.modelRequestId,
+            spanId: partial.spanId ?? turnTrace.spanId,
+            parentSpanId: partial.parentSpanId ?? turnTrace.parentSpanId,
+          })
+          yield {
+            type: 'assistant_message',
+            messageId: partial.messageId,
+            text: partial.text,
+            content: [{ type: 'text', text: partial.text }],
+            agentId: this.agentId,
+          }
+        }
+        emitAgentTrace(this.container.adapters.trace, {
+          source: 'core.runtime',
+          level: 'error',
+          category: 'turn',
+          name: 'agent.turn.failed',
+          context: turnTrace,
+          data: { stopReason: partial?.status ?? 'error' },
+          error: toAgentTraceError(error),
+        })
+        yield runtimeError(errorToMessage(error), this.agentId, error, this.activeTrace)
+        yield makeFinalResult(finalText, true, partial?.status ?? 'error', usage, [
           errorToMessage(error),
         ])
         await this.persistTranscript()
@@ -222,6 +322,14 @@ export class QueryEngine {
       }
 
       if (assistantToolCalls.length === 0) {
+        emitAgentTrace(this.container.adapters.trace, {
+          source: 'core.runtime',
+          level: 'info',
+          category: 'turn',
+          name: 'agent.turn.completed',
+          context: turnTrace,
+          data: { stopReason, usage, toolCallCount: 0 },
+        })
         yield makeFinalResult(assistant.text, false, stopReason, usage)
         await this.persistTranscript()
         return assistant.text
@@ -233,6 +341,14 @@ export class QueryEngine {
         this.messages.push(...pendingNewMessages)
         await this.persistTranscript()
       }
+      emitAgentTrace(this.container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'info',
+        category: 'turn',
+        name: 'agent.turn.completed',
+        context: turnTrace,
+        data: { stopReason, usage, toolCallCount: assistantToolCalls.length },
+      })
     }
 
     yield runtimeError(`Maximum agent turns reached (${this.container.maxTurns}).`, this.agentId)
@@ -246,17 +362,58 @@ export class QueryEngine {
   private async *runModelTurn(
     options: RunModelTurnOptions = {},
   ): AsyncGenerator<AgentStreamEvent, TurnResult> {
-    return yield* runModelTurn({
-      container: this.container,
-      tools: this.visibleTools(),
-      messages: this.messages,
+    const parentTrace = this.activeTrace ?? createAgentTraceContext({
+      sessionId: this.container.sessionId,
       agentId: this.agentId,
-      parentToolUseId: this.parentToolUseId,
-      agentPrompt: this.agentPrompt,
-      options,
-      compactMessages: compactOptions => this.compactMessages(compactOptions),
-      persistTranscript: () => this.persistTranscript(),
     })
+    const trace = createAgentTraceContext({
+      ...parentTrace,
+      modelRequestId: `model_${randomUUID()}`,
+      spanId: `span_${randomUUID()}`,
+      parentSpanId: parentTrace.spanId,
+    })
+    this.activeTrace = trace
+    emitAgentTrace(this.container.adapters.trace, {
+      source: 'core.runtime',
+      level: 'info',
+      category: 'model',
+      name: 'model.turn.started',
+      context: trace,
+      data: { model: this.container.model, toolChoice: options.toolChoice },
+    })
+    try {
+      const result = yield* runModelTurn({
+        container: this.container,
+        tools: this.visibleTools(),
+        messages: this.messages,
+        agentId: this.agentId,
+        parentToolUseId: this.parentToolUseId,
+        agentPrompt: this.agentPrompt,
+        options,
+        trace,
+        compactMessages: compactOptions => this.compactMessages(compactOptions),
+        persistTranscript: () => this.persistTranscript(),
+      })
+      emitAgentTrace(this.container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'info',
+        category: 'model',
+        name: 'model.turn.completed',
+        context: trace,
+        data: { stopReason: result.stopReason, usage: result.usage },
+      })
+      return result
+    } catch (error) {
+      emitAgentTrace(this.container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'error',
+        category: 'model',
+        name: 'model.turn.failed',
+        context: trace,
+        error: toAgentTraceError(error),
+      })
+      throw error
+    }
   }
 
   private async *runSubagent(input: {
@@ -271,6 +428,24 @@ export class QueryEngine {
   }): AsyncGenerator<AgentStreamEvent, string> {
     const definition = this.findAgent(input.agentType)
     const agentId = `agent_${randomUUID()}`
+    const parentTrace = this.activeTrace ?? createAgentTraceContext({
+      sessionId: this.container.sessionId,
+      agentId: this.agentId,
+    })
+    const childTrace = createChildAgentTraceContext(parentTrace, {
+      agentId,
+      sessionId: this.container.sessionId,
+      spanId: `span_${randomUUID()}`,
+      parentSpanId: parentTrace.spanId,
+    })
+    emitAgentTrace(this.container.adapters.trace, {
+      source: 'core.runtime',
+      level: 'info',
+      category: 'subagent',
+      name: 'subagent.started',
+      context: childTrace,
+      data: { agentType: input.agentType, description: input.description },
+    })
     yield {
       type: 'subagent_start',
       agentId,
@@ -318,7 +493,7 @@ export class QueryEngine {
 
     let text = ''
     let isError = false
-    for await (const event of childEngine.submitMessage(input.prompt)) {
+    for await (const event of childEngine.submitMessage({ text: input.prompt, trace: childTrace })) {
       if (event.type === 'result') {
         text = event.text
         isError = event.isError
@@ -336,6 +511,14 @@ export class QueryEngine {
       this.agentId ?? null,
       this.container.sessionId,
     )
+    emitAgentTrace(this.container.adapters.trace, {
+      source: 'core.runtime',
+      level: isError ? 'error' : 'info',
+      category: 'subagent',
+      name: isError ? 'subagent.failed' : 'subagent.completed',
+      context: childTrace,
+      data: { agentType: input.agentType },
+    })
     yield {
       type: 'subagent_result',
       agentId,
@@ -380,6 +563,7 @@ export class QueryEngine {
       container: this.container,
       agentId: this.agentId,
       runSubagent: subagentInput => this.runSubagent(subagentInput),
+      trace: this.activeTrace,
     })
   }
 
@@ -452,11 +636,53 @@ export class QueryEngine {
   }
 
   private async persistTranscript(): Promise<void> {
-    await persistRuntimeTranscript({
-      container: this.container,
-      agentId: this.agentId,
-      messages: this.messages,
-    })
+    const checkpointTrace = this.activeTrace
+      ? createAgentTraceContext({
+          ...this.activeTrace,
+          spanId: `span_${randomUUID()}`,
+          parentSpanId: this.activeTrace.spanId,
+        })
+      : undefined
+    if (checkpointTrace) {
+      emitAgentTrace(this.container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'debug',
+        category: 'checkpoint',
+        name: 'session.checkpoint.started',
+        context: checkpointTrace,
+        data: { messageCount: this.messages.length, sidechain: Boolean(this.agentId) },
+      })
+    }
+    try {
+      await persistRuntimeTranscript({
+        container: this.container,
+        agentId: this.agentId,
+        messages: this.messages,
+      })
+      if (checkpointTrace) {
+        emitAgentTrace(this.container.adapters.trace, {
+          source: 'core.runtime',
+          level: 'debug',
+          category: 'checkpoint',
+          name: 'session.checkpoint.persisted',
+          context: checkpointTrace,
+          data: { messageCount: this.messages.length, sidechain: Boolean(this.agentId) },
+        })
+      }
+    } catch (error) {
+      if (checkpointTrace) {
+        emitAgentTrace(this.container.adapters.trace, {
+          source: 'core.runtime',
+          level: 'error',
+          category: 'checkpoint',
+          name: 'session.checkpoint.failed',
+          context: checkpointTrace,
+          data: { messageCount: this.messages.length, sidechain: Boolean(this.agentId) },
+          error: toAgentTraceError(error),
+        })
+      }
+      throw error
+    }
   }
 
   private compactMessages(options: CompactSessionOptions): Promise<AgentStreamEvent> {
@@ -464,6 +690,7 @@ export class QueryEngine {
       container: this.container,
       messages: this.messages,
       options,
+      trace: this.activeTrace,
     })
   }
 
@@ -514,6 +741,43 @@ export class QueryEngine {
       cwd: this.container.currentDirectory,
       workspace: this.container.adapters.workspace,
     })
+  }
+}
+
+function partialAssistantResult(error: unknown): {
+  messageId: string
+  text: string
+  status: 'incomplete' | 'error' | 'aborted'
+  modelRequestId?: string
+  spanId?: string
+  parentSpanId?: string
+} | undefined {
+  if (!error || typeof error !== 'object') return undefined
+  const details = (error as { details?: unknown }).details
+  if (!details || typeof details !== 'object') return undefined
+  const partial = (details as { partialAssistant?: unknown }).partialAssistant
+  if (!partial || typeof partial !== 'object') return undefined
+  const value = partial as Record<string, unknown>
+  if (typeof value.messageId !== 'string' || typeof value.text !== 'string') return undefined
+  const status =
+    value.status === 'incomplete' || value.status === 'aborted' || value.status === 'error'
+      ? value.status
+      : isStructuredModelError(error) &&
+          (error.code === MODEL_STREAM_INCOMPLETE_CODE ||
+            error.code === MODEL_PROVIDER_INCOMPLETE_CODE)
+        ? 'incomplete'
+        : 'error'
+  return {
+    messageId: value.messageId,
+    text: value.text,
+    status,
+    ...(typeof value.modelRequestId === 'string'
+      ? { modelRequestId: value.modelRequestId }
+      : {}),
+    ...(typeof value.spanId === 'string' ? { spanId: value.spanId } : {}),
+    ...(typeof value.parentSpanId === 'string'
+      ? { parentSpanId: value.parentSpanId }
+      : {}),
   }
 }
 

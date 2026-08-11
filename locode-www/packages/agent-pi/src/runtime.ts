@@ -1,6 +1,16 @@
 import {
+  MODEL_PROVIDER_INCOMPLETE_CODE,
+  MODEL_STREAM_INCOMPLETE_CODE,
+  createAgentTraceContext,
+  createChildAgentTraceContext,
   createMemoryStorageAdapter,
   createToolPool,
+  emitAgentTrace,
+  flushAgentTrace,
+  isStructuredModelError,
+  toAgentTraceError,
+  type AgentTraceContext,
+  type AgentTraceEventInput,
   type AgentCapabilities,
   type AgentRuntime,
   type AgentSession,
@@ -41,6 +51,7 @@ import {
 import { PiModelProvider } from './modelProvider.js';
 import {
   PiAgentHarness,
+  PiPartialTurnError,
   type PiAssistantTurn,
   type PiHarnessEvent,
   type PiToolCall,
@@ -270,6 +281,17 @@ export class PiAgentSession implements AgentSession {
   private sequence = 0;
   private compactionCount = 0;
 
+  private emitTrace(
+    context: AgentTraceContext,
+    event: Omit<AgentTraceEventInput, 'source' | 'context'>,
+  ): void {
+    emitAgentTrace(this.runtimeOptions.adapters.trace, {
+      ...event,
+      source: 'pi-runtime',
+      context,
+    });
+  }
+
   constructor(input: {
     runtimeOptions: PiAgentRuntimeOptions;
     sessionOptions: CreateSessionOptions;
@@ -355,6 +377,23 @@ export class PiAgentSession implements AgentSession {
     if (this.sending) throw new Error('Pi session already has an active send() stream.');
     this.sending = true;
     this.runAbortController = new AbortController();
+    const requestedTrace = typeof input === 'string' ? undefined : input.trace;
+    const trace = createAgentTraceContext({
+      ...(requestedTrace ?? {}),
+      sessionId: this.id,
+      rootSessionId: requestedTrace?.rootSessionId ?? this.id,
+      level: requestedTrace?.level ?? 'metadata',
+    });
+    const startedAt = Date.now();
+    this.emitTrace(trace, {
+      level: 'info',
+      category: 'run',
+      name: 'started',
+      data: {
+        engineId: 'pi',
+        model: this.loopState.model,
+      },
+    });
     try {
       this.loopState.activatedToolNames.clear();
       this.loopState.allowedTools = undefined;
@@ -370,7 +409,7 @@ export class PiAgentSession implements AgentSession {
         permissionMode: this.appState.permissionMode,
       };
 
-      const normalized = await this.normalizeInput(input);
+      const normalized = await this.normalizeInput(input, trace);
       this.harness.appendMessages([normalized.message]);
       const slashSkill = await this.resolveSlashSkill(normalized.originalText);
       if (slashSkill) {
@@ -386,6 +425,7 @@ export class PiAgentSession implements AgentSession {
             slashSkill.args,
             this.loopState,
             0,
+            trace,
           )) {
             yield event;
             if (event.type === 'subagent_result' && typeof event.result === 'string') {
@@ -406,7 +446,15 @@ export class PiAgentSession implements AgentSession {
               metadata: { runtime: 'fork_skill_result', skill: slashSkill.skill.name },
             },
           ]);
-          await this.persist();
+          await this.persist('message', trace);
+          this.emitTrace(trace, {
+            level: 'info',
+            category: 'run',
+            name: 'completed',
+            durationMs: Date.now() - startedAt,
+            data: { stopReason: 'skill_fork' },
+          });
+          await flushAgentTrace(this.runtimeOptions.adapters.trace);
           yield {
             type: 'result',
             sessionId: this.id,
@@ -429,6 +477,7 @@ export class PiAgentSession implements AgentSession {
       const loop = this.runLoop(this.harness, this.loopState, {
         maxTurns: this.runtimeOptions.maxTurns ?? 80,
         depth: 0,
+        trace,
       });
       let finalResult: PiLoopResult = { text: '', stopReason: 'end_turn' };
       while (true) {
@@ -439,30 +488,92 @@ export class PiAgentSession implements AgentSession {
         }
         yield step.value;
       }
-      await this.persist();
+      await this.persist('message', trace);
+      this.emitTrace(trace, {
+        level: 'info',
+        category: 'run',
+        name: 'completed',
+        durationMs: Date.now() - startedAt,
+        data: { stopReason: finalResult.stopReason ?? 'end_turn' },
+      });
+      await flushAgentTrace(this.runtimeOptions.adapters.trace);
       yield {
         type: 'result',
         sessionId: this.id,
         text: finalResult.text,
         isError: false,
         stopReason: finalResult.stopReason ?? 'end_turn',
+        traceId: trace.traceId,
+        runId: trace.runId,
       };
     } catch (error) {
+      const originalError = error instanceof PiPartialTurnError ? error.originalError : error;
       const aborted = isAbortError(error);
-      const message = aborted ? 'Pi Agent interrupted.' : errorMessage(error);
+      const incomplete =
+        !aborted &&
+        ((isStructuredModelError(originalError) &&
+          (originalError.code === MODEL_STREAM_INCOMPLETE_CODE ||
+            originalError.code === MODEL_PROVIDER_INCOMPLETE_CODE ||
+            originalError.diagnostics?.protocolOutcome === 'missing_terminal' ||
+            originalError.diagnostics?.protocolOutcome === 'provider_incomplete')) ||
+          (error instanceof PiPartialTurnError && error.partialTurn.stopReason === 'incomplete'));
+      const message = aborted ? 'Pi Agent interrupted.' : errorMessage(originalError);
+      const code = aborted
+        ? 'PI_ABORTED'
+        : incomplete
+          ? MODEL_STREAM_INCOMPLETE_CODE
+          : piRuntimeErrorCode(error);
+      try {
+        await this.persist('message', trace);
+      } catch (persistError) {
+        this.emitTrace(trace, {
+          level: 'error',
+          category: 'checkpoint',
+          name: 'failed',
+          error: toAgentTraceError(persistError),
+        });
+      }
+      this.emitTrace(trace, {
+        level: aborted ? 'warn' : 'error',
+        category: 'run',
+        name: aborted ? 'aborted' : incomplete ? 'incomplete' : 'failed',
+        durationMs: Date.now() - startedAt,
+        data: {
+          code,
+          transportEnd: isStructuredModelError(originalError)
+            ? originalError.diagnostics?.transportEnd
+            : undefined,
+          protocolOutcome: isStructuredModelError(originalError)
+            ? originalError.diagnostics?.protocolOutcome
+            : undefined,
+        },
+        error: toAgentTraceError(originalError),
+      });
+      await flushAgentTrace(this.runtimeOptions.adapters.trace);
       yield {
         type: 'runtime_error',
         message,
-        code: aborted ? 'PI_ABORTED' : piRuntimeErrorCode(error),
-        error: serializeError(error),
+        code,
+        error: serializeError(originalError),
+        traceId: trace.traceId,
+        runId: trace.runId,
+        modelRequestId:
+          error instanceof PiPartialTurnError ? error.trace?.modelRequestId : undefined,
       };
       yield {
         type: 'result',
         sessionId: this.id,
-        text: message,
+        text:
+          error instanceof PiPartialTurnError && error.partialTurn.text
+            ? error.partialTurn.text
+            : message,
         isError: true,
-        stopReason: aborted ? 'aborted' : 'error',
+        stopReason: aborted ? 'aborted' : incomplete ? 'incomplete' : 'error',
         errors: [message],
+        traceId: trace.traceId,
+        runId: trace.runId,
+        modelRequestId:
+          error instanceof PiPartialTurnError ? error.trace?.modelRequestId : undefined,
       };
     } finally {
       this.sending = false;
@@ -517,52 +628,152 @@ export class PiAgentSession implements AgentSession {
     await this.harness.waitForIdle();
   }
 
-  async persist(kind: PiSessionEntry['kind'] = 'message'): Promise<void> {
+  async persist(
+    kind: PiSessionEntry['kind'] = 'message',
+    trace?: AgentTraceContext,
+  ): Promise<void> {
+    const checkpointTrace = trace
+      ? createAgentTraceContext({
+          ...trace,
+          spanId: `span_${randomId()}`,
+          parentSpanId: trace.spanId,
+        })
+      : undefined;
+    if (checkpointTrace) {
+      this.emitTrace(checkpointTrace, {
+        level: 'debug',
+        category: 'checkpoint',
+        name: 'started',
+        data: { kind },
+      });
+    }
     const messages = this.harness.getMessages();
-    await this.storage.writeTranscript?.(this.id, messages, {
-      ...this.metadata,
-      cwd: this.currentDirectory,
-      model: this.loopState.model,
-      engineId: 'pi',
-      visibility: 'visible',
-    });
-    if (this.runtimeOptions.sessionEntryStore) {
-      await this.runtimeOptions.sessionEntryStore.replaceSession(
-        this.id,
-        messages.map((message, index) => ({
-          id: `${this.id}:${index}`,
-          sessionId: this.id,
-          parentSessionId:
-            typeof message.metadata?.parentSessionId === 'string'
-              ? message.metadata.parentSessionId
-              : undefined,
-          sequence: index,
-          createdAt: new Date().toISOString(),
-          kind: entryKindForMessage(message, kind),
-          payload: message,
-        })),
-      );
+    try {
+      await this.storage.writeTranscript?.(this.id, messages, {
+        ...this.metadata,
+        cwd: this.currentDirectory,
+        model: this.loopState.model,
+        engineId: 'pi',
+        visibility: 'visible',
+      });
+      if (this.runtimeOptions.sessionEntryStore) {
+        await this.runtimeOptions.sessionEntryStore.replaceSession(
+          this.id,
+          messages.map((message, index) => ({
+            id: `${this.id}:${index}`,
+            sessionId: this.id,
+            parentSessionId:
+              typeof message.metadata?.parentSessionId === 'string'
+                ? message.metadata.parentSessionId
+                : undefined,
+            sequence: index,
+            createdAt: new Date().toISOString(),
+            kind: entryKindForMessage(message, kind),
+            payload: message,
+          })),
+        );
+      }
+      if (checkpointTrace) {
+        this.emitTrace(checkpointTrace, {
+          level: 'debug',
+          category: 'checkpoint',
+          name: 'completed',
+          data: { kind, messageCount: messages.length },
+        });
+      }
+    } catch (error) {
+      if (checkpointTrace) {
+        this.emitTrace(checkpointTrace, {
+          level: 'error',
+          category: 'checkpoint',
+          name: 'failed',
+          data: { kind, messageCount: messages.length },
+          error: toAgentTraceError(error),
+        });
+      }
+      throw error;
     }
   }
 
   private async *runLoop(
     harness: PiAgentHarness,
     state: PiLoopState,
-    options: { maxTurns: number; depth: number; agentId?: string },
+    options: {
+      maxTurns: number;
+      depth: number;
+      agentId?: string;
+      trace: AgentTraceContext;
+    },
   ): AsyncGenerator<AgentStreamEvent, PiLoopResult> {
     let lastText = '';
     for (let turnIndex = 0; turnIndex < options.maxTurns; turnIndex += 1) {
+      const turnId = `turn_${randomId()}`;
+      const modelRequestId = `model_${randomId()}`;
+      const turnTrace = createAgentTraceContext({
+        ...options.trace,
+        agentId: options.agentId ?? options.trace.agentId,
+        turnId,
+        spanId: `span_${randomId()}`,
+        parentSpanId: options.trace.spanId,
+      });
+      const turnStartedAt = Date.now();
+      this.emitTrace(turnTrace, {
+        level: 'info',
+        category: 'turn',
+        name: 'started',
+        data: { turnIndex, depth: options.depth },
+      });
       const tools = this.buildTools(state);
       const system = await this.buildSystemPrompt(tools, state);
       const usage = await this.contextUsage(system, harness.getMessages(), tools, options.agentId);
+      this.emitTrace(turnTrace, {
+        level: usage.status === 'ok' ? 'debug' : 'warn',
+        category: 'context',
+        name: 'measured',
+        data: {
+          status: usage.status,
+          messageCount: usage.messageCount,
+          inputTokensEstimate: usage.inputTokensEstimate,
+          maxInputTokens: usage.maxInputTokens,
+          toolCount: tools.length,
+        },
+      });
       if (usage.status === 'compact' && options.depth === 0) {
+        this.emitTrace(turnTrace, {
+          level: 'info',
+          category: 'compaction',
+          name: 'started',
+          data: { reason: 'auto' },
+        });
         yield this.compactHarness(harness, {
           reason: 'auto',
           ...this.runtimeOptions.context?.compact,
         });
+        this.emitTrace(turnTrace, {
+          level: 'info',
+          category: 'compaction',
+          name: 'completed',
+          data: { reason: 'auto', compactionCount: this.compactionCount },
+        });
       }
       yield usage;
 
+      const modelTrace = createAgentTraceContext({
+        ...turnTrace,
+        modelRequestId,
+        spanId: `span_${randomId()}`,
+        parentSpanId: turnTrace.spanId,
+      });
+      this.emitTrace(modelTrace, {
+        level: 'info',
+        category: 'model',
+        name: 'request_started',
+        data: {
+          model: state.model,
+          toolCount: tools.length,
+          messageCount: harness.getMessages().length,
+        },
+      });
       const turnStream = harness.streamTurn({
         model: state.model,
         system,
@@ -592,19 +803,63 @@ export class PiAgentSession implements AgentSession {
           },
           compactionCount: this.compactionCount,
         },
+        trace: modelTrace,
       });
       let completed!: PiAssistantTurn;
-      while (true) {
-        const step = await turnStream.next();
-        if (step.done) {
-          completed = step.value;
-          break;
+      try {
+        while (true) {
+          const step = await turnStream.next();
+          if (step.done) {
+            completed = step.value;
+            break;
+          }
+          const mapped = mapHarnessEvent(step.value, options.agentId);
+          if (mapped) yield mapped;
         }
-        const mapped = mapHarnessEvent(step.value, options.agentId);
-        if (mapped) yield mapped;
+      } catch (error) {
+        const originalError = error instanceof PiPartialTurnError ? error.originalError : error;
+        const incomplete =
+          isStructuredModelError(originalError) &&
+          (originalError.code === MODEL_STREAM_INCOMPLETE_CODE ||
+            originalError.code === MODEL_PROVIDER_INCOMPLETE_CODE ||
+            originalError.diagnostics?.protocolOutcome === 'missing_terminal' ||
+            originalError.diagnostics?.protocolOutcome === 'provider_incomplete');
+        this.emitTrace(modelTrace, {
+          level: 'error',
+          category: 'model',
+          name: incomplete ? 'request_incomplete' : 'request_failed',
+          durationMs: Date.now() - turnStartedAt,
+          data: isStructuredModelError(originalError)
+            ? {
+                transportEnd: originalError.diagnostics?.transportEnd,
+                protocolOutcome: originalError.diagnostics?.protocolOutcome,
+              }
+            : undefined,
+          error: toAgentTraceError(originalError),
+        });
+        this.emitTrace(turnTrace, {
+          level: 'error',
+          category: 'turn',
+          name: incomplete ? 'incomplete' : 'failed',
+          durationMs: Date.now() - turnStartedAt,
+          error: toAgentTraceError(originalError),
+        });
+        throw error;
       }
+      this.emitTrace(modelTrace, {
+        level: 'info',
+        category: 'model',
+        name: 'request_completed',
+        durationMs: Date.now() - turnStartedAt,
+        data: {
+          stopReason: completed.stopReason,
+          textLength: completed.text.length,
+          reasoningLength: completed.reasoning?.length ?? 0,
+          toolCallCount: completed.toolCalls.length,
+        },
+      });
       lastText = completed.text;
-      const assistantMessage = assistantRuntimeMessage(completed, options.agentId);
+      const assistantMessage = assistantRuntimeMessage(completed, options.agentId, modelTrace);
       harness.appendMessages([assistantMessage]);
       yield {
         type: 'assistant_message',
@@ -614,6 +869,13 @@ export class PiAgentSession implements AgentSession {
         agentId: options.agentId,
       };
       if (completed.toolCalls.length === 0) {
+        this.emitTrace(turnTrace, {
+          level: 'info',
+          category: 'turn',
+          name: 'completed',
+          durationMs: Date.now() - turnStartedAt,
+          data: { stopReason: completed.stopReason ?? 'end_turn' },
+        });
         return { text: completed.text, stopReason: completed.stopReason };
       }
 
@@ -644,6 +906,7 @@ export class PiAgentSession implements AgentSession {
         const execution = this.executeTool(call, tools, state, {
           depth: options.depth,
           agentId: options.agentId,
+          trace: modelTrace,
         });
         let result!: ToolExecutionResult;
         while (true) {
@@ -665,7 +928,14 @@ export class PiAgentSession implements AgentSession {
         ]);
         await this.applyContextPatch(result, state);
       }
-      if (options.depth === 0) await this.persist();
+      this.emitTrace(turnTrace, {
+        level: 'info',
+        category: 'turn',
+        name: 'completed',
+        durationMs: Date.now() - turnStartedAt,
+        data: { stopReason: completed.stopReason, toolCallCount: completed.toolCalls.length },
+      });
+      if (options.depth === 0) await this.persist('message', turnTrace);
     }
     throw new Error(
       `Pi Agent exceeded the configured turn limit (${options.maxTurns}) after: ${lastText}`,
@@ -676,8 +946,21 @@ export class PiAgentSession implements AgentSession {
     call: PiToolCall,
     tools: RuntimeTool[],
     state: PiLoopState,
-    options: { depth: number; agentId?: string },
+    options: { depth: number; agentId?: string; trace: AgentTraceContext },
   ): AsyncGenerator<AgentStreamEvent, ToolExecutionResult> {
+    const toolTrace = createAgentTraceContext({
+      ...options.trace,
+      toolUseId: call.id,
+      spanId: `span_${randomId()}`,
+      parentSpanId: options.trace.spanId,
+    });
+    const startedAt = Date.now();
+    this.emitTrace(toolTrace, {
+      level: 'info',
+      category: 'tool',
+      name: 'started',
+      data: { toolName: call.name },
+    });
     yield {
       type: 'tool_use_start',
       toolUseId: call.id,
@@ -699,15 +982,25 @@ export class PiAgentSession implements AgentSession {
         isError: true,
         agentId: options.agentId,
       };
+      this.emitTrace(toolTrace, {
+        level: 'error',
+        category: 'tool',
+        name: 'failed',
+        durationMs: Date.now() - startedAt,
+        data: { toolName: call.name, reason: 'unavailable' },
+        error: { message: missing.content, code: 'PI_TOOL_UNAVAILABLE' },
+      });
       return missing;
     }
     const context: ToolExecutionContext = {
       services: this.createToolServices(state),
       toolUseId: call.id,
       agentId: options.agentId,
-      runSubagent: (input) => this.runForkSubagent(input, state, options.depth + 1, call.id),
+      runSubagent: (input) =>
+        this.runForkSubagent(input, state, options.depth + 1, call.id, toolTrace),
     };
     let result: ToolExecutionResult;
+    const permissionTraces = new Map<string, AgentTraceContext>();
     try {
       const generator = tool.execute(call.input, context);
       while (true) {
@@ -717,11 +1010,54 @@ export class PiAgentSession implements AgentSession {
           break;
         }
         if (step.value.type !== 'tool_use_start' && step.value.type !== 'tool_result') {
+          if (step.value.type === 'permission_request') {
+            const permissionTrace = createAgentTraceContext({
+              ...toolTrace,
+              spanId: `span_${randomId()}`,
+              parentSpanId: toolTrace.spanId,
+            });
+            permissionTraces.set(step.value.requestId, permissionTrace);
+            this.emitTrace(permissionTrace, {
+              level: 'info',
+              category: 'permission',
+              name: 'requested',
+              data: {
+                requestId: step.value.requestId,
+                toolName: step.value.toolName,
+              },
+            });
+          } else if (step.value.type === 'permission_resolved') {
+            const permissionTrace =
+              permissionTraces.get(step.value.requestId) ??
+              createAgentTraceContext({
+                ...toolTrace,
+                spanId: `span_${randomId()}`,
+                parentSpanId: toolTrace.spanId,
+              });
+            this.emitTrace(permissionTrace, {
+              level: 'info',
+              category: 'permission',
+              name: 'resolved',
+              data: {
+                requestId: step.value.requestId,
+                behavior: step.value.decision.behavior,
+              },
+            });
+            permissionTraces.delete(step.value.requestId);
+          }
           yield step.value;
         }
       }
     } catch (error) {
       if (isAbortError(error) || this.currentAbortSignal().aborted) {
+        this.emitTrace(toolTrace, {
+          level: 'warn',
+          category: 'tool',
+          name: 'aborted',
+          durationMs: Date.now() - startedAt,
+          data: { toolName: call.name },
+          error: toAgentTraceError(error),
+        });
         throw error;
       }
       result = { content: errorMessage(error), isError: true };
@@ -739,6 +1075,17 @@ export class PiAgentSession implements AgentSession {
       isError: result.isError,
       agentId: options.agentId,
     };
+    this.emitTrace(toolTrace, {
+      level: result.isError ? 'error' : 'info',
+      category: 'tool',
+      name: result.isError ? 'failed' : 'completed',
+      durationMs: Date.now() - startedAt,
+      data: {
+        toolName: call.name,
+        resultLength: (result.modelVisibleContent ?? result.content).length,
+      },
+      ...(result.isError ? { error: { message: result.content } } : {}),
+    });
     return result;
   }
 
@@ -756,9 +1103,32 @@ export class PiAgentSession implements AgentSession {
     parentState: PiLoopState,
     depth: number,
     parentToolUseId?: string,
+    parentTrace?: AgentTraceContext,
   ): AsyncGenerator<AgentStreamEvent, string> {
     if (depth > 3) throw new Error('Pi fork Skill nesting limit exceeded.');
     const agentId = `pi_fork_${randomId()}`;
+    const childTrace = createChildAgentTraceContext(
+      parentTrace ??
+        createAgentTraceContext({
+          sessionId: this.id,
+          rootSessionId: this.id,
+          agentId,
+          level: 'metadata',
+        }),
+      {
+        agentId,
+        sessionId: agentId,
+        toolUseId: input.parentToolUseId ?? parentToolUseId,
+        spanId: `span_${randomId()}`,
+      },
+    );
+    const startedAt = Date.now();
+    this.emitTrace(childTrace, {
+      level: 'info',
+      category: 'subagent',
+      name: 'started',
+      data: { agentType: input.agentType, description: input.description, depth },
+    });
     yield {
       type: 'subagent_start',
       agentId,
@@ -792,6 +1162,7 @@ export class PiAgentSession implements AgentSession {
         maxTurns: input.maxTurns ?? Math.min(24, this.runtimeOptions.maxTurns ?? 80),
         depth,
         agentId,
+        trace: childTrace,
       });
       while (true) {
         const step = await child.next();
@@ -801,6 +1172,22 @@ export class PiAgentSession implements AgentSession {
         }
         yield { type: 'subagent_event', agentId, event: step.value };
       }
+      this.emitTrace(childTrace, {
+        level: 'info',
+        category: 'subagent',
+        name: 'completed',
+        durationMs: Date.now() - startedAt,
+        data: { resultLength: result.length },
+      });
+    } catch (error) {
+      this.emitTrace(childTrace, {
+        level: 'error',
+        category: 'subagent',
+        name: 'failed',
+        durationMs: Date.now() - startedAt,
+        error: toAgentTraceError(error),
+      });
+      throw error;
     } finally {
       await this.persistForkSession(agentId, childHarness);
     }
@@ -813,6 +1200,7 @@ export class PiAgentSession implements AgentSession {
     _args: string | undefined,
     state: PiLoopState,
     depth: number,
+    trace?: AgentTraceContext,
   ): AsyncGenerator<AgentStreamEvent, string> {
     return yield* this.runForkSubagent(
       {
@@ -825,6 +1213,8 @@ export class PiAgentSession implements AgentSession {
       },
       state,
       depth + 1,
+      undefined,
+      trace,
     );
   }
 
@@ -1049,6 +1439,7 @@ export class PiAgentSession implements AgentSession {
 
   private async normalizeInput(
     input: string | UserInput,
+    trace: AgentTraceContext,
   ): Promise<{ originalText: string; message: RuntimeMessage }> {
     const originalText = typeof input === 'string' ? input : input.text;
     const attachments = typeof input === 'string' ? undefined : input.attachments;
@@ -1067,6 +1458,11 @@ export class PiAgentSession implements AgentSession {
         metadata: {
           ...(typeof input === 'string' ? {} : (input.metadata ?? {})),
           engineId: 'pi',
+          traceId: trace.traceId,
+          runId: trace.runId,
+          rootRunId: trace.rootRunId,
+          turnId: trace.turnId,
+          agentId: trace.agentId,
         },
       },
     };
@@ -1432,7 +1828,11 @@ function mapHarnessEvent(event: PiHarnessEvent, agentId?: string): AgentStreamEv
   return undefined;
 }
 
-function assistantRuntimeMessage(turn: PiAssistantTurn, agentId?: string): RuntimeMessage {
+function assistantRuntimeMessage(
+  turn: PiAssistantTurn,
+  agentId?: string,
+  trace?: AgentTraceContext,
+): RuntimeMessage {
   return {
     id: turn.messageId,
     engineId: 'pi',
@@ -1449,6 +1849,10 @@ function assistantRuntimeMessage(turn: PiAssistantTurn, agentId?: string): Runti
       usage: turn.usage,
       reasoning: turn.reasoning,
       agentId,
+      traceId: trace?.traceId,
+      runId: trace?.runId,
+      turnId: trace?.turnId,
+      modelRequestId: trace?.modelRequestId,
     },
   };
 }
@@ -1719,6 +2123,19 @@ function errorMessage(error: unknown): string {
 }
 
 function serializeError(error: unknown): unknown {
+  if (error instanceof PiPartialTurnError) {
+    return {
+      ...serializeErrorRecord(error.originalError),
+      partial: {
+        textLength: error.partialTurn.text.length,
+        reasoningLength: error.partialTurn.reasoning?.length ?? 0,
+        stopReason: error.partialTurn.stopReason,
+      },
+      traceId: error.trace?.traceId,
+      runId: error.trace?.runId,
+      modelRequestId: error.trace?.modelRequestId,
+    };
+  }
   if (error instanceof PiToolStreamError) {
     return {
       name: error.name,
@@ -1734,12 +2151,26 @@ function serializeError(error: unknown): unknown {
 }
 
 function piRuntimeErrorCode(error: unknown): string {
-  return error instanceof PiToolStreamError ? error.code : 'PI_RUNTIME_ERROR';
+  if (error instanceof PiPartialTurnError) return piRuntimeErrorCode(error.originalError);
+  if (error instanceof PiToolStreamError) return error.code;
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : 'PI_RUNTIME_ERROR';
+}
+
+function serializeErrorRecord(error: unknown): Record<string, unknown> {
+  const serialized = serializeError(error);
+  return isRecord(serialized) ? serialized : { value: serialized };
 }
 
 function isAbortError(error: unknown): boolean {
+  if (error instanceof PiPartialTurnError) return isAbortError(error.originalError);
+  const code = (error as { code?: unknown } | null)?.code;
+  const diagnostics = (error as { diagnostics?: { transportEnd?: unknown } } | null)?.diagnostics;
   return (
+    code === 'MODEL_REQUEST_ABORTED' ||
+    code === 'CLIENT_ABORTED' ||
+    diagnostics?.transportEnd === 'client_abort' ||
     (error instanceof DOMException && error.name === 'AbortError') ||
-    (error instanceof Error && /abort|interrupt/i.test(`${error.name} ${error.message}`))
+    (error instanceof Error && /abort|interrupt|cancel/i.test(`${error.name} ${error.message}`))
   );
 }

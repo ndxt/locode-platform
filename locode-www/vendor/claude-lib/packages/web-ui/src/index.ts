@@ -10,6 +10,10 @@ export {
   type ChatContextUsage,
   type ChatSnapshot,
   type ChatSessionSummary,
+  type AgentDebugSnapshot,
+  type AgentTraceCaptureLevel,
+  type AgentTraceEventView,
+  type AgentTraceRunView,
 } from './chat/ChatPanel.js';
 export { ChatTimeline, isNearBottom } from './chat/ChatTimeline.js';
 export {
