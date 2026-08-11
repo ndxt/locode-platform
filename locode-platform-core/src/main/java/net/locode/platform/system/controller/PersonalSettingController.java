@@ -349,7 +349,10 @@ public class PersonalSettingController extends BaseController {
     @WrapUpResponseBody
     public boolean canCreateTenant(HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        return tenantManager.countUserCreateTenant(userInfo.getUserCode()) ==0;
+        if(!ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType())){
+            return false;
+        }
+        return tenantManager.countUserCreateTenant(userInfo.getUserCode()) == 0;
     }
 
     @Operation(summary = "创建个人租户, 只能指定租户名和logo，其他的又后台指定", description = "个人只能创建一个租户，如果名下已经有租户不能再次创建")
