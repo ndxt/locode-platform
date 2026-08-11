@@ -164,7 +164,7 @@ export function ChatHeader({
           thinkingEnabled={thinkingEnabled}
           thinkingEffort={thinkingEffort}
           contextUsage={contextUsage}
-          showSubagents={capabilities.subagents}
+          showSubagents={engineId === 'claude' || engineId === 'pi'}
           showThinking={capabilities.thinking}
           onSubagentsEnabledChange={onSubagentsEnabledChange}
           onThinkingEnabledChange={onThinkingEnabledChange}

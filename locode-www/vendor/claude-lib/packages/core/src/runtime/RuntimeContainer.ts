@@ -20,6 +20,7 @@ import { PermissionChannel } from './permissionChannel.js'
 import { RuntimeAppStateStore } from './RuntimeAppState.js'
 import { RuntimeEventBus } from './RuntimeEventBus.js'
 import { createRuntimeSkillProvider } from './skills.js'
+import type { SubagentCoordinator } from './SubagentCoordinator.js'
 
 export interface RuntimeContainer {
   sessionId: string
@@ -44,6 +45,7 @@ export interface RuntimeContainer {
   planMode: ResolvedPlanModeRuntimeOptions
   subagents?: SubagentRuntimeOptions
   agents: AgentDefinition[]
+  subagentCoordinator: SubagentCoordinator
   skills: SkillDefinition[]
   createToolsForSession: (context: ToolRegistryContext) => RuntimeTool[]
   metadata?: Record<string, unknown>

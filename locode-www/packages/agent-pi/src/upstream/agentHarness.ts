@@ -53,6 +53,7 @@ export interface PiAssistantTurn {
 }
 
 export type PiHarnessEvent =
+  | Extract<ModelStreamEvent, { type: 'scheduler_status' }>
   | { type: 'message_start'; messageId: string }
   | { type: 'text_delta'; messageId: string; text: string }
   | {
@@ -207,6 +208,10 @@ export async function* streamAssistantTurn(
     },
     trace: request.trace,
   })) {
+    if (event.type === 'scheduler_status') {
+      yield event;
+      continue;
+    }
     if (event.type === 'message_start') {
       messageId = event.messageId;
       yield { type: 'message_start', messageId };
@@ -253,9 +258,7 @@ export async function* streamAssistantTurn(
           reasoning: reasoning || undefined,
           toolCalls: [],
           stopReason:
-            event.diagnostics?.protocolOutcome === 'missing_terminal'
-              ? 'incomplete'
-              : undefined,
+            event.diagnostics?.protocolOutcome === 'missing_terminal' ? 'incomplete' : undefined,
           usage,
         },
         request.trace,
@@ -282,9 +285,7 @@ function hasPartialTurnContent(turn: PiAssistantTurn): boolean {
 
 function partialRuntimeMessage(error: PiPartialTurnError): RuntimeMessage {
   const turn = error.partialTurn;
-  const structured = isStructuredModelError(error.originalError)
-    ? error.originalError
-    : undefined;
+  const structured = isStructuredModelError(error.originalError) ? error.originalError : undefined;
   const aborted =
     structured?.diagnostics?.protocolOutcome === 'aborted' ||
     structured?.diagnostics?.transportEnd === 'client_abort';
@@ -292,10 +293,10 @@ function partialRuntimeMessage(error: PiPartialTurnError): RuntimeMessage {
     !aborted &&
     Boolean(
       structured &&
-        (structured.code === MODEL_STREAM_INCOMPLETE_CODE ||
-          structured.code === MODEL_PROVIDER_INCOMPLETE_CODE ||
-          structured.diagnostics?.protocolOutcome === 'missing_terminal' ||
-          structured.diagnostics?.protocolOutcome === 'provider_incomplete'),
+      (structured.code === MODEL_STREAM_INCOMPLETE_CODE ||
+        structured.code === MODEL_PROVIDER_INCOMPLETE_CODE ||
+        structured.diagnostics?.protocolOutcome === 'missing_terminal' ||
+        structured.diagnostics?.protocolOutcome === 'provider_incomplete'),
     );
   const partialResponseStatus = aborted ? 'aborted' : incomplete ? 'incomplete' : 'error';
   return {
@@ -310,8 +311,7 @@ function partialRuntimeMessage(error: PiPartialTurnError): RuntimeMessage {
       ...(aborted ? { aborted: true } : {}),
       stopReason: partialResponseStatus,
       ...(turn.reasoning ? { reasoningContent: turn.reasoning } : {}),
-      errorCode:
-        structured?.code ?? (aborted ? 'PI_ABORTED' : 'PI_MODEL_STREAM_ERROR'),
+      errorCode: structured?.code ?? (aborted ? 'PI_ABORTED' : 'PI_MODEL_STREAM_ERROR'),
       ...(structured?.diagnostics ? { modelStreamDiagnostics: structured.diagnostics } : {}),
       ...(error.trace
         ? {

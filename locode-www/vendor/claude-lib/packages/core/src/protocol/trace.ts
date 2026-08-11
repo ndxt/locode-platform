@@ -12,6 +12,8 @@ export type AgentTraceCategory =
   | 'permission'
   | 'checkpoint'
   | 'subagent'
+  | 'scheduler'
+  | 'workspace'
 
 export interface AgentTraceContext {
   traceId: string

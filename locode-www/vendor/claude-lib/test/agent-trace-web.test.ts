@@ -102,7 +102,12 @@ describe('browser agent trace recorder', () => {
     const db = createDb();
     await db.open();
     expect(db.tables.map((table) => table.name)).toEqual(
-      expect.arrayContaining(['agentTraceRuns', 'agentTraceEvents', 'aiRequestLogs']),
+      expect.arrayContaining([
+        'agentTraceRuns',
+        'agentTraceEvents',
+        'aiRequestLogs',
+        'subagentRuns',
+      ]),
     );
     let sessionId = 'session-a';
     const recorder = createBrowserAgentTraceRecorder({
@@ -207,7 +212,7 @@ describe('browser agent trace recorder', () => {
       status: 'success',
     });
     expect(db.tables.map((table) => table.name)).toEqual(
-      expect.arrayContaining(['agentTraceRuns', 'agentTraceEvents']),
+      expect.arrayContaining(['agentTraceRuns', 'agentTraceEvents', 'subagentRuns']),
     );
   });
 
@@ -493,6 +498,75 @@ describe('browser agent trace recorder', () => {
         (record) => record.detail && record.event === 'model.proxy.output.detail',
       );
       expect(JSON.stringify(detailedOutput?.data)).toContain('partial local answer');
+    } finally {
+      fetchMock.mockRestore();
+      await recorder.close();
+    }
+  });
+
+  it('passes scheduler admission events through before model output', async () => {
+    const db = createDb();
+    const recorder = createBrowserAgentTraceRecorder({
+      db,
+      level: 'metadata',
+      fetchImpl: sidecarDisabledFetch(),
+    });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      traceModelResponse([
+        {
+          type: 'scheduler_status',
+          phase: 'waiting_rate_limit',
+          state: 'waiting_rate_limit',
+          attempt: 2,
+          retryAt: '2026-08-11T12:00:05.000Z',
+          limitingDimension: 'requests_per_minute',
+          queueWaitMs: 750,
+          limit: 2,
+          poolId: 'provider:model-family',
+        },
+        { type: 'message_start', messageId: 'message-1' },
+        { type: 'text_delta', text: 'resumed answer' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]),
+    );
+    try {
+      const adapter = createProxyModelAdapter({
+        provider: 'openai',
+        model: 'local-small-model',
+        traceRecorder: recorder,
+      });
+      const events = [];
+      for await (const event of adapter.stream({
+        model: 'local-small-model',
+        system: 'local system prompt',
+        messages: [{ id: 'user-1', role: 'user', content: 'continue after rate limiting' }],
+        tools: [],
+      })) {
+        events.push(event);
+      }
+
+      expect(events[0]).toMatchObject({
+        type: 'scheduler_status',
+        phase: 'waiting_rate_limit',
+        state: 'waiting_rate_limit',
+        attempt: 2,
+        retryAt: '2026-08-11T12:00:05.000Z',
+        limitingDimension: 'requests_per_minute',
+        queueWaitMs: 750,
+        limit: 2,
+        poolId: 'provider:model-family',
+      });
+      expect(events.map((event) => event.type)).toEqual([
+        'scheduler_status',
+        'message_start',
+        'text_delta',
+        'message_stop',
+      ]);
+      await recorder.flush();
+      const firstEvent = (await recorder.listEvents({ includeDetail: false })).find(
+        (event) => event.event.endsWith('first_event'),
+      );
+      expect(firstEvent?.data?.data).toMatchObject({ eventType: 'message_start' });
     } finally {
       fetchMock.mockRestore();
       await recorder.close();

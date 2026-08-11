@@ -99,7 +99,11 @@ export function createDirectoryTool(): RuntimeTool {
       try {
         await workspace.createDirectory(fullPath, { recursive })
       } catch (error) {
-        return toolError(`CreateDirectory failed: ${error instanceof Error ? error.message : String(error)}`)
+        return toolError(
+          `CreateDirectory failed: ${error instanceof Error ? error.message : String(error)}`,
+          error,
+          errorCode(error),
+        )
       }
       await context.services.activateSkillsForPaths?.([fullPath])
       yield {
@@ -117,6 +121,12 @@ export function createDirectoryTool(): RuntimeTool {
       }
     },
   }
+}
+
+function errorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined
+  const code = (error as { code?: unknown }).code
+  return typeof code === 'string' && code.length > 0 ? code : undefined
 }
 
 function containsUnsafePathSyntax(path: string): boolean {

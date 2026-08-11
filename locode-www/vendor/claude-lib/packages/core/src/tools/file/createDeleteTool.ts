@@ -87,10 +87,19 @@ export function createDeleteTool(): RuntimeTool {
 
       const beforeDelete = await workspace.stat(fullPath)
       if (fileChangedSince(beforeDelete, current)) {
-        return toolError('Path changed while waiting for permission. Inspect it again before deleting.')
+        return toolError(
+          'Path changed while waiting for permission. Inspect it again before deleting.',
+          { filePath: fullPath },
+          'AGENT_WRITE_CONFLICT',
+        )
       }
 
-      await workspace.deleteFile(fullPath, { recursive })
+      await workspace.deleteFile(fullPath, {
+        recursive,
+        expectedExists: true,
+        expectedMtimeMs: beforeDelete.mtimeMs,
+        expectedVersion: beforeDelete.version,
+      })
       context.services.fileState.delete(fullPath)
       await context.services.activateSkillsForPaths?.([fullPath])
       yield {

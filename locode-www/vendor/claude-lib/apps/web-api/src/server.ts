@@ -19,6 +19,7 @@ import {
   type WebFetchResult,
 } from '@local/claude-code-agent-runtime/node';
 import { parseModelEntry, resolveModelOptions } from './modelOptions.js';
+import { resolveModelAdmissionEnvironment } from './modelAdmissionScheduler.js';
 import { mcpStatusHub, type McpStatusInput } from './mcpStatusHub.js';
 import {
   buildRuntimeAgentSystemPrompt,
@@ -96,6 +97,8 @@ const webSkillRegistry = createWebSkillRegistry({
   skillResourcePrefix: SKILL_RESOURCE_PREFIX,
 });
 const agentRuntimeModelOptions = resolveModelOptions(process.env);
+const modelAdmissionEnvironment = resolveModelAdmissionEnvironment(process.env);
+export const modelAdmissionScheduler = modelAdmissionEnvironment.scheduler;
 const agentTraceConfig = resolveAgentTraceConfig(process.env, locodeWwwRoot);
 export const agentTraceStore = new AgentTraceStore(agentTraceConfig);
 const modelAgentTraceSink = {
@@ -1020,6 +1023,7 @@ async function streamModelResponse(context: Context) {
   const detailBuffer = new AgentTraceDetailBuffer();
   const startedAt = Date.now();
   let streamEvents = 0;
+  let schedulerStatusEvents = 0;
   let responseBytes = 0;
   let sawTerminal = false;
   let abnormal = false;
@@ -1028,6 +1032,8 @@ async function streamModelResponse(context: Context) {
   let firstEventAt: number | undefined;
   let transportEnd = 'eof';
   let protocolOutcome = 'missing_terminal';
+  let streamClosed = false;
+  let unsubscribeSchedulerStatus: (() => void) | undefined;
 
   const captureProviderDebug = (label: string, payload: Record<string, unknown>) => {
     if (traceRequest.captureLevel === 'off') return;
@@ -1078,6 +1084,24 @@ async function streamModelResponse(context: Context) {
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      if (traceContext.modelRequestId) {
+        unsubscribeSchedulerStatus = modelAdmissionScheduler.subscribe(
+          traceContext.modelRequestId,
+          (event) => {
+            // The protocol terminal event must remain the final frame. Release
+            // notifications after message_stop/error are retained in Trace only.
+            if (streamClosed || sawTerminal) return;
+            try {
+              const encoded = encoder.encode(`${JSON.stringify(event)}\n`);
+              schedulerStatusEvents += 1;
+              responseBytes += encoded.byteLength;
+              controller.enqueue(encoded);
+            } catch {
+              // A disconnected browser cannot receive scheduler diagnostics.
+            }
+          },
+        );
+      }
       try {
         const request: ModelRequest = {
           ...body.request,
@@ -1229,6 +1253,9 @@ async function streamModelResponse(context: Context) {
           }
         }
       } finally {
+        streamClosed = true;
+        unsubscribeSchedulerStatus?.();
+        unsubscribeSchedulerStatus = undefined;
         const durationMs = Date.now() - startedAt;
         const clientAborted = transportEnd === 'client_abort';
         const missingTerminal = protocolOutcome === 'missing_terminal';
@@ -1256,6 +1283,7 @@ async function streamModelResponse(context: Context) {
             transportEnd,
             protocolOutcome,
             streamEvents,
+            schedulerStatusEvents,
             responseBytes,
             ignoredAfterTerminal,
             postTerminalException,
@@ -1314,6 +1342,9 @@ async function streamModelResponse(context: Context) {
       }
     },
     cancel() {
+      streamClosed = true;
+      unsubscribeSchedulerStatus?.();
+      unsubscribeSchedulerStatus = undefined;
       abnormal = true;
       transportEnd = 'client_abort';
       protocolOutcome = 'provider_incomplete';
@@ -2378,6 +2409,8 @@ function resolveModelConfig(providerArg: string | undefined, modelArg: string | 
     baseURL,
     apiKey,
     model,
+    admission: modelAdmissionScheduler,
+    maxRetries: modelAdmissionEnvironment.maxRetries,
     maxTokens:
       optionalIntegerEnv(`${prefix}_MAX_TOKENS`) ??
       optionalIntegerEnv('OPENAI_MAX_TOKENS') ??

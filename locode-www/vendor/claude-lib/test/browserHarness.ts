@@ -79,6 +79,11 @@ export function createMemoryWorkspaceAdapter(
   }
 
   const adapter: WorkspaceAdapter = {
+    capabilities: {
+      atomicWriteCas: true,
+      atomicDeleteCas: true,
+      atomicMoveCas: true,
+    },
     cwd: () => normalizedRoot,
     async resolvePath(input, cwd = normalizedRoot) {
       return resolvePathSync(input, cwd);

@@ -350,6 +350,11 @@ describe('ClaudeCodeAgentRuntime', () => {
           workspace: createNodeWorkspaceAdapter(workspace.cwd),
           permissions: autoPermission(),
           storage: createMemoryStorageAdapter(),
+          agents: {
+            async listAgents() {
+              throw new Error('disabled subagents must not load agent definitions');
+            },
+          },
         },
       });
 
@@ -1039,6 +1044,7 @@ describe('ClaudeCodeAgentRuntime', () => {
       });
       const traces: AgentTraceEvent[] = [];
       const runtime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: true },
         adapters: {
           model,
           workspace: createNodeWorkspaceAdapter(workspace.cwd),
@@ -1121,6 +1127,7 @@ describe('ClaudeCodeAgentRuntime', () => {
         ]);
       });
       const runtime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: true },
         adapters: {
           model,
           workspace: createNodeWorkspaceAdapter(workspace.cwd),
@@ -1223,6 +1230,7 @@ describe('ClaudeCodeAgentRuntime', () => {
         ]);
       });
       const runtime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: true },
         adapters: {
           model,
           workspace: createNodeWorkspaceAdapter(workspace.cwd),
@@ -1285,6 +1293,7 @@ describe('ClaudeCodeAgentRuntime', () => {
         ]);
       });
       const runtime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: true },
         adapters: {
           model,
           workspace: createNodeWorkspaceAdapter(workspace.cwd),

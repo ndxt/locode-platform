@@ -8,6 +8,7 @@ import {
   descriptorForAgentEngine,
   isAgentEngineId,
 } from '../src/index.js';
+import { createBuiltInAgentDefinitions } from '@local/claude-code-agent-runtime/browser';
 
 test('publishes stable Claude and Pi engine descriptors', () => {
   assert.equal(DEFAULT_AGENT_ENGINE_ID, 'claude');
@@ -15,7 +16,7 @@ test('publishes stable Claude and Pi engine descriptors', () => {
   assert.equal(PI_AGENT_DESCRIPTOR.capabilities.mcp, false);
   assert.equal(PI_AGENT_DESCRIPTOR.capabilities.skills, true);
   assert.equal(PI_AGENT_DESCRIPTOR.capabilities.forkSkills, true);
-  assert.equal(PI_AGENT_DESCRIPTOR.capabilities.subagents, false);
+  assert.equal(PI_AGENT_DESCRIPTOR.capabilities.subagents, true);
   assert.equal(descriptorForAgentEngine('pi'), PI_AGENT_DESCRIPTOR);
   assert.equal(isAgentEngineId('claude'), true);
   assert.equal(isAgentEngineId('other'), false);
@@ -25,4 +26,11 @@ test('loads the Claude factory through the engine registration boundary', async 
   const factory = await CLAUDE_AGENT_REGISTRATION.loadFactory();
   assert.equal(factory.descriptor, CLAUDE_AGENT_DESCRIPTOR);
   assert.equal(typeof factory.createRuntime, 'function');
+});
+
+test('built-in test agent does not claim execution without an exposed test tool', () => {
+  const definition = createBuiltInAgentDefinitions().find((agent) => agent.name === 'test');
+  assert.match(definition?.description ?? '', /Inspects focused tests/);
+  assert.match(definition?.prompt ?? '', /never claim a command ran/);
+  assert.match(definition?.prompt ?? '', /only when an actual read-only test tool is exposed/);
 });

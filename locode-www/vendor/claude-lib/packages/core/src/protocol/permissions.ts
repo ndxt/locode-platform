@@ -32,4 +32,6 @@ export interface ToolPermissionRequest {
   preview?: unknown
   forceAsk?: boolean
   agentId?: string
+  runId?: string
+  displayName?: string
 }

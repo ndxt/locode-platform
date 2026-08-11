@@ -121,7 +121,11 @@ export function createEditTool(): RuntimeTool {
       if (
         fileChangedSinceCommit(beforeCommit, current)
       ) {
-        return toolError('File changed while waiting for permission. Read it again before editing.')
+        return toolError(
+          'File changed while waiting for permission. Read it again before editing.',
+          { filePath: fullPath },
+          'AGENT_WRITE_CONFLICT',
+        )
       }
       const result = await workspace.writeTextAtomic(fullPath, commit.content, {
         encoding: beforeCommit.encoding,
@@ -129,6 +133,7 @@ export function createEditTool(): RuntimeTool {
         expectedMtimeMs: beforeCommit.mtimeMs,
         expectedContentHash: beforeCommit.contentHash,
         expectedVersion: beforeCommit.version,
+        expectedExists: true,
         createDirs: true,
       })
       await refreshFileStateAfterWrite(context.services, fullPath, {

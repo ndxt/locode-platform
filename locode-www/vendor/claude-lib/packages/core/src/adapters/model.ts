@@ -33,7 +33,11 @@ import {
   toOpenAITool,
   toOpenAIResponsesTool,
 } from './modelRequest.js'
-import { fetchModelResponse } from './modelRetry.js'
+import {
+  fetchModelResponse,
+  type ModelAdmissionController,
+  type ModelAdmissionReleaseOutcome,
+} from './modelRetry.js'
 import {
   appendWebSearchSystemPrompt,
   extractWebSearchQuery,
@@ -77,6 +81,7 @@ export interface OpenAICompatibleModelAdapterOptions {
   retryBaseDelayMs?: number
   retryMaxDelayMs?: number
   retryStatusCodes?: number[]
+  admission?: ModelAdmissionController
   fallbackModel?: string
   replayReasoningContent?: boolean
   webSearch?: OpenAICompatibleWebSearchOptions
@@ -145,6 +150,10 @@ export function createOpenAICompatibleModelAdapter(
       })
 
       let diagnostics: ModelStreamDiagnostics | undefined
+      let releaseAdmission:
+        | ((outcome?: Pick<ModelAdmissionReleaseOutcome, 'success' | 'aborted'>) => void)
+        | undefined
+      let admissionSucceeded = false
       try {
         if (webSearch?.mode === 'responses_web_search') {
           yield* streamResponsesModel({
@@ -203,6 +212,7 @@ export function createOpenAICompatibleModelAdapter(
           }
           return
         }
+        releaseAdmission = response.releaseAdmission
 
         diagnostics = diagnosticsForResponse(requestId, response.response)
 
@@ -327,6 +337,7 @@ export function createOpenAICompatibleModelAdapter(
           return
         }
         const terminalDiagnostics = snapshotModelStreamDiagnostics(diagnostics)
+        admissionSucceeded = true
         yield {
           type: 'message_stop',
           stopReason: modelOutput.stopReason,
@@ -365,6 +376,7 @@ export function createOpenAICompatibleModelAdapter(
         })
         yield { type: 'error', error: structured, diagnostics: structured.diagnostics }
       } finally {
+        releaseAdmission?.({ success: admissionSucceeded, aborted: controller.signal.aborted })
         if (timeout) clearTimeout(timeout)
         request.signal?.removeEventListener('abort', abort)
       }
@@ -438,88 +450,97 @@ async function* streamResponsesModel(input: {
     return
   }
 
-  const messageId = `msg_${cryptoRandom()}`
-  input.modelOutput.messageId = messageId
-  yield { type: 'message_start', messageId }
+  let admissionSucceeded = false
+  try {
+    const messageId = `msg_${cryptoRandom()}`
+    input.modelOutput.messageId = messageId
+    yield { type: 'message_start', messageId }
 
-  const state = createResponsesStreamState(input.options.provider ?? input.profile.id)
-  const diagnostics = diagnosticsForResponse(input.requestId, response.response)
-  let sawTerminal = false
-  let terminalError: unknown
-  let sawFirstEvent = false
-  for await (const payload of parseModelStream(
-    response.response.body as ReadableStream<Uint8Array>,
-    { contentType: response.response.headers.get('content-type'), diagnostics },
-  )) {
-    if (payload === '[DONE]') {
-      diagnostics.sawDone = true
-      if (!sawTerminal) diagnostics.transportEnd = 'done'
-      break
+    const state = createResponsesStreamState(input.options.provider ?? input.profile.id)
+    const diagnostics = diagnosticsForResponse(input.requestId, response.response)
+    let sawTerminal = false
+    let terminalError: unknown
+    let sawFirstEvent = false
+    for await (const payload of parseModelStream(
+      response.response.body as ReadableStream<Uint8Array>,
+      { contentType: response.response.headers.get('content-type'), diagnostics },
+    )) {
+      if (payload === '[DONE]') {
+        diagnostics.sawDone = true
+        if (!sawTerminal) diagnostics.transportEnd = 'done'
+        break
+      }
+      input.modelOutput.chunks += 1
+      let json: any
+      try {
+        json = JSON.parse(payload)
+      } catch (cause) {
+        diagnostics.malformedFrameCount += 1
+        diagnostics.transportEnd = 'parse_error'
+        throw createStructuredModelError({
+          code: MODEL_STREAM_PARSE_ERROR_CODE,
+          message: 'Responses stream contained a malformed JSON frame.',
+          source: 'protocol',
+          retryable: true,
+          diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+          cause,
+        })
+      }
+      debug(input.options, 'chunk', summarizeResponsesChunk(json))
+      for (const event of responsesModelEvents(json, state, input.modelOutput, diagnostics)) {
+        if (event.type === 'message_stop' || event.type === 'error') sawTerminal = true
+        if (event.type === 'message_stop') admissionSucceeded = true
+        if (event.type === 'error') terminalError = event.error
+        yield event
+      }
+      if (!sawFirstEvent) {
+        sawFirstEvent = true
+        emitAgentTrace(input.options.trace, {
+          source: 'core.model.responses',
+          level: 'debug',
+          category: 'model',
+          name: 'model.stream.first_event',
+          context: input.traceContext,
+          durationMs: Math.max(0, Date.now() - input.startedAt),
+        })
+      }
+      if (sawTerminal) break
     }
-    input.modelOutput.chunks += 1
-    let json: any
-    try {
-      json = JSON.parse(payload)
-    } catch (cause) {
-      diagnostics.malformedFrameCount += 1
-      diagnostics.transportEnd = 'parse_error'
-      throw createStructuredModelError({
-        code: MODEL_STREAM_PARSE_ERROR_CODE,
-        message: 'Responses stream contained a malformed JSON frame.',
-        source: 'protocol',
-        retryable: true,
-        diagnostics: snapshotModelStreamDiagnostics(diagnostics),
-        cause,
-      })
-    }
-    debug(input.options, 'chunk', summarizeResponsesChunk(json))
-    for (const event of responsesModelEvents(json, state, input.modelOutput, diagnostics)) {
-      if (event.type === 'message_stop' || event.type === 'error') sawTerminal = true
-      if (event.type === 'error') terminalError = event.error
-      yield event
-    }
-    if (!sawFirstEvent) {
-      sawFirstEvent = true
+    if (!sawTerminal) {
+      const error = incompleteStreamError(diagnostics)
       emitAgentTrace(input.options.trace, {
         source: 'core.model.responses',
-        level: 'debug',
+        level: 'error',
         category: 'model',
-        name: 'model.stream.first_event',
+        name: 'model.stream.incomplete',
         context: input.traceContext,
-        durationMs: Math.max(0, Date.now() - input.startedAt),
+        data: { diagnostics: error.diagnostics },
+        error: toAgentTraceError(error),
       })
+      yield { type: 'error', error, diagnostics: error.diagnostics }
+      return
     }
-    if (sawTerminal) break
-  }
-  if (!sawTerminal) {
-    const error = incompleteStreamError(diagnostics)
     emitAgentTrace(input.options.trace, {
       source: 'core.model.responses',
-      level: 'error',
+      level: terminalError ? 'error' : diagnostics.protocolOutcome === 'completed' ? 'info' : 'warn',
       category: 'model',
-      name: 'model.stream.incomplete',
+      name: terminalError
+        ? 'model.request.failed'
+        : diagnostics.protocolOutcome === 'completed'
+          ? 'model.request.completed'
+          : 'model.request.terminal',
       context: input.traceContext,
-      data: { diagnostics: error.diagnostics },
-      error: toAgentTraceError(error),
+      data: {
+        stopReason: input.modelOutput.stopReason,
+        diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+      },
+      durationMs: Math.max(0, Date.now() - input.startedAt),
+      ...(terminalError ? { error: toAgentTraceError(terminalError) } : {}),
     })
-    yield { type: 'error', error, diagnostics: error.diagnostics }
-    return
+    debug(input.options, 'output', formatAggregatedModelOutput(input.modelOutput))
+  } finally {
+    response.releaseAdmission({ success: admissionSucceeded, aborted: input.signal.aborted })
   }
-  emitAgentTrace(input.options.trace, {
-    source: 'core.model.responses',
-    level: terminalError ? 'error' : diagnostics.protocolOutcome === 'completed' ? 'info' : 'warn',
-    category: 'model',
-    name: terminalError
-      ? 'model.request.failed'
-      : diagnostics.protocolOutcome === 'completed'
-      ? 'model.request.completed'
-      : 'model.request.terminal',
-    context: input.traceContext,
-    data: { stopReason: input.modelOutput.stopReason, diagnostics: snapshotModelStreamDiagnostics(diagnostics) },
-    durationMs: Math.max(0, Date.now() - input.startedAt),
-    ...(terminalError ? { error: toAgentTraceError(terminalError) } : {}),
-  })
-  debug(input.options, 'output', formatAggregatedModelOutput(input.modelOutput))
 }
 
 type WebSearchRuntimeState = {

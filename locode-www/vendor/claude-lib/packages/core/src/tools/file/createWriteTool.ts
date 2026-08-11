@@ -72,7 +72,11 @@ export function createWriteTool(): RuntimeTool {
       if (
         fileChangedSince(beforeCommit, current)
       ) {
-        return toolError('File changed while waiting for permission. Read it again before writing.')
+        return toolError(
+          'File changed while waiting for permission. Read it again before writing.',
+          { filePath: fullPath },
+          'AGENT_WRITE_CONFLICT',
+        )
       }
       const result = await workspace.writeTextAtomic(fullPath, content, {
         encoding: beforeCommit.encoding,
@@ -80,6 +84,7 @@ export function createWriteTool(): RuntimeTool {
         expectedMtimeMs: beforeCommit.exists ? beforeCommit.mtimeMs : undefined,
         expectedContentHash: beforeCommit.exists ? beforeCommit.contentHash : undefined,
         expectedVersion: beforeCommit.exists ? beforeCommit.version : undefined,
+        expectedExists: beforeCommit.exists,
         createDirs: true,
       })
       await refreshFileStateAfterWrite(context.services, fullPath, {
@@ -111,7 +116,8 @@ function fileChangedSince(
   beforeCommit: { exists: boolean; mtimeMs?: number; contentHash?: string; version?: string },
   current: { exists: boolean; mtimeMs?: number; contentHash?: string; version?: string },
 ): boolean {
-  if (!current.exists || !beforeCommit.exists) return false
+  if (current.exists !== beforeCommit.exists) return true
+  if (!current.exists) return false
   if (current.contentHash && beforeCommit.contentHash) return beforeCommit.contentHash !== current.contentHash
   if (current.version && beforeCommit.version) return beforeCommit.version !== current.version
   return (

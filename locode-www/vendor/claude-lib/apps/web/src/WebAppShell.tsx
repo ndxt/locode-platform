@@ -31,6 +31,7 @@ import {
   normalizeSelection,
   parseWebCommand,
   pinEditorTab,
+  providerModels,
   runWebCommand,
   SkillSidebar,
   transcriptToTimelineItems,
@@ -191,6 +192,7 @@ export function WebAppShell() {
     model: localStorage.getItem('claude-web:model') || 'gpt-4.1-mini',
   })
   const [subagentsEnabled, setSubagentsEnabled] = useState(() => readStoredSubagentsEnabled())
+  const [chatMode, setChatMode] = useState<'assistant' | 'design'>('assistant')
   const [thinkingEnabled, setThinkingEnabled] = useState(() => readStoredThinkingEnabled())
   const [thinkingEffort, setThinkingEffort] = useState<ThinkingEffortOption>(() => readStoredThinkingEffort())
   const [filter, setFilter] = useState('')
@@ -442,6 +444,7 @@ export function WebAppShell() {
       sessionId: sessionTarget.sessionId,
       resume: sessionTarget.resume,
       subagentsEnabled,
+      subagentAvailableModels: providerModels(modelOptions, modelSelection.provider),
       thinking: resolveThinkingOptions(thinkingEnabled, thinkingEffort),
       context: runtimeContextOptions,
       allowAllPermissions: request => shouldAutoAllowPermission(allowedPermissionScopesRef.current, request),
@@ -1365,8 +1368,12 @@ export function WebAppShell() {
     return undefined
   }
 
-  async function resolvePermission(decision: PermissionDecision, options: { allowAll?: boolean } = {}) {
-    if (!host || !pendingPermission) return
+  async function resolvePermission(
+    requestId: string,
+    decision: PermissionDecision,
+    options: { allowAll?: boolean } = {},
+  ) {
+    if (!host || !pendingPermission || pendingPermission.requestId !== requestId) return
     if (options.allowAll && decision.behavior === 'allow') {
       allowedPermissionScopesRef.current.add(permissionScopeForTool(pendingPermission.toolName))
     }
@@ -1431,8 +1438,29 @@ export function WebAppShell() {
       case 'chat.model.select':
         applyModelSelection(event.selection)
         return
+      case 'chat.mode.select':
+        if (running || !host) return
+        await host.session.setMode(event.mode)
+        setChatMode(event.mode)
+        return
+      case 'chat.engine.select':
+        // The standalone host currently registers Claude only. Keeping this
+        // case explicit preserves exhaustive protocol handling.
+        return
       case 'chat.subagents.toggle':
         applySubagentsEnabled(event.enabled)
+        return
+      case 'chat.subagents.roleModel':
+      case 'chat.subagent.open':
+      case 'chat.subagent.close':
+        // The standalone shell does not expose role routing or sidechain
+        // drawers; LocodeAgentPanel owns those richer integrations.
+        return
+      case 'chat.subagent.cancel':
+        host?.session.cancelSubagent(event.runId, 'Stopped by user.')
+        return
+      case 'chat.subagent.cancelAll':
+        host?.session.cancelAllSubagents(undefined, 'Stopped by user.')
         return
       case 'chat.thinking.toggle':
         applyThinkingEnabled(event.enabled)
@@ -1467,11 +1495,20 @@ export function WebAppShell() {
       case 'chat.send':
         await sendPrompt()
         return
+      case 'chat.retryLastError':
+      case 'chat.debug.open':
+      case 'chat.debug.level':
+      case 'chat.debug.consoleMirror':
+      case 'chat.debug.trace.select':
+      case 'chat.debug.export':
+      case 'chat.debug.clear':
+        // Optional diagnostics/retry integrations are not enabled by this host.
+        return
       case 'chat.stop':
         stopCurrentRun()
         return
       case 'permission.resolve':
-        await resolvePermission(event.decision, event.options)
+        await resolvePermission(event.requestId, event.decision, event.options)
         return
       case 'activity.select':
         setActiveActivity(event.activity)
@@ -1703,6 +1740,22 @@ export function WebAppShell() {
           <ChatPanel
             bus={bus}
             snapshot={{
+              engineId: 'claude',
+              engineOptions: [{ id: 'claude', label: 'Claude Agent' }],
+              capabilities: host?.session.capabilities ?? {
+                mcp: true,
+                skills: true,
+                forkSkills: true,
+                subagents: true,
+                planMode: true,
+                designMode: true,
+                thinking: true,
+                attachments: true,
+                permissions: true,
+                compaction: true,
+                lsp: true,
+                webFetch: true,
+              },
               items: timelineItems,
               rawEvents,
               pendingPermission,
@@ -1713,6 +1766,7 @@ export function WebAppShell() {
               modelOptions,
               modelSelection,
               modelSelectorFocusToken,
+              chatMode,
               subagentsEnabled,
               thinkingEnabled,
               thinkingEffort,

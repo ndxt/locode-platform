@@ -5,6 +5,7 @@ import type { PermissionDecision, ToolPermissionRequest } from '../protocol/perm
 type Pending = {
   resolve: (decision: PermissionDecision) => void
   reject: (error: unknown) => void
+  request: ToolPermissionRequest
 }
 
 export class PermissionChannel {
@@ -27,7 +28,7 @@ export class PermissionChannel {
       : await this.adapter.decide(fullRequest)
     const decisionPromise =
       initialDecision.behavior === 'ask'
-        ? this.waitForDecision(fullRequest.requestId)
+        ? this.waitForDecision(fullRequest)
         : Promise.resolve(initialDecision)
     const event: PermissionRequestEvent = {
       type: 'permission_request',
@@ -39,6 +40,8 @@ export class PermissionChannel {
       preview: fullRequest.preview,
       suggestions: initialDecision.behavior === 'ask' ? initialDecision.suggestions : undefined,
       agentId: fullRequest.agentId,
+      runId: fullRequest.runId,
+      displayName: fullRequest.displayName,
     }
     yield event
 
@@ -67,9 +70,17 @@ export class PermissionChannel {
     this.pending.clear()
   }
 
-  private waitForDecision(requestId: string): Promise<PermissionDecision> {
+  rejectForRun(runId: string, error: unknown): void {
+    for (const [requestId, pending] of this.pending) {
+      if (pending.request.runId !== runId) continue
+      pending.reject(error)
+      this.pending.delete(requestId)
+    }
+  }
+
+  private waitForDecision(request: ToolPermissionRequest): Promise<PermissionDecision> {
     return new Promise((resolve, reject) => {
-      this.pending.set(requestId, { resolve, reject })
+      this.pending.set(request.requestId, { resolve, reject, request })
     })
   }
 }

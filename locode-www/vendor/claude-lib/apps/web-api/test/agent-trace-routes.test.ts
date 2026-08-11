@@ -291,6 +291,79 @@ test('model proxy records a normal provider terminal event without detail in met
   }
 });
 
+test('model proxy streams non-terminal scheduler status while recovering from 429', async () => {
+  const provider = await startProvider('rate-limit-once');
+  const previousBaseUrl = process.env.OPENAI_BASE_URL;
+  const previousApiKey = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_BASE_URL = provider.baseUrl;
+  process.env.OPENAI_API_KEY = 'test-key';
+  const traceId = uniqueId('trace_scheduler_status');
+  try {
+    const response = await app.request('/api/model/stream', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-locode-agent-trace-id': traceId,
+        'x-locode-agent-run-id': 'run_scheduler_status',
+        'x-locode-model-request-id': 'model_scheduler_status',
+      },
+      body: JSON.stringify({
+        provider: 'openai',
+        request: {
+          model: 'local-small-model',
+          system: 'test',
+          messages: [{ id: 'user_1', role: 'user', content: 'hello' }],
+          tools: [],
+        },
+      }),
+    });
+    const events = parseModelEvents(await response.text()) as Array<{
+      type?: string;
+      phase?: string;
+      state?: string;
+      retryAt?: string;
+      limitingDimension?: string;
+      queueWaitMs?: number;
+      poolId?: string;
+    }>;
+    const schedulerEvents = events.filter((event) => event.type === 'scheduler_status');
+    assert.ok(schedulerEvents.some((event) => event.phase === 'queued'));
+    assert.ok(schedulerEvents.some((event) => event.phase === 'admitted'));
+    assert.ok(
+      schedulerEvents.some(
+        (event) =>
+          event.phase === 'waiting_rate_limit' &&
+          event.state === 'waiting_rate_limit' &&
+          event.limitingDimension === 'requests' &&
+          typeof event.retryAt === 'string',
+      ),
+    );
+    assert.ok(schedulerEvents.some((event) => event.phase === 'resumed'));
+    assert.ok(schedulerEvents.every((event) => /^model_pool_[a-f0-9]{24}$/.test(event.poolId ?? '')));
+    assert.equal(events.at(-1)?.type, 'message_stop');
+
+    const exported = await app.request(`/api/agent-traces/${traceId}/export`);
+    const payload = (await exported.json()) as {
+      serverEvents: Array<{ name: string; data?: Record<string, unknown> }>;
+    };
+    const terminal = payload.serverEvents.find((event) => event.name === 'model.proxy.completed');
+    const modelEvents = events.filter((event) => event.type !== 'scheduler_status');
+    assert.equal(terminal?.data?.streamEvents, modelEvents.length);
+    assert.equal(terminal?.data?.schedulerStatusEvents, schedulerEvents.length);
+    const queueWaitMs = Number(
+      schedulerEvents.find((event) => event.phase === 'admitted')?.queueWaitMs ?? 0,
+    );
+    const firstEventLatencyMs = Number(terminal?.data?.firstEventLatencyMs);
+    assert.ok(firstEventLatencyMs >= 50);
+    assert.notEqual(firstEventLatencyMs, queueWaitMs);
+  } finally {
+    await app.request(`/api/agent-traces/${traceId}`, { method: 'DELETE' });
+    restoreEnv('OPENAI_BASE_URL', previousBaseUrl);
+    restoreEnv('OPENAI_API_KEY', previousApiKey);
+    await closeServer(provider.server);
+  }
+});
+
 test('model proxy forwards only the first terminal when a provider duplicates finish frames', async () => {
   const provider = await startProvider('duplicate-terminal');
   const previousBaseUrl = process.env.OPENAI_BASE_URL;
@@ -391,9 +464,20 @@ function parseModelEvents(output: string): Array<{ type?: string }> {
 }
 
 async function startProvider(
-  mode: 'incomplete' | 'complete' | 'duplicate-terminal',
+  mode: 'incomplete' | 'complete' | 'duplicate-terminal' | 'rate-limit-once',
 ): Promise<{ server: Server; baseUrl: string }> {
+  let requests = 0;
   const server = createServer((_request, response) => {
+    requests += 1;
+    if (mode === 'rate-limit-once' && requests === 1) {
+      response.writeHead(429, {
+        'content-type': 'application/json; charset=utf-8',
+        'retry-after': '0.05',
+        'x-ratelimit-remaining-requests': '0',
+      });
+      response.end('{"error":"rate limited"}');
+      return;
+    }
     response.writeHead(200, {
       'content-type': 'text/event-stream; charset=utf-8',
       'x-request-id': 'provider-request-1',

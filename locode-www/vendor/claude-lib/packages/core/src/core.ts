@@ -26,7 +26,17 @@ export {
   flushAgentTrace,
   toAgentTraceError,
 } from './protocol/trace.js';
+export { SubagentCoordinator, SubagentError, isTerminalSubagentState } from './runtime/SubagentCoordinator.js';
+export {
+  createSubagentFileActivity,
+  formatSubagentResultsForParent,
+  formatSubagentRunsForTool,
+  recordSubagentFileActivity,
+  summarizeSubagentRuns,
+} from './protocol/subagents.js';
+export { createScopedWorkspaceAdapter, SubagentWorkspaceError } from './runtime/scopedWorkspace.js';
 export { createToolPool } from './tools/createToolPool.js';
+export { createBuiltInAgentDefinitions } from './providers/builtInAgents.js';
 export {
   ASK_USER_QUESTION_TOOL_CHIP_WIDTH,
   ASK_USER_QUESTION_TOOL_NAME,
@@ -54,6 +64,24 @@ export type {
   AgentTraceSink,
   AgentTraceSinkLike,
 } from './protocol/trace.js';
+export type {
+  SubagentAccess,
+  SubagentContextPack,
+  SubagentControl,
+  SubagentExecutor,
+  SubagentExecutorContext,
+  SubagentFileActivity,
+  SubagentHandle,
+  SubagentResult,
+  SubagentRun,
+  SubagentRunSummary,
+  SubagentRunListener,
+  SubagentRunState,
+  SubagentRunUpdate,
+  SubagentStore,
+  SubagentTaskRequest,
+} from './protocol/subagents.js';
+export type { SubagentCoordinatorOptions } from './runtime/SubagentCoordinator.js';
 
 export type {
   CreateStructuredModelErrorInput,
@@ -195,3 +223,15 @@ export type {
   ToolRegistry,
   ToolExecutionResult,
 } from './tools/types.js';
+
+export type {
+  ModelAdmissionController,
+  ModelAdmissionLease,
+  ModelAdmissionPoolDescriptor,
+  ModelAdmissionPriority,
+  ModelAdmissionRequest,
+  ModelAdmissionReleaseOutcome,
+  ModelEndpointKind,
+  ModelRetryAdmissionRequest,
+  ModelRetryAdmissionResult,
+} from './adapters/modelRetry.js';

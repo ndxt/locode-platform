@@ -89,6 +89,64 @@ export interface WebAgentMetadataRecord {
   metadata: Record<string, unknown>;
 }
 
+export type WebSubagentRunState =
+  | 'queued'
+  | 'waiting_rate_limit'
+  | 'waiting_writer'
+  | 'starting'
+  | 'running'
+  | 'waiting_permission'
+  | 'completed'
+  | 'incomplete'
+  | 'failed'
+  | 'conflicted'
+  | 'canceling'
+  | 'canceled'
+  | 'interrupted';
+
+/**
+ * Durable, compact task ledger for child agents. Full transcripts stay in the
+ * sidechain/session stores and verbose diagnostics stay in Trace.
+ */
+export interface WebSubagentRunRecord {
+  id: string;
+  runId: string;
+  rootRunId: string;
+  parentRunId?: string;
+  traceId: string;
+  projectId?: string;
+  sessionId?: string;
+  rootSessionId?: string;
+  agentId: string;
+  engineId?: 'claude' | 'pi';
+  displayName: string;
+  colorIndex: number;
+  role: string;
+  description: string;
+  access: 'read' | 'write';
+  writeScopes: string[];
+  background: boolean;
+  model?: string;
+  provider?: string;
+  state: WebSubagentRunState;
+  latestActivity?: string;
+  retryAt?: string;
+  limitingDimension?: string;
+  attempt?: number;
+  queueWaitMs?: number;
+  schedulerPoolId?: string;
+  schedulerErrorCode?: string;
+  summary?: string;
+  errorCode?: string;
+  errorMessage?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  createdAt: string;
+  startedAt?: string;
+  completedAt?: string;
+  updatedAt: string;
+}
+
 export interface WebAttachmentRecord {
   id: string;
   sessionId: string;
@@ -228,6 +286,7 @@ export class ClaudeWebDatabase extends Dexie {
   piSessionEntries!: Table<WebPiSessionEntryRecord, string>;
   agentTraceRuns!: Table<WebAgentTraceRunRecord, string>;
   agentTraceEvents!: Table<WebAgentTraceEventRecord, string>;
+  subagentRuns!: Table<WebSubagentRunRecord, string>;
 
   constructor(name = 'claude-code-agent-web') {
     super(name);
@@ -293,6 +352,25 @@ export class ClaudeWebDatabase extends Dexie {
       agentTraceEvents:
         'id, traceId, runId, projectId, sessionId, agentId, modelRequestId, source, level, event, timestamp, [traceId+timestamp], [runId+timestamp], [projectId+timestamp], [sessionId+timestamp], [source+timestamp], [level+timestamp], [event+timestamp]',
     });
+    this.version(6).stores({
+      workspaces: 'id, root, updatedAt',
+      entries: 'key, workspaceId, path, parentPath, kind, updatedAt, [workspaceId+path]',
+      blobs: 'key, workspaceId, path',
+      sessions:
+        'sessionId, engineId, cwd, parentSessionId, visibility, updatedAt, [cwd+updatedAt], [cwd+engineId+updatedAt]',
+      sidechains: 'agentId, sessionId, updatedAt',
+      agentMetadata: 'agentId, sessionId, updatedAt',
+      attachments: 'id, sessionId, hash, updatedAt, [sessionId+updatedAt]',
+      aiRequestLogs:
+        'id, engineId, traceId, runId, modelRequestId, startedAt, [provider+model+startedAt], [projectId+startedAt], [sessionId+startedAt], [status+startedAt], [traceId+startedAt], [runId+startedAt]',
+      piSessionEntries: 'id, sessionId, parentSessionId, sequence, [sessionId+sequence]',
+      agentTraceRuns:
+        'id, traceId, runId, rootRunId, parentRunId, projectId, sessionId, agentId, status, startedAt, updatedAt, [traceId+startedAt], [projectId+startedAt], [sessionId+startedAt], [parentRunId+startedAt]',
+      agentTraceEvents:
+        'id, traceId, runId, projectId, sessionId, agentId, modelRequestId, source, level, event, timestamp, [traceId+timestamp], [runId+timestamp], [projectId+timestamp], [sessionId+timestamp], [source+timestamp], [level+timestamp], [event+timestamp]',
+      subagentRuns:
+        'id, runId, rootRunId, parentRunId, traceId, projectId, sessionId, rootSessionId, agentId, engineId, role, state, createdAt, updatedAt, [projectId+updatedAt], [sessionId+updatedAt], [rootSessionId+updatedAt], [traceId+updatedAt], [state+updatedAt]',
+    });
   }
 
   async deleteSessionTree(rootSessionId: string): Promise<string[]> {
@@ -307,6 +385,7 @@ export class ClaudeWebDatabase extends Dexie {
         this.aiRequestLogs,
         this.agentTraceRuns,
         this.agentTraceEvents,
+        this.subagentRuns,
       ],
       async () => {
         const sessionIds = new Set<string>([rootSessionId]);
@@ -330,6 +409,8 @@ export class ClaudeWebDatabase extends Dexie {
           this.aiRequestLogs.where('sessionId').anyOf(ids).delete(),
           this.agentTraceRuns.where('sessionId').anyOf(ids).delete(),
           this.agentTraceEvents.where('sessionId').anyOf(ids).delete(),
+          this.subagentRuns.where('sessionId').anyOf(ids).delete(),
+          this.subagentRuns.where('rootSessionId').anyOf(ids).delete(),
         ]);
         return ids;
       },

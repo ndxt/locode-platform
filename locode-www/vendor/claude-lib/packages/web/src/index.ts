@@ -11,6 +11,8 @@ export {
   type WebAgentTraceRunRecord,
   type WebAgentTraceSeverity,
   type WebAgentMetadataRecord,
+  type WebSubagentRunRecord,
+  type WebSubagentRunState,
   type WebAttachmentRecord,
   type WebBlobRecord,
   type WebSessionRecord,
@@ -19,6 +21,16 @@ export {
   type WebWorkspaceEntryRecord,
   type WebWorkspaceRecord,
 } from './database.js';
+
+export {
+  BrowserSubagentRunStore,
+  createBrowserSubagentRunStore,
+  stableSubagentIdentity,
+  type BrowserSubagentRunStoreOptions,
+  type RecordSubagentEventContext,
+  type SubagentRunQuery,
+  type SubagentRunSnapshotLike,
+} from './subagentStore.js';
 
 export {
   BoundedTraceDetailBuffer,

@@ -128,7 +128,7 @@ describe('locode workspace adapter hidden DB context files', () => {
       'README',
       'md',
       '# Title\n\nBody',
-      undefined,
+      { expectedPathAbsent: false },
     );
   });
 
@@ -149,7 +149,7 @@ describe('locode workspace adapter hidden DB context files', () => {
       'profile',
       'mobile',
       expect.objectContaining({ surface: 'mobile' }),
-      { id: 'profile' },
+      { id: 'profile', expectedPathAbsent: false },
     );
   });
 

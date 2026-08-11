@@ -4,6 +4,8 @@ import type {
   AgentStreamEvent,
   PermissionDecision,
   RuntimeAttachment,
+  RuntimeMessage,
+  SubagentRun,
   ThinkingRuntimeOptions,
 } from '@local/claude-code-agent-runtime/browser';
 import { createAgentTraceContext } from '@local/claude-code-agent-runtime/browser';
@@ -36,12 +38,17 @@ import {
   normalizeModelOptions,
   normalizeSelection,
   parseWebCommand,
+  providerModels,
+  reduceBackgroundSubagentRunUpdate,
   reduceTimelineEvent,
   resolveTimelinePermission,
   runWebCommand,
   transcriptToTimelineItems,
   type AtMentionMatch,
   type AgentDebugSnapshot,
+  type AgentSubagentRole,
+  type AgentSubagentRunView,
+  type AgentSubagentThreadView,
   type AgentTraceEventView,
   type AgentTraceRunView,
   type AtSuggestion,
@@ -63,6 +70,7 @@ import type {
   WebAiRequestLogRecord,
   WebAttachmentRecord,
   WebSessionRecord,
+  WebSubagentRunRecord,
 } from '@local/claude-code-agent-web';
 import {
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
@@ -139,6 +147,14 @@ const TITLE_METADATA_KEY = 'locodeAgentTitle';
 const TITLE_SOURCE_METADATA_KEY = 'locodeAgentTitleSource';
 const TITLE_PROMPT_HASH_METADATA_KEY = 'locodeAgentTitlePromptHash';
 const PLAN_FILE_PATH_METADATA_KEY = 'locodeAgentPlanFilePath';
+const SUBAGENT_ROLES: AgentSubagentRole[] = [
+  'explore',
+  'review',
+  'test',
+  'writer',
+  'plan',
+  'general-purpose',
+];
 const SESSION_TITLE_ENDPOINT = resolveAgentApiPath('/api/agent/session/title');
 const HIDDEN_DATABASE_CONTEXT_PROMPT_HINT =
   'activeFileDbContext: DB resource or hidden DB AI context; read by activeFilePath or activeFileId even if workspace listings omit hidden DB files';
@@ -273,6 +289,9 @@ interface AgentRuntimePreferences {
   modelSelection?: Partial<ModelSelection>;
   chatMode?: ChatModeOption;
   subagentsEnabled?: boolean;
+  subagentRoleModelsByEngine?: Partial<
+    Record<AgentEngineId, Partial<Record<AgentSubagentRole, string>>>
+  >;
   thinkingEnabled?: boolean;
   thinkingEffort?: ThinkingEffort;
   traceLevel?: AgentTraceLevel;
@@ -284,6 +303,8 @@ interface AppliedRuntimeConfig {
   modelSelection: ModelSelection;
   chatMode: ChatModeOption;
   subagentsEnabled: boolean;
+  subagentRoleModels: Partial<Record<AgentSubagentRole, string>>;
+  subagentAvailableModels: string[];
   thinkingEnabled: boolean;
   thinkingEffort: ThinkingEffort;
 }
@@ -355,6 +376,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     level: defaultAgentTraceLevel(),
     consoleMirror: false,
   });
+  const activeTraceContextRef = useRef<ReturnType<typeof createAgentTraceContext> | undefined>(
+    undefined,
+  );
   const [host, setHost] = useState<LocodeRuntimeHost>();
   const [hostStatus, setHostStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [modelOptions, setModelOptions] = useState<ModelOptions>(DEFAULT_MODEL_OPTIONS);
@@ -376,6 +400,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const [modelSelectorFocusToken, setModelSelectorFocusToken] = useState(0);
   const [chatMode, setChatMode] = useState<ChatModeOption>(DEFAULT_CHAT_MODE);
   const [subagentsEnabled, setSubagentsEnabled] = useState(false);
+  const [subagentRoleModelsByEngine, setSubagentRoleModelsByEngine] = useState<
+    Record<AgentEngineId, Partial<Record<AgentSubagentRole, string>>>
+  >({ claude: {}, pi: {} });
+  const [subagentRuns, setSubagentRuns] = useState<AgentSubagentRunView[]>([]);
+  const [subagentThread, setSubagentThread] = useState<AgentSubagentThreadView>();
   const [thinkingEnabled, setThinkingEnabled] = useState(true);
   const [thinkingEffort, setThinkingEffort] = useState<ThinkingEffort>(DEFAULT_THINKING_EFFORT);
   const [traceLevel, setTraceLevel] = useState<AgentTraceLevel>(() => defaultAgentTraceLevel());
@@ -398,7 +427,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const workspaceFilesRef = useRef<Awaited<ReturnType<LocodeWorkspaceAdapter['listFiles']>>>([]);
   const [timelineItems, setTimelineItems] = useState<TimelineItem[]>([]);
   const [rawEvents, setRawEvents] = useState<RuntimeEventRecord[]>([]);
-  const [pendingPermission, setPendingPermission] = useState<PermissionRequestEvent>();
+  const [pendingPermissions, setPendingPermissions] = useState<PermissionRequestEvent[]>([]);
+  const pendingPermissionsRef = useRef<PermissionRequestEvent[]>([]);
+  const subagentRunsRef = useRef<AgentSubagentRunView[]>([]);
   const [running, setRunning] = useState(false);
   const [runStartedAt, setRunStartedAt] = useState<number>();
   const [runElapsedOffsetMs, setRunElapsedOffsetMs] = useState(0);
@@ -412,6 +443,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   hostRef.current = host;
   attachmentsRef.current = attachments;
   workspaceFilesRef.current = workspaceFiles;
+  pendingPermissionsRef.current = pendingPermissions;
+  subagentRunsRef.current = subagentRuns;
   traceSettingsRef.current = { level: traceLevel, consoleMirror: traceConsoleMirror };
 
   useEffect(() => {
@@ -615,6 +648,21 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         modelOptions,
       ),
     };
+    const nextSubagentRoleModels: Record<
+      AgentEngineId,
+      Partial<Record<AgentSubagentRole, string>>
+    > = {
+      claude: normalizeSubagentRoleModels(
+        storedPreferences?.subagentRoleModelsByEngine?.claude,
+        modelOptions,
+        nextSelections.claude,
+      ),
+      pi: normalizeSubagentRoleModels(
+        storedPreferences?.subagentRoleModelsByEngine?.pi,
+        modelOptions,
+        nextSelections.pi,
+      ),
+    };
     const normalizedSelection = nextSelections[nextEngineId];
     debugAgentPreferences('apply preferences', {
       projectId,
@@ -623,6 +671,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       activeEngineId: nextEngineId,
       chatMode: storedPreferences?.chatMode ?? DEFAULT_CHAT_MODE,
       subagentsEnabled: storedPreferences?.subagentsEnabled ?? false,
+      subagentRoleModels: nextSubagentRoleModels[nextEngineId],
       thinkingEnabled: storedPreferences?.thinkingEnabled ?? true,
       thinkingEffort: storedPreferences?.thinkingEffort ?? DEFAULT_THINKING_EFFORT,
       traceLevel: storedPreferences?.traceLevel ?? defaultAgentTraceLevel(),
@@ -633,6 +682,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     setModelSelection(normalizedSelection);
     setChatMode(storedPreferences?.chatMode ?? DEFAULT_CHAT_MODE);
     setSubagentsEnabled(storedPreferences?.subagentsEnabled ?? false);
+    setSubagentRoleModelsByEngine(nextSubagentRoleModels);
     setThinkingEnabled(storedPreferences?.thinkingEnabled ?? true);
     setThinkingEffort(storedPreferences?.thinkingEffort ?? DEFAULT_THINKING_EFFORT);
     setTraceLevel(storedPreferences?.traceLevel ?? defaultAgentTraceLevel());
@@ -657,6 +707,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         modelSelection,
         chatMode,
         subagentsEnabled,
+        subagentRoleModelsByEngine,
         thinkingEnabled,
         thinkingEffort,
         traceLevel: traceSettingsRef.current.level,
@@ -672,6 +723,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     pluginContext.persistence,
     runtimePreferencesReady,
     subagentsEnabled,
+    subagentRoleModelsByEngine,
     thinkingEffort,
     thinkingEnabled,
     traceLevel,
@@ -684,12 +736,18 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   }, [traceConsoleMirror, traceLevel]);
 
   useEffect(() => {
-    if (!runtimePreferencesReady || running) return;
+    if (!runtimePreferencesReady || running || hasActiveSubagentRuns(subagentRuns)) return;
     const nextConfig: AppliedRuntimeConfig = {
       engineId: activeEngineId,
       modelSelection,
       chatMode,
       subagentsEnabled,
+      subagentRoleModels: normalizeSubagentRoleModels(
+        subagentRoleModelsByEngine[activeEngineId],
+        modelOptions,
+        modelSelection,
+      ),
+      subagentAvailableModels: providerModels(modelOptions, modelSelection.provider),
       thinkingEnabled,
       thinkingEffort,
     };
@@ -699,10 +757,13 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   }, [
     activeEngineId,
     chatMode,
+    modelOptions,
     modelSelection,
     runtimePreferencesReady,
     running,
     subagentsEnabled,
+    subagentRoleModelsByEngine,
+    subagentRuns,
     thinkingEffort,
     thinkingEnabled,
   ]);
@@ -729,7 +790,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     );
     setHostStatus('loading');
     setHost(undefined);
-    setPendingPermission(undefined);
+    clearPendingPermissions();
+    setSubagentThread(undefined);
     setRunning(false);
     clearRunTimer();
     const configurationKey = runtimeHostConfigurationKey(projectId, appliedRuntimeConfig);
@@ -747,6 +809,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
             : (sessionTarget.resume ?? true),
         chatMode: appliedRuntimeConfig.chatMode,
         subagentsEnabled: appliedRuntimeConfig.subagentsEnabled,
+        subagentRoleModels: appliedRuntimeConfig.subagentRoleModels,
+        subagentAvailableModels: appliedRuntimeConfig.subagentAvailableModels,
         thinking: resolveThinkingOptions(
           appliedRuntimeConfig.thinkingEnabled,
           appliedRuntimeConfig.thinkingEffort,
@@ -907,6 +971,44 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     workspace,
     workspaceReady,
   ]);
+
+  useEffect(() => {
+    if (!host) {
+      setSubagentRuns([]);
+      setSubagentThread(undefined);
+      return;
+    }
+    let disposed = false;
+    void refreshSubagentRuns(host);
+    const unsubscribe = host.session.subscribeSubagents((update) => {
+      if (update.run.background) {
+        setTimelineItems((current) =>
+          reduceBackgroundSubagentRunUpdate(current, update.run, update.event),
+        );
+      }
+      void persistSubagentRun(host, update.run).then((view) => {
+        if (disposed || !view) return;
+        setSubagentRuns((current) => upsertSubagentRunView(current, view));
+      });
+      if (update.event?.type === 'permission_request') {
+        applyPermissionEvent({
+          ...update.event,
+          agentId: update.run.agentId,
+          runId: update.run.runId,
+          displayName: update.run.displayName,
+        });
+      } else if (update.event?.type === 'permission_resolved') {
+        applyPermissionEvent(update.event);
+      }
+      if (isTerminalSubagentState(update.run.state)) {
+        removePendingPermissionsForRun(update.run.runId);
+      }
+    });
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
+  }, [host]);
 
   useEffect(() => {
     return bus.subscribe((event) => {
@@ -1267,6 +1369,91 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     );
   }
 
+  async function refreshSubagentRuns(nextHost = hostRef.current) {
+    if (!nextHost) return;
+    const liveRuns = nextHost.session.listSubagents();
+    if (liveRuns.length > 0) {
+      await Promise.all(liveRuns.map((run) => persistSubagentRun(nextHost, run)));
+    }
+    const records = await nextHost.subagentStore.list({
+      projectId: nextHost.projectId,
+      sessionId: nextHost.session.id,
+      newestFirst: true,
+      limit: 100,
+    });
+    setSubagentRuns(records.map(subagentRunView));
+  }
+
+  async function persistSubagentRun(
+    nextHost: LocodeRuntimeHost,
+    run: SubagentRun,
+  ): Promise<AgentSubagentRunView | undefined> {
+    try {
+      const record = await nextHost.subagentStore.upsertSnapshot(run, {
+        projectId: nextHost.projectId,
+        sessionId: nextHost.session.id,
+        rootSessionId: nextHost.session.id,
+        engineId: nextHost.engineId,
+        provider: nextHost.provider,
+      });
+      return subagentRunView(record);
+    } catch (error) {
+      console.warn('[agent-subagent-store] failed to persist run', error);
+      return undefined;
+    }
+  }
+
+  async function openSubagentThread(runId: string) {
+    const nextHost = hostRef.current;
+    const run = subagentRunsRef.current.find((item) => item.runId === runId);
+    if (!nextHost || !run) return;
+    setSubagentThread({
+      runId,
+      displayName: run.displayName,
+      role: run.role,
+      loading: true,
+      messages: [],
+    });
+    try {
+      const messages = await nextHost.session.readSubagentTranscript(run.agentId);
+      setSubagentThread((current) =>
+        current?.runId === runId
+          ? {
+              runId,
+              displayName: run.displayName,
+              role: run.role,
+              messages: messages.map(subagentThreadMessageView),
+            }
+          : current,
+      );
+    } catch (error) {
+      setSubagentThread((current) =>
+        current?.runId === runId
+          ? {
+              ...current,
+              loading: false,
+              error: `无法读取子 Agent 线程：${errorToMessage(error)}`,
+            }
+          : current,
+      );
+    }
+  }
+
+  function cancelSubagent(runId: string) {
+    const nextHost = hostRef.current;
+    if (!nextHost) return;
+    if (nextHost.session.cancelSubagent(runId, 'Stopped by user.')) {
+      removePendingPermissionsForRun(runId);
+    }
+  }
+
+  function cancelAllSubagents() {
+    const nextHost = hostRef.current;
+    if (!nextHost) return;
+    nextHost.session.cancelAllSubagents(undefined, 'Stopped by user.');
+    clearPendingPermissions();
+  }
+
   async function refreshAgentDebug(
     nextHost = hostRef.current,
     requestedTraceId?: string,
@@ -1285,12 +1472,18 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         .where('projectId')
         .equals(nextHost.projectId)
         .toArray();
+      const subagentRecords = await nextHost.subagentStore.list({
+        projectId: nextHost.projectId,
+        limit: 500,
+      });
+      const subagentsByRunId = new Map(subagentRecords.map((record) => [record.runId, record]));
       const requestSummaries = aggregateTraceRequestRecords(requestRecords);
       const runs = records.map((record) =>
         traceRunView(
           record,
           requestSummaries.get(`run:${record.runId}`) ??
             requestSummaries.get(`trace:${record.traceId}`),
+          subagentsByRunId.get(record.runId),
         ),
       );
       const requestedRun = requestedRunId
@@ -1351,7 +1544,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     const messages = await nextHost.session.getMessages();
     setTimelineItems(transcriptToTimelineItems(messages));
     setRawEvents([]);
-    setPendingPermission(undefined);
+    clearPendingPermissions();
   }
 
   function persistRuntimePreferences(patch: AgentRuntimePreferences, reason: string) {
@@ -1361,6 +1554,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       modelSelection,
       chatMode,
       subagentsEnabled,
+      subagentRoleModelsByEngine,
       thinkingEnabled,
       thinkingEffort,
       traceLevel,
@@ -1564,7 +1758,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         setPrompt(event.value);
         return;
       case 'chat.mode.select':
-        if (running) return;
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         debugAgentPreferences('event chat mode select', {
           projectId,
           mode: event.mode,
@@ -1585,7 +1779,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       case 'chat.engine.select':
         if (
           running ||
-          pendingPermission ||
+          hasActiveSubagentRuns(subagentRuns) ||
+          pendingPermissions.length > 0 ||
           event.engineId === activeEngineId ||
           !enabledAgentEngineSet.has(event.engineId)
         )
@@ -1602,7 +1797,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           setSessionTarget({ engineId: event.engineId, resume: false });
           setTimelineItems([]);
           setRawEvents([]);
-          setPendingPermission(undefined);
+          clearPendingPermissions();
+          setSubagentRuns([]);
+          setSubagentThread(undefined);
           clearRunTimer();
           if (runtimePreferencesReady) {
             persistRuntimePreferences(
@@ -1617,6 +1814,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         }
         return;
       case 'chat.model.select':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         {
           const nextSelection = normalizeSelection(event.selection, modelOptions);
           debugAgentPreferences('event model select', {
@@ -1645,6 +1843,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         }
         return;
       case 'chat.subagents.toggle':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         debugAgentPreferences('event subagents toggle', {
           projectId,
           enabled: event.enabled,
@@ -1655,7 +1854,42 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           persistRuntimePreferences({ subagentsEnabled: event.enabled }, 'subagents-toggle');
         }
         return;
+      case 'chat.subagents.roleModel':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
+        {
+          const allowedModels = providerModels(modelOptions, modelSelection.provider);
+          if (event.model && !allowedModels.includes(event.model)) return;
+          const currentRoleModels = subagentRoleModelsByEngine[activeEngineId];
+          const nextRoleModels = { ...currentRoleModels };
+          if (event.model) nextRoleModels[event.role] = event.model;
+          else delete nextRoleModels[event.role];
+          const nextByEngine = {
+            ...subagentRoleModelsByEngine,
+            [activeEngineId]: nextRoleModels,
+          };
+          setSubagentRoleModelsByEngine(nextByEngine);
+          if (runtimePreferencesReady) {
+            persistRuntimePreferences(
+              { subagentRoleModelsByEngine: nextByEngine },
+              'subagent-role-model',
+            );
+          }
+        }
+        return;
+      case 'chat.subagent.open':
+        await openSubagentThread(event.runId);
+        return;
+      case 'chat.subagent.close':
+        setSubagentThread(undefined);
+        return;
+      case 'chat.subagent.cancel':
+        cancelSubagent(event.runId);
+        return;
+      case 'chat.subagent.cancelAll':
+        cancelAllSubagents();
+        return;
       case 'chat.thinking.toggle':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         debugAgentPreferences('event thinking toggle', {
           projectId,
           enabled: event.enabled,
@@ -1667,6 +1901,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         }
         return;
       case 'chat.thinkingEffort.select':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         debugAgentPreferences('event thinking effort select', {
           projectId,
           effort: event.effort,
@@ -1732,12 +1967,14 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         await clearAgentTrace(event.traceId);
         return;
       case 'permission.resolve':
-        await resolvePermission(event.decision, event.options);
+        await resolvePermission(event.requestId, event.decision, event.options);
         return;
       case 'chat.session.new':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         await createNewSession();
         return;
       case 'chat.session.select':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         {
           const selected = sessions.find((session) => session.sessionId === event.sessionId);
           const targetEngineId = selected?.engineId ?? 'claude';
@@ -1752,12 +1989,15 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         }
         return;
       case 'chat.session.rename':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         await renameSession(event.sessionId, event.title);
         return;
       case 'chat.session.delete':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         await deleteSession(event.sessionId);
         return;
       case 'chat.clearSessionHistory':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         await clearSessionHistory();
         return;
       case 'file.open':
@@ -1854,6 +2094,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       agentId: 'main',
       level: traceLevel,
     });
+    activeTraceContextRef.current = trace;
     setAgentDebugActiveTraceId(trace.traceId);
     setAgentDebugSelectedTraceId(trace.traceId);
     if (options.autoTitle) void maybeGenerateSessionTitle(nextHost, text, modelSelection);
@@ -1880,8 +2121,6 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         if (isDesignExitPlanModeResult(runtimeChatMode, event)) {
           break;
         }
-        if (event.type === 'permission_request') pauseRunTimer();
-        if (event.type === 'permission_resolved') resumeRunTimer();
         if (event.type === 'file_write_stream') {
           await handleFileWriteStream(nextHost, event);
         }
@@ -2054,12 +2293,100 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     const record = createRuntimeEventRecord(event);
     setRawEvents((current) => [...current, record].slice(-300));
     setTimelineItems((current) => reduceTimelineEvent(current, event));
-    setPendingPermission((current) => {
-      if (event.type === 'permission_request') return event;
-      if (event.type === 'permission_resolved' && current?.requestId === event.requestId)
-        return undefined;
-      return current;
-    });
+    if (
+      event.type === 'subagent_start' ||
+      event.type === 'subagent_event' ||
+      event.type === 'subagent_result'
+    ) {
+      const nextHost = hostRef.current;
+      const trace = activeTraceContextRef.current;
+      if (nextHost) {
+        void nextHost.subagentStore
+          .recordStreamEvent(event, {
+            projectId: nextHost.projectId,
+            sessionId: nextHost.session.id,
+            rootSessionId: nextHost.session.id,
+            engineId: nextHost.engineId,
+            provider: nextHost.provider,
+            traceId: trace?.traceId,
+            rootRunId: trace?.rootRunId,
+            parentRunId: trace?.runId,
+          })
+          .then((next) => {
+            if (!next) return;
+            setSubagentRuns((current) => upsertSubagentRunView(current, subagentRunView(next)));
+          });
+      }
+    }
+    if (event.type === 'permission_request' || event.type === 'permission_resolved') {
+      syncPermissionQueue(event);
+    } else if (
+      event.type === 'subagent_event' &&
+      (event.event.type === 'permission_request' || event.event.type === 'permission_resolved')
+    ) {
+      const run = subagentRunsRef.current.find((item) => item.agentId === event.agentId);
+      const permissionEvent =
+        event.event.type === 'permission_request'
+          ? {
+              ...event.event,
+              agentId: event.agentId,
+              runId: event.event.runId ?? run?.runId,
+              displayName: event.event.displayName ?? run?.displayName,
+            }
+          : event.event;
+      applyPermissionEvent(permissionEvent);
+    }
+  }
+
+  function applyPermissionEvent(
+    event: Extract<AgentStreamEvent, { type: 'permission_request' | 'permission_resolved' }>,
+  ) {
+    setTimelineItems((current) => reduceTimelineEvent(current, event));
+    syncPermissionQueue(event);
+  }
+
+  function syncPermissionQueue(
+    event: Extract<AgentStreamEvent, { type: 'permission_request' | 'permission_resolved' }>,
+  ) {
+    const current = pendingPermissionsRef.current;
+    const blockedRootTimer = hasBlockingRootPermission(current);
+    const next =
+      event.type === 'permission_request'
+        ? current.some((request) => request.requestId === event.requestId)
+          ? current.map((request) => (request.requestId === event.requestId ? event : request))
+          : [...current, event]
+        : current.filter((request) => request.requestId !== event.requestId);
+    if (next === current) return;
+    pendingPermissionsRef.current = next;
+    setPendingPermissions(next);
+    const blocksRootTimer = hasBlockingRootPermission(next);
+    if (!blockedRootTimer && blocksRootTimer) pauseRunTimer();
+    if (blockedRootTimer && !blocksRootTimer) resumeRunTimer();
+  }
+
+  function clearPendingPermissions() {
+    const blockedRootTimer = hasBlockingRootPermission(pendingPermissionsRef.current);
+    pendingPermissionsRef.current = [];
+    setPendingPermissions([]);
+    if (blockedRootTimer) resumeRunTimer();
+  }
+
+  function removePendingPermissionsForRun(runId: string) {
+    const current = pendingPermissionsRef.current;
+    const blockedRootTimer = hasBlockingRootPermission(current);
+    const next = current.filter((request) => request.runId !== runId);
+    if (next.length === current.length) return;
+    pendingPermissionsRef.current = next;
+    setPendingPermissions(next);
+    if (blockedRootTimer && !hasBlockingRootPermission(next)) resumeRunTimer();
+  }
+
+  function hasBlockingRootPermission(requests: PermissionRequestEvent[]): boolean {
+    return requests.some(
+      (request) =>
+        !request.displayName &&
+        !subagentRunsRef.current.some((run) => request.runId && run.runId === request.runId),
+    );
   }
 
   function addRuntimeError(title: string, error: unknown) {
@@ -2071,10 +2398,14 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   }
 
   async function resolvePermission(
+    requestId: string,
     decision: PermissionDecision,
     options: { allowAll?: boolean } = {},
   ) {
     const nextHost = hostRef.current;
+    const pendingPermission = pendingPermissionsRef.current.find(
+      (request) => request.requestId === requestId,
+    );
     if (!nextHost || !pendingPermission) return;
     if (options.allowAll && decision.behavior === 'allow') {
       allowedPermissionScopesRef.current.add(permissionScopeForTool(pendingPermission.toolName));
@@ -2085,8 +2416,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         ? resolveTimelinePermission(current, pendingPermission.requestId, decision)
         : current,
     );
-    setPendingPermission(undefined);
-    resumeRunTimer();
+    syncPermissionQueue({ type: 'permission_resolved', requestId, decision });
   }
 
   function scheduleResourceOpen(event: AgentStreamEvent) {
@@ -2142,7 +2472,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     setSessionTarget({ sessionId: undefined, resume: false, engineId: activeEngineId });
     setTimelineItems([]);
     setRawEvents([]);
-    setPendingPermission(undefined);
+    setSubagentRuns([]);
+    setSubagentThread(undefined);
+    clearPendingPermissions();
     clearRunTimer();
   }
 
@@ -2185,7 +2517,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     });
     setTimelineItems([]);
     setRawEvents([]);
-    setPendingPermission(undefined);
+    clearPendingPermissions();
     clearRunTimer();
     await refreshSessions(nextHost);
     setSessionTarget({ sessionId, resume: false, engineId: nextHost.engineId });
@@ -2237,7 +2569,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         clearConversation: () => {
           setTimelineItems([]);
           setRawEvents([]);
-          setPendingPermission(undefined);
+          clearPendingPermissions();
         },
         applyModelSelection: (selection: ModelSelection) =>
           setModelSelection(normalizeSelection(selection, modelOptions)),
@@ -2301,7 +2633,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
             loading: agentDebugLoading,
             warning: agentDebugWarning,
           } satisfies AgentDebugSnapshot,
-          pendingPermission,
+          pendingPermissions,
           running,
           runStartedAt,
           runElapsedOffsetMs,
@@ -2311,6 +2643,17 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           modelSelectorFocusToken,
           chatMode,
           subagentsEnabled,
+          subagentSquad: {
+            runs: subagentRuns,
+            availableModels: providerModels(modelOptions, modelSelection.provider),
+            primaryModel: modelSelection.model,
+            roleModels: normalizeSubagentRoleModels(
+              subagentRoleModelsByEngine[activeEngineId],
+              modelOptions,
+              modelSelection,
+            ),
+            thread: subagentThread,
+          },
           thinkingEnabled,
           thinkingEffort,
           prompt,
@@ -2335,11 +2678,14 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           contextUsage,
           canSend,
           canRetryLastError: Boolean(host && !running),
-          canClearSessionHistory: timelineItems.length > 0,
+          canClearSessionHistory:
+            timelineItems.length > 0 && !running && !hasActiveSubagentRuns(subagentRuns),
           currentSessionId: host?.session.id,
           currentSessionTitle: host ? titleFromSessionId(host.session.id, sessions) : '',
           sessions,
-          canManageSessions: Boolean(host),
+          canManageSessions: Boolean(
+            host && !running && !hasActiveSubagentRuns(subagentRuns),
+          ),
         }}
       />
     </div>
@@ -2361,6 +2707,103 @@ async function loadModelOptions(endpoint: string): Promise<ModelOptions> {
   const response = await fetch(endpoint);
   if (!response.ok) throw new Error(`Failed to load model options: ${response.status}`);
   return normalizeModelOptions(await response.json());
+}
+
+function normalizeStoredRoleModels(
+  value: Partial<Record<AgentSubagentRole, string>> | undefined,
+): Partial<Record<AgentSubagentRole, string>> {
+  if (!value || typeof value !== 'object') return {};
+  const result: Partial<Record<AgentSubagentRole, string>> = {};
+  for (const role of SUBAGENT_ROLES) {
+    const model = value[role];
+    if (typeof model === 'string' && model.trim()) result[role] = model.trim();
+  }
+  return result;
+}
+
+function normalizeSubagentRoleModels(
+  value: Partial<Record<AgentSubagentRole, string>> | undefined,
+  options: ModelOptions,
+  selection: ModelSelection,
+): Partial<Record<AgentSubagentRole, string>> {
+  const availableModels = new Set(providerModels(options, selection.provider));
+  const stored = normalizeStoredRoleModels(value);
+  return Object.fromEntries(
+    Object.entries(stored).filter((entry): entry is [AgentSubagentRole, string] =>
+      availableModels.has(entry[1]),
+    ),
+  );
+}
+
+function subagentRunView(record: WebSubagentRunRecord): AgentSubagentRunView {
+  return {
+    runId: record.runId,
+    rootRunId: record.rootRunId,
+    traceId: record.traceId,
+    agentId: record.agentId,
+    displayName: record.displayName,
+    colorIndex: record.colorIndex,
+    role: record.role,
+    description: record.description,
+    access: record.access,
+    writeScopes: record.writeScopes,
+    state: record.state,
+    background: record.background,
+    model: record.model,
+    latestActivity: record.latestActivity,
+    retryAt: record.retryAt,
+    limitingDimension: record.limitingDimension,
+    attempt: record.attempt,
+    queueWaitMs: record.queueWaitMs,
+    summary: record.summary,
+    errorCode: record.errorCode,
+    inputTokens: record.inputTokens,
+    outputTokens: record.outputTokens,
+    createdAt: record.createdAt,
+    startedAt: record.startedAt,
+    completedAt: record.completedAt,
+    updatedAt: record.updatedAt,
+  };
+}
+
+function upsertSubagentRunView(
+  current: AgentSubagentRunView[],
+  next: AgentSubagentRunView,
+): AgentSubagentRunView[] {
+  const index = current.findIndex((run) => run.runId === next.runId);
+  if (index === -1) return [next, ...current];
+  if (current[index]?.updatedAt > next.updatedAt) return current;
+  const updated = current.slice();
+  updated[index] = next;
+  return updated;
+}
+
+function isTerminalSubagentState(state: AgentSubagentRunView['state']): boolean {
+  return (
+    state === 'completed' ||
+    state === 'incomplete' ||
+    state === 'failed' ||
+    state === 'conflicted' ||
+    state === 'canceled' ||
+    state === 'interrupted'
+  );
+}
+
+function hasActiveSubagentRuns(runs: AgentSubagentRunView[]): boolean {
+  return runs.some((run) => !isTerminalSubagentState(run.state));
+}
+
+function subagentThreadMessageView(
+  message: RuntimeMessage,
+  index: number,
+): NonNullable<AgentSubagentThreadView['messages']>[number] {
+  return {
+    id: message.id || `subagent-message-${index}`,
+    role: message.role,
+    text: message.content,
+    createdAt:
+      typeof message.metadata?.createdAt === 'string' ? message.metadata.createdAt : undefined,
+  };
 }
 
 function normalizeAgentRuntimePreferences(
@@ -2389,6 +2832,15 @@ function normalizeAgentRuntimePreferences(
     ...(isChatMode(value.chatMode) ? { chatMode: value.chatMode } : {}),
     ...(typeof value.subagentsEnabled === 'boolean'
       ? { subagentsEnabled: value.subagentsEnabled }
+      : {}),
+    ...(value.subagentRoleModelsByEngine &&
+    typeof value.subagentRoleModelsByEngine === 'object'
+      ? {
+          subagentRoleModelsByEngine: {
+            claude: normalizeStoredRoleModels(value.subagentRoleModelsByEngine.claude),
+            pi: normalizeStoredRoleModels(value.subagentRoleModelsByEngine.pi),
+          },
+        }
       : {}),
     ...(typeof value.thinkingEnabled === 'boolean'
       ? { thinkingEnabled: value.thinkingEnabled }
@@ -2463,6 +2915,7 @@ function aggregateTraceRequestRecords(
 function traceRunView(
   record: WebAgentTraceRunRecord,
   request?: WebAiRequestLogRecord,
+  subagent?: WebSubagentRunRecord,
 ): AgentTraceRunView {
   return {
     traceId: record.traceId,
@@ -2472,6 +2925,9 @@ function traceRunView(
     sessionId: record.sessionId,
     rootSessionId: record.rootSessionId,
     agentId: record.agentId,
+    displayName: subagent?.displayName,
+    role: subagent?.role,
+    subagentState: subagent?.state,
     engineId: record.engineId ?? request?.engineId,
     provider: request?.provider,
     model: request?.model,
@@ -2584,6 +3040,8 @@ function appliedRuntimeConfigEquals(
     left.modelSelection.model === right.modelSelection.model &&
     left.chatMode === right.chatMode &&
     left.subagentsEnabled === right.subagentsEnabled &&
+    subagentRoleModelsEqual(left.subagentRoleModels, right.subagentRoleModels) &&
+    stringArraysEqual(left.subagentAvailableModels, right.subagentAvailableModels) &&
     left.thinkingEnabled === right.thinkingEnabled &&
     left.thinkingEffort === right.thinkingEffort
   );
@@ -2596,10 +3054,23 @@ function runtimeHostConfigurationKey(projectId: string, config: AppliedRuntimeCo
     provider: config.modelSelection.provider,
     model: config.modelSelection.model,
     chatMode: config.chatMode,
-    subagentsEnabled: config.engineId === 'claude' && config.subagentsEnabled,
+    subagentsEnabled: config.subagentsEnabled,
+    subagentRoleModels: config.subagentRoleModels,
+    subagentAvailableModels: config.subagentAvailableModels,
     thinkingEnabled: config.thinkingEnabled,
     thinkingEffort: config.thinkingEffort,
   });
+}
+
+function subagentRoleModelsEqual(
+  left: Partial<Record<AgentSubagentRole, string>>,
+  right: Partial<Record<AgentSubagentRole, string>>,
+): boolean {
+  return SUBAGENT_ROLES.every((role) => left[role] === right[role]);
+}
+
+function stringArraysEqual(left: string[], right: string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
 function resolveThinkingOptions(enabled: boolean, effort: ThinkingEffort): ThinkingRuntimeOptions {

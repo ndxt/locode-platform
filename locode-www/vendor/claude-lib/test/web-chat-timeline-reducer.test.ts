@@ -3,9 +3,11 @@ import type {
   AgentStreamEvent,
   PermissionDecision,
   RuntimeMessage,
+  SubagentRun,
 } from '@local/claude-code-agent-runtime/browser';
 import {
   appendUserTimelineItem,
+  reduceBackgroundSubagentRunUpdate,
   reduceTimelineEvent,
   resolveTimelinePermission,
   transcriptToTimelineItems,
@@ -13,6 +15,182 @@ import {
 } from '../packages/web-ui/src/index.js';
 
 describe('web chat timeline reducer', () => {
+  it('completes one background compact item from session snapshots without duplication', () => {
+    let items: TimelineItem[] = reduceTimelineEvent(
+      [],
+      {
+        type: 'subagent_start',
+        agentId: 'agent-curie',
+        agentType: 'explore',
+        description: 'Inspect the workspace',
+        async: true,
+        runId: 'run-curie',
+        rootRunId: 'root-run',
+        traceId: 'trace-1',
+        displayName: 'Curie',
+        state: 'running',
+        background: true,
+      },
+      1_000,
+    );
+    items = reduceBackgroundSubagentRunUpdate(
+      items,
+      backgroundRun({ state: 'running', currentActivity: 'Reading source files' }),
+      undefined,
+      1_100,
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      type: 'subagent',
+      runId: 'run-curie',
+      displayName: 'Curie',
+      status: 'running',
+      latestActivity: 'Reading source files',
+    });
+
+    items = reduceBackgroundSubagentRunUpdate(
+      items,
+      backgroundRun({
+        state: 'completed',
+        completedAt: '2026-08-11T12:00:03.000Z',
+        result: {
+          status: 'completed',
+          summary: 'Located the runtime entry points.',
+          traceId: 'trace-1',
+          runId: 'run-curie',
+        },
+      }),
+      undefined,
+      3_000,
+    );
+    const completed = items;
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      type: 'subagent',
+      status: 'succeeded',
+      runState: 'completed',
+      latestActivity: 'Located the runtime entry points.',
+      result: { summary: 'Located the runtime entry points.' },
+    });
+    expect(
+      reduceBackgroundSubagentRunUpdate(
+        items,
+        backgroundRun({
+          state: 'completed',
+          completedAt: '2026-08-11T12:00:03.000Z',
+          result: {
+            status: 'completed',
+            summary: 'Located the runtime entry points.',
+            traceId: 'trace-1',
+            runId: 'run-curie',
+          },
+        }),
+        undefined,
+        3_100,
+      ),
+    ).toBe(completed);
+  });
+
+  it('marks a background compact item failed with its stable error and summary', () => {
+    let items = reduceBackgroundSubagentRunUpdate(
+      [],
+      backgroundRun({ state: 'starting', currentActivity: 'Starting review' }),
+      undefined,
+      1_000,
+    );
+    items = reduceBackgroundSubagentRunUpdate(
+      items,
+      backgroundRun({
+        state: 'failed',
+        completedAt: '2026-08-11T12:00:02.000Z',
+        result: {
+          status: 'failed',
+          summary: 'Provider rejected the request.',
+          traceId: 'trace-1',
+          runId: 'run-curie',
+          errorCode: 'AGENT_RATE_LIMIT_BUDGET_EXHAUSTED',
+        },
+      }),
+      undefined,
+      2_000,
+    );
+
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      type: 'subagent',
+      status: 'error',
+      runState: 'failed',
+      errorCode: 'AGENT_RATE_LIMIT_BUDGET_EXHAUSTED',
+      latestActivity: 'AGENT_RATE_LIMIT_BUDGET_EXHAUSTED: Provider rejected the request.',
+    });
+  });
+
+  it('leaves foreground stream-owned compact items untouched', () => {
+    const items = reduceTimelineEvent([], {
+      type: 'subagent_start',
+      agentId: 'agent-curie',
+      agentType: 'explore',
+      description: 'Inspect the workspace',
+      async: false,
+      runId: 'run-curie',
+      rootRunId: 'root-run',
+      traceId: 'trace-1',
+      displayName: 'Curie',
+      state: 'running',
+      background: false,
+    });
+
+    expect(reduceBackgroundSubagentRunUpdate(items, backgroundRun({ background: false }))).toBe(
+      items,
+    );
+    expect(items).toHaveLength(1);
+  });
+
+  it('keeps subagent identity on independent permission requests', () => {
+    let items: TimelineItem[] = [];
+    items = reduceTimelineEvent(items, {
+      type: 'permission_request',
+      requestId: 'permission-curie',
+      toolName: 'Write',
+      input: { file_path: 'src/a.ts' },
+      message: 'Allow write?',
+      agentId: 'agent-curie',
+      runId: 'run-curie',
+      displayName: 'Curie',
+    });
+    items = reduceTimelineEvent(items, {
+      type: 'permission_request',
+      requestId: 'permission-turing',
+      toolName: 'Read',
+      input: { file_path: 'src/b.ts' },
+      message: 'Allow read?',
+      agentId: 'agent-turing',
+      runId: 'run-turing',
+      displayName: 'Turing',
+    });
+
+    expect(items.filter((item) => item.type === 'permission')).toEqual([
+      expect.objectContaining({
+        requestId: 'permission-curie',
+        runId: 'run-curie',
+        displayName: 'Curie',
+      }),
+      expect.objectContaining({
+        requestId: 'permission-turing',
+        runId: 'run-turing',
+        displayName: 'Turing',
+      }),
+    ]);
+
+    items = resolveTimelinePermission(items, 'permission-curie', { behavior: 'allow' });
+    expect(
+      items.find((item) => item.type === 'permission' && item.requestId === 'permission-curie'),
+    ).toMatchObject({ status: 'allow' });
+    expect(
+      items.find((item) => item.type === 'permission' && item.requestId === 'permission-turing'),
+    ).toMatchObject({ status: 'pending', displayName: 'Turing' });
+  });
+
   it('merges assistant text deltas and final message', () => {
     let items: TimelineItem[] = appendUserTimelineItem([], 'hello', [], 1);
     items = reduceTimelineEvent(
@@ -594,3 +772,23 @@ describe('web chat timeline reducer', () => {
     expect(items[1]).toMatchObject({ type: 'assistant', text: 'answer with sources' });
   });
 });
+
+function backgroundRun(overrides: Partial<SubagentRun>): SubagentRun {
+  return {
+    runId: 'run-curie',
+    rootRunId: 'root-run',
+    traceId: 'trace-1',
+    agentId: 'agent-curie',
+    agentType: 'explore',
+    displayName: 'Curie',
+    description: 'Inspect the workspace',
+    access: 'read',
+    writeScopes: [],
+    state: 'running',
+    background: true,
+    depth: 1,
+    createdAt: '2026-08-11T12:00:00.000Z',
+    startedAt: '2026-08-11T12:00:00.000Z',
+    ...overrides,
+  };
+}

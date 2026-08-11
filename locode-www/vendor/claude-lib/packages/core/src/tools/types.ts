@@ -21,10 +21,12 @@ import type {
   RuntimeAttachmentService,
   RuntimeWebFetchService,
 } from '../runtime/services.js'
+import type { SubagentControl, SubagentRun } from '../protocol/subagents.js'
 
 export interface ToolExecutionResult {
   content: string
   isError?: boolean
+  errorCode?: string
   data?: unknown
   modelVisibleContent?: string
   fullResult?: unknown
@@ -44,6 +46,7 @@ export interface ToolExecutionContext {
   services: ToolServices
   toolUseId: string
   agentId?: string
+  rootRunId?: string
   runSubagent(input: {
     agentType: string
     description: string
@@ -53,7 +56,14 @@ export interface ToolExecutionContext {
     effort?: SkillEffort
     maxTurns?: number
     parentToolUseId?: string
+    runInBackground?: boolean
+    access?: 'read' | 'write'
+    writeScopes?: string[]
+    acceptanceCriteria?: string[]
+    referencedPaths?: string[]
+    contextSummary?: string
   }): AsyncGenerator<AgentStreamEvent, string>
+  subagents?: SubagentControl
 }
 
 export interface ToolPermissionService {
@@ -108,6 +118,10 @@ export interface ToolRegistryContext {
 }
 
 export interface RuntimeTool extends RuntimeToolSchema {
+  effects?: {
+    workspace: 'none' | 'read' | 'write'
+    external?: 'none' | 'read' | 'write'
+  }
   execute(
     input: unknown,
     context: ToolExecutionContext,
@@ -122,6 +136,6 @@ export function toolResult(content: string, data?: unknown): ToolExecutionResult
   return { content, data }
 }
 
-export function toolError(content: string, data?: unknown): ToolExecutionResult {
-  return { content, isError: true, data }
+export function toolError(content: string, data?: unknown, errorCode?: string): ToolExecutionResult {
+  return { content, isError: true, data, errorCode }
 }

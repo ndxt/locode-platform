@@ -99,6 +99,7 @@ export async function* runModelTurn(input: {
     memory,
     appState,
     planMode: container.planMode,
+    subagents: container.subagents,
   })
   if (appState.planModeExitNotice) {
     container.appState.set(prev => ({ ...prev, planModeExitNotice: undefined }))
@@ -205,9 +206,24 @@ export async function* runModelTurn(input: {
         toolChoice: input.options?.toolChoice,
         thinking: container.thinking,
         signal: container.abortController.signal,
-        metadata: container.metadata,
+        metadata: {
+          ...(container.metadata ?? {}),
+          ...(input.trace
+            ? {
+                traceId: input.trace.traceId,
+                runId: input.trace.runId,
+                rootRunId: input.trace.rootRunId,
+                subagent: Boolean(agentId),
+                priority: agentId ? 'subagent' : 'foreground',
+              }
+            : {}),
+        },
         trace: input.trace,
       })) {
+        if (event.type === 'scheduler_status') {
+          yield { ...event, agentId }
+          continue
+        }
         if (event.type === 'message_start') {
           messageId = event.messageId
           continue

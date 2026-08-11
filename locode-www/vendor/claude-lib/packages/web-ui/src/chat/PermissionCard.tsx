@@ -54,6 +54,11 @@ export const PermissionPanel = memo(function PermissionPanel({
     <details className={cardClassName} open={active || item.status !== 'pending'}>
       <summary>
         <ShieldQuestion size={15} />
+        {item.displayName && (
+          <span className="permission-agent-identity" title={item.runId}>
+            {item.displayName}
+          </span>
+        )}
         <span>{displayToolName(item.toolName, t)}</span>
         <StatusPill status={item.status} />
       </summary>

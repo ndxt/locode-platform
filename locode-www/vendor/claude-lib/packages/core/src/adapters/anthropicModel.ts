@@ -35,6 +35,17 @@ import {
   appendWebSearchSystemPrompt,
   type ModelNativeWebSearchOptions,
 } from './modelWebSearch.js'
+import {
+  abortableDelay,
+  retryDelayFromHeaders,
+  retryLimitDimension,
+  type ModelAdmissionController,
+  type ModelAdmissionLease,
+  type ModelAdmissionPoolDescriptor,
+  type ModelAdmissionPriority,
+  type ModelAdmissionReleaseOutcome,
+  type ModelAdmissionRequest,
+} from './modelRetry.js'
 
 export interface AnthropicCompatibleModelAdapterOptions extends ModelDebugOptions {
   provider?: string
@@ -51,6 +62,7 @@ export interface AnthropicCompatibleModelAdapterOptions extends ModelDebugOption
   retryBaseDelayMs?: number
   retryMaxDelayMs?: number
   retryStatusCodes?: number[]
+  admission?: ModelAdmissionController
   fallbackModel?: string
   anthropicVersion?: string
   anthropicBeta?: string | string[]
@@ -130,6 +142,10 @@ export function createAnthropicCompatibleModelAdapter(
       })
 
       let diagnostics: ModelStreamDiagnostics | undefined
+      let releaseAdmission:
+        | ((outcome?: Pick<ModelAdmissionReleaseOutcome, 'success' | 'aborted'>) => void)
+        | undefined
+      let admissionSucceeded = false
       try {
         debug(options, 'request', {
           requestId,
@@ -175,6 +191,7 @@ export function createAnthropicCompatibleModelAdapter(
           }
           return
         }
+        releaseAdmission = response.releaseAdmission
 
         diagnostics = diagnosticsForAnthropicResponse(requestId, response.response)
 
@@ -231,6 +248,7 @@ export function createAnthropicCompatibleModelAdapter(
             diagnostics,
           )) {
             if (event.type === 'message_stop' || event.type === 'error') sawTerminal = true
+            if (event.type === 'message_stop') admissionSucceeded = true
             if (event.type === 'error') terminalError = event.error
             yield event
           }
@@ -286,6 +304,7 @@ export function createAnthropicCompatibleModelAdapter(
         })
         yield { type: 'error', error: structured, diagnostics: structured.diagnostics }
       } finally {
+        releaseAdmission?.({ success: admissionSucceeded, aborted: controller.signal.aborted })
         if (timeout) clearTimeout(timeout)
         request.signal?.removeEventListener('abort', abort)
       }
@@ -753,7 +772,14 @@ async function fetchAnthropicResponse(input: {
   model: string
   request: ModelRequest
   requestId: string
-}): Promise<{ type: 'ok'; response: Response } | { type: 'error'; error: Error }> {
+}): Promise<
+  | {
+      type: 'ok'
+      response: Response
+      releaseAdmission(outcome?: Pick<ModelAdmissionReleaseOutcome, 'success' | 'aborted'>): void
+    }
+  | { type: 'error'; error: Error }
+> {
   const maxRetries = Math.max(0, input.options.maxRetries ?? 0)
   const retryStatusCodes = new Set(input.options.retryStatusCodes ?? [429, 500, 502, 503, 504, 529])
   let model = input.model
@@ -769,6 +795,15 @@ async function fetchAnthropicResponse(input: {
       parentSpanId: input.request.trace?.spanId,
     })
     const body = { ...input.body, model }
+    const pool = anthropicAdmissionPool(input.options, model)
+    const admissionRequest = createAdmissionRequest(
+      input.request,
+      input.requestId,
+      pool,
+      attempt,
+      input.signal,
+    )
+    let lease: ModelAdmissionLease | undefined
     emitAgentTrace(input.options.trace, {
       source: 'core.model.upstream',
       level: 'debug',
@@ -778,6 +813,22 @@ async function fetchAnthropicResponse(input: {
       data: { attempt, model, profile: 'anthropic' },
     })
     try {
+      if (input.options.admission) {
+        emitSchedulerTrace(input.options, traceContext, 'model.scheduler.queued', 'debug', {
+          attempt,
+          priority: admissionRequest.priority,
+        })
+        lease = await input.options.admission.acquire(admissionRequest)
+        emitSchedulerTrace(input.options, traceContext, 'model.scheduler.admitted', 'debug', {
+          attempt,
+          priority: admissionRequest.priority,
+          poolId: lease.poolId,
+          endpointKind: lease.endpointKind,
+          queueWaitMs: lease.queueWaitMs,
+          active: lease.active,
+          limit: lease.limit,
+        })
+      }
       const response = await fetch(input.url, {
         method: 'POST',
         headers: {
@@ -806,10 +857,27 @@ async function fetchAnthropicResponse(input: {
               response.headers.get('request-id') ?? response.headers.get('x-request-id') ?? undefined,
           },
         })
-        return { type: 'ok', response }
+        const releaseAdmission = once((outcome?: Pick<ModelAdmissionReleaseOutcome, 'success' | 'aborted'>) => {
+          lease?.release({
+            success: outcome?.success ?? true,
+            status: response.status,
+            headers: response.headers,
+            aborted: outcome?.aborted,
+          })
+          emitSchedulerTrace(input.options, traceContext, 'model.scheduler.released', 'debug', {
+            attempt,
+            poolId: lease?.poolId,
+            status: response.status,
+            success: outcome?.success ?? true,
+            aborted: outcome?.aborted,
+          })
+        })
+        return { type: 'ok', response, releaseAdmission }
       }
 
       const text = await response.text().catch(() => '')
+      lease?.release({ success: false, status: response.status, headers: response.headers })
+      lease = undefined
       if (attempt < maxRetries && retryStatusCodes.has(response.status)) {
         emitAgentTrace(input.options.trace, {
           source: 'core.model.upstream',
@@ -819,7 +887,18 @@ async function fetchAnthropicResponse(input: {
           context: traceContext,
           data: { attempt, model, status: response.status },
         })
-        await delayForRetry(input.options, attempt)
+        const retryError = await delayForRetry({
+          options: input.options,
+          request: input.request,
+          requestId: input.requestId,
+          admissionRequest,
+          attempt,
+          status: response.status,
+          headers: response.headers,
+          signal: input.signal,
+          traceContext,
+        })
+        if (retryError) return { type: 'error', error: retryError }
         attempt += 1
         continue
       }
@@ -850,6 +929,20 @@ async function fetchAnthropicResponse(input: {
       })
       return { type: 'error', error: structured }
     } catch (error) {
+      lease?.release({ success: false, aborted: input.signal.aborted })
+      lease = undefined
+      if (isAdmissionError(error)) {
+        const structured = admissionOrAbortError(
+          input.requestId,
+          error,
+          input.signal,
+          input.request.signal,
+        )
+        emitSchedulerTrace(input.options, traceContext, 'model.scheduler.failed', 'warn', {
+          attempt,
+        }, structured)
+        return { type: 'error', error: structured }
+      }
       if (input.signal.aborted) {
         const structured = anthropicTransportError(
           input.requestId,
@@ -872,7 +965,16 @@ async function fetchAnthropicResponse(input: {
         }
       }
       if (attempt < maxRetries && isRetryableNetworkError(error)) {
-        await delayForRetry(input.options, attempt)
+        const retryError = await delayForRetry({
+          options: input.options,
+          request: input.request,
+          requestId: input.requestId,
+          admissionRequest,
+          attempt,
+          signal: input.signal,
+          traceContext,
+        })
+        if (retryError) return { type: 'error', error: retryError }
         attempt += 1
         continue
       }
@@ -967,14 +1069,176 @@ function isRetryableNetworkError(error: unknown): boolean {
   return error.name !== 'AbortError'
 }
 
-async function delayForRetry(
+async function delayForRetry(input: {
+  options: AnthropicCompatibleModelAdapterOptions
+  request: ModelRequest
+  requestId: string
+  admissionRequest: ModelAdmissionRequest
+  attempt: number
+  status?: number
+  headers?: Headers
+  signal: AbortSignal
+  traceContext: ReturnType<typeof createAgentTraceContext>
+}): Promise<Error | undefined> {
+  try {
+    const baseDelayMs = Math.max(0, input.options.retryBaseDelayMs ?? 500)
+    const maxDelayMs = Math.max(baseDelayMs, input.options.retryMaxDelayMs ?? 8000)
+    const retryAfterMs = retryDelayFromHeaders(input.headers)
+    const dimension = retryLimitDimension(input.headers)
+    emitSchedulerTrace(
+      input.options,
+      input.traceContext,
+      input.status === 429 || input.status === 503 || input.status === 529
+        ? 'model.scheduler.rate_limited'
+        : 'model.scheduler.backing_off',
+      'warn',
+      {
+        attempt: input.attempt,
+        status: input.status,
+        retryAfterMs,
+        retryAt: retryAfterMs === undefined
+          ? undefined
+          : new Date(Date.now() + retryAfterMs).toISOString(),
+        dimension,
+      },
+    )
+    if (input.options.admission) {
+      const result = await input.options.admission.waitForRetry({
+        ...input.admissionRequest,
+        status: input.status,
+        headers: input.headers,
+        baseDelayMs,
+        maxDelayMs,
+      })
+      emitSchedulerTrace(input.options, input.traceContext, 'model.scheduler.retrying', 'warn', {
+        attempt: input.attempt,
+        status: input.status,
+        delayMs: Math.round(result.delayMs),
+        retryAfterMs: result.retryAfterMs,
+        dimension: result.dimension,
+        poolId: result.poolId,
+        limit: result.limit,
+        retryBudgetRemaining: result.retryBudgetRemaining,
+        retryWaitRemainingMs: result.retryWaitRemainingMs,
+      })
+    } else {
+      const jitterCap = Math.min(maxDelayMs, baseDelayMs * 2 ** input.attempt)
+      await abortableDelay(Math.max(retryAfterMs ?? 0, Math.random() * jitterCap), input.signal)
+    }
+    return undefined
+  } catch (error) {
+    return isAdmissionError(error)
+      ? admissionOrAbortError(input.requestId, error, input.signal, input.request.signal)
+      : anthropicTransportError(input.requestId, error, input.signal.aborted ? 'client_abort' : 'network_error')
+  }
+}
+
+function anthropicAdmissionPool(
   options: AnthropicCompatibleModelAdapterOptions,
+  model: string,
+): ModelAdmissionPoolDescriptor {
+  return {
+    provider: options.provider ?? 'anthropic',
+    baseURL: options.baseURL ?? DEFAULT_ANTHROPIC_BASE_URL,
+    credential:
+      options.apiKey ??
+      headerValue(options.headers, 'x-api-key') ??
+      headerValue(options.headers, 'authorization'),
+    organization: headerValue(options.headers, 'anthropic-organization-id'),
+    modelFamily: model,
+  }
+}
+
+function createAdmissionRequest(
+  request: ModelRequest,
+  requestId: string,
+  pool: ModelAdmissionPoolDescriptor,
   attempt: number,
-): Promise<void> {
-  const base = options.retryBaseDelayMs ?? 500
-  const max = options.retryMaxDelayMs ?? 8000
-  const delay = Math.min(max, base * 2 ** attempt)
-  await new Promise(resolve => setTimeout(resolve, delay))
+  signal: AbortSignal,
+): ModelAdmissionRequest {
+  return {
+    pool,
+    requestId,
+    rootRunId: request.trace?.rootRunId ?? request.trace?.runId ?? requestId,
+    priority: modelAdmissionPriority(request),
+    attempt,
+    signal,
+  }
+}
+
+function modelAdmissionPriority(request: ModelRequest): ModelAdmissionPriority {
+  const requested = request.metadata?.modelAdmissionPriority
+  if (requested === 'foreground' || requested === 'background') return requested
+  return request.trace?.parentRunId ||
+    request.metadata?.subagent === true ||
+    request.metadata?.isSubagent === true ||
+    request.metadata?.agentRole === 'subagent'
+    ? 'background'
+    : 'foreground'
+}
+
+function emitSchedulerTrace(
+  options: AnthropicCompatibleModelAdapterOptions,
+  context: ReturnType<typeof createAgentTraceContext>,
+  name: string,
+  level: 'debug' | 'info' | 'warn' | 'error',
+  data?: Record<string, unknown>,
+  error?: unknown,
+): void {
+  emitAgentTrace(options.trace, {
+    source: 'core.model.scheduler',
+    level,
+    category: 'scheduler',
+    name,
+    context,
+    data,
+    ...(error === undefined ? {} : { error: toAgentTraceError(error) }),
+  })
+}
+
+function admissionOrAbortError(
+  requestId: string,
+  error: unknown,
+  signal: AbortSignal,
+  clientSignal: AbortSignal | undefined,
+): Error {
+  const record = error && typeof error === 'object'
+    ? error as { code?: unknown; message?: unknown; retryable?: unknown }
+    : undefined
+  if (record?.code === 'AGENT_CANCELED' && signal.aborted && !clientSignal?.aborted) {
+    return anthropicTransportError(requestId, error, 'server_abort')
+  }
+  const canceled = record?.code === 'AGENT_CANCELED'
+  return createStructuredModelError({
+    code: typeof record?.code === 'string' ? record.code : 'AGENT_MODEL_ADMISSION_FAILED',
+    message: typeof record?.message === 'string' ? record.message : String(error),
+    source: 'scheduler',
+    retryable: typeof record?.retryable === 'boolean' ? record.retryable : false,
+    diagnostics: createModelStreamDiagnostics(requestId, {
+      transportEnd: canceled ? 'client_abort' : 'http_error',
+      protocolOutcome: canceled ? 'aborted' : 'provider_failed',
+    }),
+    cause: error,
+  })
+}
+
+function isAdmissionError(error: unknown): boolean {
+  const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : undefined
+  return typeof code === 'string' && code.startsWith('AGENT_')
+}
+
+function headerValue(headers: Record<string, string> | undefined, name: string): string | undefined {
+  const normalized = name.toLowerCase()
+  return Object.entries(headers ?? {}).find(([key]) => key.toLowerCase() === normalized)?.[1]
+}
+
+function once<Args extends unknown[]>(callback: (...args: Args) => void): (...args: Args) => void {
+  let called = false
+  return (...args) => {
+    if (called) return
+    called = true
+    callback(...args)
+  }
 }
 
 function summarizeAnthropicChunk(json: any): Record<string, unknown> {

@@ -5,6 +5,7 @@ import {
   createChildAgentTraceContext,
   createMemoryStorageAdapter,
   createToolPool,
+  createBuiltInAgentDefinitions,
   emitAgentTrace,
   flushAgentTrace,
   isStructuredModelError,
@@ -12,6 +13,8 @@ import {
   type AgentTraceContext,
   type AgentTraceEventInput,
   type AgentCapabilities,
+  type AgentDefinition,
+  type AgentDefinitionView,
   type AgentRuntime,
   type AgentSession,
   type AgentSessionMode,
@@ -41,6 +44,16 @@ import {
   type ToolRegistry,
   type ToolServices,
   type UserInput,
+  type SubagentResult,
+  type SubagentRun,
+  type SubagentRunListener,
+  SubagentCoordinator,
+  SubagentError,
+  createSubagentFileActivity,
+  createScopedWorkspaceAdapter,
+  formatSubagentResultsForParent,
+  isTerminalSubagentState,
+  recordSubagentFileActivity,
 } from '@local/claude-code-agent-runtime/browser';
 import {
   PI_AGENT_CAPABILITIES,
@@ -95,11 +108,25 @@ type PiLoopState = {
   activeSkillTools?: SkillToolDefinition[];
   model?: string;
   effort?: SkillEffort;
+  access?: 'read' | 'write';
+  writeScopes?: string[];
+  workspace?: CreateRuntimeOptions['adapters']['workspace'];
+  fileState?: Map<string, unknown>;
+  appState?: MutableAppState;
+  systemPrompt?: string;
 };
 
 type PiLoopResult = {
   text: string;
   stopReason?: string | null;
+  usage?: Record<string, number>;
+};
+
+type PiActiveToolRunner = {
+  index: number;
+  call: PiToolCall;
+  iterator: AsyncGenerator<AgentStreamEvent, ToolExecutionResult>;
+  next: Promise<IteratorResult<AgentStreamEvent, ToolExecutionResult>>;
 };
 
 type MutableAppState = {
@@ -133,7 +160,11 @@ export class PiAgentRuntime implements AgentRuntime {
     this.options = {
       ...options,
       adapters: browserAdapters,
-      subagents: { enabled: false },
+      subagents: {
+        ...(options.subagents ?? {}),
+        enabled: options.subagents?.enabled ?? false,
+        delegationMode: options.subagents?.delegationMode ?? 'assist',
+      },
     };
     this.storage = browserAdapters.storage ?? createMemoryStorageAdapter();
     this.modelProvider = new PiModelProvider(browserAdapters.model);
@@ -160,6 +191,10 @@ export class PiAgentRuntime implements AgentRuntime {
     }
     sessionId ??= `pi_session_${randomId()}`;
     const skills = await this.loadSkills(currentDirectory);
+    const agents =
+      this.options.subagents?.enabled === true
+        ? await this.loadAgents(currentDirectory)
+        : createBuiltInAgentDefinitions();
     const planMode = await resolvePlanMode({
       cwd: currentDirectory,
       sessionId,
@@ -203,6 +238,7 @@ export class PiAgentRuntime implements AgentRuntime {
       modelProvider: this.modelProvider,
       storage: this.storage,
       skills,
+      agents,
       initialMessages,
       planMode,
       attachmentStore,
@@ -214,8 +250,16 @@ export class PiAgentRuntime implements AgentRuntime {
     return session;
   }
 
-  async listAgents(): Promise<[]> {
-    return [];
+  async listAgents(cwd = this.options.adapters.workspace.cwd()): Promise<AgentDefinitionView[]> {
+    if (this.options.subagents?.enabled === false) return [];
+    return (await this.loadAgents(cwd)).map((agent) => ({
+      name: agent.name,
+      description: agent.description,
+      source: agent.source,
+      tools: agent.tools,
+      access: agent.access,
+      model: agent.roleModel ?? agent.model,
+    }));
   }
 
   async listSkills(cwd = this.options.adapters.workspace.cwd()): Promise<SkillDefinitionView[]> {
@@ -252,6 +296,15 @@ export class PiAgentRuntime implements AgentRuntime {
       }),
     );
   }
+
+  private async loadAgents(cwd: string): Promise<AgentDefinition[]> {
+    const project =
+      (await this.options.adapters.agents?.listAgents({
+        cwd,
+        workspace: this.options.adapters.workspace,
+      })) ?? [];
+    return dedupeByName([...project, ...createBuiltInAgentDefinitions()]);
+  }
 }
 
 export class PiAgentSession implements AgentSession {
@@ -266,10 +319,13 @@ export class PiAgentSession implements AgentSession {
   private readonly permissionChannel: PiPermissionChannel;
   private readonly fileState = new Map<string, unknown>();
   private readonly continuations = new Map<string, { content: string; offset: number }>();
+  private readonly forkPersistedCounts = new Map<string, number>();
   private readonly attachmentStore?: RuntimeAttachmentService;
   private readonly memoryLoader?: RuntimeMemoryService;
   private readonly webFetchClient?: RuntimeWebFetchService;
   private readonly planMode: PiResolvedPlanMode;
+  private readonly agents: AgentDefinition[];
+  private readonly subagentCoordinator: SubagentCoordinator;
   private readonly baseSystemPrompt?: string;
   private readonly metadata: Record<string, unknown>;
   private readonly appState: MutableAppState;
@@ -300,6 +356,7 @@ export class PiAgentSession implements AgentSession {
     modelProvider: PiModelProvider;
     storage: StorageAdapter;
     skills: SkillDefinition[];
+    agents: AgentDefinition[];
     initialMessages: RuntimeMessage[];
     planMode: PiResolvedPlanMode;
     attachmentStore?: RuntimeAttachmentService;
@@ -312,6 +369,14 @@ export class PiAgentSession implements AgentSession {
     this.modelProvider = input.modelProvider;
     this.storage = input.storage;
     this.skills = input.skills;
+    this.agents = input.agents;
+    this.subagentCoordinator = new SubagentCoordinator({
+      maxActive: input.runtimeOptions.subagents?.maxConcurrent,
+      maxQueued: input.runtimeOptions.subagents?.maxQueued,
+      maxTotalPerRoot: input.runtimeOptions.subagents?.maxTotalPerRoot,
+      maxDepth: input.runtimeOptions.subagents?.maxDepth,
+      maxRunMs: input.runtimeOptions.subagents?.maxRunMs,
+    });
     this.harness = new PiAgentHarness(input.modelProvider, input.initialMessages);
     this.compactionCount = input.initialMessages.filter(
       (message) => message.metadata?.runtime === 'pi_compaction',
@@ -337,6 +402,8 @@ export class PiAgentSession implements AgentSession {
     this.loopState = {
       activatedToolNames: new Set(),
       model: input.sessionOptions.model ?? input.runtimeOptions.defaultModel,
+      fileState: this.fileState,
+      appState: this.appState,
     };
   }
 
@@ -385,6 +452,7 @@ export class PiAgentSession implements AgentSession {
       level: requestedTrace?.level ?? 'metadata',
     });
     const startedAt = Date.now();
+    let completedNormally = false;
     this.emitTrace(trace, {
       level: 'info',
       category: 'run',
@@ -404,7 +472,17 @@ export class PiAgentSession implements AgentSession {
         engineId: 'pi',
         model: this.loopState.model,
         tools: this.buildTools(this.loopState).map((tool) => tool.name),
-        agents: [],
+        agents:
+          this.runtimeOptions.subagents?.enabled === true
+            ? this.agents.map((agent) => ({
+                name: agent.name,
+                description: agent.description,
+                source: agent.source,
+                tools: agent.tools,
+                access: agent.access,
+                model: agent.roleModel ?? agent.model,
+              }))
+            : [],
         skills: this.skills.filter((skill) => !skill.hidden).map(skillDefinitionView),
         permissionMode: this.appState.permissionMode,
       };
@@ -455,6 +533,7 @@ export class PiAgentSession implements AgentSession {
             data: { stopReason: 'skill_fork' },
           });
           await flushAgentTrace(this.runtimeOptions.adapters.trace);
+          completedNormally = true;
           yield {
             type: 'result',
             sessionId: this.id,
@@ -486,7 +565,69 @@ export class PiAgentSession implements AgentSession {
           finalResult = step.value;
           break;
         }
-        yield step.value;
+        const hasBackgroundResultPending = this.subagentCoordinator
+          .list(trace.rootRunId)
+          .some((run) => run.background);
+        if (!hasBackgroundResultPending || !isAssistantPresentationEvent(step.value)) {
+          yield step.value;
+        }
+      }
+      const backgroundRuns = this.subagentCoordinator
+        .list(trace.rootRunId)
+        .filter((run) => run.background);
+      if (backgroundRuns.length > 0) {
+        const waited = await this.subagentCoordinator.wait(
+          backgroundRuns.map((run) => run.runId),
+          this.runtimeOptions.subagents?.maxRunMs,
+        );
+        const remaining = waited.filter((run) => !isTerminalSubagentState(run.state));
+        for (const run of remaining) {
+          this.subagentCoordinator.cancel(run.runId, 'Parent completion barrier timed out.');
+        }
+        if (remaining.length > 0) {
+          await this.subagentCoordinator.wait(
+            remaining.map((run) => run.runId),
+            1_000,
+          );
+        }
+        const results = this.subagentCoordinator
+          .list(trace.rootRunId)
+          .filter((run) => run.background && run.result)
+          .map((run) => run.result!);
+        if (results.length > 0) {
+          const injectedResults = formatSubagentResultsForParent(results);
+          this.emitTrace(trace, {
+            level: 'info',
+            category: 'subagent',
+            name: 'subagent.barrier.results_injected',
+            data: {
+              count: results.length,
+              injectedResultsBytes: new TextEncoder().encode(injectedResults).byteLength,
+            },
+          });
+          this.harness.appendMessages([
+            {
+              id: `pi_subagent_results_${randomId()}`,
+              engineId: 'pi',
+              role: 'user',
+              content: injectedResults,
+              metadata: { runtime: 'subagent_barrier', isMeta: true },
+            },
+          ]);
+          const synthesis = this.runLoop(this.harness, this.loopState, {
+            maxTurns: this.runtimeOptions.maxTurns ?? 80,
+            depth: 0,
+            trace,
+          });
+          while (true) {
+            const step = await synthesis.next();
+            if (step.done) {
+              finalResult = step.value;
+              break;
+            }
+            yield step.value;
+          }
+        }
       }
       await this.persist('message', trace);
       this.emitTrace(trace, {
@@ -497,6 +638,7 @@ export class PiAgentSession implements AgentSession {
         data: { stopReason: finalResult.stopReason ?? 'end_turn' },
       });
       await flushAgentTrace(this.runtimeOptions.adapters.trace);
+      completedNormally = true;
       yield {
         type: 'result',
         sessionId: this.id,
@@ -507,6 +649,10 @@ export class PiAgentSession implements AgentSession {
         runId: trace.runId,
       };
     } catch (error) {
+      await this.finalizeFailedRootSubagents(
+        trace,
+        `Parent Pi agent failed: ${errorMessage(error)}`,
+      );
       const originalError = error instanceof PiPartialTurnError ? error.originalError : error;
       const aborted = isAbortError(error);
       const incomplete =
@@ -576,6 +722,12 @@ export class PiAgentSession implements AgentSession {
           error instanceof PiPartialTurnError ? error.trace?.modelRequestId : undefined,
       };
     } finally {
+      if (!completedNormally) {
+        await this.finalizeFailedRootSubagents(
+          trace,
+          'Parent Pi agent stream ended before successful completion.',
+        );
+      }
       this.sending = false;
       this.runAbortController = undefined;
       this.loopState.activatedToolNames.clear();
@@ -598,6 +750,7 @@ export class PiAgentSession implements AgentSession {
     const error = new Error(message);
     error.name = 'AbortError';
     this.permissionChannel.rejectAll(error);
+    this.subagentCoordinator.cancelAll(undefined, message);
   }
 
   async getMessages(): Promise<RuntimeMessage[]> {
@@ -620,11 +773,68 @@ export class PiAgentSession implements AgentSession {
     await this.permissionChannel.resolve(requestId, decision);
   }
 
+  private async finalizeFailedRootSubagents(
+    trace: AgentTraceContext,
+    reason: string,
+  ): Promise<void> {
+    const activeRuns = this.subagentCoordinator
+      .list(trace.rootRunId)
+      .filter((run) => !isTerminalSubagentState(run.state));
+    if (activeRuns.length === 0) return;
+
+    const cancellation = Object.assign(new Error(reason), { name: 'AbortError' });
+    for (const run of activeRuns) {
+      this.permissionChannel.rejectForRun(run.runId, cancellation);
+    }
+    this.subagentCoordinator.cancelAll(trace.rootRunId, reason);
+    await this.subagentCoordinator.wait(
+      activeRuns.map((run) => run.runId),
+      1_000,
+    );
+    this.emitTrace(trace, {
+      level: 'warn',
+      category: 'subagent',
+      name: 'parent_failed_cleanup',
+      data: {
+        rootRunId: trace.rootRunId,
+        canceledRunIds: activeRuns.map((run) => run.runId),
+        reason,
+      },
+    });
+  }
+
+  listSubagents(rootRunId?: string): SubagentRun[] {
+    this.assertActive();
+    return this.subagentCoordinator.list(rootRunId);
+  }
+
+  cancelSubagent(runId: string, reason?: string): boolean {
+    this.assertActive();
+    return this.subagentCoordinator.cancel(runId, reason);
+  }
+
+  cancelAllSubagents(rootRunId?: string, reason?: string): number {
+    this.assertActive();
+    return this.subagentCoordinator.cancelAll(rootRunId, reason);
+  }
+
+  subscribeSubagents(listener: SubagentRunListener): () => void {
+    this.assertActive();
+    return this.subagentCoordinator.subscribe(listener);
+  }
+
+  async readSubagentTranscript(agentId: string): Promise<RuntimeMessage[]> {
+    this.assertActive();
+    return await this.storage.readSidechainTranscript(agentId);
+  }
+
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    this.subagentCoordinator.cancelAll(undefined, 'Pi session disposed.');
     this.interrupt('Pi session disposed.');
     this.continuations.clear();
+    this.forkPersistedCounts.clear();
     await this.harness.waitForIdle();
   }
 
@@ -703,10 +913,15 @@ export class PiAgentSession implements AgentSession {
       depth: number;
       agentId?: string;
       trace: AgentTraceContext;
+      signal?: AbortSignal;
+      checkpoint?: (phase: 'assistant' | 'tool_batch') => Promise<void>;
     },
   ): AsyncGenerator<AgentStreamEvent, PiLoopResult> {
     let lastText = '';
+    const aggregateUsage: Record<string, number> = {};
     for (let turnIndex = 0; turnIndex < options.maxTurns; turnIndex += 1) {
+      const loopSignal = options.signal ?? this.currentAbortSignal();
+      if (loopSignal.aborted) throw abortError(loopSignal.reason);
       const turnId = `turn_${randomId()}`;
       const modelRequestId = `model_${randomId()}`;
       const turnTrace = createAgentTraceContext({
@@ -723,7 +938,7 @@ export class PiAgentSession implements AgentSession {
         name: 'started',
         data: { turnIndex, depth: options.depth },
       });
-      const tools = this.buildTools(state);
+      const tools = this.buildTools(state, options.depth === 0);
       const system = await this.buildSystemPrompt(tools, state);
       const usage = await this.contextUsage(system, harness.getMessages(), tools, options.agentId);
       this.emitTrace(turnTrace, {
@@ -779,10 +994,15 @@ export class PiAgentSession implements AgentSession {
         system,
         tools,
         thinking: thinkingForEffort(this.runtimeOptions.thinking, state.effort),
-        signal: this.currentAbortSignal(),
+        signal: options.signal ?? this.currentAbortSignal(),
         metadata: {
           ...this.metadata,
           agentId: options.agentId,
+          traceId: modelTrace.traceId,
+          runId: modelTrace.runId,
+          rootRunId: modelTrace.rootRunId,
+          subagent: Boolean(options.agentId),
+          priority: options.agentId ? 'subagent' : 'foreground',
           contextComponents: {
             systemChars: system.length,
             toolSchemaChars: JSON.stringify(
@@ -858,9 +1078,11 @@ export class PiAgentSession implements AgentSession {
           toolCallCount: completed.toolCalls.length,
         },
       });
+      mergePiUsage(aggregateUsage, completed.usage);
       lastText = completed.text;
       const assistantMessage = assistantRuntimeMessage(completed, options.agentId, modelTrace);
       harness.appendMessages([assistantMessage]);
+      await options.checkpoint?.('assistant');
       yield {
         type: 'assistant_message',
         messageId: completed.messageId,
@@ -868,6 +1090,20 @@ export class PiAgentSession implements AgentSession {
         content: assistantContent(completed),
         agentId: options.agentId,
       };
+      if (completed.stopReason === 'length' && completed.toolCalls.length === 0) {
+        const error = Object.assign(
+          new Error('Pi model hit the output token limit before completing the turn.'),
+          { code: 'PI_OUTPUT_TOKEN_LIMIT' },
+        );
+        throw new PiPartialTurnError(error, completed, modelTrace);
+      }
+      if (completed.stopReason === 'tool_calls' && completed.toolCalls.length === 0) {
+        const error = Object.assign(
+          new Error('Pi model stopped for tool calls without a parseable tool payload.'),
+          { code: 'PI_MALFORMED_TOOL_CALL' },
+        );
+        throw new PiPartialTurnError(error, completed, modelTrace);
+      }
       if (completed.toolCalls.length === 0) {
         this.emitTrace(turnTrace, {
           level: 'info',
@@ -876,7 +1112,11 @@ export class PiAgentSession implements AgentSession {
           durationMs: Date.now() - turnStartedAt,
           data: { stopReason: completed.stopReason ?? 'end_turn' },
         });
-        return { text: completed.text, stopReason: completed.stopReason };
+        return {
+          text: completed.text,
+          stopReason: completed.stopReason,
+          usage: Object.keys(aggregateUsage).length > 0 ? aggregateUsage : undefined,
+        };
       }
 
       if (completed.stopReason === 'length') {
@@ -899,34 +1139,32 @@ export class PiAgentSession implements AgentSession {
             agentId: options.agentId,
           };
         }
+        await options.checkpoint?.('tool_batch');
         continue;
       }
 
-      for (const call of completed.toolCalls) {
-        const execution = this.executeTool(call, tools, state, {
+      for (const batch of partitionPiToolCalls(completed.toolCalls)) {
+        const results = yield* this.executePiToolBatch(batch, tools, state, {
           depth: options.depth,
           agentId: options.agentId,
           trace: modelTrace,
+          signal: options.signal,
         });
-        let result!: ToolExecutionResult;
-        while (true) {
-          const step = await execution.next();
-          if (step.done) {
-            result = step.value;
-            break;
-          }
-          yield step.value;
+        for (let index = 0; index < batch.length; index += 1) {
+          const call = batch[index]!;
+          const result = results[index]!;
+          harness.appendMessages([
+            toolRuntimeMessage(
+              call,
+              result.modelVisibleContent ?? result.content,
+              result.isError === true,
+              result,
+            ),
+            ...(result.newMessages ?? []),
+          ]);
+          await this.applyContextPatch(result, state);
         }
-        harness.appendMessages([
-          toolRuntimeMessage(
-            call,
-            result.modelVisibleContent ?? result.content,
-            result.isError === true,
-            result,
-          ),
-          ...(result.newMessages ?? []),
-        ]);
-        await this.applyContextPatch(result, state);
+        await options.checkpoint?.('tool_batch');
       }
       this.emitTrace(turnTrace, {
         level: 'info',
@@ -946,7 +1184,7 @@ export class PiAgentSession implements AgentSession {
     call: PiToolCall,
     tools: RuntimeTool[],
     state: PiLoopState,
-    options: { depth: number; agentId?: string; trace: AgentTraceContext },
+    options: { depth: number; agentId?: string; trace: AgentTraceContext; signal?: AbortSignal },
   ): AsyncGenerator<AgentStreamEvent, ToolExecutionResult> {
     const toolTrace = createAgentTraceContext({
       ...options.trace,
@@ -973,6 +1211,7 @@ export class PiAgentSession implements AgentSession {
       const missing = {
         content: `Tool is not available in the current Pi tool profile: ${call.name}`,
         isError: true,
+        errorCode: 'PI_TOOL_UNAVAILABLE',
       };
       yield {
         type: 'tool_result',
@@ -981,6 +1220,7 @@ export class PiAgentSession implements AgentSession {
         result: missing.content,
         isError: true,
         agentId: options.agentId,
+        errorCode: missing.errorCode,
       };
       this.emitTrace(toolTrace, {
         level: 'error',
@@ -993,15 +1233,29 @@ export class PiAgentSession implements AgentSession {
       return missing;
     }
     const context: ToolExecutionContext = {
-      services: this.createToolServices(state),
+      services: this.createToolServices(state, options.signal, options.trace, options.agentId),
       toolUseId: call.id,
       agentId: options.agentId,
       runSubagent: (input) =>
         this.runForkSubagent(input, state, options.depth + 1, call.id, toolTrace),
+      subagents: this.subagentCoordinator,
     };
     let result: ToolExecutionResult;
+    let releaseWriter: (() => void) | undefined;
     const permissionTraces = new Map<string, AgentTraceContext>();
     try {
+      if (tool.effects?.workspace === 'write') {
+        releaseWriter = await this.subagentCoordinator.acquireWriter(
+          options.trace.runId,
+          options.signal ?? this.currentAbortSignal(),
+        );
+        this.emitTrace(toolTrace, {
+          level: 'debug',
+          category: 'workspace',
+          name: 'writer_acquired',
+          data: { owner: options.trace.runId, toolName: call.name },
+        });
+      }
       const generator = tool.execute(call.input, context);
       while (true) {
         const step = await generator.next();
@@ -1049,7 +1303,7 @@ export class PiAgentSession implements AgentSession {
         }
       }
     } catch (error) {
-      if (isAbortError(error) || this.currentAbortSignal().aborted) {
+      if (isAbortError(error) || (options.signal ?? this.currentAbortSignal()).aborted) {
         this.emitTrace(toolTrace, {
           level: 'warn',
           category: 'tool',
@@ -1060,7 +1314,21 @@ export class PiAgentSession implements AgentSession {
         });
         throw error;
       }
-      result = { content: errorMessage(error), isError: true };
+      result = {
+        content: errorMessage(error),
+        isError: true,
+        errorCode: stableRuntimeErrorCode(error),
+      };
+    } finally {
+      releaseWriter?.();
+      if (releaseWriter) {
+        this.emitTrace(toolTrace, {
+          level: 'debug',
+          category: 'workspace',
+          name: 'writer_released',
+          data: { toolName: call.name },
+        });
+      }
     }
     result = this.applyToolResultBudget(
       result,
@@ -1074,6 +1342,8 @@ export class PiAgentSession implements AgentSession {
       result: result.data ?? result.content,
       isError: result.isError,
       agentId: options.agentId,
+      rootRunId: options.trace.rootRunId,
+      errorCode: result.errorCode,
     };
     this.emitTrace(toolTrace, {
       level: result.isError ? 'error' : 'info',
@@ -1083,10 +1353,41 @@ export class PiAgentSession implements AgentSession {
       data: {
         toolName: call.name,
         resultLength: (result.modelVisibleContent ?? result.content).length,
+        errorCode: result.errorCode,
       },
-      ...(result.isError ? { error: { message: result.content } } : {}),
+      ...(result.isError ? { error: { message: result.content, code: result.errorCode } } : {}),
     });
     return result;
+  }
+
+  private async *executePiToolBatch(
+    calls: PiToolCall[],
+    tools: RuntimeTool[],
+    state: PiLoopState,
+    options: { depth: number; agentId?: string; trace: AgentTraceContext; signal?: AbortSignal },
+  ): AsyncGenerator<AgentStreamEvent, ToolExecutionResult[]> {
+    if (calls.length === 1) {
+      const result = yield* this.executeTool(calls[0]!, tools, state, options);
+      return [result];
+    }
+    const runners: PiActiveToolRunner[] = calls.map((call, index) => {
+      const iterator = this.executeTool(call, tools, state, options);
+      return { index, call, iterator, next: iterator.next() };
+    });
+    const results: Array<ToolExecutionResult | undefined> = new Array(calls.length);
+    while (runners.length > 0) {
+      const { runner, step } = await Promise.race(
+        runners.map((runner) => runner.next.then((step) => ({ runner, step }))),
+      );
+      if (step.done) {
+        results[runner.index] = step.value;
+        runners.splice(runners.indexOf(runner), 1);
+      } else {
+        runner.next = runner.iterator.next();
+        yield step.value;
+      }
+    }
+    return results.map((result) => result!);
   }
 
   private async *runForkSubagent(
@@ -1099,100 +1400,315 @@ export class PiAgentSession implements AgentSession {
       effort?: SkillEffort;
       maxTurns?: number;
       parentToolUseId?: string;
+      runInBackground?: boolean;
+      access?: 'read' | 'write';
+      writeScopes?: string[];
+      acceptanceCriteria?: string[];
+      referencedPaths?: string[];
+      contextSummary?: string;
     },
     parentState: PiLoopState,
     depth: number,
     parentToolUseId?: string,
     parentTrace?: AgentTraceContext,
   ): AsyncGenerator<AgentStreamEvent, string> {
-    if (depth > 3) throw new Error('Pi fork Skill nesting limit exceeded.');
-    const agentId = `pi_fork_${randomId()}`;
-    const childTrace = createChildAgentTraceContext(
+    if (depth > 1) throw new SubagentError('AGENT_MAX_DEPTH', 'Pi sub-agents cannot delegate.');
+    const definition = this.agents.find((agent) => agent.name === input.agentType);
+    if (!definition) {
+      throw new SubagentError('AGENT_UNKNOWN_TYPE', `Unknown sub-agent type: ${input.agentType}`);
+    }
+    const trace =
       parentTrace ??
-        createAgentTraceContext({
-          sessionId: this.id,
-          rootSessionId: this.id,
-          agentId,
-          level: 'metadata',
-        }),
+      createAgentTraceContext({
+        sessionId: this.id,
+        rootSessionId: this.id,
+        level: 'metadata',
+      });
+    const access =
+      input.access ?? definition.access ?? this.runtimeOptions.subagents?.defaultAccess ?? 'read';
+    const roleModel =
+      this.runtimeOptions.subagents?.roleModels?.[
+        input.agentType as keyof NonNullable<typeof this.runtimeOptions.subagents.roleModels>
+      ];
+    const configuredModel =
+      roleModel ??
+      (definition.roleModel && definition.roleModel !== 'inherit'
+        ? definition.roleModel
+        : definition.model && definition.model !== 'inherit'
+          ? definition.model
+          : undefined);
+    const requestedModel = input.model ?? configuredModel;
+    const modelResolution = resolvePiSubagentModel(
+      requestedModel,
+      parentState.model,
+      this.runtimeOptions.subagents?.availableModels,
+      input.model !== undefined,
+    );
+    if (modelResolution.fallback) {
+      this.emitTrace(trace, {
+        level: 'warn',
+        category: 'scheduler',
+        name: 'subagent.model.fallback',
+        data: { requestedModel, fallbackModel: parentState.model, agentType: input.agentType },
+      });
+    }
+    const writeScopes = input.writeScopes ?? definition.defaultWriteScopes;
+    if (access === 'write' && !writeScopes?.length) {
+      throw new SubagentError(
+        'AGENT_WRITE_SCOPE_REQUIRED',
+        'Write-enabled sub-agents require at least one explicit write scope.',
+      );
+    }
+    const handle = this.subagentCoordinator.start(
       {
-        agentId,
-        sessionId: agentId,
-        toolUseId: input.parentToolUseId ?? parentToolUseId,
-        spanId: `span_${randomId()}`,
+        traceId: trace.traceId,
+        rootRunId: trace.rootRunId,
+        parentRunId: trace.runId,
+        parentAgentId: trace.agentId,
+        sessionId: this.id,
+        rootSessionId: trace.rootSessionId ?? this.id,
+        agentType: input.agentType,
+        description: input.description,
+        prompt: input.prompt,
+        cwd: this.currentDirectory,
+        access,
+        writeScopes,
+        acceptanceCriteria: input.acceptanceCriteria,
+        referencedPaths: input.referencedPaths,
+        contextSummary: input.contextSummary,
+        model: modelResolution.model,
+        maxTurns: input.maxTurns ?? definition.maxTurns,
+        depth,
+        background: input.runInBackground,
+        parentToolUseId: input.parentToolUseId ?? parentToolUseId,
+      },
+      async (execution) => {
+        const agentId = execution.run.agentId;
+        const contextPackBytes = new TextEncoder().encode(
+          JSON.stringify(execution.context),
+        ).byteLength;
+        const childController = followingAbortController(execution.signal);
+        const childTrace = createChildAgentTraceContext(trace, {
+          runId: execution.run.runId,
+          agentId,
+          sessionId: agentId,
+          toolUseId: input.parentToolUseId ?? parentToolUseId,
+          spanId: `span_${randomId()}`,
+        });
+        const startedAt = Date.now();
+        this.emitTrace(childTrace, {
+          level: 'info',
+          category: 'subagent',
+          name: 'started',
+          data: {
+            agentType: input.agentType,
+            description: input.description,
+            depth,
+            access,
+            displayName: execution.run.displayName,
+            background: execution.run.background,
+          },
+        });
+        const childHarness = new PiAgentHarness(this.modelProvider, [
+          {
+            id: `pi_user_${randomId()}`,
+            engineId: 'pi',
+            role: 'user',
+            content: JSON.stringify(execution.context),
+            metadata: {
+              runtime: 'subagent',
+              parentSessionId: this.id,
+              runId: execution.run.runId,
+              rootRunId: execution.run.rootRunId,
+              displayName: execution.run.displayName,
+            },
+          },
+        ]);
+        await this.checkpointForkSession(agentId, childHarness, childTrace, 'started');
+        const scopedWorkspace = await createScopedWorkspaceAdapter(
+          this.runtimeOptions.adapters.workspace,
+          this.currentDirectory,
+          access,
+          execution.run.writeScopes,
+          childController.signal,
+        );
+        const childState: PiLoopState = {
+          activatedToolNames: new Set(),
+          allowedTools: input.allowedTools ?? definition.tools,
+          model: execution.run.model ?? parentState.model,
+          effort: input.effort ?? parentState.effort,
+          access,
+          writeScopes: execution.run.writeScopes,
+          workspace: scopedWorkspace,
+          fileState: new Map<string, unknown>(),
+          appState: {
+            permissionMode:
+              this.appState.permissionMode === 'plan'
+                ? 'plan'
+                : (definition.permissionMode ?? this.appState.permissionMode),
+            todos: [],
+          },
+          systemPrompt: definition.prompt,
+        };
+        let result = '';
+        let status: SubagentResult['status'] = 'completed';
+        let usage: Record<string, number> | undefined;
+        let conflict: { code: string; message: string } | undefined;
+        const fileActivity = createSubagentFileActivity();
+        try {
+          const child = this.runLoop(childHarness, childState, {
+            maxTurns: execution.context.maxTurns,
+            depth,
+            agentId,
+            trace: childTrace,
+            signal: childController.signal,
+            checkpoint: async (phase) => {
+              await this.checkpointForkSession(agentId, childHarness, childTrace, phase);
+            },
+          });
+          while (true) {
+            const step = await child.next();
+            if (step.done) {
+              result = step.value.text;
+              usage = step.value.usage;
+              break;
+            }
+            if (
+              step.value.type === 'tool_result' &&
+              isSubagentWriteFailureCode(step.value.errorCode)
+            ) {
+              conflict = {
+                code: step.value.errorCode!,
+                message:
+                  typeof step.value.result === 'string'
+                    ? step.value.result
+                    : JSON.stringify(step.value.result),
+              };
+              childController.abort(new SubagentError(conflict.code, conflict.message));
+            }
+            recordSubagentFileActivity(fileActivity, step.value);
+            execution.emit({ type: 'subagent_event', agentId, event: step.value });
+          }
+          if (conflict) {
+            status = 'conflicted';
+            result = conflict.message;
+          } else if (execution.signal.aborted) {
+            const reason = execution.signal.reason;
+            throw reason instanceof Error
+              ? reason
+              : Object.assign(new Error(String(reason ?? 'Sub-agent canceled.')), {
+                  name: 'AbortError',
+                });
+          }
+          this.emitTrace(childTrace, {
+            level: status === 'completed' ? 'info' : 'error',
+            category: 'subagent',
+            name: status,
+            durationMs: Date.now() - startedAt,
+            data: {
+              contextPackBytes,
+              returnedResultBytes: new TextEncoder().encode(
+                JSON.stringify({ status, summary: result, usage }),
+              ).byteLength,
+              returnedSummaryChars: result.length,
+              childInputTokens: usage?.inputTokens,
+              childOutputTokens: usage?.outputTokens,
+            },
+          });
+        } catch (error) {
+          const timeout = error instanceof SubagentError && error.code === 'AGENT_TIMEOUT';
+          status = conflict
+            ? 'conflicted'
+            : timeout
+              ? 'interrupted'
+              : execution.signal.aborted
+                ? 'canceled'
+                : 'failed';
+          result =
+            conflict?.message ??
+            (execution.signal.aborted
+              ? String(execution.signal.reason ?? 'Sub-agent canceled.')
+              : errorMessage(error));
+          this.emitTrace(childTrace, {
+            level: execution.signal.aborted ? 'warn' : 'error',
+            category: 'subagent',
+            name: status,
+            durationMs: Date.now() - startedAt,
+            data: {
+              contextPackBytes,
+              returnedResultBytes: new TextEncoder().encode(
+                JSON.stringify({ status, summary: result }),
+              ).byteLength,
+              returnedSummaryChars: result.length,
+              childInputTokens: usage?.inputTokens,
+              childOutputTokens: usage?.outputTokens,
+            },
+            error: toAgentTraceError(error),
+          });
+        } finally {
+          await this.checkpointForkSession(agentId, childHarness, childTrace, 'terminal');
+        }
+        return {
+          status,
+          summary: result,
+          filesRead: fileActivity.filesRead,
+          filesChanged: fileActivity.filesChanged,
+          usage,
+          blockers: conflict ? [conflict.message] : undefined,
+          errorCode:
+            conflict?.code ??
+            (status === 'interrupted'
+              ? 'AGENT_TIMEOUT'
+              : status === 'canceled'
+                ? 'AGENT_CANCELED'
+                : status === 'failed'
+                  ? 'AGENT_FAILED'
+                  : undefined),
+        };
       },
     );
-    const startedAt = Date.now();
-    this.emitTrace(childTrace, {
-      level: 'info',
-      category: 'subagent',
-      name: 'started',
-      data: { agentType: input.agentType, description: input.description, depth },
+    const run =
+      this.subagentCoordinator.list().find((candidate) => candidate.runId === handle.run.runId) ??
+      handle.run;
+    this.emitTrace(trace, {
+      level: run.state === 'queued' || run.state === 'waiting_writer' ? 'debug' : 'info',
+      category: 'scheduler',
+      name: `subagent_${run.state}`,
+      data: { runId: run.runId, agentType: run.agentType, access: run.access },
     });
     yield {
       type: 'subagent_start',
-      agentId,
+      agentId: run.agentId,
       agentType: input.agentType,
       description: input.description,
-      async: false,
+      async: input.runInBackground === true,
       parentToolUseId: input.parentToolUseId ?? parentToolUseId,
+      runId: run.runId,
+      rootRunId: run.rootRunId,
+      traceId: run.traceId,
+      displayName: run.displayName,
+      state: run.state,
+      model: run.model,
+      background: run.background,
     };
-    const childHarness = new PiAgentHarness(this.modelProvider, [
-      {
-        id: `pi_user_${randomId()}`,
-        engineId: 'pi',
-        role: 'user',
-        content: input.prompt,
-        metadata: {
-          runtime: 'fork_skill',
-          parentSessionId: this.id,
-        },
-      },
-    ]);
-    await this.persistForkSession(agentId, childHarness);
-    const childState: PiLoopState = {
-      activatedToolNames: new Set(),
-      allowedTools: input.allowedTools,
-      model: input.model ?? parentState.model,
-      effort: input.effort ?? parentState.effort,
-    };
-    let result: string;
-    try {
-      const child = this.runLoop(childHarness, childState, {
-        maxTurns: input.maxTurns ?? Math.min(24, this.runtimeOptions.maxTurns ?? 80),
-        depth,
-        agentId,
-        trace: childTrace,
-      });
-      while (true) {
-        const step = await child.next();
-        if (step.done) {
-          result = step.value.text;
-          break;
-        }
-        yield { type: 'subagent_event', agentId, event: step.value };
-      }
-      this.emitTrace(childTrace, {
-        level: 'info',
-        category: 'subagent',
-        name: 'completed',
-        durationMs: Date.now() - startedAt,
-        data: { resultLength: result.length },
-      });
-    } catch (error) {
-      this.emitTrace(childTrace, {
-        level: 'error',
-        category: 'subagent',
-        name: 'failed',
-        durationMs: Date.now() - startedAt,
-        error: toAgentTraceError(error),
-      });
-      throw error;
-    } finally {
-      await this.persistForkSession(agentId, childHarness);
+    if (input.runInBackground) {
+      return `Sub-agent ${run.displayName} started in background (runId: ${run.runId}).`;
     }
-    yield { type: 'subagent_result', agentId, result };
-    return result;
+    for await (const event of handle.events) yield event;
+    const result = await handle.completion;
+    yield {
+      type: 'subagent_result',
+      agentId: run.agentId,
+      result: result.summary,
+      isError: result.status !== 'completed',
+      runId: run.runId,
+      rootRunId: run.rootRunId,
+      traceId: run.traceId,
+      displayName: run.displayName,
+      state: result.status,
+      errorCode: result.errorCode,
+    };
+    return result.summary;
   }
 
   private async *runForkSkill(
@@ -1204,12 +1720,13 @@ export class PiAgentSession implements AgentSession {
   ): AsyncGenerator<AgentStreamEvent, string> {
     return yield* this.runForkSubagent(
       {
-        agentType: skill.agent ?? 'skill',
+        agentType: skill.agent ?? 'general-purpose',
         description: `Run skill ${skill.name}`,
         prompt: skill.content,
         model: skill.model,
         allowedTools: skill.allowedTools,
         effort: skill.effort,
+        access: 'read',
       },
       state,
       depth + 1,
@@ -1218,18 +1735,37 @@ export class PiAgentSession implements AgentSession {
     );
   }
 
-  private createToolServices(state: PiLoopState): ToolServices {
+  private createToolServices(
+    state: PiLoopState,
+    signal?: AbortSignal,
+    trace?: AgentTraceContext,
+    agentId?: string,
+  ): ToolServices {
+    const workspace = state.workspace ?? this.runtimeOptions.adapters.workspace;
     return {
       sessionId: this.id,
-      cwd: this.runtimeOptions.adapters.workspace.cwd(),
+      cwd: workspace.cwd(),
       currentDirectory: this.currentDirectory,
-      workspace: this.runtimeOptions.adapters.workspace,
+      workspace,
       permissionChannel: {
-        request: (request) => this.permissionChannel.requestWithPolicy(request, state.allowedTools),
+        request: (request) =>
+          this.permissionChannel.requestWithPolicy(
+            {
+              ...request,
+              agentId: request.agentId ?? agentId,
+              runId: request.runId ?? trace?.runId,
+              displayName:
+                request.displayName ??
+                this.subagentCoordinator.list().find((run) => run.runId === trace?.runId)
+                  ?.displayName,
+            },
+            state.allowedTools,
+            signal,
+          ),
       },
-      appState: createAppStateStore(this.appState, state),
-      fileState: createFileStateStore(this.fileState),
-      abortSignal: this.harnessSignal(),
+      appState: createAppStateStore(state.appState ?? this.appState, state),
+      fileState: createFileStateStore(state.fileState ?? this.fileState),
+      abortSignal: signal ?? this.harnessSignal(),
       planMode: this.planMode,
       attachmentStore: this.attachmentStore,
       webFetch: this.runtimeOptions.webFetch,
@@ -1238,16 +1774,16 @@ export class PiAgentSession implements AgentSession {
       activateSkillsForPaths: async (paths) => {
         await this.runtimeOptions.adapters.skills?.activateForPaths?.(paths, {
           cwd: this.currentDirectory,
-          workspace: this.runtimeOptions.adapters.workspace,
+          workspace,
         });
         await this.refreshSkills();
       },
       lsp: this.runtimeOptions.adapters.lsp,
-      subagents: { enabled: false },
+      subagents: this.runtimeOptions.subagents,
     };
   }
 
-  private buildTools(state: PiLoopState): RuntimeTool[] {
+  private buildTools(state: PiLoopState, subagentsEnabled = false): RuntimeTool[] {
     let allTools: RuntimeTool[] = [];
     const registry: ToolRegistry = this.runtimeOptions.toolRegistry ?? {
       createTools: createToolPool,
@@ -1261,7 +1797,7 @@ export class PiAgentSession implements AgentSession {
         webFetchClient: this.webFetchClient,
         skillsProvider: this.runtimeOptions.adapters.skills,
         lsp: this.runtimeOptions.adapters.lsp,
-        subagents: { enabled: false },
+        subagents: subagentsEnabled ? this.runtimeOptions.subagents : { enabled: false },
         activeSkillTools: state.activeSkillTools,
       }),
       ...(this.runtimeOptions.skillResources
@@ -1277,7 +1813,15 @@ export class PiAgentSession implements AgentSession {
       maxActivatedTools: this.runtimeOptions.toolActivation?.maxActivatedTools ?? 8,
     });
     allTools = dedupeTools([...allTools, toolSearch]);
-    return allTools.filter((tool) => this.isToolActive(tool, state));
+    return allTools
+      .filter((tool) => this.isToolActive(tool, state))
+      .filter(
+        (tool) =>
+          !state.access ||
+          (Boolean(tool.effects) &&
+            (state.access === 'write' ||
+              (tool.effects?.workspace !== 'write' && tool.effects?.external !== 'write'))),
+      );
   }
 
   private isToolActive(tool: RuntimeTool, state: PiLoopState): boolean {
@@ -1305,21 +1849,32 @@ export class PiAgentSession implements AgentSession {
             )
             .join('\n')
         : '- No Skills are currently available.';
+    const hasAgentTool = tools.some((tool) => tool.name === 'Agent');
+    const agentCatalog = hasAgentTool
+      ? this.agents.map((agent) => `- ${agent.name}: ${agent.description}`).join('\n')
+      : '';
     return [
       this.baseSystemPrompt ??
         'You are Pi Agent, a lightweight coding agent embedded in the Locode editor.',
+      state.systemPrompt ? `Sub-agent role instructions:\n${state.systemPrompt}` : undefined,
       `Workspace: ${this.currentDirectory}`,
       '',
       'Use the smallest relevant tool. Read before editing and verify after writing.',
       'Specialized Locode tools are intentionally absent from the initial schema. Call ToolSearch with the needed capability before using them.',
       'Use Skill when a listed Skill matches the request. Read skill:// references only through ReadSkillResource using exact URIs.',
       'External MCP resources are not available in Pi sessions. Do not invent MCP tool names.',
-      this.appState.permissionMode === 'plan'
+      hasAgentTool
+        ? `${this.runtimeOptions.subagents?.delegationMode === 'explicit' ? 'Delegate only when the user explicitly requests sub-agents.' : 'Use sub-agents proactively only when independent bounded work reduces main-context noise or latency.'} Prefer explore/review/test for read-only work; use writer only with access="write" and explicit write_scopes. Multiple consecutive Agent calls may run in parallel, with at most three active children. Use run_in_background only when parent work can continue independently.`
+        : undefined,
+      (state.appState ?? this.appState).permissionMode === 'plan'
         ? `Design mode is active. Write the plan to ${this.planMode.planFilePath} and avoid non-plan mutations until ExitPlanMode is approved.`
         : undefined,
       '',
       'Available Skills:',
       skillCatalog,
+      hasAgentTool ? '' : undefined,
+      hasAgentTool ? 'Available sub-agents:' : undefined,
+      hasAgentTool ? agentCatalog : undefined,
       '',
       `Active tools (${tools.length}): ${tools.map((tool) => tool.name).join(', ')}`,
       state.allowedTools?.length
@@ -1581,6 +2136,7 @@ export class PiAgentSession implements AgentSession {
     const maxChars = this.runtimeOptions.context?.toolResultBudget?.maxModelChars ?? 16_000;
     return {
       name: 'ContinueToolResult',
+      effects: { workspace: 'none' },
       description:
         'Continue reading a truncated tool result using the exact opaque handle returned by the previous tool call.',
       inputSchema: {
@@ -1667,6 +2223,12 @@ export class PiAgentSession implements AgentSession {
 
   private async persistForkSession(childSessionId: string, harness: PiAgentHarness): Promise<void> {
     const messages = harness.getMessages();
+    const persisted = this.forkPersistedCounts.get(childSessionId) ?? 0;
+    const delta = messages.slice(persisted);
+    if (delta.length > 0) {
+      await this.storage.appendSidechainTranscript(childSessionId, delta, null, this.id);
+      this.forkPersistedCounts.set(childSessionId, messages.length);
+    }
     await this.storage.writeTranscript?.(childSessionId, messages, {
       ...this.metadata,
       cwd: this.currentDirectory,
@@ -1687,6 +2249,25 @@ export class PiAgentSession implements AgentSession {
         payload: message,
       })),
     );
+  }
+
+  private async checkpointForkSession(
+    childSessionId: string,
+    harness: PiAgentHarness,
+    trace: AgentTraceContext,
+    phase: 'started' | 'assistant' | 'tool_batch' | 'terminal',
+  ): Promise<void> {
+    try {
+      await this.persistForkSession(childSessionId, harness);
+    } catch (error) {
+      this.emitTrace(trace, {
+        level: 'error',
+        category: 'checkpoint',
+        name: 'failed',
+        data: { kind: 'subagent', phase, messageCount: harness.getMessages().length },
+        error: toAgentTraceError(error),
+      });
+    }
   }
 
   private assertActive(): void {
@@ -1717,6 +2298,7 @@ class PiPermissionChannel {
     {
       resolve(decision: PermissionDecision): void;
       reject(error: unknown): void;
+      runId?: string;
     }
   >();
 
@@ -1728,6 +2310,7 @@ class PiPermissionChannel {
   async *requestWithPolicy(
     request: Omit<ToolPermissionRequest, 'sessionId'>,
     allowedTools?: string[],
+    signal?: AbortSignal,
   ): AsyncGenerator<AgentStreamEvent, PermissionDecision> {
     if (
       !request.forceAsk &&
@@ -1747,7 +2330,22 @@ class PiPermissionChannel {
     const decisionPromise =
       initial.behavior === 'ask'
         ? new Promise<PermissionDecision>((resolve, reject) => {
-            this.pending.set(request.requestId, { resolve, reject });
+            this.pending.set(request.requestId, { resolve, reject, runId: request.runId });
+            if (signal?.aborted) {
+              this.pending.delete(request.requestId);
+              reject(abortError(signal.reason));
+            } else {
+              signal?.addEventListener(
+                'abort',
+                () => {
+                  const pending = this.pending.get(request.requestId);
+                  if (!pending) return;
+                  this.pending.delete(request.requestId);
+                  pending.reject(abortError(signal.reason));
+                },
+                { once: true },
+              );
+            }
           })
         : Promise.resolve(initial);
     yield {
@@ -1761,6 +2359,8 @@ class PiPermissionChannel {
       suggestions:
         initial.behavior === 'ask' && 'suggestions' in initial ? initial.suggestions : undefined,
       agentId: request.agentId,
+      runId: request.runId,
+      displayName: request.displayName,
     };
     const decision = await decisionPromise;
     yield { type: 'permission_resolved', requestId: request.requestId, decision };
@@ -1777,6 +2377,14 @@ class PiPermissionChannel {
   rejectAll(error: unknown): void {
     for (const pending of this.pending.values()) pending.reject(error);
     this.pending.clear();
+  }
+
+  rejectForRun(runId: string, error: unknown): void {
+    for (const [requestId, pending] of this.pending) {
+      if (pending.runId !== runId) continue;
+      pending.reject(error);
+      this.pending.delete(requestId);
+    }
   }
 }
 
@@ -1808,6 +2416,9 @@ async function resolvePlanMode(input: {
 }
 
 function mapHarnessEvent(event: PiHarnessEvent, agentId?: string): AgentStreamEvent | undefined {
+  if (event.type === 'scheduler_status') {
+    return { ...event, agentId };
+  }
   if (event.type === 'text_delta') {
     return {
       type: 'assistant_text_delta',
@@ -1888,6 +2499,7 @@ function toolRuntimeMessage(
       isError,
       data: result?.data,
       fullResult: result?.fullResult,
+      errorCode: result?.errorCode,
     },
   };
 }
@@ -2118,8 +2730,114 @@ function randomId(): string {
   return globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
 }
 
+function abortError(reason: unknown): Error {
+  const error = new Error(String(reason ?? 'Aborted'));
+  error.name = 'AbortError';
+  return error;
+}
+
+function followingAbortController(signal: AbortSignal): AbortController {
+  const controller = new AbortController();
+  if (signal.aborted) controller.abort(signal.reason);
+  else signal.addEventListener('abort', () => controller.abort(signal.reason), { once: true });
+  return controller;
+}
+
+function isSubagentWriteFailureCode(code: string | undefined): boolean {
+  return (
+    code === 'AGENT_WRITE_CONFLICT' ||
+    code === 'AGENT_WRITE_SCOPE_VIOLATION' ||
+    code === 'AGENT_WORKSPACE_CAS_UNAVAILABLE'
+  );
+}
+
+function isAssistantPresentationEvent(event: AgentStreamEvent): boolean {
+  return (
+    event.type === 'assistant_text_delta' ||
+    event.type === 'assistant_message' ||
+    event.type === 'thinking_delta'
+  );
+}
+
+function mergePiUsage(target: Record<string, number>, value: unknown): void {
+  if (!value || typeof value !== 'object') return;
+  const usage = value as Record<string, unknown>;
+  const inputTokens = firstFiniteNumber(usage.inputTokens, usage.input_tokens, usage.prompt_tokens);
+  const outputTokens = firstFiniteNumber(
+    usage.outputTokens,
+    usage.output_tokens,
+    usage.completion_tokens,
+  );
+  const totalTokens =
+    firstFiniteNumber(usage.totalTokens, usage.total_tokens) ??
+    (inputTokens !== undefined || outputTokens !== undefined
+      ? (inputTokens ?? 0) + (outputTokens ?? 0)
+      : undefined);
+  const inputCacheTokens = firstFiniteNumber(
+    usage.inputCacheTokens,
+    usage.input_cache_tokens,
+    usage.cache_read_input_tokens,
+  );
+  for (const [key, amount] of Object.entries({
+    inputTokens,
+    outputTokens,
+    totalTokens,
+    inputCacheTokens,
+  })) {
+    if (amount !== undefined) target[key] = (target[key] ?? 0) + amount;
+  }
+}
+
+function firstFiniteNumber(...values: unknown[]): number | undefined {
+  return values.find(
+    (value): value is number => typeof value === 'number' && Number.isFinite(value),
+  );
+}
+
+function resolvePiSubagentModel(
+  requested: string | undefined,
+  inherited: string | undefined,
+  available: string[] | undefined,
+  modelSuppliedByTool: boolean,
+): { model?: string; fallback: boolean } {
+  if (!requested || requested === 'inherit' || requested === inherited) {
+    return { model: inherited, fallback: false };
+  }
+  if (available?.includes(requested)) return { model: requested, fallback: false };
+  if (!modelSuppliedByTool && !available) return { model: requested, fallback: false };
+  return { model: inherited, fallback: true };
+}
+
+function partitionPiToolCalls(calls: PiToolCall[]): PiToolCall[][] {
+  const batches: PiToolCall[][] = [];
+  let agents: PiToolCall[] = [];
+  for (const call of calls) {
+    if (call.name === 'Agent') {
+      agents.push(call);
+      if (agents.length === 3) {
+        batches.push(agents);
+        agents = [];
+      }
+      continue;
+    }
+    if (agents.length > 0) {
+      batches.push(agents);
+      agents = [];
+    }
+    batches.push([call]);
+  }
+  if (agents.length > 0) batches.push(agents);
+  return batches;
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function stableRuntimeErrorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === 'string' && code.length > 0 ? code : undefined;
 }
 
 function serializeError(error: unknown): unknown {

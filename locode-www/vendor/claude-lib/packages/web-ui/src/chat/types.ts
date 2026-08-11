@@ -119,6 +119,8 @@ export interface PermissionTimelineItem extends BaseTimelineItem {
   preview?: unknown;
   status: 'pending' | PermissionDecision['behavior'];
   decision?: PermissionDecision;
+  runId?: string;
+  displayName?: string;
 }
 
 export interface SkillTimelineItem extends BaseTimelineItem {
@@ -132,6 +134,8 @@ export interface SkillTimelineItem extends BaseTimelineItem {
 export interface SubagentTimelineItem extends BaseTimelineItem {
   type: 'subagent';
   agentId: string;
+  runId?: string;
+  displayName?: string;
   agentType: string;
   description: string;
   async: boolean;
@@ -144,6 +148,10 @@ export interface SubagentTimelineItem extends BaseTimelineItem {
   completedAt?: number;
   durationMs?: number;
   result?: unknown;
+  runState?: import('@local/claude-code-agent-runtime/browser').SubagentRunState;
+  errorCode?: string;
+  /** Internal dedupe key for session-level background run snapshots. */
+  runUpdateFingerprint?: string;
 }
 
 export interface TaskTimelineItem extends BaseTimelineItem {

@@ -229,7 +229,7 @@ export function createProxyModelAdapter(options: ProxyModelAdapterOptions = {}):
               break;
             }
             streamDetail.addEvent(event);
-            if (!firstEventObserved) {
+            if (!firstEventObserved && event.type !== 'scheduler_status') {
               firstEventObserved = true;
               emitAgentTrace(traceSink, {
                 source: 'browser.proxy-model',
@@ -295,7 +295,7 @@ export function createProxyModelAdapter(options: ProxyModelAdapterOptions = {}):
             break;
           }
           streamDetail.addEvent(event);
-          if (!firstEventObserved) {
+          if (!firstEventObserved && event.type !== 'scheduler_status') {
             firstEventObserved = true;
             emitAgentTrace(traceSink, {
               source: 'browser.proxy-model',
@@ -406,6 +406,7 @@ function isKnownModelEvent(value: unknown): value is ModelStreamEvent {
   if (!value || typeof value !== 'object') return false;
   const type = (value as { type?: unknown }).type;
   return (
+    type === 'scheduler_status' ||
     type === 'message_start' ||
     type === 'text_delta' ||
     type === 'thinking_delta' ||

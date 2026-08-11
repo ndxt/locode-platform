@@ -1,0 +1,397 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Bot,
+  ChevronDown,
+  ChevronRight,
+  Clock3,
+  ExternalLink,
+  Loader2,
+  ShieldAlert,
+  Square,
+  Users,
+  X,
+} from 'lucide-react';
+import { useTranslation } from '@shenbi/i18n';
+import type {
+  AgentSubagentRole,
+  AgentSubagentRunState,
+  AgentSubagentRunView,
+  AgentSubagentSquadSnapshot,
+} from './chatPanelTypes.js';
+
+const CONFIGURABLE_ROLES: AgentSubagentRole[] = ['explore', 'review', 'test', 'writer'];
+const ACTIVE_STATES = new Set<AgentSubagentRunState>([
+  'queued',
+  'waiting_rate_limit',
+  'waiting_writer',
+  'starting',
+  'running',
+  'waiting_permission',
+  'canceling',
+]);
+
+export function AgentSquadBar({
+  enabled,
+  snapshot,
+  onRoleModelChange,
+  onOpen,
+  onCloseThread,
+  onCancel,
+  onCancelAll,
+}: {
+  enabled: boolean;
+  snapshot?: AgentSubagentSquadSnapshot;
+  onRoleModelChange(role: AgentSubagentRole, model?: string): void;
+  onOpen(runId: string): void;
+  onCloseThread(): void;
+  onCancel(runId: string): void;
+  onCancelAll(): void;
+}) {
+  const { t } = useTranslation('agentChat');
+  const [expanded, setExpanded] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const runs = snapshot?.runs ?? [];
+  const orderedRuns = useMemo(() => orderRuns(runs), [runs]);
+  const activeRuns = orderedRuns.filter((run) => ACTIVE_STATES.has(run.state));
+  const doneRuns = orderedRuns.filter((run) => !ACTIVE_STATES.has(run.state));
+
+  useEffect(() => {
+    if (activeRuns.length === 0) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [activeRuns.length]);
+
+  if (!enabled && runs.length === 0) return null;
+  const visibleAvatars = orderedRuns.slice(0, 5);
+  const extraCount = Math.max(0, orderedRuns.length - visibleAvatars.length);
+
+  return (
+    <section className="agent-squad-shell" aria-label={t('subagent.squad.label')}>
+      <div className="agent-squad-bar">
+        <button
+          type="button"
+          className="agent-squad-summary"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+          <Users size={16} />
+          <strong>{t('subagent.squad.title')}</strong>
+          <span className="agent-avatar-stack" aria-hidden="true">
+            {visibleAvatars.map((run) => (
+              <AgentAvatar key={run.runId} run={run} />
+            ))}
+            {extraCount > 0 && (
+              <span className="agent-avatar agent-avatar-more">+{extraCount}</span>
+            )}
+          </span>
+          <span className="agent-squad-counts">
+            {activeRuns.length > 0
+              ? t('subagent.squad.activeCount', { count: activeRuns.length })
+              : t('subagent.squad.doneCount', { count: doneRuns.length })}
+          </span>
+        </button>
+        {activeRuns.length > 0 && (
+          <button
+            type="button"
+            className="agent-squad-stop-all"
+            onClick={onCancelAll}
+            title={t('subagent.squad.stopAll')}
+          >
+            <Square size={12} />
+            <span>{t('subagent.squad.stopAll')}</span>
+          </button>
+        )}
+      </div>
+
+      {expanded && (
+        <div className="agent-squad-panel">
+          {enabled && snapshot && (
+            <div className="agent-role-models">
+              <div className="agent-squad-section-title">{t('subagent.squad.roleModels')}</div>
+              <div className="agent-role-model-grid">
+                {CONFIGURABLE_ROLES.map((role) => (
+                  <label key={role}>
+                    <span>{t(`subagent.roles.${role}`)}</span>
+                    <select
+                      value={snapshot.roleModels[role] ?? ''}
+                      disabled={activeRuns.length > 0}
+                      onChange={(event) => onRoleModelChange(role, event.target.value || undefined)}
+                    >
+                      <option value="">
+                        {t('subagent.squad.inheritModel', { model: snapshot.primaryModel })}
+                      </option>
+                      {snapshot.availableModels.map((model) => (
+                        <option key={model} value={model}>
+                          {model}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+          {runs.length === 0 ? (
+            <div className="agent-squad-empty">{t('subagent.squad.empty')}</div>
+          ) : (
+            <>
+              {activeRuns.length > 0 && (
+                <AgentRunSection
+                  title={t('subagent.squad.active')}
+                  runs={activeRuns}
+                  now={now}
+                  onOpen={onOpen}
+                  onCancel={onCancel}
+                />
+              )}
+              {doneRuns.length > 0 && (
+                <AgentRunSection
+                  title={t('subagent.squad.done')}
+                  runs={doneRuns}
+                  now={now}
+                  onOpen={onOpen}
+                  onCancel={onCancel}
+                />
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {snapshot?.thread && (
+        <div className="agent-thread-drawer" role="dialog" aria-label={snapshot.thread.displayName}>
+          <div className="agent-thread-header">
+            <AgentAvatar
+              run={
+                runs.find((run) => run.runId === snapshot.thread?.runId) ??
+                fallbackRun(snapshot.thread)
+              }
+            />
+            <div>
+              <strong>{snapshot.thread.displayName}</strong>
+              <span>{roleLabel(snapshot.thread.role, t)}</span>
+            </div>
+            <button type="button" className="icon-button" onClick={onCloseThread}>
+              <X size={16} />
+            </button>
+          </div>
+          <div className="agent-thread-body">
+            {snapshot.thread.loading ? (
+              <div className="agent-thread-empty">
+                <Loader2 className="spin" size={16} />
+              </div>
+            ) : snapshot.thread.error ? (
+              <div className="agent-thread-error">{snapshot.thread.error}</div>
+            ) : snapshot.thread.messages.length === 0 ? (
+              <div className="agent-thread-empty">{t('subagent.squad.noTranscript')}</div>
+            ) : (
+              snapshot.thread.messages.map((message) => (
+                <article key={message.id} className={`agent-thread-message ${message.role}`}>
+                  <strong>{message.role}</strong>
+                  <pre>{message.text}</pre>
+                </article>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function AgentRunSection({
+  title,
+  runs,
+  now,
+  onOpen,
+  onCancel,
+}: {
+  title: string;
+  runs: AgentSubagentRunView[];
+  now: number;
+  onOpen(runId: string): void;
+  onCancel(runId: string): void;
+}) {
+  const { t } = useTranslation('agentChat');
+  return (
+    <div className="agent-squad-section">
+      <div className="agent-squad-section-title">{title}</div>
+      {runs.map((run) => {
+        const active = ACTIVE_STATES.has(run.state);
+        return (
+          <article key={run.runId} className={`agent-run-row state-${run.state}`}>
+            <AgentAvatar run={run} />
+            <div className="agent-run-main">
+              <div className="agent-run-title">
+                <strong>{run.displayName}</strong>
+                <span>{roleLabel(run.role, t)}</span>
+                {run.access === 'write' && <ShieldAlert size={13} />}
+              </div>
+              <div className="agent-run-description">{run.description}</div>
+              <div className="agent-run-meta">
+                <AgentState state={run.state} />
+                {run.state === 'waiting_rate_limit' && run.retryAt && (
+                  <span className="agent-rate-limit-countdown">
+                    {t('subagent.squad.retryIn', {
+                      seconds: Math.max(0, Math.ceil((Date.parse(run.retryAt) - now) / 1_000)),
+                    })}
+                  </span>
+                )}
+                {run.state === 'waiting_rate_limit' && run.limitingDimension && (
+                  <span title={run.limitingDimension}>
+                    {t('subagent.squad.limitDimension', {
+                      dimension: run.limitingDimension,
+                    })}
+                  </span>
+                )}
+                {typeof run.attempt === 'number' && run.attempt > 0 && (
+                  <span>{t('subagent.squad.attempt', { attempt: run.attempt })}</span>
+                )}
+                {typeof run.queueWaitMs === 'number' && run.queueWaitMs > 0 && (
+                  <span>
+                    {t('subagent.squad.queueWait', {
+                      duration: formatShortDuration(run.queueWaitMs),
+                    })}
+                  </span>
+                )}
+                {run.model && (
+                  <span>
+                    <Bot size={12} /> {run.model}
+                  </span>
+                )}
+                <span>
+                  <Clock3 size={12} /> {formatRunElapsed(run, now)}
+                </span>
+                {(run.inputTokens !== undefined || run.outputTokens !== undefined) && (
+                  <span>{(run.inputTokens ?? 0) + (run.outputTokens ?? 0)} tokens</span>
+                )}
+              </div>
+              {(run.latestActivity || run.summary || run.errorCode) && (
+                <div className="agent-run-activity">
+                  {run.errorCode ? `${run.errorCode}: ` : ''}
+                  {run.latestActivity ?? run.summary}
+                </div>
+              )}
+            </div>
+            <div className="agent-run-actions">
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => onOpen(run.runId)}
+                title={t('subagent.squad.openThread')}
+              >
+                <ExternalLink size={14} />
+              </button>
+              {active && (
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={() => onCancel(run.runId)}
+                  title={t('subagent.squad.stopOne')}
+                >
+                  <Square size={12} />
+                </button>
+              )}
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+function AgentAvatar({
+  run,
+}: {
+  run: Pick<AgentSubagentRunView, 'displayName' | 'colorIndex' | 'state'>;
+}) {
+  const active = ACTIVE_STATES.has(run.state);
+  return (
+    <span
+      className={`agent-avatar agent-avatar-${run.colorIndex}${active ? ' active' : ''}`}
+      title={run.displayName}
+    >
+      {initials(run.displayName)}
+      {active && <i />}
+    </span>
+  );
+}
+
+function AgentState({ state }: { state: AgentSubagentRunState }) {
+  const { t } = useTranslation('agentChat');
+  const active = ACTIVE_STATES.has(state);
+  return (
+    <span className={`agent-run-state ${active ? 'active' : ''}`}>
+      {active && <Loader2 className="spin" size={11} />}
+      {t(`subagent.states.${state}`)}
+    </span>
+  );
+}
+
+function orderRuns(runs: AgentSubagentRunView[]): AgentSubagentRunView[] {
+  return [...runs].sort((left, right) => {
+    const activeDelta =
+      Number(ACTIVE_STATES.has(right.state)) - Number(ACTIVE_STATES.has(left.state));
+    if (activeDelta !== 0) return activeDelta;
+    return Date.parse(right.updatedAt) - Date.parse(left.updatedAt);
+  });
+}
+
+function formatRunElapsed(run: AgentSubagentRunView, now: number): string {
+  const start = Date.parse(run.startedAt ?? run.createdAt);
+  const end = run.completedAt ? Date.parse(run.completedAt) : now;
+  const seconds = Math.max(0, Math.floor((end - start) / 1_000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  return `${minutes}m ${seconds % 60}s`;
+}
+
+function formatShortDuration(value: number): string {
+  if (value < 1_000) return `${Math.round(value)}ms`;
+  return `${(value / 1_000).toFixed(value < 10_000 ? 1 : 0)}s`;
+}
+
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+}
+
+function roleLabel(role: string, t: (key: string) => string): string {
+  if (
+    role === 'explore' ||
+    role === 'review' ||
+    role === 'test' ||
+    role === 'writer' ||
+    role === 'plan' ||
+    role === 'general-purpose'
+  ) {
+    return t(`subagent.roles.${role}`);
+  }
+  return role;
+}
+
+function fallbackRun(
+  thread: NonNullable<AgentSubagentSquadSnapshot['thread']>,
+): AgentSubagentRunView {
+  return {
+    runId: thread.runId,
+    rootRunId: thread.runId,
+    traceId: thread.runId,
+    agentId: thread.runId,
+    displayName: thread.displayName,
+    colorIndex: 0,
+    role: thread.role,
+    description: '',
+    access: 'read',
+    writeScopes: [],
+    state: 'completed',
+    background: false,
+    createdAt: new Date(0).toISOString(),
+    updatedAt: new Date(0).toISOString(),
+  };
+}

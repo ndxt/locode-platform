@@ -22,6 +22,7 @@ import type { PiSessionEntryStore } from '@shenbi/agent-pi';
 import {
   ClaudeWebDatabase,
   createBrowserAgentTraceRecorder,
+  createBrowserSubagentRunStore,
   createBrowserAgentProvider,
   createBrowserLspAdapter,
   createBrowserSkillProvider,
@@ -37,6 +38,7 @@ import {
   runtimeAttachmentFromFile,
   type ModelPricingMetadata,
   type BrowserAgentTraceRecorder,
+  type BrowserSubagentRunStore,
   type WebAttachmentRecord,
 } from '@local/claude-code-agent-web';
 import {
@@ -118,6 +120,7 @@ export interface LocodeRuntimeHost {
   model?: string | undefined;
   projectId: string;
   traceRecorder: BrowserAgentTraceRecorder;
+  subagentStore: BrowserSubagentRunStore;
   createSession(
     options?: Pick<CreateSessionOptions, 'sessionId' | 'resume'>,
   ): Promise<AgentSession>;
@@ -134,6 +137,8 @@ export interface LocodeRuntimeHostOptions {
   resume?: boolean | undefined;
   chatMode?: LocodeChatMode | undefined;
   subagentsEnabled?: boolean | undefined;
+  subagentRoleModels?: NonNullable<CreateRuntimeOptions['subagents']>['roleModels'];
+  subagentAvailableModels?: NonNullable<CreateRuntimeOptions['subagents']>['availableModels'];
   thinking?: ThinkingRuntimeOptions | undefined;
   context?: ContextRuntimeOptions | undefined;
   locodeContext?: LocodeAgentContext | undefined;
@@ -158,6 +163,21 @@ export async function createLocodeRuntimeHost(
   options: LocodeRuntimeHostOptions,
 ): Promise<LocodeRuntimeHost> {
   const db = new ClaudeWebDatabase(`claude-code-agent-locode-${safeDbName(options.projectId)}`);
+  await db.open();
+  const subagentStore = createBrowserSubagentRunStore({
+    db,
+    onError(error) {
+      console.warn('[agent-subagent-store] persistence degraded', error);
+    },
+  });
+  await subagentStore
+    .recoverInterrupted({
+      projectId: options.projectId,
+      ...(options.sessionId ? { sessionId: options.sessionId } : {}),
+    })
+    .catch((error) => {
+      console.warn('[agent-subagent-store] interrupted-run recovery degraded', error);
+    });
   const storage = createIndexedDbStorageAdapter({ db });
   const engineId = options.engineId ?? 'claude';
   let activeSessionId = options.sessionId;
@@ -205,7 +225,17 @@ export async function createLocodeRuntimeHost(
       includeLocal: false,
     },
     webFetch: { enabled: true },
-    subagents: { enabled: engineId === 'claude' && options.subagentsEnabled === true },
+    subagents: {
+      enabled: options.subagentsEnabled === true,
+      delegationMode: 'assist',
+      maxConcurrent: 3,
+      maxQueued: 8,
+      maxTotalPerRoot: 12,
+      maxDepth: 1,
+      maxRunMs: 10 * 60_000,
+      roleModels: options.subagentRoleModels,
+      availableModels: options.subagentAvailableModels,
+    },
     toolRegistry: createLocodeRuntimeToolRegistry({
       locodeDatabaseMcpTools: options.locodeDatabaseMcpTools,
       locodeMenuMcpTools: options.locodeMenuMcpTools,
@@ -348,6 +378,7 @@ export async function createLocodeRuntimeHost(
       model: options.model,
       projectId: options.projectId,
       traceRecorder,
+      subagentStore,
       createSession,
       async dispose() {
         try {

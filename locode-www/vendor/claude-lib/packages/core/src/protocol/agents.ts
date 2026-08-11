@@ -14,6 +14,9 @@ export interface AgentDefinition {
   isolation?: 'none' | 'worktree'
   source?: 'project' | 'user' | 'plugin' | 'managed' | 'built-in' | string
   metadata?: Record<string, unknown>
+  access?: 'read' | 'write'
+  defaultWriteScopes?: string[]
+  roleModel?: string | 'inherit'
 }
 
 export interface AgentDefinitionView {
@@ -21,4 +24,6 @@ export interface AgentDefinitionView {
   description: string
   source?: string
   tools?: string[]
+  access?: 'read' | 'write'
+  model?: string | 'inherit'
 }

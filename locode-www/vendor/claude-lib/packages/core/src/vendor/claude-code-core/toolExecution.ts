@@ -16,6 +16,7 @@ import { errorToMessage } from './queryHelpers.js'
 import {
   createAgentTraceContext,
   emitAgentTrace,
+  toAgentTraceError,
   type AgentTraceContext,
 } from '../../protocol/trace.js'
 import { randomUUID } from '../../runtime/ids.js'
@@ -34,6 +35,12 @@ export async function* executeToolCall(input: {
     effort?: SkillEffort
     maxTurns?: number
     parentToolUseId?: string
+    runInBackground?: boolean
+    access?: 'read' | 'write'
+    writeScopes?: string[]
+    acceptanceCriteria?: string[]
+    referencedPaths?: string[]
+    contextSummary?: string
   }): AsyncGenerator<AgentStreamEvent, string>
   trace?: AgentTraceContext
 }): AsyncGenerator<AgentStreamEvent, ToolExecutionResult> {
@@ -62,6 +69,7 @@ export async function* executeToolCall(input: {
     toolName: toolCall.name,
     input: toolCall.input,
     agentId,
+    rootRunId: trace?.rootRunId,
   }
 
   const tool = tools.find(candidate => candidate.name === toolCall.name)
@@ -93,13 +101,46 @@ export async function* executeToolCall(input: {
     toolUseId: toolCall.id,
     agentId,
     runSubagent: subagentInput => input.runSubagent(subagentInput),
+    subagents: container.subagentCoordinator,
   }
 
   let result: ToolExecutionResult
+  let releaseWriter: (() => void) | undefined
+  let executionError: unknown
   try {
+    if (tool.effects?.workspace === 'write') {
+      const owner = trace?.runId ?? stringMetadata(container.metadata, 'runId') ?? `session:${container.sessionId}`
+      releaseWriter = await container.subagentCoordinator.acquireWriter(
+        owner,
+        container.abortController.signal,
+      )
+      if (trace) {
+        emitAgentTrace(container.adapters.trace, {
+          source: 'core.runtime',
+          level: 'debug',
+          category: 'workspace',
+          name: 'workspace.writer.acquired',
+          context: trace,
+          data: { owner, toolName: tool.name },
+        })
+      }
+    }
     result = yield* drainTool(tool.execute(toolCall.input, context))
   } catch (error) {
-    result = toolError(errorToMessage(error), error)
+    executionError = error
+    result = toolError(errorToMessage(error), error, stableErrorCode(error))
+  } finally {
+    releaseWriter?.()
+    if (releaseWriter && trace) {
+      emitAgentTrace(container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'debug',
+        category: 'workspace',
+        name: 'workspace.writer.released',
+        context: trace,
+        data: { toolName: tool.name },
+      })
+    }
   }
   const modelContent = applyToolResultBudget(result, container.context?.toolResultBudget)
   const eventResult = result.isError || modelContent.truncated
@@ -113,6 +154,8 @@ export async function* executeToolCall(input: {
     result: eventResult,
     isError: result.isError,
     agentId,
+    rootRunId: trace?.rootRunId,
+    errorCode: result.errorCode,
   }
   if (trace) {
     emitAgentTrace(container.adapters.trace, {
@@ -121,7 +164,14 @@ export async function* executeToolCall(input: {
       category: 'tool',
       name: result.isError ? 'tool.execution.failed' : 'tool.execution.completed',
       context: trace,
-      data: { toolName: toolCall.name, isError: Boolean(result.isError) },
+      data: {
+        toolName: toolCall.name,
+        isError: Boolean(result.isError),
+        errorCode: result.errorCode,
+      },
+      ...(result.isError
+        ? { error: executionError ? toAgentTraceError(executionError) : { message: result.content, code: result.errorCode } }
+        : {}),
     })
   }
   return {
@@ -140,6 +190,7 @@ export function toolResultMetadata(result: ToolExecutionResult): Record<string, 
     metadata.modelVisibleContent = result.modelVisibleContent
   }
   if (result.contextPatch !== undefined) metadata.contextPatch = result.contextPatch
+  if (result.errorCode !== undefined) metadata.errorCode = result.errorCode
   if (result.newMessages?.length) metadata.newMessages = result.newMessages.length
   return Object.keys(metadata).length > 0 ? metadata : undefined
 }
@@ -199,6 +250,7 @@ function createToolServices(
     },
     mcp: container.adapters.mcp,
     lsp: container.adapters.lsp,
+    subagents: container.subagents,
   }
 }
 
@@ -244,7 +296,11 @@ function createPermissionService(
         }
         return decision
       }
-      const decision = yield* container.permissionChannel.request(request)
+      const decision = yield* container.permissionChannel.request({
+        ...request,
+        runId: request.runId ?? stringMetadata(container.metadata, 'runId'),
+        displayName: request.displayName ?? stringMetadata(container.metadata, 'displayName'),
+      })
       if (permissionTrace) {
         emitAgentTrace(container.adapters.trace, {
           source: 'core.runtime',
@@ -258,6 +314,17 @@ function createPermissionService(
       return decision
     },
   }
+}
+
+function stableErrorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined
+  const code = (error as { code?: unknown }).code
+  return typeof code === 'string' && code.length > 0 ? code : undefined
+}
+
+function stringMetadata(metadata: Record<string, unknown> | undefined, key: string): string | undefined {
+  const value = metadata?.[key]
+  return typeof value === 'string' ? value : undefined
 }
 
 function isAllowedByActiveSkill(toolName: string, allowedTools: string[] | undefined): boolean {

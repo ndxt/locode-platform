@@ -46,6 +46,21 @@ Provider-specific web search variables use the same prefix, for example `QWEN_WE
 
 Provider-native thinking controls also use the same prefix. Set `MODEL_THINKING=auto|enabled|off`, `MODEL_THINKING_EFFORT=low|medium|high|max`, or provider-prefixed overrides; `CLAUDE_CODE_EFFORT_LEVEL` is accepted as a compatibility alias. Anthropic sends `output_config.effort`; Qwen Chat/DashScope sends `enable_thinking` plus optional `thinking_budget`; Qwen Responses sends `reasoning.effort`; DeepSeek V4 official OpenAI format sends `thinking.type` plus `reasoning_effort`. `MAX_THINKING_TOKENS`, `MODEL_MAX_THINKING_TOKENS`, or `<PROVIDER>_MAX_THINKING_TOKENS` only apply on providers that support explicit thinking budgets, and `0` disables provider thinking.
 
+Model requests share provider-aware admission and retry budgets. Remote endpoints start at two concurrent streams and can recover to four; loopback/private/local endpoints default to one to protect local model memory. Override only when the provider or local runtime is known to support it:
+
+```dotenv
+# auto detects local and remote endpoints
+AGENT_MODEL_ENDPOINT_KIND=auto
+AGENT_MODEL_REMOTE_MAX_CONCURRENCY=4
+AGENT_MODEL_LOCAL_MAX_CONCURRENCY=1
+AGENT_MODEL_QUEUE_LIMIT=32
+AGENT_MODEL_MAX_RETRIES=2
+```
+
+The safety ceiling remains four remote streams, two explicitly configured local streams, and two retries per model request. The environment values can lower these caps; local concurrency may be raised from one to two.
+
+429/503/529 responses reduce the affected pool's concurrency and respect `Retry-After` or provider reset headers. A root agent tree shares at most six retries and 90 seconds of accumulated retry waits; requests are never replayed after stream bytes have arrived.
+
 ## Local Agent traces
 
 Development servers capture metadata by default. Production defaults to `off`; enable it explicitly when diagnosing a local or protected deployment:

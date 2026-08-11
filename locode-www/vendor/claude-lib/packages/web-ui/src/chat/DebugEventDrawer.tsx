@@ -189,6 +189,10 @@ export function DebugEventDrawer({
         <span>Trace: {selectedTraceId ?? '尚未开始'}</span>
         <span>{visibleCount} 个事件</span>
         {selectedRun?.engineId ? <span>{selectedRun.engineId}</span> : null}
+        {selectedRun?.displayName ? (
+          <span>{selectedRun.displayName}{selectedRun.role ? ` · ${selectedRun.role}` : ''}</span>
+        ) : null}
+        {selectedRun?.subagentState ? <span>子 Agent {selectedRun.subagentState}</span> : null}
         {selectedRun?.provider || selectedRun?.model
           ? <span>{[selectedRun.provider, selectedRun.model].filter(Boolean).join(' / ')}</span>
           : null}
@@ -378,7 +382,7 @@ function filterRawEvents(events: RuntimeEventRecord[], query: string, level: str
 
 function formatRunLabel(run: NonNullable<AgentDebugSnapshot['runs']>[number]): string {
   const time = formatTimestamp(run.startedAt)
-  const subject = run.agentId ?? run.model ?? run.engineId ?? run.runId
+  const subject = run.displayName ?? run.agentId ?? run.model ?? run.engineId ?? run.runId
   return `${time} · ${subject} · ${run.status}`
 }
 

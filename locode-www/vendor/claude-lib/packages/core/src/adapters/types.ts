@@ -51,6 +51,18 @@ export interface WebSearchSource {
 }
 
 export type ModelStreamEvent =
+  | {
+      type: 'scheduler_status';
+      phase: 'queued' | 'admitted' | 'waiting_rate_limit' | 'retrying' | 'resumed' | 'released' | 'failed';
+      state: 'queued' | 'waiting_rate_limit' | 'running';
+      attempt?: number;
+      retryAt?: string;
+      limitingDimension?: string;
+      queueWaitMs?: number;
+      limit?: number;
+      poolId?: string;
+      errorCode?: string;
+    }
   | { type: 'message_start'; messageId: string; raw?: unknown }
   | { type: 'text_delta'; text: string; raw?: unknown }
   | { type: 'thinking_delta'; text?: string; redacted?: boolean; raw?: unknown }
@@ -149,6 +161,12 @@ export interface GrepMatch {
 }
 
 export interface WorkspaceAdapter {
+  readonly capabilities?: Readonly<{
+    atomicWriteCas?: boolean;
+    atomicCreateDirectoryCas?: boolean;
+    atomicDeleteCas?: boolean;
+    atomicMoveCas?: boolean;
+  }>;
   cwd(): string;
   resolvePath(path: string, cwd?: string): Promise<string>;
   isSamePath?(a: string, b: string): boolean;
@@ -173,6 +191,7 @@ export interface WorkspaceAdapter {
       expectedMtimeMs?: number;
       expectedContentHash?: string;
       expectedVersion?: string;
+      expectedExists?: boolean;
       createDirs?: boolean;
     },
   ): Promise<{ mtimeMs?: number; contentHash?: string; version?: string }>;
@@ -186,8 +205,27 @@ export interface WorkspaceAdapter {
     pattern: string,
     options?: { cwd?: string; include?: string; maxMatches?: number; signal?: AbortSignal },
   ): Promise<GrepMatch[]>;
-  deleteFile?(path: string, options?: { recursive?: boolean }): Promise<void>;
-  movePath?(sourcePath: string, destinationPath: string): Promise<void>;
+  deleteFile?(
+    path: string,
+    options?: {
+      recursive?: boolean;
+      expectedExists?: boolean;
+      expectedMtimeMs?: number;
+      expectedContentHash?: string;
+      expectedVersion?: string;
+    },
+  ): Promise<void>;
+  movePath?(
+    sourcePath: string,
+    destinationPath: string,
+    options?: {
+      expectedSourceExists?: boolean;
+      expectedSourceMtimeMs?: number;
+      expectedSourceContentHash?: string;
+      expectedSourceVersion?: string;
+      expectedDestinationExists?: boolean;
+    },
+  ): Promise<void>;
 }
 
 export interface PermissionAdapter {

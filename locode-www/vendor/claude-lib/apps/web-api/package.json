@@ -14,7 +14,7 @@
     "build": "tsc -p tsconfig.json --noEmit && node scripts/build.mjs",
     "check": "pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json --noEmit",
     "type-check": "pnpm run check",
-    "test": "node --import tsx --test test/agent-trace.test.ts test/agent-trace-routes.test.ts test/agent-trace-production-routes.test.ts test/agent-trace-metadata-routes.test.ts test/web-skill-registry.test.ts test/session-title.test.ts test/mcp-status-hub.test.ts test/runtime-agent.test.ts test/server-runtime-agent.test.ts",
+    "test": "node --import tsx --test test/agent-trace.test.ts test/agent-trace-routes.test.ts test/agent-trace-production-routes.test.ts test/agent-trace-metadata-routes.test.ts test/model-admission-scheduler.test.ts test/web-skill-registry.test.ts test/session-title.test.ts test/mcp-status-hub.test.ts test/runtime-agent.test.ts test/server-runtime-agent.test.ts",
     "dev": "pnpm --filter @local/claude-code-agent-runtime build && pnpm exec tsx src/server.ts",
     "start": "node dist/server.cjs"
   },

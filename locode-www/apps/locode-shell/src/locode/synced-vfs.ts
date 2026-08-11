@@ -24,6 +24,8 @@ import {
   type SharedFileTreeSyncMode,
   type SharedFileTreeSyncResult,
   type VirtualFileSystemAdapter,
+  type VersionedFileContent,
+  type WorkspaceAtomicWriteOptions,
   type WorkspaceChangeNotification,
   type WorkspaceConflictRecord,
   type WorkspaceFileSyncState,
@@ -271,12 +273,25 @@ interface RemoteDraftVersion {
 type LocalSharedFileContentState = 'clean' | 'dirty' | 'missing';
 
 const LOCAL_CONTENT_MISSING_ERROR_CODE = 'LOCAL_CONTENT_MISSING';
+const AGENT_WRITE_CONFLICT_ERROR_CODE = 'AGENT_WRITE_CONFLICT';
 
 function createLocalContentMissingError(fileId: string): Error & { code: string } {
   const error = new Error(`本地文件内容已丢失，无法保留本地版本: ${fileId}`) as Error & {
     code: string;
   };
   error.code = LOCAL_CONTENT_MISSING_ERROR_CODE;
+  return error;
+}
+
+function workspaceRevisionConflict(
+  fileId: string,
+  expectedRevision: number,
+  currentRevision: number,
+): Error & { code: string } {
+  const error = new Error(
+    `文件已被其他操作修改，拒绝覆盖: ${fileId}（期望版本 ${expectedRevision}，当前版本 ${currentRevision}）`,
+  ) as Error & { code: string };
+  error.code = AGENT_WRITE_CONFLICT_ERROR_CODE;
   return error;
 }
 
@@ -1868,6 +1883,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     string,
     Set<(notification?: WorkspaceChangeNotification) => void>
   >();
+
+  private readonly fileWriteTails = new Map<string, Promise<void>>();
 
   private readonly workspaceBroadcastChannel: BroadcastChannel | undefined;
 
@@ -4460,7 +4477,53 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
   }
 
+  async readFileVersioned(projectId: string, fileId: string): Promise<VersionedFileContent> {
+    if (this.baseVfs.readFileVersioned) {
+      return await this.baseVfs.readFileVersioned(projectId, fileId);
+    }
+    const [node, content] = await Promise.all([
+      this.baseVfs.getNode(projectId, fileId),
+      this.baseVfs.readFile(projectId, fileId),
+    ]);
+    if (!node || node.type !== 'file') throw new Error(`File not found: ${fileId}`);
+    return { node, content, localRevision: node.updatedAt };
+  }
+
+  async writeFileAtomic(
+    projectId: string,
+    fileId: string,
+    content: FileContent,
+    options?: WorkspaceAtomicWriteOptions,
+  ): Promise<VersionedFileContent> {
+    return await this.withFileWriteLock(projectId, fileId, async () => {
+      const before = await this.readFileVersioned(projectId, fileId);
+      if (
+        options?.expectedLocalRevision !== undefined &&
+        before.localRevision !== options.expectedLocalRevision
+      ) {
+        throw workspaceRevisionConflict(
+          fileId,
+          options.expectedLocalRevision,
+          before.localRevision,
+        );
+      }
+      await this.writeFileUnlocked(projectId, fileId, content, options);
+      return await this.readFileVersioned(projectId, fileId);
+    });
+  }
+
   async writeFile(projectId: string, fileId: string, content: FileContent): Promise<void> {
+    await this.withFileWriteLock(projectId, fileId, async () => {
+      await this.writeFileUnlocked(projectId, fileId, content);
+    });
+  }
+
+  private async writeFileUnlocked(
+    projectId: string,
+    fileId: string,
+    content: FileContent,
+    atomicOptions?: WorkspaceAtomicWriteOptions,
+  ): Promise<void> {
     const node = await this.baseVfs.getNode(projectId, fileId);
     if (node?.type === 'file' && node.fileType === 'flow') {
       const blockReason = getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined);
@@ -4475,9 +4538,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       node?.type === 'file' &&
       (isSharedFileType(node.fileType) || node.fileType === REACT_PAGE_MODULE_FILE_TYPE);
     const versionedWrite = shouldTrackLocalRevision
-      ? await this.syncPersistence!.writeFileAtomic(projectId, fileId, content)
+      ? await this.syncPersistence!.writeFileAtomic(projectId, fileId, content, atomicOptions)
       : undefined;
-    if (!versionedWrite) {
+    if (!versionedWrite && atomicOptions && this.baseVfs.writeFileAtomic) {
+      await this.baseVfs.writeFileAtomic(projectId, fileId, content, {
+        ...atomicOptions,
+        trackSync: false,
+      });
+    } else if (!versionedWrite) {
       await this.baseVfs.writeFile(projectId, fileId, content);
     }
     const persistedNode = versionedWrite?.node ?? node;
@@ -4642,6 +4710,28 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       [],
       `writeFile:${persistedNode.fileType}:${persistedNode.name}`,
     );
+  }
+
+  private async withFileWriteLock<T>(
+    projectId: string,
+    fileId: string,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    const key = `${projectId}\u0000${fileId}`;
+    const previous = this.fileWriteTails.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = previous.catch(() => undefined).then(() => gate);
+    this.fileWriteTails.set(key, tail);
+    await previous.catch(() => undefined);
+    try {
+      return await operation();
+    } finally {
+      release();
+      if (this.fileWriteTails.get(key) === tail) this.fileWriteTails.delete(key);
+    }
   }
 
   async deleteNodes(projectId: string, nodeIds: string[]): Promise<DeleteNodesResult> {

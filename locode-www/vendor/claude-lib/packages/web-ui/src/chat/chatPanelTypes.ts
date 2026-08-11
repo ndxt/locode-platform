@@ -15,6 +15,9 @@ export interface ChatSnapshot {
   capabilities: AgentCapabilities;
   items: TimelineItem[];
   rawEvents: RuntimeEventRecord[];
+  /** Concurrent permission queue. */
+  pendingPermissions?: PermissionRequestEvent[];
+  /** @deprecated Compatibility with single-run hosts. */
   pendingPermission?: PermissionRequestEvent;
   running: boolean;
   runStartedAt?: number;
@@ -25,6 +28,7 @@ export interface ChatSnapshot {
   modelSelectorFocusToken: number;
   chatMode: ChatModeOption;
   subagentsEnabled: boolean;
+  subagentSquad?: AgentSubagentSquadSnapshot;
   thinkingEnabled: boolean;
   thinkingEffort: ThinkingEffortOption;
   prompt: string;
@@ -48,6 +52,82 @@ export interface ChatSnapshot {
   agentDebug?: AgentDebugSnapshot;
 }
 
+export type AgentSubagentRole =
+  | 'explore'
+  | 'review'
+  | 'test'
+  | 'writer'
+  | 'plan'
+  | 'general-purpose';
+
+export type AgentSubagentRunState =
+  | 'queued'
+  | 'waiting_rate_limit'
+  | 'waiting_writer'
+  | 'starting'
+  | 'running'
+  | 'waiting_permission'
+  | 'completed'
+  | 'incomplete'
+  | 'failed'
+  | 'conflicted'
+  | 'canceling'
+  | 'canceled'
+  | 'interrupted';
+
+export interface AgentSubagentRunView {
+  runId: string;
+  rootRunId: string;
+  traceId: string;
+  agentId: string;
+  displayName: string;
+  colorIndex: number;
+  role: string;
+  description: string;
+  access: 'read' | 'write';
+  writeScopes: string[];
+  state: AgentSubagentRunState;
+  background: boolean;
+  model?: string;
+  latestActivity?: string;
+  retryAt?: string;
+  limitingDimension?: string;
+  attempt?: number;
+  queueWaitMs?: number;
+  summary?: string;
+  errorCode?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  createdAt: string;
+  startedAt?: string;
+  completedAt?: string;
+  updatedAt: string;
+}
+
+export interface AgentSubagentThreadMessageView {
+  id: string;
+  role: string;
+  text: string;
+  createdAt?: string;
+}
+
+export interface AgentSubagentThreadView {
+  runId: string;
+  displayName: string;
+  role: string;
+  loading?: boolean;
+  error?: string;
+  messages: AgentSubagentThreadMessageView[];
+}
+
+export interface AgentSubagentSquadSnapshot {
+  runs: AgentSubagentRunView[];
+  availableModels: string[];
+  primaryModel: string;
+  roleModels: Partial<Record<AgentSubagentRole, string>>;
+  thread?: AgentSubagentThreadView;
+}
+
 export type AgentTraceCaptureLevel = 'off' | 'metadata' | 'detailed';
 
 export interface AgentTraceRunView {
@@ -58,6 +138,9 @@ export interface AgentTraceRunView {
   sessionId?: string;
   rootSessionId?: string;
   agentId?: string;
+  displayName?: string;
+  role?: string;
+  subagentState?: AgentSubagentRunState;
   engineId?: AgentEngineId;
   provider?: string;
   model?: string;

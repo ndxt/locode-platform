@@ -111,6 +111,7 @@ export const SubagentCard = memo(function SubagentCard({
         )}
         <span className="subagent-label">{t('subagent.label')}</span>
         <span className="subagent-title">
+          {item.displayName ? `${item.displayName} · ` : ''}
           {item.agentType}: {item.description}
         </span>
         <StatusPill status={item.status} />
@@ -222,7 +223,7 @@ export const RuntimeErrorCard = memo(function RuntimeErrorCard({
         <span className="card-summary-text">{item.message}</span>
         {onRetry ? (
           <RetryButton
-            onRetry={event => {
+            onRetry={(event) => {
               event.preventDefault();
               event.stopPropagation();
               onRetry();
@@ -255,7 +256,11 @@ export const ResultCard = memo(function ResultCard({
         {item.isError ? <XCircle size={15} /> : <CheckCircle2 size={15} />}
         <span className="card-main">
           <span>
-            {incomplete ? '不完整回答' : item.isError ? t('timeline.runFailed') : t('timeline.runComplete')}
+            {incomplete
+              ? '不完整回答'
+              : item.isError
+                ? t('timeline.runFailed')
+                : t('timeline.runComplete')}
           </span>
           {summary && <small>{summary}</small>}
           {typeof item.costUsd === 'number' && (

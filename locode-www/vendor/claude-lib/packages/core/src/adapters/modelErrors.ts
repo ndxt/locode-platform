@@ -42,7 +42,7 @@ export interface ModelStreamDiagnostics {
   sawProtocolTerminal: boolean
 }
 
-export type StructuredModelErrorSource = 'transport' | 'protocol' | 'provider' | 'model'
+export type StructuredModelErrorSource = 'transport' | 'protocol' | 'provider' | 'model' | 'scheduler'
 
 export interface CreateStructuredModelErrorInput {
   code: string

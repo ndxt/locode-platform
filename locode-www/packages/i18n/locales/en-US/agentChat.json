@@ -115,7 +115,49 @@
     "label": "Subagent",
     "events": "Events",
     "latest": "Latest",
-    "elapsed": "Elapsed"
+    "elapsed": "Elapsed",
+    "squad": {
+      "label": "Agent squad",
+      "title": "Agent squad",
+      "activeCount": "{{count}} active",
+      "doneCount": "{{count}} completed",
+      "stopAll": "Stop all",
+      "roleModels": "Role models (same provider)",
+      "inheritModel": "Inherit primary · {{model}}",
+      "empty": "When enabled, subagents can independently search, review, test, and implement bounded changes.",
+      "active": "Active",
+      "done": "Recently completed",
+      "openThread": "Open agent thread",
+      "stopOne": "Stop this agent",
+      "noTranscript": "This agent does not have a transcript to display yet.",
+      "retryIn": "Retry in {{seconds}}s",
+      "limitDimension": "Limit: {{dimension}}",
+      "attempt": "Attempt {{attempt}}",
+      "queueWait": "Queued {{duration}}"
+    },
+    "roles": {
+      "explore": "Explore",
+      "review": "Review",
+      "test": "Test",
+      "writer": "Writer",
+      "plan": "Plan",
+      "general-purpose": "General"
+    },
+    "states": {
+      "queued": "Queued",
+      "waiting_rate_limit": "Rate limited",
+      "waiting_writer": "Waiting for writer",
+      "starting": "Starting",
+      "running": "Running",
+      "waiting_permission": "Waiting for permission",
+      "completed": "Completed",
+      "incomplete": "Incomplete",
+      "failed": "Failed",
+      "conflicted": "Write conflict",
+      "canceling": "Stopping",
+      "canceled": "Stopped",
+      "interrupted": "Host interrupted"
+    }
   },
   "composer": {
     "runningPlaceholder": "{{agent}} is running; /context is available",

@@ -10,6 +10,12 @@ import {
   MODEL_STREAM_PARSE_ERROR_CODE,
 } from '../packages/core/src/adapters/modelErrors.js'
 import type { AgentTraceEvent } from '../packages/core/src/protocol/trace.js'
+import {
+  retryDelayFromHeaders,
+  type ModelAdmissionController,
+  type ModelAdmissionReleaseOutcome,
+  type ModelRetryAdmissionRequest,
+} from '../packages/core/src/adapters/modelRetry.js'
 
 describe('OpenAI-compatible model adapter', () => {
   it('maps text, reasoning, and chunked tool_calls deltas', async () => {
@@ -1558,6 +1564,229 @@ describe('Anthropic-compatible model adapter', () => {
   })
 })
 
+describe('model admission integration', () => {
+  it('parses compound provider reset headers for unmanaged retries', () => {
+    expect(
+      retryDelayFromHeaders(
+        new Headers({ 'x-ratelimit-reset-tokens': '1m2s' }),
+        Date.parse('2026-08-11T00:00:00.000Z'),
+      ),
+    ).toBe(62_000)
+  })
+
+  it('retries OpenAI 429 responses through admission and holds the lease until stream drain', async () => {
+    const successBody = modelStream([
+      'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n',
+      'data: [DONE]\n\n',
+    ])
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response('busy', {
+          status: 429,
+          headers: {
+            'retry-after': '3',
+            'x-ratelimit-remaining-requests': '0',
+          },
+        }),
+      )
+      .mockResolvedValueOnce(new Response(successBody, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const admission = admissionHarness()
+    const traces: AgentTraceEvent[] = []
+    const adapter = createOpenAICompatibleModelAdapter({
+      baseURL: 'https://example.test/v1',
+      apiKey: 'must-not-appear-in-trace',
+      model: 'model-a',
+      maxRetries: 2,
+      admission: admission.controller,
+      trace: { emit: event => traces.push(event) },
+    })
+    const iterator = adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+      trace: modelTrace('model-admission-openai'),
+    })[Symbol.asyncIterator]()
+
+    expect((await iterator.next()).value).toMatchObject({ type: 'message_start' })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(admission.acquire).toHaveBeenCalledTimes(2)
+    expect(admission.waitForRetry).toHaveBeenCalledTimes(1)
+    expect(admission.releases).toHaveLength(1)
+    expect(admission.releases[0]).toMatchObject({ success: false, status: 429 })
+    expect(admission.waitForRetry.mock.calls[0]?.[0]).toMatchObject({
+      requestId: 'model-admission-openai',
+      rootRunId: 'root-model-admission-openai',
+      priority: 'foreground',
+      attempt: 0,
+      status: 429,
+    })
+    while (!(await iterator.next()).done) {
+      // Drain the provider stream so the successful lease can be released.
+    }
+    expect(admission.releases).toHaveLength(2)
+    expect(admission.releases[1]).toMatchObject({ success: true, status: 200 })
+    expect(traces.some(event => event.category === 'scheduler')).toBe(true)
+    expect(JSON.stringify(traces)).not.toContain('must-not-appear-in-trace')
+    vi.unstubAllGlobals()
+  })
+
+  it('preserves stable admission errors without contacting the provider', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const admission = admissionHarness({
+      acquireError: Object.assign(new Error('queue full'), {
+        name: 'ModelAdmissionError',
+        code: 'AGENT_MODEL_QUEUE_FULL',
+        source: 'scheduler',
+        retryable: false,
+      }),
+    })
+    const adapter = createOpenAICompatibleModelAdapter({
+      baseURL: 'https://example.test/v1',
+      model: 'model-a',
+      admission: admission.controller,
+    })
+    const events = []
+    for await (const event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+      trace: modelTrace('model-admission-error'),
+    })) {
+      events.push(event)
+    }
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(events.at(-1)).toMatchObject({
+      type: 'error',
+      error: {
+        code: 'AGENT_MODEL_QUEUE_FULL',
+        source: 'scheduler',
+        retryable: false,
+      },
+      diagnostics: {
+        transportEnd: 'http_error',
+        protocolOutcome: 'provider_failed',
+      },
+    })
+    vi.unstubAllGlobals()
+  })
+
+  it('never transparently retries after an OpenAI stream has produced a frame', async () => {
+    const encoder = new TextEncoder()
+    let pull = 0
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (pull++ === 0) {
+          controller.enqueue(
+            encoder.encode('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n'),
+          )
+          return
+        }
+        controller.error(new Error('connection reset after first frame'))
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const admission = admissionHarness()
+    const adapter = createOpenAICompatibleModelAdapter({
+      baseURL: 'https://example.test/v1',
+      model: 'model-a',
+      maxRetries: 2,
+      admission: admission.controller,
+    })
+    const events = []
+    for await (const event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+      trace: modelTrace('model-admission-partial'),
+    })) {
+      events.push(event)
+    }
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(admission.acquire).toHaveBeenCalledTimes(1)
+    expect(admission.waitForRetry).not.toHaveBeenCalled()
+    expect(events.some(event => event.type === 'text_delta' && event.text === 'partial')).toBe(true)
+    expect(events.at(-1)).toMatchObject({ type: 'error' })
+    expect(admission.releases).toEqual([expect.objectContaining({ success: false, status: 200 })])
+    vi.unstubAllGlobals()
+  })
+
+  it('uses admission for the OpenAI Responses API and releases after terminal parsing', async () => {
+    const body = modelStream([
+      'data: {"type":"response.output_text.delta","delta":"ok"}\n\n',
+      'data: {"type":"response.completed","response":{"status":"completed"}}\n\n',
+      'data: [DONE]\n\n',
+    ])
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 200 })))
+    const admission = admissionHarness()
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'qwen',
+      baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      model: 'qwen3.6-plus',
+      webSearch: { enabled: true, mode: 'responses_web_search' },
+      admission: admission.controller,
+    })
+    const events = []
+    for await (const event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+      trace: modelTrace('model-admission-responses'),
+    })) {
+      events.push(event)
+    }
+
+    expect(admission.acquire).toHaveBeenCalledTimes(1)
+    expect(admission.releases).toEqual([expect.objectContaining({ success: true, status: 200 })])
+    expect(events.at(-1)).toMatchObject({ type: 'message_stop' })
+    vi.unstubAllGlobals()
+  })
+
+  it('uses the same admission controller for Anthropic streams', async () => {
+    const body = modelStream([
+      'data: {"type":"message_start","message":{"id":"msg_1"}}\n\n',
+      'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\n\n',
+      'data: {"type":"message_stop"}\n\n',
+    ])
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 200 })))
+    const admission = admissionHarness()
+    const adapter = createAnthropicCompatibleModelAdapter({
+      provider: 'anthropic',
+      baseURL: 'https://api.anthropic.com',
+      model: 'claude-sonnet-4-6',
+      admission: admission.controller,
+    })
+    const events = []
+    for await (const event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+      trace: {
+        ...modelTrace('model-admission-anthropic'),
+        parentRunId: 'run-parent',
+      },
+    })) {
+      events.push(event)
+    }
+
+    expect(admission.acquire).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestId: 'model-admission-anthropic',
+        rootRunId: 'root-model-admission-anthropic',
+        priority: 'background',
+      }),
+    )
+    expect(admission.releases).toEqual([expect.objectContaining({ success: true, status: 200 })])
+    expect(events.at(-1)).toMatchObject({ type: 'message_stop', stopReason: 'end_turn' })
+    vi.unstubAllGlobals()
+  })
+})
+
 function modelStream(chunks: string[]): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
     start(controller) {
@@ -1566,4 +1795,47 @@ function modelStream(chunks: string[]): ReadableStream<Uint8Array> {
       controller.close()
     },
   })
+}
+
+function modelTrace(modelRequestId: string) {
+  return {
+    traceId: `trace-${modelRequestId}`,
+    runId: `run-${modelRequestId}`,
+    rootRunId: `root-${modelRequestId}`,
+    modelRequestId,
+  }
+}
+
+function admissionHarness(options: { acquireError?: Error } = {}) {
+  const releases: ModelAdmissionReleaseOutcome[] = []
+  const acquire = vi.fn<ModelAdmissionController['acquire']>(async request => {
+    if (options.acquireError) throw options.acquireError
+    return {
+      poolId: 'model_pool_test',
+      endpointKind: 'remote',
+      queueWaitMs: 0,
+      active: 1,
+      limit: 2,
+      release(outcome: ModelAdmissionReleaseOutcome) {
+        releases.push(outcome)
+      },
+    }
+  })
+  const waitForRetry = vi.fn<ModelAdmissionController['waitForRetry']>(
+    async (request: ModelRetryAdmissionRequest) => ({
+      delayMs: Number(request.headers?.get('retry-after') ?? 0) * 1_000,
+      retryAfterMs: Number(request.headers?.get('retry-after') ?? 0) * 1_000,
+      dimension: 'requests',
+      poolId: 'model_pool_test',
+      limit: 1,
+      retryBudgetRemaining: 5,
+      retryWaitRemainingMs: 87_000,
+    }),
+  )
+  return {
+    controller: { acquire, waitForRetry } satisfies ModelAdmissionController,
+    acquire,
+    waitForRetry,
+    releases,
+  }
 }

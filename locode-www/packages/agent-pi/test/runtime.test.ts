@@ -81,6 +81,11 @@ test('Pi persists partial text and classifies a missing model terminal without e
       permissions: browserAutoPermission(),
       storage: createMemoryStorageAdapter(),
       trace: { emit: (event) => traceEvents.push(event) },
+      agents: {
+        async listAgents() {
+          throw new Error('disabled subagents must not load agent definitions');
+        },
+      },
     },
   });
   const session = await runtime.createSession({
@@ -97,6 +102,14 @@ test('Pi persists partial text and classifies a missing model terminal without e
         level: 'metadata',
       },
     }),
+  );
+
+  const initEvent = events[0];
+  assert.equal(initEvent?.type, 'session_init');
+  assert.deepEqual(initEvent?.type === 'session_init' ? initEvent.agents : undefined, []);
+  assert.equal(
+    initEvent?.type === 'session_init' ? initEvent.tools.includes('Agent') : undefined,
+    false,
   );
 
   const runtimeError = events.find((event) => event.type === 'runtime_error');
@@ -122,9 +135,7 @@ test('Pi persists partial text and classifies a missing model terminal without e
   assert.equal(partial?.metadata?.traceId, 'trace_pi_incomplete');
   assert.deepEqual(partial?.toolCalls ?? [], []);
   assert.equal(
-    traceEvents.some(
-      (event) => event.category === 'model' && event.name === 'request_incomplete',
-    ),
+    traceEvents.some((event) => event.category === 'model' && event.name === 'request_incomplete'),
     true,
   );
   assert.equal(
@@ -1419,5 +1430,1503 @@ test('interrupt cancels a pending Pi permission request', async () => {
     true,
   );
   assert.equal((await workspace.readTextWithMetadata('/workspace/blocked.txt')).exists, false);
+  await runtime.dispose();
+});
+
+test('Pi runs a typed sub-agent with isolated context and exposes session controls', async () => {
+  const workspace = createMemoryWorkspaceAdapter({
+    '/workspace/src/value.ts': 'export const value = 1;\n',
+  });
+  const traceEvents: AgentTraceEvent[] = [];
+  let foregroundTurns = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (request.metadata?.subagent === true) {
+      assert.equal(request.messages.length, 1);
+      assert.equal(request.metadata.priority, 'subagent');
+      assert.equal(request.model, 'main-model');
+      assert.match(request.system, /read-only exploration sub-agent/);
+      const contextPack = JSON.parse(request.messages[0]!.content) as {
+        referencedPaths?: string[];
+        contextSummary?: string;
+      };
+      assert.deepEqual(contextPack.referencedPaths, ['src/value.ts']);
+      assert.equal(contextPack.contextSummary, 'The value export is the only relevant context.');
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'pi-child-result' },
+        { type: 'text_delta', text: 'child inspected one file' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    }
+    foregroundTurns += 1;
+    if (foregroundTurns === 1) {
+      const agentSchema = request.tools?.find((tool) => tool.name === 'Agent')?.inputSchema as
+        | {
+            properties?: Record<string, unknown>;
+          }
+        | undefined;
+      assert.equal(Boolean(agentSchema?.properties?.referenced_paths), true);
+      assert.equal(Boolean(agentSchema?.properties?.context_summary), true);
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'pi-parent-delegate' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'pi-agent-call',
+          name: 'Agent',
+          inputDelta: JSON.stringify({
+            subagent_type: 'explore',
+            description: 'inspect value',
+            prompt: 'Inspect src/value.ts and report the exported value.',
+            model: 'unknown-cross-provider-model',
+            referenced_paths: ['src/value.ts'],
+            context_summary: 'The value export is the only relevant context.',
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'pi-parent-final' },
+      { type: 'text_delta', text: 'parent used bounded child result' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    subagents: { enabled: true, availableModels: ['main-model'] },
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+      trace: { emit: (event) => traceEvents.push(event) },
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd(), model: 'main-model' });
+  const events = await collectBrowserEvents(
+    session.send({
+      text: 'delegate inspection',
+      trace: {
+        traceId: 'trace-pi-agent',
+        runId: 'run-pi-agent',
+        rootRunId: 'run-pi-agent',
+        level: 'metadata',
+      },
+    }),
+  );
+  const start = events.find((event) => event.type === 'subagent_start');
+  const result = events.find((event) => event.type === 'subagent_result');
+  assert.equal(start?.type, 'subagent_start');
+  assert.equal(start?.type === 'subagent_start' ? start.runId?.startsWith('subrun_') : false, true);
+  assert.equal(
+    result?.type === 'subagent_result' ? result.result : undefined,
+    'child inspected one file',
+  );
+  const runs = session.listSubagents('run-pi-agent');
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0]?.state, 'completed');
+  assert.equal(runs[0]?.access, 'read');
+  assert.equal((await session.readSubagentTranscript(runs[0]!.agentId)).length > 0, true);
+  assert.equal(
+    traceEvents.some(
+      (event) =>
+        event.category === 'scheduler' &&
+        event.name === 'subagent.model.fallback' &&
+        event.data?.requestedModel === 'unknown-cross-provider-model',
+    ),
+    true,
+  );
+  await runtime.dispose();
+});
+
+test('Pi checkpoints a child assistant and tool batch before the next model turn blocks', async () => {
+  const workspace = createMemoryWorkspaceAdapter({
+    '/workspace/src/value.ts': 'export const value = 1;\n',
+  });
+  const storage = createMemoryStorageAdapter();
+  let foregroundTurns = 0;
+  let childTurns = 0;
+  let resolveBlockedTurn!: () => void;
+  const blockedTurnStarted = new Promise<void>((resolve) => {
+    resolveBlockedTurn = resolve;
+  });
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (request.metadata?.subagent === true) {
+      childTurns += 1;
+      if (childTurns === 1) {
+        return browserStreamEvents([
+          { type: 'message_start', messageId: 'checkpoint-child-read' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'checkpoint-child-read-call',
+            name: 'Read',
+            inputDelta: JSON.stringify({ file_path: 'src/value.ts' }),
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ]);
+      }
+      resolveBlockedTurn();
+      return (async function* waitForCancel() {
+        await new Promise<void>((resolve) => {
+          if (request.signal?.aborted) {
+            resolve();
+            return;
+          }
+          request.signal?.addEventListener('abort', () => resolve(), { once: true });
+        });
+        throw Object.assign(new Error('child canceled while its next turn was blocked'), {
+          name: 'AbortError',
+        });
+      })();
+    }
+    foregroundTurns += 1;
+    if (foregroundTurns === 1) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'checkpoint-parent-delegate' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'checkpoint-parent-agent-call',
+          name: 'Agent',
+          inputDelta: JSON.stringify({
+            subagent_type: 'explore',
+            description: 'checkpoint child progress',
+            prompt: 'Read src/value.ts, then continue inspecting until canceled.',
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'checkpoint-parent-final' },
+      { type: 'text_delta', text: 'child cancellation handled' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    subagents: { enabled: true },
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage,
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const send = collectBrowserEvents(
+    session.send({
+      text: 'delegate and checkpoint the child',
+      trace: {
+        traceId: 'trace-pi-child-checkpoint',
+        runId: 'run-pi-child-checkpoint',
+        rootRunId: 'run-pi-child-checkpoint',
+        level: 'metadata',
+      },
+    }),
+  );
+
+  await blockedTurnStarted;
+  const run = session.listSubagents('run-pi-child-checkpoint')[0]!;
+  const checkpoint = await storage.readSidechainTranscript(run.agentId);
+  assert.deepEqual(
+    checkpoint.map((message) => message.role),
+    ['user', 'assistant', 'tool'],
+  );
+  assert.equal(
+    checkpoint.some(
+      (message) => message.role === 'tool' && message.toolCallId === 'checkpoint-child-read-call',
+    ),
+    true,
+  );
+
+  assert.equal(session.cancelSubagent(run.runId, 'checkpoint regression cancellation'), true);
+  const events = await send;
+  assert.equal(
+    events.some(
+      (event) =>
+        event.type === 'result' &&
+        event.isError === false &&
+        event.text === 'child cancellation handled',
+    ),
+    true,
+  );
+  await runtime.dispose();
+});
+
+test('Pi child checkpoint storage failures are traced without failing the parent run', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const baseStorage = createMemoryStorageAdapter();
+  const traceEvents: AgentTraceEvent[] = [];
+  let foregroundTurns = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (request.metadata?.subagent === true) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'checkpoint-failure-child' },
+        { type: 'text_delta', text: 'child completed despite storage failure' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    }
+    foregroundTurns += 1;
+    if (foregroundTurns === 1) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'checkpoint-failure-parent-delegate' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'checkpoint-failure-agent-call',
+          name: 'Agent',
+          inputDelta: JSON.stringify({
+            subagent_type: 'explore',
+            description: 'survive checkpoint failure',
+            prompt: 'Return a concise result.',
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'checkpoint-failure-parent-final' },
+      { type: 'text_delta', text: 'parent completed after checkpoint failure' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    subagents: { enabled: true },
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: {
+        ...baseStorage,
+        async appendSidechainTranscript() {
+          throw new Error('simulated sidechain storage failure');
+        },
+      },
+      trace: { emit: (event) => traceEvents.push(event) },
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(session.send('delegate despite storage failure'));
+
+  assert.equal(
+    events.some(
+      (event) =>
+        event.type === 'result' &&
+        event.isError === false &&
+        event.text === 'parent completed after checkpoint failure',
+    ),
+    true,
+  );
+  assert.equal(
+    traceEvents.some(
+      (event) =>
+        event.category === 'checkpoint' &&
+        event.name === 'failed' &&
+        event.data?.kind === 'subagent',
+    ),
+    true,
+  );
+  await runtime.dispose();
+});
+
+test('Pi falls back when a configured role model is outside the provider model allowlist', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const traceEvents: AgentTraceEvent[] = [];
+  let foregroundTurns = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (request.metadata?.subagent === true) {
+      assert.equal(request.model, 'main-model');
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'pi-role-child' },
+        { type: 'text_delta', text: 'role fallback worked' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    }
+    foregroundTurns += 1;
+    if (foregroundTurns === 1) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'pi-role-parent-delegate' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'pi-role-agent-call',
+          name: 'Agent',
+          inputDelta: JSON.stringify({
+            subagent_type: 'explore',
+            description: 'test role fallback',
+            prompt: 'Inspect with the configured role model.',
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'pi-role-parent-final' },
+      { type: 'text_delta', text: 'done' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    subagents: {
+      enabled: true,
+      availableModels: ['main-model'],
+      roleModels: { explore: 'unavailable-role-model' },
+    },
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+      trace: { emit: (event) => traceEvents.push(event) },
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd(), model: 'main-model' });
+  await collectBrowserEvents(
+    session.send({
+      text: 'delegate with role model',
+      trace: {
+        traceId: 'trace-pi-role-fallback',
+        runId: 'run-pi-role-fallback',
+        rootRunId: 'run-pi-role-fallback',
+        level: 'metadata',
+      },
+    }),
+  );
+  assert.equal(
+    traceEvents.some(
+      (event) =>
+        event.category === 'scheduler' &&
+        event.name === 'subagent.model.fallback' &&
+        event.data?.requestedModel === 'unavailable-role-model',
+    ),
+    true,
+  );
+  await runtime.dispose();
+});
+
+test('Claude runs the same typed sub-agent protocol and session controls', async () => {
+  const workspace = createMemoryWorkspaceAdapter({
+    '/workspace/src/value.ts': 'export const value = 1;\n',
+  });
+  const storage = createMemoryStorageAdapter();
+  let foregroundTurns = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (request.metadata?.subagent === true) {
+      assert.equal(request.messages.length, 1);
+      assert.equal(request.metadata.priority, 'subagent');
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'claude-child-result' },
+        { type: 'text_delta', text: 'claude child inspected one file' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    }
+    foregroundTurns += 1;
+    if (foregroundTurns === 1) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'claude-parent-delegate' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'claude-agent-call',
+          name: 'Agent',
+          inputDelta: JSON.stringify({
+            subagent_type: 'explore',
+            description: 'inspect value',
+            prompt: 'Inspect src/value.ts and report the exported value.',
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'claude-parent-final' },
+      { type: 'text_delta', text: 'claude parent used bounded child result' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createClaudeCodeAgentRuntime({
+    subagents: { enabled: true },
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage,
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(
+    session.send({
+      text: 'delegate inspection',
+      trace: {
+        traceId: 'trace-claude-agent',
+        runId: 'run-claude-agent',
+        rootRunId: 'run-claude-agent',
+        level: 'metadata',
+      },
+    }),
+  );
+  const start = events.find((event) => event.type === 'subagent_start');
+  const result = events.find((event) => event.type === 'subagent_result');
+  assert.equal(start?.type, 'subagent_start');
+  assert.equal(
+    result?.type === 'subagent_result' ? result.result : undefined,
+    'claude child inspected one file',
+  );
+  const runs = session.listSubagents('run-claude-agent');
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0]?.state, 'completed');
+  assert.equal((await session.readSubagentTranscript(runs[0]!.agentId)).length > 0, true);
+  await runtime.dispose();
+});
+
+test('Pi cancels only the failed root background child and rejects its permission waiter', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const traceEvents: AgentTraceEvent[] = [];
+  let foregroundTurns = 0;
+  let childPermissionRequestId = '';
+  let signalChildPermission!: () => void;
+  const childPermissionReached = new Promise<void>((resolve) => {
+    signalChildPermission = () => resolve();
+  });
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (request.metadata?.subagent === true) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'pi-orphan-child-write' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'pi-orphan-child-write-call',
+          name: 'Write',
+          inputDelta: JSON.stringify({
+            file_path: 'src/orphan.txt',
+            content: 'must not be written',
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    foregroundTurns += 1;
+    if (foregroundTurns === 1) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'pi-orphan-parent-delegate' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'pi-orphan-parent-agent-call',
+          name: 'Agent',
+          inputDelta: JSON.stringify({
+            subagent_type: 'writer',
+            description: 'wait for scoped write',
+            prompt: 'Write src/orphan.txt after permission.',
+            access: 'write',
+            write_scopes: ['src'],
+            run_in_background: true,
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    await childPermissionReached;
+    const diagnostics = {
+      requestId: 'pi-orphan-parent-failure',
+      transportEnd: 'network_error' as const,
+      protocolOutcome: 'provider_failed' as const,
+      bytesReceived: 0,
+      transportChunkCount: 0,
+      frameCount: 0,
+      malformedFrameCount: 0,
+      sawProtocolTerminal: false,
+    };
+    const error = createStructuredModelError({
+      code: MODEL_PROVIDER_FAILED_CODE,
+      message: 'parent provider disconnected',
+      source: 'transport',
+      retryable: true,
+      diagnostics,
+    });
+    return browserStreamEvents([{ type: 'error', error, diagnostics }]);
+  });
+  const runtime = await createPiAgentRuntime({
+    subagents: { enabled: true },
+    adapters: {
+      model,
+      workspace,
+      permissions: {
+        async decide(request) {
+          if (request.runId?.startsWith('subrun_')) {
+            childPermissionRequestId = request.requestId;
+            signalChildPermission();
+            return { behavior: 'ask', message: 'Confirm child write' };
+          }
+          return { behavior: 'allow' };
+        },
+      },
+      storage: createMemoryStorageAdapter(),
+      trace: { emit: (event) => traceEvents.push(event) },
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(
+    session.send({
+      text: 'delegate then fail',
+      trace: {
+        traceId: 'trace-pi-orphan-cleanup',
+        runId: 'run-pi-orphan-cleanup',
+        rootRunId: 'run-pi-orphan-cleanup',
+        level: 'metadata',
+      },
+    }),
+  );
+
+  assert.equal(events.at(-1)?.type === 'result' ? events.at(-1)?.isError : undefined, true);
+  const run = session.listSubagents('run-pi-orphan-cleanup')[0]!;
+  assert.equal(run.state, 'canceled');
+  assert.equal(run.result?.errorCode, 'AGENT_CANCELED');
+  assert.equal(childPermissionRequestId.length > 0, true);
+  await assert.rejects(
+    session.resolvePermission(childPermissionRequestId, { behavior: 'allow' }),
+    /No pending Pi permission request/,
+  );
+  assert.equal(
+    traceEvents.some(
+      (event) =>
+        event.name === 'parent_failed_cleanup' &&
+        event.context.rootRunId === 'run-pi-orphan-cleanup',
+    ),
+    true,
+  );
+  assert.equal((await workspace.stat('/workspace/src/orphan.txt')).exists, false);
+  await runtime.dispose();
+});
+
+test('Claude cancels a failed root background child and clears its permission waiter', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const traceEvents: AgentTraceEvent[] = [];
+  let foregroundTurns = 0;
+  let childPermissionRequestId = '';
+  let signalChildPermission!: () => void;
+  const childPermissionReached = new Promise<void>((resolve) => {
+    signalChildPermission = () => resolve();
+  });
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (request.metadata?.subagent === true) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'claude-orphan-child-write' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'claude-orphan-child-write-call',
+          name: 'Write',
+          inputDelta: JSON.stringify({
+            file_path: 'src/orphan.txt',
+            content: 'must not be written',
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    foregroundTurns += 1;
+    if (foregroundTurns === 1) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'claude-orphan-parent-delegate' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'claude-orphan-parent-agent-call',
+          name: 'Agent',
+          inputDelta: JSON.stringify({
+            subagent_type: 'writer',
+            description: 'wait for scoped write',
+            prompt: 'Write src/orphan.txt after permission.',
+            access: 'write',
+            write_scopes: ['src'],
+            run_in_background: true,
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    await childPermissionReached;
+    const diagnostics = {
+      requestId: 'claude-orphan-parent-failure',
+      transportEnd: 'network_error' as const,
+      protocolOutcome: 'provider_failed' as const,
+      bytesReceived: 0,
+      transportChunkCount: 0,
+      frameCount: 0,
+      malformedFrameCount: 0,
+      sawProtocolTerminal: false,
+    };
+    const error = createStructuredModelError({
+      code: MODEL_PROVIDER_FAILED_CODE,
+      message: 'parent provider disconnected',
+      source: 'transport',
+      retryable: true,
+      diagnostics,
+    });
+    return browserStreamEvents([{ type: 'error', error, diagnostics }]);
+  });
+  const runtime = await createClaudeCodeAgentRuntime({
+    subagents: { enabled: true },
+    adapters: {
+      model,
+      workspace,
+      permissions: {
+        async decide(request) {
+          if (request.runId?.startsWith('subrun_')) {
+            childPermissionRequestId = request.requestId;
+            signalChildPermission();
+            return { behavior: 'ask', message: 'Confirm child write' };
+          }
+          return { behavior: 'allow' };
+        },
+      },
+      storage: createMemoryStorageAdapter(),
+      trace: { emit: (event) => traceEvents.push(event) },
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(
+    session.send({
+      text: 'delegate then fail',
+      trace: {
+        traceId: 'trace-claude-orphan-cleanup',
+        runId: 'run-claude-orphan-cleanup',
+        rootRunId: 'run-claude-orphan-cleanup',
+        level: 'metadata',
+      },
+    }),
+  );
+
+  assert.equal(events.at(-1)?.type === 'result' ? events.at(-1)?.isError : undefined, true);
+  const run = session.listSubagents('run-claude-orphan-cleanup')[0]!;
+  assert.equal(run.state, 'canceled');
+  assert.equal(run.result?.errorCode, 'AGENT_CANCELED');
+  assert.equal(childPermissionRequestId.length > 0, true);
+  await assert.rejects(
+    session.resolvePermission(childPermissionRequestId, { behavior: 'allow' }),
+    /No pending permission request/,
+  );
+  assert.equal(
+    traceEvents.some(
+      (event) =>
+        event.name === 'subagent.parent_failed_cleanup' &&
+        event.context.rootRunId === 'run-claude-orphan-cleanup',
+    ),
+    true,
+  );
+  assert.equal((await workspace.stat('/workspace/src/orphan.txt')).exists, false);
+  await runtime.dispose();
+});
+
+test('Pi child file-state cache is isolated from the parent read-before-write cache', async () => {
+  const workspace = createMemoryWorkspaceAdapter({
+    '/workspace/src/value.ts': 'export const value = 1;\n',
+  });
+  const traceEvents: AgentTraceEvent[] = [];
+  let foregroundTurns = 0;
+  let childTurns = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (request.metadata?.subagent === true) {
+      childTurns += 1;
+      if (childTurns === 1) {
+        return browserStreamEvents([
+          { type: 'message_start', messageId: 'isolated-child-edit' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'isolated-edit-call',
+            name: 'Edit',
+            inputDelta: JSON.stringify({
+              file_path: 'src/value.ts',
+              old_string: 'value = 1',
+              new_string: 'value = 2',
+            }),
+          },
+          {
+            type: 'message_stop',
+            stopReason: 'tool_calls',
+            usage: { prompt_tokens: 7, completion_tokens: 2, total_tokens: 9 },
+          },
+        ]);
+      }
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'isolated-child-done' },
+        { type: 'text_delta', text: 'edit was rejected until child reads the file' },
+        {
+          type: 'message_stop',
+          stopReason: 'stop',
+          usage: { input_tokens: 11, output_tokens: 3 },
+        },
+      ]);
+    }
+    foregroundTurns += 1;
+    if (foregroundTurns === 1) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'parent-read' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'parent-read-call',
+          name: 'Read',
+          inputDelta: JSON.stringify({ file_path: 'src/value.ts' }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    if (foregroundTurns === 2) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'parent-delegate-writer' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'parent-writer-call',
+          name: 'Agent',
+          inputDelta: JSON.stringify({
+            subagent_type: 'writer',
+            description: 'attempt scoped edit',
+            prompt: 'Change value to 2 without reading the file first.',
+            access: 'write',
+            write_scopes: ['src'],
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'parent-isolation-final' },
+      { type: 'text_delta', text: 'done' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    subagents: { enabled: true },
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+      trace: { emit: (event) => traceEvents.push(event) },
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  await collectBrowserEvents(session.send('read then delegate'));
+  assert.equal(
+    (await workspace.readTextWithMetadata('/workspace/src/value.ts')).content,
+    'export const value = 1;\n',
+  );
+  const run = session.listSubagents()[0]!;
+  assert.deepEqual(run.result?.usage, {
+    inputTokens: 18,
+    outputTokens: 5,
+    totalTokens: 23,
+  });
+  const completedTrace = traceEvents.find(
+    (event) => event.category === 'subagent' && event.name === 'completed',
+  );
+  assert.equal(typeof completedTrace?.data?.contextPackBytes, 'number');
+  assert.equal(typeof completedTrace?.data?.returnedResultBytes, 'number');
+  assert.equal(completedTrace?.data?.childInputTokens, 18);
+  assert.equal(completedTrace?.data?.childOutputTokens, 5);
+  await runtime.dispose();
+});
+
+test('Pi completion barrier cancels a timed-out background child and injects one bounded terminal result', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const traceEvents: AgentTraceEvent[] = [];
+  let foregroundTurns = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (request.metadata?.subagent === true) {
+      // Deliberately ignore the abort signal to prove the coordinator releases
+      // its slot and ignores the provider's late completion.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'late-background-child' },
+        { type: 'text_delta', text: 'late child response' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    }
+    foregroundTurns += 1;
+    if (foregroundTurns === 1) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'background-parent-delegate' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'background-agent-call',
+          name: 'Agent',
+          inputDelta: JSON.stringify({
+            subagent_type: 'explore',
+            description: 'slow background inspection',
+            prompt: 'Inspect slowly.',
+            run_in_background: true,
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    if (foregroundTurns === 2) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'background-parent-preliminary' },
+        { type: 'text_delta', text: 'preliminary answer' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    }
+    assert.equal(
+      request.messages.some(
+        (message) =>
+          message.metadata?.runtime === 'subagent_barrier' &&
+          message.content.includes('AGENT_TIMEOUT'),
+      ),
+      true,
+    );
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'background-parent-synthesis' },
+      { type: 'text_delta', text: 'synthesized after background timeout' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    subagents: { enabled: true, maxRunMs: 10 },
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+      trace: { emit: (event) => traceEvents.push(event) },
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(
+    session.send({
+      text: 'delegate background work',
+      trace: {
+        traceId: 'trace-pi-background-barrier',
+        runId: 'run-pi-background-barrier',
+        rootRunId: 'run-pi-background-barrier',
+        level: 'metadata',
+      },
+    }),
+  );
+  const finalEvent = events.find((event) => event.type === 'result');
+  assert.equal(
+    events.some(
+      (event) =>
+        (event.type === 'assistant_text_delta' || event.type === 'assistant_message') &&
+        event.text.includes('preliminary answer'),
+    ),
+    false,
+  );
+  assert.equal(
+    finalEvent?.type === 'result' ? finalEvent.text : undefined,
+    'synthesized after background timeout',
+  );
+  const run = session.listSubagents('run-pi-background-barrier')[0]!;
+  assert.equal(run.state, 'interrupted');
+  assert.equal(run.result?.errorCode, 'AGENT_TIMEOUT');
+  const barrierTrace = traceEvents.find(
+    (event) => event.name === 'subagent.barrier.results_injected',
+  );
+  assert.equal(barrierTrace?.data?.count, 1);
+  assert.equal(
+    typeof barrierTrace?.data?.injectedResultsBytes === 'number' &&
+      barrierTrace.data.injectedResultsBytes <= 12 * 1024,
+    true,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(session.listSubagents('run-pi-background-barrier')[0]?.state, 'interrupted');
+  await runtime.dispose();
+});
+
+test('Claude hides a preliminary background answer and only presents the synthesized result', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  let foregroundTurns = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (request.metadata?.subagent === true) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'claude-background-child' },
+        { type: 'text_delta', text: 'bounded child finding' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    }
+    foregroundTurns += 1;
+    if (foregroundTurns === 1) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'claude-background-delegate' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'claude-background-agent-call',
+          name: 'Agent',
+          inputDelta: JSON.stringify({
+            subagent_type: 'explore',
+            description: 'background inspection',
+            prompt: 'Inspect in the background.',
+            run_in_background: true,
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    if (foregroundTurns === 2) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'claude-background-preliminary' },
+        { type: 'text_delta', text: 'hidden preliminary answer' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    }
+    assert.equal(
+      request.messages.some((message) => message.metadata?.runtime === 'subagent_barrier'),
+      true,
+    );
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'claude-background-synthesis' },
+      { type: 'text_delta', text: 'visible synthesized answer' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createClaudeCodeAgentRuntime({
+    subagents: { enabled: true },
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(
+    session.send({
+      text: 'delegate Claude background work',
+      trace: {
+        traceId: 'trace-claude-background',
+        runId: 'run-claude-background',
+        rootRunId: 'run-claude-background',
+        level: 'metadata',
+      },
+    }),
+  );
+  assert.equal(
+    events.some(
+      (event) =>
+        (event.type === 'assistant_text_delta' || event.type === 'assistant_message') &&
+        event.text.includes('hidden preliminary answer'),
+    ),
+    false,
+  );
+  assert.equal(
+    events.some(
+      (event) =>
+        (event.type === 'assistant_text_delta' || event.type === 'assistant_message') &&
+        event.text.includes('visible synthesized answer'),
+    ),
+    true,
+  );
+  assert.equal(session.listSubagents('run-claude-background')[0]?.state, 'completed');
+  await runtime.dispose();
+});
+
+for (const engine of ['pi', 'claude'] as const) {
+  test(`${engine} writer child surfaces CAS conflicts without retrying or overwriting`, async () => {
+    const baseWorkspace = createMemoryWorkspaceAdapter();
+    const workspace = {
+      ...baseWorkspace,
+      async writeTextAtomic() {
+        throw Object.assign(new Error('CAS conflict at /workspace/src/conflict.ts'), {
+          code: 'AGENT_WRITE_CONFLICT',
+        });
+      },
+    };
+    let foregroundTurns = 0;
+    let childModelRequests = 0;
+    const model = new ScriptedBrowserModel(async (request) => {
+      if (request.metadata?.subagent === true) {
+        childModelRequests += 1;
+        assert.equal(childModelRequests, 1, 'conflicted write must not be retried');
+        return browserStreamEvents([
+          { type: 'message_start', messageId: `${engine}-conflict-child` },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: `${engine}-conflict-write`,
+            name: 'Write',
+            inputDelta: JSON.stringify({
+              file_path: 'src/conflict.ts',
+              content: 'export const conflict = true;\n',
+            }),
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ]);
+      }
+      foregroundTurns += 1;
+      if (foregroundTurns === 1) {
+        return browserStreamEvents([
+          { type: 'message_start', messageId: `${engine}-conflict-parent` },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: `${engine}-conflict-agent`,
+            name: 'Agent',
+            inputDelta: JSON.stringify({
+              subagent_type: 'writer',
+              description: 'attempt conflicting write',
+              prompt: 'Create src/conflict.ts once.',
+              access: 'write',
+              write_scopes: ['src'],
+            }),
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ]);
+      }
+      return browserStreamEvents([
+        { type: 'message_start', messageId: `${engine}-conflict-final` },
+        { type: 'text_delta', text: 'conflict preserved' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    });
+    const runtime =
+      engine === 'pi'
+        ? await createPiAgentRuntime({
+            subagents: { enabled: true },
+            adapters: {
+              model,
+              workspace,
+              permissions: browserAutoPermission(),
+              storage: createMemoryStorageAdapter(),
+            },
+          })
+        : await createClaudeCodeAgentRuntime({
+            subagents: { enabled: true },
+            adapters: {
+              model,
+              workspace,
+              permissions: browserAutoPermission(),
+              storage: createMemoryStorageAdapter(),
+            },
+          });
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const events = await collectBrowserEvents(
+      session.send({
+        text: 'delegate one conflicting write',
+        trace: {
+          traceId: `trace-${engine}-conflict`,
+          runId: `run-${engine}-conflict`,
+          rootRunId: `run-${engine}-conflict`,
+          level: 'metadata',
+        },
+      }),
+    );
+    const run = session.listSubagents(`run-${engine}-conflict`)[0]!;
+    assert.equal(run.state, 'conflicted');
+    assert.equal(run.result?.errorCode, 'AGENT_WRITE_CONFLICT');
+    assert.match(run.result?.blockers?.[0] ?? '', /conflict\.ts/);
+    const conflictEvent = events
+      .filter((event) => event.type === 'subagent_event')
+      .map((event) => (event.type === 'subagent_event' ? event.event : undefined))
+      .find((event) => event?.type === 'tool_result');
+    assert.equal(
+      conflictEvent?.type === 'tool_result' ? conflictEvent.errorCode : undefined,
+      'AGENT_WRITE_CONFLICT',
+    );
+    assert.equal(
+      (await workspace.readTextWithMetadata('/workspace/src/conflict.ts')).exists,
+      false,
+    );
+    assert.equal(childModelRequests, 1);
+    await runtime.dispose();
+  });
+}
+
+for (const engine of ['pi', 'claude'] as const) {
+  test(`${engine} child provider failure settles as failed without self-canceling`, async () => {
+    const workspace = createMemoryWorkspaceAdapter();
+    let foregroundTurns = 0;
+    const model = new ScriptedBrowserModel(async (request) => {
+      if (request.metadata?.subagent === true) {
+        const diagnostics = {
+          requestId: `${engine}-child-provider-failure`,
+          transportEnd: 'network_error' as const,
+          protocolOutcome: 'provider_failed' as const,
+          bytesReceived: 0,
+          transportChunkCount: 0,
+          frameCount: 0,
+          malformedFrameCount: 0,
+          sawProtocolTerminal: false,
+        };
+        const error = createStructuredModelError({
+          code: MODEL_PROVIDER_FAILED_CODE,
+          message: 'child provider disconnected',
+          source: 'transport',
+          retryable: true,
+          diagnostics,
+        });
+        return browserStreamEvents([{ type: 'error', error, diagnostics }]);
+      }
+      foregroundTurns += 1;
+      if (foregroundTurns === 1) {
+        return browserStreamEvents([
+          { type: 'message_start', messageId: `${engine}-failed-child-parent` },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: `${engine}-failed-child-agent`,
+            name: 'Agent',
+            inputDelta: JSON.stringify({
+              subagent_type: 'explore',
+              description: 'observe provider failure',
+              prompt: 'Report after the provider responds.',
+            }),
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ]);
+      }
+      return browserStreamEvents([
+        { type: 'message_start', messageId: `${engine}-failed-child-parent-final` },
+        { type: 'text_delta', text: 'parent observed failed child' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    });
+    const runtime =
+      engine === 'pi'
+        ? await createPiAgentRuntime({
+            subagents: { enabled: true },
+            adapters: {
+              model,
+              workspace,
+              permissions: browserAutoPermission(),
+              storage: createMemoryStorageAdapter(),
+            },
+          })
+        : await createClaudeCodeAgentRuntime({
+            subagents: { enabled: true },
+            adapters: {
+              model,
+              workspace,
+              permissions: browserAutoPermission(),
+              storage: createMemoryStorageAdapter(),
+            },
+          });
+    const rootRunId = `run-${engine}-failed-child`;
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const events = await collectBrowserEvents(
+      session.send({
+        text: 'delegate provider failure',
+        trace: {
+          traceId: `trace-${engine}-failed-child`,
+          runId: rootRunId,
+          rootRunId,
+          level: 'metadata',
+        },
+      }),
+    );
+
+    const run = session.listSubagents(rootRunId)[0]!;
+    assert.equal(run.state, 'failed');
+    assert.equal(run.result?.status, 'failed');
+    assert.notEqual(run.result?.errorCode, 'AGENT_CANCELED');
+    assert.equal(
+      events.some((event) => event.type === 'subagent_result' && event.isError === true),
+      true,
+    );
+    await runtime.dispose();
+  });
+}
+
+test('Claude iterator return cancels the current root background child before closing', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (request.metadata?.subagent === true) {
+      return (async function* () {
+        await new Promise<never>((_resolve, reject) => {
+          const rejectOnAbort = () =>
+            reject(
+              Object.assign(new Error('child aborted'), {
+                name: 'AbortError',
+              }),
+            );
+          if (request.signal.aborted) rejectOnAbort();
+          else request.signal.addEventListener('abort', rejectOnAbort, { once: true });
+        });
+      })();
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'claude-return-parent-delegate' },
+      {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: 'claude-return-parent-agent',
+        name: 'Agent',
+        inputDelta: JSON.stringify({
+          subagent_type: 'explore',
+          description: 'wait until consumer closes',
+          prompt: 'Wait until canceled.',
+          run_in_background: true,
+        }),
+      },
+      { type: 'message_stop', stopReason: 'tool_calls' },
+    ]);
+  });
+  const runtime = await createClaudeCodeAgentRuntime({
+    subagents: { enabled: true },
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+    },
+  });
+  const rootRunId = 'run-claude-consumer-return';
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const iterator = session
+    .send({
+      text: 'delegate and close',
+      trace: {
+        traceId: 'trace-claude-consumer-return',
+        runId: rootRunId,
+        rootRunId,
+        level: 'metadata',
+      },
+    })
+    [Symbol.asyncIterator]();
+  let sawStart = false;
+  while (!sawStart) {
+    const step = await iterator.next();
+    assert.equal(step.done, false);
+    sawStart = step.value?.type === 'subagent_start';
+  }
+  await iterator.return?.();
+
+  const run = session.listSubagents(rootRunId)[0]!;
+  assert.equal(run.state, 'canceled');
+  assert.equal(run.result?.errorCode, 'AGENT_CANCELED');
+  await runtime.dispose();
+});
+
+test('Pi writer detects a file created while permission is pending and never overwrites it', async () => {
+  const baseWorkspace = createMemoryWorkspaceAdapter();
+  let childCommitAttempts = 0;
+  const workspace = {
+    ...baseWorkspace,
+    async writeTextAtomic(
+      path: string,
+      content: string,
+      options: Parameters<typeof baseWorkspace.writeTextAtomic>[2],
+    ) {
+      childCommitAttempts += 1;
+      return baseWorkspace.writeTextAtomic(path, content, options);
+    },
+  };
+  let foregroundTurns = 0;
+  let childModelRequests = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (request.metadata?.subagent === true) {
+      childModelRequests += 1;
+      assert.equal(childModelRequests, 1);
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'permission-race-child' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'permission-race-write',
+          name: 'Write',
+          inputDelta: JSON.stringify({
+            file_path: 'src/race.ts',
+            content: 'child content\n',
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    foregroundTurns += 1;
+    if (foregroundTurns === 1) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'permission-race-parent' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'permission-race-agent',
+          name: 'Agent',
+          inputDelta: JSON.stringify({
+            subagent_type: 'writer',
+            description: 'permission race write',
+            prompt: 'Create src/race.ts once.',
+            access: 'write',
+            write_scopes: ['src'],
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'permission-race-final' },
+      { type: 'text_delta', text: 'external content preserved' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    subagents: { enabled: true },
+    adapters: {
+      model,
+      workspace,
+      permissions: {
+        async decide(request) {
+          if (request.toolName === 'Write') {
+            await baseWorkspace.writeTextAtomic('/workspace/src/race.ts', 'external content\n', {
+              expectedExists: false,
+              createDirs: true,
+            });
+          }
+          return { behavior: 'allow' };
+        },
+      },
+      storage: createMemoryStorageAdapter(),
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  await collectBrowserEvents(
+    session.send({
+      text: 'delegate permission race',
+      trace: {
+        traceId: 'trace-pi-permission-race',
+        runId: 'run-pi-permission-race',
+        rootRunId: 'run-pi-permission-race',
+        level: 'metadata',
+      },
+    }),
+  );
+  const run = session.listSubagents('run-pi-permission-race')[0]!;
+  assert.equal(run.state, 'conflicted');
+  assert.equal(run.result?.errorCode, 'AGENT_WRITE_CONFLICT');
+  assert.equal(childCommitAttempts, 0);
+  assert.equal(childModelRequests, 1);
+  assert.equal(
+    (await workspace.readTextWithMetadata('/workspace/src/race.ts')).content,
+    'external content\n',
+  );
+  await runtime.dispose();
+});
+
+test('Pi child role prompt, todo state, and plan permission mode are isolated from the parent', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  let foregroundTurns = 0;
+  let childTurns = 0;
+  let parentObservedTodos = -1;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (request.metadata?.subagent === true) {
+      childTurns += 1;
+      assert.match(request.system, /general-purpose coding sub-agent/);
+      if (childTurns === 1) {
+        assert.doesNotMatch(request.system, /Design mode is active/);
+        return browserStreamEvents([
+          { type: 'message_start', messageId: 'isolated-state-child-todo' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'isolated-state-todo-call',
+            name: 'TodoWrite',
+            inputDelta: JSON.stringify({
+              todos: [{ content: 'child-only todo', status: 'in_progress' }],
+            }),
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ]);
+      }
+      if (childTurns === 2) {
+        return browserStreamEvents([
+          { type: 'message_start', messageId: 'isolated-state-child-plan' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'isolated-state-plan-call',
+            name: 'EnterPlanMode',
+            inputDelta: '{}',
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ]);
+      }
+      assert.match(request.system, /Design mode is active/);
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'isolated-state-child-final' },
+        { type: 'text_delta', text: 'child state changed independently' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    }
+    foregroundTurns += 1;
+    if (foregroundTurns === 1) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'isolated-state-parent-agent' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'isolated-state-agent-call',
+          name: 'Agent',
+          inputDelta: JSON.stringify({
+            subagent_type: 'general-purpose',
+            description: 'mutate isolated child state',
+            prompt: 'Set a todo and enter plan mode, then finish.',
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    if (foregroundTurns === 2) {
+      assert.doesNotMatch(request.system, /Design mode is active/);
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'isolated-state-parent-inspect' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'isolated-state-parent-todo-call',
+          name: 'TodoWrite',
+          inputDelta: JSON.stringify({ todos: [] }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    assert.doesNotMatch(request.system, /Design mode is active/);
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'isolated-state-parent-final' },
+      { type: 'text_delta', text: 'parent state remained isolated' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const todoProbe: RuntimeTool = {
+    name: 'TodoWrite',
+    effects: { workspace: 'none' },
+    description: 'Test todo state isolation.',
+    inputSchema: {
+      type: 'object',
+      properties: { todos: { type: 'array' } },
+      required: ['todos'],
+      additionalProperties: false,
+    },
+    async *execute(input, context) {
+      const todos = (input as { todos?: Array<{ content: string; status: string }> }).todos ?? [];
+      if (todos.length === 0) parentObservedTodos = context.services.appState.get().todos.length;
+      else context.services.appState.set((previous) => ({ ...previous, todos }));
+      return { content: `observed ${context.services.appState.get().todos.length} todos` };
+    },
+  };
+  const runtime = await createPiAgentRuntime({
+    subagents: { enabled: true },
+    toolRegistry: {
+      createTools(context) {
+        return createToolPool(context).map((tool) =>
+          tool.name === 'TodoWrite' ? todoProbe : tool,
+        );
+      },
+    },
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  await collectBrowserEvents(session.send('delegate isolated state changes'));
+  assert.equal(childTurns, 3);
+  assert.equal(parentObservedTodos, 0);
   await runtime.dispose();
 });

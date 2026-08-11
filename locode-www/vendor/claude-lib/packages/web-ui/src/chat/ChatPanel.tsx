@@ -7,11 +7,18 @@ import type { ChatSnapshot } from './chatPanelTypes.js'
 import type { CommandMatch, CommandSuggestion } from './commands/commandTypes.js'
 import { Composer } from './Composer.js'
 import { DebugEventDrawer } from './DebugEventDrawer.js'
+import { AgentSquadBar } from './AgentSquadBar.js'
 import type { ModelSelection } from './modelOptions.js'
 import type { ChatModeOption, ThinkingEffortOption, WebUiEventBus } from '../protocol.js'
 
 export type {
   AgentDebugSnapshot,
+  AgentSubagentRole,
+  AgentSubagentRunState,
+  AgentSubagentRunView,
+  AgentSubagentSquadSnapshot,
+  AgentSubagentThreadMessageView,
+  AgentSubagentThreadView,
   AgentTraceCaptureLevel,
   AgentTraceEventView,
   AgentTraceRunView,
@@ -29,6 +36,11 @@ export function ChatPanel({ snapshot, bus }: { snapshot: ChatSnapshot; bus: WebU
       onEngineChange={engineId => bus.publish({ type: 'chat.engine.select', engineId })}
       onModelSelectionChange={selection => bus.publish({ type: 'chat.model.select', selection })}
       onSubagentsEnabledChange={enabled => bus.publish({ type: 'chat.subagents.toggle', enabled })}
+      onSubagentRoleModelChange={(role, model) => bus.publish({ type: 'chat.subagents.roleModel', role, model })}
+      onOpenSubagent={runId => bus.publish({ type: 'chat.subagent.open', runId })}
+      onCloseSubagent={() => bus.publish({ type: 'chat.subagent.close' })}
+      onCancelSubagent={runId => bus.publish({ type: 'chat.subagent.cancel', runId })}
+      onCancelAllSubagents={() => bus.publish({ type: 'chat.subagent.cancelAll' })}
       onThinkingEnabledChange={enabled => bus.publish({ type: 'chat.thinking.toggle', enabled })}
       onThinkingEffortChange={effort => bus.publish({ type: 'chat.thinkingEffort.select', effort })}
       onClearSessionHistory={() => bus.publish({ type: 'chat.clearSessionHistory' })}
@@ -53,7 +65,8 @@ export function ChatPanel({ snapshot, bus }: { snapshot: ChatSnapshot; bus: WebU
         bus.publish({ type: 'chat.debug.trace.select', traceId, runId })}
       onDebugExport={traceId => bus.publish({ type: 'chat.debug.export', traceId })}
       onDebugClear={traceId => bus.publish({ type: 'chat.debug.clear', traceId })}
-      onResolvePermission={(decision, options) => bus.publish({ type: 'permission.resolve', decision, options })}
+      onResolvePermission={(requestId, decision, options) =>
+        bus.publish({ type: 'permission.resolve', requestId, decision, options })}
       onOpenFile={path => bus.publish({ type: 'file.open', path, options: { revealInFileTree: true } })}
     />
   )
@@ -65,6 +78,7 @@ export function ChatPanelView({
   engineOptions,
   capabilities,
   rawEvents,
+  pendingPermissions,
   pendingPermission,
   running,
   runStartedAt,
@@ -75,6 +89,7 @@ export function ChatPanelView({
   modelSelectorFocusToken,
   chatMode,
   subagentsEnabled,
+  subagentSquad,
   thinkingEnabled,
   thinkingEffort,
   prompt,
@@ -100,6 +115,11 @@ export function ChatPanelView({
   onEngineChange,
   onModelSelectionChange,
   onSubagentsEnabledChange,
+  onSubagentRoleModelChange,
+  onOpenSubagent,
+  onCloseSubagent,
+  onCancelSubagent,
+  onCancelAllSubagents,
   onThinkingEnabledChange,
   onThinkingEffortChange,
   onClearSessionHistory,
@@ -130,6 +150,14 @@ export function ChatPanelView({
   onEngineChange(engineId: ChatSnapshot['engineId']): void
   onModelSelectionChange(selection: ModelSelection): void
   onSubagentsEnabledChange(enabled: boolean): void
+  onSubagentRoleModelChange(
+    role: import('./chatPanelTypes.js').AgentSubagentRole,
+    model?: string,
+  ): void
+  onOpenSubagent(runId: string): void
+  onCloseSubagent(): void
+  onCancelSubagent(runId: string): void
+  onCancelAllSubagents(): void
   onThinkingEnabledChange(enabled: boolean): void
   onThinkingEffortChange(effort: ThinkingEffortOption): void
   onClearSessionHistory(): void
@@ -148,7 +176,11 @@ export function ChatPanelView({
   onSend(): void
   onRetryLastError(): void
   onStop(): void
-  onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
+  onResolvePermission(
+    requestId: string,
+    decision: PermissionDecision,
+    options?: { allowAll?: boolean },
+  ): void
   onOpenFile(path: string): void
   onDebugLevelChange(level: NonNullable<ChatSnapshot['agentDebug']>['level']): void
   onDebugConsoleMirrorChange(enabled: boolean): void
@@ -162,6 +194,22 @@ export function ChatPanelView({
     if ((agentDebug?.openToken ?? 0) > 0) setDebugOpen(true)
   }, [agentDebug?.openToken])
 
+  const subagentBusy = Boolean(
+    subagentSquad?.runs.some((run) =>
+      [
+        'queued',
+        'waiting_rate_limit',
+        'waiting_writer',
+        'starting',
+        'running',
+        'waiting_permission',
+        'canceling',
+      ].includes(run.state),
+    ),
+  )
+  const permissionQueue =
+    pendingPermissions ?? (pendingPermission ? [pendingPermission] : [])
+
   return (
     <aside className="chat-pane">
       <ChatHeader
@@ -170,7 +218,7 @@ export function ChatPanelView({
         capabilities={capabilities}
         hostStatus={hostStatus}
         rawEventCount={rawEvents.length}
-        running={running}
+        running={running || subagentBusy}
         modelOptions={modelOptions}
         modelSelection={modelSelection}
         modelSelectorFocusToken={modelSelectorFocusToken}
@@ -200,11 +248,20 @@ export function ChatPanelView({
         running={running}
         runStartedAt={runStartedAt}
         runElapsedOffsetMs={runElapsedOffsetMs}
-        pendingPermission={pendingPermission}
+        pendingPermissions={permissionQueue}
         canRetryLastError={canRetryLastError === true}
         onResolvePermission={onResolvePermission}
         onRetryLastError={onRetryLastError}
         onOpenFile={onOpenFile}
+      />
+      <AgentSquadBar
+        enabled={subagentsEnabled}
+        snapshot={subagentSquad}
+        onRoleModelChange={onSubagentRoleModelChange}
+        onOpen={onOpenSubagent}
+        onCloseThread={onCloseSubagent}
+        onCancel={onCancelSubagent}
+        onCancelAll={onCancelAllSubagents}
       />
       <Composer
         engineLabel={
