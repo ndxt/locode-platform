@@ -1401,6 +1401,7 @@ export interface AdminSystemUserRow extends Record<string, unknown> {
   userOrder?: number | undefined;
   userTag?: string | undefined;
   userWord?: string | undefined;
+  avatarImage?: string | undefined;
   raw?: Record<string, unknown> | undefined;
 }
 

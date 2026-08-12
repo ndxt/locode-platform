@@ -25,7 +25,7 @@ import {
   saveLocodePersonalAppSet,
 } from './application';
 import type { LocodeApplicationListItem, LocodeTenantOption } from './application';
-import { LocodeApiClient, resolveLocodeTenantRole } from './client';
+import { LocodeApiClient, resolveLocodeTenantRole, resolveLocodeApiPrefix } from './client';
 import { ensureLocodeProjectBootstrap } from './project-bootstrap';
 import { LocodeSyncedVfsAdapter } from './synced-vfs';
 import type { LocodeApplicationDetail } from './store';
@@ -1485,7 +1485,11 @@ export function useLocodePreviewHost({
         ? { subtitle: context.moduleName || context.resourceTypeLabel }
         : {}),
       ...(auth.state.user?.displayName ? { userName: auth.state.user.displayName } : {}),
-      ...(auth.state.user?.avatarUrl ? { userAvatarUrl: auth.state.user.avatarUrl } : {}),
+      ...(auth.state.user?.avatarUrl
+        ? {
+            userAvatarUrl: `${resolveLocodeApiPrefix()}/file/download/preview/${encodeURIComponent(auth.state.user.avatarUrl)}`,
+          }
+        : {}),
       ...(locodeVfsAdapter ? { vfsAdapter: locodeVfsAdapter } : {}),
       ...(resolvedTopUnit ? { resolvedTopUnit } : {}),
       ...(resolvedTenantName ? { resolvedTenantName } : {}),

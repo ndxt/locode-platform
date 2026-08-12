@@ -303,6 +303,7 @@ function normalizeUser(value: unknown): AdminSystemUserRow | undefined {
     userOrder: pickNumber(value, 'userOrder'),
     userTag: pickString(value, 'userTag'),
     userWord: pickString(value, 'userWord'),
+    avatarImage: pickString(value, 'avatarImage'),
     raw: { ...value },
   };
 }
@@ -499,6 +500,13 @@ function buildRolePayload(
     secedeDate: values.secedeDate || '',
     changeDesc: values.changeDesc || '',
   };
+}
+
+type ImportMetaWithEnv = ImportMeta & { env?: { PROD?: boolean } };
+
+function resolveLocodeApiPrefix(): string {
+  const env = (import.meta as ImportMetaWithEnv).env;
+  return env?.PROD ? '\locode2\api' : '/apis/locode';
 }
 
 function randomPassword(): string {
@@ -1180,6 +1188,24 @@ export function AdminSystemUserView({
 
   const userColumns = useMemo<TableColumnsType<AdminSystemUserRow>>(
     () => [
+      {
+        title: '',
+        key: 'avatar',
+        width: 40,
+        className: 'admin-table__avatar-cell',
+        render: (_: unknown, row: AdminSystemUserRow) => {
+          const avatarImage = row.avatarImage?.trim();
+          if (avatarImage) {
+            const previewUrl = `${resolveLocodeApiPrefix()}/file/download/preview/${encodeURIComponent(avatarImage)}`;
+            return <img src={previewUrl} alt="" className="w-6 h-6 rounded-full" />;
+          }
+          return (
+            <div className="w-6 h-6 rounded-full bg-[#4b9efa] text-white text-[11px] font-semibold flex items-center justify-center">
+              {(row.userName || '?').trim().charAt(0).toUpperCase()}
+            </div>
+          );
+        },
+      },
       {
         title: '姓名',
         dataIndex: 'userName',
