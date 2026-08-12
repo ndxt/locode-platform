@@ -269,7 +269,7 @@
   },
   "userManager": {
     "returnData": false,
-    "describe": "用户维护操作，支持创建、更新和删除；删除可选物理或逻辑删除；创建需用户基本信息和机构关系，更新/删除需用户代码。"
+    "describe": "用户维护操作，支持创建、更新、删除、启用/禁用(changeStatus)、重置密码(resetPassword)、修改密码(changePassword)；删除可选物理或逻辑删除；创建需用户基本信息和机构关系，更新/删除/状态/密码操作需用户代码；update 会剥离 userPin，密码变更只能走 resetPassword(管理员重置,首登改密)/changePassword(自改验旧密)，明文由底层哈希。"
   },
   "unitManager": {
     "returnData": false,
@@ -313,7 +313,7 @@
   },
   "sessionData": {
     "returnData": false,
-    "describe": "会话数据操作 optType: 操作类型：login(登录) | logout(登出) | kickOthers(踢掉其他会话) | sessionData(修改会话数据), userId: 用户ID（登录名 loginName 、用户代码 userCode、 电话号码 phoneNumber、 emailId），用于login操作, sessionData: 会话数据JSON，用于sessionData操作"
+    "describe": "会话数据操作 optType: 操作类型：login(登录) | logout(登出) | kickOthers(踢掉其他会话) | sessionData(修改会话数据), userId: 用户ID（登录名 loginName 、用户代码 userCode、 电话号码 phoneNumber、 emailId），用于login操作, sessionData: 会话数据JSON，用于sessionData操作, targetUserCode: 可选，仅 kickOthers 有效；不填=踢当前操作者其他设备会话（默认），填写=管理员强制踢该用户全部会话"
   },
   "workCalendar": {
     "returnData": true,
