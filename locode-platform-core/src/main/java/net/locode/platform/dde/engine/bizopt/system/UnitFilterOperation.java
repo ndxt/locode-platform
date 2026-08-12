@@ -45,7 +45,7 @@ public class UnitFilterOperation implements BizOperation {
     private OrganizeManager organizeManager;
 
     @Autowired
-    private RoleFormulaDao foleFormulaDao;
+    private RoleFormulaDao roleFormulaDao;
 
     @Autowired
     private MessageSource messageSource;
@@ -111,8 +111,8 @@ public class UnitFilterOperation implements BizOperation {
             String unitFilter = null;
             if("roleFormula".equals(filterType)){
                 String formulaCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "formulaCode", null);
-                if(StringUtils.isBlank(formulaCode)){
-                    RoleFormula flowRole =foleFormulaDao.getFormulaByCode(topUnit, formulaCode);
+                if(StringUtils.isNotBlank(formulaCode)){
+                    RoleFormula flowRole =roleFormulaDao.getFormulaByCode(topUnit, formulaCode);
                     if(flowRole!=null){
                         unitFilter = flowRole.getRoleFormula();
                     }
