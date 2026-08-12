@@ -59,6 +59,15 @@ import {
 import { isRecord } from './utils.js';
 import { sha256Hex } from './sha256.js';
 import { sanitizeLocodeMcpOutput } from './outputSanitizer.js';
+import {
+  createMcpWriteActivityContext,
+  reportMcpActivityFailed,
+  reportMcpPartialActivitySucceeded,
+  reportMcpActivityStarted,
+  reportMcpActivitySucceeded,
+  resolveMcpPartialWriteDetails,
+  type LocodeToolExecutionResult,
+} from './activity.js';
 
 export interface LocodeSkillToolProvider {
   list(): unknown[];
@@ -78,6 +87,34 @@ export async function executeLocodeArtifactTool(
   return sanitizeLocodeMcpOutput(
     await executeLocodeArtifactToolInternal(service, name, input, skillProvider),
   );
+}
+
+export async function executeLocodeArtifactToolWithActivity(
+  service: LocodeArtifactService,
+  name: string,
+  input: unknown,
+  skillProvider?: LocodeSkillToolProvider,
+): Promise<LocodeToolExecutionResult> {
+  const activityContext = createMcpWriteActivityContext(service, name, input);
+  if (activityContext) await reportMcpActivityStarted(service, activityContext);
+  try {
+    const result = await executeLocodeArtifactTool(service, name, input, skillProvider);
+    const activity = activityContext
+      ? await reportMcpActivitySucceeded(service, activityContext, name, input, result)
+      : undefined;
+    return { result, ...(activity ? { activity } : {}) };
+  } catch (error) {
+    if (activityContext) {
+      const partial = await resolveMcpPartialWriteDetails(service, name, input, error).catch(
+        () => undefined,
+      );
+      if (partial) {
+        await reportMcpPartialActivitySucceeded(service, activityContext, name, input, partial);
+      }
+      await reportMcpActivityFailed(service, activityContext, error, name, input, partial);
+    }
+    throw error;
+  }
 }
 
 async function executeLocodeArtifactToolInternal(

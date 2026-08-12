@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import { IndexedDBFileSystemAdapter, type VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import type { CodexMcpStatus } from '@shenbi/editor-ui';
+import { readPersistedMcpActivitySequence } from '@shenbi/editor-plugin-mcp-activity';
 import type { ActiveProjectConfig } from '../../../preview/src/constants';
 import {
   getOrCreateLocodeMcpStatusScope,
@@ -30,6 +31,11 @@ import { ensureLocodeProjectBootstrap } from './project-bootstrap';
 import { LocodeSyncedVfsAdapter } from './synced-vfs';
 import type { LocodeApplicationDetail } from './store';
 import type { LocodeExternalWorkspaceChange } from './external-workspace-change';
+import {
+  createLocodeMcpActivityBatch,
+  readRealtimeMcpActivities,
+  type LocodeMcpActivityBatch,
+} from './mcp-realtime-activity';
 
 interface LocodeDialogOptions {
   closable?: boolean;
@@ -47,7 +53,12 @@ interface UseLocodePreviewHostOptions {
   custom: (options: LocodeDialogOptions) => void;
   closeCustom: () => void;
   notifyWarning: (message: string) => void;
+  mcpStatusToken?: string | undefined;
 }
+
+type ImportMetaWithMcpStatusToken = ImportMeta & {
+  env?: { VITE_LOCODE_MCP_STATUS_TOKEN?: string | undefined };
+};
 
 type LocodeAuthDialogView = 'login' | 'register' | 'forgot' | 'setPassword';
 const LOCODE_POST_LOGIN_TOP_UNIT_KEY = 'locode.postLoginTopUnit';
@@ -460,6 +471,8 @@ export interface LocodePreviewHostBindings {
     codexMcpStatusScope?: string | undefined;
     onRegenerateCodexMcpStatusScope?: (() => string | undefined) | undefined;
     externalWorkspaceChange?: LocodeExternalWorkspaceChange | undefined;
+    externalMcpActivityBatch?: LocodeMcpActivityBatch | undefined;
+    acknowledgeMcpActivityBatch?: ((batchId: string) => void) | undefined;
   };
 }
 
@@ -468,6 +481,7 @@ export function useLocodePreviewHost({
   custom,
   closeCustom,
   notifyWarning,
+  mcpStatusToken,
 }: UseLocodePreviewHostOptions): LocodePreviewHostBindings {
   const auth = useLocodeAuth(context);
   const [authDialogView, setAuthDialogView] = useState<LocodeAuthDialogView>('login');
@@ -500,6 +514,9 @@ export function useLocodePreviewHost({
   });
   const [externalWorkspaceChange, setExternalWorkspaceChange] = useState<
     LocodeExternalWorkspaceChange | undefined
+  >(undefined);
+  const [externalMcpActivityBatch, setExternalMcpActivityBatch] = useState<
+    LocodeMcpActivityBatch | undefined
   >(undefined);
   const [codexMcpStatus, setCodexMcpStatus] = useState<CodexMcpStatus>(
     createDisconnectedCodexMcpStatus,
@@ -997,6 +1014,7 @@ export function useLocodePreviewHost({
     if (auth.state.status !== 'authenticated' || !userCode) {
       setCodexMcpStatusScope(undefined);
       setExternalWorkspaceChange(undefined);
+      setExternalMcpActivityBatch(undefined);
       setCodexMcpStatus(createDisconnectedCodexMcpStatus());
       return;
     }
@@ -1022,19 +1040,25 @@ export function useLocodePreviewHost({
     return nextScope;
   }, [activeLocodeProjectId, auth.state.status, auth.state.user?.userCode]);
 
+  const acknowledgeMcpActivityBatch = useCallback((batchId: string) => {
+    setExternalMcpActivityBatch((current) => (current?.batchId === batchId ? undefined : current));
+  }, []);
+
   useEffect(() => {
     if (auth.state.status !== 'authenticated' || !activeLocodeProjectId || !codexMcpStatusScope) {
       setExternalWorkspaceChange(undefined);
+      setExternalMcpActivityBatch(undefined);
       setCodexMcpStatus(createDisconnectedCodexMcpStatus());
       return;
     }
     setExternalWorkspaceChange(undefined);
-    const url = resolveAgentWebSocketUrl('/api/agent/mcp/status/ws', {
+    setExternalMcpActivityBatch(undefined);
+    const initialUrl = resolveAgentWebSocketUrl('/api/agent/mcp/status/ws', {
       applicationId: activeLocodeProjectId,
       statusScope: codexMcpStatusScope,
     });
     const healthUrl = resolveAgentHttpUrl('/api/agent/health');
-    if (!url || !healthUrl || typeof WebSocket === 'undefined') {
+    if (!initialUrl || !healthUrl || typeof WebSocket === 'undefined') {
       return;
     }
 
@@ -1042,6 +1066,9 @@ export function useLocodePreviewHost({
     let socket: WebSocket | undefined;
     let reconnectTimer: number | undefined;
     let refreshTimer: number | undefined;
+    const statusToken =
+      mcpStatusToken?.trim() ||
+      (import.meta as ImportMetaWithMcpStatusToken).env?.VITE_LOCODE_MCP_STATUS_TOKEN?.trim();
 
     const scheduleStatusRefresh = (status: CodexMcpStatus) => {
       if (refreshTimer !== undefined) {
@@ -1113,9 +1140,22 @@ export function useLocodePreviewHost({
         return;
       }
       let opened = false;
-      socket = new WebSocket(url);
+      const afterSequence = readPersistedMcpActivitySequence(
+        activeLocodeProjectId,
+        codexMcpStatusScope,
+      );
+      const socketUrl = resolveAgentWebSocketUrl('/api/agent/mcp/status/ws', {
+        applicationId: activeLocodeProjectId,
+        statusScope: codexMcpStatusScope,
+        ...(afterSequence > 0 ? { afterSequence: String(afterSequence) } : {}),
+      });
+      if (!socketUrl) return;
+      socket = new WebSocket(socketUrl);
       socket.onopen = () => {
         opened = true;
+        if (statusToken && typeof socket?.send === 'function') {
+          socket.send(JSON.stringify({ type: 'auth', token: statusToken }));
+        }
       };
       socket.onmessage = (event) => {
         if (cancelled) {
@@ -1140,6 +1180,27 @@ export function useLocodePreviewHost({
           );
           if (workspaceChange) {
             setExternalWorkspaceChange(workspaceChange);
+          }
+          const activities = readRealtimeMcpActivities(
+            payload,
+            activeLocodeProjectId,
+            codexMcpStatusScope,
+          );
+          const activityBatch = createLocodeMcpActivityBatch(activities);
+          if (activityBatch) {
+            setExternalMcpActivityBatch((current) => {
+              if (!current) return activityBatch;
+              const byEventId = new Map(
+                [...current.activities, ...activityBatch.activities].map((activity) => [
+                  activity.eventId,
+                  activity,
+                ]),
+              );
+              return createLocodeMcpActivityBatch(
+                [...byEventId.values()].sort((left, right) => left.sequence - right.sequence),
+                activityBatch.receivedAt,
+              );
+            });
           }
         } catch {
           // Ignore malformed realtime messages; MCP status will decay by TTL.
@@ -1169,7 +1230,7 @@ export function useLocodePreviewHost({
       }
       socket?.close();
     };
-  }, [activeLocodeProjectId, auth.state.status, codexMcpStatusScope]);
+  }, [activeLocodeProjectId, auth.state.status, codexMcpStatusScope, mcpStatusToken]);
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated' || !applicationListTopUnit) {
@@ -1509,6 +1570,8 @@ export function useLocodePreviewHost({
       ...(codexMcpStatusScope ? { codexMcpStatusScope } : {}),
       onRegenerateCodexMcpStatusScope: regenerateCodexMcpStatusScope,
       ...(externalWorkspaceChange ? { externalWorkspaceChange } : {}),
+      ...(externalMcpActivityBatch ? { externalMcpActivityBatch } : {}),
+      acknowledgeMcpActivityBatch,
     },
   };
 }

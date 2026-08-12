@@ -157,6 +157,10 @@ export interface VirtualFileSystemAdapter {
     options?: CreateFileOptions,
   ): Promise<FSNodeMetadata>;
   readFile(projectId: string, fileId: string): Promise<FileContent>;
+  /** Read the authoritative remote value without mutating local working content. */
+  readRemoteFile?(projectId: string, fileId: string): Promise<FileContent>;
+  /** Replace the local cached value with the authoritative remote value without enqueueing a write. */
+  acceptRemoteFile?(projectId: string, fileId: string): Promise<FileContent>;
   writeFile(projectId: string, fileId: string, content: FileContent): Promise<void>;
   deleteFile(projectId: string, fileId: string): Promise<void>;
   deleteNodes?(projectId: string, nodeIds: string[]): Promise<DeleteNodesResult>;

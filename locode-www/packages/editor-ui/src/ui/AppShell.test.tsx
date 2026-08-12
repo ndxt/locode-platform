@@ -565,6 +565,216 @@ describe('AppShell', () => {
     await i18n.changeLanguage('zh-CN');
   });
 
+  it('内部 reveal 命令会在主页与 Dialog 范围间切换并选中 schema 节点', async () => {
+    const onCanvasSelectNode = vi.fn();
+    const onBreadcrumbSelect = vi.fn();
+    const onEnterSubview = vi.fn();
+    const onRevealCommandResult = vi.fn();
+    const revealPlugin = defineEditorPlugin({
+      id: 'plugin.test-reveal-command',
+      name: 'Test Reveal Command',
+      contributes: {
+        auxiliaryPanels: [
+          {
+            id: 'test-reveal-panel',
+            label: 'Test reveal',
+            defaultOpen: true,
+            render: (context) => (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const result = context.commands?.execute('canvas.revealTarget', {
+                      fileId: 'page-1',
+                      target: { kind: 'schema-node', id: 'edit-dialog' },
+                    });
+                    onRevealCommandResult(result);
+                  }}
+                >
+                  Reveal dialog
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void context.commands?.execute('canvas.revealTarget', {
+                      fileId: 'page-1',
+                      target: { kind: 'schema-node', id: 'body-card' },
+                    })
+                  }
+                >
+                  Reveal body
+                </button>
+              </div>
+            ),
+          },
+        ],
+      },
+    });
+    const pageTab = {
+      ...createPageTab(),
+      schema: {
+        id: 'page-1',
+        name: 'Page 1',
+        body: [{ id: 'body-card', component: 'Card', props: {}, children: [] }],
+        dialogs: [{ id: 'edit-dialog', component: 'Modal', props: {}, children: [] }],
+      },
+    };
+
+    render(
+      <AppShell
+        tabs={[pageTab]}
+        activeTabId="page-1"
+        plugins={[revealPlugin]}
+        onCanvasSelectNode={onCanvasSelectNode}
+        onBreadcrumbSelect={onBreadcrumbSelect}
+        sidebarProps={{ onEnterSubview }}
+      >
+        <div data-shenbi-node-id="body-card">Body card</div>
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reveal dialog' }));
+    expect(onRevealCommandResult).toHaveBeenCalledWith({ queued: true, fileId: 'page-1' });
+    await waitFor(() => {
+      expect(onBreadcrumbSelect).toHaveBeenCalledWith('__subview_root__');
+      expect(onEnterSubview).toHaveBeenCalledWith('dialogs.0');
+      expect(onCanvasSelectNode).toHaveBeenCalledWith('edit-dialog');
+    });
+
+    onBreadcrumbSelect.mockClear();
+    onCanvasSelectNode.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Reveal body' }));
+    await waitFor(() => {
+      expect(onBreadcrumbSelect).toHaveBeenCalledWith('__subview_root__');
+      expect(onCanvasSelectNode).toHaveBeenCalledWith('body-card');
+    });
+  });
+
+  it('renderer 返回 not-found 后会消费目标，切换标签不会再次意外聚焦', async () => {
+    const revealTarget = vi.fn((_fileId: string, _target: unknown) => 'not-found' as const);
+
+    function RevealRenderer({ context }: { context: CanvasRendererRenderContext }) {
+      const fileId = context.file.id ?? 'unknown';
+      React.useEffect(() => {
+        const runtime = {
+          revealTarget: (target: { kind: string }) => revealTarget(fileId, target),
+        };
+        context.canvasHost.interaction.onRuntimeReady?.(runtime);
+        return () => context.canvasHost.interaction.onRuntimeReady?.(null);
+      }, [context.canvasHost.interaction, fileId]);
+      return <div data-testid="reveal-runtime-file">{fileId}</div>;
+    }
+
+    const revealPlugin = defineEditorPlugin({
+      id: 'plugin.test-reveal-lifecycle',
+      name: 'Test Reveal Lifecycle',
+      contributes: {
+        canvasRenderers: [
+          {
+            id: 'test-reveal-lifecycle-renderer',
+            fileTypes: ['api'],
+            render: (context) => <RevealRenderer context={context} />,
+          },
+        ],
+        auxiliaryPanels: [
+          {
+            id: 'test-reveal-lifecycle-panel',
+            label: 'Reveal lifecycle',
+            defaultOpen: true,
+            render: (context) => (
+              <button
+                type="button"
+                onClick={() =>
+                  void context.commands?.execute('canvas.revealTarget', {
+                    fileId: 'api-2',
+                    target: { kind: 'gateway-node', id: 'missing-node' },
+                  })
+                }
+              >
+                Queue API 2 reveal
+              </button>
+            ),
+          },
+        ],
+      },
+    });
+    const tabs = [
+      createApiTab(),
+      {
+        ...createApiTab(),
+        fileId: 'api-2',
+        filePath: '/api-2.api.json',
+        fileName: 'API 2',
+      },
+    ];
+
+    function Host() {
+      const [activeTabId, setActiveTabId] = React.useState('api-1');
+      return (
+        <>
+          <button type="button" onClick={() => setActiveTabId('api-1')}>
+            Activate API 1
+          </button>
+          <button type="button" onClick={() => setActiveTabId('api-2')}>
+            Activate API 2
+          </button>
+          <AppShell tabs={tabs} activeTabId={activeTabId} plugins={[revealPlugin]} />
+        </>
+      );
+    }
+
+    render(<Host />);
+    fireEvent.click(screen.getByRole('button', { name: 'Queue API 2 reveal' }));
+    expect(revealTarget).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Activate API 2' }));
+    await waitFor(() => {
+      expect(revealTarget).toHaveBeenCalledTimes(1);
+      expect(revealTarget).toHaveBeenCalledWith('api-2', {
+        kind: 'gateway-node',
+        id: 'missing-node',
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Activate API 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Activate API 2' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('reveal-runtime-file')).toHaveTextContent('api-2');
+    });
+    expect(revealTarget).toHaveBeenCalledTimes(1);
+  });
+
+  it('远端冲突条提供比较、保留本地与接受远端操作', () => {
+    const onCompare = vi.fn();
+    const onKeepLocal = vi.fn();
+    const onAcceptRemote = vi.fn();
+
+    render(
+      <AppShell
+        tabs={[{ ...createPageTab(), isDirty: true }]}
+        activeTabId="page-1"
+        remoteConflictFileIds={new Set(['page-1'])}
+        remoteChangeConflict={{
+          message: 'MCP 已更新远端内容，本地未保存修改仍被保留',
+          onCompare,
+          onKeepLocal,
+          onAcceptRemote,
+        }}
+      >
+        <div>Page content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('本地未保存修改仍被保留');
+    fireEvent.click(screen.getByRole('button', { name: '比较' }));
+    fireEvent.click(screen.getByRole('button', { name: '保留本地' }));
+    fireEvent.click(screen.getByRole('button', { name: '接受远端' }));
+    expect(onCompare).toHaveBeenCalledTimes(1);
+    expect(onKeepLocal).toHaveBeenCalledTimes(1);
+    expect(onAcceptRemote).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('editor-tab-remote-conflict')).toBeInTheDocument();
+  });
+
   it('辅助面板宽度拖拽后会持久化并在重新挂载后恢复', async () => {
     window.localStorage.clear();
     const plugins = [
@@ -4152,10 +4362,7 @@ describe('AppShell', () => {
     unmount();
 
     render(
-      <AppShell
-        workspaceId="admin-ai-agent-visibility-test"
-        plugins={plugins}
-      >
+      <AppShell workspaceId="admin-ai-agent-visibility-test" plugins={plugins}>
         <div>Content</div>
       </AppShell>,
     );

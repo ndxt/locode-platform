@@ -59,6 +59,7 @@ export interface UseCanvasZoomReturn {
   resetCanvasZoom: () => void;
   fitCanvasToViewport: () => void;
   centerCanvasStage: () => void;
+  focusCanvasNode: (nodeSchemaId: string) => boolean;
   focusCanvasSelection: () => void;
   updateCanvasScalePreset: (nextScale: number) => void;
   syncCanvasViewportState: () => void;
@@ -271,34 +272,43 @@ export function useCanvasZoom({
     centerCanvasOnStage(canvasScale);
   }, [canvasScale, centerCanvasOnStage]);
 
+  const focusCanvasNode = React.useCallback(
+    (nodeSchemaId: string) => {
+      const element = canvasScrollRef.current;
+      if (!element || !canvasSurface || !nodeSchemaId) {
+        return false;
+      }
+
+      const selectedElement = canvasSurface.findNodeElement(nodeSchemaId);
+      if (!selectedElement) {
+        return false;
+      }
+
+      const rect = canvasSurface.getRelativeRect(selectedElement);
+      const nextScrollLeft =
+        canvasStageLeft + (rect.left + rect.width / 2) * canvasScale - element.clientWidth / 2;
+      const nextScrollTop =
+        workspaceStageTop + (rect.top + rect.height / 2) * canvasScale - element.clientHeight / 2;
+      element.scrollLeft = Math.max(0, nextScrollLeft);
+      element.scrollTop = Math.max(0, nextScrollTop);
+      syncCanvasViewportState();
+      return true;
+    },
+    [
+      canvasScale,
+      canvasScrollRef,
+      canvasStageLeft,
+      canvasSurface,
+      syncCanvasViewportState,
+      workspaceStageTop,
+    ],
+  );
+
   const focusCanvasSelection = React.useCallback(() => {
-    const element = canvasScrollRef.current;
-    if (!element || !canvasSurface || !selectedNodeSchemaId) {
-      return;
+    if (selectedNodeSchemaId) {
+      focusCanvasNode(selectedNodeSchemaId);
     }
-
-    const selectedElement = canvasSurface.findNodeElement(selectedNodeSchemaId);
-    if (!selectedElement) {
-      return;
-    }
-
-    const rect = canvasSurface.getRelativeRect(selectedElement);
-    const nextScrollLeft =
-      canvasStageLeft + (rect.left + rect.width / 2) * canvasScale - element.clientWidth / 2;
-    const nextScrollTop =
-      workspaceStageTop + (rect.top + rect.height / 2) * canvasScale - element.clientHeight / 2;
-    element.scrollLeft = Math.max(0, nextScrollLeft);
-    element.scrollTop = Math.max(0, nextScrollTop);
-    syncCanvasViewportState();
-  }, [
-    canvasScale,
-    canvasScrollRef,
-    canvasStageLeft,
-    canvasSurface,
-    selectedNodeSchemaId,
-    syncCanvasViewportState,
-    workspaceStageTop,
-  ]);
+  }, [focusCanvasNode, selectedNodeSchemaId]);
 
   const updateCanvasScalePreset = React.useCallback(
     (nextScale: number) => {
@@ -486,6 +496,7 @@ export function useCanvasZoom({
     resetCanvasZoom,
     fitCanvasToViewport,
     centerCanvasStage,
+    focusCanvasNode,
     focusCanvasSelection,
     updateCanvasScalePreset,
     syncCanvasViewportState,

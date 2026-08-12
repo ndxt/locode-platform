@@ -124,6 +124,7 @@ type ResourceHydrationResult = {
 };
 type ResourceHydrationOptions = {
   force?: boolean;
+  preserveDocument?: boolean;
 };
 type StatusLegendItem = {
   status: DisplaySchemaStatus;
@@ -557,12 +558,15 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const compareResult = useDatabaseErStore((state) =>
     hasFileId ? state.compareResultsByFileId[fileId] : undefined,
   );
+  const compareResultRef = useRef(compareResult);
+  compareResultRef.current = compareResult;
   const selectedGroupId = useDatabaseErStore((state) =>
     hasFileId
       ? (state.selectedGroupByFileId[fileId] ?? ALL_DATABASE_GROUP_ID)
       : ALL_DATABASE_GROUP_ID,
   );
   const setDocument = useDatabaseErStore((state) => state.setDocument);
+  const setSelectedGroup = useDatabaseErStore((state) => state.setSelectedGroup);
   const setActiveDatabaseId = useDatabaseErStore((state) => state.setActiveDatabaseId);
   const setCompareResult = useDatabaseErStore((state) => state.setCompareResult);
   const clearCompareResult = useDatabaseErStore((state) => state.clearCompareResult);
@@ -827,6 +831,8 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       }),
     };
   }, [filteredVisibleGraph, isTableSearchActive, searchRenderPositions]);
+  const visibleGraphRef = useRef(visibleGraph);
+  visibleGraphRef.current = visibleGraph;
   const tableSearchResultCount = filteredVisibleGraph.nodes.length;
   const tableSearchTotalCount = groupedVisibleGraph.nodes.length;
   const tableSearchLayoutKey = useMemo(
@@ -1007,123 +1013,131 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     [context.document, fileId, hasFileId, isLocodeResourceFile, setDocument],
   );
 
-  const hydrateResourceDraft = useCallback(async (
-    options?: ResourceHydrationOptions,
-  ): Promise<ResourceHydrationResult> => {
-    if (!hasFileId || !commandAccess) {
-      return { kind: 'not-resource' };
-    }
+  const hydrateResourceDraft = useCallback(
+    async (options?: ResourceHydrationOptions): Promise<ResourceHydrationResult> => {
+      if (!hasFileId || !commandAccess) {
+        return { kind: 'not-resource' };
+      }
 
-    const force = options?.force === true;
-    if (!force && currentDocument?.locodeResource?.serviceId && compareResult) {
-      locodeResourceFileIdsRef.current.add(fileId);
-      setIsLocodeResourceFile(true);
-      return {
-        kind: 'hydrated',
-        compareResult,
-        schemaBundleSource: 'module',
-      };
-    }
-
-    const hydrationKey = force ? `${fileId}:force` : fileId;
-    const inflight = resourceHydrationRef.current.get(hydrationKey);
-    if (inflight) {
-      return await inflight;
-    }
-
-    const request = (async (): Promise<ResourceHydrationResult> => {
-      try {
-        const previousRelationSignature = getRelationSignature(latestDocumentRef.current.edges);
-        const result = (await commandAccess.execute('locode.database.openResourceDraft', {
-          fileId,
-          openTab: false,
-        })) as DatabaseResourceDraftOpenResult | undefined;
-
-        if (!result) {
-          locodeResourceFileIdsRef.current.delete(fileId);
-          setIsLocodeResourceFile(false);
-          return { kind: 'not-resource' };
-        }
-
-        locodeResourceFileIdsRef.current.add(result.fileId);
+      const force = options?.force === true;
+      const preserveDocument = options?.preserveDocument ?? context.file.isDirty === true;
+      if (!force && currentDocument?.locodeResource?.serviceId && compareResult) {
+        locodeResourceFileIdsRef.current.add(fileId);
         setIsLocodeResourceFile(true);
-        const nextDocument = result.document;
-        setDocument(result.fileId, nextDocument);
-        setActiveDatabaseId(result.fileId);
-        setFocusedCompareTable(result.fileId, undefined);
-        const nextRelationSignature = getRelationSignature(nextDocument.edges);
-        if (
-          force &&
-          nextDocument.edges.length > 0 &&
-          nextRelationSignature !== previousRelationSignature
-        ) {
-          setPendingRelationAutoLayoutSignature(nextRelationSignature);
-        }
+        return {
+          kind: 'hydrated',
+          compareResult,
+          schemaBundleSource: 'module',
+        };
+      }
 
-        if (result.schemaBundle) {
-          const nextCompareResult = compareDatabaseSchemas(
-            nextDocument,
-            result.schemaBundle.metadata,
-            {
-              draftSnapshot: result.schemaBundle.draft,
-              physicalDrift: result.schemaBundle.physicalDrift,
-              scannedAt: result.schemaBundle.scannedAt,
-              debugDifferences: true,
-              debugSource: `openResourceDraft:${result.schemaBundleSource ?? 'unknown'}`,
-            },
-          );
-          setCompareResult(result.fileId, nextCompareResult);
-          return {
-            kind: 'hydrated',
-            compareResult: nextCompareResult,
-            ...(result.schemaBundleSource ? { schemaBundleSource: result.schemaBundleSource } : {}),
-          };
-        }
+      const hydrationKey = force ? `${fileId}:force` : fileId;
+      const inflight = resourceHydrationRef.current.get(hydrationKey);
+      if (inflight) {
+        return await inflight;
+      }
 
-        if (result.scanError) {
-          clearCompareResult(result.fileId);
+      const request = (async (): Promise<ResourceHydrationResult> => {
+        try {
+          const previousRelationSignature = getRelationSignature(latestDocumentRef.current.edges);
+          const result = (await commandAccess.execute('locode.database.openResourceDraft', {
+            fileId,
+            openTab: false,
+          })) as DatabaseResourceDraftOpenResult | undefined;
+
+          if (!result) {
+            locodeResourceFileIdsRef.current.delete(fileId);
+            setIsLocodeResourceFile(false);
+            return { kind: 'not-resource' };
+          }
+
+          locodeResourceFileIdsRef.current.add(result.fileId);
+          setIsLocodeResourceFile(true);
+          const nextDocument = result.document;
+          const comparisonDocument = preserveDocument ? latestDocumentRef.current : nextDocument;
+          if (!preserveDocument) {
+            setDocument(result.fileId, nextDocument);
+            setActiveDatabaseId(result.fileId);
+            setFocusedCompareTable(result.fileId, undefined);
+            const nextRelationSignature = getRelationSignature(nextDocument.edges);
+            if (
+              force &&
+              nextDocument.edges.length > 0 &&
+              nextRelationSignature !== previousRelationSignature
+            ) {
+              setPendingRelationAutoLayoutSignature(nextRelationSignature);
+            }
+          }
+
+          if (result.schemaBundle) {
+            const nextCompareResult = compareDatabaseSchemas(
+              comparisonDocument,
+              result.schemaBundle.metadata,
+              {
+                draftSnapshot: result.schemaBundle.draft,
+                physicalDrift: result.schemaBundle.physicalDrift,
+                scannedAt: result.schemaBundle.scannedAt,
+                debugDifferences: true,
+                debugSource: `openResourceDraft:${result.schemaBundleSource ?? 'unknown'}`,
+              },
+            );
+            setCompareResult(result.fileId, nextCompareResult);
+            return {
+              kind: 'hydrated',
+              compareResult: nextCompareResult,
+              ...(result.schemaBundleSource
+                ? { schemaBundleSource: result.schemaBundleSource }
+                : {}),
+            };
+          }
+
+          if (result.scanError) {
+            clearCompareResult(result.fileId);
+            feedbackAccess?.notifications?.warning?.(
+              `物理表读取失败，可稍后重试：${result.scanError}`,
+            );
+            return { kind: 'scan-failed' };
+          }
+          return { kind: 'draft-only' };
+        } catch (error) {
+          if (error instanceof Error && error.message.includes('Command not found')) {
+            return { kind: 'not-resource' };
+          }
           feedbackAccess?.notifications?.warning?.(
-            `物理表读取失败，可稍后重试：${result.scanError}`,
+            error instanceof Error && error.message
+              ? `数据库资源读取失败：${error.message}`
+              : '数据库资源读取失败',
           );
           return { kind: 'scan-failed' };
         }
-        return { kind: 'draft-only' };
-      } catch (error) {
-        if (error instanceof Error && error.message.includes('Command not found')) {
-          return { kind: 'not-resource' };
+      })();
+
+      resourceHydrationRef.current.set(hydrationKey, request);
+
+      try {
+        return await request;
+      } finally {
+        if (resourceHydrationRef.current.get(hydrationKey) === request) {
+          resourceHydrationRef.current.delete(hydrationKey);
         }
-        feedbackAccess?.notifications?.warning?.(
-          error instanceof Error && error.message
-            ? `数据库资源读取失败：${error.message}`
-            : '数据库资源读取失败',
-        );
-        return { kind: 'scan-failed' };
       }
-    })();
-
-    resourceHydrationRef.current.set(hydrationKey, request);
-
-    try {
-      return await request;
-    } finally {
-      if (resourceHydrationRef.current.get(hydrationKey) === request) {
-        resourceHydrationRef.current.delete(hydrationKey);
-      }
-    }
-  }, [
-    clearCompareResult,
-    commandAccess,
-    compareResult,
-    currentDocument?.locodeResource?.serviceId,
-    feedbackAccess,
-    fileId,
-    hasFileId,
-    setIsLocodeResourceFile,
-    setActiveDatabaseId,
-    setCompareResult,
-    setDocument,
-    setFocusedCompareTable,
-  ]);
+    },
+    [
+      clearCompareResult,
+      commandAccess,
+      compareResult,
+      context.file.isDirty,
+      currentDocument?.locodeResource?.serviceId,
+      feedbackAccess,
+      fileId,
+      hasFileId,
+      setIsLocodeResourceFile,
+      setActiveDatabaseId,
+      setCompareResult,
+      setDocument,
+      setFocusedCompareTable,
+    ],
+  );
 
   useEffect(() => {
     if (!hasFileId) {
@@ -2277,6 +2291,108 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     });
   }, [selectedVisibleNodes]);
 
+  const revealDatabaseTarget = useCallback(
+    async (
+      target:
+        | { kind: 'database-table'; tableName: string; tableId?: string }
+        | { kind: 'database-relation'; sourceTable: string; targetTable: string },
+    ): Promise<'revealed' | 'not-found'> => {
+      setTableSearchText('');
+      if (hasFileId) {
+        setSelectedGroup(fileId, ALL_DATABASE_GROUP_ID);
+      }
+      if (isLocodeResourceFile) {
+        await hydrateResourceDraft({
+          force: true,
+          preserveDocument: context.file.isDirty === true,
+        });
+      }
+
+      for (let frame = 0; frame < 16; frame += 1) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        const graph = visibleGraphRef.current;
+        if (target.kind === 'database-table') {
+          const tableKey = normalizeTableNameForCompare(target.tableName);
+          const tableNameById = target.tableId
+            ? compareResultRef.current?.tables.find(
+                (item) =>
+                  item.metadataTableId === target.tableId || item.draftTableId === target.tableId,
+              )?.tableName
+            : undefined;
+          const node =
+            (target.tableId
+              ? graph.nodes.find(
+                  (item) =>
+                    item.id === target.tableId ||
+                    (tableNameById &&
+                      normalizeTableNameForCompare(item.data.tableName) ===
+                        normalizeTableNameForCompare(tableNameById)),
+                )
+              : undefined) ??
+            graph.nodes.find(
+              (item) => normalizeTableNameForCompare(item.data.tableName) === tableKey,
+            );
+          if (!node) continue;
+
+          setSelectedRelationEdgeId(null);
+          setSelectedNodeId(node.id);
+          if (hasFileId) {
+            setFocusedCompareTable(fileId, node.data.tableName);
+          }
+          requestAnimationFrame(() => {
+            void reactFlowInstance.current?.fitView({
+              nodes: [{ id: node.id }],
+              padding: 0.35,
+              duration: 240,
+              minZoom: 0.5,
+              maxZoom: FIT_VIEW_MAX_ZOOM,
+            });
+          });
+          return 'revealed';
+        }
+
+        const sourceKey = normalizeTableNameForCompare(target.sourceTable);
+        const targetKey = normalizeTableNameForCompare(target.targetTable);
+        const sourceNode = graph.nodes.find(
+          (item) => normalizeTableNameForCompare(item.data.tableName) === sourceKey,
+        );
+        const targetNode = graph.nodes.find(
+          (item) => normalizeTableNameForCompare(item.data.tableName) === targetKey,
+        );
+        if (!sourceNode || !targetNode) continue;
+        const edge = graph.edges.find(
+          (item) =>
+            (item.source === sourceNode.id && item.target === targetNode.id) ||
+            (item.source === targetNode.id && item.target === sourceNode.id),
+        );
+        if (!edge) continue;
+
+        setSelectedNodeId(null);
+        setSelectedRelationEdgeId(edge.id);
+        requestAnimationFrame(() => {
+          void reactFlowInstance.current?.fitView({
+            nodes: [{ id: sourceNode.id }, { id: targetNode.id }],
+            padding: 0.3,
+            duration: 240,
+            minZoom: 0.35,
+            maxZoom: FIT_VIEW_MAX_ZOOM,
+          });
+        });
+        return 'revealed';
+      }
+      return 'not-found';
+    },
+    [
+      fileId,
+      hasFileId,
+      hydrateResourceDraft,
+      isLocodeResourceFile,
+      context.file.isDirty,
+      setFocusedCompareTable,
+      setSelectedGroup,
+    ],
+  );
+
   useEffect(() => {
     runtimeReadyRef.current?.({
       zoomIn: handleZoomIn,
@@ -2284,6 +2400,12 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       fitCanvas: handleFitCurrentView,
       centerCanvas: handleCenterCurrentView,
       focusSelection: handleFocusSelection,
+      revealTarget: (target) => {
+        if (target.kind !== 'database-table' && target.kind !== 'database-relation') {
+          return 'unsupported';
+        }
+        return revealDatabaseTarget(target);
+      },
       getScale: () => viewportRef.current.zoom,
       exportImage: (fileName: string) => exportElementAsPng(reactFlowWrapper.current, fileName),
     });
@@ -2294,6 +2416,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     handleCenterCurrentView,
     handleFitCurrentView,
     handleFocusSelection,
+    revealDatabaseTarget,
     handleZoomIn,
     handleZoomOut,
   ]);
@@ -2585,82 +2708,85 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     [document, replaceDocument],
   );
 
-  const applyVisibleAutoLayout = useCallback((options?: { duration?: number }) => {
-    if (visibleGraph.nodes.length === 0) {
-      return false;
-    }
-
-    const duration = options?.duration ?? 220;
-
-    const layoutResult = buildErAutoLayout(visibleGraph.nodes, {
-      edges: visibleGraph.edges,
-      measurements: toErAutoLayoutMeasurements(latestCanvasNodesRef.current),
-      viewportSize,
-      hasBottomDrawer: Boolean(selectedNodeId),
-    });
-
-    const nextCanvasNodes = latestCanvasNodesRef.current.map((node) => {
-      const position = layoutResult.positions.get(node.id);
-      return position
-        ? {
-            ...node,
-            position: { ...position },
-          }
-        : node;
-    });
-    latestCanvasNodesRef.current = nextCanvasNodes;
-    setCanvasNodes(nextCanvasNodes);
-
-    const nextDocument = {
-      ...document,
-      nodes: document.nodes.map((node: PersistedTableNode) =>
-        layoutResult.positions.has(node.id)
-          ? {
-              ...node,
-              position: { ...(layoutResult.positions.get(node.id) ?? node.position) },
-            }
-          : node,
-      ),
-    };
-    if (isLocodeResourceFile) {
-      commitCanvasNodePositions(nextCanvasNodes);
-    } else {
-      replaceDocument(nextDocument);
-    }
-
-    requestAnimationFrame(() => {
-      const nextViewport = buildErAutoLayoutViewport({
-        bounds: layoutResult.bounds,
-        viewportSize,
-        safeMargins: layoutResult.safeMargins,
-        maxZoom: FIT_VIEW_MAX_ZOOM,
-      });
-
-      if (nextViewport) {
-        void reactFlowInstance.current?.setViewport(nextViewport, { duration });
-        setViewportImmediately(nextViewport);
-        return;
+  const applyVisibleAutoLayout = useCallback(
+    (options?: { duration?: number }) => {
+      if (visibleGraph.nodes.length === 0) {
+        return false;
       }
 
-      void reactFlowInstance.current?.fitView({
-        nodes: visibleGraph.nodes.map((node) => ({ id: node.id })),
-        padding: selectedNodeId ? 0.28 : 0.2,
-        duration,
-        maxZoom: FIT_VIEW_MAX_ZOOM,
+      const duration = options?.duration ?? 220;
+
+      const layoutResult = buildErAutoLayout(visibleGraph.nodes, {
+        edges: visibleGraph.edges,
+        measurements: toErAutoLayoutMeasurements(latestCanvasNodesRef.current),
+        viewportSize,
+        hasBottomDrawer: Boolean(selectedNodeId),
       });
-    });
-    return true;
-  }, [
-    commitCanvasNodePositions,
-    document,
-    isLocodeResourceFile,
-    replaceDocument,
-    selectedNodeId,
-    setViewportImmediately,
-    visibleGraph.edges,
-    visibleGraph.nodes,
-    viewportSize,
-  ]);
+
+      const nextCanvasNodes = latestCanvasNodesRef.current.map((node) => {
+        const position = layoutResult.positions.get(node.id);
+        return position
+          ? {
+              ...node,
+              position: { ...position },
+            }
+          : node;
+      });
+      latestCanvasNodesRef.current = nextCanvasNodes;
+      setCanvasNodes(nextCanvasNodes);
+
+      const nextDocument = {
+        ...document,
+        nodes: document.nodes.map((node: PersistedTableNode) =>
+          layoutResult.positions.has(node.id)
+            ? {
+                ...node,
+                position: { ...(layoutResult.positions.get(node.id) ?? node.position) },
+              }
+            : node,
+        ),
+      };
+      if (isLocodeResourceFile) {
+        commitCanvasNodePositions(nextCanvasNodes);
+      } else {
+        replaceDocument(nextDocument);
+      }
+
+      requestAnimationFrame(() => {
+        const nextViewport = buildErAutoLayoutViewport({
+          bounds: layoutResult.bounds,
+          viewportSize,
+          safeMargins: layoutResult.safeMargins,
+          maxZoom: FIT_VIEW_MAX_ZOOM,
+        });
+
+        if (nextViewport) {
+          void reactFlowInstance.current?.setViewport(nextViewport, { duration });
+          setViewportImmediately(nextViewport);
+          return;
+        }
+
+        void reactFlowInstance.current?.fitView({
+          nodes: visibleGraph.nodes.map((node) => ({ id: node.id })),
+          padding: selectedNodeId ? 0.28 : 0.2,
+          duration,
+          maxZoom: FIT_VIEW_MAX_ZOOM,
+        });
+      });
+      return true;
+    },
+    [
+      commitCanvasNodePositions,
+      document,
+      isLocodeResourceFile,
+      replaceDocument,
+      selectedNodeId,
+      setViewportImmediately,
+      visibleGraph.edges,
+      visibleGraph.nodes,
+      viewportSize,
+    ],
+  );
 
   const handleAutoLayout = useCallback(() => {
     if (isTableSearchActive) {
@@ -2672,12 +2798,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     }
 
     applyVisibleAutoLayout({ duration: 220 });
-  }, [
-    applyVisibleAutoLayout,
-    applyTemporarySearchLayout,
-    isTableSearchActive,
-    selectedNodeId,
-  ]);
+  }, [applyVisibleAutoLayout, applyTemporarySearchLayout, isTableSearchActive, selectedNodeId]);
 
   useEffect(() => {
     if (!pendingRelationAutoLayoutSignature || isTableSearchActive) {

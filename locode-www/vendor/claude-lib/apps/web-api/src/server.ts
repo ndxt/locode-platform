@@ -19,7 +19,14 @@ import {
   type WebFetchResult,
 } from '@local/claude-code-agent-runtime/node';
 import { parseModelEntry, resolveModelOptions } from './modelOptions.js';
-import { mcpStatusHub, type McpStatusInput } from './mcpStatusHub.js';
+import {
+  consumeMcpStatusRateLimit,
+  isMcpStatusOriginAllowed,
+  mcpStatusHub,
+  resolveMcpStatusToken,
+  verifyMcpStatusToken,
+  type McpStatusInput,
+} from './mcpStatusHub.js';
 import {
   buildRuntimeAgentSystemPrompt,
   createRuntimeAgentRouter,
@@ -305,11 +312,53 @@ app.get('/api/agent/mcp/skills', listAgentSkillsResponse);
 app.post('/api/agent/mcp/skill', (context) => loadAgentSkillResponse(context, 'mcp'));
 
 app.post('/api/agent/mcp/status', async (context) => {
+  const origin = context.req.header('Origin')?.trim();
+  if (!isMcpStatusOriginAllowed(origin)) {
+    return context.json({ error: 'Origin is not allowed for MCP status reports.' }, 403);
+  }
+  const maxStatusBytes = 128 * 1024;
   let body: McpStatusInput;
   try {
-    body = await context.req.json<McpStatusInput>();
+    const rawBody = await context.req.text();
+    if (Buffer.byteLength(rawBody, 'utf8') > maxStatusBytes) {
+      return context.json({ error: 'MCP status report is too large.' }, 413);
+    }
+    const parsedBody = JSON.parse(rawBody) as unknown;
+    if (!isRecord(parsedBody)) {
+      return context.json({ error: 'MCP status report must be a JSON object.' }, 400);
+    }
+    body = parsedBody;
   } catch {
     return context.json({ error: 'Invalid JSON body.' }, 400);
+  }
+  const tokenApplicationIds = Array.from(
+    new Set(
+      [body.applicationId, ...(Array.isArray(body.applicationIds) ? body.applicationIds : [])]
+        .filter((value): value is string => typeof value === 'string')
+        .map((value) => value.trim())
+        .filter(Boolean),
+    ),
+  );
+  const tokenStatusScope =
+    typeof body.statusScope === 'string' ? body.statusScope.trim() : 'legacy';
+  const authorization = context.req.header('Authorization')?.trim();
+  const suppliedToken = /^Bearer\s+(.+)$/i.exec(authorization ?? '')?.[1]?.trim();
+  const tokenBindings = tokenApplicationIds.length ? tokenApplicationIds : [undefined];
+  if (
+    tokenBindings.some((applicationId) => resolveMcpStatusToken(applicationId, tokenStatusScope)) &&
+    !tokenBindings.every((applicationId) =>
+      verifyMcpStatusToken(applicationId, tokenStatusScope, suppliedToken),
+    )
+  ) {
+    return context.json({ error: 'Unauthorized MCP status report.' }, 401);
+  }
+  const clientAddress =
+    context.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ||
+    context.req.header('X-Real-IP')?.trim() ||
+    'local';
+  const rateKey = `http:${clientAddress}:${body.applicationId ?? body.applicationIds?.join(',') ?? ''}:${body.statusScope ?? 'legacy'}`;
+  if (!consumeMcpStatusRateLimit(rateKey)) {
+    return context.json({ error: 'Too many MCP status reports.' }, 429);
   }
   try {
     if (Array.isArray(body.applicationIds)) {

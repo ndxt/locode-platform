@@ -1,0 +1,414 @@
+/* @vitest-environment jsdom */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { McpActivityUpdateV1 } from '@shenbi/locode-mcp-activity';
+import { createMcpActivityController } from './controller';
+
+const controllers: Array<ReturnType<typeof createMcpActivityController>> = [];
+
+function createController(
+  options: Partial<Parameters<typeof createMcpActivityController>[0]> = {},
+) {
+  const memory = new Map<string, string>();
+  const controller = createMcpActivityController({
+    applicationId: 'app-1',
+    statusScope: 'scope-1',
+    storage: {
+      getItem: (key) => memory.get(key) ?? null,
+      setItem: (key, value) => void memory.set(key, value),
+      removeItem: (key) => void memory.delete(key),
+    },
+    canSmartFollow: () => true,
+    isNavigationOwner: () => true,
+    ...options,
+  });
+  controllers.push(controller);
+  return controller;
+}
+
+function activity(
+  sequence: number,
+  overrides: Partial<McpActivityUpdateV1> = {},
+): McpActivityUpdateV1 {
+  return {
+    type: 'mcp-activity',
+    schemaVersion: 1,
+    eventId: `event-${sequence}`,
+    operationId: 'operation-1',
+    phase: 'succeeded',
+    applicationId: 'app-1',
+    statusScope: 'scope-1',
+    occurredAt: '2026-08-12T10:00:00.000Z',
+    toolName: 'artifact_commit',
+    targets: [
+      {
+        targetId: 'page-a',
+        kind: 'file',
+        fileId: 'page-a',
+        surface: 'page',
+        action: 'updated',
+      },
+    ],
+    sequence,
+    detectedAt: 10_000,
+    expiresAt: 20_000,
+    ...overrides,
+  };
+}
+
+afterEach(() => {
+  while (controllers.length) controllers.pop()?.dispose();
+  vi.restoreAllMocks();
+});
+
+describe('MCP activity controller', () => {
+  it('keeps useSyncExternalStore snapshots referentially stable until state changes', () => {
+    const controller = createController({ now: () => 11_000 });
+    expect(controller.getSnapshot()).toBe(controller.getSnapshot());
+    controller.setFollowMode('off');
+    expect(controller.getSnapshot()).toBe(controller.getSnapshot());
+    expect(controller.getSnapshot().followMode).toBe('off');
+  });
+
+  it('deduplicates event ids/sequences and ignores expired events', async () => {
+    const controller = createController({ now: () => 11_000 });
+    controller.setRuntime({
+      navigateTarget: async () => ({ outcome: 'opened' }),
+    });
+    expect(await controller.ingest([activity(1), activity(1)])).toBe(1);
+    expect(await controller.ingest([activity(2, { expiresAt: 10_500 })])).toBe(0);
+    expect(controller.getSnapshot().records).toHaveLength(1);
+    expect(controller.getLastSequence()).toBe(1);
+  });
+
+  it('serializes overlapping WebSocket batches before navigating newer sequences', async () => {
+    const controller = createController({ now: () => 11_000 });
+    let releaseFirstSync!: () => void;
+    const firstSync = new Promise<void>((resolve) => {
+      releaseFirstSync = resolve;
+    });
+    const calls: string[] = [];
+    controller.setRuntime({
+      syncWorkspace: async (event) => {
+        const sequence = (event as McpActivityUpdateV1).sequence;
+        calls.push(`sync:${sequence}`);
+        if (sequence === 1) await firstSync;
+      },
+      navigateTarget: async (_target, options) => {
+        calls.push(`navigate:${(options.activity as McpActivityUpdateV1).sequence}`);
+        return { outcome: 'opened' };
+      },
+    });
+
+    const first = controller.ingest([activity(1)]);
+    await vi.waitFor(() => expect(calls).toEqual(['sync:1']));
+    const second = controller.ingest([
+      activity(1),
+      activity(2, { eventId: 'event-2', operationId: 'operation-2' }),
+    ]);
+    await Promise.resolve();
+    expect(calls).toEqual(['sync:1']);
+
+    releaseFirstSync();
+    await expect(first).resolves.toBe(1);
+    await expect(second).resolves.toBe(1);
+    expect(calls).toEqual(['sync:1', 'navigate:1', 'sync:2', 'navigate:2']);
+  });
+
+  it('opens background targets first and activates only the primary target', async () => {
+    const controller = createController({ now: () => 11_000 });
+    const calls: Array<{ id: string; activate: boolean }> = [];
+    controller.setRuntime({
+      navigateTarget: async (target, options) => {
+        calls.push({ id: target.targetId, activate: options.activate });
+        return { outcome: options.activate ? 'opened' : 'background' };
+      },
+    });
+    await controller.ingest([
+      activity(1, {
+        targets: [
+          {
+            targetId: 'page-a',
+            kind: 'file',
+            fileId: 'page-a',
+            surface: 'page',
+            action: 'updated',
+          },
+          {
+            targetId: 'api-b',
+            kind: 'file',
+            fileId: 'api-b',
+            surface: 'api',
+            action: 'updated',
+          },
+        ],
+        primaryTargetId: 'page-a',
+      }),
+    ]);
+    expect(calls).toEqual([
+      { id: 'api-b', activate: false },
+      { id: 'page-a', activate: true },
+    ]);
+  });
+
+  it('does not navigate or toast in a non-owner window', async () => {
+    const controller = createController({ now: () => 11_000, isNavigationOwner: () => false });
+    const navigateTarget = vi.fn(async () => ({ outcome: 'opened' as const }));
+    const notify = vi.fn();
+    const syncWorkspace = vi.fn(async () => undefined);
+    controller.setRuntime({ navigateTarget, notify, syncWorkspace });
+    await controller.ingest([activity(1)]);
+    expect(syncWorkspace).toHaveBeenCalledOnce();
+    expect(navigateTarget).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('does not elect a navigation owner while every window is unfocused', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    const controller = createMcpActivityController({
+      applicationId: 'app-1',
+      statusScope: 'scope-1',
+      now: () => 11_000,
+      storage: undefined,
+      windowId: 'window-a',
+      canSmartFollow: () => true,
+    });
+    controllers.push(controller);
+    const navigateTarget = vi.fn(async () => ({ outcome: 'opened' as const }));
+    const notify = vi.fn();
+    const syncWorkspace = vi.fn(async () => undefined);
+    controller.setRuntime({ navigateTarget, notify, syncWorkspace });
+
+    await controller.ingest([activity(1)]);
+    expect(syncWorkspace).toHaveBeenCalledOnce();
+    expect(navigateTarget).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+    expect(controller.getSnapshot().unreadCount).toBe(1);
+  });
+
+  it('keeps the primary target in background when smart follow is blocked', async () => {
+    const controller = createController({ now: () => 11_000, canSmartFollow: () => false });
+    const activateValues: boolean[] = [];
+    controller.setRuntime({
+      navigateTarget: async (_target, options) => {
+        activateValues.push(options.activate);
+        return { outcome: 'background' };
+      },
+    });
+    await controller.ingest([activity(1)]);
+    expect(activateValues).toEqual([false]);
+  });
+
+  it('does not smart-follow while focus is inside the page canvas iframe', async () => {
+    const frame = document.createElement('iframe');
+    document.body.appendChild(frame);
+    frame.focus();
+    expect(document.activeElement).toBe(frame);
+    const controller = createMcpActivityController({
+      applicationId: 'app-1',
+      statusScope: 'scope-1',
+      now: () => 15_000,
+      storage: {
+        getItem: () => null,
+        setItem: () => undefined,
+        removeItem: () => undefined,
+      },
+      windowId: 'window-a',
+      isNavigationOwner: () => true,
+    });
+    controllers.push(controller);
+    const activateValues: boolean[] = [];
+    controller.setRuntime({
+      navigateTarget: async (_target, options) => {
+        activateValues.push(options.activate);
+        return { outcome: 'background' };
+      },
+    });
+
+    await controller.ingest([activity(1, { expiresAt: 20_000 })]);
+    expect(activateValues).toEqual([false]);
+    frame.remove();
+  });
+
+  it('does not smart-follow during a long pointer drag', async () => {
+    let currentNow = 10_000;
+    const controller = createController({
+      now: () => currentNow,
+      canSmartFollow: () => true,
+      isNavigationOwner: () => true,
+    });
+    const activateValues: boolean[] = [];
+    controller.setRuntime({
+      navigateTarget: async (_target, options) => {
+        activateValues.push(options.activate);
+        return { outcome: 'background' };
+      },
+    });
+    window.dispatchEvent(new Event('pointerdown'));
+    currentNow += 5_000;
+
+    await controller.ingest([activity(1, { expiresAt: 20_000 })]);
+    expect(activateValues).toEqual([false]);
+    window.dispatchEvent(new Event('pointerup'));
+  });
+
+  it('does not steal focus after the user interacted since operation start', async () => {
+    let currentNow = 10_000;
+    const controller = createController({ now: () => currentNow });
+    const activateValues: boolean[] = [];
+    controller.setRuntime({
+      navigateTarget: async (_target, options) => {
+        activateValues.push(options.activate);
+        return { outcome: 'background' };
+      },
+    });
+    await controller.ingest([
+      activity(1, {
+        phase: 'started',
+        occurredAt: new Date(currentNow).toISOString(),
+      }),
+    ]);
+    currentNow = 11_000;
+    window.dispatchEvent(new Event('pointerdown'));
+    await controller.ingest([
+      activity(2, {
+        eventId: 'event-success',
+        occurredAt: new Date(currentNow).toISOString(),
+      }),
+    ]);
+    expect(activateValues).toEqual([false]);
+  });
+
+  it('stores dirty conflicts and supports Browser Agent ingestion through the same queue', async () => {
+    const controller = createController({ now: () => 11_000 });
+    controller.setRuntime({
+      navigateTarget: async () => ({ outcome: 'conflict', message: '本地未保存' }),
+      navigateBrowserWorkspaceChange: async () => ({ outcome: 'opened' }),
+    });
+    await controller.ingest([activity(1)]);
+    expect(controller.getSnapshot().records[0]).toMatchObject({
+      status: 'conflict',
+      targets: [{ outcome: 'conflict', message: '本地未保存' }],
+    });
+    await expect(
+      controller.ingestBrowserWorkspaceChange({
+        operation: 'write',
+        path: '/pages/demo.page.json',
+      }),
+    ).resolves.toBe(true);
+    expect(controller.getSnapshot().records[0]?.source).toBe('browser-agent');
+  });
+
+  it('exposes compare, keep-local, and accept-remote conflict actions', async () => {
+    const controller = createController({ now: () => 11_000 });
+    const resolveConflict = vi.fn(async (_target, resolution: 'keep-local' | 'accept-remote') => ({
+      outcome: 'opened' as const,
+      message: resolution,
+    }));
+    controller.setRuntime({
+      navigateTarget: async () => ({ outcome: 'conflict' }),
+      readConflictComparison: async () => ({
+        title: '页面冲突',
+        language: 'json',
+        local: '{"value":"local"}',
+        remote: '{"value":"remote"}',
+      }),
+      resolveConflict,
+    });
+    await controller.ingest([activity(1)]);
+    await expect(controller.compareConflict('operation-1', 'page-a')).resolves.toMatchObject({
+      title: '页面冲突',
+      language: 'json',
+    });
+    await expect(controller.resolveConflict('operation-1', 'page-a', 'keep-local')).resolves.toBe(
+      true,
+    );
+    await expect(
+      controller.resolveConflict('operation-1', 'page-a', 'accept-remote'),
+    ).resolves.toBe(true);
+    expect(resolveConflict).toHaveBeenCalledTimes(2);
+    expect(controller.getSnapshot().records[0]?.targets[0]?.outcome).toBe('opened');
+  });
+
+  it('refreshes the workspace before reopening a target from activity history', async () => {
+    const controller = createController({ now: () => 11_000 });
+    const calls: string[] = [];
+    controller.setRuntime({
+      syncWorkspace: async () => void calls.push('sync'),
+      navigateTarget: async () => {
+        calls.push('navigate');
+        return { outcome: 'opened' };
+      },
+    });
+    await controller.ingest([activity(1)]);
+    calls.length = 0;
+
+    await expect(controller.openTarget('operation-1', 'page-a')).resolves.toBe(true);
+    expect(calls).toEqual(['sync', 'navigate']);
+  });
+
+  it('records Browser Agent writes to design files as file activities', async () => {
+    const controller = createController({ now: () => 11_000 });
+    controller.setRuntime({
+      navigateTarget: async () => ({ outcome: 'opened' }),
+      navigateBrowserWorkspaceChange: async () => ({ outcome: 'opened' }),
+    });
+    await controller.ingestBrowserWorkspaceChange({
+      operation: 'write',
+      path: '/pages/demo.page.json',
+      fileId: 'page-demo',
+    });
+    expect(controller.getSnapshot().records[0]?.targets[0]?.target).toMatchObject({
+      kind: 'file',
+      fileId: 'page-demo',
+      surface: 'page',
+      action: 'updated',
+    });
+  });
+
+  it('records Browser Agent changes without opening or falling back in a non-owner window', async () => {
+    const controller = createController({ isNavigationOwner: () => false, now: () => 11_000 });
+    const navigateBrowserWorkspaceChange = vi.fn(async () => ({ outcome: 'opened' as const }));
+    controller.setRuntime({
+      navigateTarget: async () => ({ outcome: 'opened' }),
+      navigateBrowserWorkspaceChange,
+    });
+
+    await expect(
+      controller.ingestBrowserWorkspaceChange({
+        operation: 'write',
+        path: '/pages/demo.page.json',
+        fileId: 'page-demo',
+      }),
+    ).resolves.toBe(true);
+    expect(navigateBrowserWorkspaceChange).not.toHaveBeenCalled();
+    expect(controller.getSnapshot().records[0]).toMatchObject({
+      source: 'browser-agent',
+      unread: true,
+      targets: [{ outcome: 'pending' }],
+    });
+  });
+
+  it('keeps at most 100 records and drops records older than 24 hours on hydration', () => {
+    let currentNow = 100 * 24 * 60 * 60 * 1_000;
+    const memory = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => void memory.set(key, value),
+      removeItem: (key: string) => void memory.delete(key),
+    };
+    const controller = createController({ now: () => currentNow, storage });
+    for (let index = 0; index < 110; index += 1) {
+      controller.recordLocalActivity({
+        operationId: `local-${index}`,
+        toolName: 'Browser Agent',
+      });
+      currentNow += 1;
+    }
+    expect(controller.getSnapshot().records).toHaveLength(100);
+    controller.dispose();
+    controllers.splice(controllers.indexOf(controller), 1);
+    currentNow += 24 * 60 * 60 * 1_000 + 1;
+    const hydrated = createController({ now: () => currentNow, storage });
+    expect(hydrated.getSnapshot().records).toHaveLength(0);
+  });
+});

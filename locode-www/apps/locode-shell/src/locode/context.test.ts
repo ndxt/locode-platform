@@ -43,6 +43,13 @@ describe('parseLocodeShellContext', () => {
     });
   });
 
+  it('maps pageId to auto-open context and skips a blank fileId alias', () => {
+    expect(parseLocodeShellContext('?id=Pqh3662y&fileId=%20%20&pageId=page-1')).toMatchObject({
+      projectId: 'Pqh3662y',
+      fileId: 'page-1',
+    });
+  });
+
   it('prefers id when id and applicationId both exist', () => {
     expect(
       parseLocodeShellContext(

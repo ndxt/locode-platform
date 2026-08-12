@@ -36,8 +36,9 @@ function readLocodeTopUnit(params: URLSearchParams): string | undefined {
 }
 
 export function resolveLocodeShellWorkspaceId(
-  input: Pick<LocodeShellContext, 'projectId' | 'applicationId' | 'bootstrapTopUnit'> | string =
-    window.location.search,
+  input:
+    | Pick<LocodeShellContext, 'projectId' | 'applicationId' | 'bootstrapTopUnit'>
+    | string = window.location.search,
 ): string {
   if (typeof input === 'string') {
     const params = new URLSearchParams(input);
@@ -51,7 +52,8 @@ export function resolveLocodeShellWorkspaceId(
   }
 
   const hasProjectId = Boolean(
-    normalizeQueryValue(input.projectId ?? null) ?? normalizeQueryValue(input.applicationId ?? null),
+    normalizeQueryValue(input.projectId ?? null) ??
+    normalizeQueryValue(input.applicationId ?? null),
   );
   if (hasProjectId) {
     return LOCODE_IDE_WORKSPACE_ID;
@@ -111,7 +113,9 @@ export function parseLocodeShellContext(search = window.location.search): Locode
   const normalizedResourceType =
     resourceType === 'api' ? 'api' : resourceType === 'page' ? 'page' : undefined;
   const fileId =
-    params.get('fileId') || params.get('pageId') || params.get('optApiId') || undefined;
+    normalizeQueryValue(params.get('fileId')) ??
+    normalizeQueryValue(params.get('pageId')) ??
+    normalizeQueryValue(params.get('optApiId'));
 
   return {
     source: 'locode',

@@ -51,6 +51,7 @@ interface UsePreviewPluginsOptions {
   workspaceEvents?: PreviewWorkspaceEvents | undefined;
   canvas: PreviewCanvasState;
   locode?: import('../preview-types').PreviewPluginFactoryContext['locode'];
+  mcpActivityController?: import('@shenbi/editor-plugin-mcp-activity').McpActivityController;
 }
 
 /**
@@ -87,6 +88,7 @@ export function usePreviewPlugins({
   workspaceEvents,
   canvas,
   locode,
+  mcpActivityController,
 }: UsePreviewPluginsOptions) {
   // Store rapidly-changing objects in refs so plugin manifests stay stable.
   // Plugin render / execute closures use proxies over these refs to always
@@ -216,6 +218,7 @@ export function usePreviewPlugins({
       canvas: canvasProxy,
       vfs,
       locode,
+      mcpActivityController,
       services,
       commands: {
         executeAppCommand,
@@ -249,6 +252,7 @@ export function usePreviewPlugins({
     locode?.applicationId,
     locode?.topUnit,
     locode?.userCode,
+    mcpActivityController,
     vfs,
     gitlabSyncAdapter,
     adminHostAdapters,

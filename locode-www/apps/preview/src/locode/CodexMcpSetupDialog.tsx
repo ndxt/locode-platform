@@ -31,6 +31,7 @@ interface CodexMcpSetupDialogProps {
   apiPrefix?: string | undefined;
   legacyAuthToken?: string | undefined;
   mcpStatusScope?: string | undefined;
+  mcpStatusToken?: string | undefined;
   targetApplication?: LocodeMcpTargetApplicationInput | undefined;
   onRegenerateMcpStatusScope?: (() => string | undefined) | undefined;
   onCreateMcpToken?: (input: {
@@ -296,6 +297,7 @@ export function CodexMcpSetupDialog({
   apiPrefix,
   legacyAuthToken,
   mcpStatusScope,
+  mcpStatusToken,
   targetApplication,
   onRegenerateMcpStatusScope,
   onCreateMcpToken,
@@ -385,6 +387,7 @@ export function CodexMcpSetupDialog({
       authToken: rawAuthToken,
       existingCredential,
       mcpStatusScope,
+      mcpStatusToken,
       targetApplication,
     }),
     [
@@ -393,6 +396,7 @@ export function CodexMcpSetupDialog({
       existingCredential,
       legacyMode,
       mcpStatusScope,
+      mcpStatusToken,
       rawAuthToken,
       targetApplication,
     ],

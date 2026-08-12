@@ -1,7 +1,10 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
+import type {
+  CanvasRendererHostRuntime,
+  CanvasRendererRenderContext,
+} from '@shenbi/editor-plugin-api';
 import { ERCanvasRenderer } from './ErCanvas';
 import { compareDatabaseSchemas, computePhysicalDrift, createMockRemoteSnapshot } from '../compare';
 import { createDatabaseSchemaBundle } from '../adapters';
@@ -215,10 +218,7 @@ function seedLocodeResourceStore(document: DatabaseERDocument) {
       'db-search-guard-file': document,
     },
     compareResultsByFileId: {
-      'db-search-guard-file': compareDatabaseSchemas(
-        document,
-        createMockRemoteSnapshot(document),
-      ),
+      'db-search-guard-file': compareDatabaseSchemas(document, createMockRemoteSnapshot(document)),
     },
   });
 }
@@ -285,10 +285,16 @@ function createContext(
     markDirty?: ReturnType<typeof vi.fn>;
     replaceDocument?: ReturnType<typeof vi.fn>;
     saveCallbacks?: SaveRequestCallback[];
+    isDirty?: boolean;
   },
 ): CanvasRendererRenderContext {
   return {
-    file: { id: 'db-search-guard-file', name: document.name, type: 'db' },
+    file: {
+      id: 'db-search-guard-file',
+      name: document.name,
+      type: 'db',
+      ...(overrides?.isDirty !== undefined ? { isDirty: overrides.isDirty } : {}),
+    },
     content: (overrides?.content ?? document) as unknown as Record<string, unknown>,
     surface: {},
     environment: {
@@ -333,6 +339,7 @@ function renderCanvas(options?: {
   commands?: { execute: ReturnType<typeof vi.fn> };
   markDirty?: ReturnType<typeof vi.fn>;
   replaceDocument?: ReturnType<typeof vi.fn>;
+  isDirty?: boolean;
 }) {
   const document = options?.document ?? createDocument();
   const markDirty = options?.markDirty ?? vi.fn();
@@ -345,6 +352,7 @@ function renderCanvas(options?: {
     markDirty,
     replaceDocument,
     saveCallbacks,
+    ...(options?.isDirty !== undefined ? { isDirty: options.isDirty } : {}),
   });
 
   const view = render(<ERCanvasRenderer context={context} />);
@@ -597,6 +605,88 @@ describe('ER canvas search guard', () => {
     );
   });
 
+  it('refreshes remote ER diff for a dirty tab without replacing its working document', async () => {
+    const localDocument = createLocodeResourceDocument();
+    seedLocodeResourceStore(localDocument);
+    const remoteDocument: DatabaseERDocument = {
+      ...localDocument,
+      nodes: localDocument.nodes.map((node) =>
+        node.data.tableName === 'BLANK_CERT'
+          ? {
+              ...node,
+              data: {
+                ...node.data,
+                columns: [
+                  ...node.data.columns,
+                  { name: 'REMOTE_ONLY', type: 'VARCHAR2', length: 64 },
+                ],
+              },
+            }
+          : node,
+      ),
+    };
+    const remoteBundle = createPublishedBlankCertSchemaBundle(remoteDocument);
+    const commands = {
+      execute: vi.fn(async (command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return {
+            resource: { serviceId: 'resource-1', serviceName: remoteDocument.name },
+            fileId: 'db-search-guard-file',
+            document: remoteDocument,
+            schemaBundle: remoteBundle,
+            schemaBundleSource: 'module',
+          };
+        }
+        if (command === 'locode.database.listFieldTypeLabels') return {};
+        return undefined;
+      }),
+    };
+
+    const { context } = renderCanvas({
+      document: localDocument,
+      content: localDocument,
+      commands,
+      isDirty: true,
+    });
+    const runtimeReady = context.canvasHost.interaction.onRuntimeReady as unknown as {
+      mock: { calls: Array<[CanvasRendererHostRuntime | null]> };
+    };
+    let runtime: CanvasRendererHostRuntime | undefined;
+    await waitFor(() => {
+      const mountedRuntimes = runtimeReady.mock.calls
+        .map(([candidate]) => candidate)
+        .filter((candidate): candidate is CanvasRendererHostRuntime => candidate !== null);
+      expect(mountedRuntimes.length).toBeGreaterThan(1);
+      runtime = mountedRuntimes.at(-1);
+      expect(runtime?.revealTarget).toBeTypeOf('function');
+    });
+
+    let result: unknown;
+    await act(async () => {
+      result = await runtime?.revealTarget?.({
+        kind: 'database-table',
+        tableName: 'BLANK_CERT',
+        tableId: 'metadata-blank-cert',
+      });
+    });
+
+    expect(result).toBe('revealed');
+    expect(commands.execute).toHaveBeenCalledWith('locode.database.openResourceDraft', {
+      fileId: 'db-search-guard-file',
+      openTab: false,
+    });
+    const state = useDatabaseErStore.getState();
+    const workingTable = state.documentsByFileId['db-search-guard-file']?.nodes.find(
+      (node) => node.data.tableName === 'BLANK_CERT',
+    );
+    expect(workingTable?.data.columns.some((column) => column.name === 'REMOTE_ONLY')).toBe(false);
+    const remoteTable = state.compareResultsByFileId[
+      'db-search-guard-file'
+    ]?.metadataSnapshot.tables.find((table) => table.tableName === 'BLANK_CERT');
+    expect(remoteTable?.columns.some((column) => column.name === 'REMOTE_ONLY')).toBe(true);
+    expect(state.focusedCompareTableByFileId['db-search-guard-file']).toBe('BLANK_CERT');
+  });
+
   it('forces Locode resource hydration when external tab content changes after AI publish', async () => {
     const document = createLocodeResourceDocument();
     seedLocodeResourceStore(document);
@@ -665,9 +755,9 @@ describe('ER canvas search guard', () => {
     await waitFor(() => {
       const table = useDatabaseErStore
         .getState()
-        .compareResultsByFileId['db-search-guard-file']?.tables.find(
-          (item) => item.tableName === 'BLANK_CERT',
-        );
+        .compareResultsByFileId[
+          'db-search-guard-file'
+        ]?.tables.find((item) => item.tableName === 'BLANK_CERT');
       expect(table?.status).toBe('synced');
       expect(table?.displayStatus).toBe('synced');
     });

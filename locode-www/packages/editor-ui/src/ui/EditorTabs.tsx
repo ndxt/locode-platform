@@ -12,6 +12,7 @@ import {
   Plug,
   Activity,
   Loader2,
+  TriangleAlert,
   Smartphone,
 } from 'lucide-react';
 import { isFileTabState, type FileType, type TabState } from '@shenbi/editor-core';
@@ -70,6 +71,7 @@ export interface EditorTabsProps {
   onMoveTab?: ((fromIndex: number, toIndex: number) => void) | undefined;
   onPinTab?: ((fileId: string) => void) | undefined;
   problemCountByFileId?: Record<string, number> | undefined;
+  remoteConflictFileIds?: ReadonlySet<string> | undefined;
   workbenchIconByViewId?: Record<string, React.ComponentType<ActivityBarItemIconProps>> | undefined;
 }
 
@@ -90,6 +92,7 @@ function TabItem({
   isPreview = false,
   isSaving = false,
   problemCount = 0,
+  hasRemoteConflict = false,
   dragging = false,
   dropSide,
   onClose,
@@ -111,6 +114,7 @@ function TabItem({
   isPreview?: boolean;
   isSaving?: boolean;
   problemCount?: number;
+  hasRemoteConflict?: boolean;
   dragging?: boolean;
   dropSide?: 'left' | 'right' | null;
   onClose?: () => void;
@@ -125,13 +129,15 @@ function TabItem({
   onDragEnd?: (e: React.DragEvent) => void;
   t: (key: string) => string;
 }) {
-  const tooltipLabel = isSaving
-    ? `${label} - ${t('editorTabs.saving')}`
-    : isDirty
-      ? `${label} - ${t('editorTabs.unsaved')}`
-      : isPreview
-        ? `${label} - ${t('editorTabs.previewTooltip')}`
-        : label;
+  const tooltipLabel = hasRemoteConflict
+    ? `${label} - MCP 远端变更与本地未保存内容冲突`
+    : isSaving
+      ? `${label} - ${t('editorTabs.saving')}`
+      : isDirty
+        ? `${label} - ${t('editorTabs.unsaved')}`
+        : isPreview
+          ? `${label} - ${t('editorTabs.previewTooltip')}`
+          : label;
 
   return (
     <FloatingTooltip label={tooltipLabel}>
@@ -168,6 +174,15 @@ function TabItem({
             <span className="inline-flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-red-500/20 px-1 text-[10px] text-red-500 border border-red-500/40 shrink-0">
               {problemCount > 99 ? '99+' : problemCount}
             </span>
+          ) : null}
+          {hasRemoteConflict ? (
+            <TriangleAlert
+              size={13}
+              className="shrink-0 text-amber-500"
+              role="img"
+              aria-label="MCP 远端变更与本地未保存内容冲突"
+              data-testid="editor-tab-remote-conflict"
+            />
           ) : null}
           {onClose ? (
             <div className="w-[18px] h-[18px] flex items-center justify-center shrink-0">
@@ -224,6 +239,7 @@ export function EditorTabs({
   onMoveTab,
   onPinTab,
   problemCountByFileId,
+  remoteConflictFileIds,
   workbenchIconByViewId,
 }: EditorTabsProps) {
   const { t } = useTranslation('editorUi');
@@ -357,6 +373,7 @@ export function EditorTabs({
                 isPreview={tab.isPreview === true}
                 isSaving={savingFileIds?.has(tab.fileId) ?? false}
                 problemCount={problemCountByFileId?.[tab.fileId] ?? 0}
+                hasRemoteConflict={remoteConflictFileIds?.has(tab.fileId) ?? false}
                 dragging={dragIndex === index}
                 dropSide={ds}
                 onClick={() => onActivateTab?.(tab.fileId)}

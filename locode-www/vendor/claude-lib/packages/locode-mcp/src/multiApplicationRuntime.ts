@@ -15,7 +15,12 @@ import {
   resolveLegacyLocodeToolName,
   resolveLocodeToolWireName,
 } from './toolDefinitions.js';
-import { executeLocodeArtifactTool, type LocodeSkillToolProvider } from './toolHandlers.js';
+import {
+  executeLocodeArtifactTool,
+  executeLocodeArtifactToolWithActivity,
+  type LocodeSkillToolProvider,
+} from './toolHandlers.js';
+import type { LocodeToolExecutionResult } from './activity.js';
 import { FileStageRepository } from './fileStageRepository.js';
 import { MemoryStageRepository, type StageRepository } from './stageRepository.js';
 import {
@@ -68,6 +73,7 @@ export interface LocodeMultiApplicationRuntimeOptions extends LocodeBackendClien
   mcpClientName?: string;
   mcpStatusUrl?: string;
   mcpStatusScope?: string;
+  mcpStatusToken?: string;
   stageRepository?: StageRepository;
 }
 
@@ -85,6 +91,7 @@ export class LocodeMultiApplicationRuntime {
   private readonly mcpClientName: string;
   private readonly mcpStatusUrl?: string;
   private readonly mcpStatusScope?: string;
+  private readonly mcpStatusToken?: string;
   private readonly serviceOptions: LocodeBackendClientOptions;
   private readonly services = new Map<string, LocodeArtifactService>();
   private readonly stageRepository: StageRepository;
@@ -100,6 +107,7 @@ export class LocodeMultiApplicationRuntime {
     this.mcpClientName = normalizeString(options.mcpClientName) ?? 'MCP client';
     this.mcpStatusUrl = normalizeString(options.mcpStatusUrl);
     this.mcpStatusScope = normalizeString(options.mcpStatusScope);
+    this.mcpStatusToken = normalizeString(options.mcpStatusToken);
     this.stageRepository = options.stageRepository ?? new MemoryStageRepository();
     void this.stageRepository.cleanup();
     const auth = resolveLocodeAuthCredential(options);
@@ -174,13 +182,19 @@ export class LocodeMultiApplicationRuntime {
     input: unknown,
     skillProvider: LocodeSkillToolProvider = LOCODE_FILE_SYSTEM_SKILL_PROVIDER,
   ): Promise<unknown> {
+    return (await this.executeToolWithActivity(name, input, skillProvider)).result;
+  }
+
+  async executeToolWithActivity(
+    name: string,
+    input: unknown,
+    skillProvider: LocodeSkillToolProvider = LOCODE_FILE_SYSTEM_SKILL_PROVIDER,
+  ): Promise<LocodeToolExecutionResult> {
     const wireName = resolveLocodeToolWireName(name);
     name = resolveLegacyLocodeToolName(name);
     if (name === LOCODE_APPLICATION_LIST_TOOL_NAME) {
-      const refresh = isRecord(input) && input.refresh === true;
-      return await this.listApplications(refresh);
+      return { result: await this.listApplications(isRecord(input) && input.refresh === true) };
     }
-
     if (
       (name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME ||
         name === LOCODE_SKILL_LIST_TOOL_NAME ||
@@ -188,9 +202,10 @@ export class LocodeMultiApplicationRuntime {
         name === LOCODE_ID_GENERATE_TOOL_NAME) &&
       !readApplicationId(input)
     ) {
-      return await executeLocodeArtifactTool(this.validationService, name, input, skillProvider);
+      return {
+        result: await executeLocodeArtifactTool(this.validationService, name, input, skillProvider),
+      };
     }
-
     const stageId = readStageId(input);
     const stageRecord = stageId ? await this.stageRepository.get(stageId) : undefined;
     const stageOwner = stageRecord?.applicationId;
@@ -206,9 +221,13 @@ export class LocodeMultiApplicationRuntime {
     );
     const service = this.getService(applicationId);
     await service.recordMcpHeartbeat({ source: 'stdio', lastToolName: wireName });
-
-    const result = await executeLocodeArtifactTool(service, name, input, skillProvider);
-    return annotateApplicationResult(result, applicationId);
+    const execution = await executeLocodeArtifactToolWithActivity(
+      service,
+      name,
+      input,
+      skillProvider,
+    );
+    return { ...execution, result: annotateApplicationResult(execution.result, applicationId) };
   }
 
   async recordConnectionHeartbeat(): Promise<void> {
@@ -284,6 +303,7 @@ export class LocodeMultiApplicationRuntime {
       mcpClientName: this.mcpClientName,
       ...(this.mcpStatusUrl ? { mcpStatusUrl: this.mcpStatusUrl } : {}),
       ...(this.mcpStatusScope ? { mcpStatusScope: this.mcpStatusScope } : {}),
+      ...(this.mcpStatusToken ? { mcpStatusToken: this.mcpStatusToken } : {}),
       stageRepository: this.stageRepository,
     };
     const service = new LocodeArtifactService(serviceOptions);
@@ -377,7 +397,11 @@ export class LocodeMultiApplicationRuntime {
     try {
       await this.fetchImpl(this.mcpStatusUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...(this.mcpStatusToken ? { Authorization: `Bearer ${this.mcpStatusToken}` } : {}),
+        },
         body: JSON.stringify({
           applicationIds: normalizedIds,
           statusScope: this.mcpStatusScope,
@@ -418,6 +442,9 @@ export function createLocodeMultiApplicationRuntimeFromEnv(
       : {}),
     ...(normalizeString(env.LOCODE_MCP_STATUS_SCOPE)
       ? { mcpStatusScope: normalizeString(env.LOCODE_MCP_STATUS_SCOPE) }
+      : {}),
+    ...(normalizeString(env.LOCODE_MCP_STATUS_TOKEN)
+      ? { mcpStatusToken: normalizeString(env.LOCODE_MCP_STATUS_TOKEN) }
       : {}),
     stageRepository: new FileStageRepository(normalizeString(env.LOCODE_MCP_STATE_DIR)),
     debug: {

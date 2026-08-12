@@ -23,11 +23,13 @@ import {
   canSchemaNodeAcceptCanvasChildren,
   resolveForcedOpenDialogId,
   resolveCanvasDropPosition,
+  hasReachedWorkspaceRevision,
   resolveLocodeMcpActiveTarget,
   selectTitleBarTenantApplications,
   shouldNotifyRendererSave,
   type PreviewShellAppProps,
 } from './App';
+
 import { cloneSchema, createInitialScenarioState } from './editor/previewSchemaUtils';
 import type { RuntimeProjectListItem } from './project-catalog';
 
@@ -68,6 +70,22 @@ const { messageMock, notificationMock } = vi.hoisted(() => ({
 
 const TEST_PROJECT_ID = 'preview-test-project';
 const TEST_PAGE_ID = 'user-management.page.json';
+
+describe('hasReachedWorkspaceRevision', () => {
+  it('accepts equal, newer numeric, and newer timestamp revisions', () => {
+    expect(hasReachedWorkspaceRevision('42', '42')).toBe(true);
+    expect(hasReachedWorkspaceRevision('43', '42')).toBe(true);
+    expect(
+      hasReachedWorkspaceRevision('2026-08-13T10:00:01.000Z', '2026-08-13T10:00:00.000Z'),
+    ).toBe(true);
+  });
+
+  it('rejects missing, older, and incomparable revisions', () => {
+    expect(hasReachedWorkspaceRevision(undefined, '42')).toBe(false);
+    expect(hasReachedWorkspaceRevision('41', '42')).toBe(false);
+    expect(hasReachedWorkspaceRevision('opaque-new', 'opaque-old')).toBe(false);
+  });
+});
 
 function createRuntimeProject(
   overrides: Partial<RuntimeProjectListItem> & Pick<RuntimeProjectListItem, 'vfsProjectId'>,

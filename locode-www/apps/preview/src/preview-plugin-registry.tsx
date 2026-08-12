@@ -1,4 +1,8 @@
-import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
+import {
+  defineEditorPlugin,
+  type CanvasRendererRevealTarget,
+  type PluginContext,
+} from '@shenbi/editor-plugin-api';
 import type { FileType, FSNodeMetadata } from '@shenbi/editor-core';
 import {
   createFilesHostCommandsPlugin,
@@ -21,6 +25,7 @@ import { createAiUsagePlugin, type AiUsageLogRecord } from '@shenbi/editor-plugi
 import { createTestCenterPlugin } from '@shenbi/editor-plugin-test-center';
 import { createImPlugin } from '@shenbi/editor-plugin-im';
 import { createIssuesPlugin } from '@shenbi/editor-plugin-issues';
+import { createMcpActivityPlugin } from '@shenbi/editor-plugin-mcp-activity';
 import { createLocodeAgentPlugin } from '@shenbi/editor-plugin-agent';
 import {
   ClaudeWebDatabase,
@@ -66,20 +71,90 @@ function normalizeWorkspaceLookupPath(path: string): string {
 async function resolveResourceNode(
   context: PreviewPluginFactoryContext,
   payload: unknown,
+  pluginContext?: PluginContext,
 ): Promise<FSNodeMetadata | undefined> {
   if (!isRecord(payload)) return undefined;
   const projectId = getActiveVfsProjectId(context);
   if (!projectId) return undefined;
-  if (typeof payload.fileId === 'string' && payload.fileId.trim()) {
-    return await context.vfs.getNode(projectId, payload.fileId.trim());
+  const activityTarget = isRecord(payload.target) ? payload.target : undefined;
+  const fileId =
+    typeof payload.fileId === 'string' && payload.fileId.trim()
+      ? payload.fileId.trim()
+      : (activityTarget?.kind === 'file' || activityTarget?.kind === 'workspace-node') &&
+          typeof activityTarget.fileId === 'string' &&
+          activityTarget.fileId.trim()
+        ? activityTarget.fileId.trim()
+        : undefined;
+  if (fileId) {
+    return await context.vfs.getNode(projectId, fileId);
   }
-  if (typeof payload.path === 'string' && payload.path.trim()) {
-    const lookupPath = normalizeWorkspaceLookupPath(payload.path.trim());
+  const path =
+    typeof payload.path === 'string' && payload.path.trim()
+      ? payload.path.trim()
+      : activityTarget?.kind === 'workspace-node' &&
+          typeof activityTarget.path === 'string' &&
+          activityTarget.path.trim()
+        ? activityTarget.path.trim()
+        : undefined;
+  if (path) {
+    const lookupPath = normalizeWorkspaceLookupPath(path);
     return (await context.vfs.listTree(projectId)).find(
       (node) => normalizeWorkspaceLookupPath(node.path) === lookupPath,
     );
   }
+
+  const resourceId =
+    typeof payload.resourceId === 'string' && payload.resourceId.trim()
+      ? payload.resourceId.trim()
+      : activityTarget?.kind === 'database' &&
+          typeof activityTarget.resourceId === 'string' &&
+          activityTarget.resourceId.trim()
+        ? activityTarget.resourceId.trim()
+        : undefined;
+  if (resourceId && pluginContext?.commands?.execute) {
+    const resourceList = (await pluginContext.commands.execute('locode.database.listResources')) as
+      | { resources?: Array<Record<string, unknown>> }
+      | undefined;
+    const resource = resourceList?.resources?.find(
+      (item) => typeof item.serviceId === 'string' && item.serviceId.trim() === resourceId,
+    );
+    if (resource) {
+      const draft = (await pluginContext.commands.execute('locode.database.openResourceDraft', {
+        resource,
+        openTab: false,
+        refreshSchemaBundle: true,
+        includeSchemaBundle: true,
+      })) as { fileId?: string } | undefined;
+      if (draft?.fileId) {
+        return await context.vfs.getNode(projectId, draft.fileId);
+      }
+    }
+  }
   return undefined;
+}
+
+function isCanvasRendererRevealTarget(value: unknown): value is CanvasRendererRevealTarget {
+  if (!isRecord(value)) return false;
+  if (value.kind === 'schema-node' || value.kind === 'gateway-node') {
+    return typeof value.id === 'string' && Boolean(value.id.trim());
+  }
+  if (value.kind === 'database-table') {
+    return typeof value.tableName === 'string' && Boolean(value.tableName.trim());
+  }
+  return (
+    value.kind === 'database-relation' &&
+    typeof value.sourceTable === 'string' &&
+    Boolean(value.sourceTable.trim()) &&
+    typeof value.targetTable === 'string' &&
+    Boolean(value.targetTable.trim())
+  );
+}
+
+function resolveRevealTarget(payload: unknown): CanvasRendererRevealTarget | undefined {
+  if (!isRecord(payload)) return undefined;
+  if (isCanvasRendererRevealTarget(payload.focusTarget)) return payload.focusTarget;
+  const activityTarget = isRecord(payload.target) ? payload.target : undefined;
+  return isCanvasRendererRevealTarget(activityTarget?.focus) ? activityTarget.focus : undefined;
 }
 
 function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
@@ -103,7 +178,7 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
           category: 'Workspace',
           description: 'Open a Locode resource with engine-specific routing.',
           execute: async (pluginContext, payload) => {
-            const node = await resolveResourceNode(context, payload);
+            const node = await resolveResourceNode(context, payload, pluginContext);
             if (!node) {
               return { opened: false, reason: 'not-found' };
             }
@@ -142,7 +217,22 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
             if (fileType && FILE_TAB_TYPES.has(fileType)) {
               const preview =
                 isRecord(payload) && typeof payload.preview === 'boolean' ? payload.preview : true;
-              await pluginContext.commands?.execute?.('tab.open', { fileId: node.id, preview });
+              const activate =
+                isRecord(payload) && typeof payload.activate === 'boolean'
+                  ? payload.activate
+                  : undefined;
+              await pluginContext.commands?.execute?.('tab.open', {
+                fileId: node.id,
+                preview,
+                ...(activate !== undefined ? { activate } : {}),
+              });
+              const focusTarget = resolveRevealTarget(payload);
+              if (focusTarget) {
+                await pluginContext.commands?.execute?.('canvas.revealTarget', {
+                  fileId: node.id,
+                  target: focusTarget,
+                });
+              }
               if (fileType === 'flow' && shouldReveal) {
                 await pluginContext.commands?.execute?.('workbench.openPrimaryPanel', {
                   panelId: 'workflow',
@@ -529,6 +619,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 57.6,
     when: (context) => context.featureFlags.shellMode && Boolean(context.locode?.applicationId),
     create: () => createIssuesPlugin(),
+  },
+  {
+    id: 'shenbi.plugin.mcp-activity',
+    order: 57.7,
+    when: (context) => context.featureFlags.shellMode && Boolean(context.mcpActivityController),
+    create: (context) => createMcpActivityPlugin({ controller: context.mcpActivityController! }),
   },
   {
     id: 'local.claude-code-agent.locode',

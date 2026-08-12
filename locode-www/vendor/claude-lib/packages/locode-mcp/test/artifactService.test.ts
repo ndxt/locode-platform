@@ -785,6 +785,17 @@ test('Locode database structure tools require confirmation before mutating table
   );
   assert.deepEqual(syncRequest?.body, { databaseId: 'db1', tableNames: ['users'] });
 
+  await executeLocodeArtifactTool(service, LOCODE_DB_SYNC_METADATA_TOOL_NAME, {
+    tableNames: [],
+    confirmWrite: true,
+  });
+  const fullSyncRequest = requests
+    .filter(
+      (request) => request.method === 'POST' && request.pathname.endsWith('/res/meta/syncTables'),
+    )
+    .at(-1);
+  assert.deepEqual(fullSyncRequest?.body, { databaseId: 'db1', tableNames: [] });
+
   await executeLocodeArtifactTool(service, LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME, {
     relationName: 'fk_owner_apply',
     parentTableName: 'cert_owner',
@@ -1504,7 +1515,7 @@ test('Locode file tree tools list and commit staged rename operations', async ()
     () => service.commitFileOperationStage(stage.stageId!),
     /manifest unavailable/,
   );
-  await service.commitFileOperationStage(stage.stageId!);
+  const committed = await service.commitFileOperationStage(stage.stageId!);
 
   const pageWrites = requests.filter(
     (request) => request.method === 'PUT' && request.pathname.endsWith('/page/info/draft'),
@@ -1520,6 +1531,10 @@ test('Locode file tree tools list and commit staged rename operations', async ()
   );
   assert.equal(manifestPutAttempts, 2);
   const locodeIde = tableDesign.locodeIde as { fileTree?: { nodes?: Array<{ name?: string }> } };
+  assert.equal(
+    committed.revision,
+    (locodeIde.fileTree as { updatedAt?: string } | undefined)?.updatedAt,
+  );
   assert.equal(locodeIde.fileTree?.nodes?.find((node) => node.name === '新首页')?.name, '新首页');
 });
 
@@ -1690,6 +1705,81 @@ test('Locode V2 staged copy retry does not duplicate an already committed copy',
   );
 });
 
+test('Locode V2 artifact commit reports the backend workspace revision', async () => {
+  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  const statusPosts: unknown[] = [];
+  const manifest = {
+    version: 1,
+    applicationId: 'app1',
+    updatedAt: '2026-06-17T10:00:00.000Z',
+    nodes: [],
+    tombstones: [],
+  };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    if (parsed.origin === 'https://status.example') {
+      statusPosts.push(body);
+      return jsonResponse({ ok: true });
+    }
+    requests.push({ method, pathname: parsed.pathname, body });
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({ code: 0, data: { applicationId: 'app1', topUnit: 'UNIT1' } });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [
+          { moduleId: 'app1_files', applicationId: 'app1' },
+          { moduleId: 'app1_flow', applicationId: 'app1' },
+        ],
+      });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/app/workspace/app1/snapshot')) {
+      return jsonResponse({ code: 0, data: { mode: 'v2', revision: '7', fileTree: manifest } });
+    }
+    if (method === 'POST' && parsed.pathname.endsWith('/app/workspace/app1/commit')) {
+      return jsonResponse({ code: 0, data: { status: 'committed', revision: '8' } });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft')) {
+      return jsonResponse({ code: 0, data: body });
+    }
+    if (parsed.pathname.endsWith('/page/info/publish/page-v2')) {
+      return jsonResponse({ code: 0, data: { published: true } });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    mcpStatusUrl: 'https://status.example/api/agent/mcp/status',
+    mcpStatusScope: 'scope-v2',
+    fetchImpl,
+  });
+  const stage = await service.stageArtifacts([
+    {
+      fileType: 'page',
+      fileId: 'page-v2',
+      content: { ...pageDoc, id: 'page-v2' },
+    },
+  ]);
+  const committed = await service.commitStage(stage.stageId!);
+  assert.equal(committed.revision, '8');
+  const workspaceChange = (
+    statusPosts[0] as {
+      workspaceChange?: { fileTreeRevision?: string; fileTreeUpdatedAt?: string };
+    }
+  ).workspaceChange;
+  assert.equal(workspaceChange?.fileTreeRevision, '8');
+  assert.notEqual(workspaceChange?.fileTreeRevision, workspaceChange?.fileTreeUpdatedAt);
+  assert.equal(
+    requests.filter((request) => request.pathname.endsWith('/app/workspace/app1/commit')).length,
+    1,
+  );
+});
+
 test('Locode file operations create directories sequentially and preserve canonical file names', async () => {
   const harness = createV2FileOperationHarness([
     testFileNode('page1', '同名', 'page'),
@@ -1754,6 +1844,7 @@ test('Locode file operations remove only empty directories', async () => {
   const stage = await harness.service.stageFileOperations([{ action: 'rmdir', nodeId: 'empty' }]);
   assert.equal(stage.ok, true, JSON.stringify(stage.issues));
   assert.equal(stage.preview[0]?.action, 'rmdir');
+  assert.equal(stage.preview[0]?.targetParentPath, '/');
 
   const committed = await harness.service.commitFileOperationStage(stage.stageId!);
   assert.equal(committed.revision, '2');

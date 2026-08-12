@@ -47,3 +47,13 @@ test('package and Claude plugin versions stay aligned', () => {
   assert.equal(pluginJson.version, packageJson.version);
   assert.equal(packageJson.dependencies?.['@locode2/skills']?.replace(/^workspace:/, ''), '1.0.2');
 });
+
+test('packaged MCP configuration forwards the isolated status token', () => {
+  const config = JSON.parse(readFileSync(join(process.cwd(), '.mcp.json'), 'utf8')) as {
+    mcpServers?: { locode?: { env?: Record<string, string> } };
+  };
+  assert.equal(
+    config.mcpServers?.locode?.env?.LOCODE_MCP_STATUS_TOKEN,
+    '${LOCODE_MCP_STATUS_TOKEN}',
+  );
+});

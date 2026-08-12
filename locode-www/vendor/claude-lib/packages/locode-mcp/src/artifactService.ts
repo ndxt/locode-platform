@@ -4,6 +4,7 @@ import {
   type PageSchema,
   type SchemaNode,
 } from '@shenbi/schema';
+import type { McpActivityEventV1 } from '@shenbi/locode-mcp-activity';
 import { inspectInstallation, listSkills, loadManifest } from '@locode2/skills';
 import {
   LocodeBackendClient,
@@ -158,6 +159,7 @@ import {
 } from './utils.js';
 import { isTruthyEnv } from './debugLog.js';
 import { resolveLocodeToolWireName } from './toolDefinitions.js';
+import { LocodePartialWriteError, type LocodePartialWriteDetails } from './partialWrite.js';
 
 interface StagedArtifact {
   input: LocodeArtifactInput;
@@ -233,6 +235,23 @@ interface SharedFileTreeWriteResult {
   idempotentReplay?: boolean;
 }
 
+interface SharedFileTreeCheckpoint {
+  updatedAt: string;
+  revision: string;
+}
+
+interface McpActivityOutboxItem {
+  activity: McpActivityEventV1;
+  attempt: number;
+  nextAttemptAt: number;
+}
+
+const MCP_STATUS_REQUEST_TIMEOUT_MS = 1_500;
+const MCP_ACTIVITY_OUTBOX_MAX_ITEMS = 100;
+const MCP_ACTIVITY_REPORTED_ID_MAX_ITEMS = 200;
+const MCP_ACTIVITY_RETRY_BASE_MS = 250;
+const MCP_ACTIVITY_RETRY_MAX_MS = 30_000;
+
 export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions {
   applicationId: string;
   client?: LocodeBackendClient;
@@ -240,6 +259,7 @@ export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions
   mcpClientName?: string;
   mcpStatusUrl?: string;
   mcpStatusScope?: string;
+  mcpStatusToken?: string;
   stageRepository?: StageRepository;
 }
 
@@ -249,6 +269,7 @@ export class LocodeArtifactService {
   private readonly mcpClientName: string;
   private readonly mcpStatusUrl?: string;
   private readonly mcpStatusScope?: string;
+  private readonly mcpStatusToken?: string;
   private readonly fetchImpl: typeof fetch;
   private readonly stageRepository: StageRepository;
   private readonly stageAuthContextHash: string;
@@ -256,6 +277,9 @@ export class LocodeArtifactService {
   private readonly databaseService: LocodeDatabaseService;
   private readonly flowRuntimeService: LocodeFlowRuntimeService;
   private readonly gatewayRuntimeService: LocodeGatewayRuntimeService;
+  private readonly mcpActivityOutbox = new Map<string, McpActivityOutboxItem>();
+  private readonly mcpActivityReportedIds = new Set<string>();
+  private mcpActivityOutboxTimer?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly options: LocodeArtifactServiceOptions) {
     this.client = options.client ?? new LocodeBackendClient(options);
@@ -263,6 +287,7 @@ export class LocodeArtifactService {
     this.mcpClientName = normalizeString(options.mcpClientName) ?? 'MCP client';
     this.mcpStatusUrl = normalizeString(options.mcpStatusUrl);
     this.mcpStatusScope = normalizeString(options.mcpStatusScope);
+    this.mcpStatusToken = normalizeString(options.mcpStatusToken);
     this.fetchImpl = resolveLocodeFetch(options.fetchImpl);
     this.stageRepository = options.stageRepository ?? new MemoryStageRepository();
     const auth = resolveLocodeAuthCredential(options);
@@ -293,6 +318,36 @@ export class LocodeArtifactService {
 
   async cleanupStages(): Promise<void> {
     await this.stageRepository.cleanup();
+  }
+
+  async readMcpArtifactStagePartialResult(
+    stageId: string,
+  ): Promise<LocodePartialWriteDetails | undefined> {
+    const stage = await this.stageRepository.get<StagedArtifact[], LocodeCommitResult>(stageId);
+    if (
+      !stage ||
+      stage.kind !== 'artifact' ||
+      stage.applicationId !== this.applicationId ||
+      stage.authContextHash !== this.stageAuthContextHash
+    ) {
+      return undefined;
+    }
+    const committed = stage.steps.flatMap((step) =>
+      step.state === 'completed' && isRecord(step.result)
+        ? [step.result as unknown as LocodeCommitResult['committed'][number]]
+        : [],
+    );
+    if (committed.length === 0) return undefined;
+    const failedIndex = stage.steps.findIndex((step) => step.state !== 'completed');
+    const failureTarget =
+      failedIndex >= 0
+        ? (stage.payload[failedIndex]?.name ?? stage.payload[failedIndex]?.fileId)
+        : '工作区文件树同步';
+    return {
+      result: { stageId, committed },
+      completedCount: committed.length,
+      ...(failureTarget ? { failureTarget } : {}),
+    };
   }
 
   async getContext(): Promise<{
@@ -343,7 +398,9 @@ export class LocodeArtifactService {
         bundleVersion: manifest.bundleVersion,
         skills: listSkills().map((skill) => ({ name: skill.name, digest: skill.digest })),
         ...(clientKind ? { clientKind } : {}),
-        ...(nativeInstallation ? { nativeInstallation } : {}),
+        ...(nativeInstallation
+          ? { nativeInstallation: nativeInstallation as unknown as Record<string, unknown> }
+          : {}),
       },
     };
   }
@@ -517,17 +574,18 @@ export class LocodeArtifactService {
           stage.updatedAt = step.completedAt;
           await this.stageRepository.update(stage);
         }
-        const fileTreeUpdatedAt = await this.syncSharedFileTreeManifest(
+        const workspaceCheckpoint = await this.syncSharedFileTreeManifest(
           syncedArtifacts,
           application,
         );
-        if (fileTreeUpdatedAt) await this.writeMcpWorkspaceChange(fileTreeUpdatedAt);
+        if (workspaceCheckpoint) await this.writeMcpWorkspaceChange(workspaceCheckpoint);
         const result: LocodeCommitResult = {
           stageId,
           committed,
           status: 'completed',
           replayed: false,
           expiresAt: stage.expiresAt,
+          ...(workspaceCheckpoint ? { revision: workspaceCheckpoint.revision } : {}),
         };
         stage.state = 'completed';
         stage.result = result;
@@ -766,14 +824,17 @@ export class LocodeArtifactService {
           throw error;
         }
         const fileTreeUpdatedAt = manifestToWrite.updatedAt;
-        await this.writeMcpWorkspaceChange(fileTreeUpdatedAt);
+        await this.writeMcpWorkspaceChange({
+          updatedAt: fileTreeUpdatedAt,
+          revision: writeResult.revision ?? fileTreeUpdatedAt,
+        });
         const result: LocodeFileOperationCommitResult = {
           stageId,
           committed,
           status: 'completed',
           replayed: writeResult.idempotentReplay === true,
           expiresAt: stage.expiresAt,
-          ...(writeResult.revision ? { revision: writeResult.revision } : {}),
+          revision: writeResult.revision ?? fileTreeUpdatedAt,
         };
         stage.state = 'completed';
         stage.result = result;
@@ -988,6 +1049,19 @@ export class LocodeArtifactService {
       ref.moduleId ??
       firstString(rawDraft, ['moduleId']) ??
       storageModuleId(this.applicationId, 'api');
+    const artifact: StagedArtifact = {
+      input: {
+        fileType: 'api',
+        fileId: ref.fileId,
+        name: ref.name,
+        content: document as unknown as Record<string, unknown>,
+      },
+      fileId: ref.fileId,
+      name: ref.name,
+      moduleId,
+      path: ref.path,
+      operation: 'update',
+    };
     const result = await this.client.request('/dde/info/draft', {
       method: 'PUT',
       body: {
@@ -1012,7 +1086,7 @@ export class LocodeArtifactService {
         ...(application.appName ? { appName: application.appName } : {}),
       },
     });
-    return {
+    const persistedResult: LocodeApiSwaggerSaveResult = {
       fileId: ref.fileId,
       ...(ref.path ? { path: ref.path } : {}),
       method: api.method,
@@ -1021,6 +1095,13 @@ export class LocodeArtifactService {
       warnings: swagger.warnings ?? [],
       result,
     };
+    const revision = await this.syncPersistedArtifactWorkspace(
+      artifact,
+      result,
+      application,
+      persistedResult,
+    );
+    return { ...persistedResult, ...(revision ? { revision } : {}) };
   }
 
   async validateApiStatic(
@@ -1111,30 +1192,26 @@ export class LocodeArtifactService {
       : upsertApiTestCases(retained, incoming);
 
     const application = await this.getApplicationInfo();
-    await this.writeArtifact(
-      {
-        input: {
-          fileType: 'api',
-          fileId: ref.fileId,
-          name: ref.name,
-          content: {
-            ...document,
-            tests: nextCases,
-          } as unknown as Record<string, unknown>,
-        },
+    const artifact: StagedArtifact = {
+      input: {
+        fileType: 'api',
         fileId: ref.fileId,
         name: ref.name,
-        moduleId: ref.moduleId ?? storageModuleId(this.applicationId, 'api'),
-        path: ref.path,
-        operation: 'update',
+        content: {
+          ...document,
+          tests: nextCases,
+        } as unknown as Record<string, unknown>,
       },
-      application,
-    );
+      fileId: ref.fileId,
+      name: ref.name,
+      moduleId: ref.moduleId ?? storageModuleId(this.applicationId, 'api'),
+      path: ref.path,
+      operation: 'update',
+    };
+    const writeResult = await this.writeArtifact(artifact, application);
 
     const stats = buildApiTestStats(nextCases);
-    await this.writeTestCenterStats(ref, stats);
-
-    return {
+    const persistedResult: LocodeApiTestCasesSaveResult = {
       fileId: ref.fileId,
       ...(ref.path ? { path: ref.path } : {}),
       method: api.method,
@@ -1145,6 +1222,22 @@ export class LocodeArtifactService {
       stats,
       cases: nextCases,
     };
+    try {
+      await this.writeTestCenterStats(ref, stats);
+    } catch (error) {
+      throw new LocodePartialWriteError(error, {
+        result: persistedResult,
+        completedCount: 1,
+        failureTarget: '测试中心统计',
+      });
+    }
+    const revision = await this.syncPersistedArtifactWorkspace(
+      artifact,
+      writeResult,
+      application,
+      persistedResult,
+    );
+    return { ...persistedResult, ...(revision ? { revision } : {}) };
   }
 
   async readPageTestContext(
@@ -1246,30 +1339,26 @@ export class LocodeArtifactService {
       : upsertPageTestCases(retained, incoming);
 
     const application = await this.getApplicationInfo();
-    await this.writeArtifact(
-      {
-        input: {
-          fileType: ref.fileType,
-          fileId: ref.fileId,
-          name: ref.name,
-          content: {
-            ...document,
-            tests: nextCases,
-          } as unknown as Record<string, unknown>,
-        },
+    const artifact: StagedArtifact = {
+      input: {
+        fileType: ref.fileType,
         fileId: ref.fileId,
         name: ref.name,
-        moduleId: ref.moduleId ?? storageModuleId(this.applicationId, ref.fileType),
-        path: ref.path,
-        operation: 'update',
+        content: {
+          ...document,
+          tests: nextCases,
+        } as unknown as Record<string, unknown>,
       },
-      application,
-    );
+      fileId: ref.fileId,
+      name: ref.name,
+      moduleId: ref.moduleId ?? storageModuleId(this.applicationId, ref.fileType),
+      path: ref.path,
+      operation: 'update',
+    };
+    const writeResult = await this.writeArtifact(artifact, application);
 
     const stats = buildPageTestStats(ref, nextCases);
-    await this.writeTestCenterStats(ref, stats);
-
-    return {
+    const persistedResult: LocodePageTestCasesSaveResult = {
       fileId: ref.fileId,
       ...(ref.path ? { path: ref.path } : {}),
       savedCount: incoming.length,
@@ -1278,6 +1367,22 @@ export class LocodeArtifactService {
       stats,
       cases: nextCases,
     };
+    try {
+      await this.writeTestCenterStats(ref, stats);
+    } catch (error) {
+      throw new LocodePartialWriteError(error, {
+        result: persistedResult,
+        completedCount: 1,
+        failureTarget: '测试中心统计',
+      });
+    }
+    const revision = await this.syncPersistedArtifactWorkspace(
+      artifact,
+      writeResult,
+      application,
+      persistedResult,
+    );
+    return { ...persistedResult, ...(revision ? { revision } : {}) };
   }
 
   async runSavedTestCases(
@@ -1581,6 +1686,24 @@ export class LocodeArtifactService {
 
   async recordMcpHeartbeat(input: { source?: string; lastToolName?: string } = {}): Promise<void> {
     await this.writeMcpStatus(input);
+  }
+
+  async recordMcpActivity(
+    input: Omit<McpActivityEventV1, 'schemaVersion' | 'applicationId' | 'statusScope' | 'source'>,
+  ): Promise<McpActivityEventV1> {
+    const activity: McpActivityEventV1 = {
+      schemaVersion: 1,
+      ...input,
+      applicationId: this.applicationId,
+      statusScope: this.mcpStatusScope ?? 'legacy',
+      source: {
+        clientId: this.mcpClientId,
+        clientName: this.mcpClientName,
+        transport: 'stdio',
+      },
+    };
+    this.enqueueMcpActivity(activity);
+    return activity;
   }
 
   private async getApplicationInfo(): Promise<LocodeApplicationInfo> {
@@ -1890,7 +2013,7 @@ export class LocodeArtifactService {
   private async syncSharedFileTreeManifest(
     artifacts: Array<{ artifact: StagedArtifact; result: unknown }>,
     application: LocodeApplicationInfo,
-  ): Promise<string | undefined> {
+  ): Promise<SharedFileTreeCheckpoint | undefined> {
     if (artifacts.length === 0) return undefined;
 
     const storageState = await this.readSharedFileTreeManifest(application);
@@ -1947,7 +2070,7 @@ export class LocodeArtifactService {
 
     const updatedBy = firstString(application.raw, ['lastUpdator', 'creator']);
     const fileTreeUpdatedAt = new Date().toISOString();
-    await this.writeSharedFileTreeManifest(
+    const writeResult = await this.writeSharedFileTreeManifest(
       {
         ...manifest,
         updatedAt: fileTreeUpdatedAt,
@@ -1955,7 +2078,32 @@ export class LocodeArtifactService {
       },
       storageState.workspaceRevision,
     );
-    return fileTreeUpdatedAt;
+    return {
+      updatedAt: fileTreeUpdatedAt,
+      revision: writeResult.revision ?? fileTreeUpdatedAt,
+    };
+  }
+
+  private async syncPersistedArtifactWorkspace(
+    artifact: StagedArtifact,
+    writeResult: unknown,
+    application: LocodeApplicationInfo,
+    persistedResult: unknown,
+  ): Promise<string | undefined> {
+    try {
+      const checkpoint = await this.syncSharedFileTreeManifest(
+        [{ artifact, result: writeResult }],
+        application,
+      );
+      if (checkpoint) await this.writeMcpWorkspaceChange(checkpoint);
+      return checkpoint?.revision;
+    } catch (error) {
+      throw new LocodePartialWriteError(error, {
+        result: persistedResult,
+        completedCount: 1,
+        failureTarget: '工作区文件树同步',
+      });
+    }
   }
 
   private async readSharedFileTreeManifest(
@@ -2125,7 +2273,7 @@ export class LocodeArtifactService {
     try {
       await this.fetchImpl(this.mcpStatusUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: this.mcpStatusHeaders(),
         body: JSON.stringify({
           applicationId: this.applicationId,
           statusScope: this.mcpStatusScope,
@@ -2148,7 +2296,7 @@ export class LocodeArtifactService {
     }
   }
 
-  private async writeMcpWorkspaceChange(fileTreeUpdatedAt: string): Promise<void> {
+  private async writeMcpWorkspaceChange(checkpoint: SharedFileTreeCheckpoint): Promise<void> {
     if (!this.mcpStatusUrl || !this.mcpStatusScope) {
       return;
     }
@@ -2156,7 +2304,7 @@ export class LocodeArtifactService {
     try {
       await this.fetchImpl(this.mcpStatusUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: this.mcpStatusHeaders(),
         body: JSON.stringify({
           applicationId: this.applicationId,
           statusScope: this.mcpStatusScope,
@@ -2167,8 +2315,8 @@ export class LocodeArtifactService {
           active: false,
           lastSeenAt: now,
           workspaceChange: {
-            fileTreeUpdatedAt,
-            fileTreeRevision: fileTreeUpdatedAt,
+            fileTreeUpdatedAt: checkpoint.updatedAt,
+            fileTreeRevision: checkpoint.revision,
             changeId: createId('workspace-change'),
             reason: 'file-tree-manifest-updated',
           },
@@ -2177,6 +2325,105 @@ export class LocodeArtifactService {
     } catch {
       // Workspace change reporting is best effort; commit already persisted remotely.
     }
+  }
+
+  private enqueueMcpActivity(activity: McpActivityEventV1): void {
+    if (!this.mcpStatusUrl || !this.mcpStatusScope) return;
+    if (
+      !this.mcpActivityOutbox.has(activity.eventId) &&
+      !this.mcpActivityReportedIds.has(activity.eventId)
+    ) {
+      this.mcpActivityOutbox.set(activity.eventId, {
+        activity,
+        attempt: 0,
+        nextAttemptAt: Date.now(),
+      });
+    }
+    while (this.mcpActivityOutbox.size > MCP_ACTIVITY_OUTBOX_MAX_ITEMS) {
+      const oldestEventId = this.mcpActivityOutbox.keys().next().value as string | undefined;
+      if (!oldestEventId) break;
+      this.mcpActivityOutbox.delete(oldestEventId);
+    }
+    this.scheduleMcpActivityOutbox(0);
+  }
+
+  private scheduleMcpActivityOutbox(delayMs: number): void {
+    if (this.mcpActivityOutboxTimer) return;
+    this.mcpActivityOutboxTimer = setTimeout(() => {
+      this.mcpActivityOutboxTimer = undefined;
+      void this.flushMcpActivityOutbox();
+    }, delayMs);
+    this.mcpActivityOutboxTimer.unref?.();
+  }
+
+  private async flushMcpActivityOutbox(): Promise<void> {
+    if (!this.mcpStatusUrl || !this.mcpStatusScope || this.mcpActivityOutbox.size === 0) return;
+    const now = Date.now();
+    for (const item of this.mcpActivityOutbox.values()) {
+      if (item.nextAttemptAt > now) break;
+      if (await this.sendMcpActivity(item.activity)) {
+        this.mcpActivityOutbox.delete(item.activity.eventId);
+        this.mcpActivityReportedIds.add(item.activity.eventId);
+        while (this.mcpActivityReportedIds.size > MCP_ACTIVITY_REPORTED_ID_MAX_ITEMS) {
+          const oldestEventId = this.mcpActivityReportedIds.values().next().value as
+            | string
+            | undefined;
+          if (!oldestEventId) break;
+          this.mcpActivityReportedIds.delete(oldestEventId);
+        }
+      } else {
+        item.attempt += 1;
+        item.nextAttemptAt =
+          Date.now() +
+          Math.min(MCP_ACTIVITY_RETRY_MAX_MS, MCP_ACTIVITY_RETRY_BASE_MS * 2 ** item.attempt);
+        // Preserve operation order: a later succeeded event must not overtake a failed started event.
+        break;
+      }
+    }
+    if (this.mcpActivityOutbox.size) {
+      const nextAttemptAt =
+        this.mcpActivityOutbox.values().next().value?.nextAttemptAt ?? Date.now();
+      this.scheduleMcpActivityOutbox(Math.max(0, nextAttemptAt - Date.now()));
+    }
+  }
+
+  private async sendMcpActivity(activity: McpActivityEventV1): Promise<boolean> {
+    if (!this.mcpStatusUrl || !this.mcpStatusScope) return true;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), MCP_STATUS_REQUEST_TIMEOUT_MS);
+    timeout.unref?.();
+    try {
+      const response = await this.fetchImpl(this.mcpStatusUrl, {
+        method: 'POST',
+        headers: this.mcpStatusHeaders(),
+        signal: controller.signal,
+        body: JSON.stringify({
+          applicationId: this.applicationId,
+          statusScope: this.mcpStatusScope,
+          clientId: this.mcpClientId,
+          clientName: this.mcpClientName,
+          source: 'stdio',
+          connected: true,
+          active: activity.phase === 'started',
+          lastSeenAt: new Date().toISOString(),
+          lastToolName: activity.toolName,
+          activity,
+        }),
+      });
+      return response.ok;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  private mcpStatusHeaders(): Record<string, string> {
+    return {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(this.mcpStatusToken ? { Authorization: `Bearer ${this.mcpStatusToken}` } : {}),
+    };
   }
 
   private async readFileModuleTableDesign(): Promise<Record<string, unknown>> {
@@ -2335,6 +2582,7 @@ export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArt
     mcpClientName: normalizeString(env.LOCODE_MCP_CLIENT_NAME),
     mcpStatusUrl: normalizeString(env.LOCODE_MCP_STATUS_URL),
     mcpStatusScope: normalizeString(env.LOCODE_MCP_STATUS_SCOPE),
+    mcpStatusToken: normalizeString(env.LOCODE_MCP_STATUS_TOKEN),
   });
 }
 
@@ -5393,6 +5641,12 @@ function applyFileOperationLocally(
   const source = resolveFileOperationNode(nodes, operation);
   if (!source) throw new Error(`Source node not found for operation ${options.operationIndex}`);
   if (operation.action === 'rmdir') {
+    const parent = source.parentId
+      ? nodes.find(
+          (node): node is SharedFileTreeDirectoryNode =>
+            node.type === 'directory' && node.id === source.parentId,
+        )
+      : undefined;
     return {
       nodes: nodes.filter((node) => node.id !== source.id),
       preview: {
@@ -5400,6 +5654,8 @@ function applyFileOperationLocally(
         action: 'rmdir',
         nodeId: source.id,
         nodeName: source.name,
+        targetParentId: source.parentId,
+        targetParentPath: parent ? buildSharedNodePath(parent, nodes) : '/',
       },
     };
   }

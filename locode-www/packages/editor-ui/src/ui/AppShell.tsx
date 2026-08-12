@@ -7,6 +7,8 @@ import {
   type CanvasRendererContribution,
   type CanvasRendererMatchContext,
   type CanvasRendererSidebarPointerDragRequest,
+  type CanvasRendererRevealRequest,
+  type CanvasRendererRevealTarget,
   type EditorDiagnostic,
   type EditorDiagnosticFileContext,
   type InspectorTabRequestOptions,
@@ -32,6 +34,7 @@ import {
   type FileTabState,
   type FileType,
   type TabState,
+  getTreeIdBySchemaNodeId,
 } from '@shenbi/editor-core';
 import { ActivityBar } from './ActivityBar';
 import { SelectionOverlay, type SelectionOverlayAction } from './SelectionOverlay';
@@ -204,6 +207,15 @@ interface AppShellProps {
   tabs?: TabState[] | undefined;
   activeTabId?: string | undefined;
   savingFileIds?: Set<string> | undefined;
+  remoteConflictFileIds?: ReadonlySet<string> | undefined;
+  remoteChangeConflict?:
+    | {
+        message: string;
+        onCompare: () => void;
+        onKeepLocal: () => void;
+        onAcceptRemote: () => void;
+      }
+    | undefined;
   onActivateTab?: ((fileId: string) => void) | undefined;
   onCloseTab?: ((fileId: string) => void) | undefined;
   onCloseOtherTabs?: ((fileId: string) => void) | undefined;
@@ -708,6 +720,39 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function isCanvasRendererRevealTarget(value: unknown): value is CanvasRendererRevealTarget {
+  if (!isRecord(value)) return false;
+  if (value.kind === 'schema-node' || value.kind === 'gateway-node') {
+    return typeof value.id === 'string' && Boolean(value.id.trim());
+  }
+  if (value.kind === 'database-table') {
+    return typeof value.tableName === 'string' && Boolean(value.tableName.trim());
+  }
+  return (
+    value.kind === 'database-relation' &&
+    typeof value.sourceTable === 'string' &&
+    Boolean(value.sourceTable.trim()) &&
+    typeof value.targetTable === 'string' &&
+    Boolean(value.targetTable.trim())
+  );
+}
+
+function parseCanvasRendererRevealRequest(value: unknown): CanvasRendererRevealRequest | undefined {
+  if (
+    !isRecord(value) ||
+    typeof value.fileId !== 'string' ||
+    !value.fileId.trim() ||
+    !isCanvasRendererRevealTarget(value.target)
+  ) {
+    return undefined;
+  }
+  return { fileId: value.fileId.trim(), target: value.target };
+}
+
+function waitForAnimationFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
 function isPageSchema(value: unknown): value is PageSchema {
   return isRecord(value) && 'body' in value;
 }
@@ -801,6 +846,8 @@ export function AppShell({
   tabs,
   activeTabId,
   savingFileIds,
+  remoteConflictFileIds,
+  remoteChangeConflict,
   onActivateTab,
   onCloseTab,
   onCloseOtherTabs,
@@ -869,6 +916,20 @@ export function AppShell({
     handleSidebarEndDragComponent,
     exportCanvasImage,
   } = useCanvasRuntime();
+  const pendingCanvasRevealTargetsRef = React.useRef(new Map<string, CanvasRendererRevealTarget>());
+  const deliveringCanvasRevealTargetsRef = React.useRef(
+    new Map<string, CanvasRendererRevealTarget>(),
+  );
+  const [canvasRevealRequestEpoch, setCanvasRevealRequestEpoch] = React.useState(0);
+  const enqueueCanvasRevealTarget = React.useCallback((payload: unknown) => {
+    const request = parseCanvasRendererRevealRequest(payload);
+    if (!request) {
+      return { queued: false, reason: 'invalid-request' };
+    }
+    pendingCanvasRevealTargetsRef.current.set(request.fileId, request.target);
+    setCanvasRevealRequestEpoch((value) => value + 1);
+    return { queued: true, fileId: request.fileId };
+  }, []);
   const resolvedPersistenceAdapter = React.useMemo(
     () => persistenceAdapter ?? new LocalWorkspacePersistenceAdapter(),
     [persistenceAdapter],
@@ -1163,6 +1224,29 @@ export function AppShell({
   const activeWorkbenchView = React.useMemo(
     () => workbenchViews.find((view) => view.id === activeWorkbenchTab?.viewId),
     [activeWorkbenchTab?.viewId, workbenchViews],
+  );
+  const canvasRuntimeBindingRef = React.useRef<{
+    fileId: string;
+    runtime: CanvasRendererHostRuntime;
+  } | null>(null);
+  const activeCanvasRuntimeFileId = activeFileTab?.fileId ?? activeWorkbenchTab?.fileId;
+  const handleActiveCanvasRuntimeReady = React.useCallback(
+    (runtime: CanvasRendererHostRuntime | null) => {
+      if (runtime && activeCanvasRuntimeFileId) {
+        canvasRuntimeBindingRef.current = { fileId: activeCanvasRuntimeFileId, runtime };
+        handleCanvasRuntimeReady(runtime);
+        return;
+      }
+      if (
+        !runtime &&
+        activeCanvasRuntimeFileId &&
+        canvasRuntimeBindingRef.current?.fileId === activeCanvasRuntimeFileId
+      ) {
+        canvasRuntimeBindingRef.current = null;
+        handleCanvasRuntimeReady(null);
+      }
+    },
+    [activeCanvasRuntimeFileId, handleCanvasRuntimeReady],
   );
   const activeWorkbenchActivitySync = React.useMemo(() => {
     if (!activeWorkbenchTab || !activeWorkbenchView) {
@@ -2261,6 +2345,9 @@ export function AppShell({
   const resolvedPluginContext = React.useMemo<PluginContext>(() => {
     let context!: PluginContext;
     const execute = (commandId: string, payload?: unknown) => {
+      if (commandId === 'canvas.revealTarget') {
+        return enqueueCanvasRevealTarget(payload);
+      }
       const hostCommand = hostCommandMap.get(commandId);
       if (hostCommand) {
         return hostCommand.execute(payload);
@@ -2282,7 +2369,14 @@ export function AppShell({
       },
     };
     return context;
-  }, [hostCommandMap, persistence, pluginContext, pluginContributes.commands, workspaceId]);
+  }, [
+    enqueueCanvasRevealTarget,
+    hostCommandMap,
+    persistence,
+    pluginContext,
+    pluginContributes.commands,
+    workspaceId,
+  ]);
   React.useEffect(() => {
     if (!initialWorkbenchView) {
       return;
@@ -2347,6 +2441,67 @@ export function AppShell({
     }
     return undefined;
   }, [activeFileTab, resolvedPluginContext.document]);
+  React.useEffect(() => {
+    const fileId = activeFileTab?.fileId;
+    if (!fileId) return;
+    const target = pendingCanvasRevealTargetsRef.current.get(fileId);
+    if (!target) return;
+
+    let cancelled = false;
+    void (async () => {
+      // Page selection is owned by the preview canvas state, outside the renderer runtime.
+      if (target.kind === 'schema-node') {
+        const treeId = activePageSchema
+          ? getTreeIdBySchemaNodeId(activePageSchema, target.id)
+          : undefined;
+        if (!treeId) {
+          if (activePageSchema && pendingCanvasRevealTargetsRef.current.get(fileId) === target) {
+            pendingCanvasRevealTargetsRef.current.delete(fileId);
+          }
+          return;
+        }
+        if (treeId.startsWith('dialogs.')) {
+          onBreadcrumbSelect?.('__subview_root__');
+          const dialogTreeId = treeId.split('.').slice(0, 2).join('.');
+          sidebarProps?.onEnterSubview?.(dialogTreeId);
+        } else {
+          onBreadcrumbSelect?.('__subview_root__');
+        }
+        onCanvasSelectNode?.(target.id);
+        await waitForAnimationFrame();
+      }
+
+      const binding = canvasRuntimeBindingRef.current;
+      if (cancelled || binding?.fileId !== fileId || !binding.runtime.revealTarget) return;
+      if (deliveringCanvasRevealTargetsRef.current.get(fileId) === target) return;
+      deliveringCanvasRevealTargetsRef.current.set(fileId, target);
+      try {
+        await binding.runtime.revealTarget(target);
+      } catch (error) {
+        console.warn('Canvas reveal target failed', error);
+      } finally {
+        // A mounted renderer owns its own finite hydrate/retry window. Once it reports a
+        // result, consume this delivery so a later tab mount cannot unexpectedly steal focus.
+        if (deliveringCanvasRevealTargetsRef.current.get(fileId) === target) {
+          deliveringCanvasRevealTargetsRef.current.delete(fileId);
+        }
+        if (pendingCanvasRevealTargetsRef.current.get(fileId) === target) {
+          pendingCanvasRevealTargetsRef.current.delete(fileId);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeFileTab?.fileId,
+    activePageSchema,
+    canvasRevealRequestEpoch,
+    canvasRuntime,
+    onCanvasSelectNode,
+    onBreadcrumbSelect,
+    sidebarProps,
+  ]);
   const handleInsertComponentWithUsage = React.useCallback(
     (componentType: string) => {
       recordComponentUsage(componentType);
@@ -3273,7 +3428,7 @@ export function AppShell({
         ...(pageDebugLockActive
           ? {}
           : { setActiveTool: setActiveCanvasTool as (mode: string) => void }),
-        onRuntimeReady: handleCanvasRuntimeReady,
+        onRuntimeReady: handleActiveCanvasRuntimeReady,
         requestInspectorTab: handleRequestInspectorTab,
         ...(isPageSurfaceActive
           ? {
@@ -3316,7 +3471,7 @@ export function AppShell({
       onCanvasInsertComponent,
       onCanvasMoveSelectedNode,
       onCanvasSelectNode,
-      handleCanvasRuntimeReady,
+      handleActiveCanvasRuntimeReady,
       selectedNodeSchemaId,
       selectedNodeTreeId,
       selectedOverlayTarget,
@@ -3328,6 +3483,7 @@ export function AppShell({
       ...(activeFileTab?.fileId ? { id: activeFileTab.fileId } : {}),
       ...(activeFileTab?.fileName ? { name: activeFileTab.fileName } : {}),
       ...(activeFileTab?.filePath ? { path: activeFileTab.filePath } : {}),
+      ...(activeFileTab ? { isDirty: activeFileTab.isDirty } : {}),
       ...(activeFileTab?.fileType
         ? { type: activeFileTab.fileType }
         : !isTabWorkspace
@@ -3338,6 +3494,7 @@ export function AppShell({
       activeFileTab?.fileId,
       activeFileTab?.fileName,
       activeFileTab?.filePath,
+      activeFileTab?.isDirty,
       activeFileTab?.fileType,
       isTabWorkspace,
     ],
@@ -4055,6 +4212,7 @@ export function AppShell({
             tabs={tabs}
             activeTabId={activeTabId}
             savingFileIds={savingFileIds}
+            remoteConflictFileIds={remoteConflictFileIds}
             problemCountByFileId={problemCountByFileId}
             onActivateTab={handleActivateEditorTab}
             onCloseTab={onCloseTab}
@@ -4088,6 +4246,35 @@ export function AppShell({
                 }
               }}
             />
+          ) : null}
+          {remoteChangeConflict ? (
+            <div
+              role="alert"
+              className="flex shrink-0 items-center gap-3 border-b border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[12px] text-text-primary"
+            >
+              <span className="min-w-0 flex-1 truncate">{remoteChangeConflict.message}</span>
+              <button
+                type="button"
+                className="text-amber-500 hover:underline"
+                onClick={remoteChangeConflict.onCompare}
+              >
+                比较
+              </button>
+              <button
+                type="button"
+                className="text-amber-500 hover:underline"
+                onClick={remoteChangeConflict.onKeepLocal}
+              >
+                保留本地
+              </button>
+              <button
+                type="button"
+                className="text-red-500 hover:underline"
+                onClick={remoteChangeConflict.onAcceptRemote}
+              >
+                接受远端
+              </button>
+            </div>
           ) : null}
 
           <div className="flex-1 min-h-0 flex overflow-hidden">
@@ -4152,7 +4339,7 @@ export function AppShell({
                         ...(activeWorkbenchDocumentContext
                           ? { document: activeWorkbenchDocumentContext }
                           : {}),
-                        onCanvasRuntimeReady: handleCanvasRuntimeReady,
+                        onCanvasRuntimeReady: handleActiveCanvasRuntimeReady,
                         requestInspectorTab: handleRequestInspectorTab,
                       })
                     : null}

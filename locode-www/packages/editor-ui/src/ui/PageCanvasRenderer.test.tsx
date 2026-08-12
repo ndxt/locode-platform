@@ -1,5 +1,6 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import type { CanvasRendererHostRuntime } from '@shenbi/editor-plugin-api';
 import type { PageSchema } from '@shenbi/schema';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -83,6 +84,45 @@ describe('resolvePageViewportConfig', () => {
 });
 
 describe('PageCanvasRenderer viewport chrome', () => {
+  it('reveals a schema node through the renderer host runtime', async () => {
+    const currentSchema: PageSchema = {
+      id: 'page-reveal',
+      name: '定位页面',
+      body: { id: 'target-card', component: 'Card', props: {}, children: [] },
+    };
+    let runtime: CanvasRendererHostRuntime | null = null;
+
+    render(
+      <PageCanvasRenderer
+        file={{ id: 'page-reveal', type: 'page', name: '定位页面' }}
+        content={currentSchema}
+        environment={{ pluginContext: {} }}
+        surface={{
+          renderMode: 'direct',
+          theme: 'light',
+          children: <div data-shenbi-node-id="target-card">目标卡片</div>,
+        }}
+        canvasHost={{
+          selection: {},
+          editing: {},
+          overlay: {},
+          interaction: {
+            onRuntimeReady: (nextRuntime) => {
+              runtime = nextRuntime;
+            },
+          },
+        }}
+      />,
+    );
+
+    await waitFor(() => expect(runtime?.revealTarget).toBeTypeOf('function'));
+    let result: unknown;
+    await act(async () => {
+      result = await runtime?.revealTarget?.({ kind: 'schema-node', id: 'target-card' });
+    });
+    expect(result).toBe('revealed');
+  });
+
   it('does not render the viewport mode switch in the compact toolbar', () => {
     const currentSchema: PageSchema = {
       id: 'page-1',
