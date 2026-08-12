@@ -1,29 +1,46 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {booleanProp, enumOption, enumProp, propEntry, typedValueSetter, variableProp} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import {
+  booleanProp,
+  enumOption,
+  enumProp,
+  propEntry,
+  typedValueSetter,
+  variableProp,
+} from '../props';
 
 export const userManagerProps: ContractProps = [
   propEntry(
     'optType',
     enumProp(
-      '操作类型：create(创建用户) | update(更新用户) | delete(删除用户)',
+      '操作类型：create(创建用户) | update(更新用户) | delete(删除用户) | changeStatus(启用/禁用用户) | resetPassword(重置密码) | changePassword(修改密码)',
       [
         enumOption('create', '创建用户'),
         enumOption('update', '更新用户'),
         enumOption('delete', '删除用户'),
+        enumOption('changeStatus', '启用/禁用用户'),
+        enumOption('resetPassword', '重置密码'),
+        enumOption('changePassword', '修改密码'),
       ],
       { setter: 'enum' },
     ),
   ),
-  propEntry('userInfo', variableProp('数据集名.变量名', {
-    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
-  })),
+  propEntry(
+    'userInfo',
+    variableProp(
+      '用户信息JSON：各 optType 均通过此变量传入对应用户字段（userCode、userName、userStatus[T正常/F禁用]、userPin[新密码明文]、oldUserPin[旧密码明文] 等）',
+      {
+        setter: typedValueSetter({ valueKinds: ['variable', 'template'] }),
+      },
+    ),
+  ),
   propEntry(
     'userUnit',
-    variableProp( '用户机构关系（unitCode, topUnit等）', {
-      setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
+    variableProp('用户机构关系（unitCode, topUnit等）', {
+      setter: typedValueSetter({ valueKinds: ['variable', 'template'] }),
       dependsOn: { field: 'optType', value: 'create' },
-  })),
+    }),
+  ),
   propEntry(
     'force',
     booleanProp(
