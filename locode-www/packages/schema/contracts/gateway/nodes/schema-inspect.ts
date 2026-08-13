@@ -68,6 +68,30 @@ export const schemaInspectProps: ContractProps = [
       default: false,
     }),
   ),
+  propEntry(
+    'requiredCatalogs',
+    textProp(
+      '调用方声明本次必须可见的 catalog 列表，逗号分隔；元数据未返回其中任一 catalog 时记入 inaccessibleObjects 并令 totalKnown=false，避免权限过滤被误判为对象删除',
+      {
+        default: '',
+        setter: { type: 'text', placeholder: '例如 dmp_catalog_a,dmp_catalog_b；留空表示不校验' },
+      },
+    ),
+  ),
+  propEntry(
+    'flattenDetails',
+    booleanProp(
+      '为 true 时附加有界的 indexSummaries/indexColumns/foreignKeyRelations/detailIssues 扁平数组，便于通用 cycle/map 逐行投影，不改变 tables 原有结构',
+      { default: false },
+    ),
+  ),
+  propEntry(
+    'maxFlatDetails',
+    numberProp(
+      'flattenDetails 所有扁平数组共享的总行上限，默认 5000，上限 20000；超限时 flatTruncated=true 并按部分扫描处理',
+      { default: 5000, dependsOn: { field: 'flattenDetails', value: true } },
+    ),
+  ),
 ];
 
 export const schemaInspectContract: GatewayNodeContract = {

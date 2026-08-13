@@ -4,7 +4,11 @@
 >
 > 对应执行方案：[阶段3-4联合实施方案与计划](../../DataMiddlePlatform/阶段3-4联合实施方案与计划.md)。
 
-> 当前状态：组合模板代码和 `Stage34CompositionIntegrationTest` 的 2 个真实 MySQL 子场景已通过；这只覆盖表/列目录、SQL 表级采集、递归去环和质量问题明细。快照/问题明细、逐规则报告、JobRun abort、性能和 API/nodeGraph 血缘仍是条件项，不能据此宣称五项目标全部完成。
+> 当前状态（2026-08-13）：加入 10K 分片测试草稿前，原四专项 **13/13**、M3.1 边界专项
+> **3/3**（合计 **16/16**）、platform-core **579/579**、timed-task-agent **12/12**、agent 状态机
+> **6/6**、manifest 零漂移。当前工作树的边界专项为 **4 项运行、1 项 setup 初始化错误**，尚未进入
+> 10K 业务断言，因此旧计数只能作为基线。生产权限、API/nodeGraph/可靠字段级血缘、真实 notice 和
+> 部署仍是条件项；第二 catalog、最小权限和 1K/2K 对象边界已有加入草稿前的通过证据。
 
 ## 1. 使用前先看判定边界
 
@@ -12,11 +16,11 @@
 
 | 能力 | 本目录提供的模板 | 当前可承诺的范围 | 不应从模板推断的能力 |
 | --- | --- | --- | --- |
-| `metadataSync` | 表目录、列目录分层同步（索引/关系按同一模式扩展） | 有界 `schemaInspect` 扫描、完整性发布门、幂等 upsert | 一次调用无界全实例同步、业务语义自动生成 |
-| `lineageCollect` | SQL 定义表级采集 | `sqlAnalyze` 表级 source/target/warning | `apiId/nodeGraph` 自动遍历、字段级 100% 精确映射 |
+| `metadataSync` | 表目录、列目录、索引、关系、问题、快照、退休差集分层同步 | 当前 fixture 范围的有界 `schemaInspect` 扫描、完整性发布门、幂等 upsert；第二 catalog、最小权限和 1K/2K 对象边界已有基线；只有完整扫描可退休缺失对象 | 无界全实例同步、当前尚未闭合的 5×2K/10K 分片、生产权限撤销、业务语义自动生成 |
+| `lineageCollect` | SQL 定义表级采集和 source×target 规范化 flow | 7 条矩阵、5 条稳定表级边、warning/重跑 | `apiId/nodeGraph` 自动遍历、字段级 100% 精确映射 |
 | `lineageQuery` | 上游/下游递归查询 | MySQL 8+、有界深度/路径/行数 | 跨方言通用 SQL、无限图遍历 |
 | `impactAnalyze` | 反向影响链查询 | 与 `lineageQuery` 同一表模型和 CTE 约束 | 独立平台图数据库或图形页面 |
-| `qualityJob` | 有界规则页批、问题明细、告警；报告由项目侧汇总 merge | `check + sqlWrite(issue) + notice`，`stat`/报告写入按项目规则补齐 | 隐式 branch 熔断、任意大数据流式质量、exactly-once |
+| `qualityJob` | 有界规则页批、问题明细、逐规则报告、告警和通用错误门 | `check + sqlWrite(issue/result) + results:error`，当前 fixture 两页/幂等通过 | 真实 notice 故障、实际质量 API 全链路、任意大数据流式质量、exactly-once |
 
 如果项目必须满足表中“不应推断”的能力，请按执行方案第 8 节启动新算子门禁，不要修改模板文字来掩盖缺口。
 
@@ -28,10 +32,19 @@
 ├── flows/
 │   ├── metadata-sync-table.json       # schemaInspect → 表目录
 │   ├── metadata-sync-column.json      # 嵌套 cycle → 列目录
-│   ├── lineage-collect-sql.json       # SQL 定义 → 表级边
+│   ├── metadata-sync-index.json       # 索引与索引列
+│   ├── metadata-sync-relation.json    # 外键关系
+│   ├── metadata-scan-issues.json      # 扫描问题明细
+│   ├── metadata-snapshot.json         # 不可变结构快照
+│   ├── metadata-retire-diff.json      # 仅完整扫描退休差集
+│   ├── lineage-collect-sql.json       # SQL 定义 → 表级摘要
+│   ├── lineage-collect-sql-normalized.json # source×target 规范化边
 │   ├── lineage-query-upstream.json    # MySQL 8 上游 CTE
 │   ├── impact-analyze-downstream.json  # MySQL 8 下游影响 CTE
-│   └── quality-job-bounded.json       # 有界问题明细/告警骨架
+│   ├── quality-job-bounded.json       # 有界问题明细/告警骨架
+│   ├── quality-report-merge.json      # 逐规则/零失败报告
+│   ├── quality-abort-gate.json        # 既有 results:error 门
+│   └── quality-job-large-baseline.json # 有界资源专项
 ├── fixtures/stage3-4-input.json
 ├── fixtures/stage3-4-fixture.sql  # 可重复装载的 MySQL 脱敏夹具
 ├── sql/stage3-4-project-tables.sql   # 含 dmp_quality_issue 明细表
@@ -51,10 +64,13 @@ flow 中的 `{{...}}` 是导入项目时替换的占位符；不能把真实 URL
 本目录当前专项测试命令为：
 
 ```bash
-mvn -o -f locode-platform-core/pom.xml -Dtest=Stage34CompositionIntegrationTest test -q
+mvn -o -f locode-platform-core/pom.xml \
+  -Dtest=Stage34CompositionIntegrationTest,Stage34LineageCompositionIntegrationTest,Stage34LineageQueryIntegrationTest,Stage34QualityCompositionIntegrationTest test -q
 ```
 
-该命令需要真实 MySQL 配置；最近一次结果为 2/2 通过。
+该命令需要真实 MySQL 配置；加入 10K 草稿前，原四类为 **13/13**（M3.1 6、M3.2 1、M3.3 3、
+M4.1 3），边界专项 **3/3**，合计 **16/16**。当前边界类 4 项中有 1 项 setup 错误，修复并重跑前
+不得把旧计数当作最新结果。
 
 ### 3.1 当前适配器的运行时约定
 
@@ -68,15 +84,28 @@ mvn -o -f locode-platform-core/pom.xml -Dtest=Stage34CompositionIntegrationTest 
 
 ### 4.1 元数据
 
-先执行 `metadata-sync-table.json`，再执行 `metadata-sync-column.json`；索引/外键使用同样的 `tableLoop → detailLoop → map → sqlWrite` 模式扩展。模板内置完整性发布门：只有 `schemaInspect.summary.totalKnown=true`、`truncated=false`、无不可访问对象且无明细截断时，才 merge 当前目录；否则只写 scan run，并返回 `PARTIAL/SKIPPED` 状态。MySQL 中 database 是 catalog，未使用 schema 过滤时传 JSON `null`，不要把字面量 `"null"` 当作 schema。`schemaInspect.summary.inaccessibleObjects` 的逐对象问题明细、`truncatedDetails` 的逐类明细以及不可变快照 JSON/hash 仍需由 M3.1 项目子 flow 持久化；当前 flow 的 `inaccessible_count` 只是审计摘要，在问题明细子 flow 验收前，不得把 `metadataSync` 宣称为完整历史快照能力。
+先执行 `metadata-sync-table.json`，再执行 `metadata-sync-column.json`；索引、外键、问题和快照
+分别使用 `metadata-sync-index.json`、`metadata-sync-relation.json`、`metadata-scan-issues.json`
+和 `metadata-snapshot.json`；`metadata-retire-diff.json` 只在完整扫描后计算退休差集。
+M3.1 原专项已验证 6/6，边界专项另验证 3/3：完整/部分扫描、问题明细、复合索引列顺序、FK、脱敏
+SHA-256 快照、同一运行 ID 重跑和完整扫描退休均通过。`schemaInspect` 的
+`flattenDetails=true` 才附加有界的 `indexSummaries`、`indexColumns`、`foreignKeyRelations`、
+`detailIssues`；默认 `false` 保持旧输出。`maxFlatDetails` 超限时标记 `flatTruncated`，不能
+发布当前目录。MySQL 中 database 是 catalog，未使用 schema 过滤时传 JSON `null`，不要把字面量
+`"null"` 当作 schema。当前路线是 C0 组合 + 既有 `schemaInspect`/表达式/`sqlWrite` 的通用增强，
+不研发或注册 `metadataSync` 领域算子。生产权限撤销、10K 项目分片资源仍需后续验收，
+详见 [M3.1 证据](./evidence/m3.1-metadata.md) 与 [退休差集证据](./evidence/m3.1-retire.md)。
 
 对象键必须由 `databaseId/catalog/schema/objectType/name` 的稳定组合生成；由于复合索引长度限制，正式项目推荐保存该规范化路径的 SHA-256（64 字符）作为 `object_key`，另存展示路径。模板示例使用包含 `databaseId` 的可读路径，适用于长度已校验的样例；正式项目仍应改为 hash，跨 catalog 同名表不能只用物理表名作为主键；业务注释、责任人和敏感等级放独立项目表，技术同步不得覆盖。
 
-当前目录 flow 只展示“发现并 upsert 当前对象”的正向路径；物理删除的 `RETIRED` 标记必须由项目用上一份完整目录与本次完整扫描做显式差集，再用受控 `sqlWrite` 更新，不能在截断/部分扫描时批量退休对象。
+`metadata-retire-diff.json` 展示物理删除的 `RETIRED` 路径：项目用当前目录与本次完整扫描做显式差集，
+再用受控 `sqlWrite` 更新。不得在截断/部分扫描时批量退休对象，也不得把该项目 SQL 外推为无界平台同步。
 
 ### 4.2 SQL 血缘
 
-`lineage-collect-sql.json` 读取项目 `dmp_sql_definition`（可按项目改名），逐条执行 `sqlAnalyze`，把 source/target/columns/warnings 写入 JSON 摘要字段。摘要行不填可递归查询的单个 `source_object/target_object`；若需要一条源表×目标表一行，必须另做嵌套 `cycle` 展开并通过 fixture 验证，规范化行才可供两个递归查询模板消费。未经验证可先保存 JSON，并在边上标 `evidence_type=SQL_ANALYSIS_ARRAY`，不能声称已完成规范化字段血缘。
+`lineage-collect-sql.json` 保存 JSON 摘要；`lineage-collect-sql-normalized.json` 已用 7 条 SQL
+矩阵验证逐源×目标展开，产生 5 条 64 位稳定键规范化边并验证重跑幂等。规范化表级边可供递归
+查询；字段映射仍只能发布可证明结果，不能把表级通过写成字段级完成。
 
 `sqlAnalyze` 返回 warning 时保留采集运行记录；不可解析 SQL 不生成猜测边。`*`、复杂表达式和 CTE 的列级映射默认为 UNKNOWN。
 
@@ -101,7 +130,10 @@ sqlQuery(规则/业务页)
   → 项目侧 stat/merge(dmp_quality_result)
 ```
 
-项目要按 `target_object` 选择规则，为零失败规则补报告行，为多页运行使用 `merge` 累计，保存 `jobRunId/businessDate`。问题明细键至少包含 `qualityRunId/ruleId/pageNo/rowIndex`，更稳妥的是加入项目业务主键；不能只使用页内 `rowIndex`。严格 `failAction=abort` 必须通过 JobRun 真实链路验收；`results(error)`、无匹配 branch 边和 `cancel` 不得作为无说明的替代品。`dmp_quality_result` 与 `dmp_quality_issue` 不可混用，否则同一规则的多条问题会互相覆盖。
+`quality-report-merge.json` 为零失败规则补报告行并按业务键 merge，`checkedRows` 通过绑定参数传入且必须来自项目受控的非负数值；`quality-abort-gate.json`
+在报告落库后用既有 `results:error` 返回非成功结果。已验证 `hasErrors=true`，并由 agent 6/6
+状态机证据证明非成功结果进入 FAILED/RETRY，CANCELLED 不冒充 FAILED。问题/报告与错误门宜拆成
+独立提交边界，避免回滚策略撤销治理事实。`dmp_quality_result` 与 `dmp_quality_issue` 不可混用。
 
 `rule_formula` 只能来自项目受控规则表；保存和执行前都要做字段白名单、长度和危险函数校验。不能把终端用户输入直接写进公式，也不能把 `validatedBusinessQuery` 当作任意 SQL 入口。`alertContent` 只允许脱敏的运行 ID、规则 ID、计数和链接，不得插入失败行原文。
 
@@ -123,4 +155,4 @@ sqlQuery(规则/业务页)
 - 规则集必须一次遍历输出逐规则精确统计，组合在 P95、内存或取消门禁失败；
 - 质量 abort 只能靠隐式分支/取消，无法让 JobRun 正确进入 FAILED 并阻断下游。
 
-候选设计见 [联合实施方案第 8 节](../../DataMiddlePlatform/阶段3-4联合实施方案与计划.md#8-组合不足时的新算子方案与开发计划)：优先中性 `lineageCollect`、通用 `assert`，再评估 `ruleSetEvaluate`。新类型必须完成后端/Gateway/fixture/AI/skill/manifest 四源同步。
+候选设计见 [联合实施方案第 8 节](../../DataMiddlePlatform/阶段3-4联合实施方案与计划.md#8-新算子候选仅条件立项)：优先中性 `lineageCollect`、通用 `assert`，再评估 `ruleSetEvaluate`。新类型必须完成后端/Gateway/fixture/AI/skill/manifest 四源同步。

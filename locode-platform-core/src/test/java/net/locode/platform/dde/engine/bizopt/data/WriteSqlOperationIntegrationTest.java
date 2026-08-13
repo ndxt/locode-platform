@@ -169,6 +169,38 @@ class WriteSqlOperationIntegrationTest extends DdeMysqlIntegrationTestBase {
     }
 
     /**
+     * fieldMap 使用数据库 snake_case，而元数据主键属性是 camelCase 时，批量 merge/insertIgnore
+     * 仍必须识别已存在主键。这是项目表最常见的映射方式，不能把主键错误绑定成 NULL。
+     */
+    @Test
+    void insertIgnoreRecognizesSnakeCasePrimaryKeyMapping() throws Exception {
+        dropTableIfExists(TABLE);
+        executeDdl("CREATE TABLE " + TABLE
+            + " (snapshot_id VARCHAR(64) PRIMARY KEY, name VARCHAR(50))");
+        table = metaTable(TABLE_ID, TABLE, DEFAULT_SERVICE_ID,
+            column("snapshot_id", FieldType.STRING, true, null),
+            column("name", FieldType.STRING, false, null));
+        operation = inject(new WriteSqlOperation(), "metaDataCache",
+            singleTableCache(table, dataService()));
+        inject(operation, "messageSource", messageSource());
+
+        Map<String, Object> first = row("snapshotId", "S1", "name", "original");
+        BizModel firstModel = new BizModel();
+        firstModel.putDataSet("rows", List.of(first));
+        runInScope(operation, firstModel, snakeCaseInsertIgnoreNode(), context());
+
+        Map<String, Object> duplicate = row("snapshotId", "S1", "name", "duplicate");
+        BizModel secondModel = new BizModel();
+        secondModel.putDataSet("rows", List.of(duplicate));
+        ResponseData response = runInScope(operation, secondModel,
+            snakeCaseInsertIgnoreNode(), context());
+
+        assertEquals(ResponseData.RESULT_OK, response.getCode());
+        assertEquals(1, countRows(TABLE));
+        assertEquals("original", queryAll(TABLE).get(0).get("name"));
+    }
+
+    /**
      * flow + continue 非法组合：在访问数据库前即返回参数错误（契约：flow 事务不允许 continue）。
      */
     @Test
@@ -325,6 +357,18 @@ class WriteSqlOperationIntegrationTest extends DdeMysqlIntegrationTestBase {
                 new String[]{"age", "age"}));
         }
         return node("w1", "sqlWrite", callParams);
+    }
+
+    private OptNode snakeCaseInsertIgnoreNode() {
+        JSONObject callParams = new JSONObject();
+        callParams.put("tableId", TABLE_ID);
+        callParams.put("writeType", "insertIgnore");
+        callParams.put("saveAsWhole", true);
+        callParams.put("data", dataVariable("rows"));
+        callParams.put("fieldMap", listAsMap(
+            new String[]{"snapshot_id", "snapshotId"},
+            new String[]{"name", "name"}));
+        return node("w-snake-pk", "sqlWrite", callParams);
     }
 
     private ResponseData runInsert(List<Map<String, Object>> rows) throws Exception {

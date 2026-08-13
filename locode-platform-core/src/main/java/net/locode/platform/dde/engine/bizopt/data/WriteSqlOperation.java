@@ -705,9 +705,25 @@ public class WriteSqlOperation implements BizOperation {
         }
         StringBuilder sb = new StringBuilder();
         for (String name : pkPropertyNames) {
-            sb.append(row.get(name)).append('\0');
+            sb.append(fetchMappedValue(row, name)).append('\0');
         }
         return sb.toString();
+    }
+
+    /**
+     * fieldMap 允许使用数据库列名（snake_case），而 MetaColumn 主键属性名为 camelCase。
+     * merge 的批量存在性检查必须同时识别两种命名，否则会把已存在主键绑定成 NULL。
+     */
+    private static Object fetchMappedValue(Map<String, Object> row, String propertyName) {
+        if (row.containsKey(propertyName)) {
+            return row.get(propertyName);
+        }
+        for (Map.Entry<String, Object> entry : row.entrySet()) {
+            if (propertyName.equals(FieldType.mapPropName(entry.getKey()))) {
+                return entry.getValue();
+            }
+        }
+        return null;
     }
 
     /**
@@ -753,7 +769,7 @@ public class WriteSqlOperation implements BizOperation {
                 for (int i = start; i < end; i++) {
                     Map<String, Object> row = preparedRows.get(i);
                     for (String propName : pkPropertyNames) {
-                        stmt.setObject(paramIdx++, row.get(propName));
+                        stmt.setObject(paramIdx++, fetchMappedValue(row, propName));
                     }
                 }
                 try (ResultSet rs = stmt.executeQuery()) {

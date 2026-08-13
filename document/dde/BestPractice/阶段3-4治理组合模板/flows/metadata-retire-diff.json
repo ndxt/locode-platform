@@ -1,0 +1,24 @@
+{
+  "description": "M3.1 完整扫描退休差集：仅当指定 scanRunId 已成功且未截断时，按同一 source/catalog/schema/object_pattern 找出本次完整扫描未发现的 CURRENT 目录对象，标记 RETIRED。PARTIAL/失败扫描不产生差集写入。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"retireQuery","type":"sqlQuery","name":"读取完整扫描退休差集","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{projectDatabaseId}}","querySql":"select t.source_id, t.object_key, t.catalog_name, t.schema_name, t.object_name, t.object_type from dmp_meta_table t join dmp_meta_scan_run r on r.scan_run_id = :scanRunId and r.source_id = t.source_id and r.status = 'SUCCEEDED' and r.total_known = 1 and r.truncated = 0 and r.inaccessible_count = 0 and r.detail_truncated_count = 0 where t.source_id = :sourceId and t.catalog_status = 'CURRENT' and ((r.catalog_name is null and t.catalog_name is null) or t.catalog_name = r.catalog_name) and ((r.schema_name is null and t.schema_name is null) or t.schema_name = r.schema_name) and t.object_name like coalesce(r.object_pattern, '%') and not exists (select 1 from dmp_meta_table latest where latest.source_id = t.source_id and latest.object_key = t.object_key and latest.last_scan_run_id = :scanRunId and latest.catalog_status = 'CURRENT') order by t.object_key","queryParams":{"scanRunId":"{{scanRunId}}","sourceId":"{{sourceId}}"},"isPaging":false,"limit":"{{maxRetireRows}}","timeoutSeconds":"{{timeoutSeconds}}"}},
+    {"id":"retireLoop","type":"cycle","name":"逐对象标记退休","exceptionAsError":true,"logLevel":"info","callParams":{"cycleType":"forEach","loopObject":{"__type__":"variable","value":"retireQuery"},"maxLoopTimes":"{{maxRetireRows}}"}},
+    {"id":"retireRow","type":"map","name":"装配退休目录行","exceptionAsError":true,"logLevel":"info","callParams":{"data":{"__type__":"variable","value":"retireLoop"},"fieldMap":{"__type__":"list-as-map","value":[
+      {"key":"source_id","value":"${sourceId}"},{"key":"object_key","value":"${objectKey}"},{"key":"catalog_status","value":"'RETIRED'"},{"key":"last_scan_run_id","value":"'{{scanRunId}}'"},{"key":"observed_at","value":"'{{observedAt}}'"}
+    ]}}},
+    {"id":"writeRetired","type":"sqlWrite","name":"幂等写入退休状态","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"{{metaTableTableId}}","writeType":"merge","saveAsWhole":true,"batchSize":"{{batchSize}}","data":{"__type__":"variable","value":"retireRow"},"fieldMap":{"__type__":"list-as-map","value":[
+      {"key":"source_id","value":"${source_id}"},{"key":"object_key","value":"${object_key}"},{"key":"catalog_status","value":"${catalog_status}"},{"key":"last_scan_run_id","value":"${last_scan_run_id}"},{"key":"observed_at","value":"${observed_at}"}
+    ]}}},
+    {"id":"finishRetire","type":"finishCycle","name":"结束退休循环","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"results","type":"results","name":"返回退休状态","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"retireQuery","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"retireQuery","targetNodeId":"retireLoop","stepOrder":"1","edgeType":"P"},
+    {"id":"e3","sourceNodeId":"retireLoop","targetNodeId":"retireRow","stepOrder":"1","edgeType":"T"},
+    {"id":"e4","sourceNodeId":"retireRow","targetNodeId":"writeRetired","stepOrder":"1","edgeType":"T"},
+    {"id":"e5","sourceNodeId":"writeRetired","targetNodeId":"finishRetire","stepOrder":"1","edgeType":"T"},
+    {"id":"e6","sourceNodeId":"finishRetire","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "description": "M4.1 通用错误门：报告/问题已落库后读取强规则失败数；有失败使用既有 results:error，零失败返回成功。该 flow 不新增 assert 算子。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"strongFailure","type":"sqlQuery","name":"读取强规则失败数","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{projectDatabaseId}}","querySql":"select count(*) as failure_count from dmp_quality_result where quality_run_id = :qualityRunId and fail_action = 'ABORT' and failed_rows > 0","queryParams":{"qualityRunId":"{{qualityRunId}}"},"isPaging":false,"firstRowAsObject":true,"limit":"1","timeoutSeconds":"{{timeoutSeconds}}"}},
+    {"id":"gate","type":"branch","name":"质量终态门","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"failureData","type":"defineData","name":"装配脱敏失败响应","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":{"code":500,"message":"QUALITY_ABORT: strong rule failed","data":{"qualityRunId":"{{qualityRunId}}"}}}},
+    {"id":"failed","type":"results","name":"返回统一错误","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"error","returnData":{"__type__":"variable","value":"failureData"}}},
+    {"id":"success","type":"results","name":"返回成功","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"strongFailure","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"strongFailure","targetNodeId":"gate","stepOrder":"1","edgeType":"T"},
+    {"id":"e3","sourceNodeId":"gate","targetNodeId":"failureData","stepOrder":"1","edgeType":"T","expression":"strongFailure.failureCount > 0"},
+    {"id":"e4","sourceNodeId":"gate","targetNodeId":"success","stepOrder":"2","edgeType":"T","expression":"else"},
+    {"id":"e5","sourceNodeId":"failureData","targetNodeId":"failed","stepOrder":"1","edgeType":"T"}
+  ]
+}

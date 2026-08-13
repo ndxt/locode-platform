@@ -49,7 +49,7 @@
   },
   "schemaInspect": {
     "returnData": true,
-    "describe": "功能说明 探查数据源的表/视图、列、主键、外键、索引结构；只读，通过 JDBC DatabaseMetaData 跨库获取，不依赖元数据表，不开启写；支持 catalog/schema/对象名/类型过滤、maxObjects 对象数上限、maxDetailsPerObject 单对象明细(列/索引/外键)上限和系统 schema 排除；输出含 summary（dialect/对象数/不可访问对象明细/明细截断对象数/耗时）与每对象 truncatedDetails，单个对象无权限或异常时记入 summary.inaccessibleObjects 并继续处理其它对象，不整体失败"
+    "describe": "功能说明 探查数据源的表/视图、列、主键、外键、索引结构；只读，通过 JDBC DatabaseMetaData 跨库获取，不依赖元数据表，不开启写；支持 catalog/schema/对象名/类型过滤、maxObjects 对象数上限、maxDetailsPerObject 单对象明细(列/索引/外键)上限、系统 schema 排除、requiredCatalogs 必需 catalog 可见性校验（声明后缺失项记 inaccessibleObjects 且 summary.totalKnown=false，避免权限过滤被误判为对象删除）和 flattenDetails/maxFlatDetails 有界扁平明细输出（超限 flatTruncated=true 并按部分扫描处理）；输出含 summary（dialect/对象数/不可访问对象明细/明细截断对象数/耗时）与每对象 truncatedDetails，单个对象无权限或异常时记入 summary.inaccessibleObjects 并继续处理其它对象，不整体失败"
   },
   "recordMatch": {
     "returnData": true,

@@ -98,6 +98,15 @@ public abstract class DdeMysqlIntegrationTestBase {
         return mysqlDataService(serviceId, maxActive);
     }
 
+    /** 基于同一真实 MySQL URL 创建使用指定账号的独立 DataService。 */
+    protected DataService newDataServiceWithCredentials(String serviceId, int maxActive,
+                                                        String username, String password) {
+        DataService service = mysqlDataService(serviceId, maxActive);
+        service.setUsername(username);
+        service.setPassword(password);
+        return service;
+    }
+
     protected MessageSource messageSource() {
         return messageSource;
     }

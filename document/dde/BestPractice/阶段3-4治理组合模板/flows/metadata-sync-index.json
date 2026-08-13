@@ -1,0 +1,36 @@
+{
+  "description": "M3.1 索引闭环：schemaInspect(flattenDetails=true) → indexSummaries/indexColumns 两个扁平数组 → map → sqlWrite。复合索引列序号逐行保存，旧 tables 嵌套输出保持不变。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"inspect","type":"schemaInspect","name":"探查索引","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{sourceDatabaseId}}","catalog":"{{catalog}}","schema":"{{schema}}","objectName":"{{objectName}}","objectTypes":"TABLE,VIEW","maxObjects":"{{maxObjects}}","maxDetailsPerObject":"{{maxDetailsPerObject}}","maxFlatDetails":"{{maxFlatDetails}}","includeColumns":false,"includeIndexes":true,"includeForeignKeys":false,"includeSystemSchema":false,"flattenDetails":true}},
+    {"id":"indexLoop","type":"cycle","name":"逐索引摘要","exceptionAsError":true,"logLevel":"info","callParams":{"cycleType":"forEach","loopObject":{"__type__":"variable","value":"inspect.indexSummaries"},"maxLoopTimes":"{{maxFlatDetails}}"}},
+    {"id":"indexRow","type":"map","name":"装配索引摘要","exceptionAsError":true,"logLevel":"info","callParams":{"data":{"__type__":"variable","value":"indexLoop"},"fieldMap":{"__type__":"list-as-map","value":[
+      {"key":"source_id","value":"'{{sourceId}}'"},{"key":"object_key","value":"${objectKey}"},{"key":"index_name","value":"${indexName}"},{"key":"is_unique","value":"if(unique, 1, 0)"},{"key":"columns_json","value":"toJsonString(columns)"},{"key":"last_scan_run_id","value":"'{{scanRunId}}'"},{"key":"observed_at","value":"'{{observedAt}}'"}
+    ]}}},
+    {"id":"writeIndex","type":"sqlWrite","name":"写入索引摘要","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"{{indexTableId}}","writeType":"merge","saveAsWhole":true,"batchSize":"{{batchSize}}","data":{"__type__":"variable","value":"indexRow"},"fieldMap":{"__type__":"list-as-map","value":[
+      {"key":"source_id","value":"${source_id}"},{"key":"object_key","value":"${object_key}"},{"key":"index_name","value":"${index_name}"},{"key":"is_unique","value":"${is_unique}"},{"key":"columns_json","value":"${columns_json}"},{"key":"last_scan_run_id","value":"${last_scan_run_id}"},{"key":"observed_at","value":"${observed_at}"}
+    ]}}},
+    {"id":"finishIndex","type":"finishCycle","name":"结束索引摘要循环","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"columnLoop","type":"cycle","name":"逐索引列","exceptionAsError":true,"logLevel":"info","callParams":{"cycleType":"forEach","loopObject":{"__type__":"variable","value":"inspect.indexColumns"},"maxLoopTimes":"{{maxFlatDetails}}"}},
+    {"id":"columnRow","type":"map","name":"装配索引列行","exceptionAsError":true,"logLevel":"info","callParams":{"data":{"__type__":"variable","value":"columnLoop"},"fieldMap":{"__type__":"list-as-map","value":[
+      {"key":"source_id","value":"'{{sourceId}}'"},{"key":"object_key","value":"${objectKey}"},{"key":"index_name","value":"${indexName}"},{"key":"ordinal_position","value":"${ordinal}"},{"key":"column_name","value":"${columnName}"},{"key":"last_scan_run_id","value":"'{{scanRunId}}'"},{"key":"observed_at","value":"'{{observedAt}}'"}
+    ]}}},
+    {"id":"writeColumn","type":"sqlWrite","name":"写入索引列","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"{{indexColumnTableId}}","writeType":"merge","saveAsWhole":true,"batchSize":"{{batchSize}}","data":{"__type__":"variable","value":"columnRow"},"fieldMap":{"__type__":"list-as-map","value":[
+      {"key":"source_id","value":"${source_id}"},{"key":"object_key","value":"${object_key}"},{"key":"index_name","value":"${index_name}"},{"key":"ordinal_position","value":"${ordinal_position}"},{"key":"column_name","value":"${column_name}"},{"key":"last_scan_run_id","value":"${last_scan_run_id}"},{"key":"observed_at","value":"${observed_at}"}
+    ]}}},
+    {"id":"finishColumn","type":"finishCycle","name":"结束索引列循环","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"results","type":"results","name":"返回索引状态","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"inspect","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"inspect","targetNodeId":"indexLoop","stepOrder":"1","edgeType":"P"},
+    {"id":"e3","sourceNodeId":"indexLoop","targetNodeId":"indexRow","stepOrder":"1","edgeType":"T"},
+    {"id":"e4","sourceNodeId":"indexRow","targetNodeId":"writeIndex","stepOrder":"1","edgeType":"T"},
+    {"id":"e5","sourceNodeId":"writeIndex","targetNodeId":"finishIndex","stepOrder":"1","edgeType":"T"},
+    {"id":"e6","sourceNodeId":"finishIndex","targetNodeId":"columnLoop","stepOrder":"1","edgeType":"T"},
+    {"id":"e7","sourceNodeId":"columnLoop","targetNodeId":"columnRow","stepOrder":"1","edgeType":"T"},
+    {"id":"e8","sourceNodeId":"columnRow","targetNodeId":"writeColumn","stepOrder":"1","edgeType":"T"},
+    {"id":"e9","sourceNodeId":"writeColumn","targetNodeId":"finishColumn","stepOrder":"1","edgeType":"T"},
+    {"id":"e10","sourceNodeId":"finishColumn","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}

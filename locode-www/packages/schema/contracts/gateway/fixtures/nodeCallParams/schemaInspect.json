@@ -11,6 +11,9 @@
     "includeColumns": "true|false, 是否输出列、主键",
     "includeIndexes": "true|false, 是否输出索引",
     "includeForeignKeys": "true|false, 是否输出外键",
-    "includeSystemSchema": "true|false, 是否包含 information_schema/mysql/pg_catalog 等系统 schema"
+    "includeSystemSchema": "true|false, 是否包含 information_schema/mysql/pg_catalog 等系统 schema",
+    "requiredCatalogs": "可选，调用方声明本次必须可见的 catalog 列表；数据库元数据未返回其中任一 catalog 时，将其记入 inaccessibleObjects 并令 totalKnown=false，避免权限过滤被误判为对象删除",
+    "flattenDetails": "true|false, 可选，默认 false；为 true 时附加有界的 indexSummaries/indexColumns/foreignKeyRelations/detailIssues 扁平数组，便于通用 cycle/map 逐行投影，不改变 tables 原有结构",
+    "maxFlatDetails": "可选，flattenDetails 所有扁平数组共享的总行上限，默认 5000，上限 20000；超限时 flatTruncated=true 并按部分扫描处理"
   }
 }

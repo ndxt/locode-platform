@@ -206,6 +206,191 @@ class Stage34CompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
             "row_locator like '1:%'"), "问题键必须包含页号，避免跨页覆盖");
     }
 
+    @Test
+    void metadataDetailsSnapshotsAndRelationsComposeWithIdempotentRerun() throws Exception {
+        Map<String, String> common = map(
+            "sourceDatabaseId", SOURCE_SERVICE_ID,
+            "catalog", "test",
+            "schema", "null",
+            "objectName", FIXTURE_TABLE_PREFIX + "%",
+            "sourceId", "fixture-source",
+            "scanRunId", "scan-stage34-metadata",
+            "maxObjects", "20",
+            "maxDetailsPerObject", "50",
+            "maxIssues", "100",
+            "batchSize", "20",
+            "observedAt", "2026-08-08 09:00:00",
+            "startedAt", "2026-08-08 08:59:00",
+            "finishedAt", "2026-08-08 09:00:00",
+            "issueTableId", TABLE_PREFIX + "meta_scan_issue",
+            "indexTableId", TABLE_PREFIX + "meta_index",
+            "indexColumnTableId", TABLE_PREFIX + "meta_index_column",
+            "relationTableId", TABLE_PREFIX + "meta_relation",
+            "snapshotTableId", TABLE_PREFIX + "meta_object_snapshot");
+
+        DataOptResult indexResult = runTemplate("metadata-sync-index.json", common);
+        assertNoFlowErrors(indexResult);
+        assertTrue(countStage34Rows(TABLE_PREFIX + "meta_index") >= 5,
+            "schemaInspect 的索引摘要应逐表落库");
+        assertTrue(countStage34Rows(TABLE_PREFIX + "meta_index_column") >= 5,
+            "复合索引必须展开为带顺序的索引列行");
+        assertEquals(1, scalarInt("select is_unique from " + TABLE_PREFIX
+            + "meta_index where index_name = 'PRIMARY' and object_key like '%fixture_orders%'"));
+        assertEquals(1, scalarInt("select ordinal_position from " + TABLE_PREFIX
+            + "meta_index_column where index_name = 'idx_fixture_orders_amount_updated' "
+            + "and column_name = 'amount'"));
+        assertEquals(2, scalarInt("select ordinal_position from " + TABLE_PREFIX
+            + "meta_index_column where index_name = 'idx_fixture_orders_amount_updated' "
+            + "and column_name = 'updated_at'"));
+
+        DataOptResult relationResult = runTemplate("metadata-sync-relation.json", common);
+        assertNoFlowErrors(relationResult);
+        assertEquals(1, countStage34RowsWhere(TABLE_PREFIX + "meta_relation",
+            "relation_type = 'FOREIGN_KEY' and constraint_name = 'fk_fixture_item_order'"));
+
+        DataOptResult snapshotResult = runTemplate("metadata-snapshot.json", common);
+        assertNoFlowErrors(snapshotResult);
+        int snapshotCount = countStage34Rows(TABLE_PREFIX + "meta_object_snapshot");
+        assertTrue(snapshotCount >= 5, "每个对象应有不可变快照");
+        assertEquals(snapshotCount, scalarInt("select count(*) from " + TABLE_PREFIX
+            + "meta_object_snapshot where char_length(structure_hash) = 64"));
+        String firstHash = scalarString("select structure_hash from " + TABLE_PREFIX
+            + "meta_object_snapshot order by object_key limit 1");
+        // 同一 scanRunId 重跑：PRIMARY/UNIQUE 业务键 merge，不应生成重复快照或改变 hash。
+        DataOptResult rerun = runTemplate("metadata-snapshot.json", common);
+        assertNoFlowErrors(rerun);
+        assertEquals(snapshotCount, countStage34Rows(TABLE_PREFIX + "meta_object_snapshot"));
+        assertEquals(firstHash, scalarString("select structure_hash from " + TABLE_PREFIX
+            + "meta_object_snapshot order by object_key limit 1"));
+    }
+
+    @Test
+    void metadataDetailTruncationIsAuditedWithoutPublishingCurrentDirectory() throws Exception {
+        Map<String, String> values = map(
+            "sourceDatabaseId", SOURCE_SERVICE_ID,
+            "catalog", "test",
+            "schema", "null",
+            "objectName", FIXTURE_TABLE_PREFIX + "%",
+            "sourceId", "fixture-source",
+            "scanRunId", "scan-stage34-partial",
+            "maxObjects", "20",
+            "maxDetailsPerObject", "1",
+            "maxIssues", "100",
+            "batchSize", "20",
+            "observedAt", "2026-08-08 10:00:00",
+            "issueTableId", TABLE_PREFIX + "meta_scan_issue");
+        DataOptResult complete = runTemplate("metadata-sync-table.json", map(
+            "sourceDatabaseId", SOURCE_SERVICE_ID, "catalog", "test", "schema", "null",
+            "objectName", FIXTURE_TABLE_PREFIX + "%", "sourceId", "fixture-source",
+            "scanRunId", "scan-stage34-current", "jobRunId", "job-stage34-current",
+            "maxObjects", "20", "maxDetailsPerObject", "50", "batchSize", "20",
+            "observedAt", "2026-08-08 09:00:00", "startedAt", "2026-08-08 08:59:00",
+            "finishedAt", "2026-08-08 09:00:00", "scanRunTableId", TABLE_PREFIX + "meta_scan_run",
+            "metaTableTableId", TABLE_PREFIX + "meta_table"));
+        assertNoFlowErrors(complete);
+        int currentCount = countStage34Rows(TABLE_PREFIX + "meta_table");
+
+        DataOptResult issues = runTemplate("metadata-scan-issues.json", values);
+        assertNoFlowErrors(issues);
+        assertTrue(countStage34Rows(TABLE_PREFIX + "meta_scan_issue") > 0,
+            "明细上限触发时必须逐对象/逐类落问题明细");
+        assertTrue(countStage34RowsWhere(TABLE_PREFIX + "meta_scan_issue",
+            "issue_type = 'TRUNCATED' and detail_json is not null") > 0);
+        // 问题 flow 只审计，不得绕过 metadata-sync-table 的完整性发布门。
+        assertEquals(currentCount, countStage34Rows(TABLE_PREFIX + "meta_table"));
+    }
+
+    @Test
+    void partialMetadataScanDoesNotReplaceCompleteDirectory() throws Exception {
+        Map<String, String> completeValues = map(
+            "sourceDatabaseId", SOURCE_SERVICE_ID, "catalog", "test", "schema", "null",
+            "objectName", FIXTURE_TABLE_PREFIX + "%", "sourceId", "fixture-source",
+            "scanRunId", "scan-stage34-full-before-partial", "jobRunId", "job-stage34-full",
+            "maxObjects", "20", "maxDetailsPerObject", "50", "batchSize", "20",
+            "observedAt", "2026-08-08 09:00:00", "startedAt", "2026-08-08 08:59:00",
+            "finishedAt", "2026-08-08 09:00:00", "scanRunTableId", TABLE_PREFIX + "meta_scan_run",
+            "metaTableTableId", TABLE_PREFIX + "meta_table");
+        assertNoFlowErrors(runTemplate("metadata-sync-table.json", completeValues));
+        int before = countStage34Rows(TABLE_PREFIX + "meta_table");
+        Map<String, String> partialValues = new HashMap<>(completeValues);
+        partialValues.put("scanRunId", "scan-stage34-partial-object");
+        partialValues.put("jobRunId", "job-stage34-partial");
+        partialValues.put("maxObjects", "1");
+        DataOptResult partial = runTemplate("metadata-sync-table.json", partialValues);
+        assertNoFlowErrors(partial);
+        assertEquals(1, scalarInt("select truncated from " + TABLE_PREFIX
+            + "meta_scan_run where scan_run_id = 'scan-stage34-partial-object'"));
+        assertEquals(before, countStage34Rows(TABLE_PREFIX + "meta_table"),
+            "PARTIAL 扫描不得覆盖完整 CURRENT 目录");
+    }
+
+    @Test
+    void completeScanRetiresOnlyObjectsAbsentFromLatestCompleteScan() throws Exception {
+        String retiredTable = TABLE_PREFIX + "fixture_retire_me";
+        executeDdl(projectService, "CREATE TABLE " + retiredTable
+            + " (id BIGINT PRIMARY KEY, note VARCHAR(32))");
+        Map<String, String> baseline = map(
+            "sourceDatabaseId", SOURCE_SERVICE_ID, "catalog", "test", "schema", "null",
+            "objectName", FIXTURE_TABLE_PREFIX + "%", "sourceId", "fixture-source",
+            "scanRunId", "scan-stage34-retire-before", "jobRunId", "job-stage34-retire-before",
+            "maxObjects", "30", "maxDetailsPerObject", "50", "batchSize", "20",
+            "observedAt", "2026-08-08 11:00:00", "startedAt", "2026-08-08 10:59:00",
+            "finishedAt", "2026-08-08 11:00:00", "scanRunTableId", TABLE_PREFIX + "meta_scan_run",
+            "metaTableTableId", TABLE_PREFIX + "meta_table");
+        assertNoFlowErrors(runTemplate("metadata-sync-table.json", baseline));
+        String retiredObjectKey = scalarString("select object_key from " + TABLE_PREFIX
+            + "meta_table where object_name = '" + retiredTable + "'");
+        assertEquals("CURRENT", scalarString("select catalog_status from " + TABLE_PREFIX
+            + "meta_table where object_key = '" + retiredObjectKey + "'"));
+
+        executeDdl(projectService, "DROP TABLE " + retiredTable);
+        Map<String, String> latest = new HashMap<>(baseline);
+        latest.put("scanRunId", "scan-stage34-retire-after");
+        latest.put("jobRunId", "job-stage34-retire-after");
+        latest.put("observedAt", "2026-08-08 11:05:00");
+        latest.put("startedAt", "2026-08-08 11:04:00");
+        latest.put("finishedAt", "2026-08-08 11:05:00");
+        assertNoFlowErrors(runTemplate("metadata-sync-table.json", latest));
+        assertEquals("SUCCEEDED", scalarString("select status from " + TABLE_PREFIX
+            + "meta_scan_run where scan_run_id = 'scan-stage34-retire-after'"));
+
+        Map<String, String> retire = map(
+            "projectDatabaseId", PROJECT_SERVICE_ID, "sourceId", "fixture-source",
+            "scanRunId", "scan-stage34-retire-after", "metaTableTableId", TABLE_PREFIX + "meta_table",
+            "maxRetireRows", "100", "batchSize", "20", "timeoutSeconds", "10",
+            "observedAt", "2026-08-08 11:06:00");
+        assertNoFlowErrors(runTemplate("metadata-retire-diff.json", retire));
+        assertEquals("RETIRED", scalarString("select catalog_status from " + TABLE_PREFIX
+            + "meta_table where object_key = '" + retiredObjectKey + "'"));
+        assertTrue(countStage34RowsWhere(TABLE_PREFIX + "meta_table",
+            "catalog_status = 'CURRENT' and object_name like '%fixture_orders%'") > 0,
+            "最新完整扫描仍发现的对象必须保持 CURRENT");
+
+        // 同一完整扫描重跑只更新同一行，不产生重复对象或重复退休副作用。
+        assertNoFlowErrors(runTemplate("metadata-retire-diff.json", retire));
+        assertEquals(1, countStage34RowsWhere(TABLE_PREFIX + "meta_table",
+            "object_key = '" + retiredObjectKey + "'"));
+
+        // PARTIAL 扫描不满足退休门，即使它没有返回已退休对象，也不能扩大差集。
+        Map<String, String> partial = new HashMap<>(latest);
+        partial.put("scanRunId", "scan-stage34-retire-partial");
+        partial.put("jobRunId", "job-stage34-retire-partial");
+        partial.put("maxObjects", "1");
+        partial.put("observedAt", "2026-08-08 11:10:00");
+        partial.put("startedAt", "2026-08-08 11:09:00");
+        partial.put("finishedAt", "2026-08-08 11:10:00");
+        assertNoFlowErrors(runTemplate("metadata-sync-table.json", partial));
+        assertEquals(1, scalarInt("select truncated from " + TABLE_PREFIX
+            + "meta_scan_run where scan_run_id = 'scan-stage34-retire-partial'"));
+        Map<String, String> partialRetire = new HashMap<>(retire);
+        partialRetire.put("scanRunId", "scan-stage34-retire-partial");
+        partialRetire.put("observedAt", "2026-08-08 11:11:00");
+        assertNoFlowErrors(runTemplate("metadata-retire-diff.json", partialRetire));
+        assertTrue(countStage34RowsWhere(TABLE_PREFIX + "meta_table",
+            "catalog_status = 'CURRENT' and object_name like '%fixture_orders%'") > 0,
+            "PARTIAL 扫描不得把未返回对象批量标记 RETIRED");
+    }
+
     private DataOptResult runTemplate(String flowFile, Map<String, String> values) throws Exception {
         return runTemplate(flowFile, values, null);
     }
@@ -338,8 +523,12 @@ class Stage34CompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
     private List<String> projectTableNames() {
         return List.of(
             TABLE_PREFIX + "meta_scan_run", TABLE_PREFIX + "meta_table",
-            TABLE_PREFIX + "meta_column", TABLE_PREFIX + "meta_lineage_edge",
-            TABLE_PREFIX + "lineage_edge", TABLE_PREFIX + "quality_issue");
+            TABLE_PREFIX + "meta_column", TABLE_PREFIX + "meta_scan_issue",
+            TABLE_PREFIX + "meta_object_snapshot", TABLE_PREFIX + "meta_index",
+            TABLE_PREFIX + "meta_index_column", TABLE_PREFIX + "meta_relation",
+            TABLE_PREFIX + "meta_lineage_edge", TABLE_PREFIX + "lineage_edge",
+            TABLE_PREFIX + "quality_issue", TABLE_PREFIX + "quality_rule",
+            TABLE_PREFIX + "quality_run", TABLE_PREFIX + "quality_result");
     }
 
     private void executeScript(DataService service, String path, Map<String, String> values)
@@ -369,9 +558,9 @@ class Stage34CompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
     private void dropStage34Tables() {
         List<String> names = new ArrayList<>();
         names.addAll(List.of(
-            "fixture_dashboard", "fixture_report", "fixture_order_item", "fixture_orders",
+            "fixture_dashboard", "fixture_report", "fixture_order_item", "fixture_orders", "fixture_retire_me",
             "fixture_quality_rows", "meta_scan_run", "meta_scan_issue", "meta_object_snapshot",
-            "meta_relation", "meta_index", "meta_column", "meta_table", "sql_definition",
+            "meta_relation", "meta_index", "meta_index_column", "meta_column", "meta_table", "sql_definition",
             "lineage_edge", "quality_rule", "quality_run", "quality_result", "quality_issue"));
         for (String suffix : names) {
             try {
@@ -420,6 +609,17 @@ class Stage34CompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
                 throw new AssertionError("查询无结果: " + sql);
             }
             return result.getInt(1);
+        }
+    }
+
+    private String scalarString(String sql) throws SQLException {
+        try (Connection connection = AbstractDBConnectPools.getDbcpConnect(projectService);
+             Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery(sql)) {
+            if (!result.next()) {
+                throw new AssertionError("查询无结果: " + sql);
+            }
+            return result.getString(1);
         }
     }
 

@@ -35,14 +35,17 @@ CREATE TABLE IF NOT EXISTS dmp_meta_scan_issue (
     scan_run_id           VARCHAR(64)  NOT NULL,
     object_key             VARCHAR(255) NULL,
     object_name            VARCHAR(255) NULL,
-    issue_part             VARCHAR(32)  NULL,
+    issue_part             VARCHAR(32)  NULL COMMENT 'object/columns/indexes/foreignKeys',
+    issue_ordinal          INT          NULL,
     issue_type             VARCHAR(32)  NOT NULL,
     reason_code            VARCHAR(64)  NULL,
     safe_message           VARCHAR(1000) NULL,
     detail_json            JSON         NULL,
+    observed_at            DATETIME     NULL,
     created_at             DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (issue_id),
-    KEY idx_dmp_scan_issue_run (scan_run_id)
+    UNIQUE KEY uk_dmp_scan_issue_run_id (scan_run_id, issue_id),
+    KEY idx_dmp_scan_issue_run (scan_run_id, issue_part)
 );
 
 -- 不可变技术快照；definition_json 只保存脱敏后的结构，不保存连接串或样例数据。
@@ -53,6 +56,7 @@ CREATE TABLE IF NOT EXISTS dmp_meta_object_snapshot (
     source_id             VARCHAR(64)  NOT NULL,
     object_key             VARCHAR(255) NOT NULL,
     object_type            VARCHAR(32)  NOT NULL,
+    canonical_algorithm    VARCHAR(64)  NOT NULL DEFAULT 'canonical-json-v1',
     structure_hash         CHAR(64)     NULL,
     definition_json        JSON         NOT NULL,
     observed_at            DATETIME     NOT NULL,
@@ -112,6 +116,19 @@ CREATE TABLE IF NOT EXISTS dmp_meta_index (
     last_scan_run_id       VARCHAR(64)  NULL,
     observed_at            DATETIME     NULL,
     PRIMARY KEY (source_id, object_key, index_name)
+);
+
+-- 复合索引的列顺序不能压缩在 JSON 摘要后丢失；一行对应一个 index ordinal。
+CREATE TABLE IF NOT EXISTS dmp_meta_index_column (
+    source_id          VARCHAR(64)  NOT NULL,
+    object_key         VARCHAR(255) NOT NULL,
+    index_name         VARCHAR(255) NOT NULL,
+    ordinal_position   INT          NOT NULL,
+    column_name        VARCHAR(255) NOT NULL,
+    last_scan_run_id   VARCHAR(64)  NULL,
+    observed_at        DATETIME     NULL,
+    PRIMARY KEY (source_id, object_key, index_name, ordinal_position),
+    KEY idx_dmp_index_column_scan (source_id, last_scan_run_id)
 );
 
 CREATE TABLE IF NOT EXISTS dmp_meta_relation (
