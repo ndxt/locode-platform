@@ -5331,8 +5331,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       await this.syncApiDraft(projectId, renamedNode, content, existingLink);
     } else {
       if (getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined)) {
-        await this.syncSharedFileTreeFromLocal(projectId, [], `rename:${nodeId}->${newName}`);
-        await this.restoreV1DraftSynced(projectId, pendingLink);
+        await this.syncSharedFileTreeFromLocal(projectId, [], `rename:${nodeId}->${newName}`, [
+          nodeId,
+        ]);
+        if (existingLink?.syncStatus === 'synced') {
+          await this.restoreV1DraftSynced(projectId, pendingLink);
+        }
         return renamedNode;
       }
       await this.syncFlowDraft(projectId, renamedNode, content, existingLink);
@@ -5342,7 +5346,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       renamedNode,
       (await this.loadDraftLink(projectId, nodeId)) ?? pendingLink,
     );
-    await this.syncSharedFileTreeFromLocal(projectId, [], `rename:${nodeId}->${newName}`);
+    await this.syncSharedFileTreeFromLocal(projectId, [], `rename:${nodeId}->${newName}`, [nodeId]);
     await this.restoreV1DraftSynced(projectId, pendingLink);
     return renamedNode;
   }
@@ -5402,20 +5406,23 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       this.notifyWorkspace(projectId);
       return node;
     }
+    const existingLink =
+      node.type === 'file' && isSharedFileType(node.fileType)
+        ? await this.loadDraftLink(projectId, node.id)
+        : undefined;
     const pendingLink =
       node.type === 'file' && isSharedFileType(node.fileType)
-        ? await this.markV1DraftPending(
-            projectId,
-            node,
-            await this.loadDraftLink(projectId, node.id),
-          )
+        ? await this.markV1DraftPending(projectId, node, existingLink)
         : undefined;
     await this.syncSharedFileTreeFromLocal(
       projectId,
       [],
       `move:${nodeId}->${newParentId ?? 'root'}`,
+      [nodeId],
     );
-    await this.restoreV1DraftSynced(projectId, pendingLink);
+    if (existingLink?.syncStatus === 'synced') {
+      await this.restoreV1DraftSynced(projectId, pendingLink);
+    }
     return node;
   }
 
@@ -6341,9 +6348,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     projectId: string,
     tombstones: SharedFileTreeTombstone[] = [],
     reason = 'unknown',
+    includePendingFileIds: readonly string[] = [],
   ): Promise<SharedFileTreeSyncResult> {
     return await runSharedFileTreeExclusive(this.options.applicationId, () =>
-      this.syncSharedFileTreeFromLocalUnlocked(projectId, tombstones, reason),
+      this.syncSharedFileTreeFromLocalUnlocked(
+        projectId,
+        tombstones,
+        reason,
+        includePendingFileIds,
+      ),
     );
   }
 
@@ -6351,6 +6364,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     projectId: string,
     tombstones: SharedFileTreeTombstone[] = [],
     reason = 'unknown',
+    includePendingFileIds: readonly string[] = [],
   ): Promise<SharedFileTreeSyncResult> {
     this.debug(
       'shared-tree:sync-from-local:start',
@@ -6390,6 +6404,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       projectId,
       existingManifest,
       mergedTombstones,
+      new Set(includePendingFileIds),
     );
     if (isSameSharedFileTreeManifestContent(existingManifest, manifest)) {
       if (storageState.source === 'legacyModuleConfig') {
@@ -6487,6 +6502,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     projectId: string,
     existingManifest: SharedFileTreeManifest,
     tombstones: SharedFileTreeTombstone[],
+    includePendingFileIds: ReadonlySet<string> = new Set(),
   ): Promise<{ manifest: SharedFileTreeManifest; skippedFileIds: string[] }> {
     const nodes = await this.baseVfs.listTree(projectId);
     const expandedTombstones = expandSharedDirectoryTombstones(existingManifest, tombstones);
@@ -6516,7 +6532,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         continue;
       }
       const link = await this.loadDraftLink(projectId, node.id);
-      if (link?.syncStatus !== 'synced' || link.visibility === 'recovery') {
+      const includeExplicitPending =
+        includePendingFileIds.has(node.id) &&
+        link?.syncStatus === 'pending' &&
+        hasRemoteDraft(link);
+      if (
+        !link ||
+        (link.syncStatus !== 'synced' && !includeExplicitPending) ||
+        link.visibility === 'recovery'
+      ) {
         skippedFileIds.add(node.id);
         continue;
       }

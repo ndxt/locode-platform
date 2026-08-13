@@ -5858,6 +5858,88 @@ export default function Page() {
     await expect(adapter.listTree('app-1')).resolves.toEqual([{ ...node, syncStatus: 'clean' }]);
   });
 
+  it('updates the V1 manifest when moving a pre-existing pending remote file', async () => {
+    const now = Date.now();
+    const sourceDir: FSNodeMetadata = {
+      id: 'source-dir',
+      name: '源目录',
+      type: 'directory',
+      parentId: null,
+      path: '/源目录',
+      createdAt: now,
+      updatedAt: now,
+    };
+    const targetDir: FSNodeMetadata = {
+      ...sourceDir,
+      id: 'target-dir',
+      name: '目标目录',
+      path: '/目标目录',
+    };
+    const pageNode = { ...createNode(), parentId: sourceDir.id, path: '/源目录/Page 1.page.json' };
+    const { vfs, contents } = createStatefulBaseVfs([sourceDir, targetDir, pageNode]);
+    contents.set(pageNode.id, createPageSchema('Page 1 updated'));
+    let storedLink: LocodeDraftLink = {
+      projectId: 'app-1',
+      fileId: pageNode.id,
+      fileType: 'page',
+      remoteId: 'remote-page-1',
+      remoteExists: true,
+      syncStatus: 'pending',
+      lastSyncedDigest: createDraftDigest(pageNode, createPageSchema('Page 1')),
+    };
+    loadLocodeDraftLinkMock.mockImplementation(async () => storedLink);
+    listLocodeDraftLinksMock.mockImplementation(async () => [storedLink]);
+    saveLocodeDraftLinkMock.mockImplementation(async (...args: unknown[]) => {
+      storedLink = args[0] as LocodeDraftLink;
+    });
+    const request = createSharedFileTreeRequest({
+      version: 1,
+      applicationId: 'app-1',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      nodes: [
+        {
+          id: sourceDir.id,
+          type: 'directory',
+          name: sourceDir.name,
+          parentId: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: pageNode.id,
+          type: 'file',
+          fileType: 'page',
+          name: pageNode.name,
+          parentId: sourceDir.id,
+          remoteId: storedLink.remoteId,
+          remoteModuleId: 'app-1_files',
+          createdAt: pageNode.createdAt,
+          updatedAt: pageNode.updatedAt,
+        },
+      ],
+      tombstones: [],
+    });
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: { request } as never,
+    });
+
+    await adapter.move('app-1', pageNode.id, targetDir.id);
+
+    const manifest = getLastTableDesignPutFileTree(request);
+    expect(manifest?.nodes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: pageNode.id, parentId: targetDir.id }),
+      ]),
+    );
+    expect(storedLink).toMatchObject({
+      remoteId: 'remote-page-1',
+      remoteExists: true,
+      syncStatus: 'pending',
+    });
+  });
+
   it('syncs gateway rename to the remote draft metadata', async () => {
     const originalNode = createApiNode();
     const renamedNode = { ...originalNode, name: 'API 1 renamed', path: '/API 1 renamed.api.json' };

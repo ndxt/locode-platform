@@ -71,4 +71,25 @@ describe('locode draft link store scope isolation', () => {
     await removeLocodeDraftLinks(projectId, ['legacy-file'], scopeKey);
     await expect(listLocodeDraftLinks(projectId, scopeKey)).resolves.toEqual([]);
   });
+
+  it.each([true, false])('round-trips remoteExists=%s through IndexedDB', async (remoteExists) => {
+    const projectId = `remote-exists-${String(remoteExists)}`;
+    await saveLocodeDraftLink({
+      projectId,
+      fileId: 'pending-file',
+      fileType: 'page',
+      remoteId: 'remote-draft',
+      remoteExists,
+      syncStatus: 'pending',
+    });
+
+    await expect(listLocodeDraftLinks(projectId)).resolves.toEqual([
+      expect.objectContaining({
+        fileId: 'pending-file',
+        remoteId: 'remote-draft',
+        remoteExists,
+        syncStatus: 'pending',
+      }),
+    ]);
+  });
 });
