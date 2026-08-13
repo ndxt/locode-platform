@@ -1,5 +1,6 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
+import com.alibaba.fastjson2.JSON;
 import com.centit.support.algorithm.*;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
@@ -15,6 +16,7 @@ import net.locode.platform.dde.engine.bizopt.logic.MapDataOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
+import net.locode.platform.dde.service.DataScopePowerManager;
 import net.locode.platform.dde.utils.*;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataService;
@@ -51,6 +53,8 @@ public class WriteSqlOperation implements BizOperation {
     private MetaDataCache metaDataCache;
     @Autowired
     private MessageSource messageSource;
+    @Autowired
+    private DataScopePowerManager dataScopePowerManager;
 
     // ======================== 内部辅助类 ========================
     /** 写入操作的上下文，封装多个方法间传递的公共参数 */
@@ -217,6 +221,19 @@ public class WriteSqlOperation implements BizOperation {
         dataOptContext.recordCurrentInputCount(inputCount);
         dataOptContext.checkInputRows(inputCount);
         dataOptContext.checkOutputRows(inputCount);
+        // 数据范围权限：写入前按行级白名单校验，不在范围内的数据拒绝写入（参照 MetadataUpdateOperation 语义）
+        DataScopePowerUtil.ResolvedDataScope scope = DataScopePowerUtil.resolveDataScopeFilter(
+                dataScopePowerManager, null, dataOptContext);
+        if (scope != null) {
+            String scopeTableName = tableInfo.getTableName();
+            for (Map<String, Object> objectMap : optData) {
+                if (!scope.filter().checkObject(objectMap, scopeTableName, scope.filters())) {
+                    throw new ObjectException(ResponseData.ERROR_BAD_PROCESS_DATASCOPE,
+                            messageSource.getMessage("dde.707.bad_process_data_scope",
+                                    new Object[]{JSON.toJSONString(scope.filters())}, dataOptContext.getLocale()));
+                }
+            }
+        }
         // 写入过程中可能回填主键/逐行结果，无法无复制地提前证明最终字节数。
         dataOptContext.rejectInPlaceMaxBytes("sqlWrite");
         String writeType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "writeType", "merge");

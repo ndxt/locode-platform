@@ -1,6 +1,6 @@
 # Locode 数据范围权限设计方案
 
-> 状态：**方案稿 v0.1，待评审**。本文档为设计文档，未改动任何代码。
+> 状态：**方案稿 v0.2 — P0 第一步已落地**。已补齐算子数据范围覆盖（`RunSqlOperation` / `WriteSqlOperation` / `MetadataQueryOperation.get` 接入）并抽出统一注入工具 `DataScopePowerUtil`（JDK17 编译通过）；预设编译、列级权限、default-deny、声明式自动注入等仍为设计，待逐步实现。
 >
 > 范围：针对平台"数据范围权限"（基于 `F_OPT_DATA_SCOPE` 的动态行级过滤）能力进行对标分析与增强设计。
 > 不涉及设计期 API 绑定（手段 1）、业务分支（手段 2）的改造——这两项是设计期固化的，不在动态配置范畴。
@@ -36,8 +36,7 @@
   → 拼入元数据查询 SQL 或参数驱动 SQL 的 {} 锚点位置
 ```
 
-**真正生效的算子（实测）**：仅 `MetadataQueryOperation(list)`、`MetadataUpdateOperation(行级白名单校验)`、`QuerySqlOperation(需手写锚点)` 三个。
-任务描述中列出的 `RunSqlOperation`、`WriteSqlOperation` **实际未接入**（已确认无相关引用）；`MetadataQueryOperation.get` 单对象模式也无过滤。
+**P0 第一步接入前实测生效的算子**：仅 `MetadataQueryOperation(list)`、`MetadataUpdateOperation(行级白名单校验)`、`QuerySqlOperation(需手写锚点)` 三个；`RunSqlOperation`、`WriteSqlOperation` 原本未接入，`MetadataQueryOperation.get` 单对象模式也无过滤。**这三处缺口已由 P0 第一步补齐**——三个算子均接入数据范围，并抽出统一注入工具 `DataScopePowerUtil`（5 个算子共用，含批量场景的快照式复用优化），详见 [03 §4.4](03-recommended-design.md)。
 
 ## 3. 与主流产品的差距（详见 02）
 
@@ -89,7 +88,7 @@
 
 | 阶段 | 目标 | 主要工作 | 风险 / 性质 |
 | --- | --- | --- | --- |
-| **P0 补漏** | 修缺陷、堵安全漏洞 | 修 `userUnits` 映射 bug；修注释/实现矛盾；接入 RunSql/WriteSql/get；新增 default-deny 开关 | 低风险，部分为 breaking（语义修正） |
+| **P0 补漏**（大部分已完成） | 修缺陷、堵安全漏洞 | ✅修 `userUnits` 映射 bug；✅修注释/实现矛盾；✅接入 RunSql/WriteSql/get；⏸️新增 default-deny 开关（暂缓，待方案讨论后实施） | 低风险，部分为 breaking（语义修正） |
 | **P1 业务化** | 让业务人员能用 | 预设范围枚举 + 编译器；MetaColumn 列级策略；配置期校验；模拟测试面板 | 中，前端需配套 |
 | **P2 声明式** | 自动覆盖、降低管理成本 | MetaTable 声明式注入；owner 字段；角色×表 绑定；OPT_SCOPE_CODES 关联表演进 | 中高，涉及运行时注入改造 |
 

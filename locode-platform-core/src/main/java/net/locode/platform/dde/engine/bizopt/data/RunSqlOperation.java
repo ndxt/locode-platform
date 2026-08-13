@@ -10,6 +10,7 @@ import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
+import net.locode.platform.dde.service.DataScopePowerManager;
 import net.locode.platform.dde.utils.*;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.service.MetaDataCache;
@@ -31,6 +32,9 @@ public class RunSqlOperation implements BizOperation {
 
     @Autowired
     private MessageSource messageSource;
+
+    @Autowired
+    private DataScopePowerManager dataScopePowerManager;
 
     /**
      * type: sqlRun
@@ -76,14 +80,21 @@ public class RunSqlOperation implements BizOperation {
             dataOptContext.checkOutputForPublication(runSql, 1);
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect( metaDataCache.getDataService(databaseCode));
             dataOptContext.checkExecutionAllowed();
-            QueryAndNamedParams batchQap = ParamsDrivenSQL.translateQuery(runSql, CollectionsOpt.objectToMap(queryParams.get(0)));
+            // 数据范围：批量场景解析一次，循环内复用（快照式注入，避免变量累积与重复 DB 查询）
+            DataScopePowerUtil.ResolvedDataScope scope = DataScopePowerUtil.resolveDataScopeFilter(
+                    dataScopePowerManager, null, dataOptContext);
+            QueryAndNamedParams batchQap = scope != null
+                    ? DataScopePowerUtil.translateSqlWithResolvedScope(scope, runSql, CollectionsOpt.objectToMap(queryParams.get(0)))
+                    : ParamsDrivenSQL.translateQuery(runSql, CollectionsOpt.objectToMap(queryParams.get(0)));
             QueryAndParams batchParams = QueryAndParams.createFromQueryAndNamedParams(batchQap);
             int count = 0;
             try (java.sql.PreparedStatement statement = conn.prepareStatement(batchParams.getQuery())) {
                 DdeJdbcTimeouts.apply(statement, dataOptContext);
                 for(Object object : queryParams){
                     dataOptContext.checkExecutionAllowed();
-                    QueryAndNamedParams rowQap = ParamsDrivenSQL.translateQuery(runSql, CollectionsOpt.objectToMap(object));
+                    QueryAndNamedParams rowQap = scope != null
+                            ? DataScopePowerUtil.translateSqlWithResolvedScope(scope, runSql, CollectionsOpt.objectToMap(object))
+                            : ParamsDrivenSQL.translateQuery(runSql, CollectionsOpt.objectToMap(object));
                     QueryAndParams rowParams = QueryAndParams.createFromQueryAndNamedParams(rowQap);
                     DatabaseAccess.setQueryStmtParameters(statement, rowParams.getParams());
                     count += statement.executeUpdate();
@@ -104,7 +115,11 @@ public class RunSqlOperation implements BizOperation {
             dataOptContext.recordCurrentInputCount(1);
             dataOptContext.checkInputRows(1);
             dataOptContext.checkOutputRows(1);
-            QueryAndNamedParams qap = ParamsDrivenSQL.translateQuery(runSql, queryParams);
+            QueryAndNamedParams qap = DataScopePowerUtil.translateSqlWithDataScope(
+                    dataScopePowerManager, runSql, queryParams, dataOptContext);
+            if (qap == null) {
+                qap = ParamsDrivenSQL.translateQuery(runSql, queryParams);
+            }
             Map<String, Object> executeParams = CollectionsOpt.unionTwoMap(qap.getParams(), queryParams);
             QueryAndNamedParams executeQap = new QueryAndNamedParams(qap.getQuery(), executeParams);
             dataOptContext.checkOutputForPublication(executeQap, 1);

@@ -47,7 +47,7 @@ ALTER TABLE F_OPT_DATA_SCOPE ADD SCOPE_TYPE   VARCHAR(16) DEFAULT 'EXPRESSION'; 
 ALTER TABLE F_OPT_DATA_SCOPE ADD SCOPE_PRESET VARCHAR(32);                       -- SELF|DEPT|DEPT_AND_SUB|UNITS|ALL|CUSTOM
 ALTER TABLE F_OPT_DATA_SCOPE ADD SCOPE_PARAMS TEXT;                              -- JSON：预设参数，如 {"units":["D01","D02"],"ownerField":"createdBy"}
 ALTER TABLE F_OPT_DATA_SCOPE ADD TARGET_TABLE  VARCHAR(128);                      -- 目标表名（声明式/列级关联）
-ALTER TABLE F_OPT_DATA_SCOPE ALTER COLUMN FILTER_CONDITION VARCHAR(4096) NULL;   -- 放宽长度、允许空（预设可无表达式）
+ALTER TABLE F_OPT_DATA_SCOPE ALTER COLUMN FILTER_CONDITION VARCHAR(4096) NULL;   -- 现状 varchar(1024) NOT NULL（合理）；仅在引入预设(SCOPE_TYPE=PRESET 且 ALL 无表达式)时才需放宽为 4096+NULL，属 P1 配套，非必做
 ```
 
 - `SCOPE_TYPE=PRESET` 时，运行时由"预设编译器"根据 `SCOPE_PRESET` + `SCOPE_PARAMS` 动态生成 filterCondition；
@@ -144,12 +144,23 @@ return filters;
 
 ### 4.4 算子接入（决策 5）
 
-| 算子 | 改造 |
-| --- | --- |
-| `MetadataQueryOperation.get` | 取出单对象后 `dataPowerFilter.checkObject(obj, table, filters)`，不匹配 → 视为不存在（返回 null/404），避免泄漏存在性 |
-| `RunSqlOperation` | 仿 `QuerySqlOperation.translateSql`（`:412-446`）增加 `createUserDataPowerFilter` + 锚点翻译；**P2 进一步支持声明式自动包 where** |
-| `WriteSqlOperation` | 写前按 `MetadataUpdateOperation` 的行级白名单语义校验；有 MetaTable 关联时走 checkObject |
-| 声明式（P2） | 基于 `MetaTable` 自动注入：`select ... from T` → `select ... from T where <compiled filter>`，配合 `sqlAnalyze` 识别查询的主表 |
+| 算子 | 改造 | 状态 |
+| --- | --- | --- |
+| `MetadataQueryOperation.get` | 取出单对象后 `checkObjectInDataScope` 校验，不匹配 → 视为不存在（置 null，避免泄漏存在性） | ✅ 本次 |
+| `RunSqlOperation` | 经 `translateSqlWithDataScope`（non-batch）/ `translateSqlWithResolvedScope`（batch：循环外解析一次、循环内快照式复用，避免变量累积与重复 DB 查询）注入 `{table alias}` 锚点 | ✅ 本次 |
+| `WriteSqlOperation` | 写前 `resolveDataScopeFilter` + 逐行 `checkObject`，不匹配抛 `dde.707`（与 MetadataUpdateOperation 一致） | ✅ 本次 |
+| `QuerySqlOperation` / `MetadataQuery.list` / `MetadataUpdate` | 改用 `DataScopePowerUtil`（消除内联样板，行为不变） | ✅ 本次重构 |
+| 声明式（P2） | 基于 `MetaTable` 自动注入：`select ... from T` → `select ... from T where <compiled filter>`，配合 `sqlAnalyze` 识别查询的主表 | ⏳ P2 |
+
+**`DataScopePowerUtil` API**（`locode-platform-core/.../dde/utils/`，JDK17 编译通过）：
+
+| 方法 | 模式 | 用途 |
+| --- | --- | --- |
+| `resolveDataScopeFilter(manager, sourceData, ctx)` | 解析 | 返回 `ResolvedDataScope(filter, filters)`，供需引用 filters（如错误消息）或批量复用的场景；无数据范围返回 null |
+| `translateSqlWithDataScope(manager, sql, params, ctx)` | 锚点 | 把过滤条件注入 `{table alias}` 锚点；QuerySql / RunSql(non-batch) |
+| `translateSqlWithResolvedScope(scope, sql, rowParams)` | 锚点+复用 | 批量逐行：快照式注入（备份→addSourceData→翻译→还原），避免变量累积；RunSql(batch) |
+| `translateTableFilterWithDataScope(manager, table, params, ctx)` | extFilter | 编译为独立 where 片段；MetadataQuery.list |
+| `checkObjectInDataScope(manager, obj, table, params, ctx)` | 对象校验 | 单条数据是否在范围内；MetadataQuery.get |
 
 > 声明式注入是消除"锚点静默失效"（局限 #2）的根本手段：只要 SQL 命中了受保护的 MetaTable，就一定有过滤，不再依赖开发者记得写 `{}`。
 
@@ -210,16 +221,18 @@ resp: {
 
 ### P0 — 补漏与安全修复（低风险，优先）
 
-| 任务 | 改造点 | 性质 |
-| --- | --- | --- |
-| 修 `userUnits` 映射 bug | `DataScopePowerManagerImpl:70-71` 改 `UserUnit::getUnitCode` | bug 修复（注意核实是否有调用方依赖现状） |
-| 修注释/实现矛盾 | `DataPowerFilter:214` 注释改为"并集"或调整实现 | 文档一致性 |
-| `MetadataQueryOperation.get` 接入单对象过滤 | `:189-208` | 安全补齐 |
-| `RunSqlOperation` / `WriteSqlOperation` 接入锚点过滤 | 仿 `QuerySqlOperation` | 安全补齐 |
-| 新增 `dataScopePolicy` 开关（默认 OPTIONAL） | `DataScopePowerManagerImpl` + 配置 | 兼容，可选开启 REQUIRED |
-| `FILTER_CONDITION` 放宽长度 + 允许空 | DDL | 兼容 |
+| 任务 | 改造点 | 性质 | 状态 |
+| --- | --- | --- | --- |
+| 修 `userUnits` 映射 bug | `DataScopePowerManagerImpl:70-71` 改 `UserUnit::getUnitCode` | bug 修复（注意核实是否有调用方依赖现状） | ⏳ 待办 |
+| 修注释/实现矛盾 | `DataPowerFilter:214` 注释改为"并集"或调整实现 | 文档一致性 | ⏳ 待办 |
+| `MetadataQueryOperation.get` 接入单对象过滤 | `:189-208`，经 `checkObjectInDataScope` | 安全补齐 | ✅ 已完成 |
+| `RunSqlOperation` / `WriteSqlOperation` 接入 | 经 `DataScopePowerUtil`（锚点 + 写前 checkObject） | 安全补齐 | ✅ 已完成 |
+| 抽出统一注入工具 | `DataScopePowerUtil`（5 算子共用，含 batch 快照复用） | 可维护性 | ✅ 已完成 |
+| 新增 `dataScopePolicy` 开关（默认 OPTIONAL） | `DataScopePowerManagerImpl` + 配置 | 兼容，可选开启 REQUIRED | ⏸️ **暂缓**：待方案讨论（配置粒度 API/MetaTable 级、默认值、REQUIRED 迁移策略）后再实施 |
+| ~~`FILTER_CONDITION` 放宽长度 + 允许空~~ | DDL | 兼容 | ⏳ 移至 P1（现状 varchar(1024) NOT NULL 合理；仅预设 ALL 场景需放宽，属 P1 配套） |
 
-**验收**：现有数据范围用例全部不变；新接入算子在配错范围时正确过滤；REQUIRED 模式下未配置返回空集。
+**本次验收**：`locode-platform-core` JDK17 编译通过；3 处缺口算子（get/RunSql/WriteSql）已接入；现有 3 算子（QuerySql/list/MetadataUpdate）改用 Util、行为不变；错误语义与既有 `dde.707` 一致。
+**剩余 P0**（userUnits bug、注释矛盾、default-deny 开关、DDL）待后续步骤处理。
 
 ### P1 — 业务化（业务人员可用）
 

@@ -1,0 +1,184 @@
+package net.locode.platform.dde.utils;
+
+import com.centit.support.database.utils.QueryAndNamedParams;
+import net.locode.platform.dde.model.DataOptContext;
+import net.locode.platform.dde.model.DataPowerFilter;
+import net.locode.platform.dde.service.DataScopePowerManager;
+import net.locode.platform.system.po.UserInfo;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 数据范围权限过滤条件注入工具。
+ *
+ * <p>统一封装"取当前用户在当前 API 上的数据范围 → 构造过滤器 → 翻译/校验"的通用逻辑，
+ * 供数据类算子（元数据查询/更新、参数驱动 SQL 查询/运行/写入）复用，避免每个算子重复编写
+ * 取用户、查绑定、构造 {@link DataPowerFilter} 的样板代码。</p>
+ *
+ * <p>三类用法：</p>
+ * <ul>
+ *   <li>{@link #translateSqlWithDataScope} —— 参数驱动 SQL 的锚点模式：
+ *       把数据范围过滤条件注入 SQL 中的 {@code {table alias}} 锚点位置。
+ *       用于 QuerySqlOperation、RunSqlOperation。</li>
+ *   <li>{@link #translateTableFilterWithDataScope} —— 元数据查询的 extFilter 模式：
+ *       把数据范围编译为独立的 where 片段，由调用方追加到查询。
+ *       用于 MetadataQueryOperation.list。</li>
+ *   <li>{@link #checkObjectInDataScope} —— 对象级校验：
+ *       判断单条数据是否在当前用户的数据范围内，用于单对象查询（get）和写入前的行级白名单校验。</li>
+ * </ul>
+ *
+ * <p>语义约定：{@code listUserDataFiltersByApiId} 返回 {@code null} 或空集表示该用户在此 API 上
+ * 无数据范围限制（全权限，默认开放），此时本工具的所有方法均不过滤——
+ * {@code translateXxx} 返回 {@code null}（调用方应回退到不带范围的普通翻译）、
+ * {@code checkObjectInDataScope} 返回 {@code true}（允许访问）。</p>
+ *
+ * @see DataPowerFilter
+ * @see DataScopePowerManager
+ */
+public final class DataScopePowerUtil {
+
+    private DataScopePowerUtil() {
+    }
+
+    /**
+     * 解析当前用户在当前 API 上的数据范围，返回过滤器与过滤条件。
+     *
+     * <p>供需要复用同一过滤器（如批量逐行处理、错误消息需引用具体过滤条件）的调用方使用。
+     * 单次翻译场景可直接用 {@link #translateSqlWithDataScope} /
+     * {@link #translateTableFilterWithDataScope} / {@link #checkObjectInDataScope}。</p>
+     *
+     * @param manager    数据范围权限管理器
+     * @param sourceData 额外上下文数据（查询参数等，可为 {@code null}）；会并入过滤器的变量源，
+     *                   供过滤表达式中的 {@code {参数引用}} 取值
+     * @param context    数据操作上下文（取当前用户、租户、API 信息）
+     * @return 数据范围解析结果；当前用户为空或无数据范围限制时返回 {@code null}
+     */
+    public static ResolvedDataScope resolveDataScopeFilter(DataScopePowerManager manager,
+                                                           Map<String, Object> sourceData,
+                                                           DataOptContext context) {
+        UserInfo user = context.getCurrentUser();
+        if (user == null) {
+            return null;
+        }
+        String topUnit = context.fetchTopUnit();
+        List<String> filters = manager.listUserDataFiltersByApiId(topUnit,
+            user.getUserCode(), context.getOptApiInfo().getOptApiId());
+        if (filters == null || filters.isEmpty()) {
+            return null;
+        }
+        DataPowerFilter filter = manager.createUserDataPowerFilter(user, topUnit,
+            context.getOptApiInfo().getApplicationId());
+        if (sourceData != null) {
+            filter.addSourceData(sourceData);
+        }
+        return new ResolvedDataScope(filter, filters);
+    }
+
+    /**
+     * 参数驱动 SQL 锚点模式：把数据范围过滤条件注入 SQL 的 {@code {table alias}} 锚点。
+     *
+     * <p>SQL 中未书写锚点时，即使配置了数据范围也不会注入（与既有行为一致）；锚点是过滤条件的
+     * "挂载点"。此方法用于 QuerySqlOperation、RunSqlOperation 等 SQL 直接由用户书写的算子。</p>
+     *
+     * @param manager 数据范围权限管理器
+     * @param sql     待翻译的参数驱动 SQL（可含 {@code {table alias}} 锚点）
+     * @param params  查询参数（同时并入过滤器变量源）
+     * @param context 数据操作上下文
+     * @return 注入数据范围后的 SQL 与参数；当前用户为空或无数据范围限制时返回 {@code null}，
+     *         调用方应回退到 {@link com.centit.support.database.utils.ParamsDrivenSQL#translateQuery}
+     *         做不带范围的普通参数翻译
+     */
+    public static QueryAndNamedParams translateSqlWithDataScope(DataScopePowerManager manager,
+                                                                String sql, Map<String, Object> params,
+                                                                DataOptContext context) {
+        ResolvedDataScope scope = resolveDataScopeFilter(manager, params, context);
+        return scope == null ? null : scope.filter().translateQuery(sql, scope.filters());
+    }
+
+    /**
+     * 参数驱动 SQL 锚点模式（复用已解析的数据范围，供批量逐行场景）。
+     *
+     * <p>批量场景下每行参数不同但数据范围相同：循环外用 {@link #resolveDataScopeFilter} 解析一次
+     * 得到 {@code scope}，循环内每行调用本方法。内部对当前行参数做快照式注入（翻译后还原过滤器
+     * 上下文），避免多次 {@code addSourceData} 造成变量累积导致取值错乱。这样只需一次数据范围
+     * 解析（一次 DB 查询），而非每行重复解析。</p>
+     *
+     * @param scope     循环外解析的数据范围（调用方已确认非 {@code null}；为 {@code null} 表示无
+     *                  数据范围，调用方应回退到 {@link com.centit.support.database.utils.ParamsDrivenSQL#translateQuery}）
+     * @param sql       待翻译的参数驱动 SQL（可含 {@code {table alias}} 锚点）
+     * @param rowParams 当前行的参数（可为 {@code null}）
+     * @return 注入数据范围后的 SQL 与参数
+     */
+    public static QueryAndNamedParams translateSqlWithResolvedScope(ResolvedDataScope scope,
+                                                                    String sql, Map<String, Object> rowParams) {
+        DataPowerFilter filter = scope.filter();
+        Map<String, Object> snapshot = filter.getSourceData();
+        Map<String, Object> backup = snapshot == null ? null : new HashMap<>(snapshot);
+        if (rowParams != null) {
+            filter.addSourceData(rowParams);
+        }
+        try {
+            return filter.translateQuery(sql, scope.filters());
+        } finally {
+            filter.setSourceData(backup);
+        }
+    }
+
+    /**
+     * 元数据查询 extFilter 模式：把数据范围编译为独立的 where 片段（不含 {@code where} 关键字）。
+     *
+     * <p>调用方负责把返回的 where 片段追加到元数据查询语句（通常作为 extFilter），
+     * 并把参数并入查询参数。用于 MetadataQueryOperation.list。</p>
+     *
+     * @param manager   数据范围权限管理器
+     * @param tableName 当前查询的目标表名（过滤表达式中的 {@code [table.column]} 以此匹配）
+     * @param params    查询参数（同时并入过滤器变量源）
+     * @param context   数据操作上下文
+     * @return where 片段与参数；当前用户为空或无数据范围限制时返回 {@code null}
+     */
+    public static QueryAndNamedParams translateTableFilterWithDataScope(DataScopePowerManager manager,
+                                                                        String tableName,
+                                                                        Map<String, Object> params,
+                                                                        DataOptContext context) {
+        ResolvedDataScope scope = resolveDataScopeFilter(manager, params, context);
+        if (scope == null) {
+            return null;
+        }
+        Map<String, String> tableAlias = new HashMap<>(4);
+        tableAlias.put(tableName, "");
+        return scope.filter().translateQueryFilter(tableAlias, scope.filters());
+    }
+
+    /**
+     * 对象级数据范围校验：判断单条数据是否在当前用户的数据范围内。
+     *
+     * <p>用于单对象查询（get，取后校验，不匹配视为不存在以避免泄漏存在性）和写入前的行级
+     * 白名单校验（参照 MetadataUpdateOperation 的语义：不在范围内的数据拒绝写入）。
+     * 任一过滤条件匹配即视为在范围内（与 {@link DataPowerFilter#checkObject} 一致）。</p>
+     *
+     * @param manager   数据范围权限管理器
+     * @param obj       待校验的数据对象（可为 {@code Map} 或 PO）
+     * @param tableName 数据所属表名（过滤表达式中的 {@code [table.column]} 以此匹配）
+     * @param params    额外上下文数据（可为 {@code null}）
+     * @param context   数据操作上下文
+     * @return {@code true} 表示在范围内或无数据范围限制（允许访问/写入）；{@code false} 表示不在范围内（拒绝）
+     */
+    public static boolean checkObjectInDataScope(DataScopePowerManager manager,
+                                                 Object obj, String tableName,
+                                                 Map<String, Object> params,
+                                                 DataOptContext context) {
+        ResolvedDataScope scope = resolveDataScopeFilter(manager, params, context);
+        return scope == null || scope.filter().checkObject(obj, tableName, scope.filters());
+    }
+
+    /**
+     * 数据范围解析结果：过滤器与过滤条件。
+     *
+     * @param filter  数据范围过滤器，已装载当前用户上下文
+     * @param filters 过滤条件表达式列表
+     */
+    public record ResolvedDataScope(DataPowerFilter filter, List<String> filters) {
+    }
+}
