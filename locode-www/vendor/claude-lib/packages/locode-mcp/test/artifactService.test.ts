@@ -158,7 +158,6 @@ test('Locode MCP tool list includes menu management tools', () => {
 test('all application-scoped MCP tools expose applicationId', () => {
   const applicationIndependentTools = new Set([
     'application_list',
-    'artifact_validate',
     'skill_list',
     'skill_read',
     'id_generate',
@@ -3093,6 +3092,126 @@ test('LocodeArtifactService validates cross-artifact page and Gateway references
     },
   ]);
   assert.equal(valid.ok, true);
+});
+
+test('LocodeArtifactService stages one page that references an existing Gateway artifact', async () => {
+  const fetchImpl: typeof fetch = async (url) => {
+    const parsed = new URL(String(url));
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [{ moduleId: 'mod1', applicationId: 'app1', moduleName: '模块一' }],
+      });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft/module/mod1')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft/module/mod1')) {
+      return jsonResponse({
+        code: 0,
+        data: [
+          {
+            optApiId: 'api-existing',
+            optName: '现有接口',
+            routeUrl: '/existing/detail',
+            taskType: 'G',
+          },
+        ],
+      });
+    }
+    if (parsed.pathname.endsWith('/flow/define/module/mod1/map')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    return jsonResponse({ code: 0, data: {} });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const stage = await service.stageArtifacts([
+    {
+      fileType: 'page',
+      content: {
+        id: 'page-main',
+        name: '主页面',
+        body: { id: 'root', component: 'Container', children: [] },
+        methods: {
+          load: {
+            body: [
+              {
+                type: 'callGateway',
+                gatewayFileId: 'api-existing',
+              },
+            ],
+          },
+        },
+      },
+    },
+  ]);
+
+  assert.equal(stage.ok, true);
+  assert.ok(stage.stageId);
+  assert.equal(stage.artifacts.length, 1);
+  assert.equal(stage.artifacts[0]?.fileType, 'page');
+});
+
+test('LocodeArtifactService validates one page against existing application artifacts', async () => {
+  const fetchImpl: typeof fetch = async (url) => {
+    const parsed = new URL(String(url));
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [{ moduleId: 'mod1', applicationId: 'app1', moduleName: '模块一' }],
+      });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft/module/mod1')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft/module/mod1')) {
+      return jsonResponse({
+        code: 0,
+        data: [{ optApiId: 'api-existing', optName: '现有接口', taskType: 'G' }],
+      });
+    }
+    if (parsed.pathname.endsWith('/flow/define/module/mod1/map')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    return jsonResponse({ code: 0, data: {} });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const validation = await service.validateArtifactsWithContext([
+    {
+      fileType: 'page',
+      content: {
+        id: 'page-main',
+        name: '主页面',
+        body: { id: 'root', component: 'Container', children: [] },
+        methods: {
+          load: {
+            body: [{ type: 'callGateway', gatewayFileId: 'api-existing' }],
+          },
+        },
+      },
+    },
+  ]);
+
+  assert.equal(validation.ok, true);
+  assert.deepEqual(validation.issues, []);
 });
 
 test('Locode API test tools read node context and save AI test cases', async () => {

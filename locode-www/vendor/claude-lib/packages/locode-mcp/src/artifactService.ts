@@ -463,14 +463,36 @@ export class LocodeArtifactService {
     };
   }
 
+  async validateArtifactsWithContext(
+    artifacts: LocodeArtifactInput[],
+  ): Promise<LocodeArtifactValidationResult> {
+    const issues: LocodeArtifactValidationIssue[] = [];
+    artifacts.forEach((artifact, index) => {
+      issues.push(...validateArtifactInput(artifact, index));
+    });
+    const context = !issues.some((issue) => issue.severity === 'error')
+      ? await this.getContext().catch(() => undefined)
+      : undefined;
+    issues.push(...validateGatewayArtifactReferences(artifacts, context?.artifacts));
+    return {
+      ok: !issues.some((issue) => issue.severity === 'error'),
+      issues,
+    };
+  }
+
   async stageArtifacts(artifacts: LocodeArtifactInput[]): Promise<LocodeStageResult> {
-    const validation = this.validateArtifacts(artifacts);
-    const context = validation.ok ? await this.getContext().catch(() => undefined) : undefined;
-    if (validation.ok && context) {
-      const referenceIssues = validateGatewayArtifactReferences(artifacts, context.artifacts);
-      validation.issues.push(...referenceIssues);
-      validation.ok = !validation.issues.some((issue) => issue.severity === 'error');
-    }
+    const issues: LocodeArtifactValidationIssue[] = [];
+    artifacts.forEach((artifact, index) => {
+      issues.push(...validateArtifactInput(artifact, index));
+    });
+    const context = !issues.some((issue) => issue.severity === 'error')
+      ? await this.getContext().catch(() => undefined)
+      : undefined;
+    issues.push(...validateGatewayArtifactReferences(artifacts, context?.artifacts));
+    const validation: LocodeArtifactValidationResult = {
+      ok: !issues.some((issue) => issue.severity === 'error'),
+      issues,
+    };
     const existingArtifactKeys = new Set(
       context?.artifacts.map((artifact) => artifactKey(artifact.fileType, artifact.fileId)) ?? [],
     );

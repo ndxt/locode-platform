@@ -435,7 +435,7 @@ async function executeLocodeArtifactToolInternal(
     const artifacts = readArtifacts(input);
     const skillGate = await validateSkillReadiness(artifacts, skillProvider);
     if (skillGate) return skillGate;
-    return service.validateArtifacts(artifacts);
+    return await service.validateArtifactsWithContext(artifacts);
   }
   if (name === LOCODE_ARTIFACT_STAGE_TOOL_NAME) {
     const artifacts = readArtifacts(input);
