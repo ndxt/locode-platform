@@ -6,7 +6,6 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
-import net.locode.platform.dde.model.DataPowerFilter;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.service.DataScopePowerManager;
 import net.locode.platform.dde.utils.*;
@@ -103,21 +102,18 @@ public class MetadataUpdateOperation implements BizOperation {
         dataOptContext.checkOutputRows(inputCount);
         dataOptContext.rejectInPlaceMaxBytes("update");
         UserInfo currentUserDetails = dataOptContext.getCurrentUser();
-        if(currentUserDetails!=null) {
-            String currentUserCode = currentUserDetails.getUserCode();
-            String topUnit = dataOptContext.fetchTopUnit();
-            List<String> filters = dataScopePowerManager.listUserDataFiltersByApiId(topUnit,
-                    currentUserCode, dataOptContext.getOptApiInfo().getOptApiId());
-
-            if (filters != null && !filters.isEmpty()) {
-                DataPowerFilter dataPowerFilter = dataScopePowerManager.createUserDataPowerFilter(currentUserDetails, topUnit,
-                        dataOptContext.getOptApiInfo().getApplicationId());
-                MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
-                for(Map<String, Object> objectMap : optData) {
-                    if (tableInfo != null && !dataPowerFilter.checkObject(objectMap, tableInfo.getTableName(), filters)) {
+        DataScopePowerUtil.ResolvedDataScope scope = currentUserDetails != null
+                ? DataScopePowerUtil.resolveDataScopeFilter(dataScopePowerManager, null, dataOptContext)
+                : null;
+        if (scope != null) {
+            MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
+            if (tableInfo != null) {
+                String scopeTableName = tableInfo.getTableName();
+                for (Map<String, Object> objectMap : optData) {
+                    if (!scope.filter().checkObject(objectMap, scopeTableName, scope.filters())) {
                         throw new ObjectException(ResponseData.ERROR_BAD_PROCESS_DATASCOPE,
                                 messageSource.getMessage("dde.707.bad_process_data_scope",
-                                        new Object[]{JSON.toJSONString(filters)}, dataOptContext.getLocale()));
+                                        new Object[]{JSON.toJSONString(scope.filters())}, dataOptContext.getLocale()));
                     }
                 }
             }

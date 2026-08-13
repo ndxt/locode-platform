@@ -22,7 +22,6 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
-import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVPrinter;
 import org.apache.commons.lang3.StringUtils;
@@ -411,19 +410,8 @@ public class QuerySqlOperation implements BizOperation {
      */
     private QueryAndNamedParams translateSql(String sqlSen, Map<String, Object> params,
                                              OptNode bizOptNode, DataOptContext dataOptContext) {
-        UserInfo userDetails = dataOptContext.getCurrentUser();
-        String topUnit = dataOptContext.fetchTopUnit();
-        QueryAndNamedParams qap = null;
-        if (userDetails != null) {
-            List<String> filters = dataScopePowerManager.listUserDataFiltersByApiId(topUnit,
-                    userDetails.getUserCode(), dataOptContext.getOptApiInfo().getOptApiId());
-            if (filters != null) {
-                DataPowerFilter dataPowerFilter = dataScopePowerManager.createUserDataPowerFilter(userDetails, topUnit,
-                        dataOptContext.getOptApiInfo().getApplicationId());
-                dataPowerFilter.addSourceData(params);
-                qap = dataPowerFilter.translateQuery(sqlSen, filters);
-            }
-        }
+        QueryAndNamedParams qap = DataScopePowerUtil.translateSqlWithDataScope(
+                dataScopePowerManager, sqlSen, params, dataOptContext);
         if (qap == null) {
             qap = ParamsDrivenSQL.translateQuery(sqlSen, params);
         }

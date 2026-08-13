@@ -11,7 +11,6 @@ import com.centit.support.security.DesensitizeOptUtils;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
-import net.locode.platform.dde.model.DataPowerFilter;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.service.DataScopePowerManager;
 import net.locode.platform.dde.utils.*;
@@ -128,19 +127,10 @@ public class MetadataQueryOperation implements BizOperation {
                 putConfiguredQueryParam(bizOptNode, varTrans, filterParams, "sort");
                 putConfiguredQueryParam(bizOptNode, varTrans, filterParams, "order");
                 if (userDetails != null) {
-                    String currentUserCode = userDetails.getUserCode();
-                    List<String> filters = dataScopePowerManager.listUserDataFiltersByApiId(topUnit,
-                            currentUserCode, dataOptContext.getOptApiInfo().getOptApiId());
-
-                    if (filters != null) {
-                        MetaTable table = metaDataCache.getTableInfo(tableId);
-                        DataPowerFilter dataPowerFilter = dataScopePowerManager.createUserDataPowerFilter(userDetails, topUnit,
-                                dataOptContext.getOptApiInfo().getApplicationId());
-
-                        dataPowerFilter.addSourceData(filterParams);
-                        Map<String, String> tableAlias = new HashMap<>(3);
-                        tableAlias.put(table.getTableName(), "");
-                        QueryAndNamedParams qap = dataPowerFilter.translateQueryFilter(tableAlias, filters);
+                    MetaTable table = metaDataCache.getTableInfo(tableId);
+                    if (table != null) {
+                        QueryAndNamedParams qap = DataScopePowerUtil.translateTableFilterWithDataScope(
+                                dataScopePowerManager, table.getTableName(), filterParams, dataOptContext);
                         if (qap != null) {
                             filterParams.putAll(qap.getParams());
                             extFilter = qap.getQuery();
@@ -193,6 +183,14 @@ public class MetadataQueryOperation implements BizOperation {
                 Map<String, Object> data = relationsConfigured
                     ? metaObjectService.getObjectWithRelations(tableId, queryParams, relationPaths, timeout)
                     : metaObjectService.getObjectWithChildren(tableId, queryParams, withChildrenDeep, timeout);
+                // 数据范围权限：单对象取后校验，不在范围内视为不存在（置 null，避免泄漏记录存在性）
+                if (data != null) {
+                    MetaTable table = metaDataCache.getTableInfo(tableId);
+                    if (table != null && !DataScopePowerUtil.checkObjectInDataScope(
+                            dataScopePowerManager, data, table.getTableName(), queryParams, dataOptContext)) {
+                        data = null;
+                    }
+                }
                 // 添加数据字典映射
                 data = DictionaryMapUtils.mapJsonObject(topUnit, data, metaObjectService.fetchDictionaryMapColumns(tableId));
                 // 脱敏操作

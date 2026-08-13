@@ -68,7 +68,7 @@ public class DataScopePowerManagerImpl implements DataScopePowerManager {
         List<UserUnit> userUnits = CodeRepositoryUtil.listUserUnits(topUnit, userInfo.getUserCode());
         if(userUnits!=null) {
             dpf.addSourceData("userUnits", CollectionsOpt.mapCollectionToSet(
-                    userUnits, UserUnit::getUserCode));
+                    userUnits, UserUnit::getUnitCode));
             dpf.addSourceData("userRanks", CollectionsOpt.mapCollectionToSet(
                     userUnits, UserUnit::getUserRank));
             dpf.addSourceData("userStations", CollectionsOpt.mapCollectionToSet(

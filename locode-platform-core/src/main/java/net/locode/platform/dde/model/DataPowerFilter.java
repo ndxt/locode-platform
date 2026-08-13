@@ -211,7 +211,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
     }
 
     /**
-     * 权限查询，不同的条件取交集
+     * 权限查询，同一锚点内多个过滤条件取并集（isUnion=true，任一匹配即命中）
      * @param queryStatement queryStatement
      * @param filters Collection filters
      * @return translateSqlQuery

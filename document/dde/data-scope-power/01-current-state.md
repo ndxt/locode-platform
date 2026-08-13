@@ -108,28 +108,30 @@ HTTP 请求 DDE API（RunOptApi）
 
 | 算子 | 数据范围 | 注入方式 | 位置 |
 | --- | --- | --- | --- |
-| `MetadataQueryOperation` **list** | ✅ | 自动拼到 WHERE（extFilter，参数化） | `MetadataQueryOperation.java:130-149` |
-| `MetadataQueryOperation` **get** | ❌ | 单对象按主键直取，**无任何过滤** | `:189-208` |
-| `MetadataUpdateOperation` | ✅ 行级校验 | 逐行内存 `checkObject`，不匹配抛 `dde.707` | `MetadataUpdateOperation.java:106-124` |
-| `QuerySqlOperation` | ⚠️ 条件支持 | **必须** SQL 含 `{table alias}` 锚点，否则不过滤 | `QuerySqlOperation.java:412-446` |
-| `RunSqlOperation` | ❌ | **完全未接入**（无 DataScopePowerManager 引用） | — |
-| `WriteSqlOperation` | ❌ | **完全未接入** | — |
+| `MetadataQueryOperation` **list** | ✅ | 自动拼到 WHERE（extFilter，参数化），经 `DataScopePowerUtil.translateTableFilterWithDataScope` | `MetadataQueryOperation.java:130-149` |
+| `MetadataQueryOperation` **get** | ✅(本次) | 取后 `checkObjectInDataScope` 校验，不在范围置 null（不泄漏存在性） | `:189-208` |
+| `MetadataUpdateOperation` | ✅ 行级校验 | 逐行内存 `checkObject`（经 `resolveDataScopeFilter`），不匹配抛 `dde.707` | `MetadataUpdateOperation.java:105-124` |
+| `QuerySqlOperation` | ⚠️ 条件支持 | 经 `translateSqlWithDataScope` 注入 `{table alias}` 锚点，**必须** SQL 含锚点 | `QuerySqlOperation.java:412-446` |
+| `RunSqlOperation` | ✅(本次) | 经 `translateSqlWithDataScope`（non-batch）/ `translateSqlWithResolvedScope`（batch 快照复用）注入锚点 | — |
+| `WriteSqlOperation` | ✅(本次) | 写前 `resolveDataScopeFilter` + 逐行 `checkObject`，不匹配抛 `dde.707` | — |
 
-> ⚠️ 任务描述假设的"5 个算子都接入数据范围"与代码不符：`RunSqlOperation`、`WriteSqlOperation` 从未接入。
+> 上表中 **✅(本次)** 三项为 P0 第一步新增接入，统一经 `DataScopePowerUtil`（`locode-platform-core/.../dde/utils/`）注入。
+
+> ✅ P0 第一步已闭合此缺口：`RunSqlOperation`、`WriteSqlOperation`、`MetadataQueryOperation.get` 三处全部接入数据范围，统一经 `DataScopePowerUtil` 注入（`locode-platform-core/.../dde/utils/`），JDK17 编译通过。任务描述假设的"5 算子全覆盖"现已成立。
 
 ## 6. 核心局限清单（12 条）
 
 | # | 局限 | 证据 | 影响 |
 | --- | --- | --- | --- |
-| 1 | **算子覆盖不全** | RunSql/WriteSql 未接入；MetadataQuery.get 无过滤 | 数据越权风险 |
+| 1 | **算子覆盖不全** | ~~RunSql/WriteSql 未接入；MetadataQuery.get 无过滤~~ ✅ 三处已接入（P0 第一步）；仅余"声明式自动覆盖"（P2） | 越权风险已大幅降低 |
 | 2 | **原生 SQL 过滤依赖人工锚点** | QuerySqlOperation 必须手写 `{table alias}` | 漏写 = 静默不过滤（安全漏洞） |
-| 3 | **写权限是内存逐行校验** | MetadataUpdate `checkObject` 每行求值 | 大数据量写入性能差；RunSql/WriteSql 写入无控制 |
+| 3 | **写权限是内存逐行校验** | MetadataUpdate/WriteSql `checkObject` 每行求值 | 大数据量写入性能差（RunSql/WriteSql 写入现已纳入校验） |
 | 4 | **无列级（字段级）权限** | filterCondition 只控行；字段级仅独立 desensitize | 无法表达"可见但薪资字段隐藏" |
-| 5 | **`userUnits` 变量语义存疑（疑似 bug）** | `DataScopePowerManagerImpl:70-71` 映射 `UserUnit::getUserCode` 而非 `getUnitCode` | 直接引用 `{userUnits}` 得到的是用户代码而非机构代码，与文档/注释不符 |
-| 6 | **多范围合并注释与实现矛盾** | `DataPowerFilter:214` 注释"取交集"，实现 `isUnion=true`（并集） | 误导维护者，易配错 |
+| ~~5~~ | ~~`userUnits` 变量语义存疑（疑似 bug）~~ ✅ 已修复 | ~~`DataScopePowerManagerImpl:71`~~ 已由 `getUserCode` 改为 `getUnitCode`（与 `OptDataScope` @Schema、doc.json、`FlowOptUtils:407` 同名变量一致） | — |
+| ~~6~~ | ~~多范围合并注释与实现矛盾~~ ✅ 已修复 | ~~`DataPowerFilter:214`~~ 注释已改为"取并集"，与 `isUnion=true` 实现一致 | — |
 | 7 | **元数据查询不支持跨表 join 过滤** | `DataPowerFilter:131-136` 注释"只能用于仅有一个表的过滤中" | 主从表联动过滤缺失 |
 | 8 | **非关系型数据源无支持** | ES/Redis/HTTP 等算子无钩子 | 数据范围只覆盖 RDBMS |
-| 9 | **filterCondition 长度受限** | `FILTER_CONDITION varchar(1024) NOT NULL` | 复杂表达式受限；NOT NULL 无法存空占位 |
+| 9 | **filterCondition 长度/非空约束** | `FILTER_CONDITION varchar(1024) NOT NULL`（现状如此，合理） | 复杂表达式超 1024 需拆分；预设 ALL（无表达式）场景需配合 P1 放宽为 NULL——当前 NOT NULL 要求每条数据范围必有过滤条件 |
 | 10 | **表达式无配置期校验** | `DataPowerFilter:131-136` 注释"无法获取表元数据" | 字段名拼错运行时才报错 |
 | 11 | **绑定粒度管理成本高** | `F_ROLE_POWER` 主键 (ROLE_CODE, OPT_API_ID)，OPT_SCOPE_CODES 逗号字符串 | 配置面过细、不利查询约束 |
 | 12 | **默认开放（未配置 = 全权限）** | `DataScopePowerManagerImpl:45` null/空集 → return null（=无限制） | 与安全最佳实践相反，默认越权 |
