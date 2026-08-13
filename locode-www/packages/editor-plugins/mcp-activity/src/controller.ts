@@ -401,8 +401,12 @@ export function createMcpActivityController(
           type: 'presence' as const,
           ...peer,
         })),
-    ].filter((candidate) => candidate.visible && candidate.focused);
+    ];
+    // Always elect one live window so completed operations can still open their resources in the
+    // background. Visibility/focus only decide which window owns navigation; canActivate keeps
+    // foreground switching behind the stricter smart-follow guards below.
     candidates.sort((left, right) => {
+      if (left.visible !== right.visible) return left.visible ? -1 : 1;
       if (left.focused !== right.focused) return left.focused ? -1 : 1;
       if (left.interactedAt !== right.interactedAt) return right.interactedAt - left.interactedAt;
       return left.windowId.localeCompare(right.windowId);
@@ -464,8 +468,9 @@ export function createMcpActivityController(
       runtime.notify?.('error', `MCP 已完成写入，但工作区同步失败：${message}`);
       return;
     }
-    // Every window keeps its local workspace and activity history current. Only the elected
-    // visible owner performs UI navigation/toasts, so one MCP operation cannot fan out tabs.
+    // Every window keeps its local workspace and activity history current. Only the elected owner
+    // performs UI navigation/toasts, so one MCP operation cannot fan out tabs. An unfocused owner
+    // still opens targets in the background; canActivate separately guards foreground switching.
     if (!isNavigationOwner()) return;
     const primary = resolvePrimaryTarget(activity);
     const activatePrimary = canActivate(activity.operationId);

@@ -162,7 +162,7 @@ describe('MCP activity controller', () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it('does not elect a navigation owner while every window is unfocused', async () => {
+  it('opens targets in the background while every window is unfocused', async () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(false);
     const controller = createMcpActivityController({
       applicationId: 'app-1',
@@ -170,18 +170,20 @@ describe('MCP activity controller', () => {
       now: () => 11_000,
       storage: undefined,
       windowId: 'window-a',
-      canSmartFollow: () => true,
     });
     controllers.push(controller);
-    const navigateTarget = vi.fn(async () => ({ outcome: 'opened' as const }));
+    const navigateTarget = vi.fn(async (_target, options: { activate: boolean }) => ({
+      outcome: options.activate ? ('opened' as const) : ('background' as const),
+    }));
     const notify = vi.fn();
     const syncWorkspace = vi.fn(async () => undefined);
     controller.setRuntime({ navigateTarget, notify, syncWorkspace });
 
     await controller.ingest([activity(1)]);
     expect(syncWorkspace).toHaveBeenCalledOnce();
-    expect(navigateTarget).not.toHaveBeenCalled();
-    expect(notify).not.toHaveBeenCalled();
+    expect(navigateTarget).toHaveBeenCalledOnce();
+    expect(navigateTarget.mock.calls[0]?.[1]).toMatchObject({ activate: false });
+    expect(notify).toHaveBeenCalledWith('success', 'MCP 已完成 1 个资源，点击活动查看');
     expect(controller.getSnapshot().unreadCount).toBe(1);
   });
 
