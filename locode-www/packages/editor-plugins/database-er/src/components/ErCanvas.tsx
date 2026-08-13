@@ -59,7 +59,7 @@ import {
   normalizeDatabaseDocument,
 } from '../document';
 import { TableNode } from '../nodes/TableNode';
-import { TableManager } from '../panels/TableManager';
+import { TableManager, resolveTableManagerHeight } from '../panels/TableManager';
 import {
   buildRelationNodeHighlightStateForEdges,
   getRelationSignature,
@@ -85,6 +85,11 @@ import type {
 import { buildInteractiveRelationEdges, buildInteractiveTableNodes } from '../view-model';
 import { buildCanvasBusyStatus, type CanvasBusyState } from './er-canvas-busy';
 import { filterDatabaseGraphByTableSearch, normalizeTableSearchText } from './er-canvas-filter';
+import {
+  buildErTableFocusViewport,
+  ER_TABLE_FOCUS_CONFIG,
+  shouldHydrateDatabaseReveal,
+} from './er-canvas-focus';
 import { buildErMinimapModel } from './er-minimap';
 import { buildErEmphasizedEdgeIds, shouldUpdateErMinimap } from './er-canvas-interaction';
 import {
@@ -473,6 +478,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const autoDiffFileIdsRef = useRef(new Set<string>());
   const mockHydratedFileIdsRef = useRef(new Set<string>());
   const resourceHydrationRef = useRef(new Map<string, Promise<ResourceHydrationResult>>());
+  const resourceHydrationPreserveDocumentRef = useRef(new Map<string, boolean>());
   const locodeResourceFileIdsRef = useRef(new Set<string>());
   const externalResourceContentRef = useRef<unknown>(undefined);
   const externalResourceContentSeenRef = useRef(false);
@@ -484,6 +490,17 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const canvasBusyTokenRef = useRef(0);
   const wasTableSearchActiveRef = useRef(false);
   const tableSearchViewportSnapshotRef = useRef<Viewport | null>(null);
+  const selectedNodeIdRef = useRef<string | null>(null);
+  const tableDrawerHeightRef = useRef<number | undefined>(undefined);
+  const tableFocusRequestIdRef = useRef(0);
+  const rendererLifecycleRef = useRef(0);
+  const contextFileIsDirty = context.file.isDirty === true;
+  const previousFileDirtyPropRef = useRef(contextFileIsDirty);
+  const latestFileDirtyRef = useRef(contextFileIsDirty);
+  if (previousFileDirtyPropRef.current !== contextFileIsDirty) {
+    previousFileDirtyPropRef.current = contextFileIsDirty;
+    latestFileDirtyRef.current = contextFileIsDirty;
+  }
 
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
@@ -493,6 +510,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const [isViewportPanning, setIsViewportPanning] = useState(false);
   const [showZoomMenu, setShowZoomMenu] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [tableDrawerHeight, setTableDrawerHeight] = useState<number | undefined>(undefined);
   const [selectedTableData, setSelectedTableData] = useState<DatabaseTableDataReadResult | null>(
     null,
   );
@@ -524,6 +542,23 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const [pendingRelationAutoLayoutSignature, setPendingRelationAutoLayoutSignature] = useState<
     string | null
   >(null);
+  const cancelPendingTableFocus = useCallback(() => {
+    tableFocusRequestIdRef.current += 1;
+  }, []);
+  const updateSelectedNodeId = useCallback((nodeId: string | null) => {
+    tableFocusRequestIdRef.current += 1;
+    selectedNodeIdRef.current = nodeId;
+    setSelectedNodeId(nodeId);
+  }, []);
+  const handleTableDrawerHeightChange = useCallback((height: number) => {
+    if (!Number.isFinite(height) || height <= 0) {
+      return;
+    }
+    tableDrawerHeightRef.current = height;
+    setTableDrawerHeight((current) =>
+      current !== undefined && Math.abs(current - height) < 0.5 ? current : height,
+    );
+  }, []);
   const isCanvasInteracting = isNodeDragging || isViewportPanning;
   const feedbackAccess = useMemo(
     () =>
@@ -632,6 +667,17 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   );
 
   useEffect(() => () => cancelScheduledViewportUpdate(), [cancelScheduledViewportUpdate]);
+
+  useEffect(() => {
+    tableFocusRequestIdRef.current += 1;
+    selectedNodeIdRef.current = null;
+    setSelectedNodeId(null);
+    setSelectedRelationEdgeId(null);
+    return () => {
+      tableFocusRequestIdRef.current += 1;
+      rendererLifecycleRef.current += 1;
+    };
+  }, [fileId]);
 
   useEffect(() => {
     setActiveDatabaseId(hasFileId ? fileId : undefined);
@@ -959,9 +1005,9 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
   useEffect(() => {
     if (selectedNodeId && !visibleNodeIds.has(selectedNodeId)) {
-      setSelectedNodeId(null);
+      updateSelectedNodeId(null);
     }
-  }, [selectedNodeId, visibleNodeIds]);
+  }, [selectedNodeId, updateSelectedNodeId, visibleNodeIds]);
 
   useEffect(() => {
     if (
@@ -1001,12 +1047,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       setDocument(fileId, nextDocument);
       if (isLocodeResourceFile) {
         if (options?.markDirty ?? true) {
+          latestFileDirtyRef.current = true;
           context.document?.markDirty(true);
         }
         return;
       }
       context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
       if (options?.markDirty ?? true) {
+        latestFileDirtyRef.current = true;
         context.document?.markDirty(true);
       }
     },
@@ -1020,7 +1068,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       }
 
       const force = options?.force === true;
-      const preserveDocument = options?.preserveDocument ?? context.file.isDirty === true;
+      const preserveDocument = options?.preserveDocument ?? latestFileDirtyRef.current;
       if (!force && currentDocument?.locodeResource?.serviceId && compareResult) {
         locodeResourceFileIdsRef.current.add(fileId);
         setIsLocodeResourceFile(true);
@@ -1032,18 +1080,27 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       }
 
       const hydrationKey = force ? `${fileId}:force` : fileId;
+      if (preserveDocument) {
+        resourceHydrationPreserveDocumentRef.current.set(hydrationKey, true);
+      }
       const inflight = resourceHydrationRef.current.get(hydrationKey);
       if (inflight) {
         return await inflight;
       }
 
       const request = (async (): Promise<ResourceHydrationResult> => {
+        const lifecycleAtRequest = rendererLifecycleRef.current;
         try {
-          const previousRelationSignature = getRelationSignature(latestDocumentRef.current.edges);
+          const documentAtRequest = latestDocumentRef.current;
+          const previousRelationSignature = getRelationSignature(documentAtRequest.edges);
           const result = (await commandAccess.execute('locode.database.openResourceDraft', {
             fileId,
             openTab: false,
           })) as DatabaseResourceDraftOpenResult | undefined;
+
+          if (rendererLifecycleRef.current !== lifecycleAtRequest) {
+            return { kind: 'scan-failed' };
+          }
 
           if (!result) {
             locodeResourceFileIdsRef.current.delete(fileId);
@@ -1054,8 +1111,13 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           locodeResourceFileIdsRef.current.add(result.fileId);
           setIsLocodeResourceFile(true);
           const nextDocument = result.document;
-          const comparisonDocument = preserveDocument ? latestDocumentRef.current : nextDocument;
-          if (!preserveDocument) {
+          const preserveDocumentAtCommit =
+            resourceHydrationPreserveDocumentRef.current.get(hydrationKey) === true ||
+            latestFileDirtyRef.current;
+          const comparisonDocument = preserveDocumentAtCommit
+            ? latestDocumentRef.current
+            : nextDocument;
+          if (!preserveDocumentAtCommit) {
             setDocument(result.fileId, nextDocument);
             setActiveDatabaseId(result.fileId);
             setFocusedCompareTable(result.fileId, undefined);
@@ -1100,6 +1162,9 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           }
           return { kind: 'draft-only' };
         } catch (error) {
+          if (rendererLifecycleRef.current !== lifecycleAtRequest) {
+            return { kind: 'scan-failed' };
+          }
           if (error instanceof Error && error.message.includes('Command not found')) {
             return { kind: 'not-resource' };
           }
@@ -1119,6 +1184,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       } finally {
         if (resourceHydrationRef.current.get(hydrationKey) === request) {
           resourceHydrationRef.current.delete(hydrationKey);
+          resourceHydrationPreserveDocumentRef.current.delete(hydrationKey);
         }
       }
     },
@@ -1666,6 +1732,83 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     executePushRef.current = executePush;
   }, [executePull, executePush, runDiff]);
 
+  const focusTableNodeInVisibleArea = useCallback(
+    async (
+      nodeId: string,
+      options: { select?: boolean; requestId?: number } = {},
+    ): Promise<'focused' | 'not-found' | 'superseded'> => {
+      const requestId = options.requestId ?? tableFocusRequestIdRef.current + 1;
+      if (options.requestId === undefined) {
+        tableFocusRequestIdRef.current = requestId;
+      } else if (tableFocusRequestIdRef.current !== requestId) {
+        return 'superseded';
+      }
+
+      if (options.select) {
+        selectedNodeIdRef.current = nodeId;
+        setSelectedNodeId(nodeId);
+      }
+      if (tableDrawerHeightRef.current === undefined) {
+        const initialHeight = resolveTableManagerHeight();
+        tableDrawerHeightRef.current = initialHeight;
+        setTableDrawerHeight(initialHeight);
+      }
+
+      for (let frame = 0; frame < 16; frame += 1) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        if (tableFocusRequestIdRef.current !== requestId) {
+          return 'superseded';
+        }
+        if (selectedNodeIdRef.current !== nodeId) {
+          continue;
+        }
+
+        const instance = reactFlowInstance.current;
+        const runtimeNode = instance?.getNode(nodeId);
+        if (!instance || !runtimeNode) {
+          continue;
+        }
+        const measuredWidth = runtimeNode.measured?.width ?? runtimeNode.width;
+        const measuredHeight = runtimeNode.measured?.height ?? runtimeNode.height;
+        if (
+          typeof measuredWidth !== 'number' ||
+          !Number.isFinite(measuredWidth) ||
+          measuredWidth <= 0 ||
+          typeof measuredHeight !== 'number' ||
+          !Number.isFinite(measuredHeight) ||
+          measuredHeight <= 0
+        ) {
+          continue;
+        }
+        const bounds = instance.getNodesBounds([runtimeNode]);
+        const wrapperRect = reactFlowWrapper.current?.getBoundingClientRect();
+        const focusViewportSize = {
+          width: wrapperRect?.width || viewportSize.width,
+          height: wrapperRect?.height || viewportSize.height,
+        };
+        if (focusViewportSize.width <= 0 || focusViewportSize.height <= 0) {
+          continue;
+        }
+        const nextViewport = buildErTableFocusViewport({
+          bounds,
+          viewportSize: focusViewportSize,
+          drawerHeight: tableDrawerHeightRef.current ?? 0,
+        });
+        if (!nextViewport) {
+          return 'focused';
+        }
+
+        void Promise.resolve(
+          instance.setViewport(nextViewport, { duration: ER_TABLE_FOCUS_CONFIG.duration }),
+        ).catch(() => undefined);
+        setViewportImmediately(nextViewport);
+        return 'focused';
+      }
+      return tableFocusRequestIdRef.current === requestId ? 'not-found' : 'superseded';
+    },
+    [setViewportImmediately, viewportSize.height, viewportSize.width],
+  );
+
   const handleHoverColumn = useCallback((nodeId: string, columnName: string | null) => {
     if (isCanvasInteractingRef.current) {
       return;
@@ -1681,9 +1824,12 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     });
   }, []);
 
-  const handleEditTable = useCallback((nodeId: string) => {
-    setSelectedNodeId(nodeId);
-  }, []);
+  const handleEditTable = useCallback(
+    (nodeId: string) => {
+      void focusTableNodeInVisibleArea(nodeId, { select: true });
+    },
+    [focusTableNodeInVisibleArea],
+  );
 
   const handleDiffTable = useCallback((tableName: string) => {
     void runDiffRef.current(tableName, { forceRemoteScan: true });
@@ -1808,6 +1954,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           context.document?.replaceDocument?.(
             documentForPersist as unknown as Record<string, unknown>,
           );
+          latestFileDirtyRef.current = false;
           context.document?.markDirty(false);
         })
         .catch((error) => {
@@ -1978,7 +2125,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       }
 
       if (event.code === 'Escape') {
-        setSelectedNodeId(null);
+        updateSelectedNodeId(null);
         return;
       }
 
@@ -2024,7 +2171,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       window.removeEventListener('keyup', handleKeyUp, true);
       window.removeEventListener('blur', handleBlur, true);
     };
-  }, []);
+  }, [updateSelectedNodeId]);
 
   const commitCanvasNodePositions = useCallback(
     (nextCanvasNodes: InteractiveTableNode[], options?: { markDirty?: boolean }) => {
@@ -2039,6 +2186,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           if (!isLocodeResourceFile) {
             context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
           }
+          latestFileDirtyRef.current = true;
           context.document?.markDirty(true);
         }
       }
@@ -2125,13 +2273,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   );
 
   const onNodeDragStart: OnNodeDrag<InteractiveTableNode> = useCallback(() => {
+    cancelPendingTableFocus();
     isNodeDraggingRef.current = true;
     isCanvasInteractingRef.current = true;
     hasPendingNodePositionCommitRef.current = false;
     setHoveredColumn(null);
     setHoveredEdgeId(null);
     setIsNodeDragging(true);
-  }, []);
+  }, [cancelPendingTableFocus]);
 
   const onNodeDragStop: OnNodeDrag<InteractiveTableNode> = useCallback(() => {
     const nextCanvasNodes = latestCanvasNodesRef.current;
@@ -2203,6 +2352,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       setDocument(fileId, nextDocument);
       if (hasPersistentEdgeChanges(nonSelectionChanges)) {
         context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
+        latestFileDirtyRef.current = true;
         context.document?.markDirty(true);
       }
     },
@@ -2248,19 +2398,26 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   };
 
   const handleZoomIn = useCallback(() => {
+    cancelPendingTableFocus();
     reactFlowInstance.current?.zoomIn();
-  }, []);
+  }, [cancelPendingTableFocus]);
 
   const handleZoomOut = useCallback(() => {
+    cancelPendingTableFocus();
     reactFlowInstance.current?.zoomOut();
-  }, []);
+  }, [cancelPendingTableFocus]);
 
-  const handleZoomTo = useCallback((nextScale: number) => {
-    reactFlowInstance.current?.zoomTo(nextScale);
-    setShowZoomMenu(false);
-  }, []);
+  const handleZoomTo = useCallback(
+    (nextScale: number) => {
+      cancelPendingTableFocus();
+      reactFlowInstance.current?.zoomTo(nextScale);
+      setShowZoomMenu(false);
+    },
+    [cancelPendingTableFocus],
+  );
 
   const handleFitCurrentView = useCallback(() => {
+    cancelPendingTableFocus();
     if (visibleGraph.nodes.length === 0) {
       setShowZoomMenu(false);
       return;
@@ -2272,24 +2429,19 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       maxZoom: FIT_VIEW_MAX_ZOOM,
     });
     setShowZoomMenu(false);
-  }, [visibleGraph.nodes]);
+  }, [cancelPendingTableFocus, visibleGraph.nodes]);
 
   const handleCenterCurrentView = useCallback(() => {
     handleFitCurrentView();
   }, [handleFitCurrentView]);
 
   const handleFocusSelection = useCallback(() => {
-    if (selectedVisibleNodes.length === 0) {
+    const selectedNode = selectedVisibleNodes.at(0);
+    if (!selectedNode) {
       return;
     }
-    void reactFlowInstance.current?.fitView({
-      nodes: selectedVisibleNodes.map((node) => ({ id: node.id })),
-      padding: 0.3,
-      duration: 200,
-      minZoom: 0.5,
-      maxZoom: FIT_VIEW_MAX_ZOOM,
-    });
-  }, [selectedVisibleNodes]);
+    void focusTableNodeInVisibleArea(selectedNode.id);
+  }, [focusTableNodeInVisibleArea, selectedVisibleNodes]);
 
   const revealDatabaseTarget = useCallback(
     async (
@@ -2297,11 +2449,18 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         | { kind: 'database-table'; tableName: string; tableId?: string }
         | { kind: 'database-relation'; sourceTable: string; targetTable: string },
     ): Promise<'revealed' | 'not-found'> => {
+      const focusRequestId = tableFocusRequestIdRef.current + 1;
+      tableFocusRequestIdRef.current = focusRequestId;
       setTableSearchText('');
       if (hasFileId) {
         setSelectedGroup(fileId, ALL_DATABASE_GROUP_ID);
       }
-      if (isLocodeResourceFile) {
+      const shouldHydrateReveal = shouldHydrateDatabaseReveal({
+        isLocodeResourceFile,
+        hasDocumentResourceRef: Boolean(currentDocument?.locodeResource?.serviceId),
+        isAiContextContent: isDatabaseAiContextContent(context.content),
+      });
+      if (shouldHydrateReveal) {
         await hydrateResourceDraft({
           force: true,
           preserveDocument: context.file.isDirty === true,
@@ -2310,6 +2469,9 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
       for (let frame = 0; frame < 16; frame += 1) {
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        if (tableFocusRequestIdRef.current !== focusRequestId) {
+          return 'revealed';
+        }
         const graph = visibleGraphRef.current;
         if (target.kind === 'database-table') {
           const tableKey = normalizeTableNameForCompare(target.tableName);
@@ -2335,20 +2497,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           if (!node) continue;
 
           setSelectedRelationEdgeId(null);
-          setSelectedNodeId(node.id);
           if (hasFileId) {
             setFocusedCompareTable(fileId, node.data.tableName);
           }
-          requestAnimationFrame(() => {
-            void reactFlowInstance.current?.fitView({
-              nodes: [{ id: node.id }],
-              padding: 0.35,
-              duration: 240,
-              minZoom: 0.5,
-              maxZoom: FIT_VIEW_MAX_ZOOM,
-            });
+          const outcome = await focusTableNodeInVisibleArea(node.id, {
+            select: true,
+            requestId: focusRequestId,
           });
-          return 'revealed';
+          return outcome === 'not-found' ? 'not-found' : 'revealed';
         }
 
         const sourceKey = normalizeTableNameForCompare(target.sourceTable);
@@ -2367,9 +2523,13 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         );
         if (!edge) continue;
 
+        selectedNodeIdRef.current = null;
         setSelectedNodeId(null);
         setSelectedRelationEdgeId(edge.id);
         requestAnimationFrame(() => {
+          if (tableFocusRequestIdRef.current !== focusRequestId) {
+            return;
+          }
           void reactFlowInstance.current?.fitView({
             nodes: [{ id: sourceNode.id }, { id: targetNode.id }],
             padding: 0.3,
@@ -2384,12 +2544,16 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     },
     [
       fileId,
+      focusTableNodeInVisibleArea,
       hasFileId,
       hydrateResourceDraft,
       isLocodeResourceFile,
       context.file.isDirty,
+      context.content,
+      currentDocument?.locodeResource?.serviceId,
       setFocusedCompareTable,
       setSelectedGroup,
+      updateSelectedNodeId,
     ],
   );
 
@@ -2491,17 +2655,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           normalizeTableNameForCompare(node.data.tableName) ===
           normalizeTableNameForCompare(tableName),
       );
-      setSelectedNodeId(nextNode?.id ?? null);
       if (nextNode) {
-        requestAnimationFrame(() => {
-          void reactFlowInstance.current?.fitView({
-            nodes: [{ id: nextNode.id }],
-            padding: 0.32,
-            duration: 220,
-            minZoom: 0.5,
-            maxZoom: FIT_VIEW_MAX_ZOOM,
-          });
-        });
+        void focusTableNodeInVisibleArea(nextNode.id, { select: true });
+      } else {
+        updateSelectedNodeId(null);
       }
 
       setNewDraftTableModalOpen(false);
@@ -2520,12 +2677,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     existingDraftTableNames,
     feedbackAccess,
     fileId,
+    focusTableNodeInVisibleArea,
     getNewDraftTablePosition,
     hasFileId,
     newDraftTableForm,
     replaceDocument,
     setCompareResult,
     setFocusedCompareTable,
+    updateSelectedNodeId,
   ]);
 
   const handleCreateNewTable = useCallback(() => {
@@ -2555,8 +2714,16 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         },
       ],
     });
-    setSelectedNodeId(nextTableId);
-  }, [document, isLocodeResourceFile, replaceDocument, selectedGroupId, viewport.x, viewport.y]);
+    void focusTableNodeInVisibleArea(nextTableId, { select: true });
+  }, [
+    document,
+    focusTableNodeInVisibleArea,
+    isLocodeResourceFile,
+    replaceDocument,
+    selectedGroupId,
+    viewport.x,
+    viewport.y,
+  ]);
 
   const onDragOver = useCallback((event: React.DragEvent) => {
     event.preventDefault();
@@ -2789,6 +2956,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   );
 
   const handleAutoLayout = useCallback(() => {
+    cancelPendingTableFocus();
     if (isTableSearchActive) {
       applyTemporarySearchLayout({
         duration: 220,
@@ -2798,7 +2966,13 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     }
 
     applyVisibleAutoLayout({ duration: 220 });
-  }, [applyVisibleAutoLayout, applyTemporarySearchLayout, isTableSearchActive, selectedNodeId]);
+  }, [
+    applyVisibleAutoLayout,
+    applyTemporarySearchLayout,
+    cancelPendingTableFocus,
+    isTableSearchActive,
+    selectedNodeId,
+  ]);
 
   useEffect(() => {
     if (!pendingRelationAutoLayoutSignature || isTableSearchActive) {
@@ -3187,15 +3361,15 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
             return;
           }
           setSelectedRelationEdgeId(null);
-          setSelectedNodeId(node.id);
+          void focusTableNodeInVisibleArea(node.id, { select: true });
         }}
         onPaneClick={() => {
-          setSelectedNodeId(null);
+          updateSelectedNodeId(null);
           setSelectedRelationEdgeId(null);
         }}
         onEdgeClick={(event, edge) => {
           event.stopPropagation();
-          setSelectedNodeId(null);
+          updateSelectedNodeId(null);
           setSelectedRelationEdgeId((current) => (current === edge.id ? null : edge.id));
         }}
         onEdgeMouseEnter={(_, edge) => {
@@ -3211,7 +3385,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         onMove={(_, nextViewport) => {
           scheduleViewportUpdate(nextViewport);
         }}
-        onMoveStart={() => {
+        onMoveStart={(event) => {
+          if (event) {
+            cancelPendingTableFocus();
+          }
           if (effectivePan) {
             isCanvasInteractingRef.current = true;
             setHoveredColumn(null);
@@ -3447,7 +3624,9 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           onTableDataTabActiveChange={isLocodeResourceFile ? setSelectedTableDataActive : undefined}
           showMetadataSyncAction={canSyncSelectedNodeMetadata}
           isSyncingMetadata={syncingTableName === selectedNode.data.tableName}
-          onClose={() => setSelectedNodeId(null)}
+          initialHeight={tableDrawerHeight}
+          onHeightChange={handleTableDrawerHeightChange}
+          onClose={() => updateSelectedNodeId(null)}
           onUpdateColumns={handleUpdateColumns}
           onUpdateTableName={handleUpdateTableName}
           fieldTypeLabels={fieldTypeLabels}

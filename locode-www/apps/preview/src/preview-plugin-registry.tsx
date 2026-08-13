@@ -3,7 +3,7 @@ import {
   type CanvasRendererRevealTarget,
   type PluginContext,
 } from '@shenbi/editor-plugin-api';
-import type { FileType, FSNodeMetadata } from '@shenbi/editor-core';
+import { isFileTabState, type FileType, type FSNodeMetadata } from '@shenbi/editor-core';
 import {
   createFilesHostCommandsPlugin,
   createFilesHostPlugin,
@@ -157,6 +157,10 @@ function resolveRevealTarget(payload: unknown): CanvasRendererRevealTarget | und
   return isCanvasRendererRevealTarget(activityTarget?.focus) ? activityTarget.focus : undefined;
 }
 
+function isDatabaseActivityPayload(payload: unknown): boolean {
+  return isRecord(payload) && isRecord(payload.target) && payload.target.kind === 'database';
+}
+
 function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
   return defineEditorPlugin({
     id: 'preview.workspace',
@@ -221,12 +225,40 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
                 isRecord(payload) && typeof payload.activate === 'boolean'
                   ? payload.activate
                   : undefined;
+              const focusTarget = resolveRevealTarget(payload);
+              if (fileType === 'db' && isDatabaseActivityPayload(payload) && focusTarget) {
+                const existingTab = context.workspace.tabManager.getTab(node.id);
+                if (
+                  context.workspace.tabManager.getActiveTabId() === node.id &&
+                  isFileTabState(existingTab)
+                ) {
+                  if (existingTab.isDirty) {
+                    return { opened: false, fileId: node.id, fileType, reason: 'dirty' };
+                  }
+                  if (existingTab.isPreview && preview === false) {
+                    await pluginContext.commands?.execute?.('tab.pin', { fileId: node.id });
+                  }
+                  const latestTab = context.workspace.tabManager.getTab(node.id);
+                  if (latestTab?.isDirty) {
+                    return { opened: false, fileId: node.id, fileType, reason: 'dirty' };
+                  }
+                  if (
+                    context.workspace.tabManager.getActiveTabId() === node.id &&
+                    isFileTabState(latestTab)
+                  ) {
+                    await pluginContext.commands?.execute?.('canvas.revealTarget', {
+                      fileId: node.id,
+                      target: focusTarget,
+                    });
+                    return { opened: true, fileId: node.id, fileType };
+                  }
+                }
+              }
               await pluginContext.commands?.execute?.('tab.open', {
                 fileId: node.id,
                 preview,
                 ...(activate !== undefined ? { activate } : {}),
               });
-              const focusTarget = resolveRevealTarget(payload);
               if (focusTarget) {
                 await pluginContext.commands?.execute?.('canvas.revealTarget', {
                   fileId: node.id,

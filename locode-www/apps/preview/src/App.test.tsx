@@ -24,6 +24,7 @@ import {
   resolveForcedOpenDialogId,
   resolveCanvasDropPosition,
   hasReachedWorkspaceRevision,
+  readNavigationOutcome,
   resolveLocodeMcpActiveTarget,
   selectTitleBarTenantApplications,
   shouldNotifyRendererSave,
@@ -84,6 +85,15 @@ describe('hasReachedWorkspaceRevision', () => {
     expect(hasReachedWorkspaceRevision(undefined, '42')).toBe(false);
     expect(hasReachedWorkspaceRevision('41', '42')).toBe(false);
     expect(hasReachedWorkspaceRevision('opaque-new', 'opaque-old')).toBe(false);
+  });
+});
+
+describe('readNavigationOutcome', () => {
+  it('treats a late dirty-tab guard as a conflict', () => {
+    expect(readNavigationOutcome({ opened: false, reason: 'dirty' })).toEqual({
+      outcome: 'conflict',
+      message: '本地未保存内容已保留',
+    });
   });
 });
 

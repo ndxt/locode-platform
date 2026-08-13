@@ -238,13 +238,18 @@ const EMPTY_MCP_ACTIVITY_SNAPSHOT: McpActivityControllerSnapshot = {
   followMode: 'smart',
 };
 
-function readNavigationOutcome(value: unknown): McpActivityNavigationResult {
+export function readNavigationOutcome(value: unknown): McpActivityNavigationResult {
   if (!isPlainRecord(value)) return { outcome: 'failed', message: '设计器未返回打开结果' };
   if (value.opened === true || value.revealed === true) return { outcome: 'opened' };
   const reason = typeof value.reason === 'string' ? value.reason : 'not-found';
   return {
-    outcome: reason === 'not-found' ? 'not-found' : 'failed',
-    message: reason,
+    outcome:
+      reason === 'not-found'
+        ? 'not-found'
+        : reason === 'dirty' || reason === 'conflict'
+          ? 'conflict'
+          : 'failed',
+    message: reason === 'dirty' ? '本地未保存内容已保留' : reason,
   };
 }
 
