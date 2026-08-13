@@ -2235,7 +2235,17 @@ export async function openLocodeDatabaseResourceDraft(
   }
 
   const inflightKey = getResourceDraftOpenInflightKey(context, resource, input);
-  let request = resourceDraftOpenInflightReads.get(inflightKey);
+  const existingRequest = resourceDraftOpenInflightReads.get(inflightKey);
+  if (existingRequest && input.refreshSchemaBundle) {
+    try {
+      await existingRequest;
+    } catch {
+      // A forced refresh must retry after the prior read settles, even when that read failed.
+    }
+    return await openLocodeDatabaseResourceDraft(context, api, input);
+  }
+
+  let request = existingRequest;
   if (!request) {
     request = loadLocodeDatabaseResourceDraft(context, api, resource, input);
     resourceDraftOpenInflightReads.set(inflightKey, request);

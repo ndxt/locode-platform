@@ -225,36 +225,36 @@ function seedLocodeResourceStore(document: DatabaseERDocument) {
   });
 }
 
-function createPublishedBlankCertSchemaBundle(document: DatabaseERDocument) {
-  const table = document.nodes.find((node) => node.data.tableName === 'BLANK_CERT');
-  if (!table) {
-    throw new Error('missing BLANK_CERT table');
+function createPublishedBlankCertSchemaBundle(
+  document: DatabaseERDocument,
+  tableNames: string[] = ['BLANK_CERT'],
+) {
+  const tableNameSet = new Set(tableNames);
+  const tables = document.nodes.filter((node) => tableNameSet.has(node.data.tableName));
+  if (tables.length !== tableNames.length) {
+    throw new Error('missing published test table');
   }
   const metadata = {
     id: 'metadata-resource-1',
     name: 'metadata-resource-1',
-    tables: [
-      {
-        id: 'metadata-blank-cert',
-        tableName: table.data.tableName,
-        tableLabelName: table.data.tableLabelName,
-        position: { ...table.position },
-        columns: table.data.columns.map((column) => ({ ...column })),
-      },
-    ],
+    tables: tables.map((table) => ({
+      id: `metadata-${table.id}`,
+      tableName: table.data.tableName,
+      tableLabelName: table.data.tableLabelName,
+      position: { ...table.position },
+      columns: table.data.columns.map((column) => ({ ...column })),
+    })),
   };
   const physical = {
     id: 'physical-resource-1',
     name: 'physical-resource-1',
-    tables: [
-      {
-        id: 'physical-blank-cert',
-        tableName: table.data.tableName,
-        tableLabelName: table.data.tableLabelName,
-        position: { ...table.position },
-        columns: table.data.columns.map((column) => ({ ...column })),
-      },
-    ],
+    tables: tables.map((table) => ({
+      id: `physical-${table.id}`,
+      tableName: table.data.tableName,
+      tableLabelName: table.data.tableLabelName,
+      position: { ...table.position },
+      columns: table.data.columns.map((column) => ({ ...column })),
+    })),
   };
 
   return createDatabaseSchemaBundle({
@@ -262,20 +262,73 @@ function createPublishedBlankCertSchemaBundle(document: DatabaseERDocument) {
     draft: {
       id: 'draft-resource-1',
       name: 'draft-resource-1',
-      tables: [
-        {
-          id: 'draft-blank-cert',
-          tableName: table.data.tableName,
-          tableLabelName: table.data.tableLabelName,
-          publishStatus: 'P',
-          position: { ...table.position },
-          columns: table.data.columns.map((column) => ({ ...column })),
-        },
-      ],
+      tables: tables.map((table) => ({
+        id: `draft-${table.id}`,
+        tableName: table.data.tableName,
+        tableLabelName: table.data.tableLabelName,
+        publishStatus: 'P',
+        position: { ...table.position },
+        columns: table.data.columns.map((column) => ({ ...column })),
+      })),
     },
     metadata,
     physical,
     physicalDrift: computePhysicalDrift(metadata, physical),
+  });
+}
+
+function createDraftOnlyBlankCertSchemaBundle(
+  document: DatabaseERDocument,
+  tableNames: string[] = ['BLANK_CERT'],
+) {
+  const tableNameSet = new Set(tableNames);
+  const tables = document.nodes.filter((node) => tableNameSet.has(node.data.tableName));
+  if (tables.length !== tableNames.length) {
+    throw new Error('missing draft-only test table');
+  }
+  const metadata = {
+    id: 'metadata-resource-1',
+    name: 'metadata-resource-1',
+    tables: [],
+  };
+  const physical = {
+    id: 'physical-resource-1',
+    name: 'physical-resource-1',
+    tables: [],
+  };
+
+  return createDatabaseSchemaBundle({
+    scannedAt: '2026-06-30T04:59:00.000Z',
+    draft: {
+      id: 'draft-resource-1',
+      name: 'draft-resource-1',
+      tables: tables.map((table) => ({
+        id: `draft-${table.id}`,
+        tableName: table.data.tableName,
+        tableLabelName: table.data.tableLabelName,
+        publishStatus: 'N',
+        position: { ...table.position },
+        columns: table.data.columns.map((column) => ({ ...column })),
+      })),
+    },
+    metadata,
+    physical,
+    physicalDrift: computePhysicalDrift(metadata, physical),
+  });
+}
+
+function createDifferentBlankCertSchemaBundle(document: DatabaseERDocument) {
+  const publishedBundle = createPublishedBlankCertSchemaBundle(document);
+  return createDatabaseSchemaBundle({
+    ...publishedBundle,
+    scannedAt: '2026-06-30T04:59:30.000Z',
+    draft: {
+      ...publishedBundle.draft,
+      tables: publishedBundle.draft.tables.map((table) => ({
+        ...table,
+        columns: [...table.columns, { name: 'DRAFT_ONLY_COLUMN', type: 'VARCHAR2', length: 32 }],
+      })),
+    },
   });
 }
 
@@ -669,6 +722,475 @@ describe('ER canvas search guard', () => {
     );
   });
 
+  it('force scans the latest publish reveal after reusing a stale create hydration', async () => {
+    const document = createLocodeResourceDocument();
+    seedLocodeResourceStore(document);
+    const staleCreateBundle = createDraftOnlyBlankCertSchemaBundle(document);
+    const publishedBundle = createPublishedBlankCertSchemaBundle(document);
+    const openDeferred = createDeferred<unknown>();
+    const commands = {
+      execute: vi.fn((command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return openDeferred.promise;
+        }
+        if (command === 'locode.database.enqueueDiffScan') {
+          return Promise.resolve({
+            taskId: 'publish-refresh-task',
+            status: 'success',
+            message: 'ok',
+          });
+        }
+        if (command === 'locode.database.readCachedSchemaBundle') {
+          return Promise.resolve(publishedBundle);
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return Promise.resolve({});
+        }
+        return Promise.resolve(undefined);
+      }),
+    };
+    const { context } = renderCanvas({ document, commands });
+    initializeReactFlow();
+    const runtimeReady = context.canvasHost.interaction.onRuntimeReady as unknown as {
+      mock: { calls: Array<[CanvasRendererHostRuntime | null]> };
+    };
+    let runtime: CanvasRendererHostRuntime | undefined;
+    await waitFor(() => {
+      runtime = runtimeReady.mock.calls
+        .map(([candidate]) => candidate)
+        .filter((candidate): candidate is CanvasRendererHostRuntime => candidate !== null)
+        .at(-1);
+      expect(runtime?.revealTarget).toBeTypeOf('function');
+    });
+
+    const createReveal = runtime!.revealTarget!({
+      kind: 'database-table',
+      tableName: 'BLANK_CERT',
+    });
+    await waitFor(() => {
+      expect(commands.execute).toHaveBeenCalledWith('locode.database.openResourceDraft', {
+        fileId: 'db-search-guard-file',
+        openTab: false,
+      });
+    });
+    const publishReveal = runtime!.revealTarget!({
+      kind: 'database-table',
+      tableName: 'BLANK_CERT',
+    });
+    expect(
+      commands.execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.openResourceDraft',
+      ),
+    ).toHaveLength(1);
+
+    let results: unknown[] = [];
+    await act(async () => {
+      openDeferred.resolve({
+        resource: { serviceId: 'resource-1', serviceName: document.name },
+        fileId: 'db-search-guard-file',
+        document,
+        schemaBundle: staleCreateBundle,
+        schemaBundleSource: 'module',
+      });
+      results = await Promise.all([createReveal, publishReveal]);
+    });
+
+    expect(results).toEqual(['revealed', 'revealed']);
+    expect(commands.execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', {
+      fileId: 'db-search-guard-file',
+      force: true,
+    });
+    const table = useDatabaseErStore
+      .getState()
+      .compareResultsByFileId[
+        'db-search-guard-file'
+      ]?.tables.find((item) => item.tableName === 'BLANK_CERT');
+    expect(table?.compareKind).toBe('synced');
+    expect(table?.displayStatus).toBe('synced');
+    await waitFor(() => {
+      const tableNode = (
+        reactFlowMockState.props?.nodes as Array<{
+          data: { tableName: string; displayStatus?: string };
+        }>
+      ).find((node) => node.data.tableName === 'BLANK_CERT');
+      expect(tableNode?.data.displayStatus).toBe('synced');
+    });
+  });
+
+  it('force scans a stale different snapshot after publishing an edited table', async () => {
+    const document = createLocodeResourceDocument();
+    seedLocodeResourceStore(document);
+    const staleDifferentBundle = createDifferentBlankCertSchemaBundle(document);
+    const publishedBundle = createPublishedBlankCertSchemaBundle(document);
+    const commands = {
+      execute: vi.fn(async (command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return {
+            resource: { serviceId: 'resource-1', serviceName: document.name },
+            fileId: 'db-search-guard-file',
+            document,
+            schemaBundle: staleDifferentBundle,
+            schemaBundleSource: 'module',
+          };
+        }
+        if (command === 'locode.database.enqueueDiffScan') {
+          return {
+            taskId: 'edited-publish-refresh-task',
+            status: 'success',
+            message: 'ok',
+          };
+        }
+        if (command === 'locode.database.readCachedSchemaBundle') {
+          return publishedBundle;
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return {};
+        }
+        return undefined;
+      }),
+    };
+    const { context } = renderCanvas({ document, commands });
+    initializeReactFlow();
+    const runtimeReady = context.canvasHost.interaction.onRuntimeReady as unknown as {
+      mock: { calls: Array<[CanvasRendererHostRuntime | null]> };
+    };
+    let runtime: CanvasRendererHostRuntime | undefined;
+    await waitFor(() => {
+      runtime = runtimeReady.mock.calls
+        .map(([candidate]) => candidate)
+        .filter((candidate): candidate is CanvasRendererHostRuntime => candidate !== null)
+        .at(-1);
+      expect(runtime?.revealTarget).toBeTypeOf('function');
+    });
+
+    const pendingAnimationFrames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      pendingAnimationFrames.push(callback);
+      return pendingAnimationFrames.length;
+    });
+    let revealSettled = false;
+    const revealPromise = Promise.resolve(
+      runtime!.revealTarget!({
+        kind: 'database-table',
+        tableName: 'BLANK_CERT',
+      }),
+    ).then((value) => {
+      revealSettled = true;
+      return value;
+    });
+    await waitFor(() => {
+      expect(commands.execute).toHaveBeenCalledWith('locode.database.readCachedSchemaBundle', {
+        fileId: 'db-search-guard-file',
+      });
+    });
+    for (let frame = 0; frame < 20 && !revealSettled; frame += 1) {
+      await act(async () => {
+        pendingAnimationFrames.shift()?.(frame);
+        await Promise.resolve();
+      });
+    }
+    let result: unknown;
+    await act(async () => {
+      result = await revealPromise;
+    });
+
+    expect(result).toBe('revealed');
+    expect(commands.execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', {
+      fileId: 'db-search-guard-file',
+      force: true,
+    });
+    const table = useDatabaseErStore
+      .getState()
+      .compareResultsByFileId[
+        'db-search-guard-file'
+      ]?.tables.find((item) => item.tableName === 'BLANK_CERT');
+    expect(table?.compareKind).toBe('synced');
+    expect(table?.displayStatus).toBe('synced');
+  });
+
+  it('keeps an unpublished table local-only after the silent reveal refresh', async () => {
+    const document = createLocodeResourceDocument();
+    seedLocodeResourceStore(document);
+    const draftOnlyBundle = createDraftOnlyBlankCertSchemaBundle(document);
+    const commands = {
+      execute: vi.fn(async (command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return {
+            resource: { serviceId: 'resource-1', serviceName: document.name },
+            fileId: 'db-search-guard-file',
+            document,
+            schemaBundle: draftOnlyBundle,
+            schemaBundleSource: 'module',
+          };
+        }
+        if (command === 'locode.database.enqueueDiffScan') {
+          return {
+            taskId: 'draft-refresh-task',
+            status: 'success',
+            message: 'ok',
+          };
+        }
+        if (command === 'locode.database.readCachedSchemaBundle') {
+          return draftOnlyBundle;
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return {};
+        }
+        return undefined;
+      }),
+    };
+    const { context } = renderCanvas({ document, commands });
+    initializeReactFlow();
+    const runtimeReady = context.canvasHost.interaction.onRuntimeReady as unknown as {
+      mock: { calls: Array<[CanvasRendererHostRuntime | null]> };
+    };
+    let runtime: CanvasRendererHostRuntime | undefined;
+    await waitFor(() => {
+      runtime = runtimeReady.mock.calls
+        .map(([candidate]) => candidate)
+        .filter((candidate): candidate is CanvasRendererHostRuntime => candidate !== null)
+        .at(-1);
+      expect(runtime?.revealTarget).toBeTypeOf('function');
+    });
+
+    let result: unknown;
+    await act(async () => {
+      result = await runtime!.revealTarget!({
+        kind: 'database-table',
+        tableName: 'BLANK_CERT',
+      });
+    });
+
+    expect(result).toBe('revealed');
+    expect(commands.execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', {
+      fileId: 'db-search-guard-file',
+      force: true,
+    });
+    const table = useDatabaseErStore
+      .getState()
+      .compareResultsByFileId[
+        'db-search-guard-file'
+      ]?.tables.find((item) => item.tableName === 'BLANK_CERT');
+    expect(table?.compareKind).toBe('draft_only');
+    expect(table?.displayStatus).toBe('local_only');
+    await waitFor(() => {
+      const tableNode = (
+        reactFlowMockState.props?.nodes as Array<{
+          data: { tableName: string; displayStatus?: string };
+        }>
+      ).find((node) => node.data.tableName === 'BLANK_CERT');
+      expect(tableNode?.data.displayStatus).toBe('local_only');
+    });
+  });
+
+  it('hydrates a newly published target into a clean document instead of a readonly projection', async () => {
+    const publishedDocument = createLocodeResourceDocument();
+    const staleDocument: DatabaseERDocument = {
+      ...publishedDocument,
+      nodes: publishedDocument.nodes.filter((node) => node.data.tableName !== 'BLANK_CERT'),
+      edges: [],
+    };
+    seedLocodeResourceStore(staleDocument);
+    const staleBundle = createDraftOnlyBlankCertSchemaBundle(publishedDocument, [
+      'BLANK_CERT_APPLICATION',
+      'APPLY_USERINFO',
+    ]);
+    const publishedBundle = createPublishedBlankCertSchemaBundle(publishedDocument, [
+      'BLANK_CERT',
+      'BLANK_CERT_APPLICATION',
+      'APPLY_USERINFO',
+    ]);
+    const commands = {
+      execute: vi.fn(async (command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return {
+            resource: { serviceId: 'resource-1', serviceName: staleDocument.name },
+            fileId: 'db-search-guard-file',
+            document: staleDocument,
+            schemaBundle: staleBundle,
+            schemaBundleSource: 'module',
+          };
+        }
+        if (command === 'locode.database.enqueueDiffScan') {
+          return {
+            taskId: 'missing-target-refresh-task',
+            status: 'success',
+            message: 'ok',
+          };
+        }
+        if (command === 'locode.database.readCachedSchemaBundle') {
+          return publishedBundle;
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return {};
+        }
+        return undefined;
+      }),
+    };
+    const { context } = renderCanvas({ document: staleDocument, commands });
+    initializeReactFlow();
+    const runtimeReady = context.canvasHost.interaction.onRuntimeReady as unknown as {
+      mock: { calls: Array<[CanvasRendererHostRuntime | null]> };
+    };
+    let runtime: CanvasRendererHostRuntime | undefined;
+    await waitFor(() => {
+      runtime = runtimeReady.mock.calls
+        .map(([candidate]) => candidate)
+        .filter((candidate): candidate is CanvasRendererHostRuntime => candidate !== null)
+        .at(-1);
+      expect(runtime?.revealTarget).toBeTypeOf('function');
+    });
+
+    const pendingAnimationFrames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      pendingAnimationFrames.push(callback);
+      return pendingAnimationFrames.length;
+    });
+    let revealSettled = false;
+    const revealPromise = Promise.resolve(
+      runtime!.revealTarget!({
+        kind: 'database-table',
+        tableName: 'BLANK_CERT',
+      }),
+    ).then((value) => {
+      revealSettled = true;
+      return value;
+    });
+    await waitFor(() => {
+      expect(commands.execute).toHaveBeenCalledWith('locode.database.readCachedSchemaBundle', {
+        fileId: 'db-search-guard-file',
+      });
+    });
+    for (let frame = 0; frame < 20 && !revealSettled; frame += 1) {
+      await act(async () => {
+        pendingAnimationFrames.shift()?.(frame);
+        await Promise.resolve();
+      });
+    }
+    let result: unknown;
+    await act(async () => {
+      result = await revealPromise;
+    });
+
+    expect(result).toBe('revealed');
+    expect(
+      useDatabaseErStore
+        .getState()
+        .documentsByFileId[
+          'db-search-guard-file'
+        ]?.nodes.some((node) => node.data.tableName === 'BLANK_CERT'),
+    ).toBe(true);
+    await waitFor(() => {
+      const tableNode = (
+        reactFlowMockState.props?.nodes as Array<{
+          data: {
+            tableName: string;
+            displayStatus?: string;
+            isRemoteProjection?: boolean;
+            isReadonly?: boolean;
+          };
+        }>
+      ).find((node) => node.data.tableName === 'BLANK_CERT');
+      expect(tableNode?.data.displayStatus).toBe('synced');
+      expect(tableNode?.data.isRemoteProjection).not.toBe(true);
+      expect(tableNode?.data.isReadonly).not.toBe(true);
+    });
+  });
+
+  it('does not let a superseded slow refresh override the latest table reveal', async () => {
+    const document = createLocodeResourceDocument();
+    seedLocodeResourceStore(document);
+    const tableNames = ['BLANK_CERT', 'BLANK_CERT_APPLICATION'];
+    const staleBundle = createDraftOnlyBlankCertSchemaBundle(document, tableNames);
+    const publishedBundle = createPublishedBlankCertSchemaBundle(document, tableNames);
+    const firstScan = createDeferred<unknown>();
+    let enqueueCount = 0;
+    let cachedReadCount = 0;
+    const commands = {
+      execute: vi.fn((command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return Promise.resolve({
+            resource: { serviceId: 'resource-1', serviceName: document.name },
+            fileId: 'db-search-guard-file',
+            document,
+            schemaBundle: staleBundle,
+            schemaBundleSource: 'module',
+          });
+        }
+        if (command === 'locode.database.enqueueDiffScan') {
+          enqueueCount += 1;
+          return enqueueCount === 1
+            ? firstScan.promise
+            : Promise.resolve({
+                taskId: 'latest-refresh-task',
+                status: 'success',
+                message: 'ok',
+              });
+        }
+        if (command === 'locode.database.readCachedSchemaBundle') {
+          cachedReadCount += 1;
+          return Promise.resolve(cachedReadCount === 1 ? publishedBundle : staleBundle);
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return Promise.resolve({});
+        }
+        return Promise.resolve(undefined);
+      }),
+    };
+    const { context } = renderCanvas({ document, commands });
+    initializeReactFlow();
+    reactFlowMockState.instance.setViewport.mockClear();
+    const runtimeReady = context.canvasHost.interaction.onRuntimeReady as unknown as {
+      mock: { calls: Array<[CanvasRendererHostRuntime | null]> };
+    };
+    let runtime: CanvasRendererHostRuntime | undefined;
+    await waitFor(() => {
+      runtime = runtimeReady.mock.calls
+        .map(([candidate]) => candidate)
+        .filter((candidate): candidate is CanvasRendererHostRuntime => candidate !== null)
+        .at(-1);
+      expect(runtime?.revealTarget).toBeTypeOf('function');
+    });
+
+    const firstReveal = runtime!.revealTarget!({
+      kind: 'database-table',
+      tableName: 'BLANK_CERT',
+    });
+    await waitFor(() => {
+      expect(enqueueCount).toBe(1);
+    });
+    let latestResult: unknown;
+    await act(async () => {
+      latestResult = await runtime!.revealTarget!({
+        kind: 'database-table',
+        tableName: 'BLANK_CERT_APPLICATION',
+      });
+    });
+    expect(latestResult).toBe('revealed');
+    expect(useDatabaseErStore.getState().focusedCompareTableByFileId['db-search-guard-file']).toBe(
+      'BLANK_CERT_APPLICATION',
+    );
+
+    let firstResult: unknown;
+    await act(async () => {
+      firstScan.resolve({ taskId: 'stale-refresh-task', status: 'success', message: 'ok' });
+      firstResult = await firstReveal;
+    });
+
+    expect(firstResult).toBe('revealed');
+    expect(useDatabaseErStore.getState().focusedCompareTableByFileId['db-search-guard-file']).toBe(
+      'BLANK_CERT_APPLICATION',
+    );
+    expect(
+      useDatabaseErStore
+        .getState()
+        .compareResultsByFileId[
+          'db-search-guard-file'
+        ]?.tables.find((item) => item.tableName === 'BLANK_CERT_APPLICATION')?.displayStatus,
+    ).toBe('synced');
+    expect(reactFlowMockState.instance.setViewport).toHaveBeenCalledTimes(1);
+  });
+
   it('refreshes remote ER diff for a dirty tab without replacing its working document', async () => {
     const localDocument = createLocodeResourceDocument();
     seedLocodeResourceStore(localDocument);
@@ -732,7 +1254,7 @@ describe('ER canvas search guard', () => {
       result = await runtime?.revealTarget?.({
         kind: 'database-table',
         tableName: 'BLANK_CERT',
-        tableId: 'metadata-blank-cert',
+        tableId: 'metadata-table-blank-cert',
       });
     });
 

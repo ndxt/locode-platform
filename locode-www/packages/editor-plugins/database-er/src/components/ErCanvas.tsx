@@ -262,6 +262,17 @@ function normalizeTableNameForCompare(tableName: string) {
   return tableName.trim().toUpperCase();
 }
 
+function shouldRefreshTableReveal(
+  compareResult: DatabaseCompareResult | undefined,
+  tableName: string,
+) {
+  const tableKey = normalizeTableNameForCompare(tableName);
+  const table = compareResult?.tables.find(
+    (item) => normalizeTableNameForCompare(item.tableName) === tableKey,
+  );
+  return !table || table.displayStatus !== 'synced' || table.compareKind !== 'synced';
+}
+
 function isFieldTypeLabelMap(value: unknown): value is FieldTypeLabelMap {
   return (
     Boolean(value) &&
@@ -1256,7 +1267,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   ]);
 
   const enqueueResourceDiffScan = useCallback(
-    async (options?: { tableName?: string; force?: boolean; notifyOnFailure?: boolean }) => {
+    async (options?: {
+      tableName?: string;
+      force?: boolean;
+      notifyOnFailure?: boolean;
+      updateFocus?: boolean;
+      syncDocument?: boolean;
+      canCommitDocument?: () => boolean;
+    }) => {
       if (!hasFileId || !commandAccess) {
         return undefined;
       }
@@ -1309,7 +1327,13 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         return undefined;
       }
 
-      const nextResult = compareDatabaseSchemas(document, schemaBundle.metadata, {
+      const canCommitResult = options?.canCommitDocument?.() ?? true;
+      const shouldSyncDocument =
+        canCommitResult && options?.syncDocument === true && !latestFileDirtyRef.current;
+      const comparisonDocument = shouldSyncDocument
+        ? syncDocumentWithSchemaBundle(latestDocumentRef.current, schemaBundle)
+        : latestDocumentRef.current;
+      const nextResult = compareDatabaseSchemas(comparisonDocument, schemaBundle.metadata, {
         draftSnapshot: schemaBundle.draft,
         physicalDrift: schemaBundle.physicalDrift,
         scannedAt: schemaBundle.scannedAt,
@@ -1318,8 +1342,16 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           ? 'enqueueDiffScan(force=true)->readCachedSchemaBundle'
           : 'enqueueDiffScan(cache-or-scan)->readCachedSchemaBundle',
       });
+      if (!canCommitResult) {
+        return nextResult;
+      }
+      if (shouldSyncDocument) {
+        setDocument(fileId, comparisonDocument);
+      }
       setCompareResult(fileId, nextResult);
-      setFocusedCompareTable(fileId, options?.tableName);
+      if (options?.updateFocus ?? true) {
+        setFocusedCompareTable(fileId, options?.tableName);
+      }
       if (!options?.tableName) {
         pendingCompareFitRef.current = true;
       }
@@ -1327,11 +1359,11 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     },
     [
       commandAccess,
-      document,
       feedbackAccess,
       fileId,
       hasFileId,
       setCompareResult,
+      setDocument,
       setFocusedCompareTable,
     ],
   );
@@ -2461,10 +2493,32 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         isAiContextContent: isDatabaseAiContextContent(context.content),
       });
       if (shouldHydrateReveal) {
-        await hydrateResourceDraft({
+        const hydrated = await hydrateResourceDraft({
           force: true,
           preserveDocument: context.file.isDirty === true,
         });
+        if (tableFocusRequestIdRef.current !== focusRequestId) {
+          return 'revealed';
+        }
+        if (
+          target.kind === 'database-table' &&
+          shouldRefreshTableReveal(
+            hydrated.kind === 'hydrated' ? hydrated.compareResult : compareResultRef.current,
+            target.tableName,
+          )
+        ) {
+          await enqueueResourceDiffScan({
+            tableName: target.tableName,
+            force: true,
+            notifyOnFailure: false,
+            updateFocus: false,
+            syncDocument: true,
+            canCommitDocument: () => tableFocusRequestIdRef.current === focusRequestId,
+          });
+          if (tableFocusRequestIdRef.current !== focusRequestId) {
+            return 'revealed';
+          }
+        }
       }
 
       for (let frame = 0; frame < 16; frame += 1) {
@@ -2544,6 +2598,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     },
     [
       fileId,
+      enqueueResourceDiffScan,
       focusTableNodeInVisibleArea,
       hasFileId,
       hydrateResourceDraft,

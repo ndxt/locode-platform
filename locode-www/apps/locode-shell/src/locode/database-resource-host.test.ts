@@ -825,6 +825,93 @@ describe('database resource host helpers', () => {
     expect(api.readResourceTableDesign).not.toHaveBeenCalled();
   });
 
+  it('queues a second forced resource refresh instead of reusing the stale inflight result', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-refresh-race-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'app-refresh-race-1:H2',
+      serviceName: '连续刷新库',
+      dbtype: 'h2' as const,
+    };
+    const staleBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-before-publish',
+          tableName: 'BEFORE_PUBLISH',
+          position: { x: 80, y: 120 },
+          columns: [],
+        },
+      ],
+    });
+    const latestBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-after-publish',
+          tableName: 'AFTER_PUBLISH',
+          position: { x: 160, y: 240 },
+          columns: [],
+        },
+      ],
+    });
+    const firstScan = createDeferred<DatabaseSchemaBundle>();
+    const secondScan = createDeferred<DatabaseSchemaBundle>();
+    const scanSchemaBundle = vi
+      .fn<LocodeDatabaseResourceApi['scanSchemaBundle']>()
+      .mockImplementationOnce(async () => await firstScan.promise)
+      .mockImplementationOnce(async () => await secondScan.promise);
+    const api = createApi({
+      readResourceTableDesign: vi.fn(async () => undefined),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+      scanSchemaBundle,
+    });
+
+    const staleOpenPromise = openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+      refreshSchemaBundle: true,
+    });
+    await vi.waitFor(() => {
+      expect(scanSchemaBundle).toHaveBeenCalledTimes(1);
+    });
+
+    const latestOpenPromise = openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+      refreshSchemaBundle: true,
+    });
+    expect(scanSchemaBundle).toHaveBeenCalledTimes(1);
+
+    firstScan.resolve(staleBundle);
+    const staleOpen = await staleOpenPromise;
+    await vi.waitFor(() => {
+      expect(scanSchemaBundle).toHaveBeenCalledTimes(2);
+    });
+
+    secondScan.resolve(latestBundle);
+    const latestOpen = await latestOpenPromise;
+
+    expect(staleOpen?.schemaBundle?.metadata.tables.map((table) => table.tableName)).toEqual([
+      'BEFORE_PUBLISH',
+    ]);
+    expect(latestOpen?.schemaBundle?.metadata.tables.map((table) => table.tableName)).toEqual([
+      'AFTER_PUBLISH',
+    ]);
+    expect(scanSchemaBundle).toHaveBeenNthCalledWith(1, resource, {
+      concurrency: 4,
+      refreshMetadata: true,
+    });
+    expect(scanSchemaBundle).toHaveBeenNthCalledWith(2, resource, {
+      concurrency: 4,
+      refreshMetadata: true,
+    });
+  });
+
   it('deduplicates concurrent resource draft opens and preserves each openTab request', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
