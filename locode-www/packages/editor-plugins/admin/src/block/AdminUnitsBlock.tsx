@@ -40,8 +40,9 @@ function pickString(record: Record<string, unknown> | undefined, key: string): s
 function getUnitOptionsCacheKey(
   pluginContext: AdminUnitsBlockProps['pluginContext'],
   pageModule: AdminUnitsBlockProps['pageModule'],
+  topUnit?: string,
 ): string {
-  return `${getAdminPluginContextCacheKey(pluginContext)}::${pageModule.hostNamespace}`;
+  return `${getAdminPluginContextCacheKey(pluginContext)}::${pageModule.hostNamespace}::${topUnit ?? ''}`;
 }
 
 function buildUnitLabel(unitCode: string, unitName: string): string {
@@ -165,6 +166,7 @@ function containsValue(nodes: AdminUnitOption[], value: string): boolean {
 export function AdminUnitsBlock({
   pluginContext,
   pageModule,
+  topUnit,
   value,
   onChange,
   multiple = false,
@@ -200,8 +202,8 @@ export function AdminUnitsBlock({
     [disabledKey, pageModule.hostNamespace],
   );
   const cacheKey = useMemo(
-    () => getUnitOptionsCacheKey(pluginContext, pageModule),
-    [pageModule, pluginContext],
+    () => getUnitOptionsCacheKey(pluginContext, pageModule, topUnit),
+    [pageModule, pluginContext, topUnit],
   );
 
   const loadUnits = useCallback(async () => {

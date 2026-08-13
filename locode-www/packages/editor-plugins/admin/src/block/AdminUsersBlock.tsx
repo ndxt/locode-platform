@@ -57,13 +57,15 @@ function normalizeUsers(value: unknown): AdminUserOption[] {
 function getUserOptionsCacheKey(
   pluginContext: AdminUsersBlockProps['pluginContext'],
   pageModule: AdminUsersBlockProps['pageModule'],
+  topUnit?: string,
 ): string {
-  return `${getAdminPluginContextCacheKey(pluginContext)}::${pageModule.hostNamespace}`;
+  return `${getAdminPluginContextCacheKey(pluginContext)}::${pageModule.hostNamespace}::${topUnit ?? ''}`;
 }
 
 export function AdminUsersBlock({
   pluginContext,
   pageModule,
+  topUnit,
   value,
   onChange,
   disabledValues = [],
@@ -81,8 +83,8 @@ export function AdminUsersBlock({
   valueRef.current = value ?? '';
 
   const cacheKey = useMemo(
-    () => getUserOptionsCacheKey(pluginContext, pageModule),
-    [pageModule, pluginContext],
+    () => getUserOptionsCacheKey(pluginContext, pageModule, topUnit),
+    [pageModule, pluginContext, topUnit],
   );
 
   const loadUsers = useCallback(async () => {

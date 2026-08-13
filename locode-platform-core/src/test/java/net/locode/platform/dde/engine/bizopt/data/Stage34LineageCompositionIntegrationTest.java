@@ -63,6 +63,7 @@ class Stage34LineageCompositionIntegrationTest extends DdeMysqlIntegrationTestBa
             Map.entry("pageNo", "1"), Map.entry("pageSize", "20"),
             Map.entry("maxDefinitions", "20"), Map.entry("maxSourcesPerDefinition", "10"),
             Map.entry("maxTargetsPerDefinition", "10"), Map.entry("batchSize", "20"),
+            Map.entry("maxSummaryObjects", "50"), Map.entry("maxSummaryColumns", "200"),
             Map.entry("dialect", "mysql"), Map.entry("defaultSchema", "test"),
             Map.entry("observedAt", "2026-08-11 09:00:00"));
         DataOptResult result = run(values);
@@ -84,6 +85,72 @@ class Stage34LineageCompositionIntegrationTest extends DdeMysqlIntegrationTestBa
         DataOptResult rerun = run(values);
         assertFalse(rerun.hasErrors(), () -> String.valueOf(rerun.getResultData()));
         assertEquals(edges, countWhere("lineage_run_id='m32-matrix-1' and evidence_type='SQL_ANALYSIS_NORMALIZED'"));
+    }
+
+    @Test
+    void summaryByteGateTruncatesWideSqlWhileEdgesStayBounded() throws Exception {
+        // 摘要字节门（P1-4）：用小阈值 maxSummaryObjects=1 验证超限降级语义。
+        // def-insert-multi-1 有 2 个 source 表（orders、order_item），超过阈值时该 def 的 2 条边
+        // JSON 摘要降级为 null、记录原始 source_count=2 并置 summary_truncated=1；单源 def 不截断、
+        // JSON 正常。边级血缘（单值 source_object/target_object）始终完整，总边数仍为 5，
+        // 不受摘要门影响。maxSummaryColumns=200 足够大，避免列数干扰 source 截断断言。
+        Map<String, String> values = Map.ofEntries(
+            Map.entry("projectDatabaseId", PROJECT_ID), Map.entry("definitionStatus", "M3_MATRIX"),
+            Map.entry("lineageEdgeTableId", PREFIX + "lineage_edge"),
+            Map.entry("lineageRunId", "m32-trunc-1"), Map.entry("jobRunId", "job-m32-1"),
+            Map.entry("pageNo", "1"), Map.entry("pageSize", "20"),
+            Map.entry("maxDefinitions", "20"), Map.entry("maxSourcesPerDefinition", "10"),
+            Map.entry("maxTargetsPerDefinition", "10"), Map.entry("batchSize", "20"),
+            Map.entry("maxSummaryObjects", "1"), Map.entry("maxSummaryColumns", "200"),
+            Map.entry("dialect", "mysql"), Map.entry("defaultSchema", "test"),
+            Map.entry("observedAt", "2026-08-11 09:00:00"));
+        DataOptResult result = run(values);
+        assertFalse(result.hasErrors(), () -> String.valueOf(result.getResultData()));
+
+        final String cond = "lineage_run_id='m32-trunc-1' and evidence_type='SQL_ANALYSIS_NORMALIZED'";
+        // 多源 INSERT(def-insert-multi-1, 2 sources)产生 2 条边，均触发摘要截断
+        int truncated = countWhere(cond + " and summary_truncated=1");
+        assertEquals(2, truncated, "多源 def 的 2 条边应触发摘要截断, actual=" + truncated
+            + ", result=" + JSON.toJSONString(result.getResultData()));
+        assertEquals(2, countWhere(cond + " and summary_truncated=1 and source_objects_json is null"),
+            "截断边的 source 摘要应降级为 null: " + edgeObjects("m32-trunc-1"));
+        assertEquals(2, countWhere(cond + " and summary_truncated=1 and source_count=2"),
+            "截断边应记录原始 source 计数 2");
+        assertEquals(truncated, countWhere(cond + " and summary_truncated=1"
+            + " and warning_text like '%LINEAGE_SUMMARY_TRUNCATED%'"),
+            "截断边 warning 必须含截断原因");
+        // 单源 def 的 3 条边不截断，JSON 摘要正常保留
+        int intact = countWhere(cond + " and summary_truncated=0");
+        assertEquals(3, intact, "单源 def 的 3 条边不应截断, actual=" + intact);
+        assertEquals(intact, countWhere(cond + " and summary_truncated=0 and source_objects_json is not null"),
+            "未截断边的 source 摘要应正常保留");
+        assertEquals(intact, countWhere(cond + " and summary_truncated=0 and columns_json is not null"),
+            "未截断边的 columns 摘要应正常保留");
+        // 边级血缘不受摘要门影响，总边数仍为 5
+        assertEquals(5, countWhere(cond),
+            "摘要门不影响边展开，总边数应仍为 5: " + edgeObjects("m32-trunc-1"));
+    }
+
+    @Test
+    void loopResourceBoundAbortsOversizedSourceList() throws Exception {
+        // 循环资源边界（P1-4）：maxSourcesPerDefinition 是展开硬上限，超出时由死循环保护中止，
+        // 不静默截断。def-insert-multi-1 有 2 个 source，maxSourcesPerDefinition=1 触发保护错误。
+        // 该硬边界与摘要字节门（优雅降级 null）互补：循环层防失控、摘要层防 JSON 膨胀，
+        // 两者在 flow 中分层生效。
+        Map<String, String> values = Map.ofEntries(
+            Map.entry("projectDatabaseId", PROJECT_ID), Map.entry("definitionStatus", "M3_MATRIX"),
+            Map.entry("lineageEdgeTableId", PREFIX + "lineage_edge"),
+            Map.entry("lineageRunId", "m32-loopcap-1"), Map.entry("jobRunId", "job-m32-1"),
+            Map.entry("pageNo", "1"), Map.entry("pageSize", "20"),
+            Map.entry("maxDefinitions", "20"), Map.entry("maxSourcesPerDefinition", "1"),
+            Map.entry("maxTargetsPerDefinition", "10"), Map.entry("batchSize", "20"),
+            Map.entry("maxSummaryObjects", "50"), Map.entry("maxSummaryColumns", "200"),
+            Map.entry("dialect", "mysql"), Map.entry("defaultSchema", "test"),
+            Map.entry("observedAt", "2026-08-11 09:00:00"));
+        com.centit.support.common.ObjectException ex = assertThrows(
+            com.centit.support.common.ObjectException.class, () -> run(values));
+        assertTrue(ex.getMessage().contains("循环"),
+            "超出 maxSourcesPerDefinition 应触发循环超限保护: " + ex.getMessage());
     }
 
     private DataOptResult run(Map<String, String> values) throws Exception {
@@ -192,10 +259,14 @@ class Stage34LineageCompositionIntegrationTest extends DdeMysqlIntegrationTestBa
     }
 
     private String edgeObjects() throws SQLException {
+        return edgeObjects("m32-matrix-1");
+    }
+
+    private String edgeObjects(String runId) throws SQLException {
         try (Connection connection = net.locode.platform.resource.transaction.AbstractDBConnectPools.getDbcpConnect(project);
              Statement statement = connection.createStatement();
              ResultSet rs = statement.executeQuery("select source_object,target_object from " + PREFIX
-                 + "lineage_edge where lineage_run_id='m32-matrix-1'")) {
+                 + "lineage_edge where lineage_run_id='" + runId + "'")) {
             StringBuilder result = new StringBuilder();
             while (rs.next()) result.append('[').append(rs.getString(1)).append(" -> ")
                 .append(rs.getString(2)).append(']');

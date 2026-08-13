@@ -172,6 +172,11 @@ CREATE TABLE IF NOT EXISTS dmp_lineage_edge (
     target_objects_json     JSON         NULL,
     columns_json            JSON         NULL,
     warnings_json           JSON         NULL,
+    -- 摘要字节门审计：超限降级时记录原始数组长度与截断标志，边级血缘不受影响。
+    source_count            INT          NULL,
+    target_count            INT          NULL,
+    column_count            INT          NULL,
+    summary_truncated       TINYINT      NULL,
     source_column           VARCHAR(255) NULL,
     target_column           VARCHAR(255) NULL,
     edge_type               VARCHAR(32)  NOT NULL,

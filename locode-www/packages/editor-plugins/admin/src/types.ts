@@ -738,6 +738,7 @@ export interface AdminUsersBlockProps extends Omit<
 > {
   pluginContext: PluginContext;
   pageModule: AdminPageModule;
+  topUnit?: string | undefined;
   value?: string;
   onChange?: ((value: string) => void) | undefined;
   disabledValues?: string[] | undefined;
@@ -760,6 +761,7 @@ export interface AdminUnitsBlockProps extends Omit<
 > {
   pluginContext: PluginContext;
   pageModule: AdminPageModule;
+  topUnit?: string | undefined;
   value?: string | string[] | undefined;
   onChange?: ((value: string | string[]) => void) | undefined;
   disabledValues?: string[] | undefined;
