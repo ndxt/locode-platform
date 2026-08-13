@@ -16,6 +16,7 @@ temporary/
 .settings
 .springBeans
 .sts4-cache
+.workbuddy
 
 ### NetBeans ###
 /nbproject/private/
