@@ -1317,6 +1317,7 @@ export function AdminApplicationView({
                 value={managerDraft?.projectManager ?? ''}
                 pageModule={pageModule}
                 pluginContext={pluginContext}
+                topUnit={runtimeContext?.topUnit}
                 disabled={resourceLoading}
                 onChange={(nextValue) =>
                   setManagerDraft((previous) => ({
@@ -1487,6 +1488,7 @@ export function AdminApplicationView({
             <AdminUsersBlock
               pageModule={pageModule}
               pluginContext={pluginContext}
+              topUnit={runtimeContext?.topUnit}
               allowClear={false}
               popupMatchSelectWidth={false}
             />

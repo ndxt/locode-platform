@@ -570,6 +570,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
             <AdminUsersBlock
               pageModule={pageModule}
               pluginContext={pluginContext}
+              topUnit={tenant?.topUnit}
               value={draft.userCode}
               disabledValues={disabledValues}
               allowClear={false}
@@ -614,6 +615,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
               <AdminUnitsBlock
                 pageModule={pageModule}
                 pluginContext={pluginContext}
+                topUnit={tenant?.topUnit}
                 value={value}
                 multiple
                 allowClear={false}
@@ -981,6 +983,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
             <AdminUsersBlock
               pageModule={pageModule}
               pluginContext={pluginContext}
+              topUnit={tenant?.topUnit}
               disabled
               allowClear={false}
               popupMatchSelectWidth={false}
@@ -994,6 +997,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
             <AdminUsersBlock
               pageModule={pageModule}
               pluginContext={pluginContext}
+              topUnit={tenant?.topUnit}
               allowClear={false}
               popupMatchSelectWidth={false}
               disabledValues={tenant?.ownUser ? [tenant.ownUser] : []}
