@@ -18,7 +18,7 @@
 
 - 普通用户登录不要求指定租户或应用。用户可以先登录平台，再创建租户和应用；登录流程不应强制校验用户是否已经属于某个租户。
 - M2M JWT 已有有效期，默认 `7200` 秒；`ApiClientAuthenticationContext` 只保存当前请求中已经校验通过的身份，不负责过期判断。
-- `client_credentials` 不需要 `refresh_token` 接口。令牌过期后，客户端重新调用现有 `/sys/auth/oauth/token` 即可换取新令牌。
+- `client_credentials` 不需要 `refresh_token` 接口。令牌过期后，客户端重新调用现有 `/sys/m2m/token` 即可换取新令牌。
 
 本轮相关提交（按功能顺序）包括：
 
@@ -173,7 +173,7 @@ auth:
 签发接口：
 
 ```http
-POST /sys/auth/oauth/token
+POST /sys/m2m/token
 Content-Type: application/x-www-form-urlencoded
 
 grant_type=client_credentials&client_id=<id>&client_secret=<secret>

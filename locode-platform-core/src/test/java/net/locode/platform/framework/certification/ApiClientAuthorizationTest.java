@@ -35,7 +35,8 @@ class ApiClientAuthorizationTest {
                 principal, "tenant-1", "app-1", List.of()));
         Assertions.assertFalse(ApiClientAuthorization.isAllowed(
                 principal, "tenant-1", "app-1", List.of("ROLE_OTHER")));
-        Assertions.assertTrue(ApiClientAuthorization.isAllowed(
+        // M2M 不走"匿名/登录"宽松放行，API 必须显式配置与绑定角色匹配的角色
+        Assertions.assertFalse(ApiClientAuthorization.isAllowed(
                 principal, "tenant-1", "app-1", List.of(ConstValueRepo.ROLE_CODE_LOGGED_IN)));
     }
 }
