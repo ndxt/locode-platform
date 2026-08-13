@@ -37,6 +37,7 @@ import {
   type LocodeSavedTestCasesRunResult,
   executeLocodeArtifactTool,
 } from '../src/index.js';
+import { LocodeDatabaseService } from '../src/databaseService.js';
 
 test('LocodeBackendClient sends x-auth-token and unwraps Locode responses', async () => {
   let captured: { url: string; init: RequestInit } | undefined;
@@ -140,6 +141,11 @@ test('Locode MCP tool list includes menu management tools', () => {
   const fileStageTool = LOCODE_ARTIFACT_TOOLS.find((tool) => tool.name === 'file_operation_stage');
   assert.match(JSON.stringify(fileStageTool?.inputSchema), /"mkdir"/);
   assert.match(JSON.stringify(fileStageTool?.inputSchema), /"rmdir"/);
+  const metadataSyncTool = LOCODE_ARTIFACT_TOOLS.find((tool) => tool.name === 'db_sync_metadata');
+  const tableNamesSchema = metadataSyncTool?.inputSchema.properties?.tableNames as
+    | { minItems?: number }
+    | undefined;
+  assert.equal(tableNamesSchema?.minItems, 1);
   assert.equal(toolNames.includes('skill_list'), true);
   assert.equal(toolNames.includes('skill_read'), true);
   assert.equal(toolNames.includes('id_generate'), true);
@@ -634,7 +640,17 @@ test('Locode database structure tools require confirmation before mutating table
         code: 0,
         data: {
           databaseId: 'db1',
-          tables: [{ tableName: 'users', metadataTableId: 'meta-users' }],
+          tables: [
+            {
+              tableName: 'users',
+              metadataTableId: 'meta-users',
+              draftTableId: 'draft-users',
+              syncStatus: 'synced',
+              physical: { tableName: 'users' },
+              metadata: { tableId: 'meta-users', tableName: 'users' },
+              draft: { tableId: 'draft-users', tableName: 'users', publishStatus: 'S' },
+            },
+          ],
         },
       });
     }
@@ -785,16 +801,22 @@ test('Locode database structure tools require confirmation before mutating table
   );
   assert.deepEqual(syncRequest?.body, { databaseId: 'db1', tableNames: ['users'] });
 
-  await executeLocodeArtifactTool(service, LOCODE_DB_SYNC_METADATA_TOOL_NAME, {
-    tableNames: [],
-    confirmWrite: true,
-  });
-  const fullSyncRequest = requests
-    .filter(
+  const syncRequestCount = requests.filter(
+    (request) => request.method === 'POST' && request.pathname.endsWith('/res/meta/syncTables'),
+  ).length;
+  await assert.rejects(
+    executeLocodeArtifactTool(service, LOCODE_DB_SYNC_METADATA_TOOL_NAME, {
+      tableNames: [],
+      confirmWrite: true,
+    }),
+    /tableNames 至少需要包含一个有效表名/,
+  );
+  assert.equal(
+    requests.filter(
       (request) => request.method === 'POST' && request.pathname.endsWith('/res/meta/syncTables'),
-    )
-    .at(-1);
-  assert.deepEqual(fullSyncRequest?.body, { databaseId: 'db1', tableNames: [] });
+    ).length,
+    syncRequestCount,
+  );
 
   await executeLocodeArtifactTool(service, LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME, {
     relationName: 'fk_owner_apply',
@@ -814,6 +836,214 @@ test('Locode database structure tools require confirmation before mutating table
     relationDetail: { OWNER_ID: 'OWNER_ID' },
     relationComment: '持有人申请',
   });
+});
+
+test('Locode metadata sync rejects empty and incomplete backend results', async () => {
+  const syncBodies: unknown[] = [];
+  let syncResult: unknown = { databaseId: 'db-sync', tables: [] };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    if (parsed.pathname.endsWith('/app/info/app-sync')) {
+      return jsonResponse({ code: 0, data: { applicationId: 'app-sync' } });
+    }
+    if (parsed.pathname.endsWith('/app/info/resources/services/app-sync')) {
+      return jsonResponse({
+        code: 0,
+        data: { objList: [{ serviceId: 'db-sync', serviceName: '同步测试库', asDefault: 'T' }] },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/meta/syncTables') && method === 'POST') {
+      syncBodies.push(init?.body ? JSON.parse(String(init.body)) : undefined);
+      return jsonResponse({ code: 0, data: syncResult });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app-sync',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+  const sync = (tableNames: string[]) =>
+    executeLocodeArtifactTool(service, LOCODE_DB_SYNC_METADATA_TOOL_NAME, {
+      resourceId: 'db-sync',
+      tableNames,
+      confirmWrite: true,
+    });
+
+  await assert.rejects(sync([' ', '']), /tableNames 至少需要包含一个有效表名/);
+  assert.equal(syncBodies.length, 0);
+
+  await assert.rejects(sync(['TODO_MEETING']), /后台未返回任何表同步结果/);
+
+  syncResult = {
+    databaseId: 'db-sync',
+    tables: [
+      {
+        tableName: 'TODO_MEETING',
+        metadataTableId: null,
+        syncStatus: 'physical_missing',
+        physical: null,
+        metadata: null,
+      },
+    ],
+  };
+  await assert.rejects(sync(['TODO_MEETING', 'TODO_ITEM']), (error: unknown) => {
+    assert.ok(error instanceof Error);
+    assert.match(error.message, /TODO_MEETING: syncStatus=physical_missing/);
+    assert.match(error.message, /TODO_MEETING: metadataTableId 为空/);
+    assert.match(error.message, /TODO_MEETING: physical 为空/);
+    assert.match(error.message, /TODO_MEETING: metadata 为空/);
+    assert.match(error.message, /TODO_ITEM: 未返回同步结果/);
+    return true;
+  });
+
+  syncResult = {
+    databaseId: 'db-sync',
+    tables: [
+      {
+        tableName: 'TODO_MEETING',
+        metadataTableId: 'meta-meeting',
+        syncStatus: 'synced',
+        physical: {},
+        metadata: {},
+      },
+    ],
+  };
+  await assert.rejects(sync(['TODO_MEETING']), (error: unknown) => {
+    assert.ok(error instanceof Error);
+    assert.match(error.message, /TODO_MEETING: physical 为空/);
+    assert.match(error.message, /TODO_MEETING: metadata 为空/);
+    return true;
+  });
+
+  syncResult = {
+    databaseId: 'db-sync',
+    tables: [
+      {
+        tableName: 'TODO_MEETING',
+        metadataTableId: 'meta-meeting',
+        syncStatus: 'synced',
+        physical: { tableName: 'TODO_MEETING' },
+        metadata: { tableId: 'meta-meeting', tableName: 'TODO_MEETING' },
+      },
+      {
+        tableName: 'TODO_ITEM',
+        metadataTableId: 'meta-item',
+        syncStatus: 'synced',
+        physical: { tableName: 'TODO_ITEM' },
+        metadata: { tableId: 'meta-item', tableName: 'TODO_ITEM' },
+      },
+    ],
+  };
+  const result = (await sync([' TODO_MEETING ', 'todo_meeting', 'TODO_ITEM'])) as Awaited<
+    ReturnType<LocodeArtifactService['syncDatabaseMetadata']>
+  >;
+  assert.equal(result.confirmed, true);
+  assert.deepEqual(syncBodies.at(-1), {
+    databaseId: 'db-sync',
+    tableNames: ['TODO_MEETING', 'TODO_ITEM'],
+  });
+});
+
+test('metadata sync clears cached contexts before rejecting a partially failed result', async () => {
+  let synced = false;
+  let metadataTableListReads = 0;
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    if (parsed.pathname.endsWith('/app/info/resources/services/app-cache')) {
+      return jsonResponse({
+        code: 0,
+        data: { objList: [{ serviceId: 'db-cache', serviceName: '缓存测试库', asDefault: 'T' }] },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/meta/tables/db-cache')) {
+      metadataTableListReads += 1;
+      return jsonResponse({
+        code: 0,
+        data: {
+          objList: synced
+            ? [{ tableId: 'meta-todo', tableName: 'TODO_ITEM', tableLabelName: '待办事项' }]
+            : [],
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/meta/syncTables') && method === 'POST') {
+      synced = true;
+      return jsonResponse({
+        code: 0,
+        data: {
+          databaseId: 'db-cache',
+          tables: [
+            {
+              tableName: 'TODO_ITEM',
+              metadataTableId: 'meta-todo',
+              syncStatus: 'synced',
+              physical: { tableName: 'TODO_ITEM' },
+              metadata: { tableId: 'meta-todo', tableName: 'TODO_ITEM' },
+            },
+            {
+              tableName: 'TODO_MISSING',
+              metadataTableId: null,
+              syncStatus: 'physical_missing',
+              physical: null,
+              metadata: null,
+            },
+          ],
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/meta/table/meta-todo')) {
+      return jsonResponse({
+        code: 0,
+        data: { tableId: 'meta-todo', tableName: 'TODO_ITEM', tableLabelName: '待办事项' },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/meta/columns/meta-todo')) {
+      return jsonResponse({
+        code: 0,
+        data: { objList: [{ columnName: 'ITEM_ID', propertyName: 'itemId' }] },
+      });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const client = new LocodeBackendClient({
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+  const databaseService = new LocodeDatabaseService({
+    applicationId: 'app-cache',
+    client,
+    getApplicationInfo: async () => ({ applicationId: 'app-cache', raw: {} }),
+  });
+
+  assert.equal(
+    await databaseService.findMetadataTableContext({
+      resourceId: 'db-cache',
+      tableName: 'TODO_ITEM',
+    }),
+    undefined,
+  );
+
+  await assert.rejects(
+    databaseService.syncMetadata({
+      resourceId: 'db-cache',
+      tableNames: ['TODO_ITEM', 'TODO_MISSING'],
+      confirmWrite: true,
+    }),
+    /TODO_MISSING: syncStatus=physical_missing/,
+  );
+  const context = await databaseService.findMetadataTableContext({
+    resourceId: 'db-cache',
+    tableName: 'TODO_ITEM',
+  });
+
+  assert.equal(context?.tableId, 'meta-todo');
+  assert.equal(context?.columns[0]?.propertyName, 'itemId');
+  assert.equal(metadataTableListReads, 2);
 });
 
 test('Locode database context keeps tables when metadata relation lookup fails', async () => {

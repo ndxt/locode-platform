@@ -161,26 +161,64 @@ test('database structure producers emit resource and table focus targets', async
   }
 });
 
-test('whole database metadata sync still opens the database resource', async () => {
-  const service = createService();
-  const input = { confirmWrite: true, resourceId: 'db-1', tableNames: [] };
-  const context = createMcpWriteActivityContext(service, LOCODE_DB_SYNC_METADATA_TOOL_NAME, input);
-  assert.ok(context);
-  const activity = await reportMcpActivitySucceeded(
-    service,
-    context,
-    LOCODE_DB_SYNC_METADATA_TOOL_NAME,
-    input,
-    { confirmed: true, resourceId: 'db-1' },
-  );
-  assert.deepEqual(activity.targets, [
-    {
-      targetId: 'database:db-1:table:all',
-      kind: 'database',
-      resourceId: 'db-1',
-      action: 'metadata-synced',
+test('metadata sync semantic failure emits failed activity without synced targets', async () => {
+  const service = new LocodeArtifactService({
+    applicationId: 'app-sync-activity',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl: async (url, init) => {
+      const pathname = new URL(String(url)).pathname;
+      if (pathname.endsWith('/app/info/app-sync-activity')) {
+        return jsonResponse({ code: 0, data: { applicationId: 'app-sync-activity' } });
+      }
+      if (pathname.endsWith('/app/info/resources/services/app-sync-activity')) {
+        return jsonResponse({
+          code: 0,
+          data: { objList: [{ serviceId: 'db-sync-activity', asDefault: 'T' }] },
+        });
+      }
+      if (pathname.endsWith('/res/meta/syncTables') && init?.method === 'POST') {
+        return jsonResponse({
+          code: 0,
+          data: {
+            databaseId: 'db-sync-activity',
+            tables: [
+              {
+                tableName: 'TODO_ITEM',
+                metadataTableId: null,
+                syncStatus: 'physical_missing',
+                physical: null,
+                metadata: null,
+              },
+            ],
+          },
+        });
+      }
+      return jsonResponse({ code: 0, data: [] });
     },
-  ]);
+  });
+  const activities: McpActivityEventV1[] = [];
+  const originalRecordActivity = service.recordMcpActivity.bind(service);
+  service.recordMcpActivity = async (input) => {
+    const activity = await originalRecordActivity(input);
+    activities.push(activity);
+    return activity;
+  };
+
+  await assert.rejects(
+    executeLocodeArtifactToolWithActivity(service, LOCODE_DB_SYNC_METADATA_TOOL_NAME, {
+      resourceId: 'db-sync-activity',
+      tableNames: ['TODO_ITEM'],
+      confirmWrite: true,
+    }),
+    /TODO_ITEM: syncStatus=physical_missing/,
+  );
+
+  assert.deepEqual(
+    activities.map((activity) => activity.phase),
+    ['started', 'failed'],
+  );
+  assert.deepEqual(activities[1]?.targets, []);
 });
 
 test('page test save uses the persisted mobile target type for navigation', async () => {

@@ -296,7 +296,7 @@ const LOCODE_BASE_TOOLS: Array<{
       type: 'object',
       properties: {
         resourceId: { type: 'string' },
-        tableNames: { type: 'array', items: { type: 'string' } },
+        tableNames: { type: 'array', minItems: 1, items: { type: 'string' } },
         confirmWrite: { type: 'boolean' },
       },
       required: ['tableNames'],

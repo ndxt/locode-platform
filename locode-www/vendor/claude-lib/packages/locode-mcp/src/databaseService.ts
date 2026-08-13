@@ -561,6 +561,9 @@ export class LocodeDatabaseService {
   ): Promise<LocodeDatabaseMetadataSyncResult> {
     const resource = await this.resolveResource(input.resourceId);
     const tableNames = normalizeTableNames(input.tableNames);
+    if (tableNames.length === 0) {
+      throw new Error('tableNames 至少需要包含一个有效表名。');
+    }
     const payload = { databaseId: resource.serviceId, tableNames };
     if (input.confirmWrite !== true) {
       return {
@@ -578,6 +581,11 @@ export class LocodeDatabaseService {
       method: 'POST',
       body: payload,
     });
+    // The backend can commit a subset of tables before reporting another table as failed.
+    // Invalidate cached table lookups as soon as a confirmed response arrives, even when the
+    // strict postcondition below rejects the overall operation.
+    this.metadataTableContextCache.clear();
+    assertMetadataSyncPostcondition(result, resource.serviceId, tableNames);
     return {
       operation: 'sync_metadata',
       confirmed: true,
@@ -1197,6 +1205,69 @@ function normalizeTableNames(value: unknown): string[] {
     names.push(tableName);
   }
   return names;
+}
+
+function assertMetadataSyncPostcondition(
+  result: unknown,
+  resourceId: string,
+  requestedTableNames: string[],
+): void {
+  if (!isRecord(result)) {
+    throw new Error('元数据同步后置校验失败：后台未返回对象结果。');
+  }
+
+  const resultResourceId = firstString(result, ['databaseId', 'resourceId']);
+  if (resultResourceId !== resourceId) {
+    throw new Error(
+      `元数据同步后置校验失败：返回资源 ${resultResourceId ?? '<empty>'} 与请求资源 ${resourceId} 不一致。`,
+    );
+  }
+
+  if (!Array.isArray(result.tables) || result.tables.length === 0) {
+    throw new Error('元数据同步后置校验失败：后台未返回任何表同步结果。');
+  }
+
+  const tableResultByName = new Map<string, Record<string, unknown>>();
+  const duplicateTableNames = new Set<string>();
+  for (const item of result.tables) {
+    if (!isRecord(item)) continue;
+    const tableName = firstString(item, ['tableName', 'name']);
+    const tableKey = normalizeTableName(tableName);
+    if (!tableKey) continue;
+    if (tableResultByName.has(tableKey)) duplicateTableNames.add(tableName ?? tableKey);
+    tableResultByName.set(tableKey, item);
+  }
+
+  const failures: string[] = [];
+  if (duplicateTableNames.size > 0) {
+    failures.push(`返回了重复表项：${[...duplicateTableNames].join(', ')}`);
+  }
+  for (const tableName of requestedTableNames) {
+    const tableResult = tableResultByName.get(normalizeTableName(tableName)!);
+    if (!tableResult) {
+      failures.push(`${tableName}: 未返回同步结果`);
+      continue;
+    }
+
+    const syncStatus = firstString(tableResult, ['syncStatus']);
+    const metadataTableId = firstString(tableResult, ['metadataTableId']);
+    if (syncStatus !== 'synced') {
+      failures.push(`${tableName}: syncStatus=${syncStatus ?? '<empty>'}`);
+    }
+    if (!metadataTableId) {
+      failures.push(`${tableName}: metadataTableId 为空`);
+    }
+    if (!isRecord(tableResult.physical) || Object.keys(tableResult.physical).length === 0) {
+      failures.push(`${tableName}: physical 为空`);
+    }
+    if (!isRecord(tableResult.metadata) || Object.keys(tableResult.metadata).length === 0) {
+      failures.push(`${tableName}: metadata 为空`);
+    }
+  }
+
+  if (failures.length > 0) {
+    throw new Error(`元数据同步后置校验失败：${failures.join('；')}`);
+  }
 }
 
 function normalizeReferenceColumns(value: unknown): Record<string, string> {
