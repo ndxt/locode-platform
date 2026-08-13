@@ -24,6 +24,11 @@ import java.sql.Statement;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -34,6 +39,8 @@ class Stage34LineageQueryIntegrationTest extends DdeMysqlIntegrationTestBase {
     private static final String PREFIX = "dde_m33_";
     private static final String UPSTREAM = "document/dde/BestPractice/阶段3-4治理组合模板/flows/lineage-query-upstream.json";
     private static final String DOWNSTREAM = "document/dde/BestPractice/阶段3-4治理组合模板/flows/impact-analyze-downstream.json";
+    /** 门2 并发规模：项目池 maxActive=20，16 路并发留余量，验证满负荷递归查询无连接/线程泄漏。 */
+    private static final int CONCURRENCY = 16;
     private DataService project;
     private MetaDataCache cache;
     private BizOptFlowImpl flow;
@@ -116,6 +123,104 @@ class Stage34LineageQueryIntegrationTest extends DdeMysqlIntegrationTestBase {
         assertTrue(elapsedMs < 30_000, "100K 递归边应在 30s 内结束，实际 " + elapsedMs + "ms");
     }
 
+    @Test
+    void recursiveDeepChainRespectsDepthCapAndResourceBudget() throws Exception {
+        // 门3 深链基线（P1-5）：既有 100K 只是单跳扇入（1 层），本用例验证多层深链的递归 CTE 深度
+        // 处理、maxDepth 截断与无环全返回。500 层线性链 L2→L1 … L500→L499，从 L1 向上游展开。
+        seedDeepChain(500);
+        long started = System.nanoTime();
+        DataOptResult full = run(UPSTREAM, Map.of(
+            "projectDatabaseId", PROJECT_ID, "startObject", "L1", "maxDepth", "500",
+            "maxRows", "1000", "timeoutSeconds", "30"));
+        long elapsedMs = (System.nanoTime() - started) / 1_000_000;
+        assertFalse(full.hasErrors(), () -> String.valueOf(full.getResultData()));
+        List<?> fullPaths = (List<?>) full.getResultData();
+        assertEquals(499, fullPaths.size(),
+            "500 层深链应返回 499 条路径（depth 1..499：L2→L1 … L500→L499）");
+        // maxDepth 截断：CTE 递归条件 p.depth < maxDepth 使最深 depth=maxDepth（含），
+        // 故 maxDepth=100 在 499 边深链上截断为 depth 1..100 共 100 条路径
+        DataOptResult capped = run(UPSTREAM, Map.of(
+            "projectDatabaseId", PROJECT_ID, "startObject", "L1", "maxDepth", "100",
+            "maxRows", "1000", "timeoutSeconds", "30"));
+        assertFalse(capped.hasErrors(), () -> String.valueOf(capped.getResultData()));
+        assertEquals(100, ((List<?>) capped.getResultData()).size(),
+            "maxDepth=100 应将 499 边深链截断为 100 条路径");
+        // 门1 递归 deadline：timeoutSeconds 经 effectiveTimeoutMillis→setQueryTimeout 生效，
+        // 500 层递归 CTE 在 30s 有界时间内完成（协作式取消/DDE deadline 机制见 DataOptContext，
+        // 单语句 flow 中与语句级 timeout 等价）
+        assertTrue(elapsedMs < 30_000, "500 层深链递归应在 30s 内结束，实际 " + elapsedMs + "ms");
+        System.out.println("[M3.3 deep chain 500] paths=" + fullPaths.size()
+            + " elapsedMs=" + elapsedMs);
+    }
+
+    @Test
+    void concurrentRecursiveQueryNoConnectionOrThreadLeak() throws Exception {
+        // 门2 并发+泄漏（P1-5）：N 路并发递归 CTE 查询同一小图，验证 BizOptFlowImpl 并发线程安全
+        // （allOperations 只读 Map、runInner 每次创建独立 BizModel/上下文）与连接池归还（每个 flow.run
+        // 独立 beginScope→查询→close，结束后活跃连接归零）。与门3 互补：门3 证单次深递归有界，
+        // 门2 证并发递归无泄漏。复用 DdePerformanceGateTest 的 ready/fire latch + ok/err 计数骨架。
+        runConcurrent(this::queryRecursiveUpstream);
+        assertNoConnectionLeak();
+    }
+
+    private void queryRecursiveUpstream() {
+        try {
+            DataOptResult result = run(UPSTREAM, Map.of(
+                "projectDatabaseId", PROJECT_ID, "startObject", "A", "maxDepth", "10",
+                "maxRows", "50", "timeoutSeconds", "10"));
+            assertFalse(result.hasErrors(), () -> String.valueOf(result.getResultData()));
+            assertEquals(4, ((List<?>) result.getResultData()).size(),
+                "并发递归查询 A 上游应返回 4 条路径");
+        } catch (Throwable e) {
+            System.err.println("[M3.3 concurrent] 递归查询失败: " + e);
+            throw new RuntimeException(e);
+        }
+    }
+
+    // ======================== 门2 并发骨架（同 DdePerformanceGateTest）========================
+
+    private void runConcurrent(Runnable task) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(CONCURRENCY);
+        CountDownLatch ready = new CountDownLatch(CONCURRENCY);
+        CountDownLatch fire = new CountDownLatch(1);
+        AtomicInteger ok = new AtomicInteger();
+        AtomicInteger err = new AtomicInteger();
+        try {
+            for (int i = 0; i < CONCURRENCY; i++) {
+                pool.submit(() -> {
+                    ready.countDown();
+                    try {
+                        fire.await();
+                        task.run();
+                        ok.incrementAndGet();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } catch (Throwable e) {
+                        err.incrementAndGet();
+                    }
+                });
+            }
+            ready.await();
+            fire.countDown();
+            pool.shutdown();
+            assertTrue(pool.awaitTermination(120, TimeUnit.SECONDS),
+                "线程池应在 120s 内终止（无线程泄漏）");
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(CONCURRENCY, ok.get(),
+            "并发递归查询应全部成功，成功=" + ok.get() + " 错误=" + err.get());
+        assertEquals(0, err.get(), "并发执行不应有错误");
+    }
+
+    private void assertNoConnectionLeak() {
+        Map<String, AbstractDBConnectPools.PoolStatus> snap = AbstractDBConnectPools.snapshotPoolStatus();
+        AbstractDBConnectPools.PoolStatus status = snap.get(PROJECT_ID);
+        assertNotNull(status, "项目连接池应存在，实际 keys=" + snap.keySet());
+        assertEquals(0, status.activeConnections(),
+            "并发结束后活跃连接应为 0（无连接泄漏），实际=" + status.activeConnections());
+    }
+
     private DataOptResult run(String file, Map<String, String> values) throws Exception {
         String text = Files.readString(resolve(file)).replace("dmp_", PREFIX);
         for (Map.Entry<String, String> entry : values.entrySet()) {
@@ -195,6 +300,25 @@ class Stage34LineageQueryIntegrationTest extends DdeMysqlIntegrationTestBase {
             if (!sql.toString().endsWith("values ")) {
                 statement.execute(sql.toString());
             }
+            connection.commit();
+        }
+    }
+
+    private void seedDeepChain(int depth) throws SQLException {
+        // 线性深链 L2→L1 … L{depth}→L{depth-1}：source=L{i+1}, target=L{i}，共 depth-1 条边。
+        // 与单跳扇入图互补，用于验证递归 CTE 的多层深度处理与 maxDepth 截断。
+        try (Connection connection = AbstractDBConnectPools.getDbcpConnect(project);
+             Statement statement = connection.createStatement()) {
+            StringBuilder sql = new StringBuilder("insert into " + PREFIX
+                + "lineage_edge(edge_id,source_object,target_object,edge_type) values ");
+            for (int i = 1; i < depth; i++) {
+                if (i > 1) {
+                    sql.append(',');
+                }
+                sql.append("('deep-").append(i).append("','L").append(i + 1)
+                    .append("','L").append(i).append("','CHAIN')");
+            }
+            statement.execute(sql.toString());
             connection.commit();
         }
     }
