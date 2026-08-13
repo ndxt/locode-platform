@@ -225,6 +225,12 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
                 isRecord(payload) && typeof payload.activate === 'boolean'
                   ? payload.activate
                   : undefined;
+              const replacePreviewFileId =
+                isRecord(payload) &&
+                typeof payload.replacePreviewFileId === 'string' &&
+                payload.replacePreviewFileId.trim()
+                  ? payload.replacePreviewFileId.trim()
+                  : undefined;
               const focusTarget = resolveRevealTarget(payload);
               if (fileType === 'db' && isDatabaseActivityPayload(payload) && focusTarget) {
                 const existingTab = context.workspace.tabManager.getTab(node.id);
@@ -258,6 +264,7 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
                 fileId: node.id,
                 preview,
                 ...(activate !== undefined ? { activate } : {}),
+                ...(replacePreviewFileId ? { replacePreviewFileId } : {}),
               });
               if (focusTarget) {
                 await pluginContext.commands?.execute?.('canvas.revealTarget', {

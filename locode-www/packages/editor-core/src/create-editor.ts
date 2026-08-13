@@ -246,10 +246,11 @@ function extractTabOpenArgs(args: unknown): {
   fileId: string;
   activate: boolean;
   preview: boolean;
+  replacePreviewFileId?: string | undefined;
 } {
   if (!isRecord(args) || typeof args.fileId !== 'string' || args.fileId.trim().length === 0) {
     throw new Error(
-      'tab.open expects args: { fileId: string, activate?: boolean, preview?: boolean }',
+      'tab.open expects args: { fileId: string, activate?: boolean, preview?: boolean, replacePreviewFileId?: string }',
     );
   }
   if (
@@ -257,18 +258,29 @@ function extractTabOpenArgs(args: unknown): {
     typeof args.activate !== 'boolean'
   ) {
     throw new Error(
-      'tab.open expects args: { fileId: string, activate?: boolean, preview?: boolean }',
+      'tab.open expects args: { fileId: string, activate?: boolean, preview?: boolean, replacePreviewFileId?: string }',
     );
   }
   if (Object.prototype.hasOwnProperty.call(args, 'preview') && typeof args.preview !== 'boolean') {
     throw new Error(
-      'tab.open expects args: { fileId: string, activate?: boolean, preview?: boolean }',
+      'tab.open expects args: { fileId: string, activate?: boolean, preview?: boolean, replacePreviewFileId?: string }',
+    );
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(args, 'replacePreviewFileId') &&
+    (typeof args.replacePreviewFileId !== 'string' || args.replacePreviewFileId.trim().length === 0)
+  ) {
+    throw new Error(
+      'tab.open expects args: { fileId: string, activate?: boolean, preview?: boolean, replacePreviewFileId?: string }',
     );
   }
   return {
     fileId: args.fileId.trim(),
     activate: typeof args.activate === 'boolean' ? args.activate : true,
     preview: typeof args.preview === 'boolean' ? args.preview : true,
+    ...(typeof args.replacePreviewFileId === 'string'
+      ? { replacePreviewFileId: args.replacePreviewFileId.trim() }
+      : {}),
   };
 }
 
@@ -1848,7 +1860,7 @@ function registerTabCommands(
     label: 'Open Tab',
     recordHistory: false,
     async execute(currentState, args) {
-      const { fileId, activate, preview } = extractTabOpenArgs(args);
+      const { fileId, activate, preview, replacePreviewFileId } = extractTabOpenArgs(args);
       const existingTab = tabManager.getTab(fileId);
 
       if (existingTab) {
@@ -1899,7 +1911,11 @@ function registerTabCommands(
           fileName: node.name,
           isDirty: session.dirty,
         },
-        { activate, preview: session.dirty ? false : preview },
+        {
+          activate,
+          preview: session.dirty ? false : preview,
+          ...(replacePreviewFileId ? { replacePreviewFileId } : {}),
+        },
       );
       if (openResult.replacedFileId) {
         sessions.removeSession(openResult.replacedFileId);

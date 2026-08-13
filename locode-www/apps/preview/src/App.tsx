@@ -2268,6 +2268,11 @@ function PreviewShellAppContent({
       },
       navigateTarget: async (target, options) => {
         const commandExecutor = mcpActivityController.executeCommand;
+        const readAutomaticPreviewFileId = (fileId: string): string | undefined => {
+          if (options.intent !== 'automatic') return undefined;
+          const tab = tabManager.getTab(fileId);
+          return isFileTabState(tab) && tab.isPreview === true && !tab.isDirty ? fileId : undefined;
+        };
         const dirtyTab = findDirtyActivityTab(target);
         if (dirtyTab) {
           return {
@@ -2330,6 +2335,8 @@ function PreviewShellAppContent({
                 message: `${resolvedDirtyTab.fileName} 有未保存修改，已保留本地内容`,
               };
             }
+            const useAutomaticPreview =
+              options.intent === 'automatic' && navigationPlan.node.fileType !== 'db';
             const openResult = await commandExecutor('engine.openResource', {
               target: {
                 ...target,
@@ -2338,13 +2345,22 @@ function PreviewShellAppContent({
               },
               fileId: navigationPlan.node.id,
               path: navigationPlan.node.path,
-              preview: false,
+              preview: useAutomaticPreview,
               activate: options.activate,
               reveal: options.activate,
+              ...(useAutomaticPreview && options.replacePreviewFileId
+                ? { replacePreviewFileId: options.replacePreviewFileId }
+                : {}),
             });
             const openOutcome = readNavigationOutcome(openResult);
             if (openOutcome.outcome !== 'opened') return openOutcome;
-            return { outcome: options.activate ? 'opened' : 'background' };
+            const previewFileId = useAutomaticPreview
+              ? readAutomaticPreviewFileId(navigationPlan.node.id)
+              : undefined;
+            return {
+              outcome: options.activate ? 'opened' : 'background',
+              ...(previewFileId ? { previewFileId } : {}),
+            };
           }
 
           if (navigationPlan.kind === 'not-found') {
@@ -2369,13 +2385,18 @@ function PreviewShellAppContent({
         }
 
         const shouldOpenTestCenter = target.kind === 'file' && target.action === 'test-saved';
+        const useAutomaticPreview =
+          options.intent === 'automatic' && target.kind === 'file' && !shouldOpenTestCenter;
         const openResult = await commandExecutor('engine.openResource', {
           target,
           ...(target.kind === 'file' ? { fileId: target.fileId } : {}),
           ...(target.kind === 'database' ? { resourceId: target.resourceId } : {}),
-          preview: false,
+          preview: useAutomaticPreview,
           activate: shouldOpenTestCenter ? false : options.activate,
           reveal: options.activate,
+          ...(useAutomaticPreview && options.replacePreviewFileId
+            ? { replacePreviewFileId: options.replacePreviewFileId }
+            : {}),
           ...('focus' in target && target.focus ? { focusTarget: target.focus } : {}),
         });
         const openOutcome = readNavigationOutcome(openResult);
@@ -2395,7 +2416,12 @@ function PreviewShellAppContent({
             },
           });
         }
-        return { outcome: options.activate ? 'opened' : 'background' };
+        const previewFileId =
+          target.kind === 'file' ? readAutomaticPreviewFileId(target.fileId) : undefined;
+        return {
+          outcome: options.activate ? 'opened' : 'background',
+          ...(previewFileId ? { previewFileId } : {}),
+        };
       },
       navigateBrowserWorkspaceChange: async (change, options) => {
         const commandExecutor = mcpActivityController.executeCommand;
@@ -2554,6 +2580,7 @@ function PreviewShellAppContent({
     dialogConfirm,
     resolveActivityFileId,
     synchronizeExternalWorkspace,
+    tabManager,
     runtimeProjectId,
     vfs,
   ]);

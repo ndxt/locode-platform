@@ -5752,6 +5752,112 @@ export default function Page() {
     expect(result).toEqual([pageNode]);
   });
 
+  it('decorates V1 draft links with persistent file tree sync states', async () => {
+    const cleanNode = createNode();
+    const pendingNode = { ...createMobileNode(), id: 'mobile-pending' };
+    const baseVfs = createBaseVfs(cleanNode);
+    baseVfs.listTree = vi.fn(async () => [cleanNode, pendingNode]);
+    listLocodeDraftLinksMock.mockResolvedValue([
+      {
+        projectId: 'app-1',
+        fileId: cleanNode.id,
+        fileType: 'page',
+        remoteId: 'remote-page-1',
+        syncStatus: 'synced',
+      },
+      {
+        projectId: 'app-1',
+        fileId: pendingNode.id,
+        fileType: 'mobile',
+        remoteId: 'remote-mobile-1',
+        syncStatus: 'pending',
+      },
+    ]);
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: { request: vi.fn(async () => ({ ok: true })) } as never,
+    });
+
+    await expect(adapter.listTree('app-1')).resolves.toEqual([
+      { ...cleanNode, syncStatus: 'clean' },
+      { ...pendingNode, syncStatus: 'pending' },
+    ]);
+  });
+
+  it('keeps a V1 file pending after failure and retries the existing remote draft with PUT', async () => {
+    const node = createNode();
+    const previousContent = createPageSchema('Page 1');
+    const nextContent = createPageSchema('Page 1 updated');
+    const baseVfs = createBaseVfs(node);
+    baseVfs.listTree = vi.fn(async () => [node]);
+    let storedLink: LocodeDraftLink = {
+      projectId: 'app-1',
+      fileId: node.id,
+      fileType: 'page',
+      remoteId: 'remote-page-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: createDraftDigest(node, previousContent),
+      lastPublishedDigest: createDraftDigest(node, previousContent),
+    };
+    loadLocodeDraftLinkMock.mockImplementation(async () => storedLink);
+    listLocodeDraftLinksMock.mockImplementation(async () => [storedLink]);
+    saveLocodeDraftLinkMock.mockImplementation(async (...args: unknown[]) => {
+      storedLink = args[0] as LocodeDraftLink;
+    });
+    let failNextPut = true;
+    const client = {
+      request: vi.fn(async (path: string, options?: { method?: string }) => {
+        if (path === '/page/info/draft' && options?.method === 'PUT') {
+          if (failNextPut) {
+            failNextPut = false;
+            throw new Error('remote write failed');
+          }
+          return { pageId: 'remote-page-1' };
+        }
+        return {};
+      }),
+    };
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await expect(adapter.writeFile('app-1', node.id, nextContent)).rejects.toThrow(
+      'remote write failed',
+    );
+
+    expect(baseVfs.writeFile).toHaveBeenCalledWith('app-1', node.id, nextContent);
+    expect(storedLink).toMatchObject({
+      fileId: node.id,
+      remoteId: 'remote-page-1',
+      syncStatus: 'pending',
+      lastSyncedDigest: createDraftDigest(node, previousContent),
+    });
+    await expect(adapter.listTree('app-1')).resolves.toEqual([{ ...node, syncStatus: 'pending' }]);
+
+    await expect(adapter.writeFile('app-1', node.id, nextContent)).resolves.toBeUndefined();
+
+    const draftWrites = client.request.mock.calls.filter(
+      ([path, options]) => path === '/page/info/draft' && options?.method === 'PUT',
+    );
+    const draftCreates = client.request.mock.calls.filter(
+      ([path, options]) => path === '/page/info/draft' && options?.method === 'POST',
+    );
+    expect(draftWrites).toHaveLength(2);
+    expect(draftCreates).toHaveLength(0);
+    expect(storedLink).toMatchObject({
+      fileId: node.id,
+      remoteId: 'remote-page-1',
+      remoteExists: true,
+      syncStatus: 'synced',
+      lastSyncedDigest: createDraftDigest(node, nextContent),
+      lastPublishedDigest: createDraftDigest(node, nextContent),
+    });
+    await expect(adapter.listTree('app-1')).resolves.toEqual([{ ...node, syncStatus: 'clean' }]);
+  });
+
   it('syncs gateway rename to the remote draft metadata', async () => {
     const originalNode = createApiNode();
     const renamedNode = { ...originalNode, name: 'API 1 renamed', path: '/API 1 renamed.api.json' };

@@ -116,10 +116,10 @@ describe('MCP activity controller', () => {
 
   it('opens background targets first and activates only the primary target', async () => {
     const controller = createController({ now: () => 11_000 });
-    const calls: Array<{ id: string; activate: boolean }> = [];
+    const calls: Array<{ id: string; activate: boolean; intent: string }> = [];
     controller.setRuntime({
       navigateTarget: async (target, options) => {
-        calls.push({ id: target.targetId, activate: options.activate });
+        calls.push({ id: target.targetId, activate: options.activate, intent: options.intent });
         return { outcome: options.activate ? 'opened' : 'background' };
       },
     });
@@ -145,9 +145,153 @@ describe('MCP activity controller', () => {
       }),
     ]);
     expect(calls).toEqual([
-      { id: 'api-b', activate: false },
-      { id: 'page-a', activate: true },
+      { id: 'api-b', activate: false, intent: 'automatic' },
+      { id: 'page-a', activate: true, intent: 'automatic' },
     ]);
+  });
+
+  it('reuses one automatic MCP preview slot across old multi-target activities', async () => {
+    const controller = createController({ now: () => 11_000 });
+    const calls: Array<{
+      id: string;
+      intent: string;
+      replacePreviewFileId?: string | undefined;
+    }> = [];
+    controller.setRuntime({
+      navigateTarget: async (target, options) => {
+        calls.push({
+          id: target.targetId,
+          intent: options.intent,
+          ...(options.replacePreviewFileId
+            ? { replacePreviewFileId: options.replacePreviewFileId }
+            : {}),
+        });
+        return {
+          outcome: options.activate ? 'opened' : 'background',
+          ...(target.kind === 'file' ? { previewFileId: target.fileId } : {}),
+        };
+      },
+    });
+
+    await controller.ingest([
+      activity(1, {
+        targets: [
+          {
+            targetId: 'page-a',
+            kind: 'file',
+            fileId: 'page-a',
+            surface: 'page',
+            action: 'updated',
+          },
+          {
+            targetId: 'page-b',
+            kind: 'file',
+            fileId: 'page-b',
+            surface: 'page',
+            action: 'updated',
+          },
+          {
+            targetId: 'page-c',
+            kind: 'file',
+            fileId: 'page-c',
+            surface: 'page',
+            action: 'updated',
+          },
+        ],
+        primaryTargetId: 'page-c',
+      }),
+    ]);
+    await controller.ingest([
+      activity(2, {
+        eventId: 'event-2',
+        operationId: 'operation-2',
+        targets: [
+          {
+            targetId: 'page-d',
+            kind: 'file',
+            fileId: 'page-d',
+            surface: 'page',
+            action: 'updated',
+          },
+        ],
+        primaryTargetId: 'page-d',
+      }),
+    ]);
+
+    expect(calls).toEqual([
+      { id: 'page-a', intent: 'automatic' },
+      { id: 'page-b', intent: 'automatic', replacePreviewFileId: 'page-a' },
+      { id: 'page-c', intent: 'automatic', replacePreviewFileId: 'page-b' },
+      { id: 'page-d', intent: 'automatic', replacePreviewFileId: 'page-c' },
+    ]);
+  });
+
+  it('syncs mkdir and three independent file revisions before reusing the preview slot', async () => {
+    const controller = createController({ now: () => 11_000 });
+    const calls: string[] = [];
+    const replacements: Array<string | undefined> = [];
+    controller.setRuntime({
+      syncWorkspace: async (event) => {
+        calls.push(`sync:${event.workspace?.revision}`);
+      },
+      navigateTarget: async (target, options) => {
+        calls.push(`navigate:${target.targetId}`);
+        if (target.kind !== 'file') return { outcome: 'opened' };
+        replacements.push(options.replacePreviewFileId);
+        return { outcome: 'opened', previewFileId: target.fileId };
+      },
+    });
+    const workspace = (revision: number) => ({
+      changeId: `change-${revision}`,
+      revision: String(revision),
+      updatedAt: `2026-08-12T10:00:0${revision}.000Z`,
+      reason: 'file-tree-manifest-updated' as const,
+    });
+
+    await controller.ingest([
+      activity(1, {
+        eventId: 'event-mkdir',
+        operationId: 'operation-mkdir',
+        workspace: workspace(1),
+        targets: [
+          {
+            targetId: 'folder-new',
+            kind: 'workspace-node',
+            nodeId: 'folder-new',
+            action: 'mkdir',
+          },
+        ],
+      }),
+      ...['page-a', 'page-b', 'page-c'].map((fileId, index) =>
+        activity(index + 2, {
+          eventId: `event-${fileId}`,
+          operationId: `operation-${fileId}`,
+          workspace: workspace(index + 2),
+          targets: [
+            {
+              targetId: fileId,
+              kind: 'file',
+              fileId,
+              surface: 'page',
+              action: 'updated',
+            },
+          ],
+          primaryTargetId: fileId,
+        }),
+      ),
+    ]);
+
+    expect(calls).toEqual([
+      'sync:1',
+      'navigate:folder-new',
+      'sync:2',
+      'navigate:page-a',
+      'sync:3',
+      'navigate:page-b',
+      'sync:4',
+      'navigate:page-c',
+    ]);
+    expect(replacements).toEqual([undefined, 'page-a', 'page-b']);
   });
 
   it('does not navigate or toast in a non-owner window', async () => {
@@ -334,11 +478,16 @@ describe('MCP activity controller', () => {
   it('refreshes the workspace before reopening a target from activity history', async () => {
     const controller = createController({ now: () => 11_000 });
     const calls: string[] = [];
+    const navigationOptions: Array<{
+      intent: string;
+      replacePreviewFileId?: string | undefined;
+    }> = [];
     controller.setRuntime({
       syncWorkspace: async () => void calls.push('sync'),
-      navigateTarget: async () => {
+      navigateTarget: async (_target, options) => {
         calls.push('navigate');
-        return { outcome: 'opened' };
+        navigationOptions.push(options);
+        return { outcome: 'opened', previewFileId: 'page-a' };
       },
     });
     await controller.ingest([activity(1)]);
@@ -346,6 +495,11 @@ describe('MCP activity controller', () => {
 
     await expect(controller.openTarget('operation-1', 'page-a')).resolves.toBe(true);
     expect(calls).toEqual(['sync', 'navigate']);
+    expect(navigationOptions).toEqual([
+      expect.objectContaining({ intent: 'automatic' }),
+      expect.objectContaining({ intent: 'manual' }),
+    ]);
+    expect(navigationOptions[1]).not.toHaveProperty('replacePreviewFileId');
   });
 
   it('records Browser Agent writes to design files as file activities', async () => {

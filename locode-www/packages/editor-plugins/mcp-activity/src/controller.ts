@@ -44,7 +44,10 @@ export interface McpActivityControllerSnapshot {
 export interface McpActivityNavigationResult {
   outcome: Exclude<McpActivityTargetOutcome, 'pending'>;
   message?: string | undefined;
+  previewFileId?: string | undefined;
 }
+
+export type McpActivityNavigationIntent = 'automatic' | 'manual';
 
 export interface McpActivityConflictComparison {
   title: string;
@@ -69,7 +72,12 @@ export interface McpActivityRuntime {
   syncWorkspace?: ((activity: McpActivityEventV1) => Promise<void>) | undefined;
   navigateTarget: (
     target: McpActivityTarget,
-    options: { activate: boolean; activity: McpActivityEventV1 },
+    options: {
+      activate: boolean;
+      activity: McpActivityEventV1;
+      intent: McpActivityNavigationIntent;
+      replacePreviewFileId?: string | undefined;
+    },
   ) => Promise<McpActivityNavigationResult>;
   navigateBrowserWorkspaceChange?: (
     change: McpBrowserWorkspaceChange,
@@ -292,6 +300,7 @@ export function createMcpActivityController(
     | undefined;
   const commandExecutorWaiters = new Set<() => void>();
   let ingestTail: Promise<void> = Promise.resolve();
+  let automaticPreviewFileId: string | undefined;
   let disposed = false;
   let lastInteractionAt = 0;
   let pointerInteractionActive = false;
@@ -480,14 +489,25 @@ export function createMcpActivityController(
     let failureCount = 0;
     for (const target of targets) {
       const activate = target.targetId === primary?.targetId && activatePrimary;
+      const canUseAutomaticPreview = target.kind === 'file' || target.kind === 'workspace-node';
       let result: McpActivityNavigationResult;
       try {
-        result = await runtime.navigateTarget(target, { activate, activity });
+        result = await runtime.navigateTarget(target, {
+          activate,
+          activity,
+          intent: 'automatic',
+          ...(canUseAutomaticPreview && automaticPreviewFileId
+            ? { replacePreviewFileId: automaticPreviewFileId }
+            : {}),
+        });
       } catch (error) {
         result = {
           outcome: 'failed',
           message: error instanceof Error ? error.message : String(error),
         };
+      }
+      if (canUseAutomaticPreview && result.previewFileId) {
+        automaticPreviewFileId = result.previewFileId;
       }
       if (result.outcome === 'conflict') conflictCount += 1;
       if (result.outcome === 'failed' || result.outcome === 'not-found') failureCount += 1;
@@ -637,6 +657,7 @@ export function createMcpActivityController(
       const result = await runtime.navigateTarget(storedTarget.target, {
         activate: true,
         activity,
+        intent: 'manual',
       });
       updateTargetOutcome(operationId, targetId, result);
       return result.outcome === 'opened' || result.outcome === 'background';

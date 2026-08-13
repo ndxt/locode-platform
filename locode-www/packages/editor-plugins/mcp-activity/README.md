@@ -10,5 +10,10 @@ recently used owner still opens targets in the background. Automatic activation 
 the user is typing, dragging, using a modal, the window is unfocused, or the user has interacted
 since the operation started.
 
+Automatic file targets share one clean MCP preview slot per controller: each later target replaces
+the preceding clean preview instead of pinning every generated file. A preview that the user pins
+or edits is never replaced. Opening a target manually from the activity panel always pins that
+file. Database and menu navigation keep their renderer-specific behavior.
+
 The `mcpActivity.ingestWorkspaceChange` command is an internal compatibility bridge for the
 embedded Browser Agent. It must remain hidden from the command palette.

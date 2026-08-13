@@ -73,11 +73,13 @@ export function isMcpWorkspaceNodeSynchronized(
   nodes: readonly FSNodeMetadata[],
   target: McpWorkspaceNodeActivityTarget,
 ): boolean {
-  // The target no longer exists after destructive directory/file operations. mkdir also follows
-  // its parent directory, so none of these actions should wait for or require the target node.
-  if (target.action === 'mkdir' || target.action === 'rmdir' || target.action === 'deleted') {
+  // Destructive actions no longer have a target to wait for. Modern mkdir activities carry the
+  // created node id/path, so wait for that node and reveal it; legacy mkdir events fall back to
+  // their parent because they cannot identify the new directory.
+  if (target.action === 'rmdir' || target.action === 'deleted') {
     return true;
   }
+  if (target.action === 'mkdir' && !target.nodeId && !target.fileId && !target.path) return true;
   return Boolean(resolveMcpWorkspaceTargetNode(nodes, target));
 }
 
@@ -85,7 +87,15 @@ export function planMcpWorkspaceNodeNavigation(
   nodes: readonly FSNodeMetadata[],
   target: McpWorkspaceNodeActivityTarget,
 ): McpWorkspaceNodeNavigationPlan {
-  if (target.action === 'mkdir' || target.action === 'rmdir' || target.action === 'deleted') {
+  if (target.action === 'mkdir') {
+    const node = resolveMcpWorkspaceTargetNode(nodes, target);
+    if (node) return { kind: 'reveal-node', node };
+    if (target.nodeId || target.fileId || target.path) return { kind: 'not-found' };
+    const parentNode = resolveMcpWorkspaceParentNode(nodes, target);
+    return parentNode ? { kind: 'files-only', parentNode } : { kind: 'files-only' };
+  }
+
+  if (target.action === 'rmdir' || target.action === 'deleted') {
     const parentNode = resolveMcpWorkspaceParentNode(nodes, target);
     return parentNode ? { kind: 'files-only', parentNode } : { kind: 'files-only' };
   }

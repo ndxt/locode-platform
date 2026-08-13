@@ -13,6 +13,7 @@ export interface LocodeDraftLink {
   fileId: string;
   fileType: FileType;
   remoteId: string;
+  remoteExists?: boolean | undefined;
   syncStatus: LocodeDraftSyncStatus;
   visibility?: LocodeDraftVisibility | undefined;
   orphanReason?: string | undefined;

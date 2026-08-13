@@ -41,6 +41,7 @@ type TabManagerListener = (snapshot: TabManagerSnapshot) => void;
 export interface OpenTabOptions {
   activate?: boolean;
   preview?: boolean;
+  replacePreviewFileId?: string | undefined;
 }
 
 export interface OpenTabResult {
@@ -93,7 +94,33 @@ export class TabManager {
     }
 
     const nextTab: FileTabState = { ...state, fileId, kind: 'file', isPreview: preview };
-    const replaceFileId = this.findReplaceablePreviewTabId(fileId, activate);
+    const requestedReplacementId = options?.replacePreviewFileId;
+    if (
+      !activate &&
+      requestedReplacementId !== undefined &&
+      requestedReplacementId === this.activeTabId
+    ) {
+      const requestedReplacement = this.tabs.get(requestedReplacementId);
+      if (
+        requestedReplacement &&
+        isFileTabState(requestedReplacement) &&
+        requestedReplacement.isPreview === true &&
+        !requestedReplacement.isDirty
+      ) {
+        // A background MCP navigation must not replace the document the user is
+        // currently viewing. Promote that visible preview to a fixed tab so the
+        // new background document becomes the only replaceable MCP preview slot.
+        this.tabs.set(requestedReplacementId, {
+          ...requestedReplacement,
+          isPreview: false,
+        });
+      }
+    }
+    const replaceFileId = this.findReplaceablePreviewTabId(
+      fileId,
+      activate,
+      requestedReplacementId,
+    );
     if (replaceFileId) {
       const replaceIndex = this.tabOrder.indexOf(replaceFileId);
       this.tabs.delete(replaceFileId);
@@ -374,12 +401,22 @@ export class TabManager {
     }
   }
 
-  private findReplaceablePreviewTabId(fileId: string, activate: boolean): string | undefined {
+  private findReplaceablePreviewTabId(
+    fileId: string,
+    activate: boolean,
+    replacePreviewFileId?: string,
+  ): string | undefined {
     const canReplace = (id: string | undefined): id is string => {
       if (!id || id === fileId) return false;
       const tab = this.tabs.get(id);
       return Boolean(tab && isFileTabState(tab) && tab.isPreview === true && !tab.isDirty);
     };
+    if (replacePreviewFileId !== undefined) {
+      return canReplace(replacePreviewFileId) &&
+        (activate || replacePreviewFileId !== this.activeTabId)
+        ? replacePreviewFileId
+        : undefined;
+    }
     if (activate && canReplace(this.activeTabId)) {
       return this.activeTabId;
     }

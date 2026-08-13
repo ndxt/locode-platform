@@ -50,7 +50,11 @@ describe('MCP workspace-node navigation', () => {
     fileType: 'react-page-module',
     parentId: folder.id,
   });
-  const nodes = [folder, page, text];
+  const generatedFolder = node('generated-folder', '/workspace/business/generated', {
+    type: 'directory',
+    parentId: folder.id,
+  });
+  const nodes = [folder, page, text, generatedFolder];
 
   it('normalizes shell and VFS workspace path variants', () => {
     expect(normalizeMcpWorkspacePath('workspace\\business\\page.page.json/')).toBe(
@@ -89,13 +93,23 @@ describe('MCP workspace-node navigation', () => {
     ).toEqual({ kind: 'reveal-node', node: text });
   });
 
-  it('mkdir and rmdir only reveal their parent and never require the changed node', () => {
+  it('waits for and reveals a newly created directory when mkdir identifies it', () => {
+    const changed = target({
+      action: 'mkdir',
+      nodeId: generatedFolder.id,
+      parentPath: folder.path,
+    });
+    expect(isMcpWorkspaceNodeSynchronized(nodes, changed)).toBe(true);
+    expect(isMcpWorkspaceNodeSynchronized([folder], changed)).toBe(false);
+    expect(planMcpWorkspaceNodeNavigation(nodes, changed)).toEqual({
+      kind: 'reveal-node',
+      node: generatedFolder,
+    });
+  });
+
+  it('keeps legacy mkdir and destructive rmdir activities on the parent folder', () => {
     for (const action of ['mkdir', 'rmdir'] as const) {
-      const changed = target({
-        action,
-        path: '/workspace/business/generated',
-        parentPath: folder.path,
-      });
+      const changed = target({ action, parentPath: folder.path });
       expect(isMcpWorkspaceNodeSynchronized(nodes, changed)).toBe(true);
       expect(planMcpWorkspaceNodeNavigation(nodes, changed)).toEqual({
         kind: 'files-only',

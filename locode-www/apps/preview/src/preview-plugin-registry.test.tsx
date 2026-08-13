@@ -386,11 +386,16 @@ describe('preview-plugin-registry', () => {
 
     const result = await command?.execute?.({ commands: { execute } } as any, {
       fileId: pageNode.id,
+      replacePreviewFileId: 'previous-mcp-preview',
     });
 
     expect(result).toEqual({ opened: true, fileId: pageNode.id, fileType: 'page' });
     expect(execute).toHaveBeenCalledWith('files.revealNode', { nodeId: pageNode.id });
-    expect(execute).toHaveBeenCalledWith('tab.open', { fileId: pageNode.id, preview: true });
+    expect(execute).toHaveBeenCalledWith('tab.open', {
+      fileId: pageNode.id,
+      preview: true,
+      replacePreviewFileId: 'previous-mcp-preview',
+    });
   });
 
   it('engine.openResource 支持活动 target 中的 fileId、后台打开和节点定位', async () => {
