@@ -53,13 +53,13 @@
 
 ## 2. 加载入口与职责分层
 
-| 层级 | 入口/文件 | 当前职责 |
-| --- | --- | --- |
-| UI 入口 | `DatabaseSidebarPanel`、`ErCanvas` | 打开资源、触发首开 hydration、触发手动 Diff、消费 compare 结果 |
-| host command | `locode.database.openResourceDraft`、`locode.database.enqueueDiffScan`、`locode.database.readCachedSchemaBundle`、`locode.database.readTableData`、`locode.database.syncTables` | 隔离 UI 与后端调用 |
-| host 编排 | `database-resource-host.ts` | 资源解析、隐藏 `.db` 草稿复用、缓存、后台任务、去重 |
-| adapter / request | `database-resources.ts` | 发真实请求、归一化三层快照、计算 `physicalDrift` |
-| compare / UI 模型 | `compare.ts`、`types.ts` | 计算主 compare、生成画布展示节点和抽屉状态 |
+| 层级              | 入口/文件                                                                                                                                                                       | 当前职责                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| UI 入口           | `DatabaseSidebarPanel`、`ErCanvas`                                                                                                                                              | 打开资源、触发首开 hydration、触发手动 Diff、消费 compare 结果 |
+| host command      | `locode.database.openResourceDraft`、`locode.database.enqueueDiffScan`、`locode.database.readCachedSchemaBundle`、`locode.database.readTableData`、`locode.database.syncTables` | 隔离 UI 与后端调用                                             |
+| host 编排         | `database-resource-host.ts`                                                                                                                                                     | 资源解析、隐藏 `.db` 草稿复用、缓存、后台任务、去重            |
+| adapter / request | `database-resources.ts`                                                                                                                                                         | 发真实请求、归一化三层快照、计算 `physicalDrift`               |
+| compare / UI 模型 | `compare.ts`、`types.ts`                                                                                                                                                        | 计算主 compare、生成画布展示节点和抽屉状态                     |
 
 ## 3. 请求顺序与时序图
 
@@ -111,7 +111,7 @@ sequenceDiagram
   UI->>Host: locode.database.enqueueDiffScan(fileId, force?)
   Host->>Host: serviceId 级别去重 / 命中成功缓存直接返回
   Host->>Task: upsertTask(status=running)
-  Host->>API: scanSchemaBundle(resource, concurrency=4)
+  Host->>API: scanSchemaBundle(resource, concurrency=4, refreshMetadata=force)
   API->>API: GET /res/meta/database/{databaseId}
   API->>API: GET /res/meta/database/{databaseId}/{tableName} (逐表并发)
   API->>API: GET /res/table/list/{databaseId}
@@ -134,16 +134,18 @@ sequenceDiagram
 - 三层都读取完整表级详情。
 - 并发数固定为 `4`。
 - 同一 `serviceId` 的扫描任务在运行中只允许一个。
+- 普通 Diff 运行中收到 `force=true` 时，强制扫描会等待当前扫描结束后重新排队，不复用旧结果。
+- `refreshSchemaBundle=true` 或 `force=true` 时，会按 `resourceId` 清除元数据表清单与字段 schema 缓存，确保外部 MCP 发布/同步后重新读取后端权威状态。
 - 任一阶段失败，整次 authoritative scan 失败，不用半成品覆盖旧缓存。
 
 ## 4. 请求目录
 
 ### 4.1 真实数据库 physical
 
-| 请求 | 触发阶段 | 用途 | 是否逐表循环 |
-| --- | --- | --- | --- |
-| `GET /res/meta/database/{databaseId}` | shallow、authoritative | 读取真实表列表 | 否 |
-| `GET /res/meta/database/{databaseId}/{tableName}` | authoritative | 读取真实表详情与字段 | 是 |
+| 请求                                              | 触发阶段               | 用途                 | 是否逐表循环 |
+| ------------------------------------------------- | ---------------------- | -------------------- | ------------ |
+| `GET /res/meta/database/{databaseId}`             | shallow、authoritative | 读取真实表列表       | 否           |
+| `GET /res/meta/database/{databaseId}/{tableName}` | authoritative          | 读取真实表详情与字段 | 是           |
 
 当前 physical 层约束：
 
@@ -152,10 +154,10 @@ sequenceDiagram
 
 ### 4.2 表设计草稿 draft
 
-| 请求 | 触发阶段 | 用途 | 是否逐表循环 |
-| --- | --- | --- | --- |
-| `GET /res/table/list/{databaseId}?pageNo=1&pageSize=500` | authoritative | 读取草稿表列表，拿 `tableId/tableName/publishStatus` | 否 |
-| `GET /res/table/{tableId}` | authoritative | 读取单表设计详情 | 是 |
+| 请求                                                     | 触发阶段      | 用途                                                 | 是否逐表循环 |
+| -------------------------------------------------------- | ------------- | ---------------------------------------------------- | ------------ |
+| `GET /res/table/list/{databaseId}?pageNo=1&pageSize=500` | authoritative | 读取草稿表列表，拿 `tableId/tableName/publishStatus` | 否           |
+| `GET /res/table/{tableId}`                               | authoritative | 读取单表设计详情                                     | 是           |
 
 草稿层当前用途：
 
@@ -167,11 +169,11 @@ sequenceDiagram
 
 ### 4.3 已发布元数据 metadata
 
-| 请求 | 触发阶段 | 用途 | 是否逐表循环 |
-| --- | --- | --- | --- |
-| `GET /res/meta/tables/{databaseId}?pageNo=1&pageSize=500` | authoritative | 读取元数据表列表 | 否 |
-| `GET /res/meta/table/{tableId}` | authoritative | 读取单表元数据详情 | 是 |
-| `GET /res/meta/columns/{tableId}?tableId={tableId}&pageNo=1&pageSize=500` | authoritative | 读取元数据列详情 | 是 |
+| 请求                                                                      | 触发阶段      | 用途               | 是否逐表循环 |
+| ------------------------------------------------------------------------- | ------------- | ------------------ | ------------ |
+| `GET /res/meta/tables/{databaseId}?pageNo=1&pageSize=500`                 | authoritative | 读取元数据表列表   | 否           |
+| `GET /res/meta/table/{tableId}`                                           | authoritative | 读取单表元数据详情 | 是           |
+| `GET /res/meta/columns/{tableId}?tableId={tableId}&pageNo=1&pageSize=500` | authoritative | 读取元数据列详情   | 是           |
 
 metadata 层当前用途：
 
@@ -180,8 +182,8 @@ metadata 层当前用途：
 
 ### 4.4 数据预览
 
-| 请求 | 触发阶段 | 用途 | 前提 |
-| --- | --- | --- | --- |
+| 请求                                             | 触发阶段                                 | 用途           | 前提                   |
+| ------------------------------------------------ | ---------------------------------------- | -------------- | ---------------------- |
 | `GET /res/data/{tableId}/list?pageNo=&pageSize=` | 选中蓝色/橙色表且存在元数据 `tableId` 时 | 读取表数据预览 | 必须有元数据 `tableId` |
 
 当前约束：
@@ -191,8 +193,8 @@ metadata 层当前用途：
 
 ### 4.5 同步到元数据
 
-| 请求 | 触发阶段 | 用途 | 前提 |
-| --- | --- | --- | --- |
+| 请求                        | 触发阶段                           | 用途                             | 前提                             |
+| --------------------------- | ---------------------------------- | -------------------------------- | -------------------------------- |
 | `POST /res/meta/syncTables` | 选中存在真实库表的节点后点击“同步” | 反向工程指定表，更新或新建元数据 | 需要 `databaseId + tableNames[]` |
 
 当前前端约束：
@@ -205,11 +207,11 @@ metadata 层当前用途：
 
 ### 5.1 三层语义
 
-| 业务概念 | 标准化模型 | 当前说明 |
-| --- | --- | --- |
-| 真实表结构 | `PhysicalDatabaseSnapshot` | 真实数据库当前物理状态 |
-| 已发布元数据 | `MetadataDatabaseSnapshot` | 平台当前生效的表与字段定义 |
-| 表设计草稿 | `DraftDatabaseSnapshot` | 表结构设计层数据，只保留辅助语义 |
+| 业务概念     | 标准化模型                 | 当前说明                         |
+| ------------ | -------------------------- | -------------------------------- |
+| 真实表结构   | `PhysicalDatabaseSnapshot` | 真实数据库当前物理状态           |
+| 已发布元数据 | `MetadataDatabaseSnapshot` | 平台当前生效的表与字段定义       |
+| 表设计草稿   | `DraftDatabaseSnapshot`    | 表结构设计层数据，只保留辅助语义 |
 
 ### 5.2 当前主 compare
 
@@ -233,10 +235,10 @@ metadata 层当前用途：
 
 映射关系：
 
-| 主状态 | 显示状态 | 颜色 |
-| --- | --- | --- |
-| `synced` | `synced` | 蓝色 |
-| `different` | `different` | 橙色 |
+| 主状态          | 显示状态      | 颜色 |
+| --------------- | ------------- | ---- |
+| `synced`        | `synced`      | 蓝色 |
+| `different`     | `different`   | 橙色 |
 | `physical_only` | `out_of_sync` | 灰色 |
 | `metadata_only` | `out_of_sync` | 灰色 |
 
@@ -282,12 +284,12 @@ metadata 层当前用途：
 
 ### 6.1 表抽屉
 
-| 表状态 | 结构页 | 数据页 | 建表语句 | 添加字段 | 同步按钮 |
-| --- | --- | --- | --- | --- | --- |
-| `synced` | 有 | 有，前提是有元数据 `tableId` | 有 | 有 | 有 |
-| `different` | 有 | 有，前提是有元数据 `tableId` | 有 | 有 | 有 |
-| `physical_only` | 只有结构视图 | 无 | 无 | 无 | 有 |
-| `metadata_only` | 只有结构视图 | 无 | 无 | 无 | 无 |
+| 表状态          | 结构页       | 数据页                       | 建表语句 | 添加字段 | 同步按钮 |
+| --------------- | ------------ | ---------------------------- | -------- | -------- | -------- |
+| `synced`        | 有           | 有，前提是有元数据 `tableId` | 有       | 有       | 有       |
+| `different`     | 有           | 有，前提是有元数据 `tableId` | 有       | 有       | 有       |
+| `physical_only` | 只有结构视图 | 无                           | 无       | 无       | 有       |
+| `metadata_only` | 只有结构视图 | 无                           | 无       | 无       | 无       |
 
 ### 6.2 同步按钮
 
@@ -317,52 +319,52 @@ metadata 层当前用途：
 
 来源：`/res/table/{tableId}` 的 `metadataJson.columns`，若没有则回退详情其它字段
 
-| 标准字段 | 读取规则 |
-| --- | --- |
-| `name` | `columnName -> name` |
-| `type` | 优先直接使用 `columnType`；没有 `columnType` 时回退 `formatColumnType(value)` |
-| `isPrimaryKey` | `primaryKey -> isPrimaryKey` |
-| `isForeignKey` | `foreignKey -> isForeignKey` |
-| `comment` | `columnComment -> fieldLabelName -> comment` |
-| `notNull` | `mandatory -> notNull -> isNotNull` |
-| `autoIncrement` | `autoIncrement -> isAutoIncrement` |
-| `defaultValue` | `defaultValue` |
+| 标准字段        | 读取规则                                                                      |
+| --------------- | ----------------------------------------------------------------------------- |
+| `name`          | `columnName -> name`                                                          |
+| `type`          | 优先直接使用 `columnType`；没有 `columnType` 时回退 `formatColumnType(value)` |
+| `isPrimaryKey`  | `primaryKey -> isPrimaryKey`                                                  |
+| `isForeignKey`  | `foreignKey -> isForeignKey`                                                  |
+| `comment`       | `columnComment -> fieldLabelName -> comment`                                  |
+| `notNull`       | `mandatory -> notNull -> isNotNull`                                           |
+| `autoIncrement` | `autoIncrement -> isAutoIncrement`                                            |
+| `defaultValue`  | `defaultValue`                                                                |
 
 #### `MetadataColumnSnapshot`
 
 来源：`/res/meta/columns/{tableId}`
 
-| 标准字段 | 读取规则 |
-| --- | --- |
-| `name` | `columnName -> name` |
-| `type` | 优先直接使用 `columnType`；没有 `columnType` 时回退 `formatColumnType(value)` |
-| `isPrimaryKey` | `primaryKey -> isPrimaryKey` |
-| `isForeignKey` | `foreignKey -> isForeignKey` |
-| `comment` | `columnComment -> fieldLabelName -> comment` |
-| `notNull` | `mandatory -> notNull -> isNotNull` |
-| `autoIncrement` | `autoIncrement -> isAutoIncrement` |
-| `defaultValue` | `defaultValue` |
+| 标准字段        | 读取规则                                                                      |
+| --------------- | ----------------------------------------------------------------------------- |
+| `name`          | `columnName -> name`                                                          |
+| `type`          | 优先直接使用 `columnType`；没有 `columnType` 时回退 `formatColumnType(value)` |
+| `isPrimaryKey`  | `primaryKey -> isPrimaryKey`                                                  |
+| `isForeignKey`  | `foreignKey -> isForeignKey`                                                  |
+| `comment`       | `columnComment -> fieldLabelName -> comment`                                  |
+| `notNull`       | `mandatory -> notNull -> isNotNull`                                           |
+| `autoIncrement` | `autoIncrement -> isAutoIncrement`                                            |
+| `defaultValue`  | `defaultValue`                                                                |
 
 #### `PhysicalColumnSnapshot`
 
 来源：`/res/meta/database/{databaseId}/{tableName}`
 
-| 标准字段 | 读取规则 |
-| --- | --- |
-| `name` | `columnName -> propertyName -> name` |
-| `type` | `formatColumnType(value, { preferFieldType: true })`，优先 `fieldType -> type -> columnType` |
-| `fieldType` | `fieldType -> type` |
-| `columnType` | `columnType` |
-| `maxLength` | `maxLength -> columnLength -> column_length` |
-| `scale` | `scale` |
-| `columnComment` | `columnComment -> comment` |
-| `fieldLabelName` | `fieldLabelName` |
-| `propertyName` | `propertyName` |
-| `lazyFetch` | `lazyFetch -> isLazyFetch` |
-| `comment` | `fieldLabelName -> columnComment -> comment` |
-| `isPrimaryKey` | `primaryKey -> isPrimaryKey` |
-| `notNull` | `mandatory -> notNull -> isNotNull` |
-| `defaultValue` | `defaultValue` |
+| 标准字段         | 读取规则                                                                                     |
+| ---------------- | -------------------------------------------------------------------------------------------- |
+| `name`           | `columnName -> propertyName -> name`                                                         |
+| `type`           | `formatColumnType(value, { preferFieldType: true })`，优先 `fieldType -> type -> columnType` |
+| `fieldType`      | `fieldType -> type`                                                                          |
+| `columnType`     | `columnType`                                                                                 |
+| `maxLength`      | `maxLength -> columnLength -> column_length`                                                 |
+| `scale`          | `scale`                                                                                      |
+| `columnComment`  | `columnComment -> comment`                                                                   |
+| `fieldLabelName` | `fieldLabelName`                                                                             |
+| `propertyName`   | `propertyName`                                                                               |
+| `lazyFetch`      | `lazyFetch -> isLazyFetch`                                                                   |
+| `comment`        | `fieldLabelName -> columnComment -> comment`                                                 |
+| `isPrimaryKey`   | `primaryKey -> isPrimaryKey`                                                                 |
+| `notNull`        | `mandatory -> notNull -> isNotNull`                                                          |
+| `defaultValue`   | `defaultValue`                                                                               |
 
 ### 7.2 `formatColumnType()` 当前规则
 
@@ -418,14 +420,14 @@ metadata 层当前用途：
 
 ## 8. 修改指北
 
-| 修改目标 | 主要文件 | 什么时候改这里 |
-| --- | --- | --- |
-| 改打开资源顺序、隐藏 `.db` 草稿复用、shallow 逻辑 | [database-resource-host.ts](./database-resource-host.ts) | 打开/缓存/后台任务行为变了 |
-| 改真实请求、并发、失败策略、字段归一化 | [database-resources.ts](./database-resources.ts) | 后端接口字段或 DTO 变了 |
-| 改主 compare 语义、状态映射、字段判等 | [compare.ts](../../../../packages/editor-plugins/database-er/src/compare.ts) | 节点颜色、灰蓝橙规则、类型误判要修 |
-| 改 `.db` 文档基线同步优先级 | [adapters.ts](../../../../packages/editor-plugins/database-er/src/adapters.ts) | metadata / physical / draft 谁优先要变 |
-| 改自动 Diff、缓存 bundle 刷新、数据预览、同步按钮 | [ErCanvas.tsx](../../../../packages/editor-plugins/database-er/src/components/ErCanvas.tsx) | 画布何时刷新、何时拉数据、何时允许同步 |
-| 改表抽屉页签与只读策略 | [TableManager.tsx](../../../../packages/editor-plugins/database-er/src/panels/TableManager.tsx) | 单边表是否显示页签、按钮位置、字段是否可编辑 |
+| 修改目标                                          | 主要文件                                                                                        | 什么时候改这里                               |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| 改打开资源顺序、隐藏 `.db` 草稿复用、shallow 逻辑 | [database-resource-host.ts](./database-resource-host.ts)                                        | 打开/缓存/后台任务行为变了                   |
+| 改真实请求、并发、失败策略、字段归一化            | [database-resources.ts](./database-resources.ts)                                                | 后端接口字段或 DTO 变了                      |
+| 改主 compare 语义、状态映射、字段判等             | [compare.ts](../../../../packages/editor-plugins/database-er/src/compare.ts)                    | 节点颜色、灰蓝橙规则、类型误判要修           |
+| 改 `.db` 文档基线同步优先级                       | [adapters.ts](../../../../packages/editor-plugins/database-er/src/adapters.ts)                  | metadata / physical / draft 谁优先要变       |
+| 改自动 Diff、缓存 bundle 刷新、数据预览、同步按钮 | [ErCanvas.tsx](../../../../packages/editor-plugins/database-er/src/components/ErCanvas.tsx)     | 画布何时刷新、何时拉数据、何时允许同步       |
+| 改表抽屉页签与只读策略                            | [TableManager.tsx](../../../../packages/editor-plugins/database-er/src/panels/TableManager.tsx) | 单边表是否显示页签、按钮位置、字段是否可编辑 |
 
 排查建议：
 

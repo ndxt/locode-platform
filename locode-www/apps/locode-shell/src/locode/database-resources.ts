@@ -49,9 +49,12 @@ const metadataTableListInflight = new Map<string, Promise<LocodeDatabaseMetadata
 const metadataTableListSuccess = new Map<string, LocodeDatabaseMetadataTableOption[]>();
 const metadataTableSchemaInflight = new Map<string, Promise<ContextValueSchema>>();
 const metadataTableSchemaSuccess = new Map<string, ContextValueSchema>();
+let metadataTableCacheEpoch = 0;
+const metadataTableResourceCacheVersions = new Map<string, number>();
 const fieldTypeLabelInflight = new Map<string, Promise<Record<string, string>>>();
 const fieldTypeLabelSuccess = new Map<string, Record<string, string>>();
 const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'property-key-v2';
+const METADATA_TABLE_CACHE_KEY_SEPARATOR = '\u001f';
 const MODULE_TABLE_DESIGN_TYPE = 'database-er-module-table-design';
 const MODULE_TABLE_DESIGN_VERSION = 1;
 export const LOCODE_DATABASE_AI_CONTEXT_TYPE = 'database-er-ai-context';
@@ -320,15 +323,19 @@ function clearBoundResourceListCache(applicationId?: string): void {
 
 function clearMetadataTableListCache(resourceId?: string): void {
   if (resourceId) {
+    metadataTableResourceCacheVersions.set(
+      resourceId,
+      (metadataTableResourceCacheVersions.get(resourceId) ?? 0) + 1,
+    );
     metadataTableListInflight.delete(resourceId);
     metadataTableListSuccess.delete(resourceId);
     for (const key of metadataTableSchemaInflight.keys()) {
-      if (key.startsWith(`${resourceId}:`)) {
+      if (key.startsWith(`${resourceId}${METADATA_TABLE_CACHE_KEY_SEPARATOR}`)) {
         metadataTableSchemaInflight.delete(key);
       }
     }
     for (const key of metadataTableSchemaSuccess.keys()) {
-      if (key.startsWith(`${resourceId}:`)) {
+      if (key.startsWith(`${resourceId}${METADATA_TABLE_CACHE_KEY_SEPARATOR}`)) {
         metadataTableSchemaSuccess.delete(key);
       }
     }
@@ -339,6 +346,12 @@ function clearMetadataTableListCache(resourceId?: string): void {
   metadataTableListSuccess.clear();
   metadataTableSchemaInflight.clear();
   metadataTableSchemaSuccess.clear();
+  metadataTableCacheEpoch += 1;
+  metadataTableResourceCacheVersions.clear();
+}
+
+function getMetadataTableCacheVersion(resourceId: string): string {
+  return `${metadataTableCacheEpoch}:${metadataTableResourceCacheVersions.get(resourceId) ?? 0}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -1387,6 +1400,7 @@ export interface LocodeDatabaseResourceApi {
     resource: DatabaseResourceSummary,
     options?: {
       concurrency?: number;
+      refreshMetadata?: boolean;
       onProgress?: (progress: {
         stage: 'physical' | 'draft' | 'metadata' | 'compare';
         current: number;
@@ -2573,10 +2587,15 @@ export async function listLocodeAllDatabaseResources(
 export async function listLocodeDatabaseMetadataTableOptions(
   client: LocodeApiClient,
   resource: DatabaseResourceSummary,
+  options?: { forceRefresh?: boolean },
 ): Promise<LocodeDatabaseMetadataTableOption[]> {
   const resourceId = resource.serviceId?.trim();
   if (!resourceId) {
     return [];
+  }
+
+  if (options?.forceRefresh) {
+    clearMetadataTableListCache(resourceId);
   }
 
   const cached = metadataTableListSuccess.get(resourceId);
@@ -2589,6 +2608,7 @@ export async function listLocodeDatabaseMetadataTableOptions(
     return cloneMetadataTableOptionList(await inflight);
   }
 
+  const cacheVersion = getMetadataTableCacheVersion(resourceId);
   const request = (async () => {
     const payload = await client.request<unknown>(`/res/meta/tables/${resourceId}`, {
       query: {
@@ -2599,7 +2619,9 @@ export async function listLocodeDatabaseMetadataTableOptions(
     const tables = extractList<unknown>(payload)
       .map((table) => normalizeMetadataTableListItem(table))
       .filter((table): table is LocodeDatabaseMetadataTableOption => Boolean(table));
-    metadataTableListSuccess.set(resourceId, tables);
+    if (getMetadataTableCacheVersion(resourceId) === cacheVersion) {
+      metadataTableListSuccess.set(resourceId, tables);
+    }
     return tables;
   })();
 
@@ -3726,10 +3748,13 @@ export async function readLocodeDatabaseMetadataSchema(
   resource: DatabaseResourceSummary,
   options?: {
     concurrency?: number;
+    forceRefresh?: boolean;
     onProgress?: (progress: { current: number; total: number; tableName?: string }) => void;
   },
 ): Promise<MetadataDatabaseSnapshot> {
-  const tables = await listLocodeDatabaseMetadataTableOptions(client, resource);
+  const tables = await listLocodeDatabaseMetadataTableOptions(client, resource, {
+    ...(options?.forceRefresh ? { forceRefresh: true } : {}),
+  });
   const total = tables.length;
   options?.onProgress?.({
     current: 0,
@@ -3814,7 +3839,9 @@ export async function readLocodeDatabaseMetadataTableSchema(
     };
   }
 
-  const cacheKey = `${resource.serviceId}:${tableId}:${METADATA_TABLE_SCHEMA_CACHE_VERSION}`;
+  const cacheKey = [resource.serviceId, tableId, METADATA_TABLE_SCHEMA_CACHE_VERSION].join(
+    METADATA_TABLE_CACHE_KEY_SEPARATOR,
+  );
   const cached = metadataTableSchemaSuccess.get(cacheKey);
   if (cached) {
     return cloneContextValueSchema(cached);
@@ -3824,6 +3851,7 @@ export async function readLocodeDatabaseMetadataTableSchema(
     return cloneContextValueSchema(await inflight);
   }
 
+  const cacheVersion = getMetadataTableCacheVersion(resource.serviceId);
   const request = (async () => {
     try {
       const [detailPayload, columnsPayload] = await Promise.all([
@@ -3864,7 +3892,9 @@ export async function readLocodeDatabaseMetadataTableSchema(
   metadataTableSchemaInflight.set(cacheKey, request);
   try {
     const schema = await request;
-    metadataTableSchemaSuccess.set(cacheKey, schema);
+    if (getMetadataTableCacheVersion(resource.serviceId) === cacheVersion) {
+      metadataTableSchemaSuccess.set(cacheKey, schema);
+    }
     return cloneContextValueSchema(schema);
   } finally {
     if (metadataTableSchemaInflight.get(cacheKey) === request) {
@@ -3878,6 +3908,7 @@ export async function scanLocodeDatabaseSchemaBundle(
   resource: DatabaseResourceSummary,
   options?: {
     concurrency?: number;
+    refreshMetadata?: boolean;
     onProgress?: (progress: {
       stage: 'physical' | 'draft' | 'metadata' | 'compare';
       current: number;
@@ -3935,6 +3966,7 @@ export async function scanLocodeDatabaseSchemaBundle(
   });
   const metadata = await readLocodeDatabaseMetadataSchema(client, resource, {
     ...(options?.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
+    ...(options?.refreshMetadata ? { forceRefresh: true } : {}),
     onProgress: ({ current, total, tableName }) => {
       options?.onProgress?.({
         stage: 'metadata',

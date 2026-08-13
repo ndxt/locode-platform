@@ -235,6 +235,103 @@ describe('database resources adapters', () => {
     );
   });
 
+  it('refreshes only the target resource metadata cache during an authoritative scan', async () => {
+    let targetTableListReads = 0;
+    let otherTableListReads = 0;
+    const client = {
+      request: vi.fn(async (path: string) => {
+        if (path === '/res/meta/tables/app-refresh:H2') {
+          targetTableListReads += 1;
+          return targetTableListReads === 1
+            ? { objList: [{ tableId: 'meta-old', tableName: 'OLD_TABLE' }] }
+            : { objList: [{ tableId: 'meta-new', tableName: 'NEW_TABLE' }] };
+        }
+        if (path === '/res/meta/tables/app-other:H2') {
+          otherTableListReads += 1;
+          return { objList: [{ tableId: 'meta-other', tableName: 'OTHER_TABLE' }] };
+        }
+        if (path === '/res/meta/database/app-refresh:H2') {
+          return [];
+        }
+        if (path === '/res/table/list/app-refresh:H2') {
+          return { objList: [] };
+        }
+        if (path === '/res/meta/table/meta-new') {
+          return { tableId: 'meta-new', tableName: 'NEW_TABLE' };
+        }
+        if (path === '/res/meta/columns/meta-new') {
+          return { objList: [] };
+        }
+        throw new Error(`Unexpected request: ${path}`);
+      }),
+    } as unknown as LocodeApiClient;
+    const targetResource = {
+      serviceId: 'app-refresh:H2',
+      serviceName: '刷新目标库',
+      dbtype: 'h2' as const,
+    };
+    const otherResource = {
+      serviceId: 'app-other:H2',
+      serviceName: '其它库',
+      dbtype: 'h2' as const,
+    };
+
+    await expect(listLocodeDatabaseMetadataTableOptions(client, targetResource)).resolves.toEqual([
+      { tableId: 'meta-old', tableName: 'OLD_TABLE' },
+    ]);
+    await listLocodeDatabaseMetadataTableOptions(client, otherResource);
+
+    const bundle = await scanLocodeDatabaseSchemaBundle(client, targetResource, {
+      concurrency: 1,
+      refreshMetadata: true,
+    });
+
+    expect(bundle.metadata.tables.map((table) => table.tableName)).toEqual(['NEW_TABLE']);
+    await expect(listLocodeDatabaseMetadataTableOptions(client, targetResource)).resolves.toEqual([
+      { tableId: 'meta-new', tableName: 'NEW_TABLE' },
+    ]);
+    await listLocodeDatabaseMetadataTableOptions(client, otherResource);
+    expect(targetTableListReads).toBe(2);
+    expect(otherTableListReads).toBe(1);
+  });
+
+  it('does not let an invalidated inflight metadata read overwrite refreshed data', async () => {
+    let resolveStaleRead:
+      | ((value: { objList: Array<{ tableId: string; tableName: string }> }) => void)
+      | undefined;
+    let tableListReads = 0;
+    const client = {
+      request: vi.fn(async () => {
+        tableListReads += 1;
+        if (tableListReads === 1) {
+          return await new Promise<{ objList: Array<{ tableId: string; tableName: string }> }>(
+            (resolve) => {
+              resolveStaleRead = resolve;
+            },
+          );
+        }
+        return { objList: [{ tableId: 'meta-new', tableName: 'NEW_TABLE' }] };
+      }),
+    } as unknown as LocodeApiClient;
+    const resource = {
+      serviceId: 'app-inflight:H2',
+      serviceName: '并发刷新库',
+      dbtype: 'h2' as const,
+    };
+
+    const staleRequest = listLocodeDatabaseMetadataTableOptions(client, resource);
+    const refreshed = await listLocodeDatabaseMetadataTableOptions(client, resource, {
+      forceRefresh: true,
+    });
+    resolveStaleRead?.({ objList: [{ tableId: 'meta-old', tableName: 'OLD_TABLE' }] });
+    await staleRequest;
+    const cached = await listLocodeDatabaseMetadataTableOptions(client, resource);
+
+    expect(refreshed.map((table) => table.tableName)).toEqual(['NEW_TABLE']);
+    expect(cached.map((table) => table.tableName)).toEqual(['NEW_TABLE']);
+    expect(tableListReads).toBe(2);
+  });
+
   it('clears cached metadata table options after resource update', async () => {
     const client = {
       request: vi
