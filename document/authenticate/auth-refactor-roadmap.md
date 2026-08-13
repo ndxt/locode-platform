@@ -161,11 +161,11 @@
 
 - 精确锁定 `com.nimbusds:nimbus-jose-jwt:10.5`，新增 `JwtTokenService`，用 HS256 签发/校验 JWT；Base64 密钥解码后必须至少 32 字节，issuer 不得为空，有效期必须大于 0；
 - 复用 `F_API_CLIENT`，新增 `ApiClient`/`ApiClientDao`/`ApiClientManager`；只有 `STATUS=T` 且密钥正确的客户端才能换取 token；
-- 新增 `POST /sys/auth/oauth/token`，仅支持 form 格式的 `grant_type=client_credentials` + `client_id` + `client_secret`；成功返回 `access_token/token_type/expires_in`，错误返回 `error/error_description`，不进入平台通用响应包装，并禁止 token 响应缓存；
+- 新增 `POST /sys/m2m/token`，仅支持 form 格式的 `grant_type=client_credentials` + `client_id` + `client_secret`；成功返回 `access_token/token_type/expires_in`，错误返回 `error/error_description`，不进入平台通用响应包装，并禁止 token 响应缓存；
 - 新增 `JwtAuthenticationFilter`，在 `FilterConfig` 中以 order=2 注册，后续 XSS/限流/Form Filter 顺延；只允许 Bearer 身份访问 `auth.m2m.resource-path-prefix`（默认 `/dde/gateway`）；
 - JWT 中使用 `sub=m2mApi:{clientId}` 隔离真实用户，并签名保护 `aud/applicationId`、`topUnit`、`roleCode`；校验后的 `ApiClientPrincipal` 只写 request attribute，不创建/改写 `HttpSession`；
 - `SessionDataUtils` 优先使用显式 Bearer 身份，但 `DoApiController.judgePower` 不把虚拟 API Client 当成数据库用户查角色，而是直接校验租户、应用和 `BOUND_ROLE_CODE`；这是对旧设计中“`judgePower` 无需改动”假设的有意修正；
-- `/sys/auth/oauth/token` 复用登录限流档位。`CsrfFilter` 对无 `Origin/Referer` 的服务端请求已自然放行，不需要额外豁免路径；
+- `/sys/m2m/token` 复用登录限流档位。`CsrfFilter` 对无 `Origin/Referer` 的服务端请求已自然放行，不需要额外豁免路径；
 - 修复 `DefaultPasswordEncoder.checkPassword()` 在 BCrypt 配置下重新编码导致永远不匹配的旧问题，SHA1/SM3 等现有算法的校验语义保持不变。
 
 **运维前置**：

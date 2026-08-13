@@ -23,3 +23,5 @@
 1. oauth2 验证的必要性？ 这个是不是m2m的认证标准，必须这样做，或者标准就这样做？
 2. 用oauth2认证时，是否可以在JWT中存储一个session-id 这样我就可以统一通过session来控制权限，这样就不用再做一套获取权限的方式。相关代码：locode-platform-core/src/main/java/net/locode/platform/dde/controller/DoApiController.java 中的 judgePower 和 locode-platform-core/src/main/java/net/locode/platform/framework/certification/ApiClientAuthorization.java
 3. F_API_CLIENT（locode-platform-core/src/main/java/net/locode/platform/system/po/ApiClient.java） 表设计的必要性，在用户表 f_user_info（locode-platform-adaptor/src/main/java/net/locode/platform/system/po/UserInfo.java）中的 添加一个用户类别 USER_TYPE（ C client） 是不是更简洁，更灵活（配置角色、维护都不需要额外开发）
+
+将分析的结果用markdown格式保存到 document/authenticate/m2m-token-improve-plan.md 中

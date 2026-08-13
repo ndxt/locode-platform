@@ -328,7 +328,7 @@ CREATE TABLE F_API_CLIENT (
 关键设计决策：**`ApiClient` 不是数据库用户，而是绑定到一个 DDE 角色代码（`BOUND_ROLE_CODE`）的机器身份**。不能让 `SecurityMetadata.getUserRolesByTopUnit()` 用 `m2mApi:*` 去查用户角色表，否则既查不到真实角色，也会模糊机器身份与用户身份的边界。P7 在 `DoApiController.judgePower` 开头增加独立分支，直接比较签名声明中的 `topUnit`、`aud/applicationId`、`roleCode` 与当前 `OptApiInfo` 的租户、应用和所需角色；普通 Session 用户仍走原有逻辑。
 
 ```
-1. POST /sys/auth/oauth/token
+1. POST /sys/m2m/token
    Content-Type: application/x-www-form-urlencoded
    Body: grant_type=client_credentials&client_id=xxx&client_secret=xxx
    → 检查客户端状态，用当前 PasswordEncoder 校验 client_secret
@@ -350,14 +350,14 @@ CREATE TABLE F_API_CLIENT (
 
 **为什么选 JWT 而不是复用 Session 体系**：M2M 调用是无状态、高频、通常没有浏览器参与的场景，用 Session（依赖 Cookie 或需要客户端自己维护 `x-auth-token`）会强迫第三方系统先"登录"再拿 Session，语义上不匹配"客户端凭证"这种标准 OAuth2 语义，也会把机器调用和真实用户挤在同一个 Session 存储和并发登录限制策略里。JWT 无状态、有标准的签发/校验/过期机制，也是 `auth-framework-analysis.md` 里 P2 阶段本就规划好的方向（"考虑 JWT 作为 API Token 补充"），本次刚好落地。
 
-**鉴权语义**：API Client 必须同时匹配当前 API 的 `topUnit`、`applicationId` 和角色要求。API 要求 `anonymous` 或 `logged` 时可视为已满足；要求具体角色时必须包含 `BOUND_ROLE_CODE`；API 未配置任何角色时拒绝 M2M，因为机器身份不应借用"开发人员"的用户角色兜底。同一请求同时带 Bearer 和 Session 时，明确的 Bearer 身份优先，避免失败的机器凭证意外借用用户 Session 放行。
+**鉴权语义**：API Client 必须同时匹配当前 API 的 `topUnit`、`applicationId` 和角色要求。M2M 不复用"匿名/登录"的宽松放行——API 必须显式配置与客户端 `BOUND_ROLE_CODE` 匹配的具体角色才放行；API 未配置任何角色时拒绝 M2M，因为机器身份不应借用"开发人员"的用户角色兜底。同一请求同时带 Bearer 和 Session 时，明确的 Bearer 身份优先，避免失败的机器凭证意外借用用户 Session 放行。
 
 **配置与运维约束**：
 
 - 默认 `auth.m2m.enabled=false`；开启前用安全随机源生成至少 32 字节密钥，Base64 后通过 `LOCODE_M2M_JWT_SIGNING_KEY` 注入，不把真实密钥提交到 YAML；
 - `CLIENT_SECRET_HASH` 必须由当前部署的 `PasswordEncoder` 生成：构造 `UserInfo`，令 `userCode=clientId`，再调用 `encodePassword(userInfo, clientSecret)`；带 salt 的 SHA1/SM3 配置会使用 `clientId` 作 salt，不能直接存明文或与当前编码器不匹配的 hash；
 - token 签发时检查 `F_API_CLIENT.STATUS=T`。P7 是无状态 JWT，暂无 token 吊销列表；禁用客户端不会立即使已签发 token 失效，最迟在 `access-token-seconds`（默认 7200 秒）后失效。如需紧急全量失效可轮换签名密钥；精确吊销留给真实需求触发的后续阶段。
-- M2M token 的有效期和换发约定见 [`m2m-token.md`](./m2m-token.md)：`expires_in` 来自 `auth.m2m.access-token-seconds`，`client_credentials` 到期后重复调用 `/sys/auth/oauth/token`，不单独签发 `refresh_token`。
+- M2M token 的有效期和换发约定见 [`m2m-token.md`](./m2m-token.md)：`expires_in` 来自 `auth.m2m.access-token-seconds`，`client_credentials` 到期后重复调用 `/sys/m2m/token`，不单独签发 `refresh_token`。
 
 ### 5.3 代表用户场景：平台作为 OAuth2 Authorization Server
 
@@ -368,7 +368,7 @@ CREATE TABLE F_API_CLIENT (
 2. 若用户未登录，走现有登录流程（不新增登录方式，复用 3.3 节的 AuthenticationMethod 体系）
 3. 登录后展示"xxx 请求访问您的 yyy 权限"授权确认页（新增，一次性同意/已同意列表可存 F_API_CLIENT_AUTHORIZATION 表）
 4. 用户同意 → 重定向回 redirect_uri，带 authorization code
-5. 第三方后端: POST /sys/auth/oauth/token  grant_type=authorization_code&code=xxx&client_id&client_secret
+5. 第三方后端: POST /sys/m2m/token  grant_type=authorization_code&code=xxx&client_id&client_secret
    → 换取 access_token（JWT，sub=真实 userCode）+ refresh_token
 6. 后续第三方系统带着 access_token 调用网关，JwtAuthenticationFilter 解析出真实 userCode，
    judgePower 按这个 userCode 在对应租户下的真实角色做鉴权（不是 5.2 节里映射到固定角色，而是这个用户本来就有的角色）
@@ -378,7 +378,7 @@ CREATE TABLE F_API_CLIENT (
 
 ### 5.4 与现有安全基线的衔接
 
-- `RateLimitFilter` 已将 `/sys/auth/oauth/token` 纳入登录限流档位，防止暴力破解 `client_secret`，复用现有 Redis 滑动窗口；
+- `RateLimitFilter` 已将 `/sys/m2m/token` 纳入登录限流档位，防止暴力破解 `client_secret`，复用现有 Redis 滑动窗口；
 - `CsrfFilter` 对没有 `Origin`/`Referer` 的非浏览器请求本就放行，定向测试已确认 M2M token 请求无需新增豁免路径；如服务端客户端人为携带 `Origin`，仍必须符合已有来源白名单；
 - `client_secret` 存储和校验复用 `PasswordEncoder`（已支持 BCrypt/SM3），不新增密钥管理体系；
 - JWT 签名密钥的管理：P7 用环境变量注入的对称密钥（HS256）满足内部/可信第三方场景；如果未来需要把 JWT 校验能力下放到独立网关或允许第三方独立校验签名，再升级成 RS256 非对称签名并暴露 JWKS 端点（`/.well-known/jwks.json`）。
