@@ -17,6 +17,27 @@
 4. **三轴正交**：操作权限 × 字段权限 × 数据范围，互不耦合。
 5. **可演进、可灰度**：每个阶段独立可用，旧路径保持兼容，开关控制切换。
 
+### 1.1 三条设计边界（对齐"研发平台不约束表结构、不内置业务逻辑"）
+
+本方案的全部设计受以下三条边界约束，它们是"locode 是研发平台、可在已有且不可改的表结构上设计"这一前提的直接推论：
+
+1. **预设是"可选糖"，不是"义务"——约束的是业务语义前提，不是表结构。**
+   - 预设（本人/本部门/本部门及以下…）底层编译为 `filterCondition`，**不要求表有特定名字的列**，只需在 `MetaTable` 元数据上声明一个映射（`ownerField`/`deptField` 指向表里**已存在的任意列**，哪怕叫 `crt_usr`、`org_id`）。表结构、列名、类型一行不改。
+   - 但预设能编译的前提是：该表业务上**真的存在"归属人/归属部门"语义**。若控权依据是业务属性（项目类别、金额…），预设不适用——直接用**条件表达式**。
+   - 两者**分层并存**：预设是常见场景的一键快捷方式，表达式是万能逃生口。**`ownerField`/`deptField` 未声明的表，UI 不暴露对应预设按钮**，平台不假定任何表必须有这些字段。
+
+2. **列级权限只动"查询结果"，不动"表结构"——复用现成脱敏钩子做结果集后处理。**
+   - 列级权限控制的是"返回结果中哪些列可见/脱敏"，与"表有哪些列"无关。`F_META_FIELD_POWER`（§3.2）只是一张**权限层声明表**（角色×表×列→策略），不改任何业务表。
+   - 运行时复用 `MetadataQueryOperation` **已有的结果集后处理钩子**（`MetadataQueryOperation.java:158` list / `:197` get）：`HIDDEN` 删 key、`DESENSITIZE` 复用 `DesensitizeOptUtils`、`READONLY` 写时拦截。**不引入新执行路径，表结构零修改。**
+   - 现状不足：该钩子当前是**算子级全局开关**（`desensitize=true` 对整表一视同仁），**不区分角色**。列级权限要补的就是"按角色分发策略"这一层。对标 Salesforce FLS / ServiceNow ACL / Apache Ranger——主流产品无一改表结构。
+
+3. **平台权限的作用域 = "平台经手并理解语义的查询"，即元数据驱动算子。**
+   - 自动行级/列级权限**只对元数据驱动的 `MetadataQuery` / `MetadataUpdate` 全自动生效**。
+   - 原生 SQL 算子（`RunSqlOperation` / `QuerySqlOperation`）：P0 已接入**锚点模式**，但仍依赖开发者**手写 `{table alias}` 锚点**（行级）或 select 条件片段（列级）——平台不强制解析任意 SQL 语义。
+   - 更复杂的控制（跨表 join、动态业务逻辑）走 **api 逻辑分支**由业务自负——与官方 `doc.json`"复杂控制只能使用 api 中的逻辑关系手动实现"完全一致。**这不是缺陷，是研发平台"不内置业务逻辑"的正确分工。**
+
+> 三条边界贯穿后文：§3.2/§3.3 的变更均为**权限层/元数据层新增**（不改业务表）；§4.3 预设、§4.5 列级、§4.8 作用域分别展开。
+
 ## 2. 目标能力模型：三轴分离
 
 ```text
@@ -142,6 +163,8 @@ return filters;
 - 编译在配置保存时做一次（结果缓存到 `FILTER_CONDITION`），运行时直接取用，零额外开销；
 - `ownerField` 缺省时退化为 `createdBy`；表无该字段时配置期校验报错（见 4.6）。
 
+> 定位重申（§1.1 边界1）：预设是**可选糖**——`ownerField`/`deptField` 未声明的表不暴露预设按钮，直接走 `EXPRESSION`；有声明才提供一键预设。预设与表达式**分层并存**，平台不约束表结构，只读表、不改表。
+
 ### 4.4 算子接入（决策 5）
 
 | 算子 | 改造 | 状态 |
@@ -166,7 +189,15 @@ return filters;
 
 ### 4.5 列级权限（决策 3）
 
-新增 `FieldPowerEnforcer`，在 `MetadataQueryOperation` 返回结果后执行：
+**复用现状**（§1.1 边界2）：`MetadataQueryOperation` 已有结果集后处理钩子（`:158` list / `:197` get）：
+
+```java
+if (desensitize) {
+    DesensitizeOptUtils.desensitize(jsonArray, table.fetchDesensitizeOpt());  // 规则来自 MetaTable 元数据，非表结构
+}
+```
+
+规则配在 **`MetaTable` 元数据**（`fetchDesensitizeOpt()`），由 centit `DesensitizeOptUtils` 按列执行——**已是"结果集后处理"，不动表结构**。唯一不足：它是**算子级全局开关**（`desensitize=true`），不区分角色。列级权限在此之上把"全局开关"升级为"按角色分发策略"——新增 `FieldPowerEnforcer`，在 `MetadataQueryOperation` 返回结果后执行：
 
 ```text
 取当前用户在 (roleCode, tableId) 上的字段策略集合
@@ -206,6 +237,16 @@ resp: {
 ```
 
 前端配置面板据此实现"选用户 → 预览可见数据"，大幅降低配错概率。
+
+### 4.8 权限作用域边界（§1.1 边界3 的运行时落点）
+
+| 算子类别 | 自动权限生效情况 | 说明 |
+| --- | --- | --- |
+| 元数据驱动：`MetadataQuery` / `MetadataUpdate` | **全自动**（行级注入 + 列级裁剪/脱敏） | 平台理解其语义，是权限的"主战场" |
+| 原生 SQL：`RunSqlOperation` / `QuerySqlOperation` | **半自动**（P0 已接入锚点模式） | 行级需开发者手写 `{table alias}` 锚点；列级需手写 select 条件片段。平台不解析任意 SQL 语义 |
+| 跨表 join / 动态业务逻辑 | **不自动** | 走 api 逻辑分支，业务自负（与 `doc.json` 官方表述一致） |
+
+> 这条边界是"不约束表结构、不内置业务逻辑"的必然代价，也是正确分工：平台管"用平台元数据建模的数据"，业务原生 SQL/复杂逻辑是业务的责任。预设、列级、声明式注入等所有增强，都优先服务于元数据驱动这条主线。
 
 ## 5. 前端配套（提醒）
 
@@ -271,7 +312,7 @@ resp: {
 | 方案新增能力 | 复用的现有内核 | 是否新增执行路径 |
 | --- | --- | --- |
 | 预设范围 | `DataPowerFilter` + 机构引擎 + `ParamsDrivenSQL` | 否（编译为 filterCondition） |
-| 列级脱敏 | 现有 `desensitize` | 否（合并入 FieldPowerEnforcer） |
+| 列级权限 | 现有 `desensitize` 钩子（`:158/:197`）+ `DesensitizeOptUtils` | 否（结果集后处理，不改表结构） |
 | 默认安全 | `listUserDataFiltersByApiId` | 否（增策略判断） |
 | 声明式注入 | `sqlAnalyze` + `DataPowerFilter` | 是（新增自动注入钩子） |
 | 算子接入 | 各算子现有 `createUserDataPowerFilter` 调用模式 | 否（复制现有模式） |
