@@ -1724,6 +1724,16 @@ export class LocodeArtifactService {
         transport: 'stdio',
       },
     };
+    if (
+      this.mcpActivityReportedIds.has(activity.eventId) ||
+      this.mcpActivityOutbox.has(activity.eventId)
+    ) {
+      return activity;
+    }
+    if (this.mcpActivityOutbox.size === 0 && (await this.sendMcpActivity(activity))) {
+      this.markMcpActivityReported(activity.eventId);
+      return activity;
+    }
     this.enqueueMcpActivity(activity);
     return activity;
   }
@@ -2385,14 +2395,7 @@ export class LocodeArtifactService {
       if (item.nextAttemptAt > now) break;
       if (await this.sendMcpActivity(item.activity)) {
         this.mcpActivityOutbox.delete(item.activity.eventId);
-        this.mcpActivityReportedIds.add(item.activity.eventId);
-        while (this.mcpActivityReportedIds.size > MCP_ACTIVITY_REPORTED_ID_MAX_ITEMS) {
-          const oldestEventId = this.mcpActivityReportedIds.values().next().value as
-            | string
-            | undefined;
-          if (!oldestEventId) break;
-          this.mcpActivityReportedIds.delete(oldestEventId);
-        }
+        this.markMcpActivityReported(item.activity.eventId);
       } else {
         item.attempt += 1;
         item.nextAttemptAt =
@@ -2406,6 +2409,15 @@ export class LocodeArtifactService {
       const nextAttemptAt =
         this.mcpActivityOutbox.values().next().value?.nextAttemptAt ?? Date.now();
       this.scheduleMcpActivityOutbox(Math.max(0, nextAttemptAt - Date.now()));
+    }
+  }
+
+  private markMcpActivityReported(eventId: string): void {
+    this.mcpActivityReportedIds.add(eventId);
+    while (this.mcpActivityReportedIds.size > MCP_ACTIVITY_REPORTED_ID_MAX_ITEMS) {
+      const oldestEventId = this.mcpActivityReportedIds.values().next().value as string | undefined;
+      if (!oldestEventId) break;
+      this.mcpActivityReportedIds.delete(oldestEventId);
     }
   }
 

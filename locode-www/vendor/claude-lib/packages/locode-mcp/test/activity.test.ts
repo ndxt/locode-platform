@@ -699,6 +699,40 @@ test('activity outbox retries without allowing succeeded to overtake started', a
   assert.deepEqual(attempts, ['started', 'started', 'succeeded']);
 });
 
+test('activity is delivered before recordMcpActivity returns when the status hub is available', async () => {
+  const attempts: string[] = [];
+  const service = new LocodeArtifactService({
+    applicationId: 'app-immediate-activity',
+    mcpStatusUrl: 'http://status.invalid/api/agent/mcp/status',
+    mcpStatusScope: 'scope-immediate-activity',
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as { activity?: { eventId?: string } };
+      attempts.push(body.activity?.eventId ?? 'unknown');
+      return new Response('{}', { status: 200 });
+    },
+  });
+
+  await service.recordMcpActivity({
+    eventId: 'operation-immediate:succeeded',
+    operationId: 'operation-immediate',
+    phase: 'succeeded',
+    occurredAt: new Date().toISOString(),
+    toolName: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+    targets: [],
+  });
+
+  assert.deepEqual(attempts, ['operation-immediate:succeeded']);
+  await service.recordMcpActivity({
+    eventId: 'operation-immediate:succeeded',
+    operationId: 'operation-immediate',
+    phase: 'succeeded',
+    occurredAt: new Date().toISOString(),
+    toolName: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+    targets: [],
+  });
+  assert.deepEqual(attempts, ['operation-immediate:succeeded']);
+});
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
