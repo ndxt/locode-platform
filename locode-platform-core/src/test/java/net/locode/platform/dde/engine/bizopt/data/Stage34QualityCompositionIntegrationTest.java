@@ -28,6 +28,11 @@ import java.sql.Statement;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
@@ -40,6 +45,9 @@ class Stage34QualityCompositionIntegrationTest extends DdeMysqlIntegrationTestBa
     private static final String QUALITY = "document/dde/BestPractice/阶段3-4治理组合模板/flows/quality-job-bounded.json";
     private static final String REPORT = "document/dde/BestPractice/阶段3-4治理组合模板/flows/quality-report-merge.json";
     private static final String ABORT = "document/dde/BestPractice/阶段3-4治理组合模板/flows/quality-abort-gate.json";
+    private static final String LARGE_BASELINE = "document/dde/BestPractice/阶段3-4治理组合模板/flows/quality-job-large-baseline.json";
+    /** 门2 并发规模：项目池 maxActive=20，16 路并发留余量，验证满负荷质量检查无连接/线程泄漏。 */
+    private static final int CONCURRENCY = 16;
     private DataService project;
     private MetaDataCache cache;
     private BizOptFlowImpl flow;
@@ -155,6 +163,126 @@ class Stage34QualityCompositionIntegrationTest extends DdeMysqlIntegrationTestBa
         assertTrue(elapsedMs < 30_000, "100K/64 规则页应在 30s 内结束，实际 " + elapsedMs + "ms");
         System.out.println("[M4.1 large rule baseline] elapsedMs=" + elapsedMs
             + " memDeltaKB=" + ((after - before) / 1024) + " result=" + result.getResultData());
+    }
+
+    @Test
+    void fullPaginationProcessesAllPagesWithCrossPageTotalsAndIdempotency() throws Exception {
+        // 门3 全页基线（P1-6）：既有 largeRuleSet 只跑 100K 的 pageNo=1 单页（1000 行），本用例跑完
+        // 全部分页（100K / pageSize=10000 = 10 页），核对跨页累计 checkedRows=100K、每页零失败，
+        // 并重跑任一页验证幂等。与 largeRuleSet 单页性能基线互补：前者证单页 SLA，本用例证完整全页处理。
+        seedLargeQualityData(100_000, 8);
+        Map<String, String> base = new HashMap<>();
+        base.put("projectDatabaseId", PROJECT_ID);
+        base.put("businessDatabaseId", PROJECT_ID);
+        base.put("targetObject", PREFIX + "fixture_quality_large");
+        base.put("pageSize", "10000");
+        base.put("maxRowsPerPage", "10000");
+        base.put("maxRules", "8");
+        base.put("timeoutSeconds", "60");
+        base.put("validatedBusinessQuery", "select row_id, amount from " + PREFIX
+            + "fixture_quality_large order by row_id");
+        long started = System.nanoTime();
+        long totalChecked = 0;
+        for (int page = 1; page <= 10; page++) {
+            base.put("pageNo", String.valueOf(page));
+            DataOptResult result = run(LARGE_BASELINE, base);
+            assertFalse(result.hasErrors(), "page " + page + ": " + result.getResultData());
+            Map<?, ?> summary = (Map<?, ?>) result.getResultData();
+            int checked = Integer.parseInt(String.valueOf(summary.get("checkedRows")));
+            assertEquals(10000, checked, "每页应检查 10000 行，page=" + page);
+            assertEquals("0", String.valueOf(summary.get("failedRows")), "全非负样本应零失败，page=" + page);
+            assertEquals("8", String.valueOf(summary.get("ruleCount")), "应装载 8 条规则，page=" + page);
+            totalChecked += checked;
+        }
+        long elapsedMs = (System.nanoTime() - started) / 1_000_000;
+        assertEquals(100_000, totalChecked, "10 页应累计检查 100K 行（完整全页处理）");
+        // 门1 质量 flow deadline：timeoutSeconds 经 effectiveTimeoutMillis→setQueryTimeout 生效，
+        // 100K 全页（10 页）在每页 60s 有界时间内完成。
+        assertTrue(elapsedMs < 300_000, "100K 全页 10 页应在 300s 内结束，实际 " + elapsedMs + "ms");
+        // 幂等：重跑第 5 页，结果不变（同页重跑不重复计数）
+        base.put("pageNo", "5");
+        DataOptResult rerun = run(LARGE_BASELINE, base);
+        assertFalse(rerun.hasErrors(), () -> String.valueOf(rerun.getResultData()));
+        assertEquals(10000, Integer.parseInt(String.valueOf(
+            ((Map<?, ?>) rerun.getResultData()).get("checkedRows"))), "重跑第 5 页应仍为 10000 行");
+        System.out.println("[M4.1 full pagination 100K] pages=10 totalChecked=" + totalChecked
+            + " elapsedMs=" + elapsedMs);
+    }
+
+    @Test
+    void concurrentQualityJobNoConnectionOrThreadLeak() throws Exception {
+        // 门2 并发+泄漏（P1-6）：N 路并发质量检查（large-baseline flow + fixture 3 行），验证并发线程安全
+        // 与连接池归还。large-baseline flow 只返回摘要（resultType=data）、不写项目表，避免并发写冲突。
+        Map<String, String> base = new HashMap<>();
+        base.put("projectDatabaseId", PROJECT_ID);
+        base.put("businessDatabaseId", PROJECT_ID);
+        base.put("targetObject", PREFIX + "fixture_quality_rows");
+        base.put("pageNo", "1");
+        base.put("pageSize", "3");
+        base.put("maxRowsPerPage", "3");
+        base.put("maxRules", "10");
+        base.put("timeoutSeconds", "10");
+        base.put("validatedBusinessQuery", "select row_id, amount from " + PREFIX
+            + "fixture_quality_rows order by row_id");
+        runConcurrent(() -> runQualityJobOnce(base));
+        assertNoConnectionLeak();
+    }
+
+    private void runQualityJobOnce(Map<String, String> base) {
+        try {
+            DataOptResult result = run(LARGE_BASELINE, base);
+            assertFalse(result.hasErrors(), () -> String.valueOf(result.getResultData()));
+            Map<?, ?> summary = (Map<?, ?>) result.getResultData();
+            assertEquals("3", String.valueOf(summary.get("checkedRows")),
+                "并发质量检查 fixture 3 行应 checkedRows=3（每路一致）");
+        } catch (Throwable e) {
+            System.err.println("[M4.1 concurrent] 质量检查失败: " + e);
+            throw new RuntimeException(e);
+        }
+    }
+
+    // ======================== 门2 并发骨架（同 DdePerformanceGateTest/M3.3）========================
+
+    private void runConcurrent(Runnable task) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(CONCURRENCY);
+        CountDownLatch ready = new CountDownLatch(CONCURRENCY);
+        CountDownLatch fire = new CountDownLatch(1);
+        AtomicInteger ok = new AtomicInteger();
+        AtomicInteger err = new AtomicInteger();
+        try {
+            for (int i = 0; i < CONCURRENCY; i++) {
+                pool.submit(() -> {
+                    ready.countDown();
+                    try {
+                        fire.await();
+                        task.run();
+                        ok.incrementAndGet();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } catch (Throwable e) {
+                        err.incrementAndGet();
+                    }
+                });
+            }
+            ready.await();
+            fire.countDown();
+            pool.shutdown();
+            assertTrue(pool.awaitTermination(120, TimeUnit.SECONDS),
+                "线程池应在 120s 内终止（无线程泄漏）");
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(CONCURRENCY, ok.get(),
+            "并发质量检查应全部成功，成功=" + ok.get() + " 错误=" + err.get());
+        assertEquals(0, err.get(), "并发执行不应有错误");
+    }
+
+    private void assertNoConnectionLeak() {
+        Map<String, AbstractDBConnectPools.PoolStatus> snap = AbstractDBConnectPools.snapshotPoolStatus();
+        AbstractDBConnectPools.PoolStatus status = snap.get(PROJECT_ID);
+        assertNotNull(status, "项目连接池应存在，实际 keys=" + snap.keySet());
+        assertEquals(0, status.activeConnections(),
+            "并发结束后活跃连接应为 0（无连接泄漏），实际=" + status.activeConnections());
     }
 
     private void insertFailureReport(String runId) throws SQLException {
