@@ -43,7 +43,7 @@ test('package and Claude plugin versions stay aligned', () => {
     readFileSync(join(process.cwd(), '.claude-plugin', 'plugin.json'), 'utf8'),
   ) as { version?: string };
 
-  assert.equal(packageJson.version, '1.3.3');
+  assert.equal(packageJson.version, '1.3.4');
   assert.equal(pluginJson.version, packageJson.version);
   assert.equal(packageJson.dependencies?.['@locode2/skills']?.replace(/^workspace:/, ''), '1.0.2');
 });
