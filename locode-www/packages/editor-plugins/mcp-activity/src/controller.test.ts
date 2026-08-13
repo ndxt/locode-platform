@@ -306,7 +306,7 @@ describe('MCP activity controller', () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it('opens targets in the background while every window is unfocused', async () => {
+  it('prepares the primary target while every window is unfocused', async () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(false);
     const controller = createMcpActivityController({
       applicationId: 'app-1',
@@ -326,8 +326,8 @@ describe('MCP activity controller', () => {
     await controller.ingest([activity(1)]);
     expect(syncWorkspace).toHaveBeenCalledOnce();
     expect(navigateTarget).toHaveBeenCalledOnce();
-    expect(navigateTarget.mock.calls[0]?.[1]).toMatchObject({ activate: false });
-    expect(notify).toHaveBeenCalledWith('success', 'MCP 已完成 1 个资源，点击活动查看');
+    expect(navigateTarget.mock.calls[0]?.[1]).toMatchObject({ activate: true });
+    expect(notify).toHaveBeenCalledWith('success', 'MCP 已更新 1 个资源');
     expect(controller.getSnapshot().unreadCount).toBe(1);
   });
 
@@ -344,7 +344,7 @@ describe('MCP activity controller', () => {
     expect(activateValues).toEqual([false]);
   });
 
-  it('does not smart-follow while focus is inside the page canvas iframe', async () => {
+  it('smart-follows while focus is on the page canvas iframe', async () => {
     const frame = document.createElement('iframe');
     document.body.appendChild(frame);
     frame.focus();
@@ -371,8 +371,30 @@ describe('MCP activity controller', () => {
     });
 
     await controller.ingest([activity(1, { expiresAt: 20_000 })]);
-    expect(activateValues).toEqual([false]);
+    expect(activateValues).toEqual([true]);
     frame.remove();
+  });
+
+  it('does not smart-follow while a host input is focused', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    input.focus();
+    const controller = createController({
+      now: () => 15_000,
+      canSmartFollow: undefined,
+    });
+    const activateValues: boolean[] = [];
+    controller.setRuntime({
+      navigateTarget: async (_target, options) => {
+        activateValues.push(options.activate);
+        return { outcome: 'background' };
+      },
+    });
+
+    await controller.ingest([activity(1, { expiresAt: 20_000 })]);
+    expect(activateValues).toEqual([false]);
+    input.remove();
   });
 
   it('does not smart-follow during a long pointer drag', async () => {
@@ -397,9 +419,13 @@ describe('MCP activity controller', () => {
     window.dispatchEvent(new Event('pointerup'));
   });
 
-  it('does not steal focus after the user interacted since operation start', async () => {
+  it('waits for the short idle guard after an interaction during an operation', async () => {
     let currentNow = 10_000;
-    const controller = createController({ now: () => currentNow });
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const controller = createController({
+      now: () => currentNow,
+      canSmartFollow: undefined,
+    });
     const activateValues: boolean[] = [];
     controller.setRuntime({
       navigateTarget: async (_target, options) => {
@@ -415,6 +441,7 @@ describe('MCP activity controller', () => {
     ]);
     currentNow = 11_000;
     window.dispatchEvent(new Event('pointerdown'));
+    window.dispatchEvent(new Event('pointerup'));
     await controller.ingest([
       activity(2, {
         eventId: 'event-success',
@@ -422,6 +449,40 @@ describe('MCP activity controller', () => {
       }),
     ]);
     expect(activateValues).toEqual([false]);
+  });
+
+  it('smart-follows after the idle guard even when the interaction happened after start', async () => {
+    let currentNow = 10_000;
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const controller = createController({
+      now: () => currentNow,
+      canSmartFollow: undefined,
+    });
+    const activateValues: boolean[] = [];
+    controller.setRuntime({
+      navigateTarget: async (_target, options) => {
+        activateValues.push(options.activate);
+        return { outcome: options.activate ? 'opened' : 'background' };
+      },
+    });
+    await controller.ingest([
+      activity(1, {
+        phase: 'started',
+        occurredAt: new Date(currentNow).toISOString(),
+      }),
+    ]);
+    currentNow = 11_000;
+    window.dispatchEvent(new Event('pointerdown'));
+    window.dispatchEvent(new Event('pointerup'));
+    currentNow = 14_000;
+
+    await controller.ingest([
+      activity(2, {
+        eventId: 'event-success-after-idle',
+        occurredAt: new Date(currentNow).toISOString(),
+      }),
+    ]);
+    expect(activateValues).toEqual([true]);
   });
 
   it('stores dirty conflicts and supports Browser Agent ingestion through the same queue', async () => {
