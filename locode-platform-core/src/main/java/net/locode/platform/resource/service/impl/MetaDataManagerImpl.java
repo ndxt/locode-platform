@@ -29,6 +29,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.*;
 
@@ -144,12 +146,82 @@ public class MetaDataManagerImpl implements MetaDataManager {
                 jdbcMetadata.setDBSchema(sourceInfo.getUsername().toUpperCase());
             }
             List<SimpleTableInfo> tables = jdbcMetadata.listTables(withColumn, tableNames);
+            appendBaseTables(jdbcMetadata, conn, tables, withColumn, tableNames);
             // 只读元数据查询：显式结束事务，避免连接带未提交事务归还池后被下一个借用者继承。
             conn.commit();
             return tables;
         } catch (SQLException  e) {
             logger.error("连接数据库【{}】出错", sourceInfo.getDatabaseName());
             throw new ObjectException(I18nSupport.getMessage("error.500.db_connect_failed", e.getMessage()), e);
+        }
+    }
+
+    /**
+     * 兼容 JDBC 驱动把普通表报告为 BASE TABLE 的场景。
+     *
+     * <p>H2 2.3.x 的 {@link DatabaseMetaData#getTables} 会将普通表的 TABLE_TYPE 返回为
+     * BASE TABLE。当前公共 JdbcMetadata 只接收 TABLE/VIEW，导致已创建的 H2 表被静默过滤。
+     * 这里补回被过滤的 BASE TABLE；等公共依赖完成兼容后仍会通过表名集合自动去重。</p>
+     */
+    private void appendBaseTables(JdbcMetadata jdbcMetadata, Connection conn,
+                                  List<SimpleTableInfo> tables, boolean withColumn,
+                                  String[] tableNames) throws SQLException {
+        Set<String> requestedTableNames = null;
+        if (tableNames != null) {
+            requestedTableNames = new HashSet<>(tableNames.length * 2);
+            for (String tableName : tableNames) {
+                if (StringUtils.isNotBlank(tableName)) {
+                    requestedTableNames.add(tableName.toUpperCase(Locale.ROOT));
+                }
+            }
+        }
+
+        Set<String> existingTableNames = new HashSet<>(tables.size() * 2 + 1);
+        for (SimpleTableInfo table : tables) {
+            if (table != null && StringUtils.isNotBlank(table.getTableName())) {
+                existingTableNames.add(table.getTableName().toUpperCase(Locale.ROOT));
+            }
+        }
+
+        DatabaseMetaData metadata = conn.getMetaData();
+        Map<String, String> baseTableComments = new LinkedHashMap<>();
+        try (ResultSet rows = metadata.getTables(
+                jdbcMetadata.getDBCatalog(), jdbcMetadata.getDBSchema(), null,
+                new String[]{"BASE TABLE"})) {
+            while (rows.next()) {
+                String tableName = rows.getString("TABLE_NAME");
+                if (StringUtils.isBlank(tableName)) {
+                    continue;
+                }
+                String normalizedTableName = tableName.toUpperCase(Locale.ROOT);
+                if ((requestedTableNames != null && !requestedTableNames.contains(normalizedTableName))
+                        || existingTableNames.contains(normalizedTableName)) {
+                    continue;
+                }
+                baseTableComments.put(tableName, rows.getString("REMARKS"));
+                existingTableNames.add(normalizedTableName);
+            }
+        }
+
+        // 关闭表清单游标后再逐表读取列，避免少数 JDBC 驱动的嵌套元数据查询关闭外层游标。
+        for (Map.Entry<String, String> baseTable : baseTableComments.entrySet()) {
+            String tableName = baseTable.getKey();
+            SimpleTableInfo table = withColumn
+                    ? jdbcMetadata.getTableMetadata(tableName)
+                    : new SimpleTableInfo(tableName);
+            if (table == null) {
+                continue;
+            }
+            table.setTableType("T");
+            String tableComment = baseTable.getValue();
+            table.setTableComment(tableComment);
+            if (StringUtils.isBlank(table.getTableLabelName())) {
+                table.setTableLabelName(StringUtils.substring(tableComment, 0, 80));
+            }
+            if (StringUtils.isNotBlank(jdbcMetadata.getDBSchema())) {
+                table.setSchema(jdbcMetadata.getDBSchema().toUpperCase(Locale.ROOT));
+            }
+            tables.add(table);
         }
     }
 
