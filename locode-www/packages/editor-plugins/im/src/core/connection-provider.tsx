@@ -13,6 +13,46 @@ import type {
 const ConnectionContext = React.createContext<ConnectionContextValue | undefined>(undefined);
 const SEND_CONFIRM_TIMEOUT = 8000;
 
+function getConversationTimestamp(value: Conversation['lastMsgTime']): number {
+  if (value instanceof Date) {
+    return value.getTime();
+  }
+  if (typeof value === 'number') {
+    return value;
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
+}
+
+function getConvField<T>(conv: Conversation | undefined | null, camelKey: string, lowerKey: string): T | undefined {
+  if (!conv) {
+    return undefined;
+  }
+  const rec = conv as Record<string, unknown>;
+  return (rec[camelKey] ?? rec[lowerKey]) as T | undefined;
+}
+
+function sortConversationsByLastMessage(conversations: Conversation[]): Conversation[] {
+  return [...conversations].sort((left, right) => {
+    const leftTime = getConversationTimestamp(
+      getConvField(left, 'lastMsgTime', 'lastmsgtime') as Conversation['lastMsgTime'],
+    );
+    const rightTime = getConversationTimestamp(
+      getConvField(right, 'lastMsgTime', 'lastmsgtime') as Conversation['lastMsgTime'],
+    );
+    const diff = rightTime - leftTime;
+    if (diff !== 0) {
+      return diff;
+    }
+    const leftKey = `${getConvField(left, 'conversationType', 'conversationtype') ?? ''}:${getConvField(left, 'targetId', 'targetid') ?? ''}`;
+    const rightKey = `${getConvField(right, 'conversationType', 'conversationtype') ?? ''}:${getConvField(right, 'targetId', 'targetid') ?? ''}`;
+    return rightKey.localeCompare(leftKey);
+  });
+}
+
 export function ConnectionProvider({
   children,
   enabled = true,
@@ -73,36 +113,64 @@ export function ConnectionProvider({
     setConversations((previous) => {
       let changed = false;
       const next = [...previous];
+      const seenKeys = new Map<string, number>();
+      // Pre-index existing conversations for dedup
+      for (let i = 0; i < next.length; i++) {
+        const convType = getConvField(next[i], 'conversationType', 'conversationtype') ?? '';
+        const convTarget = getConvField(next[i], 'targetId', 'targetid') ?? '';
+        const k = `${convType}:${convTarget}`;
+        if (!seenKeys.has(k)) {
+          seenKeys.set(k, i);
+        }
+      }
       for (const message of nextMessages) {
         const key = getConversationKey(message, currentUserCode);
         if (!key) {
           continue;
         }
         const [conversationType, targetId] = key.split(':', 2);
-        const index = next.findIndex(
-          (conversation) =>
-            conversation.conversationType === conversationType && conversation.targetId === targetId,
-        );
+        const convKey = `${conversationType}:${targetId}`;
+        // Use pre-built index for matching
+        let index = seenKeys.get(convKey) ?? -1;
+        // Fallback: search with getConvField in case key format differs
         if (index < 0) {
-          continue;
+          index = next.findIndex(
+            (conversation) => {
+              const convType = getConvField(conversation, 'conversationType', 'conversationtype');
+              const convTarget = getConvField(conversation, 'targetId', 'targetid');
+              return convType === conversationType && convTarget === targetId;
+            },
+          );
         }
-        const conversation = next[index];
-        if (!conversation) {
-          continue;
-        }
+        const conversation = index >= 0 ? next[index] : undefined;
         const isSelf = message.sender === currentUserCode;
         const isActive = activeConversationKeyRef.current === key;
-        const unreadCount = isSelf || isActive ? 0 : (conversation.unreadCount ?? 0) + 1;
-        next[index] = {
+        const unreadCount = isSelf || isActive ? 0 : (conversation?.unreadCount ?? 0) + 1;
+        const nextConversation: Conversation = {
           ...conversation,
+          conversationType,
+          targetId,
+          ...(getConvField(conversation, 'targetName', 'targetname')?.trim()
+            ? { targetName: getConvField(conversation, 'targetName', 'targetname')!.trim() }
+            : isSelf
+              ? {}
+              : message.senderName?.trim()
+                ? { targetName: message.senderName.trim() }
+                : {}),
           lastMsgContent: message.content,
           lastMsgTime: message.sendTime,
           lastMsgType: message.contentType,
           unreadCount,
         };
+        if (index >= 0) {
+          next[index] = nextConversation;
+        } else {
+          next.push(nextConversation);
+          seenKeys.set(convKey, next.length - 1);
+        }
         changed = true;
       }
-      return changed ? next : previous;
+      return changed ? sortConversationsByLastMessage(next) : previous;
     });
     setTotalUnread((previous) => {
       const addCount = nextMessages.filter((message) => {
@@ -194,7 +262,9 @@ export function ConnectionProvider({
     let clearedUnreadCount = 0;
     setConversations((previous) => {
       const next = previous.map((conversation) => {
-        const key = `${conversation.conversationType}:${conversation.targetId}`;
+        const convType = getConvField(conversation, 'conversationType', 'conversationtype');
+        const convTarget = getConvField(conversation, 'targetId', 'targetid');
+        const key = `${convType}:${convTarget}`;
         if (key !== conversationKey) {
           return conversation;
         }

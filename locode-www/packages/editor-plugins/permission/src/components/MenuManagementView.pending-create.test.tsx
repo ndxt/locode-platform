@@ -121,20 +121,10 @@ function pressKey(input: HTMLInputElement, key: string) {
   });
 }
 
-function findButtonByText(container: HTMLElement, text: string): HTMLButtonElement {
-  const button = [...container.querySelectorAll('button')].find(
-    (item) => item.textContent?.trim() === text,
-  );
+function findButtonByLabel(container: HTMLElement, label: string): HTMLButtonElement {
+  const button = container.querySelector(`button[aria-label="${label}"]`);
   if (!(button instanceof HTMLButtonElement)) {
-    throw new Error(`Button not found: ${text}`);
-  }
-  return button;
-}
-
-function findButtonByTitle(container: HTMLElement, title: string): HTMLButtonElement {
-  const button = container.querySelector(`button[title="${title}"]`);
-  if (!(button instanceof HTMLButtonElement)) {
-    throw new Error(`Button not found: ${title}`);
+    throw new Error(`Button not found: ${label}`);
   }
   return button;
 }
@@ -169,6 +159,97 @@ function isPermissionStateBootstrapRequest(path: string): boolean {
 }
 
 describe('MenuManagementView pending menu create', () => {
+  it('applies MCP menu focus only after the matching refresh has loaded', async () => {
+    let menuListRead = 0;
+    const request = vi.fn(async (path: string, options?: BackendRequestOptions) => {
+      if (path === '/app/module/list/app-1' && options?.query?.onlyMenu === true) {
+        menuListRead += 1;
+        return [
+          {
+            moduleId: 'parent-menu',
+            applicationId: 'app-1',
+            preModuleId: 'app-1',
+            moduleName: '父菜单',
+            orderInd: 1,
+            isInToolbar: 'T',
+          },
+          ...(menuListRead === 2
+            ? [
+                {
+                  moduleId: 'created-menu',
+                  applicationId: 'app-1',
+                  preModuleId: 'parent-menu',
+                  moduleName: 'MCP 新建菜单',
+                  orderInd: 1,
+                  isInToolbar: 'T',
+                },
+              ]
+            : []),
+          {
+            moduleId: 'other-menu',
+            applicationId: 'app-1',
+            preModuleId: 'app-1',
+            moduleName: '其他菜单',
+            orderInd: 2,
+            isInToolbar: 'T',
+          },
+        ];
+      }
+      if (path === '/app/module/list/app-1') return [];
+      if (path === '/sys/power/appRole/app-1') return [];
+      if (path.startsWith('/sys/power/rolePower/api/')) return [];
+      if (isPermissionStateBootstrapRequest(path)) return [];
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const context = createMenuManagementContext(request);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    currentRoot = root;
+    currentContainer = container;
+
+    await act(async () => {
+      root.render(<MenuManagementView context={context} refreshKey={1} />);
+    });
+    await flushEffects();
+    await flushEffects();
+
+    await act(async () => {
+      root.render(
+        <MenuManagementView
+          context={context}
+          refreshKey={2}
+          focusMenuId="created-menu"
+          fallbackFocusMenuId="parent-menu"
+        />,
+      );
+    });
+    await flushEffects();
+    await flushEffects();
+
+    expect(menuListRead).toBe(2);
+    expect(container.querySelector<HTMLElement>('[data-menu-id="created-menu"]')).not.toBeNull();
+    const selected = container.querySelector<HTMLElement>('.permission-menu-table__row--selected');
+    expect(selected?.dataset.menuId).toBe('created-menu');
+    expect(container.querySelector<HTMLElement>('[data-menu-id="parent-menu"]')).not.toBeNull();
+
+    await act(async () => {
+      root.render(
+        <MenuManagementView
+          context={context}
+          refreshKey={3}
+          focusMenuId="created-menu"
+          fallbackFocusMenuId="parent-menu"
+        />,
+      );
+    });
+    await flushEffects();
+    await flushEffects();
+
+    const fallback = container.querySelector<HTMLElement>('.permission-menu-table__row--selected');
+    expect(fallback?.dataset.menuId).toBe('parent-menu');
+  });
+
   it('dedupes backend menu loading under StrictMode remounts', async () => {
     let resolveMenuList: ((value: unknown[]) => void) | undefined;
     const menuListPromise = new Promise<unknown[]>((resolve) => {
@@ -330,7 +411,7 @@ describe('MenuManagementView pending menu create', () => {
 
     const { container } = await renderMenuManagementView(request);
 
-    clickElement(findButtonByText(container, '新增'));
+    clickElement(findButtonByLabel(container, '新增菜单'));
     await flushEffects();
     expect(findBackendCall(request, '/app/module', 'POST')).toBeUndefined();
 
@@ -403,7 +484,7 @@ describe('MenuManagementView pending menu create', () => {
 
     const { container } = await renderMenuManagementView(request);
 
-    clickElement(findButtonByTitle(container, '新增子菜单'));
+    clickElement(findButtonByLabel(container, '新增子菜单'));
     await flushEffects();
     const input = findPendingInput(container);
     setInputValue(input, '子菜单');
@@ -436,7 +517,7 @@ describe('MenuManagementView pending menu create', () => {
 
     const { container } = await renderMenuManagementView(request);
 
-    clickElement(findButtonByText(container, '新增'));
+    clickElement(findButtonByLabel(container, '新增菜单'));
     await flushEffects();
     const input = findPendingInput(container);
     setInputValue(input, '不会保存');

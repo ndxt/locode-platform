@@ -58,7 +58,8 @@ public class SessionDataOperation implements BizOperation {
      * 会话数据操作
      * optType: "操作类型：login(登录) | logout(登出) | kickOthers(踢掉其他会话) | sessionData(修改会话数据)",
      * userId: "用户ID（登录名 loginName 、用户代码 userCode、 电话号码 phoneNumber、 emailId），用于login操作",
-     * sessionData: "会话数据JSON，用于sessionData操作"
+     * sessionData: "会话数据JSON，用于sessionData操作",
+     * targetUserCode: "可选，仅 kickOthers 有效；不填=踢当前操作者其他设备会话（默认，向后兼容），填写=管理员强制踢该用户全部会话"
      *
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
@@ -80,7 +81,7 @@ public class SessionDataOperation implements BizOperation {
 
         return switch (sessionDataType) {
             case "logout" -> handleLogout(request, dataOptContext);
-            case "kickOthers" -> handleKickOthers(dataOptContext);
+            case "kickOthers" -> handleKickOthers(bizOptNode, varTrans, dataOptContext);
             case "login" -> handleLogin(bizOptNode, varTrans, request, dataOptContext);
             case "sessionData" -> handleSessionData(bizModel, bizOptNode, varTrans, request, dataOptContext);
             default -> {
@@ -100,11 +101,19 @@ public class SessionDataOperation implements BizOperation {
         return BizOptUtil.createResponseSuccessData(1);
     }
 
-    private ResponseData handleKickOthers(DataOptContext dataOptContext) {
-        String sessionId = dataOptContext.getSessionId();
-        String userCode = dataOptContext.getCurrentUser().getUserCode();
-        sessionDataManager.kickOtherSessionByName(userCode, sessionId);
-        logger.debug("Kicked other sessions for user: {}", userCode);
+    private ResponseData handleKickOthers(OptNode bizOptNode, BizModelJSONTransform varTrans, DataOptContext dataOptContext) {
+        // 可选 targetUserCode：不填=踢当前操作者其他设备会话（默认，向后兼容）；填写=管理员强制踢该用户全部会话
+        String targetUserCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "targetUserCode", null);
+        if (StringUtils.isNotBlank(targetUserCode)) {
+            // 传一个不存在的 exceptSessionId，等价于踢该用户的全部会话
+            sessionDataManager.kickOtherSessionByName(targetUserCode, "FORCE_LOGOUT_ALL");
+            logger.info("Admin kicked all sessions for user: {}", targetUserCode);
+        } else {
+            String sessionId = dataOptContext.getSessionId();
+            String userCode = dataOptContext.getCurrentUser().getUserCode();
+            sessionDataManager.kickOtherSessionByName(userCode, sessionId);
+            logger.debug("Kicked other sessions for user: {}", userCode);
+        }
         return BizOptUtil.createResponseSuccessData(1);
     }
 

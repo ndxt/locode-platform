@@ -49,6 +49,10 @@ export const permissionPlugin = defineEditorPlugin({
                 ? tab.params.refreshKey
                 : undefined
             }
+            focusMenuId={typeof tab.params?.menuId === 'string' ? tab.params.menuId : undefined}
+            fallbackFocusMenuId={
+              typeof tab.params?.parentMenuId === 'string' ? tab.params.parentMenuId : undefined
+            }
           />
         ),
       },

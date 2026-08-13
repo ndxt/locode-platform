@@ -329,6 +329,18 @@ describe('preview-plugin-registry', () => {
     ]);
   });
 
+  it('Locode Shell 注入活动控制器后挂载 MCP 活动插件', () => {
+    const context = createContext('shell');
+    context.mcpActivityController = {
+      setCommandExecutor: vi.fn(),
+    } as any;
+
+    expect(getEnabledPreviewPluginIds(context)).toContain('shenbi.plugin.mcp-activity');
+    expect(resolvePreviewPlugins(context).map((manifest) => manifest.id)).toContain(
+      'shenbi.plugin.mcp-activity',
+    );
+  });
+
   it('AI 使用统计插件使用当前项目的 Agent IndexedDB 命名规则', () => {
     expect(locodeAgentAiUsageDatabaseName('gitlab/42 preview')).toBe(
       'claude-code-agent-locode-gitlab_42_preview',
@@ -379,6 +391,111 @@ describe('preview-plugin-registry', () => {
     expect(result).toEqual({ opened: true, fileId: pageNode.id, fileType: 'page' });
     expect(execute).toHaveBeenCalledWith('files.revealNode', { nodeId: pageNode.id });
     expect(execute).toHaveBeenCalledWith('tab.open', { fileId: pageNode.id, preview: true });
+  });
+
+  it('engine.openResource 支持活动 target 中的 fileId、后台打开和节点定位', async () => {
+    const context = createContext('shell');
+    const pageNode: FSNodeMetadata = {
+      id: 'page-activity-1',
+      name: '考勤编辑',
+      type: 'file',
+      fileType: 'page',
+      parentId: null,
+      path: '/考勤记录/考勤编辑.page.json',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    context.vfs = {
+      getNode: vi.fn(async (_projectId: string, fileId: string) =>
+        fileId === pageNode.id ? pageNode : undefined,
+      ),
+      listTree: vi.fn(async () => [pageNode]),
+    } as any;
+    const command = resolvePreviewPlugins(context)
+      .find((manifest) => manifest.id === 'preview.workspace')
+      ?.contributes?.commands?.find((item) => item.id === 'engine.openResource');
+    const execute = vi.fn(async () => undefined);
+    const focusTarget = { kind: 'schema-node' as const, id: 'attendance-form' };
+
+    const result = await command?.execute?.({ commands: { execute } } as any, {
+      target: {
+        targetId: 'target-1',
+        kind: 'file',
+        fileId: pageNode.id,
+        surface: 'page',
+        action: 'updated',
+        focus: focusTarget,
+      },
+      preview: false,
+      activate: false,
+    });
+
+    expect(result).toEqual({ opened: true, fileId: pageNode.id, fileType: 'page' });
+    expect(execute).toHaveBeenCalledWith('tab.open', {
+      fileId: pageNode.id,
+      preview: false,
+      activate: false,
+    });
+    expect(execute).toHaveBeenCalledWith('canvas.revealTarget', {
+      fileId: pageNode.id,
+      target: focusTarget,
+    });
+  });
+
+  it('engine.openResource 可从 database resourceId 解析草稿文件并定位表', async () => {
+    const context = createContext('shell');
+    const databaseNode: FSNodeMetadata = {
+      id: 'database-file-1',
+      name: '主库',
+      type: 'file',
+      fileType: 'db',
+      parentId: null,
+      path: '/数据库/主库.db.json',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    context.vfs = {
+      getNode: vi.fn(async (_projectId: string, fileId: string) =>
+        fileId === databaseNode.id ? databaseNode : undefined,
+      ),
+      listTree: vi.fn(async () => [databaseNode]),
+    } as any;
+    const command = resolvePreviewPlugins(context)
+      .find((manifest) => manifest.id === 'preview.workspace')
+      ?.contributes?.commands?.find((item) => item.id === 'engine.openResource');
+    const focusTarget = { kind: 'database-table' as const, tableName: 'EMPLOYEE' };
+    const execute = vi.fn(async (commandId: string) => {
+      if (commandId === 'locode.database.listResources') {
+        return { resources: [{ serviceId: 'resource-1', serviceName: '主库' }] };
+      }
+      if (commandId === 'locode.database.openResourceDraft') {
+        return { fileId: databaseNode.id };
+      }
+      return undefined;
+    });
+
+    const result = await command?.execute?.({ commands: { execute } } as any, {
+      target: {
+        targetId: 'target-db-1',
+        kind: 'database',
+        resourceId: 'resource-1',
+        action: 'columns-updated',
+        focus: focusTarget,
+      },
+      preview: false,
+    });
+
+    expect(result).toEqual({ opened: true, fileId: databaseNode.id, fileType: 'db' });
+    expect(execute).toHaveBeenCalledWith('locode.database.openResourceDraft', {
+      resource: expect.objectContaining({ serviceId: 'resource-1' }),
+      openTab: false,
+      refreshSchemaBundle: true,
+      includeSchemaBundle: true,
+    });
+    expect(execute).toHaveBeenCalledWith('canvas.revealTarget', {
+      fileId: databaseNode.id,
+      target: focusTarget,
+    });
   });
 
   it('engine.openResource 打开菜单资源时进入权限菜单工作台 tab', async () => {

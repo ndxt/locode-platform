@@ -64,6 +64,19 @@ interface MenuManagementViewProps {
   fileId?: string | undefined;
   fileName?: string | undefined;
   refreshKey?: string | number | undefined;
+  focusMenuId?: string | undefined;
+  fallbackFocusMenuId?: string | undefined;
+}
+
+export function resolveRequestedMenuFocusId(
+  menus: PermissionMenuItem[],
+  focusMenuId?: string,
+  fallbackFocusMenuId?: string,
+): string | undefined {
+  const requested = focusMenuId?.trim();
+  if (requested && findPermissionMenu(menus, requested)) return requested;
+  const fallback = fallbackFocusMenuId?.trim();
+  return fallback && findPermissionMenu(menus, fallback) ? fallback : undefined;
 }
 
 interface MenuFormValues {
@@ -2045,6 +2058,8 @@ export function MenuManagementView({
   fileId,
   fileName,
   refreshKey,
+  focusMenuId,
+  fallbackFocusMenuId,
 }: MenuManagementViewProps) {
   const backendRequestRef = useRef(context.backend?.request);
   const notificationsRef = useRef(context.notifications);
@@ -2088,8 +2103,12 @@ export function MenuManagementView({
   const [menuFileDocument, setMenuFileDocument] = useState<MenuFileDocument | undefined>();
   const [menuDataSource, setMenuDataSource] = useState<MenuDataSource>('idle');
   const [menuListLoading, setMenuListLoading] = useState(false);
+  const menuRefreshRequestKey = String(refreshKey ?? '');
+  const [loadedMenuRefreshKey, setLoadedMenuRefreshKey] = useState<string | null>(null);
   const [backendRoles, setBackendRoles] = useState<PermissionRole[] | undefined>();
   const pendingCreateInputRef = useRef<InputRef>(null);
+  const menuTableBodyRef = useRef<HTMLDivElement>(null);
+  const lastAppliedFocusRequestRef = useRef('');
 
   const flattenedMenus = useMemo(() => flattenPermissionMenus(menus), [menus]);
   const selectedMenu = useMemo(
@@ -2141,6 +2160,30 @@ export function MenuManagementView({
     () => flattenVisibleRows(filteredTree, expandedIds),
     [expandedIds, filteredTree],
   );
+
+  useEffect(() => {
+    if (loadedMenuRefreshKey !== menuRefreshRequestKey) return;
+    const requestedId = resolveRequestedMenuFocusId(menus, focusMenuId, fallbackFocusMenuId);
+    if (!requestedId) return;
+    const requestKey = `${menuRefreshRequestKey}:${focusMenuId ?? ''}:${fallbackFocusMenuId ?? ''}`;
+    if (lastAppliedFocusRequestRef.current === requestKey) return;
+    lastAppliedFocusRequestRef.current = requestKey;
+    setMenuKeyword('');
+    setSelectedId(requestedId);
+    const ancestors = new Set<string>();
+    let current = findPermissionMenu(menus, requestedId);
+    while (current?.parentId) {
+      ancestors.add(current.parentId);
+      current = findPermissionMenu(menus, current.parentId);
+    }
+    setExpandedIds((previous) => new Set([...previous, ...ancestors]));
+    window.requestAnimationFrame(() => {
+      const row = Array.from(
+        menuTableBodyRef.current?.querySelectorAll<HTMLElement>('[data-menu-id]') ?? [],
+      ).find((candidate) => candidate.dataset.menuId === requestedId);
+      row?.scrollIntoView?.({ block: 'nearest' });
+    });
+  }, [fallbackFocusMenuId, focusMenuId, loadedMenuRefreshKey, menuRefreshRequestKey, menus]);
   const selectedMenuRoleIds = useMemo(() => {
     if (!selectedMenu) {
       return [];
@@ -2213,6 +2256,7 @@ export function MenuManagementView({
     let disposed = false;
     setMenuDataSource('backend');
     setMenuListLoading(true);
+    setLoadedMenuRefreshKey(null);
     setMenus([]);
     setMenuRoleGrants([]);
     setSelectedId('');
@@ -2230,6 +2274,7 @@ export function MenuManagementView({
         setSelectedId(flattened[0]?.id ?? '');
         setExpandedIds(new Set(flattened.map((item) => item.id)));
         setMenuListLoading(false);
+        setLoadedMenuRefreshKey(menuRefreshRequestKey);
       })
       .catch((error) => {
         if (!disposed) {
@@ -2238,6 +2283,7 @@ export function MenuManagementView({
           setMenuRoleGrants([]);
           setSelectedId('');
           setExpandedIds(new Set());
+          setLoadedMenuRefreshKey(null);
           notifyWarning(
             error instanceof Error && error.message
               ? `加载后台菜单失败：${error.message}`
@@ -2248,7 +2294,13 @@ export function MenuManagementView({
     return () => {
       disposed = true;
     };
-  }, [backendAccess, backendApplicationId, backendCanRequest, notifyWarning, refreshKey]);
+  }, [
+    backendAccess,
+    backendApplicationId,
+    backendCanRequest,
+    menuRefreshRequestKey,
+    notifyWarning,
+  ]);
 
   useEffect(() => {
     if (backendCanRequest) {
@@ -2920,7 +2972,7 @@ export function MenuManagementView({
                 <span>文件名</span>
                 <span>操作</span>
               </div>
-              <div className="permission-menu-table__body">
+              <div ref={menuTableBodyRef} className="permission-menu-table__body">
                 {menuListLoading ? (
                   <div className="permission-menu-table__empty">
                     <Spin size="small" />
@@ -2964,6 +3016,7 @@ export function MenuManagementView({
                   return (
                     <div
                       key={`${item.id}-${rowIndex}`}
+                      data-menu-id={item.id}
                       className={`permission-menu-table__row ${
                         isSelected ? 'permission-menu-table__row--selected' : ''
                       } ${

@@ -58,6 +58,29 @@ describe('EditorTabs', () => {
     expect(container.querySelector('span.w-2.h-2.rounded-full.bg-text-secondary')).toBeNull();
   });
 
+  it('marks tabs whose local edits conflict with an MCP remote update', () => {
+    render(
+      <EditorTabs
+        tabs={[
+          {
+            fileId: 'page-1',
+            filePath: '/page-1.page.json',
+            fileType: 'page',
+            fileName: 'Page 1',
+            isDirty: true,
+          },
+        ]}
+        activeTabId="page-1"
+        remoteConflictFileIds={new Set(['page-1'])}
+      />,
+    );
+
+    expect(screen.getByTestId('editor-tab-remote-conflict')).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: 'MCP 远端变更与本地未保存内容冲突' }),
+    ).toBeInTheDocument();
+  });
+
   it('renders preview tabs as italic and pins them on double click', () => {
     const onPinTab = vi.fn();
     render(

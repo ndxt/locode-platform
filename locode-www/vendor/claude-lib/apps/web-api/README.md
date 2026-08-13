@@ -38,6 +38,30 @@ ANTHROPIC_API_KEY=replace-me
 ANTHROPIC_BLOCK_MODEL=claude-sonnet-4-20250514
 ```
 
+### MCP status and activity channel
+
+Production deployments should protect the realtime MCP status channel independently from the
+Locode business API credential:
+
+```dotenv
+# Global rolling-upgrade token accepted by POST /api/agent/mcp/status and the WS auth frame.
+LOCODE_MCP_STATUS_TOKEN=replace-with-a-status-only-secret
+
+# Optional per application + status-scope tokens. Keys use "applicationId:statusScope".
+# LOCODE_MCP_STATUS_TOKENS={"app-1:scope-1":"replace-with-a-scoped-secret"}
+
+# Browser origins allowed to connect or post. Comma separated; omit only for local development.
+LOCODE_MCP_ALLOWED_ORIGINS=https://locode.example.com
+
+# Optional channel throttling. Defaults: 240 reports per 60 seconds.
+LOCODE_MCP_STATUS_RATE_LIMIT=240
+LOCODE_MCP_STATUS_RATE_WINDOW_MS=60000
+```
+
+The MCP process sends the token as a Bearer credential. Browser WebSockets authenticate with the
+same token in their first frame, so it is not exposed in the WebSocket URL. Activity payloads are
+limited to 128 KiB and are validated against the closed Locode activity contract before broadcast.
+
 Provider-specific variables use the uppercased provider prefix. For `AI_PROVIDER=qwen`, configure `QWEN_BASE_URL`, `QWEN_API_KEY`, and one of `QWEN_BLOCK_MODEL`, `QWEN_MODEL`, or `QWEN_MODELS`.
 
 Provider-specific API format variables use the same prefix, for example `ANTHROPIC_API_FORMAT=anthropic`. If omitted, providers use OpenAI-compatible format.

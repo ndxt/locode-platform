@@ -1,6 +1,13 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, propEntry, textProp, typedValueSetter, variableProp} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import {
+  enumOption,
+  enumProp,
+  propEntry,
+  textProp,
+  typedValueSetter,
+  variableProp,
+} from '../props';
 
 export const sessionDataProps: ContractProps = [
   propEntry(
@@ -19,13 +26,30 @@ export const sessionDataProps: ContractProps = [
   propEntry(
     'userId',
     textProp(
-      '用户ID（登录名 loginName 、用户代码 userCode、 电话号码 phoneNumber、 emailId），用于login操作',{
+      '用户ID（登录名 loginName 、用户代码 userCode、 电话号码 phoneNumber、 emailId），用于login操作',
+      {
         default: '',
-        setter: typedValueSetter({valueKinds: ['template', 'constant']}),
-    },)),
-  propEntry('sessionData', variableProp('会话数据JSON，用于sessionData操作', {
-    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
-  })),
+        setter: typedValueSetter({ valueKinds: ['template', 'constant'] }),
+      },
+    ),
+  ),
+  propEntry(
+    'sessionData',
+    variableProp('会话数据JSON，用于sessionData操作', {
+      setter: typedValueSetter({ valueKinds: ['variable', 'template'] }),
+    }),
+  ),
+  propEntry(
+    'targetUserCode',
+    textProp(
+      '可选，仅 kickOthers 有效；不填=踢当前操作者其他设备会话（默认，向后兼容），填写=管理员强制踢该用户全部会话',
+      {
+        default: '',
+        setter: typedValueSetter({ valueKinds: ['template', 'constant'] }),
+        dependsOn: { field: 'optType', value: 'kickOthers' },
+      },
+    ),
+  ),
 ];
 
 export const sessionDataContract: GatewayNodeContract = {

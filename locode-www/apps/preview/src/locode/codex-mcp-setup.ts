@@ -11,6 +11,7 @@ const DEFAULT_LOCODE_AGENT_PREFIX = '/locode2/agents';
 type ImportMetaWithOptionalEnv = ImportMeta & {
   env?: {
     VITE_LOCODE_AGENT_PREFIX?: string | undefined;
+    VITE_LOCODE_MCP_STATUS_TOKEN?: string | undefined;
   };
 };
 
@@ -92,6 +93,7 @@ export interface CodexMcpSetupInput {
   authToken?: string | undefined;
   existingCredential?: LocodeMcpExistingCredentialInput | undefined;
   mcpStatusScope?: string | undefined;
+  mcpStatusToken?: string | undefined;
   targetApplication?: LocodeMcpTargetApplicationInput | undefined;
 }
 export type LocodeMcpSetupInput = CodexMcpSetupInput;
@@ -103,6 +105,7 @@ interface LocodeMcpEnv {
   LOCODE_AUTH_TOKEN: string;
   LOCODE_MCP_STATUS_URL: string;
   LOCODE_MCP_STATUS_SCOPE: string;
+  LOCODE_MCP_STATUS_TOKEN?: string;
   LOCODE_MCP_CLIENT_KIND: LocodeMcpClientKind;
   LOCODE_MCP_CLIENT_NAME: string;
 }
@@ -429,6 +432,9 @@ function buildLocodeMcpEnv(
     LOCODE_AUTH_TOKEN: normalizeText(input.authToken),
     LOCODE_MCP_STATUS_URL: buildLocodeMcpStatusUrl(input.baseUrl),
     LOCODE_MCP_STATUS_SCOPE: normalizeText(input.mcpStatusScope),
+    ...(normalizeText(input.mcpStatusToken)
+      ? { LOCODE_MCP_STATUS_TOKEN: normalizeText(input.mcpStatusToken) }
+      : {}),
     LOCODE_MCP_CLIENT_KIND:
       clientName === 'Claude Code'
         ? 'claude-code'
@@ -638,6 +644,9 @@ export function buildCodexMcpToml(input: CodexMcpSetupInput): string {
     `LOCODE_AUTH_TOKEN = ${tomlString(env.LOCODE_AUTH_TOKEN)}`,
     `LOCODE_MCP_STATUS_URL = ${tomlString(env.LOCODE_MCP_STATUS_URL)}`,
     `LOCODE_MCP_STATUS_SCOPE = ${tomlString(env.LOCODE_MCP_STATUS_SCOPE)}`,
+    ...(env.LOCODE_MCP_STATUS_TOKEN
+      ? [`LOCODE_MCP_STATUS_TOKEN = ${tomlString(env.LOCODE_MCP_STATUS_TOKEN)}`]
+      : []),
     `LOCODE_MCP_CLIENT_KIND = ${tomlString(env.LOCODE_MCP_CLIENT_KIND)}`,
     `LOCODE_MCP_CLIENT_NAME = ${tomlString(env.LOCODE_MCP_CLIENT_NAME)}`,
   ].join('\n');
@@ -653,6 +662,9 @@ export function buildCodexMcpAddCommand(input: CodexMcpSetupInput): string {
     `$env:LOCODE_AUTH_TOKEN = ${powershellSingleQuote(env.LOCODE_AUTH_TOKEN)}`,
     `$env:LOCODE_MCP_STATUS_URL = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_URL)}`,
     `$env:LOCODE_MCP_STATUS_SCOPE = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_SCOPE)}`,
+    ...(env.LOCODE_MCP_STATUS_TOKEN
+      ? [`$env:LOCODE_MCP_STATUS_TOKEN = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_TOKEN)}`]
+      : []),
     `$env:LOCODE_MCP_CLIENT_KIND = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_KIND)}`,
     `$env:LOCODE_MCP_CLIENT_NAME = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_NAME)}`,
   ];
@@ -691,6 +703,9 @@ export function buildClaudeCodeMcpAddCommand(input: LocodeMcpSetupInput): string
     `$env:LOCODE_AUTH_TOKEN = ${powershellSingleQuote(env.LOCODE_AUTH_TOKEN)}`,
     `$env:LOCODE_MCP_STATUS_URL = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_URL)}`,
     `$env:LOCODE_MCP_STATUS_SCOPE = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_SCOPE)}`,
+    ...(env.LOCODE_MCP_STATUS_TOKEN
+      ? [`$env:LOCODE_MCP_STATUS_TOKEN = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_TOKEN)}`]
+      : []),
     `$env:LOCODE_MCP_CLIENT_KIND = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_KIND)}`,
     `$env:LOCODE_MCP_CLIENT_NAME = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_NAME)}`,
     `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client claude-code --migrate-known-legacy`,
@@ -746,6 +761,9 @@ export function buildOpenCodeMcpSetupCommand(input: LocodeMcpSetupInput): string
     `$env:LOCODE_AUTH_TOKEN = ${powershellSingleQuote(env.LOCODE_AUTH_TOKEN)}`,
     `$env:LOCODE_MCP_STATUS_URL = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_URL)}`,
     `$env:LOCODE_MCP_STATUS_SCOPE = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_SCOPE)}`,
+    ...(env.LOCODE_MCP_STATUS_TOKEN
+      ? [`$env:LOCODE_MCP_STATUS_TOKEN = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_TOKEN)}`]
+      : []),
     `$env:LOCODE_MCP_CLIENT_KIND = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_KIND)}`,
     `$env:LOCODE_MCP_CLIENT_NAME = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_NAME)}`,
     `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client opencode --migrate-known-legacy`,

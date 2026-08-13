@@ -199,3 +199,22 @@ test('doctor rejects invalid auth mode before contacting the backend', async () 
   assert.equal(result.code, 1);
   assert.match(result.stdout, /missing {2}LOCODE_AUTH_MODE/);
 });
+
+test('doctor reports the separate MCP status token without requiring it for legacy hubs', async () => {
+  const common = {
+    LOCODE_BASE_URL: 'http://127.0.0.1:1',
+    LOCODE_AUTH_MODE: 'bearer',
+    LOCODE_AUTH_TOKEN: 'loc_pat_test.secret',
+    LOCODE_MCP_STATUS_URL: 'http://127.0.0.1:3100/api/agent/mcp/status',
+    LOCODE_MCP_STATUS_SCOPE: 'scope-test',
+  };
+  const configured = await runDoctor({ ...common, LOCODE_MCP_STATUS_TOKEN: 'status-secret' }, [
+    '--offline',
+  ]);
+  assert.equal(configured.code, 0, configured.stderr || configured.stdout);
+  assert.match(configured.stdout, /ok {2}LOCODE_MCP_STATUS_TOKEN/);
+
+  const legacy = await runDoctor({ ...common, LOCODE_MCP_STATUS_TOKEN: '' }, ['--offline']);
+  assert.equal(legacy.code, 0, legacy.stderr || legacy.stdout);
+  assert.match(legacy.stdout, /optional {2}LOCODE_MCP_STATUS_TOKEN/);
+});

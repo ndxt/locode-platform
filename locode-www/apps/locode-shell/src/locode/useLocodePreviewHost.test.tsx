@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   vfsDispose: vi.fn(),
   vfsInstances: [] as any[],
   vfsOptions: [] as any[],
+  mcpStatusToken: undefined as string | undefined,
 }));
 
 vi.mock('@shenbi/editor-core', () => ({
@@ -179,6 +180,7 @@ function HostHarness({ context }: { context: LocodeShellContext }) {
     custom: mocks.custom,
     closeCustom: mocks.closeCustom,
     notifyWarning: mocks.notifyWarning,
+    mcpStatusToken: mocks.mcpStatusToken,
   });
   return null;
 }
@@ -243,6 +245,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     mocks.vfsInstances.length = 0;
     mocks.vfsOptions.length = 0;
     mocks.indexedDBPreferences = undefined;
+    mocks.mcpStatusToken = undefined;
     mocks.auth = createAuth('user-unit');
     mocks.request.mockResolvedValue({});
     mocks.ensureLocodeInternalModules.mockResolvedValue([]);
@@ -274,6 +277,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     document.body.innerHTML = '';
     document.documentElement.className = '';
     window.localStorage?.clear?.();
@@ -371,6 +375,104 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       expect.anything(),
     );
 
+    await host.unmount();
+  });
+
+  it('replays activity snapshots after the persisted sequence, merges updates, authenticates, and acks', async () => {
+    vi.useFakeTimers();
+    const now = Date.parse('2026-06-17T10:00:00.000Z');
+    vi.setSystemTime(now);
+    mocks.mcpStatusToken = 'status-secret';
+    window.localStorage.setItem('locode.mcp.statusScope:user-1', 'scope-activity');
+    window.localStorage.setItem(
+      'locode.mcp.activity:app-1:scope-activity',
+      JSON.stringify({ lastSequence: 7 }),
+    );
+    let instance:
+      | {
+          url: string;
+          onopen?: () => void;
+          onmessage?: (event: { data: string }) => void;
+          send: ReturnType<typeof vi.fn>;
+          close: () => void;
+        }
+      | undefined;
+    class FakeWebSocket {
+      url: string;
+      onopen?: () => void;
+      onmessage?: (event: { data: string }) => void;
+      send = vi.fn();
+
+      constructor(url: string) {
+        this.url = url;
+        instance = this;
+      }
+
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true })),
+    );
+
+    const host = await renderHost(createContext());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await waitForAssertion(() => expect(instance).toBeTruthy());
+    expect(new URL(instance!.url).searchParams.get('afterSequence')).toBe('7');
+    instance?.onopen?.();
+    expect(instance?.send).toHaveBeenCalledWith(
+      JSON.stringify({ type: 'auth', token: 'status-secret' }),
+    );
+
+    const update = (sequence: number) => ({
+      type: 'mcp-activity',
+      schemaVersion: 1,
+      eventId: `event-${sequence}`,
+      operationId: `operation-${sequence}`,
+      phase: 'succeeded',
+      applicationId: 'app-1',
+      statusScope: 'scope-activity',
+      occurredAt: new Date(now).toISOString(),
+      toolName: 'artifact_commit',
+      targets: [
+        {
+          targetId: `page-${sequence}`,
+          kind: 'file',
+          fileId: `page-${sequence}`,
+          surface: 'page',
+          action: 'updated',
+        },
+      ],
+      sequence,
+      detectedAt: now,
+      expiresAt: now + 120_000,
+    });
+    await act(async () => {
+      instance?.onmessage?.({
+        data: JSON.stringify({
+          type: 'snapshot',
+          applicationId: 'app-1',
+          statusScope: 'scope-activity',
+          clients: [],
+          activities: [update(8)],
+        }),
+      });
+      instance?.onmessage?.({ data: JSON.stringify(update(9)) });
+    });
+
+    expect(host.result.previewShellProps.externalMcpActivityBatch?.activities).toEqual([
+      expect.objectContaining({ sequence: 8, eventId: 'event-8' }),
+      expect.objectContaining({ sequence: 9, eventId: 'event-9' }),
+    ]);
+    const batchId = host.result.previewShellProps.externalMcpActivityBatch?.batchId;
+    expect(batchId).toBeTruthy();
+    await act(async () => {
+      host.result.previewShellProps.acknowledgeMcpActivityBatch?.(batchId!);
+    });
+    expect(host.result.previewShellProps.externalMcpActivityBatch).toBeUndefined();
     await host.unmount();
   });
 

@@ -168,12 +168,25 @@ export function App() {
     ...(previewShellProps.externalWorkspaceChange !== undefined
       ? { externalWorkspaceChange: previewShellProps.externalWorkspaceChange }
       : {}),
+    ...(previewShellProps.externalMcpActivityBatch !== undefined
+      ? { externalMcpActivityBatch: previewShellProps.externalMcpActivityBatch }
+      : {}),
+    ...(previewShellProps.acknowledgeMcpActivityBatch !== undefined
+      ? { acknowledgeMcpActivityBatch: previewShellProps.acknowledgeMcpActivityBatch }
+      : {}),
     ...(previewShellProps.codexMcpStatus !== undefined
       ? { codexMcpStatus: previewShellProps.codexMcpStatus }
       : {}),
     ...(previewShellProps.codexMcpConnected !== undefined
       ? { codexMcpConnected: previewShellProps.codexMcpConnected }
       : {}),
+    ...(previewShellProps.codexMcpStatusScope !== undefined
+      ? { codexMcpStatusScope: previewShellProps.codexMcpStatusScope }
+      : {}),
+    ...(previewShellProps.onRegenerateCodexMcpStatusScope !== undefined
+      ? { onRegenerateCodexMcpStatusScope: previewShellProps.onRegenerateCodexMcpStatusScope }
+      : {}),
+    ...(context.fileId !== undefined ? { autoOpenFileId: context.fileId } : {}),
     onLogout: previewShellProps.onLogout,
     onCreateProject: previewShellProps.onCreateProject,
     backendApplications: previewShellProps.backendApplications,

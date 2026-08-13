@@ -1782,7 +1782,7 @@ export function AdminPersonalSettingsView({
               : verifyRequest.sendValue === 'E'
                 ? '邮箱'
                 : verifyRequest.sendValue
-        }`}
+          }`}
         open={verifyModalOpen}
         centered
         mask={{ closable: false }}
@@ -1865,7 +1865,7 @@ export function AdminPersonalSettingsView({
             <Input />
           </Form.Item>
           {tenantEditorIsCreate ? (
-            <Form.Item label="归属人" labelCol={{ span: 5 }} className="admin-modal-form__span-2">
+            <Form.Item label="归属人" className="admin-modal-form__span-2">
               <Input
                 value={
                   profile.userName

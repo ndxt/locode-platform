@@ -11,13 +11,15 @@ npx --yes @locode2/mcp@1.3.3 serve
 ```
 
 Configure `LOCODE_BASE_URL`, `LOCODE_AUTH_MODE`, and `LOCODE_AUTH_TOKEN`. Set
-`LOCODE_MCP_STATUS_SCOPE` whenever `LOCODE_MCP_STATUS_URL` is enabled; optionally
-set `LOCODE_APPLICATION_ID`.
+`LOCODE_MCP_STATUS_SCOPE` whenever `LOCODE_MCP_STATUS_URL` is enabled. When the
+status service is protected, set its separate `LOCODE_MCP_STATUS_TOKEN`; optionally set
+`LOCODE_APPLICATION_ID`.
 No Locode source checkout or working-directory setting is required.
 
 Use `LOCODE_AUTH_MODE=bearer` with a Locode PAT (`loc_pat_...`). Bearer mode
-sends only `Authorization: Bearer ...`; it never sends the PAT to the MCP status
-service. Existing configurations remain compatible: when `LOCODE_AUTH_MODE` is
+sends only `Authorization: Bearer ...` to the Locode backend; the PAT is never sent to
+the MCP status service. `LOCODE_MCP_STATUS_TOKEN` is a separate, least-privilege
+credential used only for status/activity reports. Existing configurations remain compatible: when `LOCODE_AUTH_MODE` is
 omitted, the server uses `session` mode and sends only `x-auth-token`.
 Authentication failures never trigger an automatic fallback between modes.
 

@@ -117,6 +117,12 @@ import {
   pruneMissingWorkspaceAttachments,
   pruneWorkspaceAttachmentsForDeletedPath,
 } from './workspaceAttachmentPruning.js';
+import {
+  drainPendingResourceOpens,
+  enqueuePendingResourceOpen,
+  processPendingResourceOpenBatch,
+  type PendingResourceOpen,
+} from './pendingResourceOpen.js';
 
 const DEFAULT_MODEL_OPTIONS = normalizeModelOptions({});
 const TITLE_METADATA_KEY = 'locodeAgentTitle';
@@ -319,9 +325,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const runActiveStartedAtRef = useRef<number | undefined>(undefined);
   const runElapsedOffsetMsRef = useRef(0);
   const pendingTitleRequestsRef = useRef<Set<string>>(new Set());
-  const pendingResourceOpenRef = useRef<
-    { kind: 'file'; path: string } | { kind: 'directory'; path: string } | undefined
-  >(undefined);
+  const pendingResourceOpenQueueRef = useRef<Map<string, PendingResourceOpen>>(new Map());
+  const pendingResourceOpenFlushRef = useRef<Promise<void>>(Promise.resolve());
   const pendingResourceOpenTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const workspaceChangeRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -890,6 +895,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       if (pendingResourceOpenTimerRef.current !== undefined) {
         clearTimeout(pendingResourceOpenTimerRef.current);
       }
+      pendingResourceOpenQueueRef.current.clear();
       if (workspaceChangeRefreshTimerRef.current !== undefined) {
         clearTimeout(workspaceChangeRefreshTimerRef.current);
       }
@@ -1786,18 +1792,30 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   }
 
   function scheduleResourceOpen(event: AgentStreamEvent) {
+    let pending: PendingResourceOpen;
     if (event.type === 'file_write_applied' || event.type === 'file_edit_applied') {
-      pendingResourceOpenRef.current = { kind: 'file', path: event.filePath };
+      pending = {
+        kind: 'file',
+        operation: 'write',
+        path: event.filePath,
+      };
     } else if (event.type === 'file_move_applied') {
-      pendingResourceOpenRef.current = {
+      pending = {
         kind: event.sourceIsDirectory ? 'directory' : 'file',
+        operation: 'move',
         path: event.destinationPath,
+        previousPath: event.sourcePath,
       };
     } else if (event.type === 'directory_create_applied') {
-      pendingResourceOpenRef.current = { kind: 'directory', path: event.path };
+      pending = {
+        kind: 'directory',
+        operation: 'mkdir',
+        path: event.path,
+      };
     } else {
       return;
     }
+    enqueuePendingResourceOpen(pendingResourceOpenQueueRef.current, pending);
     if (pendingResourceOpenTimerRef.current !== undefined) {
       clearTimeout(pendingResourceOpenTimerRef.current);
     }
@@ -1808,10 +1826,41 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   }
 
   async function flushPendingResourceOpen() {
-    const pending = pendingResourceOpenRef.current;
-    pendingResourceOpenRef.current = undefined;
-    if (!pending) return;
+    const pending = drainPendingResourceOpens(pendingResourceOpenQueueRef.current);
+    if (pending.length === 0) return;
+    const task = pendingResourceOpenFlushRef.current.then(() =>
+      processPendingResourceOpenBatch(pending, openPendingResource),
+    );
+    pendingResourceOpenFlushRef.current = task.catch(() => undefined);
+    await task;
+  }
+
+  async function openPendingResource(pending: PendingResourceOpen) {
     const commands = pluginContextRef.current.commands;
+    const nextHost = hostRef.current;
+    let fileId: string | undefined;
+    let activityResult: unknown;
+    try {
+      fileId =
+        pending.kind === 'file' ? await nextHost?.workspace.nodeIdForPath(pending.path) : undefined;
+      activityResult = await commands?.execute?.('mcpActivity.ingestWorkspaceChange', {
+        operation: pending.operation,
+        path: pending.path,
+        ...(pending.previousPath ? { previousPath: pending.previousPath } : {}),
+        ...(fileId ? { fileId } : {}),
+      });
+    } catch {
+      // Older or non-Locode hosts do not expose the activity command. Keep the
+      // existing direct-open behavior as the compatibility path in those hosts.
+    }
+    if (
+      activityResult &&
+      typeof activityResult === 'object' &&
+      !Array.isArray(activityResult) &&
+      (activityResult as { handled?: unknown }).handled === true
+    ) {
+      return;
+    }
     if (pending.kind === 'file') {
       await commands?.execute?.('engine.openResource', {
         path: pending.path,
@@ -1820,7 +1869,6 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       });
       return;
     }
-    const nextHost = hostRef.current;
     const nodeId = await nextHost?.workspace.nodeIdForPath(pending.path);
     if (nodeId) {
       await commands?.execute?.('files.revealNode', { nodeId });

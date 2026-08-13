@@ -159,7 +159,7 @@ function roleName(value: string): string {
 }
 
 const ADMIN_TENANT_ROLE_OPTIONS = [
-  { label: '租户拥有者', value: 'tenantOwner' },
+  // { label: '租户拥有者', value: 'tenantOwner' },
   { label: '租户管理员', value: 'tenantAdmin' },
   { label: '组织管理员', value: 'orgAdmin' },
   { label: '资源管理员', value: 'resourceAdmin' },

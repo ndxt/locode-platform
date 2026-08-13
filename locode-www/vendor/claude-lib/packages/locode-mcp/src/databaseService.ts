@@ -35,6 +35,7 @@ import {
   normalizeString,
   parseOptionalJsonObject,
 } from './utils.js';
+import { LocodePartialWriteError } from './partialWrite.js';
 
 export class LocodeDatabaseService {
   private readonly metadataTableContextCache = new Map<
@@ -178,12 +179,13 @@ export class LocodeDatabaseService {
     );
     const preview = [createWritePreview(resolved, rows)];
     if (input.confirmWrite !== true) return createWriteResult('insert', false, preview);
-    for (const row of rows) {
-      await this.options.client.request<unknown>(`/res/data/${resolved.table.tableId}`, {
-        method: 'POST',
-        body: row,
-      });
-    }
+    await this.writeRowsWithPartialResult({
+      operation: 'insert',
+      resolved,
+      rows,
+      preview,
+      method: 'POST',
+    });
     return createWriteResult(
       'insert',
       true,
@@ -213,12 +215,13 @@ export class LocodeDatabaseService {
     });
     const preview = [createWritePreview(resolved, rows)];
     if (input.confirmWrite !== true) return createWriteResult('update', false, preview);
-    for (const row of rows) {
-      await this.options.client.request<unknown>(`/res/data/${resolved.table.tableId}`, {
-        method: 'PUT',
-        body: row,
-      });
-    }
+    await this.writeRowsWithPartialResult({
+      operation: 'update',
+      resolved,
+      rows,
+      preview,
+      method: 'PUT',
+    });
     return createWriteResult(
       'update',
       true,
@@ -237,12 +240,13 @@ export class LocodeDatabaseService {
     );
     const preview = [createWritePreview(resolved, keys)];
     if (input.confirmWrite !== true) return createWriteResult('delete', false, preview);
-    for (const key of keys) {
-      await this.options.client.request<unknown>(`/res/data/${resolved.table.tableId}`, {
-        method: 'DELETE',
-        query: key,
-      });
-    }
+    await this.writeRowsWithPartialResult({
+      operation: 'delete',
+      resolved,
+      rows: keys,
+      preview,
+      method: 'DELETE',
+    });
     return createWriteResult(
       'delete',
       true,
@@ -293,21 +297,71 @@ export class LocodeDatabaseService {
     const preview = orderedGroups.map((group) => createWritePreview(group.resolved, group.rows));
     if (input.confirmWrite !== true)
       return createWriteResult('seed', false, preview, relationResult.issues);
+    const written: NonNullable<LocodeDatabaseWriteResult['written']> = [];
+    let completedCount = 0;
     for (const group of orderedGroups) {
-      for (const row of group.rows) {
-        await this.options.client.request<unknown>(`/res/data/${group.resolved.table.tableId}`, {
-          method: 'POST',
-          body: row,
+      let groupWrittenCount = 0;
+      try {
+        for (const row of group.rows) {
+          await this.options.client.request<unknown>(`/res/data/${group.resolved.table.tableId}`, {
+            method: 'POST',
+            body: row,
+          });
+          groupWrittenCount += 1;
+          completedCount += 1;
+        }
+      } catch (error) {
+        if (groupWrittenCount > 0) {
+          written.push(createWrittenSummary(group.resolved, groupWrittenCount));
+        }
+        if (completedCount > 0) {
+          throw new LocodePartialWriteError(error, {
+            result: createWriteResult('seed', true, preview, relationResult.issues, written),
+            completedCount,
+            failureTarget: group.resolved.table.tableName,
+          });
+        }
+        throw error;
+      }
+      written.push(createWrittenSummary(group.resolved, groupWrittenCount));
+    }
+    return createWriteResult('seed', true, preview, relationResult.issues, written);
+  }
+
+  private async writeRowsWithPartialResult(input: {
+    operation: Extract<LocodeDatabaseWriteResult['operation'], 'insert' | 'update' | 'delete'>;
+    resolved: ResolvedDatabaseTable;
+    rows: Record<string, unknown>[];
+    preview: LocodeDatabaseWriteResult['preview'];
+    method: 'POST' | 'PUT' | 'DELETE';
+  }): Promise<void> {
+    let completedCount = 0;
+    try {
+      for (const row of input.rows) {
+        await this.options.client.request<unknown>(
+          `/res/data/${input.resolved.table.tableId}`,
+          input.method === 'DELETE'
+            ? { method: input.method, query: row }
+            : { method: input.method, body: row },
+        );
+        completedCount += 1;
+      }
+    } catch (error) {
+      if (completedCount > 0) {
+        throw new LocodePartialWriteError(error, {
+          result: createWriteResult(
+            input.operation,
+            true,
+            input.preview,
+            [],
+            [createWrittenSummary(input.resolved, completedCount)],
+          ),
+          completedCount,
+          failureTarget: input.resolved.table.tableName,
         });
       }
+      throw error;
     }
-    return createWriteResult(
-      'seed',
-      true,
-      preview,
-      relationResult.issues,
-      orderedGroups.map((group) => createWrittenSummary(group.resolved, group.rows.length)),
-    );
   }
 
   async createDraftTable(
@@ -400,9 +454,32 @@ export class LocodeDatabaseService {
     }
 
     await this.options.client.request('/res/table', { method: 'PUT', body });
-    const nextPayload = await this.options.client.request<unknown>(
-      `/res/table/${encodeURIComponent(draftTable.tableId)}`,
-    );
+    let nextPayload: unknown;
+    try {
+      nextPayload = await this.options.client.request<unknown>(
+        `/res/table/${encodeURIComponent(draftTable.tableId)}`,
+      );
+    } catch (error) {
+      throw new LocodePartialWriteError(error, {
+        result: createDraftMutationResult({
+          operation: 'save_draft_table_columns',
+          confirmed: true,
+          resourceId: resource.serviceId,
+          tableId: draftTable.tableId,
+          tableName:
+            firstString(currentPayload, ['tableName', 'name']) ??
+            draftTable.tableName ??
+            draftTable.tableId,
+          tableLabelName: firstString(currentPayload, ['tableLabelName']),
+          endpoint: '/res/table',
+          method: 'PUT',
+          payload: body,
+          draftTable: body,
+        }),
+        completedCount: 1,
+        failureTarget: '表结构草稿回读',
+      });
+    }
     const nextDraft = isRecord(nextPayload) ? { ...nextPayload } : body;
     return createDraftMutationResult({
       operation: 'save_draft_table_columns',
@@ -484,9 +561,6 @@ export class LocodeDatabaseService {
   ): Promise<LocodeDatabaseMetadataSyncResult> {
     const resource = await this.resolveResource(input.resourceId);
     const tableNames = normalizeTableNames(input.tableNames);
-    if (tableNames.length === 0) {
-      throw new Error('tableNames is required.');
-    }
     const payload = { databaseId: resource.serviceId, tableNames };
     if (input.confirmWrite !== true) {
       return {
@@ -856,6 +930,7 @@ function createWrittenSummary(
   rowCount: number,
 ): NonNullable<LocodeDatabaseWriteResult['written']>[number] {
   return {
+    resourceId: resolved.resource.serviceId,
     tableId: resolved.table.tableId,
     tableName: resolved.table.tableName,
     rowCount,

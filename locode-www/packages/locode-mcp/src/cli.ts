@@ -95,6 +95,11 @@ async function doctor(argv: string[]): Promise<void> {
     }
   }
   for (const [label, ok] of checks) process.stdout.write(`${ok ? 'ok' : 'missing'}  ${label}\n`);
+  if (statusUrlConfigured) {
+    process.stdout.write(
+      `${process.env.LOCODE_MCP_STATUS_TOKEN?.trim() ? 'ok' : 'optional'}  LOCODE_MCP_STATUS_TOKEN\n`,
+    );
+  }
   if (checks.some(([, ok]) => !ok)) {
     process.exitCode = 1;
     return;
@@ -192,6 +197,7 @@ function printSetup(argv: string[], client: SkillClient): void {
       LOCODE_APPLICATION_ID: '${LOCODE_APPLICATION_ID}',
       LOCODE_MCP_STATUS_URL: '${LOCODE_MCP_STATUS_URL}',
       LOCODE_MCP_STATUS_SCOPE: '${LOCODE_MCP_STATUS_SCOPE}',
+      LOCODE_MCP_STATUS_TOKEN: '${LOCODE_MCP_STATUS_TOKEN}',
       LOCODE_MCP_CLIENT_KIND: client === 'claude-code' ? 'claude-code' : client,
       LOCODE_MCP_CLIENT_NAME: clientName,
     },

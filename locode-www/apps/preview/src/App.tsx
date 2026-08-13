@@ -60,6 +60,13 @@ import {
   getFlowInspectorState,
   getFlowCreateInstanceContextWarning,
 } from '@shenbi/editor-plugin-workflow';
+import {
+  createMcpActivityController,
+  type McpActivityController,
+  type McpActivityControllerSnapshot,
+  type McpActivityNavigationResult,
+} from '@shenbi/editor-plugin-mcp-activity';
+import type { McpActivityEventV1, McpActivityTarget } from '@shenbi/locode-mcp-activity';
 import { PREVIEW_WORKSPACE_ID, getProjectDisplayName } from './constants';
 import type { ActiveProjectConfig } from './constants';
 import { loadProjectList } from './project-registry';
@@ -114,6 +121,11 @@ import {
   resolvePreviewJsonTransferVisibility,
 } from './json-transfer';
 import { createPreviewServiceContainer } from './services';
+import {
+  isMcpWorkspaceNodeSynchronized,
+  planMcpWorkspaceNodeNavigation,
+  resolveMcpWorkspaceTargetNode,
+} from './mcp-workspace-navigation';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import {
   resolvePreviewComponentContract,
@@ -158,6 +170,7 @@ import {
 import { useLocodeAuth } from '../../locode-shell/src/locode/auth';
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
 import type { LocodeExternalWorkspaceChange } from '../../locode-shell/src/locode/external-workspace-change';
+import type { LocodeMcpActivityBatch } from '../../locode-shell/src/locode/mcp-realtime-activity';
 
 export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
 
@@ -168,6 +181,7 @@ const DOCUMENTS_ROUTE_PATH = '/documents';
 interface LocodeRemoteFileTreeRefreshResult {
   changed?: boolean;
   changedFileIds?: string[];
+  workspaceRevision?: string;
 }
 
 type LocodeRemoteRefreshVfsAdapter = VirtualFileSystemAdapter & {
@@ -183,6 +197,21 @@ function getRemoteFileTreeRefresh(
     : undefined;
 }
 
+export function hasReachedWorkspaceRevision(
+  current: string | undefined,
+  target: string | undefined,
+) {
+  if (!target) return true;
+  if (!current) return false;
+  if (current === target) return true;
+  if (/^\d+$/.test(current) && /^\d+$/.test(target)) {
+    return BigInt(current) >= BigInt(target);
+  }
+  const currentTime = Date.parse(current);
+  const targetTime = Date.parse(target);
+  return Number.isFinite(currentTime) && Number.isFinite(targetTime) && currentTime >= targetTime;
+}
+
 function isReloadableExternalFileType(fileType: string | undefined): boolean {
   return Boolean(
     fileType &&
@@ -191,6 +220,32 @@ function isReloadableExternalFileType(fileType: string | undefined): boolean {
       fileType === 'flow' ||
       fileType === 'react-page'),
   );
+}
+
+function getDatabaseResourceId(value: unknown): string | undefined {
+  if (!isPlainRecord(value)) return undefined;
+  const resourceId = value.resourceId;
+  if (typeof resourceId === 'string' && resourceId.trim()) return resourceId.trim();
+  const locodeResource = value.locodeResource;
+  if (!isPlainRecord(locodeResource)) return undefined;
+  const serviceId = locodeResource.serviceId;
+  return typeof serviceId === 'string' && serviceId.trim() ? serviceId.trim() : undefined;
+}
+
+const EMPTY_MCP_ACTIVITY_SNAPSHOT: McpActivityControllerSnapshot = {
+  records: [],
+  unreadCount: 0,
+  followMode: 'smart',
+};
+
+function readNavigationOutcome(value: unknown): McpActivityNavigationResult {
+  if (!isPlainRecord(value)) return { outcome: 'failed', message: '设计器未返回打开结果' };
+  if (value.opened === true || value.revealed === true) return { outcome: 'opened' };
+  const reason = typeof value.reason === 'string' ? value.reason : 'not-found';
+  return {
+    outcome: reason === 'not-found' ? 'not-found' : 'failed',
+    message: reason,
+  };
 }
 
 function toLocodeWorkspaceEventPath(path: string): string {
@@ -324,6 +379,7 @@ type ImportMetaWithOptionalEnv = ImportMeta & {
     VITE_DOCUMENTS_URL?: string;
     VITE_APPLICATIONS_ORIGIN?: string;
     VITE_APPLICATIONS_PUBLIC_BASE?: string;
+    VITE_LOCODE_MCP_STATUS_TOKEN?: string;
   };
 };
 
@@ -561,6 +617,8 @@ export interface PreviewShellAppProps {
   codexMcpStatusScope?: string | undefined;
   onRegenerateCodexMcpStatusScope?: (() => string | undefined) | undefined;
   externalWorkspaceChange?: LocodeExternalWorkspaceChange | undefined;
+  externalMcpActivityBatch?: LocodeMcpActivityBatch | undefined;
+  acknowledgeMcpActivityBatch?: ((batchId: string) => void) | undefined;
   locodeDatabaseHost?:
     | {
         applicationId?: string;
@@ -601,6 +659,8 @@ function PreviewShellAppContent({
   codexMcpStatusScope,
   onRegenerateCodexMcpStatusScope,
   externalWorkspaceChange,
+  externalMcpActivityBatch,
+  acknowledgeMcpActivityBatch,
   locodeDatabaseHost,
 }: PreviewShellAppProps = {}) {
   const { message: messageApi } = antd.App.useApp();
@@ -758,6 +818,33 @@ function PreviewShellAppContent({
   const workspaceProjectId = isExplicitAdminEntry
     ? LOCODE_ADMIN_WORKSPACE_PROJECT_ID
     : runtimeProjectId;
+  const [mcpActivityController, setMcpActivityController] = useState<
+    McpActivityController | undefined
+  >(undefined);
+  const [mcpActivitySnapshot, setMcpActivitySnapshot] = useState<McpActivityControllerSnapshot>(
+    EMPTY_MCP_ACTIVITY_SNAPSHOT,
+  );
+  useEffect(() => {
+    if (!runtimeProjectId || !codexMcpStatusScope) {
+      setMcpActivityController(undefined);
+      return undefined;
+    }
+    const controller = createMcpActivityController({
+      applicationId: runtimeProjectId,
+      statusScope: codexMcpStatusScope,
+    });
+    setMcpActivityController(controller);
+    return () => controller.dispose();
+  }, [codexMcpStatusScope, runtimeProjectId]);
+  useEffect(() => {
+    if (!mcpActivityController) {
+      setMcpActivitySnapshot(EMPTY_MCP_ACTIVITY_SNAPSHOT);
+      return undefined;
+    }
+    const updateSnapshot = () => setMcpActivitySnapshot(mcpActivityController.getSnapshot());
+    updateSnapshot();
+    return mcpActivityController.subscribe(updateSnapshot);
+  }, [mcpActivityController]);
   const canShowCodexMcpSetup = showCodexMcpSetup;
   const currentProjectTopUnit = topUnit ?? projectState.activeProjectConfig?.topUnit;
   const handleOpenDocuments = useCallback(() => {
@@ -1100,68 +1187,60 @@ function PreviewShellAppContent({
     messageApi,
   });
 
+  const synchronizeExternalWorkspace = useCallback(
+    async (options: { requireRemote: boolean }) => {
+      if (appMode !== 'shell' || !runtimeProjectId) return undefined;
+      const refreshRemoteFileTree = getRemoteFileTreeRefresh(vfs);
+      if (!refreshRemoteFileTree && options.requireRemote) {
+        throw new Error('当前工作区不支持远端增量同步');
+      }
+      const refreshResult = refreshRemoteFileTree
+        ? await refreshRemoteFileTree(runtimeProjectId)
+        : undefined;
+      workspaceState.refreshFsTree();
+      // Synced VFS emits precise file ids after applying the pull. The host subscription
+      // owns clean-tab reloads in that mode, avoiding two reloads for the same change.
+      if ('subscribeWorkspace' in vfs && typeof vfs.subscribeWorkspace === 'function') {
+        return refreshResult;
+      }
+      const changedFileIds = new Set(refreshResult?.changedFileIds ?? []);
+      if (changedFileIds.size === 0) return refreshResult;
+      const tabsToReload = documentTabsRef.current
+        .filter(isFileTabState)
+        .filter(
+          (tab) =>
+            changedFileIds.has(tab.fileId) &&
+            !tab.isDirty &&
+            isReloadableExternalFileType(tab.fileType),
+        );
+      await Promise.all(
+        tabsToReload.map((tab) =>
+          fileEditor.commands.execute('tab.reloadFromVfs', {
+            fileId: tab.fileId,
+            source: 'external',
+          }),
+        ),
+      );
+      return refreshResult;
+    },
+    [appMode, fileEditor.commands, runtimeProjectId, vfs, workspaceState.refreshFsTree],
+  );
+
   useEffect(() => {
     if (
-      appMode !== 'shell' ||
       !externalWorkspaceChange ||
       !runtimeProjectId ||
       externalWorkspaceChange.applicationId !== runtimeProjectId
     ) {
-      return undefined;
+      return;
     }
-    let cancelled = false;
-    void (async () => {
-      try {
-        const refreshRemoteFileTree = getRemoteFileTreeRefresh(vfs);
-        const refreshResult = refreshRemoteFileTree
-          ? await refreshRemoteFileTree(runtimeProjectId)
-          : undefined;
-        if (cancelled) {
-          return;
-        }
-        workspaceState.refreshFsTree();
-        // Synced VFS emits precise file ids after applying the pull. The host subscription
-        // owns clean-tab reloads in that mode, avoiding two reloads for the same change.
-        if ('subscribeWorkspace' in vfs && typeof vfs.subscribeWorkspace === 'function') {
-          return;
-        }
-        const changedFileIds = new Set(refreshResult?.changedFileIds ?? []);
-        if (changedFileIds.size === 0) {
-          return;
-        }
-        const tabsToReload = documentTabsRef.current
-          .filter(isFileTabState)
-          .filter(
-            (tab) =>
-              changedFileIds.has(tab.fileId) &&
-              !tab.isDirty &&
-              isReloadableExternalFileType(tab.fileType),
-          );
-        await Promise.all(
-          tabsToReload.map((tab) =>
-            fileEditor.commands
-              .execute('tab.reloadFromVfs', {
-                fileId: tab.fileId,
-                source: 'external',
-              })
-              .catch(() => undefined),
-          ),
-        );
-      } catch {
-        if (!cancelled) {
-          workspaceState.refreshFsTree();
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    void synchronizeExternalWorkspace({ requireRemote: false }).catch(() => {
+      workspaceState.refreshFsTree();
+    });
   }, [
-    appMode,
     externalWorkspaceChange,
-    fileEditor.commands,
     runtimeProjectId,
-    vfs,
+    synchronizeExternalWorkspace,
     workspaceState.refreshFsTree,
   ]);
 
@@ -1199,10 +1278,13 @@ function PreviewShellAppContent({
       return;
     }
     openedInitialFileRef.current = true;
-    void fileEditor.commands.execute('tab.open', { fileId: autoOpenFileId });
+    void fileEditor.commands
+      .execute('tab.open', { fileId: autoOpenFileId, preview: false })
+      .catch(() => void messageApi.warning('链接指定的资源不存在或暂时无法打开'));
   }, [
     autoOpenFileId,
     fileEditor.commands,
+    messageApi,
     workspaceState.vfsInitializationFailed,
     workspaceState.vfsInitialized,
   ]);
@@ -1748,6 +1830,10 @@ function PreviewShellAppContent({
       'shell.ensureCurrentTab': workspaceState.ensureCurrentShellTab,
       'workspace.resetDocument': handleResetWorkspace,
       'workspace.openRuntimeResource': handleOpenRuntimeResource,
+      'workspace.openSwaggerDocs': () => {
+        handleOpenSwaggerDocs();
+        return { opened: true };
+      },
       [MEMBER_COMMAND_IDS.openModal]: () => {
         setMembersModalFocusTarget(undefined);
         setShowMembersModal(true);
@@ -2029,6 +2115,460 @@ function PreviewShellAppContent({
       : {}),
   });
 
+  const findDirtyActivityTab = useCallback(
+    (target: McpActivityTarget): FileTabState | undefined => {
+      const directFileIds =
+        target.kind === 'file'
+          ? [target.fileId]
+          : target.kind === 'workspace-node'
+            ? [target.fileId, target.nodeId].filter((id): id is string => Boolean(id))
+            : [];
+      if (directFileIds.length > 0) {
+        const directTab = documentTabsRef.current.find(
+          (tab): tab is FileTabState =>
+            isFileTabState(tab) && directFileIds.includes(tab.fileId) && tab.isDirty,
+        );
+        if (directTab) return directTab;
+      }
+      if (target.kind !== 'database') return undefined;
+      return documentTabsRef.current.find((tab): tab is FileTabState => {
+        if (!isFileTabState(tab) || tab.fileType !== 'db' || !tab.isDirty) return false;
+        if (tab.fileId === target.resourceId) return true;
+        const session = fileEditor.sessions?.getSession(tab.fileId);
+        return getDatabaseResourceId(session?.workingContent) === target.resourceId;
+      });
+    },
+    [fileEditor.sessions],
+  );
+
+  const resolveActivityFileId = useCallback(
+    async (target: McpActivityTarget): Promise<string | undefined> => {
+      if (target.kind === 'file') return target.fileId;
+      if (target.kind === 'workspace-node') {
+        const nodes = await vfs.listTree(runtimeProjectId);
+        return resolveMcpWorkspaceTargetNode(nodes, target)?.id ?? target.fileId ?? target.nodeId;
+      }
+      if (target.kind !== 'database') return undefined;
+      const resourceList = (await mcpActivityController?.executeCommand(
+        'locode.database.listResources',
+      )) as { resources?: Array<Record<string, unknown>> } | undefined;
+      const resource = resourceList?.resources?.find(
+        (item) => item.serviceId === target.resourceId,
+      );
+      if (!resource) return undefined;
+      const openResult = (await mcpActivityController?.executeCommand(
+        'locode.database.openResourceDraft',
+        {
+          resource,
+          openTab: false,
+          refreshSchemaBundle: true,
+          includeSchemaBundle: true,
+        },
+      )) as { fileId?: string } | undefined;
+      return openResult?.fileId;
+    },
+    [mcpActivityController, runtimeProjectId, vfs],
+  );
+
+  const mcpRemoteConflicts = useMemo(() => {
+    const openTabs = documentTabsRef.current.filter(isFileTabState);
+    return mcpActivitySnapshot.records.flatMap((record) =>
+      record.targets.flatMap((storedTarget) => {
+        if (storedTarget.outcome !== 'conflict') return [];
+        const target = storedTarget.target;
+        const fileId =
+          target.kind === 'file'
+            ? target.fileId
+            : target.kind === 'workspace-node'
+              ? (target.fileId ?? target.nodeId)
+              : target.kind === 'database'
+                ? openTabs.find((tab) => {
+                    if (tab.fileType !== 'db') return false;
+                    const session = fileEditor.sessions?.getSession(tab.fileId);
+                    return getDatabaseResourceId(session?.workingContent) === target.resourceId;
+                  })?.fileId
+                : undefined;
+        if (!fileId) return [];
+        return [
+          {
+            fileId,
+            operationId: record.operationId,
+            targetId: target.targetId,
+            message: storedTarget.message ?? 'MCP 已更新远端内容，本地未保存修改仍被保留',
+          },
+        ];
+      }),
+    );
+  }, [fileEditor.sessions, mcpActivitySnapshot, workspaceState.tabSnapshot]);
+  const mcpRemoteConflictFileIds = useMemo(
+    () => new Set(mcpRemoteConflicts.map((conflict) => conflict.fileId)),
+    [mcpRemoteConflicts],
+  );
+  const activeMcpRemoteConflict = activeDocumentTab
+    ? mcpRemoteConflicts.find((conflict) => conflict.fileId === activeDocumentTab.fileId)
+    : undefined;
+  const handleCompareMcpRemoteConflict = useCallback(
+    async (operationId: string, targetId: string) => {
+      if (!mcpActivityController) return;
+      try {
+        const comparison = await mcpActivityController.compareConflict(operationId, targetId);
+        if (comparison.handled) return;
+        await mcpActivityController.executeCommand('workbench.openView', {
+          viewId: 'mcp-activity.conflict-diff',
+          instanceId: `${operationId}:${targetId}`,
+          label: comparison.title,
+          preview: false,
+          params: comparison,
+        });
+      } catch (error) {
+        void messageApi.error(error instanceof Error ? error.message : '冲突比较失败');
+      }
+    },
+    [mcpActivityController, messageApi],
+  );
+
+  const hasActivityWorkspaceTargets = useCallback(
+    async (activity: McpActivityEventV1): Promise<boolean> => {
+      const nodes = await vfs.listTree(runtimeProjectId);
+      return activity.targets.every((target) => {
+        if (target.kind === 'file') {
+          return nodes.some((node) => node.id === target.fileId);
+        }
+        if (target.kind !== 'workspace-node') return true;
+        return isMcpWorkspaceNodeSynchronized(nodes, target);
+      });
+    },
+    [runtimeProjectId, vfs],
+  );
+
+  useEffect(() => {
+    if (!mcpActivityController) return undefined;
+    mcpActivityController.setRuntime({
+      syncWorkspace: async (activity: McpActivityEventV1) => {
+        const needsWorkspaceSync = activity.targets.some(
+          (target) => target.kind === 'file' || target.kind === 'workspace-node',
+        );
+        if (!needsWorkspaceSync) return;
+        const deadline = Date.now() + 2_000;
+        do {
+          const refresh = await synchronizeExternalWorkspace({ requireRemote: true });
+          const revisionReached = hasReachedWorkspaceRevision(
+            refresh?.workspaceRevision,
+            activity.workspace?.revision,
+          );
+          if (revisionReached && (await hasActivityWorkspaceTargets(activity))) return;
+          await new Promise((resolve) => window.setTimeout(resolve, 200));
+        } while (Date.now() < deadline);
+        throw new Error('最新资源尚未出现在工作区，请从 MCP 活动中稍后重试');
+      },
+      navigateTarget: async (target, options) => {
+        const commandExecutor = mcpActivityController.executeCommand;
+        const dirtyTab = findDirtyActivityTab(target);
+        if (dirtyTab) {
+          return {
+            outcome: 'conflict',
+            message: `${dirtyTab.fileName} 有未保存修改，已保留本地内容`,
+          };
+        }
+
+        if (target.kind === 'menu') {
+          const result = await commandExecutor('workbench.openView', {
+            viewId: 'permission.menu',
+            label: '菜单配置',
+            preview: false,
+            activate: options.activate,
+            params: {
+              refreshKey: Date.now(),
+              ...(target.menuId ? { menuId: target.menuId } : {}),
+              ...(target.parentMenuId ? { parentMenuId: target.parentMenuId } : {}),
+            },
+          });
+          if (options.activate) {
+            await commandExecutor('workbench.openPrimaryPanel', { panelId: 'permission' });
+          }
+          return isPlainRecord(result) && result.opened === false
+            ? { outcome: 'failed', message: '菜单工作台打开失败' }
+            : { outcome: options.activate ? 'opened' : 'background' };
+        }
+
+        if (target.kind === 'workspace-node') {
+          const nodes = await vfs.listTree(runtimeProjectId);
+          const navigationPlan = planMcpWorkspaceNodeNavigation(nodes, target);
+
+          if (target.action === 'deleted') {
+            const deletedFileIds = [target.fileId, target.nodeId].filter((id): id is string =>
+              Boolean(id),
+            );
+            if (deletedFileIds.length > 0) {
+              const existing = documentTabsRef.current.find(
+                (tab) => isFileTabState(tab) && deletedFileIds.includes(tab.fileId),
+              );
+              if (existing?.isDirty) {
+                return {
+                  outcome: 'conflict',
+                  message: '远端资源已删除，本地未保存内容仍保留',
+                };
+              }
+              if (existing) {
+                await fileEditor.commands.execute('tab.close', { fileId: existing.fileId });
+              }
+            }
+          }
+
+          if (navigationPlan.kind === 'open-resource') {
+            const resolvedDirtyTab = documentTabsRef.current.find(
+              (tab) => isFileTabState(tab) && tab.fileId === navigationPlan.node.id && tab.isDirty,
+            );
+            if (resolvedDirtyTab) {
+              return {
+                outcome: 'conflict',
+                message: `${resolvedDirtyTab.fileName} 有未保存修改，已保留本地内容`,
+              };
+            }
+            const openResult = await commandExecutor('engine.openResource', {
+              target: {
+                ...target,
+                fileId: navigationPlan.node.id,
+                path: navigationPlan.node.path,
+              },
+              fileId: navigationPlan.node.id,
+              path: navigationPlan.node.path,
+              preview: false,
+              activate: options.activate,
+              reveal: options.activate,
+            });
+            const openOutcome = readNavigationOutcome(openResult);
+            if (openOutcome.outcome !== 'opened') return openOutcome;
+            return { outcome: options.activate ? 'opened' : 'background' };
+          }
+
+          if (navigationPlan.kind === 'not-found') {
+            if (options.activate) {
+              await commandExecutor('workbench.openPrimaryPanel', { panelId: 'files' });
+            }
+            return { outcome: 'not-found', message: '文件树已刷新，但未找到目标节点' };
+          }
+
+          if (options.activate) {
+            const revealNode =
+              navigationPlan.kind === 'reveal-node'
+                ? navigationPlan.node
+                : navigationPlan.parentNode;
+            if (revealNode) {
+              await commandExecutor('files.revealNode', { nodeId: revealNode.id });
+            } else {
+              await commandExecutor('workbench.openPrimaryPanel', { panelId: 'files' });
+            }
+          }
+          return { outcome: options.activate ? 'opened' : 'background' };
+        }
+
+        const shouldOpenTestCenter = target.kind === 'file' && target.action === 'test-saved';
+        const openResult = await commandExecutor('engine.openResource', {
+          target,
+          ...(target.kind === 'file' ? { fileId: target.fileId } : {}),
+          ...(target.kind === 'database' ? { resourceId: target.resourceId } : {}),
+          preview: false,
+          activate: shouldOpenTestCenter ? false : options.activate,
+          reveal: options.activate,
+          ...('focus' in target && target.focus ? { focusTarget: target.focus } : {}),
+        });
+        const openOutcome = readNavigationOutcome(openResult);
+        if (openOutcome.outcome !== 'opened') return openOutcome;
+
+        if (shouldOpenTestCenter) {
+          await commandExecutor('workbench.openView', {
+            viewId: 'test-center',
+            instanceId: target.fileId,
+            label: `${target.label ?? target.fileId} · 用例`,
+            preview: false,
+            activate: options.activate,
+            params: {
+              targetFileId: target.fileId,
+              targetFileType: target.surface,
+              targetName: target.label ?? target.fileId,
+            },
+          });
+        }
+        return { outcome: options.activate ? 'opened' : 'background' };
+      },
+      navigateBrowserWorkspaceChange: async (change, options) => {
+        const commandExecutor = mcpActivityController.executeCommand;
+        if (change.fileId) {
+          const dirty = documentTabsRef.current.find(
+            (tab) => isFileTabState(tab) && tab.fileId === change.fileId && tab.isDirty,
+          );
+          if (dirty) return { outcome: 'conflict', message: '本地未保存内容已保留' };
+          const result = await commandExecutor('engine.openResource', {
+            fileId: change.fileId,
+            path: change.path,
+            preview: false,
+            activate: options.activate,
+            reveal: options.activate,
+          });
+          const outcome = readNavigationOutcome(result);
+          return outcome.outcome === 'opened' && !options.activate
+            ? { outcome: 'background' }
+            : outcome;
+        }
+        const nodes = await vfs.listTree(runtimeProjectId);
+        const workspaceTarget: Extract<McpActivityTarget, { kind: 'workspace-node' }> = {
+          targetId: `browser:${change.path}`,
+          kind: 'workspace-node',
+          action: change.operation === 'mkdir' ? 'mkdir' : 'moved',
+          path: change.path,
+        };
+        const navigationPlan = planMcpWorkspaceNodeNavigation(nodes, workspaceTarget);
+        if (navigationPlan.kind === 'not-found') {
+          return { outcome: 'not-found', message: '文件树已刷新，但未找到目标节点' };
+        }
+        if (options.activate) {
+          const revealNode =
+            navigationPlan.kind === 'reveal-node'
+              ? navigationPlan.node
+              : navigationPlan.kind === 'files-only'
+                ? navigationPlan.parentNode
+                : undefined;
+          if (revealNode) {
+            await commandExecutor('files.revealNode', { nodeId: revealNode.id });
+          } else {
+            await commandExecutor('workbench.openPrimaryPanel', { panelId: 'files' });
+          }
+        }
+        return { outcome: options.activate ? 'opened' : 'background' };
+      },
+      readConflictComparison: async (target) => {
+        const fileId = await resolveActivityFileId(target);
+        if (!fileId) throw new Error('无法解析冲突资源');
+        if (target.kind === 'database') {
+          const resourceList = (await mcpActivityController.executeCommand(
+            'locode.database.listResources',
+          )) as { resources?: Array<Record<string, unknown>> } | undefined;
+          const resource = resourceList?.resources?.find(
+            (item) => item.serviceId === target.resourceId,
+          );
+          await mcpActivityController.executeCommand('locode.database.enqueueDiffScan', {
+            ...(resource ? { resource } : {}),
+            fileId,
+            force: true,
+          });
+          await mcpActivityController.executeCommand('engine.openResource', {
+            target,
+            resourceId: target.resourceId,
+            preview: false,
+            activate: true,
+            ...('focus' in target && target.focus ? { focusTarget: target.focus } : {}),
+          });
+          return {
+            title: '数据库 ER 差异',
+            handled: true,
+            language: 'json',
+            local: '',
+            remote: '',
+          };
+        }
+        const session = fileEditor.sessions?.getSession(fileId);
+        const local = session?.workingContent ?? (await vfs.readFile(runtimeProjectId, fileId));
+        if (!('readRemoteFile' in vfs) || typeof vfs.readRemoteFile !== 'function') {
+          throw new Error('当前工作区不支持远端快照比较');
+        }
+        const remote = await vfs.readRemoteFile(runtimeProjectId, fileId);
+        const node = await vfs.getNode(runtimeProjectId, fileId);
+        const serialize = (value: FileContent) =>
+          typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+        return {
+          title: `${node?.name ?? fileId} · MCP 变更比较`,
+          localLabel: '本地未保存',
+          remoteLabel: 'MCP 远端版本',
+          language: node?.type === 'file' && node.fileType === 'react-page' ? 'typescript' : 'json',
+          local: serialize(local),
+          remote: serialize(remote),
+        };
+      },
+      resolveConflict: async (target, resolution) => {
+        const fileId = await resolveActivityFileId(target);
+        if (!fileId) return { outcome: 'not-found', message: '无法解析冲突资源' };
+        if (resolution === 'keep-local') {
+          return { outcome: 'opened', message: '已保留本地未保存内容' };
+        }
+        const confirmed = await dialogConfirm(
+          '接受远端版本会丢弃当前未保存修改，且无法撤销。确定继续吗？',
+        );
+        if (!confirmed) return { outcome: 'conflict', message: '已取消接受远端版本' };
+        if (target.kind === 'database') {
+          const resourceList = (await mcpActivityController.executeCommand(
+            'locode.database.listResources',
+          )) as { resources?: Array<Record<string, unknown>> } | undefined;
+          const resource = resourceList?.resources?.find(
+            (item) => item.serviceId === target.resourceId,
+          );
+          await mcpActivityController.executeCommand('locode.database.openResourceDraft', {
+            ...(resource ? { resource } : {}),
+            fileId,
+            openTab: false,
+            refreshSchemaBundle: true,
+            includeSchemaBundle: true,
+          });
+          await fileEditor.commands.execute('tab.reloadFromVfs', {
+            fileId,
+            source: 'external',
+            force: true,
+          });
+          await mcpActivityController.executeCommand('engine.openResource', {
+            target,
+            resourceId: target.resourceId,
+            preview: false,
+            activate: true,
+            ...('focus' in target && target.focus ? { focusTarget: target.focus } : {}),
+          });
+          return { outcome: 'opened', message: '已接受数据库远端结构' };
+        }
+        if (!('acceptRemoteFile' in vfs) || typeof vfs.acceptRemoteFile !== 'function') {
+          return { outcome: 'failed', message: '当前工作区不支持接受远端版本' };
+        }
+        const remote = await vfs.acceptRemoteFile(runtimeProjectId, fileId);
+        await fileEditor.commands.execute('tab.reloadFromVfs', {
+          fileId,
+          content: remote,
+          source: 'external',
+          force: true,
+        });
+        return { outcome: 'opened', message: '已接受 MCP 远端版本' };
+      },
+      notify: (level, message) => {
+        void messageApi[level](message);
+      },
+    });
+    return () => mcpActivityController.setRuntime(undefined);
+  }, [
+    fileEditor.commands,
+    findDirtyActivityTab,
+    hasActivityWorkspaceTargets,
+    mcpActivityController,
+    messageApi,
+    dialogConfirm,
+    resolveActivityFileId,
+    synchronizeExternalWorkspace,
+    runtimeProjectId,
+    vfs,
+  ]);
+
+  useEffect(() => {
+    if (!mcpActivityController || !externalMcpActivityBatch) return;
+    let cancelled = false;
+    void mcpActivityController
+      .ingest(externalMcpActivityBatch.activities)
+      .catch((error) => {
+        void messageApi.error(error instanceof Error ? error.message : 'MCP 活动处理失败');
+      })
+      .finally(() => {
+        if (!cancelled) acknowledgeMcpActivityBatch?.(externalMcpActivityBatch.batchId);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [acknowledgeMcpActivityBatch, externalMcpActivityBatch, mcpActivityController, messageApi]);
+
   const issueDeepLinkHandledRef = useRef(false);
   useEffect(() => {
     if (
@@ -2169,6 +2709,7 @@ function PreviewShellAppContent({
     workspaceEvents: locodeWorkspaceEvents,
     canvas: canvasState,
     project: projectState,
+    ...(mcpActivityController ? { mcpActivityController } : {}),
   });
 
   const handleSwitchProject = useCallback(
@@ -2348,6 +2889,46 @@ function PreviewShellAppContent({
         tabs={appMode === 'shell' ? workspaceState.tabSnapshot.tabs : undefined}
         activeTabId={workspaceState.tabSnapshot.activeTabId}
         savingFileIds={workspaceState.savingFileIds}
+        remoteConflictFileIds={mcpRemoteConflictFileIds}
+        remoteChangeConflict={
+          activeMcpRemoteConflict
+            ? {
+                message: activeMcpRemoteConflict.message,
+                onCompare: () => {
+                  void handleCompareMcpRemoteConflict(
+                    activeMcpRemoteConflict.operationId,
+                    activeMcpRemoteConflict.targetId,
+                  );
+                },
+                onKeepLocal: () => {
+                  void mcpActivityController
+                    ?.resolveConflict(
+                      activeMcpRemoteConflict.operationId,
+                      activeMcpRemoteConflict.targetId,
+                      'keep-local',
+                    )
+                    .catch((error) => {
+                      void messageApi.error(
+                        error instanceof Error ? error.message : '保留本地内容失败',
+                      );
+                    });
+                },
+                onAcceptRemote: () => {
+                  void mcpActivityController
+                    ?.resolveConflict(
+                      activeMcpRemoteConflict.operationId,
+                      activeMcpRemoteConflict.targetId,
+                      'accept-remote',
+                    )
+                    .catch((error) => {
+                      void messageApi.error(
+                        error instanceof Error ? error.message : '接受远端内容失败',
+                      );
+                    });
+                },
+              }
+            : undefined
+        }
         rendererContentVersion={workspaceState.rendererContentVersion}
         onActivateTab={workspaceState.handleActivateTab}
         onCloseTab={workspaceState.handleCloseTab}
@@ -2560,6 +3141,9 @@ function PreviewShellAppContent({
         apiPrefix={resolveLocodeApiPrefix()}
         legacyAuthToken={getAccessToken()}
         mcpStatusScope={codexMcpStatusScope}
+        mcpStatusToken={
+          (import.meta as ImportMetaWithOptionalEnv).env?.VITE_LOCODE_MCP_STATUS_TOKEN
+        }
         targetApplication={locodeMcpTargetApplication}
         onRegenerateMcpStatusScope={onRegenerateCodexMcpStatusScope}
         onCreateMcpToken={(input) => createLocodeMcpAccessToken(mcpTokenClient, input)}
@@ -2721,6 +3305,12 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     ...(previewShellProps.externalWorkspaceChange !== undefined
       ? { externalWorkspaceChange: previewShellProps.externalWorkspaceChange }
       : {}),
+    ...(previewShellProps.externalMcpActivityBatch !== undefined
+      ? { externalMcpActivityBatch: previewShellProps.externalMcpActivityBatch }
+      : {}),
+    ...(previewShellProps.acknowledgeMcpActivityBatch !== undefined
+      ? { acknowledgeMcpActivityBatch: previewShellProps.acknowledgeMcpActivityBatch }
+      : {}),
     ...(previewShellProps.codexMcpStatus !== undefined
       ? { codexMcpStatus: previewShellProps.codexMcpStatus }
       : {}),
@@ -2733,6 +3323,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     ...(previewShellProps.onRegenerateCodexMcpStatusScope !== undefined
       ? { onRegenerateCodexMcpStatusScope: previewShellProps.onRegenerateCodexMcpStatusScope }
       : {}),
+    ...(context.fileId !== undefined ? { autoOpenFileId: context.fileId } : {}),
     onLogout: previewShellProps.onLogout,
     onCreateProject: previewShellProps.onCreateProject,
     backendApplications: previewShellProps.backendApplications,

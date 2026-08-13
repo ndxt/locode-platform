@@ -34,15 +34,29 @@ function normalizeRows<T>(payload: unknown): T[] {
     if (Array.isArray(candidate)) {
       return candidate as T[];
     }
+    if (isRecord(candidate)) {
+      const nested = normalizeRows<T>(candidate);
+      if (nested.length > 0) {
+        return nested;
+      }
+    }
   }
   return [];
 }
 
 function normalizePageResult<T>(payload: unknown): PageResult<T> {
-  return {
-    objList: normalizeRows<T>(payload),
-    ...(isRecord(payload) && isRecord(payload.pageDesc) ? { pageDesc: payload.pageDesc } : {}),
-  };
+  const rows = normalizeRows<T>(payload);
+  // Normalize camelCase field names from snake_case backend responses
+  const normalized = rows.map((row) => {
+    if (!isRecord(row)) return row as unknown as T;
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(row)) {
+      out[key.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase())] = value;
+    }
+    return out as unknown as T;
+  });
+  const pageDesc = isRecord(payload) && isRecord(payload.pageDesc) ? payload.pageDesc : undefined;
+  return { objList: normalized, ...(pageDesc ? { pageDesc } : {}) };
 }
 
 function collectUploadFiles(payload: unknown): UploadedFile[] {

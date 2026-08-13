@@ -277,6 +277,8 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
 
   // Debug paused state from store
   const activeFileId = (file as { id?: string } | undefined)?.id ?? '';
+  const activeFileIdRef = React.useRef(activeFileId);
+  activeFileIdRef.current = activeFileId;
   const debugPaused = usePageDebugStore((state) =>
     Boolean(activeFileId && state.files[activeFileId]?.currentPauseFrame),
   );
@@ -453,6 +455,8 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     onCanvasSurfaceReady?.(canvasSurface);
   }, [canvasSurface, onCanvasSurfaceReady]);
 
+  const explicitRevealFileIdRef = React.useRef<string | null>(null);
+
   // 打开/切换页面文件后自动执行「适应画布」（与工具栏 Fit View / 命令 canvas.fitView 一致），
   // 避免每次手动点选或按 Shift+1。延后一帧并短延迟：等 scroll 容器有尺寸且 iframe 内容高度同步后再算缩放。
   React.useEffect(() => {
@@ -461,7 +465,8 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     }
     let cancelled = false;
     const runFit = () => {
-      if (!cancelled) {
+      // An explicit MCP/host reveal is more specific than the initial whole-page fit.
+      if (!cancelled && explicitRevealFileIdRef.current !== activeFileId) {
         fitCanvasToViewport();
       }
     };
@@ -609,6 +614,20 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
       fitCanvas: () => zoomRef.current.fitCanvasToViewport(),
       centerCanvas: () => zoomRef.current.centerCanvasStage(),
       focusSelection: () => zoomRef.current.focusCanvasSelection(),
+      revealTarget: async (target) => {
+        if (target.kind !== 'schema-node') {
+          return 'unsupported';
+        }
+        explicitRevealFileIdRef.current = activeFileIdRef.current;
+        // Subview switches may remount the target inside an iframe a few frames later.
+        for (let frame = 0; frame < 12; frame += 1) {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          if (zoomRef.current.focusCanvasNode(target.id)) {
+            return 'revealed';
+          }
+        }
+        return 'not-found';
+      },
       getScale: () => canvasScaleRef.current,
       startSidebarDragComponent: (componentType: string) => {
         dragDropRef.current.handleSidebarStartDragComponent?.(componentType);

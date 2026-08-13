@@ -23,6 +23,7 @@ import {
   MessageCirclePlus,
   MessagesSquare,
   Minimize2,
+  MessageSquareMore,
   Search,
   UserPlus,
   Users,
@@ -30,11 +31,13 @@ import {
 } from 'lucide-react';
 import Draggable from 'react-draggable';
 import { getPluginCommandAccess, getPluginFeedbackAccess } from '@shenbi/editor-plugin-api';
+import { useOptionalConnection } from '../core/connection-provider';
 import { createApi } from '../core/api';
 import { Panel } from './Panel';
 import type {
   AddMemberFormValues,
   ChatTarget,
+  Conversation,
   CreateGroupFormValues,
   DirectoryView,
   FloatingDialogProps,
@@ -77,13 +80,17 @@ const GROUP_KIND_META: Record<
   },
 };
 
-const GROUP_DIRECTORY_KIND_MAP: Record<Exclude<DirectoryView, 'members'>, GroupKindCode> = {
+const GROUP_DIRECTORY_KIND_MAP: Record<
+  Exclude<DirectoryView, 'members' | 'recent-chats'>,
+  GroupKindCode
+> = {
   'work-groups': 'W',
   'organization-groups': 'U',
   'group-chats': 'G',
 };
 
 const ALL_GROUP_KIND_CODES: GroupKindCode[] = ['W', 'U', 'G'];
+const RECENT_CHAT_LIMIT = 12;
 
 const MEMBER_AVATAR_TONES = [
   'blue',
@@ -293,6 +300,91 @@ function getDirectoryViewByGroup(group: Group | undefined): Exclude<DirectoryVie
   return 'group-chats';
 }
 
+function formatConversationTime(value: Conversation['lastMsgTime']): string {
+  if (!value) {
+    return '';
+  }
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  return new Intl.DateTimeFormat('zh-CN', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+}
+
+function getConvField<T>(conv: Conversation | undefined | null, camelKey: string, lowerKey: string): T | undefined {
+  if (!conv) {
+    return undefined;
+  }
+  const rec = conv as Record<string, unknown>;
+  return (rec[camelKey] ?? rec[lowerKey]) as T | undefined;
+}
+
+function getConversationTitle(conversation: Conversation): string {
+  return getConvField(conversation, 'targetName', 'targetname')?.trim()
+    || getConvField(conversation, 'targetId', 'targetid')?.trim()
+    || '消息';
+}
+
+function resolveConversationName(
+  conversation: Conversation,
+  members: Member[],
+  currentUserCode?: string,
+): string {
+  const existingName = getConvField(conversation, 'targetName', 'targetname')?.trim();
+  if (existingName) {
+    return existingName;
+  }
+  const convType = getConvField(conversation, 'conversationType', 'conversationtype');
+  if (convType !== 'C') {
+    return getConvField(conversation, 'targetId', 'targetid')?.trim() || '消息';
+  }
+  const targetId = getConvField(conversation, 'targetId', 'targetid')?.trim();
+  if (!targetId || targetId === currentUserCode) {
+    return targetId || '消息';
+  }
+  const member = members.find((m) => m.userCode === targetId);
+  return member?.userName?.trim() || targetId;
+}
+
+function getConversationDescription(conversation: Conversation): string {
+  return getConvField(conversation, 'lastMsgContent', 'lastmsgcontent')?.trim() || '暂无消息';
+}
+
+function getConversationAvatarInitial(conversation: Conversation): string {
+  const title = getConversationTitle(conversation);
+  const convType = getConvField(conversation, 'conversationType', 'conversationtype');
+  return getDisplayInitial(title, convType === 'G' ? '群' : '聊');
+}
+
+function getConversationAvatarClass(conversation: Conversation): string {
+  const convType = getConvField(conversation, 'conversationType', 'conversationtype');
+  const targetId = getConvField(conversation, 'targetId', 'targetid') ?? '';
+  // Group chats use fixed tones like the group list
+  if (convType === 'G') {
+    return 'members__avatar--violet';
+  }
+  // Private chats use hash-based tone like the member list
+  const toneIndex = getStableToneIndex(targetId, 0);
+  return `members__avatar--${MEMBER_AVATAR_TONES[toneIndex]}`;
+}
+
+function getConversationTargetType(conversation: Conversation): ChatTarget['type'] {
+  const convType = getConvField(conversation, 'conversationType', 'conversationtype');
+  return convType === 'G' ? 'group' : 'private';
+}
+
+function getGroupKindForDirectoryView(view: DirectoryView): GroupKindCode {
+  if (view === 'members' || view === 'recent-chats') {
+    return 'G';
+  }
+  return GROUP_DIRECTORY_KIND_MAP[view];
+}
+
 function stopEventPropagation(event?: PropagationEvent) {
   event?.preventDefault?.();
   event?.stopPropagation?.();
@@ -379,6 +471,7 @@ export function MembersModal({
   focusTarget,
 }: MembersModalProps) {
   const { message: messageApi } = App.useApp();
+  const connection = useOptionalConnection();
   const commandAccess = React.useMemo(() => getPluginCommandAccess(pluginContext), [pluginContext]);
   const feedbackAccess = React.useMemo(
     () => getPluginFeedbackAccess(pluginContext),
@@ -401,7 +494,7 @@ export function MembersModal({
   const [allUserOptions, setAllUserOptions] = React.useState<MemberUserOption[]>([]);
   const [activeChatTarget, setActiveChatTarget] = React.useState<ChatTarget | undefined>(undefined);
   const [skipAutoLoadGroupId, setSkipAutoLoadGroupId] = React.useState<string | undefined>(undefined);
-  const [directoryView, setDirectoryView] = React.useState<DirectoryView>('members');
+  const [directoryView, setDirectoryView] = React.useState<DirectoryView>('recent-chats');
   const memberRequestIdRef = React.useRef(0);
   const userOptionsRequestIdRef = React.useRef(0);
   const groupRequestIdRef = React.useRef(0);
@@ -417,6 +510,36 @@ export function MembersModal({
   const selectedCreateGroupUserCodes = Form.useWatch('userCodes', createGroupForm) ?? [];
   const newGroupName = Form.useWatch('groupName', createGroupForm) ?? '';
   const newGroupNotice = Form.useWatch('groupNotice', createGroupForm) ?? '';
+  const recentChats = React.useMemo(() => {
+    const conversations = connection?.conversations ?? [];
+    const seenConvs = new Set<string>();
+    return [...conversations]
+      .filter(
+        (conversation) => {
+          const type = getConvField(conversation, 'conversationType', 'conversationtype');
+          return type === 'C' || type === 'G';
+        },
+      )
+      // Deduplicate by conversationType + targetId (both camelCase and lowercase)
+      .reduce<Array<Conversation>>((acc, conv) => {
+        const type = getConvField(conv, 'conversationType', 'conversationtype') ?? '';
+        const target = getConvField(conv, 'targetId', 'targetid') ?? '';
+        const key = `${type}:${target}`;
+        if (!seenConvs.has(key)) {
+          seenConvs.add(key);
+          acc.push(conv);
+        }
+        return acc;
+      }, [])
+      .sort((left, right) => {
+        const leftTime = getConvField(left, 'lastMsgTime', 'lastmsgtime');
+        const rightTime = getConvField(right, 'lastMsgTime', 'lastmsgtime');
+        const leftMs = leftTime ? new Date(leftTime).getTime() : 0;
+        const rightMs = rightTime ? new Date(rightTime).getTime() : 0;
+        return rightMs - leftMs;
+      })
+      .slice(0, RECENT_CHAT_LIMIT);
+  }, [connection?.conversations]);
 
   React.useEffect(() => {
     membersRef.current = members;
@@ -597,8 +720,10 @@ export function MembersModal({
     [executeCommand, notifyError, pluginContext.backend?.topUnit],
   );
 
+  const lastOpenRef = React.useRef(false);
   React.useEffect(() => {
     if (!open) {
+      lastOpenRef.current = false;
       memberRequestIdRef.current += 1;
       userOptionsRequestIdRef.current += 1;
       groupRequestIdRef.current += 1;
@@ -611,11 +736,16 @@ export function MembersModal({
       setGroupSearchText('');
       setActiveChatTarget(undefined);
       setSkipAutoLoadGroupId(undefined);
-      setDirectoryView('members');
+      setDirectoryView('recent-chats');
       setMembersLoaded(false);
       setGroupsLoaded(true);
       return;
     }
+    // Only refresh once per open cycle to avoid infinite loop with connection context updates
+    if (lastOpenRef.current) {
+      return;
+    }
+    lastOpenRef.current = true;
     const memberRequestId = memberRequestIdRef.current + 1;
     memberRequestIdRef.current = memberRequestId;
     const userOptionsRequestId = userOptionsRequestIdRef.current + 1;
@@ -625,7 +755,8 @@ export function MembersModal({
     void loadMembers(memberRequestId);
     void loadUserOptions(userOptionsRequestId);
     void loadGroups(groupRequestId);
-  }, [addMemberForm, createGroupForm, loadGroups, loadMembers, loadUserOptions, open]);
+    void connection?.refreshConversations?.();
+  }, [addMemberForm, connection, createGroupForm, loadGroups, loadMembers, loadUserOptions, open]);
 
   const refreshMembers = React.useCallback(async () => {
     const requestId = memberRequestIdRef.current + 1;
@@ -654,7 +785,7 @@ export function MembersModal({
   }, [directoryView, refreshMembers]);
 
   const activateGroupDirectory = React.useCallback(
-    async (view: Exclude<DirectoryView, 'members'>) => {
+    async (view: Exclude<DirectoryView, 'members' | 'recent-chats'>) => {
       if (directoryView === view) {
         return;
       }
@@ -664,6 +795,15 @@ export function MembersModal({
     },
     [directoryView, refreshGroups],
   );
+
+  const activateRecentChatDirectory = React.useCallback(() => {
+    if (directoryView === 'recent-chats') {
+      return;
+    }
+    setDirectoryView('recent-chats');
+    setSkipAutoLoadGroupId(undefined);
+    void connection?.refreshConversations?.();
+  }, [directoryView]);
 
   const handleAddMember = React.useCallback(async () => {
     if (!applicationId || selectedAddMemberUserCodes.length === 0 || submitLockRef.current) {
@@ -975,6 +1115,20 @@ export function MembersModal({
     [currentUserCode, notifyInfo],
   );
 
+  const openRecentChat = React.useCallback((conversation: Conversation) => {
+    const targetId = getConvField(conversation, 'targetId', 'targetid')?.trim();
+    if (!targetId) {
+      return;
+    }
+    setDirectoryView('recent-chats');
+    setSkipAutoLoadGroupId(undefined);
+    setActiveChatTarget({
+      type: getConversationTargetType(conversation),
+      id: targetId,
+      title: resolveConversationName(conversation, members, currentUserCode),
+    });
+  }, [members, currentUserCode]);
+
   const filteredMembers = React.useMemo(() => {
     const query = normalizeText(memberSearchText);
     return members.filter((member) => matchesMemberSearch(member, query));
@@ -982,12 +1136,58 @@ export function MembersModal({
 
   const filteredGroups = React.useMemo(() => {
     const query = normalizeText(groupSearchText);
-    const targetKind =
-      directoryView === 'members' ? 'G' : GROUP_DIRECTORY_KIND_MAP[directoryView];
+    const targetKind = getGroupKindForDirectoryView(directoryView);
     return groups.filter(
       (group) => getGroupKindCode(group) === targetKind && matchesGroupSearch(group, query),
     );
   }, [directoryView, groupSearchText, groups]);
+
+  const groupDirectoryKind = getGroupKindForDirectoryView(directoryView);
+
+  const recentChatsDirectory = (
+    <>
+      <div className="members__pane-header members__pane-header--recent">
+        <span className="members__pane-title">历史消息</span>
+      </div>
+      <div className="members__list">
+        {recentChats.length === 0 ? (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            className="members__empty"
+            description="暂无历史消息"
+          />
+        ) : (
+          recentChats.map((conversation) => {
+            const title = resolveConversationName(conversation, members, currentUserCode);
+            const description = getConversationDescription(conversation);
+            const avatarClass = getConversationAvatarClass(conversation);
+            const targetType = getConversationTargetType(conversation);
+            const targetId = getConvField(conversation, 'targetId', 'targetid')?.trim() || '';
+            const isActive =
+              activeChatTarget?.type === targetType && activeChatTarget.id === targetId;
+            return (
+              <div
+                key={`${getConvField(conversation, 'conversationType', 'conversationtype') ?? ''}:${targetId}`}
+                className={`members__list-item ${isActive ? 'members__list-item--active' : ''}`}
+                onClick={() => openRecentChat(conversation)}
+              >
+                <Avatar size={30} className={`members__avatar ${avatarClass}`}>
+                  {getConversationAvatarInitial(conversation)}
+                </Avatar>
+                <div className="members__member-info">
+                  <span className="members__name">{title}</span>
+                  <span className="members__description">{description}</span>
+                </div>
+                <span className="members__conversation-time">
+                  {formatConversationTime(getConvField(conversation, 'lastMsgTime', 'lastmsgtime') as Conversation['lastMsgTime'])}
+                </span>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </>
+  );
 
   const syncFocusTarget = React.useCallback((target: ChatTarget | undefined) => {
     if (!target) {
@@ -1002,12 +1202,8 @@ export function MembersModal({
       }
       return;
     }
-    setDirectoryView('members');
+    setDirectoryView('recent-chats');
     setActiveChatTarget(target);
-    const member = membersRef.current.find((item) => item.userCode === target.id);
-    if (member && !matchesMemberSearch(member, normalizeText(memberSearchTextRef.current))) {
-      setMemberSearchText('');
-    }
   }, []);
 
   React.useEffect(() => {
@@ -1152,9 +1348,7 @@ export function MembersModal({
           allowClear
           size="small"
           placeholder={
-            GROUP_KIND_META[
-              directoryView === 'members' ? 'G' : GROUP_DIRECTORY_KIND_MAP[directoryView]
-            ].searchPlaceholder
+            GROUP_KIND_META[groupDirectoryKind].searchPlaceholder
           }
           prefix={<Search size={14} />}
           value={groupSearchText}
@@ -1180,9 +1374,7 @@ export function MembersModal({
             image={Empty.PRESENTED_IMAGE_SIMPLE}
             className="members__empty"
             description={
-              GROUP_KIND_META[
-                directoryView === 'members' ? 'G' : GROUP_DIRECTORY_KIND_MAP[directoryView]
-              ].emptyDescription
+              GROUP_KIND_META[groupDirectoryKind].emptyDescription
             }
           />
         ) : (
@@ -1261,6 +1453,15 @@ export function MembersModal({
   const leftPane = (
     <div className="members__pane-shell">
       <div className="members__directory-rail">
+        <Tooltip title="消息" placement="left">
+          <Button
+            className={`members__directory-button ${directoryView === 'recent-chats' ? 'members__directory-button--active' : ''
+              }`}
+            aria-pressed={directoryView === 'recent-chats'}
+            icon={<MessageSquareMore size={17} />}
+            onClick={activateRecentChatDirectory}
+          />
+        </Tooltip>
         <Tooltip title="组员" placement="left">
           <Button
             className={`members__directory-button ${directoryView === 'members' ? 'members__directory-button--active' : ''
@@ -1299,7 +1500,11 @@ export function MembersModal({
         </Tooltip>
       </div>
       <div className="members__pane">
-        {directoryView === 'members' ? memberDirectory : groupDirectory}
+        {directoryView === 'recent-chats'
+          ? recentChatsDirectory
+          : directoryView === 'members'
+            ? memberDirectory
+            : groupDirectory}
       </div>
     </div>
   );
@@ -1333,7 +1538,7 @@ export function MembersModal({
       <FloatingDialog
         title={modalTitle}
         open={open}
-        width={directoryView === 'members' ? 800 : 900}
+        width={directoryView === 'group-chats' || directoryView === 'work-groups' || directoryView === 'organization-groups' ? 900 : 800}
         height={600}
         onClose={onClose}
       >

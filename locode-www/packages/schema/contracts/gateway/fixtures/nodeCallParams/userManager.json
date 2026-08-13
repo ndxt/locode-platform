@@ -1,14 +1,15 @@
 {
   "userManager": "用户维护操作",
   "callParams": {
-    "optType": "操作类型：create(创建用户) | update(更新用户) | delete(删除用户)",
+    "optType": "操作类型：create(创建用户) | update(更新用户) | delete(删除用户) | changeStatus(启用/禁用用户) | resetPassword(重置密码) | changePassword(修改密码)",
     "force": "true | false 删除类型：true 物理删除 | false 逻辑删除，默认false，仅 optType=delete 时有效",
     "userInfo": {
+      "__description": "各 optType 通过此变量传入对应用户字段：create/update 需用户基本信息（update 时 userCode 必填，userPin 会被剥离）；delete/changeStatus/resetPassword/changePassword 需 userCode；changeStatus 另需 userStatus(T正常/F禁用)；resetPassword 另需 userPin(新密码明文)；changePassword 另需 oldUserPin(旧密码明文) + userPin(新密码明文)。密码由底层哈希，不回写、不记录日志。",
       "__type__": "variable",
       "value": "数据集名.变量名"
     },
     "userUnit": {
-      "__description": "创建用户时必须包含： - userInfo: 用户基本信息（userName, loginName, phoneNumber/emailId等） - userUnit: 用户机构关系（unitCode, topUnit等） 更新用户时必须包含： - userInfo.userCode: 用户代码 - userInfo中其他要更新的字段 删除用户时必须包含： - userInfo.userCode: 用户代码 - force: 是否物理删除",
+      "__description": "创建用户时必须包含： - userInfo: 用户基本信息（userName, loginName, phoneNumber/emailId等） - userUnit: 用户机构关系（unitCode, topUnit等） 更新用户时必须包含： - userInfo.userCode: 用户代码 - userInfo中其他要更新的字段（userPin 会被剥离，改密走 resetPassword/changePassword） 删除用户时必须包含： - userInfo.userCode: 用户代码 - force: 是否物理删除 启用/禁用(changeStatus)：userInfo.userCode + userInfo.userStatus(T/F) 重置密码(resetPassword)：userInfo.userCode + userInfo.userPin(新密码明文) 修改密码(changePassword)：userInfo.userCode + userInfo.oldUserPin(旧密码明文) + userInfo.userPin(新密码明文)",
       "__type__": "variable",
       "value": "数据集名.变量名"
     }

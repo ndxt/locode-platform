@@ -1,4 +1,5 @@
 import type React from 'react';
+import type { McpActivityFocusTarget } from '@shenbi/locode-mcp-activity';
 import type { ComponentContract, ContextValueSchema, PageSchema, SchemaNode } from '@shenbi/schema';
 import type { PluginContext, PluginFileSystemService } from './context';
 
@@ -122,6 +123,8 @@ export interface FileContributionContext {
   type?: string | undefined;
   path?: string | undefined;
   isWorkbench?: boolean | undefined;
+  /** Whether the open file currently has local working changes. */
+  isDirty?: boolean | undefined;
 }
 
 interface PluginEnvironmentContext {
@@ -288,6 +291,18 @@ export interface WorkbenchViewContribution extends OrderedContribution {
   render: (context: PluginContext, tab: WorkbenchViewRenderContext) => React.ReactNode;
 }
 
+export type CanvasRendererRevealTarget = McpActivityFocusTarget;
+
+export type CanvasRendererRevealResult = 'revealed' | 'not-found' | 'unsupported';
+
+/** Internal host command used to deliver a reveal request after a resource tab has opened. */
+export const CANVAS_REVEAL_TARGET_COMMAND_ID = 'canvas.revealTarget';
+
+export interface CanvasRendererRevealRequest {
+  fileId: string;
+  target: CanvasRendererRevealTarget;
+}
+
 export interface CanvasRendererHostRuntime {
   zoomIn?: (() => void) | undefined;
   zoomOut?: (() => void) | undefined;
@@ -295,6 +310,11 @@ export interface CanvasRendererHostRuntime {
   fitCanvas?: (() => void) | undefined;
   centerCanvas?: (() => void) | undefined;
   focusSelection?: (() => void) | undefined;
+  revealTarget?:
+    | ((
+        target: CanvasRendererRevealTarget,
+      ) => CanvasRendererRevealResult | Promise<CanvasRendererRevealResult>)
+    | undefined;
   getScale?: (() => number) | undefined;
   exportImage?: ((fileName: string) => Promise<void>) | undefined;
   startSidebarDragComponent?: ((componentType: string) => void) | undefined;

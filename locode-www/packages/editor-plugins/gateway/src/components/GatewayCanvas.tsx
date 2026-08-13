@@ -937,6 +937,36 @@ export function GatewayCanvas({
       selectedNodes,
     ],
   );
+  const revealGatewayNode = useCallback(
+    (nodeId: string): 'revealed' | 'not-found' => {
+      const targetNode = nodesRef.current.find((node) => node.id === nodeId);
+      if (!targetNode) {
+        return 'not-found';
+      }
+
+      const nextNodes = nodesRef.current.map((node) => ({
+        ...node,
+        selected: node.id === nodeId,
+      }));
+      onNodesChangeProp(nextNodes);
+      setConfigPanelNodeId(resolveConfigurableNode(targetNode)?.id ?? null);
+
+      requestAnimationFrame(() => {
+        const instance = reactFlowInstance.current;
+        if (!instance) return;
+        const runtimeNode = instance.getNode(nodeId);
+        const nodeWidth = runtimeNode?.measured?.width ?? targetNode.width ?? 200;
+        const nodeHeight = runtimeNode?.measured?.height ?? targetNode.height ?? 60;
+        instance.setCenter(
+          targetNode.position.x + nodeWidth / 2,
+          targetNode.position.y + nodeHeight / 2,
+          { zoom: Math.max(instance.getZoom(), 1), duration: 240 },
+        );
+      });
+      return 'revealed';
+    },
+    [onNodesChangeProp, resolveConfigurableNode],
+  );
   const runtime = useMemo<CanvasRendererHostRuntime>(
     () => ({
       zoomIn: () => {
@@ -970,13 +1000,15 @@ export function GatewayCanvas({
           maxZoom: FIT_VIEW_MAX_ZOOM,
         });
       },
+      revealTarget: (target) =>
+        target.kind === 'gateway-node' ? revealGatewayNode(target.id) : 'unsupported',
       getScale: () => zoomRef.current,
       isSpacePanActive: () => isSpacePressedRef.current,
       isCanvasPanning: () => isViewportPanningRef.current,
       hasCanvasDragSession: () => false,
       exportImage: (fileName: string) => exportElementAsPng(reactFlowWrapper.current, fileName),
     }),
-    [],
+    [revealGatewayNode],
   );
 
   React.useEffect(() => {
@@ -1370,34 +1402,9 @@ export function GatewayCanvas({
 
   const handleSelectNodeFromSidebar = useCallback(
     (nodeId: string) => {
-      const targetNode = nodesRef.current.find((node) => node.id === nodeId);
-      if (!targetNode) {
-        return;
-      }
-
-      const nextNodes = nodesRef.current.map((node) => ({
-        ...node,
-        selected: node.id === nodeId,
-      }));
-      onNodesChangeProp(nextNodes);
-      setConfigPanelNodeId(resolveConfigurableNode(targetNode)?.id ?? null);
-
-      requestAnimationFrame(() => {
-        const instance = reactFlowInstance.current;
-        if (!instance) {
-          return;
-        }
-        const runtimeNode = instance.getNode(nodeId);
-        const nodeWidth = runtimeNode?.measured?.width ?? targetNode.width ?? 200;
-        const nodeHeight = runtimeNode?.measured?.height ?? targetNode.height ?? 60;
-        instance.setCenter(
-          targetNode.position.x + nodeWidth / 2,
-          targetNode.position.y + nodeHeight / 2,
-          { zoom: Math.max(instance.getZoom(), 1), duration: 240 },
-        );
-      });
+      revealGatewayNode(nodeId);
     },
-    [onNodesChangeProp, resolveConfigurableNode],
+    [revealGatewayNode],
   );
 
   React.useEffect(() => {

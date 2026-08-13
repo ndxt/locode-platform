@@ -75,6 +75,7 @@ export interface LocodeCommitResult {
   status?: 'completed';
   replayed?: boolean;
   expiresAt?: string;
+  revision?: string;
   committed: Array<{
     fileId: string;
     fileType: LocodeArtifactType;
@@ -519,6 +520,7 @@ export interface LocodeDatabaseWriteResult {
   preview: LocodeDatabaseWritePreviewItem[];
   issues: string[];
   written?: Array<{
+    resourceId: string;
     tableId: string;
     tableName?: string;
     rowCount: number;
@@ -830,6 +832,7 @@ export interface LocodeApiSwaggerSaveInput {
 export interface LocodeApiSwaggerSaveResult {
   fileId: string;
   path?: string;
+  revision?: string;
   method: string;
   routePath: string;
   swagger: Record<string, unknown>;
@@ -954,6 +957,7 @@ export interface LocodePageTestCasesSaveInput {
 export interface LocodeApiTestCasesSaveResult {
   fileId: string;
   path?: string;
+  revision?: string;
   method: string;
   routePath: string;
   savedCount: number;
@@ -974,6 +978,7 @@ export interface LocodeApiTestCasesSaveResult {
 export interface LocodePageTestCasesSaveResult {
   fileId: string;
   path?: string;
+  revision?: string;
   savedCount: number;
   replacedCount: number;
   total: number;

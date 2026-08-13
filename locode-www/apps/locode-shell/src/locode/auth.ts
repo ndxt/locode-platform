@@ -245,7 +245,7 @@ function normalizeUser(payload: unknown): LocodeSessionUser {
   const loginName =
     firstString(raw, ['loginName', 'username', 'userCode', 'email', 'phoneNumber']) ?? displayName;
   const userCode = firstString(raw, ['userCode', 'loginName', 'username']);
-  const avatarUrl = firstString(raw, ['avatarUrl', 'headImage', 'iconUri', 'photo']);
+  const avatarUrl = firstString(raw, ['avatarImage', 'avatarUrl', 'headImage', 'iconUri', 'photo']);
   return {
     displayName,
     loginName,

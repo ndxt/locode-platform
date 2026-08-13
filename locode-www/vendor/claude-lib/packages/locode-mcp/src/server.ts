@@ -16,7 +16,7 @@ import {
   LocodeMultiApplicationRuntime,
 } from './multiApplicationRuntime.js';
 import { LOCODE_ARTIFACT_TOOLS, resolveLocodeToolWireName } from './toolDefinitions.js';
-import { executeLocodeArtifactTool } from './toolHandlers.js';
+import { executeLocodeArtifactToolWithActivity } from './toolHandlers.js';
 import {
   getLocodeSkillsCatalogText,
   getLocodeSkillsBundleVersion,
@@ -25,6 +25,7 @@ import {
   readLocodeSkillFile,
 } from './skillAssets.js';
 import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
+import { isMcpPersistentWriteToolCall } from './activity.js';
 
 const MCP_HEARTBEAT_INTERVAL_MS = 30_000;
 const MCP_STAGE_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
@@ -74,21 +75,48 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
     };
   });
 
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+    const progressToken = request.params._meta?.progressToken;
+    const reportWriteProgress = isMcpPersistentWriteToolCall(
+      request.params.name,
+      request.params.arguments,
+    );
+    const notifyProgress = async (progress: number, message: string) => {
+      if (!reportWriteProgress || progressToken === undefined) return;
+      try {
+        await extra.sendNotification({
+          method: 'notifications/progress',
+          params: { progressToken, progress, total: 1, message },
+        });
+      } catch {
+        // Progress support is optional and must never affect a tool call.
+      }
+    };
     try {
-      const result =
+      await notifyProgress(0, '正在执行并持久化乐扣变更…');
+      const execution =
         runtime instanceof LocodeMultiApplicationRuntime
-          ? await runtime.executeTool(request.params.name, request.params.arguments, skillProvider)
+          ? await runtime.executeToolWithActivity(
+              request.params.name,
+              request.params.arguments,
+              skillProvider,
+            )
           : await executeSingleApplicationTool(
               runtime,
               request.params.name,
               request.params.arguments,
               skillProvider,
             );
+      await notifyProgress(1, '乐扣变更已持久化，编辑器活动已通知。');
       return {
-        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        content: [{ type: 'text', text: JSON.stringify(execution.result, null, 2) }],
+        structuredContent: {
+          result: execution.result,
+          ...(execution.activity ? { activity: execution.activity } : {}),
+        },
       };
     } catch (error) {
+      await notifyProgress(1, `乐扣工具执行失败：${errorToMessage(error)}`);
       return {
         isError: true,
         content: [{ type: 'text', text: errorToMessage(error) }],
@@ -234,12 +262,12 @@ async function executeSingleApplicationTool(
   name: string,
   input: unknown,
   skillProvider: ReturnType<typeof createSessionSkillProvider>,
-): Promise<unknown> {
+): Promise<import('./activity.js').LocodeToolExecutionResult> {
   await service.recordMcpHeartbeat({
     source: 'stdio',
     lastToolName: resolveLocodeToolWireName(name),
   });
-  return await executeLocodeArtifactTool(service, name, input, skillProvider);
+  return await executeLocodeArtifactToolWithActivity(service, name, input, skillProvider);
 }
 
 async function recordConnectionHeartbeat(runtime: LocodeServerRuntime): Promise<void> {

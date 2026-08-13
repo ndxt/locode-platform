@@ -21,6 +21,7 @@ import {
   normalizeHiddenMenuPermissionApiDrafts,
   normalizeMenuFileDocument,
   recycleBackendMenuPhysicalResources,
+  resolveRequestedMenuFocusId,
   syncGeneratedPermissionMenus,
   type BackendAccess,
 } from './MenuManagementView';
@@ -214,6 +215,55 @@ describe('moduleInfosToPermissionMenus', () => {
       '/__menu_permission/page/page-1',
     );
     expect(buildHiddenMenuPermissionRouteUrl('menu-1', '')).toBe('/__menu_permission/menu/menu-1');
+  });
+});
+
+describe('resolveRequestedMenuFocusId', () => {
+  const menus: PermissionMenuItem[] = [
+    {
+      id: 'parent',
+      name: '父菜单',
+      parentId: null,
+      route: '',
+      component: '',
+      permission: '',
+      icon: '',
+      order: 1,
+      status: 'enabled',
+      visible: true,
+      cache: false,
+      external: false,
+      externalUrl: '',
+      openMode: 'internal',
+      remark: '',
+      children: [
+        {
+          id: 'child',
+          name: '子菜单',
+          parentId: 'parent',
+          route: '',
+          component: '',
+          permission: '',
+          icon: '',
+          order: 1,
+          status: 'enabled',
+          visible: true,
+          cache: false,
+          external: false,
+          externalUrl: '',
+          openMode: 'internal',
+          remark: '',
+        },
+      ],
+    },
+  ];
+
+  it('selects the changed menu when it still exists', () => {
+    expect(resolveRequestedMenuFocusId(menus, 'child', 'parent')).toBe('child');
+  });
+
+  it('falls back to the parent after a menu was deleted', () => {
+    expect(resolveRequestedMenuFocusId(menus, 'deleted', 'parent')).toBe('parent');
   });
 });
 

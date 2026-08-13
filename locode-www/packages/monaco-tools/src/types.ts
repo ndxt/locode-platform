@@ -23,6 +23,17 @@ export interface MonacoContentProps {
   onChange?: (value: string) => void;
 }
 
+export interface MonacoDiffContentProps {
+  original?: string | undefined;
+  modified?: string | undefined;
+  language?: string | undefined;
+  height?: number | string | undefined;
+  fontSize?: number | undefined;
+  className?: string | undefined;
+  style?: CSSProperties | undefined;
+  theme?: string | undefined;
+}
+
 export interface MonacoDialogTriggerRenderProps {
   value: string;
   disabled: boolean;

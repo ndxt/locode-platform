@@ -214,8 +214,8 @@ interface TitleBarProps {
   onOpenUserSettings?: (() => void) | undefined;
   /** Called when user imports a project package */
   onImportProject?:
-    | ((event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>)
-    | undefined;
+  | ((event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>)
+  | undefined;
   /** Called when user exports the current project package */
   onExportProject?: (() => void | Promise<void>) | undefined;
   /** Called when user opens the current application's Swagger docs */
@@ -318,17 +318,17 @@ export function TitleBar({
     isCodexMcpConnected && effectiveCodexMcpStatus.active && Boolean(codexMcpLastToolName);
   const codexMcpLabel = isCodexMcpActive
     ? t('titleBar.codexMcpActive', {
-        toolName: codexMcpLastToolName,
-      })
+      toolName: codexMcpLastToolName,
+    })
     : isCodexMcpConnected
       ? t('titleBar.codexMcpConnected')
       : t('titleBar.codexMcpSetup');
   const codexMcpButtonStyle: React.CSSProperties | undefined = isCodexMcpConnected
     ? {
-        color: '#15803d',
-        background: 'rgba(34, 197, 94, 0.12)',
-        outline: '1px solid rgba(34, 197, 94, 0.45)',
-      }
+      color: '#15803d',
+      background: 'rgba(34, 197, 94, 0.12)',
+      outline: '1px solid rgba(34, 197, 94, 0.45)',
+    }
     : undefined;
 
   useEffect(() => {
@@ -458,7 +458,7 @@ export function TitleBar({
             {isProjectDropdownOpen && (
               <div
                 className="absolute top-full left-0 mt-1 w-64 bg-bg-panel border border-border-ide rounded-lg shadow-xl py-1 z-50 !text-[14px]"
-                style={{ boxShadow: '0 8px 32px rgba(0,0,0,0.4)' }}
+                style={{ boxShadow: '0 8px 32px rgba(0,0,0,0.4)', maxHeight: '90vh', overflow: 'auto' }}
               >
                 {isTenantSwitcher ? (
                   <>
@@ -473,11 +473,10 @@ export function TitleBar({
                         return (
                           <button
                             key={tenant.topUnit}
-                            className={`w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] transition-colors text-left ${
-                              isActive
+                            className={`w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] transition-colors text-left ${isActive
                                 ? 'bg-[rgba(75,158,250,0.12)] text-primary'
                                 : 'text-text-primary hover:bg-bg-activity-bar'
-                            }`}
+                              }`}
                             onClick={() => {
                               if (!isActive && onSelectTenant) {
                                 void (async () => {
@@ -568,11 +567,10 @@ export function TitleBar({
                           return (
                             <button
                               key={p.id}
-                              className={`w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] transition-colors text-left ${
-                                isActive
+                              className={`w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] transition-colors text-left ${isActive
                                   ? 'bg-[rgba(75,158,250,0.12)] text-primary'
                                   : 'text-text-primary hover:bg-bg-activity-bar'
-                              }`}
+                                }`}
                               onClick={() => {
                                 if (!isActive && onSwitchProject) {
                                   onSwitchProject(p.id);
@@ -586,9 +584,9 @@ export function TitleBar({
                                   style={
                                     p.gitlabProjectId
                                       ? {
-                                          background: '#2b727b',
-                                          color: 'rgba(255,255,255,0.85)',
-                                        }
+                                        background: '#2b727b',
+                                        color: 'rgba(255,255,255,0.85)',
+                                      }
                                       : getProjectInitialStyle(p.name)
                                   }
                                 >
@@ -847,13 +845,12 @@ export function TitleBar({
                 label={fileContextPanelLabel}
                 onClick={onToggleFileContextPanel}
                 disabled={!canUseFileContextPanelToggle}
-                className={`p-1 rounded transition-colors ${
-                  !canUseFileContextPanelToggle
+                className={`p-1 rounded transition-colors ${!canUseFileContextPanelToggle
                     ? 'cursor-not-allowed text-text-secondary opacity-40'
                     : showFileContextPanel
                       ? 'bg-bg-activity-bar text-primary'
                       : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'
-                }`}
+                  }`}
                 aria-pressed={canToggleFileContextPanel ? showFileContextPanel : undefined}
               >
                 <FileContextPanelIcon size={14} />
@@ -944,11 +941,10 @@ export function TitleBar({
                 label={t('titleBar.changeLanguage')}
                 aria-label={t('statusBar.language')}
                 onClick={() => setIsLanguageDropdownOpen(!isLanguageDropdownOpen)}
-                className={`flex items-center gap-1.5 p-1.5 rounded transition-colors ${
-                  isLanguageDropdownOpen
+                className={`flex items-center gap-1.5 p-1.5 rounded transition-colors ${isLanguageDropdownOpen
                     ? 'bg-bg-panel text-primary'
                     : 'text-text-secondary hover:text-text-primary hover:bg-bg-panel'
-                }`}
+                  }`}
               >
                 <Languages size={16} />
               </TooltipButton>

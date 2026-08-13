@@ -2,6 +2,7 @@ import type { EditorStateSnapshot, VirtualFileSystemAdapter } from '@shenbi/edit
 import type { EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import type { AdminHostAdapter, AdminHostRuntimeContext } from '@shenbi/editor-plugin-admin';
 import type { PageSchema } from '@shenbi/schema';
+import type { McpActivityController } from '@shenbi/editor-plugin-mcp-activity';
 import type {
   CanvasEditingState,
   FilesHostAdapter,
@@ -128,6 +129,7 @@ export interface PreviewPluginFactoryContext {
     tenantRole?: string;
     isSystemAdmin?: boolean;
   };
+  mcpActivityController?: McpActivityController | undefined;
   services: PreviewServiceContainer;
   workspaceEvents?: PreviewWorkspaceEvents | undefined;
   commands: {

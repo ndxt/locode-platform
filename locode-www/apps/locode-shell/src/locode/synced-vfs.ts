@@ -233,6 +233,8 @@ interface HydrateResult {
 export interface LocodeRemoteFileTreeRefreshResult {
   changed: boolean;
   changedFileIds: string[];
+  /** Authoritative workspace revision observed after the pull. */
+  workspaceRevision?: string | undefined;
 }
 
 interface LoadedSharedFileContent {
@@ -3538,7 +3540,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   async refreshRemoteFileTree(projectId: string): Promise<LocodeRemoteFileTreeRefreshResult> {
     if (await this.shouldUseWorkspaceSyncV2(projectId)) {
       const before = await this.getSnapshot(projectId);
-      await this.requestRemotePull(projectId);
+      const summary = await this.requestRemotePull(projectId);
       const after = await this.getSnapshot(projectId);
       const beforeById = new Map(before.nodes.map((node) => [node.id, node]));
       const afterIds = new Set(after.nodes.map((node) => node.id));
@@ -3560,7 +3562,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           changedFileIds.push(node.id);
         }
       }
-      return { changed: before.version !== after.version, changedFileIds };
+      return {
+        changed: before.version !== after.version,
+        changedFileIds,
+        workspaceRevision: summary.revision,
+      };
     }
     const inflightHydrate = this.hydratePromisesByProject.get(projectId);
     if (inflightHydrate) {
@@ -3579,7 +3585,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       changedFileIds,
       skippedFileIds: result?.skippedFileIds ?? [],
     });
-    return { changed, changedFileIds };
+    return {
+      changed,
+      changedFileIds,
+      ...(result?.manifest.updatedAt ? { workspaceRevision: result.manifest.updatedAt } : {}),
+    };
   }
 
   async syncSharedFileTree(
@@ -4458,6 +4468,66 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       if (!this.options.workspaceSyncV2 || !this.syncPersistence) throw localError;
       return await this.loadRemoteWorkspaceFile(projectId, fileId, { localError });
     }
+  }
+
+  async readRemoteFile(projectId: string, fileId: string): Promise<FileContent> {
+    const node = await this.baseVfs.getNode(projectId, fileId);
+    if (node?.type !== 'file' || !isSharedFileType(node.fileType)) {
+      throw new Error(`文件不支持远端快照读取: ${fileId}`);
+    }
+    const [link, state] = await Promise.all([
+      this.loadDraftLink(projectId, fileId).catch(() => undefined),
+      this.syncPersistence?.getFileSyncState(projectId, fileId).catch(() => undefined),
+    ]);
+    const sharedNode: SharedFileTreeFileNode = {
+      id: node.id,
+      type: 'file',
+      fileType: node.fileType,
+      name: node.name,
+      parentId: node.parentId,
+      ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
+      remoteId: state?.remoteId ?? link?.remoteId ?? node.id,
+      remoteModuleId:
+        node.fileType === 'flow'
+          ? getLocodeFlowModuleId(this.options.applicationId)
+          : getLocodeFileModuleId(this.options.applicationId),
+      createdAt: node.createdAt,
+      updatedAt: node.updatedAt,
+    };
+    const loaded = await this.loadSharedFileContent(sharedNode);
+    if (!loaded) throw new Error(`远端文件内容不存在: ${node.path}`);
+    return loaded.content;
+  }
+
+  async acceptRemoteFile(projectId: string, fileId: string): Promise<FileContent> {
+    await this.ensureWorkspaceSyncReady(projectId);
+    if (this.workspaceSyncModeByProject.get(projectId) === 'v2' && this.syncPersistence) {
+      return await this.loadRemoteWorkspaceFile(projectId, fileId, { force: true });
+    }
+    const content = await this.readRemoteFile(projectId, fileId);
+    const node = await this.baseVfs.getNode(projectId, fileId);
+    if (node?.type !== 'file' || !isSharedFileType(node.fileType)) {
+      throw new Error(`文件不支持接受远端版本: ${fileId}`);
+    }
+    await this.baseVfs.writeFile(projectId, fileId, content);
+    const link = await this.loadDraftLink(projectId, fileId).catch(() => undefined);
+    await this.saveDraftLink({
+      ...(link ?? {
+        projectId,
+        fileId,
+        fileType: node.fileType,
+        remoteId: node.id,
+      }),
+      projectId,
+      fileId,
+      fileType: node.fileType,
+      syncStatus: 'synced',
+      visibility: 'workspace',
+      lastSyncedDigest: getDraftDigest(node, content),
+      updatedAt: new Date().toISOString(),
+    });
+    this.notifyWorkspace(projectId, { changedFileIds: [fileId] });
+    return content;
   }
 
   async writeFile(projectId: string, fileId: string, content: FileContent): Promise<void> {

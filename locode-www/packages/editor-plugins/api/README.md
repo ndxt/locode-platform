@@ -116,6 +116,10 @@ Inspector contribution 的 `selection` 上下文同时提供只读选中信息�
 - 宿主会先筛出 `fileTypes` 命中的 renderer，再对声明了 `matches` 的 renderer 执行二次判断，最后按 `order` 选择第一个命中的 renderer。
 - 未声明 `matches` 的旧插件保持兼容，仍然只按 `fileTypes` 参与匹配。
 
+Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资源内的精确定位。
+定位目标直接复用 `@shenbi/locode-mcp-activity` 的闭集契约；宿主先打开 tab，
+再通过内部 `canvas.revealTarget` 命令等待 renderer 就绪后交付。该命令不属于命令面板贡献。
+
 ## 变更规则
 
 1. 插件协议变更优先做增量扩展。
