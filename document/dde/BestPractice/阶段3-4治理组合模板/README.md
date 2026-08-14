@@ -4,11 +4,11 @@
 >
 > 对应执行方案：[阶段3-4联合实施方案与计划](../../DataMiddlePlatform/阶段3-4联合实施方案与计划.md)。
 
-> 当前状态（2026-08-13）：加入 10K 分片测试草稿前，原四专项 **13/13**、M3.1 边界专项
-> **3/3**（合计 **16/16**）、platform-core **579/579**、timed-task-agent **12/12**、agent 状态机
-> **6/6**、manifest 零漂移。当前工作树的边界专项为 **4 项运行、1 项 setup 初始化错误**，尚未进入
-> 10K 业务断言，因此旧计数只能作为基线。生产权限、API/nodeGraph/可靠字段级血缘、真实 notice 和
-> 部署仍是条件项；第二 catalog、最小权限和 1K/2K 对象边界已有加入草稿前的通过证据。
+> 当前状态（2026-08-13，含 P0/P1-4/P1-5/P1-6 闭合）：Stage34 专项 **23 集成 + 6 单元**（M3.0 入口
+> 6/6、M3.1 边界 4/4（含 10K 分片闭合）、M3.2 血缘 3/3 集成 + 6/6 单元、M3.3 查询 5/5、M4.1 质量
+> 5/5）、platform-core 全量 **595/595**、timed-task-agent **12/12**、agent 状态机 **6/6**、manifest
+> 零漂移。10K 分片（5×2K 白名单精确覆盖）已于 2026-08-13 闭合，`maxObjects=2000` 硬上限不变。
+> 生产权限、API/nodeGraph/可靠字段级血缘、真实 notice 和部署仍是条件项。
 
 ## 1. 使用前先看判定边界
 
@@ -16,7 +16,7 @@
 
 | 能力 | 本目录提供的模板 | 当前可承诺的范围 | 不应从模板推断的能力 |
 | --- | --- | --- | --- |
-| `metadataSync` | 表目录、列目录、索引、关系、问题、快照、退休差集分层同步 | 当前 fixture 范围的有界 `schemaInspect` 扫描、完整性发布门、幂等 upsert；第二 catalog、最小权限和 1K/2K 对象边界已有基线；只有完整扫描可退休缺失对象 | 无界全实例同步、当前尚未闭合的 5×2K/10K 分片、生产权限撤销、业务语义自动生成 |
+| `metadataSync` | 表目录、列目录、索引、关系、问题、快照、退休差集分层同步 | 当前 fixture 范围的有界 `schemaInspect` 扫描、完整性发布门、幂等 upsert；第二 catalog、最小权限、1K/2K 对象边界和 10K 分片（5×2K）均已有通过基线；只有完整扫描可退休缺失对象 | 无界全实例同步、生产权限撤销、业务语义自动生成 |
 | `lineageCollect` | SQL 定义表级采集和 source×target 规范化 flow | 7 条矩阵、5 条稳定表级边、warning/重跑 | `apiId/nodeGraph` 自动遍历、字段级 100% 精确映射 |
 | `lineageQuery` | 上游/下游递归查询 | MySQL 8+、有界深度/路径/行数 | 跨方言通用 SQL、无限图遍历 |
 | `impactAnalyze` | 反向影响链查询 | 与 `lineageQuery` 同一表模型和 CTE 约束 | 独立平台图数据库或图形页面 |
@@ -68,9 +68,9 @@ mvn -o -f locode-platform-core/pom.xml \
   -Dtest=Stage34CompositionIntegrationTest,Stage34LineageCompositionIntegrationTest,Stage34LineageQueryIntegrationTest,Stage34QualityCompositionIntegrationTest test -q
 ```
 
-该命令需要真实 MySQL 配置；加入 10K 草稿前，原四类为 **13/13**（M3.1 6、M3.2 1、M3.3 3、
-M4.1 3），边界专项 **3/3**，合计 **16/16**。当前边界类 4 项中有 1 项 setup 错误，修复并重跑前
-不得把旧计数当作最新结果。
+该命令需要真实 MySQL 配置；Stage34 专项当前为 **23 集成 + 6 单元**（M3.1 6/6、M3.2 3/3 集成 +
+6/6 单元、M3.3 5/5、M4.1 5/5），边界专项另 **4/4**（含已闭合的 10K 分片用例）；最新全量计数见
+《阶段3-4联合实施方案与计划》0.2 节（platform-core 595/595）。
 
 ### 3.1 当前适配器的运行时约定
 
@@ -93,8 +93,8 @@ SHA-256 快照、同一运行 ID 重跑和完整扫描退休均通过。`schemaI
 `detailIssues`；默认 `false` 保持旧输出。`maxFlatDetails` 超限时标记 `flatTruncated`，不能
 发布当前目录。MySQL 中 database 是 catalog，未使用 schema 过滤时传 JSON `null`，不要把字面量
 `"null"` 当作 schema。当前路线是 C0 组合 + 既有 `schemaInspect`/表达式/`sqlWrite` 的通用增强，
-不研发或注册 `metadataSync` 领域算子。生产权限撤销、10K 项目分片资源仍需后续验收，
-详见 [M3.1 证据](./evidence/m3.1-metadata.md) 与 [退休差集证据](./evidence/m3.1-retire.md)。
+不研发或注册 `metadataSync` 领域算子。生产权限撤销与第二真实项目仍需后续验收（10K 分片已于
+2026-08-13 闭合），详见 [M3.1 证据](./evidence/m3.1-metadata.md) 与 [退休差集证据](./evidence/m3.1-retire.md)。
 
 对象键必须由 `databaseId/catalog/schema/objectType/name` 的稳定组合生成；由于复合索引长度限制，正式项目推荐保存该规范化路径的 SHA-256（64 字符）作为 `object_key`，另存展示路径。模板示例使用包含 `databaseId` 的可读路径，适用于长度已校验的样例；正式项目仍应改为 hash，跨 catalog 同名表不能只用物理表名作为主键；业务注释、责任人和敏感等级放独立项目表，技术同步不得覆盖。
 
