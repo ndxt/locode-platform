@@ -1,149 +1,238 @@
-# 01 · 现状盘点：locode 数据范围权限运行时链路与局限
+# 01 · 现状核实：运行链路、已生效能力与安全缺口
 
-> 本文基于对当前代码库的实地核查（关键结论附 `文件:行号`），描述基于 `F_OPT_DATA_SCOPE` 的动态数据范围权限（手段 3）是如何运行的，并归纳其核心局限。
-> 设计手段 1（设计期 API 绑定）、手段 2（业务分支）不在本文范围。
+> 状态：v0.4 核实稿
+> 核实日期：2026-08-16
+> 口径：以 Locode 当前代码和 `/Users/codefan/projects/centit/centit-persistence/centit-database` 当前代码为准。本文区分“算子已调用数据范围工具”和“访问控制已经安全闭环”，二者不能等同。
 
-## 1. 运行时链路全景
+## 1. 在平台架构中的位置
+
+Locode 是元数据驱动的低代码平台，DDE API 的执行链是：
 
 ```text
-HTTP 请求 DDE API（RunOptApi）
-  │
-  ① 取当前用户在该 API 上的数据范围表达式
-  │   DataScopePowerManagerImpl.listUserDataFiltersByApiId(topUnit, userCode, apiId)
-  │     ├─ SecurityMetadata.getUserRolesByTopUnit()           取用户角色列表
-  │     ├─ RolePowerDao.listRolePowerScopeByApiId()           查 F_ROLE_POWER.OPT_SCOPE_CODES
-  │     └─ OptDataScopeDao.listDataScopeFilters(scopeCodes)   查 F_OPT_DATA_SCOPE.FILTER_CONDITION
-  │   返回 List<String> filterCondition；null/空 == 无限制（全量）
-  │
-  ② 构造用户上下文过滤器
-  │   DataScopePowerManagerImpl.createUserDataPowerFilter(userInfo, topUnit, applicationId)
-  │     装载 sourceData：currentUser / topUnitCode / userUnits / userRanks / userStations / 用户应用设置
-  │
-  ③ 在数据算子中编译并注入
-      DataPowerFilter.translateQueryFilter(tableAlias, filters)
-        └─ ParamsDrivenSQL 把表达式编译为参数化 SQL where 片段（:name 命名参数）
-      注入到：元数据查询的 extFilter，或参数驱动 SQL 的 {table alias} 锚点
+HTTP / 调试 / 定时任务 / 内部调用
+  → RunOptApiImpl
+  → BizOptFlowImpl
+  → MetadataQuery / MetadataUpdate / QuerySql / RunSql / WriteSql 等算子
+  → 业务数据源
 ```
 
-### 关键类索引
+数据范围权限位于“操作权限已经允许调用 API”之后、具体数据算子访问数据源之前。当前实现的边界是：
 
-| 角色 | 类 | 位置 |
+- 操作授权由 `F_ROLE_POWER`、认证切面和业务断言处理；
+- 行级范围由 `F_OPT_DATA_SCOPE.FILTER_CONDITION` 和 `DataPowerFilter` 处理；
+- 元数据自身还有表、字段的全局访问类型和脱敏规则；
+- 当前没有统一的、按角色生效的字段权限决策层。
+
+SQL 表达式的底层解析和注入并不完全位于 Locode 仓库中。Locode 通过
+`com.centit.support:centit-database:JDK21-SNAPSHOT` 使用
+`centit-database/src/main/java/com/centit/support/database/utils/ParamsDrivenSQL.java`；
+该依赖由 `locode-platform-adaptor` 直接引入，并通过 datasource/persistence 组件进入 core。
+因此原生 SQL 的安全闭环必须作为跨仓契约设计，不能只修改 `DataPowerFilter` 的上层调用。
+
+因此本专题不是替换现有 RBAC，而是在其后补齐“某次已获准的操作可以读取或修改哪些行、哪些字段”。
+
+## 2. 当前数据模型
+
+### 2.1 范围定义
+
+`OptDataScope` 映射 `F_OPT_DATA_SCOPE`，现有核心字段为：
+
+| 字段 | 现状 | 限制 |
 | --- | --- | --- |
-| 运行时匹配接口 | `DataScopePowerManager` | `dde/service/DataScopePowerManager.java` |
-| 运行时匹配实现 | `DataScopePowerManagerImpl` | `dde/service/impl/DataScopePowerManagerImpl.java` |
-| 过滤器（核心） | `DataPowerFilter` | `dde/model/DataPowerFilter.java` |
-| 表达式词法/拼接 | `ParamsDrivenSQL`（外部依赖） | `centit-database` |
-| CRUD 接口/实现 | `OptDataScopeManager(Impl)` | `dde/service/(impl/)` |
-| DAO | `OptDataScopeDao`、`RolePowerDao` | `dde/dao/` |
-| REST 入口 | `OptScopeController` | `dde/controller/OptScopeController.java` |
-| PO | `OptDataScope`、`RolePower` | `dde/po/` |
+| `OPT_SCOPE_CODE` | 范围代码，主键 | 与角色绑定时按字符串引用 |
+| `SCOPE_NAME` | 名称 | — |
+| `MODULE_ID` | 必填，范围归属模块 | 不是明确的目标表或资源 |
+| `FILTER_CONDITION` | `varchar(1024) NOT NULL` | 只能保存表达式，无法表达显式 FULL、动作或策略性质 |
+| `SCOPE_MEMO` | 说明 | — |
 
-## 2. filterCondition 表达式语法
+管理入口是 `OptScopeController` 的 `/dde/optScope`，当前只提供按模块 CRUD，没有目标表、动作、变量和类型的配置期校验。
 
-`filterCondition` 是一段 **SQL where 片段**，扩展了两类占位符。权威文档见 `document/dde/docs-from-dde/doc.json` 的"数据范围权限""参数驱动SQL语句"节。
+### 2.2 角色与 API 绑定
 
-### 占位符
+`RolePower` 映射 `F_ROLE_POWER`，主键是 `(ROLE_CODE, OPT_API_ID)`。`OPT_SCOPE_CODES` 用逗号保存多个范围代码，PO 注释约定“空或 `all` 表示全部”。
 
-| 语法 | 含义 | 示例 |
-| --- | --- | --- |
-| `[tableLabel.column]` | 表字段引用；元数据组件中 tableLabel 必须为**表名** | `[product_info.userCode]` |
-| `{variableExpr}` | session/上下文变量；支持属性路径；含 `(` 时为机构/人员表达式 | `{currentUser.userCode}`、`{allSubUnits.unitCode}` |
-
-### 可用上下文变量（来自 `doc.json` + 代码注入）
-
-| 变量 | 含义 | 来源 |
-| --- | --- | --- |
-| `currentUser` | 用户信息对象 | `DataScopePowerManagerImpl:65` |
-| `topUnitCode` | 租户代码 | `:66` |
-| `currentUnit` / `currentUnitCode` | 当前机构 | session |
-| `userUnits` | 用户机构集合 | `:70-71`（**注：实现取 getUserCode，见局限 5**） |
-| `userRanks` / `userStations` | 职务/岗位集合 | `:72-75` |
-| `userRoles` | 用户角色 | session |
-| `subUnits` / `allSubUnits` | 当前机构的下级 / 全部下级 | 机构表达式引擎 |
-| `rankUnits` / `stationUnits` | 按职务/岗位分类的机构 | 机构表达式引擎 |
-
-### 机构/人员表达式引擎（`{}` 内含 `(` 时触发）
-
-- 首字母 `*` → 人员表达式，`SysUserFilterEngine.calcSystemOperators`（`DataPowerFilter.java:152`），支持 GW(岗位)/XZ(职务)/RO(角色) 类别；
-- 否则 → 机构表达式，`SysUnitFilterEngine.calcSystemUnitsByExp`（`:156`），支持按层级/职务/岗位筛选机构集合。
-
-> 这套机构表达式引擎是 locode 相对竞品的**核心优势**——它已经内置了部门下钻、按职务/岗位过滤机构的能力，只是没有作为"预设"暴露给业务人员。
-
-### 表达式示例
+运行时实际查询却是：
 
 ```sql
--- 仅看本人创建
-[product_info.userCode] = {currentUser.userCode}
-
--- 本机构或某固定机构
-([T.unit_code] = {currentUnit.unitCode} or [T.unit_code] = 'x01')
-
--- 写权限行级校验（MetadataUpdate 逐行 checkObject）
-[T.user_code] = {currentUser.userCode}
+select OPT_SCOPE_CODES
+from F_ROLE_POWER
+where OPT_API_ID = :apiId
+  and ROLE_CODE in (:roleCodes)
+  and OPT_SCOPE_CODES is not null
 ```
 
-### 多范围合并语义（重要）
+`RolePowerDao.listRolePowerScopeByApiId(...)` 随后跳过空字符串，只返回拆分后的非空范围代码。结果是“没有绑定”“显式全量”和“绑定记录为空”在运行时被压缩成相同的空集合，无法可靠合并多个角色。
 
-`DataPowerFilter.translateQuery(query, filters)` 默认 `isUnion=true`（`DataPowerFilter.java:221`），即一个锚点内多个表达式 **OR 并集**，多个锚点之间 AND 交集。
-这与 `doc.json` 官方描述一致（"同一个锚点中的多个表达式会用 or 连接取并集"）。
+## 3. 当前运行链路
 
-> ⚠️ 但 `DataPowerFilter.java:214` 的方法注释写的是"权限查询，不同的条件取交集"——**注释与实现矛盾**，会误导维护者。见局限。
+### 3.1 解析范围
 
-## 3. 角色与数据范围的绑定
+`DataScopePowerManagerImpl.listUserDataFiltersByApiId(...)`：
 
-- 关联表 `F_ROLE_POWER`（`RolePower.java`），复合主键 `(ROLE_CODE, OPT_API_ID)`；
-- 字段 `OPT_SCOPE_CODES`（`RolePower.java:32-34`）：**逗号拼接的字符串**，"空 | all 表示全部"；
-- 绑定粒度是 **角色 × API**：同一角色在不同 API 上可有不同数据范围；
-- 运行时查找 `RolePowerDao.listRolePowerScopeByApiId`（`RolePowerDao.java:19-38`）按 `(roleCodes, apiId)` 查出 scopeCodes 集合；
-- 角色分配入口 `RolePowerManagerImpl.saveRolePower`（`system/service/impl/RolePowerManagerImpl.java:91`）。
+1. 按 `topUnit + userCode` 取得用户角色；
+2. 按 `roleCodes + apiId` 读取 `OPT_SCOPE_CODES`；
+3. 按范围代码读取 `FILTER_CONDITION`；
+4. 无范围代码时返回 `null`。
 
-## 4. OptDataScope 的组织维度
+`DataScopePowerUtil.resolveDataScopeFilter(...)` 进一步规定：当前用户为空、过滤表达式为空时均返回 `null`。调用方把 `null` 解释为“不限制”。
 
-- PO 字段 `moduleId`（`OptDataScope.java:31`），DB 列 `MODULE_ID varchar(16) NOT NULL`——每个数据范围**必须归属一个模块**；
-- 按 moduleId 查询 `OptDataScopeManager.listOptDataScopesByModule`，REST `GET /dde/optScope/module/{moduleId}`；
-- 写操作过 `checkOptModulePowerAndGetTopUnit` 鉴权（管理员/开发者）；
-- 跨模块不直接共享记录；表达式层面可被任意角色×API 引用（只要 tableLabel 对得上）。
+这意味着当前决策结果只有两种隐式状态：
 
-## 5. 数据范围真正生效的算子（实测核查）
+```text
+有表达式 → FILTERED
+其余情况 → 不过滤
+```
 
-| 算子 | 数据范围 | 注入方式 | 位置 |
+它尚不能区分 `FULL`、`DENY`、策略不适用、策略编译失败和功能关闭。
+
+### 3.2 构造变量上下文
+
+`DataScopePowerManagerImpl.createUserDataPowerFilter(...)` 当前注入：
+
+| 变量 | 实际类型/值 |
+| --- | --- |
+| `currentUser` | `UserInfo` |
+| `topUnitCode` | `String` |
+| `userUnits` | `Set<String>`，内容为用户所有任职机构代码 |
+| `userRanks` | `Set<String>` |
+| `userStations` | `Set<String>` |
+| 用户应用设置 | 直接合并到 `sourceData` |
+
+因此下面这种旧方案示例不符合真实类型：
+
+```text
+{userUnits.unitCode}
+```
+
+`userUnits` 已经是字符串集合，不是 `UserUnit` 对象集合。代码也没有直接注入名为 `allSubUnits` 的集合；带括号的表达式会转交 `SysUnitFilterEngine` / `SysUserFilterEngine` 计算，但其语法和普通变量不能混写成未经验证的示例。
+
+### 3.3 编译与对象校验
+
+`DataPowerFilter` 有两条路径：
+
+- SQL 路径：`ParamsDrivenSQL` 把 `[表.列]`、`{变量}` 翻译成 SQL 和命名参数；同一锚点的多个过滤表达式默认用 `OR`；
+- 对象路径：`checkObject(...)` 将对象字段和上下文变量代入表达式，在内存中计算真假。
+
+SQL 路径目前只有 `QueryAndNamedParams`（SQL + 参数）结果，没有过滤条件级和锚点级诊断：
+
+- `ParamsDrivenSQL.translateQueryFilter(String, ...)` 在列无法映射、变量不存在或格式不合法等情况下直接返回 `null`，调用方无法区分“不适用”和“无效”；
+- `translateQueryFilter(Collection, ...)` 会跳过返回 `null` 的单条表达式，只要还有一条成功就继续执行；
+- `{required ...}` 只在整个锚点一条表达式都没有成功时追加 `and 0=1`，不能发现“许可表达式成功、强制表达式失败”这类部分编译；
+- 参数通过 `QueryAndNamedParams.addAllParams()` 的 `putAll` 合并，同名参数可能覆盖；表引用使用 `Map<table, alias>`，同一物理表自连接会丢失前一个别名。
+
+所以现有 `required` 是有价值的挂载点，但它本身还不是可审计、失败关闭的严格注入协议。
+
+对象路径使用三值结果：匹配 `1`、不匹配 `-1`、不适用 `0`。当前 `checkObject(...)` 的最终逻辑是：只要一个条件匹配就允许；若没有明确不匹配项，即使所有条件都不适用也允许。`DataPowerFilter.java:338-348` 的行为等价于：
+
+```text
+TRUE   → 允许
+FALSE  → 继续检查
+全部 N/A → 允许
+```
+
+目标表不匹配、字段无法取得等情况可能走到 `N/A`，这是明确的失败开放路径。
+
+## 4. 各执行面的真实覆盖
+
+| 执行面 | 当前接入 | 实际语义 | 主要缺口 |
 | --- | --- | --- | --- |
-| `MetadataQueryOperation` **list** | ✅ | 自动拼到 WHERE（extFilter，参数化），经 `DataScopePowerUtil.translateTableFilterWithDataScope` | `MetadataQueryOperation.java:130-149` |
-| `MetadataQueryOperation` **get** | ✅(本次) | 取后 `checkObjectInDataScope` 校验，不在范围置 null（不泄漏存在性） | `:189-208` |
-| `MetadataUpdateOperation` | ✅ 行级校验 | 逐行内存 `checkObject`（经 `resolveDataScopeFilter`），不匹配抛 `dde.707` | `MetadataUpdateOperation.java:105-124` |
-| `QuerySqlOperation` | ⚠️ 条件支持 | 经 `translateSqlWithDataScope` 注入 `{table alias}` 锚点，**必须** SQL 含锚点 | `QuerySqlOperation.java:412-446` |
-| `RunSqlOperation` | ✅(本次) | 经 `translateSqlWithDataScope`（non-batch）/ `translateSqlWithResolvedScope`（batch 快照复用）注入锚点 | — |
-| `WriteSqlOperation` | ✅(本次) | 写前 `resolveDataScopeFilter` + 逐行 `checkObject`，不匹配抛 `dde.707` | — |
+| `MetadataQuery.list` | 已接入 | 将范围编译为目标表 `extFilter` 后下推查询 | 无适用条件/编译异常的统一决策缺失 |
+| `MetadataQuery.get` | 已接入 | 数据及关系加载完成后，只校验根对象；失败返回 `null` | 子表先被加载且未逐表过滤；只保护根对象 |
+| `MetadataUpdate` | 已接入 | 在写操作前对请求对象逐行 `checkObject` | 未读取数据库旧行；所有写动作共用同一语义；级联子对象未逐表校验 |
+| `QuerySql` | 已接入 | 仅在手写 `{table:alias}` 锚点处注入 | 漏写锚点时静默不注入 |
+| `RunSql` | 已接入 | 对任意执行 SQL 走同一锚点翻译 | INSERT/UPDATE/DELETE 的旧行、新行语义无法由通用锚点完整表达 |
+| `WriteSql` | 已接入 | 对输入对象做内存校验，再按 `fieldMap` 写入 | 校验发生在字段映射前；UPDATE/MERGE 不读取旧行 |
+| ES / Redis / HTTP 等 | 未接入 | 无统一行权限适配 | 不在首期关系型闭环范围内 |
 
-> 上表中 **✅(本次)** 三项为 P0 第一步新增接入，统一经 `DataScopePowerUtil`（`locode-platform-core/.../dde/utils/`）注入。
+“五类算子已接入”是当前实现成果；但写入可靠性、级联边界和错误语义仍需先修复。
 
-> ✅ P0 第一步已闭合此缺口：`RunSqlOperation`、`WriteSqlOperation`、`MetadataQueryOperation.get` 三处全部接入数据范围，统一经 `DataScopePowerUtil` 注入（`locode-platform-core/.../dde/utils/`），JDK17 编译通过。任务描述假设的"5 算子全覆盖"现已成立。
+## 5. 已核实的高风险问题
 
-## 6. 核心局限清单（12 条）
+### R01 · 更新和删除没有可信的旧行校验（高）
 
-| # | 局限 | 证据 | 影响 |
-| --- | --- | --- | --- |
-| 1 | **算子覆盖不全** | ~~RunSql/WriteSql 未接入；MetadataQuery.get 无过滤~~ ✅ 三处已接入（P0 第一步）；仅余"声明式自动覆盖"（P2） | 越权风险已大幅降低 |
-| 2 | **原生 SQL 过滤依赖人工锚点** | QuerySqlOperation 必须手写 `{table alias}` | 漏写 = 静默不过滤（安全漏洞） |
-| 3 | **写权限是内存逐行校验** | MetadataUpdate/WriteSql `checkObject` 每行求值 | 大数据量写入性能差（RunSql/WriteSql 写入现已纳入校验） |
-| 4 | **无列级（字段级）权限** | filterCondition 只控行；字段级仅独立 desensitize | 无法表达"可见但薪资字段隐藏" |
-| ~~5~~ | ~~`userUnits` 变量语义存疑（疑似 bug）~~ ✅ 已修复 | ~~`DataScopePowerManagerImpl:71`~~ 已由 `getUserCode` 改为 `getUnitCode`（与 `OptDataScope` @Schema、doc.json、`FlowOptUtils:407` 同名变量一致） | — |
-| ~~6~~ | ~~多范围合并注释与实现矛盾~~ ✅ 已修复 | ~~`DataPowerFilter:214`~~ 注释已改为"取并集"，与 `isUnion=true` 实现一致 | — |
-| 7 | **元数据查询不支持跨表 join 过滤** | `DataPowerFilter:131-136` 注释"只能用于仅有一个表的过滤中" | 主从表联动过滤缺失 |
-| 8 | **非关系型数据源无支持** | ES/Redis/HTTP 等算子无钩子 | 数据范围只覆盖 RDBMS |
-| 9 | **filterCondition 长度/非空约束** | `FILTER_CONDITION varchar(1024) NOT NULL`（现状如此，合理） | 复杂表达式超 1024 需拆分；预设 ALL（无表达式）场景需配合 P1 放宽为 NULL——当前 NOT NULL 要求每条数据范围必有过滤条件 |
-| 10 | **表达式无配置期校验** | `DataPowerFilter:131-136` 注释"无法获取表元数据" | 字段名拼错运行时才报错 |
-| 11 | **绑定粒度管理成本高** | `F_ROLE_POWER` 主键 (ROLE_CODE, OPT_API_ID)，OPT_SCOPE_CODES 逗号字符串 | 配置面过细、不利查询约束 |
-| 12 | **默认开放（未配置 = 全权限）** | `DataScopePowerManagerImpl:45` null/空集 → return null（=无限制） | 与安全最佳实践相反，默认越权 |
+`MetadataUpdateOperation.java:105-119` 在取得表元数据及执行保存前，直接对客户端提交的 `objectMap` 校验。以“部门字段等于当前用户部门”为例，攻击者可以提交范围内部门值，同时携带范围外记录主键；当前校验本身无法证明主键对应的数据库旧记录也在权限范围。
 
-## 7. 现有能力中"被低估"的优势
+`WriteSqlOperation.java:224-236` 同样校验输入对象，而且发生在 `fieldMap` 转换前。如果外部字段名与数据库列名不同，权限表达式所需字段可能缺失并落入“不适用”。
 
-在分析差距之余，必须承认 locode 现有几项**优于多数竞品**的内核能力，方案应充分复用而非重造：
+正确语义至少需要区分：
 
-1. **参数驱动 SQL 表达式引擎**：条件片段 `[(cond)(params)|sql]` + 锚点 `{table alias}`，表达力强于多数低代码平台的"条件组"。
-2. **机构/人员表达式引擎**：`SysUnitFilterEngine` / `SysUserFilterEngine` 已支持部门下钻（subUnits/allSubUnits）、按职务/岗位过滤——这正是国内低代码"本部门及以下"预设的底层所需，locode 已具备，只是未包装成预设。
-3. **参数化注入**：变量走 `:name` 命名参数绑定（`DataPowerFilterTranslate.translateParam`），而非裸字符串拼接，**天然防 SQL 注入**。
-4. **完整的元数据体系**：`MetaTable` / `MetaColumn` / `MetaRelation` 为列级权限、声明式注入、配置期校验提供了结构化基础。
-5. **行级写校验**：`MetadataUpdateOperation` 已有"写了不在范围内数据即报错"的白名单语义（虽有性能代价），方向正确。
+- UPDATE/DELETE 的旧记录能否被定位：`USING`；
+- INSERT/UPDATE 后的新记录是否允许存在：`WITH CHECK`。
 
-> 这些优势决定了方案的正确姿态是**增量增强**，而非重构替换。下一章对标竞品后将在 [03-recommended-design.md](03-recommended-design.md) 给出具体设计。
+### R02 · FULL 与多角色授权合并错误（高）
+
+PO 约定空/`all` 为全量，但 DAO 只汇集非空字符串。用户同时具有“全量角色”和“受限角色”时，解析器看不到显式全量授权，只会得到受限范围；而完全没有范围代码时又会按全量处理。同一个空值承担两个相反含义，无法建立稳定真值表。
+
+### R03 · 不适用、无效和部分编译可能失败开放（高）
+
+`DataPowerFilter.checkObject(...)` 在所有表达式均返回 `N/A` 时允许。SQL 翻译侧，无法映射目标表或变量的条件既缺少统一的“不可编译即拒绝”决策对象，又会在多表达式集合中被静默跳过。若普通许可条件编译成功而强制租户/机构条件失败，现有 required 锚点仍会执行剩余条件。该行为在写操作、`get` 的取后校验和原生 SQL 中尤其危险。
+
+### R04 · 级联只保护根表（高）
+
+`MetaObjectServiceImpl` 通过 `listObjectsByProperties(...)` 递归加载子表，没有数据范围参数；`MetadataQuery.get` 完成加载后只校验根对象。级联更新、删除同样只在进入 `MetaObjectServiceImpl` 前解析一次根表范围。
+
+因此不能默认“父记录可见”就意味着其所有子记录都可见，也不能默认父权限自动继承给子表。两者都必须成为显式策略。
+
+### R05 · 非普通用户主体可能绕过（高）
+
+`DataScopePowerUtil` 在 `context.getCurrentUser()` 为 `null` 时直接跳过。内部直接调用、匿名调用、API Client 和任务调用的身份来源并不相同；定时任务目前还会构造代码为 `taskAgent` 的临时 `UserInfo`。仅以“是否有普通用户对象”决定是否启用范围，会把认证形态与授权结果混为一谈。
+
+### R06 · 原生 SQL 依赖人工锚点，底层没有覆盖报告（高）
+
+`QuerySqlOperation`、`RunSqlOperation` 在 SQL 中没有锚点时照常执行。现有 `ParamsDrivenSQL` 已支持：
+
+```sql
+{required table_name:alias}
+```
+
+其中 `required` 在整个过滤集合没有任何成功结果时生成 `0=1`，`SqlStatementAnalyzer` 也能识别 `isRequired()`。这是可以复用的安全门禁，但存在两层缺口：
+
+1. 当前发布流程尚未强制受保护 SQL 使用它；
+2. `ParamsDrivenSQL` 只返回最终 SQL 和参数，不返回每条 filter 的成功/失败原因、每个锚点覆盖了哪些策略、FULL 的来源和参数重命名信息，无法证明 required 锚点得到了完整而非部分决策。
+
+另外，空集合经 `buildInStatement(...)` 展开为空串、未闭合锚点没有稳定错误结果、重复表名由 Map 覆盖，均需要在新的严格 API 中定义确定语义。不能通过直接改变所有 legacy 方法来修复，因为该类被大量非安全参数驱动 SQL 调用；应新增并行严格接口，让 Locode 的受保护路径显式选择。
+
+### R07 · 缓存没有稳定的权限版本（中高）
+
+`RunOptApiImpl.callOptApi(...)` 对允许缓存的 API 使用调用栈参数生成键。键通常可包含会话相关数据，但没有显式的主体指纹、角色/组织版本或策略版本。撤销角色、修改策略或调整组织关系后，旧缓存可能在 TTL 内继续返回。
+
+### R08 · 字段安全只有全局上限，没有按角色决策（中高）
+
+`MetaColumn` 已有：
+
+- `ACCESS_TYPE`：`H` 隐藏、`R` 只读、`C` 只能创建不能修改、`N` 可读写；
+- `SENSITIVE_TYPE`：全局脱敏规则。
+
+`MetaTable` 也有表级 `ACCESS_TYPE`。这些是平台元数据的全局安全上限，应继续生效；但当前脱敏是否执行还由 `MetadataQueryOperation` 节点参数 `desensitize` 控制，并不是不可绕过的全局强制。新增字段权限后，角色决策和全局敏感规则必须强制执行，节点开关只能额外收紧，不能关闭安全脱敏。当前缺少的是在这些上限之内，按角色、表和列计算 READ/CREATE/UPDATE 的策略。
+
+### R09 · 现代前端预设尚未接通（中高）
+
+`locode-www/packages/editor-plugins/permission` 已展示“全部数据、本机构、本机构及下级、仅本人、自定义机构”。但 `encodeDataScope()` 当前只是：
+
+```text
+all              → 空字符串
+org/self/...     → 直接写模式名
+custom           → 直接写机构 ID 列表
+```
+
+后端会把这些值当作真实 `OPT_SCOPE_CODE` 查询，而并不存在对应范围记录。`OptApiInfoManagerImpl` 返回模块范围时也只带范围摘要，角色 API 数据范围的完整回读契约尚未形成。UI 当前呈现的是未完成能力，不能作为已经可用的安全配置入口。
+
+### R10 · 配置、解释和审计信息不足（中）
+
+当前 CRUD 不验证目标表、列、变量类型和动作；运行时只得到表达式列表，无法说明“哪个角色、哪条绑定、哪个表级约束”产生最终决策。审计也没有稳定记录主体类型、策略版本、决策结果和拒绝原因。
+
+## 6. 值得保留的基础
+
+本轮核查不支持推倒重做，原因是现有内核已经具备以下高价值能力：
+
+1. `ParamsDrivenSQL` 使用命名参数且已具备锚点语法，不需要重写整套模板引擎；但安全路径需要在 `centit-database` 增加兼容并行的严格结果 API，不能把 legacy 的 `null`/跳过语义直接当作 v2 契约；
+2. `DataPowerFilter` 已有通用表达式、机构和人员表达式接口，能覆盖项目类型、金额、区域等非组织条件；
+3. `MetaTable`、`MetaColumn`、`MetaRelation` 足以承担目标校验、字段上限和关系策略元数据；
+4. `{required ...}` 已能表达原生 SQL 的安全挂载点，无需自动重写任意 SQL；解析器、分析器和运行时注入器应共享同一份有序锚点模型；
+5. `DataScopePowerUtil` 已把五类关系型算子的公共入口集中起来，适合演进为统一决策结果，而不是在每个算子重新实现。
+
+## 7. 现状结论
+
+当前能力可定义为“**表达式行过滤 v1，兼容开放，部分写入和级联语义不完备**”。它适合作为 v2 的迁移来源，不适合作为最终安全契约。
+
+优先级应是：先修复 R01–R07 的安全基线，再规范策略模型和预设，随后加入角色字段权限。竞品依据见 [02-competitor-benchmark.md](02-competitor-benchmark.md)，目标设计见 [03-recommended-design.md](03-recommended-design.md)。
