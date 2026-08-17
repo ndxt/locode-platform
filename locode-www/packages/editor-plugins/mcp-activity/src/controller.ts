@@ -44,7 +44,10 @@ export interface McpActivityControllerSnapshot {
 export interface McpActivityNavigationResult {
   outcome: Exclude<McpActivityTargetOutcome, 'pending'>;
   message?: string | undefined;
+  previewFileId?: string | undefined;
 }
+
+export type McpActivityNavigationIntent = 'automatic' | 'manual';
 
 export interface McpActivityConflictComparison {
   title: string;
@@ -69,7 +72,12 @@ export interface McpActivityRuntime {
   syncWorkspace?: ((activity: McpActivityEventV1) => Promise<void>) | undefined;
   navigateTarget: (
     target: McpActivityTarget,
-    options: { activate: boolean; activity: McpActivityEventV1 },
+    options: {
+      activate: boolean;
+      activity: McpActivityEventV1;
+      intent: McpActivityNavigationIntent;
+      replacePreviewFileId?: string | undefined;
+    },
   ) => Promise<McpActivityNavigationResult>;
   navigateBrowserWorkspaceChange?: (
     change: McpBrowserWorkspaceChange,
@@ -177,11 +185,9 @@ function isBrowserInputFocused(): boolean {
   if (!(active instanceof HTMLElement)) return false;
   if (active.isContentEditable) return true;
   const tagName = active.tagName.toLowerCase();
-  // Focused iframe content does not reliably bubble keyboard/pointer events to this window. Treat
-  // the frame as active editing so MCP navigation cannot replace the user's canvas tab mid-input.
-  return (
-    tagName === 'input' || tagName === 'textarea' || tagName === 'select' || tagName === 'iframe'
-  );
+  // The page canvas itself is an iframe. Treating every focused iframe as text input prevents MCP
+  // from ever following a newly generated page while the user is merely viewing the canvas.
+  return tagName === 'input' || tagName === 'textarea' || tagName === 'select';
 }
 
 function hasBlockingOverlay(): boolean {
@@ -195,8 +201,10 @@ function hasBlockingOverlay(): boolean {
 
 function defaultCanSmartFollow(lastInteractionAt: number, now: number): boolean {
   if (typeof document === 'undefined') return true;
-  if (document.visibilityState !== 'visible') return false;
-  if (typeof document.hasFocus === 'function' && !document.hasFocus()) return false;
+  // Activating a Locode editor tab does not focus the browser window. While Locode is hidden or
+  // unfocused, prepare the latest completed resource so it is already active when the user returns.
+  if (document.visibilityState !== 'visible') return true;
+  if (typeof document.hasFocus === 'function' && !document.hasFocus()) return true;
   if (now - lastInteractionAt < SMART_FOLLOW_IDLE_MS) return false;
   return !isBrowserInputFocused() && !hasBlockingOverlay();
 }
@@ -292,6 +300,7 @@ export function createMcpActivityController(
     | undefined;
   const commandExecutorWaiters = new Set<() => void>();
   let ingestTail: Promise<void> = Promise.resolve();
+  let automaticPreviewFileId: string | undefined;
   let disposed = false;
   let lastInteractionAt = 0;
   let pointerInteractionActive = false;
@@ -414,13 +423,9 @@ export function createMcpActivityController(
     return candidates[0]?.windowId === windowId;
   };
 
-  const canActivate = (operationId?: string) => {
+  const canActivate = () => {
     if (followMode === 'off' || !isNavigationOwner()) return false;
     if (pointerInteractionActive) return false;
-    const operation = operationId
-      ? records.find((record) => record.operationId === operationId)
-      : undefined;
-    if (operation?.startedAt && lastInteractionAt > operation.startedAt) return false;
     return options.canSmartFollow
       ? options.canSmartFollow()
       : defaultCanSmartFollow(lastInteractionAt, now());
@@ -473,21 +478,32 @@ export function createMcpActivityController(
     // still opens targets in the background; canActivate separately guards foreground switching.
     if (!isNavigationOwner()) return;
     const primary = resolvePrimaryTarget(activity);
-    const activatePrimary = canActivate(activity.operationId);
+    const activatePrimary = canActivate();
     const targets = activity.targets.filter((target) => target.targetId !== primary?.targetId);
     if (primary) targets.push(primary);
     let conflictCount = 0;
     let failureCount = 0;
     for (const target of targets) {
       const activate = target.targetId === primary?.targetId && activatePrimary;
+      const canUseAutomaticPreview = target.kind === 'file' || target.kind === 'workspace-node';
       let result: McpActivityNavigationResult;
       try {
-        result = await runtime.navigateTarget(target, { activate, activity });
+        result = await runtime.navigateTarget(target, {
+          activate,
+          activity,
+          intent: 'automatic',
+          ...(canUseAutomaticPreview && automaticPreviewFileId
+            ? { replacePreviewFileId: automaticPreviewFileId }
+            : {}),
+        });
       } catch (error) {
         result = {
           outcome: 'failed',
           message: error instanceof Error ? error.message : String(error),
         };
+      }
+      if (canUseAutomaticPreview && result.previewFileId) {
+        automaticPreviewFileId = result.previewFileId;
       }
       if (result.outcome === 'conflict') conflictCount += 1;
       if (result.outcome === 'failed' || result.outcome === 'not-found') failureCount += 1;
@@ -637,6 +653,7 @@ export function createMcpActivityController(
       const result = await runtime.navigateTarget(storedTarget.target, {
         activate: true,
         activity,
+        intent: 'manual',
       });
       updateTargetOutcome(operationId, targetId, result);
       return result.outcome === 'opened' || result.outcome === 'background';
@@ -722,7 +739,7 @@ export function createMcpActivityController(
       // the activity record for later user navigation.
       if (!isNavigationOwner()) return true;
       const result = await runtime.navigateBrowserWorkspaceChange(change, {
-        activate: canActivate(operationId),
+        activate: canActivate(),
       });
       updateTargetOutcome(operationId, target.targetId, result);
       return (

@@ -1,5 +1,65 @@
 # CHANGELOG
 
+## cloud-v0.1.15 - 2026-08-17
+
+- Version: 0.1.15
+- Previous tag: cloud-v0.1.14
+- Source commit: 22dfbcaf458ff5c2e2d6b4bf4e79dda49405bb9d
+
+### Changes
+
+- 22dfbcaf4 fix(im): 修复会话字段类型推断
+- b3b510760 feat(admin): 优化应用列表分栏与名称排序
+- 0c8ba4ca6 fix(mcp): 修正失焦时活动标签未切换
+- 6f2ef04d9 fix(mcp): 确保活动事件实时送达
+- e0ea38c6d fix(mcp): 支持逐文件引用已提交依赖
+- 5634186b5 feat(locode): 发布逐文件生成工作流
+- f381f43f7 fix(locode): 修正 V1 同步状态重试
+- 5da72810a fix(editor): 优化 MCP 逐文件预览与同步状态
+- 67f39c5e6 fix(db): 修复连续发布后表状态未刷新
+- 32afd0f99 fix(db): 优化数据库表聚焦与无闪刷新
+- d3636b53f fix(mcp): 严格校验数据库元数据同步
+- b1fae58e1 fix(mcp): 保持活动序列跨重启递增
+- d71e8be90 fix(editor): 可靠刷新外部数据库元数据
+- 4cbc12feb fix(db): 兼容 H2 物理表扫描与同步状态
+- 9c603bd9a docs 更新文档
+- 3c517b101 docs: complete data scope permission design
+- 7cd6fcf84 docs: correct centit-persistence development baseline
+- 3fe37171a docs(dde): 新增阶段3-4集成能力总结报告与后续行动计划，纠正陈旧口径
+- aede1bf83 docs(dde): README 决策补三条边界措辞 + 新增 session 接力提示词
+- c378e5edb Merge branch 'master' into worktree-feature-scope-power
+- e1fed9322 docs(dde): 数据范围权限设计补充三条边界（对齐研发平台定位）
+- 6a0431cd7 refactor(auth): 统一 M2M token 端点路径并收紧 API Client 授权语义
+- 8eeb87e1b chore: 从仓库移除误提交的 .claude/settings.local.json
+- 663650ad3 chore(build): 默认跳过测试运行，加速 mvn install/deploy
+- 1ddc7282e docs(dde): 0.2 core 全量 595/595 重跑确认
+- 6a09641ce Merge branch 'worktree-feature-scope-power'
+- adaa836c9 docs 添加 提示词和分析报告
+- 1de26f551 merge master: 同步最新进展；保留数据范围权限设计 v0.2（P0 已落地）
+- 252fd4837 feat(dde): 数据范围权限 P0 — 补齐算子覆盖 + 统一注入工具 + 缺陷修复
+- 820d17774 docs(dde): 0.1 结论"并发"细化为"生产规模并发"
+- e058ac82a test(dde): 补 M4.1 本地门（P1-6）全页基线+deadline+并发泄漏
+- 7ded0fde8 test(dde): 补 M3.3 本地门（P1-5）深链基线+递归deadline+并发泄漏
+- 1d5e393e6 docs(dde): 新增数据范围权限设计方案
+- 5b7dbe9ba feat(dde): M3.2 血缘摘要字节门（P1-4）与 fieldMap JSON 写入修复
+- c7252be71 docs(monitor): 新增平台服务监控能力设计方案与研发计划
+- 3fd6b304b docs(dde): 新增数据范围权限设计方案
+- c4737a732 fix(admin): 修复租户切换后用户/机构下拉数据未刷新的缓存键缺陷
+- 31d0280e6 删除旧版本的规范，这个不在使用，并且会干扰新版本的内容
+- 1d659364d feat(dde): 阶段3-4元数据/血缘/质量有界组合与 C1 增强，闭合 P0 门禁
+- 37e58d499 chore(mcp): 准备发布 1.3.4 实时活动版本
+- 0085a4d37 fix(mcp): 修复窗口失焦时未自动打开变更资源
+- 02cc87253 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- ca76ebfbc feat(mcp): 实现实时变更跟随与设计器聚焦
+- cdc473685 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- c8fd3fdbc 小bug+微调
+- cd0f7d601 test(dde): DdeMysql 集成测试基类内置默认 MySQL 测试库
+- 251fe07ff feat(dde): userManager/sessionData 算子增强，闭合用户状态与凭证生命周期3缺口
+- 3c13422b1 fix(dde): 修复 userFilter/unitFilter roleFormula 分支判断反转，新增系统管理算子完备性分析文档
+- 8e2f8b8ea 修改用户是否能够创建租户的逻辑。
+- 9b82b422a fix(im): 修复会话列表显示和刷新问题
+- 20d3b228e fix(mcp): 隐藏已撤销的访问令牌
+
 ## cloud-v0.1.14 - 2026-08-10
 
 - Version: 0.1.14

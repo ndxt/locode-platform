@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Empty } from 'antd';
 import {
   CircleAlert,
@@ -57,6 +57,8 @@ export interface TableManagerProps {
   hasRemoteTableDataSource?: boolean | undefined;
   showMetadataSyncAction?: boolean | undefined;
   isSyncingMetadata?: boolean | undefined;
+  initialHeight?: number | undefined;
+  onHeightChange?: ((height: number) => void) | undefined;
   onClose: () => void;
   onUpdateColumns: (nodeId: string, columns: ColumnDef[]) => void;
   onUpdateTableName: (nodeId: string, name: string) => void;
@@ -77,6 +79,10 @@ export interface TableManagerProps {
 function clampDrawerHeight(nextHeight: number) {
   const maxHeight = Math.max(420, window.innerHeight - 120);
   return Math.min(Math.max(320, nextHeight), maxHeight);
+}
+
+export function resolveTableManagerHeight(initialHeight?: number) {
+  return clampDrawerHeight(initialHeight ?? Math.round(window.innerHeight * 0.52));
 }
 
 function isReadonlyColumn(column: DisplayColumn, hasPersistentSource: boolean, readOnly?: boolean) {
@@ -703,6 +709,8 @@ export function TableManager({
   hasRemoteTableDataSource,
   showMetadataSyncAction,
   isSyncingMetadata,
+  initialHeight,
+  onHeightChange,
   onClose,
   onUpdateColumns,
   onUpdateTableName: _onUpdateTableName,
@@ -722,9 +730,7 @@ export function TableManager({
   const [sqlQuery, setSqlQuery] = useState(
     `SELECT * FROM ${displayNode.data.tableName} LIMIT 100;`,
   );
-  const [drawerHeight, setDrawerHeight] = useState(() =>
-    clampDrawerHeight(Math.round(window.innerHeight * 0.52)),
-  );
+  const [drawerHeight, setDrawerHeight] = useState(() => resolveTableManagerHeight(initialHeight));
   const [draftRows, setDraftRows] = useState<EditableDisplayColumn[]>([]);
   const [savedRows, setSavedRows] = useState<EditableDisplayColumn[]>([]);
   const [selectedStructureRowId, setSelectedStructureRowId] = useState<string | null>(null);
@@ -734,6 +740,7 @@ export function TableManager({
   const [isSavingColumns, setIsSavingColumns] = useState(false);
   const [dataSelectedRows, setDataSelectedRows] = useState<Set<number>>(() => new Set());
   const resizeStateRef = useRef<{ startY: number; startHeight: number } | null>(null);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
   const remoteLoadRequestRef = useRef<number | null>(null);
   const structureGridRef = useRef<DataGridHandle | null>(null);
   const structureGridShellRef = useRef<HTMLDivElement | null>(null);
@@ -905,6 +912,26 @@ export function TableManager({
       window.removeEventListener('pointerup', handlePointerUp);
     };
   }, []);
+
+  useLayoutEffect(() => {
+    const element = drawerRef.current;
+    if (!element || !onHeightChange) {
+      return undefined;
+    }
+
+    const reportHeight = () => {
+      const measuredHeight = element.getBoundingClientRect().height;
+      onHeightChange(measuredHeight > 0 ? measuredHeight : drawerHeight);
+    };
+
+    reportHeight();
+    if (typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+    const observer = new ResizeObserver(reportHeight);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [drawerHeight, onHeightChange]);
 
   const handleResizeStart = (event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -1915,6 +1942,7 @@ export function TableManager({
 
   return (
     <div
+      ref={drawerRef}
       className="er-table-drawer"
       style={{
         position: 'absolute',

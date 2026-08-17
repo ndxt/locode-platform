@@ -116,7 +116,9 @@ function toApiResource(
   const method =
     normalizeMethod(startConfig?.httpMethod) ?? normalizeMethod(document.meta?.taskType) ?? 'GET';
   const route = normalizeRoute(document.meta?.routeUrl) ?? normalizeRoute(startConfig?.path) ?? '/';
-  const fileId = option.rawValue ?? document.id ?? getFileName(option);
+  // 同步 VFS 的本地文件 ID 可以与后台草稿 ID 不同；文档 ID 由后台 optApiId 水合，
+  // 必须优先用它与 F_ROLE_POWER.OPT_API_ID 对齐。
+  const fileId = document.id?.trim() || option.rawValue || getFileName(option);
   return {
     id: fileId,
     group: getGroupName(option),
@@ -152,6 +154,7 @@ export async function loadApiResourcesFromFilesystem(
 
   return resources
     .filter((resource): resource is PermissionApiResource => Boolean(resource))
+    .filter((resource) => !resource.path.startsWith('/__menu_permission/'))
     .sort(
       (left, right) => left.group.localeCompare(right.group) || left.name.localeCompare(right.name),
     );

@@ -40,6 +40,7 @@ export const LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS = {
   listRolePowers: 'locode.admin.authorization.listRolePowers',
   addRolePower: 'locode.admin.authorization.addRolePower',
   removeRolePower: 'locode.admin.authorization.removeRolePower',
+  syncRoleApiPowers: 'locode.admin.authorization.syncRoleApiPowers',
   listPermissionTree: 'locode.admin.authorization.listPermissionTree',
 } as const;
 
@@ -59,6 +60,7 @@ function supportsAuthorizationAction(context: AdminHostAdapterContext): boolean 
       'listRolePowers',
       'addRolePower',
       'removeRolePower',
+      'syncRoleApiPowers',
       'listPermissionTree',
       'listApplicationOptions',
       'listUserOptions',
@@ -252,6 +254,20 @@ export function createLocodeAuthorizationAdminHostAdapter({
             },
           );
           return { ok: true, reason: '设置成功', data: result };
+        }
+
+        case 'syncRoleApiPowers': {
+          const record = getRequestRecord(request.params);
+          if (!pickString(record, 'roleCode') || !pickString(record, 'applicationId')) {
+            return { ok: false, reason: '缺少角色或应用编码' };
+          }
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const result = await executeCommand(
+            LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.syncRoleApiPowers,
+            { ...record, topUnit },
+          );
+          return { ok: true, reason: '同步成功', data: result };
         }
 
         case 'listPermissionTree': {

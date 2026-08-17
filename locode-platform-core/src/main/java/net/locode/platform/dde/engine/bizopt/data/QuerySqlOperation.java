@@ -315,7 +315,8 @@ public class QuerySqlOperation implements BizOperation {
         DataService databaseInfo = metaDataCache.getDataService(databaseCode);
         Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
         QueryAndNamedParams qap = translateSql(sqlSen, params, bizOptNode, dataOptContext);
-        Map<String, Object> paramsMap = CollectionsOpt.unionTwoMap(qap.getParams(), params);
+        // 数据范围注入参数（__rs_ 前缀）不可被调用方参数覆盖，同名不同值直接拒绝
+        Map<String, Object> paramsMap = DataScopePowerUtil.mergeTranslatedParams(qap, params);
         // 添加分页查询属性
         if(isPaging){
             int pn = NumberBaseOpt.castObjectToInteger(paramsMap.get("pageNo"),1);

@@ -157,8 +157,8 @@ describe('CodexMcpSetupDialog', () => {
     const preview = screen.getByLabelText('Codex 自动配置提示词') as HTMLTextAreaElement;
     expect(preview.value).toContain('loc_***1234');
     expect(preview.value).not.toContain(createdToken.token);
-    expect(preview.value).toContain('@locode2/skills@1.0.2');
-    expect(preview.value).toContain('@locode2/mcp@1.3.4');
+    expect(preview.value).toContain('@locode2/skills@1.0.3');
+    expect(preview.value).toContain('@locode2/mcp@1.3.7');
     expect(preview.value).toContain('"clientCliRequired": false');
     expect(preview.value).toContain('CLI 缺失只记录并启用配置文件回退');
 
@@ -185,7 +185,7 @@ describe('CodexMcpSetupDialog', () => {
     expect(copiedText).toContain('"tenantBound": false');
     expect(copiedText).toContain('"applicationId": "Ppyd01tq"');
     expect(copiedText).toContain('"topUnit": "Trrpl7gb"');
-    expect(copiedText).toContain('@locode2/mcp@1.3.4');
+    expect(copiedText).toContain('@locode2/mcp@1.3.7');
     expect(copiedText).not.toContain('LOCODE_APPLICATION_ID');
     expect(copiedText).not.toContain('locode-www');
     expect(messageMock.success).toHaveBeenCalledWith(

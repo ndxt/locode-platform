@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   CanvasRendererHostRuntime,
@@ -18,6 +18,8 @@ const reactFlowMockState = vi.hoisted(() => ({
   instance: {
     fitView: vi.fn(),
     setViewport: vi.fn(),
+    getNode: vi.fn(),
+    getNodesBounds: vi.fn(),
     zoomIn: vi.fn(),
     zoomOut: vi.fn(),
     zoomTo: vi.fn(),
@@ -223,36 +225,36 @@ function seedLocodeResourceStore(document: DatabaseERDocument) {
   });
 }
 
-function createPublishedBlankCertSchemaBundle(document: DatabaseERDocument) {
-  const table = document.nodes.find((node) => node.data.tableName === 'BLANK_CERT');
-  if (!table) {
-    throw new Error('missing BLANK_CERT table');
+function createPublishedBlankCertSchemaBundle(
+  document: DatabaseERDocument,
+  tableNames: string[] = ['BLANK_CERT'],
+) {
+  const tableNameSet = new Set(tableNames);
+  const tables = document.nodes.filter((node) => tableNameSet.has(node.data.tableName));
+  if (tables.length !== tableNames.length) {
+    throw new Error('missing published test table');
   }
   const metadata = {
     id: 'metadata-resource-1',
     name: 'metadata-resource-1',
-    tables: [
-      {
-        id: 'metadata-blank-cert',
-        tableName: table.data.tableName,
-        tableLabelName: table.data.tableLabelName,
-        position: { ...table.position },
-        columns: table.data.columns.map((column) => ({ ...column })),
-      },
-    ],
+    tables: tables.map((table) => ({
+      id: `metadata-${table.id}`,
+      tableName: table.data.tableName,
+      tableLabelName: table.data.tableLabelName,
+      position: { ...table.position },
+      columns: table.data.columns.map((column) => ({ ...column })),
+    })),
   };
   const physical = {
     id: 'physical-resource-1',
     name: 'physical-resource-1',
-    tables: [
-      {
-        id: 'physical-blank-cert',
-        tableName: table.data.tableName,
-        tableLabelName: table.data.tableLabelName,
-        position: { ...table.position },
-        columns: table.data.columns.map((column) => ({ ...column })),
-      },
-    ],
+    tables: tables.map((table) => ({
+      id: `physical-${table.id}`,
+      tableName: table.data.tableName,
+      tableLabelName: table.data.tableLabelName,
+      position: { ...table.position },
+      columns: table.data.columns.map((column) => ({ ...column })),
+    })),
   };
 
   return createDatabaseSchemaBundle({
@@ -260,20 +262,73 @@ function createPublishedBlankCertSchemaBundle(document: DatabaseERDocument) {
     draft: {
       id: 'draft-resource-1',
       name: 'draft-resource-1',
-      tables: [
-        {
-          id: 'draft-blank-cert',
-          tableName: table.data.tableName,
-          tableLabelName: table.data.tableLabelName,
-          publishStatus: 'P',
-          position: { ...table.position },
-          columns: table.data.columns.map((column) => ({ ...column })),
-        },
-      ],
+      tables: tables.map((table) => ({
+        id: `draft-${table.id}`,
+        tableName: table.data.tableName,
+        tableLabelName: table.data.tableLabelName,
+        publishStatus: 'P',
+        position: { ...table.position },
+        columns: table.data.columns.map((column) => ({ ...column })),
+      })),
     },
     metadata,
     physical,
     physicalDrift: computePhysicalDrift(metadata, physical),
+  });
+}
+
+function createDraftOnlyBlankCertSchemaBundle(
+  document: DatabaseERDocument,
+  tableNames: string[] = ['BLANK_CERT'],
+) {
+  const tableNameSet = new Set(tableNames);
+  const tables = document.nodes.filter((node) => tableNameSet.has(node.data.tableName));
+  if (tables.length !== tableNames.length) {
+    throw new Error('missing draft-only test table');
+  }
+  const metadata = {
+    id: 'metadata-resource-1',
+    name: 'metadata-resource-1',
+    tables: [],
+  };
+  const physical = {
+    id: 'physical-resource-1',
+    name: 'physical-resource-1',
+    tables: [],
+  };
+
+  return createDatabaseSchemaBundle({
+    scannedAt: '2026-06-30T04:59:00.000Z',
+    draft: {
+      id: 'draft-resource-1',
+      name: 'draft-resource-1',
+      tables: tables.map((table) => ({
+        id: `draft-${table.id}`,
+        tableName: table.data.tableName,
+        tableLabelName: table.data.tableLabelName,
+        publishStatus: 'N',
+        position: { ...table.position },
+        columns: table.data.columns.map((column) => ({ ...column })),
+      })),
+    },
+    metadata,
+    physical,
+    physicalDrift: computePhysicalDrift(metadata, physical),
+  });
+}
+
+function createDifferentBlankCertSchemaBundle(document: DatabaseERDocument) {
+  const publishedBundle = createPublishedBlankCertSchemaBundle(document);
+  return createDatabaseSchemaBundle({
+    ...publishedBundle,
+    scannedAt: '2026-06-30T04:59:30.000Z',
+    draft: {
+      ...publishedBundle.draft,
+      tables: publishedBundle.draft.tables.map((table) => ({
+        ...table,
+        columns: [...table.columns, { name: 'DRAFT_ONLY_COLUMN', type: 'VARCHAR2', length: 32 }],
+      })),
+    },
   });
 }
 
@@ -356,6 +411,20 @@ function renderCanvas(options?: {
   });
 
   const view = render(<ERCanvasRenderer context={context} />);
+  const canvas = view.container.querySelector<HTMLElement>('.er-canvas');
+  if (canvas) {
+    canvas.getBoundingClientRect = vi.fn(() => ({
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 1200,
+      bottom: 900,
+      width: 1200,
+      height: 900,
+      toJSON: () => ({}),
+    }));
+  }
   return { ...view, context, document, markDirty, replaceDocument, commands, saveCallbacks };
 }
 
@@ -365,6 +434,14 @@ function getAutoLayoutAction() {
   );
   expect(autoLayoutAction).toBeDefined();
   return autoLayoutAction!;
+}
+
+function initializeReactFlow() {
+  act(() => {
+    (reactFlowMockState.props?.onInit as (instance: unknown) => void)?.(
+      reactFlowMockState.instance,
+    );
+  });
 }
 
 async function waitForAutoLayoutActionEnabled() {
@@ -387,7 +464,7 @@ function createDeferred<T = void>() {
 async function activateSearch(text = 'BLANK') {
   fireEvent.change(screen.getByLabelText('搜索表'), { target: { value: text } });
   await waitFor(() => {
-    expect(screen.getByText('2/3')).toBeInTheDocument();
+    expect(screen.getByText('2/3')).toBeTruthy();
   });
 }
 
@@ -400,6 +477,45 @@ beforeEach(() => {
   reactFlowMockState.props = undefined;
   reactFlowMockState.instance.fitView.mockClear();
   reactFlowMockState.instance.setViewport.mockClear();
+  reactFlowMockState.instance.getNode.mockReset();
+  reactFlowMockState.instance.getNode.mockImplementation((nodeId: string) => {
+    const nodes = (reactFlowMockState.props?.nodes ?? []) as Array<{
+      id: string;
+      position: { x: number; y: number };
+      width?: number;
+      height?: number;
+      measured?: { width?: number; height?: number };
+    }>;
+    const node = nodes.find((item) => item.id === nodeId);
+    return node
+      ? {
+          ...node,
+          measured: {
+            width: node.measured?.width ?? node.width ?? 380,
+            height: node.measured?.height ?? node.height ?? 160,
+          },
+        }
+      : undefined;
+  });
+  reactFlowMockState.instance.getNodesBounds.mockReset();
+  reactFlowMockState.instance.getNodesBounds.mockImplementation(
+    (
+      nodes: Array<{
+        position: { x: number; y: number };
+        measured?: { width?: number; height?: number };
+      }>,
+    ) => {
+      const node = nodes[0];
+      return node
+        ? {
+            x: node.position.x,
+            y: node.position.y,
+            width: node.measured?.width ?? 380,
+            height: node.measured?.height ?? 160,
+          }
+        : { x: 0, y: 0, width: 0, height: 0 };
+    },
+  );
   reactFlowMockState.instance.zoomIn.mockClear();
   reactFlowMockState.instance.zoomOut.mockClear();
   reactFlowMockState.instance.zoomTo.mockClear();
@@ -418,6 +534,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
   vi.unstubAllGlobals();
 });
 
@@ -426,13 +543,13 @@ describe('ER canvas search guard', () => {
     const { container } = renderCanvas();
 
     const trigger = screen.getByRole('button', { name: '状态颜色图例' });
-    expect(trigger).toHaveTextContent('图例');
-    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger.textContent).toContain('图例');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(container.querySelectorAll('.er-status-legend__preview-dot')).toHaveLength(3);
 
     fireEvent.click(trigger);
 
-    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
     const legend = screen.getByRole('region', { name: 'ER 状态颜色图例' });
     const expectedItems = [
       ['synced', '已一致', '草稿、元数据、真实库已对齐。'],
@@ -444,9 +561,9 @@ describe('ER canvas search guard', () => {
 
     for (const [status, label, description] of expectedItems) {
       const item = within(legend).getByTestId(`er-status-legend-item-${status}`);
-      expect(item).toHaveClass(`er-status-legend__item--${status}`);
-      expect(within(item).getByText(label)).toBeInTheDocument();
-      expect(within(item).getByText(description)).toBeInTheDocument();
+      expect(item.classList.contains(`er-status-legend__item--${status}`)).toBe(true);
+      expect(within(item).getByText(label)).toBeTruthy();
+      expect(within(item).getByText(description)).toBeTruthy();
     }
   });
 
@@ -605,6 +722,475 @@ describe('ER canvas search guard', () => {
     );
   });
 
+  it('force scans the latest publish reveal after reusing a stale create hydration', async () => {
+    const document = createLocodeResourceDocument();
+    seedLocodeResourceStore(document);
+    const staleCreateBundle = createDraftOnlyBlankCertSchemaBundle(document);
+    const publishedBundle = createPublishedBlankCertSchemaBundle(document);
+    const openDeferred = createDeferred<unknown>();
+    const commands = {
+      execute: vi.fn((command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return openDeferred.promise;
+        }
+        if (command === 'locode.database.enqueueDiffScan') {
+          return Promise.resolve({
+            taskId: 'publish-refresh-task',
+            status: 'success',
+            message: 'ok',
+          });
+        }
+        if (command === 'locode.database.readCachedSchemaBundle') {
+          return Promise.resolve(publishedBundle);
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return Promise.resolve({});
+        }
+        return Promise.resolve(undefined);
+      }),
+    };
+    const { context } = renderCanvas({ document, commands });
+    initializeReactFlow();
+    const runtimeReady = context.canvasHost.interaction.onRuntimeReady as unknown as {
+      mock: { calls: Array<[CanvasRendererHostRuntime | null]> };
+    };
+    let runtime: CanvasRendererHostRuntime | undefined;
+    await waitFor(() => {
+      runtime = runtimeReady.mock.calls
+        .map(([candidate]) => candidate)
+        .filter((candidate): candidate is CanvasRendererHostRuntime => candidate !== null)
+        .at(-1);
+      expect(runtime?.revealTarget).toBeTypeOf('function');
+    });
+
+    const createReveal = runtime!.revealTarget!({
+      kind: 'database-table',
+      tableName: 'BLANK_CERT',
+    });
+    await waitFor(() => {
+      expect(commands.execute).toHaveBeenCalledWith('locode.database.openResourceDraft', {
+        fileId: 'db-search-guard-file',
+        openTab: false,
+      });
+    });
+    const publishReveal = runtime!.revealTarget!({
+      kind: 'database-table',
+      tableName: 'BLANK_CERT',
+    });
+    expect(
+      commands.execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.openResourceDraft',
+      ),
+    ).toHaveLength(1);
+
+    let results: unknown[] = [];
+    await act(async () => {
+      openDeferred.resolve({
+        resource: { serviceId: 'resource-1', serviceName: document.name },
+        fileId: 'db-search-guard-file',
+        document,
+        schemaBundle: staleCreateBundle,
+        schemaBundleSource: 'module',
+      });
+      results = await Promise.all([createReveal, publishReveal]);
+    });
+
+    expect(results).toEqual(['revealed', 'revealed']);
+    expect(commands.execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', {
+      fileId: 'db-search-guard-file',
+      force: true,
+    });
+    const table = useDatabaseErStore
+      .getState()
+      .compareResultsByFileId[
+        'db-search-guard-file'
+      ]?.tables.find((item) => item.tableName === 'BLANK_CERT');
+    expect(table?.compareKind).toBe('synced');
+    expect(table?.displayStatus).toBe('synced');
+    await waitFor(() => {
+      const tableNode = (
+        reactFlowMockState.props?.nodes as Array<{
+          data: { tableName: string; displayStatus?: string };
+        }>
+      ).find((node) => node.data.tableName === 'BLANK_CERT');
+      expect(tableNode?.data.displayStatus).toBe('synced');
+    });
+  });
+
+  it('force scans a stale different snapshot after publishing an edited table', async () => {
+    const document = createLocodeResourceDocument();
+    seedLocodeResourceStore(document);
+    const staleDifferentBundle = createDifferentBlankCertSchemaBundle(document);
+    const publishedBundle = createPublishedBlankCertSchemaBundle(document);
+    const commands = {
+      execute: vi.fn(async (command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return {
+            resource: { serviceId: 'resource-1', serviceName: document.name },
+            fileId: 'db-search-guard-file',
+            document,
+            schemaBundle: staleDifferentBundle,
+            schemaBundleSource: 'module',
+          };
+        }
+        if (command === 'locode.database.enqueueDiffScan') {
+          return {
+            taskId: 'edited-publish-refresh-task',
+            status: 'success',
+            message: 'ok',
+          };
+        }
+        if (command === 'locode.database.readCachedSchemaBundle') {
+          return publishedBundle;
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return {};
+        }
+        return undefined;
+      }),
+    };
+    const { context } = renderCanvas({ document, commands });
+    initializeReactFlow();
+    const runtimeReady = context.canvasHost.interaction.onRuntimeReady as unknown as {
+      mock: { calls: Array<[CanvasRendererHostRuntime | null]> };
+    };
+    let runtime: CanvasRendererHostRuntime | undefined;
+    await waitFor(() => {
+      runtime = runtimeReady.mock.calls
+        .map(([candidate]) => candidate)
+        .filter((candidate): candidate is CanvasRendererHostRuntime => candidate !== null)
+        .at(-1);
+      expect(runtime?.revealTarget).toBeTypeOf('function');
+    });
+
+    const pendingAnimationFrames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      pendingAnimationFrames.push(callback);
+      return pendingAnimationFrames.length;
+    });
+    let revealSettled = false;
+    const revealPromise = Promise.resolve(
+      runtime!.revealTarget!({
+        kind: 'database-table',
+        tableName: 'BLANK_CERT',
+      }),
+    ).then((value) => {
+      revealSettled = true;
+      return value;
+    });
+    await waitFor(() => {
+      expect(commands.execute).toHaveBeenCalledWith('locode.database.readCachedSchemaBundle', {
+        fileId: 'db-search-guard-file',
+      });
+    });
+    for (let frame = 0; frame < 20 && !revealSettled; frame += 1) {
+      await act(async () => {
+        pendingAnimationFrames.shift()?.(frame);
+        await Promise.resolve();
+      });
+    }
+    let result: unknown;
+    await act(async () => {
+      result = await revealPromise;
+    });
+
+    expect(result).toBe('revealed');
+    expect(commands.execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', {
+      fileId: 'db-search-guard-file',
+      force: true,
+    });
+    const table = useDatabaseErStore
+      .getState()
+      .compareResultsByFileId[
+        'db-search-guard-file'
+      ]?.tables.find((item) => item.tableName === 'BLANK_CERT');
+    expect(table?.compareKind).toBe('synced');
+    expect(table?.displayStatus).toBe('synced');
+  });
+
+  it('keeps an unpublished table local-only after the silent reveal refresh', async () => {
+    const document = createLocodeResourceDocument();
+    seedLocodeResourceStore(document);
+    const draftOnlyBundle = createDraftOnlyBlankCertSchemaBundle(document);
+    const commands = {
+      execute: vi.fn(async (command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return {
+            resource: { serviceId: 'resource-1', serviceName: document.name },
+            fileId: 'db-search-guard-file',
+            document,
+            schemaBundle: draftOnlyBundle,
+            schemaBundleSource: 'module',
+          };
+        }
+        if (command === 'locode.database.enqueueDiffScan') {
+          return {
+            taskId: 'draft-refresh-task',
+            status: 'success',
+            message: 'ok',
+          };
+        }
+        if (command === 'locode.database.readCachedSchemaBundle') {
+          return draftOnlyBundle;
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return {};
+        }
+        return undefined;
+      }),
+    };
+    const { context } = renderCanvas({ document, commands });
+    initializeReactFlow();
+    const runtimeReady = context.canvasHost.interaction.onRuntimeReady as unknown as {
+      mock: { calls: Array<[CanvasRendererHostRuntime | null]> };
+    };
+    let runtime: CanvasRendererHostRuntime | undefined;
+    await waitFor(() => {
+      runtime = runtimeReady.mock.calls
+        .map(([candidate]) => candidate)
+        .filter((candidate): candidate is CanvasRendererHostRuntime => candidate !== null)
+        .at(-1);
+      expect(runtime?.revealTarget).toBeTypeOf('function');
+    });
+
+    let result: unknown;
+    await act(async () => {
+      result = await runtime!.revealTarget!({
+        kind: 'database-table',
+        tableName: 'BLANK_CERT',
+      });
+    });
+
+    expect(result).toBe('revealed');
+    expect(commands.execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', {
+      fileId: 'db-search-guard-file',
+      force: true,
+    });
+    const table = useDatabaseErStore
+      .getState()
+      .compareResultsByFileId[
+        'db-search-guard-file'
+      ]?.tables.find((item) => item.tableName === 'BLANK_CERT');
+    expect(table?.compareKind).toBe('draft_only');
+    expect(table?.displayStatus).toBe('local_only');
+    await waitFor(() => {
+      const tableNode = (
+        reactFlowMockState.props?.nodes as Array<{
+          data: { tableName: string; displayStatus?: string };
+        }>
+      ).find((node) => node.data.tableName === 'BLANK_CERT');
+      expect(tableNode?.data.displayStatus).toBe('local_only');
+    });
+  });
+
+  it('hydrates a newly published target into a clean document instead of a readonly projection', async () => {
+    const publishedDocument = createLocodeResourceDocument();
+    const staleDocument: DatabaseERDocument = {
+      ...publishedDocument,
+      nodes: publishedDocument.nodes.filter((node) => node.data.tableName !== 'BLANK_CERT'),
+      edges: [],
+    };
+    seedLocodeResourceStore(staleDocument);
+    const staleBundle = createDraftOnlyBlankCertSchemaBundle(publishedDocument, [
+      'BLANK_CERT_APPLICATION',
+      'APPLY_USERINFO',
+    ]);
+    const publishedBundle = createPublishedBlankCertSchemaBundle(publishedDocument, [
+      'BLANK_CERT',
+      'BLANK_CERT_APPLICATION',
+      'APPLY_USERINFO',
+    ]);
+    const commands = {
+      execute: vi.fn(async (command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return {
+            resource: { serviceId: 'resource-1', serviceName: staleDocument.name },
+            fileId: 'db-search-guard-file',
+            document: staleDocument,
+            schemaBundle: staleBundle,
+            schemaBundleSource: 'module',
+          };
+        }
+        if (command === 'locode.database.enqueueDiffScan') {
+          return {
+            taskId: 'missing-target-refresh-task',
+            status: 'success',
+            message: 'ok',
+          };
+        }
+        if (command === 'locode.database.readCachedSchemaBundle') {
+          return publishedBundle;
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return {};
+        }
+        return undefined;
+      }),
+    };
+    const { context } = renderCanvas({ document: staleDocument, commands });
+    initializeReactFlow();
+    const runtimeReady = context.canvasHost.interaction.onRuntimeReady as unknown as {
+      mock: { calls: Array<[CanvasRendererHostRuntime | null]> };
+    };
+    let runtime: CanvasRendererHostRuntime | undefined;
+    await waitFor(() => {
+      runtime = runtimeReady.mock.calls
+        .map(([candidate]) => candidate)
+        .filter((candidate): candidate is CanvasRendererHostRuntime => candidate !== null)
+        .at(-1);
+      expect(runtime?.revealTarget).toBeTypeOf('function');
+    });
+
+    const pendingAnimationFrames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      pendingAnimationFrames.push(callback);
+      return pendingAnimationFrames.length;
+    });
+    let revealSettled = false;
+    const revealPromise = Promise.resolve(
+      runtime!.revealTarget!({
+        kind: 'database-table',
+        tableName: 'BLANK_CERT',
+      }),
+    ).then((value) => {
+      revealSettled = true;
+      return value;
+    });
+    await waitFor(() => {
+      expect(commands.execute).toHaveBeenCalledWith('locode.database.readCachedSchemaBundle', {
+        fileId: 'db-search-guard-file',
+      });
+    });
+    for (let frame = 0; frame < 20 && !revealSettled; frame += 1) {
+      await act(async () => {
+        pendingAnimationFrames.shift()?.(frame);
+        await Promise.resolve();
+      });
+    }
+    let result: unknown;
+    await act(async () => {
+      result = await revealPromise;
+    });
+
+    expect(result).toBe('revealed');
+    expect(
+      useDatabaseErStore
+        .getState()
+        .documentsByFileId[
+          'db-search-guard-file'
+        ]?.nodes.some((node) => node.data.tableName === 'BLANK_CERT'),
+    ).toBe(true);
+    await waitFor(() => {
+      const tableNode = (
+        reactFlowMockState.props?.nodes as Array<{
+          data: {
+            tableName: string;
+            displayStatus?: string;
+            isRemoteProjection?: boolean;
+            isReadonly?: boolean;
+          };
+        }>
+      ).find((node) => node.data.tableName === 'BLANK_CERT');
+      expect(tableNode?.data.displayStatus).toBe('synced');
+      expect(tableNode?.data.isRemoteProjection).not.toBe(true);
+      expect(tableNode?.data.isReadonly).not.toBe(true);
+    });
+  });
+
+  it('does not let a superseded slow refresh override the latest table reveal', async () => {
+    const document = createLocodeResourceDocument();
+    seedLocodeResourceStore(document);
+    const tableNames = ['BLANK_CERT', 'BLANK_CERT_APPLICATION'];
+    const staleBundle = createDraftOnlyBlankCertSchemaBundle(document, tableNames);
+    const publishedBundle = createPublishedBlankCertSchemaBundle(document, tableNames);
+    const firstScan = createDeferred<unknown>();
+    let enqueueCount = 0;
+    let cachedReadCount = 0;
+    const commands = {
+      execute: vi.fn((command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return Promise.resolve({
+            resource: { serviceId: 'resource-1', serviceName: document.name },
+            fileId: 'db-search-guard-file',
+            document,
+            schemaBundle: staleBundle,
+            schemaBundleSource: 'module',
+          });
+        }
+        if (command === 'locode.database.enqueueDiffScan') {
+          enqueueCount += 1;
+          return enqueueCount === 1
+            ? firstScan.promise
+            : Promise.resolve({
+                taskId: 'latest-refresh-task',
+                status: 'success',
+                message: 'ok',
+              });
+        }
+        if (command === 'locode.database.readCachedSchemaBundle') {
+          cachedReadCount += 1;
+          return Promise.resolve(cachedReadCount === 1 ? publishedBundle : staleBundle);
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return Promise.resolve({});
+        }
+        return Promise.resolve(undefined);
+      }),
+    };
+    const { context } = renderCanvas({ document, commands });
+    initializeReactFlow();
+    reactFlowMockState.instance.setViewport.mockClear();
+    const runtimeReady = context.canvasHost.interaction.onRuntimeReady as unknown as {
+      mock: { calls: Array<[CanvasRendererHostRuntime | null]> };
+    };
+    let runtime: CanvasRendererHostRuntime | undefined;
+    await waitFor(() => {
+      runtime = runtimeReady.mock.calls
+        .map(([candidate]) => candidate)
+        .filter((candidate): candidate is CanvasRendererHostRuntime => candidate !== null)
+        .at(-1);
+      expect(runtime?.revealTarget).toBeTypeOf('function');
+    });
+
+    const firstReveal = runtime!.revealTarget!({
+      kind: 'database-table',
+      tableName: 'BLANK_CERT',
+    });
+    await waitFor(() => {
+      expect(enqueueCount).toBe(1);
+    });
+    let latestResult: unknown;
+    await act(async () => {
+      latestResult = await runtime!.revealTarget!({
+        kind: 'database-table',
+        tableName: 'BLANK_CERT_APPLICATION',
+      });
+    });
+    expect(latestResult).toBe('revealed');
+    expect(useDatabaseErStore.getState().focusedCompareTableByFileId['db-search-guard-file']).toBe(
+      'BLANK_CERT_APPLICATION',
+    );
+
+    let firstResult: unknown;
+    await act(async () => {
+      firstScan.resolve({ taskId: 'stale-refresh-task', status: 'success', message: 'ok' });
+      firstResult = await firstReveal;
+    });
+
+    expect(firstResult).toBe('revealed');
+    expect(useDatabaseErStore.getState().focusedCompareTableByFileId['db-search-guard-file']).toBe(
+      'BLANK_CERT_APPLICATION',
+    );
+    expect(
+      useDatabaseErStore
+        .getState()
+        .compareResultsByFileId[
+          'db-search-guard-file'
+        ]?.tables.find((item) => item.tableName === 'BLANK_CERT_APPLICATION')?.displayStatus,
+    ).toBe('synced');
+    expect(reactFlowMockState.instance.setViewport).toHaveBeenCalledTimes(1);
+  });
+
   it('refreshes remote ER diff for a dirty tab without replacing its working document', async () => {
     const localDocument = createLocodeResourceDocument();
     seedLocodeResourceStore(localDocument);
@@ -648,6 +1234,8 @@ describe('ER canvas search guard', () => {
       commands,
       isDirty: true,
     });
+    initializeReactFlow();
+    reactFlowMockState.instance.setViewport.mockClear();
     const runtimeReady = context.canvasHost.interaction.onRuntimeReady as unknown as {
       mock: { calls: Array<[CanvasRendererHostRuntime | null]> };
     };
@@ -666,7 +1254,7 @@ describe('ER canvas search guard', () => {
       result = await runtime?.revealTarget?.({
         kind: 'database-table',
         tableName: 'BLANK_CERT',
-        tableId: 'metadata-blank-cert',
+        tableId: 'metadata-table-blank-cert',
       });
     });
 
@@ -685,6 +1273,327 @@ describe('ER canvas search guard', () => {
     ]?.metadataSnapshot.tables.find((table) => table.tableName === 'BLANK_CERT');
     expect(remoteTable?.columns.some((column) => column.name === 'REMOTE_ONLY')).toBe(true);
     expect(state.focusedCompareTableByFileId['db-search-guard-file']).toBe('BLANK_CERT');
+    expect(reactFlowMockState.instance.setViewport).toHaveBeenCalledTimes(1);
+    expect(reactFlowMockState.instance.setViewport.mock.calls[0]?.[1]).toEqual({ duration: 240 });
+  });
+
+  it('preserves edits made while a clean-tab hydration request is in flight', async () => {
+    const initialDocument = createLocodeResourceDocument();
+    seedLocodeResourceStore(initialDocument);
+    const remoteDocument: DatabaseERDocument = {
+      ...initialDocument,
+      nodes: initialDocument.nodes.map((node) =>
+        node.data.tableName === 'BLANK_CERT'
+          ? {
+              ...node,
+              data: {
+                ...node.data,
+                columns: [
+                  ...node.data.columns,
+                  { name: 'REMOTE_ONLY', type: 'VARCHAR2', length: 64 },
+                ],
+              },
+            }
+          : node,
+      ),
+    };
+    const locallyEditedDocument: DatabaseERDocument = {
+      ...initialDocument,
+      nodes: initialDocument.nodes.map((node) =>
+        node.data.tableName === 'BLANK_CERT'
+          ? {
+              ...node,
+              data: {
+                ...node.data,
+                columns: [
+                  ...node.data.columns,
+                  { name: 'LOCAL_EDIT', type: 'VARCHAR2', length: 32 },
+                ],
+              },
+            }
+          : node,
+      ),
+    };
+    const openDeferred = createDeferred<unknown>();
+    const commands = {
+      execute: vi.fn((command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return openDeferred.promise;
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return Promise.resolve({});
+        }
+        return Promise.resolve(undefined);
+      }),
+    };
+    const { context, rerender } = renderCanvas({
+      document: initialDocument,
+      content: initialDocument,
+      commands,
+    });
+    initializeReactFlow();
+    const runtimeReady = context.canvasHost.interaction.onRuntimeReady as unknown as {
+      mock: { calls: Array<[CanvasRendererHostRuntime | null]> };
+    };
+    let runtime: CanvasRendererHostRuntime | undefined;
+    await waitFor(() => {
+      runtime = runtimeReady.mock.calls
+        .map(([candidate]) => candidate)
+        .filter((candidate): candidate is CanvasRendererHostRuntime => candidate !== null)
+        .at(-1);
+      expect(runtime?.revealTarget).toBeTypeOf('function');
+    });
+
+    const revealPromise = runtime!.revealTarget!({
+      kind: 'database-table',
+      tableName: 'BLANK_CERT',
+    });
+    await waitFor(() => {
+      expect(commands.execute).toHaveBeenCalledWith('locode.database.openResourceDraft', {
+        fileId: 'db-search-guard-file',
+        openTab: false,
+      });
+    });
+
+    await act(async () => {
+      useDatabaseErStore.getState().setDocument('db-search-guard-file', locallyEditedDocument);
+      rerender(
+        <ERCanvasRenderer context={{ ...context, file: { ...context.file, isDirty: true } }} />,
+      );
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(useDatabaseErStore.getState().documentsByFileId['db-search-guard-file']).toBe(
+        locallyEditedDocument,
+      );
+    });
+
+    let result: unknown;
+    await act(async () => {
+      openDeferred.resolve({
+        resource: { serviceId: 'resource-1', serviceName: remoteDocument.name },
+        fileId: 'db-search-guard-file',
+        document: remoteDocument,
+        schemaBundle: createPublishedBlankCertSchemaBundle(remoteDocument),
+        schemaBundleSource: 'module',
+      });
+      result = await revealPromise;
+    });
+
+    expect(result).toBe('revealed');
+    const state = useDatabaseErStore.getState();
+    const workingColumns = state.documentsByFileId['db-search-guard-file']?.nodes.find(
+      (node) => node.data.tableName === 'BLANK_CERT',
+    )?.data.columns;
+    expect(workingColumns?.some((column) => column.name === 'LOCAL_EDIT')).toBe(true);
+    expect(workingColumns?.some((column) => column.name === 'REMOTE_ONLY')).toBe(false);
+    const remoteColumns = state.compareResultsByFileId[
+      'db-search-guard-file'
+    ]?.metadataSnapshot.tables.find((table) => table.tableName === 'BLANK_CERT')?.columns;
+    expect(remoteColumns?.some((column) => column.name === 'REMOTE_ONLY')).toBe(true);
+  });
+
+  it('cancels a delayed reveal when the renderer switches to another database file', async () => {
+    const documentA = createLocodeResourceDocument();
+    seedLocodeResourceStore(documentA);
+    const openDeferred = createDeferred<unknown>();
+    const commands = {
+      execute: vi.fn((command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return openDeferred.promise;
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return Promise.resolve({});
+        }
+        return Promise.resolve(undefined);
+      }),
+    };
+    const {
+      context: contextA,
+      container,
+      rerender,
+    } = renderCanvas({
+      document: documentA,
+      content: documentA,
+      commands,
+    });
+    initializeReactFlow();
+    reactFlowMockState.instance.setViewport.mockClear();
+    const runtimeReady = contextA.canvasHost.interaction.onRuntimeReady as unknown as {
+      mock: { calls: Array<[CanvasRendererHostRuntime | null]> };
+    };
+    let runtimeA: CanvasRendererHostRuntime | undefined;
+    await waitFor(() => {
+      runtimeA = runtimeReady.mock.calls
+        .map(([candidate]) => candidate)
+        .filter((candidate): candidate is CanvasRendererHostRuntime => candidate !== null)
+        .at(-1);
+      expect(runtimeA?.revealTarget).toBeTypeOf('function');
+    });
+
+    const revealPromise = runtimeA!.revealTarget!({
+      kind: 'database-table',
+      tableName: 'BLANK_CERT',
+    });
+    await waitFor(() => {
+      expect(commands.execute).toHaveBeenCalledWith('locode.database.openResourceDraft', {
+        fileId: 'db-search-guard-file',
+        openTab: false,
+      });
+    });
+
+    const documentB = createLocodeResourceDocument({
+      ...createDocument(),
+      id: 'db-search-guard-b',
+      name: '第二数据库',
+    });
+    const contextB = createContext(documentB, { commands, content: documentB });
+    contextB.file.id = 'db-search-guard-file-b';
+    useDatabaseErStore.setState((state) => ({
+      documentsByFileId: {
+        ...state.documentsByFileId,
+        'db-search-guard-file-b': documentB,
+      },
+      compareResultsByFileId: {
+        ...state.compareResultsByFileId,
+        'db-search-guard-file-b': compareDatabaseSchemas(
+          documentB,
+          createMockRemoteSnapshot(documentB),
+        ),
+      },
+    }));
+    await act(async () => {
+      rerender(<ERCanvasRenderer context={contextB} />);
+      await Promise.resolve();
+    });
+
+    let result: unknown;
+    await act(async () => {
+      openDeferred.resolve({
+        resource: { serviceId: 'resource-1', serviceName: documentA.name },
+        fileId: 'db-search-guard-file',
+        document: documentA,
+        schemaBundle: createPublishedBlankCertSchemaBundle(documentA),
+        schemaBundleSource: 'module',
+      });
+      result = await revealPromise;
+    });
+
+    expect(result).toBe('revealed');
+    expect(reactFlowMockState.instance.setViewport).not.toHaveBeenCalled();
+    expect(container.querySelector('.er-table-drawer')).toBeNull();
+    expect(
+      (reactFlowMockState.props?.nodes as Array<{ selected?: boolean }>).some(
+        (node) => node.selected,
+      ),
+    ).toBe(false);
+    const activeDocument =
+      useDatabaseErStore.getState().documentsByFileId['db-search-guard-file-b'];
+    expect(activeDocument?.id).toBe(documentB.id);
+    expect(
+      activeDocument?.nodes.some((node) =>
+        node.data.columns.some((column) => column.name === 'REMOTE_ONLY'),
+      ),
+    ).toBe(false);
+  });
+
+  it('waits for a delayed first resource open from AI context before revealing the table', async () => {
+    const remoteDocument = createLocodeResourceDocument();
+    const remoteBundle = createPublishedBlankCertSchemaBundle(remoteDocument);
+    const openDeferred = createDeferred<unknown>();
+    const commands = {
+      execute: vi.fn((command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return openDeferred.promise;
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return Promise.resolve({});
+        }
+        return Promise.resolve(undefined);
+      }),
+    };
+    const { context, container } = renderCanvas({
+      document: remoteDocument,
+      content: {
+        type: 'database-er-ai-context',
+        resourceId: 'resource-1',
+        tables: [],
+      },
+      commands,
+    });
+    initializeReactFlow();
+    reactFlowMockState.instance.setViewport.mockClear();
+    const runtimeReady = context.canvasHost.interaction.onRuntimeReady as unknown as {
+      mock: { calls: Array<[CanvasRendererHostRuntime | null]> };
+    };
+    let runtime: CanvasRendererHostRuntime | undefined;
+    await waitFor(() => {
+      runtime = runtimeReady.mock.calls
+        .map(([candidate]) => candidate)
+        .filter((candidate): candidate is CanvasRendererHostRuntime => candidate !== null)
+        .at(-1);
+      expect(runtime?.revealTarget).toBeTypeOf('function');
+    });
+
+    const pendingAnimationFrames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      pendingAnimationFrames.push(callback);
+      return pendingAnimationFrames.length;
+    });
+    let revealSettled = false;
+    let revealResult: unknown;
+    const revealPromise = Promise.resolve(
+      runtime!.revealTarget!({ kind: 'database-table', tableName: 'BLANK_CERT' }),
+    ).then((result) => {
+      revealSettled = true;
+      return result;
+    });
+    await waitFor(() => {
+      expect(commands.execute).toHaveBeenCalledWith('locode.database.openResourceDraft', {
+        fileId: 'db-search-guard-file',
+        openTab: false,
+      });
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(revealSettled).toBe(false);
+
+    await act(async () => {
+      openDeferred.resolve({
+        resource: { serviceId: 'resource-1', serviceName: remoteDocument.name },
+        fileId: 'db-search-guard-file',
+        document: remoteDocument,
+        schemaBundle: remoteBundle,
+        schemaBundleSource: 'module',
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    for (let frame = 0; frame < 20 && !revealSettled; frame += 1) {
+      await act(async () => {
+        pendingAnimationFrames.shift()?.(frame);
+        await Promise.resolve();
+      });
+    }
+    await act(async () => {
+      revealResult = await revealPromise;
+    });
+
+    expect(revealResult).toBe('revealed');
+    await waitFor(() => {
+      const selectedNode = (
+        reactFlowMockState.props?.nodes as Array<{
+          id: string;
+          selected?: boolean;
+        }>
+      ).find((node) => node.id === 'table-blank-cert');
+      expect(selectedNode?.selected).toBe(true);
+    });
+    expect(container.querySelector('.er-table-drawer') === null).toBe(false);
+    expect(reactFlowMockState.instance.setViewport).toHaveBeenLastCalledWith(expect.any(Object), {
+      duration: 240,
+    });
   });
 
   it('forces Locode resource hydration when external tab content changes after AI publish', async () => {
@@ -1252,5 +2161,338 @@ describe('ER canvas search guard', () => {
         nodes: [{ id: 'table-blank-cert' }, { id: 'table-blank-application' }],
       }),
     );
+  });
+
+  it('centers manual table selection and Focus Selected above the current drawer', async () => {
+    const { container } = renderCanvas();
+    initializeReactFlow();
+    reactFlowMockState.instance.setViewport.mockClear();
+    const canvas = container.querySelector<HTMLElement>('.er-canvas');
+    await waitFor(() => {
+      expect((reactFlowMockState.props?.nodes as unknown[])?.length).toBe(3);
+    });
+    const node = (reactFlowMockState.props?.nodes as Array<{ id: string }>).find(
+      (item) => item.id === 'table-blank-cert',
+    );
+    expect(canvas === null).toBe(false);
+    expect(node).toBeDefined();
+
+    await act(async () => {
+      (
+        reactFlowMockState.props?.onNodeClick as (
+          event: { target: EventTarget },
+          selectedNode: { id: string },
+        ) => void
+      )?.({ target: canvas! }, node!);
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(reactFlowMockState.instance.setViewport.mock.calls.length).toBe(1);
+    });
+    const drawer = container.querySelector<HTMLElement>('.er-table-drawer');
+    expect(drawer === null).toBe(false);
+    const drawerHeight = Number.parseFloat(drawer!.style.height);
+    const viewport = reactFlowMockState.instance.setViewport.mock.calls[0]?.[0] as {
+      x: number;
+      y: number;
+      zoom: number;
+    };
+    const projectedCenterX = viewport.x + (100 + 380 / 2) * viewport.zoom;
+    const projectedCenterY = viewport.y + (200 + 160 / 2) * viewport.zoom;
+    expect(Math.abs(projectedCenterX - 600)).toBeLessThan(0.001);
+    expect(Math.abs(projectedCenterY - (104 + (900 - 104 - drawerHeight - 16) / 2))).toBeLessThan(
+      0.001,
+    );
+    expect(reactFlowMockState.instance.setViewport.mock.calls[0]?.[1]).toEqual({ duration: 240 });
+
+    reactFlowMockState.instance.setViewport.mockClear();
+    const focusAction = toolRailMockState.props?.actions?.find(
+      (action) => action.id === 'focus-selection',
+    );
+    expect(focusAction?.disabled).toBe(false);
+    await act(async () => {
+      focusAction?.onClick?.();
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(reactFlowMockState.instance.setViewport.mock.calls.length).toBe(1);
+    });
+    expect(reactFlowMockState.instance.setViewport.mock.calls[0]?.[1]).toEqual({ duration: 240 });
+  });
+
+  it('waits for a measured runtime node and lets the latest table focus win', async () => {
+    const { container } = renderCanvas();
+    initializeReactFlow();
+    reactFlowMockState.instance.setViewport.mockClear();
+    const canvas = container.querySelector<HTMLElement>('.er-canvas');
+    await waitFor(() => {
+      expect((reactFlowMockState.props?.nodes as unknown[])?.length).toBe(3);
+    });
+    const nodes = reactFlowMockState.props?.nodes as Array<{
+      id: string;
+      position: { x: number; y: number };
+    }>;
+    const firstNode = nodes.find((item) => item.id === 'table-blank-cert')!;
+    const latestNode = nodes.find((item) => item.id === 'table-blank-application')!;
+    let latestMeasurementCalls = 0;
+    reactFlowMockState.instance.getNode.mockImplementation((nodeId: string) => {
+      const node = (reactFlowMockState.props?.nodes as typeof nodes).find(
+        (item) => item.id === nodeId,
+      );
+      if (!node) return undefined;
+      if (nodeId === latestNode.id) {
+        latestMeasurementCalls += 1;
+      }
+      return {
+        ...node,
+        measured:
+          nodeId === latestNode.id && latestMeasurementCalls < 3
+            ? { width: 0, height: 0 }
+            : { width: 380, height: 160 },
+      };
+    });
+
+    await act(async () => {
+      const onNodeClick = reactFlowMockState.props?.onNodeClick as (
+        event: { target: EventTarget },
+        selectedNode: { id: string },
+      ) => void;
+      onNodeClick({ target: canvas! }, firstNode);
+      onNodeClick({ target: canvas! }, latestNode);
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(reactFlowMockState.instance.setViewport.mock.calls.length).toBe(1);
+    });
+    expect(latestMeasurementCalls).toBe(3);
+    expect(reactFlowMockState.instance.getNodesBounds.mock.calls[0]?.[0]?.[0]?.id).toBe(
+      latestNode.id,
+    );
+  });
+
+  it('cancels a delayed table focus when the user starts moving the canvas', async () => {
+    const { container } = renderCanvas();
+    initializeReactFlow();
+    reactFlowMockState.instance.setViewport.mockClear();
+    const canvas = container.querySelector<HTMLElement>('.er-canvas');
+    await waitFor(() => {
+      expect((reactFlowMockState.props?.nodes as unknown[])?.length).toBe(3);
+    });
+    const node = (
+      reactFlowMockState.props?.nodes as Array<{
+        id: string;
+        position: { x: number; y: number };
+      }>
+    ).find((item) => item.id === 'table-blank-cert')!;
+    reactFlowMockState.instance.getNode.mockImplementation(() => ({
+      ...node,
+      measured: { width: 0, height: 0 },
+    }));
+
+    await act(async () => {
+      (
+        reactFlowMockState.props?.onNodeClick as (
+          event: { target: EventTarget },
+          selectedNode: { id: string },
+        ) => void
+      )({ target: canvas! }, node);
+      (reactFlowMockState.props?.onMoveStart as (event: MouseEvent) => void)?.(
+        new MouseEvent('mousedown'),
+      );
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('.er-table-drawer') === null).toBe(false);
+    expect(reactFlowMockState.instance.setViewport.mock.calls.length).toBe(0);
+  });
+
+  it('keeps a delayed table focus when React Flow starts a programmatic move', async () => {
+    const { container } = renderCanvas();
+    initializeReactFlow();
+    reactFlowMockState.instance.setViewport.mockClear();
+    const canvas = container.querySelector<HTMLElement>('.er-canvas');
+    await waitFor(() => {
+      expect((reactFlowMockState.props?.nodes as unknown[])?.length).toBe(3);
+    });
+    const node = (
+      reactFlowMockState.props?.nodes as Array<{
+        id: string;
+        position: { x: number; y: number };
+      }>
+    ).find((item) => item.id === 'table-blank-cert')!;
+    let measurementCalls = 0;
+    reactFlowMockState.instance.getNode.mockImplementation(() => {
+      measurementCalls += 1;
+      return {
+        ...node,
+        measured: measurementCalls < 3 ? { width: 0, height: 0 } : { width: 380, height: 160 },
+      };
+    });
+
+    await act(async () => {
+      (
+        reactFlowMockState.props?.onNodeClick as (
+          event: { target: EventTarget },
+          selectedNode: { id: string },
+        ) => void
+      )({ target: canvas! }, node);
+      (reactFlowMockState.props?.onMoveStart as (event: null) => void)?.(null);
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(reactFlowMockState.instance.setViewport.mock.calls.length).toBe(1);
+    });
+    expect(measurementCalls).toBe(3);
+  });
+
+  it('does not let a queued relation reveal override a later user move', async () => {
+    const { context } = renderCanvas();
+    initializeReactFlow();
+    reactFlowMockState.instance.fitView.mockClear();
+    await waitFor(() => {
+      expect((reactFlowMockState.props?.nodes as unknown[])?.length).toBe(3);
+    });
+    const runtimeReady = context.canvasHost.interaction.onRuntimeReady as unknown as {
+      mock: { calls: Array<[CanvasRendererHostRuntime | null]> };
+    };
+    let runtime: CanvasRendererHostRuntime | undefined;
+    await waitFor(() => {
+      runtime = runtimeReady.mock.calls
+        .map(([candidate]) => candidate)
+        .filter((candidate): candidate is CanvasRendererHostRuntime => candidate !== null)
+        .at(-1);
+      expect(runtime?.revealTarget).toBeTypeOf('function');
+    });
+    const pendingAnimationFrames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      pendingAnimationFrames.push(callback);
+      return pendingAnimationFrames.length;
+    });
+
+    let revealResult: unknown;
+    const revealPromise = runtime!.revealTarget!({
+      kind: 'database-relation',
+      sourceTable: 'BLANK_CERT',
+      targetTable: 'BLANK_CERT_APPLICATION',
+    });
+    await act(async () => {
+      pendingAnimationFrames.shift()?.(0);
+      await Promise.resolve();
+      revealResult = await revealPromise;
+    });
+    expect(revealResult).toBe('revealed');
+    expect(pendingAnimationFrames).toHaveLength(1);
+
+    await act(async () => {
+      (reactFlowMockState.props?.onMoveStart as (event: MouseEvent) => void)?.(
+        new MouseEvent('mousedown'),
+      );
+      pendingAnimationFrames.shift()?.(1);
+      await Promise.resolve();
+    });
+
+    expect(reactFlowMockState.instance.fitView).not.toHaveBeenCalled();
+  });
+
+  it('consumes a superseded MCP reveal without reporting a false not-found result', async () => {
+    const { context } = renderCanvas();
+    initializeReactFlow();
+    reactFlowMockState.instance.setViewport.mockClear();
+    reactFlowMockState.instance.setViewport.mockImplementation(() => new Promise(() => undefined));
+    await waitFor(() => {
+      expect((reactFlowMockState.props?.nodes as unknown[])?.length).toBe(3);
+    });
+    const runtimeReady = context.canvasHost.interaction.onRuntimeReady as unknown as {
+      mock: { calls: Array<[CanvasRendererHostRuntime | null]> };
+    };
+    let runtime: CanvasRendererHostRuntime | undefined;
+    await waitFor(() => {
+      runtime = runtimeReady.mock.calls
+        .map(([candidate]) => candidate)
+        .filter((candidate): candidate is CanvasRendererHostRuntime => candidate !== null)
+        .at(-1);
+      expect(runtime?.revealTarget).toBeTypeOf('function');
+    });
+    let results: unknown[] = [];
+    await act(async () => {
+      results = await Promise.all([
+        runtime!.revealTarget!({ kind: 'database-table', tableName: 'BLANK_CERT' }),
+        runtime!.revealTarget!({
+          kind: 'database-table',
+          tableName: 'BLANK_CERT_APPLICATION',
+        }),
+      ]);
+    });
+
+    expect(results).toEqual(['revealed', 'revealed']);
+    expect(reactFlowMockState.instance.setViewport.mock.calls.length).toBe(1);
+    expect(reactFlowMockState.instance.getNodesBounds.mock.calls[0]?.[0]?.[0]?.id).toBe(
+      'table-blank-application',
+    );
+  });
+
+  it('preserves a resized drawer height across table changes without refocusing on drag', async () => {
+    const { container } = renderCanvas();
+    initializeReactFlow();
+    reactFlowMockState.instance.setViewport.mockClear();
+    const canvas = container.querySelector<HTMLElement>('.er-canvas');
+    await waitFor(() => {
+      expect((reactFlowMockState.props?.nodes as unknown[])?.length).toBe(3);
+    });
+    const nodes = reactFlowMockState.props?.nodes as Array<{ id: string }>;
+    const firstNode = nodes.find((item) => item.id === 'table-blank-cert')!;
+    const secondNode = nodes.find((item) => item.id === 'table-blank-application')!;
+    const selectNode = async (node: { id: string }) => {
+      await act(async () => {
+        (
+          reactFlowMockState.props?.onNodeClick as (
+            event: { target: EventTarget },
+            selectedNode: { id: string },
+          ) => void
+        )({ target: canvas! }, node);
+        await Promise.resolve();
+      });
+    };
+
+    await selectNode(firstNode);
+    await waitFor(() => {
+      expect(reactFlowMockState.instance.setViewport.mock.calls.length).toBe(1);
+    });
+    const firstDrawer = container.querySelector<HTMLElement>('.er-table-drawer')!;
+    const initialHeight = Number.parseFloat(firstDrawer.style.height);
+    const resizeHandle = firstDrawer.querySelector<HTMLElement>('.er-table-drawer__resize-handle')!;
+    const focusCallsBeforeResize = reactFlowMockState.instance.setViewport.mock.calls.length;
+    const pointerEvent = (type: string, clientY: number) => {
+      const event = new Event(type, { bubbles: true });
+      Object.defineProperty(event, 'clientY', { value: clientY });
+      return event;
+    };
+
+    act(() => {
+      fireEvent(resizeHandle, pointerEvent('pointerdown', 600));
+      fireEvent(window, pointerEvent('pointermove', 500));
+      fireEvent(window, pointerEvent('pointerup', 500));
+    });
+    await waitFor(() => {
+      expect(Number.parseFloat(firstDrawer.style.height)).toBe(initialHeight + 100);
+    });
+    expect(reactFlowMockState.instance.setViewport.mock.calls.length).toBe(focusCallsBeforeResize);
+
+    await selectNode(secondNode);
+    await waitFor(() => {
+      expect(reactFlowMockState.instance.setViewport.mock.calls.length).toBe(
+        focusCallsBeforeResize + 1,
+      );
+    });
+    const secondDrawer = container.querySelector<HTMLElement>('.er-table-drawer')!;
+    expect(secondDrawer === firstDrawer).toBe(false);
+    expect(Number.parseFloat(secondDrawer.style.height)).toBe(initialHeight + 100);
   });
 });

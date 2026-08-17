@@ -296,7 +296,7 @@ const LOCODE_BASE_TOOLS: Array<{
       type: 'object',
       properties: {
         resourceId: { type: 'string' },
-        tableNames: { type: 'array', items: { type: 'string' } },
+        tableNames: { type: 'array', minItems: 1, items: { type: 'string' } },
         confirmWrite: { type: 'boolean' },
       },
       required: ['tableNames'],
@@ -669,7 +669,6 @@ const LOCODE_BASE_TOOLS: Array<{
 
 const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
   LOCODE_APPLICATION_LIST_TOOL_NAME,
-  LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
   LOCODE_ID_GENERATE_TOOL_NAME,

@@ -4,6 +4,7 @@ import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.LeftRightPair;
+import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.Lexer;
 import com.centit.support.compiler.VariableFormula;
 import com.centit.support.database.orm.JpaMetadata;
@@ -12,9 +13,15 @@ import com.centit.support.database.utils.FieldType;
 import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.database.utils.QueryAndNamedParams;
 import com.centit.support.database.utils.QueryUtils;
+import com.centit.support.database.utils.StrictSqlAccess;
+import com.centit.support.database.utils.StrictSqlFilter;
+import com.centit.support.database.utils.StrictSqlFilterDiagnostic;
+import com.centit.support.database.utils.StrictSqlReasonCode;
+import com.centit.support.database.utils.StrictSqlResult;
 import com.centit.support.network.HtmlFormUtils;
 import lombok.Getter;
 import lombok.Setter;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.userunitengine.SysUnitFilterEngine;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
 import net.locode.platform.framework.userunitengine.UserUnitVariableTranslate;
@@ -197,21 +204,44 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
     }
 
     /**
+     * 严格翻译：把数据范围过滤条件注入语句的锚点位置（fail-close）。
+     * 与旧宽松翻译不同：过滤表达式中的变量取不到值、字段无法解析、参数冲突、
+     * 语句缺少必需锚点（{required 表:别名}）时不再静默跳过，而是抛出异常拒绝执行。
+     * 表不匹配的过滤条件（表达式中 [表.字段] 的表前缀与锚点表无关）仍然跳过，
+     * 以支持"表A全量、表B过滤"的多表语义。
      * @param queryStatement queryStatement
      * @param filters Collection filters
      * toSql 是否为sql语句，否：表示hql ，是：表示 sql
      * @param jointSql 变量内嵌在语句中，不用参数
      * @param isUnion 多个过滤之间是否是并集
-     * @return translateQuery
+     * @return 翻译后的语句与参数
      */
     public QueryAndNamedParams translateQuery(String queryStatement, Collection<String> filters,
                                               boolean jointSql, boolean isUnion){
-        return ParamsDrivenSQL.translateQuery(queryStatement,
-                filters, isUnion, new DataPowerFilterTranslate(jointSql,this));
+        List<StrictSqlFilter> strictFilters = new ArrayList<>();
+        if (filters != null) {
+            int filterIndex = 0;
+            for (String filter : filters) {
+                if (StringUtils.isNotBlank(filter)) {
+                    strictFilters.add(new StrictSqlFilter("f" + filterIndex, filter));
+                }
+                filterIndex++;
+            }
+        }
+        StrictSqlResult result = ParamsDrivenSQL.translateQueryStrict(queryStatement,
+                StrictSqlAccess.FILTERED, strictFilters, isUnion,
+                new DataPowerFilterTranslate(jointSql, this));
+        if (!result.isReady()) {
+            throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
+                "数据范围过滤条件无法编译注入：" + result.reasonCode()
+                    + describeFailedFilters(strictFilters, result.filters()));
+        }
+        return result.query();
     }
 
     /**
-     * 权限查询，同一锚点内多个过滤条件取并集（isUnion=true，任一匹配即命中）
+     * 权限查询，同一锚点内多个过滤条件取并集（isUnion=true，任一匹配即命中）；
+     * 编译失败时抛出异常（fail-close）。
      * @param queryStatement queryStatement
      * @param filters Collection filters
      * @return translateSqlQuery
@@ -219,6 +249,34 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
     public QueryAndNamedParams translateQuery
             (String queryStatement,Collection<String> filters){
         return translateQuery(queryStatement, filters,false, true);
+    }
+
+    private static String describeFailedFilters(List<StrictSqlFilter> strictFilters,
+                                                List<StrictSqlFilterDiagnostic> diagnostics) {
+        if (diagnostics == null) {
+            return "";
+        }
+        StringBuilder desc = new StringBuilder();
+        for (StrictSqlFilterDiagnostic diagnostic : diagnostics) {
+            if (StrictSqlReasonCode.READY.equals(diagnostic.reasonCode())) {
+                continue;
+            }
+            desc.append(" [").append(diagnostic.filterId()).append(' ')
+                .append(diagnostic.reasonCode()).append(']');
+        }
+        if (desc.isEmpty()) {
+            return "";
+        }
+        desc.append(" 表达式：");
+        for (StrictSqlFilterDiagnostic diagnostic : diagnostics) {
+            if (!StrictSqlReasonCode.READY.equals(diagnostic.reasonCode())) {
+                strictFilters.stream()
+                    .filter(f -> f.filterId().equals(diagnostic.filterId()))
+                    .findFirst()
+                    .ifPresent(f -> desc.append(f.expression()).append("; "));
+            }
+        }
+        return desc.toString();
     }
 
     /**

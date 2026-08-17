@@ -87,6 +87,8 @@ public class TableStructDao extends BaseDaoImpl<TableStruct, String> {
             this.saveNewObject(tableStruct);
         }
         tableStruct.copyMetaTable(metaTable);
+        // 物理表反向同步到元数据后，表结构草稿与真实库已经一致。
+        tableStruct.setPublishStatus("S");
         this.updateObject(tableStruct);
     }
 }

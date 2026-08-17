@@ -116,10 +116,10 @@ describe('MCP activity controller', () => {
 
   it('opens background targets first and activates only the primary target', async () => {
     const controller = createController({ now: () => 11_000 });
-    const calls: Array<{ id: string; activate: boolean }> = [];
+    const calls: Array<{ id: string; activate: boolean; intent: string }> = [];
     controller.setRuntime({
       navigateTarget: async (target, options) => {
-        calls.push({ id: target.targetId, activate: options.activate });
+        calls.push({ id: target.targetId, activate: options.activate, intent: options.intent });
         return { outcome: options.activate ? 'opened' : 'background' };
       },
     });
@@ -145,9 +145,153 @@ describe('MCP activity controller', () => {
       }),
     ]);
     expect(calls).toEqual([
-      { id: 'api-b', activate: false },
-      { id: 'page-a', activate: true },
+      { id: 'api-b', activate: false, intent: 'automatic' },
+      { id: 'page-a', activate: true, intent: 'automatic' },
     ]);
+  });
+
+  it('reuses one automatic MCP preview slot across old multi-target activities', async () => {
+    const controller = createController({ now: () => 11_000 });
+    const calls: Array<{
+      id: string;
+      intent: string;
+      replacePreviewFileId?: string | undefined;
+    }> = [];
+    controller.setRuntime({
+      navigateTarget: async (target, options) => {
+        calls.push({
+          id: target.targetId,
+          intent: options.intent,
+          ...(options.replacePreviewFileId
+            ? { replacePreviewFileId: options.replacePreviewFileId }
+            : {}),
+        });
+        return {
+          outcome: options.activate ? 'opened' : 'background',
+          ...(target.kind === 'file' ? { previewFileId: target.fileId } : {}),
+        };
+      },
+    });
+
+    await controller.ingest([
+      activity(1, {
+        targets: [
+          {
+            targetId: 'page-a',
+            kind: 'file',
+            fileId: 'page-a',
+            surface: 'page',
+            action: 'updated',
+          },
+          {
+            targetId: 'page-b',
+            kind: 'file',
+            fileId: 'page-b',
+            surface: 'page',
+            action: 'updated',
+          },
+          {
+            targetId: 'page-c',
+            kind: 'file',
+            fileId: 'page-c',
+            surface: 'page',
+            action: 'updated',
+          },
+        ],
+        primaryTargetId: 'page-c',
+      }),
+    ]);
+    await controller.ingest([
+      activity(2, {
+        eventId: 'event-2',
+        operationId: 'operation-2',
+        targets: [
+          {
+            targetId: 'page-d',
+            kind: 'file',
+            fileId: 'page-d',
+            surface: 'page',
+            action: 'updated',
+          },
+        ],
+        primaryTargetId: 'page-d',
+      }),
+    ]);
+
+    expect(calls).toEqual([
+      { id: 'page-a', intent: 'automatic' },
+      { id: 'page-b', intent: 'automatic', replacePreviewFileId: 'page-a' },
+      { id: 'page-c', intent: 'automatic', replacePreviewFileId: 'page-b' },
+      { id: 'page-d', intent: 'automatic', replacePreviewFileId: 'page-c' },
+    ]);
+  });
+
+  it('syncs mkdir and three independent file revisions before reusing the preview slot', async () => {
+    const controller = createController({ now: () => 11_000 });
+    const calls: string[] = [];
+    const replacements: Array<string | undefined> = [];
+    controller.setRuntime({
+      syncWorkspace: async (event) => {
+        calls.push(`sync:${event.workspace?.revision}`);
+      },
+      navigateTarget: async (target, options) => {
+        calls.push(`navigate:${target.targetId}`);
+        if (target.kind !== 'file') return { outcome: 'opened' };
+        replacements.push(options.replacePreviewFileId);
+        return { outcome: 'opened', previewFileId: target.fileId };
+      },
+    });
+    const workspace = (revision: number) => ({
+      changeId: `change-${revision}`,
+      revision: String(revision),
+      updatedAt: `2026-08-12T10:00:0${revision}.000Z`,
+      reason: 'file-tree-manifest-updated' as const,
+    });
+
+    await controller.ingest([
+      activity(1, {
+        eventId: 'event-mkdir',
+        operationId: 'operation-mkdir',
+        workspace: workspace(1),
+        targets: [
+          {
+            targetId: 'folder-new',
+            kind: 'workspace-node',
+            nodeId: 'folder-new',
+            action: 'mkdir',
+          },
+        ],
+      }),
+      ...['page-a', 'page-b', 'page-c'].map((fileId, index) =>
+        activity(index + 2, {
+          eventId: `event-${fileId}`,
+          operationId: `operation-${fileId}`,
+          workspace: workspace(index + 2),
+          targets: [
+            {
+              targetId: fileId,
+              kind: 'file',
+              fileId,
+              surface: 'page',
+              action: 'updated',
+            },
+          ],
+          primaryTargetId: fileId,
+        }),
+      ),
+    ]);
+
+    expect(calls).toEqual([
+      'sync:1',
+      'navigate:folder-new',
+      'sync:2',
+      'navigate:page-a',
+      'sync:3',
+      'navigate:page-b',
+      'sync:4',
+      'navigate:page-c',
+    ]);
+    expect(replacements).toEqual([undefined, 'page-a', 'page-b']);
   });
 
   it('does not navigate or toast in a non-owner window', async () => {
@@ -162,7 +306,7 @@ describe('MCP activity controller', () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it('opens targets in the background while every window is unfocused', async () => {
+  it('prepares the primary target while every window is unfocused', async () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(false);
     const controller = createMcpActivityController({
       applicationId: 'app-1',
@@ -182,8 +326,8 @@ describe('MCP activity controller', () => {
     await controller.ingest([activity(1)]);
     expect(syncWorkspace).toHaveBeenCalledOnce();
     expect(navigateTarget).toHaveBeenCalledOnce();
-    expect(navigateTarget.mock.calls[0]?.[1]).toMatchObject({ activate: false });
-    expect(notify).toHaveBeenCalledWith('success', 'MCP 已完成 1 个资源，点击活动查看');
+    expect(navigateTarget.mock.calls[0]?.[1]).toMatchObject({ activate: true });
+    expect(notify).toHaveBeenCalledWith('success', 'MCP 已更新 1 个资源');
     expect(controller.getSnapshot().unreadCount).toBe(1);
   });
 
@@ -200,7 +344,7 @@ describe('MCP activity controller', () => {
     expect(activateValues).toEqual([false]);
   });
 
-  it('does not smart-follow while focus is inside the page canvas iframe', async () => {
+  it('smart-follows while focus is on the page canvas iframe', async () => {
     const frame = document.createElement('iframe');
     document.body.appendChild(frame);
     frame.focus();
@@ -227,8 +371,30 @@ describe('MCP activity controller', () => {
     });
 
     await controller.ingest([activity(1, { expiresAt: 20_000 })]);
-    expect(activateValues).toEqual([false]);
+    expect(activateValues).toEqual([true]);
     frame.remove();
+  });
+
+  it('does not smart-follow while a host input is focused', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    input.focus();
+    const controller = createController({
+      now: () => 15_000,
+      canSmartFollow: undefined,
+    });
+    const activateValues: boolean[] = [];
+    controller.setRuntime({
+      navigateTarget: async (_target, options) => {
+        activateValues.push(options.activate);
+        return { outcome: 'background' };
+      },
+    });
+
+    await controller.ingest([activity(1, { expiresAt: 20_000 })]);
+    expect(activateValues).toEqual([false]);
+    input.remove();
   });
 
   it('does not smart-follow during a long pointer drag', async () => {
@@ -253,9 +419,13 @@ describe('MCP activity controller', () => {
     window.dispatchEvent(new Event('pointerup'));
   });
 
-  it('does not steal focus after the user interacted since operation start', async () => {
+  it('waits for the short idle guard after an interaction during an operation', async () => {
     let currentNow = 10_000;
-    const controller = createController({ now: () => currentNow });
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const controller = createController({
+      now: () => currentNow,
+      canSmartFollow: undefined,
+    });
     const activateValues: boolean[] = [];
     controller.setRuntime({
       navigateTarget: async (_target, options) => {
@@ -271,6 +441,7 @@ describe('MCP activity controller', () => {
     ]);
     currentNow = 11_000;
     window.dispatchEvent(new Event('pointerdown'));
+    window.dispatchEvent(new Event('pointerup'));
     await controller.ingest([
       activity(2, {
         eventId: 'event-success',
@@ -278,6 +449,40 @@ describe('MCP activity controller', () => {
       }),
     ]);
     expect(activateValues).toEqual([false]);
+  });
+
+  it('smart-follows after the idle guard even when the interaction happened after start', async () => {
+    let currentNow = 10_000;
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const controller = createController({
+      now: () => currentNow,
+      canSmartFollow: undefined,
+    });
+    const activateValues: boolean[] = [];
+    controller.setRuntime({
+      navigateTarget: async (_target, options) => {
+        activateValues.push(options.activate);
+        return { outcome: options.activate ? 'opened' : 'background' };
+      },
+    });
+    await controller.ingest([
+      activity(1, {
+        phase: 'started',
+        occurredAt: new Date(currentNow).toISOString(),
+      }),
+    ]);
+    currentNow = 11_000;
+    window.dispatchEvent(new Event('pointerdown'));
+    window.dispatchEvent(new Event('pointerup'));
+    currentNow = 14_000;
+
+    await controller.ingest([
+      activity(2, {
+        eventId: 'event-success-after-idle',
+        occurredAt: new Date(currentNow).toISOString(),
+      }),
+    ]);
+    expect(activateValues).toEqual([true]);
   });
 
   it('stores dirty conflicts and supports Browser Agent ingestion through the same queue', async () => {
@@ -334,11 +539,16 @@ describe('MCP activity controller', () => {
   it('refreshes the workspace before reopening a target from activity history', async () => {
     const controller = createController({ now: () => 11_000 });
     const calls: string[] = [];
+    const navigationOptions: Array<{
+      intent: string;
+      replacePreviewFileId?: string | undefined;
+    }> = [];
     controller.setRuntime({
       syncWorkspace: async () => void calls.push('sync'),
-      navigateTarget: async () => {
+      navigateTarget: async (_target, options) => {
         calls.push('navigate');
-        return { outcome: 'opened' };
+        navigationOptions.push(options);
+        return { outcome: 'opened', previewFileId: 'page-a' };
       },
     });
     await controller.ingest([activity(1)]);
@@ -346,6 +556,11 @@ describe('MCP activity controller', () => {
 
     await expect(controller.openTarget('operation-1', 'page-a')).resolves.toBe(true);
     expect(calls).toEqual(['sync', 'navigate']);
+    expect(navigationOptions).toEqual([
+      expect.objectContaining({ intent: 'automatic' }),
+      expect.objectContaining({ intent: 'manual' }),
+    ]);
+    expect(navigationOptions[1]).not.toHaveProperty('replacePreviewFileId');
   });
 
   it('records Browser Agent writes to design files as file activities', async () => {

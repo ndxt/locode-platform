@@ -12,7 +12,13 @@ export type PermissionUserStatus = 'active' | 'disabled';
 
 export type PermissionApiMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
-export type PermissionDataScopeMode = 'all' | 'org' | 'org-and-children' | 'self' | 'custom';
+/**
+ * 接口数据范围三态：
+ * - all：显式全量放开（保存为 'all'）
+ * - scopes：启用应用内已定义的数据范围（保存为逗号分隔的 scope code）
+ * - none：不启用数据范围（保存为空，放开）
+ */
+export type PermissionDataScopeMode = 'all' | 'scopes' | 'none';
 
 export interface PermissionMenuItem {
   id: string;
@@ -79,17 +85,23 @@ export interface PermissionApiResource {
 export interface PermissionRoleApiGrant {
   roleId: string;
   apiIds: string[];
+  fingerprint?: string;
 }
 
-export interface PermissionOrgOption {
-  id: string;
+/** 应用内已定义的数据范围（F_OPT_DATA_SCOPE 记录），供授权界面多选 */
+export interface PermissionDataScopeOption {
+  code: string;
   name: string;
-  parentId: string | null;
+  memo?: string;
+  moduleId?: string;
 }
 
 export interface PermissionRoleDataScope {
   roleId: string;
   apiId: string;
   mode: PermissionDataScopeMode;
-  orgIds: string[];
+  /** mode 为 scopes 时选中的 scope code 列表 */
+  scopeCodes: string[];
+  /** 后台原始值，仅用于展示 */
+  rawScopeCodes?: string | null;
 }

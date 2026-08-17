@@ -49,8 +49,10 @@ function resetPermissionState() {
   snapshot.setRoles([]);
   snapshot.setUsers([]);
   snapshot.setMenuRoleGrants([]);
+  snapshot.setApiResources([]);
   snapshot.setApiGrants([]);
   snapshot.setDataScopes([]);
+  snapshot.setDataScopeOptions([]);
 }
 
 describe('permission role commands', () => {
@@ -189,53 +191,207 @@ describe('permission role commands', () => {
     );
   });
 
-  it('diffs API data permission saves into role-power host actions', async () => {
-    const execute = vi.fn().mockResolvedValue({ ok: true });
+  it('saves API data permissions through one atomic host action and trusts the reread result', async () => {
+    const execute = vi.fn().mockResolvedValue({
+      ok: true,
+      data: {
+        roleCode: 'admin',
+        applicationId: 'app-1',
+        fingerprint: 'fingerprint-next',
+        powers: [
+          { optApiId: 'api-new', optScopeCodes: 'all' },
+          { optApiId: 'api-changed', optScopeCodes: 'all' },
+        ],
+      },
+    });
     const context = createContext(execute);
     getPermissionStateSnapshot().setRoles([createRole()]);
+    getPermissionStateSnapshot().setApiResources([
+      {
+        id: 'api-old',
+        group: '',
+        name: '',
+        method: 'GET',
+        path: '',
+        permission: '',
+        description: '',
+      },
+      {
+        id: 'api-changed',
+        group: '',
+        name: '',
+        method: 'GET',
+        path: '',
+        permission: '',
+        description: '',
+      },
+      {
+        id: 'api-new',
+        group: '',
+        name: '',
+        method: 'GET',
+        path: '',
+        permission: '',
+        description: '',
+      },
+    ]);
     getPermissionStateSnapshot().setApiGrants([
-      { roleId: 'admin', apiIds: ['api-old', 'api-changed'] },
+      {
+        roleId: 'admin',
+        apiIds: ['api-old', 'api-changed'],
+        fingerprint: 'fingerprint-current',
+      },
     ]);
     getPermissionStateSnapshot().setDataScopes([
-      { roleId: 'admin', apiId: 'api-changed', mode: 'org', orgIds: [] },
+      { roleId: 'admin', apiId: 'api-changed', mode: 'none', scopeCodes: [] },
     ]);
 
     await getCommand(PERMISSION_ROLE_COMMAND_IDS.saveApiDataPermissions).execute(context, {
       roleId: 'admin',
       apiIds: ['api-new', 'api-changed'],
       dataScopes: [
-        { roleId: 'admin', apiId: 'api-new', mode: 'all', orgIds: [] },
-        { roleId: 'admin', apiId: 'api-changed', mode: 'self', orgIds: [] },
+        { roleId: 'admin', apiId: 'api-new', mode: 'all', scopeCodes: [] },
+        { roleId: 'admin', apiId: 'api-changed', mode: 'all', scopeCodes: [] },
       ],
     });
 
     expect(execute).toHaveBeenCalledWith(
       'admin.invoke',
       expect.objectContaining({
-        action: 'removeRolePower',
-        params: { record: { roleCode: 'admin', optApiId: 'api-old' } },
+        action: 'syncRoleApiPowers',
+        params: {
+          record: expect.objectContaining({
+            roleCode: 'admin',
+            applicationId: 'app-1',
+            expectedFingerprint: 'fingerprint-current',
+            powers: [
+              { optApiId: 'api-new', optScopeCodes: 'all' },
+              { optApiId: 'api-changed', optScopeCodes: 'all' },
+            ],
+          }),
+        },
       }),
     );
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(getPermissionStateSnapshot().apiGrants).toEqual([
+      {
+        roleId: 'admin',
+        apiIds: ['api-new', 'api-changed'],
+        fingerprint: 'fingerprint-next',
+      },
+    ]);
+  });
+
+  it('encodes selected scope codes as a comma separated value and decodes the reread result', async () => {
+    const execute = vi.fn().mockResolvedValue({
+      ok: true,
+      data: {
+        fingerprint: 'next',
+        powers: [
+          { optApiId: 'api-scopes', optScopeCodes: 'scope-a,scope-b' },
+          { optApiId: 'api-none', optScopeCodes: null },
+        ],
+      },
+    });
+    const context = createContext(execute);
+    getPermissionStateSnapshot().setRoles([createRole()]);
+    getPermissionStateSnapshot().setApiResources([
+      {
+        id: 'api-scopes',
+        group: '',
+        name: '',
+        method: 'GET',
+        path: '',
+        permission: '',
+        description: '',
+      },
+      {
+        id: 'api-none',
+        group: '',
+        name: '',
+        method: 'GET',
+        path: '',
+        permission: '',
+        description: '',
+      },
+    ]);
+    getPermissionStateSnapshot().setApiGrants([
+      { roleId: 'admin', apiIds: ['api-scopes', 'api-none'], fingerprint: 'current' },
+    ]);
+
+    await getCommand(PERMISSION_ROLE_COMMAND_IDS.saveApiDataPermissions).execute(context, {
+      roleId: 'admin',
+      apiIds: ['api-scopes', 'api-none'],
+      dataScopes: [
+        {
+          roleId: 'admin',
+          apiId: 'api-scopes',
+          mode: 'scopes',
+          scopeCodes: ['scope-a', 'scope-b'],
+        },
+        { roleId: 'admin', apiId: 'api-none', mode: 'none', scopeCodes: [] },
+      ],
+    });
+
     expect(execute).toHaveBeenCalledWith(
       'admin.invoke',
       expect.objectContaining({
-        action: 'removeRolePower',
-        params: { record: { roleCode: 'admin', optApiId: 'api-changed' } },
+        action: 'syncRoleApiPowers',
+        params: {
+          record: expect.objectContaining({
+            powers: [
+              { optApiId: 'api-scopes', optScopeCodes: 'scope-a,scope-b' },
+              { optApiId: 'api-none', optScopeCodes: '' },
+            ],
+          }),
+        },
       }),
     );
-    expect(execute).toHaveBeenCalledWith(
-      'admin.invoke',
-      expect.objectContaining({
-        action: 'addRolePower',
-        params: { record: { roleCode: 'admin', optApiId: 'api-new', optScopeCodes: '' } },
+    expect(getPermissionStateSnapshot().dataScopes).toEqual([
+      {
+        roleId: 'admin',
+        apiId: 'api-scopes',
+        mode: 'scopes',
+        scopeCodes: ['scope-a', 'scope-b'],
+        rawScopeCodes: 'scope-a,scope-b',
+      },
+      {
+        roleId: 'admin',
+        apiId: 'api-none',
+        mode: 'none',
+        scopeCodes: [],
+        rawScopeCodes: null,
+      },
+    ]);
+  });
+
+  it('rejects a scopes mode without any selected scope code before calling the backend', async () => {
+    const execute = vi.fn().mockResolvedValue({ ok: true });
+    const context = createContext(execute);
+    getPermissionStateSnapshot().setRoles([createRole()]);
+
+    await expect(
+      getCommand(PERMISSION_ROLE_COMMAND_IDS.saveApiDataPermissions).execute(context, {
+        roleId: 'admin',
+        apiIds: ['api-1'],
+        dataScopes: [{ roleId: 'admin', apiId: 'api-1', mode: 'scopes', scopeCodes: [] }],
       }),
-    );
-    expect(execute).toHaveBeenCalledWith(
-      'admin.invoke',
-      expect.objectContaining({
-        action: 'addRolePower',
-        params: { record: { roleCode: 'admin', optApiId: 'api-changed', optScopeCodes: 'self' } },
+    ).rejects.toThrow('未勾选任何数据范围');
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('requires one explicit scope for every authorized API', async () => {
+    const execute = vi.fn().mockResolvedValue({ ok: true });
+    const context = createContext(execute);
+    getPermissionStateSnapshot().setRoles([createRole()]);
+
+    await expect(
+      getCommand(PERMISSION_ROLE_COMMAND_IDS.saveApiDataPermissions).execute(context, {
+        roleId: 'admin',
+        apiIds: ['api-1'],
+        dataScopes: [],
       }),
-    );
+    ).rejects.toThrow('缺少明确数据范围配置');
+    expect(execute).not.toHaveBeenCalled();
   });
 });

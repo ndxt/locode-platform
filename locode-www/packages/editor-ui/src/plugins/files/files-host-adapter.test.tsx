@@ -132,6 +132,59 @@ describe('files-host-adapter', () => {
     expect(screen.getAllByTitle('已生成 Swagger 文档')).toHaveLength(1);
   });
 
+  it('renders persistent file tree badges for workspace sync states', () => {
+    const syncStates = [
+      ['clean', '已同步到后台'],
+      ['metadata-only', '内容将在首次打开时下载'],
+      ['local-only', '本地修改等待同步'],
+      ['pending', '本地修改等待同步'],
+      ['syncing', '正在同步到后台'],
+      ['conflict', '存在同步冲突'],
+      ['error', '同步失败，可稍后重试'],
+      ['recovery', '待恢复文件'],
+    ] as const;
+    const workspace = {
+      ...createWorkspace(),
+      fsTree: syncStates.map(([syncStatus], index) => ({
+        id: `page-${index}`,
+        name: `页面 ${index}`,
+        type: 'file' as const,
+        fileType: 'page' as const,
+        path: `/页面-${index}.page.json`,
+        syncStatus,
+      })),
+      dirtyFileIds: new Set<string>(),
+      tabSnapshot: { tabs: [], activeTabId: undefined },
+    };
+    const adapter = createWorkspaceFilesHostAdapter(workspace as never);
+    const plugin = createFilesHostPlugin({
+      hostAdapter: adapter,
+      files: [],
+      activeFileId: undefined,
+      status: 'idle',
+      onOpenFile: vi.fn(),
+      onSaveFile: vi.fn(),
+      onSaveAsFile: vi.fn(),
+      onRefresh: vi.fn(),
+    });
+
+    const panel = plugin.contributes?.primaryPanels?.[0];
+    render(<>{panel?.render()}</>);
+
+    expect(screen.getByTitle('已同步到后台')).toHaveStyle({ color: '#16a34a' });
+    expect(screen.getByTitle('已同步到后台').querySelector('svg')).toHaveClass('lucide-cloud');
+    expect(screen.getByTitle('内容将在首次打开时下载')).toHaveStyle({ color: '#64748b' });
+    expect(screen.getAllByTitle('本地修改等待同步')).toHaveLength(2);
+    for (const badge of screen.getAllByTitle('本地修改等待同步')) {
+      expect(badge).toHaveStyle({ color: '#d97706' });
+    }
+    expect(screen.getByTitle('正在同步到后台')).toHaveStyle({ color: '#2563eb' });
+    expect(screen.getByTitle('正在同步到后台').querySelector('svg')).toHaveClass('animate-spin');
+    expect(screen.getByTitle('存在同步冲突')).toHaveStyle({ color: '#dc2626' });
+    expect(screen.getByTitle('同步失败，可稍后重试')).toHaveStyle({ color: '#dc2626' });
+    expect(screen.getByTitle('待恢复文件')).toHaveStyle({ color: '#d97706' });
+  });
+
   it('passes custom node meta renderer through the workspace files host adapter', () => {
     const renderNodeMeta = vi.fn(() => <span data-testid="custom-meta">M</span>);
     const workspace = {

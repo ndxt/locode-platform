@@ -300,6 +300,11 @@ public abstract class DoApiController extends BaseController {
             if (loginInfo != null) {
                 dataOptContext.setStackData(ConstantValue.SESSION_LOGIN_INFO_TAG, loginInfo);
             }
+        } else {
+            // 无用户会话：数据范围按显式主体角色解析——API Client 用绑定角色，匿名调用用匿名角色
+            String subjectRole = apiClientPrincipal == null ? null : apiClientPrincipal.getRoleCode();
+            dataOptContext.setDataScopeRoleCodes(StringUtils.isNotBlank(subjectRole)
+                    ? List.of(subjectRole) : List.of(ConstValueRepo.ROLE_CODE_ANONYMOUS));
         } // 准备运行环境完毕
         return dataOptContext;
     }

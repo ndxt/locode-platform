@@ -40,6 +40,12 @@ export interface PermissionRoleApiDataPermissionPayload {
   dataScopes: PermissionRoleDataScope[];
 }
 
+const SUPPORTED_DATA_SCOPE_MODES = new Set<PermissionRoleDataScope['mode']>([
+  'all',
+  'scopes',
+  'none',
+]);
+
 export type PermissionRoleCommandId =
   (typeof PERMISSION_ROLE_COMMAND_IDS)[keyof typeof PERMISSION_ROLE_COMMAND_IDS];
 
@@ -160,16 +166,46 @@ export function requireApiDataPermissionPayload(
           return [];
         }
         const mode = readString(item.mode) as PermissionRoleDataScope['mode'];
+        if (!SUPPORTED_DATA_SCOPE_MODES.has(mode)) {
+          throw new Error(`接口 ${apiId} 的数据范围模式无效。`);
+        }
+        const scopeCodes = readStringArray(item.scopeCodes);
+        if (mode === 'scopes' && scopeCodes.length === 0) {
+          throw new Error(`接口 ${apiId} 选择了指定数据范围，但未勾选任何数据范围。`);
+        }
+        const rawScopeCodes =
+          item.rawScopeCodes === null
+            ? null
+            : typeof item.rawScopeCodes === 'string'
+              ? item.rawScopeCodes
+              : undefined;
         return [
           {
             roleId,
             apiId,
             mode,
-            orgIds: readStringArray(item.orgIds),
+            scopeCodes: mode === 'scopes' ? scopeCodes : [],
+            ...(rawScopeCodes === undefined ? {} : { rawScopeCodes }),
           },
         ];
       })
     : [];
+  const apiIdSet = new Set(apiIds);
+  const scopeByApiId = new Map<string, PermissionRoleDataScope>();
+  for (const scope of dataScopes) {
+    if (!apiIdSet.has(scope.apiId)) {
+      throw new Error(`数据范围引用了未授权接口：${scope.apiId}。`);
+    }
+    if (scopeByApiId.has(scope.apiId)) {
+      throw new Error(`接口 ${scope.apiId} 存在重复数据范围配置。`);
+    }
+    scopeByApiId.set(scope.apiId, scope);
+  }
+  for (const apiId of apiIds) {
+    if (!scopeByApiId.has(apiId)) {
+      throw new Error(`接口 ${apiId} 缺少明确数据范围配置。`);
+    }
+  }
   return { roleId, apiIds, dataScopes };
 }
 
@@ -248,14 +284,22 @@ export function removeRoleFromMenuGrants(
 }
 
 export function getPermissionRoleCommandState() {
-  const { roles, users, menus, apiResources, orgOptions, menuRoleGrants, apiGrants, dataScopes } =
-    getPermissionStateSnapshot();
+  const {
+    roles,
+    users,
+    menus,
+    apiResources,
+    dataScopeOptions,
+    menuRoleGrants,
+    apiGrants,
+    dataScopes,
+  } = getPermissionStateSnapshot();
   return {
     roles,
     users,
     menus,
     apiResources,
-    orgOptions,
+    dataScopeOptions,
     menuRoleGrants,
     apiGrants,
     dataScopes,

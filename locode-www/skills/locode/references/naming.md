@@ -52,9 +52,9 @@ explicitly asks for English. In that case, keep the same business grouping and u
 
 ## Document IDs
 
-- Use a 12-character lowercase hex short UUID: `/^(?:[0-9a-f]{12}|[0-9a-f]{8})$/`.
-- Generate ids with the active skill's declarative `generate_locode_id` tool; after the skill loads, the runtime tool name follows `skill_<skill-name>_generate_locode_id`.
-- Call the declarative id tool once with `count` set to the number of required ids. `count > 1` returns `{ ids: [...] }`; a single id returns `{ id }`. Record a key-to-id map in the same order, such as `db`, `table`, offline `menu`, `list`, `form`, `detail`, `todo`, `approve`, `flow`, `query`, `get`, `save`, and `delete`.
+- Use a 12-character lowercase hex short UUID: `/^[0-9a-f]{12}$/`.
+- In Live MCP mode, generate ids with `id_generate`. In offline skill-runtime mode, use the active skill's declarative `generate_locode_id` tool; after the skill loads, that runtime tool follows `skill_<skill-name>_generate_locode_id`.
+- Call the applicable id tool once with `count` set to the number of required ids. `count > 1` returns `{ ids: [...] }`; a single id returns `{ id }`. Record a key-to-id map in the same order, such as `db`, `table`, offline `menu`, `list`, `form`, `detail`, `todo`, `approve`, `flow`, `query`, `get`, `save`, and `delete`.
 - Check manually supplied ids against the same 12-character lowercase hex pattern before using them.
 - Do not put business slugs, role suffixes, uppercase letters, or hyphens in JSON document ids.
 - Keep ids unique within the generated output root and stable after creation because pages reference APIs and nested pages by id.

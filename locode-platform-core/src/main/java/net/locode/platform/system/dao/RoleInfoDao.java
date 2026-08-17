@@ -10,6 +10,16 @@ import java.util.List;
 @Repository("roleInfoDao")
 public class RoleInfoDao extends BaseDaoImpl<RoleInfo, String>{
 
+    /**
+     * 锁定角色授权聚合根，串行化同一角色的批量权限同步。
+     */
+    public RoleInfo getRoleByCodeForUpdate(String roleCode) {
+        List<RoleInfo> roles = listObjectsBySql(
+            "select * from F_ROLE_INFO where ROLE_CODE = ? for update",
+            new Object[]{roleCode});
+        return roles == null || roles.isEmpty() ? null : roles.get(0);
+    }
+
     public List<RoleInfo> listAllRoleByTenant(String topUnit, String roleType) {
         if("F".equals(roleType)){
             return super.listObjectsByFilter( " where TOP_UNIT = 'system' and ROLE_TYPE = 'F'", new Object[]{});

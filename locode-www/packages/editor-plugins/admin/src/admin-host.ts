@@ -65,6 +65,7 @@ const ADMIN_HOST_ACTIONS: AdminHostAction[] = [
   'listRolePowers',
   'addRolePower',
   'removeRolePower',
+  'syncRoleApiPowers',
   'listPermissionTree',
   'listUserOptions',
   'listUnitOptions',

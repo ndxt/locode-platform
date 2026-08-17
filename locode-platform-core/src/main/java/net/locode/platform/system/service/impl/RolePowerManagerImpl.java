@@ -3,13 +3,21 @@ package net.locode.platform.system.service.impl;
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.common.ObjectException;
+import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.dde.dao.OptDataScopeDao;
 import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.dao.RoleInfoDao;
 import net.locode.platform.system.dao.UserRoleDao;
+import net.locode.platform.system.dto.RoleApiPowerItem;
+import net.locode.platform.system.dto.RoleApiPowerSyncRequest;
+import net.locode.platform.system.dto.RoleApiPowerSyncResult;
 import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.service.RolePowerManager;
@@ -19,12 +27,23 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 @Service
 @Transactional(rollbackFor = Exception.class)
 public class RolePowerManagerImpl implements RolePowerManager {
+
+    private static final String EXPLICIT_FULL_SCOPE = "all";
 
     @Autowired
     private RolePowerDao rolePowerDao;
@@ -34,6 +53,12 @@ public class RolePowerManagerImpl implements RolePowerManager {
 
     @Autowired
     private UserRoleDao userRoleDao;
+
+    @Autowired
+    private ApplicationInfoDao applicationInfoDao;
+
+    @Autowired
+    private OptDataScopeDao optDataScopeDao;
 
     // 角色管理接口实现
     @Override
@@ -118,6 +143,224 @@ public class RolePowerManagerImpl implements RolePowerManager {
     @Override
     public List<RolePower> listRolePowersByOptApi(String optApiId) {
         return rolePowerDao.listObjectsByProperties(Map.of("optApiId", optApiId));
+    }
+
+    @Override
+    public RoleApiPowerSyncResult getRoleApiPowers(String roleCode, String applicationId) {
+        requireApplicationRole(roleCode, applicationId, false);
+        return buildRoleApiPowerResult(roleCode, applicationId,
+            rolePowerDao.listRolePowersByRoleAndApplication(roleCode, applicationId));
+    }
+
+    @Override
+    public RoleApiPowerSyncResult syncRoleApiPowers(String roleCode, String applicationId,
+                                                    String lastUpdator,
+                                                    RoleApiPowerSyncRequest request) {
+        requireApplicationRole(roleCode, applicationId, true);
+        if (request == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                "角色接口权限同步请求不能为空");
+        }
+        List<RolePower> current = rolePowerDao.listRolePowersByRoleAndApplication(
+            roleCode, applicationId);
+        RoleApiPowerSyncResult currentResult = buildRoleApiPowerResult(
+            roleCode, applicationId, current);
+        if (StringUtils.isBlank(request.getExpectedFingerprint())
+            || !Objects.equals(currentResult.getFingerprint(), request.getExpectedFingerprint())) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_CONFLICT,
+                "角色接口权限已被其他会话修改，请刷新后重试");
+        }
+
+        Set<String> managedApiIds = normalizeIds(request.getManagedApiIds(), "可管理接口");
+        Map<String, String> requestedScopes = normalizeRequestedPowers(
+            roleCode, request.getPowers(), managedApiIds);
+        Set<String> referencedApiIds = new LinkedHashSet<>(managedApiIds);
+        referencedApiIds.addAll(requestedScopes.keySet());
+        Set<String> actualApplicationApiIds = rolePowerDao.filterApiIdsByApplication(
+            referencedApiIds, applicationId);
+        Set<String> currentlyManagedPowerIds = new LinkedHashSet<>();
+        for (RolePower power : current) {
+            if (managedApiIds.contains(power.getOptApiId())) {
+                currentlyManagedPowerIds.add(power.getOptApiId());
+            }
+        }
+        if (!actualApplicationApiIds.containsAll(requestedScopes.keySet())
+            || !actualApplicationApiIds.containsAll(currentlyManagedPowerIds)) {
+            Set<String> invalidApiIds = new LinkedHashSet<>(requestedScopes.keySet());
+            invalidApiIds.addAll(currentlyManagedPowerIds);
+            invalidApiIds.removeAll(actualApplicationApiIds);
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                "接口不属于当前应用或不存在：" + String.join(",", invalidApiIds));
+        }
+        // 本地尚未同步的文件不会产生权限记录；跨应用或内部菜单接口也不能进入替换集合。
+        managedApiIds.retainAll(actualApplicationApiIds);
+
+        Map<String, RolePower> currentByApiId = new LinkedHashMap<>();
+        for (RolePower rolePower : current) {
+            currentByApiId.put(rolePower.getOptApiId(), rolePower);
+        }
+        for (Map.Entry<String, String> entry : requestedScopes.entrySet()) {
+            assertWritableScope(entry.getKey(), entry.getValue());
+        }
+
+        Set<String> affectedApiIds = new LinkedHashSet<>();
+        for (String apiId : managedApiIds) {
+            RolePower oldPower = currentByApiId.get(apiId);
+            if (!requestedScopes.containsKey(apiId)) {
+                if (oldPower != null) {
+                    rolePowerDao.deleteObject(oldPower);
+                    affectedApiIds.add(apiId);
+                }
+                continue;
+            }
+            String nextScope = requestedScopes.get(apiId);
+            if (oldPower != null && Objects.equals(oldPower.getOptScopeCodes(), nextScope)) {
+                continue;
+            }
+            RolePower nextPower = new RolePower();
+            nextPower.setRoleCode(roleCode);
+            nextPower.setOptApiId(apiId);
+            nextPower.setOptScopeCodes(nextScope);
+            nextPower.setLastUpdator(lastUpdator);
+            nextPower.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+            rolePowerDao.mergeObject(nextPower);
+            affectedApiIds.add(apiId);
+        }
+        affectedApiIds.forEach(SecurityMetadata::evictRolePowerCache);
+        return buildRoleApiPowerResult(roleCode, applicationId,
+            rolePowerDao.listRolePowersByRoleAndApplication(roleCode, applicationId));
+    }
+
+    private RoleInfo requireApplicationRole(String roleCode, String applicationId,
+                                            boolean forUpdate) {
+        if (StringUtils.isAnyBlank(roleCode, applicationId)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                "角色代码和应用 ID 不能为空");
+        }
+        RoleInfo roleInfo = forUpdate
+            ? roleInfoDao.getRoleByCodeForUpdate(roleCode) : roleInfoDao.getObjectById(roleCode);
+        if (roleInfo == null) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "角色不存在");
+        }
+        ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
+        if (applicationInfo == null) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "应用不存在");
+        }
+        boolean builtInRole = Strings.CS.equalsAny(roleCode,
+            ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS);
+        if ((!builtInRole && !Objects.equals(applicationInfo.getTopUnit(), roleInfo.getTopUnit()))
+            || (!builtInRole && StringUtils.isNotBlank(roleInfo.getApplicationId())
+                && !Objects.equals(applicationId, roleInfo.getApplicationId()))) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                "角色不属于当前应用");
+        }
+        return roleInfo;
+    }
+
+    private static Set<String> normalizeIds(List<String> rawIds, String label) {
+        Set<String> result = new LinkedHashSet<>();
+        if (rawIds == null) {
+            return result;
+        }
+        for (String rawId : rawIds) {
+            String id = StringUtils.trimToNull(rawId);
+            if (id == null) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    label + "包含空 ID");
+            }
+            if (!result.add(id)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    label + "包含重复 ID：" + id);
+            }
+        }
+        return result;
+    }
+
+    private static Map<String, String> normalizeRequestedPowers(
+        String roleCode, List<RoleApiPowerItem> powers, Set<String> managedApiIds) {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (powers == null) {
+            return result;
+        }
+        for (RoleApiPowerItem item : powers) {
+            if (item == null || StringUtils.isBlank(item.getOptApiId())) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "角色接口权限包含空接口 ID");
+            }
+            String apiId = item.getOptApiId().trim();
+            if (!managedApiIds.contains(apiId)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "角色接口权限引用了不可管理接口：" + apiId);
+            }
+            if (result.containsKey(apiId)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "角色 " + roleCode + " 的接口权限重复：" + apiId);
+            }
+            result.put(apiId, item.getOptScopeCodes());
+        }
+        return result;
+    }
+
+    /**
+     * 校验写入的 OPT_SCOPE_CODES：空（未启用）与 all（显式全量）直接放行；
+     * 逗号分隔的 scope code 列表中每一项都必须是 F_OPT_DATA_SCOPE 中已定义的数据范围。
+     */
+    private void assertWritableScope(String apiId, String nextScope) {
+        String normalized = StringUtils.trimToNull(nextScope);
+        if (normalized == null || EXPLICIT_FULL_SCOPE.equalsIgnoreCase(normalized)) {
+            return;
+        }
+        for (String code : normalized.split(",")) {
+            String trimmed = code.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            if (optDataScopeDao.getObjectById(trimmed) == null) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "接口 " + apiId + " 引用了未定义的数据范围：" + trimmed);
+            }
+        }
+    }
+
+    private static RoleApiPowerSyncResult buildRoleApiPowerResult(
+        String roleCode, String applicationId, List<RolePower> powers) {
+        List<RoleApiPowerItem> items = new ArrayList<>();
+        if (powers != null) {
+            powers.stream()
+                .sorted(Comparator.comparing(RolePower::getOptApiId))
+                .forEach(power -> {
+                    RoleApiPowerItem item = new RoleApiPowerItem();
+                    item.setOptApiId(power.getOptApiId());
+                    item.setOptScopeCodes(power.getOptScopeCodes());
+                    items.add(item);
+                });
+        }
+        RoleApiPowerSyncResult result = new RoleApiPowerSyncResult();
+        result.setRoleCode(roleCode);
+        result.setApplicationId(applicationId);
+        result.setPowers(items);
+        result.setFingerprint(fingerprint(items));
+        return result;
+    }
+
+    private static String fingerprint(List<RoleApiPowerItem> items) {
+        StringBuilder canonical = new StringBuilder();
+        for (RoleApiPowerItem item : items) {
+            canonical.append(item.getOptApiId()).append('\u0000')
+                .append(item.getOptScopeCodes() == null ? "<null>" : item.getOptScopeCodes())
+                .append('\n');
+        }
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                .digest(canonical.toString().getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte value : digest) {
+                hex.append(String.format("%02x", value & 0xff));
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is unavailable", e);
+        }
     }
 
     // 用户角色关系管理接口实现

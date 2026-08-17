@@ -166,9 +166,14 @@ test('McpStatusHub validates, deduplicates, sequences, and replays activity even
 
   const snapshot = hub.snapshot('app-activity', 'scope-activity');
   assert.equal(snapshot.activities?.length, 1);
-  assert.equal(snapshot.activities?.[0]?.sequence, 1);
+  const sequence = snapshot.activities?.[0]?.sequence ?? 0;
+  assert.equal(Number.isSafeInteger(sequence), true);
+  assert.ok(sequence >= Date.now() * 1_000 - 60_000_000);
   assert.equal(snapshot.workspaceChange?.changeId, 'change-activity');
-  assert.equal(hub.snapshot('app-activity', 'scope-activity', Date.now(), 1).activities, undefined);
+  assert.equal(
+    hub.snapshot('app-activity', 'scope-activity', Date.now(), sequence).activities,
+    undefined,
+  );
 });
 
 test('McpStatusHub rejects activity envelope mismatch and batch write events', () => {
@@ -216,9 +221,67 @@ test('McpStatusHub retains the newest 50 activities for two minutes', () => {
   }
   const snapshot = hub.snapshot('app-ring', 'scope-ring', now + 1);
   assert.equal(snapshot.activities?.length, 50);
-  assert.equal(snapshot.activities?.[0]?.sequence, 6);
-  assert.equal(snapshot.activities?.at(-1)?.sequence, 55);
+  const sequences = snapshot.activities?.map((activity) => activity.sequence) ?? [];
+  assert.equal(
+    sequences.every((sequence) => Number.isSafeInteger(sequence)),
+    true,
+  );
+  assert.equal(
+    sequences.every((sequence, index) => index === 0 || sequence > sequences[index - 1]!),
+    true,
+  );
+  assert.equal(new Set(sequences).size, sequences.length);
   assert.equal(hub.snapshot('app-ring', 'scope-ring', now + 121_000).activities, undefined);
+});
+
+test('McpStatusHub emits a cursor newer than a previous process cursor', () => {
+  const oldProcess = new McpStatusHub();
+  oldProcess.update({
+    applicationId: 'app-restart',
+    statusScope: 'scope-restart',
+    activity: {
+      schemaVersion: 1,
+      eventId: 'event-before-restart',
+      operationId: 'operation-before-restart',
+      phase: 'succeeded',
+      applicationId: 'app-restart',
+      statusScope: 'scope-restart',
+      occurredAt: new Date().toISOString(),
+      toolName: 'locode_artifact_commit',
+      targets: [],
+    },
+  });
+  const previousCursor =
+    oldProcess.snapshot('app-restart', 'scope-restart').activities?.[0]?.sequence ?? 0;
+
+  // A real process restart necessarily takes longer than one millisecond. Cross that boundary so
+  // this in-process regression test models the same cursor ordering guarantee deterministically.
+  while (Date.now() * 1_000 <= previousCursor) {
+    // Intentional sub-millisecond spin.
+  }
+
+  const restartedProcess = new McpStatusHub();
+  restartedProcess.update({
+    applicationId: 'app-restart',
+    statusScope: 'scope-restart',
+    activity: {
+      schemaVersion: 1,
+      eventId: 'event-after-restart',
+      operationId: 'operation-after-restart',
+      phase: 'succeeded',
+      applicationId: 'app-restart',
+      statusScope: 'scope-restart',
+      occurredAt: new Date().toISOString(),
+      toolName: 'locode_artifact_commit',
+      targets: [],
+    },
+  });
+
+  assert.equal(
+    restartedProcess.snapshot('app-restart', 'scope-restart', Date.now(), previousCursor).activities
+      ?.length,
+    1,
+  );
 });
 
 test('MCP status WebSocket buffers fragmented auth and accepts a coalesced trailing frame', () => {

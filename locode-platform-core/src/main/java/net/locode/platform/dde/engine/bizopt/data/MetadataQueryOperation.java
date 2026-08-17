@@ -20,7 +20,6 @@ import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaObjectService;
-import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -119,22 +118,20 @@ public class MetadataQueryOperation implements BizOperation {
                         "queryType=list 不支持 relations 级联查询");
                 }
                 boolean isReturnPageInfo = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isReturnPageInfo",false);
-                UserInfo userDetails = dataOptContext.getCurrentUser();
                 String extFilter = null;
                 Map<String, Object> filterParams = new HashMap<>(queryParams);
                 filterParams.remove("pageNo");
                 filterParams.remove("pageSize");
                 putConfiguredQueryParam(bizOptNode, varTrans, filterParams, "sort");
                 putConfiguredQueryParam(bizOptNode, varTrans, filterParams, "order");
-                if (userDetails != null) {
-                    MetaTable table = metaDataCache.getTableInfo(tableId);
-                    if (table != null) {
-                        QueryAndNamedParams qap = DataScopePowerUtil.translateTableFilterWithDataScope(
-                                dataScopePowerManager, table.getTableName(), filterParams, dataOptContext);
-                        if (qap != null) {
-                            filterParams.putAll(qap.getParams());
-                            extFilter = qap.getQuery();
-                        }
+                // 数据范围按主体解析（登录用户/API Client/匿名），未启用数据范围时返回 null 不注入
+                MetaTable table = metaDataCache.getTableInfo(tableId);
+                if (table != null) {
+                    QueryAndNamedParams qap = DataScopePowerUtil.translateTableFilterWithDataScope(
+                            dataScopePowerManager, table.getTableName(), filterParams, dataOptContext);
+                    if (qap != null) {
+                        filterParams.putAll(qap.getParams());
+                        extFilter = qap.getQuery();
                     }
                 }
                 PageDesc pageDesc = new PageDesc();
@@ -156,7 +153,6 @@ public class MetadataQueryOperation implements BizOperation {
                 jsonArray = DictionaryMapUtils.mapJsonArray(topUnit, jsonArray, metaObjectService.fetchDictionaryMapColumns(tableId));
                 // 脱敏操作
                 if (desensitize) {
-                    MetaTable table = metaDataCache.getTableInfo(tableId);
                     DesensitizeOptUtils.desensitize(jsonArray, table.fetchDesensitizeOpt());
                 }
 
