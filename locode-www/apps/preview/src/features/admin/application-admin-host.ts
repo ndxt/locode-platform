@@ -92,6 +92,7 @@ function buildListQuery(input: AdminListCommandParams): Record<string, unknown> 
   const appName = firstQueryString(input.query, ['appName', 'keyword']);
   return {
     topUnit: input.topUnit,
+    involved: true,
     ...(appName ? { '(like)appName_lk': appName } : {}),
     ...(input.page?.pageNo ? { pageNo: input.page.pageNo } : {}),
     ...(input.page?.pageSize ? { pageSize: input.page.pageSize } : {}),
