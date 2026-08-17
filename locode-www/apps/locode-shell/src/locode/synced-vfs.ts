@@ -5093,6 +5093,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           await this.recycleRemoteFile(target.fileType, target.remoteId);
           successfulRemoteIds.add(target.remoteId);
         } catch (error) {
+          if (error instanceof LocodeApiError && error.status === 404) {
+            // The remote draft is already gone (e.g. recycled by an earlier
+            // delete whose manifest upload failed). Treat the recycle as
+            // idempotent so the local delete and tombstone still proceed;
+            // otherwise the node could never be deleted again.
+            successfulRemoteIds.add(target.remoteId);
+            return;
+          }
           const message = errorMessage(error);
           for (const nodeId of target.nodeIds) {
             failedRemoteNodeIds.add(nodeId);
