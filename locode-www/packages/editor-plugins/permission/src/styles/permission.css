@@ -1292,6 +1292,11 @@
   background: rgba(37, 99, 235, 0.05);
 }
 
+.permission-role-data-option--disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
 .permission-role-data-option strong,
 .permission-role-data-option em {
   display: block;
@@ -1316,11 +1321,39 @@
   font-size: 12px;
 }
 
+.permission-role-data-scope-list {
+  display: grid;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.permission-role-data-scope-item {
+  border: 1px solid var(--border-ide);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.permission-role-data-scope-item:has(.ant-checkbox-wrapper-disabled) {
+  opacity: 0.55;
+}
+
 .permission-role-data-summary {
   border-radius: 6px;
   padding: 8px 10px;
   color: var(--text-secondary);
   background: var(--bg-canvas);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.permission-role-data-notice {
+  border: 1px solid rgba(234, 88, 12, 0.24);
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: #c2410c;
+  background: rgba(234, 88, 12, 0.06);
   font-size: 12px;
   line-height: 18px;
 }

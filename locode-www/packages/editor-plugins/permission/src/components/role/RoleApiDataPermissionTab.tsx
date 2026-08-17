@@ -1,10 +1,10 @@
-import { Button, Checkbox, Input, Select } from 'antd';
+import { Button, Checkbox, Input } from 'antd';
 import { Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type {
   PermissionApiResource,
   PermissionDataScopeMode,
-  PermissionOrgOption,
+  PermissionDataScopeOption,
   PermissionRole,
   PermissionRoleApiGrant,
   PermissionRoleDataScope,
@@ -15,20 +15,30 @@ interface RoleApiDataPermissionTabProps {
   apiResources: PermissionApiResource[];
   apiGrants: PermissionRoleApiGrant[];
   dataScopes: PermissionRoleDataScope[];
-  orgOptions: PermissionOrgOption[];
+  dataScopeOptions: PermissionDataScopeOption[];
   onSave: (apiIds: string[], dataScopes: PermissionRoleDataScope[]) => void | Promise<void>;
 }
 
-const DATA_SCOPE_OPTIONS: Array<{
+const DATA_SCOPE_MODES: Array<{
   label: string;
   value: PermissionDataScopeMode;
   description: string;
 }> = [
-  { label: '全部数据', value: 'all', description: '可访问授权接口下的全部业务数据。' },
-  { label: '本机构', value: 'org', description: '仅访问当前用户所在机构数据。' },
-  { label: '本机构及下级', value: 'org-and-children', description: '访问当前机构及下级机构数据。' },
-  { label: '仅本人', value: 'self', description: '仅访问当前用户本人相关数据。' },
-  { label: '自定义机构', value: 'custom', description: '访问选定机构的数据范围。' },
+  {
+    label: '全部数据',
+    value: 'all',
+    description: '显式保存为 all，可访问授权接口下的全部业务数据。',
+  },
+  {
+    label: '指定数据范围',
+    value: 'scopes',
+    description: '从应用内已定义的数据范围中选择，多个范围取并集。',
+  },
+  {
+    label: '不启用',
+    value: 'none',
+    description: '保存为空，数据范围过滤不生效（接口放开）。',
+  },
 ];
 
 function getRoleApiIds(grants: PermissionRoleApiGrant[], roleId: string): string[] {
@@ -45,7 +55,7 @@ function getRoleDataScope(
       roleId,
       apiId,
       mode: 'all',
-      orgIds: [],
+      scopeCodes: [],
     }
   );
 }
@@ -57,7 +67,7 @@ function buildRoleDataScopeDrafts(
   return Object.fromEntries(
     scopes
       .filter((scope) => scope.roleId === roleId)
-      .map((scope) => [scope.apiId, { ...scope, orgIds: [...scope.orgIds] }]),
+      .map((scope) => [scope.apiId, { ...scope, scopeCodes: [...scope.scopeCodes] }]),
   );
 }
 
@@ -66,7 +76,7 @@ export function RoleApiDataPermissionTab({
   apiResources,
   apiGrants,
   dataScopes,
-  orgOptions,
+  dataScopeOptions,
   onSave,
 }: RoleApiDataPermissionTabProps) {
   const [keyword, setKeyword] = useState('');
@@ -108,9 +118,10 @@ export function RoleApiDataPermissionTab({
     ? (dataScopeDrafts[selectedApiId] ?? getRoleDataScope(dataScopes, role.id, selectedApiId))
     : undefined;
   const scopeMode = selectedScope?.mode ?? 'all';
-  const scopeOrgIds = selectedScope?.orgIds ?? [];
-  const activeScope = DATA_SCOPE_OPTIONS.find((option) => option.value === scopeMode);
+  const scopeCodes = selectedScope?.scopeCodes ?? [];
+  const activeMode = DATA_SCOPE_MODES.find((option) => option.value === scopeMode);
   const selectedApiChecked = selectedApiId ? checkedApiIds.has(selectedApiId) : false;
+  const optionsEditable = Boolean(selectedResource) && selectedApiChecked;
 
   useEffect(() => {
     const roleApiIds = getRoleApiIds(apiGrants, role.id);
@@ -168,6 +179,14 @@ export function RoleApiDataPermissionTab({
           apiId: selectedApiId,
         },
       };
+    });
+  };
+
+  const toggleScopeCode = (code: string) => {
+    updateSelectedScope({
+      scopeCodes: scopeCodes.includes(code)
+        ? scopeCodes.filter((item) => item !== code)
+        : [...scopeCodes, code],
     });
   };
 
@@ -266,7 +285,7 @@ export function RoleApiDataPermissionTab({
           )}
         </div>
         <div className="permission-role-data-options">
-          {DATA_SCOPE_OPTIONS.map((option) => (
+          {DATA_SCOPE_MODES.map((option) => (
             <label
               key={option.value}
               className={`permission-role-data-option ${
@@ -276,9 +295,9 @@ export function RoleApiDataPermissionTab({
               <input
                 type="radio"
                 name={`permission-data-scope-${role.id}`}
-                disabled={!selectedResource || !selectedApiChecked}
+                disabled={!optionsEditable}
                 checked={scopeMode === option.value}
-                onChange={() => updateSelectedScope({ mode: option.value, orgIds: [] })}
+                onChange={() => updateSelectedScope({ mode: option.value, scopeCodes: [] })}
               />
               <span>
                 <strong>{option.label}</strong>
@@ -288,24 +307,39 @@ export function RoleApiDataPermissionTab({
           ))}
         </div>
         <div className="permission-role-data-custom">
-          <span>自定义机构</span>
-          <Select
-            mode="multiple"
-            disabled={!selectedResource || !selectedApiChecked || scopeMode !== 'custom'}
-            value={scopeOrgIds}
-            options={orgOptions.map((org) => ({ label: org.name, value: org.id }))}
-            placeholder="请选择机构"
-            onChange={(orgIds) => updateSelectedScope({ orgIds })}
-          />
+          <span>数据范围</span>
+          {dataScopeOptions.length === 0 ? (
+            <em className="permission-role-empty">应用内尚未定义数据范围。</em>
+          ) : (
+            <div className="permission-role-data-scope-list">
+              {dataScopeOptions.map((option) => (
+                <label key={option.code} className="permission-role-data-scope-item">
+                  <Checkbox
+                    disabled={!optionsEditable || scopeMode !== 'scopes'}
+                    checked={scopeCodes.includes(option.code)}
+                    onChange={() => toggleScopeCode(option.code)}
+                  >
+                    <span title={option.memo || option.code}>{option.name}</span>
+                  </Checkbox>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="permission-role-data-notice">
+          {scopeMode === 'scopes' && scopeCodes.length === 0
+            ? '已选择“指定数据范围”，请至少勾选一个数据范围。'
+            : '多个数据范围取并集；“全部数据”与“不启用”运行时等价，均不注入过滤条件。'}
         </div>
         <div className="permission-role-data-summary">
-          当前范围：{activeScope?.label ?? '仅本人'}
-          {scopeMode === 'custom' && scopeOrgIds.length > 0
-            ? `，已选 ${scopeOrgIds.length} 个机构`
+          当前范围：{activeMode?.label ?? '未知'}
+          {scopeMode === 'scopes' && scopeCodes.length > 0
+            ? `，已选 ${scopeCodes.length} 个数据范围`
             : ''}
         </div>
         <Button
           type="primary"
+          disabled={scopeMode === 'scopes' && scopeCodes.length === 0}
           onClick={() => {
             const nextApiIds = [...checkedApiIds];
             onSave(
@@ -317,7 +351,7 @@ export function RoleApiDataPermissionTab({
                   roleId: role.id,
                   apiId,
                   mode: scope.mode,
-                  orgIds: scope.mode === 'custom' ? scope.orgIds : [],
+                  scopeCodes: scope.mode === 'scopes' ? [...scope.scopeCodes] : [],
                 };
               }),
             );

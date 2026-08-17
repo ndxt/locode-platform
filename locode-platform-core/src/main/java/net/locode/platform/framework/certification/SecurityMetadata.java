@@ -47,6 +47,14 @@ public class SecurityMetadata {
                 DEFAULT_FRESH_PERIOD, Collections.emptyList());
 
     /**
+     * API 数据范围配置缓存：该 API 是否有任一角色配置了数据范围（OPT_SCOPE_CODES 非空）。
+     * 与 apiRolesRepo 同 TTL、同逐出点（角色权限保存时 evictRolePowerCache 一并逐出）。
+     */
+    private final static RefreshableCache<String, Boolean> apiDataScopeConfiguredRepo
+            = RefreshableCache.ttl((apiId) -> SecurityMetadata.cachedDataSupplier.apiHasDataScopeConfigured(apiId),
+                DEFAULT_FRESH_PERIOD, Boolean.FALSE);
+
+    /**
      * 用户权限缓存：外层按 userCode（Caffeine Cache + softValues + maximumSize，自动回收），
      * 内层按 topUnit（RefreshableCache，900s TTL）。
      */
@@ -73,7 +81,16 @@ public class SecurityMetadata {
     public static void evictRolePowerCache(String mapKey){
         if(StringUtils.isNotBlank(mapKey)){
             apiRolesRepo.evictIdentifiedCache(mapKey);
+            apiDataScopeConfiguredRepo.evictIdentifiedCache(mapKey);
         }
+    }
+
+    /**
+     * 该 API 是否有任一角色配置了数据范围；配置了数据范围的 API 结果因主体而异，
+     * GET 结果不允许走 buffer 缓存。
+     */
+    public static boolean apiHasDataScopeConfigured(String apiId){
+        return Boolean.TRUE.equals(apiDataScopeConfiguredRepo.getCachedValue(apiId));
     }
 
     public static List<String> getApiRoleList(String apiId){

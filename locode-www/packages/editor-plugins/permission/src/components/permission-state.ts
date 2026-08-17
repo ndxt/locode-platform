@@ -2,9 +2,9 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { getPluginStorageAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import type {
   PermissionApiResource,
+  PermissionDataScopeOption,
   PermissionMenuItem,
   PermissionMenuRoleGrant,
-  PermissionOrgOption,
   PermissionRole,
   PermissionRoleApiGrant,
   PermissionRoleDataScope,
@@ -18,7 +18,7 @@ interface PermissionStateSnapshot {
   menus: PermissionMenuItem[];
   apiResources: PermissionApiResource[];
   apiResourcesLoaded: boolean;
-  orgOptions: PermissionOrgOption[];
+  dataScopeOptions: PermissionDataScopeOption[];
   menuRoleGrants: PermissionMenuRoleGrant[];
   apiGrants: PermissionRoleApiGrant[];
   dataScopes: PermissionRoleDataScope[];
@@ -27,10 +27,20 @@ interface PermissionStateSnapshot {
 interface PermissionStateActions {
   setRoles: (updater: PermissionRole[] | ((roles: PermissionRole[]) => PermissionRole[])) => void;
   setUsers: (updater: PermissionUser[] | ((users: PermissionUser[]) => PermissionUser[])) => void;
+  setApiResources: (
+    updater:
+      | PermissionApiResource[]
+      | ((resources: PermissionApiResource[]) => PermissionApiResource[]),
+  ) => void;
   setMenuRoleGrants: (
     updater:
       | PermissionMenuRoleGrant[]
       | ((grants: PermissionMenuRoleGrant[]) => PermissionMenuRoleGrant[]),
+  ) => void;
+  setDataScopeOptions: (
+    updater:
+      | PermissionDataScopeOption[]
+      | ((options: PermissionDataScopeOption[]) => PermissionDataScopeOption[]),
   ) => void;
   setApiGrants: (
     updater:
@@ -51,9 +61,18 @@ type PermissionStateListener = () => void;
 const actions: PermissionStateActions = {
   setRoles: (updater) => updateSnapshot({ roles: resolveUpdater(storeSnapshot.roles, updater) }),
   setUsers: (updater) => updateSnapshot({ users: resolveUpdater(storeSnapshot.users, updater) }),
+  setApiResources: (updater) =>
+    updateSnapshot({
+      apiResources: resolveUpdater(storeSnapshot.apiResources, updater),
+      apiResourcesLoaded: true,
+    }),
   setMenuRoleGrants: (updater) =>
     updateSnapshot({
       menuRoleGrants: resolveUpdater(storeSnapshot.menuRoleGrants, updater),
+    }),
+  setDataScopeOptions: (updater) =>
+    updateSnapshot({
+      dataScopeOptions: resolveUpdater(storeSnapshot.dataScopeOptions, updater),
     }),
   setApiGrants: (updater) =>
     updateSnapshot({
@@ -71,7 +90,7 @@ let storeSnapshot: PermissionStateStore = {
   menus: [],
   apiResources: [],
   apiResourcesLoaded: false,
-  orgOptions: [],
+  dataScopeOptions: [],
   menuRoleGrants: [],
   apiGrants: [],
   dataScopes: [],
@@ -114,6 +133,14 @@ function getSnapshot(): PermissionStateStore {
 export function getPermissionStateSnapshot(): PermissionStateStore {
   return getSnapshot();
 }
+
+export const permissionStateTestSupport = {
+  normalizeRoleApiPowerState,
+  async reloadBackend(context: PluginContext) {
+    backendPermissionLoadedKey = '';
+    await loadBackendPermissionState(context);
+  },
+};
 
 function trimApiPermissionState(resources: PermissionApiResource[]) {
   const validApiIds = new Set(resources.map((resource) => resource.id));
@@ -352,6 +379,94 @@ function normalizeRoleUsers(value: unknown): PermissionUser[] {
     .filter((user): user is PermissionUser => Boolean(user));
 }
 
+interface BackendRoleApiPowerState {
+  roleCode: string;
+  fingerprint: string;
+  apiIds: string[];
+  scopes: PermissionRoleDataScope[];
+}
+
+/**
+ * 将后台 OPT_SCOPE_CODES 原始值解码为三态数据范围：
+ * 'all'（忽略大小写）→ all；空/null → none；其他 → scopes + 逗号拆分去空。
+ */
+export function decodeRawScopeCodes(
+  rawScopeCodes: string | null | undefined,
+): Pick<PermissionRoleDataScope, 'mode' | 'scopeCodes'> {
+  const trimmed = rawScopeCodes?.trim() ?? '';
+  if (trimmed.toLowerCase() === 'all') {
+    return { mode: 'all', scopeCodes: [] };
+  }
+  if (!trimmed) {
+    return { mode: 'none', scopeCodes: [] };
+  }
+  return {
+    mode: 'scopes',
+    scopeCodes: [
+      ...new Set(
+        trimmed
+          .split(',')
+          .map((code) => code.trim())
+          .filter(Boolean),
+      ),
+    ],
+  };
+}
+
+function normalizeBackendDataScopeOptions(value: unknown): PermissionDataScopeOption[] {
+  return extractRows(value)
+    .map((row): PermissionDataScopeOption | undefined => {
+      const code = pickString(row, ['optScopeCode', 'scopeCode']);
+      if (!code) {
+        return undefined;
+      }
+      const memo = pickString(row, ['scopeMemo', 'memo']);
+      const moduleId = pickString(row, ['moduleId']);
+      return {
+        code,
+        name: pickString(row, ['scopeName', 'name']) || code,
+        ...(memo ? { memo } : {}),
+        ...(moduleId ? { moduleId } : {}),
+      };
+    })
+    .filter((option): option is PermissionDataScopeOption => Boolean(option));
+}
+
+function normalizeRoleApiPowerState(
+  value: unknown,
+  fallbackRoleCode: string,
+): BackendRoleApiPowerState {
+  const payload = unwrapPayload(value);
+  const record = isRecord(payload) ? payload : {};
+  const roleCode = pickString(record, ['roleCode']) || fallbackRoleCode;
+  const fingerprint = pickString(record, ['fingerprint']);
+  const powerRows = Array.isArray(record.powers)
+    ? record.powers.filter(isRecord)
+    : extractRows(payload);
+  const apiIds: string[] = [];
+  const scopes: PermissionRoleDataScope[] = [];
+  const seenApiIds = new Set<string>();
+  for (const row of powerRows) {
+    const apiId = pickString(row, ['optApiId', 'apiId']);
+    if (!apiId || seenApiIds.has(apiId)) {
+      continue;
+    }
+    seenApiIds.add(apiId);
+    apiIds.push(apiId);
+    const rawValue = row.optScopeCodes;
+    const rawScopeCodes = rawValue === null || rawValue === undefined ? null : String(rawValue);
+    const decoded = decodeRawScopeCodes(rawScopeCodes);
+    scopes.push({
+      roleId: roleCode,
+      apiId,
+      mode: decoded.mode,
+      scopeCodes: decoded.scopeCodes,
+      rawScopeCodes,
+    });
+  }
+  return { roleCode, fingerprint, apiIds, scopes };
+}
+
 async function requestBackend<T>(
   context: PluginContext,
   path: string,
@@ -377,6 +492,9 @@ async function loadBackendPermissionState(context: PluginContext) {
       users: [],
       menus: [],
       menuRoleGrants: [],
+      apiGrants: [],
+      dataScopes: [],
+      dataScopeOptions: [],
     });
     return;
   }
@@ -392,13 +510,17 @@ async function loadBackendPermissionState(context: PluginContext) {
   const version = ++backendPermissionLoadVersion;
   backendPermissionLoadingKey = loadKey;
   backendPermissionLoadingPromise = (async () => {
-    const [rolePayload, menuPayload] = await Promise.all([
+    const [rolePayload, menuPayload, dataScopePayload] = await Promise.all([
       requestBackend<unknown>(context, `/sys/power/topUnitRole/${encodeURIComponent(topUnit)}`, {
         query: { topUnit, pageSize: -1, pageNo: 1 },
       }),
       requestBackend<unknown>(context, `/app/module/list/${encodeURIComponent(applicationId)}`, {
         query: { topUnit, applicationId },
       }),
+      requestBackend<unknown>(
+        context,
+        `/dde/optScope/application/${encodeURIComponent(applicationId)}`,
+      ).catch(() => null),
     ]);
     if (version !== backendPermissionLoadVersion) {
       return;
@@ -406,6 +528,7 @@ async function loadBackendPermissionState(context: PluginContext) {
 
     const roles = normalizeBackendRoles(rolePayload);
     const menus = normalizeBackendMenus(menuPayload, applicationId);
+    const dataScopeOptions = normalizeBackendDataScopeOptions(dataScopePayload);
 
     const roleUserResults = await Promise.allSettled(
       roles.map(async (role) => {
@@ -466,11 +589,50 @@ async function loadBackendPermissionState(context: PluginContext) {
       result.status === 'fulfilled' && result.value.roleIds.length > 0 ? [result.value] : [],
     );
 
+    const roleApiPowerResults = await Promise.allSettled(
+      roles.map(async (role) => {
+        const payload = await requestBackend<unknown>(
+          context,
+          `/sys/power/rolePower/${encodeURIComponent(role.code)}/application/${encodeURIComponent(applicationId)}`,
+        );
+        return normalizeRoleApiPowerState(payload, role.code);
+      }),
+    );
+    if (version !== backendPermissionLoadVersion) {
+      return;
+    }
+    const apiGrants: PermissionRoleApiGrant[] = [];
+    const dataScopes: PermissionRoleDataScope[] = [];
+    const manageableApiIds = storeSnapshot.apiResourcesLoaded
+      ? new Set(storeSnapshot.apiResources.map((resource) => resource.id))
+      : undefined;
+    for (const result of roleApiPowerResults) {
+      if (result.status !== 'fulfilled') {
+        continue;
+      }
+      const apiIds = manageableApiIds
+        ? result.value.apiIds.filter((apiId) => manageableApiIds.has(apiId))
+        : result.value.apiIds;
+      apiGrants.push({
+        roleId: result.value.roleCode,
+        apiIds,
+        fingerprint: result.value.fingerprint,
+      });
+      dataScopes.push(
+        ...result.value.scopes.filter(
+          (scope) => !manageableApiIds || manageableApiIds.has(scope.apiId),
+        ),
+      );
+    }
+
     updateSnapshot({
       roles: rolesWithUsers,
       users: [...usersById.values()],
       menus,
       menuRoleGrants,
+      apiGrants,
+      dataScopes,
+      dataScopeOptions,
     });
     backendPermissionLoadedKey = loadKey;
   })();
@@ -487,6 +649,9 @@ async function loadBackendPermissionState(context: PluginContext) {
       users: [],
       menus: [],
       menuRoleGrants: [],
+      apiGrants: [],
+      dataScopes: [],
+      dataScopeOptions: [],
     });
   } finally {
     if (backendPermissionLoadingKey === loadKey) {

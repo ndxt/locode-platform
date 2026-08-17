@@ -26,4 +26,18 @@ public class OptDataScopeDao extends BaseDaoImpl<OptDataScope, String> {
         return filters;
     }
 
+    /**
+     * 按模块 ID 集合查询数据权限范围（应用下所有模块），供角色授权界面列出可选数据范围。
+     */
+    public List<OptDataScope> listDataScopesByModuleIds(Collection<String> moduleIds){
+        if (moduleIds == null || moduleIds.isEmpty()) {
+            return List.of();
+        }
+        String placeholders = String.join(",", java.util.Collections.nCopies(moduleIds.size(), "?"));
+        return this.listObjectsBySql(
+                "select * from F_OPT_DATA_SCOPE where MODULE_ID in (" + placeholders + ") "
+                        + "order by MODULE_ID, OPT_SCOPE_CODE",
+                moduleIds.toArray());
+    }
+
 }

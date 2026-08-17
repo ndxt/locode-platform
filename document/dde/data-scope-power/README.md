@@ -1,9 +1,15 @@
 # Locode 数据范围权限增强方案
 
-> 状态：**v0.4，核实修订稿，待逐项确认，尚未按本稿开发**
-> 核实日期：2026-08-16
+> 状态：**v0.6，第一阶段按简化契约实施完成（2026-08-17），ROW_SCOPE_CONFIG 结构提案已否决**
+> 核实日期：2026-08-16；第一阶段实施：2026-08-17
 > 范围：DDE 动态数据范围、字段权限及其在元数据驱动算子和参数驱动 SQL 中的执行边界；包含可修改的 `centit-persistence/centit-database` 底层注入组件。
-> 已有 P0 代码（`DataScopePowerUtil` 与 5 类算子接入）继续保留，但本次核查发现它还不能等同于“安全闭环”。
+> 产品原则：数据范围权限是按需启用的开发平台能力，不是业务必配项；完全未配置时放开访问，已配置但无效时拒绝。
+>
+> **v0.6 变更要点**：
+> 1. 用户四点裁定推翻 06 文档原 3.2"当前结构无法可靠表达"（多表 `[表.字段]` 已能表达 / 分动作范围拆 API / 漏配与 FULL 不区分 / 子表级联继承主表），`ROW_SCOPE_CONFIG` JSON 契约与五态决策机、写守卫体系、`LegacyDataScopeDecisionResolver` 等过度设计全部回滚（详见 07 头部 REJECTED 与 task_history）。
+> 2. 第一阶段按**零 DDL 简化契约**重做并完成：两态运行时决策（filters 空→放开，非空→strict fail-close 注入）；主体补齐（API Client 绑定角色、匿名角色，无用户不再等于跳过）；写保护简化版 USING（update/delete 校验数据库旧行、insert/merge 校验新行）；GET 缓存禁用；保存时 scope code 存在性校验；前端授权界面三态（全部数据 `all` / 指定数据范围多选 / 不启用）。
+> 3. `centit-persistence` 的 `ParamsDrivenSQL.translateQueryStrict` 全部保留（纯 SQL 工具、边界干净），定位论证见 [09-cross-repo-boundary.md](09-cross-repo-boundary.md)。
+> 4. 配置存储格式权威规范（人 + AI agent 双读者）见 [08-data-scope-config-spec.md](08-data-scope-config-spec.md)。
 
 ## 文档导航
 
@@ -12,8 +18,12 @@
 | [01-current-state.md](01-current-state.md) | 按 Locode 与 `centit-database` 当前代码核实的运行链路、已生效能力和风险 | 后端、安全评审 |
 | [02-competitor-benchmark.md](02-competitor-benchmark.md) | 政企低代码、数据治理及 PostgreSQL/Oracle/Db2 等数据库权限产品的一手资料对标 | 产品、架构 |
 | [03-recommended-design.md](03-recommended-design.md) | 推荐的数据模型、合并语义、strict 注入、运行时、接口和前端设计 | 架构、研发 |
-| [04-development-plan.md](04-development-plan.md) | 分阶段跨仓任务、依赖、测试与验收门禁 | 研发、项目管理 |
+| [04-development-plan.md](04-development-plan.md) | 两个产品阶段及第一阶段 P1-0～P1-6 执行计划 | 研发、项目管理 |
 | [05-decision-checklist.md](05-decision-checklist.md) | 需要与用户逐条确认的设计裁决 | 决策者、全员 |
+| [06-phase1-baseline.md](06-phase1-baseline.md) | 第一阶段调用面、缺陷测试和结构必要性基线（3.2 已按裁决改写） | 研发、安全评审 |
+| [07-db-gate-01-row-scope-config.md](07-db-gate-01-row-scope-config.md) | 行权限结构化配置提案（**REJECTED**，存档） | 决策者、架构、研发 |
+| [08-data-scope-config-spec.md](08-data-scope-config-spec.md) | **配置存储格式权威规范**（F_OPT_DATA_SCOPE / OPT_SCOPE_CODES / 表达式与锚点语法，人 + AI agent 双读者） | 研发、AI agent |
+| [09-cross-repo-boundary.md](09-cross-repo-boundary.md) | centit-persistence 与 locode 的职责边界及 StrictSql 定位论证 | 架构、两仓维护者 |
 
 ## 1. 核实结论
 
@@ -33,13 +43,14 @@ Claude 方案的**总体方向成立**：继续复用 `DataPowerFilter`、`Param
 因此，推荐顺序由原来的 `P0 补漏 → P1 预设/列级 → P2 声明式` 调整为：
 
 ```text
-安全语义闭环
-  → 行策略模型规范化
-  → 预设、校验、解释与前端闭环
+安全语义闭环（已完成，2026-08-17，简化版）
+  → 预设、校验、解释与前端闭环（部分完成：三态授权界面 + 原子保存；预设编译器延后）
   → 字段权限
-  → REQUIRED 灰度与治理
+  → REQUIRED 灰度与治理（opt-in 语义下优先级降低）
   → 关系继承、ABAC、非关系型等高级能力
 ```
+
+> 2026-08-17 裁决：原第二环"行策略模型规范化"（ROW_SCOPE_CONFIG 结构化配置）已否决——四点裁定确认现有逗号契约足以表达第一阶段语义，平台不做数据库管理系统式的行权限建模。
 
 ## 2. 对原方案的确认与修订
 
@@ -82,7 +93,7 @@ Claude 方案的**总体方向成立**：继续复用 `DataPowerFilter`、`Param
 - 只让实际授予本 API 操作权限的角色参与数据决策；同一角色内“表级许可 AND API 级细化”，多个有效角色再用 `OR` 合并。这样 API 不能放宽表级基线，增加角色也不会削弱已有授权。
 - 任一有效角色在相应许可层显式 `FULL`，表示该角色在该层不再增加过滤；FULL 仍受同角色另一层和所有强制约束限制。
 - 强制约束型策略用 `AND`，即 `(FULL 或许可策略 OR) AND 所有强制约束`。
-- 没有适用策略时由目标资源模式决定：`OFF` 不启用，`OPTIONAL` 兼容放行并告警，`REQUIRED` 拒绝。
+- API/目标完全没有配置行权限时放开访问；业务显式启用后才计算策略。`OFF` 不启用，`OPTIONAL` 用于迁移已存在的配置，`REQUIRED` 只能由业务设计者显式选择；配置存在但无效时拒绝。
 - 字段读权限在角色间取最宽授权，但不得突破 `MetaColumn.accessType`、全局敏感规则等强制上限。
 
 ## 4. 不变的产品边界
@@ -98,26 +109,18 @@ Claude 方案的**总体方向成立**：继续复用 `DataPowerFilter`、`Param
 
 ## 5. 分阶段路线图
 
-| 阶段 | 目标 | 关键交付 |
-| --- | --- | --- |
-| **S0 裁决冻结** | 先把歧义变成可测试契约 | 确认清单、合并真值表、兼容策略 |
-| **S1 安全基线** | 修复现有路径上的越权风险 | `centit-database` strict 注入、旧值/新值写校验、FULL 合并、失败关闭、级联门禁、主体与缓存修复、前端伪预设处置 |
-| **S2 行策略 v2** | 建立可查询、可迁移的规范模型 | 应用 × 表安全基线、不可变策略版本、规范关联表、双读迁移、决策解释 |
-| **S3 可配置化** | 让业务人员正确使用 | 预设编译器、真实上下文变量、校验/解释/模拟 API、permission 插件完整回读和原子保存 |
-| **S4 字段权限** | 明文/脱敏/隐藏及写权限闭环 | 查询投影 + 结果兜底、CREATE/UPDATE 校验、角色冲突规则 |
-| **S5 REQUIRED 灰度** | 从兼容开放迁到默认安全 | 扫描报告、发布门禁、策略版本/审计、逐表启用 REQUIRED |
-| **S6 高级能力** | 按真实需求扩展 | 父子继承、标签/ABAC、单元格级、ES/Redis/HTTP 适配 |
+| 阶段 | 目标 | 关键交付 | 状态 |
+| --- | --- | --- | --- |
+| **S0 裁决冻结** | 先把歧义变成可测试契约 | 确认清单、合并真值表、兼容策略 | 部分裁决（四点裁定 + DB-GATE-01 否决） |
+| **S1 安全基线** | 修复现有路径上的越权风险 | `centit-database` strict 注入、旧值/新值写校验、失败关闭、主体与缓存修复、前端授权界面 | **完成（简化版，2026-08-17）** |
+| **S2 行策略 v2** | ~~建立可查询、可迁移的规范模型~~ 已随 ROW_SCOPE_CONFIG 一并否决 | ~~应用 × 表安全基线、不可变策略版本、规范关联表、双读迁移、决策解释~~ | **取消** |
+| **S3 可配置化** | 让业务人员正确使用 | 预设编译器、真实上下文变量、校验/解释/模拟 API、permission 插件完整回读和原子保存 | 部分完成（原子保存 + 三态界面已交付；预设编译器延后） |
+| **S4 字段权限** | 明文/脱敏/隐藏及写权限闭环 | 查询投影 + 结果兜底、CREATE/UPDATE 校验、角色冲突规则 | 未启动 |
+| **S5 REQUIRED 灰度** | 从兼容开放迁到默认安全 | 扫描报告、发布门禁、策略版本/审计、逐表启用 REQUIRED | 未启动（opt-in 语义下优先级降低） |
+| **S6 高级能力** | 按真实需求扩展 | 父子继承、标签/ABAC、单元格级、ES/Redis/HTTP 适配 | 未启动 |
 
 详细任务和验收见 [04-development-plan.md](04-development-plan.md)。
 
 ## 6. 逐条确认方式
 
-正式开发前按 [05-decision-checklist.md](05-decision-checklist.md) 的 `D01 → D12` 顺序确认。前五项决定底层语义，必须先冻结：
-
-1. `D01` 自动执行边界；
-2. `D02` 策略目标和绑定粒度；
-3. `D03` 多角色 / FULL / 强制约束合并；
-4. `D04` `OFF / OPTIONAL / REQUIRED` 迁移；
-5. `D05` 写入的 `USING / WITH CHECK` 语义。
-
-未确认前，本目录只做分析和设计文档更新，不继续修改业务代码。
+按 [05-decision-checklist.md](05-decision-checklist.md) 的 `D01 → D12` 顺序确认。已裁决项的状态直接见 05 文档；第一阶段实施基于 D01（自动执行边界）、D04（opt-in 未配置=放开）、以及 2026-08-17 的四点裁定。剩余未裁决项（字段权限、REQUIRED 灰度等）在进入 S4/S5 前确认即可。

@@ -29,6 +29,7 @@ import {
   requireRoleId,
   requireRoleUpdatePayload,
 } from './components/role/role-host-commands';
+import { decodeRawScopeCodes, getPermissionStateSnapshot } from './components/permission-state';
 import type {
   PermissionRole,
   PermissionRoleDataScope,
@@ -49,7 +50,8 @@ type AuthorizationAction =
   | 'addRoleUser'
   | 'removeRoleUser'
   | 'addRolePower'
-  | 'removeRolePower';
+  | 'removeRolePower'
+  | 'syncRoleApiPowers';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -222,19 +224,21 @@ async function syncRoleMenuPermissions(context: PluginContext, payload: unknown)
   }
 }
 
-function collectCurrentRoleApiIds(roleId: string): Set<string> {
-  const grant = getPermissionRoleCommandState().apiGrants.find((item) => item.roleId === roleId);
-  return new Set(grant?.apiIds ?? []);
-}
-
-function encodeDataScope(scope: PermissionRoleDataScope | undefined): string {
-  if (!scope || scope.mode === 'all') {
+function encodeDataScope(scope: PermissionRoleDataScope | undefined): string | null {
+  if (!scope) {
+    throw new Error('接口缺少明确数据范围配置。');
+  }
+  if (scope.mode === 'all') {
+    return 'all';
+  }
+  if (scope.mode === 'none') {
     return '';
   }
-  if (scope.mode === 'custom') {
-    return scope.orgIds.join(',');
+  const scopeCodes = scope.scopeCodes.map((code) => code.trim()).filter(Boolean);
+  if (scopeCodes.length === 0) {
+    throw new Error('指定数据范围模式必须至少勾选一个数据范围。');
   }
-  return scope.mode;
+  return scopeCodes.join(',');
 }
 
 function indexDataScopesByApiId(
@@ -246,34 +250,22 @@ function indexDataScopesByApiId(
 async function syncRoleApiDataPermissions(context: PluginContext, payload: unknown) {
   const { roleId, apiIds, dataScopes } = requireApiDataPermissionPayload(payload);
   const role = findCommandRole(roleId);
-  const currentApiIds = collectCurrentRoleApiIds(role.id);
-  const nextApiIds = new Set(apiIds);
-  const currentScopes = indexDataScopesByApiId(
-    getPermissionRoleCommandState().dataScopes.filter((scope) => scope.roleId === role.id),
-  );
-  const nextScopes = indexDataScopesByApiId(dataScopes);
-  const removedApiIds = [...currentApiIds].filter((apiId) => !nextApiIds.has(apiId));
-  const changedApiIds = [...nextApiIds].filter(
-    (apiId) =>
-      currentApiIds.has(apiId) &&
-      encodeDataScope(currentScopes.get(apiId)) !== encodeDataScope(nextScopes.get(apiId)),
-  );
-  const addedApiIds = [...nextApiIds].filter((apiId) => !currentApiIds.has(apiId));
-
-  for (const apiId of [...removedApiIds, ...changedApiIds]) {
-    await invokeAuthorizationAction(context, 'removeRolePower', {
-      roleCode: role.code,
-      optApiId: apiId,
-    });
+  const state = getPermissionRoleCommandState();
+  const currentGrant = state.apiGrants.find((item) => item.roleId === role.id);
+  if (!currentGrant?.fingerprint) {
+    throw new Error('接口权限尚未完整回读，请刷新后重试。');
   }
-
-  for (const apiId of [...addedApiIds, ...changedApiIds]) {
-    await invokeAuthorizationAction(context, 'addRolePower', {
-      roleCode: role.code,
+  const nextScopes = indexDataScopesByApiId(dataScopes);
+  return await invokeAuthorizationAction(context, 'syncRoleApiPowers', {
+    roleCode: role.code,
+    applicationId: requireBackendApplicationId(context),
+    managedApiIds: state.apiResources.map((resource) => resource.id),
+    expectedFingerprint: currentGrant.fingerprint,
+    powers: apiIds.map((apiId) => ({
       optApiId: apiId,
       optScopeCodes: encodeDataScope(nextScopes.get(apiId)),
-    });
-  }
+    })),
+  });
 }
 
 export const permissionCommands: PluginCommandContribution[] = [
@@ -388,8 +380,47 @@ export const permissionCommands: PluginCommandContribution[] = [
     category: 'Permission',
     description: '保存指定角色的接口授权和数据范围。',
     execute: async (context, payload) => {
-      await syncRoleApiDataPermissions(context, payload);
-      return executeSavePermissionRoleApiDataPermissionsCommand(payload);
+      const result = await syncRoleApiDataPermissions(context, payload);
+      const record = isRecord(result) ? result : {};
+      const powers = Array.isArray(record.powers) ? record.powers.filter(isRecord) : [];
+      const roleId = requireRoleId(requirePayloadRecord(payload));
+      const manageableApiIds = new Set(
+        getPermissionRoleCommandState().apiResources.map((resource) => resource.id),
+      );
+      const nextPayload = {
+        roleId,
+        apiIds: powers.flatMap((power) =>
+          typeof power.optApiId === 'string' &&
+          power.optApiId.trim() &&
+          manageableApiIds.has(power.optApiId.trim())
+            ? [power.optApiId.trim()]
+            : [],
+        ),
+        dataScopes: powers.flatMap((power): PermissionRoleDataScope[] => {
+          const apiId = typeof power.optApiId === 'string' ? power.optApiId.trim() : '';
+          if (!apiId || !manageableApiIds.has(apiId)) return [];
+          const rawScopeCodes =
+            power.optScopeCodes === null || power.optScopeCodes === undefined
+              ? null
+              : String(power.optScopeCodes);
+          const decoded = decodeRawScopeCodes(rawScopeCodes);
+          return [
+            {
+              roleId,
+              apiId,
+              mode: decoded.mode,
+              scopeCodes: decoded.scopeCodes,
+              rawScopeCodes,
+            },
+          ];
+        }),
+      };
+      const saved = executeSavePermissionRoleApiDataPermissionsCommand(nextPayload);
+      const fingerprint = typeof record.fingerprint === 'string' ? record.fingerprint : '';
+      getPermissionStateSnapshot().setApiGrants((grants) =>
+        grants.map((grant) => (grant.roleId === roleId ? { ...grant, fingerprint } : grant)),
+      );
+      return saved;
     },
   },
 ];

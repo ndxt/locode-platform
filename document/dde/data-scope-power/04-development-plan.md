@@ -1,12 +1,38 @@
 # 04 · 两阶段开发计划与第一阶段实施步骤
 
-> 状态：v0.5 执行稿，第一阶段 P1-0 开始实施
-> 更新日期：2026-08-16
+> 状态：**v0.6，第一阶段已按简化契约实施完成（2026-08-17）；本文 P1-0～P1-6 详细批次为历史执行稿，实际交付见下方"实际实施记录"**
+> 更新日期：2026-08-16（原稿）；2026-08-17（简化实施）
 > 第一阶段目标：优先修复明确错误和安全缺陷，完成行级数据范围权限闭环
 > 第二阶段目标：可选的列级权限完善；是否启动由用户在第一阶段验收后另行决定
-> 最高约束：第一阶段允许为完整实现行级权限修改 Locode 平台表结构，但任何表、列、索引、约束或持久化迁移变更都必须先经过 `DB-GATE`，得到用户明确确认后才能实施
+> ~~最高约束：第一阶段允许为完整实现行级权限修改 Locode 平台表结构……~~ → **2026-08-17 裁决：零 DDL**。`DB-GATE-01`（ROW_SCOPE_CONFIG）已 REJECTED，实际实施未修改任何表结构
 > 产品原则：数据范围权限是业务按需启用的可选能力；业务/API 完全未配置时放开访问，平台不得默认强制启用或根据业务表特征自行推断
 > 跨仓范围：原生 SQL 严格注入需要同步修改 `/Users/codefan/projects/centit/centit-persistence/centit-database`；其 `jdk21` 分支仅供 Locode 使用，两仓统一使用 Java 17，可以同步重构 API
+
+## 0. 实际实施记录（2026-08-17，权威）
+
+用户四点裁定（详见 06/07）否决了行策略结构化配置后，第一阶段按以下**简化批次**实施完成，取代下文 P1-0～P1-6 的原始规划：
+
+| 批次 | 内容 | 结果 |
+| --- | --- | --- |
+| 批次 1 | 回滚 codex 过度设计架构（五态决策机、写守卫体系、LegacyResolver、AccessSubject、ROW_SCOPE_CONFIG 相关代码）；centit-persistence StrictSql 全保留（javadoc 中性化） | 完成 |
+| 批次 2 | 后端简化重做：两态决策 + strict 注入（表不匹配跳过/编译失败拒绝/锚点门禁/MERGE 拒绝）、主体补齐（dataScopeRoleCodes）、写保护简化版 USING（旧行/新行）、GET 缓存禁用、22 个新单元测试 | 完成 |
+| 批次 3 | 前端同步：授权界面三态（all/scopes 多选/none）+ 数据范围选项加载（GET /dde/optScope/application）+ 保存 scope code 存在性校验（assertWritableScope）+ 原子同步 REST | 完成 |
+| 批次 4 | 文档：08 配置存储格式规范（人 + AI 双读者）、09 跨仓边界论证、06/07/README/05/03/task_history 修订 | 完成 |
+| 批次 5 | 验证：两仓编译（JDK17）、centit-database 测试、locode 数据范围测试、前端构建与 vitest | 完成（im 插件与 synced-vfs 存在既有失败，与本次改动无关） |
+
+与原规划的差异（按裁决）：
+
+- **零 DDL**：`DB-GATE-01` 关闭为 REJECTED，`F_ROLE_POWER` 未新增 `ROW_SCOPE_CONFIG` 列；
+- **无五态决策机**：两态（filters 空→放开；非空→strict fail-close）；
+- **无逐表写守卫**：update/delete 校验数据库旧行（批量取回 + checkObject），insert/merge 校验新行；级联子表继承主表；
+- **无 AccessSubject 五类枚举 / rowSecurity JSON 配置面**：`DataOptContext.dataScopeRoleCodes` 一个字段承载显式主体角色；
+- **RunSql 不收缩到仅 DELETE**：SELECT/UPDATE/DELETE/WITH 均允许锚点注入，仅 MERGE 拒绝。
+
+规范契约见 [08-data-scope-config-spec.md](08-data-scope-config-spec.md)；边界见 [09-cross-repo-boundary.md](09-cross-repo-boundary.md)。
+
+---
+
+以下为 2026-08-16 原始执行稿（历史存档，其中涉及结构变更的批次已被裁决取代）：
 
 本文取代此前按 S0–S6 直接实施的顺序。原 S0、S1、S2、S3、S5 中与行权限有关的内容重新编入第一阶段；原 S4 和其他字段权限内容只作为第二阶段候选，不得混入第一阶段。
 

@@ -117,6 +117,7 @@ export type AdminHostAction =
   | 'listRolePowers'
   | 'addRolePower'
   | 'removeRolePower'
+  | 'syncRoleApiPowers'
   | 'listPermissionTree'
   | 'listUserOptions'
   | 'listUnitOptions'

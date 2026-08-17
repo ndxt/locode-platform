@@ -134,7 +134,7 @@ describe('PermissionGrantMatrixView', () => {
       apiGrants: [],
       users: [],
       apiResourcesLoaded: true,
-      orgOptions: [],
+      dataScopeOptions: [],
       dataScopes: [],
       setRoles: vi.fn(),
       setUsers: vi.fn(),

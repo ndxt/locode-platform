@@ -267,6 +267,36 @@ describe('createLocodeAdminCommandBindings', () => {
     });
   });
 
+  it('syncs role API powers with one atomic backend request', async () => {
+    const request = vi.fn(async () => ({}));
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: { request } as never,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: { topUnit: 'Txuy9xgj' } as never,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+
+    await bindings[LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.syncRoleApiPowers]!({
+      roleCode: 'reader role',
+      applicationId: 'app/1',
+      managedApiIds: ['api-1'],
+      powers: [{ optApiId: 'api-1', optScopeCodes: 'all' }],
+      expectedFingerprint: 'fingerprint-1',
+    });
+
+    expect(request).toHaveBeenCalledWith('/sys/power/rolePower/reader%20role/application/app%2F1', {
+      method: 'PUT',
+      body: {
+        managedApiIds: ['api-1'],
+        powers: [{ optApiId: 'api-1', optScopeCodes: 'all' }],
+        expectedFingerprint: 'fingerprint-1',
+      },
+    });
+  });
+
   it('updates application settings through PUT /app/info', async () => {
     const request = vi.fn(async () => ({}));
     const bindings = createLocodeAdminCommandBindings({

@@ -1810,6 +1810,23 @@ export function createLocodeAdminCommandBindings({
         },
       );
     },
+    [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.syncRoleApiPowers]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      const roleCode = encodeURIComponent(String(p.roleCode ?? ''));
+      const applicationId = encodeURIComponent(String(p.applicationId ?? ''));
+      return locodeDatabaseApiClient.request(
+        `/sys/power/rolePower/${roleCode}/application/${applicationId}`,
+        {
+          method: 'PUT',
+          body: {
+            managedApiIds: p.managedApiIds,
+            powers: p.powers,
+            expectedFingerprint: p.expectedFingerprint,
+          },
+        },
+      );
+    },
     [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.listPermissionTree]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return [];
       const p = payload as Record<string, unknown>;

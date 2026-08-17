@@ -35,8 +35,16 @@ function getErrorMessage(error: unknown): string {
 
 export function RoleManagementView({ context }: RoleManagementViewProps) {
   const feedbackAccess = useMemo(() => getPluginFeedbackAccess(context), [context]);
-  const { roles, users, menus, apiResources, orgOptions, menuRoleGrants, apiGrants, dataScopes } =
-    usePermissionState(context);
+  const {
+    roles,
+    users,
+    menus,
+    apiResources,
+    dataScopeOptions,
+    menuRoleGrants,
+    apiGrants,
+    dataScopes,
+  } = usePermissionState(context);
   const [selectedRoleId, setSelectedRoleId] = useState(() => roles[0]?.id ?? '');
   const [activeTab, setActiveTab] = useState<RoleTabKey>('users');
   const roleUserTabRef = useRef<RoleBasicInfoTabRef>(null);
@@ -337,7 +345,7 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
                       apiResources={apiResources}
                       apiGrants={apiGrants}
                       dataScopes={dataScopes}
-                      orgOptions={orgOptions}
+                      dataScopeOptions={dataScopeOptions}
                       onSave={handleSaveApiDataPermission}
                     />
                   ) : (

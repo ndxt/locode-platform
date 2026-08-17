@@ -221,22 +221,17 @@ public class WriteSqlOperation implements BizOperation {
         dataOptContext.recordCurrentInputCount(inputCount);
         dataOptContext.checkInputRows(inputCount);
         dataOptContext.checkOutputRows(inputCount);
-        // 数据范围权限：写入前按行级白名单校验，不在范围内的数据拒绝写入（参照 MetadataUpdateOperation 语义）
+        // 数据范围权限：写入前按 writeType 分派行级校验（insert 校验新行 / update 校验数据库旧行 /
+        // merge 按存在性拆分），不在范围内的数据拒绝写入
+        String writeType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "writeType", "merge");
         DataScopePowerUtil.ResolvedDataScope scope = DataScopePowerUtil.resolveDataScopeFilter(
                 dataScopePowerManager, null, dataOptContext);
         if (scope != null) {
-            String scopeTableName = tableInfo.getTableName();
-            for (Map<String, Object> objectMap : optData) {
-                if (!scope.filter().checkObject(objectMap, scopeTableName, scope.filters())) {
-                    throw new ObjectException(ResponseData.ERROR_BAD_PROCESS_DATASCOPE,
-                            messageSource.getMessage("dde.707.bad_process_data_scope",
-                                    new Object[]{JSON.toJSONString(scope.filters())}, dataOptContext.getLocale()));
-                }
-            }
+            checkWriteDataScope(writeType, tableInfo, databaseInfo, varTrans, fieldMap,
+                    optData, scope, dataOptContext);
         }
         // 写入过程中可能回填主键/逐行结果，无法无复制地提前证明最终字节数。
         dataOptContext.rejectInPlaceMaxBytes("sqlWrite");
-        String writeType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "writeType", "merge");
         boolean saveAsWhole = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "saveAsWhole", false);
         int batchSize;
         try {
@@ -701,6 +696,131 @@ public class WriteSqlOperation implements BizOperation {
     }
 
     // ======================== merge 批量存在性检查（B 优化：消除 N+1） ========================
+
+    /**
+     * 数据范围写保护（简化版 USING）：
+     * insert 校验新行；update 校验数据库旧行（请求行可能不含归属字段、且新值可被篡改，
+     * 只有旧行能证明越权；旧行不存在时更新本来就影响 0 行，跳过）；
+     * merge / insertIgnore 按行拆分——主键已存在校验旧行，不存在校验新行。
+     */
+    private void checkWriteDataScope(String writeType, MetaTable tableInfo,
+                                     DataService databaseInfo, BizModelJSONTransform varTrans,
+                                     Map<String, String> fieldMap, List<Map<String, Object>> optData,
+                                     DataScopePowerUtil.ResolvedDataScope scope,
+                                     DataOptContext dataOptContext) throws SQLException {
+        List<String> pkPropertyNames = pkPropertyNames(tableInfo);
+        if (pkPropertyNames.isEmpty()) {
+            throw new ObjectException(ResponseData.ERROR_BAD_PROCESS_DATASCOPE,
+                    messageSource.getMessage("dde.707.bad_process_data_scope",
+                            new Object[]{JSON.toJSONString(scope.filters())}, dataOptContext.getLocale())
+                    + "：目标表没有主键，无法执行数据范围校验");
+        }
+        String scopeTableName = tableInfo.getTableName();
+        int rowCount = optData.size();
+        List<Map<String, Object>> preparedRows = new ArrayList<>(rowCount);
+        for (int i = 0; i < rowCount; i++) {
+            preparedRows.add(MapDataOperation.mapDataRow(varTrans, optData.get(i), i, rowCount,
+                    fieldMap.entrySet()));
+        }
+        if ("insert".equals(writeType)) {
+            checkRowsInDataScope(preparedRows, scopeTableName, scope, dataOptContext);
+            return;
+        }
+        Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
+        Map<String, Map<String, Object>> existingRows = batchLoadRows(tableInfo, conn,
+                preparedRows, pkPropertyNames, dataOptContext);
+        for (Map<String, Object> row : preparedRows) {
+            Map<String, Object> oldRow = existingRows.get(pkKeyOf(row, pkPropertyNames));
+            if (oldRow == null && "update".equals(writeType)) {
+                continue; // 更新不存在的行影响 0 行，无越权效果
+            }
+            Map<String, Object> rowToCheck = oldRow != null ? oldRow : row;
+            if (!scope.filter().checkObject(rowToCheck, scopeTableName, scope.filters())) {
+                throw new ObjectException(ResponseData.ERROR_BAD_PROCESS_DATASCOPE,
+                        messageSource.getMessage("dde.707.bad_process_data_scope",
+                                new Object[]{JSON.toJSONString(scope.filters())}, dataOptContext.getLocale()));
+            }
+        }
+    }
+
+    /** 对新行列表做行级数据范围校验，任一行不在范围内即抛出异常拒绝写入。 */
+    private void checkRowsInDataScope(List<Map<String, Object>> rows, String scopeTableName,
+                                      DataScopePowerUtil.ResolvedDataScope scope,
+                                      DataOptContext dataOptContext) {
+        for (Map<String, Object> row : rows) {
+            if (!scope.filter().checkObject(row, scopeTableName, scope.filters())) {
+                throw new ObjectException(ResponseData.ERROR_BAD_PROCESS_DATASCOPE,
+                        messageSource.getMessage("dde.707.bad_process_data_scope",
+                                new Object[]{JSON.toJSONString(scope.filters())}, dataOptContext.getLocale()));
+            }
+        }
+    }
+
+    /**
+     * 按主键批量查询数据库中的完整旧行，返回 主键键 → 旧行 的映射。
+     * 行键用列值拼接（与 {@link #pkKeyOf} 一致），供数据范围写保护校验旧行归属。
+     */
+    private static Map<String, Map<String, Object>> batchLoadRows(MetaTable tableInfo, Connection conn,
+                                                                   List<Map<String, Object>> preparedRows,
+                                                                   List<String> pkPropertyNames,
+                                                                   DataOptContext context) throws SQLException {
+        Map<String, Map<String, Object>> rows = new HashMap<>();
+        List<String> pkColumnNames = new ArrayList<>();
+        for (MetaColumn col : tableInfo.getColumns()) {
+            if (col.isPrimaryKey()) {
+                pkColumnNames.add(col.getColumnName());
+            }
+        }
+        int colCount = pkColumnNames.size();
+        int batchSize = INT_BATCH_NUM;
+        for (int start = 0; start < preparedRows.size(); start += batchSize) {
+            int end = Math.min(preparedRows.size(), start + batchSize);
+            int n = end - start;
+            StringBuilder inSql = new StringBuilder("select * from ")
+                .append(tableInfo.getTableName())
+                .append(" where (").append(String.join(",", pkColumnNames)).append(") in (");
+            for (int i = 0; i < n; i++) {
+                if (i > 0) {
+                    inSql.append(",");
+                }
+                inSql.append("(");
+                for (int j = 0; j < colCount; j++) {
+                    if (j > 0) {
+                        inSql.append(",");
+                    }
+                    inSql.append("?");
+                }
+                inSql.append(")");
+            }
+            inSql.append(")");
+            try (PreparedStatement stmt = conn.prepareStatement(inSql.toString())) {
+                DdeJdbcTimeouts.apply(stmt, context);
+                int paramIdx = 1;
+                for (int i = start; i < end; i++) {
+                    Map<String, Object> row = preparedRows.get(i);
+                    for (String propName : pkPropertyNames) {
+                        stmt.setObject(paramIdx++, fetchMappedValue(row, propName));
+                    }
+                }
+                try (ResultSet rs = stmt.executeQuery()) {
+                    ResultSetMetaData meta = rs.getMetaData();
+                    int columnCount = meta.getColumnCount();
+                    while (rs.next()) {
+                        Map<String, Object> row = new HashMap<>(columnCount);
+                        for (int c = 1; c <= columnCount; c++) {
+                            row.put(meta.getColumnLabel(c), rs.getObject(c));
+                        }
+                        StringBuilder key = new StringBuilder();
+                        for (String columnName : pkColumnNames) {
+                            key.append(row.get(columnName)).append('\0');
+                        }
+                        rows.put(key.toString(), row);
+                    }
+                }
+            }
+        }
+        return rows;
+    }
 
     /** 主键属性名列表（按列顺序）；无主键返回空列表。 */
     private static List<String> pkPropertyNames(MetaTable table) {
