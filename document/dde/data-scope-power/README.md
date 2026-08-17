@@ -24,6 +24,7 @@
 | [07-db-gate-01-row-scope-config.md](07-db-gate-01-row-scope-config.md) | 行权限结构化配置提案（**REJECTED**，存档） | 决策者、架构、研发 |
 | [08-data-scope-config-spec.md](08-data-scope-config-spec.md) | **配置存储格式权威规范**（F_OPT_DATA_SCOPE / OPT_SCOPE_CODES / 表达式与锚点语法，人 + AI agent 双读者） | 研发、AI agent |
 | [09-cross-repo-boundary.md](09-cross-repo-boundary.md) | centit-persistence 与 locode 的职责边界及 StrictSql 定位论证 | 架构、两仓维护者 |
+| [10-phase2-org-expression-plan.md](10-phase2-org-expression-plan.md) | 第二阶段执行中计划：机构表达式接驳（已完成）→ 保存时编译校验 → 预设快捷模板 | 研发 |
 
 ## 1. 核实结论
 

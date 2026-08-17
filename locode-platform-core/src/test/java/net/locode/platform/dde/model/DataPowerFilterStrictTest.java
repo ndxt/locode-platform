@@ -1,12 +1,27 @@
 package net.locode.platform.dde.model;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.QueryAndNamedParams;
+import net.locode.platform.framework.dictionary.CodeRepositoryCache;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.resource.po.DataDictionary;
+import net.locode.platform.system.po.UnitInfo;
+import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.po.UserRole;
+import net.locode.platform.system.po.UserUnit;
+import net.locode.platform.system.po.WorkGroup;
+import net.locode.platform.system.service.CachedDataSupplier;
 import org.junit.jupiter.api.Test;
 
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -122,5 +137,215 @@ class DataPowerFilterStrictTest {
         row.put("unit_code", "U999");
         assertEquals(false, filter.checkObject(row, "dde_orders",
             List.of("[dde_orders.unit_code] = {topUnitCode}")));
+    }
+
+    // ======================== 集合变量与机构表达式（第二阶段增强） ========================
+
+    private DataPowerFilter filterWithUnits(Set<String> units) {
+        DataPowerFilter filter = new DataPowerFilter(TOP_UNIT);
+        filter.addSourceData("userUnits", units);
+        return filter;
+    }
+
+    /** 集合变量自动展开：{userUnits} 写在 in 的括号内，展开为 in 列表参数（不再是单参数绑定整个集合）。 */
+    @Test
+    void translateQueryExpandsCollectionVariableInList() {
+        DataPowerFilter filter = filterWithUnits(new LinkedHashSet<>(List.of("U001", "U002")));
+        QueryAndNamedParams qap = filter.translateQuery(
+            "select * from dde_orders t where 1=1 {required dde_orders:t}",
+            List.of("[dde_orders.unit_code] in ({userUnits})"));
+        assertNotNull(qap);
+        assertEquals(2, qap.getParams().size(), "集合应展开为两个参数: " + qap.getParams());
+        Collection<Object> values = qap.getParams().values();
+        assertTrue(values.contains("U001") && values.contains("U002"), "展开值: " + values);
+    }
+
+    /** 空集合：注入恒假条件（0=1），查空而非放开。 */
+    @Test
+    void translateQueryEmptyCollectionInjectsFalse() {
+        DataPowerFilter filter = filterWithUnits(new HashSet<>());
+        QueryAndNamedParams qap = filter.translateQuery(
+            "select * from dde_orders t where 1=1 {required dde_orders:t}",
+            List.of("[dde_orders.unit_code] in ({userUnits})"));
+        assertNotNull(qap);
+        assertTrue(qap.getQuery().contains("0=1"), "空集合应注入恒假: " + qap.getQuery());
+    }
+
+    /** 含 '-' 的普通变量名不被误判为机构表达式（前缀取不到集合值时走普通变量路径）。 */
+    @Test
+    void translateQueryKeepsDashedVariableAsPlainValue() {
+        DataPowerFilter filter = new DataPowerFilter(TOP_UNIT);
+        filter.addSourceData("my-key", "V1");
+        QueryAndNamedParams qap = filter.translateQuery(
+            "select * from dde_orders t where 1=1 {required dde_orders:t}",
+            List.of("[dde_orders.unit_code] = {my-key}"));
+        assertNotNull(qap);
+        assertEquals(1, qap.getParams().size(), "普通变量应正常单值绑定: " + qap.getParams());
+        assertEquals("V1", qap.getParams().values().iterator().next());
+    }
+
+    /** 机构表达式 {userUnits++}：本机构的全部下级（不含本机构），端到端求值并展开。 */
+    @Test
+    void translateQueryEvaluatesUnitSubordinatesExpression() {
+        withUnitTree(() -> {
+            DataPowerFilter filter = filterWithUnits(new LinkedHashSet<>(List.of("U001")));
+            QueryAndNamedParams qap = filter.translateQuery(
+                "select * from dde_orders t where 1=1 {required dde_orders:t}",
+                List.of("[dde_orders.unit_code] in ({userUnits++})"));
+            assertNotNull(qap);
+            Collection<Object> values = qap.getParams().values();
+            // U001 的下级：U101、U102，及 U101 的下级 U201；++ 不含本机构
+            assertEquals(3, values.size(), "应展开全部下级: " + values);
+            for (String unit : List.of("U101", "U102", "U201")) {
+                assertTrue(values.contains(unit), "缺少下级机构 " + unit + ": " + values);
+            }
+        });
+    }
+
+    /** 机构表达式 {D(userUnits,userUnits++):别名}：本机构及全部下级（D 内逗号并集）。 */
+    @Test
+    void translateQueryEvaluatesUnitAndSubordinatesExpression() {
+        withUnitTree(() -> {
+            DataPowerFilter filter = filterWithUnits(new LinkedHashSet<>(List.of("U001")));
+            QueryAndNamedParams qap = filter.translateQuery(
+                "select * from dde_orders t where 1=1 {required dde_orders:t}",
+                List.of("[dde_orders.unit_code] in ({D(userUnits,userUnits++):myUnits})"));
+            assertNotNull(qap);
+            Collection<Object> values = qap.getParams().values();
+            assertEquals(4, values.size(), "应展开本机构及全部下级: " + values);
+            for (String unit : List.of("U001", "U101", "U102", "U201")) {
+                assertTrue(values.contains(unit), "缺少机构 " + unit + ": " + values);
+            }
+        });
+    }
+
+    /** {D(userUnits++):别名} 兼容写法：D 包装被剥离，与 {userUnits++} 等价（须带别名，裸写会被拆解）。 */
+    @Test
+    void translateQueryAcceptsDFunctionAliasForm() {
+        withUnitTree(() -> {
+            DataPowerFilter filter = filterWithUnits(new LinkedHashSet<>(List.of("U001")));
+            QueryAndNamedParams qap = filter.translateQuery(
+                "select * from dde_orders t where 1=1 {required dde_orders:t}",
+                List.of("[dde_orders.unit_code] in ({D(userUnits++):myUnits})"));
+            assertNotNull(qap);
+            assertEquals(3, qap.getParams().size(), "D 包装形式应等价展开: " + qap.getParams());
+        });
+    }
+
+    /** 对象校验 in 集合：字段值在集合内命中。 */
+    @Test
+    void checkObjectMatchesInCollection() {
+        DataPowerFilter filter = filterWithUnits(new LinkedHashSet<>(List.of("U001", "U002")));
+        Map<String, Object> row = new HashMap<>();
+        row.put("unit_code", "U001");
+        assertTrue(filter.checkObject(row, "dde_orders",
+            List.of("[dde_orders.unit_code] in ({userUnits})")),
+            "字段值在集合内应放行");
+    }
+
+    /** 对象校验 in 集合：字段值不在集合内拒绝。 */
+    @Test
+    void checkObjectRejectsNotInCollection() {
+        DataPowerFilter filter = filterWithUnits(new LinkedHashSet<>(List.of("U001", "U002")));
+        Map<String, Object> row = new HashMap<>();
+        row.put("unit_code", "U999");
+        assertEquals(false, filter.checkObject(row, "dde_orders",
+            List.of("[dde_orders.unit_code] in ({userUnits})")),
+            "字段值不在集合内应拒绝");
+    }
+
+    /** 对象校验 in 空集合：恒不匹配（false），与 SQL 端 0=1 语义一致。 */
+    @Test
+    void checkObjectEmptyCollectionAlwaysRejects() {
+        DataPowerFilter filter = filterWithUnits(new HashSet<>());
+        Map<String, Object> row = new HashMap<>();
+        row.put("unit_code", "U001");
+        assertEquals(false, filter.checkObject(row, "dde_orders",
+            List.of("[dde_orders.unit_code] in ({userUnits})")),
+            "空集合应恒不匹配");
+    }
+
+    /** 对象校验 in 集合（机构表达式）：下级机构内的字段值命中。 */
+    @Test
+    void checkObjectMatchesUnitExpressionCollection() {
+        withUnitTree(() -> {
+            DataPowerFilter filter = filterWithUnits(new LinkedHashSet<>(List.of("U001")));
+            Map<String, Object> row = new HashMap<>();
+            row.put("unit_code", "U201");
+            assertTrue(filter.checkObject(row, "dde_orders",
+                List.of("[dde_orders.unit_code] in ({userUnits++})")),
+                "下级机构 U201 应在 userUnits++ 范围内");
+        });
+    }
+
+    /**
+     * 临时替换机构缓存数据源执行测试体，结束后还原并清缓存（避免污染其他用例的静态缓存）。
+     * 机构树：U001 → {U101, U102}，U101 → U201。
+     */
+    private void withUnitTree(Runnable testBody) {
+        CachedDataSupplier original = CodeRepositoryCache.cachedDataSupplier;
+        CodeRepositoryCache.setCachedDataSupplier(new CachedDataSupplier() {
+            @Override
+            public List<UserInfo> listAllUsersByTenant(String topUnit) {
+                return List.of();
+            }
+
+            @Override
+            public List<UnitInfo> listAllUnitsByTenant(String topUnit) {
+                // 可变列表：缓存装载时会做 sortAsTree 原地重排
+                return CollectionsOpt.createList(unit("U001", null), unit("U101", "U001"),
+                    unit("U102", "U001"), unit("U201", "U101"));
+            }
+
+            @Override
+            public List<UserUnit> listUserUnitsByTenant(String topUnit) {
+                return List.of();
+            }
+
+            @Override
+            public List<DataDictionary> listDataDictionaries(String catalogCode) {
+                return List.of();
+            }
+
+            @Override
+            public List<UserRole> listRoleUsersByTenant(String topUnit, String roleCode) {
+                return List.of();
+            }
+
+            @Override
+            public JSONArray listUserRolesByTenant(String topUnit, String userCode) {
+                return new JSONArray();
+            }
+
+            @Override
+            public List<WorkGroup> listUserGroupsByTenant(String topUnit, String userCode) {
+                return List.of();
+            }
+
+            @Override
+            public List<String> listRoleCodesByApiId(String apiId) {
+                return List.of();
+            }
+
+            @Override
+            public boolean apiHasDataScopeConfigured(String apiId) {
+                return false;
+            }
+        });
+        try {
+            testBody.run();
+        } finally {
+            CodeRepositoryCache.setCachedDataSupplier(original);
+            CodeRepositoryCache.evictAllCache();
+        }
+    }
+
+    private static UnitInfo unit(String unitCode, String parentUnit) {
+        UnitInfo unit = new UnitInfo();
+        unit.setUnitCode(unitCode);
+        unit.setParentUnit(parentUnit == null ? "0" : parentUnit);
+        // 有效机构标记：CodeRepositoryUtil.fetchSubUnits 只返回有效状态的机构
+        unit.setUnitStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
+        return unit;
     }
 }

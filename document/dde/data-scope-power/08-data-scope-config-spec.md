@@ -5,6 +5,28 @@
 > 前提约定：数据范围权限是 **opt-in** 能力。完全未配置 = 放开访问；已配置但无法编译/校验 = 拒绝执行（fail-close）。
 > 表结构：**零 DDL**，全部复用现有两张表，无 JSON 列、无嵌套结构。
 
+## 0. 锚点书写规则（重要，已与实现对码核实）
+
+SQL 文本中的锚点 `{表名:别名}` / `{required 表名:别名}` 是**整体替换**的占位符，替换时**自动添加 `and` 连接词**（`ParamsDrivenSQL.translateQueryStrict` 注入 ` and (条件)`；回退路径注入 ` and 0=1 `）。因此书写 SQL 模板时必须遵守：
+
+1. **锚点前面不要写多余的 `and`**——注入时会自动补 `and (...)`，手写会得到 `and and (...)`，语法错误。
+2. **锚点去掉后要保证语句还是合法的**——锚点前的部分必须已经是完整成立的条件，锚点移除（或替换）后 SQL 语法不断：
+   - ✅ `where <已有条件> {required 表:别名}` —— 如 `where o.state = :state {required dde_orders:o}`
+   - ✅ `where 1=1 {required 表:别名} and <其他条件>` —— `1=1` 占位真值，推荐写法
+   - ❌ `where <条件> and {required 表:别名}` —— 多余 `and`
+   - ❌ `where {required 表:别名}` —— 裸 `where` 接锚点：注入后 `where and (...)` 非法
+
+锚点的运行时处理（第一阶段实现）：
+
+| 调用主体的数据范围 | 锚点写法 | 运行时处理 |
+| --- | --- | --- |
+| 已启用（解析出过滤条件） | `{required 表:别名}` | 替换为 `and (条件)`，自动带 `and`；多条按并集 `or` 拼接 |
+| 已启用，但所有条件都不适用该表 | `{required 表:别名}` | 拒绝执行（REQUIRED_ANCHOR_UNCOVERED，fail-close） |
+| **未启用**（无过滤条件 / 无主体） | `{required 表:别名}` | **替换为 `and 0=1`，查询空集**（不是移除、不是放开） |
+| 未启用 | `{表:别名}`（无 `required`） | 锚点干净移除，语句原样执行 |
+
+> **`required` 的语义提醒**：SQL 中写 `{required 表:别名}` 即声明"此表必须受数据范围过滤"。调用主体未配置任何数据范围时结果是**查空**，不是放开全量。前提约定中的"完全未配置 = 放开"仅适用于 SQL 中**没有** required 锚点的语句和元数据驱动算子。
+
 ---
 
 ## 1. 涉及的存储与读取链路
@@ -65,7 +87,7 @@ REST 接口（`/dde/optScope`，均为 admin/developer 权限）：
 | --- | --- | --- | --- | --- |
 | `topUnitCode` | String | ✔ | ✔ | 租户代码。**唯一对所有主体可用的变量** |
 | `currentUser` | UserInfo 对象 | ✔ | ✘ | 可用属性引用：`{currentUser.userCode}`、`{currentUser.loginName}` 等 |
-| `userUnits` | Set\<String\> | ✔ | ✘ | 用户所有任职机构代码 |
+| `userUnits` | Set\<String\> | ✔ | ✘ | 用户所有任职机构代码；写在 `in ({userUnits})` 中自动展开为列表参数 |
 | `userRanks` | Set\<String\> | ✔ | ✘ | 用户行政层级 |
 | `userStations` | Set\<String\> | ✔ | ✘ | 用户岗位 |
 | 用户应用设置 | 任意 | ✔ | ✘ | `F_USER_APP_SET_UP` 中的自定义键值，按 key 直接 `{keyName}` 引用 |
@@ -76,18 +98,36 @@ REST 接口（`/dde/optScope`，均为 admin/developer 权限）：
 
 ### 3.3 机构 / 人员表达式（进阶）
 
-变量占位符内**含小括号 `(`** 时按表达式解析：
+支持两类写法：
 
-- 以 `*` 开头 → 用户表达式，交给 `SysUserFilterEngine.calcSystemOperators`；
-- 否则 → 机构表达式，交给 `SysUnitFilterEngine.calcSystemUnitsByExp`。
-
-机构/用户表达式 DSL（`D(...)` / `DT(...)` / `GW(...)` 等）与变量语法独立，完整语法见 `document/ai-prompt/prompt/roleFormula.md`。DataPowerFilter 为表达式引擎提供 `U/P/F/N/L` 之外的自定义变量解析（`userUnits` 等会作为机构集合变量传入）。
+**写法一（推荐）：集合变量名 + 层级后缀**。占位符写成 `变量名后缀`（无括号），判定条件是该变量在上下文能取到集合值，自动按机构表达式求值：
 
 ```text
-[dde_orders.unit_code] in {D(userUnits++)}     -- 用户所有机构及其下级
+[dde_orders.unit_code] in ({userUnits++})    -- 用户所有机构的全部下级（不含本机构）
+[dde_orders.unit_code] in ({D(userUnits,userUnits++):myUnits})    -- 本机构及全部下级
 ```
 
-> 进阶提示：机构/人员表达式路径在第一阶段未纳入自动化测试基准，使用前先用 Debug 会话验证求值结果。
+| 后缀 | 语义 |
+| --- | --- |
+| `++` | 全部下级机构（**不含自身**） |
+| `+N` | 向下 N 层（如 `userUnits+2`） |
+| `--` | 全部上级机构 |
+| `-N` | 向上 N 层 |
+| `**` | 同一系列（同条线）全部机构 |
+
+"本机构及下级"没有单一后缀（`++` 不含自身），用 D 内逗号并集表达：`D(userUnits,userUnits++)`。
+
+**写法二（完整 DSL）：函数式表达式**。占位符内含 `(` 时按表达式解析：以 `*` 开头 → 用户表达式，交给 `SysUserFilterEngine.calcSystemOperators`；否则 → 机构表达式，交给 `SysUnitFilterEngine.calcSystemUnitsByExp`。**必须带 `:别名`**（如 `{D(userUnits,userUnits++):myUnits}`、`{*U(C):x}`）——裸写 `{D(userUnits++)}` 会被参数解析器按老式预处理语法拆碎，无法到达表达式引擎。
+
+完整 DSL（`D(...)` / `DT(...)` / `GW(...)` 等）与变量语法独立，见 `document/ai-prompt/prompt/roleFormula.md`。DataPowerFilter 为表达式引擎提供 `U/P/F/N/L` 之外的自定义变量解析（`userUnits` 等会作为机构集合变量传入）。
+
+**集合展开约定（两类写法与普通集合变量通用）**：
+
+- 占位符**必须写在 `in` 的圆括号内**：`[表.字段] in ({…})`。求值结果是集合（Set/List/数组）时自动展开为 in 列表参数（`in (:a_0,:a_1,…)`），不再单参数绑定整个集合；
+- 集合为空 → SQL 注入 `0=1`（查出空集），对象校验判 `false`——不会放开权限；
+- 变量名本身含 `-`/`+`/`*` 等符号且取不到集合值时，仍按普通变量名处理（取不到值走 fail-close 拒绝）。
+
+机构/人员表达式求值与集合展开已纳入自动化测试基准（`DataPowerFilterStrictTest`）。
 
 ### 3.4 组合与多表达式
 
@@ -147,8 +187,10 @@ SQL 类算子（querySql / sqlRun / sqlWrite）在 filters 非空时进入严格
 锚点语法（写在 SQL 文本中，运行时替换为别名）：
 
 ```sql
-select * from dde_orders a where {required dde_orders:a} and a.state = :state
+select * from dde_orders a where 1=1 {required dde_orders:a} and a.state = :state
 ```
+
+锚点书写规则（锚点前不要手写 `and`、锚点移除后语句必须仍合法）见第 0 节。
 
 编译失败（变量缺失/字段不适用/参数冲突）→ 拒绝执行并抛出 `ERROR_PRECONDITION_FAILED`，错误信息含失败 filter 编号、原因码与表达式原文。**不存在"跳过失败的过滤继续执行"的路径。**
 
@@ -194,10 +236,10 @@ F_ROLE_POWER:
 ### 6.2 本机构及下级（登录用户）
 
 ```text
-FILTER_CONDITION: [dde_orders.unit_code] in {D(userUnits++)}
+FILTER_CONDITION: [dde_orders.unit_code] in ({D(userUnits,userUnits++):myUnits})
 ```
 
-只匹配本机构（不含下级）用 `in {userUnits}`（机构表达式进阶用法见 3.3）。
+简写形式 `{userUnits++}` 等价于"仅全部下级（不含本机构）"；只匹配本机构（不含下级）用 `in ({userUnits})`（机构表达式进阶用法见 3.3）。
 
 ### 6.3 多角色并集 + 全量短路
 
@@ -218,7 +260,7 @@ where  o.state = :state {required dde_orders:o}
 ```
 
 ```text
-FILTER_CONDITION: [dde_orders.unit_code] in {userUnits}
+FILTER_CONDITION: [dde_orders.unit_code] in ({userUnits})
 ```
 
 效果：订单行按机构过滤；客户表 dde_customers 不受影响（全量参与 join）。
