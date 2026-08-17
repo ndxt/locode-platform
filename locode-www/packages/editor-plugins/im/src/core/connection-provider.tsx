@@ -27,12 +27,16 @@ function getConversationTimestamp(value: Conversation['lastMsgTime']): number {
   return 0;
 }
 
-function getConvField<T>(conv: Conversation | undefined | null, camelKey: string, lowerKey: string): T | undefined {
+function getConvField<K extends keyof Conversation>(
+  conv: Conversation | undefined | null,
+  camelKey: K,
+  lowerKey: string,
+): Conversation[K] | undefined {
   if (!conv) {
     return undefined;
   }
   const rec = conv as Record<string, unknown>;
-  return (rec[camelKey] ?? rec[lowerKey]) as T | undefined;
+  return (rec[camelKey] ?? rec[lowerKey]) as Conversation[K] | undefined;
 }
 
 function sortConversationsByLastMessage(conversations: Conversation[]): Conversation[] {
