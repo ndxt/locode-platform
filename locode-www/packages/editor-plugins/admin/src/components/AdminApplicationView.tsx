@@ -69,8 +69,20 @@ const INITIAL_PAGINATION: AdminListPaginationState = {
 };
 
 const APPLICATION_VIEW_MODE_STORAGE_KEY = 'shenbi:admin:application-list-view-mode:v1';
+const APPLICATION_DETAIL_PANE_WIDTH_STORAGE_KEY = 'shenbi:admin:application-detail-pane-width:v1';
+const APPLICATION_NAME_COLLATOR = new Intl.Collator('zh-CN', {
+  numeric: true,
+  sensitivity: 'base',
+});
 
 type AdminApplicationViewMode = 'list' | 'card';
+
+function compareApplicationsByName(left: AdminApplicationRow, right: AdminApplicationRow) {
+  const leftName = left.appName.trim() || left.applicationId;
+  const rightName = right.appName.trim() || right.applicationId;
+  const nameOrder = APPLICATION_NAME_COLLATOR.compare(leftName, rightName);
+  return nameOrder || APPLICATION_NAME_COLLATOR.compare(left.applicationId, right.applicationId);
+}
 
 function readStoredViewMode(): AdminApplicationViewMode {
   if (typeof window === 'undefined') {
@@ -456,7 +468,8 @@ export function AdminApplicationView({
         }
         const rows = extractListDataRows(result.data)
           .map(normalizeApplication)
-          .filter((row): row is AdminApplicationRow => Boolean(row));
+          .filter((row): row is AdminApplicationRow => Boolean(row))
+          .sort(compareApplicationsByName);
         setApplications(rows);
         setTotal(
           extractListTotal(result.data as AdminPageListData | Record<string, unknown>, rows.length),
@@ -736,7 +749,10 @@ export function AdminApplicationView({
         title: '应用名称',
         dataIndex: 'appName',
         key: 'appName',
+        width: 260,
         ellipsis: true,
+        sorter: compareApplicationsByName,
+        defaultSortOrder: 'ascend',
         render: (_, application) => {
           const name = application.appName || application.applicationId || '-';
           return (
@@ -1452,7 +1468,10 @@ export function AdminApplicationView({
   return (
     <section className="admin-page admin-management-page">
       {canViewApplicationDetails ? (
-        <ResizableSplitPane>
+        <ResizableSplitPane
+          defaultRightWidth={500}
+          storageKey={APPLICATION_DETAIL_PANE_WIDTH_STORAGE_KEY}
+        >
           {listPanel}
           {detailPanel}
         </ResizableSplitPane>

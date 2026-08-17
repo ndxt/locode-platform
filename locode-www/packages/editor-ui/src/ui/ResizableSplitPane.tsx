@@ -11,6 +11,49 @@ export interface ResizableSplitPaneProps {
   minRightWidth?: number;
   className?: string;
   resizerLabel?: string;
+  storageKey?: string;
+}
+
+type SizedPane = 'left' | 'right';
+
+interface StoredPaneWidth {
+  version: 1;
+  sizedPane: SizedPane;
+  width: number;
+}
+
+function readStoredPaneWidth(storageKey: string | undefined, sizedPane: SizedPane) {
+  if (!storageKey || typeof window === 'undefined') {
+    return undefined;
+  }
+  try {
+    const storedValue = window.localStorage.getItem(storageKey);
+    if (!storedValue) {
+      return undefined;
+    }
+    const parsedValue = JSON.parse(storedValue) as Partial<StoredPaneWidth>;
+    return parsedValue.version === 1 &&
+      parsedValue.sizedPane === sizedPane &&
+      typeof parsedValue.width === 'number' &&
+      Number.isFinite(parsedValue.width) &&
+      parsedValue.width > 0
+      ? parsedValue.width
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function storePaneWidth(storageKey: string | undefined, sizedPane: SizedPane, width: number) {
+  if (!storageKey || typeof window === 'undefined') {
+    return;
+  }
+  try {
+    const storedValue: StoredPaneWidth = { version: 1, sizedPane, width };
+    window.localStorage.setItem(storageKey, JSON.stringify(storedValue));
+  } catch {
+    // Keep resizing usable when storage is unavailable or full.
+  }
 }
 
 export function ResizableSplitPane({
@@ -23,13 +66,17 @@ export function ResizableSplitPane({
   minRightWidth = 500,
   className,
   resizerLabel = '调整左右区域宽度',
+  storageKey,
 }: ResizableSplitPaneProps) {
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const sizedPane = defaultRightWidth !== undefined ? 'right' : 'left';
   const defaultPaneWidth = sizedPane === 'right' ? defaultRightWidth : defaultLeftWidth;
   const minPaneWidth = sizedPane === 'right' ? minRightWidth : minLeftWidth;
   const oppositeMinWidth = sizedPane === 'right' ? minLeftWidth : minRightWidth;
-  const [paneWidth, setPaneWidth] = useState(defaultPaneWidth ?? minPaneWidth);
+  const [paneWidth, setPaneWidth] = useState(
+    () => readStoredPaneWidth(storageKey, sizedPane) ?? defaultPaneWidth ?? minPaneWidth,
+  );
+  const paneWidthRef = useRef(paneWidth);
   const [isResizing, setIsResizing] = useState(false);
   const panes = Children.toArray(children ?? [left, right]);
 
@@ -44,16 +91,29 @@ export function ResizableSplitPane({
     [defaultPaneWidth, minPaneWidth, oppositeMinWidth],
   );
 
+  const updatePaneWidth = useCallback(
+    (width: number) => {
+      const nextWidth = clampPaneWidth(width);
+      paneWidthRef.current = nextWidth;
+      setPaneWidth(nextWidth);
+      return nextWidth;
+    },
+    [clampPaneWidth],
+  );
+
   useLayoutEffect(() => {
-    if (defaultPaneWidth !== undefined) {
+    const storedPaneWidth = readStoredPaneWidth(storageKey, sizedPane);
+    const initialPaneWidth = storedPaneWidth ?? defaultPaneWidth;
+    if (initialPaneWidth !== undefined) {
+      updatePaneWidth(initialPaneWidth);
       return;
     }
     const workspaceWidth = workspaceRef.current?.getBoundingClientRect().width;
     if (!workspaceWidth) {
       return;
     }
-    setPaneWidth(clampPaneWidth((workspaceWidth - 12) / 2));
-  }, [clampPaneWidth, defaultPaneWidth]);
+    updatePaneWidth((workspaceWidth - 12) / 2);
+  }, [defaultPaneWidth, sizedPane, storageKey, updatePaneWidth]);
 
   useEffect(() => {
     if (!isResizing) {
@@ -69,9 +129,10 @@ export function ResizableSplitPane({
         sizedPane === 'right'
           ? workspaceRect.right - event.clientX
           : event.clientX - workspaceRect.left;
-      setPaneWidth(clampPaneWidth(nextWidth));
+      updatePaneWidth(nextWidth);
     };
     const handleMouseUp = () => {
+      storePaneWidth(storageKey, sizedPane, paneWidthRef.current);
       setIsResizing(false);
     };
 
@@ -88,7 +149,7 @@ export function ResizableSplitPane({
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [clampPaneWidth, isResizing, sizedPane]);
+  }, [isResizing, sizedPane, storageKey, updatePaneWidth]);
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
@@ -97,11 +158,12 @@ export function ResizableSplitPane({
       }
       event.preventDefault();
       const delta = event.key === 'ArrowRight' ? 24 : -24;
-      setPaneWidth((previous) =>
-        clampPaneWidth(previous + (sizedPane === 'right' ? -delta : delta)),
+      const nextWidth = updatePaneWidth(
+        paneWidthRef.current + (sizedPane === 'right' ? -delta : delta),
       );
+      storePaneWidth(storageKey, sizedPane, nextWidth);
     },
-    [clampPaneWidth, sizedPane],
+    [sizedPane, storageKey, updatePaneWidth],
   );
 
   return (
