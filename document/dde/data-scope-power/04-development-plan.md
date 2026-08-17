@@ -1,454 +1,345 @@
-# 04 · 开发计划：阶段、改造点与验收门禁
+# 04 · 两阶段开发计划与第一阶段实施步骤
 
-> 状态：v0.4 计划稿，须先完成 [05-decision-checklist.md](05-decision-checklist.md) 的裁决
+> 状态：v0.5 执行稿，第一阶段 P1-0 开始实施
 > 更新日期：2026-08-16
-> 原则：安全修复先于新功能；每阶段可独立验证和回退；后端 REST/DTO 变更与现代前端在同一交付中闭环。
-> 注意：本文件列的是预计落点，开发时仍需以当时代码为准，不把类名清单当作强制新增所有类。
-> 跨仓范围：原生 SQL 严格注入需要同步修改 `/Users/codefan/projects/centit/centit-persistence/centit-database`；其 `jdk21` 分支仅供 Locode 使用，两仓统一以 Java 17 开发，可直接重构参数驱动 API 并在同一批次迁移 Locode 调用点。
+> 第一阶段目标：优先修复明确错误和安全缺陷，完成行级数据范围权限闭环
+> 第二阶段目标：可选的列级权限完善；是否启动由用户在第一阶段验收后另行决定
+> 最高约束：第一阶段允许为完整实现行级权限修改 Locode 平台表结构，但任何表、列、索引、约束或持久化迁移变更都必须先经过 `DB-GATE`，得到用户明确确认后才能实施
+> 产品原则：数据范围权限是业务按需启用的可选能力；业务/API 完全未配置时放开访问，平台不得默认强制启用或根据业务表特征自行推断
+> 跨仓范围：原生 SQL 严格注入需要同步修改 `/Users/codefan/projects/centit/centit-persistence/centit-database`；其 `jdk21` 分支仅供 Locode 使用，两仓统一使用 Java 17，可以同步重构 API
 
-## 1. 总体顺序
+本文取代此前按 S0–S6 直接实施的顺序。原 S0、S1、S2、S3、S5 中与行权限有关的内容重新编入第一阶段；原 S4 和其他字段权限内容只作为第二阶段候选，不得混入第一阶段。
 
-| 阶段 | 目标 | 是否改变生产权限结果 | 前置裁决 |
+## 1. 两个产品阶段
+
+| 产品阶段 | 范围 | 是否本轮实施 | 数据库结构原则 |
 | --- | --- | --- | --- |
-| S0 | 冻结语义与基线测试 | 否 | D01–D12 |
-| S1 | 修复现有 v1 安全缺口 | 是，修复越权路径 | D01、D03–D08、D11 |
-| S2 | 建立行策略 v2 和双读 | 先影子、后灰度 | D02–D06、D10–D12 |
-| S3 | 预设、校验、解释和前端闭环 | 是，启用后影响新配置 | D06、D09、D12 |
-| S4 | 字段权限闭环 | 是 | D07、D08、D10 |
-| S5 | REQUIRED 灰度与治理 | 是，逐表收紧 | D04、D11、D12 |
-| S6 | 高级能力 | 按独立方案 | 另行确认 |
+| 第一阶段：行权限 v1.5 | 明确缺陷修复；行级策略解析、合并、SQL 注入、查询、写入、级联、主体、缓存和配置闭环 | 是，按 P1-0～P1-6 逐批实施 | 不以“零 DDL”为目标；确有必要可以修改，但必须先通过 `DB-GATE` |
+| 第二阶段：列权限 | READ 明文/脱敏/隐藏、CREATE、UPDATE、列策略管理与前端矩阵 | 否；第一阶段结束后另行决定 | 预计需要新的字段权限元数据，启动前单独设计和确认 |
 
-不建议把 S1–S5 合并成一个大版本。推荐每阶段完成代码、测试、迁移演练、文档和验收后再进入下一阶段。
+第一阶段追求的是“行权限正确且完整”，优先复用现有结构只是降低成本的手段，不能为了避免 DDL 而保留已知错误、失败开放路径或不可解释的权限结果。
 
-## 2. 通用工程要求
+## 2. 第一阶段范围
 
-### 2.1 数据库变更
+### 2.1 必须交付
 
-- 新增幂等 MySQL 升级脚本到 `document/sql/`，并同步维护平台初始化库来源；若项目支持其他数据库，按方言提供等价脚本或由元数据发布器生成；
-- 所有新表包含主键、租户/应用查询所需索引、修改人、修改时间和版本字段；
-- 外键是否物理创建遵循平台现有规范，但服务层必须验证所有引用；
-- 先加表/列、双读/回填，再切换读取，最后才允许删除 legacy；不得在首个版本直接删除 `OPT_SCOPE_CODES` 或 `FILTER_CONDITION`；
-- 每份脚本提供重复执行、回填数量、孤儿引用、索引和回退验证 SQL。
-- 建表前审计 `APPLICATION_ID/TABLE_ID/OPT_API_ID/ROLE_CODE` 是否满足当前代码假定的全局唯一；若任一部署库存在跨租户重复，所有相关联合唯一键显式加入 `TOP_UNIT`，不得靠服务层过滤掩盖数据库冲突。
+1. 修复 [01-current-state.md](01-current-state.md) 已核实的行权限问题：
+   - R01：UPDATE/DELETE 未校验可信旧行；
+   - R02：FULL 与多角色合并错误；
+   - R03：N/A、无效表达式和部分编译失败开放；
+   - R04：关系/级联只保护根表；
+   - R05：匿名、内部调用、API Client、JOB 等主体可能绕过；
+   - R06：原生 SQL 缷点缺失、部分覆盖和底层无诊断；
+   - R07：受保护 API 缓存没有可靠权限失效条件；
+   - R09：permission 前端显示后端不会执行的伪预设；
+   - R10 中与行策略校验、解释和安全日志有关的基础能力。
+2. 保留通用条件表达式能力，不要求业务表固定存在 owner、部门或类别字段。
+3. 元数据查询、元数据写入、参数驱动查询、通用运行 SQL、批量写入五类关系型路径执行一致的行权限语义。
+4. 原生 SQL 使用可验证的显式锚点，不尝试自动重写任意 SQL。
+5. 对 SELECT、INSERT、UPDATE、DELETE、MERGE 建立可信的读取和写入校验语义。
+6. 完全未配置时明确放开；一旦业务配置了行权限，配置错误、变量缺失、列无法定位、SQL 锚点不完整等情况必须产生明确状态和原因码，不得静默放行。
+7. 提供与第一阶段相称的配置校验、基础 explain、结构化安全日志和影响扫描；这些能力优先复用现有存储，必要 DDL 仍执行 `DB-GATE`。
 
-### 2.2 测试层级
+### 2.2 第一阶段明确不做
 
-当前 `locode-platform-core` 已配置 `spring-boot-starter-test` 和 Surefire，也存在真实 MySQL DDE 集成测试，不能沿用旧文档“没有测试框架”的假设。每阶段至少包含：
+- 不新建或启用角色列权限；
+- 不实现 `READ = PLAIN/MASKED/HIDDEN`、`CREATE = ALLOW/DENY`、`UPDATE = ALLOW/DENY` 矩阵；
+- 不创建 `F_META_FIELD_POWER`，不开发列权限管理 API 和列矩阵 UI；
+- 不做行列联动、单元格级安全或基于权限的动态列投影；
+- 不新增仅为第二阶段服务的字段权限缓存、审计或迁移结构；
+- 不扩展到 ES、Redis、HTTP、OPA/Cedar、记录共享、临时授权和审批。
 
-1. 纯单元测试：合并真值表、表达式编译、主体指纹、字段合并；
-2. DAO/迁移集成测试：约束、双读优先级、版本递增；
-3. DDE 算子真实 MySQL 集成测试：list/get/insert/update/delete/merge、批量和事务；
-4. REST/权限测试：未授权管理接口、乐观锁冲突、原子保存；
-5. 前端 Vitest：DTO 映射、回读、错误与版本冲突；
-6. 必要的 preview/shell E2E：配置—保存—刷新—解释完整链路；
-7. 性能门禁：谓词下推计划、批量旧行读取、缓存与 10k/100k 数据量样本。
+现有 `MetaTable` / `MetaColumn` 全局访问类型和脱敏能力继续保持原行为；修复它们的独立缺陷可以另立任务，但不得借第一阶段引入新的“按角色列权限”模型。
 
-`centit-persistence` 当前没有 JUnit/Mockito 测试依赖，`src/test` 是 `main()` 型工具。S1 开发严格 API 时应先在 `centit-database/pom.xml` 增加与该仓 Java 17 基线兼容的 JUnit 5 测试依赖和 Surefire 配置，测试只依赖纯算法，不连接数据库。不能用手工 main 输出替代安全回归断言。
+## 3. `DB-GATE`：Locode 平台结构变更确认门禁
 
-### 2.3 发布与回退
+### 3.1 哪些操作必须暂停并确认
 
-- 每阶段带 feature flag/模式开关，不依赖回滚数据库列来恢复；
-- 影子计算只写指标和摘要，不改变生产结果；
-- 权限变更失败时应维持旧版本有效配置，不能留下半写状态；
-- 安全故障优先通过切回已验证的旧读取版本或资源模式处置，禁止把 REQUIRED 自动降为 OPTIONAL；降级必须是管理员的显式审计操作。
+下列任一操作在实际修改前必须提交专项提案，并等待用户明确确认：
 
-### 2.4 跨仓开发基线
+- 新建、删除或重命名 Locode 平台表；
+- 新增、删除、重命名或改变平台表字段类型、长度、默认值、可空性；
+- 新增、删除或改变主键、唯一约束、外键、检查约束和索引；
+- 修改 `document/sql/` 中平台初始化/升级结构，或测试 `schema.sql` 中对应的平台正式结构；
+- 为新模型回填、转换、删除 `F_OPT_DATA_SCOPE`、`F_ROLE_POWER.OPT_SCOPE_CODES` 等存量数据；
+- 将原来保存在 JSON/现有字段中的数据迁移到新的持久化结构。
 
-- `centit-persistence` 的 `jdk21` 分支是 Locode 专用分支，分支名不代表运行时或编译基线；该分支与 Locode 均统一使用 Java 17。根 POM 原来的 `maven.compiler.source/target=1.8` 是错误配置，现已更正为 17；实现不得使用 Java 21 专属 class-file 或 API；
-- Locode 尚未真实上线，且没有该分支的其他项目消费者，因此本次不承担外部二进制兼容、源码兼容、旧版本发布或生产回退要求；
-- `ParamsDrivenSQL`、`IFilterTranslate`、`SqlAnalysisResult` 及相关类型可以直接做破坏性重构，并同步修改 Locode 的全部调用点，不要求长期并行维护 legacy + strict 两套公共 API；
-- 旧重载、旧 Map getter 等接口仅在降低同一批次内部迁移风险确有价值时临时保留；所有调用点迁移完成后即可删除，不把保留旧接口作为验收条件；
-- 两仓按同一个开发批次联调：先构建并本地安装 `centit-database` 及必要父/依赖模块，再核对 Locode 解析到的 jar/hash，随后编译并测试 Locode adaptor/core 及相关模块；
-- 两仓仍分别提交，并记录成对的 commit ID、依赖坐标和实际 jar/hash 以便复现；无需为本次改造设计独立兼容发布流程、固定 release 或依赖旧 API 的跨仓回退路径；
-- 无需版本兼容不等于允许功能回归。严格注入的安全负向测试必须完整保留，Locode 现有非权限参数驱动 SQL 的行为变化也必须有明确预期和自动化断言。
+以下操作本身不触发 `DB-GATE`：
 
-## 3. S0：裁决冻结与测试基线
+- Java、TypeScript、测试和文档修改；
+- `centit-persistence` 中纯代码、API 和测试依赖修改；
+- 只读数据库审计 SQL；
+- 集成测试创建并清理隔离的业务 fixture 表，且不改变 Locode 平台正式 schema；
+- 在现有 JSON 字段中增加配置项，但必须先证明其发布、复制、导入导出和回读链路不会丢失。
 
-### 3.1 工作项
+### 3.2 提案必须包含
 
-| 编号 | 工作 | 产物 |
+每次 `DB-GATE` 提案至少给出：
+
+1. 要解决的行权限能力或缺陷，以及不用 DDL 为什么不能完整解决；
+2. 表、列、索引和约束的完整 DDL 草案；
+3. PO/DAO/API/前端影响；
+4. 存量数据规模审计、迁移和校验 SQL；
+5. 幂等执行、失败回退和新旧代码切换顺序；
+6. 不修改结构的替代方案及其功能、安全、复杂度代价；
+7. 测试方案和验收条件。
+
+### 3.3 状态流转
+
+```text
+发现结构需求
+  → 只读核实和提案
+  → DB-GATE: WAITING_USER_CONFIRMATION
+  → 用户确认
+  → 编写幂等迁移与测试
+  → 实施并提交验证证据
+```
+
+在 `WAITING_USER_CONFIRMATION` 状态，可以继续不依赖该结构的代码和测试工作，但不得提前修改任何正式 schema、初始化脚本或相关持久化数据。
+
+## 4. 第一阶段统一语义
+
+下列是第一阶段实现和测试使用的基础契约；若代码核实发现必须改变，将先更新文档并说明影响。
+
+### 4.1 决策状态
+
+运行时不得再用 `null` 同时表示多种含义。行权限决定至少区分：
+
+| 状态 | 含义 | 是否可执行 |
 | --- | --- | --- |
-| S0-01 | 按 D01–D12 逐项确认 | 更新 `05-decision-checklist.md` 状态和最终选择 |
-| S0-02 | 把同角色双层 AND、有效角色 OR、FULL、强制 AND 写成机器可读测试矩阵 | `DataAccessDecisionEngineTest` 初始契约测试 |
-| S0-03 | 建立 USING/WITH CHECK 动作矩阵 | `DataWriteGuard` 契约测试骨架 |
-| S0-04 | 固化现有漏洞复现测试 | 伪造归属字段、多角色 FULL、全部 N/A、无主体、级联泄露、缓存撤权用例 |
-| S0-05 | 扫描所有 DDE API 的算子、表、SQL 锚点、级联、缓存和调用主体 | 只读基线报告 |
-| S0-06 | 明确 legacy 数据规模和异常分布 | `OPT_SCOPE_CODES` 空/all/无效/孤儿范围统计 |
-| S0-07 | 固化跨仓最终注入契约 | AND/OR 谓词树、过滤状态、锚点结果、reason code、参数命名和调用点迁移清单 |
+| `FULL` | 有效角色显式拥有当前 API 的全量行权限 | 是，不附加普通许可过滤；仍受强制约束 |
+| `FILTERED` | 存在可执行的行谓词 | 是，必须完整注入/校验 |
+| `DENY` | 权限计算明确拒绝 | 是，执行安全 FALSE 或在访问前拒绝 |
+| `NOT_CONFIGURED` | 业务/API 确实没有配置行范围权限 | 是，直接放开访问 |
+| `INVALID` | 配置、变量、字段、表达式、目标或锚点无效 | 否；拒绝且给出稳定原因码 |
 
-### 3.2 主要文件
+`NOT_APPLICABLE` 只能作为单条策略针对其他目标表的编译结果，不能直接等同于最终 FULL。最终是否允许必须由当前表/API 的模式和其他适用策略共同决定。
 
-- 现有测试入口：`locode-platform-core/src/test/java/net/locode/platform/dde/engine/bizopt/data/`；
-- SQL 分析测试：`.../dde/engine/bizopt/hub/SqlStatementAnalyzerTest.java`；
-- 底层实现入口：`centit-persistence/centit-database/.../ParamsDrivenSQL.java`、`SqlStatementAnalyzer.java`、`SqlAnalysisResult.java`、`QueryAndNamedParams.java`；
-- 可新增只读扫描器于 `dde/service` / `dde/service/impl`，但 S0 不改变运行结果；
-- 扫描报告输出只包含元数据和计数，不导出业务数据。
+数据范围权限采用 opt-in 语义：平台默认不要求任何业务配置。`REQUIRED` 不是平台默认值，只能由业务设计者对具体节点/目标显式开启；未显式开启且没有任何行权限配置时，查询和写入均保持原业务访问结果。`NOT_CONFIGURED` 与 `INVALID` 必须严格区分，前者放开，后者拒绝。
 
-### 3.3 验收门禁
+### 4.2 角色和范围合并
 
-- D01–D12 均为“已确认”，没有“暂按推荐但未决定”的底层语义；
-- 每个已核实漏洞都有先失败的自动化测试；
-- 扫描能列出 API → 节点 → 表 → 动作 → 锚点 → 缓存 → 主体类型；
-- 最终注入契约明确区分 COMPILED/NOT_APPLICABLE/INVALID 和 FULL/FILTERED/DENY，且已列清 Locode 的现有参数驱动 SQL 调用点及预期迁移结果；
-- 未修改生产授权路径。
+- 只有当前主体拥有且实际授予当前 API 操作权限的角色参与计算；
+- 当前 v1 绑定中，同一角色的多个 scope 使用 OR；多个有效角色也使用 OR；
+- 任一有效角色的 `OPT_SCOPE_CODES` 为显式 `all` 或按现有数据契约表示 FULL 时，该角色贡献 FULL；
+- 空绑定、没有绑定、显式 FULL 和无效 scope code 必须分别识别；
+- 引用不存在的 scope、空/非法表达式不能被当作 FULL；
+- 如果后续引入表级基线、API 级细化或强制约束，需要新的持久化表达能力时，先进入 `DB-GATE`。
 
-## 4. S1：现有安全基线修复
+### 4.3 读取和写入
 
-S1 不先做漂亮的配置 UI，而是让现有 v1 不再沿已知路径失败开放。
-
-### 4.1 S1-A：统一主体与显式决策
-
-新增/调整：
-
-- `dde/model/security/AccessSubject.java`、`SubjectType.java`；
-- `dde/service/AccessSubjectResolver.java` 及实现；
-- `DataOptContext` 增加只读主体入口，不再由算子自行判断 `getCurrentUser()`；
-- HTTP、匿名、API Client、`RunOptApiImpl.directCallApi`、`callApiForJob` 明确构造主体；
-- `DataScopePowerUtil` 临时返回 `LegacyDataScopeDecision`，至少区分 FULL/FILTERED/DENY/INVALID。
-
-兼容处理：USER 仍由现有 `UserInfo` 构造；JOB 使用配置的服务账号/角色。无法构造主体且命中受保护路径时拒绝。
-
-测试：四种主体、伪造请求用户/机构、缺主体、任务账号撤权、内部调用显式传递。
-
-### 4.2 S1-B：修复 FULL、多角色与失败开放
-
-调整：
-
-- `RolePowerDao` 新增读取完整角色 API 绑定的方法，保留空值事实；
-- `DataScopePowerManager` / `DataScopePowerManagerImpl` 不再仅返回 `List<String>`；
-- `DataPowerFilter.checkObject(...)` 不再把所有 N/A 视为允许；新代码使用明确编译结果，legacy 方法只作兼容；
-- `DataScopePowerUtil` 对无匹配、表达式无效、目标不一致分别返回 reasonCode；
-- 过渡期把 legacy 空/`all` 按 D03 确认结果转为显式 FULL 解析，但记录迁移告警。
-
-测试矩阵：
-
-| 角色组合 | 期望 |
+| 动作 | 第一阶段语义 |
 | --- | --- |
-| FULL | FULL |
-| FILTER A | A |
-| FILTER A + FILTER B | A OR B |
-| FULL + FILTER A | FULL |
-| 无绑定 | OPTIONAL 兼容告警 / REQUIRED 拒绝 |
-| 目标不匹配、缺变量、字段不存在 | INVALID，拒绝 |
+| SELECT | `USING(currentRow)`，尽量谓词下推；get 返回前仍做兜底校验 |
+| INSERT | `WITH CHECK(finalNewRow)` |
+| UPDATE | `USING(dbOldRow) AND WITH CHECK(finalNewRow)` |
+| DELETE | `USING(dbOldRow)` |
+| MERGE | 已存在记录按 UPDATE；不存在记录按 INSERT |
 
-另测跨角色：只有授予当前 API 的角色参与；同角色表级 P1 + API 级 P2 为 `P1 AND P2`；不同有效角色的结果为 OR；增加有效角色不能缩小已有结果；API 强制约束对所有角色最终结果生效。
+`finalNewRow` 是数据库旧行、请求 patch、`fieldMap`、类型转换、服务端默认值/自动值合并后的最终候选行，不能直接使用不可信请求 Map 代替。
 
-### 4.3 S1-C：`centit-database` 严格注入内核
+### 4.4 SQL、关系和主体
 
-在 `centit-persistence` 的 `jdk21` 分支直接建立最终 strict API，并在同一开发批次同步迁移 Locode。预计改造：
+- 原生 SELECT/DELETE 的受保护表必须使用严格 required 锚点；复杂动态 SQL 无法证明完整覆盖时拒绝；
+- INSERT/UPDATE/MERGE 不能仅凭 WHERE 锚点宣称完成 `WITH CHECK`，必须走结构化写入或显式写守卫；
+- 只有业务显式配置行权限的目标才执行逐表决策；在受保护的关系访问中，根表、父引用和子集合默认逐表决策，第一阶段不引入隐式父权限继承；完全未配置行权限的关系访问保持放开；
+- USER、ANONYMOUS、API_CLIENT、JOB 和内部调用必须有明确主体来源；缺主体不能再自动解释为“不需要行权限”；
+- 第一阶段先停用受保护 API 的共享结果缓存；只有证明主体指纹和权限失效完整后才考虑恢复。
 
-- `ParamsDrivenSQL`：将带稳定 filter ID、AND/OR 谓词树、必需标志、显式 FULL/FILTERED/DENY 输入的严格翻译入口作为最终 API；可直接调整或替换现有 `translateQuery*`，不要求保留旧重载；
-- 新增 `FilterTranslationResult`、`AnchorInjectionReport`、`ParamsDrivenTranslationResult`、`TableAliasRef` 和诊断枚举/POJO；实现保持 Java 17 兼容；
-- 翻译整体状态严格区分 `READY` 与 `INVALID`：显式 DENY 可以是 READY 的可执行 FALSE；缺决策/部分编译/畸形语法为 INVALID 且不得返回半成品 SQL；
-- `SqlStatementAnalyzer` / `SqlAnalysisResult`：抽取可被发布期和运行时共用的严格锚点解析；最终表示使用有序表引用、query block 和 clause 位置，可直接替换旧 Map 模型，并同步调整 `IFilterTranslate` 与全部调用者；
-- strict 决策按 `anchorIndex + queryBlockId + 规范表/别名 + 同表出现序号` 定位，发布产物保存 SQL artifact hash 和锚点清单；不能用原始文本/表名作唯一键；一张表的一次别名出现对应一个 required 锚点，多表单锚点不进入 strict v2；
-- 参数合并器：为每个 anchor/filter 生成确定性命名空间，检测重名，不再依赖 `putAll` 覆盖；
-- 空集合 IN 编译为 FALSE；未闭合/空锚点、未知列、缺变量、重复别名和部分失败产生稳定 reason code；
-- `centit-database/pom.xml` 增加真实单元测试支持，覆盖最终 strict API 的安全负向用例和现有非权限参数 SQL 的功能回归。
+## 5. 第一阶段实施批次
 
-底层测试矩阵：
+每个批次独立开发、测试和记录证据。前一批次门禁未通过，不进入依赖它的下一批次；不相互依赖的测试准备可以并行完成。
 
-1. 单条成功、单条未知列、单条缺变量；
-2. 多 filter 全成功、部分成功/部分失败、必需强制条件失败；
-3. required 锚点无决策、显式 FULL、显式 DENY；
-4. AND/OR 嵌套括号、同表自连接（每个别名单独锚点）、多表单锚点 strict 拒绝、多锚点、重复参数别名；
-5. 空 Collection/Object[] 的 IN、普通非空 IN；
-6. 空/未闭合 `{}` 和 `[]`、缺别名、不可定位锚点，以及锚点出现在 JOIN ON/HAVING/投影/排序/注释/字符串中的负向用例；
-7. INNER JOIN 多表独立锚点，以及 LEFT/RIGHT/FULL OUTER JOIN 可空侧顶层 WHERE 注入必须拒绝/要求受控派生表；
-8. 方法二 `[...]` 改变 FROM/JOIN/WHERE/目标表的多变体，无法证明全变体覆盖时拒绝；
-9. SELECT/DELETE 可支持边界；UPDATE/INSERT/MERGE 明确返回需要写守卫，不能误报 WITH CHECK 已完成；
-10. Locode 的全部参数驱动 SQL 调用点均已迁移；预期的 SQL/参数输出变化有明确断言，现有非权限参数 SQL 不存在意外回归。
+| 批次 | 目标 | 是否可能触发 `DB-GATE` | 当前状态 |
+| --- | --- | --- | --- |
+| P1-0 | 冻结基线、调用点、语义测试和结构必要性结论 | 只分析，不实施 DDL | 进行中 |
+| P1-1 | 显式决策内核：FULL、多角色、N/A/INVALID、主体 | 可能；先尝试复用现有模型 | 待开始 |
+| P1-2 | `centit-database` strict 注入内核与 Locode 适配 | 否 | 待开始 |
+| P1-3 | SELECT/get/关系读取闭环和原生读 SQL 门禁 | 可能涉及模式/目标持久化 | 待开始 |
+| P1-4 | INSERT/UPDATE/DELETE/MERGE 可信写入闭环 | 通常不需要；若需动作策略持久化则触发 | 待开始 |
+| P1-5 | 配置校验、permission 行权限 UI、缓存和基础 explain/log | 可能涉及策略/审计持久化 | 待开始 |
+| P1-6 | 全链路回归、迁移/影响报告、性能与阶段验收 | 仅执行已确认迁移 | 待开始 |
 
-随后在 Locode 新增 `StrictSqlInjectionAdapter`：把 `DataAccessDecision` 转换为底层严格输入，只接受 `status=READY` 且每个 required 锚点覆盖完整的结果；`QuerySqlOperation` / `RunSqlOperation` 只在 feature flag 和受保护资源下切 strict。OPTIONAL 的“完全未配置”可按 D04 兼容，但任何已配置策略 INVALID/部分编译仍拒绝。
+### 5.1 P1-0：基线与契约冻结
 
-### 4.4 S1-D：可信写入守卫
+工作项：
 
-新增 `DataWriteGuard` 和可信数据访问接口，调整：
+1. 建立 API → 节点 → 表 → 动作 → SQL 锚点 → 关系 → 缓存 → 主体的调用点清单；
+2. 把 R01～R07、R09 的攻击/错误场景转换为测试用例清单；
+3. 为 FULL、多角色 OR、无绑定、无效 scope、N/A、缺变量、空集合编写纯契约测试；
+4. 为 USING/WITH CHECK 建立 SELECT/INSERT/UPDATE/DELETE/MERGE 真值表；
+5. 盘点 `F_OPT_DATA_SCOPE`、`F_ROLE_POWER.OPT_SCOPE_CODES` 能否承载第一阶段完整语义；
+6. 判断显式启用标志、表目标、动作和强制约束是否必须持久化；如需要新结构，只形成 `DB-GATE` 提案；平台不设置默认 REQUIRED；
+7. 记录 Locode 与 `centit-persistence` 分支、commit、Java 17 和依赖坐标基线。
 
-- `MetadataUpdateOperation`：先取得 `MetaTable`，按动作分别校验，不能在 `updateType` 分支前统一检查请求 Map；
-- `WriteSqlOperation`：先应用 `fieldMap` 和类型转换，再按 insert/update/merge 取旧行/构造最终行；
-- `MetaObjectService` / `MetaObjectServiceImpl`：提供同连接事务下的批量主键/唯一键旧行读取与必要的 `FOR UPDATE` 能力；
-- `RunSqlOperation`：区分 SELECT/DELETE 旧行锚点与 UPDATE/INSERT 完整写安全能力；不满足 REQUIRED 时发布/运行拒绝。
+产物：
 
-必须覆盖：
+- `document/dde/data-scope-power/06-phase1-baseline.md`；
+- 行权限单元/集成测试骨架；
+- 若有必要，独立的数据库结构提案，但此批次不实施 DDL。
 
-- 只提交范围内 owner + 范围外主键的攻击；
-- patch 未携带 owner 时使用旧值构造最终行；
-- 把范围内旧行迁移到范围外新行；
-- 把范围外旧行改成范围内新行；
-- insert、delete、merge(existing/non-existing)；
-- fieldMap 外部名/数据库名不同；
-- 批量中一条拒绝的原子回滚和显式分批提交语义；
-- 并发更新与版本/锁。
+验收门禁：
 
-### 4.5 S1-E：级联门禁
+- 已知问题都有可重复场景和预期安全结果；
+- 所有生产调用点均已归类，没有把“已调用工具”误当作“已安全闭环”；
+- 明确第一阶段所需结构是“无需修改”还是“等待用户确认的具体 DDL”；
+- 不改变生产运行行为，不修改平台正式表结构。
 
-短期改造位置：
+### 5.2 P1-1：显式行权限决策内核
 
-- `MetadataQueryOperation` 在加载关系前解析根表和关系目标；
-- `MetaObjectServiceImpl.fetchObjectReference(s)`、`fetchObjectRelations(...)` 支持传入按表解析的读取守卫，或上移到安全包装服务；
-- `MetadataUpdateOperation` 在进入 `save/update/delete...WithChildren` 前建立完整关系写计划；
-- `MetaRelationPathUtil` 扩展安全验证结果。
+主要改造：
 
-在逐表下推实现完成前，REQUIRED 关系表缺决策必须拒绝。不得继续“先加载全部子对象，再只检查根对象”。
+- `RolePowerDao` 返回完整角色/API 绑定事实，不再过滤空值或提前压平角色；
+- `OptDataScopeDao` 同时返回 scope code 和表达式，检测缺失引用；
+- `DataScopePowerManager` / Impl 返回显式 `DataScopeDecision`，保留参与角色、状态、过滤条件和 reason code；
+- `DataScopePowerUtil` 不再用 `null` 表示 FULL/无主体/无配置/错误；
+- `DataPowerFilter` 单条结果区分 MATCH、NO_MATCH、NOT_APPLICABLE、INVALID；全部 N/A 或任一必需错误不能失败开放；
+- 统一解析 USER、匿名、API Client、JOB、内部调用主体；不允许请求参数伪造主体；
+- 注册稳定的用户、机构、岗位变量；空集合按安全 FALSE 编译。
 
-### 4.6 S1-F：缓存和前端止血
+核心测试：
 
-- `RunOptApiImpl.notNeedBuf(...)` 增加安全判定：访问受保护资源的 API 暂停共享结果缓存；
-- 增加 `DataSecurityCachePolicy`，避免算子散落判断；
-- permission 插件中未接通的 `org / org-and-children / self / custom` 暂时禁用或标注不可保存；
-- `all` 在前端也不能继续编码为空字符串作为新 FULL 配置；旧数据只读展示为“待迁移”。
+- FULL；FILTER A；FILTER A + B；FULL + FILTER；无角色绑定；空绑定；`all`；不存在 scope；
+- 有效角色与无关角色；增加一个有效角色不会缩小已有许可；
+- 表不匹配、字段不存在、变量缺失、空集合、表达式异常；
+- HTTP、内部调用、匿名、API Client、JOB 和缺主体。
 
-前端落点：
+验收门禁：决策真值表全部通过；运行链不再依赖 `null=全量`；INVALID 有稳定原因且不能执行。
 
-- `locode-www/packages/editor-plugins/permission/src/types.ts`；
-- `permission-commands.ts`；
-- `components/role/RoleApiDataPermissionTab.tsx`；
-- `role-host-commands.ts` 及相应 Vitest。
+### 5.3 P1-2：跨仓 strict SQL 注入
 
-### 4.7 S1 验收门禁
+`centit-persistence/centit-database`：
 
-- S0 的安全复现测试全部转绿；
-- UPDATE/DELETE 无法通过伪造请求字段绕过；
-- 无主体、N/A、编译错误不会静默全量；
-- required 锚点不能接受部分编译；INVALID 无可执行半成品；同表自连接、参数重名和空 IN 均有确定结果；
-- 关系数据不再只保护根对象；
-- 受保护 API 不命中不带权限版本的共享缓存；
-- 前端不能保存后端不会执行的伪预设；
-- 显式使用 `-DskipTests=false` 运行 `mvn -f locode-platform-core/pom.xml test`（根 POM 默认 `skipTests=true`），并通过 permission 插件 test/type-check；
-- `centit-database` 最终 strict API 单元测试、跨仓本地安装和 Locode clean compile 通过，并记录成对 commit ID、实际依赖坐标和 jar/hash；
-- 对存量 OPTIONAL 兼容变化生成影响报告后再上线。
+- 为 `ParamsDrivenSQL` 建立最终 strict API，输入显式 FULL/FILTERED/DENY 和有稳定 ID 的谓词组合；
+- 结果区分 READY/INVALID，并返回逐 filter、逐锚点覆盖和 reason code；
+- 任何必需策略部分编译、缺锚点、别名歧义或畸形语法都不返回可执行半成品；
+- 使用有序表引用，支持同表自连接的独立别名，不再由 `Map<table, alias>` 丢失引用；
+- 参数按 anchor/filter 使用确定性命名空间，检测碰撞而非 `putAll` 覆盖；
+- 空 Collection/Object[] 的 IN 编译为安全 FALSE；
+- 增加 Java 17 + JUnit 5 自动化测试，不用 `main()` 输出代替断言。
 
-## 5. S2：行策略 v2、规范绑定与双读
+Locode：
 
-### 5.1 数据库迁移
+- 新增 strict 适配层，把 `DataScopeDecision` 转成底层输入；
+- `QuerySqlOperation` / `RunSqlOperation` 的受保护路径只接受 READY 且 required 锚点完整覆盖；
+- 迁移全部参数驱动 SQL 调用点，并对预期输出变化加断言；
+- 两仓分别提交并记录成对 commit、依赖坐标及实际 jar/hash。
 
-新增脚本建议（`p9` 仅为当前序列下的暂定编号，实施前先检查 `document/sql` 是否已被其他变更占用）：
+验收门禁：底层负向矩阵、Locode clean compile 和受保护 SQL 集成测试通过；无参数碰撞、半成品 SQL 或 required 部分成功。
 
-```text
-document/sql/p9_create_data_security_v2.sql
-document/sql/p9_migrate_legacy_data_scope.sql
-document/sql/p9_verify_data_security_v2.sql
+### 5.4 P1-3：读取与关系闭环
+
+- `MetadataQueryOperation.list`：完全未配置时保持原查询；显式配置后按目标表编译并下推 USING，INVALID 拒绝；
+- `MetadataQueryOperation.get`：先保护根对象，加载引用/子集合时对每个实际目标表独立过滤；
+- `MetaObjectServiceImpl.fetchObjectReference(s)` / `fetchObjectRelations(...)` 接收或调用逐表读取守卫；
+- `QuerySqlOperation`：SELECT 只允许经过完整 strict 锚点覆盖的受保护表；
+- `RunSqlOperation`：按语句类型区分 SELECT/DELETE 和不具备完整写守卫的语句；
+- 发布校验复用与运行时相同的 SQL/锚点分析结果，避免“发布能过、运行拒绝”或相反。
+
+必须覆盖：单表、JOIN、自连接、子查询、关系树、INNER JOIN、OUTER JOIN 可空侧、缺锚点、错误 query block、分页和 count。
+
+验收门禁：受保护访问的根对象、父引用和子集合均无越权行；显式 REQUIRED 目标缺完整决定时拒绝；完全未配置行权限的 API 继续放开且行为没有意外变化。
+
+### 5.5 P1-4：可信写入闭环
+
+新增统一 `DataWriteGuard`，并按动作接入：
+
+- `MetadataUpdateOperation`：先解析表和动作；UPDATE/DELETE 在同一事务读取数据库旧行；
+- `WriteSqlOperation`：先完成 `fieldMap` 和类型转换，再根据主键/唯一键批量读取旧行并构造最终新行；
+- `MetaObjectService` / Impl：提供同连接事务下的批量旧行读取和必要锁能力；
+- `RunSqlOperation`：不能证明 USING/WITH CHECK 的原生写 SQL 在受保护模式下拒绝，或要求显式可审计守卫；
+- 级联写入先建立完整关系写计划，再逐表、逐动作校验；
+- 整批原子模式中一条拒绝则全部回滚；显式分批模式准确报告已提交批次。
+
+攻击测试：
+
+- 使用范围内 owner + 范围外主键更新/删除；
+- patch 不携带范围字段；
+- 范围内旧行迁出、范围外旧行迁入；
+- INSERT、UPDATE、DELETE、MERGE existing/non-existing；
+- 外部字段名与数据库列名不同；
+- 级联子记录、批量中单条拒绝、并发修改。
+
+验收门禁：所有动作符合 USING/WITH CHECK；不可信请求字段不能决定旧行权限；事务和批次结果可证明。
+
+### 5.6 P1-5：配置、前端、缓存和基础治理
+
+- `OptScopeController` 保存/更新时校验表达式语法、变量、目标表/列和可编译性；
+- API 发布时校验受保护节点、目标表、动作、required 锚点、关系目标和不支持的 SQL；
+- permission 插件先禁用后端未接通的 `org / org-and-children / self / custom`；完成真实编译与回读后才能逐项启用；
+- FULL 使用明确语义，不再由前端把 `all` 编码成空字符串；
+- 行权限保存原子完成，保存成功后完整回读并校验版本/结果；
+- 受保护 API 暂停共享结果缓存；若恢复缓存，必须先证明主体与权限变化能够可靠失效；
+- 基础 explain 返回状态、参与角色、scope code、目标和 reason，不读取或返回业务行；
+- 结构化日志记录主体类型、API、表、动作、决定和 reason，不记录完整谓词参数或业务数据。
+
+验收门禁：前端不能保存伪配置；非法策略发布前失败；刷新后配置一致；撤权后不能命中旧的无权限版本缓存；日志足以解释一次允许/拒绝且不泄密。
+
+### 5.7 P1-6：全链路验收
+
+- Locode Java 17 clean compile；显式 `-DskipTests=false` 运行相关单元和 MySQL 集成测试；
+- `centit-database` Java 17 strict 单元测试与本地安装通过；
+- permission 插件 Vitest、type-check 和必要 E2E 通过；
+- 对现有 API 扫描：主体、表、动作、关系、SQL 锚点、缓存和范围配置都有结论；
+- 对 10k/100k 代表性数据验证谓词下推、旧行批量读取和关系查询性能；
+- 所有经确认的迁移脚本完成幂等、回填、孤儿引用、索引和回退演练；
+- 生成第一阶段实现报告，列出已修复问题、兼容变化、剩余限制和第二阶段是否值得启动。
+
+第一阶段完成定义：R01～R07、R09 的行权限路径有自动化证据；五类关系型算子和所有主体执行一致的显式决定；不存在已知失败开放路径；所有实际平台结构变更均有用户确认记录。
+
+## 6. 主要代码落点
+
+| 范围 | 主要文件/目录 |
+| --- | --- |
+| 决策与表达式 | `dde/service/DataScopePowerManager.java`、`service/impl/DataScopePowerManagerImpl.java`、`model/DataPowerFilter.java`、`utils/DataScopePowerUtil.java` |
+| 绑定和范围读取 | `dde/dao/RolePowerDao.java`、`OptDataScopeDao.java`、`po/RolePower.java`、`OptDataScope.java` |
+| 查询和写入 | `MetadataQueryOperation.java`、`MetadataUpdateOperation.java`、`QuerySqlOperation.java`、`RunSqlOperation.java`、`WriteSqlOperation.java` |
+| 关系和旧行 | `MetaObjectService.java`、`MetaObjectServiceImpl.java`、`MetaRelationPathUtil.java` |
+| 主体、调用和缓存 | `DataOptContext.java`、`RunOptApiImpl.java`、HTTP/debug/job/internal 调用入口 |
+| 管理与发布 | `OptScopeController.java`、`OptApiInfoManagerImpl.java`、草稿发布链 |
+| 现代前端 | `locode-www/packages/editor-plugins/permission` |
+| 跨仓 SQL 内核 | `/Users/codefan/projects/centit/centit-persistence/centit-database/.../ParamsDrivenSQL.java`、`SqlStatementAnalyzer.java`、`SqlAnalysisResult.java`、`QueryAndNamedParams.java` |
+
+实际改造前仍以当时代码搜索为准；本表不是要求机械新增所有建议类。
+
+## 7. 测试层级和命令
+
+至少包含：
+
+1. 纯单元测试：决策真值表、表达式状态、主体解析、SQL strict 结果；
+2. DAO 测试：完整绑定事实、FULL、空值、孤儿 scope；
+3. 真实 MySQL 集成测试：list/get/insert/update/delete/merge、关系、批量和事务；
+4. REST/发布测试：非法配置、未授权管理接口、原子保存；
+5. 前端 Vitest/type-check：DTO、保存、回读、错误；
+6. 性能门禁：谓词下推、旧行批量读取、关系加载和缓存停用影响。
+
+Locode 根 POM 默认 `skipTests=true`，验证时必须显式使用：
+
+```bash
+mvn -f locode-platform-core/pom.xml -DskipTests=false -Dtest=<相关测试类> test
 ```
 
-执行内容：
+跨仓联调顺序：构建并本地安装 `centit-database` 及必要父模块 → 核对 Locode 解析 jar/hash → clean compile Locode 相关模块 → 运行两仓测试。
 
-1. 创建 `F_TABLE_DATA_SECURITY`，保存应用 × 表的安全模式和 owner/unit 映射，不直接扩展全局 `F_META_TABLE`；
-2. 创建 `F_API_DATA_SECURITY`；
-3. 保持 `F_OPT_DATA_SCOPE` 不变，新建 `F_DATA_SCOPE_POLICY` 和不可变的 `F_DATA_SCOPE_POLICY_REVISION`；
-4. 创建 `F_DATA_SCOPE_BINDING`；
-5. 创建 `F_META_FIELD_POWER`（S2 只准备表结构，S4 才启用运行时字段权限）和 `F_DATA_SECURITY_VERSION`；
-6. 仅把能证明目标表和语义的 legacy 数据复制为 v2 草稿；其余进入报告，不猜测，不修改 v1 原记录；
-7. `F_API_DATA_SECURITY` 按单一 ACTION_TYPE 建行，建立唯一约束和按角色/API/表/动作的查询索引。
+## 8. 批次交付纪律
 
-### 5.2 后端领域模型
+- 每个批次先写/补安全负向测试，再改生产代码；
+- 每个批次只提交其范围内文件，不混入用户工作区中的其他改动；
+- 未经用户明确要求不提交或推送 Git；
+- 每个批次结束更新本文件“当前状态”和执行报告；
+- 发现数据库结构需求立即执行 `DB-GATE`，不能以代码已经写了一半为由跳过确认；
+- 发现计划与真实代码不符时，先给出证据并更新计划，再继续实现；
+- 第一阶段验收完成不自动启动第二阶段。
 
-建议新增包 `net.locode.platform.dde.security` 或沿现有 DDE 分层放置：
+## 9. 第二阶段候选（暂不实施）
 
-- PO：`TableDataSecurity`、`ApiDataSecurity`、`DataScopePolicy`、`DataScopePolicyRevision`、`DataScopeBinding`、`DataSecurityVersion`；`MetaTable` 和 v1 `OptDataScope` 保持兼容；
-- DAO：对应 DAO 和一次查询完整决策输入的聚合 SQL；
-- DTO：`DataPolicyDto`、`DataScopeBindingDto`、`ApiDataTargetDto`、`DataSecurityTableDto`；
-- Manager：`DataAccessPolicyManager` / `DataAccessPolicyManagerImpl`；
-- Engine：`DataAccessDecisionEngine`、`DataAccessDecision`、`DecisionReason`；
-- 兼容：`LegacyDataScopeAdapter`、`DataScopeMigrationScanner`。
+只有用户明确决定启动后才制定详细计划，候选范围包括：
 
-`DataScopePowerManager` 旧接口暂保留给未迁移调用者，但五类算子切到新决策接口。不要让旧 `List<String>` 再成为新代码的安全事实源。
+- `F_META_FIELD_POWER` 或经重新评审后的字段权限持久化模型；
+- READ 明文/脱敏/隐藏，CREATE 和 UPDATE 分离；
+- 与 `MetaColumn.ACCESS_TYPE`、`SENSITIVE_TYPE` 的强制上限合并；
+- SELECT 投影、结果兜底、CREATE/UPDATE 字段写守卫；
+- 缓存、日志、explain、simulate 和响应契约的列级安全；
+- permission 插件列矩阵和版本化保存。
 
-### 5.3 双读和影子计算
-
-- feature flag：`data-security-v2-read=off|shadow|on`；
-- shadow：v1 决定生产结果，v2 只记录 FULL/FILTERED/DENY 是否一致及谓词摘要；
-- on：存在 v2 绑定时只用 v2；不存在时 OPTIONAL 才允许 legacy fallback；
-- 每次 fallback 计数，按 API/表/角色聚合；
-- 影子日志不包含完整谓词参数或业务数据。
-
-### 5.4 管理 API（第一批）
-
-新增 `DataSecurityController`（按项目惯例选择 `@Controller + @WrapUpResponseBody`），先提供：
-
-- 表配置 GET/PUT；
-- API 目标 GET/PUT；
-- 策略 CRUD/validate/enable；
-- 角色绑定 GET/PUT；
-- 迁移报告 GET。
-
-所有写接口：校验 topUnit/application/module 权限、`expectedVersion`、引用目标、组合类型和 FULL 约束；同一次保存和 `F_DATA_SECURITY_VERSION` 递增在同一事务。
-
-### 5.5 S2 测试与门禁
-
-- 幂等迁移连续执行两次，表/索引和数据不重复；
-- v1 空/all、单范围、多范围、孤儿范围、无效表达式的迁移分类准确；
-- 对可证明的 legacy 读取授权验证 `聚合表基线 AND API 细化 == 原 API 权限`；写授权不被错误自动升级；
-- 策略 revision 启用后不可修改，切换 revision 与安全版本递增原子完成；nullable 绑定唯一键在数据库层真实生效；
-- v2 优先级和 legacy fallback 符合设计；
-- 同角色表/API 双层 AND、有效角色 OR、强制 AND 的真值表全覆盖；
-- 并发管理保存只有一个 expectedVersion 成功；
-- 影子计算在代表性 API 上观察一个约定周期，差异全部可解释；
-- 默认仍不批量开启 REQUIRED。
-
-## 6. S3：预设、校验、解释、模拟与前端闭环
-
-### 6.1 后端
-
-新增：
-
-- `ScopeVariableRegistry`：变量名、类型、适用主体；
-- `PresetScopeCompiler`：SELF/MY_UNITS/MY_UNITS_AND_DESCENDANTS/SPECIFIED_UNITS；
-- `OptScopeValidator` / `ScopeExpressionCompiler`：列、变量、语法、方言 dry compile；
-- `DataSecurityPublishValidator`：DDE 节点目标、动作、required 锚点、关系和缓存检查；
-- `StrictSqlInjectionAdapter`：将决策送入底层 strict API，并把锚点覆盖报告映射为 explain/audit；
-- `DataAccessExplainService`：组合树和 reasonCode；
-- `DataAccessSimulationService`：受权主体模拟、count 和脱敏样例。
-
-调整：
-
-- `OptApiDraft` / `OptApiInfo` 发布链增加安全校验；
-- `SqlAnalyzeOperation` 和增强后的 `SqlStatementAnalyzer` 严格锚点结果复用于 required 锚点门禁；发布 dry-run 与运行时不得使用两套解析语义；
-- `OptApiInfoManagerImpl` 不再只返回范围摘要，改由正式 DTO 接口完整回读。
-
-### 6.2 前端
-
-在 permission 插件同一交付中：
-
-- 用后端 DTO 替换 `PermissionDataScopeMode` 到逗号字符串的编码；
-- 加载真实表目标、表级模式、语义列映射和可用预设；
-- 行权限编辑区显示表级基线与 API 细化；
-- 保存前调用 validate，错误定位到表/动作/策略；
-- 保存后强制回读并比对版本；
-- explain 展示角色许可 OR、强制 AND 和 FULL 来源；
-- simulate 默认只展示计数，样例受限、脱敏；
-- 加入版本冲突、网络失败、后端部分失败（应原子）的测试。
-
-若应用表安全配置放入数据库设计插件，应同时检查 `database-er`/admin 元数据界面，不把相同字段维护逻辑复制到多个插件；最终入口由 D09 确认。
-
-### 6.3 S3 验收门禁
-
-- 表未映射 owner/unit 列时，相应预设不可选择；
-- 多机构用户按 D06 语义得到稳定集合；空集合编译 FALSE；
-- 不合法变量、列、函数和 SQL 片段在启用/发布前被拒绝；
-- REQUIRED 原生 SQL 缺锚点不能发布；
-- REQUIRED 原生 SQL 的任一必需策略无法编译、锚点部分覆盖或别名歧义时不能发布；
-- 前端保存、刷新、再次进入的内容完全一致；
-- 模拟他人需要额外权限，样例不泄露隐藏/明文字段；
-- S1 临时禁用的预设只有在端到端契约完成后才解除。
-
-## 7. S4：字段权限
-
-### 7.1 数据库与后端
-
-- 创建 `F_META_FIELD_POWER` 及查询索引和唯一约束；
-- 新增 `MetaFieldPower` PO/DAO、`FieldPowerManager` / Impl、DTO；
-- 新增 `FieldAccessDecision`、`FieldPowerEnforcer`；
-- `DataAccessDecisionEngine` 合并表/API 层、多个角色和 `MetaColumn` 全局上限；
-- `MetadataQueryOperation` list/get 执行投影和返回兜底；
-- 将现有节点 `desensitize` 开关改为只能额外收紧，不能关闭字段权限或 `SENSITIVE_TYPE` 要求的强制脱敏；
-- `MetadataUpdateOperation`、`WriteSqlOperation` 执行 CREATE/UPDATE 字段检查；
-- `RunOptApiImpl` 缓存只保存已经按主体完成字段决策的结果；
-- DDE 发布校验下游节点和响应 schema 对隐藏字段的引用。
-
-### 7.2 测试矩阵
-
-| 场景 | 期望 |
-| --- | --- |
-| 角色 A PLAIN + 角色 B HIDDEN | 同层多角色为 PLAIN，但仍受全局上限 |
-| 表层 PLAIN + API 层 MASKED | MASKED |
-| `MetaColumn.ACCESS_TYPE=H` + 角色 PLAIN | HIDDEN |
-| `SENSITIVE_TYPE` 强制脱敏 + 角色 PLAIN | MASKED |
-| CREATE ALLOW + UPDATE DENY | 可新建、不可修改 |
-| HIDDEN/MASKED 响应进入缓存 | 缓存中无越权明文 |
-| JOIN/别名/表达式列无法追踪 | REQUIRED 字段模式拒绝发布 |
-
-### 7.3 前端
-
-- 增加列矩阵：READ（明文/脱敏/隐藏）、CREATE、UPDATE；
-- 显示 `MetaColumn.ACCESS_TYPE/SENSITIVE_TYPE` 的不可突破上限；
-- 支持 `*` 默认规则 + 单列覆盖；
-- API 层显示相对表级是进一步限制，而非替换；
-- 保存为正式 DTO，使用版本锁和完整回读。
-
-### 7.4 S4 验收门禁
-
-- list/get、缓存、日志、模拟均不泄露 HIDDEN 或应脱敏明文；
-- 写入两个动作分别拦截，错误不回显旧敏感值；
-- 所有 MetaColumn H/R/C/N 组合有测试；
-- 下游契约破坏在发布期提示，不拖到运行时 NPE；
-- 大结果集后处理和 SQL 投影性能达到确认阈值。
-
-## 8. S5：REQUIRED 灰度、权限版本与审计
-
-### 8.1 权限版本缓存
-
-- 所有角色、用户角色、机构成员、机构层级、策略、绑定、字段权限、应用表安全配置和元数据上限变更递增 `F_DATA_SECURITY_VERSION`；
-- `RunOptApiImpl.makeBizModelBufId(...)` 通过 `DataSecurityCacheKeyContributor` 加入主体指纹和版本；
-- 先以 topUnit+application 粗粒度版本实现正确性，再评估细化；
-- 测试撤权、机构调动、策略修改、字段隐藏后旧缓存不可命中。
-
-### 8.2 审计和可观测性
-
-- 扩展调用日志或新建安全决策审计表，记录第 03 章要求的元数据；
-- 指标：OPTIONAL_NO_GRANT、LEGACY_FALLBACK、POLICY_INVALID、DENY reason、锚点缺失、决策耗时、缓存命中；
-- 提供按租户/应用/API/表的迁移仪表数据；
-- 告警阈值和保留期由 D12 确认。
-
-### 8.3 逐表迁移步骤
-
-对每张表按以下门禁执行：
-
-1. 确认所有访问 API 和主体类型已发现；
-2. 建立表级许可基线和必需的强制约束；
-3. 所有原生 SQL 有 required 锚点/显式守卫，且 strict dry-run 报告为完整 FULL/FILTERED/DENY、无部分编译；
-4. 所有级联目标都有策略；
-5. 字段策略与响应契约已验证；
-6. 关闭 legacy fallback，影子差异为零或已批准；
-7. 在非生产回放代表性请求；
-8. `OPTIONAL → REQUIRED`，观察告警和拒绝；
-9. 通过后再迁下一批，不全局一刀切。
-
-### 8.4 S5 验收门禁
-
-- REQUIRED 表不存在无主体、无许可、legacy fallback 和缺锚点访问；
-- 撤权在新版本请求上立即生效；
-- 决策审计能解释一次 FULL/FILTERED/DENY，但不含敏感值；
-- 迁移看板中 legacy fallback 归零后才允许移除旧读；
-- 回退方案只能恢复上一版已验证策略，不能静默放宽为 OPTIONAL。
-
-## 9. S6：高级能力（另立方案）
-
-只有出现真实需求并另行评审后选择实施：
-
-- `MetaRelation` 显式 `CONTROLLED_BY_PARENT` 及读/写/删继承；
-- 标签/ABAC 与目录/模块层级策略；
-- 单元格级行列联动；
-- 记录共享、临时授权和审批；
-- ES、Redis、HTTP 等 `DataSecurityAdapter`；
-- 数据库原生 RLS 作为特定数据源的纵深防御，而非平台语义唯一来源。
-
-每项都需单独给出执行语义、性能、缓存、审计和迁移方案，不能只新增枚举或字段。
-
-## 10. 建议的首个开发批次
-
-逐项确认完成后，第一个实际开发批次建议只包含：
-
-```text
-S0 契约测试
-+ S1-A 主体
-+ S1-B FULL/N/A 语义
-+ S1-C centit-database strict 注入内核
-+ S1-D MetadataUpdate 的旧行/新行校验
-+ S1-F 受保护 API 缓存停用和前端伪预设止血
-```
-
-暂不在同一批次创建 v2 全部表或字段权限 UI。这样能先堵住已知越权路径，并用真实代码反馈验证底层决策，再进入 S2 数据模型迁移。
-
-## 11. 完成定义
-
-一个阶段只有同时满足下列条件才算完成：
-
-- 数据库迁移可重复执行、有验证和回退说明；
-- Java 编译、单元/集成测试、前端 type-check/test 通过；
-- 安全不变量有负向测试，不只测正常路径；
-- API 契约、前端回读和文档同步；
-- 性能、缓存和审计有证据；
-- 已知限制和未覆盖执行面明确；
-- 用户确认该阶段验收结果后再进入下一阶段；
-- 未经用户明确要求不提交 Git。
+第二阶段可能不实施；第一阶段不得为了未来列权限提前创建大量字段权限表。
