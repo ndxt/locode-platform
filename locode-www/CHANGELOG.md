@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## cloud-v0.1.16 - 2026-08-18
+
+- Version: 0.1.16
+- Previous tag: cloud-v0.1.15
+- Source commit: b990c3892c76241b683f4974e1431a51934a9133
+
+### Notes
+
+- 修复云端 MCP 状态灯路径与 WebSocket 通道
+
+### Changes
+
+- b990c3892 fix(mcp): 修复云端状态灯连接路径
+
 ## cloud-v0.1.15 - 2026-08-17
 
 - Version: 0.1.15
