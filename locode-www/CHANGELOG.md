@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## cloud-v0.1.18 - 2026-08-18
+
+- Version: 0.1.18
+- Previous tag: cloud-v0.1.17
+- Source commit: a289b1143e526289efdee7c1b5e3b5ecbd2ef66a
+
+### Notes
+
+- 修复 MCP 状态灯跨时钟活动判断
+
+### Changes
+
+- a289b1143 fix(mcp): 修复状态灯跨时钟闪烁
+
 ## cloud-v0.1.17 - 2026-08-18
 
 - Version: 0.1.17
