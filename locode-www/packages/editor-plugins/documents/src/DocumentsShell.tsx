@@ -361,6 +361,7 @@ function DocumentsPage({
   const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
   const expandedKeysInitializedRef = useRef(false);
   const loadedApplicationIdRef = useRef('');
+  const autoLoadedApplicationIdRef = useRef('');
 
   const loadDocuments = useCallback(async () => {
     const currentApplicationId = getRootApplicationId(applicationId || backend?.applicationId);
@@ -390,9 +391,18 @@ function DocumentsPage({
     }
   }, [applicationId, backend?.applicationId, client, initialDocumentId]);
 
+  // Auto-load the tree once per application. The ref guard prevents duplicate
+  // requests when `loadDocuments` is recreated by backend prop identity churn
+  // (e.g. auth userCode/topUnit settling) or StrictMode mount-effect replay.
+  // Manual refreshes call `loadDocuments` directly and are not affected.
   useEffect(() => {
+    const currentApplicationId = getRootApplicationId(applicationId || backend?.applicationId);
+    if (!currentApplicationId || autoLoadedApplicationIdRef.current === currentApplicationId) {
+      return;
+    }
+    autoLoadedApplicationIdRef.current = currentApplicationId;
     void loadDocuments();
-  }, [loadDocuments]);
+  }, [applicationId, backend?.applicationId, loadDocuments]);
 
   useEffect(() => {
     const normalizedDocumentId = initialDocumentId?.trim();
@@ -932,7 +942,12 @@ export function DocumentsShell({
 
   useEffect(() => {
     let cancelled = false;
-    if (normalizedApplicationName || !normalizedApplicationId || !resolvedBackend?.request) {
+    if (
+      status === 'checking' ||
+      normalizedApplicationName ||
+      !normalizedApplicationId ||
+      !resolvedBackend?.request
+    ) {
       return undefined;
     }
     void loadApplicationDisplayName(
@@ -954,6 +969,7 @@ export function DocumentsShell({
     normalizedApplicationName,
     resolvedBackend?.request,
     resolvedBackend?.topUnit,
+    status,
   ]);
 
   const pageProps = {
@@ -993,7 +1009,13 @@ export function DocumentsShell({
           applicationName={resolvedApplicationName}
         />
         <Content className="documents-shell-content">
-          <DocumentsPage {...pageProps} />
+          {status === 'checking' ? (
+            <div className="documents-page__loading">
+              <Spin />
+            </div>
+          ) : (
+            <DocumentsPage {...pageProps} />
+          )}
         </Content>
       </Layout>
     </ConfigProvider>

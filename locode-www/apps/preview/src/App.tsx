@@ -167,7 +167,7 @@ import {
   buildApplicationDocumentsEntryUrl,
   buildApplicationSwaggerEntryUrl,
 } from '../../locode-shell/src/locode/application-runtime-url';
-import { useLocodeAuth } from '../../locode-shell/src/locode/auth';
+import { useLocodeAuth, resolveLocodeUserAvatarUrl } from '../../locode-shell/src/locode/auth';
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
 import type { LocodeExternalWorkspaceChange } from '../../locode-shell/src/locode/external-workspace-change';
 import type { LocodeMcpActivityBatch } from '../../locode-shell/src/locode/mcp-realtime-activity';
@@ -575,7 +575,14 @@ function PreviewDocumentsPage() {
   const auth = useLocodeAuth(context);
   const client = useMemo(() => new LocodeApiClient(), []);
   const applicationId = context.applicationId ?? '';
-  const user = auth.state.status === 'authenticated' ? auth.state.user : undefined;
+  const sessionUser = auth.state.status === 'authenticated' ? auth.state.user : undefined;
+  const avatarUrl = resolveLocodeUserAvatarUrl(sessionUser);
+  const user = sessionUser
+    ? {
+        displayName: sessionUser.displayName,
+        ...(avatarUrl ? { avatarUrl } : {}),
+      }
+    : undefined;
   const topUnit = context.bootstrapTopUnit ?? auth.state.loginInfo?.topUnit;
 
   return (
@@ -588,7 +595,7 @@ function PreviewDocumentsPage() {
       applicationName={context.appName}
       clientAdapter={client}
       topUnit={topUnit}
-      userCode={user?.userCode}
+      userCode={sessionUser?.userCode}
     />
   );
 }

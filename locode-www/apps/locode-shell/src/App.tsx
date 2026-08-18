@@ -11,7 +11,7 @@ import {
   resolveLocodeShellWorkspaceId,
 } from './locode/context';
 import { useLocodePreviewHost } from './locode/useLocodePreviewHost';
-import { useLocodeAuth } from './locode/auth';
+import { useLocodeAuth, resolveLocodeUserAvatarUrl } from './locode/auth';
 
 function openLoginPage(): void {
   const redirect = `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -54,8 +54,15 @@ export function App() {
     const documentsContext = useMemo(() => parseLocodeShellContext(), []);
     const documentsAuth = useLocodeAuth(documentsContext);
     const documentsClient = useMemo(() => new LocodeApiClient(), []);
-    const documentsUser =
+    const documentsSessionUser =
       documentsAuth.state.status === 'authenticated' ? documentsAuth.state.user : undefined;
+    const documentsAvatarUrl = resolveLocodeUserAvatarUrl(documentsSessionUser);
+    const documentsUser = documentsSessionUser
+      ? {
+          displayName: documentsSessionUser.displayName,
+          ...(documentsAvatarUrl ? { avatarUrl: documentsAvatarUrl } : {}),
+        }
+      : undefined;
     const documentsTopUnit =
       documentsAuth.state.status === 'authenticated'
         ? (documentsAuth.state.loginInfo?.topUnit ?? documentsContext.bootstrapTopUnit)
@@ -71,7 +78,7 @@ export function App() {
         applicationName={documentsContext.appName}
         clientAdapter={documentsClient}
         topUnit={documentsTopUnit}
-        userCode={documentsUser?.userCode}
+        userCode={documentsSessionUser?.userCode}
       />
     );
   }

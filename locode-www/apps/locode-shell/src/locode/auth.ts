@@ -5,6 +5,7 @@ import {
   clearLocodeAuthCache,
   clearLocodeBootstrapAuth,
   getLocodeCache,
+  resolveLocodeApiPrefix,
   setAccessToken,
   setLocodeCache,
   setLocodeBootstrapAuth,
@@ -253,6 +254,20 @@ function normalizeUser(payload: unknown): LocodeSessionUser {
     ...(avatarUrl ? { avatarUrl } : {}),
     raw,
   };
+}
+
+/**
+ * Resolve the session user's avatar to a displayable URL.
+ * `currentUser.avatarImage` stores a file id; the IDE title bar and admin
+ * pages render it through the file preview endpoint.
+ */
+export function resolveLocodeUserAvatarUrl(
+  user: Pick<LocodeSessionUser, 'avatarUrl'> | undefined | null,
+): string | undefined {
+  const avatarFileId = user?.avatarUrl?.trim();
+  return avatarFileId
+    ? `${resolveLocodeApiPrefix()}/file/download/preview/${encodeURIComponent(avatarFileId)}`
+    : undefined;
 }
 
 function normalizeLoginInfo(payload: unknown): LocodeSessionInfo {
