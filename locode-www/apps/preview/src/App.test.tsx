@@ -26,8 +26,10 @@ import {
   hasReachedWorkspaceRevision,
   readNavigationOutcome,
   resolveLocodeMcpActiveTarget,
+  resolveShellEntryWorkbenchMode,
   selectTitleBarTenantApplications,
   shouldNotifyRendererSave,
+  shouldRestoreProjectShellTab,
   type PreviewShellAppProps,
 } from './App';
 
@@ -873,6 +875,64 @@ describe('shouldNotifyRendererSave', () => {
     expect(shouldNotifyRendererSave('manual')).toBe(true);
     expect(shouldNotifyRendererSave('auto')).toBe(true);
     expect(shouldNotifyRendererSave()).toBe(true);
+  });
+});
+
+describe('项目入口工作台恢复策略', () => {
+  it('已由宿主确认的项目入口固定从 IDE 模式启动', () => {
+    expect(
+      resolveShellEntryWorkbenchMode({
+        usesEmbeddedProject: true,
+        isExplicitAdminEntry: false,
+      }),
+    ).toBe('ide');
+  });
+
+  it('无项目的管理入口继续从 admin 模式启动', () => {
+    expect(
+      resolveShellEntryWorkbenchMode({
+        usesEmbeddedProject: false,
+        isExplicitAdminEntry: true,
+      }),
+    ).toBe('admin');
+    expect(
+      resolveShellEntryWorkbenchMode({
+        usesEmbeddedProject: false,
+        isExplicitAdminEntry: false,
+      }),
+    ).toBeUndefined();
+  });
+
+  it('只过滤项目会话中的 admin 工作台标签', () => {
+    expect(
+      shouldRestoreProjectShellTab({
+        fileId: 'workbench:admin.myApplications',
+        fileName: '我的应用',
+        kind: 'workbench',
+        viewId: 'admin.myApplications',
+        isDirty: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldRestoreProjectShellTab({
+        fileId: 'workbench:issues.detail:issue-1',
+        fileName: 'Issue 详情',
+        kind: 'workbench',
+        viewId: 'issues.detail',
+        instanceId: 'issue-1',
+        isDirty: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldRestoreProjectShellTab({
+        fileId: 'page-1',
+        fileName: '首页',
+        filePath: '/pages/home.page.json',
+        fileType: 'page',
+        kind: 'file',
+        isDirty: false,
+      }),
+    ).toBe(true);
   });
 });
 

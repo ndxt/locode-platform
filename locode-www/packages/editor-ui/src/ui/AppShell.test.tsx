@@ -1047,6 +1047,83 @@ describe('AppShell', () => {
     });
   });
 
+  it('显式 IDE 入口会覆盖持久化的 admin mode', async () => {
+    window.localStorage.setItem(
+      'shenbi:workspace:test-workspace:layout:workbench',
+      JSON.stringify({
+        activeWorkbenchModeId: 'admin',
+      }),
+    );
+
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.ide-mode-explicit-entry',
+        name: 'Explicit IDE Mode Plugin',
+        contributes: {
+          activityBarItems: [
+            {
+              id: 'ide.toolbox',
+              label: '设计器功能',
+              icon: MockIcon,
+              order: 1,
+              target: { type: 'panel', panelId: 'ide-panel' },
+            },
+            {
+              id: 'admin.resource',
+              modeId: 'admin',
+              label: '资源管理',
+              icon: MockIcon,
+              order: 1,
+              target: {
+                type: 'workbenchMode',
+                modeId: 'admin',
+                panelId: 'admin-panel',
+                viewId: 'admin.resource.database',
+                label: '数据与服务',
+              },
+            },
+          ],
+          primaryPanels: [
+            {
+              id: 'ide-panel',
+              label: 'IDE Panel',
+              render: () => <div>IDE Panel</div>,
+            },
+            {
+              id: 'admin-panel',
+              modeId: 'admin',
+              label: '后台管理',
+              render: () => <div>Admin Resource Menu</div>,
+            },
+          ],
+          workbenchViews: [
+            {
+              id: 'admin.resource.database',
+              modeId: 'admin',
+              label: '数据与服务',
+              render: () => <div>Admin Resource View</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell
+        plugins={plugins}
+        persistenceAdapter={new LocalWorkspacePersistenceAdapter(window.localStorage)}
+        initialWorkbenchModeId="ide"
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '设计器功能' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '资源管理' })).toBeNull();
+    });
+  });
+
   it('renders all main shell regions', () => {
     render(
       <AppShell tabs={[createPageTab()]} activeTabId="page-1">

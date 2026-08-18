@@ -160,6 +160,97 @@ describe('usePreviewPersistence', () => {
     });
   });
 
+  it('空项目会过滤历史 admin 标签并恢复为空工作区', async () => {
+    const restoreSnapshot = vi.fn();
+    const execute = vi.fn(async () => undefined);
+    const workspacePersistence = {
+      getJSON: vi.fn(async <T,>(_: string, key: string) => {
+        if (key === 'shell-session:project-empty') {
+          return {
+            tabs: {
+              tabs: [
+                {
+                  fileId: 'workbench:admin.myApplications',
+                  fileName: '我的应用',
+                  kind: 'workbench',
+                  viewId: 'admin.myApplications',
+                  isDirty: false,
+                },
+              ],
+              activeTabId: 'workbench:admin.myApplications',
+            },
+            expandedIds: [],
+          } as T;
+        }
+        return null;
+      }),
+      setJSON: vi.fn(async () => undefined),
+    } as const;
+
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      writable: true,
+      value: {},
+    });
+
+    renderHook(() => {
+      const [activeScenario, setActiveScenario] = useState<ScenarioKey>('user-management');
+      const [renderMode, setRenderMode] = useState<RenderMode>('iframe');
+
+      usePreviewPersistence({
+        appMode: 'shell',
+        activeProjectId: 'project-empty',
+        activeScenario,
+        setActiveScenario,
+        renderMode,
+        setRenderMode,
+        fileEditor: {
+          commands: {
+            execute,
+          },
+        },
+        fileExplorerExpandedIds: [],
+        fileExplorerFocusedId: undefined,
+        setFileExplorerExpandedIds: vi.fn(),
+        setFileExplorerFocusedId: vi.fn(),
+        scenarioValues: ['user-management', 'tree-management'],
+        tabManager: {
+          restoreSnapshot,
+        },
+        tabSnapshot: {
+          tabs: [],
+          activeTabId: undefined,
+        },
+        vfs: {
+          listTree: vi.fn(async () => []),
+          readFile: vi.fn(async () => ({})),
+        },
+        vfsInitialized: true,
+        vfsInitializationFailed: false,
+        workspacePersistence: workspacePersistence as any,
+        sessions: {
+          ensureSession: vi.fn(),
+          getSession: vi.fn(),
+        } as any,
+        shouldRestoreShellTab: (tab) =>
+          tab.kind !== 'workbench' || !tab.viewId.startsWith('admin.'),
+      });
+    });
+
+    await waitFor(() => {
+      expect(restoreSnapshot).toHaveBeenCalledWith({
+        tabs: [],
+        activeTabId: undefined,
+      });
+      expect(execute).toHaveBeenCalledWith('editor.restoreSnapshot', {
+        snapshot: {
+          schema: expect.objectContaining({ id: expect.any(String) }),
+          isDirty: false,
+        },
+      });
+    });
+  });
+
   it('admin entry does not restore or persist shell session tabs', async () => {
     const workspacePersistence = {
       getJSON: vi.fn(async () => null),
