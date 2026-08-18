@@ -1,4 +1,6 @@
 declare module '@local/claude-code-agent-locode-bridge' {
+  export function resolveAgentApiPath(path: string): string;
+
   export interface LocodeWorkspaceChange {
     operation: 'create' | 'write' | 'delete' | 'move';
     fileId: string;

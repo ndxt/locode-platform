@@ -17,3 +17,5 @@ export {
   type LocodeRuntimeHost,
   type LocodeRuntimeHostOptions,
 } from './runtimeHost.js';
+
+export { resolveAgentApiPath } from './agentApi.js';

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import { IndexedDBFileSystemAdapter, type VirtualFileSystemAdapter } from '@shenbi/editor-core';
+import { resolveAgentApiPath } from '@local/claude-code-agent-locode-bridge';
 import type { CodexMcpStatus } from '@shenbi/editor-ui';
 import { readPersistedMcpActivitySequence } from '@shenbi/editor-plugin-mcp-activity';
 import type { ActiveProjectConfig } from '../../../preview/src/constants';
@@ -253,11 +254,14 @@ function parseMcpTimestamp(value: unknown): number {
   return Number.NaN;
 }
 
-function resolveAgentWebSocketUrl(path: string, query: Record<string, string>): string | undefined {
+export function resolveAgentWebSocketUrl(
+  path: string,
+  query: Record<string, string>,
+): string | undefined {
   if (typeof window === 'undefined') {
     return undefined;
   }
-  const url = new URL(resolveAgentPublicPath(path), window.location.href);
+  const url = new URL(resolveAgentApiPath(path), window.location.href);
   url.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   Object.entries(query).forEach(([key, value]) => {
     url.searchParams.set(key, value);
@@ -265,19 +269,11 @@ function resolveAgentWebSocketUrl(path: string, query: Record<string, string>): 
   return url.toString();
 }
 
-function resolveAgentHttpUrl(path: string): string | undefined {
+export function resolveAgentHttpUrl(path: string): string | undefined {
   if (typeof window === 'undefined') {
     return undefined;
   }
-  return new URL(resolveAgentPublicPath(path), window.location.href).toString();
-}
-
-function resolveAgentPublicPath(path: string): string {
-  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  if (window.location.pathname.startsWith('/locode2/') && normalizedPath.startsWith('/api/agent')) {
-    return `/locode2/agents${normalizedPath.slice('/api/agent'.length)}`;
-  }
-  return normalizedPath;
+  return new URL(resolveAgentApiPath(path), window.location.href).toString();
 }
 
 function normalizeTopUnit(value: string | undefined): string | undefined {

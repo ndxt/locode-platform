@@ -476,6 +476,68 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await host.unmount();
   });
 
+  it.each([
+    {
+      name: 'local development',
+      pathname: '/?id=app-1',
+      agentPrefix: '',
+      healthPath: '/api/agent/health',
+      websocketPath: '/api/agent/mcp/status/ws',
+    },
+    {
+      name: 'the /locode2 deployment',
+      pathname: '/locode2/?id=app-1',
+      agentPrefix: '',
+      healthPath: '/locode2/agents/health',
+      websocketPath: '/locode2/agents/mcp/status/ws',
+    },
+    {
+      name: 'the Cloud deployment',
+      pathname: '/locode/shenbi/?id=app-1',
+      agentPrefix: '/locode/shenbi/api/agent',
+      healthPath: '/locode/shenbi/api/agent/health',
+      websocketPath: '/locode/shenbi/api/agent/mcp/status/ws',
+    },
+  ])(
+    'resolves MCP health and realtime endpoints for $name',
+    async ({ pathname, agentPrefix, healthPath, websocketPath }) => {
+      window.history.replaceState(null, '', pathname);
+      vi.stubEnv('VITE_LOCODE_AGENT_PREFIX', agentPrefix);
+      let socketUrl: string | undefined;
+      class FakeWebSocket {
+        onopen?: () => void;
+        onmessage?: (event: { data: string }) => void;
+        onclose?: () => void;
+        onerror?: () => void;
+
+        constructor(url: string) {
+          socketUrl = url;
+        }
+
+        close() {}
+      }
+      const fetchMock = vi.fn(async () => ({ ok: true }));
+      vi.stubGlobal('WebSocket', FakeWebSocket);
+      vi.stubGlobal('fetch', fetchMock);
+
+      const host = await renderHost(createContext());
+      await waitForAssertion(() => {
+        expect(socketUrl).toBeTruthy();
+      });
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        new URL(healthPath, window.location.href).toString(),
+        expect.objectContaining({ method: 'GET', cache: 'no-store' }),
+      );
+      const resolvedSocketUrl = new URL(socketUrl!);
+      expect(resolvedSocketUrl.pathname).toBe(websocketPath);
+      expect(resolvedSocketUrl.searchParams.get('applicationId')).toBe('app-1');
+      expect(resolvedSocketUrl.searchParams.get('statusScope')).toBeTruthy();
+
+      await host.unmount();
+    },
+  );
+
   it('updates Codex MCP status from realtime WebSocket events', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
