@@ -152,7 +152,7 @@ public class MetadataQueryOperation implements BizOperation {
                 //添加数据字典映射
                 jsonArray = DictionaryMapUtils.mapJsonArray(topUnit, jsonArray, metaObjectService.fetchDictionaryMapColumns(tableId));
                 // 脱敏操作
-                if (desensitize) {
+                if (desensitize && table != null) {
                     DesensitizeOptUtils.desensitize(jsonArray, table.fetchDesensitizeOpt());
                 }
 
@@ -179,19 +179,16 @@ public class MetadataQueryOperation implements BizOperation {
                 Map<String, Object> data = relationsConfigured
                     ? metaObjectService.getObjectWithRelations(tableId, queryParams, relationPaths, timeout)
                     : metaObjectService.getObjectWithChildren(tableId, queryParams, withChildrenDeep, timeout);
+                MetaTable table = metaDataCache.getTableInfo(tableId);
                 // 数据范围权限：单对象取后校验，不在范围内视为不存在（置 null，避免泄漏记录存在性）
-                if (data != null) {
-                    MetaTable table = metaDataCache.getTableInfo(tableId);
-                    if (table != null && !DataScopePowerUtil.checkObjectInDataScope(
-                            dataScopePowerManager, data, table.getTableName(), queryParams, dataOptContext)) {
-                        data = null;
-                    }
+                if (data != null && table != null && !DataScopePowerUtil.checkObjectInDataScope(
+                        dataScopePowerManager, data, table.getTableName(), queryParams, dataOptContext)) {
+                    data = null;
                 }
                 // 添加数据字典映射
                 data = DictionaryMapUtils.mapJsonObject(topUnit, data, metaObjectService.fetchDictionaryMapColumns(tableId));
                 // 脱敏操作
-                if (desensitize) {
-                    MetaTable table = metaDataCache.getTableInfo(tableId);
+                if (desensitize && table != null) {
                     DesensitizeOptUtils.desensitize(data, table.fetchDesensitizeOpt());
                 }
                 dataOptContext.recordCurrentTruncated(false);

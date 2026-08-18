@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.data;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.DatabaseAccess;
 import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.database.utils.QueryAndNamedParams;
@@ -15,6 +16,7 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.service.DataScopePowerManager;
 import net.locode.platform.dde.utils.*;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
@@ -23,6 +25,7 @@ import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.util.Map;
 
 @Service("runSqlOperation")
@@ -70,6 +73,12 @@ public class RunSqlOperation implements BizOperation {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"databaseId or runSql"}, dataOptContext.getLocale()));
         }
+        DataService databaseInfo = metaDataCache.getDataService(databaseCode);
+        if (databaseInfo == null) {
+            return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    messageSource.getMessage("dde.604.database_not_found",
+                            new String[]{databaseCode}, dataOptContext.getLocale()));
+        }
         // 数据范围按语句类型分派：SELECT/UPDATE/DELETE/WITH 注入行级过滤（fail-close）；
         // INSERT/DDL/存储过程不做行权限；MERGE 语义复杂（无法用锚点可靠表达）直接拒绝
         DataScopePowerUtil.ResolvedDataScope scope = DataScopePowerUtil.resolveDataScopeFilter(
@@ -94,24 +103,39 @@ public class RunSqlOperation implements BizOperation {
             dataOptContext.checkInputRows(queryParams.size());
             dataOptContext.checkOutputRows(1);
             dataOptContext.checkOutputForPublication(runSql, 1);
-            Connection conn = AbstractSourceConnectThreadHolder.fetchConnect( metaDataCache.getDataService(databaseCode));
+            Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
             dataOptContext.checkExecutionAllowed();
-            // 批量场景：循环内快照式注入，避免变量累积与重复 DB 查询
-            QueryAndNamedParams batchQap = scope != null
-                    ? DataScopePowerUtil.translateSqlWithResolvedScope(scope, runSql, CollectionsOpt.objectToMap(queryParams.get(0)))
-                    : ParamsDrivenSQL.translateQuery(runSql, CollectionsOpt.objectToMap(queryParams.get(0)));
-            QueryAndParams batchParams = QueryAndParams.createFromQueryAndNamedParams(batchQap);
+            // 批量场景：循环内快照式注入，避免变量累积与重复 DB 查询。
+            // SQL 文本相同的行复用同一条 PreparedStatement；行间文本变化（如集合参数
+            // in 展开占位符数量不同）时重新 prepare，避免参数绑定到不一致的语句上
             int count = 0;
-            try (java.sql.PreparedStatement statement = conn.prepareStatement(batchParams.getQuery())) {
-                DdeJdbcTimeouts.apply(statement, dataOptContext);
+            PreparedStatement statement = null;
+            String preparedSql = null;
+            try {
                 for(Object object : queryParams){
                     dataOptContext.checkExecutionAllowed();
+                    Map<String, Object> rowParamsMap = CollectionsOpt.objectToMap(object);
                     QueryAndNamedParams rowQap = scope != null
-                            ? DataScopePowerUtil.translateSqlWithResolvedScope(scope, runSql, CollectionsOpt.objectToMap(object))
-                            : ParamsDrivenSQL.translateQuery(runSql, CollectionsOpt.objectToMap(object));
-                    QueryAndParams rowParams = QueryAndParams.createFromQueryAndNamedParams(rowQap);
+                            ? DataScopePowerUtil.translateSqlWithResolvedScope(scope, runSql, rowParamsMap)
+                            : ParamsDrivenSQL.translateQuery(runSql, rowParamsMap);
+                    // 注入参数不可被调用方参数覆盖，同名不同值直接拒绝
+                    Map<String, Object> rowMerged = DataScopePowerUtil.mergeTranslatedParams(rowQap, rowParamsMap);
+                    QueryAndParams rowParams = QueryAndParams.createFromQueryAndNamedParams(
+                            new QueryAndNamedParams(rowQap.getQuery(), rowMerged));
+                    if (statement == null || !rowParams.getQuery().equals(preparedSql)) {
+                        if (statement != null) {
+                            statement.close();
+                        }
+                        statement = conn.prepareStatement(rowParams.getQuery());
+                        DdeJdbcTimeouts.apply(statement, dataOptContext);
+                        preparedSql = rowParams.getQuery();
+                    }
                     DatabaseAccess.setQueryStmtParameters(statement, rowParams.getParams());
                     count += statement.executeUpdate();
+                }
+            } finally {
+                if (statement != null) {
+                    statement.close();
                 }
             }
             bizModel.putDataSet(bizOptNode.getId(), runSql);
@@ -136,7 +160,7 @@ public class RunSqlOperation implements BizOperation {
             Map<String, Object> executeParams = DataScopePowerUtil.mergeTranslatedParams(qap, queryParams);
             QueryAndNamedParams executeQap = new QueryAndNamedParams(qap.getQuery(), executeParams);
             dataOptContext.checkOutputForPublication(executeQap, 1);
-            Connection conn = AbstractSourceConnectThreadHolder.fetchConnect( metaDataCache.getDataService(databaseCode));
+            Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
             QueryAndParams q = QueryAndParams.createFromQueryAndNamedParams(executeQap);
             int count;
             try (java.sql.PreparedStatement statement = conn.prepareStatement(q.getQuery())) {
