@@ -64,7 +64,7 @@ REST 接口（`/dde/optScope`，均为 admin/developer 权限）：
 | GET | `/dde/optScope/module/{moduleId}` | 按模块列出 |
 | GET | `/dde/optScope/application/{applicationId}` | 按应用列出（角色授权界面的多选项数据源） |
 
-POST/PUT 保存时自动校验 FILTER_CONDITION（非空/长度、括号配平、列引用格式与元数据字段存在性、变量与机构表达式语法、整体 dry-run 编译），失败即拒并返回中文原因；元数据外的物理表列引用放行。
+POST/PUT 保存时自动校验 FILTER_CONDITION（非空/长度、括号配平、列引用格式与元数据字段存在性、变量与机构表达式语法、整体 dry-run 编译），失败即拒并返回国际化原因（`dde.611.datascope_*`，中/英）；元数据外的物理表列引用放行。
 
 ## 3. FILTER_CONDITION 表达式语法
 

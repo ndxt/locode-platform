@@ -9,6 +9,7 @@ import com.centit.support.database.utils.StrictSqlFilter;
 import com.centit.support.database.utils.StrictSqlResult;
 import com.centit.support.network.HtmlFormUtils;
 import net.locode.platform.dde.po.OptDataScope;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.userunitengine.SysUnitFilterEngine;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
 import net.locode.platform.resource.po.MetaTable;
@@ -89,7 +90,7 @@ public class DataScopeExpressionValidator {
 
     /**
      * 校验数据范围过滤表达式，不通过时抛出
-     * {@link ObjectException}（DATA_VALIDATE_ERROR，错误消息含中文原因）。
+     * {@link ObjectException}（DATA_VALIDATE_ERROR，错误消息已国际化，key 见 i18n/dde*.properties）。
      * @param optDataScope 待保存的数据范围定义
      */
     public void validateFilterCondition(OptDataScope optDataScope) {
@@ -98,11 +99,11 @@ public class DataScopeExpressionValidator {
         }
         String condition = optDataScope.getFilterCondition();
         if (StringUtils.isBlank(condition)) {
-            throw error("过滤条件（FILTER_CONDITION）不能为空。");
+            throw error(I18nSupport.getMessage("dde.611.datascope_condition_blank"));
         }
         if (condition.length() > MAX_CONDITION_LENGTH) {
-            throw error("过滤条件长度超过 " + MAX_CONDITION_LENGTH
-                + " 字符（列宽限制），请拆分为多条数据范围（运行时多条件取并集）。");
+            throw error(I18nSupport.getMessage("dde.611.datascope_condition_too_long",
+                MAX_CONDITION_LENGTH));
         }
         checkBracketBalance(condition);
 
@@ -116,14 +117,16 @@ public class DataScopeExpressionValidator {
             if ("[".equals(word)) {
                 int start = lexer.getCurrPos();
                 if (!lexer.seekTo(']')) {
-                    throw error("列引用缺少右方括号 ']'（第 " + start + " 个字符附近）。");
+                    throw error(I18nSupport.getMessage(
+                        "dde.611.datascope_column_right_bracket_missing", start));
                 }
                 checkColumnReference(condition.substring(start, lexer.getCurrPos() - 1).trim(),
                     referencedTables);
             } else if ("{".equals(word)) {
                 int start = lexer.getCurrPos();
                 if (!lexer.seekTo('}')) {
-                    throw error("占位符缺少右花括号 '}'（第 " + start + " 个字符附近）。");
+                    throw error(I18nSupport.getMessage(
+                        "dde.611.datascope_placeholder_right_brace_missing", start));
                 }
                 placeholders.add(condition.substring(start, lexer.getCurrPos() - 1).trim());
             }
@@ -151,28 +154,26 @@ public class DataScopeExpressionValidator {
                 stack.push(c);
             } else if (c == ')' || c == ']' || c == '}') {
                 if (stack.isEmpty() || stack.pop() != matchingOpen(c)) {
-                    throw error("括号不配平：第 " + (i + 1) + " 个字符附近的 '" + c
-                        + "' 没有对应的开始括号。");
+                    throw error(I18nSupport.getMessage(
+                        "dde.611.datascope_bracket_close_unmatched", i + 1, c));
                 }
             }
         }
         if (inQuote) {
-            throw error("单引号字符串未闭合。");
+            throw error(I18nSupport.getMessage("dde.611.datascope_quote_unclosed"));
         }
         if (!stack.isEmpty()) {
-            throw error("括号不配平：'" + stack.pop() + "' 没有对应的结束括号。");
+            throw error(I18nSupport.getMessage(
+                "dde.611.datascope_bracket_open_unclosed", stack.pop()));
         }
     }
 
     private static char matchingOpen(char close) {
-        switch (close) {
-            case ')':
-                return '(';
-            case ']':
-                return '[';
-            default:
-                return '{';
-        }
+        return switch (close) {
+            case ')' -> '(';
+            case ']' -> '[';
+            default -> '{';
+        };
     }
 
     /**
@@ -184,15 +185,18 @@ public class DataScopeExpressionValidator {
     private void checkColumnReference(String columnDesc, Set<String> referencedTables) {
         int dot = columnDesc.indexOf('.');
         if (dot < 1 || dot == columnDesc.length() - 1) {
-            throw error("列引用 [" + columnDesc + "] 必须是 [表名.字段] 形式（表名与字段名之间用点号分隔）。");
+            throw error(I18nSupport.getMessage(
+                "dde.611.datascope_column_format", columnDesc));
         }
         String tableName = columnDesc.substring(0, dot).trim();
         String fieldName = columnDesc.substring(dot + 1).trim();
         if (!IDENTIFIER_PATTERN.matcher(tableName).matches()) {
-            throw error("列引用 [" + columnDesc + "] 的表名 " + tableName + " 不是合法的表名/类名。");
+            throw error(I18nSupport.getMessage(
+                "dde.611.datascope_column_invalid_table", columnDesc, tableName));
         }
         if (!IDENTIFIER_PATTERN.matcher(fieldName).matches()) {
-            throw error("列引用 [" + columnDesc + "] 的字段名 " + fieldName + " 不是合法的标识符。");
+            throw error(I18nSupport.getMessage(
+                "dde.611.datascope_column_invalid_field", columnDesc, fieldName));
         }
         referencedTables.add(tableName);
 
@@ -205,7 +209,8 @@ public class DataScopeExpressionValidator {
                 return;
             }
         }
-        throw error("列引用 [" + columnDesc + "] 的字段在表 " + tableName + " 的元数据中不存在。");
+        throw error(I18nSupport.getMessage(
+            "dde.611.datascope_column_field_not_found", columnDesc, tableName));
     }
 
     /**
@@ -214,17 +219,18 @@ public class DataScopeExpressionValidator {
      */
     private void checkPlaceholder(String valueDesc) {
         if (StringUtils.isBlank(valueDesc)) {
-            throw error("占位符内容为空。");
+            throw error(I18nSupport.getMessage("dde.611.datascope_placeholder_blank"));
         }
         ImmutableTriple<String, String, String> paramMeta = ParamsDrivenSQL.parseParameter(valueDesc);
         String paramName = StringUtils.isBlank(paramMeta.getLeft()) ? paramMeta.getMiddle() : paramMeta.getLeft();
         if (StringUtils.isBlank(paramName)) {
-            throw error("占位符 {" + valueDesc + "} 无法解析出变量名。");
+            throw error(I18nSupport.getMessage(
+                "dde.611.datascope_placeholder_no_variable", valueDesc));
         }
         if (valueDesc.contains("(") && !paramName.contains("(")) {
             // 裸 {D(x)} 被 parseParameter 按老式预处理语法拆解成 left="D"
-            throw error("占位符 {" + valueDesc + "} 是函数式表达式，必须带 :别名 书写"
-                + "（如 {D(userUnits,userUnits++):myUnits}），否则会被参数解析器拆碎。");
+            throw error(I18nSupport.getMessage(
+                "dde.611.datascope_placeholder_alias_required", valueDesc));
         }
         if (paramName.contains("(")) {
             checkExpressionPlaceholder(paramName);
@@ -233,15 +239,16 @@ public class DataScopeExpressionValidator {
         Matcher shorthand = SHORTHAND_PATTERN.matcher(paramName);
         if (shorthand.matches()) {
             if (!"userUnits".equals(shorthand.group(1))) {
-                throw error("占位符 {" + valueDesc + "}：层级后缀简写只支持 userUnits（用户机构集合），"
-                    + shorthand.group(1) + " 不是机构集合变量。");
+                throw error(I18nSupport.getMessage(
+                    "dde.611.datascope_placeholder_shorthand_not_units", valueDesc,
+                    shorthand.group(1)));
             }
             checkEngineResult(SysUnitFilterEngine.validateUnitsExp("D(" + paramName + ")"), valueDesc);
             return;
         }
         if (isMalformedShorthand(paramName)) {
-            throw error("占位符 {" + valueDesc + "}：层级后缀必须是 ++ / -- / ** / +N / -N"
-                + "（N 为数字）。");
+            throw error(I18nSupport.getMessage(
+                "dde.611.datascope_placeholder_shorthand_invalid_suffix", valueDesc));
         }
         checkPlainVariable(paramName, valueDesc);
     }
@@ -273,20 +280,21 @@ public class DataScopeExpressionValidator {
         }
         if ("currentUser".equals(root)) {
             if (dot < 0) {
-                throw error("占位符 {" + valueDesc + "}：currentUser 是用户对象，"
-                    + "请引用其属性（如 {currentUser.userCode}）。");
+                throw error(I18nSupport.getMessage(
+                    "dde.611.datascope_placeholder_currentuser_is_object", valueDesc));
             }
             String property = paramName.substring(dot + 1);
             int nextDot = property.indexOf('.');
             String firstSegment = nextDot < 0 ? property : property.substring(0, nextDot);
             if (!hasReadableProperty(UserInfo.class, firstSegment)) {
-                throw error("占位符 {" + valueDesc + "}：用户信息中不存在属性 " + firstSegment + "。");
+                throw error(I18nSupport.getMessage(
+                    "dde.611.datascope_placeholder_property_not_found", valueDesc, firstSegment));
             }
             return; // 更深的属性路径依赖运行时数据，保存时不校验
         }
         if (dot >= 0) {
-            throw error("占位符 {" + valueDesc + "}：变量 " + root
-                + " 是字符串/集合值，不支持属性路径，直接写 {" + root + "}。");
+            throw error(I18nSupport.getMessage(
+                "dde.611.datascope_placeholder_no_property_path", valueDesc, root, root));
         }
     }
 
@@ -325,7 +333,8 @@ public class DataScopeExpressionValidator {
                 }
             }
         }
-        throw error("机构/人员表达式 {" + expression + "} 编译失败：" + engineResult);
+        throw error(I18nSupport.getMessage(
+            "dde.611.datascope_expression_compile_failed", expression, engineResult));
     }
 
     /**
@@ -359,8 +368,8 @@ public class DataScopeExpressionValidator {
             StrictSqlAccess.FILTERED, List.of(new StrictSqlFilter("f0", condition)), true,
             new StubFilterTranslate());
         if (!result.isReady()) {
-            throw error("整体编译未通过（" + result.reasonCode()
-                + "）：请检查占位符写法与 SQL 片段语法。");
+            throw error(I18nSupport.getMessage(
+                "dde.611.datascope_dryrun_compile_failed", result.reasonCode()));
         }
     }
 
@@ -411,8 +420,11 @@ public class DataScopeExpressionValidator {
         }
     }
 
+    /**
+     * 组装校验失败异常：消息前缀与具体原因均来自国际化资源（dde.611.datascope_validate_failed 前缀）。
+     */
     private static ObjectException error(String message) {
         return new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-            "数据范围过滤表达式校验失败：" + message);
+            I18nSupport.getMessage("dde.611.datascope_validate_failed") + message);
     }
 }

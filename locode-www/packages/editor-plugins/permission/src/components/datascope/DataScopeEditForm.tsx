@@ -34,7 +34,7 @@ function getErrorMessage(error: unknown): string {
 /**
  * 数据范围定义编辑弹窗：FILTER_CONDITION 可手写，也可用"表名 + 字段名 + 预设"
  * 生成草稿（本人 / 本机构 / 本机构及下级 / 仅下级）。保存由后端做编译校验，
- * 校验失败的中文错误消息直接展示给配置者。
+ * 校验失败的本地化错误消息直接展示给配置者。
  */
 export function DataScopeEditForm({
   context,
@@ -97,7 +97,7 @@ export function DataScopeEditForm({
       antdMessage.success(isEdit ? '数据范围已修改。' : '数据范围已创建。');
       onSaved();
     } catch (error) {
-      // 后端保存时校验失败（表达式语法/列存在性等）会抛出带原因的中文消息
+      // 后端保存时校验失败（表达式语法/列存在性等）会抛出带原因的本地化消息
       antdMessage.error(getErrorMessage(error));
     } finally {
       setSaving(false);
