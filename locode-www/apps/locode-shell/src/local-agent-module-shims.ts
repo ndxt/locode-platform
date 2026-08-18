@@ -1,4 +1,5 @@
 declare module '@local/claude-code-agent-locode-bridge' {
+  export function resolveAgentApiPath(path: string): string;
   export function createLocodeAgentPlugin(
     ...args: unknown[]
   ): import('@shenbi/editor-plugin-api').EditorPluginManifest;

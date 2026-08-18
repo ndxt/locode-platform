@@ -476,6 +476,68 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await host.unmount();
   });
 
+  it.each([
+    {
+      name: 'local development',
+      pathname: '/?id=app-1',
+      agentPrefix: '',
+      healthPath: '/api/agent/health',
+      websocketPath: '/api/agent/mcp/status/ws',
+    },
+    {
+      name: 'the /locode2 deployment',
+      pathname: '/locode2/?id=app-1',
+      agentPrefix: '',
+      healthPath: '/locode2/agents/health',
+      websocketPath: '/locode2/agents/mcp/status/ws',
+    },
+    {
+      name: 'the Cloud deployment',
+      pathname: '/locode/shenbi/?id=app-1',
+      agentPrefix: '/locode/shenbi/api/agent',
+      healthPath: '/locode/shenbi/api/agent/health',
+      websocketPath: '/locode/shenbi/api/agent/mcp/status/ws',
+    },
+  ])(
+    'resolves MCP health and realtime endpoints for $name',
+    async ({ pathname, agentPrefix, healthPath, websocketPath }) => {
+      window.history.replaceState(null, '', pathname);
+      vi.stubEnv('VITE_LOCODE_AGENT_PREFIX', agentPrefix);
+      let socketUrl: string | undefined;
+      class FakeWebSocket {
+        onopen?: () => void;
+        onmessage?: (event: { data: string }) => void;
+        onclose?: () => void;
+        onerror?: () => void;
+
+        constructor(url: string) {
+          socketUrl = url;
+        }
+
+        close() {}
+      }
+      const fetchMock = vi.fn(async () => ({ ok: true }));
+      vi.stubGlobal('WebSocket', FakeWebSocket);
+      vi.stubGlobal('fetch', fetchMock);
+
+      const host = await renderHost(createContext());
+      await waitForAssertion(() => {
+        expect(socketUrl).toBeTruthy();
+      });
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        new URL(healthPath, window.location.href).toString(),
+        expect.objectContaining({ method: 'GET', cache: 'no-store' }),
+      );
+      const resolvedSocketUrl = new URL(socketUrl!);
+      expect(resolvedSocketUrl.pathname).toBe(websocketPath);
+      expect(resolvedSocketUrl.searchParams.get('applicationId')).toBe('app-1');
+      expect(resolvedSocketUrl.searchParams.get('statusScope')).toBeTruthy();
+
+      await host.unmount();
+    },
+  );
+
   it('updates Codex MCP status from realtime WebSocket events', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
@@ -549,6 +611,32 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     );
 
     await act(async () => {
+      instance?.onmessage?.({
+        data: JSON.stringify({
+          type: 'status',
+          status: {
+            applicationId: 'app-1',
+            statusScope,
+            clientId: 'another-codex',
+            clientName: 'Codex',
+            source: 'stdio',
+            connected: true,
+            active: false,
+            lastSeenAt: '2026-06-17T10:00:00.500Z',
+          },
+        }),
+      });
+    });
+
+    expect(host.result.previewShellProps.codexMcpStatus).toEqual(
+      expect.objectContaining({
+        connected: true,
+        active: true,
+        lastToolName: 'mcp__locode_context__get',
+      }),
+    );
+
+    await act(async () => {
       await vi.advanceTimersByTimeAsync(6000);
     });
 
@@ -564,6 +652,214 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     });
 
     expect(host.result.previewShellProps.codexMcpConnected).toBe(false);
+    await host.unmount();
+  });
+
+  it('replaces MCP clients from snapshots and removes explicitly disconnected clients', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
+    let instance:
+      | {
+          url: string;
+          onmessage?: (event: { data: string }) => void;
+          close: () => void;
+        }
+      | undefined;
+    class FakeWebSocket {
+      url: string;
+      onmessage?: (event: { data: string }) => void;
+
+      constructor(url: string) {
+        this.url = url;
+        instance = this;
+      }
+
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true })),
+    );
+
+    const host = await renderHost(createContext());
+    await waitForAssertion(() => expect(instance).toBeTruthy());
+    const statusScope = new URL(instance!.url).searchParams.get('statusScope');
+    const activeClient = {
+      applicationId: 'app-1',
+      statusScope,
+      clientId: 'active-codex',
+      connected: true,
+      active: true,
+      lastSeenAt: '2026-06-17T10:00:00.000Z',
+      lastActivityAt: '2026-06-17T10:00:00.000Z',
+      lastToolName: 'context_get',
+    };
+    const idleClient = {
+      applicationId: 'app-1',
+      statusScope,
+      clientId: 'idle-codex',
+      connected: true,
+      active: false,
+      lastSeenAt: '2026-06-17T10:00:00.500Z',
+    };
+
+    await act(async () => {
+      instance?.onmessage?.({
+        data: JSON.stringify({
+          type: 'snapshot',
+          applicationId: 'app-1',
+          statusScope,
+          clients: [activeClient, idleClient],
+        }),
+      });
+    });
+    expect(host.result.previewShellProps.codexMcpStatus).toEqual(
+      expect.objectContaining({ connected: true, active: true, lastToolName: 'context_get' }),
+    );
+
+    await act(async () => {
+      instance?.onmessage?.({
+        data: JSON.stringify({
+          type: 'snapshot',
+          applicationId: 'app-1',
+          statusScope,
+          clients: [idleClient],
+        }),
+      });
+    });
+    expect(host.result.previewShellProps.codexMcpStatus).toEqual({
+      connected: true,
+      active: false,
+      lastSeenAt: '2026-06-17T10:00:00.500Z',
+    });
+
+    await act(async () => {
+      instance?.onmessage?.({
+        data: JSON.stringify({
+          type: 'status',
+          status: { ...idleClient, connected: false },
+        }),
+      });
+    });
+    expect(host.result.previewShellProps.codexMcpStatus).toEqual({
+      connected: false,
+      active: false,
+    });
+    await host.unmount();
+  });
+
+  it('disconnects on close and ignores late events from a replaced MCP status socket', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
+    class FakeWebSocket {
+      url: string;
+      onopen?: () => void;
+      onmessage?: (event: { data: string }) => void;
+      onclose?: () => void;
+      onerror?: () => void;
+      close = vi.fn();
+
+      constructor(url: string) {
+        this.url = url;
+        instances.push(this);
+      }
+    }
+    const instances: FakeWebSocket[] = [];
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true })),
+    );
+
+    const host = await renderHost(createContext());
+    await waitForAssertion(() => expect(instances).toHaveLength(1));
+    const firstSocket = instances[0]!;
+    const statusScope = new URL(firstSocket.url).searchParams.get('statusScope');
+    firstSocket.onopen?.();
+    await act(async () => {
+      firstSocket.onmessage?.({
+        data: JSON.stringify({
+          type: 'status',
+          status: {
+            applicationId: 'app-1',
+            statusScope,
+            clientId: 'first-codex',
+            connected: true,
+            active: true,
+            lastSeenAt: '2026-06-17T10:00:00.000Z',
+            lastActivityAt: '2026-06-17T10:00:00.000Z',
+            lastToolName: 'context_get',
+          },
+        }),
+      });
+    });
+    expect(host.result.previewShellProps.codexMcpStatus).toEqual(
+      expect.objectContaining({ connected: true, active: true }),
+    );
+
+    await act(async () => {
+      firstSocket.onclose?.();
+    });
+    expect(host.result.previewShellProps.codexMcpStatus).toEqual({
+      connected: false,
+      active: false,
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    await waitForAssertion(() => expect(instances).toHaveLength(2));
+    const secondSocket = instances[1]!;
+
+    await act(async () => {
+      firstSocket.onmessage?.({
+        data: JSON.stringify({
+          type: 'status',
+          status: {
+            applicationId: 'app-1',
+            statusScope,
+            clientId: 'late-codex',
+            connected: true,
+            active: true,
+            lastSeenAt: '2026-06-17T10:00:03.000Z',
+            lastActivityAt: '2026-06-17T10:00:03.000Z',
+            lastToolName: 'late_context_get',
+          },
+        }),
+      });
+      firstSocket.onerror?.();
+    });
+    expect(host.result.previewShellProps.codexMcpStatus).toEqual({
+      connected: false,
+      active: false,
+    });
+    expect(secondSocket.close).not.toHaveBeenCalled();
+
+    await act(async () => {
+      secondSocket.onmessage?.({
+        data: JSON.stringify({
+          type: 'snapshot',
+          applicationId: 'app-1',
+          statusScope,
+          clients: [
+            {
+              applicationId: 'app-1',
+              statusScope,
+              clientId: 'second-codex',
+              connected: true,
+              active: false,
+              lastSeenAt: '2026-06-17T10:00:03.000Z',
+            },
+          ],
+        }),
+      });
+    });
+    expect(host.result.previewShellProps.codexMcpStatus).toEqual({
+      connected: true,
+      active: false,
+      lastSeenAt: '2026-06-17T10:00:03.000Z',
+    });
     await host.unmount();
   });
 
