@@ -1004,9 +1004,9 @@ CREATE TABLE IF NOT EXISTS `f_dde_job_run` (
 -- locodetest.f_opt_data_scope definition
 
 CREATE TABLE `f_opt_data_scope` (
-                                    `OPT_SCOPE_CODE` varchar(16) NOT NULL COMMENT '数据权限',
+                                    `OPT_SCOPE_CODE` varchar(32) NOT NULL COMMENT '数据权限',
                                     `SCOPE_NAME` varchar(64) DEFAULT NULL COMMENT '数据权限名称',
-                                    `MODULE_ID` varchar(16) NOT NULL COMMENT '业务模块ID',
+                                    `MODULE_ID` varchar(32) NOT NULL COMMENT '业务模块ID',
                                     `FILTER_CONDITION` varchar(1024) NOT NULL COMMENT '过滤条件',
                                     `SCOPE_MEMO` varchar(1024) DEFAULT NULL COMMENT '数据权限说明',
                                     `last_updator` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '更新人员',
