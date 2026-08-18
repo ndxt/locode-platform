@@ -403,7 +403,7 @@ export function TitleBar({
     ? t('titleBar.restoreLayout')
     : t('titleBar.maximizeCenterArea');
   return (
-    <div className="h-10 bg-bg-activity-bar border-b border-border-ide flex items-center justify-between pr-4 shrink-0 select-none">
+    <div className="h-8 bg-bg-activity-bar border-b border-border-ide flex items-center justify-between pr-4 shrink-0 select-none">
       <div className="flex items-center h-full">
         {/* ActivityBar Column Header */}
         <div className="w-12 h-full flex items-center justify-center shrink-0">

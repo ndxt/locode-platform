@@ -23,6 +23,7 @@ import {
 } from '@shenbi/editor-plugin-documents';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import {
+  resolveLocodeUserAvatarUrl,
   useLocodeAuth,
   type LocodeLdapDirectory,
 } from '../../locode-shell/src/locode/auth';
@@ -1038,6 +1039,13 @@ export function App() {
 
   if (documentsRoute && routeContext.applicationId) {
     const sessionUser = auth.state.status === 'authenticated' ? auth.state.user! : undefined;
+    const sessionUserAvatarUrl = resolveLocodeUserAvatarUrl(sessionUser);
+    const documentsUser = sessionUser
+      ? {
+          displayName: sessionUser.displayName,
+          ...(sessionUserAvatarUrl ? { avatarUrl: sessionUserAvatarUrl } : {}),
+        }
+      : undefined;
     const documentsTopUnit = auth.state.status === 'authenticated'
       ? (auth.state.loginInfo?.topUnit ?? routeContext.unit)
       : routeContext.unit;
@@ -1045,7 +1053,7 @@ export function App() {
       <Layout className="documents-shell">
         <DocumentsShell
           status={auth.state.status}
-          user={sessionUser}
+          user={documentsUser}
           onLogout={auth.logout}
           onLogin={() => {
             navigate({ pathname: '/', search: location.search, hash: '' });
