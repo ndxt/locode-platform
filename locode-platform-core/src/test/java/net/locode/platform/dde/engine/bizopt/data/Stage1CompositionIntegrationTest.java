@@ -12,6 +12,7 @@ import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
@@ -29,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  * M1.2 组合模板真实 MySQL 验收：sqlQuery 页批 → sqlWrite merge。
  * 测试不注册 dataSync 节点，证明阶段1首期可以用现有算子完成可重跑全量同步。
  */
+@Tag("middle-platform")
 class Stage1CompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
 
     private static final String SOURCE_TABLE = "dde_acc_stage1_source";

@@ -11,6 +11,27 @@
 
     <artifactId>locode-platform-core</artifactId>
 
+    <properties>
+        <!--
+            surefire 排除的 JUnit5 标签：默认排除 middle-platform（数据中台作业编排算子的
+            真实 MySQL 集成测试，Stage1/Stage2/Stage34 系列，全量约 30+ 分钟，其中
+            Stage34MetadataBoundaryIntegrationTest 单类约 28 分钟）。
+            修改作业编排相关算子（bizopt/data 的 Stage* 测试、bizopt/hub）后需要回归时：
+                mvn test -DskipTests=false -Pmiddle-platform-tests
+            该 profile 清空排除清单，跑全量；日常回归默认跳过这部分。
+        -->
+        <surefire.excludedGroups>middle-platform</surefire.excludedGroups>
+    </properties>
+
+    <profiles>
+        <profile>
+            <id>middle-platform-tests</id>
+            <properties>
+                <surefire.excludedGroups></surefire.excludedGroups>
+            </properties>
+        </profile>
+    </profiles>
+
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -260,6 +281,8 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <argLine>-javaagent:${settings.localRepository}/net/bytebuddy/byte-buddy-agent/${byte-buddy.version}/byte-buddy-agent-${byte-buddy.version}.jar</argLine>
+                    <!-- 数据中台集成测试默认排除，见 properties 中说明；-Pmiddle-platform-tests 启用 -->
+                    <excludedGroups>${surefire.excludedGroups}</excludedGroups>
                 </configuration>
             </plugin>
         </plugins>

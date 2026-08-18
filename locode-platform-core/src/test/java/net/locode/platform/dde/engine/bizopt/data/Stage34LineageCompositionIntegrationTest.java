@@ -12,6 +12,7 @@ import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.service.MetaDataCache;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
@@ -27,6 +28,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** M3.2 SQL-only 血缘组合真实库验收：矩阵、逐源×目标边和重跑幂等。 */
+@Tag("middle-platform")
 class Stage34LineageCompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
 
     private static final String PROJECT_ID = "dde-m3-2-project";
