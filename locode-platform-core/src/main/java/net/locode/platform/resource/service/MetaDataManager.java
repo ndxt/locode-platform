@@ -209,4 +209,13 @@ public interface MetaDataManager {
      * @return 符合条件表
      */
     List<MetaTable> searchMateTable(JSONObject filter);
+
+    /**
+     * 按物理表名（忽略大小写，不限数据库）查询元数据表并装载字段列表。
+     * 同名表可在多个数据库中重复定义，因此返回列表；无匹配返回空列表。
+     * 供数据范围保存校验等按表名核对列存在性的场景使用。
+     * @param tableName 物理表名
+     * @return 匹配的元数据表（含字段列表）
+     */
+    List<MetaTable> listMetaTableByNameWithColumns(String tableName);
 }

@@ -19,6 +19,7 @@ describe('createPermissionPlugin', () => {
       'permission.menu',
       'permission.role',
       'permission.grant',
+      'permission.dataScope',
     ]);
     expect(plugin.contributes?.primaryPanels?.map((panel) => panel.id)).toEqual(['permission']);
     expect(plugin.contributes?.commands?.map((command) => command.id)).toEqual([
@@ -36,6 +37,7 @@ describe('createPermissionPlugin', () => {
       'permission.menu',
       'permission.role',
       'permission.grant',
+      'permission.dataScope',
     ]);
   });
 });

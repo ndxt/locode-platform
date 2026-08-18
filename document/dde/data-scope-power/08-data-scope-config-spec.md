@@ -64,6 +64,8 @@ REST 接口（`/dde/optScope`，均为 admin/developer 权限）：
 | GET | `/dde/optScope/module/{moduleId}` | 按模块列出 |
 | GET | `/dde/optScope/application/{applicationId}` | 按应用列出（角色授权界面的多选项数据源） |
 
+POST/PUT 保存时自动校验 FILTER_CONDITION（非空/长度、括号配平、列引用格式与元数据字段存在性、变量与机构表达式语法、整体 dry-run 编译），失败即拒并返回中文原因；元数据外的物理表列引用放行。
+
 ## 3. FILTER_CONDITION 表达式语法
 
 表达式是 **SQL where 片段**：除占位符外的所有字符原样进入 SQL。占位符有两种。
@@ -308,6 +310,7 @@ F_ROLE_POWER: anonymous @ apiPublicProducts → "<code>"
 | 写保护旧行/新行校验 | `WriteSqlOperation.checkWriteDataScope`、`MetadataUpdateOperation.checkUpdateDataScope` |
 | 对象校验三值 | `DataPowerFilter.checkObjectFilter` |
 | scope code 保存校验 | `RolePowerManagerImpl.assertWritableScope` |
+| FILTER_CONDITION 保存时校验 | `OptDataScopeManagerImpl` → `DataScopeExpressionValidator`（四层规则，失败抛 DATA_VALIDATE_ERROR） |
 | GET 缓存禁用 | `RunOptApiImpl.notNeedBuf` + `SecurityMetadata.apiHasDataScopeConfigured` |
 | 主体显式角色 | `DataOptContext.dataScopeRoleCodes`（DoApiController 填充） |
-| 测试基准 | `DataPowerFilterStrictTest`、`DataScopePowerUtilTest`、`DataScopePowerManagerImplTest`、`RolePowerManagerImplTest` |
+| 测试基准 | `DataPowerFilterStrictTest`、`DataScopePowerUtilTest`、`DataScopePowerManagerImplTest`、`RolePowerManagerImplTest`、`DataScopeExpressionValidatorTest`、`OptDataScopeManagerImplTest` |

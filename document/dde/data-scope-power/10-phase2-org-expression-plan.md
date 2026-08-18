@@ -92,14 +92,14 @@ FILTER_CONDITION 中 `{...}` 占位符的最终语义（增强后）：
 - [x] locode `DataScope*` / `DataPowerFilter*` / `WriteSql*OperationTest` / `Metadata*Test`：37 测试 0 失败
 - [x] 手册式核对：08 文档语法表与实现逐条对码（后缀清单对 `InnerUserUnitFilterCompileEngine` :234-239 核实）
 
-## 3. 后续两项工作（本次不做，依赖本接驳）
+## 3. 后续两项工作（✅ 均已完成，2026-08-18）
 
-| 项 | 内容 | 工作量 | 依赖 |
-| --- | --- | --- | --- |
-| 保存时编译校验 | POST/PUT `/dde/optScope` 时校验 FILTER_CONDITION：`[表.字段]` 格式+元数据存在性、`{变量}` 已知清单、机构表达式语法（复用 `validateUnitsExp`）、整体可编译 dry-run | 2-3 天 | **依赖本接驳**（校验器要能解析机构表达式） |
-| 预设快捷模板 | 前端点击"本人/本机构/本机构及下级"预设 → 生成 `{userUnits++}` 等表达式草稿填入，可再编辑；后端零改动 | ~1 天 | **依赖本接驳**（生成物必须是可用语法） |
+| 项 | 内容 | 状态 |
+| --- | --- | --- |
+| 保存时编译校验 ✅ | `OptDataScopeManagerImpl` create/update 首行挂 `DataScopeExpressionValidator`（四层规则：基础检查/`[表.字段]` 格式+元数据字段存在性/变量与机构表达式语法（复用 `validateUnitsExp`/`validateRolesExp`，`找不到对应的机构：`等数据性错误放行）/整体 dry-run 走 `translateQueryStrict`），失败抛 `DATA_VALIDATE_ERROR` 中文原因。测试：`DataScopeExpressionValidatorTest`（25 用例）+ `OptDataScopeManagerImplTest`（2 用例） | 完成 |
+| 预设快捷模板 ✅ | permission 插件新增"数据范围"视图（`permission.dataScope`，order 40）：左模块树 + 右定义列表，新建/修改/删除走 `/dde/optScope` 直连；编辑弹窗配"表名+字段名+本人/本机构/本机构及下级/仅下级"四预设生成草稿（`data-scope-presets.ts`），产物即推荐语法。后端按上述保存校验兜底 | 完成 |
 
-边界提醒（保存时校验立项时用）：变量**取值**依赖运行时主体，保存校验只能到"变量名已知+语法合法"，不能承诺"运行必过"；元数据外的物理表须放行（SQL 直写场景）。
+边界提醒（已落实）：变量**取值**依赖运行时主体，保存校验只到"变量名已知+语法合法"（内置清单硬校验，未知变量如 `F_USER_APP_SET_UP` 动态键放行），不承诺"运行必过"；元数据外的物理表放行（SQL 直写场景）。
 
 ## 4. 红线约束
 

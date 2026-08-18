@@ -26,6 +26,9 @@ public class OptDataScopeManagerImpl implements OptDataScopeManager {
     @Autowired
     private ModuleManager moduleManager;
 
+    @Autowired
+    private DataScopeExpressionValidator dataScopeExpressionValidator;
+
     @Override
     public OptDataScope getOptDataScope(String optScopeCode) {
         return optDataScopeDao.getObjectById(optScopeCode);
@@ -33,6 +36,7 @@ public class OptDataScopeManagerImpl implements OptDataScopeManager {
 
     @Override
     public OptDataScope createOptDataScope(OptDataScope optDataScope) {
+        dataScopeExpressionValidator.validateFilterCondition(optDataScope);
         optDataScope.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         optDataScopeDao.saveNewObject(optDataScope);
         return optDataScope;
@@ -40,6 +44,7 @@ public class OptDataScopeManagerImpl implements OptDataScopeManager {
 
     @Override
     public OptDataScope updateOptDataScope(OptDataScope optDataScope) {
+        dataScopeExpressionValidator.validateFilterCondition(optDataScope);
         optDataScope.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         optDataScopeDao.updateObject(optDataScope);
         return optDataScope;

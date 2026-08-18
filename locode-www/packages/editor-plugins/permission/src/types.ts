@@ -1,4 +1,8 @@
-export type PermissionViewId = 'permission.menu' | 'permission.role' | 'permission.grant';
+export type PermissionViewId =
+  | 'permission.menu'
+  | 'permission.role'
+  | 'permission.grant'
+  | 'permission.dataScope';
 
 export type PermissionMenuStatus = 'enabled' | 'hidden';
 
@@ -94,6 +98,15 @@ export interface PermissionDataScopeOption {
   name: string;
   memo?: string;
   moduleId?: string;
+}
+
+/** 数据范围定义记录（F_OPT_DATA_SCOPE 一行），数据范围管理视图的编辑对象 */
+export interface PermissionDataScopeRecord {
+  optScopeCode: string;
+  scopeName: string;
+  moduleId: string;
+  filterCondition: string;
+  scopeMemo: string;
 }
 
 export interface PermissionRoleDataScope {

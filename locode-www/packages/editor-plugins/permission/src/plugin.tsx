@@ -1,7 +1,8 @@
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
-import { SquareCheck, Menu, ShieldCheck, UserCog } from 'lucide-react';
+import { SquareCheck, Menu, ShieldCheck, UserCog, Database } from 'lucide-react';
 import { MenuManagementView } from './components/MenuManagementView';
 import { PermissionSidebarPanel } from './components/PermissionSidebarPanel';
+import { DataScopeManagementView } from './components/datascope/DataScopeManagementView';
 import { PermissionGrantMatrixView } from './components/grant/PermissionGrantMatrixView';
 import { RoleManagementView } from './components/role/RoleManagementView';
 import { permissionCommands } from './permission-commands';
@@ -22,7 +23,12 @@ export const permissionPlugin = defineEditorPlugin({
         section: 'main',
         target: { type: 'panel', panelId: 'permission' },
         relatedFileTypes: ['menu'],
-        relatedViewIds: ['permission.menu', 'permission.role', 'permission.grant'],
+        relatedViewIds: [
+          'permission.menu',
+          'permission.role',
+          'permission.grant',
+          'permission.dataScope',
+        ],
       },
     ],
     primaryPanels: [
@@ -69,6 +75,13 @@ export const permissionPlugin = defineEditorPlugin({
         label: '授权管理',
         icon: SquareCheck,
         render: (context) => <PermissionGrantMatrixView context={context} />,
+      },
+      {
+        id: 'permission.dataScope',
+        order: 40,
+        label: '数据范围',
+        icon: Database,
+        render: (context) => <DataScopeManagementView context={context} />,
       },
     ],
   },

@@ -141,10 +141,30 @@ centit-persistence 是工具类基础包，不应该包括权限、约束 等概
 - 预设编译器（本机构/本人等语义预设 → FILTER_CONDITION 生成，当前用机构表达式 `{D(userUnits++)}` 等价表达）
 - 字段权限（列级）设计（03 文档相应章节保留有效）
 - 数据范围表达式的保存时编译校验（当前仅校验 scope code 存在性；表达式可编译性靠运行时 fail-close + 测试）
-- WriteSql 旧行校验 TOCTOU 窄窗口（第一阶段接受）
+- WriteSql 旧行校验 TOCTOU 窄窗口（第一阶段接受） Time-of-Check to Time-of-Use（检查时到使用时
 
 
+# 遗留问题与第二阶段开发
+前面提到
 
 既有失败（与本次无关，干净 HEAD 上复现确认）：im 插件 Modal.tsx 的 TS 错误会阻塞 preview/locode-shell 全量构建；locode-shell synced-vfs 有 2 个失败用例。建议后续单独排查。
 
-红线均遵守：未执行 git commit（等你确认后提交）、零 DDL、centit-persistence 仅保留 strict + javadoc 中性化、document/ 用户文档只在 data-scope-power 范围内按计划修订。
+请修复这个问题
+
+# 关于 WriteSql 的疑问
+TOCTOU 是什么意思？
+
+ WriteSql 旧行校验 TOCTOU 窄窗口（第一阶段接受）这个是指的什么内容？这部分工作量大吗？是否值得做？
+
+
+## 遗留（第二阶段候选）
+- 预设编译器（本机构/本人等语义预设 → FILTER_CONDITION 生成，当前用机构表达式 `{D(userUnits++)}` 等价表达）
+- 数据范围表达式的保存时编译校验（当前仅校验 scope code 存在性；表达式可编译性靠运行时 fail-close + 测试）
+
+帮我分析上面两个工作的工作量大小，以及是否值得做？
+
+
+# 文档整理（最后一步工作）
+阅读 document/dde/data-scope-power 中的文档
+将这些文档进行整理，根据已经执行的实际情况更新和实际代码不一致的部分，
+并将已经失效的计划删除

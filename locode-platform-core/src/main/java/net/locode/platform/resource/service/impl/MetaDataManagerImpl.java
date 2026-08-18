@@ -694,4 +694,16 @@ public class MetaDataManagerImpl implements MetaDataManager {
         }
         return null;
     }
+
+    @Override
+    public List<MetaTable> listMetaTableByNameWithColumns(String tableName) {
+        List<MetaTable> metaTables = metaTableDao.listMetaTableByNameIgnoreCase(tableName);
+        if (metaTables == null || metaTables.isEmpty()) {
+            return List.of();
+        }
+        for (MetaTable metaTable : metaTables) {
+            metaTableDao.fetchObjectReference(metaTable, "columns");
+        }
+        return metaTables;
+    }
 }
