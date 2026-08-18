@@ -136,7 +136,7 @@ mvn clean package -DskipTests
 ## Key Dependencies
 
 - **Spring Boot 3.x**: 主框架
-- **Centit Framework**: 企业级基础框架 (JDK21-SNAPSHOT)
+- **Centit Framework**: 企业级基础框架 (JDK17-SNAPSHOT)
 - **Elasticsearch 7.17.27**: 系统日志存储
 - **FastJSON2**: JSON 处理
 - **Druid**: 数据库连接池

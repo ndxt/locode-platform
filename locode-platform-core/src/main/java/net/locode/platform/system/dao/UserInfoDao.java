@@ -22,6 +22,9 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
         Map<String, String> filterField = new HashMap<>();
         filterField.put("topUnit", (" USER_CODE IN (select DISTINCT UN.USER_CODE FROM f_user_unit UN WHERE UN.TOP_UNIT = :topUnit) "));
         filterField.put("unitCode", "userCode in (select us.USER_CODE from f_user_unit us where us.UNIT_CODE = :unitCode) ");
+        filterField.put("topUnitValidUser", (" USER_CODE IN (" +
+                " SELECT DISTINCT UN.USER_CODE FROM f_user_unit UN join F_UNIT_INFO UI on (UN.UNIT_CODE=UI.UNIT_CODE)" +
+                " WHERE UN.TOP_UNIT = :topUnitValidUser and UI.UNIT_STATUS='T' ) "));
         return filterField;
     }
 

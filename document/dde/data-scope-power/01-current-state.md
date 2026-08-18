@@ -1,6 +1,6 @@
 # 01 · 现状核实：运行链路、已生效能力与安全缺口
 
-> 状态：v0.4 核实稿
+> 状态：**v0.4 历史存档（2026-08-16 核实稿）**——本文描述的是**增强实施前**的现状与风险，作为问题追溯依据保留。其中 R01～R07、R09 已在第一阶段修复（2026-08-17，见 [04-development-plan.md](04-development-plan.md) §0.1）；R10 的配置校验部分已由第二阶段保存时编译校验覆盖（2026-08-18）。当前权威契约见 [08-data-scope-config-spec.md](08-data-scope-config-spec.md)。
 > 核实日期：2026-08-16
 > 口径：以 Locode 当前代码和 `/Users/codefan/projects/centit/centit-persistence/centit-database` 当前代码为准。本文区分“算子已调用数据范围工具”和“访问控制已经安全闭环”，二者不能等同。
 
@@ -24,7 +24,7 @@ HTTP / 调试 / 定时任务 / 内部调用
 - 当前没有统一的、按角色生效的字段权限决策层。
 
 SQL 表达式的底层解析和注入并不完全位于 Locode 仓库中。Locode 通过
-`com.centit.support:centit-database:JDK21-SNAPSHOT` 使用
+`com.centit.support:centit-database:JDK17-SNAPSHOT` 使用
 `centit-database/src/main/java/com/centit/support/database/utils/ParamsDrivenSQL.java`；
 该依赖由 `locode-platform-adaptor` 直接引入，并通过 datasource/persistence 组件进入 core。
 因此原生 SQL 的安全闭环必须作为跨仓契约设计，不能只修改 `DataPowerFilter` 的上层调用。

@@ -1,8 +1,14 @@
 # 03 · 推荐设计：数据范围权限 v2
 
-> 状态：v0.4 详细设计稿，待逐项确认，尚未按本稿开发
+> 状态：**v0.6 存档说明（2026-08-17）——本文行权限部分已被简化裁决取代，仅部分内容仍然有效**
 > 核实日期：2026-08-16
 > 设计基础：保留 `DataPowerFilter`、`ParamsDrivenSQL`、机构引擎和元数据体系；允许同步演进 `centit-persistence/centit-database`，先修安全语义，再增加配置能力。
+>
+> **有效性分区**：
+> - ✅ **仍然有效**：安全语义分析（R01–R10 风险定位）、strict fail-close 注入方向、opt-in 产品原则、字段权限（列级）设计——后者作为后续候选保留；
+> - ❌ **已被 2026-08-17 四点裁定取代**：表级基线 + API 细化双层模型、FULL/FILTERED/DENY 显式决策与持久化、逐表写守卫、行策略 v2 规范化表、`AccessSubject` 体系、REQUIRED 灰度主线；
+> - **已按简化形态落地（2026-08-17～18）**：第 8 节"预设与表达式"落地为前端快捷模板生成表达式草稿（permission 插件四预设）+ 保存时编译校验，机构表达式语法（`{userUnits++}`/`{D(...):别名}`）见 08 规范 §3.3；
+> - 实际实施的第一阶段简化契约见 [08-data-scope-config-spec.md](08-data-scope-config-spec.md)（权威）与 [04-development-plan.md](04-development-plan.md) 第 0 节实施记录。
 
 ## 1. 目标与非目标
 

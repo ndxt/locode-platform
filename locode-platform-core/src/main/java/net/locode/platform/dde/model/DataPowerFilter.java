@@ -4,6 +4,7 @@ import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.LeftRightPair;
+import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.Lexer;
 import com.centit.support.compiler.VariableFormula;
 import com.centit.support.database.orm.JpaMetadata;
@@ -12,9 +13,15 @@ import com.centit.support.database.utils.FieldType;
 import com.centit.support.database.utils.ParamsDrivenSQL;
 import com.centit.support.database.utils.QueryAndNamedParams;
 import com.centit.support.database.utils.QueryUtils;
+import com.centit.support.database.utils.StrictSqlAccess;
+import com.centit.support.database.utils.StrictSqlFilter;
+import com.centit.support.database.utils.StrictSqlFilterDiagnostic;
+import com.centit.support.database.utils.StrictSqlReasonCode;
+import com.centit.support.database.utils.StrictSqlResult;
 import com.centit.support.network.HtmlFormUtils;
 import lombok.Getter;
 import lombok.Setter;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.userunitengine.SysUnitFilterEngine;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
 import net.locode.platform.framework.userunitengine.UserUnitVariableTranslate;
@@ -139,26 +146,66 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
 
         /**
          * 变量转换器
-         * @param paramName 变量表达式，可以式一个简单的变量，也可以式一个机构表达式，或者人员表达式
+         * @param paramName 变量表达式，可以是一个简单的变量，也可以是一个机构表达式，或者人员表达式。
+         *                   按权限表达式处理的认定（见 {@link #isPowerFilterFormula}）：
+         *                   含 "(" 的函数式表达式（如 {@code D(userUnits++)}），或
+         *                   "变量名 + 层级后缀"的友好简写（如 {@code userUnits++}、{@code userUnits+2}，
+         *                   且变量前缀能取到集合值，自动补 D() 包装后交引擎）。其余按普通变量名取值。
+         *                   注意：引擎要求公式以 {@code D(...)} 开头，因此含括号的写法必须自带 D/S 等
+         *                   函数包装且**须带别名**书写（如 {@code {D(userUnits++):x}}）——裸写
+         *                   {@code {D(userUnits++)}} 会被 ParamsDrivenSQL.parseParameter 拆解成
+         *                   变量名 "D"，无法到达此处。
          * @return 返回对应的值
          */
         public Object mapParamFormula(String paramName){
             if(StringUtils.isBlank(paramName))
                 return null;
             // 判断是否为机构表达式， 如果 首字母为 * 则为用户表达式
-            if(paramName.contains("(")){
+            if(isPowerFilterFormula(paramName)){
                 String formula = HtmlFormUtils.htmlString(paramName).trim();// StringEscapeUtils.unescapeHtml4(paramName).trim();
                 if(formula.startsWith("*")){
                     return SysUserFilterEngine.calcSystemOperators(
                         formula.substring(1), dataPowerFilter.topUnit,null,
                             null, null, dataPowerFilter);
                 }else {
+                    // 友好简写（变量名+层级后缀，如 userUnits++）自动补 D() 包装：
+                    // 引擎的公式语法要求机构过滤项以 D(...) 开头
+                    if(!formula.contains("(")){
+                        formula = "D(" + formula + ")";
+                    }
                     return SysUnitFilterEngine.calcSystemUnitsByExp(
                         formula, dataPowerFilter.topUnit, null, dataPowerFilter);
                 }
             } else {
                 return dataPowerFilter.getVarValue(paramName);
             }
+        }
+
+        /**
+         * 判定参数表达式是否按权限表达式处理：含 "(" 的函数式表达式（原有语义），
+         * 或"变量名 + 层级后缀"（{@code ++} / {@code --} / {@code **} / {@code +N} / {@code -N} 等）
+         * 且变量前缀能取到集合值——后缀判断要求前缀是合法标识符且取到集合，
+         * 避免误伤业务参数中含 {@code -} 等符号的普通变量名（普通变量取值失败会走原有 fail-close 路径）。
+         *
+         * @param paramName 待判定的参数表达式
+         * @return {@code true} 表示交给机构/用户表达式引擎求值
+         */
+        private boolean isPowerFilterFormula(String paramName){
+            if(paramName.contains("(")){
+                return true;
+            }
+            for(int i = 1; i < paramName.length(); i++){
+                char c = paramName.charAt(i);
+                if(c == '+' || c == '-' || c == '*'){
+                    String varName = paramName.substring(0, i);
+                    if(!varName.matches("[A-Za-z_]\\w*")){
+                        return false;
+                    }
+                    Object varValue = dataPowerFilter.getVarValue(varName);
+                    return varValue instanceof Collection || varValue instanceof Object[];
+                }
+            }
+            return false;
         }
 
         @Override
@@ -197,21 +244,44 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
     }
 
     /**
+     * 严格翻译：把数据范围过滤条件注入语句的锚点位置（fail-close）。
+     * 与旧宽松翻译不同：过滤表达式中的变量取不到值、字段无法解析、参数冲突、
+     * 语句缺少必需锚点（{required 表:别名}）时不再静默跳过，而是抛出异常拒绝执行。
+     * 表不匹配的过滤条件（表达式中 [表.字段] 的表前缀与锚点表无关）仍然跳过，
+     * 以支持"表A全量、表B过滤"的多表语义。
      * @param queryStatement queryStatement
      * @param filters Collection filters
      * toSql 是否为sql语句，否：表示hql ，是：表示 sql
      * @param jointSql 变量内嵌在语句中，不用参数
      * @param isUnion 多个过滤之间是否是并集
-     * @return translateQuery
+     * @return 翻译后的语句与参数
      */
     public QueryAndNamedParams translateQuery(String queryStatement, Collection<String> filters,
                                               boolean jointSql, boolean isUnion){
-        return ParamsDrivenSQL.translateQuery(queryStatement,
-                filters, isUnion, new DataPowerFilterTranslate(jointSql,this));
+        List<StrictSqlFilter> strictFilters = new ArrayList<>();
+        if (filters != null) {
+            int filterIndex = 0;
+            for (String filter : filters) {
+                if (StringUtils.isNotBlank(filter)) {
+                    strictFilters.add(new StrictSqlFilter("f" + filterIndex, filter));
+                }
+                filterIndex++;
+            }
+        }
+        StrictSqlResult result = ParamsDrivenSQL.translateQueryStrict(queryStatement,
+                StrictSqlAccess.FILTERED, strictFilters, isUnion,
+                new DataPowerFilterTranslate(jointSql, this));
+        if (!result.isReady()) {
+            throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
+                "数据范围过滤条件无法编译注入：" + result.reasonCode()
+                    + describeFailedFilters(strictFilters, result.filters()));
+        }
+        return result.query();
     }
 
     /**
-     * 权限查询，同一锚点内多个过滤条件取并集（isUnion=true，任一匹配即命中）
+     * 权限查询，同一锚点内多个过滤条件取并集（isUnion=true，任一匹配即命中）；
+     * 编译失败时抛出异常（fail-close）。
      * @param queryStatement queryStatement
      * @param filters Collection filters
      * @return translateSqlQuery
@@ -219,6 +289,34 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
     public QueryAndNamedParams translateQuery
             (String queryStatement,Collection<String> filters){
         return translateQuery(queryStatement, filters,false, true);
+    }
+
+    private static String describeFailedFilters(List<StrictSqlFilter> strictFilters,
+                                                List<StrictSqlFilterDiagnostic> diagnostics) {
+        if (diagnostics == null) {
+            return "";
+        }
+        StringBuilder desc = new StringBuilder();
+        for (StrictSqlFilterDiagnostic diagnostic : diagnostics) {
+            if (StrictSqlReasonCode.READY.equals(diagnostic.reasonCode())) {
+                continue;
+            }
+            desc.append(" [").append(diagnostic.filterId()).append(' ')
+                .append(diagnostic.reasonCode()).append(']');
+        }
+        if (desc.isEmpty()) {
+            return "";
+        }
+        desc.append(" 表达式：");
+        for (StrictSqlFilterDiagnostic diagnostic : diagnostics) {
+            if (!StrictSqlReasonCode.READY.equals(diagnostic.reasonCode())) {
+                strictFilters.stream()
+                    .filter(f -> f.filterId().equals(diagnostic.filterId()))
+                    .findFirst()
+                    .ifPresent(f -> desc.append(f.expression()).append("; "));
+            }
+        }
+        return desc.toString();
     }
 
     /**
@@ -255,6 +353,84 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
     }
 
     /**
+     * 把 checkStatement 尾部的 in 关键字与集合值改写为公式引擎可求值的等值或式：
+     * {@code 左值 in ('a','b')} → {@code (左值=='a' || 左值=='b')}；空集合改写为 {@code false}
+     * （不匹配任何行，与 SQL 端空集合注入 0=1 的语义一致）。
+     * 仅支持"[字段] in {集合变量}"简单形式（左值为最后一个拼接的字段值字面量），
+     * 复杂左值不支持（配置约束，交给公式引擎编译失败拒绝）。
+     *
+     * @param checkStatement 已拼接的公式文本（含尾部 " in " 关键字），改写就地发生
+     * @param operandStart   最后一个字段值在 checkStatement 中的起始位置
+     * @param collectionValue 集合值（Collection 或 Object[]）
+     * @return {@code true} 表示已改写；{@code false} 表示尾部不是 in 关键字或左值为空
+     *         （调用方按普通单值处理）
+     */
+    private static boolean appendInCollectionCheck(StringBuilder checkStatement, int operandStart,
+                                                   Object collectionValue){
+        int inPos = trailingInKeywordPosition(checkStatement, operandStart);
+        if(inPos < 0){
+            return false;
+        }
+        String leftValue = checkStatement.substring(operandStart, inPos).trim();
+        if(leftValue.isEmpty()){
+            return false;
+        }
+        checkStatement.setLength(operandStart);
+        Collection<?> values = collectionValue instanceof Collection<?> coll ? coll
+            : Arrays.asList((Object[]) collectionValue);
+        if(values.isEmpty()){
+            checkStatement.append("false");
+            return true;
+        }
+        checkStatement.append('(');
+        boolean first = true;
+        for(Object value : values){
+            if(!first) {
+                checkStatement.append(" || ");
+            }
+            checkStatement.append(leftValue)
+                .append("==")
+                .append(QueryUtils.buildObjectStringForQuery(value));
+            first = false;
+        }
+        checkStatement.append(')');
+        return true;
+    }
+
+    /**
+     * 定位 checkStatement 尾部的 in 关键字（忽略大小写，其前必须有空白与左值分隔）。
+     * 兼容 "左值 in " 与书写约定 "左值 in ("（左括号在包裹占位符时出现）两种尾部形式。
+     *
+     * @param stmt 待检查的公式文本
+     * @param from 有效起点（最后一个字段值的起始位置）
+     * @return in 关键字的起始下标；不在 from 之后或形式不符返回 -1
+     */
+    private static int trailingInKeywordPosition(StringBuilder stmt, int from){
+        int end = stmt.length();
+        while(end > from && Character.isWhitespace(stmt.charAt(end - 1))){
+            end--;
+        }
+        if(end > from && stmt.charAt(end - 1) == '('){
+            end--;
+            while(end > from && Character.isWhitespace(stmt.charAt(end - 1))){
+                end--;
+            }
+        }
+        if(end - from < 2){
+            return -1;
+        }
+        if(Character.toLowerCase(stmt.charAt(end - 2)) != 'i'
+                || Character.toLowerCase(stmt.charAt(end - 1)) != 'n'){
+            return -1;
+        }
+        int inStart = end - 2;
+        if(inStart <= from || !Character.isWhitespace(stmt.charAt(inStart - 1))){
+            return -1;
+        }
+        return inStart;
+    }
+
+    /**
      * 符合条件 返回 1 否则 返回 -1， 返回 0 表示不适用
      * @param obj 验证对象
      * @param filter 过滤条件爱呢
@@ -278,6 +454,8 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
         String sWord = varMorp.getAWord();
         int prePos = 0;
         boolean hasFetchField = false;
+        // 最后一个字段值在 checkStatement 中的起始位置，供 "in {集合}" 改写等值或式时截取左值
+        int lastOperandStart = 0;
         while( sWord!=null && !sWord.isEmpty()){
             if( "[".equals(sWord)){
                 int curPos = varMorp.getCurrPos();
@@ -300,6 +478,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
                 if(fieldValue==null){
                     fieldValue = ReflectionOpt.attainExpressionValue(obj,columnName);
                 }
+                lastOperandStart = checkStatement.length();
                 if(fieldValue!=null) {
                     checkStatement.append(QueryUtils.buildObjectStringForQuery(fieldValue));
                     hasFetchField = true;
@@ -315,7 +494,21 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
                 ImmutableTriple<String, String, String> paramMeta = ParamsDrivenSQL.parseParameter(valueDesc);
                 String paramName = StringUtils.isBlank(paramMeta.left) ? paramMeta.middle : paramMeta.left;
                 Object fieldValue = translater.mapParamFormula(paramName);
-                checkStatement.append(QueryUtils.buildObjectStringForQuery(fieldValue));
+                if ((fieldValue instanceof Collection || fieldValue instanceof Object[])
+                        && appendInCollectionCheck(checkStatement, lastOperandStart, fieldValue)) {
+                    // "[字段] in ({集合变量})" 已改写为等值或式；
+                    // 吸收书写约定中包裹占位符的右括号（左括号在 in 检测时已剥除），避免公式括号失衡
+                    int braceEnd = prePos;
+                    while (braceEnd < filter.length() && Character.isWhitespace(filter.charAt(braceEnd))) {
+                        braceEnd++;
+                    }
+                    if (braceEnd < filter.length() && filter.charAt(braceEnd) == ')') {
+                        prePos = braceEnd + 1;
+                    }
+                    hasFetchField = true;
+                } else {
+                    checkStatement.append(QueryUtils.buildObjectStringForQuery(fieldValue));
+                }
             }
             sWord = varMorp.getAWord();
         }

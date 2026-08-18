@@ -115,6 +115,12 @@ public class QuerySqlOperation implements BizOperation {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank", new String[]{"databaseCode or querySql"}, dataOptContext.getLocale()));
         }
+        DataService databaseInfo = metaDataCache.getDataService(databaseCode);
+        if (databaseInfo == null) {
+            return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                messageSource.getMessage("dde.604.database_not_found",
+                    new String[]{databaseCode}, dataOptContext.getLocale()));
+        }
         validateReadOnlySql(querySql);
         boolean isPaging = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isPaging", false);
         boolean firstRowAsObject = OptNodeParamUtil.getBooleanParam(
@@ -135,6 +141,11 @@ public class QuerySqlOperation implements BizOperation {
 
         if (extraFilters != null && !extraFilters.isEmpty()) {
             validateExtraFilters(extraFilters);
+            if (!querySql.contains("{condition}")) {
+                // 配置了过滤条件但 SQL 中没有挂载点：拒绝而不是静默丢弃，避免过滤失效
+                throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                    "sqlQuery 配置了 extraFilters 但 querySql 中缺少 {condition} 占位符");
+            }
             String extendSql = " and " + GeneralJsonObjectDao.buildFilterSql(null, null, extraFilters);
             querySql = querySql.replace("{condition}", extendSql);
             logger.debug("sqlQuery extraFilters applied: {}", SensitiveDataRedactor.redactSql(querySql));
@@ -147,13 +158,13 @@ public class QuerySqlOperation implements BizOperation {
         if (offlineFile) {
             String fileFormat = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "offlineFileFormat", "csv");
             FileDataSet fileDataSet = queryDatabaseToFile(
-                databaseCode, querySql, queryParams, fileFormat, bizOptNode, dataOptContext, readOptions);
+                databaseInfo, querySql, queryParams, fileFormat, bizOptNode, dataOptContext, readOptions);
             bizModel.putDataSet(bizOptNode.getId(), fileDataSet.getData());
             return BizOptUtil.createResponseSuccessData(1);
         }
         if(isPaging){
             LeftRightPair<PageDesc, JSONArray> result =
-                        queryDatabase(databaseCode, querySql, queryParams, true, isReturnPageInfo,
+                        queryDatabase(databaseInfo, querySql, queryParams, true, isReturnPageInfo,
                             bizOptNode, dataOptContext, readOptions);
             boolean explicitlyTruncated = applyExplicitLimit(result.getRight(), readOptions);
             if(isReturnPageInfo){
@@ -179,7 +190,7 @@ public class QuerySqlOperation implements BizOperation {
             return BizOptUtil.createResponseSuccessData(DataSetOptUtil.fetchDataSize(result.getRight()));
         }else{
             LeftRightPair<PageDesc, JSONArray> result =
-                    queryDatabase(databaseCode, querySql, queryParams, false, false,
+                    queryDatabase(databaseInfo, querySql, queryParams, false, false,
                         bizOptNode, dataOptContext, readOptions);
             boolean explicitlyTruncated = applyExplicitLimit(result.getRight(), readOptions);
             if(firstRowAsObject){
@@ -242,7 +253,7 @@ public class QuerySqlOperation implements BizOperation {
     static void validateExtraFilters(Map<String, Object> extraFilters) {
         if (extraFilters == null) return;
         for (String key : extraFilters.keySet()) {
-            if (key == null || !key.matches("[A-Za-z_][A-Za-z0-9_]*(?:_[A-Za-z][A-Za-z0-9_]*)?")) {
+            if (key == null || !key.matches("[A-Za-z_][A-Za-z0-9_]*")) {
                 throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                     "sqlQuery extraFilters 字段名不合法");
             }
@@ -307,15 +318,15 @@ public class QuerySqlOperation implements BizOperation {
     }
 
     private LeftRightPair<PageDesc, JSONArray>
-            queryDatabase(final String databaseCode, final String sqlSen, final Map<String, Object> params,
+            queryDatabase(final DataService databaseInfo, final String sqlSen, final Map<String, Object> params,
                           final boolean isPaging, final boolean isReturnPageInfo,
                          final OptNode bizOptNode, final DataOptContext dataOptContext,
                          final SqlReadOptions readOptions) throws Exception {
 
-        DataService databaseInfo = metaDataCache.getDataService(databaseCode);
         Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
         QueryAndNamedParams qap = translateSql(sqlSen, params, bizOptNode, dataOptContext);
-        Map<String, Object> paramsMap = CollectionsOpt.unionTwoMap(qap.getParams(), params);
+        // 数据范围注入参数（__rs_ 前缀）不可被调用方参数覆盖，同名不同值直接拒绝
+        Map<String, Object> paramsMap = DataScopePowerUtil.mergeTranslatedParams(qap, params);
         // 添加分页查询属性
         if(isPaging){
             int pn = NumberBaseOpt.castObjectToInteger(paramsMap.get("pageNo"),1);
@@ -416,16 +427,19 @@ public class QuerySqlOperation implements BizOperation {
             qap = ParamsDrivenSQL.translateQuery(sqlSen, params);
         }
         if (params != null && Boolean.parseBoolean(StringBaseOpt.castObjectToString(params.get("__debugSql"), "false"))) {
-            logger.error("SqlQuery debug apiId={}, nodeId={}, rawSql={}, mergedParamNames={}, translatedSql={}, translatedParamNames={}",
+            // 调用方显式要求的 SQL 调试输出，用 info 而非 error，避免污染错误监控
+            logger.info("SqlQuery debug apiId={}, nodeId={}, rawSql={}, mergedParamNames={}, translatedSql={}, translatedParamNames={}",
                     dataOptContext.getOptApiInfo().getOptApiId(), bizOptNode.getId(),
                     SensitiveDataRedactor.redactSql(sqlSen), SensitiveDataRedactor.parameterNames(params),
                     SensitiveDataRedactor.redactSql(qap.getQuery()),
                     SensitiveDataRedactor.parameterNames(qap.getParams()));
         }
+        // getLogLevel() 返回包装类型 Integer，未配置时为 null：先判空再比较，避免拆箱 NPE
+        Integer apiLogLevel = dataOptContext.getLogLevel();
         if ( ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType()) ||
-                ConstantValue.LOGLEVEL_TYPE_DEBUG == dataOptContext.getLogLevel() ||
-                (ConstantValue.LOGLEVEL_TYPE_INFO == dataOptContext.getLogLevel()
-                        && ConstantValue.LOGLEVEL_TYPE_DEBUG == bizOptNode.getLogLevel()) ) {
+                (apiLogLevel != null && (apiLogLevel == ConstantValue.LOGLEVEL_TYPE_DEBUG
+                        || (apiLogLevel == ConstantValue.LOGLEVEL_TYPE_INFO
+                                && ConstantValue.LOGLEVEL_TYPE_DEBUG == bizOptNode.getLogLevel()))) ) {
             CallApiLogDetail detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
             detailLog.setLogInfo("sql=" + SensitiveDataRedactor.redactSql(qap.getQuery())
                 + ", parameterNames=" + SensitiveDataRedactor.parameterNames(qap.getParams()));
@@ -436,10 +450,9 @@ public class QuerySqlOperation implements BizOperation {
     /**
      * 将SQL查询结果流式写入临时文件，返回 FileDataSet
      */
-    private FileDataSet queryDatabaseToFile(String databaseCode, String sqlSen, Map<String, Object> params,
+    private FileDataSet queryDatabaseToFile(DataService databaseInfo, String sqlSen, Map<String, Object> params,
                                             String fileFormat, OptNode bizOptNode, DataOptContext dataOptContext,
                                             SqlReadOptions readOptions) throws Exception {
-        DataService databaseInfo = metaDataCache.getDataService(databaseCode);
         Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
         QueryAndNamedParams qnp = translateSql(sqlSen, params, bizOptNode, dataOptContext);
 

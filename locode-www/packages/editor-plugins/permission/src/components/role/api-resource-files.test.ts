@@ -45,4 +45,28 @@ describe('loadApiResourcesFromFilesystem', () => {
       },
     ]);
   });
+
+  it('uses the hydrated document id instead of a local synced file id', async () => {
+    const filesystem = {
+      readFile: vi.fn(async () => ({
+        id: 'remote-opt-api-id',
+        name: '远端接口',
+        type: 'api-gateway',
+        nodes: [],
+        edges: [],
+      })),
+      queryFileOptions: vi.fn(() => [
+        {
+          label: 'remote.api.json',
+          rawValue: 'local-workspace-file-id',
+          fileName: 'remote.api.json',
+        },
+      ]),
+    } as unknown as PluginFileSystemService;
+
+    const resources = await loadApiResourcesFromFilesystem(filesystem);
+
+    expect(resources[0]?.id).toBe('remote-opt-api-id');
+    expect(filesystem.readFile).toHaveBeenCalledWith('local-workspace-file-id');
+  });
 });

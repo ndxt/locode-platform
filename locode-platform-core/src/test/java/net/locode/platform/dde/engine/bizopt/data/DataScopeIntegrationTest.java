@@ -79,6 +79,11 @@ class DataScopeIntegrationTest extends DdeMysqlIntegrationTestBase {
             }
 
             @Override
+            public List<String> listRoleDataFiltersByApiId(String topUnit, List<String> roleCodes, String apiId) {
+                return null;
+            }
+
+            @Override
             public DataPowerFilter createUserDataPowerFilter(UserInfo userInfo, String topUnit, String applicationId) {
                 return new DataPowerFilter(topUnit) {
                     @Override

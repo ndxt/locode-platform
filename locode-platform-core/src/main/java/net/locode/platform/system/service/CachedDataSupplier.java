@@ -75,4 +75,12 @@ public interface CachedDataSupplier {
      */
     List<String> listRoleCodesByApiId(String apiId);
 
+    /**
+     * 该 API 是否有任一角色配置了数据范围（OPT_SCOPE_CODES 非空），
+     * 用于 GET 结果缓存禁用判定（配置了数据范围的 API 结果因角色而异，不允许缓存）。
+     * @param apiId API接口ID
+     * @return true 表示存在数据范围配置
+     */
+    boolean apiHasDataScopeConfigured(String apiId);
+
 }

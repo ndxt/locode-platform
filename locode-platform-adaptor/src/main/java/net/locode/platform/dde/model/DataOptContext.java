@@ -20,6 +20,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.net.InetAddress;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -99,6 +100,13 @@ public class DataOptContext {
      */
     @Setter(lombok.AccessLevel.NONE)
     private Map<String, Object> callStackData;
+
+    /**
+     * 数据范围权限的角色来源；为空表示按当前登录用户的角色解析。
+     * 由入口按主体类型填充：API Client 填其绑定角色、匿名调用填匿名角色、
+     * 定时任务不填（taskAgent 作为 UserInfo 走默认路径）。
+     */
+    private List<String> dataScopeRoleCodes;
 
     @Setter(lombok.AccessLevel.NONE)
     private Locale locale;

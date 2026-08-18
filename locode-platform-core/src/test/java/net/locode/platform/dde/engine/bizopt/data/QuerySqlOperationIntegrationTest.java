@@ -2,8 +2,10 @@ package net.locode.platform.dde.engine.bizopt.data;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.dde.model.BizModel;
+import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -179,6 +182,58 @@ class QuerySqlOperationIntegrationTest extends DdeMysqlIntegrationTestBase {
         OptNode node = node("q1", "sqlQuery", callParams);
         assertThrows(Exception.class,
             () -> runInScope(operation, new BizModel(), node, context()));
+    }
+
+    /**
+     * extraFilters 配置但 querySql 缺少 {condition} 占位符：拒绝执行而不是静默丢弃过滤条件
+     * （交叉验证：过滤失效必须 fail-loud）。
+     */
+    @Test
+    void extraFiltersWithoutConditionAnchorIsRejected() {
+        JSONObject callParams = baseParams(
+            "select id from " + TABLE + " where age >= :minAge", null);
+        JSONObject filters = new JSONObject();
+        filters.put("name_eq", ":nameValue");
+        callParams.put("extraFilters", filters);
+
+        OptNode node = node("q1", "sqlQuery", callParams);
+        assertThrows(ObjectException.class,
+            () -> runInScope(operation, new BizModel(), node, context()));
+    }
+
+    /**
+     * logLevel 未配置（null，裸构造上下文）：查询正常执行，不再触发 int == Integer 拆箱 NPE
+     * （交叉验证：日志级别判断 null-safe）。
+     */
+    @Test
+    void nullLogLevelDoesNotCauseUnboxingNpe() throws Exception {
+        OptNode node = queryNode(
+            "select id, name, age from " + TABLE + " order by id",
+            null, false, false, false, null, null, null);
+        DataOptContext bareContext = new DataOptContext(Locale.CHINA);
+
+        BizModel bizModel = new BizModel();
+        ResponseData response = runInScope(operation, bizModel, node, bareContext);
+
+        assertEquals(ResponseData.RESULT_OK, response.getCode(),
+            () -> "logLevel 为 null 时查询应正常执行: " + response.getMessage());
+        assertEquals(25, ((JSONArray) bizModel.getDataSet("q1")).size());
+    }
+
+    /** 无效 databaseId：返回数据源未找到错误响应，而不是 fetchConnect 裸 NPE。 */
+    @Test
+    void unknownDatabaseIdReturnsErrorInsteadOfNpe() throws Exception {
+        QuerySqlOperation orphan = inject(new QuerySqlOperation(), "metaDataCache",
+            singleTableCache(null, null));
+        inject(orphan, "messageSource", messageSource());
+
+        JSONObject callParams = baseParams("select 1", null);
+        ResponseData response = runInScope(orphan, new BizModel(),
+            node("q1", "sqlQuery", callParams), context());
+
+        assertNotEquals(ResponseData.RESULT_OK, response.getCode(),
+            "无效 databaseId 应返回错误");
+        assertNotNull(response.getMessage());
     }
 
     // ======================== 构造辅助 ========================

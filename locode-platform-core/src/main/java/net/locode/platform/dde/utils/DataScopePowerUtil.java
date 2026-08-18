@@ -1,14 +1,17 @@
 package net.locode.platform.dde.utils;
 
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.QueryAndNamedParams;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataPowerFilter;
 import net.locode.platform.dde.service.DataScopePowerManager;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 数据范围权限过滤条件注入工具。
@@ -29,10 +32,12 @@ import java.util.Map;
  *       判断单条数据是否在当前用户的数据范围内，用于单对象查询（get）和写入前的行级白名单校验。</li>
  * </ul>
  *
- * <p>语义约定：{@code listUserDataFiltersByApiId} 返回 {@code null} 或空集表示该用户在此 API 上
+ * <p>语义约定：数据范围解析返回 {@code null} 或空集表示该主体在此 API 上
  * 无数据范围限制（全权限，默认开放），此时本工具的所有方法均不过滤——
  * {@code translateXxx} 返回 {@code null}（调用方应回退到不带范围的普通翻译）、
- * {@code checkObjectInDataScope} 返回 {@code true}（允许访问）。</p>
+ * {@code checkObjectInDataScope} 返回 {@code true}（允许访问）。
+ * 主体角色优先取 {@link DataOptContext#getDataScopeRoleCodes()}（API Client/匿名等
+ * 显式角色），否则取当前登录用户的角色。</p>
  *
  * @see DataPowerFilter
  * @see DataScopePowerManager
@@ -43,7 +48,11 @@ public final class DataScopePowerUtil {
     }
 
     /**
-     * 解析当前用户在当前 API 上的数据范围，返回过滤器与过滤条件。
+     * 解析当前主体在当前 API 上的数据范围，返回过滤器与过滤条件。
+     *
+     * <p>主体角色来源：{@code context.getDataScopeRoleCodes()} 非空时按显式角色解析
+     * （API Client 绑定角色、匿名角色等无用户会话的主体）；否则按当前登录用户的角色解析。
+     * 两者都没有（既无用户也无显式角色）时视为未启用数据范围，返回 {@code null}。</p>
      *
      * <p>供需要复用同一过滤器（如批量逐行处理、错误消息需引用具体过滤条件）的调用方使用。
      * 单次翻译场景可直接用 {@link #translateSqlWithDataScope} /
@@ -53,18 +62,22 @@ public final class DataScopePowerUtil {
      * @param sourceData 额外上下文数据（查询参数等，可为 {@code null}）；会并入过滤器的变量源，
      *                   供过滤表达式中的 {@code {参数引用}} 取值
      * @param context    数据操作上下文（取当前用户、租户、API 信息）
-     * @return 数据范围解析结果；当前用户为空或无数据范围限制时返回 {@code null}
+     * @return 数据范围解析结果；无主体或无数据范围限制时返回 {@code null}
      */
     public static ResolvedDataScope resolveDataScopeFilter(DataScopePowerManager manager,
                                                            Map<String, Object> sourceData,
                                                            DataOptContext context) {
         UserInfo user = context.getCurrentUser();
-        if (user == null) {
+        List<String> explicitRoleCodes = context.getDataScopeRoleCodes();
+        if (user == null && (explicitRoleCodes == null || explicitRoleCodes.isEmpty())) {
             return null;
         }
         String topUnit = context.fetchTopUnit();
-        List<String> filters = manager.listUserDataFiltersByApiId(topUnit,
-            user.getUserCode(), context.getOptApiInfo().getOptApiId());
+        List<String> filters = explicitRoleCodes == null || explicitRoleCodes.isEmpty()
+            ? manager.listUserDataFiltersByApiId(topUnit, user.getUserCode(),
+                context.getOptApiInfo().getOptApiId())
+            : manager.listRoleDataFiltersByApiId(topUnit, explicitRoleCodes,
+                context.getOptApiInfo().getOptApiId());
         if (filters == null || filters.isEmpty()) {
             return null;
         }
@@ -180,5 +193,37 @@ public final class DataScopePowerUtil {
      * @param filters 过滤条件表达式列表
      */
     public record ResolvedDataScope(DataPowerFilter filter, List<String> filters) {
+    }
+
+    /**
+     * 合并翻译产出的参数与调用方参数，数据范围注入的参数不可被调用方参数覆盖。
+     *
+     * <p>同名且值相等（equals）时保留一份；同名且值不同抛出异常拒绝执行——
+     * 防止调用方（尤其是外部请求参数）用同名参数覆盖注入的行级过滤值。</p>
+     *
+     * @param translated 翻译结果（含注入参数，{@code __rs_} 前缀命名空间）
+     * @param sourceParams 调用方参数（可为 {@code null}）
+     * @return 合并后的参数表
+     */
+    public static Map<String, Object> mergeTranslatedParams(QueryAndNamedParams translated,
+                                                            Map<String, Object> sourceParams) {
+        Map<String, Object> merged = new HashMap<>();
+        if (translated != null && translated.getParams() != null) {
+            merged.putAll(translated.getParams());
+        }
+        if (sourceParams == null || sourceParams.isEmpty()) {
+            return merged;
+        }
+        for (Map.Entry<String, Object> entry : sourceParams.entrySet()) {
+            if (merged.containsKey(entry.getKey())) {
+                if (!Objects.equals(merged.get(entry.getKey()), entry.getValue())) {
+                    throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
+                        "查询参数与数据范围注入参数重名且取值不一致：" + entry.getKey());
+                }
+                continue;
+            }
+            merged.put(entry.getKey(), entry.getValue());
+        }
+        return merged;
     }
 }
