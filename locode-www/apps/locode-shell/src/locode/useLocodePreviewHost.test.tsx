@@ -538,7 +538,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     },
   );
 
-  it('updates Codex MCP status from realtime WebSocket events', async () => {
+  it('uses local receipt time for realtime MCP status when server and browser clocks differ', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
     window.history.replaceState(null, '', '/locode2/?id=app-1');
@@ -594,8 +594,8 @@ describe('useLocodePreviewHost topUnit resolution', () => {
             source: 'stdio',
             connected: true,
             active: true,
-            lastSeenAt: '2026-06-17T10:00:00.000Z',
-            lastActivityAt: '2026-06-17T10:00:00.000Z',
+            lastSeenAt: '2026-06-17T09:59:45.000Z',
+            lastActivityAt: '2026-06-17T09:59:45.000Z',
             lastToolName: 'mcp__locode_context__get',
           },
         }),
@@ -622,7 +622,35 @@ describe('useLocodePreviewHost topUnit resolution', () => {
             source: 'stdio',
             connected: true,
             active: false,
-            lastSeenAt: '2026-06-17T10:00:00.500Z',
+            lastSeenAt: '2026-06-17T09:59:45.500Z',
+          },
+        }),
+      });
+    });
+
+    expect(host.result.previewShellProps.codexMcpStatus).toEqual(
+      expect.objectContaining({
+        connected: true,
+        active: true,
+        lastToolName: 'mcp__locode_context__get',
+      }),
+    );
+
+    await act(async () => {
+      instance?.onmessage?.({
+        data: JSON.stringify({
+          type: 'status',
+          status: {
+            applicationId: 'app-1',
+            statusScope,
+            clientId: 'codex',
+            clientName: 'Codex',
+            source: 'stdio',
+            connected: true,
+            active: false,
+            lastSeenAt: '2026-06-17T09:59:46.000Z',
+            lastActivityAt: '2026-06-17T09:59:45.000Z',
+            lastToolName: 'mcp__locode_context__get',
           },
         }),
       });
@@ -691,8 +719,8 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       clientId: 'active-codex',
       connected: true,
       active: true,
-      lastSeenAt: '2026-06-17T10:00:00.000Z',
-      lastActivityAt: '2026-06-17T10:00:00.000Z',
+      lastSeenAt: '2026-06-17T09:59:45.000Z',
+      lastActivityAt: '2026-06-17T09:59:45.000Z',
       lastToolName: 'context_get',
     };
     const idleClient = {
@@ -701,7 +729,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       clientId: 'idle-codex',
       connected: true,
       active: false,
-      lastSeenAt: '2026-06-17T10:00:00.500Z',
+      lastSeenAt: '2026-06-17T09:59:45.500Z',
     };
 
     await act(async () => {
@@ -731,7 +759,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     expect(host.result.previewShellProps.codexMcpStatus).toEqual({
       connected: true,
       active: false,
-      lastSeenAt: '2026-06-17T10:00:00.500Z',
+      lastSeenAt: '2026-06-17T09:59:45.500Z',
     });
 
     await act(async () => {
