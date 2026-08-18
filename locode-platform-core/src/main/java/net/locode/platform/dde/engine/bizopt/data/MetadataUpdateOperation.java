@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.data;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
@@ -130,8 +131,7 @@ public class MetadataUpdateOperation implements BizOperation {
                     new String[]{tableInfo.getServiceId()}, dataOptContext.getLocale()));
         }
         long nodeTimeout = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "timeOut", -1);
-        long resourceTimeout = dataService == null ? -1
-            : com.centit.support.algorithm.NumberBaseOpt.castObjectToLong(dataService.getExtProp("timeout"), -1L);
+        long resourceTimeout = NumberBaseOpt.castObjectToLong(dataService.getExtProp("timeout"), -1L);
         int effectiveChildrenDeep = relationsConfigured
             ? MetaRelationPathUtil.maxDepth(relationPaths)
             : withChildrenDeep;
