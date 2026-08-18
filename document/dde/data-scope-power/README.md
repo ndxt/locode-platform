@@ -1,9 +1,12 @@
 # Locode 数据范围权限增强方案
 
-> 状态：**v0.6，第一阶段按简化契约实施完成（2026-08-17），ROW_SCOPE_CONFIG 结构提案已否决**
-> 核实日期：2026-08-16；第一阶段实施：2026-08-17
+> 状态：**v1.0，第一阶段（行权限简化契约）与第二阶段（机构表达式 + 保存时校验 + 预设模板）均实施完成（2026-08-17～18），ROW_SCOPE_CONFIG 结构提案已否决**
+> 核实日期：2026-08-16；第一阶段实施：2026-08-17（locode `c42dfd86e`）；第二阶段实施：2026-08-17～18（locode `7a4d3037e`/`966266b36`/`5c2a31862`，centit-persistence `674c266`/`b0d459e`）
 > 范围：DDE 动态数据范围、字段权限及其在元数据驱动算子和参数驱动 SQL 中的执行边界；包含可修改的 `centit-persistence/centit-database` 底层注入组件。
 > 产品原则：数据范围权限是按需启用的开发平台能力，不是业务必配项；完全未配置时放开访问，已配置但无效时拒绝。
+>
+> **v1.0 变更要点**：
+> 1. **第二阶段完成**（在 v0.6 第一阶段基础上）：机构表达式接驳（`{userUnits++}` 层级简写与 `{D(...):别名}` 完整 DSL、集合 in 自动展开）；FILTER_CONDITION 保存时编译校验（四层规则，`DataScopeExpressionValidator`，错误消息国际化）；permission 插件"数据范围"编辑界面 + 本人/本机构/本机构及下级/仅下级四预设快捷模板。执行记录见 [10-phase2-org-expression-plan.md](10-phase2-org-expression-plan.md)。
 >
 > **v0.6 变更要点**：
 > 1. 用户四点裁定推翻 06 文档原 3.2"当前结构无法可靠表达"（多表 `[表.字段]` 已能表达 / 分动作范围拆 API / 漏配与 FULL 不区分 / 子表级联继承主表），`ROW_SCOPE_CONFIG` JSON 契约与五态决策机、写守卫体系、`LegacyDataScopeDecisionResolver` 等过度设计全部回滚（详见 07 头部 REJECTED 与 task_history）。
@@ -15,16 +18,16 @@
 
 | 文档 | 内容 | 主要读者 |
 | --- | --- | --- |
-| [01-current-state.md](01-current-state.md) | 按 Locode 与 `centit-database` 当前代码核实的运行链路、已生效能力和风险 | 后端、安全评审 |
+| [01-current-state.md](01-current-state.md) | 2026-08-16 现状核实稿（**历史存档**：R01–R09 已在第一阶段修复，正文保留作风险追溯依据） | 后端、安全评审 |
 | [02-competitor-benchmark.md](02-competitor-benchmark.md) | 政企低代码、数据治理及 PostgreSQL/Oracle/Db2 等数据库权限产品的一手资料对标 | 产品、架构 |
-| [03-recommended-design.md](03-recommended-design.md) | 推荐的数据模型、合并语义、strict 注入、运行时、接口和前端设计 | 架构、研发 |
-| [04-development-plan.md](04-development-plan.md) | 两个产品阶段及第一阶段 P1-0～P1-6 执行计划 | 研发、项目管理 |
-| [05-decision-checklist.md](05-decision-checklist.md) | 需要与用户逐条确认的设计裁决 | 决策者、全员 |
+| [03-recommended-design.md](03-recommended-design.md) | 推荐设计 v2（**部分存档**：行权限双层模型已被简化裁决取代，字段权限章节作为后续候选保留） | 架构、研发 |
+| [04-development-plan.md](04-development-plan.md) | 第一/二阶段实施记录 + DB-GATE 结构变更门禁 + 后续候选 | 研发、项目管理 |
+| [05-decision-checklist.md](05-decision-checklist.md) | 设计裁决清单 D01–D12（多数已裁决实施，D10 字段权限等待后续确认） | 决策者、全员 |
 | [06-phase1-baseline.md](06-phase1-baseline.md) | 第一阶段调用面、缺陷测试和结构必要性基线（3.2 已按裁决改写） | 研发、安全评审 |
 | [07-db-gate-01-row-scope-config.md](07-db-gate-01-row-scope-config.md) | 行权限结构化配置提案（**REJECTED**，存档） | 决策者、架构、研发 |
 | [08-data-scope-config-spec.md](08-data-scope-config-spec.md) | **配置存储格式权威规范**（F_OPT_DATA_SCOPE / OPT_SCOPE_CODES / 表达式与锚点语法，人 + AI agent 双读者） | 研发、AI agent |
 | [09-cross-repo-boundary.md](09-cross-repo-boundary.md) | centit-persistence 与 locode 的职责边界及 StrictSql 定位论证 | 架构、两仓维护者 |
-| [10-phase2-org-expression-plan.md](10-phase2-org-expression-plan.md) | 第二阶段执行中计划：机构表达式接驳（已完成）→ 保存时编译校验 → 预设快捷模板 | 研发 |
+| [10-phase2-org-expression-plan.md](10-phase2-org-expression-plan.md) | 第二阶段执行记录：机构表达式接驳 + 保存时编译校验 + 预设快捷模板（三项均完成） | 研发 |
 
 ## 1. 核实结论
 
@@ -45,7 +48,8 @@ Claude 方案的**总体方向成立**：继续复用 `DataPowerFilter`、`Param
 
 ```text
 安全语义闭环（已完成，2026-08-17，简化版）
-  → 预设、校验、解释与前端闭环（部分完成：三态授权界面 + 原子保存；预设编译器延后）
+  → 预设、校验与前端闭环（已完成，2026-08-17～18：三态授权界面 + 原子保存
+    + 机构表达式 + 保存时编译校验 + 数据范围编辑界面与四预设快捷模板；解释/模拟未做）
   → 字段权限
   → REQUIRED 灰度与治理（opt-in 语义下优先级降低）
   → 关系继承、ABAC、非关系型等高级能力
@@ -112,11 +116,11 @@ Claude 方案的**总体方向成立**：继续复用 `DataPowerFilter`、`Param
 
 | 阶段 | 目标 | 关键交付 | 状态 |
 | --- | --- | --- | --- |
-| **S0 裁决冻结** | 先把歧义变成可测试契约 | 确认清单、合并真值表、兼容策略 | 部分裁决（四点裁定 + DB-GATE-01 否决） |
+| **S0 裁决冻结** | 先把歧义变成可测试契约 | 确认清单、合并真值表、兼容策略 | 部分裁决（四点裁定 + DB-GATE-01 否决；D10 字段权限等待后续） |
 | **S1 安全基线** | 修复现有路径上的越权风险 | `centit-database` strict 注入、旧值/新值写校验、失败关闭、主体与缓存修复、前端授权界面 | **完成（简化版，2026-08-17）** |
 | **S2 行策略 v2** | ~~建立可查询、可迁移的规范模型~~ 已随 ROW_SCOPE_CONFIG 一并否决 | ~~应用 × 表安全基线、不可变策略版本、规范关联表、双读迁移、决策解释~~ | **取消** |
-| **S3 可配置化** | 让业务人员正确使用 | 预设编译器、真实上下文变量、校验/解释/模拟 API、permission 插件完整回读和原子保存 | 部分完成（原子保存 + 三态界面已交付；预设编译器延后） |
-| **S4 字段权限** | 明文/脱敏/隐藏及写权限闭环 | 查询投影 + 结果兜底、CREATE/UPDATE 校验、角色冲突规则 | 未启动 |
+| **S3 可配置化** | 让业务人员正确使用 | 上下文变量（含机构表达式）、保存时编译校验、permission 插件编辑界面 + 预设快捷模板、原子保存 | **完成（2026-08-17～18；解释/模拟 API 未做）** |
+| **S4 字段权限** | 明文/脱敏/隐藏及写权限闭环 | 查询投影 + 结果兜底、CREATE/UPDATE 校验、角色冲突规则 | 未启动（进入前确认 D10） |
 | **S5 REQUIRED 灰度** | 从兼容开放迁到默认安全 | 扫描报告、发布门禁、策略版本/审计、逐表启用 REQUIRED | 未启动（opt-in 语义下优先级降低） |
 | **S6 高级能力** | 按真实需求扩展 | 父子继承、标签/ABAC、单元格级、ES/Redis/HTTP 适配 | 未启动 |
 
