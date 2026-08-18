@@ -136,13 +136,12 @@ public class WriteSqlOperation implements BizOperation {
             if (transactionStatus != null) {
                 response.put("transactionStatus", transactionStatus);
             }
-            ResponseData result = ResponseData.makeResponseData(response);
             if (message != null) {
-                ((net.locode.platform.framework.common.ResponseSingleData) result).setCode(
-                    dataSize == savedCount ? ResponseData.RESULT_OK : ResponseData.ERROR_PROCESS_ERROR);
-                ((net.locode.platform.framework.common.ResponseSingleData) result).setMessage(message);
+                return ResponseData.makeErrorMessageWithData(response,
+                    dataSize == savedCount ? ResponseData.RESULT_OK : ResponseData.ERROR_PROCESS_ERROR,
+                    message);
             }
-            return result;
+            return ResponseData.makeResponseData(response);
         }
     }
 
@@ -485,23 +484,24 @@ public class WriteSqlOperation implements BizOperation {
         }
     }
 
-    private static Map<String, Object> locateFailingObject(SQLException batchException,
-                                                            List<Map<String, Object>> batchObjects) {
-        if (batchObjects.isEmpty()) {
-            return null;
+    /**
+     * 构造批量执行失败时的行号定位信息（1-based 全局行号），随异常消息输出用于排障。
+     * 只含行号不含行数据：rewriteBatchedStatements 下 JDBC 批量被改写为多值语句、驱动无法按行归因，
+     * 附带猜测的具体行反而可能误导；行号区间在任何驱动配置下都真实。
+     *
+     * @param stmtType  失败的语句类型（merge 场景区分 insert / update，其余传 null）
+     * @param fromRow   失败批次覆盖的首行全局行号（含）
+     * @param toRow     失败批次覆盖的末行全局行号（含）
+     * @param totalRows 本次写入的总行数
+     */
+    private static Map<String, Object> batchFailureInfo(String stmtType, int fromRow, int toRow, int totalRows) {
+        Map<String, Object> info = new LinkedHashMap<>(6);
+        if (stmtType != null) {
+            info.put("failedStmt", stmtType);
         }
-        if (batchException instanceof BatchUpdateException) {
-            int[] updateCounts = ((BatchUpdateException) batchException).getUpdateCounts();
-            if (updateCounts != null && updateCounts.length > 0) {
-                for (int i = 0; i < updateCounts.length && i < batchObjects.size(); i++) {
-                    if (updateCounts[i] == Statement.EXECUTE_FAILED) {
-                        return batchObjects.get(i);
-                    }
-                }
-                return batchObjects.get(Math.min(updateCounts.length, batchObjects.size()) - 1);
-            }
-        }
-        return batchObjects.get(batchObjects.size() - 1);
+        info.put("failedRows", fromRow == toRow ? String.valueOf(fromRow) : fromRow + "-" + toRow);
+        info.put("totalRows", totalRows);
+        return info;
     }
 
     // ======================== 批量写入（整体提交） ========================
@@ -516,17 +516,14 @@ public class WriteSqlOperation implements BizOperation {
         int rowCount = ctx.optData.size();
         QueryLogUtils.printSql(logger, sqlPair.getLeft(), sqlPair.getRight());
         List<Map<String, Object>> savedObjects = new ArrayList<>(ctx.batchSize);
-        List<Map<String, Object>> batchErrorObjects = new ArrayList<>(ctx.batchSize);
-        Map<String, Object> currentOptData = null;
+        Map<String, Object> failureInfo = null;
         try (PreparedStatement stmt = hasGenKeys
                 ? prepareGeneratedStatement(ctx, conn, sqlPair.getLeft())
                 : prepareStatement(ctx, conn, sqlPair.getLeft())) {
             for (Map<String, Object> object : ctx.optData) {
                 ctx.dataOptContext.checkExecutionAllowed();
                 Map<String, Object> row = prepareRow(ctx, object, rowIndex, rowCount);
-                currentOptData = row;
                 savedObjects.add(object);
-                batchErrorObjects.add(row);
                 DatabaseAccess.setQueryStmtParameters(stmt, sqlPair.getRight(), row);
                 rowIndex++;
                 stmt.addBatch();
@@ -534,11 +531,10 @@ public class WriteSqlOperation implements BizOperation {
                     try {
                         executeBatchAndFetchIds(stmt, savedObjects, genKeyCol);
                     } catch (SQLException e) {
-                        currentOptData = locateFailingObject(e, batchErrorObjects);
+                        failureInfo = batchFailureInfo(null, rowIndex - ctx.batchSize + 1, rowIndex, rowCount);
                         throw e;
                     }
                     savedObjects.clear();
-                    batchErrorObjects.clear();
                     stmt.clearBatch();
                 }
             }
@@ -546,12 +542,15 @@ public class WriteSqlOperation implements BizOperation {
                 try {
                     executeBatchAndFetchIds(stmt, savedObjects, genKeyCol);
                 } catch (SQLException e) {
-                    currentOptData = locateFailingObject(e, batchErrorObjects);
+                    failureInfo = batchFailureInfo(null, rowIndex - rowIndex % ctx.batchSize + 1, rowIndex, rowCount);
                     throw e;
                 }
             }
         } catch (SQLException e) {
-            throw DatabaseAccess.createAccessExceptionWithData(sqlPair.getLeft(), e, (Object) null);
+            if (failureInfo != null) {
+                throw DatabaseAccess.createAccessExceptionWithData(sqlPair.getLeft(), e, failureInfo);
+            }
+            throw DatabaseAccess.createAccessExceptionWithData(sqlPair.getLeft(), e);
         }
         return WriteResult.success(rowIndex);
     }
@@ -565,6 +564,7 @@ public class WriteSqlOperation implements BizOperation {
         int rowCount = ctx.optData.size();
         int rowIndex = 0;
         Map<String, Object> currentOptData = null;
+        Map<String, Object> failureInfo = null;
         try (PreparedStatement updateStmt = prepareStatement(ctx, conn, updateSqlPair.getLeft())) {
             for (Map<String, Object> object : ctx.optData) {
                 ctx.dataOptContext.checkExecutionAllowed();
@@ -573,16 +573,29 @@ public class WriteSqlOperation implements BizOperation {
                 rowIndex++;
                 updateStmt.addBatch();
                 if (rowIndex % ctx.batchSize == 0) {
-                    updateStmt.executeBatch();
+                    try {
+                        updateStmt.executeBatch();
+                    } catch (SQLException e) {
+                        failureInfo = batchFailureInfo(null, rowIndex - ctx.batchSize + 1, rowIndex, rowCount);
+                        throw e;
+                    }
                     updateStmt.clearBatch();
                 }
             }
             if (rowIndex % ctx.batchSize > 0) {
-                updateStmt.executeBatch();
+                try {
+                    updateStmt.executeBatch();
+                } catch (SQLException e) {
+                    failureInfo = batchFailureInfo(null, rowIndex - rowIndex % ctx.batchSize + 1, rowIndex, rowCount);
+                    throw e;
+                }
                 updateStmt.clearBatch();
             }
         } catch (SQLException e) {
-            throw DatabaseAccess.createAccessExceptionWithData(updateSqlPair.getLeft(), e, (Object) null);
+            if (failureInfo != null) {
+                throw DatabaseAccess.createAccessExceptionWithData(updateSqlPair.getLeft(), e, failureInfo);
+            }
+            throw DatabaseAccess.createAccessExceptionWithData(updateSqlPair.getLeft(), e);
         }
         return WriteResult.success(rowIndex);
     }
@@ -613,36 +626,41 @@ public class WriteSqlOperation implements BizOperation {
                      : prepareStatement(ctx, conn, insertSqlPair.getLeft());
              PreparedStatement updateStmt = prepareStatement(ctx, conn, updateSqlPair.getLeft())) {
             int insertCount = 0, updateCount = 0;
+            // 各语句类型当前未落库批次覆盖的全局行号范围（1-based），失败时用于定位行号区间
+            int updateFromRow = 0, updateToRow = 0;
+            int insertFromRow = 0, insertToRow = 0;
             List<Map<String, Object>> savedObjects = new ArrayList<>(ctx.batchSize);
-            List<Map<String, Object>> insertBatchObjects = new ArrayList<>(ctx.batchSize);
-            List<Map<String, Object>> updateBatchObjects = new ArrayList<>(ctx.batchSize);
-            Map<String, Object> currentOptData = null;
             for (int rowIndex = 0; rowIndex < rowCount; rowIndex++) {
                 ctx.dataOptContext.checkExecutionAllowed();
                 Map<String, Object> object = ctx.optData.get(rowIndex);
                 Map<String, Object> objectForSave = preparedRows.get(rowIndex);
-                currentOptData = objectForSave;
                 boolean exists = existsKeys.contains(pkKeyOf(objectForSave, pkPropertyNames));
                 if (exists) {
                     if (ctx.mergeData) {
                         DatabaseAccess.setQueryStmtParameters(updateStmt, updateSqlPair.getRight(), objectForSave);
-                        updateBatchObjects.add(objectForSave);
+                        if (updateFromRow == 0) {
+                            updateFromRow = rowIndex + 1;
+                        }
+                        updateToRow = rowIndex + 1;
                         updateCount++;
                         updateStmt.addBatch();
                         if (updateCount % ctx.batchSize == 0) {
                             try {
                                 updateStmt.executeBatch();
                             } catch (SQLException e) {
-                                locateFailingObject(e, updateBatchObjects);
-                                throw DatabaseAccess.createAccessExceptionWithData(updateSqlPair.getLeft(), e, (Object) null);
+                                throw DatabaseAccess.createAccessExceptionWithData(updateSqlPair.getLeft(), e,
+                                        batchFailureInfo("update", updateFromRow, updateToRow, rowCount));
                             }
-                            updateBatchObjects.clear();
                             updateStmt.clearBatch();
+                            updateFromRow = 0;
                         }
                     }
                 } else {
                     DatabaseAccess.setQueryStmtParameters(insertStmt, insertSqlPair.getRight(), objectForSave);
-                    insertBatchObjects.add(objectForSave);
+                    if (insertFromRow == 0) {
+                        insertFromRow = rowIndex + 1;
+                    }
+                    insertToRow = rowIndex + 1;
                     if (needFetchId) {
                         savedObjects.add(object);
                     }
@@ -652,8 +670,8 @@ public class WriteSqlOperation implements BizOperation {
                         try {
                             insertStmt.executeBatch();
                         } catch (SQLException e) {
-                            locateFailingObject(e, insertBatchObjects);
-                            throw DatabaseAccess.createAccessExceptionWithData(insertSqlPair.getLeft(), e, (Object) null);
+                            throw DatabaseAccess.createAccessExceptionWithData(insertSqlPair.getLeft(), e,
+                                    batchFailureInfo("insert", insertFromRow, insertToRow, rowCount));
                         }
                         if (needFetchId) {
                             try (ResultSet idRs = insertStmt.getGeneratedKeys()) {
@@ -661,8 +679,8 @@ public class WriteSqlOperation implements BizOperation {
                             }
                             savedObjects.clear();
                         }
-                        insertBatchObjects.clear();
                         insertStmt.clearBatch();
+                        insertFromRow = 0;
                     }
                 }
             }
@@ -671,8 +689,8 @@ public class WriteSqlOperation implements BizOperation {
                 try {
                     updateStmt.executeBatch();
                 } catch (SQLException e) {
-                    locateFailingObject(e, updateBatchObjects);
-                    throw DatabaseAccess.createAccessExceptionWithData(updateSqlPair.getLeft(), e, (Object) null);
+                    throw DatabaseAccess.createAccessExceptionWithData(updateSqlPair.getLeft(), e,
+                            batchFailureInfo("update", updateFromRow, updateToRow, rowCount));
                 }
                 updateStmt.clearBatch();
             }
@@ -680,8 +698,8 @@ public class WriteSqlOperation implements BizOperation {
                 try {
                     insertStmt.executeBatch();
                 } catch (SQLException e) {
-                    locateFailingObject(e, insertBatchObjects);
-                    throw DatabaseAccess.createAccessExceptionWithData(insertSqlPair.getLeft(), e, (Object) null);
+                    throw DatabaseAccess.createAccessExceptionWithData(insertSqlPair.getLeft(), e,
+                            batchFailureInfo("insert", insertFromRow, insertToRow, rowCount));
                 }
                 if (needFetchId) {
                     try (ResultSet idRs = insertStmt.getGeneratedKeys()) {
