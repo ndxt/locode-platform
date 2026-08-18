@@ -31,6 +31,22 @@ function getErrorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : '操作失败。';
 }
 
+const PRESET_REGEX = /\[([^\[\]]+)\.([^\[\]]+)\]/;
+
+/**
+ * 从已有的 FILTER_CONDITION 中解析表名和字段名，用于回填预设辅助输入框。
+ * 匹配 buildPresetFilterCondition 的输出格式：[table.field] …
+ */
+function parsePresetFromFilterCondition(
+  filterCondition: string,
+): { tableName: string; fieldName: string } {
+  const match = PRESET_REGEX.exec(filterCondition ?? '');
+  if (!match) {
+    return { tableName: '', fieldName: '' };
+  }
+  return { tableName: match[1]!, fieldName: match[2]! };
+}
+
 /**
  * 数据范围定义编辑弹窗：FILTER_CONDITION 可手写，也可用"表名 + 字段名 + 预设"
  * 生成草稿（本人 / 本机构 / 本机构及下级 / 仅下级）。保存由后端做编译校验，
@@ -54,12 +70,13 @@ export function DataScopeEditForm({
       return;
     }
     form.resetFields();
+    const preset = editing ? parsePresetFromFilterCondition(editing.filterCondition) : { tableName: '', fieldName: '' };
     form.setFieldsValue({
       scopeName: editing?.scopeName ?? '',
       filterCondition: editing?.filterCondition ?? '',
       scopeMemo: editing?.scopeMemo ?? '',
-      presetTableName: '',
-      presetFieldName: '',
+      presetTableName: preset.tableName,
+      presetFieldName: preset.fieldName,
     });
   }, [open, editing, form]);
 
@@ -106,6 +123,7 @@ export function DataScopeEditForm({
 
   return (
     <Modal
+      centered
       open={open}
       title={modalTitle}
       width={680}
@@ -126,12 +144,12 @@ export function DataScopeEditForm({
         <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
           快捷模板：填写表名与字段名后点击预设按钮，生成表达式草稿（仍可手工编辑）。
         </Typography.Text>
-        <Space style={{ display: 'flex', marginBottom: 8 }} wrap>
+        <Space style={{ display: 'flex', marginBottom: 8, gap: 30 }} wrap>
           <Form.Item name="presetTableName" noStyle>
-            <Input placeholder="物理表名，如 dde_orders" style={{ width: 220 }} />
+            <Input placeholder="物理表名，如 dde_orders" style={{ width: 300 }} />
           </Form.Item>
           <Form.Item name="presetFieldName" noStyle>
-            <Input placeholder="归属字段，如 unit_code" style={{ width: 200 }} />
+            <Input placeholder="归属字段，如 unit_code" style={{ width: 300 }} />
           </Form.Item>
         </Space>
         <Space wrap style={{ marginBottom: 12 }}>

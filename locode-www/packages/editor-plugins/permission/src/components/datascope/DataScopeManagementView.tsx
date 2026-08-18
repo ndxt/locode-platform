@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Empty, Input, Popconfirm, Space, Spin, Table, Tree, message as antdMessage } from 'antd';
+import { Tooltip, Button, Empty, Input, Popconfirm, Space, Spin, Table, Tree, message as antdMessage } from 'antd';
 import type { DataNode } from 'antd/es/tree';
-import { Database, Plus, RotateCcw, Search } from 'lucide-react';
+import { Database, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import type { PermissionDataScopeRecord } from '../../types';
 import {
   deleteDataScope,
@@ -164,34 +165,37 @@ export function DataScopeManagementView({ context }: DataScopeManagementViewProp
       {
         title: '操作',
         key: 'actions',
-        width: 130,
+        width: 80,
         render: (_: unknown, record: PermissionDataScopeRecord) => (
           <Space size="small">
-            <a
-              role="button"
-              tabIndex={0}
-              onClick={() => {
-                setEditing(record);
-                setFormOpen(true);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
+            <Tooltip title="修改数据范围">
+              <Button
+                size="small"
+                className="permission-action--primary"
+                icon={<Pencil size={14} />}
+                aria-label="修改数据范围"
+                onClick={(event) => {
+                  event.stopPropagation();
                   setEditing(record);
                   setFormOpen(true);
-                }
-              }}
-            >
-              修改
-            </a>
+                }}
+              />
+            </Tooltip>
             <Popconfirm
               title="删除数据范围"
-              description={`确定删除“${record.scopeName}”？已授权该范围的接口将失去此过滤。`}
+              description={`确定删除"${record.scopeName}"？已授权该范围的接口将失去此过滤。`}
               okText="删除"
               okButtonProps={{ danger: true }}
               cancelText="取消"
               onConfirm={() => void handleDelete(record)}
             >
-              <a className="permission-datascope__delete">删除</a>
+              <Button
+                size="small"
+                className="permission-action--danger"
+                icon={<Trash2 size={14} />}
+                aria-label="删除数据范围"
+                onClick={(event) => event.stopPropagation()}
+              />
             </Popconfirm>
           </Space>
         ),
@@ -203,89 +207,98 @@ export function DataScopeManagementView({ context }: DataScopeManagementViewProp
 
   if (!backendReady) {
     return (
-      <div className="permission-datascope permission-datascope--empty">
+      <div className="permission-datascope__empty">
         <Empty description="当前环境不支持后台接口请求或未打开应用上下文。" />
       </div>
     );
   }
 
   return (
-    <div className="permission-datascope">
-      <aside className="permission-datascope__sidebar">
-        <div className="permission-datascope__sidebar-head">
-          <span className="permission-datascope__sidebar-title">
-            <Database size={15} />
-            业务模块
-          </span>
-          <Button
-            type="text"
-            size="small"
-            icon={<RotateCcw size={14} />}
-            onClick={() => void reloadModules()}
-            aria-label="刷新模块"
-          />
-        </div>
-        <Input
-          allowClear
-          size="small"
-          prefix={<Search size={13} />}
-          placeholder="搜索模块"
-          value={moduleKeyword}
-          onChange={(event) => setModuleKeyword(event.target.value)}
-        />
-        <div className="permission-datascope__module-tree">
-          {modulesLoading ? (
-            <Spin size="small" />
-          ) : moduleTreeNodes.length === 0 ? (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无模块" />
-          ) : (
-            <Tree
-              blockNode
-              selectedKeys={selectedModuleId ? [selectedModuleId] : []}
-              treeData={moduleTreeNodes}
-              onSelect={(keys) => {
-                const key = keys[0];
-                setSelectedModuleId(typeof key === 'string' ? key : '');
-              }}
-            />
-          )}
-        </div>
-      </aside>
-
-      <section className="permission-datascope__main">
-        <div className="permission-datascope__toolbar">
-          <div className="permission-datascope__toolbar-title">
-            {selectedModule ? `${selectedModule.moduleName} 的数据范围` : '数据范围定义'}
-          </div>
-          <Button
-            type="primary"
-            icon={<Plus size={14} />}
-            disabled={!selectedModuleId}
-            onClick={() => {
-              setEditing(null);
-              setFormOpen(true);
-            }}
-          >
-            新建数据范围
-          </Button>
-        </div>
-
-        <div className="permission-datascope__table">
-          {!selectedModuleId ? (
-            <Empty description="请先在左侧选择业务模块。" />
-          ) : (
-            <Table<PermissionDataScopeRecord>
+    <section className="permission-page permission-datascope-page">
+      <ResizableSplitPane
+        defaultLeftWidth={350}
+        minLeftWidth={300}
+        left={
+          <div className="permission-datascope__sidebar">
+            <div className="permission-datascope__sidebar-head">
+              <span className="permission-datascope__sidebar-title">
+                <Database size={15} />
+                业务模块
+              </span>
+              <Button
+                type="text"
+                size="small"
+                icon={<RotateCcw size={14} />}
+                onClick={() => void reloadModules()}
+                aria-label="刷新模块"
+              />
+            </div>
+            <Input
+              allowClear
               size="small"
-              rowKey="optScopeCode"
-              loading={scopesLoading}
-              columns={columns}
-              dataSource={scopes}
-              pagination={false}
-              locale={{ emptyText: '当前模块还没有数据范围定义' }}
+              prefix={<Search size={13} />}
+              placeholder="搜索模块"
+              value={moduleKeyword}
+              onChange={(event) => setModuleKeyword(event.target.value)}
             />
-          )}
-        </div>
-      </section>
+            <div className="permission-datascope__module-tree">
+              {modulesLoading ? (
+                <Spin size="small" />
+              ) : moduleTreeNodes.length === 0 ? (
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无模块" />
+              ) : (
+                <Tree
+                  blockNode
+                  selectedKeys={selectedModuleId ? [selectedModuleId] : []}
+                  treeData={moduleTreeNodes}
+                  onSelect={(keys) => {
+                    const key = keys[0];
+                    setSelectedModuleId(typeof key === 'string' ? key : '');
+                  }}
+                />
+              )}
+            </div>
+          </div>
+        }
+        right={
+          <div className="permission-datascope__main">
+            <div className="permission-datascope__toolbar">
+              <div className="permission-datascope__toolbar-title">
+                {selectedModule ? `${selectedModule.moduleName} 的数据范围` : '数据范围定义'}
+              </div>
+              <Tooltip title="新建数据范围">
+                <Button
+                  size="small"
+                  className="permission-action--primary"
+                  icon={<Plus size={14} />}
+                  disabled={!selectedModuleId}
+                  onClick={() => {
+                    setEditing(null);
+                    setFormOpen(true);
+                  }}
+                />
+              </Tooltip>
+            </div>
+
+            <div className="permission-datascope__table">
+              {!selectedModuleId ? (
+                <Empty description="请先在左侧选择业务模块。" />
+              ) : (
+                <Table<PermissionDataScopeRecord>
+                  className="permission-table--fill"
+                  size="small"
+                  rowKey="optScopeCode"
+                  loading={scopesLoading}
+                  columns={columns}
+                  dataSource={scopes}
+                  pagination={false}
+                  locale={{ emptyText: '当前模块还没有数据范围定义' }}
+                />
+              )}
+            </div>
+          </div>
+        }
+      />
 
       <DataScopeEditForm
         context={context}
@@ -298,6 +311,6 @@ export function DataScopeManagementView({ context }: DataScopeManagementViewProp
           void reloadScopes();
         }}
       />
-    </div>
+    </section>
   );
 }
