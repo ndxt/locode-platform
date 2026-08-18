@@ -1,7 +1,7 @@
 # 10 · 第二阶段执行记录：机构表达式接驳 → 保存时编译校验 → 预设快捷模板
 
 > 状态：**三项全部完成（2026-08-17～18）**——步骤 1-6 机构表达式接驳（2026-08-17，locode `7a4d3037e` + centit-persistence `b0d459e`）；保存时编译校验 + 预设快捷模板（2026-08-18，locode `966266b36`）；校验消息国际化（locode `5c2a31862`）。本文档转为执行记录存档：第 0-2 节的断点核实与语法契约仍有效（语法权威见 08 规范 §3.3），第 3 节两项已完成。
-> 前置：第一阶段已完成并提交（locode `c42dfd86e` + centit-persistence jdk21 `674c266`），权威规范见 [08-data-scope-config-spec.md](08-data-scope-config-spec.md)。
+> 前置：第一阶段已完成并提交（locode `c42dfd86e` + centit-persistence jdk17 `674c266`），权威规范见 [08-data-scope-config-spec.md](08-data-scope-config-spec.md)。
 
 ## 0. 背景：为什么要做机构表达式接驳
 
@@ -54,7 +54,7 @@ FILTER_CONDITION 中 `{...}` 占位符的最终语义（增强后）：
 
 ### 步骤 2：B2 — `translateQueryFilter` 集合自动展开 ✅
 
-文件：centit-persistence jdk21 `centit-database/src/main/java/com/centit/support/database/utils/ParamsDrivenSQL.java`（`translateQueryFilter(String, IFilterTranslate)` 的参数分支，约 :711-722）
+文件：centit-persistence jdk17 `centit-database/src/main/java/com/centit/support/database/utils/ParamsDrivenSQL.java`（`translateQueryFilter(String, IFilterTranslate)` 的参数分支，约 :711-722）
 
 - [x] `CREEPFORIN`/`INPLACE` 分支之前，新增：`realParam instanceof Collection || instanceof Object[]` → `buildInStatement(paramAlias, realParam)` 展开（strict 与 legacy 两处同步）
 - [x] 空集合保护：strict 路径已有 `isEmptyMultiValue` → `0=1`；legacy 路径展开结果为空 → 拼 `null` 字面量（`in (null)` 合法且恒不匹配 = 空集语义）

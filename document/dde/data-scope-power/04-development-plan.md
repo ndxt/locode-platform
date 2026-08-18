@@ -2,7 +2,7 @@
 
 > 状态：**v1.0——第一阶段（行权限简化契约）与第二阶段（机构表达式 + 保存时校验 + 预设模板）均实施完成（2026-08-17～18）。原 2026-08-16 的 P1-0～P1-6 详细批次规划已被简化裁决取代并全部执行完毕，按 2026-08-18 文档整理要求删除（历史结论见 task_history.md 与 git 历史）**
 > 产品原则：数据范围权限是业务按需启用的可选能力；业务/API 完全未配置时放开访问，平台不得默认强制启用或根据业务表特征自行推断
-> 跨仓范围：原生 SQL 严格注入位于 `/Users/codefan/projects/centit/centit-persistence/centit-database`；其 `jdk21` 分支仅供 Locode 使用，两仓统一使用 Java 17
+> 跨仓范围：原生 SQL 严格注入位于 `/Users/codefan/projects/centit/centit-persistence/centit-database`；其 `jdk17` 分支仅供 Locode 使用，两仓统一使用 Java 17
 
 ## 0. 实施记录（权威）
 

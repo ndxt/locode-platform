@@ -59,8 +59,8 @@ RunSqlOperation / WriteSqlOperation / MetadataQueryOperation.get 接入数据范
 分析结果可以再现有的方案的基础上修改（ 如果觉得现有的已经很好了，也可以不改）并给出理由
 
 # 跨仓（centit-persistence）开发 （信息更正）
-centit-persistence项目的jdk21分支，是专门给这个项目使用的，它基于的jdk的版本也是17， pom.xml中的1.8是错误的，我已经手动修改，
-centit-persistence项目的jdk21分支只有locode平台使用，并且locode平台没有真实上线，所以可以放心的修改，不需要考虑版本兼容问题，也不需要考虑其他项目使用的问题。
+centit-persistence项目的jdk17分支，是专门给这个项目使用的，它基于的jdk的版本也是17， pom.xml中的1.8是错误的，我已经手动修改，
+centit-persistence项目的jdk17分支只有locode平台使用，并且locode平台没有真实上线，所以可以放心的修改，不需要考虑版本兼容问题，也不需要考虑其他项目使用的问题。
 请更新 document/dde/data-scope-power/04-development-plan.md 中关于 centit-persistence项目相关的信息，包括jdk版本信息
 
 

@@ -14,7 +14,7 @@
 
 ## 2. StrictSql 是什么、不是什么
 
-`centit-database` 新增（jdk21 分支）的并行严格 API：
+`centit-database` 新增（jdk17 分支）的并行严格 API：
 
 ```java
 ParamsDrivenSQL.translateQueryStrict(sql, StrictSqlAccess access,

@@ -24,7 +24,7 @@ HTTP / 调试 / 定时任务 / 内部调用
 - 当前没有统一的、按角色生效的字段权限决策层。
 
 SQL 表达式的底层解析和注入并不完全位于 Locode 仓库中。Locode 通过
-`com.centit.support:centit-database:JDK21-SNAPSHOT` 使用
+`com.centit.support:centit-database:JDK17-SNAPSHOT` 使用
 `centit-database/src/main/java/com/centit/support/database/utils/ParamsDrivenSQL.java`；
 该依赖由 `locode-platform-adaptor` 直接引入，并通过 datasource/persistence 组件进入 core。
 因此原生 SQL 的安全闭环必须作为跨仓契约设计，不能只修改 `DataPowerFilter` 的上层调用。

@@ -28,7 +28,7 @@
 
 - 两项目工作区干净（除被刻意排除的 .DS_Store / .claude/settings.local.json）
 - 全链 JDK17 编译 + 测试通过；manifest 一致；阶段2/3 交付物就绪
-- centit-persistence 仍在本地 jdk21 分支、locode 在本地 master——尚未 push。如需推送到远端，请告诉我。
+- centit-persistence 仍在本地 jdk17 分支、locode 在本地 master——尚未 push。如需推送到远端，请告诉我。
 
 后续如要继续，待你确认的真实数据库环境到位后，可做 P1 真实库验收 + schemaInspect/sqlQuery 的实际跑通（本轮承诺之外的项）。
 

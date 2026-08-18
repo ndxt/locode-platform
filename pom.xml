@@ -38,7 +38,7 @@
         <jython.version>2.7.3</jython.version>
         <jgit.version>7.4.0.202509020913-r</jgit.version>
         <jsoup.version>1.22.2</jsoup.version>
-        <centit-support.version>JDK21-SNAPSHOT</centit-support.version>
+        <centit-support.version>JDK17-SNAPSHOT</centit-support.version>
         <springdoc.version>2.2.0</springdoc.version>
         <swagger.version>2.2.15</swagger.version>
         <nimbus-jose-jwt.version>10.5</nimbus-jose-jwt.version>

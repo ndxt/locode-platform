@@ -11,9 +11,9 @@
 | 项目 | 分支 | 核实时 commit | Java 基线 |
 | --- | --- | --- | --- |
 | Locode | `master` | `3c517b101eccb974b84108daae607efdc54ce1d4` | Java 17 |
-| `centit-persistence` | `jdk21` | `679bac068ec2d625c85f8b087dc67ef9ee6d1c04` | Java 17 |
+| `centit-persistence` | `jdk17` | `679bac068ec2d625c85f8b087dc67ef9ee6d1c04` | Java 17 |
 
-Locode 通过 `locode-platform-adaptor` 使用 `com.centit.support:centit-database:JDK21-SNAPSHOT`。分支名和版本名中的 `JDK21` 不改变本次 Java 17 编译基线。
+Locode 通过 `locode-platform-adaptor` 使用 `com.centit.support:centit-database:JDK17-SNAPSHOT`。分支名和版本名中的 `JDK17` 不改变本次 Java 17 编译基线。
 
 ## 2. 生产调用面清单
 
