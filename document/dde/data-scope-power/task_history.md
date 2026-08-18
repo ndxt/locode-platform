@@ -168,3 +168,18 @@ TOCTOU 是什么意思？
 阅读 document/dde/data-scope-power 中的文档
 将这些文档进行整理，根据已经执行的实际情况更新和实际代码不一致的部分，
 并将已经失效的计划删除
+
+
+# 有一个事实澄清
+先阅读 document/dde/data-scope-power/08-data-scope-config-spec.md 文档，了解数据范围过滤语句的语法
+
+现在下面的数据范围过滤语句，是错误的，因为两个字段来自不同的表：
+
+[table.column1] >= 5 &&  [table2.column1] >= 5
+
+但是 /Users/codefan/projects/centit/centit-persistence/centit-database/src/main/java/com/centit/support/database/utils/ParamsDrivenSQL.java
+中我设计 ParamsDrivenSQL 时，是支持多个这样多个表的表达式的，只是要求 外部过滤条件锚点要以下形式：
+{required table:t1, table2:t2, table3:t3} 
+只要锚点中的表 包含 条件中的所有的表就可以。
+
+请分析 当前的locode工程，和 centit-persistence 两个工程 ，看看现在为什么会要求 约束必须是同一个表，是否可以放开这个约束？

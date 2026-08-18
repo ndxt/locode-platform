@@ -25,6 +25,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -276,6 +277,110 @@ class DataPowerFilterStrictTest {
                 List.of("[dde_orders.unit_code] in ({userUnits++})")),
                 "下级机构 U201 应在 userUnits++ 范围内");
         });
+    }
+
+    // ======================== 多表锚点与跨表表达式（放开单表约束） ========================
+
+    /** 合并锚点声明多张表：单条表达式跨表引用锚点内的全部表时正常注入。 */
+    @Test
+    void translateQueryInjectsCrossTableFilterAtCombinedAnchor() {
+        DataPowerFilter filter = filterWithUnit("U001");
+        filter.addSourceData("state", "S1");
+        QueryAndNamedParams qap = filter.translateQuery(
+            "select o.*, c.name from dde_orders o join dde_customers c "
+                + "on o.customer_id = c.customer_id where 1=1 {required dde_orders:o, dde_customers:c}",
+            List.of("[dde_orders.unit_code] = {topUnitCode} and [dde_customers.state] = {state}"));
+        assertNotNull(qap);
+        assertTrue(qap.getQuery().contains("o.unit_code"), "应带订单表别名: " + qap.getQuery());
+        assertTrue(qap.getQuery().contains("c.state"), "应带客户表别名: " + qap.getQuery());
+        assertEquals(2, qap.getParams().size());
+    }
+
+    /** 合并锚点漏声明表达式引用的表：混合适用拒绝执行（fail-close），不是部分注入。 */
+    @Test
+    void translateQueryRejectsCrossTableFilterWithPartialAnchor() {
+        DataPowerFilter filter = filterWithUnit("U001");
+        filter.addSourceData("state", "S1");
+        assertThrows(ObjectException.class, () -> filter.translateQuery(
+            "select * from dde_orders o join dde_customers c "
+                + "on o.customer_id = c.customer_id where 1=1 {required dde_orders:o}",
+            List.of("[dde_orders.unit_code] = {topUnitCode} and [dde_customers.state] = {state}")),
+            "锚点未声明 dde_customers 时跨表表达式应拒绝");
+    }
+
+    /** 表名大小写变体：锚点与表达式对同一物理表的大小写写法不同也能命中。 */
+    @Test
+    void translateQueryMatchesTableNameCaseInsensitive() {
+        DataPowerFilter filter = filterWithUnit("U001");
+        QueryAndNamedParams qap = filter.translateQuery(
+            "select * from DDE_ORDERS t where 1=1 {required dde_orders:t}",
+            List.of("[DDE_ORDERS.unit_code] = {topUnitCode}"));
+        assertNotNull(qap);
+        assertTrue(qap.getQuery().contains("t.unit_code"), "大小写变体应命中: " + qap.getQuery());
+    }
+
+    /** 锚点以 PO 类名书写：与表达式的物理表名驼峰互转后命中。 */
+    @Test
+    void translateQueryMatchesClassNameAnchor() {
+        DataPowerFilter filter = filterWithUnit("U001");
+        QueryAndNamedParams qap = filter.translateQuery(
+            "select * from dde_orders t where 1=1 {required DdeOrders:t}",
+            List.of("[dde_orders.unit_code] = {topUnitCode}"));
+        assertNotNull(qap);
+        assertTrue(qap.getQuery().contains("t.unit_code"), "类名锚点应命中物理表名: " + qap.getQuery());
+    }
+
+    /** 对象校验：跨表引用（部分指向当前对象所属表）无法在单对象上求值，拒绝而非跳过。 */
+    @Test
+    void checkObjectRejectsCrossTableReference() {
+        DataPowerFilter filter = filterWithUnit("U001");
+        Map<String, Object> row = new HashMap<>();
+        row.put("unit_code", "U001");
+        assertEquals(false, filter.checkObject(row, "dde_orders",
+            List.of("[dde_orders.unit_code] = {topUnitCode} and [dde_customers.state] = 'S1'")),
+            "跨表引用应按拒绝处理，不得静默跳过放开");
+    }
+
+    /** 单表严格编译：适用的表达式编译为 where 片段，多条之间取并集（or + 括号）。 */
+    @Test
+    void translateQueryFilterStrictSingleTableCompilesApplicableFilters() {
+        DataPowerFilter filter = filterWithUnit("U001");
+        QueryAndNamedParams qap = filter.translateQueryFilterStrictSingleTable("dde_orders",
+            List.of("[dde_users.unit_code] = {topUnitCode}", "[dde_orders.unit_code] = {topUnitCode}"));
+        assertNotNull(qap);
+        assertTrue(qap.getQuery().startsWith("unit_code"), "单表无别名片段应以列名开头: " + qap.getQuery());
+        assertEquals(1, qap.getParams().size());
+
+        QueryAndNamedParams union = filter.translateQueryFilterStrictSingleTable("dde_orders",
+            List.of("[dde_orders.unit_code] = {topUnitCode}", "[dde_orders.create_user] = {topUnitCode}"));
+        assertNotNull(union);
+        assertTrue(union.getQuery().startsWith("( ") && union.getQuery().contains(" or "),
+            "多条应括号并集: " + union.getQuery());
+    }
+
+    /** 单表严格编译：全部不适用返回 null（表A全量、表B过滤），不抛异常。 */
+    @Test
+    void translateQueryFilterStrictSingleTableSkipsOtherTableFilters() {
+        DataPowerFilter filter = filterWithUnit("U001");
+        assertNull(filter.translateQueryFilterStrictSingleTable("dde_orders",
+            List.of("[dde_users.unit_code] = {topUnitCode}")));
+    }
+
+    /** 单表严格编译：跨表引用（部分适用）拒绝执行，不静默丢弃。 */
+    @Test
+    void translateQueryFilterStrictSingleTableRejectsCrossTableFilter() {
+        DataPowerFilter filter = filterWithUnit("U001");
+        assertThrows(ObjectException.class, () -> filter.translateQueryFilterStrictSingleTable(
+            "dde_orders",
+            List.of("[dde_orders.unit_code] = {topUnitCode} and [dde_customers.state] = 'S1'")));
+    }
+
+    /** 单表严格编译：适用的表达式变量取不到值时拒绝执行（fail-close），不再静默放开。 */
+    @Test
+    void translateQueryFilterStrictSingleTableRejectsMissingVariable() {
+        DataPowerFilter filter = new DataPowerFilter(TOP_UNIT);
+        assertThrows(ObjectException.class, () -> filter.translateQueryFilterStrictSingleTable(
+            "dde_orders", List.of("[dde_orders.unit_code] = {topUnitCode}")));
     }
 
     /**

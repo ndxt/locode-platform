@@ -1,13 +1,13 @@
 # 08 · 数据范围权限配置存储格式规范
 
-> 状态：**v1.0，与第一阶段简化实现（2026-08-17）逐条对码**
+> 状态：**v1.1，与第一阶段简化实现（2026-08-17）逐条对码；2026-08-18 放开跨表表达式约束（v1.1 变更见 3.1/3.4/5.2/5.3/6.4）**
 > 读者：**人类开发者 + AI agent**。本文档是配置数据格式的权威规范——AI agent 可以直接依据本文档生成、校验 `F_OPT_DATA_SCOPE` 与 `F_ROLE_POWER` 的配置代码和数据，不需要再阅读 Java 实现。
 > 前提约定：数据范围权限是 **opt-in** 能力。完全未配置 = 放开访问；已配置但无法编译/校验 = 拒绝执行（fail-close）。
 > 表结构：**零 DDL**，全部复用现有两张表，无 JSON 列、无嵌套结构。
 
 ## 0. 锚点书写规则（重要，已与实现对码核实）
 
-SQL 文本中的锚点 `{表名:别名}` / `{required 表名:别名}` 是**整体替换**的占位符，替换时**自动添加 `and` 连接词**（`ParamsDrivenSQL.translateQueryStrict` 注入 ` and (条件)`；回退路径注入 ` and 0=1 `）。因此书写 SQL 模板时必须遵守：
+SQL 文本中的锚点 `{表名:别名}` / `{required 表名:别名}` 是**整体替换**的占位符，替换时**自动添加 `and` 连接词**（`ParamsDrivenSQL.translateQueryStrict` 注入 ` and (条件)`；回退路径注入 ` and 0=1 `）。锚点可以声明**多张表**，写成逗号分隔：`{required 表1:别名1, 表2:别名2}`——用于配合跨表表达式（见 3.4）。因此书写 SQL 模板时必须遵守：
 
 1. **锚点前面不要写多余的 `and`**——注入时会自动补 `and (...)`，手写会得到 `and and (...)`，语法错误。
 2. **锚点去掉后要保证语句还是合法的**——锚点前的部分必须已经是完整成立的条件，锚点移除（或替换）后 SQL 语法不断：
@@ -78,8 +78,14 @@ POST/PUT 保存时自动校验 FILTER_CONDITION（非空/长度、括号配平�
 ```
 
 - 方括号内必须是 `表名.字段`（含点号）。只有字段没有表名（`[unit_code]`）**非法**。
-- 表名写**业务表的物理表名**（如 `dde_orders`），与 SQL 中锚点声明的表名忽略大小写匹配（兼容 PO 类名映射）。
-- **表名决定适用范围**：表达式中所有列引用的表 = 该表达式的"目标表"。目标表与当前 SQL/对象无关的表达式会被**跳过**（这是"表A全量、表B过滤"的实现机制，见 5.2）。
+- 表名写**业务表的物理表名**（如 `dde_orders`）。与 SQL 锚点声明的表名 / 元数据对象的目标表匹配时**忽略大小写**，且兼容 **PO 类名驼峰互转**（锚点写 `DdeOrders`、表达式写 `dde_orders`，或反过来，均可命中；`ParamsDrivenSQL.resolveTableAlias`）。
+- **表名决定适用范围（三分法）**：一条表达式内所有列引用的表构成它的"目标表集合"，与当前语句/对象的表比对：
+
+| 目标表集合 vs 当前表 | 判定 | 运行时行为 |
+| --- | --- | --- |
+| 全部命中（含单表表达式） | 适用 | 正常注入 / 求值 |
+| 全部不命中 | 不适用 | **跳过**（"表A全量、表B过滤"的实现机制，见 5.2） |
+| **部分命中（跨表引用）** | 无法单表求值 | **拒绝执行**（fail-close，见 5.2/5.3）；SQL 场景配**多表锚点**后变为全部命中（见 3.4） |
 
 ### 3.2 变量 `{变量名}`
 
@@ -131,10 +137,14 @@ POST/PUT 保存时自动校验 FILTER_CONDITION（非空/长度、括号配平�
 
 机构/人员表达式求值与集合展开已纳入自动化测试基准（`DataPowerFilterStrictTest`）。
 
-### 3.4 组合与多表达式
+### 3.4 组合、多表达式与跨表表达式
 
 - 一条 FILTER_CONDITION 内部就是普通 SQL 布尔语法（`=`,`in`,`like`,`and`,`or` …），无需学习新 DSL。
 - 同一 API 启用**多个**数据范围时，多个表达式之间取**并集（OR）**——命中任意一条即放行该行。
+- **跨表表达式（2026-08-18 放开）**：一条表达式可以引用**多张表**的列，如 `[dde_orders.unit_code] in ({userUnits}) and [dde_customers.state] = 'S1'`。约束与适用范围：
+  - 保存校验按合并锚点 dry-run，表达式引用几张表都合法；
+  - **只能作用于带多表锚点的 SQL 类算子**（querySql / sqlRun / sqlWrite）：SQL 中写 `{required dde_orders:o, dde_customers:c}`，锚点必须声明表达式引用的**全部**表，缺一张即拒绝执行；
+  - 作用于元数据算子（list/get/update/insert）时属"部分命中"（见 3.1 三分法）→ **拒绝执行**，不会静默放开——请勿把跨表表达式授权给元数据驱动的 API。
 
 ## 4. F_ROLE_POWER.OPT_SCOPE_CODES（授权契约）
 
@@ -190,21 +200,26 @@ SQL 类算子（querySql / sqlRun / sqlWrite）在 filters 非空时进入严格
 
 ```sql
 select * from dde_orders a where 1=1 {required dde_orders:a} and a.state = :state
+-- 多表锚点（配合跨表表达式）：逗号分隔声明多张表，各表分别给出别名
+select o.*, c.name from dde_orders o join dde_customers c on o.customer_id = c.customer_id
+ where 1=1 {required dde_orders:o, dde_customers:c}
 ```
 
-锚点书写规则（锚点前不要手写 `and`、锚点移除后语句必须仍合法）见第 0 节。
+锚点书写规则（锚点前不要手写 `and`、锚点移除后语句必须仍合法）见第 0 节。锚点声明的表名与表达式列引用的表名忽略大小写匹配、兼容 PO 类名驼峰互转（见 3.1）。
 
-编译失败（变量缺失/字段不适用/参数冲突）→ 拒绝执行并抛出 `ERROR_PRECONDITION_FAILED`，错误信息含失败 filter 编号、原因码与表达式原文。**不存在"跳过失败的过滤继续执行"的路径。**
+编译失败（变量缺失/字段不适用/参数冲突/锚点漏声明表达式引用的表）→ 拒绝执行并抛出 `ERROR_PRECONDITION_FAILED`，错误信息含失败 filter 编号、原因码与表达式原文。**不存在"跳过失败的过滤继续执行"的路径。**
 
-唯一允许的"跳过"：表达式目标表与当前语句/对象**无关**（全部列引用的表都不匹配）→ 该表达式不适用，跳过。因此：
+唯一允许的"跳过"：表达式目标表与当前语句**无关**（全部列引用的表都不匹配锚点声明的表）→ 该表达式不适用，跳过。因此：
 
 > **"表 A 全量、表 B 过滤"的配置方法**：SQL 中只为表 B 写锚点 `{required 表B:别名}`；数据范围表达式只引用 `[表B.字段]`。不引用表 A 的表达式对表 A 天然不适用，表 A 全量。
+> **跨表过滤的配置方法**：SQL 写多表锚点 `{required 表A:a, 表B:b}`，表达式同时引用 `[表A.字段]` 和 `[表B.字段]`（join 场景按关联后的行联合过滤，见 6.4）。
 
 ### 5.3 对象校验（checkObject）
 
-元数据驱动算子（getObject/updateObject/insertObject）和 SQL 写保护用内存校验：
+元数据驱动算子（getObject/updateObject/insertObject）、元数据 list 查询和 SQL 写保护用内存/片段校验：
 
-- 每条表达式代入对象字段值与上下文变量求值：命中 → 放行；明确不命中 → 拒绝（`dde.707`）；目标表不匹配 → 该条不适用（跳过）。
+- 每条表达式先做目标表三分判定（见 3.1）：全部命中 → 代入对象字段值与上下文变量求值，命中放行、明确不命中拒绝（`dde.707`）；全部不命中 → 该条不适用（跳过）；**部分命中（跨表引用）→ 拒绝**——单对象/单表查询无法求值跨表谓词，fail-close 而不是放开。
+- 元数据 list 查询的过滤片段编译同理（`DataPowerFilter.translateQueryFilterStrictSingleTable`）：适用的表达式**任一条编译失败（变量缺失等）即拒绝执行**，不会静默丢弃过滤导致放开。
 - **级联子表继承主表**：单对象查询/级联更新只校验根对象，子表随根对象放行/拒绝（非级联场景请为子表单独建 API 与数据范围）。
 
 ### 5.4 写保护（简化版 USING）
@@ -268,7 +283,26 @@ FILTER_CONDITION: [dde_orders.unit_code] in ({userUnits})
 效果：订单行按机构过滤；客户表 dde_customers 不受影响（全量参与 join）。
 锚点 {required 表名：别名} 去掉要保证语句还是合法的，所以锚点外面不要有多余的and 锚点替换是会自动添加 and
 
-### 6.5 匿名 / API Client 主体
+### 6.5 跨表表达式（多表锚点联合过滤）
+
+订单 join 客户后，要求"订单属于用户机构 **且** 客户处于正常状态"两个条件同时成立：
+
+```sql
+-- API 的 SQL：多表锚点同时声明两张被过滤的表
+select o.*, c.customer_name
+from dde_orders o
+join dde_customers c on o.customer_id = c.customer_id
+where o.state = :state {required dde_orders:o, dde_customers:c}
+```
+
+```text
+FILTER_CONDITION: [dde_orders.unit_code] in ({userUnits}) and [dde_customers.state] = 'NORMAL'
+```
+
+效果：注入为 `and (o.unit_code in (...) and c.state = 'NORMAL')`，两表条件联合作用于 join 后的行。
+锚点必须声明表达式引用的**全部**表（缺 `dde_customers` 会因"部分命中"拒绝执行）；表达式引用几张表，锚点就声明几张。跨表表达式只能用于这种 SQL 场景，不能授权给元数据驱动算子（见 3.4）。
+
+### 6.6 匿名 / API Client 主体
 
 ```text
 -- 匿名访问的公开查询 API，限制在演示租户数据
@@ -278,7 +312,7 @@ F_ROLE_POWER: anonymous @ apiPublicProducts → "<code>"
 
 `topUnitCode` 是匿名/API Client 唯一可用的内置变量；不要在匿名 API 的表达式中引用 `currentUser` / `userUnits`（会因变量缺失被拒绝）。
 
-### 6.6 写保护
+### 6.7 写保护
 
 数据范围表达式与 6.1 相同时：
 
@@ -290,10 +324,12 @@ F_ROLE_POWER: anonymous @ apiPublicProducts → "<code>"
 1. 永远先 `GET /dde/optScope/module/{moduleId}`（或 application 级）查重，再决定新建还是复用数据范围。
 2. 生成 FILTER_CONDITION 时：列引用一律 `[物理表名.字段名]`；变量只从第 3.2 节清单中选取，并核对调用主体（匿名/API Client 只有 `topUnitCode`）。
 3. 多表 SQL 中需要过滤哪张表，就只为哪张表写 `{required 表:别名}`；不想过滤的表不写锚点。
-4. 表达式长度 ≤ 1024（列宽限制）；更复杂逻辑拆成多条数据范围（运行时并集）或拆 API。
-5. 角色授权写 `OPT_SCOPE_CODES`：全量写 `all`，不启用写空串，多选用逗号连接且不留空格也可（解析时 trim）。
-6. 交付前自检清单：
+4. **跨表表达式**只在 join 后联合过滤确有必要时使用：表达式引用几张表，SQL 锚点（多表锚点 `{required 表A:a, 表B:b}`）就必须声明几张；跨表表达式不得授权给元数据驱动算子（list/get/update/insert）。
+5. 表达式长度 ≤ 1024（列宽限制）；更复杂逻辑拆成多条数据范围（运行时并集）或拆 API。
+6. 角色授权写 `OPT_SCOPE_CODES`：全量写 `all`，不启用写空串，多选用逗号连接且不留空格也可（解析时 trim）。
+7. 交付前自检清单：
    - [ ] 每个 `[表.字段]` 的表名在目标 SQL 中存在且需要过滤
+   - [ ] 跨表表达式配了多表锚点，锚点声明的表 ⊇ 表达式引用的表
    - [ ] 每个变量对目标调用主体可用
    - [ ] SELECT/UPDATE/DELETE/WITH 语句含 `{required …}` 锚点
    - [ ] 无 MERGE 语句
@@ -306,11 +342,13 @@ F_ROLE_POWER: anonymous @ apiPublicProducts → "<code>"
 | 变量装载 | `DataScopePowerManagerImpl.createUserDataPowerFilter` |
 | 角色 → scope → filters | `DataScopePowerManagerImpl.listRoleDataFiltersByApiId` |
 | strict 注入与失败诊断 | `DataPowerFilter.translateQuery` → `ParamsDrivenSQL.translateQueryStrict`（centit-database） |
+| 多表锚点解析、表名忽略大小写与 PO 类名互转 | `ParamsDrivenSQL.parseStrictAnchor` / `ParamsDrivenSQL.resolveTableAlias`（centit-database） |
 | 锚点/语句类型分派 | `RunSqlOperation`（SqlStatementAnalyzer）、`QuerySqlOperation` |
 | 写保护旧行/新行校验 | `WriteSqlOperation.checkWriteDataScope`、`MetadataUpdateOperation.checkUpdateDataScope` |
-| 对象校验三值 | `DataPowerFilter.checkObjectFilter` |
+| 对象校验三值 + 目标表三分判定 | `DataPowerFilter.checkObjectFilter` / `DataPowerFilter.tableReferenceMatchState` |
+| 元数据 list 过滤片段编译（fail-close） | `DataScopePowerUtil.translateTableFilterWithDataScope` → `DataPowerFilter.translateQueryFilterStrictSingleTable` |
 | scope code 保存校验 | `RolePowerManagerImpl.assertWritableScope` |
-| FILTER_CONDITION 保存时校验 | `OptDataScopeManagerImpl` → `DataScopeExpressionValidator`（四层规则，失败抛 DATA_VALIDATE_ERROR） |
+| FILTER_CONDITION 保存时校验（含跨表表达式合并锚点 dry-run） | `OptDataScopeManagerImpl` → `DataScopeExpressionValidator`（四层规则，失败抛 DATA_VALIDATE_ERROR） |
 | GET 缓存禁用 | `RunOptApiImpl.notNeedBuf` + `SecurityMetadata.apiHasDataScopeConfigured` |
 | 主体显式角色 | `DataOptContext.dataScopeRoleCodes`（DoApiController 填充） |
-| 测试基准 | `DataPowerFilterStrictTest`、`DataScopePowerUtilTest`、`DataScopePowerManagerImplTest`、`RolePowerManagerImplTest`、`DataScopeExpressionValidatorTest`、`OptDataScopeManagerImplTest` |
+| 测试基准 | `DataPowerFilterStrictTest`、`DataScopePowerUtilTest`、`DataScopePowerManagerImplTest`、`RolePowerManagerImplTest`、`DataScopeExpressionValidatorTest`、`OptDataScopeManagerImplTest`、`ParamsDrivenSQLStrictTest`（centit-database） |

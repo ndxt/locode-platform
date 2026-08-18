@@ -139,6 +139,20 @@ class DataScopeExpressionValidatorTest {
         assertAccepted("[dde_orders.unit_code] = {topUnitCode}");
     }
 
+    /** 跨表表达式（引用多张表）：dry-run 以合并锚点编译，通过保存校验；
+     *  运行时要求 SQL 锚点声明全部相关表（多表锚点），缺表由 strict 引擎拒绝。 */
+    @Test
+    void crossTableExpressionIsAccepted() {
+        assertAccepted("[dde_orders.unit_code] = {topUnitCode} and [dde_customers.state] = {topUnitCode}");
+    }
+
+    /** 单表表达式与跨表表达式混写也无妨——本质只是引用表的数量不同。 */
+    @Test
+    void singleTableExpressionStillAcceptedBesideCrossTable() {
+        assertAccepted("[dde_orders.unit_code] = {topUnitCode}");
+        assertAccepted("[dde_orders.unit_code] in ({userUnits}) or [dde_orders.create_user] = {currentUser.userCode}");
+    }
+
     // ======================== 变量层 ========================
 
     /** 内置单值变量正常通过。 */

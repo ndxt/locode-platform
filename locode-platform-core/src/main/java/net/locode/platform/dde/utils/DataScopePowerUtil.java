@@ -145,11 +145,20 @@ public final class DataScopePowerUtil {
      * <p>调用方负责把返回的 where 片段追加到元数据查询语句（通常作为 extFilter），
      * 并把参数并入查询参数。用于 MetadataQueryOperation.list。</p>
      *
+     * <p>适用性判定与失败行为（fail-close）：</p>
+     * <ul>
+     *   <li>列引用全部指向其他表的表达式跳过（"表A全量、表B过滤"）；全部不适用或
+     *       未启用数据范围返回 {@code null}，调用方不注入；</li>
+     *   <li>表达式跨表引用当前表与其他表（混合）、或适用的表达式编译失败（变量取不到值）
+     *       时抛出 {@link ObjectException} 拒绝执行，不会静默丢弃过滤导致放开。</li>
+     * </ul>
+     *
      * @param manager   数据范围权限管理器
-     * @param tableName 当前查询的目标表名（过滤表达式中的 {@code [table.column]} 以此匹配）
+     * @param tableName 当前查询的目标表名（过滤表达式中的 {@code [table.column]} 以此匹配；
+     *                  忽略大小写、兼容 PO 类名写法）
      * @param params    查询参数（同时并入过滤器变量源）
      * @param context   数据操作上下文
-     * @return where 片段与参数；当前用户为空或无数据范围限制时返回 {@code null}
+     * @return where 片段与参数；未启用数据范围或无适用表达式时返回 {@code null}
      */
     public static QueryAndNamedParams translateTableFilterWithDataScope(DataScopePowerManager manager,
                                                                         String tableName,
@@ -159,9 +168,7 @@ public final class DataScopePowerUtil {
         if (scope == null) {
             return null;
         }
-        Map<String, String> tableAlias = new HashMap<>(4);
-        tableAlias.put(tableName, "");
-        return scope.filter().translateQueryFilter(tableAlias, scope.filters());
+        return scope.filter().translateQueryFilterStrictSingleTable(tableName, scope.filters());
     }
 
     /**

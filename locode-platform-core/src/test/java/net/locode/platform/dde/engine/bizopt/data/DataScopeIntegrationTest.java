@@ -87,8 +87,8 @@ class DataScopeIntegrationTest extends DdeMysqlIntegrationTestBase {
             public DataPowerFilter createUserDataPowerFilter(UserInfo userInfo, String topUnit, String applicationId) {
                 return new DataPowerFilter(topUnit) {
                     @Override
-                    public QueryAndNamedParams translateQueryFilter(Map<String, String> tableMap,
-                                                                     Collection<String> filters) {
+                    public QueryAndNamedParams translateQueryFilterStrictSingleTable(String tableName,
+                                                                                      Collection<String> filters) {
                         // 预设一个过滤掉所有行（age 1..25 均 <= 10000）的 where，证明过滤被拼入查询
                         return new QueryAndNamedParams("age > 10000", new HashMap<>());
                     }
