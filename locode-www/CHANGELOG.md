@@ -1,5 +1,35 @@
 # CHANGELOG
 
+## cloud-v0.1.17 - 2026-08-18
+
+- Version: 0.1.17
+- Previous tag: cloud-v0.1.16
+- Source commit: f2383c4f516c64a4747fe20f6147b1446f2b0834
+
+### Notes
+
+- 修复多客户端 MCP 活动状态聚合与重连状态
+
+### Changes
+
+- f2383c4f5 fix(mcp): 修复多客户端活动状态聚合
+- 67a21a037 chore: 合并远端 master 更新
+- d16d664c2 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- d72b9e339 需改数据范围
+- c7f926a8b fix（bugs）字段长度不对
+- d45d5d2f1 fix(dde): 数据算子交叉验证修复——sqlRun 批量错绑与冲突检查、sqlQuery fail-loud 等
+- c8afcbfcf fix(dde): sqlWrite 批量失败异常携带行号区间定位 + 死代码清理
+- 08f0d519c chore: centit 依赖版本号 JDK21-SNAPSHOT 更名为 JDK17-SNAPSHOT
+- 17b9b5de8 docs(dde): 数据范围权限文档整理——同步实施状态、删除失效计划
+- 5c2a31862 i18n(dde): 数据范围表达式校验错误消息国际化
+- 966266b36 feat(dde): 数据范围保存时编译校验 + 前端编辑界面与预设快捷模板（第二阶段收尾）
+- caf8c7f6e fix（bugs）给用户查询添加过滤条件
+- 7a4d3037e feat(dde): 数据范围机构表达式接驳与集合 in 展开（第二阶段步骤1）
+- a83cf7900 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- d7636fc92 应用列表限制权限
+- 2bdc2c9f2 fix(locode-shell): synced-vfs 删除容错——recycle 404 幂等 + 清理过时测试
+- c42dfd86e feat(dde): 数据范围权限第一阶段——简化契约落地（零 DDL）
+
 ## cloud-v0.1.16 - 2026-08-18
 
 - Version: 0.1.16
