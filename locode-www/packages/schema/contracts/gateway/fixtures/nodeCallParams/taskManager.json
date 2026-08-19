@@ -1,7 +1,7 @@
 {
   "taskManager": "流程待办管理",
   "callParams": {
-    "taskType": "moveTask | createRelegate | listGrantee | listGrantor | deleteRelegate",
+    "taskType": "moveTask | createRelegate | updateRelegate | changeRelegateValid | batchRelegateByModule | listGrantee | listGrantor | listRelegates | deleteRelegate",
     "fromUserCode": "原任务处理人代码（moveTask）",
     "toUserCode": "新任务处理人代码（moveTask）",
     "isAllApp": "是否包含所有应用（moveTask）",
@@ -17,9 +17,9 @@
     "roleType": "角色类型（createRelegate）",
     "roleCode": "角色代码（createRelegate）",
     "moduleId": "业务模块ID（createRelegate）",
-    "relegateStatus": "委托状态（createRelegate）",
+    "relegateStatus": "委托状态（createRelegate/updateRelegate/batchRelegateByModule 可选默认T；changeRelegateValid 必填；T生效/F失效）",
     "grantDesc": "委托描述（createRelegate）",
-    "relegateId": "委托ID（deleteRelegate）",
+    "relegateId": "委托ID（updateRelegate/changeRelegateValid/deleteRelegate）",
     "queryParams": {
       "__description": "查询过滤条件",
       "__type__": "list-as-map",
@@ -33,6 +33,12 @@
           "value": 20
         }
       ]
+    },
+    "relateType": "关联类型（batchRelegateByModule，all=应用全部模块 / module=指定模块，默认module）",
+    "moduleIds": {
+      "__type__": "list",
+      "value": ["moduleId1", "moduleId2"],
+      "__description": "模块ID列表（batchRelegateByModule，relateType=module 时必填）"
     }
   }
 }
