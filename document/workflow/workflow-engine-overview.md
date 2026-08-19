@@ -224,6 +224,10 @@ dde/engine/bizopt/workflow/   11 组件 + WorkflowDdeTenantGuard + 注册器（�
 
 ### 6.3 增强方向建议（分三层，供决策）
 
+> 表单/页面衔接的完整设计方案见 [`workflow-engine-form-enhance.md`](./workflow-engine-form-enhance.md)
+> （2026-08-19：基于页面引擎全量调研的三层桥接契约 + 三阶段实施，含调研中发现的待办页面绑定丢失
+> 等 bug 清单）——短期/中期方向以该方案为准。
+
 **短期（结构化现有字段，不改表结构）**：
 1. `optParam` 按 optType 拆语义：C 节点定义为 `{"pageParams": {...}}` 结构化 JSON（含 schema 校验与编辑器专用 setter），D(C) 保持参数 JSON；给 optCode 补独立别名或注释级契约，消除"一字段四义"。
 2. **接通待办→页面跳转**：激活 getNodeOptUrl 语义（或新增 `/flow/task/{id}/actionUrl`），约定 optCode=页面 ID 的解析规则，前端待办组件统一消费——这是把"死通道"变活的最小代价改动。
