@@ -1,14 +1,14 @@
-import type { FileStat } from '../../adapters/types.js'
-import type { PermissionDecision } from '../../protocol/permissions.js'
-import { randomUUID } from '../../runtime/ids.js'
-import { isPlanModeActive } from '../../runtime/planMode.js'
-import type { RuntimeTool, ToolServices } from '../types.js'
-import { toolError, toolResult } from '../types.js'
+import type { FileStat } from '../../adapters/types.js';
+import type { PermissionDecision } from '../../protocol/permissions.js';
+import { randomUUID } from '../../runtime/ids.js';
+import { isPlanModeActive } from '../../runtime/planMode.js';
+import type { RuntimeTool, ToolServices } from '../types.js';
+import { toolError, toolResult } from '../types.js';
 
 type DeleteInput = {
-  file_path?: string
-  recursive?: boolean
-}
+  file_path?: string;
+  recursive?: boolean;
+};
 
 export function createDeleteTool(): RuntimeTool {
   return {
@@ -24,7 +24,8 @@ export function createDeleteTool(): RuntimeTool {
       properties: {
         file_path: {
           type: 'string',
-          description: 'Exact absolute or workspace-relative path to delete. Glob patterns are not supported.',
+          description:
+            'Exact absolute or workspace-relative path to delete. Glob patterns are not supported.',
         },
         recursive: {
           type: 'boolean',
@@ -35,33 +36,42 @@ export function createDeleteTool(): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(input, context) {
-      const parsed = input as DeleteInput
+      const parsed = input as DeleteInput;
       if (typeof parsed.file_path !== 'string' || parsed.file_path.length === 0) {
-        return toolError('Delete failed: file_path is required.')
+        return toolError('Delete failed: file_path is required.');
       }
       if (parsed.recursive !== undefined && typeof parsed.recursive !== 'boolean') {
-        return toolError('Delete failed: recursive must be a boolean when provided.')
+        return toolError('Delete failed: recursive must be a boolean when provided.');
       }
       if (containsUnsafePathSyntax(parsed.file_path)) {
-        return toolError('Delete failed: file_path must be one exact path. Glob patterns and control characters are not supported.')
+        return toolError(
+          'Delete failed: file_path must be one exact path. Glob patterns and control characters are not supported.',
+        );
       }
       if (isPlanModeActive(context.services)) {
-        return toolError('Plan mode is active. Delete is not allowed while planning; only the plan file may be written.')
+        return toolError(
+          'Plan mode is active. Delete is not allowed while planning; only the plan file may be written.',
+        );
       }
-      const workspace = context.services.workspace
+      const workspace = context.services.workspace;
       if (!workspace.deleteFile) {
-        return toolError('Delete failed: workspace adapter does not support deleting files.')
+        return toolError('Delete failed: workspace adapter does not support deleting files.');
       }
 
-      const recursive = parsed.recursive === true
-      const fullPath = await workspace.resolvePath(parsed.file_path, context.services.currentDirectory)
-      const danger = await getDangerousDeleteReason(fullPath, context.services)
-      if (danger) return toolError(`Delete failed: ${danger}`)
+      const recursive = parsed.recursive === true;
+      const fullPath = await workspace.resolvePath(
+        parsed.file_path,
+        context.services.currentDirectory,
+      );
+      const danger = await getDangerousDeleteReason(fullPath, context.services);
+      if (danger) return toolError(`Delete failed: ${danger}`);
 
-      const current = await workspace.stat(fullPath)
-      if (!current.exists) return toolError(`Delete failed: path does not exist: ${fullPath}`)
+      const current = await workspace.stat(fullPath);
+      if (!current.exists) return toolError(`Delete failed: path does not exist: ${fullPath}`);
       if (current.isDirectory && !recursive) {
-        return toolError('Delete failed: path is a directory. Set recursive to true to delete a directory tree.')
+        return toolError(
+          'Delete failed: path is a directory. Set recursive to true to delete a directory tree.',
+        );
       }
 
       const decision: PermissionDecision = yield* context.services.permissionChannel.request({
@@ -77,101 +87,119 @@ export function createDeleteTool(): RuntimeTool {
           kind: current.isDirectory ? 'directory' : 'file',
           recursive,
           size: current.size,
-          warning: current.isDirectory ? 'This will delete the directory and all entries under it.' : undefined,
+          warning: current.isDirectory
+            ? 'This will delete the directory and all entries under it.'
+            : undefined,
         },
         agentId: context.agentId,
-      })
+      });
       if (decision.behavior === 'deny') {
-        return toolError(decision.message ?? 'User rejected delete.')
+        return toolError(decision.message ?? 'User rejected delete.');
       }
 
-      const beforeDelete = await workspace.stat(fullPath)
+      const beforeDelete = await workspace.stat(fullPath);
       if (fileChangedSince(beforeDelete, current)) {
-        return toolError('Path changed while waiting for permission. Inspect it again before deleting.')
+        return toolError(
+          'Path changed while waiting for permission. Inspect it again before deleting.',
+          { filePath: fullPath },
+          'AGENT_WRITE_CONFLICT',
+        );
       }
 
-      await workspace.deleteFile(fullPath, { recursive })
-      context.services.fileState.delete(fullPath)
-      await context.services.activateSkillsForPaths?.([fullPath])
+      await workspace.deleteFile(fullPath, {
+        recursive,
+        expectedExists: true,
+        expectedMtimeMs: beforeDelete.mtimeMs,
+        expectedVersion: beforeDelete.version,
+      });
+      context.services.fileState.delete(fullPath);
+      await context.services.activateSkillsForPaths?.([fullPath]);
       yield {
         type: 'file_delete_applied',
         toolUseId: context.toolUseId,
         filePath: fullPath,
         recursive,
         isDirectory: current.isDirectory,
-      }
+      };
       return {
-        ...toolResult(`${current.isDirectory ? 'Directory' : 'File'} ${fullPath} has been deleted successfully.`, {
-          filePath: fullPath,
-          recursive,
-          isDirectory: current.isDirectory,
-        }),
+        ...toolResult(
+          `${current.isDirectory ? 'Directory' : 'File'} ${fullPath} has been deleted successfully.`,
+          {
+            filePath: fullPath,
+            recursive,
+            isDirectory: current.isDirectory,
+          },
+        ),
         contextPatch: { refreshSkills: true },
-      }
+      };
     },
-  }
+  };
 }
 
 function containsUnsafePathSyntax(path: string): boolean {
-  return path.includes('\0') || path.includes('\n') || path.includes('\r') || path.includes('*')
+  return path.includes('\0') || path.includes('\n') || path.includes('\r') || path.includes('*');
 }
 
 function fileChangedSince(next: FileStat, previous: FileStat): boolean {
-  if (!next.exists || !previous.exists) return true
-  if (next.isFile !== previous.isFile || next.isDirectory !== previous.isDirectory) return true
-  if (next.version && previous.version) return next.version !== previous.version
-  if (next.mtimeMs !== undefined && previous.mtimeMs !== undefined) return next.mtimeMs !== previous.mtimeMs
-  return false
+  if (!next.exists || !previous.exists) return true;
+  if (next.isFile !== previous.isFile || next.isDirectory !== previous.isDirectory) return true;
+  if (next.version && previous.version) return next.version !== previous.version;
+  if (next.mtimeMs !== undefined && previous.mtimeMs !== undefined)
+    return next.mtimeMs !== previous.mtimeMs;
+  return false;
 }
 
 async function getDangerousDeleteReason(
   filePath: string,
   services: Pick<ToolServices, 'workspace' | 'cwd'>,
 ): Promise<string | undefined> {
-  const workspaceRoot = await services.workspace.resolvePath(services.workspace.cwd(), services.cwd)
+  const workspaceRoot = await services.workspace.resolvePath(
+    services.workspace.cwd(),
+    services.cwd,
+  );
   if (isSameOrAncestor(filePath, workspaceRoot)) {
-    return 'refusing to delete the workspace root or one of its parent directories.'
+    return 'refusing to delete the workspace root or one of its parent directories.';
   }
-  const normalized = normalizePath(filePath)
+  const normalized = normalizePath(filePath);
   if (isFilesystemRoot(normalized)) {
-    return 'refusing to delete a filesystem root.'
+    return 'refusing to delete a filesystem root.';
   }
   if (isDirectChildOfRoot(normalized)) {
-    return 'refusing to delete a direct child of a filesystem root.'
+    return 'refusing to delete a direct child of a filesystem root.';
   }
-  return undefined
+  return undefined;
 }
 
 function isSameOrAncestor(candidatePath: string, descendantPath: string): boolean {
-  const candidate = normalizePath(candidatePath)
-  const descendant = normalizePath(descendantPath)
-  if (candidate === descendant) return true
-  if (isFilesystemRoot(candidate)) return true
-  return descendant.startsWith(`${candidate}/`)
+  const candidate = normalizePath(candidatePath);
+  const descendant = normalizePath(descendantPath);
+  if (candidate === descendant) return true;
+  if (isFilesystemRoot(candidate)) return true;
+  return descendant.startsWith(`${candidate}/`);
 }
 
 function normalizePath(value: string): string {
-  const slash = value.replace(/\\/g, '/').replace(/\/+/g, '/')
-  const driveMatch = /^([A-Za-z]:)(?:\/(.*))?$/.exec(slash)
+  const slash = value.replace(/\\/g, '/').replace(/\/+/g, '/');
+  const driveMatch = /^([A-Za-z]:)(?:\/(.*))?$/.exec(slash);
   if (driveMatch) {
-    const drive = driveMatch[1].toLowerCase()
-    const rest = (driveMatch[2] ?? '').replace(/^\/+|\/+$/g, '')
-    return rest ? `${drive}/${rest}` : `${drive}/`
+    const drive = driveMatch[1].toLowerCase();
+    const rest = (driveMatch[2] ?? '').replace(/^\/+|\/+$/g, '');
+    return rest ? `${drive}/${rest}` : `${drive}/`;
   }
   if (slash.startsWith('/')) {
-    const rest = slash.replace(/^\/+|\/+$/g, '')
-    return rest ? `/${rest}` : '/'
+    const rest = slash.replace(/^\/+|\/+$/g, '');
+    return rest ? `/${rest}` : '/';
   }
-  return slash.replace(/\/+$/g, '')
+  return slash.replace(/\/+$/g, '');
 }
 
 function isFilesystemRoot(normalizedPath: string): boolean {
-  return normalizedPath === '/' || /^[a-z]:\/$/.test(normalizedPath)
+  return normalizedPath === '/' || /^[a-z]:\/$/.test(normalizedPath);
 }
 
 function isDirectChildOfRoot(normalizedPath: string): boolean {
-  if (isFilesystemRoot(normalizedPath)) return false
-  if (normalizedPath.startsWith('/')) return normalizedPath.slice(1).split('/').length === 1
-  const driveMatch = /^[a-z]:\/(.+)$/.exec(normalizedPath)
-  return driveMatch ? driveMatch[1].split('/').length === 1 : false
+  if (isFilesystemRoot(normalizedPath)) return false;
+  if (normalizedPath.startsWith('/')) return normalizedPath.slice(1).split('/').length === 1;
+  const driveMatch = /^[a-z]:\/(.+)$/.exec(normalizedPath);
+  return driveMatch ? driveMatch[1].split('/').length === 1 : false;
 }

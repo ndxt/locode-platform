@@ -2,7 +2,7 @@
   "header": {
     "newSession": "新建会话",
     "clearSessionHistory": "清空当前会话历史",
-    "showRawEvents": "显示原始事件",
+    "showRawEvents": "打开 Agent 调试",
     "sessionTitle": "会话标题",
     "renameSessionHint": "双击重命名会话"
   },
@@ -113,7 +113,49 @@
     "label": "子代理",
     "events": "事件",
     "latest": "最新",
-    "elapsed": "耗时"
+    "elapsed": "耗时",
+    "squad": {
+      "label": "Agent 小队",
+      "title": "Agent 小队",
+      "activeCount": "{{count}} 个运行中",
+      "doneCount": "{{count}} 个已完成",
+      "stopAll": "全部停止",
+      "roleModels": "角色模型（同一提供方）",
+      "inheritModel": "继承主模型 · {{model}}",
+      "empty": "子 Agent 开启后，适合独立处理搜索、审查、测试与边界明确的实现任务。",
+      "active": "进行中",
+      "done": "最近完成",
+      "openThread": "打开独立线程",
+      "stopOne": "停止此 Agent",
+      "noTranscript": "此 Agent 暂无可显示的线程记录。",
+      "retryIn": "{{seconds}} 秒后重试",
+      "limitDimension": "限制：{{dimension}}",
+      "attempt": "第 {{attempt}} 次尝试",
+      "queueWait": "排队 {{duration}}"
+    },
+    "roles": {
+      "explore": "搜索",
+      "review": "审查",
+      "test": "测试",
+      "writer": "实现",
+      "plan": "规划",
+      "general-purpose": "通用"
+    },
+    "states": {
+      "queued": "排队中",
+      "waiting_rate_limit": "等待限流恢复",
+      "waiting_writer": "等待写入锁",
+      "starting": "启动中",
+      "running": "运行中",
+      "waiting_permission": "等待权限",
+      "completed": "已完成",
+      "incomplete": "不完整",
+      "failed": "失败",
+      "conflicted": "写入冲突",
+      "canceling": "正在停止",
+      "canceled": "已停止",
+      "interrupted": "宿主已中断"
+    }
   },
   "composer": {
     "runningPlaceholder": "{{agent}} 正在运行；可使用 /context",

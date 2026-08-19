@@ -7,6 +7,8 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { AtMentionMatch, AtSuggestion } from './chat/atSuggestions.js';
 import type { CommandMatch, CommandSuggestion } from './chat/commands/commandTypes.js';
 import type { ModelSelection } from './chat/modelOptions.js';
+import type { AgentTraceCaptureLevel } from './chat/chatPanelTypes.js';
+import type { AgentSubagentRole } from './chat/chatPanelTypes.js';
 
 export interface SubscriptionStore<TSnapshot> {
   getSnapshot(): TSnapshot;
@@ -35,6 +37,11 @@ export type WebUiEvent =
   | { type: 'chat.engine.select'; engineId: AgentEngineId }
   | { type: 'chat.model.select'; selection: ModelSelection }
   | { type: 'chat.subagents.toggle'; enabled: boolean }
+  | { type: 'chat.subagents.roleModel'; role: AgentSubagentRole; model?: string }
+  | { type: 'chat.subagent.open'; runId: string }
+  | { type: 'chat.subagent.close' }
+  | { type: 'chat.subagent.cancel'; runId: string }
+  | { type: 'chat.subagent.cancelAll' }
   | { type: 'chat.thinking.toggle'; enabled: boolean }
   | { type: 'chat.thinkingEffort.select'; effort: ThinkingEffortOption }
   | { type: 'chat.prompt.change'; value: string }
@@ -48,7 +55,18 @@ export type WebUiEvent =
   | { type: 'chat.send' }
   | { type: 'chat.retryLastError' }
   | { type: 'chat.stop' }
-  | { type: 'permission.resolve'; decision: PermissionDecision; options?: { allowAll?: boolean } }
+  | { type: 'chat.debug.open' }
+  | { type: 'chat.debug.level'; level: AgentTraceCaptureLevel }
+  | { type: 'chat.debug.consoleMirror'; enabled: boolean }
+  | { type: 'chat.debug.trace.select'; traceId: string; runId?: string }
+  | { type: 'chat.debug.export'; traceId?: string }
+  | { type: 'chat.debug.clear'; traceId?: string }
+  | {
+      type: 'permission.resolve';
+      requestId: string;
+      decision: PermissionDecision;
+      options?: { allowAll?: boolean };
+    }
   | { type: 'file.open'; path: string; options?: FileOpenOptions }
   | { type: 'file.delete'; path: string }
   | { type: 'workspace.filter.change'; value: string }

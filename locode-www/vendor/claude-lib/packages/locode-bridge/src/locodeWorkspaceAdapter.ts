@@ -64,7 +64,23 @@ export function createLocodeWorkspaceAdapter({
   let initializePromise: Promise<void> | undefined;
   let nodeSnapshotPromise: Promise<FSNodeMetadata[]> | undefined;
   let workspaceChangeTimer: ReturnType<typeof setTimeout> | undefined;
+  let mutationTail: Promise<void> = Promise.resolve();
   let disposed = false;
+
+  async function enqueueWorkspaceMutation<T>(operation: () => Promise<T>): Promise<T> {
+    const previous = mutationTail;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mutationTail = previous.catch(() => undefined).then(() => gate);
+    await previous.catch(() => undefined);
+    try {
+      return await operation();
+    } finally {
+      release();
+    }
+  }
 
   const invalidateNodeSnapshot = (): void => {
     nodeSnapshotPromise = undefined;
@@ -177,16 +193,23 @@ export function createLocodeWorkspaceAdapter({
         version: 'missing',
       };
     }
-    const content = await vfs.readFile(projectId, node.id);
+    const versioned = vfs.readFileVersioned
+      ? await vfs.readFileVersioned(projectId, node.id)
+      : undefined;
+    const currentNode = versioned?.node ?? node;
+    const content = versioned?.content ?? (await vfs.readFile(projectId, node.id));
     const text = stringifyFileContent(content);
     return {
       exists: true,
       content: text,
       encoding: 'utf8' as WorkspaceTextEncoding,
       lineEndings: 'LF' as const,
-      mtimeMs: node.updatedAt,
+      mtimeMs: currentNode.updatedAt,
       contentHash: hashText(text),
-      version: versionForNode(node),
+      version:
+        versioned === undefined
+          ? versionForNode(currentNode)
+          : versionForLocalRevision(currentNode.id, versioned.localRevision),
     };
   }
 
@@ -227,6 +250,9 @@ export function createLocodeWorkspaceAdapter({
   }
 
   const adapter: LocodeWorkspaceAdapter = {
+    capabilities: {
+      atomicWriteCas: Boolean(vfs.readFileVersioned && vfs.writeFileAtomic),
+    },
     cwd: () => workspaceRoot,
     async resolvePath(input, cwd = workspaceRoot) {
       if (isSkillResourceUri(input)) return input;
@@ -305,68 +331,116 @@ export function createLocodeWorkspaceAdapter({
       const nodePath = toNodePath(fullPath, workspaceRoot);
       if (!nodePath) throw new Error('Cannot write the workspace root.');
       const parsedContent = parseLocodeFileContent(content, fullPath);
-      const existingNode = await findNodeByWorkspacePath(fullPath);
-      const before = await readTextWithMetadata(fullPath);
-      if (before.exists) {
-        if (
-          options.expectedVersion &&
-          before.version &&
-          options.expectedVersion !== before.version
-        ) {
-          throw new Error('File has changed since it was read.');
+      return await enqueueWorkspaceMutation(async () => {
+        invalidateNodeSnapshot();
+        const existingNode = await findNodeByWorkspacePath(fullPath);
+        const exists = existingNode !== undefined;
+        if (options.expectedExists !== undefined && options.expectedExists !== exists) {
+          throw workspaceWriteConflict('File existence changed since it was read.');
         }
-        if (
-          options.expectedContentHash &&
-          before.contentHash &&
-          options.expectedContentHash !== before.contentHash
-        ) {
-          throw new Error('File has changed since it was read.');
+        if (existingNode) {
+          if (existingNode.type !== 'file') {
+            throw workspaceWriteConflict(`Cannot write a directory: ${fullPath}`);
+          }
+          const versionedBefore = vfs.readFileVersioned
+            ? await vfs.readFileVersioned(projectId, existingNode.id)
+            : undefined;
+          const currentNode = versionedBefore?.node ?? existingNode;
+          const currentContent =
+            versionedBefore?.content ?? (await vfs.readFile(projectId, existingNode.id));
+          const currentText = stringifyFileContent(currentContent);
+          const currentVersion =
+            versionedBefore === undefined
+              ? versionForNode(currentNode)
+              : versionForLocalRevision(currentNode.id, versionedBefore.localRevision);
+          if (options.expectedVersion !== undefined && options.expectedVersion !== currentVersion) {
+            throw workspaceWriteConflict('File has changed since it was read.');
+          }
+          if (
+            options.expectedContentHash !== undefined &&
+            options.expectedContentHash !== hashText(currentText)
+          ) {
+            throw workspaceWriteConflict('File has changed since it was read.');
+          }
+          if (
+            options.expectedMtimeMs !== undefined &&
+            options.expectedMtimeMs !== currentNode.updatedAt
+          ) {
+            throw workspaceWriteConflict('File has changed since it was read.');
+          }
+          const guarded =
+            options.expectedExists !== undefined ||
+            options.expectedVersion !== undefined ||
+            options.expectedContentHash !== undefined ||
+            options.expectedMtimeMs !== undefined;
+          if (guarded && (!vfs.writeFileAtomic || versionedBefore === undefined)) {
+            throw workspaceCasUnavailable(fullPath);
+          }
+          const written = vfs.writeFileAtomic
+            ? await vfs.writeFileAtomic(projectId, existingNode.id, parsedContent, {
+                expectedLocalRevision: versionedBefore?.localRevision,
+              })
+            : undefined;
+          if (!written) await vfs.writeFile(projectId, existingNode.id, parsedContent);
+          const writtenNode = written?.node ?? currentNode;
+          await emitWorkspaceChange({
+            operation: 'write',
+            fileId: existingNode.id,
+            path: fullPath,
+            fileType: existingNode.fileType,
+            content: parsedContent,
+          });
+          return {
+            mtimeMs: writtenNode.updatedAt,
+            contentHash: hashText(content),
+            version:
+              written === undefined
+                ? versionForNode(writtenNode)
+                : versionForLocalRevision(writtenNode.id, written.localRevision),
+          };
         }
-      }
-      if (existingNode) {
-        if (existingNode.type !== 'file') throw new Error(`Cannot write a directory: ${fullPath}`);
-        await vfs.writeFile(projectId, existingNode.id, parsedContent);
+
+        if (options.expectedExists === true) {
+          throw workspaceWriteConflict('File existence changed since it was read.');
+        }
+        const fileInfo = inferLocodeFile(fullPath);
+        const parentNodePath = dirnameNodePath(nodePath);
+        const parentId = await ensureDirectoryPath(parentNodePath, options.createDirs === true);
+        const requestedFileId =
+          parsedContent && typeof parsedContent === 'object' && !Array.isArray(parsedContent)
+            ? extractRequestedFileId(parsedContent as Record<string, unknown>)
+            : undefined;
+        const created = await vfs.createFile(
+          projectId,
+          parentId,
+          fileInfo.name,
+          fileInfo.fileType,
+          parsedContent,
+          {
+            ...(requestedFileId ? { id: requestedFileId } : {}),
+            expectedPathAbsent: options.expectedExists === false,
+          },
+        );
+        const versionedCreated = vfs.readFileVersioned
+          ? await vfs.readFileVersioned(projectId, created.id)
+          : undefined;
+        const persistedNode = versionedCreated?.node ?? created;
         await emitWorkspaceChange({
-          operation: 'write',
-          fileId: existingNode.id,
+          operation: 'create',
+          fileId: created.id,
           path: fullPath,
-          fileType: existingNode.fileType,
+          fileType: created.fileType,
           content: parsedContent,
         });
         return {
-          mtimeMs: Date.now(),
+          mtimeMs: persistedNode.updatedAt,
           contentHash: hashText(content),
-          version: `${existingNode.id}:${Date.now()}`,
+          version:
+            versionedCreated === undefined
+              ? versionForNode(persistedNode)
+              : versionForLocalRevision(persistedNode.id, versionedCreated.localRevision),
         };
-      }
-
-      const fileInfo = inferLocodeFile(fullPath);
-      const parentNodePath = dirnameNodePath(nodePath);
-      const parentId = await ensureDirectoryPath(parentNodePath, options.createDirs === true);
-      const requestedFileId =
-        parsedContent && typeof parsedContent === 'object' && !Array.isArray(parsedContent)
-          ? extractRequestedFileId(parsedContent as Record<string, unknown>)
-          : undefined;
-      const created = await vfs.createFile(
-        projectId,
-        parentId,
-        fileInfo.name,
-        fileInfo.fileType,
-        parsedContent,
-        requestedFileId ? { id: requestedFileId } : undefined,
-      );
-      await emitWorkspaceChange({
-        operation: 'create',
-        fileId: created.id,
-        path: fullPath,
-        fileType: created.fileType,
-        content: parsedContent,
       });
-      return {
-        mtimeMs: created.updatedAt,
-        contentHash: hashText(content),
-        version: versionForNode(created),
-      };
     },
     async listDir(path): Promise<DirEntry[]> {
       const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot);
@@ -474,25 +548,51 @@ export function createLocodeWorkspaceAdapter({
       if (isSkillResourceUri(path)) throw new Error('Skill resources are read-only.');
       const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot);
       if (fullPath === workspaceRoot) throw new Error('Cannot delete the workspace root.');
-      const node = await findNodeByWorkspacePath(fullPath);
-      if (!node) return;
-      if (node.type === 'directory') {
-        await vfs.deleteDirectory(projectId, node.id, options?.recursive === true);
-      } else {
-        await vfs.deleteFile(projectId, node.id);
-      }
-      await emitWorkspaceChange(
-        node.type === 'file'
-          ? {
-              operation: 'delete',
-              fileId: node.id,
-              path: fullPath,
-              fileType: node.fileType,
-            }
-          : undefined,
-      );
+      await enqueueWorkspaceMutation(async () => {
+        invalidateNodeSnapshot();
+        const node = await findNodeByWorkspacePath(fullPath);
+        const exists = node !== undefined;
+        if (options?.expectedExists !== undefined && options.expectedExists !== exists) {
+          throw workspaceWriteConflict('File existence changed since it was read.');
+        }
+        if (!node) return;
+        if (node.type === 'file') {
+          const before = await readTextWithMetadata(fullPath);
+          if (
+            options?.expectedVersion !== undefined &&
+            options.expectedVersion !== before.version
+          ) {
+            throw workspaceWriteConflict('File has changed since it was read.');
+          }
+          if (
+            options?.expectedContentHash !== undefined &&
+            options.expectedContentHash !== before.contentHash
+          ) {
+            throw workspaceWriteConflict('File has changed since it was read.');
+          }
+          if (
+            options?.expectedMtimeMs !== undefined &&
+            options.expectedMtimeMs !== before.mtimeMs
+          ) {
+            throw workspaceWriteConflict('File has changed since it was read.');
+          }
+          await vfs.deleteFile(projectId, node.id);
+        } else {
+          await vfs.deleteDirectory(projectId, node.id, options?.recursive === true);
+        }
+        await emitWorkspaceChange(
+          node.type === 'file'
+            ? {
+                operation: 'delete',
+                fileId: node.id,
+                path: fullPath,
+                fileType: node.fileType,
+              }
+            : undefined,
+        );
+      });
     },
-    async movePath(sourceInput, destinationInput) {
+    async movePath(sourceInput, destinationInput, options) {
       if (isSkillResourceUri(sourceInput) || isSkillResourceUri(destinationInput)) {
         throw new Error('Skill resources are read-only.');
       }
@@ -510,56 +610,97 @@ export function createLocodeWorkspaceAdapter({
         throw new Error('Hidden DB AI context files cannot be moved or renamed.');
       }
 
-      const sourceNode = await findNodeByWorkspacePath(sourcePath);
-      if (!sourceNode) throw new Error(`Source path does not exist: ${sourcePath}`);
-      if (isLocodeDatabaseSnapshotNode(sourceNode)) {
-        throw new Error('Hidden DB AI context files cannot be moved or renamed.');
-      }
-
-      const destinationInfo = await adapter.stat(destinationPath);
-      if (destinationInfo.exists) {
-        throw new Error(`Destination path already exists: ${destinationPath}`);
-      }
-      if (sourceNode.type === 'directory' && isSameOrDescendantPath(destinationPath, sourcePath)) {
-        throw new Error('Cannot move a directory into itself or one of its descendants.');
-      }
-
-      const destinationNodePath = toNodePath(destinationPath, workspaceRoot);
-      if (!destinationNodePath) throw new Error('Destination path must not be the workspace root.');
-      const destinationParentNodePath = dirnameNodePath(destinationNodePath);
-      const destinationParentId = await ensureDirectoryPath(destinationParentNodePath, false);
-      const targetName =
-        sourceNode.type === 'file'
-          ? inferCompatibleMoveTarget(sourceNode, destinationPath).name
-          : basenamePath(destinationNodePath);
-      if (!targetName) throw new Error(`Invalid destination path: ${destinationPath}`);
-
-      const parentChanged = (sourceNode.parentId ?? null) !== destinationParentId;
-      const nameChanged = sourceNode.name !== targetName;
-      let movedNode = sourceNode;
-      if (parentChanged && nameChanged) {
-        const sameNameDestination = `${nodePathToWorkspacePath(destinationParentNodePath, workspaceRoot)}/${displayNameForNode(sourceNode)}`;
+      await enqueueWorkspaceMutation(async () => {
+        invalidateNodeSnapshot();
+        const sourceNode = await findNodeByWorkspacePath(sourcePath);
+        const sourceExists = sourceNode !== undefined;
         if (
-          sameNameDestination !== destinationPath &&
-          (await adapter.stat(sameNameDestination)).exists
+          options?.expectedSourceExists !== undefined &&
+          options.expectedSourceExists !== sourceExists
         ) {
-          throw new Error(
-            `Cannot move and rename in one step because the target directory already contains ${sameNameDestination}. Rename first or choose a destination without that conflict.`,
-          );
+          throw workspaceWriteConflict('Source existence changed since it was read.');
         }
-      }
-      if (parentChanged) {
-        movedNode = await vfs.move(projectId, movedNode.id, destinationParentId);
-      }
-      if (nameChanged) {
-        movedNode = await vfs.rename(projectId, movedNode.id, targetName);
-      }
-      await emitWorkspaceChange({
-        operation: 'move',
-        fileId: movedNode.id,
-        previousPath: sourcePath,
-        path: destinationPath,
-        fileType: movedNode.type === 'file' ? movedNode.fileType : undefined,
+        if (!sourceNode) throw new Error(`Source path does not exist: ${sourcePath}`);
+        if (isLocodeDatabaseSnapshotNode(sourceNode)) {
+          throw new Error('Hidden DB AI context files cannot be moved or renamed.');
+        }
+
+        const destinationInfo = await adapter.stat(destinationPath);
+        if (
+          options?.expectedDestinationExists !== undefined &&
+          options.expectedDestinationExists !== destinationInfo.exists
+        ) {
+          throw workspaceWriteConflict('Destination existence changed since it was read.');
+        }
+        if (destinationInfo.exists) {
+          throw new Error(`Destination path already exists: ${destinationPath}`);
+        }
+        if (sourceNode.type === 'file') {
+          const before = await readTextWithMetadata(sourcePath);
+          if (
+            options?.expectedSourceVersion !== undefined &&
+            options.expectedSourceVersion !== before.version
+          ) {
+            throw workspaceWriteConflict('Source has changed since it was read.');
+          }
+          if (
+            options?.expectedSourceContentHash !== undefined &&
+            options.expectedSourceContentHash !== before.contentHash
+          ) {
+            throw workspaceWriteConflict('Source has changed since it was read.');
+          }
+          if (
+            options?.expectedSourceMtimeMs !== undefined &&
+            options.expectedSourceMtimeMs !== before.mtimeMs
+          ) {
+            throw workspaceWriteConflict('Source has changed since it was read.');
+          }
+        }
+        if (
+          sourceNode.type === 'directory' &&
+          isSameOrDescendantPath(destinationPath, sourcePath)
+        ) {
+          throw new Error('Cannot move a directory into itself or one of its descendants.');
+        }
+
+        const destinationNodePath = toNodePath(destinationPath, workspaceRoot);
+        if (!destinationNodePath)
+          throw new Error('Destination path must not be the workspace root.');
+        const destinationParentNodePath = dirnameNodePath(destinationNodePath);
+        const destinationParentId = await ensureDirectoryPath(destinationParentNodePath, false);
+        const targetName =
+          sourceNode.type === 'file'
+            ? inferCompatibleMoveTarget(sourceNode, destinationPath).name
+            : basenamePath(destinationNodePath);
+        if (!targetName) throw new Error(`Invalid destination path: ${destinationPath}`);
+
+        const parentChanged = (sourceNode.parentId ?? null) !== destinationParentId;
+        const nameChanged = sourceNode.name !== targetName;
+        let movedNode = sourceNode;
+        if (parentChanged && nameChanged) {
+          const sameNameDestination = `${nodePathToWorkspacePath(destinationParentNodePath, workspaceRoot)}/${displayNameForNode(sourceNode)}`;
+          if (
+            sameNameDestination !== destinationPath &&
+            (await adapter.stat(sameNameDestination)).exists
+          ) {
+            throw new Error(
+              `Cannot move and rename in one step because the target directory already contains ${sameNameDestination}. Rename first or choose a destination without that conflict.`,
+            );
+          }
+        }
+        if (parentChanged) {
+          movedNode = await vfs.move(projectId, movedNode.id, destinationParentId);
+        }
+        if (nameChanged) {
+          movedNode = await vfs.rename(projectId, movedNode.id, targetName);
+        }
+        await emitWorkspaceChange({
+          operation: 'move',
+          fileId: movedNode.id,
+          previousPath: sourcePath,
+          path: destinationPath,
+          fileType: movedNode.type === 'file' ? movedNode.fileType : undefined,
+        });
       });
     },
     async listFiles() {
@@ -778,6 +919,20 @@ function displayNameForNode(node: FSNodeMetadata): string {
 
 function versionForNode(node: FSNodeMetadata): string {
   return `${node.id}:${node.updatedAt}`;
+}
+
+function versionForLocalRevision(fileId: string, localRevision: number): string {
+  return `${fileId}:revision:${localRevision}`;
+}
+
+function workspaceWriteConflict(message: string): Error & { code: string } {
+  return Object.assign(new Error(message), { code: 'AGENT_WRITE_CONFLICT' });
+}
+
+function workspaceCasUnavailable(path: string): Error & { code: string } {
+  return Object.assign(new Error(`Workspace cannot atomically guard writes to ${path}.`), {
+    code: 'AGENT_WORKSPACE_CAS_UNAVAILABLE',
+  });
 }
 
 function normalizeAbsoluteRoot(root: string): string {

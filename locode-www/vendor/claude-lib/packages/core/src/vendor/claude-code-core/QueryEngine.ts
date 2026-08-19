@@ -1,21 +1,23 @@
-import type { AgentDefinition } from '../../protocol/agents.js'
-import type { AgentStreamEvent, RuntimeMessage, UserInput } from '../../protocol/events.js'
-import type { RuntimeToolCall } from '../../protocol/tools.js'
-import { createToolRegistryContext, type RuntimeContainer } from '../../runtime/RuntimeContainer.js'
-import { RuntimeAppStateStore } from '../../runtime/RuntimeAppState.js'
-import { RuntimeEventBus } from '../../runtime/RuntimeEventBus.js'
-import { FileStateCache } from '../../runtime/fileState.js'
-import { randomUUID } from '../../runtime/ids.js'
-import { listRuntimeSkills } from '../../runtime/skills.js'
-import type { SkillEffort, SkillToolDefinition } from '../../protocol/skills.js'
-import { skillToolRuntimeName } from '../../skills/skillToolManifest.js'
-import type { CompactSessionOptions } from '../../runtime/types.js'
-import type { RuntimeTool, ToolContextPatch, ToolExecutionResult } from '../../tools/types.js'
-import { runModelTurn, type RunModelTurnOptions, type TurnResult } from './modelTurn.js'
-import { handlePlanSlashCommand } from './planSlashCommands.js'
+import type { AgentDefinition } from '../../protocol/agents.js';
+import type { AgentStreamEvent, RuntimeMessage, UserInput } from '../../protocol/events.js';
+import type { RuntimeToolCall } from '../../protocol/tools.js';
+import {
+  createToolRegistryContext,
+  type RuntimeContainer,
+} from '../../runtime/RuntimeContainer.js';
+import { RuntimeAppStateStore } from '../../runtime/RuntimeAppState.js';
+import { RuntimeEventBus } from '../../runtime/RuntimeEventBus.js';
+import { FileStateCache } from '../../runtime/fileState.js';
+import { randomUUID } from '../../runtime/ids.js';
+import { listRuntimeSkills } from '../../runtime/skills.js';
+import type { SkillEffort, SkillToolDefinition } from '../../protocol/skills.js';
+import { skillToolRuntimeName } from '../../skills/skillToolManifest.js';
+import type { CompactSessionOptions } from '../../runtime/types.js';
+import type { RuntimeTool, ToolContextPatch, ToolExecutionResult } from '../../tools/types.js';
+import { runModelTurn, type RunModelTurnOptions, type TurnResult } from './modelTurn.js';
+import { handlePlanSlashCommand } from './planSlashCommands.js';
 import {
   createMessageId,
-  defaultAgentPrompt,
   errorToMessage,
   finalResult,
   isOutputTokenLimitStopReason,
@@ -23,91 +25,145 @@ import {
   outputTokenRecoveryMessage,
   runtimeError,
   toolAllowedForAgent,
-} from './queryHelpers.js'
+} from './queryHelpers.js';
 import {
   compactMessages as compactRuntimeMessages,
   cloneRuntimeMessages,
   persistTranscript as persistRuntimeTranscript,
-} from './transcript.js'
-import { executeToolCall, toolResultMetadata } from './toolExecution.js'
+} from './transcript.js';
+import { executeToolCall, toolResultMetadata } from './toolExecution.js';
+import {
+  MODEL_STREAM_INCOMPLETE_CODE,
+  MODEL_PROVIDER_INCOMPLETE_CODE,
+  isStructuredModelError,
+} from '../../adapters/modelErrors.js';
+import {
+  createAgentTraceContext,
+  createChildAgentTraceContext,
+  emitAgentTrace,
+  toAgentTraceError,
+  type AgentTraceContext,
+} from '../../protocol/trace.js';
+import type { SubagentResult, SubagentTaskRequest } from '../../protocol/subagents.js';
+import {
+  createSubagentFileActivity,
+  formatSubagentResultsForParent,
+  recordSubagentFileActivity,
+} from '../../protocol/subagents.js';
+import { isTerminalSubagentState, SubagentError } from '../../runtime/SubagentCoordinator.js';
+import { createScopedWorkspaceAdapter } from '../../runtime/scopedWorkspace.js';
 
-const MAX_OUTPUT_TOKENS_RECOVERY_LIMIT = 3
-const AGENT_TOOL_NAME = 'Agent'
-const MAX_PARALLEL_AGENT_TOOL_CALLS = 4
+const MAX_OUTPUT_TOKENS_RECOVERY_LIMIT = 3;
+const AGENT_TOOL_NAME = 'Agent';
+const MAX_PARALLEL_AGENT_TOOL_CALLS = 3;
 
 type ExecutedToolCall = {
-  toolCall: RuntimeToolCall
-  result: ToolExecutionResult
-}
+  toolCall: RuntimeToolCall;
+  result: ToolExecutionResult;
+};
 
 type ActiveToolCallRunner = {
-  index: number
-  toolCall: RuntimeToolCall
-  iterator: AsyncGenerator<AgentStreamEvent, ToolExecutionResult>
-  next: Promise<IteratorResult<AgentStreamEvent, ToolExecutionResult>>
-}
+  index: number;
+  toolCall: RuntimeToolCall;
+  iterator: AsyncGenerator<AgentStreamEvent, ToolExecutionResult>;
+  next: Promise<IteratorResult<AgentStreamEvent, ToolExecutionResult>>;
+};
 
 export interface QueryEngineOptions {
-  container: RuntimeContainer
-  tools: RuntimeTool[]
-  messages?: RuntimeMessage[]
-  agentId?: string
-  parentToolUseId?: string
-  agentPrompt?: string
+  container: RuntimeContainer;
+  tools: RuntimeTool[];
+  messages?: RuntimeMessage[];
+  agentId?: string;
+  parentToolUseId?: string;
+  agentPrompt?: string;
 }
 
 export class QueryEngine {
-  private readonly container: RuntimeContainer
-  private tools: RuntimeTool[]
-  private readonly messages: RuntimeMessage[]
-  private readonly agentId?: string
-  private readonly parentToolUseId?: string
-  private readonly agentPrompt?: string
+  private readonly container: RuntimeContainer;
+  private tools: RuntimeTool[];
+  private readonly messages: RuntimeMessage[];
+  private readonly agentId?: string;
+  private readonly parentToolUseId?: string;
+  private readonly agentPrompt?: string;
+  private activeTrace?: AgentTraceContext;
+  private persistedSidechainMessages = 0;
 
   constructor(options: QueryEngineOptions) {
-    this.container = options.container
-    this.tools = options.tools
-    this.messages = options.messages ?? []
-    this.agentId = options.agentId
-    this.parentToolUseId = options.parentToolUseId
-    this.agentPrompt = options.agentPrompt
+    this.container = options.container;
+    this.tools = options.tools;
+    this.messages = options.messages ?? [];
+    this.agentId = options.agentId;
+    this.parentToolUseId = options.parentToolUseId;
+    this.agentPrompt = options.agentPrompt;
   }
 
   getMessages(): RuntimeMessage[] {
-    return cloneRuntimeMessages(this.messages)
+    return cloneRuntimeMessages(this.messages);
   }
 
   async compact(options: CompactSessionOptions = {}): Promise<AgentStreamEvent> {
-    const event = await this.compactMessages(options)
-    await this.persistTranscript()
-    return event
+    const event = await this.compactMessages(options);
+    await this.persistTranscript();
+    return event;
   }
 
   async *submitMessage(input: string | UserInput): AsyncGenerator<AgentStreamEvent, string> {
-    const startedAt = Date.now()
+    const startedAt = Date.now();
+    const suppliedTrace = typeof input === 'string' ? undefined : input.trace;
+    const runTrace = createAgentTraceContext({
+      ...suppliedTrace,
+      sessionId: this.container.sessionId,
+      rootSessionId:
+        suppliedTrace?.rootSessionId ?? suppliedTrace?.sessionId ?? this.container.sessionId,
+      agentId: this.agentId ?? suppliedTrace?.agentId,
+      spanId: suppliedTrace?.spanId ?? `span_${randomUUID()}`,
+    });
+    this.activeTrace = runTrace;
+    emitAgentTrace(this.container.adapters.trace, {
+      source: 'core.runtime',
+      level: 'info',
+      category: 'run',
+      name: 'agent.run.started',
+      context: runTrace,
+      data: { model: this.container.model, agentId: this.agentId, engineId: 'claude' },
+    });
     const makeFinalResult = (
       text: string,
       isError: boolean,
       resultStopReason?: string | null,
       resultUsage?: unknown,
       errors?: string[],
-    ): AgentStreamEvent => finalResult(this.container.sessionId, text, isError, resultStopReason, resultUsage, {
-      errors,
-      durationMs: Math.max(0, Date.now() - startedAt),
-    })
+    ): AgentStreamEvent => {
+      const trace = this.activeTrace ?? runTrace;
+      const durationMs = Math.max(0, Date.now() - startedAt);
+      emitAgentTrace(this.container.adapters.trace, {
+        source: 'core.runtime',
+        level: isError ? 'error' : 'info',
+        category: 'run',
+        name: isError ? 'agent.run.failed' : 'agent.run.completed',
+        context: trace,
+        durationMs,
+        data: { stopReason: resultStopReason, usage: resultUsage, errors },
+      });
+      return finalResult(this.container.sessionId, text, isError, resultStopReason, resultUsage, {
+        errors,
+        durationMs,
+        trace,
+      });
+    };
 
-    const planCommand = await handlePlanSlashCommand(input, this.container)
+    const planCommand = await handlePlanSlashCommand(input, this.container);
     if (planCommand.type === 'result') {
-      yield makeFinalResult(planCommand.text, false, 'command')
-      return planCommand.text
+      yield makeFinalResult(planCommand.text, false, 'command');
+      return planCommand.text;
     }
-    const submittedInput = planCommand.input
-    const text = typeof submittedInput === 'string' ? submittedInput : submittedInput.text
+    const submittedInput = planCommand.input;
+    const text = typeof submittedInput === 'string' ? submittedInput : submittedInput.text;
     const prepared = await this.container.attachmentStore?.prepare(
       text,
       typeof submittedInput === 'string' ? undefined : submittedInput.attachments,
-    )
-    const content = prepared?.text ?? text
+    );
+    const content = prepared?.text ?? text;
     this.messages.push({
       id: createMessageId('user'),
       role: 'user',
@@ -120,234 +176,743 @@ export class QueryEngine {
               ...submittedInput.metadata,
               ...(prepared?.records?.length ? { attachments: prepared.records } : {}),
             },
-    })
-    await this.persistTranscript()
+    });
+    await this.persistTranscript();
 
-    let finalText = ''
-    let stopReason: string | null | undefined
-    let usage: unknown
-    let outputTokenRecoveries = 0
+    let finalText = '';
+    let stopReason: string | null | undefined;
+    let usage: unknown;
+    let outputTokenRecoveries = 0;
+    let backgroundBarrierUsed = false;
+    let completedNormally = false;
 
-    for (let turn = 0; turn < this.container.maxTurns; turn++) {
-      if (this.container.abortController.signal.aborted) {
-        const reason = this.container.abortController.signal.reason
-        yield runtimeError(`Interrupted${reason ? `: ${String(reason)}` : ''}`, this.agentId)
-        yield makeFinalResult(finalText, true, 'interrupted', usage)
-        await this.persistTranscript()
-        return finalText
-      }
-
-      let assistant: TurnResult
-      try {
-        assistant = yield* this.runModelTurn()
-        if (this.needsRequiredToolChoiceRetry(assistant)) {
-          assistant = yield* this.runModelTurn({ toolChoice: 'required' })
+    try {
+      for (let turn = 0; turn < this.container.maxTurns; turn++) {
+        const turnTrace = createAgentTraceContext({
+          ...runTrace,
+          turnId: `turn_${turn + 1}_${randomUUID()}`,
+          spanId: `span_${randomUUID()}`,
+          parentSpanId: runTrace.spanId,
+          modelRequestId: undefined,
+          toolUseId: undefined,
+        });
+        this.activeTrace = turnTrace;
+        emitAgentTrace(this.container.adapters.trace, {
+          source: 'core.runtime',
+          level: 'info',
+          category: 'turn',
+          name: 'agent.turn.started',
+          context: turnTrace,
+          data: { turn: turn + 1 },
+        });
+        if (this.container.abortController.signal.aborted) {
+          const reason = this.container.abortController.signal.reason;
+          await this.finalizeFailedRootSubagents(
+            turnTrace,
+            `Parent agent interrupted${reason ? `: ${String(reason)}` : '.'}`,
+          );
+          yield runtimeError(
+            `Interrupted${reason ? `: ${String(reason)}` : ''}`,
+            this.agentId,
+            undefined,
+            turnTrace,
+          );
+          emitAgentTrace(this.container.adapters.trace, {
+            source: 'core.runtime',
+            level: 'warn',
+            category: 'turn',
+            name: 'agent.turn.failed',
+            context: turnTrace,
+            data: { stopReason: 'interrupted' },
+          });
+          yield makeFinalResult(finalText, true, 'interrupted', usage);
+          await this.persistTranscript();
+          return finalText;
         }
-      } catch (error) {
-        yield runtimeError(errorToMessage(error), this.agentId, error)
-        yield makeFinalResult(finalText, true, 'error', usage, [
-          errorToMessage(error),
-        ])
-        await this.persistTranscript()
-        return finalText
-      }
 
-      finalText = assistant.text
-      stopReason = assistant.stopReason
-      usage = assistant.usage
-      const outputLimitHit = isOutputTokenLimitStopReason(assistant.stopReason)
-      const assistantToolCalls = outputLimitHit ? [] : assistant.toolCalls
-      if (assistant.text.length > 0 || assistantToolCalls.length > 0) {
-        this.messages.push({
-          id: assistant.messageId,
-          role: 'assistant',
-          content: assistant.text,
-          toolCalls: assistantToolCalls,
-          metadata: {
-            stopReason: assistant.stopReason,
-            usage: assistant.usage,
-            ...(assistant.reasoning ? { reasoningContent: assistant.reasoning } : {}),
-            ...(assistant.webSearches?.length ? { webSearches: assistant.webSearches } : {}),
-            ...(outputLimitHit && assistant.toolCalls.length > 0
-              ? { droppedToolCallsDueToOutputLimit: assistant.toolCalls.length }
-              : {}),
-          },
-        })
-        await this.persistTranscript()
-        yield {
-          type: 'assistant_message',
-          messageId: assistant.messageId,
-          text: assistant.text,
-          content: assistantToolCalls.length
-            ? [{ type: 'text', text: assistant.text }, ...assistantToolCalls]
-            : [{ type: 'text', text: assistant.text }],
-          agentId: this.agentId,
+        const suppressPreliminaryAssistant =
+          !this.agentId &&
+          !backgroundBarrierUsed &&
+          this.container.subagentCoordinator.list(runTrace.rootRunId).some((run) => run.background);
+        let assistant: TurnResult;
+        try {
+          assistant = yield* this.runModelTurn({}, suppressPreliminaryAssistant);
+          if (this.needsRequiredToolChoiceRetry(assistant)) {
+            assistant = yield* this.runModelTurn(
+              { toolChoice: 'required' },
+              suppressPreliminaryAssistant,
+            );
+          }
+        } catch (error) {
+          const partial = partialAssistantResult(error);
+          if (partial) {
+            finalText = partial.text;
+            this.activeTrace = createAgentTraceContext({
+              ...turnTrace,
+              modelRequestId: partial.modelRequestId ?? turnTrace.modelRequestId,
+              spanId: partial.spanId ?? turnTrace.spanId,
+              parentSpanId: partial.parentSpanId ?? turnTrace.parentSpanId,
+            });
+            yield {
+              type: 'assistant_message',
+              messageId: partial.messageId,
+              text: partial.text,
+              content: [{ type: 'text', text: partial.text }],
+              agentId: this.agentId,
+            };
+          }
+          emitAgentTrace(this.container.adapters.trace, {
+            source: 'core.runtime',
+            level: 'error',
+            category: 'turn',
+            name: 'agent.turn.failed',
+            context: turnTrace,
+            data: { stopReason: partial?.status ?? 'error' },
+            error: toAgentTraceError(error),
+          });
+          await this.finalizeFailedRootSubagents(
+            this.activeTrace ?? turnTrace,
+            `Parent model request failed: ${errorToMessage(error)}`,
+          );
+          yield runtimeError(errorToMessage(error), this.agentId, error, this.activeTrace);
+          yield makeFinalResult(finalText, true, partial?.status ?? 'error', usage, [
+            errorToMessage(error),
+          ]);
+          await this.persistTranscript();
+          return finalText;
         }
-      }
 
-      if (outputLimitHit) {
-        if (outputTokenRecoveries < MAX_OUTPUT_TOKENS_RECOVERY_LIMIT) {
-          outputTokenRecoveries += 1
+        finalText = assistant.text;
+        stopReason = assistant.stopReason;
+        usage = assistant.usage;
+        const outputLimitHit = isOutputTokenLimitStopReason(assistant.stopReason);
+        const assistantToolCalls = outputLimitHit ? [] : assistant.toolCalls;
+        if (assistant.text.length > 0 || assistantToolCalls.length > 0) {
           this.messages.push({
-            id: createMessageId('user'),
-            role: 'user',
-            content: outputTokenRecoveryMessage(
-              outputTokenRecoveries,
-              MAX_OUTPUT_TOKENS_RECOVERY_LIMIT,
-            ),
+            id: assistant.messageId,
+            role: 'assistant',
+            content: assistant.text,
+            toolCalls: assistantToolCalls,
             metadata: {
-              runtime: 'max_output_tokens_recovery',
               stopReason: assistant.stopReason,
-              attempt: outputTokenRecoveries,
+              usage: assistant.usage,
+              ...(assistant.reasoning ? { reasoningContent: assistant.reasoning } : {}),
+              ...(assistant.webSearches?.length ? { webSearches: assistant.webSearches } : {}),
+              ...(outputLimitHit && assistant.toolCalls.length > 0
+                ? { droppedToolCallsDueToOutputLimit: assistant.toolCalls.length }
+                : {}),
             },
-          })
-          await this.persistTranscript()
-          continue
+          });
+          await this.persistTranscript();
+          if (!suppressPreliminaryAssistant) {
+            yield {
+              type: 'assistant_message',
+              messageId: assistant.messageId,
+              text: assistant.text,
+              content: assistantToolCalls.length
+                ? [{ type: 'text', text: assistant.text }, ...assistantToolCalls]
+                : [{ type: 'text', text: assistant.text }],
+              agentId: this.agentId,
+            };
+          }
         }
 
-        const message = `Model hit the output token limit ${MAX_OUTPUT_TOKENS_RECOVERY_LIMIT} times and did not finish the turn.`
-        yield runtimeError(message, this.agentId)
-        yield makeFinalResult(assistant.text, true, stopReason, usage, [message])
-        await this.persistTranscript()
-        return assistant.text
+        if (outputLimitHit) {
+          if (outputTokenRecoveries < MAX_OUTPUT_TOKENS_RECOVERY_LIMIT) {
+            outputTokenRecoveries += 1;
+            this.messages.push({
+              id: createMessageId('user'),
+              role: 'user',
+              content: outputTokenRecoveryMessage(
+                outputTokenRecoveries,
+                MAX_OUTPUT_TOKENS_RECOVERY_LIMIT,
+              ),
+              metadata: {
+                runtime: 'max_output_tokens_recovery',
+                stopReason: assistant.stopReason,
+                attempt: outputTokenRecoveries,
+              },
+            });
+            await this.persistTranscript();
+            continue;
+          }
+
+          const message = `Model hit the output token limit ${MAX_OUTPUT_TOKENS_RECOVERY_LIMIT} times and did not finish the turn.`;
+          await this.finalizeFailedRootSubagents(turnTrace, message);
+          yield runtimeError(message, this.agentId);
+          yield makeFinalResult(assistant.text, true, stopReason, usage, [message]);
+          await this.persistTranscript();
+          return assistant.text;
+        }
+
+        if (assistantToolCalls.length === 0 && isToolStopReason(assistant.stopReason)) {
+          const message =
+            'Model finished with tool_calls but did not include a parseable tool call payload, even after retrying once with tool_choice=required. Enable MODEL_DEBUG=1 to inspect provider stream chunks, or use a model/provider that supports OpenAI function calling.';
+          await this.finalizeFailedRootSubagents(turnTrace, message);
+          yield runtimeError(message, this.agentId);
+          yield makeFinalResult(assistant.text, true, stopReason, usage, [message]);
+          await this.persistTranscript();
+          return assistant.text;
+        }
+
+        if (assistantToolCalls.length === 0) {
+          if (!this.agentId && !backgroundBarrierUsed) {
+            const background = this.container.subagentCoordinator
+              .list(runTrace.rootRunId)
+              .filter((run) => run.background);
+            if (background.length > 0) {
+              backgroundBarrierUsed = true;
+              if (background.some((run) => !isTerminalSubagentState(run.state))) {
+                const waited = await this.container.subagentCoordinator.wait(
+                  background.map((run) => run.runId),
+                  this.container.subagents?.maxRunMs,
+                );
+                const remaining = waited.filter((run) => !isTerminalSubagentState(run.state));
+                for (const run of remaining) {
+                  this.container.subagentCoordinator.cancel(
+                    run.runId,
+                    'Parent completion barrier timed out.',
+                  );
+                }
+                if (remaining.length > 0) {
+                  await this.container.subagentCoordinator.wait(
+                    remaining.map((run) => run.runId),
+                    1_000,
+                  );
+                }
+              }
+              const results = this.container.subagentCoordinator
+                .list(runTrace.rootRunId)
+                .filter((run) => run.background && run.result)
+                .map((run) => run.result!);
+              if (results.length > 0) {
+                const injectedResults = formatSubagentResultsForParent(results);
+                emitAgentTrace(this.container.adapters.trace, {
+                  source: 'core.runtime',
+                  level: 'info',
+                  category: 'subagent',
+                  name: 'subagent.barrier.results_injected',
+                  context: runTrace,
+                  data: {
+                    count: results.length,
+                    injectedResultsBytes: new TextEncoder().encode(injectedResults).byteLength,
+                  },
+                });
+                this.messages.push({
+                  id: createMessageId('subagent_results'),
+                  role: 'user',
+                  content: injectedResults,
+                  metadata: { runtime: 'subagent_barrier', isMeta: true },
+                });
+                await this.persistTranscript();
+                continue;
+              }
+            }
+          }
+          emitAgentTrace(this.container.adapters.trace, {
+            source: 'core.runtime',
+            level: 'info',
+            category: 'turn',
+            name: 'agent.turn.completed',
+            context: turnTrace,
+            data: { stopReason, usage, toolCallCount: 0 },
+          });
+          completedNormally = true;
+          yield makeFinalResult(assistant.text, false, stopReason, usage);
+          await this.persistTranscript();
+          return assistant.text;
+        }
+
+        const pendingNewMessages: RuntimeMessage[] = [];
+        try {
+          yield* this.executeToolCallBatches(assistantToolCalls, pendingNewMessages);
+        } catch (error) {
+          await this.finalizeFailedRootSubagents(
+            turnTrace,
+            `Parent tool execution failed: ${errorToMessage(error)}`,
+          );
+          throw error;
+        }
+        if (pendingNewMessages.length > 0) {
+          this.messages.push(...pendingNewMessages);
+          await this.persistTranscript();
+        }
+        emitAgentTrace(this.container.adapters.trace, {
+          source: 'core.runtime',
+          level: 'info',
+          category: 'turn',
+          name: 'agent.turn.completed',
+          context: turnTrace,
+          data: { stopReason, usage, toolCallCount: assistantToolCalls.length },
+        });
       }
 
-      if (assistantToolCalls.length === 0 && isToolStopReason(assistant.stopReason)) {
-        const message =
-          'Model finished with tool_calls but did not include a parseable tool call payload, even after retrying once with tool_choice=required. Enable MODEL_DEBUG=1 to inspect provider stream chunks, or use a model/provider that supports OpenAI function calling.'
-        yield runtimeError(message, this.agentId)
-        yield makeFinalResult(assistant.text, true, stopReason, usage, [message])
-        await this.persistTranscript()
-        return assistant.text
-      }
-
-      if (assistantToolCalls.length === 0) {
-        yield makeFinalResult(assistant.text, false, stopReason, usage)
-        await this.persistTranscript()
-        return assistant.text
-      }
-
-      const pendingNewMessages: RuntimeMessage[] = []
-      yield* this.executeToolCallBatches(assistantToolCalls, pendingNewMessages)
-      if (pendingNewMessages.length > 0) {
-        this.messages.push(...pendingNewMessages)
-        await this.persistTranscript()
+      await this.finalizeFailedRootSubagents(
+        this.activeTrace ?? runTrace,
+        `Maximum agent turns reached (${this.container.maxTurns}).`,
+      );
+      yield runtimeError(`Maximum agent turns reached (${this.container.maxTurns}).`, this.agentId);
+      yield makeFinalResult(finalText, true, 'max_turns', usage, ['Maximum agent turns reached.']);
+      await this.persistTranscript();
+      return finalText;
+    } catch (error) {
+      await this.finalizeFailedRootSubagents(
+        this.activeTrace ?? runTrace,
+        `Parent agent failed: ${errorToMessage(error)}`,
+      );
+      throw error;
+    } finally {
+      if (!completedNormally) {
+        await this.finalizeFailedRootSubagents(
+          this.activeTrace ?? runTrace,
+          'Parent agent stream ended before successful completion.',
+        );
       }
     }
+  }
 
-    yield runtimeError(`Maximum agent turns reached (${this.container.maxTurns}).`, this.agentId)
-    yield makeFinalResult(finalText, true, 'max_turns', usage, [
-      'Maximum agent turns reached.',
-    ])
-    await this.persistTranscript()
-    return finalText
+  private async finalizeFailedRootSubagents(
+    trace: AgentTraceContext,
+    reason: string,
+  ): Promise<void> {
+    // Child engines share the root id with their parent. Their executor owns
+    // normalization to failed/conflicted/canceled; a child must never cancel
+    // itself (or its siblings) while reporting its own terminal result.
+    if (this.agentId) return;
+    const activeRuns = this.container.subagentCoordinator
+      .list(trace.rootRunId)
+      .filter((run) => !isTerminalSubagentState(run.state));
+    if (activeRuns.length === 0) return;
+
+    const cancellation = Object.assign(new Error(reason), { name: 'AbortError' });
+    for (const run of activeRuns) {
+      this.container.permissionChannel.rejectForRun(run.runId, cancellation);
+    }
+    this.container.subagentCoordinator.cancelAll(trace.rootRunId, reason);
+    await this.container.subagentCoordinator.wait(
+      activeRuns.map((run) => run.runId),
+      1_000,
+    );
+    emitAgentTrace(this.container.adapters.trace, {
+      source: 'core.runtime',
+      level: 'warn',
+      category: 'subagent',
+      name: 'subagent.parent_failed_cleanup',
+      context: trace,
+      data: {
+        rootRunId: trace.rootRunId,
+        canceledRunIds: activeRuns.map((run) => run.runId),
+        reason,
+      },
+    });
   }
 
   private async *runModelTurn(
     options: RunModelTurnOptions = {},
+    suppressAssistantPresentation = false,
   ): AsyncGenerator<AgentStreamEvent, TurnResult> {
-    return yield* runModelTurn({
-      container: this.container,
-      tools: this.visibleTools(),
-      messages: this.messages,
-      agentId: this.agentId,
-      parentToolUseId: this.parentToolUseId,
-      agentPrompt: this.agentPrompt,
-      options,
-      compactMessages: compactOptions => this.compactMessages(compactOptions),
-      persistTranscript: () => this.persistTranscript(),
-    })
+    const parentTrace =
+      this.activeTrace ??
+      createAgentTraceContext({
+        sessionId: this.container.sessionId,
+        agentId: this.agentId,
+      });
+    const trace = createAgentTraceContext({
+      ...parentTrace,
+      modelRequestId: `model_${randomUUID()}`,
+      spanId: `span_${randomUUID()}`,
+      parentSpanId: parentTrace.spanId,
+    });
+    this.activeTrace = trace;
+    emitAgentTrace(this.container.adapters.trace, {
+      source: 'core.runtime',
+      level: 'info',
+      category: 'model',
+      name: 'model.turn.started',
+      context: trace,
+      data: { model: this.container.model, toolChoice: options.toolChoice },
+    });
+    try {
+      const turn = runModelTurn({
+        container: this.container,
+        tools: this.visibleTools(),
+        messages: this.messages,
+        agentId: this.agentId,
+        parentToolUseId: this.parentToolUseId,
+        agentPrompt: this.agentPrompt,
+        options,
+        trace,
+        compactMessages: (compactOptions) => this.compactMessages(compactOptions),
+        persistTranscript: () => this.persistTranscript(),
+      });
+      let result!: TurnResult;
+      while (true) {
+        const step = await turn.next();
+        if (step.done) {
+          result = step.value;
+          break;
+        }
+        if (!suppressAssistantPresentation || !isAssistantPresentationEvent(step.value)) {
+          yield step.value;
+        }
+      }
+      emitAgentTrace(this.container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'info',
+        category: 'model',
+        name: 'model.turn.completed',
+        context: trace,
+        data: { stopReason: result.stopReason, usage: result.usage },
+      });
+      return result;
+    } catch (error) {
+      emitAgentTrace(this.container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'error',
+        category: 'model',
+        name: 'model.turn.failed',
+        context: trace,
+        error: toAgentTraceError(error),
+      });
+      throw error;
+    }
   }
 
   private async *runSubagent(input: {
-    agentType: string
-    description: string
-    prompt: string
-    model?: string
-    allowedTools?: string[]
-    effort?: SkillEffort
-    maxTurns?: number
-    parentToolUseId?: string
+    agentType: string;
+    description: string;
+    prompt: string;
+    model?: string;
+    allowedTools?: string[];
+    effort?: SkillEffort;
+    maxTurns?: number;
+    parentToolUseId?: string;
+    runInBackground?: boolean;
+    access?: 'read' | 'write';
+    writeScopes?: string[];
+    acceptanceCriteria?: string[];
+    referencedPaths?: string[];
+    contextSummary?: string;
   }): AsyncGenerator<AgentStreamEvent, string> {
-    const definition = this.findAgent(input.agentType)
-    const agentId = `agent_${randomUUID()}`
-    yield {
-      type: 'subagent_start',
-      agentId,
+    const definition = this.findAgent(input.agentType);
+    if (!definition) {
+      throw new SubagentError('AGENT_UNKNOWN_TYPE', `Unknown sub-agent type: ${input.agentType}`);
+    }
+    if (this.agentId) {
+      throw new SubagentError('AGENT_MAX_DEPTH', 'Sub-agents cannot delegate to other sub-agents.');
+    }
+    const parentTrace =
+      this.activeTrace ??
+      createAgentTraceContext({
+        sessionId: this.container.sessionId,
+        agentId: this.agentId,
+      });
+    const access =
+      input.access ?? definition.access ?? this.container.subagents?.defaultAccess ?? 'read';
+    const roleModel =
+      this.container.subagents?.roleModels?.[
+        input.agentType as keyof NonNullable<typeof this.container.subagents.roleModels>
+      ];
+    const configuredModel =
+      roleModel ??
+      (definition.roleModel && definition.roleModel !== 'inherit'
+        ? definition.roleModel
+        : definition.model && definition.model !== 'inherit'
+          ? definition.model
+          : undefined);
+    const requestedModel = input.model ?? configuredModel;
+    const modelResolution = resolveSubagentModel(
+      requestedModel,
+      this.container.model,
+      this.container.subagents?.availableModels,
+      input.model !== undefined,
+    );
+    if (modelResolution.fallback) {
+      emitAgentTrace(this.container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'warn',
+        category: 'scheduler',
+        name: 'subagent.model.fallback',
+        context: parentTrace,
+        data: { requestedModel, fallbackModel: this.container.model, agentType: input.agentType },
+      });
+    }
+    const request: SubagentTaskRequest = {
+      traceId: parentTrace.traceId,
+      rootRunId: parentTrace.rootRunId,
+      parentRunId: parentTrace.runId,
+      parentAgentId: this.agentId,
+      sessionId: this.container.sessionId,
+      rootSessionId: parentTrace.rootSessionId ?? this.container.sessionId,
       agentType: input.agentType,
       description: input.description,
-      async: false,
+      prompt: input.prompt,
+      cwd: this.container.currentDirectory,
+      access,
+      writeScopes: input.writeScopes ?? definition.defaultWriteScopes,
+      acceptanceCriteria: input.acceptanceCriteria,
+      referencedPaths: input.referencedPaths,
+      contextSummary: input.contextSummary,
+      model: modelResolution.model,
+      maxTurns: input.maxTurns ?? definition.maxTurns,
+      depth: 1,
+      background: input.runInBackground,
       parentToolUseId: input.parentToolUseId,
+    };
+    if (access === 'write' && !request.writeScopes?.length) {
+      throw new SubagentError(
+        'AGENT_WRITE_SCOPE_REQUIRED',
+        'Write-enabled sub-agents require at least one explicit write scope.',
+      );
     }
+    const handle = this.container.subagentCoordinator.start(request, async (execution) => {
+      const childTrace = createChildAgentTraceContext(parentTrace, {
+        runId: execution.run.runId,
+        agentId: execution.run.agentId,
+        sessionId: execution.run.agentId,
+        spanId: `span_${randomUUID()}`,
+        parentSpanId: parentTrace.spanId,
+      });
+      emitAgentTrace(this.container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'info',
+        category: 'subagent',
+        name: 'subagent.started',
+        context: childTrace,
+        data: {
+          agentType: input.agentType,
+          description: input.description,
+          access,
+          displayName: execution.run.displayName,
+          background: execution.run.background,
+        },
+      });
 
-    const parentMode = this.container.appState.get().permissionMode
-    const childContainer: RuntimeContainer = {
-      ...this.container,
-      sessionId: this.container.sessionId,
-      model:
-        input.model ??
-        (definition?.model && definition.model !== 'inherit' ? definition.model : this.container.model),
-      maxTurns: input.maxTurns ?? definition?.maxTurns ?? this.container.maxTurns,
-      appState: new RuntimeAppStateStore({
-        permissionMode: parentMode === 'plan' ? 'plan' : definition?.permissionMode ?? parentMode,
-        todos: [],
-        skillAllowedTools: input.allowedTools,
-        skillEffort: input.effort,
-      }),
-      eventBus: new RuntimeEventBus(),
-      fileState: new FileStateCache(),
-      abortController: this.container.abortController,
-      metadata: {
-        ...this.container.metadata,
-        parentSessionId: this.container.sessionId,
-        parentAgentId: this.agentId,
-        agentType: input.agentType,
-        ...(input.effort !== undefined ? { effort: input.effort } : {}),
-      },
-    }
-    const childTools = childContainer
-      .createToolsForSession(createToolRegistryContext(childContainer))
-      .filter(tool => toolAllowedForAgent(tool.name, definition))
-    const childEngine = new QueryEngine({
-      container: childContainer,
-      tools: childTools,
-      agentId,
+      const parentMode = this.container.appState.get().permissionMode;
+      const childAbortController = controllerFollowing(execution.signal);
+      const scopedWorkspace = await createScopedWorkspaceAdapter(
+        this.container.adapters.workspace,
+        this.container.currentDirectory,
+        access,
+        execution.run.writeScopes,
+        execution.signal,
+      );
+      execution.signal.addEventListener(
+        'abort',
+        () => {
+          this.container.permissionChannel.rejectForRun(
+            execution.run.runId,
+            Object.assign(new Error(String(execution.signal.reason ?? 'Sub-agent canceled.')), {
+              name: 'AbortError',
+            }),
+          );
+        },
+        { once: true },
+      );
+      const childContainer: RuntimeContainer = {
+        ...this.container,
+        adapters: { ...this.container.adapters, workspace: scopedWorkspace },
+        sessionId: execution.run.agentId,
+        model: request.model,
+        maxTurns: execution.context.maxTurns,
+        appState: new RuntimeAppStateStore({
+          permissionMode:
+            parentMode === 'plan' ? 'plan' : (definition.permissionMode ?? parentMode),
+          todos: [],
+          skillAllowedTools: input.allowedTools,
+          skillEffort: input.effort,
+        }),
+        eventBus: new RuntimeEventBus(),
+        fileState: new FileStateCache(),
+        abortController: childAbortController,
+        subagents: { ...this.container.subagents, enabled: false },
+        agents: [],
+        metadata: {
+          ...this.container.metadata,
+          parentSessionId: this.container.sessionId,
+          parentAgentId: this.agentId,
+          agentType: input.agentType,
+          subagent: true,
+          agentId: execution.run.agentId,
+          runId: execution.run.runId,
+          rootRunId: execution.run.rootRunId,
+          priority: 'subagent',
+          displayName: execution.run.displayName,
+          ...(input.effort !== undefined ? { effort: input.effort } : {}),
+        },
+      };
+      const childTools = childContainer
+        .createToolsForSession(createToolRegistryContext(childContainer))
+        .filter((tool) => toolAllowedForAgent(tool.name, definition))
+        .filter((tool) => tool.name !== AGENT_TOOL_NAME && !tool.name.startsWith('Agent'))
+        .filter((tool) => toolAllowedForAccess(tool, access));
+      const childEngine = new QueryEngine({
+        container: childContainer,
+        tools: childTools,
+        agentId: execution.run.agentId,
+        parentToolUseId: input.parentToolUseId,
+        agentPrompt: definition.prompt,
+      });
+
+      const contextPackBytes = new TextEncoder().encode(
+        JSON.stringify(execution.context),
+      ).byteLength;
+      let text = '';
+      let isError = false;
+      let stopReason: string | null | undefined;
+      let usage: unknown;
+      let conflict: { code: string; message: string } | undefined;
+      const fileActivity = createSubagentFileActivity();
+      try {
+        for await (const event of childEngine.submitMessage({
+          text: JSON.stringify(execution.context),
+          trace: childTrace,
+        })) {
+          if (event.type === 'result') {
+            text = event.text;
+            isError = event.isError;
+            stopReason = event.stopReason;
+            usage = event.usage;
+          }
+          recordSubagentFileActivity(fileActivity, event);
+          if (event.type === 'tool_result' && isSubagentWriteFailureCode(event.errorCode)) {
+            conflict = {
+              code: event.errorCode!,
+              message:
+                typeof event.result === 'string' ? event.result : JSON.stringify(event.result),
+            };
+            childAbortController.abort(new SubagentError(event.errorCode!, conflict.message));
+          }
+          execution.emit({ type: 'subagent_event', agentId: execution.run.agentId, event });
+        }
+        if (execution.signal.aborted) {
+          const reason = execution.signal.reason;
+          throw reason instanceof Error
+            ? reason
+            : Object.assign(new Error(String(reason ?? 'Sub-agent canceled.')), {
+                name: 'AbortError',
+              });
+        }
+      } catch (error) {
+        if (conflict) {
+          text = conflict.message;
+          isError = true;
+          stopReason = 'conflicted';
+        } else {
+          const timeout = error instanceof SubagentError && error.code === 'AGENT_TIMEOUT';
+          const terminalName = timeout
+            ? 'subagent.interrupted'
+            : execution.signal.aborted
+              ? 'subagent.canceled'
+              : 'subagent.failed';
+          emitAgentTrace(this.container.adapters.trace, {
+            source: 'core.runtime',
+            level: execution.signal.aborted ? 'warn' : 'error',
+            category: 'subagent',
+            name: terminalName,
+            context: childTrace,
+            data: {
+              agentType: input.agentType,
+              contextPackBytes,
+              returnedResultBytes: 0,
+              returnedSummaryChars: 0,
+            },
+            error: toAgentTraceError(error),
+          });
+          throw error;
+        }
+      }
+      const normalizedUsage = numericUsage(usage);
+      const resultStatus: SubagentResult['status'] = conflict
+        ? 'conflicted'
+        : isError
+          ? stopReason === 'incomplete'
+            ? 'incomplete'
+            : 'failed'
+          : 'completed';
+      const resultSummary = conflict?.message || text;
+      emitAgentTrace(this.container.adapters.trace, {
+        source: 'core.runtime',
+        level: resultStatus === 'completed' ? 'info' : 'error',
+        category: 'subagent',
+        name: `subagent.${resultStatus}`,
+        context: childTrace,
+        data: {
+          agentType: input.agentType,
+          stopReason,
+          contextPackBytes,
+          returnedResultBytes: new TextEncoder().encode(
+            JSON.stringify({
+              status: resultStatus,
+              summary: resultSummary,
+              usage: normalizedUsage,
+            }),
+          ).byteLength,
+          returnedSummaryChars: resultSummary.length,
+          childInputTokens: normalizedUsage?.inputTokens,
+          childOutputTokens: normalizedUsage?.outputTokens,
+        },
+      });
+      return {
+        status: resultStatus,
+        summary: resultSummary,
+        filesRead: fileActivity.filesRead,
+        filesChanged: fileActivity.filesChanged,
+        usage: normalizedUsage,
+        errorCode: conflict?.code,
+        blockers: conflict ? [conflict.message] : undefined,
+      };
+    });
+
+    const run =
+      this.container.subagentCoordinator
+        .list()
+        .find((candidate) => candidate.runId === handle.run.runId) ?? handle.run;
+    emitAgentTrace(this.container.adapters.trace, {
+      source: 'core.runtime',
+      level: run.state === 'queued' || run.state === 'waiting_writer' ? 'debug' : 'info',
+      category: 'scheduler',
+      name: `subagent.${run.state}`,
+      context: parentTrace,
+      data: { runId: run.runId, agentType: run.agentType, access: run.access },
+    });
+    yield {
+      type: 'subagent_start',
+      agentId: run.agentId,
+      agentType: input.agentType,
+      description: input.description,
+      async: input.runInBackground === true,
       parentToolUseId: input.parentToolUseId,
-      agentPrompt: definition?.prompt ?? defaultAgentPrompt(input.agentType),
-    })
-
-    let text = ''
-    let isError = false
-    for await (const event of childEngine.submitMessage(input.prompt)) {
-      if (event.type === 'result') {
-        text = event.text
-        isError = event.isError
-      }
-      yield {
-        type: 'subagent_event',
-        agentId,
-        event,
-      }
+      runId: run.runId,
+      rootRunId: run.rootRunId,
+      traceId: run.traceId,
+      displayName: run.displayName,
+      state: run.state,
+      model: run.model,
+      background: run.background,
+    };
+    if (input.runInBackground) {
+      return `Sub-agent ${run.displayName} started in background (runId: ${run.runId}).`;
     }
-
-    await this.container.adapters.storage?.appendSidechainTranscript(
-      agentId,
-      childEngine.getMessages(),
-      this.agentId ?? null,
-      this.container.sessionId,
-    )
+    for await (const event of handle.events) yield event;
+    const result = await handle.completion;
     yield {
       type: 'subagent_result',
-      agentId,
-      result: text,
-      isError,
-    }
-    return text
+      agentId: run.agentId,
+      result: result.summary,
+      isError: result.status !== 'completed',
+      runId: run.runId,
+      rootRunId: run.rootRunId,
+      traceId: run.traceId,
+      displayName: run.displayName,
+      state: result.status,
+      errorCode: result.errorCode,
+    };
+    return result.summary;
   }
 
   private visibleTools(): RuntimeTool[] {
-    const definition = this.agentId ? undefined : undefined
-    return this.tools.filter(tool => toolAllowedForAgent(tool.name, definition))
+    return this.tools;
   }
 
   private async *executeToolCallBatches(
@@ -355,8 +920,8 @@ export class QueryEngine {
     pendingNewMessages: RuntimeMessage[],
   ): AsyncGenerator<AgentStreamEvent, void> {
     for (const batch of partitionToolCalls(toolCalls)) {
-      const executed = yield* this.executeToolCallBatch(batch)
-      await this.recordToolResults(executed, pendingNewMessages)
+      const executed = yield* this.executeToolCallBatch(batch);
+      await this.recordToolResults(executed, pendingNewMessages);
     }
   }
 
@@ -364,11 +929,11 @@ export class QueryEngine {
     toolCalls: RuntimeToolCall[],
   ): AsyncGenerator<AgentStreamEvent, ExecutedToolCall[]> {
     if (toolCalls.length === 1) {
-      const toolCall = toolCalls[0]!
-      const result = yield* this.executeSingleToolCall(toolCall)
-      return [{ toolCall, result }]
+      const toolCall = toolCalls[0]!;
+      const result = yield* this.executeSingleToolCall(toolCall);
+      return [{ toolCall, result }];
     }
-    return yield* this.executeParallelToolCalls(toolCalls)
+    return yield* this.executeParallelToolCalls(toolCalls);
   }
 
   private executeSingleToolCall(
@@ -379,41 +944,42 @@ export class QueryEngine {
       tools: this.visibleTools(),
       container: this.container,
       agentId: this.agentId,
-      runSubagent: subagentInput => this.runSubagent(subagentInput),
-    })
+      runSubagent: (subagentInput) => this.runSubagent(subagentInput),
+      trace: this.activeTrace,
+    });
   }
 
   private async *executeParallelToolCalls(
     toolCalls: RuntimeToolCall[],
   ): AsyncGenerator<AgentStreamEvent, ExecutedToolCall[]> {
     const runners: ActiveToolCallRunner[] = toolCalls.map((toolCall, index) => {
-      const iterator = this.executeSingleToolCall(toolCall)
+      const iterator = this.executeSingleToolCall(toolCall);
       return {
         index,
         toolCall,
         iterator,
         next: iterator.next(),
-      }
-    })
-    const results: Array<ToolExecutionResult | undefined> = new Array(toolCalls.length)
+      };
+    });
+    const results: Array<ToolExecutionResult | undefined> = new Array(toolCalls.length);
 
     while (runners.length > 0) {
       const { runner, step } = await Promise.race(
-        runners.map(runner => runner.next.then(step => ({ runner, step }))),
-      )
+        runners.map((runner) => runner.next.then((step) => ({ runner, step }))),
+      );
       if (step.done) {
-        results[runner.index] = step.value
-        runners.splice(runners.indexOf(runner), 1)
-        continue
+        results[runner.index] = step.value;
+        runners.splice(runners.indexOf(runner), 1);
+        continue;
       }
-      runner.next = runner.iterator.next()
-      yield step.value
+      runner.next = runner.iterator.next();
+      yield step.value;
     }
 
     return toolCalls.map((toolCall, index) => ({
       toolCall,
       result: results[index]!,
-    }))
+    }));
   }
 
   private async recordToolResults(
@@ -428,35 +994,93 @@ export class QueryEngine {
         toolCallId: toolCall.id,
         name: toolCall.name,
         metadata: toolResultMetadata(result),
-      })
-      this.applyContextPatch(result.contextPatch)
+      });
+      this.applyContextPatch(result.contextPatch);
       if (result.contextPatch?.activeSkillTools?.length) {
-        this.refreshToolPool()
+        this.refreshToolPool();
       }
       if (result.contextPatch?.refreshSkills) {
-        await this.refreshSkills()
+        await this.refreshSkills();
       }
       if (result.newMessages?.length) {
-        pendingNewMessages.push(...cloneRuntimeMessages(result.newMessages))
+        pendingNewMessages.push(...cloneRuntimeMessages(result.newMessages));
       }
     }
-    await this.persistTranscript()
+    await this.persistTranscript();
   }
 
   private needsRequiredToolChoiceRetry(assistant: TurnResult): boolean {
-    return assistant.toolCalls.length === 0 && isToolStopReason(assistant.stopReason)
+    return assistant.toolCalls.length === 0 && isToolStopReason(assistant.stopReason);
   }
 
   private findAgent(name: string): AgentDefinition | undefined {
-    return this.container.agents.find(agent => agent.name === name)
+    return this.container.agents.find((agent) => agent.name === name);
   }
 
   private async persistTranscript(): Promise<void> {
-    await persistRuntimeTranscript({
-      container: this.container,
-      agentId: this.agentId,
-      messages: this.messages,
-    })
+    const checkpointTrace = this.activeTrace
+      ? createAgentTraceContext({
+          ...this.activeTrace,
+          spanId: `span_${randomUUID()}`,
+          parentSpanId: this.activeTrace.spanId,
+        })
+      : undefined;
+    if (checkpointTrace) {
+      emitAgentTrace(this.container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'debug',
+        category: 'checkpoint',
+        name: 'session.checkpoint.started',
+        context: checkpointTrace,
+        data: { messageCount: this.messages.length, sidechain: Boolean(this.agentId) },
+      });
+    }
+    try {
+      if (this.agentId && this.container.adapters.storage) {
+        const delta = this.messages.slice(this.persistedSidechainMessages);
+        if (delta.length > 0) {
+          await this.container.adapters.storage.appendSidechainTranscript(
+            this.agentId,
+            cloneRuntimeMessages(delta),
+            typeof this.container.metadata?.parentAgentId === 'string'
+              ? this.container.metadata.parentAgentId
+              : null,
+            typeof this.container.metadata?.parentSessionId === 'string'
+              ? this.container.metadata.parentSessionId
+              : this.container.sessionId,
+          );
+          this.persistedSidechainMessages = this.messages.length;
+        }
+      } else {
+        await persistRuntimeTranscript({
+          container: this.container,
+          messages: this.messages,
+        });
+      }
+      if (checkpointTrace) {
+        emitAgentTrace(this.container.adapters.trace, {
+          source: 'core.runtime',
+          level: 'debug',
+          category: 'checkpoint',
+          name: 'session.checkpoint.persisted',
+          context: checkpointTrace,
+          data: { messageCount: this.messages.length, sidechain: Boolean(this.agentId) },
+        });
+      }
+    } catch (error) {
+      if (checkpointTrace) {
+        emitAgentTrace(this.container.adapters.trace, {
+          source: 'core.runtime',
+          level: 'error',
+          category: 'checkpoint',
+          name: 'session.checkpoint.failed',
+          context: checkpointTrace,
+          data: { messageCount: this.messages.length, sidechain: Boolean(this.agentId) },
+          error: toAgentTraceError(error),
+        });
+      }
+      throw error;
+    }
   }
 
   private compactMessages(options: CompactSessionOptions): Promise<AgentStreamEvent> {
@@ -464,47 +1088,48 @@ export class QueryEngine {
       container: this.container,
       messages: this.messages,
       options,
-    })
+      trace: this.activeTrace,
+    });
   }
 
   private applyContextPatch(patch: ToolContextPatch | undefined): void {
-    if (!patch) return
+    if (!patch) return;
     if (patch.model) {
-      this.container.model = patch.model
+      this.container.model = patch.model;
       this.container.metadata = {
         ...(this.container.metadata ?? {}),
         model: patch.model,
-      }
+      };
     }
     if (patch.effort !== undefined) {
-      this.container.appState.set(prev => ({
+      this.container.appState.set((prev) => ({
         ...prev,
         skillEffort: patch.effort,
-      }))
+      }));
       this.container.metadata = {
         ...(this.container.metadata ?? {}),
         effort: patch.effort,
-      }
+      };
     }
     if (patch.allowedTools?.length) {
-      this.container.appState.set(prev => ({
+      this.container.appState.set((prev) => ({
         ...prev,
         skillAllowedTools: unique([...(prev.skillAllowedTools ?? []), ...patch.allowedTools!]),
-      }))
+      }));
     }
     if (patch.activeSkillTools?.length) {
-      this.container.appState.set(prev => ({
+      this.container.appState.set((prev) => ({
         ...prev,
         activeSkillTools: uniqueSkillTools([
           ...(prev.activeSkillTools ?? []),
           ...patch.activeSkillTools!,
         ]),
-      }))
+      }));
     }
   }
 
   private refreshToolPool(): void {
-    this.tools = this.container.createToolsForSession(createToolRegistryContext(this.container))
+    this.tools = this.container.createToolsForSession(createToolRegistryContext(this.container));
   }
 
   async refreshSkills(): Promise<void> {
@@ -513,50 +1138,164 @@ export class QueryEngine {
       mcp: this.container.adapters.mcp,
       cwd: this.container.currentDirectory,
       workspace: this.container.adapters.workspace,
-    })
+    });
   }
+}
+
+function partialAssistantResult(error: unknown):
+  | {
+      messageId: string;
+      text: string;
+      status: 'incomplete' | 'error' | 'aborted';
+      modelRequestId?: string;
+      spanId?: string;
+      parentSpanId?: string;
+    }
+  | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const details = (error as { details?: unknown }).details;
+  if (!details || typeof details !== 'object') return undefined;
+  const partial = (details as { partialAssistant?: unknown }).partialAssistant;
+  if (!partial || typeof partial !== 'object') return undefined;
+  const value = partial as Record<string, unknown>;
+  if (typeof value.messageId !== 'string' || typeof value.text !== 'string') return undefined;
+  const status =
+    value.status === 'incomplete' || value.status === 'aborted' || value.status === 'error'
+      ? value.status
+      : isStructuredModelError(error) &&
+          (error.code === MODEL_STREAM_INCOMPLETE_CODE ||
+            error.code === MODEL_PROVIDER_INCOMPLETE_CODE)
+        ? 'incomplete'
+        : 'error';
+  return {
+    messageId: value.messageId,
+    text: value.text,
+    status,
+    ...(typeof value.modelRequestId === 'string' ? { modelRequestId: value.modelRequestId } : {}),
+    ...(typeof value.spanId === 'string' ? { spanId: value.spanId } : {}),
+    ...(typeof value.parentSpanId === 'string' ? { parentSpanId: value.parentSpanId } : {}),
+  };
 }
 
 function partitionToolCalls(toolCalls: RuntimeToolCall[]): RuntimeToolCall[][] {
-  const batches: RuntimeToolCall[][] = []
-  let agentBatch: RuntimeToolCall[] = []
+  const batches: RuntimeToolCall[][] = [];
+  let agentBatch: RuntimeToolCall[] = [];
 
   for (const toolCall of toolCalls) {
     if (isAgentToolCall(toolCall)) {
-      agentBatch.push(toolCall)
+      agentBatch.push(toolCall);
       if (agentBatch.length >= MAX_PARALLEL_AGENT_TOOL_CALLS) {
-        batches.push(agentBatch)
-        agentBatch = []
+        batches.push(agentBatch);
+        agentBatch = [];
       }
-      continue
+      continue;
     }
     if (agentBatch.length > 0) {
-      batches.push(agentBatch)
-      agentBatch = []
+      batches.push(agentBatch);
+      agentBatch = [];
     }
-    batches.push([toolCall])
+    batches.push([toolCall]);
   }
 
-  if (agentBatch.length > 0) batches.push(agentBatch)
-  return batches
+  if (agentBatch.length > 0) batches.push(agentBatch);
+  return batches;
 }
 
 function isAgentToolCall(toolCall: RuntimeToolCall): boolean {
-  return toolCall.name === AGENT_TOOL_NAME
+  return toolCall.name === AGENT_TOOL_NAME;
 }
 
 function unique<T>(items: T[]): T[] {
-  return [...new Set(items)]
+  return [...new Set(items)];
 }
 
 function uniqueSkillTools(items: SkillToolDefinition[]): SkillToolDefinition[] {
-  const seen = new Set<string>()
-  const out: SkillToolDefinition[] = []
+  const seen = new Set<string>();
+  const out: SkillToolDefinition[] = [];
   for (const item of items) {
-    const name = skillToolRuntimeName(item.skillName, item.name)
-    if (seen.has(name)) continue
-    seen.add(name)
-    out.push(item)
+    const name = skillToolRuntimeName(item.skillName, item.name);
+    if (seen.has(name)) continue;
+    seen.add(name);
+    out.push(item);
   }
-  return out
+  return out;
+}
+
+function toolAllowedForAccess(tool: RuntimeTool, access: 'read' | 'write'): boolean {
+  if (!tool.effects) return false;
+  if (access === 'write') return true;
+  return tool.effects.workspace !== 'write' && tool.effects.external !== 'write';
+}
+
+function controllerFollowing(signal: AbortSignal): AbortController {
+  const controller = new AbortController();
+  if (signal.aborted) controller.abort(signal.reason);
+  else signal.addEventListener('abort', () => controller.abort(signal.reason), { once: true });
+  return controller;
+}
+
+function numericUsage(value: unknown): Record<string, number> | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const source = value as Record<string, unknown>;
+  const result: Record<string, number> = {};
+  for (const [key, candidate] of Object.entries(source)) {
+    if (typeof candidate === 'number' && Number.isFinite(candidate)) result[key] = candidate;
+  }
+  const inputTokens = firstNumericUsageValue(
+    source.inputTokens,
+    source.input_tokens,
+    source.prompt_tokens,
+  );
+  const outputTokens = firstNumericUsageValue(
+    source.outputTokens,
+    source.output_tokens,
+    source.completion_tokens,
+  );
+  if (inputTokens !== undefined) result.inputTokens = inputTokens;
+  if (outputTokens !== undefined) result.outputTokens = outputTokens;
+  if (result.totalTokens === undefined) {
+    const totalTokens =
+      firstNumericUsageValue(source.total_tokens) ??
+      (inputTokens !== undefined || outputTokens !== undefined
+        ? (inputTokens ?? 0) + (outputTokens ?? 0)
+        : undefined);
+    if (totalTokens !== undefined) result.totalTokens = totalTokens;
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
+function firstNumericUsageValue(...values: unknown[]): number | undefined {
+  return values.find(
+    (value): value is number => typeof value === 'number' && Number.isFinite(value),
+  );
+}
+
+function isSubagentWriteFailureCode(code: string | undefined): boolean {
+  return (
+    code === 'AGENT_WRITE_CONFLICT' ||
+    code === 'AGENT_WRITE_SCOPE_VIOLATION' ||
+    code === 'AGENT_WORKSPACE_CAS_UNAVAILABLE'
+  );
+}
+
+function isAssistantPresentationEvent(event: AgentStreamEvent): boolean {
+  return (
+    event.type === 'assistant_text_delta' ||
+    event.type === 'assistant_message' ||
+    event.type === 'thinking_delta'
+  );
+}
+
+function resolveSubagentModel(
+  requested: string | undefined,
+  inherited: string | undefined,
+  available: string[] | undefined,
+  modelSuppliedByTool: boolean,
+): { model?: string; fallback: boolean } {
+  if (!requested || requested === 'inherit' || requested === inherited) {
+    return { model: inherited, fallback: false };
+  }
+  if (available?.includes(requested)) return { model: requested, fallback: false };
+  if (!modelSuppliedByTool && !available) return { model: requested, fallback: false };
+  return { model: inherited, fallback: true };
 }

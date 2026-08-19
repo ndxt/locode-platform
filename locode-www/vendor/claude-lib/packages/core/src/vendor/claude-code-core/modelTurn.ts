@@ -1,82 +1,81 @@
-import type { ModelStreamEvent, WebSearchSource } from '../../adapters/types.js'
-import type { AgentStreamEvent, RuntimeMessage } from '../../protocol/events.js'
-import type { RuntimeToolCall } from '../../protocol/tools.js'
-import type { RuntimeContainer } from '../../runtime/RuntimeContainer.js'
-import { randomUUID } from '../../runtime/ids.js'
+import type { ModelStreamEvent, WebSearchSource } from '../../adapters/types.js';
+import type { AgentStreamEvent, RuntimeMessage } from '../../protocol/events.js';
+import type { RuntimeToolCall } from '../../protocol/tools.js';
+import type { RuntimeContainer } from '../../runtime/RuntimeContainer.js';
+import { randomUUID } from '../../runtime/ids.js';
 import {
   analyzeContextUsage,
   shouldAutoCompact,
   shouldBlockContext,
-} from '../../runtime/contextBudget.js'
-import type { CompactSessionOptions } from '../../runtime/types.js'
-import type { RuntimeTool } from '../../tools/types.js'
-import { buildSystemPrompt } from './systemPrompt.js'
+} from '../../runtime/contextBudget.js';
+import type { CompactSessionOptions } from '../../runtime/types.js';
+import type { RuntimeTool } from '../../tools/types.js';
+import { buildSystemPrompt } from './systemPrompt.js';
 import {
-  assertNeverModelEvent,
-  createMessageId,
-} from './queryHelpers.js'
+  MODEL_STREAM_INCOMPLETE_CODE,
+  MODEL_PROVIDER_INCOMPLETE_CODE,
+  isStructuredModelError,
+  type ModelStreamDiagnostics,
+} from '../../adapters/modelErrors.js';
+import { emitAgentTrace, toAgentTraceError, type AgentTraceContext } from '../../protocol/trace.js';
+import { assertNeverModelEvent, createMessageId } from './queryHelpers.js';
 
 type ToolAccumulator = {
-  index: number
-  id?: string
-  name?: string
-  inputText: string
-  lastStreamedWriteContent?: string
-}
+  index: number;
+  id?: string;
+  name?: string;
+  inputText: string;
+  lastStreamedWriteContent?: string;
+};
 
 type WebSearchAccumulator = {
-  id: string
-  provider?: string
-  query?: string
-  resultCount?: number
-  sources: WebSearchSource[]
-  started: boolean
-  ended: boolean
-}
+  id: string;
+  provider?: string;
+  query?: string;
+  resultCount?: number;
+  sources: WebSearchSource[];
+  started: boolean;
+  ended: boolean;
+};
 
 export type TurnWebSearch = {
-  id: string
-  provider?: string
-  query?: string
-  resultCount?: number
-  sources?: WebSearchSource[]
-}
+  id: string;
+  provider?: string;
+  query?: string;
+  resultCount?: number;
+  sources?: WebSearchSource[];
+};
 
 export type TurnResult = {
-  messageId: string
-  text: string
-  reasoning?: string
-  toolCalls: RuntimeToolCall[]
-  webSearches?: TurnWebSearch[]
-  stopReason?: string | null
-  usage?: unknown
-}
+  messageId: string;
+  text: string;
+  reasoning?: string;
+  toolCalls: RuntimeToolCall[];
+  webSearches?: TurnWebSearch[];
+  stopReason?: string | null;
+  usage?: unknown;
+  diagnostics?: ModelStreamDiagnostics;
+};
 
 export type RunModelTurnOptions = {
-  toolChoice?: unknown
-}
+  toolChoice?: unknown;
+};
 
 export async function* runModelTurn(input: {
-  container: RuntimeContainer
-  tools: RuntimeTool[]
-  messages: RuntimeMessage[]
-  agentId?: string
-  parentToolUseId?: string
-  agentPrompt?: string
-  options?: RunModelTurnOptions
-  compactMessages(options: CompactSessionOptions): Promise<AgentStreamEvent>
-  persistTranscript(): Promise<void>
+  container: RuntimeContainer;
+  tools: RuntimeTool[];
+  messages: RuntimeMessage[];
+  agentId?: string;
+  parentToolUseId?: string;
+  agentPrompt?: string;
+  options?: RunModelTurnOptions;
+  trace?: AgentTraceContext;
+  compactMessages(options: CompactSessionOptions): Promise<AgentStreamEvent>;
+  persistTranscript(): Promise<void>;
 }): AsyncGenerator<AgentStreamEvent, TurnResult> {
-  const {
-    container,
-    tools,
-    messages,
-    agentId,
-    parentToolUseId,
-    agentPrompt,
-  } = input
-  const memory = await container.memoryLoader?.loadSystemPromptBlock()
-  const appState = container.appState.get()
+  const { container, tools, messages, agentId, parentToolUseId, agentPrompt } = input;
+  const memory = await container.memoryLoader?.loadSystemPromptBlock();
+  const appState = container.appState.get();
   const system = buildSystemPrompt({
     cwd: container.currentDirectory,
     tools,
@@ -86,22 +85,24 @@ export async function* runModelTurn(input: {
     memory,
     appState,
     planMode: container.planMode,
-  })
+    subagents: container.subagents,
+  });
   if (appState.planModeExitNotice) {
-    container.appState.set(prev => ({ ...prev, planModeExitNotice: undefined }))
+    container.appState.set((prev) => ({ ...prev, planModeExitNotice: undefined }));
   }
-  const toolAccumulators = new Map<string, ToolAccumulator>()
-  const webSearchAccumulators = new Map<string, WebSearchAccumulator>()
-  let messageId = createMessageId('assistant')
-  let text = ''
-  let reasoning = ''
-  let stopReason: string | null | undefined
-  let usage: unknown
-  const modelTools = tools.map(tool => ({
+  const toolAccumulators = new Map<string, ToolAccumulator>();
+  const webSearchAccumulators = new Map<string, WebSearchAccumulator>();
+  let messageId = createMessageId('assistant');
+  let text = '';
+  let reasoning = '';
+  let stopReason: string | null | undefined;
+  let usage: unknown;
+  let diagnostics: ModelStreamDiagnostics | undefined;
+  const modelTools = tools.map((tool) => ({
     name: tool.name,
     description: tool.description,
     inputSchema: tool.inputSchema,
-  }))
+  }));
   let contextUsage = await analyzeContextUsage({
     adapter: container.adapters.model,
     context: container.context,
@@ -113,13 +114,37 @@ export async function* runModelTurn(input: {
       tools: modelTools,
       agentId,
     },
-  })
+  });
   if (shouldAutoCompact(contextUsage)) {
-    yield await input.compactMessages({
+    if (input.trace) {
+      emitAgentTrace(container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'info',
+        category: 'compaction',
+        name: 'context.compaction.started',
+        context: input.trace,
+        data: { reason: 'auto', messageCount: messages.length },
+      });
+    }
+    const compactEvent = await input.compactMessages({
       reason: 'auto',
       ...container.context?.compact,
-    })
-    await input.persistTranscript()
+    });
+    yield compactEvent;
+    await input.persistTranscript();
+    if (input.trace) {
+      emitAgentTrace(container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'info',
+        category: 'compaction',
+        name: 'context.compaction.completed',
+        context: input.trace,
+        data: {
+          reason: 'auto',
+          metadata: compactEvent.type === 'compact_boundary' ? compactEvent.metadata : undefined,
+        },
+      });
+    }
     contextUsage = await analyzeContextUsage({
       adapter: container.adapters.model,
       context: container.context,
@@ -132,16 +157,36 @@ export async function* runModelTurn(input: {
         agentId,
       },
       compacted: true,
-    })
+    });
   }
-  yield contextUsage
+  yield contextUsage;
+  if (input.trace) {
+    emitAgentTrace(container.adapters.trace, {
+      source: 'core.runtime',
+      level:
+        contextUsage.status === 'blocked'
+          ? 'error'
+          : contextUsage.status === 'warning'
+            ? 'warn'
+            : 'debug',
+      category: 'context',
+      name: 'context.analyzed',
+      context: input.trace,
+      data: {
+        status: contextUsage.status,
+        inputTokensEstimate: contextUsage.inputTokensEstimate,
+        maxInputTokens: contextUsage.maxInputTokens,
+        compacted: contextUsage.compacted,
+      },
+    });
+  }
   if (shouldBlockContext(contextUsage)) {
     throw new Error(
       `Context budget exceeded: estimated ${contextUsage.inputTokensEstimate} input tokens, blockAt=${contextUsage.blockAt}.`,
-    )
+    );
   }
 
-  let promptTooLongRetried = false
+  let promptTooLongRetried = false;
   while (true) {
     try {
       for await (const event of container.adapters.model.stream({
@@ -152,37 +197,53 @@ export async function* runModelTurn(input: {
         toolChoice: input.options?.toolChoice,
         thinking: container.thinking,
         signal: container.abortController.signal,
-        metadata: container.metadata,
+        metadata: {
+          ...(container.metadata ?? {}),
+          ...(input.trace
+            ? {
+                traceId: input.trace.traceId,
+                runId: input.trace.runId,
+                rootRunId: input.trace.rootRunId,
+                subagent: Boolean(agentId),
+                priority: agentId ? 'subagent' : 'foreground',
+              }
+            : {}),
+        },
+        trace: input.trace,
       })) {
+        if (event.type === 'scheduler_status') {
+          yield { ...event, agentId };
+          continue;
+        }
         if (event.type === 'message_start') {
-          messageId = event.messageId
-          continue
+          messageId = event.messageId;
+          continue;
         }
         if (event.type === 'text_delta') {
-          text += event.text
+          text += event.text;
           yield {
             type: 'assistant_text_delta',
             messageId,
             text: event.text,
             agentId,
             parentToolUseId,
-          }
-          continue
+          };
+          continue;
         }
         if (event.type === 'thinking_delta') {
-          if (event.text) reasoning += event.text
+          if (event.text) reasoning += event.text;
           yield {
             type: 'thinking_delta',
             messageId,
             text: event.text,
             redacted: event.redacted,
             agentId,
-          }
-          continue
+          };
+          continue;
         }
         if (event.type === 'tool_use_delta') {
-          const key = toolKey(event)
-          const existing = toolAccumulators.get(key)
+          const key = toolKey(event);
+          const existing = toolAccumulators.get(key);
           const accumulator =
             existing ??
             ({
@@ -190,52 +251,52 @@ export async function* runModelTurn(input: {
               id: event.toolUseId,
               name: event.name,
               inputText: '',
-            } satisfies ToolAccumulator)
-          if (event.toolUseId) accumulator.id = event.toolUseId
-          if (event.name) accumulator.name = event.name
-          if (event.inputDelta) accumulator.inputText += event.inputDelta
-          toolAccumulators.set(key, accumulator)
+            } satisfies ToolAccumulator);
+          if (event.toolUseId) accumulator.id = event.toolUseId;
+          if (event.name) accumulator.name = event.name;
+          if (event.inputDelta) accumulator.inputText += event.inputDelta;
+          toolAccumulators.set(key, accumulator);
           const streamEvent = await maybeCreateFileWriteStreamEvent({
             accumulator,
             container,
             agentId,
             complete: false,
-          })
-          if (streamEvent) yield streamEvent
-          continue
+          });
+          if (streamEvent) yield streamEvent;
+          continue;
         }
         if (event.type === 'web_search_start') {
           const accumulator = upsertWebSearch(webSearchAccumulators, event.webSearchId, {
             provider: event.provider,
             query: event.query,
-          })
+          });
           if (!accumulator.started) {
-            accumulator.started = true
+            accumulator.started = true;
             yield {
               type: 'tool_use_start',
               toolUseId: accumulator.id,
               toolName: 'WebSearch',
               input: webSearchInput(accumulator),
               agentId,
-            }
+            };
           }
-          continue
+          continue;
         }
         if (event.type === 'web_search_progress') {
           const accumulator = upsertWebSearch(webSearchAccumulators, event.webSearchId, {
             query: event.query,
             resultCount: event.resultCount,
             sources: event.sources,
-          })
+          });
           if (!accumulator.started) {
-            accumulator.started = true
+            accumulator.started = true;
             yield {
               type: 'tool_use_start',
               toolUseId: accumulator.id,
               toolName: 'WebSearch',
               input: webSearchInput(accumulator),
               agentId,
-            }
+            };
           }
           yield {
             type: 'tool_progress',
@@ -243,7 +304,7 @@ export async function* runModelTurn(input: {
             toolName: 'WebSearch',
             progress: webSearchProgress(accumulator),
             agentId,
-          }
+          };
           if (accumulator.ended) {
             yield {
               type: 'tool_result',
@@ -251,48 +312,49 @@ export async function* runModelTurn(input: {
               toolName: 'WebSearch',
               result: webSearchResult(accumulator),
               agentId,
-            }
+            };
           }
-          continue
+          continue;
         }
         if (event.type === 'web_search_end') {
           const accumulator = upsertWebSearch(webSearchAccumulators, event.webSearchId, {
             query: event.query,
             resultCount: event.resultCount,
             sources: event.sources,
-          })
+          });
           if (!accumulator.started) {
-            accumulator.started = true
+            accumulator.started = true;
             yield {
               type: 'tool_use_start',
               toolUseId: accumulator.id,
               toolName: 'WebSearch',
               input: webSearchInput(accumulator),
               agentId,
-            }
+            };
           }
           if (!accumulator.ended) {
-            accumulator.ended = true
+            accumulator.ended = true;
             yield {
               type: 'tool_result',
               toolUseId: accumulator.id,
               toolName: 'WebSearch',
               result: webSearchResult(accumulator),
               agentId,
-            }
+            };
           }
-          continue
+          continue;
         }
         if (event.type === 'message_stop') {
-          stopReason = event.stopReason
-          usage = event.usage
-          if (event.reasoning !== undefined) reasoning = event.reasoning
-          continue
+          stopReason = event.stopReason;
+          usage = event.usage;
+          if (event.reasoning !== undefined) reasoning = event.reasoning;
+          diagnostics = event.diagnostics;
+          continue;
         }
         if (event.type === 'error') {
-          throw event.error
+          throw event.error;
         }
-        assertNeverModelEvent(event)
+        assertNeverModelEvent(event);
       }
       for (const accumulator of toolAccumulators.values()) {
         const streamEvent = await maybeCreateFileWriteStreamEvent({
@@ -300,26 +362,107 @@ export async function* runModelTurn(input: {
           container,
           agentId,
           complete: true,
-        })
-        if (streamEvent) yield streamEvent
+        });
+        if (streamEvent) yield streamEvent;
       }
-      break
+      break;
     } catch (error) {
-      const canRetry = !promptTooLongRetried &&
+      const canRetry =
+        !promptTooLongRetried &&
         isPromptTooLongError(error) &&
         text.length === 0 &&
         reasoning.length === 0 &&
         toolAccumulators.size === 0 &&
-        webSearchAccumulators.size === 0
-      if (!canRetry) throw error
-      promptTooLongRetried = true
+        webSearchAccumulators.size === 0;
+      if (!canRetry) {
+        if (text.length > 0 || reasoning.length > 0) {
+          const structured = isStructuredModelError(error) ? error : undefined;
+          const aborted =
+            structured?.diagnostics?.transportEnd === 'client_abort' ||
+            structured?.diagnostics?.protocolOutcome === 'aborted' ||
+            (error instanceof Error && error.name === 'AbortError');
+          const incomplete =
+            !aborted &&
+            Boolean(
+              structured &&
+              (structured.code === MODEL_STREAM_INCOMPLETE_CODE ||
+                structured.code === MODEL_PROVIDER_INCOMPLETE_CODE ||
+                structured.diagnostics?.protocolOutcome === 'missing_terminal' ||
+                structured.diagnostics?.protocolOutcome === 'provider_incomplete'),
+            );
+          const partialStatus = aborted ? 'aborted' : incomplete ? 'incomplete' : 'error';
+          const partialMessage: RuntimeMessage = {
+            id: messageId,
+            role: 'assistant',
+            content: text,
+            toolCalls: [],
+            metadata: {
+              incomplete,
+              partialResponseStatus: partialStatus,
+              ...(aborted ? { aborted: true } : {}),
+              stopReason: partialStatus,
+              errorCode:
+                structured?.code ?? (aborted ? 'MODEL_STREAM_ABORTED' : 'MODEL_STREAM_ERROR'),
+              traceId: input.trace?.traceId,
+              runId: input.trace?.runId,
+              turnId: input.trace?.turnId,
+              modelRequestId: input.trace?.modelRequestId ?? structured?.diagnostics?.requestId,
+              ...(structured?.diagnostics
+                ? { modelStreamDiagnostics: structured.diagnostics }
+                : {}),
+              ...(reasoning ? { reasoningContent: reasoning } : {}),
+              ...(toolAccumulators.size > 0
+                ? incomplete
+                  ? { droppedToolCallsDueToIncompleteStream: toolAccumulators.size }
+                  : { droppedToolCallsDueToFailedStream: toolAccumulators.size }
+                : {}),
+            },
+          };
+          messages.push(partialMessage);
+          if (error && typeof error === 'object') {
+            const errorWithDetails = error as Error & { details?: Record<string, unknown> };
+            errorWithDetails.details = {
+              ...(errorWithDetails.details ?? {}),
+              partialAssistant: {
+                messageId,
+                text,
+                status: partialStatus,
+                modelRequestId: input.trace?.modelRequestId ?? structured?.diagnostics?.requestId,
+                spanId: input.trace?.spanId,
+                parentSpanId: input.trace?.parentSpanId,
+              },
+            };
+          }
+          await input.persistTranscript();
+          if (input.trace) {
+            emitAgentTrace(container.adapters.trace, {
+              source: 'core.runtime',
+              level: aborted ? 'warn' : 'error',
+              category: 'checkpoint',
+              name: `session.checkpoint.${partialStatus}_assistant`,
+              context: input.trace,
+              data: {
+                messageId,
+                textLength: text.length,
+                reasoningLength: reasoning.length,
+                status: partialStatus,
+                droppedToolCalls: toolAccumulators.size,
+                modelStreamDiagnostics: structured?.diagnostics,
+              },
+              error: toAgentTraceError(error),
+            });
+          }
+        }
+        throw error;
+      }
+      promptTooLongRetried = true;
       const compactEvent = await input.compactMessages({
         reason: 'auto',
         ...container.context?.compact,
-      })
-      yield compactEvent
-      await input.persistTranscript()
-      if (!compactEventCompacted(compactEvent)) throw error
+      });
+      yield compactEvent;
+      await input.persistTranscript();
+      if (!compactEventCompacted(compactEvent)) throw error;
       contextUsage = await analyzeContextUsage({
         adapter: container.adapters.model,
         context: container.context,
@@ -332,13 +475,13 @@ export async function* runModelTurn(input: {
           agentId,
         },
         compacted: true,
-      })
-      yield contextUsage
+      });
+      yield contextUsage;
       if (shouldBlockContext(contextUsage)) {
         throw new Error(
           `Context budget exceeded: estimated ${contextUsage.inputTokensEstimate} input tokens, blockAt=${contextUsage.blockAt}.`,
           { cause: error },
-        )
+        );
       }
     }
   }
@@ -349,65 +492,73 @@ export async function* runModelTurn(input: {
     reasoning,
     stopReason,
     usage,
+    diagnostics,
     toolCalls: parseToolCalls(toolAccumulators),
     webSearches: webSearchResults(webSearchAccumulators),
-  }
+  };
 }
 
 function compactEventCompacted(event: AgentStreamEvent): boolean {
-  if (event.type !== 'compact_boundary') return false
-  const metadata = event.metadata
-  return Boolean(metadata && typeof metadata === 'object' && 'compacted' in metadata && metadata.compacted)
+  if (event.type !== 'compact_boundary') return false;
+  const metadata = event.metadata;
+  return Boolean(
+    metadata && typeof metadata === 'object' && 'compacted' in metadata && metadata.compacted,
+  );
 }
 
 function isPromptTooLongError(error: unknown): boolean {
-  if (!(error instanceof Error)) return false
-  const normalized = `${error.name} ${error.message}`.toLowerCase()
-  return normalized.includes('prompt_too_long') ||
+  if (!(error instanceof Error)) return false;
+  const normalized = `${error.name} ${error.message}`.toLowerCase();
+  return (
+    normalized.includes('prompt_too_long') ||
     (normalized.includes('prompt') && normalized.includes('too long')) ||
     normalized.includes('maximum context') ||
     normalized.includes('context length')
+  );
 }
 
 function parseToolCalls(accumulators: Map<string, ToolAccumulator>): RuntimeToolCall[] {
   return [...accumulators.values()]
     .sort((a, b) => a.index - b.index)
-    .map(accumulator => {
-      const inputText = accumulator.inputText.trim()
-      let input: unknown = {}
+    .map((accumulator) => {
+      const inputText = accumulator.inputText.trim();
+      let input: unknown = {};
       if (inputText.length > 0) {
         try {
-          input = JSON.parse(inputText)
+          input = JSON.parse(inputText);
         } catch {
-          input = { _raw: accumulator.inputText }
+          input = { _raw: accumulator.inputText };
         }
       }
       return {
         id: accumulator.id ?? `toolu_${randomUUID()}`,
         name: accumulator.name ?? 'unknown',
         input,
-      }
-    })
+      };
+    });
 }
 
 async function maybeCreateFileWriteStreamEvent(input: {
-  accumulator: ToolAccumulator
-  container: RuntimeContainer
-  agentId?: string
-  complete: boolean
+  accumulator: ToolAccumulator;
+  container: RuntimeContainer;
+  agentId?: string;
+  complete: boolean;
 }): Promise<AgentStreamEvent | undefined> {
-  const { accumulator, container, agentId, complete } = input
-  if (accumulator.name !== 'Write') return undefined
-  const filePath = readJsonStringField(accumulator.inputText, 'file_path')
-  if (!filePath) return undefined
-  const content = readJsonStringField(accumulator.inputText, 'content', true)
-  if (content === undefined) return undefined
-  const resolvedPath = await container.adapters.workspace.resolvePath(filePath, container.currentDirectory)
-  if (!isStreamableDocumentPath(resolvedPath)) return undefined
-  if (!complete && accumulator.lastStreamedWriteContent === content) return undefined
-  accumulator.lastStreamedWriteContent = content
-  const toolUseId = accumulator.id ?? `toolu_${randomUUID()}`
-  accumulator.id = toolUseId
+  const { accumulator, container, agentId, complete } = input;
+  if (accumulator.name !== 'Write') return undefined;
+  const filePath = readJsonStringField(accumulator.inputText, 'file_path');
+  if (!filePath) return undefined;
+  const content = readJsonStringField(accumulator.inputText, 'content', true);
+  if (content === undefined) return undefined;
+  const resolvedPath = await container.adapters.workspace.resolvePath(
+    filePath,
+    container.currentDirectory,
+  );
+  if (!isStreamableDocumentPath(resolvedPath)) return undefined;
+  if (!complete && accumulator.lastStreamedWriteContent === content) return undefined;
+  accumulator.lastStreamedWriteContent = content;
+  const toolUseId = accumulator.id ?? `toolu_${randomUUID()}`;
+  accumulator.id = toolUseId;
   return {
     type: 'file_write_stream',
     toolUseId,
@@ -415,40 +566,44 @@ async function maybeCreateFileWriteStreamEvent(input: {
     content,
     complete,
     agentId,
-  }
+  };
 }
 
 function isStreamableDocumentPath(filePath: string): boolean {
-  const normalized = filePath.toLowerCase()
-  return normalized.endsWith('.md') || normalized.endsWith('.markdown')
+  const normalized = filePath.toLowerCase();
+  return normalized.endsWith('.md') || normalized.endsWith('.markdown');
 }
 
-function readJsonStringField(source: string, field: string, allowPartial = false): string | undefined {
-  const key = `"${field}"`
-  const keyIndex = source.indexOf(key)
-  if (keyIndex < 0) return undefined
-  const colonIndex = source.indexOf(':', keyIndex + key.length)
-  if (colonIndex < 0) return undefined
-  let cursor = colonIndex + 1
-  while (cursor < source.length && /\s/.test(source[cursor] ?? '')) cursor += 1
-  if (source[cursor] !== '"') return undefined
-  cursor += 1
+function readJsonStringField(
+  source: string,
+  field: string,
+  allowPartial = false,
+): string | undefined {
+  const key = `"${field}"`;
+  const keyIndex = source.indexOf(key);
+  if (keyIndex < 0) return undefined;
+  const colonIndex = source.indexOf(':', keyIndex + key.length);
+  if (colonIndex < 0) return undefined;
+  let cursor = colonIndex + 1;
+  while (cursor < source.length && /\s/.test(source[cursor] ?? '')) cursor += 1;
+  if (source[cursor] !== '"') return undefined;
+  cursor += 1;
 
-  let value = ''
+  let value = '';
   while (cursor < source.length) {
-    const char = source[cursor]
-    if (char === '"') return value
+    const char = source[cursor];
+    if (char === '"') return value;
     if (char === '\\') {
-      const next = source[cursor + 1]
-      if (next === undefined) return allowPartial ? value : undefined
+      const next = source[cursor + 1];
+      if (next === undefined) return allowPartial ? value : undefined;
       if (next === 'u') {
-        const hex = source.slice(cursor + 2, cursor + 6)
+        const hex = source.slice(cursor + 2, cursor + 6);
         if (/^[0-9a-fA-F]{4}$/.test(hex)) {
-          value += String.fromCharCode(Number.parseInt(hex, 16))
-          cursor += 6
-          continue
+          value += String.fromCharCode(Number.parseInt(hex, 16));
+          cursor += 6;
+          continue;
         }
-        return allowPartial ? value : undefined
+        return allowPartial ? value : undefined;
       }
       const escapes: Record<string, string> = {
         '"': '"',
@@ -459,29 +614,29 @@ function readJsonStringField(source: string, field: string, allowPartial = false
         n: '\n',
         r: '\r',
         t: '\t',
-      }
-      value += escapes[next] ?? next
-      cursor += 2
-      continue
+      };
+      value += escapes[next] ?? next;
+      cursor += 2;
+      continue;
     }
-    value += char
-    cursor += 1
+    value += char;
+    cursor += 1;
   }
-  return allowPartial ? value : undefined
+  return allowPartial ? value : undefined;
 }
 
 function toolKey(event: Extract<ModelStreamEvent, { type: 'tool_use_delta' }>): string {
-  return event.index === undefined ? (event.toolUseId ?? 'index:0') : `index:${event.index}`
+  return event.index === undefined ? (event.toolUseId ?? 'index:0') : `index:${event.index}`;
 }
 
 function upsertWebSearch(
   accumulators: Map<string, WebSearchAccumulator>,
   id: string,
   update: {
-    provider?: string
-    query?: string
-    resultCount?: number
-    sources?: WebSearchSource[]
+    provider?: string;
+    query?: string;
+    resultCount?: number;
+    sources?: WebSearchSource[];
   },
 ): WebSearchAccumulator {
   const accumulator = accumulators.get(id) ?? {
@@ -489,28 +644,28 @@ function upsertWebSearch(
     sources: [],
     started: false,
     ended: false,
-  }
-  if (update.provider) accumulator.provider = update.provider
-  if (update.query) accumulator.query = update.query
-  if (update.resultCount !== undefined) accumulator.resultCount = update.resultCount
+  };
+  if (update.provider) accumulator.provider = update.provider;
+  if (update.query) accumulator.query = update.query;
+  if (update.resultCount !== undefined) accumulator.resultCount = update.resultCount;
   if (update.sources?.length) {
-    const seen = new Set(accumulator.sources.map(source => source.url))
+    const seen = new Set(accumulator.sources.map((source) => source.url));
     for (const source of update.sources) {
-      if (seen.has(source.url)) continue
-      seen.add(source.url)
-      accumulator.sources.push(source)
+      if (seen.has(source.url)) continue;
+      seen.add(source.url);
+      accumulator.sources.push(source);
     }
-    accumulator.resultCount = update.resultCount ?? accumulator.sources.length
+    accumulator.resultCount = update.resultCount ?? accumulator.sources.length;
   }
-  accumulators.set(id, accumulator)
-  return accumulator
+  accumulators.set(id, accumulator);
+  return accumulator;
 }
 
 function webSearchInput(accumulator: WebSearchAccumulator): Record<string, unknown> {
   return {
     ...(accumulator.query ? { query: accumulator.query } : {}),
     ...(accumulator.provider ? { provider: accumulator.provider } : {}),
-  }
+  };
 }
 
 function webSearchProgress(accumulator: WebSearchAccumulator): Record<string, unknown> {
@@ -520,12 +675,12 @@ function webSearchProgress(accumulator: WebSearchAccumulator): Record<string, un
       ...(accumulator.query ? { query: accumulator.query } : {}),
       resultCount: accumulator.resultCount ?? accumulator.sources.length,
       sources: accumulator.sources,
-    }
+    };
   }
   return {
     type: 'query_update',
     ...(accumulator.query ? { query: accumulator.query } : {}),
-  }
+  };
 }
 
 function webSearchResult(accumulator: WebSearchAccumulator): Record<string, unknown> {
@@ -534,18 +689,20 @@ function webSearchResult(accumulator: WebSearchAccumulator): Record<string, unkn
     ...(accumulator.provider ? { provider: accumulator.provider } : {}),
     resultCount: accumulator.resultCount ?? accumulator.sources.length,
     sources: accumulator.sources,
-  }
+  };
 }
 
-function webSearchResults(accumulators: Map<string, WebSearchAccumulator>): TurnWebSearch[] | undefined {
+function webSearchResults(
+  accumulators: Map<string, WebSearchAccumulator>,
+): TurnWebSearch[] | undefined {
   const results = [...accumulators.values()]
-    .filter(accumulator => accumulator.started || accumulator.sources.length > 0)
-    .map(accumulator => ({
+    .filter((accumulator) => accumulator.started || accumulator.sources.length > 0)
+    .map((accumulator) => ({
       id: accumulator.id,
       ...(accumulator.provider ? { provider: accumulator.provider } : {}),
       ...(accumulator.query ? { query: accumulator.query } : {}),
       resultCount: accumulator.resultCount ?? accumulator.sources.length,
       ...(accumulator.sources.length > 0 ? { sources: accumulator.sources } : {}),
-    }))
-  return results.length > 0 ? results : undefined
+    }));
+  return results.length > 0 ? results : undefined;
 }

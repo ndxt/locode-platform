@@ -122,14 +122,9 @@ describe('locode workspace adapter hidden DB context files', () => {
       createDirs: true,
     });
 
-    expect(vfs.createFile).toHaveBeenCalledWith(
-      'app-1',
-      null,
-      'README',
-      'md',
-      '# Title\n\nBody',
-      undefined,
-    );
+    expect(vfs.createFile).toHaveBeenCalledWith('app-1', null, 'README', 'md', '# Title\n\nBody', {
+      expectedPathAbsent: false,
+    });
   });
 
   it('writes mobile files with the mobile file type', async () => {
@@ -149,7 +144,7 @@ describe('locode workspace adapter hidden DB context files', () => {
       'profile',
       'mobile',
       expect.objectContaining({ surface: 'mobile' }),
-      { id: 'profile' },
+      { id: 'profile', expectedPathAbsent: false },
     );
   });
 

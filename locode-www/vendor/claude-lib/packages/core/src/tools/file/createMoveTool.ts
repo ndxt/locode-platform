@@ -138,25 +138,40 @@ export function createMoveTool(): RuntimeTool {
       if (fileChangedSince(beforeMoveSource, source)) {
         return toolError(
           'Source path changed while waiting for permission. Inspect it again before moving.',
+          { sourcePath, destinationPath },
+          'AGENT_WRITE_CONFLICT',
         );
       }
       const beforeMoveDestination = await workspace.stat(destinationPath);
       if (beforeMoveDestination.exists) {
         return toolError(
           'Destination path appeared while waiting for permission. Inspect it before moving.',
+          { sourcePath, destinationPath },
+          'AGENT_WRITE_CONFLICT',
         );
       }
       const beforeMoveParent = await workspace.stat(destinationParent);
       if (!beforeMoveParent.exists || !beforeMoveParent.isDirectory) {
         return toolError(
           'Destination parent changed while waiting for permission. Inspect it before moving.',
+          { sourcePath, destinationPath },
+          'AGENT_WRITE_CONFLICT',
         );
       }
 
       try {
-        await workspace.movePath(sourcePath, destinationPath);
+        await workspace.movePath(sourcePath, destinationPath, {
+          expectedSourceExists: true,
+          expectedSourceMtimeMs: beforeMoveSource.mtimeMs,
+          expectedSourceVersion: beforeMoveSource.version,
+          expectedDestinationExists: false,
+        });
       } catch (error) {
-        return toolError(`Move failed: ${error instanceof Error ? error.message : String(error)}`);
+        return toolError(
+          `Move failed: ${error instanceof Error ? error.message : String(error)}`,
+          error,
+          errorCode(error),
+        );
       }
       if (source.isDirectory) {
         context.services.fileState.clear();
@@ -186,6 +201,12 @@ export function createMoveTool(): RuntimeTool {
       };
     },
   };
+}
+
+function errorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === 'string' && code.length > 0 ? code : undefined;
 }
 
 function containsUnsafePathSyntax(path: string): boolean {

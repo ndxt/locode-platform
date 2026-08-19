@@ -25,6 +25,7 @@ import type {
 } from './types.js';
 import type { RuntimeServiceFactories } from './services.js';
 import type { ToolRegistry } from '../tools/types.js';
+import { SubagentCoordinator } from './SubagentCoordinator.js';
 
 export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
   readonly engineId = 'claude' as const;
@@ -75,7 +76,11 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
     this.memory = options.memory;
     this.webFetch = options.webFetch;
     this.planMode = options.planMode;
-    this.subagents = options.subagents;
+    this.subagents = {
+      ...(options.subagents ?? {}),
+      enabled: options.subagents?.enabled ?? false,
+      delegationMode: options.subagents?.delegationMode ?? 'assist',
+    };
     this.serviceFactories = options.services ?? {};
     this.toolRegistry = options.toolRegistry ?? { createTools: createToolPool };
   }
@@ -84,7 +89,10 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
     let sessionId = options.sessionId;
     const currentDirectory = options.currentDirectory ?? options.cwd;
     const permissionMode = options.permissionMode ?? this.defaultPermissionMode;
-    const agents = this.subagents?.enabled === false ? [] : await this.loadAgents(currentDirectory);
+    const agents =
+      this.subagents?.enabled === true
+        ? await this.loadAgents(currentDirectory)
+        : createBuiltInAgentDefinitions();
     const skills = await this.loadSkills(currentDirectory);
     let initialMessages:
       | Awaited<ReturnType<NonNullable<RuntimeAdapters['storage']>['readTranscript']>>
@@ -127,6 +135,13 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
       planMode,
       subagents: this.subagents,
       agents,
+      subagentCoordinator: new SubagentCoordinator({
+        maxActive: this.subagents?.maxConcurrent,
+        maxQueued: this.subagents?.maxQueued,
+        maxTotalPerRoot: this.subagents?.maxTotalPerRoot,
+        maxDepth: this.subagents?.maxDepth,
+        maxRunMs: this.subagents?.maxRunMs,
+      }),
       skills,
       createToolsForSession: (context) => this.toolRegistry.createTools(context),
       metadata: options.metadata,
@@ -175,6 +190,8 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
       description: agent.description,
       source: agent.source,
       tools: agent.tools,
+      access: agent.access,
+      model: agent.roleModel ?? agent.model,
     }));
   }
 

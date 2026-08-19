@@ -1,10 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  AgentTraceLevel,
   AgentStreamEvent,
   PermissionDecision,
   RuntimeAttachment,
+  RuntimeMessage,
+  SubagentRun,
   ThinkingRuntimeOptions,
 } from '@local/claude-code-agent-runtime/browser';
+import { createAgentTraceContext } from '@local/claude-code-agent-runtime/browser';
 import {
   CLAUDE_AGENT_DESCRIPTOR,
   DEFAULT_AGENT_ENGINE_ID,
@@ -34,11 +38,19 @@ import {
   normalizeModelOptions,
   normalizeSelection,
   parseWebCommand,
+  providerModels,
+  reduceBackgroundSubagentRunUpdate,
   reduceTimelineEvent,
   resolveTimelinePermission,
   runWebCommand,
   transcriptToTimelineItems,
   type AtMentionMatch,
+  type AgentDebugSnapshot,
+  type AgentSubagentRole,
+  type AgentSubagentRunView,
+  type AgentSubagentThreadView,
+  type AgentTraceEventView,
+  type AgentTraceRunView,
   type AtSuggestion,
   type ChatModeOption,
   type ChatSessionSummary,
@@ -52,7 +64,14 @@ import {
   type TimelineItem,
   type WebUiEvent,
 } from '@local/claude-code-agent-web-ui';
-import type { WebAttachmentRecord, WebSessionRecord } from '@local/claude-code-agent-web';
+import type {
+  WebAgentTraceEventRecord,
+  WebAgentTraceRunRecord,
+  WebAiRequestLogRecord,
+  WebAttachmentRecord,
+  WebSessionRecord,
+  WebSubagentRunRecord,
+} from '@local/claude-code-agent-web';
 import {
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
@@ -125,12 +144,25 @@ import {
   processPendingResourceOpenBatch,
   type PendingResourceOpen,
 } from './pendingResourceOpen.js';
+import {
+  LOCODE_AGENT_DEBUG_COMMAND_EVENT,
+  isLocodeAgentDebugCommand,
+  type LocodeAgentDebugCommand,
+} from './agentDebugCommands.js';
 
 const DEFAULT_MODEL_OPTIONS = normalizeModelOptions({});
 const TITLE_METADATA_KEY = 'locodeAgentTitle';
 const TITLE_SOURCE_METADATA_KEY = 'locodeAgentTitleSource';
 const TITLE_PROMPT_HASH_METADATA_KEY = 'locodeAgentTitlePromptHash';
 const PLAN_FILE_PATH_METADATA_KEY = 'locodeAgentPlanFilePath';
+const SUBAGENT_ROLES: AgentSubagentRole[] = [
+  'explore',
+  'review',
+  'test',
+  'writer',
+  'plan',
+  'general-purpose',
+];
 const SESSION_TITLE_ENDPOINT = resolveAgentApiPath('/api/agent/session/title');
 const HIDDEN_DATABASE_CONTEXT_PROMPT_HINT =
   'activeFileDbContext: DB resource or hidden DB AI context; read by activeFilePath or activeFileId even if workspace listings omit hidden DB files';
@@ -191,6 +223,7 @@ type ThinkingEffort = 'low' | 'medium' | 'high';
 
 interface ImportMetaWithOptionalLocodeEnv extends ImportMeta {
   env?: {
+    DEV?: boolean;
     VITE_LOCODE_API_PREFIX?: string;
   };
 }
@@ -264,8 +297,13 @@ interface AgentRuntimePreferences {
   modelSelection?: Partial<ModelSelection>;
   chatMode?: ChatModeOption;
   subagentsEnabled?: boolean;
+  subagentRoleModelsByEngine?: Partial<
+    Record<AgentEngineId, Partial<Record<AgentSubagentRole, string>>>
+  >;
   thinkingEnabled?: boolean;
   thinkingEffort?: ThinkingEffort;
+  traceLevel?: AgentTraceLevel;
+  traceConsoleMirror?: boolean;
 }
 
 interface AppliedRuntimeConfig {
@@ -273,6 +311,8 @@ interface AppliedRuntimeConfig {
   modelSelection: ModelSelection;
   chatMode: ChatModeOption;
   subagentsEnabled: boolean;
+  subagentRoleModels: Partial<Record<AgentSubagentRole, string>>;
+  subagentAvailableModels: string[];
   thinkingEnabled: boolean;
   thinkingEffort: ThinkingEffort;
 }
@@ -339,6 +379,13 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const autoHydratedDatabaseProjectRef = useRef<string | undefined>(undefined);
   const autoHydratingDatabaseProjectRef = useRef<string | undefined>(undefined);
   const streamingDocumentsRef = useRef<Map<string, StreamingDocumentState>>(new Map());
+  const traceSettingsRef = useRef<{ level: AgentTraceLevel; consoleMirror: boolean }>({
+    level: defaultAgentTraceLevel(),
+    consoleMirror: false,
+  });
+  const activeTraceContextRef = useRef<ReturnType<typeof createAgentTraceContext> | undefined>(
+    undefined,
+  );
   const [host, setHost] = useState<LocodeRuntimeHost>();
   const [hostStatus, setHostStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [modelOptions, setModelOptions] = useState<ModelOptions>(DEFAULT_MODEL_OPTIONS);
@@ -360,8 +407,23 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const [modelSelectorFocusToken, setModelSelectorFocusToken] = useState(0);
   const [chatMode, setChatMode] = useState<ChatModeOption>(DEFAULT_CHAT_MODE);
   const [subagentsEnabled, setSubagentsEnabled] = useState(false);
+  const [subagentRoleModelsByEngine, setSubagentRoleModelsByEngine] = useState<
+    Record<AgentEngineId, Partial<Record<AgentSubagentRole, string>>>
+  >({ claude: {}, pi: {} });
+  const [subagentRuns, setSubagentRuns] = useState<AgentSubagentRunView[]>([]);
+  const [subagentThread, setSubagentThread] = useState<AgentSubagentThreadView>();
   const [thinkingEnabled, setThinkingEnabled] = useState(true);
   const [thinkingEffort, setThinkingEffort] = useState<ThinkingEffort>(DEFAULT_THINKING_EFFORT);
+  const [traceLevel, setTraceLevel] = useState<AgentTraceLevel>(() => defaultAgentTraceLevel());
+  const [traceConsoleMirror, setTraceConsoleMirror] = useState(false);
+  const [agentDebugOpenToken, setAgentDebugOpenToken] = useState(0);
+  const [agentDebugRuns, setAgentDebugRuns] = useState<AgentTraceRunView[]>([]);
+  const [agentDebugEvents, setAgentDebugEvents] = useState<AgentTraceEventView[]>([]);
+  const [agentDebugSelectedTraceId, setAgentDebugSelectedTraceId] = useState<string>();
+  const [agentDebugSelectedRunId, setAgentDebugSelectedRunId] = useState<string>();
+  const [agentDebugActiveTraceId, setAgentDebugActiveTraceId] = useState<string>();
+  const [agentDebugLoading, setAgentDebugLoading] = useState(false);
+  const [agentDebugWarning, setAgentDebugWarning] = useState<string>();
   const [prompt, setPrompt] = useState('');
   const [attachments, setAttachments] = useState<RuntimeAttachment[]>([]);
   const [attachmentHistory, setAttachmentHistory] = useState<WebAttachmentRecord[]>([]);
@@ -372,7 +434,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const workspaceFilesRef = useRef<Awaited<ReturnType<LocodeWorkspaceAdapter['listFiles']>>>([]);
   const [timelineItems, setTimelineItems] = useState<TimelineItem[]>([]);
   const [rawEvents, setRawEvents] = useState<RuntimeEventRecord[]>([]);
-  const [pendingPermission, setPendingPermission] = useState<PermissionRequestEvent>();
+  const [pendingPermissions, setPendingPermissions] = useState<PermissionRequestEvent[]>([]);
+  const pendingPermissionsRef = useRef<PermissionRequestEvent[]>([]);
+  const subagentRunsRef = useRef<AgentSubagentRunView[]>([]);
   const [running, setRunning] = useState(false);
   const [runStartedAt, setRunStartedAt] = useState<number>();
   const [runElapsedOffsetMs, setRunElapsedOffsetMs] = useState(0);
@@ -386,6 +450,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   hostRef.current = host;
   attachmentsRef.current = attachments;
   workspaceFilesRef.current = workspaceFiles;
+  pendingPermissionsRef.current = pendingPermissions;
+  subagentRunsRef.current = subagentRuns;
+  traceSettingsRef.current = { level: traceLevel, consoleMirror: traceConsoleMirror };
 
   useEffect(() => {
     optionsRef.current = options;
@@ -398,7 +465,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       const cachedHosts = [...hostCacheRef.current.values()];
       hostCacheRef.current.clear();
       for (const cached of cachedHosts) {
-        void cached.host.session.dispose().finally(() => cached.host.runtime.dispose());
+        void cached.host.session.dispose().finally(() => cached.host.dispose());
       }
     },
     [],
@@ -410,7 +477,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       const staleHosts = [...hostCacheRef.current.values()];
       hostCacheRef.current.clear();
       for (const cached of staleHosts) {
-        void cached.host.session.dispose().finally(() => cached.host.runtime.dispose());
+        void cached.host.session.dispose().finally(() => cached.host.dispose());
       }
       hostCacheProjectIdRef.current = projectId;
     }
@@ -588,6 +655,21 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         modelOptions,
       ),
     };
+    const nextSubagentRoleModels: Record<
+      AgentEngineId,
+      Partial<Record<AgentSubagentRole, string>>
+    > = {
+      claude: normalizeSubagentRoleModels(
+        storedPreferences?.subagentRoleModelsByEngine?.claude,
+        modelOptions,
+        nextSelections.claude,
+      ),
+      pi: normalizeSubagentRoleModels(
+        storedPreferences?.subagentRoleModelsByEngine?.pi,
+        modelOptions,
+        nextSelections.pi,
+      ),
+    };
     const normalizedSelection = nextSelections[nextEngineId];
     debugAgentPreferences('apply preferences', {
       projectId,
@@ -596,16 +678,22 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       activeEngineId: nextEngineId,
       chatMode: storedPreferences?.chatMode ?? DEFAULT_CHAT_MODE,
       subagentsEnabled: storedPreferences?.subagentsEnabled ?? false,
+      subagentRoleModels: nextSubagentRoleModels[nextEngineId],
       thinkingEnabled: storedPreferences?.thinkingEnabled ?? true,
       thinkingEffort: storedPreferences?.thinkingEffort ?? DEFAULT_THINKING_EFFORT,
+      traceLevel: storedPreferences?.traceLevel ?? defaultAgentTraceLevel(),
+      traceConsoleMirror: storedPreferences?.traceConsoleMirror ?? false,
     });
     setActiveEngineId(nextEngineId);
     setModelSelectionByEngine(nextSelections);
     setModelSelection(normalizedSelection);
     setChatMode(storedPreferences?.chatMode ?? DEFAULT_CHAT_MODE);
     setSubagentsEnabled(storedPreferences?.subagentsEnabled ?? false);
+    setSubagentRoleModelsByEngine(nextSubagentRoleModels);
     setThinkingEnabled(storedPreferences?.thinkingEnabled ?? true);
     setThinkingEffort(storedPreferences?.thinkingEffort ?? DEFAULT_THINKING_EFFORT);
+    setTraceLevel(storedPreferences?.traceLevel ?? defaultAgentTraceLevel());
+    setTraceConsoleMirror(storedPreferences?.traceConsoleMirror ?? false);
     setRuntimePreferencesReady(true);
   }, [
     modelOptions,
@@ -626,8 +714,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         modelSelection,
         chatMode,
         subagentsEnabled,
+        subagentRoleModelsByEngine,
         thinkingEnabled,
         thinkingEffort,
+        traceLevel: traceSettingsRef.current.level,
+        traceConsoleMirror: traceSettingsRef.current.consoleMirror,
       },
       'state-effect',
     );
@@ -639,17 +730,31 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     pluginContext.persistence,
     runtimePreferencesReady,
     subagentsEnabled,
+    subagentRoleModelsByEngine,
     thinkingEffort,
     thinkingEnabled,
+    traceLevel,
+    traceConsoleMirror,
   ]);
 
   useEffect(() => {
-    if (!runtimePreferencesReady || running) return;
+    hostRef.current?.traceRecorder.setLevel(traceLevel);
+    hostRef.current?.traceRecorder.setConsoleMirror(traceConsoleMirror);
+  }, [traceConsoleMirror, traceLevel]);
+
+  useEffect(() => {
+    if (!runtimePreferencesReady || running || hasActiveSubagentRuns(subagentRuns)) return;
     const nextConfig: AppliedRuntimeConfig = {
       engineId: activeEngineId,
       modelSelection,
       chatMode,
       subagentsEnabled,
+      subagentRoleModels: normalizeSubagentRoleModels(
+        subagentRoleModelsByEngine[activeEngineId],
+        modelOptions,
+        modelSelection,
+      ),
+      subagentAvailableModels: providerModels(modelOptions, modelSelection.provider),
       thinkingEnabled,
       thinkingEffort,
     };
@@ -659,10 +764,13 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   }, [
     activeEngineId,
     chatMode,
+    modelOptions,
     modelSelection,
     runtimePreferencesReady,
     running,
     subagentsEnabled,
+    subagentRoleModelsByEngine,
+    subagentRuns,
     thinkingEffort,
     thinkingEnabled,
   ]);
@@ -689,7 +797,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     );
     setHostStatus('loading');
     setHost(undefined);
-    setPendingPermission(undefined);
+    clearPendingPermissions();
+    setSubagentThread(undefined);
     setRunning(false);
     clearRunTimer();
     const configurationKey = runtimeHostConfigurationKey(projectId, appliedRuntimeConfig);
@@ -707,6 +816,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
             : (sessionTarget.resume ?? true),
         chatMode: appliedRuntimeConfig.chatMode,
         subagentsEnabled: appliedRuntimeConfig.subagentsEnabled,
+        subagentRoleModels: appliedRuntimeConfig.subagentRoleModels,
+        subagentAvailableModels: appliedRuntimeConfig.subagentAvailableModels,
         thinking: resolveThinkingOptions(
           appliedRuntimeConfig.thinkingEnabled,
           appliedRuntimeConfig.thinkingEffort,
@@ -716,6 +827,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         applicationName: locodeContext?.applicationName ?? projectName,
         creditMultiplier: selectedModelContext?.creditMultiplier ?? 1,
         pricing: selectedModelContext?.pricing,
+        traceLevel,
+        traceConsoleMirror,
+        onTraceLevelChange: (effectiveLevel) => setTraceLevel(effectiveLevel),
         metadata: {
           ...locodeContext,
           projectName,
@@ -814,7 +928,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         if (cached) {
           hostCacheRef.current.delete(appliedRuntimeConfig.engineId);
           await cached.host.session.dispose();
-          await cached.host.runtime.dispose();
+          await cached.host.dispose();
         }
         nextHost = await createHost();
         createdRuntime = true;
@@ -822,7 +936,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       if (disposed || initializationGeneration !== hostInitializationGenerationRef.current) {
         await nextHost.session.dispose();
         if (createdRuntime) {
-          await nextHost.runtime.dispose();
+          await nextHost.dispose();
         }
         return;
       }
@@ -837,6 +951,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         refreshAttachmentHistory(nextHost),
         refreshSessions(nextHost),
         restoreConversation(nextHost),
+        refreshAgentDebug(nextHost),
       ]);
       void autoHydrateDefaultDatabaseContext(nextHost, projectId);
     })().catch((error) => {
@@ -865,9 +980,57 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   ]);
 
   useEffect(() => {
+    if (!host) {
+      setSubagentRuns([]);
+      setSubagentThread(undefined);
+      return;
+    }
+    let disposed = false;
+    void refreshSubagentRuns(host);
+    const unsubscribe = host.session.subscribeSubagents((update) => {
+      if (update.run.background) {
+        setTimelineItems((current) =>
+          reduceBackgroundSubagentRunUpdate(current, update.run, update.event),
+        );
+      }
+      void persistSubagentRun(host, update.run).then((view) => {
+        if (disposed || !view) return;
+        setSubagentRuns((current) => upsertSubagentRunView(current, view));
+      });
+      if (update.event?.type === 'permission_request') {
+        applyPermissionEvent({
+          ...update.event,
+          agentId: update.run.agentId,
+          runId: update.run.runId,
+          displayName: update.run.displayName,
+        });
+      } else if (update.event?.type === 'permission_resolved') {
+        applyPermissionEvent(update.event);
+      }
+      if (isTerminalSubagentState(update.run.state)) {
+        removePendingPermissionsForRun(update.run.runId);
+      }
+    });
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
+  }, [host]);
+
+  useEffect(() => {
     return bus.subscribe((event) => {
       void handleWebUiEvent(event);
     });
+  });
+
+  useEffect(() => {
+    const listener = (event: Event) => {
+      const command = (event as CustomEvent<unknown>).detail;
+      if (!isLocodeAgentDebugCommand(command)) return;
+      handleAgentDebugCommand(command);
+    };
+    globalThis.addEventListener?.(LOCODE_AGENT_DEBUG_COMMAND_EVENT, listener);
+    return () => globalThis.removeEventListener?.(LOCODE_AGENT_DEBUG_COMMAND_EVENT, listener);
   });
 
   useEffect(() => {
@@ -1214,11 +1377,182 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     );
   }
 
+  async function refreshSubagentRuns(nextHost = hostRef.current) {
+    if (!nextHost) return;
+    const liveRuns = nextHost.session.listSubagents();
+    if (liveRuns.length > 0) {
+      await Promise.all(liveRuns.map((run) => persistSubagentRun(nextHost, run)));
+    }
+    const records = await nextHost.subagentStore.list({
+      projectId: nextHost.projectId,
+      sessionId: nextHost.session.id,
+      newestFirst: true,
+      limit: 100,
+    });
+    setSubagentRuns(records.map(subagentRunView));
+  }
+
+  async function persistSubagentRun(
+    nextHost: LocodeRuntimeHost,
+    run: SubagentRun,
+  ): Promise<AgentSubagentRunView | undefined> {
+    try {
+      const record = await nextHost.subagentStore.upsertSnapshot(run, {
+        projectId: nextHost.projectId,
+        sessionId: nextHost.session.id,
+        rootSessionId: nextHost.session.id,
+        engineId: nextHost.engineId,
+        provider: nextHost.provider,
+      });
+      return subagentRunView(record);
+    } catch (error) {
+      console.warn('[agent-subagent-store] failed to persist run', error);
+      return undefined;
+    }
+  }
+
+  async function openSubagentThread(runId: string) {
+    const nextHost = hostRef.current;
+    const run = subagentRunsRef.current.find((item) => item.runId === runId);
+    if (!nextHost || !run) return;
+    setSubagentThread({
+      runId,
+      displayName: run.displayName,
+      role: run.role,
+      loading: true,
+      messages: [],
+    });
+    try {
+      const messages = await nextHost.session.readSubagentTranscript(run.agentId);
+      setSubagentThread((current) =>
+        current?.runId === runId
+          ? {
+              runId,
+              displayName: run.displayName,
+              role: run.role,
+              messages: messages.map(subagentThreadMessageView),
+            }
+          : current,
+      );
+    } catch (error) {
+      setSubagentThread((current) =>
+        current?.runId === runId
+          ? {
+              ...current,
+              loading: false,
+              error: `无法读取子 Agent 线程：${errorToMessage(error)}`,
+            }
+          : current,
+      );
+    }
+  }
+
+  function cancelSubagent(runId: string) {
+    const nextHost = hostRef.current;
+    if (!nextHost) return;
+    if (nextHost.session.cancelSubagent(runId, 'Stopped by user.')) {
+      removePendingPermissionsForRun(runId);
+    }
+  }
+
+  function cancelAllSubagents() {
+    const nextHost = hostRef.current;
+    if (!nextHost) return;
+    nextHost.session.cancelAllSubagents(undefined, 'Stopped by user.');
+    clearPendingPermissions();
+  }
+
+  async function refreshAgentDebug(
+    nextHost = hostRef.current,
+    requestedTraceId?: string,
+    requestedRunId?: string,
+  ): Promise<void> {
+    if (!nextHost) return;
+    setAgentDebugLoading(true);
+    try {
+      await nextHost.traceRecorder.flush();
+      const records = await nextHost.traceRecorder.listRuns({
+        projectId: nextHost.projectId,
+        limit: 200,
+        newestFirst: true,
+      });
+      const requestRecords = await nextHost.db.aiRequestLogs
+        .where('projectId')
+        .equals(nextHost.projectId)
+        .toArray();
+      const subagentRecords = await nextHost.subagentStore.list({
+        projectId: nextHost.projectId,
+        limit: 500,
+      });
+      const subagentsByRunId = new Map(subagentRecords.map((record) => [record.runId, record]));
+      const requestSummaries = aggregateTraceRequestRecords(requestRecords);
+      const runs = records.map((record) =>
+        traceRunView(
+          record,
+          requestSummaries.get(`run:${record.runId}`) ??
+            requestSummaries.get(`trace:${record.traceId}`),
+          subagentsByRunId.get(record.runId),
+        ),
+      );
+      const requestedRun = requestedRunId
+        ? runs.find(
+            (run) =>
+              run.runId === requestedRunId &&
+              (!requestedTraceId || run.traceId === requestedTraceId),
+          )
+        : undefined;
+      const currentRun = agentDebugSelectedRunId
+        ? runs.find((run) => run.runId === agentDebugSelectedRunId)
+        : undefined;
+      const preferredTraceId =
+        requestedTraceId ??
+        requestedRun?.traceId ??
+        currentRun?.traceId ??
+        agentDebugSelectedTraceId ??
+        agentDebugActiveTraceId;
+      const traceId =
+        preferredTraceId && runs.some((run) => run.traceId === preferredTraceId)
+          ? preferredTraceId
+          : runs[0]?.traceId;
+      const selectedRun =
+        requestedRun ??
+        (currentRun?.traceId === traceId ? currentRun : undefined) ??
+        runs.find((run) => run.traceId === traceId && run.runId === run.rootRunId) ??
+        runs.find((run) => run.traceId === traceId);
+      let eventRecords: WebAgentTraceEventRecord[] = [];
+      let totalEventRecords = 0;
+      if (traceId) {
+        [eventRecords, totalEventRecords] = await Promise.all([
+          nextHost.traceRecorder.listEvents({
+            traceId,
+            includeDetail: true,
+            newestFirst: true,
+            limit: 5_000,
+          }),
+          nextHost.db.agentTraceEvents.where('traceId').equals(traceId).count(),
+        ]);
+      }
+      setAgentDebugRuns(runs);
+      setAgentDebugSelectedTraceId(traceId);
+      setAgentDebugSelectedRunId(selectedRun?.runId);
+      setAgentDebugEvents(dedupeTraceEventRecords(eventRecords).map(traceEventView));
+      setAgentDebugWarning(
+        totalEventRecords > eventRecords.length
+          ? `该 Trace 共 ${totalEventRecords} 条本地记录，仅显示最新 ${eventRecords.length} 条。导出包仍包含完整保留范围。`
+          : undefined,
+      );
+    } catch (error) {
+      setAgentDebugWarning(`Trace 读取失败：${errorToMessage(error)}`);
+    } finally {
+      setAgentDebugLoading(false);
+    }
+  }
+
   async function restoreConversation(nextHost: LocodeRuntimeHost) {
     const messages = await nextHost.session.getMessages();
     setTimelineItems(transcriptToTimelineItems(messages));
     setRawEvents([]);
-    setPendingPermission(undefined);
+    clearPendingPermissions();
   }
 
   function persistRuntimePreferences(patch: AgentRuntimePreferences, reason: string) {
@@ -1228,8 +1562,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       modelSelection,
       chatMode,
       subagentsEnabled,
+      subagentRoleModelsByEngine,
       thinkingEnabled,
       thinkingEffort,
+      traceLevel,
+      traceConsoleMirror,
       ...patch,
     };
     const persistence = pluginContextRef.current.persistence;
@@ -1429,7 +1766,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         setPrompt(event.value);
         return;
       case 'chat.mode.select':
-        if (running) return;
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         debugAgentPreferences('event chat mode select', {
           projectId,
           mode: event.mode,
@@ -1450,7 +1787,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       case 'chat.engine.select':
         if (
           running ||
-          pendingPermission ||
+          hasActiveSubagentRuns(subagentRuns) ||
+          pendingPermissions.length > 0 ||
           event.engineId === activeEngineId ||
           !enabledAgentEngineSet.has(event.engineId)
         )
@@ -1467,7 +1805,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           setSessionTarget({ engineId: event.engineId, resume: false });
           setTimelineItems([]);
           setRawEvents([]);
-          setPendingPermission(undefined);
+          clearPendingPermissions();
+          setSubagentRuns([]);
+          setSubagentThread(undefined);
           clearRunTimer();
           if (runtimePreferencesReady) {
             persistRuntimePreferences(
@@ -1482,6 +1822,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         }
         return;
       case 'chat.model.select':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         {
           const nextSelection = normalizeSelection(event.selection, modelOptions);
           debugAgentPreferences('event model select', {
@@ -1510,6 +1851,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         }
         return;
       case 'chat.subagents.toggle':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         debugAgentPreferences('event subagents toggle', {
           projectId,
           enabled: event.enabled,
@@ -1520,7 +1862,42 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           persistRuntimePreferences({ subagentsEnabled: event.enabled }, 'subagents-toggle');
         }
         return;
+      case 'chat.subagents.roleModel':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
+        {
+          const allowedModels = providerModels(modelOptions, modelSelection.provider);
+          if (event.model && !allowedModels.includes(event.model)) return;
+          const currentRoleModels = subagentRoleModelsByEngine[activeEngineId];
+          const nextRoleModels = { ...currentRoleModels };
+          if (event.model) nextRoleModels[event.role] = event.model;
+          else delete nextRoleModels[event.role];
+          const nextByEngine = {
+            ...subagentRoleModelsByEngine,
+            [activeEngineId]: nextRoleModels,
+          };
+          setSubagentRoleModelsByEngine(nextByEngine);
+          if (runtimePreferencesReady) {
+            persistRuntimePreferences(
+              { subagentRoleModelsByEngine: nextByEngine },
+              'subagent-role-model',
+            );
+          }
+        }
+        return;
+      case 'chat.subagent.open':
+        await openSubagentThread(event.runId);
+        return;
+      case 'chat.subagent.close':
+        setSubagentThread(undefined);
+        return;
+      case 'chat.subagent.cancel':
+        cancelSubagent(event.runId);
+        return;
+      case 'chat.subagent.cancelAll':
+        cancelAllSubagents();
+        return;
       case 'chat.thinking.toggle':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         debugAgentPreferences('event thinking toggle', {
           projectId,
           enabled: event.enabled,
@@ -1532,6 +1909,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         }
         return;
       case 'chat.thinkingEffort.select':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         debugAgentPreferences('event thinking effort select', {
           projectId,
           effort: event.effort,
@@ -1566,13 +1944,45 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       case 'chat.stop':
         stopCurrentRun();
         return;
+      case 'chat.debug.open':
+        setAgentDebugOpenToken((value) => value + 1);
+        await refreshAgentDebug();
+        return;
+      case 'chat.debug.level':
+        hostRef.current?.traceRecorder.setLevel(event.level);
+        {
+          const effectiveLevel = hostRef.current?.traceRecorder.getLevel() ?? event.level;
+          setTraceLevel(effectiveLevel);
+          if (runtimePreferencesReady) {
+            persistRuntimePreferences({ traceLevel: effectiveLevel }, 'trace-level');
+          }
+        }
+        return;
+      case 'chat.debug.consoleMirror':
+        setTraceConsoleMirror(event.enabled);
+        hostRef.current?.traceRecorder.setConsoleMirror(event.enabled);
+        if (runtimePreferencesReady) {
+          persistRuntimePreferences({ traceConsoleMirror: event.enabled }, 'trace-console-mirror');
+        }
+        return;
+      case 'chat.debug.trace.select':
+        await refreshAgentDebug(undefined, event.traceId, event.runId);
+        return;
+      case 'chat.debug.export':
+        await exportAgentTrace(event.traceId);
+        return;
+      case 'chat.debug.clear':
+        await clearAgentTrace(event.traceId);
+        return;
       case 'permission.resolve':
-        await resolvePermission(event.decision, event.options);
+        await resolvePermission(event.requestId, event.decision, event.options);
         return;
       case 'chat.session.new':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         await createNewSession();
         return;
       case 'chat.session.select':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         {
           const selected = sessions.find((session) => session.sessionId === event.sessionId);
           const targetEngineId = selected?.engineId ?? 'claude';
@@ -1587,12 +1997,15 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         }
         return;
       case 'chat.session.rename':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         await renameSession(event.sessionId, event.title);
         return;
       case 'chat.session.delete':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         await deleteSession(event.sessionId);
         return;
       case 'chat.clearSessionHistory':
+        if (running || hasActiveSubagentRuns(subagentRuns)) return;
         await clearSessionHistory();
         return;
       case 'file.open':
@@ -1691,6 +2104,15 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     setRunning(true);
     startRunTimer();
     stopRequestedRef.current = false;
+    const trace = createAgentTraceContext({
+      sessionId: nextHost.session.id,
+      rootSessionId: nextHost.session.id,
+      agentId: 'main',
+      level: traceLevel,
+    });
+    activeTraceContextRef.current = trace;
+    setAgentDebugActiveTraceId(trace.traceId);
+    setAgentDebugSelectedTraceId(trace.traceId);
     if (options.autoTitle) void maybeGenerateSessionTitle(nextHost, text, modelSelection);
     const runtimeChatMode = appliedRuntimeConfig?.chatMode ?? chatMode;
     try {
@@ -1708,15 +2130,13 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       const inputMetadata = { source: 'locode', chatMode: runtimeChatMode };
       const input =
         inputAttachments.length > 0
-          ? { text: inputText, attachments: inputAttachments, metadata: inputMetadata }
-          : { text: inputText, metadata: inputMetadata };
+          ? { text: inputText, attachments: inputAttachments, metadata: inputMetadata, trace }
+          : { text: inputText, metadata: inputMetadata, trace };
       for await (const event of nextHost.session.send(input)) {
         addRuntimeEvent(event);
         if (isDesignExitPlanModeResult(runtimeChatMode, event)) {
           break;
         }
-        if (event.type === 'permission_request') pauseRunTimer();
-        if (event.type === 'permission_resolved') resumeRunTimer();
         if (event.type === 'file_write_stream') {
           await handleFileWriteStream(nextHost, event);
         }
@@ -1756,6 +2176,129 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       await resetStreamingDocuments();
       await refreshAttachmentHistory(nextHost);
       await refreshSessions(nextHost);
+      await refreshAgentDebug(nextHost, trace.traceId);
+    }
+  }
+
+  function handleAgentDebugCommand(command: LocodeAgentDebugCommand): void {
+    if (command === 'open') {
+      bus.publish({ type: 'chat.debug.open' });
+      return;
+    }
+    if (command === 'toggle-capture') {
+      bus.publish({
+        type: 'chat.debug.level',
+        level: traceLevel === 'off' ? 'metadata' : 'off',
+      });
+      return;
+    }
+    if (command === 'toggle-detailed') {
+      bus.publish({
+        type: 'chat.debug.level',
+        level: traceLevel === 'detailed' ? 'metadata' : 'detailed',
+      });
+      return;
+    }
+    if (command === 'toggle-console') {
+      bus.publish({ type: 'chat.debug.consoleMirror', enabled: !traceConsoleMirror });
+      return;
+    }
+    if (command === 'export') {
+      bus.publish({
+        type: 'chat.debug.export',
+        traceId: agentDebugSelectedTraceId ?? agentDebugActiveTraceId,
+      });
+      return;
+    }
+    if (
+      command === 'clear' &&
+      window.confirm(agentDebugSelectedTraceId ? '清理当前 Trace？' : '清理全部本地 Trace？')
+    ) {
+      bus.publish({ type: 'chat.debug.clear', traceId: agentDebugSelectedTraceId });
+    }
+  }
+
+  async function exportAgentTrace(traceId = agentDebugSelectedTraceId ?? agentDebugActiveTraceId) {
+    const nextHost = hostRef.current;
+    if (!nextHost || !traceId) {
+      setAgentDebugWarning('尚无可导出的 Trace。');
+      return;
+    }
+    setAgentDebugLoading(true);
+    try {
+      const rootRun =
+        agentDebugRuns.find((run) => run.traceId === traceId && run.runId === run.rootRunId) ??
+        agentDebugRuns.find((run) => run.traceId === traceId);
+      const sessionId = rootRun?.rootSessionId ?? rootRun?.sessionId;
+      const sessionRecord = sessionId ? await nextHost.db.sessions.get(sessionId) : undefined;
+      const result = await nextHost.traceRecorder.exportTrace(traceId, {
+        includeDetail: true,
+        session: sessionRecord?.messages,
+      });
+      downloadBlob(result.blob, result.fileName);
+      const warnings = [
+        ...result.warnings,
+        ...(!sessionId
+          ? ['该 Trace 没有关联的会话 ID，导出包未包含 session.json 正文。']
+          : !sessionRecord
+            ? [`找不到 Trace 关联会话 ${sessionId}，导出包未包含会话正文。`]
+            : []),
+      ];
+      setAgentDebugWarning(warnings.length ? warnings.join('\n') : undefined);
+    } catch (error) {
+      setAgentDebugWarning(`Trace 导出失败：${errorToMessage(error)}`);
+    } finally {
+      setAgentDebugLoading(false);
+    }
+  }
+
+  async function clearAgentTrace(traceId?: string): Promise<void> {
+    const nextHost = hostRef.current;
+    if (!nextHost) return;
+    setAgentDebugLoading(true);
+    try {
+      await nextHost.traceRecorder.clear({
+        projectId: nextHost.projectId,
+        ...(traceId ? { traceId } : {}),
+        includeAiRequests: true,
+      });
+      let sidecarWarning: string | undefined;
+      try {
+        const response = await fetch(
+          traceId
+            ? resolveAgentApiPath(`/api/agent-traces/${encodeURIComponent(traceId)}`)
+            : resolveAgentApiPath('/api/agent-traces'),
+          { method: 'DELETE' },
+        );
+        if (!response.ok) {
+          let failure = `HTTP ${response.status}`;
+          try {
+            const payload = (await response.json()) as { code?: unknown; error?: unknown };
+            const details = [payload.code, payload.error]
+              .filter((value): value is string => typeof value === 'string' && value.length > 0)
+              .join(': ');
+            if (details) failure = `${failure} ${details}`;
+          } catch {
+            // The HTTP status remains enough to explain that sidecar cleanup failed.
+          }
+          sidecarWarning = `浏览器本地 Trace 已清理，但 sidecar 清理失败（${failure}），服务端 JSONL 可能仍有残留。`;
+        }
+      } catch (error) {
+        sidecarWarning = `浏览器本地 Trace 已清理，但无法连接 sidecar 完成清理（${errorToMessage(error)}），服务端 JSONL 可能仍有残留。`;
+      }
+      if (traceId === agentDebugActiveTraceId) setAgentDebugActiveTraceId(undefined);
+      setAgentDebugSelectedTraceId(undefined);
+      setAgentDebugSelectedRunId(undefined);
+      await refreshAgentDebug(nextHost);
+      if (sidecarWarning) {
+        setAgentDebugWarning((current) =>
+          current ? `${current}\n${sidecarWarning}` : sidecarWarning,
+        );
+      }
+    } catch (error) {
+      setAgentDebugWarning(`Trace 清理失败：${errorToMessage(error)}`);
+    } finally {
+      setAgentDebugLoading(false);
     }
   }
 
@@ -1766,12 +2309,100 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     const record = createRuntimeEventRecord(event);
     setRawEvents((current) => [...current, record].slice(-300));
     setTimelineItems((current) => reduceTimelineEvent(current, event));
-    setPendingPermission((current) => {
-      if (event.type === 'permission_request') return event;
-      if (event.type === 'permission_resolved' && current?.requestId === event.requestId)
-        return undefined;
-      return current;
-    });
+    if (
+      event.type === 'subagent_start' ||
+      event.type === 'subagent_event' ||
+      event.type === 'subagent_result'
+    ) {
+      const nextHost = hostRef.current;
+      const trace = activeTraceContextRef.current;
+      if (nextHost) {
+        void nextHost.subagentStore
+          .recordStreamEvent(event, {
+            projectId: nextHost.projectId,
+            sessionId: nextHost.session.id,
+            rootSessionId: nextHost.session.id,
+            engineId: nextHost.engineId,
+            provider: nextHost.provider,
+            traceId: trace?.traceId,
+            rootRunId: trace?.rootRunId,
+            parentRunId: trace?.runId,
+          })
+          .then((next) => {
+            if (!next) return;
+            setSubagentRuns((current) => upsertSubagentRunView(current, subagentRunView(next)));
+          });
+      }
+    }
+    if (event.type === 'permission_request' || event.type === 'permission_resolved') {
+      syncPermissionQueue(event);
+    } else if (
+      event.type === 'subagent_event' &&
+      (event.event.type === 'permission_request' || event.event.type === 'permission_resolved')
+    ) {
+      const run = subagentRunsRef.current.find((item) => item.agentId === event.agentId);
+      const permissionEvent =
+        event.event.type === 'permission_request'
+          ? {
+              ...event.event,
+              agentId: event.agentId,
+              runId: event.event.runId ?? run?.runId,
+              displayName: event.event.displayName ?? run?.displayName,
+            }
+          : event.event;
+      applyPermissionEvent(permissionEvent);
+    }
+  }
+
+  function applyPermissionEvent(
+    event: Extract<AgentStreamEvent, { type: 'permission_request' | 'permission_resolved' }>,
+  ) {
+    setTimelineItems((current) => reduceTimelineEvent(current, event));
+    syncPermissionQueue(event);
+  }
+
+  function syncPermissionQueue(
+    event: Extract<AgentStreamEvent, { type: 'permission_request' | 'permission_resolved' }>,
+  ) {
+    const current = pendingPermissionsRef.current;
+    const blockedRootTimer = hasBlockingRootPermission(current);
+    const next =
+      event.type === 'permission_request'
+        ? current.some((request) => request.requestId === event.requestId)
+          ? current.map((request) => (request.requestId === event.requestId ? event : request))
+          : [...current, event]
+        : current.filter((request) => request.requestId !== event.requestId);
+    if (next === current) return;
+    pendingPermissionsRef.current = next;
+    setPendingPermissions(next);
+    const blocksRootTimer = hasBlockingRootPermission(next);
+    if (!blockedRootTimer && blocksRootTimer) pauseRunTimer();
+    if (blockedRootTimer && !blocksRootTimer) resumeRunTimer();
+  }
+
+  function clearPendingPermissions() {
+    const blockedRootTimer = hasBlockingRootPermission(pendingPermissionsRef.current);
+    pendingPermissionsRef.current = [];
+    setPendingPermissions([]);
+    if (blockedRootTimer) resumeRunTimer();
+  }
+
+  function removePendingPermissionsForRun(runId: string) {
+    const current = pendingPermissionsRef.current;
+    const blockedRootTimer = hasBlockingRootPermission(current);
+    const next = current.filter((request) => request.runId !== runId);
+    if (next.length === current.length) return;
+    pendingPermissionsRef.current = next;
+    setPendingPermissions(next);
+    if (blockedRootTimer && !hasBlockingRootPermission(next)) resumeRunTimer();
+  }
+
+  function hasBlockingRootPermission(requests: PermissionRequestEvent[]): boolean {
+    return requests.some(
+      (request) =>
+        !request.displayName &&
+        !subagentRunsRef.current.some((run) => request.runId && run.runId === request.runId),
+    );
   }
 
   function addRuntimeError(title: string, error: unknown) {
@@ -1783,10 +2414,14 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   }
 
   async function resolvePermission(
+    requestId: string,
     decision: PermissionDecision,
     options: { allowAll?: boolean } = {},
   ) {
     const nextHost = hostRef.current;
+    const pendingPermission = pendingPermissionsRef.current.find(
+      (request) => request.requestId === requestId,
+    );
     if (!nextHost || !pendingPermission) return;
     if (options.allowAll && decision.behavior === 'allow') {
       allowedPermissionScopesRef.current.add(permissionScopeForTool(pendingPermission.toolName));
@@ -1797,12 +2432,14 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         ? resolveTimelinePermission(current, pendingPermission.requestId, decision)
         : current,
     );
-    setPendingPermission(undefined);
-    resumeRunTimer();
+    syncPermissionQueue({ type: 'permission_resolved', requestId, decision });
   }
 
   async function resolveRemotePermission(requestId: string, decision: PermissionDecision) {
-    if (!pendingPermission || pendingPermission.requestId !== requestId) {
+    const pendingPermission = pendingPermissionsRef.current.find(
+      (request) => request.requestId === requestId,
+    );
+    if (!pendingPermission) {
       appendLocalSystemMessageToState(
         setTimelineItems,
         'Remote permission ignored',
@@ -1810,7 +2447,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       );
       return;
     }
-    await resolvePermission(decision);
+    await resolvePermission(requestId, decision);
   }
 
   function scheduleResourceOpen(event: AgentStreamEvent) {
@@ -1908,7 +2545,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     setSessionTarget({ sessionId: undefined, resume: false, engineId: activeEngineId });
     setTimelineItems([]);
     setRawEvents([]);
-    setPendingPermission(undefined);
+    setSubagentRuns([]);
+    setSubagentThread(undefined);
+    clearPendingPermissions();
     clearRunTimer();
   }
 
@@ -1951,7 +2590,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     });
     setTimelineItems([]);
     setRawEvents([]);
-    setPendingPermission(undefined);
+    clearPendingPermissions();
     clearRunTimer();
     await refreshSessions(nextHost);
     setSessionTarget({ sessionId, resume: false, engineId: nextHost.engineId });
@@ -2003,7 +2642,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         clearConversation: () => {
           setTimelineItems([]);
           setRawEvents([]);
-          setPendingPermission(undefined);
+          clearPendingPermissions();
         },
         applyModelSelection: (selection: ModelSelection) =>
           setModelSelection(normalizeSelection(selection, modelOptions)),
@@ -2038,6 +2677,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     : undefined;
   const currentSessionTitle = host ? titleFromSessionId(host.session.id, sessions) : '';
   const locodeContext = options.getLocodeContext?.();
+  const mobilePendingPermission = pendingPermissions[0];
   const mobileSnapshot = useMemo<MobileAgentSnapshot>(() => {
     const snapshot: MobileAgentSnapshot = {
       projectId: projectId ?? '',
@@ -2048,13 +2688,13 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       canSend: remoteCanSend,
     };
     if (contextUsage) snapshot.contextUsage = contextUsage;
-    if (pendingPermission) snapshot.pendingPermission = pendingPermission;
+    if (mobilePendingPermission) snapshot.pendingPermission = mobilePendingPermission;
     return snapshot;
   }, [
     contextUsage,
     currentSessionTitle,
     host?.session.id,
-    pendingPermission,
+    mobilePendingPermission,
     projectId,
     remoteCanSend,
     running,
@@ -2080,7 +2720,19 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
             host?.runtime.capabilities ?? descriptorForAgentEngine(activeEngineId).capabilities,
           items: timelineItems,
           rawEvents,
-          pendingPermission,
+          agentDebug: {
+            openToken: agentDebugOpenToken,
+            level: traceLevel,
+            consoleMirror: traceConsoleMirror,
+            activeTraceId: agentDebugActiveTraceId,
+            selectedTraceId: agentDebugSelectedTraceId,
+            selectedRunId: agentDebugSelectedRunId,
+            runs: agentDebugRuns,
+            events: agentDebugEvents,
+            loading: agentDebugLoading,
+            warning: agentDebugWarning,
+          } satisfies AgentDebugSnapshot,
+          pendingPermissions,
           running,
           runStartedAt,
           runElapsedOffsetMs,
@@ -2090,6 +2742,17 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           modelSelectorFocusToken,
           chatMode,
           subagentsEnabled,
+          subagentSquad: {
+            runs: subagentRuns,
+            availableModels: providerModels(modelOptions, modelSelection.provider),
+            primaryModel: modelSelection.model,
+            roleModels: normalizeSubagentRoleModels(
+              subagentRoleModelsByEngine[activeEngineId],
+              modelOptions,
+              modelSelection,
+            ),
+            thread: subagentThread,
+          },
           thinkingEnabled,
           thinkingEffort,
           prompt,
@@ -2114,11 +2777,12 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           contextUsage,
           canSend,
           canRetryLastError: Boolean(host && !running),
-          canClearSessionHistory: timelineItems.length > 0,
+          canClearSessionHistory:
+            timelineItems.length > 0 && !running && !hasActiveSubagentRuns(subagentRuns),
           currentSessionId: host?.session.id,
           currentSessionTitle,
           sessions,
-          canManageSessions: Boolean(host),
+          canManageSessions: Boolean(host && !running && !hasActiveSubagentRuns(subagentRuns)),
         }}
         headerActionSlot={
           host ? (
@@ -2152,11 +2816,11 @@ function AgentPanelPlaceholder({ title, detail }: { title: string; detail: strin
 }
 
 function sanitizeMobileTimelineItems(items: TimelineItem[]): TimelineItem[] {
-  return items.map(item => {
+  return items.map((item) => {
     if (item.type !== 'user') return item;
     return {
       ...item,
-      attachments: item.attachments.map(attachment => {
+      attachments: item.attachments.map((attachment) => {
         const { data: _data, ...metadata } = attachment;
         return metadata;
       }),
@@ -2168,6 +2832,103 @@ async function loadModelOptions(endpoint: string): Promise<ModelOptions> {
   const response = await fetch(endpoint);
   if (!response.ok) throw new Error(`Failed to load model options: ${response.status}`);
   return normalizeModelOptions(await response.json());
+}
+
+function normalizeStoredRoleModels(
+  value: Partial<Record<AgentSubagentRole, string>> | undefined,
+): Partial<Record<AgentSubagentRole, string>> {
+  if (!value || typeof value !== 'object') return {};
+  const result: Partial<Record<AgentSubagentRole, string>> = {};
+  for (const role of SUBAGENT_ROLES) {
+    const model = value[role];
+    if (typeof model === 'string' && model.trim()) result[role] = model.trim();
+  }
+  return result;
+}
+
+function normalizeSubagentRoleModels(
+  value: Partial<Record<AgentSubagentRole, string>> | undefined,
+  options: ModelOptions,
+  selection: ModelSelection,
+): Partial<Record<AgentSubagentRole, string>> {
+  const availableModels = new Set(providerModels(options, selection.provider));
+  const stored = normalizeStoredRoleModels(value);
+  return Object.fromEntries(
+    Object.entries(stored).filter((entry): entry is [AgentSubagentRole, string] =>
+      availableModels.has(entry[1]),
+    ),
+  );
+}
+
+function subagentRunView(record: WebSubagentRunRecord): AgentSubagentRunView {
+  return {
+    runId: record.runId,
+    rootRunId: record.rootRunId,
+    traceId: record.traceId,
+    agentId: record.agentId,
+    displayName: record.displayName,
+    colorIndex: record.colorIndex,
+    role: record.role,
+    description: record.description,
+    access: record.access,
+    writeScopes: record.writeScopes,
+    state: record.state,
+    background: record.background,
+    model: record.model,
+    latestActivity: record.latestActivity,
+    retryAt: record.retryAt,
+    limitingDimension: record.limitingDimension,
+    attempt: record.attempt,
+    queueWaitMs: record.queueWaitMs,
+    summary: record.summary,
+    errorCode: record.errorCode,
+    inputTokens: record.inputTokens,
+    outputTokens: record.outputTokens,
+    createdAt: record.createdAt,
+    startedAt: record.startedAt,
+    completedAt: record.completedAt,
+    updatedAt: record.updatedAt,
+  };
+}
+
+function upsertSubagentRunView(
+  current: AgentSubagentRunView[],
+  next: AgentSubagentRunView,
+): AgentSubagentRunView[] {
+  const index = current.findIndex((run) => run.runId === next.runId);
+  if (index === -1) return [next, ...current];
+  if (current[index]?.updatedAt > next.updatedAt) return current;
+  const updated = current.slice();
+  updated[index] = next;
+  return updated;
+}
+
+function isTerminalSubagentState(state: AgentSubagentRunView['state']): boolean {
+  return (
+    state === 'completed' ||
+    state === 'incomplete' ||
+    state === 'failed' ||
+    state === 'conflicted' ||
+    state === 'canceled' ||
+    state === 'interrupted'
+  );
+}
+
+function hasActiveSubagentRuns(runs: AgentSubagentRunView[]): boolean {
+  return runs.some((run) => !isTerminalSubagentState(run.state));
+}
+
+function subagentThreadMessageView(
+  message: RuntimeMessage,
+  index: number,
+): NonNullable<AgentSubagentThreadView['messages']>[number] {
+  return {
+    id: message.id || `subagent-message-${index}`,
+    role: message.role,
+    text: message.content,
+    createdAt:
+      typeof message.metadata?.createdAt === 'string' ? message.metadata.createdAt : undefined,
+  };
 }
 
 function normalizeAgentRuntimePreferences(
@@ -2197,11 +2958,186 @@ function normalizeAgentRuntimePreferences(
     ...(typeof value.subagentsEnabled === 'boolean'
       ? { subagentsEnabled: value.subagentsEnabled }
       : {}),
+    ...(value.subagentRoleModelsByEngine && typeof value.subagentRoleModelsByEngine === 'object'
+      ? {
+          subagentRoleModelsByEngine: {
+            claude: normalizeStoredRoleModels(value.subagentRoleModelsByEngine.claude),
+            pi: normalizeStoredRoleModels(value.subagentRoleModelsByEngine.pi),
+          },
+        }
+      : {}),
     ...(typeof value.thinkingEnabled === 'boolean'
       ? { thinkingEnabled: value.thinkingEnabled }
       : {}),
     ...(isThinkingEffort(value.thinkingEffort) ? { thinkingEffort: value.thinkingEffort } : {}),
+    ...(isAgentTraceLevel(value.traceLevel) ? { traceLevel: value.traceLevel } : {}),
+    ...(typeof value.traceConsoleMirror === 'boolean'
+      ? { traceConsoleMirror: value.traceConsoleMirror }
+      : {}),
   };
+}
+
+function defaultAgentTraceLevel(): AgentTraceLevel {
+  return (import.meta as ImportMetaWithOptionalLocodeEnv).env?.DEV === true ? 'metadata' : 'off';
+}
+
+function isAgentTraceLevel(value: unknown): value is AgentTraceLevel {
+  return value === 'off' || value === 'metadata' || value === 'detailed';
+}
+
+function aggregateTraceRequestRecords(
+  records: WebAiRequestLogRecord[],
+): Map<string, WebAiRequestLogRecord> {
+  const summaries = new Map<string, WebAiRequestLogRecord>();
+  const ordered = [...records].sort(
+    (left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt),
+  );
+  for (const record of ordered) {
+    const key = record.runId
+      ? `run:${record.runId}`
+      : record.traceId
+        ? `trace:${record.traceId}`
+        : undefined;
+    if (!key) continue;
+    const current = summaries.get(key);
+    if (!current) {
+      summaries.set(key, { ...record });
+      continue;
+    }
+    const firstTokenAt = [current.firstTokenAt, record.firstTokenAt]
+      .filter((value): value is string => Boolean(value))
+      .sort((left, right) => Date.parse(left) - Date.parse(right))[0];
+    const startedAt =
+      Date.parse(current.startedAt) <= Date.parse(record.startedAt)
+        ? current.startedAt
+        : record.startedAt;
+    summaries.set(key, {
+      ...current,
+      ...record,
+      id: current.id,
+      startedAt,
+      firstTokenAt,
+      firstTokenLatencyMs: firstTokenAt
+        ? Math.max(0, Date.parse(firstTokenAt) - Date.parse(startedAt))
+        : undefined,
+      durationMs: current.durationMs + record.durationMs,
+      inputTokens: current.inputTokens + record.inputTokens,
+      inputMissTokens: (current.inputMissTokens ?? 0) + (record.inputMissTokens ?? 0),
+      outputTokens: current.outputTokens + record.outputTokens,
+      inputCacheTokens: current.inputCacheTokens + record.inputCacheTokens,
+      totalTokens: current.totalTokens + record.totalTokens,
+      credits: current.credits + record.credits,
+      inputMissCost: (current.inputMissCost ?? 0) + (record.inputMissCost ?? 0),
+      inputCacheCost: (current.inputCacheCost ?? 0) + (record.inputCacheCost ?? 0),
+      outputCost: (current.outputCost ?? 0) + (record.outputCost ?? 0),
+      totalCost: (current.totalCost ?? 0) + (record.totalCost ?? 0),
+    });
+  }
+  return summaries;
+}
+
+function traceRunView(
+  record: WebAgentTraceRunRecord,
+  request?: WebAiRequestLogRecord,
+  subagent?: WebSubagentRunRecord,
+): AgentTraceRunView {
+  return {
+    traceId: record.traceId,
+    runId: record.runId,
+    rootRunId: record.rootRunId,
+    parentRunId: record.parentRunId,
+    sessionId: record.sessionId,
+    rootSessionId: record.rootSessionId,
+    agentId: record.agentId,
+    displayName: subagent?.displayName,
+    role: subagent?.role,
+    subagentState: subagent?.state,
+    engineId: record.engineId ?? request?.engineId,
+    provider: request?.provider,
+    model: request?.model,
+    durationMs: record.endedAt
+      ? Math.max(0, Date.parse(record.endedAt) - Date.parse(record.startedAt))
+      : undefined,
+    modelDurationMs: request?.durationMs,
+    firstTokenLatencyMs: request?.firstTokenLatencyMs,
+    inputTokens: request?.inputTokens,
+    outputTokens: request?.outputTokens,
+    transportEnd: request?.transportEnd,
+    protocolOutcome: request?.protocolOutcome,
+    errorCode: request?.errorCode ?? record.errorCode,
+    startedAt: record.startedAt,
+    endedAt: record.endedAt,
+    status: record.status === 'completed' ? 'success' : record.status,
+  };
+}
+
+function traceEventView(record: WebAgentTraceEventRecord): AgentTraceEventView {
+  const payload = isPlainRecord(record.data?.data) ? record.data.data : undefined;
+  const error = isPlainRecord(record.data?.error) ? record.data.error : undefined;
+  const outcome =
+    stringField(payload, 'protocolOutcome') ??
+    stringField(payload, 'stopReason') ??
+    stringField(payload, 'status') ??
+    stringField(error, 'code');
+  return {
+    eventId: record.id,
+    traceId: record.traceId,
+    runId: record.runId,
+    parentRunId: record.parentRunId,
+    timestamp: record.timestamp,
+    source: record.source,
+    sourceSequence: record.sourceSequence,
+    level: record.level,
+    type: record.event,
+    phase: traceEventPhase(record.event),
+    outcome,
+    agentId: record.agentId,
+    turnId: record.turnId,
+    modelRequestId: record.modelRequestId,
+    toolUseId: record.toolUseId,
+    spanId: record.spanId,
+    parentSpanId: record.parentSpanId,
+    toolName: stringField(payload, 'toolName'),
+    model: stringField(payload, 'model'),
+    data: record.data,
+  };
+}
+
+function dedupeTraceEventRecords(records: WebAgentTraceEventRecord[]): WebAgentTraceEventRecord[] {
+  const bySequence = new Map<string, WebAgentTraceEventRecord>();
+  for (const record of records) {
+    const key = `${record.traceId}:${record.runId}:${record.source}:${record.sourceSequence}`;
+    const current = bySequence.get(key);
+    if (!current || (record.detail && !current.detail)) bySequence.set(key, record);
+  }
+  return [...bySequence.values()].sort(
+    (left, right) =>
+      Date.parse(left.timestamp) - Date.parse(right.timestamp) ||
+      left.source.localeCompare(right.source) ||
+      left.sourceSequence - right.sourceSequence,
+  );
+}
+
+function traceEventPhase(value: string): AgentTraceEventView['phase'] {
+  if (/(^|[._])start(ed)?$/i.test(value)) return 'start';
+  if (/(^|[._])(complete(d)?|stop(ped)?|failed|error|incomplete|aborted)$/i.test(value)) {
+    return 'end';
+  }
+  return 'progress';
+}
+
+function stringField(value: Record<string, unknown> | undefined, key: string): string | undefined {
+  const candidate = value?.[key];
+  return typeof candidate === 'string' ? candidate : undefined;
+}
+
+function downloadBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 function isThinkingEffort(value: unknown): value is ThinkingEffort {
@@ -2228,6 +3164,8 @@ function appliedRuntimeConfigEquals(
     left.modelSelection.model === right.modelSelection.model &&
     left.chatMode === right.chatMode &&
     left.subagentsEnabled === right.subagentsEnabled &&
+    subagentRoleModelsEqual(left.subagentRoleModels, right.subagentRoleModels) &&
+    stringArraysEqual(left.subagentAvailableModels, right.subagentAvailableModels) &&
     left.thinkingEnabled === right.thinkingEnabled &&
     left.thinkingEffort === right.thinkingEffort
   );
@@ -2240,10 +3178,23 @@ function runtimeHostConfigurationKey(projectId: string, config: AppliedRuntimeCo
     provider: config.modelSelection.provider,
     model: config.modelSelection.model,
     chatMode: config.chatMode,
-    subagentsEnabled: config.engineId === 'claude' && config.subagentsEnabled,
+    subagentsEnabled: config.subagentsEnabled,
+    subagentRoleModels: config.subagentRoleModels,
+    subagentAvailableModels: config.subagentAvailableModels,
     thinkingEnabled: config.thinkingEnabled,
     thinkingEffort: config.thinkingEffort,
   });
+}
+
+function subagentRoleModelsEqual(
+  left: Partial<Record<AgentSubagentRole, string>>,
+  right: Partial<Record<AgentSubagentRole, string>>,
+): boolean {
+  return SUBAGENT_ROLES.every((role) => left[role] === right[role]);
+}
+
+function stringArraysEqual(left: string[], right: string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
 function resolveThinkingOptions(enabled: boolean, effort: ThinkingEffort): ThinkingRuntimeOptions {

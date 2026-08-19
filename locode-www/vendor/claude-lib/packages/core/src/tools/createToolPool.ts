@@ -1,7 +1,12 @@
 import type { LspAdapter, McpAdapter, SkillProvider } from '../adapters/types.js';
 import type { RuntimeTool } from './types.js';
 import type { ToolRegistryContext } from './types.js';
-import { createAgentTool } from './agent/createAgentTool.js';
+import {
+  createAgentCancelTool,
+  createAgentListTool,
+  createAgentTool,
+  createAgentWaitTool,
+} from './agent/createAgentTool.js';
 import {
   createListAttachmentsTool,
   createReadAttachmentTool,
@@ -47,7 +52,14 @@ export function createToolPool(context: ToolPoolContext): RuntimeTool[] {
     createTodoWriteTool(),
     createAskUserQuestionTool(),
   ];
-  if (context.subagents?.enabled !== false) tools.push(createAgentTool());
+  if (context.subagents?.enabled !== false) {
+    tools.push(
+      createAgentTool(),
+      createAgentListTool(),
+      createAgentWaitTool(),
+      createAgentCancelTool(),
+    );
+  }
   if (context.planMode.enabled) {
     tools.push(createEnterPlanModeTool(), createExitPlanModeTool());
   }
@@ -68,5 +80,43 @@ export function createToolPool(context: ToolPoolContext): RuntimeTool[] {
   if (mcp) tools.push(createListMcpResourcesTool(), createReadMcpResourceTool());
   if (lsp) tools.push(createLspTool());
   if (context.webFetch?.enabled && context.webFetchClient) tools.push(createWebFetchTool());
-  return tools;
+  return tools.map(classifyBuiltInTool);
+}
+
+function classifyBuiltInTool(tool: RuntimeTool): RuntimeTool {
+  if (tool.effects) return tool;
+  if (
+    [
+      'Edit',
+      'Write',
+      'CreateDirectory',
+      'Delete',
+      'Move',
+      'TodoWrite',
+      'EnterPlanMode',
+      'ExitPlanMode',
+    ].includes(tool.name)
+  ) {
+    return { ...tool, effects: { workspace: 'write' } };
+  }
+  if (
+    [
+      'Read',
+      'Glob',
+      'Grep',
+      'LSP',
+      'ListAttachments',
+      'ReadAttachment',
+      'SearchAttachments',
+    ].includes(tool.name)
+  ) {
+    return { ...tool, effects: { workspace: 'read' } };
+  }
+  if (['WebFetch', 'ListMcpResources', 'ReadMcpResource'].includes(tool.name)) {
+    return { ...tool, effects: { workspace: 'none', external: 'read' } };
+  }
+  if (['AskUserQuestion', 'Skill'].includes(tool.name) || tool.name.startsWith('skill__')) {
+    return { ...tool, effects: { workspace: 'none' } };
+  }
+  return tool;
 }

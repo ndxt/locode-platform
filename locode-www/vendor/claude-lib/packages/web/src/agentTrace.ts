@@ -1,0 +1,1616 @@
+import type {
+  AgentTraceContext,
+  AgentTraceEvent,
+  AgentTraceSink,
+} from '@local/claude-code-agent-runtime/browser';
+import JSZip from 'jszip';
+import {
+  getDefaultClaudeWebDatabase,
+  type ClaudeWebDatabase,
+  type WebAgentTraceEventRecord,
+  type WebAgentTraceLevel,
+  type WebAgentTraceRunRecord,
+} from './database.js';
+
+const DEFAULT_BATCH_SIZE = 25;
+const DEFAULT_FLUSH_INTERVAL_MS = 100;
+const DEFAULT_RETENTION_DAYS = 14;
+const DEFAULT_MAX_BYTES = 100 * 1024 * 1024;
+const DEFAULT_MAX_EVENTS = 50_000;
+const DEFAULT_DETAIL_BYTES = 4 * 1024 * 1024;
+const DEFAULT_DETAIL_HEAD_BYTES = 1 * 1024 * 1024;
+
+export interface BrowserAgentTraceRetentionOptions {
+  days?: number;
+  maxBytes?: number;
+  maxEvents?: number;
+}
+
+export interface BrowserAgentTraceRecorderOptions {
+  db?: ClaudeWebDatabase;
+  projectId?: string;
+  sessionId?: string | (() => string | undefined);
+  endpoint?: string;
+  headers?: Record<string, string>;
+  level?: WebAgentTraceLevel;
+  consoleMirror?: boolean;
+  fetchImpl?: typeof fetch;
+  batchSize?: number;
+  flushIntervalMs?: number;
+  retention?: BrowserAgentTraceRetentionOptions;
+  detailMaxBytes?: number;
+  detailHeadBytes?: number;
+  now?: () => Date;
+  onError?: (error: unknown) => void;
+  onLevelChange?: (effectiveLevel: WebAgentTraceLevel) => void;
+}
+
+export interface AgentTraceRunQuery {
+  traceId?: string;
+  projectId?: string;
+  sessionId?: string;
+  parentRunId?: string;
+  status?: WebAgentTraceRunRecord['status'];
+  since?: Date | string;
+  until?: Date | string;
+  limit?: number;
+  newestFirst?: boolean;
+}
+
+export interface AgentTraceEventQuery {
+  traceId?: string;
+  runId?: string;
+  projectId?: string;
+  sessionId?: string;
+  source?: string;
+  level?: WebAgentTraceEventRecord['level'];
+  event?: string;
+  since?: Date | string;
+  until?: Date | string;
+  includeDetail?: boolean;
+  limit?: number;
+  newestFirst?: boolean;
+}
+
+export interface ClearAgentTraceQuery {
+  traceId?: string;
+  projectId?: string;
+  sessionId?: string;
+  before?: Date | string;
+  includeAiRequests?: boolean;
+}
+
+export interface ExportAgentTraceBundleOptions {
+  db?: ClaudeWebDatabase;
+  traceId: string;
+  endpoint?: string;
+  headers?: Record<string, string>;
+  fetchImpl?: typeof fetch;
+  session?: unknown | (() => unknown | Promise<unknown>);
+  includeDetail?: boolean;
+}
+
+export interface AgentTraceBundleResult {
+  blob: Blob;
+  fileName: string;
+  warnings: string[];
+}
+
+interface SidecarTraceConfig {
+  enabled?: boolean;
+  apiEnabled?: boolean;
+  level?: WebAgentTraceLevel;
+  maxLevel?: WebAgentTraceLevel;
+  /**
+   * When true the sidecar policy is authoritative, including an `off` maximum.
+   * A missing/unavailable sidecar must not disable browser-only tracing.
+   */
+  enforceMaxLevel?: boolean;
+  ingest?: { maxEvents?: number; maxBytes?: number };
+}
+
+interface PendingTraceRecord {
+  event: AgentTraceEvent;
+  record: WebAgentTraceEventRecord;
+}
+
+/**
+ * Browser trace sink. Writes are intentionally best-effort: a logging failure must
+ * never fail or stall an agent run.
+ */
+export class BrowserAgentTraceRecorder implements AgentTraceSink {
+  readonly db: ClaudeWebDatabase;
+
+  private readonly options: BrowserAgentTraceRecorderOptions;
+  private readonly endpoint: string;
+  private readonly fetchImpl?: typeof fetch;
+  private readonly pending: PendingTraceRecord[] = [];
+  private readonly pendingMirror: Array<{ event: AgentTraceEvent; detail: boolean }> = [];
+  private readonly detailBuffers = new Map<string, BoundedTraceDetailBuffer>();
+  private readonly sourceSequences = new Map<string, number>();
+  private readonly batchSize: number;
+  private readonly flushIntervalMs: number;
+  private readonly now: () => Date;
+  private level: WebAgentTraceLevel;
+  private serverMaxLevel: WebAgentTraceLevel = 'detailed';
+  private consoleMirror: boolean;
+  private flushTimer: ReturnType<typeof setTimeout> | undefined;
+  private recordChain: Promise<void> = Promise.resolve();
+  private writeChain: Promise<void> = Promise.resolve();
+  private closed = false;
+  private closing = false;
+  private storageDisabled = false;
+  private mirrorFailureCount = 0;
+  private mirrorRetryAt = 0;
+  private lastRetentionAt = 0;
+
+  constructor(options: BrowserAgentTraceRecorderOptions = {}) {
+    this.options = options;
+    this.db = options.db ?? getDefaultClaudeWebDatabase();
+    this.endpoint = (options.endpoint ?? '/api/agent-traces').replace(/\/$/, '');
+    this.fetchImpl = options.fetchImpl ?? globalThis.fetch?.bind(globalThis);
+    this.level = options.level ?? 'metadata';
+    this.consoleMirror = options.consoleMirror ?? false;
+    this.batchSize = positiveInteger(options.batchSize) ?? DEFAULT_BATCH_SIZE;
+    this.flushIntervalMs = positiveInteger(options.flushIntervalMs) ?? DEFAULT_FLUSH_INTERVAL_MS;
+    this.now = options.now ?? (() => new Date());
+    void this.loadSidecarConfig();
+  }
+
+  getLevel(): WebAgentTraceLevel {
+    return this.level;
+  }
+
+  setLevel(level: WebAgentTraceLevel): void {
+    const effectiveLevel = clampLevel(level, this.serverMaxLevel);
+    const changed = this.updateLevel(effectiveLevel);
+    if (!changed && effectiveLevel !== level) this.notifyLevelChange(effectiveLevel);
+    if (this.level === 'off') this.detailBuffers.clear();
+  }
+
+  async whenReady(): Promise<WebAgentTraceLevel> {
+    await this.loadSidecarConfig();
+    return this.level;
+  }
+
+  setConsoleMirror(enabled: boolean): void {
+    this.consoleMirror = enabled;
+  }
+
+  async emit(event: AgentTraceEvent): Promise<void> {
+    await this.record(event);
+  }
+
+  record(event: AgentTraceEvent): Promise<void> {
+    if (this.closed || this.closing || this.level === 'off') return Promise.resolve();
+    const operation = this.recordChain
+      .catch((error) => this.reportError(error))
+      .then(() => this.processRecord(event));
+    this.recordChain = operation.catch((error) => this.reportError(error));
+    return this.recordChain;
+  }
+
+  private async processRecord(event: AgentTraceEvent): Promise<void> {
+    try {
+      await this.loadSidecarConfig();
+      if (this.closed || this.level === 'off') return;
+      const normalized = this.normalizeEvent(event);
+      const detailed = await sanitizeTraceEvent(normalized, 'detailed');
+      const metadata = await sanitizeTraceEvent(normalized, 'metadata');
+      if (this.consoleMirror && typeof console !== 'undefined') {
+        const consoleEvent = this.level === 'detailed' ? detailed : metadata;
+        const method =
+          consoleEvent.level === 'error'
+            ? console.error
+            : consoleEvent.level === 'warn'
+              ? console.warn
+              : console.debug;
+        method.call(
+          console,
+          `[AgentTrace] ${consoleEvent.category}.${consoleEvent.name}`,
+          consoleEvent,
+        );
+      }
+
+      const critical = isCriticalEvent(metadata);
+      const terminal = isTerminalEvent(metadata);
+      const userAbort = isUserAbortEvent(metadata);
+      const detailKey = detailBufferKey(metadata.context);
+      if (this.level === 'detailed') {
+        this.enqueue(metadata, false);
+        if (!userAbort) this.enqueue(detailed, true);
+      } else {
+        this.enqueue(metadata, false);
+        const buffer = this.getDetailBuffer(detailKey);
+        buffer.push(detailed);
+        if (critical && !userAbort) {
+          for (const buffered of buffer.drain()) this.enqueue(buffered, true);
+          if (buffer.truncated) this.enqueue(createTruncationEvent(metadata, buffer), true);
+          this.detailBuffers.delete(detailKey);
+        } else if (isNormalTerminalEvent(metadata) || userAbort) {
+          this.detailBuffers.delete(detailKey);
+        }
+      }
+
+      if (terminal || this.pending.length >= this.batchSize) await this.flushPending();
+      else this.scheduleFlush();
+    } catch (error) {
+      this.reportError(error);
+    }
+  }
+
+  async flush(): Promise<void> {
+    await this.drainRecordChain();
+    await this.flushPending();
+  }
+
+  private async flushPending(): Promise<void> {
+    if (this.closed && this.pending.length === 0 && this.pendingMirror.length === 0) return;
+    if (this.flushTimer !== undefined) {
+      clearTimeout(this.flushTimer);
+      this.flushTimer = undefined;
+    }
+    const batch = this.pending.splice(0);
+    const mirrorBatch = this.pendingMirror.splice(0);
+    if (batch.length === 0 && mirrorBatch.length === 0) return this.writeChain;
+    this.writeChain = this.writeChain
+      .catch((error) => this.reportError(error))
+      .then(async () => {
+        if (batch.length > 0 && !this.storageDisabled) await this.persistBatch(batch);
+        if (mirrorBatch.length > 0 && this.canAttemptMirror()) await this.mirrorBatch(mirrorBatch);
+        await this.enforceRetentionIfDue();
+      });
+    await this.writeChain.catch((error) => this.reportError(error));
+  }
+
+  async close(): Promise<void> {
+    if (this.closed || this.closing) return;
+    this.closing = true;
+    await this.drainRecordChain();
+    await this.flushPending();
+    this.closed = true;
+    this.closing = false;
+    this.detailBuffers.clear();
+  }
+
+  listRuns(query: AgentTraceRunQuery = {}): Promise<WebAgentTraceRunRecord[]> {
+    return listAgentTraceRuns(this.db, query);
+  }
+
+  listEvents(query: AgentTraceEventQuery = {}): Promise<WebAgentTraceEventRecord[]> {
+    return listAgentTraceEvents(this.db, query);
+  }
+
+  async clear(query: ClearAgentTraceQuery = {}): Promise<void> {
+    await this.flush();
+    await clearAgentTraces(this.db, query);
+  }
+
+  async exportTrace(
+    traceId: string,
+    options: Omit<ExportAgentTraceBundleOptions, 'db' | 'traceId'> = {},
+  ): Promise<AgentTraceBundleResult> {
+    await this.flush();
+    return exportAgentTraceBundle({
+      db: this.db,
+      traceId,
+      endpoint: options.endpoint ?? this.endpoint,
+      headers: options.headers ?? this.options.headers,
+      fetchImpl: options.fetchImpl ?? this.fetchImpl,
+      session: options.session,
+      includeDetail: options.includeDetail,
+    });
+  }
+
+  private async drainRecordChain(): Promise<void> {
+    while (true) {
+      const snapshot = this.recordChain;
+      await snapshot.catch((error) => this.reportError(error));
+      if (snapshot === this.recordChain) return;
+    }
+  }
+
+  private normalizeEvent(event: AgentTraceEvent): AgentTraceEvent {
+    const source = event.source || 'browser';
+    const currentSequence = this.sourceSequences.get(source) ?? 0;
+    const sourceSequence =
+      event.sourceSequence > currentSequence ? event.sourceSequence : currentSequence + 1;
+    this.sourceSequences.set(source, sourceSequence);
+    const sessionId = event.context.sessionId ?? resolveMaybeFunction(this.options.sessionId);
+    return {
+      ...event,
+      schemaVersion: 1,
+      timestamp: validDateString(event.timestamp) ?? this.now().toISOString(),
+      source,
+      sourceSequence,
+      context: {
+        ...event.context,
+        ...(sessionId ? { sessionId } : {}),
+        level: clampLevel(event.context.level ?? this.level, this.level),
+      },
+    };
+  }
+
+  private enqueue(event: AgentTraceEvent, detail: boolean): void {
+    const record = eventToRecord(event, this.options.projectId, detail);
+    this.pending.push({ event, record });
+    this.pendingMirror.push({ event, detail });
+  }
+
+  private getDetailBuffer(key: string): BoundedTraceDetailBuffer {
+    let buffer = this.detailBuffers.get(key);
+    if (!buffer) {
+      const maxBytes = positiveInteger(this.options.detailMaxBytes) ?? DEFAULT_DETAIL_BYTES;
+      const headBytes = Math.min(
+        positiveInteger(this.options.detailHeadBytes) ?? DEFAULT_DETAIL_HEAD_BYTES,
+        maxBytes,
+      );
+      buffer = new BoundedTraceDetailBuffer(maxBytes, headBytes);
+      this.detailBuffers.set(key, buffer);
+    }
+    return buffer;
+  }
+
+  private scheduleFlush(): void {
+    if (this.flushTimer !== undefined || this.closed) return;
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = undefined;
+      void this.flush();
+    }, this.flushIntervalMs);
+  }
+
+  private async persistBatch(batch: PendingTraceRecord[]): Promise<void> {
+    const records = batch.map((item) => item.record);
+    const runs = buildRunUpdates(records, this.level, this.now());
+    try {
+      await this.db.transaction(
+        'rw',
+        [this.db.agentTraceEvents, this.db.agentTraceRuns],
+        async () => {
+          await this.db.agentTraceEvents.bulkPut(records);
+          for (const next of runs) {
+            const existing = await this.db.agentTraceRuns.get(next.id);
+            await this.db.agentTraceRuns.put(mergeRunRecord(existing, next));
+          }
+        },
+      );
+    } catch (error) {
+      if (!isQuotaError(error)) throw error;
+      await enforceAgentTraceRetention(this.db, {
+        projectId: this.options.projectId,
+        days: 1,
+        maxBytes: Math.floor(this.retentionOptions().maxBytes / 2),
+        maxEvents: Math.floor(this.retentionOptions().maxEvents / 2),
+      });
+      try {
+        const retryRecords = records.filter((record) => !record.detail);
+        await this.db.transaction(
+          'rw',
+          [this.db.agentTraceEvents, this.db.agentTraceRuns],
+          async () => {
+            await this.db.agentTraceEvents.bulkPut(retryRecords);
+            for (const next of runs) {
+              const existing = await this.db.agentTraceRuns.get(next.id);
+              await this.db.agentTraceRuns.put(mergeRunRecord(existing, next));
+            }
+          },
+        );
+      } catch (retryError) {
+        this.storageDisabled = true;
+        this.reportError(retryError);
+      }
+    }
+  }
+
+  private async mirrorBatch(
+    pending: Array<{ event: AgentTraceEvent; detail: boolean }>,
+  ): Promise<void> {
+    if (!this.fetchImpl) return;
+    const config = await this.loadSidecarConfig();
+    if (config.enabled === false || config.apiEnabled === false || this.level === 'off') return;
+    const maxEvents = positiveInteger(config.ingest?.maxEvents) ?? this.batchSize;
+    const maxBytes = positiveInteger(config.ingest?.maxBytes) ?? 1024 * 1024;
+    for (const slice of partitionMirrorBatches(pending, maxEvents, maxBytes)) {
+      try {
+        const response = await this.fetchImpl(`${this.endpoint}/events`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...(this.options.headers ?? {}) },
+          body: JSON.stringify({
+            events: slice.filter((item) => !item.detail).map((item) => item.event),
+            detailEvents: slice.filter((item) => item.detail).map((item) => item.event),
+          }),
+        });
+        if (!response.ok) throw new Error(`Trace mirror failed: ${response.status}`);
+        this.mirrorFailureCount = 0;
+        this.mirrorRetryAt = 0;
+      } catch (error) {
+        this.mirrorFailureCount += 1;
+        this.mirrorRetryAt =
+          this.now().getTime() + Math.min(30_000, 500 * 2 ** (this.mirrorFailureCount - 1));
+        this.reportError(error);
+        break;
+      }
+    }
+  }
+
+  private sidecarConfigPromise: Promise<SidecarTraceConfig> | undefined;
+
+  private loadSidecarConfig(): Promise<SidecarTraceConfig> {
+    if (!this.fetchImpl) return Promise.resolve({});
+    this.sidecarConfigPromise ??= this.fetchImpl(`${this.endpoint}/config`, {
+      headers: this.options.headers,
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          if (response.status === 403 || response.status === 404) {
+            return { enabled: false };
+          }
+          return {};
+        }
+        const config = (await response.json()) as SidecarTraceConfig;
+        this.applySidecarConfig(config);
+        return config;
+      })
+      .catch(() => ({}));
+    return this.sidecarConfigPromise;
+  }
+
+  private applySidecarConfig(config: SidecarTraceConfig): void {
+    if (!config.enforceMaxLevel) return;
+    this.serverMaxLevel = config.maxLevel ?? config.level ?? 'off';
+    this.updateLevel(clampLevel(this.level, this.serverMaxLevel));
+  }
+
+  private updateLevel(level: WebAgentTraceLevel): boolean {
+    if (this.level === level) return false;
+    this.level = level;
+    this.notifyLevelChange(level);
+    return true;
+  }
+
+  private notifyLevelChange(level: WebAgentTraceLevel): void {
+    try {
+      this.options.onLevelChange?.(level);
+    } catch (error) {
+      this.reportError(error);
+    }
+  }
+
+  private retentionOptions(): Required<BrowserAgentTraceRetentionOptions> {
+    return {
+      days: positiveNumber(this.options.retention?.days) ?? DEFAULT_RETENTION_DAYS,
+      maxBytes: positiveInteger(this.options.retention?.maxBytes) ?? DEFAULT_MAX_BYTES,
+      maxEvents: positiveInteger(this.options.retention?.maxEvents) ?? DEFAULT_MAX_EVENTS,
+    };
+  }
+
+  private canAttemptMirror(): boolean {
+    return this.now().getTime() >= this.mirrorRetryAt;
+  }
+
+  private async enforceRetentionIfDue(): Promise<void> {
+    const now = this.now().getTime();
+    if (now - this.lastRetentionAt < 60_000) return;
+    this.lastRetentionAt = now;
+    await enforceAgentTraceRetention(this.db, {
+      ...this.retentionOptions(),
+      projectId: this.options.projectId,
+      now,
+    }).catch((error) => this.reportError(error));
+  }
+
+  private reportError(error: unknown): void {
+    this.options.onError?.(error);
+    if (typeof console !== 'undefined') console.warn('[AgentTrace] logging degraded', error);
+  }
+}
+
+export function createBrowserAgentTraceRecorder(
+  options: BrowserAgentTraceRecorderOptions = {},
+): BrowserAgentTraceRecorder {
+  return new BrowserAgentTraceRecorder(options);
+}
+
+interface BufferedTraceDetailItem {
+  event: AgentTraceEvent;
+  bytes: number;
+  fragment?: {
+    part: 'head' | 'tail';
+    text: string;
+    retainedPayloadBytes: number;
+  };
+}
+
+export class BoundedTraceDetailBuffer {
+  readonly maxBytes: number;
+  readonly headBytes: number;
+  readonly tailBytes: number;
+  truncated = false;
+  droppedBytes = 0;
+
+  private readonly head: BufferedTraceDetailItem[] = [];
+  private readonly tail: BufferedTraceDetailItem[] = [];
+  private headSize = 0;
+  private tailSize = 0;
+
+  constructor(maxBytes = DEFAULT_DETAIL_BYTES, headBytes = DEFAULT_DETAIL_HEAD_BYTES) {
+    this.maxBytes = Math.max(1, maxBytes);
+    this.headBytes = Math.min(Math.max(0, headBytes), this.maxBytes);
+    this.tailBytes = this.maxBytes - this.headBytes;
+  }
+
+  push(event: AgentTraceEvent): void {
+    const serialized = JSON.stringify(event);
+    const bytes = utf8Bytes(serialized);
+    if (this.headSize + bytes <= this.headBytes) {
+      this.head.push({ event, bytes });
+      this.headSize += bytes;
+      return;
+    }
+    if (this.tailBytes === 0) {
+      this.truncated = true;
+      this.droppedBytes += bytes;
+      return;
+    }
+
+    // A single raw request/tool result may itself exceed the entire request
+    // detail budget. Preserve explicit UTF-8 JSON evidence from both ends
+    // instead of dropping the event and leaving only a truncation marker.
+    if (bytes > this.tailBytes) {
+      this.pushFragmented(event, serialized, bytes);
+      return;
+    }
+
+    this.appendTail({ event, bytes });
+  }
+
+  private pushFragmented(event: AgentTraceEvent, serialized: string, bytes: number): void {
+    this.truncated = true;
+    let retainedPayloadBytes = 0;
+    const availableHead = Math.max(0, this.headBytes - this.headSize);
+    const head = fitDetailFragment(event, serialized, 'head', availableHead, bytes);
+    if (head) {
+      this.head.push(head);
+      this.headSize += head.bytes;
+      retainedPayloadBytes += head.fragment?.retainedPayloadBytes ?? 0;
+    }
+    const tail = fitDetailFragment(event, serialized, 'tail', this.tailBytes, bytes);
+    if (tail) {
+      retainedPayloadBytes += tail.fragment?.retainedPayloadBytes ?? 0;
+      this.appendTail(tail);
+    }
+    this.droppedBytes += Math.max(0, bytes - retainedPayloadBytes);
+  }
+
+  private appendTail(item: BufferedTraceDetailItem): void {
+    this.tail.push(item);
+    this.tailSize += item.bytes;
+    while (this.tailSize > this.tailBytes && this.tail.length > 0) {
+      const first = this.tail[0];
+      if (!first) break;
+      const targetBytes = first.bytes - (this.tailSize - this.tailBytes);
+      const shrunk = first.fragment
+        ? fitExistingDetailFragment(first, Math.max(0, targetBytes))
+        : undefined;
+      if (shrunk && shrunk.bytes < first.bytes) {
+        this.tail[0] = shrunk;
+        this.tailSize -= first.bytes - shrunk.bytes;
+        this.droppedBytes +=
+          (first.fragment?.retainedPayloadBytes ?? first.bytes) -
+          (shrunk.fragment?.retainedPayloadBytes ?? shrunk.bytes);
+        this.truncated = true;
+        continue;
+      }
+      const removed = this.tail.shift();
+      if (!removed) break;
+      this.tailSize -= removed.bytes;
+      this.droppedBytes += removed.fragment?.retainedPayloadBytes ?? removed.bytes;
+      this.truncated = true;
+    }
+  }
+
+  drain(): AgentTraceEvent[] {
+    return [...this.head, ...this.tail].map((item) => item.event);
+  }
+
+  get retainedBytes(): number {
+    return this.headSize + this.tailSize;
+  }
+}
+
+function fitDetailFragment(
+  original: AgentTraceEvent,
+  serialized: string,
+  part: 'head' | 'tail',
+  maxBytes: number,
+  originalBytes: number,
+): BufferedTraceDetailItem | undefined {
+  const base: AgentTraceEvent = {
+    schemaVersion: 1,
+    timestamp: original.timestamp,
+    source: `${original.source}.trace-detail-${part}`,
+    sourceSequence: original.sourceSequence,
+    level: original.level,
+    category: original.category,
+    name: `${original.name}.detail_${part}`,
+    context: original.context,
+    ...(original.durationMs === undefined ? {} : { durationMs: original.durationMs }),
+    data: {
+      detailFragment: true,
+      originalName: original.name,
+      originalSource: original.source,
+      originalBytes,
+      retainedPart: part,
+      encoding: 'utf8-json',
+      retainedSerialized: '',
+    },
+  };
+  return fitDetailFragmentText(base, serialized, part, maxBytes);
+}
+
+function fitExistingDetailFragment(
+  item: BufferedTraceDetailItem,
+  maxBytes: number,
+): BufferedTraceDetailItem | undefined {
+  if (!item.fragment) return undefined;
+  return fitDetailFragmentText(item.event, item.fragment.text, item.fragment.part, maxBytes);
+}
+
+function fitDetailFragmentText(
+  base: AgentTraceEvent,
+  sourceText: string,
+  part: 'head' | 'tail',
+  maxBytes: number,
+): BufferedTraceDetailItem | undefined {
+  const baseData = asPlainRecord(base.data) ?? {};
+  const build = (text: string): AgentTraceEvent => ({
+    ...base,
+    data: { ...baseData, retainedSerialized: text },
+  });
+  const empty = build('');
+  if (utf8Bytes(JSON.stringify(empty)) > maxBytes) return undefined;
+
+  let low = 0;
+  let high = sourceText.length;
+  let bestText = '';
+  let bestEvent = empty;
+  let bestBytes = utf8Bytes(JSON.stringify(empty));
+  while (low <= high) {
+    const length = Math.floor((low + high) / 2);
+    const text = sliceFragmentText(sourceText, part, length);
+    const event = build(text);
+    const bytes = utf8Bytes(JSON.stringify(event));
+    if (bytes <= maxBytes) {
+      bestText = text;
+      bestEvent = event;
+      bestBytes = bytes;
+      low = length + 1;
+    } else {
+      high = length - 1;
+    }
+  }
+  if (!bestText) return undefined;
+  return {
+    event: bestEvent,
+    bytes: bestBytes,
+    fragment: {
+      part,
+      text: bestText,
+      retainedPayloadBytes: utf8Bytes(bestText),
+    },
+  };
+}
+
+function sliceFragmentText(value: string, part: 'head' | 'tail', length: number): string {
+  if (length <= 0) return '';
+  if (length >= value.length) return value;
+  if (part === 'head') {
+    let end = length;
+    const last = value.charCodeAt(end - 1);
+    if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+    return value.slice(0, end);
+  }
+  let start = value.length - length;
+  const first = value.charCodeAt(start);
+  if (first >= 0xdc00 && first <= 0xdfff) start += 1;
+  return value.slice(start);
+}
+
+export async function listAgentTraceRuns(
+  db: ClaudeWebDatabase,
+  query: AgentTraceRunQuery = {},
+): Promise<WebAgentTraceRunRecord[]> {
+  let records = await db.agentTraceRuns.toArray();
+  records = records.filter((record) => {
+    if (query.traceId && record.traceId !== query.traceId) return false;
+    if (query.projectId && record.projectId !== query.projectId) return false;
+    if (query.sessionId && record.sessionId !== query.sessionId) return false;
+    if (query.parentRunId && record.parentRunId !== query.parentRunId) return false;
+    if (query.status && record.status !== query.status) return false;
+    return inDateRange(record.startedAt, query.since, query.until);
+  });
+  records.sort((left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt));
+  if (query.newestFirst) records.reverse();
+  return records.slice(0, positiveInteger(query.limit) ?? records.length);
+}
+
+export async function listAgentTraceEvents(
+  db: ClaudeWebDatabase,
+  query: AgentTraceEventQuery = {},
+): Promise<WebAgentTraceEventRecord[]> {
+  let records = await db.agentTraceEvents.toArray();
+  records = records.filter((record) => {
+    if (query.traceId && record.traceId !== query.traceId) return false;
+    if (query.runId && record.runId !== query.runId) return false;
+    if (query.projectId && record.projectId !== query.projectId) return false;
+    if (query.sessionId && record.sessionId !== query.sessionId) return false;
+    if (query.source && record.source !== query.source) return false;
+    if (query.level && record.level !== query.level) return false;
+    if (query.event && record.event !== query.event) return false;
+    if (!query.includeDetail && record.detail) return false;
+    return inDateRange(record.timestamp, query.since, query.until);
+  });
+  records.sort(compareTraceEvents);
+  if (query.newestFirst) records.reverse();
+  return records.slice(0, positiveInteger(query.limit) ?? records.length);
+}
+
+export async function clearAgentTraces(
+  db: ClaudeWebDatabase,
+  query: ClearAgentTraceQuery = {},
+): Promise<void> {
+  const before = dateMs(query.before);
+  const events = await db.agentTraceEvents.toArray();
+  const matchingEvents = events.filter((record) => matchesClear(record, query, before));
+  const traceIds = new Set(matchingEvents.map((record) => record.traceId));
+  const runs = await db.agentTraceRuns.toArray();
+  const matchingRuns = runs.filter((record) => matchesClear(record, query, before));
+  for (const record of matchingRuns) traceIds.add(record.traceId);
+  await db.transaction(
+    'rw',
+    [db.agentTraceEvents, db.agentTraceRuns, db.aiRequestLogs],
+    async () => {
+      await db.agentTraceEvents.bulkDelete(matchingEvents.map((record) => record.id));
+      await db.agentTraceRuns.bulkDelete(matchingRuns.map((record) => record.id));
+      if (query.includeAiRequests && traceIds.size > 0) {
+        await db.aiRequestLogs
+          .where('traceId')
+          .anyOf([...traceIds])
+          .delete();
+      }
+    },
+  );
+}
+
+export async function enforceAgentTraceRetention(
+  db: ClaudeWebDatabase,
+  options: Required<BrowserAgentTraceRetentionOptions> & {
+    projectId?: string;
+    now?: number;
+  },
+): Promise<{ deletedEvents: number; deletedRuns: number }> {
+  const now = options.now ?? Date.now();
+  const cutoff = now - Math.max(0, options.days) * 86_400_000;
+  const all = (await db.agentTraceEvents.toArray())
+    .filter((record) => !options.projectId || record.projectId === options.projectId)
+    .sort(compareTraceEvents);
+  const retained: WebAgentTraceEventRecord[] = [];
+  const deleteIds = new Set<string>();
+  for (const event of all) {
+    if (Date.parse(event.timestamp) < cutoff) deleteIds.add(event.id);
+    else retained.push(event);
+  }
+
+  let bytes = retained.reduce((sum, record) => sum + record.sizeBytes, 0);
+  let count = retained.length;
+  for (const event of retained) {
+    if (count <= options.maxEvents && bytes <= options.maxBytes) break;
+    deleteIds.add(event.id);
+    count -= 1;
+    bytes -= event.sizeBytes;
+  }
+  if (deleteIds.size > 0) await db.agentTraceEvents.bulkDelete([...deleteIds]);
+
+  const survivingTraceIds = new Set(
+    (await db.agentTraceEvents.toArray()).map((record) => record.traceId),
+  );
+  const orphanRuns = (await db.agentTraceRuns.toArray()).filter(
+    (run) =>
+      (!options.projectId || run.projectId === options.projectId) &&
+      !survivingTraceIds.has(run.traceId) &&
+      (Date.parse(run.updatedAt) < cutoff || run.status !== 'running'),
+  );
+  if (orphanRuns.length > 0) {
+    await db.agentTraceRuns.bulkDelete(orphanRuns.map((record) => record.id));
+  }
+  return { deletedEvents: deleteIds.size, deletedRuns: orphanRuns.length };
+}
+
+export async function exportAgentTraceBundle(
+  options: ExportAgentTraceBundleOptions,
+): Promise<AgentTraceBundleResult> {
+  const db = options.db ?? getDefaultClaudeWebDatabase();
+  const warnings: string[] = [];
+  const [runs, clientEvents, requests] = await Promise.all([
+    listAgentTraceRuns(db, { traceId: options.traceId }),
+    listAgentTraceEvents(db, {
+      traceId: options.traceId,
+      includeDetail: options.includeDetail ?? true,
+    }),
+    db.aiRequestLogs.where('traceId').equals(options.traceId).toArray(),
+  ]);
+  const server = await fetchServerTrace(options).catch((error) => {
+    warnings.push(`Sidecar trace unavailable: ${errorMessage(error)}`);
+    return undefined;
+  });
+  const sessionValue = await resolveMaybeAsyncFunction(options.session);
+  const includeSuccessfulContent = runs.some((run) => run.level === 'detailed');
+  const sessionMode = includeSuccessfulContent ? 'detailed' : 'metadata';
+  const session =
+    sessionValue === undefined ? undefined : await sanitizeUnknown(sessionValue, sessionMode);
+  const exportedAt = new Date().toISOString();
+  const manifest = {
+    schemaVersion: 1,
+    traceId: options.traceId,
+    exportedAt,
+    runCount: runs.length,
+    clientEventCount: clientEvents.length,
+    serverEventCount: server?.events.length ?? 0,
+    serverDetailEventCount: server?.detailEvents.length ?? 0,
+    requestCount: requests.length,
+    contentMode: sessionMode,
+    warnings,
+  };
+  const zip = new JSZip();
+  zip.file('manifest.json', prettyJson(manifest));
+  zip.file('runs.json', prettyJson(runs));
+  zip.file('client-events.ndjson', recordsToNdjson(clientEvents));
+  zip.file('server-events.ndjson', server?.ndjson ?? recordsToNdjson(server?.events ?? []));
+  if (server?.detailNdjson || (server?.detailEvents.length ?? 0) > 0) {
+    zip.file(
+      'server-detail-events.ndjson',
+      server?.detailNdjson ?? recordsToNdjson(server?.detailEvents ?? []),
+    );
+  }
+  zip.file('ai-requests.json', prettyJson(requests));
+  zip.file('session.json', prettyJson(session ?? null));
+  const blob = await zip.generateAsync({
+    type: 'blob',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+  });
+  return {
+    blob,
+    fileName: `agent-trace-${safeFileSegment(options.traceId)}.zip`,
+    warnings,
+  };
+}
+
+interface ServerTraceExport {
+  events: unknown[];
+  detailEvents: unknown[];
+  ndjson?: string;
+  detailNdjson?: string;
+}
+
+async function fetchServerTrace(
+  options: ExportAgentTraceBundleOptions,
+): Promise<ServerTraceExport | undefined> {
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch?.bind(globalThis);
+  if (!fetchImpl) return undefined;
+  const endpoint = (options.endpoint ?? '/api/agent-traces').replace(/\/$/, '');
+  const response = await fetchImpl(`${endpoint}/${encodeURIComponent(options.traceId)}/export`, {
+    headers: options.headers,
+  });
+  if (response.status === 404) return undefined;
+  if (!response.ok) throw new Error(`Trace export failed: ${response.status}`);
+  const payload = (await response.json()) as Record<string, unknown>;
+  return {
+    events: arrayValue(payload.events ?? payload.serverEvents),
+    detailEvents: arrayValue(payload.detailEvents ?? payload.serverDetailEvents),
+    ndjson: stringValue(payload.ndjson),
+    detailNdjson: stringValue(payload.detailNdjson),
+  };
+}
+
+function eventToRecord(
+  event: AgentTraceEvent,
+  projectId: string | undefined,
+  detail: boolean,
+): WebAgentTraceEventRecord {
+  const context = event.context;
+  const timestamp = validDateString(event.timestamp) ?? new Date().toISOString();
+  const eventName = event.name.includes('.') ? event.name : `${event.category}.${event.name}`;
+  const id = [
+    context.traceId,
+    context.runId,
+    event.source,
+    event.sourceSequence,
+    detail ? 'detail' : 'metadata',
+  ].join(':');
+  const data = {
+    category: event.category,
+    ...(event.durationMs === undefined ? {} : { durationMs: event.durationMs }),
+    ...(event.data ? { data: event.data } : {}),
+    ...(event.error ? { error: event.error } : {}),
+  };
+  const base: Omit<WebAgentTraceEventRecord, 'sizeBytes'> = {
+    id,
+    traceId: context.traceId,
+    runId: context.runId,
+    projectId,
+    sessionId: context.sessionId,
+    rootSessionId: context.rootSessionId,
+    rootRunId: context.rootRunId,
+    parentRunId: context.parentRunId,
+    agentId: context.agentId,
+    turnId: context.turnId,
+    modelRequestId: context.modelRequestId,
+    toolUseId: context.toolUseId,
+    spanId: context.spanId,
+    parentSpanId: context.parentSpanId,
+    timestamp,
+    source: event.source,
+    sourceSequence: event.sourceSequence,
+    level: event.level,
+    event: eventName,
+    terminal: isTerminalEvent(event),
+    detail,
+    data,
+  };
+  return { ...base, sizeBytes: utf8Bytes(JSON.stringify(base)) };
+}
+
+function buildRunUpdates(
+  records: WebAgentTraceEventRecord[],
+  level: WebAgentTraceLevel,
+  now: Date,
+): WebAgentTraceRunRecord[] {
+  const runs = new Map<string, WebAgentTraceRunRecord>();
+  for (const event of records) {
+    if (event.detail) continue;
+    const id = `${event.traceId}:${event.runId}`;
+    const existing = runs.get(id);
+    const status = runStatusFor(event);
+    const candidateStatus = status ?? existing?.status ?? 'running';
+    const effectiveStatus =
+      existing && shouldPreserveRunStatus(existing.status, candidateStatus)
+        ? existing.status
+        : candidateStatus;
+    const updated: WebAgentTraceRunRecord = {
+      id,
+      traceId: event.traceId,
+      runId: event.runId,
+      rootRunId: event.rootRunId ?? event.runId,
+      parentRunId: event.parentRunId,
+      projectId: event.projectId,
+      sessionId: event.sessionId,
+      rootSessionId: event.rootSessionId,
+      agentId: event.agentId,
+      engineId: engineIdFrom(event.data),
+      level,
+      status: effectiveStatus,
+      startedAt:
+        existing && Date.parse(existing.startedAt) < Date.parse(event.timestamp)
+          ? existing.startedAt
+          : event.timestamp,
+      endedAt: effectiveStatus !== 'running' && status ? event.timestamp : existing?.endedAt,
+      updatedAt: event.timestamp || now.toISOString(),
+      eventCount: (existing?.eventCount ?? 0) + 1,
+      errorCode: errorCodeFrom(event.data) ?? existing?.errorCode,
+    };
+    runs.set(id, updated);
+  }
+  return [...runs.values()];
+}
+
+function mergeRunRecord(
+  existing: WebAgentTraceRunRecord | undefined,
+  next: WebAgentTraceRunRecord,
+): WebAgentTraceRunRecord {
+  if (!existing) return next;
+  const preserveTerminal = shouldPreserveRunStatus(existing.status, next.status);
+  return {
+    ...existing,
+    ...next,
+    startedAt:
+      Date.parse(existing.startedAt) <= Date.parse(next.startedAt)
+        ? existing.startedAt
+        : next.startedAt,
+    status: preserveTerminal ? existing.status : next.status,
+    endedAt: next.endedAt ?? existing.endedAt,
+    eventCount: existing.eventCount + next.eventCount,
+    errorCode: next.errorCode ?? existing.errorCode,
+  };
+}
+
+function shouldPreserveRunStatus(
+  existing: WebAgentTraceRunRecord['status'],
+  next: WebAgentTraceRunRecord['status'],
+): boolean {
+  if (existing === 'running') return false;
+  if (next === 'running' || next === 'completed') return true;
+  return (
+    next === 'error' &&
+    (existing === 'incomplete' || existing === 'timeout' || existing === 'aborted')
+  );
+}
+
+async function sanitizeTraceEvent(
+  event: AgentTraceEvent,
+  mode: 'metadata' | 'detailed',
+): Promise<AgentTraceEvent> {
+  return {
+    ...event,
+    context: { ...event.context },
+    ...(event.data
+      ? { data: (await sanitizeUnknown(event.data, mode)) as Record<string, unknown> }
+      : {}),
+    ...(event.error
+      ? { error: (await sanitizeUnknown(event.error, 'detailed')) as AgentTraceEvent['error'] }
+      : {}),
+  };
+}
+
+async function sanitizeUnknown(
+  value: unknown,
+  mode: 'metadata' | 'detailed',
+  key = '',
+  seen = new WeakSet<object>(),
+): Promise<unknown> {
+  if (
+    value === null ||
+    value === undefined ||
+    typeof value === 'boolean' ||
+    typeof value === 'number'
+  ) {
+    return value;
+  }
+  if (typeof value === 'bigint') return value.toString();
+  if (typeof value === 'string') return sanitizeString(value, key, mode);
+  if (value instanceof Date) return value.toISOString();
+  if (value instanceof Error) {
+    const properties = ownEnumerableProperties(value);
+    if (mode === 'metadata') {
+      return {
+        name: value.name,
+        message: redactInlineSecrets(value.message),
+        ...(typeof properties.code === 'string' ? { code: properties.code } : {}),
+        ...(typeof properties.source === 'string' ? { source: properties.source } : {}),
+        ...(typeof properties.retryable === 'boolean' ? { retryable: properties.retryable } : {}),
+      };
+    }
+    return sanitizeUnknown(
+      {
+        name: value.name,
+        message: value.message,
+        ...(value.stack ? { stack: value.stack } : {}),
+        ...properties,
+      },
+      mode,
+      'error',
+      seen,
+    );
+  }
+  if (isBinary(value)) return { redacted: true, kind: 'binary', bytes: binarySize(value) };
+  if (typeof value !== 'object') return String(value);
+  if (seen.has(value)) return '[Circular]';
+  seen.add(value);
+  if (Array.isArray(value)) {
+    if (mode === 'metadata' && isContentKey(key)) {
+      return {
+        redacted: true,
+        kind: 'array',
+        count: value.length,
+        sha256: await sha256(stableStringify(value)),
+      };
+    }
+    const result = await Promise.all(
+      value.slice(0, 1_000).map((item) => sanitizeUnknown(item, mode, key, seen)),
+    );
+    if (value.length > result.length)
+      result.push(`[${value.length - result.length} items omitted]`);
+    return result;
+  }
+  const input = value as Record<string, unknown>;
+  const result: Record<string, unknown> = {};
+  for (const [childKey, childValue] of Object.entries(input)) {
+    if (isSecretKey(childKey)) {
+      result[childKey] = '[REDACTED]';
+      continue;
+    }
+    if (isUrlKey(childKey) && typeof childValue === 'string') {
+      result[childKey] = stripUrlQuery(childValue);
+      continue;
+    }
+    if (mode === 'metadata' && isContentKey(childKey)) {
+      result[childKey] = await summarizeContent(childValue);
+      continue;
+    }
+    result[childKey] = await sanitizeUnknown(childValue, mode, childKey, seen);
+  }
+  return result;
+}
+
+async function sanitizeString(
+  value: string,
+  key: string,
+  mode: 'metadata' | 'detailed',
+): Promise<unknown> {
+  if (isSecretKey(key)) return '[REDACTED]';
+  if (isUrlKey(key)) return stripUrlQuery(value);
+  if (mode === 'detailed' && /^(raw|body|frame)$/i.test(key)) {
+    const parsed = parseJsonRecord(value);
+    if (parsed !== undefined) return sanitizeUnknown(parsed, mode, key);
+  }
+  if (looksLikeSecret(value)) return '[REDACTED_SECRET]';
+  if (looksLikeDataUri(value)) return { redacted: true, kind: 'data-uri', chars: value.length };
+  if (looksLikeBase64(value)) return { redacted: true, kind: 'base64', chars: value.length };
+  if (mode === 'metadata' && isContentKey(key)) return summarizeContent(value);
+  return redactInlineSecrets(value);
+}
+
+function parseJsonRecord(value: string): unknown | undefined {
+  const trimmed = value.trim();
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return undefined;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return undefined;
+  }
+}
+
+async function summarizeContent(value: unknown): Promise<Record<string, unknown>> {
+  const serialized = typeof value === 'string' ? value : stableStringify(value);
+  return {
+    redacted: true,
+    kind: Array.isArray(value) ? 'array' : typeof value,
+    chars: serialized.length,
+    bytes: utf8Bytes(serialized),
+    ...(Array.isArray(value) ? { count: value.length } : {}),
+    sha256: await sha256(serialized),
+  };
+}
+
+function isSecretKey(key: string): boolean {
+  const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return (
+    normalized.endsWith('authorization') ||
+    normalized.endsWith('cookie') ||
+    normalized.endsWith('token') ||
+    normalized.endsWith('password') ||
+    normalized.endsWith('passwd') ||
+    normalized.endsWith('secret') ||
+    normalized.includes('apikey') ||
+    normalized.includes('credential')
+  );
+}
+
+function isContentKey(key: string): boolean {
+  return /^(system|prompt|messages?|content|text|thinking|reasoning|input(?:Delta)?|output|request|response|raw|body|payload|toolInput|toolResult|arguments)$/i.test(
+    key,
+  );
+}
+
+function isUrlKey(key: string): boolean {
+  return /^(url|uri|endpoint)$/i.test(key);
+}
+
+function stripUrlQuery(value: string): string {
+  try {
+    const parsed = new URL(
+      value,
+      typeof location === 'undefined' ? 'http://localhost' : location.href,
+    );
+    parsed.search = '';
+    parsed.hash = '';
+    if (!/^[a-z][a-z\d+.-]*:/i.test(value)) return `${parsed.pathname}`;
+    return parsed.toString();
+  } catch {
+    return value.split(/[?#]/, 1)[0] ?? value;
+  }
+}
+
+function looksLikeDataUri(value: string): boolean {
+  return /^data:[^;,]+;base64,/i.test(value);
+}
+
+function looksLikeBase64(value: string): boolean {
+  const compact = value.replace(/\s/g, '');
+  return (
+    compact.length >= 256 && compact.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(compact)
+  );
+}
+
+function looksLikeSecret(value: string): boolean {
+  return /^(?:sk|rk|pk|ghp|github_pat|xox[baprs]|eyJ)[-_A-Za-z0-9.]{16,}$/.test(value.trim());
+}
+
+function redactInlineSecrets(value: string): string {
+  return value
+    .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/-]+=*/gi, '$1[REDACTED]')
+    .replace(
+      /\b([A-Za-z0-9_-]*(?:api[-_]?key|token|password|passwd|secret|credential))\s*[:=]\s*([^\s,;]+)/gi,
+      '$1=[REDACTED]',
+    )
+    .replace(/\b(?:sk|rk|ghp|github_pat|xox[baprs])[-_A-Za-z0-9.]{16,}\b/gi, '[REDACTED_SECRET]')
+    .replace(/https?:\/\/[^\s"'<>]+/gi, (url) => stripUrlQuery(url));
+}
+
+function isBinary(value: unknown): boolean {
+  return (
+    value instanceof ArrayBuffer ||
+    ArrayBuffer.isView(value) ||
+    (typeof Blob !== 'undefined' && value instanceof Blob)
+  );
+}
+
+function binarySize(value: unknown): number | undefined {
+  if (value instanceof ArrayBuffer) return value.byteLength;
+  if (ArrayBuffer.isView(value)) return value.byteLength;
+  if (typeof Blob !== 'undefined' && value instanceof Blob) return value.size;
+  return undefined;
+}
+
+function ownEnumerableProperties(error: Error): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const key of Object.keys(error))
+    result[key] = (error as unknown as Record<string, unknown>)[key];
+  return result;
+}
+
+async function sha256(value: string): Promise<string> {
+  const bytes = new TextEncoder().encode(value);
+  if (globalThis.crypto?.subtle) {
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+    return [...new Uint8Array(digest)].map((item) => item.toString(16).padStart(2, '0')).join('');
+  }
+  // Deterministic non-cryptographic fallback for unusual browser test environments.
+  let hash = 0x811c9dc5;
+  for (const byte of bytes) {
+    hash ^= byte;
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `fnv1a-${(hash >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function stableStringify(value: unknown): string {
+  const seen = new WeakSet<object>();
+  return JSON.stringify(value, (_key, item) => {
+    if (typeof item === 'bigint') return item.toString();
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+    if (seen.has(item)) return '[Circular]';
+    seen.add(item);
+    return Object.fromEntries(
+      Object.entries(item as Record<string, unknown>).sort(([left], [right]) =>
+        left.localeCompare(right),
+      ),
+    );
+  });
+}
+
+function createTruncationEvent(
+  terminal: AgentTraceEvent,
+  buffer: BoundedTraceDetailBuffer,
+): AgentTraceEvent {
+  return {
+    schemaVersion: 1,
+    timestamp: terminal.timestamp,
+    source: 'browser.trace-recorder',
+    sourceSequence: terminal.sourceSequence,
+    level: 'warn',
+    category: 'model',
+    name: 'detail_truncated',
+    context: terminal.context,
+    data: {
+      maxBytes: buffer.maxBytes,
+      headBytes: buffer.headBytes,
+      tailBytes: buffer.tailBytes,
+      retainedBytes: buffer.retainedBytes,
+      droppedBytes: buffer.droppedBytes,
+    },
+  };
+}
+
+function detailBufferKey(context: AgentTraceContext): string {
+  return `${context.traceId}:${context.modelRequestId ?? context.turnId ?? context.runId}`;
+}
+
+function isCriticalEvent(event: AgentTraceEvent): boolean {
+  return event.level === 'error' || isAbnormalName(event.name) || Boolean(event.error);
+}
+
+function isAbnormalName(name: string): boolean {
+  return /(incomplete|disconnect|missing_terminal|protocol_error|parse_error|failed|failure|timeout|error)$/i.test(
+    name,
+  );
+}
+
+function isUserAbortEvent(event: AgentTraceEvent): boolean {
+  const code = event.error?.code?.toUpperCase() ?? '';
+  if (/TIMEOUT|TIMED_OUT/.test(code) || /timeout/i.test(event.name)) return false;
+  if (
+    /(CLIENT|USER)[_-]?(ABORT|CANCEL)/.test(code) ||
+    code === 'MODEL_REQUEST_ABORTED' ||
+    code === 'PI_ABORTED' ||
+    code === 'ABORT_ERR'
+  ) {
+    return true;
+  }
+  if (/(client_abort|user_abort|cancelled|canceled|aborted)$/i.test(event.name)) return true;
+  const diagnostics = traceDiagnostics(event.data);
+  if (
+    diagnostics.transportEnd === 'client_abort' &&
+    (diagnostics.protocolOutcome === undefined || diagnostics.protocolOutcome === 'aborted')
+  ) {
+    return true;
+  }
+  return event.error?.name === 'AbortError' && diagnostics.transportEnd !== 'server_abort';
+}
+
+function traceDiagnostics(data: Record<string, unknown> | undefined): {
+  transportEnd?: string;
+  protocolOutcome?: string;
+} {
+  const nested = asPlainRecord(data?.diagnostics);
+  return {
+    transportEnd: stringValue(data?.transportEnd) ?? stringValue(nested?.transportEnd),
+    protocolOutcome: stringValue(data?.protocolOutcome) ?? stringValue(nested?.protocolOutcome),
+  };
+}
+
+function isNormalTerminalEvent(event: AgentTraceEvent): boolean {
+  return (
+    /(^|[._])(completed|complete|stopped|terminal|success)$/i.test(event.name) &&
+    !isCriticalEvent(event)
+  );
+}
+
+function isTerminalEvent(event: AgentTraceEvent): boolean {
+  return isNormalTerminalEvent(event) || isCriticalEvent(event) || isUserAbortEvent(event);
+}
+
+function runStatusFor(
+  event: WebAgentTraceEventRecord,
+): WebAgentTraceRunRecord['status'] | undefined {
+  const name = event.event;
+  const data = event.data;
+  const category = stringValue(data?.category);
+  const payload = asPlainRecord(data?.data);
+  const diagnostics = traceDiagnostics(payload);
+  const protocolOutcome = diagnostics.protocolOutcome;
+  const transportEnd = diagnostics.transportEnd;
+  const errorCode = errorCodeFrom(data)?.toUpperCase() ?? '';
+  if (
+    (category === 'run' || category === 'model') &&
+    (/timeout/i.test(name) || /TIMEOUT|TIMED_OUT/.test(errorCode))
+  ) {
+    return 'timeout';
+  }
+  if (
+    (category === 'run' || category === 'model') &&
+    (/abort|cancel/i.test(name) ||
+      transportEnd === 'client_abort' ||
+      /(CLIENT|USER)[_-]?(ABORT|CANCEL)/.test(errorCode) ||
+      errorCode === 'MODEL_REQUEST_ABORTED' ||
+      errorCode === 'PI_ABORTED')
+  ) {
+    return 'aborted';
+  }
+  if (
+    category === 'model' &&
+    (/incomplete|missing_terminal/i.test(name) || protocolOutcome === 'missing_terminal')
+  ) {
+    return 'incomplete';
+  }
+  if (
+    (category === 'run' || category === 'subagent' || category === 'model') &&
+    (event.level === 'error' || /error|failed|failure/i.test(name))
+  ) {
+    return 'error';
+  }
+  if (
+    (category === 'run' || category === 'subagent') &&
+    /completed|complete|success|terminal/i.test(name) &&
+    event.terminal
+  ) {
+    return 'completed';
+  }
+  return undefined;
+}
+
+function engineIdFrom(data: Record<string, unknown> | undefined): 'claude' | 'pi' | undefined {
+  const value = nestedValue(data, 'data', 'engineId');
+  return value === 'claude' || value === 'pi' ? value : undefined;
+}
+
+function errorCodeFrom(data: Record<string, unknown> | undefined): string | undefined {
+  return (
+    stringValue(nestedValue(data, 'error', 'code')) ??
+    stringValue(nestedValue(data, 'data', 'errorCode')) ??
+    stringValue(nestedValue(data, 'data', 'code'))
+  );
+}
+
+function nestedValue(value: unknown, ...path: string[]): unknown {
+  let current = value;
+  for (const key of path) {
+    if (!current || typeof current !== 'object') return undefined;
+    current = (current as Record<string, unknown>)[key];
+  }
+  return current;
+}
+
+function matchesClear(
+  record: {
+    traceId: string;
+    projectId?: string;
+    sessionId?: string;
+    timestamp?: string;
+    updatedAt?: string;
+  },
+  query: ClearAgentTraceQuery,
+  before: number | undefined,
+): boolean {
+  if (query.traceId && record.traceId !== query.traceId) return false;
+  if (query.projectId && record.projectId !== query.projectId) return false;
+  if (query.sessionId && record.sessionId !== query.sessionId) return false;
+  if (before !== undefined) {
+    const time = Date.parse(record.timestamp ?? record.updatedAt ?? '');
+    if (!Number.isFinite(time) || time >= before) return false;
+  }
+  return true;
+}
+
+function compareTraceEvents(
+  left: WebAgentTraceEventRecord,
+  right: WebAgentTraceEventRecord,
+): number {
+  return (
+    Date.parse(left.timestamp) - Date.parse(right.timestamp) ||
+    left.source.localeCompare(right.source) ||
+    left.sourceSequence - right.sourceSequence ||
+    left.id.localeCompare(right.id)
+  );
+}
+
+function inDateRange(value: string, since?: Date | string, until?: Date | string): boolean {
+  const time = Date.parse(value);
+  const start = dateMs(since);
+  const end = dateMs(until);
+  return (
+    Number.isFinite(time) &&
+    (start === undefined || time >= start) &&
+    (end === undefined || time <= end)
+  );
+}
+
+function dateMs(value: Date | string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const time = value instanceof Date ? value.getTime() : Date.parse(value);
+  return Number.isFinite(time) ? time : undefined;
+}
+
+function validDateString(value: string): string | undefined {
+  return Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : undefined;
+}
+
+function positiveInteger(value: number | undefined): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+function positiveNumber(value: number | undefined): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+function clampLevel(level: WebAgentTraceLevel, maximum: WebAgentTraceLevel): WebAgentTraceLevel {
+  const rank: Record<WebAgentTraceLevel, number> = { off: 0, metadata: 1, detailed: 2 };
+  return rank[level] <= rank[maximum] ? level : maximum;
+}
+
+function isQuotaError(error: unknown): boolean {
+  return (
+    (error instanceof DOMException && error.name === 'QuotaExceededError') ||
+    /quota/i.test(errorMessage(error))
+  );
+}
+
+function errorMessage(value: unknown): string {
+  if (value instanceof Error) return value.message;
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object' && 'message' in value) {
+    return String((value as { message: unknown }).message);
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function utf8Bytes(value: string): number {
+  return new TextEncoder().encode(value).byteLength;
+}
+
+function resolveMaybeFunction<T>(value: T | (() => T) | undefined): T | undefined {
+  return typeof value === 'function' ? (value as () => T)() : value;
+}
+
+async function resolveMaybeAsyncFunction<T>(
+  value: T | (() => T | Promise<T>) | undefined,
+): Promise<T | undefined> {
+  return typeof value === 'function' ? (value as () => T | Promise<T>)() : value;
+}
+
+function recordsToNdjson(records: readonly unknown[]): string {
+  return records.length === 0
+    ? ''
+    : `${records.map((record) => JSON.stringify(record)).join('\n')}\n`;
+}
+
+function prettyJson(value: unknown): string {
+  return `${JSON.stringify(value, null, 2)}\n`;
+}
+
+function arrayValue(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function asPlainRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function safeFileSegment(value: string): string {
+  return value.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 160) || 'unknown';
+}
+
+function partitionMirrorBatches(
+  pending: Array<{ event: AgentTraceEvent; detail: boolean }>,
+  maxEvents: number,
+  maxBytes: number,
+): Array<Array<{ event: AgentTraceEvent; detail: boolean }>> {
+  const batches: Array<Array<{ event: AgentTraceEvent; detail: boolean }>> = [];
+  let batch: Array<{ event: AgentTraceEvent; detail: boolean }> = [];
+  let batchBytes = 32;
+  const itemBudget = Math.max(256, maxBytes - 256);
+  for (const item of pending) {
+    const fitted = fitMirrorItem(item, itemBudget);
+    const bytes = utf8Bytes(JSON.stringify(fitted)) + 1;
+    if (batch.length > 0 && (batch.length >= maxEvents || batchBytes + bytes > maxBytes)) {
+      batches.push(batch);
+      batch = [];
+      batchBytes = 32;
+    }
+    batch.push(fitted);
+    batchBytes += bytes;
+  }
+  if (batch.length > 0) batches.push(batch);
+  return batches;
+}
+
+function fitMirrorItem(
+  item: { event: AgentTraceEvent; detail: boolean },
+  maxBytes: number,
+): { event: AgentTraceEvent; detail: boolean } {
+  const serialized = JSON.stringify(item.event);
+  const bytes = utf8Bytes(serialized);
+  if (bytes <= maxBytes) return item;
+  return {
+    detail: item.detail,
+    event: {
+      ...item.event,
+      level: item.event.level === 'debug' ? 'warn' : item.event.level,
+      data: {
+        mirrorTruncated: true,
+        originalBytes: bytes,
+        reason: 'exceeds_sidecar_ingest_limit',
+      },
+    },
+  };
+}
