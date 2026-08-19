@@ -101,7 +101,7 @@ export const SubagentCard = memo(function SubagentCard({
   return (
     <details
       className={`timeline-card subagent-card ${statusClass(item.status)}`}
-      open={item.status === 'running' || item.status === 'error'}
+      open={item.status === 'running' || item.status === 'incomplete' || item.status === 'error'}
     >
       <summary>
         {item.status === 'running' ? (

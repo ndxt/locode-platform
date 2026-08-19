@@ -11,6 +11,49 @@ export class SubagentWorkspaceError extends Error {
   }
 }
 
+export function toolAllowedForWorkspaceCapabilities(
+  toolName: string,
+  workspace: WorkspaceAdapter,
+): boolean {
+  if (toolName === 'CreateDirectory') {
+    return Boolean(
+      workspace.createDirectory && workspace.capabilities?.atomicCreateDirectoryCas === true,
+    );
+  }
+  if (toolName === 'Delete') {
+    return Boolean(workspace.deleteFile && workspace.capabilities?.atomicDeleteCas === true);
+  }
+  if (toolName === 'Move') {
+    return Boolean(workspace.movePath && workspace.capabilities?.atomicMoveCas === true);
+  }
+  return true;
+}
+
+export async function resolveSubagentWriteScopes(
+  workspace: WorkspaceAdapter,
+  cwd: string,
+  scopes: string[],
+): Promise<string[]> {
+  const root = normalize(await workspace.resolvePath(cwd, cwd));
+  const resolved = await Promise.all(
+    scopes.map((scope) => workspace.resolvePath(scope, cwd).then(normalize)),
+  );
+  for (const scope of resolved) {
+    if (!inside(root, scope)) {
+      throw new SubagentWorkspaceError(
+        'AGENT_WRITE_SCOPE_VIOLATION',
+        `Sub-agent write scope is outside the workspace: ${scope}`,
+      );
+    }
+  }
+  const ordered = [...new Set(resolved)].sort(
+    (left, right) => left.length - right.length || left.localeCompare(right),
+  );
+  return ordered.filter(
+    (scope, index) => !ordered.slice(0, index).some((parent) => inside(parent, scope)),
+  );
+}
+
 export async function createScopedWorkspaceAdapter(
   workspace: WorkspaceAdapter,
   cwd: string,
@@ -25,9 +68,7 @@ export async function createScopedWorkspaceAdapter(
     );
   }
   const root = normalize(await workspace.resolvePath(cwd, cwd));
-  const resolvedScopes = await Promise.all(
-    scopes.map((scope) => workspace.resolvePath(scope, cwd).then(normalize)),
-  );
+  const resolvedScopes = await resolveSubagentWriteScopes(workspace, cwd, scopes);
   const assertWrite = async (path: string): Promise<string> => {
     if (signal?.aborted) {
       throw Object.assign(new Error(String(signal.reason ?? 'Sub-agent canceled.')), {

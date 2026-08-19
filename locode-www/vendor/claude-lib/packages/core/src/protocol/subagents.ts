@@ -47,6 +47,8 @@ export interface SubagentResult {
   blockers?: string[];
   nextSteps?: string[];
   usage?: Record<string, number>;
+  errors?: string[];
+  stopReason?: string | null;
   traceId: string;
   runId: string;
   errorCode?: string;
@@ -213,6 +215,8 @@ export function formatSubagentResultsForParent(results: SubagentResult[]): strin
     filesChanged: result.filesChanged,
     tests: result.tests,
     blockers: result.blockers,
+    errors: result.errors,
+    stopReason: result.stopReason,
     errorCode: result.errorCode,
   }));
   return (

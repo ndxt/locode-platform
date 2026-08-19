@@ -2,18 +2,25 @@ export type AgentTraceLevel = 'off' | 'metadata' | 'detailed';
 
 export type AgentTraceEventLevel = 'debug' | 'info' | 'warn' | 'error';
 
-export type AgentTraceCategory =
-  | 'run'
-  | 'turn'
-  | 'context'
-  | 'compaction'
-  | 'model'
-  | 'tool'
-  | 'permission'
-  | 'checkpoint'
-  | 'subagent'
-  | 'scheduler'
-  | 'workspace';
+export const AGENT_TRACE_CATEGORIES = [
+  'run',
+  'turn',
+  'context',
+  'compaction',
+  'model',
+  'tool',
+  'permission',
+  'checkpoint',
+  'subagent',
+  'scheduler',
+  'workspace',
+] as const;
+
+export type AgentTraceCategory = (typeof AGENT_TRACE_CATEGORIES)[number];
+
+export function isAgentTraceCategory(value: unknown): value is AgentTraceCategory {
+  return typeof value === 'string' && (AGENT_TRACE_CATEGORIES as readonly string[]).includes(value);
+}
 
 export interface AgentTraceContext {
   traceId: string;

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import test from 'node:test';
 import {
   SubagentCoordinator,
@@ -6,10 +7,86 @@ import {
   formatSubagentResultsForParent,
   formatSubagentRunsForTool,
   createScopedWorkspaceAdapter,
+  resolveSubagentWriteScopes,
+  resolveWorkspaceWriterScopes,
   createSubagentFileActivity,
   recordSubagentFileActivity,
   type SubagentExecutorContext,
+  type RuntimeTool,
+  type WorkspaceAdapter,
 } from '../src/index.js';
+
+test('workspace write targets narrow a delegated authorization scope to the actual file', async () => {
+  const workspace = {
+    cwd: () => '/workspace',
+    async resolvePath(candidate: string, base = '/workspace') {
+      return path.posix.resolve(base, candidate);
+    },
+  } as unknown as WorkspaceAdapter;
+  const targetedTool = {
+    name: 'WriteTarget',
+    description: 'test',
+    inputSchema: { type: 'object' },
+    effects: {
+      workspace: 'write',
+      workspaceWriteTargets: (input: unknown) => [String((input as { path: string }).path)],
+    },
+    async *execute() {
+      yield* [];
+      return { content: 'ok' };
+    },
+  } satisfies RuntimeTool;
+  const unclassifiedTool = { ...targetedTool, effects: { workspace: 'write' as const } };
+
+  assert.deepEqual(
+    await resolveWorkspaceWriterScopes(
+      targetedTool,
+      { path: '会议管理/查询.api.json' },
+      { workspace, currentDirectory: '/workspace' },
+      ['/workspace/会议管理'],
+    ),
+    ['/workspace/会议管理/查询.api.json'],
+  );
+  assert.deepEqual(
+    await resolveWorkspaceWriterScopes(
+      unclassifiedTool,
+      {},
+      { workspace, currentDirectory: '/workspace' },
+      ['/workspace/会议管理'],
+    ),
+    ['/workspace/会议管理'],
+  );
+  assert.deepEqual(
+    await resolveWorkspaceWriterScopes(
+      targetedTool,
+      { path: '会议管理/查询.api.json' },
+      { workspace, currentDirectory: '/workspace' },
+      [],
+    ),
+    [],
+  );
+});
+
+test('write scopes canonicalize separators, dot segments, ancestry, and Windows case', async () => {
+  const workspace = {
+    cwd: () => 'C:\\Repo',
+    async resolvePath(candidate: string, base = 'C:\\Repo') {
+      return path.win32.resolve(base, candidate);
+    },
+  } as unknown as WorkspaceAdapter;
+
+  const scopes = await resolveSubagentWriteScopes(workspace, 'C:\\Repo', [
+    'src\\pages\\..\\pages',
+    'C:\\REPO\\SRC\\PAGES\\Dashboard.tsx',
+    'src/api.ts',
+  ]);
+  assert.deepEqual(scopes, ['c:/repo/src/pages', 'c:/repo/src/api.ts']);
+  await assert.rejects(
+    resolveSubagentWriteScopes(workspace, 'C:\\Repo', ['..\\outside']),
+    (error: unknown) =>
+      error instanceof Error && 'code' in error && error.code === 'AGENT_WRITE_SCOPE_VIOLATION',
+  );
+});
 
 test('sub-agent file activity records successful reads and mutations once', () => {
   const activity = createSubagentFileActivity();
@@ -97,48 +174,191 @@ test('SubagentCoordinator assigns stable unique names within each root run', asy
   await Promise.all(handles.map((handle) => handle.completion));
 });
 
-test('SubagentCoordinator serializes writers while allowing readers', async () => {
+test('SubagentCoordinator runs disjoint writers concurrently and serializes overlapping scopes', async () => {
   const coordinator = new SubagentCoordinator({ maxActive: 3 });
-  const writerGate = deferred<void>();
+  const writerOneGate = deferred<void>();
+  const writerTwoGate = deferred<void>();
   const writerOne = coordinator.start(
     { ...request('writer-1'), access: 'write', writeScopes: ['src/a'] },
-    async () => {
-      await writerGate.promise;
+    async ({ run, signal }) => {
+      const release = await coordinator.acquireWriter(run.runId, signal, ['src/a/file.ts']);
+      await writerOneGate.promise;
+      release();
       return { status: 'completed', summary: 'writer one' };
     },
   );
   const writerTwo = coordinator.start(
     { ...request('writer-2'), access: 'write', writeScopes: ['src/b'] },
-    async () => ({ status: 'completed', summary: 'writer two' }),
+    async ({ run, signal }) => {
+      const release = await coordinator.acquireWriter(run.runId, signal, ['src/b/file.ts']);
+      await writerTwoGate.promise;
+      release();
+      return { status: 'completed', summary: 'writer two' };
+    },
   );
-  const reader = coordinator.start(request('reader'), async () => ({
-    status: 'completed',
-    summary: 'reader',
-  }));
+  const writerThree = coordinator.start(
+    { ...request('writer-3'), access: 'write', writeScopes: ['src/a/nested'] },
+    async ({ run, signal }) => {
+      const release = await coordinator.acquireWriter(run.runId, signal, ['src/a/file.ts']);
+      release();
+      return { status: 'completed', summary: 'writer three' };
+    },
+  );
 
   assert.equal(
-    coordinator.list().find((run) => run.runId === writerTwo.run.runId)?.state,
-    'waiting_writer',
+    coordinator.list().find((run) => run.runId === writerOne.run.runId)?.state,
+    'running',
   );
-  await reader.completion;
-  writerGate.resolve();
-  await writerOne.completion;
-  await writerTwo.completion;
   assert.equal(
     coordinator.list().find((run) => run.runId === writerTwo.run.runId)?.state,
-    'completed',
-  );
-  const releaseMainWriter = await coordinator.acquireWriter('root-agent');
-  const writerThree = coordinator.start(
-    { ...request('writer-3'), access: 'write', writeScopes: ['src/c'] },
-    async () => ({ status: 'completed', summary: 'writer three' }),
+    'running',
   );
   assert.equal(
     coordinator.list().find((run) => run.runId === writerThree.run.runId)?.state,
     'waiting_writer',
   );
-  releaseMainWriter();
-  assert.equal((await writerThree.completion).status, 'completed');
+  assert.match(
+    coordinator.list().find((run) => run.runId === writerThree.run.runId)?.currentActivity ?? '',
+    /writer Curie.*src\/a\/file\.ts/i,
+  );
+  writerOneGate.resolve();
+  await writerOne.completion;
+  await writerThree.completion;
+  writerTwoGate.resolve();
+  await writerTwo.completion;
+});
+
+test('SubagentCoordinator preserves FIFO order inside a conflicting scope while allowing disjoint work', async () => {
+  const coordinator = new SubagentCoordinator({ maxActive: 4 });
+  const activeGate = deferred<void>();
+  const parentGate = deferred<void>();
+  const siblingGate = deferred<void>();
+  const starts: string[] = [];
+  const active = coordinator.start(
+    { ...request('active'), access: 'write', writeScopes: ['src/a/active'] },
+    async ({ run, signal }) => {
+      const release = await coordinator.acquireWriter(run.runId, signal, ['src/a/active.ts']);
+      starts.push('active');
+      await activeGate.promise;
+      release();
+      return { status: 'completed', summary: 'active done' };
+    },
+  );
+  const parent = coordinator.start(
+    { ...request('parent'), access: 'write', writeScopes: ['src/a'] },
+    async ({ run, signal }) => {
+      const release = await coordinator.acquireWriter(run.runId, signal, ['src/a']);
+      starts.push('parent');
+      await parentGate.promise;
+      release();
+      return { status: 'completed', summary: 'parent done' };
+    },
+  );
+  const sibling = coordinator.start(
+    { ...request('sibling'), access: 'write', writeScopes: ['src/a/sibling'] },
+    async ({ run, signal }) => {
+      const release = await coordinator.acquireWriter(run.runId, signal, ['src/a/sibling.ts']);
+      starts.push('sibling');
+      await siblingGate.promise;
+      release();
+      return { status: 'completed', summary: 'sibling done' };
+    },
+  );
+  const disjoint = coordinator.start(
+    { ...request('disjoint'), access: 'write', writeScopes: ['src/b'] },
+    async ({ run, signal }) => {
+      const release = await coordinator.acquireWriter(run.runId, signal, ['src/b/file.ts']);
+      starts.push('disjoint');
+      release();
+      return { status: 'completed', summary: 'disjoint done' };
+    },
+  );
+
+  try {
+    await disjoint.completion;
+    assert.deepEqual(starts, ['active', 'disjoint']);
+    assert.equal(
+      coordinator.list().find((run) => run.runId === sibling.run.runId)?.state,
+      'waiting_writer',
+    );
+    activeGate.resolve();
+    await active.completion;
+    assert.deepEqual(starts, ['active', 'disjoint', 'parent']);
+    parentGate.resolve();
+    await parent.completion;
+    assert.deepEqual(starts, ['active', 'disjoint', 'parent', 'sibling']);
+    siblingGate.resolve();
+    await sibling.completion;
+  } finally {
+    activeGate.resolve();
+    parentGate.resolve();
+    siblingGate.resolve();
+    await Promise.allSettled([
+      active.completion,
+      parent.completion,
+      sibling.completion,
+      disjoint.completion,
+    ]);
+  }
+});
+
+test('SubagentCoordinator keeps global writers exclusive and reference-counts reentrant leases', async () => {
+  const coordinator = new SubagentCoordinator({ maxActive: 3 });
+  const releaseGlobalOne = await coordinator.acquireWriter('root-agent');
+  const releaseGlobalTwo = await coordinator.acquireWriter('root-agent');
+  const writer = coordinator.start(
+    { ...request('writer'), access: 'write', writeScopes: ['src/c'] },
+    async ({ run, signal }) => {
+      const release = await coordinator.acquireWriter(run.runId, signal, ['src/c/file.ts']);
+      release();
+      return { status: 'completed', summary: 'writer' };
+    },
+  );
+  assert.equal(
+    coordinator.list().find((run) => run.runId === writer.run.runId)?.state,
+    'waiting_writer',
+  );
+  releaseGlobalOne();
+  assert.equal(
+    coordinator.list().find((run) => run.runId === writer.run.runId)?.state,
+    'waiting_writer',
+  );
+  releaseGlobalTwo();
+  assert.equal((await writer.completion).status, 'completed');
+});
+
+test('SubagentCoordinator tracks multiple leases for one owner and releases canceled waiters', async () => {
+  const coordinator = new SubagentCoordinator({ maxActive: 3 });
+  const releaseA = await coordinator.acquireWriter('owner-a', undefined, ['src/a.ts']);
+  const releaseB = await coordinator.acquireWriter('owner-a', undefined, ['src/b.ts']);
+  const waitAController = new AbortController();
+  const waitBController = new AbortController();
+  let acquiredA = false;
+  let acquiredB = false;
+  const waitA = coordinator
+    .acquireWriter('owner-b', waitAController.signal, ['src/a.ts'])
+    .then((release) => {
+      acquiredA = true;
+      release();
+    });
+  const waitB = coordinator
+    .acquireWriter('owner-c', waitBController.signal, ['src/b.ts'])
+    .then((release) => {
+      acquiredB = true;
+      release();
+    });
+
+  await Promise.resolve();
+  assert.equal(acquiredA, false);
+  assert.equal(acquiredB, false);
+  waitAController.abort('cancel A');
+  await assert.rejects(waitA, /cancel A/);
+  releaseA();
+  await Promise.resolve();
+  assert.equal(acquiredB, false);
+  releaseB();
+  await waitB;
+  assert.equal(acquiredB, true);
 });
 
 test('SubagentCoordinator enforces total, depth, context and result bounds', async () => {
@@ -302,6 +522,27 @@ test('SubagentCoordinator exposes model rate-limit state and diagnostics', async
   assert.equal(run.limitingDimension, undefined);
   assert.equal(run.schedulerPoolId, 'pool-hash');
   assert.equal(run.state, 'completed');
+});
+
+test('SubagentCoordinator reports empty summaries as facts or incomplete results', async () => {
+  const coordinator = new SubagentCoordinator({ maxActive: 2 });
+  const changed = coordinator.start(request('changed without prose'), async () => ({
+    status: 'completed',
+    summary: '',
+    filesChanged: ['src/a.ts', 'src/b.ts'],
+  }));
+  const empty = coordinator.start(request('empty result'), async () => ({
+    status: 'completed',
+    summary: '',
+  }));
+
+  const changedResult = await changed.completion;
+  assert.equal(changedResult.status, 'completed');
+  assert.match(changedResult.summary, /Changed 2 file\(s\): src\/a\.ts, src\/b\.ts/);
+  const emptyResult = await empty.completion;
+  assert.equal(emptyResult.status, 'incomplete');
+  assert.equal(emptyResult.errorCode, 'AGENT_EMPTY_SUMMARY');
+  assert.doesNotMatch(emptyResult.summary, /completed without a summary/i);
 });
 
 test('SubagentCoordinator ignores executor events that arrive after a forced terminal', async () => {

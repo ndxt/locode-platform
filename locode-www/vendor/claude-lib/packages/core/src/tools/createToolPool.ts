@@ -85,19 +85,17 @@ export function createToolPool(context: ToolPoolContext): RuntimeTool[] {
 
 function classifyBuiltInTool(tool: RuntimeTool): RuntimeTool {
   if (tool.effects) return tool;
-  if (
-    [
-      'Edit',
-      'Write',
-      'CreateDirectory',
-      'Delete',
-      'Move',
-      'TodoWrite',
-      'EnterPlanMode',
-      'ExitPlanMode',
-    ].includes(tool.name)
-  ) {
-    return { ...tool, effects: { workspace: 'write' } };
+  if (['Edit', 'Write', 'CreateDirectory', 'Delete', 'Move'].includes(tool.name)) {
+    return {
+      ...tool,
+      effects: {
+        workspace: 'write',
+        workspaceWriteTargets: workspaceWriteTargets(tool.name),
+      },
+    };
+  }
+  if (['TodoWrite', 'EnterPlanMode', 'ExitPlanMode'].includes(tool.name)) {
+    return { ...tool, effects: { workspace: 'none' } };
   }
   if (
     [
@@ -119,4 +117,22 @@ function classifyBuiltInTool(tool: RuntimeTool): RuntimeTool {
     return { ...tool, effects: { workspace: 'none' } };
   }
   return tool;
+}
+
+function workspaceWriteTargets(
+  toolName: string,
+): NonNullable<RuntimeTool['effects']>['workspaceWriteTargets'] {
+  return (input) => {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return undefined;
+    const record = input as Record<string, unknown>;
+    if (toolName === 'Move') {
+      const source = typeof record.source_path === 'string' ? record.source_path : undefined;
+      const destination =
+        typeof record.destination_path === 'string' ? record.destination_path : undefined;
+      return source && destination ? [source, destination] : undefined;
+    }
+    const key = toolName === 'CreateDirectory' ? 'path' : 'file_path';
+    const path = typeof record[key] === 'string' ? record[key] : undefined;
+    return path ? [path] : undefined;
+  };
 }

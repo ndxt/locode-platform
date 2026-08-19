@@ -416,6 +416,8 @@ function removeLegacyFiles(): void {
 export class IndexedDBFileSystemAdapter
   implements VirtualFileSystemAdapter, WorkspaceSyncPersistenceCapability
 {
+  readonly capabilities = { atomicCreateDirectoryCas: true } as const;
+
   private readonly dbCache = new Map<string, Promise<IDBDatabase>>();
 
   private readonly dbInstances = new Set<IDBDatabase>();
@@ -603,6 +605,9 @@ export class IndexedDBFileSystemAdapter
     existingRequest.onsuccess = () => {
       const existingNodes = existingRequest.result as FSNodeMetadata[];
       if (existingNodes.some((existing) => existing.id === nodeId)) {
+        createConflict = Object.assign(new Error(`File id already exists: ${nodeId}`), {
+          code: 'AGENT_WRITE_CONFLICT',
+        });
         transaction.abort();
         return;
       }
@@ -736,9 +741,6 @@ export class IndexedDBFileSystemAdapter
     while (!requestedId && (await this.getNode(projectId, nodeId))) {
       nodeId = generateId();
     }
-    if (requestedId && (await this.getNode(projectId, requestedId))) {
-      throw new Error(`Directory id already exists: ${requestedId}`);
-    }
     const parentPath = parentId ? await this.getNodePath(db, parentId) : '';
     const path = `${parentPath}/${name}`;
 
@@ -752,9 +754,47 @@ export class IndexedDBFileSystemAdapter
       updatedAt: now,
     };
 
-    await tx(db, 'fs_nodes', 'readwrite', (transaction) => {
-      const store = transaction.objectStore('fs_nodes');
-      return putRecord(store, node);
+    const transaction = db.transaction('fs_nodes', 'readwrite');
+    const store = transaction.objectStore('fs_nodes');
+    let createConflict: (Error & { code: string }) | undefined;
+    const existingRequest = store.getAll();
+    existingRequest.onsuccess = () => {
+      const existingNodes = existingRequest.result as FSNodeMetadata[];
+      if (existingNodes.some((existing) => existing.id === nodeId)) {
+        createConflict = Object.assign(new Error(`Directory id already exists: ${nodeId}`), {
+          code: 'AGENT_WRITE_CONFLICT',
+        });
+        transaction.abort();
+        return;
+      }
+      if (
+        options?.expectedPathAbsent === true &&
+        existingNodes.some(
+          (existing) => existing.path.toLocaleLowerCase() === path.toLocaleLowerCase(),
+        )
+      ) {
+        createConflict = Object.assign(new Error(`Directory path already exists: ${path}`), {
+          code: 'AGENT_WRITE_CONFLICT',
+        });
+        transaction.abort();
+        return;
+      }
+      store.put(node);
+    };
+    await new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () =>
+        reject(transaction.error ?? new Error('IndexedDB createDirectory transaction error'));
+      transaction.onabort = () =>
+        reject(
+          createConflict ??
+            transaction.error ??
+            new Error(
+              requestedId
+                ? `Directory id already exists: ${requestedId}`
+                : 'IndexedDB createDirectory transaction aborted',
+            ),
+        );
     });
 
     return node;

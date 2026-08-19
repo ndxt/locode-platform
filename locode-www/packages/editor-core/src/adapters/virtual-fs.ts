@@ -19,6 +19,12 @@ export interface CreateFileOptions {
 
 export interface CreateDirectoryOptions {
   id?: string | undefined;
+  /** Reject atomically when another writer has already created the same workspace path. */
+  expectedPathAbsent?: boolean | undefined;
+}
+
+export interface VirtualFileSystemCapabilities {
+  atomicCreateDirectoryCas?: boolean | undefined;
 }
 
 export interface CopyNodeOptions {
@@ -147,6 +153,7 @@ export interface WorkspaceTrackedMutationOptions {
 }
 
 export interface VirtualFileSystemAdapter {
+  readonly capabilities?: Readonly<VirtualFileSystemCapabilities>;
   initialize(projectId: string): Promise<void>;
   listTree(projectId: string): Promise<FSNodeMetadata[]>;
 

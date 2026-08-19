@@ -299,6 +299,8 @@ export interface SubagentStartEvent {
   state?: import('./subagents.js').SubagentRunState;
   model?: string;
   background?: boolean;
+  access?: import('./subagents.js').SubagentAccess;
+  writeScopes?: string[];
 }
 
 export interface SubagentEvent {

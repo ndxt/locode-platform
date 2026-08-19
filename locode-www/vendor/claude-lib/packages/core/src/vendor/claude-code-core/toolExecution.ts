@@ -11,7 +11,7 @@ import type {
   ToolPermissionService,
   ToolServices,
 } from '../../tools/types.js';
-import { toolError } from '../../tools/types.js';
+import { resolveWorkspaceWriterScopes, toolError } from '../../tools/types.js';
 import { errorToMessage } from './queryHelpers.js';
 import {
   createAgentTraceContext,
@@ -43,6 +43,7 @@ export async function* executeToolCall(input: {
     contextSummary?: string;
   }): AsyncGenerator<AgentStreamEvent, string>;
   trace?: AgentTraceContext;
+  writerScopes?: string[];
 }): AsyncGenerator<AgentStreamEvent, ToolExecutionResult> {
   const { toolCall, tools, container, agentId } = input;
   const trace = input.trace
@@ -113,9 +114,16 @@ export async function* executeToolCall(input: {
         trace?.runId ??
         stringMetadata(container.metadata, 'runId') ??
         `session:${container.sessionId}`;
+      const writerLeaseScopes = await resolveWorkspaceWriterScopes(
+        tool,
+        toolCall.input,
+        context.services,
+        input.writerScopes,
+      );
       releaseWriter = await container.subagentCoordinator.acquireWriter(
         owner,
         container.abortController.signal,
+        writerLeaseScopes,
       );
       if (trace) {
         emitAgentTrace(container.adapters.trace, {
@@ -124,7 +132,7 @@ export async function* executeToolCall(input: {
           category: 'workspace',
           name: 'workspace.writer.acquired',
           context: trace,
-          data: { owner, toolName: tool.name },
+          data: { owner, toolName: tool.name, scopes: writerLeaseScopes },
         });
       }
     }

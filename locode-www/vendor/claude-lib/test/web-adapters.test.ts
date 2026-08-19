@@ -25,6 +25,41 @@ import {
 import { importSkillZipFiles } from '../apps/web/src/app/skillImports.js';
 
 describe('web indexeddb adapters', () => {
+  it('loads access and default write scopes from browser Agent frontmatter', async () => {
+    const db = testDb('agent-frontmatter');
+    try {
+      const workspace = createIndexedDbWorkspaceAdapter({ db });
+      await workspace.writeTextAtomic(
+        '.claude/agents/scoped-writer.md',
+        [
+          '---',
+          'name: scoped-writer',
+          'description: Scoped implementation agent',
+          'access: write',
+          'defaultWriteScopes: [src/pages, src/api]',
+          '---',
+          'Implement only inside the declared scopes.',
+        ].join('\n'),
+        { createDirs: true },
+      );
+
+      const agents = await createBrowserAgentProvider().listAgents({
+        cwd: workspace.cwd(),
+        workspace,
+      });
+
+      expect(agents).toContainEqual(
+        expect.objectContaining({
+          name: 'scoped-writer',
+          access: 'write',
+          defaultWriteScopes: ['src/pages', 'src/api'],
+        }),
+      );
+    } finally {
+      db.close();
+    }
+  });
+
   it('stores, lists, searches, and protects workspace text files', async () => {
     const db = testDb('workspace');
     try {

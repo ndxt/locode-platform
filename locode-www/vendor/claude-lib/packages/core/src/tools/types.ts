@@ -113,6 +113,8 @@ export interface RuntimeTool extends RuntimeToolSchema {
   effects?: {
     workspace: 'none' | 'read' | 'write';
     external?: 'none' | 'read' | 'write';
+    /** Exact workspace paths mutated by this call. Omit when the target cannot be derived safely. */
+    workspaceWriteTargets?(input: unknown): string[] | undefined;
   };
   execute(
     input: unknown,
@@ -122,6 +124,21 @@ export interface RuntimeTool extends RuntimeToolSchema {
 
 export interface ToolRegistry {
   createTools(context: ToolRegistryContext): RuntimeTool[];
+}
+
+export async function resolveWorkspaceWriterScopes(
+  tool: RuntimeTool,
+  input: unknown,
+  services: Pick<ToolServices, 'workspace' | 'currentDirectory'>,
+  declaredScopes: string[] | undefined,
+): Promise<string[]> {
+  // Root agents have no delegated scope, so their writes remain globally exclusive.
+  if (!declaredScopes?.length) return [];
+  const targets = tool.effects?.workspaceWriteTargets?.(input);
+  if (!targets?.length) return declaredScopes;
+  return await Promise.all(
+    targets.map((target) => services.workspace.resolvePath(target, services.currentDirectory)),
+  );
 }
 
 export function toolResult(content: string, data?: unknown): ToolExecutionResult {

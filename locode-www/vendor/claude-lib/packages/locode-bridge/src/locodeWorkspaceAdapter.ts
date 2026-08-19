@@ -240,10 +240,21 @@ export function createLocodeWorkspaceAdapter({
         parentId = current.id;
         continue;
       }
-      const created = await vfs.createDirectory(projectId, parentId, part);
-      invalidateNodeSnapshot();
-      nodesByPath.set(normalizeNodePath(created.path), created);
-      parentId = created.id;
+      try {
+        const created = await vfs.createDirectory(projectId, parentId, part, {
+          expectedPathAbsent: vfs.capabilities?.atomicCreateDirectoryCas === true,
+        });
+        invalidateNodeSnapshot();
+        nodesByPath.set(normalizeNodePath(created.path), created);
+        parentId = created.id;
+      } catch (error) {
+        if (errorCode(error) !== 'AGENT_WRITE_CONFLICT') throw error;
+        invalidateNodeSnapshot();
+        const raced = await vfs.getNodeByPath(projectId, currentPath);
+        if (!raced || raced.type !== 'directory') throw error;
+        nodesByPath.set(normalizeNodePath(raced.path), raced);
+        parentId = raced.id;
+      }
     }
     scheduleWorkspaceChange();
     return parentId;
@@ -252,6 +263,7 @@ export function createLocodeWorkspaceAdapter({
   const adapter: LocodeWorkspaceAdapter = {
     capabilities: {
       atomicWriteCas: Boolean(vfs.readFileVersioned && vfs.writeFileAtomic),
+      atomicCreateDirectoryCas: vfs.capabilities?.atomicCreateDirectoryCas === true,
     },
     cwd: () => workspaceRoot,
     async resolvePath(input, cwd = workspaceRoot) {
@@ -471,7 +483,10 @@ export function createLocodeWorkspaceAdapter({
       if (isSkillResourceUri(path)) throw new Error('Skill resources are read-only.');
       const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot);
       if (fullPath === workspaceRoot) return;
-      await ensureDirectoryPath(toNodePath(fullPath, workspaceRoot), options?.recursive === true);
+      await enqueueWorkspaceMutation(async () => {
+        invalidateNodeSnapshot();
+        await ensureDirectoryPath(toNodePath(fullPath, workspaceRoot), options?.recursive === true);
+      });
     },
     async glob(pattern, options) {
       const base = resolveWorkspacePath(
@@ -933,6 +948,12 @@ function workspaceCasUnavailable(path: string): Error & { code: string } {
   return Object.assign(new Error(`Workspace cannot atomically guard writes to ${path}.`), {
     code: 'AGENT_WORKSPACE_CAS_UNAVAILABLE',
   });
+}
+
+function errorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === 'string' ? code : undefined;
 }
 
 function normalizeAbsoluteRoot(root: string): string {

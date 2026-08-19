@@ -2,6 +2,7 @@ import type { AgentDefinition } from '../../protocol/agents.js';
 import type { SkillDefinition } from '../../protocol/skills.js';
 import type { RuntimeTool } from '../../tools/types.js';
 import type { RuntimeAppState } from '../../runtime/RuntimeAppState.js';
+import { subagentDelegationGuidance } from '../../runtime/subagentDelegation.js';
 import type {
   ResolvedPlanModeRuntimeOptions,
   SubagentRuntimeOptions,
@@ -59,12 +60,10 @@ export function buildSystemPrompt(input: {
     '- Prefer the smallest sufficient tool call for the task.',
     ...(hasAgentTool
       ? [
-          input.subagents?.delegationMode === 'explicit'
-            ? '- Delegate only when the user explicitly asks for sub-agents.'
-            : '- Use sub-agents proactively only when independent bounded work will reduce the main context or latency.',
+          `- ${subagentDelegationGuidance(input.subagents?.delegationMode)}`,
           '- Parallel Agent calls are useful for independent page, API, research, and validation work. Give each sub-agent explicit file or directory ownership so two agents do not write the same file.',
           '- Prefer explore, review, and test for read-heavy delegation. They receive an isolated context and only their bounded summary returns here.',
-          '- Use writer only for a clearly bounded implementation and always provide access="write" plus explicit write_scopes. At most one writer runs at a time.',
+          '- Every Agent call must provide explicit access. Use writer only for a clearly bounded implementation with access="write" plus least-privilege write_scopes. write_scopes authorize the allowed area; actual conflicting file operations are serialized automatically.',
           '- Use run_in_background only when useful parent work can continue independently; AgentWait is available when the result becomes a dependency.',
           '- Do not delegate simple work, tightly sequential reasoning, or a task whose shared mutable state cannot be separated safely.',
         ]

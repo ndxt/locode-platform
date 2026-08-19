@@ -272,6 +272,15 @@ export function ChatPanelView({
         onShowDebug={() => setDebugOpen(true)}
         headerActionSlot={headerActionSlot}
       />
+      <AgentSquadBar
+        enabled={subagentsEnabled}
+        snapshot={subagentSquad}
+        onRoleModelChange={onSubagentRoleModelChange}
+        onOpen={onOpenSubagent}
+        onCloseThread={onCloseSubagent}
+        onCancel={onCancelSubagent}
+        onCancelAll={onCancelAllSubagents}
+      />
       <ChatTimeline
         items={items}
         running={running}
@@ -282,15 +291,6 @@ export function ChatPanelView({
         onResolvePermission={onResolvePermission}
         onRetryLastError={onRetryLastError}
         onOpenFile={onOpenFile}
-      />
-      <AgentSquadBar
-        enabled={subagentsEnabled}
-        snapshot={subagentSquad}
-        onRoleModelChange={onSubagentRoleModelChange}
-        onOpen={onOpenSubagent}
-        onCloseThread={onCloseSubagent}
-        onCancel={onCancelSubagent}
-        onCancelAll={onCancelAllSubagents}
       />
       <Composer
         engineLabel={engineOptions.find((option) => option.id === engineId)?.label ?? engineId}

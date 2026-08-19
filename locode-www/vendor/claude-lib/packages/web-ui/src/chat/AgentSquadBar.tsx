@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
   ChevronDown,
@@ -29,6 +29,13 @@ const ACTIVE_STATES = new Set<AgentSubagentRunState>([
   'waiting_permission',
   'canceling',
 ]);
+const WAITING_STATES = new Set<AgentSubagentRunState>([
+  'queued',
+  'waiting_rate_limit',
+  'waiting_writer',
+  'starting',
+  'waiting_permission',
+]);
 
 export function AgentSquadBar({
   enabled,
@@ -48,11 +55,15 @@ export function AgentSquadBar({
   onCancelAll(): void;
 }) {
   const { t } = useTranslation('agentChat');
+  const shellRef = useRef<HTMLElement>(null);
   const [expanded, setExpanded] = useState(false);
+  const [overlayMaxHeight, setOverlayMaxHeight] = useState<number>();
   const [now, setNow] = useState(() => Date.now());
   const runs = snapshot?.runs ?? [];
   const orderedRuns = useMemo(() => orderRuns(runs), [runs]);
   const activeRuns = orderedRuns.filter((run) => ACTIVE_STATES.has(run.state));
+  const runningRuns = activeRuns.filter((run) => !WAITING_STATES.has(run.state));
+  const waitingRuns = activeRuns.filter((run) => WAITING_STATES.has(run.state));
   const doneRuns = orderedRuns.filter((run) => !ACTIVE_STATES.has(run.state));
 
   useEffect(() => {
@@ -61,12 +72,46 @@ export function AgentSquadBar({
     return () => window.clearInterval(timer);
   }, [activeRuns.length]);
 
+  useLayoutEffect(() => {
+    if (!expanded && !snapshot?.thread) {
+      setOverlayMaxHeight(undefined);
+      return;
+    }
+
+    const shell = shellRef.current;
+    const panel = shell?.closest<HTMLElement>('.chat-pane');
+    const composer = panel?.querySelector<HTMLElement>('.composer');
+    const bar = shell?.querySelector<HTMLElement>('.agent-squad-bar');
+    if (!shell || !panel || !composer || !bar) return;
+
+    const updateOverlayMaxHeight = () => {
+      const barRect = bar.getBoundingClientRect();
+      const composerRect = composer.getBoundingClientRect();
+      setOverlayMaxHeight(Math.max(0, Math.min(620, composerRect.top - barRect.bottom - 8)));
+    };
+
+    updateOverlayMaxHeight();
+    const observer = new ResizeObserver(updateOverlayMaxHeight);
+    observer.observe(shell);
+    observer.observe(panel);
+    observer.observe(composer);
+    window.addEventListener('resize', updateOverlayMaxHeight);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', updateOverlayMaxHeight);
+    };
+  }, [expanded, snapshot?.thread]);
+
+  useEffect(() => {
+    if (snapshot?.thread) setExpanded(false);
+  }, [snapshot?.thread]);
+
   if (!enabled && runs.length === 0) return null;
   const visibleAvatars = orderedRuns.slice(0, 5);
   const extraCount = Math.max(0, orderedRuns.length - visibleAvatars.length);
 
   return (
-    <section className="agent-squad-shell" aria-label={t('subagent.squad.label')}>
+    <section ref={shellRef} className="agent-squad-shell" aria-label={t('subagent.squad.label')}>
       <div className="agent-squad-bar">
         <button
           type="button"
@@ -105,7 +150,12 @@ export function AgentSquadBar({
       </div>
 
       {expanded && (
-        <div className="agent-squad-panel">
+        <div
+          className="agent-squad-panel"
+          style={
+            overlayMaxHeight === undefined ? undefined : { maxHeight: `${overlayMaxHeight}px` }
+          }
+        >
           {enabled && snapshot && (
             <div className="agent-role-models">
               <div className="agent-squad-section-title">{t('subagent.squad.roleModels')}</div>
@@ -136,12 +186,27 @@ export function AgentSquadBar({
             <div className="agent-squad-empty">{t('subagent.squad.empty')}</div>
           ) : (
             <>
-              {activeRuns.length > 0 && (
+              {runningRuns.length > 0 && (
                 <AgentRunSection
-                  title={t('subagent.squad.active')}
-                  runs={activeRuns}
+                  title={t('subagent.squad.running')}
+                  runs={runningRuns}
                   now={now}
-                  onOpen={onOpen}
+                  onOpen={(runId) => {
+                    setExpanded(false);
+                    onOpen(runId);
+                  }}
+                  onCancel={onCancel}
+                />
+              )}
+              {waitingRuns.length > 0 && (
+                <AgentRunSection
+                  title={t('subagent.squad.waiting')}
+                  runs={waitingRuns}
+                  now={now}
+                  onOpen={(runId) => {
+                    setExpanded(false);
+                    onOpen(runId);
+                  }}
                   onCancel={onCancel}
                 />
               )}
@@ -150,7 +215,10 @@ export function AgentSquadBar({
                   title={t('subagent.squad.done')}
                   runs={doneRuns}
                   now={now}
-                  onOpen={onOpen}
+                  onOpen={(runId) => {
+                    setExpanded(false);
+                    onOpen(runId);
+                  }}
                   onCancel={onCancel}
                 />
               )}
@@ -160,7 +228,16 @@ export function AgentSquadBar({
       )}
 
       {snapshot?.thread && (
-        <div className="agent-thread-drawer" role="dialog" aria-label={snapshot.thread.displayName}>
+        <div
+          className="agent-thread-drawer"
+          role="dialog"
+          aria-label={snapshot.thread.displayName}
+          style={
+            overlayMaxHeight === undefined
+              ? undefined
+              : { height: `${overlayMaxHeight}px`, maxHeight: `${overlayMaxHeight}px` }
+          }
+        >
           <div className="agent-thread-header">
             <AgentAvatar
               run={
@@ -269,8 +346,11 @@ function AgentRunSection({
               </div>
               {(run.latestActivity || run.summary || run.errorCode) && (
                 <div className="agent-run-activity">
-                  {run.errorCode ? `${run.errorCode}: ` : ''}
-                  {run.latestActivity ?? run.summary}
+                  {run.errorCode === 'AGENT_EMPTY_SUMMARY'
+                    ? t('subagent.squad.emptySummary')
+                    : `${run.errorCode ? `${run.errorCode}: ` : ''}${
+                        terminalRunActivity(run) ?? ''
+                      }`}
                 </div>
               )}
             </div>
@@ -330,12 +410,17 @@ function AgentState({ state }: { state: AgentSubagentRunState }) {
 }
 
 function orderRuns(runs: AgentSubagentRunView[]): AgentSubagentRunView[] {
-  return [...runs].sort((left, right) => {
-    const activeDelta =
-      Number(ACTIVE_STATES.has(right.state)) - Number(ACTIVE_STATES.has(left.state));
-    if (activeDelta !== 0) return activeDelta;
-    return Date.parse(right.updatedAt) - Date.parse(left.updatedAt);
-  });
+  return [...runs].sort(
+    (left, right) =>
+      Date.parse(left.createdAt) - Date.parse(right.createdAt) ||
+      left.runId.localeCompare(right.runId),
+  );
+}
+
+function terminalRunActivity(run: AgentSubagentRunView): string | undefined {
+  return ACTIVE_STATES.has(run.state)
+    ? (run.latestActivity ?? run.summary)
+    : (run.summary ?? run.latestActivity);
 }
 
 function formatRunElapsed(run: AgentSubagentRunView, now: number): string {

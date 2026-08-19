@@ -131,6 +131,60 @@ test('trace API ingests, exports, and deletes redacted browser events', async ()
   }
 });
 
+test('trace API accepts scheduler/workspace categories and rejects invalid batches atomically', async () => {
+  const traceId = uniqueId('trace_categories');
+  const runId = uniqueId('run_categories');
+  const base = {
+    schemaVersion: 1,
+    timestamp: new Date().toISOString(),
+    source: 'browser.test',
+    level: 'debug',
+    context: { traceId, runId, rootRunId: runId, level: 'metadata' },
+  };
+  const accepted = await app.request('/api/agent-traces/events', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      events: [
+        { ...base, sourceSequence: 1, category: 'scheduler', name: 'subagent.queued' },
+        { ...base, sourceSequence: 2, category: 'workspace', name: 'writer.acquired' },
+      ],
+    }),
+  });
+  assert.equal(accepted.status, 200);
+  assert.deepEqual(await accepted.json(), { accepted: 2 });
+
+  const invalidTraceId = uniqueId('trace_atomic_invalid');
+  const invalidRunId = uniqueId('run_atomic_invalid');
+  const invalid = await app.request('/api/agent-traces/events', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      events: [
+        {
+          ...base,
+          sourceSequence: 3,
+          category: 'run',
+          name: 'would.have.been.valid',
+          context: {
+            traceId: invalidTraceId,
+            runId: invalidRunId,
+            rootRunId: invalidRunId,
+            level: 'metadata',
+          },
+        },
+        { ...base, sourceSequence: 4, category: 'unknown', name: 'invalid.category' },
+      ],
+    }),
+  });
+  assert.equal(invalid.status, 400);
+  assert.equal(
+    ((await invalid.json()) as { code?: string; invalidEventIndex?: number }).code,
+    'AGENT_TRACE_EVENT_INVALID',
+  );
+  assert.equal((await app.request(`/api/agent-traces/${invalidTraceId}/export`)).status, 404);
+});
+
 test('single trace delete reports a stable error when the disk unlink fails', async () => {
   const root = await mkdtemp(join(tmpdir(), 'agent-trace-delete-failure-'));
   let unlinkAttempts = 0;

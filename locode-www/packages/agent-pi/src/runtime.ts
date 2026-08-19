@@ -55,9 +55,13 @@ import {
   SubagentError,
   createSubagentFileActivity,
   createScopedWorkspaceAdapter,
+  resolveSubagentWriteScopes,
   formatSubagentResultsForParent,
   isTerminalSubagentState,
   recordSubagentFileActivity,
+  resolveWorkspaceWriterScopes,
+  subagentDelegationGuidance,
+  toolAllowedForWorkspaceCapabilities,
   toolInputRecoveryMessage,
 } from '@local/claude-code-agent-runtime/browser';
 import {
@@ -148,6 +152,15 @@ type PiResolvedPlanMode = {
 };
 
 const MAX_TOOL_INPUT_RECOVERY_ATTEMPTS = 1;
+
+class PiAgentTurnLimitError extends Error {
+  readonly code = 'AGENT_MAX_TURNS';
+
+  constructor(maxTurns: number, lastText: string) {
+    super(`Pi Agent exceeded the configured turn limit (${maxTurns}) after: ${lastText}`);
+    this.name = 'PiAgentTurnLimitError';
+  }
+}
 
 export async function createPiAgentRuntime(options: PiAgentRuntimeOptions): Promise<AgentRuntime> {
   return new PiAgentRuntime(options);
@@ -1245,9 +1258,7 @@ export class PiAgentSession implements AgentSession {
       });
       if (options.depth === 0) await this.persist('message', turnTrace);
     }
-    throw new Error(
-      `Pi Agent exceeded the configured turn limit (${options.maxTurns}) after: ${lastText}`,
-    );
+    throw new PiAgentTurnLimitError(options.maxTurns, lastText);
   }
 
   private async *executeTool(
@@ -1315,15 +1326,22 @@ export class PiAgentSession implements AgentSession {
     const permissionTraces = new Map<string, AgentTraceContext>();
     try {
       if (tool.effects?.workspace === 'write') {
+        const writerLeaseScopes = await resolveWorkspaceWriterScopes(
+          tool,
+          call.input,
+          context.services,
+          state.writeScopes,
+        );
         releaseWriter = await this.subagentCoordinator.acquireWriter(
           options.trace.runId,
           options.signal ?? this.currentAbortSignal(),
+          writerLeaseScopes,
         );
         this.emitTrace(toolTrace, {
           level: 'debug',
           category: 'workspace',
           name: 'writer_acquired',
-          data: { owner: options.trace.runId, toolName: call.name },
+          data: { owner: options.trace.runId, toolName: call.name, scopes: writerLeaseScopes },
         });
       }
       const generator = tool.execute(call.input, context);
@@ -1496,6 +1514,7 @@ export class PiAgentSession implements AgentSession {
       });
     const access =
       input.access ?? definition.access ?? this.runtimeOptions.subagents?.defaultAccess ?? 'read';
+    assertPiSubagentRoleAccess(definition, access);
     const roleModel =
       this.runtimeOptions.subagents?.roleModels?.[
         input.agentType as keyof NonNullable<typeof this.runtimeOptions.subagents.roleModels>
@@ -1522,7 +1541,21 @@ export class PiAgentSession implements AgentSession {
         data: { requestedModel, fallbackModel: parentState.model, agentType: input.agentType },
       });
     }
-    const writeScopes = input.writeScopes ?? definition.defaultWriteScopes;
+    const requestedWriteScopes = input.writeScopes ?? definition.defaultWriteScopes ?? [];
+    if (access === 'read' && requestedWriteScopes.length > 0) {
+      throw new SubagentError(
+        'AGENT_ROLE_ACCESS_MISMATCH',
+        'Read-only sub-agents cannot declare write_scopes. Use the writer role with access="write".',
+      );
+    }
+    const writeScopes =
+      access === 'write'
+        ? await resolveSubagentWriteScopes(
+            this.runtimeOptions.adapters.workspace,
+            this.currentDirectory,
+            requestedWriteScopes,
+          )
+        : [];
     if (access === 'write' && !writeScopes?.length) {
       throw new SubagentError(
         'AGENT_WRITE_SCOPE_REQUIRED',
@@ -1687,13 +1720,16 @@ export class PiAgentSession implements AgentSession {
           });
         } catch (error) {
           const timeout = error instanceof SubagentError && error.code === 'AGENT_TIMEOUT';
+          const turnLimit = error instanceof PiAgentTurnLimitError;
           status = conflict
             ? 'conflicted'
             : timeout
               ? 'interrupted'
-              : execution.signal.aborted
-                ? 'canceled'
-                : 'failed';
+              : turnLimit
+                ? 'incomplete'
+                : execution.signal.aborted
+                  ? 'canceled'
+                  : 'failed';
           result =
             conflict?.message ??
             (execution.signal.aborted
@@ -1727,13 +1763,15 @@ export class PiAgentSession implements AgentSession {
           blockers: conflict ? [conflict.message] : undefined,
           errorCode:
             conflict?.code ??
-            (status === 'interrupted'
-              ? 'AGENT_TIMEOUT'
-              : status === 'canceled'
-                ? 'AGENT_CANCELED'
-                : status === 'failed'
-                  ? 'AGENT_FAILED'
-                  : undefined),
+            (status === 'incomplete'
+              ? 'AGENT_MAX_TURNS'
+              : status === 'interrupted'
+                ? 'AGENT_TIMEOUT'
+                : status === 'canceled'
+                  ? 'AGENT_CANCELED'
+                  : status === 'failed'
+                    ? 'AGENT_FAILED'
+                    : undefined),
         };
       },
     );
@@ -1760,6 +1798,8 @@ export class PiAgentSession implements AgentSession {
       state: run.state,
       model: run.model,
       background: run.background,
+      access: run.access,
+      writeScopes: run.writeScopes,
     };
     if (input.runInBackground) {
       return `Sub-agent ${run.displayName} started in background (runId: ${run.runId}).`;
@@ -1891,6 +1931,14 @@ export class PiAgentSession implements AgentSession {
           (Boolean(tool.effects) &&
             (state.access === 'write' ||
               (tool.effects?.workspace !== 'write' && tool.effects?.external !== 'write'))),
+      )
+      .filter(
+        (tool) =>
+          !state.access ||
+          toolAllowedForWorkspaceCapabilities(
+            tool.name,
+            state.workspace ?? this.runtimeOptions.adapters.workspace,
+          ),
       );
   }
 
@@ -1934,7 +1982,7 @@ export class PiAgentSession implements AgentSession {
       'Use Skill when a listed Skill matches the request. Read skill:// references only through ReadSkillResource using exact URIs.',
       'External MCP resources are not available in Pi sessions. Do not invent MCP tool names.',
       hasAgentTool
-        ? `${this.runtimeOptions.subagents?.delegationMode === 'explicit' ? 'Delegate only when the user explicitly requests sub-agents.' : 'Use sub-agents proactively only when independent bounded work reduces main-context noise or latency.'} Prefer explore/review/test for read-only work; use writer only with access="write" and explicit write_scopes. Multiple consecutive Agent calls may run in parallel, with at most three active children. Use run_in_background only when parent work can continue independently.`
+        ? `${subagentDelegationGuidance(this.runtimeOptions.subagents?.delegationMode)} Every Agent call must provide explicit access. Prefer explore/review/test/general-purpose for read-only work; use writer only with access="write" and least-privilege write_scopes. write_scopes authorize the allowed area; actual conflicting file operations are serialized automatically. Multiple consecutive Agent calls may run in parallel, with at most three active children. Use run_in_background only when parent work can continue independently.`
         : undefined,
       (state.appState ?? this.appState).permissionMode === 'plan'
         ? `Design mode is active. Write the plan to ${this.planMode.planFilePath} and avoid non-plan mutations until ExitPlanMode is approved.`
@@ -2902,6 +2950,18 @@ function partitionPiToolCalls(calls: PiToolCall[]): PiToolCall[][] {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function assertPiSubagentRoleAccess(definition: AgentDefinition, access: 'read' | 'write'): void {
+  if (!definition.access || definition.access === access) return;
+  const guidance =
+    access === 'write'
+      ? 'Use the writer role with access="write" and explicit write_scopes.'
+      : 'The writer role must use access="write" and explicit write_scopes.';
+  throw new SubagentError(
+    'AGENT_ROLE_ACCESS_MISMATCH',
+    `Sub-agent type "${definition.name}" requires access="${definition.access}". ${guidance}`,
+  );
 }
 
 function isRecoverablePiToolInputError(error: unknown): boolean {

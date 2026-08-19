@@ -22,6 +22,7 @@ export {
   formatSubagentResultsForParent,
   formatSubagentRunsForTool,
   recordSubagentFileActivity,
+  subagentDelegationGuidance,
   summarizeSubagentRuns,
   createSkillToolDefinitionFromManifest,
   SKILL_TOOL_MANIFEST_SCHEMA,

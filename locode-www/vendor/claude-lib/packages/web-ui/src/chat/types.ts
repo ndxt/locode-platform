@@ -140,7 +140,7 @@ export interface SubagentTimelineItem extends BaseTimelineItem {
   description: string;
   async: boolean;
   parentToolUseId?: string;
-  status: 'running' | 'succeeded' | 'error';
+  status: 'running' | 'succeeded' | 'incomplete' | 'error';
   eventCount: number;
   latestEventType?: AgentStreamEvent['type'];
   latestActivity?: string;

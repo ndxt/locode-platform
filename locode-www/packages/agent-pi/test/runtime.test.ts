@@ -1787,6 +1787,7 @@ test('Pi runs a typed sub-agent with isolated context and exposes session contro
             model: 'unknown-cross-provider-model',
             referenced_paths: ['src/value.ts'],
             context_summary: 'The value export is the only relevant context.',
+            access: 'read',
           }),
         },
         { type: 'message_stop', stopReason: 'tool_calls' },
@@ -1824,6 +1825,8 @@ test('Pi runs a typed sub-agent with isolated context and exposes session contro
   const result = events.find((event) => event.type === 'subagent_result');
   assert.equal(start?.type, 'subagent_start');
   assert.equal(start?.type === 'subagent_start' ? start.runId?.startsWith('subrun_') : false, true);
+  assert.equal(start?.type === 'subagent_start' ? start.access : undefined, 'read');
+  assert.deepEqual(start?.type === 'subagent_start' ? start.writeScopes : undefined, []);
   assert.equal(
     result?.type === 'subagent_result' ? result.result : undefined,
     'child inspected one file',
@@ -1900,6 +1903,7 @@ test('Pi checkpoints a child assistant and tool batch before the next model turn
             subagent_type: 'explore',
             description: 'checkpoint child progress',
             prompt: 'Read src/value.ts, then continue inspecting until canceled.',
+            access: 'read',
           }),
         },
         { type: 'message_stop', stopReason: 'tool_calls' },
@@ -1987,6 +1991,7 @@ test('Pi child checkpoint storage failures are traced without failing the parent
             subagent_type: 'explore',
             description: 'survive checkpoint failure',
             prompt: 'Return a concise result.',
+            access: 'read',
           }),
         },
         { type: 'message_stop', stopReason: 'tool_calls' },
@@ -2063,6 +2068,7 @@ test('Pi falls back when a configured role model is outside the provider model a
             subagent_type: 'explore',
             description: 'test role fallback',
             prompt: 'Inspect with the configured role model.',
+            access: 'read',
           }),
         },
         { type: 'message_stop', stopReason: 'tool_calls' },
@@ -2141,6 +2147,7 @@ test('Claude runs the same typed sub-agent protocol and session controls', async
             subagent_type: 'explore',
             description: 'inspect value',
             prompt: 'Inspect src/value.ts and report the exported value.',
+            access: 'read',
           }),
         },
         { type: 'message_stop', stopReason: 'tool_calls' },
@@ -2567,6 +2574,7 @@ test('Pi completion barrier cancels a timed-out background child and injects one
             subagent_type: 'explore',
             description: 'slow background inspection',
             prompt: 'Inspect slowly.',
+            access: 'read',
             run_in_background: true,
           }),
         },
@@ -2671,6 +2679,7 @@ test('Claude hides a preliminary background answer and only presents the synthes
             subagent_type: 'explore',
             description: 'background inspection',
             prompt: 'Inspect in the background.',
+            access: 'read',
             run_in_background: true,
           }),
         },
@@ -2884,6 +2893,7 @@ for (const engine of ['pi', 'claude'] as const) {
               subagent_type: 'explore',
               description: 'observe provider failure',
               prompt: 'Report after the provider responds.',
+              access: 'read',
             }),
           },
           { type: 'message_stop', stopReason: 'tool_calls' },
@@ -2970,6 +2980,7 @@ test('Claude iterator return cancels the current root background child before cl
           subagent_type: 'explore',
           description: 'wait until consumer closes',
           prompt: 'Wait until canceled.',
+          access: 'read',
           run_in_background: true,
         }),
       },
@@ -3124,7 +3135,7 @@ test('Pi child role prompt, todo state, and plan permission mode are isolated fr
   const model = new ScriptedBrowserModel(async (request) => {
     if (request.metadata?.subagent === true) {
       childTurns += 1;
-      assert.match(request.system, /general-purpose coding sub-agent/);
+      assert.match(request.system, /read-only general research and debugging sub-agent/);
       if (childTurns === 1) {
         assert.doesNotMatch(request.system, /Design mode is active/);
         return browserStreamEvents([
@@ -3174,6 +3185,7 @@ test('Pi child role prompt, todo state, and plan permission mode are isolated fr
             subagent_type: 'general-purpose',
             description: 'mutate isolated child state',
             prompt: 'Set a todo and enter plan mode, then finish.',
+            access: 'read',
           }),
         },
         { type: 'message_stop', stopReason: 'tool_calls' },

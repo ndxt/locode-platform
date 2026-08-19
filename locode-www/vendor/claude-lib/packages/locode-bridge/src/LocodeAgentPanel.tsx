@@ -149,6 +149,7 @@ import {
   isLocodeAgentDebugCommand,
   type LocodeAgentDebugCommand,
 } from './agentDebugCommands.js';
+import { subagentRunView } from './subagentRunView.js';
 
 const DEFAULT_MODEL_OPTIONS = normalizeModelOptions({});
 const TITLE_METADATA_KEY = 'locodeAgentTitle';
@@ -2858,37 +2859,6 @@ function normalizeSubagentRoleModels(
       availableModels.has(entry[1]),
     ),
   );
-}
-
-function subagentRunView(record: WebSubagentRunRecord): AgentSubagentRunView {
-  return {
-    runId: record.runId,
-    rootRunId: record.rootRunId,
-    traceId: record.traceId,
-    agentId: record.agentId,
-    displayName: record.displayName,
-    colorIndex: record.colorIndex,
-    role: record.role,
-    description: record.description,
-    access: record.access,
-    writeScopes: record.writeScopes,
-    state: record.state,
-    background: record.background,
-    model: record.model,
-    latestActivity: record.latestActivity,
-    retryAt: record.retryAt,
-    limitingDimension: record.limitingDimension,
-    attempt: record.attempt,
-    queueWaitMs: record.queueWaitMs,
-    summary: record.summary,
-    errorCode: record.errorCode,
-    inputTokens: record.inputTokens,
-    outputTokens: record.outputTokens,
-    createdAt: record.createdAt,
-    startedAt: record.startedAt,
-    completedAt: record.completedAt,
-    updatedAt: record.updatedAt,
-  };
 }
 
 function upsertSubagentRunView(

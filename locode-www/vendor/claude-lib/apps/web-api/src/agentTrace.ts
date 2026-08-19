@@ -1,13 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFile, mkdir, readFile, readdir, stat, unlink } from 'node:fs/promises';
 import { isAbsolute, join, parse, resolve } from 'node:path';
-import type {
-  AgentTraceCategory,
-  AgentTraceContext,
-  AgentTraceError,
-  AgentTraceEvent,
-  AgentTraceEventLevel,
-  AgentTraceLevel,
+import {
+  isAgentTraceCategory,
+  type AgentTraceCategory,
+  type AgentTraceContext,
+  type AgentTraceError,
+  type AgentTraceEvent,
+  type AgentTraceEventLevel,
+  type AgentTraceLevel,
 } from '@local/claude-code-agent-runtime/core';
 
 export type AgentTraceCaptureLevel = AgentTraceLevel;
@@ -727,7 +728,7 @@ type TraceFileInfo = {
 };
 let processHooksRegistered = false;
 
-function normalizeTraceEvent(value: unknown): AgentTraceEvent | undefined {
+export function normalizeTraceEvent(value: unknown): AgentTraceEvent | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const event = value as Partial<AgentTraceEvent>;
   const context = event.context;
@@ -737,7 +738,7 @@ function normalizeTraceEvent(value: unknown): AgentTraceEvent | undefined {
     return undefined;
   if (typeof event.source !== 'string' || !event.source.trim() || event.source.length > 96)
     return undefined;
-  if (!isEventLevel(event.level) || !isCategory(event.category)) return undefined;
+  if (!isEventLevel(event.level) || !isAgentTraceCategory(event.category)) return undefined;
   if (!Number.isSafeInteger(event.sourceSequence) || Number(event.sourceSequence) < 0)
     return undefined;
   const timestamp = validTimestamp(event.timestamp) ? event.timestamp! : new Date().toISOString();
@@ -818,20 +819,6 @@ function validTimestamp(value: unknown): value is string {
 
 function isEventLevel(value: unknown): value is AgentTraceEventLevel {
   return value === 'debug' || value === 'info' || value === 'warn' || value === 'error';
-}
-
-function isCategory(value: unknown): value is AgentTraceCategory {
-  return (
-    value === 'run' ||
-    value === 'turn' ||
-    value === 'context' ||
-    value === 'compaction' ||
-    value === 'model' ||
-    value === 'tool' ||
-    value === 'permission' ||
-    value === 'checkpoint' ||
-    value === 'subagent'
-  );
 }
 
 function parseNdjson(content: string): AgentTraceEvent[] {

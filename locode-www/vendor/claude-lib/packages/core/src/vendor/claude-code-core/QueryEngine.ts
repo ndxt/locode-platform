@@ -59,7 +59,11 @@ import {
   recordSubagentFileActivity,
 } from '../../protocol/subagents.js';
 import { isTerminalSubagentState, SubagentError } from '../../runtime/SubagentCoordinator.js';
-import { createScopedWorkspaceAdapter } from '../../runtime/scopedWorkspace.js';
+import {
+  createScopedWorkspaceAdapter,
+  resolveSubagentWriteScopes,
+  toolAllowedForWorkspaceCapabilities,
+} from '../../runtime/scopedWorkspace.js';
 
 const MAX_OUTPUT_TOKENS_RECOVERY_LIMIT = 3;
 const MAX_TOOL_INPUT_RECOVERY_LIMIT = 1;
@@ -85,6 +89,8 @@ export interface QueryEngineOptions {
   agentId?: string;
   parentToolUseId?: string;
   agentPrompt?: string;
+  toolFilter?: (tool: RuntimeTool) => boolean;
+  writerScopes?: string[];
 }
 
 export class QueryEngine {
@@ -94,16 +100,20 @@ export class QueryEngine {
   private readonly agentId?: string;
   private readonly parentToolUseId?: string;
   private readonly agentPrompt?: string;
+  private readonly toolFilter?: (tool: RuntimeTool) => boolean;
+  private readonly writerScopes: string[];
   private activeTrace?: AgentTraceContext;
   private persistedSidechainMessages = 0;
 
   constructor(options: QueryEngineOptions) {
     this.container = options.container;
-    this.tools = options.tools;
+    this.toolFilter = options.toolFilter;
+    this.tools = options.toolFilter ? options.tools.filter(options.toolFilter) : options.tools;
     this.messages = options.messages ?? [];
     this.agentId = options.agentId;
     this.parentToolUseId = options.parentToolUseId;
     this.agentPrompt = options.agentPrompt;
+    this.writerScopes = options.writerScopes ?? [];
   }
 
   getMessages(): RuntimeMessage[] {
@@ -681,6 +691,7 @@ export class QueryEngine {
       });
     const access =
       input.access ?? definition.access ?? this.container.subagents?.defaultAccess ?? 'read';
+    assertSubagentRoleAccess(definition, access);
     const roleModel =
       this.container.subagents?.roleModels?.[
         input.agentType as keyof NonNullable<typeof this.container.subagents.roleModels>
@@ -709,6 +720,21 @@ export class QueryEngine {
         data: { requestedModel, fallbackModel: this.container.model, agentType: input.agentType },
       });
     }
+    const requestedWriteScopes = input.writeScopes ?? definition.defaultWriteScopes ?? [];
+    if (access === 'read' && requestedWriteScopes.length > 0) {
+      throw new SubagentError(
+        'AGENT_ROLE_ACCESS_MISMATCH',
+        'Read-only sub-agents cannot declare write_scopes. Use the writer role with access="write".',
+      );
+    }
+    const writeScopes =
+      access === 'write'
+        ? await resolveSubagentWriteScopes(
+            this.container.adapters.workspace,
+            this.container.currentDirectory,
+            requestedWriteScopes,
+          )
+        : [];
     const request: SubagentTaskRequest = {
       traceId: parentTrace.traceId,
       rootRunId: parentTrace.rootRunId,
@@ -721,7 +747,7 @@ export class QueryEngine {
       prompt: input.prompt,
       cwd: this.container.currentDirectory,
       access,
-      writeScopes: input.writeScopes ?? definition.defaultWriteScopes,
+      writeScopes,
       acceptanceCriteria: input.acceptanceCriteria,
       referencedPaths: input.referencedPaths,
       contextSummary: input.contextSummary,
@@ -813,17 +839,23 @@ export class QueryEngine {
           ...(input.effort !== undefined ? { effort: input.effort } : {}),
         },
       };
+      const childToolFilter = (tool: RuntimeTool) =>
+        toolAllowedForAgent(tool.name, definition) &&
+        tool.name !== AGENT_TOOL_NAME &&
+        !tool.name.startsWith('Agent') &&
+        toolAllowedForAccess(tool, access) &&
+        toolAllowedForWorkspaceCapabilities(tool.name, scopedWorkspace);
       const childTools = childContainer
         .createToolsForSession(createToolRegistryContext(childContainer))
-        .filter((tool) => toolAllowedForAgent(tool.name, definition))
-        .filter((tool) => tool.name !== AGENT_TOOL_NAME && !tool.name.startsWith('Agent'))
-        .filter((tool) => toolAllowedForAccess(tool, access));
+        .filter(childToolFilter);
       const childEngine = new QueryEngine({
         container: childContainer,
         tools: childTools,
         agentId: execution.run.agentId,
         parentToolUseId: input.parentToolUseId,
         agentPrompt: definition.prompt,
+        toolFilter: childToolFilter,
+        writerScopes: execution.run.writeScopes,
       });
 
       const contextPackBytes = new TextEncoder().encode(
@@ -833,6 +865,8 @@ export class QueryEngine {
       let isError = false;
       let stopReason: string | null | undefined;
       let usage: unknown;
+      let finalErrors: string[] = [];
+      let lastRuntimeError: { message: string; code?: string } | undefined;
       let conflict: { code: string; message: string } | undefined;
       const fileActivity = createSubagentFileActivity();
       try {
@@ -845,6 +879,9 @@ export class QueryEngine {
             isError = event.isError;
             stopReason = event.stopReason;
             usage = event.usage;
+            finalErrors = event.errors?.filter(Boolean) ?? [];
+          } else if (event.type === 'runtime_error') {
+            lastRuntimeError = { message: event.message, code: event.code };
           }
           recordSubagentFileActivity(fileActivity, event);
           if (event.type === 'tool_result' && isSubagentWriteFailureCode(event.errorCode)) {
@@ -895,17 +932,45 @@ export class QueryEngine {
         }
       }
       const normalizedUsage = numericUsage(usage);
-      const resultStatus: SubagentResult['status'] = conflict
+      const stoppedIncomplete =
+        stopReason === 'incomplete' ||
+        stopReason === 'max_turns' ||
+        isOutputTokenLimitStopReason(stopReason);
+      let resultStatus: SubagentResult['status'] = conflict
         ? 'conflicted'
-        : isError
-          ? stopReason === 'incomplete'
-            ? 'incomplete'
-            : 'failed'
-          : 'completed';
-      const resultSummary = conflict?.message || text;
+        : stoppedIncomplete
+          ? 'incomplete'
+          : isError
+            ? 'failed'
+            : 'completed';
+      const diagnostic = finalErrors[0] ?? lastRuntimeError?.message;
+      let errorCode = conflict?.code ?? lastRuntimeError?.code;
+      if (!errorCode && stopReason === 'max_turns') errorCode = 'AGENT_MAX_TURNS';
+      if (!errorCode && isOutputTokenLimitStopReason(stopReason)) {
+        errorCode = 'AGENT_OUTPUT_LIMIT';
+      }
+      let resultSummary = conflict?.message || text.trim();
+      if (resultStatus === 'incomplete') {
+        const reason =
+          diagnostic ?? `Sub-agent stopped before completion (${stopReason ?? 'unknown'}).`;
+        const changed = summarizeChangedFiles(fileActivity.filesChanged);
+        resultSummary = changed ? `${reason} ${changed}` : reason;
+        errorCode ??= 'AGENT_INCOMPLETE';
+      } else if (!resultSummary && resultStatus === 'completed') {
+        const changed = summarizeChangedFiles(fileActivity.filesChanged);
+        if (changed) resultSummary = changed;
+        else {
+          resultStatus = 'incomplete';
+          resultSummary = 'Sub-agent returned no summary and no verifiable file changes.';
+          errorCode = 'AGENT_EMPTY_SUMMARY';
+        }
+      } else if (!resultSummary) {
+        resultSummary = diagnostic ?? `Sub-agent ${resultStatus}.`;
+      }
       emitAgentTrace(this.container.adapters.trace, {
         source: 'core.runtime',
-        level: resultStatus === 'completed' ? 'info' : 'error',
+        level:
+          resultStatus === 'completed' ? 'info' : resultStatus === 'incomplete' ? 'warn' : 'error',
         category: 'subagent',
         name: `subagent.${resultStatus}`,
         context: childTrace,
@@ -931,8 +996,13 @@ export class QueryEngine {
         filesRead: fileActivity.filesRead,
         filesChanged: fileActivity.filesChanged,
         usage: normalizedUsage,
-        errorCode: conflict?.code,
-        blockers: conflict ? [conflict.message] : undefined,
+        errors: finalErrors.length > 0 ? finalErrors : undefined,
+        stopReason,
+        errorCode,
+        blockers:
+          conflict || (resultStatus !== 'completed' && diagnostic)
+            ? [conflict?.message ?? diagnostic!]
+            : undefined,
       };
     });
 
@@ -962,6 +1032,8 @@ export class QueryEngine {
       state: run.state,
       model: run.model,
       background: run.background,
+      access: run.access,
+      writeScopes: run.writeScopes,
     };
     if (input.runInBackground) {
       return `Sub-agent ${run.displayName} started in background (runId: ${run.runId}).`;
@@ -1018,6 +1090,7 @@ export class QueryEngine {
       agentId: this.agentId,
       runSubagent: (subagentInput) => this.runSubagent(subagentInput),
       trace: this.activeTrace,
+      writerScopes: this.writerScopes,
     });
   }
 
@@ -1219,7 +1292,8 @@ export class QueryEngine {
   }
 
   private refreshToolPool(): void {
-    this.tools = this.container.createToolsForSession(createToolRegistryContext(this.container));
+    const tools = this.container.createToolsForSession(createToolRegistryContext(this.container));
+    this.tools = this.toolFilter ? tools.filter(this.toolFilter) : tools;
   }
 
   async refreshSkills(): Promise<void> {
@@ -1315,6 +1389,25 @@ function toolAllowedForAccess(tool: RuntimeTool, access: 'read' | 'write'): bool
   if (!tool.effects) return false;
   if (access === 'write') return true;
   return tool.effects.workspace !== 'write' && tool.effects.external !== 'write';
+}
+
+function assertSubagentRoleAccess(definition: AgentDefinition, access: 'read' | 'write'): void {
+  if (!definition.access || definition.access === access) return;
+  const guidance =
+    access === 'write'
+      ? 'Use the writer role with access="write" and explicit write_scopes.'
+      : 'The writer role must use access="write" and explicit write_scopes.';
+  throw new SubagentError(
+    'AGENT_ROLE_ACCESS_MISMATCH',
+    `Sub-agent type "${definition.name}" requires access="${definition.access}". ${guidance}`,
+  );
+}
+
+function summarizeChangedFiles(files: string[]): string {
+  if (files.length === 0) return '';
+  const visible = files.slice(0, 3).join(', ');
+  const remaining = files.length - Math.min(files.length, 3);
+  return `Changed ${files.length} file(s): ${visible}${remaining > 0 ? ` (+${remaining} more)` : ''}.`;
 }
 
 function toolInputRecoveryExhausted(error: ToolInputAdmissionError): ToolInputAdmissionError {

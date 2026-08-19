@@ -63,6 +63,7 @@ import {
   isAllowedTraceOrigin,
   isSameOriginTraceRequest,
   isSafeTraceId,
+  normalizeTraceEvent,
   redactAgentTraceValue,
   registerAgentTraceProcessHooks,
   resolveAgentTraceConfig,
@@ -1522,14 +1523,26 @@ async function ingestAgentTraceEvents(context: Context) {
     );
   }
 
-  const accepted = agentTraceStore.appendMany(body.events as AgentTraceEvent[]);
-  const acceptedDetail = agentTraceStore.appendManyDetailed(detailEvents as AgentTraceEvent[]);
-  if (accepted !== body.events.length || acceptedDetail !== detailEvents.length) {
+  const invalidEventIndex = body.events.findIndex(
+    (event) => normalizeTraceEvent(event) === undefined,
+  );
+  const invalidDetailEventIndex = detailEvents.findIndex(
+    (event) => normalizeTraceEvent(event) === undefined,
+  );
+  if (invalidEventIndex >= 0 || invalidDetailEventIndex >= 0) {
     return context.json(
-      { error: 'One or more trace events are invalid.', accepted, acceptedDetail },
+      {
+        error: 'One or more trace events are invalid.',
+        code: 'AGENT_TRACE_EVENT_INVALID',
+        invalidEventIndex,
+        invalidDetailEventIndex,
+      },
       400,
     );
   }
+
+  const accepted = agentTraceStore.appendMany(body.events as AgentTraceEvent[]);
+  const acceptedDetail = agentTraceStore.appendManyDetailed(detailEvents as AgentTraceEvent[]);
   return context.json({ accepted, ...(detailEvents.length > 0 ? { acceptedDetail } : {}) });
 }
 

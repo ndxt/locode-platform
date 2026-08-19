@@ -27,10 +27,43 @@ describe('IndexedDBFileSystemAdapter', () => {
     );
     await expect(
       adapter.createDirectory('project-stable-dir', null, '重复目录', { id: 'dir-stable' }),
-    ).rejects.toThrow('Directory id already exists: dir-stable');
+    ).rejects.toMatchObject({
+      code: 'AGENT_WRITE_CONFLICT',
+      message: 'Directory id already exists: dir-stable',
+    });
     await expect(adapter.listTree('project-stable-dir')).resolves.toEqual([
       expect.objectContaining({ id: 'dir-stable', name: '共享目录' }),
     ]);
+  });
+
+  it('atomically rejects concurrent case-insensitive directory creation at the same path', async () => {
+    const firstAdapter = new IndexedDBFileSystemAdapter();
+    const secondAdapter = new IndexedDBFileSystemAdapter();
+    expect(firstAdapter.capabilities.atomicCreateDirectoryCas).toBe(true);
+
+    const results = await Promise.allSettled([
+      firstAdapter.createDirectory('project-directory-path-cas', null, 'Meetings', {
+        id: 'directory-a',
+        expectedPathAbsent: true,
+      }),
+      secondAdapter.createDirectory('project-directory-path-cas', null, 'Meetings', {
+        id: 'directory-b',
+        expectedPathAbsent: true,
+      }),
+    ]);
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected',
+    );
+    expect(rejected?.reason).toMatchObject({ code: 'AGENT_WRITE_CONFLICT' });
+    await expect(
+      secondAdapter.createDirectory('project-directory-path-cas', null, 'MEETINGS', {
+        id: 'directory-c',
+        expectedPathAbsent: true,
+      }),
+    ).rejects.toMatchObject({ code: 'AGENT_WRITE_CONFLICT' });
+    await expect(firstAdapter.listTree('project-directory-path-cas')).resolves.toHaveLength(1);
   });
 
   it('atomically rejects concurrent file creation at the same workspace path', async () => {

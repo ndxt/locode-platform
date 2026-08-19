@@ -51,6 +51,13 @@ export function createWriteTool(): RuntimeTool {
           'File exists and has only been partially read. Read the full file before overwriting.',
         );
       }
+      if (current.exists && priorRead && fileChangedSincePriorRead(current, priorRead)) {
+        return toolError(
+          'File changed after it was read. Read it again before overwriting.',
+          { filePath: fullPath },
+          'AGENT_WRITE_CONFLICT',
+        );
+      }
       const patch = structuredPatch(current.content, parsed.content);
       const mode = current.exists ? 'update' : 'create';
       let decision: PermissionDecision;
@@ -127,5 +134,20 @@ function fileChangedSince(
     current.mtimeMs !== undefined &&
     beforeCommit.mtimeMs !== undefined &&
     beforeCommit.mtimeMs > current.mtimeMs
+  );
+}
+
+function fileChangedSincePriorRead(
+  current: { content: string; mtimeMs?: number; contentHash?: string; version?: string },
+  priorRead: { content: string; timestamp?: number; contentHash?: string; version?: string },
+): boolean {
+  if (current.contentHash && priorRead.contentHash)
+    return current.contentHash !== priorRead.contentHash;
+  if (current.version && priorRead.version) return current.version !== priorRead.version;
+  if (current.content !== priorRead.content) return true;
+  return (
+    current.mtimeMs !== undefined &&
+    priorRead.timestamp !== undefined &&
+    current.mtimeMs > priorRead.timestamp
   );
 }

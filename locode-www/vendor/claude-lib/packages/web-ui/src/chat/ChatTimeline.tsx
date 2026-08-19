@@ -63,8 +63,16 @@ export function ChatTimeline({
     [renderItems, working],
   );
   const rowCount = blocks.length + (working ? 1 : 0);
-  const { scrollRef, followingTail, canScrollToBottom, handleTimelineScroll, scrollToBottom } =
-    useTailFollow({ rowCount, autoFollowSignature });
+  const {
+    scrollRef,
+    followingTail,
+    canScrollToBottom,
+    handleTimelineScroll,
+    handleTimelineWheel,
+    handleTimelineTouchStart,
+    handleTimelineTouchMove,
+    scrollToBottom,
+  } = useTailFollow({ rowCount, autoFollowSignature });
   const activePermissionRequestIds = useMemo(
     () => new Set(pendingPermissions.map((request) => request.requestId)),
     [pendingPermissions],
@@ -72,7 +80,14 @@ export function ChatTimeline({
 
   return (
     <div className="chat-timeline-shell">
-      <div className="chat-timeline" ref={scrollRef} onScroll={handleTimelineScroll}>
+      <div
+        className="chat-timeline"
+        ref={scrollRef}
+        onScroll={handleTimelineScroll}
+        onWheel={handleTimelineWheel}
+        onTouchStart={handleTimelineTouchStart}
+        onTouchMove={handleTimelineTouchMove}
+      >
         {blocks.length === 0 && (
           <div className="empty-chat">
             <MessageSquare size={20} />

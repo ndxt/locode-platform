@@ -20,10 +20,12 @@ export {
   snapshotModelStreamDiagnostics,
 } from './adapters/modelErrors.js';
 export {
+  AGENT_TRACE_CATEGORIES,
   createAgentTraceContext,
   createChildAgentTraceContext,
   emitAgentTrace,
   flushAgentTrace,
+  isAgentTraceCategory,
   toAgentTraceError,
 } from './protocol/trace.js';
 export {
@@ -38,7 +40,13 @@ export {
   recordSubagentFileActivity,
   summarizeSubagentRuns,
 } from './protocol/subagents.js';
-export { createScopedWorkspaceAdapter, SubagentWorkspaceError } from './runtime/scopedWorkspace.js';
+export {
+  createScopedWorkspaceAdapter,
+  resolveSubagentWriteScopes,
+  toolAllowedForWorkspaceCapabilities,
+  SubagentWorkspaceError,
+} from './runtime/scopedWorkspace.js';
+export { subagentDelegationGuidance } from './runtime/subagentDelegation.js';
 export { createToolPool } from './tools/createToolPool.js';
 export {
   TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
@@ -237,6 +245,7 @@ export type {
   ToolRegistry,
   ToolExecutionResult,
 } from './tools/types.js';
+export { resolveWorkspaceWriterScopes } from './tools/types.js';
 
 export type {
   ModelAdmissionController,

@@ -1,5 +1,12 @@
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
   color: #17201b;
   background: #f5f7f4;
   font-synthesis: none;
@@ -85,7 +92,10 @@ textarea {
 .workspace-layout {
   height: calc(100vh - 72px);
   display: grid;
-  grid-template-columns: 64px var(--sidebar-width, 340px) 1px minmax(420px, 1fr) 1px var(--chat-width, 460px);
+  grid-template-columns: 64px var(--sidebar-width, 340px) 1px minmax(420px, 1fr) 1px var(
+      --chat-width,
+      460px
+    );
   overflow: hidden;
   background: #ffffff;
 }
@@ -111,7 +121,7 @@ textarea {
 }
 
 .resize-handle::after {
-  content: "";
+  content: '';
   position: absolute;
   top: 0;
   bottom: 0;
@@ -120,7 +130,10 @@ textarea {
   transform: translateX(-50%);
   background: #e7ece8;
   opacity: 0;
-  transition: opacity 120ms ease, background 120ms ease, width 120ms ease;
+  transition:
+    opacity 120ms ease,
+    background 120ms ease,
+    width 120ms ease;
 }
 
 .resize-handle:hover,
@@ -328,7 +341,7 @@ button:disabled {
 }
 
 .code-editor .cm-scroller {
-  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+  font-family: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
 }
 
 .chat-header {
@@ -341,7 +354,7 @@ button:disabled {
   border-bottom: 1px solid #ddd6cc;
   background: #fffaf3;
   position: relative;
-  z-index: 8;
+  z-index: 40;
 }
 
 .chat-header > div {
@@ -415,7 +428,7 @@ button:disabled {
 }
 
 .model-selector-trigger:hover:not(:disabled),
-.model-selector-trigger[aria-expanded="true"] {
+.model-selector-trigger[aria-expanded='true'] {
   border-color: #9bb7a4;
   background: #fbfdfb;
 }
@@ -646,7 +659,7 @@ button:disabled {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
-  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+  font-family: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
   font-size: 11px;
   line-height: 1.38;
 }
@@ -761,7 +774,7 @@ button:disabled {
 }
 
 .timeline-card summary::marker {
-  content: "";
+  content: '';
 }
 
 .timeline-card summary {
@@ -935,7 +948,7 @@ button:disabled {
 }
 
 .subagent-card::before {
-  content: "";
+  content: '';
   position: absolute;
   left: -14px;
   top: -8px;
@@ -1047,7 +1060,7 @@ button:disabled {
 
 .permission-preview-details > summary::marker,
 .permission-allow-menu > summary::marker {
-  content: "";
+  content: '';
 }
 
 .permission-preview-details[open] .card-chevron {
@@ -1394,7 +1407,7 @@ button:disabled {
 }
 
 .thinking-card summary::marker {
-  content: "";
+  content: '';
 }
 
 .thinking-markdown {
@@ -2490,7 +2503,7 @@ button:disabled {
   padding: 9px;
   background: #ffffff;
   color: #1f2a31;
-  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
   font-size: 12.5px;
   line-height: 1.45;
   resize: none;
@@ -3015,7 +3028,7 @@ button:disabled {
 }
 
 .status-ok::after {
-  content: "";
+  content: '';
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -3033,9 +3046,9 @@ button:disabled {
 
 .agent-squad-shell {
   position: relative;
-  z-index: 12;
+  z-index: 20;
   flex: 0 0 auto;
-  margin: 0 16px -6px;
+  margin: 8px 16px 0;
   color: #27332d;
 }
 
@@ -3109,20 +3122,36 @@ button:disabled {
   background: #29a36a;
 }
 
-.agent-avatar.active {
-  animation: agent-avatar-pulse 1.8s ease-in-out infinite;
+.agent-avatar-0 {
+  background: #4777d7;
 }
-
-.agent-avatar-0 { background: #4777d7; }
-.agent-avatar-1 { background: #8f63c9; }
-.agent-avatar-2 { background: #3c9680; }
-.agent-avatar-3 { background: #c8783d; }
-.agent-avatar-4 { background: #b84d6d; }
-.agent-avatar-5 { background: #4b879d; }
-.agent-avatar-6 { background: #7870c4; }
-.agent-avatar-7 { background: #6e8c3b; }
-.agent-avatar-8 { background: #a76084; }
-.agent-avatar-9 { background: #65747e; }
+.agent-avatar-1 {
+  background: #8f63c9;
+}
+.agent-avatar-2 {
+  background: #3c9680;
+}
+.agent-avatar-3 {
+  background: #c8783d;
+}
+.agent-avatar-4 {
+  background: #b84d6d;
+}
+.agent-avatar-5 {
+  background: #4b879d;
+}
+.agent-avatar-6 {
+  background: #7870c4;
+}
+.agent-avatar-7 {
+  background: #6e8c3b;
+}
+.agent-avatar-8 {
+  background: #a76084;
+}
+.agent-avatar-9 {
+  background: #65747e;
+}
 
 .agent-avatar-more {
   background: #e7e1d7;
@@ -3155,12 +3184,17 @@ button:disabled {
 }
 
 .agent-squad-panel {
-  max-height: min(360px, 42vh);
+  max-height: min(620px, calc(100vh - 220px));
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 4px;
+  right: 14px;
+  z-index: 20;
   overflow: auto;
+  overscroll-behavior: contain;
   border: 1px solid #ddd7cd;
-  border-top: 0;
-  border-radius: 0 0 12px 12px;
-  margin: -6px 4px 0;
+  border-radius: 12px;
+  margin: 0;
   padding: 12px 8px 8px;
   background: #fffdf9;
   box-shadow: 0 14px 32px rgba(44, 36, 24, 0.12);
@@ -3232,9 +3266,13 @@ button:disabled {
 }
 
 .agent-run-row.state-failed,
-.agent-run-row.state-conflicted,
-.agent-run-row.state-incomplete {
+.agent-run-row.state-conflicted {
   background: #fff8f5;
+}
+
+.agent-run-row.state-incomplete {
+  border-color: #ead7a7;
+  background: #fffaf0;
 }
 
 .agent-run-main {
@@ -3322,12 +3360,13 @@ button:disabled {
 }
 
 .agent-thread-drawer {
-  width: calc(100% - 8px);
-  height: min(520px, calc(100vh - 230px));
+  width: auto;
+  height: min(620px, calc(100vh - 220px));
   position: absolute;
-  right: 4px;
-  bottom: calc(100% + 8px);
-  z-index: 30;
+  left: 4px;
+  right: 14px;
+  top: calc(100% + 6px);
+  z-index: 20;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -3395,11 +3434,6 @@ button:disabled {
   color: #496487;
   font-size: 9px;
   font-weight: 800;
-}
-
-@keyframes agent-avatar-pulse {
-  0%, 100% { box-shadow: 0 1px 4px rgba(30, 39, 34, 0.16); }
-  50% { box-shadow: 0 0 0 3px rgba(47, 140, 94, 0.14); }
 }
 
 .chat-header {
@@ -3723,7 +3757,7 @@ button:disabled {
 }
 
 .runtime-toggle i::after {
-  content: "";
+  content: '';
   position: absolute;
   top: 2px;
   left: 2px;
@@ -3790,7 +3824,7 @@ button:disabled {
 }
 
 .context-ring::before {
-  content: "";
+  content: '';
   position: absolute;
   inset: 3px;
   border-radius: inherit;
@@ -3839,6 +3873,7 @@ button:disabled {
   background: linear-gradient(to top, #fbf7f1 78%, rgba(251, 247, 241, 0));
   padding: 14px 16px;
   position: relative;
+  z-index: 30;
   container-type: inline-size;
 }
 
@@ -4007,7 +4042,11 @@ button:disabled {
   padding: 0 5px;
   background: #fbfcfb;
   color: #66736d;
-  font: 650 11px/1 Inter, ui-sans-serif, system-ui, sans-serif;
+  font:
+    650 11px/1 Inter,
+    ui-sans-serif,
+    system-ui,
+    sans-serif;
   box-shadow: 0 1px 2px rgba(23, 32, 27, 0.06);
 }
 
@@ -4028,7 +4067,7 @@ button:disabled {
 }
 
 .command-menu-item::before {
-  content: "";
+  content: '';
   position: absolute;
   left: 0;
   top: 6px;

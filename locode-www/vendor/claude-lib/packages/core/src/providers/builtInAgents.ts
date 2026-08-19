@@ -4,9 +4,9 @@ export function createBuiltInAgentDefinitions(): AgentDefinition[] {
   return [
     {
       name: 'general-purpose',
-      description: 'General-purpose coding agent for research, implementation, and debugging.',
+      description: 'Read-only general research and debugging agent; never modifies the workspace.',
       prompt:
-        'You are a general-purpose coding sub-agent. Work independently with the available tools and return a concise result.',
+        'You are a read-only general research and debugging sub-agent. Work independently with the available read tools, never modify the workspace, and return a concise result.',
       source: 'built-in',
       model: 'inherit',
       access: 'read',

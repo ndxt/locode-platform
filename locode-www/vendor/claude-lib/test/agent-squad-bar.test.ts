@@ -8,6 +8,8 @@ import {
   type AgentSubagentRunView,
   type AgentSubagentSquadSnapshot,
 } from '../packages/web-ui/src/index.js';
+import { useTailFollow } from '../packages/web-ui/src/chat/useTailFollow.js';
+import { getNextTailFollowState } from '../packages/web-ui/src/chat/tailFollow.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -19,6 +21,7 @@ afterEach(async () => {
     mountedRoot = undefined;
   }
   document.body.innerHTML = '';
+  vi.unstubAllGlobals();
 });
 
 describe('AgentSquadBar', () => {
@@ -76,6 +79,11 @@ describe('AgentSquadBar', () => {
     );
 
     await click(container.querySelector<HTMLButtonElement>('.agent-squad-summary'));
+    expect(
+      [...container.querySelectorAll('.agent-squad-section-title')].some((title) =>
+        /waiting|等待/i.test(title.textContent ?? ''),
+      ),
+    ).toBe(true);
     expect(container.querySelector('.agent-rate-limit-countdown')?.textContent).toMatch(/\d+/);
     expect(
       container.querySelector('.agent-run-row.state-waiting_rate_limit')?.textContent,
@@ -87,9 +95,7 @@ describe('AgentSquadBar', () => {
     const rateLimitActions = container.querySelectorAll<HTMLButtonElement>(
       '.agent-run-row.state-waiting_rate_limit .agent-run-actions button',
     );
-    await click(rateLimitActions[0]);
     await click(rateLimitActions[1]);
-    expect(onOpen).toHaveBeenCalledWith('run-rate');
     expect(onCancel).toHaveBeenCalledWith('run-rate');
 
     await click(container.querySelector<HTMLButtonElement>('.agent-squad-stop-all'));
@@ -100,10 +106,129 @@ describe('AgentSquadBar', () => {
     await change(exploreModel, 'small-model');
     expect(onRoleModelChange).toHaveBeenCalledWith('explore', 'small-model');
 
+    await click(rateLimitActions[0]);
+    expect(onOpen).toHaveBeenCalledWith('run-rate');
+    expect(container.querySelector('.agent-squad-panel')).toBeNull();
+
     await click(container.querySelector<HTMLButtonElement>('.agent-thread-header .icon-button'));
     expect(onCloseThread).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps avatar order stable when different agents receive newer activity', async () => {
+    const now = Date.now();
+    const createdA = new Date(now).toISOString();
+    const createdB = new Date(now + 1_000).toISOString();
+    const snapshot = (updatedA: number, updatedB: number): AgentSubagentSquadSnapshot => ({
+      runs: [
+        run('run-a', 'Alpha', 'running', updatedA, { createdAt: createdA }),
+        run('run-b', 'Beta', 'running', updatedB, { createdAt: createdB }),
+      ],
+      availableModels: [],
+      primaryModel: 'primary-model',
+      roleModels: {},
+    });
+    const container = await renderSquad({
+      enabled: true,
+      snapshot: snapshot(now + 5_000, now + 10_000),
+    });
+    expect(avatarNames(container)).toEqual(['Alpha', 'Beta']);
+
+    await act(async () =>
+      mountedRoot?.render(
+        createElement(AgentSquadBar, {
+          enabled: true,
+          snapshot: snapshot(now + 20_000, now + 10_000),
+          onRoleModelChange: vi.fn(),
+          onOpen: vi.fn(),
+          onCloseThread: vi.fn(),
+          onCancel: vi.fn(),
+          onCancelAll: vi.fn(),
+        }),
+      ),
+    );
+    expect(avatarNames(container)).toEqual(['Alpha', 'Beta']);
+  });
+
+  it('cancels a pending auto-scroll as soon as the user wheels toward history', async () => {
+    let nextFrameId = 1;
+    const frames = new Map<number, FrameRequestCallback>();
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      const id = nextFrameId++;
+      frames.set(id, callback);
+      return id;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
+
+    const container = document.createElement('div');
+    document.body.append(container);
+    mountedRoot = createRoot(container);
+    await act(async () =>
+      mountedRoot?.render(createElement(TailFollowHarness, { autoFollowSignature: 'initial' })),
+    );
+    const timeline = container.querySelector<HTMLDivElement>('.tail-follow-harness')!;
+    Object.defineProperties(timeline, {
+      scrollHeight: { configurable: true, value: 1_000 },
+      clientHeight: { configurable: true, value: 200 },
+      scrollTop: { configurable: true, writable: true, value: 600 },
+    });
+
+    await act(async () =>
+      timeline.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -80 })),
+    );
+    for (const [id, callback] of [...frames]) {
+      frames.delete(id);
+      await act(async () => callback(0));
+    }
+
+    expect(timeline.scrollTop).toBe(600);
+    expect(container.querySelector('.tail-follow-state')?.textContent).toBe('paused');
+  });
+
+  it('keeps tail following paused when an upward scroll remains near the bottom', () => {
+    expect(
+      getNextTailFollowState({
+        followingTail: true,
+        previousScrollTop: 600,
+        scrollTop: 590,
+        scrollHeight: 1_000,
+        clientHeight: 400,
+      }).followingTail,
+    ).toBe(false);
+  });
 });
+
+function TailFollowHarness({ autoFollowSignature }: { autoFollowSignature: string }) {
+  const {
+    scrollRef,
+    followingTail,
+    handleTimelineScroll,
+    handleTimelineWheel,
+    handleTimelineTouchStart,
+    handleTimelineTouchMove,
+  } = useTailFollow({ rowCount: 1, autoFollowSignature });
+  return createElement(
+    'div',
+    {
+      className: 'tail-follow-harness',
+      ref: scrollRef,
+      onScroll: handleTimelineScroll,
+      onWheel: handleTimelineWheel,
+      onTouchStart: handleTimelineTouchStart,
+      onTouchMove: handleTimelineTouchMove,
+    },
+    createElement(
+      'span',
+      { className: 'tail-follow-state' },
+      followingTail ? 'following' : 'paused',
+    ),
+  );
+}
+
+function avatarNames(container: HTMLElement): string[] {
+  return [...container.querySelectorAll<HTMLElement>('.agent-avatar-stack > .agent-avatar')].map(
+    (avatar) => avatar.title,
+  );
+}
 
 async function renderSquad(
   input: Partial<Parameters<typeof AgentSquadBar>[0]> & { enabled: boolean },

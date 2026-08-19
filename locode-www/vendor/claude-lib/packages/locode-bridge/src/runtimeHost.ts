@@ -227,7 +227,7 @@ export async function createLocodeRuntimeHost(
     webFetch: { enabled: true },
     subagents: {
       enabled: options.subagentsEnabled === true,
-      delegationMode: 'assist',
+      delegationMode: 'auto',
       maxConcurrent: 3,
       maxQueued: 8,
       maxTotalPerRoot: 12,

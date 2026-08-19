@@ -1047,7 +1047,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'tool_agent',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"delegate","prompt":"do child work"}',
+              '{"subagent_type":"general-purpose","description":"delegate","prompt":"do child work","access":"read"}',
           },
           { type: 'message_stop', stopReason: 'tool_calls' },
         ]);
@@ -1065,7 +1065,11 @@ describe('ClaudeCodeAgentRuntime', () => {
       const session = await runtime.createSession({ cwd: workspace.cwd });
       const events = await collect(session.send('delegate'));
 
-      expect(events.some((event) => event.type === 'subagent_start')).toBe(true);
+      expect(events.find((event) => event.type === 'subagent_start')).toMatchObject({
+        type: 'subagent_start',
+        access: 'read',
+        writeScopes: [],
+      });
       expect(events.some((event) => event.type === 'subagent_event')).toBe(true);
       expect(
         events.some((event) => event.type === 'subagent_result' && event.result === 'child done'),
@@ -1084,6 +1088,65 @@ describe('ClaudeCodeAgentRuntime', () => {
       });
       expect(subagentStarted?.context.runId).not.toBe(subagentStarted?.context.parentRunId);
       expect(traces.some((event) => event.name === 'subagent.completed')).toBe(true);
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('rejects a write task assigned to a read-only role before starting a child', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const model = new ScriptedModel(async (request) => {
+        if (request.messages.some((message) => message.role === 'tool')) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'role_mismatch_final' },
+            { type: 'text_delta', text: 'role mismatch was rejected' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ]);
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'role_mismatch_tool' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'role_mismatch_agent',
+            name: 'Agent',
+            inputDelta: JSON.stringify({
+              subagent_type: 'general-purpose',
+              description: 'incorrect write assignment',
+              prompt: 'Create src/new.ts.',
+              access: 'write',
+              write_scopes: ['src/new.ts'],
+            }),
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ]);
+      });
+      const runtime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: true },
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      });
+      const session = await runtime.createSession({ cwd: workspace.cwd });
+      const events = await collect(session.send('delegate an invalid write role'));
+
+      expect(events.some((event) => event.type === 'subagent_start')).toBe(false);
+      expect(
+        events.some(
+          (event) =>
+            event.type === 'tool_result' &&
+            event.isError === true &&
+            String(event.result).includes('Use the writer role'),
+        ),
+      ).toBe(true);
+      expect(events.at(-1)).toMatchObject({
+        type: 'result',
+        text: 'role mismatch was rejected',
+        isError: false,
+      });
     } finally {
       await workspace.cleanup();
     }
@@ -1123,7 +1186,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_first',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work"}',
+              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work","access":"read"}',
           },
           {
             type: 'tool_use_delta',
@@ -1131,7 +1194,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_second',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work"}',
+              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work","access":"read"}',
           },
           { type: 'message_stop', stopReason: 'tool_calls' },
         ]);
@@ -1219,7 +1282,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_first',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work"}',
+              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work","access":"read"}',
           },
           {
             type: 'tool_use_delta',
@@ -1234,7 +1297,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_second',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work"}',
+              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work","access":"read"}',
           },
           { type: 'message_stop', stopReason: 'tool_calls' },
         ]);
@@ -1289,7 +1352,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_first',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work"}',
+              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work","access":"read"}',
           },
           {
             type: 'tool_use_delta',
@@ -1297,7 +1360,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_second',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work"}',
+              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work","access":"read"}',
           },
           { type: 'message_stop', stopReason: 'tool_calls' },
         ]);

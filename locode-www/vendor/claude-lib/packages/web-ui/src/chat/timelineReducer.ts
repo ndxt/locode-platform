@@ -510,7 +510,8 @@ export function reduceTimelineEvent(
           agentType: 'agent',
           description: 'Subagent result',
           async: false,
-          status: event.isError ? 'error' : 'succeeded',
+          status:
+            event.state === 'incomplete' ? 'incomplete' : event.isError ? 'error' : 'succeeded',
           eventCount: 0,
           latestActivity: event.isError ? 'Failed' : 'Completed',
           startedAt: createdAt,
@@ -690,6 +691,7 @@ export function reduceBackgroundSubagentRunUpdate(
 
 function subagentTimelineStatus(state: SubagentRunState): SubagentTimelineItem['status'] {
   if (state === 'completed') return 'succeeded';
+  if (state === 'incomplete') return 'incomplete';
   return isTerminalSubagentRunState(state) ? 'error' : 'running';
 }
 

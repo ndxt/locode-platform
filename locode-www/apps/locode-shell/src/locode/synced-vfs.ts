@@ -1960,6 +1960,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
   }
 
+  get capabilities(): NonNullable<VirtualFileSystemAdapter['capabilities']> {
+    return this.baseVfs.capabilities ?? {};
+  }
+
   private debug(
     event: string,
     details: Record<string, unknown> = {},

@@ -420,7 +420,12 @@ export class BrowserAgentTraceRecorder implements AgentTraceSink {
             detailEvents: slice.filter((item) => item.detail).map((item) => item.event),
           }),
         });
-        if (!response.ok) throw new Error(`Trace mirror failed: ${response.status}`);
+        if (!response.ok) {
+          const details = await readTraceMirrorError(response);
+          throw new Error(
+            `Trace mirror failed: ${response.status}${details ? ` (${details})` : ''}`,
+          );
+        }
         this.mirrorFailureCount = 0;
         this.mirrorRetryAt = 0;
       } catch (error) {
@@ -502,6 +507,28 @@ export class BrowserAgentTraceRecorder implements AgentTraceSink {
   private reportError(error: unknown): void {
     this.options.onError?.(error);
     if (typeof console !== 'undefined') console.warn('[AgentTrace] logging degraded', error);
+  }
+}
+
+async function readTraceMirrorError(response: Response): Promise<string | undefined> {
+  try {
+    const value = (await response.json()) as {
+      code?: unknown;
+      error?: unknown;
+      invalidEventIndex?: unknown;
+      invalidDetailEventIndex?: unknown;
+    };
+    const code = typeof value.code === 'string' ? value.code : undefined;
+    const message = typeof value.error === 'string' ? value.error : undefined;
+    const indexes = [value.invalidEventIndex, value.invalidDetailEventIndex]
+      .filter((item): item is number => Number.isInteger(item) && Number(item) >= 0)
+      .join(',');
+    return [code, message, indexes ? `invalid index ${indexes}` : undefined]
+      .filter(Boolean)
+      .join(': ')
+      .slice(0, 512);
+  } catch {
+    return undefined;
   }
 }
 

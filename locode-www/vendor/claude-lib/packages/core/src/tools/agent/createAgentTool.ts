@@ -7,13 +7,14 @@ export function createAgentTool(): RuntimeTool {
     name: 'Agent',
     effects: { workspace: 'none' },
     description:
-      'Starts a bounded sub-agent with an isolated context. Prefer read-only explore/review/test agents for independent work. Set run_in_background to continue while it works.',
+      'Starts a bounded sub-agent with an isolated context. Use read access for analysis roles and writer with write access plus explicit write_scopes for implementation. Set run_in_background to continue while it works.',
     inputSchema: {
       type: 'object',
       properties: {
         subagent_type: {
           type: 'string',
-          description: 'Agent type to run, such as general-purpose, explore, or plan.',
+          description:
+            'Agent type to run. general-purpose/explore/review/test/plan are read-only; use writer for workspace changes.',
         },
         description: {
           type: 'string',
@@ -26,8 +27,17 @@ export function createAgentTool(): RuntimeTool {
         model: { type: 'string' },
         maxTurns: { type: 'number' },
         run_in_background: { type: 'boolean' },
-        access: { type: 'string', enum: ['read', 'write'] },
-        write_scopes: { type: 'array', items: { type: 'string' } },
+        access: {
+          type: 'string',
+          enum: ['read', 'write'],
+          description: 'Required explicit access. Only writer should use write.',
+        },
+        write_scopes: {
+          type: 'array',
+          minItems: 1,
+          items: { type: 'string' },
+          description: 'Required for write access. Use non-overlapping file or directory scopes.',
+        },
         acceptance_criteria: { type: 'array', items: { type: 'string' } },
         referenced_paths: {
           type: 'array',
@@ -39,7 +49,13 @@ export function createAgentTool(): RuntimeTool {
           description: 'Only the bounded parent context required to perform this delegated task.',
         },
       },
-      required: ['subagent_type', 'description', 'prompt'],
+      required: ['subagent_type', 'description', 'prompt', 'access'],
+      allOf: [
+        {
+          if: { properties: { access: { const: 'write' } }, required: ['access'] },
+          then: { required: ['write_scopes'] },
+        },
+      ],
       additionalProperties: false,
     },
     async *execute(input, context) {
@@ -56,8 +72,15 @@ export function createAgentTool(): RuntimeTool {
         referenced_paths?: string[];
         context_summary?: string;
       };
-      if (!parsed.subagent_type || !parsed.description || !parsed.prompt) {
-        return toolError('Agent failed: subagent_type, description, and prompt are required.');
+      if (!parsed.subagent_type || !parsed.description || !parsed.prompt || !parsed.access) {
+        return toolError(
+          'Agent failed: subagent_type, description, prompt, and explicit access are required.',
+        );
+      }
+      if (parsed.access === 'write' && !parsed.write_scopes?.length) {
+        return toolError(
+          'Agent failed: write access requires at least one explicit write_scopes entry.',
+        );
       }
       let result = '';
       let isError = false;

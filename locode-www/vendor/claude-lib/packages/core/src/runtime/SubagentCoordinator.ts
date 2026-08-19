@@ -33,6 +33,22 @@ type PendingRun = {
   resolve: (result: SubagentResult) => void;
 };
 
+type WriterLease = {
+  id: string;
+  owner: string;
+  scopes: string[];
+  refs: number;
+};
+
+type WriterWaiter = {
+  owner: string;
+  scopes: string[];
+  resolve: (release: () => void) => void;
+  reject: (error: unknown) => void;
+  signal?: AbortSignal;
+  onAbort?: () => void;
+};
+
 const TERMINAL = new Set<SubagentRunState>([
   'completed',
   'incomplete',
@@ -59,14 +75,8 @@ export class SubagentCoordinator implements SubagentControl {
   private readonly rootTotals = new Map<string, number>();
   private readonly listeners = new Set<SubagentRunListener>();
   private active = 0;
-  private activeWriter?: string;
-  private readonly writerWaiters: Array<{
-    owner: string;
-    resolve: (release: () => void) => void;
-    reject: (error: unknown) => void;
-    signal?: AbortSignal;
-    onAbort?: () => void;
-  }> = [];
+  private readonly writerLeases = new Map<string, WriterLease>();
+  private readonly writerWaiters: WriterWaiter[] = [];
 
   constructor(options: SubagentCoordinatorOptions = {}) {
     this.options = {
@@ -122,17 +132,13 @@ export class SubagentCoordinator implements SubagentControl {
       description: truncateUtf8(request.description, 240),
       access: request.access ?? 'read',
       writeScopes: normalizeScopes(request.writeScopes ?? []),
-      state:
-        (request.access ?? 'read') === 'write' && this.activeWriter
-          ? 'waiting_writer'
-          : this.active < this.options.maxActive
-            ? 'starting'
-            : 'queued',
+      state: 'queued',
       background: request.background === true,
       model: request.model,
       depth,
       createdAt: now,
     };
+    run.state = this.active < this.options.maxActive ? 'starting' : 'queued';
     const events = new AsyncEventQueue<AgentStreamEvent>();
     let resolve!: (result: SubagentResult) => void;
     const completion = new Promise<SubagentResult>((res) => {
@@ -221,17 +227,39 @@ export class SubagentCoordinator implements SubagentControl {
     return () => this.listeners.delete(listener);
   }
 
-  async acquireWriter(owner: string, signal?: AbortSignal): Promise<() => void> {
-    if (this.activeWriter === owner) return () => undefined;
-    if (!this.activeWriter) {
-      this.activeWriter = owner;
-      return this.writerRelease(owner);
+  async acquireWriter(
+    owner: string,
+    signal?: AbortSignal,
+    scopes: string[] = [],
+  ): Promise<() => void> {
+    const normalizedScopes = normalizeScopes(scopes);
+    const existing = this.findOwnedWriterLease(owner, normalizedScopes);
+    if (existing) {
+      existing.refs++;
+      this.refreshWriterRunState(owner);
+      return this.writerRelease(existing.id);
+    }
+    const queuedBlocker = this.writerWaiters.find(
+      (candidate) =>
+        candidate.owner !== owner && writerScopesConflict(candidate.scopes, normalizedScopes),
+    );
+    if (!this.findWriterBlocker(normalizedScopes, owner) && !queuedBlocker) {
+      const lease = this.grantWriterLease(owner, normalizedScopes);
+      this.refreshWriterRunState(owner);
+      return this.writerRelease(lease.id);
     }
     return await new Promise<() => void>((resolve, reject) => {
-      const waiter: (typeof this.writerWaiters)[number] = { owner, resolve, reject, signal };
+      const waiter: WriterWaiter = {
+        owner,
+        scopes: normalizedScopes,
+        resolve,
+        reject,
+        signal,
+      };
       waiter.onAbort = () => {
         const index = this.writerWaiters.indexOf(waiter);
         if (index >= 0) this.writerWaiters.splice(index, 1);
+        this.refreshWriterRunState(owner);
         reject(
           Object.assign(new Error(String(signal?.reason ?? 'Writer wait canceled.')), {
             name: 'AbortError',
@@ -239,6 +267,7 @@ export class SubagentCoordinator implements SubagentControl {
         );
       };
       this.writerWaiters.push(waiter);
+      this.refreshWriterRunState(owner);
       if (signal?.aborted) waiter.onAbort();
       else signal?.addEventListener('abort', waiter.onAbort, { once: true });
     });
@@ -246,7 +275,6 @@ export class SubagentCoordinator implements SubagentControl {
 
   private launch(pending: PendingRun): void {
     this.active++;
-    if (pending.run.access === 'write') this.activeWriter = pending.run.runId;
     pending.run.state = 'running';
     pending.run.startedAt = new Date().toISOString();
     pending.run.currentActivity = 'Starting agent';
@@ -353,7 +381,8 @@ export class SubagentCoordinator implements SubagentControl {
       pending.events.close();
       this.pending.delete(pending.run.runId);
       this.active = Math.max(0, this.active - 1);
-      if (this.activeWriter === pending.run.runId) this.releaseWriter(pending.run.runId);
+      this.cancelWriterWaiters(pending.run.runId, pending.controller.signal.reason);
+      this.releaseAllWriterLeases(pending.run.runId);
       this.emit(pending.run);
       this.drain();
     }
@@ -376,11 +405,7 @@ export class SubagentCoordinator implements SubagentControl {
 
   private drain(): void {
     while (this.active < this.options.maxActive && this.queue.length > 0) {
-      const index = this.queue.findIndex(
-        (pending) => pending.run.access !== 'write' || !this.activeWriter,
-      );
-      if (index < 0) return;
-      const [pending] = this.queue.splice(index, 1);
+      const [pending] = this.queue.splice(0, 1);
       if (!pending) return;
       if (!TERMINAL.has(pending.run.state)) this.launch(pending);
     }
@@ -397,32 +422,133 @@ export class SubagentCoordinator implements SubagentControl {
     }
   }
 
-  private emitWriterChanged(): void {
-    const run = [...this.runs.values()].at(-1);
-    if (run) this.emit(run);
-  }
-
-  private writerRelease(owner: string): () => void {
+  private writerRelease(leaseId: string): () => void {
     let released = false;
     return () => {
       if (released) return;
       released = true;
-      this.releaseWriter(owner);
+      this.releaseWriterLease(leaseId);
     };
   }
 
-  private releaseWriter(owner: string): void {
-    if (this.activeWriter !== owner) return;
-    const next = this.writerWaiters.shift();
-    if (next) {
-      next.signal?.removeEventListener('abort', next.onAbort!);
-      this.activeWriter = next.owner;
-      next.resolve(this.writerRelease(next.owner));
-    } else {
-      this.activeWriter = undefined;
+  private releaseWriterLease(leaseId: string): void {
+    const lease = this.writerLeases.get(leaseId);
+    if (!lease) return;
+    lease.refs--;
+    if (lease.refs > 0) return;
+    this.writerLeases.delete(leaseId);
+    this.drainWriterWaiters();
+    this.refreshWriterRunState(lease.owner);
+  }
+
+  private grantWriterLease(owner: string, scopes: string[]): WriterLease {
+    const existing = this.findOwnedWriterLease(owner, scopes);
+    if (existing) {
+      existing.refs++;
+      return existing;
     }
-    this.emitWriterChanged();
-    this.drain();
+    const lease: WriterLease = {
+      id: `writer_${randomUUID()}`,
+      owner,
+      scopes: [...scopes],
+      refs: 1,
+    };
+    this.writerLeases.set(lease.id, lease);
+    return lease;
+  }
+
+  private findOwnedWriterLease(owner: string, scopes: string[]): WriterLease | undefined {
+    const key = writerScopeKey(scopes);
+    return [...this.writerLeases.values()].find(
+      (lease) => lease.owner === owner && writerScopeKey(lease.scopes) === key,
+    );
+  }
+
+  private findWriterBlocker(scopes: string[], owner?: string): WriterLease | undefined {
+    return [...this.writerLeases.values()].find(
+      (lease) => lease.owner !== owner && writerScopesConflict(lease.scopes, scopes),
+    );
+  }
+
+  private drainWriterWaiters(): void {
+    let index = 0;
+    while (index < this.writerWaiters.length) {
+      const waiter = this.writerWaiters[index]!;
+      const blockedByLease = this.findWriterBlocker(waiter.scopes, waiter.owner);
+      const blockedByEarlierWaiter = this.writerWaiters
+        .slice(0, index)
+        .some(
+          (earlier) =>
+            earlier.owner !== waiter.owner && writerScopesConflict(earlier.scopes, waiter.scopes),
+        );
+      if (blockedByLease || blockedByEarlierWaiter) {
+        index++;
+        continue;
+      }
+      this.writerWaiters.splice(index, 1);
+      waiter.signal?.removeEventListener('abort', waiter.onAbort!);
+      const lease = this.grantWriterLease(waiter.owner, waiter.scopes);
+      this.refreshWriterRunState(waiter.owner);
+      waiter.resolve(this.writerRelease(lease.id));
+    }
+  }
+
+  private refreshWriterRunState(owner: string): void {
+    const run = this.runs.get(owner);
+    if (!run || TERMINAL.has(run.state) || run.state === 'canceling') return;
+    const ownedLeases = [...this.writerLeases.values()].filter((lease) => lease.owner === owner);
+    const waiting = this.writerWaiters.find((candidate) => candidate.owner === owner);
+    if (ownedLeases.length > 0) {
+      run.state = 'running';
+      run.currentActivity = `Writing ${ownedLeases.flatMap((lease) => lease.scopes).join(', ') || 'workspace'}`;
+    } else if (waiting) {
+      const waitingIndex = this.writerWaiters.indexOf(waiting);
+      const queuedBlocker = this.writerWaiters
+        .slice(0, Math.max(0, waitingIndex))
+        .find(
+          (candidate) =>
+            candidate.owner !== owner && writerScopesConflict(candidate.scopes, waiting.scopes),
+        );
+      const blocker =
+        this.findWriterBlocker(waiting.scopes, owner) ??
+        (queuedBlocker
+          ? {
+              id: `waiter:${queuedBlocker.owner}`,
+              owner: queuedBlocker.owner,
+              scopes: queuedBlocker.scopes,
+              refs: 1,
+            }
+          : undefined);
+      run.state = 'waiting_writer';
+      run.currentActivity = blocker
+        ? writerBlockerActivity(blocker, this.runs)
+        : `Waiting for writer: ${waiting.scopes.join(', ') || 'entire workspace'}`;
+    } else if (run.startedAt) {
+      run.state = 'running';
+    }
+    this.emit(run);
+  }
+
+  private cancelWriterWaiters(owner: string, reason: unknown): void {
+    for (let index = this.writerWaiters.length - 1; index >= 0; index--) {
+      const waiter = this.writerWaiters[index]!;
+      if (waiter.owner !== owner) continue;
+      this.writerWaiters.splice(index, 1);
+      waiter.signal?.removeEventListener('abort', waiter.onAbort!);
+      waiter.reject(
+        Object.assign(new Error(String(reason ?? 'Writer wait canceled.')), { name: 'AbortError' }),
+      );
+    }
+  }
+
+  private releaseAllWriterLeases(owner: string): void {
+    let released = false;
+    for (const [leaseId, lease] of this.writerLeases) {
+      if (lease.owner !== owner) continue;
+      this.writerLeases.delete(leaseId);
+      released = true;
+    }
+    if (released) this.drainWriterWaiters();
   }
 }
 
@@ -481,29 +607,43 @@ function normalizeResult(
   output: Omit<SubagentResult, 'traceId' | 'runId'>,
   run: SubagentRun,
 ): SubagentResult {
+  let status = output.status;
+  let summary = output.summary.trim();
+  let errorCode = output.errorCode;
+  if (!summary && status === 'completed' && output.filesChanged?.length) {
+    const visible = output.filesChanged.slice(0, 3).join(', ');
+    const remaining = output.filesChanged.length - Math.min(output.filesChanged.length, 3);
+    summary = `Changed ${output.filesChanged.length} file(s): ${visible}${remaining > 0 ? ` (+${remaining} more)` : ''}.`;
+  } else if (!summary && status === 'completed') {
+    status = 'incomplete';
+    summary = 'Sub-agent returned no summary and no verifiable file changes.';
+    errorCode = 'AGENT_EMPTY_SUMMARY';
+  } else if (!summary) {
+    summary = output.errors?.[0] ?? `Sub-agent ${status}.`;
+  }
   let result: SubagentResult = {
     ...output,
-    summary: truncateUtf8(
-      output.summary || 'Sub-agent completed without a summary.',
-      SUBAGENT_RESULT_SUMMARY_MAX_BYTES,
-    ),
+    status,
+    summary: truncateUtf8(summary, SUBAGENT_RESULT_SUMMARY_MAX_BYTES),
     evidence: boundedStrings(output.evidence),
     filesRead: boundedStrings(output.filesRead),
     filesChanged: boundedStrings(output.filesChanged),
     tests: boundedStrings(output.tests),
     blockers: boundedStrings(output.blockers),
     nextSteps: boundedStrings(output.nextSteps),
+    errors: boundedStrings(output.errors),
+    stopReason: output.stopReason ? truncateUtf8(output.stopReason, 128) : output.stopReason,
     usage: boundedUsage(output.usage),
-    errorCode: output.errorCode ? truncateUtf8(output.errorCode, 128) : undefined,
+    errorCode: errorCode ? truncateUtf8(errorCode, 128) : undefined,
     traceId: run.traceId,
     runId: run.runId,
   };
   const arrayKeys: Array<
     keyof Pick<
       SubagentResult,
-      'nextSteps' | 'blockers' | 'tests' | 'filesRead' | 'filesChanged' | 'evidence'
+      'nextSteps' | 'blockers' | 'tests' | 'filesRead' | 'filesChanged' | 'evidence' | 'errors'
     >
-  > = ['nextSteps', 'blockers', 'tests', 'filesRead', 'filesChanged', 'evidence'];
+  > = ['nextSteps', 'blockers', 'tests', 'filesRead', 'filesChanged', 'evidence', 'errors'];
   while (utf8Length(JSON.stringify(result)) > SUBAGENT_RESULT_SUMMARY_MAX_BYTES) {
     const key = arrayKeys.find((candidate) => result[candidate]?.length);
     if (key) result = { ...result, [key]: result[key]!.slice(0, -1) };
@@ -547,7 +687,33 @@ function normalizeScopes(scopes: string[]): string[] {
     ),
   ]
     .slice(0, 32)
-    .map((value) => truncateUtf8(value, 1024));
+    .map((value) => truncateUtf8(value.replace(/\/$/, ''), 1024))
+    .sort((left, right) => left.localeCompare(right));
+}
+
+function writerScopeKey(scopes: string[]): string {
+  return scopes.map((scope) => scope.toLocaleLowerCase()).join('\u0000');
+}
+
+function writerScopesConflict(left: string[], right: string[]): boolean {
+  if (left.length === 0 || right.length === 0) return true;
+  return left.some((leftScope) =>
+    right.some(
+      (rightScope) => pathInside(leftScope, rightScope) || pathInside(rightScope, leftScope),
+    ),
+  );
+}
+
+function pathInside(scope: string, path: string): boolean {
+  const normalizedScope = scope.toLocaleLowerCase();
+  const normalizedPath = path.toLocaleLowerCase();
+  return normalizedPath === normalizedScope || normalizedPath.startsWith(`${normalizedScope}/`);
+}
+
+function writerBlockerActivity(blocker: WriterLease, runs: Map<string, SubagentRun>): string {
+  const displayName = runs.get(blocker.owner)?.displayName ?? blocker.owner;
+  const scopeLabel = blocker.scopes.length > 0 ? blocker.scopes.join(', ') : 'entire workspace';
+  return `Waiting for writer ${displayName}: ${scopeLabel}`;
 }
 
 function activityForEvent(event: AgentStreamEvent): string {
@@ -597,6 +763,7 @@ function cloneRun(run: SubagentRun): SubagentRun {
           tests: run.result.tests ? [...run.result.tests] : undefined,
           blockers: run.result.blockers ? [...run.result.blockers] : undefined,
           nextSteps: run.result.nextSteps ? [...run.result.nextSteps] : undefined,
+          errors: run.result.errors ? [...run.result.errors] : undefined,
           usage: run.result.usage ? { ...run.result.usage } : undefined,
         }
       : undefined,

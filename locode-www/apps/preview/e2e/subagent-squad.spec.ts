@@ -34,8 +34,41 @@ for (const engineId of ['claude', 'pi'] as const) {
 
     const squad = agentPanel.getByRole('region', { name: 'Agent 小队' });
     await expect(squad).toBeVisible();
+    const headerBox = await agentPanel.locator('.chat-header').boundingBox();
+    const squadBox = await squad.boundingBox();
+    const timelineBox = await agentPanel.locator('.chat-timeline-shell').boundingBox();
+    const composerBox = await agentPanel.locator('.composer').boundingBox();
+    expect(headerBox).not.toBeNull();
+    expect(squadBox).not.toBeNull();
+    expect(timelineBox).not.toBeNull();
+    expect(composerBox).not.toBeNull();
+    expect(squadBox!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height - 1);
+    expect(timelineBox!.y).toBeGreaterThanOrEqual(squadBox!.y + squadBox!.height - 1);
+    expect(composerBox!.y).toBeGreaterThanOrEqual(timelineBox!.y);
+    const timelineScrollTop = await agentPanel
+      .locator('.chat-timeline')
+      .evaluate((element) => element.scrollTop);
     await squad.locator('.agent-squad-summary').click();
     await expect(squad).toContainText('子 Agent 开启后');
+    await expect(squad.locator('.agent-squad-panel')).toBeVisible();
+    const expandedTimelineBox = await agentPanel.locator('.chat-timeline-shell').boundingBox();
+    expect(expandedTimelineBox).not.toBeNull();
+    expect(Math.abs(expandedTimelineBox!.y - timelineBox!.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(expandedTimelineBox!.height - timelineBox!.height)).toBeLessThanOrEqual(1);
+    await expect
+      .poll(() => agentPanel.locator('.chat-timeline').evaluate((element) => element.scrollTop))
+      .toBe(timelineScrollTop);
+    const stacking = await agentPanel.evaluate((element) => {
+      const z = (selector: string) =>
+        Number.parseInt(getComputedStyle(element.querySelector(selector)!).zIndex, 10);
+      return {
+        header: z('.chat-header'),
+        composer: z('.composer'),
+        squad: z('.agent-squad-shell'),
+      };
+    });
+    expect(stacking.header).toBeGreaterThan(stacking.composer);
+    expect(stacking.composer).toBeGreaterThan(stacking.squad);
 
     const composer = agentPanel.getByPlaceholder(`消息 ${engineLabel(engineId)}...`);
     await expect(composer).toBeEnabled({ timeout: 30_000 });
@@ -67,6 +100,14 @@ for (const engineId of ['claude', 'pi'] as const) {
     await expect(thread).toBeVisible();
     await expect(thread).toContainText('只读检查完成');
     await expect(thread.locator('.agent-thread-message')).not.toHaveCount(0);
+    const panelBox = await agentPanel.boundingBox();
+    const threadBox = await thread.boundingBox();
+    expect(panelBox).not.toBeNull();
+    expect(threadBox).not.toBeNull();
+    expect(threadBox!.y).toBeGreaterThanOrEqual(panelBox!.y);
+    expect(threadBox!.y + threadBox!.height).toBeLessThanOrEqual(
+      panelBox!.y + panelBox!.height + 1,
+    );
   });
 }
 
