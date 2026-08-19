@@ -13,6 +13,7 @@ import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
@@ -33,6 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** M3.3：既有 sqlQuery + 项目 CTE 模板的方向、去环、深度、行数和空起点验收。 */
+@Tag("middle-platform")
 class Stage34LineageQueryIntegrationTest extends DdeMysqlIntegrationTestBase {
 
     private static final String PROJECT_ID = "dde-m3-3-project";

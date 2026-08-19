@@ -131,14 +131,15 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
             int n = columnDesc.indexOf('.');
             String poClassName = n < 0? "*" : columnDesc.substring(0, n);
             String columnName = n < 0? columnDesc : columnDesc.substring(n + 1);
-            if (tableAlias.containsKey(poClassName)) {
-                String alias = tableAlias.get(poClassName);
+            if ("*".equals(poClassName) && tableAlias.size() == 1) {
+                /* 这个地方无法获取 表相关的元数据信息，如果可以校验一下字段中是否有对应的字段 就完美了；、
+                 所以目前只能用于仅有一个表的过滤中 */
+                String alias = tableAlias.values().iterator().next();
                 return StringUtils.isBlank(alias) ? columnName : alias + '.' + columnName;
             }
-            /* 这个地方无法获取 表相关的元数据信息，如果可以校验一下字段中是否有对应的字段 就完美了；、
-             所以目前只能用于仅有一个表的过滤中 */
-            else if ("*".equals(poClassName) && tableAlias.size() == 1) {
-                String alias = tableAlias.values().iterator().next();
+            // 与 ParamsDrivenSQL.SimpleFilterTranslate 一致：忽略大小写 + PO 类名驼峰互转
+            String alias = ParamsDrivenSQL.resolveTableAlias(tableAlias, poClassName);
+            if (alias != null) {
                 return StringUtils.isBlank(alias) ? columnName : alias + '.' + columnName;
             }
             return null;
@@ -346,10 +347,122 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
             filters, false, true);
     }
 
+    /**
+     * 单表过滤编译（元数据查询 extFilter 模式）：把适用于目标表的过滤表达式逐条编译为
+     * where 片段，多条之间取并集（or）。
+     * <p>
+     * 与 {@link #translateQueryFilter(Map, Collection, boolean, boolean)} 的宽松语义不同：
+     * <ul>
+     *   <li>先按 {@link #tableReferenceMatchState} 预扫——全部列引用指向其他表的表达式跳过
+     *       （"表A全量、表B过滤"），全部不适用时返回 {@code null}（调用方不注入）；</li>
+     *   <li>部分指向目标表的跨表引用、适用的表达式编译失败（变量取不到值等）、或注入参数
+     *       重名且取值不一致时，抛出 {@link ObjectException} 拒绝执行（fail-close），
+     *       不再静默丢弃导致放开。</li>
+     * </ul>
+     * @param tableName 目标表名（元数据表的物理表名；忽略大小写、兼容 PO 类名写法）
+     * @param filters   数据范围过滤表达式
+     * @return where 片段（不含 where 关键字）与参数；无适用表达式时返回 {@code null}
+     */
+    public QueryAndNamedParams translateQueryFilterStrictSingleTable(String tableName,
+                                                                     Collection<String> filters) {
+        if (filters == null || filters.isEmpty()) {
+            return null;
+        }
+        List<String> applicable = new ArrayList<>();
+        for (String filter : filters) {
+            if (StringUtils.isBlank(filter)) {
+                continue;
+            }
+            int state = tableReferenceMatchState(filter, tableName);
+            if (state == 1) {
+                applicable.add(filter);
+            } else if (state == -1) {
+                throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
+                    "数据范围过滤条件跨表引用，无法注入单表查询：" + filter);
+            }
+        }
+        if (applicable.isEmpty()) {
+            return null;
+        }
+        Map<String, String> tableAlias = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        tableAlias.put(tableName, "");
+        DataPowerFilterTranslate translater = getPowerFilterTranslater();
+        translater.setTableAlias(tableAlias);
+        QueryAndNamedParams result = new QueryAndNamedParams();
+        StringBuilder where = new StringBuilder();
+        int count = 0;
+        for (String filter : applicable) {
+            QueryAndNamedParams piece = ParamsDrivenSQL.translateQueryFilter(filter, translater);
+            if (piece == null || StringUtils.isBlank(piece.getQuery())) {
+                throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
+                    "数据范围过滤条件无法编译（变量缺失或格式错误）：" + filter);
+            }
+            for (Map.Entry<String, Object> param : piece.getParams().entrySet()) {
+                Object existing = result.getParam(param.getKey());
+                if (existing != null && !existing.equals(param.getValue())) {
+                    throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
+                        "数据范围过滤条件注入参数重名且取值不一致：" + param.getKey());
+                }
+            }
+            if (count > 0) {
+                where.append(" or ");
+            }
+            count++;
+            where.append(piece.getQuery());
+            result.addAllParams(piece.getParams());
+        }
+        result.setQuery(count > 1 ? "( " + where + " )" : where.toString());
+        return result;
+    }
+
     private static boolean matchTableAndObjectName(String tableName, String objectName){
         return tableName.equalsIgnoreCase(objectName) ||
             objectName.equalsIgnoreCase(FieldType.mapClassName(tableName)) ||
             tableName.equalsIgnoreCase(FieldType.mapClassName(objectName));
+    }
+
+    /**
+     * 预扫过滤表达式中的列引用 {@code [表名.字段]}，判定与目标表的匹配状态。
+     * 判定规则与 {@link #checkObjectFilter} 的运行时匹配一致（忽略大小写 + PO 类名驼峰互转）。
+     *
+     * @param filter 过滤表达式原文
+     * @param tableName 目标表名（SQL 锚点声明的表 / 对象所属的表）
+     * @return 1 = 全部列引用都指向目标表（可编译/可求值）；
+     *         0 = 没有任何列引用指向目标表（表达式不适用，调用方跳过——"表A全量、表B过滤"）；
+     *         -1 = 部分指向目标表（跨表引用：SQL 单表上下文无法编译、单对象无法求值，调用方应拒绝）
+     */
+    public static int tableReferenceMatchState(String filter, String tableName){
+        if (StringUtils.isBlank(filter)) {
+            return 0;
+        }
+        Lexer lexer = new Lexer();
+        lexer.setFormula(filter);
+        String word = lexer.getAWord();
+        boolean sawMatch = false;
+        boolean sawMismatch = false;
+        while (word != null && !word.isEmpty()) {
+            if ("[".equals(word)) {
+                int startPos = lexer.getCurrPos();
+                if (!lexer.seekTo(']')) {
+                    return -1; // 方括号不配平：保存校验已拦截，这里防御性按拒绝处理
+                }
+                String columnDesc = filter.substring(startPos, lexer.getCurrPos() - 1).trim();
+                int dot = columnDesc.indexOf('.');
+                if (dot < 1 || dot == columnDesc.length() - 1) {
+                    return 0; // 无表名前缀/格式不完整：视为不适用（与原行为一致）
+                }
+                if (matchTableAndObjectName(columnDesc.substring(0, dot).trim(), tableName)) {
+                    sawMatch = true;
+                } else {
+                    sawMismatch = true;
+                }
+            }
+            word = lexer.getAWord();
+        }
+        if (sawMatch && sawMismatch) {
+            return -1;
+        }
+        return sawMatch ? 1 : 0;
     }
 
     /**
@@ -432,6 +545,10 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
 
     /**
      * 符合条件 返回 1 否则 返回 -1， 返回 0 表示不适用
+     * <p>
+     * 列引用的表匹配状态由 {@link #tableReferenceMatchState} 预扫判定：
+     * 全部指向其他表 → 不适用（0，跳过）；部分指向当前对象所属表 → 跨表引用，
+     * 单对象上无法求值，返回 -1（拒绝，fail-close）；全部指向当前表 → 逐列代入求值。
      * @param obj 验证对象
      * @param filter 过滤条件爱呢
      * @return  1 、-1 or 0
@@ -446,6 +563,11 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
             } else {
                 poClassName = obj.getClass().getSimpleName();
             }
+        }
+
+        int matchState = tableReferenceMatchState(filter, poClassName);
+        if (matchState != 1) {
+            return matchState; // 0 = 不适用跳过；-1 = 跨表引用无法求值，拒绝
         }
 
         Lexer varMorp = new Lexer();

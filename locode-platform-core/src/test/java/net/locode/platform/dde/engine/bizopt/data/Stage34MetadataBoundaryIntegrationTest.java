@@ -13,6 +13,7 @@ import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
@@ -33,6 +34,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /** M3.1 外部边界：跨 catalog、最小权限可见性和 1K/2K 对象资源基线。 */
+@Tag("middle-platform")
 class Stage34MetadataBoundaryIntegrationTest extends DdeMysqlIntegrationTestBase {
 
     private static final String SERVICE_ID = "dde-m31-boundary";

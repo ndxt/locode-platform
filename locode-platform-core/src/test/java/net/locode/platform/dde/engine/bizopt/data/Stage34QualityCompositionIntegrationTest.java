@@ -16,6 +16,7 @@ import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
@@ -38,6 +39,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 
 /** M4.1：质量问题、逐规则报告、零失败补行和现有 results:error 门禁真实库验收。 */
+@Tag("middle-platform")
 class Stage34QualityCompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
 
     private static final String PROJECT_ID = "dde-m4-1-project";

@@ -544,6 +544,26 @@ export function shouldNotifyRendererSave(
   return source !== 'agent' && source !== 'external';
 }
 
+export function resolveShellEntryWorkbenchMode({
+  usesEmbeddedProject,
+  isExplicitAdminEntry,
+}: {
+  usesEmbeddedProject: boolean;
+  isExplicitAdminEntry: boolean;
+}): 'ide' | 'admin' | undefined {
+  if (usesEmbeddedProject) {
+    return 'ide';
+  }
+  if (isExplicitAdminEntry) {
+    return 'admin';
+  }
+  return undefined;
+}
+
+export function shouldRestoreProjectShellTab(tab: TabState): boolean {
+  return !isWorkbenchTabState(tab) || !tab.viewId.startsWith('admin.');
+}
+
 function isAdminShellReady(input: {
   projectBootstrap: { status: string; urlProjectIdOverride?: string | null | undefined };
   selectedTopUnit?: string | undefined;
@@ -811,6 +831,10 @@ function PreviewShellAppContent({
         : initialIssueWorkbenchView,
     [initialIssueWorkbenchView, isExplicitAdminEntry],
   );
+  const initialWorkbenchModeId = resolveShellEntryWorkbenchMode({
+    usesEmbeddedProject,
+    isExplicitAdminEntry,
+  });
   const persistenceAdapter = useMemo(() => new LocodeCacheWorkspacePersistenceAdapter(), []);
   const workspacePersistence = useMemo(
     () => createWorkspacePersistenceService(workspaceId, persistenceAdapter),
@@ -1277,6 +1301,7 @@ function PreviewShellAppContent({
     vfsInitializationFailed: workspaceState.vfsInitializationFailed,
     workspacePersistence,
     sessions: fileEditor.sessions!,
+    shouldRestoreShellTab: usesEmbeddedProject ? shouldRestoreProjectShellTab : undefined,
   });
 
   const openedInitialFileRef = useRef(false);
@@ -2865,14 +2890,8 @@ function PreviewShellAppContent({
         onClearLocalDatabases={handleClearLocalDatabases}
         documentsUrl={resolvedDocumentsUrl}
         onOpenDocuments={handleOpenDocuments}
-        {...(isExplicitAdminEntry
-          ? {
-              initialWorkbenchModeId: 'admin',
-              initialWorkbenchView,
-            }
-          : initialWorkbenchView
-            ? { initialWorkbenchView }
-            : {})}
+        {...(initialWorkbenchModeId ? { initialWorkbenchModeId } : {})}
+        {...(initialWorkbenchView ? { initialWorkbenchView } : {})}
         sidebarProps={{
           contracts: activeComponentContracts,
           treeNodes: canvasState.treeNodes,

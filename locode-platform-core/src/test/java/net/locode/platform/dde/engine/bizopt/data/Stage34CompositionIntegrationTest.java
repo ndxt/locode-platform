@@ -22,6 +22,7 @@ import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -51,6 +52,7 @@ import static org.mockito.Mockito.mock;
  * 再用流程 JSON 驱动 BizOptFlowImpl；因此失败可以区分为模板/原语问题，而不是固定表协议。
  * API/nodeGraph 血缘和 JobRun abort 仍由文档验收矩阵单独裁决。</p>
  */
+@Tag("middle-platform")
 class Stage34CompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
 
     private static final String SOURCE_SERVICE_ID = "dde-acc-stage34-source";

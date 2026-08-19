@@ -1,5 +1,38 @@
 # CHANGELOG
 
+## cloud-v0.1.19 - 2026-08-18
+
+- Version: 0.1.19
+- Previous tag: cloud-v0.1.18
+- Source commit: ed44c101dde4896e4febec19d3b1688d0a038653
+
+### Notes
+
+- 修复空项目直达链接错误进入我的应用
+
+### Changes
+
+- ed44c101d fix(shell): 修复空项目直达进入管理页
+- 3359091dd test(dde): 数据中台集成测试默认排除，按 profile 启用
+- c97bf2e34 feat(dde): 数据范围权限放开跨表表达式并统一表名匹配
+- 9f9e5941c Merge remote-tracking branch 'origin/master'
+- f3cd7236d Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 8d6dbd159 fix(documents): 帮助文档页修复重复接口请求、鉴权期间延迟加载与头像显示
+
+## cloud-v0.1.18 - 2026-08-18
+
+- Version: 0.1.18
+- Previous tag: cloud-v0.1.17
+- Source commit: a289b1143e526289efdee7c1b5e3b5ecbd2ef66a
+
+### Notes
+
+- 修复 MCP 状态灯跨时钟活动判断
+
+### Changes
+
+- a289b1143 fix(mcp): 修复状态灯跨时钟闪烁
+
 ## cloud-v0.1.17 - 2026-08-18
 
 - Version: 0.1.17

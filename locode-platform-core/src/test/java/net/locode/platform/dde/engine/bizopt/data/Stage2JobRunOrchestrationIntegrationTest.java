@@ -14,6 +14,7 @@ import net.locode.platform.dde.service.impl.JobOrchestrationServiceImpl;
 import net.locode.platform.dde.service.impl.JobRunManagerImpl;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -41,6 +42,7 @@ import static org.mockito.Mockito.*;
  * → 状态流转）。agent 真实执行链（JobRunPoller/JobExecutor/scanCancellation）在 agent 模块的 E2E 测试中验收，
  * 不在此用 mock 冒充跨进程消费。</p>
  */
+@Tag("middle-platform")
 class Stage2JobRunOrchestrationIntegrationTest extends DdeMysqlIntegrationTestBase {
 
     private JobRunManager manager;

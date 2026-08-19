@@ -60,6 +60,8 @@ export interface UseWorkspacePersistenceOptions<
   createEmptySchema: () => PageSchema;
   sessions: Pick<DocumentSessionManager, 'ensureSession' | 'getSession'>;
   shellSessionPersistenceEnabled?: boolean | undefined;
+  /** Filters persisted tabs during shell-session hydration without restricting runtime tab opens. */
+  shouldRestoreShellTab?: ((tab: TabManagerSnapshot['tabs'][number]) => boolean) | undefined;
 }
 
 export function useWorkspacePersistence<TScenario extends string, TRenderMode extends string>({
@@ -86,14 +88,17 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
   createEmptySchema,
   sessions,
   shellSessionPersistenceEnabled = true,
+  shouldRestoreShellTab,
 }: UseWorkspacePersistenceOptions<TScenario, TRenderMode>) {
   const [scenarioPersistenceHydrated, setScenarioPersistenceHydrated] = useState(false);
   const [renderModeHydrated, setRenderModeHydrated] = useState(false);
   const [shellSessionHydrated, setShellSessionHydrated] = useState(false);
   const setFileExplorerExpandedIdsRef = useRef(setFileExplorerExpandedIds);
   const setFileExplorerFocusedIdRef = useRef(setFileExplorerFocusedId);
+  const shouldRestoreShellTabRef = useRef(shouldRestoreShellTab);
   setFileExplorerExpandedIdsRef.current = setFileExplorerExpandedIds;
   setFileExplorerFocusedIdRef.current = setFileExplorerFocusedId;
+  shouldRestoreShellTabRef.current = shouldRestoreShellTab;
 
   useEffect(() => {
     let cancelled = false;
@@ -210,6 +215,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
     // async restore is in flight. The cleanup resets this guard when React
     // StrictMode tears down the first effect pass before the real mount pass.
     shellSessionHydratedRef.current = true;
+    const shouldRestoreTab = shouldRestoreShellTabRef.current;
 
     if (typeof indexedDB === 'undefined' || vfsInitializationFailed) {
       didFinishHydration = true;
@@ -238,6 +244,10 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
         const restoredTabs: TabManagerSnapshot['tabs'] = [];
 
         for (const persistedTab of storedSession.tabs.tabs) {
+          if (shouldRestoreTab?.(persistedTab) === false) {
+            continue;
+          }
+
           if (persistedTab.kind === 'workbench') {
             restoredTabs.push({
               ...persistedTab,

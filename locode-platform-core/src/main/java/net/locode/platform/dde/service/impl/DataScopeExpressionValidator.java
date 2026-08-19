@@ -340,6 +340,9 @@ public class DataScopeExpressionValidator {
     /**
      * dry-run：以 FROM = 表达式引用的全部表、宽松占位值构造语句，走真实的
      * translateQueryStrict 编译；编译不过说明表达式在注入管线中无法工作。
+     * 引用的全部表写进**一个合并锚点**（{required t1:a0, t2:a1}），与运行时
+     * "多表表达式必须配多表锚点"的用法一一对应，因此跨表表达式也能通过保存校验；
+     * 单表表达式退化为单表锚点，行为不变。
      */
     private void dryRunCompile(String condition, Set<String> referencedTables) {
         Map<String, String> tableAlias = new LinkedHashMap<>();
@@ -359,10 +362,16 @@ public class DataScopeExpressionValidator {
             sql.append("dual t0");
             tableAlias.put("dual", "t0");
         }
-        sql.append(" where 1=1");
+        sql.append(" where 1=1 {required ");
+        boolean first = true;
         for (Map.Entry<String, String> entry : tableAlias.entrySet()) {
-            sql.append(" {required ").append(entry.getKey()).append(':').append(entry.getValue()).append('}');
+            if (!first) {
+                sql.append(", ");
+            }
+            sql.append(entry.getKey()).append(':').append(entry.getValue());
+            first = false;
         }
+        sql.append('}');
 
         StrictSqlResult result = ParamsDrivenSQL.translateQueryStrict(sql.toString(),
             StrictSqlAccess.FILTERED, List.of(new StrictSqlFilter("f0", condition)), true,
