@@ -16,20 +16,40 @@ import java.util.List;
 public interface FlowInstanceLifecycleService {
 
     // ===== 状态流转（原 FlowStateService） =====
+    // 语义约定：实例/节点不存在统一抛 DATA_NOT_FOUND；成功更新返回 1（与更新计数语义一致）；
+    // 非法状态与非法转换抛 DATA_VALIDATE_ERROR。节点联动规则统一由 WorkflowStateTransitionPolicy 提供。
 
+    /**
+     * 终止流程实例（置 F），联动关闭 N/P/S 状态节点。
+     *
+     * @return 成功更新返回 1
+     * @throws com.centit.support.common.ObjectException 实例不存在（DATA_NOT_FOUND）或已结束（DATA_VALIDATE_ERROR）
+     */
     int stopInstance(String flowInstId, UserInfo managerUser, String adminDesc);
 
     int suspendInstance(String flowInstId, UserInfo managerUser, String adminDesc);
 
     int activateInstance(String flowInstId, UserInfo managerUser, String adminDesc);
 
-    void updateFlowState(String flowInstId, UserInfo managerUser, String instState, String desc);
+    /**
+     * 强制修改流程实例状态，按统一联动规则批量更新节点（DAO 批量路径）。
+     *
+     * @return 成功更新返回 1
+     * @throws com.centit.support.common.ObjectException 实例不存在（DATA_NOT_FOUND）或已结束/非法状态（DATA_VALIDATE_ERROR）
+     */
+    int updateFlowState(String flowInstId, UserInfo managerUser, String instState, String desc);
 
     long suspendNodeInstance(String nodeInstId, UserInfo managerUser);
 
     long activizeNodeInstance(String nodeInstId, UserInfo managerUser);
 
-    void updateNodeState(String nodeInstId, String newState, UserInfo managerUser);
+    /**
+     * 强制修改节点状态（经合法状态白名单校验）。
+     *
+     * @return 成功更新返回 1
+     * @throws com.centit.support.common.ObjectException 节点不存在（DATA_NOT_FOUND）或非法状态（DATA_VALIDATE_ERROR）
+     */
+    long updateNodeState(String nodeInstId, String newState, UserInfo managerUser);
 
     // ===== 实例维护（原 FlowInstanceMaintenanceService） =====
 

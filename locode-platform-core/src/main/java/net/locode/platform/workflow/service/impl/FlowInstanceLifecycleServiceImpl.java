@@ -86,15 +86,8 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
             flowInst.getInstState(), state);
 
         flowInst.setInstState(state);
-        Set<String> cascadeSources = WorkflowStateTransitionPolicy.nodeCascadeSources(state);
-        for (NodeInstance nodeInst : flowInst.getFlowNodeInstances()) {
-            if (cascadeSources.contains(nodeInst.getNodeState())) {
-                nodeInst.setNodeState(state);
-                nodeInst.setLastUpdateTime(updateTime);
-                nodeInst.setLastUpdator(updateUser);
-                nodeInstanceDao.updateObject(nodeInst);
-            }
-        }
+        cascadeLoadedNodes(flowInst.getFlowNodeInstances(), state,
+            WorkflowStateTransitionPolicy.nodeCascadeSources(state), updateUser, updateTime);
         flowInstanceDao.updateObject(flowInst);
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
@@ -138,7 +131,7 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
     public int stopInstance(String flowInstId, UserInfo managerUser, String adminDesc) {
         FlowInstance flowInst = flowInstanceDao.getObjectWithReferences(flowInstId);
         if (flowInst == null) {
-            return 0;
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程实例不存在: " + flowInstId);
         }
         if (WorkflowStateTransitionPolicy.TERMINAL_FLOW_STATES.contains(flowInst.getInstState())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "已结束流程不能再次终止");
@@ -151,15 +144,9 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
         flowInst.setFlowInstId(flowInstId);
         flowInst.setInstState(FlowInstance.FLOW_STATE_FORCE);
         flowInstanceDao.updtFlowInstInfo(flowInst);
-        Set<String> cascadeSources = WorkflowStateTransitionPolicy.nodeCascadeSources(FlowInstance.FLOW_STATE_FORCE);
-        for (NodeInstance nodeInst : flowInst.getFlowNodeInstances()) {
-            if (cascadeSources.contains(nodeInst.getNodeState())) {
-                nodeInst.setNodeState(NodeInstance.NODE_STATE_FORCE);
-                nodeInst.setLastUpdateTime(updateTime);
-                nodeInst.setLastUpdator(updateUser);
-                nodeInstanceDao.updateObject(nodeInst);
-            }
-        }
+        cascadeLoadedNodes(flowInst.getFlowNodeInstances(), NodeInstance.NODE_STATE_FORCE,
+            WorkflowStateTransitionPolicy.nodeCascadeSources(FlowInstance.FLOW_STATE_FORCE),
+            updateUser, updateTime);
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                 updateUser, flowInstId, "强制结束流程;" + adminDesc)
             .unit(flowInst.getUnitCode()).application(flowInst.getApplicationId())
@@ -179,13 +166,13 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
     }
 
     @Override
-    public void updateFlowState(String flowInstId, UserInfo managerUser, String instState, String desc) {
+    public int updateFlowState(String flowInstId, UserInfo managerUser, String instState, String desc) {
         if (!WorkflowStateTransitionPolicy.MANAGED_FLOW_STATES.contains(instState)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程状态不正确: " + instState);
         }
         FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
         if (flowInst == null) {
-            return;
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程实例不存在: " + flowInstId);
         }
         if (WorkflowStateTransitionPolicy.TERMINAL_FLOW_STATES.contains(flowInst.getInstState())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "已结束流程不能修改状态");
@@ -197,6 +184,8 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
         flowInst.setLastUpdateTime(updateTime);
         flowInst.setLastUpdator(updateUser);
         flowInstanceDao.updtFlowInstInfo(flowInst);
+        // 节点联动与受控入口同规则（nodeCascadeSources），此处走 DAO 批量 SQL：
+        // 强制入口不预加载节点集合，批量更新避免大流程逐节点往返
         int nodeUpdated = nodeInstanceDao.updateNodeStateById(flowInst,
             WorkflowStateTransitionPolicy.nodeCascadeSources(instState));
 
@@ -205,6 +194,7 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
             .application(flowInst.getApplicationId())
             .module("workflow").method("updateFlowState");
         OperationLogCenter.log(managerAct);
+        return 1;
     }
 
     @Override
@@ -218,8 +208,33 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
     }
 
     @Override
-    public void updateNodeState(String nodeInstId, String newState, UserInfo managerUser) {
-        updateNodeInstState(nodeInstId, newState, managerUser);
+    public long updateNodeState(String nodeInstId, String newState, UserInfo managerUser) {
+        return updateNodeInstState(nodeInstId, newState, managerUser);
+    }
+
+    /**
+     * 按统一联动规则批量更新已加载节点集合的状态：仅源状态在 {@code cascadeSources} 中的节点
+     * 被置为目标状态。受控暂停/恢复（updateInstanceState）与终止（stopInstance）共用的级联实现；
+     * 强制入口（updateFlowState）走 DAO 批量 SQL，规则同源于 {@code nodeCascadeSources}。
+     *
+     * @return 实际联动更新的节点数
+     */
+    private int cascadeLoadedNodes(Collection<NodeInstance> nodeInstances, String targetNodeState,
+                                   Set<String> cascadeSources, String updateUser, Date updateTime) {
+        int updated = 0;
+        if (nodeInstances == null) {
+            return 0;
+        }
+        for (NodeInstance nodeInst : nodeInstances) {
+            if (cascadeSources.contains(nodeInst.getNodeState())) {
+                nodeInst.setNodeState(targetNodeState);
+                nodeInst.setLastUpdateTime(updateTime);
+                nodeInst.setLastUpdator(updateUser);
+                nodeInstanceDao.updateObject(nodeInst);
+                updated++;
+            }
+        }
+        return updated;
     }
 
     // ===== 实例维护（原 FlowInstanceMaintenanceServiceImpl） =====

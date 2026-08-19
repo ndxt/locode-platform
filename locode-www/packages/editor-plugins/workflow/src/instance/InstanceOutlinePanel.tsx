@@ -594,7 +594,6 @@ function InstanceNodeTaskMoveModal({
         applicationId,
         nodeInstIds: [payload.nodeInstId],
         fromUser: getRecordUserCode(record),
-        operatorUser: currentUserCode,
         toUser,
         ...(getTrimmedString(values.taskAssigned)
           ? { taskAssigned: getTrimmedString(values.taskAssigned) }

@@ -512,7 +512,6 @@ export function createLocodeAdminCommandBindings({
   const databaseHostTopUnit = locodeDatabaseHost?.topUnit ?? '';
   const flowTopUnit = locodeFlowCommandContext?.topUnit ?? '';
   const flowApplicationId = locodeFlowCommandContext?.applicationId ?? '';
-  const flowUserCode = locodeFlowCommandContext?.userCode ?? '';
 
   return {
     [LOCODE_AGENT_RUNTIME_MODEL_OPTIONS_COMMAND_ID]: () => listLocodeAgentRuntimeModelOptions(),
@@ -2818,7 +2817,6 @@ export function createLocodeAdminCommandBindings({
             locodeFlowInstanceApi?.moveInstanceNodeTasks({
               ...((payload ?? {}) as FlowInstanceNodeTaskMovePayload),
               applicationId: flowApplicationId,
-              operatorUser: flowUserCode,
             }),
           [FLOW_HOST_COMMAND_IDS.listFlowLogs]: (payload: unknown) =>
             listLocodeFlowLogs(

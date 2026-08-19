@@ -17,9 +17,6 @@ public class TaskTransfer {
     @Schema(title =  "任务转移目标用户")
     private String toUser;
 
-    @Schema(title =  "操作人员，一般指当前登录用户")
-    private String operatorUser;
-
     @Schema(title =  "转移描述可以为null")
     private String moveDesc;
 
