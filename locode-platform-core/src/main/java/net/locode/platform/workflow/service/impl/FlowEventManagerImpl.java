@@ -44,4 +44,15 @@ public class FlowEventManagerImpl implements FlowEventManager {
     public void updateEvent(FlowEventInfo event) {
         flowEventDao.updateObject(event);
     }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Override
+    public int claimEvent(FlowEventInfo event) {
+        return flowEventDao.claimEvent(event);
+    }
+
+    @Override
+    public int recoverStaleClaims(java.util.Date staleBefore) {
+        return flowEventDao.recoverStaleClaims(staleBefore);
+    }
 }

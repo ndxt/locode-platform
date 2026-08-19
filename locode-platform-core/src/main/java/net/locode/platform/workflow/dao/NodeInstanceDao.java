@@ -37,8 +37,11 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
         Map.entry("applicationId", "a.APPLICATION_ID")
     );
 
+    // 注意：topUnit 必须写成条件段 [ :topUnit| ...] —— ParamsDrivenSQL 只收集条件段参数，
+    // 无条件段的命名参数不会被绑定（SQL 中残留 :topUnit 导致查询恒为空），全库 DAO 均按此惯例
     private static final String NODE_INSTANCE_FILTER_SQL =
-        " where a.TOP_UNIT = :topUnit" +
+        " where 1=1" +
+        "[ :topUnit| and a.TOP_UNIT = :topUnit]" +
         "[ :flowInstId| and b.FLOW_INST_ID = :flowInstId]" +
         "[ :flowCode| and a.FLOW_CODE = :flowCode]" +
         "[ :flowOptId| and a.FLOW_OPT_ID = :flowOptId]" +

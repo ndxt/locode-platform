@@ -5,6 +5,7 @@ import net.locode.platform.framework.notification.NotificationCenter;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.dto.SubmitOptOptions;
+import net.locode.platform.workflow.po.FlowEventInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowWarning;
 import net.locode.platform.workflow.po.NodeInfo;
@@ -170,5 +171,34 @@ class FlowTimedTaskImplTest {
         f.setModuleId("mod1");
         f.setInstState(FlowInstance.FLOW_STATE_NORMAL);
         return f;
+    }
+
+    // ---- R5-1 事件乐观认领：被抢先认领的事件跳过处理，认领成功才执行 ----
+
+    @Test
+    void runEventTask_skipsEventAlreadyClaimedByOtherInstance() {
+        FlowEventInfo event = new FlowEventInfo();
+        event.setFlowEventId("evt-1");
+        event.setFlowInstId("flow-1");
+        event.setEventName("evName");
+        when(flowEventManager.listEventForOpt(anyInt())).thenReturn(List.of(event));
+        // 认领失败：已被其他实例抢先
+        when(flowEventManager.claimEvent(event)).thenReturn(0);
+
+        assertDoesNotThrow(() -> flowTimedTask.doFlowTimerJob());
+
+        verify(nodeInstanceDao, never()).listNodeInstByState(anyString(), anyString());
+        verify(flowExecutionService, never()).submitOpt(any(), any());
+        verify(flowEventManager, never()).updateEvent(any());
+    }
+
+    @Test
+    void runEventTask_recoverStaleClaimsBeforeListing() {
+        when(flowEventManager.listEventForOpt(anyInt())).thenReturn(null);
+
+        assertDoesNotThrow(() -> flowTimedTask.doFlowTimerJob());
+
+        // 批次开始先恢复认领超时（P→N）再拉取待处理事件
+        verify(flowEventManager).recoverStaleClaims(any(java.util.Date.class));
     }
 }
