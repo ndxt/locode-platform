@@ -49,20 +49,8 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
 
     @Override
     public List<FlowRoleDefine> listFlowRoleDefinesForMap(String moduleId) {
-        ModuleInfo moduleInfo = moduleInfoDao.getObjectById(moduleId);
-        if (moduleInfo == null) {
-            return Collections.emptyList();
-        }
-        List<FlowRoleDefine> own = flowRoleDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
-        List<FlowRoleDefine> flowRoleDefines = own == null ? new ArrayList<>() : new ArrayList<>(own);
-        ModuleInfo tyModuleInfo = moduleInfoDao.getCommonModule(moduleInfo.getApplicationId());
-        if (tyModuleInfo != null && !moduleId.equals(tyModuleInfo.getModuleId())) {
-            List<FlowRoleDefine> commons = flowRoleDefineDao.listObjectsByProperties(Map.of("moduleId", tyModuleInfo.getModuleId()));
-            if (commons != null) {
-                flowRoleDefines.addAll(commons);
-            }
-        }
-        return flowRoleDefines;
+        return listOwnAndCommonDefinitions(moduleId,
+            id -> flowRoleDefineDao.listObjectsByProperties(Map.of("moduleId", id)));
     }
 
     @Override
@@ -92,20 +80,8 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
 
     @Override
     public List<FlowVariableDefine> listFlowVariableDefinesForMap(String moduleId) {
-        ModuleInfo moduleInfo = moduleInfoDao.getObjectById(moduleId);
-        if (moduleInfo == null) {
-            return Collections.emptyList();
-        }
-        List<FlowVariableDefine> own = flowVariableDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
-        List<FlowVariableDefine> flowVariableDefines = own == null ? new ArrayList<>() : new ArrayList<>(own);
-        ModuleInfo tyModuleInfo = moduleInfoDao.getCommonModule(moduleInfo.getApplicationId());
-        if (tyModuleInfo != null && !moduleId.equals(tyModuleInfo.getModuleId())) {
-            List<FlowVariableDefine> commons = flowVariableDefineDao.listObjectsByProperties(Map.of("moduleId", tyModuleInfo.getModuleId()));
-            if (commons != null) {
-                flowVariableDefines.addAll(commons);
-            }
-        }
-        return flowVariableDefines;
+        return listOwnAndCommonDefinitions(moduleId,
+            id -> flowVariableDefineDao.listObjectsByProperties(Map.of("moduleId", id)));
     }
 
     @Override
@@ -135,20 +111,8 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
 
     @Override
     public List<FlowStageDefine> listFlowStageDefinesForMap(String moduleId) {
-        ModuleInfo moduleInfo = moduleInfoDao.getObjectById(moduleId);
-        if (moduleInfo == null) {
-            return Collections.emptyList();
-        }
-        List<FlowStageDefine> own = flowStageDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
-        List<FlowStageDefine> flowStageDefines = own == null ? new ArrayList<>() : new ArrayList<>(own);
-        ModuleInfo tyModuleInfo = moduleInfoDao.getCommonModule(moduleInfo.getApplicationId());
-        if (tyModuleInfo != null && !moduleId.equals(tyModuleInfo.getModuleId())) {
-            List<FlowStageDefine> commons = flowStageDefineDao.listObjectsByProperties(Map.of("moduleId", tyModuleInfo.getModuleId()));
-            if (commons != null) {
-                flowStageDefines.addAll(commons);
-            }
-        }
-        return flowStageDefines;
+        return listOwnAndCommonDefinitions(moduleId,
+            id -> flowStageDefineDao.listObjectsByProperties(Map.of("moduleId", id)));
     }
 
     @Override
@@ -178,20 +142,8 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
 
     @Override
     public List<FlowOrganizeDefine> listFlowOrganizeDefinesForMap(String moduleId) {
-        ModuleInfo moduleInfo = moduleInfoDao.getObjectById(moduleId);
-        if (moduleInfo == null) {
-            return Collections.emptyList();
-        }
-        List<FlowOrganizeDefine> own = flowOrganizeDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
-        List<FlowOrganizeDefine> flowOrganizeDefines = own == null ? new ArrayList<>() : new ArrayList<>(own);
-        ModuleInfo tyModuleInfo = moduleInfoDao.getCommonModule(moduleInfo.getApplicationId());
-        if (tyModuleInfo != null && !moduleId.equals(tyModuleInfo.getModuleId())) {
-            List<FlowOrganizeDefine> commons = flowOrganizeDefineDao.listObjectsByProperties(Map.of("moduleId", tyModuleInfo.getModuleId()));
-            if (commons != null) {
-                flowOrganizeDefines.addAll(commons);
-            }
-        }
-        return flowOrganizeDefines;
+        return listOwnAndCommonDefinitions(moduleId,
+            id -> flowOrganizeDefineDao.listObjectsByProperties(Map.of("moduleId", id)));
     }
 
     @Override
@@ -213,4 +165,33 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
                 Map.of("moduleId", moduleId,"roleCode", roleCode));
     }
 
+    /**
+     * 四组模块定义（角色/变量/阶段/机构）ForMap 查询共用的聚合模板：
+     * 本模块定义 + 应用公共模块定义；公共模块即本模块时只返回本模块，模块不存在返回空列表。
+     *
+     * @param moduleId       业务模块 ID
+     * @param queryByModule  按模块 ID 查询定义列表的 DAO 调用
+     * @param <T>            定义 PO 类型
+     * @return 本模块与公共模块定义的合并列表
+     */
+    private <T> List<T> listOwnAndCommonDefinitions(String moduleId,
+                                                    java.util.function.Function<String, List<T>> queryByModule) {
+        ModuleInfo moduleInfo = moduleInfoDao.getObjectById(moduleId);
+        if (moduleInfo == null) {
+            return Collections.emptyList();
+        }
+        List<T> result = new ArrayList<>();
+        List<T> own = queryByModule.apply(moduleId);
+        if (own != null) {
+            result.addAll(own);
+        }
+        ModuleInfo commonModule = moduleInfoDao.getCommonModule(moduleInfo.getApplicationId());
+        if (commonModule != null && !moduleId.equals(commonModule.getModuleId())) {
+            List<T> commons = queryByModule.apply(commonModule.getModuleId());
+            if (commons != null) {
+                result.addAll(commons);
+            }
+        }
+        return result;
+    }
 }

@@ -34,6 +34,20 @@ public interface RoleRelegateService {
     List<RoleRelegate> listRoleRelegates(Map<String, Object> filterMap, PageDesc pageDesc);
 
     /**
+     * 校验受托人是否被委托人委托（含租户、机构、角色匹配与有效期/启用状态过滤）。
+     * 供任务归属解析（FlowAssigneeResolver）判断"代办理"关系使用。
+     *
+     * @param topUnit     租户
+     * @param grantorUser 委托人（节点当前属主）
+     * @param granteeUser 受托人（实际办理人）
+     * @param unitCode    机构（可参与匹配）
+     * @param roleCode    角色（可参与匹配）
+     * @return 匹配的有效委托记录数，大于 0 表示存在有效委托
+     */
+    int checkGrantee(String topUnit, String grantorUser, String granteeUser,
+                     String unitCode, String roleCode);
+
+    /**
      * 按租户删除指定委托记录（带租户归属校验）。
      */
     void deleteRoleRelegate(String topUnit, String relegateNo);

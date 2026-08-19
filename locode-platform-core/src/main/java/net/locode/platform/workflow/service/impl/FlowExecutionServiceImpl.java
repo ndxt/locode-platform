@@ -172,6 +172,10 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         }
         //获取流程信息
         FlowInfo wf = flowInfoDao.getFlowDefineWithReferencesById(options.getFlowCode(), options.getFlowVersion());
+        if (wf == null) {
+            throw new ObjectException(WorkflowException.FlowDefineError,
+                getI18nMessage("error.604.flow_not_found", options.getClientLocale(), options.getFlowCode()));
+        }
         if (StringUtils.isBlank(options.getTopUnit())) {
             options.setTopUnit(wf.getTopUnit());
         } else if (!Strings.CS.equals(options.getTopUnit(), wf.getTopUnit())) {
@@ -982,16 +986,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         }
         int flowVersion = options.getFlowVersion() == null || options.getFlowVersion() < 1
             ? flowInfoDao.getLastVersion(options.getFlowCode()) : options.getFlowVersion();
-        FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(options.getFlowCode(), flowVersion);
-        if (flowInfo == null) {
-            throw new ObjectException(WorkflowException.FlowDefineError,
-                getI18nMessage("error.604.flow_not_found", options.getClientLocale(), options.getFlowCode()));
-        }
-        // 校验可信租户与流程定义租户一致
-        if (!Strings.CS.equals(options.getTopUnit(), flowInfo.getTopUnit())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程租户与当前执行租户不一致");
-        }
         options.setFlowVersion(flowVersion);
+        // 流程定义存在性与租户一致性在 createInstanceInside 统一校验（避免入口重复加载定义）
         //查询重复的流程
         HashMap<String, Object> conditions = new HashMap<>(8);
         conditions.put("flowCode", options.getFlowCode());
