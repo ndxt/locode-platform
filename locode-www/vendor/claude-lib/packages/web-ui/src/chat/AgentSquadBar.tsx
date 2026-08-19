@@ -344,6 +344,24 @@ function AgentRunSection({
                   <span>{(run.inputTokens ?? 0) + (run.outputTokens ?? 0)} tokens</span>
                 )}
               </div>
+              {run.turns !== undefined && (
+                <div className="agent-run-metrics">
+                  {t('subagent.squad.metrics', {
+                    phase: run.phase ? t(`subagent.phases.${run.phase}`) : '-',
+                    turns: run.turns,
+                    requests: run.modelRequests ?? 0,
+                    modelTime: formatShortDuration(run.modelDurationMs ?? 0),
+                    input: run.inputTokens ?? 0,
+                    cache: run.inputCacheTokens ?? 0,
+                    output: run.outputTokens ?? 0,
+                    resources: run.resourceReads ?? 0,
+                    unique: run.uniqueResourceReads ?? 0,
+                    writes: (run.writeCalls ?? 0) + (run.editCalls ?? 0),
+                    validates: run.validateCalls ?? 0,
+                    diffs: run.diffCalls ?? 0,
+                  })}
+                </div>
+              )}
               {(run.latestActivity || run.summary || run.errorCode) && (
                 <div className="agent-run-activity">
                   {run.errorCode === 'AGENT_EMPTY_SUMMARY'
@@ -453,7 +471,8 @@ function roleLabel(role: string, t: (key: string) => string): string {
     role === 'test' ||
     role === 'writer' ||
     role === 'plan' ||
-    role === 'general-purpose'
+    role === 'general-purpose' ||
+    role === 'locode-page-writer'
   ) {
     return t(`subagent.roles.${role}`);
   }

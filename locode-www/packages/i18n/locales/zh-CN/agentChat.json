@@ -134,7 +134,8 @@
       "retryIn": "{{seconds}} 秒后重试",
       "limitDimension": "限制：{{dimension}}",
       "attempt": "第 {{attempt}} 次尝试",
-      "queueWait": "排队 {{duration}}"
+      "queueWait": "排队 {{duration}}",
+      "metrics": "{{phase}} · {{turns}} 轮/{{requests}} 次请求/{{modelTime}} · Token {{input}}/{{cache}}缓存/{{output}}输出 · 资料 {{resources}}（{{unique}} 唯一）· 写入 {{writes}} · 校验 {{validates}} · Diff {{diffs}}"
     },
     "roles": {
       "explore": "搜索",
@@ -142,7 +143,16 @@
       "test": "测试",
       "writer": "实现",
       "plan": "规划",
-      "general-purpose": "通用"
+      "general-purpose": "通用",
+      "locode-page-writer": "Locode 页面"
+    },
+    "phases": {
+      "loading_context": "加载上下文",
+      "generating": "生成",
+      "writing": "写入",
+      "validating": "校验",
+      "repairing": "修复",
+      "completed": "完成"
     },
     "states": {
       "queued": "排队中",

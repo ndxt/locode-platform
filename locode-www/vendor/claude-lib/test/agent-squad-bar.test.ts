@@ -149,6 +149,44 @@ describe('AgentSquadBar', () => {
     expect(avatarNames(container)).toEqual(['Alpha', 'Beta']);
   });
 
+  it('shows cumulative page-writer metrics in the completed run details', async () => {
+    const now = Date.now();
+    const container = await renderSquad({
+      enabled: true,
+      snapshot: {
+        runs: [
+          run('run-page', 'Curie', 'incomplete', now, {
+            role: 'locode-page-writer',
+            phase: 'validating',
+            turns: 6,
+            modelRequests: 5,
+            modelDurationMs: 42_000,
+            inputTokens: 30,
+            inputCacheTokens: 10,
+            outputTokens: 3,
+            resourceReads: 9,
+            uniqueResourceReads: 8,
+            writeCalls: 1,
+            editCalls: 1,
+            validateCalls: 2,
+            diffCalls: 1,
+            errorCode: 'AGENT_STALLED_BEFORE_WRITE',
+          }),
+        ],
+        availableModels: [],
+        primaryModel: 'primary-model',
+        roleModels: {},
+      },
+    });
+
+    await click(container.querySelector<HTMLButtonElement>('.agent-squad-summary'));
+    const metrics = container.querySelector('.agent-run-metrics')?.textContent ?? '';
+    expect(metrics).toContain('30/10');
+    expect(metrics).toContain('9');
+    expect(metrics).toContain('8');
+    expect(metrics).toContain('2');
+  });
+
   it('cancels a pending auto-scroll as soon as the user wheels toward history', async () => {
     let nextFrameId = 1;
     const frames = new Map<number, FrameRequestCallback>();

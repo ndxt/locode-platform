@@ -17,8 +17,8 @@ const DEFAULT_FLUSH_INTERVAL_MS = 100;
 const DEFAULT_RETENTION_DAYS = 14;
 const DEFAULT_MAX_BYTES = 100 * 1024 * 1024;
 const DEFAULT_MAX_EVENTS = 50_000;
-const DEFAULT_DETAIL_BYTES = 4 * 1024 * 1024;
-const DEFAULT_DETAIL_HEAD_BYTES = 1 * 1024 * 1024;
+const DEFAULT_DETAIL_BYTES = 1 * 1024 * 1024;
+const DEFAULT_DETAIL_HEAD_BYTES = 256 * 1024;
 
 export interface BrowserAgentTraceRetentionOptions {
   days?: number;

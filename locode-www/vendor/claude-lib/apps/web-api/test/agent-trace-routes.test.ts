@@ -254,7 +254,7 @@ test('both model proxy routes correlate headers and flag streams without a termi
           'x-locode-agent-trace-id': traceId,
           'x-locode-agent-run-id': runId,
           'x-locode-model-request-id': modelRequestId,
-          'x-locode-agent-trace-level': 'metadata',
+          'x-locode-agent-trace-level': 'detailed',
         },
         body: JSON.stringify({
           provider: 'openai',
@@ -271,7 +271,7 @@ test('both model proxy routes correlate headers and flag streams without a termi
       assert.equal(response.headers.get('x-locode-agent-trace-id'), traceId);
       assert.equal(response.headers.get('x-locode-agent-run-id'), runId);
       assert.equal(response.headers.get('x-locode-model-request-id'), modelRequestId);
-      assert.equal(response.headers.get('x-locode-agent-trace-level'), 'metadata');
+      assert.equal(response.headers.get('x-locode-agent-trace-level'), 'detailed');
       const output = await response.text();
       assert.match(output, /partial answer/);
       assert.match(output, /MODEL_STREAM_INCOMPLETE/);
@@ -336,9 +336,52 @@ test('model proxy records a normal provider terminal event without detail in met
     const terminal = payload.serverEvents.find((event) => event.name === 'model.proxy.completed');
     assert.equal(terminal?.data?.transportEnd, 'terminal');
     assert.equal(terminal?.data?.protocolOutcome, 'completed');
+    assert.ok(Number(terminal?.data?.providerChunkCount) > 0);
+    assert.ok(Number(terminal?.data?.providerChunkBytes) > 0);
+    assert.equal(terminal?.data?.stopReason, 'stop');
+    assert.ok(Number(terminal?.data?.firstTokenLatencyMs) >= 0);
+    assert.equal(
+      payload.serverEvents.filter((event) => event.name === 'model.provider.chunk').length,
+      0,
+    );
     assert.equal(payload.serverDetailEvents.length, 0);
     await app.request(`/api/agent-traces/${traceId}`, { method: 'DELETE' });
   } finally {
+    restoreEnv('OPENAI_BASE_URL', previousBaseUrl);
+    restoreEnv('OPENAI_API_KEY', previousApiKey);
+    await closeServer(provider.server);
+  }
+});
+
+test('metadata trace summarizes a high-volume provider stream without per-chunk events', async () => {
+  const provider = await startProvider('chunk-burst');
+  const previousBaseUrl = process.env.OPENAI_BASE_URL;
+  const previousApiKey = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_BASE_URL = provider.baseUrl;
+  process.env.OPENAI_API_KEY = 'test-key';
+  const traceId = uniqueId('trace_chunk_burst');
+  try {
+    const response = await requestModelStream(traceId);
+    assert.equal(response.status, 200);
+    await response.text();
+
+    const exported = await app.request(`/api/agent-traces/${traceId}/export`);
+    const payload = (await exported.json()) as {
+      serverEvents: Array<{ name: string; data?: Record<string, unknown> }>;
+      serverDetailEvents: unknown[];
+      ndjson: string;
+    };
+    const terminal = payload.serverEvents.find((event) => event.name === 'model.proxy.completed');
+    assert.ok(Number(terminal?.data?.providerChunkCount) >= 8_000);
+    assert.equal(
+      payload.serverEvents.filter((event) => event.name === 'model.provider.chunk').length,
+      0,
+    );
+    assert.ok(payload.serverEvents.length < 50);
+    assert.ok(Buffer.byteLength(payload.ndjson, 'utf8') < 1024 * 1024);
+    assert.equal(payload.serverDetailEvents.length, 0);
+  } finally {
+    await app.request(`/api/agent-traces/${traceId}`, { method: 'DELETE' });
     restoreEnv('OPENAI_BASE_URL', previousBaseUrl);
     restoreEnv('OPENAI_API_KEY', previousApiKey);
     await closeServer(provider.server);
@@ -520,7 +563,7 @@ function parseModelEvents(output: string): Array<{ type?: string }> {
 }
 
 async function startProvider(
-  mode: 'incomplete' | 'complete' | 'duplicate-terminal' | 'rate-limit-once',
+  mode: 'incomplete' | 'complete' | 'duplicate-terminal' | 'rate-limit-once' | 'chunk-burst',
 ): Promise<{ server: Server; baseUrl: string }> {
   let requests = 0;
   const server = createServer((_request, response) => {
@@ -539,11 +582,19 @@ async function startProvider(
       'x-request-id': 'provider-request-1',
     });
     response.flushHeaders();
-    response.write(
-      `data: ${JSON.stringify({
-        choices: [{ delta: { content: 'partial answer' }, finish_reason: null }],
-      })}\n\n`,
-    );
+    const chunkCount = mode === 'chunk-burst' ? 8_000 : 1;
+    for (let index = 0; index < chunkCount; index += 1) {
+      response.write(
+        `data: ${JSON.stringify({
+          choices: [
+            {
+              delta: { content: mode === 'chunk-burst' ? 'x' : 'partial answer' },
+              finish_reason: null,
+            },
+          ],
+        })}\n\n`,
+      );
+    }
     if (mode !== 'incomplete') {
       response.write(
         `data: ${JSON.stringify({

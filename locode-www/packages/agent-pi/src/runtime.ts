@@ -49,6 +49,7 @@ import {
   type ToolServices,
   type UserInput,
   type SubagentResult,
+  type SubagentRunMetrics,
   type SubagentRun,
   type SubagentRunListener,
   SubagentCoordinator,
@@ -123,6 +124,25 @@ type PiLoopState = {
   fileState?: Map<string, unknown>;
   appState?: MutableAppState;
   systemPrompt?: string;
+  executionPolicy?: Pick<
+    AgentDefinition,
+    | 'resourceReadLimit'
+    | 'dedupeResourceReads'
+    | 'firstWriteReminderTurn'
+    | 'stallWithoutWriteTurn'
+    | 'noProgressReminderTurns'
+    | 'noProgressStopTurns'
+    | 'requirePageWorkflowMilestones'
+  >;
+  executionMetrics?: SubagentRunMetrics;
+  executionUsage?: Record<string, number>;
+  resourceReadKeys?: Set<string>;
+  runStartedAt?: number;
+  progressMilestones?: Set<string>;
+  progressVersion?: number;
+  observedProgressVersion?: number;
+  noProgressTurns?: number;
+  noProgressReminderSent?: boolean;
 };
 
 type PiLoopResult = {
@@ -159,6 +179,26 @@ class PiAgentTurnLimitError extends Error {
   constructor(maxTurns: number, lastText: string) {
     super(`Pi Agent exceeded the configured turn limit (${maxTurns}) after: ${lastText}`);
     this.name = 'PiAgentTurnLimitError';
+  }
+}
+
+class PiAgentStalledBeforeWriteError extends Error {
+  readonly code = 'AGENT_STALLED_BEFORE_WRITE';
+
+  constructor(turn: number) {
+    super(`Page writer stopped before model turn ${turn}: no workspace write was attempted.`);
+    this.name = 'PiAgentStalledBeforeWriteError';
+  }
+}
+
+class PiAgentNoProgressError extends Error {
+  readonly code = 'AGENT_NO_PROGRESS';
+
+  constructor(turns: number) {
+    super(
+      `Page writer stopped after ${turns} consecutive model turns without a new workflow milestone.`,
+    );
+    this.name = 'PiAgentNoProgressError';
   }
 }
 
@@ -938,9 +978,53 @@ export class PiAgentSession implements AgentSession {
     },
   ): AsyncGenerator<AgentStreamEvent, PiLoopResult> {
     let lastText = '';
-    const aggregateUsage: Record<string, number> = {};
+    const aggregateUsage = state.executionUsage ?? {};
+    state.executionUsage ??= aggregateUsage;
     let toolInputRecoveryAttempts = 0;
     for (let turnIndex = 0; turnIndex < options.maxTurns; turnIndex += 1) {
+      const turnNumber = turnIndex + 1;
+      if (state.executionMetrics) state.executionMetrics.turns = turnNumber;
+      const noProgressAction = evaluatePiNoProgress(state, turnNumber);
+      if (noProgressAction === 'stop') {
+        throw new PiAgentNoProgressError(state.noProgressTurns ?? 0);
+      }
+      if (noProgressAction === 'remind') {
+        harness.appendMessages([
+          {
+            id: `pi_runtime_${randomId()}`,
+            engineId: 'pi',
+            role: 'user',
+            content:
+              'Runtime progress check: no new page milestone was reached in consecutive model turns. Continue with the next concrete milestone now: submit the PageSchema object, validate it, diff it, or report one precise blocker.',
+            metadata: {
+              runtime: 'no_progress_reminder',
+              turn: turnNumber,
+              phase: state.executionMetrics?.phase,
+            },
+          },
+        ]);
+      }
+      if (
+        state.executionPolicy?.stallWithoutWriteTurn === turnNumber &&
+        (state.executionMetrics?.writeCalls ?? 0) + (state.executionMetrics?.editCalls ?? 0) === 0
+      ) {
+        throw new PiAgentStalledBeforeWriteError(turnNumber);
+      }
+      if (
+        state.executionPolicy?.firstWriteReminderTurn === turnNumber &&
+        (state.executionMetrics?.writeCalls ?? 0) + (state.executionMetrics?.editCalls ?? 0) === 0
+      ) {
+        harness.appendMessages([
+          {
+            id: `pi_runtime_${randomId()}`,
+            engineId: 'pi',
+            role: 'user',
+            content:
+              'Runtime guard: begin writing the complete delegated file now. Do not load more background material unless one specific missing fact blocks the write.',
+            metadata: { runtime: 'first_write_required', turn: turnNumber },
+          },
+        ]);
+      }
       const loopSignal = options.signal ?? this.currentAbortSignal();
       if (loopSignal.aborted) throw abortError(loopSignal.reason);
       const turnId = `turn_${randomId()}`;
@@ -1047,6 +1131,8 @@ export class PiAgentSession implements AgentSession {
         trace: modelTrace,
       });
       let completed!: PiAssistantTurn;
+      const modelStartedAt = Date.now();
+      if (state.executionMetrics) state.executionMetrics.modelRequests += 1;
       try {
         while (true) {
           const step = await turnStream.next();
@@ -1112,6 +1198,10 @@ export class PiAgentSession implements AgentSession {
           error: toAgentTraceError(originalError),
         });
         throw error;
+      } finally {
+        if (state.executionMetrics) {
+          state.executionMetrics.modelDurationMs += Math.max(0, Date.now() - modelStartedAt);
+        }
       }
       this.emitTrace(modelTrace, {
         level: 'info',
@@ -1187,6 +1277,7 @@ export class PiAgentSession implements AgentSession {
         }
         throw piToolInputRecoveryExhausted(error);
       }
+      recordPiPlannedToolCalls(completed.toolCalls, tools, state);
       const assistantMessage = assistantRuntimeMessage(completed, options.agentId, modelTrace);
       harness.appendMessages([assistantMessage]);
       await options.checkpoint?.('assistant');
@@ -1442,6 +1533,7 @@ export class PiAgentSession implements AgentSession {
         toolName: call.name,
         resultLength: (result.modelVisibleContent ?? result.content).length,
         errorCode: result.errorCode,
+        ...safePiToolTraceData(result.data),
       },
       ...(result.isError ? { error: { message: result.content, code: result.errorCode } } : {}),
     });
@@ -1581,6 +1673,7 @@ export class PiAgentSession implements AgentSession {
         contextSummary: input.contextSummary,
         model: modelResolution.model,
         maxTurns: input.maxTurns ?? definition.maxTurns,
+        maxRunMs: definition.maxRunMs,
         depth,
         background: input.runInBackground,
         parentToolUseId: input.parentToolUseId ?? parentToolUseId,
@@ -1652,11 +1745,22 @@ export class PiAgentSession implements AgentSession {
             todos: [],
           },
           systemPrompt: definition.prompt,
+          executionPolicy: definition,
+          executionMetrics: createPiSubagentMetrics(),
+          executionUsage: {},
+          resourceReadKeys: new Set<string>(),
+          runStartedAt: startedAt,
+          progressMilestones: new Set<string>(),
+          progressVersion: 0,
+          observedProgressVersion: 0,
+          noProgressTurns: 0,
+          noProgressReminderSent: false,
         };
         let result: string;
         let status: SubagentResult['status'] = 'completed';
         let usage: Record<string, number> | undefined;
         let conflict: { code: string; message: string } | undefined;
+        let terminalErrorCode: string | undefined;
         const fileActivity = createSubagentFileActivity();
         try {
           const child = this.runLoop(childHarness, childState, {
@@ -1703,8 +1807,21 @@ export class PiAgentSession implements AgentSession {
                   name: 'AbortError',
                 });
           }
+          if (
+            status === 'completed' &&
+            childState.executionPolicy?.requirePageWorkflowMilestones === true
+          ) {
+            const missing = missingPiLocodePageMilestones(
+              childState.executionMetrics ?? createPiSubagentMetrics(),
+            );
+            if (missing.length) {
+              status = 'incomplete';
+              terminalErrorCode = 'AGENT_WORKFLOW_INCOMPLETE';
+              result = `Page workflow ended before required milestone(s): ${missing.join(', ')}.${result ? ` ${result}` : ''}`;
+            }
+          }
           this.emitTrace(childTrace, {
-            level: status === 'completed' ? 'info' : 'error',
+            level: status === 'completed' ? 'info' : status === 'incomplete' ? 'warn' : 'error',
             category: 'subagent',
             name: status,
             durationMs: Date.now() - startedAt,
@@ -1716,16 +1833,35 @@ export class PiAgentSession implements AgentSession {
               returnedSummaryChars: result.length,
               childInputTokens: usage?.inputTokens,
               childOutputTokens: usage?.outputTokens,
+              ...(childState.executionMetrics ?? {}),
             },
           });
         } catch (error) {
+          usage = Object.keys(childState.executionUsage ?? {}).length
+            ? { ...childState.executionUsage }
+            : usage;
           const timeout = error instanceof SubagentError && error.code === 'AGENT_TIMEOUT';
           const turnLimit = error instanceof PiAgentTurnLimitError;
+          const stalled = error instanceof PiAgentStalledBeforeWriteError;
+          const noProgress = error instanceof PiAgentNoProgressError;
+          terminalErrorCode =
+            conflict?.code ??
+            (noProgress
+              ? 'AGENT_NO_PROGRESS'
+              : stalled
+                ? 'AGENT_STALLED_BEFORE_WRITE'
+                : timeout
+                  ? 'AGENT_TIMEOUT'
+                  : turnLimit
+                    ? 'AGENT_MAX_TURNS'
+                    : execution.signal.aborted
+                      ? 'AGENT_CANCELED'
+                      : 'AGENT_FAILED');
           status = conflict
             ? 'conflicted'
             : timeout
-              ? 'interrupted'
-              : turnLimit
+              ? 'incomplete'
+              : turnLimit || stalled || noProgress
                 ? 'incomplete'
                 : execution.signal.aborted
                   ? 'canceled'
@@ -1735,6 +1871,12 @@ export class PiAgentSession implements AgentSession {
             (execution.signal.aborted
               ? String(execution.signal.reason ?? 'Sub-agent canceled.')
               : errorMessage(error));
+          if (status === 'incomplete' && input.agentType === 'locode-page-writer') {
+            const metrics = childState.executionMetrics ?? createPiSubagentMetrics();
+            const minutes = Math.max(1, Math.ceil((Date.now() - startedAt) / 60_000));
+            const writes = metrics.writeCalls + metrics.editCalls;
+            result = `${minutes}分钟内未完成；读取${metrics.resourceReads}份资料（${metrics.uniqueResourceReads}份唯一），${writes === 0 ? '未发生文件写入' : `已尝试${writes}次文件写入`}。${result}`;
+          }
           this.emitTrace(childTrace, {
             level: execution.signal.aborted ? 'warn' : 'error',
             category: 'subagent',
@@ -1748,6 +1890,7 @@ export class PiAgentSession implements AgentSession {
               returnedSummaryChars: result.length,
               childInputTokens: usage?.inputTokens,
               childOutputTokens: usage?.outputTokens,
+              ...(childState.executionMetrics ?? {}),
             },
             error: toAgentTraceError(error),
           });
@@ -1760,18 +1903,15 @@ export class PiAgentSession implements AgentSession {
           filesRead: fileActivity.filesRead,
           filesChanged: fileActivity.filesChanged,
           usage,
+          metrics: {
+            ...(childState.executionMetrics ?? createPiSubagentMetrics()),
+            phase:
+              status === 'completed'
+                ? 'completed'
+                : (childState.executionMetrics?.phase ?? 'generating'),
+          },
           blockers: conflict ? [conflict.message] : undefined,
-          errorCode:
-            conflict?.code ??
-            (status === 'incomplete'
-              ? 'AGENT_MAX_TURNS'
-              : status === 'interrupted'
-                ? 'AGENT_TIMEOUT'
-                : status === 'canceled'
-                  ? 'AGENT_CANCELED'
-                  : status === 'failed'
-                    ? 'AGENT_FAILED'
-                    : undefined),
+          errorCode: conflict?.code ?? terminalErrorCode,
         };
       },
     );
@@ -1810,7 +1950,7 @@ export class PiAgentSession implements AgentSession {
       type: 'subagent_result',
       agentId: run.agentId,
       result: result.summary,
-      isError: result.status !== 'completed',
+      isError: result.status !== 'completed' && result.status !== 'incomplete',
       runId: run.runId,
       rootRunId: run.rootRunId,
       traceId: run.traceId,
@@ -1923,7 +2063,7 @@ export class PiAgentSession implements AgentSession {
       maxActivatedTools: this.runtimeOptions.toolActivation?.maxActivatedTools ?? 8,
     });
     allTools = dedupeTools([...allTools, toolSearch]);
-    return allTools
+    const visible = allTools
       .filter((tool) => this.isToolActive(tool, state))
       .filter(
         (tool) =>
@@ -1940,6 +2080,7 @@ export class PiAgentSession implements AgentSession {
             state.workspace ?? this.runtimeOptions.adapters.workspace,
           ),
       );
+    return visible.map((tool) => wrapPiResourceReadTool(tool, state));
   }
 
   private isToolActive(tool: RuntimeTool, state: PiLoopState): boolean {
@@ -2396,6 +2537,28 @@ export class PiAgentSession implements AgentSession {
     this.assertActive();
     if (this.sending) throw new Error('Cannot change Pi session state while running.');
   }
+}
+
+function safePiToolTraceData(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const source = value as Record<string, unknown>;
+  const allowed = [
+    'workOrderHash',
+    'contextPackHash',
+    'pageHash',
+    'pageBytes',
+    'submission',
+    'repairsRemaining',
+    'contextChars',
+    'contextResourceCount',
+    'omittedOptionalResources',
+    'cached',
+  ];
+  return Object.fromEntries(
+    allowed
+      .filter((key) => ['string', 'number', 'boolean'].includes(typeof source[key]))
+      .map((key) => [key, source[key]]),
+  );
 }
 
 export const piAgentEngineFactory: AgentEngineFactory = {
@@ -2875,6 +3038,146 @@ function isAssistantPresentationEvent(event: AgentStreamEvent): boolean {
     event.type === 'assistant_message' ||
     event.type === 'thinking_delta'
   );
+}
+
+function createPiSubagentMetrics(): SubagentRunMetrics {
+  return {
+    turns: 0,
+    modelRequests: 0,
+    modelDurationMs: 0,
+    resourceReads: 0,
+    uniqueResourceReads: 0,
+    duplicateResourceReads: 0,
+    resourceCacheHits: 0,
+    writeCalls: 0,
+    editCalls: 0,
+    validateCalls: 0,
+    diffCalls: 0,
+    phase: 'loading_context',
+  };
+}
+
+function missingPiLocodePageMilestones(metrics: SubagentRunMetrics): string[] {
+  const missing: string[] = [];
+  if (metrics.writeCalls + metrics.editCalls === 0) missing.push('page submit');
+  if (metrics.validateCalls === 0) missing.push('validate');
+  if (metrics.diffCalls === 0) missing.push('diff');
+  return missing;
+}
+
+function wrapPiResourceReadTool(tool: RuntimeTool, state: PiLoopState): RuntimeTool {
+  if (!['ReadMcpResource', 'ReadSkillResource'].includes(tool.name)) return tool;
+  return {
+    ...tool,
+    async *execute(input, context) {
+      const metrics = state.executionMetrics;
+      if (!metrics || !state.resourceReadKeys) return yield* tool.execute(input, context);
+      metrics.resourceReads += 1;
+      metrics.phase = 'loading_context';
+      const key = piResourceReadKey(tool.name, input);
+      if (state.resourceReadKeys.has(key)) {
+        metrics.duplicateResourceReads += 1;
+        metrics.resourceCacheHits += 1;
+        if (state.executionPolicy?.dedupeResourceReads) {
+          return {
+            content:
+              'Resource already loaded in this sub-agent run. Reuse the earlier content; it was not injected again.',
+            data: { cached: true },
+          };
+        }
+      } else {
+        const limit = state.executionPolicy?.resourceReadLimit;
+        if (limit !== undefined && state.resourceReadKeys.size >= limit) {
+          return {
+            content: `Resource read budget exhausted (${limit} distinct resources). Write the target file now.`,
+            isError: true,
+            errorCode: 'AGENT_RESOURCE_READ_LIMIT',
+          };
+        }
+        state.resourceReadKeys.add(key);
+        metrics.uniqueResourceReads = state.resourceReadKeys.size;
+      }
+      return yield* tool.execute(input, context);
+    },
+  };
+}
+
+function piResourceReadKey(toolName: string, input: unknown): string {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return `${toolName}:unknown`;
+  const source = input as Record<string, unknown>;
+  const uri = typeof source.uri === 'string' ? source.uri.trim() : 'unknown';
+  const server = typeof source.server === 'string' ? source.server.trim() : '';
+  return `${toolName}:${server}:${uri}`;
+}
+
+function recordPiPlannedToolCalls(
+  calls: PiToolCall[],
+  tools: RuntimeTool[],
+  state: PiLoopState,
+): void {
+  const metrics = state.executionMetrics;
+  if (!metrics) return;
+  for (const call of calls) {
+    const tool = tools.find((candidate) => candidate.name === call.name);
+    const repairing = metrics.validateCalls > 0 || metrics.diffCalls > 0;
+    const pageSubmit = call.name.endsWith('locode_page__submit');
+    if (call.name === 'Write' || pageSubmit) metrics.writeCalls += 1;
+    if (call.name === 'Edit') metrics.editCalls += 1;
+    if (call.name.endsWith('artifact__validate')) metrics.validateCalls += 1;
+    if (call.name.endsWith('artifact__diff')) metrics.diffCalls += 1;
+    if (pageSubmit && metrics.writeCalls <= 3) {
+      markPiProgress(state, `page-submit:${metrics.writeCalls}`);
+    }
+    if (call.name.endsWith('artifact__validate')) {
+      markPiProgress(state, `validate:${metrics.writeCalls}`);
+    }
+    if (call.name.endsWith('artifact__diff')) {
+      markPiProgress(state, `diff:${metrics.writeCalls}`);
+    }
+    if (tool?.effects?.workspace === 'write') {
+      metrics.firstWriteAfterMs ??= Math.max(0, Date.now() - (state.runStartedAt ?? Date.now()));
+      metrics.phase = repairing ? 'repairing' : 'writing';
+    } else if (call.name.endsWith('artifact__validate') || call.name.endsWith('artifact__diff')) {
+      metrics.phase = 'validating';
+    } else if (metrics.phase === 'loading_context') {
+      metrics.phase = 'generating';
+    }
+  }
+}
+
+function markPiProgress(state: PiLoopState, milestone: string): void {
+  state.progressMilestones ??= new Set<string>();
+  if (state.progressMilestones.has(milestone)) return;
+  state.progressMilestones.add(milestone);
+  state.progressVersion = (state.progressVersion ?? 0) + 1;
+}
+
+function evaluatePiNoProgress(state: PiLoopState, turnNumber: number): 'none' | 'remind' | 'stop' {
+  const reminder = state.executionPolicy?.noProgressReminderTurns;
+  const stop = state.executionPolicy?.noProgressStopTurns;
+  if (!reminder && !stop) return 'none';
+  const version = state.progressVersion ?? 0;
+  if (turnNumber === 1) {
+    state.observedProgressVersion = version;
+    return 'none';
+  }
+  if (version !== (state.observedProgressVersion ?? 0)) {
+    state.observedProgressVersion = version;
+    state.noProgressTurns = 0;
+    state.noProgressReminderSent = false;
+    return 'none';
+  }
+  state.noProgressTurns = (state.noProgressTurns ?? 0) + 1;
+  if (stop !== undefined && state.noProgressTurns >= stop) return 'stop';
+  if (
+    reminder !== undefined &&
+    state.noProgressTurns >= reminder &&
+    state.noProgressReminderSent !== true
+  ) {
+    state.noProgressReminderSent = true;
+    return 'remind';
+  }
+  return 'none';
 }
 
 function mergePiUsage(target: Record<string, number>, value: unknown): void {

@@ -112,6 +112,13 @@ const SAFE_METADATA_STRING_KEYS = new Set([
   'route',
   'status',
   'errorCode',
+  'toolName',
+  'agentType',
+  'role',
+  'phase',
+  'workOrderHash',
+  'contextPackHash',
+  'pageHash',
 ]);
 
 export function resolveAgentTraceConfig(
@@ -149,7 +156,7 @@ export function resolveAgentTraceConfig(
     maxBytes: positiveNumber(env.AGENT_TRACE_MAX_BYTES, 1024 * 1024 * 1024),
     maxTraceFiles: positiveInteger(env.AGENT_TRACE_MAX_FILES, 500),
     detailRetentionHours: positiveNumber(env.AGENT_TRACE_DETAIL_RETENTION_HOURS, 24),
-    detailMaxBytes: positiveNumber(env.AGENT_TRACE_DETAIL_MAX_BYTES, 100 * 1024 * 1024),
+    detailMaxBytes: positiveNumber(env.AGENT_TRACE_DETAIL_MAX_BYTES, 20 * 1024 * 1024),
     ingestMaxEvents: positiveInteger(env.AGENT_TRACE_INGEST_MAX_EVENTS, 500),
     ingestMaxBytes: positiveNumber(env.AGENT_TRACE_INGEST_MAX_BYTES, 1024 * 1024),
     exportMaxBytes: positiveNumber(env.AGENT_TRACE_EXPORT_MAX_BYTES, 20 * 1024 * 1024),
@@ -627,8 +634,8 @@ export class AgentTraceDetailBuffer {
   private omittedBytes = 0;
 
   constructor(
-    private readonly headLimit = 1024 * 1024,
-    private readonly tailLimit = 3 * 1024 * 1024,
+    private readonly headLimit = 256 * 1024,
+    private readonly tailLimit = 768 * 1024,
   ) {}
 
   add(event: AgentTraceEvent): void {

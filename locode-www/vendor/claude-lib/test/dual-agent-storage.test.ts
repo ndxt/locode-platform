@@ -182,7 +182,22 @@ describe('dual-agent IndexedDB storage', () => {
         result: {
           status: 'completed',
           summary: 'Tests passed',
-          usage: { inputTokens: 10, outputTokens: 3 },
+          usage: { inputTokens: 10, inputCacheTokens: 4, outputTokens: 3 },
+          metrics: {
+            turns: 4,
+            modelRequests: 4,
+            modelDurationMs: 12_000,
+            resourceReads: 3,
+            uniqueResourceReads: 2,
+            duplicateResourceReads: 1,
+            resourceCacheHits: 1,
+            writeCalls: 1,
+            editCalls: 0,
+            validateCalls: 1,
+            diffCalls: 1,
+            firstWriteAfterMs: 5_000,
+            phase: 'completed',
+          },
         },
       },
       {
@@ -208,7 +223,16 @@ describe('dual-agent IndexedDB storage', () => {
       state: 'completed',
       summary: 'Tests passed',
       inputTokens: 10,
+      inputCacheTokens: 4,
       outputTokens: 3,
+      turns: 4,
+      modelRequests: 4,
+      resourceReads: 3,
+      uniqueResourceReads: 2,
+      writeCalls: 1,
+      validateCalls: 1,
+      diffCalls: 1,
+      phase: 'completed',
     });
     reopened.close();
   });

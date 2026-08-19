@@ -52,7 +52,11 @@ import {
   toAgentTraceError,
   type AgentTraceContext,
 } from '../../protocol/trace.js';
-import type { SubagentResult, SubagentTaskRequest } from '../../protocol/subagents.js';
+import type {
+  SubagentResult,
+  SubagentRunMetrics,
+  SubagentTaskRequest,
+} from '../../protocol/subagents.js';
 import {
   createSubagentFileActivity,
   formatSubagentResultsForParent,
@@ -91,6 +95,16 @@ export interface QueryEngineOptions {
   agentPrompt?: string;
   toolFilter?: (tool: RuntimeTool) => boolean;
   writerScopes?: string[];
+  executionPolicy?: Pick<
+    AgentDefinition,
+    | 'resourceReadLimit'
+    | 'dedupeResourceReads'
+    | 'firstWriteReminderTurn'
+    | 'stallWithoutWriteTurn'
+    | 'noProgressReminderTurns'
+    | 'noProgressStopTurns'
+    | 'requirePageWorkflowMilestones'
+  >;
 }
 
 export class QueryEngine {
@@ -102,18 +116,35 @@ export class QueryEngine {
   private readonly agentPrompt?: string;
   private readonly toolFilter?: (tool: RuntimeTool) => boolean;
   private readonly writerScopes: string[];
+  private readonly executionPolicy?: QueryEngineOptions['executionPolicy'];
+  private readonly executionMetrics: SubagentRunMetrics = createSubagentRunMetrics();
+  private readonly resourceReadKeys = new Set<string>();
+  private readonly progressMilestones = new Set<string>();
+  private progressVersion = 0;
+  private observedProgressVersion = 0;
+  private noProgressTurns = 0;
+  private noProgressReminderSent = false;
+  private runStartedAt = 0;
   private activeTrace?: AgentTraceContext;
   private persistedSidechainMessages = 0;
 
   constructor(options: QueryEngineOptions) {
     this.container = options.container;
     this.toolFilter = options.toolFilter;
-    this.tools = options.toolFilter ? options.tools.filter(options.toolFilter) : options.tools;
+    this.executionPolicy = options.executionPolicy;
+    const filteredTools = options.toolFilter
+      ? options.tools.filter(options.toolFilter)
+      : options.tools;
+    this.tools = filteredTools.map((tool) => this.wrapResourceReadTool(tool));
     this.messages = options.messages ?? [];
     this.agentId = options.agentId;
     this.parentToolUseId = options.parentToolUseId;
     this.agentPrompt = options.agentPrompt;
     this.writerScopes = options.writerScopes ?? [];
+  }
+
+  getExecutionMetrics(): SubagentRunMetrics {
+    return { ...this.executionMetrics };
   }
 
   getMessages(): RuntimeMessage[] {
@@ -128,6 +159,7 @@ export class QueryEngine {
 
   async *submitMessage(input: string | UserInput): AsyncGenerator<AgentStreamEvent, string> {
     const startedAt = Date.now();
+    this.runStartedAt = startedAt;
     const suppliedTrace = typeof input === 'string' ? undefined : input.trace;
     const runTrace = createAgentTraceContext({
       ...suppliedTrace,
@@ -201,6 +233,7 @@ export class QueryEngine {
     let finalText = '';
     let stopReason: string | null | undefined;
     let usage: unknown;
+    const aggregateUsage: Record<string, number> = {};
     let outputTokenRecoveries = 0;
     let toolInputRecoveries = 0;
     let backgroundBarrierUsed = false;
@@ -208,6 +241,71 @@ export class QueryEngine {
 
     try {
       for (let turn = 0; turn < this.container.maxTurns; turn++) {
+        const turnNumber = turn + 1;
+        this.executionMetrics.turns = turnNumber;
+        const noProgressAction = this.evaluateNoProgress(turnNumber);
+        if (noProgressAction === 'stop') {
+          const message = `Page writer stopped after ${this.noProgressTurns} consecutive model turns without a new workflow milestone.`;
+          emitAgentTrace(this.container.adapters.trace, {
+            source: 'core.runtime',
+            level: 'warn',
+            category: 'subagent',
+            name: 'subagent.no_progress',
+            context: this.activeTrace ?? runTrace,
+            data: {
+              errorCode: 'AGENT_NO_PROGRESS',
+              turn: turnNumber,
+              phase: this.executionMetrics.phase,
+            },
+          });
+          yield makeFinalResult(finalText, true, 'no_progress', aggregateUsage, [message]);
+          await this.persistTranscript();
+          return finalText;
+        }
+        if (noProgressAction === 'remind') {
+          this.messages.push({
+            id: createMessageId('user'),
+            role: 'user',
+            content:
+              'Runtime progress check: no new page milestone was reached in consecutive model turns. Continue with the next concrete milestone now: submit the PageSchema object, validate it, diff it, or report one precise blocker.',
+            metadata: {
+              runtime: 'no_progress_reminder',
+              turn: turnNumber,
+              phase: this.executionMetrics.phase,
+            },
+          });
+          await this.persistTranscript();
+        }
+        if (
+          this.executionPolicy?.stallWithoutWriteTurn === turnNumber &&
+          this.executionMetrics.writeCalls + this.executionMetrics.editCalls === 0
+        ) {
+          const message = `Page writer stopped before model turn ${turnNumber}: no workspace write was attempted. Start from the supplied context and write the target file before further research.`;
+          emitAgentTrace(this.container.adapters.trace, {
+            source: 'core.runtime',
+            level: 'warn',
+            category: 'subagent',
+            name: 'subagent.stalled_before_write',
+            context: this.activeTrace ?? runTrace,
+            data: { errorCode: 'AGENT_STALLED_BEFORE_WRITE', turn: turnNumber },
+          });
+          yield makeFinalResult(finalText, true, 'stalled_before_write', aggregateUsage, [message]);
+          await this.persistTranscript();
+          return finalText;
+        }
+        if (
+          this.executionPolicy?.firstWriteReminderTurn === turnNumber &&
+          this.executionMetrics.writeCalls + this.executionMetrics.editCalls === 0
+        ) {
+          this.messages.push({
+            id: createMessageId('user'),
+            role: 'user',
+            content:
+              'Runtime guard: begin writing the complete delegated file now. Do not load more background material unless the write is blocked by one specific missing fact.',
+            metadata: { runtime: 'first_write_required', turn: turnNumber },
+          });
+          await this.persistTranscript();
+        }
         const turnTrace = createAgentTraceContext({
           ...runTrace,
           turnId: `turn_${turn + 1}_${randomUUID()}`,
@@ -256,9 +354,9 @@ export class QueryEngine {
           this.container.subagentCoordinator.list(runTrace.rootRunId).some((run) => run.background);
         let assistant: TurnResult;
         try {
-          assistant = yield* this.runModelTurn({}, suppressPreliminaryAssistant);
+          assistant = yield* this.runMeasuredModelTurn({}, suppressPreliminaryAssistant);
           if (this.needsRequiredToolChoiceRetry(assistant)) {
-            assistant = yield* this.runModelTurn(
+            assistant = yield* this.runMeasuredModelTurn(
               { toolChoice: 'required' },
               suppressPreliminaryAssistant,
             );
@@ -331,7 +429,8 @@ export class QueryEngine {
         }
 
         stopReason = assistant.stopReason;
-        usage = assistant.usage;
+        mergeNumericUsage(aggregateUsage, assistant.usage);
+        usage = aggregateUsage;
         const outputLimitHit = isOutputTokenLimitStopReason(assistant.stopReason);
         let assistantToolCalls = outputLimitHit ? [] : assistant.toolCalls;
         if (assistantToolCalls.length > 0) {
@@ -368,6 +467,7 @@ export class QueryEngine {
             return finalText;
           }
         }
+        this.recordPlannedToolCalls(assistantToolCalls);
         finalText = assistant.text;
         if (assistant.text.length > 0 || assistantToolCalls.length > 0) {
           this.messages.push({
@@ -534,7 +634,9 @@ export class QueryEngine {
         `Maximum agent turns reached (${this.container.maxTurns}).`,
       );
       yield runtimeError(`Maximum agent turns reached (${this.container.maxTurns}).`, this.agentId);
-      yield makeFinalResult(finalText, true, 'max_turns', usage, ['Maximum agent turns reached.']);
+      yield makeFinalResult(finalText, true, 'max_turns', aggregateUsage, [
+        'Maximum agent turns reached.',
+      ]);
       await this.persistTranscript();
       return finalText;
     } catch (error) {
@@ -660,6 +762,19 @@ export class QueryEngine {
     }
   }
 
+  private async *runMeasuredModelTurn(
+    options: RunModelTurnOptions = {},
+    suppressAssistantPresentation = false,
+  ): AsyncGenerator<AgentStreamEvent, TurnResult> {
+    const startedAt = Date.now();
+    this.executionMetrics.modelRequests += 1;
+    try {
+      return yield* this.runModelTurn(options, suppressAssistantPresentation);
+    } finally {
+      this.executionMetrics.modelDurationMs += Math.max(0, Date.now() - startedAt);
+    }
+  }
+
   private async *runSubagent(input: {
     agentType: string;
     description: string;
@@ -753,6 +868,7 @@ export class QueryEngine {
       contextSummary: input.contextSummary,
       model: modelResolution.model,
       maxTurns: input.maxTurns ?? definition.maxTurns,
+      maxRunMs: definition.maxRunMs,
       depth: 1,
       background: input.runInBackground,
       parentToolUseId: input.parentToolUseId,
@@ -856,6 +972,7 @@ export class QueryEngine {
         agentPrompt: definition.prompt,
         toolFilter: childToolFilter,
         writerScopes: execution.run.writeScopes,
+        executionPolicy: definition,
       });
 
       const contextPackBytes = new TextEncoder().encode(
@@ -935,6 +1052,8 @@ export class QueryEngine {
       const stoppedIncomplete =
         stopReason === 'incomplete' ||
         stopReason === 'max_turns' ||
+        stopReason === 'stalled_before_write' ||
+        stopReason === 'no_progress' ||
         isOutputTokenLimitStopReason(stopReason);
       let resultStatus: SubagentResult['status'] = conflict
         ? 'conflicted'
@@ -946,15 +1065,45 @@ export class QueryEngine {
       const diagnostic = finalErrors[0] ?? lastRuntimeError?.message;
       let errorCode = conflict?.code ?? lastRuntimeError?.code;
       if (!errorCode && stopReason === 'max_turns') errorCode = 'AGENT_MAX_TURNS';
+      if (!errorCode && stopReason === 'stalled_before_write') {
+        errorCode = 'AGENT_STALLED_BEFORE_WRITE';
+      }
+      if (!errorCode && stopReason === 'no_progress') errorCode = 'AGENT_NO_PROGRESS';
       if (!errorCode && isOutputTokenLimitStopReason(stopReason)) {
         errorCode = 'AGENT_OUTPUT_LIMIT';
+      }
+      const metrics = childEngine.getExecutionMetrics();
+      const missingPageMilestones =
+        definition.requirePageWorkflowMilestones === true && resultStatus === 'completed'
+          ? missingLocodePageMilestones(metrics)
+          : [];
+      const workflowDiagnostic = missingPageMilestones.length
+        ? `Page workflow ended before required milestone(s): ${missingPageMilestones.join(', ')}.`
+        : undefined;
+      if (workflowDiagnostic) {
+        resultStatus = 'incomplete';
+        errorCode = 'AGENT_WORKFLOW_INCOMPLETE';
       }
       let resultSummary = conflict?.message || text.trim();
       if (resultStatus === 'incomplete') {
         const reason =
-          diagnostic ?? `Sub-agent stopped before completion (${stopReason ?? 'unknown'}).`;
+          workflowDiagnostic ??
+          diagnostic ??
+          `Sub-agent stopped before completion (${stopReason ?? 'unknown'}).`;
         const changed = summarizeChangedFiles(fileActivity.filesChanged);
-        resultSummary = changed ? `${reason} ${changed}` : reason;
+        if (input.agentType === 'locode-page-writer') {
+          const elapsedMinutes = Math.max(
+            1,
+            Math.ceil(
+              (Date.now() - Date.parse(execution.run.startedAt ?? execution.run.createdAt)) /
+                60_000,
+            ),
+          );
+          const writes = metrics.writeCalls + metrics.editCalls;
+          resultSummary = `${elapsedMinutes}分钟内未完成；读取${metrics.resourceReads}份资料（${metrics.uniqueResourceReads}份唯一），${writes === 0 ? '未发生文件写入' : `已尝试${writes}次文件写入`}。${reason}${changed ? ` ${changed}` : ''}`;
+        } else {
+          resultSummary = changed ? `${reason} ${changed}` : reason;
+        }
         errorCode ??= 'AGENT_INCOMPLETE';
       } else if (!resultSummary && resultStatus === 'completed') {
         const changed = summarizeChangedFiles(fileActivity.filesChanged);
@@ -988,14 +1137,17 @@ export class QueryEngine {
           returnedSummaryChars: resultSummary.length,
           childInputTokens: normalizedUsage?.inputTokens,
           childOutputTokens: normalizedUsage?.outputTokens,
+          ...childEngine.getExecutionMetrics(),
         },
       });
+      metrics.phase = resultStatus === 'completed' ? 'completed' : metrics.phase;
       return {
         status: resultStatus,
         summary: resultSummary,
         filesRead: fileActivity.filesRead,
         filesChanged: fileActivity.filesChanged,
         usage: normalizedUsage,
+        metrics,
         errors: finalErrors.length > 0 ? finalErrors : undefined,
         stopReason,
         errorCode,
@@ -1044,7 +1196,7 @@ export class QueryEngine {
       type: 'subagent_result',
       agentId: run.agentId,
       result: result.summary,
-      isError: result.status !== 'completed',
+      isError: result.status !== 'completed' && result.status !== 'incomplete',
       runId: run.runId,
       rootRunId: run.rootRunId,
       traceId: run.traceId,
@@ -1057,6 +1209,108 @@ export class QueryEngine {
 
   private visibleTools(): RuntimeTool[] {
     return this.tools;
+  }
+
+  private wrapResourceReadTool(tool: RuntimeTool): RuntimeTool {
+    if (!['ReadMcpResource', 'ReadSkillResource'].includes(tool.name)) return tool;
+    const { executionMetrics, resourceReadKeys, executionPolicy } = this;
+    return {
+      ...tool,
+      async *execute(input, context) {
+        const key = resourceReadKey(tool.name, input);
+        executionMetrics.resourceReads += 1;
+        executionMetrics.phase = 'loading_context';
+        if (resourceReadKeys.has(key)) {
+          executionMetrics.duplicateResourceReads += 1;
+          executionMetrics.resourceCacheHits += 1;
+          if (executionPolicy?.dedupeResourceReads) {
+            return {
+              content: `Resource already loaded in this sub-agent run (${resourceReadLabel(input)}). Reuse the earlier content; it was not injected again.`,
+              data: { cached: true },
+            };
+          }
+        } else {
+          const limit = executionPolicy?.resourceReadLimit;
+          if (limit !== undefined && resourceReadKeys.size >= limit) {
+            return {
+              content: `Resource read budget exhausted (${limit} distinct resources). Use the supplied context and write the target file now.`,
+              isError: true,
+              errorCode: 'AGENT_RESOURCE_READ_LIMIT',
+            };
+          }
+          resourceReadKeys.add(key);
+          executionMetrics.uniqueResourceReads = resourceReadKeys.size;
+        }
+        return yield* tool.execute(input, context);
+      },
+    };
+  }
+
+  private recordPlannedToolCalls(toolCalls: RuntimeToolCall[]): void {
+    for (const call of toolCalls) {
+      const tool = this.tools.find((candidate) => candidate.name === call.name);
+      const repairing =
+        this.executionMetrics.validateCalls > 0 || this.executionMetrics.diffCalls > 0;
+      const pageSubmit = call.name.endsWith('locode_page__submit');
+      if (call.name === 'Write' || pageSubmit) this.executionMetrics.writeCalls += 1;
+      if (call.name === 'Edit') this.executionMetrics.editCalls += 1;
+      if (call.name.endsWith('artifact__validate')) this.executionMetrics.validateCalls += 1;
+      if (call.name.endsWith('artifact__diff')) this.executionMetrics.diffCalls += 1;
+      if (pageSubmit && this.executionMetrics.writeCalls <= 3) {
+        this.markProgress(`page-submit:${this.executionMetrics.writeCalls}`);
+      }
+      if (call.name.endsWith('artifact__validate')) {
+        this.markProgress(`validate:${this.executionMetrics.writeCalls}`);
+      }
+      if (call.name.endsWith('artifact__diff')) {
+        this.markProgress(`diff:${this.executionMetrics.writeCalls}`);
+      }
+      if (tool?.effects?.workspace === 'write') {
+        if (this.executionMetrics.firstWriteAfterMs === undefined) {
+          this.executionMetrics.firstWriteAfterMs = Math.max(0, Date.now() - this.runStartedAt);
+        }
+        this.executionMetrics.phase = repairing ? 'repairing' : 'writing';
+      } else if (call.name.endsWith('artifact__validate')) {
+        this.executionMetrics.phase = 'validating';
+      } else if (call.name.endsWith('artifact__diff')) {
+        this.executionMetrics.phase = 'validating';
+      } else if (this.executionMetrics.phase === 'loading_context') {
+        this.executionMetrics.phase = 'generating';
+      }
+    }
+  }
+
+  private markProgress(milestone: string): void {
+    if (this.progressMilestones.has(milestone)) return;
+    this.progressMilestones.add(milestone);
+    this.progressVersion += 1;
+  }
+
+  private evaluateNoProgress(turnNumber: number): 'none' | 'remind' | 'stop' {
+    const reminder = this.executionPolicy?.noProgressReminderTurns;
+    const stop = this.executionPolicy?.noProgressStopTurns;
+    if (!reminder && !stop) return 'none';
+    if (turnNumber === 1) {
+      this.observedProgressVersion = this.progressVersion;
+      return 'none';
+    }
+    if (this.progressVersion !== this.observedProgressVersion) {
+      this.observedProgressVersion = this.progressVersion;
+      this.noProgressTurns = 0;
+      this.noProgressReminderSent = false;
+      return 'none';
+    }
+    this.noProgressTurns += 1;
+    if (stop !== undefined && this.noProgressTurns >= stop) return 'stop';
+    if (
+      reminder !== undefined &&
+      this.noProgressTurns >= reminder &&
+      !this.noProgressReminderSent
+    ) {
+      this.noProgressReminderSent = true;
+      return 'remind';
+    }
+    return 'none';
   }
 
   private async *executeToolCallBatches(
@@ -1293,7 +1547,8 @@ export class QueryEngine {
 
   private refreshToolPool(): void {
     const tools = this.container.createToolsForSession(createToolRegistryContext(this.container));
-    this.tools = this.toolFilter ? tools.filter(this.toolFilter) : tools;
+    const filtered = this.toolFilter ? tools.filter(this.toolFilter) : tools;
+    this.tools = filtered.map((tool) => this.wrapResourceReadTool(tool));
   }
 
   async refreshSkills(): Promise<void> {
@@ -1460,7 +1715,13 @@ function numericUsage(value: unknown): Record<string, number> | undefined {
     source.output_tokens,
     source.completion_tokens,
   );
+  const inputCacheTokens = firstNumericUsageValue(
+    source.inputCacheTokens,
+    source.input_cache_tokens,
+    source.cache_read_input_tokens,
+  );
   if (inputTokens !== undefined) result.inputTokens = inputTokens;
+  if (inputCacheTokens !== undefined) result.inputCacheTokens = inputCacheTokens;
   if (outputTokens !== undefined) result.outputTokens = outputTokens;
   if (result.totalTokens === undefined) {
     const totalTokens =
@@ -1471,6 +1732,56 @@ function numericUsage(value: unknown): Record<string, number> | undefined {
     if (totalTokens !== undefined) result.totalTokens = totalTokens;
   }
   return Object.keys(result).length > 0 ? result : undefined;
+}
+
+function mergeNumericUsage(target: Record<string, number>, value: unknown): void {
+  const normalized = numericUsage(value);
+  if (!normalized) return;
+  for (const [key, candidate] of Object.entries(normalized)) {
+    target[key] = (target[key] ?? 0) + candidate;
+  }
+}
+
+function createSubagentRunMetrics(): SubagentRunMetrics {
+  return {
+    turns: 0,
+    modelRequests: 0,
+    modelDurationMs: 0,
+    resourceReads: 0,
+    uniqueResourceReads: 0,
+    duplicateResourceReads: 0,
+    resourceCacheHits: 0,
+    writeCalls: 0,
+    editCalls: 0,
+    validateCalls: 0,
+    diffCalls: 0,
+    phase: 'loading_context',
+  };
+}
+
+function missingLocodePageMilestones(metrics: SubagentRunMetrics): string[] {
+  const missing: string[] = [];
+  if (metrics.writeCalls + metrics.editCalls === 0) missing.push('page submit');
+  if (metrics.validateCalls === 0) missing.push('validate');
+  if (metrics.diffCalls === 0) missing.push('diff');
+  return missing;
+}
+
+function resourceReadKey(toolName: string, input: unknown): string {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return `${toolName}:unknown`;
+  }
+  const source = input as Record<string, unknown>;
+  const uri = typeof source.uri === 'string' ? source.uri.trim() : 'unknown';
+  const server = typeof source.server === 'string' ? source.server.trim() : '';
+  return `${toolName}:${server}:${uri}`;
+}
+
+function resourceReadLabel(input: unknown): string {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return 'unknown resource';
+  const uri = (input as Record<string, unknown>).uri;
+  if (typeof uri !== 'string') return 'unknown resource';
+  return uri.length <= 120 ? uri : `${uri.slice(0, 117)}...`;
 }
 
 function firstNumericUsageValue(...values: unknown[]): number | undefined {

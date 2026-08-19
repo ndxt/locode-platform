@@ -47,11 +47,36 @@ export interface SubagentResult {
   blockers?: string[];
   nextSteps?: string[];
   usage?: Record<string, number>;
+  metrics?: SubagentRunMetrics;
   errors?: string[];
   stopReason?: string | null;
   traceId: string;
   runId: string;
   errorCode?: string;
+}
+
+export type SubagentPhase =
+  | 'loading_context'
+  | 'generating'
+  | 'writing'
+  | 'validating'
+  | 'repairing'
+  | 'completed';
+
+export interface SubagentRunMetrics {
+  turns: number;
+  modelRequests: number;
+  modelDurationMs: number;
+  resourceReads: number;
+  uniqueResourceReads: number;
+  duplicateResourceReads: number;
+  resourceCacheHits: number;
+  writeCalls: number;
+  editCalls: number;
+  validateCalls: number;
+  diffCalls: number;
+  firstWriteAfterMs?: number;
+  phase: SubagentPhase;
 }
 
 export interface SubagentFileActivity {
@@ -113,6 +138,7 @@ export interface SubagentRun {
   queueWaitMs?: number;
   schedulerPoolId?: string;
   schedulerErrorCode?: string;
+  metrics?: SubagentRunMetrics;
   result?: SubagentResult;
 }
 
@@ -150,6 +176,7 @@ export interface SubagentTaskRequest {
   contextSummary?: string;
   model?: string;
   maxTurns?: number;
+  maxRunMs?: number;
   depth?: number;
   background?: boolean;
   parentToolUseId?: string;

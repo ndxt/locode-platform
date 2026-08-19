@@ -144,6 +144,7 @@ export class BrowserSubagentRunStore {
       );
       const result = asRecord(snapshot.result);
       const usage = asRecord(result?.usage);
+      const metrics = asRecord(result?.metrics);
       const state = normalizeSubagentState(snapshot.state, result?.status);
       const record: WebSubagentRunRecord = {
         id: snapshot.runId,
@@ -185,7 +186,23 @@ export class BrowserSubagentRunStore {
           stringValue(result?.errorCode) ?? snapshot.schedulerErrorCode ?? existing?.errorCode,
         errorMessage: stringValue(result?.errorMessage) ?? existing?.errorMessage,
         inputTokens: numberValue(usage?.inputTokens) ?? existing?.inputTokens,
+        inputCacheTokens: numberValue(usage?.inputCacheTokens) ?? existing?.inputCacheTokens,
         outputTokens: numberValue(usage?.outputTokens) ?? existing?.outputTokens,
+        phase: stringValue(metrics?.phase) ?? existing?.phase,
+        turns: numberValue(metrics?.turns) ?? existing?.turns,
+        modelRequests: numberValue(metrics?.modelRequests) ?? existing?.modelRequests,
+        modelDurationMs: numberValue(metrics?.modelDurationMs) ?? existing?.modelDurationMs,
+        resourceReads: numberValue(metrics?.resourceReads) ?? existing?.resourceReads,
+        uniqueResourceReads:
+          numberValue(metrics?.uniqueResourceReads) ?? existing?.uniqueResourceReads,
+        duplicateResourceReads:
+          numberValue(metrics?.duplicateResourceReads) ?? existing?.duplicateResourceReads,
+        resourceCacheHits: numberValue(metrics?.resourceCacheHits) ?? existing?.resourceCacheHits,
+        writeCalls: numberValue(metrics?.writeCalls) ?? existing?.writeCalls,
+        editCalls: numberValue(metrics?.editCalls) ?? existing?.editCalls,
+        validateCalls: numberValue(metrics?.validateCalls) ?? existing?.validateCalls,
+        diffCalls: numberValue(metrics?.diffCalls) ?? existing?.diffCalls,
+        firstWriteAfterMs: numberValue(metrics?.firstWriteAfterMs) ?? existing?.firstWriteAfterMs,
         createdAt: dateValue(snapshot.createdAt) ?? existing?.createdAt ?? now,
         startedAt:
           dateValue(snapshot.startedAt) ??

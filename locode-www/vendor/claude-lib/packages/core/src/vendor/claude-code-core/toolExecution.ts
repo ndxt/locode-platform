@@ -178,6 +178,7 @@ export async function* executeToolCall(input: {
         toolName: toolCall.name,
         isError: Boolean(result.isError),
         errorCode: result.errorCode,
+        ...safeToolTraceData(result.data),
       },
       ...(result.isError
         ? {
@@ -194,6 +195,28 @@ export async function* executeToolCall(input: {
     modelVisibleContent: modelContent.content,
     fullResult: modelContent.truncated ? result.content : result.fullResult,
   };
+}
+
+function safeToolTraceData(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const source = value as Record<string, unknown>;
+  const allowed = [
+    'workOrderHash',
+    'contextPackHash',
+    'pageHash',
+    'pageBytes',
+    'submission',
+    'repairsRemaining',
+    'contextChars',
+    'contextResourceCount',
+    'omittedOptionalResources',
+    'cached',
+  ];
+  return Object.fromEntries(
+    allowed
+      .filter((key) => ['string', 'number', 'boolean'].includes(typeof source[key]))
+      .map((key) => [key, source[key]]),
+  );
 }
 
 export function toolResultMetadata(

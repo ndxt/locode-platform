@@ -24,6 +24,7 @@ test('trace config defaults to metadata in development and off in production', (
   assert.equal(development.configReadEnabled, true);
   assert.equal(development.enforceLevel, false);
   assert.equal(development.enforceMaxLevel, false);
+  assert.equal(development.detailMaxBytes, 20 * 1024 * 1024);
 
   const production = resolveAgentTraceConfig({ NODE_ENV: 'production' }, '/project');
   assert.equal(production.level, 'off');

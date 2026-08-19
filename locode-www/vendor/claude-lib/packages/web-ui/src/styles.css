@@ -3302,6 +3302,13 @@ button:disabled {
   white-space: nowrap;
 }
 
+.agent-run-metrics {
+  margin-top: 3px;
+  color: #6f7771;
+  font-size: 9px;
+  line-height: 1.45;
+}
+
 .agent-run-description {
   margin-top: 2px;
   font-size: 11px;

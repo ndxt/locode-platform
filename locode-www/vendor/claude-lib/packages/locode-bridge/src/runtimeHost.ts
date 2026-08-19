@@ -75,6 +75,11 @@ import {
   createLocodeTestRuntimeTools,
   type LocodeSavedTestCaseRunInput,
 } from './locodeTestRuntimeTools.js';
+import { createLocodePageWriterAgentProvider } from './locodePageWriterAgent.js';
+import {
+  LOCODE_PAGE_DELEGATE_TOOL_NAME,
+  createLocodePageRuntimeToolFactory,
+} from './locodePageRuntimeTools.js';
 
 export type LocodeChatMode = 'assistant' | 'design';
 
@@ -269,7 +274,7 @@ export async function createLocodeRuntimeHost(
       trace: traceRecorder,
       permissions: permissionAdapter,
       storage,
-      agents: createBrowserAgentProvider(),
+      agents: createLocodePageWriterAgentProvider(createBrowserAgentProvider()),
       skills:
         engineId === 'pi'
           ? createCompositeSkillProvider([
@@ -427,10 +432,13 @@ export function createLocodeRuntimeToolRegistry(
   const registryOptions = isRuntimeToolRegistryOptions(options)
     ? options
     : { locodeDatabaseMcpTools: options };
+  const pageTools = createLocodePageRuntimeToolFactory();
   return {
     createTools(context) {
+      const coreTools = createToolPool(context);
       const tools = dedupeRuntimeToolsByName([
-        ...createToolPool(context),
+        ...coreTools,
+        ...pageTools.createTools(coreTools.find((tool) => tool.name === 'Write')),
         ...createLocodeDatabaseMcpTools(registryOptions.locodeDatabaseMcpTools),
         ...createLocodeMenuMcpTools(registryOptions.locodeMenuMcpTools),
         ...createLocodeTestRuntimeTools({
@@ -591,8 +599,11 @@ function createLocodeMemoryServiceFactory(): ReturnType<
 
 function locodeActionInstructionBlock(): string {
   return [
-    '## Locode page action and Gateway invocation rules',
+    '## Locode page generation and Gateway invocation rules',
     '',
+    `- When sub-agents are enabled and one or more pages remain, create a complete typed page work order and call ${LOCODE_PAGE_DELEGATE_TOOL_NAME} once per independent page. Never launch page generation through the generic Agent tool.`,
+    '- A page work order must contain the application/module/file ids, target path and mode, page kind/components, exact API methods and request/response fields, business fields, primary key, features/actions, referenced pages, and acceptance criteria. If facts are missing, resolve them before delegation.',
+    '- The runtime compiles Locode/page/theme references before the page child starts. The child submits a PageSchema object, then validates and diffs by path. The parent owns Stage, Commit, cross-page integration, and final acceptance.',
     '- Page files (`*.page.json`) use `callGateway` actions to invoke Gateway API files.',
     '- To change the HTTP method used by a page invocation, edit the page action field `method` directly. Valid values are `GET`, `POST`, `PUT`, and `DELETE`.',
     '- Do not treat the Gateway file `meta.taskType` as the page invocation method. Gateway `taskType` is only the source used to infer the page action method when wiring an existing API.',

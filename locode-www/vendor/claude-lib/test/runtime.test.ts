@@ -1093,6 +1093,257 @@ describe('ClaudeCodeAgentRuntime', () => {
     }
   });
 
+  it('stops a page writer before turn 6 when repeated resource reads never lead to a write', async () => {
+    const workspace = await createTempWorkspace();
+    let childRequests = 0;
+    let resourceLoads = 0;
+    try {
+      const model = new ScriptedModel(async (request) => {
+        if (request.metadata?.agentType === 'locode-page-writer') {
+          childRequests += 1;
+          return streamEvents([
+            { type: 'message_start', messageId: `page_writer_${childRequests}` },
+            {
+              type: 'tool_use_delta',
+              index: 0,
+              toolUseId: `page_resource_${childRequests}`,
+              name: 'ReadMcpResource',
+              inputDelta: '{"uri":"skill://locode/page"}',
+            },
+            { type: 'message_stop', stopReason: 'tool_calls' },
+          ]);
+        }
+        if (request.messages.some((message) => message.role === 'tool')) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'page_parent_done' },
+            { type: 'text_delta', text: 'page child stopped safely' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ]);
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'page_parent_delegate' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'page_agent',
+            name: 'Agent',
+            inputDelta: JSON.stringify({
+              subagent_type: 'locode-page-writer',
+              description: 'generate one page',
+              prompt: 'Generate pages/dashboard.page.json.',
+              access: 'write',
+              write_scopes: ['pages/dashboard.page.json'],
+            }),
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ]);
+      });
+      const workspaceAdapter = createNodeWorkspaceAdapter(workspace.cwd) as ReturnType<
+        typeof createNodeWorkspaceAdapter
+      > & { capabilities?: { atomicWriteCas?: boolean } };
+      workspaceAdapter.capabilities = { atomicWriteCas: true };
+      const runtime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: true },
+        adapters: {
+          model,
+          workspace: workspaceAdapter,
+          permissions: autoPermission(),
+          agents: {
+            async listAgents() {
+              return [
+                {
+                  name: 'locode-page-writer',
+                  description: 'Generate one Locode page.',
+                  prompt: 'Write one page, then validate and diff it.',
+                  tools: ['ReadMcpResource', 'Write'],
+                  source: 'managed',
+                  access: 'write',
+                  maxTurns: 10,
+                  maxRunMs: 6 * 60_000,
+                  resourceReadLimit: 8,
+                  dedupeResourceReads: true,
+                  firstWriteReminderTurn: 4,
+                  stallWithoutWriteTurn: 6,
+                },
+              ];
+            },
+          },
+          mcp: {
+            async listResources() {
+              return [];
+            },
+            async readResource(uri) {
+              resourceLoads += 1;
+              return { uri, text: 'compact page guidance' };
+            },
+          },
+        },
+      });
+      const session = await runtime.createSession({ cwd: workspace.cwd });
+      const events = await collect(session.send('delegate the page'));
+      const [run] = session.listSubagents();
+
+      expect(
+        childRequests,
+        JSON.stringify(
+          { run, events: events.filter((event) => event.type !== 'session_init') },
+          null,
+          2,
+        ),
+      ).toBe(5);
+      expect(resourceLoads).toBe(1);
+      expect(run?.state).toBe('incomplete');
+      expect(run?.result).toMatchObject({
+        status: 'incomplete',
+        errorCode: 'AGENT_STALLED_BEFORE_WRITE',
+        metrics: {
+          turns: 6,
+          resourceReads: 5,
+          uniqueResourceReads: 1,
+          duplicateResourceReads: 4,
+          resourceCacheHits: 4,
+          writeCalls: 0,
+        },
+      });
+      expect(run?.result?.summary).toContain('未发生文件写入');
+      expect(
+        events.some(
+          (event) => event.type === 'subagent_result' && event.result.includes('未发生文件写入'),
+        ),
+      ).toBe(true);
+      expect(events.at(-1)).toMatchObject({
+        type: 'result',
+        text: 'page child stopped safely',
+        isError: false,
+      });
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('caps a page writer at eight distinct extra resources in one model turn', async () => {
+    const workspace = await createTempWorkspace();
+    let childRequests = 0;
+    let resourceLoads = 0;
+    try {
+      const model = new ScriptedModel(async (request) => {
+        if (request.metadata?.agentType === 'locode-page-writer') {
+          childRequests += 1;
+          if (childRequests > 1) {
+            return streamEvents([
+              { type: 'message_start', messageId: 'resource_limit_child_done' },
+              { type: 'text_delta', text: 'resource budget respected' },
+              {
+                type: 'message_stop',
+                stopReason: 'stop',
+                usage: { input_tokens: 20, cache_read_input_tokens: 6, output_tokens: 2 },
+              },
+            ]);
+          }
+          return streamEvents([
+            { type: 'message_start', messageId: 'resource_limit_child_tools' },
+            ...Array.from({ length: 9 }, (_, index) => ({
+              type: 'tool_use_delta' as const,
+              index,
+              toolUseId: `resource_${index}`,
+              name: 'ReadMcpResource',
+              inputDelta: JSON.stringify({ uri: `skill://locode/page/${index}` }),
+            })),
+            {
+              type: 'message_stop',
+              stopReason: 'tool_calls',
+              usage: { input_tokens: 10, cache_read_input_tokens: 4, output_tokens: 1 },
+            },
+          ]);
+        }
+        if (request.messages.some((message) => message.role === 'tool')) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'resource_limit_parent_done' },
+            { type: 'text_delta', text: 'done' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ]);
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'resource_limit_parent_delegate' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'resource_limit_agent',
+            name: 'Agent',
+            inputDelta: JSON.stringify({
+              subagent_type: 'locode-page-writer',
+              description: 'resource bounded page',
+              prompt: 'Generate pages/resource.page.json.',
+              access: 'write',
+              write_scopes: ['pages/resource.page.json'],
+            }),
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ]);
+      });
+      const workspaceAdapter = createNodeWorkspaceAdapter(workspace.cwd) as ReturnType<
+        typeof createNodeWorkspaceAdapter
+      > & { capabilities?: { atomicWriteCas?: boolean } };
+      workspaceAdapter.capabilities = { atomicWriteCas: true };
+      const runtime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: true },
+        adapters: {
+          model,
+          workspace: workspaceAdapter,
+          permissions: autoPermission(),
+          agents: {
+            async listAgents() {
+              return [
+                {
+                  name: 'locode-page-writer',
+                  description: 'Generate one Locode page.',
+                  prompt: 'Write one page.',
+                  tools: ['ReadMcpResource', 'Write'],
+                  source: 'managed',
+                  access: 'write',
+                  maxTurns: 10,
+                  resourceReadLimit: 8,
+                  dedupeResourceReads: true,
+                  firstWriteReminderTurn: 4,
+                  stallWithoutWriteTurn: 6,
+                },
+              ];
+            },
+          },
+          mcp: {
+            async listResources() {
+              return [];
+            },
+            async readResource(uri) {
+              resourceLoads += 1;
+              return { uri, text: 'page guidance' };
+            },
+          },
+        },
+      });
+      const session = await runtime.createSession({ cwd: workspace.cwd });
+      await collect(session.send('delegate with a resource budget'));
+      const [run] = session.listSubagents();
+
+      expect(resourceLoads).toBe(8);
+      expect(run?.result).toMatchObject({
+        status: 'completed',
+        usage: {
+          inputTokens: 30,
+          inputCacheTokens: 10,
+          outputTokens: 3,
+          totalTokens: 33,
+        },
+        metrics: {
+          resourceReads: 9,
+          uniqueResourceReads: 8,
+        },
+      });
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
   it('rejects a write task assigned to a read-only role before starting a child', async () => {
     const workspace = await createTempWorkspace();
     try {

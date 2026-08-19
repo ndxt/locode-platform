@@ -95,6 +95,8 @@ export type {
   SubagentFileActivity,
   SubagentHandle,
   SubagentResult,
+  SubagentRunMetrics,
+  SubagentPhase,
   SubagentRun,
   SubagentRunSummary,
   SubagentRunListener,

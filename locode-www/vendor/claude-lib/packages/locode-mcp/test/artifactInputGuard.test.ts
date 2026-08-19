@@ -159,6 +159,65 @@ test('artifact runtime preserves a valid artifact payload larger than 7KB', asyn
   assert.ok(receivedSize > 7 * 1024);
 });
 
+test('runtime validate and diff hydrate a complete page artifact from a workspace path', async () => {
+  const page = validPageContent('page-from-path');
+  const received: Array<{ tool: string; artifacts: unknown[] }> = [];
+  const tools = createLocodeArtifactRuntimeTools({
+    applicationId: 'app1',
+    validateArtifactsWithContext: async (artifacts: unknown[]) => {
+      received.push({ tool: 'validate', artifacts });
+      return { ok: true, issues: [] };
+    },
+    diffArtifacts: async (input: { artifacts: unknown[] }) => {
+      received.push({ tool: 'diff', artifacts: input.artifacts });
+      return { ok: true, artifacts: [] };
+    },
+  } as never);
+  const workspace = {
+    resolvePath: async (path: string) => path,
+    readTextWithMetadata: async (path: string) => ({
+      exists: path === '/workspace/pages/dashboard.page.json',
+      content: JSON.stringify(page),
+    }),
+  };
+
+  for (const name of [LOCODE_ARTIFACT_VALIDATE_TOOL_NAME, LOCODE_ARTIFACT_DIFF_TOOL_NAME]) {
+    const tool = tools.find((candidate) => candidate.name === name);
+    assert.ok(tool);
+    assert.equal(tool.effects?.workspace, 'read');
+    assert.equal(tool.effects?.external, 'read');
+    const result = await finishRuntimeTool(
+      tool,
+      { applicationId: 'app1', paths: ['/workspace/pages/dashboard.page.json'] },
+      workspace,
+    );
+    assert.equal(result.isError, undefined, result.content);
+  }
+
+  assert.equal(received.length, 2);
+  for (const call of received) {
+    assert.deepEqual(call.artifacts, [
+      {
+        fileType: 'page',
+        path: '/workspace/pages/dashboard.page.json',
+        content: page,
+        fileId: 'page-from-path',
+        name: '测试页面',
+      },
+    ]);
+  }
+});
+
+test('page runtime exposes read-only validation but keeps stage and commit as external writes', () => {
+  const tools = createLocodeArtifactRuntimeTools({} as never);
+  const validate = tools.find((tool) => tool.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME);
+  const diff = tools.find((tool) => tool.name === LOCODE_ARTIFACT_DIFF_TOOL_NAME);
+  const stage = tools.find((tool) => tool.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME);
+  assert.equal(validate?.effects?.external, 'read');
+  assert.equal(diff?.effects?.external, 'read');
+  assert.equal(stage?.effects?.external, 'write');
+});
+
 test('stageArtifacts rejects an empty batch before repository or backend access', async () => {
   const stageRepository = new MemoryStageRepository();
   let putCalls = 0;
@@ -224,8 +283,23 @@ function validPageContent(id: string): Record<string, unknown> {
 async function finishRuntimeTool(
   tool: ReturnType<typeof createLocodeArtifactRuntimeTools>[number],
   input: unknown,
+  workspace?: {
+    resolvePath(path: string, cwd?: string): Promise<string>;
+    readTextWithMetadata(path: string): Promise<{ exists: boolean; content: string }>;
+  },
 ) {
-  const iterator = tool.execute(input, {} as never);
+  const iterator = tool.execute(
+    input,
+    (workspace
+      ? {
+          services: {
+            workspace,
+            currentDirectory: '/workspace',
+            permissionChannel: { request: async () => ({ behavior: 'allow' }) },
+          },
+        }
+      : {}) as never,
+  );
   let step = await iterator.next();
   while (!step.done) step = await iterator.next();
   return step.value;

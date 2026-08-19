@@ -1848,6 +1848,132 @@ test('Pi runs a typed sub-agent with isolated context and exposes session contro
   await runtime.dispose();
 });
 
+test('Pi stops a Locode page writer before turn 6 and deduplicates repeated resources', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  let foregroundTurns = 0;
+  let childTurns = 0;
+  let resourceLoads = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (request.metadata?.subagent === true) {
+      childTurns += 1;
+      return browserStreamEvents([
+        { type: 'message_start', messageId: `pi-page-child-${childTurns}` },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: `pi-page-resource-${childTurns}`,
+          name: 'ReadSkillResource',
+          inputDelta: '{"uri":"skill://locode/page"}',
+        },
+        {
+          type: 'message_stop',
+          stopReason: 'tool_calls',
+          usage: { input_tokens: 10, cache_read_input_tokens: 4, output_tokens: 1 },
+        },
+      ]);
+    }
+    foregroundTurns += 1;
+    if (foregroundTurns === 1) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'pi-page-parent-delegate' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'pi-page-agent',
+          name: 'Agent',
+          inputDelta: JSON.stringify({
+            subagent_type: 'locode-page-writer',
+            description: 'generate page',
+            prompt: 'Generate pages/dashboard.page.json.',
+            access: 'write',
+            write_scopes: ['pages/dashboard.page.json'],
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'pi-page-parent-done' },
+      { type: 'text_delta', text: 'page writer stopped safely' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    subagents: { enabled: true },
+    skillResources: {
+      async listResources() {
+        return [{ uri: 'skill://locode/page' }];
+      },
+      async readResource(uri) {
+        resourceLoads += 1;
+        return { uri, resource: 'compact page guidance' };
+      },
+    },
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+      agents: {
+        async listAgents() {
+          return [
+            {
+              name: 'locode-page-writer',
+              description: 'Generate one Locode page.',
+              prompt: 'Write one page, then validate and diff it.',
+              tools: ['ReadSkillResource', 'Write'],
+              source: 'managed',
+              access: 'write',
+              maxTurns: 10,
+              maxRunMs: 360_000,
+              resourceReadLimit: 8,
+              dedupeResourceReads: true,
+              firstWriteReminderTurn: 4,
+              stallWithoutWriteTurn: 6,
+            },
+          ];
+        },
+      },
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(session.send('delegate a page'));
+  const [run] = session.listSubagents();
+
+  assert.equal(childTurns, 5, JSON.stringify({ run, events }, null, 2));
+  assert.equal(resourceLoads, 1);
+  assert.equal(run?.state, 'incomplete');
+  assert.equal(run?.result?.errorCode, 'AGENT_STALLED_BEFORE_WRITE');
+  assert.deepEqual(run?.result?.metrics, {
+    turns: 6,
+    modelRequests: 5,
+    modelDurationMs: run?.result?.metrics?.modelDurationMs,
+    resourceReads: 5,
+    uniqueResourceReads: 1,
+    duplicateResourceReads: 4,
+    resourceCacheHits: 4,
+    writeCalls: 0,
+    editCalls: 0,
+    validateCalls: 0,
+    diffCalls: 0,
+    phase: 'loading_context',
+  });
+  assert.equal(run?.result?.usage?.inputTokens, 50);
+  assert.equal(run?.result?.usage?.inputCacheTokens, 20);
+  assert.equal(run?.result?.usage?.outputTokens, 5);
+  assert.match(run?.result?.summary ?? '', /未发生文件写入/);
+  assert.equal(
+    events.some(
+      (event) =>
+        event.type === 'subagent_result' &&
+        event.isError === false &&
+        event.result.includes('未发生文件写入'),
+    ),
+    true,
+  );
+  await runtime.dispose();
+});
+
 test('Pi checkpoints a child assistant and tool batch before the next model turn blocks', async () => {
   const workspace = createMemoryWorkspaceAdapter({
     '/workspace/src/value.ts': 'export const value = 1;\n',
@@ -2638,7 +2764,7 @@ test('Pi completion barrier cancels a timed-out background child and injects one
     'synthesized after background timeout',
   );
   const run = session.listSubagents('run-pi-background-barrier')[0]!;
-  assert.equal(run.state, 'interrupted');
+  assert.equal(run.state, 'incomplete');
   assert.equal(run.result?.errorCode, 'AGENT_TIMEOUT');
   const barrierTrace = traceEvents.find(
     (event) => event.name === 'subagent.barrier.results_injected',
@@ -2650,7 +2776,7 @@ test('Pi completion barrier cancels a timed-out background child and injects one
     true,
   );
   await new Promise((resolve) => setTimeout(resolve, 60));
-  assert.equal(session.listSubagents('run-pi-background-barrier')[0]?.state, 'interrupted');
+  assert.equal(session.listSubagents('run-pi-background-barrier')[0]?.state, 'incomplete');
   await runtime.dispose();
 });
 

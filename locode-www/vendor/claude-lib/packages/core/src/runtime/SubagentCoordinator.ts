@@ -6,6 +6,7 @@ import type {
   SubagentHandle,
   SubagentResult,
   SubagentRun,
+  SubagentRunMetrics,
   SubagentRunListener,
   SubagentRunState,
   SubagentTaskRequest,
@@ -31,6 +32,8 @@ type PendingRun = {
   controller: AbortController;
   events: AsyncEventQueue<AgentStreamEvent>;
   resolve: (result: SubagentResult) => void;
+  resourceKeys: Set<string>;
+  turnIds: Set<string>;
 };
 
 type WriterLease = {
@@ -137,6 +140,7 @@ export class SubagentCoordinator implements SubagentControl {
       model: request.model,
       depth,
       createdAt: now,
+      metrics: createLiveMetrics(),
     };
     run.state = this.active < this.options.maxActive ? 'starting' : 'queued';
     const events = new AsyncEventQueue<AgentStreamEvent>();
@@ -151,6 +155,8 @@ export class SubagentCoordinator implements SubagentControl {
       controller: new AbortController(),
       events,
       resolve,
+      resourceKeys: new Set<string>(),
+      turnIds: new Set<string>(),
     };
     this.runs.set(runId, run);
     this.pending.set(runId, pending);
@@ -311,6 +317,7 @@ export class SubagentCoordinator implements SubagentControl {
             if (leaf.errorCode !== undefined) pending.run.schedulerErrorCode = leaf.errorCode;
           }
           pending.run.currentActivity = activityForEvent(event);
+          updateLiveMetrics(pending, leaf);
           this.emit(pending.run, event);
         },
       });
@@ -319,11 +326,14 @@ export class SubagentCoordinator implements SubagentControl {
       // Consume late rejection after the deadline so it never becomes unhandled.
       void execution.catch(() => undefined);
       const deadline = new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => {
-          const error = new SubagentError('AGENT_TIMEOUT', 'Sub-agent timed out.');
-          pending.controller.abort(error);
-          reject(error);
-        }, this.options.maxRunMs);
+        timer = setTimeout(
+          () => {
+            const error = new SubagentError('AGENT_TIMEOUT', 'Sub-agent timed out.');
+            pending.controller.abort(error);
+            reject(error);
+          },
+          clamp(pending.request.maxRunMs ?? this.options.maxRunMs, 10, this.options.maxRunMs),
+        );
       });
       const aborted = new Promise<never>((_resolve, reject) => {
         const onAbort = () => {
@@ -341,6 +351,7 @@ export class SubagentCoordinator implements SubagentControl {
       const result = normalizeResult(output, pending.run);
       pending.run.state = result.status;
       pending.run.result = result;
+      if (result.metrics) pending.run.metrics = { ...result.metrics };
       pending.run.completedAt = new Date().toISOString();
       pending.run.currentActivity = result.summary;
       pending.resolve(result);
@@ -348,7 +359,7 @@ export class SubagentCoordinator implements SubagentControl {
       const timeout = error instanceof SubagentError && error.code === 'AGENT_TIMEOUT';
       const aborted = pending.controller.signal.aborted;
       const status: SubagentResult['status'] = timeout
-        ? 'interrupted'
+        ? 'incomplete'
         : aborted
           ? 'canceled'
           : 'failed';
@@ -356,7 +367,7 @@ export class SubagentCoordinator implements SubagentControl {
         {
           status,
           summary: timeout
-            ? 'Sub-agent timed out.'
+            ? timeoutSummary(pending.run)
             : aborted
               ? String(pending.controller.signal.reason ?? 'Sub-agent canceled.')
               : error instanceof Error
@@ -367,11 +378,13 @@ export class SubagentCoordinator implements SubagentControl {
             : aborted
               ? 'AGENT_CANCELED'
               : subagentErrorCode(error),
+          metrics: pending.run.metrics,
         },
         pending.run,
       );
       pending.run.state = result.status;
       pending.run.result = result;
+      if (result.metrics) pending.run.metrics = { ...result.metrics };
       pending.run.completedAt = new Date().toISOString();
       pending.run.currentActivity = result.summary;
       // Run failures are data, not exceptional control flow for the parent model.
@@ -765,9 +778,72 @@ function cloneRun(run: SubagentRun): SubagentRun {
           nextSteps: run.result.nextSteps ? [...run.result.nextSteps] : undefined,
           errors: run.result.errors ? [...run.result.errors] : undefined,
           usage: run.result.usage ? { ...run.result.usage } : undefined,
+          metrics: run.result.metrics ? { ...run.result.metrics } : undefined,
         }
       : undefined,
+    metrics: run.metrics ? { ...run.metrics } : undefined,
   };
+}
+
+function createLiveMetrics(): SubagentRunMetrics {
+  return {
+    turns: 0,
+    modelRequests: 0,
+    modelDurationMs: 0,
+    resourceReads: 0,
+    uniqueResourceReads: 0,
+    duplicateResourceReads: 0,
+    resourceCacheHits: 0,
+    writeCalls: 0,
+    editCalls: 0,
+    validateCalls: 0,
+    diffCalls: 0,
+    phase: 'loading_context',
+  };
+}
+
+function updateLiveMetrics(pending: PendingRun, event: AgentStreamEvent): void {
+  const metrics = pending.run.metrics ?? (pending.run.metrics = createLiveMetrics());
+  const turnKey = event.type === 'assistant_message' ? event.messageId : undefined;
+  if (turnKey && !pending.turnIds.has(turnKey)) {
+    pending.turnIds.add(turnKey);
+    metrics.turns = Math.max(metrics.turns, pending.turnIds.size);
+  }
+  if (event.type !== 'tool_use_start') return;
+  if (event.toolName === 'ReadMcpResource' || event.toolName === 'ReadSkillResource') {
+    metrics.resourceReads += 1;
+    const key = resourceMetricKey(event.toolName, event.input);
+    if (pending.resourceKeys.has(key)) metrics.duplicateResourceReads += 1;
+    else pending.resourceKeys.add(key);
+    metrics.uniqueResourceReads = pending.resourceKeys.size;
+    metrics.phase = 'loading_context';
+  }
+  if (event.toolName === 'Write') metrics.writeCalls += 1;
+  if (event.toolName === 'Edit') metrics.editCalls += 1;
+  if (event.toolName.endsWith('artifact__validate')) metrics.validateCalls += 1;
+  if (event.toolName.endsWith('artifact__diff')) metrics.diffCalls += 1;
+  if (event.toolName === 'Write' || event.toolName === 'Edit') metrics.phase = 'writing';
+  else if (
+    event.toolName.endsWith('artifact__validate') ||
+    event.toolName.endsWith('artifact__diff')
+  ) {
+    metrics.phase = 'validating';
+  }
+}
+
+function resourceMetricKey(toolName: string, input: unknown): string {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return `${toolName}:unknown`;
+  const source = input as Record<string, unknown>;
+  return `${toolName}:${String(source.server ?? '')}:${String(source.uri ?? 'unknown')}`;
+}
+
+function timeoutSummary(run: SubagentRun): string {
+  if (run.agentType !== 'locode-page-writer') return 'Sub-agent timed out.';
+  const metrics = run.metrics ?? createLiveMetrics();
+  const startedAt = Date.parse(run.startedAt ?? run.createdAt);
+  const minutes = Math.max(1, Math.ceil((Date.now() - startedAt) / 60_000));
+  const writes = metrics.writeCalls + metrics.editCalls;
+  return `${minutes}分钟内未完成；读取${metrics.resourceReads}份资料（${metrics.uniqueResourceReads}份唯一），${writes === 0 ? '未发生文件写入' : `已尝试${writes}次文件写入`}。`;
 }
 
 function subagentErrorCode(error: unknown): string {

@@ -1097,6 +1097,10 @@ async function streamModelResponse(context: Context) {
   let ignoredAfterTerminal = 0;
   let postTerminalException = false;
   let firstEventAt: number | undefined;
+  let firstProviderTokenAt: number | undefined;
+  let providerChunkCount = 0;
+  let providerChunkBytes = 0;
+  let modelStopReason: string | undefined;
   let transportEnd = 'eof';
   let protocolOutcome = 'missing_terminal';
   let streamClosed = false;
@@ -1104,6 +1108,16 @@ async function streamModelResponse(context: Context) {
 
   const captureProviderDebug = (label: string, payload: Record<string, unknown>) => {
     if (traceRequest.captureLevel === 'off') return;
+    if (label === 'chunk') {
+      providerChunkCount += 1;
+      firstProviderTokenAt ??= Date.now();
+      try {
+        providerChunkBytes += Buffer.byteLength(JSON.stringify(payload));
+      } catch {
+        // Circular or provider-specific objects are still counted as a chunk.
+      }
+      if (traceRequest.captureLevel !== 'detailed') return;
+    }
     const event = agentTraceStore.createEvent({
       context: traceContext,
       source: 'model-adapter',
@@ -1116,6 +1130,9 @@ async function streamModelResponse(context: Context) {
       },
     });
     detailBuffer.add(event);
+    // Detailed mode keeps bounded raw evidence in memory for abnormal requests,
+    // but never appends one persistent metadata event per provider fragment.
+    if (label === 'chunk') return;
     agentTraceStore.append({
       ...event,
       data: {
@@ -1222,6 +1239,7 @@ async function streamModelResponse(context: Context) {
           responseBytes += encoded.byteLength;
           if (event.type === 'message_stop') {
             sawTerminal = true;
+            modelStopReason = stringValue((event as { stopReason?: unknown }).stopReason);
             const diagnostics = event.diagnostics;
             transportEnd = diagnostics?.transportEnd ?? 'terminal';
             protocolOutcome =
@@ -1352,10 +1370,17 @@ async function streamModelResponse(context: Context) {
             streamEvents,
             schedulerStatusEvents,
             responseBytes,
+            providerChunkCount,
+            providerChunkBytes,
+            stopReason: modelStopReason,
             ignoredAfterTerminal,
             postTerminalException,
             firstEventLatencyMs:
               firstEventAt === undefined ? undefined : Math.max(0, firstEventAt - startedAt),
+            firstTokenLatencyMs:
+              firstProviderTokenAt === undefined
+                ? undefined
+                : Math.max(0, firstProviderTokenAt - startedAt),
           },
           ...(abnormal
             ? {
@@ -1384,10 +1409,8 @@ async function streamModelResponse(context: Context) {
         agentTraceStore.append(terminalEvent);
         if (
           transportEnd !== 'client_abort' &&
-          (traceRequest.captureLevel === 'detailed' ||
-            abnormal ||
-            postTerminalException ||
-            ignoredAfterTerminal > 0)
+          traceRequest.captureLevel === 'detailed' &&
+          (abnormal || postTerminalException || ignoredAfterTerminal > 0)
         ) {
           agentTraceStore.appendDetail(
             detailBuffer.drain((omittedBytes) =>
@@ -1396,7 +1419,7 @@ async function streamModelResponse(context: Context) {
                 level: 'warn',
                 category: 'model',
                 name: 'model.detail.truncated',
-                data: { omittedBytes, headBytes: 1024 * 1024, tailBytes: 3 * 1024 * 1024 },
+                data: { omittedBytes, headBytes: 256 * 1024, tailBytes: 768 * 1024 },
               }),
             ),
           );

@@ -136,7 +136,8 @@
       "retryIn": "Retry in {{seconds}}s",
       "limitDimension": "Limit: {{dimension}}",
       "attempt": "Attempt {{attempt}}",
-      "queueWait": "Queued {{duration}}"
+      "queueWait": "Queued {{duration}}",
+      "metrics": "{{phase}} · {{turns}} turns/{{requests}} requests/{{modelTime}} · tokens {{input}}/{{cache}} cached/{{output}} out · resources {{resources}} ({{unique}} unique) · writes {{writes}} · validate {{validates}} · diff {{diffs}}"
     },
     "roles": {
       "explore": "Explore",
@@ -144,7 +145,16 @@
       "test": "Test",
       "writer": "Writer",
       "plan": "Plan",
-      "general-purpose": "General"
+      "general-purpose": "General",
+      "locode-page-writer": "Locode page"
+    },
+    "phases": {
+      "loading_context": "Loading context",
+      "generating": "Generating",
+      "writing": "Writing",
+      "validating": "Validating",
+      "repairing": "Repairing",
+      "completed": "Completed"
     },
     "states": {
       "queued": "Queued",
