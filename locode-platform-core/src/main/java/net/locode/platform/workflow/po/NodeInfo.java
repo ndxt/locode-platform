@@ -124,7 +124,7 @@ public class NodeInfo {
     private String optCode;
 
     @Column(name = "OPT_PARAM")
-    @Schema(title = "操作参数")
+    @Schema(title = "操作参数，这个参数可以用来作为前端页面、后端接口的参数（配置信息）")
     private String optParam;
 
     @Column(name = "SUB_FLOW_CODE")
