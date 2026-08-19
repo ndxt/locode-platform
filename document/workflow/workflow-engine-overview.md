@@ -116,7 +116,7 @@ dde/engine/bizopt/workflow/   11 组件 + WorkflowDdeTenantGuard + 注册器（�
 
 ### 3.2 核心实现机制（关键细节）
 
-**执行内核**：`FlowExecutionService.createInstance/submitOpt` 是唯一公开入口——参数校验 + 可信租户派生（topUnit 从 WorkflowExecutionContext 强制写入，options 无法注入）+ 重复实例判断（flowCode+instState=N+topUnit+optId/optTag）后进入 `submitOptInside` 递归内核：关闭当前节点 → 路由出口选择 → 生成下一批节点实例（业务/路由/自动/子流程/游离各自展开）→ 自动节点执行后自递归提交。两个长管道方法（submitToNextOptNode ≈274 行 / submitToNextRouterNode ≈222 行）是已知最大结构债（改进项 R3-1）。
+**执行内核**：`FlowExecutionService.createInstance/submitOpt` 是唯一公开入口——参数校验 + 可信租户派生（topUnit 从 WorkflowExecutionContext 强制写入，options 无法注入）+ 重复实例判断（flowCode+instState=N+topUnit+optId/optTag）后进入 `submitOptInside` 递归内核：关闭当前节点 → 路由出口选择 → 生成下一批节点实例（业务/路由/自动/子流程/游离各自展开）→ 自动节点执行后自递归提交。流转展开原为两个 200+ 行长管道方法，2026-08（R3-1）已按分段拆为 12 个职责方法（路由 4 个 expand* + 业务节点 8 个步骤方法）。
 
 **路由求值**：`FlowTransition.transCondition` 用 `VariableFormula.calcFormula` 求值，变量翻译器同脚本引擎；表达式引擎挂载 FlowAssigneeResolver 扩展函数（如 calcUsers）。注意：`viewNextNode` 预判用的是提交参数里的临时变量而非持久变量。
 
@@ -248,7 +248,7 @@ dde/engine/bizopt/workflow/   11 组件 + WorkflowDdeTenantGuard + 注册器（�
 
 | # | 问题 | 现状 | 建议 |
 | --- | --- | --- | --- |
-| 1 | submitToNextOptNode(274 行)/submitToNextRouterNode(222 行) 巨型管道方法 | FlowExecutionServiceImpl 内，R3-1 有意跳过 | 按"节点生成→角色解析→自动执行→子流程展开→汇聚判断"拆 private 步骤，**测试先行**（现有 FlowExecutionServiceImplTest 作兜底） |
+| ~~1~~ | ~~submitToNextOptNode/submitToNextRouterNode 巨型管道方法~~ | **已于 2026-08-19 完成（R3-1）**：Router 拆为 4 个 expand* 方法（+resolveCollectReady 汇聚判定），OptNode 拆为 8 个步骤方法（createTracedNodeInstance/enterOrCreateStage/assignOptNodeUser/resolveTokenGenerationConflict/activateSyncNode/startSubFlow/sendNodeArriveNotice/executeAutoNode），主方法各约 40/60 行流水线；测试先行补 13 个分段用例，行为零变化 | 已关闭 |
 | 2 | 流程发布集群并发 | 单机 synchronized 包事务（锁正确但仅单实例） | FLOW_DEFINE 补 (FLOW_CODE, 正版本) 唯一约束 DDL + 冲突重试（R5-2） |
 | 3 | 脚本 DSL 无注册表、错误语义宽松 | 巨型 switch；静默跳过+warn（2026-08 已可观察） | 函数注册表化；严格模式作为可选项（存量流程定义兼容评估后启用） |
 | 4 | 性能基线缺失 | 未做索引评审/explain；UserTask 共享投影模型未抽 | 高频查询（TOP_UNIT+CREATE_TIME 等）explain 基线；UserTaskListDao 投影收敛（R5-3） |

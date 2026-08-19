@@ -473,218 +473,266 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             FlowVariableTranslate flowVarTrans) {
 
         String routerType = nextRouterNode.getOptType();
-        List<String> resNodes = new ArrayList<>();
-
         StringBuilder preTransPath = new StringBuilder();
         if (trans != null) {
             preTransPath = new StringBuilder(StringUtils.isBlank(transPath) ?
                     trans.getTransId() : transPath + "," + trans.getTransId());
         }
 
+        // D 分支 / H 并行
         if (NodeInfo.ROUTER_TYPE_PARALLEL.equals(routerType) || NodeInfo.ROUTER_TYPE_BRANCH.equals(routerType)) {
-            //D 分支和 H 并行
-            //提交游离分支上的叶子节点 将不会向后流转
-            //获取下一批流转节点
-            Set<FlowTransition> selTrans = flowRoutingService.selectTransitions(flowInst, preNodeInst,
-                    nodeToken, nextRouterNode, options, flowVarTrans);
-            if (selTrans.isEmpty()) {
-                // 这个表示游离节点如果没有后续节点直接返回
-                if (nodeToken.startsWith(NodeInstance.RUN_TOKEN_ISOLATED)) {
-                    return resNodes;
-                } else {
-                    String preNodeId = preNodeInst != null ?  preNodeInst.getNodeInstId() : "--";
-                    String errMessage = getI18nMessage("workflow.658.next_node_not_found" ,options.getClientLocale(),
-                            flowInst.getFlowInstId(), preNodeId, nextRouterNode.getNodeId());
-                    logger.error(errMessage);
-                    throw new ObjectException(WorkflowException.NextNodeNotFound, errMessage);
-                }
+            return expandBranchOrParallelRouter(nextRouterNode, routerType, nodeToken, flowInst, flowInfo,
+                    preNodeInst, preTransPath, options, flowVarTrans);
+        }
+        // E 汇聚
+        if (NodeInfo.ROUTER_TYPE_COLLECT.equals(routerType)) {
+            return expandCollectRouter(nextRouterNode, nodeToken, flowInst, flowInfo,
+                    preNodeInst, preTransPath, trans, options, flowVarTrans);
+        }
+        // G 多实例
+        if (NodeInfo.ROUTER_TYPE_MULTI_INST.equals(routerType)) {
+            return expandMultiInstanceRouter(nextRouterNode, nodeToken, flowInst, flowInfo,
+                    preNodeInst, preTransPath, options, flowVarTrans);
+        }
+        // R 游离
+        if (NodeInfo.ROUTER_TYPE_ISOLATED.equals(routerType)) {
+            return expandIsolatedRouter(nextRouterNode, nodeToken, flowInst, flowInfo,
+                    preNodeInst, preTransPath, options, flowVarTrans);
+        }
+        return new ArrayList<>();
+    }
+
+    /**
+     * D 分支 / H 并行路由展开：按流转条件命中情况向后流转。
+     * 分支（D）只走第一条命中的流转线；并行（H）对全部命中流转线以子令牌（token.n）展开。
+     * 无命中流转线时，游离分支静默返回，主干抛 NextNodeNotFound。
+     */
+    private List<String> expandBranchOrParallelRouter(NodeInfo nextRouterNode, String routerType,
+            String nodeToken, FlowInstance flowInst, FlowInfo flowInfo, NodeInstance preNodeInst,
+            StringBuilder preTransPath, FlowOptParamOptions options, FlowVariableTranslate flowVarTrans) {
+        //提交游离分支上的叶子节点 将不会向后流转
+        //获取下一批流转节点
+        Set<FlowTransition> selTrans = flowRoutingService.selectTransitions(flowInst, preNodeInst,
+                nodeToken, nextRouterNode, options, flowVarTrans);
+        if (selTrans.isEmpty()) {
+            // 这个表示游离节点如果没有后续节点直接返回
+            if (nodeToken.startsWith(NodeInstance.RUN_TOKEN_ISOLATED)) {
+                return new ArrayList<>();
+            } else {
+                String preNodeId = preNodeInst != null ?  preNodeInst.getNodeInstId() : "--";
+                String errMessage = getI18nMessage("workflow.658.next_node_not_found" ,options.getClientLocale(),
+                        flowInst.getFlowInstId(), preNodeId, nextRouterNode.getNodeId());
+                logger.error(errMessage);
+                throw new ObjectException(WorkflowException.NextNodeNotFound, errMessage);
             }
-            // D:分支 E:汇聚  G 多实例节点  H并行  R 游离 S：同步
-            if (NodeInfo.ROUTER_TYPE_BRANCH.equals(routerType)) { // D:分支
-                // 分支节点只执行第一个符合条件的，如果有多个符合条件的 按道理应该报异常
-                // 这里为了最大可运行不报异常
-                FlowTransition nodeTran = selTrans.iterator().next();
-                String nextNodeId = nodeTran.getEndNodeId();
-                resNodes = submitToNextNode(
-                        nodeInfoDao.getObjectById(nextNodeId), nodeToken, flowInst, flowInfo,
+        }
+        List<String> resNodes = new ArrayList<>();
+        if (NodeInfo.ROUTER_TYPE_BRANCH.equals(routerType)) { // D:分支
+            // 分支节点只执行第一个符合条件的，如果有多个符合条件的 按道理应该报异常
+            // 这里为了最大可运行不报异常
+            FlowTransition nodeTran = selTrans.iterator().next();
+            resNodes = submitToNextNode(
+                    nodeInfoDao.getObjectById(nodeTran.getEndNodeId()), nodeToken, flowInst, flowInfo,
+                    preNodeInst, preTransPath.toString(), nodeTran, options,
+                    flowVarTrans);
+        } else { // H:并行
+            int nNo = 1; //子令牌序号
+            for (FlowTransition tran : selTrans) {
+                List<String> nNs = submitToNextNode(
+                        nodeInfoDao.getObjectById(tran.getEndNodeId()), nodeToken + "." + nNo,
+                        flowInst, flowInfo,
+                        preNodeInst, preTransPath.toString(), tran, options,
+                        flowVarTrans);
+                resNodes.addAll(nNs);
+                nNo++;
+            }
+        }
+        return resNodes;
+    }
+
+    /**
+     * E 汇聚路由展开：按汇聚策略判定是否越过汇聚节点；越过时强制关闭同父令牌的其余
+     * 活动节点（含游离分支），再沿汇聚节点的出口流转线继续。
+     */
+    private List<String> expandCollectRouter(NodeInfo nextRouterNode, String nodeToken, FlowInstance flowInst,
+            FlowInfo flowInfo, NodeInstance preNodeInst, StringBuilder preTransPath, FlowTransition trans,
+            FlowOptParamOptions options, FlowVariableTranslate flowVarTrans) {
+        String preRunToken = NodeInstance.calcSuperToken(nodeToken);
+        // 所有未提交的需要等待的 子节点令牌
+        Triple<Integer, Integer, Set<String>> allSubmitState = flowInst.calcSubmitSubNodeTokensByToken(preRunToken, preNodeInst);
+        if (resolveCollectReady(nextRouterNode, allSubmitState)) {
+            Set<NodeInstance> sameNodes = flowInst.findAllActiveSubNodeInstByToken(preRunToken);
+            // 移除待提交节点 和 并行节点中的游离节点
+            sameNodes.removeIf(
+                    nodeInst -> preNodeInst.getNodeInstId().equals(nodeInst.getNodeInstId()) ||
+                            nodeInst.getRunToken().indexOf(NodeInstance.RUN_TOKEN_ISOLATED, preRunToken.length()) > 0
+            );
+            if (!sameNodes.isEmpty()) {
+                //结束这些节点
+                Date currentTime = new Date(System.currentTimeMillis());
+                closeNodeInstanceInside(sameNodes, currentTime, options.getUserCode(), NodeInstance.NODE_STATE_FORCE);
+            }
+
+            FlowTransition nodeTran = flowRoutingService.selectOptNodeTransition(nextRouterNode, options);
+            if (nodeTran != null) { // == null 说明汇聚节点是最后一个节点，则结束（无法提交）
+                for (FlowTransition f : flowInfo.getTransList()) {
+                    if (nextRouterNode.getNodeId().equals(f.getEndNodeId()) && trans != null && !f.getTransId().equals(trans.getTransId())) {
+                        preTransPath.append(",").append(f.getTransId());
+                    }
+                }
+                return submitToNextNode(
+                        nodeInfoDao.getObjectById(nodeTran.getEndNodeId()), preRunToken, flowInst, flowInfo,
                         preNodeInst, preTransPath.toString(), nodeTran, options,
                         flowVarTrans);
-            } else {
-                int nNo = 1; //子令牌序号
-                for (FlowTransition tran : selTrans) {
-                    String nextNodeId = tran.getEndNodeId();
-                    List<String> nNs = submitToNextNode(
-                            nodeInfoDao.getObjectById(nextNodeId), nodeToken + "." + nNo,
-                            flowInst, flowInfo,
-                            preNodeInst, preTransPath.toString(), tran, options,
-                            flowVarTrans);
-                    resNodes.addAll(nNs);
-                    nNo++;
+            }
+        }
+        return new ArrayList<>();
+    }
+
+    /**
+     * 汇聚就绪判定：A 所有子节点都完成（未提交数为 0）视为就绪；其余策略（R 至少 X 完成 /
+     * L 至多有 X 未完成 / V 完成比率达到 X）要求全部未提交流转线可忽略，
+     * 再按 convergeParam（数值）与已提交/未提交计数比较。
+     */
+    private boolean resolveCollectReady(NodeInfo nextRouterNode, Triple<Integer, Integer, Set<String>> allSubmitState) {
+        //汇聚节点，所有节点都已提交,或者只要当前节点
+        boolean canSubmit = allSubmitState.getLeft() == 0;
+        if (canSubmit || NodeInfo.ROUTER_COLLECT_TYPE_ALL_COMPLETED.equals(nextRouterNode.getConvergeType())) {
+            return canSubmit;
+        }
+        // 除了要找到汇聚节点所有已经提交的子节点外 还要添加当前正在提交的节点（视正在提交中的节点为已办理节点）
+        Set<String> submitNodeIds = allSubmitState.getRight();
+        // 获取指向汇聚节点的流程线
+        for (String nId : submitNodeIds) { // 检查所有未提交的节点 有没有 不能忽略的节点
+            List<FlowTransition> transList = flowTransitionDao.getNodeInputTrans(nId);
+            for (FlowTransition tran : transList) {
+                if (tran.getCanIgnore() != null && !tran.getCanIgnore()) {
+                    return false;
                 }
             }
-        } else if (NodeInfo.ROUTER_TYPE_COLLECT.equals(routerType)) { // E:汇聚
-            String preRunToken = NodeInstance.calcSuperToken(nodeToken);
-            // 所有未提交的需要等待的 子节点令牌
-            Triple<Integer, Integer, Set<String>> allSubmitState = flowInst.calcSubmitSubNodeTokensByToken(preRunToken, preNodeInst);
-            //汇聚节点，所有节点都已提交,或者只要当前节点
-            boolean canSubmit = allSubmitState.getLeft() == 0;
-            //A 所有都完成，R 至少有X完成，L 至多有X未完成， V 完成比率达到X
-            String convergeType = nextRouterNode.getConvergeType();
-            if (!canSubmit && !NodeInfo.ROUTER_COLLECT_TYPE_ALL_COMPLETED.equals(convergeType)) {
-                // 除了要找到汇聚节点所有已经提交的子节点外 还要添加当前正在提交的节点（视正在提交中的节点为已办理节点）
-                Set<String> submitNodeIds = allSubmitState.getRight();
-                // 获取指向汇聚节点的流程线
-                canSubmit = true;
-                for(String nId : submitNodeIds) { // 检查所有未提交的节点 有没有 不能忽略的节点
-                    List<FlowTransition> transList =
-                            flowTransitionDao.getNodeInputTrans(nId);
-                    for (FlowTransition tran : transList) {
-                        if (tran.getCanIgnore() != null && !tran.getCanIgnore()) {
-                            canSubmit = false;
-                            break;
-                        }
-                    }
-                }
+        }
+        if (!StringRegularOpt.isNumber(nextRouterNode.getConvergeParam())) {
+            return false;
+        }
+        String convergeType = nextRouterNode.getConvergeType();
+        if (NodeInfo.ROUTER_COLLECT_TYPE_LEAST_COMPLETED.equals(convergeType)) {
+            //计算已经提交的汇聚节点个数
+            return allSubmitState.getMiddle() >= Integer.parseInt(nextRouterNode.getConvergeParam());
+        }
+        if (NodeInfo.ROUTER_COLLECT_TYPE_MOST_UNCOMPLETED.equals(convergeType)) {
+            return allSubmitState.getLeft() <= Integer.parseInt(nextRouterNode.getConvergeParam());
+        }
+        if (NodeInfo.ROUTER_COLLECT_TYPE_RATE.equals(convergeType)) {
+            return (double) allSubmitState.getMiddle() / (double) (allSubmitState.getMiddle() + allSubmitState.getLeft())
+                    >= Double.parseDouble(nextRouterNode.getConvergeParam());
+        }
+        return false;
+    }
 
-                if (canSubmit) {
-                    if (StringRegularOpt.isNumber(nextRouterNode.getConvergeParam())) {
-                        if (NodeInfo.ROUTER_COLLECT_TYPE_LEAST_COMPLETED.equals(convergeType)) {
-                            //计算已经提交的汇聚节点个数
-                            canSubmit = allSubmitState.getMiddle() >=
-                                    Integer.parseInt(nextRouterNode.getConvergeParam());
-                        } else if (NodeInfo.ROUTER_COLLECT_TYPE_MOST_UNCOMPLETED.equals(convergeType)) {
-                            canSubmit = allSubmitState.getLeft() <= Integer.parseInt(nextRouterNode.getConvergeParam());
-                        } else if (NodeInfo.ROUTER_COLLECT_TYPE_RATE.equals(convergeType)) {
-                            canSubmit = (double) allSubmitState.getMiddle() / (double) (allSubmitState.getMiddle() + allSubmitState.getLeft())
-                                    >= Double.parseDouble(nextRouterNode.getConvergeParam());
-                        } else {
-                            canSubmit = false;
-                        }
-                    } else {
-                        canSubmit = false;
-                    }
-                }
-            }
+    /**
+     * G 多实例路由展开：D 按机构 / U 按人员展开同构子节点（子令牌 token.n），
+     * 每个实例保存 cd_/cu_ 持久变量并设置 cursor 内部变量；U 型同时锁定办理人。
+     * V 变量型不支持（流程图可配但无执行语义）。
+     */
+    private List<String> expandMultiInstanceRouter(NodeInfo nextRouterNode, String nodeToken, FlowInstance flowInst,
+            FlowInfo flowInfo, NodeInstance preNodeInst, StringBuilder preTransPath,
+            FlowOptParamOptions options, FlowVariableTranslate flowVarTrans) {
+        FlowTransition nodeTran = flowRoutingService.selectOptNodeTransition(nextRouterNode, options);
+        if (nodeTran == null) {
+            throw new ObjectException(WorkflowException.NextNodeNotFound,
+                    getI18nMessage("workflow.658.next_node_not_found_by_router",
+                            options.getClientLocale(), nextRouterNode.getNodeId(),
+                            nextRouterNode.getNodeCode()));
+        }
+        String nextNodeId = nodeTran.getEndNodeId();
+        NodeInfo nextNode = nodeInfoDao.getObjectById(nextNodeId);
+        if (nextNode == null) {
+            throw new ObjectException(WorkflowException.NextNodeNotFound,
+                    getI18nMessage("workflow.658.next_node_not_found_by_id",
+                            options.getClientLocale(), nextNodeId));
+        }
 
-            if (canSubmit) {
-                Set<NodeInstance> sameNodes = flowInst.findAllActiveSubNodeInstByToken(preRunToken);
-                // 移除待提交节点 和 并行节点中的游离节点
-                sameNodes.removeIf(
-                        nodeInst -> preNodeInst.getNodeInstId().equals(nodeInst.getNodeInstId()) ||
-                                nodeInst.getRunToken().indexOf(NodeInstance.RUN_TOKEN_ISOLATED, preRunToken.length()) > 0
-                );
-                if (!sameNodes.isEmpty()) {
-                    //结束这些节点
-                    Date currentTime = new Date(System.currentTimeMillis());
-                    closeNodeInstanceInside(sameNodes, currentTime, options.getUserCode(), NodeInstance.NODE_STATE_FORCE);
-                }
+        LeftRightPair<Set<String>, Set<String>> unitAndUsers = flowAssigneeResolver.calcNodeUnitAndOperator(
+                flowInst, preNodeInst, nodeToken, nextRouterNode, options, flowVarTrans);
 
-                FlowTransition nodeTran = flowRoutingService.selectOptNodeTransition(nextRouterNode, options);
-                if (nodeTran != null) { // == null 说明汇聚节点是最后一个节点，则结束（无法提交）
-                    String nextNodeId = nodeTran.getEndNodeId();
-                    for (FlowTransition f : flowInfo.getTransList()) {
-                        if (nextRouterNode.getNodeId().equals(f.getEndNodeId()) && trans != null && !f.getTransId().equals(trans.getTransId())) {
-                            preTransPath.append(",").append(f.getTransId());
-                        }
-                    }
-                    resNodes = submitToNextNode(
-                            nodeInfoDao.getObjectById(nextNodeId), preRunToken, flowInst, flowInfo,
-                            preNodeInst, preTransPath.toString(), nodeTran, options,
-                            flowVarTrans);
-                }
-            }
-        } else if (NodeInfo.ROUTER_TYPE_MULTI_INST.equals(routerType)) {// G 多实例
-            FlowTransition nodeTran = flowRoutingService.selectOptNodeTransition(nextRouterNode, options);
-            if (nodeTran == null) {
-                throw new ObjectException(WorkflowException.NextNodeNotFound,
-                        getI18nMessage("workflow.658.next_node_not_found_by_router",
-                                options.getClientLocale(), nextRouterNode.getNodeId(),
-                                nextRouterNode.getNodeCode()));
-            }
-            String nextNodeId = nodeTran.getEndNodeId();
-            NodeInfo nextNode = nodeInfoDao.getObjectById(nextNodeId);
-            if(nextNode == null){
-                throw new ObjectException(WorkflowException.NextNodeNotFound,
-                        getI18nMessage("workflow.658.next_node_not_found_by_id",
-                                options.getClientLocale(), nextNodeId));
-            }
-
-            LeftRightPair<Set<String>, Set<String>> unitAndUsers = flowAssigneeResolver.calcNodeUnitAndOperator(
-                    flowInst, preNodeInst, nodeToken, nextRouterNode, options, flowVarTrans);
-
-            //D 机构， U  人员（权限表达式） V 变量
-            if (NodeInfo.ROUTER_MULTI_TYPE_UNIT.equals(nextRouterNode.getMultiInstType())) {
-                Set<String> nextNodeUnits = unitAndUsers.getLeft();
-                if (nextNodeUnits == null || nextNodeUnits.isEmpty()) { //报错
-                    throw new ObjectException(WorkflowException.NoValueForMultiInst,
-                            getI18nMessage("workflow.657.no_unit_for_multi_inst", options.getClientLocale(),
-                                    flowInst.getFlowInstId(),
-                                    preNodeInst != null ?  preNodeInst.getNodeInstId() : "--",
-                                    nextRouterNode.getNodeId()));
-                } else {
-                    int nRn = 1;
-                    for (String uc : nextNodeUnits) {
-                        // 持久变量，供后续节点使用
-                        flowVariableService.saveFlowNodeVariable(flowInst.getFlowInstId(), nodeToken + "." + nRn,
-                                "cd_" + GeneralAlgorithm.nvl(nextRouterNode.getNodeCode(), "unit"), uc);
-                        String runToken = preNodeInst == null ? "T" : preNodeInst.getRunToken();
-                        flowVarTrans.setInnerVariable("cursor", runToken, uc);
-                        resNodes.addAll(submitToNextNode(
-                                nextNode, nodeToken + "." + nRn, flowInst, flowInfo,
-                                preNodeInst, preTransPath.toString(), nodeTran, options,
-                                flowVarTrans));
-                        nRn++;
-                    }
-                }
-            } else if (NodeInfo.ROUTER_MULTI_TYPE_USER.equals(nextRouterNode.getMultiInstType())) {
-                Set<String> optUsers = unitAndUsers.getRight();
-                if (optUsers == null || optUsers.isEmpty()) {
-                    throw new ObjectException(WorkflowException.NoValueForMultiInst,
-                            getI18nMessage("workflow.657.no_user_for_multi_inst", options.getClientLocale(),
-                                    flowInst.getFlowInstId(),
-                                    preNodeInst != null ?  preNodeInst.getNodeInstId() : "--",
-                                    nextRouterNode.getNodeId()));
-                } else {
-                    int nRn = 1;
-                    //UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(options.getTopUnit());
-                    String unitCode = options.getUnitCode();
-                    for (String uc : optUsers) {
-                        // 持久变量，供后续节点使用
-                        flowVariableService.saveFlowNodeVariable(flowInst.getFlowInstId(), nodeToken + "." + nRn,
-                                "cu_" + GeneralAlgorithm.nvl(nextRouterNode.getNodeCode(), "user"), uc);
-                        // 创建首节点时preNodeInst为null， 默认token为T
-                        String runToken = preNodeInst == null ? "T" : preNodeInst.getRunToken();
-                        flowVarTrans.setInnerVariable("cursor", runToken, uc);
-                        resNodes.addAll(submitToNextNode(
-                                nextNode, nodeToken + "." + nRn, flowInst, flowInfo,
-                                preNodeInst, preTransPath.toString(), nodeTran,
-                                FlowOptParamOptions.create().copy(options).workUser(uc).lockOptUser(true)
-                                        .unit(unitCode),
-                                flowVarTrans));
-                        nRn++;
-                    }
-                }
-            } else {
-                // 实现变量多实例 这个没有实际意义
-                throw new ObjectException(WorkflowException.FlowDefineError,
-                        getI18nMessage("workflow.658.multi_inst_not_support", options.getClientLocale(),
+        //D 机构， U  人员（权限表达式） V 变量
+        if (NodeInfo.ROUTER_MULTI_TYPE_UNIT.equals(nextRouterNode.getMultiInstType())) {
+            Set<String> nextNodeUnits = unitAndUsers.getLeft();
+            if (nextNodeUnits == null || nextNodeUnits.isEmpty()) { //报错
+                throw new ObjectException(WorkflowException.NoValueForMultiInst,
+                        getI18nMessage("workflow.657.no_unit_for_multi_inst", options.getClientLocale(),
                                 flowInst.getFlowInstId(),
                                 preNodeInst != null ?  preNodeInst.getNodeInstId() : "--",
                                 nextRouterNode.getNodeId()));
             }
-        } else if (NodeInfo.ROUTER_TYPE_ISOLATED.equals(routerType)) {// R 游离
-            FlowTransition nodeTran = flowRoutingService.selectOptNodeTransition(nextRouterNode, options);
-            String nextNodeId = "";
-            if (nodeTran != null) {
-                nextNodeId = nodeTran.getEndNodeId();
+            List<String> resNodes = new ArrayList<>();
+            int nRn = 1;
+            for (String uc : nextNodeUnits) {
+                // 持久变量，供后续节点使用
+                flowVariableService.saveFlowNodeVariable(flowInst.getFlowInstId(), nodeToken + "." + nRn,
+                        "cd_" + GeneralAlgorithm.nvl(nextRouterNode.getNodeCode(), "unit"), uc);
+                String runToken = preNodeInst == null ? "T" : preNodeInst.getRunToken();
+                flowVarTrans.setInnerVariable("cursor", runToken, uc);
+                resNodes.addAll(submitToNextNode(
+                        nextNode, nodeToken + "." + nRn, flowInst, flowInfo,
+                        preNodeInst, preTransPath.toString(), nodeTran, options,
+                        flowVarTrans));
+                nRn++;
             }
-            resNodes = submitToNextNode(
-                    nodeInfoDao.getObjectById(nextNodeId), nodeToken + "." + NodeInstance.RUN_TOKEN_ISOLATED, flowInst, flowInfo,
-                    preNodeInst, preTransPath.toString(), nodeTran, options,
-                    flowVarTrans);
+            return resNodes;
         }
+        if (NodeInfo.ROUTER_MULTI_TYPE_USER.equals(nextRouterNode.getMultiInstType())) {
+            Set<String> optUsers = unitAndUsers.getRight();
+            if (optUsers == null || optUsers.isEmpty()) {
+                throw new ObjectException(WorkflowException.NoValueForMultiInst,
+                        getI18nMessage("workflow.657.no_user_for_multi_inst", options.getClientLocale(),
+                                flowInst.getFlowInstId(),
+                                preNodeInst != null ?  preNodeInst.getNodeInstId() : "--",
+                                nextRouterNode.getNodeId()));
+            }
+            List<String> resNodes = new ArrayList<>();
+            int nRn = 1;
+            String unitCode = options.getUnitCode();
+            for (String uc : optUsers) {
+                // 持久变量，供后续节点使用
+                flowVariableService.saveFlowNodeVariable(flowInst.getFlowInstId(), nodeToken + "." + nRn,
+                        "cu_" + GeneralAlgorithm.nvl(nextRouterNode.getNodeCode(), "user"), uc);
+                // 创建首节点时preNodeInst为null， 默认token为T
+                String runToken = preNodeInst == null ? "T" : preNodeInst.getRunToken();
+                flowVarTrans.setInnerVariable("cursor", runToken, uc);
+                resNodes.addAll(submitToNextNode(
+                        nextNode, nodeToken + "." + nRn, flowInst, flowInfo,
+                        preNodeInst, preTransPath.toString(), nodeTran,
+                        FlowOptParamOptions.create().copy(options).workUser(uc).lockOptUser(true)
+                                .unit(unitCode),
+                        flowVarTrans));
+                nRn++;
+            }
+            return resNodes;
+        }
+        // V 实现变量多实例 这个没有实际意义
+        throw new ObjectException(WorkflowException.FlowDefineError,
+                getI18nMessage("workflow.658.multi_inst_not_support", options.getClientLocale(),
+                        flowInst.getFlowInstId(),
+                        preNodeInst != null ?  preNodeInst.getNodeInstId() : "--",
+                        nextRouterNode.getNodeId()));
+    }
 
-        return resNodes;
+    /**
+     * R 游离路由展开：以游离子令牌（token.R）继续流转，不阻塞主流程；无出口时静默结束。
+     */
+    private List<String> expandIsolatedRouter(NodeInfo nextRouterNode, String nodeToken, FlowInstance flowInst,
+            FlowInfo flowInfo, NodeInstance preNodeInst, StringBuilder preTransPath,
+            FlowOptParamOptions options, FlowVariableTranslate flowVarTrans) {
+        FlowTransition nodeTran = flowRoutingService.selectOptNodeTransition(nextRouterNode, options);
+        String nextNodeId = "";
+        if (nodeTran != null) {
+            nextNodeId = nodeTran.getEndNodeId();
+        }
+        return submitToNextNode(
+                nodeInfoDao.getObjectById(nextNodeId), nodeToken + "." + NodeInstance.RUN_TOKEN_ISOLATED, flowInst, flowInfo,
+                preNodeInst, preTransPath.toString(), nodeTran, options,
+                flowVarTrans);
     }
 
     @Override
@@ -692,25 +740,92 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                                              NodeInstance preNodeInst, String transPath, FlowTransition trans, FlowOptParamOptions options,
                                              FlowVariableTranslate varTrans) {
         Date currentTime = new Date(System.currentTimeMillis());
-        String lastNodeInstId = UuidOpt.getUuidAsString32();
+        NodeInstance nodeInst = createTracedNodeInstance(nextOptNode, nodeToken, flowInst, flowInfo,
+                preNodeInst, transPath, trans, options, varTrans);
+
+        //设置阶段进入时间 或者变更时间
+        enterOrCreateStage(nextOptNode, flowInst, flowInfo, varTrans);
+
+        List<String> createNodes = new ArrayList<>();
+        createNodes.add(nodeInst.getNodeInstId());
+        UserUnitFilterCalcContext context = flowAssigneeResolver.createCalcUserUnitContext(flowInst,
+                preNodeInst, nodeToken, nextOptNode, options, varTrans);
+
+        LeftRightPair<Set<String>, Set<String>> unitAndUser =
+                flowAssigneeResolver.calcNodeUnitAndOperator(context, flowInst,
+                        nodeToken, nextOptNode, options, varTrans);
+        Set<String> nodeUnits = unitAndUser.getLeft();
+        Set<String> optUsers = unitAndUser.getRight();
+
+        //设置节点机构
+        if (nodeUnits != null && !nodeUnits.isEmpty()) {
+            nodeInst.setUnitCode(nodeUnits.iterator().next());
+        } else {
+            nodeInst.setUnitCode(null);
+        }
+
+        if (NodeInfo.NODE_TYPE_OPT.equals(nextOptNode.getNodeType())) {
+            //交互节点，计算人员的分配策略
+            assignOptNodeUser(nodeInst, nextOptNode, flowInst, optUsers, options);
+            //检查令牌冲突（发现冲退时截断令牌并强制关闭相关分支节点）
+            resolveTokenGenerationConflict(nodeInst, flowInst, flowInfo, currentTime, options);
+        }
+
+        flowInst.addNodeInstance(nodeInst);
+        if (NodeInfo.NODE_TYPE_SYNC.equals(nextOptNode.getNodeType())) {
+            //  新建同步节点
+            activateSyncNode(nodeInst, nextOptNode, flowInst, options, varTrans);
+        } else // S：创建子流程
+            if (NodeInfo.NODE_TYPE_SUBFLOW.equals(nextOptNode.getNodeType())) {
+                createNodes.addAll(startSubFlow(nodeInst, nextOptNode, nodeToken, flowInst, flowInfo,
+                        optUsers, options, varTrans));
+            } else {
+                nodeInstanceDao.saveNewObject(nodeInst);
+            }
+
+        flowInst.setLastUpdateTime(currentTime);
+        flowInst.setLastUpdator(options.getUserCode());
+
+        sendNodeArriveNotice(nextOptNode, nodeInst, context, flowInst, nodeUnits, optUsers, options);
+
+        //检查自动执行节点 并执行相关操作
+        if (NodeInfo.NODE_TYPE_AUTO.equals(nextOptNode.getNodeType())) {
+            createNodes.addAll(executeAutoNode(nodeInst, nextOptNode, flowInst, preNodeInst, options, varTrans));
+        }
+        return createNodes;
+    }
+
+    /**
+     * 创建节点实例并补全流转路径（transPath）与运行令牌（runToken）。
+     */
+    private NodeInstance createTracedNodeInstance(NodeInfo nextOptNode, String nodeToken, FlowInstance flowInst,
+            FlowInfo flowInfo, NodeInstance preNodeInst, String transPath, FlowTransition trans,
+            FlowOptParamOptions options, FlowVariableTranslate varTrans) {
         NodeInstance nodeInst = FlowOptUtils.createNodeInst(options.getUnitCode(), options.getUserCode(),
                 flowInst, preNodeInst, flowInfo, nextOptNode, trans, varTrans, workCalendarManager);
-
-        nodeInst.setNodeInstId(lastNodeInstId);
+        nodeInst.setNodeInstId(UuidOpt.getUuidAsString32());
         if (trans != null) {
             nodeInst.setTransPath(
                     StringUtils.isBlank(transPath) ? trans.getTransId() :
                             transPath + "," + trans.getTransId());
         }
         nodeInst.setRunToken(nodeToken);
+        return nodeInst;
+    }
+
+    /**
+     * 设置阶段进入/变更时间：阶段实例已存在则刷新（阶段曾报错再次打开时复位计时状态）；
+     * 不存在则按阶段定义新建并初始化时限与预警时间。
+     */
+    private void enterOrCreateStage(NodeInfo nextOptNode, FlowInstance flowInst, FlowInfo flowInfo,
+                                    FlowVariableTranslate varTrans) {
         Date today = DatetimeOpt.currentUtilDate();
-        //设置阶段进入时间 或者变更时间
         if (StringUtils.isNotBlank(nextOptNode.getStageCode())) {
             FlowStage stageInst = flowInst.getFlowStageByCode(nextOptNode.getStageCode());
             if (stageInst != null) {
                 // 如果阶段已经报过异常再次打开阶段，对新进入的节点报警
-                if(Strings.CS.equalsAny(stageInst.getTimerStatus(),
-                        FlowWarning.TIMER_STATUS_WARN, FlowWarning.TIMER_STATUS_EXCEED)){
+                if (Strings.CS.equalsAny(stageInst.getTimerStatus(),
+                        FlowWarning.TIMER_STATUS_WARN, FlowWarning.TIMER_STATUS_EXCEED)) {
                     stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_RUN);
                 }
                 stageInst.setLastUpdateTime(today);
@@ -736,229 +851,228 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             flowInst.addFlowStages(stageInst);
             flowStageDao.saveNewObject(stageInst);
         }
+    }
 
-        List<String> createNodes = new ArrayList<>();
-        createNodes.add(nodeInst.getNodeInstId());
-        UserUnitFilterCalcContext context = flowAssigneeResolver.createCalcUserUnitContext(flowInst,
-                preNodeInst, nodeToken, nextOptNode, options, varTrans);
+    /**
+     * 交互节点（C）的人员分配策略：B 动态运行标记动态分配；
+     * A 静态指定要求解析出唯一人员（空或多人均抛 NodeUserNotFound）。
+     */
+    private void assignOptNodeUser(NodeInstance nodeInst, NodeInfo nextOptNode, FlowInstance flowInst,
+                                   Set<String> optUsers, FlowOptParamOptions options) {
+        // NodeInfo.OPT_RUN_TYPE_DYNAMIC.equals(nextOptNode.getOptRunType())
+        //      和 SysUserFilterEngine.ROLE_TYPE_GW.equalsIgnoreCase(nextOptNode.getRoleType()) 等价
+        // 动态运行
+        if (NodeInfo.OPT_RUN_TYPE_DYNAMIC.equals(nextOptNode.getOptType())) {
+            nodeInst.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_DYNAMIC);
+        } else { //NodeInfo.OPT_RUN_TYPE_NORMAL.equals(nextOptNode.getOptRunType())
+            if (optUsers == null || optUsers.isEmpty()) {
+                String errorMsg = getI18nMessage("workflow.650.node_user_not_found", options.getClientLocale(),
+                        flowInst.getFlowInstId(),
+                        nextOptNode.getNodeName(),
+                        nextOptNode.getRoleCode());
 
-        LeftRightPair<Set<String>, Set<String>> unitAndUser =
-                flowAssigneeResolver.calcNodeUnitAndOperator(context, flowInst,
-                        nodeToken, nextOptNode, options, varTrans);
-        Set<String> nodeUnits = unitAndUser.getLeft();
-        Set<String> optUsers = unitAndUser.getRight();
-
-        //设置节点机构
-        if (nodeUnits != null && !nodeUnits.isEmpty()) {
-            nodeInst.setUnitCode(nodeUnits.iterator().next());
-        } else {
-            nodeInst.setUnitCode(null);
-        }
-
-        if (NodeInfo.NODE_TYPE_OPT.equals(nextOptNode.getNodeType())) {
-            //交互节点，计算人员的分配策略
-            // NodeInfo.OPT_RUN_TYPE_DYNAMIC.equals(nextOptNode.getOptRunType())
-            //      和 SysUserFilterEngine.ROLE_TYPE_GW.equalsIgnoreCase(nextOptNode.getRoleType()) 等价
-            // 动态运行
-            if (NodeInfo.OPT_RUN_TYPE_DYNAMIC.equals(nextOptNode.getOptType())) {
-                nodeInst.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_DYNAMIC);
-            } else { //NodeInfo.OPT_RUN_TYPE_NORMAL.equals(nextOptNode.getOptRunType())
-                if (optUsers == null || optUsers.isEmpty()) {
-                    String errorMsg = getI18nMessage("workflow.650.node_user_not_found", options.getClientLocale(),
-                            flowInst.getFlowInstId(),
-                            nextOptNode.getNodeName(),
-                            nextOptNode.getRoleCode());
-
-                    logger.error(errorMsg);
-                    throw new ObjectException(WorkflowException.NodeUserNotFound,
-                            errorMsg);
-                }
-                if (optUsers.size() == 1) { //|| NodeInfo.OPT_RUN_TYPE_NORMAL.equals(nextOptNode.getOptRunType())
-                    //第894行已经设置过 机构
-                    nodeInst.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_STATIC);
-                    nodeInst.setUserCode(optUsers.iterator().next());
-                    /*if (optUsers.size() > 1) {
-                        optUsers.clear();
-                        optUsers.add(nodeInst.getUserCode());
-                    }*/
-                } else {
-                    // 这个地方要报错 必须是唯一人员
-                    String errorMsg = getI18nMessage("workflow.650.node_user_conflict", options.getClientLocale(),
-                            flowInst.getFlowInstId(),
-                            nextOptNode.getNodeName(),
-                            StringBaseOpt.castObjectToString(optUsers));
-                    logger.error(errorMsg);
-                    throw new ObjectException(WorkflowException.NodeUserNotFound, errorMsg);
-                    /*
-                    nodeInst.setTaskAssigned("T");
-                    for (String uc : optUsers) {
-                        ActionTask actionTask = FlowOptUtils.createActionTask(nodeInst.getNodeInstId(), uc);
-                        actionTask.setAssignTime(currentTime);
-                        userTaskDao.saveNewObject(actionTask);
-                        nodeInst.addWfActionTask(actionTask);
-                    }*/
-                }
+                logger.error(errorMsg);
+                throw new ObjectException(WorkflowException.NodeUserNotFound,
+                        errorMsg);
             }
-            //检查令牌冲突（自由流程，令牌的冲突有业务程序和流程图自己控制，无需检查）
-            //这段代码是检查令牌的一致性，多实例节点多次运行时会出错的，
-            //这个本来的目的是为了检查从分支中返回到 主干上，因为有游离节点的存在所以需要这个检查
-            //这个算法不是判断是否相等，而是应该判断层次是否一致，只要层次一致就没有问题，如果不一致就需要截断后面的层次
-            if (FlowInfo.FLOW_CLASS_REGULAR.equals(flowInfo.getFlowClass())) {
-                //自由流程，令牌的冲突有业务程序和流程图自己控制，无需检查
-                //查找在同一条运行路径上的相同节点
-                NodeInstance sameInst = flowInst.findLastSameNodeInst(nodeInst.getNodeId(), nodeInst, nodeInst.getNodeInstId());
-                if (sameInst != null) {
-                    int oldGen = sameInst.getTokenGeneration();
-                    // 发现冲退
-                    if (oldGen > 0 && nodeInst.getTokenGeneration() > oldGen) {
-                        String thisToken = NodeInstance.truncTokenGeneration(
-                                nodeInst.getRunToken(), oldGen);
-                        nodeInst.setRunToken(thisToken);
-                        //将相关的分支节点设置为无效
-                        Set<NodeInstance> sameNodes = flowInst.findAllActiveSubNodeInstByToken(thisToken);
-                        if (sameNodes != null && !sameNodes.isEmpty()) {
-                            closeNodeInstanceInside(sameNodes, currentTime, options.getUserCode(), NodeInstance.NODE_STATE_FORCE);
-                        }
-                    }
-                }
-            }
-        }
-
-        flowInst.addNodeInstance(nodeInst);
-        if (NodeInfo.NODE_TYPE_SYNC.equals(nextOptNode.getNodeType())) {
-            //  新建同步节点
-            nodeInst.setNodeState(NodeInstance.NODE_STATE_SYNC);
-            //  判断同步节点的同步方式是否为时间触发
-            if (NodeInfo.SYNC_NODE_TYPE_TIME.equals(nextOptNode.getOptType())) {
-                // 设置时间
-                nodeInst.setTimerStatus(FlowWarning.TIMER_STATUS_SYNC);
-                //TODO 通过变量获取同步节点的同步时间
-                Date deadlineTime = FlowOptUtils.calcTimeLimit(varTrans,
-                        options.getTopUnit(), DatetimeOpt.currentUtilDate(), nextOptNode.getTimeLimit(), workCalendarManager, false);
-                nodeInst.setDeadlineTime(deadlineTime);
-                nodeInst.setWarningTime(deadlineTime);
-                nodeInstanceDao.saveNewObject(nodeInst);
-            } else if (NodeInfo.SYNC_NODE_TYPE_MESSAGE.equals(nextOptNode.getOptType())) {
-                // 检查是否有同步消息
-                nodeInstanceDao.saveNewObject(nodeInst);
-                FlowEventInfo eventInfo = flowEventManager.getEventByFlowEvent(flowInst.getFlowInstId(), nextOptNode.getOptCode());
-                if(eventInfo!=null){
-                    SubmitOptOptions submitOptOptions = SubmitOptOptions.create().nodeInst(nodeInst.getNodeInstId());
-                    submitOptOptions.copy(options);
-                    Object ret = submitOptInside(submitOptOptions,
-                            nodeInst, flowInst,
-                            varTrans, false, true, false);
-                    eventInfo.setOptResult(StringBaseOpt.castObjectToString(ret));
-                    eventInfo.setOptState(FlowEventInfo.OPT_STATE_SUCCESS);
-                    eventInfo.setOptTime(DatetimeOpt.currentUtilDate());
-                    flowEventManager.updateEvent(eventInfo);
-                }
-            }
-        } else // S：创建子流程
-            if (NodeInfo.NODE_TYPE_SUBFLOW.equals(nextOptNode.getNodeType())) {
-                //如果是子流程 启动流程
-                nodeInst.setNodeState(NodeInstance.NODE_STATE_WAITE_SUBPROCESS);
-                // TODO 子流程是否要自动添加 父节点 和 父流程的 时间期限， 如果需要在这儿添加逻辑
-                String subFlowInstId = UuidOpt.getUuidAsString22();
-                nodeInst.setSubFlowInstId(subFlowInstId);
-                //对于子流程也设定一个用户作为流程的责任人
-                if (optUsers != null && !optUsers.isEmpty()) {
-                    nodeInst.setUserCode(optUsers.iterator().next());
-                }
-                nodeInstanceDao.saveNewObject(nodeInst);
-                //子流程的机构 要和 节点的机构一致
-                CreateFlowOptions createFlowOptions = CreateFlowOptions.create();
-                createFlowOptions.copy(options);
-                createFlowOptions.flowInst(subFlowInstId).flow(nextOptNode.getSubFlowCode())
-                        .version(flowInfoDao.getLastVersion(nextOptNode.getSubFlowCode()))
-                        .module(flowInst.getModuleId())
-                        .parentFlow(nodeInst.getFlowInstId(), lastNodeInstId, nodeToken)
-                        .optName(flowInst.getFlowOptName() + "--" + nextOptNode.getNodeName())
-                        .optId(flowInst.getFlowOptId())
-                        .optTag(flowInst.getFlowOptTag());
-
-                FlowInstance tempFlow = createInstanceInside(createFlowOptions, varTrans);
-                //子流程的时间限制和父流程节点的一致
-                NodeInstance tempFirstNode = tempFlow.fetchFirstNodeInstance();
-                if(tempFirstNode != null) {
-                    createNodes.add(tempFirstNode.getNodeInstId());
-                }
+            if (optUsers.size() == 1) { //|| NodeInfo.OPT_RUN_TYPE_NORMAL.equals(nextOptNode.getOptRunType())
+                //机构已在主流程中设置
+                nodeInst.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_STATIC);
+                nodeInst.setUserCode(optUsers.iterator().next());
             } else {
-                nodeInstanceDao.saveNewObject(nodeInst);
-            }
-
-        flowInst.setLastUpdateTime(currentTime);
-        flowInst.setLastUpdator(options.getUserCode());
-
-        //消息通知需要加强，不仅仅是通知操作人员，后续可能需要添加发送时机、发送方式，这部分应该使用策略模式
-        if (NodeInfo.NODE_NOTICE_TYPE_DEFAULT.equals(nextOptNode.getNoticeType())) {
-            boolean notSendMessage = true;
-            if (StringUtils.isBlank(nextOptNode.getNoticeUserExp())
-                    && NodeInfo.NODE_TYPE_OPT.equals(nextOptNode.getNodeType())) {
-                if (optUsers != null) {
-                    notificationCenter.sendMessage("system", optUsers,
-                            NoticeMessage.create().topUnit(flowInst.getTopUnit()).module("workflow")
-                                    .method("submit").subject("您有新任务")
-                                    .content(
-                                            Pretreatment.mapTemplateString(nextOptNode.getNoticeMessage(), options)));
-                }
-                notSendMessage = false;
-            } else/* if (StringUtils.isNotBlank(nextOptNode.getNoticeUserExp()))*/ {
-                context.addUnitParam("N", nodeUnits);
-                context.addUserParam("N", optUsers);
-                Set<String> sendMessageUser = UserUnitCalcEngine.calcOperators(context, nextOptNode.getNoticeUserExp());
-                if (sendMessageUser != null && !sendMessageUser.isEmpty()) {
-                    notificationCenter.sendMessage("system", sendMessageUser,
-                            NoticeMessage.create().topUnit(flowInst.getTopUnit()).module("workflow")
-                                    .method("submit").subject("您有新任务")
-                                    .content(
-                                            Pretreatment.mapTemplateString(nextOptNode.getNoticeMessage(), options)));
-                    notSendMessage = false;
-                }
-            }
-            if (notSendMessage) {
-                logger.error("发送消息找不到对应的接收人：" + JSON.toJSONString(nodeInst));
+                // 这个地方要报错 必须是唯一人员
+                String errorMsg = getI18nMessage("workflow.650.node_user_conflict", options.getClientLocale(),
+                        flowInst.getFlowInstId(),
+                        nextOptNode.getNodeName(),
+                        StringBaseOpt.castObjectToString(optUsers));
+                logger.error(errorMsg);
+                throw new ObjectException(WorkflowException.NodeUserNotFound, errorMsg);
             }
         }
+    }
 
-        //检查自动执行节点 并执行相关操作
-        // 添加自动运行的处理结果
-        if (NodeInfo.NODE_TYPE_AUTO.equals(nextOptNode.getNodeType())) {
-            boolean needSubmit = true;
-            SubmitOptOptions autoSubmitOptions = SubmitOptOptions.create().nodeInst(lastNodeInstId);
-            autoSubmitOptions.copy(options);
-            if (NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT.equals(nextOptNode.getOptType())) {
-                //添加脚本的运行
-                Map<String, Object> objectMap = flowScriptRuntime.runFlowScript(nextOptNode.getOptParam(),
-                        flowInst, nodeInst, varTrans, options);
-                String lockUser = StringBaseOpt.castObjectToString(
-                        objectMap.get("_lock_user"));
-                if (StringUtils.isNotBlank(lockUser)) {
-                    autoSubmitOptions.workUser(lockUser);
-                }
-            } else if (NodeInfo.AUTO_NODE_OPT_CODE_CALL.equals(nextOptNode.getOptType())) {
-                needSubmit = callDdeApi.runAutoOperator(varTrans, flowInst, preNodeInst == null ? nodeInst : preNodeInst,
-                        nextOptNode, options.getUserCode());
-            } // 要实现一个 发送内部同步消息的 自动运行节点
-            else if (NodeInfo.AUTO_NODE_OPT_CODE_MESSAGE.equals(nextOptNode.getOptType())) {
-                FlowEventInfo eventInfo = new FlowEventInfo();
-                eventInfo.setFlowInstId(flowInst.getFlowInstId());
-                eventInfo.setSenderUser(options.getUserCode());
-                eventInfo.setEventName(nextOptNode.getOptCode());
-                eventInfo.setEventParam(nextOptNode.getOptParam());
-                flowEventManager.saveNewEvent(eventInfo);
+    /**
+     * 令牌一致性检查（仅 FLOW_CLASS_REGULAR 受控流程）：
+     * 从分支回到主干时，若发现同节点历史实例的令牌代次更早，截断当前令牌代次并强制关闭
+     * 截断令牌下的活动分支节点。自由流程的令牌冲突由业务程序和流程图自行控制，无需检查。
+     */
+    private void resolveTokenGenerationConflict(NodeInstance nodeInst, FlowInstance flowInst, FlowInfo flowInfo,
+                                                Date currentTime, FlowOptParamOptions options) {
+        if (!FlowInfo.FLOW_CLASS_REGULAR.equals(flowInfo.getFlowClass())) {
+            return;
+        }
+        //查找在同一条运行路径上的相同节点
+        NodeInstance sameInst = flowInst.findLastSameNodeInst(nodeInst.getNodeId(), nodeInst, nodeInst.getNodeInstId());
+        if (sameInst == null) {
+            return;
+        }
+        int oldGen = sameInst.getTokenGeneration();
+        // 发现冲退
+        if (oldGen > 0 && nodeInst.getTokenGeneration() > oldGen) {
+            String thisToken = NodeInstance.truncTokenGeneration(
+                    nodeInst.getRunToken(), oldGen);
+            nodeInst.setRunToken(thisToken);
+            //将相关的分支节点设置为无效
+            Set<NodeInstance> sameNodes = flowInst.findAllActiveSubNodeInstByToken(thisToken);
+            if (sameNodes != null && !sameNodes.isEmpty()) {
+                closeNodeInstanceInside(sameNodes, currentTime, options.getUserCode(), NodeInstance.NODE_STATE_FORCE);
             }
+        }
+    }
 
-            //暂时先取第一个节点实例，解决部分问题
-            //varTrans改为一个空的
-            if (needSubmit) {
-                List<String> nextNodes = submitOptInside(
-                        autoSubmitOptions, nodeInst, flowInst,
+    /**
+     * 激活同步节点（E）：T 时间型设置期限等待定时触发；M 消息型若存在积压事件则立即消费并自动提交。
+     */
+    private void activateSyncNode(NodeInstance nodeInst, NodeInfo nextOptNode, FlowInstance flowInst,
+                                  FlowOptParamOptions options, FlowVariableTranslate varTrans) {
+        nodeInst.setNodeState(NodeInstance.NODE_STATE_SYNC);
+        //  判断同步节点的同步方式是否为时间触发
+        if (NodeInfo.SYNC_NODE_TYPE_TIME.equals(nextOptNode.getOptType())) {
+            // 设置时间
+            nodeInst.setTimerStatus(FlowWarning.TIMER_STATUS_SYNC);
+            //TODO 通过变量获取同步节点的同步时间
+            Date deadlineTime = FlowOptUtils.calcTimeLimit(varTrans,
+                    options.getTopUnit(), DatetimeOpt.currentUtilDate(), nextOptNode.getTimeLimit(), workCalendarManager, false);
+            nodeInst.setDeadlineTime(deadlineTime);
+            nodeInst.setWarningTime(deadlineTime);
+            nodeInstanceDao.saveNewObject(nodeInst);
+        } else if (NodeInfo.SYNC_NODE_TYPE_MESSAGE.equals(nextOptNode.getOptType())) {
+            // 检查是否有同步消息
+            nodeInstanceDao.saveNewObject(nodeInst);
+            FlowEventInfo eventInfo = flowEventManager.getEventByFlowEvent(flowInst.getFlowInstId(), nextOptNode.getOptCode());
+            if (eventInfo != null) {
+                SubmitOptOptions submitOptOptions = SubmitOptOptions.create().nodeInst(nodeInst.getNodeInstId());
+                submitOptOptions.copy(options);
+                Object ret = submitOptInside(submitOptOptions,
+                        nodeInst, flowInst,
                         varTrans, false, true, false);
-                createNodes.addAll(nextNodes);
+                eventInfo.setOptResult(StringBaseOpt.castObjectToString(ret));
+                eventInfo.setOptState(FlowEventInfo.OPT_STATE_SUCCESS);
+                eventInfo.setOptTime(DatetimeOpt.currentUtilDate());
+                flowEventManager.updateEvent(eventInfo);
             }
         }
-        return createNodes;
+    }
+
+    /**
+     * 启动子流程（S 节点）：当前节点置 W 等待子流程返回，指定节点解析出的办理人为责任人，
+     * 按父流程业务信息创建子流程实例。
+     *
+     * @return 子流程首节点实例 ID 列表（0 或 1 个）
+     */
+    private List<String> startSubFlow(NodeInstance nodeInst, NodeInfo nextOptNode, String nodeToken,
+                                      FlowInstance flowInst, FlowInfo flowInfo, Set<String> optUsers,
+                                      FlowOptParamOptions options, FlowVariableTranslate varTrans) {
+        nodeInst.setNodeState(NodeInstance.NODE_STATE_WAITE_SUBPROCESS);
+        // TODO 子流程是否要自动添加 父节点 和 父流程的 时间期限， 如果需要在这儿添加逻辑
+        String subFlowInstId = UuidOpt.getUuidAsString22();
+        nodeInst.setSubFlowInstId(subFlowInstId);
+        //对于子流程也设定一个用户作为流程的责任人
+        if (optUsers != null && !optUsers.isEmpty()) {
+            nodeInst.setUserCode(optUsers.iterator().next());
+        }
+        nodeInstanceDao.saveNewObject(nodeInst);
+        //子流程的机构 要和 节点的机构一致
+        CreateFlowOptions createFlowOptions = CreateFlowOptions.create();
+        createFlowOptions.copy(options);
+        createFlowOptions.flowInst(subFlowInstId).flow(nextOptNode.getSubFlowCode())
+                .version(flowInfoDao.getLastVersion(nextOptNode.getSubFlowCode()))
+                .module(flowInst.getModuleId())
+                .parentFlow(nodeInst.getFlowInstId(), nodeInst.getNodeInstId(), nodeToken)
+                .optName(flowInst.getFlowOptName() + "--" + nextOptNode.getNodeName())
+                .optId(flowInst.getFlowOptId())
+                .optTag(flowInst.getFlowOptTag());
+
+        FlowInstance tempFlow = createInstanceInside(createFlowOptions, varTrans);
+        //子流程的时间限制和父流程节点的一致
+        NodeInstance tempFirstNode = tempFlow.fetchFirstNodeInstance();
+        List<String> created = new ArrayList<>();
+        if (tempFirstNode != null) {
+            created.add(tempFirstNode.getNodeInstId());
+        }
+        return created;
+    }
+
+    /**
+     * 节点到达通知（noticeType=DEFAULT）：无通知表达式时通知节点办理人；
+     * 有表达式时按表达式计算接收人；找不到接收人记错误日志。
+     */
+    private void sendNodeArriveNotice(NodeInfo nextOptNode, NodeInstance nodeInst,
+                                      UserUnitFilterCalcContext context, FlowInstance flowInst,
+                                      Set<String> nodeUnits, Set<String> optUsers, FlowOptParamOptions options) {
+        //消息通知需要加强，不仅仅是通知操作人员，后续可能需要添加发送时机、发送方式，这部分应该使用策略模式
+        if (!NodeInfo.NODE_NOTICE_TYPE_DEFAULT.equals(nextOptNode.getNoticeType())) {
+            return;
+        }
+        boolean notSendMessage = true;
+        if (StringUtils.isBlank(nextOptNode.getNoticeUserExp())
+                && NodeInfo.NODE_TYPE_OPT.equals(nextOptNode.getNodeType())) {
+            if (optUsers != null) {
+                notificationCenter.sendMessage("system", optUsers,
+                        NoticeMessage.create().topUnit(flowInst.getTopUnit()).module("workflow")
+                                .method("submit").subject("您有新任务")
+                                .content(
+                                        Pretreatment.mapTemplateString(nextOptNode.getNoticeMessage(), options)));
+            }
+            notSendMessage = false;
+        } else/* if (StringUtils.isNotBlank(nextOptNode.getNoticeUserExp()))*/ {
+            context.addUnitParam("N", nodeUnits);
+            context.addUserParam("N", optUsers);
+            Set<String> sendMessageUser = UserUnitCalcEngine.calcOperators(context, nextOptNode.getNoticeUserExp());
+            if (sendMessageUser != null && !sendMessageUser.isEmpty()) {
+                notificationCenter.sendMessage("system", sendMessageUser,
+                        NoticeMessage.create().topUnit(flowInst.getTopUnit()).module("workflow")
+                                .method("submit").subject("您有新任务")
+                                .content(
+                                        Pretreatment.mapTemplateString(nextOptNode.getNoticeMessage(), options)));
+                notSendMessage = false;
+            }
+        }
+        if (notSendMessage) {
+            logger.error("发送消息找不到对应的接收人：" + JSON.toJSONString(nodeInst));
+        }
+    }
+
+    /**
+     * 执行自动节点（D）：S 脚本（支持 _lock_user 指定下一节点办理人）/ C 调 DDE API（失败则不自动提交）/
+     * M 发送流程事件；执行成功后自动提交节点并返回产生的后续节点。
+     */
+    private List<String> executeAutoNode(NodeInstance nodeInst, NodeInfo nextOptNode, FlowInstance flowInst,
+                                         NodeInstance preNodeInst, FlowOptParamOptions options,
+                                         FlowVariableTranslate varTrans) {
+        boolean needSubmit = true;
+        SubmitOptOptions autoSubmitOptions = SubmitOptOptions.create().nodeInst(nodeInst.getNodeInstId());
+        autoSubmitOptions.copy(options);
+        if (NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT.equals(nextOptNode.getOptType())) {
+            //添加脚本的运行
+            Map<String, Object> objectMap = flowScriptRuntime.runFlowScript(nextOptNode.getOptParam(),
+                    flowInst, nodeInst, varTrans, options);
+            String lockUser = StringBaseOpt.castObjectToString(
+                    objectMap.get("_lock_user"));
+            if (StringUtils.isNotBlank(lockUser)) {
+                autoSubmitOptions.workUser(lockUser);
+            }
+        } else if (NodeInfo.AUTO_NODE_OPT_CODE_CALL.equals(nextOptNode.getOptType())) {
+            needSubmit = callDdeApi.runAutoOperator(varTrans, flowInst, preNodeInst == null ? nodeInst : preNodeInst,
+                    nextOptNode, options.getUserCode());
+        } // 要实现一个 发送内部同步消息的 自动运行节点
+        else if (NodeInfo.AUTO_NODE_OPT_CODE_MESSAGE.equals(nextOptNode.getOptType())) {
+            FlowEventInfo eventInfo = new FlowEventInfo();
+            eventInfo.setFlowInstId(flowInst.getFlowInstId());
+            eventInfo.setSenderUser(options.getUserCode());
+            eventInfo.setEventName(nextOptNode.getOptCode());
+            eventInfo.setEventParam(nextOptNode.getOptParam());
+            flowEventManager.saveNewEvent(eventInfo);
+        }
+
+        //暂时先取第一个节点实例，解决部分问题
+        //varTrans改为一个空的
+        if (!needSubmit) {
+            return new ArrayList<>();
+        }
+        return submitOptInside(
+                autoSubmitOptions, nodeInst, flowInst,
+                varTrans, false, true, false);
     }
 
     @Override

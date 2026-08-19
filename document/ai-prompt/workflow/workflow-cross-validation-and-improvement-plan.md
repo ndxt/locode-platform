@@ -28,7 +28,7 @@
 10. **R2-4**：FlowScriptRuntime 接口/实现 javadoc 函数清单补全（17 函数）；全部静默跳过点（setValue/saveValue/saveGlobalValue/saveSuperValue/saveParentValue/event/parentEvent/sendMessage）加 warn 日志（logSkippedFunction），行为不变。
 11. **R6 文档**：background-apis/CLAUDE.md 旧类名修正；前端 3 处描述失真修复（flowStatus 描述、createFlow 输出端口、flowScript DSL 标注）；组件开发规范新增 §4.1 数据范围收紧、§4.2 命名 SQL 参数惯例、§4.3 评审检查表。
 
-未做（维持原计划状态）：R3-1（submitToNextOptNode/submitToNextRouterNode 巨型方法拆分，需测试先行单独一批）、R5-2（发布集群唯一约束）、R5-3（索引/性能基线）、R4-1（flowRuntime 读能力）等产品/风险决策项。
+未做（维持原计划状态）：R5-2（发布集群唯一约束）、R5-3（索引/性能基线）、R4-1（flowRuntime 读能力）等产品/风险决策项。R3-1 已于 2026-08-19 补做完成（见 §3 R3-1 行）。
 
 ---
 
@@ -161,7 +161,7 @@
 
 | # | 动作 | 风险 |
 | --- | --- | --- |
-| R3-1 | **submitToNextOptNode/submitToNextRouterNode 巨型方法拆分**：按"节点生成→角色解析→自动节点执行→子流程展开→汇聚判断"分段抽 private 步骤方法；这是当前包内最大结构债。前置：确认 FlowExecutionServiceImplTest 覆盖主路径，不足先补 | 高（核心流转），必须测试先行 |
+| R3-1 ✅ | **submitToNextOptNode/submitToNextRouterNode 巨型方法拆分**（2026-08-19 完成）：测试先行补 13 个分段用例（spy 短路递归，18/18 全绿）后，Router 拆为 expandBranchOrParallel/expandCollect(+resolveCollectReady)/expandMultiInstance/expandIsolated 四方法（主方法 40 行分派），OptNode 拆为 createTracedNodeInstance/enterOrCreateStage/assignOptNodeUser/resolveTokenGenerationConflict/activateSyncNode/startSubFlow/sendNodeArriveNotice/executeAutoNode 八步骤（主方法 60 行流水线）；行为零变化，core 661/661 + 集成 26/26 验证 | 已完成 |
 | R3-2 | P0-2：FlowModuleManagerImpl 四段 `*ForMap` 抽 `<T> listOwnAndCommon(moduleId, query)` 模板（约省 50 行） | 低 |
 | R3-3 | P0-3：FlowTeam/FlowOrganize 差量合并抽共享模板/基类（不合并两个类） | 低 |
 | R3-4 | P1-4：FlowTimedTaskImpl 三处超时回调抽公共参数组装方法（替代不成立的"复用 CallDdeApi"） | 低 |
