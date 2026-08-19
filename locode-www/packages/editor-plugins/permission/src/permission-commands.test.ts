@@ -394,4 +394,88 @@ describe('permission role commands', () => {
     ).rejects.toThrow('缺少明确数据范围配置');
     expect(execute).not.toHaveBeenCalled();
   });
+
+  it('recovers a missing role api grant by rereading the backend before save', async () => {
+    const request = vi.fn().mockResolvedValue({
+      roleCode: 'admin',
+      fingerprint: 'fingerprint-recovered',
+      powers: [{ optApiId: 'api-1', optScopeCodes: '' }],
+    });
+    const execute = vi.fn().mockResolvedValue({
+      ok: true,
+      data: {
+        fingerprint: 'fingerprint-next',
+        powers: [{ optApiId: 'api-1', optScopeCodes: 'all' }],
+      },
+    });
+    const context = {
+      backend: { applicationId: 'app-1', topUnit: 'tenant-1', request },
+      commands: { execute },
+    } as unknown as PluginContext;
+    getPermissionStateSnapshot().setRoles([createRole()]);
+    getPermissionStateSnapshot().setApiResources([
+      {
+        id: 'api-1',
+        group: '',
+        name: '',
+        method: 'GET',
+        path: '',
+        permission: '',
+        description: '',
+      },
+    ]);
+
+    await getCommand(PERMISSION_ROLE_COMMAND_IDS.saveApiDataPermissions).execute(context, {
+      roleId: 'admin',
+      apiIds: ['api-1'],
+      dataScopes: [{ roleId: 'admin', apiId: 'api-1', mode: 'all', scopeCodes: [] }],
+    });
+
+    expect(request).toHaveBeenCalledWith('/sys/power/rolePower/admin/application/app-1', undefined);
+    expect(execute).toHaveBeenCalledWith(
+      'admin.invoke',
+      expect.objectContaining({
+        action: 'syncRoleApiPowers',
+        params: {
+          record: expect.objectContaining({
+            expectedFingerprint: 'fingerprint-recovered',
+            powers: [{ optApiId: 'api-1', optScopeCodes: 'all' }],
+          }),
+        },
+      }),
+    );
+    expect(getPermissionStateSnapshot().apiGrants).toEqual([
+      { roleId: 'admin', apiIds: ['api-1'], fingerprint: 'fingerprint-next' },
+    ]);
+  });
+
+  it('surfaces the recovery failure reason when the reread also fails', async () => {
+    const request = vi.fn().mockRejectedValue(new Error('角色不存在'));
+    const execute = vi.fn().mockResolvedValue({ ok: true });
+    const context = {
+      backend: { applicationId: 'app-1', topUnit: 'tenant-1', request },
+      commands: { execute },
+    } as unknown as PluginContext;
+    getPermissionStateSnapshot().setRoles([createRole()]);
+    getPermissionStateSnapshot().setApiResources([
+      {
+        id: 'api-1',
+        group: '',
+        name: '',
+        method: 'GET',
+        path: '',
+        permission: '',
+        description: '',
+      },
+    ]);
+
+    await expect(
+      getCommand(PERMISSION_ROLE_COMMAND_IDS.saveApiDataPermissions).execute(context, {
+        roleId: 'admin',
+        apiIds: ['api-1'],
+        dataScopes: [{ roleId: 'admin', apiId: 'api-1', mode: 'all', scopeCodes: [] }],
+      }),
+    ).rejects.toThrow('接口权限回读失败：角色不存在');
+    expect(execute).not.toHaveBeenCalled();
+  });
 });

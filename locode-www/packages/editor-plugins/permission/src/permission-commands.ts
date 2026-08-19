@@ -29,7 +29,7 @@ import {
   requireRoleId,
   requireRoleUpdatePayload,
 } from './components/role/role-host-commands';
-import { decodeRawScopeCodes, getPermissionStateSnapshot } from './components/permission-state';
+import { decodeRawScopeCodes, getPermissionStateSnapshot, refreshRoleApiPowerGrant } from './components/permission-state';
 import type {
   PermissionRole,
   PermissionRoleDataScope,
@@ -251,9 +251,25 @@ async function syncRoleApiDataPermissions(context: PluginContext, payload: unkno
   const { roleId, apiIds, dataScopes } = requireApiDataPermissionPayload(payload);
   const role = findCommandRole(roleId);
   const state = getPermissionRoleCommandState();
-  const currentGrant = state.apiGrants.find((item) => item.roleId === role.id);
+  let currentGrant = state.apiGrants.find((item) => item.roleId === role.id);
   if (!currentGrant?.fingerprint) {
-    throw new Error('接口权限尚未完整回读，请刷新后重试。');
+    // 整体加载时若后端暂不可用，该角色授权会被跳过；此处按需回读一次自动恢复
+    let recoveryError: unknown;
+    try {
+      await refreshRoleApiPowerGrant(context, role.code);
+      currentGrant = getPermissionRoleCommandState().apiGrants.find(
+        (item) => item.roleId === role.id,
+      );
+    } catch (error) {
+      recoveryError = error;
+    }
+    if (!currentGrant?.fingerprint) {
+      throw new Error(
+        recoveryError instanceof Error && recoveryError.message
+          ? `接口权限回读失败：${recoveryError.message}`
+          : '接口权限尚未完整回读，请刷新后重试。',
+      );
+    }
   }
   const nextScopes = indexDataScopesByApiId(dataScopes);
   return await invokeAuthorizationAction(context, 'syncRoleApiPowers', {
@@ -382,7 +398,15 @@ export const permissionCommands: PluginCommandContribution[] = [
     execute: async (context, payload) => {
       const result = await syncRoleApiDataPermissions(context, payload);
       const record = isRecord(result) ? result : {};
-      const powers = Array.isArray(record.powers) ? record.powers.filter(isRecord) : [];
+      // 优先从后端响应读取 powers，若后端未返回则回退到前端传入的数据
+      let powers = Array.isArray(record.powers) ? record.powers.filter(isRecord) : [];
+      if (powers.length === 0) {
+        const fallback = requireApiDataPermissionPayload(payload);
+        powers = fallback.apiIds.map((apiId: string) => {
+          const scope = fallback.dataScopes.find((s: PermissionRoleDataScope) => s.apiId === apiId);
+          return { optApiId: apiId, optScopeCodes: scope ? encodeDataScope(scope) : 'all' };
+        });
+      }
       const roleId = requireRoleId(requirePayloadRecord(payload));
       const manageableApiIds = new Set(
         getPermissionRoleCommandState().apiResources.map((resource) => resource.id),
@@ -417,9 +441,19 @@ export const permissionCommands: PluginCommandContribution[] = [
       };
       const saved = executeSavePermissionRoleApiDataPermissionsCommand(nextPayload);
       const fingerprint = typeof record.fingerprint === 'string' ? record.fingerprint : '';
-      getPermissionStateSnapshot().setApiGrants((grants) =>
-        grants.map((grant) => (grant.roleId === roleId ? { ...grant, fingerprint } : grant)),
+      const snapshot = getPermissionStateSnapshot();
+      // 保存成功后同步更新本地状态，避免刷新页面后数据丢失
+      snapshot.setApiGrants((grants) =>
+        grants.map((grant) =>
+          grant.roleId === roleId
+            ? { ...grant, apiIds: nextPayload.apiIds, fingerprint }
+            : grant,
+        ),
       );
+      snapshot.setDataScopes((scopes) => [
+        ...scopes.filter((scope) => scope.roleId !== roleId),
+        ...nextPayload.dataScopes,
+      ]);
       return saved;
     },
   },

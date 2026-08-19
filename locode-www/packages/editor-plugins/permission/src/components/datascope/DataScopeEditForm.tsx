@@ -130,7 +130,7 @@ export function DataScopeEditForm({
       confirmLoading={saving}
       onOk={() => void handleOk()}
       onCancel={onCancel}
-      destroyOnClose
+      destroyOnHidden
     >
       <Form form={form} layout="vertical" autoComplete="off">
         <Form.Item

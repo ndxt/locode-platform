@@ -669,15 +669,16 @@
 
 .permission-role-empty {
   grid-column: 1 / -1;
-  min-height: 120px;
+  height: 100px;
   border: 1px dashed var(--border-ide);
   border-radius: 8px;
-  display: flex;
+  display: flex !important;
   align-items: center;
   justify-content: center;
   color: var(--text-muted);
   background: var(--bg-canvas);
   font-size: 13px;
+  text-align: center;
 }
 
 .permission-role-card {
@@ -1149,7 +1150,7 @@
   display: grid;
   grid-template-columns: minmax(420px, 1.2fr) minmax(300px, 0.8fr);
   gap: 12px;
-  padding: 14px;
+  padding: 0 10px 10px 10px;
 }
 
 .permission-role-api-panel,
@@ -1284,9 +1285,8 @@
   border: 1px solid var(--border-ide);
   border-radius: 6px;
   padding: 8px 10px;
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
   cursor: pointer;
 }
 
@@ -1298,6 +1298,12 @@
 .permission-role-data-option--disabled {
   cursor: not-allowed;
   opacity: 0.58;
+}
+
+.permission-role-data-option__label {
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
 }
 
 .permission-role-data-option strong,
@@ -1325,21 +1331,12 @@
 }
 
 .permission-role-data-scope-list {
-  display: grid;
-  gap: 4px;
   max-height: 220px;
   overflow-y: auto;
-}
-
-.permission-role-data-scope-item {
-  border: 1px solid var(--border-ide);
-  border-radius: 6px;
-  padding: 4px 8px;
-  font-size: 12px;
-}
-
-.permission-role-data-scope-item:has(.ant-checkbox-wrapper-disabled) {
-  opacity: 0.55;
+  margin-top: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .permission-role-data-summary {

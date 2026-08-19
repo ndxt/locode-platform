@@ -11,6 +11,7 @@ import {
   listDataScopesByModule,
   type DataScopeModuleNode,
 } from './data-scope-backend';
+import { refreshDataScopeOptions } from '../permission-state';
 import { DataScopeEditForm } from './DataScopeEditForm';
 
 interface DataScopeManagementViewProps {
@@ -117,6 +118,25 @@ export function DataScopeManagementView({ context }: DataScopeManagementViewProp
     void reloadScopes();
   }, [reloadScopes]);
 
+  /**
+   * 强制刷新共享 store 里的应用级数据范围选项，让角色管理等授权界面
+   * 立即看到本页增删改后的最新定义；刷新失败不影响本页操作结果。
+   */
+  const syncSharedDataScopeOptions = useCallback(async () => {
+    try {
+      await refreshDataScopeOptions(context, true);
+    } catch (error) {
+      antdMessage.error(`数据范围已变更，但授权选项刷新失败：${getErrorMessage(error)}`);
+    }
+  }, [context]);
+
+  // 预热共享数据范围选项，避免角色管理界面展示陈旧缓存
+  useEffect(() => {
+    if (backendReady) {
+      void refreshDataScopeOptions(context).catch(() => undefined);
+    }
+  }, [backendReady, context]);
+
   const selectedModule = useMemo(
     () => modules.find((module) => module.moduleId === selectedModuleId),
     [modules, selectedModuleId],
@@ -132,6 +152,7 @@ export function DataScopeManagementView({ context }: DataScopeManagementViewProp
       await deleteDataScope(context, record.optScopeCode);
       antdMessage.success('数据范围已删除。');
       await reloadScopes();
+      await syncSharedDataScopeOptions();
     } catch (error) {
       antdMessage.error(getErrorMessage(error));
     }
@@ -309,6 +330,7 @@ export function DataScopeManagementView({ context }: DataScopeManagementViewProp
         onSaved={() => {
           setFormOpen(false);
           void reloadScopes();
+          void syncSharedDataScopeOptions();
         }}
       />
     </section>
