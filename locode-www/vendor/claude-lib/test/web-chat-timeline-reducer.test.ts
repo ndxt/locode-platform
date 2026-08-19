@@ -580,6 +580,26 @@ describe('web chat timeline reducer', () => {
     expect(items[1]).toMatchObject({ type: 'assistant', text: 'hi there', streaming: false });
   });
 
+  it('hides internal recovery prompts from transcript history', () => {
+    const items = transcriptToTimelineItems([
+      {
+        id: 'output-recovery',
+        role: 'user',
+        content: 'retry after output limit',
+        metadata: { runtime: 'max_output_tokens_recovery' },
+      },
+      {
+        id: 'tool-recovery',
+        role: 'user',
+        content: 'retry with corrected tool input',
+        metadata: { runtime: 'tool_input_recovery' },
+      },
+      { id: 'visible', role: 'user', content: 'visible prompt' },
+    ]);
+
+    expect(items).toEqual([expect.objectContaining({ type: 'user', text: 'visible prompt' })]);
+  });
+
   it('restores compact summaries and honors clear boundaries', () => {
     const messages: RuntimeMessage[] = [
       { id: 'u1', role: 'user', content: 'before clear' },

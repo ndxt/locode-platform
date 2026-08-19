@@ -1,6 +1,7 @@
 import type { ModelAdapter, ModelRequest, ModelStreamEvent, WebSearchSource } from './types.js';
 import type { RuntimeContentBlock, RuntimeMessage } from '../protocol/events.js';
 import type { RuntimeToolSchema } from '../protocol/tools.js';
+import { isRawToolInput } from '../tools/toolInputAdmission.js';
 import { debug, normalizeError, type ModelDebugOptions } from './modelDebug.js';
 import {
   MODEL_STREAM_INCOMPLETE_CODE,
@@ -341,13 +342,17 @@ export function buildAnthropicRequestBody(
   };
 }
 
-function toAnthropicMessages(messages: RuntimeMessage[]): unknown[] {
+export function toAnthropicMessages(messages: RuntimeMessage[]): unknown[] {
   const out: unknown[] = [];
 
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index];
     if (message.role === 'assistant') {
-      const toolCalls = (message.toolCalls ?? []).filter((call) => call.id && call.name);
+      const allToolCalls = (message.toolCalls ?? []).filter((call) => call.id && call.name);
+      const ignoredToolCallIds = new Set(
+        allToolCalls.filter((call) => isRawToolInput(call.input)).map((call) => call.id),
+      );
+      const toolCalls = allToolCalls.filter((call) => !ignoredToolCallIds.has(call.id));
       const hasText = typeof message.content === 'string' && message.content.length > 0;
       const toolResultGroup =
         toolCalls.length > 0
@@ -355,6 +360,7 @@ function toAnthropicMessages(messages: RuntimeMessage[]): unknown[] {
               messages,
               index,
               toolCalls.map((call) => call.id),
+              ignoredToolCallIds,
             )
           : undefined;
       const content: unknown[] = [];
@@ -403,6 +409,7 @@ function collectImmediateToolResults(
   messages: RuntimeMessage[],
   assistantIndex: number,
   toolCallIds: string[],
+  ignoredToolCallIds: ReadonlySet<string> = new Set(),
 ): { complete: boolean; messages: RuntimeMessage[]; endIndex: number } {
   const expected = new Set(toolCallIds);
   const seen = new Set<string>();
@@ -413,6 +420,10 @@ function collectImmediateToolResults(
     const candidate = messages[index];
     if (candidate.role !== 'tool') break;
     const id = candidate.toolCallId;
+    if (id && ignoredToolCallIds.has(id)) {
+      index += 1;
+      continue;
+    }
     if (!id || !expected.has(id) || seen.has(id)) break;
     seen.add(id);
     toolMessages.push(candidate);

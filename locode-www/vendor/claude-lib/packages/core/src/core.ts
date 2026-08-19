@@ -40,6 +40,16 @@ export {
 } from './protocol/subagents.js';
 export { createScopedWorkspaceAdapter, SubagentWorkspaceError } from './runtime/scopedWorkspace.js';
 export { createToolPool } from './tools/createToolPool.js';
+export {
+  TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+  TOOL_INPUT_SCHEMA_INVALID_CODE,
+  ToolInputAdmissionError,
+  admitRuntimeToolCall,
+  isRawToolInput,
+  isToolInputAdmissionError,
+  parseRuntimeToolInput,
+  toolInputRecoveryMessage,
+} from './tools/toolInputAdmission.js';
 export { createBuiltInAgentDefinitions } from './providers/builtInAgents.js';
 export {
   ASK_USER_QUESTION_TOOL_CHIP_WIDTH,

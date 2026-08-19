@@ -9,6 +9,15 @@ import type { Context } from 'hono';
 import { cors } from 'hono/cors';
 import TurndownService from 'turndown';
 import {
+  MODEL_MALFORMED_TOOL_CALL_CODE,
+  TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+  ToolInputAdmissionError,
+  admitRuntimeToolCall,
+  isStructuredModelError,
+  parseRuntimeToolInput as parseAdmittedRuntimeToolInput,
+  toolInputRecoveryMessage,
+} from '@local/claude-code-agent-runtime/core';
+import {
   createFileSystemSkillProvider,
   createModelAdapter,
   createNodeWorkspaceAdapter,
@@ -82,6 +91,7 @@ const DEFAULT_MAX_INSTRUCTION_CHARS = 100_000;
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_APPLICATIONS_PORT = 8890;
 const MAX_RUNTIME_TOOL_TURNS = 4;
+const MAX_RUNTIME_TOOL_INPUT_RECOVERY_ATTEMPTS = 1;
 const MAX_REDIRECTS = 10;
 const LOCODE_SKILLS_MCP_SERVER = 'locode-skills';
 const SKILL_RESOURCE_PREFIX = 'skill://';
@@ -1850,6 +1860,20 @@ export async function* streamRuntimeAgentModelWithAdapter(
       return;
     }
     delete input.session.pendingToolCall;
+    admitRuntimeToolCall(
+      {
+        id: pendingTool.id,
+        name: 'pending_runtime_tool',
+        input: pendingTool.input,
+      },
+      [
+        {
+          name: 'pending_runtime_tool',
+          description: tool.description,
+          inputSchema: normalizeRuntimeToolSchema(tool.inputSchema),
+        },
+      ],
+    );
     const result = await executeTool({ tool, input: pendingTool.input, session: input.session });
     if (isSuccessfulToolResult(result)) {
       yield toRuntimeToolStreamChunk(tool, pendingTool.input, result);
@@ -1864,8 +1888,11 @@ export async function* streamRuntimeAgentModelWithAdapter(
     return;
   }
 
+  let toolInputRecoveryAttempts = 0;
   for (let turn = 0; turn < MAX_RUNTIME_TOOL_TURNS; turn += 1) {
     let assistantText = '';
+    let stopReason: string | null | undefined;
+    let adapterToolInputError: ToolInputAdmissionError | undefined;
     const toolAccumulators = new Map<string, RuntimeToolCallAccumulator>();
     for await (const event of adapter.stream({
       model: input.profile.model || config.model,
@@ -1890,14 +1917,68 @@ export async function* streamRuntimeAgentModelWithAdapter(
         accumulateRuntimeToolCall(toolAccumulators, event);
         continue;
       }
+      if (event.type === 'message_stop') {
+        stopReason = event.stopReason;
+        continue;
+      }
       if (event.type === 'error') {
+        if (
+          isStructuredModelError(event.error) &&
+          event.error.code === MODEL_MALFORMED_TOOL_CALL_CODE
+        ) {
+          const toolName =
+            [...toolAccumulators.values()].find((accumulator) => accumulator.name)?.name ??
+            'runtime_tool';
+          adapterToolInputError = new ToolInputAdmissionError({
+            code: MODEL_MALFORMED_TOOL_CALL_CODE,
+            toolName,
+            issues: ['the model provider rejected malformed tool arguments'],
+            message: `Model provider returned malformed arguments for tool "${toolName}". No tool was executed.`,
+          });
+          break;
+        }
         throw event.error instanceof Error ? event.error : new Error(String(event.error));
       }
     }
 
-    const toolCalls = parseRuntimeToolCalls(toolAccumulators).filter((toolCall) =>
-      toolBindings.byName.has(toolCall.name),
-    );
+    let toolCalls: RuntimeToolCall[];
+    try {
+      if (adapterToolInputError) throw adapterToolInputError;
+      if (isRuntimeOutputLimitStopReason(stopReason) && toolAccumulators.size > 0) {
+        throw new ToolInputAdmissionError({
+          code: MODEL_MALFORMED_TOOL_CALL_CODE,
+          toolName: 'runtime_tool',
+          issues: ['the model response ended at its output limit before tool execution'],
+          message: 'Model output ended before its runtime tool call could be safely executed.',
+        });
+      }
+      toolCalls = parseRuntimeToolCalls(toolAccumulators);
+      for (const toolCall of toolCalls) {
+        admitRuntimeToolCall(toolCall, toolBindings.schemas);
+      }
+    } catch (error) {
+      if (!(error instanceof ToolInputAdmissionError)) throw error;
+      if (toolInputRecoveryAttempts < MAX_RUNTIME_TOOL_INPUT_RECOVERY_ATTEMPTS) {
+        toolInputRecoveryAttempts += 1;
+        messages.push({
+          id: `runtime_tool_input_recovery_${toolInputRecoveryAttempts}`,
+          role: 'user',
+          content: toolInputRecoveryMessage(
+            error,
+            toolInputRecoveryAttempts,
+            MAX_RUNTIME_TOOL_INPUT_RECOVERY_ATTEMPTS,
+          ),
+          metadata: {
+            runtime: 'tool_input_recovery',
+            attempt: toolInputRecoveryAttempts,
+            maxAttempts: MAX_RUNTIME_TOOL_INPUT_RECOVERY_ATTEMPTS,
+            errorCode: error.code,
+          },
+        });
+        continue;
+      }
+      throw runtimeToolInputRecoveryExhausted(error);
+    }
     if (toolCalls.length === 0) {
       return;
     }
@@ -2093,22 +2174,38 @@ function parseRuntimeToolCalls(
 ): RuntimeToolCall[] {
   return [...accumulators.values()]
     .sort((left, right) => left.index - right.index)
-    .map((accumulator) => ({
-      id: accumulator.id ?? `tool_${accumulator.index}`,
-      name: accumulator.name ?? '',
-      input: parseRuntimeToolInput(accumulator.inputText),
-    }))
-    .filter((toolCall) => toolCall.name);
+    .map((accumulator) => {
+      if (!accumulator.name) {
+        throw new ToolInputAdmissionError({
+          code: MODEL_MALFORMED_TOOL_CALL_CODE,
+          toolName: 'runtime_tool',
+          issues: [`tool call at stream index ${accumulator.index} is missing a name`],
+        });
+      }
+      return {
+        id: accumulator.id ?? `tool_${accumulator.index}`,
+        name: accumulator.name,
+        input: parseAdmittedRuntimeToolInput(accumulator.name, accumulator.inputText),
+      };
+    });
 }
 
-function parseRuntimeToolInput(inputText: string): unknown {
-  const trimmed = inputText.trim();
-  if (!trimmed) return {};
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    return { _raw: inputText };
-  }
+function isRuntimeOutputLimitStopReason(stopReason: string | null | undefined): boolean {
+  const normalized = stopReason?.trim().toLowerCase();
+  return (
+    normalized === 'length' || normalized === 'max_tokens' || normalized === 'max_output_tokens'
+  );
+}
+
+function runtimeToolInputRecoveryExhausted(error: ToolInputAdmissionError): Error {
+  const exhausted = Object.assign(
+    new Error(
+      `[${TOOL_INPUT_RECOVERY_EXHAUSTED_CODE}] The model produced invalid tool input after one automatic recovery; no tool was executed.`,
+    ),
+    { code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE },
+  );
+  (exhausted as Error & { cause?: unknown }).cause = error;
+  return exhausted;
 }
 
 function runtimeToolCallKey(event: Extract<ModelStreamEvent, { type: 'tool_use_delta' }>): string {

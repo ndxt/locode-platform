@@ -4,6 +4,10 @@ export {
   type LocodeArtifactServiceOptions,
 } from './artifactService.js';
 export {
+  LOCODE_ARTIFACTS_REQUIRED_CODE,
+  LocodeArtifactsRequiredError,
+} from './artifactInputError.js';
+export {
   LocodeBackendClient,
   LocodeBackendError,
   resolveLocodeAuthCredential,

@@ -1530,6 +1530,9 @@ importers:
 
   packages/core:
     dependencies:
+      ajv:
+        specifier: ^8.20.0
+        version: 8.20.0
       diff:
         specifier: ^9.0.0
         version: 9.0.0

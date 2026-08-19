@@ -10,6 +10,7 @@ import {
 } from '../../runtime/contextBudget.js';
 import type { CompactSessionOptions } from '../../runtime/types.js';
 import type { RuntimeTool } from '../../tools/types.js';
+import { parseRuntimeToolInput } from '../../tools/toolInputAdmission.js';
 import { buildSystemPrompt } from './systemPrompt.js';
 import {
   MODEL_STREAM_INCOMPLETE_CODE,
@@ -521,19 +522,11 @@ function parseToolCalls(accumulators: Map<string, ToolAccumulator>): RuntimeTool
   return [...accumulators.values()]
     .sort((a, b) => a.index - b.index)
     .map((accumulator) => {
-      const inputText = accumulator.inputText.trim();
-      let input: unknown = {};
-      if (inputText.length > 0) {
-        try {
-          input = JSON.parse(inputText);
-        } catch {
-          input = { _raw: accumulator.inputText };
-        }
-      }
+      const name = accumulator.name ?? 'unknown';
       return {
         id: accumulator.id ?? `toolu_${randomUUID()}`,
-        name: accumulator.name ?? 'unknown',
-        input,
+        name,
+        input: parseRuntimeToolInput(name, accumulator.inputText),
       };
     });
 }

@@ -3,6 +3,7 @@ import type { RuntimeContainer } from '../../runtime/RuntimeContainer.js';
 import type { CompactSessionOptions } from '../../runtime/types.js';
 import { createMessageId } from './queryHelpers.js';
 import type { AgentTraceContext } from '../../protocol/trace.js';
+import { isRawToolInput } from '../../tools/toolInputAdmission.js';
 
 const COMPACT_SUMMARY_INPUT_MAX_CHARS = 80_000;
 
@@ -200,7 +201,15 @@ async function buildModelCompactSummary(input: {
 
 function formatMessagesForModelSummary(messages: RuntimeMessage[]): string {
   const lines: string[] = [];
+  const ignoredToolCallIds = rawToolCallIds(messages);
   for (const message of messages) {
+    if (
+      message.role === 'tool' &&
+      message.toolCallId &&
+      ignoredToolCallIds.has(message.toolCallId)
+    ) {
+      continue;
+    }
     const label = message.role === 'tool' && message.name ? `tool:${message.name}` : message.role;
     const content = message.content.replace(/\s+/g, ' ').trim();
     if (!content) continue;
@@ -231,7 +240,15 @@ function buildLocalCompactSummary(input: {
     '',
     'Summary of compacted messages:',
   ];
+  const ignoredToolCallIds = rawToolCallIds(input.messages);
   for (const message of input.messages) {
+    if (
+      message.role === 'tool' &&
+      message.toolCallId &&
+      ignoredToolCallIds.has(message.toolCallId)
+    ) {
+      continue;
+    }
     const prefix = message.role === 'tool' && message.name ? `tool:${message.name}` : message.role;
     const content = message.content.replace(/\s+/g, ' ').trim();
     if (!content) continue;
@@ -239,6 +256,17 @@ function buildLocalCompactSummary(input: {
   }
   const summary = lines.join('\n');
   return truncateSummary(summary, input.summaryMaxChars);
+}
+
+function rawToolCallIds(messages: RuntimeMessage[]): Set<string> {
+  const ids = new Set<string>();
+  for (const message of messages) {
+    if (message.role !== 'assistant') continue;
+    for (const call of message.toolCalls ?? []) {
+      if (call.id && isRawToolInput(call.input)) ids.add(call.id);
+    }
+  }
+  return ids;
 }
 
 function truncateSummary(summary: string, maxChars: number): string {

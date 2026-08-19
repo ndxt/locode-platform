@@ -14,6 +14,13 @@ import type { SkillEffort, SkillToolDefinition } from '../../protocol/skills.js'
 import { skillToolRuntimeName } from '../../skills/skillToolManifest.js';
 import type { CompactSessionOptions } from '../../runtime/types.js';
 import type { RuntimeTool, ToolContextPatch, ToolExecutionResult } from '../../tools/types.js';
+import {
+  TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+  ToolInputAdmissionError,
+  admitRuntimeToolCall,
+  isToolInputAdmissionError,
+  toolInputRecoveryMessage,
+} from '../../tools/toolInputAdmission.js';
 import { runModelTurn, type RunModelTurnOptions, type TurnResult } from './modelTurn.js';
 import { handlePlanSlashCommand } from './planSlashCommands.js';
 import {
@@ -33,6 +40,7 @@ import {
 } from './transcript.js';
 import { executeToolCall, toolResultMetadata } from './toolExecution.js';
 import {
+  MODEL_MALFORMED_TOOL_CALL_CODE,
   MODEL_STREAM_INCOMPLETE_CODE,
   MODEL_PROVIDER_INCOMPLETE_CODE,
   isStructuredModelError,
@@ -54,6 +62,7 @@ import { isTerminalSubagentState, SubagentError } from '../../runtime/SubagentCo
 import { createScopedWorkspaceAdapter } from '../../runtime/scopedWorkspace.js';
 
 const MAX_OUTPUT_TOKENS_RECOVERY_LIMIT = 3;
+const MAX_TOOL_INPUT_RECOVERY_LIMIT = 1;
 const AGENT_TOOL_NAME = 'Agent';
 const MAX_PARALLEL_AGENT_TOOL_CALLS = 3;
 
@@ -183,6 +192,7 @@ export class QueryEngine {
     let stopReason: string | null | undefined;
     let usage: unknown;
     let outputTokenRecoveries = 0;
+    let toolInputRecoveries = 0;
     let backgroundBarrierUsed = false;
     let completedNormally = false;
 
@@ -244,6 +254,34 @@ export class QueryEngine {
             );
           }
         } catch (error) {
+          const toolInputError = normalizeToolInputAdmissionError(error);
+          if (toolInputError) {
+            if (toolInputError.retryable && toolInputRecoveries < MAX_TOOL_INPUT_RECOVERY_LIMIT) {
+              toolInputRecoveries += 1;
+              await this.queueToolInputRecovery(toolInputError, toolInputRecoveries);
+              emitAgentTrace(this.container.adapters.trace, {
+                source: 'core.runtime',
+                level: 'warn',
+                category: 'tool',
+                name: 'tool.input.recovery_requested',
+                context: turnTrace,
+                data: {
+                  toolName: toolInputError.toolName,
+                  errorCode: toolInputError.code,
+                  attempt: toolInputRecoveries,
+                },
+              });
+              continue;
+            }
+            const exhausted = toolInputRecoveryExhausted(toolInputError);
+            await this.finalizeFailedRootSubagents(turnTrace, exhausted.message);
+            yield runtimeError(exhausted.message, this.agentId, exhausted, turnTrace);
+            yield makeFinalResult(finalText, true, 'tool_input_invalid', usage, [
+              exhausted.message,
+            ]);
+            await this.persistTranscript();
+            return finalText;
+          }
           const partial = partialAssistantResult(error);
           if (partial) {
             finalText = partial.text;
@@ -282,11 +320,45 @@ export class QueryEngine {
           return finalText;
         }
 
-        finalText = assistant.text;
         stopReason = assistant.stopReason;
         usage = assistant.usage;
         const outputLimitHit = isOutputTokenLimitStopReason(assistant.stopReason);
-        const assistantToolCalls = outputLimitHit ? [] : assistant.toolCalls;
+        let assistantToolCalls = outputLimitHit ? [] : assistant.toolCalls;
+        if (assistantToolCalls.length > 0) {
+          try {
+            assistantToolCalls = assistantToolCalls.map((toolCall) =>
+              admitRuntimeToolCall(toolCall, this.visibleTools()),
+            );
+          } catch (error) {
+            if (!isToolInputAdmissionError(error)) throw error;
+            if (error.retryable && toolInputRecoveries < MAX_TOOL_INPUT_RECOVERY_LIMIT) {
+              toolInputRecoveries += 1;
+              await this.queueToolInputRecovery(error, toolInputRecoveries);
+              emitAgentTrace(this.container.adapters.trace, {
+                source: 'core.runtime',
+                level: 'warn',
+                category: 'tool',
+                name: 'tool.input.recovery_requested',
+                context: turnTrace,
+                data: {
+                  toolName: error.toolName,
+                  errorCode: error.code,
+                  attempt: toolInputRecoveries,
+                },
+              });
+              continue;
+            }
+            const exhausted = toolInputRecoveryExhausted(error);
+            await this.finalizeFailedRootSubagents(turnTrace, exhausted.message);
+            yield runtimeError(exhausted.message, this.agentId, exhausted, turnTrace);
+            yield makeFinalResult(finalText, true, 'tool_input_invalid', usage, [
+              exhausted.message,
+            ]);
+            await this.persistTranscript();
+            return finalText;
+          }
+        }
+        finalText = assistant.text;
         if (assistant.text.length > 0 || assistantToolCalls.length > 0) {
           this.messages.push({
             id: assistant.messageId,
@@ -1013,6 +1085,24 @@ export class QueryEngine {
     return assistant.toolCalls.length === 0 && isToolStopReason(assistant.stopReason);
   }
 
+  private async queueToolInputRecovery(
+    error: ToolInputAdmissionError,
+    attempt: number,
+  ): Promise<void> {
+    this.messages.push({
+      id: createMessageId('user'),
+      role: 'user',
+      content: toolInputRecoveryMessage(error, attempt, MAX_TOOL_INPUT_RECOVERY_LIMIT),
+      metadata: {
+        runtime: 'tool_input_recovery',
+        errorCode: error.code,
+        toolName: error.toolName,
+        attempt,
+      },
+    });
+    await this.persistTranscript();
+  }
+
   private findAgent(name: string): AgentDefinition | undefined {
     return this.container.agents.find((agent) => agent.name === name);
   }
@@ -1225,6 +1315,32 @@ function toolAllowedForAccess(tool: RuntimeTool, access: 'read' | 'write'): bool
   if (!tool.effects) return false;
   if (access === 'write') return true;
   return tool.effects.workspace !== 'write' && tool.effects.external !== 'write';
+}
+
+function toolInputRecoveryExhausted(error: ToolInputAdmissionError): ToolInputAdmissionError {
+  return new ToolInputAdmissionError({
+    code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+    toolName: error.toolName,
+    issues: error.issues,
+    retryable: false,
+    message: `Tool input recovery for "${error.toolName}" failed after ${MAX_TOOL_INPUT_RECOVERY_LIMIT} retry. No tool was executed.`,
+  });
+}
+
+function normalizeToolInputAdmissionError(error: unknown): ToolInputAdmissionError | undefined {
+  if (isToolInputAdmissionError(error)) return error;
+  if (!isStructuredModelError(error) || error.code !== MODEL_MALFORMED_TOOL_CALL_CODE) {
+    return undefined;
+  }
+  const toolName =
+    typeof error.details?.toolName === 'string' ? error.details.toolName : 'unknown tool';
+  return new ToolInputAdmissionError({
+    code: MODEL_MALFORMED_TOOL_CALL_CODE,
+    toolName,
+    issues: ['the streamed tool arguments were not valid JSON'],
+    retryable: error.retryable,
+    message: `Model produced malformed JSON arguments for "${toolName}". No tool was executed.`,
+  });
 }
 
 function controllerFollowing(signal: AbortSignal): AbortController {

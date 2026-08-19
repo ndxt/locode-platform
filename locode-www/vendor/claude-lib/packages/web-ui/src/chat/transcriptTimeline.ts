@@ -44,7 +44,7 @@ function appendUserMessage(
   createdAt: number,
 ): void {
   const runtime = runtimeMetadata(message);
-  if (runtime === 'max_output_tokens_recovery') return;
+  if (runtime === 'max_output_tokens_recovery' || runtime === 'tool_input_recovery') return;
   if (runtime === 'compact_summary') {
     items.push({
       type: 'compact',

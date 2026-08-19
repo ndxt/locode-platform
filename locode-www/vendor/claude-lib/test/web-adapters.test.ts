@@ -205,6 +205,39 @@ describe('web indexeddb adapters', () => {
     }
   });
 
+  it('excludes internal recovery prompts from browser session summaries', async () => {
+    const db = testDb('storage-recovery-prompts');
+    try {
+      const storage = createIndexedDbStorageAdapter({ db });
+      await storage.writeTranscript(
+        'recovery-session',
+        [
+          {
+            id: 'output-recovery',
+            role: 'user',
+            content: 'retry after output limit',
+            metadata: { runtime: 'max_output_tokens_recovery' },
+          },
+          {
+            id: 'tool-recovery',
+            role: 'user',
+            content: 'retry with corrected tool input',
+            metadata: { runtime: 'tool_input_recovery' },
+          },
+          { id: 'visible', role: 'user', content: 'visible browser prompt' },
+        ],
+        { cwd: '/workspace' },
+      );
+
+      await expect(storage.getLatestSession({ cwd: '/workspace' })).resolves.toMatchObject({
+        firstPrompt: 'visible browser prompt',
+        lastPrompt: 'visible browser prompt',
+      });
+    } finally {
+      await db.delete();
+    }
+  });
+
   it('stores sidechain and agent metadata with session ids', async () => {
     const db = testDb('storage-sidechains');
     try {

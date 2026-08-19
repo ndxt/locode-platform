@@ -14,6 +14,7 @@ import {
   MODEL_PROVIDER_INCOMPLETE_CODE,
   MODEL_STREAM_INCOMPLETE_CODE,
   isStructuredModelError,
+  parseRuntimeToolInput,
 } from '@local/claude-code-agent-runtime/browser';
 
 export interface PiToolCall {
@@ -271,7 +272,7 @@ export async function* streamAssistantTurn(
     messageId,
     text,
     reasoning: reasoning || undefined,
-    toolCalls: parseToolCalls(accumulators, stopReason),
+    toolCalls: parseToolCalls(accumulators),
     stopReason,
     usage,
   };
@@ -353,10 +354,7 @@ function accumulateToolCall(
   accumulators.set(key, current);
 }
 
-function parseToolCalls(
-  accumulators: Map<string, ToolAccumulator>,
-  stopReason?: string | null,
-): PiToolCall[] {
+function parseToolCalls(accumulators: Map<string, ToolAccumulator>): PiToolCall[] {
   return [...accumulators.values()]
     .sort((left, right) => left.index - right.index)
     .map((entry) => {
@@ -369,24 +367,13 @@ function parseToolCalls(
       return {
         id: entry.id ?? `pi_tool_${randomId()}`,
         name: entry.name,
-        input: parseToolInput(entry, stopReason),
+        input: parseToolInput(entry),
       };
     });
 }
 
-function parseToolInput(entry: ToolAccumulator, stopReason?: string | null): unknown {
-  const source = entry.inputText;
-  if (!source.trim()) return {};
-  try {
-    return JSON.parse(source);
-  } catch {
-    if (stopReason === 'length') return { _raw: source };
-    throw new PiToolStreamError(
-      'PI_MALFORMED_TOOL_INPUT',
-      `Tool call ${entry.name ?? `at stream index ${entry.index}`} has malformed JSON input.`,
-      toolStreamDiagnostics(entry),
-    );
-  }
+function parseToolInput(entry: ToolAccumulator): unknown {
+  return parseRuntimeToolInput(entry.name ?? `stream index ${entry.index}`, entry.inputText);
 }
 
 function malformedToolCallError(entry: ToolAccumulator, message: string): PiToolStreamError {

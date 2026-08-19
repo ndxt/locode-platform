@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  MODEL_MALFORMED_TOOL_CALL_CODE,
   MODEL_PROVIDER_FAILED_CODE,
   MODEL_STREAM_INCOMPLETE_CODE,
+  TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   createClaudeCodeAgentRuntime,
   createMemoryStorageAdapter,
   createStructuredModelError,
@@ -23,6 +25,29 @@ import {
   ScriptedBrowserModel,
 } from '../../../vendor/claude-lib/test/browserHarness.ts';
 import { createPiAgentRuntime } from '../src/index.ts';
+
+function recordToolRegistry(onExecute: () => void): ToolRegistry {
+  return {
+    createTools: () => [
+      {
+        name: 'Write',
+        description: 'Record one validated value.',
+        effects: { workspace: 'none' },
+        inputSchema: {
+          type: 'object',
+          properties: { value: { type: 'string' } },
+          required: ['value'],
+          additionalProperties: false,
+        },
+        async *execute(input) {
+          yield* [];
+          onExecute();
+          return { content: JSON.stringify(input) };
+        },
+      },
+    ],
+  };
+}
 
 test('Pi persists partial text and classifies a missing model terminal without executing tools', async () => {
   const workspace = createMemoryWorkspaceAdapter();
@@ -282,6 +307,287 @@ test('Pi streams text and executes a file write exactly once', async () => {
   await runtime.dispose();
 });
 
+test('Pi recovers once from malformed tool JSON before history or execution', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const rawSentinel = 'RAW_PAYLOAD_MUST_NOT_PERSIST';
+  let executions = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (model.requests.length === 1) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'malformed-tool-input' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'record-malformed',
+          name: 'Write',
+          inputDelta: `{"value":"${rawSentinel}`,
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    if (model.requests.length === 2) {
+      const recovery = request.messages.find(
+        (message) => message.metadata?.runtime === 'tool_input_recovery',
+      );
+      assert.ok(recovery);
+      assert.doesNotMatch(recovery.content, new RegExp(rawSentinel));
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'corrected-tool-input' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'record-corrected',
+          name: 'Write',
+          inputDelta: '{"value":"accepted"}',
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'record-done' },
+      { type: 'text_delta', text: 'done' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    toolRegistry: recordToolRegistry(() => {
+      executions += 1;
+    }),
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(session.send('record once'));
+
+  assert.equal(executions, 1);
+  assert.equal(model.requests.length, 3);
+  assert.equal(events.filter((event) => event.type === 'tool_use_start').length, 1);
+  assert.doesNotMatch(JSON.stringify(events), new RegExp(rawSentinel));
+  assert.doesNotMatch(JSON.stringify(await session.getMessages()), new RegExp(rawSentinel));
+  await runtime.dispose();
+});
+
+test('Pi recovers once from an adapter-level malformed tool error', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  let executions = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (model.requests.length === 1) {
+      const error = createStructuredModelError({
+        code: MODEL_MALFORMED_TOOL_CALL_CODE,
+        message: 'Provider rejected malformed tool arguments.',
+        source: 'protocol',
+        retryable: true,
+      });
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'adapter-malformed-tool' },
+        { type: 'error', error },
+      ]);
+    }
+    if (model.requests.length === 2) {
+      assert.ok(
+        request.messages.some((message) => message.metadata?.runtime === 'tool_input_recovery'),
+      );
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'adapter-malformed-corrected' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'adapter-malformed-write',
+          name: 'Write',
+          inputDelta: '{"value":"accepted"}',
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'adapter-malformed-done' },
+      { type: 'text_delta', text: 'done' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    toolRegistry: recordToolRegistry(() => {
+      executions += 1;
+    }),
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(session.send('recover provider tool error'));
+
+  assert.equal(executions, 1);
+  assert.equal(model.requests.length, 3);
+  assert.equal(events.filter((event) => event.type === 'tool_use_start').length, 1);
+  await runtime.dispose();
+});
+
+test('Pi stops after a second schema-invalid _raw tool call without executing it', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const rawSentinel = 'SCHEMA_RAW_PAYLOAD_MUST_NOT_PERSIST';
+  let executions = 0;
+  const model = new ScriptedBrowserModel(async () =>
+    browserStreamEvents([
+      { type: 'message_start', messageId: `raw-tool-${model.requests.length}` },
+      {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: `record-raw-${model.requests.length}`,
+        name: 'Write',
+        inputDelta: JSON.stringify({ _raw: rawSentinel }),
+      },
+      { type: 'message_stop', stopReason: 'tool_calls' },
+    ]),
+  );
+  const runtime = await createPiAgentRuntime({
+    toolRegistry: recordToolRegistry(() => {
+      executions += 1;
+    }),
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(session.send('record invalid input'));
+  const runtimeError = events.find((event) => event.type === 'runtime_error');
+
+  assert.equal(executions, 0);
+  assert.equal(model.requests.length, 2);
+  assert.equal(
+    runtimeError?.type === 'runtime_error' ? runtimeError.code : undefined,
+    TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+  );
+  assert.equal(
+    events.some((event) => event.type === 'tool_use_start'),
+    false,
+  );
+  assert.doesNotMatch(JSON.stringify(events), new RegExp(rawSentinel));
+  assert.doesNotMatch(JSON.stringify(await session.getMessages()), new RegExp(rawSentinel));
+  await runtime.dispose();
+});
+
+test('Pi does not replenish tool-input recovery after an unrelated valid tool call', async () => {
+  const workspace = createMemoryWorkspaceAdapter({ 'existing.txt': 'present' });
+  const rawSentinel = 'INTERLEAVED_RAW_PAYLOAD_MUST_NOT_PERSIST';
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (model.requests.length === 1 || model.requests.length === 3) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: `invalid-write-${model.requests.length}` },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: `invalid-write-call-${model.requests.length}`,
+          name: 'Write',
+          inputDelta: JSON.stringify({ _raw: rawSentinel }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    assert.equal(model.requests.length, 2);
+    assert.ok(
+      request.messages.some((message) => message.metadata?.runtime === 'tool_input_recovery'),
+    );
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'valid-unrelated-glob' },
+      {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: 'valid-unrelated-glob-call',
+        name: 'Glob',
+        inputDelta: '{"pattern":"**/*.txt"}',
+      },
+      { type: 'message_stop', stopReason: 'tool_calls' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(session.send('interleave invalid and valid tools'));
+  const runtimeError = events.find((event) => event.type === 'runtime_error');
+
+  assert.equal(model.requests.length, 3);
+  assert.equal(
+    runtimeError?.type === 'runtime_error' ? runtimeError.code : undefined,
+    TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+  );
+  assert.deepEqual(
+    events.filter((event) => event.type === 'tool_use_start').map((event) => event.toolName),
+    ['Glob'],
+  );
+  assert.doesNotMatch(JSON.stringify(events), new RegExp(rawSentinel));
+  assert.doesNotMatch(JSON.stringify(await session.getMessages()), new RegExp(rawSentinel));
+  await runtime.dispose();
+});
+
+test('Pi retries a length-truncated tool turn without exposing a tool card', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  let executions = 0;
+  const model = new ScriptedBrowserModel(async () => {
+    if (model.requests.length <= 2) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: `length-tool-${model.requests.length}` },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: `record-length-${model.requests.length}`,
+          name: 'Write',
+          inputDelta: '{"value":"accepted"}',
+        },
+        {
+          type: 'message_stop',
+          stopReason: model.requests.length === 1 ? 'length' : 'tool_calls',
+        },
+      ]);
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'length-done' },
+      { type: 'text_delta', text: 'done' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    toolRegistry: recordToolRegistry(() => {
+      executions += 1;
+    }),
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(session.send('record after truncation'));
+
+  assert.equal(executions, 1);
+  assert.deepEqual(
+    events.filter((event) => event.type === 'tool_use_start').map((event) => event.toolUseId),
+    ['record-length-2'],
+  );
+  const messages = await session.getMessages();
+  assert.equal(
+    messages.some((message) => message.toolCalls?.some((call) => call.id === 'record-length-1')),
+    false,
+  );
+  await runtime.dispose();
+});
+
 test('Pi executes OpenAI-compatible split Glob calls without phantom retries', async () => {
   const workspace = createMemoryWorkspaceAdapter({
     'pages/users.page.json': '{}',
@@ -375,7 +681,7 @@ test('Pi executes OpenAI-compatible split Glob calls without phantom retries', a
   await runtime.dispose();
 });
 
-test('Pi exposes malformed tool stream codes without rendering or retrying fake tools', async () => {
+test('Pi retries a malformed tool stream once without rendering fake tools', async () => {
   const workspace = createMemoryWorkspaceAdapter();
   const model = new ScriptedBrowserModel(async () =>
     browserStreamEvents([
@@ -403,7 +709,7 @@ test('Pi exposes malformed tool stream codes without rendering or retrying fake 
   });
   const events = await collectBrowserEvents(session.send('list files'));
 
-  assert.equal(model.requests.length, 1);
+  assert.equal(model.requests.length, 2);
   assert.equal(
     events.some((event) => event.type === 'tool_use_start'),
     false,
@@ -414,7 +720,8 @@ test('Pi exposes malformed tool stream codes without rendering or retrying fake 
   );
   assert.equal(
     events.some(
-      (event) => event.type === 'runtime_error' && event.code === 'PI_MALFORMED_TOOL_CALL',
+      (event) =>
+        event.type === 'runtime_error' && event.code === TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
     ),
     true,
   );
