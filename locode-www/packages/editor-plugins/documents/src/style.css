@@ -141,7 +141,7 @@ body {
   border: 0;
   height: 100%;
   color: #111827;
-  font: inherit;
+  font-size:  13px;
 }
 
 :where(.preview-documents-shell__icon-button, .preview-documents-shell__login, .locode-documents-entry__icon-button, .locode-documents-entry__login, .documents-header__icon-button, .documents-header__login) {

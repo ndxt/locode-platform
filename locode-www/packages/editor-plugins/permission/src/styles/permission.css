@@ -1244,6 +1244,7 @@
 .permission-role-data-panel {
   padding: 12px;
   gap: 12px;
+  overflow: auto;
 }
 
 .permission-role-data-panel__title {
