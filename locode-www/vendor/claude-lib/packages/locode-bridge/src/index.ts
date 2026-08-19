@@ -1,3 +1,5 @@
+import './styles.css';
+
 export {
   createLocodeAgentPlugin,
   type CreateLocodeAgentPluginOptions,

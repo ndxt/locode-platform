@@ -1,5 +1,5 @@
 import type { PermissionDecision } from '@local/claude-code-agent-runtime/browser'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { AtMentionMatch, AtSuggestion } from './atSuggestions.js'
 import { ChatHeader } from './ChatHeader.js'
 import { ChatTimeline } from './ChatTimeline.js'
@@ -17,10 +17,19 @@ export type {
   ChatSnapshot,
 } from './chatPanelTypes.js'
 
-export function ChatPanel({ snapshot, bus }: { snapshot: ChatSnapshot; bus: WebUiEventBus }) {
+export function ChatPanel({
+  snapshot,
+  bus,
+  headerActionSlot,
+}: {
+  snapshot: ChatSnapshot
+  bus: WebUiEventBus
+  headerActionSlot?: ReactNode
+}) {
   return (
     <ChatPanelView
       {...snapshot}
+      headerActionSlot={headerActionSlot}
       onChatModeChange={mode => bus.publish({ type: 'chat.mode.select', mode })}
       onEngineChange={engineId => bus.publish({ type: 'chat.engine.select', engineId })}
       onModelSelectionChange={selection => bus.publish({ type: 'chat.model.select', selection })}
@@ -109,6 +118,7 @@ export function ChatPanelView({
   onStop,
   onResolvePermission,
   onOpenFile,
+  headerActionSlot,
 }: ChatSnapshot & {
   onChatModeChange(mode: ChatModeOption): void
   onEngineChange(engineId: ChatSnapshot['engineId']): void
@@ -134,6 +144,7 @@ export function ChatPanelView({
   onStop(): void
   onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
   onOpenFile(path: string): void
+  headerActionSlot?: ReactNode
 }) {
   const [debugOpen, setDebugOpen] = useState(false)
 
@@ -169,6 +180,7 @@ export function ChatPanelView({
         onRenameSession={onRenameSession}
         onDeleteSession={onDeleteSession}
         onShowDebug={() => setDebugOpen(true)}
+        headerActionSlot={headerActionSlot}
       />
       <ChatTimeline
         items={items}

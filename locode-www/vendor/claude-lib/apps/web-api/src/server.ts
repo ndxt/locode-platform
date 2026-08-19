@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import type { Server } from 'node:http';
 import { delimiter, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
@@ -19,6 +20,7 @@ import {
   type WebFetchResult,
 } from '@local/claude-code-agent-runtime/node';
 import { parseModelEntry, resolveModelOptions } from './modelOptions.js';
+import { attachMobileAgentWebSocket, registerMobileAgentPairingRoutes } from './mobilePairing.js';
 import {
   consumeMcpStatusRateLimit,
   isMcpStatusOriginAllowed,
@@ -263,6 +265,8 @@ app.get('/api/agent/instructions', listAgentInstructionsResponse);
 app.get('/api/agent/model/options', (context) => {
   return context.json(resolveModelOptions(process.env));
 });
+
+registerMobileAgentPairingRoutes(app);
 
 app.post('/api/agent/model/stream', streamModelResponse);
 
@@ -1045,7 +1049,10 @@ function pickString(record: Record<string, unknown>, keys: string[]): string | u
 export async function startServer() {
   const port = numberEnv('WEB_API_PORT') ?? numberEnv('PORT') ?? 3100;
   const server = serve({ fetch: app.fetch, port });
+  attachMobileAgentWebSocket(server as unknown as Server);
   server.on('upgrade', (request, socket) => {
+    const url = new URL(request.url ?? '/', 'http://localhost');
+    if (url.pathname !== '/api/agent/mcp/status/ws') return;
     if (!mcpStatusHub.acceptWebSocket(request, socket)) {
       socket.destroy();
     }
