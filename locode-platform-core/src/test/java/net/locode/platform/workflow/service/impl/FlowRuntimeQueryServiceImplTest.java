@@ -71,7 +71,12 @@ class FlowRuntimeQueryServiceImplTest {
         assertEquals("page-1", result.get(0).getOptParamsJson().getString("pageId"));
         assertEquals("page-9", result.get(0).getOptParamsJson().getString("viewPageId"));
         assertEquals("form", result.get(0).getOptParamsJson().getString("mode"));
-        assertEquals("100", result.get(0).getOptParamsJson().getJSONObject("params").getString("amount"));
+        // P2-3：params 为映射数组 [{name, from, expr}]（from 供前端桥接器求值）
+        com.alibaba.fastjson2.JSONArray params = result.get(0).getOptParamsJson().getJSONArray("params");
+        assertEquals(1, params.size());
+        assertEquals("amount", params.getJSONObject(0).getString("name"));
+        assertEquals("const", params.getJSONObject(0).getString("from"));
+        assertEquals("100", params.getJSONObject(0).getString("expr"));
     }
 
     /**
@@ -90,8 +95,14 @@ class FlowRuntimeQueryServiceImplTest {
         List<NodeInstance> result = queryService.listFlowInstNodes("flow-inst-2");
 
         assertEquals("page-2", result.get(0).getOptParamsJson().getString("pageId"));
-        assertEquals("leave", result.get(0).getOptParamsJson().getJSONObject("params").getString("bizType"));
-        assertEquals("HR", result.get(0).getOptParamsJson().getJSONObject("params").getString("dept"));
+        // 旧格式 k=v& 降级为 const 映射数组
+        com.alibaba.fastjson2.JSONArray legacyParams = result.get(0).getOptParamsJson().getJSONArray("params");
+        assertEquals(2, legacyParams.size());
+        assertEquals("bizType", legacyParams.getJSONObject(0).getString("name"));
+        assertEquals("const", legacyParams.getJSONObject(0).getString("from"));
+        assertEquals("leave", legacyParams.getJSONObject(0).getString("expr"));
+        assertEquals("dept", legacyParams.getJSONObject(1).getString("name"));
+        assertEquals("HR", legacyParams.getJSONObject(1).getString("expr"));
     }
 
     @Test

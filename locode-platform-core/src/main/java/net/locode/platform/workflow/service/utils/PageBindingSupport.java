@@ -39,7 +39,8 @@ public final class PageBindingSupport {
      * 组装节点页面绑定的统一出参（REST nodeList 与 DDE viewFlow 共用）。
      *
      * @param node 节点定义（optCode=办理页 pageId，optParam=PageBinding/旧格式）
-     * @return {pageId, viewPageId, mode, params, applicationId, moduleId, flowCode}；
+     * @return {pageId, viewPageId, mode, params:[{name, from, expr}], applicationId,
+     *         moduleId, flowCode}——params 为映射数组（from 供前端桥接器按来源求值），
      *         pageId 为空时返回 null（节点未绑定页面）
      */
     public static JSONObject buildBindingOutput(NodeInfo node) {
@@ -51,7 +52,7 @@ public final class PageBindingSupport {
         output.put("pageId", node.getOptCode());
         output.put("viewPageId", binding.getString("viewPageId"));
         output.put("mode", binding.getString("mode"));
-        output.put("params", binding.getJSONObject("params"));
+        output.put("params", binding.getJSONArray("paramMappings"));
         output.put("applicationId", node.getApplicationId());
         output.put("moduleId", node.getModuleId());
         output.put("flowCode", node.getFlowCode());
@@ -59,14 +60,47 @@ public final class PageBindingSupport {
     }
 
     /**
-     * 解析 optParam 为规范结构：{viewPageId?, mode?, params: {name: expr}}。
+     * 流程发布时的 C 节点 optParam 格式校验（P2-1）。只做格式校验不做页面存在性——
+     * 存在性由前端发布诊断负责，维持工作流后端对页面引擎零依赖。
      *
      * @param optParam 节点 optParam（可为 null / PageBinding JSON / 旧格式 k=v&k=v2）
-     * @return 规范结构（params 恒非 null；解析不出时各字段为 null、params 为空对象）
+     * @return 错误描述；null 表示格式合法（空值与旧格式放行，兼容存量）
+     */
+    public static String validateFormat(String optParam) {
+        String trimmed = optParam == null ? "" : optParam.trim();
+        if (!trimmed.startsWith("{")) {
+            return null;
+        }
+        try {
+            JSONObject binding = JSONObject.parseObject(trimmed);
+            if (binding == null) {
+                return "不是合法的 JSON 对象";
+            }
+            JSONArray mappings = binding.getJSONArray("params");
+            if (mappings != null) {
+                for (int i = 0; i < mappings.size(); i++) {
+                    JSONObject mapping = mappings.getJSONObject(i);
+                    if (mapping == null || StringUtils.isBlank(mapping.getString("name"))) {
+                        return "params[" + i + "] 缺少参数名 name";
+                    }
+                }
+            }
+            return null;
+        } catch (Exception e) {
+            return "不是合法的 JSON（旧格式请使用 k=v&k=v2）";
+        }
+    }
+
+    /**
+     * 解析 optParam 为规范结构：{viewPageId?, mode?, paramMappings: [{name, from, expr}]}。
+     * from 缺省视为 const（常量透传）；旧格式 k=v&k=v2 降级为 const 映射。
+     *
+     * @param optParam 节点 optParam（可为 null / PageBinding JSON / 旧格式 k=v&k=v2）
+     * @return 规范结构（paramMappings 恒非 null，可为空数组）
      */
     public static JSONObject parseOptParam(String optParam) {
         JSONObject result = new JSONObject();
-        result.put("params", new JSONObject());
+        result.put("paramMappings", new JSONArray());
         if (StringUtils.isBlank(optParam)) {
             return result;
         }
@@ -81,18 +115,22 @@ public final class PageBindingSupport {
                     if (StringUtils.isNotBlank(binding.getString("mode"))) {
                         result.put("mode", binding.getString("mode"));
                     }
-                    JSONObject params = new JSONObject();
                     JSONArray mappings = binding.getJSONArray("params");
                     if (mappings != null) {
+                        JSONArray normalized = new JSONArray();
                         for (int i = 0; i < mappings.size(); i++) {
                             JSONObject mapping = mappings.getJSONObject(i);
-                            String name = mapping.getString("name");
-                            if (StringUtils.isNotBlank(name)) {
-                                params.put(name, mapping.getString("expr"));
+                            if (mapping == null || StringUtils.isBlank(mapping.getString("name"))) {
+                                continue;
                             }
+                            JSONObject item = new JSONObject();
+                            item.put("name", mapping.getString("name"));
+                            item.put("from", StringUtils.defaultIfBlank(mapping.getString("from"), "const"));
+                            item.put("expr", mapping.getString("expr"));
+                            normalized.add(item);
                         }
+                        result.put("paramMappings", normalized);
                     }
-                    result.put("params", params);
                 }
                 return result;
             } catch (Exception e) {
@@ -100,12 +138,18 @@ public final class PageBindingSupport {
             }
         }
         // 旧格式降级：k=v&k=v2 按常量参数解析
+        JSONArray legacyMappings = new JSONArray();
         for (String pair : trimmed.split("&")) {
             int eq = pair.indexOf('=');
             if (eq > 0 && eq < pair.length() - 1) {
-                result.getJSONObject("params").put(pair.substring(0, eq).trim(), pair.substring(eq + 1).trim());
+                JSONObject item = new JSONObject();
+                item.put("name", pair.substring(0, eq).trim());
+                item.put("from", "const");
+                item.put("expr", pair.substring(eq + 1).trim());
+                legacyMappings.add(item);
             }
         }
+        result.put("paramMappings", legacyMappings);
         return result;
     }
 }

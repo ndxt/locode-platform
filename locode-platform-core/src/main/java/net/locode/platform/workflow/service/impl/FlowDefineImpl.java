@@ -17,6 +17,7 @@ import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowTransition;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.service.FlowDefine;
+import net.locode.platform.workflow.service.utils.PageBindingSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -171,6 +172,12 @@ public class FlowDefineImpl implements FlowDefine {
             } else if (NodeInfo.NODE_TYPE_OPT.equals(nd.getNodeType())) {
                 if (StringUtils.isBlank(nd.getOptCode()))
                     throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_opt_code", nd.getNodeName()));
+                // P2-1：页面绑定格式校验（存在性校验由前端发布诊断负责，此处维持零依赖）
+                String bindingError = PageBindingSupport.validateFormat(nd.getOptParam());
+                if (bindingError != null) {
+                    throw new ObjectException(I18nSupport.getMessage("workflow.611.node_bad_page_binding",
+                        nd.getNodeName(), bindingError));
+                }
                 if (StringUtils.isBlank(nd.getRoleType()))
                     throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_role_type", nd.getNodeName()));
                 else if (SysUserFilterEngine.ROLE_TYPE_ENGINE.equalsIgnoreCase(nd.getRoleType())) {
