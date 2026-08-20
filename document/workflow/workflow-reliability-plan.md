@@ -43,7 +43,7 @@
   3. 统计 `statFlowInstances/statNodeInstances`：默认统计未归档（活跃时段口径），`includeArchived` 开关可含全量——文档明示口径。
   4. `queryNodeInstancesByType` C/A 分支、viewFlowNodes/viewFlowNodeState、listFlowInstDetailed：随主过滤联动。
   5. FlowLogQueryService（ES 按实例查）：实例被归档后详情页仍可查轨迹（ES 不联动删），仅在实例彻底删除时联动。
-- **物理清理（可选第三批，谨慎）**：归档超过第二保留期（如 2 年）的实例经 `cleanupFlowInstance` 级联物理删除——复用 8 表依赖顺序，**必须先补四张表的 FLOW_INST_ID 索引**（f_flow_instance/f_flow_node_instance/f_flow_event_info/f_flow_runtime_warning 当前全表无二级索引，createTables.sql:369-545），且按表分批（每批 100 实例）避免长事务。默认关闭（配置开关），首期只做标记归档。
+- **物理清理（可选第三批，谨慎）**：归档超过第二保留期（如 2 年）的实例经 `cleanupFlowInstance` 级联物理删除——复用 8 表依赖顺序，**必须先按附录 A 补齐 3 张表的 FLOW_INST_ID 索引**（f_flow_node_instance/f_flow_event_info/f_flow_runtime_warning 为单列主键、无二级索引；其余 4 张从表复合主键已以 FLOW_INST_ID 开头天然命中，f_flow_instance 主键即 FLOW_INST_ID），且按表分批（每批 100 实例）避免长事务。默认关闭（配置开关），首期只做标记归档。
 
 **(c) ES 操作日志联动**
 - 归档实例不删日志（保留轨迹）；物理删除实例时按 optTag=flowInstId 调 `ElkOptLogManagerImpl.deleteByTime` 类似接口（需补按 tag 删除或接受时间窗删除）。
@@ -56,7 +56,7 @@
 
 | 层 | 内容 |
 | --- | --- |
-| DDL | f_flow_instance 加 ARCHIVED 列 + 2 个索引；四表补 FLOW_INST_ID 索引（物理清理前置） |
+| DDL | 附录 A：f_flow_instance 加 ARCHIVED 列 + 索引（D2）；3 表补 FLOW_INST_ID 索引（D1） |
 | DAO | FlowEventDao.deleteTerminalEventsBefore；FlowInstanceDao.markArchived / listArchivableInstances（终态+期满+无未终态子流程）；两个 FILTER_SQL 加排除段 |
 | Service | 新建 FlowArchiveService（选批→守卫→标记→记录，runTimerStep 式隔离） |
 | 定时 | FlowArchiveScheduler（独立 cron + 配置项 + 单实例启用说明） |
@@ -114,7 +114,7 @@
 
 ### 3.3 改动清单与测试
 
-- DDL：三表 RETRY_COUNT 列；常量 TIMER_STATUS_RETRY；三 listExpire* WHERE；FlowTimedTaskImpl 三处控制流；FlowWarningDao.listDeadLetterWarnings；管理端重触发入口（FlowManagerController 1 个端点）。
+- DDL：三表 RETRY_COUNT 列（附录 A·C）；常量 TIMER_STATUS_RETRY；三 listExpire* WHERE；FlowTimedTaskImpl 三处控制流；FlowWarningDao.listDeadLetterWarnings；管理端重触发入口（FlowManagerController 1 个端点）。
 - 测试：失败→R→重试成功清零全链（mock runOptApi 前两次抛错第三次成功）；超限→E+死信记录；R 不触发重复预警；前端 TIMER_STATUS_MAP 补 'R' 标签（InstanceListView.tsx:624-632）。
 
 ---
@@ -151,7 +151,7 @@
 | **R-A** | 方案四全部（correlationId 贯穿：定时复用+ActionLog 落 ID+DDE runId 透传+日志补点） | ~1.5 人日 | 零 DDL、行为不变（仅增日志字段），风险最低 |
 | **R-B** | 方案二全部（旁路条件化+W 防重+endFlow 条件化+删除终态守卫+并发测试） | ~2 人日 | 零 DDL；行为变化=非法并发从"双流转"变"第二个抛错"（正确性提升） |
 | **R-C** | 方案三全部（R 状态+RETRY_COUNT DDL+控制流重构+死信查询/重触发+前端标签） | ~2.5 人日 | DDL（三表加列，与 R-D 合批发布）；行为变化=失败可重试 |
-| **R-D1** | 方案一第一批：四表 FLOW_INST_ID 索引 + 事件表 TTL 清理 Job | ~1.5 人日 | DDL（索引，在线执行）；清理行为保守（终态事件无读方） |
+| **R-D1** | 方案一第一批：3 表 FLOW_INST_ID 索引（附录 A·D1）+ 事件表 TTL 清理 Job | ~1.5 人日 | DDL（索引，在线执行）；清理行为保守（终态事件无读方） |
 | **R-D2** | 方案一第二批：ARCHIVED 列+归档 Job+查询口径适配（含已办/统计开关） | ~3 人日 | DDL；**行为变更最大**（默认查询排除归档），需发布说明 |
 | R-D3（可选） | 物理清理（默认关闭）+ ES 日志 TTL 定时化 | ~1 人日 | 高危，单独评审后启用 |
 
@@ -166,3 +166,82 @@
 5. **方案二不引入实例版本列**（条件化收口 instState 即可）——接受该取舍？
 6. **物理清理（R-D3）**：首期是否默认关闭（推荐），待运行半年后评估再启用？
 7. **R-D2 的已办列表归档口径**：默认排除（推荐）还是默认含归档？
+
+---
+
+## 附录 A：DDL 变更清单（全部表变更语句）
+
+> 语法为 MySQL 8（与 `document/createTables.sql` 同风格）。**分三批发布**，每批独立、
+> 均为在线 DDL（加列/加索引不锁表，MySQL 8 INSTANT/INPLACE）；发布后需同步更新
+> `document/createTables.sql` 建表脚本（新部署环境）与 `locode-background-apis/src/test/
+> resources/schema.sql`（H2 集成测试）。各批回滚语句附后。
+
+### A.1 批次 R-C：超时重试计数列（方案三）
+
+三张计时表（均已有 `TIMER_STATUS varchar(1)` 列，见 createTables.sql:402/475/550 区域）：
+
+```sql
+-- 节点实例表（主键 NODE_INST_ID）
+ALTER TABLE f_flow_node_instance
+    ADD COLUMN RETRY_COUNT int NOT NULL DEFAULT 0 COMMENT '超时动作重试计数（成功清零，达到上限置 E 死信）';
+
+-- 流程实例表（主键 FLOW_INST_ID）
+ALTER TABLE f_flow_instance
+    ADD COLUMN RETRY_COUNT int NOT NULL DEFAULT 0 COMMENT '超时动作重试计数（成功清零，达到上限置 E 死信）';
+
+-- 阶段实例表（复合主键 FLOW_INST_ID+STAGE_CODE）
+ALTER TABLE f_flow_stage
+    ADD COLUMN RETRY_COUNT int NOT NULL DEFAULT 0 COMMENT '超时动作重试计数（成功清零，达到上限置 E 死信）';
+```
+
+回滚：`ALTER TABLE f_flow_node_instance DROP COLUMN RETRY_COUNT;`（三表同理）。
+
+### A.2 批次 R-D1：从表 FLOW_INST_ID 索引（方案一物理清理与归档前置）
+
+仅 3 张单列主键表缺 FLOW_INST_ID 索引；f_flow_variable/f_flow_organize/f_flow_work_team/
+f_flow_stage 的复合主键已以 FLOW_INST_ID 开头（天然命中），f_flow_instance 主键即
+FLOW_INST_ID——均**无需**新增：
+
+```sql
+-- 事件表（主键 FLOW_EVENT_ID；终态行 TTL 清理与级联删除均按 FLOW_INST_ID）
+CREATE INDEX idx_flow_event_inst ON f_flow_event_info (FLOW_INST_ID);
+
+-- 节点实例表（主键 NODE_INST_ID；级联删除按 FLOW_INST_ID）
+CREATE INDEX idx_flow_node_inst ON f_flow_node_instance (FLOW_INST_ID);
+
+-- 预警表（主键 WARNING_ID；死信查询与级联删除按 FLOW_INST_ID）
+CREATE INDEX idx_flow_warning_inst ON f_flow_runtime_warning (FLOW_INST_ID);
+```
+
+回滚：`DROP INDEX idx_flow_event_inst ON f_flow_event_info;`（三表同理）。
+
+### A.3 批次 R-D2：实例归档标记（方案一第二批）
+
+```sql
+-- 归档标记：'0'=在档（默认），'1'=已归档（常规查询默认排除，includeArchived 开关可查）
+ALTER TABLE f_flow_instance
+    ADD COLUMN ARCHIVED varchar(1) NOT NULL DEFAULT '0' COMMENT '归档标记：0=在档，1=已归档（默认查询排除）';
+
+-- 口径过滤索引：常规列表查询 WHERE INST_STATE=? AND ARCHIVED='0'，
+-- 归档选批查询 WHERE INST_STATE IN ('C','F') AND ARCHIVED='0' AND LAST_UPDATE_TIME<? 同样命中
+CREATE INDEX idx_flow_inst_state_archived ON f_flow_instance (INST_STATE, ARCHIVED);
+```
+
+回滚：`DROP INDEX idx_flow_inst_state_archived ON f_flow_instance; ALTER TABLE f_flow_instance DROP COLUMN ARCHIVED;`（须先确认无归档数据或接受标记丢失）。
+
+### A.4 不涉及 DDL 的项（明确排除，避免误判）
+
+- 方案二（并发收口）：条件化 UPDATE 复用现有列，**无 DDL**（决策点 5：不引入版本列）。
+- 方案四（correlationId）：OperationLog（ES）字段与查询白名单已就绪，DDE 侧复用
+  CallApiLog.runId——**无 DDL**。
+- 方案一 ES 日志 TTL：ES 索引生命周期非表变更（如需可另配 ILM，不在本清单）。
+- `f_flow_event_info` / `f_flow_runtime_warning` 不加 TTL 列——清理以 OPT_TIME /
+  WARNING_TIME 现有时间列判断。
+
+### A.5 发布顺序与同步要求
+
+| 批次 | DDL | 前置 | 同步 |
+| --- | --- | --- | --- |
+| R-C | A.1 三列 | 无 | createTables.sql + schema.sql + FlowInstance/NodeInstance/FlowStage PO 加字段 |
+| R-D1 | A.2 三索引 | 无（可与 A.1 同一次发布） | 仅 DB（建表脚本可同步补 KEY 定义） |
+| R-D2 | A.3 一列一索引 | R-D1 索引已就绪（物理清理依赖） | 建表脚本 + FlowInstance PO 加字段 |
