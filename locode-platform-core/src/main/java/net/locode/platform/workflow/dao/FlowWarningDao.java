@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -58,6 +59,30 @@ public class FlowWarningDao extends BaseDaoImpl<FlowWarning, String> {
     public List<FlowWarning> listFlowWarningByWarningCode(String warningCode, PageDesc pageDesc) {
         return this.listObjectsByFilterAsJson("where WARNING_ID = ?",
             new Object[]{warningCode}, pageDesc).toJavaList(FlowWarning.class);
+    }
+
+    /**
+     * 统计超时动作重试记录数（R-C 零 DDL 方案：重试计数以 f_flow_runtime_warning
+     * 的 warningType='R' 追加记录为准，节点级用 nodeInstId 过滤，流程/阶段级传 null）。
+     */
+    public int countRetryWarnings(String flowInstId, String nodeInstId) {
+        Map<String, Object> filter = new java.util.HashMap<>();
+        filter.put("flowInstId", flowInstId);
+        if (nodeInstId != null) {
+            filter.put("nodeInstId", nodeInstId);
+        }
+        filter.put("warningType", FlowWarning.WARNING_TYPE_RETRY);
+        List<FlowWarning> rows = listObjectsByProperties(filter, PageDesc.createNotPaging());
+        return rows == null ? 0 : rows.size();
+    }
+
+    /**
+     * 死信清单（R-C）：超时动作重试超限的 warningType='D' 记录（按租户）。
+     */
+    public List<FlowWarning> listDeadLetterWarnings(String topUnit, PageDesc pageDesc) {
+        return new ArrayList<>(listObjectsByProperties(
+            com.centit.support.algorithm.CollectionsOpt.createHashMap("topUnit", topUnit, "warningType", FlowWarning.WARNING_TYPE_DEAD_LETTER),
+            pageDesc));
     }
 
     public List<FlowWarning> listNeedNotifyWarning() {

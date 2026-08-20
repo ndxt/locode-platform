@@ -54,6 +54,8 @@ public class FlowManagerController extends BaseController {
 
     @Autowired
     private FlowRuntimeQueryService flowRuntimeQueryService;
+    @Autowired
+    private net.locode.platform.workflow.dao.NodeInstanceDao nodeInstanceDao;
 
     @Autowired
     private FlowInstanceLifecycleService flowInstanceLifecycleService;
@@ -332,6 +334,35 @@ public class FlowManagerController extends BaseController {
     public List<FlowWarning> listFlowWarningLogs(@PathVariable String flowInstId, HttpServletRequest request) {
         FlowOptAuthUtil.assertFlowInstance(flowRuntimeQueryService, flowInstId, request, false);
         return flowRuntimeQueryService.listFlowWarningByInst(flowInstId, PageDesc.createNotPaging());
+    }
+
+    /**
+     * 超时死信清单（R-C）：超时动作重试超限（warningType='D'）的记录，按租户分页。
+     */
+    @Operation(summary = "超时死信清单")
+    @GetMapping("/deadLetters")
+    @WrapUpResponseBody
+    public PageQueryResult<FlowWarning> listDeadLetterWarnings(
+            @RequestParam String applicationId,
+            PageDesc pageDesc,
+            HttpServletRequest request) {
+        ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
+            applicationManager, applicationId, request, true);
+        return PageQueryResult.createResultMapDict(applicationInfo.getTopUnit(),
+            flowRuntimeQueryService.listDeadLetterWarnings(applicationInfo.getTopUnit(), pageDesc), pageDesc);
+    }
+
+    /**
+     * 死信人工重触发（R-C）：把节点计时状态置回 T（重新计时/重扫），旧 'R' 记录保留为轨迹；
+     * 接受重试计数从历史 'R' 记录累加（宁可保守少重试）。
+     */
+    @Operation(summary = "重触发超时死信节点")
+    @PostMapping("/node/{nodeInstId}/resetTimer")
+    @WrapUpResponseBody
+    public ResponseData resetNodeTimer(@PathVariable String nodeInstId, HttpServletRequest request) {
+        FlowOptAuthUtil.assertFlowInstanceByNode(flowRuntimeQueryService, nodeInstId, request, true);
+        nodeInstanceDao.updateNodeTimerStatus(nodeInstId, FlowWarning.TIMER_STATUS_RUN);
+        return ResponseData.makeSuccessResponse();
     }
 
     @Operation(summary = "获取流程实例详细信息")

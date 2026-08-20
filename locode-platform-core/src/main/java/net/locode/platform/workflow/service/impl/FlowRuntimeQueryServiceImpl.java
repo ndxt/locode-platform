@@ -140,6 +140,11 @@ public class FlowRuntimeQueryServiceImpl implements FlowRuntimeQueryService {
     }
 
     @Override
+    public List<FlowWarning> listDeadLetterWarnings(String topUnit, PageDesc pageDesc) {
+        return flowWarningDao.listDeadLetterWarnings(topUnit, pageDesc);
+    }
+
+    @Override
     public List<FlowWarning> listFlowWarningByWarningCode(String warningCode, PageDesc pageDesc) {
         return new ArrayList<>(flowWarningDao.listFlowWarningByWarningCode(warningCode, pageDesc));
     }
