@@ -4,6 +4,7 @@ import {
   createToolPool,
   type CreateRuntimeOptions,
   type ContextRuntimeOptions,
+  type AgentTraceLevel,
   type PermissionAdapter,
   type RuntimeAttachment,
   type RuntimeTool,
@@ -20,6 +21,8 @@ import type {
 import type { PiSessionEntryStore } from '@shenbi/agent-pi';
 import {
   ClaudeWebDatabase,
+  createBrowserAgentTraceRecorder,
+  createBrowserSubagentRunStore,
   createBrowserAgentProvider,
   createBrowserLspAdapter,
   createBrowserSkillProvider,
@@ -34,6 +37,8 @@ import {
   createProxyWebFetchServiceFactory,
   runtimeAttachmentFromFile,
   type ModelPricingMetadata,
+  type BrowserAgentTraceRecorder,
+  type BrowserSubagentRunStore,
   type WebAttachmentRecord,
 } from '@local/claude-code-agent-web';
 import {
@@ -70,6 +75,11 @@ import {
   createLocodeTestRuntimeTools,
   type LocodeSavedTestCaseRunInput,
 } from './locodeTestRuntimeTools.js';
+import { createLocodePageWriterAgentProvider } from './locodePageWriterAgent.js';
+import {
+  LOCODE_PAGE_DELEGATE_TOOL_NAME,
+  createLocodePageRuntimeToolFactory,
+} from './locodePageRuntimeTools.js';
 
 export type LocodeChatMode = 'assistant' | 'design';
 
@@ -114,9 +124,12 @@ export interface LocodeRuntimeHost {
   provider?: string | undefined;
   model?: string | undefined;
   projectId: string;
+  traceRecorder: BrowserAgentTraceRecorder;
+  subagentStore: BrowserSubagentRunStore;
   createSession(
     options?: Pick<CreateSessionOptions, 'sessionId' | 'resume'>,
   ): Promise<AgentSession>;
+  dispose(): Promise<void>;
 }
 
 export interface LocodeRuntimeHostOptions {
@@ -129,6 +142,8 @@ export interface LocodeRuntimeHostOptions {
   resume?: boolean | undefined;
   chatMode?: LocodeChatMode | undefined;
   subagentsEnabled?: boolean | undefined;
+  subagentRoleModels?: NonNullable<CreateRuntimeOptions['subagents']>['roleModels'];
+  subagentAvailableModels?: NonNullable<CreateRuntimeOptions['subagents']>['availableModels'];
   thinking?: ThinkingRuntimeOptions | undefined;
   context?: ContextRuntimeOptions | undefined;
   locodeContext?: LocodeAgentContext | undefined;
@@ -144,15 +159,42 @@ export interface LocodeRuntimeHostOptions {
     | ((input: LocodeSavedTestCaseRunInput) => Promise<unknown> | unknown)
     | undefined;
   allowAllPermissions?: ((request: ToolPermissionRequest) => boolean) | undefined;
+  traceLevel?: AgentTraceLevel | undefined;
+  traceConsoleMirror?: boolean | undefined;
+  onTraceLevelChange?: ((level: AgentTraceLevel) => void) | undefined;
 }
 
 export async function createLocodeRuntimeHost(
   options: LocodeRuntimeHostOptions,
 ): Promise<LocodeRuntimeHost> {
   const db = new ClaudeWebDatabase(`claude-code-agent-locode-${safeDbName(options.projectId)}`);
+  await db.open();
+  const subagentStore = createBrowserSubagentRunStore({
+    db,
+    onError(error) {
+      console.warn('[agent-subagent-store] persistence degraded', error);
+    },
+  });
+  await subagentStore
+    .recoverInterrupted({
+      projectId: options.projectId,
+      ...(options.sessionId ? { sessionId: options.sessionId } : {}),
+    })
+    .catch((error) => {
+      console.warn('[agent-subagent-store] interrupted-run recovery degraded', error);
+    });
   const storage = createIndexedDbStorageAdapter({ db });
   const engineId = options.engineId ?? 'claude';
   let activeSessionId = options.sessionId;
+  const traceRecorder = createBrowserAgentTraceRecorder({
+    db,
+    projectId: options.projectId,
+    sessionId: () => activeSessionId,
+    endpoint: resolveAgentApiPath('/api/agent-traces'),
+    level: options.traceLevel ?? 'metadata',
+    consoleMirror: options.traceConsoleMirror ?? false,
+    onLevelChange: options.onTraceLevelChange,
+  });
   const chatMode = options.chatMode ?? 'assistant';
   const designMode = chatMode === 'design';
   const permissionAdapter: PermissionAdapter = {
@@ -188,7 +230,17 @@ export async function createLocodeRuntimeHost(
       includeLocal: false,
     },
     webFetch: { enabled: true },
-    subagents: { enabled: engineId === 'claude' && options.subagentsEnabled === true },
+    subagents: {
+      enabled: options.subagentsEnabled === true,
+      delegationMode: 'auto',
+      maxConcurrent: 3,
+      maxQueued: 8,
+      maxTotalPerRoot: 12,
+      maxDepth: 1,
+      maxRunMs: 10 * 60_000,
+      roleModels: options.subagentRoleModels,
+      availableModels: options.subagentAvailableModels,
+    },
     toolRegistry: createLocodeRuntimeToolRegistry({
       locodeDatabaseMcpTools: options.locodeDatabaseMcpTools,
       locodeMenuMcpTools: options.locodeMenuMcpTools,
@@ -202,6 +254,8 @@ export async function createLocodeRuntimeHost(
         endpoint: resolveAgentApiPath('/api/agent/model/stream'),
         provider: options.provider,
         model: options.model,
+        traceRecorder,
+        traceLevel: options.traceLevel,
         usageLog: {
           db,
           projectId: options.projectId,
@@ -217,9 +271,10 @@ export async function createLocodeRuntimeHost(
         },
       }),
       workspace: options.workspace,
+      trace: traceRecorder,
       permissions: permissionAdapter,
       storage,
-      agents: createBrowserAgentProvider(),
+      agents: createLocodePageWriterAgentProvider(createBrowserAgentProvider()),
       skills:
         engineId === 'pi'
           ? createCompositeSkillProvider([
@@ -255,76 +310,109 @@ export async function createLocodeRuntimeHost(
       }),
     },
   };
-  const runtime =
-    engineId === 'pi'
-      ? await import('@shenbi/agent-pi').then(({ createPiAgentRuntime }) =>
-          createPiAgentRuntime({
-            ...sharedRuntimeOptions,
-            systemPrompt:
-              'You are Pi Agent in the Locode visual development editor. Work against the provided virtual workspace, use matching Skills for Locode conventions, and keep responses concise.',
-            skillResources: createProxySkillResourceProvider({
-              listEndpoint: resolveAgentApiPath('/api/agent/skill-resources'),
-              readEndpoint: resolveAgentApiPath('/api/agent/skill-resource'),
+  let runtime: AgentRuntime | undefined;
+  try {
+    runtime =
+      engineId === 'pi'
+        ? await import('@shenbi/agent-pi').then(({ createPiAgentRuntime }) =>
+            createPiAgentRuntime({
+              ...sharedRuntimeOptions,
+              systemPrompt:
+                'You are Pi Agent in the Locode visual development editor. Work against the provided virtual workspace, use matching Skills for Locode conventions, and keep responses concise.',
+              skillResources: createProxySkillResourceProvider({
+                listEndpoint: resolveAgentApiPath('/api/agent/skill-resources'),
+                readEndpoint: resolveAgentApiPath('/api/agent/skill-resource'),
+              }),
+              sessionEntryStore: createPiSessionEntryStore(db),
+              toolActivation: { maxActivatedTools: 8 },
             }),
-            sessionEntryStore: createPiSessionEntryStore(db),
-            toolActivation: { maxActivatedTools: 8 },
-          }),
-        )
-      : await createClaudeCodeAgentRuntime(sharedRuntimeOptions);
+          )
+        : await createClaudeCodeAgentRuntime(sharedRuntimeOptions);
+    if (!runtime) throw new Error('Agent runtime initialization returned no runtime.');
+    const activeRuntime: AgentRuntime = runtime;
 
-  const createSession = async (
-    sessionOptions: Pick<CreateSessionOptions, 'sessionId' | 'resume'> = {},
-  ): Promise<AgentSession> => {
-    const nextSession = await runtime.createSession({
-      cwd: options.workspace.cwd(),
-      permissionMode: designMode ? 'plan' : 'default',
-      planMode: designMode ? { enabled: true } : undefined,
-      sessionId: sessionOptions.sessionId,
-      resume: sessionOptions.resume ?? true,
-      metadata: {
-        ...(options.metadata ?? {}),
-        locodeProjectId: options.projectId,
-        engineId,
+    const createSession = async (
+      sessionOptions: Pick<CreateSessionOptions, 'sessionId' | 'resume'> = {},
+    ): Promise<AgentSession> => {
+      const nextSession = await activeRuntime.createSession({
+        cwd: options.workspace.cwd(),
+        permissionMode: designMode ? 'plan' : 'default',
+        planMode: designMode ? { enabled: true } : undefined,
+        sessionId: sessionOptions.sessionId,
+        resume: sessionOptions.resume ?? true,
+        metadata: {
+          ...(options.metadata ?? {}),
+          locodeProjectId: options.projectId,
+          engineId,
+          provider: options.provider,
+          model: options.model,
+          chatMode,
+          subagentsEnabled: options.subagentsEnabled,
+          thinking: options.thinking,
+        },
+      });
+      activeSessionId = nextSession.id;
+      await ensureSessionRecord({
+        db,
+        sessionId: nextSession.id,
+        cwd: options.workspace.cwd(),
         provider: options.provider,
         model: options.model,
-        chatMode,
-        subagentsEnabled: options.subagentsEnabled,
-        thinking: options.thinking,
-      },
+        metadata: {
+          ...(options.metadata ?? {}),
+          locodeProjectId: options.projectId,
+          engineId,
+          chatMode,
+        },
+      });
+      return nextSession;
+    };
+
+    const session = await createSession({
+      sessionId: options.sessionId,
+      resume: options.resume,
     });
-    activeSessionId = nextSession.id;
-    await ensureSessionRecord({
+
+    return {
+      engineId,
+      runtime: activeRuntime,
+      session,
+      workspace: options.workspace,
       db,
-      sessionId: nextSession.id,
-      cwd: options.workspace.cwd(),
       provider: options.provider,
       model: options.model,
-      metadata: {
-        ...(options.metadata ?? {}),
-        locodeProjectId: options.projectId,
-        engineId,
-        chatMode,
+      projectId: options.projectId,
+      traceRecorder,
+      subagentStore,
+      createSession,
+      async dispose() {
+        try {
+          await activeRuntime.dispose();
+        } finally {
+          try {
+            await traceRecorder.close();
+          } finally {
+            db.close();
+          }
+        }
       },
-    });
-    return nextSession;
-  };
-
-  const session = await createSession({
-    sessionId: options.sessionId,
-    resume: options.resume,
-  });
-
-  return {
-    engineId,
-    runtime,
-    session,
-    workspace: options.workspace,
-    db,
-    provider: options.provider,
-    model: options.model,
-    projectId: options.projectId,
-    createSession,
-  };
+    };
+  } catch (error) {
+    try {
+      await runtime?.dispose();
+    } catch {
+      // Preserve the original initialization error while still closing diagnostics resources.
+    } finally {
+      try {
+        await traceRecorder.close();
+      } catch {
+        // Trace cleanup is diagnostic-only and must not replace the initialization error.
+      } finally {
+        db.close();
+      }
+    }
+    throw error;
+  }
 }
 
 type LocodeRuntimeToolRegistryOptions = {
@@ -344,19 +432,30 @@ export function createLocodeRuntimeToolRegistry(
   const registryOptions = isRuntimeToolRegistryOptions(options)
     ? options
     : { locodeDatabaseMcpTools: options };
+  const pageTools = createLocodePageRuntimeToolFactory();
   return {
     createTools(context) {
+      const coreTools = createToolPool(context);
+      const artifactTools = createLocodeArtifactRuntimeTools(
+        registryOptions.locodeArtifactService,
+        {
+          refreshWorkspace: registryOptions.refreshWorkspace,
+          runSavedTestCases: registryOptions.runSavedTestCases,
+        },
+      );
       const tools = dedupeRuntimeToolsByName([
-        ...createToolPool(context),
+        ...coreTools,
+        ...pageTools.createTools(
+          coreTools.find((tool) => tool.name === 'Write'),
+          artifactTools.find((tool) => tool.name.endsWith('artifact__validate')),
+          artifactTools.find((tool) => tool.name.endsWith('artifact__diff')),
+        ),
         ...createLocodeDatabaseMcpTools(registryOptions.locodeDatabaseMcpTools),
         ...createLocodeMenuMcpTools(registryOptions.locodeMenuMcpTools),
         ...createLocodeTestRuntimeTools({
           runSavedTestCases: registryOptions.runSavedTestCases,
         }),
-        ...createLocodeArtifactRuntimeTools(registryOptions.locodeArtifactService, {
-          refreshWorkspace: registryOptions.refreshWorkspace,
-          runSavedTestCases: registryOptions.runSavedTestCases,
-        }),
+        ...artifactTools,
       ]);
       if (registryOptions.chatMode !== 'design') {
         return tools;
@@ -508,8 +607,11 @@ function createLocodeMemoryServiceFactory(): ReturnType<
 
 function locodeActionInstructionBlock(): string {
   return [
-    '## Locode page action and Gateway invocation rules',
+    '## Locode page generation and Gateway invocation rules',
     '',
+    `- When sub-agents are enabled and one or more pages remain, create a complete typed page work order and call ${LOCODE_PAGE_DELEGATE_TOOL_NAME} once per independent page. Never launch page generation through the generic Agent tool.`,
+    '- A page work order must contain the application/module/file ids, target path and mode, page kind/components, exact API methods and request/response fields, business fields, primary key, features/actions, referenced pages, and acceptance criteria. If facts are missing, resolve them before delegation.',
+    '- The runtime compiles Locode/page/theme references before the page child starts. The child submits a PageSchema object, then validates and diffs by path. The parent owns Stage, Commit, cross-page integration, and final acceptance.',
     '- Page files (`*.page.json`) use `callGateway` actions to invoke Gateway API files.',
     '- To change the HTTP method used by a page invocation, edit the page action field `method` directly. Valid values are `GET`, `POST`, `PUT`, and `DELETE`.',
     '- Do not treat the Gateway file `meta.taskType` as the page invocation method. Gateway `taskType` is only the source used to infer the page action method when wiring an existing API.',

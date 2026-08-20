@@ -696,6 +696,9 @@ const LEGACY_TOOL_NAME_BY_WIRE_NAME = new Map(
 export const LOCODE_ARTIFACT_TOOLS = LOCODE_INTERNAL_TOOLS.map((tool) => ({
   ...tool,
   name: legacyToolNameToWireName(tool.name),
+  inputSchema: supportsExternalLocalFiles(tool.name)
+    ? withExternalLocalFiles(tool.inputSchema)
+    : tool.inputSchema,
 }));
 
 export const LOCODE_TOOLS = LOCODE_ARTIFACT_TOOLS;
@@ -794,11 +797,70 @@ function artifactBatchInputSchema(): ToolInputSchema {
           },
           required: ['fileType'],
           additionalProperties: false,
+          allOf: [
+            {
+              if: {
+                properties: {
+                  fileType: { enum: ['page', 'mobile', 'api', 'flow'] },
+                },
+                required: ['fileType'],
+              },
+              then: { required: ['content'] },
+            },
+            {
+              if: {
+                properties: { fileType: { const: 'react-page' } },
+                required: ['fileType'],
+              },
+              then: { required: ['source'] },
+            },
+          ],
         },
       },
     },
     required: ['artifacts'],
     additionalProperties: false,
+  };
+}
+
+function supportsExternalLocalFiles(name: string): boolean {
+  return (
+    name === LOCODE_ARTIFACT_DIFF_TOOL_NAME ||
+    name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME ||
+    name === LOCODE_ARTIFACT_STAGE_TOOL_NAME
+  );
+}
+
+function withExternalLocalFiles(schema: ToolInputSchema): ToolInputSchema {
+  return {
+    ...schema,
+    properties: {
+      ...(schema.properties ?? {}),
+      localFiles: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 20,
+        description:
+          'Local Locode files below LOCODE_MCP_LOCAL_ARTIFACT_ROOT. Use this instead of artifacts when a client cannot reliably transmit a large JSON tool argument.',
+        items: {
+          type: 'object',
+          properties: {
+            path: { type: 'string', minLength: 1 },
+            codePageUseCase: {
+              enum: ['explicit-user-confirmed', 'json-impractical'],
+              description: 'Required for .page.tsx files.',
+            },
+          },
+          required: ['path'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: schema.required?.filter((field) => field !== 'artifacts'),
+    oneOf: [
+      { required: ['artifacts'], not: { required: ['localFiles'] } },
+      { required: ['localFiles'], not: { required: ['artifacts'] } },
+    ],
   };
 }
 

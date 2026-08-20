@@ -14,6 +14,7 @@ tmp/
 docker-compose.override.yml
 docker/allinone/.env
 .ai-debug/
+.agent-runtime/
 .cloud-release/
 release/
 lowcode-agent/

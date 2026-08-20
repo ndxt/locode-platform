@@ -1,52 +1,102 @@
-import type { PermissionDecision } from '@local/claude-code-agent-runtime/browser'
-import { useState } from 'react'
-import type { AtMentionMatch, AtSuggestion } from './atSuggestions.js'
-import { ChatHeader } from './ChatHeader.js'
-import { ChatTimeline } from './ChatTimeline.js'
-import type { ChatSnapshot } from './chatPanelTypes.js'
-import type { CommandMatch, CommandSuggestion } from './commands/commandTypes.js'
-import { Composer } from './Composer.js'
-import { DebugEventDrawer } from './DebugEventDrawer.js'
-import type { ModelSelection } from './modelOptions.js'
-import type { ChatModeOption, ThinkingEffortOption, WebUiEventBus } from '../protocol.js'
+import type { PermissionDecision } from '@local/claude-code-agent-runtime/browser';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { AtMentionMatch, AtSuggestion } from './atSuggestions.js';
+import { ChatHeader } from './ChatHeader.js';
+import { ChatTimeline } from './ChatTimeline.js';
+import type { ChatSnapshot } from './chatPanelTypes.js';
+import type { CommandMatch, CommandSuggestion } from './commands/commandTypes.js';
+import { Composer } from './Composer.js';
+import { DebugEventDrawer } from './DebugEventDrawer.js';
+import { AgentSquadBar } from './AgentSquadBar.js';
+import type { ModelSelection } from './modelOptions.js';
+import type { ChatModeOption, ThinkingEffortOption, WebUiEventBus } from '../protocol.js';
 
 export type {
+  AgentDebugSnapshot,
+  AgentSubagentRole,
+  AgentSubagentRunState,
+  AgentSubagentRunView,
+  AgentSubagentSquadSnapshot,
+  AgentSubagentThreadMessageView,
+  AgentSubagentThreadView,
+  AgentTraceCaptureLevel,
+  AgentTraceEventView,
+  AgentTraceRunView,
   ChatContextUsage,
   ChatEngineOption,
   ChatSessionSummary,
   ChatSnapshot,
-} from './chatPanelTypes.js'
+} from './chatPanelTypes.js';
 
-export function ChatPanel({ snapshot, bus }: { snapshot: ChatSnapshot; bus: WebUiEventBus }) {
+export function ChatPanel({
+  snapshot,
+  bus,
+  headerActionSlot,
+}: {
+  snapshot: ChatSnapshot;
+  bus: WebUiEventBus;
+  headerActionSlot?: ReactNode;
+}) {
   return (
     <ChatPanelView
       {...snapshot}
-      onChatModeChange={mode => bus.publish({ type: 'chat.mode.select', mode })}
-      onEngineChange={engineId => bus.publish({ type: 'chat.engine.select', engineId })}
-      onModelSelectionChange={selection => bus.publish({ type: 'chat.model.select', selection })}
-      onSubagentsEnabledChange={enabled => bus.publish({ type: 'chat.subagents.toggle', enabled })}
-      onThinkingEnabledChange={enabled => bus.publish({ type: 'chat.thinking.toggle', enabled })}
-      onThinkingEffortChange={effort => bus.publish({ type: 'chat.thinkingEffort.select', effort })}
+      headerActionSlot={headerActionSlot}
+      onChatModeChange={(mode) => bus.publish({ type: 'chat.mode.select', mode })}
+      onEngineChange={(engineId) => bus.publish({ type: 'chat.engine.select', engineId })}
+      onModelSelectionChange={(selection) => bus.publish({ type: 'chat.model.select', selection })}
+      onSubagentsEnabledChange={(enabled) =>
+        bus.publish({ type: 'chat.subagents.toggle', enabled })
+      }
+      onSubagentRoleModelChange={(role, model) =>
+        bus.publish({ type: 'chat.subagents.roleModel', role, model })
+      }
+      onOpenSubagent={(runId) => bus.publish({ type: 'chat.subagent.open', runId })}
+      onCloseSubagent={() => bus.publish({ type: 'chat.subagent.close' })}
+      onCancelSubagent={(runId) => bus.publish({ type: 'chat.subagent.cancel', runId })}
+      onCancelAllSubagents={() => bus.publish({ type: 'chat.subagent.cancelAll' })}
+      onThinkingEnabledChange={(enabled) => bus.publish({ type: 'chat.thinking.toggle', enabled })}
+      onThinkingEffortChange={(effort) =>
+        bus.publish({ type: 'chat.thinkingEffort.select', effort })
+      }
       onClearSessionHistory={() => bus.publish({ type: 'chat.clearSessionHistory' })}
       onNewSession={() => bus.publish({ type: 'chat.session.new' })}
-      onSelectSession={sessionId => bus.publish({ type: 'chat.session.select', sessionId })}
-      onRenameSession={(sessionId, title) => bus.publish({ type: 'chat.session.rename', sessionId, title })}
-      onDeleteSession={sessionId => bus.publish({ type: 'chat.session.delete', sessionId })}
-      onPromptChange={value => bus.publish({ type: 'chat.prompt.change', value })}
-      onAtQueryChange={match => bus.publish({ type: 'chat.atQuery.change', match })}
-      onSelectAtSuggestion={(suggestion, match) => bus.publish({ type: 'chat.atSuggestion.select', suggestion, match })}
-      onCommandQueryChange={match => bus.publish({ type: 'chat.commandQuery.change', match })}
-      onSelectCommandSuggestion={(suggestion, match) => bus.publish({ type: 'chat.commandSuggestion.select', suggestion, match })}
+      onSelectSession={(sessionId) => bus.publish({ type: 'chat.session.select', sessionId })}
+      onRenameSession={(sessionId, title) =>
+        bus.publish({ type: 'chat.session.rename', sessionId, title })
+      }
+      onDeleteSession={(sessionId) => bus.publish({ type: 'chat.session.delete', sessionId })}
+      onPromptChange={(value) => bus.publish({ type: 'chat.prompt.change', value })}
+      onAtQueryChange={(match) => bus.publish({ type: 'chat.atQuery.change', match })}
+      onSelectAtSuggestion={(suggestion, match) =>
+        bus.publish({ type: 'chat.atSuggestion.select', suggestion, match })
+      }
+      onCommandQueryChange={(match) => bus.publish({ type: 'chat.commandQuery.change', match })}
+      onSelectCommandSuggestion={(suggestion, match) =>
+        bus.publish({ type: 'chat.commandSuggestion.select', suggestion, match })
+      }
       onCompleteCommand={() => bus.publish({ type: 'chat.command.complete' })}
       onAttachFiles={(files, source) => bus.publish({ type: 'chat.attachFiles', files, source })}
-      onClearAttachment={index => bus.publish({ type: 'chat.attachment.clear', index })}
+      onClearAttachment={(index) => bus.publish({ type: 'chat.attachment.clear', index })}
       onSend={() => bus.publish({ type: 'chat.send' })}
       onRetryLastError={() => bus.publish({ type: 'chat.retryLastError' })}
       onStop={() => bus.publish({ type: 'chat.stop' })}
-      onResolvePermission={(decision, options) => bus.publish({ type: 'permission.resolve', decision, options })}
-      onOpenFile={path => bus.publish({ type: 'file.open', path, options: { revealInFileTree: true } })}
+      onDebugLevelChange={(level) => bus.publish({ type: 'chat.debug.level', level })}
+      onDebugConsoleMirrorChange={(enabled) =>
+        bus.publish({ type: 'chat.debug.consoleMirror', enabled })
+      }
+      onDebugTraceSelect={(traceId, runId) =>
+        bus.publish({ type: 'chat.debug.trace.select', traceId, runId })
+      }
+      onDebugExport={(traceId) => bus.publish({ type: 'chat.debug.export', traceId })}
+      onDebugClear={(traceId) => bus.publish({ type: 'chat.debug.clear', traceId })}
+      onResolvePermission={(requestId, decision, options) =>
+        bus.publish({ type: 'permission.resolve', requestId, decision, options })
+      }
+      onOpenFile={(path) =>
+        bus.publish({ type: 'file.open', path, options: { revealInFileTree: true } })
+      }
     />
-  )
+  );
 }
 
 export function ChatPanelView({
@@ -55,6 +105,7 @@ export function ChatPanelView({
   engineOptions,
   capabilities,
   rawEvents,
+  pendingPermissions,
   pendingPermission,
   running,
   runStartedAt,
@@ -65,6 +116,7 @@ export function ChatPanelView({
   modelSelectorFocusToken,
   chatMode,
   subagentsEnabled,
+  subagentSquad,
   thinkingEnabled,
   thinkingEffort,
   prompt,
@@ -85,10 +137,16 @@ export function ChatPanelView({
   currentSessionTitle,
   sessions,
   canManageSessions,
+  agentDebug,
   onChatModeChange,
   onEngineChange,
   onModelSelectionChange,
   onSubagentsEnabledChange,
+  onSubagentRoleModelChange,
+  onOpenSubagent,
+  onCloseSubagent,
+  onCancelSubagent,
+  onCancelAllSubagents,
   onThinkingEnabledChange,
   onThinkingEffortChange,
   onClearSessionHistory,
@@ -109,33 +167,76 @@ export function ChatPanelView({
   onStop,
   onResolvePermission,
   onOpenFile,
+  headerActionSlot,
+  onDebugLevelChange,
+  onDebugConsoleMirrorChange,
+  onDebugTraceSelect,
+  onDebugExport,
+  onDebugClear,
 }: ChatSnapshot & {
-  onChatModeChange(mode: ChatModeOption): void
-  onEngineChange(engineId: ChatSnapshot['engineId']): void
-  onModelSelectionChange(selection: ModelSelection): void
-  onSubagentsEnabledChange(enabled: boolean): void
-  onThinkingEnabledChange(enabled: boolean): void
-  onThinkingEffortChange(effort: ThinkingEffortOption): void
-  onClearSessionHistory(): void
-  onNewSession(): void
-  onSelectSession(sessionId: string): void
-  onRenameSession(sessionId: string, title: string): void
-  onDeleteSession(sessionId: string): void
-  onPromptChange(value: string): void
-  onAtQueryChange(match: AtMentionMatch | undefined): void
-  onSelectAtSuggestion(suggestion: AtSuggestion, match: AtMentionMatch): void
-  onCommandQueryChange(match: CommandMatch | undefined): void
-  onSelectCommandSuggestion(suggestion: CommandSuggestion, match: CommandMatch): void
-  onCompleteCommand(): void
-  onAttachFiles(files: FileList | File[] | null, source?: 'uploaded' | 'pasted'): void
-  onClearAttachment(index: number): void
-  onSend(): void
-  onRetryLastError(): void
-  onStop(): void
-  onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
-  onOpenFile(path: string): void
+  onChatModeChange(mode: ChatModeOption): void;
+  onEngineChange(engineId: ChatSnapshot['engineId']): void;
+  onModelSelectionChange(selection: ModelSelection): void;
+  onSubagentsEnabledChange(enabled: boolean): void;
+  onSubagentRoleModelChange(
+    role: import('./chatPanelTypes.js').AgentSubagentRole,
+    model?: string,
+  ): void;
+  onOpenSubagent(runId: string): void;
+  onCloseSubagent(): void;
+  onCancelSubagent(runId: string): void;
+  onCancelAllSubagents(): void;
+  onThinkingEnabledChange(enabled: boolean): void;
+  onThinkingEffortChange(effort: ThinkingEffortOption): void;
+  onClearSessionHistory(): void;
+  onNewSession(): void;
+  onSelectSession(sessionId: string): void;
+  onRenameSession(sessionId: string, title: string): void;
+  onDeleteSession(sessionId: string): void;
+  onPromptChange(value: string): void;
+  onAtQueryChange(match: AtMentionMatch | undefined): void;
+  onSelectAtSuggestion(suggestion: AtSuggestion, match: AtMentionMatch): void;
+  onCommandQueryChange(match: CommandMatch | undefined): void;
+  onSelectCommandSuggestion(suggestion: CommandSuggestion, match: CommandMatch): void;
+  onCompleteCommand(): void;
+  onAttachFiles(files: FileList | File[] | null, source?: 'uploaded' | 'pasted'): void;
+  onClearAttachment(index: number): void;
+  onSend(): void;
+  onRetryLastError(): void;
+  onStop(): void;
+  onResolvePermission(
+    requestId: string,
+    decision: PermissionDecision,
+    options?: { allowAll?: boolean },
+  ): void;
+  onOpenFile(path: string): void;
+  headerActionSlot?: ReactNode;
+  onDebugLevelChange(level: NonNullable<ChatSnapshot['agentDebug']>['level']): void;
+  onDebugConsoleMirrorChange(enabled: boolean): void;
+  onDebugTraceSelect(traceId: string, runId?: string): void;
+  onDebugExport(traceId?: string): void;
+  onDebugClear(traceId?: string): void;
 }) {
-  const [debugOpen, setDebugOpen] = useState(false)
+  const [debugOpen, setDebugOpen] = useState(false);
+
+  useEffect(() => {
+    if ((agentDebug?.openToken ?? 0) > 0) setDebugOpen(true);
+  }, [agentDebug?.openToken]);
+
+  const subagentBusy = Boolean(
+    subagentSquad?.runs.some((run) =>
+      [
+        'queued',
+        'waiting_rate_limit',
+        'waiting_writer',
+        'starting',
+        'running',
+        'waiting_permission',
+        'canceling',
+      ].includes(run.state),
+    ),
+  );
+  const permissionQueue = pendingPermissions ?? (pendingPermission ? [pendingPermission] : []);
 
   return (
     <aside className="chat-pane">
@@ -145,7 +246,7 @@ export function ChatPanelView({
         capabilities={capabilities}
         hostStatus={hostStatus}
         rawEventCount={rawEvents.length}
-        running={running}
+        running={running || subagentBusy}
         modelOptions={modelOptions}
         modelSelection={modelSelection}
         modelSelectorFocusToken={modelSelectorFocusToken}
@@ -169,22 +270,30 @@ export function ChatPanelView({
         onRenameSession={onRenameSession}
         onDeleteSession={onDeleteSession}
         onShowDebug={() => setDebugOpen(true)}
+        headerActionSlot={headerActionSlot}
+      />
+      <AgentSquadBar
+        enabled={subagentsEnabled}
+        snapshot={subagentSquad}
+        onRoleModelChange={onSubagentRoleModelChange}
+        onOpen={onOpenSubagent}
+        onCloseThread={onCloseSubagent}
+        onCancel={onCancelSubagent}
+        onCancelAll={onCancelAllSubagents}
       />
       <ChatTimeline
         items={items}
         running={running}
         runStartedAt={runStartedAt}
         runElapsedOffsetMs={runElapsedOffsetMs}
-        pendingPermission={pendingPermission}
+        pendingPermissions={permissionQueue}
         canRetryLastError={canRetryLastError === true}
         onResolvePermission={onResolvePermission}
         onRetryLastError={onRetryLastError}
         onOpenFile={onOpenFile}
       />
       <Composer
-        engineLabel={
-          engineOptions.find((option) => option.id === engineId)?.label ?? engineId
-        }
+        engineLabel={engineOptions.find((option) => option.id === engineId)?.label ?? engineId}
         prompt={prompt}
         chatMode={chatMode}
         attachments={attachments}
@@ -210,7 +319,17 @@ export function ChatPanelView({
         onSend={onSend}
         onStop={onStop}
       />
-      <DebugEventDrawer events={rawEvents} open={debugOpen} onClose={() => setDebugOpen(false)} />
+      <DebugEventDrawer
+        events={rawEvents}
+        debug={agentDebug}
+        open={debugOpen}
+        onClose={() => setDebugOpen(false)}
+        onLevelChange={onDebugLevelChange}
+        onConsoleMirrorChange={onDebugConsoleMirrorChange}
+        onTraceSelect={onDebugTraceSelect}
+        onExport={onDebugExport}
+        onClear={onDebugClear}
+      />
     </aside>
-  )
+  );
 }

@@ -10,6 +10,16 @@ export {
   type ChatContextUsage,
   type ChatSnapshot,
   type ChatSessionSummary,
+  type AgentDebugSnapshot,
+  type AgentTraceCaptureLevel,
+  type AgentTraceEventView,
+  type AgentTraceRunView,
+  type AgentSubagentRole,
+  type AgentSubagentRunState,
+  type AgentSubagentRunView,
+  type AgentSubagentSquadSnapshot,
+  type AgentSubagentThreadMessageView,
+  type AgentSubagentThreadView,
 } from './chat/ChatPanel.js';
 export { ChatTimeline, isNearBottom } from './chat/ChatTimeline.js';
 export {
@@ -18,6 +28,7 @@ export {
   buildAskUserQuestionUpdatedInput,
 } from './chat/AskUserQuestionPanel.js';
 export { Composer } from './chat/Composer.js';
+export { AgentSquadBar } from './chat/AgentSquadBar.js';
 export { DebugEventDrawer } from './chat/DebugEventDrawer.js';
 export { DiffPreview } from './chat/DiffPreview.js';
 
@@ -39,6 +50,7 @@ export {
   createRuntimeEventRecord,
   createTimelineState,
   hydrateTimelineState,
+  reduceBackgroundSubagentRunUpdate,
   reduceTimelineEvent,
   reduceTimelineStateEvent,
   resolveTimelinePermission,

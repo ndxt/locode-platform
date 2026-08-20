@@ -106,6 +106,7 @@ interface LocodeMcpEnv {
   LOCODE_MCP_STATUS_URL: string;
   LOCODE_MCP_STATUS_SCOPE: string;
   LOCODE_MCP_STATUS_TOKEN?: string;
+  LOCODE_MCP_LOCAL_ARTIFACT_ROOT?: string;
   LOCODE_MCP_CLIENT_KIND: LocodeMcpClientKind;
   LOCODE_MCP_CLIENT_NAME: string;
 }
@@ -435,6 +436,11 @@ function buildLocodeMcpEnv(
     ...(normalizeText(input.mcpStatusToken)
       ? { LOCODE_MCP_STATUS_TOKEN: normalizeText(input.mcpStatusToken) }
       : {}),
+    ...(normalizeCodexMcpWorkspacePath(input.localWorkspacePath)
+      ? {
+          LOCODE_MCP_LOCAL_ARTIFACT_ROOT: normalizeCodexMcpWorkspacePath(input.localWorkspacePath),
+        }
+      : {}),
     LOCODE_MCP_CLIENT_KIND:
       clientName === 'Claude Code'
         ? 'claude-code'
@@ -471,7 +477,7 @@ export function buildLocodeAgentSetupPrompt(
         }
       : undefined;
   const setupData = {
-    schemaVersion: 4,
+    schemaVersion: 5,
     targetClient: {
       kind: client,
       name: clientName,
@@ -530,6 +536,12 @@ export function buildLocodeAgentSetupPrompt(
         executionMilliseconds: 120000,
       },
       env,
+      localArtifactFiles: {
+        enabled: Boolean(env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT),
+        rootEnv: 'LOCODE_MCP_LOCAL_ARTIFACT_ROOT',
+        policy:
+          '仅允许显式配置的绝对项目根目录；禁止用户主目录、系统临时目录、符号链接越界和任意本地路径',
+      },
       ...(credentialSource.mode === 'existing-client-config'
         ? { preserveEnvFromExistingUserConfig: ['LOCODE_AUTH_TOKEN'] }
         : {}),
@@ -561,6 +573,7 @@ export function buildLocodeAgentSetupPrompt(
     '- MCP PAT 是用户级凭证，不绑定租户或应用；不得按 targetApplication 重新签发 PAT，也不得把目标标识加入 MCP 环境变量。',
     '- 用户级 PAT 泄露会影响该用户有权访问的全部 MCP 应用；只能写入目标客户端用户配置或用于临时 doctor，不得进入项目文件或共享渠道。',
     '- targetApplication 仅是项目操作目标。LOCODE_MCP_STATUS_SCOPE 只是账号连接标识，二者都不得互相替代。',
+    '- LOCODE_MCP_LOCAL_ARTIFACT_ROOT 仅在用户显式填写绝对项目根目录时配置；不得自动填写用户主目录或系统临时目录。配置后 doctor 必须验证通过。',
     ...(credentialSource.mode === 'existing-client-config'
       ? [
           '- credentialSource.mode 为 existing-client-config：复制内容不含 PAT。只允许从目标客户端现有用户级 locode MCP 配置读取 LOCODE_AUTH_TOKEN，并按 tokenId 校验；不得读取项目级配置中的令牌。',
@@ -647,6 +660,9 @@ export function buildCodexMcpToml(input: CodexMcpSetupInput): string {
     ...(env.LOCODE_MCP_STATUS_TOKEN
       ? [`LOCODE_MCP_STATUS_TOKEN = ${tomlString(env.LOCODE_MCP_STATUS_TOKEN)}`]
       : []),
+    ...(env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT
+      ? [`LOCODE_MCP_LOCAL_ARTIFACT_ROOT = ${tomlString(env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT)}`]
+      : []),
     `LOCODE_MCP_CLIENT_KIND = ${tomlString(env.LOCODE_MCP_CLIENT_KIND)}`,
     `LOCODE_MCP_CLIENT_NAME = ${tomlString(env.LOCODE_MCP_CLIENT_NAME)}`,
   ].join('\n');
@@ -664,6 +680,11 @@ export function buildCodexMcpAddCommand(input: CodexMcpSetupInput): string {
     `$env:LOCODE_MCP_STATUS_SCOPE = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_SCOPE)}`,
     ...(env.LOCODE_MCP_STATUS_TOKEN
       ? [`$env:LOCODE_MCP_STATUS_TOKEN = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_TOKEN)}`]
+      : []),
+    ...(env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT
+      ? [
+          `$env:LOCODE_MCP_LOCAL_ARTIFACT_ROOT = ${powershellSingleQuote(env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT)}`,
+        ]
       : []),
     `$env:LOCODE_MCP_CLIENT_KIND = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_KIND)}`,
     `$env:LOCODE_MCP_CLIENT_NAME = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_NAME)}`,
@@ -705,6 +726,11 @@ export function buildClaudeCodeMcpAddCommand(input: LocodeMcpSetupInput): string
     `$env:LOCODE_MCP_STATUS_SCOPE = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_SCOPE)}`,
     ...(env.LOCODE_MCP_STATUS_TOKEN
       ? [`$env:LOCODE_MCP_STATUS_TOKEN = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_TOKEN)}`]
+      : []),
+    ...(env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT
+      ? [
+          `$env:LOCODE_MCP_LOCAL_ARTIFACT_ROOT = ${powershellSingleQuote(env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT)}`,
+        ]
       : []),
     `$env:LOCODE_MCP_CLIENT_KIND = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_KIND)}`,
     `$env:LOCODE_MCP_CLIENT_NAME = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_NAME)}`,
@@ -763,6 +789,11 @@ export function buildOpenCodeMcpSetupCommand(input: LocodeMcpSetupInput): string
     `$env:LOCODE_MCP_STATUS_SCOPE = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_SCOPE)}`,
     ...(env.LOCODE_MCP_STATUS_TOKEN
       ? [`$env:LOCODE_MCP_STATUS_TOKEN = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_TOKEN)}`]
+      : []),
+    ...(env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT
+      ? [
+          `$env:LOCODE_MCP_LOCAL_ARTIFACT_ROOT = ${powershellSingleQuote(env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT)}`,
+        ]
       : []),
     `$env:LOCODE_MCP_CLIENT_KIND = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_KIND)}`,
     `$env:LOCODE_MCP_CLIENT_NAME = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_NAME)}`,

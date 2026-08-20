@@ -345,6 +345,29 @@ describe('file tools', () => {
     }
   });
 
+  it('rejects a full-file write when the file changed after the prior read', async () => {
+    const workspace = await createTempWorkspace({ 'existing.txt': 'before' });
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+      await runTool(createReadTool(), { file_path: 'existing.txt' }, container);
+      await writeFile(path.join(workspace.cwd, 'existing.txt'), 'changed elsewhere', 'utf8');
+
+      const { result } = await runTool(
+        createWriteTool(),
+        { file_path: 'existing.txt', content: 'stale overwrite' },
+        container,
+      );
+
+      expect(result).toMatchObject({ isError: true, errorCode: 'AGENT_WRITE_CONFLICT' });
+      expect(result.content).toContain('changed after it was read');
+      await expect(readFile(path.join(workspace.cwd, 'existing.txt'), 'utf8')).resolves.toBe(
+        'changed elsewhere',
+      );
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
   it('creates empty directories after permission approval', async () => {
     const workspace = await createTempWorkspace();
     try {

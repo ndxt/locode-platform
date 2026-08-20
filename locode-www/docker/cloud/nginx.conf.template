@@ -72,6 +72,11 @@ server {
     try_files $uri $uri/ /locode2/index.html;
   }
 
+  # SPA fallback for /documents route handled by the preview app's client-side router
+  location /documents {
+    try_files $uri $uri/ /locode2/index.html;
+  }
+
   location / {
     try_files $uri $uri/ =404;
   }

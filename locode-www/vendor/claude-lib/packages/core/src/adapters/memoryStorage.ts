@@ -65,7 +65,9 @@ function buildSessionSummary(
   const userPrompts = messages
     .filter(
       (message) =>
-        message.role === 'user' && message.metadata?.runtime !== 'max_output_tokens_recovery',
+        message.role === 'user' &&
+        message.metadata?.runtime !== 'max_output_tokens_recovery' &&
+        message.metadata?.runtime !== 'tool_input_recovery',
     )
     .map((message) => trimPrompt(message.content))
     .filter(Boolean);

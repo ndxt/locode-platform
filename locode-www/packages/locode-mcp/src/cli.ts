@@ -7,6 +7,7 @@ import {
   LocodeBackendError,
   resolveLocodeAuthFromEnv,
 } from '../../../vendor/claude-lib/packages/locode-mcp/src/client.js';
+import { resolveLocalArtifactRoot } from '../../../vendor/claude-lib/packages/locode-mcp/src/localArtifactFiles.js';
 
 const packageMetadata = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf8')) as {
   version: string;
@@ -62,6 +63,7 @@ async function main(argv = process.argv.slice(2)): Promise<void> {
 
 async function doctor(argv: string[]): Promise<void> {
   const statusUrlConfigured = Boolean(process.env.LOCODE_MCP_STATUS_URL?.trim());
+  const localArtifactRootConfigured = Boolean(process.env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT?.trim());
   const requestedClient =
     readOptionalClient(argv) ?? normalizeEnvClient(process.env.LOCODE_MCP_CLIENT_KIND);
   const applicationId =
@@ -83,6 +85,15 @@ async function doctor(argv: string[]): Promise<void> {
     authValid = false;
   }
   checks.push(['LOCODE_AUTH_MODE', authValid]);
+  if (localArtifactRootConfigured) {
+    let localArtifactRootValid = true;
+    try {
+      await resolveLocalArtifactRoot(process.env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT);
+    } catch {
+      localArtifactRootValid = false;
+    }
+    checks.push(['LOCODE_MCP_LOCAL_ARTIFACT_ROOT', localArtifactRootValid]);
+  }
   if (requestedClient) {
     const installed = await inspectInstallation({ client: requestedClient });
     const installedOk = installed.ok === true;
@@ -99,6 +110,9 @@ async function doctor(argv: string[]): Promise<void> {
     process.stdout.write(
       `${process.env.LOCODE_MCP_STATUS_TOKEN?.trim() ? 'ok' : 'optional'}  LOCODE_MCP_STATUS_TOKEN\n`,
     );
+  }
+  if (!localArtifactRootConfigured) {
+    process.stdout.write('optional  LOCODE_MCP_LOCAL_ARTIFACT_ROOT\n');
   }
   if (checks.some(([, ok]) => !ok)) {
     process.exitCode = 1;
@@ -198,6 +212,7 @@ function printSetup(argv: string[], client: SkillClient): void {
       LOCODE_MCP_STATUS_URL: '${LOCODE_MCP_STATUS_URL}',
       LOCODE_MCP_STATUS_SCOPE: '${LOCODE_MCP_STATUS_SCOPE}',
       LOCODE_MCP_STATUS_TOKEN: '${LOCODE_MCP_STATUS_TOKEN}',
+      LOCODE_MCP_LOCAL_ARTIFACT_ROOT: '${LOCODE_MCP_LOCAL_ARTIFACT_ROOT}',
       LOCODE_MCP_CLIENT_KIND: client === 'claude-code' ? 'claude-code' : client,
       LOCODE_MCP_CLIENT_NAME: clientName,
     },

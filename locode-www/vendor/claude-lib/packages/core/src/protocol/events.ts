@@ -2,6 +2,7 @@ import type { AgentDefinitionView, PermissionMode } from './agents.js';
 import type { PermissionDecision, PermissionSuggestion } from './permissions.js';
 import type { RuntimeToolCall, StructuredPatchHunk } from './tools.js';
 import type { SkillDefinitionView } from './skills.js';
+import type { AgentTraceContext } from './trace.js';
 
 export interface RuntimeAttachment {
   type: 'image' | 'file' | 'document';
@@ -22,6 +23,7 @@ export type UserInput =
       text: string;
       attachments?: RuntimeAttachment[];
       metadata?: Record<string, unknown>;
+      trace?: AgentTraceContext;
     };
 
 export type RuntimeMessageRole = 'system' | 'user' | 'assistant' | 'tool';
@@ -41,6 +43,7 @@ export interface RuntimeMessage {
 export type AgentStreamEvent =
   | SessionInitEvent
   | ContextUsageEvent
+  | SchedulerStatusEvent
   | AssistantTextDeltaEvent
   | AssistantMessageEvent
   | ThinkingDeltaEvent
@@ -126,6 +129,7 @@ export interface ToolUseStartEvent {
   toolName: string;
   input: unknown;
   agentId?: string;
+  rootRunId?: string;
 }
 
 export interface ToolProgressEvent {
@@ -143,6 +147,8 @@ export interface ToolResultEvent {
   result: unknown;
   isError?: boolean;
   agentId?: string;
+  rootRunId?: string;
+  errorCode?: string;
 }
 
 export interface ToolPreviewEvent {
@@ -162,6 +168,29 @@ export interface PermissionRequestEvent {
   message: string;
   preview?: unknown;
   suggestions?: PermissionSuggestion[];
+  agentId?: string;
+  runId?: string;
+  displayName?: string;
+}
+
+export interface SchedulerStatusEvent {
+  type: 'scheduler_status';
+  phase:
+    | 'queued'
+    | 'admitted'
+    | 'waiting_rate_limit'
+    | 'retrying'
+    | 'resumed'
+    | 'released'
+    | 'failed';
+  state: 'queued' | 'waiting_rate_limit' | 'running';
+  attempt?: number;
+  retryAt?: string;
+  limitingDimension?: string;
+  queueWaitMs?: number;
+  limit?: number;
+  poolId?: string;
+  errorCode?: string;
   agentId?: string;
 }
 
@@ -263,6 +292,15 @@ export interface SubagentStartEvent {
   description: string;
   async: boolean;
   parentToolUseId?: string;
+  runId?: string;
+  rootRunId?: string;
+  traceId?: string;
+  displayName?: string;
+  state?: import('./subagents.js').SubagentRunState;
+  model?: string;
+  background?: boolean;
+  access?: import('./subagents.js').SubagentAccess;
+  writeScopes?: string[];
 }
 
 export interface SubagentEvent {
@@ -276,6 +314,12 @@ export interface SubagentResultEvent {
   agentId: string;
   result: unknown;
   isError?: boolean;
+  runId?: string;
+  rootRunId?: string;
+  traceId?: string;
+  displayName?: string;
+  state?: import('./subagents.js').SubagentRunState;
+  errorCode?: string;
 }
 
 export interface TaskUpdateEvent {
@@ -297,6 +341,9 @@ export interface RuntimeErrorEvent {
   code?: string;
   error?: unknown;
   agentId?: string;
+  traceId?: string;
+  runId?: string;
+  modelRequestId?: string;
 }
 
 export interface FinalResultEvent {
@@ -309,4 +356,7 @@ export interface FinalResultEvent {
   costUsd?: number;
   durationMs?: number;
   errors?: string[];
+  traceId?: string;
+  runId?: string;
+  modelRequestId?: string;
 }

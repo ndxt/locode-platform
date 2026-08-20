@@ -2,6 +2,9 @@ import type { RuntimeTool, ToolExecutionResult } from '@local/claude-code-agent-
 import type { LocodeArtifactService } from './artifactService.js';
 import {
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+  LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+  LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+  LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_INTERNAL_TOOLS,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
@@ -39,6 +42,8 @@ export function createLocodeArtifactRuntimeTools(
   ).map(
     (definition): RuntimeTool => ({
       ...definition,
+      inputSchema: runtimeInputSchema(definition.name, definition.inputSchema),
+      effects: locodeToolEffects(definition.name),
       async *execute(input, context) {
         if (
           definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
@@ -72,7 +77,13 @@ export function createLocodeArtifactRuntimeTools(
           yield* noToolEvents();
         }
         try {
-          const result = await executeLocodeArtifactTool(service, definition.name, input);
+          const runtimeInput = await hydrateRuntimeArtifactsFromPaths(
+            definition.name,
+            input,
+            context.services?.workspace,
+            context.services?.currentDirectory ?? '',
+          );
+          const result = await executeLocodeArtifactTool(service, definition.name, runtimeInput);
           let output = result;
           if (
             definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
@@ -126,6 +137,109 @@ async function appendSavedTestRunResult(
       },
     };
   }
+}
+
+function runtimeInputSchema(
+  name: string,
+  schema: RuntimeTool['inputSchema'],
+): RuntimeTool['inputSchema'] {
+  if (![LOCODE_ARTIFACT_VALIDATE_TOOL_NAME, LOCODE_ARTIFACT_DIFF_TOOL_NAME].includes(name)) {
+    return schema;
+  }
+  const required = schema.required?.filter((field) => field !== 'artifacts');
+  return {
+    ...schema,
+    properties: {
+      ...schema.properties,
+      paths: {
+        type: 'array',
+        minItems: 1,
+        items: { type: 'string', minLength: 1 },
+        description:
+          'Runtime-only workspace paths. The tool reads complete artifact JSON safely; external stdio MCP keeps the structured artifacts contract.',
+      },
+    },
+    required,
+    anyOf: [{ required: ['artifacts'] }, { required: ['paths'] }],
+  };
+}
+
+function locodeToolEffects(name: string): NonNullable<RuntimeTool['effects']> {
+  const pathRead =
+    name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME || name === LOCODE_ARTIFACT_DIFF_TOOL_NAME;
+  const externalWrite =
+    name === LOCODE_ARTIFACT_STAGE_TOOL_NAME ||
+    name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
+    /__(stage|commit|save|delete|insert|update|publish|run|execute|create|revoke)(?:_|$)/.test(
+      name,
+    );
+  return {
+    workspace: pathRead ? 'read' : 'none',
+    external: externalWrite ? 'write' : 'read',
+  };
+}
+
+async function hydrateRuntimeArtifactsFromPaths(
+  name: string,
+  input: unknown,
+  workspace:
+    | {
+        resolvePath(path: string, cwd?: string): Promise<string>;
+        readTextWithMetadata(path: string): Promise<{ exists: boolean; content: string }>;
+      }
+    | undefined,
+  currentDirectory: string,
+): Promise<unknown> {
+  if (![LOCODE_ARTIFACT_VALIDATE_TOOL_NAME, LOCODE_ARTIFACT_DIFF_TOOL_NAME].includes(name)) {
+    return input;
+  }
+  if (!isRecord(input) || !Array.isArray(input.paths)) return input;
+  if (!workspace) throw new Error('Workspace service is required when artifact paths are used.');
+  const artifacts = Array.isArray(input.artifacts) ? [...input.artifacts] : [];
+  for (const candidate of input.paths) {
+    if (typeof candidate !== 'string' || !candidate.trim()) {
+      throw new Error('Runtime artifact paths must be non-empty strings.');
+    }
+    const resolved = await workspace.resolvePath(candidate, currentDirectory);
+    const file = await workspace.readTextWithMetadata(resolved);
+    if (!file.exists) throw new Error(`Workspace artifact does not exist: ${candidate}`);
+    artifacts.push(runtimeArtifactFromFile(candidate, file.content));
+  }
+  const rest = { ...input };
+  delete rest.paths;
+  return { ...rest, artifacts };
+}
+
+function runtimeArtifactFromFile(path: string, source: string): Record<string, unknown> {
+  const normalized = path.replace(/\\/g, '/').toLowerCase();
+  if (normalized.endsWith('.page.tsx') || normalized.endsWith('.tsx')) {
+    return { fileType: 'react-page', path, source };
+  }
+  const fileType = normalized.endsWith('.mobile.json')
+    ? 'mobile'
+    : normalized.endsWith('.api.json')
+      ? 'api'
+      : normalized.endsWith('.flow.json')
+        ? 'flow'
+        : normalized.endsWith('.page.json')
+          ? 'page'
+          : undefined;
+  if (!fileType) throw new Error(`Cannot infer Locode artifact type from path: ${path}`);
+  let content: unknown;
+  try {
+    content = JSON.parse(source);
+  } catch {
+    throw new Error(`Workspace artifact is not valid JSON: ${path}`);
+  }
+  if (!isRecord(content)) throw new Error(`Workspace artifact root must be an object: ${path}`);
+  return {
+    fileType,
+    path,
+    content,
+    ...(typeof content.id === 'string' ? { fileId: content.id } : {}),
+    ...(typeof content.name === 'string' ? { name: content.name } : {}),
+    ...(typeof content.moduleId === 'string' ? { moduleId: content.moduleId } : {}),
+  };
 }
 
 function resolveSavedTestTargetIds(input: unknown, result: Record<string, unknown>): string[] {

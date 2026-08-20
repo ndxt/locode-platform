@@ -46,6 +46,9 @@ await esbuild.build({
   platform: 'node',
   format: 'esm',
   target: 'node22',
+  banner: {
+    js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);",
+  },
   tsconfig: path.join(appDir, 'tsconfig.json'),
   logLevel: 'info',
 })

@@ -38,7 +38,8 @@
     "@local/claude-code-agent-runtime": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@shenbi/locode-mcp-activity": "workspace:*",
-    "@shenbi/schema": "workspace:*"
+    "@shenbi/schema": "workspace:*",
+    "ajv": "^8.20.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

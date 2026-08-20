@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const packageRoot = resolve(process.cwd());
 
@@ -13,7 +15,12 @@ function runDoctor(
   return new Promise((resolveResult, reject) => {
     const child = spawn(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'doctor', ...args], {
       cwd: packageRoot,
-      env: { ...process.env, LOCODE_APPLICATION_ID: '', ...env },
+      env: {
+        ...process.env,
+        LOCODE_APPLICATION_ID: '',
+        LOCODE_MCP_LOCAL_ARTIFACT_ROOT: '',
+        ...env,
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';
@@ -217,4 +224,29 @@ test('doctor reports the separate MCP status token without requiring it for lega
   const legacy = await runDoctor({ ...common, LOCODE_MCP_STATUS_TOKEN: '' }, ['--offline']);
   assert.equal(legacy.code, 0, legacy.stderr || legacy.stdout);
   assert.match(legacy.stdout, /optional {2}LOCODE_MCP_STATUS_TOKEN/);
+});
+
+test('doctor validates the optional local artifact root without exposing its path', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'locode-mcp-local-root-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const common = {
+    LOCODE_BASE_URL: 'http://127.0.0.1:1',
+    LOCODE_AUTH_MODE: 'bearer',
+    LOCODE_AUTH_TOKEN: 'loc_pat_test.secret',
+    LOCODE_MCP_STATUS_URL: '',
+    LOCODE_MCP_STATUS_SCOPE: '',
+  };
+
+  const valid = await runDoctor({ ...common, LOCODE_MCP_LOCAL_ARTIFACT_ROOT: root }, ['--offline']);
+  assert.equal(valid.code, 0, valid.stderr || valid.stdout);
+  assert.match(valid.stdout, /ok {2}LOCODE_MCP_LOCAL_ARTIFACT_ROOT/);
+  assert.equal(valid.stdout.includes(root), false);
+
+  const invalid = await runDoctor(
+    { ...common, LOCODE_MCP_LOCAL_ARTIFACT_ROOT: 'relative/project' },
+    ['--offline'],
+  );
+  assert.equal(invalid.code, 1);
+  assert.match(invalid.stdout, /missing {2}LOCODE_MCP_LOCAL_ARTIFACT_ROOT/);
+  assert.equal(invalid.stdout.includes('relative/project'), false);
 });
