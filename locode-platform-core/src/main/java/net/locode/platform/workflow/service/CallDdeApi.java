@@ -1,5 +1,6 @@
 package net.locode.platform.workflow.service;
 
+import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.NodeInstance;
@@ -25,7 +26,7 @@ public interface CallDdeApi {
      * @return true 需要运行后调用自动提交，false 则不需要，一般在函数内部已经调用submitNode
      */
     boolean runAutoOperator(FlowVariableTranslate varTrans, FlowInstance flowInst, NodeInstance nodeInst,
-                            NodeInfo nodeInfo, String optUserCode);
+                            NodeInfo nodeInfo, String optUserCode, FlowOptParamOptions options);
 
 
 }

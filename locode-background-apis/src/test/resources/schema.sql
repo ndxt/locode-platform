@@ -377,6 +377,7 @@ CREATE TABLE `f_flow_event_info` (
                                      `OPT_STATE` varchar(1) NOT NULL COMMENT '操作状态',
                                      `OPT_RESULT` varchar(2000) DEFAULT NULL COMMENT '操作结果',
                                      PRIMARY KEY (`FLOW_EVENT_ID`)
+                                     , KEY `idx_flow_event_inst` (`FLOW_INST_ID`)
 ) ;
 
 
@@ -400,6 +401,7 @@ CREATE TABLE `f_flow_instance` (
                                    `MODULE_ID` varchar(32) DEFAULT NULL COMMENT '模块ID',
                                    `TOP_UNIT` varchar(32) DEFAULT NULL COMMENT '租户代码',
                                    `TIMER_STATUS` varchar(1) DEFAULT NULL COMMENT '计时状态',
+                                     `ARCHIVED` varchar(1) NOT NULL DEFAULT '0' COMMENT '归档标记：0=在档，1=已归档（默认查询排除）',
                                    `warning_time` datetime DEFAULT NULL COMMENT '预警时间',
                                    `deadline_time` datetime DEFAULT NULL COMMENT '最后期限时间',
                                    `pause_time` datetime DEFAULT NULL COMMENT '计时暂停时间',
@@ -407,6 +409,7 @@ CREATE TABLE `f_flow_instance` (
                                    `last_updator` varchar(32)  DEFAULT NULL COMMENT '更新人',
                                    `last_update_time` datetime DEFAULT NULL COMMENT '最后更新时间',
                                    PRIMARY KEY (`FLOW_INST_ID`)
+                                     , KEY `idx_flow_inst_state_archived` (`INST_STATE`, `ARCHIVED`)
 ) ;
 
 
@@ -479,6 +482,7 @@ CREATE TABLE `f_flow_node_instance` (
                                         `NODE_OPT_TAG` varchar(500) DEFAULT NULL,
                                         `NODE_OPT_DESC` varchar(1000) DEFAULT NULL,
                                         PRIMARY KEY (`NODE_INST_ID`)
+                                     , KEY `idx_flow_node_inst` (`FLOW_INST_ID`)
 ) ;
 
 
@@ -536,6 +540,7 @@ CREATE TABLE `f_flow_runtime_warning` (
                                           `SEND_USERS` varchar(1000) DEFAULT NULL COMMENT '发送用户',
                                           `WARNING_MSG` varchar(500) DEFAULT NULL COMMENT '预警消息',
                                           PRIMARY KEY (`WARNING_ID`)
+                                     , KEY `idx_flow_warning_inst` (`FLOW_INST_ID`)
 ) ;
 
 

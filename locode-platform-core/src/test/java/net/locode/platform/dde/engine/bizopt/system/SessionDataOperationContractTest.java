@@ -19,9 +19,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 /**
  * SessionDataOperation kickOthers 增强契约测试：

@@ -6,7 +6,6 @@ import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.engine.bizopt.hub.SchemaInspectOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
-import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
@@ -17,19 +16,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 

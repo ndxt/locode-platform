@@ -164,6 +164,11 @@ public class RunOptApiImpl implements RunOptApi {
 
     @Override
     public DataOptResult directCallApi(String apiId, Map<String, Object> queryParams) {
+        return directCallApi(apiId, queryParams, null);
+    }
+
+    @Override
+    public DataOptResult directCallApi(String apiId, Map<String, Object> queryParams, String runId) {
         OptApiInfo apiInfo = optApiInfoDao.getObjectById(apiId);
         if(apiInfo==null){
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
@@ -173,6 +178,10 @@ public class RunOptApiImpl implements RunOptApi {
         //ApplicationInfo appInfo = applicationInfoDao.getObjectById(apiInfo.getApplicationId());
         //dataOptContext.setStackData(ConstantValue.APPLICATION_INFO_TAG, appInfo);
         dataOptContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, queryParams);
+        // R-A：runId 非空时作为 CallApiLog.runId（调用方 correlationId），与 callApiForJob 的 jobRunId 同机制
+        if (StringUtils.isNotBlank(runId)) {
+            dataOptContext.setRunId(runId);
+        }
         return innerRunApi(apiInfo, dataOptContext);
     }
 

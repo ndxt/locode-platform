@@ -72,3 +72,43 @@ Camunda 内置表单引擎 / Flowable 可插拔
 
 根据 Phase 1 个 Phase 2的工作，更新 document/workflow/workflow-engine-overview.md 文档，同时分析 locode 工作流引擎 和其他主流的引擎相比 现在最薄弱嘴须改进的地方。
 
+# 分步执行 5.4 当前最薄弱、最须改进的环节（2026-08-20 复评）
+
+指定 5.4 当前最薄弱、最须改进的环节（2026-08-20 复评）中 1、2、3、4项的详细方案和执行计划，并评估对应的代码，文档化后供我参考，待我确认后再执行
+
+
+# 确认决策点
+现在确认 6. 待确认决策点 
+
+1. 归档方式：标记+查询分离（推荐，本方案）
+2. 已办/统计默认口径：归档后默认不含归档数据（推荐，加 includeArchived 开关兜底
+3. 保留期默认值：实例 180 天 / 事件 90 天 / ES 日志 365 天 ，配置（定义常量即可）
+4. 重试上限：默认 5 次, 重试间隔=下个调度周期（约 10 分钟, 用常量定义即可）
+5. 方案二不引入实例版本列（条件化收口 instState 即可）
+6. 物理清理（R-D3）：首期默认关闭（推荐）
+7. R-D2 的已办列表归档口径：默认排除（推荐）
+
+
+# 审视 三表 RETRY_COUNT 列 的意义
+f_flow_node_instance f_flow_instance f_flow_stage
+三个表中 添加 RETRY_COUNT 列 的意义是什么？在什么情况（场景）下会使用到这个列？
+
+——————
+另外提醒一下：这三个表中的 计时相关字段，是用于对人工节点提交时间的限制
+
+
+# 代码规范性问题
+1. locode-platform-core/src/main/java/net/locode/platform/workflow/controller/FlowManagerController.java
+   FlowManagerController 不能直接注入 Dao 也不能直接调用 Dao进行持久化操作。 359～367 行的方法 resetNodeTimer
+
+2. locode-platform-core/src/main/java/net/locode/platform/workflow/service/impl/FlowTimedTaskImpl.java
+中新增的三段异常处理 几乎一样，这样是不是不好维护，是否可以抽取出一个公共方法？
+
+请检查其他代码，是否也有类似的问题
+
+# 任务校验与探索
+
+在分析已经完成的工作和代码，判断 document/workflow/workflow-reliability-plan.md 完成情况，是否还有遗留问题 ；
+根据现在的实际情况 再次更新 document/workflow/workflow-engine-overview.md 文档中相关过期的内容，
+同时分析 locode 工作流引擎（相比其他主流的引擎）现在最薄弱嘴须改进的地方。
+

@@ -123,4 +123,21 @@ public class FlowNodeMaintenanceServiceImpl implements FlowNodeMaintenanceServic
             nodeInstanceDao.updateObject(nodeInst);
         }
     }
+
+    @Override
+    public int resetNodeTimerStatus(String nodeInstId, UserInfo managerUser) {
+        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
+        if (nodeInst == null) {
+            return 0;
+        }
+        nodeInstanceDao.updateNodeTimerStatus(nodeInstId, FlowWarning.TIMER_STATUS_RUN);
+        FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
+        if (flowInst != null) {
+            OperationLog log = FlowOptUtils.createActionLog(flowInst.getTopUnit(), managerUser.getUserCode(),
+                nodeInst, "死信人工重触发：计时状态置回 T", null)
+                .application(flowInst.getApplicationId()).module("workflow").method("resetNodeTimer");
+            OperationLogCenter.log(log);
+        }
+        return 1;
+    }
 }

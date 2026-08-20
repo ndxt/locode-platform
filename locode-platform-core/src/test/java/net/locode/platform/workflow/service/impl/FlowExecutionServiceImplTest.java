@@ -7,28 +7,12 @@ import com.centit.support.compiler.VariableTranslate;
 import net.locode.platform.foundation.service.WorkCalendarManager;
 import net.locode.platform.framework.notification.NotificationCenter;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
-import net.locode.platform.workflow.dao.FlowInfoDao;
-import net.locode.platform.workflow.dao.FlowInstanceDao;
-import net.locode.platform.workflow.dao.FlowStageDao;
-import net.locode.platform.workflow.dao.FlowStageDefineDao;
-import net.locode.platform.workflow.dao.FlowTransitionDao;
-import net.locode.platform.workflow.dao.NodeInfoDao;
-import net.locode.platform.workflow.dao.NodeInstanceDao;
+import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.dto.CreateFlowOptions;
 import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.dto.SubmitOptOptions;
-import net.locode.platform.workflow.po.FlowEventInfo;
-import net.locode.platform.workflow.po.FlowInfo;
-import net.locode.platform.workflow.po.FlowInstance;
-import net.locode.platform.workflow.po.FlowTransition;
-import net.locode.platform.workflow.po.NodeInfo;
-import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.CallDdeApi;
-import net.locode.platform.workflow.service.FlowAssigneeResolver;
-import net.locode.platform.workflow.service.FlowEventManager;
-import net.locode.platform.workflow.service.FlowRoutingService;
-import net.locode.platform.workflow.service.FlowScriptRuntime;
-import net.locode.platform.workflow.service.FlowVariableService;
+import net.locode.platform.workflow.po.*;
+import net.locode.platform.workflow.service.*;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import org.apache.commons.lang3.tuple.ImmutableTriple;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,26 +24,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.MessageSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.util.Date;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 /**
  * FlowExecutionServiceImpl 测试：
@@ -191,6 +160,25 @@ class FlowExecutionServiceImplTest {
                 WorkflowExecutionContext.builder().topUnit("t1").build()));
     }
 
+    /**
+     * R-A：入口将可信上下文 correlationId 写入 options，贯穿 Inside 链路与操作日志。
+     */
+    @Test
+    void submitOptWritesCorrelationIdIntoOptions() {
+        SubmitOptOptions options = new SubmitOptOptions();
+        options.setNodeInstId("n1");
+        WorkflowExecutionContext context = WorkflowExecutionContext.builder()
+            .topUnit("t1").operator(new net.locode.platform.system.po.UserInfo()).build();
+        // 入口实际调用 4 参重载 submitOptInside(options, varTrans, true, true, false)
+        doReturn(List.of()).when(flowExecutionService).submitOptInside(
+            any(SubmitOptOptions.class), any(VariableTranslate.class), anyBoolean(), anyBoolean(), anyBoolean());
+
+        flowExecutionService.submitOpt(options, context);
+
+        assertEquals(context.getCorrelationId(), options.getCorrelationId(),
+            "入口应将 context.correlationId 写入 options（R-A 贯穿链路）");
+    }
+
     @Test
     void submitOptRejectsNullContext() {
         SubmitOptOptions options = new SubmitOptOptions();
@@ -292,13 +280,13 @@ class FlowExecutionServiceImplTest {
         NodeInfo autoNode = newNode("n-auto", NodeInfo.NODE_TYPE_AUTO, NodeInfo.AUTO_NODE_OPT_CODE_CALL);
         stubAssigneeResolution(autoNode, Set.of(), Set.of());
         when(callDdeApi.runAutoOperator(eq(varTrans), eq(flowInst), any(NodeInstance.class),
-            eq(autoNode), anyString())).thenReturn(false);
+            eq(autoNode), anyString(), any())).thenReturn(false);
 
         List<String> result = flowExecutionService.submitToNextOptNode(
             autoNode, "T", flowInst, newFlowInfo(), null, "", null, baseOptions(), varTrans);
 
         verify(callDdeApi).runAutoOperator(eq(varTrans), eq(flowInst), any(NodeInstance.class),
-            eq(autoNode), anyString());
+            eq(autoNode), anyString(), any());
         assertEquals(1, result.size(), "API 失败时仅返回自身节点，不自动提交");
         verify(flowExecutionService, never()).submitOptInside(any(SubmitOptOptions.class),
             any(NodeInstance.class), any(FlowInstance.class), any(VariableTranslate.class),
@@ -497,6 +485,74 @@ class FlowExecutionServiceImplTest {
         assertEquals(Set.of("u1", "u2"),
             Set.copyOf(optionsCaptor.getAllValues().stream()
                 .map(FlowOptParamOptions::getWorkUserCode).toList()));
+    }
+
+    // ==== R-B 并发收口 ====
+
+    /** 主提交路径条件更新 0 行（节点已被并发提交）必须抛 IncorrectNodeState。 */
+    @Test
+    void submitOptInside_conditionalUpdateZeroThrows() {
+        FlowInstance flowInst = newFlowInstance();
+        NodeInstance nodeInst = newPreNodeInst("T");
+        nodeInst.setNodeId("n-opt");
+        NodeInfo optNode = newNode("n-opt", NodeInfo.NODE_TYPE_OPT, "A");
+        when(flowInfoDao.getFlowDefineWithReferencesById("f1", 1)).thenReturn(newFlowInfo());
+        when(nodeInfoDao.getObjectById("n-opt")).thenReturn(optNode);
+        when(flowAssigneeResolver.checkTaskGrantor(eq(nodeInst), anyString())).thenReturn("user0");
+        SubmitOptOptions options = SubmitOptOptions.create().nodeInst("pre-T");
+        options.user("user0").tenant("t1");
+        when(flowRoutingService.selectOptNodeTransition(eq(optNode), any())).thenReturn(newTransition("t1", "n-next"));
+        when(nodeInstanceDao.updateNodeInstWithStateCheck(any(NodeInstance.class))).thenReturn(0);
+
+        assertThrows(ObjectException.class, () -> flowExecutionService.submitOptInside(
+            options, nodeInst, flowInst, varTrans, false, false, false));
+    }
+
+    /** closeNodeInstanceInside 的 W 态防重：条件更新 0 行（已被并发关闭）不触发子流程结束。 */
+    @Test
+    void closeNode_WaitSubprocessZeroUpdateSkipsEndInstance() {
+        NodeInstance wNode = newPreNodeInst("T");
+        wNode.setNodeState(NodeInstance.NODE_STATE_WAITE_SUBPROCESS);
+        wNode.setSubFlowInstId("sub-flow-1");
+        when(nodeInstanceDao.closeNodeInstIfStateIn(eq(wNode), any(), anyString(), any(), anyString()))
+            .thenReturn(0);
+
+        flowExecutionService.closeNodeInstanceInside(List.of(wNode),
+            new Date(), "user0", NodeInstance.NODE_STATE_FORCE);
+
+        // 并发已关闭：不再级联结束子流程
+        verify(flowInstanceDao, never()).getObjectById("sub-flow-1");
+    }
+
+    /** closeNodeInstanceInside 的 W 态命中（1 行）才结束子流程。 */
+    @Test
+    void closeNode_WaitSubprocessHitEndsSubFlow() {
+        NodeInstance wNode = newPreNodeInst("T");
+        wNode.setNodeState(NodeInstance.NODE_STATE_WAITE_SUBPROCESS);
+        wNode.setSubFlowInstId("sub-flow-1");
+        when(nodeInstanceDao.closeNodeInstIfStateIn(eq(wNode), any(), anyString(), any(), anyString()))
+            .thenReturn(1);
+        FlowInstance subFlow = newFlowInstance();
+        subFlow.setFlowInstId("sub-flow-1");
+        when(flowInstanceDao.getObjectById("sub-flow-1")).thenReturn(subFlow);
+
+        flowExecutionService.closeNodeInstanceInside(List.of(wNode),
+            new Date(), "user0", NodeInstance.NODE_STATE_FORCE);
+
+        verify(flowInstanceDao).getObjectById("sub-flow-1");
+        verify(flowInstanceDao).updateObject(subFlow);
+    }
+
+    /** endFlowInstance 防重：条件置 C 返回 0 行（另一并发已终结）时跳过结束节点创建。 */
+    @Test
+    void endFlowInstance_zeroUpdateSkipsEndNode() {
+        FlowInstance flowInst = newFlowInstance();
+        when(flowInstanceDao.updateInstStateIfIn(eq("fi1"), any(), eq("C"), anyString())).thenReturn(0);
+
+        flowExecutionService.endFlowInstance(flowInst, newFlowInfo(), newNode("n-end", "F", null),
+            "", null, "pre-1", "user0", "unit1", varTrans);
+
+        verify(nodeInstanceDao, never()).saveNewObject(any(NodeInstance.class));
     }
 
     // ==== 构造助手 ====

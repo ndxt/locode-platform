@@ -1,7 +1,6 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
 import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.dde.engine.bizopt.logic.DefineDataOperation;
 import net.locode.platform.dde.engine.bizopt.logic.StatisticOperation;
 import net.locode.platform.dde.engine.impl.BizOptFlowImpl;
@@ -22,7 +21,6 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;

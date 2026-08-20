@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | ① 数据生命周期 | 无任何归档/清理机制；已办列表/统计/实例详情强依赖历史数据；**四张大表无二级索引**；操作日志在 ES（异步尽力而为，已有手动 deleteByTime） | 判断成立，且比预想更严重（无索引导致级联清理在大表上全表扫） |
 | ② 并发提交 | **主提交路径已有乐观防护**：`updateNodeInstWithStateCheck`（`WHERE NODE_STATE IN ('N','W','T')`，0 行抛 IncorrectNodeState，NodeInstanceDao.java:379-399）。真实缺口收窄为：两条旁路无条件更新 + 实例级 lost update + closeNode 的 W 态双触发 | **修正**：原"无乐观锁"判断过于悲观；工作量从"建机制"降为"补旁路" |
-| ③ 超时重试 | 三处超时处理 `setTimerStatus("E")` 在 catch 之外无条件执行（FlowTimedTaskImpl:232/261/299），`saveFlowWarning` 在 try 内——失败既无重试也无任何记录，任务静默丢失 | 判断成立；TIMER_STATUS 的 'R' 值空闲可用；重试计数需新列（FlowStage 无可复用字段） |
+| ③ 超时重试 | 三处超时处理 `setTimerStatus("E")` 在 catch 之外无条件执行（FlowTimedTaskImpl:232/261/299），`saveFlowWarning` 在 try 内——失败既无重试也无任何记录，任务静默丢失 | 判断成立；**方案已修订为零 DDL**（原 'R' 状态+三表 RETRY_COUNT 列设计废弃——计时字段是 SLA 语义，重试计数混入属语义污染；改为失败保持 T 原状由 listExpire* 天然重扫 + warning 表追加记录计数，见 §3） |
 | ④ correlationId | 生成端已齐（`WorkflowExecutionContext.build()` 自动生成；DDE 路径用 logId）；**OperationLog 已有 correlationId 字段且 ES 查询白名单就绪**——消费端只是没传参；缺口：定时任务未复用批次 ID、Inside 链路不透传 | 判断成立但工作量小于预期：**零 schema 改动**，纯传参改造 |
 
 ---
@@ -97,25 +97,41 @@
 
 ---
 
-## 3. 方案三：超时回调重试与死信
+## 3. 方案三：超时回调重试与死信（零 DDL 修订版，2026-08-20）
+
+> **修订说明**：原设计（TIMER_STATUS 扩展 'R' + 三表 RETRY_COUNT 列）经复审废弃——
+> 计时字段体系（TIMER_STATUS/deadline_time/warning_time）是**人工节点办理时限（SLA）**
+> 语义，重试计数属于"超时处理动作的执行追踪"，两者正交，不应混用；且 RETRY_COUNT
+> 仅服务"expireOpt='A'/C 偶发失败重试"这一窄场景，三表加列代价与收益不匹配。
+> 修订后**零 DDL、零 TIMER_STATUS 值域污染**。
 
 ### 3.1 目标
 
-"调 DDE API"类超时动作失败不再静默丢失：自动重试（限次）→ 超限进死信清单（可查询、可人工重触发）。
+"调 DDE API"类超时动作失败不再静默丢失：自动重试（上限 5 次，常量）→ 超限进死信清单（可查询、可人工重触发）。
 
 ### 3.2 设计
 
-- **状态语义扩展**：`FlowWarning.TIMER_STATUS_RETRY = "R"`（值空闲）。超时处理失败且未超限时置 R（待重试），成功或超限置 E（终态，与现行为一致）。
-- **重试计数**：三表（f_flow_node_instance/f_flow_instance/f_flow_stage）加列 `RETRY_COUNT int default 0`——FlowStage 无可复用字段（Agent 评估结论），塞 warning 表计数查询过绕；DDL 成本可接受（与方案一 DDL 同批发布）。失败时 +1，成功清零。
-- **扫描接入**：三个 listExpire* 查询 WHERE 加 `or TIMER_STATUS='R'`（NodeInstanceDao:135 / FlowInstanceDao:70 / FlowStageDao:41）；R 不进 listWarning*（不重复预警）与 listActiveTimerNodeByFlow（不重复预警通知）。
-- **控制流重构**（三处同构，FlowTimedTaskImpl:192-302）：`setTimerStatus("E")` 移入分支——try 成功 → saveFlowWarning("E") + 置 E + 清计数；catch → 计数+1，`RETRY_COUNT < MAX(默认3)` → 置 R + saveFlowWarning("R", 失败摘要+异常消息)；`>= MAX` → 置 E + saveFlowWarning("D"=死信, 完整异常)。
-- **死信清单**：复用 `f_flow_runtime_warning` 追加式记录（warningType 新值 'D' 死信/'R' 重试中；objType N/P/F 沿用；warningMsg 存"第N次重试失败:异常摘要"）；查询走既有 `listFlowWarning*`（按 objType+warningType 精确过滤，无破坏）+ 新增 `listDeadLetterWarnings(topUnit, pageDesc)` REST/管理端入口；人工重触发 = 管理端把对应记录 TIMER_STATUS 置回 'T' + RETRY_COUNT 清零（复用 updateNodeState 类维护入口）。
-- 字面量 "E" 统一改常量（三处）。
+- **重试机制 = 不置 E**：三处超时处理失败时**保持 TIMER_STATUS 原状（T/W）**——deadline 已过，
+  三个 `listExpire*` 查询（扫 `TIMER_STATUS in ('T','W') and deadline_time < now`）下一轮**天然重扫**，
+  零查询改动；成功（或不再命中 expireOpt）时按现行为置 E 止损。
+- **重试计数 = f_flow_runtime_warning 追加记录**：每次失败写一条 `warningType='R'`
+  （objType N/P/F 沿用；warningMsg 存"第 N 次重试失败：异常摘要"）；重试前按
+  实例+节点+warningType='R' 计数即已重试次数；**上限常量 `MAX_EXPIRE_RETRY = 5`**
+  （决策点 4：常量定义，间隔=下个调度周期约 10 分钟）。
+- **死信**：计数 ≥ 上限时置 E + 写 `warningType='D'` 死信（完整异常信息）；查询走
+  `listFlowWarning*`（按 objType+warningType 精确过滤，无破坏）+ `listDeadLetterWarnings`
+  管理端入口；**人工重触发** = 管理端把 TIMER_STATUS 置回 'T'（warning 记录不清即保留轨迹，
+  重触发后旧 'R' 记录不再计数——以置回时间为界，或重触发时写一条标记记录区分代次，
+  实施时取简：重触发清当前死信状态并接受重新计数从历史记录累加，宁可保守少重试）。
+- **成功路径**：置 E + 清计数的"清零"不再需要——E 即停止重扫，'R' 记录留作重试轨迹（可审计）。
+- 三处字面量 `"E"` 统一改常量。
 
 ### 3.3 改动清单与测试
 
-- DDL：三表 RETRY_COUNT 列（附录 A·C）；常量 TIMER_STATUS_RETRY；三 listExpire* WHERE；FlowTimedTaskImpl 三处控制流；FlowWarningDao.listDeadLetterWarnings；管理端重触发入口（FlowManagerController 1 个端点）。
-- 测试：失败→R→重试成功清零全链（mock runOptApi 前两次抛错第三次成功）；超限→E+死信记录；R 不触发重复预警；前端 TIMER_STATUS_MAP 补 'R' 标签（InstanceListView.tsx:624-632）。
+- 改动：FlowTimedTaskImpl 三处超时处理控制流（失败→写 'R' 记录+保持 T；计数≥5→置 E+写 'D'）；
+  FlowWarningDao 加按实例+节点+类型计数与死信查询；管理端重触发端点（FlowManagerController 1 个）。
+- 测试：失败→保持 T→下轮重扫→成功置 E 全链（mock runOptApi 前两次抛错第三次成功）；
+  超限→E+死信记录；失败路径不产生 'W' 重复预警；前端无改动（无新状态值）。
 
 ---
 
@@ -150,12 +166,34 @@
 | --- | --- | --- | --- |
 | **R-A** | 方案四全部（correlationId 贯穿：定时复用+ActionLog 落 ID+DDE runId 透传+日志补点） | ~1.5 人日 | 零 DDL、行为不变（仅增日志字段），风险最低 |
 | **R-B** | 方案二全部（旁路条件化+W 防重+endFlow 条件化+删除终态守卫+并发测试） | ~2 人日 | 零 DDL；行为变化=非法并发从"双流转"变"第二个抛错"（正确性提升） |
-| **R-C** | 方案三全部（R 状态+RETRY_COUNT DDL+控制流重构+死信查询/重触发+前端标签） | ~2.5 人日 | DDL（三表加列，与 R-D 合批发布）；行为变化=失败可重试 |
+| **R-C** | 方案三全部（**零 DDL 修订版**：失败保持 T 天然重扫 + warning 记录计数/死信 + 重触发端点） | ~2 人日 | 无 DDL；行为变化=失败可重试（原置 E 止损改为限次重试） |
 | **R-D1** | 方案一第一批：3 表 FLOW_INST_ID 索引（附录 A·D1）+ 事件表 TTL 清理 Job | ~1.5 人日 | DDL（索引，在线执行）；清理行为保守（终态事件无读方） |
 | **R-D2** | 方案一第二批：ARCHIVED 列+归档 Job+查询口径适配（含已办/统计开关） | ~3 人日 | DDL；**行为变更最大**（默认查询排除归档），需发布说明 |
 | R-D3（可选） | 物理清理（默认关闭）+ ES 日志 TTL 定时化 | ~1 人日 | 高危，单独评审后启用 |
 
 **建议执行序：R-A → R-B → R-C → R-D1 → R-D2**（R-C/R-D 的 DDL 可合一次发布）。
+
+### 5.2 执行情况（2026-08-20）
+
+| 批次 | 状态 | 提交 | 验证 |
+| --- | --- | --- | --- |
+| R-A correlationId 贯穿 | ✅ 完成 | `4cc22ee47` | core 663/663；入口写入断言用例 |
+| R-B 并发提交收口 | ✅ 完成 | `4f04ee8b1` | core 667/667（+4 用例：主路径 0 行抛错/W 态防重两向/endFlow 防重） |
+| **R-C 超时重试/死信** | ✅ 完成（零 DDL 修订版，`c3f463310`） | `c3f463310` | core 669/669（+2 用例）、apis 30/30 |
+| R-D1 事件 TTL+索引 | ✅ 完成 | `79769ae16` | apis 28/28（H2：仅删过期终态行） |
+| R-D2 实例归档 | ✅ 完成 | `1eef2dc3c` | core 667/667、apis 30/30（H2：选批四守卫+口径双向） |
+
+**实施要点与偏差记录**：
+
+- R-C（零 DDL 版）：三处失败路径保持 T + 写 'R' 记录（countRetryWarnings 计数、上限 5 常量 MAX_EXPIRE_RETRY），超限置 E+'D' 死信；死信清单 GET /flow/manager/deadLetters、重触发 POST /flow/manager/node/{id}/resetTimer（计时置回 T）；既有"失败置 E"用例语义随 R-C 更新。
+- R-A：`CallDdeApi.runAutoOperator` 为透传 correlationId 增加 options 参数（接口签名变更，调用方两处+测试同步）；FlowTimedTaskImpl 三处 builder 复用批次 ID。
+- R-B：实测落地为 (a) 两条旁路（临时插入/游离）复用 `updateNodeInstWithStateCheck` + 统一 `requireUpdated` 守卫；(b) `closeNodeInstanceInside` W 态先条件关闭（`closeNodeInstIfStateIn`）命中才触发子流程结束；(c) `endFlowInstance` 条件置 C（`updateInstStateIfIn`，N/P → C）0 行跳过；(d) `deleteFlowInstById` 运行中拒绝删除。既有 W 关闭用例适配条件更新路径。
+- R-D1：`deleteTerminalEventsBefore`（终态 S/F/E + OPT_TIME 保留期，limit 分批）；保留期常量 `EVENT_TTL_DAYS=90`；独立夜间调度 `flow-data-cleanup-cron`（0 40 2），幂等多实例可并行；3 表 FLOW_INST_ID 索引三源同步（createTables.sql/schema.sql/线上 DDL 见附录 A.2）。
+- R-D2：ARCHIVED 列三源同步；查询口径四处生效（实例列表 getFilterField / 节点与统计条件段 / 已办 SQL），条件统一容错 `ARCHIVED is null`（ORM 插入历史行该列为 null，选批同理放宽）；选批四守卫；**`not exists`+`limit` 组合经 `DatabaseOptUtils` 分页包装会失真（实测返回空），`listArchivableInstanceIds` 改走 `getJdbcTemplate` 直查**——后续同类复杂 SQL 注意此坑；归档调度 `flow-archive-cron`（0 50 2）；物理清理（R-D3）按决策 6 首期无执行入口。
+
+## 5.1 决策点确认记录（2026-08-20）
+
+七项全部确认：1 标记+查询分离；2/7 默认排除归档（开关兜底）；3 保留期 实例180/事件90/ES日志365 天——**常量定义不做配置**；4 **重试上限 5 次**（调整自默认 3），间隔=下个调度周期；5 不引入版本列；6 物理清理首期默认关闭。
 
 ## 6. 待确认决策点
 
@@ -176,25 +214,9 @@
 > `document/createTables.sql` 建表脚本（新部署环境）与 `locode-background-apis/src/test/
 > resources/schema.sql`（H2 集成测试）。各批回滚语句附后。
 
-### A.1 批次 R-C：超时重试计数列（方案三）
+### A.1 ~~批次 R-C：超时重试计数列~~ —— 已随零 DDL 修订删除（2026-08-20）
 
-三张计时表（均已有 `TIMER_STATUS varchar(1)` 列，见 createTables.sql:402/475/550 区域）：
-
-```sql
--- 节点实例表（主键 NODE_INST_ID）
-ALTER TABLE f_flow_node_instance
-    ADD COLUMN RETRY_COUNT int NOT NULL DEFAULT 0 COMMENT '超时动作重试计数（成功清零，达到上限置 E 死信）';
-
--- 流程实例表（主键 FLOW_INST_ID）
-ALTER TABLE f_flow_instance
-    ADD COLUMN RETRY_COUNT int NOT NULL DEFAULT 0 COMMENT '超时动作重试计数（成功清零，达到上限置 E 死信）';
-
--- 阶段实例表（复合主键 FLOW_INST_ID+STAGE_CODE）
-ALTER TABLE f_flow_stage
-    ADD COLUMN RETRY_COUNT int NOT NULL DEFAULT 0 COMMENT '超时动作重试计数（成功清零，达到上限置 E 死信）';
-```
-
-回滚：`ALTER TABLE f_flow_node_instance DROP COLUMN RETRY_COUNT;`（三表同理）。
+方案三改为零 DDL（重试计数落在 f_flow_runtime_warning 追加记录，见 §3.2），本批无表变更。
 
 ### A.2 批次 R-D1：从表 FLOW_INST_ID 索引（方案一物理清理与归档前置）
 
@@ -242,6 +264,6 @@ CREATE INDEX idx_flow_inst_state_archived ON f_flow_instance (INST_STATE, ARCHIV
 
 | 批次 | DDL | 前置 | 同步 |
 | --- | --- | --- | --- |
-| R-C | A.1 三列 | 无 | createTables.sql + schema.sql + FlowInstance/NodeInstance/FlowStage PO 加字段 |
+| R-C | ~~A.1 三列~~ 已删除（零 DDL 修订） | 无 | 无表变更 |
 | R-D1 | A.2 三索引 | 无（可与 A.1 同一次发布） | 仅 DB（建表脚本可同步补 KEY 定义） |
-| R-D2 | A.3 一列一索引 | R-D1 索引已就绪（物理清理依赖） | 建表脚本 + FlowInstance PO 加字段 |
+| R-D2（✅ 已执行 1eef2dc3c） | A.3 一列一索引 | R-D1 索引已就绪 | 建表脚本 + FlowInstance PO 加字段（已完成） |

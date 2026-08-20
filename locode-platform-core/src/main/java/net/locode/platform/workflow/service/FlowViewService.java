@@ -3,7 +3,6 @@ package net.locode.platform.workflow.service;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.PageDesc;
-import net.locode.platform.framework.common.ResponseData;
 
 import java.util.Map;
 

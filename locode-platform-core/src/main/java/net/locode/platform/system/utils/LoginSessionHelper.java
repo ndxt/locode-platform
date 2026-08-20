@@ -1,6 +1,9 @@
 package net.locode.platform.system.utils;
 
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.framework.common.WebOptUtils;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataManager;
 import net.locode.platform.system.dao.LoginInfoDao;
 import net.locode.platform.system.dto.LoginContext;
@@ -25,6 +28,12 @@ public final class LoginSessionHelper {
         loginInfo.setAuthLevel(ctx.getAuthLevel());
         sessionDataManager.setSessionData(request, userInfo, loginInfo);
         loginInfoDao.saveLoginInfo(loginInfo);
+        OperationLogCenter.log(OperationLog.create()
+                .module("auth").method("login")
+                .user(userInfo.getUserCode())
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .content("用户登录("+loginInfo.getLoginType()+")：" + userInfo.getUserName() + "(" + userInfo.getUserCode() + ")"));
+
         return userInfo;
     }
 
@@ -36,6 +45,11 @@ public final class LoginSessionHelper {
                                               SessionDataManager sessionDataManager, LoginInfoDao loginInfoDao) {
         sessionDataManager.setSessionData(request, userInfo, loginInfo);
         loginInfoDao.updateLoginInfo(loginInfo);
+        OperationLogCenter.log(OperationLog.create()
+                .module("auth").method("autoLogin")
+                .user(userInfo.getUserCode())
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .content("用户根据token自动登录：" + userInfo.getUserName() + "(" + userInfo.getUserCode() + ")"));
         return userInfo;
     }
 }
