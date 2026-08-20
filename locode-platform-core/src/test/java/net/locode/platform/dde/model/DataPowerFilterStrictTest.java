@@ -7,27 +7,13 @@ import com.centit.support.database.utils.QueryAndNamedParams;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.resource.po.DataDictionary;
-import net.locode.platform.system.po.UnitInfo;
-import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.system.po.UserRole;
-import net.locode.platform.system.po.UserUnit;
-import net.locode.platform.system.po.WorkGroup;
+import net.locode.platform.system.po.*;
 import net.locode.platform.system.service.CachedDataSupplier;
 import org.junit.jupiter.api.Test;
 
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 数据范围 strict 翻译语义测试：正常注入、变量缺失拒绝、漏锚点拒绝、

@@ -3,8 +3,6 @@ package net.locode.platform.workflow.service.impl;
 import com.centit.support.algorithm.DatetimeOpt;
 import net.locode.platform.workflow.dao.FlowEventDao;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
-
-import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
+import java.util.List;
 
 /**
  * 流程运行数据清理服务（可靠性 R-D1）。
