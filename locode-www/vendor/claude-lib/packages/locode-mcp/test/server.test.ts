@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { recordMcpToolListActivity } from '../src/server.js';
 import { createLocodeMcpServer } from '../src/server.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -256,6 +259,104 @@ test('stdio MCP preserves a valid artifact payload larger than 64KB', async () =
     });
     assert.equal(result.isError, undefined, JSON.stringify(result));
     assert.ok(receivedSize > 64 * 1024);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
+test('stdio MCP validates and snapshots a configured local artifact file', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'locode-server-local-files-'));
+  t.after(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+  await mkdir(join(root, '账号管理'));
+  const file = join(root, '账号管理', '账号列表.page.json');
+  const original = {
+    id: 'page-local-server',
+    name: '账号列表',
+    body: { id: 'root', component: 'Container', children: [] },
+  };
+  await writeFile(file, JSON.stringify(original), 'utf8');
+  const previousRoot = process.env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT;
+  process.env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT = root;
+  t.after(() => {
+    if (previousRoot === undefined) delete process.env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT;
+    else process.env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT = previousRoot;
+  });
+
+  let received: unknown[] = [];
+  const service = {
+    applicationId: 'app-local-server',
+    recordMcpHeartbeat: async () => undefined,
+    diffArtifacts: async ({ artifacts }: { artifacts: unknown[] }) => {
+      received = artifacts;
+      return { ok: true, artifacts: [] };
+    },
+  };
+  const server = createLocodeMcpServer(service as never);
+  const client = new Client({ name: 'test-client', version: '1.0.0' }, { capabilities: {} });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  try {
+    const result = await client.callTool({
+      name: LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+      arguments: {
+        applicationId: 'app-local-server',
+        localFiles: [{ path: '账号管理/账号列表.page.json' }],
+      },
+    });
+    assert.equal(result.isError, undefined, JSON.stringify(result));
+    await writeFile(file, JSON.stringify({ ...original, name: '后来修改' }), 'utf8');
+    assert.deepEqual(received, [
+      {
+        fileType: 'page',
+        content: original,
+        path: '账号管理/账号列表.page.json',
+        fileId: 'page-local-server',
+        name: '账号列表',
+      },
+    ]);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
+test('stdio MCP rejects artifacts and localFiles in the same request', async () => {
+  let serviceCalls = 0;
+  const service = {
+    applicationId: 'app-mutually-exclusive',
+    recordMcpHeartbeat: async () => undefined,
+    diffArtifacts: async () => {
+      serviceCalls += 1;
+      return [];
+    },
+  };
+  const server = createLocodeMcpServer(service as never);
+  const client = new Client({ name: 'test-client', version: '1.0.0' }, { capabilities: {} });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  try {
+    const result = await client.callTool({
+      name: LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+      arguments: {
+        applicationId: 'app-mutually-exclusive',
+        artifacts: [
+          {
+            fileType: 'page',
+            content: {
+              id: 'page-1',
+              name: '页面',
+              body: { id: 'root', component: 'Container', children: [] },
+            },
+          },
+        ],
+        localFiles: [{ path: '页面.page.json' }],
+      },
+    });
+    assert.equal(result.isError, true);
+    assert.equal(serviceCalls, 0);
   } finally {
     await client.close();
     await server.close();

@@ -1900,7 +1900,7 @@ importers:
   packages/locode-mcp:
     dependencies:
       '@locode2/skills':
-        specifier: workspace:1.0.3
+        specifier: workspace:1.0.4
         version: link:../locode-skills
     devDependencies:
       '@types/node':

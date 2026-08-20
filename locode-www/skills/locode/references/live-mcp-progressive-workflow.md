@@ -37,12 +37,26 @@ no dependency on the failed folder.
 ## 3. Commit APIs One File At A Time
 
 Create the entity's query, detail, save, delete, and other required APIs before pages that reference
-them. For each API, pass exactly one file in the `artifacts` array and run this full cycle:
+them. For each API, pass exactly one file by one of these mutually exclusive transports:
+
+- `artifacts: [artifact]`, which remains compatible with every MCP environment; or
+- `localFiles: [{ path }]` in an external stdio session only when
+  `LOCODE_MCP_LOCAL_ARTIFACT_ROOT` was explicitly configured to the trusted project root.
+
+For large JSON, write the complete artifact below that root first and prefer `localFiles`. Use a
+root-relative path, never `..`, a symbolic link, a home-directory escape, or a system temporary
+directory. React Page paths also include `codePageUseCase`. Do not combine `artifacts` and
+`localFiles` in one call. Run the first three calls with the same single file and transport, then
+commit the returned stage:
 
 1. `artifact_validate`
 2. `artifact_diff`
 3. `artifact_stage`
 4. `artifact_commit`
+
+`artifact_stage` snapshots the resolved bytes and content hash. If the local source changes after
+staging, discard that assumption and run validate, diff, and stage again; the existing stage will
+not silently change.
 
 Advance only when the current call succeeds. After every `artifact_commit`, require all of these
 postconditions before advancing:

@@ -39,8 +39,8 @@ describe('codex-mcp-setup', () => {
   });
 
   it('derives the public package specs from package metadata', () => {
-    expect(LOCODE_SKILLS_NPM_PACKAGE).toBe('@locode2/skills@1.0.3');
-    expect(LOCODE_MCP_NPM_PACKAGE).toBe('@locode2/mcp@1.3.8');
+    expect(LOCODE_SKILLS_NPM_PACKAGE).toBe('@locode2/skills@1.0.4');
+    expect(LOCODE_MCP_NPM_PACKAGE).toBe('@locode2/mcp@1.4.0');
   });
 
   it('builds complete Codex MCP TOML', () => {
@@ -60,6 +60,34 @@ describe('codex-mcp-setup', () => {
     expect(toml).toContain('LOCODE_MCP_STATUS_SCOPE = "scope-user-app"');
     expect(toml).toContain('LOCODE_MCP_CLIENT_KIND = "codex"');
     expect(toml).toContain('LOCODE_MCP_CLIENT_NAME = "Codex"');
+  });
+
+  it('adds an explicit local artifact root to every client configuration', () => {
+    const localArtifactRoot = 'C:\\work\\locode-artifacts';
+    const input = {
+      ...completeInput,
+      localWorkspacePath: `${localArtifactRoot}\\`,
+    };
+
+    expect(buildCodexMcpToml(input)).toContain(
+      'LOCODE_MCP_LOCAL_ARTIFACT_ROOT = "C:\\\\work\\\\locode-artifacts"',
+    );
+    expect(buildCodexMcpAddCommand(input)).toContain(
+      `$env:LOCODE_MCP_LOCAL_ARTIFACT_ROOT = '${localArtifactRoot}'`,
+    );
+    expect(
+      JSON.parse(buildClaudeCodeMcpJson(input)).mcpServers.locode.env
+        .LOCODE_MCP_LOCAL_ARTIFACT_ROOT,
+    ).toBe(localArtifactRoot);
+    expect(
+      JSON.parse(buildOpenCodeMcpJsonc(input)).mcp.locode.environment
+        .LOCODE_MCP_LOCAL_ARTIFACT_ROOT,
+    ).toBe(localArtifactRoot);
+
+    const prompt = buildLocodeAgentSetupPrompt(input, 'codex');
+    expect(prompt).toContain('"schemaVersion": 5');
+    expect(prompt).toContain('"enabled": true');
+    expect(prompt).toContain('C:\\\\work\\\\locode-artifacts');
   });
 
   it('builds a Codex validation command that does not require the Codex CLI', () => {
@@ -207,7 +235,7 @@ describe('codex-mcp-setup', () => {
       expect(setupDataMatch?.[1]).toBeTruthy();
 
       const setupData = JSON.parse(setupDataMatch![1]!);
-      expect(setupData.schemaVersion).toBe(4);
+      expect(setupData.schemaVersion).toBe(5);
       expect(setupData.targetClient).toEqual({ kind: client.kind, name: client.name });
       expect(setupData.credentialScope).toMatchObject({
         subject: 'user',
@@ -295,7 +323,7 @@ describe('codex-mcp-setup', () => {
     const setupDataMatch = /<locode_setup_data>\n([\s\S]+)\n<\/locode_setup_data>/.exec(prompt);
     const setupData = JSON.parse(setupDataMatch![1]!);
 
-    expect(setupData.schemaVersion).toBe(4);
+    expect(setupData.schemaVersion).toBe(5);
     expect(setupData.credentialSource).toEqual({
       mode: 'existing-client-config',
       plaintextIncluded: false,

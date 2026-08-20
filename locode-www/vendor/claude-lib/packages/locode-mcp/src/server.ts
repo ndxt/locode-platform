@@ -27,6 +27,7 @@ import {
 import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 import { isMcpPersistentWriteToolCall } from './activity.js';
 import { validateLocodeToolInput } from './toolInputValidation.js';
+import { hydrateLocodeLocalArtifactFiles } from './localArtifactFiles.js';
 
 const MCP_HEARTBEAT_INTERVAL_MS = 30_000;
 const MCP_STAGE_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
@@ -61,7 +62,7 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
         prompts: {},
       },
       instructions:
-        'Locode generation must follow the bundled Locode Skills. Use locode first, then route page work to locode-page (and locode-page-theme for visible admin pages), ActionChains to locode-flow, Gateway APIs to locode-api, database metadata to locode-db, menus to locode-menu, mobile pages to locode-mobile, and explicit TSX to locode-react-page. Prefer client-native Skills when installed; otherwise call skill_list and skill_read or read locode://skills resources. Use context_get before generation, validate before staging, and only call commit tools after explicit confirmation.',
+        'Locode generation must follow the bundled Locode Skills. Use locode first, then route page work to locode-page (and locode-page-theme for visible admin pages), ActionChains to locode-flow, Gateway APIs to locode-api, database metadata to locode-db, menus to locode-menu, mobile pages to locode-mobile, and explicit TSX to locode-react-page. Prefer client-native Skills when installed; otherwise call skill_list and skill_read or read locode://skills resources. Use context_get before generation, validate before staging, and only call commit tools after explicit confirmation. External stdio clients may use one localFiles entry instead of artifacts for a large file only when LOCODE_MCP_LOCAL_ARTIFACT_ROOT is explicitly configured; never send both modes together.',
     },
   );
 
@@ -91,7 +92,8 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
       }
     };
     try {
-      const input = validateLocodeToolInput(request.params.name, request.params.arguments);
+      const validatedInput = validateLocodeToolInput(request.params.name, request.params.arguments);
+      const input = await hydrateLocodeLocalArtifactFiles(request.params.name, validatedInput);
       reportWriteProgress = isMcpPersistentWriteToolCall(request.params.name, input);
       await notifyProgress(0, '正在执行并持久化乐扣变更…');
       const execution =

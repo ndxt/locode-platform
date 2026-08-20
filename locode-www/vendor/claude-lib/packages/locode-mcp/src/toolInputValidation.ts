@@ -1,16 +1,12 @@
 import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
-import {
-  LOCODE_INTERNAL_TOOLS,
-  resolveLegacyLocodeToolName,
-  resolveLocodeToolWireName,
-} from './toolDefinitions.js';
+import { LOCODE_ARTIFACT_TOOLS, resolveLocodeToolWireName } from './toolDefinitions.js';
 
 export const LOCODE_TOOL_INPUT_INVALID_CODE = 'LOCODE_TOOL_INPUT_INVALID' as const;
 
 const ajv = new Ajv({ allErrors: true, strict: false });
 const validators = new Map<string, ValidateFunction>();
 const definitions = new Map(
-  LOCODE_INTERNAL_TOOLS.map((definition) => [definition.name, definition] as const),
+  LOCODE_ARTIFACT_TOOLS.map((definition) => [definition.name, definition] as const),
 );
 
 export class LocodeToolInputValidationError extends Error {
@@ -31,20 +27,20 @@ export class LocodeToolInputValidationError extends Error {
 
 /** Validate one public MCP tool call against the same schema advertised by tools/list. */
 export function validateLocodeToolInput(name: string, input: unknown): Record<string, unknown> {
-  const legacyName = resolveLegacyLocodeToolName(name);
-  const definition = definitions.get(legacyName);
+  const wireName = resolveLocodeToolWireName(name);
+  const definition = definitions.get(wireName);
   if (!definition) {
     throw new LocodeToolInputValidationError(name, ['unknown Locode tool name']);
   }
   const normalizedInput = input === undefined ? {} : input;
-  let validate = validators.get(legacyName);
+  let validate = validators.get(wireName);
   if (!validate) {
     validate = ajv.compile(definition.inputSchema);
-    validators.set(legacyName, validate);
+    validators.set(wireName, validate);
   }
   if (!validate(normalizedInput)) {
     throw new LocodeToolInputValidationError(
-      legacyName,
+      wireName,
       (validate.errors ?? []).map(formatSchemaIssue),
     );
   }

@@ -7,7 +7,7 @@ Standalone Locode MCP server for Codex, OpenCode, Claude Code, and other MCP cli
 Requires Node.js 20.19 or newer.
 
 ```bash
-npx --yes @locode2/mcp@1.3.8 serve
+npx --yes @locode2/mcp@1.4.0 serve
 ```
 
 Configure `LOCODE_BASE_URL`, `LOCODE_AUTH_MODE`, and `LOCODE_AUTH_TOKEN`. Set
@@ -36,7 +36,7 @@ or written.
 Validate a new credential before replacing an existing client configuration:
 
 ```bash
-npx --yes @locode2/mcp@1.3.8 doctor
+npx --yes @locode2/mcp@1.4.0 doctor
 ```
 
 `doctor` verifies the current user and tenant list and reports network, 401, and
@@ -50,16 +50,42 @@ File structure batches support `mkdir`, `rmdir`, `rename`, `move`, and `copy` in
 can be created and populated in one staged commit. V1 projects
 continue to use the legacy whole-document tableDesign fallback.
 
+## Safe local artifact files
+
+Large page/API/flow definitions can be validated, diffed, and staged without embedding the full
+document in a tool argument. Set `LOCODE_MCP_LOCAL_ARTIFACT_ROOT` to one explicit, absolute project
+directory before starting the server, then pass exactly one of `artifacts` or `localFiles`:
+
+```json
+{
+  "applicationId": "Pexample123",
+  "localFiles": [{ "path": "账号管理/账号列表.page.json" }]
+}
+```
+
+The server resolves every path below the configured root, rejects `..` and symbolic-link escapes,
+and accepts only `.page.json`, `.mobile.json`, `.api.json`, `.flow.json`, and `.page.tsx`. Each file
+is limited to 2 MiB. React Page files also require `codePageUseCase` in the `localFiles` entry.
+`artifact_stage` stores an in-memory content snapshot, so later changes to the source file cannot
+alter the staged commit. The root is optional for legacy `artifacts` calls and is never inferred
+from the home directory or a system temporary directory.
+
+Use doctor to check an explicitly configured root before restarting the MCP client:
+
+```bash
+LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@1.4.0 doctor --offline
+```
+
 ## Portable skills
 
-The 9 Locode Skills are published independently as `@locode2/skills@1.0.3`.
+The 9 Locode Skills are published independently as `@locode2/skills@1.0.4`.
 The MCP server exposes the same bundle as MCP resources, prompts, and the
 `skill_list` / `skill_read` fallback tools. Install native skills before starting
 an external agent:
 
 ```bash
-npx --yes @locode2/skills@1.0.3 install --client codex --migrate-known-legacy
-npx --yes @locode2/skills@1.0.3 doctor --client codex --strict
+npx --yes @locode2/skills@1.0.4 install --client codex --migrate-known-legacy
+npx --yes @locode2/skills@1.0.4 doctor --client codex --strict
 ```
 
 Codex and OpenCode use `~/.agents/skills`; Claude Code uses
@@ -87,6 +113,6 @@ Stages are retained for 24 hours. Override the state location with
 
 - `serve` (default): run the stdio MCP server.
 - `setup --client <name>`: install the client-specific native skills and print a path-free MCP config.
-- `doctor [--application-id <id>]`: check Node, bundled skills, authentication, tenant access, and optional Workspace access.
+- `doctor [--application-id <id>]`: check Node, bundled skills, authentication, tenant access, optional local artifact root, and optional Workspace access.
 - `skills status|update|remove --client <name>`: compatibility proxy to the independent Skills package.
 - `version`: print the package version.
