@@ -148,6 +148,24 @@ describe('locode workspace adapter hidden DB context files', () => {
     );
   });
 
+  it('round-trips canonical JSON text without changing its content hash', async () => {
+    const { adapter, vfs, visibleNode } = createAdapter();
+    const source = `${JSON.stringify({ id: 'home', type: 'page', body: {} }, null, 2)}\n`;
+
+    const written = await adapter.writeTextAtomic('/workspace/home.page.json', source, {
+      createDirs: true,
+    });
+    const readBack = await adapter.readTextWithMetadata('/workspace/home.page.json');
+
+    expect(vfs.writeFile).toHaveBeenCalledWith('app-1', visibleNode.id, {
+      id: 'home',
+      type: 'page',
+      body: {},
+    });
+    expect(readBack.content).toBe(source);
+    expect(readBack.contentHash).toBe(written.contentHash);
+  });
+
   it('renames files through the VFS rename operation', async () => {
     const { adapter, vfs, visibleNode } = createAdapter();
 

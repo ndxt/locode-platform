@@ -564,8 +564,67 @@ describe('Locode page writer agent', () => {
     expect(memory.writes).toHaveLength(3);
   });
 
+  it('keeps repair submissions CAS-safe after Locode normalizes JSON readback', async () => {
+    const memory = createMemoryWorkspace(missingFile(), { normalizeJsonOnWrite: true });
+    const delegatedTool = (name: string): RuntimeTool => ({
+      name,
+      description: name,
+      inputSchema: { type: 'object' },
+      effects: { workspace: 'read' },
+      async *execute() {
+        yield* [];
+        return { content: 'ok', data: { ok: true } };
+      },
+    });
+    const factory = createLocodePageRuntimeToolFactory();
+    const tools = factory.createTools(
+      undefined,
+      delegatedTool('mcp__locode_artifact__validate'),
+      delegatedTool('mcp__locode_artifact__diff'),
+    );
+    const workOrder = pageWorkOrder();
+    const options = {
+      readResource: vi.fn(async (uri: string) => ({ text: `contract for ${uri}` })),
+      runSubagent: () => completedSubagent('started'),
+      workspace: memory.workspace,
+    };
+    await runTool(
+      tools.find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!,
+      { work_order: workOrder },
+      options,
+    );
+    const submit = tools.find((tool) => tool.name === LOCODE_PAGE_SUBMIT_TOOL_NAME)!;
+    const page = submittedPage(workOrder);
+
+    const initial = await runTool(submit, { page }, { ...options, agentId: 'child-1' });
+    expect(initial.isError).not.toBe(true);
+    for (const toolName of ['mcp__locode_page__validate', 'mcp__locode_page__diff']) {
+      const result = await runTool(
+        tools.find((tool) => tool.name === toolName)!,
+        {},
+        { ...options, agentId: 'child-1' },
+      );
+      expect(result.isError).not.toBe(true);
+    }
+
+    const initialWrite = memory.writes[0]!;
+    const readBack = await memory.workspace.readTextWithMetadata(workOrder.page.path);
+    expect(initialWrite.content.endsWith('\n')).toBe(true);
+    expect(readBack.content).toBe(initialWrite.content);
+    expect(readBack.contentHash).toBe(`hash:${initialWrite.content}`);
+
+    const repair = await runTool(
+      submit,
+      { page: { ...page, body: { component: 'div' } } },
+      { ...options, agentId: 'child-1' },
+    );
+    expect(repair.isError).not.toBe(true);
+    expect(memory.writes).toHaveLength(2);
+    expect(memory.writes[1]!.content.endsWith('\n')).toBe(true);
+  });
+
   it('does not absorb an external write that races after a successful submit', async () => {
-    const memory = createMemoryWorkspace();
+    const memory = createMemoryWorkspace(missingFile(), { normalizeJsonOnWrite: true });
     const factory = createLocodePageRuntimeToolFactory();
     const tools = factory.createTools(undefined);
     const workOrder = pageWorkOrder();
@@ -740,7 +799,10 @@ function existingFile(content: string, version = 'v1'): WorkspaceTextFile {
   };
 }
 
-function createMemoryWorkspace(initial: WorkspaceTextFile = missingFile()): {
+function createMemoryWorkspace(
+  initial: WorkspaceTextFile = missingFile(),
+  workspaceOptions: { normalizeJsonOnWrite?: boolean } = {},
+): {
   workspace: WorkspaceAdapter;
   writes: Array<{ path: string; content: string }>;
   replace(next: WorkspaceTextFile): void;
@@ -782,11 +844,14 @@ function createMemoryWorkspace(initial: WorkspaceTextFile = missingFile()): {
         throw conflict();
       }
       revision += 1;
-      current = existingFile(content, `v${revision}`);
+      const persistedContent = workspaceOptions.normalizeJsonOnWrite
+        ? `${JSON.stringify(JSON.parse(content), null, 2)}\n`
+        : content;
+      current = existingFile(persistedContent, `v${revision}`);
       writes.push({ path, content });
       return {
         mtimeMs: current.mtimeMs,
-        contentHash: current.contentHash,
+        contentHash: `hash:${content}`,
         version: current.version,
       };
     }),

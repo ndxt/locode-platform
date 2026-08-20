@@ -552,7 +552,7 @@ function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
         );
         return toolError(pageResult.message, 'LOCODE_PAGE_SCHEMA_MISMATCH');
       }
-      const source = JSON.stringify(pageResult.value, null, 2);
+      const source = `${JSON.stringify(pageResult.value, null, 2)}\n`;
       const pageBytes = new TextEncoder().encode(source).length;
       const pageHash = stableHash(pageResult.value);
       emitPageWorkflowTrace(state, context, 'page.model.generated', {
