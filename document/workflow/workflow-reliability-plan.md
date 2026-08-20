@@ -179,11 +179,13 @@
 | --- | --- | --- | --- |
 | R-A correlationId 贯穿 | ✅ 完成 | `4cc22ee47` | core 663/663；入口写入断言用例 |
 | R-B 并发提交收口 | ✅ 完成 | `4f04ee8b1` | core 667/667（+4 用例：主路径 0 行抛错/W 态防重两向/endFlow 防重） |
-| **R-C 超时重试/死信** | 🔄 方案已按零 DDL 修订（原 RETRY_COUNT 三列+'R' 状态废弃），待实施 | — | — |
+| **R-C 超时重试/死信** | ✅ 完成（零 DDL 修订版，`c3f463310`） | `c3f463310` | core 669/669（+2 用例）、apis 30/30 |
 | R-D1 事件 TTL+索引 | ✅ 完成 | `79769ae16` | apis 28/28（H2：仅删过期终态行） |
 | R-D2 实例归档 | ✅ 完成 | `1eef2dc3c` | core 667/667、apis 30/30（H2：选批四守卫+口径双向） |
 
 **实施要点与偏差记录**：
+
+- R-C（零 DDL 版）：三处失败路径保持 T + 写 'R' 记录（countRetryWarnings 计数、上限 5 常量 MAX_EXPIRE_RETRY），超限置 E+'D' 死信；死信清单 GET /flow/manager/deadLetters、重触发 POST /flow/manager/node/{id}/resetTimer（计时置回 T）；既有"失败置 E"用例语义随 R-C 更新。
 - R-A：`CallDdeApi.runAutoOperator` 为透传 correlationId 增加 options 参数（接口签名变更，调用方两处+测试同步）；FlowTimedTaskImpl 三处 builder 复用批次 ID。
 - R-B：实测落地为 (a) 两条旁路（临时插入/游离）复用 `updateNodeInstWithStateCheck` + 统一 `requireUpdated` 守卫；(b) `closeNodeInstanceInside` W 态先条件关闭（`closeNodeInstIfStateIn`）命中才触发子流程结束；(c) `endFlowInstance` 条件置 C（`updateInstStateIfIn`，N/P → C）0 行跳过；(d) `deleteFlowInstById` 运行中拒绝删除。既有 W 关闭用例适配条件更新路径。
 - R-D1：`deleteTerminalEventsBefore`（终态 S/F/E + OPT_TIME 保留期，limit 分批）；保留期常量 `EVENT_TTL_DAYS=90`；独立夜间调度 `flow-data-cleanup-cron`（0 40 2），幂等多实例可并行；3 表 FLOW_INST_ID 索引三源同步（createTables.sql/schema.sql/线上 DDL 见附录 A.2）。
