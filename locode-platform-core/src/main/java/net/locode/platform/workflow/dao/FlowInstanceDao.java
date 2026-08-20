@@ -26,6 +26,7 @@ public class FlowInstanceDao extends BaseDaoImpl<FlowInstance, String> {
     // 无条件段的命名参数不会被绑定（SQL 中残留 :topUnit 导致查询恒为空），全库 DAO 均按此惯例
     private static final String FLOW_STATS_FILTER_SQL =
         " from f_flow_instance a where 1=1" +
+        "[ :excludeArchived| and (a.ARCHIVED = '0' or a.ARCHIVED is null)]" +
         "[ :topUnit| and a.TOP_UNIT = :topUnit]" +
         "[ :flowInstId| and a.FLOW_INST_ID = :flowInstId]" +
         "[ :flowCode| and a.FLOW_CODE = :flowCode]" +
@@ -47,6 +48,8 @@ public class FlowInstanceDao extends BaseDaoImpl<FlowInstance, String> {
         // CodeBook.LIKE_HQL_ID / SELF_ORDER_BY 是框架标记，由框架按 key 生成条件/排序。
         Map<String, String> filterField = new HashMap<>();
         filterField.put("flowInstIds", "FLOW_INST_ID in (:flowInstIds)");
+        // R-D2 归档口径：service 默认放 excludeArchived 键（值为 TRUE），条件非空即过滤
+        filterField.put("excludeArchived", "(ARCHIVED = '0' or ARCHIVED is null)");
         filterField.put("(date)createTimeBeg", "CREATE_TIME >= :createTimeBeg");
         filterField.put("(date)createTimeEnd", "CREATE_TIME <= :createTimeEnd");
         filterField.put("(date)lastUpdateTime", "LAST_UPDATE_TIME = :lastUpdateTime");
@@ -132,6 +135,86 @@ public class FlowInstanceDao extends BaseDaoImpl<FlowInstance, String> {
     public List<FlowInstance> listAllFlowInstByOptTag(String flowOptTag) {
         return this.listObjectsByFilter("where FLOW_OPT_TAG=? ",
                 new Object[]{flowOptTag});
+    }
+
+    /**
+     * 批量标记终态实例为已归档（R-D2）。
+     *
+     * @param flowInstIds 本批实例 ID（选批守卫由服务层保证）
+     * @return 实际标记行数
+     */
+    @Transactional
+    public int markArchived(List<String> flowInstIds) {
+        if (flowInstIds == null || flowInstIds.isEmpty()) {
+            return 0;
+        }
+        StringBuilder placeholders = new StringBuilder();
+        List<Object> params = new ArrayList<>();
+        for (String id : flowInstIds) {
+            if (placeholders.length() > 0) {
+                placeholders.append(",");
+            }
+            placeholders.append("?");
+            params.add(id);
+        }
+        return DatabaseOptUtils.doExecuteSql(this,
+                "update f_flow_instance set ARCHIVED = '1' where FLOW_INST_ID in (" + placeholders + ")",
+                params.toArray());
+    }
+
+    /**
+     * 选取可归档的终态实例（R-D2 选批）：终态（C/F）、保留期外（LAST_UPDATE_TIME 早于 before）、
+     * 在档（ARCHIVED='0'），且无未终态子流程（父实例归档须子实例已终态，否则跳过本批）。
+     *
+     * @param before 最后更新时间早于该时刻
+     * @param maxRows 单批上限
+     * @return 实例 ID 列表
+     */
+    public List<String> listArchivableInstanceIds(java.util.Date before, int maxRows) {
+        // 注意：not exists + limit 组合经 DatabaseOptUtils 的分页包装会失真，直接走 JdbcTemplate
+        String sql = "select a.FLOW_INST_ID from f_flow_instance a" +
+                " where a.INST_STATE in ('C','F') and (a.ARCHIVED = '0' or a.ARCHIVED is null)" +
+                " and a.LAST_UPDATE_TIME < ?" +
+                " and not exists (select 1 from f_flow_instance s" +
+                " where s.PRE_INST_ID = a.FLOW_INST_ID and s.INST_STATE in ('N','P'))" +
+                " order by a.LAST_UPDATE_TIME limit " + Math.max(1, maxRows);
+        List<java.util.Map<String, Object>> rows = getJdbcTemplate().queryForList(sql, before);
+        List<String> ids = new ArrayList<>();
+        for (java.util.Map<String, Object> row : rows) {
+            Object id = row.get("FLOW_INST_ID");
+            if (id != null && !String.valueOf(id).isEmpty()) {
+                ids.add(String.valueOf(id));
+            }
+        }
+        return ids;
+    }
+
+    /**
+     * 条件更新流程实例状态（R-B 并发收口）：仅当当前状态在 expectStates 中才置为目标状态，
+     * 返回实际更新行数——用于 endFlowInstance 防并行分支同时判定流程终结导致双写结束节点。
+     */
+    @Transactional
+    public int updateInstStateIfIn(String flowInstId, java.util.Set<String> expectStates,
+                                   String targetState, String updator) {
+        if (expectStates == null || expectStates.isEmpty()) {
+            return 0;
+        }
+        StringBuilder placeholders = new StringBuilder();
+        for (String state : expectStates) {
+            if (placeholders.length() > 0) {
+                placeholders.append(",");
+            }
+            placeholders.append("?");
+        }
+        java.util.List<Object> params = new java.util.ArrayList<>();
+        params.add(targetState);
+        params.add(updator);
+        params.add(flowInstId);
+        params.addAll(expectStates);
+        return DatabaseOptUtils.doExecuteSql(this,
+                "update f_flow_instance set INST_STATE = ?, last_updator = ? " +
+                        "where FLOW_INST_ID = ? and INST_STATE in (" + placeholders + ")",
+                params.toArray());
     }
 
     public void updtFlowInstInfo(FlowInstance wfFlowInst) {

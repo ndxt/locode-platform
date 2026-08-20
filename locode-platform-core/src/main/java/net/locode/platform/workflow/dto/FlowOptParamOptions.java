@@ -65,6 +65,12 @@ public class FlowOptParamOptions {
 
     @Schema(title = "传递的用户code，用于下一步人员指定, " +
         "和 lockFirstOpt 配合使用，如果lockFirstOpt为true并且workUserCode为空则指定为userCode")
+    /**
+     * 提交链路关联 ID：由入口（submitOpt/createInstance）从 WorkflowExecutionContext 写入，
+     * 贯穿 Inside 递归与操作日志（R-A）；定时任务复用批次 correlationId。
+     */
+    private String correlationId;
+
     private String workUserCode;
 
     /**

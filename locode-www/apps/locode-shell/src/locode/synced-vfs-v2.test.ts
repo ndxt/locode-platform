@@ -188,10 +188,12 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     expect(calls.some(({ path }) => /\/page\/info\/draft\//.test(path))).toBe(false);
     expect(calls.some(({ path }) => path.endsWith('/contents:batch'))).toBe(false);
 
-    const [firstRead, secondRead] = await Promise.all([
-      adapter.readFile('project-v2', 'page-remote'),
+    const [versionedRead, firstRead] = await Promise.all([
+      adapter.readFileVersioned('project-v2', 'page-remote'),
       adapter.readFile('project-v2', 'page-remote'),
     ]);
+    const secondRead = await adapter.readFile('project-v2', 'page-remote');
+    expect(versionedRead.content).toEqual(firstRead);
     expect(firstRead).toEqual(expect.objectContaining({ id: 'draft-remote', name: '远端页面' }));
     expect(secondRead).toEqual(firstRead);
     expect(calls.filter(({ path }) => path.endsWith('/contents:batch'))).toHaveLength(1);

@@ -3,12 +3,19 @@
  * Upstream commit 845d6ff, MIT licensed; see ../../UPSTREAM.md and ../../LICENSE.
  */
 import type {
+  AgentTraceContext,
   ModelAdapter,
   ModelRequest,
   ModelStreamEvent,
   RuntimeMessage,
   RuntimeTool,
 } from '@shenbi/agent-runtime';
+import {
+  MODEL_PROVIDER_INCOMPLETE_CODE,
+  MODEL_STREAM_INCOMPLETE_CODE,
+  isStructuredModelError,
+  parseRuntimeToolInput,
+} from '@local/claude-code-agent-runtime/browser';
 
 export interface PiToolCall {
   id: string;
@@ -47,6 +54,7 @@ export interface PiAssistantTurn {
 }
 
 export type PiHarnessEvent =
+  | Extract<ModelStreamEvent, { type: 'scheduler_status' }>
   | { type: 'message_start'; messageId: string }
   | { type: 'text_delta'; messageId: string; text: string }
   | {
@@ -65,6 +73,33 @@ export interface PiHarnessTurnRequest {
   thinking?: ModelRequest['thinking'];
   signal: AbortSignal;
   metadata?: Record<string, unknown>;
+  trace?: AgentTraceContext;
+}
+
+export class PiPartialTurnError extends Error {
+  readonly partialTurn: PiAssistantTurn;
+  readonly originalError: unknown;
+  readonly trace?: AgentTraceContext;
+  readonly code?: string;
+  readonly source?: string;
+  readonly retryable?: boolean;
+
+  constructor(error: unknown, partialTurn: PiAssistantTurn, trace?: AgentTraceContext) {
+    super(error instanceof Error ? error.message : String(error));
+    this.name = 'PiPartialTurnError';
+    this.originalError = error;
+    this.partialTurn = partialTurn;
+    this.trace = trace;
+    const structured = error as { code?: unknown; source?: unknown; retryable?: unknown };
+    if (typeof structured?.code === 'string') this.code = structured.code;
+    if (typeof structured?.source === 'string') {
+      this.source = structured.source;
+    }
+    if (typeof structured?.retryable === 'boolean') {
+      this.retryable = structured.retryable;
+    }
+    (this as Error & { cause?: unknown }).cause = error;
+  }
 }
 
 type ToolAccumulator = {
@@ -132,6 +167,11 @@ export class PiAgentHarness {
         messages: this.getMessages(),
         signal: controller.signal,
       });
+    } catch (error) {
+      if (error instanceof PiPartialTurnError && hasPartialTurnContent(error.partialTurn)) {
+        this.messages.push(partialRuntimeMessage(error));
+      }
+      throw error;
     } finally {
       input.signal.removeEventListener('abort', abortFromParent);
       this.activeAbortController = undefined;
@@ -167,7 +207,12 @@ export async function* streamAssistantTurn(
       ...(request.metadata ?? {}),
       engineId: 'pi',
     },
+    trace: request.trace,
   })) {
+    if (event.type === 'scheduler_status') {
+      yield event;
+      continue;
+    }
     if (event.type === 'message_start') {
       messageId = event.messageId;
       yield { type: 'message_start', messageId };
@@ -205,7 +250,21 @@ export async function* streamAssistantTurn(
       if (event.reasoning !== undefined) reasoning = event.reasoning;
       continue;
     }
-    if (event.type === 'error') throw event.error;
+    if (event.type === 'error') {
+      throw new PiPartialTurnError(
+        event.error,
+        {
+          messageId,
+          text,
+          reasoning: reasoning || undefined,
+          toolCalls: [],
+          stopReason:
+            event.diagnostics?.protocolOutcome === 'missing_terminal' ? 'incomplete' : undefined,
+          usage,
+        },
+        request.trace,
+      );
+    }
     assertNever(event);
   }
 
@@ -213,12 +272,59 @@ export async function* streamAssistantTurn(
     messageId,
     text,
     reasoning: reasoning || undefined,
-    toolCalls: parseToolCalls(accumulators, stopReason),
+    toolCalls: parseToolCalls(accumulators),
     stopReason,
     usage,
   };
   yield { type: 'message_end', turn };
   return turn;
+}
+
+function hasPartialTurnContent(turn: PiAssistantTurn): boolean {
+  return Boolean(turn.text || turn.reasoning || turn.toolCalls.length > 0);
+}
+
+function partialRuntimeMessage(error: PiPartialTurnError): RuntimeMessage {
+  const turn = error.partialTurn;
+  const structured = isStructuredModelError(error.originalError) ? error.originalError : undefined;
+  const aborted =
+    structured?.diagnostics?.protocolOutcome === 'aborted' ||
+    structured?.diagnostics?.transportEnd === 'client_abort';
+  const incomplete =
+    !aborted &&
+    Boolean(
+      structured &&
+      (structured.code === MODEL_STREAM_INCOMPLETE_CODE ||
+        structured.code === MODEL_PROVIDER_INCOMPLETE_CODE ||
+        structured.diagnostics?.protocolOutcome === 'missing_terminal' ||
+        structured.diagnostics?.protocolOutcome === 'provider_incomplete'),
+    );
+  const partialResponseStatus = aborted ? 'aborted' : incomplete ? 'incomplete' : 'error';
+  return {
+    id: turn.messageId,
+    engineId: 'pi',
+    role: 'assistant',
+    content: turn.text,
+    metadata: {
+      runtime: 'pi_partial_turn',
+      incomplete,
+      partialResponseStatus,
+      ...(aborted ? { aborted: true } : {}),
+      stopReason: partialResponseStatus,
+      ...(turn.reasoning ? { reasoningContent: turn.reasoning } : {}),
+      errorCode: structured?.code ?? (aborted ? 'PI_ABORTED' : 'PI_MODEL_STREAM_ERROR'),
+      ...(structured?.diagnostics ? { modelStreamDiagnostics: structured.diagnostics } : {}),
+      ...(error.trace
+        ? {
+            traceId: error.trace.traceId,
+            runId: error.trace.runId,
+            turnId: error.trace.turnId,
+            modelRequestId: error.trace.modelRequestId,
+            agentId: error.trace.agentId,
+          }
+        : {}),
+    },
+  };
 }
 
 function accumulateToolCall(
@@ -248,10 +354,7 @@ function accumulateToolCall(
   accumulators.set(key, current);
 }
 
-function parseToolCalls(
-  accumulators: Map<string, ToolAccumulator>,
-  stopReason?: string | null,
-): PiToolCall[] {
+function parseToolCalls(accumulators: Map<string, ToolAccumulator>): PiToolCall[] {
   return [...accumulators.values()]
     .sort((left, right) => left.index - right.index)
     .map((entry) => {
@@ -264,24 +367,13 @@ function parseToolCalls(
       return {
         id: entry.id ?? `pi_tool_${randomId()}`,
         name: entry.name,
-        input: parseToolInput(entry, stopReason),
+        input: parseToolInput(entry),
       };
     });
 }
 
-function parseToolInput(entry: ToolAccumulator, stopReason?: string | null): unknown {
-  const source = entry.inputText;
-  if (!source.trim()) return {};
-  try {
-    return JSON.parse(source);
-  } catch {
-    if (stopReason === 'length') return { _raw: source };
-    throw new PiToolStreamError(
-      'PI_MALFORMED_TOOL_INPUT',
-      `Tool call ${entry.name ?? `at stream index ${entry.index}`} has malformed JSON input.`,
-      toolStreamDiagnostics(entry),
-    );
-  }
+function parseToolInput(entry: ToolAccumulator): unknown {
+  return parseRuntimeToolInput(entry.name ?? `stream index ${entry.index}`, entry.inputText);
 }
 
 function malformedToolCallError(entry: ToolAccumulator, message: string): PiToolStreamError {

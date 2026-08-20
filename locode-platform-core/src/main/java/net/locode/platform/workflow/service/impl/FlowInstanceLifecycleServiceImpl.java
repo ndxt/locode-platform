@@ -246,11 +246,16 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
             return false;
         }
         logger.info("用户 {} 删除流程： {} 。", userCode, flowInstId);
-        Map<String, Object> filterMap = new HashMap<>();
-        filterMap.put("flowInstId", flowInstId);
-        if (flowInstanceDao.getObjectByProperties(filterMap) == null) {
+        FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
+        if (flowInst == null) {
             logger.info("流程不存在： {}", flowInstId);
             return false;
+        }
+        // R-B：运行中实例禁止删除（与归档守卫对齐）——误删在办流程不可恢复；
+        // 强制清理运行中实例请先终止（stopInstance）
+        if (flowInst.checkIsInRunning()) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                "流程运行中不能删除，请先终止流程：" + flowInstId);
         }
         cleanupFlowInstance(flowInstId);
         return true;

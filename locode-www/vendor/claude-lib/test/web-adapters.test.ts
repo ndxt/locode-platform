@@ -25,6 +25,41 @@ import {
 import { importSkillZipFiles } from '../apps/web/src/app/skillImports.js';
 
 describe('web indexeddb adapters', () => {
+  it('loads access and default write scopes from browser Agent frontmatter', async () => {
+    const db = testDb('agent-frontmatter');
+    try {
+      const workspace = createIndexedDbWorkspaceAdapter({ db });
+      await workspace.writeTextAtomic(
+        '.claude/agents/scoped-writer.md',
+        [
+          '---',
+          'name: scoped-writer',
+          'description: Scoped implementation agent',
+          'access: write',
+          'defaultWriteScopes: [src/pages, src/api]',
+          '---',
+          'Implement only inside the declared scopes.',
+        ].join('\n'),
+        { createDirs: true },
+      );
+
+      const agents = await createBrowserAgentProvider().listAgents({
+        cwd: workspace.cwd(),
+        workspace,
+      });
+
+      expect(agents).toContainEqual(
+        expect.objectContaining({
+          name: 'scoped-writer',
+          access: 'write',
+          defaultWriteScopes: ['src/pages', 'src/api'],
+        }),
+      );
+    } finally {
+      db.close();
+    }
+  });
+
   it('stores, lists, searches, and protects workspace text files', async () => {
     const db = testDb('workspace');
     try {
@@ -111,6 +146,56 @@ describe('web indexeddb adapters', () => {
     }
   });
 
+  it('uses transactional existence and revision guards for agent mutations', async () => {
+    const db = testDb('workspace-agent-cas');
+    try {
+      const workspace = createIndexedDbWorkspaceAdapter({ db });
+      await workspace.writeTextAtomic('src/existing.ts', 'initial\n', {
+        createDirs: true,
+        expectedExists: false,
+      });
+      const before = await workspace.readTextWithMetadata('src/existing.ts');
+      await workspace.writeTextAtomic('src/existing.ts', 'newer\n', {
+        expectedExists: true,
+        expectedVersion: before.version,
+      });
+
+      await expect(
+        workspace.deleteFile!('src/existing.ts', {
+          expectedExists: true,
+          expectedVersion: before.version,
+        }),
+      ).rejects.toMatchObject({ code: 'AGENT_WRITE_CONFLICT' });
+      await expect(
+        workspace.movePath!('src/existing.ts', 'src/moved.ts', {
+          expectedSourceExists: true,
+          expectedSourceVersion: before.version,
+          expectedDestinationExists: false,
+        }),
+      ).rejects.toMatchObject({ code: 'AGENT_WRITE_CONFLICT' });
+      await expect(workspace.readTextWithMetadata('src/existing.ts')).resolves.toMatchObject({
+        content: 'newer\n',
+      });
+
+      const createResults = await Promise.allSettled([
+        workspace.writeTextAtomic('src/raced.ts', 'Agent A\n', { expectedExists: false }),
+        workspace.writeTextAtomic('src/raced.ts', 'Agent B\n', { expectedExists: false }),
+      ]);
+      expect(createResults.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+      expect(createResults.filter((result) => result.status === 'rejected')).toHaveLength(1);
+      const rejected = createResults.find(
+        (result): result is PromiseRejectedResult => result.status === 'rejected',
+      );
+      expect(rejected?.reason).toMatchObject({ code: 'AGENT_WRITE_CONFLICT' });
+      await expect(workspace.readTextWithMetadata('src/raced.ts')).resolves.toMatchObject({
+        exists: true,
+        content: expect.stringMatching(/^Agent [AB]\n$/),
+      });
+    } finally {
+      await db.delete();
+    }
+  });
+
   it('stores resumable transcripts and session summaries', async () => {
     const db = testDb('storage');
     try {
@@ -149,6 +234,39 @@ describe('web indexeddb adapters', () => {
       ]);
       await expect(storage.getLatestSession({ cwd: '/workspace' })).resolves.toMatchObject({
         sessionId: 's1',
+      });
+    } finally {
+      await db.delete();
+    }
+  });
+
+  it('excludes internal recovery prompts from browser session summaries', async () => {
+    const db = testDb('storage-recovery-prompts');
+    try {
+      const storage = createIndexedDbStorageAdapter({ db });
+      await storage.writeTranscript(
+        'recovery-session',
+        [
+          {
+            id: 'output-recovery',
+            role: 'user',
+            content: 'retry after output limit',
+            metadata: { runtime: 'max_output_tokens_recovery' },
+          },
+          {
+            id: 'tool-recovery',
+            role: 'user',
+            content: 'retry with corrected tool input',
+            metadata: { runtime: 'tool_input_recovery' },
+          },
+          { id: 'visible', role: 'user', content: 'visible browser prompt' },
+        ],
+        { cwd: '/workspace' },
+      );
+
+      await expect(storage.getLatestSession({ cwd: '/workspace' })).resolves.toMatchObject({
+        firstPrompt: 'visible browser prompt',
+        lastPrompt: 'visible browser prompt',
       });
     } finally {
       await db.delete();
@@ -506,7 +624,6 @@ describe('web indexeddb adapters', () => {
           'Glob',
           'Grep',
           'TodoWrite',
-          'Agent',
           'EnterPlanMode',
           'ExitPlanMode',
           'Skill',
@@ -519,9 +636,37 @@ describe('web indexeddb adapters', () => {
           'SearchAttachments',
         ]),
       });
+      expect(events[0]).toMatchObject({ type: 'session_init' });
+      if (events[0]?.type === 'session_init') {
+        expect(events[0].tools).not.toContain('Agent');
+        expect(events[0].tools).not.toContain('AgentList');
+        expect(events[0].tools).not.toContain('AgentWait');
+        expect(events[0].tools).not.toContain('AgentCancel');
+      }
       expect(events.at(-1)).toMatchObject({ type: 'result', text: 'ready', isError: false });
       await session.dispose();
       await runtime.dispose();
+
+      const enabledRuntime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: true },
+        adapters: {
+          model,
+          workspace,
+          permissions: browserAutoPermission(),
+          storage: createIndexedDbStorageAdapter({ db }),
+        },
+      });
+      const enabledSession = await enabledRuntime.createSession({
+        cwd: workspace.cwd(),
+        sessionId: 'web_tools_subagents',
+      });
+      const enabledEvents = await collectBrowserEvents(enabledSession.send('hello'));
+      expect(enabledEvents[0]).toMatchObject({
+        type: 'session_init',
+        tools: expect.arrayContaining(['Agent', 'AgentList', 'AgentWait', 'AgentCancel']),
+      });
+      await enabledSession.dispose();
+      await enabledRuntime.dispose();
     } finally {
       await db.delete();
     }

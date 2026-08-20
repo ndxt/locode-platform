@@ -53,6 +53,11 @@ progressive delivery and authorization rules.
    detail pages, the list page, and finally its menu entry. Deliver every file through its own
    `artifact_validate` -> `artifact_diff` -> `artifact_stage` -> `artifact_commit` cycle; advance
    only after its completed commit, revision, file-tree node, and remote `file_read` are verified.
+   In an external stdio MCP session with `LOCODE_MCP_LOCAL_ARTIFACT_ROOT` explicitly configured,
+   prefer one `localFiles: [{ path }]` entry for a large artifact already written below that root.
+   This avoids retransmitting the complete JSON as a tool argument. Never provide `artifacts` and
+   `localFiles` together, never point outside the configured project root, and do not use a system
+   temporary directory. Keep using structured `artifacts` when no safe local root is configured.
 5. Treat the user's explicit authorization for the current creation scope as standing
    authorization only for the enumerated new folders, files and their supported publication, and
    new menu entries. Ask again before deletion, overwriting an existing target, expanding the
@@ -114,6 +119,9 @@ progressive delivery and authorization rules.
 - In live MCP mode, do not bypass skills by asking MCP to generate the page/API/flow/react-page.
   Generate with skills, then use MCP only for backend context, read, validate, stage, and confirmed
   draft commit.
+- External stdio `localFiles` mode is only a transport for files the agent has already generated
+  under the explicitly configured root. Validate and diff the same one-file path before staging it;
+  a stage snapshots the bytes, so later local edits require a new validate/diff/stage cycle.
 
 ## Validation
 

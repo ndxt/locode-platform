@@ -5,11 +5,7 @@ import net.locode.platform.framework.notification.NotificationCenter;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.dto.SubmitOptOptions;
-import net.locode.platform.workflow.po.FlowEventInfo;
-import net.locode.platform.workflow.po.FlowInstance;
-import net.locode.platform.workflow.po.FlowWarning;
-import net.locode.platform.workflow.po.NodeInfo;
-import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowEventManager;
 import net.locode.platform.workflow.service.FlowExecutionService;
 import org.junit.jupiter.api.BeforeEach;
@@ -92,10 +88,10 @@ class FlowTimedTaskImplTest {
         // 整批不抛（runTimerStep 兜底 + 单项 try/catch）
         assertDoesNotThrow(() -> flowTimedTask.doFlowTimerJob());
 
-        // 两条都尝试了提交，且都置 timerStatus='E'（失败记录不再重复进入 expire 列表）
+        // 两条都尝试了提交；R-C 修订后失败（计数 0<5）保持 T 待下轮重试并写 'R' 记录，不再直接置 E
         verify(flowExecutionService, times(2)).submitOpt(any(SubmitOptOptions.class), any(WorkflowExecutionContext.class));
-        verify(nodeInstanceDao).updateNodeTimerStatus(eq("ni1"), eq("E"));
-        verify(nodeInstanceDao).updateNodeTimerStatus(eq("ni2"), eq("E"));
+        verify(nodeInstanceDao, never()).updateNodeTimerStatus(anyString(), anyString());
+        verify(flowWarningDao, org.mockito.Mockito.times(2)).saveNewObject(any(FlowWarning.class));
     }
 
     /**
@@ -171,6 +167,81 @@ class FlowTimedTaskImplTest {
         f.setModuleId("mod1");
         f.setInstState(FlowInstance.FLOW_STATE_NORMAL);
         return f;
+    }
+
+    // ---- R-C 零 DDL 超时重试：失败保持 T 由 listExpire* 重扫，warning 'R' 计数，超限置 E+死信 ----
+
+    @Test
+    void nodeExpireFailureUnderLimitKeepsTimerAndRecordsRetry() {
+        NodeInstance nodeInst = expiredNode("n-rc-1", "n-api-1");
+        NodeInfo nodeInfo = expireApiNode("n-api-1");
+        FlowInstance flowInst = new FlowInstance();
+        flowInst.setFlowInstId("fi-rc-1");
+        flowInst.setInstState(FlowInstance.FLOW_STATE_NORMAL);
+        when(nodeInstanceDao.listExpireNodeInstance()).thenReturn(List.of(nodeInst));
+        when(nodeInfoDao.getObjectById("n-api-1")).thenReturn(nodeInfo);
+        when(flowInstanceDao.getObjectById("fi-rc-1")).thenReturn(flowInst);
+        // API 调用失败
+        org.mockito.Mockito.doThrow(new RuntimeException("api down"))
+            .when(runOptApi).directCallApi(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyMap(), org.mockito.ArgumentMatchers.any());
+        // 已有 1 次重试记录（未超限 5）
+        when(flowWarningDao.countRetryWarnings("fi-rc-1", "n-rc-1")).thenReturn(1);
+
+        assertDoesNotThrow(() -> flowTimedTask.doFlowTimerJob());
+
+        // 未超限：保持 T（不置 E），写一条 'R' 重试记录
+        verify(nodeInstanceDao, never()).updateNodeTimerStatus(org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyString());
+        ArgumentCaptor<FlowWarning> warnCaptor = ArgumentCaptor.forClass(FlowWarning.class);
+        verify(flowWarningDao, org.mockito.Mockito.atLeastOnce()).saveNewObject(warnCaptor.capture());
+        assertTrue(warnCaptor.getAllValues().stream().anyMatch(w ->
+            FlowWarning.WARNING_TYPE_RETRY.equals(w.getWarningType())), "应写 'R' 重试记录");
+    }
+
+    @Test
+    void nodeExpireFailureOverLimitMarksExceedAndDeadLetter() {
+        NodeInstance nodeInst = expiredNode("n-rc-2", "n-api-2");
+        NodeInfo nodeInfo = expireApiNode("n-api-2");
+        FlowInstance flowInst = new FlowInstance();
+        flowInst.setFlowInstId("fi-rc-2");
+        flowInst.setInstState(FlowInstance.FLOW_STATE_NORMAL);
+        when(nodeInstanceDao.listExpireNodeInstance()).thenReturn(List.of(nodeInst));
+        when(nodeInfoDao.getObjectById("n-api-2")).thenReturn(nodeInfo);
+        when(flowInstanceDao.getObjectById("fi-rc-2")).thenReturn(flowInst);
+        org.mockito.Mockito.doThrow(new RuntimeException("api down"))
+            .when(runOptApi).directCallApi(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyMap(), org.mockito.ArgumentMatchers.any());
+        // 已达上限 5
+        when(flowWarningDao.countRetryWarnings("fi-rc-2", "n-rc-2")).thenReturn(5);
+
+        assertDoesNotThrow(() -> flowTimedTask.doFlowTimerJob());
+
+        // 超限：置 E 止损 + 写 'D' 死信
+        verify(nodeInstanceDao).updateNodeTimerStatus("n-rc-2", FlowWarning.TIMER_STATUS_EXCEED);
+        ArgumentCaptor<FlowWarning> warnCaptor = ArgumentCaptor.forClass(FlowWarning.class);
+        verify(flowWarningDao, org.mockito.Mockito.atLeastOnce()).saveNewObject(warnCaptor.capture());
+        assertTrue(warnCaptor.getAllValues().stream().anyMatch(w ->
+            FlowWarning.WARNING_TYPE_DEAD_LETTER.equals(w.getWarningType())), "超限应写 'D' 死信记录");
+    }
+
+    private static NodeInstance expiredNode(String nodeInstId, String nodeId) {
+        NodeInstance nodeInst = new NodeInstance();
+        nodeInst.setNodeInstId(nodeInstId);
+        nodeInst.setNodeId(nodeId);
+        nodeInst.setFlowInstId(nodeInstId.replace("n-rc-", "fi-rc-").replace("-1", "-1").replace("-2", "-2"));
+        nodeInst.setNodeState(NodeInstance.NODE_STATE_NORMAL);
+        nodeInst.setTimerStatus(FlowWarning.TIMER_STATUS_RUN);
+        nodeInst.setCreateTime(new java.util.Date());
+        return nodeInst;
+    }
+
+    private static NodeInfo expireApiNode(String nodeId) {
+        NodeInfo nodeInfo = new NodeInfo();
+        nodeInfo.setNodeId(nodeId);
+        nodeInfo.setExpireOpt(NodeInfo.TIME_EXPIRE_OPT_CALL_API);
+        nodeInfo.setExpireCallApi("api-x");
+        return nodeInfo;
     }
 
     // ---- R5-1 事件乐观认领：被抢先认领的事件跳过处理，认领成功才执行 ----

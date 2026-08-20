@@ -3,13 +3,18 @@
 Locode 的 9 个官方 Agent Skills，支持 Codex、OpenCode 和 Claude Code。
 
 ```powershell
-npx --yes @locode2/skills@1.0.3 install --client codex --migrate-known-legacy
-npx --yes @locode2/skills@1.0.3 doctor --client codex --strict
+npx --yes @locode2/skills@1.0.4 install --client codex --migrate-known-legacy
+npx --yes @locode2/skills@1.0.4 doctor --client codex --strict
 ```
 
 Codex 和 OpenCode 使用 `~/.agents/skills`，Claude Code 使用 `~/.claude/skills`。安装器会记录所有权、原子更新，并在迁移已知旧副本前创建备份。`serve` 不会自动修改本地文件。
 
 `@locode2/mcp` 使用同一份包提供 MCP resources 和 `skill_read` 后备能力。
+
+从 `@locode2/mcp@1.4.0` 起，外部 stdio Agent 在显式配置
+`LOCODE_MCP_LOCAL_ARTIFACT_ROOT` 后，可先把完整 Locode 文件写到该项目根目录内，再用单个
+`localFiles: [{ path }]` 依次调用 Validate、Diff 和 Stage。该模式用于避免大 PageSchema
+重复进入工具参数；不得与 `artifacts` 同时使用，也不得指向用户主目录或系统临时目录。
 
 ## 开发与打包
 

@@ -153,6 +153,18 @@ describe('web-ui chat timeline', () => {
     ).toBe(false);
   });
 
+  it('does not immediately resume following when an upward scroll remains near the bottom', () => {
+    expect(
+      getNextTailFollowState({
+        followingTail: true,
+        previousScrollTop: 600,
+        scrollTop: 590,
+        scrollHeight: 1000,
+        clientHeight: 400,
+      }).followingTail,
+    ).toBe(false);
+  });
+
   it('restores following tail when the viewport returns to the bottom', () => {
     expect(
       getNextTailFollowState({
@@ -917,6 +929,22 @@ describe('web-ui components', () => {
       React.createElement(ChatPanel, {
         bus,
         snapshot: {
+          engineId: 'claude',
+          engineOptions: [{ id: 'claude', label: 'Claude Agent' }],
+          capabilities: {
+            mcp: true,
+            skills: true,
+            forkSkills: true,
+            subagents: true,
+            planMode: true,
+            designMode: true,
+            thinking: true,
+            attachments: true,
+            permissions: true,
+            compaction: true,
+            lsp: true,
+            webFetch: true,
+          },
           items: [],
           rawEvents: [],
           running: false,
@@ -928,6 +956,7 @@ describe('web-ui components', () => {
           },
           modelSelection: { provider: 'openai', model: 'gpt-test' },
           modelSelectorFocusToken: 0,
+          chatMode: 'assistant',
           subagentsEnabled: false,
           thinkingEnabled: true,
           thinkingEffort: 'medium',
@@ -1031,6 +1060,14 @@ describe('web-ui components', () => {
     expect(chat).toContain('aria-pressed="true"');
     expect(chat).toContain('context-ring');
     expect(chat).toContain('Auto-compact at: 36,000');
+    const headerIndex = chat.indexOf('class="chat-header"');
+    const squadIndex = chat.indexOf('class="agent-squad');
+    const timelineIndex = chat.indexOf('class="chat-timeline-shell"');
+    const composerIndex = chat.indexOf('class="composer');
+    expect(headerIndex).toBeGreaterThanOrEqual(0);
+    expect(squadIndex).toBeGreaterThan(headerIndex);
+    expect(timelineIndex).toBeGreaterThan(squadIndex);
+    expect(composerIndex).toBeGreaterThan(timelineIndex);
     expect(files).toContain('Files');
     expect(skills).toContain('reviewer');
     expect(skills).toContain('frontmatter error');

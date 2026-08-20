@@ -18,6 +18,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.stream.Stream;
 
 @Repository("nodeInstanceDao")
 public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
@@ -41,6 +42,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
     // 无条件段的命名参数不会被绑定（SQL 中残留 :topUnit 导致查询恒为空），全库 DAO 均按此惯例
     private static final String NODE_INSTANCE_FILTER_SQL =
         " where 1=1" +
+        "[ :excludeArchived| and (a.ARCHIVED = '0' or a.ARCHIVED is null)]" +
         "[ :topUnit| and a.TOP_UNIT = :topUnit]" +
         "[ :flowInstId| and b.FLOW_INST_ID = :flowInstId]" +
         "[ :flowCode| and a.FLOW_CODE = :flowCode]" +
@@ -373,6 +375,32 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
                 FlowInstanceDao.buildDateGroupExpression("b.CREATE_TIME", field, dbType);
             default -> throw new IllegalArgumentException("Unsupported node stats group field: " + field);
         };
+    }
+
+    /**
+     * 条件关闭节点（R-B 并发收口）：仅当节点当前状态在 expectStates 中才置为目标状态并返回 1，
+     * 否则返回 0（不更新）——用于 closeNodeInstanceInside 的 W 态分支防重
+     * （两个汇聚并发关闭同一 W 节点时，仅一个事务命中并触发子流程结束副作用）。
+     */
+    @Transactional
+    public int closeNodeInstIfStateIn(NodeInstance nodeInst, Set<String> expectStates,
+                                      String targetState, Date updateTime, String updator) {
+        if (expectStates == null || expectStates.isEmpty()) {
+            return 0;
+        }
+        StringBuilder placeholders = new StringBuilder();
+        for (String state : expectStates) {
+            if (placeholders.length() > 0) {
+                placeholders.append(",");
+            }
+            placeholders.append("?");
+        }
+        return DatabaseOptUtils.doExecuteSql(this,
+                "UPDATE f_flow_node_instance SET NODE_STATE = ?, LAST_UPDATE_TIME = ?, last_updator = ? " +
+                        "WHERE NODE_INST_ID = ? AND NODE_STATE IN (" + placeholders + ")",
+                Stream.concat(
+                        Stream.of(targetState, updateTime, updator, nodeInst.getNodeInstId()),
+                        expectStates.stream()).toArray());
     }
 
     @Transactional

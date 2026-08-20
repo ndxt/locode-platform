@@ -6,6 +6,8 @@ import type { RuntimeContainer } from './RuntimeContainer.js';
 import { enterPlanModeState, exitPlanModeState } from './planMode.js';
 import type { CompactSessionOptions } from './types.js';
 import type { AgentCapabilities, AgentSessionMode, ClaudeCodeAgentSession } from './types.js';
+import { flushAgentTrace } from '../protocol/trace.js';
+import type { SubagentRun, SubagentRunListener } from '../protocol/subagents.js';
 
 export class ClaudeCodeSession implements ClaudeCodeAgentSession {
   readonly id: string;
@@ -107,12 +109,17 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
         engineId: this.engineId,
         model: this.container.model,
         tools: this.tools.map((tool) => tool.name),
-        agents: this.container.agents.map((agent) => ({
-          name: agent.name,
-          description: agent.description,
-          source: agent.source,
-          tools: agent.tools,
-        })),
+        agents:
+          this.container.subagents?.enabled === true
+            ? this.container.agents.map((agent) => ({
+                name: agent.name,
+                description: agent.description,
+                source: agent.source,
+                tools: agent.tools,
+                access: agent.access,
+                model: agent.roleModel ?? agent.model,
+              }))
+            : [],
         skills: this.container.skills
           .filter((skill) => !skill.hidden)
           .map((skill) => ({
@@ -135,6 +142,7 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
       }
     } finally {
       this.sending = false;
+      await flushAgentTrace(this.container.adapters.trace);
     }
   }
 
@@ -149,6 +157,7 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
       this.container.abortController.abort(reason ?? 'interrupted');
     }
     this.container.permissionChannel.rejectAll(new Error(reason ?? 'Session interrupted.'));
+    this.container.subagentCoordinator.cancelAll(undefined, reason ?? 'Session interrupted.');
   }
 
   async getMessages(): Promise<RuntimeMessage[]> {
@@ -166,9 +175,35 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
     await this.container.permissionChannel.resolve(requestId, decision);
   }
 
+  listSubagents(rootRunId?: string): SubagentRun[] {
+    this.assertActive();
+    return this.container.subagentCoordinator.list(rootRunId);
+  }
+
+  cancelSubagent(runId: string, reason?: string): boolean {
+    this.assertActive();
+    return this.container.subagentCoordinator.cancel(runId, reason);
+  }
+
+  cancelAllSubagents(rootRunId?: string, reason?: string): number {
+    this.assertActive();
+    return this.container.subagentCoordinator.cancelAll(rootRunId, reason);
+  }
+
+  subscribeSubagents(listener: SubagentRunListener): () => void {
+    this.assertActive();
+    return this.container.subagentCoordinator.subscribe(listener);
+  }
+
+  async readSubagentTranscript(agentId: string): Promise<RuntimeMessage[]> {
+    this.assertActive();
+    return (await this.container.adapters.storage?.readSidechainTranscript(agentId)) ?? [];
+  }
+
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    this.container.subagentCoordinator.cancelAll(undefined, 'Session disposed.');
     this.interrupt('Session disposed.');
   }
 

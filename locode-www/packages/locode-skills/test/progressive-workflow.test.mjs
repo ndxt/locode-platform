@@ -54,7 +54,12 @@ test('progressive workflow enforces one successful file cycle before dependents'
     workflow.indexOf('## 4. Commit Form And Detail Pages'),
   );
 
-  assert.match(apiSection, /exactly one file in the `artifacts` array/);
+  assert.match(apiSection, /exactly one file by one of these mutually exclusive transports/);
+  assert.match(apiSection, /`artifacts: \[artifact\]`/);
+  assert.match(apiSection, /`localFiles: \[\{ path \}\]`/);
+  assert.match(apiSection, /Do not combine `artifacts` and[s\n]+`localFiles`/);
+  assert.match(apiSection, /never `\.\.`/);
+  assert.match(apiSection, /stage` snapshots the resolved bytes and content hash/);
   assertOrdered(apiSection, [
     '`artifact_validate`',
     '`artifact_diff`',

@@ -22,7 +22,7 @@ export function ChatTimeline({
   running,
   runStartedAt,
   runElapsedOffsetMs = 0,
-  pendingPermission,
+  pendingPermissions,
   canRetryLastError,
   onResolvePermission,
   onRetryLastError,
@@ -32,16 +32,20 @@ export function ChatTimeline({
   running: boolean;
   runStartedAt?: number;
   runElapsedOffsetMs?: number;
-  pendingPermission?: PermissionRequestEvent;
+  pendingPermissions: PermissionRequestEvent[];
   canRetryLastError?: boolean;
-  onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void;
+  onResolvePermission(
+    requestId: string,
+    decision: PermissionDecision,
+    options?: { allowAll?: boolean },
+  ): void;
   onRetryLastError(): void;
   onOpenFile(path: string): void;
 }) {
   const { t } = useTranslation('agentChat');
   const renderItems = useMemo(() => items.filter((item) => !isEmptyTimelineItem(item)), [items]);
   const blocks = useMemo(() => buildTimelineBlocks(renderItems), [renderItems]);
-  const working = running && !pendingPermission;
+  const working = running && pendingPermissions.length === 0;
   const activeThinkingItemId = useMemo(() => {
     if (!working) return undefined;
     const lastItem = renderItems.at(-1);
@@ -59,13 +63,31 @@ export function ChatTimeline({
     [renderItems, working],
   );
   const rowCount = blocks.length + (working ? 1 : 0);
-  const { scrollRef, followingTail, canScrollToBottom, handleTimelineScroll, scrollToBottom } =
-    useTailFollow({ rowCount, autoFollowSignature });
-  const activePermissionRequestId = pendingPermission?.requestId;
+  const {
+    scrollRef,
+    followingTail,
+    canScrollToBottom,
+    handleTimelineScroll,
+    handleTimelineWheel,
+    handleTimelineTouchStart,
+    handleTimelineTouchMove,
+    scrollToBottom,
+  } = useTailFollow({ rowCount, autoFollowSignature });
+  const activePermissionRequestIds = useMemo(
+    () => new Set(pendingPermissions.map((request) => request.requestId)),
+    [pendingPermissions],
+  );
 
   return (
     <div className="chat-timeline-shell">
-      <div className="chat-timeline" ref={scrollRef} onScroll={handleTimelineScroll}>
+      <div
+        className="chat-timeline"
+        ref={scrollRef}
+        onScroll={handleTimelineScroll}
+        onWheel={handleTimelineWheel}
+        onTouchStart={handleTimelineTouchStart}
+        onTouchMove={handleTimelineTouchMove}
+      >
         {blocks.length === 0 && (
           <div className="empty-chat">
             <MessageSquare size={20} />
@@ -83,7 +105,7 @@ export function ChatTimeline({
                   item={block.item}
                   permissionActive={
                     block.item.type === 'permission' &&
-                    activePermissionRequestId === block.item.requestId
+                    activePermissionRequestIds.has(block.item.requestId)
                   }
                   activeThinkingItemId={activeThinkingItemId}
                   onResolvePermission={onResolvePermission}

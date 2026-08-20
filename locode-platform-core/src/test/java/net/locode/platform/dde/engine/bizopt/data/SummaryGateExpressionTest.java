@@ -6,10 +6,7 @@ import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 摘要字节门（P1-4）核心表达式的纯逻辑验证，不依赖 MySQL。

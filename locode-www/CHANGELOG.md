@@ -1,5 +1,36 @@
 # CHANGELOG
 
+## cloud-v0.1.20 - 2026-08-20
+
+- Version: 0.1.20
+- Previous tag: cloud-v0.1.19
+- Source commit: dbc7c2361aff06fd5d2f13f155e0c424b8206e9b
+
+### Changes
+
+- dbc7c2361 修复：兼容云端 Web API 的 ESM 依赖加载
+- 217af835e feat(mcp): 支持安全本地文件提交并发布1.4.0
+- 079db7892 fix(mcp): 严格校验大页面工具参数并发布1.3.8
+- c667c72e6 fix(locode): 修复页面提交契约与停滞判定
+- 3d8400473 fix(agent): 优化子代理页面生成与日志诊断
+- eb5db9195 fix(agent): 修复子代理自动委派与并发写入
+- 51382f07f fix(agent): 阻止非法工具参数重复执行
+- 45d681bc0 merge: 集成内置 AI Agent 优化
+- f0b67e096 merge: 集成移动端 Agent 远程会话
+- c7999a0d2 feat(agent): 增加 Pi 与 Claude 统一子 Agent 系统
+- 0f2cbd93e feat(agent): 增加本地 Trace 日志与断流诊断
+- 316307d04 merge(移动端): 同步主分支提交
+- bf48323f4 Merge remote-tracking branch 'origin/master' into codex/mobile-websocket-chat
+- e28dfebfc Merge master into codex/mobile-websocket-chat
+- 26f91090e fix(editor-ui): 统一顶部 Tab 与默认面板联动
+- e5d77ca95 feat: 支持文件树 Manifest 差异预览
+- aac00ca5b fix(editor-ui): 修复顶部 Tab 与左侧面板联动
+- 4d9fd37f0 feat: 增加文件树 Manifest 手动同步
+- e0ea839d7 feat(ui): 将项目导入导出迁移到标题栏
+- 36b736d9a feat(files): 支持多选复制移动并同步文件上下文
+- d65335ba8 fix(editor-ui): 修复顶部 Tab 切换联动面板
+- ba8793cd0 feat: add mobile agent remote chat
+
 ## cloud-v0.1.19 - 2026-08-18
 
 - Version: 0.1.19

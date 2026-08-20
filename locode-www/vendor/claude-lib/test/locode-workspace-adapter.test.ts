@@ -122,14 +122,9 @@ describe('locode workspace adapter hidden DB context files', () => {
       createDirs: true,
     });
 
-    expect(vfs.createFile).toHaveBeenCalledWith(
-      'app-1',
-      null,
-      'README',
-      'md',
-      '# Title\n\nBody',
-      undefined,
-    );
+    expect(vfs.createFile).toHaveBeenCalledWith('app-1', null, 'README', 'md', '# Title\n\nBody', {
+      expectedPathAbsent: false,
+    });
   });
 
   it('writes mobile files with the mobile file type', async () => {
@@ -149,7 +144,7 @@ describe('locode workspace adapter hidden DB context files', () => {
       'profile',
       'mobile',
       expect.objectContaining({ surface: 'mobile' }),
-      { id: 'profile' },
+      { id: 'profile', expectedPathAbsent: false },
     );
   });
 
@@ -195,6 +190,28 @@ describe('locode workspace adapter hidden DB context files', () => {
   });
 });
 
+describe('locode workspace adapter directory CAS', () => {
+  it('declares directory CAS only when the VFS supports it and creates shared parents once', async () => {
+    const { adapter, vfs } = createAdapter({ directoryCas: true });
+
+    expect(adapter.capabilities?.atomicCreateDirectoryCas).toBe(true);
+    await Promise.all([
+      adapter.createDirectory!('/workspace/会议管理', { recursive: true }),
+      adapter.createDirectory!('/workspace/会议管理', { recursive: true }),
+    ]);
+
+    expect(vfs.createDirectory).toHaveBeenCalledTimes(1);
+    expect(vfs.createDirectory).toHaveBeenCalledWith('app-1', null, '会议管理', {
+      expectedPathAbsent: true,
+    });
+  });
+
+  it('does not advertise directory CAS for legacy VFS adapters', () => {
+    const { adapter } = createAdapter();
+    expect(adapter.capabilities?.atomicCreateDirectoryCas).toBe(false);
+  });
+});
+
 type TestNode = {
   id: string;
   name: string;
@@ -207,7 +224,11 @@ type TestNode = {
   size: number;
 };
 
-function createAdapter(options?: { markdown?: boolean; globFixtures?: boolean }) {
+function createAdapter(options?: {
+  markdown?: boolean;
+  globFixtures?: boolean;
+  directoryCas?: boolean;
+}) {
   const visibleNode: TestNode = {
     id: 'page-1',
     name: 'home',
@@ -333,6 +354,7 @@ function createAdapter(options?: { markdown?: boolean; globFixtures?: boolean })
     nodesByPath.set(node.path, node);
     const index = visibleNodes.findIndex((item) => item.id === node.id);
     if (index >= 0) visibleNodes[index] = node;
+    else visibleNodes.push(node);
   };
   const fileDisplayName = (node: { name: string; fileType?: string }) => {
     if (node.fileType === 'page') return `${node.name}.page.json`;
@@ -340,6 +362,7 @@ function createAdapter(options?: { markdown?: boolean; globFixtures?: boolean })
     return `${node.name}.${node.fileType}`;
   };
   const vfs = {
+    capabilities: options?.directoryCas ? { atomicCreateDirectoryCas: true } : undefined,
     initialize: vi.fn(async () => undefined),
     listTree: vi.fn(async () => visibleNodes),
     readFile: vi.fn(async (_projectId: string, fileId: string) => {

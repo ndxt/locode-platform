@@ -160,6 +160,7 @@ import {
 import { isTruthyEnv } from './debugLog.js';
 import { resolveLocodeToolWireName } from './toolDefinitions.js';
 import { LocodePartialWriteError, type LocodePartialWriteDetails } from './partialWrite.js';
+import { LocodeArtifactsRequiredError } from './artifactInputError.js';
 
 interface StagedArtifact {
   input: LocodeArtifactInput;
@@ -481,6 +482,11 @@ export class LocodeArtifactService {
   }
 
   async stageArtifacts(artifacts: LocodeArtifactInput[]): Promise<LocodeStageResult> {
+    if (artifacts.length === 0) {
+      throw new LocodeArtifactsRequiredError(
+        'stageArtifacts requires at least one artifact and will not create an empty stage.',
+      );
+    }
     const issues: LocodeArtifactValidationIssue[] = [];
     artifacts.forEach((artifact, index) => {
       issues.push(...validateArtifactInput(artifact, index));
@@ -552,6 +558,11 @@ export class LocodeArtifactService {
       }
       if (stage.authContextHash !== this.stageAuthContextHash) {
         throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
+      }
+      if (!Array.isArray(stage.payload) || stage.payload.length === 0) {
+        throw new LocodeArtifactsRequiredError(
+          `artifact stage ${stageId} is empty and cannot be committed.`,
+        );
       }
       if (stage.state === 'completed' && stage.result) {
         return { ...stage.result, replayed: true };

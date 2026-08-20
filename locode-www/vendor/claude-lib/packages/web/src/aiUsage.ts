@@ -196,7 +196,13 @@ export async function summarizeAiUsage(
 
     summary.requestCount += 1;
     if (record.status === 'success') summary.successCount += 1;
-    if (record.status === 'error') summary.errorCount += 1;
+    if (
+      record.status === 'error' ||
+      record.status === 'incomplete' ||
+      record.status === 'timeout'
+    ) {
+      summary.errorCount += 1;
+    }
     if (record.status === 'aborted') summary.abortedCount += 1;
     summary.inputTokens += record.inputTokens;
     summary.outputTokens += record.outputTokens;

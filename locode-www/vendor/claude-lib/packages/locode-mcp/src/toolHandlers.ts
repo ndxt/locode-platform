@@ -59,6 +59,7 @@ import {
 import { isRecord } from './utils.js';
 import { sha256Hex } from './sha256.js';
 import { sanitizeLocodeMcpOutput } from './outputSanitizer.js';
+import { LocodeArtifactsRequiredError } from './artifactInputError.js';
 import {
   createMcpWriteActivityContext,
   reportMcpActivityFailed,
@@ -565,20 +566,59 @@ async function validateSkillReadiness(
 }
 
 function readArtifacts(input: unknown): LocodeArtifactInput[] {
-  const parsed = isRecord(input) ? input : {};
-  if (!Array.isArray(parsed.artifacts)) return [];
-  return parsed.artifacts.filter(isRecord).map((artifact) => ({
-    fileType: isArtifactType(artifact.fileType) ? artifact.fileType : ('page' as const),
-    ...(isRecord(artifact.content) ? { content: artifact.content } : {}),
-    ...(typeof artifact.source === 'string' ? { source: artifact.source } : {}),
-    ...(isReactPageUseCase(artifact.codePageUseCase)
-      ? { codePageUseCase: artifact.codePageUseCase }
-      : {}),
-    ...(typeof artifact.fileId === 'string' ? { fileId: artifact.fileId } : {}),
-    ...(typeof artifact.name === 'string' ? { name: artifact.name } : {}),
-    ...(typeof artifact.moduleId === 'string' ? { moduleId: artifact.moduleId } : {}),
-    ...(typeof artifact.path === 'string' ? { path: artifact.path } : {}),
-  }));
+  if (!isRecord(input)) {
+    throw new LocodeArtifactsRequiredError('tool input must be an object containing artifacts.');
+  }
+  if (Object.prototype.hasOwnProperty.call(input, '_raw')) {
+    throw new LocodeArtifactsRequiredError(
+      '_raw artifact input is not executable; provide structured artifacts instead.',
+    );
+  }
+  if (!Object.prototype.hasOwnProperty.call(input, 'artifacts')) {
+    throw new LocodeArtifactsRequiredError('artifacts is required.');
+  }
+  if (!Array.isArray(input.artifacts)) {
+    throw new LocodeArtifactsRequiredError('artifacts must be an array.');
+  }
+  if (input.artifacts.length === 0) {
+    throw new LocodeArtifactsRequiredError('artifacts must contain at least one artifact.');
+  }
+
+  return input.artifacts.map((artifact, artifactIndex) => {
+    if (!isRecord(artifact)) {
+      throw new LocodeArtifactsRequiredError(
+        `artifacts[${artifactIndex}] must be an object; no artifact may be discarded.`,
+      );
+    }
+    if (!isArtifactType(artifact.fileType)) {
+      throw new LocodeArtifactsRequiredError(
+        `artifacts[${artifactIndex}].fileType must be page, mobile, api, flow, or react-page.`,
+      );
+    }
+    if (artifact.fileType === 'react-page') {
+      if (typeof artifact.source !== 'string' || !artifact.source.trim()) {
+        throw new LocodeArtifactsRequiredError(
+          `artifacts[${artifactIndex}].source must be a non-empty string for react-page.`,
+        );
+      }
+    } else if (!isRecord(artifact.content)) {
+      throw new LocodeArtifactsRequiredError(
+        `artifacts[${artifactIndex}].content must be an object for ${artifact.fileType}.`,
+      );
+    }
+    return {
+      fileType: artifact.fileType,
+      ...(isRecord(artifact.content) ? { content: artifact.content } : {}),
+      ...(typeof artifact.source === 'string' ? { source: artifact.source } : {}),
+      ...(isReactPageUseCase(artifact.codePageUseCase)
+        ? { codePageUseCase: artifact.codePageUseCase }
+        : {}),
+      ...(typeof artifact.fileId === 'string' ? { fileId: artifact.fileId } : {}),
+      ...(typeof artifact.name === 'string' ? { name: artifact.name } : {}),
+      ...(typeof artifact.moduleId === 'string' ? { moduleId: artifact.moduleId } : {}),
+      ...(typeof artifact.path === 'string' ? { path: artifact.path } : {}),
+    };
+  });
 }
 
 function readRecordArray(value: unknown): Record<string, unknown>[] {

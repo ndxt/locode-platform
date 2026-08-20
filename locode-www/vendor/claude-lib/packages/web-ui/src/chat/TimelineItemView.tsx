@@ -29,7 +29,7 @@ export const TimelineItemView = memo(function TimelineItemView({
   item: TimelineItem
   permissionActive: boolean
   activeThinkingItemId?: string
-  onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
+  onResolvePermission(requestId: string, decision: PermissionDecision, options?: { allowAll?: boolean }): void
   retryableErrorItemId?: string
   onRetryLastError(): void
   onOpenFile(path: string): void
@@ -52,7 +52,8 @@ export const TimelineItemView = memo(function TimelineItemView({
         <PermissionPanel
           item={item}
           active={permissionActive}
-          onResolvePermission={onResolvePermission}
+          onResolvePermission={(decision, options) =>
+            onResolvePermission(item.requestId, decision, options)}
         />
       )
     case 'skill':
@@ -91,7 +92,7 @@ function areTimelineItemPropsEqual(
     item: TimelineItem
     permissionActive: boolean
     activeThinkingItemId?: string
-    onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
+    onResolvePermission(requestId: string, decision: PermissionDecision, options?: { allowAll?: boolean }): void
     retryableErrorItemId?: string
     onRetryLastError(): void
     onOpenFile(path: string): void
@@ -100,7 +101,7 @@ function areTimelineItemPropsEqual(
     item: TimelineItem
     permissionActive: boolean
     activeThinkingItemId?: string
-    onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
+    onResolvePermission(requestId: string, decision: PermissionDecision, options?: { allowAll?: boolean }): void
     retryableErrorItemId?: string
     onRetryLastError(): void
     onOpenFile(path: string): void

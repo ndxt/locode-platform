@@ -5,7 +5,60 @@ export { createOpenAICompatibleModelAdapter } from './adapters/model.js';
 export { resolveModelProviderProfile } from './adapters/modelProfiles/registry.js';
 export { createManualPermissionAdapter } from './adapters/permissions.js';
 export { createMemoryStorageAdapter } from './adapters/memoryStorage.js';
+export {
+  MODEL_PROVIDER_FAILED_CODE,
+  MODEL_PROVIDER_INCOMPLETE_CODE,
+  MODEL_MALFORMED_TOOL_CALL_CODE,
+  MODEL_STREAM_INCOMPLETE_CODE,
+  MODEL_STREAM_PARSE_ERROR_CODE,
+  UNSUPPORTED_STREAM_FORMAT_CODE,
+  StructuredModelError,
+  createModelStreamDiagnostics,
+  createStructuredModelError,
+  isStructuredModelError,
+  protocolOutcomeForStopReason,
+  snapshotModelStreamDiagnostics,
+} from './adapters/modelErrors.js';
+export {
+  AGENT_TRACE_CATEGORIES,
+  createAgentTraceContext,
+  createChildAgentTraceContext,
+  emitAgentTrace,
+  flushAgentTrace,
+  isAgentTraceCategory,
+  toAgentTraceError,
+} from './protocol/trace.js';
+export {
+  SubagentCoordinator,
+  SubagentError,
+  isTerminalSubagentState,
+} from './runtime/SubagentCoordinator.js';
+export {
+  createSubagentFileActivity,
+  formatSubagentResultsForParent,
+  formatSubagentRunsForTool,
+  recordSubagentFileActivity,
+  summarizeSubagentRuns,
+} from './protocol/subagents.js';
+export {
+  createScopedWorkspaceAdapter,
+  resolveSubagentWriteScopes,
+  toolAllowedForWorkspaceCapabilities,
+  SubagentWorkspaceError,
+} from './runtime/scopedWorkspace.js';
+export { subagentDelegationGuidance } from './runtime/subagentDelegation.js';
 export { createToolPool } from './tools/createToolPool.js';
+export {
+  TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+  TOOL_INPUT_SCHEMA_INVALID_CODE,
+  ToolInputAdmissionError,
+  admitRuntimeToolCall,
+  isRawToolInput,
+  isToolInputAdmissionError,
+  parseRuntimeToolInput,
+  toolInputRecoveryMessage,
+} from './tools/toolInputAdmission.js';
+export { createBuiltInAgentDefinitions } from './providers/builtInAgents.js';
 export {
   ASK_USER_QUESTION_TOOL_CHIP_WIDTH,
   ASK_USER_QUESTION_TOOL_NAME,
@@ -21,6 +74,46 @@ export type {
   AskUserQuestionOutput,
   AskUserQuestionParseResult,
 } from './protocol/userQuestions.js';
+
+export type {
+  AgentTraceCategory,
+  AgentTraceContext,
+  AgentTraceError,
+  AgentTraceEvent,
+  AgentTraceEventInput,
+  AgentTraceEventLevel,
+  AgentTraceLevel,
+  AgentTraceSink,
+  AgentTraceSinkLike,
+} from './protocol/trace.js';
+export type {
+  SubagentAccess,
+  SubagentContextPack,
+  SubagentControl,
+  SubagentExecutor,
+  SubagentExecutorContext,
+  SubagentFileActivity,
+  SubagentHandle,
+  SubagentResult,
+  SubagentRunMetrics,
+  SubagentPhase,
+  SubagentRun,
+  SubagentRunSummary,
+  SubagentRunListener,
+  SubagentRunState,
+  SubagentRunUpdate,
+  SubagentStore,
+  SubagentTaskRequest,
+} from './protocol/subagents.js';
+export type { SubagentCoordinatorOptions } from './runtime/SubagentCoordinator.js';
+
+export type {
+  CreateStructuredModelErrorInput,
+  ModelProtocolOutcome,
+  ModelStreamDiagnostics,
+  ModelStreamTransportEnd,
+  StructuredModelErrorSource,
+} from './adapters/modelErrors.js';
 
 export {
   buildLoadedSkillContent,
@@ -154,3 +247,16 @@ export type {
   ToolRegistry,
   ToolExecutionResult,
 } from './tools/types.js';
+export { resolveWorkspaceWriterScopes } from './tools/types.js';
+
+export type {
+  ModelAdmissionController,
+  ModelAdmissionLease,
+  ModelAdmissionPoolDescriptor,
+  ModelAdmissionPriority,
+  ModelAdmissionRequest,
+  ModelAdmissionReleaseOutcome,
+  ModelEndpointKind,
+  ModelRetryAdmissionRequest,
+  ModelRetryAdmissionResult,
+} from './adapters/modelRetry.js';

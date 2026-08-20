@@ -27,9 +27,75 @@ describe('IndexedDBFileSystemAdapter', () => {
     );
     await expect(
       adapter.createDirectory('project-stable-dir', null, '重复目录', { id: 'dir-stable' }),
-    ).rejects.toThrow('Directory id already exists: dir-stable');
+    ).rejects.toMatchObject({
+      code: 'AGENT_WRITE_CONFLICT',
+      message: 'Directory id already exists: dir-stable',
+    });
     await expect(adapter.listTree('project-stable-dir')).resolves.toEqual([
       expect.objectContaining({ id: 'dir-stable', name: '共享目录' }),
+    ]);
+  });
+
+  it('atomically rejects concurrent case-insensitive directory creation at the same path', async () => {
+    const firstAdapter = new IndexedDBFileSystemAdapter();
+    const secondAdapter = new IndexedDBFileSystemAdapter();
+    expect(firstAdapter.capabilities.atomicCreateDirectoryCas).toBe(true);
+
+    const results = await Promise.allSettled([
+      firstAdapter.createDirectory('project-directory-path-cas', null, 'Meetings', {
+        id: 'directory-a',
+        expectedPathAbsent: true,
+      }),
+      secondAdapter.createDirectory('project-directory-path-cas', null, 'Meetings', {
+        id: 'directory-b',
+        expectedPathAbsent: true,
+      }),
+    ]);
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected',
+    );
+    expect(rejected?.reason).toMatchObject({ code: 'AGENT_WRITE_CONFLICT' });
+    await expect(
+      secondAdapter.createDirectory('project-directory-path-cas', null, 'MEETINGS', {
+        id: 'directory-c',
+        expectedPathAbsent: true,
+      }),
+    ).rejects.toMatchObject({ code: 'AGENT_WRITE_CONFLICT' });
+    await expect(firstAdapter.listTree('project-directory-path-cas')).resolves.toHaveLength(1);
+  });
+
+  it('atomically rejects concurrent file creation at the same workspace path', async () => {
+    const firstAdapter = new IndexedDBFileSystemAdapter();
+    const secondAdapter = new IndexedDBFileSystemAdapter();
+    const results = await Promise.allSettled([
+      firstAdapter.createFile(
+        'project-create-path-cas',
+        null,
+        '同名页面',
+        'page',
+        { id: 'create-a' },
+        { id: 'create-a', expectedPathAbsent: true },
+      ),
+      secondAdapter.createFile(
+        'project-create-path-cas',
+        null,
+        '同名页面',
+        'page',
+        { id: 'create-b' },
+        { id: 'create-b', expectedPathAbsent: true },
+      ),
+    ]);
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+    const rejected = results.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected',
+    );
+    expect(rejected?.reason).toMatchObject({ code: 'AGENT_WRITE_CONFLICT' });
+    await expect(firstAdapter.listTree('project-create-path-cas')).resolves.toEqual([
+      expect.objectContaining({ path: '/同名页面.page.json' }),
     ]);
   });
 
@@ -422,6 +488,64 @@ describe('IndexedDBFileSystemAdapter', () => {
     await expect(adapter.listOutboxRecords('project-outbox')).resolves.toEqual([
       expect.objectContaining({ id: 'operation-1', aggregateIds: [node.id] }),
     ]);
+  });
+
+  it('atomically rejects a stale local revision without overwriting newer content', async () => {
+    const adapter = new IndexedDBFileSystemAdapter();
+    const node = await adapter.createFile(
+      'project-agent-write-cas',
+      null,
+      '并发页面',
+      'page',
+      { id: 'agent-cas-page', title: '初始内容' },
+      { id: 'agent-cas-page' },
+    );
+    const initial = await adapter.readFileVersioned('project-agent-write-cas', node.id);
+    const firstWrite = await adapter.writeFileAtomic(
+      'project-agent-write-cas',
+      node.id,
+      { id: node.id, title: 'Agent A 内容' },
+      { expectedLocalRevision: initial.localRevision },
+    );
+
+    await expect(
+      adapter.writeFileAtomic(
+        'project-agent-write-cas',
+        node.id,
+        { id: node.id, title: 'Agent B 过期内容' },
+        { expectedLocalRevision: initial.localRevision },
+      ),
+    ).rejects.toMatchObject({ code: 'AGENT_WRITE_CONFLICT' });
+    await expect(adapter.readFile('project-agent-write-cas', node.id)).resolves.toEqual({
+      id: node.id,
+      title: 'Agent A 内容',
+    });
+    await expect(
+      adapter.readFileVersioned('project-agent-write-cas', node.id),
+    ).resolves.toMatchObject({ localRevision: firstWrite.localRevision });
+  });
+
+  it('supports CAS for local-only files without adding them to workspace sync', async () => {
+    const adapter = new IndexedDBFileSystemAdapter();
+    const node = await adapter.createFile(
+      'project-local-only-cas',
+      null,
+      'AGENTS',
+      'md',
+      'initial',
+      { id: 'local-agents-file' },
+    );
+    const before = await adapter.readFileVersioned('project-local-only-cas', node.id);
+    const written = await adapter.writeFileAtomic('project-local-only-cas', node.id, 'updated', {
+      expectedLocalRevision: before.localRevision,
+      trackSync: false,
+    });
+
+    expect(written.localRevision).toBe(written.node.updatedAt);
+    await expect(adapter.readFile('project-local-only-cas', node.id)).resolves.toBe('updated');
+    await expect(
+      adapter.getFileSyncState('project-local-only-cas', node.id),
+    ).resolves.toBeUndefined();
   });
 
   it('isolates the same project id by tenant and user scope', async () => {

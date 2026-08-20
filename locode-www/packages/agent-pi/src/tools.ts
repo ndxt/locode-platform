@@ -24,6 +24,10 @@ export const PI_ALWAYS_ACTIVE_TOOL_NAMES = new Set([
   'ReadSkillResource',
   'ContinueToolResult',
   'ToolSearch',
+  'Agent',
+  'AgentList',
+  'AgentWait',
+  'AgentCancel',
 ]);
 
 export interface ToolSearchOptions {
@@ -35,6 +39,7 @@ export interface ToolSearchOptions {
 export function createToolSearchTool(options: ToolSearchOptions): RuntimeTool {
   return {
     name: 'ToolSearch',
+    effects: { workspace: 'none' },
     description:
       'Find and activate specialized Locode tools without loading every tool schema into context. Call this before a specialized database, menu, gateway, workflow, test, artifact, LSP, or web operation.',
     inputSchema: {
@@ -99,6 +104,7 @@ export function createToolSearchTool(options: ToolSearchOptions): RuntimeTool {
 export function createReadSkillResourceTool(provider: SkillResourceProvider): RuntimeTool {
   return {
     name: 'ReadSkillResource',
+    effects: { workspace: 'read' },
     description:
       'Read an exact skill:// reference URI after loading a Skill or its generated reference index. Do not guess reference names.',
     inputSchema: {

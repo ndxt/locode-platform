@@ -1,13 +1,13 @@
-import type { PermissionDecision } from '../../protocol/permissions.js'
-import { randomUUID } from '../../runtime/ids.js'
-import { isPlanModeActive } from '../../runtime/planMode.js'
-import type { RuntimeTool } from '../types.js'
-import { toolError, toolResult } from '../types.js'
+import type { PermissionDecision } from '../../protocol/permissions.js';
+import { randomUUID } from '../../runtime/ids.js';
+import { isPlanModeActive } from '../../runtime/planMode.js';
+import type { RuntimeTool } from '../types.js';
+import { toolError, toolResult } from '../types.js';
 
 type CreateDirectoryInput = {
-  path?: string
-  recursive?: boolean
-}
+  path?: string;
+  recursive?: boolean;
+};
 
 export function createDirectoryTool(): RuntimeTool {
   return {
@@ -34,37 +34,43 @@ export function createDirectoryTool(): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(input, context) {
-      const parsed = input as CreateDirectoryInput
+      const parsed = input as CreateDirectoryInput;
       if (typeof parsed.path !== 'string' || parsed.path.length === 0) {
-        return toolError('CreateDirectory failed: path is required.')
+        return toolError('CreateDirectory failed: path is required.');
       }
       if (parsed.recursive !== undefined && typeof parsed.recursive !== 'boolean') {
-        return toolError('CreateDirectory failed: recursive must be a boolean when provided.')
+        return toolError('CreateDirectory failed: recursive must be a boolean when provided.');
       }
       if (containsUnsafePathSyntax(parsed.path)) {
-        return toolError('CreateDirectory failed: path must be one exact path. Glob patterns and control characters are not supported.')
+        return toolError(
+          'CreateDirectory failed: path must be one exact path. Glob patterns and control characters are not supported.',
+        );
       }
       if (isPlanModeActive(context.services)) {
-        return toolError('Plan mode is active. CreateDirectory is not allowed while planning; only the plan file may be written.')
+        return toolError(
+          'Plan mode is active. CreateDirectory is not allowed while planning; only the plan file may be written.',
+        );
       }
 
-      const workspace = context.services.workspace
+      const workspace = context.services.workspace;
       if (!workspace.createDirectory) {
-        return toolError('CreateDirectory failed: workspace adapter does not support creating directories.')
+        return toolError(
+          'CreateDirectory failed: workspace adapter does not support creating directories.',
+        );
       }
 
-      const recursive = parsed.recursive ?? true
-      const fullPath = await workspace.resolvePath(parsed.path, context.services.currentDirectory)
-      const current = await workspace.stat(fullPath)
+      const recursive = parsed.recursive ?? true;
+      const fullPath = await workspace.resolvePath(parsed.path, context.services.currentDirectory);
+      const current = await workspace.stat(fullPath);
       if (current.exists) {
         if (current.isDirectory) {
           return toolResult(`Directory ${fullPath} already exists.`, {
             path: fullPath,
             recursive,
             existed: true,
-          })
+          });
         }
-        return toolError(`CreateDirectory failed: path exists and is not a directory: ${fullPath}`)
+        return toolError(`CreateDirectory failed: path exists and is not a directory: ${fullPath}`);
       }
 
       const decision: PermissionDecision = yield* context.services.permissionChannel.request({
@@ -79,46 +85,56 @@ export function createDirectoryTool(): RuntimeTool {
           recursive,
         },
         agentId: context.agentId,
-      })
+      });
       if (decision.behavior === 'deny') {
-        return toolError(decision.message ?? 'User rejected directory creation.')
+        return toolError(decision.message ?? 'User rejected directory creation.');
       }
 
-      const beforeCreate = await workspace.stat(fullPath)
+      const beforeCreate = await workspace.stat(fullPath);
       if (beforeCreate.exists) {
         if (beforeCreate.isDirectory) {
           return toolResult(`Directory ${fullPath} already exists.`, {
             path: fullPath,
             recursive,
             existed: true,
-          })
+          });
         }
-        return toolError(`CreateDirectory failed: path exists and is not a directory: ${fullPath}`)
+        return toolError(`CreateDirectory failed: path exists and is not a directory: ${fullPath}`);
       }
 
       try {
-        await workspace.createDirectory(fullPath, { recursive })
+        await workspace.createDirectory(fullPath, { recursive });
       } catch (error) {
-        return toolError(`CreateDirectory failed: ${error instanceof Error ? error.message : String(error)}`)
+        return toolError(
+          `CreateDirectory failed: ${error instanceof Error ? error.message : String(error)}`,
+          error,
+          errorCode(error),
+        );
       }
-      await context.services.activateSkillsForPaths?.([fullPath])
+      await context.services.activateSkillsForPaths?.([fullPath]);
       yield {
         type: 'directory_create_applied',
         toolUseId: context.toolUseId,
         path: fullPath,
         recursive,
-      }
+      };
       return {
         ...toolResult(`Directory ${fullPath} has been created successfully.`, {
           path: fullPath,
           recursive,
         }),
         contextPatch: { refreshSkills: true },
-      }
+      };
     },
-  }
+  };
+}
+
+function errorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === 'string' && code.length > 0 ? code : undefined;
 }
 
 function containsUnsafePathSyntax(path: string): boolean {
-  return path.includes('\0') || path.includes('\n') || path.includes('\r') || path.includes('*')
+  return path.includes('\0') || path.includes('\n') || path.includes('\r') || path.includes('*');
 }

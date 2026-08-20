@@ -416,6 +416,8 @@ function removeLegacyFiles(): void {
 export class IndexedDBFileSystemAdapter
   implements VirtualFileSystemAdapter, WorkspaceSyncPersistenceCapability
 {
+  readonly capabilities = { atomicCreateDirectoryCas: true } as const;
+
   private readonly dbCache = new Map<string, Promise<IDBDatabase>>();
 
   private readonly dbInstances = new Set<IDBDatabase>();
@@ -597,24 +599,57 @@ export class IndexedDBFileSystemAdapter
     };
 
     const transaction = db.transaction(['fs_nodes', 'fs_content', SEARCH_INDEX_STORE], 'readwrite');
-    transaction.objectStore('fs_nodes').put(node);
-    transaction.objectStore('fs_content').put({
-      fileId: nodeId,
-      content,
-      updatedAt: now,
-    });
-    transaction.objectStore(SEARCH_INDEX_STORE).put({
-      fileId: nodeId,
-      text: searchableText(content),
-      updatedAt: now,
-    });
+    const nodeStore = transaction.objectStore('fs_nodes');
+    let createConflict: (Error & { code: string }) | undefined;
+    const existingRequest = nodeStore.getAll();
+    existingRequest.onsuccess = () => {
+      const existingNodes = existingRequest.result as FSNodeMetadata[];
+      if (existingNodes.some((existing) => existing.id === nodeId)) {
+        createConflict = Object.assign(new Error(`File id already exists: ${nodeId}`), {
+          code: 'AGENT_WRITE_CONFLICT',
+        });
+        transaction.abort();
+        return;
+      }
+      if (
+        options?.expectedPathAbsent === true &&
+        existingNodes.some(
+          (existing) => existing.path.toLocaleLowerCase() === path.toLocaleLowerCase(),
+        )
+      ) {
+        createConflict = Object.assign(new Error(`File path already exists: ${path}`), {
+          code: 'AGENT_WRITE_CONFLICT',
+        });
+        transaction.abort();
+        return;
+      }
+      nodeStore.put(node);
+      transaction.objectStore('fs_content').put({
+        fileId: nodeId,
+        content,
+        updatedAt: now,
+      });
+      transaction.objectStore(SEARCH_INDEX_STORE).put({
+        fileId: nodeId,
+        text: searchableText(content),
+        updatedAt: now,
+      });
+    };
 
     await new Promise<void>((resolve, reject) => {
       transaction.oncomplete = () => resolve();
       transaction.onerror = () =>
         reject(transaction.error ?? new Error('IndexedDB createFile transaction error'));
       transaction.onabort = () =>
-        reject(transaction.error ?? new Error('IndexedDB createFile transaction aborted'));
+        reject(
+          createConflict ??
+            transaction.error ??
+            new Error(
+              requestedId
+                ? `File id already exists: ${requestedId}`
+                : 'IndexedDB createFile transaction aborted',
+            ),
+        );
     });
 
     return node;
@@ -706,9 +741,6 @@ export class IndexedDBFileSystemAdapter
     while (!requestedId && (await this.getNode(projectId, nodeId))) {
       nodeId = generateId();
     }
-    if (requestedId && (await this.getNode(projectId, requestedId))) {
-      throw new Error(`Directory id already exists: ${requestedId}`);
-    }
     const parentPath = parentId ? await this.getNodePath(db, parentId) : '';
     const path = `${parentPath}/${name}`;
 
@@ -722,9 +754,47 @@ export class IndexedDBFileSystemAdapter
       updatedAt: now,
     };
 
-    await tx(db, 'fs_nodes', 'readwrite', (transaction) => {
-      const store = transaction.objectStore('fs_nodes');
-      return putRecord(store, node);
+    const transaction = db.transaction('fs_nodes', 'readwrite');
+    const store = transaction.objectStore('fs_nodes');
+    let createConflict: (Error & { code: string }) | undefined;
+    const existingRequest = store.getAll();
+    existingRequest.onsuccess = () => {
+      const existingNodes = existingRequest.result as FSNodeMetadata[];
+      if (existingNodes.some((existing) => existing.id === nodeId)) {
+        createConflict = Object.assign(new Error(`Directory id already exists: ${nodeId}`), {
+          code: 'AGENT_WRITE_CONFLICT',
+        });
+        transaction.abort();
+        return;
+      }
+      if (
+        options?.expectedPathAbsent === true &&
+        existingNodes.some(
+          (existing) => existing.path.toLocaleLowerCase() === path.toLocaleLowerCase(),
+        )
+      ) {
+        createConflict = Object.assign(new Error(`Directory path already exists: ${path}`), {
+          code: 'AGENT_WRITE_CONFLICT',
+        });
+        transaction.abort();
+        return;
+      }
+      store.put(node);
+    };
+    await new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () =>
+        reject(transaction.error ?? new Error('IndexedDB createDirectory transaction error'));
+      transaction.onabort = () =>
+        reject(
+          createConflict ??
+            transaction.error ??
+            new Error(
+              requestedId
+                ? `Directory id already exists: ${requestedId}`
+                : 'IndexedDB createDirectory transaction aborted',
+            ),
+        );
     });
 
     return node;
@@ -1230,8 +1300,15 @@ export class IndexedDBFileSystemAdapter
     projectId: string,
     fileId: string,
     content: FileContent,
+    options?: { expectedLocalRevision?: number | undefined; trackSync?: boolean | undefined },
   ): Promise<VersionedFileContent> {
-    return await this.writeFileTransaction(projectId, fileId, content, true);
+    return await this.writeFileTransaction(
+      projectId,
+      fileId,
+      content,
+      options?.trackSync !== false,
+      options,
+    );
   }
 
   async writeRemoteFileAtomic(
@@ -1849,6 +1926,7 @@ export class IndexedDBFileSystemAdapter
     fileId: string,
     content: FileContent,
     markPending: boolean,
+    options?: { expectedLocalRevision?: number | undefined; trackSync?: boolean | undefined },
   ): Promise<VersionedFileContent> {
     const db = await this.getDB(projectId);
     const now = Date.now();
@@ -1862,11 +1940,29 @@ export class IndexedDBFileSystemAdapter
     const searchStore = transaction.objectStore(SEARCH_INDEX_STORE);
     let updatedNode: FSNodeMetadata | undefined;
     let localRevision = now;
+    let existingNode: FSNodeMetadata | undefined;
+    let existingState: WorkspaceFileSyncState | undefined;
+    let nodeLoaded = false;
+    let stateLoaded = !markPending;
+    let conflictError: (Error & { code: string }) | undefined;
 
-    const nodeRequest = nodeStore.get(fileId);
-    nodeRequest.onsuccess = () => {
-      const existingNode = nodeRequest.result as FSNodeMetadata | undefined;
+    const applyWhenReady = () => {
+      if (!nodeLoaded || !stateLoaded) return;
       if (!existingNode || existingNode.type !== 'file') {
+        transaction.abort();
+        return;
+      }
+      const currentRevision = existingState?.localRevision ?? existingNode.updatedAt;
+      if (
+        options?.expectedLocalRevision !== undefined &&
+        currentRevision !== options.expectedLocalRevision
+      ) {
+        conflictError = Object.assign(
+          new Error(
+            `File revision changed: expected ${options.expectedLocalRevision}, received ${currentRevision}`,
+          ),
+          { code: 'AGENT_WRITE_CONFLICT' },
+        );
         transaction.abort();
         return;
       }
@@ -1880,21 +1976,32 @@ export class IndexedDBFileSystemAdapter
       searchStore.put({ fileId, text: searchableText(content), updatedAt: now });
       if (markPending) {
         const syncStore = transaction.objectStore(SYNC_STATE_STORE);
-        const syncRequest = syncStore.get(fileId);
-        syncRequest.onsuccess = () => {
-          const existingState = syncRequest.result as WorkspaceFileSyncState | undefined;
-          localRevision = (existingState?.localRevision ?? 0) + 1;
-          syncStore.put({
-            ...(existingState ?? {}),
-            fileId,
-            ...(existingNode.fileType ? { fileType: existingNode.fileType } : {}),
-            status: 'pending',
-            localRevision,
-            updatedAt: now,
-          } satisfies WorkspaceFileSyncState);
-        };
+        localRevision = (existingState?.localRevision ?? 0) + 1;
+        syncStore.put({
+          ...(existingState ?? {}),
+          fileId,
+          ...(existingNode.fileType ? { fileType: existingNode.fileType } : {}),
+          status: 'pending',
+          localRevision,
+          updatedAt: now,
+        } satisfies WorkspaceFileSyncState);
       }
     };
+
+    const nodeRequest = nodeStore.get(fileId);
+    nodeRequest.onsuccess = () => {
+      existingNode = nodeRequest.result as FSNodeMetadata | undefined;
+      nodeLoaded = true;
+      applyWhenReady();
+    };
+    if (markPending) {
+      const syncRequest = transaction.objectStore(SYNC_STATE_STORE).get(fileId);
+      syncRequest.onsuccess = () => {
+        existingState = syncRequest.result as WorkspaceFileSyncState | undefined;
+        stateLoaded = true;
+        applyWhenReady();
+      };
+    }
 
     await new Promise<void>((resolve, reject) => {
       transaction.oncomplete = () => resolve();
@@ -1902,7 +2009,8 @@ export class IndexedDBFileSystemAdapter
         reject(transaction.error ?? new Error(`IndexedDB write transaction failed: ${fileId}`));
       transaction.onabort = () =>
         reject(
-          transaction.error ??
+          conflictError ??
+            transaction.error ??
             new Error(
               updatedNode ? `IndexedDB write aborted: ${fileId}` : `File not found: ${fileId}`,
             ),
