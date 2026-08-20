@@ -4,6 +4,7 @@ import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.workflow.dao.FlowOrganizeDao;
 import net.locode.platform.workflow.po.FlowOrganize;
 import net.locode.platform.workflow.service.FlowOrganizeService;
+import net.locode.platform.workflow.service.utils.FlowRoleAssignmentSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -39,31 +40,14 @@ public class FlowOrganizeServiceImpl implements FlowOrganizeService {
             return;
         }
         Date assignDate = new Date(System.currentTimeMillis());
-        List<FlowOrganize> flowOrganizes = flowOrganizeDao.listFlowOrganizeByRole(flowInstId, roleCode);
-        if(flowOrganizes != null){
-            for(FlowOrganize organize : flowOrganizes){
-                if(!unitCodeSet.contains(organize.getUnitCode())){
-                    flowOrganizeDao.deleteObject(organize);
-                }
-            }
-        }
-        for (String unitCode : unitCodeSet) {
-            if (StringUtils.isNotBlank(unitCode)) {
-                boolean indb =false;
-                if(flowOrganizes!=null) {
-                    for (FlowOrganize organize : flowOrganizes) {
-                        if (unitCode.equals(organize.getUnitCode())) {
-                            indb = true;
-                            break;
-                        }
-                    }
-                }
-                if(!indb) {
-                    flowOrganizeDao.saveNewObject(
-                            new FlowOrganize(flowInstId, unitCode, roleCode, assignDate));
-                }
-            }
-        }
+        // 差量合并算法与 FlowTeamServiceImpl.assignFlowWorkTeam 共享，见 FlowRoleAssignmentSupport
+        FlowRoleAssignmentSupport.applyDeltaMerge(
+            flowOrganizeDao.listFlowOrganizeByRole(flowInstId, roleCode),
+            unitCodeSet,
+            FlowOrganize::getUnitCode,
+            flowOrganizeDao::deleteObject,
+            unitCode -> flowOrganizeDao.saveNewObject(
+                new FlowOrganize(flowInstId, unitCode, roleCode, assignDate)));
     }
 
     @Override

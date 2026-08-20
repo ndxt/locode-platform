@@ -5,6 +5,7 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowRuntimeQueryService;
+import net.locode.platform.workflow.service.utils.PageBindingSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -105,12 +106,8 @@ public class FlowRuntimeQueryServiceImpl implements FlowRuntimeQueryService {
                 continue;
             }
             nodeInst.setNodeName(node.getNodeName());
-            nodeInst.setOptParamsJson(JSONObject.of(
-                "applicationId", node.getApplicationId(),
-                "moduleId", node.getModuleId(),
-                "optApiId", node.getOptCode(),
-                "optParam", node.getOptParam(),
-                "flowCode", node.getFlowCode()));
+            // 页面绑定统一出参（PageBindingSupport 解析 optParam；pageId=optCode）
+            nodeInst.setOptParamsJson(PageBindingSupport.buildBindingOutput(node));
         }
         return nodeInstList;
     }

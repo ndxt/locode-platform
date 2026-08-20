@@ -44,6 +44,7 @@ public class FlowDispatchOperation implements BizOperation {
 
      * resetNode:
      * closeNodeType: "关闭节点类型（可选，默认A）",
+     * userCode: "重置后节点的办理人代码（可选，传入时重置后任务静态指定给该用户）",
 
      * addPreNode:
      * flowInstId: "流程实例ID（必填）",
@@ -73,19 +74,12 @@ public class FlowDispatchOperation implements BizOperation {
                     messageSource.getMessage("error.701.field_is_blank",
                             new Object[]{"nodeInstId"}, dataOptContext.getLocale()));
         }
-        NodeInstance nodeInstance = flowRuntimeQueryService.getNodeInstById(nodeInstId);
-        FlowInstance flowInstance = nodeInstance == null ? null : flowRuntimeQueryService.getFlowInstById(nodeInstance.getFlowInstId());
-        if (nodeInstance == null || flowInstance == null) {
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
+        var nodeContext = WorkflowDdeTenantGuard.prepareNodeOperation(
+            dataOptContext, flowRuntimeQueryService, nodeInstId, true);
+        if (nodeContext.error() != null) {
+            return nodeContext.error();
         }
-        WorkflowDdeTenantGuard.assertNode(dataOptContext, flowInstance, nodeInstance);
-        UserInfo managerUser = dataOptContext.getCurrentUser();
-        if (managerUser == null) {
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    messageSource.getMessage("error.701.field_is_blank",
-                            new Object[]{"currentUser"}, dataOptContext.getLocale()));
-        }
+        UserInfo managerUser = nodeContext.currentUser();
         return switch (optType) {
             case "rollbackNode" -> handleRollbackNode(nodeInstId, managerUser);
             case "reclaimNode" -> handleReclaimNode(nodeInstId, managerUser);
@@ -114,7 +108,7 @@ public class FlowDispatchOperation implements BizOperation {
         flowNodeDispatchService.resetFlowToThisNode(nodeInstId, closeNodeType, managerUser);
         String userCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "userCode", null);
         if (StringUtils.isNotBlank(userCode)) {
-            flowNodeMaintenanceService.assignNodeTask(nodeInstId, userCode, managerUser, "重置节点时指定");
+            flowNodeMaintenanceService.assignNodeTask(nodeInstId, userCode, managerUser, "重置节点时指定办理人");
         }
         return BizOptUtil.createResponseSuccessData(1);
     }

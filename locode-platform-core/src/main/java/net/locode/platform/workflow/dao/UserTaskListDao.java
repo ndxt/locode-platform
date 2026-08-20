@@ -84,7 +84,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "a.FLOW_OPT_TAG, b.NODE_INST_ID, b.UNIT_CODE, b.USER_CODE, b.ROLE_TYPE," +
         "b.ROLE_CODE, b.TASK_ASSIGNED, '引擎分配' as AUTH_DESC, c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE," +
         "c.OPT_TYPE as NODE_OPT_TYPE, c.OPT_PARAM, b.CREATE_TIME, b.deadline_time as node_Expire_Time, " +
-        "c.OPT_CODE, c.EXPIRE_OPT, c.STAGE_CODE, b.GRANTOR, b.last_updator," +
+        "c.OPT_CODE as OPT_API_ID, c.EXPIRE_OPT, c.STAGE_CODE, b.GRANTOR, b.last_updator," +
         "b.LAST_UPDATE_TIME, b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APPLICATION_ID, a.USER_CODE as CREATOR_CODE, " +
         "b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
         "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token " +
@@ -99,7 +99,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
             "a.FLOW_OPT_TAG, b.NODE_INST_ID, b.UNIT_CODE, " + userCodeExpr + ", b.ROLE_TYPE, " +
             "b.ROLE_CODE, " + authDescExpr + ", c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE, " +
             "c.OPT_TYPE as NODE_OPT_TYPE, c.OPT_PARAM, b.CREATE_TIME, b.deadline_time as node_Expire_Time, " +
-            "c.OPT_CODE, c.EXPIRE_OPT, c.STAGE_CODE, " + grantorExpr + ", b.last_updator, " +
+            "c.OPT_CODE as OPT_API_ID, c.EXPIRE_OPT, c.STAGE_CODE, " + grantorExpr + ", b.last_updator, " +
             "b.LAST_UPDATE_TIME, b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APPLICATION_ID, " +
             "a.USER_CODE as CREATOR_CODE, b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
             "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time, a.create_time as flow_create_time, " +

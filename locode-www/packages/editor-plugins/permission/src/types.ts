@@ -98,6 +98,8 @@ export interface PermissionDataScopeOption {
   name: string;
   memo?: string;
   moduleId?: string;
+  /** 过滤表达式，编辑数据范围时需要 */
+  filterCondition?: string;
 }
 
 /** 数据范围定义记录（F_OPT_DATA_SCOPE 一行），数据范围管理视图的编辑对象 */

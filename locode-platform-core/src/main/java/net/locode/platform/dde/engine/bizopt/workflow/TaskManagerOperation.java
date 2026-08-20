@@ -7,6 +7,7 @@ import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -31,6 +32,11 @@ import java.util.*;
 @Service("taskManagerOperation")
 public class TaskManagerOperation implements BizOperation {
 
+    /**
+     * 任务迁移按流程实例 ID 分批执行的单批大小：既限制 IN 子句长度，也避免一次性加载全量流程实例。
+     */
+    private static final int MOVE_TASK_BATCH_SIZE = 500;
+
     @Autowired
     private RoleRelegateService roleRelegateService;
 
@@ -44,8 +50,9 @@ public class TaskManagerOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
-     * 待办管理：任务委托（新建、修改、回收）、任务转移（按照不同纬度筛选转移）
-     * taskType: "moveTask | createRelegate | listGrantee | listGrantor | deleteRelegate",
+     * 待办管理：任务委托（新建、修改、状态启停、回收、按模块批量）、任务转移（按照不同纬度筛选转移）
+     * taskType: "moveTask | createRelegate | updateRelegate | changeRelegateValid | batchRelegateByModule
+     *            | listGrantee | listGrantor | listRelegates | deleteRelegate",
      *
      * moveTask:
      * fromUserCode: "原任务处理人代码（必填）",
@@ -65,6 +72,7 @@ public class TaskManagerOperation implements BizOperation {
      * roleType: "角色类型（可选）",
      * roleCode: "角色代码（可选）",
      * moduleId: "业务模块ID（可选）",
+     * relegateStatus: "委托状态（可选，T 生效 / F 失效，默认 T）",
      * grantDesc: "委托描述（可选）",
      *
      * listGrantee/listGrantor:
@@ -81,6 +89,22 @@ public class TaskManagerOperation implements BizOperation {
      *      }
      *    ]
      * },
+     *
+     * updateRelegate:
+     * relegateId: "委托ID（必填）",
+     * 其余字段同 createRelegate（可选，仅覆盖提供的字段）,
+     *
+     * changeRelegateValid:
+     * relegateId: "委托ID（必填）",
+     * relegateStatus: "目标状态（必填，T 生效 / F 失效）",
+     *
+     * batchRelegateByModule:
+     * grantor/grantee 必填，其余同 createRelegate,
+     * relateType: "关联类型 all=应用全部模块 / module=指定模块（默认module）",
+     * moduleIds: "模块ID列表（relateType=module 时必填）",
+     *
+     * listRelegates:
+     * 委托管理列表查询（租户内全量，可经 queryParams 过滤）,
      *
      * deleteRelegate:
      * relegateId: "委托ID（优先）",
@@ -104,8 +128,12 @@ public class TaskManagerOperation implements BizOperation {
         return switch (taskType) {
             case "moveTask" -> handleMoveTask(bizOptNode, varTrans, dataOptContext);
             case "createRelegate" -> handleCreateRelegate(bizOptNode, varTrans, dataOptContext);
+            case "updateRelegate" -> handleUpdateRelegate(bizOptNode, varTrans, dataOptContext);
+            case "changeRelegateValid" -> handleChangeRelegateValid(bizOptNode, varTrans, dataOptContext);
+            case "batchRelegateByModule" -> handleBatchRelegateByModule(bizOptNode, varTrans, dataOptContext);
             case "listGrantee" -> handleListRelegate(bizModel, bizOptNode, varTrans, dataOptContext, true);
             case "listGrantor" -> handleListRelegate(bizModel, bizOptNode, varTrans, dataOptContext, false);
+            case "listRelegates" -> handleListAllRelegates(bizModel, bizOptNode, varTrans, dataOptContext);
             case "deleteRelegate" -> handleDeleteRelegate(bizOptNode, varTrans, dataOptContext);
             default -> ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("dde.614.parameter_not_correct",
@@ -153,9 +181,8 @@ public class TaskManagerOperation implements BizOperation {
             || StringUtils.isNotBlank(flowOptTag) || (!isAllApp && StringUtils.isNotBlank(applicationId));
         if (needFlowFilter) {
             Map<String, Object> flowFilters = new HashMap<>();
-            if (StringUtils.isNotBlank(topUnit)) {
-                flowFilters.put("topUnit", topUnit);
-            }
+            // topUnit 来自 requireTopUnit，必非空
+            flowFilters.put("topUnit", topUnit);
             if (!isAllApp && StringUtils.isNotBlank(applicationId)) {
                 flowFilters.put("applicationId", applicationId);
             }
@@ -170,24 +197,60 @@ public class TaskManagerOperation implements BizOperation {
             }
             WorkflowQueryCondition condition = WorkflowQueryCondition.fromMap(flowFilters);
             condition.applyTrustTenant(topUnit, isAllApp ? null : applicationId);
-            JSONArray flowInstList = flowQueryService.listFlowInstance(condition, PageDesc.createNotPaging());
-            List<String> flowInstIds = new ArrayList<>();
-            if (flowInstList != null) {
-                for (int i = 0; i < flowInstList.size(); i++) {
-                    String fInstId = flowInstList.getJSONObject(i).getString("flowInstId");
-                    if (StringUtils.isNotBlank(fInstId)) {
-                        flowInstIds.add(fInstId);
-                    }
-                }
-            }
+            // 分页迭代收集流程实例 ID，避免一次性加载全量实例列表（大租户内存风险）
+            List<String> flowInstIds = listFlowInstIds(condition);
             if (flowInstIds.isEmpty()) {
                 return BizOptUtil.createResponseSuccessData(0);
             }
-            nodeFilters.put("flowInstIds_in", flowInstIds.toArray(String[]::new));
+            // 按批迁移：限制 IN 子句长度；迁移操作幂等（按 fromUserCode 过滤），
+            // 中途失败时已提交批次保留，重跑只会继续迁移剩余任务
+            return BizOptUtil.createResponseSuccessData(
+                transferInBatches(nodeFilters, flowInstIds, fromUserCode, toUserCode, managerUser));
         }
 
         int movedCount = flowTaskTransferService.moveUserTaskTo(nodeFilters, fromUserCode, toUserCode, managerUser, "api");
         return BizOptUtil.createResponseSuccessData(movedCount);
+    }
+
+    /**
+     * 分页迭代查询流程实例，仅收集 flowInstId，避免一次加载完整实例 JSON 列表。
+     */
+    private List<String> listFlowInstIds(WorkflowQueryCondition condition) {
+        List<String> flowInstIds = new ArrayList<>();
+        PageDesc pageDesc = new PageDesc(1, MOVE_TASK_BATCH_SIZE);
+        while (true) {
+            JSONArray pageList = flowQueryService.listFlowInstance(condition, pageDesc);
+            if (pageList == null || pageList.isEmpty()) {
+                break;
+            }
+            for (int i = 0; i < pageList.size(); i++) {
+                String fInstId = pageList.getJSONObject(i).getString("flowInstId");
+                if (StringUtils.isNotBlank(fInstId)) {
+                    flowInstIds.add(fInstId);
+                }
+            }
+            if (pageList.size() < MOVE_TASK_BATCH_SIZE) {
+                break;
+            }
+            pageDesc.setPageNo(pageDesc.getPageNo() + 1);
+        }
+        return flowInstIds;
+    }
+
+    /**
+     * 按流程实例 ID 分批执行任务迁移并累计实际迁移数。
+     */
+    private int transferInBatches(Map<String, Object> nodeFilters, List<String> flowInstIds,
+                                  String fromUserCode, String toUserCode, UserInfo managerUser) {
+        int movedCount = 0;
+        for (int i = 0; i < flowInstIds.size(); i += MOVE_TASK_BATCH_SIZE) {
+            List<String> batch = flowInstIds.subList(i, Math.min(i + MOVE_TASK_BATCH_SIZE, flowInstIds.size()));
+            Map<String, Object> batchFilters = new HashMap<>(nodeFilters);
+            batchFilters.put("flowInstIds_in", batch.toArray(String[]::new));
+            movedCount += flowTaskTransferService.moveUserTaskTo(
+                batchFilters, fromUserCode, toUserCode, managerUser, "api");
+        }
+        return movedCount;
     }
 
     private ResponseData handleCreateRelegate(OptNode bizOptNode, BizModelJSONTransform varTrans,
@@ -211,11 +274,20 @@ public class TaskManagerOperation implements BizOperation {
         roleRelegate.setRoleType(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "roleType", null));
         roleRelegate.setRoleCode(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "roleCode", null));
         roleRelegate.setGrantDesc(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "grantDesc", null));
-        roleRelegate.setRelegateStatus("T");
+        // 委托状态可配置：T 生效 / F 失效，缺省 T
+        String relegateStatus = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "relegateStatus", "T");
+        if (!"T".equals(relegateStatus) && !"F".equals(relegateStatus)) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("dde.614.parameter_not_correct",
+                    new Object[]{"relegateStatus"}, dataOptContext.getLocale()));
+        }
+        roleRelegate.setRelegateStatus(relegateStatus);
         String topUnit = WorkflowDdeTenantGuard.requireTopUnit(dataOptContext);
         roleRelegate.setTopUnit(topUnit);
-        roleRelegate.setApplicationId(dataOptContext.getOptApiInfo().getApplicationId());
-        String moduleId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "moduleId", dataOptContext.getOptApiInfo().getModuleId());
+        IOptApiInfo optApiInfo = dataOptContext.getOptApiInfo();
+        roleRelegate.setApplicationId(optApiInfo == null ? null : optApiInfo.getApplicationId());
+        String moduleId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "moduleId",
+            optApiInfo == null ? null : optApiInfo.getModuleId());
         roleRelegate.setModuleId(moduleId);
         roleRelegateService.saveRelegate(roleRelegate);
         return BizOptUtil.createResponseSuccessData(1);
@@ -260,7 +332,153 @@ public class TaskManagerOperation implements BizOperation {
             relegateList = new JSONArray();
         }
         bizModel.putDataSet(bizOptNode.getId(), relegateList);
-        return BizOptUtil.createResponseSuccessData(relegateList == null ? 0 : relegateList.size());
+        return BizOptUtil.createResponseSuccessData(relegateList.size());
+    }
+
+    private RoleRelegate requireRelegateInTenant(DataOptContext dataOptContext, String relegateId) {
+        RoleRelegate existing = roleRelegateService.getRoleRelegateById(relegateId);
+        if (existing == null) {
+            return null;
+        }
+        String topUnit = WorkflowDdeTenantGuard.requireTopUnit(dataOptContext);
+        if (!Strings.CS.equals(topUnit, existing.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                messageSource.getMessage("workflow.403.relegate_not_belong_to_tenant",
+                    null, dataOptContext.getLocale()));
+        }
+        return existing;
+    }
+
+    private ResponseData handleUpdateRelegate(OptNode bizOptNode, BizModelJSONTransform varTrans,
+                                              DataOptContext dataOptContext) {
+        String relegateId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "relegateId", null);
+        if (StringUtils.isBlank(relegateId)) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("error.701.field_is_blank",
+                    new Object[]{"relegateId"}, dataOptContext.getLocale()));
+        }
+        RoleRelegate existing = requireRelegateInTenant(dataOptContext, relegateId);
+        if (existing == null) {
+            return BizOptUtil.createResponseSuccessData(0);
+        }
+        // 仅覆盖提供的字段（null 不覆盖），保持未提供字段的原值
+        String grantee = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "grantee", null);
+        if (StringUtils.isNotBlank(grantee)) {
+            existing.setGrantee(grantee);
+        }
+        Date expireTime = DatetimeOpt.castObjectToDate(OptNodeParamUtil.getParam(bizOptNode, varTrans, "expireTime"));
+        if (expireTime != null) {
+            existing.setExpireTime(expireTime);
+        }
+        String unitCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "unitCode", null);
+        if (StringUtils.isNotBlank(unitCode)) {
+            existing.setUnitCode(unitCode);
+        }
+        String roleType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "roleType", null);
+        if (StringUtils.isNotBlank(roleType)) {
+            existing.setRoleType(roleType);
+        }
+        String roleCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "roleCode", null);
+        if (StringUtils.isNotBlank(roleCode)) {
+            existing.setRoleCode(roleCode);
+        }
+        String grantDesc = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "grantDesc", null);
+        if (StringUtils.isNotBlank(grantDesc)) {
+            existing.setGrantDesc(grantDesc);
+        }
+        String relegateStatus = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "relegateStatus", null);
+        if (StringUtils.isNotBlank(relegateStatus)) {
+            existing.setRelegateStatus(relegateStatus);
+        }
+        roleRelegateService.updateRelegate(existing);
+        return BizOptUtil.createResponseSuccessData(1);
+    }
+
+    private ResponseData handleChangeRelegateValid(OptNode bizOptNode, BizModelJSONTransform varTrans,
+                                                   DataOptContext dataOptContext) {
+        String relegateId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "relegateId", null);
+        String relegateStatus = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "relegateStatus", null);
+        if (StringUtils.isBlank(relegateId) || StringUtils.isBlank(relegateStatus)
+                || (!"T".equals(relegateStatus) && !"F".equals(relegateStatus))) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("dde.614.parameter_not_correct",
+                    new Object[]{"relegateId | relegateStatus"}, dataOptContext.getLocale()));
+        }
+        RoleRelegate existing = requireRelegateInTenant(dataOptContext, relegateId);
+        if (existing == null) {
+            return BizOptUtil.createResponseSuccessData(0);
+        }
+        RoleRelegate change = new RoleRelegate();
+        change.setRelegateId(relegateId);
+        change.setRelegateStatus(relegateStatus);
+        change.setTopUnit(existing.getTopUnit());
+        roleRelegateService.changeRelegateValid(change);
+        return BizOptUtil.createResponseSuccessData(1);
+    }
+
+    private ResponseData handleBatchRelegateByModule(OptNode bizOptNode, BizModelJSONTransform varTrans,
+                                                     DataOptContext dataOptContext) {
+        String grantor = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "grantor", null);
+        String grantee = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "grantee", null);
+        if (StringUtils.isBlank(grantor) || StringUtils.isBlank(grantee)) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("error.701.field_is_blank",
+                    new Object[]{"grantor | grantee"}, dataOptContext.getLocale()));
+        }
+        String relateType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "relateType", "module");
+        List<String> moduleIds = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "moduleIds");
+        if (!"all".equals(relateType) && (moduleIds == null || moduleIds.isEmpty())) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("error.701.field_is_blank",
+                    new Object[]{"moduleIds"}, dataOptContext.getLocale()));
+        }
+
+        RoleRelegate roleRelegate = new RoleRelegate();
+        roleRelegate.setGrantor(grantor);
+        roleRelegate.setGrantee(grantee);
+        Date expireTime = DatetimeOpt.castObjectToDate(OptNodeParamUtil.getParam(bizOptNode, varTrans, "expireTime"));
+        if (expireTime != null) {
+            roleRelegate.setExpireTime(expireTime);
+        }
+        roleRelegate.setUnitCode(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "unitCode", null));
+        roleRelegate.setRoleType(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "roleType", null));
+        roleRelegate.setRoleCode(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "roleCode", null));
+        roleRelegate.setGrantDesc(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "grantDesc", null));
+        String relegateStatus = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "relegateStatus", "T");
+        if (!"T".equals(relegateStatus) && !"F".equals(relegateStatus)) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("dde.614.parameter_not_correct",
+                    new Object[]{"relegateStatus"}, dataOptContext.getLocale()));
+        }
+        roleRelegate.setRelegateStatus(relegateStatus);
+        roleRelegate.setTopUnit(WorkflowDdeTenantGuard.requireTopUnit(dataOptContext));
+        IOptApiInfo optApiInfo = dataOptContext.getOptApiInfo();
+        roleRelegate.setApplicationId(optApiInfo == null ? null : optApiInfo.getApplicationId());
+
+        roleRelegateService.batchRelegateByModule(roleRelegate, relateType,
+            moduleIds == null ? List.of() : moduleIds);
+        return BizOptUtil.createResponseSuccessData(1);
+    }
+
+    private ResponseData handleListAllRelegates(BizModel bizModel, OptNode bizOptNode,
+                                                BizModelJSONTransform varTrans, DataOptContext dataOptContext) {
+        Map<String, Object> filterMap = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "queryParams");
+        if (filterMap == null) {
+            filterMap = new HashMap<>();
+        }
+        String topUnit = WorkflowDdeTenantGuard.requireTopUnit(dataOptContext);
+        filterMap.put("topUnit", topUnit);
+        int pageNo = NumberBaseOpt.castObjectToInteger(filterMap.get("pageNo"), 1);
+        int pageSize = NumberBaseOpt.castObjectToInteger(filterMap.get("pageSize"), 20);
+        if (pageNo < 1 || pageSize < 1 || pageSize > 1000) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("dde.614.parameter_not_correct",
+                    new Object[]{"pageNo/pageSize"}, dataOptContext.getLocale()));
+        }
+        List<RoleRelegate> relegates = roleRelegateService.listRoleRelegates(filterMap, new PageDesc(pageNo, pageSize));
+        JSONArray relegateArray = relegates == null ? new JSONArray() : new JSONArray(relegates);
+        bizModel.putDataSet(bizOptNode.getId(), relegateArray);
+        return BizOptUtil.createResponseSuccessData(relegateArray.size());
     }
 
     private ResponseData handleDeleteRelegate(OptNode bizOptNode, BizModelJSONTransform varTrans,
@@ -273,7 +491,9 @@ public class TaskManagerOperation implements BizOperation {
             }
             String topUnit = WorkflowDdeTenantGuard.requireTopUnit(dataOptContext);
             if (!Strings.CS.equals(topUnit, roleRelegate.getTopUnit())) {
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托记录不属于当前租户");
+                return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    messageSource.getMessage("workflow.403.relegate_not_belong_to_tenant",
+                        null, dataOptContext.getLocale()));
             }
             roleRelegateService.deleteRoleRelegate(topUnit, relegateId);
             return BizOptUtil.createResponseSuccessData(1);
@@ -293,11 +513,13 @@ public class TaskManagerOperation implements BizOperation {
         String topUnit = WorkflowDdeTenantGuard.requireTopUnit(dataOptContext);
         filterMap.put("topUnit", topUnit);
         List<RoleRelegate> relegateList = roleRelegateService.listRoleRelegates(filterMap, PageDesc.createNotPaging());
+        int deletedCount = 0;
         if (relegateList != null) {
             for (RoleRelegate roleRelegate : relegateList) {
                 roleRelegateService.deleteRoleRelegate(topUnit, roleRelegate.getRelegateId());
+                deletedCount++;
             }
         }
-        return BizOptUtil.createResponseSuccessData(1);
+        return BizOptUtil.createResponseSuccessData(deletedCount);
     }
 }

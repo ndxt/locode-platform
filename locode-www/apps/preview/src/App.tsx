@@ -482,6 +482,7 @@ export function buildApplicationsRuntimePageUrl(
     issueNo?: string | number | undefined;
     issueTaskId?: string | undefined;
     ideOrigin?: string | undefined;
+    query?: Record<string, string | number | boolean | undefined> | undefined;
   },
   options: ApplicationsRuntimeUrlOptions = {},
 ): string {
@@ -501,6 +502,12 @@ export function buildApplicationsRuntimePageUrl(
   }
   if (input.ideOrigin) {
     params.set('sourceIdeOrigin', input.ideOrigin);
+  }
+  // 附加业务参数（工作流任务上下文等），自动成为目标页 params.*
+  for (const [key, value] of Object.entries(input.query ?? {})) {
+    if (value !== undefined && value !== null && String(value).trim() !== '') {
+      params.set(key, String(value));
+    }
   }
   const path =
     !input.direct && input.applicationId
@@ -1486,6 +1493,7 @@ function PreviewShellAppContent({
       const isMobileFile = fileType === 'mobile';
       const runtimeUrl = buildApplicationsRuntimePageUrl({
         pageId: node.id,
+        ...(isPlainRecord(payload.query) ? { query: payload.query as Record<string, string> } : {}),
         ...(!isMobileFile ? { applicationId: runtimeProjectId } : {}),
         ...(token ? { token } : {}),
         ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),

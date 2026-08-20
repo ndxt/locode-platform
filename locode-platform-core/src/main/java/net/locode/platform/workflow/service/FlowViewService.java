@@ -26,11 +26,14 @@ public interface FlowViewService {
     JSONObject viewFlowNodeInstance(String flowInstId);
 
     /**
-     * 获取节点实例统计信息
-     * @param searchColumn
-     * @param pageDesc
-     * @return
+     * 按查询类型获取节点实例列表/视图/状态统计（queryType：C 已完成 / N 待办 / A 所有 / V 总揽 / S 状态统计）。
+     * Service 层只返回数据，分页信息通过 pageDesc 回写（列表分支由 DAO 回写，视图/统计分支回写为结果条数），
+     * 响应包装由 Controller 负责。
+     *
+     * @param searchColumn 查询条件（含 queryType、flowInstId/flowCode 等）
+     * @param pageDesc     分页参数，同时承载 totalRows 回写
+     * @return 节点实例 JSONArray
      */
-    ResponseData queryNodeInstancesByType(Map<String, Object> searchColumn, PageDesc pageDesc);
+    JSONArray queryNodeInstancesByType(Map<String, Object> searchColumn, PageDesc pageDesc);
 
 }

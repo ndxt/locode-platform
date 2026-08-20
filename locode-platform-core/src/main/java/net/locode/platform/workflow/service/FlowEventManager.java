@@ -17,4 +17,20 @@ public interface FlowEventManager {
     void saveNewEvent(FlowEventInfo event);
 
     void updateEvent(FlowEventInfo event);
+
+    /**
+     * 乐观认领待处理事件（独立事务提交，保证集群并发下认领即时生效）。
+     *
+     * @param event 待认领的事件
+     * @return 认领行数，0 表示已被其他实例认领
+     */
+    int claimEvent(FlowEventInfo event);
+
+    /**
+     * 恢复认领超时（处理实例崩溃遗留 P 状态）的事件为待处理。
+     *
+     * @param staleBefore 认领时间早于该时刻的将被复位
+     * @return 复位行数
+     */
+    int recoverStaleClaims(java.util.Date staleBefore);
 }

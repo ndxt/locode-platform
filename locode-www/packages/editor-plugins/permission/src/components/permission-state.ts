@@ -19,6 +19,8 @@ interface PermissionStateSnapshot {
   apiResources: PermissionApiResource[];
   apiResourcesLoaded: boolean;
   dataScopeOptions: PermissionDataScopeOption[];
+  /** 数据范围选项最近一次加载失败的错误消息，空串表示正常 */
+  dataScopeOptionsError: string;
   menuRoleGrants: PermissionMenuRoleGrant[];
   apiGrants: PermissionRoleApiGrant[];
   dataScopes: PermissionRoleDataScope[];
@@ -91,6 +93,7 @@ let storeSnapshot: PermissionStateStore = {
   apiResources: [],
   apiResourcesLoaded: false,
   dataScopeOptions: [],
+  dataScopeOptionsError: '',
   menuRoleGrants: [],
   apiGrants: [],
   dataScopes: [],
@@ -103,6 +106,8 @@ let backendPermissionLoadVersion = 0;
 let backendPermissionLoadedKey = '';
 let backendPermissionLoadingKey = '';
 let backendPermissionLoadingPromise: Promise<void> | null = null;
+let dataScopeOptionsLoadedKey = '';
+let dataScopeOptionsLoadingPromise: Promise<void> | null = null;
 
 function emitChange() {
   for (const listener of listeners) {
@@ -138,6 +143,7 @@ export const permissionStateTestSupport = {
   normalizeRoleApiPowerState,
   async reloadBackend(context: PluginContext) {
     backendPermissionLoadedKey = '';
+    dataScopeOptionsLoadedKey = '';
     await loadBackendPermissionState(context);
   },
 };
@@ -156,24 +162,40 @@ function trimApiPermissionState(resources: PermissionApiResource[]) {
 }
 
 function loadApiResources(context: PluginContext) {
-  const filesystem = getPluginStorageAccess(context).filesystem;
   const version = ++apiResourceLoadVersion;
-  updateSnapshot({ apiResourcesLoaded: false });
-  void loadApiResourcesFromFilesystem(filesystem)
-    .then((apiResources) => {
-      if (version !== apiResourceLoadVersion) {
-        return;
-      }
-      updateSnapshot({ apiResources, apiResourcesLoaded: true });
-      trimApiPermissionState(apiResources);
-    })
-    .catch(() => {
-      if (version !== apiResourceLoadVersion) {
-        return;
-      }
-      updateSnapshot({ apiResources: [], apiResourcesLoaded: true });
-      trimApiPermissionState([]);
-    });
+
+  const tryLoad = (attempt: number): void => {
+    const filesystem = getPluginStorageAccess(context).filesystem;
+    if (!filesystem && attempt < 5) {
+      setTimeout(() => tryLoad(attempt + 1), 500);
+      return;
+    }
+    void loadApiResourcesFromFilesystem(filesystem)
+      .then((apiResources) => {
+        if (version !== apiResourceLoadVersion) {
+          return;
+        }
+        if (apiResources.length > 0) {
+          updateSnapshot({ apiResources, apiResourcesLoaded: true });
+        } else if (attempt >= 4) {
+          updateSnapshot({ apiResources: [], apiResourcesLoaded: true });
+        } else {
+          updateSnapshot({ apiResources: [] });
+          setTimeout(() => tryLoad(attempt + 1), 500);
+          return;
+        }
+        trimApiPermissionState(apiResources);
+      })
+      .catch(() => {
+        if (version !== apiResourceLoadVersion) {
+          return;
+        }
+        updateSnapshot({ apiResources: [], apiResourcesLoaded: true });
+        trimApiPermissionState([]);
+      });
+  };
+
+  tryLoad(0);
 }
 
 interface BackendRequestOptions {
@@ -422,11 +444,13 @@ function normalizeBackendDataScopeOptions(value: unknown): PermissionDataScopeOp
       }
       const memo = pickString(row, ['scopeMemo', 'memo']);
       const moduleId = pickString(row, ['moduleId']);
+      const filterCondition = pickString(row, ['filterCondition']);
       return {
         code,
         name: pickString(row, ['scopeName', 'name']) || code,
         ...(memo ? { memo } : {}),
         ...(moduleId ? { moduleId } : {}),
+        ...(filterCondition ? { filterCondition } : {}),
       };
     })
     .filter((option): option is PermissionDataScopeOption => Boolean(option));
@@ -479,6 +503,96 @@ async function requestBackend<T>(
   return await request<T>(path, options);
 }
 
+/**
+ * 单独加载/刷新应用级数据范围选项（F_OPT_DATA_SCOPE）。
+ * 角色授权界面与数据范围管理视图共享这一份数据；数据范围定义页增删改后
+ * 应以 force=true 调用，保证角色授权界面同步看到最新定义。
+ * 失败时清空选项、记录 dataScopeOptionsError 并向上抛出，便于调用方提示。
+ */
+export function refreshDataScopeOptions(context: PluginContext, force = false): Promise<void> {
+  const request = context.backend?.request;
+  const applicationId = context.backend?.applicationId?.trim();
+  if (!request || !applicationId) {
+    dataScopeOptionsLoadedKey = '';
+    updateSnapshot({ dataScopeOptions: [], dataScopeOptionsError: '' });
+    return Promise.resolve();
+  }
+  if (!force && dataScopeOptionsLoadedKey === applicationId) {
+    return Promise.resolve();
+  }
+  if (dataScopeOptionsLoadingPromise) {
+    return dataScopeOptionsLoadingPromise;
+  }
+  dataScopeOptionsLoadingPromise = (async () => {
+    try {
+      const payload = await requestBackend<unknown>(
+        context,
+        `/dde/optScope/application/${encodeURIComponent(applicationId)}`,
+      );
+      updateSnapshot({
+        dataScopeOptions: normalizeBackendDataScopeOptions(payload),
+        dataScopeOptionsError: '',
+      });
+      dataScopeOptionsLoadedKey = applicationId;
+    } catch (error) {
+      dataScopeOptionsLoadedKey = '';
+      updateSnapshot({
+        dataScopeOptions: [],
+        dataScopeOptionsError:
+          error instanceof Error && error.message ? error.message : '数据范围加载失败。',
+      });
+      throw error;
+    } finally {
+      dataScopeOptionsLoadingPromise = null;
+    }
+  })();
+  return dataScopeOptionsLoadingPromise;
+}
+
+/** 失效数据范围选项缓存，下次 refreshDataScopeOptions 会重新请求 */
+export function invalidateDataScopeOptions() {
+  dataScopeOptionsLoadedKey = '';
+}
+
+/**
+ * 单独回读某角色在应用下的接口权限授权（fingerprint 乐观锁的来源）。
+ * 整体加载时若后端不可用，对应角色的授权会被静默跳过；保存前发现缺失时
+ * 用本函数按需恢复，避免强制用户整页刷新。
+ */
+export async function refreshRoleApiPowerGrant(
+  context: PluginContext,
+  roleCode: string,
+): Promise<void> {
+  const applicationId = context.backend?.applicationId?.trim();
+  if (!applicationId) {
+    throw new Error('当前环境缺少 applicationId，无法回读接口权限。');
+  }
+  const payload = await requestBackend<unknown>(
+    context,
+    `/sys/power/rolePower/${encodeURIComponent(roleCode)}/application/${encodeURIComponent(applicationId)}`,
+  );
+  const parsed = normalizeRoleApiPowerState(payload, roleCode);
+  const manageableApiIds = storeSnapshot.apiResourcesLoaded
+    ? new Set(storeSnapshot.apiResources.map((resource) => resource.id))
+    : undefined;
+  const apiIds = manageableApiIds
+    ? parsed.apiIds.filter((apiId) => manageableApiIds.has(apiId))
+    : parsed.apiIds;
+  const scopes = parsed.scopes.filter(
+    (scope) => !manageableApiIds || manageableApiIds.has(scope.apiId),
+  );
+  updateSnapshot({
+    apiGrants: [
+      ...storeSnapshot.apiGrants.filter((grant) => grant.roleId !== roleCode),
+      { roleId: roleCode, apiIds, fingerprint: parsed.fingerprint },
+    ],
+    dataScopes: [
+      ...storeSnapshot.dataScopes.filter((scope) => scope.roleId !== roleCode),
+      ...scopes,
+    ],
+  });
+}
+
 async function loadBackendPermissionState(context: PluginContext) {
   const request = context.backend?.request;
   const applicationId = context.backend?.applicationId?.trim();
@@ -495,6 +609,7 @@ async function loadBackendPermissionState(context: PluginContext) {
       apiGrants: [],
       dataScopes: [],
       dataScopeOptions: [],
+      dataScopeOptionsError: '',
     });
     return;
   }
@@ -510,17 +625,15 @@ async function loadBackendPermissionState(context: PluginContext) {
   const version = ++backendPermissionLoadVersion;
   backendPermissionLoadingKey = loadKey;
   backendPermissionLoadingPromise = (async () => {
-    const [rolePayload, menuPayload, dataScopePayload] = await Promise.all([
+    const [rolePayload, menuPayload] = await Promise.all([
       requestBackend<unknown>(context, `/sys/power/topUnitRole/${encodeURIComponent(topUnit)}`, {
         query: { topUnit, pageSize: -1, pageNo: 1 },
       }),
       requestBackend<unknown>(context, `/app/module/list/${encodeURIComponent(applicationId)}`, {
         query: { topUnit, applicationId },
       }),
-      requestBackend<unknown>(
-        context,
-        `/dde/optScope/application/${encodeURIComponent(applicationId)}`,
-      ).catch(() => null),
+      // 数据范围选项由独立 slice 维护（内部写入 store），失败时记录 error 但不阻断整体加载
+      refreshDataScopeOptions(context).catch(() => undefined),
     ]);
     if (version !== backendPermissionLoadVersion) {
       return;
@@ -528,7 +641,6 @@ async function loadBackendPermissionState(context: PluginContext) {
 
     const roles = normalizeBackendRoles(rolePayload);
     const menus = normalizeBackendMenus(menuPayload, applicationId);
-    const dataScopeOptions = normalizeBackendDataScopeOptions(dataScopePayload);
 
     const roleUserResults = await Promise.allSettled(
       roles.map(async (role) => {
@@ -632,7 +744,6 @@ async function loadBackendPermissionState(context: PluginContext) {
       menuRoleGrants,
       apiGrants,
       dataScopes,
-      dataScopeOptions,
     });
     backendPermissionLoadedKey = loadKey;
   })();
@@ -652,6 +763,7 @@ async function loadBackendPermissionState(context: PluginContext) {
       apiGrants: [],
       dataScopes: [],
       dataScopeOptions: [],
+      dataScopeOptionsError: '',
     });
   } finally {
     if (backendPermissionLoadingKey === loadKey) {

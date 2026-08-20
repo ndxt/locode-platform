@@ -1,6 +1,11 @@
 import type { PluginContext, PluginFileSystemService } from '@shenbi/editor-plugin-api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getPermissionStateSnapshot, permissionStateTestSupport } from './permission-state';
+import {
+  getPermissionStateSnapshot,
+  invalidateDataScopeOptions,
+  permissionStateTestSupport,
+  refreshDataScopeOptions,
+} from './permission-state';
 
 function resetState() {
   const state = getPermissionStateSnapshot();
@@ -156,5 +161,62 @@ describe('permission backend state', () => {
     await permissionStateTestSupport.reloadBackend(context);
 
     expect(getPermissionStateSnapshot().dataScopeOptions).toEqual([]);
+  });
+
+  it('picks up newly defined data scopes on force refresh (definition page linkage)', async () => {
+    let scopeRows: unknown[] = [];
+    const request = vi.fn(async (path: string) => {
+      if (path === '/dde/optScope/application/app-1') {
+        return scopeRows;
+      }
+      throw new Error(`unexpected request: ${path}`);
+    });
+    const context = {
+      backend: { applicationId: 'app-1', topUnit: 'tenant-1', request },
+    } as unknown as PluginContext;
+
+    await refreshDataScopeOptions(context);
+    expect(getPermissionStateSnapshot().dataScopeOptions).toEqual([]);
+
+    // 模拟数据范围定义页新建了一条记录后强制刷新共享选项
+    scopeRows = [
+      { optScopeCode: 'scope-test', scopeName: 'test', moduleId: 'module-dashboard' },
+    ];
+    await refreshDataScopeOptions(context);
+    expect(getPermissionStateSnapshot().dataScopeOptions).toEqual([]);
+
+    await refreshDataScopeOptions(context, true);
+    expect(getPermissionStateSnapshot().dataScopeOptions).toEqual([
+      { code: 'scope-test', name: 'test', moduleId: 'module-dashboard' },
+    ]);
+    expect(getPermissionStateSnapshot().dataScopeOptionsError).toBe('');
+  });
+
+  it('records load errors and recovers after invalidate + retry', async () => {
+    let shouldFail = true;
+    const request = vi.fn(async (path: string) => {
+      if (path === '/dde/optScope/application/app-1') {
+        if (shouldFail) {
+          throw new Error('endpoint unavailable');
+        }
+        return [{ optScopeCode: 'scope-a', scopeName: '本部门数据' }];
+      }
+      throw new Error(`unexpected request: ${path}`);
+    });
+    const context = {
+      backend: { applicationId: 'app-1', topUnit: 'tenant-1', request },
+    } as unknown as PluginContext;
+
+    await expect(refreshDataScopeOptions(context, true)).rejects.toThrow('endpoint unavailable');
+    expect(getPermissionStateSnapshot().dataScopeOptions).toEqual([]);
+    expect(getPermissionStateSnapshot().dataScopeOptionsError).toBe('endpoint unavailable');
+
+    shouldFail = false;
+    invalidateDataScopeOptions();
+    await refreshDataScopeOptions(context);
+    expect(getPermissionStateSnapshot().dataScopeOptions).toEqual([
+      { code: 'scope-a', name: '本部门数据' },
+    ]);
+    expect(getPermissionStateSnapshot().dataScopeOptionsError).toBe('');
   });
 });

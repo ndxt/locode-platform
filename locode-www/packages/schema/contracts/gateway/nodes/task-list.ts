@@ -1,34 +1,42 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
 import {
   booleanProp,
   enumOption,
   enumProp,
-  expressionStringProp,
-  mapTableProp, numberProp,
-  objectListProp,
+  mapTableProp,
+  numberProp,
   propEntry,
-  textProp, typedValueSetter,
+  textProp,
+  typedValueSetter,
 } from '../props';
 
 export const taskListProps: ContractProps = [
   propEntry(
     'taskType',
     enumProp(
-      'static | grantor | dynamic | staticGrantor | all | nodeOperators | unit',
-      [ enumOption('static', '静态待办'),
+      'static | grantor | dynamic | staticGrantor | all | complete | nodeOperators | unit',
+      [
+        enumOption('static', '静态待办'),
         enumOption('dynamic', '动态待办'),
         enumOption('grantor', '委托待办'),
         enumOption('staticGrantor', '静态+委托待办'),
         enumOption('all', '用户所有待办'),
+        enumOption('complete', '用户已办列表'),
         enumOption('nodeOperators', '节点任务列表'),
         enumOption('unit', '机构待办列表'),
       ],
       { setter: 'enum' },
     ),
   ),
-  propEntry('queryParams', mapTableProp(
-    '查询过滤条件', '参数名', '参数值')),
+  propEntry(
+    'queryParams',
+    mapTableProp(
+      '查询过滤条件（static/grantor/dynamic/staticGrantor/all 必须包含 userCode；unit 需 unitCode 或 userCode 至少其一）',
+      '参数名',
+      '参数值',
+    ),
+  ),
   propEntry('sortField', textProp('排序字段', { default: 'createTime' })),
   propEntry(
     'sortOrder',
@@ -41,14 +49,14 @@ export const taskListProps: ContractProps = [
     'pageNo',
     numberProp('页码，默认1', {
       default: 1,
-      setter: typedValueSetter({valueKinds: ['constant', 'template', 'variable'],}),
+      setter: typedValueSetter({ valueKinds: ['constant', 'template', 'variable'] }),
     }),
   ),
   propEntry(
     'pageSize',
     numberProp('每页数量，默认20', {
       default: 20,
-      setter: typedValueSetter({valueKinds: ['constant', 'template', 'variable'],}),
+      setter: typedValueSetter({ valueKinds: ['constant', 'template', 'variable'] }),
     }),
   ),
   propEntry('isReturnPageInfo', booleanProp('是否返回分页信息', { default: false })),

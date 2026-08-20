@@ -1,9 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Tabs, Tooltip, message as antdMessage } from 'antd';
-import { getPluginFeedbackAccess, type PluginContext } from '@shenbi/editor-plugin-api';
+import {
+  getPluginCommandAccess,
+  getPluginFeedbackAccess,
+  type PluginContext,
+} from '@shenbi/editor-plugin-api';
 import { Plus } from 'lucide-react';
-import type { PermissionRole, PermissionRoleDataScope, PermissionRoleUserGrant } from '../../types';
-import { usePermissionState } from '../permission-state';
+import type {
+  PermissionMenuItem,
+  PermissionRole,
+  PermissionRoleDataScope,
+  PermissionRoleUserGrant,
+} from '../../types';
+import { refreshDataScopeOptions, usePermissionState } from '../permission-state';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import { RoleApiDataPermissionTab } from './RoleApiDataPermissionTab';
 import { RoleBasicInfoTab, roleToMemberGrants, type RoleBasicInfoTabRef } from './RoleBasicInfoTab';
@@ -35,12 +44,14 @@ function getErrorMessage(error: unknown): string {
 
 export function RoleManagementView({ context }: RoleManagementViewProps) {
   const feedbackAccess = useMemo(() => getPluginFeedbackAccess(context), [context]);
+  const commandAccess = useMemo(() => getPluginCommandAccess(context), [context]);
   const {
     roles,
     users,
     menus,
     apiResources,
     dataScopeOptions,
+    dataScopeOptionsError,
     menuRoleGrants,
     apiGrants,
     dataScopes,
@@ -57,6 +68,19 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
     [selectedRole],
   );
   const displayMenus = useMemo(() => filterDisplayableMenuTree(menus), [menus]);
+
+  const handleRetryDataScopeOptions = useCallback(() => {
+    void refreshDataScopeOptions(context, true).catch((error: unknown) => {
+      void antdMessage.error(getErrorMessage(error));
+    });
+  }, [context]);
+
+  const handleOpenDataScopeDefinition = useCallback(() => {
+    void commandAccess?.execute('workbench.openView', {
+      viewId: 'permission.dataScope',
+      label: '数据范围',
+    });
+  }, [commandAccess]);
 
   useEffect(() => {
     if (selectedRoleId && roles.some((role) => role.id === selectedRoleId)) {
@@ -341,11 +365,15 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
                   label: '接口数据权限',
                   children: selectedRole ? (
                     <RoleApiDataPermissionTab
+                      context={context}
                       role={selectedRole}
                       apiResources={apiResources}
                       apiGrants={apiGrants}
                       dataScopes={dataScopes}
                       dataScopeOptions={dataScopeOptions}
+                      dataScopeOptionsError={dataScopeOptionsError}
+                      onRetryDataScopeOptions={handleRetryDataScopeOptions}
+                      onOpenDataScopeDefinition={handleOpenDataScopeDefinition}
                       onSave={handleSaveApiDataPermission}
                     />
                   ) : (

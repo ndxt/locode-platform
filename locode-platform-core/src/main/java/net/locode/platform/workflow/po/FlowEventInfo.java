@@ -46,6 +46,8 @@ public class FlowEventInfo {
     private Date optTime;
 
     public  static final String OPT_STATE_NORMAL = "N";
+    /** 处理中：定时任务已认领（集群抢占标记），处理完成置 S/F/E；认领超时会被重新置回 N */
+    public  static final String OPT_STATE_PROCESSING = "P";
     public  static final String OPT_STATE_SUCCESS = "S";
     public  static final String OPT_STATE_FAILED = "F";
     public  static final String OPT_STATE_EXPIRED = "E";

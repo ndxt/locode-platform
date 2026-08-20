@@ -11,6 +11,7 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -86,21 +87,29 @@ public class FlowViewController extends BaseController {
             FlowInstance flowInst = FlowOptAuthUtil.assertFlowInstance(
                 flowRuntimeQueryService, flowInstId, request, false);
             searchColumn.put("topUnit", flowInst.getTopUnit());
-            return flowViewService.queryNodeInstancesByType(searchColumn, pageDesc);
+            return wrapNodeStats(flowViewService.queryNodeInstancesByType(searchColumn, pageDesc), pageDesc);
         }
         if (StringUtils.isNotBlank(flowCode) && !"null".equalsIgnoreCase(flowCode)) {
             FlowInfo flowInfo = FlowOptAuthUtil.assertFlow(
                 flowDefine, flowCode, request, false, "流程定义不存在");
             searchColumn.put("topUnit", flowInfo.getTopUnit());
-            return flowViewService.queryNodeInstancesByType(searchColumn, pageDesc);
+            return wrapNodeStats(flowViewService.queryNodeInstancesByType(searchColumn, pageDesc), pageDesc);
         }
         if (StringUtils.isNotBlank(applicationId) && !"null".equalsIgnoreCase(applicationId)) {
             ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
                 applicationManager, applicationId, request, false);
             searchColumn.put("topUnit", applicationInfo.getTopUnit());
-            return flowViewService.queryNodeInstancesByType(searchColumn, pageDesc);
+            return wrapNodeStats(flowViewService.queryNodeInstancesByType(searchColumn, pageDesc), pageDesc);
         }
         throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
             I18nSupport.getMessage("workflow.611.flow_query_params_required"));
+    }
+
+    /**
+     * Service 层已改为返回纯数据（分页信息经 pageDesc 回写），
+     * HTTP 响应包装统一在 Controller 完成，保持 /flow/view/nodeStats 响应结构不变。
+     */
+    private ResponseData wrapNodeStats(JSONArray result, PageDesc pageDesc) {
+        return PageQueryResult.createJSONArrayResult(result, pageDesc).toResponseData();
     }
 }

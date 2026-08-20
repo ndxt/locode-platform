@@ -67,8 +67,7 @@ public class FlowQueryOperation implements BizOperation {
             return makeParameterError("queryType", dataOptContext);
         }
 
-        String topUnit = dataOptContext.getOptApiInfo() == null
-            ? null : dataOptContext.fetchTopUnit();
+        String topUnit = dataOptContext.fetchTopUnit();
         if (StringUtils.isBlank(topUnit)) {
             return makeFieldBlankError("topUnit", dataOptContext);
         }

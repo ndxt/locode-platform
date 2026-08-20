@@ -11,13 +11,16 @@ import com.centit.support.compiler.VariableFormula;
 import net.locode.platform.framework.notification.NoticeMessage;
 import net.locode.platform.framework.notification.NotificationCenter;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
+import net.locode.platform.workflow.dao.FlowVariableDao;
 import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.po.FlowEventInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.*;
+import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,12 +33,15 @@ import java.util.List;
 import java.util.Map;
 
 @Service
+@Slf4j
 public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
 
     @Autowired
     FlowInstanceDao flowInstanceDao;
     @Autowired
     NodeInstanceDao nodeInstanceDao;
+    @Autowired
+    FlowVariableDao flowVariableDao;
     @Autowired
     private FlowVariableService flowVariableService;
     @Autowired
@@ -60,6 +66,19 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程脚本函数缺少左括号");
         }
         return true;
+    }
+
+    /**
+     * 记录脚本函数被静默跳过的原因（参数为空、业务对象不存在等），
+     * 保持"跳过"行为不变的同时让配置错误可观察、可定位。
+     */
+    private void logSkippedFunction(String funcName, FlowInstance flowInst, NodeInstance nodeInst, String reason) {
+        if (log.isWarnEnabled()) {
+            log.warn("流程脚本函数 {} 被跳过：{}。流程实例 {}，节点实例 {}。",
+                funcName, reason,
+                flowInst == null ? null : flowInst.getFlowInstId(),
+                nodeInst == null ? null : nodeInst.getNodeInstId());
+        }
     }
 
     private boolean endFunction(VariableFormula formula){
@@ -108,6 +127,9 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
      * deleteFlowOrganize(字符串常量 roleCode);// 清除机构组
      * assignFlowOrganize(字符串常量 roleCode, 表达式 units);// 设置办件机构
      * runIf(condition, functionA , functionB) // 条件控制语句
+     * event(字符串常量 eventName[, 表达式 param]); // 向本流程发送流程事件
+     * parentEvent(字符串常量 eventName[, 表达式 param]); // 向父流程发送流程事件
+     * sendMessage(表达式 receivers, 表达式 subject, 表达式 content); // 发送系统通知消息
      * @param script  执行的脚本
      * @param flowInst 流程实例
      * @param nodeInst 节点实例
@@ -146,6 +168,16 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
     }
 
 
+    @Override
+    public Map<String, Object> runFlowScriptWithTranslate(String script, FlowInstance flowInst,
+                                                          NodeInstance nodeInst, FlowOptParamOptions options) {
+        // 变量翻译器构造依赖 DAO（父流程链/变量/机构/办件角色装载），收敛在服务层内完成
+        FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
+            nodeInst, flowInstanceDao, flowInst, flowVariableDao,
+            flowOrganizeService, flowTeamService, options);
+        return runFlowScript(script, flowInst, nodeInst, flowVarTrans, options);
+    }
+
     public LeftRightPair<String, Object> runWorkflowFunction(FlowInstance flowInst, NodeInstance nodeInst,
                                                              VariableFormula formula, FlowVariableTranslate varTrans, FlowOptParamOptions options){
         String currWord = formula.skipAWord();
@@ -167,6 +199,7 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
                     varTrans.setInnerVariable(StringBaseOpt.castObjectToString(name), nodeInst.getRunToken(), value);
                     return new LeftRightPair<>(StringBaseOpt.castObjectToString(name),  value);
                 }
+                logSkippedFunction("setValue", flowInst, nodeInst, "name 或 value 参数为空");
             }
             break;
             case "saveValue":
@@ -184,7 +217,7 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
                             retPair.getLeft(),  value);
                     return retPair;
                 }
-
+                logSkippedFunction("saveValue", flowInst, nodeInst, "name 或 value 参数为空");
             }
             break;
 
@@ -203,6 +236,7 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
                             retPair.getLeft(),  value);
                     return retPair;
                 }
+                logSkippedFunction("saveGlobalValue", flowInst, nodeInst, "name 或 value 参数为空");
             }
             break;
 
@@ -225,6 +259,7 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
                             retPair.getLeft(),  value);
                     return retPair;
                 }
+                logSkippedFunction("saveSuperValue", flowInst, nodeInst, "name 或 value 参数为空");
             }
             break;
 
@@ -236,9 +271,14 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
                 Object name = getAFunctionParam(formula);
                 Object value = getAFunctionParam(formula);
                 endFunction(formula);
-                if(name !=null && value !=null && StringUtils.isNotBlank(flowInst.getPreNodeInstId()) ) {
+                if(name == null || value == null){
+                    logSkippedFunction("saveParentValue", flowInst, nodeInst, "name 或 value 参数为空");
+                } else if(StringUtils.isBlank(flowInst.getPreNodeInstId())){
+                    logSkippedFunction("saveParentValue", flowInst, nodeInst, "流程没有父节点（preNodeInstId 为空）");
+                } else {
                     NodeInstance preNodeInst = nodeInstanceDao.getObjectWithReferences(flowInst.getPreNodeInstId());
                     if(preNodeInst == null){
+                        logSkippedFunction("saveParentValue", flowInst, nodeInst, "父节点实例不存在: " + flowInst.getPreNodeInstId());
                         return null;
                     }
                     String token = preNodeInst.getRunToken();
@@ -374,6 +414,7 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
                 List<Object> params =  getAllFunctionParams(formula);
                 endFunction(formula);
                 if(params.isEmpty()){
+                    logSkippedFunction("event", flowInst, nodeInst, "缺少 eventName 参数");
                     return null;
                 }
                 FlowEventInfo eventInfo = new FlowEventInfo();
@@ -394,6 +435,7 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
                 List<Object> params =  getAllFunctionParams(formula);
                 endFunction(formula);
                 if(params.isEmpty()){
+                    logSkippedFunction("parentEvent", flowInst, nodeInst, "缺少 eventName 参数");
                     return null;
                 }
                 FlowEventInfo eventInfo = new FlowEventInfo();
@@ -415,6 +457,7 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
                 List<Object> params =  getAllFunctionParams(formula);
                 endFunction(formula);
                 if(params.size()<3){
+                    logSkippedFunction("sendMessage", flowInst, nodeInst, "需要 receivers/subject/content 三个参数");
                     return null;
                 }
                 notificationCenter.sendMessage("system", StringBaseOpt.objectToStringList(params.get(0)),

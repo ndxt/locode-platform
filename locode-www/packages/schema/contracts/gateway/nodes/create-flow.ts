@@ -1,28 +1,46 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {expressionStringProp, mapTableProp, propEntry, textProp, typedValueSetter} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import {
+  expressionStringProp,
+  mapTableProp,
+  propEntry,
+  textProp,
+  typedValueSetter,
+} from '../props';
 
 export const createFlowProps: ContractProps = [
-  propEntry('flowCode', textProp('要创建的流程代码，必填', {
+  propEntry(
+    'flowCode',
+    textProp('要创建的流程代码，必填', {
       required: true,
       setter: typedValueSetter({
         valueKinds: ['constant', 'template'],
       }),
-    })),
-  propEntry('flowOptName', expressionStringProp('业务名称，用于显示在待办列表中，非必填', { default: '=' })),
+    }),
+  ),
+  propEntry(
+    'flowOptName',
+    expressionStringProp('业务名称，用于显示在待办列表中，非必填', { default: '=' }),
+  ),
   propEntry('flowOptId', expressionStringProp('业务主键，必填', { default: '=', required: true })),
   propEntry('flowOptTag', expressionStringProp('业务标签，用于查询，非必填', { default: '=' })),
-  propEntry('unitCode', textProp('业务所属机构、单位，非必填',  {
-    setter: typedValueSetter({
-      valueKinds: ['constant', 'template'],
+  propEntry(
+    'unitCode',
+    textProp('业务所属机构、单位，非必填', {
+      setter: typedValueSetter({
+        valueKinds: ['constant', 'template'],
+      }),
     }),
-  })),
-  propEntry('userCode', textProp('创建人员，必填',  {
-    required: true,
-    setter: typedValueSetter({
-      valueKinds: ['constant', 'template'],
+  ),
+  propEntry(
+    'userCode',
+    textProp('创建人员，必填', {
+      required: true,
+      setter: typedValueSetter({
+        valueKinds: ['constant', 'template'],
+      }),
     }),
-  })),
+  ),
   propEntry('variables', mapTableProp('流程变量', '变量名', '变量值')),
   propEntry('globalVariables', mapTableProp('流程全局变量', '变量名', '变量值')),
   propEntry('workTeam', mapTableProp('办件角色人员', '角色代码', '人员代码')),
@@ -42,6 +60,12 @@ export const createFlowContract: GatewayNodeContract = {
   props: createFlowProps,
   ports: {
     inputs: [{ id: 'params', label: '参数', dataType: 'object' }],
-    outputs: [{ id: 'flowId', label: '流程 ID', dataType: 'string' }],
+    outputs: [
+      {
+        id: 'flowId',
+        label: '流程实例对象（FlowInstance，含 flowInstId 字段）',
+        dataType: 'object',
+      },
+    ],
   },
 };

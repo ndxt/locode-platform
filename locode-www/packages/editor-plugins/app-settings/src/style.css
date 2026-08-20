@@ -61,7 +61,7 @@
 .settings-members-pane__item {
   justify-content: space-between;
   gap: 8px;
-  padding: 12px 0;
+  padding: 5px 0;
 }
 
 .settings-members-pane__member {

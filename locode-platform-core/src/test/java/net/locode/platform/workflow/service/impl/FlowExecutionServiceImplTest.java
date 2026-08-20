@@ -1,46 +1,148 @@
 package net.locode.platform.workflow.service.impl;
 
+import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
+import com.centit.support.compiler.VariableTranslate;
+import net.locode.platform.foundation.service.WorkCalendarManager;
+import net.locode.platform.framework.notification.NotificationCenter;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.dao.FlowInfoDao;
+import net.locode.platform.workflow.dao.FlowInstanceDao;
+import net.locode.platform.workflow.dao.FlowStageDao;
+import net.locode.platform.workflow.dao.FlowStageDefineDao;
+import net.locode.platform.workflow.dao.FlowTransitionDao;
+import net.locode.platform.workflow.dao.NodeInfoDao;
+import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.dto.CreateFlowOptions;
+import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.dto.SubmitOptOptions;
+import net.locode.platform.workflow.po.FlowEventInfo;
 import net.locode.platform.workflow.po.FlowInfo;
+import net.locode.platform.workflow.po.FlowInstance;
+import net.locode.platform.workflow.po.FlowTransition;
+import net.locode.platform.workflow.po.NodeInfo;
+import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.service.CallDdeApi;
+import net.locode.platform.workflow.service.FlowAssigneeResolver;
+import net.locode.platform.workflow.service.FlowEventManager;
+import net.locode.platform.workflow.service.FlowRoutingService;
+import net.locode.platform.workflow.service.FlowScriptRuntime;
+import net.locode.platform.workflow.service.FlowVariableService;
+import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
+import org.apache.commons.lang3.tuple.ImmutableTriple;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.MessageSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * FlowExecutionServiceImpl 写命令守卫测试（createInstance/submitOpt 的参数与租户一致性校验）。
+ * FlowExecutionServiceImpl 测试：
  *
- * <p>覆盖不变式 2 的入口：topUnit 必须由可信上下文派生，且与流程定义租户一致；
- * 参数缺失/上下文缺失直接拒绝。</p>
+ * <p>1）写命令守卫（createInstance/submitOpt 的参数与租户一致性校验）；
+ * 2）核心流转分段行为（R3-1 拆分回归保护）——submitToNextOptNode 的角色分配/阶段/自动节点/
+ * 子流程/同步节点，submitToNextRouterNode 的分支/并行/汇聚/多实例/游离五种路由展开。</p>
  *
- * <p>说明：createInstance/submitOpt 的核心执行逻辑（路由/人员/节点）依赖跨模块 DAO
- * （resource/application）+ 外部服务（NotificationCenter/FlowEventManager/CallDdeApi），
- * 完整 DB 集成测试需在主应用模块 locode-background-apis 用 H2/Testcontainers 搭建；
- * 本类只覆盖入口守卫（mock 少、可测），为核心执行提供最小回归保护。</p>
+ * <p>递归出口（submitOptInside 7 参版 / submitToNextNode / createInstanceInside）用 spy
+ * doReturn 短路，保证用例聚焦被测分段本身；deep 链路（真库流转）由 background-apis 的
+ * H2 集成测试（SubmitOptIntegrationTest 等）覆盖。</p>
  */
 @ExtendWith(MockitoExtension.class)
 class FlowExecutionServiceImplTest {
 
     @Mock
     private FlowInfoDao flowInfoDao;
+    @Mock
+    private FlowInstanceDao flowInstanceDao;
+    @Mock
+    private NodeInfoDao nodeInfoDao;
+    @Mock
+    private NodeInstanceDao nodeInstanceDao;
+    @Mock
+    private FlowStageDao flowStageDao;
+    @Mock
+    private FlowStageDefineDao flowStageDefineDao;
+    @Mock
+    private FlowTransitionDao flowTransitionDao;
+    @Mock
+    private FlowRoutingService flowRoutingService;
+    @Mock
+    private FlowAssigneeResolver flowAssigneeResolver;
+    @Mock
+    private FlowVariableService flowVariableService;
+    @Mock
+    private FlowEventManager flowEventManager;
+    @Mock
+    private FlowScriptRuntime flowScriptRuntime;
+    @Mock
+    private CallDdeApi callDdeApi;
+    @Mock
+    private NotificationCenter notificationCenter;
+    @Mock
+    private WorkCalendarManager workCalendarManager;
+    @Mock
+    private MessageSource messageSource;
+    @Mock
+    private FlowVariableTranslate varTrans;
 
     private FlowExecutionServiceImpl flowExecutionService;
 
     @BeforeEach
     void setUp() {
-        flowExecutionService = new FlowExecutionServiceImpl();
+        flowExecutionService = spy(new FlowExecutionServiceImpl());
         ReflectionTestUtils.setField(flowExecutionService, "flowInfoDao", flowInfoDao);
+        ReflectionTestUtils.setField(flowExecutionService, "flowInstanceDao", flowInstanceDao);
+        ReflectionTestUtils.setField(flowExecutionService, "nodeInfoDao", nodeInfoDao);
+        ReflectionTestUtils.setField(flowExecutionService, "nodeInstanceDao", nodeInstanceDao);
+        ReflectionTestUtils.setField(flowExecutionService, "flowStageDao", flowStageDao);
+        ReflectionTestUtils.setField(flowExecutionService, "flowStageDefineDao", flowStageDefineDao);
+        ReflectionTestUtils.setField(flowExecutionService, "flowTransitionDao", flowTransitionDao);
+        ReflectionTestUtils.setField(flowExecutionService, "flowRoutingService", flowRoutingService);
+        ReflectionTestUtils.setField(flowExecutionService, "flowAssigneeResolver", flowAssigneeResolver);
+        ReflectionTestUtils.setField(flowExecutionService, "flowVariableService", flowVariableService);
+        ReflectionTestUtils.setField(flowExecutionService, "flowEventManager", flowEventManager);
+        ReflectionTestUtils.setField(flowExecutionService, "flowScriptRuntime", flowScriptRuntime);
+        ReflectionTestUtils.setField(flowExecutionService, "callDdeApi", callDdeApi);
+        ReflectionTestUtils.setField(flowExecutionService, "notificationCenter", notificationCenter);
+        ReflectionTestUtils.setField(flowExecutionService, "workCalendarManager", workCalendarManager);
+        ReflectionTestUtils.setField(flowExecutionService, "messageSource", messageSource);
+        // i18n 消息对断言无意义，宽松兜底避免各用例重复 stub
+        lenient().when(messageSource.getMessage(anyString(), any(Object[].class), any()))
+            .thenReturn("err-msg");
+        // stageCode 为空的节点走"新建阶段"分支：提供无时限的阶段定义，避免 NPE
+        net.locode.platform.workflow.po.FlowStageDefine stageDefine =
+            new net.locode.platform.workflow.po.FlowStageDefine();
+        stageDefine.setStageCode("S");
+        lenient().when(flowStageDefineDao.getStageDefineById(any(), any()))
+            .thenReturn(stageDefine);
     }
+
+    // ==== 1. 写命令守卫 ====
 
     @Test
     void createInstanceRejectsBlankFlowCode() {
@@ -62,7 +164,8 @@ class FlowExecutionServiceImplTest {
     }
 
     /**
-     * 不变式 2：可信上下文的 topUnit 必须与流程定义租户一致，否则拒绝创建。
+     * 不变式 2：可信上下文的 topUnit 必须与流程定义租户一致，否则拒绝创建
+     * （R3-7 后校验收敛在 createInstanceInside 内统一执行）。
      */
     @Test
     void createInstanceRejectsTenantMismatch() {
@@ -94,5 +197,369 @@ class FlowExecutionServiceImplTest {
 
         assertThrows(ObjectException.class,
             () -> flowExecutionService.submitOpt(options, null));
+    }
+
+    // ==== 2. submitToNextOptNode：交互节点角色分配 ====
+
+    /** C 节点 optType=A（静态指定）且解析出唯一人员：静态分配到人。 */
+    @Test
+    void optNodeSingleUserAssignedStatically() {
+        FlowInstance flowInst = newFlowInstance();
+        FlowInfo flowInfo = newFlowInfo();
+        NodeInfo optNode = newNode("n-opt", NodeInfo.NODE_TYPE_OPT, NodeInfo.OPT_RUN_TYPE_NORMAL);
+        stubAssigneeResolution(optNode, Set.of(), Set.of("u1"));
+
+        List<String> result = flowExecutionService.submitToNextOptNode(
+            optNode, "T", flowInst, flowInfo, null, "", null, baseOptions(), varTrans);
+
+        assertEquals(1, result.size());
+        ArgumentCaptor<NodeInstance> captor = ArgumentCaptor.forClass(NodeInstance.class);
+        verify(nodeInstanceDao).saveNewObject(captor.capture());
+        NodeInstance saved = captor.getValue();
+        assertEquals(NodeInstance.TASK_ASSIGN_TYPE_STATIC, saved.getTaskAssigned());
+        assertEquals("u1", saved.getUserCode());
+        assertEquals("T", saved.getRunToken());
+    }
+
+    /** C 节点静态分配但解析不出人员：抛 NodeUserNotFound。 */
+    @Test
+    void optNodeNoUserThrows() {
+        FlowInstance flowInst = newFlowInstance();
+        NodeInfo optNode = newNode("n-opt", NodeInfo.NODE_TYPE_OPT, NodeInfo.OPT_RUN_TYPE_NORMAL);
+        stubAssigneeResolution(optNode, Set.of(), new HashSet<>());
+
+        assertThrows(ObjectException.class, () -> flowExecutionService.submitToNextOptNode(
+            optNode, "T", flowInst, newFlowInfo(), null, "", null, baseOptions(), varTrans));
+        verify(nodeInstanceDao, never()).saveNewObject(any(NodeInstance.class));
+    }
+
+    /** C 节点静态分配解析出多人：必须唯一人员，抛冲突。 */
+    @Test
+    void optNodeMultipleUsersThrowsConflict() {
+        FlowInstance flowInst = newFlowInstance();
+        NodeInfo optNode = newNode("n-opt", NodeInfo.NODE_TYPE_OPT, NodeInfo.OPT_RUN_TYPE_NORMAL);
+        stubAssigneeResolution(optNode, Set.of(), Set.of("u1", "u2"));
+
+        assertThrows(ObjectException.class, () -> flowExecutionService.submitToNextOptNode(
+            optNode, "T", flowInst, newFlowInfo(), null, "", null, baseOptions(), varTrans));
+    }
+
+    /** C 节点 optType=B（动态）：标记动态分配，不校验人数。 */
+    @Test
+    void optNodeDynamicAssignKeepsDynamic() {
+        FlowInstance flowInst = newFlowInstance();
+        NodeInfo optNode = newNode("n-opt", NodeInfo.NODE_TYPE_OPT, NodeInfo.OPT_RUN_TYPE_DYNAMIC);
+        stubAssigneeResolution(optNode, Set.of(), Set.of("u1", "u2"));
+
+        flowExecutionService.submitToNextOptNode(
+            optNode, "T", flowInst, newFlowInfo(), null, "", null, baseOptions(), varTrans);
+
+        ArgumentCaptor<NodeInstance> captor = ArgumentCaptor.forClass(NodeInstance.class);
+        verify(nodeInstanceDao).saveNewObject(captor.capture());
+        assertEquals(NodeInstance.TASK_ASSIGN_TYPE_DYNAMIC, captor.getValue().getTaskAssigned());
+    }
+
+    // ==== 3. submitToNextOptNode：自动节点 / 子流程 / 同步节点 ====
+
+    /** D 节点 optType=S（脚本）：执行脚本后自动提交（递归 submitOptInside）。 */
+    @Test
+    void autoScriptNodeRunsScriptAndAutoSubmits() {
+        FlowInstance flowInst = newFlowInstance();
+        NodeInfo autoNode = newNode("n-auto", NodeInfo.NODE_TYPE_AUTO, NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT);
+        autoNode.setOptParam("setValue(\"x\",1)");
+        stubAssigneeResolution(autoNode, Set.of(), Set.of());
+        when(flowScriptRuntime.runFlowScript(eq(autoNode.getOptParam()), eq(flowInst),
+            any(NodeInstance.class), eq(varTrans), any(FlowOptParamOptions.class)))
+            .thenReturn(Map.of("x", 1));
+        doReturn(List.of("auto-next")).when(flowExecutionService).submitOptInside(
+            any(SubmitOptOptions.class), any(NodeInstance.class), any(FlowInstance.class),
+            any(VariableTranslate.class), anyBoolean(), anyBoolean(), anyBoolean());
+
+        List<String> result = flowExecutionService.submitToNextOptNode(
+            autoNode, "T", flowInst, newFlowInfo(), null, "", null, baseOptions(), varTrans);
+
+        verify(flowScriptRuntime).runFlowScript(eq(autoNode.getOptParam()), eq(flowInst),
+            any(NodeInstance.class), eq(varTrans), any(FlowOptParamOptions.class));
+        // 返回 = 自身节点 + 自动提交递归产生的后续节点
+        assertEquals(2, result.size());
+        assertTrue(result.contains("auto-next"));
+    }
+
+    /** D 节点 optType=C（调 DDE API）：runAutoOperator 返回 false（失败/暂停）时不自动提交。 */
+    @Test
+    void autoApiNodeNeedSubmitFalseSkipsRecursion() {
+        FlowInstance flowInst = newFlowInstance();
+        NodeInfo autoNode = newNode("n-auto", NodeInfo.NODE_TYPE_AUTO, NodeInfo.AUTO_NODE_OPT_CODE_CALL);
+        stubAssigneeResolution(autoNode, Set.of(), Set.of());
+        when(callDdeApi.runAutoOperator(eq(varTrans), eq(flowInst), any(NodeInstance.class),
+            eq(autoNode), anyString())).thenReturn(false);
+
+        List<String> result = flowExecutionService.submitToNextOptNode(
+            autoNode, "T", flowInst, newFlowInfo(), null, "", null, baseOptions(), varTrans);
+
+        verify(callDdeApi).runAutoOperator(eq(varTrans), eq(flowInst), any(NodeInstance.class),
+            eq(autoNode), anyString());
+        assertEquals(1, result.size(), "API 失败时仅返回自身节点，不自动提交");
+        verify(flowExecutionService, never()).submitOptInside(any(SubmitOptOptions.class),
+            any(NodeInstance.class), any(FlowInstance.class), any(VariableTranslate.class),
+            anyBoolean(), anyBoolean(), anyBoolean());
+    }
+
+    /** S 子流程节点：创建子流程实例并返回子流程首节点。 */
+    @Test
+    void subflowNodeStartsChildFlow() {
+        FlowInstance flowInst = newFlowInstance();
+        NodeInfo subNode = newNode("n-sub", NodeInfo.NODE_TYPE_SUBFLOW, null);
+        subNode.setSubFlowCode("SUB_FLOW");
+        stubAssigneeResolution(subNode, Set.of(), Set.of("owner"));
+
+        FlowInstance childFlow = newFlowInstance();
+        NodeInstance childFirst = new NodeInstance();
+        childFirst.setNodeInstId("child-first");
+        childFirst.setCreateTime(new Date());
+        childFlow.addNodeInstance(childFirst);
+        when(flowInfoDao.getLastVersion("SUB_FLOW")).thenReturn(3);
+        doReturn(childFlow).when(flowExecutionService)
+            .createInstanceInside(any(CreateFlowOptions.class), any(VariableTranslate.class));
+
+        List<String> result = flowExecutionService.submitToNextOptNode(
+            subNode, "T", flowInst, newFlowInfo(), null, "", null, baseOptions(), varTrans);
+
+        ArgumentCaptor<CreateFlowOptions> optionsCaptor = ArgumentCaptor.forClass(CreateFlowOptions.class);
+        verify(flowExecutionService).createInstanceInside(optionsCaptor.capture(), any(VariableTranslate.class));
+        assertEquals("SUB_FLOW", optionsCaptor.getValue().getFlowCode());
+        assertEquals(3, optionsCaptor.getValue().getFlowVersion());
+        ArgumentCaptor<NodeInstance> savedCaptor = ArgumentCaptor.forClass(NodeInstance.class);
+        verify(nodeInstanceDao).saveNewObject(savedCaptor.capture());
+        assertEquals(NodeInstance.NODE_STATE_WAITE_SUBPROCESS, savedCaptor.getValue().getNodeState());
+        assertEquals("owner", savedCaptor.getValue().getUserCode());
+        assertTrue(result.contains("child-first"));
+    }
+
+    /** E 同步节点 optType=M（消息）：存在积压事件时直接消费并自动提交。 */
+    @Test
+    void syncMessageNodeConsumesBacklogEvent() {
+        FlowInstance flowInst = newFlowInstance();
+        NodeInfo syncNode = newNode("n-sync", NodeInfo.NODE_TYPE_SYNC, NodeInfo.SYNC_NODE_TYPE_MESSAGE);
+        syncNode.setOptCode("evtName");
+        stubAssigneeResolution(syncNode, Set.of(), Set.of());
+        FlowEventInfo backlog = new FlowEventInfo();
+        when(flowEventManager.getEventByFlowEvent("fi1", "evtName")).thenReturn(backlog);
+        doReturn(List.of()).when(flowExecutionService).submitOptInside(
+            any(SubmitOptOptions.class), any(NodeInstance.class), any(FlowInstance.class),
+            any(VariableTranslate.class), anyBoolean(), anyBoolean(), anyBoolean());
+
+        flowExecutionService.submitToNextOptNode(
+            syncNode, "T", flowInst, newFlowInfo(), null, "", null, baseOptions(), varTrans);
+
+        verify(flowEventManager).updateEvent(backlog);
+        assertEquals(FlowEventInfo.OPT_STATE_SUCCESS, backlog.getOptState());
+        verify(flowExecutionService).submitOptInside(any(SubmitOptOptions.class),
+            any(NodeInstance.class), eq(flowInst), any(VariableTranslate.class),
+            anyBoolean(), anyBoolean(), anyBoolean());
+    }
+
+    // ==== 4. submitToNextRouterNode：五种路由展开 ====
+
+    /** D 分支路由：只走第一条命中的流转线。 */
+    @Test
+    void branchRouterSubmitsFirstMatched() {
+        NodeInfo router = newNode("n-r", NodeInfo.NODE_TYPE_ROUTE, NodeInfo.ROUTER_TYPE_BRANCH);
+        FlowTransition t1 = newTransition("t1", "n-next");
+        when(flowRoutingService.selectTransitions(any(FlowInstance.class), any(),
+            anyString(), eq(router), any(), eq(varTrans))).thenReturn(Set.of(t1));
+        when(nodeInfoDao.getObjectById("n-next")).thenReturn(newNode("n-next", NodeInfo.NODE_TYPE_OPT, "A"));
+        doReturn(List.of("branch-next")).when(flowExecutionService).submitToNextNode(
+            any(NodeInfo.class), anyString(), any(FlowInstance.class), any(FlowInfo.class),
+            any(), anyString(), any(FlowTransition.class), any(FlowOptParamOptions.class),
+            any(FlowVariableTranslate.class));
+
+        List<String> result = flowExecutionService.submitToNextRouterNode(
+            router, "T", newFlowInstance(), newFlowInfo(), newPreNodeInst("T.1"),
+            "", newTransition("t0", "n-r"), baseOptions(), varTrans);
+
+        assertEquals(List.of("branch-next"), result);
+        verify(flowExecutionService).submitToNextNode(any(NodeInfo.class), eq("T"),
+            any(FlowInstance.class), any(FlowInfo.class), any(), anyString(),
+            eq(t1), any(FlowOptParamOptions.class), any(FlowVariableTranslate.class));
+    }
+
+    /** H 并行路由：所有命中流转线以子令牌（T.1、T.2）展开。 */
+    @Test
+    void parallelRouterExpandsAllWithSubTokens() {
+        NodeInfo router = newNode("n-r", NodeInfo.NODE_TYPE_ROUTE, NodeInfo.ROUTER_TYPE_PARALLEL);
+        FlowTransition t1 = newTransition("t1", "n-next1");
+        FlowTransition t2 = newTransition("t2", "n-next2");
+        when(flowRoutingService.selectTransitions(any(FlowInstance.class), any(),
+            anyString(), eq(router), any(), eq(varTrans))).thenReturn(Set.of(t1, t2));
+        when(nodeInfoDao.getObjectById(anyString()))
+            .thenReturn(newNode("n-next", NodeInfo.NODE_TYPE_OPT, "A"));
+        doReturn(List.of("pn")).when(flowExecutionService).submitToNextNode(
+            any(NodeInfo.class), anyString(), any(FlowInstance.class), any(FlowInfo.class),
+            any(), anyString(), any(FlowTransition.class), any(FlowOptParamOptions.class),
+            any(FlowVariableTranslate.class));
+
+        List<String> result = flowExecutionService.submitToNextRouterNode(
+            router, "T", newFlowInstance(), newFlowInfo(), newPreNodeInst("T.1"),
+            "", null, baseOptions(), varTrans);
+
+        assertEquals(2, result.size());
+        ArgumentCaptor<String> tokenCaptor = ArgumentCaptor.forClass(String.class);
+        verify(flowExecutionService, org.mockito.Mockito.times(2)).submitToNextNode(
+            any(NodeInfo.class), tokenCaptor.capture(), any(FlowInstance.class), any(FlowInfo.class),
+            any(), anyString(), any(FlowTransition.class), any(FlowOptParamOptions.class),
+            any(FlowVariableTranslate.class));
+        assertEquals(Set.of("T.1", "T.2"), Set.copyOf(tokenCaptor.getAllValues()));
+    }
+
+    /** 分支/并行无后续流转线：游离分支静默返回空，主干抛 NextNodeNotFound。 */
+    @Test
+    void routerWithoutTransitionIsolatedReturnsEmptyButTrunkThrows() {
+        NodeInfo router = newNode("n-r", NodeInfo.NODE_TYPE_ROUTE, NodeInfo.ROUTER_TYPE_BRANCH);
+        when(flowRoutingService.selectTransitions(any(FlowInstance.class), any(),
+            anyString(), eq(router), any(), eq(varTrans))).thenReturn(Set.of());
+
+        // 游离分支：静默返回空
+        List<String> isolated = flowExecutionService.submitToNextRouterNode(
+            router, "R.0001", newFlowInstance(), newFlowInfo(), newPreNodeInst("R.0001"),
+            "", null, baseOptions(), varTrans);
+        assertTrue(isolated.isEmpty());
+
+        // 主干：抛 NextNodeNotFound
+        assertThrows(ObjectException.class, () -> flowExecutionService.submitToNextRouterNode(
+            router, "T", newFlowInstance(), newFlowInfo(), newPreNodeInst("T.1"),
+            "", null, baseOptions(), varTrans));
+    }
+
+    /** E 汇聚路由：所有子分支已提交（left=0）时关闭兄弟节点并向后流转。 */
+    @Test
+    void collectRouterSubmitsWhenAllSubmitted() {
+        NodeInfo router = newNode("n-r", NodeInfo.NODE_TYPE_ROUTE, NodeInfo.ROUTER_TYPE_COLLECT);
+        router.setStageCode("S1"); // mock FlowInstance 下避开"新建阶段"分支（getFlowStageByCode 返回 null 即跳过）
+        FlowInstance flowInst = mock(FlowInstance.class);
+        NodeInstance preInst = newPreNodeInst("T.1");
+        when(flowInst.calcSubmitSubNodeTokensByToken("T", preInst))
+            .thenReturn(new ImmutableTriple<>(0, 2, new HashSet<>()));
+        NodeInstance sibling = newPreNodeInst("T.2"); // 活动兄弟节点，应被强制关闭
+        // 可变集合：生产代码会对返回值 removeIf，Set.of 不可变会抛 UnsupportedOperation
+        when(flowInst.findAllActiveSubNodeInstByToken("T"))
+            .thenReturn(new java.util.HashSet<>(Set.of(sibling)));
+        FlowTransition outTran = newTransition("out", "n-after");
+        when(flowRoutingService.selectOptNodeTransition(eq(router), any())).thenReturn(outTran);
+        when(nodeInfoDao.getObjectById("n-after")).thenReturn(newNode("n-after", NodeInfo.NODE_TYPE_OPT, "A"));
+        doReturn(List.of("collected")).when(flowExecutionService).submitToNextNode(
+            any(NodeInfo.class), anyString(), any(FlowInstance.class), any(FlowInfo.class),
+            any(), anyString(), any(FlowTransition.class), any(FlowOptParamOptions.class),
+            any(FlowVariableTranslate.class));
+
+        List<String> result = flowExecutionService.submitToNextRouterNode(
+            router, "T.1", flowInst, newFlowInfo(), preInst, "", null, baseOptions(), varTrans);
+
+        assertEquals(List.of("collected"), result);
+        // 兄弟节点被强制关闭
+        verify(nodeInstanceDao).updateObject(sibling);
+        assertEquals(NodeInstance.NODE_STATE_FORCE, sibling.getNodeState());
+    }
+
+    /** G 多实例路由（U 人员型）：按人员逐个展开，锁定办理人并保存 cu_ 持久变量。 */
+    @Test
+    void multiInstUserRouterExpandsPerUserWithLock() {
+        NodeInfo router = newNode("n-r", NodeInfo.NODE_TYPE_ROUTE, NodeInfo.ROUTER_TYPE_MULTI_INST);
+        router.setMultiInstType(NodeInfo.ROUTER_MULTI_TYPE_USER);
+        router.setNodeCode("review");
+        FlowTransition outTran = newTransition("out", "n-task");
+        when(flowRoutingService.selectOptNodeTransition(eq(router), any())).thenReturn(outTran);
+        NodeInfo taskNode = newNode("n-task", NodeInfo.NODE_TYPE_OPT, "A");
+        when(nodeInfoDao.getObjectById("n-task")).thenReturn(taskNode);
+        NodeInstance preInst = newPreNodeInst("T");
+        when(flowAssigneeResolver.calcNodeUnitAndOperator(any(FlowInstance.class), eq(preInst),
+            eq("T"), eq(router), any(FlowOptParamOptions.class), eq(varTrans)))
+            .thenReturn(new LeftRightPair<>(new HashSet<>(), Set.of("u1", "u2")));
+        doReturn(List.of("mi")).when(flowExecutionService).submitToNextNode(
+            any(NodeInfo.class), anyString(), any(FlowInstance.class), any(FlowInfo.class),
+            any(), anyString(), any(FlowTransition.class), any(FlowOptParamOptions.class),
+            any(FlowVariableTranslate.class));
+
+        List<String> result = flowExecutionService.submitToNextRouterNode(
+            router, "T", newFlowInstance(), newFlowInfo(), preInst, "", null, baseOptions(), varTrans);
+
+        assertEquals(2, result.size());
+        // 每个实例保存 cu_ 持久变量（Set 迭代顺序不定，按 token 断言）
+        verify(flowVariableService, org.mockito.Mockito.times(2))
+            .saveFlowNodeVariable(eq("fi1"), anyString(), eq("cu_review"), anyString());
+        // 展开时锁定办理人
+        ArgumentCaptor<FlowOptParamOptions> optionsCaptor = ArgumentCaptor.forClass(FlowOptParamOptions.class);
+        verify(flowExecutionService, org.mockito.Mockito.times(2)).submitToNextNode(
+            any(NodeInfo.class), anyString(), any(FlowInstance.class), any(FlowInfo.class),
+            any(), anyString(), any(FlowTransition.class), optionsCaptor.capture(),
+            any(FlowVariableTranslate.class));
+        assertTrue(optionsCaptor.getAllValues().stream().allMatch(FlowOptParamOptions::isLockOptUser));
+        assertEquals(Set.of("u1", "u2"),
+            Set.copyOf(optionsCaptor.getAllValues().stream()
+                .map(FlowOptParamOptions::getWorkUserCode).toList()));
+    }
+
+    // ==== 构造助手 ====
+
+    private static FlowInstance newFlowInstance() {
+        FlowInstance flowInst = new FlowInstance();
+        flowInst.setFlowInstId("fi1");
+        flowInst.setFlowCode("f1");
+        flowInst.setFlowVersion(1);
+        flowInst.setInstState(FlowInstance.FLOW_STATE_NORMAL);
+        flowInst.setTopUnit("t1");
+        return flowInst;
+    }
+
+    private static FlowInfo newFlowInfo() {
+        FlowInfo flowInfo = new FlowInfo();
+        flowInfo.setFlowCode("f1");
+        flowInfo.setFlowVersion(1);
+        flowInfo.setTopUnit("t1");
+        flowInfo.setTransList(new java.util.ArrayList<>());
+        flowInfo.setNodeList(new java.util.ArrayList<>());
+        return flowInfo;
+    }
+
+    private static NodeInfo newNode(String nodeId, String nodeType, String optType) {
+        NodeInfo node = new NodeInfo();
+        node.setNodeId(nodeId);
+        node.setNodeCode(nodeId);
+        node.setNodeType(nodeType);
+        node.setOptType(optType);
+        return node;
+    }
+
+    private static NodeInstance newPreNodeInst(String runToken) {
+        NodeInstance preInst = new NodeInstance();
+        preInst.setNodeInstId("pre-" + runToken);
+        preInst.setFlowInstId("fi1");
+        preInst.setRunToken(runToken);
+        preInst.setNodeState(NodeInstance.NODE_STATE_NORMAL);
+        preInst.setCreateTime(DatetimeOpt.currentUtilDate());
+        return preInst;
+    }
+
+    private static FlowTransition newTransition(String transId, String endNodeId) {
+        FlowTransition tran = new FlowTransition();
+        tran.setTransId(transId);
+        tran.setEndNodeId(endNodeId);
+        return tran;
+    }
+
+    private static FlowOptParamOptions baseOptions() {
+        FlowOptParamOptions options = FlowOptParamOptions.create();
+        options.user("user0").tenant("t1").unit("unit1");
+        return options;
+    }
+
+    /** 为 submitToNextOptNode 的角色解析段统一打桩（context + 7 参解析重载）。 */
+    private void stubAssigneeResolution(NodeInfo node, Set<String> units, Set<String> users) {
+        when(flowAssigneeResolver.createCalcUserUnitContext(any(FlowInstance.class), any(),
+            anyString(), eq(node), any(FlowOptParamOptions.class), eq(varTrans)))
+            .thenReturn(mock(net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext.class));
+        when(flowAssigneeResolver.calcNodeUnitAndOperator(any(),
+            any(FlowInstance.class), anyString(), eq(node), any(FlowOptParamOptions.class), eq(varTrans)))
+            .thenReturn(new LeftRightPair<>(units, users));
     }
 }

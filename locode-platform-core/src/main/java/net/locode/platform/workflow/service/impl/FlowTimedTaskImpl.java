@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 
@@ -31,6 +32,12 @@ import java.util.UUID;
 public class FlowTimedTaskImpl implements FlowTimedTask {
 
     private static final Logger logger = LoggerFactory.getLogger(FlowTimedTaskImpl.class);
+
+    /**
+     * 事件认领超时：事件被置为"处理中"（P）超过该时长仍未到终态，视为处理实例崩溃，
+     * 下一批次开始时重新置回待处理（N）入队。
+     */
+    private static final long EVENT_CLAIM_TIMEOUT_MILLIS = 10 * 60 * 1000L;
 
     /** 当前定时任务批次的追踪 ID；@Scheduled 默认单线程串行，同一次 doFlowTimerJob 内各 step 共享 */
     private String currentCorrelationId;
@@ -199,9 +206,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                     String message = "OK！";
                     //* N：通知（预警）， O:不处理 ， X：挂起， E：终止（流程）， C：完成（强制提交,提交失败就挂起）
                     if (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(nodeInfo.getExpireOpt())) {
-                        message = "节点超时，自动终止流程";
-                        flowInst.setInstState(FlowInstance.FLOW_STATE_FORCE);
-                        flowInstanceDao.updateObject(flowInst);
+                        message = expireEndFlow(flowInst, "节点超时，自动终止流程");
                     } else if (NodeInfo.TIME_EXPIRE_OPT_SUBMIT.equals(nodeInfo.getExpireOpt())) {
                         message = "节点超时，自动提交节点";
                         SubmitOptOptions submitOptOptions = SubmitOptOptions.create();
@@ -212,12 +217,8 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                                 .applicationId(flowInst.getApplicationId())
                                 .system(true).build());
                     } else {//if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(nodeInfo.getExpireOpt())) {
-                        JSONObject params = JSONObject.from(flowInst);
-                        params.putAll(JSONObject.from(nodeInfo));
-                        params.putAll(JSONObject.from(nodeInst));
-                        logger.info("节点超时，自动运行api网关{}，参数:{}", nodeInfo.getExpireCallApi(), params);
-                        Object obj = runOptApi.directCallApi(nodeInfo.getExpireCallApi(), params);
-                        message = "节点超时，自动运行api网关:" + JSON.toJSONString(obj);
+                        message = expireCallApi("节点超时", nodeInfo.getExpireCallApi(),
+                            flowInst, nodeInfo, nodeInst);
                     }
 
                     saveFlowWarning("E", "N", flowInst.getFlowInstId(), nodeInst.getNodeInstId(),
@@ -246,14 +247,9 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                         NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(flowInfo.getExpireOpt())) {
                     String message = "OK！";
                     if (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(flowInfo.getExpireOpt())) {
-                        message = "流程超时，自动终止流程";
-                        flowInst.setInstState(FlowInstance.FLOW_STATE_FORCE);
-                        flowInstanceDao.updateObject(flowInst);
+                        message = expireEndFlow(flowInst, "流程超时，自动终止流程");
                     } else { // if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(flowInfo.getExpireOpt())){
-                        JSONObject params = JSONObject.from(flowInst);
-                        logger.info("流程超时，自动运行api网关{}，参数:{}", flowInfo.getExpireCallApi(), params);
-                        Object obj = runOptApi.directCallApi(flowInfo.getExpireCallApi(), params);
-                        message = "流程超时，自动运行api网关:" +JSON.toJSONString(obj);
+                        message = expireCallApi("流程超时", flowInfo.getExpireCallApi(), flowInst);
                     }
                     saveFlowWarning("E", "F", flowInst.getFlowInstId(), flowInst.getFlowInstId(),
                         flowInst.getModuleId(), null, message, "system");
@@ -286,16 +282,10 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                     FlowInstance flowInst = flowInstanceDao.getObjectById(stageInst.getFlowInstId());
                     String message = "OK！";
                     if (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(stageInfo.getExpireOpt())) {
-                        message = "阶段超时，自动终止流程";
-                        flowInst.setInstState(FlowInstance.FLOW_STATE_FORCE);
-                        flowInstanceDao.updateObject(flowInst);
+                        message = expireEndFlow(flowInst, "阶段超时，自动终止流程");
                     } else if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(stageInfo.getExpireOpt())) {
-                        JSONObject params = JSONObject.from(flowInst);
-                        params.putAll(JSONObject.from(stageInfo));
-                        params.putAll(JSONObject.from(stageInst));
-                        logger.info("阶段超时，自动运行api网关{}，参数:{}", stageInfo.getExpireCallApi(), params);
-                        Object obj = runOptApi.directCallApi(stageInfo.getExpireCallApi(), params);
-                        message = "阶段超时，自动运行api网关:" +JSON.toJSONString(obj);
+                        message = expireCallApi("阶段超时", stageInfo.getExpireCallApi(),
+                            flowInst, stageInfo, stageInst);
                     }
                     saveFlowWarning("E", "P", stageInst.getFlowInstId(), null,
                         flowInst.getModuleId(), stageInfo.getStageCode(), message, "system");
@@ -311,12 +301,49 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
         }
     }
 
+    /**
+     * 超时处理共用的"终止流程"分支：流程置 F 并落库。
+     *
+     * @return 操作描述（写入预警信息）
+     */
+    private String expireEndFlow(FlowInstance flowInst, String message) {
+        flowInst.setInstState(FlowInstance.FLOW_STATE_FORCE);
+        flowInstanceDao.updateObject(flowInst);
+        return message;
+    }
+
+    /**
+     * 超时处理共用的"调用 DDE API"分支：合并流程/定义/实例对象为参数后调用超时 API。
+     *
+     * @param sceneDesc 场景前缀（节点超时/流程超时/阶段超时），用于日志与预警描述
+     * @return 操作描述（含 API 返回值）
+     */
+    private String expireCallApi(String sceneDesc, String expireCallApi, Object... paramSources) {
+        JSONObject params = new JSONObject();
+        for (Object source : paramSources) {
+            if (source != null) {
+                params.putAll(JSONObject.from(source));
+            }
+        }
+        logger.info("{}，自动运行api网关{}，参数:{}", sceneDesc, expireCallApi, params);
+        Object obj = runOptApi.directCallApi(expireCallApi, params);
+        return sceneDesc + "，自动运行api网关:" + JSON.toJSONString(obj);
+    }
+
     private void runEventTask(int maxRows) {
+        // 恢复认领超时的事件（处理实例崩溃后停留在 P 状态）重新入队
+        flowEventManager.recoverStaleClaims(
+            new Date(System.currentTimeMillis() - EVENT_CLAIM_TIMEOUT_MILLIS));
         // 获取所有事件 来处理
         List<FlowEventInfo> events = flowEventManager.listEventForOpt(maxRows);
         // 获取所有 时间事件的同步节点
         if (events != null && !events.isEmpty()) {
             for (FlowEventInfo eventInfo : events) {
+                // 乐观认领（N→P）：集群多实例并发调度时同一事件只被一个实例处理，
+                // 被抢先认领（返回 0）的直接跳过；处理结束由下方 updateEvent 置 S/F/E 终态
+                if (flowEventManager.claimEvent(eventInfo) == 0) {
+                    continue;
+                }
                 List<NodeInstance> nodes = nodeInstanceDao.listNodeInstByState(eventInfo.getFlowInstId(), NodeInstance.NODE_STATE_SYNC);
                 boolean hasOptEvent = false;
                 String successOpt = FlowEventInfo.OPT_STATE_SUCCESS;//"S";

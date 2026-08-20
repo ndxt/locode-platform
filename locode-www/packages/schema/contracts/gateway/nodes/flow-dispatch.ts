@@ -1,6 +1,6 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, propEntry, textProp, typedValueSetter} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import { enumOption, enumProp, propEntry, textProp, typedValueSetter } from '../props';
 
 export const flowDispatchProps: ContractProps = [
   propEntry(
@@ -19,7 +19,7 @@ export const flowDispatchProps: ContractProps = [
   propEntry(
     'flowInstId',
     textProp('流程实例ID（addPreNode必填）', {
-      setter: typedValueSetter({valueKinds: ['template', 'constant']}),
+      setter: typedValueSetter({ valueKinds: ['template', 'constant'] }),
       dependsOn: { field: 'optType', value: 'addPreNode' },
       resetOnHidden: 'default',
     }),
@@ -29,23 +29,26 @@ export const flowDispatchProps: ContractProps = [
     'nodeInstId',
     textProp('节点实例ID（rollbackNode/reclaimNode/resetNode/addPreNode必填）', {
       required: true,
-      setter: typedValueSetter({valueKinds: ['template', 'constant']}),
+      setter: typedValueSetter({ valueKinds: ['template', 'constant'] }),
     }),
   ),
 
   propEntry(
     'closeNodeType',
-    enumProp('关闭节点类型（resetNode可选，默认A）',
+    enumProp(
+      '关闭节点类型（resetNode可选，默认A）',
       [
         enumOption('A', '自动'),
         enumOption('N', '不关闭其他节点'),
         enumOption('O', '关闭其他所有节点'),
-      ],{
+      ],
+      {
         default: 'A',
         setter: 'enum',
-      dependsOn: { field: 'optType', value: 'resetNode' },
-      resetOnHidden: 'default',
-    }),
+        dependsOn: { field: 'optType', value: 'resetNode' },
+        resetOnHidden: 'default',
+      },
+    ),
   ),
   propEntry(
     'nodeCode',
@@ -56,15 +59,15 @@ export const flowDispatchProps: ContractProps = [
   propEntry(
     'userCode',
     textProp('用户代码（resetNode指定操作人员 / addPreNode节点处理人必填）', {
-      dependsOn: { field: 'optType', value: 'addPreNode' },
-      setter: typedValueSetter({valueKinds: ['template', 'constant']}),
+      dependsOn: { field: 'optType', op: 'in', values: ['resetNode', 'addPreNode'] },
+      setter: typedValueSetter({ valueKinds: ['template', 'constant'] }),
     }),
   ),
   propEntry(
     'unitCode',
     textProp('加签节点处理机构（addPreNode可选）', {
       dependsOn: { field: 'optType', value: 'addPreNode' },
-      setter: typedValueSetter({valueKinds: ['template', 'constant']}),
+      setter: typedValueSetter({ valueKinds: ['template', 'constant'] }),
     }),
   ),
 ];

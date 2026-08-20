@@ -4,6 +4,7 @@ import com.centit.support.algorithm.CollectionsOpt;
 import net.locode.platform.workflow.dao.FlowWorkTeamDao;
 import net.locode.platform.workflow.po.FlowWorkTeam;
 import net.locode.platform.workflow.service.FlowTeamService;
+import net.locode.platform.workflow.service.utils.FlowRoleAssignmentSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -31,32 +32,16 @@ public class FlowTeamServiceImpl implements FlowTeamService {
         if(StringUtils.isBlank(runToken)){
             runToken = "T";
         }
+        final String token = runToken;
         Date assignDate = new Date(System.currentTimeMillis());
-        List<FlowWorkTeam> flowWorkTeams = flowWorkTeamDao.listFlowWorkTeamByRole(flowInstId, roleCode, runToken);
-        if(flowWorkTeams != null){
-            for(FlowWorkTeam team : flowWorkTeams){
-                if(!userCodeSet.contains(team.getUserCode())){
-                    flowWorkTeamDao.deleteObject(team);
-                }
-            }
-        }
-        for (String usercode : userCodeSet) {
-            if (StringUtils.isNotBlank(usercode)) {
-                boolean indb =false;
-                if(flowWorkTeams != null) {
-                    for (FlowWorkTeam team : flowWorkTeams) {
-                        if (usercode.equals(team.getUserCode())) {
-                            indb = true;
-                            break;
-                        }
-                    }
-                }
-                if(!indb) {
-                    flowWorkTeamDao.saveNewObject(
-                            new FlowWorkTeam(flowInstId, usercode, roleCode, runToken, assignDate));
-                }
-            }
-        }
+        // 差量合并算法与 FlowOrganizeServiceImpl.assignFlowOrganize 共享，见 FlowRoleAssignmentSupport
+        FlowRoleAssignmentSupport.applyDeltaMerge(
+            flowWorkTeamDao.listFlowWorkTeamByRole(flowInstId, roleCode, token),
+            userCodeSet,
+            FlowWorkTeam::getUserCode,
+            flowWorkTeamDao::deleteObject,
+            usercode -> flowWorkTeamDao.saveNewObject(
+                new FlowWorkTeam(flowInstId, usercode, roleCode, token, assignDate)));
     }
 
     @Override

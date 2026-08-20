@@ -1023,7 +1023,7 @@ export function TitleBar({
                   </div>
                 )}
                 {userName && (
-                  <span className="max-w-[180px] truncate text-[11px] text-text-secondary">
+                  <span className="max-w-[180px] truncate text-[13px] text-text-secondary">
                     {userTenantRoleName ? `${userName}「${userTenantRoleName}」` : userName}
                   </span>
                 )}
@@ -1038,7 +1038,7 @@ export function TitleBar({
                   </div>
                 )}
                 {userName && (
-                  <span className="max-w-[180px] truncate text-[11px] text-text-secondary">
+                  <span className="max-w-[180px] truncate text-[13px] text-text-secondary">
                     {userTenantRoleName ? `${userName}「${userTenantRoleName}」` : userName}
                   </span>
                 )}
