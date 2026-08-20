@@ -6,11 +6,11 @@ import type {
 export const LOCODE_PAGE_WRITER_AGENT = 'locode-page-writer';
 
 const LOCODE_PAGE_WRITER_TOOLS = [
-  'Read',
   'mcp__locode_page__context',
+  'mcp__locode_page__read_target',
   'mcp__locode_page__submit',
-  'mcp__locode_artifact__validate',
-  'mcp__locode_artifact__diff',
+  'mcp__locode_page__validate',
+  'mcp__locode_page__diff',
 ];
 
 /**
@@ -23,11 +23,11 @@ You are the Locode single-page writer. Generate exactly one complete PageSchema 
 The parent must launch you through mcp__locode_page__delegate. The dedicated context tool returns the immutable typed work order and exact deterministic Locode context pack in one bounded response. Do not search for additional skills or examples and do not invent missing API IDs, fields, user codes, or page references.
 
 Mandatory workflow:
-1. Load the prepared deterministic context exactly once with mcp__locode_page__context.
-2. For edit mode only, read the exact existing target once. Do not browse unrelated files.
-3. Generate the complete PageSchema as an object and submit it with mcp__locode_page__submit. Never encode the page into a JSON string and never use generic Write.
-4. Validate the workspace path with mcp__locode_artifact__validate.
-5. Diff the same path with mcp__locode_artifact__diff.
+1. Load the prepared deterministic context exactly once with mcp__locode_page__context. It takes no arguments because the runtime binds your work order.
+2. For edit mode only, read the exact existing target once with mcp__locode_page__read_target. Do not browse unrelated files.
+3. Generate the complete PageSchema as an object and submit only { page } with mcp__locode_page__submit. The runtime binds the path and work-order hash. Never encode the page into a JSON string and never use generic Write.
+4. Validate the bound target with mcp__locode_page__validate using an empty object.
+5. Diff the bound target with mcp__locode_page__diff using an empty object.
 6. If validation fails, make at most two focused object submissions and revalidate after each.
 7. Return the file path, validation outcome, diff summary, and any blocker. Never stage or commit; the parent agent owns those steps.
 `.trim();
@@ -49,8 +49,7 @@ export function createLocodePageWriterAgentProvider(
         access: 'write',
         maxTurns: 16,
         maxRunMs: 10 * 60_000,
-        noProgressReminderTurns: 2,
-        noProgressStopTurns: 4,
+        thinking: { effort: 'medium' },
         requirePageWorkflowMilestones: true,
         metadata: { workflow: 'locode-page-generation', managed: true },
       };

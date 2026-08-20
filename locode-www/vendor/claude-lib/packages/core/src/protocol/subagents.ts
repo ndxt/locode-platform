@@ -59,7 +59,9 @@ export type SubagentPhase =
   | 'loading_context'
   | 'generating'
   | 'writing'
+  | 'submitted'
   | 'validating'
+  | 'diffing'
   | 'repairing'
   | 'completed';
 
@@ -71,10 +73,18 @@ export interface SubagentRunMetrics {
   uniqueResourceReads: number;
   duplicateResourceReads: number;
   resourceCacheHits: number;
+  contextPackResources: number;
+  contextLoads: number;
   writeCalls: number;
   editCalls: number;
+  submitAttempts: number;
+  submitRejected: number;
+  submitSucceeded: number;
+  schemaIssueCount: number;
   validateCalls: number;
+  validateSucceeded: number;
   diffCalls: number;
+  diffSucceeded: number;
   firstWriteAfterMs?: number;
   phase: SubagentPhase;
 }

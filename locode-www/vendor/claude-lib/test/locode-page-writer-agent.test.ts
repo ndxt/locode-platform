@@ -4,6 +4,7 @@ import type {
   ToolExecutionContext,
   ToolExecutionResult,
 } from '../packages/core/src/browser.js';
+import { admitRuntimeToolCall } from '../packages/core/src/browser.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
   LOCODE_PAGE_WRITER_AGENT,
@@ -12,6 +13,7 @@ import {
 import {
   LOCODE_PAGE_CONTEXT_TOOL_NAME,
   LOCODE_PAGE_DELEGATE_TOOL_NAME,
+  LOCODE_PAGE_READ_TARGET_TOOL_NAME,
   LOCODE_PAGE_SUBMIT_TOOL_NAME,
   createLocodePageRuntimeToolFactory,
   type LocodePageWorkOrder,
@@ -31,18 +33,23 @@ describe('Locode page writer agent', () => {
       access: 'write',
       maxTurns: 16,
       maxRunMs: 600_000,
-      noProgressReminderTurns: 2,
-      noProgressStopTurns: 4,
+      thinking: { effort: 'medium' },
       requirePageWorkflowMilestones: true,
     });
     expect(writer?.tools).toContain(LOCODE_PAGE_SUBMIT_TOOL_NAME);
-    expect(writer?.tools).toContain('mcp__locode_artifact__validate');
-    expect(writer?.tools).toContain('mcp__locode_artifact__diff');
+    expect(writer?.tools).toContain('mcp__locode_page__validate');
+    expect(writer?.tools).toContain('mcp__locode_page__diff');
     expect(writer?.tools).not.toContain('Write');
+    expect(writer?.tools).not.toContain('Read');
+    expect(writer?.tools).toContain(LOCODE_PAGE_READ_TARGET_TOOL_NAME);
     expect(writer?.tools).not.toContain('ReadMcpResource');
     expect(writer?.tools).not.toContain('ReadSkillResource');
     expect(writer?.tools).not.toContain('mcp__locode_artifact__stage');
     expect(writer?.tools).not.toContain('mcp__locode_artifact__commit');
+    expect(writer?.firstWriteReminderTurn).toBeUndefined();
+    expect(writer?.stallWithoutWriteTurn).toBeUndefined();
+    expect(writer?.noProgressReminderTurns).toBeUndefined();
+    expect(writer?.noProgressStopTurns).toBeUndefined();
   });
 
   it('rejects an incomplete page work order before reading resources or starting a child', async () => {
@@ -101,11 +108,10 @@ describe('Locode page writer agent', () => {
     expect(readResource.mock.calls.length).toBeGreaterThan(4);
     expect(readResource.mock.calls.length).toBeLessThanOrEqual(15);
     expect(result.data).toMatchObject({ targetPath: workOrder.page.path });
-    const hash = (result.data as { workOrderHash: string }).workOrderHash;
     const firstContext = await runTool(
       pageContext,
-      { path: workOrder.page.path, work_order_hash: hash },
-      { readResource, runSubagent },
+      {},
+      { readResource, runSubagent, agentId: 'child-1' },
     );
     expect(firstContext.content).toContain('## Structured work order');
     expect(firstContext.content).toContain('"fileId": "page-list-1"');
@@ -113,8 +119,8 @@ describe('Locode page writer agent', () => {
     expect(firstContext.content.length).toBeLessThanOrEqual(15_500);
     const repeatedContext = await runTool(
       pageContext,
-      { path: workOrder.page.path, work_order_hash: hash },
-      { readResource, runSubagent },
+      {},
+      { readResource, runSubagent, agentId: 'child-1' },
     );
     expect(repeatedContext.data).toMatchObject({ cached: true });
   });
@@ -136,13 +142,17 @@ describe('Locode page writer agent', () => {
     const tools = factory.createTools(writeTool);
     const delegate = tools.find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!;
     const submit = tools.find((tool) => tool.name === LOCODE_PAGE_SUBMIT_TOOL_NAME)!;
+    expect(submit.inputSchema).toMatchObject({
+      required: ['page'],
+      additionalProperties: false,
+    });
     const workOrder = pageWorkOrder();
     const contextOptions = {
       readResource: vi.fn(async (uri: string) => ({ text: `contract for ${uri}` })),
       runSubagent: () => completedSubagent('started'),
     };
     const delegated = await runTool(delegate, { work_order: workOrder }, contextOptions);
-    const workOrderHash = (delegated.data as { workOrderHash: string }).workOrderHash;
+    expect(delegated.isError).not.toBe(true);
     const page = {
       id: workOrder.page.fileId,
       name: workOrder.page.name,
@@ -150,11 +160,7 @@ describe('Locode page writer agent', () => {
       type: 'page',
       body: { type: 'Container', id: 'root', children: [] },
     };
-    const result = await runTool(
-      submit,
-      { path: workOrder.page.path, work_order_hash: workOrderHash, page },
-      contextOptions,
-    );
+    const result = await runTool(submit, { page }, { ...contextOptions, agentId: 'child-1' });
 
     expect(result.isError).not.toBe(true);
     expect(written).toHaveLength(1);
@@ -163,6 +169,80 @@ describe('Locode page writer agent', () => {
     expect(JSON.parse(content)).toEqual(page);
     expect(content).not.toContain('"_raw"');
     expect(result.data).toMatchObject({ submission: 1, repairsRemaining: 2 });
+    const unbound = await runTool(submit, { page }, contextOptions);
+    expect(unbound).toMatchObject({
+      isError: true,
+      errorCode: 'LOCODE_PAGE_WORK_ORDER_MISMATCH',
+    });
+  });
+
+  it('reports precise submit-contract failures without accepting wrapper fields', () => {
+    const submit = createLocodePageRuntimeToolFactory()
+      .createTools(undefined)
+      .find((tool) => tool.name === LOCODE_PAGE_SUBMIT_TOOL_NAME)!;
+    const basePage = {
+      id: 'page-1',
+      name: '账号列表',
+      moduleId: 'account-module',
+      type: 'page',
+      body: {},
+    };
+    const reject = (input: unknown) =>
+      expect(() =>
+        admitRuntimeToolCall({ id: 'submit-call', name: LOCODE_PAGE_SUBMIT_TOOL_NAME, input }, [
+          submit,
+        ]),
+      ).toThrowError(expect.objectContaining({ code: 'TOOL_INPUT_SCHEMA_INVALID' }));
+
+    reject({ page: JSON.stringify(basePage) });
+    reject({ page: { ...basePage, body: undefined } });
+    reject({ page: { ...basePage, type: 'api' } });
+    reject({ path: '/workspace/账号.page.json', page: basePage });
+    expect(() =>
+      admitRuntimeToolCall(
+        { id: 'valid-submit', name: LOCODE_PAGE_SUBMIT_TOOL_NAME, input: { page: basePage } },
+        [submit],
+      ),
+    ).not.toThrow();
+  });
+
+  it('reads only the bound edit target once and rejects target reads in create mode', async () => {
+    const factory = createLocodePageRuntimeToolFactory();
+    const tools = factory.createTools(undefined);
+    const delegate = tools.find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!;
+    const readTarget = tools.find((tool) => tool.name === LOCODE_PAGE_READ_TARGET_TOOL_NAME)!;
+    const editOrder = pageWorkOrder();
+    editOrder.page.mode = 'edit';
+    const options = {
+      readResource: vi.fn(async (uri: string) => ({ text: `contract for ${uri}` })),
+      runSubagent: () => completedSubagent('started'),
+      readTextWithMetadata: vi.fn(async () => ({
+        exists: true,
+        content: '{"type":"page"}',
+        encoding: 'utf8' as const,
+        lineEndings: 'LF' as const,
+      })),
+    };
+    await runTool(delegate, { work_order: editOrder }, options);
+    const first = await runTool(readTarget, {}, { ...options, agentId: 'child-1' });
+    const repeated = await runTool(readTarget, {}, { ...options, agentId: 'child-1' });
+    expect(first.content).toBe('{"type":"page"}');
+    expect(repeated.data).toMatchObject({ cached: true });
+    expect(options.readTextWithMetadata).toHaveBeenCalledTimes(1);
+
+    const createFactory = createLocodePageRuntimeToolFactory();
+    const createTools = createFactory.createTools(undefined);
+    await runTool(
+      createTools.find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!,
+      { work_order: pageWorkOrder() },
+      options,
+    );
+    const denied = await runTool(
+      createTools.find((tool) => tool.name === LOCODE_PAGE_READ_TARGET_TOOL_NAME)!,
+      {},
+      { ...options, agentId: 'child-1' },
+    );
+    expect(denied.errorCode).toBe('LOCODE_PAGE_TARGET_READ_NOT_ALLOWED');
   });
 
   it('binds submissions to the work order and stops after two repair submissions', async () => {
@@ -186,7 +266,7 @@ describe('Locode page writer agent', () => {
       runSubagent: () => completedSubagent('started'),
     };
     const delegated = await runTool(delegate, { work_order: workOrder }, options);
-    const hash = (delegated.data as { workOrderHash: string }).workOrderHash;
+    expect(delegated.isError).not.toBe(true);
     const page = {
       id: workOrder.page.fileId,
       name: workOrder.page.name,
@@ -196,19 +276,59 @@ describe('Locode page writer agent', () => {
     };
     for (let index = 0; index < 3; index += 1) {
       expect(
-        (await runTool(submit, { path: workOrder.page.path, work_order_hash: hash, page }, options))
-          .isError,
+        (await runTool(submit, { page }, { ...options, agentId: 'child-1' })).isError,
       ).not.toBe(true);
     }
-    const exhausted = await runTool(
-      submit,
-      { path: workOrder.page.path, work_order_hash: hash, page },
-      options,
-    );
+    const exhausted = await runTool(submit, { page }, { ...options, agentId: 'child-1' });
     expect(exhausted).toMatchObject({
       isError: true,
       errorCode: 'LOCODE_PAGE_REPAIR_LIMIT',
     });
+  });
+
+  it('binds validate and diff to the delegated target without model-supplied paths', async () => {
+    const calls: Array<{ name: string; input: unknown }> = [];
+    const delegatedTool = (name: string): RuntimeTool => ({
+      name,
+      description: name,
+      inputSchema: { type: 'object' },
+      effects: { workspace: 'read' },
+      async *execute(input) {
+        yield* [];
+        calls.push({ name, input });
+        return { content: 'ok', data: { ok: true } };
+      },
+    });
+    const factory = createLocodePageRuntimeToolFactory();
+    const tools = factory.createTools(
+      undefined,
+      delegatedTool('mcp__locode_artifact__validate'),
+      delegatedTool('mcp__locode_artifact__diff'),
+    );
+    const options = {
+      readResource: vi.fn(async (uri: string) => ({ text: `contract for ${uri}` })),
+      runSubagent: () => completedSubagent('started'),
+    };
+    const workOrder = pageWorkOrder();
+    await runTool(
+      tools.find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!,
+      { work_order: workOrder },
+      options,
+    );
+    await runTool(
+      tools.find((tool) => tool.name === 'mcp__locode_page__validate')!,
+      {},
+      { ...options, agentId: 'child-1' },
+    );
+    await runTool(
+      tools.find((tool) => tool.name === 'mcp__locode_page__diff')!,
+      {},
+      { ...options, agentId: 'child-1' },
+    );
+    expect(calls).toEqual([
+      { name: 'mcp__locode_artifact__validate', input: { paths: [workOrder.page.path] } },
+      { name: 'mcp__locode_artifact__diff', input: { paths: [workOrder.page.path] } },
+    ]);
   });
 });
 
@@ -256,11 +376,13 @@ async function runTool(
   options: {
     readResource?: (uri: string) => Promise<unknown>;
     runSubagent?: ToolExecutionContext['runSubagent'];
+    agentId?: string;
+    readTextWithMetadata?: () => Promise<unknown>;
   } = {},
 ): Promise<ToolExecutionResult> {
   const context = {
     toolUseId: 'tool-1',
-    agentId: 'agent-1',
+    agentId: options.agentId ?? 'agent-1',
     runSubagent:
       options.runSubagent ??
       (() => {
@@ -274,6 +396,11 @@ async function runTool(
         async resolvePath(path: string) {
           return path.replace(/\\/g, '/');
         },
+        readTextWithMetadata:
+          options.readTextWithMetadata ??
+          (async () => {
+            throw new Error('missing');
+          }),
       },
       mcp: options.readResource
         ? {
@@ -293,6 +420,16 @@ async function runTool(
 }
 
 async function* completedSubagent(result: string): AsyncGenerator<AgentStreamEvent, string> {
+  yield {
+    type: 'subagent_start',
+    agentId: 'child-1',
+    agentType: LOCODE_PAGE_WRITER_AGENT,
+    description: 'page writer',
+    async: false,
+    runId: 'run-1',
+    rootRunId: 'root-1',
+    traceId: 'trace-1',
+  };
   yield {
     type: 'subagent_result',
     agentId: 'child-1',

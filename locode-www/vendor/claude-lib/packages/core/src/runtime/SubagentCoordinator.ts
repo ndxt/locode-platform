@@ -794,10 +794,18 @@ function createLiveMetrics(): SubagentRunMetrics {
     uniqueResourceReads: 0,
     duplicateResourceReads: 0,
     resourceCacheHits: 0,
+    contextPackResources: 0,
+    contextLoads: 0,
     writeCalls: 0,
     editCalls: 0,
+    submitAttempts: 0,
+    submitRejected: 0,
+    submitSucceeded: 0,
+    schemaIssueCount: 0,
     validateCalls: 0,
+    validateSucceeded: 0,
     diffCalls: 0,
+    diffSucceeded: 0,
     phase: 'loading_context',
   };
 }
@@ -820,15 +828,31 @@ function updateLiveMetrics(pending: PendingRun, event: AgentStreamEvent): void {
   }
   if (event.toolName === 'Write') metrics.writeCalls += 1;
   if (event.toolName === 'Edit') metrics.editCalls += 1;
-  if (event.toolName.endsWith('artifact__validate')) metrics.validateCalls += 1;
-  if (event.toolName.endsWith('artifact__diff')) metrics.diffCalls += 1;
-  if (event.toolName === 'Write' || event.toolName === 'Edit') metrics.phase = 'writing';
-  else if (
-    event.toolName.endsWith('artifact__validate') ||
-    event.toolName.endsWith('artifact__diff')
-  ) {
-    metrics.phase = 'validating';
+  if (event.toolName.endsWith('locode_page__submit')) {
+    metrics.writeCalls += 1;
+    metrics.submitAttempts += 1;
   }
+  if (isPageValidateMetricTool(event.toolName)) metrics.validateCalls += 1;
+  if (isPageDiffMetricTool(event.toolName)) metrics.diffCalls += 1;
+  if (
+    event.toolName === 'Write' ||
+    event.toolName === 'Edit' ||
+    event.toolName.endsWith('locode_page__submit')
+  )
+    metrics.phase = 'writing';
+  else if (isPageValidateMetricTool(event.toolName)) {
+    metrics.phase = 'validating';
+  } else if (isPageDiffMetricTool(event.toolName)) {
+    metrics.phase = 'diffing';
+  }
+}
+
+function isPageValidateMetricTool(name: string): boolean {
+  return name.endsWith('artifact__validate') || name.endsWith('locode_page__validate');
+}
+
+function isPageDiffMetricTool(name: string): boolean {
+  return name.endsWith('artifact__diff') || name.endsWith('locode_page__diff');
 }
 
 function resourceMetricKey(toolName: string, input: unknown): string {
@@ -841,9 +865,16 @@ function timeoutSummary(run: SubagentRun): string {
   if (run.agentType !== 'locode-page-writer') return 'Sub-agent timed out.';
   const metrics = run.metrics ?? createLiveMetrics();
   const startedAt = Date.parse(run.startedAt ?? run.createdAt);
-  const minutes = Math.max(1, Math.ceil((Date.now() - startedAt) / 60_000));
+  const elapsed = formatCoordinatorElapsed(Date.now() - startedAt);
   const writes = metrics.writeCalls + metrics.editCalls;
-  return `${minutes}分钟内未完成；读取${metrics.resourceReads}份资料（${metrics.uniqueResourceReads}份唯一），${writes === 0 ? '未发生文件写入' : `已尝试${writes}次文件写入`}。`;
+  return `实际运行${elapsed}；上下文包${metrics.contextPackResources}份；额外读取${metrics.resourceReads}份（${metrics.uniqueResourceReads}份唯一）；${writes === 0 ? '未发生文件写入' : `已尝试${writes}次文件写入`}。`;
+}
+
+function formatCoordinatorElapsed(durationMs: number): string {
+  const totalSeconds = Math.max(0, Math.floor(durationMs / 1_000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return minutes > 0 ? `${minutes}分${seconds}秒` : `${seconds}秒`;
 }
 
 function subagentErrorCode(error: unknown): string {

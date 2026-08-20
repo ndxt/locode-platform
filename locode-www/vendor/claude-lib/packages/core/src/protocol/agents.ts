@@ -1,3 +1,5 @@
+import type { ThinkingRuntimeOptions } from '../adapters/types.js';
+
 export type PermissionMode = 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan';
 
 export interface AgentDefinition {
@@ -7,6 +9,8 @@ export interface AgentDefinition {
   tools?: string[];
   disallowedTools?: string[];
   model?: string | 'inherit';
+  /** Optional model-thinking override for this role. */
+  thinking?: ThinkingRuntimeOptions;
   permissionMode?: PermissionMode;
   skills?: string[];
   maxTurns?: number;

@@ -198,10 +198,19 @@ export class BrowserSubagentRunStore {
         duplicateResourceReads:
           numberValue(metrics?.duplicateResourceReads) ?? existing?.duplicateResourceReads,
         resourceCacheHits: numberValue(metrics?.resourceCacheHits) ?? existing?.resourceCacheHits,
+        contextPackResources:
+          numberValue(metrics?.contextPackResources) ?? existing?.contextPackResources,
+        contextLoads: numberValue(metrics?.contextLoads) ?? existing?.contextLoads,
         writeCalls: numberValue(metrics?.writeCalls) ?? existing?.writeCalls,
         editCalls: numberValue(metrics?.editCalls) ?? existing?.editCalls,
+        submitAttempts: numberValue(metrics?.submitAttempts) ?? existing?.submitAttempts,
+        submitRejected: numberValue(metrics?.submitRejected) ?? existing?.submitRejected,
+        submitSucceeded: numberValue(metrics?.submitSucceeded) ?? existing?.submitSucceeded,
+        schemaIssueCount: numberValue(metrics?.schemaIssueCount) ?? existing?.schemaIssueCount,
         validateCalls: numberValue(metrics?.validateCalls) ?? existing?.validateCalls,
+        validateSucceeded: numberValue(metrics?.validateSucceeded) ?? existing?.validateSucceeded,
         diffCalls: numberValue(metrics?.diffCalls) ?? existing?.diffCalls,
+        diffSucceeded: numberValue(metrics?.diffSucceeded) ?? existing?.diffSucceeded,
         firstWriteAfterMs: numberValue(metrics?.firstWriteAfterMs) ?? existing?.firstWriteAfterMs,
         createdAt: dateValue(snapshot.createdAt) ?? existing?.createdAt ?? now,
         startedAt:

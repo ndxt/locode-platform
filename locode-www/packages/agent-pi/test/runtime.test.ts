@@ -476,6 +476,84 @@ test('Pi stops after a second schema-invalid _raw tool call without executing it
   await runtime.dispose();
 });
 
+test('Pi limits a rejected Locode page submit to one directed submit retry', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  let submitExecutions = 0;
+  let unrelatedExecutions = 0;
+  const pageSubmit: RuntimeTool = {
+    name: 'mcp__locode_page__submit',
+    description: 'Submit one bound page.',
+    effects: { workspace: 'none' },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        page: {
+          type: 'object',
+          properties: { body: { type: 'object' } },
+          required: ['body'],
+        },
+      },
+      required: ['page'],
+      additionalProperties: false,
+    },
+    async *execute() {
+      yield* [];
+      submitExecutions += 1;
+      return { content: 'submitted' };
+    },
+  };
+  const unrelated: RuntimeTool = {
+    name: 'UnrelatedRead',
+    description: 'An unrelated read tool.',
+    effects: { workspace: 'none' },
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    async *execute() {
+      yield* [];
+      unrelatedExecutions += 1;
+      return { content: 'read' };
+    },
+  };
+  const model = new ScriptedBrowserModel(async () => {
+    const first = model.requests.length === 1;
+    return browserStreamEvents([
+      { type: 'message_start', messageId: `page-submit-${model.requests.length}` },
+      {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: `page-submit-call-${model.requests.length}`,
+        name: first ? pageSubmit.name : unrelated.name,
+        inputDelta: first ? '{"path":"wrong"}' : '{}',
+      },
+      { type: 'message_stop', stopReason: 'tool_calls' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    toolRegistry: { createTools: () => [pageSubmit, unrelated] },
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(session.send('create page'));
+  const runtimeError = events.find((event) => event.type === 'runtime_error');
+
+  assert.equal(model.requests.length, 2);
+  assert.equal(submitExecutions, 0);
+  assert.equal(unrelatedExecutions, 0);
+  assert.equal(
+    runtimeError?.type === 'runtime_error' ? runtimeError.code : undefined,
+    TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+  );
+  assert.equal(
+    events.some((event) => event.type === 'tool_use_start'),
+    false,
+  );
+  await runtime.dispose();
+});
+
 test('Pi does not replenish tool-input recovery after an unrelated valid tool call', async () => {
   const workspace = createMemoryWorkspaceAdapter({ 'existing.txt': 'present' });
   const rawSentinel = 'INTERLEAVED_RAW_PAYLOAD_MUST_NOT_PERSIST';
@@ -1952,10 +2030,18 @@ test('Pi stops a Locode page writer before turn 6 and deduplicates repeated reso
     uniqueResourceReads: 1,
     duplicateResourceReads: 4,
     resourceCacheHits: 4,
+    contextPackResources: 0,
+    contextLoads: 0,
     writeCalls: 0,
     editCalls: 0,
+    submitAttempts: 0,
+    submitRejected: 0,
+    submitSucceeded: 0,
+    schemaIssueCount: 0,
     validateCalls: 0,
+    validateSucceeded: 0,
     diffCalls: 0,
+    diffSucceeded: 0,
     phase: 'loading_context',
   });
   assert.equal(run?.result?.usage?.inputTokens, 50);

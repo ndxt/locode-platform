@@ -124,6 +124,7 @@ export class QueryEngine {
   private observedProgressVersion = 0;
   private noProgressTurns = 0;
   private noProgressReminderSent = false;
+  private pageSubmitRepairOnly = false;
   private runStartedAt = 0;
   private activeTrace?: AgentTraceContext;
   private persistedSidechainMessages = 0;
@@ -364,6 +365,7 @@ export class QueryEngine {
         } catch (error) {
           const toolInputError = normalizeToolInputAdmissionError(error);
           if (toolInputError) {
+            const diagnostic = this.recordToolInputRejection(toolInputError);
             if (toolInputError.retryable && toolInputRecoveries < MAX_TOOL_INPUT_RECOVERY_LIMIT) {
               toolInputRecoveries += 1;
               await this.queueToolInputRecovery(toolInputError, toolInputRecoveries);
@@ -377,6 +379,7 @@ export class QueryEngine {
                   toolName: toolInputError.toolName,
                   errorCode: toolInputError.code,
                   attempt: toolInputRecoveries,
+                  ...diagnostic,
                 },
               });
               continue;
@@ -440,6 +443,8 @@ export class QueryEngine {
             );
           } catch (error) {
             if (!isToolInputAdmissionError(error)) throw error;
+            const rejectedCall = assistantToolCalls.find((call) => call.name === error.toolName);
+            const diagnostic = this.recordToolInputRejection(error, rejectedCall?.input);
             if (error.retryable && toolInputRecoveries < MAX_TOOL_INPUT_RECOVERY_LIMIT) {
               toolInputRecoveries += 1;
               await this.queueToolInputRecovery(error, toolInputRecoveries);
@@ -453,6 +458,7 @@ export class QueryEngine {
                   toolName: error.toolName,
                   errorCode: error.code,
                   attempt: toolInputRecoveries,
+                  ...diagnostic,
                 },
               });
               continue;
@@ -466,6 +472,9 @@ export class QueryEngine {
             await this.persistTranscript();
             return finalText;
           }
+        }
+        if (assistantToolCalls.some((call) => isLocodePageSubmitTool(call.name))) {
+          this.pageSubmitRepairOnly = false;
         }
         this.recordPlannedToolCalls(assistantToolCalls);
         finalText = assistant.text;
@@ -928,6 +937,9 @@ export class QueryEngine {
         adapters: { ...this.container.adapters, workspace: scopedWorkspace },
         sessionId: execution.run.agentId,
         model: request.model,
+        thinking: definition.thinking
+          ? { ...this.container.thinking, ...definition.thinking }
+          : this.container.thinking,
         maxTurns: execution.context.maxTurns,
         appState: new RuntimeAppStateStore({
           permissionMode:
@@ -1092,15 +1104,16 @@ export class QueryEngine {
           `Sub-agent stopped before completion (${stopReason ?? 'unknown'}).`;
         const changed = summarizeChangedFiles(fileActivity.filesChanged);
         if (input.agentType === 'locode-page-writer') {
-          const elapsedMinutes = Math.max(
-            1,
-            Math.ceil(
-              (Date.now() - Date.parse(execution.run.startedAt ?? execution.run.createdAt)) /
-                60_000,
-            ),
+          const elapsedMs = Math.max(
+            0,
+            Date.now() - Date.parse(execution.run.startedAt ?? execution.run.createdAt),
           );
           const writes = metrics.writeCalls + metrics.editCalls;
-          resultSummary = `${elapsedMinutes}分钟内未完成；读取${metrics.resourceReads}份资料（${metrics.uniqueResourceReads}份唯一），${writes === 0 ? '未发生文件写入' : `已尝试${writes}次文件写入`}。${reason}${changed ? ` ${changed}` : ''}`;
+          const progressReason =
+            stopReason === 'no_progress'
+              ? `连续${this.noProgressTurns}回合未完成工作流里程碑；`
+              : '';
+          resultSummary = `${progressReason}实际运行${formatElapsedDuration(elapsedMs)}；上下文包${metrics.contextPackResources}份；额外读取${metrics.resourceReads}份（${metrics.uniqueResourceReads}份唯一）；${writes === 0 ? '未发生文件写入' : `已尝试${writes}次文件写入`}。${reason}${changed ? ` ${changed}` : ''}`;
         } else {
           resultSummary = changed ? `${reason} ${changed}` : reason;
         }
@@ -1208,7 +1221,9 @@ export class QueryEngine {
   }
 
   private visibleTools(): RuntimeTool[] {
-    return this.tools;
+    return this.pageSubmitRepairOnly
+      ? this.tools.filter((tool) => isLocodePageSubmitTool(tool.name))
+      : this.tools;
   }
 
   private wrapResourceReadTool(tool: RuntimeTool): RuntimeTool {
@@ -1253,31 +1268,38 @@ export class QueryEngine {
         this.executionMetrics.validateCalls > 0 || this.executionMetrics.diffCalls > 0;
       const pageSubmit = call.name.endsWith('locode_page__submit');
       if (call.name === 'Write' || pageSubmit) this.executionMetrics.writeCalls += 1;
+      if (pageSubmit) this.executionMetrics.submitAttempts += 1;
       if (call.name === 'Edit') this.executionMetrics.editCalls += 1;
-      if (call.name.endsWith('artifact__validate')) this.executionMetrics.validateCalls += 1;
-      if (call.name.endsWith('artifact__diff')) this.executionMetrics.diffCalls += 1;
-      if (pageSubmit && this.executionMetrics.writeCalls <= 3) {
-        this.markProgress(`page-submit:${this.executionMetrics.writeCalls}`);
-      }
-      if (call.name.endsWith('artifact__validate')) {
-        this.markProgress(`validate:${this.executionMetrics.writeCalls}`);
-      }
-      if (call.name.endsWith('artifact__diff')) {
-        this.markProgress(`diff:${this.executionMetrics.writeCalls}`);
-      }
+      if (isLocodePageValidateTool(call.name)) this.executionMetrics.validateCalls += 1;
+      if (isLocodePageDiffTool(call.name)) this.executionMetrics.diffCalls += 1;
       if (tool?.effects?.workspace === 'write') {
         if (this.executionMetrics.firstWriteAfterMs === undefined) {
           this.executionMetrics.firstWriteAfterMs = Math.max(0, Date.now() - this.runStartedAt);
         }
         this.executionMetrics.phase = repairing ? 'repairing' : 'writing';
-      } else if (call.name.endsWith('artifact__validate')) {
+      } else if (isLocodePageValidateTool(call.name)) {
         this.executionMetrics.phase = 'validating';
-      } else if (call.name.endsWith('artifact__diff')) {
-        this.executionMetrics.phase = 'validating';
+      } else if (isLocodePageDiffTool(call.name)) {
+        this.executionMetrics.phase = 'diffing';
       } else if (this.executionMetrics.phase === 'loading_context') {
         this.executionMetrics.phase = 'generating';
       }
     }
+  }
+
+  private recordToolInputRejection(
+    error: ToolInputAdmissionError,
+    input?: unknown,
+  ): Record<string, unknown> {
+    if (isLocodePageSubmitTool(error.toolName)) {
+      this.pageSubmitRepairOnly = true;
+      this.executionMetrics.phase = 'repairing';
+      this.executionMetrics.submitAttempts += 1;
+      this.executionMetrics.submitRejected += 1;
+      this.executionMetrics.schemaIssueCount += error.issues.length;
+    }
+    const tool = this.tools.find((candidate) => candidate.name === error.toolName);
+    return sanitizedToolInputDiagnostic(error, input, tool?.inputSchema);
   }
 
   private markProgress(milestone: string): void {
@@ -1287,6 +1309,7 @@ export class QueryEngine {
   }
 
   private evaluateNoProgress(turnNumber: number): 'none' | 'remind' | 'stop' {
+    if (this.executionPolicy?.requirePageWorkflowMilestones) return 'none';
     const reminder = this.executionPolicy?.noProgressReminderTurns;
     const stop = this.executionPolicy?.noProgressStopTurns;
     if (!reminder && !stop) return 'none';
@@ -1404,8 +1427,36 @@ export class QueryEngine {
       if (result.newMessages?.length) {
         pendingNewMessages.push(...cloneRuntimeMessages(result.newMessages));
       }
+      this.recordSuccessfulToolResult(toolCall.name, result);
     }
     await this.persistTranscript();
+  }
+
+  private recordSuccessfulToolResult(toolName: string, result: ToolExecutionResult): void {
+    if (!toolResultSucceeded(result)) {
+      if (isLocodePageSubmitTool(toolName)) this.executionMetrics.phase = 'repairing';
+      return;
+    }
+    const data = result.data && typeof result.data === 'object' ? result.data : undefined;
+    if (toolName.endsWith('locode_page__context')) {
+      this.executionMetrics.contextLoads += 1;
+      const count = data && 'contextResourceCount' in data ? data.contextResourceCount : undefined;
+      if (typeof count === 'number') this.executionMetrics.contextPackResources = count;
+      this.executionMetrics.phase = 'generating';
+      this.markProgress('context-loaded');
+    } else if (isLocodePageSubmitTool(toolName)) {
+      this.executionMetrics.submitSucceeded += 1;
+      this.executionMetrics.phase = 'submitted';
+      this.markProgress(`page-submitted:${this.executionMetrics.submitSucceeded}`);
+    } else if (isLocodePageValidateTool(toolName)) {
+      this.executionMetrics.validateSucceeded += 1;
+      this.executionMetrics.phase = 'validating';
+      this.markProgress(`validate-succeeded:${this.executionMetrics.validateSucceeded}`);
+    } else if (isLocodePageDiffTool(toolName)) {
+      this.executionMetrics.diffSucceeded += 1;
+      this.executionMetrics.phase = 'diffing';
+      this.markProgress(`diff-succeeded:${this.executionMetrics.diffSucceeded}`);
+    }
   }
 
   private needsRequiredToolChoiceRetry(assistant: TurnResult): boolean {
@@ -1425,6 +1476,7 @@ export class QueryEngine {
         errorCode: error.code,
         toolName: error.toolName,
         attempt,
+        issues: error.issues.slice(0, 4),
       },
     });
     await this.persistTranscript();
@@ -1665,14 +1717,88 @@ function summarizeChangedFiles(files: string[]): string {
   return `Changed ${files.length} file(s): ${visible}${remaining > 0 ? ` (+${remaining} more)` : ''}.`;
 }
 
+function formatElapsedDuration(durationMs: number): string {
+  const totalSeconds = Math.max(0, Math.floor(durationMs / 1_000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return minutes > 0 ? `${minutes}分${seconds}秒` : `${seconds}秒`;
+}
+
 function toolInputRecoveryExhausted(error: ToolInputAdmissionError): ToolInputAdmissionError {
+  const message = isLocodePageSubmitTool(error.toolName)
+    ? `Submit parameters still do not match the tool contract after ${MAX_TOOL_INPUT_RECOVERY_LIMIT} directed retry: ${error.issues.join('; ')}. No tool was executed.`
+    : `Tool input recovery for "${error.toolName}" failed after ${MAX_TOOL_INPUT_RECOVERY_LIMIT} retry: ${error.issues.join('; ')}. No tool was executed.`;
   return new ToolInputAdmissionError({
     code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
     toolName: error.toolName,
     issues: error.issues,
     retryable: false,
-    message: `Tool input recovery for "${error.toolName}" failed after ${MAX_TOOL_INPUT_RECOVERY_LIMIT} retry. No tool was executed.`,
+    message,
   });
+}
+
+function isLocodePageSubmitTool(name: string): boolean {
+  return name.endsWith('locode_page__submit');
+}
+
+function isLocodePageValidateTool(name: string): boolean {
+  return name.endsWith('artifact__validate') || name.endsWith('locode_page__validate');
+}
+
+function isLocodePageDiffTool(name: string): boolean {
+  return name.endsWith('artifact__diff') || name.endsWith('locode_page__diff');
+}
+
+function sanitizedToolInputDiagnostic(
+  error: ToolInputAdmissionError,
+  input: unknown,
+  schema: unknown,
+): Record<string, unknown> {
+  const serialized = safeDiagnosticJson(input);
+  const inputRecord =
+    input && typeof input === 'object' && !Array.isArray(input)
+      ? (input as Record<string, unknown>)
+      : undefined;
+  return {
+    schemaIssues: error.issues.slice(0, 4),
+    inputKeys: inputRecord ? Object.keys(inputRecord).sort().slice(0, 12) : [],
+    pageValueType: valueType(inputRecord?.page),
+    inputChars: serialized.length,
+    inputBytes: new TextEncoder().encode(serialized).length,
+    inputHash: diagnosticHash(serialized),
+    schemaVersion: diagnosticHash(safeDiagnosticJson(schema)),
+  };
+}
+
+function safeDiagnosticJson(value: unknown): string {
+  try {
+    return JSON.stringify(value) ?? 'undefined';
+  } catch {
+    return '[unserializable]';
+  }
+}
+
+function valueType(value: unknown): string {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  return typeof value;
+}
+
+function diagnosticHash(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `fnv1a-${(hash >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function toolResultSucceeded(result: ToolExecutionResult): boolean {
+  if (result.isError) return false;
+  if (result.data && typeof result.data === 'object' && 'ok' in result.data) {
+    return (result.data as { ok?: unknown }).ok !== false;
+  }
+  return true;
 }
 
 function normalizeToolInputAdmissionError(error: unknown): ToolInputAdmissionError | undefined {
@@ -1751,19 +1877,27 @@ function createSubagentRunMetrics(): SubagentRunMetrics {
     uniqueResourceReads: 0,
     duplicateResourceReads: 0,
     resourceCacheHits: 0,
+    contextPackResources: 0,
+    contextLoads: 0,
     writeCalls: 0,
     editCalls: 0,
+    submitAttempts: 0,
+    submitRejected: 0,
+    submitSucceeded: 0,
+    schemaIssueCount: 0,
     validateCalls: 0,
+    validateSucceeded: 0,
     diffCalls: 0,
+    diffSucceeded: 0,
     phase: 'loading_context',
   };
 }
 
 function missingLocodePageMilestones(metrics: SubagentRunMetrics): string[] {
   const missing: string[] = [];
-  if (metrics.writeCalls + metrics.editCalls === 0) missing.push('page submit');
-  if (metrics.validateCalls === 0) missing.push('validate');
-  if (metrics.diffCalls === 0) missing.push('diff');
+  if (metrics.submitSucceeded === 0) missing.push('page submit');
+  if (metrics.validateSucceeded === 0) missing.push('validate');
+  if (metrics.diffSucceeded === 0) missing.push('diff');
   return missing;
 }
 

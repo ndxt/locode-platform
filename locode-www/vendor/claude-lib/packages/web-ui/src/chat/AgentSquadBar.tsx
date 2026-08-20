@@ -354,9 +354,12 @@ function AgentRunSection({
                     input: run.inputTokens ?? 0,
                     cache: run.inputCacheTokens ?? 0,
                     output: run.outputTokens ?? 0,
+                    contextPack: run.contextPackResources ?? 0,
                     resources: run.resourceReads ?? 0,
                     unique: run.uniqueResourceReads ?? 0,
                     writes: (run.writeCalls ?? 0) + (run.editCalls ?? 0),
+                    submits: run.submitSucceeded ?? 0,
+                    rejected: run.submitRejected ?? 0,
                     validates: run.validateCalls ?? 0,
                     diffs: run.diffCalls ?? 0,
                   })}
@@ -366,9 +369,12 @@ function AgentRunSection({
                 <div className="agent-run-activity">
                   {run.errorCode === 'AGENT_EMPTY_SUMMARY'
                     ? t('subagent.squad.emptySummary')
-                    : `${run.errorCode ? `${run.errorCode}: ` : ''}${
-                        terminalRunActivity(run) ?? ''
-                      }`}
+                    : run.errorCode === 'TOOL_INPUT_RECOVERY_EXHAUSTED' &&
+                        run.role === 'locode-page-writer'
+                      ? `${t('subagent.squad.pageSubmitContractError')}: ${terminalRunActivity(run) ?? ''}`
+                      : `${run.errorCode ? `${run.errorCode}: ` : ''}${
+                          terminalRunActivity(run) ?? ''
+                        }`}
                 </div>
               )}
             </div>

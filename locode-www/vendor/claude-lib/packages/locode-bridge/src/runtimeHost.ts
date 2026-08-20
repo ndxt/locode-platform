@@ -436,18 +436,26 @@ export function createLocodeRuntimeToolRegistry(
   return {
     createTools(context) {
       const coreTools = createToolPool(context);
+      const artifactTools = createLocodeArtifactRuntimeTools(
+        registryOptions.locodeArtifactService,
+        {
+          refreshWorkspace: registryOptions.refreshWorkspace,
+          runSavedTestCases: registryOptions.runSavedTestCases,
+        },
+      );
       const tools = dedupeRuntimeToolsByName([
         ...coreTools,
-        ...pageTools.createTools(coreTools.find((tool) => tool.name === 'Write')),
+        ...pageTools.createTools(
+          coreTools.find((tool) => tool.name === 'Write'),
+          artifactTools.find((tool) => tool.name.endsWith('artifact__validate')),
+          artifactTools.find((tool) => tool.name.endsWith('artifact__diff')),
+        ),
         ...createLocodeDatabaseMcpTools(registryOptions.locodeDatabaseMcpTools),
         ...createLocodeMenuMcpTools(registryOptions.locodeMenuMcpTools),
         ...createLocodeTestRuntimeTools({
           runSavedTestCases: registryOptions.runSavedTestCases,
         }),
-        ...createLocodeArtifactRuntimeTools(registryOptions.locodeArtifactService, {
-          refreshWorkspace: registryOptions.refreshWorkspace,
-          runSavedTestCases: registryOptions.runSavedTestCases,
-        }),
+        ...artifactTools,
       ]);
       if (registryOptions.chatMode !== 'design') {
         return tools;

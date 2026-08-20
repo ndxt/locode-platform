@@ -267,6 +267,82 @@ describe('QueryEngine tool input recovery', () => {
     });
   });
 
+  it('allows only a directed page-submit retry after a page contract rejection', async () => {
+    let submitExecutions = 0;
+    let pingExecutions = 0;
+    const submitTool: RuntimeTool = {
+      name: 'mcp__locode_page__submit',
+      description: 'Submit one bound page.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          page: {
+            type: 'object',
+            properties: { body: { type: 'object' } },
+            required: ['body'],
+          },
+        },
+        required: ['page'],
+        additionalProperties: false,
+      },
+      effects: { workspace: 'write' },
+      async *execute() {
+        yield* [];
+        submitExecutions += 1;
+        return { content: 'submitted' };
+      },
+    };
+    const pingTool: RuntimeTool = {
+      name: 'Ping',
+      description: 'Unrelated read.',
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      effects: { workspace: 'none' },
+      async *execute() {
+        yield* [];
+        pingExecutions += 1;
+        return { content: 'pong' };
+      },
+    };
+    let attempt = 0;
+    const model = new ScriptedBrowserModel(async () => {
+      attempt += 1;
+      return browserStreamEvents([
+        { type: 'message_start', messageId: `page_contract_${attempt}` },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: `page_contract_call_${attempt}`,
+          name: attempt === 1 ? submitTool.name : pingTool.name,
+          inputDelta: attempt === 1 ? '{"path":"wrong"}' : '{}',
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    });
+    const workspace = createMemoryWorkspaceAdapter();
+    const runtime = await createClaudeCodeAgentRuntime({
+      adapters: {
+        model,
+        workspace,
+        permissions: browserAutoPermission(),
+        storage: createMemoryStorageAdapter(),
+      },
+      toolRegistry: { createTools: () => [submitTool, pingTool] },
+    });
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const events = await collectBrowserEvents(session.send('create page'));
+
+    expect(attempt).toBe(2);
+    expect(submitExecutions).toBe(0);
+    expect(pingExecutions).toBe(0);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'runtime_error',
+        code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+      }),
+    );
+    expect(events.filter((event) => event.type === 'tool_use_start')).toHaveLength(0);
+  });
+
   it('does not reset the recovery allowance after an unrelated valid tool call', async () => {
     let stageExecutions = 0;
     let pingExecutions = 0;

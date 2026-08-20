@@ -8,7 +8,10 @@ import { LOCODE_PAGE_WRITER_AGENT } from './locodePageWriterAgent.js';
 
 export const LOCODE_PAGE_DELEGATE_TOOL_NAME = 'mcp__locode_page__delegate';
 export const LOCODE_PAGE_CONTEXT_TOOL_NAME = 'mcp__locode_page__context';
+export const LOCODE_PAGE_READ_TARGET_TOOL_NAME = 'mcp__locode_page__read_target';
 export const LOCODE_PAGE_SUBMIT_TOOL_NAME = 'mcp__locode_page__submit';
+export const LOCODE_PAGE_VALIDATE_TOOL_NAME = 'mcp__locode_page__validate';
+export const LOCODE_PAGE_DIFF_TOOL_NAME = 'mcp__locode_page__diff';
 
 type PageKind = 'list' | 'form' | 'detail' | 'dashboard' | 'workbench' | 'custom';
 type PageMode = 'create' | 'edit';
@@ -57,8 +60,10 @@ type AuthorizedPage = {
 
 type PageWorkflowState = {
   authorizedByPath: Map<string, AuthorizedPage>;
+  authorizedByAgent: Map<string, AuthorizedPage>;
   resourceCache: Map<string, Promise<string>>;
   deliveredContextKeys: Set<string>;
+  deliveredTargetKeys: Set<string>;
 };
 
 const PAGE_RESOURCE_CONTEXT_MAX_CHARS = 9_500;
@@ -67,20 +72,64 @@ const AUTHORIZATION_TTL_MS = 30 * 60_000;
 const MAX_PAGE_SUBMISSIONS = 3;
 
 export function createLocodePageRuntimeToolFactory(): {
-  createTools(writeTool: RuntimeTool | undefined): RuntimeTool[];
+  createTools(
+    writeTool: RuntimeTool | undefined,
+    validateTool?: RuntimeTool,
+    diffTool?: RuntimeTool,
+  ): RuntimeTool[];
 } {
   const state: PageWorkflowState = {
     authorizedByPath: new Map(),
+    authorizedByAgent: new Map(),
     resourceCache: new Map(),
     deliveredContextKeys: new Set(),
+    deliveredTargetKeys: new Set(),
   };
   return {
-    createTools(writeTool) {
+    createTools(writeTool, validateTool, diffTool) {
       return [
         createPageDelegateTool(state),
         createPageContextTool(state),
+        createPageReadTargetTool(state),
         createPageSubmitTool(state, writeTool),
+        createBoundArtifactTool(state, LOCODE_PAGE_VALIDATE_TOOL_NAME, validateTool),
+        createBoundArtifactTool(state, LOCODE_PAGE_DIFF_TOOL_NAME, diffTool),
       ];
+    },
+  };
+}
+
+function createBoundArtifactTool(
+  state: PageWorkflowState,
+  name: string,
+  delegate: RuntimeTool | undefined,
+): RuntimeTool {
+  const action = name === LOCODE_PAGE_VALIDATE_TOOL_NAME ? 'validate' : 'diff';
+  return {
+    name,
+    effects: { workspace: 'read', external: 'read' },
+    description: `${action === 'validate' ? 'Validates' : 'Diffs'} only the runtime-bound target page. It accepts no path.`,
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    async *execute(_input, context) {
+      if (!delegate) {
+        return toolError(
+          `Bound page ${action} is unavailable.`,
+          `LOCODE_PAGE_${action.toUpperCase()}_UNAVAILABLE`,
+        );
+      }
+      pruneAuthorizations(state);
+      const authorization = boundAuthorization(state, context);
+      if (!authorization) {
+        return toolError(
+          `The page ${action} request is not bound to an active page-writer work order.`,
+          'LOCODE_PAGE_WORK_ORDER_MISMATCH',
+        );
+      }
+      return yield* forwardToolExecution(
+        delegate,
+        { paths: [authorization.workOrder.page.path] },
+        context,
+      );
     },
   };
 }
@@ -171,6 +220,12 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
           if (!summary) summary = step.value;
           break;
         }
+        if (step.value.type === 'subagent_start') {
+          state.authorizedByAgent.set(
+            step.value.agentId,
+            state.authorizedByPath.get(resolvedPath)!,
+          );
+        }
         yield step.value;
         if (step.value.type === 'subagent_result') {
           summary = typeof step.value.result === 'string' ? step.value.result : summary;
@@ -204,34 +259,20 @@ function createPageContextTool(state: PageWorkflowState): RuntimeTool {
       'Loads the deterministic compact Locode page context prepared for one authorized page work order. Call once before generating the PageSchema; repeated calls do not inject the content again.',
     inputSchema: {
       type: 'object',
-      properties: {
-        path: { type: 'string', minLength: 1 },
-        work_order_hash: { type: 'string', minLength: 1 },
-      },
-      required: ['path', 'work_order_hash'],
+      properties: {},
       additionalProperties: false,
     },
     async *execute(input, context) {
       yield* [];
-      if (!isRecord(input) || typeof input.path !== 'string') {
-        return toolError(
-          'Locode page context requires path and work_order_hash.',
-          'LOCODE_PAGE_CONTEXT_INVALID',
-        );
-      }
-      const resolvedPath = await context.services.workspace.resolvePath(
-        input.path,
-        context.services.currentDirectory,
-      );
       pruneAuthorizations(state);
-      const authorization = state.authorizedByPath.get(resolvedPath);
-      if (!authorization || authorization.hash !== input.work_order_hash) {
+      const authorization = boundAuthorization(state, context);
+      if (!authorization) {
         return toolError(
-          'The context request does not match an active page work order.',
+          'The context request is not bound to an active page-writer work order.',
           'LOCODE_PAGE_WORK_ORDER_MISMATCH',
         );
       }
-      const deliveryKey = `${context.agentId ?? context.services.sessionId}:${resolvedPath}`;
+      const deliveryKey = `${context.agentId}:${authorization.resolvedPath}`;
       if (state.deliveredContextKeys.has(deliveryKey)) {
         return toolResult(
           'The deterministic Locode page context is already present earlier in this child conversation. Reuse it instead of loading it again.',
@@ -254,6 +295,56 @@ function createPageContextTool(state: PageWorkflowState): RuntimeTool {
   };
 }
 
+function createPageReadTargetTool(state: PageWorkflowState): RuntimeTool {
+  return {
+    name: LOCODE_PAGE_READ_TARGET_TOOL_NAME,
+    effects: { workspace: 'read', external: 'none' },
+    description:
+      'Reads the one runtime-bound target PageSchema exactly once in edit mode. It accepts no path and cannot browse sibling files.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    async *execute(_input, context) {
+      yield* [];
+      pruneAuthorizations(state);
+      const authorization = boundAuthorization(state, context);
+      if (!authorization) {
+        return toolError(
+          'The target read is not bound to an active page-writer work order.',
+          'LOCODE_PAGE_WORK_ORDER_MISMATCH',
+        );
+      }
+      if (authorization.workOrder.page.mode !== 'edit') {
+        return toolError(
+          'The bound work order is create mode; there is no existing target to read.',
+          'LOCODE_PAGE_TARGET_READ_NOT_ALLOWED',
+        );
+      }
+      const key = `${context.agentId}:${authorization.resolvedPath}`;
+      if (state.deliveredTargetKeys.has(key)) {
+        return toolResult(
+          'The bound target was already delivered earlier in this child conversation. Reuse it.',
+          { cached: true },
+        );
+      }
+      try {
+        const existing = await context.services.workspace.readTextWithMetadata(
+          authorization.resolvedPath,
+        );
+        state.deliveredTargetKeys.add(key);
+        return toolResult(existing.content, {
+          cached: false,
+          targetHash: stableHash(existing.content),
+          targetChars: existing.content.length,
+        });
+      } catch (error) {
+        return toolError(
+          `The bound edit target could not be read: ${errorMessage(error)}`,
+          'LOCODE_PAGE_TARGET_UNAVAILABLE',
+        );
+      }
+    },
+  };
+}
+
 function createPageSubmitTool(
   state: PageWorkflowState,
   writeTool: RuntimeTool | undefined,
@@ -263,17 +354,12 @@ function createPageSubmitTool(
     effects: {
       workspace: 'write',
       external: 'none',
-      workspaceWriteTargets(input) {
-        return isRecord(input) && typeof input.path === 'string' ? [input.path] : undefined;
-      },
     },
     description:
       'Writes a complete Locode PageSchema object for the authorized page work order. Pass the page as an object, never as escaped JSON text. Initial submission plus at most two focused repair submissions are allowed.',
     inputSchema: {
       type: 'object',
       properties: {
-        path: { type: 'string', minLength: 1 },
-        work_order_hash: { type: 'string', minLength: 1 },
         page: {
           type: 'object',
           properties: {
@@ -287,26 +373,22 @@ function createPageSubmitTool(
           additionalProperties: true,
         },
       },
-      required: ['path', 'work_order_hash', 'page'],
+      required: ['page'],
       additionalProperties: false,
     },
     async *execute(input, context) {
       if (!writeTool) {
         return toolError('Workspace Write tool is unavailable.', 'LOCODE_PAGE_WRITE_UNAVAILABLE');
       }
-      if (!isRecord(input) || typeof input.path !== 'string') {
+      if (!isRecord(input)) {
         return toolError(
-          'Locode page submit requires path, work_order_hash, and a PageSchema object.',
+          'Locode page submit requires exactly one PageSchema object in the page field.',
           'LOCODE_PAGE_SUBMIT_INVALID',
         );
       }
-      const resolvedPath = await context.services.workspace.resolvePath(
-        input.path,
-        context.services.currentDirectory,
-      );
       pruneAuthorizations(state);
-      const authorization = state.authorizedByPath.get(resolvedPath);
-      if (!authorization || authorization.hash !== input.work_order_hash) {
+      const authorization = boundAuthorization(state, context);
+      if (!authorization) {
         return toolError(
           'The page submission does not match an active typed work order. Delegate the page with mcp__locode_page__delegate first.',
           'LOCODE_PAGE_WORK_ORDER_MISMATCH',
@@ -331,16 +413,16 @@ function createPageSubmitTool(
       }
       const result = yield* forwardToolExecution(
         writeTool,
-        { file_path: input.path, content: source },
+        { file_path: authorization.workOrder.page.path, content: source },
         context,
       );
       if (result.isError) return result;
       authorization.submissions += 1;
       return {
         ...result,
-        content: `Locode PageSchema submitted successfully: ${input.path}`,
+        content: `Locode PageSchema submitted successfully: ${authorization.workOrder.page.path}`,
         data: {
-          targetPath: input.path,
+          targetPath: authorization.workOrder.page.path,
           workOrderHash: authorization.hash,
           pageHash: stableHash(pageResult.value),
           pageBytes: new TextEncoder().encode(source).length,
@@ -488,11 +570,11 @@ function buildPageWriterPrompt(
     `Target: ${workOrder.page.name} (${workOrder.page.kind}) at ${workOrder.page.path}`,
     '',
     '## Required execution',
-    `1. Call ${LOCODE_PAGE_CONTEXT_TOOL_NAME} once with path and work_order_hash. It returns the complete structured work order and deterministic standards context without prompt truncation.`,
-    `2. ${workOrder.page.mode === 'edit' ? 'Read the existing target once with Read.' : 'Do not search the workspace.'}`,
-    `3. Generate the complete PageSchema in memory and call ${LOCODE_PAGE_SUBMIT_TOOL_NAME} with path, work_order_hash, and page as an object. Do not encode it into a JSON string.`,
-    '4. Validate the workspace path with mcp__locode_artifact__validate.',
-    '5. Diff the same workspace path with mcp__locode_artifact__diff.',
+    `1. Call ${LOCODE_PAGE_CONTEXT_TOOL_NAME} once with an empty object. The runtime has already bound this child to the work order.`,
+    `2. ${workOrder.page.mode === 'edit' ? `Read the existing target once with ${LOCODE_PAGE_READ_TARGET_TOOL_NAME}.` : 'Do not search or read the workspace.'}`,
+    `3. Generate the complete PageSchema in memory and call ${LOCODE_PAGE_SUBMIT_TOOL_NAME} with only { page }. The runtime binds path and work-order hash. Do not encode page into a JSON string.`,
+    `4. Validate the bound target with ${LOCODE_PAGE_VALIDATE_TOOL_NAME} using an empty object.`,
+    `5. Diff the bound target with ${LOCODE_PAGE_DIFF_TOOL_NAME} using an empty object.`,
     '6. If needed, make at most two focused repair submissions, revalidating after each.',
     '7. Return the path, validation result, diff result, and any remaining blocker. Never stage or commit.',
   ]
@@ -761,6 +843,16 @@ function pruneAuthorizations(state: PageWorkflowState): void {
   for (const [path, authorization] of state.authorizedByPath) {
     if (authorization.createdAt < cutoff) state.authorizedByPath.delete(path);
   }
+  for (const [agentId, authorization] of state.authorizedByAgent) {
+    if (authorization.createdAt < cutoff) state.authorizedByAgent.delete(agentId);
+  }
+}
+
+function boundAuthorization(
+  state: PageWorkflowState,
+  context: ToolExecutionContext,
+): AuthorizedPage | undefined {
+  return context.agentId ? state.authorizedByAgent.get(context.agentId) : undefined;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

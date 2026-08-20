@@ -118,6 +118,7 @@ type PiLoopState = {
   activeSkillTools?: SkillToolDefinition[];
   model?: string;
   effort?: SkillEffort;
+  thinking?: ThinkingRuntimeOptions;
   access?: 'read' | 'write';
   writeScopes?: string[];
   workspace?: CreateRuntimeOptions['adapters']['workspace'];
@@ -143,6 +144,7 @@ type PiLoopState = {
   observedProgressVersion?: number;
   noProgressTurns?: number;
   noProgressReminderSent?: boolean;
+  pageSubmitRepairOnly?: boolean;
 };
 
 type PiLoopResult = {
@@ -1098,7 +1100,7 @@ export class PiAgentSession implements AgentSession {
         model: state.model,
         system,
         tools,
-        thinking: thinkingForEffort(this.runtimeOptions.thinking, state.effort),
+        thinking: state.thinking ?? thinkingForEffort(this.runtimeOptions.thinking, state.effort),
         signal: options.signal ?? this.currentAbortSignal(),
         metadata: {
           ...this.metadata,
@@ -1146,6 +1148,7 @@ export class PiAgentSession implements AgentSession {
       } catch (error) {
         const originalError = error instanceof PiPartialTurnError ? error.originalError : error;
         if (isRecoverablePiToolInputError(originalError)) {
+          const diagnostic = recordPiToolInputRejection(state, originalError);
           if (toolInputRecoveryAttempts < MAX_TOOL_INPUT_RECOVERY_ATTEMPTS) {
             toolInputRecoveryAttempts += 1;
             this.emitTrace(modelTrace, {
@@ -1157,6 +1160,7 @@ export class PiAgentSession implements AgentSession {
                 attempt: toolInputRecoveryAttempts,
                 maxAttempts: MAX_TOOL_INPUT_RECOVERY_ATTEMPTS,
                 errorCode: stableRuntimeErrorCode(originalError),
+                ...diagnostic,
               },
             });
             harness.appendMessages([
@@ -1252,6 +1256,14 @@ export class PiAgentSession implements AgentSession {
         for (const call of completed.toolCalls) admitRuntimeToolCall(call, tools);
       } catch (error) {
         if (!(error instanceof ToolInputAdmissionError)) throw error;
+        const rejectedCall = completed.toolCalls.find((call) => call.name === error.toolName);
+        const rejectedTool = tools.find((tool) => tool.name === error.toolName);
+        const diagnostic = recordPiToolInputRejection(
+          state,
+          error,
+          rejectedCall?.input,
+          rejectedTool?.inputSchema,
+        );
         if (toolInputRecoveryAttempts < MAX_TOOL_INPUT_RECOVERY_ATTEMPTS) {
           toolInputRecoveryAttempts += 1;
           this.emitTrace(modelTrace, {
@@ -1263,6 +1275,7 @@ export class PiAgentSession implements AgentSession {
               maxAttempts: MAX_TOOL_INPUT_RECOVERY_ATTEMPTS,
               errorCode: error.code,
               toolName: error.toolName,
+              ...diagnostic,
             },
           });
           harness.appendMessages([
@@ -1276,6 +1289,9 @@ export class PiAgentSession implements AgentSession {
           continue;
         }
         throw piToolInputRecoveryExhausted(error);
+      }
+      if (completed.toolCalls.some((call) => isLocodePageSubmitTool(call.name))) {
+        state.pageSubmitRepairOnly = false;
       }
       recordPiPlannedToolCalls(completed.toolCalls, tools, state);
       const assistantMessage = assistantRuntimeMessage(completed, options.agentId, modelTrace);
@@ -1337,6 +1353,7 @@ export class PiAgentSession implements AgentSession {
             ...(result.newMessages ?? []),
           ]);
           await this.applyContextPatch(result, state);
+          recordPiToolResult(call.name, result, state);
         }
         await options.checkpoint?.('tool_batch');
       }
@@ -1733,6 +1750,12 @@ export class PiAgentSession implements AgentSession {
           allowedTools: input.allowedTools ?? definition.tools,
           model: execution.run.model ?? parentState.model,
           effort: input.effort ?? parentState.effort,
+          thinking: definition.thinking
+            ? {
+                ...(parentState.thinking ?? this.runtimeOptions.thinking),
+                ...definition.thinking,
+              }
+            : (parentState.thinking ?? this.runtimeOptions.thinking),
           access,
           writeScopes: execution.run.writeScopes,
           workspace: scopedWorkspace,
@@ -1873,9 +1896,12 @@ export class PiAgentSession implements AgentSession {
               : errorMessage(error));
           if (status === 'incomplete' && input.agentType === 'locode-page-writer') {
             const metrics = childState.executionMetrics ?? createPiSubagentMetrics();
-            const minutes = Math.max(1, Math.ceil((Date.now() - startedAt) / 60_000));
+            const elapsed = formatPiElapsedDuration(Date.now() - startedAt);
             const writes = metrics.writeCalls + metrics.editCalls;
-            result = `${minutes}分钟内未完成；读取${metrics.resourceReads}份资料（${metrics.uniqueResourceReads}份唯一），${writes === 0 ? '未发生文件写入' : `已尝试${writes}次文件写入`}。${result}`;
+            const progressReason = noProgress
+              ? `连续${childState.noProgressTurns ?? 0}回合未完成工作流里程碑；`
+              : '';
+            result = `${progressReason}实际运行${elapsed}；上下文包${metrics.contextPackResources}份；额外读取${metrics.resourceReads}份（${metrics.uniqueResourceReads}份唯一）；${writes === 0 ? '未发生文件写入' : `已尝试${writes}次文件写入`}。${result}`;
           }
           this.emitTrace(childTrace, {
             level: execution.signal.aborted ? 'warn' : 'error',
@@ -2080,7 +2106,10 @@ export class PiAgentSession implements AgentSession {
             state.workspace ?? this.runtimeOptions.adapters.workspace,
           ),
       );
-    return visible.map((tool) => wrapPiResourceReadTool(tool, state));
+    const workflowVisible = state.pageSubmitRepairOnly
+      ? visible.filter((tool) => isLocodePageSubmitTool(tool.name))
+      : visible;
+    return workflowVisible.map((tool) => wrapPiResourceReadTool(tool, state));
   }
 
   private isToolActive(tool: RuntimeTool, state: PiLoopState): boolean {
@@ -3049,19 +3078,27 @@ function createPiSubagentMetrics(): SubagentRunMetrics {
     uniqueResourceReads: 0,
     duplicateResourceReads: 0,
     resourceCacheHits: 0,
+    contextPackResources: 0,
+    contextLoads: 0,
     writeCalls: 0,
     editCalls: 0,
+    submitAttempts: 0,
+    submitRejected: 0,
+    submitSucceeded: 0,
+    schemaIssueCount: 0,
     validateCalls: 0,
+    validateSucceeded: 0,
     diffCalls: 0,
+    diffSucceeded: 0,
     phase: 'loading_context',
   };
 }
 
 function missingPiLocodePageMilestones(metrics: SubagentRunMetrics): string[] {
   const missing: string[] = [];
-  if (metrics.writeCalls + metrics.editCalls === 0) missing.push('page submit');
-  if (metrics.validateCalls === 0) missing.push('validate');
-  if (metrics.diffCalls === 0) missing.push('diff');
+  if (metrics.submitSucceeded === 0) missing.push('page submit');
+  if (metrics.validateSucceeded === 0) missing.push('validate');
+  if (metrics.diffSucceeded === 0) missing.push('diff');
   return missing;
 }
 
@@ -3122,26 +3159,72 @@ function recordPiPlannedToolCalls(
     const repairing = metrics.validateCalls > 0 || metrics.diffCalls > 0;
     const pageSubmit = call.name.endsWith('locode_page__submit');
     if (call.name === 'Write' || pageSubmit) metrics.writeCalls += 1;
+    if (pageSubmit) metrics.submitAttempts += 1;
     if (call.name === 'Edit') metrics.editCalls += 1;
-    if (call.name.endsWith('artifact__validate')) metrics.validateCalls += 1;
-    if (call.name.endsWith('artifact__diff')) metrics.diffCalls += 1;
-    if (pageSubmit && metrics.writeCalls <= 3) {
-      markPiProgress(state, `page-submit:${metrics.writeCalls}`);
-    }
-    if (call.name.endsWith('artifact__validate')) {
-      markPiProgress(state, `validate:${metrics.writeCalls}`);
-    }
-    if (call.name.endsWith('artifact__diff')) {
-      markPiProgress(state, `diff:${metrics.writeCalls}`);
-    }
+    if (isLocodePageValidateTool(call.name)) metrics.validateCalls += 1;
+    if (isLocodePageDiffTool(call.name)) metrics.diffCalls += 1;
     if (tool?.effects?.workspace === 'write') {
       metrics.firstWriteAfterMs ??= Math.max(0, Date.now() - (state.runStartedAt ?? Date.now()));
       metrics.phase = repairing ? 'repairing' : 'writing';
-    } else if (call.name.endsWith('artifact__validate') || call.name.endsWith('artifact__diff')) {
+    } else if (isLocodePageValidateTool(call.name)) {
       metrics.phase = 'validating';
+    } else if (isLocodePageDiffTool(call.name)) {
+      metrics.phase = 'diffing';
     } else if (metrics.phase === 'loading_context') {
       metrics.phase = 'generating';
     }
+  }
+}
+
+function recordPiToolInputRejection(
+  state: PiLoopState,
+  error: unknown,
+  input?: unknown,
+  schema?: unknown,
+): Record<string, unknown> {
+  if (!(error instanceof ToolInputAdmissionError)) return {};
+  if (isLocodePageSubmitTool(error.toolName)) {
+    state.pageSubmitRepairOnly = true;
+    if (state.executionMetrics) {
+      state.executionMetrics.phase = 'repairing';
+      state.executionMetrics.submitAttempts += 1;
+      state.executionMetrics.submitRejected += 1;
+      state.executionMetrics.schemaIssueCount += error.issues.length;
+    }
+  }
+  return sanitizedPiToolInputDiagnostic(error, input, schema);
+}
+
+function recordPiToolResult(
+  toolName: string,
+  result: ToolExecutionResult,
+  state: PiLoopState,
+): void {
+  const metrics = state.executionMetrics;
+  if (!metrics) return;
+  if (!piToolResultSucceeded(result)) {
+    if (isLocodePageSubmitTool(toolName)) metrics.phase = 'repairing';
+    return;
+  }
+  const data = result.data && typeof result.data === 'object' ? result.data : undefined;
+  if (toolName.endsWith('locode_page__context')) {
+    metrics.contextLoads += 1;
+    const count = data && 'contextResourceCount' in data ? data.contextResourceCount : undefined;
+    if (typeof count === 'number') metrics.contextPackResources = count;
+    metrics.phase = 'generating';
+    markPiProgress(state, 'context-loaded');
+  } else if (isLocodePageSubmitTool(toolName)) {
+    metrics.submitSucceeded += 1;
+    metrics.phase = 'submitted';
+    markPiProgress(state, `page-submitted:${metrics.submitSucceeded}`);
+  } else if (isLocodePageValidateTool(toolName)) {
+    metrics.validateSucceeded += 1;
+    metrics.phase = 'validating';
+    markPiProgress(state, `validate-succeeded:${metrics.validateSucceeded}`);
+  } else if (isLocodePageDiffTool(toolName)) {
+    metrics.diffSucceeded += 1;
+    metrics.phase = 'diffing';
+    markPiProgress(state, `diff-succeeded:${metrics.diffSucceeded}`);
   }
 }
 
@@ -3153,6 +3236,7 @@ function markPiProgress(state: PiLoopState, milestone: string): void {
 }
 
 function evaluatePiNoProgress(state: PiLoopState, turnNumber: number): 'none' | 'remind' | 'stop' {
+  if (state.executionPolicy?.requirePageWorkflowMilestones) return 'none';
   const reminder = state.executionPolicy?.noProgressReminderTurns;
   const stop = state.executionPolicy?.noProgressStopTurns;
   if (!reminder && !stop) return 'none';
@@ -3255,6 +3339,13 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function formatPiElapsedDuration(durationMs: number): string {
+  const totalSeconds = Math.max(0, Math.floor(durationMs / 1_000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return minutes > 0 ? `${minutes}分${seconds}秒` : `${seconds}秒`;
+}
+
 function assertPiSubagentRoleAccess(definition: AgentDefinition, access: 'read' | 'write'): void {
   if (!definition.access || definition.access === access) return;
   const guidance =
@@ -3304,9 +3395,14 @@ function piToolInputRecoveryRuntimeMessage(
 }
 
 function piToolInputRecoveryExhausted(error: unknown): Error {
+  const issues = error instanceof ToolInputAdmissionError ? ` ${error.issues.join('; ')}.` : '';
+  const pageSubmit =
+    error instanceof ToolInputAdmissionError && isLocodePageSubmitTool(error.toolName);
   const exhausted = Object.assign(
     new Error(
-      `[${TOOL_INPUT_RECOVERY_EXHAUSTED_CODE}] The model produced invalid tool input after one automatic recovery; no tool was executed.`,
+      pageSubmit
+        ? `[${TOOL_INPUT_RECOVERY_EXHAUSTED_CODE}] Submit parameters still do not match the tool contract after one directed retry; no tool was executed.${issues}`
+        : `[${TOOL_INPUT_RECOVERY_EXHAUSTED_CODE}] The model produced invalid tool input after one automatic recovery; no tool was executed.${issues}`,
     ),
     { code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE },
   );
@@ -3318,6 +3414,70 @@ function stableRuntimeErrorCode(error: unknown): string | undefined {
   if (!error || typeof error !== 'object') return undefined;
   const code = (error as { code?: unknown }).code;
   return typeof code === 'string' && code.length > 0 ? code : undefined;
+}
+
+function isLocodePageSubmitTool(name: string): boolean {
+  return name.endsWith('locode_page__submit');
+}
+
+function isLocodePageValidateTool(name: string): boolean {
+  return name.endsWith('artifact__validate') || name.endsWith('locode_page__validate');
+}
+
+function isLocodePageDiffTool(name: string): boolean {
+  return name.endsWith('artifact__diff') || name.endsWith('locode_page__diff');
+}
+
+function sanitizedPiToolInputDiagnostic(
+  error: ToolInputAdmissionError,
+  input: unknown,
+  schema: unknown,
+): Record<string, unknown> {
+  const serialized = safePiDiagnosticJson(input);
+  const inputRecord =
+    input && typeof input === 'object' && !Array.isArray(input)
+      ? (input as Record<string, unknown>)
+      : undefined;
+  return {
+    schemaIssues: error.issues.slice(0, 4),
+    inputKeys: inputRecord ? Object.keys(inputRecord).sort().slice(0, 12) : [],
+    pageValueType: piDiagnosticValueType(inputRecord?.page),
+    inputChars: serialized.length,
+    inputBytes: new TextEncoder().encode(serialized).length,
+    inputHash: piDiagnosticHash(serialized),
+    schemaVersion: piDiagnosticHash(safePiDiagnosticJson(schema)),
+  };
+}
+
+function safePiDiagnosticJson(value: unknown): string {
+  try {
+    return JSON.stringify(value) ?? 'undefined';
+  } catch {
+    return '[unserializable]';
+  }
+}
+
+function piDiagnosticValueType(value: unknown): string {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  return typeof value;
+}
+
+function piDiagnosticHash(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `fnv1a-${(hash >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function piToolResultSucceeded(result: ToolExecutionResult): boolean {
+  if (result.isError) return false;
+  if (result.data && typeof result.data === 'object' && 'ok' in result.data) {
+    return (result.data as { ok?: unknown }).ok !== false;
+  }
+  return true;
 }
 
 function serializeError(error: unknown): unknown {

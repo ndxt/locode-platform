@@ -131,11 +131,12 @@
       "stopOne": "停止此 Agent",
       "noTranscript": "此 Agent 暂无可显示的线程记录。",
       "emptySummary": "子代理未返回可验证的总结，结果标记为不完整。",
+      "pageSubmitContractError": "Submit 参数不符合契约",
       "retryIn": "{{seconds}} 秒后重试",
       "limitDimension": "限制：{{dimension}}",
       "attempt": "第 {{attempt}} 次尝试",
       "queueWait": "排队 {{duration}}",
-      "metrics": "{{phase}} · {{turns}} 轮/{{requests}} 次请求/{{modelTime}} · Token {{input}}/{{cache}}缓存/{{output}}输出 · 资料 {{resources}}（{{unique}} 唯一）· 写入 {{writes}} · 校验 {{validates}} · Diff {{diffs}}"
+      "metrics": "{{phase}} · {{turns}} 轮/{{requests}} 次请求/{{modelTime}} · Token {{input}}/{{cache}}缓存/{{output}}输出 · 上下文包 {{contextPack}} · 额外读取 {{resources}}（{{unique}} 唯一）· 提交 {{submits}}（拒绝 {{rejected}}）· 写入 {{writes}} · 校验 {{validates}} · Diff {{diffs}}"
     },
     "roles": {
       "explore": "搜索",
@@ -150,7 +151,9 @@
       "loading_context": "加载上下文",
       "generating": "生成",
       "writing": "写入",
+      "submitted": "已提交",
       "validating": "校验",
+      "diffing": "Diff",
       "repairing": "修复",
       "completed": "完成"
     },
