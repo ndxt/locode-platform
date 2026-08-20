@@ -19,6 +19,28 @@ function validateCommonlyNode(properties: Record<string, unknown>): FlowValidati
   if (isBlank(properties.optCode)) {
     issues.push({ field: 'optCode', message: '没有指定业务操作' });
   }
+  // 页面绑定格式校验（P1-7）：optParam 应为 PageBinding JSON 或旧格式 k=v&k=v2；
+  // 仅对"形似 JSON 但解析失败"报错，旧格式与空值不阻断
+  const optParam = normalizeText(properties.optParam);
+  if (optParam.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(optParam) as Record<string, unknown>;
+      if (parsed && typeof parsed === 'object' && Array.isArray(parsed.params)) {
+        for (const item of parsed.params) {
+          const row = (item ?? {}) as Record<string, unknown>;
+          if (typeof row.name !== 'string' || !row.name.trim()) {
+            issues.push({ field: 'optParam', message: '页面绑定参数缺少参数名' });
+            break;
+          }
+        }
+      }
+    } catch {
+      issues.push({
+        field: 'optParam',
+        message: '页面绑定不是合法的 JSON（旧格式请使用 k=v&k=v2）',
+      });
+    }
+  }
   if (isBlank(properties.optType)) {
     issues.push({ field: 'optType', message: '没有指定分配方式' });
     return issues;

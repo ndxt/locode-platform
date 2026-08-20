@@ -65,7 +65,7 @@ IDE: workspace.openRuntimeResource；运行时: navigate{pageId,params}；URL qu
 
 1. `UserTask.optApiId` 恒为 null：待办 SQL 投影列 `c.OPT_CODE`（`UserTaskListDao.java:97-107`）无法映射到 UserTask 的 `optApiId` 字段名——**待办行的页面绑定信息实际全部丢失**。
 2. 坏列引用：`NodeInstanceDao.java:66,223,242,299` 与 `FlowInstanceDao.java:56-57` 的 SQL 引用不存在的 `OPT_API_ID` 列（DDL 只有 `OPT_CODE`），`/flow/manager/nodeInstances` 等查询对当前库结构是坏的。
-3. `#{session.userCode}` 模板无注入源：DDE 的 `BizModelJSONTransform` 按 `bizModel.getDataSet("session")` 查找，全后端 `putDataSet("session")` 零命中——契约文档/fixture 中推荐的该写法实际取值为 null。
+3. `#{session.userCode}` 写法误导：契约文档/fixture 中推荐了该写法，但 DDE 的会话用户唯一标识是 `__session_user`（`ConstantValue.SESSION_DATA_TAG`，stackData 通道——`BizModel.getDataSet` 对双下划线名自动回落 `getStackData`，`DoApiController`/`RunOptApiImpl`/模块调用链均已写入 UserInfo），`#{session.userCode}` 实际取值为 null。P1-3 已将全部误导引用改为 `#{__session_user.userCode}`。
 4. `getNodeOptUrl()`（`UserTask.java:83-100`）死代码且返回 JSON 非 URL。
 
 ### 2.3 一句话诊断
@@ -98,6 +98,10 @@ C 节点（及需要页面的游离节点）的 `optParam` 字段升级为**结�
 
 - **兼容策略**：`optCode` 继续存 pageId（不迁移，双字段语义解耦）；旧数据 optParam 为自由文本时按"k=v&k=v2 URL 参数"降级解析（与原 `getNodeOptUrl` 的 `splitUrlParamter` 语义一致）。D(S) 脚本、D(C) API 参数等其它 optParam 用途**不受影响**（按节点类型区分，见 §5.1）。
 - **出参统一**：`optParamsJson` 与待办行的页面绑定输出统一为 `{pageId, viewPageId, mode, params, applicationId}`（在 `FlowRuntimeQueryServiceImpl` 与待办查询出口组装，后端不解析页面内容）。
+
+> **格式定稿（Phase 1 实施时调整）**：PageBinding 内**不再重复存储 pageId**——optCode 是唯一权威，
+> 出参组装时由后端合并（`PageBindingSupport.buildBindingOutput`），避免两处不一致。即 optParam 实际
+> 格式为 `{viewPageId?, mode?, params:[{name, from, expr}]}`（全空时 optParam 为空字符串）。
 
 ### 3.2 第二层：任务上下文 URL 协议（跳转标准）
 
@@ -163,6 +167,24 @@ onLoad:  数据源 fetch(业务数据, params.flowOptId/nodeInstId) → setFormF
 | P3-4 | 移动端待办（appPageDefinition 双端 + 移动跳转协议） | 利用现有 UA 自适应 |
 
 ---
+
+## 4.5 Phase 1 执行记录（2026-08-20）
+
+P1-1～P1-7 全部完成，验证：后端 core 662/662（+1 出参解析用例）、前端 workflow 插件 69/69、
+workflow 插件与 preview 应用 TS 类型检查通过。
+
+| 项 | 落地内容 |
+| --- | --- |
+| P1-1 | `UserTaskListDao` 两处投影 `c.OPT_CODE as OPT_API_ID`——待办行恢复携带页面绑定（原恒 null） |
+| P1-2 | `NodeInstanceDao` 三处过滤/投影与 `FlowInstanceDao` HQL 的 `OPT_API_ID` 坏列全部改为 `OPT_CODE`（输出列名保持 OPT_API_ID 前端兼容；HQL 改属性名 b.optCode） |
+| P1-3 | 会话模板标识统一（复核后修正）：初版曾新增 "session" 数据集，属重复标识已回滚——`#{__session_user.userCode}` 经 stackData 通道（`BizModel.getDataSet` 双下划线回落）**本就全链路可用**；改为将 `TaskListOperation` javadoc 与 taskList.json fixture 中的误导写法 `#{session.userCode}` 统一更正为 `#{__session_user.userCode}`（会话用户唯一标识 = `__session_user`，零新增数据集） |
+| P1-4 | 新增 `workflow/service/utils/PageBindingSupport`（PageBinding 解析/旧格式 k=v 降级/统一出参）；`FlowRuntimeQueryServiceImpl.listFlowInstNodes` 出参改为 `{pageId, viewPageId, mode, params, applicationId, moduleId, flowCode}`（原 optApiId/optParam 裸字段废弃） |
+| P1-5 | 前端桥接器 `editor-plugins/workflow/src/flow/task-page-link.ts`（extractNodePageBinding/buildTaskContextQuery/openNodeTaskPage）；`workspace.openRuntimeResource` 命令扩展 `query` 参数透传（apps/preview）；InstanceOutlinePanel 活动节点行新增"办理页面"按钮（有绑定时显示，新标签打开运行时页面） |
+| P1-6 | 删除 `UserTask.getNodeOptUrl` 死代码（跳转职责归前端桥接器） |
+| P1-7 | C 节点配置面板 optParam 裸文本域替换为 `FlowPageBindingField` 结构化编辑器（打开方式 form/view、查看页选择、参数键值表；旧格式兼容展示+一键转换）；`flow-validation.ts` 增加格式校验（仅"形似 JSON 但解析失败/参数缺名"报错，旧格式不阻断） |
+
+Phase 2 前置已就绪：PageBinding 契约与统一出参已定型，参数映射表（from=task/flow/var 求值）
+与 paramsSchema 联动校验在 P2-2/P2-3 落地。
 
 ## 5. 关键设计决策说明
 

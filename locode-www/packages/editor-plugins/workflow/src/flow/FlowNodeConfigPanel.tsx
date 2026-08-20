@@ -49,6 +49,7 @@ import {
   UnitSuggestField,
 } from '../components/FlowFields';
 import { FlowBusinessField } from '../components/FlowBusinessField';
+import { FlowPageBindingField } from '../components/FlowPageBindingField';
 import { FlowRoleField } from '../components/FlowRoleField';
 import { FlowDeadlineField } from '../components/FlowDeadlineField';
 import { FlowMessageField } from '../components/FlowMessageField';
@@ -893,10 +894,9 @@ export function FlowNodeConfigPanel({
               onChange={(value) => patchNode({ optCode: value })}
             />
             {hasBusinessOperation(properties.optCode) ? (
-              <Field
-                label="操作参数"
+              <FlowPageBindingField
                 value={properties.optParam}
-                textarea
+                disabled={readOnly}
                 onChange={(value) => patchNode({ optParam: value })}
               />
             ) : null}

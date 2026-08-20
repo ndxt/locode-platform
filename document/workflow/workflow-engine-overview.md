@@ -204,11 +204,11 @@ dde/engine/bizopt/workflow/   11 组件 + WorkflowDdeTenantGuard + 注册器（�
 | 通道 | 机制 | 现状与问题 |
 | --- | --- | --- |
 | 业务反查三字段 | `FlowInstance.flowOptId/flowOptTag/flowOptName`（业务主键/待办过滤标签/待办显示名） | 创建/提交时可写、可事后修正（/flow/manager/instance）；参与防重、待办过滤、统计维度。**flowOptId 若以 `{` 开头会被当 JSON 整体并入自动节点 DDE 参数**（CallDdeApiImpl:52-58）——业务主键字段兼任 JSON 参数载体，语义过载 |
-| 节点业务挂载 | `NodeInfo.optCode` + `optParam`（varchar 2000） | **一个字段四义**：optCode 在 C 节点=页面 ID、D(C) 节点=DDE API ID、D(M)/E(M) 节点=事件名；optParam 在 D(S)=脚本正文、D(C)=API 参数 JSON（支持 `${变量}` 替换）、多实例 V=变量名、C 节点=页面/URL 参数。命名漂移：UserTask/DAO 里叫 optApiId，DDL 是 OPT_CODE |
+| 节点业务挂载 | `NodeInfo.optCode` + `optParam`（varchar 2000） | optCode 多义（C 节点=页面 ID、D(C)=DDE API ID、D(M)/E(M)=事件名）；optParam 在 D(S)=脚本、D(C)=API 参数、多实例 V=变量名。**C 节点的 optParam 已于 2026-08-20 结构化为 PageBinding JSON**（`{viewPageId?, mode?, params:[{name,from,expr}]}`，见表单增强方案 §3.1/§4.5）：出参统一为 `{pageId, viewPageId, mode, params,...}`（PageBindingSupport），待办行页面绑定已修复（原 SQL 列名不匹配恒 null），编辑器有结构化配置面板，实例大纲可一键打开办理页面。旧格式 k=v& 自动降级解析 |
 | 运行期挂载槽 | `NodeInstance.NODE_PARAM`（varchar 128） | 引擎创建节点实例时**不复制** optParam；只能从 REST updateNodeParam 写入，引擎**从不读回**——给业务方的裸槽位 |
 | 变量表 | `f_flow_variable`（token 作用域+父链+模块默认值） | 最成体系的通道（见 §3.2），但值一律字符串化、类型仅 S/E、无 schema 校验 |
 | 提交载荷 | variables/globalVariables/workTeam/flowOrganize/nodeOptTag/nodeOptDesc/optParams | optParams 仅 5 个引擎 key 生效，**其余 key 静默丢弃**；无任意业务回调/监听器——业务想"提交时做自己的事"只能 DDE 编排或事后轮询 |
-| 页面回传 | `optParamsJson`（nodeList 查询回显 {optApiId=optCode, optParam, ...}）；`UserTask.getNodeOptUrl()` | 前端拿到待办后要**自己解析** optCode 当页面路径、optParam 当参数，引擎不做路由解析；getNodeOptUrl（含 optParam 按 URL 参数拆分逻辑）是**死代码**；locode-www 前端无任何 optParam 消费——**待办→业务页面跳转链路未接通** |
+| 页面回传 | `optParamsJson`（nodeList 统一出参 {pageId, viewPageId, mode, params, ...}）；待办行 optApiId（2026-08-20 修复映射） | 前端桥接器 `task-page-link.ts` 消费统一出参：活动节点"办理页面"按钮经 `workspace.openRuntimeResource`（已扩展 query 透传）打开运行时页面，URL query 自动进页面 params——**待办→业务页面跳转链路已接通**（Phase 1）；getNodeOptUrl 死代码已删除 |
 
 **配置面与执行面脱节的样本**（改进时需一并收口）：前端可配置多实例 V 型（变量多实例）但后端直接抛"multi_inst_not_support"；同步节点 T 型"通过变量获取同步时间"是 TODO 未实现。
 
