@@ -794,6 +794,24 @@ function artifactBatchInputSchema(): ToolInputSchema {
           },
           required: ['fileType'],
           additionalProperties: false,
+          allOf: [
+            {
+              if: {
+                properties: {
+                  fileType: { enum: ['page', 'mobile', 'api', 'flow'] },
+                },
+                required: ['fileType'],
+              },
+              then: { required: ['content'] },
+            },
+            {
+              if: {
+                properties: { fileType: { const: 'react-page' } },
+                required: ['fileType'],
+              },
+              then: { required: ['source'] },
+            },
+          ],
         },
       },
     },

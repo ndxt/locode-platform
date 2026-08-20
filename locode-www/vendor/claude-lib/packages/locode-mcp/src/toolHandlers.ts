@@ -595,6 +595,17 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
         `artifacts[${artifactIndex}].fileType must be page, mobile, api, flow, or react-page.`,
       );
     }
+    if (artifact.fileType === 'react-page') {
+      if (typeof artifact.source !== 'string' || !artifact.source.trim()) {
+        throw new LocodeArtifactsRequiredError(
+          `artifacts[${artifactIndex}].source must be a non-empty string for react-page.`,
+        );
+      }
+    } else if (!isRecord(artifact.content)) {
+      throw new LocodeArtifactsRequiredError(
+        `artifacts[${artifactIndex}].content must be an object for ${artifact.fileType}.`,
+      );
+    }
     return {
       fileType: artifact.fileType,
       ...(isRecord(artifact.content) ? { content: artifact.content } : {}),

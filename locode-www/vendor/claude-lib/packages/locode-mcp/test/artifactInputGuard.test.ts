@@ -49,6 +49,18 @@ const invalidArtifactBatches: Array<{ name: string; input: unknown }> = [
       artifacts: [{ fileType: 'not-a-locode-artifact', content: validPageContent('invalid-type') }],
     },
   },
+  {
+    name: 'a page artifact without content',
+    input: { artifacts: [{ fileType: 'page', name: '缺少内容' }] },
+  },
+  {
+    name: 'a page artifact with string content',
+    input: { artifacts: [{ fileType: 'page', content: '{"body":{}}' }] },
+  },
+  {
+    name: 'a react page artifact without source',
+    input: { artifacts: [{ fileType: 'react-page', name: '缺少源码' }] },
+  },
 ];
 
 test('artifact diff/validate/stage reject malformed or empty artifact batches', async () => {

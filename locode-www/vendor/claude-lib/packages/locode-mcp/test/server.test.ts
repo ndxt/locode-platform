@@ -5,7 +5,11 @@ import { createLocodeMcpServer } from '../src/server.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ProgressNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
-import { LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME } from '../src/toolDefinitions.js';
+import {
+  LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+  LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+  LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
+} from '../src/toolDefinitions.js';
 
 test('recordMcpToolListActivity records tool-list activity heartbeat', async () => {
   const calls: Array<{ source?: string; lastToolName?: string }> = [];
@@ -70,7 +74,7 @@ test('write tool calls return structured activity and standard progress notifica
         resourceId: 'db-1',
         tableName: 'orders',
         tableLabelName: '订单',
-        columns: [],
+        columns: [{ name: 'ID' }],
         confirmWrite: true,
       },
       _meta: { progressToken: 'write-progress' },
@@ -140,7 +144,7 @@ test('failed write tool calls send terminal progress and failed activity', async
         applicationId: 'app-server-failure',
         tableName: 'orders',
         tableLabelName: '订单',
-        columns: [],
+        columns: [{ name: 'ID' }],
         confirmWrite: true,
       },
       _meta: { progressToken: 'write-failure-progress' },
@@ -158,6 +162,100 @@ test('failed write tool calls send terminal progress and failed activity', async
       activities.map((value) => (value as { phase?: string }).phase),
       ['started', 'failed'],
     );
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
+test('invalid artifact input is rejected before progress, activity, or service access', async () => {
+  let stageCalls = 0;
+  let heartbeatCalls = 0;
+  let activityCalls = 0;
+  const service = {
+    applicationId: 'app-invalid-artifact',
+    recordMcpHeartbeat: async () => {
+      heartbeatCalls += 1;
+    },
+    recordMcpActivity: async () => {
+      activityCalls += 1;
+      return undefined;
+    },
+    stageArtifacts: async () => {
+      stageCalls += 1;
+      return { ok: true, issues: [], stageId: 'must-not-exist', artifacts: [] };
+    },
+  };
+  const server = createLocodeMcpServer(service as never);
+  const client = new Client({ name: 'test-client', version: '1.0.0' }, { capabilities: {} });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const progress: unknown[] = [];
+  client.setNotificationHandler(ProgressNotificationSchema, (notification) => {
+    progress.push(notification.params);
+  });
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  try {
+    const result = await client.callTool({
+      name: LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+      arguments: {
+        applicationId: 'app-invalid-artifact',
+        artifacts: [{ fileType: 'page', name: '没有 content 的页面' }],
+      },
+      _meta: { progressToken: 'invalid-artifact-progress' },
+    });
+    assert.equal(result.isError, true);
+    const textResult = result.content.find((item) => item.type === 'text');
+    assert.match(textResult?.type === 'text' ? textResult.text : '', /LOCODE_TOOL_INPUT_INVALID/);
+    assert.match(textResult?.type === 'text' ? textResult.text : '', /content/);
+    assert.equal(stageCalls, 0);
+    assert.equal(heartbeatCalls, 0);
+    assert.equal(activityCalls, 0);
+    assert.deepEqual(progress, []);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
+test('stdio MCP preserves a valid artifact payload larger than 64KB', async () => {
+  const largeText = '大页面字段'.repeat(20_000);
+  const input = {
+    applicationId: 'app-large-artifact',
+    artifacts: [
+      {
+        fileType: 'page',
+        fileId: 'large-page',
+        name: '大页面',
+        content: {
+          id: 'large-page',
+          name: '大页面',
+          body: { id: 'root', component: 'Container', children: [] },
+          state: { largeText },
+        },
+      },
+    ],
+  };
+  assert.ok(Buffer.byteLength(JSON.stringify(input), 'utf8') > 64 * 1024);
+  let receivedSize = 0;
+  const service = {
+    applicationId: 'app-large-artifact',
+    recordMcpHeartbeat: async () => undefined,
+    diffArtifacts: async ({ artifacts }: { artifacts: unknown[] }) => {
+      receivedSize = Buffer.byteLength(JSON.stringify(artifacts), 'utf8');
+      return { ok: true, artifacts: [] };
+    },
+  };
+  const server = createLocodeMcpServer(service as never);
+  const client = new Client({ name: 'test-client', version: '1.0.0' }, { capabilities: {} });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  try {
+    const result = await client.callTool({
+      name: LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+      arguments: input,
+    });
+    assert.equal(result.isError, undefined, JSON.stringify(result));
+    assert.ok(receivedSize > 64 * 1024);
   } finally {
     await client.close();
     await server.close();
