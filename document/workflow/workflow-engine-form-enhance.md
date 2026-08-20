@@ -155,7 +155,18 @@ onLoad:  数据源 fetch(业务数据, params.flowOptId/nodeInstId) → setFormF
 | P2-3 | 前端桥接器 v2：按 PageBinding.params 求值（from=task/flow/var/const）拼跳转参数；未结构化的旧绑定降级为 URL 参数透传 | 与 P1-5 同一实现升级 |
 | P2-4 | 页面模板 preset："工作流办理页"（表单+回显+提交+返回动作链）与"工作流查看页"（只读）脚手架 | 工作流前端资产包（页面模板库，非 engine 改动） |
 | P2-5 | 发布诊断：流程发布时前端检查所有绑定页面存在且已发布、params 映射与 paramsSchema 匹配，产出警告清单（不阻断） | workflow 插件保存/发布校验链 |
-| P2-6 | 待办列表页面组件（可插拔组件包，数据源 taskList 类 API + 行点击走桥接器）——同时这就是"待办中心"的最小实现 | 组件库（materials/页面组件包） |
+| P2-6（推迟） | 待办列表页面组件——**经调研机制不具备已推迟**（materials 空壳、组件注册表硬编码），短期走"page 文件 + Model 嵌入"路线（见下方执行记录） | 组件库（materials/页面组件包） |
+
+**Phase 2 执行记录（2026-08-20）**：P2-1/P2-2/P2-3/P2-5 完成，P2-4 调整实现形态，P2-6 经调研推迟。验证：core 662/662、workflow 插件 69/69、tsc 通过。
+
+| 项 | 落地内容 |
+| --- | --- |
+| P2-1 | `PageBindingSupport.validateFormat`（非法 JSON/params 缺 name 报错，空值与旧格式放行）+ `FlowDefineImpl.checkFlowDef` C 节点接入（i18n key workflow.611.node_bad_page_binding）；存在性校验留在前端（维持零依赖） |
+| P2-2 | `FlowPageBindingField` 参数映射表升级：参数名 AutoComplete 下拉来自目标页 `paramsSchema`（`filesystem.readFile` 读完整 PageSchema 顶层——调研确认 VFS 层持有完整 Schema，拆分只在后端 wire format）；from 三源（const 常量输入 / task 标准上下文下拉 / flow 流程实例字段下拉），切换来源清空 expr；参数名未在目标页声明时行内警告 |
+| P2-3 | 出参 params 升级为映射数组 `[{name, from, expr}]`（保留 from；P1 的 map 形态前端两态兼容）；桥接器 `buildTaskContextQuery` 按 from 求值——task 取节点/待办记录、flow 取流程实例记录（缺省时自动经 listInstances 按 flowInstId 补查）、const 透传；var 留待 Phase 3（§6 决策 1） |
+| P2-4（调整） | 不做独立"页面模板库"（调研：新建页面无模板机制，需新建 UI），改为 **FlowPageBindingField 内置"生成工作流办理页"脚手架**：经 `filesystem.createFile(name,'page',content)` 创建含任务上下文参数声明 + 表单骨架 + validate→callGateway→返回动作链的页面并自动回填 optCode——底层通道（createFile 支持传 content）现成，零宿主改动 |
+| P2-5 | `FlowBusinessField` 存在性即时诊断：当前引用不在工作区文件列表时警告"可能已被删除（外部引用请忽略）"（不阻断，兼容跨应用引用）；JSON 格式校验链 P1-7/P2-1 已覆盖 |
+| P2-6（推迟） | 调研结论：`packages/materials` 为空壳占位包零消费者；运行时组件注册表（`runtime-component-registry.tsx`）与组件契约（`builtinContracts`）均硬编码，业务自定义组件需补三件事（registry 可注册化 / contract 外部贡献 / materials 物料协议）——**机制不具备，推迟至专项**。短期替代路线（可直接用）：**待办列表做成 page 文件 + Model 组件嵌入**（Model 契约支持页面嵌套传参，`callModuleMethod` 机制现成） |
 
 ### Phase 3：一等化（可选，按需决策）
 
