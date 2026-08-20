@@ -173,6 +173,11 @@ public class AuthController extends BaseController {
     @WrapUpResponseBody
     public JSONObject autoLogin(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
         UserInfo userInfo = userAuthManager.userAutoLogin(loginInfo, request);
+        OperationLogCenter.log(OperationLog.create()
+                .module("auth").method("autoLogin")
+                .user(userInfo.getUserCode())
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .content("用户根据token自动登录：" + userInfo.getUserName() + "(" + userInfo.getUserCode() + ")"));
         return UserInfoUtil.toJsonWithoutSensitive(userInfo);
     }
 
