@@ -157,6 +157,26 @@
 
 **建议执行序：R-A → R-B → R-C → R-D1 → R-D2**（R-C/R-D 的 DDL 可合一次发布）。
 
+### 5.2 执行情况（2026-08-20）
+
+| 批次 | 状态 | 提交 | 验证 |
+| --- | --- | --- | --- |
+| R-A correlationId 贯穿 | ✅ 完成 | `4cc22ee47` | core 663/663；入口写入断言用例 |
+| R-B 并发提交收口 | ✅ 完成 | `4f04ee8b1` | core 667/667（+4 用例：主路径 0 行抛错/W 态防重两向/endFlow 防重） |
+| **R-C 超时重试/死信** | ⏸ **暂缓**（用户对方案有疑惑，待澄清后实施；RETRY_COUNT DDL 未发布） | — | — |
+| R-D1 事件 TTL+索引 | ✅ 完成 | `79769ae16` | apis 28/28（H2：仅删过期终态行） |
+| R-D2 实例归档 | ✅ 完成 | `1eef2dc3c` | core 667/667、apis 30/30（H2：选批四守卫+口径双向） |
+
+**实施要点与偏差记录**：
+- R-A：`CallDdeApi.runAutoOperator` 为透传 correlationId 增加 options 参数（接口签名变更，调用方两处+测试同步）；FlowTimedTaskImpl 三处 builder 复用批次 ID。
+- R-B：实测落地为 (a) 两条旁路（临时插入/游离）复用 `updateNodeInstWithStateCheck` + 统一 `requireUpdated` 守卫；(b) `closeNodeInstanceInside` W 态先条件关闭（`closeNodeInstIfStateIn`）命中才触发子流程结束；(c) `endFlowInstance` 条件置 C（`updateInstStateIfIn`，N/P → C）0 行跳过；(d) `deleteFlowInstById` 运行中拒绝删除。既有 W 关闭用例适配条件更新路径。
+- R-D1：`deleteTerminalEventsBefore`（终态 S/F/E + OPT_TIME 保留期，limit 分批）；保留期常量 `EVENT_TTL_DAYS=90`；独立夜间调度 `flow-data-cleanup-cron`（0 40 2），幂等多实例可并行；3 表 FLOW_INST_ID 索引三源同步（createTables.sql/schema.sql/线上 DDL 见附录 A.2）。
+- R-D2：ARCHIVED 列三源同步；查询口径四处生效（实例列表 getFilterField / 节点与统计条件段 / 已办 SQL），条件统一容错 `ARCHIVED is null`（ORM 插入历史行该列为 null，选批同理放宽）；选批四守卫；**`not exists`+`limit` 组合经 `DatabaseOptUtils` 分页包装会失真（实测返回空），`listArchivableInstanceIds` 改走 `getJdbcTemplate` 直查**——后续同类复杂 SQL 注意此坑；归档调度 `flow-archive-cron`（0 50 2）；物理清理（R-D3）按决策 6 首期无执行入口。
+
+## 5.1 决策点确认记录（2026-08-20）
+
+七项全部确认：1 标记+查询分离；2/7 默认排除归档（开关兜底）；3 保留期 实例180/事件90/ES日志365 天——**常量定义不做配置**；4 **重试上限 5 次**（调整自默认 3），间隔=下个调度周期；5 不引入版本列；6 物理清理首期默认关闭。
+
 ## 6. 待确认决策点
 
 1. **归档方式**：标记+查询分离（推荐，本方案）vs 搬归档表（第二数据源复杂度高）？
@@ -176,7 +196,7 @@
 > `document/createTables.sql` 建表脚本（新部署环境）与 `locode-background-apis/src/test/
 > resources/schema.sql`（H2 集成测试）。各批回滚语句附后。
 
-### A.1 批次 R-C：超时重试计数列（方案三）
+### A.1 批次 R-C：超时重试计数列（方案三）——⏸ 暂缓，DDL 未发布
 
 三张计时表（均已有 `TIMER_STATUS varchar(1)` 列，见 createTables.sql:402/475/550 区域）：
 
@@ -242,6 +262,6 @@ CREATE INDEX idx_flow_inst_state_archived ON f_flow_instance (INST_STATE, ARCHIV
 
 | 批次 | DDL | 前置 | 同步 |
 | --- | --- | --- | --- |
-| R-C | A.1 三列 | 无 | createTables.sql + schema.sql + FlowInstance/NodeInstance/FlowStage PO 加字段 |
+| R-C（暂缓） | A.1 三列 | 无（暂缓，待方案澄清） | createTables.sql + schema.sql + FlowInstance/NodeInstance/FlowStage PO 加字段 |
 | R-D1 | A.2 三索引 | 无（可与 A.1 同一次发布） | 仅 DB（建表脚本可同步补 KEY 定义） |
-| R-D2 | A.3 一列一索引 | R-D1 索引已就绪（物理清理依赖） | 建表脚本 + FlowInstance PO 加字段 |
+| R-D2（✅ 已执行 1eef2dc3c） | A.3 一列一索引 | R-D1 索引已就绪 | 建表脚本 + FlowInstance PO 加字段（已完成） |
