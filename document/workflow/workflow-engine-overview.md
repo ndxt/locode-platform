@@ -29,6 +29,7 @@
 - 可视化流程设计（前端 `editor-plugins/workflow` 插件，React Flow 画布）→ 保存为 `FlowInfo.flowJsonDesc`（草稿 version=0）→ 发布生成新版本（节点/流转复制、ID 重生成、图校验：首节点存在、业务流转路径唯一、路由条件配置等）。
 - 旧版本自动失效、回收站（禁用/恢复/删除）、流程复制、在办实例版本迁移（`FlowVersionMigrationService`：节点代码映射校验 + 实例版本升级）。
 - 模块级附加定义：角色定义、变量定义（含默认值）、阶段定义、机构定义四组 CRUD，支持"本模块 + 应用公共模块"聚合（`FlowModuleManager`）。
+- **业务交互节点的页面绑定配置**（2026-08 表单增强 Phase 1/2）：C 节点 optParam 结构化为 PageBinding JSON（打开方式 form/view、查看页、参数映射表——参数名下拉来自目标页 paramsSchema，映射来源支持 常量/任务上下文/流程实例字段）；一键"生成工作流办理页"脚手架（表单+校验提交动作链骨架自动回填）；发布时格式校验（后端）与页面存在性诊断（前端）。详见 §6 与 `workflow-engine-form-enhance.md`。
 - 设计器元数据：节点/操作类型、角色类型与列表、单位表达式下拉（`FlowDefinitionMetadataService`）。
 
 ### 2.2 流程执行（7 种节点类型）
@@ -166,13 +167,13 @@ dde/engine/bizopt/workflow/   11 组件 + WorkflowDdeTenantGuard + 注册器（�
 | 组织模型 | 平台原生（机构/角色/岗位/权限表达式/角色公式），解析内建 | 需自行对接（IdentityService 通常对接 LDAP/自建） | 同左 |
 | 人工任务 | 静态/动态分配、委托、迁移、加签、游离知会 | Task + Candidate 组 + 委派 | Task（能力较 7 精简） |
 | 变量 | 自有变量表（token 作用域+父流程链+默认值），值字符串化 | 流程/任务/局部变量，类型化（JSON 序列化） | 类型化文档变量 |
-| 业务挂接 | 弱：约定字段（见 §6） | ServiceTask/DMN/监听器/执行监听/表达式 EL | Job worker（外部任务模型） |
-| 表单 | 无概念（optCode 指页面 ID，约定式） | Camunda 内置表单引擎 / Flowable 可插拔 | 内置/外置 |
+| 业务挂接 | PageBinding 契约化页面绑定 + DDE 双向互调 + flowOptId 三字段（2026-08 增强，见 §6）；无监听器/回调机制 | ServiceTask/DMN/监听器/执行监听/表达式 EL | Job worker（外部任务模型） |
+| 表单 | 经页面引擎承载（2026-08 起）：节点绑定办理/查看页 + 参数映射（桥接器自动注入任务上下文），表单本体在页面引擎 | Camunda 内置表单引擎 / Flowable 可插拔 | 内置/外置 |
 | 超时/SLA | 节点/阶段/流程三级时限+预警+五种超时动作+工作日历 | 边界定时器/任务超时需自建 | 计时器事件，无完整 SLA 体系 |
 | 集群 | 单机锁+事件乐观认领（2026-08 起）；发布锁单机 | 完整（作业执行器/乐观锁/历史清理） | 天然分布式 |
 | 历史/审计 | 操作日志（OperationLog）+预警+事件记录 | 历史表完整（可查询级/审计级） | 全事件流导出（Elasticsearch） |
 | 迁移 | 版本升级+节点码映射校验 | 流程实例迁移 API（成熟） | 有限 |
-| 测试生态 | 648 单测+27 集成（H2/MySQL） | 社区+商业工具链 | 同左 |
+| 测试生态 | 662 单测+27 集成（H2/MySQL 真库） | 社区+商业工具链 | 同左 |
 
 ### 5.2 优点
 
@@ -182,33 +183,51 @@ dde/engine/bizopt/workflow/   11 组件 + WorkflowDdeTenantGuard + 注册器（�
 4. **本土化概念齐全**：游离节点（知会）、多实例（按机构/人员展开）、阶段（Stage）计时、工作日历、三级超时五种动作、前置加签——贴合政企办公语义。
 5. **租户与状态安全经专项治理**：三道防线 + 统一状态机 + 参数白名单（2026-07/08 重构成果）。
 
-### 5.3 缺点
+### 5.3 缺点（2026-08-20 复评）
 
 1. **非标准**：无 BPMN compliance，无法复用标准建模工具、迁移工具、分析工具（含流程模拟/优化）；对外交换流程定义困难。
-2. **业务交互弱**（核心短板，详见 §6 专题）：无表单模型、无监听器/回调机制、无业务对象声明式挂接。
-3. **可靠性基建未完成**：发布并发仍单机锁（集群需 DB 唯一约束）；无 outbox/重试/死信；历史数据归档策略缺失。
-4. **执行内核集中**：两个 200+ 行长方法是变更风险点（R3-1 待拆）；脚本 DSL 无注册表、错误语义宽松（静默跳过+warn）。
+2. ~~业务交互弱~~ → **已大幅缓解**：表单经页面引擎契约化承载（Phase 1/2 落地，见 §6）；剩余缺口为流程变量求值（var 源）、onComplete 完成联动、无监听器/回调机制（业务"提交时做自己的事"仍靠 DDE 编排）。
+3. **可靠性基建未完成**（现为最突出短板，见 §5.4）：发布并发仍单机锁；节点提交无乐观锁；超时回调无重试/死信；**运行数据无归档策略**。
+4. ~~执行内核集中~~ → **已缓解**：R3-1 巨型方法拆分完成（2026-08-19，12 个职责方法）；剩余为脚本 DSL 无注册表、错误语义宽松（静默跳过+warn，可观察性已补）。
 5. **集群能力有限**：事件认领已解决定时任务抢占，但调度本身仍是"每实例全量扫、认领防重"模式，规模上限低于专业引擎。
-6. **前端运行时缺口**：平台无内置统一待办中心（REST/DDE 能力齐备但页面缺位，业务只能自建页面编排 taskList 组件）。
+6. **前端运行时缺口**（部分缓解）：待办→业务页面跳转已接通（实例视图"办理页面"按钮）；统一待办中心页面仍缺位（业务用 taskList 组件自建，或 page+Model 嵌套路线）。
+
+### 5.4 当前最薄弱、最须改进的环节（2026-08-20 复评）
+
+> 业务交互短板经 Phase 1/2 缓解后，与 Flowable/Camunda 对比，当前最薄弱的是
+> **运行时可靠性与数据生命周期**——主流引擎经二十年沉淀的"作业执行器 + 乐观锁 +
+> 历史数据分级清理"体系，本引擎对应项全部缺位。按紧迫度排序：
+
+| # | 薄弱环节 | 对比主流引擎 | 风险场景 | 改进方向（最小闭环） |
+| --- | --- | --- | --- | --- |
+| 1 | **运行数据无生命周期**（最紧迫） | Flowable/Camunda 7：history level 配置 + 异步历史 + 定时清理作业；Camunda 8：流式导出 | 政企审批流运行 2-3 年后 f_flow_instance/f_flow_node_instance/f_flow_event/操作日志无限增长，待办查询（TOP_UNIT+状态过滤）性能持续劣化，且无治理手段 | 终态实例归档（归档表或标记+查询分离）、事件/预警 TTL 清理、操作日志分级保留；配合 R5-3 索引评审 |
+| 2 | **并发提交正确性** | 两者：乐观锁（rev 列）+ 冲突自动重试 | 两用户同时提交同一节点：checkIsInRunning 状态检查与更新之间存在窗口，可能双流转/重复生成后继节点 | NodeInstance 提交路径条件化更新（`update ... where node_state='N'`）+ 影响行数为 0 视为冲突，或版本列乐观锁 |
+| 3 | **超时/定时副作用无重试** | 两者：job 重试（指数退避）+ 死信队列 + 管理界面 | 超时动作"调 DDE API"失败即置 E 止损——任务丢失，业务无感知，只能人工发现 | 失败重试计数 + 死信清单查询接口/页面（不必上 outbox）；与预警联动 |
+| 4 | **可观测性无贯穿链路** | 两者：trace/MDC 集成、历史时间线 | 用户提交链路（REST→Execution→Script/DDE→递归流转）无贯穿 ID，跨模块排障靠翻日志拼时间戳 | WorkflowExecutionContext.correlationId 从入口生成并贯穿全链（含操作日志、DDE callApiLog 关联）——定时任务已有，提交链路补齐 |
+| 5 | 审批场景易用性（产品向） | Camunda：DMN+成熟模式 | 会签/或签/票决靠 并行+汇聚+脚本 组合模拟，配置复杂易错 | 通用引擎上叠审批模式（§6.3 长期路线 A）：passRule 语义化、审批节点快捷配置 |
+| 6 | 集群规模化（按需） | Camunda 8：流式分区架构 | 事件认领防重后，中等并发（日万级实例）可行；更大规模每实例全扫开销增长 | 触达瓶颈时再做分片调度；当前非紧迫 |
+
+**建议的下一步**：①②③④ 构成"可靠性专项"（相互独立可分批），优先级高于 Phase 3 表单增强剩余项——生产上线前 ①② 为硬性前提。
 
 ---
 
 ## 6. 专题：流程与业务的交互（现状与增强方向）
 
-> 这是当前引擎最突出的短板，也是下一步改进的重点议题。引擎"自洽但业务交互弱"——
-> 与业务的耦合面收敛为四件"原始材料"，全部靠字符串约定，无结构化 schema、无事件
-> 回调、无表单模型。
+> 曾是引擎最突出的短板。2026-08 表单增强 Phase 1（接通）/ Phase 2（契约化）落地后，
+> "待办→业务页面→表单提交"链路已端到端打通并结构化（方案见
+> [`workflow-engine-form-enhance.md`](./workflow-engine-form-enhance.md)，含执行记录）；
+> 当前最薄弱环节已转移至运行时可靠性（见 §5.4）。本节保留全景事实与剩余方向。
 
 ### 6.1 现有交互机制全景（代码事实）
 
 | 通道 | 机制 | 现状与问题 |
 | --- | --- | --- |
 | 业务反查三字段 | `FlowInstance.flowOptId/flowOptTag/flowOptName`（业务主键/待办过滤标签/待办显示名） | 创建/提交时可写、可事后修正（/flow/manager/instance）；参与防重、待办过滤、统计维度。**flowOptId 若以 `{` 开头会被当 JSON 整体并入自动节点 DDE 参数**（CallDdeApiImpl:52-58）——业务主键字段兼任 JSON 参数载体，语义过载 |
-| 节点业务挂载 | `NodeInfo.optCode` + `optParam`（varchar 2000） | optCode 多义（C 节点=页面 ID、D(C)=DDE API ID、D(M)/E(M)=事件名）；optParam 在 D(S)=脚本、D(C)=API 参数、多实例 V=变量名。**C 节点的 optParam 已于 2026-08-20 结构化为 PageBinding JSON**（`{viewPageId?, mode?, params:[{name,from,expr}]}`，见表单增强方案 §3.1/§4.5）：出参统一为 `{pageId, viewPageId, mode, params,...}`（PageBindingSupport），待办行页面绑定已修复（原 SQL 列名不匹配恒 null），编辑器有结构化配置面板，实例大纲可一键打开办理页面。旧格式 k=v& 自动降级解析 |
+| 节点业务挂载 | `NodeInfo.optCode` + `optParam`（varchar 2000） | optCode 多义（C 节点=页面 ID、D(C)=DDE API ID、D(M)/E(M)=事件名）；optParam 在 D(S)=脚本、D(C)=API 参数、多实例 V=变量名。**C 节点 optParam 已结构化为 PageBinding JSON**（`{viewPageId?, mode?, params:[{name,from,expr}]}`，方案 §3.1）：发布格式校验（checkFlowDef）+ 出参映射数组（PageBindingSupport，含 from）+ 编辑器参数映射表（参数名下拉来自目标页 paramsSchema，from 三源 常量/任务上下文/流程实例字段）+ "生成工作流办理页"脚手架 + 游离引用诊断。旧格式 k=v& 自动降级 |
 | 运行期挂载槽 | `NodeInstance.NODE_PARAM`（varchar 128） | 引擎创建节点实例时**不复制** optParam；只能从 REST updateNodeParam 写入，引擎**从不读回**——给业务方的裸槽位 |
 | 变量表 | `f_flow_variable`（token 作用域+父链+模块默认值） | 最成体系的通道（见 §3.2），但值一律字符串化、类型仅 S/E、无 schema 校验 |
 | 提交载荷 | variables/globalVariables/workTeam/flowOrganize/nodeOptTag/nodeOptDesc/optParams | optParams 仅 5 个引擎 key 生效，**其余 key 静默丢弃**；无任意业务回调/监听器——业务想"提交时做自己的事"只能 DDE 编排或事后轮询 |
-| 页面回传 | `optParamsJson`（nodeList 统一出参 {pageId, viewPageId, mode, params, ...}）；待办行 optApiId（2026-08-20 修复映射） | 前端桥接器 `task-page-link.ts` 消费统一出参：活动节点"办理页面"按钮经 `workspace.openRuntimeResource`（已扩展 query 透传）打开运行时页面，URL query 自动进页面 params——**待办→业务页面跳转链路已接通**（Phase 1）；getNodeOptUrl 死代码已删除 |
+| 页面回传 | `optParamsJson`（nodeList 统一出参 {pageId, viewPageId, mode, params:[{name,from,expr}], ...}）；待办行 optApiId（已修复映射） | 前端桥接器 `task-page-link.ts`：活动节点"办理页面"按钮经 `workspace.openRuntimeResource`（已扩展 query 透传）打开运行时页面；**跳转参数按 from 求值**（Phase 2：const 透传 / task 取节点记录 / flow 取实例记录——缺省自动按 flowInstId 补查；var 留待 Phase 3），URL query 自动进页面 params。待办→页面→表单提交链路端到端打通 |
 
 **配置面与执行面脱节的样本**（改进时需一并收口）：前端可配置多实例 V 型（变量多实例）但后端直接抛"multi_inst_not_support"；同步节点 T 型"通过变量获取同步时间"是 TODO 未实现。
 
@@ -228,11 +247,11 @@ dde/engine/bizopt/workflow/   11 组件 + WorkflowDdeTenantGuard + 注册器（�
 > （2026-08-19：基于页面引擎全量调研的三层桥接契约 + 三阶段实施，含调研中发现的待办页面绑定丢失
 > 等 bug 清单）——短期/中期方向以该方案为准。
 
-**短期（结构化现有字段，不改表结构）**：
-1. `optParam` 按 optType 拆语义：C 节点定义为 `{"pageParams": {...}}` 结构化 JSON（含 schema 校验与编辑器专用 setter），D(C) 保持参数 JSON；给 optCode 补独立别名或注释级契约，消除"一字段四义"。
-2. **接通待办→页面跳转**：激活 getNodeOptUrl 语义（或新增 `/flow/task/{id}/actionUrl`），约定 optCode=页面 ID 的解析规则，前端待办组件统一消费——这是把"死通道"变活的最小代价改动。
-3. `optParams` 未知 key 从静默丢弃改为 warn 日志（对齐脚本引擎做法）。
-4. 补齐配置面/执行面脱节项：多实例 V 型要么实现要么编辑器禁用；同步节点时间变量化实现或移除 TODO。
+**短期（结构化现有字段，不改表结构）——✅ 已由表单增强 Phase 1/2 完成（2026-08-19/20）**：
+1. ~~optParam 结构化~~ ✅ PageBinding JSON（含发布格式校验与结构化编辑器）；optCode 保持多义但 C 节点语义已契约化（页面绑定权威来源）。
+2. ~~接通待办→页面跳转~~ ✅ 前端桥接器 + workspace.openRuntimeResource(query) + "办理页面"按钮；getNodeOptUrl 死代码删除。
+3. `optParams` 未知 key warn 日志——**未做**（低优先级遗留）。
+4. 配置面/执行面脱节项——**未做**：多实例 V 型（前端可配后端抛错）、同步节点时间变量化 TODO。
 
 **中期（一等业务挂接，需 DDL）**：
 5. 流程级 subject 声明（业务对象表/主键/标题/详情页/列表页），实例冗余标题；待办查询 JOIN 输出业务标题与页面信息。
@@ -260,10 +279,12 @@ dde/engine/bizopt/workflow/   11 组件 + WorkflowDdeTenantGuard + 注册器（�
 | 6 | 定时任务无 outbox/重试/死信 | 单项隔离+认领+止损已齐 | 超时回调类副作用（调 DDE API）失败仅置 E，无重试——需要业务权衡后设计 |
 | 7 | NodeInfo.optType "一字段四义" + 命名漂移（OPT_CODE vs optApiId） | 历史包袱 | 随 §6.3 中期改造一并收口（新增结构化字段而非改旧列） |
 
+> 运行时可靠性与数据生命周期类技术债（归档策略、并发提交乐观锁、超时重试/死信、提交链路 traceId）已升级为最高优先级专项，详见 §5.4 薄弱环节分析；下表保留原清单。
+
 ### 7.2 产品缺口（按价值排序）
 
 1. **待办中心**（P0）：平台内置统一待办视图（待办/已办/我发起的/委托管理）。后端能力齐备（REST+DDE），缺页面与聚合接口（myTasks）。
-2. **业务交互增强**（P0）：§6.3 全部——尤其待办跳转接通与 subject 挂接。
+2. ~~业务交互增强~~（P0）：**Phase 1/2 已落地**（页面绑定契约化+跳转接通+参数映射，见 §6）；剩余 var 变量求值（Phase 3）、subject 声明式挂接（中期 5-7 项，待决策）。
 3. **审批场景封装**（P0）：§6.3 长期项，路线待决策。
 4. **流转通知**（P1）：节点到达/提交/超时/完成的通知（flowNotify 组件 + NotificationCenter + 通知模板）；催办 urge。
 5. **任务能力补齐**（P1）：转办 transferNode、后置加签 appendNode（当前仅前置加签）。
