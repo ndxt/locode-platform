@@ -48,6 +48,7 @@ import {
   extractToolCalls,
   formatAggregatedModelOutput,
   hasMalformedToolCallArguments,
+  malformedToolCallDetails,
   mergeReasoning,
   parseModelStream,
   shouldEmitThinking,
@@ -320,7 +321,7 @@ export function createOpenAICompatibleModelAdapter(
           diagnostics.protocolOutcome === 'tool_calls' &&
           hasMalformedToolCallArguments(modelOutput)
         ) {
-          const error = malformedToolCallError(diagnostics);
+          const error = malformedToolCallError(diagnostics, modelOutput);
           emitAgentTrace(options.trace, {
             source: 'core.model.openai',
             level: 'error',
@@ -765,7 +766,7 @@ function responsesModelEvents(
       diagnostics.protocolOutcome === 'tool_calls' &&
       hasMalformedToolCallArguments(modelOutput)
     ) {
-      const error = malformedToolCallError(diagnostics);
+      const error = malformedToolCallError(diagnostics, modelOutput);
       out.push({ type: 'error', error, diagnostics: error.diagnostics, raw: json });
       return out;
     }
@@ -915,7 +916,10 @@ function incompleteStreamError(diagnostics: ModelStreamDiagnostics) {
   });
 }
 
-function malformedToolCallError(diagnostics: ModelStreamDiagnostics) {
+function malformedToolCallError(
+  diagnostics: ModelStreamDiagnostics,
+  modelOutput: ReturnType<typeof createAggregatedModelOutput>,
+) {
   diagnostics.protocolOutcome = 'malformed_tool_json';
   return createStructuredModelError({
     code: MODEL_MALFORMED_TOOL_CALL_CODE,
@@ -923,6 +927,7 @@ function malformedToolCallError(diagnostics: ModelStreamDiagnostics) {
     source: 'protocol',
     retryable: true,
     diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+    details: malformedToolCallDetails(modelOutput),
   });
 }
 

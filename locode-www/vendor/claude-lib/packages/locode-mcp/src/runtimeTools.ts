@@ -42,6 +42,7 @@ export function createLocodeArtifactRuntimeTools(
   ).map(
     (definition): RuntimeTool => ({
       ...definition,
+      description: runtimeToolDescription(definition.name, definition.description),
       inputSchema: runtimeInputSchema(definition.name, definition.inputSchema),
       effects: locodeToolEffects(definition.name),
       async *execute(input, context) {
@@ -108,6 +109,14 @@ export function createLocodeArtifactRuntimeTools(
   );
 }
 
+function runtimeToolDescription(name: string, description: string): string {
+  if (name !== LOCODE_ARTIFACT_STAGE_TOOL_NAME) return description;
+  return (
+    `${description} When artifacts already exist in the runtime workspace, prefer the paths ` +
+    'field so complete files are read safely instead of repeating large JSON in tool arguments.'
+  );
+}
+
 async function appendSavedTestRunResult(
   input: unknown,
   result: unknown,
@@ -143,7 +152,7 @@ function runtimeInputSchema(
   name: string,
   schema: RuntimeTool['inputSchema'],
 ): RuntimeTool['inputSchema'] {
-  if (![LOCODE_ARTIFACT_VALIDATE_TOOL_NAME, LOCODE_ARTIFACT_DIFF_TOOL_NAME].includes(name)) {
+  if (!supportsWorkspaceArtifactPaths(name)) {
     return schema;
   }
   const required = schema.required?.filter((field) => field !== 'artifacts');
@@ -165,8 +174,7 @@ function runtimeInputSchema(
 }
 
 function locodeToolEffects(name: string): NonNullable<RuntimeTool['effects']> {
-  const pathRead =
-    name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME || name === LOCODE_ARTIFACT_DIFF_TOOL_NAME;
+  const pathRead = supportsWorkspaceArtifactPaths(name);
   const externalWrite =
     name === LOCODE_ARTIFACT_STAGE_TOOL_NAME ||
     name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
@@ -190,7 +198,7 @@ async function hydrateRuntimeArtifactsFromPaths(
     | undefined,
   currentDirectory: string,
 ): Promise<unknown> {
-  if (![LOCODE_ARTIFACT_VALIDATE_TOOL_NAME, LOCODE_ARTIFACT_DIFF_TOOL_NAME].includes(name)) {
+  if (!supportsWorkspaceArtifactPaths(name)) {
     return input;
   }
   if (!isRecord(input) || !Array.isArray(input.paths)) return input;
@@ -208,6 +216,14 @@ async function hydrateRuntimeArtifactsFromPaths(
   const rest = { ...input };
   delete rest.paths;
   return { ...rest, artifacts };
+}
+
+function supportsWorkspaceArtifactPaths(name: string): boolean {
+  return [
+    LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+    LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+    LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+  ].includes(name);
 }
 
 function runtimeArtifactFromFile(path: string, source: string): Record<string, unknown> {

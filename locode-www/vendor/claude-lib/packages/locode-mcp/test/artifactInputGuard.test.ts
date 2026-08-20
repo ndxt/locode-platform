@@ -171,7 +171,7 @@ test('artifact runtime preserves a valid artifact payload larger than 7KB', asyn
   assert.ok(receivedSize > 7 * 1024);
 });
 
-test('runtime validate and diff hydrate a complete page artifact from a workspace path', async () => {
+test('runtime validate, diff, and stage hydrate a complete page artifact from a workspace path', async () => {
   const page = validPageContent('page-from-path');
   const received: Array<{ tool: string; artifacts: unknown[] }> = [];
   const tools = createLocodeArtifactRuntimeTools({
@@ -184,6 +184,10 @@ test('runtime validate and diff hydrate a complete page artifact from a workspac
       received.push({ tool: 'diff', artifacts: input.artifacts });
       return { ok: true, artifacts: [] };
     },
+    stageArtifacts: async (artifacts: unknown[]) => {
+      received.push({ tool: 'stage', artifacts });
+      return { ok: true, issues: [], stageId: 'stage-from-path', artifacts: [] };
+    },
   } as never);
   const workspace = {
     resolvePath: async (path: string) => path,
@@ -193,20 +197,31 @@ test('runtime validate and diff hydrate a complete page artifact from a workspac
     }),
   };
 
-  for (const name of [LOCODE_ARTIFACT_VALIDATE_TOOL_NAME, LOCODE_ARTIFACT_DIFF_TOOL_NAME]) {
+  for (const name of [
+    LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+    LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+    LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+  ]) {
     const tool = tools.find((candidate) => candidate.name === name);
     assert.ok(tool);
+    assert.ok(tool.inputSchema.properties?.paths);
     assert.equal(tool.effects?.workspace, 'read');
-    assert.equal(tool.effects?.external, 'read');
+    assert.equal(
+      tool.effects?.external,
+      name === LOCODE_ARTIFACT_STAGE_TOOL_NAME ? 'write' : 'read',
+    );
     const result = await finishRuntimeTool(
       tool,
       { applicationId: 'app1', paths: ['/workspace/pages/dashboard.page.json'] },
       workspace,
     );
     assert.equal(result.isError, undefined, result.content);
+    if (name === LOCODE_ARTIFACT_STAGE_TOOL_NAME) {
+      assert.match(tool.description, /prefer the paths field/);
+    }
   }
 
-  assert.equal(received.length, 2);
+  assert.equal(received.length, 3);
   for (const call of received) {
     assert.deepEqual(call.artifacts, [
       {

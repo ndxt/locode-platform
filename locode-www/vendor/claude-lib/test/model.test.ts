@@ -1438,7 +1438,14 @@ describe('OpenAI-compatible model adapter', () => {
     expect(events.filter((event) => event.type === 'message_stop')).toHaveLength(0);
     expect(events.at(-1)).toMatchObject({
       type: 'error',
-      error: { code: MODEL_MALFORMED_TOOL_CALL_CODE },
+      error: {
+        code: MODEL_MALFORMED_TOOL_CALL_CODE,
+        details: {
+          toolName: 'Read',
+          toolCallId: 'call_1',
+          toolCallIndex: 0,
+        },
+      },
       diagnostics: { protocolOutcome: 'malformed_tool_json' },
     });
     vi.unstubAllGlobals();

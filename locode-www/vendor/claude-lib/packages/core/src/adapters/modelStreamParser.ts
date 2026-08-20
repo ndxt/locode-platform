@@ -187,17 +187,29 @@ export interface ModelStreamParserOptions {
 }
 
 export function hasMalformedToolCallArguments(output: AggregatedModelOutput): boolean {
+  return malformedToolCallDetails(output) !== undefined;
+}
+
+export function malformedToolCallDetails(
+  output: AggregatedModelOutput,
+): Record<string, unknown> | undefined {
   for (const toolCall of output.toolCalls.values()) {
     const value = toolCall.arguments.trim();
     if (!value) continue;
     try {
       const parsed = JSON.parse(value);
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return true;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) continue;
     } catch {
-      return true;
+      // Report only bounded metadata. Raw tool arguments may contain user data or secrets.
     }
+    return {
+      ...(toolCall.name ? { toolName: toolCall.name } : {}),
+      ...(toolCall.id ? { toolCallId: toolCall.id } : {}),
+      ...(toolCall.index !== undefined ? { toolCallIndex: toolCall.index } : {}),
+      argumentChars: toolCall.arguments.length,
+    };
   }
-  return false;
+  return undefined;
 }
 
 export async function* parseModelStream(

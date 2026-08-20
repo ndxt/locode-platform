@@ -115,6 +115,7 @@ describe('QueryEngine tool input recovery', () => {
               message: 'malformed tool call',
               source: 'protocol',
               retryable: true,
+              details: { toolName: tool.name },
             }),
           },
         ]);
@@ -149,6 +150,15 @@ describe('QueryEngine tool input recovery', () => {
 
     expect(executions).toBe(1);
     expect(events.at(-1)).toMatchObject({ type: 'result', isError: false, text: 'done' });
+    const messages = await session.getMessages();
+    expect(messages).toContainEqual(
+      expect.objectContaining({
+        metadata: expect.objectContaining({
+          runtime: 'tool_input_recovery',
+          toolName: tool.name,
+        }),
+      }),
+    );
   });
 
   it('retries one rejected call and executes only the corrected input', async () => {

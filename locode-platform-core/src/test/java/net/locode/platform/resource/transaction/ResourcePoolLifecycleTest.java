@@ -60,6 +60,16 @@ class ResourcePoolLifecycleTest {
     }
 
     @Test
+    void infersH2DriverClassFromJdbcUrlWhenDriverIsNotConfigured() throws Exception {
+        DataService dataService = h2DataService("inferred-h2-driver", 1_000L, true, 1, 500);
+
+        assertFalse(dataService.getExtProps().containsKey("driverClassName"));
+        try (Connection connection = AbstractDBConnectPools.getDbcpConnect(dataService)) {
+            assertTrue(connection.getMetaData().getDriverName().contains("H2"));
+        }
+    }
+
+    @Test
     void drainingTimeoutUsesExplicitForceClosePolicy() throws Exception {
         TransactionScopeMetrics.Snapshot before = TransactionScopeMetrics.snapshot();
         AtomicBoolean closed = new AtomicBoolean();

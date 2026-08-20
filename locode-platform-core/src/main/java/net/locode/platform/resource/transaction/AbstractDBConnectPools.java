@@ -56,9 +56,11 @@ public abstract class AbstractDBConnectPools {
         DBType dbType = DBType.mapDBType(dsDesc.getDatabaseUrl());
         String driverClassName = StringBaseOpt.castObjectToString(dsDesc.getExtProp("driverClassName"));
         if(StringUtils.isBlank(driverClassName)){
-            driverClassName = DBType.getDBTypeName(dbType);
+            driverClassName = DBType.getDbDriver(dbType);
         }
-        ds.setDriverClassName(driverClassName);
+        if(StringUtils.isNotBlank(driverClassName)) {
+            ds.setDriverClassName(driverClassName);
+        }
         ds.setUsername(dsDesc.getUsername());
         ds.setPassword(dsDesc.getClearPassword());
         String jdbcUrl = dsDesc.getDatabaseUrl();

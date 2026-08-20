@@ -473,6 +473,31 @@ test('model proxy records a normal provider terminal event without detail in met
   }
 });
 
+test('model proxy preserves a safe tool name for malformed tool-input recovery', async () => {
+  const provider = await startProvider('malformed-tool');
+  const previousBaseUrl = process.env.OPENAI_BASE_URL;
+  const previousApiKey = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_BASE_URL = provider.baseUrl;
+  process.env.OPENAI_API_KEY = 'test-key';
+  const traceId = uniqueId('trace_malformed_tool');
+  try {
+    const response = await requestModelStream(traceId);
+    assert.equal(response.status, 200);
+    const events = parseModelEvents(await response.text()) as Array<{
+      type?: string;
+      error?: { code?: string; details?: { toolName?: string } };
+    }>;
+    const error = events.find((event) => event.type === 'error')?.error;
+    assert.equal(error?.code, 'MODEL_MALFORMED_TOOL_CALL');
+    assert.equal(error?.details?.toolName, 'mcp__locode_artifact__stage');
+  } finally {
+    await app.request(`/api/agent-traces/${traceId}`, { method: 'DELETE' });
+    restoreEnv('OPENAI_BASE_URL', previousBaseUrl);
+    restoreEnv('OPENAI_API_KEY', previousApiKey);
+    await closeServer(provider.server);
+  }
+});
+
 test('metadata trace summarizes a high-volume provider stream without per-chunk events', async () => {
   const provider = await startProvider('chunk-burst');
   const previousBaseUrl = process.env.OPENAI_BASE_URL;
@@ -683,7 +708,13 @@ function parseModelEvents(output: string): Array<{ type?: string }> {
 }
 
 async function startProvider(
-  mode: 'incomplete' | 'complete' | 'duplicate-terminal' | 'rate-limit-once' | 'chunk-burst',
+  mode:
+    | 'incomplete'
+    | 'complete'
+    | 'duplicate-terminal'
+    | 'rate-limit-once'
+    | 'chunk-burst'
+    | 'malformed-tool',
 ): Promise<{ server: Server; baseUrl: string }> {
   let requests = 0;
   const server = createServer((_request, response) => {
@@ -702,6 +733,37 @@ async function startProvider(
       'x-request-id': 'provider-request-1',
     });
     response.flushHeaders();
+    if (mode === 'malformed-tool') {
+      response.write(
+        `data: ${JSON.stringify({
+          choices: [
+            {
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: 'call_malformed_stage',
+                    function: {
+                      name: 'mcp__locode_artifact__stage',
+                      arguments: '{"artifacts":[',
+                    },
+                  },
+                ],
+              },
+              finish_reason: null,
+            },
+          ],
+        })}\n\n`,
+      );
+      response.write(
+        `data: ${JSON.stringify({
+          choices: [{ delta: {}, finish_reason: 'tool_calls' }],
+        })}\n\n`,
+      );
+      response.write('data: [DONE]\n\n');
+      response.end();
+      return;
+    }
     const chunkCount = mode === 'chunk-burst' ? 8_000 : 1;
     for (let index = 0; index < chunkCount; index += 1) {
       response.write(

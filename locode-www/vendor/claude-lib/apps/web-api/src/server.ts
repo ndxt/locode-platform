@@ -2909,11 +2909,22 @@ function serializeModelEvent(event: ModelStreamEvent): unknown {
 function serializeError(error: unknown): Record<string, unknown> {
   const publicError = toPublicTraceError(error, 'sidecar');
   const record = error && typeof error === 'object' ? (error as Record<string, unknown>) : {};
+  const details = serializeModelErrorDetails(record.details);
   return {
     ...publicError,
+    ...(details ? { details } : {}),
     ...(typeof record.traceId === 'string' ? { traceId: record.traceId } : {}),
     ...(typeof record.modelRequestId === 'string' ? { modelRequestId: record.modelRequestId } : {}),
   };
+}
+
+function serializeModelErrorDetails(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const toolName = (value as Record<string, unknown>).toolName;
+  if (typeof toolName !== 'string' || !/^[A-Za-z0-9_.:-]{1,256}$/.test(toolName)) {
+    return undefined;
+  }
+  return { toolName };
 }
 
 function validateUrl(url: string): string {

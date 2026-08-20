@@ -23,6 +23,7 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.DataServiceManager;
+import net.locode.platform.resource.service.impl.BuiltInH2DatabaseLocator;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -30,7 +31,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
-import java.io.File;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +52,9 @@ public class DataServiceController extends BaseController {
 
     @Autowired
     private ApplicationResourcesManager applicationResourcesManager;
+
+    @Autowired
+    private BuiltInH2DatabaseLocator builtInH2DatabaseLocator;
 
     @Operation(summary = "查询资源列表", description = "分页查询资源列表")
     @GetMapping
@@ -199,6 +202,7 @@ public class DataServiceController extends BaseController {
                     I18nSupport.getMessage("error.611.unsupported_resource_type_test"));
         }
         try {
+            builtInH2DatabaseLocator.resolveRuntimeLocation(dataService);
             AbstractDBConnectPools.testConnect(dataService);
             return ResponseData.makeSuccessResponse(I18nSupport.getMessage("info.200.connect_test_success"));
         } catch (SQLException e) {
@@ -229,8 +233,7 @@ public class DataServiceController extends BaseController {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR,
                     I18nSupport.getMessage("error.611.file_db_dir_not_configured"));
         }
-        String dbPath = fileDbDir + File.separatorChar + "h2" + File.separatorChar + applicationId;
-        String url = "jdbc:h2:file:" + dbPath;
+        String url = builtInH2DatabaseLocator.buildDatabaseUrl(applicationId);
         DataService dataService = new DataService();
         dataService.setServiceId(h2DbId);
         dataService.setServiceName(applicationInfo.getAppName() + "【内置文件数据库】");

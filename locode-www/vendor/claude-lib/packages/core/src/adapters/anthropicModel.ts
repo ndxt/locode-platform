@@ -20,6 +20,7 @@ import {
   createAggregatedModelOutput,
   formatAggregatedModelOutput,
   hasMalformedToolCallArguments,
+  malformedToolCallDetails,
   parseModelStream,
   shouldEmitThinking,
 } from './modelStreamParser.js';
@@ -766,6 +767,7 @@ function anthropicModelEvents(
         source: 'protocol',
         retryable: true,
         diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+        details: malformedToolCallDetails(modelOutput),
       });
       out.push({ type: 'error', error, diagnostics: error.diagnostics, raw: json });
       return out;
