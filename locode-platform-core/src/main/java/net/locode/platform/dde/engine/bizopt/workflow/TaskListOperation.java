@@ -40,7 +40,7 @@ public class TaskListOperation implements BizOperation {
      * queryParams: {
      *   "__type__": "list-as-map",
      *   "value": [
-     *     { "key": "userCode", "value": "#{session.userCode}" },
+     *     { "key": "userCode", "value": "#{__session_user.userCode}" },
      *     { "key": "flowInstId", "value": "#{flowInstId}" },
      *   ]
      * },

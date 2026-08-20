@@ -43,20 +43,24 @@ public class FlowInstanceDao extends BaseDaoImpl<FlowInstance, String> {
         "[ :(DATETIME)endTime| and a.CREATE_TIME <= :endTime]";
 
     public Map<String, String> getFilterField() {
+        // 统一使用数据库列名（与其他 DAO 一致）；key 为对外参数名，保持不变。
+        // CodeBook.LIKE_HQL_ID / SELF_ORDER_BY 是框架标记，由框架按 key 生成条件/排序。
         Map<String, String> filterField = new HashMap<>();
-        filterField.put("flowInstIds" , "flow_Inst_Id in (:flowInstIds)");
-        filterField.put("(date)createTimeBeg",
-                " createTime>= :createTimeBeg");
-        filterField.put("(date)createTimeEnd",
-                " createTime<= :createTimeEnd  ");
-        filterField.put("(date)lastUpdateTime" , "lastUpdateTime = :lastUpdateTime");
-        filterField.put("flowOptName" , CodeBook.LIKE_HQL_ID);
-        filterField.put("flowOptTag" , CodeBook.LIKE_HQL_ID);
-        filterField.put("(long)nodeId" , "flowInstId in (select flowInstId from NodeInstance where nodeState='N' and nodeId=:nodeId)" );
-        filterField.put("optApiId", "flowInstId in "+
-                "(select a.flowInstId from NodeInstance a,NodeInfo b where a.nodeId=b.nodeId and a.nodeState='N' and b.optApiId=:optApiId)" );
+        filterField.put("flowInstIds", "FLOW_INST_ID in (:flowInstIds)");
+        filterField.put("(date)createTimeBeg", "CREATE_TIME >= :createTimeBeg");
+        filterField.put("(date)createTimeEnd", "CREATE_TIME <= :createTimeEnd");
+        filterField.put("(date)lastUpdateTime", "LAST_UPDATE_TIME = :lastUpdateTime");
+        filterField.put("flowOptName", CodeBook.LIKE_HQL_ID);
+        filterField.put("flowOptTag", CodeBook.LIKE_HQL_ID);
+        filterField.put("(long)nodeId",
+                "FLOW_INST_ID in (select b.FLOW_INST_ID from f_flow_node_instance b"
+                        + " where b.NODE_STATE = 'N' and b.NODE_ID = :nodeId)");
+        filterField.put("optApiId", "FLOW_INST_ID in "
+                + "(select a.FLOW_INST_ID from f_flow_node_instance a"
+                + " join f_flow_node_info b on (a.NODE_ID = b.NODE_ID)"
+                + " where a.NODE_STATE = 'N' and b.OPT_CODE = :optApiId)");
 
-        filterField.put(CodeBook.SELF_ORDER_BY , "createTime desc, flowInstId desc");
+        filterField.put(CodeBook.SELF_ORDER_BY, "CREATE_TIME desc, FLOW_INST_ID desc");
         return filterField;
     }
 
