@@ -8,7 +8,7 @@
       "value": [
         {
           "key": "userCode",
-          "template": "#{__session_user.userCode}"
+          "template": "{__session_user.userCode}"
         }
       ]
     },

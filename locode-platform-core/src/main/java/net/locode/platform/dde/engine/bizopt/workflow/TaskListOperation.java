@@ -40,10 +40,12 @@ public class TaskListOperation implements BizOperation {
      * queryParams: {
      *   "__type__": "list-as-map",
      *   "value": [
-     *     { "key": "userCode", "value": "#{__session_user.userCode}" },
-     *     { "key": "flowInstId", "value": "#{flowInstId}" },
+     *     { "key": "userCode", "template": "{__session_user.userCode}" },
+     *     { "key": "flowInstId", "template": "{flowInstId}" },
      *   ]
      * },
+     * 注：list-as-map 的条目仅 "template" 字段经 JSONTransformer 转换（{var} 模板替换或 =expr 表达式，
+     * $ 可省略）；"value" 为普通字符串时原样返回不做任何转换，"#{}" 前缀走 JSONPath 提取，均取不到值。
      * sortField: "createTime",
      * sortOrder: "desc",
      * pageNo: 1,

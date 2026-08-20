@@ -65,7 +65,7 @@ IDE: workspace.openRuntimeResource；运行时: navigate{pageId,params}；URL qu
 
 1. `UserTask.optApiId` 恒为 null：待办 SQL 投影列 `c.OPT_CODE`（`UserTaskListDao.java:97-107`）无法映射到 UserTask 的 `optApiId` 字段名——**待办行的页面绑定信息实际全部丢失**。
 2. 坏列引用：`NodeInstanceDao.java:66,223,242,299` 与 `FlowInstanceDao.java:56-57` 的 SQL 引用不存在的 `OPT_API_ID` 列（DDL 只有 `OPT_CODE`），`/flow/manager/nodeInstances` 等查询对当前库结构是坏的。
-3. `#{session.userCode}` 写法误导：契约文档/fixture 中推荐了该写法，但 DDE 的会话用户唯一标识是 `__session_user`（`ConstantValue.SESSION_DATA_TAG`，stackData 通道——`BizModel.getDataSet` 对双下划线名自动回落 `getStackData`，`DoApiController`/`RunOptApiImpl`/模块调用链均已写入 UserInfo），`#{session.userCode}` 实际取值为 null。P1-3 已将全部误导引用改为 `#{__session_user.userCode}`。
+3. `#{session.userCode}` 写法误导：契约文档/fixture 中推荐了该写法，但 DDE 的会话用户唯一标识是 `__session_user`（`ConstantValue.SESSION_DATA_TAG`，stackData 通道——`BizModel.getDataSet` 对双下划线名自动回落 `getStackData`，`DoApiController`/`RunOptApiImpl`/模块调用链均已写入 UserInfo），`#{session.userCode}` 实际取值为 null。P1-3 已将全部误导引用的标识统一为 `__session_user`。注意 `#{...}` 定界符本身也无法转换：`JSONTransformer` 中 `#` 前缀是 JSONPath 提取而非模板，模板写法为 `{var}`（`$` 可省略）或 `=expr`；且 `list-as-map` 条目只有 `template` 字段才经 `JSONTransformer` 转换（`value` 为普通字符串时原样返回），正确写法为 `{ "key": "userCode", "template": "{__session_user.userCode}" }`。
 4. `getNodeOptUrl()`（`UserTask.java:83-100`）死代码且返回 JSON 非 URL。
 
 ### 2.3 一句话诊断
@@ -188,7 +188,7 @@ workflow 插件与 preview 应用 TS 类型检查通过。
 | --- | --- |
 | P1-1 | `UserTaskListDao` 两处投影 `c.OPT_CODE as OPT_API_ID`——待办行恢复携带页面绑定（原恒 null） |
 | P1-2 | `NodeInstanceDao` 三处过滤/投影与 `FlowInstanceDao` HQL 的 `OPT_API_ID` 坏列全部改为 `OPT_CODE`（输出列名保持 OPT_API_ID 前端兼容；HQL 改属性名 b.optCode） |
-| P1-3 | 会话模板标识统一（复核后修正）：初版曾新增 "session" 数据集，属重复标识已回滚——`#{__session_user.userCode}` 经 stackData 通道（`BizModel.getDataSet` 双下划线回落）**本就全链路可用**；改为将 `TaskListOperation` javadoc 与 taskList.json fixture 中的误导写法 `#{session.userCode}` 统一更正为 `#{__session_user.userCode}`（会话用户唯一标识 = `__session_user`，零新增数据集） |
+| P1-3 | 会话模板标识统一（复核后修正）：初版曾新增 "session" 数据集，属重复标识已回滚——`__session_user` 经 stackData 通道（`BizModel.getDataSet` 双下划线回落）**本就全链路可用**；改为将 `TaskListOperation` javadoc 与 taskList.json fixture 中的误导写法 `#{session.userCode}` 统一更正（会话用户唯一标识 = `__session_user`，零新增数据集）。2026-08-20 再修正：`#` 前缀在 `JSONTransformer` 中为 JSONPath 提取，`#{...}` 取不到值且 `list-as-map` 条目的 `value` 普通字符串原样返回，两处已统一改为 `"template": "{__session_user.userCode}"`（`template` 字段才经 `JSONTransformer` 转换，`{var}` 中 `$` 可省略，亦可写 `=__session_user.userCode`） |
 | P1-4 | 新增 `workflow/service/utils/PageBindingSupport`（PageBinding 解析/旧格式 k=v 降级/统一出参）；`FlowRuntimeQueryServiceImpl.listFlowInstNodes` 出参改为 `{pageId, viewPageId, mode, params, applicationId, moduleId, flowCode}`（原 optApiId/optParam 裸字段废弃） |
 | P1-5 | 前端桥接器 `editor-plugins/workflow/src/flow/task-page-link.ts`（extractNodePageBinding/buildTaskContextQuery/openNodeTaskPage）；`workspace.openRuntimeResource` 命令扩展 `query` 参数透传（apps/preview）；InstanceOutlinePanel 活动节点行新增"办理页面"按钮（有绑定时显示，新标签打开运行时页面） |
 | P1-6 | 删除 `UserTask.getNodeOptUrl` 死代码（跳转职责归前端桥接器） |
@@ -227,7 +227,7 @@ Phase 2 前置已就绪：PageBinding 契约与统一出参已定型，参数映
 
 1. **待办行的流程变量取值**（P2-3 from=var）：待办查询不返回流程变量。方案 a）跳转 URL 追加 `var:xxx` 由前端桥接器二次调 API 取变量（多一请求）；b）Phase 2 先支持 task/flow/const 三源，var 源进 Phase 3；**建议 b**。
 2. **页面"保存即发布"与在途流程**：页面 paramsSchema 变更会影响已配置的映射（P2-5 只警告不阻断）。是否需要页面版本快照（工作流绑定锁定页面版本）——涉及页面引擎加版本链，改动大，**建议暂不做**，靠发布诊断兜底。
-3. **`#{session.*}` 注入的边界**（P1-3）：注入哪些字段（userCode/unitCode/userName/roleCodes？）需要与 DDE 契约文档一并定稿；建议只注入只读安全字段。
+3. **会话标识与模板写法**（P1-3 复核后已定稿）：不新增 session 数据集，会话数据统一经 `__session_user`（stackData 通道）取用；模板写法为 `{__session_user.*}`（`$` 可省略）或 `=__session_user.*`——`#{...}` 是 JSONTransformer 的 JSONPath 前缀，无法作为模板取值，契约文档与 fixture 中不得使用。
 4. **待办中心归属**（P2-6）：按平台定位（背景文档记忆：平台前端仅限编辑器侧），运行时待办组件应作为**业务可用的组件库资产**而非平台内置页面——本方案按"可插拔组件包"设计，符合边界。
 5. **移动端**（P3-4）：appPageDefinition 是独立文件，C 节点绑定是否需要 PC/移动双 pageId（PageBinding 加 `mobilePageId` 可选字段）——建议 Phase 3 决策。
 
