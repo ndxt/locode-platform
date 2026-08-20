@@ -48,6 +48,8 @@ export {
 } from './runtime/scopedWorkspace.js';
 export { subagentDelegationGuidance } from './runtime/subagentDelegation.js';
 export { createToolPool } from './tools/createToolPool.js';
+export { commitAtomicTextWrite, workspaceTextFileChanged } from './tools/file/atomicTextWrite.js';
+export type { AtomicTextWriteInput, AtomicTextWriteResult } from './tools/file/atomicTextWrite.js';
 export {
   TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   TOOL_INPUT_SCHEMA_INVALID_CODE,
@@ -88,6 +90,7 @@ export type {
 } from './protocol/trace.js';
 export type {
   SubagentAccess,
+  SubagentAttentionRequired,
   SubagentContextPack,
   SubagentControl,
   SubagentExecutor,

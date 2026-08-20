@@ -142,7 +142,8 @@ export function createAgentWaitTool(): RuntimeTool {
   return {
     name: 'AgentWait',
     effects: { workspace: 'none' },
-    description: 'Waits for selected child agents (or all child agents) to reach a terminal state.',
+    description:
+      'Waits for selected child agents (or all child agents) to finish. Returns immediately with attentionRequired when a child is waiting for user permission; surface that request instead of polling AgentWait again.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -155,11 +156,40 @@ export function createAgentWaitTool(): RuntimeTool {
       yield* [];
       if (!context.subagents) return toolError('Sub-agent control is unavailable.');
       const parsed = input as { run_ids?: string[]; timeout_ms?: number };
-      const runIds = parsed.run_ids?.length
-        ? parsed.run_ids
-        : context.subagents.list(context.rootRunId).map((run) => run.runId);
-      const runs = await context.subagents.wait(runIds, parsed.timeout_ms);
+      const scopedRuns = context.subagents.list(context.rootRunId);
+      if (parsed.run_ids?.length) {
+        const scopedIds = new Set(scopedRuns.map((run) => run.runId));
+        const invalid = parsed.run_ids.filter((runId) => !scopedIds.has(runId));
+        if (invalid.length > 0) {
+          return toolError(
+            `AgentWait can only wait for child runs in the current root task. Unknown run(s): ${invalid.join(', ')}`,
+            { invalidRunIds: invalid },
+            'AGENT_WAIT_SCOPE_VIOLATION',
+          );
+        }
+      }
+      const runIds = parsed.run_ids?.length ? parsed.run_ids : scopedRuns.map((run) => run.runId);
+      const runs = await context.subagents.wait(runIds, parsed.timeout_ms, {
+        returnOnAttention: true,
+      });
+      const permissionRuns = runs.filter((run) => run.attentionRequired?.type === 'permission');
       const formatted = formatSubagentRunsForTool(runs);
+      if (permissionRuns.length > 0) {
+        const attentionRequired = {
+          type: 'permission' as const,
+          runs: permissionRuns.map((run) => ({
+            runId: run.runId,
+            displayName: run.displayName,
+            toolName: run.attentionRequired!.toolName,
+            requestId: run.attentionRequired!.requestId,
+            requestedAt: run.attentionRequired!.requestedAt,
+          })),
+        };
+        return toolResult(
+          `ATTENTION_REQUIRED: ${permissionRuns.length} sub-agent(s) are waiting for user permission. Surface the pending permission request now; do not call AgentWait again until the user resolves it.\n${formatted.content}`,
+          { runs: formatted.runs, attentionRequired },
+        );
+      }
       return toolResult(formatted.content, { runs: formatted.runs });
     },
   };

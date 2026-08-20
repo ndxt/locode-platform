@@ -106,6 +106,14 @@ import {
   shouldAutoAllowPermission,
   type LocodePermissionScope,
 } from './permissions.js';
+import {
+  partitionPendingPermissionsByRunIds,
+  reconcilePendingPermissions,
+  resolvePendingTimelinePermissionsForRuns,
+  unwrapPermissionEvent,
+  type PermissionRunIdentity,
+  type RuntimePermissionEvent,
+} from './permissionEvents.js';
 import { resolveAgentApiPath } from './agentApi.js';
 import type { CreateLocodeAgentPluginOptions } from './plugin.js';
 import {
@@ -437,6 +445,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const [rawEvents, setRawEvents] = useState<RuntimeEventRecord[]>([]);
   const [pendingPermissions, setPendingPermissions] = useState<PermissionRequestEvent[]>([]);
   const pendingPermissionsRef = useRef<PermissionRequestEvent[]>([]);
+  const closedPermissionRequestIdsRef = useRef<Set<string>>(new Set());
+  const terminalPermissionRunIdsRef = useRef<Set<string>>(new Set());
   const subagentRunsRef = useRef<AgentSubagentRunView[]>([]);
   const [running, setRunning] = useState(false);
   const [runStartedAt, setRunStartedAt] = useState<number>();
@@ -998,18 +1008,12 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         if (disposed || !view) return;
         setSubagentRuns((current) => upsertSubagentRunView(current, view));
       });
-      if (update.event?.type === 'permission_request') {
-        applyPermissionEvent({
-          ...update.event,
-          agentId: update.run.agentId,
-          runId: update.run.runId,
-          displayName: update.run.displayName,
-        });
-      } else if (update.event?.type === 'permission_resolved') {
-        applyPermissionEvent(update.event);
-      }
+      applyRuntimePermissionEvent(update.event, permissionRunIdentity(update.run));
       if (isTerminalSubagentState(update.run.state)) {
-        removePendingPermissionsForRun(update.run.runId);
+        finalizePendingPermissionsForRun(
+          update.run.runId,
+          terminalPermissionDecision(update.run.state),
+        );
       }
     });
     return () => {
@@ -1452,15 +1456,27 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     const nextHost = hostRef.current;
     if (!nextHost) return;
     if (nextHost.session.cancelSubagent(runId, 'Stopped by user.')) {
-      removePendingPermissionsForRun(runId);
+      finalizePendingPermissionsForRun(runId, {
+        behavior: 'deny',
+        message: 'Sub-agent was stopped before permission was resolved.',
+      });
     }
   }
 
   function cancelAllSubagents() {
     const nextHost = hostRef.current;
     if (!nextHost) return;
+    const canceledRunIds = new Set(
+      nextHost.session
+        .listSubagents()
+        .filter((run) => !isTerminalSubagentState(run.state))
+        .map((run) => run.runId),
+    );
     nextHost.session.cancelAllSubagents(undefined, 'Stopped by user.');
-    clearPendingPermissions();
+    finalizePendingPermissionsForRuns(canceledRunIds, {
+      behavior: 'deny',
+      message: 'Sub-agent was stopped before permission was resolved.',
+    });
   }
 
   async function refreshAgentDebug(
@@ -2309,7 +2325,10 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     }
     const record = createRuntimeEventRecord(event);
     setRawEvents((current) => [...current, record].slice(-300));
-    setTimelineItems((current) => reduceTimelineEvent(current, event));
+    const permissionEvent = unwrapPermissionEvent(event);
+    if (!permissionEvent || event.type === 'subagent_event') {
+      setTimelineItems((current) => reduceTimelineEvent(current, event));
+    }
     if (
       event.type === 'subagent_start' ||
       event.type === 'subagent_event' ||
@@ -2335,50 +2354,55 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           });
       }
     }
-    if (event.type === 'permission_request' || event.type === 'permission_resolved') {
-      syncPermissionQueue(event);
-    } else if (
-      event.type === 'subagent_event' &&
-      (event.event.type === 'permission_request' || event.event.type === 'permission_resolved')
+    const run =
+      event.type === 'subagent_event'
+        ? subagentRunsRef.current.find((item) => item.agentId === event.agentId)
+        : undefined;
+    applyRuntimePermissionEvent(event, run ? permissionRunIdentity(run) : undefined);
+  }
+
+  function applyRuntimePermissionEvent(
+    event: AgentStreamEvent | undefined,
+    runIdentity?: PermissionRunIdentity,
+  ) {
+    const permissionEvent = unwrapPermissionEvent(event, runIdentity);
+    if (!permissionEvent) return;
+    if (
+      permissionEvent.type === 'permission_request' &&
+      reconcilePendingPermissions([], permissionEvent, permissionTombstones()).length === 0
     ) {
-      const run = subagentRunsRef.current.find((item) => item.agentId === event.agentId);
-      const permissionEvent =
-        event.event.type === 'permission_request'
-          ? {
-              ...event.event,
-              agentId: event.agentId,
-              runId: event.event.runId ?? run?.runId,
-              displayName: event.event.displayName ?? run?.displayName,
-            }
-          : event.event;
-      applyPermissionEvent(permissionEvent);
+      return;
     }
+    applyPermissionEvent(permissionEvent);
   }
 
-  function applyPermissionEvent(
-    event: Extract<AgentStreamEvent, { type: 'permission_request' | 'permission_resolved' }>,
-  ) {
-    setTimelineItems((current) => reduceTimelineEvent(current, event));
-    syncPermissionQueue(event);
+  function applyPermissionEvent(event: RuntimePermissionEvent) {
+    const queued = syncPermissionQueue(event);
+    if (event.type === 'permission_request' && !queued.changed) return;
+    setTimelineItems((current) => reduceTimelineEvent(current, queued.event));
   }
 
-  function syncPermissionQueue(
-    event: Extract<AgentStreamEvent, { type: 'permission_request' | 'permission_resolved' }>,
-  ) {
+  function syncPermissionQueue(event: RuntimePermissionEvent): {
+    changed: boolean;
+    event: RuntimePermissionEvent;
+  } {
     const current = pendingPermissionsRef.current;
     const blockedRootTimer = hasBlockingRootPermission(current);
-    const next =
+    if (event.type === 'permission_resolved') {
+      rememberPermissionTombstone(closedPermissionRequestIdsRef.current, event.requestId);
+    }
+    const next = reconcilePendingPermissions(current, event, permissionTombstones());
+    const queuedEvent =
       event.type === 'permission_request'
-        ? current.some((request) => request.requestId === event.requestId)
-          ? current.map((request) => (request.requestId === event.requestId ? event : request))
-          : [...current, event]
-        : current.filter((request) => request.requestId !== event.requestId);
-    if (next === current) return;
+        ? (next.find((request) => request.requestId === event.requestId) ?? event)
+        : event;
+    if (next === current) return { changed: false, event: queuedEvent };
     pendingPermissionsRef.current = next;
     setPendingPermissions(next);
     const blocksRootTimer = hasBlockingRootPermission(next);
     if (!blockedRootTimer && blocksRootTimer) pauseRunTimer();
     if (blockedRootTimer && !blocksRootTimer) resumeRunTimer();
+    return { changed: true, event: queuedEvent };
   }
 
   function clearPendingPermissions() {
@@ -2388,14 +2412,37 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     if (blockedRootTimer) resumeRunTimer();
   }
 
-  function removePendingPermissionsForRun(runId: string) {
+  function finalizePendingPermissionsForRun(runId: string, decision: PermissionDecision) {
+    finalizePendingPermissionsForRuns(new Set([runId]), decision);
+  }
+
+  function finalizePendingPermissionsForRuns(
+    runIds: ReadonlySet<string>,
+    decision: PermissionDecision,
+  ) {
+    if (runIds.size === 0) return;
+    for (const runId of runIds) {
+      rememberPermissionTombstone(terminalPermissionRunIdsRef.current, runId);
+    }
     const current = pendingPermissionsRef.current;
     const blockedRootTimer = hasBlockingRootPermission(current);
-    const next = current.filter((request) => request.runId !== runId);
-    if (next.length === current.length) return;
-    pendingPermissionsRef.current = next;
-    setPendingPermissions(next);
-    if (blockedRootTimer && !hasBlockingRootPermission(next)) resumeRunTimer();
+    const { remaining, removed } = partitionPendingPermissionsByRunIds(current, runIds);
+    for (const request of removed) {
+      rememberPermissionTombstone(closedPermissionRequestIdsRef.current, request.requestId);
+    }
+    if (remaining !== current) {
+      pendingPermissionsRef.current = remaining;
+      setPendingPermissions(remaining);
+      if (blockedRootTimer && !hasBlockingRootPermission(remaining)) resumeRunTimer();
+    }
+    setTimelineItems((items) => resolvePendingTimelinePermissionsForRuns(items, runIds, decision));
+  }
+
+  function permissionTombstones() {
+    return {
+      closedRequestIds: closedPermissionRequestIdsRef.current,
+      terminalRunIds: terminalPermissionRunIdsRef.current,
+    };
   }
 
   function hasBlockingRootPermission(requests: PermissionRequestEvent[]): boolean {
@@ -2882,6 +2929,38 @@ function isTerminalSubagentState(state: AgentSubagentRunView['state']): boolean 
     state === 'canceled' ||
     state === 'interrupted'
   );
+}
+
+function permissionRunIdentity(run: {
+  agentId: string;
+  runId: string;
+  displayName: string;
+}): PermissionRunIdentity {
+  return {
+    agentId: run.agentId,
+    runId: run.runId,
+    displayName: run.displayName,
+  };
+}
+
+function terminalPermissionDecision(state: AgentSubagentRunView['state']): PermissionDecision {
+  return {
+    behavior: 'deny',
+    message:
+      state === 'canceled' || state === 'interrupted'
+        ? 'Sub-agent stopped before permission was resolved.'
+        : 'Sub-agent ended before permission was resolved.',
+  };
+}
+
+function rememberPermissionTombstone(target: Set<string>, id: string) {
+  target.delete(id);
+  target.add(id);
+  while (target.size > 512) {
+    const oldest = target.values().next().value;
+    if (!oldest) break;
+    target.delete(oldest);
+  }
 }
 
 function hasActiveSubagentRuns(runs: AgentSubagentRunView[]): boolean {

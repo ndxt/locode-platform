@@ -86,7 +86,18 @@ export interface SubagentRunMetrics {
   diffCalls: number;
   diffSucceeded: number;
   firstWriteAfterMs?: number;
+  /** Number of permission prompts raised while this run was active. */
+  permissionWaitCount?: number;
+  /** Wall-clock milliseconds spent with at least one unresolved permission prompt. */
+  permissionWaitMs?: number;
   phase: SubagentPhase;
+}
+
+export interface SubagentAttentionRequired {
+  type: 'permission';
+  requestId: string;
+  toolName: string;
+  requestedAt: string;
 }
 
 export interface SubagentFileActivity {
@@ -148,6 +159,7 @@ export interface SubagentRun {
   queueWaitMs?: number;
   schedulerPoolId?: string;
   schedulerErrorCode?: string;
+  attentionRequired?: SubagentAttentionRequired;
   metrics?: SubagentRunMetrics;
   result?: SubagentResult;
 }
@@ -164,6 +176,7 @@ export interface SubagentRunSummary {
   currentActivity?: string;
   retryAt?: string;
   limitingDimension?: string;
+  attentionRequired?: SubagentAttentionRequired;
   errorCode?: string;
   summary?: string;
 }
@@ -204,6 +217,8 @@ export interface SubagentExecutorContext {
   context: SubagentContextPack;
   signal: AbortSignal;
   emit(event: AgentStreamEvent): void;
+  /** Publishes an authoritative live metrics snapshot before executor completion. */
+  reportMetrics(metrics: Partial<SubagentRunMetrics>, usage?: Record<string, number>): void;
 }
 
 export type SubagentExecutor = (
@@ -218,7 +233,11 @@ export interface SubagentHandle {
 
 export interface SubagentControl {
   list(rootRunId?: string): SubagentRun[];
-  wait(runIds?: string[], timeoutMs?: number): Promise<SubagentRun[]>;
+  wait(
+    runIds?: string[],
+    timeoutMs?: number,
+    options?: { returnOnAttention?: boolean },
+  ): Promise<SubagentRun[]>;
   cancel(runId: string, reason?: string): boolean;
   cancelAll(rootRunId?: string, reason?: string): number;
   subscribe(listener: SubagentRunListener): () => void;
@@ -277,6 +296,13 @@ export function summarizeSubagentRuns(runs: SubagentRun[]): SubagentRunSummary[]
     retryAt: run.retryAt,
     limitingDimension: run.limitingDimension
       ? truncateSubagentText(run.limitingDimension, 128)
+      : undefined,
+    attentionRequired: run.attentionRequired
+      ? {
+          ...run.attentionRequired,
+          requestId: truncateSubagentText(run.attentionRequired.requestId, 256),
+          toolName: truncateSubagentText(run.attentionRequired.toolName, 128),
+        }
       : undefined,
     errorCode: run.result?.errorCode ?? run.schedulerErrorCode,
     summary: run.result?.summary ? truncateSubagentText(run.result.summary, 512) : undefined,

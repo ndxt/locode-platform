@@ -120,45 +120,50 @@ export function createEditTool(): RuntimeTool {
         oldContent: current.content,
         defaultContent: updatedFile,
       });
-      const beforeCommit = await workspace.readTextWithMetadata(fullPath);
-      if (fileChangedSinceCommit(beforeCommit, current)) {
-        return toolError(
-          'File changed while waiting for permission. Read it again before editing.',
-          { filePath: fullPath },
-          'AGENT_WRITE_CONFLICT',
-        );
-      }
-      const result = await workspace.writeTextAtomic(fullPath, commit.content, {
-        encoding: beforeCommit.encoding,
-        lineEndings: beforeCommit.lineEndings,
-        expectedMtimeMs: beforeCommit.mtimeMs,
-        expectedContentHash: beforeCommit.contentHash,
-        expectedVersion: beforeCommit.version,
-        expectedExists: true,
-        createDirs: true,
-      });
-      await refreshFileStateAfterWrite(context.services, fullPath, {
-        content: commit.content,
-        timestamp: result.mtimeMs,
-        contentHash: result.contentHash,
-        version: result.version,
-      });
-      await context.services.activateSkillsForPaths?.([fullPath]);
-      yield {
-        type: 'file_edit_applied',
-        toolUseId: context.toolUseId,
-        filePath: fullPath,
-        structuredPatch: patch,
-        userModified: commit.userModified,
-      };
-      return {
-        ...toolResult(`The file ${fullPath} has been updated successfully.`, {
+      const releaseWriter = await context.acquireWorkspaceWriter?.([fullPath]);
+      try {
+        const beforeCommit = await workspace.readTextWithMetadata(fullPath);
+        if (fileChangedSinceCommit(beforeCommit, current)) {
+          return toolError(
+            'File changed while waiting for permission. Read it again before editing.',
+            { filePath: fullPath },
+            'AGENT_WRITE_CONFLICT',
+          );
+        }
+        const result = await workspace.writeTextAtomic(fullPath, commit.content, {
+          encoding: beforeCommit.encoding,
+          lineEndings: beforeCommit.lineEndings,
+          expectedMtimeMs: beforeCommit.mtimeMs,
+          expectedContentHash: beforeCommit.contentHash,
+          expectedVersion: beforeCommit.version,
+          expectedExists: true,
+          createDirs: true,
+        });
+        await refreshFileStateAfterWrite(context.services, fullPath, {
+          content: commit.content,
+          timestamp: result.mtimeMs,
+          contentHash: result.contentHash,
+          version: result.version,
+        });
+        await context.services.activateSkillsForPaths?.([fullPath]);
+        yield {
+          type: 'file_edit_applied',
+          toolUseId: context.toolUseId,
           filePath: fullPath,
           structuredPatch: patch,
           userModified: commit.userModified,
-        }),
-        contextPatch: { refreshSkills: true },
-      };
+        };
+        return {
+          ...toolResult(`The file ${fullPath} has been updated successfully.`, {
+            filePath: fullPath,
+            structuredPatch: patch,
+            userModified: commit.userModified,
+          }),
+          contextPatch: { refreshSkills: true },
+        };
+      } finally {
+        releaseWriter?.();
+      }
     },
   };
 }

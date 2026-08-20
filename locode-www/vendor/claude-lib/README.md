@@ -17,7 +17,10 @@ npm run build
 根入口保持 Node 兼容，继续导出本地文件系统相关默认实现：
 
 ```ts
-import { createClaudeCodeAgentRuntime, createNodeWorkspaceAdapter } from '@local/claude-code-agent-runtime'
+import {
+  createClaudeCodeAgentRuntime,
+  createNodeWorkspaceAdapter,
+} from '@local/claude-code-agent-runtime';
 ```
 
 浏览器或其他非 Node 宿主应从 core/browser 入口导入，只提供协议、运行时和 browser-safe 默认实现；workspace、持久化、附件、WebFetch 等能力由宿主通过 adapter/service 注入：
@@ -27,7 +30,7 @@ import {
   createClaudeCodeAgentRuntime,
   createMemoryStorageAdapter,
   type WorkspaceAdapter,
-} from '@local/claude-code-agent-runtime/browser'
+} from '@local/claude-code-agent-runtime/browser';
 ```
 
 Node 专用能力也可以显式从 `@local/claude-code-agent-runtime/node` 导入。`package.json` 的 exports 为根入口提供了 `browser` condition，浏览器 bundler 误用根入口时会优先落到 browser-safe 产物；但浏览器宿主仍应显式导入 `@local/claude-code-agent-runtime/browser` 或 `@local/claude-code-agent-runtime/core`，不要从根入口依赖 Node 默认实现。`npm run check:browser` 会验证 `core` / `browser` 入口在无 Node types 的 TypeScript 配置下可导入并运行最小 smoke。
@@ -44,6 +47,7 @@ Node 专用能力也可以显式从 `@local/claude-code-agent-runtime/node` 导�
 高级扩展点：
 
 - `ToolRegistry`、`RuntimeTool`、`ToolExecutionContext`、`ToolServices` 和 `createToolPool` 用于宿主插入或替换工具装配逻辑。它们是公开的 advanced API，但比基础 runtime/adapters 更靠近内部执行协议；升级时宿主需要关注 changelog。
+- 工作区写工具默认由运行时自动获取短租约；需要先完成人工审批或内部契约校验的工具应声明 `effects.workspaceLease='manual'`，并仅在最终写入前通过 `ToolExecutionContext.acquireWorkspaceWriter(targets)` 获取、在产生流式事件前释放租约。
 - `RuntimeServiceFactories`、`RuntimeAttachmentService`、`RuntimeMemoryService` 和 `RuntimeWebFetchService` 用于替换附件、memory、WebFetch 实现。浏览器宿主可以用这些接口接入自己的服务，但本库不会在浏览器入口内置 OPFS/IndexedDB/远程 workspace 实现。
 - `createSkillToolDefinitionFromManifest`、`SKILL_TOOL_MANIFEST_SCHEMA`、`skillToolRuntimeName` 和 `SkillToolDefinition` 系列类型用于 Skill provider 解析声明式 Skill 工具。它们从 `./browser`、`./core` 和 `./node` 显式导出，可在 Node 或浏览器宿主中复用。
 - 未从 `./browser` / `./core` / `./node` 显式导出的源码文件都视为内部实现，不应直接 import。
@@ -142,47 +146,47 @@ import {
   type ModelAdapter,
   type PermissionAdapter,
   type WorkspaceAdapter,
-} from '@local/claude-code-agent-runtime/browser'
+} from '@local/claude-code-agent-runtime/browser';
 
 const workspace: WorkspaceAdapter = {
   cwd: () => '/workspace',
   async resolvePath(path, cwd = '/workspace') {
-    return path.startsWith('/') ? path : `${cwd}/${path}`
+    return path.startsWith('/') ? path : `${cwd}/${path}`;
   },
   async stat(path) {
     // 查询宿主的文件索引、OPFS、远程 workspace 或内存文件表。
-    return { exists: false, isFile: false, isDirectory: false, size: 0 }
+    return { exists: false, isFile: false, isDirectory: false, size: 0 };
   },
   async readTextRange(path, options) {
     // 返回指定行范围，并带上 version/contentHash 更利于并发写入判断。
-    throw new Error('Implement readTextRange in the host app.')
+    throw new Error('Implement readTextRange in the host app.');
   },
   async readTextWithMetadata(path) {
-    return { exists: false, content: '', encoding: 'utf8', lineEndings: 'LF' }
+    return { exists: false, content: '', encoding: 'utf8', lineEndings: 'LF' };
   },
   async writeTextAtomic(path, content, options) {
     // 只在宿主确认 expectedVersion/expectedContentHash 后提交。
-    return { version: crypto.randomUUID() }
+    return { version: crypto.randomUUID() };
   },
   async listDir(path) {
-    return []
+    return [];
   },
   async glob(pattern, options) {
-    return []
+    return [];
   },
   async grep(pattern, options) {
-    return []
+    return [];
   },
-}
+};
 
-const model: ModelAdapter = yourBrowserModelAdapter
+const model: ModelAdapter = yourBrowserModelAdapter;
 const permissions: PermissionAdapter = {
   async decide(request) {
     return request.toolName === 'Write'
       ? { behavior: 'ask', message: 'Confirm workspace change?' }
-      : { behavior: 'allow' }
+      : { behavior: 'allow' };
   },
-}
+};
 
 const runtime = await createClaudeCodeAgentRuntime({
   adapters: {
@@ -191,17 +195,17 @@ const runtime = await createClaudeCodeAgentRuntime({
     permissions,
     storage: createMemoryStorageAdapter(),
   },
-})
+});
 
 const session = await runtime.createSession({
   cwd: workspace.cwd(),
   permissionMode: 'default',
-})
+});
 
 for await (const event of session.send('/plan 先阅读代码并制定修改计划')) {
   if (event.type === 'permission_request') {
     // 对 ExitPlanMode，event.preview 会包含 { planFilePath, plan }。
-    await session.resolvePermission(event.requestId, { behavior: 'allow' })
+    await session.resolvePermission(event.requestId, { behavior: 'allow' });
   }
 }
 ```
@@ -218,7 +222,7 @@ import {
   createFileSystemAgentProvider,
   createFileSystemSkillProvider,
   createLocalStorageAdapter,
-} from '@local/claude-code-agent-runtime'
+} from '@local/claude-code-agent-runtime';
 
 const runtime = await createClaudeCodeAgentRuntime({
   defaultModel: 'your-model',
@@ -233,7 +237,7 @@ const runtime = await createClaudeCodeAgentRuntime({
     workspace: createNodeWorkspaceAdapter(process.cwd()),
     permissions: {
       async decide() {
-        return { behavior: 'ask', message: 'Confirm workspace change?' }
+        return { behavior: 'ask', message: 'Confirm workspace change?' };
       },
     },
     storage: createLocalStorageAdapter({
@@ -242,21 +246,21 @@ const runtime = await createClaudeCodeAgentRuntime({
     agents: createFileSystemAgentProvider(),
     skills: createFileSystemSkillProvider(),
   },
-})
+});
 
 const session = await runtime.createSession({
   cwd: process.cwd(),
   permissionMode: 'default',
   resume: true,
-})
+});
 
 for await (const event of session.send('Read package.json and summarize it')) {
   if (event.type === 'assistant_text_delta') {
-    process.stdout.write(event.text)
+    process.stdout.write(event.text);
   }
 
   if (event.type === 'permission_request') {
-    await session.resolvePermission(event.requestId, { behavior: 'allow' })
+    await session.resolvePermission(event.requestId, { behavior: 'allow' });
   }
 }
 ```
@@ -415,7 +419,7 @@ createOpenAICompatibleModelAdapter({
   baseURL,
   apiKey,
   model,
-})
+});
 ```
 
 Profiles 集中处理请求和流式响应差异，例如 `stream_options`、`max_tokens` 字段名、推理字段名，以及是否必须重放先前的 `reasoning_content`。DeepSeek 会借此为工具调用历史重放助手的 `reasoning_content`；Qwen 则仅将推理内容用于显示，不会重放。
@@ -448,8 +452,8 @@ Anthropic 格式会调用 `/v1/messages`，将运行时工具转换为 Anthropic
 当返回 `ask` 时，运行时会产出 `permission_request` 并等待：
 
 ```ts
-await session.resolvePermission(requestId, { behavior: 'allow' })
-await session.resolvePermission(requestId, { behavior: 'deny', message: 'No' })
+await session.resolvePermission(requestId, { behavior: 'allow' });
+await session.resolvePermission(requestId, { behavior: 'deny', message: 'No' });
 ```
 
 高级宿主流程可以返回：
@@ -472,12 +476,12 @@ const runtime = await createClaudeCodeAgentRuntime({
     plansDirectory: '.agent-runtime/plans',
   },
   adapters,
-})
+});
 
 const session = await runtime.createSession({
   cwd: process.cwd(),
   permissionMode: 'default',
-})
+});
 ```
 
 聊天中可直接输入：

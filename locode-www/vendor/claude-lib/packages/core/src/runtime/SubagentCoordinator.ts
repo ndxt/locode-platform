@@ -34,6 +34,21 @@ type PendingRun = {
   resolve: (result: SubagentResult) => void;
   resourceKeys: Set<string>;
   turnIds: Set<string>;
+  toolResultIds: Set<string>;
+  permissionRequests: Map<string, { toolName: string; requestedAt: number }>;
+  permissionWaitStartedAt?: number;
+  permissionWaitMs: number;
+  liveUsage: Record<string, number>;
+  executionDeadline?: ExecutionDeadline;
+  schedulerState?: Extract<SubagentRunState, 'queued' | 'waiting_rate_limit' | 'running'>;
+  schedulerActivity?: string;
+};
+
+type ExecutionDeadline = {
+  promise: Promise<never>;
+  pauseForPermission(): void;
+  resumeAfterPermission(): void;
+  stop(): void;
 };
 
 type WriterLease = {
@@ -69,6 +84,8 @@ const DEFAULT_ROLE_TURNS: Record<string, number> = {
   plan: 8,
   'general-purpose': 16,
 };
+
+const FINAL_METRICS_DRAIN_MS = 100;
 
 export class SubagentCoordinator implements SubagentControl {
   private readonly options: Required<SubagentCoordinatorOptions>;
@@ -157,6 +174,10 @@ export class SubagentCoordinator implements SubagentControl {
       resolve,
       resourceKeys: new Set<string>(),
       turnIds: new Set<string>(),
+      toolResultIds: new Set<string>(),
+      permissionRequests: new Map(),
+      permissionWaitMs: 0,
+      liveUsage: {},
     };
     this.runs.set(runId, run);
     this.pending.set(runId, pending);
@@ -174,16 +195,23 @@ export class SubagentCoordinator implements SubagentControl {
       .map(cloneRun);
   }
 
-  async wait(runIds?: string[], timeoutMs = this.options.maxRunMs): Promise<SubagentRun[]> {
+  async wait(
+    runIds?: string[],
+    timeoutMs = this.options.maxRunMs,
+    options: { returnOnAttention?: boolean } = {},
+  ): Promise<SubagentRun[]> {
     const selected = () =>
       this.list().filter((run) => !runIds?.length || runIds.includes(run.runId));
-    if (selected().every((run) => TERMINAL.has(run.state))) return selected();
+    const satisfied = (runs: SubagentRun[]) =>
+      runs.every((run) => TERMINAL.has(run.state)) ||
+      (options.returnOnAttention === true && runs.some((run) => run.attentionRequired));
+    if (satisfied(selected())) return selected();
     return await new Promise((resolve) => {
       let settled = false;
       const done = () => {
         if (settled) return;
         const runs = selected();
-        if (!runs.every((run) => TERMINAL.has(run.state))) return;
+        if (!satisfied(runs)) return;
         settled = true;
         clearTimeout(timer);
         unsubscribe();
@@ -281,6 +309,7 @@ export class SubagentCoordinator implements SubagentControl {
 
   private launch(pending: PendingRun): void {
     this.active++;
+    pending.schedulerState = 'running';
     pending.run.state = 'running';
     pending.run.startedAt = new Date().toISOString();
     pending.run.currentActivity = 'Starting agent';
@@ -289,25 +318,35 @@ export class SubagentCoordinator implements SubagentControl {
   }
 
   private async execute(pending: PendingRun): Promise<void> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const maxRunMs = clamp(
+      pending.request.maxRunMs ?? this.options.maxRunMs,
+      10,
+      this.options.maxRunMs,
+    );
+    const deadline = createExecutionDeadline(pending, maxRunMs);
+    pending.executionDeadline = deadline;
+    let execution: ReturnType<SubagentExecutor> | undefined;
     try {
       const context = createContextPack(pending.run, pending.request);
-      const execution = pending.executor({
+      execution = pending.executor({
         run: cloneRun(pending.run),
         context,
         signal: pending.controller.signal,
+        reportMetrics: (metrics, usage) => {
+          if (!this.pending.has(pending.run.runId) || TERMINAL.has(pending.run.state)) return;
+          mergeReportedMetrics(pending, metrics);
+          mergeLiveUsage(pending.liveUsage, usage);
+          this.emit(pending.run);
+        },
         emit: (event) => {
           if (!this.pending.has(pending.run.runId) || TERMINAL.has(pending.run.state)) return;
           pending.events.push(event);
           const leaf = event.type === 'subagent_event' ? event.event : event;
-          if (leaf.type === 'permission_request') pending.run.state = 'waiting_permission';
-          else if (
-            leaf.type === 'permission_resolved' &&
-            pending.run.state === 'waiting_permission'
-          ) {
-            pending.run.state = 'running';
-          } else if (leaf.type === 'scheduler_status') {
-            pending.run.state = leaf.state;
+          if (leaf.type === 'permission_request') markPermissionRequested(pending, leaf);
+          else if (leaf.type === 'permission_resolved') markPermissionResolved(pending, leaf);
+          else if (leaf.type === 'scheduler_status') {
+            pending.schedulerState = leaf.state;
+            pending.schedulerActivity = activityForEvent(event);
             pending.run.retryAt = leaf.state === 'waiting_rate_limit' ? leaf.retryAt : undefined;
             pending.run.limitingDimension =
               leaf.state === 'waiting_rate_limit' ? leaf.limitingDimension : undefined;
@@ -316,7 +355,7 @@ export class SubagentCoordinator implements SubagentControl {
             if (leaf.poolId !== undefined) pending.run.schedulerPoolId = leaf.poolId;
             if (leaf.errorCode !== undefined) pending.run.schedulerErrorCode = leaf.errorCode;
           }
-          pending.run.currentActivity = activityForEvent(event);
+          this.applyOperationalRunState(pending, activityForEvent(event));
           updateLiveMetrics(pending, leaf);
           this.emit(pending.run, event);
         },
@@ -325,16 +364,6 @@ export class SubagentCoordinator implements SubagentControl {
       // still release capacity and the writer lease if a provider/tool hangs.
       // Consume late rejection after the deadline so it never becomes unhandled.
       void execution.catch(() => undefined);
-      const deadline = new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(
-          () => {
-            const error = new SubagentError('AGENT_TIMEOUT', 'Sub-agent timed out.');
-            pending.controller.abort(error);
-            reject(error);
-          },
-          clamp(pending.request.maxRunMs ?? this.options.maxRunMs, 10, this.options.maxRunMs),
-        );
-      });
       const aborted = new Promise<never>((_resolve, reject) => {
         const onAbort = () => {
           const reason = pending.controller.signal.reason;
@@ -347,16 +376,43 @@ export class SubagentCoordinator implements SubagentControl {
         if (pending.controller.signal.aborted) onAbort();
         else pending.controller.signal.addEventListener('abort', onAbort, { once: true });
       });
-      const output = await Promise.race([execution, deadline, aborted]);
-      const result = normalizeResult(output, pending.run);
+      const output = await Promise.race([execution, deadline.promise, aborted]);
+      snapshotPermissionWait(pending);
+      if (output.metrics) mergeReportedMetrics(pending, output.metrics);
+      mergeLiveUsage(pending.liveUsage, output.usage);
+      const result = normalizeResult(
+        { ...output, metrics: pending.run.metrics, usage: pending.liveUsage },
+        pending.run,
+      );
       pending.run.state = result.status;
       pending.run.result = result;
       if (result.metrics) pending.run.metrics = { ...result.metrics };
       pending.run.completedAt = new Date().toISOString();
       pending.run.currentActivity = result.summary;
+      pending.run.attentionRequired = undefined;
       pending.resolve(result);
     } catch (error) {
-      const timeout = error instanceof SubagentError && error.code === 'AGENT_TIMEOUT';
+      const timeout =
+        error instanceof SubagentError &&
+        (error.code === 'AGENT_TIMEOUT' || error.code === 'AGENT_PERMISSION_TIMEOUT');
+      const permissionTimeout =
+        error instanceof SubagentError && error.code === 'AGENT_PERMISSION_TIMEOUT';
+      if (timeout && execution) {
+        const phaseAtTimeout = pending.run.metrics?.phase;
+        const lateOutput = await settleExecutorForFinalMetrics(execution, FINAL_METRICS_DRAIN_MS);
+        if (lateOutput?.metrics) {
+          const { phase, ...reportedMetrics } = lateOutput.metrics;
+          mergeReportedMetrics(
+            pending,
+            phase === 'completed' ? reportedMetrics : { ...reportedMetrics, phase },
+          );
+        }
+        mergeLiveUsage(pending.liveUsage, lateOutput?.usage);
+        if (pending.run.metrics?.phase === 'completed') {
+          pending.run.metrics.phase = phaseAtTimeout ?? 'generating';
+        }
+      }
+      snapshotPermissionWait(pending);
       const aborted = pending.controller.signal.aborted;
       const status: SubagentResult['status'] = timeout
         ? 'incomplete'
@@ -367,18 +423,25 @@ export class SubagentCoordinator implements SubagentControl {
         {
           status,
           summary: timeout
-            ? timeoutSummary(pending.run)
+            ? permissionTimeout
+              ? permissionTimeoutSummary(pending.run)
+              : timeoutSummary(pending.run)
             : aborted
               ? String(pending.controller.signal.reason ?? 'Sub-agent canceled.')
               : error instanceof Error
                 ? error.message
                 : String(error),
           errorCode: timeout
-            ? 'AGENT_TIMEOUT'
+            ? permissionTimeout
+              ? 'AGENT_PERMISSION_TIMEOUT'
+              : 'AGENT_TIMEOUT'
             : aborted
               ? 'AGENT_CANCELED'
               : subagentErrorCode(error),
           metrics: pending.run.metrics,
+          usage: pending.liveUsage,
+          stopReason: permissionTimeout ? 'waiting_permission' : timeout ? 'timeout' : undefined,
+          blockers: permissionTimeout ? [permissionTimeoutSummary(pending.run)] : undefined,
         },
         pending.run,
       );
@@ -387,10 +450,14 @@ export class SubagentCoordinator implements SubagentControl {
       if (result.metrics) pending.run.metrics = { ...result.metrics };
       pending.run.completedAt = new Date().toISOString();
       pending.run.currentActivity = result.summary;
+      pending.run.attentionRequired = undefined;
       // Run failures are data, not exceptional control flow for the parent model.
       pending.resolve(result);
     } finally {
-      if (timer) clearTimeout(timer);
+      snapshotPermissionWait(pending);
+      pending.run.attentionRequired = undefined;
+      deadline.stop();
+      if (pending.executionDeadline === deadline) pending.executionDeadline = undefined;
       pending.events.close();
       this.pending.delete(pending.run.runId);
       this.active = Math.max(0, this.active - 1);
@@ -402,14 +469,21 @@ export class SubagentCoordinator implements SubagentControl {
   }
 
   private finishCanceled(pending: PendingRun, reason: string): void {
+    snapshotPermissionWait(pending);
     const result = normalizeResult(
-      { status: 'canceled', summary: reason, errorCode: 'AGENT_CANCELED' },
+      {
+        status: 'canceled',
+        summary: reason,
+        errorCode: 'AGENT_CANCELED',
+        usage: pending.liveUsage,
+      },
       pending.run,
     );
     pending.run.state = 'canceled';
     pending.run.result = result;
     pending.run.completedAt = new Date().toISOString();
     pending.run.currentActivity = reason;
+    pending.run.attentionRequired = undefined;
     pending.resolve(result);
     pending.events.close();
     this.pending.delete(pending.run.runId);
@@ -507,23 +581,43 @@ export class SubagentCoordinator implements SubagentControl {
   }
 
   private refreshWriterRunState(owner: string): void {
-    const run = this.runs.get(owner);
-    if (!run || TERMINAL.has(run.state) || run.state === 'canceling') return;
-    const ownedLeases = [...this.writerLeases.values()].filter((lease) => lease.owner === owner);
-    const waiting = this.writerWaiters.find((candidate) => candidate.owner === owner);
+    const pending = this.pending.get(owner);
+    if (!pending || TERMINAL.has(pending.run.state) || pending.run.state === 'canceling') return;
+    this.applyOperationalRunState(pending);
+    this.emit(pending.run);
+  }
+
+  private applyOperationalRunState(pending: PendingRun, fallbackActivity?: string): void {
+    const { run } = pending;
+    if (TERMINAL.has(run.state) || run.state === 'canceling') return;
+    if (pending.permissionRequests.size > 0) {
+      run.state = 'waiting_permission';
+      const attention = run.attentionRequired;
+      run.currentActivity = attention
+        ? `Waiting for permission: ${attention.toolName}`
+        : 'Waiting for permission';
+      return;
+    }
+
+    const ownedLeases = [...this.writerLeases.values()].filter(
+      (lease) => lease.owner === run.runId,
+    );
+    const waiting = this.writerWaiters.find((candidate) => candidate.owner === run.runId);
     if (ownedLeases.length > 0) {
       run.state = 'running';
       run.currentActivity = `Writing ${ownedLeases.flatMap((lease) => lease.scopes).join(', ') || 'workspace'}`;
-    } else if (waiting) {
+      return;
+    }
+    if (waiting) {
       const waitingIndex = this.writerWaiters.indexOf(waiting);
       const queuedBlocker = this.writerWaiters
         .slice(0, Math.max(0, waitingIndex))
         .find(
           (candidate) =>
-            candidate.owner !== owner && writerScopesConflict(candidate.scopes, waiting.scopes),
+            candidate.owner !== run.runId && writerScopesConflict(candidate.scopes, waiting.scopes),
         );
       const blocker =
-        this.findWriterBlocker(waiting.scopes, owner) ??
+        this.findWriterBlocker(waiting.scopes, run.runId) ??
         (queuedBlocker
           ? {
               id: `waiter:${queuedBlocker.owner}`,
@@ -536,10 +630,14 @@ export class SubagentCoordinator implements SubagentControl {
       run.currentActivity = blocker
         ? writerBlockerActivity(blocker, this.runs)
         : `Waiting for writer: ${waiting.scopes.join(', ') || 'entire workspace'}`;
-    } else if (run.startedAt) {
-      run.state = 'running';
+      return;
     }
-    this.emit(run);
+
+    run.state = pending.schedulerState ?? (run.startedAt ? 'running' : run.state);
+    run.currentActivity =
+      run.state === 'running'
+        ? (fallbackActivity ?? 'Running')
+        : (pending.schedulerActivity ?? fallbackActivity ?? run.currentActivity);
   }
 
   private cancelWriterWaiters(owner: string, reason: unknown): void {
@@ -767,6 +865,7 @@ function cloneRun(run: SubagentRun): SubagentRun {
   return {
     ...run,
     writeScopes: [...run.writeScopes],
+    attentionRequired: run.attentionRequired ? { ...run.attentionRequired } : undefined,
     result: run.result
       ? {
           ...run.result,
@@ -806,8 +905,259 @@ function createLiveMetrics(): SubagentRunMetrics {
     validateSucceeded: 0,
     diffCalls: 0,
     diffSucceeded: 0,
+    permissionWaitCount: 0,
+    permissionWaitMs: 0,
     phase: 'loading_context',
   };
+}
+
+/**
+ * Tracks active execution time separately from time spent waiting for a human
+ * permission decision. Permission pauses never consume the model/tool runtime
+ * budget, but they retain an independent bounded lease so an abandoned prompt
+ * cannot occupy a coordinator slot forever.
+ */
+function createExecutionDeadline(pending: PendingRun, maxRunMs: number): ExecutionDeadline {
+  let remainingMs = maxRunMs;
+  let activeStartedAt: number | undefined;
+  let runTimer: ReturnType<typeof setTimeout> | undefined;
+  let permissionTimer: ReturnType<typeof setTimeout> | undefined;
+  let settled = false;
+  let rejectDeadline!: (error: unknown) => void;
+  const promise = new Promise<never>((_resolve, reject) => {
+    rejectDeadline = reject;
+  });
+
+  const clearRunTimer = () => {
+    if (runTimer) clearTimeout(runTimer);
+    runTimer = undefined;
+  };
+  const clearPermissionTimer = () => {
+    if (permissionTimer) clearTimeout(permissionTimer);
+    permissionTimer = undefined;
+  };
+  const expire = (error: SubagentError) => {
+    if (settled) return;
+    settled = true;
+    clearRunTimer();
+    clearPermissionTimer();
+    snapshotPermissionWait(pending);
+    pending.controller.abort(error);
+    rejectDeadline(error);
+  };
+  const armRunTimer = () => {
+    if (settled || activeStartedAt !== undefined) return;
+    activeStartedAt = Date.now();
+    runTimer = setTimeout(
+      () => expire(new SubagentError('AGENT_TIMEOUT', 'Sub-agent timed out.')),
+      Math.max(0, remainingMs),
+    );
+  };
+
+  armRunTimer();
+  return {
+    promise,
+    pauseForPermission() {
+      if (settled || activeStartedAt === undefined) return;
+      remainingMs = Math.max(0, remainingMs - (Date.now() - activeStartedAt));
+      activeStartedAt = undefined;
+      clearRunTimer();
+      if (remainingMs === 0) {
+        expire(new SubagentError('AGENT_TIMEOUT', 'Sub-agent timed out.'));
+        return;
+      }
+      // This is an approval lease, not execution budget. It prevents an
+      // unattended browser prompt from retaining an active child indefinitely.
+      permissionTimer ??= setTimeout(
+        () =>
+          expire(
+            new SubagentError('AGENT_PERMISSION_TIMEOUT', permissionTimeoutSummary(pending.run)),
+          ),
+        maxRunMs,
+      );
+    },
+    resumeAfterPermission() {
+      if (settled || pending.permissionRequests.size > 0) return;
+      clearPermissionTimer();
+      armRunTimer();
+    },
+    stop() {
+      if (settled) return;
+      settled = true;
+      clearRunTimer();
+      clearPermissionTimer();
+      activeStartedAt = undefined;
+    },
+  };
+}
+
+function markPermissionRequested(
+  pending: PendingRun,
+  event: Extract<AgentStreamEvent, { type: 'permission_request' }>,
+): void {
+  const shouldPauseBudget = pending.permissionRequests.size === 0;
+  if (!pending.permissionRequests.has(event.requestId)) {
+    const now = Date.now();
+    pending.permissionRequests.set(event.requestId, { toolName: event.toolName, requestedAt: now });
+    pending.permissionWaitStartedAt ??= now;
+    const metrics = pending.run.metrics ?? (pending.run.metrics = createLiveMetrics());
+    metrics.permissionWaitCount = (metrics.permissionWaitCount ?? 0) + 1;
+  }
+  const first = [...pending.permissionRequests.entries()].sort(
+    (left, right) => left[1].requestedAt - right[1].requestedAt,
+  )[0];
+  if (first) {
+    pending.run.attentionRequired = {
+      type: 'permission',
+      requestId: first[0],
+      toolName: first[1].toolName,
+      requestedAt: new Date(first[1].requestedAt).toISOString(),
+    };
+  }
+  snapshotPermissionWait(pending);
+  if (shouldPauseBudget) pending.executionDeadline?.pauseForPermission();
+}
+
+function markPermissionResolved(
+  pending: PendingRun,
+  event: Extract<AgentStreamEvent, { type: 'permission_resolved' }>,
+): void {
+  pending.permissionRequests.delete(event.requestId);
+  if (pending.permissionRequests.size === 0) {
+    snapshotPermissionWait(pending, true);
+    pending.run.attentionRequired = undefined;
+    pending.executionDeadline?.resumeAfterPermission();
+    return;
+  }
+  const first = [...pending.permissionRequests.entries()].sort(
+    (left, right) => left[1].requestedAt - right[1].requestedAt,
+  )[0];
+  if (first) {
+    pending.run.attentionRequired = {
+      type: 'permission',
+      requestId: first[0],
+      toolName: first[1].toolName,
+      requestedAt: new Date(first[1].requestedAt).toISOString(),
+    };
+  }
+  snapshotPermissionWait(pending);
+}
+
+function snapshotPermissionWait(pending: PendingRun, closeWindow = false): void {
+  const now = Date.now();
+  const activeMs = pending.permissionWaitStartedAt
+    ? Math.max(0, now - pending.permissionWaitStartedAt)
+    : 0;
+  const metrics = pending.run.metrics ?? (pending.run.metrics = createLiveMetrics());
+  metrics.permissionWaitMs = pending.permissionWaitMs + activeMs;
+  if (closeWindow && pending.permissionWaitStartedAt !== undefined) {
+    pending.permissionWaitMs += activeMs;
+    pending.permissionWaitStartedAt = undefined;
+    metrics.permissionWaitMs = pending.permissionWaitMs;
+  }
+}
+
+const METRIC_COUNTER_KEYS: ReadonlyArray<
+  Exclude<
+    keyof SubagentRunMetrics,
+    'phase' | 'firstWriteAfterMs' | 'permissionWaitCount' | 'permissionWaitMs'
+  >
+> = [
+  'turns',
+  'modelRequests',
+  'modelDurationMs',
+  'resourceReads',
+  'uniqueResourceReads',
+  'duplicateResourceReads',
+  'resourceCacheHits',
+  'contextPackResources',
+  'contextLoads',
+  'writeCalls',
+  'editCalls',
+  'submitAttempts',
+  'submitRejected',
+  'submitSucceeded',
+  'schemaIssueCount',
+  'validateCalls',
+  'validateSucceeded',
+  'diffCalls',
+  'diffSucceeded',
+];
+
+function mergeReportedMetrics(pending: PendingRun, reported: Partial<SubagentRunMetrics>): void {
+  const metrics = pending.run.metrics ?? (pending.run.metrics = createLiveMetrics());
+  for (const key of METRIC_COUNTER_KEYS) {
+    const value = reported[key];
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      const normalized = Math.max(0, value);
+      // A tool-use-start event can only observe an attempted resource key. The
+      // executor is authoritative about how many distinct resources were
+      // actually admitted after dedupe and the read budget are applied, so its
+      // cumulative snapshot must be allowed to correct that provisional count.
+      metrics[key] =
+        key === 'uniqueResourceReads' ? normalized : Math.max(metrics[key], normalized);
+    }
+  }
+  if (
+    typeof reported.firstWriteAfterMs === 'number' &&
+    Number.isFinite(reported.firstWriteAfterMs)
+  ) {
+    metrics.firstWriteAfterMs =
+      metrics.firstWriteAfterMs === undefined
+        ? Math.max(0, reported.firstWriteAfterMs)
+        : Math.min(metrics.firstWriteAfterMs, Math.max(0, reported.firstWriteAfterMs));
+  }
+  // Executor snapshots describe the current workflow phase. Page repair is a
+  // cycle (repairing -> submitted -> validating -> diffing), not a monotonic
+  // numeric progression, so a linear rank would leave repaired runs stuck in
+  // the earlier "repairing" phase.
+  if (reported.phase && metrics.phase !== 'completed') metrics.phase = reported.phase;
+  snapshotPermissionWait(pending);
+}
+
+function mergeLiveUsage(
+  target: Record<string, number>,
+  reported: Record<string, number> | undefined,
+): void {
+  if (!reported) return;
+  for (const [key, value] of Object.entries(reported)) {
+    if (!Number.isFinite(value)) continue;
+    // Executors report cumulative snapshots. Keeping the largest value makes
+    // duplicate event delivery harmless and preserves the last complete model
+    // turn when a later tool or permission wait is aborted.
+    target[key] = Math.max(target[key] ?? 0, Math.max(0, value));
+  }
+}
+
+async function settleExecutorForFinalMetrics(
+  execution: ReturnType<SubagentExecutor>,
+  timeoutMs: number,
+): Promise<Awaited<ReturnType<SubagentExecutor>> | undefined> {
+  return await new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(
+      () => {
+        if (settled) return;
+        settled = true;
+        resolve(undefined);
+      },
+      Math.max(0, timeoutMs),
+    );
+    execution.then(
+      (output) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(output);
+      },
+      () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(undefined);
+      },
+    );
+  });
 }
 
 function updateLiveMetrics(pending: PendingRun, event: AgentStreamEvent): void {
@@ -816,6 +1166,13 @@ function updateLiveMetrics(pending: PendingRun, event: AgentStreamEvent): void {
   if (turnKey && !pending.turnIds.has(turnKey)) {
     pending.turnIds.add(turnKey);
     metrics.turns = Math.max(metrics.turns, pending.turnIds.size);
+    // Every completed assistant message proves at least one model request. The
+    // executor snapshot may later raise this count when retries were involved.
+    metrics.modelRequests = Math.max(metrics.modelRequests, pending.turnIds.size);
+  }
+  if (event.type === 'tool_result') {
+    updateLiveToolResultMetrics(pending, event);
+    return;
   }
   if (event.type !== 'tool_use_start') return;
   if (event.toolName === 'ReadMcpResource' || event.toolName === 'ReadSkillResource') {
@@ -838,11 +1195,55 @@ function updateLiveMetrics(pending: PendingRun, event: AgentStreamEvent): void {
     event.toolName === 'Write' ||
     event.toolName === 'Edit' ||
     event.toolName.endsWith('locode_page__submit')
-  )
+  ) {
+    if (metrics.firstWriteAfterMs === undefined) {
+      metrics.firstWriteAfterMs = Math.max(
+        0,
+        Date.now() - Date.parse(pending.run.startedAt ?? pending.run.createdAt),
+      );
+    }
     metrics.phase = 'writing';
-  else if (isPageValidateMetricTool(event.toolName)) {
+  } else if (isPageValidateMetricTool(event.toolName)) {
     metrics.phase = 'validating';
   } else if (isPageDiffMetricTool(event.toolName)) {
+    metrics.phase = 'diffing';
+  }
+}
+
+function updateLiveToolResultMetrics(
+  pending: PendingRun,
+  event: Extract<AgentStreamEvent, { type: 'tool_result' }>,
+): void {
+  if (pending.toolResultIds.has(event.toolUseId)) return;
+  pending.toolResultIds.add(event.toolUseId);
+  const toolName = event.toolName ?? '';
+  const metrics = pending.run.metrics ?? (pending.run.metrics = createLiveMetrics());
+  const data = event.result && typeof event.result === 'object' ? event.result : undefined;
+  if (toolName.endsWith('locode_page__context') && !event.isError) {
+    metrics.contextLoads += 1;
+    const resourceCount =
+      data && 'contextResourceCount' in data ? data.contextResourceCount : undefined;
+    if (typeof resourceCount === 'number' && Number.isFinite(resourceCount)) {
+      metrics.contextPackResources = Math.max(metrics.contextPackResources, resourceCount);
+    }
+    metrics.phase = 'generating';
+  } else if (toolName.endsWith('locode_page__submit')) {
+    if (event.isError) {
+      metrics.submitRejected += 1;
+      const issueCount = data && 'issueCount' in data ? data.issueCount : undefined;
+      if (typeof issueCount === 'number' && Number.isFinite(issueCount)) {
+        metrics.schemaIssueCount += Math.max(0, issueCount);
+      }
+      metrics.phase = 'repairing';
+    } else {
+      metrics.submitSucceeded += 1;
+      metrics.phase = 'submitted';
+    }
+  } else if (isPageValidateMetricTool(toolName) && !event.isError) {
+    metrics.validateSucceeded += 1;
+    metrics.phase = 'validating';
+  } else if (isPageDiffMetricTool(toolName) && !event.isError) {
+    metrics.diffSucceeded += 1;
     metrics.phase = 'diffing';
   }
 }
@@ -868,6 +1269,16 @@ function timeoutSummary(run: SubagentRun): string {
   const elapsed = formatCoordinatorElapsed(Date.now() - startedAt);
   const writes = metrics.writeCalls + metrics.editCalls;
   return `实际运行${elapsed}；上下文包${metrics.contextPackResources}份；额外读取${metrics.resourceReads}份（${metrics.uniqueResourceReads}份唯一）；${writes === 0 ? '未发生文件写入' : `已尝试${writes}次文件写入`}。`;
+}
+
+function permissionTimeoutSummary(run: SubagentRun): string {
+  const metrics = run.metrics ?? createLiveMetrics();
+  const waited = formatCoordinatorElapsed(metrics.permissionWaitMs ?? 0);
+  const toolName = run.attentionRequired?.toolName ?? 'workspace write';
+  if (run.agentType === 'locode-page-writer') {
+    return `${timeoutSummary(run)} 页面内容已生成并发起提交，但等待 ${toolName} 授权${waited}未获处理；工作区未完成写入。`;
+  }
+  return `Sub-agent waited ${waited} for ${toolName} permission and could not continue.`;
 }
 
 function formatCoordinatorElapsed(durationMs: number): string {

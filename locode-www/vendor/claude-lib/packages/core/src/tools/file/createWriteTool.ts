@@ -3,8 +3,8 @@ import { isPlanFilePath, isPlanModeActive } from '../../runtime/planMode.js';
 import { randomUUID } from '../../runtime/ids.js';
 import type { RuntimeTool } from '../types.js';
 import { toolError, toolResult } from '../types.js';
+import { commitAtomicTextWrite } from './atomicTextWrite.js';
 import { structuredPatch } from './diff.js';
-import { refreshFileStateAfterWrite } from './refreshFileState.js';
 
 type WriteInput = {
   file_path?: string;
@@ -79,62 +79,39 @@ export function createWriteTool(): RuntimeTool {
       }
       const content =
         decision.behavior === 'allow_with_modified_content' ? decision.newContent : parsed.content;
-      const beforeCommit = await workspace.readTextWithMetadata(fullPath);
-      if (fileChangedSince(beforeCommit, current)) {
-        return toolError(
-          'File changed while waiting for permission. Read it again before writing.',
-          { filePath: fullPath },
-          'AGENT_WRITE_CONFLICT',
-        );
+      // Permission can remain pending for minutes. Acquire the short writer
+      // lease only after approval, immediately around the CAS commit.
+      const committed = await (async () => {
+        const releaseWriter = await context.acquireWorkspaceWriter?.([fullPath]);
+        try {
+          return await commitAtomicTextWrite(context.services, {
+            filePath: fullPath,
+            content,
+            expected: current,
+            toolUseId: context.toolUseId,
+            conflictMessage: `File ${fullPath} changed while waiting for permission. Read it again before writing.`,
+          });
+        } finally {
+          releaseWriter?.();
+        }
+      })();
+      if (!committed.ok) {
+        return toolError(committed.message, { filePath: fullPath }, committed.errorCode);
       }
-      const result = await workspace.writeTextAtomic(fullPath, content, {
-        encoding: beforeCommit.encoding,
-        lineEndings: beforeCommit.lineEndings,
-        expectedMtimeMs: beforeCommit.exists ? beforeCommit.mtimeMs : undefined,
-        expectedContentHash: beforeCommit.exists ? beforeCommit.contentHash : undefined,
-        expectedVersion: beforeCommit.exists ? beforeCommit.version : undefined,
-        expectedExists: beforeCommit.exists,
-        createDirs: true,
-      });
-      await refreshFileStateAfterWrite(context.services, fullPath, {
-        content,
-        timestamp: result.mtimeMs,
-        contentHash: result.contentHash,
-        version: result.version,
-      });
-      await context.services.activateSkillsForPaths?.([fullPath]);
-      yield {
-        type: 'file_write_applied',
-        toolUseId: context.toolUseId,
-        filePath: fullPath,
-        mode,
-        structuredPatch: patch,
-      };
+      yield committed.event;
+      const refreshSkills = !committed.postWriteWarnings.some(
+        (warning) => warning.code === 'SKILL_REFRESH_FAILED',
+      );
       return {
         ...toolResult(`The file ${fullPath} has been written successfully.`, {
           filePath: fullPath,
           structuredPatch: patch,
+          postWriteWarnings: committed.postWriteWarnings,
         }),
-        contextPatch: { refreshSkills: true },
+        ...(refreshSkills ? { contextPatch: { refreshSkills: true } } : {}),
       };
     },
   };
-}
-
-function fileChangedSince(
-  beforeCommit: { exists: boolean; mtimeMs?: number; contentHash?: string; version?: string },
-  current: { exists: boolean; mtimeMs?: number; contentHash?: string; version?: string },
-): boolean {
-  if (current.exists !== beforeCommit.exists) return true;
-  if (!current.exists) return false;
-  if (current.contentHash && beforeCommit.contentHash)
-    return beforeCommit.contentHash !== current.contentHash;
-  if (current.version && beforeCommit.version) return beforeCommit.version !== current.version;
-  return (
-    current.mtimeMs !== undefined &&
-    beforeCommit.mtimeMs !== undefined &&
-    beforeCommit.mtimeMs > current.mtimeMs
-  );
 }
 
 function fileChangedSincePriorRead(

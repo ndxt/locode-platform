@@ -90,6 +90,10 @@ function classifyBuiltInTool(tool: RuntimeTool): RuntimeTool {
       ...tool,
       effects: {
         workspace: 'write',
+        // Built-in mutation tools ask permission inside execute(). They acquire
+        // their short lease only after approval so waiting prompts do not block
+        // unrelated writers.
+        workspaceLease: 'manual',
         workspaceWriteTargets: workspaceWriteTargets(tool.name),
       },
     };

@@ -1020,6 +1020,83 @@ describe('ClaudeCodeAgentRuntime', () => {
     }
   });
 
+  it('keeps a successful tool result when a context-patch skill refresh fails', async () => {
+    const workspace = await createTempWorkspace();
+    const traces: AgentTraceEvent[] = [];
+    let skillLists = 0;
+    try {
+      const model = new ScriptedModel(async (request) => {
+        if (request.messages.some((message) => message.role === 'tool')) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'refresh_done' },
+            { type: 'text_delta', text: 'tool remained successful' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ]);
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'refresh_tool' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'refresh_probe',
+            name: 'Write',
+            inputDelta: '{}',
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ]);
+      });
+      const runtime = await createClaudeCodeAgentRuntime({
+        toolRegistry: {
+          createTools: () => [
+            {
+              name: 'Write',
+              description: 'Returns a durable success before refreshing skills.',
+              inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+              async *execute() {
+                yield* [];
+                return { content: 'durable success', contextPatch: { refreshSkills: true } };
+              },
+            },
+          ],
+        },
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage: createMemoryStorageAdapter(),
+          skills: {
+            async listSkills() {
+              skillLists += 1;
+              if (skillLists > 1) throw new Error('simulated skill refresh failure');
+              return [];
+            },
+            async loadSkill() {
+              return undefined;
+            },
+          },
+          trace: { emit: (event) => traces.push(event) },
+        },
+      });
+      const session = await runtime.createSession({ cwd: workspace.cwd });
+      const events = await collect(session.send('run refresh probe'));
+
+      expect(events.at(-1)).toMatchObject({
+        type: 'result',
+        text: 'tool remained successful',
+        isError: false,
+      });
+      expect(traces).toContainEqual(
+        expect.objectContaining({
+          level: 'warn',
+          category: 'context',
+          name: 'skill.refresh.degraded',
+        }),
+      );
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
   it('runs synchronous sub-agents and wraps child events', async () => {
     const workspace = await createTempWorkspace();
     try {
@@ -1088,6 +1165,100 @@ describe('ClaudeCodeAgentRuntime', () => {
       });
       expect(subagentStarted?.context.runId).not.toBe(subagentStarted?.context.parentRunId);
       expect(traces.some((event) => event.name === 'subagent.completed')).toBe(true);
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('classifies a child permission lease timeout as incomplete in its terminal trace', async () => {
+    const workspace = await createTempWorkspace();
+    const traces: AgentTraceEvent[] = [];
+    let parentTurns = 0;
+    try {
+      const model = new ScriptedModel(async (request) => {
+        if (request.metadata?.agentType === 'writer') {
+          return streamEvents([
+            { type: 'message_start', messageId: 'permission_timeout_child' },
+            {
+              type: 'tool_use_delta',
+              index: 0,
+              toolUseId: 'permission_timeout_write',
+              name: 'Write',
+              inputDelta: '{"file_path":"pending.txt","content":"pending"}',
+            },
+            { type: 'message_stop', stopReason: 'tool_calls' },
+          ]);
+        }
+        parentTurns += 1;
+        if (parentTurns === 1) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'permission_timeout_parent' },
+            {
+              type: 'tool_use_delta',
+              index: 0,
+              toolUseId: 'permission_timeout_agent',
+              name: 'Agent',
+              inputDelta: JSON.stringify({
+                subagent_type: 'writer',
+                description: 'wait for write permission',
+                prompt: 'Write pending.txt.',
+                access: 'write',
+                write_scopes: ['pending.txt'],
+              }),
+            },
+            { type: 'message_stop', stopReason: 'tool_calls' },
+          ]);
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'permission_timeout_parent_done' },
+          { type: 'text_delta', text: 'observed permission timeout' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ]);
+      });
+      const workspaceAdapter = createNodeWorkspaceAdapter(workspace.cwd) as ReturnType<
+        typeof createNodeWorkspaceAdapter
+      > & { capabilities?: { atomicWriteCas?: boolean } };
+      workspaceAdapter.capabilities = { atomicWriteCas: true };
+      const runtime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: true, maxRunMs: 20 },
+        adapters: {
+          model,
+          workspace: workspaceAdapter,
+          permissions: {
+            async decide(request) {
+              return request.runId?.startsWith('subrun_')
+                ? { behavior: 'ask', message: 'Confirm child write' }
+                : { behavior: 'allow' };
+            },
+          },
+          storage: createMemoryStorageAdapter(),
+          trace: { emit: (event) => traces.push(event) },
+        },
+      });
+      const session = await runtime.createSession({ cwd: workspace.cwd });
+      await collect(session.send('delegate a permission-blocked write'));
+      const [run] = session.listSubagents();
+
+      expect(run?.state).toBe('incomplete');
+      expect(run?.result).toMatchObject({
+        status: 'incomplete',
+        errorCode: 'AGENT_PERMISSION_TIMEOUT',
+        stopReason: 'waiting_permission',
+      });
+      expect(
+        traces.find(
+          (event) =>
+            event.context.runId === run?.runId &&
+            event.name === 'subagent.incomplete' &&
+            event.error?.code === 'AGENT_PERMISSION_TIMEOUT',
+        ),
+      ).toMatchObject({
+        level: 'warn',
+        data: {
+          errorCode: 'AGENT_PERMISSION_TIMEOUT',
+          stopReason: 'waiting_permission',
+        },
+      });
     } finally {
       await workspace.cleanup();
     }

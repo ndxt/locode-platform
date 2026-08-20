@@ -134,71 +134,76 @@ export function createMoveTool(): RuntimeTool {
         return toolError(decision.message ?? 'User rejected move.');
       }
 
-      const beforeMoveSource = await workspace.stat(sourcePath);
-      if (fileChangedSince(beforeMoveSource, source)) {
-        return toolError(
-          'Source path changed while waiting for permission. Inspect it again before moving.',
-          { sourcePath, destinationPath },
-          'AGENT_WRITE_CONFLICT',
-        );
-      }
-      const beforeMoveDestination = await workspace.stat(destinationPath);
-      if (beforeMoveDestination.exists) {
-        return toolError(
-          'Destination path appeared while waiting for permission. Inspect it before moving.',
-          { sourcePath, destinationPath },
-          'AGENT_WRITE_CONFLICT',
-        );
-      }
-      const beforeMoveParent = await workspace.stat(destinationParent);
-      if (!beforeMoveParent.exists || !beforeMoveParent.isDirectory) {
-        return toolError(
-          'Destination parent changed while waiting for permission. Inspect it before moving.',
-          { sourcePath, destinationPath },
-          'AGENT_WRITE_CONFLICT',
-        );
-      }
-
+      const releaseWriter = await context.acquireWorkspaceWriter?.([sourcePath, destinationPath]);
       try {
-        await workspace.movePath(sourcePath, destinationPath, {
-          expectedSourceExists: true,
-          expectedSourceMtimeMs: beforeMoveSource.mtimeMs,
-          expectedSourceVersion: beforeMoveSource.version,
-          expectedDestinationExists: false,
-        });
-      } catch (error) {
-        return toolError(
-          `Move failed: ${error instanceof Error ? error.message : String(error)}`,
-          error,
-          errorCode(error),
-        );
+        const beforeMoveSource = await workspace.stat(sourcePath);
+        if (fileChangedSince(beforeMoveSource, source)) {
+          return toolError(
+            'Source path changed while waiting for permission. Inspect it again before moving.',
+            { sourcePath, destinationPath },
+            'AGENT_WRITE_CONFLICT',
+          );
+        }
+        const beforeMoveDestination = await workspace.stat(destinationPath);
+        if (beforeMoveDestination.exists) {
+          return toolError(
+            'Destination path appeared while waiting for permission. Inspect it before moving.',
+            { sourcePath, destinationPath },
+            'AGENT_WRITE_CONFLICT',
+          );
+        }
+        const beforeMoveParent = await workspace.stat(destinationParent);
+        if (!beforeMoveParent.exists || !beforeMoveParent.isDirectory) {
+          return toolError(
+            'Destination parent changed while waiting for permission. Inspect it before moving.',
+            { sourcePath, destinationPath },
+            'AGENT_WRITE_CONFLICT',
+          );
+        }
+
+        try {
+          await workspace.movePath(sourcePath, destinationPath, {
+            expectedSourceExists: true,
+            expectedSourceMtimeMs: beforeMoveSource.mtimeMs,
+            expectedSourceVersion: beforeMoveSource.version,
+            expectedDestinationExists: false,
+          });
+        } catch (error) {
+          return toolError(
+            `Move failed: ${error instanceof Error ? error.message : String(error)}`,
+            error,
+            errorCode(error),
+          );
+        }
+        if (source.isDirectory) {
+          context.services.fileState.clear();
+        } else {
+          context.services.fileState.delete(sourcePath);
+          context.services.fileState.delete(destinationPath);
+        }
+        await context.services.activateSkillsForPaths?.([sourcePath, destinationPath]);
+        yield {
+          type: 'file_move_applied',
+          toolUseId: context.toolUseId,
+          sourcePath,
+          destinationPath,
+          sourceIsDirectory: source.isDirectory,
+        };
+        return {
+          ...toolResult(
+            `${source.isDirectory ? 'Directory' : 'File'} ${sourcePath} has been moved to ${destinationPath} successfully.`,
+            {
+              sourcePath,
+              destinationPath,
+              sourceIsDirectory: source.isDirectory,
+              mode,
+            },
+          ),
+          contextPatch: { refreshSkills: true },
+        };
+      } finally {
+        releaseWriter?.();
       }
-      if (source.isDirectory) {
-        context.services.fileState.clear();
-      } else {
-        context.services.fileState.delete(sourcePath);
-        context.services.fileState.delete(destinationPath);
-      }
-      await context.services.activateSkillsForPaths?.([sourcePath, destinationPath]);
-      yield {
-        type: 'file_move_applied',
-        toolUseId: context.toolUseId,
-        sourcePath,
-        destinationPath,
-        sourceIsDirectory: source.isDirectory,
-      };
-      return {
-        ...toolResult(
-          `${source.isDirectory ? 'Directory' : 'File'} ${sourcePath} has been moved to ${destinationPath} successfully.`,
-          {
-            sourcePath,
-            destinationPath,
-            sourceIsDirectory: source.isDirectory,
-            mode,
-          },
-        ),
-        contextPatch: { refreshSkills: true },
-      };
     },
   };
 }

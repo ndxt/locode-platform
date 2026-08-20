@@ -97,41 +97,46 @@ export function createDeleteTool(): RuntimeTool {
         return toolError(decision.message ?? 'User rejected delete.');
       }
 
-      const beforeDelete = await workspace.stat(fullPath);
-      if (fileChangedSince(beforeDelete, current)) {
-        return toolError(
-          'Path changed while waiting for permission. Inspect it again before deleting.',
-          { filePath: fullPath },
-          'AGENT_WRITE_CONFLICT',
-        );
-      }
+      const releaseWriter = await context.acquireWorkspaceWriter?.([fullPath]);
+      try {
+        const beforeDelete = await workspace.stat(fullPath);
+        if (fileChangedSince(beforeDelete, current)) {
+          return toolError(
+            'Path changed while waiting for permission. Inspect it again before deleting.',
+            { filePath: fullPath },
+            'AGENT_WRITE_CONFLICT',
+          );
+        }
 
-      await workspace.deleteFile(fullPath, {
-        recursive,
-        expectedExists: true,
-        expectedMtimeMs: beforeDelete.mtimeMs,
-        expectedVersion: beforeDelete.version,
-      });
-      context.services.fileState.delete(fullPath);
-      await context.services.activateSkillsForPaths?.([fullPath]);
-      yield {
-        type: 'file_delete_applied',
-        toolUseId: context.toolUseId,
-        filePath: fullPath,
-        recursive,
-        isDirectory: current.isDirectory,
-      };
-      return {
-        ...toolResult(
-          `${current.isDirectory ? 'Directory' : 'File'} ${fullPath} has been deleted successfully.`,
-          {
-            filePath: fullPath,
-            recursive,
-            isDirectory: current.isDirectory,
-          },
-        ),
-        contextPatch: { refreshSkills: true },
-      };
+        await workspace.deleteFile(fullPath, {
+          recursive,
+          expectedExists: true,
+          expectedMtimeMs: beforeDelete.mtimeMs,
+          expectedVersion: beforeDelete.version,
+        });
+        context.services.fileState.delete(fullPath);
+        await context.services.activateSkillsForPaths?.([fullPath]);
+        yield {
+          type: 'file_delete_applied',
+          toolUseId: context.toolUseId,
+          filePath: fullPath,
+          recursive,
+          isDirectory: current.isDirectory,
+        };
+        return {
+          ...toolResult(
+            `${current.isDirectory ? 'Directory' : 'File'} ${fullPath} has been deleted successfully.`,
+            {
+              filePath: fullPath,
+              recursive,
+              isDirectory: current.isDirectory,
+            },
+          ),
+          contextPatch: { refreshSkills: true },
+        };
+      } finally {
+        releaseWriter?.();
+      }
     },
   };
 }

@@ -3,7 +3,9 @@ import type {
   RuntimeTool,
   ToolExecutionContext,
   ToolExecutionResult,
+  WorkspaceTextFile,
 } from '@local/claude-code-agent-runtime/browser';
+import { commitAtomicTextWrite } from '@local/claude-code-agent-runtime/browser';
 import { LOCODE_PAGE_WRITER_AGENT } from './locodePageWriterAgent.js';
 
 export const LOCODE_PAGE_DELEGATE_TOOL_NAME = 'mcp__locode_page__delegate';
@@ -56,6 +58,7 @@ type AuthorizedPage = {
   submissions: number;
   contextPack: { text: string; hash: string; uris: string[]; omitted: string[] };
   contextDelivery: string;
+  targetSnapshot?: WorkspaceTextFile;
 };
 
 type PageWorkflowState = {
@@ -86,12 +89,12 @@ export function createLocodePageRuntimeToolFactory(): {
     deliveredTargetKeys: new Set(),
   };
   return {
-    createTools(writeTool, validateTool, diffTool) {
+    createTools(_writeTool, validateTool, diffTool) {
       return [
         createPageDelegateTool(state),
         createPageContextTool(state),
         createPageReadTargetTool(state),
-        createPageSubmitTool(state, writeTool),
+        createPageSubmitTool(state),
         createBoundArtifactTool(state, LOCODE_PAGE_VALIDATE_TOOL_NAME, validateTool),
         createBoundArtifactTool(state, LOCODE_PAGE_DIFF_TOOL_NAME, diffTool),
       ];
@@ -161,6 +164,27 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
         workOrder.page.path,
         context.services.currentDirectory,
       );
+      let targetAtDelegation: WorkspaceTextFile;
+      try {
+        targetAtDelegation = await context.services.workspace.readTextWithMetadata(resolvedPath);
+      } catch (error) {
+        return toolError(
+          `The page work-order target could not be checked: ${errorMessage(error)}`,
+          'LOCODE_PAGE_TARGET_UNAVAILABLE',
+        );
+      }
+      if (workOrder.page.mode === 'create' && targetAtDelegation.exists) {
+        return toolError(
+          'The create-mode page target already exists. Use an edit work order instead.',
+          'LOCODE_PAGE_CREATE_TARGET_EXISTS',
+        );
+      }
+      if (workOrder.page.mode === 'edit' && !targetAtDelegation.exists) {
+        return toolError(
+          'The edit-mode page target does not exist. Refresh the project and work order.',
+          'LOCODE_PAGE_TARGET_UNAVAILABLE',
+        );
+      }
       const workOrderHash = stableHash(workOrder);
       let contextPack: { text: string; hash: string; uris: string[]; omitted: string[] };
       try {
@@ -184,7 +208,7 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
         );
       }
       pruneAuthorizations(state);
-      state.authorizedByPath.set(resolvedPath, {
+      const authorization: AuthorizedPage = {
         hash: workOrderHash,
         resolvedPath,
         workOrder,
@@ -192,7 +216,8 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
         submissions: 0,
         contextPack,
         contextDelivery,
-      });
+      };
+      state.authorizedByPath.set(resolvedPath, authorization);
 
       const prompt = buildPageWriterPrompt(workOrder, workOrderHash, contextPack);
       const iterator = context.runSubagent({
@@ -221,10 +246,10 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
           break;
         }
         if (step.value.type === 'subagent_start') {
-          state.authorizedByAgent.set(
-            step.value.agentId,
-            state.authorizedByPath.get(resolvedPath)!,
-          );
+          // Capture this delegate call's immutable authorization object. Looking
+          // it up by path here would bind the child to a later concurrent work
+          // order when two delegates target the same page.
+          state.authorizedByAgent.set(step.value.agentId, authorization);
         }
         yield step.value;
         if (step.value.type === 'subagent_result') {
@@ -329,6 +354,20 @@ function createPageReadTargetTool(state: PageWorkflowState): RuntimeTool {
         const existing = await context.services.workspace.readTextWithMetadata(
           authorization.resolvedPath,
         );
+        if (!existing.exists) {
+          return toolError(
+            'The bound edit target does not exist. Refresh the work order before editing.',
+            'LOCODE_PAGE_TARGET_UNAVAILABLE',
+          );
+        }
+        authorization.targetSnapshot = existing;
+        context.services.fileState.set(authorization.resolvedPath, {
+          content: existing.content,
+          timestamp: existing.mtimeMs,
+          contentHash: existing.contentHash,
+          version: existing.version,
+          isPartialView: false,
+        });
         state.deliveredTargetKeys.add(key);
         return toolResult(existing.content, {
           cached: false,
@@ -345,14 +384,12 @@ function createPageReadTargetTool(state: PageWorkflowState): RuntimeTool {
   };
 }
 
-function createPageSubmitTool(
-  state: PageWorkflowState,
-  writeTool: RuntimeTool | undefined,
-): RuntimeTool {
+function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
   return {
     name: LOCODE_PAGE_SUBMIT_TOOL_NAME,
     effects: {
       workspace: 'write',
+      workspaceLease: 'manual',
       external: 'none',
     },
     description:
@@ -377,9 +414,6 @@ function createPageSubmitTool(
       additionalProperties: false,
     },
     async *execute(input, context) {
-      if (!writeTool) {
-        return toolError('Workspace Write tool is unavailable.', 'LOCODE_PAGE_WRITE_UNAVAILABLE');
-      }
       if (!isRecord(input)) {
         return toolError(
           'Locode page submit requires exactly one PageSchema object in the page field.',
@@ -411,15 +445,65 @@ function createPageSubmitTool(
           'LOCODE_PAGE_SCHEMA_TOO_LARGE',
         );
       }
-      const result = yield* forwardToolExecution(
-        writeTool,
-        { file_path: authorization.workOrder.page.path, content: source },
-        context,
+      const resolvedTarget = await context.services.workspace.resolvePath(
+        authorization.workOrder.page.path,
+        context.services.currentDirectory,
       );
-      if (result.isError) return result;
+      if (!sameWorkspacePath(context, resolvedTarget, authorization.resolvedPath)) {
+        return toolError(
+          'The runtime-bound page target changed after delegation. The submission was rejected before writing.',
+          'LOCODE_PAGE_WORK_ORDER_MISMATCH',
+        );
+      }
+
+      let expected = authorization.targetSnapshot;
+      if (!expected) {
+        if (authorization.workOrder.page.mode === 'edit') {
+          return toolError(
+            `Read the bound edit target once with ${LOCODE_PAGE_READ_TARGET_TOOL_NAME} before submitting changes.`,
+            'LOCODE_PAGE_TARGET_NOT_READ',
+          );
+        }
+        expected = await context.services.workspace.readTextWithMetadata(
+          authorization.resolvedPath,
+        );
+        if (expected.exists) {
+          return toolError(
+            'The create-mode page target now exists. Refresh the work order instead of overwriting it.',
+            'AGENT_WRITE_CONFLICT',
+          );
+        }
+      }
+
+      const committed = await (async () => {
+        const releaseWriter = await context.acquireWorkspaceWriter?.([authorization.resolvedPath]);
+        try {
+          return await commitAtomicTextWrite(context.services, {
+            filePath: authorization.resolvedPath,
+            content: source,
+            expected,
+            toolUseId: context.toolUseId,
+            conflictMessage:
+              'The bound page changed after it was read or submitted. Refresh the work order before writing again.',
+          });
+        } finally {
+          releaseWriter?.();
+        }
+      })();
+      if (!committed.ok) {
+        return toolError(committed.message, committed.errorCode, {
+          targetPath: authorization.workOrder.page.path,
+        });
+      }
+      // Preserve the exact version committed by this work order. Re-reading
+      // here could absorb an unrelated write that raced after lease release.
+      authorization.targetSnapshot = committed.committedSnapshot;
       authorization.submissions += 1;
+      yield committed.event;
+      const refreshSkills = !committed.postWriteWarnings.some(
+        (warning) => warning.code === 'SKILL_REFRESH_FAILED',
+      );
       return {
-        ...result,
         content: `Locode PageSchema submitted successfully: ${authorization.workOrder.page.path}`,
         data: {
           targetPath: authorization.workOrder.page.path,
@@ -428,10 +512,25 @@ function createPageSubmitTool(
           pageBytes: new TextEncoder().encode(source).length,
           submission: authorization.submissions,
           repairsRemaining: MAX_PAGE_SUBMISSIONS - authorization.submissions,
+          postWriteWarnings: committed.postWriteWarnings,
         },
+        ...(refreshSkills ? { contextPatch: { refreshSkills: true } } : {}),
       };
     },
   };
+}
+
+function sameWorkspacePath(context: ToolExecutionContext, left: string, right: string): boolean {
+  const compare = context.services.workspace.isSamePath;
+  if (compare) return compare(left, right);
+  const normalize = (value: string) => {
+    let normalized = value.replaceAll('\\', '/').replace(/\/+$/, '');
+    if (/^[A-Za-z]:\//.test(normalized)) {
+      normalized = normalized.toLocaleLowerCase('en-US');
+    }
+    return normalized;
+  };
+  return normalize(left) === normalize(right);
 }
 
 async function compileContextPack(

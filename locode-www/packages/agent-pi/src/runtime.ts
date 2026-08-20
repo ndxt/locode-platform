@@ -1352,7 +1352,7 @@ export class PiAgentSession implements AgentSession {
             ),
             ...(result.newMessages ?? []),
           ]);
-          await this.applyContextPatch(result, state);
+          await this.applyContextPatch(result, state, modelTrace);
           recordPiToolResult(call.name, result, state);
         }
         await options.checkpoint?.('tool_batch');
@@ -1425,22 +1425,26 @@ export class PiAgentSession implements AgentSession {
       services: this.createToolServices(state, options.signal, options.trace, options.agentId),
       toolUseId: call.id,
       agentId: options.agentId,
+      rootRunId: options.trace.rootRunId,
       runSubagent: (input) =>
         this.runForkSubagent(input, state, options.depth + 1, call.id, toolTrace),
       subagents: this.subagentCoordinator,
-    };
-    let result: ToolExecutionResult;
-    let releaseWriter: (() => void) | undefined;
-    const permissionTraces = new Map<string, AgentTraceContext>();
-    try {
-      if (tool.effects?.workspace === 'write') {
-        const writerLeaseScopes = await resolveWorkspaceWriterScopes(
-          tool,
-          call.input,
-          context.services,
-          state.writeScopes,
-        );
-        releaseWriter = await this.subagentCoordinator.acquireWriter(
+      acquireWorkspaceWriter: async (targets) => {
+        const writerLeaseScopes = !state.writeScopes?.length
+          ? []
+          : targets?.length
+            ? await Promise.all(
+                targets.map((target) =>
+                  context.services.workspace.resolvePath(target, context.services.currentDirectory),
+                ),
+              )
+            : await resolveWorkspaceWriterScopes(
+                tool,
+                call.input,
+                context.services,
+                state.writeScopes,
+              );
+        const release = await this.subagentCoordinator.acquireWriter(
           options.trace.runId,
           options.signal ?? this.currentAbortSignal(),
           writerLeaseScopes,
@@ -1449,8 +1453,32 @@ export class PiAgentSession implements AgentSession {
           level: 'debug',
           category: 'workspace',
           name: 'writer_acquired',
-          data: { owner: options.trace.runId, toolName: call.name, scopes: writerLeaseScopes },
+          data: {
+            owner: options.trace.runId,
+            toolName: call.name,
+            scopes: writerLeaseScopes,
+          },
         });
+        let released = false;
+        return () => {
+          if (released) return;
+          released = true;
+          release();
+          this.emitTrace(toolTrace, {
+            level: 'debug',
+            category: 'workspace',
+            name: 'writer_released',
+            data: { owner: options.trace.runId, toolName: call.name },
+          });
+        };
+      },
+    };
+    let result: ToolExecutionResult;
+    let releaseWriter: (() => void) | undefined;
+    const permissionTraces = new Map<string, AgentTraceContext>();
+    try {
+      if (tool.effects?.workspace === 'write' && tool.effects.workspaceLease !== 'manual') {
+        releaseWriter = await context.acquireWorkspaceWriter?.();
       }
       const generator = tool.execute(call.input, context);
       while (true) {
@@ -1517,14 +1545,6 @@ export class PiAgentSession implements AgentSession {
       };
     } finally {
       releaseWriter?.();
-      if (releaseWriter) {
-        this.emitTrace(toolTrace, {
-          level: 'debug',
-          category: 'workspace',
-          name: 'writer_released',
-          data: { toolName: call.name },
-        });
-      }
     }
     result = this.applyToolResultBudget(
       result,
@@ -1779,6 +1799,26 @@ export class PiAgentSession implements AgentSession {
           noProgressTurns: 0,
           noProgressReminderSent: false,
         };
+        let phaseBeforeToolResult: SubagentRunMetrics['phase'] | undefined;
+        const reportLiveMetrics = (event?: AgentStreamEvent) => {
+          const metrics = childState.executionMetrics ?? createPiSubagentMetrics();
+          // A tool result is yielded before the loop resumes and records its
+          // successful workflow milestone. Do not let that pre-result snapshot
+          // overwrite the coordinator's event-derived phase in the meantime.
+          if (event?.type === 'tool_result') phaseBeforeToolResult = metrics.phase;
+          if (phaseBeforeToolResult && metrics.phase === phaseBeforeToolResult) {
+            const stableMetrics: Partial<SubagentRunMetrics> = { ...metrics };
+            delete stableMetrics.phase;
+            execution.reportMetrics(stableMetrics, childState.executionUsage);
+            return;
+          }
+          phaseBeforeToolResult = undefined;
+          execution.reportMetrics(metrics, childState.executionUsage);
+        };
+        execution.reportMetrics(
+          childState.executionMetrics ?? createPiSubagentMetrics(),
+          childState.executionUsage,
+        );
         let result: string;
         let status: SubagentResult['status'] = 'completed';
         let usage: Record<string, number> | undefined;
@@ -1801,6 +1841,10 @@ export class PiAgentSession implements AgentSession {
             if (step.done) {
               result = step.value.text;
               usage = step.value.usage;
+              execution.reportMetrics(
+                childState.executionMetrics ?? createPiSubagentMetrics(),
+                childState.executionUsage,
+              );
               break;
             }
             if (
@@ -1817,6 +1861,7 @@ export class PiAgentSession implements AgentSession {
               childController.abort(new SubagentError(conflict.code, conflict.message));
             }
             recordSubagentFileActivity(fileActivity, step.value);
+            reportLiveMetrics(step.value);
             execution.emit({ type: 'subagent_event', agentId, event: step.value });
           }
           if (conflict) {
@@ -1860,10 +1905,22 @@ export class PiAgentSession implements AgentSession {
             },
           });
         } catch (error) {
+          execution.reportMetrics(
+            childState.executionMetrics ?? createPiSubagentMetrics(),
+            childState.executionUsage,
+          );
           usage = Object.keys(childState.executionUsage ?? {}).length
             ? { ...childState.executionUsage }
             : usage;
           const timeout = error instanceof SubagentError && error.code === 'AGENT_TIMEOUT';
+          const permissionTimeoutError =
+            error instanceof SubagentError && error.code === 'AGENT_PERMISSION_TIMEOUT'
+              ? error
+              : execution.signal.reason instanceof SubagentError &&
+                  execution.signal.reason.code === 'AGENT_PERMISSION_TIMEOUT'
+                ? execution.signal.reason
+                : undefined;
+          const permissionTimeout = permissionTimeoutError !== undefined;
           const turnLimit = error instanceof PiAgentTurnLimitError;
           const stalled = error instanceof PiAgentStalledBeforeWriteError;
           const noProgress = error instanceof PiAgentNoProgressError;
@@ -1875,14 +1932,16 @@ export class PiAgentSession implements AgentSession {
                 ? 'AGENT_STALLED_BEFORE_WRITE'
                 : timeout
                   ? 'AGENT_TIMEOUT'
-                  : turnLimit
-                    ? 'AGENT_MAX_TURNS'
-                    : execution.signal.aborted
-                      ? 'AGENT_CANCELED'
-                      : 'AGENT_FAILED');
+                  : permissionTimeout
+                    ? 'AGENT_PERMISSION_TIMEOUT'
+                    : turnLimit
+                      ? 'AGENT_MAX_TURNS'
+                      : execution.signal.aborted
+                        ? 'AGENT_CANCELED'
+                        : 'AGENT_FAILED');
           status = conflict
             ? 'conflicted'
-            : timeout
+            : timeout || permissionTimeout
               ? 'incomplete'
               : turnLimit || stalled || noProgress
                 ? 'incomplete'
@@ -1916,28 +1975,38 @@ export class PiAgentSession implements AgentSession {
               returnedSummaryChars: result.length,
               childInputTokens: usage?.inputTokens,
               childOutputTokens: usage?.outputTokens,
+              errorCode: terminalErrorCode,
+              ...(permissionTimeout ? { stopReason: 'waiting_permission' } : {}),
               ...(childState.executionMetrics ?? {}),
             },
-            error: toAgentTraceError(error),
+            error: toAgentTraceError(permissionTimeoutError ?? error),
           });
         } finally {
+          execution.reportMetrics(
+            childState.executionMetrics ?? createPiSubagentMetrics(),
+            childState.executionUsage,
+          );
           await this.checkpointForkSession(agentId, childHarness, childTrace, 'terminal');
         }
+        const finalMetrics = {
+          ...(childState.executionMetrics ?? createPiSubagentMetrics()),
+          phase:
+            status === 'completed'
+              ? ('completed' as const)
+              : (childState.executionMetrics?.phase ?? 'generating'),
+        };
+        execution.reportMetrics(finalMetrics, usage ?? childState.executionUsage);
         return {
           status,
           summary: result,
           filesRead: fileActivity.filesRead,
           filesChanged: fileActivity.filesChanged,
           usage,
-          metrics: {
-            ...(childState.executionMetrics ?? createPiSubagentMetrics()),
-            phase:
-              status === 'completed'
-                ? 'completed'
-                : (childState.executionMetrics?.phase ?? 'generating'),
-          },
+          metrics: finalMetrics,
           blockers: conflict ? [conflict.message] : undefined,
           errorCode: conflict?.code ?? terminalErrorCode,
+          stopReason:
+            terminalErrorCode === 'AGENT_PERMISSION_TIMEOUT' ? 'waiting_permission' : undefined,
         };
       },
     );
@@ -2353,7 +2422,11 @@ export class PiAgentSession implements AgentSession {
     this.loopState.effort = skill.effort ?? this.loopState.effort;
   }
 
-  private async applyContextPatch(result: ToolExecutionResult, state: PiLoopState): Promise<void> {
+  private async applyContextPatch(
+    result: ToolExecutionResult,
+    state: PiLoopState,
+    trace?: AgentTraceContext,
+  ): Promise<void> {
     const patch = result.contextPatch;
     if (!patch) return;
     if (patch.allowedTools) {
@@ -2363,7 +2436,27 @@ export class PiAgentSession implements AgentSession {
     if (patch.activeSkillTools) state.activeSkillTools = patch.activeSkillTools;
     if (patch.model) state.model = patch.model;
     if (patch.effort) state.effort = patch.effort;
-    if (patch.refreshSkills) await this.refreshSkills();
+    if (patch.refreshSkills) {
+      try {
+        await this.refreshSkills();
+      } catch (error) {
+        this.emitTrace(
+          trace ??
+            createAgentTraceContext({
+              sessionId: this.id,
+              agentId:
+                typeof this.metadata.agentId === 'string' ? this.metadata.agentId : undefined,
+            }),
+          {
+            level: 'warn',
+            category: 'context',
+            name: 'skill.refresh.degraded',
+            error: toAgentTraceError(error),
+            data: { trigger: 'tool_context_patch' },
+          },
+        );
+      }
+    }
   }
 
   private buildAllToolNames(state: PiLoopState): string[] {

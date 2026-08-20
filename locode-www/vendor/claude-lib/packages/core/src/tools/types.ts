@@ -56,6 +56,12 @@ export interface ToolExecutionContext {
     contextSummary?: string;
   }): AsyncGenerator<AgentStreamEvent, string>;
   subagents?: SubagentControl;
+  /**
+   * Acquires the coordinator's short workspace writer lease. Tools that must
+   * wait for user permission can call this only after approval so an invisible
+   * prompt never blocks unrelated writers.
+   */
+  acquireWorkspaceWriter?(targets?: string[]): Promise<() => void>;
 }
 
 export interface ToolPermissionService {
@@ -113,6 +119,8 @@ export interface RuntimeTool extends RuntimeToolSchema {
   effects?: {
     workspace: 'none' | 'read' | 'write';
     external?: 'none' | 'read' | 'write';
+    /** `manual` lets the tool acquire its short lease after any permission wait. */
+    workspaceLease?: 'automatic' | 'manual';
     /** Exact workspace paths mutated by this call. Omit when the target cannot be derived safely. */
     workspaceWriteTargets?(input: unknown): string[] | undefined;
   };

@@ -14,6 +14,7 @@ export type {
   AgentSession,
   AgentSessionMode,
   SubagentAccess,
+  SubagentAttentionRequired,
   SubagentContextPack,
   SubagentCoordinatorOptions,
   SubagentControl,

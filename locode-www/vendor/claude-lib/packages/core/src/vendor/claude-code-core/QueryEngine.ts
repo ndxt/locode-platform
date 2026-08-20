@@ -118,6 +118,7 @@ export class QueryEngine {
   private readonly writerScopes: string[];
   private readonly executionPolicy?: QueryEngineOptions['executionPolicy'];
   private readonly executionMetrics: SubagentRunMetrics = createSubagentRunMetrics();
+  private readonly executionUsage: Record<string, number> = {};
   private readonly resourceReadKeys = new Set<string>();
   private readonly progressMilestones = new Set<string>();
   private progressVersion = 0;
@@ -148,6 +149,10 @@ export class QueryEngine {
     return { ...this.executionMetrics };
   }
 
+  getExecutionUsage(): Record<string, number> {
+    return { ...this.executionUsage };
+  }
+
   getMessages(): RuntimeMessage[] {
     return cloneRuntimeMessages(this.messages);
   }
@@ -161,6 +166,7 @@ export class QueryEngine {
   async *submitMessage(input: string | UserInput): AsyncGenerator<AgentStreamEvent, string> {
     const startedAt = Date.now();
     this.runStartedAt = startedAt;
+    for (const key of Object.keys(this.executionUsage)) delete this.executionUsage[key];
     const suppliedTrace = typeof input === 'string' ? undefined : input.trace;
     const runTrace = createAgentTraceContext({
       ...suppliedTrace,
@@ -433,6 +439,7 @@ export class QueryEngine {
 
         stopReason = assistant.stopReason;
         mergeNumericUsage(aggregateUsage, assistant.usage);
+        Object.assign(this.executionUsage, aggregateUsage);
         usage = aggregateUsage;
         const outputLimitHit = isOutputTokenLimitStopReason(assistant.stopReason);
         let assistantToolCalls = outputLimitHit ? [] : assistant.toolCalls;
@@ -986,6 +993,23 @@ export class QueryEngine {
         writerScopes: execution.run.writeScopes,
         executionPolicy: definition,
       });
+      let phaseBeforeToolResult: SubagentRunMetrics['phase'] | undefined;
+      const reportLiveMetrics = (event?: AgentStreamEvent) => {
+        const metrics = childEngine.getExecutionMetrics();
+        // A tool result is yielded before QueryEngine resumes and records its
+        // successful workflow milestone. Do not let that pre-result snapshot
+        // overwrite the coordinator's event-derived phase in the meantime.
+        if (event?.type === 'tool_result') phaseBeforeToolResult = metrics.phase;
+        if (phaseBeforeToolResult && metrics.phase === phaseBeforeToolResult) {
+          const stableMetrics: Partial<SubagentRunMetrics> = { ...metrics };
+          delete stableMetrics.phase;
+          execution.reportMetrics(stableMetrics, childEngine.getExecutionUsage());
+          return;
+        }
+        phaseBeforeToolResult = undefined;
+        execution.reportMetrics(metrics, childEngine.getExecutionUsage());
+      };
+      execution.reportMetrics(childEngine.getExecutionMetrics(), childEngine.getExecutionUsage());
 
       const contextPackBytes = new TextEncoder().encode(
         JSON.stringify(execution.context),
@@ -996,6 +1020,7 @@ export class QueryEngine {
       let usage: unknown;
       let finalErrors: string[] = [];
       let lastRuntimeError: { message: string; code?: string } | undefined;
+      let terminalExecutionError: unknown;
       let conflict: { code: string; message: string } | undefined;
       const fileActivity = createSubagentFileActivity();
       try {
@@ -1021,6 +1046,7 @@ export class QueryEngine {
             };
             childAbortController.abort(new SubagentError(event.errorCode!, conflict.message));
           }
+          reportLiveMetrics(event);
           execution.emit({ type: 'subagent_event', agentId: execution.run.agentId, event });
         }
         if (execution.signal.aborted) {
@@ -1032,32 +1058,51 @@ export class QueryEngine {
               });
         }
       } catch (error) {
+        execution.reportMetrics(childEngine.getExecutionMetrics(), childEngine.getExecutionUsage());
         if (conflict) {
           text = conflict.message;
           isError = true;
           stopReason = 'conflicted';
         } else {
           const timeout = error instanceof SubagentError && error.code === 'AGENT_TIMEOUT';
-          const terminalName = timeout
-            ? 'subagent.interrupted'
-            : execution.signal.aborted
-              ? 'subagent.canceled'
-              : 'subagent.failed';
-          emitAgentTrace(this.container.adapters.trace, {
-            source: 'core.runtime',
-            level: execution.signal.aborted ? 'warn' : 'error',
-            category: 'subagent',
-            name: terminalName,
-            context: childTrace,
-            data: {
-              agentType: input.agentType,
-              contextPackBytes,
-              returnedResultBytes: 0,
-              returnedSummaryChars: 0,
-            },
-            error: toAgentTraceError(error),
-          });
-          throw error;
+          const permissionTimeoutError =
+            error instanceof SubagentError && error.code === 'AGENT_PERMISSION_TIMEOUT'
+              ? error
+              : execution.signal.reason instanceof SubagentError &&
+                  execution.signal.reason.code === 'AGENT_PERMISSION_TIMEOUT'
+                ? execution.signal.reason
+                : undefined;
+          const permissionTimeout = permissionTimeoutError !== undefined;
+          if (permissionTimeout) {
+            terminalExecutionError = permissionTimeoutError;
+            text = permissionTimeoutError.message;
+            isError = true;
+            stopReason = 'waiting_permission';
+            if (!finalErrors.includes(permissionTimeoutError.message)) {
+              finalErrors.push(permissionTimeoutError.message);
+            }
+          } else {
+            const terminalName = timeout
+              ? 'subagent.interrupted'
+              : execution.signal.aborted
+                ? 'subagent.canceled'
+                : 'subagent.failed';
+            emitAgentTrace(this.container.adapters.trace, {
+              source: 'core.runtime',
+              level: execution.signal.aborted ? 'warn' : 'error',
+              category: 'subagent',
+              name: terminalName,
+              context: childTrace,
+              data: {
+                agentType: input.agentType,
+                contextPackBytes,
+                returnedResultBytes: 0,
+                returnedSummaryChars: 0,
+              },
+              error: toAgentTraceError(error),
+            });
+            throw error;
+          }
         }
       }
       const normalizedUsage = numericUsage(usage);
@@ -1066,6 +1111,7 @@ export class QueryEngine {
         stopReason === 'max_turns' ||
         stopReason === 'stalled_before_write' ||
         stopReason === 'no_progress' ||
+        stopReason === 'waiting_permission' ||
         isOutputTokenLimitStopReason(stopReason);
       let resultStatus: SubagentResult['status'] = conflict
         ? 'conflicted'
@@ -1081,6 +1127,9 @@ export class QueryEngine {
         errorCode = 'AGENT_STALLED_BEFORE_WRITE';
       }
       if (!errorCode && stopReason === 'no_progress') errorCode = 'AGENT_NO_PROGRESS';
+      if (!errorCode && stopReason === 'waiting_permission') {
+        errorCode = 'AGENT_PERMISSION_TIMEOUT';
+      }
       if (!errorCode && isOutputTokenLimitStopReason(stopReason)) {
         errorCode = 'AGENT_OUTPUT_LIMIT';
       }
@@ -1150,10 +1199,13 @@ export class QueryEngine {
           returnedSummaryChars: resultSummary.length,
           childInputTokens: normalizedUsage?.inputTokens,
           childOutputTokens: normalizedUsage?.outputTokens,
+          errorCode,
           ...childEngine.getExecutionMetrics(),
         },
+        ...(terminalExecutionError ? { error: toAgentTraceError(terminalExecutionError) } : {}),
       });
       metrics.phase = resultStatus === 'completed' ? 'completed' : metrics.phase;
+      execution.reportMetrics(metrics, normalizedUsage);
       return {
         status: resultStatus,
         summary: resultSummary,
@@ -1422,7 +1474,24 @@ export class QueryEngine {
         this.refreshToolPool();
       }
       if (result.contextPatch?.refreshSkills) {
-        await this.refreshSkills();
+        try {
+          await this.refreshSkills();
+        } catch (error) {
+          emitAgentTrace(this.container.adapters.trace, {
+            source: 'core.runtime',
+            level: 'warn',
+            category: 'context',
+            name: 'skill.refresh.degraded',
+            context:
+              this.activeTrace ??
+              createAgentTraceContext({
+                sessionId: this.container.sessionId,
+                agentId: this.agentId,
+              }),
+            error: toAgentTraceError(error),
+            data: { trigger: 'tool_context_patch' },
+          });
+        }
       }
       if (result.newMessages?.length) {
         pendingNewMessages.push(...cloneRuntimeMessages(result.newMessages));

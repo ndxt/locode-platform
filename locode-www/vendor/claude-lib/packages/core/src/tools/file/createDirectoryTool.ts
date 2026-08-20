@@ -90,41 +90,48 @@ export function createDirectoryTool(): RuntimeTool {
         return toolError(decision.message ?? 'User rejected directory creation.');
       }
 
-      const beforeCreate = await workspace.stat(fullPath);
-      if (beforeCreate.exists) {
-        if (beforeCreate.isDirectory) {
-          return toolResult(`Directory ${fullPath} already exists.`, {
-            path: fullPath,
-            recursive,
-            existed: true,
-          });
-        }
-        return toolError(`CreateDirectory failed: path exists and is not a directory: ${fullPath}`);
-      }
-
+      const releaseWriter = await context.acquireWorkspaceWriter?.([fullPath]);
       try {
-        await workspace.createDirectory(fullPath, { recursive });
-      } catch (error) {
-        return toolError(
-          `CreateDirectory failed: ${error instanceof Error ? error.message : String(error)}`,
-          error,
-          errorCode(error),
-        );
-      }
-      await context.services.activateSkillsForPaths?.([fullPath]);
-      yield {
-        type: 'directory_create_applied',
-        toolUseId: context.toolUseId,
-        path: fullPath,
-        recursive,
-      };
-      return {
-        ...toolResult(`Directory ${fullPath} has been created successfully.`, {
+        const beforeCreate = await workspace.stat(fullPath);
+        if (beforeCreate.exists) {
+          if (beforeCreate.isDirectory) {
+            return toolResult(`Directory ${fullPath} already exists.`, {
+              path: fullPath,
+              recursive,
+              existed: true,
+            });
+          }
+          return toolError(
+            `CreateDirectory failed: path exists and is not a directory: ${fullPath}`,
+          );
+        }
+
+        try {
+          await workspace.createDirectory(fullPath, { recursive });
+        } catch (error) {
+          return toolError(
+            `CreateDirectory failed: ${error instanceof Error ? error.message : String(error)}`,
+            error,
+            errorCode(error),
+          );
+        }
+        await context.services.activateSkillsForPaths?.([fullPath]);
+        yield {
+          type: 'directory_create_applied',
+          toolUseId: context.toolUseId,
           path: fullPath,
           recursive,
-        }),
-        contextPatch: { refreshSkills: true },
-      };
+        };
+        return {
+          ...toolResult(`Directory ${fullPath} has been created successfully.`, {
+            path: fullPath,
+            recursive,
+          }),
+          contextPatch: { refreshSkills: true },
+        };
+      } finally {
+        releaseWriter?.();
+      }
     },
   };
 }

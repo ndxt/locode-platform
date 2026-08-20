@@ -11,10 +11,15 @@ import {
   resolveWorkspaceWriterScopes,
   createSubagentFileActivity,
   recordSubagentFileActivity,
+  type SubagentControl,
   type SubagentExecutorContext,
+  type SubagentRun,
   type RuntimeTool,
+  type ToolExecutionResult,
   type WorkspaceAdapter,
 } from '../src/index.js';
+import { createAgentWaitTool } from '../../../vendor/claude-lib/packages/core/src/tools/agent/createAgentTool.js';
+import type { ToolExecutionContext } from '../../../vendor/claude-lib/packages/core/src/tools/types.js';
 
 test('workspace write targets narrow a delegated authorization scope to the actual file', async () => {
   const workspace = {
@@ -562,10 +567,319 @@ test('SubagentCoordinator ignores executor events that arrive after a forced ter
   });
   const result = await handle.completion;
   await new Promise((resolve) => setTimeout(resolve, 40));
-  assert.equal(result.status, 'interrupted');
-  assert.equal(coordinator.list()[0]?.state, 'interrupted');
-  const terminalIndex = states.lastIndexOf('interrupted');
+  assert.equal(result.status, 'incomplete');
+  assert.equal(result.errorCode, 'AGENT_TIMEOUT');
+  assert.equal(coordinator.list()[0]?.state, 'incomplete');
+  const terminalIndex = states.lastIndexOf('incomplete');
   assert.equal(states.slice(terminalIndex + 1).includes('waiting_permission'), false);
+});
+
+test('SubagentCoordinator preserves live metrics and classifies unresolved permission timeouts', async () => {
+  const coordinator = new SubagentCoordinator({ maxRunMs: 40 });
+  const handle = coordinator.start(
+    {
+      ...request('permission timeout'),
+      agentType: 'locode-page-writer',
+      access: 'write',
+      writeScopes: ['/workspace/账号管理/账号表单.page.json'],
+    },
+    async ({ emit, reportMetrics }) => {
+      reportMetrics(
+        {
+          turns: 3,
+          modelRequests: 3,
+          modelDurationMs: 12_345,
+          contextLoads: 1,
+          contextPackResources: 7,
+          writeCalls: 1,
+          submitAttempts: 1,
+          phase: 'writing',
+        },
+        { inputTokens: 17_459, outputTokens: 13_756, totalTokens: 31_215 },
+      );
+      emit({
+        type: 'permission_request',
+        requestId: 'permission-write-1',
+        toolName: 'Write',
+        input: { path: '/workspace/账号管理/账号表单.page.json' },
+        message: 'Allow page write?',
+      });
+      return await new Promise(() => undefined);
+    },
+  );
+
+  const attention = await coordinator.wait([handle.run.runId], 100, {
+    returnOnAttention: true,
+  });
+  assert.equal(attention[0]?.state, 'waiting_permission');
+  assert.equal(attention[0]?.attentionRequired?.toolName, 'Write');
+  assert.equal(attention[0]?.metrics?.modelRequests, 3);
+  assert.equal(attention[0]?.metrics?.contextLoads, 1);
+
+  const result = await handle.completion;
+  assert.equal(result.status, 'incomplete');
+  assert.equal(result.errorCode, 'AGENT_PERMISSION_TIMEOUT');
+  assert.equal(result.stopReason, 'waiting_permission');
+  assert.equal(result.metrics?.modelRequests, 3);
+  assert.equal(result.metrics?.contextLoads, 1);
+  assert.equal(result.metrics?.contextPackResources, 7);
+  assert.equal(result.metrics?.submitAttempts, 1);
+  assert.equal(result.metrics?.permissionWaitCount, 1);
+  assert.ok((result.metrics?.permissionWaitMs ?? 0) > 0);
+  assert.deepEqual(result.usage, {
+    inputTokens: 17_459,
+    outputTokens: 13_756,
+    totalTokens: 31_215,
+  });
+  assert.match(result.summary, /等待 Write 授权/);
+  assert.equal(coordinator.list()[0]?.attentionRequired, undefined);
+});
+
+test('SubagentCoordinator drains the executor final metrics snapshot before sealing a timeout', async () => {
+  const coordinator = new SubagentCoordinator({ maxRunMs: 20 });
+  const handle = coordinator.start(
+    request('late timeout metrics'),
+    async ({ signal, reportMetrics }) => {
+      return await new Promise((resolve) => {
+        signal.addEventListener(
+          'abort',
+          () => {
+            setTimeout(() => {
+              reportMetrics(
+                {
+                  modelRequests: 1,
+                  modelDurationMs: 19,
+                  submitAttempts: 1,
+                  submitSucceeded: 1,
+                  phase: 'submitted',
+                },
+                { inputTokens: 120, outputTokens: 80, totalTokens: 200 },
+              );
+              resolve({
+                status: 'completed',
+                summary: 'late success must not override timeout',
+                metrics: {
+                  turns: 1,
+                  modelRequests: 1,
+                  modelDurationMs: 19,
+                  resourceReads: 0,
+                  uniqueResourceReads: 0,
+                  duplicateResourceReads: 0,
+                  resourceCacheHits: 0,
+                  contextPackResources: 0,
+                  contextLoads: 0,
+                  writeCalls: 1,
+                  editCalls: 0,
+                  submitAttempts: 1,
+                  submitRejected: 0,
+                  submitSucceeded: 1,
+                  schemaIssueCount: 0,
+                  validateCalls: 0,
+                  validateSucceeded: 0,
+                  diffCalls: 0,
+                  diffSucceeded: 0,
+                  phase: 'completed',
+                },
+                usage: { inputTokens: 120, outputTokens: 80, totalTokens: 200 },
+              });
+            }, 5);
+          },
+          { once: true },
+        );
+      });
+    },
+  );
+
+  const result = await handle.completion;
+  assert.equal(result.status, 'incomplete');
+  assert.equal(result.errorCode, 'AGENT_TIMEOUT');
+  assert.equal(result.metrics?.modelRequests, 1);
+  assert.equal(result.metrics?.modelDurationMs, 19);
+  assert.equal(result.metrics?.submitSucceeded, 1);
+  assert.equal(result.metrics?.phase, 'submitted');
+  assert.deepEqual(result.usage, { inputTokens: 120, outputTokens: 80, totalTokens: 200 });
+});
+
+test('permission waits pause active execution budget and workflow repair phases can advance', async () => {
+  const coordinator = new SubagentCoordinator({ maxRunMs: 120 });
+  const handle = coordinator.start(
+    request('permission budget'),
+    async ({ emit, reportMetrics }) => {
+      await new Promise((resolve) => setTimeout(resolve, 65));
+      reportMetrics({ phase: 'repairing', submitRejected: 1 });
+      emit({
+        type: 'permission_request',
+        requestId: 'permission-budget-1',
+        toolName: 'Write',
+        input: {},
+        message: 'Allow repair?',
+      });
+      await new Promise((resolve) => setTimeout(resolve, 85));
+      emit({
+        type: 'permission_resolved',
+        requestId: 'permission-budget-1',
+        decision: { behavior: 'allow' },
+      });
+      reportMetrics({ phase: 'submitted', submitSucceeded: 1 });
+      reportMetrics({ phase: 'validating', validateSucceeded: 1 });
+      reportMetrics({ phase: 'diffing', diffSucceeded: 1 });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return { status: 'completed', summary: 'repaired' };
+    },
+  );
+
+  const result = await handle.completion;
+  assert.equal(result.status, 'completed');
+  assert.equal(result.metrics?.phase, 'diffing');
+  assert.equal(result.metrics?.submitRejected, 1);
+  assert.equal(result.metrics?.submitSucceeded, 1);
+  assert.ok((result.metrics?.permissionWaitMs ?? 0) >= 70);
+});
+
+test('AgentWait returns attentionRequired for current-root permission prompts without polling', async () => {
+  const coordinator = new SubagentCoordinator({ maxRunMs: 1_000 });
+  const beginPermission = deferred<void>();
+  const gate = deferred<void>();
+  const permissionResolved = deferred<void>();
+  const finish = deferred<void>();
+  const handle = coordinator.start(request('needs permission'), async ({ run, emit }) => {
+    await beginPermission.promise;
+    emit({
+      type: 'permission_request',
+      requestId: 'permission-read-1',
+      toolName: 'Read',
+      input: { path: '/workspace/input.json' },
+      message: 'Allow read?',
+    });
+    emit({
+      type: 'scheduler_status',
+      phase: 'waiting_rate_limit',
+      state: 'waiting_rate_limit',
+      retryAt: new Date(Date.now() + 1_000).toISOString(),
+    });
+    const releaseWriter = await coordinator.acquireWriter(run.runId, undefined, [
+      '/workspace/parallel.json',
+    ]);
+    releaseWriter();
+    await gate.promise;
+    emit({
+      type: 'permission_resolved',
+      requestId: 'permission-read-1',
+      decision: { behavior: 'allow' },
+    });
+    permissionResolved.resolve();
+    await finish.promise;
+    emit({
+      type: 'scheduler_status',
+      phase: 'resumed',
+      state: 'running',
+    });
+    return { status: 'completed', summary: 'permission resolved' };
+  });
+  const otherRoot = coordinator.start(
+    { ...request('other root'), rootRunId: 'root-2', parentRunId: 'root-2' },
+    async () => ({ status: 'completed', summary: 'other' }),
+  );
+
+  const tool = createAgentWaitTool();
+  const waitResult = executeRuntimeTool(
+    tool,
+    { run_ids: [handle.run.runId] },
+    {
+      subagents: coordinator,
+      rootRunId: 'root-1',
+    },
+  );
+  beginPermission.resolve();
+  const result = await waitResult;
+  assert.equal(result.isError, undefined);
+  assert.match(result.content, /^ATTENTION_REQUIRED:/);
+  const data = result.data as {
+    attentionRequired: { type: string; runs: Array<{ runId: string; toolName: string }> };
+  };
+  assert.equal(data.attentionRequired.type, 'permission');
+  assert.equal(data.attentionRequired.runs.length, 1);
+  assert.equal(data.attentionRequired.runs[0]?.runId, handle.run.runId);
+  assert.equal(data.attentionRequired.runs[0]?.toolName, 'Read');
+  assert.equal(coordinator.list()[0]?.state, 'waiting_permission');
+  assert.match(coordinator.list()[0]?.currentActivity ?? '', /Waiting for permission/);
+
+  const crossRoot = await executeRuntimeTool(
+    tool,
+    { run_ids: [otherRoot.run.runId] },
+    {
+      subagents: coordinator,
+      rootRunId: 'root-1',
+    },
+  );
+  assert.equal(crossRoot.isError, true);
+  assert.equal(crossRoot.errorCode, 'AGENT_WAIT_SCOPE_VIOLATION');
+
+  gate.resolve();
+  await permissionResolved.promise;
+  assert.equal(coordinator.list()[0]?.state, 'waiting_rate_limit');
+  finish.resolve();
+  assert.equal((await handle.completion).status, 'completed');
+  await otherRoot.completion;
+});
+
+test('AgentWait derives attention from raw runs even when bounded formatting drops the tail', async () => {
+  const runs = Array.from(
+    { length: 40 },
+    (_, index): SubagentRun => ({
+      runId: `subrun_${index}_${'r'.repeat(240)}`,
+      rootRunId: 'root-large',
+      traceId: 'trace-large',
+      agentId: `agent_${index}_${'a'.repeat(240)}`,
+      agentType: 'writer',
+      displayName: `Agent ${index}`,
+      description: 'large bounded run',
+      access: 'write',
+      writeScopes: [`/workspace/${index}.json`],
+      state: 'running',
+      background: true,
+      depth: 1,
+      createdAt: new Date(1_700_000_000_000 + index).toISOString(),
+      currentActivity: 'x'.repeat(256),
+      ...(index === 39
+        ? {
+            attentionRequired: {
+              type: 'permission' as const,
+              requestId: 'tail-permission',
+              toolName: 'Write',
+              requestedAt: new Date().toISOString(),
+            },
+          }
+        : {}),
+    }),
+  );
+  const subagents: SubagentControl = {
+    list: () => runs,
+    wait: async () => runs,
+    cancel: () => false,
+    cancelAll: () => 0,
+    subscribe: () => () => undefined,
+  };
+
+  const result = await executeRuntimeTool(
+    createAgentWaitTool(),
+    {},
+    {
+      subagents,
+      rootRunId: 'root-large',
+    },
+  );
+  assert.match(result.content, /^ATTENTION_REQUIRED:/);
+  const data = result.data as {
+    attentionRequired: { runs: Array<{ runId: string; requestId: string }> };
+    runs: Array<{ runId: string }>;
+  };
+  assert.equal(data.attentionRequired.runs[0]?.requestId, 'tail-permission');
+  assert.equal(data.attentionRequired.runs[0]?.runId, runs[39]!.runId);
+  assert.equal(
+    data.runs.some((run) => run.runId === runs[39]!.runId),
+    false,
+  );
 });
 
 function request(description: string) {
@@ -590,4 +904,16 @@ function deferred<T>() {
     reject = rej;
   });
   return { promise, resolve, reject };
+}
+
+async function executeRuntimeTool(
+  tool: RuntimeTool,
+  input: unknown,
+  context: Pick<ToolExecutionContext, 'subagents' | 'rootRunId'>,
+): Promise<ToolExecutionResult> {
+  const iterator = tool.execute(input, context as ToolExecutionContext);
+  while (true) {
+    const step = await iterator.next();
+    if (step.done) return step.value;
+  }
 }

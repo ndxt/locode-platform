@@ -97,31 +97,32 @@ export async function* executeToolCall(input: {
     return result;
   }
 
+  const writerOwner =
+    trace?.runId ?? stringMetadata(container.metadata, 'runId') ?? `session:${container.sessionId}`;
   const context: ToolExecutionContext = {
     services: createToolServices(container, trace),
     toolUseId: toolCall.id,
     agentId,
+    rootRunId: trace?.rootRunId,
     runSubagent: (subagentInput) => input.runSubagent(subagentInput),
     subagents: container.subagentCoordinator,
-  };
-
-  let result: ToolExecutionResult;
-  let releaseWriter: (() => void) | undefined;
-  let executionError: unknown;
-  try {
-    if (tool.effects?.workspace === 'write') {
-      const owner =
-        trace?.runId ??
-        stringMetadata(container.metadata, 'runId') ??
-        `session:${container.sessionId}`;
-      const writerLeaseScopes = await resolveWorkspaceWriterScopes(
-        tool,
-        toolCall.input,
-        context.services,
-        input.writerScopes,
-      );
-      releaseWriter = await container.subagentCoordinator.acquireWriter(
-        owner,
+    acquireWorkspaceWriter: async (targets) => {
+      const writerLeaseScopes = !input.writerScopes?.length
+        ? []
+        : targets?.length
+          ? await Promise.all(
+              targets.map((target) =>
+                container.adapters.workspace.resolvePath(target, container.currentDirectory),
+              ),
+            )
+          : await resolveWorkspaceWriterScopes(
+              tool,
+              toolCall.input,
+              context.services,
+              input.writerScopes,
+            );
+      const release = await container.subagentCoordinator.acquireWriter(
+        writerOwner,
         container.abortController.signal,
         writerLeaseScopes,
       );
@@ -132,9 +133,34 @@ export async function* executeToolCall(input: {
           category: 'workspace',
           name: 'workspace.writer.acquired',
           context: trace,
-          data: { owner, toolName: tool.name, scopes: writerLeaseScopes },
+          data: { owner: writerOwner, toolName: tool.name, scopes: writerLeaseScopes },
         });
       }
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        release();
+        if (trace) {
+          emitAgentTrace(container.adapters.trace, {
+            source: 'core.runtime',
+            level: 'debug',
+            category: 'workspace',
+            name: 'workspace.writer.released',
+            context: trace,
+            data: { toolName: tool.name },
+          });
+        }
+      };
+    },
+  };
+
+  let result: ToolExecutionResult;
+  let releaseWriter: (() => void) | undefined;
+  let executionError: unknown;
+  try {
+    if (tool.effects?.workspace === 'write' && tool.effects.workspaceLease !== 'manual') {
+      releaseWriter = await context.acquireWorkspaceWriter?.();
     }
     result = yield* drainTool(tool.execute(toolCall.input, context));
   } catch (error) {
@@ -142,16 +168,6 @@ export async function* executeToolCall(input: {
     result = toolError(errorToMessage(error), error, stableErrorCode(error));
   } finally {
     releaseWriter?.();
-    if (releaseWriter && trace) {
-      emitAgentTrace(container.adapters.trace, {
-        source: 'core.runtime',
-        level: 'debug',
-        category: 'workspace',
-        name: 'workspace.writer.released',
-        context: trace,
-        data: { toolName: tool.name },
-      });
-    }
   }
   const modelContent = applyToolResultBudget(result, container.context?.toolResultBudget);
   const eventResult =

@@ -49,6 +49,81 @@ function recordToolRegistry(onExecute: () => void): ToolRegistry {
   };
 }
 
+test('Pi keeps a successful tool result when a context-patch skill refresh fails', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const traces: AgentTraceEvent[] = [];
+  let skillLists = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (request.messages.some((message) => message.role === 'tool')) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'refresh-done' },
+        { type: 'text_delta', text: 'tool remained successful' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'refresh-tool' },
+      {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: 'refresh-probe',
+        name: 'Write',
+        inputDelta: '{}',
+      },
+      { type: 'message_stop', stopReason: 'tool_calls' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    toolRegistry: {
+      createTools: () => [
+        {
+          name: 'Write',
+          description: 'Returns a durable success before refreshing skills.',
+          inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+          async *execute() {
+            yield* [];
+            return { content: 'durable success', contextPatch: { refreshSkills: true } };
+          },
+        },
+      ],
+    },
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      skills: {
+        async listSkills() {
+          skillLists += 1;
+          if (skillLists > 1) throw new Error('simulated skill refresh failure');
+          return [];
+        },
+        async loadSkill() {
+          return undefined;
+        },
+      },
+      trace: { emit: (event) => traces.push(event) },
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(session.send('run refresh probe'));
+
+  const final = events.at(-1);
+  assert.equal(final?.type, 'result');
+  if (final?.type !== 'result') throw new Error('missing final result');
+  assert.equal(final.isError, false);
+  assert.equal(final.text, 'tool remained successful');
+  assert.equal(
+    traces.some(
+      (event) =>
+        event.level === 'warn' &&
+        event.category === 'context' &&
+        event.name === 'skill.refresh.degraded',
+    ),
+    true,
+  );
+  await runtime.dispose();
+});
+
 test('Pi persists partial text and classifies a missing model terminal without executing tools', async () => {
   const workspace = createMemoryWorkspaceAdapter();
   const traceEvents: AgentTraceEvent[] = [];
@@ -2042,6 +2117,8 @@ test('Pi stops a Locode page writer before turn 6 and deduplicates repeated reso
     validateSucceeded: 0,
     diffCalls: 0,
     diffSucceeded: 0,
+    permissionWaitCount: 0,
+    permissionWaitMs: 0,
     phase: 'loading_context',
   });
   assert.equal(run?.result?.usage?.inputTokens, 50);
@@ -2957,6 +3034,149 @@ test('Claude hides a preliminary background answer and only presents the synthes
 });
 
 for (const engine of ['pi', 'claude'] as const) {
+  test(`${engine} preserves the tool-result workflow phase after an executor snapshot`, async () => {
+    const workspace = createMemoryWorkspaceAdapter();
+    const rootRunId = `run-${engine}-phase-order`;
+    let foregroundTurns = 0;
+    let childTurns = 0;
+    const model = new ScriptedBrowserModel(async (request) => {
+      if (request.metadata?.subagent === true) {
+        childTurns += 1;
+        if (childTurns === 1) {
+          return browserStreamEvents([
+            { type: 'message_start', messageId: `${engine}-phase-child-submit` },
+            {
+              type: 'tool_use_delta',
+              index: 0,
+              toolUseId: `${engine}-phase-submit-call`,
+              name: 'mcp__locode_page__submit',
+              inputDelta: JSON.stringify({ page: { body: {} } }),
+            },
+            { type: 'message_stop', stopReason: 'tool_calls' },
+          ]);
+        }
+        return browserStreamEvents([
+          { type: 'message_start', messageId: `${engine}-phase-child-done` },
+          { type: 'text_delta', text: 'page submitted' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ]);
+      }
+      foregroundTurns += 1;
+      if (foregroundTurns === 1) {
+        return browserStreamEvents([
+          { type: 'message_start', messageId: `${engine}-phase-parent` },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: `${engine}-phase-agent-call`,
+            name: 'Agent',
+            inputDelta: JSON.stringify({
+              subagent_type: 'phase-probe',
+              description: 'submit one page',
+              prompt: 'Submit the bound page once, then finish.',
+              access: 'write',
+              write_scopes: ['pages/phase.page.json'],
+            }),
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ]);
+      }
+      return browserStreamEvents([
+        { type: 'message_start', messageId: `${engine}-phase-parent-done` },
+        { type: 'text_delta', text: 'phase checked' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    });
+    const submitTool: RuntimeTool = {
+      name: 'mcp__locode_page__submit',
+      description: 'Submit one page for the phase-order regression test.',
+      effects: { workspace: 'write' },
+      inputSchema: {
+        type: 'object',
+        properties: {
+          page: {
+            type: 'object',
+            properties: { body: { type: 'object' } },
+            required: ['body'],
+          },
+        },
+        required: ['page'],
+        additionalProperties: false,
+      },
+      async *execute() {
+        yield* [];
+        return { content: 'submitted' };
+      },
+    };
+    const options = {
+      subagents: { enabled: true },
+      toolRegistry: {
+        createTools(context: Parameters<ToolRegistry['createTools']>[0]) {
+          return [...createToolPool(context), submitTool];
+        },
+      },
+      adapters: {
+        model,
+        workspace,
+        permissions: browserAutoPermission(),
+        storage: createMemoryStorageAdapter(),
+        agents: {
+          async listAgents() {
+            return [
+              {
+                name: 'phase-probe',
+                description: 'Exercise page submission phase reporting.',
+                prompt: 'Submit one page and report completion.',
+                tools: [submitTool.name],
+                source: 'managed' as const,
+                access: 'write' as const,
+                maxTurns: 3,
+              },
+            ];
+          },
+        },
+      },
+    };
+    const runtime =
+      engine === 'pi'
+        ? await createPiAgentRuntime(options)
+        : await createClaudeCodeAgentRuntime(options);
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const phases: string[] = [];
+    const updates: Array<{ phase: string; event?: string }> = [];
+    const unsubscribe = session.subscribeSubagents(({ run, event }) => {
+      if (run.rootRunId === rootRunId && run.metrics?.phase) {
+        phases.push(run.metrics.phase);
+        updates.push({
+          phase: run.metrics.phase,
+          event: event?.type === 'subagent_event' ? event.event.type : event?.type,
+        });
+      }
+    });
+
+    await collectBrowserEvents(
+      session.send({
+        text: 'delegate the phase-order check',
+        trace: {
+          traceId: `trace-${engine}-phase-order`,
+          runId: rootRunId,
+          rootRunId,
+          level: 'metadata',
+        },
+      }),
+    );
+    unsubscribe();
+
+    const submittedIndex = phases.indexOf('submitted');
+    assert.notEqual(submittedIndex, -1, JSON.stringify(phases));
+    assert.equal(
+      phases.slice(submittedIndex + 1).includes('writing'),
+      false,
+      `stale executor phase regressed the coordinator milestone: ${JSON.stringify(updates)}`,
+    );
+    await runtime.dispose();
+  });
+
   test(`${engine} writer child surfaces CAS conflicts without retrying or overwriting`, async () => {
     const baseWorkspace = createMemoryWorkspaceAdapter();
     const workspace = {
@@ -3462,5 +3682,103 @@ test('Pi child role prompt, todo state, and plan permission mode are isolated fr
   await collectBrowserEvents(session.send('delegate isolated state changes'));
   assert.equal(childTurns, 3);
   assert.equal(parentObservedTodos, 0);
+  await runtime.dispose();
+});
+
+test('Pi classifies a child permission lease timeout as incomplete in its terminal trace', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const traceEvents: AgentTraceEvent[] = [];
+  let parentTurns = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (request.metadata?.subagent === true) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'pi-permission-timeout-child' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'pi-permission-timeout-write',
+          name: 'Write',
+          inputDelta: JSON.stringify({
+            file_path: 'pending.txt',
+            content: 'pending',
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    parentTurns += 1;
+    if (parentTurns === 1) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'pi-permission-timeout-parent' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'pi-permission-timeout-agent',
+          name: 'Agent',
+          inputDelta: JSON.stringify({
+            subagent_type: 'writer',
+            description: 'wait for write permission',
+            prompt: 'Write pending.txt.',
+            access: 'write',
+            write_scopes: ['pending.txt'],
+          }),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'pi-permission-timeout-parent-done' },
+      { type: 'text_delta', text: 'observed permission timeout' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    subagents: { enabled: true, maxRunMs: 20 },
+    adapters: {
+      model,
+      workspace,
+      permissions: {
+        async decide(request) {
+          return request.runId?.startsWith('subrun_')
+            ? { behavior: 'ask', message: 'Confirm child write' }
+            : { behavior: 'allow' };
+        },
+      },
+      storage: createMemoryStorageAdapter(),
+      trace: { emit: (event) => traceEvents.push(event) },
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  await collectBrowserEvents(session.send('delegate a permission-blocked write'));
+  const [run] = session.listSubagents();
+
+  assert.equal(run?.state, 'incomplete');
+  assert.equal(run?.result?.status, 'incomplete');
+  assert.equal(run?.result?.errorCode, 'AGENT_PERMISSION_TIMEOUT');
+  assert.equal(run?.result?.stopReason, 'waiting_permission');
+  const terminalTrace = traceEvents.find(
+    (event) =>
+      event.context.runId === run?.runId &&
+      event.name === 'incomplete' &&
+      event.error?.code === 'AGENT_PERMISSION_TIMEOUT',
+  );
+  assert.ok(
+    terminalTrace,
+    JSON.stringify(
+      traceEvents
+        .filter((event) => event.context.runId === run?.runId)
+        .map((event) => ({
+          name: event.name,
+          level: event.level,
+          data: event.data,
+          error: event.error,
+        })),
+      null,
+      2,
+    ),
+  );
+  assert.equal(terminalTrace?.level, 'warn');
+  assert.equal(terminalTrace?.data?.errorCode, 'AGENT_PERMISSION_TIMEOUT');
+  assert.equal(terminalTrace?.data?.stopReason, 'waiting_permission');
   await runtime.dispose();
 });
