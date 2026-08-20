@@ -26,6 +26,7 @@ import java.util.concurrent.atomic.AtomicLong;
 /** 数据库连接池注册表，支持按版本 draining。 */
 public abstract class AbstractDBConnectPools {
     private static final Logger logger = LoggerFactory.getLogger(AbstractDBConnectPools.class);
+    private static final int DEFAULT_CONNECTION_TIMEOUT_MS = 30000;
     private static final int MAX_CONNECTION_TIMEOUT_MS = 60000;
     private static final int MAX_POOL_SIZE = 1000;
     private static final long DEFAULT_DRAIN_TIMEOUT_MS = 60000L;
@@ -90,7 +91,7 @@ public abstract class AbstractDBConnectPools {
 
     private static int resolveConnectionTimeout(DataService dsDesc) {
         int configured = NumberBaseOpt.castObjectToInteger(
-            dsDesc.getExtProp("connectionTimeout"), 5000);
+            dsDesc.getExtProp("connectionTimeout"), DEFAULT_CONNECTION_TIMEOUT_MS);
         if (configured <= 0) {
             throw new IllegalArgumentException("connectionTimeout 必须大于 0");
         }
