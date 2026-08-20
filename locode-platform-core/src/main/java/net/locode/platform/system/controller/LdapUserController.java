@@ -9,11 +9,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.ResponseSingleData;
-import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
-import net.locode.platform.framework.logbook.OperationLog;
-import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.TenantUserDirectory;
@@ -71,11 +68,6 @@ public class LdapUserController extends BaseController {
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
         UserInfo userInfo = ldapUserManager.enterpriseLogin(loginInfo, request);
-        OperationLogCenter.log(OperationLog.create()
-                .module("auth").method("ldapLogin")
-                .user(userInfo.getUserCode())
-                .loginIp(WebOptUtils.getRequestAddr(request))
-                .content("LDAP 用户登录：" + userInfo.getUserName() + "(" + userInfo.getUserCode() + ")"));
         return UserInfoUtil.toJsonWithoutSensitive(userInfo);
     }
 }
