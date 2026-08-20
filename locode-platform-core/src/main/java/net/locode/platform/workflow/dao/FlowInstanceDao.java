@@ -134,6 +134,34 @@ public class FlowInstanceDao extends BaseDaoImpl<FlowInstance, String> {
                 new Object[]{flowOptTag});
     }
 
+    /**
+     * 条件更新流程实例状态（R-B 并发收口）：仅当当前状态在 expectStates 中才置为目标状态，
+     * 返回实际更新行数——用于 endFlowInstance 防并行分支同时判定流程终结导致双写结束节点。
+     */
+    @Transactional
+    public int updateInstStateIfIn(String flowInstId, java.util.Set<String> expectStates,
+                                   String targetState, String updator) {
+        if (expectStates == null || expectStates.isEmpty()) {
+            return 0;
+        }
+        StringBuilder placeholders = new StringBuilder();
+        for (String state : expectStates) {
+            if (placeholders.length() > 0) {
+                placeholders.append(",");
+            }
+            placeholders.append("?");
+        }
+        java.util.List<Object> params = new java.util.ArrayList<>();
+        params.add(targetState);
+        params.add(updator);
+        params.add(flowInstId);
+        params.addAll(expectStates);
+        return DatabaseOptUtils.doExecuteSql(this,
+                "update f_flow_instance set INST_STATE = ?, last_updator = ? " +
+                        "where FLOW_INST_ID = ? and INST_STATE in (" + placeholders + ")",
+                params.toArray());
+    }
+
     public void updtFlowInstInfo(FlowInstance wfFlowInst) {
         String sql="update f_flow_instance set INST_STATE=?, " +
                 "LAST_UPDATE_TIME=?, last_updator=? where FLOW_INST_ID=?";

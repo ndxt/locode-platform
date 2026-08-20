@@ -15,7 +15,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.Date;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 /**
@@ -40,6 +43,9 @@ class FlowScriptRuntimeImplTest {
 
     @BeforeEach
     void setUp() {
+        // R-B：W 态条件关闭默认命中（无并发）；返回 0 的防重分支由 FlowExecutionServiceImplTest 覆盖
+        lenient().when(nodeInstanceDao.closeNodeInstIfStateIn(any(), any(), anyString(), any(), anyString()))
+            .thenReturn(1);
         scriptRuntime = new FlowScriptRuntimeImpl();
         ReflectionTestUtils.setField(scriptRuntime, "flowInstanceDao", flowInstanceDao);
         ReflectionTestUtils.setField(scriptRuntime, "nodeInstanceDao", nodeInstanceDao);

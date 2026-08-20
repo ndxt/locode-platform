@@ -58,6 +58,9 @@ class FlowNodeDispatchServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        // R-B：W 态条件关闭默认命中（无并发）；返回 0 的防重分支由 FlowExecutionServiceImplTest 覆盖
+        lenient().when(nodeInstanceDao.closeNodeInstIfStateIn(any(), any(), anyString(), any(), anyString()))
+            .thenReturn(1);
         dispatchService = new FlowNodeDispatchServiceImpl();
         ReflectionTestUtils.setField(dispatchService, "nodeInstanceDao", nodeInstanceDao);
         ReflectionTestUtils.setField(dispatchService, "flowInstanceDao", flowInstanceDao);
@@ -118,7 +121,10 @@ class FlowNodeDispatchServiceImplTest {
         assertEquals("u-disable", subFlow.getLastUpdator(), "子流程结束人应为操作人");
 
         verify(nodeInstanceDao).updateObject(siblingN);
-        verify(nodeInstanceDao).updateObject(siblingW);
+        // R-B：W 节点改走条件关闭（closeNodeInstIfStateIn，防并发双触发子流程结束），
+        // 内存状态与子流程结束效果不变；closeNodeInstIfStateIn 默认 stub 返回 1（无并发）
+        verify(nodeInstanceDao).closeNodeInstIfStateIn(eq(siblingW), any(), eq(NodeInstance.NODE_STATE_FORCE),
+            any(), eq("u-disable"));
         verify(flowInstanceDao).updateObject(subFlow);
         verify(flowInstanceDao).updateObject(flowInst);
     }

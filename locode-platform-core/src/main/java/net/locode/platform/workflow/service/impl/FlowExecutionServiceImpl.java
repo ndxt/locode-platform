@@ -88,16 +88,38 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     @Autowired
     private MessageSource messageSource;
 
+    /**
+     * R-B 并发收口：状态条件更新返回 0 行（节点已被并发提交/关闭）时抛 IncorrectNodeState，
+     * 与主提交路径同一语义；三个旁路路径（临时插入/游离/主路径）统一走本守卫。
+     */
+    private void requireUpdated(int updated, FlowOptParamOptions options, FlowInstance flowInst) {
+        if (updated == 0) {
+            String errorMsg = getI18nMessage("workflow.654.node_incorrect_state", options.getClientLocale(),
+                    flowInst.getFlowInstId(), flowInst.getInstState(),
+                    options instanceof SubmitOptOptions submit ? submit.getNodeInstId() : null, null);
+            logger.error(errorMsg);
+            throw new ObjectException(WorkflowException.IncorrectNodeState, errorMsg);
+        }
+    }
+
     @Override
     public void closeNodeInstanceInside(Collection<NodeInstance> sameNodes, Date currentTime,
                                         String userCode, String targetState) {
         for (NodeInstance ni : sameNodes) {
             if (NodeInstance.NODE_STATE_WAITE_SUBPROCESS.equals(ni.getNodeState())) { //  "W" 结束子流程
-                FlowInstance subFlowInst = flowInstanceDao.getObjectById(ni.getSubFlowInstId());
-                if (subFlowInst != null) {
-                    FlowOptUtils.endInstance(subFlowInst, "F", userCode, flowInstanceDao);
-                    flowInstanceDao.updateObject(subFlowInst);
+                // R-B 并发收口：W 态先条件关闭（仅一个并发事务命中），命中才触发子流程结束副作用，
+                // 防两个汇聚并发关闭同一 W 节点导致子流程被结束两次
+                int closed = nodeInstanceDao.closeNodeInstIfStateIn(ni,
+                    Set.of(NodeInstance.NODE_STATE_WAITE_SUBPROCESS), targetState, currentTime, userCode);
+                if (closed > 0) {
+                    ni.setNodeState(targetState);
+                    FlowInstance subFlowInst = flowInstanceDao.getObjectById(ni.getSubFlowInstId());
+                    if (subFlowInst != null) {
+                        FlowOptUtils.endInstance(subFlowInst, "F", userCode, flowInstanceDao);
+                        flowInstanceDao.updateObject(subFlowInst);
+                    }
                 }
+                continue;
             }
             ni.setNodeState(targetState);// 节点设置为目标状态（F 强制结束 / B 回退）
             ni.setLastUpdateTime(currentTime);
@@ -111,6 +133,14 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                                  String transPath, FlowTransition trans,
                                  String preNodeInstId, String userCode, String unitCode,
                                  FlowVariableTranslate varTrans) {
+        // R-B 并发收口：条件置 C（当前为运行/暂停态才生效），0 行表示另一并发分支已终结流程，
+        // 跳过子流程级联与结束节点创建，防双写
+        int ended = flowInstanceDao.updateInstStateIfIn(flowInst.getFlowInstId(),
+            Set.of(FlowInstance.FLOW_STATE_NORMAL, FlowInstance.FLOW_STATE_PAUSE),
+            FlowInstance.FLOW_STATE_COMPLETE, userCode);
+        if (ended == 0) {
+            return;
+        }
         FlowOptUtils.endInstance(flowInst, FlowInstance.FLOW_STATE_COMPLETE, userCode, flowInstanceDao);
         NodeInstance endNodeInst =
                 FlowOptUtils.createNodeInst(unitCode, userCode, flowInst,
@@ -387,9 +417,10 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                         flowInst.getNodeInstanceById(nodeInst.getPrevNodeInstId());
                 preNodeInst.setNodeState(NodeInstance.NODE_STATE_NORMAL);
                 nextNodeInsts.add(nodeInst.getPrevNodeInstId());
-                nodeInstanceDao.updateObject(preNodeInst);
+                nodeInstanceDao.updateNodeInstWithStateCheck(preNodeInst);
             }
-            nodeInstanceDao.updateObject(nodeInst);
+            // R-B：临时插入节点路径复用状态条件更新（与主路径一致防并发双流转）
+            requireUpdated(nodeInstanceDao.updateNodeInstWithStateCheck(nodeInst), options, flowInst);
             flowInstanceDao.updateObject(flowInst);
             return nextNodeInsts;
         }
@@ -398,8 +429,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         if (nodeTran == null) {
             // 临时节点 和 游离节点都可以不管
             if (nodeInst.getRunToken().contains(NodeInstance.RUN_TOKEN_ISOLATED)) {
-                //将节点的状态设置为已完成
-                nodeInstanceDao.updateObject(nodeInst);
+                //将节点的状态设置为已完成（R-B：游离节点路径同样走状态条件更新）
+                requireUpdated(nodeInstanceDao.updateNodeInstWithStateCheck(nodeInst), options, flowInst);
                 flowInstanceDao.updateObject(flowInst);
                 return nextNodeInsts;
             } else {
@@ -410,14 +441,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             }
         }
         nodeInst.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        int updated = nodeInstanceDao.updateNodeInstWithStateCheck(nodeInst);
-        if (updated == 0) {
-            String errorMsg = getI18nMessage("workflow.654.node_incorrect_state", options.getClientLocale(),
-                    nodeInst.getFlowInstId(), flowInst.getInstState(),
-                    options.getNodeInstId(), nodeInst.getNodeState());
-            logger.error(errorMsg);
-            throw new ObjectException(WorkflowException.IncorrectNodeState, errorMsg);
-        }
+        requireUpdated(nodeInstanceDao.updateNodeInstWithStateCheck(nodeInst), options, flowInst);
         FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
                 nodeInst, flowInstanceDao, flowInst, flowVariableDao,
                 flowOrganizeService, flowTeamService, options);

@@ -518,6 +518,74 @@ class FlowExecutionServiceImplTest {
                 .map(FlowOptParamOptions::getWorkUserCode).toList()));
     }
 
+    // ==== R-B 并发收口 ====
+
+    /** 主提交路径条件更新 0 行（节点已被并发提交）必须抛 IncorrectNodeState。 */
+    @Test
+    void submitOptInside_conditionalUpdateZeroThrows() {
+        FlowInstance flowInst = newFlowInstance();
+        NodeInstance nodeInst = newPreNodeInst("T");
+        nodeInst.setNodeId("n-opt");
+        NodeInfo optNode = newNode("n-opt", NodeInfo.NODE_TYPE_OPT, "A");
+        when(flowInfoDao.getFlowDefineWithReferencesById("f1", 1)).thenReturn(newFlowInfo());
+        when(nodeInfoDao.getObjectById("n-opt")).thenReturn(optNode);
+        when(flowAssigneeResolver.checkTaskGrantor(eq(nodeInst), anyString())).thenReturn("user0");
+        SubmitOptOptions options = SubmitOptOptions.create().nodeInst("pre-T");
+        options.user("user0").tenant("t1");
+        when(flowRoutingService.selectOptNodeTransition(eq(optNode), any())).thenReturn(newTransition("t1", "n-next"));
+        when(nodeInstanceDao.updateNodeInstWithStateCheck(any(NodeInstance.class))).thenReturn(0);
+
+        assertThrows(ObjectException.class, () -> flowExecutionService.submitOptInside(
+            options, nodeInst, flowInst, varTrans, false, false, false));
+    }
+
+    /** closeNodeInstanceInside 的 W 态防重：条件更新 0 行（已被并发关闭）不触发子流程结束。 */
+    @Test
+    void closeNode_WaitSubprocessZeroUpdateSkipsEndInstance() {
+        NodeInstance wNode = newPreNodeInst("T");
+        wNode.setNodeState(NodeInstance.NODE_STATE_WAITE_SUBPROCESS);
+        wNode.setSubFlowInstId("sub-flow-1");
+        when(nodeInstanceDao.closeNodeInstIfStateIn(eq(wNode), any(), anyString(), any(), anyString()))
+            .thenReturn(0);
+
+        flowExecutionService.closeNodeInstanceInside(List.of(wNode),
+            new Date(), "user0", NodeInstance.NODE_STATE_FORCE);
+
+        // 并发已关闭：不再级联结束子流程
+        verify(flowInstanceDao, never()).getObjectById("sub-flow-1");
+    }
+
+    /** closeNodeInstanceInside 的 W 态命中（1 行）才结束子流程。 */
+    @Test
+    void closeNode_WaitSubprocessHitEndsSubFlow() {
+        NodeInstance wNode = newPreNodeInst("T");
+        wNode.setNodeState(NodeInstance.NODE_STATE_WAITE_SUBPROCESS);
+        wNode.setSubFlowInstId("sub-flow-1");
+        when(nodeInstanceDao.closeNodeInstIfStateIn(eq(wNode), any(), anyString(), any(), anyString()))
+            .thenReturn(1);
+        FlowInstance subFlow = newFlowInstance();
+        subFlow.setFlowInstId("sub-flow-1");
+        when(flowInstanceDao.getObjectById("sub-flow-1")).thenReturn(subFlow);
+
+        flowExecutionService.closeNodeInstanceInside(List.of(wNode),
+            new Date(), "user0", NodeInstance.NODE_STATE_FORCE);
+
+        verify(flowInstanceDao).getObjectById("sub-flow-1");
+        verify(flowInstanceDao).updateObject(subFlow);
+    }
+
+    /** endFlowInstance 防重：条件置 C 返回 0 行（另一并发已终结）时跳过结束节点创建。 */
+    @Test
+    void endFlowInstance_zeroUpdateSkipsEndNode() {
+        FlowInstance flowInst = newFlowInstance();
+        when(flowInstanceDao.updateInstStateIfIn(eq("fi1"), any(), eq("C"), anyString())).thenReturn(0);
+
+        flowExecutionService.endFlowInstance(flowInst, newFlowInfo(), newNode("n-end", "F", null),
+            "", null, "pre-1", "user0", "unit1", varTrans);
+
+        verify(nodeInstanceDao, never()).saveNewObject(any(NodeInstance.class));
+    }
+
     // ==== 构造助手 ====
 
     private static FlowInstance newFlowInstance() {
