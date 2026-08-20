@@ -1,12 +1,18 @@
 import type {
   AgentStreamEvent,
+  AgentTraceEventLevel,
   RuntimeTool,
   ToolExecutionContext,
   ToolExecutionResult,
   WorkspaceTextFile,
 } from '@local/claude-code-agent-runtime/browser';
-import { commitAtomicTextWrite } from '@local/claude-code-agent-runtime/browser';
+import {
+  commitAtomicTextWrite,
+  emitAgentTrace,
+  toAgentTraceError,
+} from '@local/claude-code-agent-runtime/browser';
 import { LOCODE_PAGE_WRITER_AGENT } from './locodePageWriterAgent.js';
+import type { LocodeRuntimeIdentity } from './runtimeIdentity.js';
 
 export const LOCODE_PAGE_DELEGATE_TOOL_NAME = 'mcp__locode_page__delegate';
 export const LOCODE_PAGE_CONTEXT_TOOL_NAME = 'mcp__locode_page__context';
@@ -50,6 +56,14 @@ export interface LocodePageWorkOrder {
   acceptanceCriteria: string[];
 }
 
+export type LocodePageWorkOrderParseResult =
+  | { ok: true; value: LocodePageWorkOrder }
+  | { ok: false; message: string };
+
+export function parseLocodePageWorkOrder(input: unknown): LocodePageWorkOrderParseResult {
+  return readWorkOrder(input);
+}
+
 type AuthorizedPage = {
   hash: string;
   resolvedPath: string;
@@ -67,6 +81,7 @@ type PageWorkflowState = {
   resourceCache: Map<string, Promise<string>>;
   deliveredContextKeys: Set<string>;
   deliveredTargetKeys: Set<string>;
+  runtimeIdentity?: LocodeRuntimeIdentity;
 };
 
 const PAGE_RESOURCE_CONTEXT_MAX_CHARS = 9_500;
@@ -74,7 +89,11 @@ const PAGE_CONTEXT_DELIVERY_MAX_CHARS = 15_500;
 const AUTHORIZATION_TTL_MS = 30 * 60_000;
 const MAX_PAGE_SUBMISSIONS = 3;
 
-export function createLocodePageRuntimeToolFactory(): {
+export function createLocodePageRuntimeToolFactory(
+  options: {
+    runtimeIdentity?: LocodeRuntimeIdentity;
+  } = {},
+): {
   createTools(
     writeTool: RuntimeTool | undefined,
     validateTool?: RuntimeTool,
@@ -87,6 +106,7 @@ export function createLocodePageRuntimeToolFactory(): {
     resourceCache: new Map(),
     deliveredContextKeys: new Set(),
     deliveredTargetKeys: new Set(),
+    runtimeIdentity: options.runtimeIdentity,
   };
   return {
     createTools(_writeTool, validateTool, diffTool) {
@@ -114,6 +134,7 @@ function createBoundArtifactTool(
     description: `${action === 'validate' ? 'Validates' : 'Diffs'} only the runtime-bound target page. It accepts no path.`,
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     async *execute(_input, context) {
+      const startedAt = Date.now();
       if (!delegate) {
         return toolError(
           `Bound page ${action} is unavailable.`,
@@ -128,11 +149,30 @@ function createBoundArtifactTool(
           'LOCODE_PAGE_WORK_ORDER_MISMATCH',
         );
       }
-      return yield* forwardToolExecution(
+      emitPageWorkflowTrace(state, context, `page.${action}.started`, {
+        workOrderHash: authorization.hash,
+        targetPathHash: stableHash(authorization.resolvedPath),
+        attempt: authorization.submissions,
+      });
+      const result = yield* forwardToolExecution(
         delegate,
         { paths: [authorization.workOrder.page.path] },
         context,
       );
+      emitPageWorkflowTrace(
+        state,
+        context,
+        `page.${action}.${result.isError ? 'failed' : 'completed'}`,
+        {
+          workOrderHash: authorization.hash,
+          targetPathHash: stableHash(authorization.resolvedPath),
+          attempt: authorization.submissions,
+          errorCode: result.errorCode,
+        },
+        result.isError ? 'error' : 'info',
+        Date.now() - startedAt,
+      );
+      return result;
     },
   };
 }
@@ -154,6 +194,10 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(input, context) {
+      const delegateStartedAt = Date.now();
+      emitPageWorkflowTrace(state, context, 'page.delegate.decision', {
+        inputKeys: isRecord(input) ? Object.keys(input).sort() : [],
+      });
       const parsed = isRecord(input) ? input : {};
       const workOrderResult = readWorkOrder(parsed.work_order);
       if (!workOrderResult.ok) {
@@ -218,6 +262,13 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
         contextDelivery,
       };
       state.authorizedByPath.set(resolvedPath, authorization);
+      emitPageWorkflowTrace(state, context, 'page.work_order.accepted', {
+        workOrderHash,
+        targetPathHash: stableHash(resolvedPath),
+        mode: workOrder.page.mode,
+        contextPackHash: contextPack.hash,
+        contextResourceCount: contextPack.uris.length,
+      });
 
       const prompt = buildPageWriterPrompt(workOrder, workOrderHash, contextPack);
       const iterator = context.runSubagent({
@@ -250,6 +301,12 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
           // it up by path here would bind the child to a later concurrent work
           // order when two delegates target the same page.
           state.authorizedByAgent.set(step.value.agentId, authorization);
+          emitPageWorkflowTrace(state, context, 'page.delegate.started', {
+            workOrderHash,
+            targetPathHash: stableHash(resolvedPath),
+            subRunId: step.value.runId,
+            subAgentId: step.value.agentId,
+          });
         }
         yield step.value;
         if (step.value.type === 'subagent_result') {
@@ -265,6 +322,22 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
         contextResourceCount: contextPack.uris.length,
         omittedOptionalResources: contextPack.omitted.length,
       };
+      emitPageWorkflowTrace(
+        state,
+        context,
+        'page.terminal',
+        {
+          workOrderHash,
+          targetPathHash: stableHash(resolvedPath),
+          contextPackHash: contextPack.hash,
+          contextResourceCount: contextPack.uris.length,
+          omittedOptionalResources: contextPack.omitted.length,
+          status: isError ? 'failed' : 'completed',
+          errorCode,
+        },
+        isError ? 'error' : 'info',
+        Date.now() - delegateStartedAt,
+      );
       return isError
         ? toolError(
             summary || 'Locode page writer failed.',
@@ -309,6 +382,13 @@ function createPageContextTool(state: PageWorkflowState): RuntimeTool {
         );
       }
       state.deliveredContextKeys.add(deliveryKey);
+      emitPageWorkflowTrace(state, context, 'page.context.delivered', {
+        workOrderHash: authorization.hash,
+        targetPathHash: stableHash(authorization.resolvedPath),
+        contextPackHash: authorization.contextPack.hash,
+        contextChars: authorization.contextDelivery.length,
+        contextResourceCount: authorization.contextPack.uris.length,
+      });
       return toolResult(authorization.contextDelivery, {
         cached: false,
         contextPackHash: authorization.contextPack.hash,
@@ -369,6 +449,12 @@ function createPageReadTargetTool(state: PageWorkflowState): RuntimeTool {
           isPartialView: false,
         });
         state.deliveredTargetKeys.add(key);
+        emitPageWorkflowTrace(state, context, 'page.target.delivered', {
+          workOrderHash: authorization.hash,
+          targetPathHash: stableHash(authorization.resolvedPath),
+          targetContentHash: stableHash(existing.content),
+          targetChars: existing.content.length,
+        });
         return toolResult(existing.content, {
           cached: false,
           targetHash: stableHash(existing.content),
@@ -414,7 +500,20 @@ function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(input, context) {
+      const submitStartedAt = Date.now();
+      emitPageWorkflowTrace(state, context, 'page.submit.started', {
+        inputKeys: isRecord(input) ? Object.keys(input).sort() : [],
+        pageValueType: valueType(isRecord(input) ? input.page : undefined),
+      });
       if (!isRecord(input)) {
+        emitPageWorkflowTrace(
+          state,
+          context,
+          'page.submit.rejected',
+          { rejectionStage: 'input_schema', issueCodes: ['INPUT_NOT_OBJECT'] },
+          'error',
+          Date.now() - submitStartedAt,
+        );
         return toolError(
           'Locode page submit requires exactly one PageSchema object in the page field.',
           'LOCODE_PAGE_SUBMIT_INVALID',
@@ -436,9 +535,33 @@ function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
       }
       const pageResult = validateSubmittedPage(input.page, authorization.workOrder);
       if (!pageResult.ok) {
+        emitPageWorkflowTrace(
+          state,
+          context,
+          'page.submit.rejected',
+          {
+            workOrderHash: authorization.hash,
+            targetPathHash: stableHash(authorization.resolvedPath),
+            rejectionStage: 'page_schema',
+            issueCodes: ['LOCODE_PAGE_SCHEMA_MISMATCH'],
+            pageValueType: valueType(input.page),
+            inputHash: stableHash(input),
+          },
+          'error',
+          Date.now() - submitStartedAt,
+        );
         return toolError(pageResult.message, 'LOCODE_PAGE_SCHEMA_MISMATCH');
       }
       const source = JSON.stringify(pageResult.value, null, 2);
+      const pageBytes = new TextEncoder().encode(source).length;
+      const pageHash = stableHash(pageResult.value);
+      emitPageWorkflowTrace(state, context, 'page.model.generated', {
+        workOrderHash: authorization.hash,
+        targetPathHash: stableHash(authorization.resolvedPath),
+        pageBytes,
+        pageHash,
+        attempt: authorization.submissions + 1,
+      });
       if (source.length > 2 * 1024 * 1024) {
         return toolError(
           'The generated PageSchema exceeds the 2MB runtime safety limit.',
@@ -475,6 +598,14 @@ function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
         }
       }
 
+      emitPageWorkflowTrace(state, context, 'page.atomic_write.started', {
+        workOrderHash: authorization.hash,
+        targetPathHash: stableHash(authorization.resolvedPath),
+        casMode: expected.exists ? 'expected_version' : 'expected_absent',
+        pageBytes,
+        pageHash,
+      });
+      const atomicStartedAt = Date.now();
       const committed = await (async () => {
         const releaseWriter = await context.acquireWorkspaceWriter?.([authorization.resolvedPath]);
         try {
@@ -491,6 +622,19 @@ function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
         }
       })();
       if (!committed.ok) {
+        emitPageWorkflowTrace(
+          state,
+          context,
+          'page.atomic_write.failed',
+          {
+            workOrderHash: authorization.hash,
+            targetPathHash: stableHash(authorization.resolvedPath),
+            rejectionStage: committed.errorCode === 'AGENT_WRITE_CONFLICT' ? 'cas' : 'writer',
+            errorCode: committed.errorCode,
+          },
+          'error',
+          Date.now() - atomicStartedAt,
+        );
         return toolError(committed.message, committed.errorCode, {
           targetPath: authorization.workOrder.page.path,
         });
@@ -499,17 +643,47 @@ function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
       // here could absorb an unrelated write that raced after lease release.
       authorization.targetSnapshot = committed.committedSnapshot;
       authorization.submissions += 1;
+      emitPageWorkflowTrace(
+        state,
+        context,
+        'page.atomic_write.completed',
+        {
+          workOrderHash: authorization.hash,
+          targetPathHash: stableHash(authorization.resolvedPath),
+          casMode: expected.exists ? 'expected_version' : 'expected_absent',
+          pageBytes,
+          pageHash,
+          submission: authorization.submissions,
+          warningCodes: committed.postWriteWarnings.map((warning) => warning.code),
+        },
+        'info',
+        Date.now() - atomicStartedAt,
+      );
       yield committed.event;
       const refreshSkills = !committed.postWriteWarnings.some(
         (warning) => warning.code === 'SKILL_REFRESH_FAILED',
+      );
+      emitPageWorkflowTrace(
+        state,
+        context,
+        'page.submit.completed',
+        {
+          workOrderHash: authorization.hash,
+          targetPathHash: stableHash(authorization.resolvedPath),
+          pageBytes,
+          pageHash,
+          submission: authorization.submissions,
+        },
+        'info',
+        Date.now() - submitStartedAt,
       );
       return {
         content: `Locode PageSchema submitted successfully: ${authorization.workOrder.page.path}`,
         data: {
           targetPath: authorization.workOrder.page.path,
           workOrderHash: authorization.hash,
-          pageHash: stableHash(pageResult.value),
-          pageBytes: new TextEncoder().encode(source).length,
+          pageHash,
+          pageBytes,
           submission: authorization.submissions,
           repairsRemaining: MAX_PAGE_SUBMISSIONS - authorization.submissions,
           postWriteWarnings: committed.postWriteWarnings,
@@ -935,6 +1109,49 @@ function stableStringify(value: unknown): string {
       .join(',')}}`;
   }
   return JSON.stringify(value) ?? 'null';
+}
+
+function emitPageWorkflowTrace(
+  state: PageWorkflowState,
+  context: ToolExecutionContext,
+  name: string,
+  data: Record<string, unknown>,
+  level: AgentTraceEventLevel = 'info',
+  durationMs?: number,
+  error?: unknown,
+): void {
+  if (!context.trace || !context.traceSink) return;
+  const category = name.includes('atomic_write')
+    ? 'workspace'
+    : name.includes('delegate') || name.endsWith('terminal')
+      ? 'subagent'
+      : 'tool';
+  emitAgentTrace(context.traceSink, {
+    source: 'locode.page-workflow',
+    level,
+    category,
+    name,
+    context: {
+      ...context.trace,
+      agentId: context.agentId ?? context.trace.agentId,
+      toolUseId: context.toolUseId,
+    },
+    ...(durationMs === undefined ? {} : { durationMs }),
+    data: {
+      clientBuildId: state.runtimeIdentity?.clientBuildId,
+      hostInstanceId: state.runtimeIdentity?.hostInstanceId,
+      pageWorkflowProtocolVersion: state.runtimeIdentity?.pageWorkflowProtocolVersion,
+      toolRegistryFingerprint: state.runtimeIdentity?.toolRegistryFingerprint,
+      ...data,
+    },
+    ...(error === undefined ? {} : { error: toAgentTraceError(error) }),
+  });
+}
+
+function valueType(value: unknown): string {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  return typeof value;
 }
 
 function pruneAuthorizations(state: PageWorkflowState): void {

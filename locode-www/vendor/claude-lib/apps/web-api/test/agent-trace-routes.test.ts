@@ -185,6 +185,126 @@ test('trace API accepts scheduler/workspace categories and rejects invalid batch
   assert.equal((await app.request(`/api/agent-traces/${invalidTraceId}/export`)).status, 404);
 });
 
+test('trace API acknowledges mirror batches idempotently', async () => {
+  const traceId = uniqueId('trace_mirror_batch');
+  const runId = uniqueId('run_mirror_batch');
+  const mirrorBatchId = `mirror_${uniqueId('batch').replace(/[^a-z0-9_-]/gi, '')}`;
+  const event = {
+    schemaVersion: 1,
+    timestamp: new Date().toISOString(),
+    source: 'browser.mirror.test',
+    sourceSequence: 1,
+    level: 'info',
+    category: 'run',
+    name: 'run.started',
+    context: { traceId, runId, rootRunId: runId, level: 'metadata' },
+  };
+  const body = JSON.stringify({ mirrorBatchId, events: [event], detailEvents: [] });
+  const first = await app.request('/api/agent-traces/events', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body,
+  });
+  assert.equal(first.status, 200);
+  assert.deepEqual(await first.json(), {
+    mirrorBatchId,
+    accepted: 1,
+    acceptedDetail: 0,
+    rejected: 0,
+  });
+  const repeated = await app.request('/api/agent-traces/events', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body,
+  });
+  assert.equal(repeated.status, 200);
+  assert.deepEqual(await repeated.json(), {
+    mirrorBatchId,
+    accepted: 1,
+    acceptedDetail: 0,
+    rejected: 0,
+  });
+  const conflicting = await app.request('/api/agent-traces/events', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      mirrorBatchId,
+      events: [{ ...event, name: 'run.different' }],
+      detailEvents: [],
+    }),
+  });
+  assert.equal(conflicting.status, 409);
+  assert.equal(
+    ((await conflicting.json()) as { code?: string }).code,
+    'AGENT_TRACE_BATCH_ID_CONFLICT',
+  );
+
+  const exported = await app.request(`/api/agent-traces/${traceId}/export`);
+  const payload = (await exported.json()) as { serverEvents: unknown[] };
+  assert.equal(payload.serverEvents.length, 1);
+  await app.request(`/api/agent-traces/${traceId}`, { method: 'DELETE' });
+});
+
+test('trace API retries only unacknowledged events after a partial batch', async () => {
+  const traceId = uniqueId('trace_partial_batch');
+  const runId = uniqueId('run_partial_batch');
+  const mirrorBatchId = `mirror_${uniqueId('partial').replace(/[^a-z0-9_-]/gi, '')}`;
+  const events = ['first', 'second'].map((name, index) => ({
+    schemaVersion: 1,
+    timestamp: new Date().toISOString(),
+    source: 'browser.partial.test',
+    sourceSequence: index + 1,
+    level: 'info',
+    category: 'run',
+    name: `run.${name}`,
+    context: { traceId, runId, rootRunId: runId, level: 'metadata' },
+  }));
+  const mutableStore = agentTraceStore as AgentTraceStore & {
+    appendMany: AgentTraceStore['appendMany'];
+  };
+  const originalAppendMany = mutableStore.appendMany;
+  let appendCalls = 0;
+  mutableStore.appendMany = function (batch) {
+    appendCalls += 1;
+    if (appendCalls === 2) return 0;
+    return originalAppendMany.call(this, batch);
+  };
+  try {
+    const partial = await app.request('/api/agent-traces/events', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ mirrorBatchId, events, detailEvents: [] }),
+    });
+    assert.equal(partial.status, 503);
+    assert.deepEqual(await partial.json(), {
+      mirrorBatchId,
+      accepted: 1,
+      acceptedDetail: 0,
+      rejected: 1,
+      code: 'AGENT_TRACE_PARTIAL_ACK',
+    });
+  } finally {
+    mutableStore.appendMany = originalAppendMany;
+  }
+
+  const retried = await app.request('/api/agent-traces/events', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mirrorBatchId, events, detailEvents: [] }),
+  });
+  assert.equal(retried.status, 200);
+  assert.deepEqual(await retried.json(), {
+    mirrorBatchId,
+    accepted: 2,
+    acceptedDetail: 0,
+    rejected: 0,
+  });
+  const exported = await app.request(`/api/agent-traces/${traceId}/export`);
+  const payload = (await exported.json()) as { serverEvents: unknown[] };
+  assert.equal(payload.serverEvents.length, 2);
+  await app.request(`/api/agent-traces/${traceId}`, { method: 'DELETE' });
+});
+
 test('single trace delete reports a stable error when the disk unlink fails', async () => {
   const root = await mkdtemp(join(tmpdir(), 'agent-trace-delete-failure-'));
   let unlinkAttempts = 0;

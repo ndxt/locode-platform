@@ -35,6 +35,10 @@ export interface AgentTraceContext {
   toolUseId?: string;
   spanId?: string;
   parentSpanId?: string;
+  clientBuildId?: string;
+  hostInstanceId?: string;
+  pageWorkflowProtocolVersion?: string;
+  toolRegistryFingerprint?: string;
   level?: AgentTraceLevel;
 }
 
@@ -95,6 +99,14 @@ export function createAgentTraceContext(input: Partial<AgentTraceContext> = {}):
     ...(nonEmpty(input.toolUseId) ? { toolUseId: input.toolUseId } : {}),
     ...(nonEmpty(input.spanId) ? { spanId: input.spanId } : {}),
     ...(nonEmpty(input.parentSpanId) ? { parentSpanId: input.parentSpanId } : {}),
+    ...(nonEmpty(input.clientBuildId) ? { clientBuildId: input.clientBuildId } : {}),
+    ...(nonEmpty(input.hostInstanceId) ? { hostInstanceId: input.hostInstanceId } : {}),
+    ...(nonEmpty(input.pageWorkflowProtocolVersion)
+      ? { pageWorkflowProtocolVersion: input.pageWorkflowProtocolVersion }
+      : {}),
+    ...(nonEmpty(input.toolRegistryFingerprint)
+      ? { toolRegistryFingerprint: input.toolRegistryFingerprint }
+      : {}),
     ...(input.level ? { level: input.level } : {}),
   };
 }

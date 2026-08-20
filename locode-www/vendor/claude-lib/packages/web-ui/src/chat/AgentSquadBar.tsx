@@ -65,6 +65,11 @@ export function AgentSquadBar({
   const runningRuns = activeRuns.filter((run) => !WAITING_STATES.has(run.state));
   const waitingRuns = activeRuns.filter((run) => WAITING_STATES.has(run.state));
   const doneRuns = orderedRuns.filter((run) => !ACTIVE_STATES.has(run.state));
+  const successfulRuns = doneRuns.filter((run) => run.state === 'completed');
+  const failedRuns = doneRuns.filter((run) => run.state === 'failed' || run.state === 'conflicted');
+  const incompleteRuns = doneRuns.filter(
+    (run) => !successfulRuns.includes(run) && !failedRuns.includes(run),
+  );
 
   useEffect(() => {
     if (activeRuns.length === 0) return;
@@ -133,7 +138,11 @@ export function AgentSquadBar({
           <span className="agent-squad-counts">
             {activeRuns.length > 0
               ? t('subagent.squad.activeCount', { count: activeRuns.length })
-              : t('subagent.squad.doneCount', { count: doneRuns.length })}
+              : t('subagent.squad.terminalCounts', {
+                  success: successfulRuns.length,
+                  incomplete: incompleteRuns.length,
+                  failed: failedRuns.length,
+                })}
           </span>
         </button>
         {activeRuns.length > 0 && (
@@ -303,6 +312,7 @@ function AgentRunSection({
               <div className="agent-run-title">
                 <strong>{run.displayName}</strong>
                 <span>{roleLabel(run.role, t)}</span>
+                {run.historicalRuntime && <span>{t('subagent.squad.historicalRuntime')}</span>}
                 {run.access === 'write' && <ShieldAlert size={13} />}
               </div>
               <div className="agent-run-description">{run.description}</div>

@@ -14,6 +14,7 @@ import type {
 } from '../runtime/types.js';
 import type { RuntimeAttachmentService, RuntimeWebFetchService } from '../runtime/services.js';
 import type { SubagentControl } from '../protocol/subagents.js';
+import type { AgentTraceContext, AgentTraceSinkLike } from '../protocol/trace.js';
 
 export interface ToolExecutionResult {
   content: string;
@@ -39,6 +40,8 @@ export interface ToolExecutionContext {
   toolUseId: string;
   agentId?: string;
   rootRunId?: string;
+  trace?: AgentTraceContext;
+  traceSink?: AgentTraceSinkLike;
   runSubagent(input: {
     agentType: string;
     description: string;

@@ -147,6 +147,13 @@ describe('Locode page writer agent', () => {
     const releaseWriter = vi.fn();
     const acquireWorkspaceWriter = vi.fn(async () => releaseWriter);
     const activateSkillsForPaths = vi.fn(async () => undefined);
+    const traceEvents: Array<{ name: string; data?: Record<string, unknown> }> = [];
+    const trace = {
+      traceId: 'trace-page-submit',
+      runId: 'root-page-submit',
+      rootRunId: 'root-page-submit',
+      level: 'metadata' as const,
+    };
     const factory = createLocodePageRuntimeToolFactory();
     const tools = factory.createTools(writeTool);
     const delegate = tools.find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!;
@@ -162,6 +169,10 @@ describe('Locode page writer agent', () => {
       workspace: memory.workspace,
       permissionChannel: { request: permissionRequest },
       activateSkillsForPaths,
+      trace,
+      traceSink: {
+        emit: (event: { name: string; data?: Record<string, unknown> }) => traceEvents.push(event),
+      },
     };
     const delegated = await runTool(delegate, { work_order: workOrder }, contextOptions);
     expect(delegated.isError).not.toBe(true);
@@ -205,6 +216,19 @@ describe('Locode page writer agent', () => {
     );
     expect(activateSkillsForPaths).toHaveBeenCalledWith([workOrder.page.path]);
     expect(result.data).toMatchObject({ submission: 1, repairsRemaining: 2 });
+    expect(traceEvents.map((event) => event.name)).toEqual(
+      expect.arrayContaining([
+        'page.work_order.accepted',
+        'page.submit.started',
+        'page.model.generated',
+        'page.atomic_write.started',
+        'page.atomic_write.completed',
+        'page.submit.completed',
+      ]),
+    );
+    const serializedTrace = JSON.stringify(traceEvents);
+    expect(serializedTrace).not.toContain(workOrder.page.path);
+    expect(serializedTrace).not.toContain('"children"');
     const unbound = await runTool(submit, { page }, contextOptions);
     expect(unbound).toMatchObject({
       isError: true,
@@ -816,6 +840,8 @@ type RunToolOptions = {
   activateSkillsForPaths?: (paths: string[]) => Promise<void>;
   acquireWorkspaceWriter?: ToolExecutionContext['acquireWorkspaceWriter'];
   onEvent?: (event: AgentStreamEvent) => void;
+  trace?: ToolExecutionContext['trace'];
+  traceSink?: ToolExecutionContext['traceSink'];
 };
 
 async function runTool(
@@ -840,6 +866,8 @@ async function runToolWithEvents(
   const context = {
     toolUseId: 'tool-1',
     agentId: options.agentId ?? 'agent-1',
+    trace: options.trace,
+    traceSink: options.traceSink,
     runSubagent:
       options.runSubagent ??
       (() => {

@@ -16,6 +16,11 @@ import {
   SUBAGENT_RESULT_SUMMARY_MAX_BYTES,
 } from '../protocol/subagents.js';
 import { randomUUID } from './ids.js';
+import {
+  createAgentTraceContext,
+  emitAgentTrace,
+  type AgentTraceSinkLike,
+} from '../protocol/trace.js';
 
 export interface SubagentCoordinatorOptions {
   maxActive?: number;
@@ -23,6 +28,7 @@ export interface SubagentCoordinatorOptions {
   maxTotalPerRoot?: number;
   maxDepth?: number;
   maxRunMs?: number;
+  trace?: AgentTraceSinkLike;
 }
 
 type PendingRun = {
@@ -88,7 +94,7 @@ const DEFAULT_ROLE_TURNS: Record<string, number> = {
 const FINAL_METRICS_DRAIN_MS = 100;
 
 export class SubagentCoordinator implements SubagentControl {
-  private readonly options: Required<SubagentCoordinatorOptions>;
+  private readonly options: Required<Omit<SubagentCoordinatorOptions, 'trace'>>;
   private readonly runs = new Map<string, SubagentRun>();
   private readonly pending = new Map<string, PendingRun>();
   private readonly queue: PendingRun[] = [];
@@ -97,8 +103,11 @@ export class SubagentCoordinator implements SubagentControl {
   private active = 0;
   private readonly writerLeases = new Map<string, WriterLease>();
   private readonly writerWaiters: WriterWaiter[] = [];
+  private readonly terminalTraceRunIds = new Set<string>();
+  private readonly trace?: AgentTraceSinkLike;
 
   constructor(options: SubagentCoordinatorOptions = {}) {
+    this.trace = options.trace;
     this.options = {
       maxActive: clamp(options.maxActive ?? 3, 1, 16),
       maxQueued: clamp(options.maxQueued ?? 8, 0, 64),
@@ -499,6 +508,50 @@ export class SubagentCoordinator implements SubagentControl {
   }
 
   private emit(run: SubagentRun, event?: AgentStreamEvent): void {
+    if (TERMINAL.has(run.state) && !this.terminalTraceRunIds.has(run.runId)) {
+      this.terminalTraceRunIds.add(run.runId);
+      const result = run.result;
+      const metrics = result?.metrics ?? run.metrics;
+      const wallMs =
+        run.startedAt && run.completedAt
+          ? Math.max(0, Date.parse(run.completedAt) - Date.parse(run.startedAt))
+          : undefined;
+      const permissionWaitMs = metrics?.permissionWaitMs ?? 0;
+      const writerWaitMs = metrics?.writerWaitMs ?? run.queueWaitMs ?? 0;
+      emitAgentTrace(this.trace, {
+        source: 'core.subagent-coordinator',
+        level: run.state === 'completed' ? 'info' : run.state === 'incomplete' ? 'warn' : 'error',
+        category: 'subagent',
+        name: 'subagent.run.terminal',
+        context: createAgentTraceContext({
+          traceId: run.traceId,
+          runId: run.runId,
+          rootRunId: run.rootRunId,
+          parentRunId: run.parentRunId,
+          sessionId: run.sessionId,
+          rootSessionId: run.rootSessionId,
+          agentId: run.agentId,
+        }),
+        data: {
+          status: run.state,
+          primaryErrorCode: result?.errorCode,
+          stopReason: result?.stopReason,
+          phase: metrics?.phase,
+          usage: result?.usage,
+          metrics,
+          wallMs,
+          activeMs:
+            wallMs === undefined
+              ? undefined
+              : Math.max(0, wallMs - permissionWaitMs - writerWaitMs),
+          permissionWaitMs,
+          permissionWaitCount: metrics?.permissionWaitCount,
+          writerWaitMs,
+          lastMilestone: metrics?.lastMilestone ?? metrics?.phase,
+          terminalSource: terminalSourceForRun(run),
+        },
+      });
+    }
     const update = { run: cloneRun(run), event };
     for (const listener of this.listeners) {
       try {
@@ -1049,18 +1102,26 @@ function snapshotPermissionWait(pending: PendingRun, closeWindow = false): void 
     ? Math.max(0, now - pending.permissionWaitStartedAt)
     : 0;
   const metrics = pending.run.metrics ?? (pending.run.metrics = createLiveMetrics());
-  metrics.permissionWaitMs = pending.permissionWaitMs + activeMs;
+  metrics.permissionWaitMs = Math.max(
+    metrics.permissionWaitMs ?? 0,
+    pending.permissionWaitMs + activeMs,
+  );
   if (closeWindow && pending.permissionWaitStartedAt !== undefined) {
     pending.permissionWaitMs += activeMs;
     pending.permissionWaitStartedAt = undefined;
-    metrics.permissionWaitMs = pending.permissionWaitMs;
+    metrics.permissionWaitMs = Math.max(metrics.permissionWaitMs, pending.permissionWaitMs);
   }
 }
 
 const METRIC_COUNTER_KEYS: ReadonlyArray<
   Exclude<
     keyof SubagentRunMetrics,
-    'phase' | 'firstWriteAfterMs' | 'permissionWaitCount' | 'permissionWaitMs'
+    | 'phase'
+    | 'firstWriteAfterMs'
+    | 'permissionWaitCount'
+    | 'permissionWaitMs'
+    | 'writerWaitMs'
+    | 'lastMilestone'
   >
 > = [
   'turns',
@@ -1106,6 +1167,15 @@ function mergeReportedMetrics(pending: PendingRun, reported: Partial<SubagentRun
       metrics.firstWriteAfterMs === undefined
         ? Math.max(0, reported.firstWriteAfterMs)
         : Math.min(metrics.firstWriteAfterMs, Math.max(0, reported.firstWriteAfterMs));
+  }
+  for (const key of ['permissionWaitCount', 'permissionWaitMs', 'writerWaitMs'] as const) {
+    const value = reported[key];
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      metrics[key] = Math.max(metrics[key] ?? 0, Math.max(0, value));
+    }
+  }
+  if (typeof reported.lastMilestone === 'string' && reported.lastMilestone.trim()) {
+    metrics.lastMilestone = reported.lastMilestone.trim();
   }
   // Executor snapshots describe the current workflow phase. Page repair is a
   // cycle (repairing -> submitted -> validating -> diffing), not a monotonic
@@ -1260,6 +1330,14 @@ function resourceMetricKey(toolName: string, input: unknown): string {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return `${toolName}:unknown`;
   const source = input as Record<string, unknown>;
   return `${toolName}:${String(source.server ?? '')}:${String(source.uri ?? 'unknown')}`;
+}
+
+function terminalSourceForRun(run: SubagentRun): string {
+  const code = run.result?.errorCode;
+  if (code === 'AGENT_PERMISSION_TIMEOUT') return 'permission_timeout';
+  if (code === 'AGENT_TIMEOUT') return 'coordinator_timeout';
+  if (run.state === 'canceled' || run.state === 'interrupted') return 'cancel';
+  return 'executor';
 }
 
 function timeoutSummary(run: SubagentRun): string {

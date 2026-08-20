@@ -104,6 +104,8 @@ export async function* executeToolCall(input: {
     toolUseId: toolCall.id,
     agentId,
     rootRunId: trace?.rootRunId,
+    trace,
+    traceSink: container.adapters.trace,
     runSubagent: (subagentInput) => input.runSubagent(subagentInput),
     subagents: container.subagentCoordinator,
     acquireWorkspaceWriter: async (targets) => {

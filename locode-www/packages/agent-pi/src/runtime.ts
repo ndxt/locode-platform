@@ -438,6 +438,7 @@ export class PiAgentSession implements AgentSession {
       maxTotalPerRoot: input.runtimeOptions.subagents?.maxTotalPerRoot,
       maxDepth: input.runtimeOptions.subagents?.maxDepth,
       maxRunMs: input.runtimeOptions.subagents?.maxRunMs,
+      trace: input.runtimeOptions.adapters.trace,
     });
     this.harness = new PiAgentHarness(input.modelProvider, input.initialMessages);
     this.compactionCount = input.initialMessages.filter(
@@ -1173,6 +1174,16 @@ export class PiAgentSession implements AgentSession {
             await options.checkpoint?.('assistant');
             continue;
           }
+          this.emitTrace(modelTrace, {
+            level: 'error',
+            category: 'model',
+            name: 'tool_input_recovery_exhausted',
+            data: {
+              attempt: toolInputRecoveryAttempts + 1,
+              errorCode: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+              ...diagnostic,
+            },
+          });
           throw piToolInputRecoveryExhausted(originalError);
         }
         const incomplete =
@@ -1249,6 +1260,15 @@ export class PiAgentSession implements AgentSession {
           await options.checkpoint?.('assistant');
           continue;
         }
+        this.emitTrace(modelTrace, {
+          level: 'error',
+          category: 'model',
+          name: 'tool_input_recovery_exhausted',
+          data: {
+            attempt: toolInputRecoveryAttempts + 1,
+            errorCode: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+          },
+        });
         throw piToolInputRecoveryExhausted(truncatedToolInput);
       }
 
@@ -1288,6 +1308,17 @@ export class PiAgentSession implements AgentSession {
           await options.checkpoint?.('assistant');
           continue;
         }
+        this.emitTrace(modelTrace, {
+          level: 'error',
+          category: 'model',
+          name: 'tool_input_recovery_exhausted',
+          data: {
+            attempt: toolInputRecoveryAttempts + 1,
+            errorCode: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+            toolName: error.toolName,
+            ...diagnostic,
+          },
+        });
         throw piToolInputRecoveryExhausted(error);
       }
       if (completed.toolCalls.some((call) => isLocodePageSubmitTool(call.name))) {
@@ -1426,6 +1457,8 @@ export class PiAgentSession implements AgentSession {
       toolUseId: call.id,
       agentId: options.agentId,
       rootRunId: options.trace.rootRunId,
+      trace: options.trace,
+      traceSink: this.runtimeOptions.adapters.trace,
       runSubagent: (input) =>
         this.runForkSubagent(input, state, options.depth + 1, call.id, toolTrace),
       subagents: this.subagentCoordinator,

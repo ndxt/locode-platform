@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createLocodeApiProxy } from '../locode-proxy.config';
 import { locodeSkillsManifestPlugin } from '../../packages/locode-skills/src/vite-plugin.mjs';
@@ -28,6 +29,7 @@ const applicationsPort = resolvePort(
 );
 const applicationsOrigin =
   process.env.VITE_APPLICATIONS_ORIGIN || `http://localhost:${applicationsPort}`;
+const locodeClientBuildId = resolveLocodeClientBuildId();
 
 function normalizePublicBase(value: string | undefined, fallback: string): string {
   const trimmed = value?.trim() || fallback;
@@ -42,6 +44,7 @@ export default defineConfig(({ command, mode }) => ({
       ? normalizePublicBase(process.env.VITE_PREVIEW_PUBLIC_BASE, '/locode2/')
       : '/',
   define: {
+    __LOCODE_CLIENT_BUILD_ID__: JSON.stringify(locodeClientBuildId),
     'import.meta.env.VITE_APPLICATIONS_ORIGIN': JSON.stringify(applicationsOrigin),
     global: 'globalThis',
     process: JSON.stringify({
@@ -292,3 +295,20 @@ export default defineConfig(({ command, mode }) => ({
     },
   },
 }));
+
+function resolveLocodeClientBuildId(): string {
+  const configured =
+    process.env.VITE_LOCODE_CLIENT_BUILD_ID ?? process.env.GITHUB_SHA ?? process.env.CI_COMMIT_SHA;
+  let sha = configured?.trim();
+  if (!sha) {
+    try {
+      sha = execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], {
+        cwd: path.resolve(__dirname, '../..'),
+        encoding: 'utf8',
+      }).trim();
+    } catch {
+      sha = 'unknown';
+    }
+  }
+  return `${sha || 'unknown'}-${new Date().toISOString()}`;
+}

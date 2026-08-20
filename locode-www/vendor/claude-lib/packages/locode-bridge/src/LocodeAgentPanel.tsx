@@ -8,7 +8,7 @@ import type {
   SubagentRun,
   ThinkingRuntimeOptions,
 } from '@local/claude-code-agent-runtime/browser';
-import { createAgentTraceContext } from '@local/claude-code-agent-runtime/browser';
+import { createAgentTraceContext, emitAgentTrace } from '@local/claude-code-agent-runtime/browser';
 import {
   CLAUDE_AGENT_DESCRIPTOR,
   DEFAULT_AGENT_ENGINE_ID,
@@ -115,6 +115,18 @@ import {
   type RuntimePermissionEvent,
 } from './permissionEvents.js';
 import { resolveAgentApiPath } from './agentApi.js';
+import {
+  analyzeLegacyPageMigration,
+  buildPageMigrationPrompt,
+  isPageWorkflowContinuation,
+} from './pageWorkflowMigration.js';
+import {
+  LOCODE_PAGE_WORKFLOW_PROTOCOL_VERSION,
+  LOCODE_RUNTIME_IDENTITY_SEED,
+  LOCODE_RUNTIME_INVALIDATED_EVENT,
+  LOCODE_TRACE_SCHEMA_VERSION,
+  createLocodeRuntimeIdentity,
+} from './runtimeIdentity.js';
 import type { CreateLocodeAgentPluginOptions } from './plugin.js';
 import {
   LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
@@ -433,6 +445,10 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const [agentDebugActiveTraceId, setAgentDebugActiveTraceId] = useState<string>();
   const [agentDebugLoading, setAgentDebugLoading] = useState(false);
   const [agentDebugWarning, setAgentDebugWarning] = useState<string>();
+  const [agentDebugMirror, setAgentDebugMirror] =
+    useState<NonNullable<AgentDebugSnapshot['mirror']>>();
+  const [agentDebugRuntime, setAgentDebugRuntime] =
+    useState<NonNullable<AgentDebugSnapshot['runtime']>>();
   const [prompt, setPrompt] = useState('');
   const [attachments, setAttachments] = useState<RuntimeAttachment[]>([]);
   const [attachmentHistory, setAttachmentHistory] = useState<WebAttachmentRecord[]>([]);
@@ -481,6 +497,30 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     },
     [],
   );
+
+  useEffect(() => {
+    const invalidateRuntime = () => {
+      hostInitializationGenerationRef.current += 1;
+      const staleHosts = [...hostCacheRef.current.values()];
+      hostCacheRef.current.clear();
+      for (const cached of staleHosts) {
+        void cached.host.session.dispose().finally(() => cached.host.dispose());
+      }
+      setHost(undefined);
+      setAppliedRuntimeConfig((current) => (current ? { ...current } : current));
+    };
+    globalThis.addEventListener?.(LOCODE_RUNTIME_INVALIDATED_EVENT, invalidateRuntime);
+    return () =>
+      globalThis.removeEventListener?.(LOCODE_RUNTIME_INVALIDATED_EVENT, invalidateRuntime);
+  }, []);
+
+  useEffect(() => {
+    if (!running || !host) return;
+    const timer = window.setInterval(() => {
+      void refreshAgentDebug(host);
+    }, 2_000);
+    return () => window.clearInterval(timer);
+  }, [host, running]);
 
   useEffect(() => {
     if (hostCacheProjectIdRef.current !== projectId) {
@@ -917,6 +957,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         runSavedTestCases: runSavedTestCasesThroughTestCenter,
         allowAllPermissions: (request) =>
           shouldAutoAllowPermission(allowedPermissionScopesRef.current, request),
+        runtimeIdentity: createLocodeRuntimeIdentity(),
       });
     void (async () => {
       const previousHost = hostRef.current;
@@ -1408,6 +1449,10 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         rootSessionId: nextHost.session.id,
         engineId: nextHost.engineId,
         provider: nextHost.provider,
+        clientBuildId: nextHost.runtimeIdentity.clientBuildId,
+        hostInstanceId: nextHost.runtimeIdentity.hostInstanceId,
+        pageWorkflowProtocolVersion: nextHost.runtimeIdentity.pageWorkflowProtocolVersion,
+        toolRegistryFingerprint: nextHost.runtimeIdentity.toolRegistryFingerprint,
       });
       return subagentRunView(record);
     } catch (error) {
@@ -1553,6 +1598,22 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       setAgentDebugSelectedTraceId(traceId);
       setAgentDebugSelectedRunId(selectedRun?.runId);
       setAgentDebugEvents(dedupeTraceEventRecords(eventRecords).map(traceEventView));
+      const mirror = nextHost.traceRecorder.getMirrorStatus();
+      const serverBuildId = nextHost.traceRecorder.getServerBuildId();
+      const clientBuildId = nextHost.runtimeIdentity.clientBuildId;
+      setAgentDebugMirror(mirror);
+      setAgentDebugRuntime({
+        clientBuildId,
+        hostInstanceId: nextHost.runtimeIdentity.hostInstanceId,
+        pageWorkflowProtocolVersion: nextHost.runtimeIdentity.pageWorkflowProtocolVersion,
+        toolRegistryFingerprint: nextHost.runtimeIdentity.toolRegistryFingerprint,
+        ...(serverBuildId ? { serverBuildId } : {}),
+        ...(serverBuildId &&
+        serverBuildId !== 'development' &&
+        !clientBuildId.startsWith(serverBuildId.slice(0, 8))
+          ? { versionMismatch: true }
+          : {}),
+      });
       setAgentDebugWarning(
         totalEventRecords > eventRecords.length
           ? `该 Trace 共 ${totalEventRecords} 条本地记录，仅显示最新 ${eventRecords.length} 条。导出包仍包含完整保留范围。`
@@ -1570,6 +1631,72 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     setTimelineItems(transcriptToTimelineItems(messages));
     setRawEvents([]);
     clearPendingPermissions();
+  }
+
+  async function preparePageWorkflowMigration(
+    nextHost: LocodeRuntimeHost,
+    userText: string,
+  ): Promise<{ prompt?: string; count: number }> {
+    if (!subagentsEnabled || !isPageWorkflowContinuation(userText)) return { count: 0 };
+    const [messages, sessionRecord, records] = await Promise.all([
+      nextHost.session.getMessages(),
+      nextHost.db.sessions.get(nextHost.session.id),
+      nextHost.subagentStore.list({
+        projectId: nextHost.projectId,
+        sessionId: nextHost.session.id,
+        includeTerminal: true,
+        limit: 100,
+      }),
+    ]);
+    const attempts = stringRecord(sessionRecord?.metadata?.pageWorkflowMigrationAttempts);
+    const analysis = analyzeLegacyPageMigration({
+      messages,
+      subagentRuns: records,
+      resumedProtocolVersion: nextHost.resumedPageWorkflowProtocolVersion,
+      currentProtocolVersion: LOCODE_PAGE_WORKFLOW_PROTOCOL_VERSION,
+      attempts,
+    });
+    const candidates = [];
+    for (const candidate of analysis.candidates) {
+      const resolved = await nextHost.workspace.resolvePath(
+        candidate.targetPath,
+        nextHost.workspace.cwd(),
+      );
+      const target = await nextHost.workspace.readTextWithMetadata(resolved).catch(() => undefined);
+      if (!target) continue;
+      if (candidate.workOrder.page.mode === 'create' && target.exists) continue;
+      if (candidate.workOrder.page.mode === 'edit' && !target.exists) continue;
+      candidates.push(candidate);
+    }
+    if (candidates.length === 0) {
+      if (analysis.invalidWorkOrders.length > 0) {
+        appendLocalSystemMessageToState(
+          setTimelineItems,
+          '旧页面任务无法自动迁移',
+          `有 ${analysis.invalidWorkOrders.length} 个历史工作订单缺少必需字段，系统没有猜测路径或页面标识。`,
+        );
+      }
+      return { count: 0 };
+    }
+    const now = new Date().toISOString();
+    const nextAttempts = { ...attempts };
+    for (const candidate of candidates) nextAttempts[candidate.attemptKey] = now;
+    await nextHost.db.sessions.update(nextHost.session.id, {
+      metadata: {
+        ...(sessionRecord?.metadata ?? {}),
+        pageWorkflowMigrationAttempts: nextAttempts,
+        pageWorkflowProtocolVersion: LOCODE_PAGE_WORKFLOW_PROTOCOL_VERSION,
+      },
+    });
+    appendLocalSystemMessageToState(
+      setTimelineItems,
+      '正在迁移旧版本页面任务',
+      `检测到 ${candidates.length} 个旧 Runtime 中断的页面任务，已标记旧权限结论为历史，并要求当前 ${LOCODE_PAGE_WORKFLOW_PROTOCOL_VERSION} 工作流重新委派。`,
+    );
+    return {
+      prompt: buildPageMigrationPrompt(candidates, LOCODE_PAGE_WORKFLOW_PROTOCOL_VERSION),
+      count: candidates.length,
+    };
   }
 
   function persistRuntimePreferences(patch: AgentRuntimePreferences, reason: string) {
@@ -2125,17 +2252,68 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       sessionId: nextHost.session.id,
       rootSessionId: nextHost.session.id,
       agentId: 'main',
+      clientBuildId: nextHost.runtimeIdentity.clientBuildId,
+      hostInstanceId: nextHost.runtimeIdentity.hostInstanceId,
+      pageWorkflowProtocolVersion: nextHost.runtimeIdentity.pageWorkflowProtocolVersion,
+      toolRegistryFingerprint: nextHost.runtimeIdentity.toolRegistryFingerprint,
       level: traceLevel,
     });
     activeTraceContextRef.current = trace;
     setAgentDebugActiveTraceId(trace.traceId);
     setAgentDebugSelectedTraceId(trace.traceId);
+    const migration: { prompt?: string; count: number } = await preparePageWorkflowMigration(
+      nextHost,
+      text,
+    ).catch((error) => {
+      appendLocalSystemMessageToState(
+        setTimelineItems,
+        '旧页面任务迁移检查失败',
+        `本轮仍可继续，但不会猜测或自动重试历史工作订单：${errorToMessage(error)}`,
+      );
+      return { count: 0 };
+    });
+    emitAgentTrace(nextHost.traceRecorder, {
+      source: 'locode.bridge',
+      level: 'info',
+      category: 'run',
+      name: 'locode.run.started',
+      context: trace,
+      data: {
+        traceSchemaVersion: LOCODE_TRACE_SCHEMA_VERSION,
+        clientBuildId: nextHost.runtimeIdentity.clientBuildId,
+        hostInstanceId: nextHost.runtimeIdentity.hostInstanceId,
+        pageWorkflowProtocolVersion: nextHost.runtimeIdentity.pageWorkflowProtocolVersion,
+        toolRegistryFingerprint: nextHost.runtimeIdentity.toolRegistryFingerprint,
+        subagentsEnabled,
+        delegationMode: subagentsEnabled ? 'auto' : 'disabled',
+        delegateToolAvailable: subagentsEnabled,
+        migrationCandidateCount: migration.count,
+      },
+    });
+    emitAgentTrace(nextHost.traceRecorder, {
+      source: 'locode.page-workflow',
+      level: 'info',
+      category: 'subagent',
+      name: 'page.delegate.decision',
+      context: trace,
+      data: {
+        subagentsEnabled,
+        delegateToolAvailable: subagentsEnabled,
+        delegationMode: subagentsEnabled ? 'auto' : 'disabled',
+        migrationCandidateCount: migration.count,
+        decision: migration.count > 0 ? 'migration_required' : 'model_decides',
+        clientBuildId: nextHost.runtimeIdentity.clientBuildId,
+        hostInstanceId: nextHost.runtimeIdentity.hostInstanceId,
+        pageWorkflowProtocolVersion: nextHost.runtimeIdentity.pageWorkflowProtocolVersion,
+        toolRegistryFingerprint: nextHost.runtimeIdentity.toolRegistryFingerprint,
+      },
+    });
     if (options.autoTitle) void maybeGenerateSessionTitle(nextHost, text, modelSelection);
     const runtimeChatMode = appliedRuntimeConfig?.chatMode ?? chatMode;
     try {
       const designPlanFilePath =
         runtimeChatMode === 'design' ? await ensureDesignPlanFilePath(nextHost, text) : undefined;
-      const inputText = buildLocodePrompt(
+      const locodePrompt = buildLocodePrompt(
         text,
         optionsRef.current,
         pluginContextRef.current,
@@ -2144,7 +2322,16 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         designPlanFilePath,
         nextHost.engineId,
       );
-      const inputMetadata = { source: 'locode', chatMode: runtimeChatMode };
+      const inputText = migration.prompt ? `${migration.prompt}\n\n${locodePrompt}` : locodePrompt;
+      const inputMetadata = {
+        source: 'locode',
+        chatMode: runtimeChatMode,
+        clientBuildId: nextHost.runtimeIdentity.clientBuildId,
+        hostInstanceId: nextHost.runtimeIdentity.hostInstanceId,
+        pageWorkflowProtocolVersion: nextHost.runtimeIdentity.pageWorkflowProtocolVersion,
+        toolRegistryFingerprint: nextHost.runtimeIdentity.toolRegistryFingerprint,
+        pageWorkflowMigrationCount: migration.count,
+      };
       const input =
         inputAttachments.length > 0
           ? { text: inputText, attachments: inputAttachments, metadata: inputMetadata, trace }
@@ -2347,6 +2534,10 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
             traceId: trace?.traceId,
             rootRunId: trace?.rootRunId,
             parentRunId: trace?.runId,
+            clientBuildId: nextHost.runtimeIdentity.clientBuildId,
+            hostInstanceId: nextHost.runtimeIdentity.hostInstanceId,
+            pageWorkflowProtocolVersion: nextHost.runtimeIdentity.pageWorkflowProtocolVersion,
+            toolRegistryFingerprint: nextHost.runtimeIdentity.toolRegistryFingerprint,
           })
           .then((next) => {
             if (!next) return;
@@ -2779,6 +2970,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
             events: agentDebugEvents,
             loading: agentDebugLoading,
             warning: agentDebugWarning,
+            mirror: agentDebugMirror,
+            runtime: agentDebugRuntime,
           } satisfies AgentDebugSnapshot,
           pendingPermissions,
           running,
@@ -3180,6 +3373,15 @@ function stringField(value: Record<string, unknown> | undefined, key: string): s
   return typeof candidate === 'string' ? candidate : undefined;
 }
 
+function stringRecord(value: unknown): Record<string, string> {
+  if (!isPlainRecord(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string',
+    ),
+  );
+}
+
 function downloadBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -3222,6 +3424,9 @@ function appliedRuntimeConfigEquals(
 
 function runtimeHostConfigurationKey(projectId: string, config: AppliedRuntimeConfig): string {
   return JSON.stringify({
+    clientBuildId: LOCODE_RUNTIME_IDENTITY_SEED.clientBuildId,
+    runtimeModuleGeneration: LOCODE_RUNTIME_IDENTITY_SEED.runtimeModuleGeneration,
+    pageWorkflowProtocolVersion: LOCODE_RUNTIME_IDENTITY_SEED.pageWorkflowProtocolVersion,
     projectId,
     engineId: config.engineId,
     provider: config.modelSelection.provider,

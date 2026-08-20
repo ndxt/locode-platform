@@ -391,6 +391,19 @@ export class QueryEngine {
               continue;
             }
             const exhausted = toolInputRecoveryExhausted(toolInputError);
+            emitAgentTrace(this.container.adapters.trace, {
+              source: 'core.runtime',
+              level: 'error',
+              category: 'tool',
+              name: 'tool.input.recovery_exhausted',
+              context: turnTrace,
+              data: {
+                toolName: toolInputError.toolName,
+                errorCode: exhausted.code,
+                attempt: toolInputRecoveries + 1,
+                ...diagnostic,
+              },
+            });
             await this.finalizeFailedRootSubagents(turnTrace, exhausted.message);
             yield runtimeError(exhausted.message, this.agentId, exhausted, turnTrace);
             yield makeFinalResult(finalText, true, 'tool_input_invalid', usage, [
@@ -471,6 +484,19 @@ export class QueryEngine {
               continue;
             }
             const exhausted = toolInputRecoveryExhausted(error);
+            emitAgentTrace(this.container.adapters.trace, {
+              source: 'core.runtime',
+              level: 'error',
+              category: 'tool',
+              name: 'tool.input.recovery_exhausted',
+              context: turnTrace,
+              data: {
+                toolName: error.toolName,
+                errorCode: exhausted.code,
+                attempt: toolInputRecoveries + 1,
+                ...diagnostic,
+              },
+            });
             await this.finalizeFailedRootSubagents(turnTrace, exhausted.message);
             yield runtimeError(exhausted.message, this.agentId, exhausted, turnTrace);
             yield makeFinalResult(finalText, true, 'tool_input_invalid', usage, [

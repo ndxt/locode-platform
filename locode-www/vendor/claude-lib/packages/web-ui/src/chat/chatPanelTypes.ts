@@ -89,6 +89,16 @@ export interface AgentSubagentRunView {
   state: AgentSubagentRunState;
   background: boolean;
   model?: string;
+  clientBuildId?: string;
+  hostInstanceId?: string;
+  pageWorkflowProtocolVersion?: string;
+  toolRegistryFingerprint?: string;
+  historicalRuntime?: boolean;
+  terminalSource?: string;
+  activeMs?: number;
+  permissionWaitMs?: number;
+  writerWaitMs?: number;
+  lastMilestone?: string;
   latestActivity?: string;
   retryAt?: string;
   limitingDimension?: string;
@@ -213,6 +223,24 @@ export interface AgentDebugSnapshot {
   events: AgentTraceEventView[];
   loading?: boolean;
   warning?: string;
+  mirror?: {
+    localEvents: number;
+    serverAcceptedEvents: number;
+    pendingEvents: number;
+    lastSuccessAt?: string;
+    lastError?: string;
+    lastErrorCode?: string;
+    droppedEvents: number;
+    backoffUntil?: string;
+  };
+  runtime?: {
+    clientBuildId: string;
+    hostInstanceId: string;
+    pageWorkflowProtocolVersion: string;
+    toolRegistryFingerprint: string;
+    serverBuildId?: string;
+    versionMismatch?: boolean;
+  };
 }
 
 export interface ChatContextUsage {

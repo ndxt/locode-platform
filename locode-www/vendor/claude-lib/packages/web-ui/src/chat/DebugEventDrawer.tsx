@@ -1,13 +1,4 @@
-import {
-  Bug,
-  Copy,
-  Download,
-  Pause,
-  Play,
-  Search,
-  Trash2,
-  X,
-} from 'lucide-react'
+import { Bug, Copy, Download, Pause, Play, Search, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { eventLabel, formatEvent } from './format.js'
 import type {
@@ -80,8 +71,7 @@ export function DebugEventDrawer({
     ],
   )
   const rawEvents = useMemo(
-    () =>
-      selectedTraceId === debug?.activeTraceId ? filterRawEvents(events, query, level) : [],
+    () => (selectedTraceId === debug?.activeTraceId ? filterRawEvents(events, query, level) : []),
     [debug?.activeTraceId, events, level, query, selectedTraceId],
   )
   const sources = useMemo(
@@ -115,11 +105,12 @@ export function DebugEventDrawer({
   const requestAttemptCount = traceEvents.filter(event =>
     /model\.upstream\.attempt\.started$/i.test(event.type),
   ).length
-  const modelRequestCount = new Set(
-    traceEvents.map(event => event.modelRequestId).filter(Boolean),
-  ).size
+  const modelRequestCount = new Set(traceEvents.map(event => event.modelRequestId).filter(Boolean))
+    .size
   const retryCount = Math.max(0, requestAttemptCount - modelRequestCount)
   const visibleCount = traceEvents.length + rawEvents.length
+  const traceWideEvents = (debug?.events ?? []).filter(event => event.traceId === selectedTraceId)
+  const causalSummary = summarizeTraceCause(traceWideEvents)
 
   return (
     <div className="debug-drawer" role="dialog" aria-label="Agent 调试">
@@ -159,7 +150,8 @@ export function DebugEventDrawer({
             {!debug?.runs.length ? <option value="">当前内存事件</option> : null}
             {runOptions.map(({ run, depth }) => (
               <option value={run.runId} key={run.runId}>
-                {'↳ '.repeat(depth)}{formatRunLabel(run)}
+                {'↳ '.repeat(depth)}
+                {formatRunLabel(run)}
               </option>
             ))}
           </select>
@@ -190,29 +182,46 @@ export function DebugEventDrawer({
         <span>{visibleCount} 个事件</span>
         {selectedRun?.engineId ? <span>{selectedRun.engineId}</span> : null}
         {selectedRun?.displayName ? (
-          <span>{selectedRun.displayName}{selectedRun.role ? ` · ${selectedRun.role}` : ''}</span>
+          <span>
+            {selectedRun.displayName}
+            {selectedRun.role ? ` · ${selectedRun.role}` : ''}
+          </span>
         ) : null}
         {selectedRun?.subagentState ? <span>子 Agent {selectedRun.subagentState}</span> : null}
-        {selectedRun?.provider || selectedRun?.model
-          ? <span>{[selectedRun.provider, selectedRun.model].filter(Boolean).join(' / ')}</span>
-          : null}
-        {selectedRun?.durationMs !== undefined
-          ? <span>运行 {formatDuration(selectedRun.durationMs)}</span>
-          : null}
-        {selectedRun?.modelDurationMs !== undefined
-          ? <span>模型 {formatDuration(selectedRun.modelDurationMs)}</span>
-          : null}
-        {selectedRun?.firstTokenLatencyMs !== undefined
-          ? <span>首 Token {formatDuration(selectedRun.firstTokenLatencyMs)}</span>
-          : null}
-        {selectedRun?.inputTokens !== undefined || selectedRun?.outputTokens !== undefined
-          ? <span>Token {selectedRun.inputTokens ?? 0} → {selectedRun.outputTokens ?? 0}</span>
-          : null}
+        {selectedRun?.provider || selectedRun?.model ? (
+          <span>{[selectedRun.provider, selectedRun.model].filter(Boolean).join(' / ')}</span>
+        ) : null}
+        {selectedRun?.durationMs !== undefined ? (
+          <span>运行 {formatDuration(selectedRun.durationMs)}</span>
+        ) : null}
+        {selectedRun?.modelDurationMs !== undefined ? (
+          <span>模型 {formatDuration(selectedRun.modelDurationMs)}</span>
+        ) : null}
+        {selectedRun?.firstTokenLatencyMs !== undefined ? (
+          <span>首 Token {formatDuration(selectedRun.firstTokenLatencyMs)}</span>
+        ) : null}
+        {selectedRun?.inputTokens !== undefined || selectedRun?.outputTokens !== undefined ? (
+          <span>
+            Token {selectedRun.inputTokens ?? 0} → {selectedRun.outputTokens ?? 0}
+          </span>
+        ) : null}
         {modelRequestCount > 0 ? <span>模型请求 {modelRequestCount}</span> : null}
         {retryCount > 0 ? <span>重试 {retryCount}</span> : null}
         {selectedRun?.transportEnd ? <span>传输 {selectedRun.transportEnd}</span> : null}
         {selectedRun?.protocolOutcome ? <span>协议 {selectedRun.protocolOutcome}</span> : null}
         {selectedRun?.errorCode ? <span>错误 {selectedRun.errorCode}</span> : null}
+        {debug?.mirror ? (
+          <span>
+            镜像 本地 {debug.mirror.localEvents} / 服务端 {debug.mirror.serverAcceptedEvents} /
+            待同步 {debug.mirror.pendingEvents}
+          </span>
+        ) : null}
+        {debug?.runtime ? (
+          <span>
+            Runtime {debug.runtime.pageWorkflowProtocolVersion} ·{' '}
+            {debug.runtime.clientBuildId.slice(0, 12)}
+          </span>
+        ) : null}
         {selectedTraceId ? (
           <button
             className="text-button"
@@ -223,6 +232,19 @@ export function DebugEventDrawer({
           </button>
         ) : null}
       </div>
+
+      {causalSummary ? <div className="debug-warning">因果摘要：{causalSummary}</div> : null}
+      {debug?.runtime?.versionMismatch ? (
+        <div className="debug-warning">
+          浏览器与服务端构建版本不一致，请刷新页面或重启开发服务后再验证。
+        </div>
+      ) : null}
+      {debug?.mirror?.lastError ? (
+        <div className="debug-warning">
+          Trace 镜像待恢复：{debug.mirror.lastErrorCode ?? 'MIRROR_FAILED'} ·{' '}
+          {debug.mirror.lastError}
+        </div>
+      ) : null}
 
       {debug?.warning ? <div className="debug-warning">{debug.warning}</div> : null}
 
@@ -237,7 +259,11 @@ export function DebugEventDrawer({
         </label>
         <select value={source} onChange={event => setSource(event.target.value)}>
           <option value="all">全部来源</option>
-          {sources.map(value => <option value={value} key={value}>{value}</option>)}
+          {sources.map(value => (
+            <option value={value} key={value}>
+              {value}
+            </option>
+          ))}
         </select>
         <select value={level} onChange={event => setLevel(event.target.value)}>
           <option value="all">全部级别</option>
@@ -248,26 +274,45 @@ export function DebugEventDrawer({
         </select>
         <select value={eventType} onChange={event => setEventType(event.target.value)}>
           <option value="all">全部事件</option>
-          {eventTypes.map(value => <option value={value} key={value}>{value}</option>)}
+          {eventTypes.map(value => (
+            <option value={value} key={value}>
+              {value}
+            </option>
+          ))}
         </select>
         <select value={agent} onChange={event => setAgent(event.target.value)}>
           <option value="all">全部 Agent</option>
-          {agents.map(value => <option value={value} key={value}>{value}</option>)}
+          {agents.map(value => (
+            <option value={value} key={value}>
+              {value}
+            </option>
+          ))}
         </select>
         <select value={tool} onChange={event => setTool(event.target.value)}>
           <option value="all">全部工具</option>
-          {tools.map(value => <option value={value} key={value}>{value}</option>)}
+          {tools.map(value => (
+            <option value={value} key={value}>
+              {value}
+            </option>
+          ))}
         </select>
         <select value={model} onChange={event => setModel(event.target.value)}>
           <option value="all">全部模型</option>
-          {models.map(value => <option value={value} key={value}>{value}</option>)}
+          {models.map(value => (
+            <option value={value} key={value}>
+              {value}
+            </option>
+          ))}
         </select>
       </div>
 
       <div className="debug-event-list" ref={listRef}>
         {visibleCount === 0 ? <div className="muted">没有匹配的 Trace 事件</div> : null}
         {traceEvents.map(record => (
-          <details className={`event-row ${record.level === 'error' ? 'error' : ''}`} key={record.eventId}>
+          <details
+            className={`event-row ${record.level === 'error' ? 'error' : ''}`}
+            key={record.eventId}
+          >
             <summary>
               <span className={`event-level event-level-${record.level}`}>{record.level}</span>
               <span>{record.type}</span>
@@ -289,7 +334,10 @@ export function DebugEventDrawer({
           </details>
         ))}
         {rawEvents.map(record => (
-          <details className={isErrorEvent(record) ? 'event-row error' : 'event-row'} key={record.id}>
+          <details
+            className={isErrorEvent(record) ? 'event-row error' : 'event-row'}
+            key={record.id}
+          >
             <summary>
               <span className="event-level event-level-info">raw</span>
               <span>{eventLabel(record.event)}</span>
@@ -302,7 +350,11 @@ export function DebugEventDrawer({
       </div>
 
       <div className="debug-drawer-footer">
-        <button className="secondary-button" onClick={() => onExport(selectedTraceId)} disabled={!selectedTraceId}>
+        <button
+          className="secondary-button"
+          onClick={() => onExport(selectedTraceId)}
+          disabled={!selectedTraceId}
+        >
           <Download size={14} /> 导出 Trace
         </button>
         <button
@@ -345,6 +397,37 @@ function filterTraceEvents(
     if (!normalized) return true
     return safeStringify(event).toLowerCase().includes(normalized)
   })
+}
+
+function summarizeTraceCause(events: AgentTraceEventView[]): string | undefined {
+  if (events.length === 0) return undefined
+  const hasEvent = (suffix: string) => events.some(event => event.type.endsWith(suffix))
+  const pageDelegateCount = events.filter(event =>
+    event.type.endsWith('page.delegate.started'),
+  ).length
+  const delegateDecision = hasEvent('page.delegate.decision')
+  const pageSubmitCount = events.filter(event => event.type.endsWith('page.submit.started')).length
+  const permissionRequests = events.filter(event => /permission\.requested$/.test(event.type))
+  const permissionClosed = events.filter(event => /permission\.(resolved|closed)$/.test(event.type))
+  if (pageDelegateCount === 0 && pageSubmitCount === 0) {
+    return delegateDecision
+      ? '本轮已记录委派能力，但模型没有启动页面子 Agent，也没有执行页面提交；历史失败不能代表当前 Runtime。'
+      : '本轮没有页面委派能力快照，也没有执行页面提交，请检查子代理开关和 Runtime 版本。'
+  }
+  if (permissionRequests.length > permissionClosed.length) {
+    return `存在 ${permissionRequests.length - permissionClosed.length} 个未关闭的权限请求。`
+  }
+  if (hasEvent('page.atomic_write.completed') && hasEvent('page.validate.failed')) {
+    return '页面已原子写入，但后续页面校验失败。'
+  }
+  if (hasEvent('page.atomic_write.completed') && hasEvent('page.diff.completed')) {
+    return '页面已原子写入，并完成 Validate / Diff。'
+  }
+  if (hasEvent('page.submit.rejected')) return '页面 Submit 在写入前被契约或工作订单校验拒绝。'
+  if (hasEvent('page.atomic_write.failed')) return '页面 Submit 已通过，原子写入阶段失败。'
+  if (hasEvent('subagent.run.terminal'))
+    return '子 Agent 已产生权威终态，请查看主要错误码和终态来源。'
+  return undefined
 }
 
 function buildRunOptions(
@@ -408,5 +491,8 @@ async function copyText(value: string): Promise<void> {
 }
 
 function isErrorEvent(record: RuntimeEventRecord): boolean {
-  return record.event.type === 'runtime_error' || ('isError' in record.event && Boolean(record.event.isError))
+  return (
+    record.event.type === 'runtime_error' ||
+    ('isError' in record.event && Boolean(record.event.isError))
+  )
 }

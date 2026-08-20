@@ -90,6 +90,10 @@ export interface SubagentRunMetrics {
   permissionWaitCount?: number;
   /** Wall-clock milliseconds spent with at least one unresolved permission prompt. */
   permissionWaitMs?: number;
+  /** Wall-clock milliseconds spent waiting for a conflicting workspace writer. */
+  writerWaitMs?: number;
+  /** Last workflow milestone confirmed by the executor. */
+  lastMilestone?: string;
   phase: SubagentPhase;
 }
 

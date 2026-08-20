@@ -121,6 +121,8 @@
       "title": "Agent squad",
       "activeCount": "{{count}} active",
       "doneCount": "{{count}} completed",
+      "terminalCounts": "{{success}} succeeded / {{incomplete}} incomplete / {{failed}} failed",
+      "historicalRuntime": "legacy runtime",
       "stopAll": "Stop all",
       "roleModels": "Role models (same provider)",
       "inheritModel": "Inherit primary · {{model}}",

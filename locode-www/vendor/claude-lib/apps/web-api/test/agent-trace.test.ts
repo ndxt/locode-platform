@@ -84,6 +84,10 @@ test('trace request validates IDs, clamps level, and echoes the resolved context
       'x-locode-agent-run-id': 'run_123',
       'x-locode-model-request-id': 'model_123',
       'x-locode-agent-trace-level': 'detailed',
+      'x-locode-client-build-id': 'abc123-2026-08-20T00:00:00.000Z',
+      'x-locode-host-instance-id': 'host_runtime_1',
+      'x-locode-page-workflow-protocol-version': 'v2',
+      'x-locode-tool-registry-fingerprint': 'fnv1a-12345678',
     }),
     config,
   );
@@ -91,6 +95,10 @@ test('trace request validates IDs, clamps level, and echoes the resolved context
   assert.match(resolved.context.traceId, /^trace_[A-Za-z0-9]+$/);
   assert.equal(resolved.context.runId, 'run_123');
   assert.equal(resolved.context.modelRequestId, 'model_123');
+  assert.equal(resolved.context.clientBuildId, 'abc123-2026-08-20T00:00:00.000Z');
+  assert.equal(resolved.context.hostInstanceId, 'host_runtime_1');
+  assert.equal(resolved.context.pageWorkflowProtocolVersion, 'v2');
+  assert.equal(resolved.context.toolRegistryFingerprint, 'fnv1a-12345678');
   assert.equal(resolved.captureLevel, 'metadata');
   assert.equal(resolved.responseHeaders['x-locode-agent-trace-id'], resolved.context.traceId);
   assert.equal(resolved.responseHeaders['x-locode-agent-trace-level'], 'metadata');

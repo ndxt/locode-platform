@@ -21,3 +21,10 @@ export {
 } from './runtimeHost.js';
 
 export { resolveAgentApiPath } from './agentApi.js';
+
+export {
+  LOCODE_PAGE_WORKFLOW_PROTOCOL_VERSION,
+  LOCODE_RUNTIME_IDENTITY_SEED,
+  LOCODE_TRACE_SCHEMA_VERSION,
+  type LocodeRuntimeIdentity,
+} from './runtimeIdentity.js';

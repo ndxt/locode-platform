@@ -469,12 +469,23 @@ describe('browser agent trace recorder', () => {
           runId: 'run-1',
           rootRunId: 'run-1',
           modelRequestId: 'model-1',
+          clientBuildId: 'abc123-2026-08-20T00:00:00.000Z',
+          hostInstanceId: 'host_runtime_1',
+          pageWorkflowProtocolVersion: 'v2',
+          toolRegistryFingerprint: 'fnv1a-12345678',
           level: 'metadata',
         },
       })) {
         events.push(event);
       }
       expect(events.at(-1)?.type).toBe('error');
+      const requestHeaders = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
+      expect(requestHeaders.get('x-locode-client-build-id')).toBe(
+        'abc123-2026-08-20T00:00:00.000Z',
+      );
+      expect(requestHeaders.get('x-locode-host-instance-id')).toBe('host_runtime_1');
+      expect(requestHeaders.get('x-locode-page-workflow-protocol-version')).toBe('v2');
+      expect(requestHeaders.get('x-locode-tool-registry-fingerprint')).toBe('fnv1a-12345678');
       await recorder.flush();
 
       const records = await recorder.listEvents({ traceId: 'trace-1', includeDetail: true });
@@ -699,6 +710,183 @@ describe('browser agent trace recorder', () => {
   });
 });
 
+describe('agent trace confirmed mirror', () => {
+  it('does not let an overlapping flush acknowledgement remove newer events', async () => {
+    const db = createDb();
+    let releaseFirst!: () => void;
+    const firstResponseGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const eventBodies: Array<{
+      mirrorBatchId: string;
+      events: AgentTraceEvent[];
+      detailEvents: AgentTraceEvent[];
+    }> = [];
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).endsWith('/config')) {
+        return new Response(JSON.stringify({ enabled: true, apiEnabled: true }));
+      }
+      const body = JSON.parse(String(init?.body)) as (typeof eventBodies)[number];
+      eventBodies.push(body);
+      if (eventBodies.length === 1) await firstResponseGate;
+      return mirrorAck(body);
+    });
+    const recorder = createBrowserAgentTraceRecorder({
+      db,
+      level: 'metadata',
+      fetchImpl: fetchMock as typeof fetch,
+      flushIntervalMs: 60_000,
+    });
+
+    await recorder.emit(traceEvent('run.first'));
+    const firstFlush = recorder.flush();
+    await vi.waitFor(() => expect(eventBodies).toHaveLength(1));
+    await recorder.emit(traceEvent('run.second'));
+    const secondFlush = recorder.flush();
+    releaseFirst();
+    await Promise.all([firstFlush, secondFlush]);
+
+    expect(eventBodies).toHaveLength(2);
+    expect(eventBodies[0]?.events[0]?.name).toBe('run.first');
+    expect(eventBodies[1]?.events[0]?.name).toBe('run.second');
+    expect(recorder.getMirrorStatus()).toMatchObject({
+      pendingEvents: 0,
+      serverAcceptedEvents: 2,
+    });
+    await recorder.close();
+  });
+
+  it('retains a failed batch and retries it with the same id until fully acknowledged', async () => {
+    const db = createDb();
+    let nowMs = Date.parse('2026-08-20T00:00:00.000Z');
+    let eventAttempts = 0;
+    const batchIds: string[] = [];
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).endsWith('/config')) {
+        return new Response(
+          JSON.stringify({ enabled: true, apiEnabled: true, maxLevel: 'detailed' }),
+        );
+      }
+      const body = JSON.parse(String(init?.body)) as {
+        mirrorBatchId: string;
+        events: unknown[];
+        detailEvents: unknown[];
+      };
+      batchIds.push(body.mirrorBatchId);
+      eventAttempts += 1;
+      if (eventAttempts === 1) return new Response('temporary', { status: 500 });
+      if (eventAttempts === 2) {
+        return new Response(
+          JSON.stringify({
+            mirrorBatchId: body.mirrorBatchId,
+            accepted: 0,
+            acceptedDetail: 0,
+            rejected: body.events.length + body.detailEvents.length,
+            code: 'AGENT_TRACE_PARTIAL_ACK',
+          }),
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          mirrorBatchId: body.mirrorBatchId,
+          accepted: body.events.length,
+          acceptedDetail: body.detailEvents.length,
+          rejected: 0,
+        }),
+      );
+    });
+    const recorder = createBrowserAgentTraceRecorder({
+      db,
+      level: 'metadata',
+      fetchImpl: fetchMock as typeof fetch,
+      now: () => new Date(nowMs),
+    });
+
+    await recorder.emit(traceEvent('run.started'));
+    await recorder.flush();
+    expect(recorder.getMirrorStatus().pendingEvents).toBe(1);
+    nowMs += 1_000;
+    await recorder.flush();
+    expect(recorder.getMirrorStatus().pendingEvents).toBe(1);
+    nowMs += 2_000;
+    await recorder.flush();
+
+    expect(batchIds).toHaveLength(3);
+    expect(new Set(batchIds).size).toBe(1);
+    expect(recorder.getMirrorStatus()).toMatchObject({
+      pendingEvents: 0,
+      serverAcceptedEvents: 1,
+      droppedEvents: 0,
+    });
+    await recorder.close();
+  });
+
+  it('does not persist per-frame model details in metadata mode', async () => {
+    const db = createDb();
+    const recorder = createBrowserAgentTraceRecorder({
+      db,
+      level: 'metadata',
+      fetchImpl: sidecarDisabledFetch(),
+    });
+    for (let index = 0; index < 100; index += 1) {
+      await recorder.emit(traceEvent('model.proxy.frames.detail', { index }, 'model'));
+    }
+    await recorder.emit(traceEvent('model.request.completed', { chunkCount: 100 }, 'model'));
+    await recorder.flush();
+
+    const records = await recorder.listEvents({ traceId: 'trace-1' });
+    expect(records.filter((record) => record.event === 'model.model.proxy.frames.detail')).toEqual(
+      [],
+    );
+    expect(records.some((record) => record.event.endsWith('model.request.completed'))).toBe(true);
+    await recorder.close();
+  });
+
+  it('uses the authoritative sub-agent terminal status', async () => {
+    const db = createDb();
+    const recorder = createBrowserAgentTraceRecorder({
+      db,
+      level: 'metadata',
+      fetchImpl: sidecarDisabledFetch(),
+    });
+    await recorder.emit(
+      traceEvent('subagent.run.terminal', { status: 'incomplete' }, 'subagent', 'warn'),
+    );
+    await recorder.flush();
+    await expect(recorder.listRuns({ traceId: 'trace-1' })).resolves.toEqual([
+      expect.objectContaining({ status: 'incomplete' }),
+    ]);
+    await recorder.close();
+  });
+
+  it('redacts workspace paths and scope lists in metadata and detailed records', async () => {
+    const db = createDb();
+    const recorder = createBrowserAgentTraceRecorder({
+      db,
+      level: 'detailed',
+      fetchImpl: sidecarDisabledFetch(),
+    });
+    await recorder.emit(
+      traceEvent(
+        'workspace.writer.acquired',
+        {
+          path: 'C:\\Users\\secret\\账号列表.page.json',
+          writeScopes: ['C:\\Users\\secret\\账号列表.page.json'],
+        },
+        'workspace',
+      ),
+    );
+    await recorder.flush();
+    const records = await recorder.listEvents({ traceId: 'trace-1', includeDetail: true });
+    const serialized = JSON.stringify(records);
+    expect(serialized).not.toContain('Users');
+    expect(serialized).not.toContain('secret');
+    expect(serialized).toContain('.page.json');
+    expect(serialized).toContain('sha256');
+    await recorder.close();
+  });
+});
+
 function createDb(): ClaudeWebDatabase {
   const db = new ClaudeWebDatabase(`agent-trace-test-${crypto.randomUUID()}`);
   databases.push(db);
@@ -711,6 +899,22 @@ function sidecarDisabledFetch(): typeof fetch {
       status: 200,
       headers: { 'content-type': 'application/json' },
     }),
+  );
+}
+
+function mirrorAck(body: {
+  mirrorBatchId: string;
+  events: unknown[];
+  detailEvents: unknown[];
+}): Response {
+  return new Response(
+    JSON.stringify({
+      mirrorBatchId: body.mirrorBatchId,
+      accepted: body.events.length,
+      acceptedDetail: body.detailEvents.length,
+      rejected: 0,
+    }),
+    { headers: { 'content-type': 'application/json' } },
   );
 }
 

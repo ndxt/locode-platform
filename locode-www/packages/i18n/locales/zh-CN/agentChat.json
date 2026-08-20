@@ -119,6 +119,8 @@
       "title": "Agent 小队",
       "activeCount": "{{count}} 个运行中",
       "doneCount": "{{count}} 个已完成",
+      "terminalCounts": "成功 {{success}} / 未完成 {{incomplete}} / 失败 {{failed}}",
+      "historicalRuntime": "旧版本运行",
       "stopAll": "全部停止",
       "roleModels": "角色模型（同一提供方）",
       "inheritModel": "继承主模型 · {{model}}",

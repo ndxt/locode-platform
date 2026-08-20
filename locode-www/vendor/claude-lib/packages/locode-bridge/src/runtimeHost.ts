@@ -80,6 +80,12 @@ import {
   LOCODE_PAGE_DELEGATE_TOOL_NAME,
   createLocodePageRuntimeToolFactory,
 } from './locodePageRuntimeTools.js';
+import {
+  LOCODE_PAGE_WORKFLOW_PROTOCOL_VERSION,
+  createLocodeRuntimeIdentity,
+  instrumentLocodeToolRegistry,
+  type LocodeRuntimeIdentity,
+} from './runtimeIdentity.js';
 
 export type LocodeChatMode = 'assistant' | 'design';
 
@@ -126,6 +132,8 @@ export interface LocodeRuntimeHost {
   projectId: string;
   traceRecorder: BrowserAgentTraceRecorder;
   subagentStore: BrowserSubagentRunStore;
+  runtimeIdentity: LocodeRuntimeIdentity;
+  resumedPageWorkflowProtocolVersion?: string;
   createSession(
     options?: Pick<CreateSessionOptions, 'sessionId' | 'resume'>,
   ): Promise<AgentSession>;
@@ -162,11 +170,13 @@ export interface LocodeRuntimeHostOptions {
   traceLevel?: AgentTraceLevel | undefined;
   traceConsoleMirror?: boolean | undefined;
   onTraceLevelChange?: ((level: AgentTraceLevel) => void) | undefined;
+  runtimeIdentity?: LocodeRuntimeIdentity | undefined;
 }
 
 export async function createLocodeRuntimeHost(
   options: LocodeRuntimeHostOptions,
 ): Promise<LocodeRuntimeHost> {
+  const runtimeIdentity = options.runtimeIdentity ?? createLocodeRuntimeIdentity();
   const db = new ClaudeWebDatabase(`claude-code-agent-locode-${safeDbName(options.projectId)}`);
   await db.open();
   const subagentStore = createBrowserSubagentRunStore({
@@ -217,6 +227,15 @@ export async function createLocodeRuntimeHost(
   };
 
   const localSkillProvider = createBrowserSkillProvider();
+  const baseToolRegistry = createLocodeRuntimeToolRegistry({
+    locodeDatabaseMcpTools: options.locodeDatabaseMcpTools,
+    locodeMenuMcpTools: options.locodeMenuMcpTools,
+    locodeArtifactService: options.locodeArtifactService,
+    refreshWorkspace: options.refreshWorkspace,
+    runSavedTestCases: options.runSavedTestCases,
+    chatMode,
+    runtimeIdentity,
+  });
   const sharedRuntimeOptions: CreateRuntimeOptions = {
     defaultModel: options.model,
     thinking: options.thinking ?? { mode: 'provider-blocks' },
@@ -241,14 +260,7 @@ export async function createLocodeRuntimeHost(
       roleModels: options.subagentRoleModels,
       availableModels: options.subagentAvailableModels,
     },
-    toolRegistry: createLocodeRuntimeToolRegistry({
-      locodeDatabaseMcpTools: options.locodeDatabaseMcpTools,
-      locodeMenuMcpTools: options.locodeMenuMcpTools,
-      locodeArtifactService: options.locodeArtifactService,
-      refreshWorkspace: options.refreshWorkspace,
-      runSavedTestCases: options.runSavedTestCases,
-      chatMode,
-    }),
+    toolRegistry: instrumentLocodeToolRegistry(baseToolRegistry, runtimeIdentity),
     adapters: {
       model: createProxyModelAdapter({
         endpoint: resolveAgentApiPath('/api/agent/model/stream'),
@@ -311,6 +323,7 @@ export async function createLocodeRuntimeHost(
     },
   };
   let runtime: AgentRuntime | undefined;
+  let resumedPageWorkflowProtocolVersion: string | undefined;
   try {
     runtime =
       engineId === 'pi'
@@ -349,9 +362,17 @@ export async function createLocodeRuntimeHost(
           chatMode,
           subagentsEnabled: options.subagentsEnabled,
           thinking: options.thinking,
+          clientBuildId: runtimeIdentity.clientBuildId,
+          hostInstanceId: runtimeIdentity.hostInstanceId,
+          pageWorkflowProtocolVersion: runtimeIdentity.pageWorkflowProtocolVersion,
+          toolRegistryFingerprint: runtimeIdentity.toolRegistryFingerprint,
         },
       });
       activeSessionId = nextSession.id;
+      const previousRecord = await db.sessions.get(nextSession.id);
+      resumedPageWorkflowProtocolVersion = stringValue(
+        previousRecord?.metadata?.pageWorkflowProtocolVersion,
+      );
       await ensureSessionRecord({
         db,
         sessionId: nextSession.id,
@@ -363,7 +384,17 @@ export async function createLocodeRuntimeHost(
           locodeProjectId: options.projectId,
           engineId,
           chatMode,
+          clientBuildId: runtimeIdentity.clientBuildId,
+          hostInstanceId: runtimeIdentity.hostInstanceId,
+          pageWorkflowProtocolVersion: runtimeIdentity.pageWorkflowProtocolVersion,
+          toolRegistryFingerprint: runtimeIdentity.toolRegistryFingerprint,
         },
+      });
+      await markLegacyPageRunsHistorical({
+        db,
+        sessionId: nextSession.id,
+        currentProtocolVersion: LOCODE_PAGE_WORKFLOW_PROTOCOL_VERSION,
+        currentBuildId: runtimeIdentity.clientBuildId,
       });
       return nextSession;
     };
@@ -384,6 +415,10 @@ export async function createLocodeRuntimeHost(
       projectId: options.projectId,
       traceRecorder,
       subagentStore,
+      runtimeIdentity,
+      get resumedPageWorkflowProtocolVersion() {
+        return resumedPageWorkflowProtocolVersion;
+      },
       createSession,
       async dispose() {
         try {
@@ -424,6 +459,7 @@ type LocodeRuntimeToolRegistryOptions = {
     | ((input: LocodeSavedTestCaseRunInput) => Promise<unknown> | unknown)
     | undefined;
   chatMode?: LocodeChatMode | undefined;
+  runtimeIdentity?: LocodeRuntimeIdentity | undefined;
 };
 
 export function createLocodeRuntimeToolRegistry(
@@ -432,7 +468,9 @@ export function createLocodeRuntimeToolRegistry(
   const registryOptions = isRuntimeToolRegistryOptions(options)
     ? options
     : { locodeDatabaseMcpTools: options };
-  const pageTools = createLocodePageRuntimeToolFactory();
+  const pageTools = createLocodePageRuntimeToolFactory({
+    runtimeIdentity: registryOptions.runtimeIdentity,
+  });
   return {
     createTools(context) {
       const coreTools = createToolPool(context);
@@ -488,7 +526,8 @@ function isRuntimeToolRegistryOptions(
     'locodeArtifactService' in value ||
     'refreshWorkspace' in value ||
     'runSavedTestCases' in value ||
-    'chatMode' in value
+    'chatMode' in value ||
+    'runtimeIdentity' in value
   );
 }
 
@@ -533,7 +572,15 @@ async function ensureSessionRecord(input: {
   metadata: Record<string, unknown>;
 }): Promise<void> {
   const existing = await input.db.sessions.get(input.sessionId);
-  if (existing) return;
+  if (existing) {
+    await input.db.sessions.update(input.sessionId, {
+      engineId: input.metadata.engineId === 'pi' ? 'pi' : 'claude',
+      provider: input.provider,
+      model: input.model,
+      metadata: { ...(existing.metadata ?? {}), ...input.metadata },
+    });
+    return;
+  }
   const now = new Date().toISOString();
   await input.db.sessions.put({
     sessionId: input.sessionId,
@@ -550,6 +597,39 @@ async function ensureSessionRecord(input: {
   });
 }
 
+async function markLegacyPageRunsHistorical(input: {
+  db: ClaudeWebDatabase;
+  sessionId: string;
+  currentProtocolVersion: string;
+  currentBuildId: string;
+}): Promise<void> {
+  const records = await input.db.subagentRuns.where('sessionId').equals(input.sessionId).toArray();
+  const transientCodes = new Set([
+    'AGENT_TIMEOUT',
+    'AGENT_PERMISSION_TIMEOUT',
+    'AGENT_HOST_RESTARTED',
+  ]);
+  const historical = records.filter((record) => {
+    if (record.role !== 'locode-page-writer') return false;
+    if (record.pageWorkflowProtocolVersion === input.currentProtocolVersion) return false;
+    if (record.errorCode) return transientCodes.has(record.errorCode);
+    return /write permission|waiting_permission|权限等待|permission timeout/i.test(
+      `${record.summary ?? ''}\n${record.errorMessage ?? ''}\n${record.latestActivity ?? ''}`,
+    );
+  });
+  if (historical.length === 0) return;
+  await input.db.subagentRuns.bulkPut(
+    historical.map((record) => ({
+      ...record,
+      historicalRuntime: true,
+      updatedAt: new Date().toISOString(),
+      latestActivity:
+        record.latestActivity ??
+        `旧版本运行结果（当前 ${input.currentProtocolVersion}/${input.currentBuildId}）`,
+    })),
+  );
+}
+
 function createPiSessionEntryStore(db: ClaudeWebDatabase): PiSessionEntryStore {
   return {
     async replaceSession(sessionId, entries) {
@@ -564,6 +644,10 @@ function createPiSessionEntryStore(db: ClaudeWebDatabase): PiSessionEntryStore {
       await db.piSessionEntries.where('sessionId').equals(sessionId).delete();
     },
   };
+}
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
 
 function piContextOptions(

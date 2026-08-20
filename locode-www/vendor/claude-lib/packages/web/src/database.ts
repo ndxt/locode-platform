@@ -128,6 +128,16 @@ export interface WebSubagentRunRecord {
   background: boolean;
   model?: string;
   provider?: string;
+  clientBuildId?: string;
+  hostInstanceId?: string;
+  pageWorkflowProtocolVersion?: string;
+  toolRegistryFingerprint?: string;
+  historicalRuntime?: boolean;
+  terminalSource?: string;
+  activeMs?: number;
+  permissionWaitMs?: number;
+  writerWaitMs?: number;
+  lastMilestone?: string;
   state: WebSubagentRunState;
   latestActivity?: string;
   retryAt?: string;

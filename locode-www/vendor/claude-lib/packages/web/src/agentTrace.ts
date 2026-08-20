@@ -19,6 +19,7 @@ const DEFAULT_MAX_BYTES = 100 * 1024 * 1024;
 const DEFAULT_MAX_EVENTS = 50_000;
 const DEFAULT_DETAIL_BYTES = 1 * 1024 * 1024;
 const DEFAULT_DETAIL_HEAD_BYTES = 256 * 1024;
+const DEFAULT_MAX_PENDING_MIRROR_EVENTS = 5_000;
 
 export interface BrowserAgentTraceRetentionOptions {
   days?: number;
@@ -96,7 +97,19 @@ export interface AgentTraceBundleResult {
   warnings: string[];
 }
 
+export interface AgentTraceMirrorStatus {
+  localEvents: number;
+  serverAcceptedEvents: number;
+  pendingEvents: number;
+  lastSuccessAt?: string;
+  lastError?: string;
+  lastErrorCode?: string;
+  droppedEvents: number;
+  backoffUntil?: string;
+}
+
 interface SidecarTraceConfig {
+  serverBuildId?: string;
   enabled?: boolean;
   apiEnabled?: boolean;
   level?: WebAgentTraceLevel;
@@ -142,6 +155,13 @@ export class BrowserAgentTraceRecorder implements AgentTraceSink {
   private storageDisabled = false;
   private mirrorFailureCount = 0;
   private mirrorRetryAt = 0;
+  private localEvents = 0;
+  private serverAcceptedEvents = 0;
+  private mirrorDroppedEvents = 0;
+  private mirrorLastSuccessAt: string | undefined;
+  private mirrorLastError: string | undefined;
+  private mirrorLastErrorCode: string | undefined;
+  private serverBuildId: string | undefined;
   private lastRetentionAt = 0;
 
   constructor(options: BrowserAgentTraceRecorderOptions = {}) {
@@ -175,6 +195,25 @@ export class BrowserAgentTraceRecorder implements AgentTraceSink {
 
   setConsoleMirror(enabled: boolean): void {
     this.consoleMirror = enabled;
+  }
+
+  getMirrorStatus(): AgentTraceMirrorStatus {
+    return {
+      localEvents: this.localEvents,
+      serverAcceptedEvents: this.serverAcceptedEvents,
+      pendingEvents: this.pendingMirror.length,
+      lastSuccessAt: this.mirrorLastSuccessAt,
+      lastError: this.mirrorLastError,
+      lastErrorCode: this.mirrorLastErrorCode,
+      droppedEvents: this.mirrorDroppedEvents,
+      ...(this.mirrorRetryAt > this.now().getTime()
+        ? { backoffUntil: new Date(this.mirrorRetryAt).toISOString() }
+        : {}),
+    };
+  }
+
+  getServerBuildId(): string | undefined {
+    return this.serverBuildId;
   }
 
   async emit(event: AgentTraceEvent): Promise<void> {
@@ -216,11 +255,12 @@ export class BrowserAgentTraceRecorder implements AgentTraceSink {
       const terminal = isTerminalEvent(metadata);
       const userAbort = isUserAbortEvent(metadata);
       const detailKey = detailBufferKey(metadata.context);
+      const highVolumeDetail = isHighVolumeModelDetailEvent(metadata);
       if (this.level === 'detailed') {
         this.enqueue(metadata, false);
         if (!userAbort) this.enqueue(detailed, true);
       } else {
-        this.enqueue(metadata, false);
+        if (!highVolumeDetail) this.enqueue(metadata, false);
         const buffer = this.getDetailBuffer(detailKey);
         buffer.push(detailed);
         if (critical && !userAbort) {
@@ -251,13 +291,25 @@ export class BrowserAgentTraceRecorder implements AgentTraceSink {
       this.flushTimer = undefined;
     }
     const batch = this.pending.splice(0);
-    const mirrorBatch = this.pendingMirror.splice(0);
-    if (batch.length === 0 && mirrorBatch.length === 0) return this.writeChain;
+    if (batch.length === 0 && this.pendingMirror.length === 0) return this.writeChain;
     this.writeChain = this.writeChain
       .catch((error) => this.reportError(error))
       .then(async () => {
-        if (batch.length > 0 && !this.storageDisabled) await this.persistBatch(batch);
-        if (mirrorBatch.length > 0 && this.canAttemptMirror()) await this.mirrorBatch(mirrorBatch);
+        if (batch.length > 0 && !this.storageDisabled) {
+          await this.persistBatch(batch);
+          this.localEvents += batch.length;
+        }
+        // Capture the mirror prefix only after earlier writes have settled. If
+        // two flushes overlap, an eager snapshot can acknowledge the same old
+        // prefix twice and then splice newly arrived events from the queue.
+        const mirrorBatch = this.pendingMirror.slice();
+        if (mirrorBatch.length > 0) {
+          if (this.canAttemptMirror()) {
+            const acknowledged = await this.mirrorBatch(mirrorBatch);
+            if (acknowledged > 0) this.pendingMirror.splice(0, acknowledged);
+          }
+          if (this.pendingMirror.length > 0) this.scheduleMirrorRetry();
+        }
         await this.enforceRetentionIfDue();
       });
     await this.writeChain.catch((error) => this.reportError(error));
@@ -335,6 +387,13 @@ export class BrowserAgentTraceRecorder implements AgentTraceSink {
     const record = eventToRecord(event, this.options.projectId, detail);
     this.pending.push({ event, record });
     this.pendingMirror.push({ event, detail });
+    if (this.pendingMirror.length > DEFAULT_MAX_PENDING_MIRROR_EVENTS) {
+      const removable = this.pendingMirror.findIndex(
+        (item) => !isTerminalEvent(item.event) && !isCriticalEvent(item.event),
+      );
+      this.pendingMirror.splice(removable >= 0 ? removable : 0, 1);
+      this.mirrorDroppedEvents += 1;
+    }
   }
 
   private getDetailBuffer(key: string): BoundedTraceDetailBuffer {
@@ -404,18 +463,23 @@ export class BrowserAgentTraceRecorder implements AgentTraceSink {
 
   private async mirrorBatch(
     pending: Array<{ event: AgentTraceEvent; detail: boolean }>,
-  ): Promise<void> {
-    if (!this.fetchImpl) return;
+  ): Promise<number> {
+    if (!this.fetchImpl) return pending.length;
     const config = await this.loadSidecarConfig();
-    if (config.enabled === false || config.apiEnabled === false || this.level === 'off') return;
+    if (config.enabled === false || config.apiEnabled === false || this.level === 'off') {
+      return pending.length;
+    }
     const maxEvents = positiveInteger(config.ingest?.maxEvents) ?? this.batchSize;
     const maxBytes = positiveInteger(config.ingest?.maxBytes) ?? 1024 * 1024;
+    let acknowledged = 0;
     for (const slice of partitionMirrorBatches(pending, maxEvents, maxBytes)) {
+      const mirrorBatchId = createMirrorBatchId(slice);
       try {
         const response = await this.fetchImpl(`${this.endpoint}/events`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', ...(this.options.headers ?? {}) },
           body: JSON.stringify({
+            mirrorBatchId,
             events: slice.filter((item) => !item.detail).map((item) => item.event),
             detailEvents: slice.filter((item) => item.detail).map((item) => item.event),
           }),
@@ -426,16 +490,58 @@ export class BrowserAgentTraceRecorder implements AgentTraceSink {
             `Trace mirror failed: ${response.status}${details ? ` (${details})` : ''}`,
           );
         }
+        const result = (await response.json()) as {
+          mirrorBatchId?: unknown;
+          accepted?: unknown;
+          acceptedDetail?: unknown;
+          rejected?: unknown;
+          code?: unknown;
+        };
+        const expectedMetadata = slice.filter((item) => !item.detail).length;
+        const expectedDetail = slice.length - expectedMetadata;
+        if (
+          (result.mirrorBatchId !== undefined && result.mirrorBatchId !== mirrorBatchId) ||
+          result.accepted !== expectedMetadata ||
+          (result.acceptedDetail ?? 0) !== expectedDetail ||
+          (result.rejected ?? 0) !== 0
+        ) {
+          const error = new Error('Trace mirror acknowledgement was incomplete.');
+          (error as Error & { code?: string }).code =
+            typeof result.code === 'string' ? result.code : 'AGENT_TRACE_PARTIAL_ACK';
+          throw error;
+        }
+        acknowledged += slice.length;
+        this.serverAcceptedEvents += slice.length;
+        this.mirrorLastSuccessAt = this.now().toISOString();
+        this.mirrorLastError = undefined;
+        this.mirrorLastErrorCode = undefined;
         this.mirrorFailureCount = 0;
         this.mirrorRetryAt = 0;
       } catch (error) {
         this.mirrorFailureCount += 1;
         this.mirrorRetryAt =
           this.now().getTime() + Math.min(30_000, 500 * 2 ** (this.mirrorFailureCount - 1));
+        this.mirrorLastError = error instanceof Error ? error.message : String(error);
+        this.mirrorLastErrorCode =
+          error &&
+          typeof error === 'object' &&
+          typeof (error as { code?: unknown }).code === 'string'
+            ? ((error as { code: string }).code ?? 'AGENT_TRACE_MIRROR_FAILED')
+            : 'AGENT_TRACE_MIRROR_FAILED';
         this.reportError(error);
         break;
       }
     }
+    return acknowledged;
+  }
+
+  private scheduleMirrorRetry(): void {
+    if (this.flushTimer !== undefined || this.closed) return;
+    const delay = Math.max(this.flushIntervalMs, this.mirrorRetryAt - this.now().getTime());
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = undefined;
+      void this.flush();
+    }, delay);
   }
 
   private sidecarConfigPromise: Promise<SidecarTraceConfig> | undefined;
@@ -461,6 +567,7 @@ export class BrowserAgentTraceRecorder implements AgentTraceSink {
   }
 
   private applySidecarConfig(config: SidecarTraceConfig): void {
+    this.serverBuildId = stringValue(config.serverBuildId);
     if (!config.enforceMaxLevel) return;
     this.serverMaxLevel = config.maxLevel ?? config.level ?? 'off';
     this.updateLevel(clampLevel(this.level, this.serverMaxLevel));
@@ -1150,6 +1257,10 @@ async function sanitizeUnknown(
       result[childKey] = stripUrlQuery(childValue);
       continue;
     }
+    if (isLocationKey(childKey)) {
+      result[childKey] = await summarizeLocations(childValue);
+      continue;
+    }
     if (mode === 'metadata' && isContentKey(childKey)) {
       result[childKey] = await summarizeContent(childValue);
       continue;
@@ -1221,6 +1332,35 @@ function isContentKey(key: string): boolean {
 
 function isUrlKey(key: string): boolean {
   return /^(url|uri|endpoint)$/i.test(key);
+}
+
+function isLocationKey(key: string): boolean {
+  return /^(path|filePath|sourcePath|destinationPath|targetPath|scopes|writeScopes|referencedPaths)$/i.test(
+    key,
+  );
+}
+
+async function summarizeLocations(value: unknown): Promise<Record<string, unknown>> {
+  const locations = (Array.isArray(value) ? value : [value]).filter(
+    (item): item is string => typeof item === 'string',
+  );
+  const extensions = Array.from(
+    new Set(
+      locations
+        .map(
+          (location) =>
+            /(?:^|\/|\\)(?:[^/\\]+?)(\.[a-z0-9]+(?:\.[a-z0-9]+)?)$/i.exec(location)?.[1],
+        )
+        .filter((extension): extension is string => Boolean(extension)),
+    ),
+  ).sort();
+  return {
+    redacted: true,
+    kind: Array.isArray(value) ? 'paths' : 'path',
+    count: locations.length,
+    extensions,
+    sha256: await sha256(stableStringify(locations)),
+  };
 }
 
 function stripUrlQuery(value: string): string {
@@ -1393,6 +1533,13 @@ function isNormalTerminalEvent(event: AgentTraceEvent): boolean {
   );
 }
 
+function isHighVolumeModelDetailEvent(event: AgentTraceEvent): boolean {
+  return (
+    event.category === 'model' &&
+    /(^|\.)(proxy\.frames|output)(\.detail|\.delta|\.frame)(\.|$)/i.test(event.name)
+  );
+}
+
 function isTerminalEvent(event: AgentTraceEvent): boolean {
   return isNormalTerminalEvent(event) || isCriticalEvent(event) || isUserAbortEvent(event);
 }
@@ -1408,6 +1555,7 @@ function runStatusFor(
   const protocolOutcome = diagnostics.protocolOutcome;
   const transportEnd = diagnostics.transportEnd;
   const errorCode = errorCodeFrom(data)?.toUpperCase() ?? '';
+  const authoritativeStatus = stringValue(payload?.status);
   if (
     (category === 'run' || category === 'model') &&
     (/timeout/i.test(name) || /TIMEOUT|TIMED_OUT/.test(errorCode))
@@ -1424,8 +1572,22 @@ function runStatusFor(
   ) {
     return 'aborted';
   }
+  if (category === 'subagent' && authoritativeStatus === 'incomplete') return 'incomplete';
   if (
-    category === 'model' &&
+    category === 'subagent' &&
+    (authoritativeStatus === 'canceled' || authoritativeStatus === 'interrupted')
+  ) {
+    return 'aborted';
+  }
+  if (
+    category === 'subagent' &&
+    (authoritativeStatus === 'failed' || authoritativeStatus === 'conflicted')
+  ) {
+    return 'error';
+  }
+  if (category === 'subagent' && authoritativeStatus === 'completed') return 'completed';
+  if (
+    (category === 'model' || category === 'subagent') &&
     (/incomplete|missing_terminal/i.test(name) || protocolOutcome === 'missing_terminal')
   ) {
     return 'incomplete';
@@ -1619,6 +1781,21 @@ function partitionMirrorBatches(
   }
   if (batch.length > 0) batches.push(batch);
   return batches;
+}
+
+function createMirrorBatchId(items: Array<{ event: AgentTraceEvent; detail: boolean }>): string {
+  const identity = items
+    .map(
+      ({ event, detail }) =>
+        `${event.context.traceId}:${event.context.runId}:${event.source}:${event.sourceSequence}:${detail ? 1 : 0}`,
+    )
+    .join('|');
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < identity.length; index += 1) {
+    hash ^= identity.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `mirror_${(hash >>> 0).toString(16).padStart(8, '0')}_${items.length}`;
 }
 
 function fitMirrorItem(

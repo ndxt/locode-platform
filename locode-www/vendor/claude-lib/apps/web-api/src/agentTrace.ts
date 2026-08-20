@@ -196,6 +196,16 @@ export function resolveAgentTraceRequest(
     runId,
     rootRunId,
     modelRequestId,
+    clientBuildId:
+      safeTraceMetadata(headers.get('x-locode-client-build-id')) ?? fallback.clientBuildId,
+    hostInstanceId:
+      safeTraceMetadata(headers.get('x-locode-host-instance-id')) ?? fallback.hostInstanceId,
+    pageWorkflowProtocolVersion:
+      safeTraceMetadata(headers.get('x-locode-page-workflow-protocol-version')) ??
+      fallback.pageWorkflowProtocolVersion,
+    toolRegistryFingerprint:
+      safeTraceMetadata(headers.get('x-locode-tool-registry-fingerprint')) ??
+      fallback.toolRegistryFingerprint,
     level: captureLevel,
   }) as AgentTraceContext;
 
@@ -347,22 +357,23 @@ export class AgentTraceStore {
     }) as unknown as AgentTraceEvent;
   }
 
-  append(event: AgentTraceEvent, options: { detail?: boolean } = {}): void {
-    if (event.context.level === 'off' || this.config.maxLevel === 'off') return;
-    if (!isSafeTraceId(event.context.traceId)) return;
+  append(event: AgentTraceEvent, options: { detail?: boolean } = {}): boolean {
+    if (event.context.level === 'off' || this.config.maxLevel === 'off') return false;
+    if (!isSafeTraceId(event.context.traceId)) return false;
     const normalized = normalizeTraceEvent(event);
-    if (!normalized) return;
+    if (!normalized) return false;
     const detail = options.detail === true;
     const filePath = this.filePath(normalized.context.traceId, detail, normalized.timestamp);
     const line = `${JSON.stringify(redactAgentTraceValue(normalized))}\n`;
     const bytes = Buffer.byteLength(line);
     const lowPriority = detail || normalized.level === 'debug';
-    if (!this.reserveQueue(bytes, lowPriority)) return;
+    if (!this.reserveQueue(bytes, lowPriority)) return false;
     this.enqueue(filePath, bytes, async () => {
       await mkdir(join(this.config.rootDir, datePart(normalized.timestamp)), { recursive: true });
       await appendFile(filePath, line, 'utf8');
       this.scheduleMaintenance();
     });
+    return true;
   }
 
   appendMany(events: AgentTraceEvent[]): number {
@@ -375,16 +386,19 @@ export class AgentTraceStore {
         this.config.maxLevel,
       );
       if (captureLevel !== 'off') {
-        this.append(
-          captureLevel === 'metadata'
-            ? summarizeIngestedTraceEvent(normalized)
-            : {
-                ...normalized,
-                context: { ...normalized.context, level: captureLevel },
-              },
-        );
+        if (
+          this.append(
+            captureLevel === 'metadata'
+              ? summarizeIngestedTraceEvent(normalized)
+              : {
+                  ...normalized,
+                  context: { ...normalized.context, level: captureLevel },
+                },
+          )
+        ) {
+          accepted += 1;
+        }
       }
-      accepted += 1;
     }
     return accepted;
   }
@@ -395,8 +409,7 @@ export class AgentTraceStore {
     for (const event of events) {
       const normalized = normalizeTraceEvent(event);
       if (!normalized) continue;
-      this.append(normalized, { detail: true });
-      accepted += 1;
+      if (this.append(normalized, { detail: true })) accepted += 1;
     }
     return accepted;
   }
@@ -1056,6 +1069,12 @@ function createSafeId(prefix: string): string {
 
 function safeId(value: unknown): string | undefined {
   return isSafeTraceId(value) ? value : undefined;
+}
+
+function safeTraceMetadata(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed && trimmed.length <= 192 && !/[\r\n\0]/.test(trimmed) ? trimmed : undefined;
 }
 
 function parseCaptureLevel(value: unknown): AgentTraceCaptureLevel | undefined {

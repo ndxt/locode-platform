@@ -103,6 +103,16 @@ export function createProxyModelAdapter(options: ProxyModelAdapterOptions = {}):
             'x-locode-agent-run-id': trace.runId,
             'x-locode-model-request-id': requestId,
             'x-locode-agent-trace-level': trace.level ?? options.traceLevel ?? 'metadata',
+            ...(trace.clientBuildId ? { 'x-locode-client-build-id': trace.clientBuildId } : {}),
+            ...(trace.hostInstanceId ? { 'x-locode-host-instance-id': trace.hostInstanceId } : {}),
+            ...(trace.pageWorkflowProtocolVersion
+              ? {
+                  'x-locode-page-workflow-protocol-version': trace.pageWorkflowProtocolVersion,
+                }
+              : {}),
+            ...(trace.toolRegistryFingerprint
+              ? { 'x-locode-tool-registry-fingerprint': trace.toolRegistryFingerprint }
+              : {}),
           },
           body: JSON.stringify({
             provider: options.provider,

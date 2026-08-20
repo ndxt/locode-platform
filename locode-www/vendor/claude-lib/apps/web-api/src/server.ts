@@ -121,6 +121,22 @@ const modelAdmissionEnvironment = resolveModelAdmissionEnvironment(process.env);
 export const modelAdmissionScheduler = modelAdmissionEnvironment.scheduler;
 const agentTraceConfig = resolveAgentTraceConfig(process.env, locodeWwwRoot);
 export const agentTraceStore = new AgentTraceStore(agentTraceConfig);
+const agentTraceMirrorBatchAcks = new Map<
+  string,
+  {
+    mirrorBatchId: string;
+    accepted: number;
+    acceptedDetail: number;
+    rejected: number;
+    signature: string;
+  }
+>();
+const agentTraceMirrorEventAcks = new Map<string, true>();
+const agentServerBuildId =
+  process.env.AGENT_SERVER_BUILD_ID ??
+  process.env.GITHUB_SHA ??
+  process.env.CI_COMMIT_SHA ??
+  'development';
 const modelAgentTraceSink = {
   emit(event: AgentTraceEvent) {
     agentTraceStore.appendMany([event]);
@@ -1478,6 +1494,7 @@ function agentTraceConfigResponse(context: Context) {
   const rejection = rejectAgentTraceConfigRequest(context);
   if (rejection) return rejection;
   return context.json({
+    serverBuildId: agentServerBuildId,
     enabled: agentTraceConfig.maxLevel !== 'off',
     apiEnabled: agentTraceConfig.apiEnabled,
     enforceMaxLevel: agentTraceConfig.enforceMaxLevel,
@@ -1517,15 +1534,33 @@ async function ingestAgentTraceEvents(context: Context) {
     if (!(error instanceof AgentTracePayloadTooLargeError)) throw error;
     return context.json({ error: 'Agent trace payload is too large.' }, 413);
   }
-  let body: { events?: unknown; detailEvents?: unknown };
+  let body: { mirrorBatchId?: unknown; events?: unknown; detailEvents?: unknown };
   try {
-    body = JSON.parse(text) as { events?: unknown; detailEvents?: unknown };
+    body = JSON.parse(text) as {
+      mirrorBatchId?: unknown;
+      events?: unknown;
+      detailEvents?: unknown;
+    };
   } catch {
     return context.json({ error: 'Invalid JSON body.' }, 400);
   }
   if (!Array.isArray(body.events)) {
     return context.json({ error: 'events must be an array.' }, 400);
   }
+  if (
+    body.mirrorBatchId !== undefined &&
+    (typeof body.mirrorBatchId !== 'string' ||
+      !/^mirror_[a-z0-9_-]{1,80}$/i.test(body.mirrorBatchId))
+  ) {
+    return context.json(
+      { error: 'mirrorBatchId is required.', code: 'AGENT_TRACE_BATCH_ID_INVALID' },
+      400,
+    );
+  }
+  const hasMirrorBatchId = typeof body.mirrorBatchId === 'string';
+  const mirrorBatchId = hasMirrorBatchId
+    ? (body.mirrorBatchId as string)
+    : `mirror_legacy_${crypto.randomUUID().replace(/-/g, '')}`;
   if (body.detailEvents !== undefined && !Array.isArray(body.detailEvents)) {
     return context.json({ error: 'detailEvents must be an array when provided.' }, 400);
   }
@@ -1546,12 +1581,10 @@ async function ingestAgentTraceEvents(context: Context) {
     );
   }
 
-  const invalidEventIndex = body.events.findIndex(
-    (event) => normalizeTraceEvent(event) === undefined,
-  );
-  const invalidDetailEventIndex = detailEvents.findIndex(
-    (event) => normalizeTraceEvent(event) === undefined,
-  );
+  const normalizedEvents = body.events.map((event) => normalizeTraceEvent(event));
+  const normalizedDetailEvents = detailEvents.map((event) => normalizeTraceEvent(event));
+  const invalidEventIndex = normalizedEvents.findIndex((event) => event === undefined);
+  const invalidDetailEventIndex = normalizedDetailEvents.findIndex((event) => event === undefined);
   if (invalidEventIndex >= 0 || invalidDetailEventIndex >= 0) {
     return context.json(
       {
@@ -1564,9 +1597,104 @@ async function ingestAgentTraceEvents(context: Context) {
     );
   }
 
-  const accepted = agentTraceStore.appendMany(body.events as AgentTraceEvent[]);
-  const acceptedDetail = agentTraceStore.appendManyDetailed(detailEvents as AgentTraceEvent[]);
-  return context.json({ accepted, ...(detailEvents.length > 0 ? { acceptedDetail } : {}) });
+  const metadataEvents = normalizedEvents as AgentTraceEvent[];
+  const detailedEvents = normalizedDetailEvents as AgentTraceEvent[];
+  const metadataKeys = metadataEvents.map((event) => traceMirrorEventKey(event, false));
+  const detailKeys = detailedEvents.map((event) => traceMirrorEventKey(event, true));
+  const signature = [...metadataKeys, '--detail--', ...detailKeys].join('\n');
+  const previousAck = hasMirrorBatchId ? agentTraceMirrorBatchAcks.get(mirrorBatchId) : undefined;
+  if (previousAck) {
+    if (previousAck.signature !== signature) {
+      return context.json(
+        {
+          error: 'mirrorBatchId was already used for a different event batch.',
+          code: 'AGENT_TRACE_BATCH_ID_CONFLICT',
+        },
+        409,
+      );
+    }
+    return context.json({
+      mirrorBatchId: previousAck.mirrorBatchId,
+      accepted: previousAck.accepted,
+      acceptedDetail: previousAck.acceptedDetail,
+      rejected: previousAck.rejected,
+    });
+  }
+
+  const accepted = appendIdempotentTraceEvents(metadataEvents, metadataKeys, false);
+  const acceptedDetail = appendIdempotentTraceEvents(detailedEvents, detailKeys, true);
+  const rejected = metadataEvents.length + detailedEvents.length - accepted - acceptedDetail;
+  if (rejected > 0) {
+    return context.json(
+      {
+        mirrorBatchId,
+        accepted,
+        acceptedDetail,
+        rejected,
+        code: 'AGENT_TRACE_PARTIAL_ACK',
+      },
+      503,
+    );
+  }
+  const ack = {
+    mirrorBatchId,
+    accepted,
+    acceptedDetail,
+    rejected: 0,
+  };
+  if (!hasMirrorBatchId) {
+    return context.json({
+      accepted,
+      ...(detailEvents.length > 0 ? { acceptedDetail } : {}),
+    });
+  }
+  agentTraceMirrorBatchAcks.set(mirrorBatchId, { ...ack, signature });
+  if (agentTraceMirrorBatchAcks.size > 10_000) {
+    const oldest = agentTraceMirrorBatchAcks.keys().next().value;
+    if (oldest) agentTraceMirrorBatchAcks.delete(oldest);
+  }
+  return context.json(ack);
+}
+
+function appendIdempotentTraceEvents(
+  events: AgentTraceEvent[],
+  keys: string[],
+  detail: boolean,
+): number {
+  let accepted = 0;
+  for (let index = 0; index < events.length; index += 1) {
+    const event = events[index];
+    const key = keys[index];
+    if (!event || !key) continue;
+    if (agentTraceMirrorEventAcks.has(key)) {
+      accepted += 1;
+      continue;
+    }
+    const written = detail
+      ? agentTraceStore.appendManyDetailed([event]) === 1
+      : agentTraceStore.appendMany([event]) === 1;
+    if (!written) continue;
+    agentTraceMirrorEventAcks.set(key, true);
+    accepted += 1;
+  }
+  while (agentTraceMirrorEventAcks.size > 100_000) {
+    const oldest = agentTraceMirrorEventAcks.keys().next().value;
+    if (!oldest) break;
+    agentTraceMirrorEventAcks.delete(oldest);
+  }
+  return accepted;
+}
+
+function traceMirrorEventKey(event: AgentTraceEvent, detail: boolean): string {
+  return [
+    detail ? 'detail' : 'metadata',
+    event.context.traceId,
+    event.context.runId,
+    event.source,
+    event.sourceSequence,
+    event.category,
+    event.name,
+  ].join(':');
 }
 
 async function exportAgentTraceResponse(context: Context) {

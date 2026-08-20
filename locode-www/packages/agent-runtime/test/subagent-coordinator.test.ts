@@ -17,6 +17,7 @@ import {
   type RuntimeTool,
   type ToolExecutionResult,
   type WorkspaceAdapter,
+  type AgentTraceEvent,
 } from '../src/index.js';
 import { createAgentWaitTool } from '../../../vendor/claude-lib/packages/core/src/tools/agent/createAgentTool.js';
 import type { ToolExecutionContext } from '../../../vendor/claude-lib/packages/core/src/tools/types.js';
@@ -145,6 +146,35 @@ test('SubagentCoordinator caps active work at three and queues the remainder', a
   gates.slice(1).forEach((gate) => gate.resolve());
   await Promise.all(handles.map((handle) => handle.completion));
   assert.equal(peak, 3);
+});
+
+test('SubagentCoordinator emits one authoritative terminal snapshot', async () => {
+  const traces: AgentTraceEvent[] = [];
+  const coordinator = new SubagentCoordinator({
+    trace: { emit: (event) => traces.push(event) },
+  });
+  const handle = coordinator.start(request('terminal-trace'), async (context) => {
+    context.reportMetrics?.({
+      phase: 'completed',
+      turns: 3,
+      modelRequests: 2,
+      permissionWaitMs: 120,
+      writerWaitMs: 45,
+      lastMilestone: 'diff',
+    });
+    return { status: 'completed', summary: 'done' };
+  });
+  await handle.completion;
+
+  const terminal = traces.filter((event) => event.name === 'subagent.run.terminal');
+  assert.equal(terminal.length, 1);
+  assert.equal(terminal[0]?.data?.status, 'completed');
+  assert.equal(terminal[0]?.data?.phase, 'completed');
+  assert.equal(terminal[0]?.data?.permissionWaitMs, 120);
+  assert.equal(terminal[0]?.data?.writerWaitMs, 45);
+  assert.equal(terminal[0]?.data?.lastMilestone, 'diff');
+  assert.equal(terminal[0]?.data?.terminalSource, 'executor');
+  assert.equal((terminal[0]?.data?.metrics as { modelRequests?: number })?.modelRequests, 2);
 });
 
 test('SubagentCoordinator assigns stable unique names within each root run', async () => {

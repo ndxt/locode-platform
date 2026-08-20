@@ -141,6 +141,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
         maxTotalPerRoot: this.subagents?.maxTotalPerRoot,
         maxDepth: this.subagents?.maxDepth,
         maxRunMs: this.subagents?.maxRunMs,
+        trace: this.adapters.trace,
       }),
       skills,
       createToolsForSession: (context) => this.toolRegistry.createTools(context),

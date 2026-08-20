@@ -67,6 +67,10 @@ export interface RecordSubagentEventContext {
   traceId?: string;
   rootRunId?: string;
   parentRunId?: string;
+  clientBuildId?: string;
+  hostInstanceId?: string;
+  pageWorkflowProtocolVersion?: string;
+  toolRegistryFingerprint?: string;
   now?: string;
 }
 
@@ -166,6 +170,31 @@ export class BrowserSubagentRunStore {
         background: snapshot.background ?? existing?.background ?? false,
         model: snapshot.model ?? existing?.model,
         provider: context.provider ?? existing?.provider,
+        clientBuildId: context.clientBuildId ?? existing?.clientBuildId,
+        hostInstanceId: context.hostInstanceId ?? existing?.hostInstanceId,
+        pageWorkflowProtocolVersion:
+          context.pageWorkflowProtocolVersion ?? existing?.pageWorkflowProtocolVersion,
+        toolRegistryFingerprint:
+          context.toolRegistryFingerprint ?? existing?.toolRegistryFingerprint,
+        historicalRuntime: existing?.historicalRuntime,
+        terminalSource:
+          terminalSource(result, state, snapshot.schedulerErrorCode) ?? existing?.terminalSource,
+        activeMs:
+          activeDurationMs(
+            snapshot,
+            existing,
+            state,
+            now,
+            numberValue(metrics?.permissionWaitMs),
+            numberValue(metrics?.writerWaitMs),
+          ) ?? existing?.activeMs,
+        permissionWaitMs: numberValue(metrics?.permissionWaitMs) ?? existing?.permissionWaitMs,
+        writerWaitMs:
+          numberValue(metrics?.writerWaitMs) ?? snapshot.queueWaitMs ?? existing?.writerWaitMs,
+        lastMilestone:
+          stringValue(metrics?.lastMilestone) ??
+          stringValue(metrics?.phase) ??
+          existing?.lastMilestone,
         state,
         latestActivity:
           snapshot.currentActivity ??
@@ -462,6 +491,39 @@ function activityFromEvent(event: Record<string, unknown> | undefined): string |
   }
   if (type === 'assistant_delta' || type === 'thinking_delta') return '正在分析';
   return type.replaceAll('_', ' ');
+}
+
+function terminalSource(
+  result: Record<string, unknown> | undefined,
+  state: WebSubagentRunState,
+  schedulerErrorCode?: string,
+): string | undefined {
+  if (!TERMINAL_STATES.has(state)) return undefined;
+  const explicit = stringValue(result?.terminalSource);
+  if (explicit) return explicit;
+  const errorCode = stringValue(result?.errorCode) ?? schedulerErrorCode;
+  if (errorCode === 'AGENT_PERMISSION_TIMEOUT') return 'permission_timeout';
+  if (errorCode === 'AGENT_TIMEOUT') return 'coordinator_timeout';
+  if (state === 'canceled' || state === 'interrupted') return 'cancel';
+  return 'executor';
+}
+
+function activeDurationMs(
+  snapshot: SubagentRunSnapshotLike,
+  existing: WebSubagentRunRecord | undefined,
+  state: WebSubagentRunState,
+  now: string,
+  permissionWaitMs = 0,
+  writerWaitMs = 0,
+): number | undefined {
+  if (!TERMINAL_STATES.has(state)) return existing?.activeMs;
+  const startedAt = dateValue(snapshot.startedAt) ?? existing?.startedAt;
+  const completedAt = dateValue(snapshot.completedAt) ?? existing?.completedAt ?? now;
+  if (!startedAt) return existing?.activeMs;
+  return Math.max(
+    0,
+    Date.parse(completedAt) - Date.parse(startedAt) - permissionWaitMs - writerWaitMs,
+  );
 }
 
 function stableHash(value: string): number {

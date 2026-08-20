@@ -179,6 +179,8 @@ describe('dual-agent IndexedDB storage', () => {
         access: 'read',
         state: 'completed',
         background: true,
+        startedAt: '2026-08-20T00:00:00.000Z',
+        completedAt: '2026-08-20T00:00:12.000Z',
         result: {
           status: 'completed',
           summary: 'Tests passed',
@@ -196,6 +198,9 @@ describe('dual-agent IndexedDB storage', () => {
             validateCalls: 1,
             diffCalls: 1,
             firstWriteAfterMs: 5_000,
+            permissionWaitMs: 1_000,
+            writerWaitMs: 2_000,
+            lastMilestone: 'diff',
             phase: 'completed',
           },
         },
@@ -233,6 +238,10 @@ describe('dual-agent IndexedDB storage', () => {
       validateCalls: 1,
       diffCalls: 1,
       phase: 'completed',
+      permissionWaitMs: 1_000,
+      writerWaitMs: 2_000,
+      lastMilestone: 'diff',
+      activeMs: 9_000,
     });
     reopened.close();
   });
