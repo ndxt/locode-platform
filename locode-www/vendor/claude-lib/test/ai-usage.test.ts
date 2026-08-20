@@ -131,7 +131,11 @@ describe('AI usage logs', () => {
         usageLog: { db },
       });
 
-      await collectModelEvents(adapter.stream(modelRequest({ model: 'deepseek-test' })));
+      const events = await collectModelEvents(
+        adapter.stream(modelRequest({ model: 'deepseek-test' })),
+      );
+      expect(events).toHaveLength(1);
+      expect(events[0]?.type).toBe('error');
 
       await expect(waitForLog(db)).resolves.toMatchObject({
         provider: 'deepseek',
@@ -203,6 +207,225 @@ describe('AI usage logs', () => {
     } finally {
       fetchMock.mockRestore();
       await db.delete();
+    }
+  });
+
+  it('rejects a synthetic message_stop without a provider terminal frame', async () => {
+    const db = testDb('invalid-terminal');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      modelResponse([
+        {
+          type: 'message_stop',
+          stopReason: 'stop',
+          diagnostics: {
+            requestId: 'model-invalid',
+            streamFormat: 'ndjson',
+            transportEnd: 'eof',
+            protocolOutcome: 'missing_terminal',
+            bytesReceived: 10,
+            transportChunkCount: 1,
+            frameCount: 1,
+            malformedFrameCount: 0,
+            sawProtocolTerminal: false,
+          },
+        },
+      ]),
+    );
+    try {
+      const adapter = createProxyModelAdapter({ usageLog: { db } });
+      const events = await collectModelEvents(adapter.stream(modelRequest()));
+      expect(events).toHaveLength(1);
+      expect(events[0]?.type).toBe('error');
+      expect(events[0]?.type === 'error' ? events[0].error : undefined).toMatchObject({
+        code: 'MODEL_STREAM_INCOMPLETE',
+      });
+      await expect(waitForLog(db)).resolves.toMatchObject({
+        status: 'incomplete',
+        terminalObserved: false,
+        protocolOutcome: 'missing_terminal',
+      });
+    } finally {
+      fetchMock.mockRestore();
+      await db.delete();
+    }
+  });
+
+  it('distinguishes AbortSignal timeouts from user cancellation', async () => {
+    const db = testDb('timeout');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      throw (init as RequestInit).signal?.reason ?? new Error('timed out');
+    });
+    try {
+      const controller = new AbortController();
+      controller.abort(new DOMException('Timed out', 'TimeoutError'));
+      const adapter = createProxyModelAdapter({ usageLog: { db } });
+      await collectModelEvents(adapter.stream(modelRequest({ signal: controller.signal })));
+      await expect(waitForLog(db)).resolves.toMatchObject({
+        status: 'timeout',
+        errorCode: 'MODEL_TIMEOUT',
+        transportEnd: 'client_abort',
+      });
+    } finally {
+      fetchMock.mockRestore();
+      await db.delete();
+    }
+  });
+
+  it('marks an EOF without message_stop as incomplete and preserves trace correlation', async () => {
+    const db = testDb('incomplete');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      modelResponse([
+        { type: 'message_start', messageId: 'msg_1' },
+        { type: 'text_delta', text: 'partial answer' },
+      ]),
+    );
+    try {
+      const adapter = createProxyModelAdapter({
+        provider: 'openai',
+        model: 'local-small-model',
+        usageLog: { db },
+      });
+      const events = await collectModelEvents(
+        adapter.stream(
+          modelRequest({
+            trace: {
+              traceId: 'trace_local',
+              runId: 'run_local',
+              rootRunId: 'run_local',
+              turnId: 'turn_local',
+              agentId: 'main',
+              level: 'metadata',
+            },
+          }),
+        ),
+      );
+
+      expect(events.map((event) => event.type)).toEqual(['message_start', 'text_delta', 'error']);
+      const error = events.at(-1);
+      expect(error?.type === 'error' ? error.error : undefined).toMatchObject({
+        code: 'MODEL_STREAM_INCOMPLETE',
+        source: 'protocol',
+        retryable: true,
+      });
+      await expect(waitForLog(db)).resolves.toMatchObject({
+        traceId: 'trace_local',
+        runId: 'run_local',
+        turnId: 'turn_local',
+        agentId: 'main',
+        status: 'incomplete',
+        errorCode: 'MODEL_STREAM_INCOMPLETE',
+        transportEnd: 'eof',
+        protocolOutcome: 'missing_terminal',
+        terminalObserved: false,
+      });
+      const headers = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
+      expect(headers.get('x-locode-agent-trace-id')).toBe('trace_local');
+      expect(headers.get('x-locode-agent-run-id')).toBe('run_local');
+      expect(headers.get('x-locode-model-request-id')).toMatch(/^model_/);
+      expect(headers.get('x-locode-agent-trace-level')).toBe('metadata');
+    } finally {
+      fetchMock.mockRestore();
+      await db.delete();
+    }
+  });
+
+  it('restores structured proxy errors and rejects unsupported stream content types', async () => {
+    const db = testDb('unsupported-format');
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+    try {
+      const adapter = createProxyModelAdapter({ usageLog: { db } });
+      const events = await collectModelEvents(adapter.stream(modelRequest()));
+      expect(events).toHaveLength(1);
+      expect(events[0]?.type === 'error' ? events[0].error : undefined).toMatchObject({
+        code: 'UNSUPPORTED_STREAM_FORMAT',
+      });
+      await expect(waitForLog(db)).resolves.toMatchObject({
+        status: 'error',
+        errorCode: 'UNSUPPORTED_STREAM_FORMAT',
+        transportEnd: 'parse_error',
+      });
+    } finally {
+      fetchMock.mockRestore();
+      await db.delete();
+    }
+  });
+
+  it('does not guess a stream format when content-type is missing', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
+    try {
+      const adapter = createProxyModelAdapter();
+      const events = await collectModelEvents(adapter.stream(modelRequest()));
+      expect(events).toHaveLength(1);
+      expect(events[0]?.type === 'error' ? events[0].error : undefined).toMatchObject({
+        code: 'UNSUPPORTED_STREAM_FORMAT',
+      });
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it('parses CRLF NDJSON and a final frame without a newline', async () => {
+    const db = testDb('crlf-tail');
+    const encoder = new TextEncoder();
+    const body = [
+      JSON.stringify({ type: 'text_delta', text: 'hello' }),
+      JSON.stringify({ type: 'message_stop', stopReason: 'stop' }),
+    ].join('\r\n');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(body));
+            controller.close();
+          },
+        }),
+        { headers: { 'content-type': 'application/x-ndjson; charset=utf-8' } },
+      ),
+    );
+    try {
+      const adapter = createProxyModelAdapter({ usageLog: { db } });
+      const events = await collectModelEvents(adapter.stream(modelRequest()));
+      expect(events.map((event) => event.type)).toEqual(['text_delta', 'message_stop']);
+      await expect(waitForLog(db)).resolves.toMatchObject({
+        status: 'success',
+        terminalObserved: true,
+        protocolOutcome: 'completed',
+      });
+    } finally {
+      fetchMock.mockRestore();
+      await db.delete();
+    }
+  });
+
+  it('parses CRLF SSE but does not treat [DONE] as a protocol terminal', async () => {
+    const encoder = new TextEncoder();
+    const body = [
+      `data: ${JSON.stringify({ type: 'text_delta', text: 'partial SSE answer' })}`,
+      'data: [DONE]',
+      '',
+    ].join('\r\n\r\n');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(body));
+            controller.close();
+          },
+        }),
+        { headers: { 'content-type': 'text/event-stream; charset=utf-8' } },
+      ),
+    );
+    try {
+      const adapter = createProxyModelAdapter();
+      const events = await collectModelEvents(adapter.stream(modelRequest()));
+      expect(events.map((event) => event.type)).toEqual(['text_delta', 'error']);
+      expect(events.at(-1)?.type === 'error' ? events.at(-1)?.error : undefined).toMatchObject({
+        code: 'MODEL_STREAM_INCOMPLETE',
+      });
+    } finally {
+      fetchMock.mockRestore();
     }
   });
 
@@ -422,6 +645,7 @@ function modelResponse(events: unknown[]): Response {
         controller.close();
       },
     }),
+    { headers: { 'content-type': 'application/x-ndjson' } },
   );
 }
 

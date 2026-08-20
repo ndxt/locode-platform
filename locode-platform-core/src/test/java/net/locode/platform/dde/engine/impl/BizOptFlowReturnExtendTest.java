@@ -54,6 +54,9 @@ public class BizOptFlowReturnExtendTest extends BizOptFlowTestBase {
         assertInstanceOf(ResponseData.class, resultData, "结果应该是 ResponseData 类型");
         ResponseData responseData = (ResponseData) resultData;
         assertEquals(500, responseData.getCode(), "错误码应该是 500");
+        // results:error 当前已经通过 setStepResponse 进入统一 DataOptResult 错误列表；
+        // 这条断言是 M4.1 的 C1 证据，防止质量 flow 把普通错误响应误当成成功。
+        assertTrue(result.hasErrors(), "非成功 results:error 必须进入统一错误通道");
     }
 
     /**

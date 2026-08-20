@@ -1,0 +1,26 @@
+{
+  "description": "M3.1 不可变快照子 flow：按稳定字段构造脱敏 canonical JSON，再使用通用 sha256 函数写 snapshot。调用方必须保证 columns/indexes/foreignKeys 已按 JDBC 顺序返回；不写业务样例、凭据或运行时间到 definition_json。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"inspect","type":"schemaInspect","name":"读取快照结构","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{sourceDatabaseId}}","catalog":"{{catalog}}","schema":"{{schema}}","objectName":"{{objectName}}","objectTypes":"TABLE,VIEW","maxObjects":"{{maxObjects}}","maxDetailsPerObject":"{{maxDetailsPerObject}}","includeColumns":true,"includeIndexes":true,"includeForeignKeys":true,"includeSystemSchema":false}},
+    {"id":"tableLoop","type":"cycle","name":"逐表构造快照","exceptionAsError":true,"logLevel":"info","callParams":{"cycleType":"forEach","loopObject":{"__type__":"template","value":"=inspect.tables"},"maxLoopTimes":"{{maxObjects}}"}},
+    {"id":"canonical","type":"defineData","name":"构造脱敏 canonical JSON","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":{"object_key":"='{{sourceDatabaseId}}|' + tableLoop.catalog + '|' + tableLoop.schema + '|' + tableLoop.type + '|' + tableLoop.name","object_type":"=tableLoop.type","catalog":"=tableLoop.catalog","schema":"=tableLoop.schema","name":"=tableLoop.name","columns":"=tableLoop.columns","primaryKey":"=tableLoop.primaryKey","foreignKeys":"=tableLoop.foreignKeys","indexes":"=tableLoop.indexes"}}},
+    {"id":"snapshotRow","type":"map","name":"装配快照记录","exceptionAsError":true,"logLevel":"info","callParams":{"data":{"__type__":"variable","value":"canonical"},"fieldMap":{"__type__":"list-as-map","value":[
+      {"key":"snapshot_id","value":"sha256('{{scanRunId}}|' + __.tableLoop.catalog + '|' + __.tableLoop.schema + '|' + __.tableLoop.type + '|' + __.tableLoop.name)"},{"key":"scan_run_id","value":"'{{scanRunId}}'"},{"key":"source_id","value":"'{{sourceId}}'"},{"key":"object_key","value":"'{{sourceDatabaseId}}|' + __.tableLoop.catalog + '|' + __.tableLoop.schema + '|' + __.tableLoop.type + '|' + __.tableLoop.name"},{"key":"object_type","value":"${object_type}"},{"key":"canonical_algorithm","value":"'canonical-json-v1'"},{"key":"definition_json","value":"toJsonString(__.canonical)"},{"key":"structure_hash","value":"sha256(toJsonString(__.canonical))"},{"key":"observed_at","value":"'{{observedAt}}'"}
+    ]}}},
+    {"id":"writeSnapshot","type":"sqlWrite","name":"写入不可变快照","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"{{snapshotTableId}}","writeType":"insertIgnore","saveAsWhole":true,"batchSize":"{{batchSize}}","data":{"__type__":"variable","value":"snapshotRow"},"fieldMap":{"__type__":"list-as-map","value":[
+      {"key":"snapshot_id","value":"${snapshot_id}"},{"key":"scan_run_id","value":"${scan_run_id}"},{"key":"source_id","value":"${source_id}"},{"key":"object_key","value":"${object_key}"},{"key":"object_type","value":"${object_type}"},{"key":"canonical_algorithm","value":"${canonical_algorithm}"},{"key":"definition_json","value":"${definition_json}"},{"key":"structure_hash","value":"${structure_hash}"},{"key":"observed_at","value":"${observed_at}"}
+    ]}}},
+    {"id":"finishTable","type":"finishCycle","name":"结束快照循环","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"results","type":"results","name":"返回快照状态","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"inspect","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"inspect","targetNodeId":"tableLoop","stepOrder":"1","edgeType":"P"},
+    {"id":"e3","sourceNodeId":"tableLoop","targetNodeId":"canonical","stepOrder":"1","edgeType":"T"},
+    {"id":"e4","sourceNodeId":"canonical","targetNodeId":"snapshotRow","stepOrder":"1","edgeType":"T"},
+    {"id":"e5","sourceNodeId":"snapshotRow","targetNodeId":"writeSnapshot","stepOrder":"1","edgeType":"T"},
+    {"id":"e6","sourceNodeId":"writeSnapshot","targetNodeId":"finishTable","stepOrder":"1","edgeType":"T"},
+    {"id":"e7","sourceNodeId":"finishTable","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}

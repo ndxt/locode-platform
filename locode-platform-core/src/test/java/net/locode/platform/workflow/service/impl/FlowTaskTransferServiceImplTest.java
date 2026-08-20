@@ -182,6 +182,30 @@ class FlowTaskTransferServiceImplTest {
         assertEquals("roleX", updated.getRoleCode());
     }
 
+    /**
+     * 回滚契约（R2-2）：批量迁移中任一节点更新失败时，异常必须原样向上传播、
+     * 不被吞掉或继续处理后续节点——这是 {@code @Transactional} 整批回滚生效的前提。
+     * 单测无法验证数据库层回滚，此处固定"失败传播 + 停止处理"的行为契约。
+     */
+    @Test
+    void transfer_propagatesUpdateFailureAndStopsBatch() {
+        NodeInstance n1 = nodeInst("n1", "flow-1", "u1", NodeInstance.TASK_ASSIGN_TYPE_STATIC);
+        NodeInstance n2 = nodeInst("n2", "flow-1", "u1", NodeInstance.TASK_ASSIGN_TYPE_STATIC);
+        when(nodeInstanceDao.listObjectsByProperties(anyMap())).thenReturn(List.of(n1, n2));
+        doThrow(new IllegalStateException("db down"))
+            .when(nodeInstanceDao).updateObject(anyList(), eq(n1));
+
+        TaskTransferCommand command = TaskTransferCommand.byFilter("t1",
+            java.util.Map.of(), "u1", "u2", user("mgr"), "迁移");
+
+        IllegalStateException error = assertThrows(IllegalStateException.class,
+            () -> flowTaskTransferService.transfer(command));
+        assertEquals("db down", error.getMessage());
+
+        // n1 更新失败后不得继续更新 n2（继续处理会破坏整批回滚的一致性前提）
+        verify(nodeInstanceDao, never()).updateObject(anyList(), eq(n2));
+    }
+
     // ---- 私有构造助手 ----
 
     private static UserInfo user(String userCode) {

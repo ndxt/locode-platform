@@ -124,6 +124,29 @@ class FlowInstanceLifecycleServiceImplTest {
             () -> stateService.updateFlowState("flow-1", null, FlowInstance.FLOW_STATE_NORMAL, "唤醒"));
     }
 
+    // ---- 状态入口"实例不存在"统一抛 DATA_NOT_FOUND（R2-1 语义收敛） ----
+
+    @Test
+    void updateFlowState_notFound_throwsInsteadOfSilentReturn() {
+        when(flowInstanceDao.getObjectById("flow-404")).thenReturn(null);
+        assertThrows(RuntimeException.class,
+            () -> stateService.updateFlowState("flow-404", null, FlowInstance.FLOW_STATE_PAUSE, "暂停"));
+    }
+
+    @Test
+    void stopInstance_notFound_throwsInsteadOfReturningZero() {
+        when(flowInstanceDao.getObjectWithReferences("flow-404")).thenReturn(null);
+        assertThrows(RuntimeException.class,
+            () -> stateService.stopInstance("flow-404", null, "终止"));
+    }
+
+    @Test
+    void updateNodeState_notFound_throws() {
+        when(nodeInstanceDao.getObjectById("node-404")).thenReturn(null);
+        assertThrows(RuntimeException.class,
+            () -> stateService.updateNodeState("node-404", NodeInstance.NODE_STATE_PAUSE, null));
+    }
+
     // ---- 1C：stopInstance 内存遍历联动 N/P/S 节点 ----
 
     @Test

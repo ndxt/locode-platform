@@ -10,8 +10,6 @@ import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.dto.SubmitOptOptions;
-import net.locode.platform.workflow.po.FlowInstance;
-import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowExecutionService;
 import net.locode.platform.workflow.service.FlowRuntimeQueryService;
 import org.apache.commons.lang3.StringUtils;
@@ -106,13 +104,11 @@ public class SubmitFlowOperation implements BizOperation {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank", new String[]{"nodeInstId ｜ userCode "}, dataOptContext.getLocale()));
         }
-        NodeInstance nodeInstance = flowRuntimeQueryService.getNodeInstById(nodeInstId);
-        FlowInstance flowInstance = nodeInstance == null ? null : flowRuntimeQueryService.getFlowInstById(nodeInstance.getFlowInstId());
-        if (nodeInstance == null || flowInstance == null) {
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
+        var nodeContext = WorkflowDdeTenantGuard.prepareNodeOperation(
+            dataOptContext, flowRuntimeQueryService, nodeInstId, false);
+        if (nodeContext.error() != null) {
+            return nodeContext.error();
         }
-        WorkflowDdeTenantGuard.assertNode(dataOptContext, flowInstance, nodeInstance);
         String unitCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"unitCode", null);
         String flowOptName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"flowOptName", null);
         String flowOptTag = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"flowOptTag", null);
@@ -132,9 +128,11 @@ public class SubmitFlowOperation implements BizOperation {
         submitOptOption.loadFromMap(optParams);
         List<String> nextNodeInstIds = flowExecutionService.submitOpt(submitOptOption,
             WorkflowExecutionContext.fromDataOptContext(dataOptContext));
-        if (nextNodeInstIds != null) {
-            bizModel.putDataSet(bizOptNode.getId(), nextNodeInstIds);
+        if (nextNodeInstIds == null) {
+            // 提交未产生结果（如提交被守卫拦截返回 null）：如实返回 0，不放入数据集
+            return BizOptUtil.createResponseSuccessData(0);
         }
+        bizModel.putDataSet(bizOptNode.getId(), nextNodeInstIds);
         return BizOptUtil.createResponseSuccessData(1);
     }
 

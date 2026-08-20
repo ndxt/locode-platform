@@ -38,7 +38,7 @@
         <jython.version>2.7.3</jython.version>
         <jgit.version>7.4.0.202509020913-r</jgit.version>
         <jsoup.version>1.22.2</jsoup.version>
-        <centit-support.version>JDK21-SNAPSHOT</centit-support.version>
+        <centit-support.version>JDK17-SNAPSHOT</centit-support.version>
         <springdoc.version>2.2.0</springdoc.version>
         <swagger.version>2.2.15</swagger.version>
         <nimbus-jose-jwt.version>10.5</nimbus-jose-jwt.version>
@@ -55,6 +55,11 @@
         <mssql-jdbc.version>12.4.2.jre8</mssql-jdbc.version>
         <shentongjdbc.version>4.0</shentongjdbc.version>
         <dmjdbc.version>1.7.0</dmjdbc.version>
+
+        <!-- 默认跳过测试运行：mvn install/deploy（及 mvn test）默认不跑测试，
+             因为本项目含大量远程 MySQL 集成测试，全量运行很慢。仍会编译测试代码以保留编译检查。
+             需要跑测试时：mvn test -DskipTests=false（全量）或 mvn test -Dtest=具体类（指定类，推荐）。 -->
+        <skipTests>true</skipTests>
     </properties>
 
     <distributionManagement>

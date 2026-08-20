@@ -167,7 +167,7 @@ import {
   buildApplicationDocumentsEntryUrl,
   buildApplicationSwaggerEntryUrl,
 } from '../../locode-shell/src/locode/application-runtime-url';
-import { useLocodeAuth } from '../../locode-shell/src/locode/auth';
+import { useLocodeAuth, resolveLocodeUserAvatarUrl } from '../../locode-shell/src/locode/auth';
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
 import type { LocodeExternalWorkspaceChange } from '../../locode-shell/src/locode/external-workspace-change';
 import type { LocodeMcpActivityBatch } from '../../locode-shell/src/locode/mcp-realtime-activity';
@@ -238,13 +238,18 @@ const EMPTY_MCP_ACTIVITY_SNAPSHOT: McpActivityControllerSnapshot = {
   followMode: 'smart',
 };
 
-function readNavigationOutcome(value: unknown): McpActivityNavigationResult {
+export function readNavigationOutcome(value: unknown): McpActivityNavigationResult {
   if (!isPlainRecord(value)) return { outcome: 'failed', message: '设计器未返回打开结果' };
   if (value.opened === true || value.revealed === true) return { outcome: 'opened' };
   const reason = typeof value.reason === 'string' ? value.reason : 'not-found';
   return {
-    outcome: reason === 'not-found' ? 'not-found' : 'failed',
-    message: reason,
+    outcome:
+      reason === 'not-found'
+        ? 'not-found'
+        : reason === 'dirty' || reason === 'conflict'
+          ? 'conflict'
+          : 'failed',
+    message: reason === 'dirty' ? '本地未保存内容已保留' : reason,
   };
 }
 
@@ -477,6 +482,7 @@ export function buildApplicationsRuntimePageUrl(
     issueNo?: string | number | undefined;
     issueTaskId?: string | undefined;
     ideOrigin?: string | undefined;
+    query?: Record<string, string | number | boolean | undefined> | undefined;
   },
   options: ApplicationsRuntimeUrlOptions = {},
 ): string {
@@ -496,6 +502,12 @@ export function buildApplicationsRuntimePageUrl(
   }
   if (input.ideOrigin) {
     params.set('sourceIdeOrigin', input.ideOrigin);
+  }
+  // 附加业务参数（工作流任务上下文等），自动成为目标页 params.*
+  for (const [key, value] of Object.entries(input.query ?? {})) {
+    if (value !== undefined && value !== null && String(value).trim() !== '') {
+      params.set(key, String(value));
+    }
   }
   const path =
     !input.direct && input.applicationId
@@ -539,6 +551,26 @@ export function shouldNotifyRendererSave(
   return source !== 'agent' && source !== 'external';
 }
 
+export function resolveShellEntryWorkbenchMode({
+  usesEmbeddedProject,
+  isExplicitAdminEntry,
+}: {
+  usesEmbeddedProject: boolean;
+  isExplicitAdminEntry: boolean;
+}): 'ide' | 'admin' | undefined {
+  if (usesEmbeddedProject) {
+    return 'ide';
+  }
+  if (isExplicitAdminEntry) {
+    return 'admin';
+  }
+  return undefined;
+}
+
+export function shouldRestoreProjectShellTab(tab: TabState): boolean {
+  return !isWorkbenchTabState(tab) || !tab.viewId.startsWith('admin.');
+}
+
 function isAdminShellReady(input: {
   projectBootstrap: { status: string; urlProjectIdOverride?: string | null | undefined };
   selectedTopUnit?: string | undefined;
@@ -570,7 +602,14 @@ function PreviewDocumentsPage() {
   const auth = useLocodeAuth(context);
   const client = useMemo(() => new LocodeApiClient(), []);
   const applicationId = context.applicationId ?? '';
-  const user = auth.state.status === 'authenticated' ? auth.state.user : undefined;
+  const sessionUser = auth.state.status === 'authenticated' ? auth.state.user : undefined;
+  const avatarUrl = resolveLocodeUserAvatarUrl(sessionUser);
+  const user = sessionUser
+    ? {
+        displayName: sessionUser.displayName,
+        ...(avatarUrl ? { avatarUrl } : {}),
+      }
+    : undefined;
   const topUnit = context.bootstrapTopUnit ?? auth.state.loginInfo?.topUnit;
 
   return (
@@ -583,7 +622,7 @@ function PreviewDocumentsPage() {
       applicationName={context.appName}
       clientAdapter={client}
       topUnit={topUnit}
-      userCode={user?.userCode}
+      userCode={sessionUser?.userCode}
     />
   );
 }
@@ -799,6 +838,10 @@ function PreviewShellAppContent({
         : initialIssueWorkbenchView,
     [initialIssueWorkbenchView, isExplicitAdminEntry],
   );
+  const initialWorkbenchModeId = resolveShellEntryWorkbenchMode({
+    usesEmbeddedProject,
+    isExplicitAdminEntry,
+  });
   const persistenceAdapter = useMemo(() => new LocodeCacheWorkspacePersistenceAdapter(), []);
   const workspacePersistence = useMemo(
     () => createWorkspacePersistenceService(workspaceId, persistenceAdapter),
@@ -1265,6 +1308,7 @@ function PreviewShellAppContent({
     vfsInitializationFailed: workspaceState.vfsInitializationFailed,
     workspacePersistence,
     sessions: fileEditor.sessions!,
+    shouldRestoreShellTab: usesEmbeddedProject ? shouldRestoreProjectShellTab : undefined,
   });
 
   const openedInitialFileRef = useRef(false);
@@ -1449,6 +1493,7 @@ function PreviewShellAppContent({
       const isMobileFile = fileType === 'mobile';
       const runtimeUrl = buildApplicationsRuntimePageUrl({
         pageId: node.id,
+        ...(isPlainRecord(payload.query) ? { query: payload.query as Record<string, string> } : {}),
         ...(!isMobileFile ? { applicationId: runtimeProjectId } : {}),
         ...(token ? { token } : {}),
         ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
@@ -2263,6 +2308,11 @@ function PreviewShellAppContent({
       },
       navigateTarget: async (target, options) => {
         const commandExecutor = mcpActivityController.executeCommand;
+        const readAutomaticPreviewFileId = (fileId: string): string | undefined => {
+          if (options.intent !== 'automatic') return undefined;
+          const tab = tabManager.getTab(fileId);
+          return isFileTabState(tab) && tab.isPreview === true && !tab.isDirty ? fileId : undefined;
+        };
         const dirtyTab = findDirtyActivityTab(target);
         if (dirtyTab) {
           return {
@@ -2325,6 +2375,8 @@ function PreviewShellAppContent({
                 message: `${resolvedDirtyTab.fileName} 有未保存修改，已保留本地内容`,
               };
             }
+            const useAutomaticPreview =
+              options.intent === 'automatic' && navigationPlan.node.fileType !== 'db';
             const openResult = await commandExecutor('engine.openResource', {
               target: {
                 ...target,
@@ -2333,13 +2385,22 @@ function PreviewShellAppContent({
               },
               fileId: navigationPlan.node.id,
               path: navigationPlan.node.path,
-              preview: false,
+              preview: useAutomaticPreview,
               activate: options.activate,
               reveal: options.activate,
+              ...(useAutomaticPreview && options.replacePreviewFileId
+                ? { replacePreviewFileId: options.replacePreviewFileId }
+                : {}),
             });
             const openOutcome = readNavigationOutcome(openResult);
             if (openOutcome.outcome !== 'opened') return openOutcome;
-            return { outcome: options.activate ? 'opened' : 'background' };
+            const previewFileId = useAutomaticPreview
+              ? readAutomaticPreviewFileId(navigationPlan.node.id)
+              : undefined;
+            return {
+              outcome: options.activate ? 'opened' : 'background',
+              ...(previewFileId ? { previewFileId } : {}),
+            };
           }
 
           if (navigationPlan.kind === 'not-found') {
@@ -2364,13 +2425,18 @@ function PreviewShellAppContent({
         }
 
         const shouldOpenTestCenter = target.kind === 'file' && target.action === 'test-saved';
+        const useAutomaticPreview =
+          options.intent === 'automatic' && target.kind === 'file' && !shouldOpenTestCenter;
         const openResult = await commandExecutor('engine.openResource', {
           target,
           ...(target.kind === 'file' ? { fileId: target.fileId } : {}),
           ...(target.kind === 'database' ? { resourceId: target.resourceId } : {}),
-          preview: false,
+          preview: useAutomaticPreview,
           activate: shouldOpenTestCenter ? false : options.activate,
           reveal: options.activate,
+          ...(useAutomaticPreview && options.replacePreviewFileId
+            ? { replacePreviewFileId: options.replacePreviewFileId }
+            : {}),
           ...('focus' in target && target.focus ? { focusTarget: target.focus } : {}),
         });
         const openOutcome = readNavigationOutcome(openResult);
@@ -2390,7 +2456,12 @@ function PreviewShellAppContent({
             },
           });
         }
-        return { outcome: options.activate ? 'opened' : 'background' };
+        const previewFileId =
+          target.kind === 'file' ? readAutomaticPreviewFileId(target.fileId) : undefined;
+        return {
+          outcome: options.activate ? 'opened' : 'background',
+          ...(previewFileId ? { previewFileId } : {}),
+        };
       },
       navigateBrowserWorkspaceChange: async (change, options) => {
         const commandExecutor = mcpActivityController.executeCommand;
@@ -2549,6 +2620,7 @@ function PreviewShellAppContent({
     dialogConfirm,
     resolveActivityFileId,
     synchronizeExternalWorkspace,
+    tabManager,
     runtimeProjectId,
     vfs,
   ]);
@@ -2826,14 +2898,8 @@ function PreviewShellAppContent({
         onClearLocalDatabases={handleClearLocalDatabases}
         documentsUrl={resolvedDocumentsUrl}
         onOpenDocuments={handleOpenDocuments}
-        {...(isExplicitAdminEntry
-          ? {
-              initialWorkbenchModeId: 'admin',
-              initialWorkbenchView,
-            }
-          : initialWorkbenchView
-            ? { initialWorkbenchView }
-            : {})}
+        {...(initialWorkbenchModeId ? { initialWorkbenchModeId } : {})}
+        {...(initialWorkbenchView ? { initialWorkbenchView } : {})}
         sidebarProps={{
           contracts: activeComponentContracts,
           treeNodes: canvasState.treeNodes,

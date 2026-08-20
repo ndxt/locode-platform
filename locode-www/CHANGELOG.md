@@ -1,5 +1,173 @@
 # CHANGELOG
 
+## cloud-v0.1.20 - 2026-08-20
+
+- Version: 0.1.20
+- Previous tag: cloud-v0.1.19
+- Source commit: dbc7c2361aff06fd5d2f13f155e0c424b8206e9b
+
+### Changes
+
+- dbc7c2361 修复：兼容云端 Web API 的 ESM 依赖加载
+- 217af835e feat(mcp): 支持安全本地文件提交并发布1.4.0
+- 079db7892 fix(mcp): 严格校验大页面工具参数并发布1.3.8
+- c667c72e6 fix(locode): 修复页面提交契约与停滞判定
+- 3d8400473 fix(agent): 优化子代理页面生成与日志诊断
+- eb5db9195 fix(agent): 修复子代理自动委派与并发写入
+- 51382f07f fix(agent): 阻止非法工具参数重复执行
+- 45d681bc0 merge: 集成内置 AI Agent 优化
+- f0b67e096 merge: 集成移动端 Agent 远程会话
+- c7999a0d2 feat(agent): 增加 Pi 与 Claude 统一子 Agent 系统
+- 0f2cbd93e feat(agent): 增加本地 Trace 日志与断流诊断
+- 316307d04 merge(移动端): 同步主分支提交
+- bf48323f4 Merge remote-tracking branch 'origin/master' into codex/mobile-websocket-chat
+- e28dfebfc Merge master into codex/mobile-websocket-chat
+- 26f91090e fix(editor-ui): 统一顶部 Tab 与默认面板联动
+- e5d77ca95 feat: 支持文件树 Manifest 差异预览
+- aac00ca5b fix(editor-ui): 修复顶部 Tab 与左侧面板联动
+- 4d9fd37f0 feat: 增加文件树 Manifest 手动同步
+- e0ea839d7 feat(ui): 将项目导入导出迁移到标题栏
+- 36b736d9a feat(files): 支持多选复制移动并同步文件上下文
+- d65335ba8 fix(editor-ui): 修复顶部 Tab 切换联动面板
+- ba8793cd0 feat: add mobile agent remote chat
+
+## cloud-v0.1.19 - 2026-08-18
+
+- Version: 0.1.19
+- Previous tag: cloud-v0.1.18
+- Source commit: ed44c101dde4896e4febec19d3b1688d0a038653
+
+### Notes
+
+- 修复空项目直达链接错误进入我的应用
+
+### Changes
+
+- ed44c101d fix(shell): 修复空项目直达进入管理页
+- 3359091dd test(dde): 数据中台集成测试默认排除，按 profile 启用
+- c97bf2e34 feat(dde): 数据范围权限放开跨表表达式并统一表名匹配
+- 9f9e5941c Merge remote-tracking branch 'origin/master'
+- f3cd7236d Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 8d6dbd159 fix(documents): 帮助文档页修复重复接口请求、鉴权期间延迟加载与头像显示
+
+## cloud-v0.1.18 - 2026-08-18
+
+- Version: 0.1.18
+- Previous tag: cloud-v0.1.17
+- Source commit: a289b1143e526289efdee7c1b5e3b5ecbd2ef66a
+
+### Notes
+
+- 修复 MCP 状态灯跨时钟活动判断
+
+### Changes
+
+- a289b1143 fix(mcp): 修复状态灯跨时钟闪烁
+
+## cloud-v0.1.17 - 2026-08-18
+
+- Version: 0.1.17
+- Previous tag: cloud-v0.1.16
+- Source commit: f2383c4f516c64a4747fe20f6147b1446f2b0834
+
+### Notes
+
+- 修复多客户端 MCP 活动状态聚合与重连状态
+
+### Changes
+
+- f2383c4f5 fix(mcp): 修复多客户端活动状态聚合
+- 67a21a037 chore: 合并远端 master 更新
+- d16d664c2 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- d72b9e339 需改数据范围
+- c7f926a8b fix（bugs）字段长度不对
+- d45d5d2f1 fix(dde): 数据算子交叉验证修复——sqlRun 批量错绑与冲突检查、sqlQuery fail-loud 等
+- c8afcbfcf fix(dde): sqlWrite 批量失败异常携带行号区间定位 + 死代码清理
+- 08f0d519c chore: centit 依赖版本号 JDK21-SNAPSHOT 更名为 JDK17-SNAPSHOT
+- 17b9b5de8 docs(dde): 数据范围权限文档整理——同步实施状态、删除失效计划
+- 5c2a31862 i18n(dde): 数据范围表达式校验错误消息国际化
+- 966266b36 feat(dde): 数据范围保存时编译校验 + 前端编辑界面与预设快捷模板（第二阶段收尾）
+- caf8c7f6e fix（bugs）给用户查询添加过滤条件
+- 7a4d3037e feat(dde): 数据范围机构表达式接驳与集合 in 展开（第二阶段步骤1）
+- a83cf7900 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- d7636fc92 应用列表限制权限
+- 2bdc2c9f2 fix(locode-shell): synced-vfs 删除容错——recycle 404 幂等 + 清理过时测试
+- c42dfd86e feat(dde): 数据范围权限第一阶段——简化契约落地（零 DDL）
+
+## cloud-v0.1.16 - 2026-08-18
+
+- Version: 0.1.16
+- Previous tag: cloud-v0.1.15
+- Source commit: b990c3892c76241b683f4974e1431a51934a9133
+
+### Notes
+
+- 修复云端 MCP 状态灯路径与 WebSocket 通道
+
+### Changes
+
+- b990c3892 fix(mcp): 修复云端状态灯连接路径
+
+## cloud-v0.1.15 - 2026-08-17
+
+- Version: 0.1.15
+- Previous tag: cloud-v0.1.14
+- Source commit: 22dfbcaf458ff5c2e2d6b4bf4e79dda49405bb9d
+
+### Changes
+
+- 22dfbcaf4 fix(im): 修复会话字段类型推断
+- b3b510760 feat(admin): 优化应用列表分栏与名称排序
+- 0c8ba4ca6 fix(mcp): 修正失焦时活动标签未切换
+- 6f2ef04d9 fix(mcp): 确保活动事件实时送达
+- e0ea38c6d fix(mcp): 支持逐文件引用已提交依赖
+- 5634186b5 feat(locode): 发布逐文件生成工作流
+- f381f43f7 fix(locode): 修正 V1 同步状态重试
+- 5da72810a fix(editor): 优化 MCP 逐文件预览与同步状态
+- 67f39c5e6 fix(db): 修复连续发布后表状态未刷新
+- 32afd0f99 fix(db): 优化数据库表聚焦与无闪刷新
+- d3636b53f fix(mcp): 严格校验数据库元数据同步
+- b1fae58e1 fix(mcp): 保持活动序列跨重启递增
+- d71e8be90 fix(editor): 可靠刷新外部数据库元数据
+- 4cbc12feb fix(db): 兼容 H2 物理表扫描与同步状态
+- 9c603bd9a docs 更新文档
+- 3c517b101 docs: complete data scope permission design
+- 7cd6fcf84 docs: correct centit-persistence development baseline
+- 3fe37171a docs(dde): 新增阶段3-4集成能力总结报告与后续行动计划，纠正陈旧口径
+- aede1bf83 docs(dde): README 决策补三条边界措辞 + 新增 session 接力提示词
+- c378e5edb Merge branch 'master' into worktree-feature-scope-power
+- e1fed9322 docs(dde): 数据范围权限设计补充三条边界（对齐研发平台定位）
+- 6a0431cd7 refactor(auth): 统一 M2M token 端点路径并收紧 API Client 授权语义
+- 8eeb87e1b chore: 从仓库移除误提交的 .claude/settings.local.json
+- 663650ad3 chore(build): 默认跳过测试运行，加速 mvn install/deploy
+- 1ddc7282e docs(dde): 0.2 core 全量 595/595 重跑确认
+- 6a09641ce Merge branch 'worktree-feature-scope-power'
+- adaa836c9 docs 添加 提示词和分析报告
+- 1de26f551 merge master: 同步最新进展；保留数据范围权限设计 v0.2（P0 已落地）
+- 252fd4837 feat(dde): 数据范围权限 P0 — 补齐算子覆盖 + 统一注入工具 + 缺陷修复
+- 820d17774 docs(dde): 0.1 结论"并发"细化为"生产规模并发"
+- e058ac82a test(dde): 补 M4.1 本地门（P1-6）全页基线+deadline+并发泄漏
+- 7ded0fde8 test(dde): 补 M3.3 本地门（P1-5）深链基线+递归deadline+并发泄漏
+- 1d5e393e6 docs(dde): 新增数据范围权限设计方案
+- 5b7dbe9ba feat(dde): M3.2 血缘摘要字节门（P1-4）与 fieldMap JSON 写入修复
+- c7252be71 docs(monitor): 新增平台服务监控能力设计方案与研发计划
+- 3fd6b304b docs(dde): 新增数据范围权限设计方案
+- c4737a732 fix(admin): 修复租户切换后用户/机构下拉数据未刷新的缓存键缺陷
+- 31d0280e6 删除旧版本的规范，这个不在使用，并且会干扰新版本的内容
+- 1d659364d feat(dde): 阶段3-4元数据/血缘/质量有界组合与 C1 增强，闭合 P0 门禁
+- 37e58d499 chore(mcp): 准备发布 1.3.4 实时活动版本
+- 0085a4d37 fix(mcp): 修复窗口失焦时未自动打开变更资源
+- 02cc87253 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- ca76ebfbc feat(mcp): 实现实时变更跟随与设计器聚焦
+- cdc473685 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- c8fd3fdbc 小bug+微调
+- cd0f7d601 test(dde): DdeMysql 集成测试基类内置默认 MySQL 测试库
+- 251fe07ff feat(dde): userManager/sessionData 算子增强，闭合用户状态与凭证生命周期3缺口
+- 3c13422b1 fix(dde): 修复 userFilter/unitFilter roleFormula 分支判断反转，新增系统管理算子完备性分析文档
+- 8e2f8b8ea 修改用户是否能够创建租户的逻辑。
+- 9b82b422a fix(im): 修复会话列表显示和刷新问题
+- 20d3b228e fix(mcp): 隐藏已撤销的访问令牌
+
 ## cloud-v0.1.14 - 2026-08-10
 
 - Version: 0.1.14

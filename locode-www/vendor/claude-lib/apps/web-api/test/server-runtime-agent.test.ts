@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import {
+  MODEL_MALFORMED_TOOL_CALL_CODE,
+  TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+  createStructuredModelError,
+} from '@local/claude-code-agent-runtime/core';
 import type { ModelAdapter } from '@local/claude-code-agent-runtime/node';
 import {
   executeLocodeGatewayTool,
@@ -9,7 +14,7 @@ import {
   resolveLocodeRuntimeAttachmentFile,
   streamRuntimeAgentModelWithAdapter,
 } from '../src/server.ts';
-import type { RuntimeAgentGatewayTool } from '../src/runtimeAgent.ts';
+import type { RuntimeAgentGatewayTool, RuntimeAgentStreamInput } from '../src/runtimeAgent.ts';
 
 test('server resolves Locode uploaded file ids into runtime knowledge documents', async () => {
   const calls: string[] = [];
@@ -853,6 +858,404 @@ test('server does not stream tool_success when a runtime tool reports failure', 
   assert.equal(requests.length, 2);
 });
 
+test('server retries malformed runtime tool input once before execution or persistence', async () => {
+  const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
+  const rawSentinel = 'WEB_RAW_PAYLOAD_MUST_NOT_PERSIST';
+  let executions = 0;
+  const adapter: ModelAdapter = {
+    async *stream(request) {
+      requests.push(request);
+      if (requests.length === 1) {
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'malformed-runtime-tool',
+          name: 'leave_apply',
+          inputDelta: `{"leaveType":"${rawSentinel}`,
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+        return;
+      }
+      if (requests.length === 2) {
+        const recovery = request.messages.find(
+          (message) => message.metadata?.runtime === 'tool_input_recovery',
+        );
+        assert.ok(recovery);
+        assert.doesNotMatch(recovery.content, new RegExp(rawSentinel));
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'corrected-runtime-tool',
+          name: 'leave_apply',
+          inputDelta: '{"leaveType":"年假","days":1}',
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+        return;
+      }
+      yield { type: 'text_delta', text: '已完成。' };
+      yield { type: 'message_stop', stopReason: 'end_turn' };
+    },
+  };
+
+  const chunks = await collect(
+    streamRuntimeAgentModelWithAdapter(
+      runtimeAgentTestInput([leaveApplyTool()]),
+      adapter,
+      { provider: 'test-provider', model: 'test-model' },
+      async () => {
+        executions += 1;
+        return { applyId: 'L-RECOVERED' };
+      },
+    ),
+  );
+
+  assert.equal(executions, 1);
+  assert.equal(requests.length, 3);
+  assert.equal(
+    chunks.filter((chunk) => typeof chunk !== 'string' && chunk.type === 'tool_success').length,
+    1,
+  );
+  assert.doesNotMatch(JSON.stringify(chunks), new RegExp(rawSentinel));
+  assert.doesNotMatch(JSON.stringify(requests), new RegExp(rawSentinel));
+});
+
+test('server retries an adapter-level malformed tool error before execution', async () => {
+  const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
+  let executions = 0;
+  const adapter: ModelAdapter = {
+    async *stream(request) {
+      requests.push(request);
+      if (requests.length === 1) {
+        yield {
+          type: 'error',
+          error: createStructuredModelError({
+            code: MODEL_MALFORMED_TOOL_CALL_CODE,
+            message: 'Provider rejected malformed runtime tool arguments.',
+            source: 'protocol',
+            retryable: true,
+          }),
+        };
+        return;
+      }
+      if (requests.length === 2) {
+        assert.ok(
+          request.messages.some((message) => message.metadata?.runtime === 'tool_input_recovery'),
+        );
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'adapter-malformed-runtime-corrected',
+          name: 'leave_apply',
+          inputDelta: '{"leaveType":"年假","days":1}',
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+        return;
+      }
+      yield { type: 'text_delta', text: '已完成。' };
+      yield { type: 'message_stop', stopReason: 'end_turn' };
+    },
+  };
+
+  await collect(
+    streamRuntimeAgentModelWithAdapter(
+      runtimeAgentTestInput([leaveApplyTool()]),
+      adapter,
+      { provider: 'test-provider', model: 'test-model' },
+      async () => {
+        executions += 1;
+        return { applyId: 'L-ADAPTER-RECOVERED' };
+      },
+    ),
+  );
+
+  assert.equal(executions, 1);
+  assert.equal(requests.length, 3);
+});
+
+test('server retries schema-invalid runtime tool input with the declared required fields', async () => {
+  const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
+  let executions = 0;
+  const adapter: ModelAdapter = {
+    async *stream(request) {
+      requests.push(request);
+      if (requests.length === 1) {
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'missing-required-runtime-tool',
+          name: 'leave_apply',
+          inputDelta: '{"leaveType":"年假"}',
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+        return;
+      }
+      if (requests.length === 2) {
+        const recovery = request.messages.find(
+          (message) => message.metadata?.runtime === 'tool_input_recovery',
+        );
+        assert.match(recovery?.content ?? '', /required field "days"/);
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'required-fields-corrected',
+          name: 'leave_apply',
+          inputDelta: '{"leaveType":"年假","days":1}',
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+        return;
+      }
+      yield { type: 'text_delta', text: '已完成。' };
+      yield { type: 'message_stop', stopReason: 'end_turn' };
+    },
+  };
+
+  await collect(
+    streamRuntimeAgentModelWithAdapter(
+      runtimeAgentTestInput([leaveApplyTool()]),
+      adapter,
+      { provider: 'test-provider', model: 'test-model' },
+      async () => {
+        executions += 1;
+        return { applyId: 'L-SCHEMA-RECOVERED' };
+      },
+    ),
+  );
+
+  assert.equal(executions, 1);
+  assert.equal(requests.length, 3);
+});
+
+test('server retries an output-limited runtime tool turn without executing its partial call', async () => {
+  const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
+  const executedToolIds: string[] = [];
+  const adapter: ModelAdapter = {
+    async *stream(request) {
+      requests.push(request);
+      if (requests.length <= 2) {
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: `length-runtime-tool-${requests.length}`,
+          name: 'leave_apply',
+          inputDelta: '{"leaveType":"年假","days":1}',
+        };
+        yield {
+          type: 'message_stop',
+          stopReason: requests.length === 1 ? 'length' : 'tool_calls',
+        };
+        return;
+      }
+      yield { type: 'text_delta', text: '已完成。' };
+      yield { type: 'message_stop', stopReason: 'end_turn' };
+    },
+  };
+
+  const chunks = await collect(
+    streamRuntimeAgentModelWithAdapter(
+      runtimeAgentTestInput([leaveApplyTool()]),
+      adapter,
+      { provider: 'test-provider', model: 'test-model' },
+      async ({ input }) => {
+        executedToolIds.push(JSON.stringify(input));
+        return { applyId: 'L-LENGTH-RECOVERED' };
+      },
+    ),
+  );
+
+  assert.equal(executedToolIds.length, 1);
+  assert.equal(requests.length, 3);
+  assert.equal(
+    chunks.filter((chunk) => typeof chunk !== 'string' && chunk.type === 'tool_success').length,
+    1,
+  );
+});
+
+test('server corrects an unknown runtime tool instead of silently dropping it', async () => {
+  const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
+  let executions = 0;
+  const adapter: ModelAdapter = {
+    async *stream(request) {
+      requests.push(request);
+      if (requests.length === 1) {
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'unknown-runtime-tool',
+          name: 'hallucinated_tool',
+          inputDelta: '{}',
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+        return;
+      }
+      if (requests.length === 2) {
+        assert.match(
+          request.messages.find((message) => message.metadata?.runtime === 'tool_input_recovery')
+            ?.content ?? '',
+          /not available/,
+        );
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'known-runtime-tool',
+          name: 'leave_apply',
+          inputDelta: '{"leaveType":"年假","days":1}',
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+        return;
+      }
+      yield { type: 'text_delta', text: '已完成。' };
+      yield { type: 'message_stop', stopReason: 'end_turn' };
+    },
+  };
+
+  await collect(
+    streamRuntimeAgentModelWithAdapter(
+      runtimeAgentTestInput([leaveApplyTool()]),
+      adapter,
+      { provider: 'test-provider', model: 'test-model' },
+      async () => {
+        executions += 1;
+        return { applyId: 'L-KNOWN' };
+      },
+    ),
+  );
+
+  assert.equal(executions, 1);
+  assert.equal(requests.length, 3);
+});
+
+test('server stops after a second schema-invalid _raw runtime tool call', async () => {
+  const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
+  const rawSentinel = 'WEB_SCHEMA_RAW_PAYLOAD_MUST_NOT_PERSIST';
+  let executions = 0;
+  const adapter: ModelAdapter = {
+    async *stream(request) {
+      requests.push(request);
+      yield {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: `raw-runtime-tool-${requests.length}`,
+        name: 'leave_apply',
+        inputDelta: JSON.stringify({ _raw: rawSentinel }),
+      };
+      yield { type: 'message_stop', stopReason: 'tool_calls' };
+    },
+  };
+
+  await assert.rejects(
+    collect(
+      streamRuntimeAgentModelWithAdapter(
+        runtimeAgentTestInput([leaveApplyTool()]),
+        adapter,
+        { provider: 'test-provider', model: 'test-model' },
+        async () => {
+          executions += 1;
+          return { applyId: 'unexpected' };
+        },
+      ),
+    ),
+    (error: unknown) =>
+      (error as { code?: unknown } | null)?.code === TOOL_INPUT_RECOVERY_EXHAUSTED_CODE &&
+      !String((error as Error).message).includes(rawSentinel),
+  );
+
+  assert.equal(executions, 0);
+  assert.equal(requests.length, 2);
+  assert.doesNotMatch(JSON.stringify(requests), new RegExp(rawSentinel));
+});
+
+test('server allows only one tool-input recovery across valid tool calls in one user turn', async () => {
+  const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
+  const executedToolIds: string[] = [];
+  const stageTool: RuntimeAgentGatewayTool = {
+    id: 'artifact_stage',
+    label: '暂存页面',
+    description: '暂存页面定义。',
+    gatewayFileId: 'api-artifact-stage',
+    method: 'POST',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        applicationId: { type: 'string' },
+        artifacts: {
+          type: 'array',
+          minItems: 1,
+          items: { type: 'object' },
+        },
+      },
+      required: ['applicationId', 'artifacts'],
+      additionalProperties: false,
+    },
+  };
+  const contextTool: RuntimeAgentGatewayTool = {
+    id: 'context_get',
+    label: '读取上下文',
+    description: '读取应用上下文。',
+    gatewayFileId: 'api-context-get',
+    method: 'POST',
+    inputSchema: {
+      type: 'object',
+      properties: { applicationId: { type: 'string' } },
+      required: ['applicationId'],
+      additionalProperties: false,
+    },
+  };
+  const adapter: ModelAdapter = {
+    async *stream(request) {
+      requests.push(request);
+      if (requests.length === 1 || requests.length === 3) {
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: `invalid-stage-${requests.length}`,
+          name: 'artifact_stage',
+          inputDelta: '{"applicationId":"demo-app"}',
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+        return;
+      }
+      if (requests.length === 2) {
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'valid-context-get',
+          name: 'context_get',
+          inputDelta: '{"applicationId":"demo-app"}',
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+        return;
+      }
+      yield {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: 'unexpected-valid-stage',
+        name: 'artifact_stage',
+        inputDelta: '{"applicationId":"demo-app","artifacts":[{"fileType":"page"}]}',
+      };
+      yield { type: 'message_stop', stopReason: 'tool_calls' };
+    },
+  };
+
+  await assert.rejects(
+    collect(
+      streamRuntimeAgentModelWithAdapter(
+        runtimeAgentTestInput([stageTool, contextTool]),
+        adapter,
+        { provider: 'test-provider', model: 'test-model' },
+        async ({ tool }) => {
+          executedToolIds.push(tool.id);
+          return { success: true };
+        },
+      ),
+    ),
+    (error: unknown) =>
+      (error as { code?: unknown } | null)?.code === TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+  );
+
+  assert.deepEqual(executedToolIds, ['context_get']);
+  assert.equal(requests.length, 3);
+});
+
 test('server forwards runtime agent tool calls to Locode Gateway', async () => {
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   const fetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -906,4 +1309,56 @@ async function collect<T>(input: AsyncIterable<T>): Promise<T[]> {
     output.push(item);
   }
   return output;
+}
+
+function runtimeAgentTestInput(tools: RuntimeAgentGatewayTool[]): RuntimeAgentStreamInput {
+  return {
+    prompt: '提交一天年假',
+    profile: {
+      id: 'default',
+      applicationId: 'demo-app',
+      name: 'AI 助手',
+      systemInstructionMarkdown: '',
+      knowledgeBaseRefs: [],
+      model: 'test-model',
+      uploadPolicy: { enabled: true, maxFiles: 5, accept: '.txt' },
+      toolAllowlist: [],
+      sessionPolicy: { persistByUser: true },
+    },
+    session: {
+      id: 'session-tool-admission',
+      profileId: 'default',
+      applicationId: 'demo-app',
+      toolSetId: 'oa-tools',
+      userId: 'u-1',
+      title: 'AI 助手',
+      createdAt: '2026-07-02T00:00:00.000Z',
+      updatedAt: '2026-07-02T00:00:00.000Z',
+      messageCount: 0,
+      attachments: [],
+    },
+    messages: [],
+    sources: [],
+    tools,
+    signal: new AbortController().signal,
+  };
+}
+
+function leaveApplyTool(): RuntimeAgentGatewayTool {
+  return {
+    id: 'leave_apply',
+    label: '提交请假申请',
+    description: '为当前用户提交请假申请。',
+    gatewayFileId: 'api-leave-apply',
+    method: 'POST',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        leaveType: { type: 'string' },
+        days: { type: 'number' },
+      },
+      required: ['leaveType', 'days'],
+      additionalProperties: false,
+    },
+  };
 }

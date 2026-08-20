@@ -21,6 +21,18 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
                 "serviceId", serviceId, "tableName", tableName));
     }
 
+    /**
+     * 按物理表名查询元数据表（忽略大小写，不限数据库）。同名表可在多个数据库中重复定义，
+     * 因此返回列表。供数据范围保存校验等按表名核对元数据的场景使用。
+     *
+     * @param tableName 物理表名
+     * @return 匹配的元数据表（不含字段列表）；无匹配返回空列表
+     */
+    public List<MetaTable> listMetaTableByNameIgnoreCase(String tableName) {
+        return this.listObjectsByFilter("where lower(TABLE_NAME) = lower(:tableName)",
+                CollectionsOpt.createHashMap("tableName", tableName));
+    }
+
     public List<MetaTable> listMetaTableByNames(String serviceId, String [] tableNames) {
         return this.listObjectsByProperties(CollectionsOpt.createHashMap(
                 "serviceId", serviceId, "tableName_in", tableNames));

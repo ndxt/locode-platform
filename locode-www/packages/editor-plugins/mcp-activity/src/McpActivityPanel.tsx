@@ -125,7 +125,7 @@ export function McpActivityPanel({ controller }: { controller: McpActivityContro
             智能跟随
           </label>
           <span id={followDescriptionId} className="mcp-activity-visually-hidden">
-            仅在当前窗口空闲时聚焦 MCP 修改的资源
+            自动切换到 MCP 最新完成的资源，输入、弹窗或拖拽操作时暂缓
           </span>
           <button
             type="button"

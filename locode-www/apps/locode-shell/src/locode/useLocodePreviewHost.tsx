@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import { IndexedDBFileSystemAdapter, type VirtualFileSystemAdapter } from '@shenbi/editor-core';
+import { resolveAgentApiPath } from '@local/claude-code-agent-locode-bridge';
 import type { CodexMcpStatus } from '@shenbi/editor-ui';
 import { readPersistedMcpActivitySequence } from '@shenbi/editor-plugin-mcp-activity';
 import type { ActiveProjectConfig } from '../../../preview/src/constants';
@@ -68,6 +69,18 @@ const LOCODE_MCP_ACTIVITY_TTL_MS = 5_000;
 const LOCODE_MCP_REALTIME_RECONNECT_MS = 3_000;
 const LOCODE_MCP_REALTIME_UNAVAILABLE_RETRY_MS = 30_000;
 
+interface RealtimeMcpClientState {
+  client: Record<string, unknown>;
+  receivedAt: number;
+  activityReceivedAt?: number | undefined;
+}
+
+interface ParsedMcpConnectionClient {
+  status: CodexMcpStatus;
+  timestamp: number;
+  activityTimestamp?: number | undefined;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -91,33 +104,81 @@ function createDisconnectedCodexMcpStatus(): CodexMcpStatus {
   return { connected: false, active: false };
 }
 
-function readCodexMcpStatus(
-  clients: Record<string, unknown> | undefined,
-  now: number,
-): CodexMcpStatus {
-  const recentClients = Object.values(clients ?? {})
-    .map((client) => readMcpConnectionClient(client, now))
-    .filter(
-      (
-        client,
-      ): client is {
-        status: CodexMcpStatus;
-        timestamp: number;
-        activityTimestamp?: number | undefined;
-      } => Boolean(client),
-    )
-    .sort((left, right) => right.timestamp - left.timestamp);
+function selectCodexMcpStatus(recentClients: ParsedMcpConnectionClient[]): CodexMcpStatus {
+  recentClients.sort((left, right) => right.timestamp - left.timestamp);
   const activeClients = recentClients
     .filter((client) => client.status.active)
     .sort((left, right) => (right.activityTimestamp ?? 0) - (left.activityTimestamp ?? 0));
   return activeClients[0]?.status ?? recentClients[0]?.status ?? createDisconnectedCodexMcpStatus();
 }
 
+function createRealtimeMcpClientState(
+  client: Record<string, unknown>,
+  receivedAt: number,
+  previous?: RealtimeMcpClientState,
+): RealtimeMcpClientState {
+  const lastToolName =
+    typeof client.lastToolName === 'string' && client.lastToolName.trim()
+      ? client.lastToolName.trim()
+      : undefined;
+  return {
+    client,
+    receivedAt,
+    ...(client.active !== false && lastToolName
+      ? { activityReceivedAt: receivedAt }
+      : previous?.activityReceivedAt !== undefined
+        ? { activityReceivedAt: previous.activityReceivedAt }
+        : {}),
+  };
+}
+
+function readRealtimeMcpClientsStatus(
+  clients: Map<string, RealtimeMcpClientState>,
+  now: number,
+): CodexMcpStatus {
+  const recentClients: ParsedMcpConnectionClient[] = [];
+  clients.forEach((client, clientId) => {
+    const parsed = readMcpConnectionClient(
+      client.client,
+      now,
+      client.receivedAt,
+      client.activityReceivedAt,
+    );
+    if (!parsed) {
+      clients.delete(clientId);
+      return;
+    }
+    recentClients.push(parsed);
+  });
+  return selectCodexMcpStatus(recentClients);
+}
+
+function readNextRealtimeMcpRefreshAt(
+  clients: Map<string, RealtimeMcpClientState>,
+  now: number,
+): number {
+  let nextRefreshAt = Number.POSITIVE_INFINITY;
+  clients.forEach((state) => {
+    const connectionRefreshAt = state.receivedAt + LOCODE_MCP_CONNECTION_TTL_MS + 50;
+    if (connectionRefreshAt > now) {
+      nextRefreshAt = Math.min(nextRefreshAt, connectionRefreshAt);
+    }
+    if (state.activityReceivedAt !== undefined) {
+      const activityRefreshAt = state.activityReceivedAt + LOCODE_MCP_ACTIVITY_TTL_MS + 50;
+      if (activityRefreshAt > now) {
+        nextRefreshAt = Math.min(nextRefreshAt, activityRefreshAt);
+      }
+    }
+  });
+  return nextRefreshAt;
+}
+
 function readRealtimeMcpStatus(
   payload: unknown,
   expectedApplicationId: string,
   expectedStatusScope: string,
-  now = Date.now(),
+  now: number,
+  clients: Map<string, RealtimeMcpClientState>,
 ): CodexMcpStatus | undefined {
   const message = parseOptionalJsonRecord(payload);
   if (message?.type === 'snapshot' && Array.isArray(message.clients)) {
@@ -127,17 +188,15 @@ function readRealtimeMcpStatus(
     ) {
       return undefined;
     }
-    const clients = Object.fromEntries(
-      message.clients
-        .filter(isRecord)
-        .map((client, index) => [
-          typeof client.clientId === 'string' && client.clientId.trim()
-            ? client.clientId.trim()
-            : `client-${index}`,
-          client,
-        ]),
-    );
-    return readCodexMcpStatus(clients, now);
+    clients.clear();
+    message.clients.filter(isRecord).forEach((client, index) => {
+      const clientId =
+        typeof client.clientId === 'string' && client.clientId.trim()
+          ? client.clientId.trim()
+          : `client-${index}`;
+      clients.set(clientId, createRealtimeMcpClientState(client, now));
+    });
+    return readRealtimeMcpClientsStatus(clients, now);
   }
   if (message?.type === 'status' && isRecord(message.status)) {
     if (
@@ -146,7 +205,19 @@ function readRealtimeMcpStatus(
     ) {
       return undefined;
     }
-    return readCodexMcpStatus({ current: message.status }, now);
+    const clientId =
+      typeof message.status.clientId === 'string' && message.status.clientId.trim()
+        ? message.status.clientId.trim()
+        : 'current';
+    if (message.status.connected === false) {
+      clients.delete(clientId);
+    } else {
+      clients.set(
+        clientId,
+        createRealtimeMcpClientState(message.status, now, clients.get(clientId)),
+      );
+    }
+    return readRealtimeMcpClientsStatus(clients, now);
   }
   return undefined;
 }
@@ -199,34 +270,41 @@ function readRealtimeWorkspaceChange(
 function readMcpConnectionClient(
   value: unknown,
   now: number,
-):
-  | { status: CodexMcpStatus; timestamp: number; activityTimestamp?: number | undefined }
-  | undefined {
+  receivedAt?: number,
+  activityReceivedAt?: number,
+): ParsedMcpConnectionClient | undefined {
   const client = parseOptionalJsonRecord(value);
+  if (client?.connected === false) {
+    return undefined;
+  }
   const lastSeenAt = client?.lastSeenAt;
-  const timestamp = parseMcpTimestamp(lastSeenAt);
+  const serverTimestamp = parseMcpTimestamp(lastSeenAt);
+  const timestamp = Number.isFinite(receivedAt) ? receivedAt! : serverTimestamp;
   if (!Number.isFinite(timestamp) || now - timestamp > LOCODE_MCP_CONNECTION_TTL_MS) {
     return undefined;
   }
   const normalizedLastSeenAt =
     typeof lastSeenAt === 'string' && lastSeenAt.trim()
       ? lastSeenAt.trim()
-      : new Date(timestamp).toISOString();
+      : new Date(Number.isFinite(serverTimestamp) ? serverTimestamp : timestamp).toISOString();
   const lastToolName =
     typeof client?.lastToolName === 'string' && client.lastToolName.trim()
       ? client.lastToolName.trim()
       : undefined;
-  const activityTimestamp = parseMcpTimestamp(client?.lastActivityAt);
+  const serverActivityTimestamp = parseMcpTimestamp(client?.lastActivityAt);
+  const activityTimestamp = Number.isFinite(activityReceivedAt)
+    ? activityReceivedAt!
+    : serverActivityTimestamp;
   const hasActivityTimestamp = Number.isFinite(activityTimestamp);
   const normalizedLastActivityAt =
-    hasActivityTimestamp &&
+    Number.isFinite(serverActivityTimestamp) &&
     typeof client?.lastActivityAt === 'string' &&
     client.lastActivityAt.trim()
       ? client.lastActivityAt.trim()
       : hasActivityTimestamp
         ? new Date(activityTimestamp).toISOString()
         : undefined;
-  const activeAllowed = client?.active !== false;
+  const activeAllowed = activityReceivedAt !== undefined || client?.active !== false;
   const isActive = Boolean(
     activeAllowed &&
     lastToolName &&
@@ -253,11 +331,14 @@ function parseMcpTimestamp(value: unknown): number {
   return Number.NaN;
 }
 
-function resolveAgentWebSocketUrl(path: string, query: Record<string, string>): string | undefined {
+export function resolveAgentWebSocketUrl(
+  path: string,
+  query: Record<string, string>,
+): string | undefined {
   if (typeof window === 'undefined') {
     return undefined;
   }
-  const url = new URL(resolveAgentPublicPath(path), window.location.href);
+  const url = new URL(resolveAgentApiPath(path), window.location.href);
   url.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   Object.entries(query).forEach(([key, value]) => {
     url.searchParams.set(key, value);
@@ -265,19 +346,11 @@ function resolveAgentWebSocketUrl(path: string, query: Record<string, string>): 
   return url.toString();
 }
 
-function resolveAgentHttpUrl(path: string): string | undefined {
+export function resolveAgentHttpUrl(path: string): string | undefined {
   if (typeof window === 'undefined') {
     return undefined;
   }
-  return new URL(resolveAgentPublicPath(path), window.location.href).toString();
-}
-
-function resolveAgentPublicPath(path: string): string {
-  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  if (window.location.pathname.startsWith('/locode2/') && normalizedPath.startsWith('/api/agent')) {
-    return `/locode2/agents${normalizedPath.slice('/api/agent'.length)}`;
-  }
-  return normalizedPath;
+  return new URL(resolveAgentApiPath(path), window.location.href).toString();
 }
 
 function normalizeTopUnit(value: string | undefined): string | undefined {
@@ -1064,41 +1137,41 @@ export function useLocodePreviewHost({
 
     let cancelled = false;
     let socket: WebSocket | undefined;
+    let socketGeneration = 0;
     let reconnectTimer: number | undefined;
     let refreshTimer: number | undefined;
     const statusToken =
       mcpStatusToken?.trim() ||
       (import.meta as ImportMetaWithMcpStatusToken).env?.VITE_LOCODE_MCP_STATUS_TOKEN?.trim();
 
-    const scheduleStatusRefresh = (status: CodexMcpStatus) => {
+    const clearStatusRefresh = () => {
       if (refreshTimer !== undefined) {
         window.clearTimeout(refreshTimer);
         refreshTimer = undefined;
       }
+    };
+
+    const scheduleStatusRefresh = (
+      clients: Map<string, RealtimeMcpClientState>,
+      generation: number,
+    ) => {
+      clearStatusRefresh();
+      if (cancelled || generation !== socketGeneration) {
+        return;
+      }
       const now = Date.now();
-      const lastSeenAt = status.lastSeenAt ? Date.parse(status.lastSeenAt) : Number.NaN;
-      const lastActivityAt = status.lastActivityAt ? Date.parse(status.lastActivityAt) : Number.NaN;
-      const nextRefreshAt = Math.min(
-        status.active && Number.isFinite(lastActivityAt)
-          ? lastActivityAt + LOCODE_MCP_ACTIVITY_TTL_MS + 50
-          : Number.POSITIVE_INFINITY,
-        Number.isFinite(lastSeenAt)
-          ? lastSeenAt + LOCODE_MCP_CONNECTION_TTL_MS + 50
-          : Number.POSITIVE_INFINITY,
-      );
+      const nextRefreshAt = readNextRealtimeMcpRefreshAt(clients, now);
       if (!Number.isFinite(nextRefreshAt)) {
         return;
       }
       refreshTimer = window.setTimeout(
         () => {
-          if (cancelled) {
+          if (cancelled || generation !== socketGeneration) {
             return;
           }
-          setCodexMcpStatus((current) => {
-            const nextStatus = readCodexMcpStatus({ current }, Date.now());
-            scheduleStatusRefresh(nextStatus);
-            return nextStatus;
-          });
+          const nextStatus = readRealtimeMcpClientsStatus(clients, Date.now());
+          setCodexMcpStatus(nextStatus);
+          scheduleStatusRefresh(clients, generation);
         },
         Math.max(0, nextRefreshAt - now),
       );
@@ -1108,7 +1181,11 @@ export function useLocodePreviewHost({
       if (cancelled) {
         return;
       }
+      if (reconnectTimer !== undefined) {
+        window.clearTimeout(reconnectTimer);
+      }
       reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = undefined;
         void connect();
       }, delayMs);
     };
@@ -1150,15 +1227,26 @@ export function useLocodePreviewHost({
         ...(afterSequence > 0 ? { afterSequence: String(afterSequence) } : {}),
       });
       if (!socketUrl) return;
-      socket = new WebSocket(socketUrl);
-      socket.onopen = () => {
+      const generation = ++socketGeneration;
+      const realtimeMcpClients = new Map<string, RealtimeMcpClientState>();
+      clearStatusRefresh();
+      setCodexMcpStatus(createDisconnectedCodexMcpStatus());
+      const currentSocket = new WebSocket(socketUrl);
+      socket = currentSocket;
+      const isCurrentSocket = () =>
+        !cancelled && generation === socketGeneration && socket === currentSocket;
+
+      currentSocket.onopen = () => {
+        if (!isCurrentSocket()) {
+          return;
+        }
         opened = true;
-        if (statusToken && typeof socket?.send === 'function') {
-          socket.send(JSON.stringify({ type: 'auth', token: statusToken }));
+        if (statusToken && typeof currentSocket.send === 'function') {
+          currentSocket.send(JSON.stringify({ type: 'auth', token: statusToken }));
         }
       };
-      socket.onmessage = (event) => {
-        if (cancelled) {
+      currentSocket.onmessage = (event) => {
+        if (!isCurrentSocket()) {
           return;
         }
         try {
@@ -1168,10 +1256,11 @@ export function useLocodePreviewHost({
             activeLocodeProjectId,
             codexMcpStatusScope,
             Date.now(),
+            realtimeMcpClients,
           );
           if (status) {
             setCodexMcpStatus(status);
-            scheduleStatusRefresh(status);
+            scheduleStatusRefresh(realtimeMcpClients, generation);
           }
           const workspaceChange = readRealtimeWorkspaceChange(
             payload,
@@ -1206,13 +1295,19 @@ export function useLocodePreviewHost({
           // Ignore malformed realtime messages; MCP status will decay by TTL.
         }
       };
-      socket.onerror = () => {
-        socket?.close();
+      currentSocket.onerror = () => {
+        if (isCurrentSocket()) {
+          currentSocket.close();
+        }
       };
-      socket.onclose = () => {
-        if (cancelled) {
+      currentSocket.onclose = () => {
+        if (!isCurrentSocket()) {
           return;
         }
+        socket = undefined;
+        realtimeMcpClients.clear();
+        clearStatusRefresh();
+        setCodexMcpStatus(createDisconnectedCodexMcpStatus());
         scheduleReconnect(
           opened ? LOCODE_MCP_REALTIME_RECONNECT_MS : LOCODE_MCP_REALTIME_UNAVAILABLE_RETRY_MS,
         );
@@ -1222,12 +1317,11 @@ export function useLocodePreviewHost({
     void connect();
     return () => {
       cancelled = true;
+      socketGeneration += 1;
       if (reconnectTimer !== undefined) {
         window.clearTimeout(reconnectTimer);
       }
-      if (refreshTimer !== undefined) {
-        window.clearTimeout(refreshTimer);
-      }
+      clearStatusRefresh();
       socket?.close();
     };
   }, [activeLocodeProjectId, auth.state.status, codexMcpStatusScope, mcpStatusToken]);

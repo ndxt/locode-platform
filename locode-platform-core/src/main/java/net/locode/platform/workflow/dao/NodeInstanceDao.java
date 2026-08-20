@@ -18,6 +18,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.stream.Stream;
 
 @Repository("nodeInstanceDao")
 public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
@@ -37,8 +38,12 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
         Map.entry("applicationId", "a.APPLICATION_ID")
     );
 
+    // 注意：topUnit 必须写成条件段 [ :topUnit| ...] —— ParamsDrivenSQL 只收集条件段参数，
+    // 无条件段的命名参数不会被绑定（SQL 中残留 :topUnit 导致查询恒为空），全库 DAO 均按此惯例
     private static final String NODE_INSTANCE_FILTER_SQL =
-        " where a.TOP_UNIT = :topUnit" +
+        " where 1=1" +
+        "[ :excludeArchived| and (a.ARCHIVED = '0' or a.ARCHIVED is null)]" +
+        "[ :topUnit| and a.TOP_UNIT = :topUnit]" +
         "[ :flowInstId| and b.FLOW_INST_ID = :flowInstId]" +
         "[ :flowCode| and a.FLOW_CODE = :flowCode]" +
         "[ :flowOptId| and a.FLOW_OPT_ID = :flowOptId]" +
@@ -60,7 +65,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
         "[ :timerStatus| and b.TIMER_STATUS = :timerStatus]" +
         "[ :stageArr| and c.STAGE_CODE in (:stageArr)]" +
         "[ :nodeModuleId| and c.MODULE_ID = :nodeModuleId]" +
-        "[ :optApiId| and c.OPT_API_ID = :optApiId]" +
+        "[ :optApiId| and c.OPT_CODE = :optApiId]" +
         "[ :nodeCode| and c.NODE_CODE = :nodeCode]" +
         "[ :(like)nodeName| and c.NODE_NAME like :nodeName]" +
         "[ :nodeNames| and c.NODE_NAME in (:nodeNames)]" +
@@ -217,7 +222,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
                 "[ :(startWith)nodeCodeStart | and c.NODE_CODE like :nodeCodeStart]" +
                 "[ :stageArr | and n.STAGE_CODE in (:stageArr) ]" +
                 "[ :moduleId| and n.MODULE_ID = :moduleId]" +
-                "[ :optApiId| and n.OPT_API_ID = :optApiId]" +
+                "[ :optApiId| and n.OPT_CODE = :optApiId]" +
                 "[ :stageCode| and n.STAGE_CODE = :stageCode]" +
                 " order by n.NODE_CODE";
         QueryAndNamedParams qap = ParamsDrivenSQL.translateQuery(sql, searchColumn);
@@ -236,7 +241,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
                 "[ :(startWith)nodeCodeStart | and c.NODE_CODE like :nodeCodeStart]" +
                 "[ :stageArr | and n.STAGE_CODE in (:stageArr) ]" +
                 "[ :moduleId| and n.MODULE_ID = :moduleId]" +
-                "[ :optApiId| and n.OPT_API_ID = :optApiId]" +
+                "[ :optApiId| and n.OPT_CODE = :optApiId]" +
                 "[ :stageCode| and n.STAGE_CODE = :stageCode]" +
                 " order by n.NODE_CODE";
         QueryAndNamedParams qap = ParamsDrivenSQL.translateQuery(sql, searchColumn);
@@ -293,7 +298,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
             "b.NODE_INST_ID, b.UNIT_CODE, b.USER_CODE, b.ROLE_TYPE, b.ROLE_CODE, b.TASK_ASSIGNED, " +
             "c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE, b.NODE_STATE, b.NODE_ID, " +
             "c.OPT_TYPE as NODE_OPT_TYPE, c.OPT_PARAM, b.CREATE_TIME, b.deadline_time, " +
-            "c.OPT_API_ID, c.EXPIRE_OPT, b.STAGE_CODE, b.GRANTOR, b.last_updator, " +
+            "c.OPT_CODE as OPT_API_ID, c.EXPIRE_OPT, b.STAGE_CODE, b.GRANTOR, b.last_updator, " +
             "b.LAST_UPDATE_TIME, b.TIMER_STATUS, c.MODULE_ID as NODE_MODULE_ID, " +
             "b.PREV_NODE_INST_ID, b.pause_time, b.warning_time, c.Time_Limit as promise_Time, " +
             "b.RUN_TOKEN, b.NODE_PARAM, b.NODE_OPT_TAG, b.NODE_OPT_DESC " +
@@ -370,6 +375,32 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
                 FlowInstanceDao.buildDateGroupExpression("b.CREATE_TIME", field, dbType);
             default -> throw new IllegalArgumentException("Unsupported node stats group field: " + field);
         };
+    }
+
+    /**
+     * 条件关闭节点（R-B 并发收口）：仅当节点当前状态在 expectStates 中才置为目标状态并返回 1，
+     * 否则返回 0（不更新）——用于 closeNodeInstanceInside 的 W 态分支防重
+     * （两个汇聚并发关闭同一 W 节点时，仅一个事务命中并触发子流程结束副作用）。
+     */
+    @Transactional
+    public int closeNodeInstIfStateIn(NodeInstance nodeInst, Set<String> expectStates,
+                                      String targetState, Date updateTime, String updator) {
+        if (expectStates == null || expectStates.isEmpty()) {
+            return 0;
+        }
+        StringBuilder placeholders = new StringBuilder();
+        for (String state : expectStates) {
+            if (placeholders.length() > 0) {
+                placeholders.append(",");
+            }
+            placeholders.append("?");
+        }
+        return DatabaseOptUtils.doExecuteSql(this,
+                "UPDATE f_flow_node_instance SET NODE_STATE = ?, LAST_UPDATE_TIME = ?, last_updator = ? " +
+                        "WHERE NODE_INST_ID = ? AND NODE_STATE IN (" + placeholders + ")",
+                Stream.concat(
+                        Stream.of(targetState, updateTime, updator, nodeInst.getNodeInstId()),
+                        expectStates.stream()).toArray());
     }
 
     @Transactional

@@ -120,6 +120,12 @@ public class RoleRelegateServiceImpl implements RoleRelegateService {
     }
 
     @Override
+    public int checkGrantee(String topUnit, String grantorUser, String granteeUser,
+                            String unitCode, String roleCode) {
+        return roleRelegateDao.checkGrantee(topUnit, grantorUser, granteeUser, unitCode, roleCode);
+    }
+
+    @Override
     public void deleteRoleRelegate(String topUnit, String relegateNo) {
         RoleRelegate roleRelegate = roleRelegateDao.getObjectById(relegateNo);
         if (roleRelegate == null) {

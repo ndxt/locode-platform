@@ -1,6 +1,6 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, propEntry, textProp, typedValueSetter} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import { enumOption, enumProp, propEntry, textProp, typedValueSetter } from '../props';
 
 export const flowStatusProps: ContractProps = [
   propEntry(
@@ -41,7 +41,8 @@ export const flowStatusProps: ContractProps = [
   ),
   propEntry(
     'newState',
-    enumProp('节点状态 N-正常运行中 B-已回退 C-已完成 F-被强制结束 W-等待子流程返回 P-暂停 S-等待前置节点 T-等待消息触发',
+    enumProp(
+      '节点状态 N-正常运行中 B-已回退 C-已完成 F-被强制结束 W-等待子流程返回 P-暂停 S-等待前置节点 T-等待消息触发',
       [
         enumOption('N', '正常运行中'),
         enumOption('B', '已回退'),
@@ -51,16 +52,18 @@ export const flowStatusProps: ContractProps = [
         enumOption('P', '暂停'),
         enumOption('S', '等待前置节点'),
         enumOption('T', '等待消息触发'),
-    ], {
-      default : 'N',
-      setter: 'enum' ,
-      dependsOn: { field: 'optType', value: 'updateNodeState' },
-    }),
+      ],
+      {
+        default: 'N',
+        setter: 'enum',
+        dependsOn: { field: 'optType', value: 'updateNodeState' },
+      },
+    ),
   ),
   propEntry(
     'adminDesc',
     textProp('管理原因说明', {
-      setter: typedValueSetter({valueKinds: ['template', 'constant']}),
+      setter: typedValueSetter({ valueKinds: ['template', 'constant'] }),
     }),
   ),
 ];
@@ -72,7 +75,7 @@ export const flowStatusContract: GatewayNodeContract = {
   category: 'gateway-workflow',
   icon: 'Activity',
   color: '#f59e0b',
-  description: '获取流程状态',
+  description: '管理流程实例状态（停止/暂停/激活/删除）与节点状态（暂停/激活/强制修改）',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: flowStatusProps,
   ports: {

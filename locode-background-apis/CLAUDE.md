@@ -85,9 +85,9 @@ mvn clean package -DskipTests
 
 **Workflow Engine (`workflow/`)**
 - **流程定义**: `FlowInfo.java`, `NodeInfo.java`
-- **流程执行引擎**: `FlowEngine.java`, `FlowEngineImpl.java`
-- **流程实例**: `FlowInstance.java`, `NodeInstance.java`
-- **任务管理**: `FlowTaskManager.java`, `UserTask.java`
+- **流程执行**: `FlowExecutionService.java`（创建/提交入口）、`FlowNodeDispatchService.java`（回退/回收/重置等调度）
+- **流程实例生命周期**: `FlowInstanceLifecycleService.java`（状态流转 + 删除级联 + 实例维护）
+- **任务管理**: `FlowTaskQueryService.java`, `FlowTaskTransferService.java`, `RoleRelegateService.java`, `UserTask.java`
 
 ### Configuration
 
@@ -136,7 +136,7 @@ mvn clean package -DskipTests
 ## Key Dependencies
 
 - **Spring Boot 3.x**: 主框架
-- **Centit Framework**: 企业级基础框架 (JDK21-SNAPSHOT)
+- **Centit Framework**: 企业级基础框架 (JDK17-SNAPSHOT)
 - **Elasticsearch 7.17.27**: 系统日志存储
 - **FastJSON2**: JSON 处理
 - **Druid**: 数据库连接池

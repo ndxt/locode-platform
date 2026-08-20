@@ -420,7 +420,6 @@ export interface FlowInstanceNodeTaskMovePayload extends FlowInstanceNodeOperati
   applicationId?: string | undefined;
   fromUser?: string | undefined;
   toUser: string;
-  operatorUser?: string | undefined;
   moveDesc?: string | undefined;
   taskAssigned?: string | undefined;
   unitCode?: string | undefined;

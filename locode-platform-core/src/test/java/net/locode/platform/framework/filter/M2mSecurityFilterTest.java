@@ -15,7 +15,7 @@ class M2mSecurityFilterTest {
     void csrfAllowsServerRequestWithoutBrowserOrigin() throws Exception {
         CsrfFilter filter = new CsrfFilter(Set.of(), Set.of());
         MockHttpServletRequest request = new MockHttpServletRequest(
-                "POST", "/sys/auth/oauth/token");
+                "POST", "/sys/m2m/token");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         filter.doFilter(request, response, new MockFilterChain());
@@ -28,7 +28,7 @@ class M2mSecurityFilterTest {
         RateLimitFilter filter = new RateLimitFilter(100, 10, 5, null);
 
         Integer limit = ReflectionTestUtils.invokeMethod(
-                filter, "resolveLimit", "/sys/auth/oauth/token");
+                filter, "resolveLimit", "/sys/m2m/token");
 
         Assertions.assertEquals(10, limit);
     }

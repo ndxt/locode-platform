@@ -101,7 +101,7 @@ export const SubagentCard = memo(function SubagentCard({
   return (
     <details
       className={`timeline-card subagent-card ${statusClass(item.status)}`}
-      open={item.status === 'running' || item.status === 'error'}
+      open={item.status === 'running' || item.status === 'incomplete' || item.status === 'error'}
     >
       <summary>
         {item.status === 'running' ? (
@@ -111,6 +111,7 @@ export const SubagentCard = memo(function SubagentCard({
         )}
         <span className="subagent-label">{t('subagent.label')}</span>
         <span className="subagent-title">
+          {item.displayName ? `${item.displayName} · ` : ''}
           {item.agentType}: {item.description}
         </span>
         <StatusPill status={item.status} />
@@ -222,7 +223,7 @@ export const RuntimeErrorCard = memo(function RuntimeErrorCard({
         <span className="card-summary-text">{item.message}</span>
         {onRetry ? (
           <RetryButton
-            onRetry={event => {
+            onRetry={(event) => {
               event.preventDefault();
               event.stopPropagation();
               onRetry();
@@ -231,6 +232,7 @@ export const RuntimeErrorCard = memo(function RuntimeErrorCard({
         ) : null}
       </summary>
       {item.code && <div className="card-note">{item.code}</div>}
+      {item.traceId && <div className="card-note">Trace: {item.traceId}</div>}
       {item.error !== undefined && <pre>{formatUnknown(item.error)}</pre>}
     </details>
   );
@@ -245,6 +247,7 @@ export const ResultCard = memo(function ResultCard({
 }) {
   const { t } = useTranslation('agentChat');
   const summary = formatResultSummary(item, t);
+  const incomplete = item.stopReason === 'incomplete';
   return (
     <article
       className={item.isError ? 'timeline-card result-card error' : 'timeline-card result-card'}
@@ -252,7 +255,13 @@ export const ResultCard = memo(function ResultCard({
       <div className="card-title">
         {item.isError ? <XCircle size={15} /> : <CheckCircle2 size={15} />}
         <span className="card-main">
-          <span>{item.isError ? t('timeline.runFailed') : t('timeline.runComplete')}</span>
+          <span>
+            {incomplete
+              ? '不完整回答'
+              : item.isError
+                ? t('timeline.runFailed')
+                : t('timeline.runComplete')}
+          </span>
           {summary && <small>{summary}</small>}
           {typeof item.costUsd === 'number' && (
             <small>{t('timeline.cost', { cost: item.costUsd.toFixed(4) })}</small>
@@ -263,6 +272,7 @@ export const ResultCard = memo(function ResultCard({
         <CardChevron />
       </div>
       {item.errors?.length ? <pre>{item.errors.join('\n')}</pre> : null}
+      {item.traceId ? <div className="card-note">Trace: {item.traceId}</div> : null}
     </article>
   );
 });

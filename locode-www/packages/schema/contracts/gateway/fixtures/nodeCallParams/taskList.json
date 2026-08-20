@@ -1,14 +1,14 @@
 {
   "taskList": "流程待办查询",
   "callParams": {
-    "taskType": "static | grantor | dynamic | staticGrantor | all | nodeOperators | unit",
+    "taskType": "static | grantor | dynamic | staticGrantor | all | complete | nodeOperators | unit",
     "queryParams": {
-      "__description": "查询过滤条件",
+      "__description": "查询过滤条件（static/grantor/dynamic/staticGrantor/all/complete 必须包含 userCode；unit 需 unitCode 或 userCode 至少其一）",
       "__type__": "list-as-map",
       "value": [
         {
           "key": "userCode",
-          "template": "#{session.userCode}"
+          "template": "{__session_user.userCode}"
         }
       ]
     },

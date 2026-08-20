@@ -274,6 +274,16 @@ function isActiveToken(token: LocodeMcpAccessTokenView): boolean {
   return token.status === 'ACTIVE' && !token.revokedAt && dateValue(token.expiresAt) > Date.now();
 }
 
+function isRevokedToken(token: LocodeMcpAccessTokenView): boolean {
+  return token.status.toUpperCase() === 'REVOKED' || Boolean(token.revokedAt);
+}
+
+function getUnavailableTokenLabel(token: LocodeMcpAccessTokenView): string {
+  return token.status.toUpperCase() === 'EXPIRED' || dateValue(token.expiresAt) <= Date.now()
+    ? '已过期'
+    : '不可用';
+}
+
 function isReusableToken(token: LocodeMcpAccessTokenView, clientName: string): boolean {
   return isActiveToken(token) && token.clientName === clientName;
 }
@@ -313,6 +323,7 @@ export function CodexMcpSetupDialog({
   const [creating, setCreating] = useState(false);
   const [revokingTokenId, setRevokingTokenId] = useState<string>();
   const [legacyMode, setLegacyMode] = useState(false);
+  const [localArtifactRoot, setLocalArtifactRoot] = useState('');
 
   const refreshTokens = async () => {
     if (!onListMcpTokens) {
@@ -322,7 +333,7 @@ export function CodexMcpSetupDialog({
     setApiAvailability('loading');
     try {
       const nextTokens = await onListMcpTokens();
-      setTokens(nextTokens);
+      setTokens(nextTokens.filter((token) => !isRevokedToken(token)));
       setApiAvailability('available');
     } catch (error) {
       const status = getErrorStatus(error);
@@ -337,6 +348,7 @@ export function CodexMcpSetupDialog({
       setIssuedToken(undefined);
       setSelectedTokenId(undefined);
       setLegacyMode(false);
+      setLocalArtifactRoot('');
       return;
     }
     void refreshTokens();
@@ -388,6 +400,7 @@ export function CodexMcpSetupDialog({
       existingCredential,
       mcpStatusScope,
       mcpStatusToken,
+      localWorkspacePath: localArtifactRoot,
       targetApplication,
     }),
     [
@@ -395,6 +408,7 @@ export function CodexMcpSetupDialog({
       baseUrl,
       existingCredential,
       legacyMode,
+      localArtifactRoot,
       mcpStatusScope,
       mcpStatusToken,
       rawAuthToken,
@@ -541,6 +555,7 @@ export function CodexMcpSetupDialog({
     setRevokingTokenId(tokenId);
     try {
       await onRevokeMcpToken(tokenId);
+      setTokens((current) => current.filter((token) => token.tokenId !== tokenId));
       if (issuedToken?.tokenId === tokenId) {
         setIssuedToken(undefined);
       }
@@ -560,6 +575,7 @@ export function CodexMcpSetupDialog({
     setIssuedToken(undefined);
     setSelectedTokenId(undefined);
     setLegacyMode(false);
+    setLocalArtifactRoot('');
     onClose();
   };
   const normalizedStatusScope = (mcpStatusScope ?? '').trim();
@@ -580,7 +596,7 @@ export function CodexMcpSetupDialog({
         <antd.Alert
           type="info"
           showIcon
-          message="MCP 使用用户级独立 PAT，不绑定租户或应用，也不会读取、替换或轮换浏览器登录 Session。PAT 泄露会影响当前用户有权访问的全部 MCP 应用，请妥善保管。公开 npm 包可直接启动，无需源码、本地路径或客户端 CLI。"
+          message="MCP 使用用户级独立 PAT，不绑定租户或应用，也不会读取、替换或轮换浏览器登录 Session。PAT 泄露会影响当前用户有权访问的全部 MCP 应用，请妥善保管。公开 npm 包可直接启动；大页面本地文件模式可选，且只读取下方显式配置的项目根目录。"
         />
 
         <div
@@ -693,6 +709,31 @@ export function CodexMcpSetupDialog({
               >
                 重新生成
               </antd.Button>
+            </div>
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <div style={{ color: '#6b7280', fontSize: 12, marginBottom: 4 }}>
+              LOCODE_MCP_LOCAL_ARTIFACT_ROOT（可选，大页面本地文件根目录）
+            </div>
+            <input
+              aria-label="LOCODE_MCP_LOCAL_ARTIFACT_ROOT"
+              value={localArtifactRoot}
+              onChange={(event) => setLocalArtifactRoot(event.target.value)}
+              placeholder={String.raw`例如 C:\work\locode-artifacts；必须是当前客户端可访问的绝对项目目录`}
+              style={{
+                width: '100%',
+                minHeight: 32,
+                border: '1px solid #d9d9d9',
+                borderRadius: 6,
+                padding: '4px 11px',
+                color: '#111827',
+                background: '#ffffff',
+                outline: 'none',
+              }}
+            />
+            <div style={{ color: '#64748b', fontSize: 12, marginTop: 4 }}>
+              留空时继续使用原有 artifacts 参数。不要填写用户主目录或系统临时目录；填写后复制的
+              配置和 doctor 会验证该目录。
             </div>
           </div>
         </div>
@@ -897,7 +938,7 @@ export function CodexMcpSetupDialog({
                         loading={revokingTokenId === token.tokenId}
                         onClick={() => void revokeToken(token.tokenId)}
                       >
-                        {active ? '撤销' : '已撤销'}
+                        {active ? '撤销' : getUnavailableTokenLabel(token)}
                       </antd.Button>
                     </div>
                   );

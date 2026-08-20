@@ -121,9 +121,14 @@ const SERVICE_TYPE_OPTIONS = [
 ];
 
 const DATABASE_EXT_PROP_OPTIONS = [
-  { value: 'driverClassName', label: 'driverClassName' },
   { value: 'schema', label: 'schema' },
   { value: 'soapNameSpace', label: 'soapNameSpace' },
+  { value: 'leakDetectionThreshold', label: 'leakDetectionThreshold' },
+  { value: 'maxLifetime', label: 'maxLifetime' },
+  { value: 'idleTimeout', label: 'idleTimeout' },
+  { value: 'validationTimeout', label: 'validationTimeout' },
+  { value: 'testWhileIdle', label: 'testWhileIdle' },
+  { value: 'validationQuery', label: 'validationQuery' },
 ];
 
 const URL_RESOURCE_TYPE_OPTIONS = [
@@ -2529,54 +2534,54 @@ export function AdminDatabaseView({
       },
       ...(!isReadOnly
         ? [
-            {
-              title: '操作',
-              key: 'operation',
-              width: 90,
-              className: 'admin-table__actions-cell',
-              render: (_: unknown, row: AdminDatabaseRow) => (
-                <span className="admin-table__actions">
-                  <Tooltip title="编辑资源库">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<Pencil size={14} />}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void startEditDatabase(row);
-                      }}
-                    />
-                  </Tooltip>
-                  <Tooltip title="导出">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<Download size={14} />}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void exportDatabase(row);
-                      }}
-                    />
-                  </Tooltip>
-                  <Tooltip title="删除资源库">
-                    <span onClick={(event) => event.stopPropagation()}>
-                      <Popconfirm
-                        title={`删除资源库（${row.serviceName || row.serviceId}）？`}
-                        onConfirm={() => void deleteDatabase(row)}
-                      >
-                        <Button
-                          size="small"
-                          danger
-                          className="admin-icon-button admin-icon-button--danger"
-                          icon={<Trash2 size={14} />}
-                        />
-                      </Popconfirm>
-                    </span>
-                  </Tooltip>
-                </span>
-              ),
-            } satisfies TableColumnsType<AdminDatabaseRow>[number],
-          ]
+          {
+            title: '操作',
+            key: 'operation',
+            width: 90,
+            className: 'admin-table__actions-cell',
+            render: (_: unknown, row: AdminDatabaseRow) => (
+              <span className="admin-table__actions">
+                <Tooltip title="编辑资源库">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<Pencil size={14} />}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void startEditDatabase(row);
+                    }}
+                  />
+                </Tooltip>
+                <Tooltip title="导出">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<Download size={14} />}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void exportDatabase(row);
+                    }}
+                  />
+                </Tooltip>
+                <Tooltip title="删除资源库">
+                  <span onClick={(event) => event.stopPropagation()}>
+                    <Popconfirm
+                      title={`删除资源库（${row.serviceName || row.serviceId}）？`}
+                      onConfirm={() => void deleteDatabase(row)}
+                    >
+                      <Button
+                        size="small"
+                        danger
+                        className="admin-icon-button admin-icon-button--danger"
+                        icon={<Trash2 size={14} />}
+                      />
+                    </Popconfirm>
+                  </span>
+                </Tooltip>
+              </span>
+            ),
+          } satisfies TableColumnsType<AdminDatabaseRow>[number],
+        ]
         : []),
     ],
     [deleteDatabase, exportDatabase, isReadOnly, startEditDatabase],
@@ -3389,17 +3394,17 @@ export function AdminDatabaseView({
             })}
             {...(selectionMode
               ? {
-                  rowSelection: {
-                    type: 'checkbox',
-                    selectedRowKeys: selectedServiceIds,
-                    getCheckboxProps: (row) => ({
-                      disabled: disabledServiceIdSet.has(row.serviceId),
-                    }),
-                    onChange: (_, selectedRows) => {
-                      onSelectionChange?.(selectedRows);
-                    },
+                rowSelection: {
+                  type: 'checkbox',
+                  selectedRowKeys: selectedServiceIds,
+                  getCheckboxProps: (row) => ({
+                    disabled: disabledServiceIdSet.has(row.serviceId),
+                  }),
+                  onChange: (_, selectedRows) => {
+                    onSelectionChange?.(selectedRows);
                   },
-                }
+                },
+              }
               : {})}
             columns={databaseColumns}
             dataSource={rows}
@@ -3421,207 +3426,207 @@ export function AdminDatabaseView({
         <ResizableSplitPane defaultLeftWidth={500}>
           {listPanel}
           <section className="admin-detail-panel">
-          <div className="admin-detail-summary">
-            {selectedDatabase ? (
-              <div className="admin-detail-summary__line">
-                <span className="admin-detail-summary__title">
-                  元数据：
-                  {selectedDatabase.serviceName || selectedDatabase.serviceId || '未命名资源库'}
-                </span>
-                {selectedDatabase.serviceDesc ? (
-                  <span className="admin-detail-summary__description">
-                    {selectedDatabase.serviceDesc}
+            <div className="admin-detail-summary">
+              {selectedDatabase ? (
+                <div className="admin-detail-summary__line">
+                  <span className="admin-detail-summary__title">
+                    元数据：
+                    {selectedDatabase.serviceName || selectedDatabase.serviceId || '未命名资源库'}
                   </span>
-                ) : null}
-                <div className="admin-detail-summary__tools">
-                  <Tooltip title="新建表">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<Plus size={14} />}
-                      disabled={metadataActionDisabled}
-                      onClick={startCreateTable}
-                    />
-                  </Tooltip>
-                  <Tooltip title="批量新增字段">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<CirclePlus size={14} />}
-                      disabled={metadataActionDisabled}
-                      onClick={() => setBatchFieldCreateOpen(true)}
-                    />
-                  </Tooltip>
-                  <Tooltip title="批量修改字段">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<SquarePen size={14} />}
-                      disabled={metadataActionDisabled}
-                      onClick={() => {
-                        setFieldUpdateSource(null);
-                        batchFieldUpdateForm.resetFields();
-                        setBatchFieldUpdateOpen(true);
-                      }}
-                    />
-                  </Tooltip>
-                  <Tooltip title="批量修改表属性">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<Pencil size={14} />}
-                      disabled={metadataActionDisabled}
-                      onClick={() => setBatchAttrOpen(true)}
-                    />
-                  </Tooltip>
-                  <Tooltip title="批量发布全部表">
-                    <Popconfirm title="批量发布全部表？" onConfirm={() => void publishDatabase()}>
+                  {selectedDatabase.serviceDesc ? (
+                    <span className="admin-detail-summary__description">
+                      {selectedDatabase.serviceDesc}
+                    </span>
+                  ) : null}
+                  <div className="admin-detail-summary__tools">
+                    <Tooltip title="新建表">
                       <Button
                         size="small"
                         className="admin-icon-button"
-                        icon={<Send size={14} />}
+                        icon={<Plus size={14} />}
                         disabled={metadataActionDisabled}
+                        onClick={startCreateTable}
                       />
-                    </Popconfirm>
-                  </Tooltip>
-                  <Tooltip title="反向工程">
+                    </Tooltip>
+                    <Tooltip title="批量新增字段">
+                      <Button
+                        size="small"
+                        className="admin-icon-button"
+                        icon={<CirclePlus size={14} />}
+                        disabled={metadataActionDisabled}
+                        onClick={() => setBatchFieldCreateOpen(true)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="批量修改字段">
+                      <Button
+                        size="small"
+                        className="admin-icon-button"
+                        icon={<SquarePen size={14} />}
+                        disabled={metadataActionDisabled}
+                        onClick={() => {
+                          setFieldUpdateSource(null);
+                          batchFieldUpdateForm.resetFields();
+                          setBatchFieldUpdateOpen(true);
+                        }}
+                      />
+                    </Tooltip>
+                    <Tooltip title="批量修改表属性">
+                      <Button
+                        size="small"
+                        className="admin-icon-button"
+                        icon={<Pencil size={14} />}
+                        disabled={metadataActionDisabled}
+                        onClick={() => setBatchAttrOpen(true)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="批量发布全部表">
+                      <Popconfirm title="批量发布全部表？" onConfirm={() => void publishDatabase()}>
+                        <Button
+                          size="small"
+                          className="admin-icon-button"
+                          icon={<Send size={14} />}
+                          disabled={metadataActionDisabled}
+                        />
+                      </Popconfirm>
+                    </Tooltip>
+                    <Tooltip title="反向工程">
+                      <Button
+                        size="small"
+                        className="admin-icon-button"
+                        icon={<Undo2 size={14} />}
+                        disabled={metadataActionDisabled}
+                        onClick={() => void openRollback()}
+                      />
+                    </Tooltip>
+                    <Tooltip title="批量删除字段">
+                      <Button
+                        size="small"
+                        danger
+                        className="admin-icon-button admin-icon-button--danger"
+                        icon={<Trash2 size={14} />}
+                        disabled={metadataActionDisabled}
+                        onClick={() => setBatchFieldRemoveOpen(true)}
+                      />
+                    </Tooltip>
+                  </div>
+                </div>
+              ) : (
+                <span className="admin-detail-summary__empty">请选择左侧资源库。</span>
+              )}
+            </div>
+
+            {selectedDatabase ? (
+              <div className="admin-detail-content" style={{ padding: 0, gap: 0 }}>
+                <div className="admin-params-list">
+                  <Input
+                    allowClear
+                    size="small"
+                    placeholder="按表名或中文名搜索"
+                    value={tableFiltersDraft.likeTableNameOrLabel}
+                    disabled={metadataActionDisabled}
+                    onChange={(event) =>
+                      setTableFiltersDraft((previous) => ({
+                        ...previous,
+                        likeTableNameOrLabel: getAdminInputEventValue(event),
+                      }))
+                    }
+                    onPressEnter={applyTableFilters}
+                  />
+                  <Select
+                    allowClear
+                    size="small"
+                    placeholder="类型"
+                    options={TABLE_TYPE_OPTIONS}
+                    value={tableFiltersDraft.tableType || undefined}
+                    disabled={metadataActionDisabled}
+                    onChange={(value) =>
+                      setTableFiltersDraft((previous) => ({ ...previous, tableType: value ?? '' }))
+                    }
+                  />
+                  <Select
+                    allowClear
+                    size="small"
+                    placeholder="状态"
+                    options={TABLE_STATUS_OPTIONS}
+                    value={tableFiltersDraft.publishStatus || undefined}
+                    disabled={metadataActionDisabled}
+                    onChange={(value) =>
+                      setTableFiltersDraft((previous) => ({
+                        ...previous,
+                        publishStatus: value ?? '',
+                      }))
+                    }
+                  />
+                  <div className="admin-params__actions">
+                    <Button
+                      size="small"
+                      type="primary"
+                      className="admin-icon-button"
+                      icon={<Search size={14} />}
+                      disabled={metadataActionDisabled}
+                      onClick={applyTableFilters}
+                    >
+                      搜索
+                    </Button>
                     <Button
                       size="small"
                       className="admin-icon-button"
-                      icon={<Undo2 size={14} />}
+                      icon={<RotateCcw size={14} />}
                       disabled={metadataActionDisabled}
-                      onClick={() => void openRollback()}
-                    />
-                  </Tooltip>
-                  <Tooltip title="批量删除字段">
-                    <Button
-                      size="small"
-                      danger
-                      className="admin-icon-button admin-icon-button--danger"
-                      icon={<Trash2 size={14} />}
-                      disabled={metadataActionDisabled}
-                      onClick={() => setBatchFieldRemoveOpen(true)}
-                    />
-                  </Tooltip>
+                      onClick={resetTableFilters}
+                    >
+                      重置
+                    </Button>
+                  </div>
                 </div>
+                <AdminPaginatedBlock
+                  paginationState={tablePagination}
+                  total={tableTotal}
+                  onPageChange={(nextPagination) => {
+                    if (metadataActionDisabled) {
+                      void message.warning('请先保存或取消当前编辑。');
+                      return;
+                    }
+                    setTablePagination(nextPagination);
+                    void loadTables(
+                      metadataDatabase ?? undefined,
+                      tableFilters,
+                      nextPagination,
+                      true,
+                    );
+                  }}
+                >
+                  {(paginationConfig) =>
+                    metadataDatabase ? (
+                      <Table<AdminDatabaseTableRow>
+                        className="admin-table--compact"
+                        size="small"
+                        rowKey="key"
+                        rowSelection={{
+                          selectedRowKeys: selectedTableRows.map((item) => item.key),
+                          getCheckboxProps: () => ({ disabled: metadataActionDisabled }),
+                          onChange: (_keys: React.Key[], nextRows: AdminDatabaseTableRow[]) => {
+                            if (metadataActionDisabled) return;
+                            setSelectedTableRows(nextRows);
+                          },
+                        }}
+                        columns={metadataColumns}
+                        dataSource={tableRows}
+                        loading={tableLoading}
+                        pagination={paginationConfig}
+                        tableLayout="fixed"
+                        scroll={{ y: '100%' }}
+                        locale={{ emptyText: tableLoading ? '正在加载...' : '暂无元数据表。' }}
+                      />
+                    ) : (
+                      <Empty description="请先选择资源库" />
+                    )
+                  }
+                </AdminPaginatedBlock>
               </div>
             ) : (
-              <span className="admin-detail-summary__empty">请选择左侧资源库。</span>
+              <div className="admin-empty">暂无资源库。</div>
             )}
-          </div>
-
-          {selectedDatabase ? (
-            <div className="admin-detail-content" style={{ padding: 0, gap: 0 }}>
-              <div className="admin-params-list">
-                <Input
-                  allowClear
-                  size="small"
-                  placeholder="按表名或中文名搜索"
-                  value={tableFiltersDraft.likeTableNameOrLabel}
-                  disabled={metadataActionDisabled}
-                  onChange={(event) =>
-                    setTableFiltersDraft((previous) => ({
-                      ...previous,
-                      likeTableNameOrLabel: getAdminInputEventValue(event),
-                    }))
-                  }
-                  onPressEnter={applyTableFilters}
-                />
-                <Select
-                  allowClear
-                  size="small"
-                  placeholder="类型"
-                  options={TABLE_TYPE_OPTIONS}
-                  value={tableFiltersDraft.tableType || undefined}
-                  disabled={metadataActionDisabled}
-                  onChange={(value) =>
-                    setTableFiltersDraft((previous) => ({ ...previous, tableType: value ?? '' }))
-                  }
-                />
-                <Select
-                  allowClear
-                  size="small"
-                  placeholder="状态"
-                  options={TABLE_STATUS_OPTIONS}
-                  value={tableFiltersDraft.publishStatus || undefined}
-                  disabled={metadataActionDisabled}
-                  onChange={(value) =>
-                    setTableFiltersDraft((previous) => ({
-                      ...previous,
-                      publishStatus: value ?? '',
-                    }))
-                  }
-                />
-                <div className="admin-params__actions">
-                  <Button
-                    size="small"
-                    type="primary"
-                    className="admin-icon-button"
-                    icon={<Search size={14} />}
-                    disabled={metadataActionDisabled}
-                    onClick={applyTableFilters}
-                  >
-                    搜索
-                  </Button>
-                  <Button
-                    size="small"
-                    className="admin-icon-button"
-                    icon={<RotateCcw size={14} />}
-                    disabled={metadataActionDisabled}
-                    onClick={resetTableFilters}
-                  >
-                    重置
-                  </Button>
-                </div>
-              </div>
-              <AdminPaginatedBlock
-                paginationState={tablePagination}
-                total={tableTotal}
-                onPageChange={(nextPagination) => {
-                  if (metadataActionDisabled) {
-                    void message.warning('请先保存或取消当前编辑。');
-                    return;
-                  }
-                  setTablePagination(nextPagination);
-                  void loadTables(
-                    metadataDatabase ?? undefined,
-                    tableFilters,
-                    nextPagination,
-                    true,
-                  );
-                }}
-              >
-                {(paginationConfig) =>
-                  metadataDatabase ? (
-                    <Table<AdminDatabaseTableRow>
-                      className="admin-table--compact"
-                      size="small"
-                      rowKey="key"
-                      rowSelection={{
-                        selectedRowKeys: selectedTableRows.map((item) => item.key),
-                        getCheckboxProps: () => ({ disabled: metadataActionDisabled }),
-                        onChange: (_keys: React.Key[], nextRows: AdminDatabaseTableRow[]) => {
-                          if (metadataActionDisabled) return;
-                          setSelectedTableRows(nextRows);
-                        },
-                      }}
-                      columns={metadataColumns}
-                      dataSource={tableRows}
-                      loading={tableLoading}
-                      pagination={paginationConfig}
-                      tableLayout="fixed"
-                      scroll={{ y: '100%' }}
-                      locale={{ emptyText: tableLoading ? '正在加载...' : '暂无元数据表。' }}
-                    />
-                  ) : (
-                    <Empty description="请先选择资源库" />
-                  )
-                }
-              </AdminPaginatedBlock>
-            </div>
-          ) : (
-            <div className="admin-empty">暂无资源库。</div>
-          )}
           </section>
         </ResizableSplitPane>
       )}

@@ -11,12 +11,12 @@ import type {
   PreviewServiceContainer,
   PreviewWorkspaceState,
 } from './preview-types';
-import type { FSNodeMetadata } from '@shenbi/editor-core';
+import { TabManager, type FSNodeMetadata } from '@shenbi/editor-core';
 
 function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryContext {
   const workspace = {
     vfs: {} as any,
-    tabManager: {} as any,
+    tabManager: new TabManager(),
     vfsInitialized: false,
     vfsInitializationFailed: false,
     fsTree: [],
@@ -386,11 +386,16 @@ describe('preview-plugin-registry', () => {
 
     const result = await command?.execute?.({ commands: { execute } } as any, {
       fileId: pageNode.id,
+      replacePreviewFileId: 'previous-mcp-preview',
     });
 
     expect(result).toEqual({ opened: true, fileId: pageNode.id, fileType: 'page' });
     expect(execute).toHaveBeenCalledWith('files.revealNode', { nodeId: pageNode.id });
-    expect(execute).toHaveBeenCalledWith('tab.open', { fileId: pageNode.id, preview: true });
+    expect(execute).toHaveBeenCalledWith('tab.open', {
+      fileId: pageNode.id,
+      preview: true,
+      replacePreviewFileId: 'previous-mcp-preview',
+    });
   });
 
   it('engine.openResource 支持活动 target 中的 fileId、后台打开和节点定位', async () => {
@@ -492,10 +497,329 @@ describe('preview-plugin-registry', () => {
       refreshSchemaBundle: true,
       includeSchemaBundle: true,
     });
+    expect(execute).toHaveBeenCalledWith('tab.open', {
+      fileId: databaseNode.id,
+      preview: false,
+    });
     expect(execute).toHaveBeenCalledWith('canvas.revealTarget', {
       fileId: databaseNode.id,
       target: focusTarget,
     });
+  });
+
+  it('engine.openResource 对已激活的干净数据库 tab 直接刷新画布并避免重复 restore', async () => {
+    const context = createContext('shell');
+    const databaseNode: FSNodeMetadata = {
+      id: 'database-file-active',
+      name: '业务库',
+      type: 'file',
+      fileType: 'db',
+      parentId: null,
+      path: '/数据库/业务库.db.json',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    context.vfs = {
+      getNode: vi.fn(async () => databaseNode),
+      listTree: vi.fn(async () => [databaseNode]),
+    } as any;
+    context.workspace.tabManager.openTab(
+      databaseNode.id,
+      {
+        fileName: databaseNode.name,
+        filePath: databaseNode.path,
+        fileType: 'db',
+        isDirty: false,
+      },
+      { preview: true },
+    );
+    const command = resolvePreviewPlugins(context)
+      .find((manifest) => manifest.id === 'preview.workspace')
+      ?.contributes?.commands?.find((item) => item.id === 'engine.openResource');
+    const focusTarget = { kind: 'database-table' as const, tableName: 'TODO_ITEM' };
+    const execute = vi.fn(async (commandId: string, payload?: unknown) => {
+      if (commandId === 'locode.database.listResources') {
+        return { resources: [{ serviceId: 'resource-active', serviceName: '业务库' }] };
+      }
+      if (commandId === 'locode.database.openResourceDraft') {
+        return { fileId: databaseNode.id };
+      }
+      if (commandId === 'tab.pin') {
+        context.workspace.tabManager.pinTab((payload as { fileId: string }).fileId);
+      }
+      return undefined;
+    });
+
+    const result = await command?.execute?.({ commands: { execute } } as any, {
+      target: {
+        targetId: 'target-db-active',
+        kind: 'database',
+        resourceId: 'resource-active',
+        action: 'published',
+        focus: focusTarget,
+      },
+      preview: false,
+    });
+
+    expect(result).toEqual({ opened: true, fileId: databaseNode.id, fileType: 'db' });
+    expect(execute).toHaveBeenCalledWith('locode.database.openResourceDraft', {
+      resource: expect.objectContaining({ serviceId: 'resource-active' }),
+      openTab: false,
+      refreshSchemaBundle: true,
+      includeSchemaBundle: true,
+    });
+    expect(execute).toHaveBeenCalledWith('tab.pin', { fileId: databaseNode.id });
+    expect(execute).toHaveBeenCalledWith('canvas.revealTarget', {
+      fileId: databaseNode.id,
+      target: focusTarget,
+    });
+    expect(execute).not.toHaveBeenCalledWith('tab.open', expect.anything());
+    expect(execute).not.toHaveBeenCalledWith('tab.reloadFromVfs', expect.anything());
+    const commandIds = execute.mock.calls.map(([commandId]) => commandId);
+    expect(commandIds.indexOf('locode.database.openResourceDraft')).toBeLessThan(
+      commandIds.indexOf('canvas.revealTarget'),
+    );
+  });
+
+  it('engine.openResource 对已激活但 dirty 的数据库 tab 返回冲突且不覆盖', async () => {
+    const context = createContext('shell');
+    const databaseNode: FSNodeMetadata = {
+      id: 'database-file-already-dirty',
+      name: '业务库',
+      type: 'file',
+      fileType: 'db',
+      parentId: null,
+      path: '/数据库/业务库.db.json',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    context.vfs = {
+      getNode: vi.fn(async () => databaseNode),
+      listTree: vi.fn(async () => [databaseNode]),
+    } as any;
+    context.workspace.tabManager.openTab(databaseNode.id, {
+      fileName: databaseNode.name,
+      filePath: databaseNode.path,
+      fileType: 'db',
+      isDirty: true,
+    });
+    const command = resolvePreviewPlugins(context)
+      .find((manifest) => manifest.id === 'preview.workspace')
+      ?.contributes?.commands?.find((item) => item.id === 'engine.openResource');
+    const execute = vi.fn(async (commandId: string) => {
+      if (commandId === 'locode.database.listResources') {
+        return { resources: [{ serviceId: 'resource-already-dirty', serviceName: '业务库' }] };
+      }
+      if (commandId === 'locode.database.openResourceDraft') {
+        return { fileId: databaseNode.id };
+      }
+      return undefined;
+    });
+
+    const result = await command?.execute?.({ commands: { execute } } as any, {
+      target: {
+        targetId: 'target-db-already-dirty',
+        kind: 'database',
+        resourceId: 'resource-already-dirty',
+        action: 'published',
+        focus: { kind: 'database-table', tableName: 'TODO_ITEM' },
+      },
+      preview: false,
+    });
+
+    expect(result).toEqual({
+      opened: false,
+      fileId: databaseNode.id,
+      fileType: 'db',
+      reason: 'dirty',
+    });
+    expect(execute).not.toHaveBeenCalledWith('tab.pin', expect.anything());
+    expect(execute).not.toHaveBeenCalledWith('tab.open', expect.anything());
+    expect(execute).not.toHaveBeenCalledWith('tab.reloadFromVfs', expect.anything());
+    expect(execute).not.toHaveBeenCalledWith('canvas.revealTarget', expect.anything());
+  });
+
+  it('engine.openResource 对已打开但未激活的数据库 tab 正常切换一次再定位', async () => {
+    const context = createContext('shell');
+    const databaseNode: FSNodeMetadata = {
+      id: 'database-file-inactive',
+      name: '业务库',
+      type: 'file',
+      fileType: 'db',
+      parentId: null,
+      path: '/数据库/业务库.db.json',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    context.vfs = {
+      getNode: vi.fn(async () => databaseNode),
+      listTree: vi.fn(async () => [databaseNode]),
+    } as any;
+    context.workspace.tabManager.openTab(databaseNode.id, {
+      fileName: databaseNode.name,
+      filePath: databaseNode.path,
+      fileType: 'db',
+      isDirty: false,
+    });
+    context.workspace.tabManager.openTab('another-file', {
+      fileName: '另一个页面',
+      filePath: '/另一个页面.page.json',
+      fileType: 'page',
+      isDirty: false,
+    });
+    const command = resolvePreviewPlugins(context)
+      .find((manifest) => manifest.id === 'preview.workspace')
+      ?.contributes?.commands?.find((item) => item.id === 'engine.openResource');
+    const focusTarget = { kind: 'database-table' as const, tableName: 'TODO_ITEM' };
+    const execute = vi.fn(async (commandId: string) => {
+      if (commandId === 'locode.database.listResources') {
+        return { resources: [{ serviceId: 'resource-inactive', serviceName: '业务库' }] };
+      }
+      if (commandId === 'locode.database.openResourceDraft') {
+        return { fileId: databaseNode.id };
+      }
+      return undefined;
+    });
+
+    const result = await command?.execute?.({ commands: { execute } } as any, {
+      target: {
+        targetId: 'target-db-inactive',
+        kind: 'database',
+        resourceId: 'resource-inactive',
+        action: 'published',
+        focus: focusTarget,
+      },
+      preview: false,
+    });
+
+    expect(result).toEqual({ opened: true, fileId: databaseNode.id, fileType: 'db' });
+    expect(execute).toHaveBeenCalledWith('tab.open', {
+      fileId: databaseNode.id,
+      preview: false,
+    });
+    expect(execute).toHaveBeenCalledWith('canvas.revealTarget', {
+      fileId: databaseNode.id,
+      target: focusTarget,
+    });
+    const commandIds = execute.mock.calls.map(([commandId]) => commandId);
+    expect(commandIds.indexOf('tab.open')).toBeLessThan(commandIds.indexOf('canvas.revealTarget'));
+  });
+
+  it('engine.openResource 在数据库 tab 导航前即时复核 dirty 并保留本地内容', async () => {
+    const context = createContext('shell');
+    const databaseNode: FSNodeMetadata = {
+      id: 'database-file-dirty-race',
+      name: '业务库',
+      type: 'file',
+      fileType: 'db',
+      parentId: null,
+      path: '/数据库/业务库.db.json',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    context.vfs = {
+      getNode: vi.fn(async () => databaseNode),
+      listTree: vi.fn(async () => [databaseNode]),
+    } as any;
+    context.workspace.tabManager.openTab(
+      databaseNode.id,
+      {
+        fileName: databaseNode.name,
+        filePath: databaseNode.path,
+        fileType: 'db',
+        isDirty: false,
+      },
+      { preview: true },
+    );
+    const command = resolvePreviewPlugins(context)
+      .find((manifest) => manifest.id === 'preview.workspace')
+      ?.contributes?.commands?.find((item) => item.id === 'engine.openResource');
+    const execute = vi.fn(async (commandId: string) => {
+      if (commandId === 'locode.database.listResources') {
+        return { resources: [{ serviceId: 'resource-dirty-race', serviceName: '业务库' }] };
+      }
+      if (commandId === 'locode.database.openResourceDraft') {
+        return { fileId: databaseNode.id };
+      }
+      if (commandId === 'tab.pin') {
+        context.workspace.tabManager.markDirty(databaseNode.id, true);
+      }
+      return undefined;
+    });
+
+    const result = await command?.execute?.({ commands: { execute } } as any, {
+      target: {
+        targetId: 'target-db-dirty-race',
+        kind: 'database',
+        resourceId: 'resource-dirty-race',
+        action: 'published',
+        focus: { kind: 'database-table', tableName: 'TODO_ITEM' },
+      },
+      preview: false,
+    });
+
+    expect(result).toEqual({
+      opened: false,
+      fileId: databaseNode.id,
+      fileType: 'db',
+      reason: 'dirty',
+    });
+    expect(execute).not.toHaveBeenCalledWith('tab.open', expect.anything());
+    expect(execute).not.toHaveBeenCalledWith('tab.reloadFromVfs', expect.anything());
+    expect(execute).not.toHaveBeenCalledWith('canvas.revealTarget', expect.anything());
+  });
+
+  it('engine.openResource 的数据库活动没有 focus 时沿用原 tab.open 路径', async () => {
+    const context = createContext('shell');
+    const databaseNode: FSNodeMetadata = {
+      id: 'database-file-without-focus',
+      name: '业务库',
+      type: 'file',
+      fileType: 'db',
+      parentId: null,
+      path: '/数据库/业务库.db.json',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    context.vfs = {
+      getNode: vi.fn(async () => databaseNode),
+      listTree: vi.fn(async () => [databaseNode]),
+    } as any;
+    context.workspace.tabManager.openTab(databaseNode.id, {
+      fileName: databaseNode.name,
+      filePath: databaseNode.path,
+      fileType: 'db',
+      isDirty: false,
+    });
+    const command = resolvePreviewPlugins(context)
+      .find((manifest) => manifest.id === 'preview.workspace')
+      ?.contributes?.commands?.find((item) => item.id === 'engine.openResource');
+    const execute = vi.fn(async (commandId: string) => {
+      if (commandId === 'locode.database.listResources') {
+        return { resources: [{ serviceId: 'resource-without-focus', serviceName: '业务库' }] };
+      }
+      if (commandId === 'locode.database.openResourceDraft') {
+        return { fileId: databaseNode.id };
+      }
+      return undefined;
+    });
+
+    const result = await command?.execute?.({ commands: { execute } } as any, {
+      target: {
+        targetId: 'target-db-without-focus',
+        kind: 'database',
+        resourceId: 'resource-without-focus',
+        action: 'published',
+      },
+      preview: false,
+    });
+
+    expect(result).toEqual({ opened: true, fileId: databaseNode.id, fileType: 'db' });
+    expect(execute).toHaveBeenCalledWith('tab.open', {
+      fileId: databaseNode.id,
+      preview: false,
+    });
+    expect(execute).not.toHaveBeenCalledWith('canvas.revealTarget', expect.anything());
   });
 
   it('engine.openResource 打开菜单资源时进入权限菜单工作台 tab', async () => {

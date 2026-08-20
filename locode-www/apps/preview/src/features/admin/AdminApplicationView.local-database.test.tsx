@@ -23,6 +23,7 @@ function getActionCalls(execute: ReturnType<typeof vi.fn>): string[] {
 }
 
 interface SetupViewOptions {
+  applicationRows?: Record<string, unknown>[] | undefined;
   serviceRows?: Record<string, unknown>[] | undefined;
   createLocalDatabaseData?: unknown;
   tenantRole?: string | undefined;
@@ -32,6 +33,14 @@ interface SetupViewOptions {
 function setupView(options: SetupViewOptions = {}) {
   const pageModule = getAdminPageModule('admin.myApplications');
   expect(pageModule).toBeDefined();
+  const applicationRows = options.applicationRows ?? [
+    {
+      applicationId: 'app-1',
+      appName: 'Demo App',
+      projectManager: 'manager-1',
+      projectManagerName: '平台管理员',
+    },
+  ];
   const serviceRows = options.serviceRows ?? [];
   const createLocalDatabaseData = options.createLocalDatabaseData ?? null;
   const execute = vi.fn(async (commandId: string, payload: unknown) => {
@@ -45,15 +54,8 @@ function setupView(options: SetupViewOptions = {}) {
         return {
           ok: true,
           data: {
-            rows: [
-              {
-                applicationId: 'app-1',
-                appName: 'Demo App',
-                projectManager: 'manager-1',
-                projectManagerName: '平台管理员',
-              },
-            ],
-            total: 1,
+            rows: applicationRows,
+            total: applicationRows.length,
           },
         };
       case 'listServices':
@@ -126,6 +128,7 @@ async function fillCreateForm(user: ReturnType<typeof userEvent.setup>) {
 
 describe('AdminApplicationView local database actions', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     vi.stubGlobal('ResizeObserver', ResizeObserverMock);
     vi.stubGlobal('matchMedia', () => ({
       matches: false,
@@ -201,6 +204,44 @@ describe('AdminApplicationView local database actions', () => {
 
     expect(actionGroup).toContainElement(screen.getByLabelText('创建应用本地数据库'));
     expect(actionGroup).toContainElement(screen.getByLabelText('引入资源'));
+  });
+
+  it('starts with a 500px right detail pane and a wider application name column', async () => {
+    setupView();
+    await screen.findAllByText('Demo App');
+
+    const splitPane = document.querySelector<HTMLElement>('.resizable-split-pane');
+    expect(splitPane).not.toBeNull();
+    expect(splitPane).toHaveClass('resizable-split-pane--right-sized');
+    expect(splitPane?.style.getPropertyValue('--resizable-split-right-width')).toBe('500px');
+
+    const nameHeader = screen.getByRole('columnheader', { name: '应用名称' });
+    const headerCells = Array.from(nameHeader.parentElement?.children ?? []);
+    const nameColumnIndex = headerCells.indexOf(nameHeader);
+    const nameColumn = nameHeader
+      .closest('table')
+      ?.querySelectorAll<HTMLElement>('colgroup col')
+      .item(nameColumnIndex);
+    expect(nameColumn?.style.width).toBe('260px');
+  });
+
+  it('sorts the visible application rows by name in ascending Chinese order', async () => {
+    setupView({
+      applicationRows: [
+        { applicationId: 'app-3', appName: '合同管理系统' },
+        { applicationId: 'app-2', appName: '待办事项系统' },
+        { applicationId: 'app-1', appName: '报销管理系统' },
+      ],
+    });
+    await screen.findAllByText('报销管理系统');
+
+    const visibleNames = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '.admin-catalog-list .ant-table-tbody > tr.ant-table-row',
+      ),
+    ).map((row) => row.querySelector<HTMLElement>('td:nth-child(3)')?.textContent?.trim() ?? '');
+
+    expect(visibleNames).toEqual(['报销管理系统', '待办事项系统', '合同管理系统']);
   });
 
   it('does not show the unlink action for an H2 local file database row', async () => {

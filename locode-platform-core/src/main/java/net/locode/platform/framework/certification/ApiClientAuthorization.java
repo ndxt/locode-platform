@@ -1,6 +1,5 @@
 package net.locode.platform.framework.certification;
 
-import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.dto.ApiClientPrincipal;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -21,9 +20,8 @@ public abstract class ApiClientAuthorization {
                 || needRoles.isEmpty()) {
             return false;
         }
-        return needRoles.contains(ConstValueRepo.ROLE_CODE_ANONYMOUS)
-                || needRoles.contains(ConstValueRepo.ROLE_CODE_LOGGED_IN)
-                || needRoles.contains(principal.getRoleCode());
+        // M2M 不走"匿名/登录"宽松放行：API 必须显式配置与客户端绑定角色匹配的具体角色
+        return needRoles.contains(principal.getRoleCode());
     }
 
     private ApiClientAuthorization() {

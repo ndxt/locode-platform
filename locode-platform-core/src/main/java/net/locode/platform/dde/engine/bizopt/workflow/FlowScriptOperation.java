@@ -9,17 +9,11 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.workflow.dao.FlowInstanceDao;
-import net.locode.platform.workflow.dao.FlowVariableDao;
 import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.FlowOrganizeService;
 import net.locode.platform.workflow.service.FlowRuntimeQueryService;
 import net.locode.platform.workflow.service.FlowScriptRuntime;
-import net.locode.platform.workflow.service.FlowTeamService;
-import net.locode.platform.workflow.service.utils.FlowOptUtils;
-import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
@@ -36,17 +30,6 @@ public class FlowScriptOperation implements BizOperation {
     @Autowired
     private FlowScriptRuntime flowScriptRuntime;
 
-    @Autowired
-    private FlowInstanceDao flowInstanceDao;
-
-    @Autowired
-    private FlowVariableDao flowVariableDao;
-
-    @Autowired
-    private FlowOrganizeService flowOrganizeService;
-
-    @Autowired
-    private FlowTeamService flowTeamService;
 
     @Autowired
     private MessageSource messageSource;
@@ -157,10 +140,7 @@ public class FlowScriptOperation implements BizOperation {
             options.loadFromMap(optParams);
         }
 
-        FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-            nodeInst, flowInstanceDao, flowInst, flowVariableDao,
-            flowOrganizeService, flowTeamService, options);
-        Map<String, Object> result = flowScriptRuntime.runFlowScript(script, flowInst, nodeInst, flowVarTrans, options);
+        Map<String, Object> result = flowScriptRuntime.runFlowScriptWithTranslate(script, flowInst, nodeInst, options);
         if (result != null) {
             bizModel.putDataSet(bizOptNode.getId(), result);
             return BizOptUtil.createResponseSuccessData(result.size());

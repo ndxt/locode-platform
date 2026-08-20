@@ -87,7 +87,7 @@ describe('McpActivityPanel accessibility', () => {
     const descriptionId = followSwitch.getAttribute('aria-describedby');
     expect(descriptionId).toBeTruthy();
     expect(document.getElementById(descriptionId ?? '')?.textContent).toBe(
-      '仅在当前窗口空闲时聚焦 MCP 修改的资源',
+      '自动切换到 MCP 最新完成的资源，输入、弹窗或拖拽操作时暂缓',
     );
     fireEvent.click(followSwitch);
     expect(controller.setFollowMode).toHaveBeenCalledWith('off');

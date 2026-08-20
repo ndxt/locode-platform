@@ -232,3 +232,24 @@ B. 三组合并方案
 
 组3 我认同 agent 的判断（保留拆分更合理），但你说"想合并"——如果你坚持，可走折中（FlowViewServiceImpl implements FlowViewService, FlowDiagramProjectionService，删 ProjectionImpl 但保留两个接口），不过收益甚微。
 
+# 交叉验证 以及进一步提升
+
+阅读 document/ai-prompt/workflow/workflow-engine-refactoring-review-summary.md 以及
+document/ai-prompt/workflow/ 目录中其他 workflow*.md 文档
+同时对比 locode-platform-core/src/main/java/net/locode/platform/workflow 
+和 locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow 中的代码
+
+深入分析和发现代码中的问题， 并比对 workflow-engine-refactoring-review-summary 提到的遗留的问题，
+整理出工作流引擎相关代码的的进一步完善和改进计划？
+
+# 执行任务内容
+请执行 workflow-cross-validation-and-improvement-plan.md 文档中的以下内容：
+
+- R1 全部内容 
+- R2 全部内容 
+- R3 中除了 R3-1 以外的内容 
+- R4 中只做 R4-2、R4-3
+- R5 中只做 R5-1、R5-4
+- R6 全部内容
+
+根据这个内容 分步执行       

@@ -205,6 +205,11 @@ class FlowTimedTaskSchedulerDdeScopeTest {
         }
 
         @Override
+        public DataOptResult directCallApi(String apiId, Map<String, Object> queryParams, String runId) {
+            return directCallApi(apiId, queryParams);
+        }
+
+        @Override
         public DataOptResult callApiForJob(String apiId, String jobRunId,
                                            DataOptCancellationToken cancellationToken, Map<String, Object> extraParams) {
             // 测试替身：直接执行 DDE 流程验证 scope，不依赖 JobRun 表/取消令牌

@@ -9,7 +9,7 @@ import type {
   FlowBusinessSource,
 } from '../types';
 
-const FlowBusinessOptionsContext = React.createContext<FlowBusinessOptionsContextValue>({});
+export const FlowBusinessOptionsContext = React.createContext<FlowBusinessOptionsContextValue>({});
 
 const EMPTY_OPTION_LABEL_BY_SOURCE: Record<FlowBusinessSource, string> = {
   page: '请选择页面',
@@ -119,11 +119,16 @@ export function FlowBusinessField({
   const { pluginContext, currentFlowId, currentFlowDocumentId } = React.useContext(
     FlowBusinessOptionsContext,
   );
-  const businessOptions = buildBusinessOptions(
-    queryBusinessOptions(pluginContext, source, currentFlowId, currentFlowDocumentId),
-    value,
-    source,
-  );
+  const options = queryBusinessOptions(pluginContext, source, currentFlowId, currentFlowDocumentId);
+  const businessOptions = buildBusinessOptions(options, value, source);
+  // 发布诊断（P2-5）：当前值不在工作区文件列表中——页面/接口/流程可能已被删除，
+  // 警告但不阻断（外部 ID 也可能是合法的跨应用引用）
+  const currentValue = typeof value === 'string' ? value.trim() : '';
+  const isDangling =
+    Boolean(currentValue) &&
+    currentValue !== 'NO' &&
+    options.length > 0 &&
+    !options.some((option) => option.value === currentValue);
 
   return (
     <SelectField
@@ -132,7 +137,7 @@ export function FlowBusinessField({
       disabled={disabled}
       options={businessOptions}
       required={required}
-      error={error}
+      error={isDangling ? '当前引用不在本应用文件列表中，可能已被删除（外部引用请忽略）' : error}
       onChange={onChange}
     />
   );

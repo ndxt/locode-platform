@@ -246,6 +246,11 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '删除角色权限',
     description: '通过宿主命令删除角色权限',
   },
+  syncRoleApiPowers: {
+    action: 'syncRoleApiPowers',
+    label: '同步角色接口权限',
+    description: '通过一次原子请求整体保存角色的接口授权与数据范围',
+  },
   listPermissionTree: {
     action: 'listPermissionTree',
     label: '权限树',
@@ -893,6 +898,7 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
       'listRolePowers',
       'addRolePower',
       'removeRolePower',
+      'syncRoleApiPowers',
       'listPermissionTree',
       'listApplicationOptions',
       'listUserOptions',

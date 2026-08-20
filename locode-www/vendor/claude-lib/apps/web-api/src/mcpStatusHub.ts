@@ -425,7 +425,9 @@ export class McpStatusHub {
     const key = workspaceKey(activity.applicationId, activity.statusScope);
     const current = this.readActivities(activity.applicationId, activity.statusScope, detectedAt);
     if (current.some((item) => item.eventId === activity.eventId)) return;
-    const sequence = (this.activitySequences.get(key) ?? 0) + 1;
+    // Anchor the cursor to wall-clock time so a web-api restart cannot reset it below the
+    // browser's persisted afterSequence value. Multiple events in one millisecond remain ordered.
+    const sequence = Math.max(detectedAt * 1_000, (this.activitySequences.get(key) ?? 0) + 1);
     this.activitySequences.set(key, sequence);
     const update: McpActivityUpdateV1 = {
       ...activity,

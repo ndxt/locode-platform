@@ -44,7 +44,7 @@ function appendUserMessage(
   createdAt: number,
 ): void {
   const runtime = runtimeMetadata(message);
-  if (runtime === 'max_output_tokens_recovery') return;
+  if (runtime === 'max_output_tokens_recovery' || runtime === 'tool_input_recovery') return;
   if (runtime === 'compact_summary') {
     items.push({
       type: 'compact',
@@ -93,6 +93,42 @@ function appendAssistantMessage(
   for (const toolCall of message.toolCalls ?? []) {
     items.push(toolItemFromCall(toolCall, createdAt));
   }
+
+  const partialResponseStatus = resolvePartialResponseStatus(message.metadata);
+  if (partialResponseStatus) {
+    const errorCode =
+      stringValue(message.metadata?.errorCode) ??
+      (partialResponseStatus === 'incomplete'
+        ? 'MODEL_STREAM_INCOMPLETE'
+        : partialResponseStatus === 'aborted'
+          ? 'MODEL_STREAM_ABORTED'
+          : 'MODEL_STREAM_ERROR');
+    items.push({
+      type: 'result',
+      id: `history_partial_${message.id}`,
+      text: message.content,
+      isError: true,
+      stopReason: partialResponseStatus,
+      errors: [errorCode],
+      traceId: stringValue(message.metadata?.traceId),
+      runId: stringValue(message.metadata?.runId),
+      modelRequestId: stringValue(message.metadata?.modelRequestId),
+      createdAt,
+      updatedAt: createdAt,
+    });
+  }
+}
+
+function resolvePartialResponseStatus(
+  metadata: RuntimeMessage['metadata'],
+): 'incomplete' | 'error' | 'aborted' | undefined {
+  const explicit = stringValue(metadata?.partialResponseStatus);
+  if (explicit === 'incomplete' || explicit === 'error' || explicit === 'aborted') {
+    return explicit;
+  }
+  if (metadata?.incomplete === true) return 'incomplete';
+  if (metadata?.aborted === true) return 'aborted';
+  return undefined;
 }
 
 function appendToolMessage(

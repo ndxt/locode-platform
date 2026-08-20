@@ -10,6 +10,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.sql.SQLException;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -169,6 +170,38 @@ class WriteSqlOperationIntegrationTest extends DdeMysqlIntegrationTestBase {
     }
 
     /**
+     * fieldMap 使用数据库 snake_case，而元数据主键属性是 camelCase 时，批量 merge/insertIgnore
+     * 仍必须识别已存在主键。这是项目表最常见的映射方式，不能把主键错误绑定成 NULL。
+     */
+    @Test
+    void insertIgnoreRecognizesSnakeCasePrimaryKeyMapping() throws Exception {
+        dropTableIfExists(TABLE);
+        executeDdl("CREATE TABLE " + TABLE
+            + " (snapshot_id VARCHAR(64) PRIMARY KEY, name VARCHAR(50))");
+        table = metaTable(TABLE_ID, TABLE, DEFAULT_SERVICE_ID,
+            column("snapshot_id", FieldType.STRING, true, null),
+            column("name", FieldType.STRING, false, null));
+        operation = inject(new WriteSqlOperation(), "metaDataCache",
+            singleTableCache(table, dataService()));
+        inject(operation, "messageSource", messageSource());
+
+        Map<String, Object> first = row("snapshotId", "S1", "name", "original");
+        BizModel firstModel = new BizModel();
+        firstModel.putDataSet("rows", List.of(first));
+        runInScope(operation, firstModel, snakeCaseInsertIgnoreNode(), context());
+
+        Map<String, Object> duplicate = row("snapshotId", "S1", "name", "duplicate");
+        BizModel secondModel = new BizModel();
+        secondModel.putDataSet("rows", List.of(duplicate));
+        ResponseData response = runInScope(operation, secondModel,
+            snakeCaseInsertIgnoreNode(), context());
+
+        assertEquals(ResponseData.RESULT_OK, response.getCode());
+        assertEquals(1, countRows(TABLE));
+        assertEquals("original", queryAll(TABLE).get(0).get("name"));
+    }
+
+    /**
      * flow + continue 非法组合：在访问数据库前即返回参数错误（契约：flow 事务不允许 continue）。
      */
     @Test
@@ -292,6 +325,57 @@ class WriteSqlOperationIntegrationTest extends DdeMysqlIntegrationTestBase {
         assertEquals(0, countRows(TABLE));
     }
 
+    /**
+     * 批量整体提交失败时，抛出的 SQLException 消息应携带失败批次的全局行号区间（只含行号不含行数据）：
+     * batchSize=2、5 行、第 3 行唯一键冲突 → 第 2 批（覆盖全局第 3–4 条）失败。
+     */
+    @Test
+    void insertBatchFailureReportsRowRange() throws Exception {
+        executeDdl("INSERT INTO " + TABLE + " (name, age) VALUES ('dup', 0)");
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (int i = 1; i <= 5; i++) {
+            rows.add(i == 3 ? row("name", "dup", "age", 3) : row("name", "u" + i, "age", i));
+        }
+
+        BizModel bizModel = new BizModel();
+        bizModel.putDataSet("rows", rows);
+        SQLException exception = assertThrows(SQLException.class,
+            () -> runInScope(operation, bizModel, sqlWriteNode("insert", true, null, null, 2), context()));
+
+        String message = exception.getMessage();
+        assertNotNull(message);
+        assertTrue(message.contains("\"failedRows\":\"3-4\""), "消息应含失败批次行号区间: " + message);
+        assertTrue(message.contains("\"totalRows\":5"), "消息应含总行数: " + message);
+        assertEquals(1, countRows(TABLE), "整体提交失败后仅预置的冲突行存在，已执行批次应回滚");
+    }
+
+    /**
+     * merge 批量失败时，抛出的 SQLException 消息应区分失败语句类型并携带其覆盖的全局行号区间：
+     * batchSize=2，第 1 行走 update（主键已存在），第 2、3 行走 insert 且第 3 行唯一键冲突
+     * → 第 1 个 insert 批次（覆盖全局第 2–3 行）失败。
+     */
+    @Test
+    void mergeBatchFailureReportsStmtTypeAndRowRange() throws Exception {
+        executeDdl("INSERT INTO " + TABLE + " (name, age) VALUES ('u0', 0), ('dup', 0)");
+        Map<String, Object> updateRow = row("name", "u0_updated", "age", 100);
+        updateRow.put("id", 1L);
+        List<Map<String, Object>> rows = new ArrayList<>();
+        rows.add(updateRow);                     // 全局第 1 行：update
+        rows.add(row("name", "new1", "age", 1)); // 全局第 2 行：insert
+        rows.add(row("name", "dup", "age", 3));  // 全局第 3 行：insert，唯一键冲突
+
+        BizModel bizModel = new BizModel();
+        bizModel.putDataSet("rows", rows);
+        SQLException exception = assertThrows(SQLException.class,
+            () -> runInScope(operation, bizModel, sqlWriteNode("merge", true, null, null, 2), context()));
+
+        String message = exception.getMessage();
+        assertNotNull(message);
+        assertTrue(message.contains("\"failedStmt\":\"insert\""), "消息应含失败语句类型: " + message);
+        assertTrue(message.contains("\"failedRows\":\"2-3\""), "消息应含失败批次覆盖的行号区间: " + message);
+        assertEquals(2, countRows(TABLE), "失败后仅预置的 2 行存在，未提交的更新与插入应全部回滚");
+    }
+
     // ======================== callParams / 数据构造辅助 ========================
 
     private OptNode sqlWriteNode(String writeType, Boolean saveAsWhole,
@@ -325,6 +409,18 @@ class WriteSqlOperationIntegrationTest extends DdeMysqlIntegrationTestBase {
                 new String[]{"age", "age"}));
         }
         return node("w1", "sqlWrite", callParams);
+    }
+
+    private OptNode snakeCaseInsertIgnoreNode() {
+        JSONObject callParams = new JSONObject();
+        callParams.put("tableId", TABLE_ID);
+        callParams.put("writeType", "insertIgnore");
+        callParams.put("saveAsWhole", true);
+        callParams.put("data", dataVariable("rows"));
+        callParams.put("fieldMap", listAsMap(
+            new String[]{"snapshot_id", "snapshotId"},
+            new String[]{"name", "name"}));
+        return node("w-snake-pk", "sqlWrite", callParams);
     }
 
     private ResponseData runInsert(List<Map<String, Object>> rows) throws Exception {

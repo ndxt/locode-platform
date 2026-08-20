@@ -1,0 +1,20 @@
+{
+  "description": "M4.1 资源专项模板：沿用 quality-job-bounded 的既有组合，调用方提供受控业务 SQL 和规则上限；用于 100K 行数据集上的有界单页、大规则集性能与内存基线，不是取消验收，也不是新算子。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"rules","type":"sqlQuery","name":"读取受控规则页","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{projectDatabaseId}}","querySql":"select rule_id, rule_code, target_object, check_field, rule_formula, severity, fail_action from dmp_quality_rule where status = :status and target_object = :targetObject order by rule_id","queryParams":{"status":"ACTIVE","targetObject":"{{targetObject}}"},"isPaging":false,"limit":"{{maxRules}}","timeoutSeconds":"{{timeoutSeconds}}"}},
+    {"id":"ruleSpecs","type":"defineData","name":"构造 checkRules","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":{"__type__":"template","value":{"#rules":{"ruleKey":"=ruleId","checkField":"=checkField","ruleFormula":"=ruleFormula","ruleName":"=ruleCode","faultMessage":"质量规则未通过"}}}}},
+    {"id":"data","type":"sqlQuery","name":"读取业务页","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{businessDatabaseId}}","querySql":"{{validatedBusinessQuery}}","queryParams":{},"isPaging":true,"isReturnPageInfo":true,"pageNo":"{{pageNo}}","pageSize":"{{pageSize}}","limit":"{{maxRowsPerPage}}","timeoutSeconds":"{{timeoutSeconds}}"}},
+    {"id":"check","type":"check","name":"执行规则","exceptionAsError":true,"logLevel":"info","callParams":{"targetData":{"__type__":"leftValue","value":"data.objList"},"appendResult":false,"appendMsg":false,"checkRules":{"__type__":"variable","value":"ruleSpecs"}}},
+    {"id":"summary","type":"defineData","name":"输出脱敏资源摘要","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":{"checkedRows":"=data.pageDesc.pageSize","failedRows":"=check.__data_size","ruleCount":"=rules.__data_size","pageNo":"{{pageNo}}"}}},
+    {"id":"results","type":"results","name":"返回资源摘要","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"data","returnData":{"__type__":"variable","value":"summary"}}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"rules","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"rules","targetNodeId":"ruleSpecs","stepOrder":"1","edgeType":"T"},
+    {"id":"e3","sourceNodeId":"ruleSpecs","targetNodeId":"data","stepOrder":"1","edgeType":"T"},
+    {"id":"e4","sourceNodeId":"data","targetNodeId":"check","stepOrder":"1","edgeType":"T"},
+    {"id":"e5","sourceNodeId":"check","targetNodeId":"summary","stepOrder":"1","edgeType":"T"},
+    {"id":"e6","sourceNodeId":"summary","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}

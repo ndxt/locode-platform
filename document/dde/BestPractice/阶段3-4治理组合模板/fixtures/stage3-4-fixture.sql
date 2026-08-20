@@ -2,6 +2,7 @@
 -- 前置：先执行 ../sql/stage3-4-project-tables.sql，并将这些表注册为项目 DataService。
 -- 仅使用 dmp_fixture_* 名称；不要在生产库执行，也不要把真实凭据写入仓库。
 
+DROP VIEW IF EXISTS dmp_fixture_orders_view;
 DROP TABLE IF EXISTS dmp_fixture_dashboard;
 DROP TABLE IF EXISTS dmp_fixture_report;
 DROP TABLE IF EXISTS dmp_fixture_order_item;
@@ -13,7 +14,8 @@ CREATE TABLE dmp_fixture_orders (
     amount      DECIMAL(18,2) NOT NULL,
     updated_at  DATETIME     NOT NULL,
     PRIMARY KEY (order_id),
-    KEY idx_fixture_orders_updated (updated_at)
+    KEY idx_fixture_orders_updated (updated_at),
+    KEY idx_fixture_orders_amount_updated (amount, updated_at)
 );
 
 CREATE TABLE dmp_fixture_order_item (
@@ -38,6 +40,9 @@ CREATE TABLE dmp_fixture_dashboard (
     PRIMARY KEY (dashboard_id),
     KEY idx_fixture_dashboard_report (report_id)
 );
+
+CREATE VIEW dmp_fixture_orders_view AS
+    SELECT order_id, amount, updated_at FROM dmp_fixture_orders;
 
 -- 质量夹具刻意允许 order_id 为空，便于验证失败明细脱敏和弱规则告警。
 CREATE TABLE dmp_fixture_quality_rows (
@@ -65,7 +70,21 @@ INSERT INTO dmp_sql_definition(def_id, api_id, database_id, sql_text, status) VA
     ('def-load-1', 'api-demo', '{{businessDatabaseId}}',
      'insert into dmp_fixture_order_item(order_id, amount) select order_id, amount from dmp_fixture_orders', 'ACTIVE'),
     ('def-cte-1', 'api-demo', '{{businessDatabaseId}}',
-     'with recent_orders as (select order_id from dmp_fixture_orders) select order_id from recent_orders', 'ACTIVE')
+     'with recent_orders as (select order_id from dmp_fixture_orders) select order_id from recent_orders', 'ACTIVE'),
+    ('def-update-from-1', 'api-demo', '{{businessDatabaseId}}',
+     'update dmp_fixture_report set order_count = 1 from dmp_fixture_orders', 'M3_MATRIX'),
+    ('def-merge-1', 'api-demo', '{{businessDatabaseId}}',
+     'merge into dmp_fixture_report r using dmp_fixture_orders o on r.report_id = o.order_id when matched then update set r.order_count = 1', 'M3_MATRIX'),
+    ('def-insert-matrix-1', 'api-demo', '{{businessDatabaseId}}',
+     'insert into dmp_fixture_order_item(order_id, amount) select order_id, amount from dmp_fixture_orders', 'M3_MATRIX'),
+    ('def-insert-multi-1', 'api-demo', '{{businessDatabaseId}}',
+     'insert into dmp_fixture_report(report_id) select o.order_id from dmp_fixture_orders o join dmp_fixture_order_item i on i.order_id = o.order_id', 'M3_MATRIX'),
+    ('def-subquery-1', 'api-demo', '{{businessDatabaseId}}',
+     'select x.order_id from (select order_id from dmp_fixture_orders) x where x.order_id is not null', 'M3_MATRIX'),
+    ('def-star-1', 'api-demo', '{{businessDatabaseId}}',
+     'select * from dmp_fixture_orders', 'M3_MATRIX'),
+    ('def-invalid-1', 'api-demo', '{{businessDatabaseId}}',
+     'select (dmp_fixture_orders.order_id from dmp_fixture_orders', 'M3_MATRIX')
 ON DUPLICATE KEY UPDATE
     api_id = VALUES(api_id), database_id = VALUES(database_id),
     sql_text = VALUES(sql_text), status = VALUES(status);

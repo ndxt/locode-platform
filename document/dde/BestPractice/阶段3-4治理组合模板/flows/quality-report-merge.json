@@ -1,0 +1,24 @@
+{
+  "description": "M4.1 项目侧逐规则报告 flow：读取规则与问题明细的左连接，补齐零失败规则，再按 quality_run_id/rule_id merge；checkedRows 只能来自项目受控的非负数值参数并通过绑定传入；不承担 JobRun abort。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"reportQuery","type":"sqlQuery","name":"读取逐规则汇总","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{projectDatabaseId}}","querySql":"select r.rule_id, r.target_object, r.severity, r.fail_action, cast(:checkedRows as unsigned) as checked_rows, count(i.issue_id) as failed_rows from dmp_quality_rule r left join dmp_quality_issue i on i.rule_id = r.rule_id and i.quality_run_id = :qualityRunId where r.status = 'ACTIVE' and r.target_object = :targetObject group by r.rule_id, r.target_object, r.severity, r.fail_action order by r.rule_id","queryParams":{"qualityRunId":"{{qualityRunId}}","targetObject":"{{targetObject}}","checkedRows":"{{checkedRows}}"},"isPaging":false,"limit":"{{maxRules}}","timeoutSeconds":"{{timeoutSeconds}}"}},
+    {"id":"reportLoop","type":"cycle","name":"逐规则报告","exceptionAsError":true,"logLevel":"info","callParams":{"cycleType":"forEach","loopObject":{"__type__":"template","value":"=reportQuery"},"maxLoopTimes":"{{maxRules}}"}},
+    {"id":"reportRow","type":"map","name":"装配报告行","exceptionAsError":true,"logLevel":"info","callParams":{"data":{"__type__":"variable","value":"reportLoop"},"fieldMap":{"__type__":"list-as-map","value":[
+      {"key":"result_id","value":"'{{qualityRunId}}-' + ruleId"},{"key":"quality_run_id","value":"'{{qualityRunId}}'"},{"key":"rule_id","value":"${ruleId}"},{"key":"target_object","value":"${targetObject}"},{"key":"checked_rows","value":"${checkedRows}"},{"key":"passed_rows","value":"checkedRows - failedRows"},{"key":"failed_rows","value":"${failedRows}"},{"key":"pass_rate","value":"if(checkedRows == 0, 1, (checkedRows - failedRows) / checkedRows)"},{"key":"score","value":"if(checkedRows == 0, 100, 100 * (checkedRows - failedRows) / checkedRows)"},{"key":"severity","value":"${severity}"},{"key":"fail_action","value":"${failAction}"},{"key":"warning_text","value":"if(failedRows > 0, 'QUALITY_FAILURE', null)"}
+    ]}}},
+    {"id":"writeReport","type":"sqlWrite","name":"幂等写入逐规则报告","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"{{qualityResultTableId}}","writeType":"merge","saveAsWhole":true,"batchSize":"{{batchSize}}","data":{"__type__":"variable","value":"reportRow"},"fieldMap":{"__type__":"list-as-map","value":[
+      {"key":"result_id","value":"${result_id}"},{"key":"quality_run_id","value":"${quality_run_id}"},{"key":"rule_id","value":"${rule_id}"},{"key":"target_object","value":"${target_object}"},{"key":"checked_rows","value":"${checked_rows}"},{"key":"passed_rows","value":"${passed_rows}"},{"key":"failed_rows","value":"${failed_rows}"},{"key":"pass_rate","value":"${pass_rate}"},{"key":"score","value":"${score}"},{"key":"severity","value":"${severity}"},{"key":"fail_action","value":"${fail_action}"},{"key":"warning_text","value":"${warning_text}"}
+    ]}}},
+    {"id":"finishReport","type":"finishCycle","name":"结束报告循环","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"results","type":"results","name":"返回报告状态","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"reportQuery","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"reportQuery","targetNodeId":"reportLoop","stepOrder":"1","edgeType":"P"},
+    {"id":"e3","sourceNodeId":"reportLoop","targetNodeId":"reportRow","stepOrder":"1","edgeType":"T"},
+    {"id":"e4","sourceNodeId":"reportRow","targetNodeId":"writeReport","stepOrder":"1","edgeType":"T"},
+    {"id":"e5","sourceNodeId":"writeReport","targetNodeId":"finishReport","stepOrder":"1","edgeType":"T"},
+    {"id":"e6","sourceNodeId":"finishReport","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}

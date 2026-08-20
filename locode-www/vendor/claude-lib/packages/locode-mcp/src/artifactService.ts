@@ -160,6 +160,7 @@ import {
 import { isTruthyEnv } from './debugLog.js';
 import { resolveLocodeToolWireName } from './toolDefinitions.js';
 import { LocodePartialWriteError, type LocodePartialWriteDetails } from './partialWrite.js';
+import { LocodeArtifactsRequiredError } from './artifactInputError.js';
 
 interface StagedArtifact {
   input: LocodeArtifactInput;
@@ -463,14 +464,41 @@ export class LocodeArtifactService {
     };
   }
 
+  async validateArtifactsWithContext(
+    artifacts: LocodeArtifactInput[],
+  ): Promise<LocodeArtifactValidationResult> {
+    const issues: LocodeArtifactValidationIssue[] = [];
+    artifacts.forEach((artifact, index) => {
+      issues.push(...validateArtifactInput(artifact, index));
+    });
+    const context = !issues.some((issue) => issue.severity === 'error')
+      ? await this.getContext().catch(() => undefined)
+      : undefined;
+    issues.push(...validateGatewayArtifactReferences(artifacts, context?.artifacts));
+    return {
+      ok: !issues.some((issue) => issue.severity === 'error'),
+      issues,
+    };
+  }
+
   async stageArtifacts(artifacts: LocodeArtifactInput[]): Promise<LocodeStageResult> {
-    const validation = this.validateArtifacts(artifacts);
-    const context = validation.ok ? await this.getContext().catch(() => undefined) : undefined;
-    if (validation.ok && context) {
-      const referenceIssues = validateGatewayArtifactReferences(artifacts, context.artifacts);
-      validation.issues.push(...referenceIssues);
-      validation.ok = !validation.issues.some((issue) => issue.severity === 'error');
+    if (artifacts.length === 0) {
+      throw new LocodeArtifactsRequiredError(
+        'stageArtifacts requires at least one artifact and will not create an empty stage.',
+      );
     }
+    const issues: LocodeArtifactValidationIssue[] = [];
+    artifacts.forEach((artifact, index) => {
+      issues.push(...validateArtifactInput(artifact, index));
+    });
+    const context = !issues.some((issue) => issue.severity === 'error')
+      ? await this.getContext().catch(() => undefined)
+      : undefined;
+    issues.push(...validateGatewayArtifactReferences(artifacts, context?.artifacts));
+    const validation: LocodeArtifactValidationResult = {
+      ok: !issues.some((issue) => issue.severity === 'error'),
+      issues,
+    };
     const existingArtifactKeys = new Set(
       context?.artifacts.map((artifact) => artifactKey(artifact.fileType, artifact.fileId)) ?? [],
     );
@@ -530,6 +558,11 @@ export class LocodeArtifactService {
       }
       if (stage.authContextHash !== this.stageAuthContextHash) {
         throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
+      }
+      if (!Array.isArray(stage.payload) || stage.payload.length === 0) {
+        throw new LocodeArtifactsRequiredError(
+          `artifact stage ${stageId} is empty and cannot be committed.`,
+        );
       }
       if (stage.state === 'completed' && stage.result) {
         return { ...stage.result, replayed: true };
@@ -1702,6 +1735,16 @@ export class LocodeArtifactService {
         transport: 'stdio',
       },
     };
+    if (
+      this.mcpActivityReportedIds.has(activity.eventId) ||
+      this.mcpActivityOutbox.has(activity.eventId)
+    ) {
+      return activity;
+    }
+    if (this.mcpActivityOutbox.size === 0 && (await this.sendMcpActivity(activity))) {
+      this.markMcpActivityReported(activity.eventId);
+      return activity;
+    }
     this.enqueueMcpActivity(activity);
     return activity;
   }
@@ -2363,14 +2406,7 @@ export class LocodeArtifactService {
       if (item.nextAttemptAt > now) break;
       if (await this.sendMcpActivity(item.activity)) {
         this.mcpActivityOutbox.delete(item.activity.eventId);
-        this.mcpActivityReportedIds.add(item.activity.eventId);
-        while (this.mcpActivityReportedIds.size > MCP_ACTIVITY_REPORTED_ID_MAX_ITEMS) {
-          const oldestEventId = this.mcpActivityReportedIds.values().next().value as
-            | string
-            | undefined;
-          if (!oldestEventId) break;
-          this.mcpActivityReportedIds.delete(oldestEventId);
-        }
+        this.markMcpActivityReported(item.activity.eventId);
       } else {
         item.attempt += 1;
         item.nextAttemptAt =
@@ -2384,6 +2420,15 @@ export class LocodeArtifactService {
       const nextAttemptAt =
         this.mcpActivityOutbox.values().next().value?.nextAttemptAt ?? Date.now();
       this.scheduleMcpActivityOutbox(Math.max(0, nextAttemptAt - Date.now()));
+    }
+  }
+
+  private markMcpActivityReported(eventId: string): void {
+    this.mcpActivityReportedIds.add(eventId);
+    while (this.mcpActivityReportedIds.size > MCP_ACTIVITY_REPORTED_ID_MAX_ITEMS) {
+      const oldestEventId = this.mcpActivityReportedIds.values().next().value as string | undefined;
+      if (!oldestEventId) break;
+      this.mcpActivityReportedIds.delete(oldestEventId);
     }
   }
 

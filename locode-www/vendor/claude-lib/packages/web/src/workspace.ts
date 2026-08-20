@@ -25,6 +25,10 @@ type WorkspaceTextRange = Awaited<ReturnType<WorkspaceAdapter['readTextRange']>>
 const DEFAULT_WORKSPACE_ID = 'default';
 const DEFAULT_MAX_BYTES = 256 * 1024;
 
+function workspaceWriteConflict(message: string): Error & { code: string } {
+  return Object.assign(new Error(message), { code: 'AGENT_WRITE_CONFLICT' });
+}
+
 export interface IndexedDbWorkspaceAdapterOptions {
   db?: ClaudeWebDatabase;
   workspaceId?: string;
@@ -152,6 +156,11 @@ export function createIndexedDbWorkspaceAdapter(
   const adapter: IndexedDbWorkspaceAdapter = {
     workspaceId,
     root,
+    capabilities: {
+      atomicWriteCas: true,
+      atomicDeleteCas: true,
+      atomicMoveCas: true,
+    },
     cwd: () => root,
     async resolvePath(input, cwd = root) {
       await ensureWorkspace();
@@ -216,41 +225,48 @@ export function createIndexedDbWorkspaceAdapter(
     readTextWithMetadata,
     async writeTextAtomic(input, content, writeOptions) {
       const fullPath = resolveWorkspacePath(input, root, root);
-      const existing = await readTextWithMetadata(fullPath);
-      if (existing.exists) {
-        if (
-          writeOptions.expectedVersion &&
-          existing.version &&
-          writeOptions.expectedVersion !== existing.version
-        ) {
-          throw new Error('File has changed since it was read.');
-        }
-        if (
-          writeOptions.expectedContentHash &&
-          existing.contentHash &&
-          writeOptions.expectedContentHash !== existing.contentHash
-        ) {
-          throw new Error('File has changed since it was read.');
-        }
-        if (
-          writeOptions.expectedMtimeMs !== undefined &&
-          existing.mtimeMs !== undefined &&
-          existing.mtimeMs > writeOptions.expectedMtimeMs &&
-          !writeOptions.expectedContentHash &&
-          !writeOptions.expectedVersion
-        ) {
-          throw new Error('File has changed since it was read.');
-        }
-      }
       if (writeOptions.createDirs) await ensureParentDirectories(fullPath);
-      const lineEndings = writeOptions.lineEndings ?? existing.lineEndings ?? 'LF';
-      const storedText = lineEndings === 'CRLF' ? content.replace(/\n/g, '\r\n') : content;
       const contentHash = await sha256Text(content);
       const now = Date.now();
       const version = `v${now}-${Math.random().toString(36).slice(2)}`;
       await db.transaction('rw', db.entries, db.blobs, db.workspaces, async () => {
+        const key = entryKey(workspaceId, fullPath);
+        const currentEntry = await db.entries.get(key);
+        const currentExists = currentEntry?.kind === 'file';
+        if (
+          writeOptions.expectedExists !== undefined &&
+          writeOptions.expectedExists !== currentExists
+        ) {
+          throw workspaceWriteConflict('File existence changed since it was read.');
+        }
+        if (currentEntry?.kind === 'directory') {
+          throw workspaceWriteConflict(`Cannot overwrite a directory: ${fullPath}`);
+        }
+        if (
+          writeOptions.expectedVersion !== undefined &&
+          writeOptions.expectedVersion !== currentEntry?.version
+        ) {
+          throw workspaceWriteConflict('File has changed since it was read.');
+        }
+        if (
+          writeOptions.expectedContentHash !== undefined &&
+          writeOptions.expectedContentHash !== currentEntry?.contentHash
+        ) {
+          throw workspaceWriteConflict('File has changed since it was read.');
+        }
+        if (
+          writeOptions.expectedMtimeMs !== undefined &&
+          (currentEntry?.mtimeMs === undefined ||
+            currentEntry.mtimeMs > writeOptions.expectedMtimeMs) &&
+          !writeOptions.expectedContentHash &&
+          !writeOptions.expectedVersion
+        ) {
+          throw workspaceWriteConflict('File has changed since it was read.');
+        }
+        const lineEndings = writeOptions.lineEndings ?? currentEntry?.lineEndings ?? 'LF';
+        const storedText = lineEndings === 'CRLF' ? content.replace(/\n/g, '\r\n') : content;
         await db.entries.put({
-          key: entryKey(workspaceId, fullPath),
+          key,
           workspaceId,
           path: fullPath,
           parentPath: dirname(fullPath),
@@ -259,12 +275,12 @@ export function createIndexedDbWorkspaceAdapter(
           size: byteLength(storedText),
           mtimeMs: now,
           version,
-          encoding: writeOptions.encoding ?? existing.encoding ?? 'utf8',
+          encoding: writeOptions.encoding ?? currentEntry?.encoding ?? 'utf8',
           lineEndings,
           contentHash,
         });
         await db.blobs.put({
-          key: entryKey(workspaceId, fullPath),
+          key,
           workspaceId,
           path: fullPath,
           text: storedText,
@@ -365,23 +381,42 @@ export function createIndexedDbWorkspaceAdapter(
     async deleteFile(input, options) {
       const fullPath = resolveWorkspacePath(input, root, root);
       if (fullPath === root) throw new Error('Cannot delete the workspace root.');
-      const info = await adapter.stat(fullPath);
-      if (!info.exists) return;
-      if (info.isDirectory && options?.recursive !== true) {
-        throw new Error(`EISDIR: cannot delete directory without recursive: ${fullPath}`);
-      }
-      const entry = await getEntry(fullPath);
-      const entries = info.isDirectory
-        ? await db.entries
-            .where('workspaceId')
-            .equals(workspaceId)
-            .filter((item) => isUnderOrSame(item.path, fullPath))
-            .toArray()
-        : entry
-          ? [entry]
-          : [];
-      const keys = entries.map((item) => item.key);
+      await ensureWorkspace();
       await db.transaction('rw', db.entries, db.blobs, db.workspaces, async () => {
+        const rootEntry = await db.entries.get(entryKey(workspaceId, fullPath));
+        const entries = await db.entries
+          .where('workspaceId')
+          .equals(workspaceId)
+          .filter((item) => isUnderOrSame(item.path, fullPath))
+          .toArray();
+        const exists = entries.length > 0;
+        if (options?.expectedExists !== undefined && options.expectedExists !== exists) {
+          throw workspaceWriteConflict('File existence changed since it was read.');
+        }
+        if (!exists) return;
+        const isDirectory = rootEntry?.kind === 'directory' || rootEntry === undefined;
+        if (isDirectory && options?.recursive !== true) {
+          throw new Error(`EISDIR: cannot delete directory without recursive: ${fullPath}`);
+        }
+        if (
+          options?.expectedVersion !== undefined &&
+          options.expectedVersion !== rootEntry?.version
+        ) {
+          throw workspaceWriteConflict('File has changed since it was read.');
+        }
+        if (
+          options?.expectedContentHash !== undefined &&
+          options.expectedContentHash !== rootEntry?.contentHash
+        ) {
+          throw workspaceWriteConflict('File has changed since it was read.');
+        }
+        if (
+          options?.expectedMtimeMs !== undefined &&
+          options.expectedMtimeMs !== rootEntry?.mtimeMs
+        ) {
+          throw workspaceWriteConflict('File has changed since it was read.');
+        }
+        const keys = entries.map((item) => item.key);
         if (keys.length > 0) await db.entries.bulkDelete(keys);
         const blobKeys = entries.filter((item) => item.kind === 'file').map((item) => item.key);
         if (blobKeys.length > 0) await db.blobs.bulkDelete(blobKeys);
@@ -390,85 +425,115 @@ export function createIndexedDbWorkspaceAdapter(
           await db.workspaces.put({ ...workspace, updatedAt: new Date().toISOString() });
       });
     },
-    async movePath(sourceInput, destinationInput) {
+    async movePath(sourceInput, destinationInput, options) {
       const sourcePath = trimTrailingSlash(resolveWorkspacePath(sourceInput, root, root));
       const destinationPath = trimTrailingSlash(resolveWorkspacePath(destinationInput, root, root));
       if (sourcePath === root) throw new Error('Cannot move the workspace root.');
       if (sourcePath === destinationPath)
         throw new Error('Source and destination are the same path.');
+      await ensureWorkspace();
+      await db.transaction('rw', db.entries, db.blobs, db.workspaces, async () => {
+        const allEntries = await db.entries.where('workspaceId').equals(workspaceId).toArray();
+        const sourceEntry = allEntries.find((entry) => entry.path === sourcePath);
+        const entries = allEntries.filter((entry) => isUnderOrSame(entry.path, sourcePath));
+        const sourceExists = entries.length > 0;
+        if (
+          options?.expectedSourceExists !== undefined &&
+          options.expectedSourceExists !== sourceExists
+        ) {
+          throw workspaceWriteConflict('Source existence changed since it was read.');
+        }
+        if (!sourceExists) {
+          throw new Error(`ENOENT: source path does not exist ${sourcePath}`);
+        }
+        const sourceIsDirectory = sourceEntry?.kind === 'directory' || sourceEntry === undefined;
+        if (sourceIsDirectory && isUnderOrSame(destinationPath, sourcePath)) {
+          throw new Error(`Cannot move a directory into itself: ${sourcePath}`);
+        }
+        if (
+          options?.expectedSourceVersion !== undefined &&
+          options.expectedSourceVersion !== sourceEntry?.version
+        ) {
+          throw workspaceWriteConflict('Source has changed since it was read.');
+        }
+        if (
+          options?.expectedSourceContentHash !== undefined &&
+          options.expectedSourceContentHash !== sourceEntry?.contentHash
+        ) {
+          throw workspaceWriteConflict('Source has changed since it was read.');
+        }
+        if (
+          options?.expectedSourceMtimeMs !== undefined &&
+          options.expectedSourceMtimeMs !== sourceEntry?.mtimeMs
+        ) {
+          throw workspaceWriteConflict('Source has changed since it was read.');
+        }
+        const destinationExists = allEntries.some((entry) =>
+          isUnderOrSame(entry.path, destinationPath),
+        );
+        if (
+          options?.expectedDestinationExists !== undefined &&
+          options.expectedDestinationExists !== destinationExists
+        ) {
+          throw workspaceWriteConflict('Destination existence changed since it was read.');
+        }
+        if (destinationExists) {
+          throw new Error(`EEXIST: destination path already exists ${destinationPath}`);
+        }
+        const destinationParent = dirname(destinationPath);
+        const parentEntry = allEntries.find((entry) => entry.path === destinationParent);
+        const parentExists =
+          destinationParent === root ||
+          parentEntry?.kind === 'directory' ||
+          allEntries.some((entry) => isUnderOrSame(entry.path, destinationParent));
+        if (!parentExists) {
+          throw new Error(`ENOENT: destination parent does not exist ${destinationParent}`);
+        }
+        if (parentEntry?.kind === 'file') {
+          throw new Error(`ENOTDIR: destination parent is not a directory ${destinationParent}`);
+        }
 
-      const sourceInfo = await adapter.stat(sourcePath);
-      if (!sourceInfo.exists) throw new Error(`ENOENT: source path does not exist ${sourcePath}`);
-      if (sourceInfo.isDirectory && isUnderOrSame(destinationPath, sourcePath)) {
-        throw new Error(`Cannot move a directory into itself: ${sourcePath}`);
-      }
-      const destinationInfo = await adapter.stat(destinationPath);
-      if (destinationInfo.exists)
-        throw new Error(`EEXIST: destination path already exists ${destinationPath}`);
-      const destinationParent = dirname(destinationPath);
-      const parentInfo = await adapter.stat(destinationParent);
-      if (!parentInfo.exists)
-        throw new Error(`ENOENT: destination parent does not exist ${destinationParent}`);
-      if (!parentInfo.isDirectory)
-        throw new Error(`ENOTDIR: destination parent is not a directory ${destinationParent}`);
-
-      const sourceEntry = await getEntry(sourcePath);
-      const entries = sourceInfo.isDirectory
-        ? await db.entries
-            .where('workspaceId')
-            .equals(workspaceId)
-            .filter((entry) => isUnderOrSame(entry.path, sourcePath))
-            .toArray()
-        : sourceEntry
-          ? [sourceEntry]
-          : [];
-      if (!sourceInfo.isDirectory && entries.length === 0) {
-        throw new Error(`ENOENT: source file entry does not exist ${sourcePath}`);
-      }
-
-      const fileEntries = entries.filter((entry) => entry.kind === 'file');
-      const blobs = await db.blobs.bulkGet(fileEntries.map((entry) => entry.key));
-      const now = Date.now();
-      const destinationDirectoryEntry: WebWorkspaceEntryRecord | undefined =
-        sourceInfo.isDirectory && !entries.some((entry) => entry.path === sourcePath)
-          ? {
-              key: entryKey(workspaceId, destinationPath),
-              workspaceId,
-              path: destinationPath,
-              parentPath: dirname(destinationPath),
-              name: basename(destinationPath),
-              kind: 'directory',
-              size: 0,
-              mtimeMs: now,
-              version: `d${now}`,
-            }
-          : undefined;
-
-      const movedEntries = entries.map((entry): WebWorkspaceEntryRecord => {
-        const movedPath = replacePathPrefix(entry.path, sourcePath, destinationPath);
-        return {
-          ...entry,
-          key: entryKey(workspaceId, movedPath),
-          path: movedPath,
-          parentPath: movedPath === root ? dirname(root) : dirname(movedPath),
-          name: movedPath === root ? basename(root) : basename(movedPath),
-          mtimeMs: now,
-          version: `${entry.kind === 'directory' ? 'd' : 'v'}${now}-${Math.random().toString(36).slice(2)}`,
-        };
-      });
-      const movedBlobs = fileEntries.flatMap((entry, index): WebBlobRecord[] => {
-        const blob = blobs[index];
-        if (!blob) return [];
-        const movedPath = replacePathPrefix(entry.path, sourcePath, destinationPath);
-        return [
-          {
-            ...blob,
+        const fileEntries = entries.filter((entry) => entry.kind === 'file');
+        const blobs = await db.blobs.bulkGet(fileEntries.map((entry) => entry.key));
+        const now = Date.now();
+        const destinationDirectoryEntry: WebWorkspaceEntryRecord | undefined =
+          sourceIsDirectory && !sourceEntry
+            ? {
+                key: entryKey(workspaceId, destinationPath),
+                workspaceId,
+                path: destinationPath,
+                parentPath: dirname(destinationPath),
+                name: basename(destinationPath),
+                kind: 'directory',
+                size: 0,
+                mtimeMs: now,
+                version: `d${now}`,
+              }
+            : undefined;
+        const movedEntries = entries.map((entry): WebWorkspaceEntryRecord => {
+          const movedPath = replacePathPrefix(entry.path, sourcePath, destinationPath);
+          return {
+            ...entry,
             key: entryKey(workspaceId, movedPath),
             path: movedPath,
-          },
-        ];
-      });
-      await db.transaction('rw', db.entries, db.blobs, db.workspaces, async () => {
+            parentPath: movedPath === root ? dirname(root) : dirname(movedPath),
+            name: movedPath === root ? basename(root) : basename(movedPath),
+            mtimeMs: now,
+            version: `${entry.kind === 'directory' ? 'd' : 'v'}${now}-${Math.random().toString(36).slice(2)}`,
+          };
+        });
+        const movedBlobs = fileEntries.flatMap((entry, index): WebBlobRecord[] => {
+          const blob = blobs[index];
+          if (!blob) return [];
+          const movedPath = replacePathPrefix(entry.path, sourcePath, destinationPath);
+          return [
+            {
+              ...blob,
+              key: entryKey(workspaceId, movedPath),
+              path: movedPath,
+            },
+          ];
+        });
         const entryKeys = entries.map((entry) => entry.key);
         if (entryKeys.length > 0) await db.entries.bulkDelete(entryKeys);
         const blobKeys = fileEntries.map((entry) => entry.key);

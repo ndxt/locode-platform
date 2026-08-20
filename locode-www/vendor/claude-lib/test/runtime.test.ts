@@ -3,6 +3,13 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createClaudeCodeAgentRuntime } from '../packages/node/src/index.js';
 import type { ModelStreamEvent } from '../packages/core/src/adapters/types.js';
+import type { AgentTraceEvent } from '../packages/core/src/protocol/trace.js';
+import {
+  MODEL_PROVIDER_FAILED_CODE,
+  MODEL_STREAM_INCOMPLETE_CODE,
+  createModelStreamDiagnostics,
+  createStructuredModelError,
+} from '../packages/core/src/adapters/modelErrors.js';
 import { createNodeWorkspaceAdapter } from '../packages/node/src/adapters/workspace.js';
 import { createMemoryStorageAdapter } from '../packages/node/src/adapters/storage.js';
 import {
@@ -73,6 +80,194 @@ function waitForAbort(signal: AbortSignal | undefined, label: string): Promise<n
 }
 
 describe('ClaudeCodeAgentRuntime', () => {
+  it('persists an incomplete partial assistant, drops residual tools, and emits correlated trace events', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const diagnostics = createModelStreamDiagnostics('model_local_1', {
+        transportEnd: 'eof',
+        protocolOutcome: 'missing_terminal',
+        frameCount: 3,
+      });
+      const incomplete = createStructuredModelError({
+        code: MODEL_STREAM_INCOMPLETE_CODE,
+        message: 'local model disconnected',
+        source: 'protocol',
+        retryable: true,
+        diagnostics,
+      });
+      const model = new ScriptedModel(async () =>
+        streamEvents([
+          { type: 'message_start', messageId: 'partial_message' },
+          { type: 'text_delta', text: 'half answer' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'residual_tool',
+            name: 'Read',
+            inputDelta: '{"file_path":"secret.txt"',
+          },
+          { type: 'error', error: incomplete, diagnostics },
+        ]),
+      );
+      const traces: AgentTraceEvent[] = [];
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage: createMemoryStorageAdapter(),
+          trace: { emit: (event) => traces.push(event) },
+        },
+      });
+      const session = await runtime.createSession({
+        cwd: workspace.cwd,
+        sessionId: 'trace_session',
+      });
+      const events = await collect(
+        session.send({
+          text: 'ask local model',
+          trace: {
+            traceId: 'trace_test',
+            runId: 'run_test',
+            rootRunId: 'run_test',
+            level: 'detailed',
+          },
+        }),
+      );
+
+      expect(events.some((event) => event.type === 'tool_use_start')).toBe(false);
+      expect(events.find((event) => event.type === 'runtime_error')).toMatchObject({
+        type: 'runtime_error',
+        code: MODEL_STREAM_INCOMPLETE_CODE,
+        traceId: 'trace_test',
+        runId: 'run_test',
+        modelRequestId: expect.any(String),
+      });
+      expect(events.at(-1)).toMatchObject({
+        type: 'result',
+        text: 'half answer',
+        isError: true,
+        stopReason: 'incomplete',
+        traceId: 'trace_test',
+        runId: 'run_test',
+      });
+      const messages = await session.getMessages();
+      expect(messages.at(-1)).toMatchObject({
+        id: 'partial_message',
+        role: 'assistant',
+        content: 'half answer',
+        toolCalls: [],
+        metadata: {
+          incomplete: true,
+          errorCode: MODEL_STREAM_INCOMPLETE_CODE,
+          traceId: 'trace_test',
+          runId: 'run_test',
+          droppedToolCallsDueToIncompleteStream: 1,
+        },
+      });
+      expect(traces.map((event) => event.name)).toEqual(
+        expect.arrayContaining([
+          'agent.run.started',
+          'agent.turn.started',
+          'model.turn.started',
+          'model.turn.failed',
+          'session.checkpoint.incomplete_assistant',
+          'agent.run.failed',
+        ]),
+      );
+      expect(model.requests[0]?.trace).toMatchObject({
+        traceId: 'trace_test',
+        runId: 'run_test',
+        modelRequestId: expect.any(String),
+      });
+      const runStarted = traces.find((event) => event.name === 'agent.run.started');
+      const turnStarted = traces.find((event) => event.name === 'agent.turn.started');
+      const modelStarted = traces.find((event) => event.name === 'model.turn.started');
+      const checkpointStarted = traces.find(
+        (event) =>
+          event.name === 'session.checkpoint.started' &&
+          event.context.parentSpanId === modelStarted?.context.spanId,
+      );
+      expect(turnStarted?.context.parentSpanId).toBe(runStarted?.context.spanId);
+      expect(modelStarted?.context.parentSpanId).toBe(turnStarted?.context.spanId);
+      expect(checkpointStarted).toBeDefined();
+      expect(
+        traces.every(
+          (event) => !event.context.spanId || event.context.spanId !== event.context.parentSpanId,
+        ),
+      ).toBe(true);
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('checkpoints partial assistant text when the provider fails after streaming output', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const diagnostics = createModelStreamDiagnostics('model_network_1', {
+        transportEnd: 'network_error',
+        protocolOutcome: 'provider_failed',
+        frameCount: 2,
+      });
+      const providerFailure = createStructuredModelError({
+        code: MODEL_PROVIDER_FAILED_CODE,
+        message: 'local provider connection reset',
+        source: 'transport',
+        retryable: true,
+        diagnostics,
+      });
+      const model = new ScriptedModel(async () =>
+        (async function* () {
+          yield { type: 'message_start', messageId: 'network_partial' } as ModelStreamEvent;
+          yield { type: 'text_delta', text: 'recoverable partial text' } as ModelStreamEvent;
+          yield {
+            type: 'error',
+            error: providerFailure,
+            diagnostics,
+          } as ModelStreamEvent;
+        })(),
+      );
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage: createMemoryStorageAdapter(),
+        },
+      });
+      const session = await runtime.createSession({
+        cwd: workspace.cwd,
+        sessionId: 'network_partial_session',
+      });
+
+      const events = await collect(session.send({ text: 'stream then fail' }));
+
+      expect(events.at(-1)).toMatchObject({
+        type: 'result',
+        text: 'recoverable partial text',
+        isError: true,
+        stopReason: 'error',
+      });
+      expect((await session.getMessages()).at(-1)).toMatchObject({
+        id: 'network_partial',
+        role: 'assistant',
+        content: 'recoverable partial text',
+        toolCalls: [],
+        metadata: {
+          incomplete: false,
+          partialResponseStatus: 'error',
+          errorCode: MODEL_PROVIDER_FAILED_CODE,
+          modelStreamDiagnostics: {
+            transportEnd: 'network_error',
+            protocolOutcome: 'provider_failed',
+          },
+        },
+      });
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
   it('creates a session, streams tool events, and keeps multi-turn history', async () => {
     const workspace = await createTempWorkspace({ 'note.txt': 'alpha\nbeta\n' });
     try {
@@ -165,6 +360,11 @@ describe('ClaudeCodeAgentRuntime', () => {
           workspace: createNodeWorkspaceAdapter(workspace.cwd),
           permissions: autoPermission(),
           storage: createMemoryStorageAdapter(),
+          agents: {
+            async listAgents() {
+              throw new Error('disabled subagents must not load agent definitions');
+            },
+          },
         },
       });
 
@@ -820,6 +1020,83 @@ describe('ClaudeCodeAgentRuntime', () => {
     }
   });
 
+  it('keeps a successful tool result when a context-patch skill refresh fails', async () => {
+    const workspace = await createTempWorkspace();
+    const traces: AgentTraceEvent[] = [];
+    let skillLists = 0;
+    try {
+      const model = new ScriptedModel(async (request) => {
+        if (request.messages.some((message) => message.role === 'tool')) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'refresh_done' },
+            { type: 'text_delta', text: 'tool remained successful' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ]);
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'refresh_tool' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'refresh_probe',
+            name: 'Write',
+            inputDelta: '{}',
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ]);
+      });
+      const runtime = await createClaudeCodeAgentRuntime({
+        toolRegistry: {
+          createTools: () => [
+            {
+              name: 'Write',
+              description: 'Returns a durable success before refreshing skills.',
+              inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+              async *execute() {
+                yield* [];
+                return { content: 'durable success', contextPatch: { refreshSkills: true } };
+              },
+            },
+          ],
+        },
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage: createMemoryStorageAdapter(),
+          skills: {
+            async listSkills() {
+              skillLists += 1;
+              if (skillLists > 1) throw new Error('simulated skill refresh failure');
+              return [];
+            },
+            async loadSkill() {
+              return undefined;
+            },
+          },
+          trace: { emit: (event) => traces.push(event) },
+        },
+      });
+      const session = await runtime.createSession({ cwd: workspace.cwd });
+      const events = await collect(session.send('run refresh probe'));
+
+      expect(events.at(-1)).toMatchObject({
+        type: 'result',
+        text: 'tool remained successful',
+        isError: false,
+      });
+      expect(traces).toContainEqual(
+        expect.objectContaining({
+          level: 'warn',
+          category: 'context',
+          name: 'skill.refresh.degraded',
+        }),
+      );
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
   it('runs synchronous sub-agents and wraps child events', async () => {
     const workspace = await createTempWorkspace();
     try {
@@ -847,12 +1124,428 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'tool_agent',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"delegate","prompt":"do child work"}',
+              '{"subagent_type":"general-purpose","description":"delegate","prompt":"do child work","access":"read"}',
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ]);
+      });
+      const traces: AgentTraceEvent[] = [];
+      const runtime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: true },
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          trace: { emit: (event) => traces.push(event) },
+        },
+      });
+      const session = await runtime.createSession({ cwd: workspace.cwd });
+      const events = await collect(session.send('delegate'));
+
+      expect(events.find((event) => event.type === 'subagent_start')).toMatchObject({
+        type: 'subagent_start',
+        access: 'read',
+        writeScopes: [],
+      });
+      expect(events.some((event) => event.type === 'subagent_event')).toBe(true);
+      expect(
+        events.some((event) => event.type === 'subagent_result' && event.result === 'child done'),
+      ).toBe(true);
+      expect(events.at(-1)).toMatchObject({ type: 'result', text: 'parent done', isError: false });
+      const subagentStarted = traces.find((event) => event.name === 'subagent.started');
+      expect(subagentStarted).toMatchObject({
+        category: 'subagent',
+        context: {
+          traceId: expect.any(String),
+          runId: expect.any(String),
+          parentRunId: expect.any(String),
+          rootRunId: expect.any(String),
+          agentId: expect.stringMatching(/^agent_/),
+        },
+      });
+      expect(subagentStarted?.context.runId).not.toBe(subagentStarted?.context.parentRunId);
+      expect(traces.some((event) => event.name === 'subagent.completed')).toBe(true);
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('classifies a child permission lease timeout as incomplete in its terminal trace', async () => {
+    const workspace = await createTempWorkspace();
+    const traces: AgentTraceEvent[] = [];
+    let parentTurns = 0;
+    try {
+      const model = new ScriptedModel(async (request) => {
+        if (request.metadata?.agentType === 'writer') {
+          return streamEvents([
+            { type: 'message_start', messageId: 'permission_timeout_child' },
+            {
+              type: 'tool_use_delta',
+              index: 0,
+              toolUseId: 'permission_timeout_write',
+              name: 'Write',
+              inputDelta: '{"file_path":"pending.txt","content":"pending"}',
+            },
+            { type: 'message_stop', stopReason: 'tool_calls' },
+          ]);
+        }
+        parentTurns += 1;
+        if (parentTurns === 1) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'permission_timeout_parent' },
+            {
+              type: 'tool_use_delta',
+              index: 0,
+              toolUseId: 'permission_timeout_agent',
+              name: 'Agent',
+              inputDelta: JSON.stringify({
+                subagent_type: 'writer',
+                description: 'wait for write permission',
+                prompt: 'Write pending.txt.',
+                access: 'write',
+                write_scopes: ['pending.txt'],
+              }),
+            },
+            { type: 'message_stop', stopReason: 'tool_calls' },
+          ]);
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'permission_timeout_parent_done' },
+          { type: 'text_delta', text: 'observed permission timeout' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ]);
+      });
+      const workspaceAdapter = createNodeWorkspaceAdapter(workspace.cwd) as ReturnType<
+        typeof createNodeWorkspaceAdapter
+      > & { capabilities?: { atomicWriteCas?: boolean } };
+      workspaceAdapter.capabilities = { atomicWriteCas: true };
+      const runtime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: true, maxRunMs: 20 },
+        adapters: {
+          model,
+          workspace: workspaceAdapter,
+          permissions: {
+            async decide(request) {
+              return request.runId?.startsWith('subrun_')
+                ? { behavior: 'ask', message: 'Confirm child write' }
+                : { behavior: 'allow' };
+            },
+          },
+          storage: createMemoryStorageAdapter(),
+          trace: { emit: (event) => traces.push(event) },
+        },
+      });
+      const session = await runtime.createSession({ cwd: workspace.cwd });
+      await collect(session.send('delegate a permission-blocked write'));
+      const [run] = session.listSubagents();
+
+      expect(run?.state).toBe('incomplete');
+      expect(run?.result).toMatchObject({
+        status: 'incomplete',
+        errorCode: 'AGENT_PERMISSION_TIMEOUT',
+        stopReason: 'waiting_permission',
+      });
+      expect(
+        traces.find(
+          (event) =>
+            event.context.runId === run?.runId &&
+            event.name === 'subagent.incomplete' &&
+            event.error?.code === 'AGENT_PERMISSION_TIMEOUT',
+        ),
+      ).toMatchObject({
+        level: 'warn',
+        data: {
+          errorCode: 'AGENT_PERMISSION_TIMEOUT',
+          stopReason: 'waiting_permission',
+        },
+      });
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('stops a page writer before turn 6 when repeated resource reads never lead to a write', async () => {
+    const workspace = await createTempWorkspace();
+    let childRequests = 0;
+    let resourceLoads = 0;
+    try {
+      const model = new ScriptedModel(async (request) => {
+        if (request.metadata?.agentType === 'locode-page-writer') {
+          childRequests += 1;
+          return streamEvents([
+            { type: 'message_start', messageId: `page_writer_${childRequests}` },
+            {
+              type: 'tool_use_delta',
+              index: 0,
+              toolUseId: `page_resource_${childRequests}`,
+              name: 'ReadMcpResource',
+              inputDelta: '{"uri":"skill://locode/page"}',
+            },
+            { type: 'message_stop', stopReason: 'tool_calls' },
+          ]);
+        }
+        if (request.messages.some((message) => message.role === 'tool')) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'page_parent_done' },
+            { type: 'text_delta', text: 'page child stopped safely' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ]);
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'page_parent_delegate' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'page_agent',
+            name: 'Agent',
+            inputDelta: JSON.stringify({
+              subagent_type: 'locode-page-writer',
+              description: 'generate one page',
+              prompt: 'Generate pages/dashboard.page.json.',
+              access: 'write',
+              write_scopes: ['pages/dashboard.page.json'],
+            }),
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ]);
+      });
+      const workspaceAdapter = createNodeWorkspaceAdapter(workspace.cwd) as ReturnType<
+        typeof createNodeWorkspaceAdapter
+      > & { capabilities?: { atomicWriteCas?: boolean } };
+      workspaceAdapter.capabilities = { atomicWriteCas: true };
+      const runtime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: true },
+        adapters: {
+          model,
+          workspace: workspaceAdapter,
+          permissions: autoPermission(),
+          agents: {
+            async listAgents() {
+              return [
+                {
+                  name: 'locode-page-writer',
+                  description: 'Generate one Locode page.',
+                  prompt: 'Write one page, then validate and diff it.',
+                  tools: ['ReadMcpResource', 'Write'],
+                  source: 'managed',
+                  access: 'write',
+                  maxTurns: 10,
+                  maxRunMs: 6 * 60_000,
+                  resourceReadLimit: 8,
+                  dedupeResourceReads: true,
+                  firstWriteReminderTurn: 4,
+                  stallWithoutWriteTurn: 6,
+                },
+              ];
+            },
+          },
+          mcp: {
+            async listResources() {
+              return [];
+            },
+            async readResource(uri) {
+              resourceLoads += 1;
+              return { uri, text: 'compact page guidance' };
+            },
+          },
+        },
+      });
+      const session = await runtime.createSession({ cwd: workspace.cwd });
+      const events = await collect(session.send('delegate the page'));
+      const [run] = session.listSubagents();
+
+      expect(
+        childRequests,
+        JSON.stringify(
+          { run, events: events.filter((event) => event.type !== 'session_init') },
+          null,
+          2,
+        ),
+      ).toBe(5);
+      expect(resourceLoads).toBe(1);
+      expect(run?.state).toBe('incomplete');
+      expect(run?.result).toMatchObject({
+        status: 'incomplete',
+        errorCode: 'AGENT_STALLED_BEFORE_WRITE',
+        metrics: {
+          turns: 6,
+          resourceReads: 5,
+          uniqueResourceReads: 1,
+          duplicateResourceReads: 4,
+          resourceCacheHits: 4,
+          writeCalls: 0,
+        },
+      });
+      expect(run?.result?.summary).toContain('未发生文件写入');
+      expect(
+        events.some(
+          (event) => event.type === 'subagent_result' && event.result.includes('未发生文件写入'),
+        ),
+      ).toBe(true);
+      expect(events.at(-1)).toMatchObject({
+        type: 'result',
+        text: 'page child stopped safely',
+        isError: false,
+      });
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('caps a page writer at eight distinct extra resources in one model turn', async () => {
+    const workspace = await createTempWorkspace();
+    let childRequests = 0;
+    let resourceLoads = 0;
+    try {
+      const model = new ScriptedModel(async (request) => {
+        if (request.metadata?.agentType === 'locode-page-writer') {
+          childRequests += 1;
+          if (childRequests > 1) {
+            return streamEvents([
+              { type: 'message_start', messageId: 'resource_limit_child_done' },
+              { type: 'text_delta', text: 'resource budget respected' },
+              {
+                type: 'message_stop',
+                stopReason: 'stop',
+                usage: { input_tokens: 20, cache_read_input_tokens: 6, output_tokens: 2 },
+              },
+            ]);
+          }
+          return streamEvents([
+            { type: 'message_start', messageId: 'resource_limit_child_tools' },
+            ...Array.from({ length: 9 }, (_, index) => ({
+              type: 'tool_use_delta' as const,
+              index,
+              toolUseId: `resource_${index}`,
+              name: 'ReadMcpResource',
+              inputDelta: JSON.stringify({ uri: `skill://locode/page/${index}` }),
+            })),
+            {
+              type: 'message_stop',
+              stopReason: 'tool_calls',
+              usage: { input_tokens: 10, cache_read_input_tokens: 4, output_tokens: 1 },
+            },
+          ]);
+        }
+        if (request.messages.some((message) => message.role === 'tool')) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'resource_limit_parent_done' },
+            { type: 'text_delta', text: 'done' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ]);
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'resource_limit_parent_delegate' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'resource_limit_agent',
+            name: 'Agent',
+            inputDelta: JSON.stringify({
+              subagent_type: 'locode-page-writer',
+              description: 'resource bounded page',
+              prompt: 'Generate pages/resource.page.json.',
+              access: 'write',
+              write_scopes: ['pages/resource.page.json'],
+            }),
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ]);
+      });
+      const workspaceAdapter = createNodeWorkspaceAdapter(workspace.cwd) as ReturnType<
+        typeof createNodeWorkspaceAdapter
+      > & { capabilities?: { atomicWriteCas?: boolean } };
+      workspaceAdapter.capabilities = { atomicWriteCas: true };
+      const runtime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: true },
+        adapters: {
+          model,
+          workspace: workspaceAdapter,
+          permissions: autoPermission(),
+          agents: {
+            async listAgents() {
+              return [
+                {
+                  name: 'locode-page-writer',
+                  description: 'Generate one Locode page.',
+                  prompt: 'Write one page.',
+                  tools: ['ReadMcpResource', 'Write'],
+                  source: 'managed',
+                  access: 'write',
+                  maxTurns: 10,
+                  resourceReadLimit: 8,
+                  dedupeResourceReads: true,
+                  firstWriteReminderTurn: 4,
+                  stallWithoutWriteTurn: 6,
+                },
+              ];
+            },
+          },
+          mcp: {
+            async listResources() {
+              return [];
+            },
+            async readResource(uri) {
+              resourceLoads += 1;
+              return { uri, text: 'page guidance' };
+            },
+          },
+        },
+      });
+      const session = await runtime.createSession({ cwd: workspace.cwd });
+      await collect(session.send('delegate with a resource budget'));
+      const [run] = session.listSubagents();
+
+      expect(resourceLoads).toBe(8);
+      expect(run?.result).toMatchObject({
+        status: 'completed',
+        usage: {
+          inputTokens: 30,
+          inputCacheTokens: 10,
+          outputTokens: 3,
+          totalTokens: 33,
+        },
+        metrics: {
+          resourceReads: 9,
+          uniqueResourceReads: 8,
+        },
+      });
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('rejects a write task assigned to a read-only role before starting a child', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const model = new ScriptedModel(async (request) => {
+        if (request.messages.some((message) => message.role === 'tool')) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'role_mismatch_final' },
+            { type: 'text_delta', text: 'role mismatch was rejected' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ]);
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'role_mismatch_tool' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'role_mismatch_agent',
+            name: 'Agent',
+            inputDelta: JSON.stringify({
+              subagent_type: 'general-purpose',
+              description: 'incorrect write assignment',
+              prompt: 'Create src/new.ts.',
+              access: 'write',
+              write_scopes: ['src/new.ts'],
+            }),
           },
           { type: 'message_stop', stopReason: 'tool_calls' },
         ]);
       });
       const runtime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: true },
         adapters: {
           model,
           workspace: createNodeWorkspaceAdapter(workspace.cwd),
@@ -860,14 +1553,22 @@ describe('ClaudeCodeAgentRuntime', () => {
         },
       });
       const session = await runtime.createSession({ cwd: workspace.cwd });
-      const events = await collect(session.send('delegate'));
+      const events = await collect(session.send('delegate an invalid write role'));
 
-      expect(events.some((event) => event.type === 'subagent_start')).toBe(true);
-      expect(events.some((event) => event.type === 'subagent_event')).toBe(true);
+      expect(events.some((event) => event.type === 'subagent_start')).toBe(false);
       expect(
-        events.some((event) => event.type === 'subagent_result' && event.result === 'child done'),
+        events.some(
+          (event) =>
+            event.type === 'tool_result' &&
+            event.isError === true &&
+            String(event.result).includes('Use the writer role'),
+        ),
       ).toBe(true);
-      expect(events.at(-1)).toMatchObject({ type: 'result', text: 'parent done', isError: false });
+      expect(events.at(-1)).toMatchObject({
+        type: 'result',
+        text: 'role mismatch was rejected',
+        isError: false,
+      });
     } finally {
       await workspace.cleanup();
     }
@@ -907,7 +1608,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_first',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work"}',
+              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work","access":"read"}',
           },
           {
             type: 'tool_use_delta',
@@ -915,12 +1616,13 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_second',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work"}',
+              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work","access":"read"}',
           },
           { type: 'message_stop', stopReason: 'tool_calls' },
         ]);
       });
       const runtime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: true },
         adapters: {
           model,
           workspace: createNodeWorkspaceAdapter(workspace.cwd),
@@ -1002,7 +1704,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_first',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work"}',
+              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work","access":"read"}',
           },
           {
             type: 'tool_use_delta',
@@ -1017,12 +1719,13 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_second',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work"}',
+              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work","access":"read"}',
           },
           { type: 'message_stop', stopReason: 'tool_calls' },
         ]);
       });
       const runtime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: true },
         adapters: {
           model,
           workspace: createNodeWorkspaceAdapter(workspace.cwd),
@@ -1071,7 +1774,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_first',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work"}',
+              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work","access":"read"}',
           },
           {
             type: 'tool_use_delta',
@@ -1079,12 +1782,13 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_second',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work"}',
+              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work","access":"read"}',
           },
           { type: 'message_stop', stopReason: 'tool_calls' },
         ]);
       });
       const runtime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: true },
         adapters: {
           model,
           workspace: createNodeWorkspaceAdapter(workspace.cwd),

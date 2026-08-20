@@ -12,6 +12,7 @@ import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
@@ -23,6 +24,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /** M1.4 真实 MySQL 验收：探查、受控 DDL、执行后复核。 */
+@Tag("middle-platform")
 class Stage1SchemaSyncIntegrationTest extends DdeMysqlIntegrationTestBase {
 
     private static final String SOURCE_TABLE = "dde_acc_stage1_schema_source";

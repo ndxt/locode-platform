@@ -3,13 +3,18 @@
 Locode 的 9 个官方 Agent Skills，支持 Codex、OpenCode 和 Claude Code。
 
 ```powershell
-npx --yes @locode2/skills@1.0.2 install --client codex --migrate-known-legacy
-npx --yes @locode2/skills@1.0.2 doctor --client codex --strict
+npx --yes @locode2/skills@1.0.4 install --client codex --migrate-known-legacy
+npx --yes @locode2/skills@1.0.4 doctor --client codex --strict
 ```
 
 Codex 和 OpenCode 使用 `~/.agents/skills`，Claude Code 使用 `~/.claude/skills`。安装器会记录所有权、原子更新，并在迁移已知旧副本前创建备份。`serve` 不会自动修改本地文件。
 
 `@locode2/mcp` 使用同一份包提供 MCP resources 和 `skill_read` 后备能力。
+
+从 `@locode2/mcp@1.4.0` 起，外部 stdio Agent 在显式配置
+`LOCODE_MCP_LOCAL_ARTIFACT_ROOT` 后，可先把完整 Locode 文件写到该项目根目录内，再用单个
+`localFiles: [{ path }]` 依次调用 Validate、Diff 和 Stage。该模式用于避免大 PageSchema
+重复进入工具参数；不得与 `artifacts` 同时使用，也不得指向用户主目录或系统临时目录。
 
 ## 开发与打包
 
@@ -26,3 +31,17 @@ SHA-256 摘要共用同一实现，因此构建不会改写受版本控制的文
 浏览器构建应注册 `locodeSkillsManifestPlugin()`（从 `@locode2/skills/vite-plugin` 导入）；
 插件只向 `virtual:locode-skills-manifest` 注入清单 JSON，并监听 canonical Skill 源文件，
 不会把完整 Skill 内容打入浏览器产物。
+
+## Live MCP 逐文件工作流
+
+canonical `locode` Skill 默认按业务实体渐进交付：先预分配当前确认范围内的稳定 ID，独立
+创建并提交实体目录，再按 API、表单/详情页、列表页、菜单入口的依赖顺序逐个处理。每个
+artifact 都使用单文件 `validate -> diff -> stage -> commit`，成功后才进入下一个依赖项。
+每次提交后还会核对 `completed`、当前 `fileId`、发布语义和 `revision`，再通过文件树与
+`file_read` 回读权威内容；目录提交同样要等待 revision 并在文件树中确认节点。
+
+用户对当前创建范围的明确授权可作为 standing authorization，不需要在每个新文件前重复
+询问；该授权只覆盖当前范围的新建与支持的 artifact 发布，不自动覆盖 DB 发布等未纳入
+范围的高风险写。删除、覆盖已有目标或扩展范围仍需单独确认。失败只阻断其依赖分支，已
+成功内容保留。显式请求批量或迁移时，现有 MCP 批量数组协议仍兼容，不会被逐文件默认
+策略移除。

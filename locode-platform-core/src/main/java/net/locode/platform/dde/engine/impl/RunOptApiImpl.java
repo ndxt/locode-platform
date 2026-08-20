@@ -23,6 +23,7 @@ import net.locode.platform.dde.service.CallApiLogManager;
 import net.locode.platform.dde.service.JobRunManager;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.dde.utils.SensitiveDataRedactor;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.transaction.TransactionOutcomeException;
 import net.locode.platform.system.po.UserInfo;
@@ -163,6 +164,11 @@ public class RunOptApiImpl implements RunOptApi {
 
     @Override
     public DataOptResult directCallApi(String apiId, Map<String, Object> queryParams) {
+        return directCallApi(apiId, queryParams, null);
+    }
+
+    @Override
+    public DataOptResult directCallApi(String apiId, Map<String, Object> queryParams, String runId) {
         OptApiInfo apiInfo = optApiInfoDao.getObjectById(apiId);
         if(apiInfo==null){
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
@@ -172,6 +178,10 @@ public class RunOptApiImpl implements RunOptApi {
         //ApplicationInfo appInfo = applicationInfoDao.getObjectById(apiInfo.getApplicationId());
         //dataOptContext.setStackData(ConstantValue.APPLICATION_INFO_TAG, appInfo);
         dataOptContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, queryParams);
+        // R-A：runId 非空时作为 CallApiLog.runId（调用方 correlationId），与 callApiForJob 的 jobRunId 同机制
+        if (StringUtils.isNotBlank(runId)) {
+            dataOptContext.setRunId(runId);
+        }
         return innerRunApi(apiInfo, dataOptContext);
     }
 
@@ -223,7 +233,10 @@ public class RunOptApiImpl implements RunOptApi {
         return cacheRedisTemplate == null
                 || ! ConstantValue.TASK_TYPE_GET.equals(optApiInfo.getTaskType())
                 || optApiInfo.getBufferFreshPeriodType() == ConstantValue.MINUS_ONE
-                || optApiInfo.getBufferFreshPeriod() <= 0;
+                || optApiInfo.getBufferFreshPeriod() <= 0
+                // 配置了数据范围的 API 结果因主体（角色/用户）而异，不允许走结果缓存；
+                // 判定挂 SecurityMetadata 缓存，角色权限保存时逐出
+                || SecurityMetadata.apiHasDataScopeConfigured(optApiInfo.getOptApiId());
     }
 
     private Object fetchBizModelFromBuf(String key) {

@@ -5,16 +5,16 @@ import com.centit.support.common.LeftRightPair;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
 import net.locode.platform.framework.userunitengine.SystemUserUnitFilterCalcContext;
 import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
-import net.locode.platform.resource.dao.RoleFormulaDao;
 import net.locode.platform.resource.po.RoleFormula;
+import net.locode.platform.resource.service.RoleFormulaManager;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
-import net.locode.platform.workflow.dao.RoleRelegateDao;
 import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowWorkTeam;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowAssigneeResolver;
+import net.locode.platform.workflow.service.RoleRelegateService;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import net.locode.platform.workflow.service.utils.UserUnitCalcEngine;
 import org.apache.commons.collections4.CollectionUtils;
@@ -38,10 +38,10 @@ public class FlowAssigneeResolverImpl implements FlowAssigneeResolver {
     private static final Logger logger = LoggerFactory.getLogger(FlowAssigneeResolverImpl.class);
 
     @Autowired
-    private RoleFormulaDao roleFormulaDao;
+    private RoleFormulaManager roleFormulaManager;
 
     @Autowired
-    private RoleRelegateDao roleRelegateDao;
+    private RoleRelegateService roleRelegateService;
 
     @Autowired
     private FlowInstanceDao flowInstanceDao;
@@ -139,7 +139,7 @@ public class FlowAssigneeResolverImpl implements FlowAssigneeResolver {
             // 权限表达式
             String roleFormula = nextOptNode.getPowerExp();
             if (SysUserFilterEngine.ROLE_TYPE_ENGINE_FORMULA.equalsIgnoreCase(nextOptNode.getRoleType())) {
-                RoleFormula rf = roleFormulaDao.getObjectById(nextOptNode.getRoleCode());
+                RoleFormula rf = roleFormulaManager.getRoleFormulaByCode(nextOptNode.getRoleCode());
                 if (rf != null) {
                     roleFormula = rf.getRoleFormula();
                 }
@@ -193,7 +193,7 @@ public class FlowAssigneeResolverImpl implements FlowAssigneeResolver {
         if (flowInst == null) {
             return null;
         }
-        int granted = roleRelegateDao.checkGrantee(flowInst.getTopUnit(), nodeInst.getUserCode(),
+        int granted = roleRelegateService.checkGrantee(flowInst.getTopUnit(), nodeInst.getUserCode(),
             userCode, nodeInst.getUnitCode(), nodeInst.getRoleCode());
         if (granted > 0) {
             return nodeInst.getUserCode();

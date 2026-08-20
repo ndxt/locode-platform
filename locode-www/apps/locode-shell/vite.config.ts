@@ -3,12 +3,17 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import { locodeSkillsManifestPlugin } from '../../packages/locode-skills/src/vite-plugin.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const locodeClientBuildId = resolveLocodeClientBuildId();
 
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/locode/shell/' : '/',
+  define: {
+    __LOCODE_CLIENT_BUILD_ID__: JSON.stringify(locodeClientBuildId),
+  },
   server: {
     // Allow the dev server to be opened through the host machine's LAN IP.
     // Override with VITE_DEV_HOST when a narrower bind address is preferred.
@@ -187,3 +192,20 @@ export default defineConfig(({ command }) => ({
     },
   },
 }));
+
+function resolveLocodeClientBuildId(): string {
+  const configured =
+    process.env.VITE_LOCODE_CLIENT_BUILD_ID ?? process.env.GITHUB_SHA ?? process.env.CI_COMMIT_SHA;
+  let sha = configured?.trim();
+  if (!sha) {
+    try {
+      sha = execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], {
+        cwd: path.resolve(__dirname, '../..'),
+        encoding: 'utf8',
+      }).trim();
+    } catch {
+      sha = 'unknown';
+    }
+  }
+  return `${sha || 'unknown'}-${new Date().toISOString()}`;
+}

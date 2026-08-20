@@ -1,6 +1,11 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ClaudeWebDatabase, createIndexedDbStorageAdapter } from '../packages/web/src/index.js';
+import {
+  ClaudeWebDatabase,
+  createBrowserSubagentRunStore,
+  createIndexedDbStorageAdapter,
+  stableSubagentIdentity,
+} from '../packages/web/src/index.js';
 
 const databaseNames: string[] = [];
 
@@ -99,6 +104,11 @@ describe('dual-agent IndexedDB storage', () => {
       updatedAt: new Date().toISOString(),
       metadata: {},
     });
+    await db.subagentRuns.bulkPut([
+      subagentRecord('parent-run', 'parent'),
+      subagentRecord('child-run', 'child', 'parent'),
+      subagentRecord('unrelated-run', 'unrelated'),
+    ]);
 
     await expect(db.deleteSessionTree('parent')).resolves.toEqual([
       'parent',
@@ -109,6 +119,250 @@ describe('dual-agent IndexedDB storage', () => {
     expect(await db.piSessionEntries.toCollection().primaryKeys()).toEqual(['unrelated-entry']);
     expect(await db.sidechains.count()).toBe(0);
     expect(await db.agentMetadata.count()).toBe(0);
+    expect(await db.subagentRuns.toCollection().primaryKeys()).toEqual(['unrelated-run']);
+    db.close();
+  });
+
+  it('persists stable subagent identities and marks only unfinished runs interrupted on restart', async () => {
+    const name = nextDatabaseName();
+    const db = new ClaudeWebDatabase(name);
+    const store = createBrowserSubagentRunStore({ db });
+    const identity = stableSubagentIdentity('run-stable');
+    expect(stableSubagentIdentity('run-stable')).toEqual(identity);
+
+    await store.upsertSnapshot(
+      {
+        runId: 'run-stable',
+        rootRunId: 'root-run',
+        traceId: 'trace-1',
+        agentId: 'agent-stable',
+        agentType: 'explore',
+        description: 'Inspect the workspace',
+        access: 'read',
+        state: 'running',
+        background: true,
+      },
+      {
+        projectId: 'project-a',
+        sessionId: 'session-a',
+        rootSessionId: 'session-a',
+        engineId: 'pi',
+      },
+    );
+    await store.upsertSnapshot(
+      {
+        runId: 'run-stable',
+        rootRunId: 'root-run',
+        traceId: 'trace-1',
+        agentId: 'agent-stable',
+        agentType: 'explore',
+        description: 'Inspect the workspace again',
+        access: 'read',
+        state: 'running',
+        background: true,
+      },
+      {
+        projectId: 'project-a',
+        sessionId: 'session-a',
+        rootSessionId: 'session-a',
+        engineId: 'pi',
+      },
+    );
+    await store.upsertSnapshot(
+      {
+        runId: 'run-complete',
+        rootRunId: 'root-run',
+        traceId: 'trace-1',
+        agentId: 'agent-complete',
+        agentType: 'test',
+        description: 'Run tests',
+        access: 'read',
+        state: 'completed',
+        background: true,
+        startedAt: '2026-08-20T00:00:00.000Z',
+        completedAt: '2026-08-20T00:00:12.000Z',
+        result: {
+          status: 'completed',
+          summary: 'Tests passed',
+          usage: { inputTokens: 10, inputCacheTokens: 4, outputTokens: 3 },
+          metrics: {
+            turns: 4,
+            modelRequests: 4,
+            modelDurationMs: 12_000,
+            resourceReads: 3,
+            uniqueResourceReads: 2,
+            duplicateResourceReads: 1,
+            resourceCacheHits: 1,
+            writeCalls: 1,
+            editCalls: 0,
+            validateCalls: 1,
+            diffCalls: 1,
+            firstWriteAfterMs: 5_000,
+            permissionWaitMs: 1_000,
+            writerWaitMs: 2_000,
+            lastMilestone: 'diff',
+            phase: 'completed',
+          },
+        },
+      },
+      {
+        projectId: 'project-a',
+        sessionId: 'session-a',
+        rootSessionId: 'session-a',
+        engineId: 'claude',
+      },
+    );
+    expect(await db.subagentRuns.where('runId').equals('run-stable').count()).toBe(1);
+    db.close();
+
+    const reopened = new ClaudeWebDatabase(name);
+    const reopenedStore = createBrowserSubagentRunStore({ db: reopened });
+    await expect(reopenedStore.recoverInterrupted({ projectId: 'project-a' })).resolves.toBe(1);
+    await expect(reopenedStore.get('run-stable')).resolves.toMatchObject({
+      displayName: identity.displayName,
+      colorIndex: identity.colorIndex,
+      state: 'interrupted',
+      errorCode: 'AGENT_HOST_RESTARTED',
+    });
+    await expect(reopenedStore.get('run-complete')).resolves.toMatchObject({
+      state: 'completed',
+      summary: 'Tests passed',
+      inputTokens: 10,
+      inputCacheTokens: 4,
+      outputTokens: 3,
+      turns: 4,
+      modelRequests: 4,
+      resourceReads: 3,
+      uniqueResourceReads: 2,
+      writeCalls: 1,
+      validateCalls: 1,
+      diffCalls: 1,
+      phase: 'completed',
+      permissionWaitMs: 1_000,
+      writerWaitMs: 2_000,
+      lastMilestone: 'diff',
+      activeMs: 9_000,
+    });
+    reopened.close();
+  });
+
+  it('recovers interrupted runs only for the resumed session', async () => {
+    const name = nextDatabaseName();
+    const db = new ClaudeWebDatabase(name);
+    const store = createBrowserSubagentRunStore({ db });
+    for (const sessionId of ['session-a', 'session-b']) {
+      await store.upsertSnapshot(
+        {
+          runId: `run-${sessionId}`,
+          rootRunId: `root-${sessionId}`,
+          traceId: `trace-${sessionId}`,
+          agentId: `agent-${sessionId}`,
+          agentType: 'explore',
+          description: `Inspect ${sessionId}`,
+          access: 'read',
+          state: 'running',
+          background: true,
+        },
+        {
+          projectId: 'project-a',
+          sessionId,
+          rootSessionId: sessionId,
+          engineId: 'claude',
+        },
+      );
+    }
+
+    await expect(
+      store.recoverInterrupted({ projectId: 'project-a', sessionId: 'session-a' }),
+    ).resolves.toBe(1);
+    await expect(store.get('run-session-a')).resolves.toMatchObject({
+      state: 'interrupted',
+      errorCode: 'AGENT_HOST_RESTARTED',
+    });
+    await expect(store.get('run-session-b')).resolves.toMatchObject({ state: 'running' });
+    db.close();
+  });
+
+  it('maps legacy subagent stream events into the same durable run record', async () => {
+    const name = nextDatabaseName();
+    const db = new ClaudeWebDatabase(name);
+    const store = createBrowserSubagentRunStore({ db });
+    const context = {
+      projectId: 'project-a',
+      sessionId: 'session-a',
+      rootSessionId: 'session-a',
+      engineId: 'claude' as const,
+      traceId: 'trace-a',
+      rootRunId: 'root-a',
+    };
+    await store.recordStreamEvent(
+      {
+        type: 'subagent_start',
+        agentId: 'agent-a',
+        agentType: 'review',
+        description: 'Review changes',
+        async: true,
+      },
+      context,
+    );
+    await store.recordStreamEvent(
+      {
+        type: 'subagent_event',
+        agentId: 'agent-a',
+        event: {
+          type: 'scheduler_status',
+          phase: 'waiting_rate_limit',
+          state: 'waiting_rate_limit',
+          retryAt: '2026-08-11T12:00:05.000Z',
+          limitingDimension: 'requests_per_minute',
+          attempt: 2,
+          queueWaitMs: 750,
+          poolId: 'provider:model-family',
+        },
+      },
+      context,
+    );
+    await expect(store.get('agent-a')).resolves.toMatchObject({
+      state: 'waiting_rate_limit',
+      retryAt: '2026-08-11T12:00:05.000Z',
+    });
+    await store.recordStreamEvent(
+      {
+        type: 'subagent_event',
+        agentId: 'agent-a',
+        event: {
+          type: 'scheduler_status',
+          phase: 'resumed',
+          state: 'running',
+          attempt: 2,
+          poolId: 'provider:model-family',
+        },
+      },
+      context,
+    );
+    expect((await store.get('agent-a'))?.state).toBe('running');
+    expect((await store.get('agent-a'))?.retryAt).toBeUndefined();
+    expect((await store.get('agent-a'))?.limitingDimension).toBeUndefined();
+    await store.recordStreamEvent(
+      {
+        type: 'subagent_result',
+        agentId: 'agent-a',
+        result: { status: 'completed', summary: 'No findings' },
+      },
+      context,
+    );
+
+    await expect(store.get('agent-a')).resolves.toMatchObject({
+      runId: 'agent-a',
+      rootRunId: 'root-a',
+      traceId: 'trace-a',
+      role: 'review',
+      state: 'completed',
+      summary: 'No findings',
+      attempt: 2,
+      queueWaitMs: 750,
+      schedulerPoolId: 'provider:model-family',
+    });
     db.close();
   });
 });
@@ -152,6 +406,32 @@ function piEntry(id: string, sessionId: string, parentSessionId?: string) {
     createdAt: new Date().toISOString(),
     kind: 'fork' as const,
     payload: {},
+  };
+}
+
+function subagentRecord(id: string, sessionId: string, rootSessionId = sessionId) {
+  const timestamp = new Date().toISOString();
+  return {
+    id,
+    runId: id,
+    rootRunId: 'root-run',
+    traceId: 'trace-1',
+    projectId: 'project-a',
+    sessionId,
+    rootSessionId,
+    agentId: `${id}-agent`,
+    engineId: 'pi' as const,
+    displayName: 'Curie',
+    colorIndex: 0,
+    role: 'explore',
+    description: 'Inspect files',
+    access: 'read' as const,
+    writeScopes: [],
+    background: true,
+    state: 'completed' as const,
+    createdAt: timestamp,
+    completedAt: timestamp,
+    updatedAt: timestamp,
   };
 }
 

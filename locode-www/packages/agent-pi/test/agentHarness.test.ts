@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ModelStreamEvent } from '@shenbi/agent-runtime';
 import {
+  MODEL_MALFORMED_TOOL_CALL_CODE,
+  ToolInputAdmissionError,
+} from '@local/claude-code-agent-runtime/browser';
+import {
   browserStreamEvents,
   ScriptedBrowserModel,
 } from '../../../vendor/claude-lib/test/browserHarness.ts';
@@ -127,7 +131,7 @@ test('missing and conflicting tool names fail with a stable malformed-call code'
   );
 });
 
-test('malformed JSON input fails unless the model response was truncated', async () => {
+test('malformed JSON input is rejected without creating _raw, including truncated responses', async () => {
   const malformedEvents: ModelStreamEvent[] = [
     { type: 'message_start', messageId: 'malformed-input' },
     {
@@ -141,20 +145,13 @@ test('malformed JSON input fails unless the model response was truncated', async
 
   await assert.rejects(
     completeTurn([...malformedEvents, { type: 'message_stop', stopReason: 'tool_calls' }]),
-    isPiToolStreamError('PI_MALFORMED_TOOL_INPUT'),
+    isToolInputAdmissionError(MODEL_MALFORMED_TOOL_CALL_CODE),
   );
 
-  const truncated = await completeTurn([
-    ...malformedEvents,
-    { type: 'message_stop', stopReason: 'length' },
-  ]);
-  assert.deepEqual(truncated.toolCalls, [
-    {
-      id: 'malformed-input-call',
-      name: 'Glob',
-      input: { _raw: '{"pattern":' },
-    },
-  ]);
+  await assert.rejects(
+    completeTurn([...malformedEvents, { type: 'message_stop', stopReason: 'length' }]),
+    isToolInputAdmissionError(MODEL_MALFORMED_TOOL_CALL_CODE),
+  );
 });
 
 async function completeTurn(events: ModelStreamEvent[]): Promise<PiAssistantTurn> {
@@ -174,4 +171,8 @@ async function completeTurn(events: ModelStreamEvent[]): Promise<PiAssistantTurn
 function isPiToolStreamError(code: PiToolStreamError['code']): (error: unknown) => boolean {
   return (error) =>
     error instanceof PiToolStreamError && error.code === code && error.diagnostics.inputLength >= 0;
+}
+
+function isToolInputAdmissionError(code: string): (error: unknown) => boolean {
+  return (error) => error instanceof ToolInputAdmissionError && error.code === code;
 }

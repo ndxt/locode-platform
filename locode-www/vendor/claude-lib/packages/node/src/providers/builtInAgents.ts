@@ -1,14 +1,15 @@
-import type { AgentDefinition } from '@local/claude-code-agent-core'
+import type { AgentDefinition } from '@local/claude-code-agent-core';
 
 export function createBuiltInAgentDefinitions(): AgentDefinition[] {
   return [
     {
       name: 'general-purpose',
-      description: 'General-purpose coding agent for research, implementation, and debugging.',
+      description: 'Read-only general research and debugging agent; never modifies the workspace.',
       prompt:
-        'You are a general-purpose coding sub-agent. Work independently with the available tools and return a concise result.',
+        'You are a read-only general research and debugging sub-agent. Work independently with the available read tools, never modify the workspace, and return a concise result.',
       source: 'built-in',
       model: 'inherit',
+      access: 'read',
     },
     {
       name: 'explore',
@@ -19,6 +20,7 @@ export function createBuiltInAgentDefinitions(): AgentDefinition[] {
       model: 'inherit',
       tools: ['Read', 'Glob', 'Grep'],
       maxTurns: 4,
+      access: 'read',
     },
     {
       name: 'plan',
@@ -29,6 +31,7 @@ export function createBuiltInAgentDefinitions(): AgentDefinition[] {
       model: 'inherit',
       tools: ['Read', 'Glob', 'Grep', 'TodoWrite'],
       maxTurns: 6,
+      access: 'read',
     },
-  ]
+  ];
 }

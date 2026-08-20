@@ -22,6 +22,7 @@ import {
   Edit3,
   GitBranch,
   GitMerge,
+  ExternalLink,
   Milestone,
   Play,
   RefreshCw,
@@ -36,6 +37,7 @@ import {
   UserRoundCheck,
 } from 'lucide-react';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
+import { extractNodePageBinding, openNodeTaskPage } from '../flow/task-page-link';
 import {
   requestFlowNodeProgress,
   useFlowInspectorState,
@@ -594,7 +596,6 @@ function InstanceNodeTaskMoveModal({
         applicationId,
         nodeInstIds: [payload.nodeInstId],
         fromUser: getRecordUserCode(record),
-        operatorUser: currentUserCode,
         toUser,
         ...(getTrimmedString(values.taskAssigned)
           ? { taskAssigned: getTrimmedString(values.taskAssigned) }
@@ -827,6 +828,19 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
   const [operatingKey, setOperatingKey] = useState('');
   const requestSeqRef = useRef(0);
   const onInstanceRefresh = inspectorState.onInstanceRefresh;
+
+  const handleOpenTaskPage = useCallback(
+    async (record: FlowInstanceNodeRecord) => {
+      if (!pluginContext) {
+        return;
+      }
+      const opened = await openNodeTaskPage(pluginContext, record);
+      if (!opened) {
+        message.warning('该节点未绑定业务页面或页面无法打开');
+      }
+    },
+    [message, pluginContext],
+  );
 
   const loadNodeRecords = useCallback(async () => {
     if (!pluginContext || !flowInstId) {
@@ -1087,6 +1101,15 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                       <span className="flow-outline__actions">
                         {active ? (
                           <>
+                            {extractNodePageBinding(record) ? (
+                              <TooltipButton
+                                label="办理页面"
+                                className="flow-outline__action"
+                                onClick={() => void handleOpenTaskPage(record)}
+                              >
+                                <ExternalLink size={13} />
+                              </TooltipButton>
+                            ) : null}
                             <Popconfirm
                               title={`确认退回「${item.label}」？`}
                               placement="left"

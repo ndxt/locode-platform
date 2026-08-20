@@ -24,6 +24,7 @@
     "@shenbi/editor-core": "workspace:*",
     "@shenbi/editor-plugin-api": "workspace:*",
     "lucide-react": "^0.575.0",
+    "qrcode": "^1.5.4",
     "react": "^19.0.0"
   },
   "peerDependencies": {
@@ -31,13 +32,14 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "typescript": "^5.7.3"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "type-check": "pnpm --filter @shenbi/agent-pi build && pnpm --filter @local/claude-code-agent-locode-mcp build && pnpm --filter @local/claude-code-agent-web-ui build && tsc -p tsconfig.json --noEmit",
+    "type-check": "pnpm --filter @local/claude-code-agent-core build && pnpm --filter @local/claude-code-agent-runtime build && pnpm --filter @shenbi/agent-runtime build && pnpm --filter @shenbi/agent-pi build && pnpm --filter @local/claude-code-agent-locode-mcp build && pnpm --filter @local/claude-code-agent-web build && pnpm --filter @local/claude-code-agent-web-ui build && tsc -p tsconfig.json --noEmit",
     "check": "pnpm run type-check"
   }
 }

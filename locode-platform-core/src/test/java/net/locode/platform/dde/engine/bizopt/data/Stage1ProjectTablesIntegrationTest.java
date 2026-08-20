@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.data;
 
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
@@ -16,6 +17,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /** M1.1/M1.4 项目治理表模板在专用 test 库的建表和清理验收。 */
+@Tag("middle-platform")
 class Stage1ProjectTablesIntegrationTest extends DdeMysqlIntegrationTestBase {
 
     private static final List<String> TABLES = List.of(

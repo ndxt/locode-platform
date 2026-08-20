@@ -103,6 +103,9 @@ class ExpressionFunctionTest {
         assertEquals("616263", expression("encode(\"abc\", \"HEX\")"));
         assertArrayEquals("abc".getBytes(StandardCharsets.UTF_8), (byte[]) expression("decode(\"616263\", \"HEX\")"));
         assertNotNull(expression("hash(\"abc\", \"MD5\", \"HEX\")"));
+        assertEquals(
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            expression("sha256(\"abc\")"));
         assertTrue(Pattern.matches("[0-9a-fA-F]{32}", (String) expression("uuid()")));
         assertNumber(4, expression("size(numbers)"));
         assertNumber(4, expression("size(user)"));

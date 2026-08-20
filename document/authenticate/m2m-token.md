@@ -3,7 +3,7 @@
 当前 M2M 接口是 OAuth 2.0 `client_credentials` 模式：
 
 ```http
-POST /sys/auth/oauth/token
+POST /sys/m2m/token
 Content-Type: application/x-www-form-urlencoded
 
 grant_type=client_credentials&client_id=<clientId>&client_secret=<clientSecret>
@@ -38,7 +38,7 @@ grant_type=client_credentials&client_id=<clientId>&client_secret=<clientSecret>
 
 1. 客户端在 `expires_in` 到期前继续使用当前 Bearer token；
 2. 到期或提前准备轮换时，客户端使用原有 `client_id` + `client_secret` 再次调用
-   `/sys/auth/oauth/token`，获得一个新的 access token；
+   `/sys/m2m/token`，获得一个新的 access token；
 3. 服务端不保存 refresh token 状态，也不额外引入 refresh token 的轮换、重放检测和吊销存储。
 
 因此当前没有单独的“令牌换发/刷新”接口；重复调用现有 `/token` 就是 M2M token 的换发流程。
@@ -52,7 +52,7 @@ grant_type=client_credentials&client_id=<clientId>&client_secret=<clientSecret>
 
 ## 当前边界
 
-- `/sys/auth/oauth/token` 仅在 `auth.m2m.enabled=true` 时注册；
+- `/sys/m2m/token` 仅在 `auth.m2m.enabled=true` 时注册；
 - 仅允许 `grant_type=client_credentials`；
 - `F_API_CLIENT.STATUS` 只在签发时检查；已签发 JWT 在 `exp` 到期前不会因客户端被禁用而立即失效；
 - 如需紧急使全部 M2M token 失效，轮换 `auth.m2m.signing-key-base64` 对应的密钥并重启服务。

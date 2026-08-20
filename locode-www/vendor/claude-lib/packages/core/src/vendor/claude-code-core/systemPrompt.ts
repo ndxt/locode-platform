@@ -2,7 +2,11 @@ import type { AgentDefinition } from '../../protocol/agents.js';
 import type { SkillDefinition } from '../../protocol/skills.js';
 import type { RuntimeTool } from '../../tools/types.js';
 import type { RuntimeAppState } from '../../runtime/RuntimeAppState.js';
-import type { ResolvedPlanModeRuntimeOptions } from '../../runtime/types.js';
+import { subagentDelegationGuidance } from '../../runtime/subagentDelegation.js';
+import type {
+  ResolvedPlanModeRuntimeOptions,
+  SubagentRuntimeOptions,
+} from '../../runtime/types.js';
 
 export function buildSystemPrompt(input: {
   cwd: string;
@@ -13,6 +17,7 @@ export function buildSystemPrompt(input: {
   memory?: string;
   appState?: RuntimeAppState;
   planMode?: ResolvedPlanModeRuntimeOptions;
+  subagents?: SubagentRuntimeOptions;
 }): string {
   const toolNames = input.tools.map((tool) => tool.name).join(', ');
   const hasAgentTool = input.tools.some((tool) => tool.name === 'Agent');
@@ -55,7 +60,12 @@ export function buildSystemPrompt(input: {
     '- Prefer the smallest sufficient tool call for the task.',
     ...(hasAgentTool
       ? [
+          `- ${subagentDelegationGuidance(input.subagents?.delegationMode)}`,
           '- Parallel Agent calls are useful for independent page, API, research, and validation work. Give each sub-agent explicit file or directory ownership so two agents do not write the same file.',
+          '- Prefer explore, review, and test for read-heavy delegation. They receive an isolated context and only their bounded summary returns here.',
+          '- Every Agent call must provide explicit access. Use writer only for a clearly bounded implementation with access="write" plus least-privilege write_scopes. write_scopes authorize the allowed area; actual conflicting file operations are serialized automatically.',
+          '- Use run_in_background only when useful parent work can continue independently; AgentWait is available when the result becomes a dependency.',
+          '- Do not delegate simple work, tightly sequential reasoning, or a task whose shared mutable state cannot be separated safely.',
         ]
       : []),
     '',

@@ -99,4 +99,9 @@ public class CachedDataSupplierImpl implements CachedDataSupplier {
     public List<String> listRoleCodesByApiId(String apiId) {
         return rolePowerDao.listRoleCodesByApiId(apiId);
     }
+
+    @Override
+    public boolean apiHasDataScopeConfigured(String apiId) {
+        return rolePowerDao.apiHasDataScopeConfigured(apiId);
+    }
 }

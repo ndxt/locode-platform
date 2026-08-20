@@ -6,8 +6,6 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.I18nSupport;
-import net.locode.platform.framework.common.PageQueryResult;
-import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.workflow.dao.FlowInfoDao;
@@ -80,54 +78,58 @@ public class FlowViewServiceImpl implements FlowViewService {
     }
 
     @Override
-    public ResponseData queryNodeInstancesByType(Map<String, Object> searchColumn, PageDesc pageDesc) {
+    public JSONArray queryNodeInstancesByType(Map<String, Object> searchColumn, PageDesc pageDesc) {
 
         //queryType C 已完成 N 待办， A（ALL） 所有， V 总揽  S 状态统计
-        PageDesc pageDescCopy = new PageDesc();
-        pageDescCopy.copy(pageDesc);
         String queryType = StringBaseOpt.castObjectToString(searchColumn.get("queryType"), "S");
         if (Strings.CI.equalsAny(queryType, "C", "N", "A", "All")) {
             if (Strings.CS.equalsAny(queryType, "C", "N")) {
                 searchColumn.put("nodeState", queryType);
             }
-            JSONArray nodes = nodeInstanceDao.listNodeInstances(searchColumn, pageDescCopy);
-            return PageQueryResult.createJSONArrayResult(nodes, pageDescCopy).toResponseData();
+            // 列表分支：totalRows 由 DAO 查询回写到调用方传入的 pageDesc
+            return nodeInstanceDao.listNodeInstances(searchColumn, pageDesc);
         }
         // 查询需要关联到节点信息
         if ("V".equals(queryType)) {
             String flowInstId = StringBaseOpt.castObjectToString(searchColumn.get("flowInstId"));
             if (StringUtils.isBlank(flowInstId)) {
-                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("workflow.611.flow_inst_id_required"));
             }
             FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
             if (flowInst == null) {
-                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("workflow.652.flow_inst_not_found", flowInstId));
             }
-            return PageQueryResult.createJSONArrayResult(
-                    nodeInstanceDao.viewFlowNodes(flowInstId, flowInst.getFlowCode(), flowInst.getFlowVersion()),
-                    PageDesc.createNotPaging()).toResponseData();
+            return asUnpagedResult(nodeInstanceDao.viewFlowNodes(
+                    flowInstId, flowInst.getFlowCode(), flowInst.getFlowVersion()), pageDesc);
         }
         // S 状态统计
         String flowInstId = StringBaseOpt.castObjectToString(searchColumn.get("flowInstId"));
         if (StringUtils.isNotBlank(flowInstId)) {
             FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
             if (flowInst != null) {
-                return PageQueryResult.createJSONArrayResult(
-                        nodeInstanceDao.viewFlowNodeState(flowInstId, flowInst.getFlowCode(), flowInst.getFlowVersion(), searchColumn),
-                        PageDesc.createNotPaging()).toResponseData();
+                return asUnpagedResult(nodeInstanceDao.viewFlowNodeState(
+                        flowInstId, flowInst.getFlowCode(), flowInst.getFlowVersion(), searchColumn), pageDesc);
             }
         }
         String flowCode = StringBaseOpt.castObjectToString(searchColumn.get("flowCode"));
         if (StringUtils.isBlank(flowCode)) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("workflow.611.flow_inst_or_code_required"));
         }
         long version = flowInfoDao.getLastVersion(flowCode);
-        return PageQueryResult.createJSONArrayResult(
-                nodeInstanceDao.viewFlowNodes(flowCode, version, searchColumn),
-                PageDesc.createNotPaging()).toResponseData();
+        return asUnpagedResult(nodeInstanceDao.viewFlowNodes(flowCode, version, searchColumn), pageDesc);
+    }
+
+    /**
+     * 不分页分支（V/S）统一把结果条数回写到 pageDesc.totalRows，
+     * 让 Controller 用同一的 PageQueryResult 包装时 totalRows 与数据一致。
+     */
+    private JSONArray asUnpagedResult(JSONArray result, PageDesc pageDesc) {
+        JSONArray array = result == null ? new JSONArray() : result;
+        pageDesc.setTotalRows(array.size());
+        return array;
     }
 
 }

@@ -204,23 +204,24 @@ function WorkspaceSyncBadge({
 }: {
   status: NonNullable<FileExplorerProps['tree'][number]['syncStatus']>;
 }) {
-  if (status === 'clean') return null;
   const config =
-    status === 'metadata-only'
-      ? { title: '内容将在首次打开时下载', color: '#64748b', Icon: Cloud }
-      : status === 'syncing'
-        ? { title: '正在同步到后台', color: '#2563eb', Icon: LoaderCircle }
-        : status === 'conflict' || status === 'error'
-          ? {
-              title: status === 'conflict' ? '存在同步冲突' : '同步失败，可稍后重试',
-              color: '#dc2626',
-              Icon: AlertTriangle,
-            }
-          : {
-              title: status === 'recovery' ? '待恢复文件' : '本地修改等待同步',
-              color: '#d97706',
-              Icon: Cloud,
-            };
+    status === 'clean'
+      ? { title: '已同步到后台', color: '#16a34a', Icon: Cloud }
+      : status === 'metadata-only'
+        ? { title: '内容将在首次打开时下载', color: '#64748b', Icon: Cloud }
+        : status === 'syncing'
+          ? { title: '正在同步到后台', color: '#2563eb', Icon: LoaderCircle }
+          : status === 'conflict' || status === 'error'
+            ? {
+                title: status === 'conflict' ? '存在同步冲突' : '同步失败，可稍后重试',
+                color: '#dc2626',
+                Icon: AlertTriangle,
+              }
+            : {
+                title: status === 'recovery' ? '待恢复文件' : '本地修改等待同步',
+                color: '#d97706',
+                Icon: Cloud,
+              };
   return (
     <span
       title={config.title}

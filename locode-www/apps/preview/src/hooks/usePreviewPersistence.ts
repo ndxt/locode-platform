@@ -1,5 +1,5 @@
 import { useWorkspacePersistence } from '@shenbi/editor-ui';
-import type { DocumentSessionManager, FileContent } from '@shenbi/editor-core';
+import type { DocumentSessionManager } from '@shenbi/editor-core';
 import type { ScenarioKey, RenderMode } from '../preview-types';
 import { createEmptyShellSchema } from '../editor/previewSchemaUtils';
 
@@ -38,6 +38,9 @@ export interface UsePreviewPersistenceOptions {
     setJSON: <T>(namespace: string, key: string, value: T) => Promise<void>;
   };
   sessions: DocumentSessionManager;
+  shouldRestoreShellTab?:
+    | ((tab: import('@shenbi/editor-core').TabManagerSnapshot['tabs'][number]) => boolean)
+    | undefined;
 }
 
 export function usePreviewPersistence(options: UsePreviewPersistenceOptions) {

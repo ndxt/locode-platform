@@ -43,6 +43,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../locode-shell/src/locode/auth', () => ({
+  resolveLocodeUserAvatarUrl: (user?: { avatarUrl?: string }) =>
+    user?.avatarUrl
+      ? `/locode2/api/file/download/preview/${encodeURIComponent(user.avatarUrl)}`
+      : undefined,
   useLocodeAuth: mocks.useLocodeAuth,
 }));
 

@@ -297,7 +297,7 @@ formatdate(prevValue(toDate("2026-06-23")), "yyyy-MM-dd") -> "2026-06-22"
 
 ## 13. 函数清单
 
-当前 `centit-utils-JDK21-SNAPSHOT.jar` 中通过反射确认的内置函数包括：
+当前 `centit-utils-JDK17-SNAPSHOT.jar` 中通过反射确认的内置函数包括：
 
 ```text
 getat, byte, capital, if, nvl, case, match,

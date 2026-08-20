@@ -1,15 +1,15 @@
-export { createNodeClaudeCodeAgentRuntime as createClaudeCodeAgentRuntime } from './runtime/nodeRuntime.js'
-export { createNodeWorkspaceAdapter } from './adapters/workspace.js'
-export { createLocalStorageAdapter } from './adapters/storage.js'
-export { createFileSystemAgentProvider } from './providers/fileSystemAgentProvider.js'
-export { createFileSystemSkillProvider } from './providers/fileSystemSkillProvider.js'
-export type { FileSystemSkillProviderOptions } from './providers/fileSystemSkillProvider.js'
+export { createNodeClaudeCodeAgentRuntime as createClaudeCodeAgentRuntime } from './runtime/nodeRuntime.js';
+export { createNodeWorkspaceAdapter } from './adapters/workspace.js';
+export { createLocalStorageAdapter } from './adapters/storage.js';
+export { createFileSystemAgentProvider } from './providers/fileSystemAgentProvider.js';
+export { createFileSystemSkillProvider } from './providers/fileSystemSkillProvider.js';
+export type { FileSystemSkillProviderOptions } from './providers/fileSystemSkillProvider.js';
 export {
   extractAttachmentText,
   inferMimeType as inferAttachmentMimeType,
   isImageMime as isAttachmentImageMime,
   nameFromUri as attachmentNameFromUri,
-} from './runtime/attachmentExtractors.js'
+} from './runtime/attachmentExtractors.js';
 
 export {
   createManualPermissionAdapter,
@@ -18,6 +18,12 @@ export {
   createModelAdapter,
   createOpenAICompatibleModelAdapter,
   createToolPool,
+  createSubagentFileActivity,
+  formatSubagentResultsForParent,
+  formatSubagentRunsForTool,
+  recordSubagentFileActivity,
+  subagentDelegationGuidance,
+  summarizeSubagentRuns,
   createSkillToolDefinitionFromManifest,
   SKILL_TOOL_MANIFEST_SCHEMA,
   ASK_USER_QUESTION_TOOL_CHIP_WIDTH,
@@ -26,7 +32,7 @@ export {
   parseAskUserQuestionInput,
   resolveModelProviderProfile,
   skillToolRuntimeName,
-} from '@local/claude-code-agent-core'
+} from '@local/claude-code-agent-core';
 
 export type {
   AgentDefinitionProvider,
@@ -53,6 +59,15 @@ export type {
   McpResource,
   MemoryRuntimeOptions,
   ModelAdapter,
+  ModelAdmissionController,
+  ModelAdmissionLease,
+  ModelAdmissionPoolDescriptor,
+  ModelAdmissionPriority,
+  ModelAdmissionRequest,
+  ModelAdmissionReleaseOutcome,
+  ModelEndpointKind,
+  ModelRetryAdmissionRequest,
+  ModelRetryAdmissionResult,
   ModelApiFormat,
   CreateModelAdapterOptions,
   ModelThinkingEffort,
@@ -82,6 +97,16 @@ export type {
   SkillToolRunnerDefinition,
   SkillToolRunnerKind,
   StorageAdapter,
+  SubagentAccess,
+  SubagentContextPack,
+  SubagentControl,
+  SubagentFileActivity,
+  SubagentResult,
+  SubagentRun,
+  SubagentRunSummary,
+  SubagentRunListener,
+  SubagentRunState,
+  SubagentRuntimeOptions,
   StoredSessionSummary,
   TelemetryAdapter,
   ToolExecutionContext,
@@ -97,4 +122,4 @@ export type {
   WebSearchSource,
   WorkspaceAdapter,
   WorkspaceTextEncoding,
-} from '@local/claude-code-agent-core'
+} from '@local/claude-code-agent-core';

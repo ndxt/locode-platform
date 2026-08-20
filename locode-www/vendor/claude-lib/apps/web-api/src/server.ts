@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import type { Server } from 'node:http';
 import { delimiter, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
@@ -7,6 +8,15 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { cors } from 'hono/cors';
 import TurndownService from 'turndown';
+import {
+  MODEL_MALFORMED_TOOL_CALL_CODE,
+  TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+  ToolInputAdmissionError,
+  admitRuntimeToolCall,
+  isStructuredModelError,
+  parseRuntimeToolInput as parseAdmittedRuntimeToolInput,
+  toolInputRecoveryMessage,
+} from '@local/claude-code-agent-runtime/core';
 import {
   createFileSystemSkillProvider,
   createModelAdapter,
@@ -19,6 +29,8 @@ import {
   type WebFetchResult,
 } from '@local/claude-code-agent-runtime/node';
 import { parseModelEntry, resolveModelOptions } from './modelOptions.js';
+import { attachMobileAgentWebSocket, registerMobileAgentPairingRoutes } from './mobilePairing.js';
+import { resolveModelAdmissionEnvironment } from './modelAdmissionScheduler.js';
 import {
   consumeMcpStatusRateLimit,
   isMcpStatusOriginAllowed,
@@ -44,6 +56,24 @@ import {
 } from './runtimeAgent.js';
 import { buildSessionTitleMessages, sanitizeGeneratedSessionTitle } from './sessionTitle.js';
 import { createWebSkillRegistry } from './webSkillRegistry.js';
+import {
+  AgentTraceDetailBuffer,
+  AgentTraceExportTooLargeError,
+  AgentTraceStore,
+  isAllowedTraceOrigin,
+  isSameOriginTraceRequest,
+  isSafeTraceId,
+  normalizeTraceEvent,
+  redactAgentTraceValue,
+  registerAgentTraceProcessHooks,
+  resolveAgentTraceConfig,
+  resolveAgentTraceRequest,
+  summarizeAgentTracePayload,
+  toDetailedTraceError,
+  toPublicTraceError,
+  type AgentTraceContext,
+  type AgentTraceEvent,
+} from './agentTrace.js';
 
 type AgentSkillProvider = ReturnType<typeof createFileSystemSkillProvider>;
 type SkillDefinition = Awaited<ReturnType<AgentSkillProvider['listSkills']>>[number];
@@ -62,6 +92,7 @@ const DEFAULT_MAX_INSTRUCTION_CHARS = 100_000;
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_APPLICATIONS_PORT = 8890;
 const MAX_RUNTIME_TOOL_TURNS = 4;
+const MAX_RUNTIME_TOOL_INPUT_RECOVERY_ATTEMPTS = 1;
 const MAX_REDIRECTS = 10;
 const LOCODE_SKILLS_MCP_SERVER = 'locode-skills';
 const SKILL_RESOURCE_PREFIX = 'skill://';
@@ -86,6 +117,34 @@ const webSkillRegistry = createWebSkillRegistry({
   skillResourcePrefix: SKILL_RESOURCE_PREFIX,
 });
 const agentRuntimeModelOptions = resolveModelOptions(process.env);
+const modelAdmissionEnvironment = resolveModelAdmissionEnvironment(process.env);
+export const modelAdmissionScheduler = modelAdmissionEnvironment.scheduler;
+const agentTraceConfig = resolveAgentTraceConfig(process.env, locodeWwwRoot);
+export const agentTraceStore = new AgentTraceStore(agentTraceConfig);
+const agentTraceMirrorBatchAcks = new Map<
+  string,
+  {
+    mirrorBatchId: string;
+    accepted: number;
+    acceptedDetail: number;
+    rejected: number;
+    signature: string;
+  }
+>();
+const agentTraceMirrorEventAcks = new Map<string, true>();
+const agentServerBuildId =
+  process.env.AGENT_SERVER_BUILD_ID ??
+  process.env.GITHUB_SHA ??
+  process.env.CI_COMMIT_SHA ??
+  'development';
+const modelAgentTraceSink = {
+  emit(event: AgentTraceEvent) {
+    agentTraceStore.appendMany([event]);
+  },
+  flush() {
+    return agentTraceStore.flush();
+  },
+};
 
 export const app = new Hono();
 app.use('*', cors());
@@ -94,62 +153,18 @@ app.get('/health', (context) => context.json({ status: 'ok' }));
 
 app.get('/api/health', (context) => context.json({ ok: true }));
 
+app.get('/api/agent-traces/config', agentTraceConfigResponse);
+app.post('/api/agent-traces/events', ingestAgentTraceEvents);
+app.get('/api/agent-traces/:traceId/export', exportAgentTraceResponse);
+app.get('/api/agent-traces/:traceId', exportAgentTraceResponse);
+app.delete('/api/agent-traces', deleteAllAgentTracesResponse);
+app.delete('/api/agent-traces/:traceId', deleteAgentTraceResponse);
+
 app.get('/api/model/options', (context) => {
   return context.json(resolveModelOptions(process.env));
 });
 
-app.post('/api/model/stream', async (context) => {
-  const body = await context.req.json<{
-    provider?: string;
-    model?: string;
-    request: Omit<ModelRequest, 'signal'>;
-  }>();
-  const config = resolveModelConfig(body.provider, body.model ?? body.request.model);
-  const adapter = createModelAdapter(config);
-  const abortController = new AbortController();
-  const encoder = new TextEncoder();
-
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      try {
-        const request: ModelRequest = {
-          ...body.request,
-          model: body.request.model ?? config.model,
-          thinking: mergeThinkingConfig(config.thinking, body.request.thinking),
-          metadata: {
-            ...(body.request.metadata ?? {}),
-            provider: config.provider,
-          },
-          signal: abortController.signal,
-        };
-        for await (const event of adapter.stream(request)) {
-          controller.enqueue(encoder.encode(`${JSON.stringify(serializeModelEvent(event))}\n`));
-        }
-      } catch (error) {
-        controller.enqueue(
-          encoder.encode(
-            `${JSON.stringify({
-              type: 'error',
-              error: serializeError(error),
-            })}\n`,
-          ),
-        );
-      } finally {
-        controller.close();
-      }
-    },
-    cancel() {
-      abortController.abort('client disconnected');
-    },
-  });
-
-  return new Response(stream, {
-    headers: {
-      'content-type': 'application/x-ndjson; charset=utf-8',
-      'cache-control': 'no-store',
-    },
-  });
-});
+app.post('/api/model/stream', streamModelResponse);
 
 app.post('/api/webfetch/fetch', async (context) => {
   const body = await context.req.json<{ url?: string }>();
@@ -263,6 +278,8 @@ app.get('/api/agent/instructions', listAgentInstructionsResponse);
 app.get('/api/agent/model/options', (context) => {
   return context.json(resolveModelOptions(process.env));
 });
+
+registerMobileAgentPairingRoutes(app);
 
 app.post('/api/agent/model/stream', streamModelResponse);
 
@@ -1044,8 +1061,15 @@ function pickString(record: Record<string, unknown>, keys: string[]): string | u
 
 export async function startServer() {
   const port = numberEnv('WEB_API_PORT') ?? numberEnv('PORT') ?? 3100;
+  registerAgentTraceProcessHooks(agentTraceStore);
   const server = serve({ fetch: app.fetch, port });
+  attachMobileAgentWebSocket(server as unknown as Server);
+  server.on('close', () => {
+    void agentTraceStore.flush();
+  });
   server.on('upgrade', (request, socket) => {
+    const url = new URL(request.url ?? '/', 'http://localhost');
+    if (url.pathname !== '/api/agent/mcp/status/ws') return;
     if (!mcpStatusHub.acceptWebSocket(request, socket)) {
       socket.destroy();
     }
@@ -1056,6 +1080,9 @@ export async function startServer() {
     `agent skill dirs: ${agentSkillDirs.length ? agentSkillDirs.join(delimiter) : '(none)'}`,
   );
   console.log(`agent instruction files: ${agentInstructionFiles.join(delimiter)}`);
+  console.log(
+    `agent trace: level=${agentTraceConfig.level} max=${agentTraceConfig.maxLevel} dir=${agentTraceConfig.rootDir}`,
+  );
   await logStartupAgentSkills();
 }
 
@@ -1070,12 +1097,111 @@ async function streamModelResponse(context: Context) {
     request: Omit<ModelRequest, 'signal'>;
   }>();
   const config = resolveModelConfig(body.provider, body.model ?? body.request.model);
-  const adapter = createModelAdapter(config);
+  const traceRequest = resolveAgentTraceRequest(
+    context.req.raw.headers,
+    agentTraceConfig,
+    modelRequestTraceContext(body.request),
+  );
+  const traceContext = traceRequest.context;
+  const detailBuffer = new AgentTraceDetailBuffer();
+  const startedAt = Date.now();
+  let streamEvents = 0;
+  let schedulerStatusEvents = 0;
+  let responseBytes = 0;
+  let sawTerminal = false;
+  let abnormal = false;
+  let ignoredAfterTerminal = 0;
+  let postTerminalException = false;
+  let firstEventAt: number | undefined;
+  let firstProviderTokenAt: number | undefined;
+  let providerChunkCount = 0;
+  let providerChunkBytes = 0;
+  let modelStopReason: string | undefined;
+  let transportEnd = 'eof';
+  let protocolOutcome = 'missing_terminal';
+  let streamClosed = false;
+  let unsubscribeSchedulerStatus: (() => void) | undefined;
+
+  const captureProviderDebug = (label: string, payload: Record<string, unknown>) => {
+    if (traceRequest.captureLevel === 'off') return;
+    if (label === 'chunk') {
+      providerChunkCount += 1;
+      firstProviderTokenAt ??= Date.now();
+      try {
+        providerChunkBytes += Buffer.byteLength(JSON.stringify(payload));
+      } catch {
+        // Circular or provider-specific objects are still counted as a chunk.
+      }
+      if (traceRequest.captureLevel !== 'detailed') return;
+    }
+    const event = agentTraceStore.createEvent({
+      context: traceContext,
+      source: 'model-adapter',
+      level: label === 'output' && payload.error ? 'error' : 'debug',
+      category: 'model',
+      name: `model.provider.${label}`,
+      data: {
+        label,
+        payload: redactAgentTraceValue(payload),
+      },
+    });
+    detailBuffer.add(event);
+    // Detailed mode keeps bounded raw evidence in memory for abnormal requests,
+    // but never appends one persistent metadata event per provider fragment.
+    if (label === 'chunk') return;
+    agentTraceStore.append({
+      ...event,
+      data: {
+        label,
+        payload: summarizeAgentTracePayload(payload),
+      },
+    });
+  };
+  const adapter = createModelAdapter({
+    ...config,
+    ...(traceRequest.captureLevel === 'off'
+      ? {}
+      : { debugSink: captureProviderDebug, trace: modelAgentTraceSink }),
+  });
   const abortController = new AbortController();
   const encoder = new TextEncoder();
 
+  agentTraceStore.append(
+    agentTraceStore.createEvent({
+      context: traceContext,
+      category: 'model',
+      name: 'model.proxy.started',
+      data: {
+        provider: config.provider,
+        model: body.request.model ?? config.model,
+        route: context.req.path,
+        method: context.req.method,
+        messageCount: Array.isArray(body.request.messages) ? body.request.messages.length : 0,
+        toolCount: Array.isArray(body.request.tools) ? body.request.tools.length : 0,
+      },
+    }),
+  );
+
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      if (traceContext.modelRequestId) {
+        unsubscribeSchedulerStatus = modelAdmissionScheduler.subscribe(
+          traceContext.modelRequestId,
+          (event) => {
+            // The protocol terminal event must remain the final frame. Release
+            // notifications after message_stop/error are retained in Trace only.
+            if (streamClosed || sawTerminal) return;
+            try {
+              const encoded = encoder.encode(`${JSON.stringify(event)}\n`);
+              schedulerStatusEvents += 1;
+              responseBytes += encoded.byteLength;
+              controller.enqueue(encoded);
+            } catch {
+              // A disconnected browser cannot receive scheduler diagnostics.
+            }
+          },
+        );
+      }
       try {
         const request: ModelRequest = {
           ...body.request,
@@ -1085,25 +1211,249 @@ async function streamModelResponse(context: Context) {
             ...(body.request.metadata ?? {}),
             provider: config.provider,
           },
+          trace: traceContext,
           signal: abortController.signal,
-        };
-        for await (const event of adapter.stream(request)) {
-          controller.enqueue(encoder.encode(`${JSON.stringify(serializeModelEvent(event))}\n`));
+        } as ModelRequest;
+        const boundedStream = enforceSingleModelTerminal(adapter.stream(request), {
+          onIgnoredEvent(event) {
+            ignoredAfterTerminal += 1;
+            detailBuffer.add(
+              agentTraceStore.createEvent({
+                context: traceContext,
+                level: 'warn',
+                category: 'model',
+                name: 'model.stream.post_terminal_event.detail',
+                data: {
+                  eventType: event.type,
+                  ...(event.type === 'error' ? { error: toDetailedTraceError(event.error) } : {}),
+                },
+                ...(event.type === 'error'
+                  ? { error: toPublicTraceError(event.error, 'model-adapter') }
+                  : {}),
+              }),
+            );
+          },
+          onPostTerminalException(error) {
+            postTerminalException = true;
+            detailBuffer.add(
+              agentTraceStore.createEvent({
+                context: traceContext,
+                level: 'warn',
+                category: 'model',
+                name: 'model.stream.post_terminal_exception.detail',
+                data: { error: toDetailedTraceError(error) },
+                error: toPublicTraceError(error, 'sidecar'),
+              }),
+            );
+          },
+        });
+        for await (const event of boundedStream) {
+          streamEvents += 1;
+          firstEventAt ??= Date.now();
+          const eventValue = serializeModelEvent(event);
+          const encoded = encoder.encode(`${JSON.stringify(eventValue)}\n`);
+          responseBytes += encoded.byteLength;
+          if (event.type === 'message_stop') {
+            sawTerminal = true;
+            modelStopReason = stringValue((event as { stopReason?: unknown }).stopReason);
+            const diagnostics = event.diagnostics;
+            transportEnd = diagnostics?.transportEnd ?? 'terminal';
+            protocolOutcome =
+              diagnostics?.protocolOutcome ??
+              protocolOutcomeForStopReason(
+                stringValue((event as { stopReason?: unknown }).stopReason),
+              );
+          } else if (event.type === 'error') {
+            sawTerminal = true;
+            abnormal = true;
+            const diagnostics = event.diagnostics;
+            transportEnd =
+              diagnostics?.transportEnd ??
+              (abortController.signal.aborted ? 'client_abort' : 'terminal');
+            protocolOutcome =
+              diagnostics?.protocolOutcome ??
+              (modelErrorCode(event.error) === 'MODEL_STREAM_INCOMPLETE'
+                ? 'missing_terminal'
+                : 'provider_failed');
+            detailBuffer.add(
+              agentTraceStore.createEvent({
+                context: traceContext,
+                level: 'error',
+                category: 'model',
+                name: 'model.stream.error.detail',
+                data: { error: toDetailedTraceError(event.error) },
+                error: toPublicTraceError(event.error, 'model-adapter'),
+              }),
+            );
+          }
+          controller.enqueue(encoded);
+        }
+
+        if (!sawTerminal && !abortController.signal.aborted) {
+          abnormal = true;
+          transportEnd = 'eof';
+          protocolOutcome = 'missing_terminal';
+          const incompleteError = createModelStreamIncompleteError(traceContext);
+          const encoded = encoder.encode(
+            `${JSON.stringify({ type: 'error', error: serializeError(incompleteError) })}\n`,
+          );
+          responseBytes += encoded.byteLength;
+          controller.enqueue(encoded);
+          detailBuffer.add(
+            agentTraceStore.createEvent({
+              context: traceContext,
+              level: 'error',
+              category: 'model',
+              name: 'model.stream.incomplete.detail',
+              data: { error: toDetailedTraceError(incompleteError) },
+              error: toPublicTraceError(incompleteError, 'sidecar'),
+            }),
+          );
         }
       } catch (error) {
-        controller.enqueue(
-          encoder.encode(
-            `${JSON.stringify({
-              type: 'error',
-              error: serializeError(error),
-            })}\n`,
-          ),
-        );
+        if (sawTerminal) {
+          postTerminalException = true;
+          detailBuffer.add(
+            agentTraceStore.createEvent({
+              context: traceContext,
+              level: 'warn',
+              category: 'model',
+              name: 'model.stream.post_terminal_exception.detail',
+              data: { error: toDetailedTraceError(error) },
+              error: toPublicTraceError(error, 'sidecar'),
+            }),
+          );
+        } else {
+          abnormal = true;
+          sawTerminal = true;
+          transportEnd = abortController.signal.aborted ? 'client_abort' : 'network_error';
+          protocolOutcome = abortController.signal.aborted
+            ? 'provider_incomplete'
+            : 'provider_failed';
+          detailBuffer.add(
+            agentTraceStore.createEvent({
+              context: traceContext,
+              level: abortController.signal.aborted ? 'warn' : 'error',
+              category: 'model',
+              name: 'model.stream.exception.detail',
+              data: { error: toDetailedTraceError(error) },
+              error: toPublicTraceError(error, 'sidecar'),
+            }),
+          );
+          try {
+            controller.enqueue(
+              encoder.encode(
+                `${JSON.stringify({
+                  type: 'error',
+                  error: serializeError(error),
+                })}\n`,
+              ),
+            );
+          } catch {
+            // A disconnected client cannot receive the terminal error frame.
+          }
+        }
       } finally {
-        controller.close();
+        streamClosed = true;
+        unsubscribeSchedulerStatus?.();
+        unsubscribeSchedulerStatus = undefined;
+        const durationMs = Date.now() - startedAt;
+        const clientAborted = transportEnd === 'client_abort';
+        const missingTerminal = protocolOutcome === 'missing_terminal';
+        const terminalEvent = agentTraceStore.createEvent({
+          context: traceContext,
+          level: clientAborted
+            ? 'warn'
+            : abnormal
+              ? 'error'
+              : postTerminalException || ignoredAfterTerminal > 0
+                ? 'warn'
+                : 'info',
+          category: 'model',
+          name: clientAborted
+            ? 'model.proxy.aborted'
+            : abnormal
+              ? missingTerminal
+                ? 'model.proxy.incomplete'
+                : 'model.proxy.failed'
+              : 'model.proxy.completed',
+          durationMs,
+          data: {
+            provider: config.provider,
+            model: body.request.model ?? config.model,
+            transportEnd,
+            protocolOutcome,
+            streamEvents,
+            schedulerStatusEvents,
+            responseBytes,
+            providerChunkCount,
+            providerChunkBytes,
+            stopReason: modelStopReason,
+            ignoredAfterTerminal,
+            postTerminalException,
+            firstEventLatencyMs:
+              firstEventAt === undefined ? undefined : Math.max(0, firstEventAt - startedAt),
+            firstTokenLatencyMs:
+              firstProviderTokenAt === undefined
+                ? undefined
+                : Math.max(0, firstProviderTokenAt - startedAt),
+          },
+          ...(abnormal
+            ? {
+                error: {
+                  name: clientAborted
+                    ? 'ModelStreamAbortedError'
+                    : missingTerminal
+                      ? 'ModelStreamIncompleteError'
+                      : 'ModelStreamError',
+                  message: clientAborted
+                    ? 'The model stream was cancelled by the client.'
+                    : missingTerminal
+                      ? 'The model stream ended without a protocol terminal event.'
+                      : 'The model stream failed.',
+                  code: clientAborted
+                    ? 'MODEL_STREAM_ABORTED'
+                    : missingTerminal
+                      ? 'MODEL_STREAM_INCOMPLETE'
+                      : 'MODEL_STREAM_FAILED',
+                  source: 'sidecar',
+                  retryable: !clientAborted,
+                },
+              }
+            : {}),
+        });
+        agentTraceStore.append(terminalEvent);
+        if (
+          transportEnd !== 'client_abort' &&
+          traceRequest.captureLevel === 'detailed' &&
+          (abnormal || postTerminalException || ignoredAfterTerminal > 0)
+        ) {
+          agentTraceStore.appendDetail(
+            detailBuffer.drain((omittedBytes) =>
+              agentTraceStore.createEvent({
+                context: traceContext,
+                level: 'warn',
+                category: 'model',
+                name: 'model.detail.truncated',
+                data: { omittedBytes, headBytes: 256 * 1024, tailBytes: 768 * 1024 },
+              }),
+            ),
+          );
+        }
+        try {
+          controller.close();
+        } catch {
+          // Closing an already cancelled stream is harmless.
+        }
       }
     },
     cancel() {
+      streamClosed = true;
+      unsubscribeSchedulerStatus?.();
+      unsubscribeSchedulerStatus = undefined;
+      abnormal = true;
+      transportEnd = 'client_abort';
+      protocolOutcome = 'provider_incomplete';
       abortController.abort('client disconnected');
     },
   });
@@ -1112,8 +1462,415 @@ async function streamModelResponse(context: Context) {
     headers: {
       'content-type': 'application/x-ndjson; charset=utf-8',
       'cache-control': 'no-store',
+      ...traceRequest.responseHeaders,
     },
   });
+}
+
+export async function* enforceSingleModelTerminal(
+  source: AsyncIterable<ModelStreamEvent>,
+  handlers: {
+    onIgnoredEvent?: (event: ModelStreamEvent) => void;
+    onPostTerminalException?: (error: unknown) => void;
+  } = {},
+): AsyncGenerator<ModelStreamEvent, void> {
+  let sawTerminal = false;
+  try {
+    for await (const event of source) {
+      if (sawTerminal) {
+        handlers.onIgnoredEvent?.(event);
+        continue;
+      }
+      yield event;
+      if (event.type === 'message_stop' || event.type === 'error') sawTerminal = true;
+    }
+  } catch (error) {
+    if (!sawTerminal) throw error;
+    handlers.onPostTerminalException?.(error);
+  }
+}
+
+function agentTraceConfigResponse(context: Context) {
+  const rejection = rejectAgentTraceConfigRequest(context);
+  if (rejection) return rejection;
+  return context.json({
+    serverBuildId: agentServerBuildId,
+    enabled: agentTraceConfig.maxLevel !== 'off',
+    apiEnabled: agentTraceConfig.apiEnabled,
+    enforceMaxLevel: agentTraceConfig.enforceMaxLevel,
+    level: agentTraceConfig.level,
+    maxLevel: agentTraceConfig.maxLevel,
+    ingest: {
+      maxEvents: agentTraceConfig.ingestMaxEvents,
+      maxBytes: agentTraceConfig.ingestMaxBytes,
+    },
+    writer: {
+      maxEvents: agentTraceConfig.queueMaxEvents,
+      maxBytes: agentTraceConfig.queueMaxBytes,
+      status: agentTraceStore.getWriterStatus(),
+    },
+    retention: {
+      days: agentTraceConfig.retentionDays,
+      maxBytes: agentTraceConfig.maxBytes,
+      maxTraceFiles: agentTraceConfig.maxTraceFiles,
+      detailHours: agentTraceConfig.detailRetentionHours,
+      detailMaxBytes: agentTraceConfig.detailMaxBytes,
+    },
+  });
+}
+
+async function ingestAgentTraceEvents(context: Context) {
+  const rejection = rejectAgentTraceApiRequest(context);
+  if (rejection) return rejection;
+  const contentLength = Number(context.req.header('content-length'));
+  if (Number.isFinite(contentLength) && contentLength > agentTraceConfig.ingestMaxBytes) {
+    return context.json({ error: 'Agent trace payload is too large.' }, 413);
+  }
+
+  let text: string;
+  try {
+    text = await readRequestTextLimited(context.req.raw, agentTraceConfig.ingestMaxBytes);
+  } catch (error) {
+    if (!(error instanceof AgentTracePayloadTooLargeError)) throw error;
+    return context.json({ error: 'Agent trace payload is too large.' }, 413);
+  }
+  let body: { mirrorBatchId?: unknown; events?: unknown; detailEvents?: unknown };
+  try {
+    body = JSON.parse(text) as {
+      mirrorBatchId?: unknown;
+      events?: unknown;
+      detailEvents?: unknown;
+    };
+  } catch {
+    return context.json({ error: 'Invalid JSON body.' }, 400);
+  }
+  if (!Array.isArray(body.events)) {
+    return context.json({ error: 'events must be an array.' }, 400);
+  }
+  if (
+    body.mirrorBatchId !== undefined &&
+    (typeof body.mirrorBatchId !== 'string' ||
+      !/^mirror_[a-z0-9_-]{1,80}$/i.test(body.mirrorBatchId))
+  ) {
+    return context.json(
+      { error: 'mirrorBatchId is required.', code: 'AGENT_TRACE_BATCH_ID_INVALID' },
+      400,
+    );
+  }
+  const hasMirrorBatchId = typeof body.mirrorBatchId === 'string';
+  const mirrorBatchId = hasMirrorBatchId
+    ? (body.mirrorBatchId as string)
+    : `mirror_legacy_${crypto.randomUUID().replace(/-/g, '')}`;
+  if (body.detailEvents !== undefined && !Array.isArray(body.detailEvents)) {
+    return context.json({ error: 'detailEvents must be an array when provided.' }, 400);
+  }
+  const detailEvents = (body.detailEvents ?? []) as unknown[];
+  if (detailEvents.length > 0 && agentTraceConfig.maxLevel !== 'detailed') {
+    return context.json(
+      {
+        error: 'Detailed agent trace ingestion is disabled by the server.',
+        code: 'AGENT_TRACE_DETAIL_DISABLED',
+      },
+      403,
+    );
+  }
+  if (body.events.length + detailEvents.length > agentTraceConfig.ingestMaxEvents) {
+    return context.json(
+      { error: `events must contain at most ${agentTraceConfig.ingestMaxEvents} items.` },
+      413,
+    );
+  }
+
+  const normalizedEvents = body.events.map((event) => normalizeTraceEvent(event));
+  const normalizedDetailEvents = detailEvents.map((event) => normalizeTraceEvent(event));
+  const invalidEventIndex = normalizedEvents.findIndex((event) => event === undefined);
+  const invalidDetailEventIndex = normalizedDetailEvents.findIndex((event) => event === undefined);
+  if (invalidEventIndex >= 0 || invalidDetailEventIndex >= 0) {
+    return context.json(
+      {
+        error: 'One or more trace events are invalid.',
+        code: 'AGENT_TRACE_EVENT_INVALID',
+        invalidEventIndex,
+        invalidDetailEventIndex,
+      },
+      400,
+    );
+  }
+
+  const metadataEvents = normalizedEvents as AgentTraceEvent[];
+  const detailedEvents = normalizedDetailEvents as AgentTraceEvent[];
+  const metadataKeys = metadataEvents.map((event) => traceMirrorEventKey(event, false));
+  const detailKeys = detailedEvents.map((event) => traceMirrorEventKey(event, true));
+  const signature = [...metadataKeys, '--detail--', ...detailKeys].join('\n');
+  const previousAck = hasMirrorBatchId ? agentTraceMirrorBatchAcks.get(mirrorBatchId) : undefined;
+  if (previousAck) {
+    if (previousAck.signature !== signature) {
+      return context.json(
+        {
+          error: 'mirrorBatchId was already used for a different event batch.',
+          code: 'AGENT_TRACE_BATCH_ID_CONFLICT',
+        },
+        409,
+      );
+    }
+    return context.json({
+      mirrorBatchId: previousAck.mirrorBatchId,
+      accepted: previousAck.accepted,
+      acceptedDetail: previousAck.acceptedDetail,
+      rejected: previousAck.rejected,
+    });
+  }
+
+  const accepted = appendIdempotentTraceEvents(metadataEvents, metadataKeys, false);
+  const acceptedDetail = appendIdempotentTraceEvents(detailedEvents, detailKeys, true);
+  const rejected = metadataEvents.length + detailedEvents.length - accepted - acceptedDetail;
+  if (rejected > 0) {
+    return context.json(
+      {
+        mirrorBatchId,
+        accepted,
+        acceptedDetail,
+        rejected,
+        code: 'AGENT_TRACE_PARTIAL_ACK',
+      },
+      503,
+    );
+  }
+  const ack = {
+    mirrorBatchId,
+    accepted,
+    acceptedDetail,
+    rejected: 0,
+  };
+  if (!hasMirrorBatchId) {
+    return context.json({
+      accepted,
+      ...(detailEvents.length > 0 ? { acceptedDetail } : {}),
+    });
+  }
+  agentTraceMirrorBatchAcks.set(mirrorBatchId, { ...ack, signature });
+  if (agentTraceMirrorBatchAcks.size > 10_000) {
+    const oldest = agentTraceMirrorBatchAcks.keys().next().value;
+    if (oldest) agentTraceMirrorBatchAcks.delete(oldest);
+  }
+  return context.json(ack);
+}
+
+function appendIdempotentTraceEvents(
+  events: AgentTraceEvent[],
+  keys: string[],
+  detail: boolean,
+): number {
+  let accepted = 0;
+  for (let index = 0; index < events.length; index += 1) {
+    const event = events[index];
+    const key = keys[index];
+    if (!event || !key) continue;
+    if (agentTraceMirrorEventAcks.has(key)) {
+      accepted += 1;
+      continue;
+    }
+    const written = detail
+      ? agentTraceStore.appendManyDetailed([event]) === 1
+      : agentTraceStore.appendMany([event]) === 1;
+    if (!written) continue;
+    agentTraceMirrorEventAcks.set(key, true);
+    accepted += 1;
+  }
+  while (agentTraceMirrorEventAcks.size > 100_000) {
+    const oldest = agentTraceMirrorEventAcks.keys().next().value;
+    if (!oldest) break;
+    agentTraceMirrorEventAcks.delete(oldest);
+  }
+  return accepted;
+}
+
+function traceMirrorEventKey(event: AgentTraceEvent, detail: boolean): string {
+  return [
+    detail ? 'detail' : 'metadata',
+    event.context.traceId,
+    event.context.runId,
+    event.source,
+    event.sourceSequence,
+    event.category,
+    event.name,
+  ].join(':');
+}
+
+async function exportAgentTraceResponse(context: Context) {
+  const rejection = rejectAgentTraceApiRequest(context);
+  if (rejection) return rejection;
+  const traceId = context.req.param('traceId');
+  if (!isSafeTraceId(traceId)) return context.json({ error: 'Invalid trace ID.' }, 400);
+  try {
+    const exported = await agentTraceStore.exportTrace(traceId);
+    if (!exported) return context.json({ error: 'Agent trace not found.' }, 404);
+    const payload = JSON.stringify(exported);
+    if (Buffer.byteLength(payload) > agentTraceConfig.exportMaxBytes) {
+      return context.json(
+        {
+          error: `Agent trace export exceeds ${agentTraceConfig.exportMaxBytes} bytes.`,
+          code: 'AGENT_TRACE_EXPORT_TOO_LARGE',
+          maxBytes: agentTraceConfig.exportMaxBytes,
+        },
+        413,
+      );
+    }
+    return new Response(payload, {
+      headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+    });
+  } catch (error) {
+    if (error instanceof AgentTraceExportTooLargeError) {
+      return context.json(
+        { error: error.message, code: error.code, maxBytes: error.maxBytes },
+        413,
+      );
+    }
+    return context.json(
+      { error: 'Unable to export agent trace.', code: 'AGENT_TRACE_EXPORT_FAILED' },
+      500,
+    );
+  }
+}
+
+async function deleteAgentTraceResponse(context: Context) {
+  const rejection = rejectAgentTraceApiRequest(context);
+  if (rejection) return rejection;
+  const traceId = context.req.param('traceId');
+  if (!isSafeTraceId(traceId)) return context.json({ error: 'Invalid trace ID.' }, 400);
+  const result = await agentTraceStore.deleteTrace(traceId);
+  if (result.deleted !== result.matched) {
+    return context.json(
+      {
+        error: 'One or more agent trace files could not be deleted.',
+        code: 'AGENT_TRACE_DELETE_INCOMPLETE',
+        traceId,
+        ...result,
+      },
+      500,
+    );
+  }
+  return context.json({ traceId, ...result });
+}
+
+async function deleteAllAgentTracesResponse(context: Context) {
+  const rejection = rejectAgentTraceApiRequest(context);
+  if (rejection) return rejection;
+  const result = await agentTraceStore.deleteAllTraces();
+  if (result.deleted !== result.matched) {
+    return context.json(
+      {
+        error: 'One or more agent trace files could not be deleted.',
+        code: 'AGENT_TRACE_DELETE_INCOMPLETE',
+        ...result,
+      },
+      500,
+    );
+  }
+  return context.json(result);
+}
+
+function rejectAgentTraceApiRequest(context: Context): Response | undefined {
+  if (!agentTraceConfig.apiEnabled) {
+    return context.json({ error: 'Agent trace API is disabled.' }, 404);
+  }
+  if (!isAllowedTraceOrigin(context.req.raw.headers, agentTraceConfig)) {
+    return context.json({ error: 'Origin is not allowed for the agent trace API.' }, 403);
+  }
+  return undefined;
+}
+
+function rejectAgentTraceConfigRequest(context: Context): Response | undefined {
+  if (!agentTraceConfig.configReadEnabled) {
+    return context.json({ error: 'Agent trace configuration is disabled.' }, 404);
+  }
+  const originAllowed = agentTraceConfig.apiEnabled
+    ? isAllowedTraceOrigin(context.req.raw.headers, agentTraceConfig)
+    : isSameOriginTraceRequest(context.req.raw.headers);
+  if (!originAllowed) {
+    return context.json({ error: 'Origin is not allowed for the agent trace API.' }, 403);
+  }
+  return undefined;
+}
+
+async function readRequestTextLimited(request: Request, maxBytes: number): Promise<string> {
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = '';
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxBytes) {
+        await reader.cancel('agent trace payload exceeds configured limit');
+        throw new AgentTracePayloadTooLargeError(maxBytes);
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    return text;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+class AgentTracePayloadTooLargeError extends Error {
+  constructor(readonly maxBytes: number) {
+    super(`Agent trace payload exceeds ${maxBytes} bytes.`);
+    this.name = 'AgentTracePayloadTooLargeError';
+  }
+}
+
+function modelRequestTraceContext(
+  request: Omit<ModelRequest, 'signal'>,
+): Partial<AgentTraceContext> {
+  const trace = (request as Omit<ModelRequest, 'signal'> & { trace?: unknown }).trace;
+  if (!trace || typeof trace !== 'object') return {};
+  return trace as Partial<AgentTraceContext>;
+}
+
+function protocolOutcomeForStopReason(stopReason: string | undefined): string {
+  if (!stopReason) return 'completed';
+  const normalized = stopReason.toLowerCase();
+  if (normalized === 'tool_calls' || normalized === 'tool_use') return 'tool_calls';
+  if (
+    normalized === 'length' ||
+    normalized === 'max_tokens' ||
+    normalized === 'max_output_tokens'
+  ) {
+    return 'max_tokens';
+  }
+  if (normalized === 'failed' || normalized === 'error') return 'provider_failed';
+  if (normalized === 'incomplete') return 'provider_incomplete';
+  return 'completed';
+}
+
+function modelErrorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === 'string' ? code : undefined;
+}
+
+function createModelStreamIncompleteError(trace: AgentTraceContext): Error {
+  const error = new Error(
+    'The model stream ended before a protocol-level terminal event was received.',
+  ) as Error & {
+    code: string;
+    source: string;
+    retryable: boolean;
+    traceId: string;
+    modelRequestId?: string;
+  };
+  error.name = 'ModelStreamIncompleteError';
+  error.code = 'MODEL_STREAM_INCOMPLETE';
+  error.source = 'sidecar';
+  error.retryable = true;
+  error.traceId = trace.traceId;
+  error.modelRequestId = trace.modelRequestId;
+  return error;
 }
 
 async function generateAgentSessionTitleResponse(context: Context) {
@@ -1267,6 +2024,20 @@ export async function* streamRuntimeAgentModelWithAdapter(
       return;
     }
     delete input.session.pendingToolCall;
+    admitRuntimeToolCall(
+      {
+        id: pendingTool.id,
+        name: 'pending_runtime_tool',
+        input: pendingTool.input,
+      },
+      [
+        {
+          name: 'pending_runtime_tool',
+          description: tool.description,
+          inputSchema: normalizeRuntimeToolSchema(tool.inputSchema),
+        },
+      ],
+    );
     const result = await executeTool({ tool, input: pendingTool.input, session: input.session });
     if (isSuccessfulToolResult(result)) {
       yield toRuntimeToolStreamChunk(tool, pendingTool.input, result);
@@ -1281,8 +2052,11 @@ export async function* streamRuntimeAgentModelWithAdapter(
     return;
   }
 
+  let toolInputRecoveryAttempts = 0;
   for (let turn = 0; turn < MAX_RUNTIME_TOOL_TURNS; turn += 1) {
     let assistantText = '';
+    let stopReason: string | null | undefined;
+    let adapterToolInputError: ToolInputAdmissionError | undefined;
     const toolAccumulators = new Map<string, RuntimeToolCallAccumulator>();
     for await (const event of adapter.stream({
       model: input.profile.model || config.model,
@@ -1307,14 +2081,68 @@ export async function* streamRuntimeAgentModelWithAdapter(
         accumulateRuntimeToolCall(toolAccumulators, event);
         continue;
       }
+      if (event.type === 'message_stop') {
+        stopReason = event.stopReason;
+        continue;
+      }
       if (event.type === 'error') {
+        if (
+          isStructuredModelError(event.error) &&
+          event.error.code === MODEL_MALFORMED_TOOL_CALL_CODE
+        ) {
+          const toolName =
+            [...toolAccumulators.values()].find((accumulator) => accumulator.name)?.name ??
+            'runtime_tool';
+          adapterToolInputError = new ToolInputAdmissionError({
+            code: MODEL_MALFORMED_TOOL_CALL_CODE,
+            toolName,
+            issues: ['the model provider rejected malformed tool arguments'],
+            message: `Model provider returned malformed arguments for tool "${toolName}". No tool was executed.`,
+          });
+          break;
+        }
         throw event.error instanceof Error ? event.error : new Error(String(event.error));
       }
     }
 
-    const toolCalls = parseRuntimeToolCalls(toolAccumulators).filter((toolCall) =>
-      toolBindings.byName.has(toolCall.name),
-    );
+    let toolCalls: RuntimeToolCall[];
+    try {
+      if (adapterToolInputError) throw adapterToolInputError;
+      if (isRuntimeOutputLimitStopReason(stopReason) && toolAccumulators.size > 0) {
+        throw new ToolInputAdmissionError({
+          code: MODEL_MALFORMED_TOOL_CALL_CODE,
+          toolName: 'runtime_tool',
+          issues: ['the model response ended at its output limit before tool execution'],
+          message: 'Model output ended before its runtime tool call could be safely executed.',
+        });
+      }
+      toolCalls = parseRuntimeToolCalls(toolAccumulators);
+      for (const toolCall of toolCalls) {
+        admitRuntimeToolCall(toolCall, toolBindings.schemas);
+      }
+    } catch (error) {
+      if (!(error instanceof ToolInputAdmissionError)) throw error;
+      if (toolInputRecoveryAttempts < MAX_RUNTIME_TOOL_INPUT_RECOVERY_ATTEMPTS) {
+        toolInputRecoveryAttempts += 1;
+        messages.push({
+          id: `runtime_tool_input_recovery_${toolInputRecoveryAttempts}`,
+          role: 'user',
+          content: toolInputRecoveryMessage(
+            error,
+            toolInputRecoveryAttempts,
+            MAX_RUNTIME_TOOL_INPUT_RECOVERY_ATTEMPTS,
+          ),
+          metadata: {
+            runtime: 'tool_input_recovery',
+            attempt: toolInputRecoveryAttempts,
+            maxAttempts: MAX_RUNTIME_TOOL_INPUT_RECOVERY_ATTEMPTS,
+            errorCode: error.code,
+          },
+        });
+        continue;
+      }
+      throw runtimeToolInputRecoveryExhausted(error);
+    }
     if (toolCalls.length === 0) {
       return;
     }
@@ -1510,22 +2338,38 @@ function parseRuntimeToolCalls(
 ): RuntimeToolCall[] {
   return [...accumulators.values()]
     .sort((left, right) => left.index - right.index)
-    .map((accumulator) => ({
-      id: accumulator.id ?? `tool_${accumulator.index}`,
-      name: accumulator.name ?? '',
-      input: parseRuntimeToolInput(accumulator.inputText),
-    }))
-    .filter((toolCall) => toolCall.name);
+    .map((accumulator) => {
+      if (!accumulator.name) {
+        throw new ToolInputAdmissionError({
+          code: MODEL_MALFORMED_TOOL_CALL_CODE,
+          toolName: 'runtime_tool',
+          issues: [`tool call at stream index ${accumulator.index} is missing a name`],
+        });
+      }
+      return {
+        id: accumulator.id ?? `tool_${accumulator.index}`,
+        name: accumulator.name,
+        input: parseAdmittedRuntimeToolInput(accumulator.name, accumulator.inputText),
+      };
+    });
 }
 
-function parseRuntimeToolInput(inputText: string): unknown {
-  const trimmed = inputText.trim();
-  if (!trimmed) return {};
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    return { _raw: inputText };
-  }
+function isRuntimeOutputLimitStopReason(stopReason: string | null | undefined): boolean {
+  const normalized = stopReason?.trim().toLowerCase();
+  return (
+    normalized === 'length' || normalized === 'max_tokens' || normalized === 'max_output_tokens'
+  );
+}
+
+function runtimeToolInputRecoveryExhausted(error: ToolInputAdmissionError): Error {
+  const exhausted = Object.assign(
+    new Error(
+      `[${TOOL_INPUT_RECOVERY_EXHAUSTED_CODE}] The model produced invalid tool input after one automatic recovery; no tool was executed.`,
+    ),
+    { code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE },
+  );
+  (exhausted as Error & { cause?: unknown }).cause = error;
+  return exhausted;
 }
 
 function runtimeToolCallKey(event: Extract<ModelStreamEvent, { type: 'tool_use_delta' }>): string {
@@ -1882,6 +2726,8 @@ function resolveModelConfig(providerArg: string | undefined, modelArg: string | 
     baseURL,
     apiKey,
     model,
+    admission: modelAdmissionScheduler,
+    maxRetries: modelAdmissionEnvironment.maxRetries,
     maxTokens:
       optionalIntegerEnv(`${prefix}_MAX_TOKENS`) ??
       optionalIntegerEnv('OPENAI_MAX_TOKENS') ??
@@ -2051,18 +2897,23 @@ async function readLimitedResponse(response: Response, maxBytes: number): Promis
 }
 
 function serializeModelEvent(event: ModelStreamEvent): unknown {
-  return event.type === 'error' ? { type: 'error', error: serializeError(event.error) } : event;
+  return event.type === 'error'
+    ? {
+        type: 'error',
+        error: serializeError(event.error),
+        ...(event.diagnostics ? { diagnostics: event.diagnostics } : {}),
+      }
+    : event;
 }
 
 function serializeError(error: unknown): Record<string, unknown> {
-  if (error instanceof Error) {
-    return {
-      name: error.name,
-      message: error.message,
-      stack: error.stack,
-    };
-  }
-  return { message: errorToMessage(error), value: error };
+  const publicError = toPublicTraceError(error, 'sidecar');
+  const record = error && typeof error === 'object' ? (error as Record<string, unknown>) : {};
+  return {
+    ...publicError,
+    ...(typeof record.traceId === 'string' ? { traceId: record.traceId } : {}),
+    ...(typeof record.modelRequestId === 'string' ? { modelRequestId: record.modelRequestId } : {}),
+  };
 }
 
 function validateUrl(url: string): string {

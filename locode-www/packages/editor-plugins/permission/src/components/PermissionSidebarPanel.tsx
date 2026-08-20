@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getPluginCommandAccess, type SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
-import { Menu, SquareCheck, ShieldCheck, UserCog } from 'lucide-react';
+import { Menu, SquareCheck, ShieldCheck, UserCog, Database } from 'lucide-react';
 import type { PermissionViewId as PermissionCenterViewId } from '../types';
 
 interface PermissionSidebarPanelProps {
@@ -33,12 +33,19 @@ const NAVIGATION_ITEMS: PermissionNavigationItem[] = [
     description: '角色与资源授权矩阵',
     icon: SquareCheck,
   },
+  {
+    id: 'permission.dataScope',
+    label: '数据范围',
+    description: '数据范围定义与快捷模板',
+    icon: Database,
+  },
 ];
 
 const VIEW_LABELS: Record<PermissionCenterViewId, string> = {
   'permission.menu': '菜单配置',
   'permission.role': '角色管理',
   'permission.grant': '授权管理',
+  'permission.dataScope': '数据范围',
 };
 
 export function PermissionSidebarPanel({ context }: PermissionSidebarPanelProps) {

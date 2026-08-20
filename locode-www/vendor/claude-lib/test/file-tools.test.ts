@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { ToolExecutionContext } from '../packages/core/src/browser.js';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createDirectoryTool } from '../packages/core/src/tools/file/createDirectoryTool.js';
@@ -7,6 +8,7 @@ import { createMoveTool } from '../packages/core/src/tools/file/createMoveTool.j
 import { createReadTool } from '../packages/core/src/tools/file/createReadTool.js';
 import { createEditTool } from '../packages/core/src/tools/file/createEditTool.js';
 import { createWriteTool } from '../packages/core/src/tools/file/createWriteTool.js';
+import { commitAtomicTextWrite } from '../packages/core/src/tools/file/atomicTextWrite.js';
 import {
   askPermission,
   autoPermission,
@@ -339,6 +341,128 @@ describe('file tools', () => {
       expect(overwritten.result.isError).toBeUndefined();
       await expect(readFile(path.join(workspace.cwd, 'existing.txt'), 'utf8')).resolves.toBe(
         'after',
+      );
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('waits for Write permission before acquiring the short workspace lease', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: askPermission() });
+      const releaseWriter = vi.fn();
+      const acquireWorkspaceWriter = vi.fn(async () => releaseWriter);
+      const context: ToolExecutionContext = {
+        services: {
+          sessionId: container.sessionId,
+          cwd: container.cwd,
+          currentDirectory: container.currentDirectory,
+          workspace: container.adapters.workspace,
+          permissionChannel: container.permissionChannel,
+          appState: container.appState,
+          fileState: container.fileState,
+          abortSignal: container.abortController.signal,
+          planMode: container.planMode,
+        },
+        toolUseId: 'write-after-permission',
+        runSubagent: async function* () {
+          yield* [];
+          return '';
+        },
+        acquireWorkspaceWriter,
+      };
+      const iterator = createWriteTool().execute(
+        { file_path: 'after-permission.txt', content: 'approved' },
+        context,
+      );
+
+      const requested = await iterator.next();
+      expect(requested.value).toMatchObject({ type: 'permission_request', toolName: 'Write' });
+      expect(acquireWorkspaceWriter).not.toHaveBeenCalled();
+      const requestId = (requested.value as { requestId: string }).requestId;
+      await container.permissionChannel.resolve(requestId, { behavior: 'allow' });
+
+      const resolved = await iterator.next();
+      expect(resolved.value).toMatchObject({ type: 'permission_resolved' });
+      expect(acquireWorkspaceWriter).not.toHaveBeenCalled();
+      const applied = await iterator.next();
+      expect(applied.value).toMatchObject({ type: 'file_write_applied' });
+      expect(acquireWorkspaceWriter).toHaveBeenCalledTimes(1);
+      // The lease covers only the atomic mutation. A slow event consumer must
+      // not keep another writer blocked after the write has completed.
+      expect(releaseWriter).toHaveBeenCalledTimes(1);
+      const completed = await iterator.next();
+      expect(completed.done).toBe(true);
+      expect(releaseWriter).toHaveBeenCalledTimes(1);
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('reports post-write refresh warnings without turning a durable atomic write into a failure', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+      const adapter = container.adapters.workspace;
+      const fullPath = await adapter.resolvePath('post-write.txt', workspace.cwd);
+      const expected = await adapter.readTextWithMetadata(fullPath);
+      const readTextWithMetadata = adapter.readTextWithMetadata.bind(adapter);
+      let commitReads = 0;
+      const result = await commitAtomicTextWrite(
+        {
+          workspace: {
+            ...adapter,
+            async readTextWithMetadata(input) {
+              commitReads += 1;
+              if (commitReads === 2) throw new Error('simulated cache refresh failure');
+              return readTextWithMetadata(input);
+            },
+          },
+          fileState: container.fileState,
+          async activateSkillsForPaths() {
+            throw new Error('simulated skill refresh failure');
+          },
+        },
+        {
+          filePath: fullPath,
+          content: 'durable content',
+          expected,
+          toolUseId: 'post-write-warning',
+          conflictMessage: 'conflict',
+        },
+      );
+
+      expect(result).toMatchObject({
+        ok: true,
+        postWriteWarnings: [
+          { code: 'FILE_STATE_REFRESH_FAILED' },
+          { code: 'SKILL_REFRESH_FAILED' },
+        ],
+      });
+      await expect(readFile(fullPath, 'utf8')).resolves.toBe('durable content');
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('rejects a full-file write when the file changed after the prior read', async () => {
+    const workspace = await createTempWorkspace({ 'existing.txt': 'before' });
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+      await runTool(createReadTool(), { file_path: 'existing.txt' }, container);
+      await writeFile(path.join(workspace.cwd, 'existing.txt'), 'changed elsewhere', 'utf8');
+
+      const { result } = await runTool(
+        createWriteTool(),
+        { file_path: 'existing.txt', content: 'stale overwrite' },
+        container,
+      );
+
+      expect(result).toMatchObject({ isError: true, errorCode: 'AGENT_WRITE_CONFLICT' });
+      expect(result.content).toContain('changed after it was read');
+      await expect(readFile(path.join(workspace.cwd, 'existing.txt'), 'utf8')).resolves.toBe(
+        'changed elsewhere',
       );
     } finally {
       await workspace.cleanup();

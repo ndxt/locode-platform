@@ -23,6 +23,8 @@ import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.dto.RoleApiPowerSyncRequest;
+import net.locode.platform.system.dto.RoleApiPowerSyncResult;
 import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserRole;
@@ -221,6 +223,63 @@ public class RolePowerController extends BaseController {
         SecurityMetadata.assertAdminOrDeveloper(optApiInfo.getTopUnit(),
                 optApiInfo.getApplicationId(), currentUser.getUserCode());
         return rolePowerManager.listRolePowersByOptApi(optApiId);
+    }
+
+    @GetMapping("/rolePower/{roleCode}/application/{applicationId}")
+    @WrapUpResponseBody
+    @Operation(summary = "查询角色在应用下的接口数据权限")
+    public RoleApiPowerSyncResult getRoleApiPowers(
+            @PathVariable String roleCode,
+            @PathVariable String applicationId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
+        if (roleInfo == null) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                    I18nSupport.getMessage("error.604.role_not_found"));
+        }
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
+        boolean builtInRole = Strings.CS.equalsAny(roleCode,
+            ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS);
+        if (applicationInfo == null
+            || (!builtInRole && !applicationInfo.getTopUnit().equals(roleInfo.getTopUnit()))) {
+            throw new ObjectException(ResponseData.ERROR_BAD_REQUEST, "角色不属于当前应用");
+        }
+        checkUserEditRolePower(applicationInfo.getTopUnit(), roleInfo, currentUser);
+        return rolePowerManager.getRoleApiPowers(roleCode, applicationId);
+    }
+
+    @PutMapping("/rolePower/{roleCode}/application/{applicationId}")
+    @WrapUpResponseBody
+    @Operation(summary = "原子同步角色在应用下的接口数据权限")
+    public RoleApiPowerSyncResult syncRoleApiPowers(
+            @PathVariable String roleCode,
+            @PathVariable String applicationId,
+            @RequestBody RoleApiPowerSyncRequest syncRequest,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
+        if (roleInfo == null) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                    I18nSupport.getMessage("error.604.role_not_found"));
+        }
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
+        boolean builtInRole = Strings.CS.equalsAny(roleCode,
+            ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS);
+        if (applicationInfo == null
+            || (!builtInRole && !applicationInfo.getTopUnit().equals(roleInfo.getTopUnit()))) {
+            throw new ObjectException(ResponseData.ERROR_BAD_REQUEST, "角色不属于当前应用");
+        }
+        checkUserEditRolePower(applicationInfo.getTopUnit(), roleInfo, currentUser);
+        RoleApiPowerSyncResult result = rolePowerManager.syncRoleApiPowers(
+            roleCode, applicationId, currentUser.getUserCode(), syncRequest);
+        OperationLogCenter.log(OperationLog.create()
+            .module("rolePower").method("syncApiDataPower")
+            .user(currentUser.getUserCode())
+            .topUnit(applicationInfo.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("同步角色接口数据权限：" + roleCode));
+        return result;
     }
 
     // 用户角色管理接口

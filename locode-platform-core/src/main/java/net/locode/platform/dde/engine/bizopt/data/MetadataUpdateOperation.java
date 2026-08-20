@@ -1,17 +1,19 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
-import net.locode.platform.dde.model.DataPowerFilter;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.service.DataScopePowerManager;
 import net.locode.platform.dde.utils.*;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataService;
+import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaObjectService;
@@ -20,10 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
  * type: update
@@ -103,23 +102,14 @@ public class MetadataUpdateOperation implements BizOperation {
         dataOptContext.checkOutputRows(inputCount);
         dataOptContext.rejectInPlaceMaxBytes("update");
         UserInfo currentUserDetails = dataOptContext.getCurrentUser();
-        if(currentUserDetails!=null) {
-            String currentUserCode = currentUserDetails.getUserCode();
-            String topUnit = dataOptContext.fetchTopUnit();
-            List<String> filters = dataScopePowerManager.listUserDataFiltersByApiId(topUnit,
-                    currentUserCode, dataOptContext.getOptApiInfo().getOptApiId());
-
-            if (filters != null && !filters.isEmpty()) {
-                DataPowerFilter dataPowerFilter = dataScopePowerManager.createUserDataPowerFilter(currentUserDetails, topUnit,
-                        dataOptContext.getOptApiInfo().getApplicationId());
-                MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
-                for(Map<String, Object> objectMap : optData) {
-                    if (tableInfo != null && !dataPowerFilter.checkObject(objectMap, tableInfo.getTableName(), filters)) {
-                        throw new ObjectException(ResponseData.ERROR_BAD_PROCESS_DATASCOPE,
-                                messageSource.getMessage("dde.707.bad_process_data_scope",
-                                        new Object[]{JSON.toJSONString(filters)}, dataOptContext.getLocale()));
-                    }
-                }
+        // 数据范围写保护：按 updateType 分派——new 校验新行；update/delete/softDelete/updateWithVersion/
+        // merge 校验数据库旧行（请求行可能不含归属字段、且新值可被篡改），merge 不存在时校验新行
+        DataScopePowerUtil.ResolvedDataScope scope = DataScopePowerUtil.resolveDataScopeFilter(
+                dataScopePowerManager, null, dataOptContext);
+        if (scope != null) {
+            MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
+            if (tableInfo != null) {
+                checkUpdateDataScope(updateType, tableId, tableInfo, optData, scope, dataOptContext);
             }
         }
 
@@ -137,8 +127,7 @@ public class MetadataUpdateOperation implements BizOperation {
                     new String[]{tableInfo.getServiceId()}, dataOptContext.getLocale()));
         }
         long nodeTimeout = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "timeOut", -1);
-        long resourceTimeout = dataService == null ? -1
-            : com.centit.support.algorithm.NumberBaseOpt.castObjectToLong(dataService.getExtProp("timeout"), -1L);
+        long resourceTimeout = NumberBaseOpt.castObjectToLong(dataService.getExtProp("timeout"), -1L);
         int effectiveChildrenDeep = relationsConfigured
             ? MetaRelationPathUtil.maxDepth(relationPaths)
             : withChildrenDeep;
@@ -221,5 +210,81 @@ public class MetadataUpdateOperation implements BizOperation {
             bizModel.putDataSet(bizOptNode.getId(), data);
             return response;
         }
+    }
+
+    /** 这些 updateType 以数据库旧行的归属决定是否越权，校验旧行而非请求行。 */
+    private static final Set<String> OLD_ROW_UPDATE_TYPES =
+            Set.of("update", "delete", "merge", "softDelete", "updateWithVersion");
+
+    /**
+     * 数据范围写保护分派：new 校验新行（checkObject）；
+     * OLD_ROW_UPDATE_TYPES 中的类型校验数据库旧行——旧行不存在时 update/delete 系列影响 0 行跳过、
+     * merge 视为插入校验新行。
+     */
+    private void checkUpdateDataScope(String updateType, String tableId, MetaTable tableInfo,
+                                      List<Map<String, Object>> optData,
+                                      DataScopePowerUtil.ResolvedDataScope scope,
+                                      DataOptContext dataOptContext) {
+        String scopeTableName = tableInfo.getTableName();
+        if (!OLD_ROW_UPDATE_TYPES.contains(updateType)) {
+            for (Map<String, Object> objectMap : optData) {
+                checkRowInDataScope(objectMap, scopeTableName, scope, dataOptContext);
+            }
+            return;
+        }
+        for (Map<String, Object> objectMap : optData) {
+            Map<String, Object> oldRow = fetchOldRow(tableId, tableInfo, objectMap);
+            if (oldRow == null) {
+                if ("merge".equals(updateType)) {
+                    checkRowInDataScope(objectMap, scopeTableName, scope, dataOptContext);
+                }
+                continue;
+            }
+            if (!scope.filter().checkObject(oldRow, scopeTableName, scope.filters())) {
+                throw new ObjectException(ResponseData.ERROR_BAD_PROCESS_DATASCOPE,
+                        messageSource.getMessage("dde.707.bad_process_data_scope",
+                                new Object[]{JSON.toJSONString(scope.filters())}, dataOptContext.getLocale()));
+            }
+        }
+    }
+
+    private void checkRowInDataScope(Map<String, Object> row, String scopeTableName,
+                                     DataScopePowerUtil.ResolvedDataScope scope,
+                                     DataOptContext dataOptContext) {
+        if (!scope.filter().checkObject(row, scopeTableName, scope.filters())) {
+            throw new ObjectException(ResponseData.ERROR_BAD_PROCESS_DATASCOPE,
+                    messageSource.getMessage("dde.707.bad_process_data_scope",
+                            new Object[]{JSON.toJSONString(scope.filters())}, dataOptContext.getLocale()));
+        }
+    }
+
+    /**
+     * 按主键查询数据库中的旧行；请求行中主键值缺失或旧行不存在时返回 null。
+     * 主键值兼容属性名（camelCase）和列名（snake_case）两种键。
+     */
+    private Map<String, Object> fetchOldRow(String tableId, MetaTable tableInfo,
+                                            Map<String, Object> row) {
+        Map<String, Object> pkFilter = new HashMap<>();
+        boolean hasPkValue = false;
+        if (tableInfo.getColumns() != null) {
+            for (MetaColumn col : tableInfo.getColumns()) {
+                if (!col.isPrimaryKey()) {
+                    continue;
+                }
+                Object value = row.get(col.getPropertyName());
+                if (value == null) {
+                    value = row.get(col.getColumnName());
+                }
+                if (value != null) {
+                    hasPkValue = true;
+                }
+                pkFilter.put(col.getPropertyName(), value);
+            }
+        }
+        if (!hasPkValue) {
+            return null;
+        }
+        JSONArray oldRows = metaObjectService.listObjectsByProperties(tableId, pkFilter);
+        return oldRows == null || oldRows.isEmpty() ? null : oldRows.getJSONObject(0);
     }
 }

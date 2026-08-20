@@ -458,6 +458,62 @@ describe('database resource host helpers', () => {
     expect(readMetadataTableSchema).toHaveBeenCalledTimes(1);
   });
 
+  it('does not cache an inflight metadata table schema after a forced Diff invalidates it', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-schema-race-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'app-schema-race-1:H2',
+      serviceName: '字段缓存竞态库',
+      dbtype: 'h2' as const,
+    };
+    const staleSchema = createDeferred<{
+      kind: 'object';
+      properties: { oldField: { kind: 'string' } };
+    }>();
+    const readMetadataTableSchema = vi
+      .fn()
+      .mockImplementationOnce(async () => await staleSchema.promise)
+      .mockResolvedValueOnce({
+        kind: 'object' as const,
+        properties: { newField: { kind: 'number' as const } },
+      });
+    const api = createApi({
+      listResources: vi.fn(async () => [resource]),
+      readMetadataTableSchema,
+      scanSchemaBundle: vi.fn(async () => createSchemaBundle(resource)),
+    });
+
+    const staleRequest = getLocodeDatabaseMetadataTableSchema(context, api, {
+      resourceId: resource.serviceId,
+      tableId: 'meta-race-1',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await enqueueLocodeDatabaseDiffScan(context, api, {
+      resource,
+      force: true,
+    });
+    staleSchema.resolve({
+      kind: 'object',
+      properties: { oldField: { kind: 'string' } },
+    });
+    await staleRequest;
+
+    const refreshed = await getLocodeDatabaseMetadataTableSchema(context, api, {
+      resourceId: resource.serviceId,
+      tableId: 'meta-race-1',
+    });
+
+    expect(refreshed.properties?.newField?.kind).toBe('number');
+    expect(refreshed.properties?.oldField).toBeUndefined();
+    expect(readMetadataTableSchema).toHaveBeenCalledTimes(2);
+  });
+
   it('opens a resource draft, creates the hidden db file once, and reuses it later', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
@@ -733,6 +789,127 @@ describe('database resource host helpers', () => {
       }),
     );
     expect(filesystem.files.size).toBe(2);
+  });
+
+  it('bypasses metadata caches when explicitly refreshing a module-backed resource', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-refresh-open-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'app-refresh-open-1:H2',
+      serviceName: '显式刷新库',
+      dbtype: 'h2' as const,
+    };
+    const scanSchemaBundle = vi.fn(async () => createSchemaBundle(resource));
+    const api = createApi({
+      readResourceTableDesign: vi.fn(async () => undefined),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+      scanSchemaBundle,
+    });
+
+    await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+      refreshSchemaBundle: true,
+    });
+
+    expect(scanSchemaBundle).toHaveBeenCalledWith(resource, {
+      concurrency: 4,
+      refreshMetadata: true,
+    });
+    expect(api.readResourceTableDesign).not.toHaveBeenCalled();
+  });
+
+  it('queues a second forced resource refresh instead of reusing the stale inflight result', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-refresh-race-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'app-refresh-race-1:H2',
+      serviceName: '连续刷新库',
+      dbtype: 'h2' as const,
+    };
+    const staleBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-before-publish',
+          tableName: 'BEFORE_PUBLISH',
+          position: { x: 80, y: 120 },
+          columns: [],
+        },
+      ],
+    });
+    const latestBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-after-publish',
+          tableName: 'AFTER_PUBLISH',
+          position: { x: 160, y: 240 },
+          columns: [],
+        },
+      ],
+    });
+    const firstScan = createDeferred<DatabaseSchemaBundle>();
+    const secondScan = createDeferred<DatabaseSchemaBundle>();
+    const scanSchemaBundle = vi
+      .fn<LocodeDatabaseResourceApi['scanSchemaBundle']>()
+      .mockImplementationOnce(async () => await firstScan.promise)
+      .mockImplementationOnce(async () => await secondScan.promise);
+    const api = createApi({
+      readResourceTableDesign: vi.fn(async () => undefined),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+      scanSchemaBundle,
+    });
+
+    const staleOpenPromise = openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+      refreshSchemaBundle: true,
+    });
+    await vi.waitFor(() => {
+      expect(scanSchemaBundle).toHaveBeenCalledTimes(1);
+    });
+
+    const latestOpenPromise = openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+      refreshSchemaBundle: true,
+    });
+    expect(scanSchemaBundle).toHaveBeenCalledTimes(1);
+
+    firstScan.resolve(staleBundle);
+    const staleOpen = await staleOpenPromise;
+    await vi.waitFor(() => {
+      expect(scanSchemaBundle).toHaveBeenCalledTimes(2);
+    });
+
+    secondScan.resolve(latestBundle);
+    const latestOpen = await latestOpenPromise;
+
+    expect(staleOpen?.schemaBundle?.metadata.tables.map((table) => table.tableName)).toEqual([
+      'BEFORE_PUBLISH',
+    ]);
+    expect(latestOpen?.schemaBundle?.metadata.tables.map((table) => table.tableName)).toEqual([
+      'AFTER_PUBLISH',
+    ]);
+    expect(scanSchemaBundle).toHaveBeenNthCalledWith(1, resource, {
+      concurrency: 4,
+      refreshMetadata: true,
+    });
+    expect(scanSchemaBundle).toHaveBeenNthCalledWith(2, resource, {
+      concurrency: 4,
+      refreshMetadata: true,
+    });
   });
 
   it('deduplicates concurrent resource draft opens and preserves each openTab request', async () => {
@@ -1691,6 +1868,71 @@ describe('database resource host helpers', () => {
       status: 'success',
       message: '数据库 Diff 完成 0/0',
     });
+  });
+
+  it('queues a forced Diff after a non-forced scan is already inflight', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-force-queue-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-force-queue-1',
+      serviceName: '强制排队库',
+      dbtype: 'postgresql' as const,
+    };
+    const firstScan = createDeferred<DatabaseSchemaBundle>();
+    const firstBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'meta-old',
+          tableName: 'OLD_TABLE',
+          position: { x: 80, y: 80 },
+          columns: [],
+        },
+      ],
+    });
+    const refreshedBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'meta-new',
+          tableName: 'NEW_TABLE',
+          position: { x: 80, y: 80 },
+          columns: [],
+        },
+      ],
+    });
+    const scanSchemaBundle = vi
+      .fn()
+      .mockImplementationOnce(async () => await firstScan.promise)
+      .mockResolvedValueOnce(refreshedBundle);
+    const api = createApi({ scanSchemaBundle });
+
+    const initialRequest = enqueueLocodeDatabaseDiffScan(context, api, { resource });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const forcedRequest = enqueueLocodeDatabaseDiffScan(context, api, {
+      resource,
+      force: true,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(scanSchemaBundle).toHaveBeenCalledTimes(1);
+
+    firstScan.resolve(firstBundle);
+    await initialRequest;
+    await forcedRequest;
+
+    expect(scanSchemaBundle).toHaveBeenCalledTimes(2);
+    expect(scanSchemaBundle.mock.calls[1]?.[1]).toEqual(
+      expect.objectContaining({
+        concurrency: 4,
+        refreshMetadata: true,
+      }),
+    );
+    const cached = await readCachedLocodeDatabaseSchemaBundle(context, api, { resource });
+    expect(cached?.metadata.tables.map((table) => table.tableName)).toEqual(['NEW_TABLE']);
   });
 
   it('reads the cached authoritative remote snapshot after a diff scan completes', async () => {
@@ -3707,6 +3949,99 @@ describe('database resource host helpers', () => {
     expect(cached.options).toHaveLength(1);
     expect(listResources).toHaveBeenCalledTimes(1);
     expect(listMetadataTableOptions).toHaveBeenCalledTimes(1);
+  });
+
+  it('invalidates colon-delimited resource metadata options before a forced Diff scan', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-force-refresh-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'app-force-refresh-1:H2',
+      serviceName: '强制刷新库',
+      dbtype: 'h2' as const,
+    };
+    const listMetadataTableOptions = vi
+      .fn()
+      .mockResolvedValueOnce([{ tableId: 'meta-old', tableName: 'OLD_TABLE' }])
+      .mockResolvedValueOnce([{ tableId: 'meta-new', tableName: 'NEW_TABLE' }]);
+    const scanSchemaBundle = vi.fn(async () => createSchemaBundle(resource));
+    const api = createApi({
+      listResources: vi.fn(async () => [resource]),
+      listMetadataTableOptions,
+      scanSchemaBundle,
+    });
+
+    const initial = await listLocodeDatabaseMetadataTableOptions(context, api, {
+      resourceId: resource.serviceId,
+    });
+    await enqueueLocodeDatabaseDiffScan(context, api, {
+      resource,
+      force: true,
+    });
+    const refreshed = await listLocodeDatabaseMetadataTableOptions(context, api, {
+      resourceId: resource.serviceId,
+    });
+
+    expect(initial.options.map((option) => option.value)).toEqual(['meta-old']);
+    expect(refreshed.options.map((option) => option.value)).toEqual(['meta-new']);
+    expect(listMetadataTableOptions).toHaveBeenCalledTimes(2);
+    expect(scanSchemaBundle).toHaveBeenCalledWith(
+      resource,
+      expect.objectContaining({
+        concurrency: 4,
+        refreshMetadata: true,
+      }),
+    );
+  });
+
+  it('does not cache inflight metadata options after a forced Diff invalidates them', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-options-race-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'app-options-race-1:H2',
+      serviceName: '清单缓存竞态库',
+      dbtype: 'h2' as const,
+    };
+    const staleTables =
+      createDeferred<Array<{ tableId: string; tableName: string; tableLabelName?: string }>>();
+    const listMetadataTableOptions = vi
+      .fn()
+      .mockImplementationOnce(async () => await staleTables.promise)
+      .mockResolvedValueOnce([{ tableId: 'meta-new', tableName: 'NEW_TABLE' }]);
+    const api = createApi({
+      listResources: vi.fn(async () => [resource]),
+      listMetadataTableOptions,
+      scanSchemaBundle: vi.fn(async () => createSchemaBundle(resource)),
+    });
+
+    const staleRequest = listLocodeDatabaseMetadataTableOptions(context, api, {
+      resourceId: resource.serviceId,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await enqueueLocodeDatabaseDiffScan(context, api, {
+      resource,
+      force: true,
+    });
+    staleTables.resolve([{ tableId: 'meta-old', tableName: 'OLD_TABLE' }]);
+    await staleRequest;
+
+    const refreshed = await listLocodeDatabaseMetadataTableOptions(context, api, {
+      resourceId: resource.serviceId,
+    });
+
+    expect(refreshed.options.map((option) => option.value)).toEqual(['meta-new']);
+    expect(listMetadataTableOptions).toHaveBeenCalledTimes(2);
   });
 
   it('invalidates grouped metadata table options after unbind removes the resource', async () => {

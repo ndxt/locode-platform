@@ -15,6 +15,10 @@ export function eventLabel(event: AgentStreamEvent): string {
       return `session: ${event.tools.length} tools`;
     case 'context_usage':
       return `context: ${event.status} ~${event.inputTokensEstimate}`;
+    case 'scheduler_status':
+      return event.limitingDimension
+        ? `scheduler ${event.phase}: ${event.limitingDimension}`
+        : `scheduler: ${event.phase}`;
     case 'assistant_text_delta':
       return 'assistant delta';
     case 'assistant_message':

@@ -161,26 +161,64 @@ test('database structure producers emit resource and table focus targets', async
   }
 });
 
-test('whole database metadata sync still opens the database resource', async () => {
-  const service = createService();
-  const input = { confirmWrite: true, resourceId: 'db-1', tableNames: [] };
-  const context = createMcpWriteActivityContext(service, LOCODE_DB_SYNC_METADATA_TOOL_NAME, input);
-  assert.ok(context);
-  const activity = await reportMcpActivitySucceeded(
-    service,
-    context,
-    LOCODE_DB_SYNC_METADATA_TOOL_NAME,
-    input,
-    { confirmed: true, resourceId: 'db-1' },
-  );
-  assert.deepEqual(activity.targets, [
-    {
-      targetId: 'database:db-1:table:all',
-      kind: 'database',
-      resourceId: 'db-1',
-      action: 'metadata-synced',
+test('metadata sync semantic failure emits failed activity without synced targets', async () => {
+  const service = new LocodeArtifactService({
+    applicationId: 'app-sync-activity',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl: async (url, init) => {
+      const pathname = new URL(String(url)).pathname;
+      if (pathname.endsWith('/app/info/app-sync-activity')) {
+        return jsonResponse({ code: 0, data: { applicationId: 'app-sync-activity' } });
+      }
+      if (pathname.endsWith('/app/info/resources/services/app-sync-activity')) {
+        return jsonResponse({
+          code: 0,
+          data: { objList: [{ serviceId: 'db-sync-activity', asDefault: 'T' }] },
+        });
+      }
+      if (pathname.endsWith('/res/meta/syncTables') && init?.method === 'POST') {
+        return jsonResponse({
+          code: 0,
+          data: {
+            databaseId: 'db-sync-activity',
+            tables: [
+              {
+                tableName: 'TODO_ITEM',
+                metadataTableId: null,
+                syncStatus: 'physical_missing',
+                physical: null,
+                metadata: null,
+              },
+            ],
+          },
+        });
+      }
+      return jsonResponse({ code: 0, data: [] });
     },
-  ]);
+  });
+  const activities: McpActivityEventV1[] = [];
+  const originalRecordActivity = service.recordMcpActivity.bind(service);
+  service.recordMcpActivity = async (input) => {
+    const activity = await originalRecordActivity(input);
+    activities.push(activity);
+    return activity;
+  };
+
+  await assert.rejects(
+    executeLocodeArtifactToolWithActivity(service, LOCODE_DB_SYNC_METADATA_TOOL_NAME, {
+      resourceId: 'db-sync-activity',
+      tableNames: ['TODO_ITEM'],
+      confirmWrite: true,
+    }),
+    /TODO_ITEM: syncStatus=physical_missing/,
+  );
+
+  assert.deepEqual(
+    activities.map((activity) => activity.phase),
+    ['started', 'failed'],
+  );
+  assert.deepEqual(activities[1]?.targets, []);
 });
 
 test('page test save uses the persisted mobile target type for navigation', async () => {
@@ -659,6 +697,40 @@ test('activity outbox retries without allowing succeeded to overtake started', a
   });
   await new Promise<void>((resolve) => setTimeout(resolve, 25));
   assert.deepEqual(attempts, ['started', 'started', 'succeeded']);
+});
+
+test('activity is delivered before recordMcpActivity returns when the status hub is available', async () => {
+  const attempts: string[] = [];
+  const service = new LocodeArtifactService({
+    applicationId: 'app-immediate-activity',
+    mcpStatusUrl: 'http://status.invalid/api/agent/mcp/status',
+    mcpStatusScope: 'scope-immediate-activity',
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as { activity?: { eventId?: string } };
+      attempts.push(body.activity?.eventId ?? 'unknown');
+      return new Response('{}', { status: 200 });
+    },
+  });
+
+  await service.recordMcpActivity({
+    eventId: 'operation-immediate:succeeded',
+    operationId: 'operation-immediate',
+    phase: 'succeeded',
+    occurredAt: new Date().toISOString(),
+    toolName: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+    targets: [],
+  });
+
+  assert.deepEqual(attempts, ['operation-immediate:succeeded']);
+  await service.recordMcpActivity({
+    eventId: 'operation-immediate:succeeded',
+    operationId: 'operation-immediate',
+    phase: 'succeeded',
+    occurredAt: new Date().toISOString(),
+    toolName: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+    targets: [],
+  });
+  assert.deepEqual(attempts, ['operation-immediate:succeeded']);
 });
 
 function jsonResponse(body: unknown, status = 200): Response {

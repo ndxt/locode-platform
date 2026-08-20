@@ -210,7 +210,6 @@ describe('LocodeFlowInstanceApi', () => {
       nodeInstIds: [],
       applicationId: 'app-1',
       toUser: 'u2',
-      operatorUser: 'admin',
     });
 
     expect(request).toHaveBeenCalledWith('/flow/manager/instance/inst-1/nodeList');
@@ -245,7 +244,6 @@ describe('LocodeFlowInstanceApi', () => {
         nodeInstIds: ['node-inst-1'],
         applicationId: 'app-1',
         toUser: 'u2',
-        operatorUser: 'admin',
       },
     });
   });

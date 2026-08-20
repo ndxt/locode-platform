@@ -316,12 +316,16 @@ function formatConversationTime(value: Conversation['lastMsgTime']): string {
   }).format(date);
 }
 
-function getConvField<T>(conv: Conversation | undefined | null, camelKey: string, lowerKey: string): T | undefined {
+function getConvField<K extends keyof Conversation>(
+  conv: Conversation | undefined | null,
+  camelKey: K,
+  lowerKey: string,
+): Conversation[K] | undefined {
   if (!conv) {
     return undefined;
   }
   const rec = conv as Record<string, unknown>;
-  return (rec[camelKey] ?? rec[lowerKey]) as T | undefined;
+  return (rec[camelKey] ?? rec[lowerKey]) as Conversation[K] | undefined;
 }
 
 function getConversationTitle(conversation: Conversation): string {

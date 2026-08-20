@@ -26,7 +26,6 @@ import java.sql.Statement;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -79,11 +78,16 @@ class DataScopeIntegrationTest extends DdeMysqlIntegrationTestBase {
             }
 
             @Override
+            public List<String> listRoleDataFiltersByApiId(String topUnit, List<String> roleCodes, String apiId) {
+                return null;
+            }
+
+            @Override
             public DataPowerFilter createUserDataPowerFilter(UserInfo userInfo, String topUnit, String applicationId) {
                 return new DataPowerFilter(topUnit) {
                     @Override
-                    public QueryAndNamedParams translateQueryFilter(Map<String, String> tableMap,
-                                                                     Collection<String> filters) {
+                    public QueryAndNamedParams translateQueryFilterStrictSingleTable(String tableName,
+                                                                                      Collection<String> filters) {
                         // 预设一个过滤掉所有行（age 1..25 均 <= 10000）的 where，证明过滤被拼入查询
                         return new QueryAndNamedParams("age > 10000", new HashMap<>());
                     }

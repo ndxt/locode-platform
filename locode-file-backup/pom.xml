@@ -26,19 +26,19 @@
         <dependency>
             <groupId>com.centit.support</groupId>
             <artifactId>centit-database</artifactId>
-            <version>JDK21-SNAPSHOT</version>
+            <version>JDK17-SNAPSHOT</version>
         </dependency>
 
         <dependency>
             <groupId>com.centit.support</groupId>
             <artifactId>centit-database-datasource</artifactId>
-            <version>JDK21-SNAPSHOT</version>
+            <version>JDK17-SNAPSHOT</version>
         </dependency>
 
         <dependency>
             <groupId>com.centit.support</groupId>
             <artifactId>centit-persistence-jdbc</artifactId>
-            <version>JDK21-SNAPSHOT</version>
+            <version>JDK17-SNAPSHOT</version>
         </dependency>
 
         <dependency>

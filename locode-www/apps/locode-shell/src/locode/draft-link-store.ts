@@ -13,6 +13,7 @@ export interface LocodeDraftLink {
   fileId: string;
   fileType: FileType;
   remoteId: string;
+  remoteExists?: boolean | undefined;
   syncStatus: LocodeDraftSyncStatus;
   visibility?: LocodeDraftVisibility | undefined;
   orphanReason?: string | undefined;
@@ -187,6 +188,7 @@ function normalizeLink(link: StoredLocodeDraftLink | undefined): LocodeDraftLink
     fileId: link.fileId,
     fileType: link.fileType,
     remoteId: link.remoteId,
+    ...(typeof link.remoteExists === 'boolean' ? { remoteExists: link.remoteExists } : {}),
     syncStatus: link.syncStatus,
     ...(link.visibility === 'recovery' ? { visibility: link.visibility } : {}),
     ...(typeof link.orphanReason === 'string' && link.orphanReason.trim()

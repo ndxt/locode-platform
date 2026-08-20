@@ -15,4 +15,11 @@ public interface OptDataScopeManager {
     void deleteOptDataScope(String optScopeCode);
 
     List<OptDataScope> listOptDataScopesByModule(String moduleId);
+
+    /**
+     * 列出应用下所有模块的数据权限范围，供角色授权界面选择数据范围。
+     * @param applicationId 应用ID
+     * @return 数据权限范围列表
+     */
+    List<OptDataScope> listOptDataScopesByApplication(String applicationId);
 }

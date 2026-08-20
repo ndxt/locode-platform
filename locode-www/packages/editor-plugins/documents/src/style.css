@@ -81,7 +81,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 40px !important;
+  height: 30px !important;
   padding: 0 12px !important;
   border-bottom: 1px solid #e5e7eb;
   background: #F4F4F5 !important;
@@ -110,7 +110,7 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
   height: 100%;
-  line-height: 40px;
+  line-height: 30px;
 }
 
 :where(.preview-documents-shell__user, .preview-documents-shell__checking, .locode-documents-entry__user, .locode-documents-entry__checking, .documents-header__user, .documents-header__checking) {
@@ -141,7 +141,7 @@ body {
   border: 0;
   height: 100%;
   color: #111827;
-  font: inherit;
+  font-size:  13px;
 }
 
 :where(.preview-documents-shell__icon-button, .preview-documents-shell__login, .locode-documents-entry__icon-button, .locode-documents-entry__login, .documents-header__icon-button, .documents-header__login) {

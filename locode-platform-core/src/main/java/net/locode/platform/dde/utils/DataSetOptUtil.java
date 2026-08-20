@@ -1,6 +1,8 @@
 package net.locode.platform.dde.utils;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.search.utils.TikaTextExtractor;
 import com.centit.support.algorithm.*;
 import com.centit.support.compiler.ExtendFunc;
@@ -18,6 +20,9 @@ import org.slf4j.LoggerFactory;
 
 import java.io.InputStream;
 import java.lang.reflect.Array;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -51,6 +56,23 @@ public final class DataSetOptUtil {
     static {
         //deprecated,用random('str','uuid')实现
         extendFuncs.put("uuid", (trans, a) -> UuidOpt.getUuidAsString32());
+        // 通用、无副作用的稳定摘要函数。调用方负责先按协议排序对象字段和数组；
+        // 非字符串对象使用 Fastjson 的 key 排序，保证同一 canonical 数据集重跑得到相同 SHA-256。
+        extendFuncs.put("sha256", (trans, a) -> {
+            if (a == null || a.length == 0 || a[0] == null) {
+                return null;
+            }
+            Object value = a[0];
+            String text = value instanceof String string
+                ? string : JSON.toJSONString(value, JSONWriter.Feature.SortMapEntriesByKeys);
+            try {
+                byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(text.getBytes(StandardCharsets.UTF_8));
+                return java.util.HexFormat.of().formatHex(digest);
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException("SHA-256 不可用", e);
+            }
+        });
         extendFuncs.put("dict", (trans, a)-> {
             if (a == null || a.length <2) return null;
             String topUnit = StringBaseOpt.castObjectToString(trans.getVarValue("__topUnit"));

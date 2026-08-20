@@ -115,8 +115,8 @@ CREATE TABLE `f_data_catalog` (
                                   `NEED_CACHE` varchar(1) DEFAULT NULL COMMENT '是否需要缓存',
                                   `TOP_UNIT` varchar(32) DEFAULT NULL COMMENT '顶级机构',
                                   `OPT_TYPE` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '业务分类',
-                                  `CREATE_TIME` date DEFAULT NULL COMMENT '创建时间',
-                                  `LAST_UPDATE_TIME` date DEFAULT NULL COMMENT '更新时间',
+                                  `CREATE_TIME` datetime DEFAULT NULL COMMENT '创建时间',
+                                  `LAST_UPDATE_TIME` datetime DEFAULT NULL COMMENT '更新时间',
                                   `creator` varchar(32) DEFAULT NULL COMMENT '创建人',
                                   `last_updator` varchar(32) DEFAULT NULL COMMENT '更新人',
                                   `SOURCE_ID` varchar(32) DEFAULT NULL,
@@ -155,7 +155,7 @@ CREATE TABLE `f_data_dictionary` (
                                      `DATA_STYLE` varchar(1) DEFAULT NULL COMMENT '属性',
                                      `DATA_DESC` varchar(256) DEFAULT NULL COMMENT '备注',
                                      `DATA_ORDER` bigint DEFAULT NULL COMMENT '数据排序',
-                                     `LAST_UPDATE_TIME` date DEFAULT NULL COMMENT '最后修改时间',
+                                     `LAST_UPDATE_TIME` datetime DEFAULT NULL COMMENT '最后修改时间',
                                      PRIMARY KEY (`CATALOG_CODE`,`DATA_CODE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
@@ -226,10 +226,10 @@ CREATE TABLE `f_file_backup_info` (
                                       `BACKUP_ID` varchar(32) NOT NULL COMMENT '备份ID',
                                       `APPLICATION_ID` varchar(32) DEFAULT NULL COMMENT '应用系统',
                                       `DEST_PATH` varchar(300) DEFAULT NULL COMMENT '目标地址',
-                                      `BEGIN_TIME` date DEFAULT NULL COMMENT '数据开始时间',
-                                      `END_TIME` date DEFAULT NULL COMMENT '数据结束时间',
-                                      `CREATE_TIME` date DEFAULT NULL COMMENT '任务创建时间',
-                                      `COMPLETE_TIME` date DEFAULT NULL COMMENT '任务完成时间',
+                                      `BEGIN_TIME` datetime DEFAULT NULL COMMENT '数据开始时间',
+                                      `END_TIME` datetime DEFAULT NULL COMMENT '数据结束时间',
+                                      `CREATE_TIME` datetime DEFAULT NULL COMMENT '任务创建时间',
+                                      `COMPLETE_TIME` datetime DEFAULT NULL COMMENT '任务完成时间',
                                       `FILE_COUNT` int DEFAULT NULL COMMENT '备份文件数',
                                       `SUCCESS_COUNT` int DEFAULT NULL COMMENT '成功备份数量',
                                       `ERROR_COUNT` int DEFAULT NULL COMMENT '备份失败数量',
@@ -377,6 +377,7 @@ CREATE TABLE `f_flow_event_info` (
                                      `OPT_STATE` varchar(1) NOT NULL COMMENT '操作状态',
                                      `OPT_RESULT` varchar(2000) DEFAULT NULL COMMENT '操作结果',
                                      PRIMARY KEY (`FLOW_EVENT_ID`)
+                                     , KEY `idx_flow_event_inst` (`FLOW_INST_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 
@@ -400,6 +401,7 @@ CREATE TABLE `f_flow_instance` (
                                    `MODULE_ID` varchar(32) DEFAULT NULL COMMENT '模块ID',
                                    `TOP_UNIT` varchar(32) DEFAULT NULL COMMENT '租户代码',
                                    `TIMER_STATUS` varchar(1) DEFAULT NULL COMMENT '计时状态',
+                                     `ARCHIVED` varchar(1) NOT NULL DEFAULT '0' COMMENT '归档标记：0=在档，1=已归档（默认查询排除）',
                                    `warning_time` datetime DEFAULT NULL COMMENT '预警时间',
                                    `deadline_time` datetime DEFAULT NULL COMMENT '最后期限时间',
                                    `pause_time` datetime DEFAULT NULL COMMENT '计时暂停时间',
@@ -407,6 +409,7 @@ CREATE TABLE `f_flow_instance` (
                                    `last_updator` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '更新人',
                                    `last_update_time` datetime DEFAULT NULL COMMENT '最后更新时间',
                                    PRIMARY KEY (`FLOW_INST_ID`)
+                                     , KEY `idx_flow_inst_state_archived` (`INST_STATE`, `ARCHIVED`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 
@@ -479,6 +482,7 @@ CREATE TABLE `f_flow_node_instance` (
                                         `NODE_OPT_TAG` varchar(500) DEFAULT NULL,
                                         `NODE_OPT_DESC` varchar(1000) DEFAULT NULL,
                                         PRIMARY KEY (`NODE_INST_ID`)
+                                     , KEY `idx_flow_node_inst` (`FLOW_INST_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 
@@ -536,6 +540,7 @@ CREATE TABLE `f_flow_runtime_warning` (
                                           `SEND_USERS` varchar(1000) DEFAULT NULL COMMENT '发送用户',
                                           `WARNING_MSG` varchar(500) DEFAULT NULL COMMENT '预警消息',
                                           PRIMARY KEY (`WARNING_ID`)
+                                     , KEY `idx_flow_warning_inst` (`FLOW_INST_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 
@@ -865,7 +870,7 @@ CREATE TABLE `f_module_info` (
 CREATE TABLE `f_msg_push_device` (
                                      `user_code` varchar(32) NOT NULL COMMENT '用户代码',
                                      `device_id` varchar(32) NOT NULL COMMENT '设备ID',
-                                     `LAST_ACTIVITY_TIME` date NOT NULL COMMENT '最后活跃时间',
+                                     `LAST_ACTIVITY_TIME` datetime NOT NULL COMMENT '最后活跃时间',
                                      `device_type` varchar(64) DEFAULT NULL COMMENT '设备类别',
                                      `device_name` varchar(200) DEFAULT NULL COMMENT '设备名称',
                                      PRIMARY KEY (`user_code`,`device_id`)
@@ -977,7 +982,7 @@ CREATE TABLE IF NOT EXISTS `f_dde_job_run` (
     `DEDUPE_KEY` varchar(255) DEFAULT NULL COMMENT '一次逻辑触发的幂等键',
     `TOP_UNIT` varchar(32) DEFAULT NULL COMMENT '所属租户',
     `APPLICATION_ID` varchar(64) DEFAULT NULL COMMENT '关联应用ID',
-    `BUSINESS_DATE` date DEFAULT NULL COMMENT '业务日期（补数据/依赖对齐用）',
+    `BUSINESS_DATE` datetime DEFAULT NULL COMMENT '业务日期（补数据/依赖对齐用）',
     `JOB_STATE` varchar(16) NOT NULL COMMENT '作业状态：PENDING/RUNNING/SUCCESS/FAILED/CANCELLED',
     `TRIGGER_TYPE` varchar(16) NOT NULL COMMENT '触发类型：CRON/MANUAL/UPSTREAM/BACKFILL/RETRY',
     `PARENT_RUN_ID` varchar(32) DEFAULT NULL COMMENT '触发本作业的上游运行实例ID（DAG依赖链）',
@@ -1004,9 +1009,9 @@ CREATE TABLE IF NOT EXISTS `f_dde_job_run` (
 -- locodetest.f_opt_data_scope definition
 
 CREATE TABLE `f_opt_data_scope` (
-                                    `OPT_SCOPE_CODE` varchar(16) NOT NULL COMMENT '数据权限',
+                                    `OPT_SCOPE_CODE` varchar(32) NOT NULL COMMENT '数据权限',
                                     `SCOPE_NAME` varchar(64) DEFAULT NULL COMMENT '数据权限名称',
-                                    `MODULE_ID` varchar(16) NOT NULL COMMENT '业务模块ID',
+                                    `MODULE_ID` varchar(32) NOT NULL COMMENT '业务模块ID',
                                     `FILTER_CONDITION` varchar(1024) NOT NULL COMMENT '过滤条件',
                                     `SCOPE_MEMO` varchar(1024) DEFAULT NULL COMMENT '数据权限说明',
                                     `last_updator` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '更新人员',
@@ -1331,7 +1336,7 @@ CREATE TABLE `f_user_app_set_up` (
                                      `user_code` varchar(32) NOT NULL COMMENT '用户id',
                                      `APPLICATION_ID` varchar(32) NOT NULL COMMENT '业务系统ID',
                                      `user_set_up` longtext COMMENT '用户设置',
-                                     `last_update_time` date DEFAULT NULL COMMENT '最后更新时间',
+                                     `last_update_time` datetime DEFAULT NULL COMMENT '最后更新时间',
                                      PRIMARY KEY (`user_code`,`APPLICATION_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
@@ -1363,7 +1368,7 @@ CREATE TABLE `f_user_info` (
                                `AVATAR_IMAGE` varchar(32) DEFAULT NULL COMMENT '用户头像',
                                `USER_BIRTHDAY` date DEFAULT NULL COMMENT '生日',
                                `PHONE_NUMBER` varchar(32) DEFAULT NULL COMMENT '注册手机号',
-                               `PWD_Expired_Time` date DEFAULT NULL COMMENT '密码有效期',
+                               `PWD_Expired_Time` datetime DEFAULT NULL COMMENT '密码有效期',
                                `email_id` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT 'email',
                                `ID_CARD_NO` varchar(20) DEFAULT NULL COMMENT '身份证',
                                `USER_WORD` varchar(100) DEFAULT NULL COMMENT '用户自定义编码',
@@ -1387,7 +1392,7 @@ CREATE TABLE `f_user_role` (
                                `USER_CODE` varchar(32) NOT NULL COMMENT '用户代码',
                                `ROLE_CODE` varchar(32) NOT NULL COMMENT '角色代码',
                                `CHANGE_DESC` varchar(256) DEFAULT NULL COMMENT '授予说明',
-                               `CREATE_TIME` date DEFAULT NULL COMMENT '创建时间',
+                               `CREATE_TIME` datetime DEFAULT NULL COMMENT '创建时间',
                                `creator` varchar(32) DEFAULT NULL COMMENT '创建人',
                                `TOP_UNIT` varchar(32) DEFAULT NULL,
                                PRIMARY KEY (`USER_CODE`,`ROLE_CODE`)
@@ -1408,7 +1413,7 @@ CREATE TABLE `f_user_unit` (
                                `USER_ORDER` bigint DEFAULT NULL COMMENT '用户排序',
                                `RANK_MEMO` varchar(256) DEFAULT NULL COMMENT '备注',
                                `last_updator` varchar(32) DEFAULT NULL COMMENT '更新人',
-                               `LAST_UPDATE_TIME` date DEFAULT NULL COMMENT '更新时间',
+                               `LAST_UPDATE_TIME` datetime DEFAULT NULL COMMENT '更新时间',
                                PRIMARY KEY (`USER_UNIT_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 

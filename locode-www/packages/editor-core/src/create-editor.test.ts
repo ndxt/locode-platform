@@ -974,6 +974,141 @@ describe('createEditor', () => {
     expect(editor.sessions.getSession('demo')).toBeUndefined();
   });
 
+  it('replaces only the explicitly selected clean preview tab', async () => {
+    const initial = createSchema('page-preview-a');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+    const mcpPreview = await vfs.createFile(
+      'project-1',
+      null,
+      'mcp-preview',
+      'page',
+      createSchema('mcp-preview'),
+    );
+    const nextMcpPreview = await vfs.createFile(
+      'project-1',
+      null,
+      'next-mcp-preview',
+      'page',
+      createSchema('next-mcp-preview'),
+    );
+    const closed = vi.fn();
+    editor.eventBus.on('tab:closed', closed);
+
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('tab.open', { fileId: mcpPreview.id, activate: false });
+    await editor.commands.execute('tab.open', {
+      fileId: nextMcpPreview.id,
+      replacePreviewFileId: mcpPreview.id,
+    });
+
+    expect(tabManager.getTabs().map((tab) => tab.fileId)).toEqual(['demo', nextMcpPreview.id]);
+    expect(tabManager.getActiveTabId()).toBe(nextMcpPreview.id);
+    expect(closed).toHaveBeenCalledWith({ fileId: mcpPreview.id });
+    expect(editor.sessions.getSession(mcpPreview.id)).toBeUndefined();
+  });
+
+  it('pins an active MCP preview while the next file becomes the background preview slot', async () => {
+    const initial = createSchema('page-preview-active');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+    const nextPreview = await vfs.createFile(
+      'project-1',
+      null,
+      'next-preview',
+      'page',
+      createSchema('page-preview-next'),
+    );
+    const activated = vi.fn();
+    editor.eventBus.on('tab:activated', activated);
+
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    activated.mockClear();
+    await editor.commands.execute('tab.open', {
+      fileId: nextPreview.id,
+      activate: false,
+      replacePreviewFileId: 'demo',
+    });
+
+    expect(tabManager.getTabs().map((tab) => tab.fileId)).toEqual(['demo', nextPreview.id]);
+    expect(tabManager.getActiveTabId()).toBe('demo');
+    expect(editor.state.getCurrentFileId()).toBe('demo');
+    expect(editor.state.getSchema().name).toBe('page-preview-active');
+    expect(tabManager.getTab('demo')).toMatchObject({ isPreview: false, isDirty: false });
+    expect(tabManager.getTab(nextPreview.id)).toMatchObject({ isPreview: true, isDirty: false });
+    expect(tabManager.getTabs().filter((tab) => tab.isPreview)).toHaveLength(1);
+    expect(activated).not.toHaveBeenCalledWith({ fileId: nextPreview.id });
+  });
+
+  it('does not replace or fall back from an explicitly pinned or dirty preview slot', async () => {
+    const initial = createSchema('page-preview-a');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+    const pinnedSlot = await vfs.createFile(
+      'project-1',
+      null,
+      'pinned-slot',
+      'page',
+      createSchema('pinned-slot'),
+    );
+    const dirtySlot = await vfs.createFile(
+      'project-1',
+      null,
+      'dirty-slot',
+      'page',
+      createSchema('dirty-slot'),
+    );
+    const finalPreview = await vfs.createFile(
+      'project-1',
+      null,
+      'final-preview',
+      'page',
+      createSchema('final-preview'),
+    );
+
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('tab.open', { fileId: pinnedSlot.id, activate: false });
+    await editor.commands.execute('tab.pin', { fileId: pinnedSlot.id });
+    await editor.commands.execute('tab.open', {
+      fileId: dirtySlot.id,
+      replacePreviewFileId: pinnedSlot.id,
+    });
+    await editor.commands.execute('schema.replace', { schema: createSchema('dirty-slot-edited') });
+    await editor.commands.execute('tab.open', {
+      fileId: finalPreview.id,
+      replacePreviewFileId: dirtySlot.id,
+    });
+
+    expect(tabManager.getTabs().map((tab) => tab.fileId)).toEqual([
+      'demo',
+      pinnedSlot.id,
+      dirtySlot.id,
+      finalPreview.id,
+    ]);
+    expect(tabManager.getTab('demo')).toMatchObject({ isPreview: true });
+    expect(tabManager.getTab(pinnedSlot.id)).toMatchObject({ isPreview: false, isDirty: false });
+    expect(tabManager.getTab(dirtySlot.id)).toMatchObject({ isPreview: false, isDirty: true });
+    expect(tabManager.getTab(finalPreview.id)).toMatchObject({ isPreview: true });
+  });
+
   it('keeps pinned tabs when opening a preview tab', async () => {
     const initial = createSchema('page-pinned-a');
     const vfs = createMemoryVFS(initial);

@@ -119,6 +119,7 @@ const metadataTableSchemaInflightReads = new Map<string, Promise<ContextValueSch
 const metadataTableSchemaSuccessReads = new Map<string, ContextValueSchema>();
 const resourceDraftOpenInflightReads = new Map<string, Promise<DatabaseResourceDraftOpenResult>>();
 const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'property-key-v2';
+const METADATA_CACHE_KEY_SEPARATOR = '\u001f';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -305,7 +306,7 @@ function getBoundResourceOptionCacheKey(applicationId: string): string {
 }
 
 function getMetadataTableOptionCacheKey(applicationId: string, resourceId?: string): string {
-  return `${applicationId}:${resourceId?.trim() || '__all__'}`;
+  return [applicationId, resourceId?.trim() || '__all__'].join(METADATA_CACHE_KEY_SEPARATOR);
 }
 
 function getMetadataTableSchemaCacheKey(
@@ -313,7 +314,12 @@ function getMetadataTableSchemaCacheKey(
   tableId: string,
   resourceId?: string,
 ): string {
-  return `${applicationId}:${resourceId?.trim() || '__all__'}:${tableId}:${METADATA_TABLE_SCHEMA_CACHE_VERSION}`;
+  return [
+    applicationId,
+    resourceId?.trim() || '__all__',
+    tableId,
+    METADATA_TABLE_SCHEMA_CACHE_VERSION,
+  ].join(METADATA_CACHE_KEY_SEPARATOR);
 }
 
 function cloneContextValueSchema(schema: ContextValueSchema): ContextValueSchema {
@@ -362,7 +368,7 @@ function clearMetadataTableOptionCache(options?: {
 
   const clearMatching = <T>(cache: Map<string, T>) => {
     for (const key of cache.keys()) {
-      const [keyApplicationId, keyResourceId] = key.split(':', 2);
+      const [keyApplicationId, keyResourceId] = key.split(METADATA_CACHE_KEY_SEPARATOR, 2);
       if (applicationId && keyApplicationId !== applicationId) {
         continue;
       }
@@ -1860,6 +1866,13 @@ async function loadLocodeDatabaseResourceDraft(
   resource: DatabaseResourceSummary,
   input: DatabaseResourceDraftOpenInput,
 ): Promise<DatabaseResourceDraftOpenResult> {
+  if (input.refreshSchemaBundle) {
+    clearMetadataTableOptionCache({
+      ...(context.applicationId ? { applicationId: context.applicationId } : {}),
+      resourceId: resource.serviceId,
+    });
+  }
+
   if (!input.refreshSchemaBundle && api.readResourceTableDesign) {
     const moduleResult = await readSchemaBundleFromModuleTableDesign(context, api, resource);
     if (moduleResult) {
@@ -1887,7 +1900,10 @@ async function loadLocodeDatabaseResourceDraft(
 
   if (api.readResourceTableDesign && api.writeResourceTableDesign) {
     try {
-      const schemaBundle = await api.scanSchemaBundle(resource, { concurrency: 4 });
+      const schemaBundle = await api.scanSchemaBundle(resource, {
+        concurrency: 4,
+        ...(input.refreshSchemaBundle ? { refreshMetadata: true } : {}),
+      });
       const persistedSchemaBundle = await writeSchemaBundlePersistence(
         context,
         api,
@@ -2107,13 +2123,16 @@ export async function listLocodeDatabaseMetadataTableOptions(
         })),
       ),
     };
-    metadataTableOptionSuccessReads.set(cacheKey, result);
     return result;
   })();
 
   metadataTableOptionInflightReads.set(cacheKey, request);
   try {
-    return cloneCommandEnumResult(await request);
+    const result = await request;
+    if (metadataTableOptionInflightReads.get(cacheKey) === request) {
+      metadataTableOptionSuccessReads.set(cacheKey, result);
+    }
+    return cloneCommandEnumResult(result);
   } finally {
     if (metadataTableOptionInflightReads.get(cacheKey) === request) {
       metadataTableOptionInflightReads.delete(cacheKey);
@@ -2194,7 +2213,9 @@ export async function getLocodeDatabaseMetadataTableSchema(
   metadataTableSchemaInflightReads.set(cacheKey, request);
   try {
     const schema = await request;
-    metadataTableSchemaSuccessReads.set(cacheKey, schema);
+    if (metadataTableSchemaInflightReads.get(cacheKey) === request) {
+      metadataTableSchemaSuccessReads.set(cacheKey, schema);
+    }
     return cloneContextValueSchema(schema);
   } finally {
     if (metadataTableSchemaInflightReads.get(cacheKey) === request) {
@@ -2214,7 +2235,17 @@ export async function openLocodeDatabaseResourceDraft(
   }
 
   const inflightKey = getResourceDraftOpenInflightKey(context, resource, input);
-  let request = resourceDraftOpenInflightReads.get(inflightKey);
+  const existingRequest = resourceDraftOpenInflightReads.get(inflightKey);
+  if (existingRequest && input.refreshSchemaBundle) {
+    try {
+      await existingRequest;
+    } catch {
+      // A forced refresh must retry after the prior read settles, even when that read failed.
+    }
+    return await openLocodeDatabaseResourceDraft(context, api, input);
+  }
+
+  let request = existingRequest;
   if (!request) {
     request = loadLocodeDatabaseResourceDraft(context, api, resource, input);
     resourceDraftOpenInflightReads.set(inflightKey, request);
@@ -2248,11 +2279,19 @@ export async function enqueueLocodeDatabaseDiffScan(
   const taskId = getDatabaseDiffTaskId(serviceId);
   const existingRequest = authoritativeSchemaInflightReads.get(serviceId);
   if (existingRequest) {
-    return await existingRequest;
+    if (!input.force) {
+      return await existingRequest;
+    }
+    await existingRequest;
+    return await enqueueLocodeDatabaseDiffScan(context, api, input);
   }
 
   if (input.force) {
     authoritativeSchemaSuccessReads.delete(serviceId);
+    clearMetadataTableOptionCache({
+      ...(context.applicationId ? { applicationId: context.applicationId } : {}),
+      resourceId: serviceId,
+    });
   } else {
     const cachedSchemaBundle = authoritativeSchemaSuccessReads.get(serviceId);
     if (cachedSchemaBundle) {
@@ -2290,6 +2329,7 @@ export async function enqueueLocodeDatabaseDiffScan(
     try {
       const schemaBundle = await api.scanSchemaBundle(resource, {
         concurrency: 4,
+        ...(input.force ? { refreshMetadata: true } : {}),
         onProgress: ({ current, total, message }) => {
           if (getSchemaVersion(serviceId) !== version) {
             return;

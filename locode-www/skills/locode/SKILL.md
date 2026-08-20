@@ -36,27 +36,43 @@ standard CRUD, and load detailed references only when the current task needs the
 
 ## Live MCP Mode
 
-Use this mode when MCP tools named `context_get`, `file_read`,
-`artifact_validate`, `artifact_stage`, or
-`artifact_commit` are available.
+Use this mode when MCP tools named `context_get`, `file_read`, `artifact_diff`,
+`artifact_validate`, `artifact_stage`, or `artifact_commit` are available. Before creating a
+multi-file business capability, read `references/live-mcp-progressive-workflow.md` and follow its
+progressive delivery and authorization rules.
 
 1. Call `context_get` before generating page/API/flow files so application, module,
    current drafts, default module ids, and available Locode skills are grounded in live backend
    state.
-2. Use this skill and the specialized `locode-page`, `locode-api`, and `locode-flow` skills to
+2. Preallocate stable ids for the complete confirmed scope before the first write. Keep the id map
+   unchanged while files are delivered one at a time.
+3. Use this skill and the specialized `locode-page`, `locode-api`, and `locode-flow` skills to
    generate JSON. Use `locode-react-page` only for explicit or justified TSX code pages. The MCP
    server supplies context and draft IO; it does not replace skill-guided generation.
-3. Call `artifact_validate` on generated page/API/flow JSON or explicit React Page
-   TSX before staging.
-4. Call `artifact_stage` only for validation-clean artifacts. Treat the returned
-   `stageId`, target module ids, operations, and file ids as the review summary.
-5. Call `artifact_commit` only after the user confirms the staged artifacts. Commit writes
-   backend drafts and publishes supported page/API/flow drafts; React Page remains draft-only.
+4. For each capability, commit its new business folder independently, then deliver APIs, form and
+   detail pages, the list page, and finally its menu entry. Deliver every file through its own
+   `artifact_validate` -> `artifact_diff` -> `artifact_stage` -> `artifact_commit` cycle; advance
+   only after its completed commit, revision, file-tree node, and remote `file_read` are verified.
+   In an external stdio MCP session with `LOCODE_MCP_LOCAL_ARTIFACT_ROOT` explicitly configured,
+   prefer one `localFiles: [{ path }]` entry for a large artifact already written below that root.
+   This avoids retransmitting the complete JSON as a tool argument. Never provide `artifacts` and
+   `localFiles` together, never point outside the configured project root, and do not use a system
+   temporary directory. Keep using structured `artifacts` when no safe local root is configured.
+5. Treat the user's explicit authorization for the current creation scope as standing
+   authorization only for the enumerated new folders, files and their supported publication, and
+   new menu entries. Ask again before deletion, overwriting an existing target, expanding the
+   scope, publishing a database object not explicitly included in scope, or another high-risk
+   write.
+6. On failure, block dependent artifacts and preserve successful commits. Do not roll back or
+   delete successful earlier work automatically. Use a multi-artifact batch only for an explicitly
+   requested batch or migration workflow.
 
 ## Reference Router
 
 - Cross-file ownership, built-in capability boundaries, and page/API/menu relationships:
   `references/file-relationships.md`.
+- Progressive live MCP directory/file delivery, dependency checkpoints, and authorization:
+  `references/live-mcp-progressive-workflow.md`.
 - Naming, ids, method names, API paths, and permission keys: `references/naming.md`.
 - Final review: `references/checklist.md` and `references/validation-rules.md`.
 - Small anchors only when needed:
@@ -103,6 +119,9 @@ Use this mode when MCP tools named `context_get`, `file_read`,
 - In live MCP mode, do not bypass skills by asking MCP to generate the page/API/flow/react-page.
   Generate with skills, then use MCP only for backend context, read, validate, stage, and confirmed
   draft commit.
+- External stdio `localFiles` mode is only a transport for files the agent has already generated
+  under the explicitly configured root. Validate and diff the same one-file path before staging it;
+  a stage snapshots the bytes, so later local edits require a new validate/diff/stage cycle.
 
 ## Validation
 

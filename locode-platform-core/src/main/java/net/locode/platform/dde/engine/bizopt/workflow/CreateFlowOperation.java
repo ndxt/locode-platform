@@ -121,9 +121,11 @@ public class CreateFlowOperation implements BizOperation {
         createFlowOptions.loadFromMap(optParams);
         FlowInstance instance = flowExecutionService.createInstance(createFlowOptions,
             WorkflowExecutionContext.fromDataOptContext(dataOptContext));
-        if (instance != null) {
-            bizModel.putDataSet(bizOptNode.getId(), instance);
+        if (instance == null) {
+            // 未创建实例（重复创建守卫命中或创建被跳过）：如实返回 0，不放入数据集
+            return BizOptUtil.createResponseSuccessData(0);
         }
+        bizModel.putDataSet(bizOptNode.getId(), instance);
         return BizOptUtil.createResponseSuccessData(1);
     }
 

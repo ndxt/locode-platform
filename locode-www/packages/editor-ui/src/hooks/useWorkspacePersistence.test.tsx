@@ -480,6 +480,136 @@ describe('useWorkspacePersistence', () => {
     });
   });
 
+  it('过滤活动 admin 标签后会恢复其余标签并回退到首个可用标签', async () => {
+    const restoreSnapshot = vi.fn();
+    const execute = vi.fn(async () => undefined);
+    const workspacePersistence = {
+      getJSON: vi.fn(async <T,>(_: string, key: string) => {
+        if (key === 'shell-session') {
+          return {
+            tabs: {
+              tabs: [
+                {
+                  fileId: 'workbench:admin.myApplications',
+                  fileName: '我的应用',
+                  kind: 'workbench',
+                  viewId: 'admin.myApplications',
+                  isDirty: false,
+                },
+                {
+                  fileId: 'file-1',
+                  fileName: 'home',
+                  filePath: '/pages/home.page.json',
+                  fileType: 'page',
+                  kind: 'file',
+                  isDirty: false,
+                },
+                {
+                  fileId: 'workbench:issues.detail:issue-1',
+                  fileName: 'Issue 详情',
+                  kind: 'workbench',
+                  viewId: 'issues.detail',
+                  instanceId: 'issue-1',
+                  isDirty: false,
+                },
+              ],
+              activeTabId: 'workbench:admin.myApplications',
+            },
+            expandedIds: [],
+          } as T;
+        }
+        return null;
+      }),
+      setJSON: vi.fn(async () => undefined),
+    } as const;
+
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      writable: true,
+      value: {},
+    });
+
+    renderHook(() => {
+      const [activeScenario, setActiveScenario] = useState<'user-management' | 'tree-management'>(
+        'user-management',
+      );
+      const [renderMode, setRenderMode] = useState<'direct' | 'iframe'>('iframe');
+
+      useWorkspacePersistence({
+        appMode: 'shell',
+        activeProjectId: 'local-1',
+        activeScenario,
+        setActiveScenario,
+        renderMode,
+        setRenderMode,
+        fileEditor: {
+          commands: {
+            execute,
+          },
+        },
+        fileExplorerExpandedIds: [],
+        fileExplorerFocusedId: undefined,
+        setFileExplorerExpandedIds: vi.fn(),
+        setFileExplorerFocusedId: vi.fn(),
+        scenarioValues: ['user-management', 'tree-management'],
+        renderModeValues: ['direct', 'iframe'],
+        tabManager: {
+          restoreSnapshot,
+        },
+        tabSnapshot: {
+          tabs: [],
+          activeTabId: undefined,
+        },
+        vfs: {
+          listTree: vi.fn(async () => [
+            {
+              id: 'file-1',
+              type: 'file',
+              name: 'home',
+              path: '/pages/home.page.json',
+              fileType: 'page',
+            },
+          ]),
+          readFile: vi.fn(async () => ({ id: 'page-home', name: 'home', body: [] })),
+        },
+        vfsInitialized: true,
+        vfsInitializationFailed: false,
+        workspacePersistence,
+        persistenceKeys: {
+          namespace: 'preview-debug',
+          activeScenarioKey: 'active-scenario',
+          renderModeKey: 'canvas-render-mode',
+          shellSessionKey: 'shell-session',
+        },
+        createEmptySchema: () => ({ id: 'shell-page', body: [] }),
+        sessions: createSessionsMock(),
+        shouldRestoreShellTab: (tab) =>
+          tab.kind !== 'workbench' || !tab.viewId.startsWith('admin.'),
+      });
+    });
+
+    await waitFor(() => {
+      expect(restoreSnapshot).toHaveBeenCalledWith({
+        tabs: [
+          expect.objectContaining({ fileId: 'file-1', kind: 'file' }),
+          expect.objectContaining({
+            fileId: 'workbench:issues.detail:issue-1',
+            kind: 'workbench',
+            viewId: 'issues.detail',
+          }),
+        ],
+        activeTabId: 'file-1',
+      });
+      expect(execute).toHaveBeenCalledWith('editor.restoreSnapshot', {
+        snapshot: {
+          schema: { id: 'page-home', name: 'home', body: [] },
+          currentFileId: 'file-1',
+          isDirty: false,
+        },
+      });
+    });
+  });
+
   it('恢复 api tab 时优先使用磁盘内容而不是旧 session 中的脏 schema', async () => {
     const restoreSnapshot = vi.fn();
     const execute = vi.fn(async () => undefined);

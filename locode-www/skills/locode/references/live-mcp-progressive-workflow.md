@@ -1,0 +1,142 @@
+# Live MCP Progressive Workflow
+
+Use this workflow for ordinary live MCP creation of a multi-file Locode business capability. Its
+goal is to expose useful progress after every committed folder or file while keeping static ids and
+cross-file references stable.
+
+## 1. Freeze Scope And Stable Ids
+
+1. Call `context_get`, inspect the current file tree, and record the user-confirmed capability
+   scope before writing.
+2. Generate all new document ids, DB table node ids, and other required static cross-file target
+   ids for that complete scope with one `id_generate` allocation plan. Use the 12-character format
+   required by the minimal DSL for document and table ids. Build a key-to-id map before the first
+   commit.
+3. Reuse that map in every API, page, flow, and menu reference. Never regenerate an id merely
+   because its file is committed later.
+4. Treat an existing target id or path as an overwrite boundary. Read and diff it, then obtain
+   explicit confirmation before replacing it.
+
+## 2. Commit One Capability Folder
+
+Process capabilities one at a time. For each capability, create only its business folder first:
+
+1. Use `file_tree_list` to verify that the target folder does not already exist. If it exists, reuse
+   it only when it is already inside the confirmed scope; do not issue a duplicate `mkdir`.
+2. Call `file_operation_validate` with one `mkdir` operation.
+3. Call `file_operation_stage` with that same single operation.
+4. Call `file_operation_commit` only when the current scope is authorized.
+5. Require the commit result to have `status: "completed"` and a non-empty `revision`. Call
+   `file_tree_list`, require its workspace revision to reflect that commit, and find the directory
+   node at the expected path. Only then start files in that directory.
+
+Do not combine ordinary capability folders into one operation batch. If folder creation fails,
+block every file owned by that capability. Continue with an unrelated capability only when it has
+no dependency on the failed folder.
+
+## 3. Commit APIs One File At A Time
+
+Create the entity's query, detail, save, delete, and other required APIs before pages that reference
+them. For each API, pass exactly one file by one of these mutually exclusive transports:
+
+- `artifacts: [artifact]`, which remains compatible with every MCP environment; or
+- `localFiles: [{ path }]` in an external stdio session only when
+  `LOCODE_MCP_LOCAL_ARTIFACT_ROOT` was explicitly configured to the trusted project root.
+
+For large JSON, write the complete artifact below that root first and prefer `localFiles`. Use a
+root-relative path, never `..`, a symbolic link, a home-directory escape, or a system temporary
+directory. React Page paths also include `codePageUseCase`. Do not combine `artifacts` and
+`localFiles` in one call. Run the first three calls with the same single file and transport, then
+commit the returned stage:
+
+1. `artifact_validate`
+2. `artifact_diff`
+3. `artifact_stage`
+4. `artifact_commit`
+
+`artifact_stage` snapshots the resolved bytes and content hash. If the local source changes after
+staging, discard that assumption and run validate, diff, and stage again; the existing stage will
+not silently change.
+
+Advance only when the current call succeeds. After every `artifact_commit`, require all of these
+postconditions before advancing:
+
+1. The result has `status: "completed"` and a non-empty `revision`.
+2. `committed` contains exactly the current preallocated `fileId`, not merely a same-named file.
+3. The current committed entry has `published: true` for page, mobile, API, and flow artifacts.
+   Require `published: false` for a React Page because React Page is intentionally draft-only.
+4. A fresh `file_tree_list` reports the commit revision and contains the corresponding file node,
+   whose remote/file id and location match the frozen id map and intended business folder.
+5. `file_read(fileId)` returns the authoritative remote artifact, and its id/content matches the
+   artifact just committed. Compare semantic parsed content rather than formatting alone.
+
+An API failure or failed postcondition blocks pages that reference that API, but it does not erase
+APIs already committed.
+
+## 4. Commit Form And Detail Pages
+
+After their required APIs succeed, create the form page and detail page independently. Run the same
+single-file `artifact_validate` -> `artifact_diff` -> `artifact_stage` -> `artifact_commit` cycle
+and all commit/tree/read-back postconditions for each page. A form or detail failure blocks a list
+page that embeds or navigates to it.
+
+## 5. Commit The List Page
+
+Create the list page only after its query and row-action dependencies, including referenced form
+and detail pages, have succeeded. Run the same single-file validation, diff, stage, and commit cycle.
+Verify that every referenced id still equals the frozen id map before committing, then require all
+commit/tree/read-back postconditions before creating the menu.
+
+## 6. Commit The Menu Entry
+
+Create the visible menu entry only after its target list, todo, or dashboard page succeeds. In live
+backend mode, a menu is a ModuleInfo record rather than an artifact file:
+
+1. Call `menu_list` as the current-state/diff baseline.
+2. Call `menu_validate` with only the current entry operation.
+3. Call `menu_stage` with that same operation.
+4. Call `menu_commit` when the current scope is authorized.
+
+Do not create a menu that points to a failed or uncommitted page. In offline mode, update the single
+root `菜单.menu.json` only after its target pages exist and use the offline file review/write flow.
+
+## Authorization Boundaries
+
+An explicit user instruction to create the currently described capabilities is standing
+authorization only for committing their enumerated new folders, files, supported artifact
+publication, and new menu entries. Do not interrupt the progressive sequence for a redundant
+confirmation before every new file.
+
+Pause and ask for explicit confirmation when an operation would:
+
+- delete a file, folder, menu, or other existing object;
+- overwrite or replace an existing target id/path;
+- move, rename, or otherwise mutate an existing object outside the agreed creation steps; or
+- expand to a capability, artifact, menu, or application outside the confirmed scope.
+
+Do not infer authorization for database publication, schema replacement, production data writes,
+or another high-risk operation that was not explicitly included in the confirmed scope. Route an
+explicitly requested database operation through `locode-db` and its own preview/confirmation rules.
+
+## Failure And Resume
+
+- Stop the failed dependency branch immediately; do not stage or commit artifacts that reference a
+  failed or missing dependency.
+- Treat a missing/mismatched revision, tree node, `published` flag, or `file_read` content as a
+  failed checkpoint even when the commit call itself returned without an error.
+- Preserve every successfully committed folder and file. Do not perform automatic rollback,
+  deletion, or compensating overwrite.
+- Report the last successful checkpoint, the failed artifact, and the blocked dependents. Resume
+  from that checkpoint with the original frozen ids after the problem is resolved.
+- Independent branches may continue only when their ids, folders, and references do not depend on
+  the failed branch.
+
+## Explicit Batch Or Migration Compatibility
+
+The progressive workflow is the default for ordinary creation, including requests that happen to
+contain many files. It does not change the MCP protocol: batch arrays remain supported.
+
+When the user explicitly requests a batch, bulk migration, or atomic migration review, group
+multiple folders, artifacts, or menu operations as supported by the relevant tools. Keep stable ids,
+dependency validation, overwrite/delete confirmations, and staged review intact. Do not infer batch
+mode merely from the number of requested files.

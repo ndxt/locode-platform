@@ -118,4 +118,21 @@ public class OptScopeController extends DoApiController {
         checkOptModulePowerAndGetTopUnit(moduleId, currentUser);
         return optDataScopeManager.listOptDataScopesByModule(moduleId);
     }
+
+    @Operation(summary = "按应用查询数据权限范围", description = "列出应用下所有模块的数据权限范围，供角色授权界面选择")
+    @GetMapping("/application/{applicationId}")
+    @WrapUpResponseBody
+    public List<OptDataScope> listOptDataScopesByApplication(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
+        if (applicationInfo == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                I18nSupport.getMessage("dde.604.application_not_found", applicationId));
+        }
+        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(),
+                applicationId, currentUser.getUserCode());
+        return optDataScopeManager.listOptDataScopesByApplication(applicationId);
+    }
 }

@@ -148,6 +148,10 @@ describe('CodexMcpSetupDialog', () => {
       screen.getByText(/LOCODE_MCP_STATUS_SCOPE（账号连接标识，不是租户）/),
     ).toBeInTheDocument();
     await createPat();
+    await userEvent.type(
+      screen.getByLabelText('LOCODE_MCP_LOCAL_ARTIFACT_ROOT'),
+      String.raw`C:\work\locode-artifacts`,
+    );
 
     const advanced = screen
       .getByText('高级手动配置与故障排查')
@@ -157,8 +161,9 @@ describe('CodexMcpSetupDialog', () => {
     const preview = screen.getByLabelText('Codex 自动配置提示词') as HTMLTextAreaElement;
     expect(preview.value).toContain('loc_***1234');
     expect(preview.value).not.toContain(createdToken.token);
-    expect(preview.value).toContain('@locode2/skills@1.0.2');
-    expect(preview.value).toContain('@locode2/mcp@1.3.3');
+    expect(preview.value).toContain('@locode2/skills@1.0.4');
+    expect(preview.value).toContain('@locode2/mcp@1.4.0');
+    expect(preview.value).toContain(String.raw`C:\\work\\locode-artifacts`);
     expect(preview.value).toContain('"clientCliRequired": false');
     expect(preview.value).toContain('CLI 缺失只记录并启用配置文件回退');
 
@@ -179,13 +184,14 @@ describe('CodexMcpSetupDialog', () => {
     expect(copiedText).toContain(`"LOCODE_AUTH_TOKEN": "${createdToken.token}"`);
     expect(copiedText).toContain('"LOCODE_AUTH_MODE": "bearer"');
     expect(copiedText).toContain('"LOCODE_MCP_STATUS_SCOPE": "scope-user-app"');
-    expect(copiedText).toContain('"schemaVersion": 4');
+    expect(copiedText).toContain('"schemaVersion": 5');
+    expect(copiedText).toContain(String.raw`C:\\work\\locode-artifacts`);
     expect(copiedText).toContain('"mode": "inline-created-token"');
     expect(copiedText).toContain('"subject": "user"');
     expect(copiedText).toContain('"tenantBound": false');
     expect(copiedText).toContain('"applicationId": "Ppyd01tq"');
     expect(copiedText).toContain('"topUnit": "Trrpl7gb"');
-    expect(copiedText).toContain('@locode2/mcp@1.3.3');
+    expect(copiedText).toContain('@locode2/mcp@1.4.0');
     expect(copiedText).not.toContain('LOCODE_APPLICATION_ID');
     expect(copiedText).not.toContain('locode-www');
     expect(messageMock.success).toHaveBeenCalledWith(
@@ -280,8 +286,28 @@ describe('CodexMcpSetupDialog', () => {
     });
 
     expect(await screen.findByRole('radio', { name: '使用 已过期令牌' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '已过期' })).toBeDisabled();
     expect(screen.getByRole('radio', { name: '使用 Claude 令牌' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '复制给 Codex 自动配置' })).toBeDisabled();
+  });
+
+  it('does not render tokens that were already revoked', async () => {
+    const revokedToken = {
+      ...createdToken,
+      tokenId: 'RevokedTokenId123456789',
+      tokenName: '已撤销令牌',
+      status: 'REVOKED',
+      revokedAt: '2026-08-10T00:00:00Z',
+    };
+    renderDialog({
+      onListMcpTokens: vi.fn().mockResolvedValue([revokedToken, createdToken]),
+    });
+
+    const activeRadio = await screen.findByRole('radio', { name: '使用 Codex MCP' });
+    await waitFor(() => expect(activeRadio).toBeChecked());
+    expect(screen.queryByText('已撤销令牌')).not.toBeInTheDocument();
+    expect(screen.queryByText(`ID：${revokedToken.tokenId}`)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '已撤销' })).not.toBeInTheDocument();
   });
 
   it('switches client tabs, creates a client-specific token, and copies its configuration', async () => {
@@ -395,7 +421,14 @@ describe('CodexMcpSetupDialog', () => {
     const listTokens = vi
       .fn()
       .mockResolvedValueOnce([createdToken, replacementToken])
-      .mockResolvedValue([replacementToken]);
+      .mockResolvedValue([
+        {
+          ...createdToken,
+          status: 'REVOKED',
+          revokedAt: '2026-08-10T00:00:00Z',
+        },
+        replacementToken,
+      ]);
     renderDialog({
       onListMcpTokens: listTokens,
       onRevokeMcpToken: revoke,
@@ -407,6 +440,7 @@ describe('CodexMcpSetupDialog', () => {
 
     expect(revoke).toHaveBeenCalledWith(createdToken.tokenId);
     expect(messageMock.success).toHaveBeenCalledWith('访问令牌已撤销，不影响当前浏览器登录');
+    expect(screen.queryByText(`ID：${createdToken.tokenId}`)).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('radio', { name: '使用 备用令牌' })).toBeChecked());
   });
 
@@ -444,10 +478,11 @@ describe('CodexMcpSetupDialog', () => {
     expect(messageMock.success).toHaveBeenCalledWith('已重新生成连接范围，请重新复制 MCP 配置');
   });
 
-  it('states that no source checkout or local path is required', async () => {
+  it('states that source checkout is unnecessary and local artifact root is optional', async () => {
     renderDialog();
     await screen.findByRole('button', { name: '为 Codex 创建 90 天访问令牌' });
-    expect(screen.getByText(/无需源码、本地路径或客户端 CLI/)).toBeInTheDocument();
+    expect(screen.getByText(/公开 npm 包可直接启动/)).toBeInTheDocument();
+    expect(screen.getByLabelText('LOCODE_MCP_LOCAL_ARTIFACT_ROOT')).toHaveValue('');
     expect(screen.queryByLabelText('本地 locode-www 路径')).not.toBeInTheDocument();
   });
 });

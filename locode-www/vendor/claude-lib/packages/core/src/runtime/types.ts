@@ -5,6 +5,7 @@ import type { SkillDefinitionView } from '../protocol/skills.js';
 import type { RuntimeAdapters, ThinkingRuntimeOptions } from '../adapters/types.js';
 import type { RuntimeServiceFactories } from './services.js';
 import type { ToolRegistry } from '../tools/types.js';
+import type { SubagentRun, SubagentRunListener, SubagentAccess } from '../protocol/subagents.js';
 
 export type ContextBudgetMode = 'observe' | 'compact' | 'block';
 
@@ -69,6 +70,17 @@ export interface PlanModeRuntimeOptions {
 
 export interface SubagentRuntimeOptions {
   enabled?: boolean;
+  delegationMode?: 'explicit' | 'assist' | 'auto';
+  maxConcurrent?: number;
+  maxQueued?: number;
+  maxTotalPerRoot?: number;
+  maxDepth?: number;
+  maxRunMs?: number;
+  defaultAccess?: SubagentAccess;
+  roleModels?: Partial<
+    Record<'explore' | 'review' | 'test' | 'writer' | 'plan' | 'general-purpose', string>
+  >;
+  availableModels?: string[];
 }
 
 export interface ResolvedPlanModeRuntimeOptions {
@@ -147,6 +159,11 @@ export interface AgentSession {
   getMessages(): Promise<RuntimeMessage[]>;
   refreshSkills(): Promise<void>;
   resolvePermission(requestId: string, decision: PermissionDecision): Promise<void>;
+  listSubagents(rootRunId?: string): SubagentRun[];
+  cancelSubagent(runId: string, reason?: string): boolean;
+  cancelAllSubagents(rootRunId?: string, reason?: string): number;
+  subscribeSubagents(listener: SubagentRunListener): () => void;
+  readSubagentTranscript(agentId: string): Promise<RuntimeMessage[]>;
   dispose(): Promise<void>;
 }
 

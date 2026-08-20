@@ -1,0 +1,24 @@
+{
+  "description": "M3.1 外键关系闭环：schemaInspect(flattenDetails=true) → foreignKeyRelations 扁平数组 → map → sqlWrite。物理 FK 与 SQL 血缘分开保存。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"inspect","type":"schemaInspect","name":"探查外键","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{sourceDatabaseId}}","catalog":"{{catalog}}","schema":"{{schema}}","objectName":"{{objectName}}","objectTypes":"TABLE,VIEW","maxObjects":"{{maxObjects}}","maxDetailsPerObject":"{{maxDetailsPerObject}}","maxFlatDetails":"{{maxFlatDetails}}","includeColumns":false,"includeIndexes":false,"includeForeignKeys":true,"includeSystemSchema":false,"flattenDetails":true}},
+    {"id":"foreignKeyLoop","type":"cycle","name":"逐外键关系","exceptionAsError":true,"logLevel":"info","callParams":{"cycleType":"forEach","loopObject":{"__type__":"variable","value":"inspect.foreignKeyRelations"},"maxLoopTimes":"{{maxFlatDetails}}"}},
+    {"id":"relationRow","type":"map","name":"装配关系记录","exceptionAsError":true,"logLevel":"info","callParams":{"data":{"__type__":"variable","value":"foreignKeyLoop"},"fieldMap":{"__type__":"list-as-map","value":[
+      {"key":"relation_key","value":"'{{sourceId}}|' + childObjectKey + '|' + columnName + '|' + parentObjectKey + '|' + referencesColumn + '|' + constraintName"},{"key":"relation_id","value":"sha256('{{sourceId}}|' + childObjectKey + '|' + columnName + '|' + parentObjectKey + '|' + referencesColumn + '|' + constraintName)"},{"key":"source_id","value":"'{{sourceId}}'"},{"key":"relation_type","value":"'FOREIGN_KEY'"},{"key":"child_object_key","value":"${childObjectKey}"},{"key":"child_column_name","value":"${columnName}"},{"key":"parent_object_key","value":"${parentObjectKey}"},{"key":"parent_column_name","value":"${referencesColumn}"},{"key":"constraint_name","value":"${constraintName}"},{"key":"confidence","value":"100"},{"key":"status","value":"'OBSERVED'"},{"key":"last_scan_run_id","value":"'{{scanRunId}}'"},{"key":"observed_at","value":"'{{observedAt}}'"}
+    ]}}},
+    {"id":"writeRelation","type":"sqlWrite","name":"写入关系目录","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"{{relationTableId}}","writeType":"merge","saveAsWhole":true,"batchSize":"{{batchSize}}","data":{"__type__":"variable","value":"relationRow"},"fieldMap":{"__type__":"list-as-map","value":[
+      {"key":"relation_id","value":"${relation_id}"},{"key":"source_id","value":"${source_id}"},{"key":"relation_key","value":"${relation_key}"},{"key":"relation_type","value":"${relation_type}"},{"key":"child_object_key","value":"${child_object_key}"},{"key":"child_column_name","value":"${child_column_name}"},{"key":"parent_object_key","value":"${parent_object_key}"},{"key":"parent_column_name","value":"${parent_column_name}"},{"key":"constraint_name","value":"${constraint_name}"},{"key":"confidence","value":"${confidence}"},{"key":"status","value":"${status}"},{"key":"last_scan_run_id","value":"${last_scan_run_id}"},{"key":"observed_at","value":"${observed_at}"}
+    ]}}},
+    {"id":"finishForeignKey","type":"finishCycle","name":"结束外键循环","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"results","type":"results","name":"返回关系状态","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"inspect","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"inspect","targetNodeId":"foreignKeyLoop","stepOrder":"1","edgeType":"P"},
+    {"id":"e3","sourceNodeId":"foreignKeyLoop","targetNodeId":"relationRow","stepOrder":"1","edgeType":"T"},
+    {"id":"e4","sourceNodeId":"relationRow","targetNodeId":"writeRelation","stepOrder":"1","edgeType":"T"},
+    {"id":"e5","sourceNodeId":"writeRelation","targetNodeId":"finishForeignKey","stepOrder":"1","edgeType":"T"},
+    {"id":"e6","sourceNodeId":"finishForeignKey","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}

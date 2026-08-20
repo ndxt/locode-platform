@@ -37,6 +37,17 @@ export interface VersionedFileContent {
   localRevision: number;
 }
 
+export interface WorkspaceAtomicWriteOptions {
+  /**
+   * Compare-and-swap guard used by background agents and other concurrent
+   * editors. The write must fail instead of overwriting when the current
+   * local revision differs from this value.
+   */
+  expectedLocalRevision?: number | undefined;
+  /** Internal VFS hint: non-synchronized files still need CAS without entering the sync outbox. */
+  trackSync?: boolean | undefined;
+}
+
 export interface WorkspaceSyncSummary {
   mode: 'v1' | 'v2';
   revision: string;
@@ -178,6 +189,7 @@ export interface WorkspaceSyncPersistenceCapability {
     projectId: string,
     fileId: string,
     content: FileContent,
+    options?: WorkspaceAtomicWriteOptions,
   ): Promise<VersionedFileContent>;
   writeRemoteFileAtomic(
     projectId: string,

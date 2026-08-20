@@ -1,28 +1,44 @@
-import type { ModelProviderProfile } from './modelProfiles/types.js'
-import type { ThinkingRuntimeOptions } from './types.js'
+import type { ModelProviderProfile } from './modelProfiles/types.js';
+import type { ThinkingRuntimeOptions } from './types.js';
+import {
+  MODEL_STREAM_PARSE_ERROR_CODE,
+  UNSUPPORTED_STREAM_FORMAT_CODE,
+  createModelStreamDiagnostics,
+  createStructuredModelError,
+  snapshotModelStreamDiagnostics,
+  type ModelStreamDiagnostics,
+} from './modelErrors.js';
 
 export type NormalizedToolCall = {
-  index?: number
-  id?: string
-  name?: string
-  inputDelta?: string
-}
+  index?: number;
+  id?: string;
+  name?: string;
+  inputDelta?: string;
+};
+
+export type OpenAIStreamChunk = Record<string, unknown> & {
+  choices?: Array<{
+    delta?: Record<string, unknown>;
+    message?: Record<string, unknown>;
+    finish_reason?: string | null;
+  }>;
+};
 
 type ExtractedReasoning = {
-  text: string
-  source: 'delta' | 'message' | 'root'
-}
+  text: string;
+  source: 'delta' | 'message' | 'root';
+};
 
 export type AggregatedModelOutput = {
-  requestId: string
-  messageId?: string
-  text: string
-  reasoning: string
-  toolCalls: Map<string, { index?: number; id?: string; name?: string; arguments: string }>
-  chunks: number
-  stopReason?: string | null
-  usage?: unknown
-}
+  requestId: string;
+  messageId?: string;
+  text: string;
+  reasoning: string;
+  toolCalls: Map<string, { index?: number; id?: string; name?: string; arguments: string }>;
+  chunks: number;
+  stopReason?: string | null;
+  usage?: unknown;
+};
 
 export function createAggregatedModelOutput(requestId: string): AggregatedModelOutput {
   return {
@@ -31,14 +47,14 @@ export function createAggregatedModelOutput(requestId: string): AggregatedModelO
     reasoning: '',
     toolCalls: new Map(),
     chunks: 0,
-  }
+  };
 }
 
 export function addModelOutputToolCall(
   output: AggregatedModelOutput,
   toolCall: NormalizedToolCall,
 ): void {
-  const key = toolCall.index === undefined ? (toolCall.id ?? 'index:0') : `index:${toolCall.index}`
+  const key = toolCall.index === undefined ? (toolCall.id ?? 'index:0') : `index:${toolCall.index}`;
   const existing =
     output.toolCalls.get(key) ??
     ({
@@ -46,15 +62,17 @@ export function addModelOutputToolCall(
       id: toolCall.id,
       name: toolCall.name,
       arguments: '',
-    } satisfies { index?: number; id?: string; name?: string; arguments: string })
-  if (toolCall.index !== undefined) existing.index = toolCall.index
-  if (toolCall.id) existing.id = toolCall.id
-  if (toolCall.name) existing.name = toolCall.name
-  if (toolCall.inputDelta) existing.arguments += toolCall.inputDelta
-  output.toolCalls.set(key, existing)
+    } satisfies { index?: number; id?: string; name?: string; arguments: string });
+  if (toolCall.index !== undefined) existing.index = toolCall.index;
+  if (toolCall.id) existing.id = toolCall.id;
+  if (toolCall.name) existing.name = toolCall.name;
+  if (toolCall.inputDelta) existing.arguments += toolCall.inputDelta;
+  output.toolCalls.set(key, existing);
 }
 
-export function formatAggregatedModelOutput(output: AggregatedModelOutput): Record<string, unknown> {
+export function formatAggregatedModelOutput(
+  output: AggregatedModelOutput,
+): Record<string, unknown> {
   return {
     requestId: output.requestId,
     messageId: output.messageId,
@@ -67,19 +85,19 @@ export function formatAggregatedModelOutput(output: AggregatedModelOutput): Reco
     reasoningLength: output.reasoning.length,
     toolCalls: [...output.toolCalls.values()]
       .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
-      .map(toolCall => ({
+      .map((toolCall) => ({
         ...toolCall,
         parsedArguments: parseJsonObject(toolCall.arguments),
       })),
-  }
+  };
 }
 
 export function summarizeChunk(
-  json: any,
+  json: OpenAIStreamChunk,
   toolCalls = extractToolCalls(json),
 ): Record<string, unknown> {
-  const choice = json.choices?.[0]
-  const delta = choice?.delta ?? {}
+  const choice = json.choices?.[0];
+  const delta = choice?.delta ?? {};
   return {
     id: json.id,
     finishReason: choice?.finish_reason,
@@ -95,134 +113,307 @@ export function summarizeChunk(
     hasMessageToolCalls: Array.isArray(choice?.message?.tool_calls),
     hasLegacyFunctionCall: Boolean(delta.function_call ?? choice?.message?.function_call),
     toolCallCount: toolCalls.length,
-    toolCallNames: toolCalls.map(toolCall => toolCall.name).filter(Boolean),
+    toolCallNames: toolCalls.map((toolCall) => toolCall.name).filter(Boolean),
     usage: json.usage ?? undefined,
     raw: json,
-  }
+  };
 }
 
 export function shouldEmitThinking(options?: ThinkingRuntimeOptions): boolean {
-  return options?.mode === 'provider-blocks'
+  return options?.mode === 'provider-blocks';
 }
 
-export function extractToolCalls(json: any): NormalizedToolCall[] {
-  const choice = json.choices?.[0]
-  const delta = choice?.delta ?? {}
-  const message = choice?.message ?? {}
-  const out: NormalizedToolCall[] = []
+export function extractToolCalls(json: OpenAIStreamChunk): NormalizedToolCall[] {
+  const choice = json.choices?.[0];
+  const delta = choice?.delta ?? {};
+  const message = choice?.message ?? {};
+  const out: NormalizedToolCall[] = [];
 
   for (const toolCall of arrays(delta.tool_calls, message.tool_calls, json.tool_calls).flat()) {
-    const normalized = normalizeToolCall(toolCall, out.length)
-    if (normalized) out.push(normalized)
+    const normalized = normalizeToolCall(toolCall, out.length);
+    if (normalized) out.push(normalized);
   }
 
-  const legacyFunctionCall = delta.function_call ?? message.function_call ?? json.function_call
+  const legacyFunctionCall = delta.function_call ?? message.function_call ?? json.function_call;
   if (legacyFunctionCall) {
-    const normalized = normalizeFunctionCall(legacyFunctionCall, out.length)
-    if (normalized) out.push(normalized)
+    const normalized = normalizeFunctionCall(legacyFunctionCall, out.length);
+    if (normalized) out.push(normalized);
   }
 
-  return out
+  return out;
 }
 
 export function extractReasoning(
-  json: any,
+  json: OpenAIStreamChunk,
   profile: ModelProviderProfile,
 ): ExtractedReasoning | undefined {
-  const fields = profile.reasoning?.outputFields ?? ['reasoning_content', 'reasoning', 'thinking']
-  const choice = json.choices?.[0]
-  const delta = choice?.delta ?? {}
-  const message = choice?.message ?? {}
+  const fields = profile.reasoning?.outputFields ?? ['reasoning_content', 'reasoning', 'thinking'];
+  const choice = json.choices?.[0];
+  const delta = choice?.delta ?? {};
+  const message = choice?.message ?? {};
   for (const field of fields) {
-    const value = delta[field]
-    if (typeof value === 'string') return { text: value, source: 'delta' }
+    const value = delta[field];
+    if (typeof value === 'string') return { text: value, source: 'delta' };
   }
   for (const field of fields) {
-    const value = message[field]
-    if (typeof value === 'string') return { text: value, source: 'message' }
+    const value = message[field];
+    if (typeof value === 'string') return { text: value, source: 'message' };
   }
   for (const field of fields) {
-    const value = json[field]
-    if (typeof value === 'string') return { text: value, source: 'root' }
+    const value = json[field];
+    if (typeof value === 'string') return { text: value, source: 'root' };
   }
-  return undefined
+  return undefined;
 }
 
-export function mergeReasoning(output: AggregatedModelOutput, reasoning: ExtractedReasoning): string {
+export function mergeReasoning(
+  output: AggregatedModelOutput,
+  reasoning: ExtractedReasoning,
+): string {
   if (reasoning.source === 'delta') {
-    output.reasoning += reasoning.text
-    return reasoning.text
+    output.reasoning += reasoning.text;
+    return reasoning.text;
   }
-  const previous = output.reasoning
-  output.reasoning = reasoning.text
-  if (!previous) return reasoning.text
-  if (reasoning.text.startsWith(previous)) return reasoning.text.slice(previous.length)
-  return reasoning.text === previous ? '' : reasoning.text
+  const previous = output.reasoning;
+  output.reasoning = reasoning.text;
+  if (!previous) return reasoning.text;
+  if (reasoning.text.startsWith(previous)) return reasoning.text.slice(previous.length);
+  return reasoning.text === previous ? '' : reasoning.text;
 }
 
-export async function* parseSse(body: ReadableStream<Uint8Array>): AsyncIterable<string> {
-  const decoder = new TextDecoder()
-  const reader = body.getReader()
-  let buffer = ''
-  while (true) {
-    const { value, done } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    let index: number
-    while ((index = buffer.indexOf('\n\n')) !== -1) {
-      const frame = buffer.slice(0, index)
-      buffer = buffer.slice(index + 2)
-      const data = frame
-        .split(/\r?\n/)
-        .filter(line => line.startsWith('data:'))
-        .map(line => line.slice(5).trim())
-        .join('\n')
-      if (data) yield data
+export interface ModelStreamParserOptions {
+  contentType?: string | null;
+  diagnostics?: ModelStreamDiagnostics;
+}
+
+export function hasMalformedToolCallArguments(output: AggregatedModelOutput): boolean {
+  for (const toolCall of output.toolCalls.values()) {
+    const value = toolCall.arguments.trim();
+    if (!value) continue;
+    try {
+      const parsed = JSON.parse(value);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return true;
+    } catch {
+      return true;
     }
+  }
+  return false;
+}
+
+export async function* parseModelStream(
+  body: ReadableStream<Uint8Array>,
+  options: ModelStreamParserOptions = {},
+): AsyncIterable<string> {
+  const contentType = options.contentType?.split(';', 1)[0]?.trim().toLowerCase();
+  if (!contentType || contentType === 'text/event-stream') {
+    yield* parseSse(body, options.diagnostics);
+    return;
+  }
+  if (
+    contentType === 'application/x-ndjson' ||
+    contentType === 'application/ndjson' ||
+    contentType === 'application/jsonl' ||
+    contentType === 'application/json-seq'
+  ) {
+    yield* parseNdjson(body, options.diagnostics);
+    return;
+  }
+  const diagnostics = options.diagnostics ?? createModelStreamDiagnostics('unknown');
+  diagnostics.contentType = options.contentType ?? undefined;
+  diagnostics.transportEnd = 'parse_error';
+  throw createStructuredModelError({
+    code: UNSUPPORTED_STREAM_FORMAT_CODE,
+    message: `Unsupported model stream content type: ${options.contentType ?? 'unknown'}`,
+    source: 'protocol',
+    retryable: false,
+    diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+  });
+}
+
+export async function* parseSse(
+  body: ReadableStream<Uint8Array>,
+  diagnostics?: ModelStreamDiagnostics,
+): AsyncIterable<string> {
+  const state = diagnostics ?? createModelStreamDiagnostics('unknown');
+  state.streamFormat = 'sse';
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const reader = body.getReader();
+  let buffer = '';
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      state.bytesReceived += value.byteLength;
+      state.transportChunkCount += 1;
+      buffer += decodeChunk(decoder, value, true, state);
+      while (true) {
+        const boundary = findSseFrameBoundary(buffer);
+        if (!boundary) break;
+        const frame = buffer.slice(0, boundary.index);
+        buffer = buffer.slice(boundary.index + boundary.length);
+        const payload = parseSseFrame(frame, state);
+        if (payload !== undefined) yield payload;
+      }
+    }
+    buffer += decodeChunk(decoder, undefined, false, state);
+    if (buffer.length > 0) {
+      const payload = parseSseFrame(buffer, state);
+      if (payload !== undefined) yield payload;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export async function* parseNdjson(
+  body: ReadableStream<Uint8Array>,
+  diagnostics?: ModelStreamDiagnostics,
+): AsyncIterable<string> {
+  const state = diagnostics ?? createModelStreamDiagnostics('unknown');
+  state.streamFormat = 'ndjson';
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const reader = body.getReader();
+  let buffer = '';
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      state.bytesReceived += value.byteLength;
+      state.transportChunkCount += 1;
+      buffer += decodeChunk(decoder, value, true, state);
+      let lineBreak: RegExpExecArray | null;
+      while ((lineBreak = /\r?\n/.exec(buffer)) !== null) {
+        const line = buffer.slice(0, lineBreak.index);
+        buffer = buffer.slice(lineBreak.index + lineBreak[0].length);
+        const payload = parseNdjsonLine(line, state);
+        if (payload !== undefined) yield payload;
+      }
+    }
+    buffer += decodeChunk(decoder, undefined, false, state);
+    const payload = parseNdjsonLine(buffer, state);
+    if (payload !== undefined) yield payload;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function parseSseFrame(frame: string, diagnostics: ModelStreamDiagnostics): string | undefined {
+  const dataLines: string[] = [];
+  let meaningfulLine = false;
+  for (const line of frame.split(/\r?\n/)) {
+    if (!line || line.startsWith(':')) continue;
+    if (line === 'data') {
+      dataLines.push('');
+      meaningfulLine = true;
+      continue;
+    }
+    if (line.startsWith('data:')) {
+      const value = line.slice(5);
+      dataLines.push(value.startsWith(' ') ? value.slice(1) : value);
+      meaningfulLine = true;
+      continue;
+    }
+    if (!line.startsWith('event:') && !line.startsWith('id:') && !line.startsWith('retry:')) {
+      meaningfulLine = true;
+    }
+  }
+  if (dataLines.length === 0) {
+    if (meaningfulLine) diagnostics.malformedFrameCount += 1;
+    return undefined;
+  }
+  const payload = dataLines.join('\n');
+  if (!payload) return undefined;
+  markParsedFrame(diagnostics);
+  return payload;
+}
+
+function parseNdjsonLine(line: string, diagnostics: ModelStreamDiagnostics): string | undefined {
+  const payload = line.trim();
+  if (!payload) return undefined;
+  markParsedFrame(diagnostics);
+  return payload;
+}
+
+function markParsedFrame(diagnostics: ModelStreamDiagnostics): void {
+  diagnostics.frameCount += 1;
+  diagnostics.lastEventAt = new Date().toISOString();
+}
+
+function findSseFrameBoundary(buffer: string): { index: number; length: number } | undefined {
+  const match = /\r?\n\r?\n/.exec(buffer);
+  return match ? { index: match.index, length: match[0].length } : undefined;
+}
+
+function decodeChunk(
+  decoder: TextDecoder,
+  value: Uint8Array | undefined,
+  stream: boolean,
+  diagnostics: ModelStreamDiagnostics,
+): string {
+  try {
+    return value ? decoder.decode(value, { stream }) : decoder.decode();
+  } catch (cause) {
+    diagnostics.transportEnd = 'parse_error';
+    throw createStructuredModelError({
+      code: MODEL_STREAM_PARSE_ERROR_CODE,
+      message: 'Model stream contains invalid or truncated UTF-8.',
+      source: 'protocol',
+      retryable: true,
+      diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+      cause,
+    });
   }
 }
 
 function parseJsonObject(value: string): unknown {
-  if (!value.trim()) return undefined
+  if (!value.trim()) return undefined;
   try {
-    return JSON.parse(value)
+    return JSON.parse(value);
   } catch {
-    return undefined
+    return undefined;
   }
 }
 
 function arrays(...values: unknown[]): unknown[][] {
-  return values.filter(Array.isArray) as unknown[][]
+  return values.filter(Array.isArray) as unknown[][];
 }
 
-function normalizeToolCall(value: any, indexFallback: number): NormalizedToolCall | undefined {
-  if (!value || typeof value !== 'object') return undefined
-  const fn = value.function && typeof value.function === 'object' ? value.function : value
-  const input = fn.arguments ?? value.arguments ?? value.input ?? value.parameters ?? ''
+function normalizeToolCall(value: unknown, indexFallback: number): NormalizedToolCall | undefined {
+  const record = objectValue(value);
+  if (!record) return undefined;
+  const fn = objectValue(record.function) ?? record;
+  const input = fn.arguments ?? record.arguments ?? record.input ?? record.parameters ?? '';
   return {
-    index: typeof value.index === 'number' ? value.index : indexFallback,
-    id: stringValue(value.id ?? value.call_id ?? value.tool_call_id),
-    name: stringValue(fn.name ?? value.name),
+    index: typeof record.index === 'number' ? record.index : indexFallback,
+    id: stringValue(record.id ?? record.call_id ?? record.tool_call_id),
+    name: stringValue(fn.name ?? record.name),
     inputDelta: serializeToolInput(input),
-  }
+  };
 }
 
-function normalizeFunctionCall(value: any, index: number): NormalizedToolCall | undefined {
-  if (!value || typeof value !== 'object') return undefined
+function normalizeFunctionCall(value: unknown, index: number): NormalizedToolCall | undefined {
+  const record = objectValue(value);
+  if (!record) return undefined;
   return {
     index,
-    id: stringValue(value.id ?? value.call_id ?? value.tool_call_id),
-    name: stringValue(value.name),
-    inputDelta: serializeToolInput(value.arguments ?? value.input ?? value.parameters ?? ''),
-  }
+    id: stringValue(record.id ?? record.call_id ?? record.tool_call_id),
+    name: stringValue(record.name),
+    inputDelta: serializeToolInput(record.arguments ?? record.input ?? record.parameters ?? ''),
+  };
 }
 
 function serializeToolInput(input: unknown): string {
-  if (typeof input === 'string') return input
-  if (input === undefined || input === null) return ''
-  return JSON.stringify(input)
+  if (typeof input === 'string') return input;
+  if (input === undefined || input === null) return '';
+  return JSON.stringify(input);
 }
 
 function stringValue(value: unknown): string | undefined {
-  return typeof value === 'string' && value.length > 0 ? value : undefined
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+function objectValue(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
 }

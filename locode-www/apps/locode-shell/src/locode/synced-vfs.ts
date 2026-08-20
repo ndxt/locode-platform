@@ -24,6 +24,8 @@ import {
   type SharedFileTreeSyncMode,
   type SharedFileTreeSyncResult,
   type VirtualFileSystemAdapter,
+  type VersionedFileContent,
+  type WorkspaceAtomicWriteOptions,
   type WorkspaceChangeNotification,
   type WorkspaceConflictRecord,
   type WorkspaceFileSyncState,
@@ -273,12 +275,25 @@ interface RemoteDraftVersion {
 type LocalSharedFileContentState = 'clean' | 'dirty' | 'missing';
 
 const LOCAL_CONTENT_MISSING_ERROR_CODE = 'LOCAL_CONTENT_MISSING';
+const AGENT_WRITE_CONFLICT_ERROR_CODE = 'AGENT_WRITE_CONFLICT';
 
 function createLocalContentMissingError(fileId: string): Error & { code: string } {
   const error = new Error(`本地文件内容已丢失，无法保留本地版本: ${fileId}`) as Error & {
     code: string;
   };
   error.code = LOCAL_CONTENT_MISSING_ERROR_CODE;
+  return error;
+}
+
+function workspaceRevisionConflict(
+  fileId: string,
+  expectedRevision: number,
+  currentRevision: number,
+): Error & { code: string } {
+  const error = new Error(
+    `文件已被其他操作修改，拒绝覆盖: ${fileId}（期望版本 ${expectedRevision}，当前版本 ${currentRevision}）`,
+  ) as Error & { code: string };
+  error.code = AGENT_WRITE_CONFLICT_ERROR_CODE;
   return error;
 }
 
@@ -926,6 +941,17 @@ function draftLinkVersionFields(version: RemoteDraftVersion): Partial<LocodeDraf
       ? { lastRemoteUpdatedAt: version.remoteUpdatedAt }
       : {}),
   };
+}
+
+function hasRemoteDraft(link: LocodeDraftLink | undefined): boolean {
+  return Boolean(
+    link &&
+    (link.syncStatus === 'synced' ||
+      link.remoteExists === true ||
+      link.lastPublishedDigest ||
+      link.lastRemoteUpdateTime ||
+      link.lastRemoteUpdatedAt !== undefined),
+  );
 }
 
 function createEmptySharedFileTreeManifest(
@@ -1871,6 +1897,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     Set<(notification?: WorkspaceChangeNotification) => void>
   >();
 
+  private readonly fileWriteTails = new Map<string, Promise<void>>();
+
   private readonly workspaceBroadcastChannel: BroadcastChannel | undefined;
 
   private disposed = false;
@@ -1930,6 +1958,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       window.addEventListener('focus', this.handleWorkspaceResume);
       window.addEventListener('online', this.handleWorkspaceResume);
     }
+  }
+
+  get capabilities(): NonNullable<VirtualFileSystemAdapter['capabilities']> {
+    return this.baseVfs.capabilities ?? {};
   }
 
   private debug(
@@ -1992,6 +2024,40 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       : removeLocodeDraftLinks(projectId, fileIds);
   }
 
+  private async markV1DraftPending(
+    projectId: string,
+    node: FSNodeMetadata,
+    link: LocodeDraftLink | undefined,
+  ): Promise<LocodeDraftLink | undefined> {
+    if (node.type !== 'file' || !isSharedFileType(node.fileType) || !link) return link;
+    const pendingLink: LocodeDraftLink = {
+      ...link,
+      projectId,
+      fileId: node.id,
+      fileType: node.fileType,
+      remoteExists: hasRemoteDraft(link),
+      syncStatus: 'pending',
+      updatedAt: new Date().toISOString(),
+    };
+    await this.saveDraftLink(pendingLink);
+    this.notifyWorkspace(projectId, { changedFileIds: [node.id] });
+    return pendingLink;
+  }
+
+  private async restoreV1DraftSynced(
+    projectId: string,
+    link: LocodeDraftLink | undefined,
+  ): Promise<void> {
+    if (!link || !hasRemoteDraft(link)) return;
+    await this.saveDraftLink({
+      ...link,
+      remoteExists: true,
+      syncStatus: 'synced',
+      updatedAt: new Date().toISOString(),
+    });
+    this.notifyWorkspace(projectId, { changedFileIds: [link.fileId] });
+  }
+
   private async decorateVisibleWorkspaceNodes(
     projectId: string,
     nodes: FSNodeMetadata[],
@@ -2011,7 +2077,16 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const dbDecoratedNodes = await Promise.all(
       visibleNodes.map((node) => decorateDbNodeDisplayName(projectId, this.baseVfs, node)),
     );
-    return await this.decorateCachedApiSwaggerNodes(dbDecoratedNodes, linkByFileId);
+    const syncDecoratedNodes = dbDecoratedNodes.map((node) => {
+      if (node.type !== 'file' || node.syncStatus) return node;
+      const link = linkByFileId.get(node.id);
+      if (!link) return node;
+      return {
+        ...node,
+        syncStatus: link.syncStatus === 'synced' ? ('clean' as const) : ('pending' as const),
+      };
+    });
+    return await this.decorateCachedApiSwaggerNodes(syncDecoratedNodes, linkByFileId);
   }
 
   private async filterVisibleSearchResult(
@@ -4530,7 +4605,59 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     return content;
   }
 
+  async readFileVersioned(projectId: string, fileId: string): Promise<VersionedFileContent> {
+    if (this.baseVfs.readFileVersioned) {
+      try {
+        return await this.baseVfs.readFileVersioned(projectId, fileId);
+      } catch (localError) {
+        if (!this.options.workspaceSyncV2 || !this.syncPersistence) throw localError;
+        await this.loadRemoteWorkspaceFile(projectId, fileId, { localError });
+        return await this.baseVfs.readFileVersioned(projectId, fileId);
+      }
+    }
+    const [node, content] = await Promise.all([
+      this.baseVfs.getNode(projectId, fileId),
+      this.readFile(projectId, fileId),
+    ]);
+    if (!node || node.type !== 'file') throw new Error(`File not found: ${fileId}`);
+    return { node, content, localRevision: node.updatedAt };
+  }
+
+  async writeFileAtomic(
+    projectId: string,
+    fileId: string,
+    content: FileContent,
+    options?: WorkspaceAtomicWriteOptions,
+  ): Promise<VersionedFileContent> {
+    return await this.withFileWriteLock(projectId, fileId, async () => {
+      const before = await this.readFileVersioned(projectId, fileId);
+      if (
+        options?.expectedLocalRevision !== undefined &&
+        before.localRevision !== options.expectedLocalRevision
+      ) {
+        throw workspaceRevisionConflict(
+          fileId,
+          options.expectedLocalRevision,
+          before.localRevision,
+        );
+      }
+      await this.writeFileUnlocked(projectId, fileId, content, options);
+      return await this.readFileVersioned(projectId, fileId);
+    });
+  }
+
   async writeFile(projectId: string, fileId: string, content: FileContent): Promise<void> {
+    await this.withFileWriteLock(projectId, fileId, async () => {
+      await this.writeFileUnlocked(projectId, fileId, content);
+    });
+  }
+
+  private async writeFileUnlocked(
+    projectId: string,
+    fileId: string,
+    content: FileContent,
+    atomicOptions?: WorkspaceAtomicWriteOptions,
+  ): Promise<void> {
     const node = await this.baseVfs.getNode(projectId, fileId);
     if (node?.type === 'file' && node.fileType === 'flow') {
       const blockReason = getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined);
@@ -4545,9 +4672,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       node?.type === 'file' &&
       (isSharedFileType(node.fileType) || node.fileType === REACT_PAGE_MODULE_FILE_TYPE);
     const versionedWrite = shouldTrackLocalRevision
-      ? await this.syncPersistence!.writeFileAtomic(projectId, fileId, content)
+      ? await this.syncPersistence!.writeFileAtomic(projectId, fileId, content, atomicOptions)
       : undefined;
-    if (!versionedWrite) {
+    if (!versionedWrite && atomicOptions && this.baseVfs.writeFileAtomic) {
+      await this.baseVfs.writeFileAtomic(projectId, fileId, content, {
+        ...atomicOptions,
+        trackSync: false,
+      });
+    } else if (!versionedWrite) {
       await this.baseVfs.writeFile(projectId, fileId, content);
     }
     const persistedNode = versionedWrite?.node ?? node;
@@ -4604,6 +4736,22 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         this.notifyWorkspace(projectId);
         return;
       }
+      await this.saveDraftLink({
+        ...(ownerLink ?? {
+          projectId,
+          fileId: owner.id,
+          fileType: REACT_PAGE_FILE_TYPE,
+          remoteId: owner.id,
+        }),
+        projectId,
+        fileId: owner.id,
+        fileType: REACT_PAGE_FILE_TYPE,
+        remoteId: ownerLink?.remoteId ?? owner.id,
+        remoteExists: hasRemoteDraft(ownerLink),
+        syncStatus: 'pending',
+        updatedAt: new Date().toISOString(),
+      });
+      this.notifyWorkspace(projectId, { changedFileIds: [owner.id] });
       await this.ensureFileModule();
       await this.syncReactPageDraft(projectId, owner, ownerContent, ownerLink, projectFiles);
       return;
@@ -4672,6 +4820,22 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       this.notifyWorkspace(projectId);
       return;
     }
+    await this.saveDraftLink({
+      ...(existingLink ?? {
+        projectId,
+        fileId: persistedNode.id,
+        fileType: persistedNode.fileType,
+        remoteId: persistedNode.id,
+      }),
+      projectId,
+      fileId: persistedNode.id,
+      fileType: persistedNode.fileType,
+      remoteId: existingLink?.remoteId ?? persistedNode.id,
+      remoteExists: hasRemoteDraft(existingLink),
+      syncStatus: 'pending',
+      updatedAt: new Date().toISOString(),
+    });
+    this.notifyWorkspace(projectId, { changedFileIds: [persistedNode.id] });
     await this.ensureFileModule();
     if (persistedNode.fileType === REACT_PAGE_FILE_TYPE) {
       await this.syncReactPageDraft(
@@ -4712,6 +4876,28 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       [],
       `writeFile:${persistedNode.fileType}:${persistedNode.name}`,
     );
+  }
+
+  private async withFileWriteLock<T>(
+    projectId: string,
+    fileId: string,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    const key = `${projectId}\u0000${fileId}`;
+    const previous = this.fileWriteTails.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = previous.catch(() => undefined).then(() => gate);
+    this.fileWriteTails.set(key, tail);
+    await previous.catch(() => undefined);
+    try {
+      return await operation();
+    } finally {
+      release();
+      if (this.fileWriteTails.get(key) === tail) this.fileWriteTails.delete(key);
+    }
   }
 
   async deleteNodes(projectId: string, nodeIds: string[]): Promise<DeleteNodesResult> {
@@ -5007,6 +5193,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           await this.recycleRemoteFile(target.fileType, target.remoteId);
           successfulRemoteIds.add(target.remoteId);
         } catch (error) {
+          if (error instanceof LocodeApiError && error.status === 404) {
+            // The remote draft is already gone (e.g. recycled by an earlier
+            // delete whose manifest upload failed). Treat the recycle as
+            // idempotent so the local delete and tombstone still proceed;
+            // otherwise the node could never be deleted again.
+            successfulRemoteIds.add(target.remoteId);
+            return;
+          }
           const message = errorMessage(error);
           for (const nodeId of target.nodeIds) {
             failedRemoteNodeIds.add(nodeId);
@@ -5235,6 +5429,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
 
     const content = await this.baseVfs.readFile(projectId, nodeId);
     const existingLink = await this.loadDraftLink(projectId, nodeId);
+    let pendingLink = await this.markV1DraftPending(projectId, renamedNode, existingLink);
     await this.ensureFileModule();
     if (renamedNode.fileType === REACT_PAGE_FILE_TYPE) {
       await this.syncReactPageDraft(projectId, renamedNode, content, existingLink);
@@ -5244,12 +5439,23 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       await this.syncApiDraft(projectId, renamedNode, content, existingLink);
     } else {
       if (getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined)) {
-        await this.syncSharedFileTreeFromLocal(projectId, [], `rename:${nodeId}->${newName}`);
+        await this.syncSharedFileTreeFromLocal(projectId, [], `rename:${nodeId}->${newName}`, [
+          nodeId,
+        ]);
+        if (existingLink?.syncStatus === 'synced') {
+          await this.restoreV1DraftSynced(projectId, pendingLink);
+        }
         return renamedNode;
       }
       await this.syncFlowDraft(projectId, renamedNode, content, existingLink);
     }
-    await this.syncSharedFileTreeFromLocal(projectId, [], `rename:${nodeId}->${newName}`);
+    pendingLink = await this.markV1DraftPending(
+      projectId,
+      renamedNode,
+      (await this.loadDraftLink(projectId, nodeId)) ?? pendingLink,
+    );
+    await this.syncSharedFileTreeFromLocal(projectId, [], `rename:${nodeId}->${newName}`, [nodeId]);
+    await this.restoreV1DraftSynced(projectId, pendingLink);
     return renamedNode;
   }
 
@@ -5308,11 +5514,23 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       this.notifyWorkspace(projectId);
       return node;
     }
+    const existingLink =
+      node.type === 'file' && isSharedFileType(node.fileType)
+        ? await this.loadDraftLink(projectId, node.id)
+        : undefined;
+    const pendingLink =
+      node.type === 'file' && isSharedFileType(node.fileType)
+        ? await this.markV1DraftPending(projectId, node, existingLink)
+        : undefined;
     await this.syncSharedFileTreeFromLocal(
       projectId,
       [],
       `move:${nodeId}->${newParentId ?? 'root'}`,
+      [nodeId],
     );
+    if (existingLink?.syncStatus === 'synced') {
+      await this.restoreV1DraftSynced(projectId, pendingLink);
+    }
     return node;
   }
 
@@ -6238,9 +6456,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     projectId: string,
     tombstones: SharedFileTreeTombstone[] = [],
     reason = 'unknown',
+    includePendingFileIds: readonly string[] = [],
   ): Promise<SharedFileTreeSyncResult> {
     return await runSharedFileTreeExclusive(this.options.applicationId, () =>
-      this.syncSharedFileTreeFromLocalUnlocked(projectId, tombstones, reason),
+      this.syncSharedFileTreeFromLocalUnlocked(
+        projectId,
+        tombstones,
+        reason,
+        includePendingFileIds,
+      ),
     );
   }
 
@@ -6248,6 +6472,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     projectId: string,
     tombstones: SharedFileTreeTombstone[] = [],
     reason = 'unknown',
+    includePendingFileIds: readonly string[] = [],
   ): Promise<SharedFileTreeSyncResult> {
     this.debug(
       'shared-tree:sync-from-local:start',
@@ -6287,6 +6512,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       projectId,
       existingManifest,
       mergedTombstones,
+      new Set(includePendingFileIds),
     );
     if (isSameSharedFileTreeManifestContent(existingManifest, manifest)) {
       if (storageState.source === 'legacyModuleConfig') {
@@ -6384,6 +6610,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     projectId: string,
     existingManifest: SharedFileTreeManifest,
     tombstones: SharedFileTreeTombstone[],
+    includePendingFileIds: ReadonlySet<string> = new Set(),
   ): Promise<{ manifest: SharedFileTreeManifest; skippedFileIds: string[] }> {
     const nodes = await this.baseVfs.listTree(projectId);
     const expandedTombstones = expandSharedDirectoryTombstones(existingManifest, tombstones);
@@ -6413,7 +6640,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         continue;
       }
       const link = await this.loadDraftLink(projectId, node.id);
-      if (link?.syncStatus !== 'synced' || link.visibility === 'recovery') {
+      const includeExplicitPending =
+        includePendingFileIds.has(node.id) &&
+        link?.syncStatus === 'pending' &&
+        hasRemoteDraft(link);
+      if (
+        !link ||
+        (link.syncStatus !== 'synced' && !includeExplicitPending) ||
+        link.visibility === 'recovery'
+      ) {
         skippedFileIds.add(node.id);
         continue;
       }
@@ -8093,7 +8328,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           : {}),
         ...(gatewayDocument?.meta?.apiTag ? { apiTag: gatewayDocument.meta.apiTag } : {}),
         ...(gatewayDocument?.meta?.fakeData ? { fakeData: gatewayDocument.meta.fakeData } : {}),
-        ...(existingLink?.syncStatus === 'synced'
+        ...(hasRemoteDraft(existingLink)
           ? {}
           : {
               ...(userCode ? { creator: userCode } : {}),
@@ -8114,7 +8349,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         ...(flowDocument
           ? stripUndefined(extractFlowAttrs(flowDocument) as Record<string, unknown>)
           : {}),
-        ...(existingLink?.syncStatus === 'synced'
+        ...(hasRemoteDraft(existingLink)
           ? {}
           : {
               ...(userCode ? { creator: userCode } : {}),
@@ -8437,10 +8672,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       ...(userCode ? { lastUpdator: userCode } : {}),
       lastUpdateTime: now,
     };
-    const response =
-      existingLink?.syncStatus === 'synced'
-        ? await this.client.request<unknown>('/page/info/draft', { method: 'PUT', body })
-        : await this.client.request<unknown>('/page/info/draft', { method: 'POST', body });
+    const response = hasRemoteDraft(existingLink)
+      ? await this.client.request<unknown>('/page/info/draft', { method: 'PUT', body })
+      : await this.client.request<unknown>('/page/info/draft', { method: 'POST', body });
     const returnedRemoteId = getRemoteId(response, ['pageId']);
     if (returnedRemoteId && returnedRemoteId !== remoteId) {
       throw new Error(`后台返回的代码页面ID与请求不一致: ${remoteId} -> ${returnedRemoteId}`);
@@ -8452,6 +8686,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       fileId: node.id,
       fileType: REACT_PAGE_FILE_TYPE,
       remoteId: nextRemoteId,
+      remoteExists: true,
       syncStatus: 'synced',
       lastSyncedDigest: nextDigest,
       lastPublishedDigest: nextDigest,
@@ -8477,7 +8712,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       splitPageSchemaForDraft(pageSchema);
     const preservedTests =
       !hasOwnKey(pageSchema as unknown as Record<string, unknown>, 'tests') &&
-      existingLink?.syncStatus === 'synced'
+      hasRemoteDraft(existingLink)
         ? extractPageDraftTests(
             await this.client
               .request<unknown>(`/page/info/draft/${remoteId}`)
@@ -8496,10 +8731,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       ...(userCode ? { lastUpdator: userCode } : {}),
       lastUpdateTime: now,
     };
-    const response =
-      existingLink?.syncStatus === 'synced'
-        ? await this.client.request<unknown>('/page/info/draft', { method: 'PUT', body })
-        : await this.client.request<unknown>('/page/info/draft', { method: 'POST', body });
+    const response = hasRemoteDraft(existingLink)
+      ? await this.client.request<unknown>('/page/info/draft', { method: 'PUT', body })
+      : await this.client.request<unknown>('/page/info/draft', { method: 'POST', body });
     const returnedRemoteId = getRemoteId(response, ['pageId']);
     if (returnedRemoteId && returnedRemoteId !== remoteId) {
       throw new Error(`后台返回的页面ID与请求不一致: ${remoteId} -> ${returnedRemoteId}`);
@@ -8513,6 +8747,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         ? (node.fileType as PageSchemaFileType)
         : 'page',
       remoteId: nextRemoteId,
+      remoteExists: true,
       syncStatus: 'synced',
       lastSyncedDigest: nextDigest,
       ...(existingLink?.lastPublishedDigest
@@ -8542,10 +8777,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const nextDigest = getDraftDigest(node, content);
     const topUnit = this.options.getTopUnit?.();
     const userCode = this.options.getUserCode?.();
-    const currentRemoteDraft =
-      existingLink?.syncStatus === 'synced'
-        ? await this.client.request<unknown>(`/dde/info/draft/${remoteId}`).catch(() => undefined)
-        : undefined;
+    const currentRemoteDraft = hasRemoteDraft(existingLink)
+      ? await this.client.request<unknown>(`/dde/info/draft/${remoteId}`).catch(() => undefined)
+      : undefined;
     const existingSchemaProps = parseOptionalJsonRecord(
       isRecord(currentRemoteDraft) ? currentRemoteDraft.schemaProps : undefined,
     );
@@ -8553,7 +8787,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       ? applyTestsToGatewaySchemaProps(
           buildGatewaySchemaProps(gatewayDocument, existingSchemaProps),
           !hasOwnKey(gatewayDocument as unknown as Record<string, unknown>, 'tests') &&
-            existingLink?.syncStatus === 'synced'
+            hasRemoteDraft(existingLink)
             ? extractApiDraftTests(currentRemoteDraft)
             : undefined,
         )
@@ -8587,7 +8821,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         : {}),
       ...(gatewayDocument?.meta?.apiTag ? { apiTag: gatewayDocument.meta.apiTag } : {}),
       ...(gatewayDocument?.meta?.fakeData ? { fakeData: gatewayDocument.meta.fakeData } : {}),
-      ...(existingLink?.syncStatus === 'synced'
+      ...(hasRemoteDraft(existingLink)
         ? {}
         : {
             ...(userCode ? { creator: userCode } : {}),
@@ -8596,10 +8830,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       ...(userCode ? { lastUpdator: userCode } : {}),
       lastUpdateTime: now,
     };
-    const response =
-      existingLink?.syncStatus === 'synced'
-        ? await this.client.request<unknown>('/dde/info/draft', { method: 'PUT', body })
-        : await this.client.request<unknown>('/dde/info/draft', { method: 'POST', body });
+    const response = hasRemoteDraft(existingLink)
+      ? await this.client.request<unknown>('/dde/info/draft', { method: 'PUT', body })
+      : await this.client.request<unknown>('/dde/info/draft', { method: 'POST', body });
     const returnedRemoteId = getRemoteId(response, ['optApiId']);
     if (returnedRemoteId && returnedRemoteId !== remoteId) {
       throw new Error(`后台返回的接口ID与请求不一致: ${remoteId} -> ${returnedRemoteId}`);
@@ -8611,6 +8844,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       fileId: node.id,
       fileType: 'api',
       remoteId: nextRemoteId,
+      remoteExists: true,
       syncStatus: 'synced',
       lastSyncedDigest: nextDigest,
       ...(existingLink?.lastPublishedDigest
@@ -8644,7 +8878,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const nextDigest = getDraftDigest(node, content);
     const topUnit = this.options.getTopUnit?.();
     const userCode = this.options.getUserCode?.();
-    const hasRemoteFlowDraft = existingLink?.syncStatus === 'synced';
+    const hasRemoteFlowDraft = hasRemoteDraft(existingLink);
     const buildBody = (useRemoteFlowDraft: boolean): FlowDraftPayload => ({
       flowCode: remoteId,
       flowName: getNodeName(node, content),
@@ -8691,6 +8925,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       fileId: node.id,
       fileType: 'flow',
       remoteId: nextRemoteId,
+      remoteExists: true,
       syncStatus: 'synced',
       lastSyncedDigest: nextDigest,
       ...(existingLink?.lastPublishedDigest

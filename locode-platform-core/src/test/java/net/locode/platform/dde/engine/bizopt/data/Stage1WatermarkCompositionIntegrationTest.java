@@ -12,6 +12,7 @@ import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.sql.*;
@@ -25,6 +26,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /** M1.3 项目水位模板真实库验收：窗口、重叠和目标 merge 幂等。 */
+@Tag("middle-platform")
 class Stage1WatermarkCompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
 
     private static final String SOURCE_TABLE = "dde_acc_stage1_wm_source";

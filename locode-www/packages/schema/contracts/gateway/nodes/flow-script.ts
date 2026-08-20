@@ -6,7 +6,7 @@ export const flowScriptProps: ContractProps = [
   propEntry(
     'script',
     textProp(
-      '流程脚本内容（字符串），支持 setValue/saveValue/saveGlobalValue/saveSuperValue/saveParentValue/setNextOptUser/closeNodes/closeAllIsolatedNodes/closeAllOtherNodes/deleteFlowWorkTeam/assignFlowWorkTeam/deleteFlowOrganize/assignFlowOrganize/runIf',
+      '流程脚本内容（工作流专用 DSL，非 JavaScript，语法高亮按 JavaScript 近似处理），支持 setValue/saveValue/saveGlobalValue/saveSuperValue/saveParentValue/setNextOptUser/closeNodes/closeAllIsolatedNodes/closeAllOtherNodes/deleteFlowWorkTeam/assignFlowWorkTeam/deleteFlowOrganize/assignFlowOrganize/runIf/event/parentEvent/sendMessage',
       { setter: { type: 'code', language: 'javascript' } },
     ),
   ),

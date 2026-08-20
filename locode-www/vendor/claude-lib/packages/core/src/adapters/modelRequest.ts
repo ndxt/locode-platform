@@ -1,17 +1,15 @@
-import type { ModelRequest } from './types.js'
-import type { ModelProviderProfile } from './modelProfiles/types.js'
-import type { RuntimeContentBlock, RuntimeMessage } from '../protocol/events.js'
-import type { RuntimeToolSchema } from '../protocol/tools.js'
-import type { OpenAICompatibleModelAdapterOptions } from './model.js'
+import type { ModelRequest } from './types.js';
+import type { ModelProviderProfile } from './modelProfiles/types.js';
+import type { RuntimeContentBlock, RuntimeMessage } from '../protocol/events.js';
+import type { RuntimeToolSchema } from '../protocol/tools.js';
+import { isRawToolInput } from '../tools/toolInputAdmission.js';
+import type { OpenAICompatibleModelAdapterOptions } from './model.js';
 import {
   applyChatWebSearchOptions,
   resolveWebSearchConfig,
   type ResolvedWebSearchConfig,
-} from './modelWebSearch.js'
-import {
-  applyChatThinkingOptions,
-  applyResponsesThinkingOptions,
-} from './modelThinking.js'
+} from './modelWebSearch.js';
+import { applyChatThinkingOptions, applyResponsesThinkingOptions } from './modelThinking.js';
 
 export function buildRequestBody(
   options: OpenAICompatibleModelAdapterOptions,
@@ -37,7 +35,7 @@ export function buildRequestBody(
       : {}),
     ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
     ...(options.topP !== undefined ? { top_p: options.topP } : {}),
-  }
+  };
   const withWebSearch = applyChatWebSearchOptions(
     body,
     resolveWebSearchConfig({
@@ -46,13 +44,13 @@ export function buildRequestBody(
       model,
       baseURL: options.baseURL,
     }),
-  )
+  );
   return applyChatThinkingOptions(withWebSearch, {
     profile,
     request,
     model,
     baseURL: options.baseURL,
-  })
+  });
 }
 
 export function buildResponsesRequestBody(
@@ -72,7 +70,7 @@ export function buildResponsesRequestBody(
     ...(options.maxTokens !== undefined ? { max_output_tokens: options.maxTokens } : {}),
     ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
     ...(options.topP !== undefined ? { top_p: options.topP } : {}),
-    ...(request.toolChoice ?? options.toolChoice ?? profile.request?.toolChoice
+    ...((request.toolChoice ?? options.toolChoice ?? profile.request?.toolChoice)
       ? { tool_choice: request.toolChoice ?? options.toolChoice ?? profile.request?.toolChoice }
       : {}),
     ...(webSearch.forcedSearch !== undefined || webSearch.searchOptions
@@ -85,20 +83,20 @@ export function buildResponsesRequestBody(
           },
         }
       : {}),
-  }
+  };
   return applyResponsesThinkingOptions(body, {
     profile,
     request,
     model,
     baseURL: options.baseURL,
-  })
+  });
 }
 
 export function resolveMaxTokensField(
   options: OpenAICompatibleModelAdapterOptions,
   profile: ModelProviderProfile,
 ): 'max_tokens' | 'max_completion_tokens' {
-  return options.maxTokensField ?? profile.request?.maxTokensField ?? 'max_tokens'
+  return options.maxTokensField ?? profile.request?.maxTokensField ?? 'max_tokens';
 }
 
 export function resolveToolChoice(
@@ -106,11 +104,11 @@ export function resolveToolChoice(
   profile: ModelProviderProfile,
   request: ModelRequest,
 ): unknown {
-  return request.toolChoice ?? options.toolChoice ?? profile.request?.toolChoice ?? 'auto'
+  return request.toolChoice ?? options.toolChoice ?? profile.request?.toolChoice ?? 'auto';
 }
 
 export function stringValue(value: unknown): string | undefined {
-  return typeof value === 'string' && value.length > 0 ? value : undefined
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
 export function toOpenAITool(tool: RuntimeToolSchema): unknown {
@@ -121,7 +119,7 @@ export function toOpenAITool(tool: RuntimeToolSchema): unknown {
       description: tool.description,
       parameters: tool.inputSchema,
     },
-  }
+  };
 }
 
 export function toOpenAIResponsesTool(tool: RuntimeToolSchema): unknown {
@@ -130,54 +128,68 @@ export function toOpenAIResponsesTool(tool: RuntimeToolSchema): unknown {
     name: tool.name,
     description: tool.description,
     parameters: tool.inputSchema,
-  }
+  };
 }
 
 export function toOpenAIMessages(
   system: string,
   messages: RuntimeMessage[],
   options: {
-    profile: ModelProviderProfile
-    replayReasoningContent?: boolean
+    profile: ModelProviderProfile;
+    replayReasoningContent?: boolean;
   },
 ): unknown[] {
-  const out: unknown[] = [{ role: 'system', content: system }]
+  const out: unknown[] = [{ role: 'system', content: system }];
 
   for (let index = 0; index < messages.length; index += 1) {
-    const message = messages[index]
+    const message = messages[index];
     if (message.role === 'assistant') {
-      const toolCalls = (message.toolCalls ?? []).filter(call => call.id && call.name)
-      const hasText = typeof message.content === 'string' && message.content.length > 0
-      if (!hasText && toolCalls.length === 0) continue
+      const allToolCalls = (message.toolCalls ?? []).filter((call) => call.id && call.name);
+      const ignoredToolCallIds = new Set(
+        allToolCalls.filter((call) => isRawToolInput(call.input)).map((call) => call.id),
+      );
+      const toolCalls = allToolCalls.filter((call) => !ignoredToolCallIds.has(call.id));
+      const hasText = typeof message.content === 'string' && message.content.length > 0;
+      if (!hasText && toolCalls.length === 0) continue;
 
-      const toolResultGroup = toolCalls.length > 0
-        ? collectImmediateToolResults(messages, index, toolCalls.map(call => call.id))
-        : undefined
+      const toolResultGroup =
+        toolCalls.length > 0
+          ? collectImmediateToolResults(
+              messages,
+              index,
+              toolCalls.map((call) => call.id),
+              ignoredToolCallIds,
+            )
+          : undefined;
       if (toolCalls.length > 0 && !toolResultGroup?.complete) {
         if (hasText) {
           out.push({
             role: 'assistant',
             content: message.content,
-          })
+          });
         }
-        continue
+        continue;
       }
 
-      const reasoningContent = reasoningContentFromMessage(message)
-      const replayField = reasoningReplayField(message, options.profile, options.replayReasoningContent)
+      const reasoningContent = reasoningContentFromMessage(message);
+      const replayField = reasoningReplayField(
+        message,
+        options.profile,
+        options.replayReasoningContent,
+      );
       const openAIMessage: Record<string, unknown> = {
         role: 'assistant',
         content: hasText ? message.content : null,
-      }
+      };
       if (
         replayField &&
         (reasoningContent !== undefined ||
           shouldReplayEmptyToolCallReasoning(message, options.profile))
       ) {
-        openAIMessage[replayField] = reasoningContent ?? ''
+        openAIMessage[replayField] = reasoningContent ?? '';
       }
       if (toolCalls.length > 0) {
-        openAIMessage.tool_calls = toolCalls.map(call => {
+        openAIMessage.tool_calls = toolCalls.map((call) => {
           return {
             id: call.id,
             type: 'function',
@@ -185,25 +197,25 @@ export function toOpenAIMessages(
               name: call.name,
               arguments: JSON.stringify(call.input ?? {}),
             },
-          }
-        })
+          };
+        });
       }
-      out.push(openAIMessage)
+      out.push(openAIMessage);
       if (toolResultGroup?.complete) {
         for (const toolMessage of toolResultGroup.messages) {
           out.push({
             role: 'tool',
             tool_call_id: toolMessage.toolCallId,
             content: toolMessage.content,
-          })
+          });
         }
-        index = toolResultGroup.endIndex
+        index = toolResultGroup.endIndex;
       }
-      continue
+      continue;
     }
 
     if (message.role === 'tool') {
-      continue
+      continue;
     }
 
     out.push({
@@ -211,57 +223,60 @@ export function toOpenAIMessages(
       content: message.contentBlocks?.length
         ? toOpenAIContentBlocks(message.contentBlocks)
         : message.content,
-    })
+    });
   }
 
-  return out
+  return out;
 }
 
 function collectImmediateToolResults(
   messages: RuntimeMessage[],
   assistantIndex: number,
   toolCallIds: string[],
+  ignoredToolCallIds: ReadonlySet<string> = new Set(),
 ): { complete: boolean; messages: RuntimeMessage[]; endIndex: number } {
-  const expected = new Set(toolCallIds)
-  const seen = new Set<string>()
-  const toolMessages: RuntimeMessage[] = []
-  let index = assistantIndex + 1
+  const expected = new Set(toolCallIds);
+  const seen = new Set<string>();
+  const toolMessages: RuntimeMessage[] = [];
+  let index = assistantIndex + 1;
 
   while (index < messages.length) {
-    const candidate = messages[index]
-    if (candidate.role !== 'tool') break
-    const id = candidate.toolCallId
-    if (!id || !expected.has(id) || seen.has(id)) break
-    seen.add(id)
-    toolMessages.push(candidate)
-    index += 1
+    const candidate = messages[index];
+    if (candidate.role !== 'tool') break;
+    const id = candidate.toolCallId;
+    if (id && ignoredToolCallIds.has(id)) {
+      index += 1;
+      continue;
+    }
+    if (!id || !expected.has(id) || seen.has(id)) break;
+    seen.add(id);
+    toolMessages.push(candidate);
+    index += 1;
     if (seen.size === expected.size) {
-      return { complete: true, messages: toolMessages, endIndex: index - 1 }
+      return { complete: true, messages: toolMessages, endIndex: index - 1 };
     }
   }
 
-  return { complete: false, messages: [], endIndex: assistantIndex }
+  return { complete: false, messages: [], endIndex: assistantIndex };
 }
 
 function resolveIncludeUsage(
   options: OpenAICompatibleModelAdapterOptions,
   profile: ModelProviderProfile,
 ): boolean {
-  return options.includeUsage ?? profile.request?.includeUsage ?? true
+  return options.includeUsage ?? profile.request?.includeUsage ?? true;
 }
 
 function toOpenAIContentBlocks(blocks: RuntimeContentBlock[]): unknown[] {
-  return blocks.map(block => {
-    if (block.type === 'text') return { type: 'text', text: block.text }
+  return blocks.map((block) => {
+    if (block.type === 'text') return { type: 'text', text: block.text };
     return {
       type: 'image_url',
       image_url: {
-        url: block.data
-          ? `data:${block.mimeType ?? 'image/png'};base64,${block.data}`
-          : block.uri,
+        url: block.data ? `data:${block.mimeType ?? 'image/png'};base64,${block.data}` : block.uri,
       },
-    }
-  })
+    };
+  });
 }
 
 function reasoningReplayField(
@@ -274,15 +289,15 @@ function reasoningReplayField(
       ? 'always'
       : override === false
         ? 'never'
-        : profile.reasoning?.replay ?? 'never'
-  if (replay === 'never') return undefined
-  if (replay === 'assistant_tool_calls' && !message.toolCalls?.length) return undefined
-  return profile.reasoning?.replayField ?? 'reasoning_content'
+        : (profile.reasoning?.replay ?? 'never');
+  if (replay === 'never') return undefined;
+  if (replay === 'assistant_tool_calls' && !message.toolCalls?.length) return undefined;
+  return profile.reasoning?.replayField ?? 'reasoning_content';
 }
 
 function reasoningContentFromMessage(message: RuntimeMessage): string | undefined {
-  const value = message.metadata?.reasoningContent
-  return typeof value === 'string' ? value : undefined
+  const value = message.metadata?.reasoningContent;
+  return typeof value === 'string' ? value : undefined;
 }
 
 function shouldReplayEmptyToolCallReasoning(
@@ -290,7 +305,6 @@ function shouldReplayEmptyToolCallReasoning(
   profile: ModelProviderProfile,
 ): boolean {
   return Boolean(
-    message.toolCalls?.length &&
-      profile.reasoning?.replayEmptyToolCallReasoning === true,
-  )
+    message.toolCalls?.length && profile.reasoning?.replayEmptyToolCallReasoning === true,
+  );
 }

@@ -1,14 +1,9 @@
 package net.locode.platform.workflow.dto;
 
-import com.alibaba.fastjson2.JSON;
-import com.centit.support.algorithm.CollectionsOpt;
-import com.centit.support.network.UrlOptUtils;
 import lombok.Data;
 import net.locode.platform.framework.dictionary.DictionaryMap;
-import org.apache.commons.lang3.StringUtils;
 
 import java.util.Date;
-import java.util.Map;
 
 /**
  * create by scaffold
@@ -78,25 +73,6 @@ public class UserTask  {
     // Constructors
     /** default constructor */
     public UserTask() {
-    }
-
-    public String getNodeOptUrl(){
-        Map<String, Object> urlParams =
-            CollectionsOpt.createHashMap("applicationId", this.getApplicationId(),
-                "moduleId", this.getModuleId(),
-                "optApiId", this.getOptApiId(),
-                "optParam", this.getOptParam(),
-                "flowInstId", this.getFlowInstId(),
-                "nodeInstId", this.getNodeInstId(),
-                "flowOptTag", this.getFlowOptTag(),
-                "flowCode", this.getFlowCode(),
-                "grantor", this.getGrantor()
-            );
-        if(StringUtils.isNotBlank(this.getOptParam() )){
-            urlParams.putAll(
-                UrlOptUtils.splitUrlParamter(this.getOptParam()));
-        }
-        return JSON.toJSONString(urlParams);
     }
 
     public void copy(UserTask other) {
