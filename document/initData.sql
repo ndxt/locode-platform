@@ -111,6 +111,8 @@ INSERT INTO f_data_catalog
 (CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, source_id)
 VALUES('redisProperty', 'redis数据库资源配置', 'F', 'L', '', '{"dataCode":{"isUse":"T","value":"编码"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2021-12-23 14:43:59', NULL, '', '1', NULL, NULL, 'system', NULL);
 
+INSERT INTO f_data_catalog (CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, source_id)
+VALUES('dataBaseProperty', '数据库资源配置', 'F', 'L', '数据库连接池 属性列表', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2023-11-17 11:05:47', NULL, '', '1', NULL, NULL, 'system', NULL);
 -- 字典明细
 INSERT INTO f_data_dictionary
 (CATALOG_CODE, DATA_CODE, EXTRA_CODE, PARENT_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
@@ -304,6 +306,51 @@ VALUES('SQLServer', 'defaultPort', NULL, NULL, 'T', '1433', 'U', NULL, '2021-12-
 INSERT INTO f_data_dictionary
 (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
 VALUES('SQLServer', 'pattern', NULL, NULL, 'T', 'jdbc:sqlserver://%s:%s;DatabaseName=%s', 'U', NULL, '2021-12-23 14:43:59', NULL);
+
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'connectionInitSqls', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'connectionTimeout', '', NULL, 'T', 'connectionTimeout', 'S', '', '2023-11-17 11:05:52',  1);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'driverClassName', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'exceptionSorter', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'filters', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'initialSize', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'maxActive', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'maxIdle', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'maxLifetime', '', NULL, 'T', 'maxLifetime', 'S', NULL, '2023-11-17 11:05:52',  2);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'maxOpenPreparedStatements', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'maxWait', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'minEvictableIdleTimeMillis', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'minIdle', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'numTestsPerEvictionRun', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'poolPreparedStatements', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'proxyFilters', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'testOnBorrow', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'testOnReturn', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'testWhileIdle', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'timeBetweenEvictionRunsMillis', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'validationQuery', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('dataBaseProperty', 'validationTimeout', '', NULL, 'T', 'validationTimeout', 'S', '', '2023-11-17 11:05:52',  3);
 
 -- 初始化内置校验规则
 INSERT INTO f_data_check_rule

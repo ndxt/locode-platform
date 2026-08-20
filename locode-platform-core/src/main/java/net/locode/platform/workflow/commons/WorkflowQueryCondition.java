@@ -29,6 +29,8 @@ public class WorkflowQueryCondition {
     private String state;
     private String flowState;
     private String nodeState;
+    /** 含归档数据开关（R-D2）：默认 false——终态归档实例从常规列表/统计/已办中排除 */
+    private boolean includeArchived;
     private String applicationId;
     private String moduleId;
     private String nodeInstId;
@@ -160,6 +162,11 @@ public class WorkflowQueryCondition {
         } else {
             put(filter, "flowState", flowState);
             put(filter, "nodeState", StringUtils.defaultIfBlank(state, nodeState));
+        }
+        // R-D2 归档口径：默认排除已归档实例（excludeArchived 有值即命中各 SQL 的条件段）；
+        // includeArchived=true 时不放该键，查询含归档数据（管理端查档）
+        if (!includeArchived) {
+            filter.put("excludeArchived", Boolean.TRUE);
         }
         put(filter, GeneralJsonObjectDao.TABLE_SORT_FIELD, sortField);
         put(filter, GeneralJsonObjectDao.TABLE_SORT_ORDER, sortOrder);

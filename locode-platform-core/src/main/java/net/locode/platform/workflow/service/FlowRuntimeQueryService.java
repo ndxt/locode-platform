@@ -42,4 +42,9 @@ public interface FlowRuntimeQueryService {
     List<FlowWarning> listFlowWarningByNodeInst(String nodeInstId, PageDesc pageDesc);
 
     List<FlowWarning> listFlowWarningByWarningCode(String warningCode, PageDesc pageDesc);
+
+    /**
+     * 超时死信清单（R-C）：warningType='D'（重试超限）记录，按租户分页。
+     */
+    List<FlowWarning> listDeadLetterWarnings(String topUnit, PageDesc pageDesc);
 }

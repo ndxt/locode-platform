@@ -54,7 +54,11 @@ public abstract class AbstractDBConnectPools {
         PoolParameters parameters = validatePoolParameters(dsDesc);
         HikariDataSource ds = new HikariDataSource();
         DBType dbType = DBType.mapDBType(dsDesc.getDatabaseUrl());
-        ds.setDriverClassName(DBType.getDbDriver(dbType));
+        String driverClassName = StringBaseOpt.castObjectToString(dsDesc.getExtProp("driverClassName"));
+        if(StringUtils.isBlank(driverClassName)){
+            driverClassName = DBType.getDBTypeName(dbType);
+        }
+        ds.setDriverClassName(driverClassName);
         ds.setUsername(dsDesc.getUsername());
         ds.setPassword(dsDesc.getClearPassword());
         String jdbcUrl = dsDesc.getDatabaseUrl();
