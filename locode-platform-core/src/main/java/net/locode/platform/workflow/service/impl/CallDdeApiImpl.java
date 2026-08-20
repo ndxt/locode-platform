@@ -10,6 +10,7 @@ import com.centit.support.json.JSONTransformer;
 import net.locode.platform.dde.engine.RunOptApi;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.workflow.commons.WorkflowException;
+import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.NodeInstance;
@@ -38,7 +39,7 @@ public class CallDdeApiImpl implements CallDdeApi {
 
     @Override
     public boolean runAutoOperator(FlowVariableTranslate varTrans, FlowInstance flowInst, NodeInstance nodeInst,
-                                   NodeInfo nodeInfo, String optUserCode) {
+                                   NodeInfo nodeInfo, String optUserCode, FlowOptParamOptions options) {
         if (StringUtils.isBlank(nodeInfo.getOptCode())) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                 I18nSupport.getMessage("workflow.611.auto_node_no_opt_code_id", nodeInfo.getNodeId()));
@@ -71,7 +72,9 @@ public class CallDdeApiImpl implements CallDdeApi {
         }
         logger.info("自动运行api网关{}，参数:{}", nodeInfo.getOptCode(), params);
         try {
-            runOptApi.directCallApi(nodeInfo.getOptCode(), params);
+            // R-A：以提交链路 correlationId 作为 CallApiLog.runId，工作流与 DDE 执行明细可互查
+            runOptApi.directCallApi(nodeInfo.getOptCode(), params,
+                options == null ? null : options.getCorrelationId());
             return true;
         } catch (Exception e) {
             throw new ObjectException(WorkflowException.AutoRunNodeDubboError,

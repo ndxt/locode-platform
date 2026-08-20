@@ -34,6 +34,13 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
     private static final Logger logger = LoggerFactory.getLogger(FlowTimedTaskImpl.class);
 
     /**
+     * 超时动作重试上限（R-C 零 DDL 方案，决策点 4：常量定义；间隔=下个调度周期约 10 分钟）——
+     * 失败保持 TIMER_STATUS 原状（T/W）由 listExpire* 下轮重扫，warningType='R' 追加记录计数，
+     * 超限置 E 止损并写 'D' 死信。
+     */
+    private static final int MAX_EXPIRE_RETRY = 5;
+
+    /**
      * 事件认领超时：事件被置为"处理中"（P）超过该时长仍未到终态，视为处理实例崩溃，
      * 下一批次开始时重新置回待处理（N）入队。
      */
@@ -213,11 +220,12 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                         submitOptOptions.nodeInst(nodeInst.getNodeInstId())
                                 .user(nodeInst.getUserCode()).unit(nodeInst.getUnitCode()).tenant(flowInst.getTopUnit());
                         flowExecutionService.submitOpt(submitOptOptions, WorkflowExecutionContext.builder()
+                                .correlationId(currentCorrelationId)
                                 .topUnit(flowInst.getTopUnit())
                                 .applicationId(flowInst.getApplicationId())
                                 .system(true).build());
                     } else {//if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(nodeInfo.getExpireOpt())) {
-                        message = expireCallApi("节点超时", nodeInfo.getExpireCallApi(),
+                        message = expireCallApi("节点超时", nodeInfo.getExpireCallApi(), currentCorrelationId,
                             flowInst, nodeInfo, nodeInst);
                     }
 
@@ -225,11 +233,14 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                         flowInst.getModuleId(), null, message, "system");
                 }
             } catch (Exception e) {
-                // 单项失败不中断整批：记日志后仍置 E，避免下次重复触发 submitOpt/API（与 doTimerSyncNodeEvent 一致）
-                logger.error("节点超时处理失败，flowInstId={}, nodeInstId={}",
-                    flowInst.getFlowInstId(), nodeInst.getNodeInstId(), e);
+                if (handleExpireFailure("节点", "N", flowInst.getFlowInstId(), nodeInst.getNodeInstId(),
+                        flowInst.getModuleId(), null, e)) {
+                    nodeInst.setTimerStatus(FlowWarning.TIMER_STATUS_EXCEED);
+                    nodeInstanceDao.updateNodeTimerStatus(nodeInst.getNodeInstId(), nodeInst.getTimerStatus());
+                }
+                continue;
             }
-            nodeInst.setTimerStatus("E");
+            nodeInst.setTimerStatus(FlowWarning.TIMER_STATUS_EXCEED);
             nodeInstanceDao.updateNodeTimerStatus(nodeInst.getNodeInstId(), nodeInst.getTimerStatus());
         }
     }
@@ -249,16 +260,20 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                     if (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(flowInfo.getExpireOpt())) {
                         message = expireEndFlow(flowInst, "流程超时，自动终止流程");
                     } else { // if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(flowInfo.getExpireOpt())){
-                        message = expireCallApi("流程超时", flowInfo.getExpireCallApi(), flowInst);
+                        message = expireCallApi("流程超时", flowInfo.getExpireCallApi(), currentCorrelationId, flowInst);
                     }
                     saveFlowWarning("E", "F", flowInst.getFlowInstId(), flowInst.getFlowInstId(),
                         flowInst.getModuleId(), null, message, "system");
                 }
             } catch (Exception e) {
-                // 单项失败不中断整批：记日志后仍置 E，避免下次重复触发 API（与 doTimerSyncNodeEvent 一致）
-                logger.error("流程超时处理失败，flowInstId={}", flowInst.getFlowInstId(), e);
+                if (handleExpireFailure("流程", "F", flowInst.getFlowInstId(), flowInst.getFlowInstId(),
+                        flowInst.getModuleId(), null, e)) {
+                    flowInst.setTimerStatus(FlowWarning.TIMER_STATUS_EXCEED);
+                    flowInstanceDao.updtFlowTimerStatus(flowInst.getFlowInstId(), flowInst.getTimerStatus());
+                }
+                continue;
             }
-            flowInst.setTimerStatus("E");
+            flowInst.setTimerStatus(FlowWarning.TIMER_STATUS_EXCEED);
             flowInstanceDao.updtFlowTimerStatus(flowInst.getFlowInstId(), flowInst.getTimerStatus());
         }
     }
@@ -284,21 +299,54 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                     if (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(stageInfo.getExpireOpt())) {
                         message = expireEndFlow(flowInst, "阶段超时，自动终止流程");
                     } else if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(stageInfo.getExpireOpt())) {
-                        message = expireCallApi("阶段超时", stageInfo.getExpireCallApi(),
+                        message = expireCallApi("阶段超时", stageInfo.getExpireCallApi(), currentCorrelationId,
                             flowInst, stageInfo, stageInst);
                     }
                     saveFlowWarning("E", "P", stageInst.getFlowInstId(), null,
                         flowInst.getModuleId(), stageInfo.getStageCode(), message, "system");
                 }
             } catch (Exception e) {
-                // 单项失败不中断整批：记日志后仍置 E，避免下次重复触发 API（与 doTimerSyncNodeEvent 一致）
-                logger.error("阶段超时处理失败，flowInstId={}, stageCode={}",
-                    stageInst.getFlowInstId(), stageInst.getStageCode(), e);
+                if (handleExpireFailure("阶段", "P", stageInst.getFlowInstId(), null,
+                        stageInst.getModuleId(), stageInst.getStageCode(), e)) {
+                    stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_EXCEED);
+                    flowStageDao.updtStageTimerStatus(stageInst.getFlowInstId(), stageInst.getModuleId(), stageInst.getTimerStatus());
+                }
+                continue;
             }
 
-            stageInst.setTimerStatus("E");
+            stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_EXCEED);
             flowStageDao.updtStageTimerStatus(stageInst.getFlowInstId(), stageInst.getModuleId(), stageInst.getTimerStatus());
         }
+    }
+
+    /**
+     * 超时动作失败的重试/死信处理（R-C 零 DDL 方案，节点/流程/阶段三处共用）：
+     * 计数（warningType='R' 追加记录）未达上限 → 写一条 'R' 记录并返回 false
+     * （调用方保持 TIMER_STATUS 原状，deadline 已过由 listExpire* 下轮重扫重试）；
+     * 达上限 → 写 'D' 死信并返回 true（调用方置 E 止损）。
+     *
+     * @param sceneDesc 场景前缀（节点/流程/阶段），用于日志
+     * @param objType   预警对象类型（N 节点 / F 流程 / P 阶段）
+     * @param nodeInstId 节点级传节点实例 ID，流程/阶段级传 null
+     * @return true = 重试超限，调用方应置 E 止损
+     */
+    private boolean handleExpireFailure(String sceneDesc, String objType, String flowInstId,
+                                        String nodeInstId, String moduleId, String stageCode, Exception error) {
+        int retries = flowWarningDao.countRetryWarnings(flowInstId, nodeInstId);
+        if (retries >= MAX_EXPIRE_RETRY) {
+            logger.error("{}超时处理失败且重试超限（{} 次），置 E 死信。flowInstId={}, nodeInstId={}",
+                sceneDesc, retries, flowInstId, nodeInstId, error);
+            saveFlowWarning(FlowWarning.WARNING_TYPE_DEAD_LETTER, objType, flowInstId,
+                nodeInstId, moduleId, stageCode,
+                "重试" + retries + "次仍失败，转死信：" + error.getMessage(), "system");
+            return true;
+        }
+        logger.error("{}超时处理失败（第 {} 次重试将安排），flowInstId={}, nodeInstId={}",
+            sceneDesc, retries + 1, flowInstId, nodeInstId, error);
+        saveFlowWarning(FlowWarning.WARNING_TYPE_RETRY, objType, flowInstId,
+            nodeInstId, moduleId, stageCode,
+            "第 " + (retries + 1) + " 次重试失败：" + error.getMessage(), "system");
+        return false;
     }
 
     /**
@@ -318,7 +366,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
      * @param sceneDesc 场景前缀（节点超时/流程超时/阶段超时），用于日志与预警描述
      * @return 操作描述（含 API 返回值）
      */
-    private String expireCallApi(String sceneDesc, String expireCallApi, Object... paramSources) {
+    private String expireCallApi(String sceneDesc, String expireCallApi, String correlationId, Object... paramSources) {
         JSONObject params = new JSONObject();
         for (Object source : paramSources) {
             if (source != null) {
@@ -326,7 +374,8 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
             }
         }
         logger.info("{}，自动运行api网关{}，参数:{}", sceneDesc, expireCallApi, params);
-        Object obj = runOptApi.directCallApi(expireCallApi, params);
+        // R-A：批次 correlationId 作为 CallApiLog.runId
+        Object obj = runOptApi.directCallApi(expireCallApi, params, correlationId);
         return sceneDesc + "，自动运行api网关:" + JSON.toJSONString(obj);
     }
 
@@ -358,6 +407,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                                 Object ret = flowExecutionService.submitOpt(
                                         SubmitOptOptions.create().nodeInst(nodeInst.getNodeInstId()),
                                         WorkflowExecutionContext.builder()
+                                                .correlationId(currentCorrelationId)
                                                 .topUnit(eventFlowInst == null ? null : eventFlowInst.getTopUnit())
                                                 .applicationId(eventFlowInst == null ? null : eventFlowInst.getApplicationId())
                                                 .system(true).build());
@@ -399,6 +449,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                 submitOptOptions.nodeInst(nodeInst.getNodeInstId())
                         .user(nodeInst.getUserCode()).unit(nodeInst.getUnitCode()).tenant(flowInst.getTopUnit());
                 flowExecutionService.submitOpt(submitOptOptions, WorkflowExecutionContext.builder()
+                        .correlationId(currentCorrelationId)
                         .topUnit(flowInst.getTopUnit())
                         .applicationId(flowInst.getApplicationId())
                         .system(true).build());

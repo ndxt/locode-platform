@@ -6,7 +6,6 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.I18nSupport;
-import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.workflow.dao.FlowInfoDao;

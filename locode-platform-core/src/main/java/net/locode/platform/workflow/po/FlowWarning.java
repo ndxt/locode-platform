@@ -23,6 +23,10 @@ public class FlowWarning {
     public static final String TIMER_STATUS_WARN = "W";
     public static final String TIMER_STATUS_EXCEED = "E";
     public static final String TIMER_STATUS_SYNC = "S";
+    /** 超时动作重试中（R-C）：非 TIMER_STATUS 值，是 f_flow_runtime_warning.warningType 的取值 */
+    public static final String WARNING_TYPE_RETRY = "R";
+    /** 超时动作死信（R-C）：重试超限的终态记录，同上 */
+    public static final String WARNING_TYPE_DEAD_LETTER = "D";
 
     @Id
     @Column(name = "WARNING_ID")
