@@ -111,6 +111,11 @@ public class FlowInstance {
     @Schema(title = "计时状态", description = "F-不计时(默认) T-计时中 P-计时暂停 W-已预警 E-已逾期处理 N-未开始 S-同步节点")
     private String timerStatus;
 
+    /** 归档标记：0=在档（默认），1=已归档（常规查询默认排除，includeArchived 开关可查）——可靠性 R-D2 */
+    @Column(name = "ARCHIVED")
+    @Schema(title = "归档标记")
+    private String archived;
+
     @Column(name = "warning_time")
     @Schema(title = "预警时间")
     private Date warningTime;

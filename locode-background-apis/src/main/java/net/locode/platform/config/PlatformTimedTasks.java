@@ -63,4 +63,19 @@ public class PlatformTimedTasks {
             logger.error("执行流程数据清理任务失败", e);
         }
     }
+
+    /**
+     * 流程终态实例归档（可靠性 R-D2）：标记式（ARCHIVED='1'），保留期常量 180 天，
+     * 常规查询默认排除归档数据。夜间低峰；标记幂等多实例可并行。
+     */
+    @Scheduled(
+            cron = "${platform.timed-tasks.flow-archive-cron:0 50 2 * * *}",
+            zone = "${platform.timed-tasks.zone:Asia/Shanghai}")
+    public void archiveFlowInstances() {
+        try {
+            flowDataCleanupService.archiveExpiredInstances();
+        } catch (RuntimeException e) {
+            logger.error("执行流程实例归档任务失败", e);
+        }
+    }
 }

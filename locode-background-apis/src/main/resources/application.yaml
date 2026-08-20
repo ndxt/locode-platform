@@ -38,6 +38,8 @@ platform:
     third-auth-cleanup-cron: "${PLATFORM_THIRD_AUTH_CLEANUP_CRON:35 17 * * * *}"
     # 流程运行数据清理（事件终态行 TTL，保留期常量 90 天），夜间低峰
     flow-data-cleanup-cron: "${PLATFORM_FLOW_DATA_CLEANUP_CRON:0 40 2 * * *}"
+    # 流程终态实例归档（标记式，保留期常量 180 天），夜间低峰
+    flow-archive-cron: "${PLATFORM_FLOW_ARCHIVE_CRON:0 50 2 * * *}"
 
 # swagger文档分组展示
 springdoc:

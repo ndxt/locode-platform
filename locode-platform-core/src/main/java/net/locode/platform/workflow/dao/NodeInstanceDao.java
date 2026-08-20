@@ -42,6 +42,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
     // 无条件段的命名参数不会被绑定（SQL 中残留 :topUnit 导致查询恒为空），全库 DAO 均按此惯例
     private static final String NODE_INSTANCE_FILTER_SQL =
         " where 1=1" +
+        "[ :excludeArchived| and (a.ARCHIVED = '0' or a.ARCHIVED is null)]" +
         "[ :topUnit| and a.TOP_UNIT = :topUnit]" +
         "[ :flowInstId| and b.FLOW_INST_ID = :flowInstId]" +
         "[ :flowCode| and a.FLOW_CODE = :flowCode]" +

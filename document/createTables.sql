@@ -401,6 +401,7 @@ CREATE TABLE `f_flow_instance` (
                                    `MODULE_ID` varchar(32) DEFAULT NULL COMMENT '模块ID',
                                    `TOP_UNIT` varchar(32) DEFAULT NULL COMMENT '租户代码',
                                    `TIMER_STATUS` varchar(1) DEFAULT NULL COMMENT '计时状态',
+                                     `ARCHIVED` varchar(1) NOT NULL DEFAULT '0' COMMENT '归档标记：0=在档，1=已归档（默认查询排除）',
                                    `warning_time` datetime DEFAULT NULL COMMENT '预警时间',
                                    `deadline_time` datetime DEFAULT NULL COMMENT '最后期限时间',
                                    `pause_time` datetime DEFAULT NULL COMMENT '计时暂停时间',
@@ -408,6 +409,7 @@ CREATE TABLE `f_flow_instance` (
                                    `last_updator` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '更新人',
                                    `last_update_time` datetime DEFAULT NULL COMMENT '最后更新时间',
                                    PRIMARY KEY (`FLOW_INST_ID`)
+                                     , KEY `idx_flow_inst_state_archived` (`INST_STATE`, `ARCHIVED`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 
