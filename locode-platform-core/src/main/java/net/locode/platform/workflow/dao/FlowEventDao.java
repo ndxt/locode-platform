@@ -41,6 +41,24 @@ public class FlowEventDao extends BaseDaoImpl<FlowEventInfo, String> {
     }
 
     /**
+     * 物理删除保留期外的终态事件（R-D1 事件 TTL 清理）。
+     * 终态行（S 成功/F 失败/E 失效）无任何读方；P（处理中）行须避开认领窗口——
+     * 本方法条件含 OPT_TIME &lt; before，调用方传 now-保留期，天然远超 10 分钟认领窗。
+     *
+     * @param before 删除该时间之前到达终态的事件（OPT_TIME &lt; before）
+     * @param maxRows 单批上限（分批提交，防长事务）
+     * @return 本批实际删除行数
+     */
+    @Transactional
+    public int deleteTerminalEventsBefore(java.util.Date before, int maxRows) {
+        return DatabaseOptUtils.doExecuteSql(this,
+                "delete from f_flow_event_info where OPT_TIME < ? and OPT_STATE in ('" +
+                        FlowEventInfo.OPT_STATE_SUCCESS + "','" + FlowEventInfo.OPT_STATE_FAILED +
+                        "','" + FlowEventInfo.OPT_STATE_EXPIRED + "') limit " + Math.max(1, maxRows),
+                new Object[]{before});
+    }
+
+    /**
      * 恢复超时认领：认领后长时间停留在 P 状态（处理实例崩溃）的事件重新置回 N 入队。
      *
      * @param staleBefore 认领时间早于该时刻的 P 状态事件将被复位

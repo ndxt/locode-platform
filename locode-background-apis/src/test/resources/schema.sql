@@ -377,6 +377,7 @@ CREATE TABLE `f_flow_event_info` (
                                      `OPT_STATE` varchar(1) NOT NULL COMMENT '操作状态',
                                      `OPT_RESULT` varchar(2000) DEFAULT NULL COMMENT '操作结果',
                                      PRIMARY KEY (`FLOW_EVENT_ID`)
+                                     , KEY `idx_flow_event_inst` (`FLOW_INST_ID`)
 ) ;
 
 
@@ -479,6 +480,7 @@ CREATE TABLE `f_flow_node_instance` (
                                         `NODE_OPT_TAG` varchar(500) DEFAULT NULL,
                                         `NODE_OPT_DESC` varchar(1000) DEFAULT NULL,
                                         PRIMARY KEY (`NODE_INST_ID`)
+                                     , KEY `idx_flow_node_inst` (`FLOW_INST_ID`)
 ) ;
 
 
@@ -536,6 +538,7 @@ CREATE TABLE `f_flow_runtime_warning` (
                                           `SEND_USERS` varchar(1000) DEFAULT NULL COMMENT '发送用户',
                                           `WARNING_MSG` varchar(500) DEFAULT NULL COMMENT '预警消息',
                                           PRIMARY KEY (`WARNING_ID`)
+                                     , KEY `idx_flow_warning_inst` (`FLOW_INST_ID`)
 ) ;
 
 

@@ -21,11 +21,14 @@ public class PlatformTimedTasks {
 
     private final ThirdAuthCleanupTask thirdAuthCleanupTask;
     private final TimedTaskProperties properties;
+    private final net.locode.platform.workflow.service.impl.FlowDataCleanupServiceImpl flowDataCleanupService;
 
     public PlatformTimedTasks(ThirdAuthCleanupTask thirdAuthCleanupTask,
-                              TimedTaskProperties properties) {
+                              TimedTaskProperties properties,
+                              net.locode.platform.workflow.service.impl.FlowDataCleanupServiceImpl flowDataCleanupService) {
         this.thirdAuthCleanupTask = thirdAuthCleanupTask;
         this.properties = properties;
+        this.flowDataCleanupService = flowDataCleanupService;
     }
 
     @PostConstruct
@@ -43,6 +46,21 @@ public class PlatformTimedTasks {
             logger.debug("第三方认证清理任务完成，清理记录数: {}", count);
         } catch (RuntimeException e) {
             logger.error("执行第三方认证清理任务失败", e);
+        }
+    }
+
+    /**
+     * 流程运行数据清理（可靠性 R-D1）：事件终态行 TTL（保留期常量 90 天）。
+     * 夜间低峰执行；条件删除幂等，多实例部署可同时运行。
+     */
+    @Scheduled(
+            cron = "${platform.timed-tasks.flow-data-cleanup-cron:0 40 2 * * *}",
+            zone = "${platform.timed-tasks.zone:Asia/Shanghai}")
+    public void cleanupFlowRuntimeData() {
+        try {
+            flowDataCleanupService.cleanupExpiredEvents();
+        } catch (RuntimeException e) {
+            logger.error("执行流程数据清理任务失败", e);
         }
     }
 }
