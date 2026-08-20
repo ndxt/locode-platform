@@ -54,8 +54,6 @@ public class FlowManagerController extends BaseController {
 
     @Autowired
     private FlowRuntimeQueryService flowRuntimeQueryService;
-    @Autowired
-    private net.locode.platform.workflow.dao.NodeInstanceDao nodeInstanceDao;
 
     @Autowired
     private FlowInstanceLifecycleService flowInstanceLifecycleService;
@@ -361,7 +359,8 @@ public class FlowManagerController extends BaseController {
     @WrapUpResponseBody
     public ResponseData resetNodeTimer(@PathVariable String nodeInstId, HttpServletRequest request) {
         FlowOptAuthUtil.assertFlowInstanceByNode(flowRuntimeQueryService, nodeInstId, request, true);
-        nodeInstanceDao.updateNodeTimerStatus(nodeInstId, FlowWarning.TIMER_STATUS_RUN);
+        flowNodeMaintenanceService.resetNodeTimerStatus(nodeInstId,
+            SessionDataUtils.assertGetSessionUser(request));
         return ResponseData.makeSuccessResponse();
     }
 

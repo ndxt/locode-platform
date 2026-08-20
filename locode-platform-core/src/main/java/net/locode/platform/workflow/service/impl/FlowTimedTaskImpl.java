@@ -233,24 +233,10 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                         flowInst.getModuleId(), null, message, "system");
                 }
             } catch (Exception e) {
-                // R-C 零 DDL 重试：失败保持 TIMER_STATUS 原状（T/W），deadline 已过由 listExpire* 下轮重扫；
-                // 计数以 warningType='R' 追加记录为准，超限置 E 止损 + 'D' 死信
-                int retries = flowWarningDao.countRetryWarnings(flowInst.getFlowInstId(), nodeInst.getNodeInstId());
-                if (retries >= MAX_EXPIRE_RETRY) {
-                    logger.error("节点超时处理失败且重试超限（{} 次），置 E 死信。flowInstId={}, nodeInstId={}",
-                        retries, flowInst.getFlowInstId(), nodeInst.getNodeInstId(), e);
-                    saveFlowWarning(FlowWarning.WARNING_TYPE_DEAD_LETTER, "N", flowInst.getFlowInstId(),
-                        nodeInst.getNodeInstId(), flowInst.getModuleId(), null,
-                        "重试" + retries + "次仍失败，转死信：" + e.getMessage(), "system");
+                if (handleExpireFailure("节点", "N", flowInst.getFlowInstId(), nodeInst.getNodeInstId(),
+                        flowInst.getModuleId(), null, e)) {
                     nodeInst.setTimerStatus(FlowWarning.TIMER_STATUS_EXCEED);
                     nodeInstanceDao.updateNodeTimerStatus(nodeInst.getNodeInstId(), nodeInst.getTimerStatus());
-                } else {
-                    logger.error("节点超时处理失败（第 {} 次重试将安排），flowInstId={}, nodeInstId={}",
-                        retries + 1, flowInst.getFlowInstId(), nodeInst.getNodeInstId(), e);
-                    saveFlowWarning(FlowWarning.WARNING_TYPE_RETRY, "N", flowInst.getFlowInstId(),
-                        nodeInst.getNodeInstId(), flowInst.getModuleId(), null,
-                        "第 " + (retries + 1) + " 次重试失败：" + e.getMessage(), "system");
-                    // 不置状态：保持 T，下轮 listExpireNodeInstance 重扫重试
                 }
                 continue;
             }
@@ -280,21 +266,10 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                         flowInst.getModuleId(), null, message, "system");
                 }
             } catch (Exception e) {
-                int retries = flowWarningDao.countRetryWarnings(flowInst.getFlowInstId(), null);
-                if (retries >= MAX_EXPIRE_RETRY) {
-                    logger.error("流程超时处理失败且重试超限（{} 次），置 E 死信。flowInstId={}",
-                        retries, flowInst.getFlowInstId(), e);
-                    saveFlowWarning(FlowWarning.WARNING_TYPE_DEAD_LETTER, "F", flowInst.getFlowInstId(),
-                        flowInst.getFlowInstId(), flowInst.getModuleId(), null,
-                        "重试" + retries + "次仍失败，转死信：" + e.getMessage(), "system");
+                if (handleExpireFailure("流程", "F", flowInst.getFlowInstId(), flowInst.getFlowInstId(),
+                        flowInst.getModuleId(), null, e)) {
                     flowInst.setTimerStatus(FlowWarning.TIMER_STATUS_EXCEED);
                     flowInstanceDao.updtFlowTimerStatus(flowInst.getFlowInstId(), flowInst.getTimerStatus());
-                } else {
-                    logger.error("流程超时处理失败（第 {} 次重试将安排），flowInstId={}",
-                        retries + 1, flowInst.getFlowInstId(), e);
-                    saveFlowWarning(FlowWarning.WARNING_TYPE_RETRY, "F", flowInst.getFlowInstId(),
-                        flowInst.getFlowInstId(), flowInst.getModuleId(), null,
-                        "第 " + (retries + 1) + " 次重试失败：" + e.getMessage(), "system");
                 }
                 continue;
             }
@@ -331,21 +306,10 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                         flowInst.getModuleId(), stageInfo.getStageCode(), message, "system");
                 }
             } catch (Exception e) {
-                int retries = flowWarningDao.countRetryWarnings(stageInst.getFlowInstId(), null);
-                if (retries >= MAX_EXPIRE_RETRY) {
-                    logger.error("阶段超时处理失败且重试超限（{} 次），置 E 死信。flowInstId={}, stageCode={}",
-                        retries, stageInst.getFlowInstId(), stageInst.getStageCode(), e);
-                    saveFlowWarning(FlowWarning.WARNING_TYPE_DEAD_LETTER, "P", stageInst.getFlowInstId(),
-                        null, stageInst.getModuleId(), stageInst.getStageCode(),
-                        "重试" + retries + "次仍失败，转死信：" + e.getMessage(), "system");
+                if (handleExpireFailure("阶段", "P", stageInst.getFlowInstId(), null,
+                        stageInst.getModuleId(), stageInst.getStageCode(), e)) {
                     stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_EXCEED);
                     flowStageDao.updtStageTimerStatus(stageInst.getFlowInstId(), stageInst.getModuleId(), stageInst.getTimerStatus());
-                } else {
-                    logger.error("阶段超时处理失败（第 {} 次重试将安排），flowInstId={}, stageCode={}",
-                        retries + 1, stageInst.getFlowInstId(), stageInst.getStageCode(), e);
-                    saveFlowWarning(FlowWarning.WARNING_TYPE_RETRY, "P", stageInst.getFlowInstId(),
-                        null, stageInst.getModuleId(), stageInst.getStageCode(),
-                        "第 " + (retries + 1) + " 次重试失败：" + e.getMessage(), "system");
                 }
                 continue;
             }
@@ -353,6 +317,36 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
             stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_EXCEED);
             flowStageDao.updtStageTimerStatus(stageInst.getFlowInstId(), stageInst.getModuleId(), stageInst.getTimerStatus());
         }
+    }
+
+    /**
+     * 超时动作失败的重试/死信处理（R-C 零 DDL 方案，节点/流程/阶段三处共用）：
+     * 计数（warningType='R' 追加记录）未达上限 → 写一条 'R' 记录并返回 false
+     * （调用方保持 TIMER_STATUS 原状，deadline 已过由 listExpire* 下轮重扫重试）；
+     * 达上限 → 写 'D' 死信并返回 true（调用方置 E 止损）。
+     *
+     * @param sceneDesc 场景前缀（节点/流程/阶段），用于日志
+     * @param objType   预警对象类型（N 节点 / F 流程 / P 阶段）
+     * @param nodeInstId 节点级传节点实例 ID，流程/阶段级传 null
+     * @return true = 重试超限，调用方应置 E 止损
+     */
+    private boolean handleExpireFailure(String sceneDesc, String objType, String flowInstId,
+                                        String nodeInstId, String moduleId, String stageCode, Exception error) {
+        int retries = flowWarningDao.countRetryWarnings(flowInstId, nodeInstId);
+        if (retries >= MAX_EXPIRE_RETRY) {
+            logger.error("{}超时处理失败且重试超限（{} 次），置 E 死信。flowInstId={}, nodeInstId={}",
+                sceneDesc, retries, flowInstId, nodeInstId, error);
+            saveFlowWarning(FlowWarning.WARNING_TYPE_DEAD_LETTER, objType, flowInstId,
+                nodeInstId, moduleId, stageCode,
+                "重试" + retries + "次仍失败，转死信：" + error.getMessage(), "system");
+            return true;
+        }
+        logger.error("{}超时处理失败（第 {} 次重试将安排），flowInstId={}, nodeInstId={}",
+            sceneDesc, retries + 1, flowInstId, nodeInstId, error);
+        saveFlowWarning(FlowWarning.WARNING_TYPE_RETRY, objType, flowInstId,
+            nodeInstId, moduleId, stageCode,
+            "第 " + (retries + 1) + " 次重试失败：" + error.getMessage(), "system");
+        return false;
     }
 
     /**
