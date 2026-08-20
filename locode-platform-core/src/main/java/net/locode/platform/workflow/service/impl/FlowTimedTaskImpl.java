@@ -213,11 +213,12 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                         submitOptOptions.nodeInst(nodeInst.getNodeInstId())
                                 .user(nodeInst.getUserCode()).unit(nodeInst.getUnitCode()).tenant(flowInst.getTopUnit());
                         flowExecutionService.submitOpt(submitOptOptions, WorkflowExecutionContext.builder()
+                                .correlationId(currentCorrelationId)
                                 .topUnit(flowInst.getTopUnit())
                                 .applicationId(flowInst.getApplicationId())
                                 .system(true).build());
                     } else {//if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(nodeInfo.getExpireOpt())) {
-                        message = expireCallApi("节点超时", nodeInfo.getExpireCallApi(),
+                        message = expireCallApi("节点超时", nodeInfo.getExpireCallApi(), currentCorrelationId,
                             flowInst, nodeInfo, nodeInst);
                     }
 
@@ -249,7 +250,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                     if (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(flowInfo.getExpireOpt())) {
                         message = expireEndFlow(flowInst, "流程超时，自动终止流程");
                     } else { // if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(flowInfo.getExpireOpt())){
-                        message = expireCallApi("流程超时", flowInfo.getExpireCallApi(), flowInst);
+                        message = expireCallApi("流程超时", flowInfo.getExpireCallApi(), currentCorrelationId, flowInst);
                     }
                     saveFlowWarning("E", "F", flowInst.getFlowInstId(), flowInst.getFlowInstId(),
                         flowInst.getModuleId(), null, message, "system");
@@ -284,7 +285,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                     if (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(stageInfo.getExpireOpt())) {
                         message = expireEndFlow(flowInst, "阶段超时，自动终止流程");
                     } else if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(stageInfo.getExpireOpt())) {
-                        message = expireCallApi("阶段超时", stageInfo.getExpireCallApi(),
+                        message = expireCallApi("阶段超时", stageInfo.getExpireCallApi(), currentCorrelationId,
                             flowInst, stageInfo, stageInst);
                     }
                     saveFlowWarning("E", "P", stageInst.getFlowInstId(), null,
@@ -318,7 +319,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
      * @param sceneDesc 场景前缀（节点超时/流程超时/阶段超时），用于日志与预警描述
      * @return 操作描述（含 API 返回值）
      */
-    private String expireCallApi(String sceneDesc, String expireCallApi, Object... paramSources) {
+    private String expireCallApi(String sceneDesc, String expireCallApi, String correlationId, Object... paramSources) {
         JSONObject params = new JSONObject();
         for (Object source : paramSources) {
             if (source != null) {
@@ -326,7 +327,8 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
             }
         }
         logger.info("{}，自动运行api网关{}，参数:{}", sceneDesc, expireCallApi, params);
-        Object obj = runOptApi.directCallApi(expireCallApi, params);
+        // R-A：批次 correlationId 作为 CallApiLog.runId
+        Object obj = runOptApi.directCallApi(expireCallApi, params, correlationId);
         return sceneDesc + "，自动运行api网关:" + JSON.toJSONString(obj);
     }
 
@@ -358,6 +360,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                                 Object ret = flowExecutionService.submitOpt(
                                         SubmitOptOptions.create().nodeInst(nodeInst.getNodeInstId()),
                                         WorkflowExecutionContext.builder()
+                                                .correlationId(currentCorrelationId)
                                                 .topUnit(eventFlowInst == null ? null : eventFlowInst.getTopUnit())
                                                 .applicationId(eventFlowInst == null ? null : eventFlowInst.getApplicationId())
                                                 .system(true).build());
@@ -399,6 +402,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                 submitOptOptions.nodeInst(nodeInst.getNodeInstId())
                         .user(nodeInst.getUserCode()).unit(nodeInst.getUnitCode()).tenant(flowInst.getTopUnit());
                 flowExecutionService.submitOpt(submitOptOptions, WorkflowExecutionContext.builder()
+                        .correlationId(currentCorrelationId)
                         .topUnit(flowInst.getTopUnit())
                         .applicationId(flowInst.getApplicationId())
                         .system(true).build());

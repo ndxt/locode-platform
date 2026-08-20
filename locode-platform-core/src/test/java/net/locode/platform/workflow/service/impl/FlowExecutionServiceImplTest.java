@@ -191,6 +191,25 @@ class FlowExecutionServiceImplTest {
                 WorkflowExecutionContext.builder().topUnit("t1").build()));
     }
 
+    /**
+     * R-A：入口将可信上下文 correlationId 写入 options，贯穿 Inside 链路与操作日志。
+     */
+    @Test
+    void submitOptWritesCorrelationIdIntoOptions() {
+        SubmitOptOptions options = new SubmitOptOptions();
+        options.setNodeInstId("n1");
+        WorkflowExecutionContext context = WorkflowExecutionContext.builder()
+            .topUnit("t1").operator(new net.locode.platform.system.po.UserInfo()).build();
+        // 入口实际调用 4 参重载 submitOptInside(options, varTrans, true, true, false)
+        doReturn(List.of()).when(flowExecutionService).submitOptInside(
+            any(SubmitOptOptions.class), any(VariableTranslate.class), anyBoolean(), anyBoolean(), anyBoolean());
+
+        flowExecutionService.submitOpt(options, context);
+
+        assertEquals(context.getCorrelationId(), options.getCorrelationId(),
+            "入口应将 context.correlationId 写入 options（R-A 贯穿链路）");
+    }
+
     @Test
     void submitOptRejectsNullContext() {
         SubmitOptOptions options = new SubmitOptOptions();
@@ -292,13 +311,13 @@ class FlowExecutionServiceImplTest {
         NodeInfo autoNode = newNode("n-auto", NodeInfo.NODE_TYPE_AUTO, NodeInfo.AUTO_NODE_OPT_CODE_CALL);
         stubAssigneeResolution(autoNode, Set.of(), Set.of());
         when(callDdeApi.runAutoOperator(eq(varTrans), eq(flowInst), any(NodeInstance.class),
-            eq(autoNode), anyString())).thenReturn(false);
+            eq(autoNode), anyString(), any())).thenReturn(false);
 
         List<String> result = flowExecutionService.submitToNextOptNode(
             autoNode, "T", flowInst, newFlowInfo(), null, "", null, baseOptions(), varTrans);
 
         verify(callDdeApi).runAutoOperator(eq(varTrans), eq(flowInst), any(NodeInstance.class),
-            eq(autoNode), anyString());
+            eq(autoNode), anyString(), any());
         assertEquals(1, result.size(), "API 失败时仅返回自身节点，不自动提交");
         verify(flowExecutionService, never()).submitOptInside(any(SubmitOptOptions.class),
             any(NodeInstance.class), any(FlowInstance.class), any(VariableTranslate.class),

@@ -249,6 +249,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                                 StringBaseOpt.castObjectToString(nodeInsts))
                 .unit(options.getUnitCode()).application(flowInst.getApplicationId())
                 .method("createFlow").loginIp(options.getLoginInfo().getLoginIp())
+                .correlation(options.getCorrelationId())
         );
         return flowInst;
     }
@@ -359,7 +360,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                             NodeInfo.NODE_TYPE_OPT.equals(currNode.getNodeType())?
                                     "提交节点:" + currNode.getNodeName() :  "自动运行:" + currNode.getNodeName(),
                             currNode).loginIp(options.getLoginInfo().getLoginIp())
-                    .application(flowInst.getApplicationId()).method("submitNode");
+                    .application(flowInst.getApplicationId()).method("submitNode")
+                    .correlation(options.getCorrelationId());
             if(StringUtils.isBlank(wfActLog.getUnitCode())){
                 wfActLog.unit(options.getUnitCode());
             }
@@ -1054,7 +1056,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             }
         } else if (NodeInfo.AUTO_NODE_OPT_CODE_CALL.equals(nextOptNode.getOptType())) {
             needSubmit = callDdeApi.runAutoOperator(varTrans, flowInst, preNodeInst == null ? nodeInst : preNodeInst,
-                    nextOptNode, options.getUserCode());
+                    nextOptNode, options.getUserCode(), options);
         } // 要实现一个 发送内部同步消息的 自动运行节点
         else if (NodeInfo.AUTO_NODE_OPT_CODE_MESSAGE.equals(nextOptNode.getOptType())) {
             FlowEventInfo eventInfo = new FlowEventInfo();
@@ -1089,6 +1091,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             context.getCorrelationId());
         // 归属字段由可信上下文强制派生，调用方无法通过 options 注入
         options.setTopUnit(context.requireTopUnit());
+        options.setCorrelationId(context.getCorrelationId());
         if (context.getOperator() != null) {
             options.setSessionUser(context.getOperator());
         }
@@ -1146,6 +1149,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             context.getCorrelationId());
         // 归属字段由可信上下文强制派生，调用方无法通过 options 注入
         options.setTopUnit(context.requireTopUnit());
+        options.setCorrelationId(context.getCorrelationId());
         if (context.getOperator() != null) {
             options.setSessionUser(context.getOperator());
         }
