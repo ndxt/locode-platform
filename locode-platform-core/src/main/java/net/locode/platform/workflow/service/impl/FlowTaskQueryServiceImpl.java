@@ -163,6 +163,12 @@ public class FlowTaskQueryServiceImpl implements FlowTaskQueryService {
         FlowTaskQueryCondition condition = FlowTaskQueryCondition.fromMap(filterMap);
         condition.requireTopUnit();
         Map<String, Object> filter = condition.toFilterMap();
+        // R-D2 归档口径（L1 修复）：默认排除归档实例；显式 includeArchived=true 时查全量（管理端查档）
+        if (!"true".equalsIgnoreCase(String.valueOf(filter.get("includeArchived")))) {
+            filter.put("excludeArchived", Boolean.TRUE);
+        } else {
+            filter.remove("includeArchived");
+        }
         Object nodeCodes = filter.get("nodeCodes");
         if (nodeCodes != null) {
             filter.put("nodeCodes", nodeCodes.toString().split(","));

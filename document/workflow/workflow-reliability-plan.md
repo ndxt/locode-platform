@@ -183,6 +183,21 @@
 | R-D1 事件 TTL+索引 | ✅ 完成 | `79769ae16` | apis 28/28（H2：仅删过期终态行） |
 | R-D2 实例归档 | ✅ 完成 | `1eef2dc3c` | core 667/667、apis 30/30（H2：选批四守卫+口径双向） |
 
+**完工校验与缺口修复（2026-08-21）**：逐项代码核对发现 11 项遗留（L1-L11），其中 8 项已修复（L1-L6/L8/L10），3 项接受现状（L7 测试深度以 mock 等价用例兜底、L9 前置节点复位 0 行静默可接受、L11 属 R-D3 范围）：
+
+| # | 问题 | 修复 |
+| --- | --- | --- |
+| L1 高 | 已办查询排除归档未生效（FlowTaskQueryCondition 白名单丢弃 excludeArchived，SQL 条件段死代码） | 白名单加 excludeArchived/includeArchived 两键 + FlowTaskQueryServiceImpl.listUserCompleteTasks 默认注入 excludeArchived（includeArchived=true 透传导通） |
+| L2 高 | 归档实例可被 reStartFlow/resetFlowToThisNode 复活且 ARCHIVED 不复位（运行态从默认查询消失） | 两入口加 requireNotArchived 守卫（归档实例拒绝，提示先解除归档） |
+| L3 高 | includeArchived 开关从 HTTP/DDE 不可达（fromMap 不解析） | WorkflowQueryCondition.fromMap 解析布尔键，管理端可显式传参查档 |
+| L4 中 | deleteFlowInstByIds 批量删除绕过运行中守卫 | 循环内复用单条守卫（运行中抛错） |
+| L5 中 | listFlowInstDetailed 与 queryNodeInstancesByType C/N/A 分支默认含归档 | 两处默认注入 excludeArchived（口径与主列表一致） |
+| L6 中 | FlowOptParamOptions.copy() 不复制 correlationId——自动提交/子流程回提/多实例派生 options 日志断链 | copy() 补 setCorrelationId |
+| L8 低 | 调度入口日志无 correlationId（方案 §4.2 承诺未做） | rollBackNode/reclaimNode/forceCommit 入口补 INFO 日志（调度无 context，记录 nodeInstId+operator） |
+| L10 低 | FlowOptParamOptions @Schema 注解错位（workUserCode 失去注解） | 恢复注解位置 |
+
+补 2 个集成用例（已办排除归档链路连通、归档实例重启拒绝）；core 672/672、apis 集成全绿。
+
 **实施要点与偏差记录**：
 
 - R-C（零 DDL 版）：三处失败路径保持 T + 写 'R' 记录（countRetryWarnings 计数、上限 5 常量 MAX_EXPIRE_RETRY），超限置 E+'D' 死信；死信清单 GET /flow/manager/deadLetters、重触发 POST /flow/manager/node/{id}/resetTimer（计时置回 T）；既有"失败置 E"用例语义随 R-C 更新。

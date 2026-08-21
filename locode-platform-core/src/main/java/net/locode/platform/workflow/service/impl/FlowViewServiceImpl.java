@@ -86,6 +86,10 @@ public class FlowViewServiceImpl implements FlowViewService {
             if (Strings.CS.equalsAny(queryType, "C", "N")) {
                 searchColumn.put("nodeState", queryType);
             }
+            // R-D2/L5：列表分支默认排除归档（与主列表口径一致）
+            if (!"true".equalsIgnoreCase(String.valueOf(searchColumn.get("includeArchived")))) {
+                searchColumn.put("excludeArchived", Boolean.TRUE);
+            }
             // 列表分支：totalRows 由 DAO 查询回写到调用方传入的 pageDesc
             return nodeInstanceDao.listNodeInstances(searchColumn, pageDesc);
         }

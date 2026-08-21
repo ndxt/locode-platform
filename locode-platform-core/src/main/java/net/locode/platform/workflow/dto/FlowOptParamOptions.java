@@ -71,6 +71,7 @@ public class FlowOptParamOptions {
      */
     private String correlationId;
 
+    @Schema(title = "协同工作人员，配合lockOptUser")
     private String workUserCode;
 
     /**
@@ -315,6 +316,7 @@ public class FlowOptParamOptions {
         this.setLockOptUser(options.isLockOptUser());
         this.setWorkUserCode(options.getWorkUserCode());
         this.setDebugMode(options.getDebugMode());
+        this.setCorrelationId(options.getCorrelationId());
         return this;
     }
 }

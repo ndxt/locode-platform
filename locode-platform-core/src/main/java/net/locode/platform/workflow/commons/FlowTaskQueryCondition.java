@@ -46,6 +46,9 @@ public class FlowTaskQueryCondition {
         "notNodeCode", "notNodeCode_in", "nodeName", "nodeName_in", "stageCode", "stageArr_in",
         // 时间
         "beginTime", "endTime",
+        // 归档口径（R-D2）：excludeArchived 由 service 默认注入（默认排除归档），
+        // includeArchived 为管理端查档开关（HTTP/DDE 显式传参）
+        "excludeArchived", "includeArchived",
         // 排序
         GeneralJsonObjectDao.TABLE_SORT_FIELD, GeneralJsonObjectDao.TABLE_SORT_ORDER,
         GeneralJsonObjectDao.SELF_ORDER_BY, "orderBy"

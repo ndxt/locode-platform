@@ -270,6 +270,15 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
             if (StringUtils.isBlank(flowInstId)) {
                 continue;
             }
+            // R-B/L4：批量删除复用单条守卫——运行中实例禁止删除（防绕过）
+            FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
+            if (flowInst == null) {
+                continue;
+            }
+            if (flowInst.checkIsInRunning()) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "流程运行中不能删除，请先终止流程：" + flowInstId);
+            }
             cleanupFlowInstance(flowInstId);
         }
     }

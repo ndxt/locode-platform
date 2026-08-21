@@ -405,6 +405,7 @@ public class FlowNodeDispatchServiceImpl implements FlowNodeDispatchService {
 
     @Override
     public NodeInstance reStartFlow(String flowInstId, UserInfo managerUser, Boolean force) {
+        requireNotArchived(flowInstId, "重启流程");
         FlowInstance flowInstance = flowInstanceDao.getObjectWithReferences(flowInstId);
         if(flowInstance == null) return null;
         //如果不是强行拉回，需要判断是否流程最后提交人是自己
@@ -424,6 +425,10 @@ public class FlowNodeDispatchServiceImpl implements FlowNodeDispatchService {
 
     @Override
     public NodeInstance resetFlowToThisNode(String nodeInstId, String closeNodeType, UserInfo managerUser) {
+        NodeInstance target = nodeInstanceDao.getObjectById(nodeInstId);
+        if (target != null) {
+            requireNotArchived(target.getFlowInstId(), "重置流程");
+        }
 
         NodeInstance thisNode = nodeInstanceDao.getObjectWithReferences(nodeInstId);
         if (thisNode == null) {
@@ -667,5 +672,18 @@ public class FlowNodeDispatchServiceImpl implements FlowNodeDispatchService {
             }
         }
         return null;
+    }
+
+    /**
+     * 归档实例守卫（R-D2 L2 修复）：已归档实例（ARCHIVED='1'）禁止重启/重置——
+     * 否则实例回到运行态但 ARCHIVED 不复位，会从所有默认查询中消失。
+     */
+    private void requireNotArchived(String flowInstId, String operationDesc) {
+        FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
+        if (flowInst != null && "1".equals(flowInst.getArchived())) {
+            throw new com.centit.support.common.ObjectException(
+                com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                "流程实例已归档，不能" + operationDesc + "，请先解除归档：" + flowInstId);
+        }
     }
 }

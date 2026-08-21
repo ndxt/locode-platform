@@ -53,6 +53,10 @@ public class FlowQueryServiceImpl implements FlowQueryService {
 
     @Override
     public JSONArray listFlowInstDetailed(Map<String, Object> searchColumn, PageDesc pageDesc) {
+        // R-D2/L5：明细列表默认排除归档（与主列表口径一致），显式 includeArchived 可查档
+        if (!"true".equalsIgnoreCase(String.valueOf(searchColumn.get("includeArchived")))) {
+            searchColumn.put("excludeArchived", Boolean.TRUE);
+        }
         Object flowInstIds = searchColumn.get("flowInstIds");
         if (flowInstIds != null) searchColumn.put("flowInstIds", flowInstIds.toString().split(","));
         List<FlowInstance> flowInstances = flowInstanceDao.listObjectsByProperties(searchColumn, pageDesc);

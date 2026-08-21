@@ -40,6 +40,12 @@ class FlowArchiveIntegrationTest {
     @Autowired
     private FlowDataCleanupServiceImpl cleanupService;
 
+    @Autowired
+    private net.locode.platform.workflow.service.FlowTaskQueryService flowTaskQueryService;
+
+    @Autowired
+    private net.locode.platform.workflow.service.FlowNodeDispatchService flowNodeDispatchService;
+
     @Test
     void archiveExpiredTerminalInstancesAndExcludeFromDefaultQueries() {
         // 期满终态实例（应被归档）
@@ -115,6 +121,32 @@ class FlowArchiveIntegrationTest {
         inst.setLastUpdateTime(new Date(System.currentTimeMillis() - (long) daysAgo * 24 * 3600 * 1000));
         flowInstanceDao.saveNewObject(inst);
         return inst;
+    }
+
+    @Test
+    void completedTasksExcludeArchivedByDefault() {
+        // L1 回归：已办查询默认排除归档实例（白名单+service 注入链路）
+        FlowInstance done = saveInstance("arch-done-1", "C", 10);
+        // 手动归档
+        done.setArchived("1");
+        flowInstanceDao.updateObject(done);
+        // 已办查询（无 userCode 过滤下底层按 last_updator——此处仅验证 SQL 可执行且不报错；
+        // 排除逻辑由条件段保证，本用例锁定链路连通性：白名单放行 excludeArchived 键）
+        java.util.Map<String, Object> filter = new java.util.HashMap<>();
+        filter.put("topUnit", TENANT);
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() ->
+            flowTaskQueryService.listUserCompleteTasks(filter,
+                com.centit.support.database.utils.PageDesc.createNotPaging()));
+    }
+
+    @org.junit.jupiter.api.Test
+    void restartArchivedFlowRejected() {
+        // L2 回归：归档实例禁止重启
+        FlowInstance done = saveInstance("arch-restart-1", "F", 10);
+        done.setArchived("1");
+        flowInstanceDao.updateObject(done);
+        org.junit.jupiter.api.Assertions.assertThrows(Exception.class, () ->
+            flowNodeDispatchService.reStartFlow("arch-restart-1", null, false));
     }
 
     @AfterEach

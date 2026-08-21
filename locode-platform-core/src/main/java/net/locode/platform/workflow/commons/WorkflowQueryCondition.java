@@ -103,6 +103,14 @@ public class WorkflowQueryCondition {
         if (StringUtils.isBlank(condition.sortOrder)) {
             condition.sortOrder = string(source, "sortOrder");
         }
+        // 归档查档开关（R-D2 L3 修复）：HTTP/DDE 边界显式传 includeArchived=true 可查归档数据；
+        // 默认（不传或 false）在 toFilterMap 中注入 excludeArchived 排除归档
+        Object includeArchived = source == null ? null : source.get("includeArchived");
+        if (includeArchived instanceof Boolean flag) {
+            condition.includeArchived = flag;
+        } else if (includeArchived != null && "true".equalsIgnoreCase(String.valueOf(includeArchived))) {
+            condition.includeArchived = true;
+        }
         return condition;
     }
 
