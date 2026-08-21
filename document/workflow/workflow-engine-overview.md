@@ -65,7 +65,9 @@
 
 - 节点/阶段/流程三级 deadline 与 warningTime（按工作日历 `WorkCalendarManager` 计算，支持循环时限）。
 - 定时任务（`FlowTimedTaskImpl`，8 步串行批次 + correlationId 追踪）：事件队列消费 → 同步节点自动提交 → 三级预警 → 三级超时处理（O不处理/N通知/X挂起/E终止流程/C强制提交/A调DDE API `expireCallApi`）。
+- **超时动作限次重试与死信**（2026-08-20，零 DDL）：超时处理失败保持计时状态原状由 `listExpire*` 下轮天然重扫，`f_flow_runtime_warning` 追加 'R' 记录计数（上限 5 次），超限置 E + 'D' 死信；死信清单 `GET /flow/manager/deadLetters`、人工重触发 `POST /flow/manager/node/{id}/resetTimer`。
 - **事件乐观认领**（2026-08 新增）：`claimEvent` N→P 条件 UPDATE 抢占（REQUIRES_NEW），集群多实例安全；认领超 10 分钟复位重入队。
+- **运行数据生命周期**（2026-08-20，可靠性专项）：终态实例标记式归档（ARCHIVED 列，保留期 180 天，夜间 Job；常规查询默认排除、includeArchived 开关查档，已归档实例禁止重启/重置）；事件终态行 TTL 清理（90 天）；从表 FLOW_INST_ID 索引补齐。
 - 手动计时控制：暂停/恢复节点或流程计时（`FlowTimerControlService`），恢复时按工作日历顺延。
 
 ### 2.6 流程事件与脚本
@@ -125,6 +127,12 @@ dde/engine/bizopt/workflow/   11 组件 + WorkflowDdeTenantGuard + 注册器（�
 
 **变量系统**：`f_flow_variable` 复合主键（FLOW_INST_ID + RUN_TOKEN + VAR_NAME），值全字符串，类型 S 单值/E 列表。RUN_TOKEN 表达节点分支作用域（"T"=全局，`calcSuperToken` 求父分支，游离节点有独立前缀）。查找链（`FlowVariableTranslate`）：内存 innerVariable → 外部注入 → 持久变量（token 须为当前 token 或其祖先前缀，最长 token 胜出）→ 办件角色 → 流程机构 → 节点用户/机构 → 内置变量（flowUser/flowUnit/nodeUnit/nodeUser）；跨流程沿 `preInstId` 父链 + flowGroupId 并入；模块级默认值从 `f_flow_variable_define` 按 moduleId 取。
 
+**并发提交防护**（2026-08-20，R-B）：主路径与旁路（临时插入/游离节点）统一走 `updateNodeInstWithStateCheck`（`WHERE NODE_STATE IN ('N','W','T')`）+ `requireUpdated` 守卫（0 行抛 IncorrectNodeState）；W 态关闭先条件更新命中才触发子流程结束（防双 endInstance）；`endFlowInstance` 条件置 C（防双写结束节点）；运行中实例禁止删除（单条与批量）。
+
+**提交链路 correlationId 贯穿**（2026-08-20，R-A）：入口从可信上下文写入 options（copy() 传递派生链路）→ 创建/提交操作日志落 ES correlationId 字段 → 定时任务复用批次 ID → 自动节点与超时回调以 correlationId 作为 DDE CallApiLog.runId（工作流与 DDE 执行明细互查）。
+
+**归档与清理**（2026-08-20，R-D1/D2）：`FlowDataCleanupServiceImpl`——事件终态行 TTL（90 天常量）与终态实例标记归档（180 天常量，四守卫选批：终态+期满+在档+无未终态子流程），`PlatformTimedTasks` 夜间调度；查询口径四处排除归档（实例列表/节点列表与统计/已办/明细视图），includeArchived 开关查档。
+
 **租户三道防线**：REST 侧 `FlowOptAuthUtil`（应用/流程归属断言）；DDE 侧 `WorkflowDdeTenantGuard`（fetchTopUnit 来自 optApiInfo 服务端配置，请求参数无法伪造；实体断言 assertFlow/assertNode；统一前置 prepareNodeOperation）；Service 层 `requireTopUnit`/`applyTrustTenant` 强制覆盖（QueryCondition 白名单净化参数）。DAO 层惯用 `[ :topUnit| and ... ]` 条件段——**无条件段命名参数 ParamsDrivenSQL 不绑定，SQL 残留 `:param` 导致查询恒空**（曾致 stats/节点列表恒空的生产 bug，已修复，规范见 document/dde/组件开发规范.md §4.2）。
 
 **多方言统计**：`buildDateGroupExpression` 按 DBType 生成日期分组表达式（MySQL date_format / H2 formatdatetime / Oracle·PG·达梦 to_char / SqlServer format / DB2 / SQLite / ClickHouse），H2 与真实 MySQL 均有集成测试。
@@ -183,38 +191,30 @@ dde/engine/bizopt/workflow/   11 组件 + WorkflowDdeTenantGuard + 注册器（�
 4. **本土化概念齐全**：游离节点（知会）、多实例（按机构/人员展开）、阶段（Stage）计时、工作日历、三级超时五种动作、前置加签——贴合政企办公语义。
 5. **租户与状态安全经专项治理**：三道防线 + 统一状态机 + 参数白名单（2026-07/08 重构成果）。
 
-### 5.3 缺点（2026-08-20 复评）
+### 5.3 缺点（2026-08-21 复评）
 
 1. **非标准**：无 BPMN compliance，无法复用标准建模工具、迁移工具、分析工具（含流程模拟/优化）；对外交换流程定义困难。
 2. ~~业务交互弱~~ → **已大幅缓解**：表单经页面引擎契约化承载（Phase 1/2 落地，见 §6）；剩余缺口为流程变量求值（var 源）、onComplete 完成联动、无监听器/回调机制（业务"提交时做自己的事"仍靠 DDE 编排）。
-3. **可靠性基建未完成**（现为最突出短板，见 §5.4）：发布并发仍单机锁；节点提交无乐观锁；超时回调无重试/死信；**运行数据无归档策略**。
-4. ~~执行内核集中~~ → **已缓解**：R3-1 巨型方法拆分完成（2026-08-19，12 个职责方法）；剩余为脚本 DSL 无注册表、错误语义宽松（静默跳过+warn，可观察性已补）。
-5. **集群能力有限**：事件认领已解决定时任务抢占，但调度本身仍是"每实例全量扫、认领防重"模式，规模上限低于专业引擎。
-6. **前端运行时缺口**（部分缓解）：待办→业务页面跳转已接通（实例视图"办理页面"按钮）；统一待办中心页面仍缺位（业务用 taskList 组件自建，或 page+Model 嵌套路线）。
+3. ~~可靠性基建未完成~~ → **四项硬缺口已闭合**（2026-08-20/21 可靠性专项，见 §5.4 下方记录）：并发提交防护（条件更新+守卫）、超时重试/死信（零 DDL）、数据归档与事件 TTL、correlationId 贯穿全部落地并经完工校验修复缺口。剩余：发布并发仍单机锁；ES 日志 TTL 未实施（属 R-D3 关闭范围）。
+4. ~~执行内核集中~~ → **已缓解**：R3-1 巨型方法拆分完成（12 个职责方法）；剩余为脚本 DSL 无注册表、错误语义宽松（静默跳过+warn，可观察性已补）。
+5. **集群能力有限**：事件认领已解决定时任务抢占，超时重试经计数限次；调度仍是"每实例全量扫、认领防重"模式，规模上限低于专业引擎。
+6. **前端运行时缺口**（部分缓解）：待办→业务页面跳转已接通；统一待办中心页面仍缺位（业务用 taskList 组件自建，或 page+Model 嵌套路线）。
+7. **测试深度**：并发正确性用例为 mock 0 行等价（非真并发线程）；超时重试仅节点级有流程/阶段级无用例——单测层面可接受，集成深度待补。
 
-### 5.4 当前最薄弱、最须改进的环节（2026-08-20 复评）
+### 5.4 当前最薄弱、最须改进的环节（2026-08-21 第二次复评）
 
-> 业务交互短板经 Phase 1/2 缓解后，与 Flowable/Camunda 对比，当前最薄弱的是
-> **运行时可靠性与数据生命周期**——主流引擎经二十年沉淀的"作业执行器 + 乐观锁 +
-> 历史数据分级清理"体系，本引擎对应项全部缺位。按紧迫度排序：
+> 第一轮复评（2026-08-20）列出的可靠性四项硬缺口（①数据生命周期 ②并发提交 ③超时重试 ④correlationId）
+> 已全部闭合（含完工校验后的缺口修复 L1-L8），详见 `workflow-reliability-plan.md` §5.2。
+> 复评后当前最薄弱的环节转移如下，按紧迫度排序：
 
 | # | 薄弱环节 | 对比主流引擎 | 风险场景 | 改进方向（最小闭环） |
 | --- | --- | --- | --- | --- |
-| 1 | **运行数据无生命周期**（最紧迫） | Flowable/Camunda 7：history level 配置 + 异步历史 + 定时清理作业；Camunda 8：流式导出 | 政企审批流运行 2-3 年后 f_flow_instance/f_flow_node_instance/f_flow_event/操作日志无限增长，待办查询（TOP_UNIT+状态过滤）性能持续劣化，且无治理手段 | 终态实例归档（归档表或标记+查询分离）、事件/预警 TTL 清理、操作日志分级保留；配合 R5-3 索引评审 |
-| 2 | **并发提交正确性** | 两者：乐观锁（rev 列）+ 冲突自动重试 | 两用户同时提交同一节点：checkIsInRunning 状态检查与更新之间存在窗口，可能双流转/重复生成后继节点 | NodeInstance 提交路径条件化更新（`update ... where node_state='N'`）+ 影响行数为 0 视为冲突，或版本列乐观锁 |
-| 3 | **超时/定时副作用无重试** | 两者：job 重试（指数退避）+ 死信队列 + 管理界面 | 超时动作"调 DDE API"失败即置 E 止损——任务丢失，业务无感知，只能人工发现 | 失败重试计数 + 死信清单查询接口/页面（不必上 outbox）；与预警联动 |
-| 4 | **可观测性无贯穿链路** | 两者：trace/MDC 集成、历史时间线 | 用户提交链路（REST→Execution→Script/DDE→递归流转）无贯穿 ID，跨模块排障靠翻日志拼时间戳 | WorkflowExecutionContext.correlationId 从入口生成并贯穿全链（含操作日志、DDE callApiLog 关联）——定时任务已有，提交链路补齐 |
-| 5 | 审批场景易用性（产品向） | Camunda：DMN+成熟模式 | 会签/或签/票决靠 并行+汇聚+脚本 组合模拟，配置复杂易错 | 通用引擎上叠审批模式（§6.3 长期路线 A）：passRule 语义化、审批节点快捷配置 |
-| 6 | 集群规模化（按需） | Camunda 8：流式分区架构 | 事件认领防重后，中等并发（日万级实例）可行；更大规模每实例全扫开销增长 | 触达瓶颈时再做分片调度；当前非紧迫 |
+| 1 | **发布集群并发**（唯一遗留的可靠性硬缺口） | Flowable/Camunda：DB 唯一约束+冲突重试 | 多实例部署同时发布同一流程：版本号竞态（当前单机 synchronized 锁不住集群） | FLOW_DEFINE 补 (FLOW_CODE, 版本) 唯一约束 DDL + 冲突重试（R5-2 原案，~1 人日） |
+| 2 | **审批场景易用性**（产品向最刚需） | Camunda：DMN+成熟审批模式；国内引擎（Flowable 商业版/Activiti 扩展）均内建会签/或签 | 会签/或签/票决靠 并行+汇聚+脚本 组合模拟，配置复杂易错，政企审批主场景体验差 | 审批模式封装（背景 §6.3 路线 A）：passRule 语义化、审批节点快捷配置、approve/reject 封装 |
+| 3 | **集群规模化**（按需） | Camunda 8：流式分区架构 | 事件认领防重后中等并发可行（日万级）；更大规模每实例全扫开销增长 | 触达瓶颈时做分片调度；当前非紧迫 |
+| 4 | **ES 日志 TTL + 物理清理**（R-D3 关闭范围） | Flowable：history level+清理作业 | ES operation_logs 无限增长（归档只管 DB） | ES ILM 或 OperationLogWriter.deleteByTime 定时化；实例物理清理默认关、运行半年后评估 |
 
-**建议的下一步**：①②③④ 构成"可靠性专项"（相互独立可分批），优先级高于 Phase 3 表单增强剩余项——生产上线前 ①② 为硬性前提。
-
----
-
-## 6. 专题：流程与业务的交互（现状与增强方向）
-
-> 曾是引擎最突出的短板。2026-08 表单增强 Phase 1（接通）/ Phase 2（契约化）落地后，
-> "待办→业务页面→表单提交"链路已端到端打通并结构化（方案见
+**建议的下一步**：①（发布唯一约束）为生产多实例部署前应完成项；②（审批封装）为产品价值最大项，建议单独立项出方案；③④ 按需。原可靠性专项的"生产上线硬性前提 ①②"（归档+并发锁）已达成。
 > [`workflow-engine-form-enhance.md`](./workflow-engine-form-enhance.md)，含执行记录）；
 > 当前最薄弱环节已转移至运行时可靠性（见 §5.4）。本节保留全景事实与剩余方向。
 
@@ -272,26 +272,27 @@ dde/engine/bizopt/workflow/   11 组件 + WorkflowDdeTenantGuard + 注册器（�
 | # | 问题 | 现状 | 建议 |
 | --- | --- | --- | --- |
 | ~~1~~ | ~~submitToNextOptNode/submitToNextRouterNode 巨型管道方法~~ | **已于 2026-08-19 完成（R3-1）**：Router 拆为 4 个 expand* 方法（+resolveCollectReady 汇聚判定），OptNode 拆为 8 个步骤方法（createTracedNodeInstance/enterOrCreateStage/assignOptNodeUser/resolveTokenGenerationConflict/activateSyncNode/startSubFlow/sendNodeArriveNotice/executeAutoNode），主方法各约 40/60 行流水线；测试先行补 13 个分段用例，行为零变化 | 已关闭 |
-| 2 | 流程发布集群并发 | 单机 synchronized 包事务（锁正确但仅单实例） | FLOW_DEFINE 补 (FLOW_CODE, 正版本) 唯一约束 DDL + 冲突重试（R5-2） |
-| 3 | 脚本 DSL 无注册表、错误语义宽松 | 巨型 switch；静默跳过+warn（2026-08 已可观察） | 函数注册表化；严格模式作为可选项（存量流程定义兼容评估后启用） |
+| 2 | 流程发布集群并发 | 单机 synchronized 包事务（锁正确但仅单实例）——**现为可靠性唯一遗留硬缺口，§5.4 复评第 1 项** | FLOW_DEFINE 补 (FLOW_CODE, 版本) 唯一约束 DDL + 冲突重试（R5-2 原案，~1 人日） |
 | 4 | 性能基线缺失 | 未做索引评审/explain；UserTask 共享投影模型未抽 | 高频查询（TOP_UNIT+CREATE_TIME 等）explain 基线；UserTaskListDao 投影收敛（R5-3） |
 | 5 | 子流程端到端未验证 | 模型完整、逻辑未系统测试 | 补"创建→执行→回调父流程→变量回传"集成测试后再对外承诺能力 |
 | 6 | 定时任务无 outbox/重试/死信 | 单项隔离+认领+止损已齐 | 超时回调类副作用（调 DDE API）失败仅置 E，无重试——需要业务权衡后设计 |
 | 7 | NodeInfo.optType "一字段四义" + 命名漂移（OPT_CODE vs optApiId） | 历史包袱 | 随 §6.3 中期改造一并收口（新增结构化字段而非改旧列） |
 
-> 运行时可靠性与数据生命周期类技术债（归档策略、并发提交乐观锁、超时重试/死信、提交链路 traceId）已升级为最高优先级专项，详见 §5.4 薄弱环节分析；下表保留原清单。
+> 运行时可靠性与数据生命周期类技术债（归档、并发锁、超时重试、correlationId）**已于 2026-08-20/21 专项闭合**（workflow-reliability-plan.md §5.2 含完工校验）；当前最高优先为下表第 2 项（发布集群并发）与产品缺口审批封装。
 
 ### 7.2 产品缺口（按价值排序）
 
 1. **待办中心**（P0）：平台内置统一待办视图（待办/已办/我发起的/委托管理）。后端能力齐备（REST+DDE），缺页面与聚合接口（myTasks）。
 2. ~~业务交互增强~~（P0）：**Phase 1/2 已落地**（页面绑定契约化+跳转接通+参数映射，见 §6）；剩余 var 变量求值（Phase 3）、subject 声明式挂接（中期 5-7 项，待决策）。
-3. **审批场景封装**（P0）：§6.3 长期项，路线待决策。
+3. **审批场景封装**（P0，**现为产品价值最大项，§5.4 复评第 2 项**）：§6.3 长期路线 A（通用引擎上叠审批模式）。
 4. **流转通知**（P1）：节点到达/提交/超时/完成的通知（flowNotify 组件 + NotificationCenter + 通知模板）；催办 urge。
 5. **任务能力补齐**（P1）：转办 transferNode、后置加签 appendNode（当前仅前置加签）。
 6. **监控统计页面**（P1）：flowStats/flowQuery 组件已备，缺监控看板（注：按平台定位，业务看板属业务应用自建，平台侧仅提供编辑器内状态面板与组件能力）。
 7. **流程日志/预警查询组件化**（P2）：日志查询 service 已有，未暴露为 DDE 组件。
 
 ### 7.3 已关闭的历史问题（供 AI 了解治理脉络，勿重复建议）
+
+- **可靠性专项五批**（2026-08-20/21，R-A~R-D2 + 完工校验缺口修复）：correlationId 贯穿、并发提交收口、超时重试/死信（零 DDL）、事件 TTL+索引、实例标记归档——见 workflow-reliability-plan.md §5.2。
 
 旧 Facade（FlowEngine/FlowInstManager/FlowTaskManager）已删除；状态机/租户入口/命名/迁移 Command/发布锁/事件认领/stats 恒空 bug 均已在 2026-07/08 关闭；详细执行记录见 `workflow-cross-validation-and-improvement-plan.md` §0（该文档随本目录收编后同样以本文为准）。
 
