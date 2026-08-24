@@ -500,7 +500,7 @@ export class BrowserAgentTraceRecorder implements AgentTraceSink {
         const expectedMetadata = slice.filter((item) => !item.detail).length;
         const expectedDetail = slice.length - expectedMetadata;
         if (
-          (result.mirrorBatchId !== undefined && result.mirrorBatchId !== mirrorBatchId) ||
+          result.mirrorBatchId !== mirrorBatchId ||
           result.accepted !== expectedMetadata ||
           (result.acceptedDetail ?? 0) !== expectedDetail ||
           (result.rejected ?? 0) !== 0
@@ -1249,6 +1249,10 @@ async function sanitizeUnknown(
   const input = value as Record<string, unknown>;
   const result: Record<string, unknown> = {};
   for (const [childKey, childValue] of Object.entries(input)) {
+    if (childKey === 'sourceCounts') {
+      result[childKey] = sanitizeToolCallSourceCounts(childValue);
+      continue;
+    }
     if (isSecretKey(childKey)) {
       result[childKey] = '[REDACTED]';
       continue;
@@ -1261,13 +1265,29 @@ async function sanitizeUnknown(
       result[childKey] = await summarizeLocations(childValue);
       continue;
     }
-    if (mode === 'metadata' && isContentKey(childKey)) {
+    if (
+      (mode === 'metadata' && isContentKey(childKey)) ||
+      (mode === 'detailed' && isSensitiveDetailedContentKey(childKey))
+    ) {
       result[childKey] = await summarizeContent(childValue);
       continue;
     }
     result[childKey] = await sanitizeUnknown(childValue, mode, childKey, seen);
   }
   return result;
+}
+
+function sanitizeToolCallSourceCounts(value: unknown): Record<string, number> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const input = value as Record<string, unknown>;
+  const output: Record<string, number> = {};
+  for (const source of ['delta', 'message', 'root', 'legacy']) {
+    const count = input[source];
+    if (typeof count === 'number' && Number.isSafeInteger(count) && count >= 0) {
+      output[source] = count;
+    }
+  }
+  return output;
 }
 
 async function sanitizeString(
@@ -1284,7 +1304,12 @@ async function sanitizeString(
   if (looksLikeSecret(value)) return '[REDACTED_SECRET]';
   if (looksLikeDataUri(value)) return { redacted: true, kind: 'data-uri', chars: value.length };
   if (looksLikeBase64(value)) return { redacted: true, kind: 'base64', chars: value.length };
-  if (mode === 'metadata' && isContentKey(key)) return summarizeContent(value);
+  if (
+    (mode === 'metadata' && isContentKey(key)) ||
+    (mode === 'detailed' && isSensitiveDetailedContentKey(key))
+  ) {
+    return summarizeContent(value);
+  }
   return redactInlineSecrets(value);
 }
 
@@ -1328,6 +1353,10 @@ function isContentKey(key: string): boolean {
   return /^(system|prompt|messages?|content|text|thinking|reasoning|input(?:Delta)?|output|request|response|raw|body|payload|toolInput|toolResult|arguments)$/i.test(
     key,
   );
+}
+
+function isSensitiveDetailedContentKey(key: string): boolean {
+  return isContentKey(key) || /^(page|partial_json)$/i.test(key);
 }
 
 function isUrlKey(key: string): boolean {

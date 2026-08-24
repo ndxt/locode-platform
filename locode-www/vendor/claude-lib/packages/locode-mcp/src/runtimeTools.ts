@@ -1,5 +1,6 @@
 import type { RuntimeTool, ToolExecutionResult } from '@local/claude-code-agent-runtime/browser';
 import type { LocodeArtifactService } from './artifactService.js';
+import type { LocodeReactPageCodeUseCase } from './types.js';
 import {
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
@@ -25,6 +26,8 @@ export interface LocodeSavedTestCaseRunInput {
 
 export interface LocodeArtifactRuntimeToolOptions {
   refreshWorkspace?: (() => Promise<unknown> | unknown) | undefined;
+  /** Trusted host-side opt-in used when a .page.tsx path entry omits codePageUseCase. */
+  trustedReactPageCodeUseCase?: LocodeReactPageCodeUseCase | undefined;
   runSavedTestCases?:
     | ((input: LocodeSavedTestCaseRunInput) => Promise<unknown> | unknown)
     | undefined;
@@ -83,6 +86,7 @@ export function createLocodeArtifactRuntimeTools(
             input,
             context.services?.workspace,
             context.services?.currentDirectory ?? '',
+            options.trustedReactPageCodeUseCase,
           );
           const result = await executeLocodeArtifactTool(service, definition.name, runtimeInput);
           let output = result;
@@ -110,10 +114,14 @@ export function createLocodeArtifactRuntimeTools(
 }
 
 function runtimeToolDescription(name: string, description: string): string {
-  if (name !== LOCODE_ARTIFACT_STAGE_TOOL_NAME) return description;
+  if (!supportsWorkspaceArtifactPaths(name)) return description;
   return (
-    `${description} When artifacts already exist in the runtime workspace, prefer the paths ` +
-    'field so complete files are read safely instead of repeating large JSON in tool arguments.'
+    `${description} Embedded runtime contract: first write each complete Locode JSON or TSX file ` +
+    'to the workspace, then pass only short workspace paths such as ' +
+    '{"paths":["/workspace/module/file.page.json"]}. React pages must end exactly in ' +
+    '.page.tsx and use {"path":"/workspace/module/file.page.tsx",' +
+    '"codePageUseCase":"explicit-user-confirmed"} unless the trusted Runtime already ' +
+    'provides that opt-in. Do not send artifacts, content, localFiles, _raw, or a serialized file body.'
   );
 }
 
@@ -155,21 +163,54 @@ function runtimeInputSchema(
   if (!supportsWorkspaceArtifactPaths(name)) {
     return schema;
   }
-  const required = schema.required?.filter((field) => field !== 'artifacts');
+  // The public stdio schema accepts either inline `artifacts` or `localFiles`.
+  // Neither transport belongs in the embedded runtime: keeping the inherited
+  // `oneOf` here would make `{ paths }` look required while still failing the
+  // old artifacts/localFiles union during admission.
+  const embeddedSchema = { ...schema };
+  delete embeddedSchema.oneOf;
+  const properties = { ...(schema.properties ?? {}) };
+  delete properties.artifacts;
+  delete properties.localFiles;
+  const required = Array.from(
+    new Set([
+      ...(schema.required?.filter((field) => field !== 'artifacts' && field !== 'localFiles') ??
+        []),
+      'paths',
+    ]),
+  );
   return {
-    ...schema,
+    ...embeddedSchema,
     properties: {
-      ...schema.properties,
+      ...properties,
       paths: {
         type: 'array',
         minItems: 1,
-        items: { type: 'string', minLength: 1 },
+        maxItems: 20,
+        items: {
+          oneOf: [
+            { type: 'string', minLength: 1, maxLength: 1024 },
+            {
+              type: 'object',
+              properties: {
+                path: { type: 'string', minLength: 1, maxLength: 1024 },
+                codePageUseCase: {
+                  enum: ['explicit-user-confirmed', 'json-impractical'],
+                  description:
+                    'Required for .page.tsx unless the trusted embedded Runtime supplies the same opt-in.',
+                },
+              },
+              required: ['path'],
+              additionalProperties: false,
+            },
+          ],
+        },
         description:
-          'Runtime-only workspace paths. The tool reads complete artifact JSON safely; external stdio MCP keeps the structured artifacts contract.',
+          'Required embedded-runtime workspace paths. JSON artifacts may use short string paths. React pages must use an exact .page.tsx path and an explicit codePageUseCase unless the trusted Runtime supplies it. External stdio MCP keeps its own artifacts/localFiles contract.',
       },
     },
     required,
-    anyOf: [{ required: ['artifacts'] }, { required: ['paths'] }],
+    additionalProperties: false,
   };
 }
 
@@ -197,21 +238,49 @@ async function hydrateRuntimeArtifactsFromPaths(
       }
     | undefined,
   currentDirectory: string,
+  trustedReactPageCodeUseCase: LocodeReactPageCodeUseCase | undefined,
 ): Promise<unknown> {
   if (!supportsWorkspaceArtifactPaths(name)) {
     return input;
   }
-  if (!isRecord(input) || !Array.isArray(input.paths)) return input;
+  if (!isRecord(input)) {
+    throw new Error(
+      'Embedded Locode artifact tools accept only { paths: ["/workspace/..."] } input.',
+    );
+  }
+  const unsupported = Object.keys(input).filter(
+    (field) => field !== 'applicationId' && field !== 'paths',
+  );
+  if (unsupported.length > 0) {
+    throw new Error(
+      `Embedded Locode artifact tools accept workspace paths only; unsupported field(s): ${unsupported
+        .slice(0, 4)
+        .join(
+          ', ',
+        )}. Write complete files first, then pass { paths: ["/workspace/..."] } without artifacts or content.`,
+    );
+  }
+  if (!Array.isArray(input.paths) || input.paths.length === 0) {
+    throw new Error(
+      'Embedded Locode artifact tools require at least one short workspace path in paths; do not send artifact JSON in tool arguments.',
+    );
+  }
   if (!workspace) throw new Error('Workspace service is required when artifact paths are used.');
-  const artifacts = Array.isArray(input.artifacts) ? [...input.artifacts] : [];
+  const artifacts: unknown[] = [];
   for (const candidate of input.paths) {
-    if (typeof candidate !== 'string' || !candidate.trim()) {
-      throw new Error('Runtime artifact paths must be non-empty strings.');
-    }
-    const resolved = await workspace.resolvePath(candidate, currentDirectory);
+    const entry = runtimeArtifactPathEntry(candidate);
+    const path = entry.path;
+    const resolved = await workspace.resolvePath(path, currentDirectory);
     const file = await workspace.readTextWithMetadata(resolved);
-    if (!file.exists) throw new Error(`Workspace artifact does not exist: ${candidate}`);
-    artifacts.push(runtimeArtifactFromFile(candidate, file.content));
+    if (!file.exists) throw new Error(`Workspace artifact does not exist: ${path}`);
+    artifacts.push(
+      runtimeArtifactFromFile(
+        path,
+        file.content,
+        entry.codePageUseCase,
+        trustedReactPageCodeUseCase,
+      ),
+    );
   }
   const rest = { ...input };
   delete rest.paths;
@@ -226,10 +295,68 @@ function supportsWorkspaceArtifactPaths(name: string): boolean {
   ].includes(name);
 }
 
-function runtimeArtifactFromFile(path: string, source: string): Record<string, unknown> {
+function runtimeArtifactPathEntry(candidate: unknown): {
+  path: string;
+  codePageUseCase?: LocodeReactPageCodeUseCase;
+} {
+  if (typeof candidate === 'string') {
+    if (!candidate.trim()) throw new Error('Runtime artifact paths must be non-empty strings.');
+    return { path: candidate.trim() };
+  }
+  if (!isRecord(candidate)) {
+    throw new Error('Runtime artifact paths must be strings or { path, codePageUseCase } objects.');
+  }
+  const unsupported = Object.keys(candidate).filter(
+    (field) => field !== 'path' && field !== 'codePageUseCase',
+  );
+  if (unsupported.length > 0) {
+    throw new Error(
+      `Runtime artifact path entries contain unsupported field(s): ${unsupported
+        .slice(0, 4)
+        .join(', ')}.`,
+    );
+  }
+  if (typeof candidate.path !== 'string' || !candidate.path.trim()) {
+    throw new Error('Runtime artifact path entry.path must be a non-empty string.');
+  }
+  if (
+    candidate.codePageUseCase !== undefined &&
+    !isReactPageCodeUseCase(candidate.codePageUseCase)
+  ) {
+    throw new Error(
+      'Runtime React page codePageUseCase must be explicit-user-confirmed or json-impractical.',
+    );
+  }
+  return {
+    path: candidate.path.trim(),
+    ...(candidate.codePageUseCase
+      ? { codePageUseCase: candidate.codePageUseCase as LocodeReactPageCodeUseCase }
+      : {}),
+  };
+}
+
+function runtimeArtifactFromFile(
+  path: string,
+  source: string,
+  entryCodePageUseCase: LocodeReactPageCodeUseCase | undefined,
+  trustedReactPageCodeUseCase: LocodeReactPageCodeUseCase | undefined,
+): Record<string, unknown> {
   const normalized = path.replace(/\\/g, '/').toLowerCase();
-  if (normalized.endsWith('.page.tsx') || normalized.endsWith('.tsx')) {
-    return { fileType: 'react-page', path, source };
+  if (normalized.endsWith('.page.tsx')) {
+    const codePageUseCase = entryCodePageUseCase ?? trustedReactPageCodeUseCase;
+    if (!isReactPageCodeUseCase(codePageUseCase)) {
+      throw new Error(
+        'Embedded .page.tsx requires codePageUseCase: explicit-user-confirmed or json-impractical.',
+      );
+    }
+    if (!source.trim()) throw new Error(`Workspace React page is empty: ${path}`);
+    return { fileType: 'react-page', path, source, codePageUseCase };
+  }
+  if (normalized.endsWith('.tsx')) {
+    throw new Error(`Embedded React page paths must end exactly with .page.tsx: ${path}`);
+  }
+  if (entryCodePageUseCase !== undefined) {
+    throw new Error('codePageUseCase is only valid for exact .page.tsx workspace paths.');
   }
   const fileType = normalized.endsWith('.mobile.json')
     ? 'mobile'
@@ -256,6 +383,10 @@ function runtimeArtifactFromFile(path: string, source: string): Record<string, u
     ...(typeof content.name === 'string' ? { name: content.name } : {}),
     ...(typeof content.moduleId === 'string' ? { moduleId: content.moduleId } : {}),
   };
+}
+
+function isReactPageCodeUseCase(value: unknown): value is LocodeReactPageCodeUseCase {
+  return value === 'explicit-user-confirmed' || value === 'json-impractical';
 }
 
 function resolveSavedTestTargetIds(input: unknown, result: Record<string, unknown>): string[] {

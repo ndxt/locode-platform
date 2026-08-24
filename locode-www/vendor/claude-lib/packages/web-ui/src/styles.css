@@ -1624,7 +1624,9 @@ button:disabled {
   top: 72px;
   right: 0;
   bottom: 0;
-  z-index: 20;
+  /* Debug is a modal surface. Keep it above the header/composer stacking
+     contexts so its footer actions cannot be intercepted by the composer. */
+  z-index: 60;
   width: min(620px, 100vw);
   display: flex;
   flex-direction: column;

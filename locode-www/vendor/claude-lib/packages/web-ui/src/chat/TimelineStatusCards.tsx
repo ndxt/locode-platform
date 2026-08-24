@@ -216,11 +216,14 @@ export const RuntimeErrorCard = memo(function RuntimeErrorCard({
   item: Extract<TimelineItem, { type: 'runtime_error' }>;
   onRetry?: (() => void) | undefined;
 }) {
+  const { t } = useTranslation('agentChat');
+  const primaryCode = runtimeErrorPrimaryCode(item.error) ?? item.code;
+  const title = runtimeErrorTitle(primaryCode, item.message, t);
   return (
     <details className="timeline-card error-card" open>
       <summary>
         <AlertTriangle size={15} />
-        <span className="card-summary-text">{item.message}</span>
+        <span className="card-summary-text">{title}</span>
         {onRetry ? (
           <RetryButton
             onRetry={(event) => {
@@ -232,11 +235,45 @@ export const RuntimeErrorCard = memo(function RuntimeErrorCard({
         ) : null}
       </summary>
       {item.code && <div className="card-note">{item.code}</div>}
+      {title !== item.message && <div className="card-note">{item.message}</div>}
       {item.traceId && <div className="card-note">Trace: {item.traceId}</div>}
       {item.error !== undefined && <pre>{formatUnknown(item.error)}</pre>}
     </details>
   );
 });
+
+function runtimeErrorTitle(
+  code: string | undefined,
+  fallback: string,
+  t: ReturnType<typeof useTranslation>['t'],
+): string {
+  switch (code) {
+    case 'MODEL_OUTPUT_LIMIT':
+    case 'AGENT_OUTPUT_LIMIT':
+      return t('timeline.modelOutputLimit');
+    case 'MODEL_TOOL_CALL_ASSEMBLY_CONFLICT':
+      return t('timeline.toolCallAssemblyConflict');
+    case 'MODEL_MALFORMED_TOOL_CALL':
+      return t('timeline.toolCallJsonInvalid');
+    case 'TOOL_INPUT_SCHEMA_INVALID':
+      return t('timeline.toolInputSchemaInvalid');
+    case 'MODEL_TOOL_IDENTITY_MISSING':
+      return t('timeline.toolIdentityMissing');
+    default:
+      return fallback;
+  }
+}
+
+function runtimeErrorPrimaryCode(value: unknown): string | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const direct = record.primaryErrorCode;
+  if (typeof direct === 'string') return direct;
+  const details = record.details;
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return undefined;
+  const nested = (details as Record<string, unknown>).primaryErrorCode;
+  return typeof nested === 'string' ? nested : undefined;
+}
 
 export const ResultCard = memo(function ResultCard({
   item,

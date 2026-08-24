@@ -40,7 +40,15 @@ test('trace API ingests, exports, and deletes redacted browser events', async ()
     ...event,
     sourceSequence: 2,
     name: 'run.detail',
-    data: { prompt: 'browser detail prompt' },
+    data: {
+      prompt: 'browser detail prompt',
+      stack: 'Error: failure\n  at C:\\Users\\secret\\trace.ts:1:1',
+      path: 'C:\\Users\\secret\\account.page.json',
+      filePath: 'C:\\Users\\secret\\account-form.page.json',
+      sourcePath: '/workspace/private/source.page.json',
+      destinationPath: '/workspace/private/destination.page.json',
+      targetPath: '/workspace/private/target.page.json',
+    },
   };
 
   const configResponse = await app.request('/api/agent-traces/config');
@@ -84,7 +92,10 @@ test('trace API ingests, exports, and deletes redacted browser events', async ()
   assert.match(payload.ndjson, /<redacted>/);
   assert.doesNotMatch(payload.ndjson, /browser detail prompt/);
   assert.equal(payload.serverDetailEvents[0]?.name, 'run.detail');
-  assert.match(payload.detailNdjson, /browser detail prompt/);
+  assert.doesNotMatch(payload.detailNdjson, /browser detail prompt/);
+  assert.doesNotMatch(payload.detailNdjson, /Users|workspace|account\.page|trace\.ts/);
+  assert.doesNotMatch(payload.detailNdjson, /source\.page|destination\.page|target\.page/);
+  assert.match(payload.detailNdjson, /<redacted>/);
 
   const deleted = await app.request(`/api/agent-traces/${traceId}`, { method: 'DELETE' });
   assert.equal(deleted.status, 200);

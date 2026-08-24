@@ -25,7 +25,8 @@
     "build": "node scripts/prepare-package.mjs && esbuild src/cli.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/cli.cjs --external:@locode2/skills --banner:js=\"#!/usr/bin/env node\" --legal-comments=linked",
     "prepack": "pnpm run build",
     "type-check": "tsc -p tsconfig.json --noEmit",
-    "test": "node scripts/prepare-package.mjs && node --import tsx --test test/*.test.ts"
+    "test": "node scripts/prepare-package.mjs && node --import tsx --test test/*.test.ts",
+    "test:stdio-built": "pnpm run build && node --test test/stdio-built.test.mjs"
   },
   "dependencies": {
     "@locode2/skills": "workspace:1.0.4"

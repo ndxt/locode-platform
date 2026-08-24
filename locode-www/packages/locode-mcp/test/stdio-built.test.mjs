@@ -1,0 +1,224 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import test from 'node:test';
+
+const packageRoot = resolve(process.cwd());
+const toolNames = {
+  skillRead: 'mcp__locode_skill__read',
+  validate: 'mcp__locode_artifact__validate',
+  diff: 'mcp__locode_artifact__diff',
+  stage: 'mcp__locode_artifact__stage',
+};
+
+test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and Stage', async (t) => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'locode-mcp-built-stdio-'));
+  t.after(() => rm(stateDir, { recursive: true, force: true }));
+  const backend = createServer((request, response) => {
+    response.setHeader('Content-Type', 'application/json');
+    const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    let data = {};
+    if (url.pathname.endsWith('/sys/user/listTenant')) {
+      data = [{ topUnit: 'tenant-built', tenantName: 'Built test tenant' }];
+    } else if (url.pathname.endsWith('/app/info')) {
+      data = {
+        list: [
+          {
+            applicationId: 'app-built-stdio',
+            appName: 'Built stdio test',
+            topUnit: 'tenant-built',
+          },
+        ],
+        pageDesc: { totalRows: 1 },
+      };
+    } else if (url.pathname.endsWith('/app/info/app-built-stdio')) {
+      data = {
+        applicationId: 'app-built-stdio',
+        appName: 'Built stdio test',
+        topUnit: 'tenant-built',
+      };
+    } else if (url.pathname.endsWith('/app/module/list/app-built-stdio')) {
+      data = [];
+    }
+    response.end(JSON.stringify({ code: 0, data }));
+  });
+  await new Promise((resolveListen) => backend.listen(0, '127.0.0.1', resolveListen));
+  t.after(() => backend.close());
+  const address = backend.address();
+  assert.ok(address && typeof address === 'object');
+
+  const child = spawn(process.execPath, ['dist/cli.cjs'], {
+    cwd: packageRoot,
+    env: {
+      ...process.env,
+      LOCODE_BASE_URL: `http://127.0.0.1:${address.port}`,
+      LOCODE_API_PREFIX: '/api',
+      LOCODE_AUTH_MODE: 'bearer',
+      LOCODE_AUTH_TOKEN: 'loc_pat_test.stdio',
+      LOCODE_APPLICATION_ID: 'app-built-stdio',
+      LOCODE_MCP_STATE_DIR: stateDir,
+      LOCODE_MCP_STATUS_URL: '',
+      LOCODE_MCP_STATUS_SCOPE: '',
+    },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  t.after(() => {
+    if (!child.killed) child.kill();
+  });
+  const rpc = createLineRpcClient(child);
+  const initialized = await rpc.request('initialize', {
+    protocolVersion: '2025-06-18',
+    capabilities: {},
+    clientInfo: { name: 'built-stdio-test', version: '1.0.0' },
+  });
+  assert.equal(initialized.serverInfo?.name, 'locode');
+  assert.equal(initialized.serverInfo?.version, '1.4.0');
+  rpc.notify('notifications/initialized', {});
+
+  for (const skill of ['locode', 'locode-api']) {
+    const result = await callTool(rpc, toolNames.skillRead, { name: skill });
+    assert.equal(result.isError, undefined, JSON.stringify(result));
+  }
+
+  const largeText = '构建产物大接口字段'.repeat(12_000);
+  const input = {
+    applicationId: 'app-built-stdio',
+    artifacts: [
+      {
+        fileType: 'api',
+        fileId: 'built-large-api',
+        name: '构建产物大接口',
+        content: {
+          id: 'built-large-api',
+          name: '构建产物大接口',
+          type: 'api-gateway',
+          meta: {
+            taskType: 'P',
+            routeUrl: '/built-large-api',
+            requestBodyType: 'obj',
+          },
+          nodes: [
+            {
+              id: 'node_start',
+              kind: 'start',
+              label: '开始',
+              position: { x: 0, y: 0 },
+              config: { httpMethod: 'POST', path: '/built-large-api' },
+            },
+            {
+              id: 'node_script',
+              kind: 'script',
+              label: '生成结果',
+              position: { x: 240, y: 0 },
+              config: {
+                scriptType: 'js',
+                scriptText: 'function runOpt(bizModel) { return bizModel; }',
+              },
+            },
+            {
+              id: 'node_end',
+              kind: 'end',
+              label: '结束',
+              position: { x: 480, y: 0 },
+              config: {
+                resultType: 'data',
+                returnData: { __type__: 'variable', value: 'node_script' },
+              },
+            },
+          ],
+          edges: [
+            {
+              id: 'edge_start_script',
+              source: 'node_start',
+              sourceHandle: 'request',
+              target: 'node_script',
+              targetHandle: 'input',
+            },
+            {
+              id: 'edge_script_end',
+              source: 'node_script',
+              sourceHandle: 'output',
+              target: 'node_end',
+              targetHandle: 'result',
+            },
+          ],
+          metadata: { largeText },
+        },
+      },
+    ],
+  };
+  assert.ok(Buffer.byteLength(JSON.stringify(input), 'utf8') > 64 * 1024);
+
+  for (const name of [toolNames.validate, toolNames.diff, toolNames.stage]) {
+    const result = await callTool(rpc, name, input);
+    assert.equal(result.isError, undefined, `${name}: ${JSON.stringify(result)}`);
+    if (name === toolNames.stage) {
+      assert.equal(
+        typeof result.structuredContent?.result?.stageId,
+        'string',
+        JSON.stringify(result),
+      );
+    }
+  }
+});
+
+async function callTool(rpc, name, args) {
+  return await rpc.request('tools/call', { name, arguments: args });
+}
+
+function createLineRpcClient(child) {
+  let nextId = 1;
+  let stdout = '';
+  let stderr = '';
+  const pending = new Map();
+  child.stderr.on('data', (chunk) => {
+    stderr += String(chunk);
+  });
+  child.stdout.on('data', (chunk) => {
+    stdout += String(chunk);
+    for (;;) {
+      const newline = stdout.indexOf('\n');
+      if (newline < 0) break;
+      const line = stdout.slice(0, newline).replace(/\r$/u, '');
+      stdout = stdout.slice(newline + 1);
+      if (!line) continue;
+      const message = JSON.parse(line);
+      if (message.id === undefined) continue;
+      const waiter = pending.get(message.id);
+      if (!waiter) continue;
+      pending.delete(message.id);
+      clearTimeout(waiter.timer);
+      if (message.error) waiter.reject(new Error(JSON.stringify(message.error)));
+      else waiter.resolve(message.result);
+    }
+  });
+  child.once('exit', (code, signal) => {
+    const error = new Error(
+      `built MCP exited before replying (code=${code}, signal=${signal}): ${stderr}`,
+    );
+    for (const waiter of pending.values()) {
+      clearTimeout(waiter.timer);
+      waiter.reject(error);
+    }
+    pending.clear();
+  });
+  return {
+    request(method, params) {
+      const id = nextId++;
+      return new Promise((resolveRequest, rejectRequest) => {
+        const timer = setTimeout(() => {
+          pending.delete(id);
+          rejectRequest(new Error(`Timed out waiting for ${method}: ${stderr}`));
+        }, 20_000);
+        pending.set(id, { resolve: resolveRequest, reject: rejectRequest, timer });
+        child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+      });
+    },
+    notify(method, params) {
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method, params })}\n`);
+    },
+  };
+}

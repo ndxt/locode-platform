@@ -2,9 +2,11 @@ import {
   MODEL_MALFORMED_TOOL_CALL_CODE,
   MODEL_PROVIDER_INCOMPLETE_CODE,
   MODEL_STREAM_INCOMPLETE_CODE,
+  MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
   TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   ToolInputAdmissionError,
   admitRuntimeToolCall,
+  assertDirectedToolInputRecoveryCalls,
   createAgentTraceContext,
   createChildAgentTraceContext,
   createMemoryStorageAdapter,
@@ -13,6 +15,9 @@ import {
   emitAgentTrace,
   flushAgentTrace,
   isStructuredModelError,
+  protocolOutcomeForStopReason,
+  resolveToolInputRecoveryTarget,
+  toolCallDiagnosticHash,
   toAgentTraceError,
   type AgentTraceContext,
   type AgentTraceEventInput,
@@ -144,7 +149,6 @@ type PiLoopState = {
   observedProgressVersion?: number;
   noProgressTurns?: number;
   noProgressReminderSent?: boolean;
-  pageSubmitRepairOnly?: boolean;
 };
 
 type PiLoopResult = {
@@ -174,6 +178,13 @@ type PiResolvedPlanMode = {
 };
 
 const MAX_TOOL_INPUT_RECOVERY_ATTEMPTS = 1;
+const MAX_OUTPUT_TOKEN_RECOVERY_ATTEMPTS = 1;
+
+type PiToolInputRecoveryGroup = {
+  id: string;
+  toolName: string;
+  attempt: number;
+};
 
 class PiAgentTurnLimitError extends Error {
   readonly code = 'AGENT_MAX_TURNS';
@@ -983,7 +994,8 @@ export class PiAgentSession implements AgentSession {
     let lastText = '';
     const aggregateUsage = state.executionUsage ?? {};
     state.executionUsage ??= aggregateUsage;
-    let toolInputRecoveryAttempts = 0;
+    let activeToolInputRecovery: PiToolInputRecoveryGroup | undefined;
+    let outputTokenRecoveryAttempts = 0;
     for (let turnIndex = 0; turnIndex < options.maxTurns; turnIndex += 1) {
       const turnNumber = turnIndex + 1;
       if (state.executionMetrics) state.executionMetrics.turns = turnNumber;
@@ -1046,7 +1058,7 @@ export class PiAgentSession implements AgentSession {
         name: 'started',
         data: { turnIndex, depth: options.depth },
       });
-      const tools = this.buildTools(state, options.depth === 0);
+      const tools = this.buildTools(state, options.depth === 0, activeToolInputRecovery?.toolName);
       const system = await this.buildSystemPrompt(tools, state);
       const usage = await this.contextUsage(system, harness.getMessages(), tools, options.agentId);
       this.emitTrace(turnTrace, {
@@ -1101,6 +1113,7 @@ export class PiAgentSession implements AgentSession {
         model: state.model,
         system,
         tools,
+        toolChoice: activeToolInputRecovery ? 'required' : undefined,
         thinking: state.thinking ?? thinkingForEffort(this.runtimeOptions.thinking, state.effort),
         signal: options.signal ?? this.currentAbortSignal(),
         metadata: {
@@ -1150,41 +1163,42 @@ export class PiAgentSession implements AgentSession {
         const originalError = error instanceof PiPartialTurnError ? error.originalError : error;
         if (isRecoverablePiToolInputError(originalError)) {
           const diagnostic = recordPiToolInputRejection(state, originalError);
-          if (toolInputRecoveryAttempts < MAX_TOOL_INPUT_RECOVERY_ATTEMPTS) {
-            toolInputRecoveryAttempts += 1;
+          if (activeToolInputRecovery) {
+            this.emitTrace(modelTrace, {
+              level: 'error',
+              category: 'model',
+              name: 'tool_input_recovery_exhausted',
+              data: {
+                attempt: activeToolInputRecovery.attempt + 1,
+                errorCode: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+                recoveryGroupId: activeToolInputRecovery.id,
+                toolName: activeToolInputRecovery.toolName,
+                ...diagnostic,
+              },
+            });
+            throw piToolInputRecoveryExhausted(originalError);
+          }
+          const recovery = createPiToolInputRecoveryGroup(originalError, tools);
+          if (recovery) {
+            activeToolInputRecovery = recovery;
             this.emitTrace(modelTrace, {
               level: 'warn',
               category: 'model',
               name: 'tool_input_recovery',
               durationMs: Date.now() - turnStartedAt,
               data: {
-                attempt: toolInputRecoveryAttempts,
+                attempt: recovery.attempt,
                 maxAttempts: MAX_TOOL_INPUT_RECOVERY_ATTEMPTS,
                 errorCode: stableRuntimeErrorCode(originalError),
+                recoveryGroupId: recovery.id,
+                toolName: recovery.toolName,
                 ...diagnostic,
               },
             });
-            harness.appendMessages([
-              piToolInputRecoveryRuntimeMessage(
-                originalError,
-                toolInputRecoveryAttempts,
-                MAX_TOOL_INPUT_RECOVERY_ATTEMPTS,
-              ),
-            ]);
+            harness.appendMessages([piToolInputRecoveryRuntimeMessage(originalError, recovery)]);
             await options.checkpoint?.('assistant');
             continue;
           }
-          this.emitTrace(modelTrace, {
-            level: 'error',
-            category: 'model',
-            name: 'tool_input_recovery_exhausted',
-            data: {
-              attempt: toolInputRecoveryAttempts + 1,
-              errorCode: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
-              ...diagnostic,
-            },
-          });
-          throw piToolInputRecoveryExhausted(originalError);
         }
         const incomplete =
           isStructuredModelError(originalError) &&
@@ -1233,28 +1247,39 @@ export class PiAgentSession implements AgentSession {
       mergePiUsage(aggregateUsage, completed.usage);
       lastText = completed.text;
 
-      if (completed.stopReason === 'length' && completed.toolCalls.length > 0) {
-        const truncatedToolInput = Object.assign(
-          new Error('Pi model output ended before its tool call could be safely executed.'),
-          { code: 'PI_TRUNCATED_TOOL_INPUT' },
+      if (isPiOutputLimitStopReason(completed.stopReason)) {
+        const outputLimitError = Object.assign(
+          new Error(
+            completed.toolCalls.length > 0
+              ? 'Pi model output ended before its tool call could be safely executed.'
+              : 'Pi model hit the output token limit before completing the turn.',
+          ),
+          {
+            code:
+              completed.toolCalls.length > 0 ? 'PI_TRUNCATED_TOOL_INPUT' : 'PI_OUTPUT_TOKEN_LIMIT',
+          },
         );
-        if (toolInputRecoveryAttempts < MAX_TOOL_INPUT_RECOVERY_ATTEMPTS) {
-          toolInputRecoveryAttempts += 1;
+        if (outputTokenRecoveryAttempts < MAX_OUTPUT_TOKEN_RECOVERY_ATTEMPTS) {
+          outputTokenRecoveryAttempts += 1;
           this.emitTrace(modelTrace, {
             level: 'warn',
             category: 'model',
-            name: 'tool_input_recovery',
+            name: 'output_token_recovery',
             data: {
-              attempt: toolInputRecoveryAttempts,
-              maxAttempts: MAX_TOOL_INPUT_RECOVERY_ATTEMPTS,
-              errorCode: truncatedToolInput.code,
+              attempt: outputTokenRecoveryAttempts,
+              maxAttempts: MAX_OUTPUT_TOKEN_RECOVERY_ATTEMPTS,
+              errorCode: outputLimitError.code,
+              stopReason: completed.stopReason,
             },
           });
           harness.appendMessages([
-            piToolInputRecoveryRuntimeMessage(
-              truncatedToolInput,
-              toolInputRecoveryAttempts,
-              MAX_TOOL_INPUT_RECOVERY_ATTEMPTS,
+            ...(completed.text || completed.reasoning
+              ? [assistantRuntimeMessage(completed, options.agentId, modelTrace)]
+              : []),
+            piOutputTokenRecoveryRuntimeMessage(
+              completed.stopReason,
+              outputTokenRecoveryAttempts,
+              MAX_OUTPUT_TOKEN_RECOVERY_ATTEMPTS,
             ),
           ]);
           await options.checkpoint?.('assistant');
@@ -1263,66 +1288,90 @@ export class PiAgentSession implements AgentSession {
         this.emitTrace(modelTrace, {
           level: 'error',
           category: 'model',
-          name: 'tool_input_recovery_exhausted',
+          name: 'output_token_recovery_exhausted',
           data: {
-            attempt: toolInputRecoveryAttempts + 1,
-            errorCode: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+            attempt: outputTokenRecoveryAttempts + 1,
+            errorCode: outputLimitError.code,
+            stopReason: completed.stopReason,
           },
         });
-        throw piToolInputRecoveryExhausted(truncatedToolInput);
+        throw new PiPartialTurnError(outputLimitError, completed, modelTrace);
       }
 
-      try {
-        for (const call of completed.toolCalls) admitRuntimeToolCall(call, tools);
-      } catch (error) {
-        if (!(error instanceof ToolInputAdmissionError)) throw error;
-        const rejectedCall = completed.toolCalls.find((call) => call.name === error.toolName);
-        const rejectedTool = tools.find((tool) => tool.name === error.toolName);
-        const diagnostic = recordPiToolInputRejection(
-          state,
-          error,
-          rejectedCall?.input,
-          rejectedTool?.inputSchema,
-        );
-        if (toolInputRecoveryAttempts < MAX_TOOL_INPUT_RECOVERY_ATTEMPTS) {
-          toolInputRecoveryAttempts += 1;
+      outputTokenRecoveryAttempts = 0;
+
+      if (activeToolInputRecovery) {
+        try {
+          assertDirectedToolInputRecoveryCalls(
+            completed.toolCalls,
+            activeToolInputRecovery.toolName,
+          );
+          for (const call of completed.toolCalls) admitRuntimeToolCall(call, tools);
+        } catch (error) {
+          const diagnostic = recordPiToolInputRejection(
+            state,
+            error,
+            completed.toolCalls[0]?.input,
+            tools[0]?.inputSchema,
+          );
           this.emitTrace(modelTrace, {
-            level: 'warn',
+            level: 'error',
             category: 'model',
-            name: 'tool_input_recovery',
+            name: 'tool_input_recovery_exhausted',
             data: {
-              attempt: toolInputRecoveryAttempts,
-              maxAttempts: MAX_TOOL_INPUT_RECOVERY_ATTEMPTS,
-              errorCode: error.code,
-              toolName: error.toolName,
+              attempt: activeToolInputRecovery.attempt + 1,
+              errorCode: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+              recoveryGroupId: activeToolInputRecovery.id,
+              toolName: activeToolInputRecovery.toolName,
               ...diagnostic,
             },
           });
-          harness.appendMessages([
-            piToolInputRecoveryRuntimeMessage(
-              error,
-              toolInputRecoveryAttempts,
-              MAX_TOOL_INPUT_RECOVERY_ATTEMPTS,
-            ),
-          ]);
+          throw piToolInputRecoveryExhausted(error);
+        }
+        this.emitTrace(modelTrace, {
+          level: 'info',
+          category: 'model',
+          name: 'tool_input_recovery_completed',
+          data: {
+            attempt: activeToolInputRecovery.attempt,
+            recoveryGroupId: activeToolInputRecovery.id,
+            toolName: activeToolInputRecovery.toolName,
+          },
+        });
+        activeToolInputRecovery = undefined;
+      } else {
+        try {
+          for (const call of completed.toolCalls) admitRuntimeToolCall(call, tools);
+        } catch (error) {
+          if (!(error instanceof ToolInputAdmissionError)) throw error;
+          const rejectedCall = completed.toolCalls.find((call) => call.name === error.toolName);
+          const rejectedTool = tools.find((tool) => tool.name === error.toolName);
+          const diagnostic = recordPiToolInputRejection(
+            state,
+            error,
+            rejectedCall?.input,
+            rejectedTool?.inputSchema,
+          );
+          const recovery = createPiToolInputRecoveryGroup(error, tools, rejectedCall);
+          if (!recovery) throw error;
+          activeToolInputRecovery = recovery;
+          this.emitTrace(modelTrace, {
+            level: 'warn',
+            category: 'model',
+            name: 'tool_input_recovery',
+            data: {
+              attempt: recovery.attempt,
+              maxAttempts: MAX_TOOL_INPUT_RECOVERY_ATTEMPTS,
+              errorCode: error.code,
+              recoveryGroupId: recovery.id,
+              toolName: recovery.toolName,
+              ...diagnostic,
+            },
+          });
+          harness.appendMessages([piToolInputRecoveryRuntimeMessage(error, recovery)]);
           await options.checkpoint?.('assistant');
           continue;
         }
-        this.emitTrace(modelTrace, {
-          level: 'error',
-          category: 'model',
-          name: 'tool_input_recovery_exhausted',
-          data: {
-            attempt: toolInputRecoveryAttempts + 1,
-            errorCode: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
-            toolName: error.toolName,
-            ...diagnostic,
-          },
-        });
-        throw piToolInputRecoveryExhausted(error);
-      }
-      if (completed.toolCalls.some((call) => isLocodePageSubmitTool(call.name))) {
-        state.pageSubmitRepairOnly = false;
       }
       recordPiPlannedToolCalls(completed.toolCalls, tools, state);
       const assistantMessage = assistantRuntimeMessage(completed, options.agentId, modelTrace);
@@ -1335,13 +1384,6 @@ export class PiAgentSession implements AgentSession {
         content: assistantContent(completed),
         agentId: options.agentId,
       };
-      if (completed.stopReason === 'length' && completed.toolCalls.length === 0) {
-        const error = Object.assign(
-          new Error('Pi model hit the output token limit before completing the turn.'),
-          { code: 'PI_OUTPUT_TOKEN_LIMIT' },
-        );
-        throw new PiPartialTurnError(error, completed, modelTrace);
-      }
       if (completed.stopReason === 'tool_calls' && completed.toolCalls.length === 0) {
         const error = Object.assign(
           new Error('Pi model stopped for tool calls without a parseable tool payload.'),
@@ -2161,7 +2203,11 @@ export class PiAgentSession implements AgentSession {
     };
   }
 
-  private buildTools(state: PiLoopState, subagentsEnabled = false): RuntimeTool[] {
+  private buildTools(
+    state: PiLoopState,
+    subagentsEnabled = false,
+    recoveryToolName?: string,
+  ): RuntimeTool[] {
     let allTools: RuntimeTool[] = [];
     const registry: ToolRegistry = this.runtimeOptions.toolRegistry ?? {
       createTools: createToolPool,
@@ -2208,8 +2254,8 @@ export class PiAgentSession implements AgentSession {
             state.workspace ?? this.runtimeOptions.adapters.workspace,
           ),
       );
-    const workflowVisible = state.pageSubmitRepairOnly
-      ? visible.filter((tool) => isLocodePageSubmitTool(tool.name))
+    const workflowVisible = recoveryToolName
+      ? visible.filter((tool) => tool.name === recoveryToolName)
       : visible;
     return workflowVisible.map((tool) => wrapPiResourceReadTool(tool, state));
   }
@@ -2692,6 +2738,13 @@ export class PiAgentSession implements AgentSession {
     this.assertActive();
     if (this.sending) throw new Error('Cannot change Pi session state while running.');
   }
+}
+
+function isPiOutputLimitStopReason(stopReason: string | null | undefined): boolean {
+  return (
+    protocolOutcomeForStopReason(stopReason) === 'max_tokens' ||
+    stopReason?.toLowerCase() === 'model_context_window_exceeded'
+  );
 }
 
 function safePiToolTraceData(value: unknown): Record<string, unknown> {
@@ -3310,7 +3363,6 @@ function recordPiToolInputRejection(
 ): Record<string, unknown> {
   if (!(error instanceof ToolInputAdmissionError)) return {};
   if (isLocodePageSubmitTool(error.toolName)) {
-    state.pageSubmitRepairOnly = true;
     if (state.executionMetrics) {
       state.executionMetrics.phase = 'repairing';
       state.executionMetrics.submitAttempts += 1;
@@ -3488,23 +3540,80 @@ function isRecoverablePiToolInputError(error: unknown): boolean {
   return (
     error instanceof ToolInputAdmissionError ||
     error instanceof PiToolStreamError ||
-    (isStructuredModelError(error) && error.code === MODEL_MALFORMED_TOOL_CALL_CODE)
+    (isStructuredModelError(error) &&
+      (error.code === MODEL_MALFORMED_TOOL_CALL_CODE ||
+        error.code === MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE))
   );
+}
+
+function createPiToolInputRecoveryGroup(
+  error: unknown,
+  tools: readonly RuntimeTool[],
+  rejectedCall?: PiToolCall,
+): PiToolInputRecoveryGroup | undefined {
+  let toolName: string | undefined;
+  if (error instanceof ToolInputAdmissionError) {
+    toolName = resolveToolInputRecoveryTarget(error, tools)?.name;
+  } else if (isStructuredModelError(error) && error.retryable) {
+    const candidate = error.details?.toolName;
+    if (hasStablePiToolIdentity(candidate) && tools.some((tool) => tool.name === candidate)) {
+      toolName = candidate;
+    }
+  }
+  if (!toolName) return undefined;
+
+  const details =
+    isStructuredModelError(error) && error.details && typeof error.details === 'object'
+      ? error.details
+      : undefined;
+  const declaredGroup =
+    error instanceof ToolInputAdmissionError
+      ? error.recoveryGroupId
+      : readPiDiagnosticString(details?.recoveryGroupId);
+  const callIdHash = rejectedCall?.id
+    ? toolCallDiagnosticHash(rejectedCall.id)
+    : readPiDiagnosticString(details?.toolCallIdHash);
+  const index =
+    typeof details?.index === 'number' && Number.isInteger(details.index) && details.index >= 0
+      ? details.index
+      : undefined;
+  const discriminator =
+    declaredGroup ?? callIdHash ?? (index === undefined ? `event:${randomId()}` : `index:${index}`);
+  return {
+    id: `pi_tool_recovery_${toolCallDiagnosticHash(`${toolName}:${discriminator}`)}`,
+    toolName,
+    attempt: 1,
+  };
+}
+
+function hasStablePiToolIdentity(value: unknown): value is string {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  const normalized = value.trim().toLowerCase();
+  return (
+    normalized !== 'unknown' &&
+    normalized !== 'unknown tool' &&
+    normalized !== '<unknown>' &&
+    normalized !== '<missing>'
+  );
+}
+
+function readPiDiagnosticString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 && value.length <= 256 ? value : undefined;
 }
 
 function piToolInputRecoveryRuntimeMessage(
   error: unknown,
-  attempt: number,
-  maxAttempts: number,
+  recovery: PiToolInputRecoveryGroup,
 ): RuntimeMessage {
+  const attempt = recovery.attempt;
+  const maxAttempts = MAX_TOOL_INPUT_RECOVERY_ATTEMPTS;
   const content =
     error instanceof ToolInputAdmissionError
       ? toolInputRecoveryMessage(error, attempt, maxAttempts)
       : [
           `The previous tool call was rejected before execution (${stableRuntimeErrorCode(error) ?? 'PI_MALFORMED_TOOL_CALL'}).`,
-          'Generate the tool call again as one complete JSON object that matches the advertised schema.',
-          'Large payloads are supported; use the exact schema fields and split only at complete artifact boundaries when useful.',
-          `This is automatic recovery attempt ${attempt} of ${maxAttempts}.`,
+          `Directed retry ${attempt}/${maxAttempts}: call only "${recovery.toolName}" as one complete JSON object matching its advertised schema.`,
+          'Only that rejected tool is available and tool choice is required. Do not switch tools or continue unrelated work.',
         ].join(' ');
   return {
     id: `pi_tool_input_recovery_${randomId()}`,
@@ -3516,6 +3625,33 @@ function piToolInputRecoveryRuntimeMessage(
       attempt,
       maxAttempts,
       errorCode: stableRuntimeErrorCode(error),
+      recoveryGroupId: recovery.id,
+      toolName: recovery.toolName,
+    },
+  };
+}
+
+function piOutputTokenRecoveryRuntimeMessage(
+  stopReason: string | null | undefined,
+  attempt: number,
+  maxAttempts: number,
+): RuntimeMessage {
+  return {
+    id: `pi_output_token_recovery_${randomId()}`,
+    engineId: 'pi',
+    role: 'user',
+    content: [
+      `Output token limit hit during the previous assistant message (${stopReason ?? 'unknown'}). Recovery attempt ${attempt}/${maxAttempts}.`,
+      'Resume directly with no apology and no recap.',
+      'Do not repeat or execute any partial tool call from the truncated message.',
+      'If a tool is still needed, generate it again as one complete call.',
+    ].join(' '),
+    metadata: {
+      runtime: 'max_output_tokens_recovery',
+      attempt,
+      maxAttempts,
+      stopReason,
+      errorCode: 'PI_OUTPUT_TOKEN_LIMIT',
     },
   };
 }

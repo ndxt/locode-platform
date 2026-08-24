@@ -6,10 +6,12 @@ import { debug, normalizeError, type ModelDebugOptions } from './modelDebug.js';
 import {
   MODEL_STREAM_INCOMPLETE_CODE,
   MODEL_MALFORMED_TOOL_CALL_CODE,
+  MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
   MODEL_STREAM_PARSE_ERROR_CODE,
   createModelStreamDiagnostics,
   createStructuredModelError,
   isStructuredModelError,
+  isToolCallAssemblyConflictDiagnostics,
   protocolOutcomeForStopReason,
   snapshotModelStreamDiagnostics,
   type ModelStreamDiagnostics,
@@ -23,6 +25,7 @@ import {
   malformedToolCallDetails,
   parseModelStream,
   shouldEmitThinking,
+  summarizeToolCallAssembly,
 } from './modelStreamParser.js';
 import { appendWebSearchSystemPrompt, type ModelNativeWebSearchOptions } from './modelWebSearch.js';
 import {
@@ -278,6 +281,7 @@ export function createAnthropicCompatibleModelAdapter(
           data: {
             stopReason: modelOutput.stopReason,
             diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+            toolAssembly: summarizeToolCallAssembly(modelOutput, modelOutput.stopReason),
           },
           durationMs: Math.max(0, Date.now() - startedAt),
           ...(terminalError ? { error: toAgentTraceError(terminalError) } : {}),
@@ -631,6 +635,8 @@ function anthropicModelEvents(
         id: blockState.id,
         name: blockState.name,
         inputDelta: blockState.inputText,
+        inputMode: 'snapshot',
+        source: 'message',
       });
       out.push({
         type: 'tool_use_delta',
@@ -638,6 +644,8 @@ function anthropicModelEvents(
         toolUseId: blockState.id,
         name: blockState.name,
         inputDelta: blockState.inputText,
+        inputMode: 'snapshot',
+        source: 'message',
         raw: json,
       });
     }
@@ -694,6 +702,8 @@ function anthropicModelEvents(
           id: blockState.id,
           name: blockState.name,
           inputDelta: delta.partial_json,
+          inputMode: 'append',
+          source: 'delta',
         });
         out.push({
           type: 'tool_use_delta',
@@ -701,6 +711,8 @@ function anthropicModelEvents(
           toolUseId: blockState.id,
           name: blockState.name,
           inputDelta: delta.partial_json,
+          inputMode: 'append',
+          source: 'delta',
           raw: json,
         });
       }
@@ -760,14 +772,27 @@ function anthropicModelEvents(
       diagnostics.protocolOutcome === 'tool_calls' &&
       hasMalformedToolCallArguments(modelOutput)
     ) {
+      const details = malformedToolCallDetails(modelOutput);
+      const assemblyConflict = isToolCallAssemblyConflictDiagnostics(details);
       diagnostics.protocolOutcome = 'malformed_tool_json';
       const error = createStructuredModelError({
-        code: MODEL_MALFORMED_TOOL_CALL_CODE,
-        message: 'Model returned a malformed tool call JSON payload.',
+        code: assemblyConflict
+          ? MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE
+          : MODEL_MALFORMED_TOOL_CALL_CODE,
+        message: assemblyConflict
+          ? 'Model returned conflicting streamed tool-call fragments.'
+          : 'Model returned a malformed tool call JSON payload.',
         source: 'protocol',
         retryable: true,
         diagnostics: snapshotModelStreamDiagnostics(diagnostics),
-        details: malformedToolCallDetails(modelOutput),
+        details: details
+          ? {
+              ...details,
+              primaryErrorCode: assemblyConflict
+                ? MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE
+                : MODEL_MALFORMED_TOOL_CALL_CODE,
+            }
+          : undefined,
       });
       out.push({ type: 'error', error, diagnostics: error.diagnostics, raw: json });
       return out;

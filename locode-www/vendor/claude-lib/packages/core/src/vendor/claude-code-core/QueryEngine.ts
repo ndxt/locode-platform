@@ -15,16 +15,20 @@ import { skillToolRuntimeName } from '../../skills/skillToolManifest.js';
 import type { CompactSessionOptions } from '../../runtime/types.js';
 import type { RuntimeTool, ToolContextPatch, ToolExecutionResult } from '../../tools/types.js';
 import {
+  MODEL_TOOL_IDENTITY_MISSING_CODE,
   TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   ToolInputAdmissionError,
   admitRuntimeToolCall,
+  assertDirectedToolInputRecoveryCalls,
   isToolInputAdmissionError,
+  resolveToolInputRecoveryTarget,
   toolInputRecoveryMessage,
 } from '../../tools/toolInputAdmission.js';
 import { runModelTurn, type RunModelTurnOptions, type TurnResult } from './modelTurn.js';
 import { handlePlanSlashCommand } from './planSlashCommands.js';
 import {
   createMessageId,
+  directedToolRecoveryModelOptions,
   errorToMessage,
   finalResult,
   isOutputTokenLimitStopReason,
@@ -41,14 +45,17 @@ import {
 import { executeToolCall, toolResultMetadata } from './toolExecution.js';
 import {
   MODEL_MALFORMED_TOOL_CALL_CODE,
+  MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
   MODEL_STREAM_INCOMPLETE_CODE,
   MODEL_PROVIDER_INCOMPLETE_CODE,
   isStructuredModelError,
+  toolCallDiagnosticHash,
 } from '../../adapters/modelErrors.js';
 import {
   createAgentTraceContext,
   createChildAgentTraceContext,
   emitAgentTrace,
+  sanitizeTraceErrorDetails,
   toAgentTraceError,
   type AgentTraceContext,
 } from '../../protocol/trace.js';
@@ -84,6 +91,13 @@ type ActiveToolCallRunner = {
   toolCall: RuntimeToolCall;
   iterator: AsyncGenerator<AgentStreamEvent, ToolExecutionResult>;
   next: Promise<IteratorResult<AgentStreamEvent, ToolExecutionResult>>;
+};
+
+type DirectedToolInputRecovery = {
+  groupId: string;
+  toolName: string;
+  attempt: number;
+  primaryErrorCode: string;
 };
 
 export interface QueryEngineOptions {
@@ -125,7 +139,7 @@ export class QueryEngine {
   private observedProgressVersion = 0;
   private noProgressTurns = 0;
   private noProgressReminderSent = false;
-  private pageSubmitRepairOnly = false;
+  private toolInputRecovery?: DirectedToolInputRecovery;
   private runStartedAt = 0;
   private activeTrace?: AgentTraceContext;
   private persistedSidechainMessages = 0;
@@ -166,6 +180,7 @@ export class QueryEngine {
   async *submitMessage(input: string | UserInput): AsyncGenerator<AgentStreamEvent, string> {
     const startedAt = Date.now();
     this.runStartedAt = startedAt;
+    this.clearToolInputRecovery();
     for (const key of Object.keys(this.executionUsage)) delete this.executionUsage[key];
     const suppliedTrace = typeof input === 'string' ? undefined : input.trace;
     const runTrace = createAgentTraceContext({
@@ -242,7 +257,6 @@ export class QueryEngine {
     let usage: unknown;
     const aggregateUsage: Record<string, number> = {};
     let outputTokenRecoveries = 0;
-    let toolInputRecoveries = 0;
     let backgroundBarrierUsed = false;
     let completedNormally = false;
 
@@ -359,10 +373,14 @@ export class QueryEngine {
           !this.agentId &&
           !backgroundBarrierUsed &&
           this.container.subagentCoordinator.list(runTrace.rootRunId).some((run) => run.background);
+        const recoveryAtTurnStart = this.currentToolInputRecovery();
         let assistant: TurnResult;
         try {
-          assistant = yield* this.runMeasuredModelTurn({}, suppressPreliminaryAssistant);
-          if (this.needsRequiredToolChoiceRetry(assistant)) {
+          assistant = yield* this.runMeasuredModelTurn(
+            directedToolRecoveryModelOptions(Boolean(recoveryAtTurnStart)),
+            suppressPreliminaryAssistant,
+          );
+          if (!recoveryAtTurnStart && this.needsRequiredToolChoiceRetry(assistant)) {
             assistant = yield* this.runMeasuredModelTurn(
               { toolChoice: 'required' },
               suppressPreliminaryAssistant,
@@ -372,9 +390,11 @@ export class QueryEngine {
           const toolInputError = normalizeToolInputAdmissionError(error);
           if (toolInputError) {
             const diagnostic = this.recordToolInputRejection(toolInputError);
-            if (toolInputError.retryable && toolInputRecoveries < MAX_TOOL_INPUT_RECOVERY_LIMIT) {
-              toolInputRecoveries += 1;
-              await this.queueToolInputRecovery(toolInputError, toolInputRecoveries);
+            const activeRecovery = this.currentToolInputRecovery();
+            const requestedRecovery = activeRecovery
+              ? undefined
+              : await this.startToolInputRecovery(toolInputError);
+            if (requestedRecovery) {
               emitAgentTrace(this.container.adapters.trace, {
                 source: 'core.runtime',
                 level: 'warn',
@@ -384,30 +404,43 @@ export class QueryEngine {
                 data: {
                   toolName: toolInputError.toolName,
                   errorCode: toolInputError.code,
-                  attempt: toolInputRecoveries,
+                  primaryErrorCode: requestedRecovery.primaryErrorCode,
+                  recoveryGroupId: requestedRecovery.groupId,
+                  attempt: requestedRecovery.attempt,
                   ...diagnostic,
                 },
+                error: toAgentTraceError(toolInputError),
               });
               continue;
             }
-            const exhausted = toolInputRecoveryExhausted(toolInputError);
+            const terminalError = activeRecovery
+              ? toolInputRecoveryExhausted(toolInputError, activeRecovery)
+              : toolInputError;
+            this.clearToolInputRecovery();
             emitAgentTrace(this.container.adapters.trace, {
               source: 'core.runtime',
               level: 'error',
               category: 'tool',
-              name: 'tool.input.recovery_exhausted',
+              name: activeRecovery ? 'tool.input.recovery_exhausted' : 'tool.input.rejected',
               context: turnTrace,
               data: {
                 toolName: toolInputError.toolName,
-                errorCode: exhausted.code,
-                attempt: toolInputRecoveries + 1,
+                errorCode: terminalError.code,
+                primaryErrorCode: terminalError.primaryErrorCode,
+                ...(activeRecovery
+                  ? {
+                      recoveryGroupId: activeRecovery.groupId,
+                      attempt: activeRecovery.attempt + 1,
+                    }
+                  : {}),
                 ...diagnostic,
               },
+              error: toAgentTraceError(terminalError),
             });
-            await this.finalizeFailedRootSubagents(turnTrace, exhausted.message);
-            yield runtimeError(exhausted.message, this.agentId, exhausted, turnTrace);
+            await this.finalizeFailedRootSubagents(turnTrace, terminalError.message);
+            yield runtimeError(terminalError.message, this.agentId, terminalError, turnTrace);
             yield makeFinalResult(finalText, true, 'tool_input_invalid', usage, [
-              exhausted.message,
+              terminalError.message,
             ]);
             await this.persistTranscript();
             return finalText;
@@ -456,8 +489,14 @@ export class QueryEngine {
         usage = aggregateUsage;
         const outputLimitHit = isOutputTokenLimitStopReason(assistant.stopReason);
         let assistantToolCalls = outputLimitHit ? [] : assistant.toolCalls;
-        if (assistantToolCalls.length > 0) {
+        if (assistantToolCalls.length > 0 || (recoveryAtTurnStart && !outputLimitHit)) {
           try {
+            if (recoveryAtTurnStart) {
+              assertDirectedToolInputRecoveryCalls(
+                assistantToolCalls,
+                recoveryAtTurnStart.toolName,
+              );
+            }
             assistantToolCalls = assistantToolCalls.map((toolCall) =>
               admitRuntimeToolCall(toolCall, this.visibleTools()),
             );
@@ -465,9 +504,11 @@ export class QueryEngine {
             if (!isToolInputAdmissionError(error)) throw error;
             const rejectedCall = assistantToolCalls.find((call) => call.name === error.toolName);
             const diagnostic = this.recordToolInputRejection(error, rejectedCall?.input);
-            if (error.retryable && toolInputRecoveries < MAX_TOOL_INPUT_RECOVERY_LIMIT) {
-              toolInputRecoveries += 1;
-              await this.queueToolInputRecovery(error, toolInputRecoveries);
+            const activeRecovery = this.currentToolInputRecovery();
+            const requestedRecovery = activeRecovery
+              ? undefined
+              : await this.startToolInputRecovery(error);
+            if (requestedRecovery) {
               emitAgentTrace(this.container.adapters.trace, {
                 source: 'core.runtime',
                 level: 'warn',
@@ -477,37 +518,50 @@ export class QueryEngine {
                 data: {
                   toolName: error.toolName,
                   errorCode: error.code,
-                  attempt: toolInputRecoveries,
+                  primaryErrorCode: requestedRecovery.primaryErrorCode,
+                  recoveryGroupId: requestedRecovery.groupId,
+                  attempt: requestedRecovery.attempt,
                   ...diagnostic,
                 },
+                error: toAgentTraceError(error),
               });
               continue;
             }
-            const exhausted = toolInputRecoveryExhausted(error);
+            const terminalError = activeRecovery
+              ? toolInputRecoveryExhausted(error, activeRecovery)
+              : error;
+            this.clearToolInputRecovery();
             emitAgentTrace(this.container.adapters.trace, {
               source: 'core.runtime',
               level: 'error',
               category: 'tool',
-              name: 'tool.input.recovery_exhausted',
+              name: activeRecovery ? 'tool.input.recovery_exhausted' : 'tool.input.rejected',
               context: turnTrace,
               data: {
                 toolName: error.toolName,
-                errorCode: exhausted.code,
-                attempt: toolInputRecoveries + 1,
+                errorCode: terminalError.code,
+                primaryErrorCode: terminalError.primaryErrorCode,
+                ...(activeRecovery
+                  ? {
+                      recoveryGroupId: activeRecovery.groupId,
+                      attempt: activeRecovery.attempt + 1,
+                    }
+                  : {}),
                 ...diagnostic,
               },
+              error: toAgentTraceError(terminalError),
             });
-            await this.finalizeFailedRootSubagents(turnTrace, exhausted.message);
-            yield runtimeError(exhausted.message, this.agentId, exhausted, turnTrace);
+            await this.finalizeFailedRootSubagents(turnTrace, terminalError.message);
+            yield runtimeError(terminalError.message, this.agentId, terminalError, turnTrace);
             yield makeFinalResult(finalText, true, 'tool_input_invalid', usage, [
-              exhausted.message,
+              terminalError.message,
             ]);
             await this.persistTranscript();
             return finalText;
           }
         }
-        if (assistantToolCalls.some((call) => isLocodePageSubmitTool(call.name))) {
-          this.pageSubmitRepairOnly = false;
+        if (recoveryAtTurnStart && !outputLimitHit) {
+          this.completeToolInputRecovery(recoveryAtTurnStart, turnTrace);
         }
         this.recordPlannedToolCalls(assistantToolCalls);
         finalText = assistant.text;
@@ -1299,8 +1353,9 @@ export class QueryEngine {
   }
 
   private visibleTools(): RuntimeTool[] {
-    return this.pageSubmitRepairOnly
-      ? this.tools.filter((tool) => isLocodePageSubmitTool(tool.name))
+    const recoveryToolName = this.currentToolInputRecovery()?.toolName;
+    return recoveryToolName
+      ? this.tools.filter((tool) => tool.name === recoveryToolName)
       : this.tools;
   }
 
@@ -1370,7 +1425,6 @@ export class QueryEngine {
     input?: unknown,
   ): Record<string, unknown> {
     if (isLocodePageSubmitTool(error.toolName)) {
-      this.pageSubmitRepairOnly = true;
       this.executionMetrics.phase = 'repairing';
       this.executionMetrics.submitAttempts += 1;
       this.executionMetrics.submitRejected += 1;
@@ -1558,23 +1612,64 @@ export class QueryEngine {
     return assistant.toolCalls.length === 0 && isToolStopReason(assistant.stopReason);
   }
 
-  private async queueToolInputRecovery(
+  private async startToolInputRecovery(
     error: ToolInputAdmissionError,
-    attempt: number,
-  ): Promise<void> {
+  ): Promise<DirectedToolInputRecovery | undefined> {
+    if (this.currentToolInputRecovery()) return undefined;
+    const target = resolveToolInputRecoveryTarget(error, this.tools);
+    if (!target) return undefined;
+    const recovery: DirectedToolInputRecovery = {
+      groupId: `tool_recovery_${randomUUID()}`,
+      toolName: target.name,
+      attempt: 1,
+      primaryErrorCode: error.primaryErrorCode ?? error.code,
+    };
+    this.toolInputRecovery = recovery;
     this.messages.push({
       id: createMessageId('user'),
       role: 'user',
-      content: toolInputRecoveryMessage(error, attempt, MAX_TOOL_INPUT_RECOVERY_LIMIT),
+      content: toolInputRecoveryMessage(error, recovery.attempt, MAX_TOOL_INPUT_RECOVERY_LIMIT),
       metadata: {
         runtime: 'tool_input_recovery',
         errorCode: error.code,
+        primaryErrorCode: recovery.primaryErrorCode,
+        recoveryGroupId: recovery.groupId,
         toolName: error.toolName,
-        attempt,
+        attempt: recovery.attempt,
         issues: error.issues.slice(0, 4),
       },
     });
     await this.persistTranscript();
+    return recovery;
+  }
+
+  private completeToolInputRecovery(
+    recovery: DirectedToolInputRecovery,
+    trace: AgentTraceContext,
+  ): void {
+    if (this.currentToolInputRecovery()?.groupId !== recovery.groupId) return;
+    this.clearToolInputRecovery();
+    emitAgentTrace(this.container.adapters.trace, {
+      source: 'core.runtime',
+      level: 'info',
+      category: 'tool',
+      name: 'tool.input.recovery_completed',
+      context: trace,
+      data: {
+        toolName: recovery.toolName,
+        primaryErrorCode: recovery.primaryErrorCode,
+        recoveryGroupId: recovery.groupId,
+        attempt: recovery.attempt,
+      },
+    });
+  }
+
+  private currentToolInputRecovery(): DirectedToolInputRecovery | undefined {
+    return this.toolInputRecovery;
+  }
+
+  private clearToolInputRecovery(): void {
+    this.toolInputRecovery = undefined;
   }
 
   private findAgent(name: string): AgentDefinition | undefined {
@@ -1819,15 +1914,20 @@ function formatElapsedDuration(durationMs: number): string {
   return minutes > 0 ? `${minutes}分${seconds}秒` : `${seconds}秒`;
 }
 
-function toolInputRecoveryExhausted(error: ToolInputAdmissionError): ToolInputAdmissionError {
-  const message = isLocodePageSubmitTool(error.toolName)
+function toolInputRecoveryExhausted(
+  error: ToolInputAdmissionError,
+  recovery: DirectedToolInputRecovery,
+): ToolInputAdmissionError {
+  const message = isLocodePageSubmitTool(recovery.toolName)
     ? `Submit parameters still do not match the tool contract after ${MAX_TOOL_INPUT_RECOVERY_LIMIT} directed retry: ${error.issues.join('; ')}. No tool was executed.`
-    : `Tool input recovery for "${error.toolName}" failed after ${MAX_TOOL_INPUT_RECOVERY_LIMIT} retry: ${error.issues.join('; ')}. No tool was executed.`;
+    : `Tool input recovery for "${recovery.toolName}" failed after ${MAX_TOOL_INPUT_RECOVERY_LIMIT} directed retry: ${error.issues.join('; ')}. No tool was executed.`;
   return new ToolInputAdmissionError({
     code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
-    toolName: error.toolName,
+    toolName: recovery.toolName,
     issues: error.issues,
     retryable: false,
+    primaryErrorCode: recovery.primaryErrorCode,
+    recoveryGroupId: recovery.groupId,
     message,
   });
 }
@@ -1850,6 +1950,7 @@ function sanitizedToolInputDiagnostic(
   schema: unknown,
 ): Record<string, unknown> {
   const serialized = safeDiagnosticJson(input);
+  const inputUnavailable = input === undefined || serialized === undefined;
   const inputRecord =
     input && typeof input === 'object' && !Array.isArray(input)
       ? (input as Record<string, unknown>)
@@ -1858,18 +1959,23 @@ function sanitizedToolInputDiagnostic(
     schemaIssues: error.issues.slice(0, 4),
     inputKeys: inputRecord ? Object.keys(inputRecord).sort().slice(0, 12) : [],
     pageValueType: valueType(inputRecord?.page),
-    inputChars: serialized.length,
-    inputBytes: new TextEncoder().encode(serialized).length,
-    inputHash: diagnosticHash(serialized),
-    schemaVersion: diagnosticHash(safeDiagnosticJson(schema)),
+    inputUnavailable,
+    ...(!inputUnavailable && serialized !== undefined
+      ? {
+          inputChars: serialized.length,
+          inputBytes: new TextEncoder().encode(serialized).length,
+          inputHash: toolCallDiagnosticHash(serialized),
+        }
+      : {}),
+    schemaVersion: toolCallDiagnosticHash(safeDiagnosticJson(schema) ?? '[schema-unavailable]'),
   };
 }
 
-function safeDiagnosticJson(value: unknown): string {
+function safeDiagnosticJson(value: unknown): string | undefined {
   try {
-    return JSON.stringify(value) ?? 'undefined';
+    return JSON.stringify(value);
   } catch {
-    return '[unserializable]';
+    return undefined;
   }
 }
 
@@ -1877,15 +1983,6 @@ function valueType(value: unknown): string {
   if (value === null) return 'null';
   if (Array.isArray(value)) return 'array';
   return typeof value;
-}
-
-function diagnosticHash(value: string): string {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return `fnv1a-${(hash >>> 0).toString(16).padStart(8, '0')}`;
 }
 
 function toolResultSucceeded(result: ToolExecutionResult): boolean {
@@ -1898,17 +1995,47 @@ function toolResultSucceeded(result: ToolExecutionResult): boolean {
 
 function normalizeToolInputAdmissionError(error: unknown): ToolInputAdmissionError | undefined {
   if (isToolInputAdmissionError(error)) return error;
-  if (!isStructuredModelError(error) || error.code !== MODEL_MALFORMED_TOOL_CALL_CODE) {
+  if (
+    !isStructuredModelError(error) ||
+    ![MODEL_MALFORMED_TOOL_CALL_CODE, MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE].includes(error.code)
+  ) {
     return undefined;
   }
-  const toolName =
-    typeof error.details?.toolName === 'string' ? error.details.toolName : 'unknown tool';
+  const toolName = typeof error.details?.toolName === 'string' ? error.details.toolName.trim() : '';
+  if (
+    !toolName ||
+    ['unknown', 'unknown tool', '<unknown>', '<missing>'].includes(toolName.toLowerCase())
+  ) {
+    return new ToolInputAdmissionError({
+      code: MODEL_TOOL_IDENTITY_MISSING_CODE,
+      toolName: '<missing>',
+      issues: ['model output did not include a stable tool identity'],
+      retryable: false,
+      primaryErrorCode: MODEL_TOOL_IDENTITY_MISSING_CODE,
+      message: '模型工具调用缺少可验证的工具名称；未执行任何工具，也未尝试猜测或恢复。',
+    });
+  }
+  const primaryErrorCode =
+    typeof error.details?.primaryErrorCode === 'string'
+      ? error.details.primaryErrorCode
+      : error.code;
+  const assemblyConflict = error.code === MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE;
   return new ToolInputAdmissionError({
-    code: MODEL_MALFORMED_TOOL_CALL_CODE,
+    code: assemblyConflict
+      ? MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE
+      : MODEL_MALFORMED_TOOL_CALL_CODE,
     toolName,
-    issues: ['the streamed tool arguments were not valid JSON'],
+    issues: [
+      assemblyConflict
+        ? 'streamed tool-call fragments had conflicting identity or argument snapshots'
+        : 'the streamed tool arguments were not valid JSON',
+    ],
     retryable: error.retryable,
-    message: `Model produced malformed JSON arguments for "${toolName}". No tool was executed.`,
+    primaryErrorCode,
+    diagnosticDetails: sanitizeTraceErrorDetails(error.details),
+    message: assemblyConflict
+      ? `Model tool-call stream assembly conflict for "${toolName}". No tool was executed.`
+      : `Model produced malformed JSON arguments for "${toolName}". No tool was executed.`,
   });
 }
 

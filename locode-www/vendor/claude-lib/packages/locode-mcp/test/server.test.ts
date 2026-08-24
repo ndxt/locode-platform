@@ -10,9 +10,13 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ProgressNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import {
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+  LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+  LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
+  LOCODE_SKILL_READ_TOOL_NAME,
 } from '../src/toolDefinitions.js';
+import { sha256Hex } from '../src/sha256.js';
 
 test('recordMcpToolListActivity records tool-list activity heartbeat', async () => {
   const calls: Array<{ source?: string; lastToolName?: string }> = [];
@@ -171,10 +175,16 @@ test('failed write tool calls send terminal progress and failed activity', async
   }
 });
 
-test('invalid artifact input is rejected before progress, activity, or service access', async () => {
+test('invalid artifact input returns a redacted structured diagnostic before side effects', async (t) => {
   let stageCalls = 0;
   let heartbeatCalls = 0;
   let activityCalls = 0;
+  const previousServerVersion = process.env.LOCODE_MCP_SERVER_VERSION;
+  process.env.LOCODE_MCP_SERVER_VERSION = '1.4.0';
+  t.after(() => {
+    if (previousServerVersion === undefined) delete process.env.LOCODE_MCP_SERVER_VERSION;
+    else process.env.LOCODE_MCP_SERVER_VERSION = previousServerVersion;
+  });
   const service = {
     applicationId: 'app-invalid-artifact',
     recordMcpHeartbeat: async () => {
@@ -193,6 +203,9 @@ test('invalid artifact input is rejected before progress, activity, or service a
   const client = new Client({ name: 'test-client', version: '1.0.0' }, { capabilities: {} });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const progress: unknown[] = [];
+  const invalidContent = '{"secret":"must-not-appear"}';
+  const privatePath = 'C:\\private\\account.api.json';
+  const privateToken = 'loc_pat_public.must-not-appear';
   client.setNotificationHandler(ProgressNotificationSchema, (notification) => {
     progress.push(notification.params);
   });
@@ -202,14 +215,62 @@ test('invalid artifact input is rejected before progress, activity, or service a
       name: LOCODE_ARTIFACT_STAGE_TOOL_NAME,
       arguments: {
         applicationId: 'app-invalid-artifact',
-        artifacts: [{ fileType: 'page', name: '没有 content 的页面' }],
+        artifacts: [
+          { fileType: 'api', path: privatePath, content: invalidContent },
+          { fileType: 'page', name: '没有 content 的页面' },
+        ],
+        unsupported: privateToken,
       },
       _meta: { progressToken: 'invalid-artifact-progress' },
     });
     assert.equal(result.isError, true);
     const textResult = result.content.find((item) => item.type === 'text');
-    assert.match(textResult?.type === 'text' ? textResult.text : '', /LOCODE_TOOL_INPUT_INVALID/);
-    assert.match(textResult?.type === 'text' ? textResult.text : '', /content/);
+    const text = textResult?.type === 'text' ? textResult.text : '';
+    assert.match(text, /LOCODE_TOOL_INPUT_INVALID/);
+    assert.match(
+      text,
+      /before Locode validation, progress reporting, activity reporting, or backend access/,
+    );
+    assert.equal(text.includes(invalidContent), false);
+    assert.equal(text.includes(privatePath), false);
+    assert.equal(text.includes(privateToken), false);
+    const diagnostic = (
+      result.structuredContent as {
+        error?: {
+          code?: string;
+          serverVersion?: string;
+          toolName?: string;
+          topLevelKeys?: string[];
+          artifactCount?: number;
+          artifacts?: Array<Record<string, unknown>>;
+          issues?: string[];
+        };
+      }
+    ).error;
+    assert.equal(diagnostic?.code, 'LOCODE_TOOL_INPUT_INVALID');
+    assert.equal(diagnostic?.serverVersion, '1.4.0');
+    assert.equal(diagnostic?.toolName, 'artifact_stage');
+    assert.equal(diagnostic?.topLevelKeyCount, 3);
+    assert.deepEqual(diagnostic?.topLevelKeys, ['applicationId', 'artifacts', 'unsupported']);
+    assert.equal(diagnostic?.artifactCount, 2);
+    assert.deepEqual(diagnostic?.artifacts?.[0], {
+      artifactIndex: 0,
+      fileType: 'api',
+      contentPresent: true,
+      contentType: 'string',
+      contentBytes: Buffer.byteLength(JSON.stringify(invalidContent), 'utf8'),
+      contentSha256: sha256Hex(JSON.stringify(invalidContent)),
+    });
+    assert.deepEqual(diagnostic?.artifacts?.[1], {
+      artifactIndex: 1,
+      fileType: 'page',
+      contentPresent: false,
+      contentType: 'missing',
+      contentBytes: null,
+      contentSha256: null,
+    });
+    assert.ok((diagnostic?.issues?.length ?? 0) > 0);
+    assert.ok((diagnostic?.issues?.length ?? 0) <= 4);
     assert.equal(stageCalls, 0);
     assert.equal(heartbeatCalls, 0);
     assert.equal(activityCalls, 0);
@@ -220,32 +281,96 @@ test('invalid artifact input is rejected before progress, activity, or service a
   }
 });
 
-test('stdio MCP preserves a valid artifact payload larger than 64KB', async () => {
-  const largeText = '大页面字段'.repeat(20_000);
-  const input = {
-    applicationId: 'app-large-artifact',
-    artifacts: [
-      {
-        fileType: 'page',
-        fileId: 'large-page',
-        name: '大页面',
-        content: {
-          id: 'large-page',
-          name: '大页面',
-          body: { id: 'root', component: 'Container', children: [] },
-          state: { largeText },
-        },
-      },
-    ],
-  };
-  assert.ok(Buffer.byteLength(JSON.stringify(input), 'utf8') > 64 * 1024);
-  let receivedSize = 0;
+test('invalid localFiles input returns a redacted structured diagnostic before side effects', async (t) => {
+  let stageCalls = 0;
+  let heartbeatCalls = 0;
+  let activityCalls = 0;
+  const previousRoot = process.env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT;
+  const previousServerVersion = process.env.LOCODE_MCP_SERVER_VERSION;
+  delete process.env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT;
+  process.env.LOCODE_MCP_SERVER_VERSION = '1.4.0';
+  t.after(() => {
+    if (previousRoot === undefined) delete process.env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT;
+    else process.env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT = previousRoot;
+    if (previousServerVersion === undefined) delete process.env.LOCODE_MCP_SERVER_VERSION;
+    else process.env.LOCODE_MCP_SERVER_VERSION = previousServerVersion;
+  });
   const service = {
-    applicationId: 'app-large-artifact',
+    applicationId: 'app-invalid-local-file',
+    recordMcpHeartbeat: async () => {
+      heartbeatCalls += 1;
+    },
+    recordMcpActivity: async () => {
+      activityCalls += 1;
+      return undefined;
+    },
+    stageArtifacts: async () => {
+      stageCalls += 1;
+      return { ok: true, issues: [], stageId: 'must-not-exist', artifacts: [] };
+    },
+  };
+  const server = createLocodeMcpServer(service as never);
+  const client = new Client({ name: 'test-client', version: '1.0.0' }, { capabilities: {} });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  try {
+    const privatePath = 'C:\\private\\account.api.json';
+    const result = await client.callTool({
+      name: LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+      arguments: {
+        applicationId: 'app-invalid-local-file',
+        localFiles: [{ path: privatePath }],
+      },
+    });
+    assert.equal(result.isError, true);
+    const textResult = result.content.find((item) => item.type === 'text');
+    const text = textResult?.type === 'text' ? textResult.text : '';
+    assert.equal(text.includes(privatePath), false);
+    const diagnostic = (
+      result.structuredContent as {
+        error?: {
+          code?: string;
+          serverVersion?: string;
+          toolName?: string;
+          topLevelKeyCount?: number;
+          topLevelKeys?: string[];
+          localFileCount?: number;
+          localFiles?: Array<Record<string, unknown>>;
+        };
+      }
+    ).error;
+    assert.equal(diagnostic?.code, 'LOCODE_LOCAL_FILES_DISABLED');
+    assert.equal(diagnostic?.serverVersion, '1.4.0');
+    assert.equal(diagnostic?.toolName, 'artifact_stage');
+    assert.equal(diagnostic?.topLevelKeyCount, 2);
+    assert.deepEqual(diagnostic?.topLevelKeys, ['applicationId', 'localFiles']);
+    assert.equal(diagnostic?.localFileCount, 1);
+    assert.deepEqual(diagnostic?.localFiles, [
+      {
+        localFileIndex: 0,
+        pathPresent: true,
+        pathType: 'string',
+        codePageUseCasePresent: false,
+        codePageUseCaseType: 'missing',
+      },
+    ]);
+    assert.equal(stageCalls, 0);
+    assert.equal(heartbeatCalls, 0);
+    assert.equal(activityCalls, 0);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
+test('invalid artifact diagnostics preserve totals while bounding entries and hashing', async () => {
+  let stageCalls = 0;
+  const service = {
+    applicationId: 'app-bounded-diagnostics',
     recordMcpHeartbeat: async () => undefined,
-    diffArtifacts: async ({ artifacts }: { artifacts: unknown[] }) => {
-      receivedSize = Buffer.byteLength(JSON.stringify(artifacts), 'utf8');
-      return { ok: true, artifacts: [] };
+    stageArtifacts: async () => {
+      stageCalls += 1;
+      return { ok: true, issues: [], stageId: 'must-not-exist', artifacts: [] };
     },
   };
   const server = createLocodeMcpServer(service as never);
@@ -254,28 +379,122 @@ test('stdio MCP preserves a valid artifact payload larger than 64KB', async () =
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
   try {
     const result = await client.callTool({
-      name: LOCODE_ARTIFACT_DIFF_TOOL_NAME,
-      arguments: input,
+      name: LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+      arguments: {
+        applicationId: 'app-bounded-diagnostics',
+        artifacts: Array.from({ length: 12 }, (_, index) => ({
+          fileType: 'api',
+          content: `${index}:${'x'.repeat(48 * 1024)}`,
+        })),
+      },
     });
-    assert.equal(result.isError, undefined, JSON.stringify(result));
-    assert.ok(receivedSize > 64 * 1024);
+    assert.equal(result.isError, true);
+    const diagnostic = (
+      result.structuredContent as {
+        error?: {
+          artifactCount?: number;
+          artifacts?: Array<{ contentHashBudgetExceeded?: boolean }>;
+          artifactsTruncated?: boolean;
+          issues?: string[];
+        };
+      }
+    ).error;
+    assert.equal(diagnostic?.artifactCount, 12);
+    assert.equal(diagnostic?.artifacts?.length, 8);
+    assert.equal(diagnostic?.artifactsTruncated, true);
+    assert.equal(
+      diagnostic?.artifacts?.some((artifact) => artifact.contentHashBudgetExceeded === true),
+      true,
+    );
+    assert.ok((diagnostic?.issues?.length ?? 0) <= 4);
+    assert.equal(stageCalls, 0);
   } finally {
     await client.close();
     await server.close();
   }
 });
 
-test('stdio MCP validates and snapshots a configured local artifact file', async (t) => {
+test('stdio MCP preserves the same API payload larger than 64KB for validate, diff, and stage', async () => {
+  const largeText = '大接口字段'.repeat(20_000);
+  const input = {
+    applicationId: 'app-large-artifact',
+    artifacts: [
+      {
+        fileType: 'api',
+        fileId: 'large-api',
+        name: '大接口',
+        content: {
+          id: 'large-api',
+          name: '大接口',
+          type: 'api-gateway',
+          nodes: [],
+          edges: [],
+          metadata: { largeText },
+        },
+      },
+    ],
+  };
+  assert.ok(Buffer.byteLength(JSON.stringify(input), 'utf8') > 64 * 1024);
+  const received: Array<{ tool: string; artifacts: unknown[] }> = [];
+  const service = {
+    applicationId: 'app-large-artifact',
+    recordMcpHeartbeat: async () => undefined,
+    recordMcpActivity: async () => undefined,
+    validateArtifactsWithContext: async (artifacts: unknown[]) => {
+      received.push({ tool: 'validate', artifacts });
+      return { ok: true, issues: [] };
+    },
+    diffArtifacts: async ({ artifacts }: { artifacts: unknown[] }) => {
+      received.push({ tool: 'diff', artifacts });
+      return { ok: true, artifacts: [] };
+    },
+    stageArtifacts: async (artifacts: unknown[]) => {
+      received.push({ tool: 'stage', artifacts });
+      return { ok: true, issues: [], stageId: 'large-api-stage', artifacts: [] };
+    },
+  };
+  const server = createLocodeMcpServer(service as never);
+  const client = new Client({ name: 'test-client', version: '1.0.0' }, { capabilities: {} });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  try {
+    await readRequiredArtifactSkills(client, 'locode-api');
+    for (const name of [
+      LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+      LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+      LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+    ]) {
+      const result = await client.callTool({ name, arguments: input });
+      assert.equal(result.isError, undefined, JSON.stringify(result));
+    }
+    assert.deepEqual(
+      received.map((item) => item.tool),
+      ['validate', 'diff', 'stage'],
+    );
+    for (const call of received) {
+      assert.deepEqual(call.artifacts, input.artifacts);
+      assert.ok(Buffer.byteLength(JSON.stringify(call.artifacts), 'utf8') > 64 * 1024);
+    }
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
+test('stdio MCP commits the immutable localFiles Stage snapshot after the source changes', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'locode-server-local-files-'));
   t.after(async () => {
     await rm(root, { recursive: true, force: true });
   });
   await mkdir(join(root, '账号管理'));
-  const file = join(root, '账号管理', '账号列表.page.json');
+  const file = join(root, '账号管理', '账号查询.api.json');
   const original = {
-    id: 'page-local-server',
-    name: '账号列表',
-    body: { id: 'root', component: 'Container', children: [] },
+    id: 'api-local-server',
+    name: '账号查询',
+    type: 'api-gateway',
+    nodes: [],
+    edges: [],
+    metadata: { marker: 'staged-original' },
   };
   await writeFile(file, JSON.stringify(original), 'utf8');
   const previousRoot = process.env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT;
@@ -285,13 +504,30 @@ test('stdio MCP validates and snapshots a configured local artifact file', async
     else process.env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT = previousRoot;
   });
 
-  let received: unknown[] = [];
+  const received: Array<{ tool: string; artifacts: unknown[] }> = [];
+  let stagedSnapshot: unknown[] | undefined;
+  let committedSnapshot: unknown[] | undefined;
   const service = {
     applicationId: 'app-local-server',
     recordMcpHeartbeat: async () => undefined,
+    recordMcpActivity: async () => undefined,
+    validateArtifactsWithContext: async (artifacts: unknown[]) => {
+      received.push({ tool: 'validate', artifacts });
+      return { ok: true, issues: [] };
+    },
     diffArtifacts: async ({ artifacts }: { artifacts: unknown[] }) => {
-      received = artifacts;
+      received.push({ tool: 'diff', artifacts });
       return { ok: true, artifacts: [] };
+    },
+    stageArtifacts: async (artifacts: unknown[]) => {
+      received.push({ tool: 'stage', artifacts });
+      stagedSnapshot = structuredClone(artifacts);
+      return { ok: true, issues: [], stageId: 'local-file-stage', artifacts: [] };
+    },
+    commitStage: async (stageId: string) => {
+      assert.equal(stageId, 'local-file-stage');
+      committedSnapshot = structuredClone(stagedSnapshot ?? []);
+      return { stageId, status: 'completed', committed: [], replayed: false };
     },
   };
   const server = createLocodeMcpServer(service as never);
@@ -299,24 +535,50 @@ test('stdio MCP validates and snapshots a configured local artifact file', async
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
   try {
-    const result = await client.callTool({
-      name: LOCODE_ARTIFACT_DIFF_TOOL_NAME,
-      arguments: {
-        applicationId: 'app-local-server',
-        localFiles: [{ path: '账号管理/账号列表.page.json' }],
-      },
+    await readRequiredArtifactSkills(client, 'locode-api');
+    const localInput = {
+      applicationId: 'app-local-server',
+      localFiles: [{ path: '账号管理/账号查询.api.json' }],
+    };
+    let stageId: string | undefined;
+    for (const name of [
+      LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+      LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+      LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+    ]) {
+      const result = await client.callTool({ name, arguments: localInput });
+      assert.equal(result.isError, undefined, JSON.stringify(result));
+      if (name === LOCODE_ARTIFACT_STAGE_TOOL_NAME) {
+        stageId = (result.structuredContent as { result?: { stageId?: string } }).result?.stageId;
+      }
+    }
+    assert.equal(stageId, 'local-file-stage');
+    await writeFile(
+      file,
+      JSON.stringify({ ...original, metadata: { marker: 'changed-after-stage' } }),
+      'utf8',
+    );
+    const commitResult = await client.callTool({
+      name: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+      arguments: { stageId },
     });
-    assert.equal(result.isError, undefined, JSON.stringify(result));
-    await writeFile(file, JSON.stringify({ ...original, name: '后来修改' }), 'utf8');
-    assert.deepEqual(received, [
-      {
-        fileType: 'page',
-        content: original,
-        path: '账号管理/账号列表.page.json',
-        fileId: 'page-local-server',
-        name: '账号列表',
-      },
-    ]);
+    assert.equal(commitResult.isError, undefined, JSON.stringify(commitResult));
+    assert.deepEqual(
+      received.map((item) => item.tool),
+      ['validate', 'diff', 'stage'],
+    );
+    for (const call of received) {
+      assert.deepEqual(call.artifacts, [
+        {
+          fileType: 'api',
+          content: original,
+          path: '账号管理/账号查询.api.json',
+          fileId: 'api-local-server',
+          name: '账号查询',
+        },
+      ]);
+    }
+    assert.deepEqual((committedSnapshot?.[0] as { content?: unknown }).content, original);
   } finally {
     await client.close();
     await server.close();
@@ -362,3 +624,13 @@ test('stdio MCP rejects artifacts and localFiles in the same request', async () 
     await server.close();
   }
 });
+
+async function readRequiredArtifactSkills(client: Client, specializedSkill: string): Promise<void> {
+  for (const name of ['locode', specializedSkill]) {
+    const result = await client.callTool({
+      name: LOCODE_SKILL_READ_TOOL_NAME,
+      arguments: { name },
+    });
+    assert.equal(result.isError, undefined, JSON.stringify(result));
+  }
+}

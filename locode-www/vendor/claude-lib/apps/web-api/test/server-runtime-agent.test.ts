@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   MODEL_MALFORMED_TOOL_CALL_CODE,
+  MODEL_TOOL_IDENTITY_MISSING_CODE,
   TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   createStructuredModelError,
 } from '@local/claude-code-agent-runtime/core';
@@ -933,6 +934,7 @@ test('server retries an adapter-level malformed tool error before execution', as
             message: 'Provider rejected malformed runtime tool arguments.',
             source: 'protocol',
             retryable: true,
+            details: { toolName: 'leave_apply' },
           }),
         };
         return;
@@ -970,6 +972,53 @@ test('server retries an adapter-level malformed tool error before execution', as
 
   assert.equal(executions, 1);
   assert.equal(requests.length, 3);
+});
+
+test('server does not guess a tool for an adapter error without stable identity', async () => {
+  const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
+  let executions = 0;
+  const adapter: ModelAdapter = {
+    async *stream(request) {
+      requests.push(request);
+      yield {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: 'unrelated-visible-call',
+        name: 'leave_apply',
+        inputDelta: '{"leaveType":"年假","days":1}',
+      };
+      yield {
+        type: 'error',
+        error: createStructuredModelError({
+          code: MODEL_MALFORMED_TOOL_CALL_CODE,
+          message: 'Provider rejected a tool call without reporting its identity.',
+          source: 'protocol',
+          retryable: true,
+        }),
+      };
+    },
+  };
+
+  await assert.rejects(
+    collect(
+      streamRuntimeAgentModelWithAdapter(
+        runtimeAgentTestInput([leaveApplyTool()]),
+        adapter,
+        { provider: 'test-provider', model: 'test-model' },
+        async () => {
+          executions += 1;
+          return { applyId: 'unexpected' };
+        },
+      ),
+    ),
+    (error: unknown) =>
+      (error as { code?: unknown; retryable?: unknown } | null)?.code ===
+        MODEL_TOOL_IDENTITY_MISSING_CODE &&
+      (error as { retryable?: unknown } | null)?.retryable === false,
+  );
+
+  assert.equal(executions, 0);
+  assert.equal(requests.length, 1);
 });
 
 test('server retries schema-invalid runtime tool input with the declared required fields', async () => {
@@ -1070,7 +1119,172 @@ test('server retries an output-limited runtime tool turn without executing its p
   );
 });
 
-test('server corrects an unknown runtime tool instead of silently dropping it', async () => {
+test('server assembles delta and terminal snapshots once without duplicating tool input', async () => {
+  let executions = 0;
+  let requests = 0;
+  const adapter: ModelAdapter = {
+    async *stream() {
+      requests += 1;
+      if (requests > 1) {
+        yield { type: 'text_delta', text: '已完成。' };
+        yield { type: 'message_stop', stopReason: 'end_turn' };
+        return;
+      }
+      yield {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: 'mixed-source-call',
+        name: 'leave_apply',
+        inputDelta: '{"leaveType"',
+        source: 'delta',
+        inputMode: 'append',
+      };
+      yield {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: 'mixed-source-call',
+        name: 'leave_apply',
+        inputDelta: '{"leaveType":"年假","days":1}',
+        source: 'message',
+        inputMode: 'snapshot',
+      };
+      yield {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: 'mixed-source-call',
+        name: 'leave_apply',
+        inputDelta: '{"leaveType":"年假","days":1}',
+        source: 'root',
+        inputMode: 'snapshot',
+      };
+      yield { type: 'message_stop', stopReason: 'tool_calls' };
+    },
+  };
+
+  await collect(
+    streamRuntimeAgentModelWithAdapter(
+      runtimeAgentTestInput([leaveApplyTool()]),
+      adapter,
+      { provider: 'test-provider', model: 'test-model' },
+      async ({ input }) => {
+        executions += 1;
+        assert.deepEqual(input, { leaveType: '年假', days: 1 });
+        return { success: true };
+      },
+    ),
+  );
+
+  assert.equal(executions, 1);
+});
+
+test('server executes an exact anonymous snapshot plus terminal identity only once', async () => {
+  let executions = 0;
+  let requests = 0;
+  const adapter: ModelAdapter = {
+    async *stream() {
+      requests += 1;
+      if (requests > 1) {
+        yield { type: 'text_delta', text: '已完成。' };
+        yield { type: 'message_stop', stopReason: 'end_turn' };
+        return;
+      }
+      yield {
+        type: 'tool_use_delta',
+        name: 'leave_apply',
+        inputDelta: '{"leaveType":"年假","days":1}',
+        source: 'message',
+        inputMode: 'snapshot',
+      };
+      yield {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: 'terminal-identity-call',
+        name: 'leave_apply',
+        inputDelta: '{"leaveType":"年假","days":1}',
+        source: 'root',
+        inputMode: 'snapshot',
+      };
+      yield { type: 'message_stop', stopReason: 'tool_calls' };
+    },
+  };
+
+  await collect(
+    streamRuntimeAgentModelWithAdapter(
+      runtimeAgentTestInput([leaveApplyTool()]),
+      adapter,
+      { provider: 'test-provider', model: 'test-model' },
+      async ({ input }) => {
+        executions += 1;
+        assert.deepEqual(input, { leaveType: '年假', days: 1 });
+        return { success: true };
+      },
+    ),
+  );
+
+  assert.equal(executions, 1);
+});
+
+test('server rejects conflicting complete tool snapshots without executing either payload', async () => {
+  let executions = 0;
+  const adapter: ModelAdapter = {
+    async *stream(request) {
+      if (request.messages.some((message) => message.metadata?.runtime === 'tool_input_recovery')) {
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'conflicting-snapshot-call-retry',
+          name: 'leave_apply',
+          inputDelta: '{"leaveType":"事假"}',
+          source: 'message',
+          inputMode: 'snapshot',
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+        return;
+      }
+      yield {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: 'conflicting-snapshot-call',
+        name: 'leave_apply',
+        inputDelta: '{"leaveType":"年假","days":1}',
+        source: 'message',
+        inputMode: 'snapshot',
+      };
+      yield {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: 'conflicting-snapshot-call',
+        name: 'leave_apply',
+        inputDelta: '{"leaveType":"事假","days":2}',
+        source: 'root',
+        inputMode: 'snapshot',
+      };
+      yield { type: 'message_stop', stopReason: 'tool_calls' };
+    },
+  };
+
+  await assert.rejects(
+    collect(
+      streamRuntimeAgentModelWithAdapter(
+        runtimeAgentTestInput([leaveApplyTool()]),
+        adapter,
+        { provider: 'test-provider', model: 'test-model' },
+        async () => {
+          executions += 1;
+          return { success: true };
+        },
+      ),
+    ),
+    (error: unknown) =>
+      (error as { code?: unknown } | null)?.code === TOOL_INPUT_RECOVERY_EXHAUSTED_CODE &&
+      (error as { details?: { primaryErrorCode?: unknown } } | null)?.details?.primaryErrorCode ===
+        'MODEL_TOOL_CALL_ASSEMBLY_CONFLICT',
+  );
+
+  assert.equal(executions, 0);
+});
+
+test('server rejects an unavailable runtime tool without guessing a replacement', async () => {
   const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
   let executions = 0;
   const adapter: ModelAdapter = {
@@ -1087,41 +1301,26 @@ test('server corrects an unknown runtime tool instead of silently dropping it', 
         yield { type: 'message_stop', stopReason: 'tool_calls' };
         return;
       }
-      if (requests.length === 2) {
-        assert.match(
-          request.messages.find((message) => message.metadata?.runtime === 'tool_input_recovery')
-            ?.content ?? '',
-          /not available/,
-        );
-        yield {
-          type: 'tool_use_delta',
-          index: 0,
-          toolUseId: 'known-runtime-tool',
-          name: 'leave_apply',
-          inputDelta: '{"leaveType":"年假","days":1}',
-        };
-        yield { type: 'message_stop', stopReason: 'tool_calls' };
-        return;
-      }
-      yield { type: 'text_delta', text: '已完成。' };
-      yield { type: 'message_stop', stopReason: 'end_turn' };
     },
   };
 
-  await collect(
-    streamRuntimeAgentModelWithAdapter(
-      runtimeAgentTestInput([leaveApplyTool()]),
-      adapter,
-      { provider: 'test-provider', model: 'test-model' },
-      async () => {
-        executions += 1;
-        return { applyId: 'L-KNOWN' };
-      },
+  await assert.rejects(
+    collect(
+      streamRuntimeAgentModelWithAdapter(
+        runtimeAgentTestInput([leaveApplyTool()]),
+        adapter,
+        { provider: 'test-provider', model: 'test-model' },
+        async () => {
+          executions += 1;
+          return { applyId: 'unexpected' };
+        },
+      ),
     ),
+    (error: unknown) => (error as { code?: unknown } | null)?.code === 'TOOL_INPUT_SCHEMA_INVALID',
   );
 
-  assert.equal(executions, 1);
-  assert.equal(requests.length, 3);
+  assert.equal(executions, 0);
+  assert.equal(requests.length, 1);
 });
 
 test('server stops after a second schema-invalid _raw runtime tool call', async () => {
@@ -1164,7 +1363,7 @@ test('server stops after a second schema-invalid _raw runtime tool call', async 
   assert.doesNotMatch(JSON.stringify(requests), new RegExp(rawSentinel));
 });
 
-test('server allows only one tool-input recovery across valid tool calls in one user turn', async () => {
+test('server gives independent invalid tool calls their own directed recovery group', async () => {
   const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
   const executedToolIds: string[] = [];
   const stageTool: RuntimeAgentGatewayTool = {
@@ -1203,11 +1402,11 @@ test('server allows only one tool-input recovery across valid tool calls in one 
   const adapter: ModelAdapter = {
     async *stream(request) {
       requests.push(request);
-      if (requests.length === 1 || requests.length === 3) {
+      if (requests.length === 1) {
         yield {
           type: 'tool_use_delta',
           index: 0,
-          toolUseId: `invalid-stage-${requests.length}`,
+          toolUseId: 'invalid-stage',
           name: 'artifact_stage',
           inputDelta: '{"applicationId":"demo-app"}',
         };
@@ -1215,45 +1414,67 @@ test('server allows only one tool-input recovery across valid tool calls in one 
         return;
       }
       if (requests.length === 2) {
+        assert.equal(request.toolChoice, 'required');
+        assert.deepEqual(
+          request.tools.map((tool) => tool.name),
+          ['artifact_stage'],
+        );
         yield {
           type: 'tool_use_delta',
           index: 0,
-          toolUseId: 'valid-context-get',
+          toolUseId: 'valid-stage',
+          name: 'artifact_stage',
+          inputDelta: '{"applicationId":"demo-app","artifacts":[{"fileType":"page"}]}',
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+        return;
+      }
+      if (requests.length === 3) {
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'invalid-context',
+          name: 'context_get',
+          inputDelta: '{}',
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+        return;
+      }
+      if (requests.length === 4) {
+        assert.equal(request.toolChoice, 'required');
+        assert.deepEqual(
+          request.tools.map((tool) => tool.name),
+          ['context_get'],
+        );
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'valid-context',
           name: 'context_get',
           inputDelta: '{"applicationId":"demo-app"}',
         };
         yield { type: 'message_stop', stopReason: 'tool_calls' };
         return;
       }
-      yield {
-        type: 'tool_use_delta',
-        index: 0,
-        toolUseId: 'unexpected-valid-stage',
-        name: 'artifact_stage',
-        inputDelta: '{"applicationId":"demo-app","artifacts":[{"fileType":"page"}]}',
-      };
-      yield { type: 'message_stop', stopReason: 'tool_calls' };
+      yield { type: 'text_delta', text: '已完成。' };
+      yield { type: 'message_stop', stopReason: 'end_turn' };
     },
   };
 
-  await assert.rejects(
-    collect(
-      streamRuntimeAgentModelWithAdapter(
-        runtimeAgentTestInput([stageTool, contextTool]),
-        adapter,
-        { provider: 'test-provider', model: 'test-model' },
-        async ({ tool }) => {
-          executedToolIds.push(tool.id);
-          return { success: true };
-        },
-      ),
+  await collect(
+    streamRuntimeAgentModelWithAdapter(
+      runtimeAgentTestInput([stageTool, contextTool]),
+      adapter,
+      { provider: 'test-provider', model: 'test-model' },
+      async ({ tool }) => {
+        executedToolIds.push(tool.id);
+        return { success: true };
+      },
     ),
-    (error: unknown) =>
-      (error as { code?: unknown } | null)?.code === TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   );
 
-  assert.deepEqual(executedToolIds, ['context_get']);
-  assert.equal(requests.length, 3);
+  assert.deepEqual(executedToolIds, ['artifact_stage', 'context_get']);
+  assert.equal(requests.length, 5);
 });
 
 test('server forwards runtime agent tool calls to Locode Gateway', async () => {

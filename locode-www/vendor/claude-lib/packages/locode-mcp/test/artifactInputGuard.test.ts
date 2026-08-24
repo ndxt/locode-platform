@@ -117,12 +117,12 @@ test('artifact runtime reports malformed batches as an error instead of a succes
   });
 
   assert.equal(result.isError, true);
-  assert.match(result.content, /LOCODE_ARTIFACTS_REQUIRED/);
+  assert.match(result.content, /workspace paths only/);
   assert.equal(stageCalls, 0);
 });
 
-test('artifact runtime preserves a valid artifact payload larger than 7KB', async () => {
-  const largeText = '页面大字段'.repeat(2_000);
+test('embedded artifact runtime rejects structured artifacts and exposes paths only', async () => {
+  const largeText = '页面大字段'.repeat(20_000);
   const input = {
     applicationId: 'app1',
     artifacts: [
@@ -137,42 +137,38 @@ test('artifact runtime preserves a valid artifact payload larger than 7KB', asyn
       },
     ],
   };
-  assert.ok(Buffer.byteLength(JSON.stringify(input), 'utf8') > 7 * 1024);
+  assert.ok(Buffer.byteLength(JSON.stringify(input), 'utf8') > 64 * 1024);
 
-  let receivedSize = 0;
+  let stageCalls = 0;
   const tools = createLocodeArtifactRuntimeTools({
     applicationId: 'app1',
-    stageArtifacts: async (artifacts: unknown[]) => {
-      receivedSize = Buffer.byteLength(JSON.stringify(artifacts), 'utf8');
-      return {
-        ok: true,
-        issues: [],
-        stageId: 'large-stage',
-        artifacts: [
-          {
-            artifactIndex: 0,
-            fileType: 'page',
-            fileId: 'large-page',
-            name: '大页面',
-            moduleId: 'app1_files',
-            operation: 'create',
-          },
-        ],
-      };
+    stageArtifacts: async () => {
+      stageCalls += 1;
+      return { ok: true, issues: [], stageId: 'must-not-stage', artifacts: [] };
     },
   } as never);
   const stageTool = tools.find((tool) => tool.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME);
   assert.ok(stageTool);
+  assert.equal(stageTool.inputSchema.properties?.artifacts, undefined);
+  assert.equal(stageTool.inputSchema.properties?.localFiles, undefined);
+  assert.equal(stageTool.inputSchema.oneOf, undefined);
+  assert.ok(stageTool.inputSchema.properties?.paths);
+  assert.deepEqual(stageTool.inputSchema.required, ['paths']);
 
   const result = await finishRuntimeTool(stageTool, input);
 
-  assert.equal(result.isError, undefined);
-  assert.equal((result.data as { stageId?: string }).stageId, 'large-stage');
-  assert.ok(receivedSize > 7 * 1024);
+  assert.equal(result.isError, true);
+  assert.match(result.content, /workspace paths only/);
+  assert.equal(stageCalls, 0);
 });
 
 test('runtime validate, diff, and stage hydrate a complete page artifact from a workspace path', async () => {
-  const page = validPageContent('page-from-path');
+  const page = {
+    ...validPageContent('page-from-path'),
+    state: { largeText: '完整页面内容'.repeat(20_000) },
+  };
+  const pageSource = JSON.stringify(page);
+  assert.ok(Buffer.byteLength(pageSource, 'utf8') > 64 * 1024);
   const received: Array<{ tool: string; artifacts: unknown[] }> = [];
   const tools = createLocodeArtifactRuntimeTools({
     applicationId: 'app1',
@@ -193,7 +189,7 @@ test('runtime validate, diff, and stage hydrate a complete page artifact from a 
     resolvePath: async (path: string) => path,
     readTextWithMetadata: async (path: string) => ({
       exists: path === '/workspace/pages/dashboard.page.json',
-      content: JSON.stringify(page),
+      content: pageSource,
     }),
   };
 
@@ -216,9 +212,11 @@ test('runtime validate, diff, and stage hydrate a complete page artifact from a 
       workspace,
     );
     assert.equal(result.isError, undefined, result.content);
-    if (name === LOCODE_ARTIFACT_STAGE_TOOL_NAME) {
-      assert.match(tool.description, /prefer the paths field/);
-    }
+    assert.equal(tool.inputSchema.properties?.artifacts, undefined);
+    assert.equal(tool.inputSchema.properties?.localFiles, undefined);
+    assert.equal(tool.inputSchema.oneOf, undefined);
+    assert.deepEqual(tool.inputSchema.required, ['paths']);
+    assert.match(tool.description, /pass only short workspace paths/);
   }
 
   assert.equal(received.length, 3);
@@ -233,6 +231,173 @@ test('runtime validate, diff, and stage hydrate a complete page artifact from a 
       },
     ]);
   }
+});
+
+test('embedded runtime accepts exact .page.tsx entries with an explicit code page use case', async () => {
+  const received: unknown[][] = [];
+  const tools = createLocodeArtifactRuntimeTools({
+    applicationId: 'app1',
+    validateArtifactsWithContext: async (artifacts: unknown[]) => {
+      received.push(artifacts);
+      return { ok: true, issues: [] };
+    },
+  } as never);
+  const validate = tools.find((tool) => tool.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME);
+  assert.ok(validate);
+  const pathsSchema = validate.inputSchema.properties?.paths as
+    | { items?: { oneOf?: unknown[] } }
+    | undefined;
+  assert.equal(pathsSchema?.items?.oneOf?.length, 2);
+  const source = 'export default function ReportPage() { return <main>报表</main>; }';
+  const workspace = {
+    resolvePath: async (path: string) => path,
+    readTextWithMetadata: async (path: string) => ({
+      exists: path === '/workspace/pages/report.page.tsx',
+      content: source,
+    }),
+  };
+
+  const result = await finishRuntimeTool(
+    validate,
+    {
+      applicationId: 'app1',
+      paths: [
+        {
+          path: '/workspace/pages/report.page.tsx',
+          codePageUseCase: 'explicit-user-confirmed',
+        },
+      ],
+    },
+    workspace,
+  );
+
+  assert.equal(result.isError, undefined, result.content);
+  assert.deepEqual(received, [
+    [
+      {
+        fileType: 'react-page',
+        path: '/workspace/pages/report.page.tsx',
+        source,
+        codePageUseCase: 'explicit-user-confirmed',
+      },
+    ],
+  ]);
+});
+
+test('trusted runtime React opt-in supports short TSX paths without affecting JSON paths', async () => {
+  const received: unknown[][] = [];
+  const tools = createLocodeArtifactRuntimeTools(
+    {
+      applicationId: 'app1',
+      validateArtifactsWithContext: async (artifacts: unknown[]) => {
+        received.push(artifacts);
+        return { ok: true, issues: [] };
+      },
+    } as never,
+    { trustedReactPageCodeUseCase: 'json-impractical' },
+  );
+  const validate = tools.find((tool) => tool.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME);
+  assert.ok(validate);
+  const reactSource = 'export default function ComplexPage() { return <main>复杂页面</main>; }';
+  const jsonPage = validPageContent('ordinary-json-page');
+  const workspace = {
+    resolvePath: async (path: string) => path,
+    readTextWithMetadata: async (path: string) => ({
+      exists: true,
+      content: path.endsWith('.page.tsx') ? reactSource : JSON.stringify(jsonPage),
+    }),
+  };
+
+  const reactResult = await finishRuntimeTool(
+    validate,
+    { applicationId: 'app1', paths: ['/workspace/pages/complex.page.tsx'] },
+    workspace,
+  );
+  const jsonResult = await finishRuntimeTool(
+    validate,
+    { applicationId: 'app1', paths: ['/workspace/pages/ordinary.page.json'] },
+    workspace,
+  );
+
+  assert.equal(reactResult.isError, undefined, reactResult.content);
+  assert.equal(jsonResult.isError, undefined, jsonResult.content);
+  assert.deepEqual(received[0], [
+    {
+      fileType: 'react-page',
+      path: '/workspace/pages/complex.page.tsx',
+      source: reactSource,
+      codePageUseCase: 'json-impractical',
+    },
+  ]);
+  assert.deepEqual(received[1], [
+    {
+      fileType: 'page',
+      path: '/workspace/pages/ordinary.page.json',
+      content: jsonPage,
+      fileId: 'ordinary-json-page',
+      name: '测试页面',
+    },
+  ]);
+});
+
+test('embedded runtime rejects ambiguous TSX paths and missing or misplaced React opt-in', async () => {
+  let serviceCalls = 0;
+  const tools = createLocodeArtifactRuntimeTools({
+    applicationId: 'app1',
+    validateArtifactsWithContext: async () => {
+      serviceCalls += 1;
+      return { ok: true, issues: [] };
+    },
+  } as never);
+  const validate = tools.find((tool) => tool.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME);
+  assert.ok(validate);
+  const workspace = {
+    resolvePath: async (path: string) => path,
+    readTextWithMetadata: async (path: string) => ({
+      exists: true,
+      content: path.endsWith('.json')
+        ? JSON.stringify(validPageContent('json-page'))
+        : 'export default function Page() { return <main />; }',
+    }),
+  };
+
+  const ambiguous = await finishRuntimeTool(
+    validate,
+    {
+      paths: [
+        {
+          path: '/workspace/pages/ambiguous.tsx',
+          codePageUseCase: 'explicit-user-confirmed',
+        },
+      ],
+    },
+    workspace,
+  );
+  const missingUseCase = await finishRuntimeTool(
+    validate,
+    { paths: ['/workspace/pages/missing.page.tsx'] },
+    workspace,
+  );
+  const misplacedUseCase = await finishRuntimeTool(
+    validate,
+    {
+      paths: [
+        {
+          path: '/workspace/pages/ordinary.page.json',
+          codePageUseCase: 'json-impractical',
+        },
+      ],
+    },
+    workspace,
+  );
+
+  assert.equal(ambiguous.isError, true);
+  assert.match(ambiguous.content, /end exactly with \.page\.tsx/);
+  assert.equal(missingUseCase.isError, true);
+  assert.match(missingUseCase.content, /requires codePageUseCase/);
+  assert.equal(misplacedUseCase.isError, true);
+  assert.match(misplacedUseCase.content, /only valid for exact \.page\.tsx/);
+  assert.equal(serviceCalls, 0);
 });
 
 test('page runtime exposes read-only validation but keeps stage and commit as external writes', () => {

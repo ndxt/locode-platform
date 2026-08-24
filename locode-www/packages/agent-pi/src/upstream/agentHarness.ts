@@ -13,8 +13,11 @@ import type {
 import {
   MODEL_PROVIDER_INCOMPLETE_CODE,
   MODEL_STREAM_INCOMPLETE_CODE,
+  ToolCallAccumulator,
   isStructuredModelError,
   parseRuntimeToolInput,
+  protocolOutcomeForStopReason,
+  type AssembledToolCall,
 } from '@local/claude-code-agent-runtime/browser';
 
 export interface PiToolCall {
@@ -70,6 +73,7 @@ export interface PiHarnessTurnRequest {
   system: string;
   messages: RuntimeMessage[];
   tools: RuntimeTool[];
+  toolChoice?: ModelRequest['toolChoice'];
   thinking?: ModelRequest['thinking'];
   signal: AbortSignal;
   metadata?: Record<string, unknown>;
@@ -101,13 +105,6 @@ export class PiPartialTurnError extends Error {
     (this as Error & { cause?: unknown }).cause = error;
   }
 }
-
-type ToolAccumulator = {
-  index: number;
-  id?: string;
-  name?: string;
-  inputText: string;
-};
 
 /**
  * Browser-safe adaptation of Pi's AgentHarness turn lifecycle. The surrounding
@@ -185,7 +182,7 @@ export async function* streamAssistantTurn(
   modelAdapter: ModelAdapter,
   request: PiHarnessTurnRequest,
 ): AsyncGenerator<PiHarnessEvent, PiAssistantTurn> {
-  const accumulators = new Map<string, ToolAccumulator>();
+  const accumulators = new ToolCallAccumulator();
   let messageId = `pi_assistant_${randomId()}`;
   let text = '';
   let reasoning = '';
@@ -201,6 +198,7 @@ export async function* streamAssistantTurn(
       description: tool.description,
       inputSchema: tool.inputSchema,
     })),
+    toolChoice: request.toolChoice,
     thinking: request.thinking,
     signal: request.signal,
     metadata: {
@@ -234,7 +232,16 @@ export async function* streamAssistantTurn(
       continue;
     }
     if (event.type === 'tool_use_delta') {
-      accumulateToolCall(accumulators, event);
+      accumulators.add({
+        ...(event.index === undefined ? {} : { index: event.index }),
+        ...(event.toolUseId ? { id: event.toolUseId } : {}),
+        ...(event.name ? { name: event.name } : {}),
+        ...(event.inputDelta === undefined ? {} : { inputText: event.inputDelta }),
+        inputMode:
+          event.inputMode ??
+          (event.source === 'message' || event.source === 'root' ? 'snapshot' : 'append'),
+        source: event.source ?? 'legacy',
+      });
       continue;
     }
     if (
@@ -272,7 +279,10 @@ export async function* streamAssistantTurn(
     messageId,
     text,
     reasoning: reasoning || undefined,
-    toolCalls: parseToolCalls(accumulators),
+    toolCalls:
+      protocolOutcomeForStopReason(stopReason) === 'max_tokens'
+        ? []
+        : parseToolCalls(accumulators, stopReason),
     stopReason,
     usage,
   };
@@ -327,62 +337,40 @@ function partialRuntimeMessage(error: PiPartialTurnError): RuntimeMessage {
   };
 }
 
-function accumulateToolCall(
-  accumulators: Map<string, ToolAccumulator>,
-  event: Extract<ModelStreamEvent, { type: 'tool_use_delta' }>,
-): void {
-  const key = event.index === undefined ? (event.toolUseId ?? 'index:0') : `index:${event.index}`;
-  const current = accumulators.get(key) ?? {
-    index: event.index ?? accumulators.size,
-    inputText: '',
-  };
-  if (current.id && event.toolUseId && current.id !== event.toolUseId) {
-    throw malformedToolCallError(
-      current,
-      `Conflicting tool call ids for stream index ${current.index}.`,
-    );
-  }
-  if (current.name && event.name && current.name !== event.name) {
-    throw malformedToolCallError(
-      current,
-      `Conflicting tool names for stream index ${current.index}.`,
-    );
-  }
-  if (event.toolUseId) current.id = event.toolUseId;
-  if (event.name) current.name = event.name;
-  if (event.inputDelta) current.inputText += event.inputDelta;
-  accumulators.set(key, current);
+function parseToolCalls(
+  accumulators: ToolCallAccumulator,
+  stopReason?: string | null,
+): PiToolCall[] {
+  accumulators.assertConsistent({ stopReason });
+  return accumulators.values().map((entry) => {
+    if (!entry.name) {
+      throw malformedToolCallError(
+        entry,
+        `Tool call at stream index ${entry.index ?? entry.ordinal} is missing a name.`,
+      );
+    }
+    return {
+      id: entry.id ?? `pi_tool_${randomId()}`,
+      name: entry.name,
+      input: parseToolInput(entry),
+    };
+  });
 }
 
-function parseToolCalls(accumulators: Map<string, ToolAccumulator>): PiToolCall[] {
-  return [...accumulators.values()]
-    .sort((left, right) => left.index - right.index)
-    .map((entry) => {
-      if (!entry.name) {
-        throw malformedToolCallError(
-          entry,
-          `Tool call at stream index ${entry.index} is missing a name.`,
-        );
-      }
-      return {
-        id: entry.id ?? `pi_tool_${randomId()}`,
-        name: entry.name,
-        input: parseToolInput(entry),
-      };
-    });
+function parseToolInput(entry: AssembledToolCall): unknown {
+  return parseRuntimeToolInput(
+    entry.name ?? `stream index ${entry.index ?? entry.ordinal}`,
+    entry.inputText,
+  );
 }
 
-function parseToolInput(entry: ToolAccumulator): unknown {
-  return parseRuntimeToolInput(entry.name ?? `stream index ${entry.index}`, entry.inputText);
-}
-
-function malformedToolCallError(entry: ToolAccumulator, message: string): PiToolStreamError {
+function malformedToolCallError(entry: AssembledToolCall, message: string): PiToolStreamError {
   return new PiToolStreamError('PI_MALFORMED_TOOL_CALL', message, toolStreamDiagnostics(entry));
 }
 
-function toolStreamDiagnostics(entry: ToolAccumulator): PiToolStreamDiagnostics {
+function toolStreamDiagnostics(entry: AssembledToolCall): PiToolStreamDiagnostics {
   return {
-    index: entry.index,
+    index: entry.index ?? entry.ordinal,
     hasId: Boolean(entry.id),
     hasName: Boolean(entry.name),
     inputLength: entry.inputText.length,

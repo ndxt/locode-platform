@@ -12,6 +12,7 @@ import {
   resolveAgentTraceConfig,
   resolveAgentTraceRequest,
   summarizeAgentTracePayload,
+  toDetailedTraceError,
   toPublicTraceError,
   type AgentTraceContext,
 } from '../src/agentTrace.ts';
@@ -166,32 +167,56 @@ test('trace redaction removes inline assignments and common provider token forma
   }
 });
 
-test('public trace errors omit stacks and redact secrets before returning to a browser', () => {
+test('public and detailed trace errors omit paths, payloads, stacks, and secrets', () => {
   const error = new Error(
-    'Request failed: token=browser-secret at https://provider.test/error?tenant=private-tenant',
+    'Request failed at C:\\Users\\private-user\\account.page.json and /workspace/private/account.page.json: token=browser-secret content={"body":{"title":"PRIVATE_PAGE_BODY"}} https://provider.test/error?tenant=private-tenant',
   );
   const publicError = toPublicTraceError(error, 'model-adapter') as Record<string, unknown>;
+  const detailedError = toDetailedTraceError(error);
   assert.equal(publicError.source, 'model-adapter');
   assert.match(String(publicError.message), /token=<redacted>/);
   assert.match(String(publicError.message), /https:\/\/provider\.test\/error/);
-  assert.doesNotMatch(JSON.stringify(publicError), /browser-secret|private-tenant|stack/);
+  assert.match(String(publicError.message), /<path>/);
+  assert.match(String(publicError.message), /<payload>/);
+  for (const serialized of [JSON.stringify(publicError), JSON.stringify(detailedError)]) {
+    assert.doesNotMatch(
+      serialized,
+      /browser-secret|private-tenant|private-user|workspace|account\.page|PRIVATE_PAGE_BODY|stack/,
+    );
+  }
 });
 
-test('metadata summarization keeps routing fields but hashes prompt content', () => {
+test('metadata summarization keeps routing diagnostics but hashes payload content', () => {
   const summarized = summarizeAgentTracePayload({
     model: 'local-small-model',
+    argumentHash: 'fnv1a-argument',
+    toolCallIdHash: 'fnv1a-call',
+    conflictType: 'snapshot_conflict',
+    primaryErrorCode: 'MODEL_MALFORMED_TOOL_CALL',
+    schemaVersion: 'tool-input-v2',
+    inputHash: 'sha256-input',
     body: { prompt: 'private prompt', messages: ['one', 'two'] },
   }) as {
     model: string;
-    body: {
-      prompt: { chars: number; sha256: string };
-      messages: { count: number };
-    };
+    argumentHash: string;
+    toolCallIdHash: string;
+    conflictType: string;
+    primaryErrorCode: string;
+    schemaVersion: string;
+    inputHash: string;
+    body: { kind: string; chars: number; sha256: string };
   };
   assert.equal(summarized.model, 'local-small-model');
-  assert.equal(summarized.body.prompt.chars, 14);
-  assert.match(summarized.body.prompt.sha256, /^[a-f0-9]{64}$/);
-  assert.equal(summarized.body.messages.count, 2);
+  assert.equal(summarized.argumentHash, 'fnv1a-argument');
+  assert.equal(summarized.toolCallIdHash, 'fnv1a-call');
+  assert.equal(summarized.conflictType, 'snapshot_conflict');
+  assert.equal(summarized.primaryErrorCode, 'MODEL_MALFORMED_TOOL_CALL');
+  assert.equal(summarized.schemaVersion, 'tool-input-v2');
+  assert.equal(summarized.inputHash, 'sha256-input');
+  assert.equal(summarized.body.kind, 'object');
+  assert.ok(summarized.body.chars > 14);
+  assert.match(summarized.body.sha256, /^[a-f0-9]{64}$/);
+  assert.doesNotMatch(JSON.stringify(summarized), /private prompt|one|two/);
 });
 
 test('trace store serializes appends and exports metadata and detail JSONL', async () => {
@@ -262,6 +287,10 @@ test('metadata-only ingestion re-summarizes client events and refuses detail eve
       category: 'model',
       name: 'model.client.detail',
       data: { model: 'safe-model', prompt: 'private browser prompt' },
+      error: {
+        message:
+          'Validation failed at C:\\Users\\private-user\\account.page.json and /workspace/private/account.page.json: content={"body":{"title":"PRIVATE_PAGE_BODY"}} token=private-token',
+      },
     });
 
     assert.equal(store.appendMany([event]), 1);
@@ -278,6 +307,12 @@ test('metadata-only ingestion re-summarizes client events and refuses detail eve
     assert.equal(prompt?.chars, 22);
     assert.match(String(prompt?.sha256), /^[a-f0-9]{64}$/);
     assert.doesNotMatch(exported.ndjson, /private browser prompt/);
+    assert.doesNotMatch(
+      exported.ndjson,
+      /private-user|workspace|account\.page|PRIVATE_PAGE_BODY|private-token/,
+    );
+    assert.match(exported.ndjson, /<path>/);
+    assert.match(exported.ndjson, /<payload>/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

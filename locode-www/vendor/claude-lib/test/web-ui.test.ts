@@ -243,6 +243,47 @@ describe('web-ui chat timeline', () => {
     expect(timeline).toContain('chat-timeline-list');
   });
 
+  it('distinguishes output limits, assembly conflicts, malformed JSON, and schema errors', () => {
+    const codes = [
+      ['MODEL_OUTPUT_LIMIT', 'The model reached its output limit'],
+      ['MODEL_TOOL_CALL_ASSEMBLY_CONFLICT', 'Tool argument stream assembly conflicted'],
+      ['MODEL_MALFORMED_TOOL_CALL', 'Tool arguments were not valid JSON'],
+      ['TOOL_INPUT_SCHEMA_INVALID', 'Tool arguments did not match the tool contract'],
+    ] as const;
+    const items: TimelineItem[] = codes.map(([code], index) => ({
+      type: 'runtime_error' as const,
+      id: `runtime_error_${index}`,
+      message: `provider fallback ${index}`,
+      code,
+      createdAt: 1700000000000 + index,
+      updatedAt: 1700000000000 + index,
+    }));
+    items.push({
+      type: 'runtime_error',
+      id: 'runtime_error_recovery_exhausted',
+      message: 'directed retry failed',
+      code: 'TOOL_INPUT_RECOVERY_EXHAUSTED',
+      error: {
+        details: { primaryErrorCode: 'MODEL_TOOL_CALL_ASSEMBLY_CONFLICT' },
+      },
+      createdAt: 1700000000100,
+      updatedAt: 1700000000100,
+    });
+    const timeline = renderToString(
+      React.createElement(ChatTimeline, {
+        items,
+        running: false,
+        pendingPermissions: [],
+        onResolvePermission: vi.fn(),
+        onRetryLastError: vi.fn(),
+        onOpenFile: vi.fn(),
+      }),
+    );
+
+    for (const [, label] of codes) expect(timeline).toContain(label);
+    expect(timeline.match(/Tool argument stream assembly conflicted/g)).toHaveLength(2);
+  });
+
   it('renders WebSearch status and source links', () => {
     const items = [
       {

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   MODEL_MALFORMED_TOOL_CALL_CODE,
+  MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
+  MODEL_TOOL_IDENTITY_MISSING_CODE,
   TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   TOOL_INPUT_SCHEMA_INVALID_CODE,
   ToolInputAdmissionError,
@@ -10,6 +12,8 @@ import {
   createMemoryStorageAdapter,
   createStructuredModelError,
   parseRuntimeToolInput,
+  toolInputRecoveryMessage,
+  type AgentTraceEvent,
   type RuntimeMessage,
   type RuntimeTool,
 } from '../packages/core/src/core.js';
@@ -50,7 +54,16 @@ describe('runtime tool input admission', () => {
     }
 
     expect(error).toBeInstanceOf(ToolInputAdmissionError);
-    expect(error).toMatchObject({ code: MODEL_MALFORMED_TOOL_CALL_CODE });
+    expect(error).toMatchObject({
+      code: MODEL_MALFORMED_TOOL_CALL_CODE,
+      details: expect.objectContaining({
+        conflictType: 'tool_call_json_invalid',
+        argumentChars: expect.any(Number),
+        argumentHash: expect.stringMatching(/^[0-9a-f]{16}$/),
+        jsonErrorOffset: expect.any(Number),
+        inputUnavailable: false,
+      }),
+    });
     expect(JSON.stringify(error)).not.toContain(secret);
     expect(error).not.toHaveProperty('inputText');
   });
@@ -82,6 +95,22 @@ describe('runtime tool input admission', () => {
       input: { value: 'x'.repeat(8 * 1024) },
     };
     expect(admitRuntimeToolCall(call, [requiredValueTool])).toBe(call);
+  });
+
+  it('directs embedded Locode artifact recovery to short workspace paths', () => {
+    const message = toolInputRecoveryMessage(
+      new ToolInputAdmissionError({
+        code: TOOL_INPUT_SCHEMA_INVALID_CODE,
+        toolName: 'mcp__locode_artifact__stage',
+        issues: ['/ is missing required field "paths"'],
+      }),
+      1,
+      1,
+    );
+
+    expect(message).toContain('{"paths":["/workspace/module/file.page.json"]}');
+    expect(message).toContain('Only the rejected tool is available');
+    expect(message).toContain('Do not send artifacts, content, localFiles, _raw');
   });
 });
 
@@ -150,6 +179,11 @@ describe('QueryEngine tool input recovery', () => {
 
     expect(executions).toBe(1);
     expect(events.at(-1)).toMatchObject({ type: 'result', isError: false, text: 'done' });
+    expect(model.requests.map((request) => request.toolChoice)).toEqual([
+      undefined,
+      'required',
+      undefined,
+    ]);
     const messages = await session.getMessages();
     expect(messages).toContainEqual(
       expect.objectContaining({
@@ -275,6 +309,17 @@ describe('QueryEngine tool input recovery', () => {
       isError: true,
       stopReason: 'tool_input_invalid',
     });
+    const terminalError = events.find(
+      (event) =>
+        event.type === 'runtime_error' && event.code === TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+    );
+    expect(terminalError).toMatchObject({
+      error: expect.objectContaining({
+        details: expect.objectContaining({
+          primaryErrorCode: TOOL_INPUT_SCHEMA_INVALID_CODE,
+        }),
+      }),
+    });
   });
 
   it('allows only a directed page-submit retry after a page contract rejection', async () => {
@@ -351,11 +396,76 @@ describe('QueryEngine tool input recovery', () => {
       }),
     );
     expect(events.filter((event) => event.type === 'tool_use_start')).toHaveLength(0);
+    expect(model.requests[1]?.toolChoice).toBe('required');
+    expect(model.requests[1]?.tools.map((tool) => tool.name)).toEqual([submitTool.name]);
+    const messages = await session.getMessages();
+    expect(
+      messages.find((message) => message.metadata?.runtime === 'tool_input_recovery')?.content,
+    ).toContain('{"page": <complete PageSchema object>}');
   });
 
-  it('does not reset the recovery allowance after an unrelated valid tool call', async () => {
+  it('preserves an assembly conflict as the primary error after directed recovery fails', async () => {
+    let attempt = 0;
+    const model = new ScriptedBrowserModel(async () => {
+      attempt += 1;
+      if (attempt === 1) {
+        return browserStreamEvents([
+          {
+            type: 'error',
+            error: createStructuredModelError({
+              code: MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
+              message: 'conflicting tool fragments',
+              source: 'protocol',
+              retryable: true,
+              details: {
+                toolName: requiredValueTool.name,
+                primaryErrorCode: MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
+              },
+            }),
+          },
+        ]);
+      }
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'assembly_retry_invalid' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'assembly_retry_call',
+          name: requiredValueTool.name,
+          inputDelta: '{"wrong":true}',
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    });
+    const workspace = createMemoryWorkspaceAdapter();
+    const runtime = await createClaudeCodeAgentRuntime({
+      adapters: {
+        model,
+        workspace,
+        permissions: browserAutoPermission(),
+        storage: createMemoryStorageAdapter(),
+      },
+      toolRegistry: { createTools: () => [requiredValueTool] },
+    });
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const events = await collectBrowserEvents(session.send('write'));
+
+    expect(model.requests[1]?.toolChoice).toBe('required');
+    const terminal = events.find(
+      (event) =>
+        event.type === 'runtime_error' && event.code === TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+    );
+    expect(terminal).toMatchObject({
+      error: expect.objectContaining({
+        details: expect.objectContaining({
+          primaryErrorCode: MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
+        }),
+      }),
+    });
+  });
+
+  it('closes a recovered group and grants a fresh retry to a later bad call', async () => {
     let stageExecutions = 0;
-    let pingExecutions = 0;
     const stageTool: RuntimeTool = {
       name: 'ArtifactStage',
       description: 'Stages artifacts.',
@@ -383,22 +493,28 @@ describe('QueryEngine tool input recovery', () => {
       effects: { workspace: 'none' },
       async *execute() {
         yield* [];
-        pingExecutions += 1;
         return { content: 'pong' };
       },
     };
     let modelAttempt = 0;
     const model = new ScriptedBrowserModel(async () => {
       modelAttempt += 1;
-      const invalidStage = modelAttempt !== 2;
+      if (modelAttempt === 5) {
+        return browserStreamEvents([
+          { type: 'message_start', messageId: 'all_done' },
+          { type: 'text_delta', text: 'done' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ]);
+      }
+      const invalidStage = modelAttempt === 1 || modelAttempt === 3;
       return browserStreamEvents([
         { type: 'message_start', messageId: `root_attempt_${modelAttempt}` },
         {
           type: 'tool_use_delta',
           index: 0,
           toolUseId: `root_call_${modelAttempt}`,
-          name: invalidStage ? stageTool.name : pingTool.name,
-          inputDelta: '{}',
+          name: stageTool.name,
+          inputDelta: invalidStage ? '{}' : '{"artifacts":[{}]}',
         },
         { type: 'message_stop', stopReason: 'tool_calls' },
       ]);
@@ -419,21 +535,142 @@ describe('QueryEngine tool input recovery', () => {
     });
     const events = await collectBrowserEvents(session.send('stage artifacts'));
 
-    expect(modelAttempt).toBe(3);
-    expect(stageExecutions).toBe(0);
-    expect(pingExecutions).toBe(1);
-    expect(events.filter((event) => event.type === 'tool_use_start')).toHaveLength(1);
+    expect(modelAttempt).toBe(5);
+    expect(stageExecutions).toBe(2);
+    expect(events.filter((event) => event.type === 'tool_use_start')).toHaveLength(2);
+    expect(events.some((event) => event.type === 'runtime_error')).toBe(false);
+    expect(events.at(-1)).toMatchObject({
+      type: 'result',
+      isError: false,
+      text: 'done',
+    });
+    expect(model.requests.map((request) => request.toolChoice)).toEqual([
+      undefined,
+      'required',
+      undefined,
+      'required',
+      undefined,
+    ]);
+    expect(model.requests[1]?.tools.map((tool) => tool.name)).toEqual([stageTool.name]);
+    expect(model.requests[3]?.tools.map((tool) => tool.name)).toEqual([stageTool.name]);
+    expect(model.requests[2]?.tools.map((tool) => tool.name)).toEqual([
+      stageTool.name,
+      pingTool.name,
+    ]);
+  });
+
+  it('does not guess or retry when malformed input has no tool identity', async () => {
+    let executions = 0;
+    const traces: AgentTraceEvent[] = [];
+    const tool: RuntimeTool = {
+      ...requiredValueTool,
+      async *execute() {
+        yield* [];
+        executions += 1;
+        return { content: 'must-not-run' };
+      },
+    };
+    const model = new ScriptedBrowserModel(async () =>
+      browserStreamEvents([
+        {
+          type: 'error',
+          error: createStructuredModelError({
+            code: MODEL_MALFORMED_TOOL_CALL_CODE,
+            message: 'malformed tool call without identity',
+            source: 'protocol',
+            retryable: true,
+            details: {},
+          }),
+        },
+      ]),
+    );
+    const workspace = createMemoryWorkspaceAdapter();
+    const runtime = await createClaudeCodeAgentRuntime({
+      adapters: {
+        model,
+        workspace,
+        permissions: browserAutoPermission(),
+        storage: createMemoryStorageAdapter(),
+        trace: { emit: (event) => traces.push(event) },
+      },
+      toolRegistry: { createTools: () => [tool] },
+    });
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const events = await collectBrowserEvents(session.send('write'));
+
+    expect(model.requests).toHaveLength(1);
+    expect(executions).toBe(0);
     expect(events).toContainEqual(
       expect.objectContaining({
         type: 'runtime_error',
-        code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+        code: MODEL_TOOL_IDENTITY_MISSING_CODE,
+        message: expect.stringContaining('未执行任何工具'),
       }),
     );
-    expect(events.at(-1)).toMatchObject({
-      type: 'result',
-      isError: true,
-      stopReason: 'tool_input_invalid',
+    expect(
+      (await session.getMessages()).some(
+        (message) => message.metadata?.runtime === 'tool_input_recovery',
+      ),
+    ).toBe(false);
+    const rejected = traces.find((event) => event.name === 'tool.input.rejected');
+    expect(rejected?.data).toMatchObject({ inputUnavailable: true });
+    expect(rejected?.data).not.toHaveProperty('inputChars');
+    expect(rejected?.data).not.toHaveProperty('inputBytes');
+    expect(rejected?.data).not.toHaveProperty('inputHash');
+  });
+
+  it('classifies a streamed call with valid JSON but no tool name as missing identity', async () => {
+    let executions = 0;
+    const model = new ScriptedBrowserModel(async () =>
+      browserStreamEvents([
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'missing-name-valid-json',
+          inputDelta: '{"value":"safe"}',
+          inputMode: 'append',
+          source: 'delta',
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]),
+    );
+    const workspace = createMemoryWorkspaceAdapter();
+    const runtime = await createClaudeCodeAgentRuntime({
+      adapters: {
+        model,
+        workspace,
+        permissions: browserAutoPermission(),
+        storage: createMemoryStorageAdapter(),
+      },
+      toolRegistry: {
+        createTools: () => [
+          {
+            ...requiredValueTool,
+            async *execute() {
+              yield* [];
+              executions += 1;
+              return { content: 'must-not-run' };
+            },
+          },
+        ],
+      },
     });
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const events = await collectBrowserEvents(session.send('write'));
+
+    expect(model.requests).toHaveLength(1);
+    expect(executions).toBe(0);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'runtime_error',
+        code: MODEL_TOOL_IDENTITY_MISSING_CODE,
+      }),
+    );
+    expect(
+      (await session.getMessages()).some(
+        (message) => message.metadata?.runtime === 'tool_input_recovery',
+      ),
+    ).toBe(false);
   });
 });
 

@@ -26,8 +26,11 @@ import {
 } from './skillAssets.js';
 import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 import { isMcpPersistentWriteToolCall } from './activity.js';
-import { validateLocodeToolInput } from './toolInputValidation.js';
-import { hydrateLocodeLocalArtifactFiles } from './localArtifactFiles.js';
+import { LocodeToolInputValidationError, validateLocodeToolInput } from './toolInputValidation.js';
+import {
+  hydrateLocodeLocalArtifactFiles,
+  LocodeLocalArtifactFileError,
+} from './localArtifactFiles.js';
 
 const MCP_HEARTBEAT_INTERVAL_MS = 30_000;
 const MCP_STAGE_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
@@ -50,10 +53,11 @@ let envRuntime: LocodeMultiApplicationRuntime | undefined;
 
 export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRuntime()): Server {
   const skillProvider = createSessionSkillProvider();
+  const serverVersion = process.env.LOCODE_MCP_SERVER_VERSION?.trim() || '0.1.0';
   const server = new Server(
     {
       name: 'locode',
-      version: process.env.LOCODE_MCP_SERVER_VERSION?.trim() || '0.1.0',
+      version: serverVersion,
     },
     {
       capabilities: {
@@ -110,6 +114,26 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
       };
     } catch (error) {
       await notifyProgress(1, `乐扣工具执行失败：${errorToMessage(error)}`);
+      if (error instanceof LocodeToolInputValidationError) {
+        const diagnostic = error.toDiagnostic(serverVersion);
+        return {
+          isError: true,
+          content: [{ type: 'text', text: JSON.stringify(diagnostic, null, 2) }],
+          structuredContent: { error: diagnostic },
+        };
+      }
+      if (error instanceof LocodeLocalArtifactFileError) {
+        const diagnostic = error.toDiagnostic(
+          serverVersion,
+          request.params.name,
+          request.params.arguments,
+        );
+        return {
+          isError: true,
+          content: [{ type: 'text', text: JSON.stringify(diagnostic, null, 2) }],
+          structuredContent: { error: diagnostic },
+        };
+      }
       return {
         isError: true,
         content: [{ type: 'text', text: errorToMessage(error) }],

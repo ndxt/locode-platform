@@ -2,12 +2,14 @@ import {
   MODEL_STREAM_INCOMPLETE_CODE,
   MODEL_STREAM_PARSE_ERROR_CODE,
   UNSUPPORTED_STREAM_FORMAT_CODE,
+  ToolCallAccumulator,
   createAgentTraceContext,
   createModelStreamDiagnostics,
   createStructuredModelError,
   emitAgentTrace,
   flushAgentTrace,
   protocolOutcomeForStopReason,
+  toolCallDiagnosticHash,
   toAgentTraceError,
   type AgentTraceContext,
   type AgentTraceLevel,
@@ -517,10 +519,12 @@ function createProxyStreamDetailEmitter(
   if (!sink || context.level === 'off') {
     return { addFrame() {}, addEvent() {}, flush() {} };
   }
-  let frames: string[] = [];
+  let frames: Array<{ chars: number; bytes: number; hash: string }> = [];
   let frameBytes = 0;
   let deltas: Array<Record<string, unknown>> = [];
   let deltaBytes = 0;
+  const toolCalls = new ToolCallAccumulator();
+  let toolAssemblySummaryEmitted = false;
   const flushFrames = () => {
     if (frames.length === 0) return;
     emitAgentTrace(sink, {
@@ -547,10 +551,39 @@ function createProxyStreamDetailEmitter(
     deltas = [];
     deltaBytes = 0;
   };
+  const emitToolAssemblySummary = (stopReason?: string | null) => {
+    if (toolAssemblySummaryEmitted || toolCalls.size === 0) return;
+    toolAssemblySummaryEmitted = true;
+    const outputLimit = protocolOutcomeForStopReason(stopReason) === 'max_tokens';
+    const conflict = toolCalls.firstConflictDiagnostics({ stopReason, outputLimit });
+    const conflictType = conflict?.conflictType;
+    emitAgentTrace(sink, {
+      source: 'browser.proxy-model',
+      level: conflict ? 'warn' : 'info',
+      category: 'model',
+      name: 'model.proxy.tool_assembly.summary',
+      context,
+      data: {
+        candidateCount: toolCalls.size,
+        stopReason,
+        outputLimit,
+        candidates: toolCalls.values().map((entry) =>
+          toolCalls.diagnosticsFor(entry, {
+            ...(conflictType && conflict?.index === entry.index && conflict?.toolName === entry.name
+              ? { conflictType }
+              : {}),
+            stopReason,
+            outputLimit,
+          }),
+        ),
+      },
+    });
+  };
   return {
     addFrame(frame) {
-      frames.push(frame);
-      frameBytes += new TextEncoder().encode(frame).byteLength;
+      const bytes = new TextEncoder().encode(frame).byteLength;
+      frames.push({ chars: frame.length, bytes, hash: diagnosticTextHash(frame) });
+      frameBytes += bytes;
       if (frames.length >= 32 || frameBytes >= 64 * 1024) flushFrames();
     },
     addEvent(event) {
@@ -559,13 +592,39 @@ function createProxyStreamDetailEmitter(
       else if (event.type === 'thinking_delta') {
         delta = { type: event.type, text: event.text, redacted: event.redacted };
       } else if (event.type === 'tool_use_delta') {
+        const inputDelta = event.inputDelta;
+        const eventWithAssemblyMetadata = event as typeof event & {
+          source?: unknown;
+          inputMode?: unknown;
+        };
         delta = {
           type: event.type,
           index: event.index,
-          toolUseId: event.toolUseId,
+          toolCallIdHash: event.toolUseId ? toolCallDiagnosticHash(event.toolUseId) : undefined,
           name: event.name,
-          inputDelta: event.inputDelta,
+          source: eventWithAssemblyMetadata.source,
+          inputMode: eventWithAssemblyMetadata.inputMode,
+          argumentChars: inputDelta?.length ?? 0,
+          argumentBytes: inputDelta ? new TextEncoder().encode(inputDelta).byteLength : 0,
+          argumentHash: inputDelta ? toolCallDiagnosticHash(inputDelta) : undefined,
         };
+        toolCalls.add({
+          ...(event.index === undefined ? {} : { index: event.index }),
+          ...(event.toolUseId ? { id: event.toolUseId } : {}),
+          ...(event.name ? { name: event.name } : {}),
+          ...(inputDelta === undefined ? {} : { inputText: inputDelta }),
+          inputMode: eventWithAssemblyMetadata.inputMode === 'snapshot' ? 'snapshot' : 'append',
+          source:
+            eventWithAssemblyMetadata.source === 'delta' ||
+            eventWithAssemblyMetadata.source === 'message' ||
+            eventWithAssemblyMetadata.source === 'root'
+              ? eventWithAssemblyMetadata.source
+              : 'legacy',
+        });
+      } else if (event.type === 'message_stop') {
+        emitToolAssemblySummary(event.stopReason);
+      } else if (event.type === 'error') {
+        emitToolAssemblySummary();
       }
       if (!delta) return;
       deltas.push(delta);
@@ -577,6 +636,10 @@ function createProxyStreamDetailEmitter(
       flushDeltas();
     },
   };
+}
+
+function diagnosticTextHash(value: string): string {
+  return toolCallDiagnosticHash(value);
 }
 
 function invalidTerminalError(

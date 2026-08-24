@@ -3,6 +3,7 @@ import type { AgentStreamEvent } from '../../protocol/events.js';
 import { randomUUID } from '../../runtime/ids.js';
 import type { AgentTraceContext } from '../../protocol/trace.js';
 import { isStructuredModelError } from '../../adapters/modelErrors.js';
+import type { RunModelTurnOptions } from './modelTurn.js';
 
 export function createMessageId(prefix: string): string {
   return `${prefix}_${randomUUID()}`;
@@ -73,6 +74,10 @@ export function outputTokenRecoveryMessage(attempt: number, limit: number): stri
     'If the user requested workspace changes, stop writing long prose and make smaller tool calls now.',
     'Break remaining work into smaller steps and continue from the exact point where the previous response was cut off.',
   ].join(' ');
+}
+
+export function directedToolRecoveryModelOptions(active: boolean): RunModelTurnOptions {
+  return active ? { toolChoice: 'required' } : {};
 }
 
 export function toolAllowedForAgent(toolName: string, definition?: AgentDefinition): boolean {

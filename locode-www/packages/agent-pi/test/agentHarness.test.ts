@@ -3,6 +3,8 @@ import test from 'node:test';
 import type { ModelStreamEvent } from '@shenbi/agent-runtime';
 import {
   MODEL_MALFORMED_TOOL_CALL_CODE,
+  MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
+  StructuredModelError,
   ToolInputAdmissionError,
 } from '@local/claude-code-agent-runtime/browser';
 import {
@@ -100,7 +102,7 @@ test('id-only tool chunks remain compatible when no stream index is provided', a
   ]);
 });
 
-test('missing and conflicting tool names fail with a stable malformed-call code', async () => {
+test('missing names and conflicting assembled identities fail with stable codes', async () => {
   await assert.rejects(
     completeTurn([
       { type: 'message_start', messageId: 'missing-name' },
@@ -127,11 +129,11 @@ test('missing and conflicting tool names fail with a stable malformed-call code'
       { type: 'tool_use_delta', index: 0, name: 'Read' },
       { type: 'message_stop', stopReason: 'tool_calls' },
     ]),
-    isPiToolStreamError('PI_MALFORMED_TOOL_CALL'),
+    isStructuredModelError(MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE),
   );
 });
 
-test('malformed JSON input is rejected without creating _raw, including truncated responses', async () => {
+test('malformed JSON input is rejected without creating _raw', async () => {
   const malformedEvents: ModelStreamEvent[] = [
     { type: 'message_start', messageId: 'malformed-input' },
     {
@@ -147,10 +149,106 @@ test('malformed JSON input is rejected without creating _raw, including truncate
     completeTurn([...malformedEvents, { type: 'message_stop', stopReason: 'tool_calls' }]),
     isToolInputAdmissionError(MODEL_MALFORMED_TOOL_CALL_CODE),
   );
+});
 
+for (const stopReason of ['length', 'max_tokens', 'max_output_tokens'] as const) {
+  test(`output limit ${stopReason} bypasses partial tool JSON parsing and execution`, async () => {
+    const turn = await completeTurn([
+      { type: 'message_start', messageId: `truncated-${stopReason}` },
+      {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: `truncated-${stopReason}-call`,
+        name: 'Glob',
+        inputDelta: '{"pattern":',
+      },
+      { type: 'message_stop', stopReason },
+    ]);
+    assert.equal(turn.stopReason, stopReason);
+    assert.deepEqual(turn.toolCalls, []);
+  });
+}
+
+test('delta fragments plus a terminal snapshot execute as one logical call', async () => {
+  const turn = await completeTurn([
+    { type: 'message_start', messageId: 'delta-snapshot' },
+    {
+      type: 'tool_use_delta',
+      index: 0,
+      toolUseId: 'delta-snapshot-call',
+      name: 'Glob',
+      inputDelta: '{"pattern":',
+      inputMode: 'append',
+      source: 'delta',
+    },
+    {
+      type: 'tool_use_delta',
+      index: 0,
+      toolUseId: 'delta-snapshot-call',
+      name: 'Glob',
+      inputDelta: '{"pattern":"**/*.page.json"}',
+      inputMode: 'snapshot',
+      source: 'message',
+    },
+    { type: 'message_stop', stopReason: 'tool_calls' },
+  ]);
+  assert.deepEqual(turn.toolCalls, [
+    {
+      id: 'delta-snapshot-call',
+      name: 'Glob',
+      input: { pattern: '**/*.page.json' },
+    },
+  ]);
+});
+
+test('an exact anonymous snapshot plus terminal identity produces one Pi tool call', async () => {
+  const turn = await completeTurn([
+    { type: 'message_start', messageId: 'anonymous-terminal-identity' },
+    {
+      type: 'tool_use_delta',
+      name: 'Glob',
+      inputDelta: '{"pattern":"**/*.page.json"}',
+      inputMode: 'snapshot',
+      source: 'message',
+    },
+    {
+      type: 'tool_use_delta',
+      index: 0,
+      toolUseId: 'terminal-identified-call',
+      name: 'Glob',
+      inputDelta: '{"pattern":"**/*.page.json"}',
+      inputMode: 'snapshot',
+      source: 'root',
+    },
+    { type: 'message_stop', stopReason: 'tool_calls' },
+  ]);
+
+  assert.deepEqual(turn.toolCalls, [
+    {
+      id: 'terminal-identified-call',
+      name: 'Glob',
+      input: { pattern: '**/*.page.json' },
+    },
+  ]);
+});
+
+test('two fragments without call id or stream index fail instead of merging at index zero', async () => {
   await assert.rejects(
-    completeTurn([...malformedEvents, { type: 'message_stop', stopReason: 'length' }]),
-    isToolInputAdmissionError(MODEL_MALFORMED_TOOL_CALL_CODE),
+    completeTurn([
+      { type: 'message_start', messageId: 'anonymous-fragments' },
+      {
+        type: 'tool_use_delta',
+        name: 'Glob',
+        inputDelta: '{"pattern":',
+      },
+      {
+        type: 'tool_use_delta',
+        name: 'Glob',
+        inputDelta: '"**/*.page.json"}',
+      },
+      { type: 'message_stop', stopReason: 'tool_calls' },
+    ]),
+    isStructuredModelError(MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE),
   );
 });
 
@@ -175,4 +273,8 @@ function isPiToolStreamError(code: PiToolStreamError['code']): (error: unknown) 
 
 function isToolInputAdmissionError(code: string): (error: unknown) => boolean {
   return (error) => error instanceof ToolInputAdmissionError && error.code === code;
+}
+
+function isStructuredModelError(code: string): (error: unknown) => boolean {
+  return (error) => error instanceof StructuredModelError && error.code === code;
 }

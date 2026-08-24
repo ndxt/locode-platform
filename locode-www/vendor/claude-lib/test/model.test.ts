@@ -6,9 +6,12 @@ import {
   MODEL_PROVIDER_FAILED_CODE,
   MODEL_PROVIDER_INCOMPLETE_CODE,
   MODEL_MALFORMED_TOOL_CALL_CODE,
+  MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
   MODEL_STREAM_INCOMPLETE_CODE,
   MODEL_STREAM_PARSE_ERROR_CODE,
+  toolCallDiagnosticHash,
 } from '../packages/core/src/adapters/modelErrors.js';
+import { ToolCallAccumulator } from '../packages/core/src/adapters/toolCallAccumulator.js';
 import type { AgentTraceEvent } from '../packages/core/src/protocol/trace.js';
 import {
   retryDelayFromHeaders,
@@ -1442,14 +1445,218 @@ describe('OpenAI-compatible model adapter', () => {
         code: MODEL_MALFORMED_TOOL_CALL_CODE,
         details: {
           toolName: 'Read',
-          toolCallId: 'call_1',
-          toolCallIndex: 0,
+          index: 0,
+          conflictType: 'tool_call_json_invalid',
+          primaryErrorCode: MODEL_MALFORMED_TOOL_CALL_CODE,
         },
       },
       diagnostics: { protocolOutcome: 'malformed_tool_json' },
     });
     vi.unstubAllGlobals();
   });
+
+  it('emits delta and terminal snapshots without duplicating one logical tool call', async () => {
+    const traces: AgentTraceEvent[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            modelStream([
+              `data: ${JSON.stringify({
+                choices: [
+                  {
+                    delta: {
+                      tool_calls: [
+                        {
+                          index: 0,
+                          id: 'call_snapshot',
+                          function: { name: 'Read', arguments: '{"file_' },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              })}\n\n`,
+              `data: ${JSON.stringify({
+                choices: [
+                  {
+                    delta: {
+                      tool_calls: [{ index: 0, function: { arguments: 'path":"a.txt"}' } }],
+                    },
+                    message: {
+                      tool_calls: [
+                        {
+                          index: 0,
+                          id: 'call_snapshot',
+                          function: { name: 'Read', arguments: '{"file_path":"a.txt"}' },
+                        },
+                      ],
+                    },
+                    finish_reason: 'tool_calls',
+                  },
+                ],
+              })}\n\n`,
+              'data: [DONE]\n\n',
+            ]),
+            { status: 200 },
+          ),
+      ),
+    );
+    const adapter = createOpenAICompatibleModelAdapter({
+      baseURL: 'https://example.test/v1',
+      model: 'model-a',
+      trace: { emit: (event) => traces.push(event) },
+    });
+    const events = [];
+    for await (const event of adapter.stream({ system: 'system', messages: [], tools: [] })) {
+      events.push(event);
+    }
+
+    const calls = new ToolCallAccumulator();
+    for (const event of events) {
+      if (event.type !== 'tool_use_delta') continue;
+      calls.add({
+        ...(event.index === undefined ? {} : { index: event.index }),
+        ...(event.toolUseId ? { id: event.toolUseId } : {}),
+        ...(event.name ? { name: event.name } : {}),
+        ...(event.inputDelta === undefined ? {} : { inputText: event.inputDelta }),
+        inputMode: event.inputMode,
+        source: event.source,
+      });
+    }
+    expect(events.filter((event) => event.type === 'error')).toHaveLength(0);
+    expect(calls.values()).toHaveLength(1);
+    expect(calls.values()[0]).toMatchObject({
+      name: 'Read',
+      inputText: '{"file_path":"a.txt"}',
+      deltaCount: 2,
+      snapshotCount: 1,
+      duplicateCount: 1,
+    });
+    expect(
+      traces.find((event) => event.name === 'model.request.completed')?.data?.toolAssembly,
+    ).toMatchObject({
+      candidateCount: 1,
+      candidate0: {
+        toolName: 'Read',
+        argumentChars: 21,
+        argumentHash: toolCallDiagnosticHash('{"file_path":"a.txt"}'),
+        sourceCounts: { delta: 2, message: 1 },
+      },
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it('classifies conflicting terminal snapshots separately from malformed JSON', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            modelStream([
+              `data: ${JSON.stringify({
+                choices: [
+                  {
+                    delta: {
+                      tool_calls: [
+                        {
+                          index: 0,
+                          id: 'sensitive-call-id',
+                          function: { name: 'Read', arguments: '{"file_path":"a.txt"}' },
+                        },
+                      ],
+                    },
+                    message: {
+                      tool_calls: [
+                        {
+                          index: 0,
+                          id: 'sensitive-call-id',
+                          function: { name: 'Read', arguments: '{"file_path":"b.txt"}' },
+                        },
+                      ],
+                    },
+                    finish_reason: 'tool_calls',
+                  },
+                ],
+              })}\n\n`,
+              'data: [DONE]\n\n',
+            ]),
+            { status: 200 },
+          ),
+      ),
+    );
+    const adapter = createOpenAICompatibleModelAdapter({
+      baseURL: 'https://example.test/v1',
+      model: 'model-a',
+    });
+    const events = [];
+    for await (const event of adapter.stream({ system: 'system', messages: [], tools: [] })) {
+      events.push(event);
+    }
+    expect(events.at(-1)).toMatchObject({
+      type: 'error',
+      error: {
+        code: MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
+        details: {
+          toolName: 'Read',
+          conflictType: 'tool_call_snapshot_mismatch',
+          primaryErrorCode: MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
+        },
+      },
+    });
+    const terminalError = events.at(-1) as {
+      error?: { details?: Record<string, unknown> };
+    };
+    expect(JSON.stringify(terminalError.error?.details)).not.toContain('sensitive-call-id');
+    expect(JSON.stringify(terminalError.error?.details)).not.toContain('b.txt');
+    vi.unstubAllGlobals();
+  });
+
+  it.each(['length', 'max_tokens', 'max_output_tokens'])(
+    'routes truncated tool JSON with %s to output-limit handling before JSON parsing',
+    async (stopReason) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          async () =>
+            new Response(
+              modelStream([
+                `data: ${JSON.stringify({
+                  choices: [
+                    {
+                      delta: {
+                        tool_calls: [
+                          {
+                            index: 0,
+                            id: 'truncated-call',
+                            function: { name: 'Read', arguments: '{"file_path":' },
+                          },
+                        ],
+                      },
+                      finish_reason: stopReason,
+                    },
+                  ],
+                })}\n\n`,
+                'data: [DONE]\n\n',
+              ]),
+              { status: 200 },
+            ),
+        ),
+      );
+      const adapter = createOpenAICompatibleModelAdapter({
+        baseURL: 'https://example.test/v1',
+        model: 'model-a',
+      });
+      const events = [];
+      for await (const event of adapter.stream({ system: 'system', messages: [], tools: [] })) {
+        events.push(event);
+      }
+      expect(events.filter((event) => event.type === 'error')).toHaveLength(0);
+      expect(events.at(-1)).toMatchObject({ type: 'message_stop', stopReason });
+      vi.unstubAllGlobals();
+    },
+  );
 
   it.each([
     ['response.incomplete', MODEL_PROVIDER_INCOMPLETE_CODE, 'provider_incomplete'],

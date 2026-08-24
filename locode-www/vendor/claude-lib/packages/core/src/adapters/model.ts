@@ -6,11 +6,13 @@ import {
   MODEL_PROVIDER_FAILED_CODE,
   MODEL_PROVIDER_INCOMPLETE_CODE,
   MODEL_MALFORMED_TOOL_CALL_CODE,
+  MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
   MODEL_STREAM_INCOMPLETE_CODE,
   MODEL_STREAM_PARSE_ERROR_CODE,
   createModelStreamDiagnostics,
   createStructuredModelError,
   isStructuredModelError,
+  isToolCallAssemblyConflictDiagnostics,
   protocolOutcomeForStopReason,
   snapshotModelStreamDiagnostics,
   type ModelStreamDiagnostics,
@@ -53,6 +55,7 @@ import {
   parseModelStream,
   shouldEmitThinking,
   summarizeChunk,
+  summarizeToolCallAssembly,
   type OpenAIStreamChunk,
 } from './modelStreamParser.js';
 
@@ -288,6 +291,8 @@ export function createOpenAICompatibleModelAdapter(
               toolUseId: toolCall.id,
               name: toolCall.name,
               inputDelta: toolCall.inputDelta,
+              inputMode: toolCall.inputMode,
+              source: toolCall.source,
               raw: json,
             };
           }
@@ -328,7 +333,10 @@ export function createOpenAICompatibleModelAdapter(
             category: 'model',
             name: 'model.tool_call.malformed',
             context: traceContext,
-            data: { diagnostics: error.diagnostics },
+            data: {
+              diagnostics: error.diagnostics,
+              toolAssembly: summarizeToolCallAssembly(modelOutput, modelOutput.stopReason),
+            },
             error: toAgentTraceError(error),
           });
           yield { type: 'error', error, diagnostics: error.diagnostics, raw: terminalRaw };
@@ -353,6 +361,7 @@ export function createOpenAICompatibleModelAdapter(
           data: {
             stopReason: modelOutput.stopReason,
             diagnostics: terminalDiagnostics,
+            toolAssembly: summarizeToolCallAssembly(modelOutput, modelOutput.stopReason),
           },
           durationMs: Math.max(0, Date.now() - startedAt),
         });
@@ -534,6 +543,7 @@ async function* streamResponsesModel(input: {
       data: {
         stopReason: input.modelOutput.stopReason,
         diagnostics: snapshotModelStreamDiagnostics(diagnostics),
+        toolAssembly: summarizeToolCallAssembly(input.modelOutput, input.modelOutput.stopReason),
       },
       durationMs: Math.max(0, Date.now() - input.startedAt),
       ...(terminalError ? { error: toAgentTraceError(terminalError) } : {}),
@@ -556,7 +566,6 @@ type WebSearchRuntimeState = {
 type ResponsesStreamState = {
   provider?: string;
   webSearches: Map<string, WebSearchRuntimeState>;
-  functionArgumentDeltas: Set<string>;
 };
 
 type ResponsesStreamChunk = Record<string, unknown> & {
@@ -586,7 +595,6 @@ function createResponsesStreamState(provider?: string): ResponsesStreamState {
   return {
     provider,
     webSearches: new Map(),
-    functionArgumentDeltas: new Set(),
   };
 }
 
@@ -724,20 +732,32 @@ function responsesModelEvents(
     const index = typeof json.output_index === 'number' ? json.output_index : undefined;
     const name = stringValue(item.name);
     const argumentsText = stringValue(item.arguments) ?? stringValue(item.input);
-    const key = id ?? `index:${index ?? 0}`;
-    out.push({ type: 'tool_use_delta', index, toolUseId: id, name, raw: json });
-    if (
-      type === 'response.output_item.done' &&
-      argumentsText &&
-      !state.functionArgumentDeltas.has(key)
-    ) {
-      addModelOutputToolCall(modelOutput, { index, id, name, inputDelta: argumentsText });
+    out.push({
+      type: 'tool_use_delta',
+      index,
+      toolUseId: id,
+      name,
+      inputMode: 'snapshot',
+      source: 'message',
+      raw: json,
+    });
+    if (type === 'response.output_item.done' && argumentsText !== undefined) {
+      addModelOutputToolCall(modelOutput, {
+        index,
+        id,
+        name,
+        inputDelta: argumentsText,
+        inputMode: 'snapshot',
+        source: 'message',
+      });
       out.push({
         type: 'tool_use_delta',
         index,
         toolUseId: id,
         name,
         inputDelta: argumentsText,
+        inputMode: 'snapshot',
+        source: 'message',
         raw: json,
       });
     }
@@ -746,10 +766,22 @@ function responsesModelEvents(
   if (type === 'response.function_call_arguments.delta' && typeof json.delta === 'string') {
     const id = stringValue(json.item_id) ?? stringValue(json.call_id);
     const index = typeof json.output_index === 'number' ? json.output_index : undefined;
-    const key = id ?? `index:${index ?? 0}`;
-    state.functionArgumentDeltas.add(key);
-    addModelOutputToolCall(modelOutput, { index, id, inputDelta: json.delta });
-    out.push({ type: 'tool_use_delta', index, toolUseId: id, inputDelta: json.delta, raw: json });
+    addModelOutputToolCall(modelOutput, {
+      index,
+      id,
+      inputDelta: json.delta,
+      inputMode: 'append',
+      source: 'delta',
+    });
+    out.push({
+      type: 'tool_use_delta',
+      index,
+      toolUseId: id,
+      inputDelta: json.delta,
+      inputMode: 'append',
+      source: 'delta',
+      raw: json,
+    });
   }
 
   if (type === 'response.completed') {
@@ -920,14 +952,27 @@ function malformedToolCallError(
   diagnostics: ModelStreamDiagnostics,
   modelOutput: ReturnType<typeof createAggregatedModelOutput>,
 ) {
+  const details = malformedToolCallDetails(modelOutput);
+  const assemblyConflict = isToolCallAssemblyConflictDiagnostics(details);
   diagnostics.protocolOutcome = 'malformed_tool_json';
   return createStructuredModelError({
-    code: MODEL_MALFORMED_TOOL_CALL_CODE,
-    message: 'Model returned a malformed tool call JSON payload.',
+    code: assemblyConflict
+      ? MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE
+      : MODEL_MALFORMED_TOOL_CALL_CODE,
+    message: assemblyConflict
+      ? 'Model returned conflicting streamed tool-call fragments.'
+      : 'Model returned a malformed tool call JSON payload.',
     source: 'protocol',
     retryable: true,
     diagnostics: snapshotModelStreamDiagnostics(diagnostics),
-    details: malformedToolCallDetails(modelOutput),
+    details: details
+      ? {
+          ...details,
+          primaryErrorCode: assemblyConflict
+            ? MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE
+            : MODEL_MALFORMED_TOOL_CALL_CODE,
+        }
+      : undefined,
   });
 }
 

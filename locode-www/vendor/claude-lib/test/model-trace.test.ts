@@ -3,6 +3,7 @@ import {
   createAgentTraceContext,
   createChildAgentTraceContext,
   emitAgentTrace,
+  toAgentTraceError,
   type AgentTraceEvent,
 } from '../packages/core/src/protocol/trace.js';
 import {
@@ -107,5 +108,52 @@ describe('structured model errors', () => {
         bytesReceived: 42,
       },
     });
+  });
+
+  it('retains only bounded tool-call assembly diagnostics in trace errors', () => {
+    const error = createStructuredModelError({
+      code: 'MODEL_MALFORMED_TOOL_CALL',
+      message: 'malformed tool call',
+      source: 'protocol',
+      details: {
+        toolName: 'mcp__locode_artifact__stage',
+        toolCallIdHash: 'fnv1a-deadbeef',
+        argumentChars: 65_536,
+        argumentHash: 'fnv1a-cafebabe',
+        sourceCounts: { delta: 12, message: 1, unexpected: 99 },
+        inputUnavailable: false,
+        arguments: '{"body":"must not survive"}',
+        filePath: 'C:/secret/account.page.json',
+        issues: [
+          'Invalid content at C:\\Users\\secret\\account.page.json',
+          'Fetch https://cloud.example.test/api?id=private-token#secret failed',
+          'token=super-secret-token-value',
+          'Rejected value {"body":"short private body"}',
+        ],
+      },
+    });
+
+    expect(toAgentTraceError(error)).toMatchObject({
+      code: 'MODEL_MALFORMED_TOOL_CALL',
+      details: {
+        toolName: 'mcp__locode_artifact__stage',
+        toolCallIdHash: 'fnv1a-deadbeef',
+        argumentChars: 65_536,
+        argumentHash: 'fnv1a-cafebabe',
+        sourceCounts: { delta: 12, message: 1 },
+        inputUnavailable: false,
+      },
+    });
+    expect(JSON.stringify(toAgentTraceError(error))).not.toContain('must not survive');
+    expect(JSON.stringify(toAgentTraceError(error))).not.toContain('account.page.json');
+    expect(JSON.stringify(toAgentTraceError(error))).not.toContain('private-token');
+    expect(JSON.stringify(toAgentTraceError(error))).not.toContain('super-secret-token-value');
+    expect(JSON.stringify(toAgentTraceError(error))).not.toContain('short private body');
+    expect(toAgentTraceError(error).details?.issues).toEqual([
+      'Invalid content at <path>',
+      'Fetch https://cloud.example.test/api failed',
+      'token=<redacted>',
+      'Rejected value <payload>',
+    ]);
   });
 });

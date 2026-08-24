@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AgentTraceEvent } from '../packages/core/src/browser.js';
+import { toolCallDiagnosticHash, type AgentTraceEvent } from '../packages/core/src/browser.js';
 import {
   BoundedTraceDetailBuffer,
   ClaudeWebDatabase,
@@ -26,12 +26,15 @@ describe('browser agent trace recorder', () => {
   it('clamps to the sidecar maximum and reports the effective level', async () => {
     const db = createDb();
     const effectiveLevels: string[] = [];
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ enabled: true, maxLevel: 'metadata', enforceMaxLevel: true }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      }),
-    );
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).endsWith('/config')) {
+        return new Response(
+          JSON.stringify({ enabled: true, maxLevel: 'metadata', enforceMaxLevel: true }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return mirrorAck(JSON.parse(String(init?.body)));
+    });
     const recorder = createBrowserAgentTraceRecorder({
       db,
       level: 'detailed',
@@ -297,16 +300,14 @@ describe('browser agent trace recorder', () => {
 
   it('automatically persists bounded detailed evidence for abnormal termination', async () => {
     const db = createDb();
-    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith('/config')) {
         return new Response(JSON.stringify({ enabled: true, maxLevel: 'detailed' }), {
           headers: { 'content-type': 'application/json' },
         });
       }
-      return new Response(JSON.stringify({ accepted: 2, acceptedDetail: 1 }), {
-        headers: { 'content-type': 'application/json' },
-      });
+      return mirrorAck(JSON.parse(String(init?.body)));
     });
     const recorder = createBrowserAgentTraceRecorder({
       db,
@@ -359,11 +360,11 @@ describe('browser agent trace recorder', () => {
 
   it('keeps detailed success content out of the metadata stream', async () => {
     const db = createDb();
-    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       if (String(input).endsWith('/config')) {
         return new Response(JSON.stringify({ enabled: true, maxLevel: 'detailed' }));
       }
-      return new Response(JSON.stringify({ accepted: 1, acceptedDetail: 1 }));
+      return mirrorAck(JSON.parse(String(init?.body)));
     });
     const recorder = createBrowserAgentTraceRecorder({
       db,
@@ -380,7 +381,12 @@ describe('browser agent trace recorder', () => {
     expect(mirrored.events).toHaveLength(1);
     expect(mirrored.detailEvents).toHaveLength(1);
     expect(mirrored.events[0]?.data?.text).toMatchObject({ redacted: true });
-    expect(mirrored.detailEvents[0]?.data?.text).toBe('successful full output');
+    expect(mirrored.detailEvents[0]?.data?.text).toMatchObject({
+      redacted: true,
+      chars: 'successful full output'.length,
+      sha256: expect.any(String),
+    });
+    expect(JSON.stringify(mirrored.detailEvents)).not.toContain('successful full output');
     await expect(recorder.listEvents({ traceId: 'trace-1' })).resolves.toHaveLength(1);
     await expect(
       recorder.listEvents({ traceId: 'trace-1', includeDetail: true }),
@@ -390,11 +396,11 @@ describe('browser agent trace recorder', () => {
 
   it('keeps client aborts metadata-only even when emitted as failed errors', async () => {
     const db = createDb();
-    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       if (String(input).endsWith('/config')) {
         return new Response(JSON.stringify({ enabled: true, maxLevel: 'detailed' }));
       }
-      return new Response(JSON.stringify({ accepted: 2 }));
+      return mirrorAck(JSON.parse(String(init?.body)));
     });
     const recorder = createBrowserAgentTraceRecorder({
       db,
@@ -505,10 +511,97 @@ describe('browser agent trace recorder', () => {
         redacted: true,
         sha256: expect.any(String),
       });
+      const detailedRequest = records.find(
+        (record) => record.detail && record.event === 'model.proxy.request.detail',
+      );
+      expect(JSON.stringify(detailedRequest?.data)).not.toContain('local system prompt');
+      expect(JSON.stringify(detailedRequest?.data)).not.toContain('diagnose the local model');
       const detailedOutput = records.find(
         (record) => record.detail && record.event === 'model.proxy.output.detail',
       );
-      expect(JSON.stringify(detailedOutput?.data)).toContain('partial local answer');
+      expect(JSON.stringify(detailedOutput?.data)).not.toContain('partial local answer');
+      expect((detailedOutput?.data?.data as Record<string, unknown>)?.output).toMatchObject({
+        redacted: true,
+        sha256: expect.any(String),
+      });
+    } finally {
+      fetchMock.mockRestore();
+      await recorder.close();
+    }
+  });
+
+  it('preserves the assembled tool argument hash across the Web API browser boundary', async () => {
+    const db = createDb();
+    const recorder = createBrowserAgentTraceRecorder({
+      db,
+      level: 'metadata',
+      fetchImpl: sidecarDisabledFetch(),
+    });
+    const completeInput = '{"paths":["/workspace/pages/account.page.json"]}';
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      traceModelResponse([
+        { type: 'message_start', messageId: 'message-tool-hash' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'tool-hash-call',
+          name: 'mcp__locode_artifact__stage',
+          inputDelta: '{"paths":',
+          source: 'delta',
+          inputMode: 'append',
+        },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'tool-hash-call',
+          name: 'mcp__locode_artifact__stage',
+          inputDelta: completeInput,
+          source: 'message',
+          inputMode: 'snapshot',
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]),
+    );
+    try {
+      const adapter = createProxyModelAdapter({
+        provider: 'openai',
+        model: 'local-small-model',
+        traceRecorder: recorder,
+        usageLog: { db, projectId: 'project-a' },
+      });
+      for await (const event of adapter.stream({
+        model: 'local-small-model',
+        system: 'safe system',
+        messages: [{ id: 'user-1', role: 'user', content: 'stage the file' }],
+        tools: [],
+        trace: {
+          traceId: 'trace-1',
+          runId: 'run-1',
+          rootRunId: 'run-1',
+          modelRequestId: 'model-tool-hash',
+          level: 'metadata',
+        },
+      })) {
+        // Consume the complete browser-side stream.
+        void event;
+      }
+      await recorder.flush();
+
+      const records = await recorder.listEvents({ traceId: 'trace-1' });
+      const summary = records.find(
+        (record) => record.event === 'model.proxy.tool_assembly.summary',
+      );
+      const data = summary?.data?.data as
+        | { candidateCount?: number; candidates?: Array<Record<string, unknown>> }
+        | undefined;
+      expect(data?.candidateCount).toBe(1);
+      expect(data?.candidates?.[0]).toMatchObject({
+        toolName: 'mcp__locode_artifact__stage',
+        argumentChars: completeInput.length,
+        argumentHash: toolCallDiagnosticHash(completeInput),
+        sourceCounts: { delta: 1, message: 1 },
+      });
+      expect(JSON.stringify(summary)).not.toContain('/workspace/pages/account.page.json');
     } finally {
       fetchMock.mockRestore();
       await recorder.close();
@@ -596,12 +689,12 @@ describe('browser agent trace recorder', () => {
     expect(buffer.droppedBytes).toBeGreaterThan(0);
   });
 
-  it('retains explicit head and tail payload evidence for one oversized tool result', () => {
+  it('retains bounded head and tail diagnostics without raw tool result content', () => {
     const maxBytes = 4 * 1024 * 1024;
     const headBytes = 1024 * 1024;
     const buffer = new BoundedTraceDetailBuffer(maxBytes, headBytes);
-    const toolResult = `BEGIN_TOOL_RESULT:${'x'.repeat(maxBytes + 512 * 1024)}:END_TOOL_RESULT`;
-    buffer.push(traceEvent('tool.result.detail', { toolResult }, 'tool'));
+    const diagnostic = `BEGIN_DIAGNOSTIC:${'x'.repeat(maxBytes + 512 * 1024)}:END_DIAGNOSTIC`;
+    buffer.push(traceEvent('tool.result.detail', { diagnostic }, 'tool'));
     buffer.push(
       traceEvent(
         'model.stream_incomplete',
@@ -624,8 +717,10 @@ describe('browser agent trace recorder', () => {
     const tailText = String(
       (tail?.data as Record<string, unknown> | undefined)?.retainedSerialized ?? '',
     );
-    expect(headText).toContain('BEGIN_TOOL_RESULT');
-    expect(tailText).toContain('END_TOOL_RESULT');
+    expect(headText).toContain('BEGIN_DIAGNOSTIC');
+    expect(tailText).toContain('END_DIAGNOSTIC');
+    expect(headText).not.toContain('toolResult');
+    expect(tailText).not.toContain('toolResult');
     expect(headText.length).toBeGreaterThan(900 * 1024);
     expect(tailText.length).toBeGreaterThan(2_800 * 1024);
     expect(buffer.retainedBytes).toBeLessThanOrEqual(maxBytes);
@@ -706,7 +801,8 @@ describe('browser agent trace recorder', () => {
     });
     const detailedZip = await JSZip.loadAsync(await detailedResult.blob.arrayBuffer());
     const detailedSession = await detailedZip.file('session.json')!.async('string');
-    expect(detailedSession).toContain('local only');
+    expect(detailedSession).not.toContain('local only');
+    expect(detailedSession).toContain('sha256');
   });
 });
 
@@ -821,6 +917,59 @@ describe('agent trace confirmed mirror', () => {
     await recorder.close();
   });
 
+  it('retains and retries a batch when the acknowledgement omits its batch id', async () => {
+    const db = createDb();
+    let nowMs = Date.parse('2026-08-20T00:00:00.000Z');
+    let eventAttempts = 0;
+    const batchIds: string[] = [];
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).endsWith('/config')) {
+        return new Response(JSON.stringify({ enabled: true, apiEnabled: true }));
+      }
+      const body = JSON.parse(String(init?.body)) as {
+        mirrorBatchId: string;
+        events: unknown[];
+        detailEvents: unknown[];
+      };
+      batchIds.push(body.mirrorBatchId);
+      eventAttempts += 1;
+      if (eventAttempts === 1) {
+        return new Response(
+          JSON.stringify({
+            accepted: body.events.length,
+            acceptedDetail: body.detailEvents.length,
+            rejected: 0,
+          }),
+        );
+      }
+      return mirrorAck(body);
+    });
+    const recorder = createBrowserAgentTraceRecorder({
+      db,
+      level: 'metadata',
+      fetchImpl: fetchMock as typeof fetch,
+      now: () => new Date(nowMs),
+    });
+
+    await recorder.emit(traceEvent('run.terminal'));
+    await recorder.flush();
+    expect(recorder.getMirrorStatus()).toMatchObject({
+      pendingEvents: 1,
+      serverAcceptedEvents: 0,
+      lastErrorCode: 'AGENT_TRACE_PARTIAL_ACK',
+    });
+
+    nowMs += 1_000;
+    await recorder.flush();
+    expect(batchIds).toHaveLength(2);
+    expect(new Set(batchIds).size).toBe(1);
+    expect(recorder.getMirrorStatus()).toMatchObject({
+      pendingEvents: 0,
+      serverAcceptedEvents: 1,
+    });
+    await recorder.close();
+  });
+
   it('does not persist per-frame model details in metadata mode', async () => {
     const db = createDb();
     const recorder = createBrowserAgentTraceRecorder({
@@ -883,6 +1032,63 @@ describe('agent trace confirmed mirror', () => {
     expect(serialized).not.toContain('secret');
     expect(serialized).toContain('.page.json');
     expect(serialized).toContain('sha256');
+    await recorder.close();
+  });
+
+  it('summarizes all model and tool payload fields in detailed records', async () => {
+    const db = createDb();
+    const recorder = createBrowserAgentTraceRecorder({
+      db,
+      level: 'detailed',
+      fetchImpl: sidecarDisabledFetch(),
+    });
+    const secretPage = { id: 'page-secret', body: { text: 'private page body' } };
+    await recorder.emit(
+      traceEvent(
+        'model.payload.detail',
+        {
+          text: 'private text',
+          output: 'private output',
+          response: 'private response',
+          toolResult: 'private tool result',
+          thinking: 'private thinking',
+          reasoning: 'private reasoning',
+          page: secretPage,
+        },
+        'model',
+      ),
+    );
+    await recorder.flush();
+
+    const records = await recorder.listEvents({ traceId: 'trace-1', includeDetail: true });
+    const detailed = records.find((record) => record.detail);
+    const serialized = JSON.stringify(detailed);
+    for (const secret of [
+      'private text',
+      'private output',
+      'private response',
+      'private tool result',
+      'private thinking',
+      'private reasoning',
+      'private page body',
+      'page-secret',
+    ]) {
+      expect(serialized).not.toContain(secret);
+    }
+    for (const key of [
+      'text',
+      'output',
+      'response',
+      'toolResult',
+      'thinking',
+      'reasoning',
+      'page',
+    ]) {
+      expect((detailed?.data?.data as Record<string, unknown>)?.[key]).toMatchObject({
+        redacted: true,
+        sha256: expect.any(String),
+      });
+    }
     await recorder.close();
   });
 });

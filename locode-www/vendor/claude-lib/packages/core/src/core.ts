@@ -9,16 +9,21 @@ export {
   MODEL_PROVIDER_FAILED_CODE,
   MODEL_PROVIDER_INCOMPLETE_CODE,
   MODEL_MALFORMED_TOOL_CALL_CODE,
+  MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
   MODEL_STREAM_INCOMPLETE_CODE,
   MODEL_STREAM_PARSE_ERROR_CODE,
   UNSUPPORTED_STREAM_FORMAT_CODE,
   StructuredModelError,
+  createToolCallAssemblyDiagnostics,
   createModelStreamDiagnostics,
   createStructuredModelError,
   isStructuredModelError,
+  isToolCallAssemblyConflictDiagnostics,
   protocolOutcomeForStopReason,
   snapshotModelStreamDiagnostics,
+  toolCallDiagnosticHash,
 } from './adapters/modelErrors.js';
+export { ToolCallAccumulator, ToolCallAssemblyError } from './adapters/toolCallAccumulator.js';
 export {
   AGENT_TRACE_CATEGORIES,
   createAgentTraceContext,
@@ -26,6 +31,7 @@ export {
   emitAgentTrace,
   flushAgentTrace,
   isAgentTraceCategory,
+  sanitizeTraceErrorDetails,
   toAgentTraceError,
 } from './protocol/trace.js';
 export {
@@ -51,13 +57,16 @@ export { createToolPool } from './tools/createToolPool.js';
 export { commitAtomicTextWrite, workspaceTextFileChanged } from './tools/file/atomicTextWrite.js';
 export type { AtomicTextWriteInput, AtomicTextWriteResult } from './tools/file/atomicTextWrite.js';
 export {
+  MODEL_TOOL_IDENTITY_MISSING_CODE,
   TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   TOOL_INPUT_SCHEMA_INVALID_CODE,
   ToolInputAdmissionError,
   admitRuntimeToolCall,
+  assertDirectedToolInputRecoveryCalls,
   isRawToolInput,
   isToolInputAdmissionError,
   parseRuntimeToolInput,
+  resolveToolInputRecoveryTarget,
   toolInputRecoveryMessage,
 } from './tools/toolInputAdmission.js';
 export { createBuiltInAgentDefinitions } from './providers/builtInAgents.js';
@@ -116,7 +125,16 @@ export type {
   ModelStreamDiagnostics,
   ModelStreamTransportEnd,
   StructuredModelErrorSource,
+  CreateToolCallAssemblyDiagnosticsInput,
+  ToolCallAssemblyConflictType,
+  ToolCallAssemblyDiagnostics,
 } from './adapters/modelErrors.js';
+export type {
+  AssembledToolCall,
+  ToolCallFragment,
+  ToolCallInputMode,
+  ToolCallInputSource,
+} from './adapters/toolCallAccumulator.js';
 
 export {
   buildLoadedSkillContent,

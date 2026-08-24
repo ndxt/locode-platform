@@ -7,13 +7,21 @@ import {
   createStructuredModelError,
   snapshotModelStreamDiagnostics,
   type ModelStreamDiagnostics,
+  type ToolCallAssemblyDiagnostics,
 } from './modelErrors.js';
+import {
+  ToolCallAccumulator,
+  type ToolCallInputMode,
+  type ToolCallInputSource,
+} from './toolCallAccumulator.js';
 
 export type NormalizedToolCall = {
   index?: number;
   id?: string;
   name?: string;
   inputDelta?: string;
+  inputMode: ToolCallInputMode;
+  source: ToolCallInputSource;
 };
 
 export type OpenAIStreamChunk = Record<string, unknown> & {
@@ -34,7 +42,7 @@ export type AggregatedModelOutput = {
   messageId?: string;
   text: string;
   reasoning: string;
-  toolCalls: Map<string, { index?: number; id?: string; name?: string; arguments: string }>;
+  toolCalls: ToolCallAccumulator;
   chunks: number;
   stopReason?: string | null;
   usage?: unknown;
@@ -45,7 +53,7 @@ export function createAggregatedModelOutput(requestId: string): AggregatedModelO
     requestId,
     text: '',
     reasoning: '',
-    toolCalls: new Map(),
+    toolCalls: new ToolCallAccumulator(),
     chunks: 0,
   };
 }
@@ -54,20 +62,14 @@ export function addModelOutputToolCall(
   output: AggregatedModelOutput,
   toolCall: NormalizedToolCall,
 ): void {
-  const key = toolCall.index === undefined ? (toolCall.id ?? 'index:0') : `index:${toolCall.index}`;
-  const existing =
-    output.toolCalls.get(key) ??
-    ({
-      index: toolCall.index,
-      id: toolCall.id,
-      name: toolCall.name,
-      arguments: '',
-    } satisfies { index?: number; id?: string; name?: string; arguments: string });
-  if (toolCall.index !== undefined) existing.index = toolCall.index;
-  if (toolCall.id) existing.id = toolCall.id;
-  if (toolCall.name) existing.name = toolCall.name;
-  if (toolCall.inputDelta) existing.arguments += toolCall.inputDelta;
-  output.toolCalls.set(key, existing);
+  output.toolCalls.add({
+    ...(toolCall.index === undefined ? {} : { index: toolCall.index }),
+    ...(toolCall.id ? { id: toolCall.id } : {}),
+    ...(toolCall.name ? { name: toolCall.name } : {}),
+    ...(toolCall.inputDelta === undefined ? {} : { inputText: toolCall.inputDelta }),
+    inputMode: toolCall.inputMode,
+    source: toolCall.source,
+  });
 }
 
 export function formatAggregatedModelOutput(
@@ -83,12 +85,17 @@ export function formatAggregatedModelOutput(
     textLength: output.text.length,
     reasoning: output.reasoning,
     reasoningLength: output.reasoning.length,
-    toolCalls: [...output.toolCalls.values()]
-      .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
-      .map((toolCall) => ({
-        ...toolCall,
-        parsedArguments: parseJsonObject(toolCall.arguments),
-      })),
+    toolCalls: output.toolCalls.values().map((toolCall) => ({
+      index: toolCall.index,
+      id: toolCall.id,
+      name: toolCall.name,
+      arguments: toolCall.inputText,
+      parsedArguments: parseJsonObject(toolCall.inputText),
+      sourceCounts: toolCall.sourceCounts,
+      deltaCount: toolCall.deltaCount,
+      snapshotCount: toolCall.snapshotCount,
+      duplicateCount: toolCall.duplicateCount,
+    })),
   };
 }
 
@@ -129,16 +136,13 @@ export function extractToolCalls(json: OpenAIStreamChunk): NormalizedToolCall[] 
   const message = choice?.message ?? {};
   const out: NormalizedToolCall[] = [];
 
-  for (const toolCall of arrays(delta.tool_calls, message.tool_calls, json.tool_calls).flat()) {
-    const normalized = normalizeToolCall(toolCall, out.length);
-    if (normalized) out.push(normalized);
-  }
+  appendToolCallArray(out, delta.tool_calls, 'delta', 'append');
+  appendToolCallArray(out, message.tool_calls, 'message', 'snapshot');
+  appendToolCallArray(out, json.tool_calls, 'root', 'snapshot');
 
-  const legacyFunctionCall = delta.function_call ?? message.function_call ?? json.function_call;
-  if (legacyFunctionCall) {
-    const normalized = normalizeFunctionCall(legacyFunctionCall, out.length);
-    if (normalized) out.push(normalized);
-  }
+  appendLegacyFunctionCall(out, delta.function_call, 'delta', 'append');
+  appendLegacyFunctionCall(out, message.function_call, 'message', 'snapshot');
+  appendLegacyFunctionCall(out, json.function_call, 'root', 'snapshot');
 
   return out;
 }
@@ -192,24 +196,58 @@ export function hasMalformedToolCallArguments(output: AggregatedModelOutput): bo
 
 export function malformedToolCallDetails(
   output: AggregatedModelOutput,
-): Record<string, unknown> | undefined {
+): ToolCallAssemblyDiagnostics | undefined {
+  const assemblyConflict = output.toolCalls.firstConflictDiagnostics();
+  if (assemblyConflict) return assemblyConflict;
   for (const toolCall of output.toolCalls.values()) {
-    const value = toolCall.arguments.trim();
+    const value = toolCall.inputText.trim();
     if (!value) continue;
     try {
       const parsed = JSON.parse(value);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) continue;
-    } catch {
+      return output.toolCalls.diagnosticsFor(toolCall, {
+        conflictType: 'tool_call_json_not_object',
+      });
+    } catch (error) {
       // Report only bounded metadata. Raw tool arguments may contain user data or secrets.
+      return output.toolCalls.diagnosticsFor(toolCall, {
+        conflictType: 'tool_call_json_invalid',
+        jsonError: error,
+      });
     }
-    return {
-      ...(toolCall.name ? { toolName: toolCall.name } : {}),
-      ...(toolCall.id ? { toolCallId: toolCall.id } : {}),
-      ...(toolCall.index !== undefined ? { toolCallIndex: toolCall.index } : {}),
-      argumentChars: toolCall.arguments.length,
-    };
   }
   return undefined;
+}
+
+export function summarizeToolCallAssembly(
+  output: AggregatedModelOutput,
+  stopReason?: string | null,
+): Record<string, unknown> | undefined {
+  if (output.toolCalls.size === 0) return undefined;
+  const outputLimit =
+    stopReason === 'length' || stopReason === 'max_tokens' || stopReason === 'max_output_tokens';
+  const conflict = output.toolCalls.firstConflictDiagnostics({ stopReason, outputLimit });
+  const conflictType = conflict?.conflictType;
+  const candidates = Object.fromEntries(
+    output.toolCalls.values().map((toolCall, ordinal) => [
+      `candidate${ordinal}`,
+      output.toolCalls.diagnosticsFor(toolCall, {
+        ...(conflictType &&
+        conflict?.index === toolCall.index &&
+        conflict?.toolName === toolCall.name
+          ? { conflictType }
+          : {}),
+        stopReason,
+        outputLimit,
+      }),
+    ]),
+  );
+  return {
+    candidateCount: output.toolCalls.size,
+    outputLimit,
+    ...(conflict?.conflictType ? { conflictType: conflict.conflictType } : {}),
+    ...candidates,
+  };
 }
 
 export async function* parseModelStream(
@@ -386,31 +424,65 @@ function parseJsonObject(value: string): unknown {
   }
 }
 
-function arrays(...values: unknown[]): unknown[][] {
-  return values.filter(Array.isArray) as unknown[][];
+function appendToolCallArray(
+  out: NormalizedToolCall[],
+  value: unknown,
+  source: ToolCallInputSource,
+  inputMode: ToolCallInputMode,
+): void {
+  if (!Array.isArray(value)) return;
+  for (const toolCall of value) {
+    const normalized = normalizeToolCall(toolCall, source, inputMode);
+    if (normalized) out.push(normalized);
+  }
 }
 
-function normalizeToolCall(value: unknown, indexFallback: number): NormalizedToolCall | undefined {
+function appendLegacyFunctionCall(
+  out: NormalizedToolCall[],
+  value: unknown,
+  source: ToolCallInputSource,
+  inputMode: ToolCallInputMode,
+): void {
+  if (!value) return;
+  const normalized = normalizeFunctionCall(value, source, inputMode);
+  if (normalized) out.push(normalized);
+}
+
+function normalizeToolCall(
+  value: unknown,
+  source: ToolCallInputSource,
+  inputMode: ToolCallInputMode,
+): NormalizedToolCall | undefined {
   const record = objectValue(value);
   if (!record) return undefined;
   const fn = objectValue(record.function) ?? record;
   const input = fn.arguments ?? record.arguments ?? record.input ?? record.parameters ?? '';
   return {
-    index: typeof record.index === 'number' ? record.index : indexFallback,
+    ...(typeof record.index === 'number' ? { index: record.index } : {}),
     id: stringValue(record.id ?? record.call_id ?? record.tool_call_id),
     name: stringValue(fn.name ?? record.name),
     inputDelta: serializeToolInput(input),
+    inputMode,
+    source,
   };
 }
 
-function normalizeFunctionCall(value: unknown, index: number): NormalizedToolCall | undefined {
+function normalizeFunctionCall(
+  value: unknown,
+  source: ToolCallInputSource,
+  inputMode: ToolCallInputMode,
+): NormalizedToolCall | undefined {
   const record = objectValue(value);
   if (!record) return undefined;
   return {
-    index,
+    // Legacy function_call supports exactly one logical call per choice, so
+    // index zero is a stable protocol identity rather than a positional guess.
+    index: 0,
     id: stringValue(record.id ?? record.call_id ?? record.tool_call_id),
     name: stringValue(record.name),
     inputDelta: serializeToolInput(record.arguments ?? record.input ?? record.parameters ?? ''),
+    inputMode,
+    source,
   };
 }
 

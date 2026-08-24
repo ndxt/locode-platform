@@ -1,8 +1,17 @@
-import { defineConfig } from 'vitest/config'
+import { defineConfig } from 'vitest/config';
+import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
+  resolve: {
+    // The vendored agent workspace consumes the host application's shared
+    // translations. Resolve that package explicitly so focused vendor UI tests
+    // exercise the same labels as the root monorepo.
+    alias: {
+      '@shenbi/i18n': fileURLToPath(new URL('../../packages/i18n/src/index.ts', import.meta.url)),
+    },
+  },
   test: {
     environment: 'node',
     include: ['test/**/*.test.ts'],
   },
-})
+});

@@ -1,19 +1,29 @@
 import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
 
-import { MODEL_MALFORMED_TOOL_CALL_CODE, StructuredModelError } from '../adapters/modelErrors.js';
+import {
+  MODEL_MALFORMED_TOOL_CALL_CODE,
+  MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
+  StructuredModelError,
+  createToolCallAssemblyDiagnostics,
+} from '../adapters/modelErrors.js';
 import type { RuntimeToolCall, RuntimeToolSchema } from '../protocol/tools.js';
 
 export const TOOL_INPUT_SCHEMA_INVALID_CODE = 'TOOL_INPUT_SCHEMA_INVALID';
 export const TOOL_INPUT_RECOVERY_EXHAUSTED_CODE = 'TOOL_INPUT_RECOVERY_EXHAUSTED';
+export const MODEL_TOOL_IDENTITY_MISSING_CODE = 'MODEL_TOOL_IDENTITY_MISSING';
 
 export type ToolInputAdmissionErrorCode =
   | typeof MODEL_MALFORMED_TOOL_CALL_CODE
+  | typeof MODEL_TOOL_IDENTITY_MISSING_CODE
+  | typeof MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE
   | typeof TOOL_INPUT_SCHEMA_INVALID_CODE
   | typeof TOOL_INPUT_RECOVERY_EXHAUSTED_CODE;
 
 export class ToolInputAdmissionError extends StructuredModelError {
   readonly toolName: string;
   readonly issues: string[];
+  readonly primaryErrorCode: string;
+  readonly recoveryGroupId?: string;
 
   constructor(input: {
     code: ToolInputAdmissionErrorCode;
@@ -21,8 +31,12 @@ export class ToolInputAdmissionError extends StructuredModelError {
     issues: string[];
     message?: string;
     retryable?: boolean;
+    primaryErrorCode?: string;
+    recoveryGroupId?: string;
+    diagnosticDetails?: Record<string, unknown>;
   }) {
     const issues = input.issues.slice(0, 4);
+    const primaryErrorCode = input.primaryErrorCode ?? input.code;
     super({
       code: input.code,
       message:
@@ -31,13 +45,18 @@ export class ToolInputAdmissionError extends StructuredModelError {
       source: 'model',
       retryable: input.retryable ?? input.code !== TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
       details: {
+        ...input.diagnosticDetails,
         toolName: input.toolName,
         issues,
+        primaryErrorCode,
+        ...(input.recoveryGroupId ? { recoveryGroupId: input.recoveryGroupId } : {}),
       },
     });
     this.name = 'ToolInputAdmissionError';
     this.toolName = input.toolName;
     this.issues = issues;
+    this.primaryErrorCode = primaryErrorCode;
+    this.recoveryGroupId = input.recoveryGroupId;
   }
 }
 
@@ -73,12 +92,19 @@ export function parseRuntimeToolInput(toolName: string, inputText: string): unkn
   if (!source) return {};
   try {
     return JSON.parse(source);
-  } catch {
+  } catch (error) {
+    const diagnostics = createToolCallAssemblyDiagnostics({
+      toolName,
+      argumentsText: source,
+      conflictType: 'tool_call_json_invalid',
+      jsonError: error,
+    });
     throw new ToolInputAdmissionError({
       code: MODEL_MALFORMED_TOOL_CALL_CODE,
       toolName,
       issues: ['the streamed tool arguments were not valid JSON'],
       message: `Model produced malformed JSON arguments for tool "${toolName}". No tool was executed.`,
+      diagnosticDetails: { ...diagnostics },
     });
   }
 }
@@ -120,12 +146,79 @@ export function toolInputRecoveryMessage(
   maxAttempts: number,
 ): string {
   const issueText = error.issues.join('; ') || 'input did not match the tool schema';
+  const directedInstruction = isLocodePageSubmitToolName(error.toolName)
+    ? 'Call only this tool with {"page": <complete PageSchema object>}. The runtime binds the target path and work order. Do not send path, work_order_hash, artifacts, content, localFiles, or _raw.'
+    : isEmbeddedLocodeArtifactPathToolName(error.toolName)
+      ? `Call only this tool with short workspace paths, for example {"paths":["/workspace/module/file.page.json"]}. The complete JSON or TSX must already be in those workspace files. Do not send artifacts, content, localFiles, _raw, or the file body in tool arguments.`
+      : 'Call only this tool with fields matching its declared JSON schema. Do not use _raw or quote the whole JSON payload.';
   return [
     `The previous call to "${error.toolName}" was rejected before execution (${error.code}).`,
     `Problem: ${issueText}.`,
-    `Retry ${attempt}/${maxAttempts}: call the tool again with fields matching its declared JSON schema.`,
-    'Do not use _raw and do not quote the whole JSON payload. Large payloads are supported; send complete JSON with the declared fields, splitting only at complete artifact boundaries when useful.',
+    `Directed retry ${attempt}/${maxAttempts}: ${directedInstruction}`,
+    'Only the rejected tool is available during this retry and tool choice is required. Do not switch tools or continue unrelated work.',
   ].join(' ');
+}
+
+export function resolveToolInputRecoveryTarget(
+  error: ToolInputAdmissionError,
+  tools: readonly RuntimeToolSchema[],
+): RuntimeToolSchema | undefined {
+  if (!error.retryable || !hasStableToolIdentity(error.toolName)) return undefined;
+  return tools.find((tool) => tool.name === error.toolName);
+}
+
+export function assertDirectedToolInputRecoveryCalls(
+  toolCalls: readonly RuntimeToolCall[],
+  targetToolName: string,
+): void {
+  if (toolCalls.length !== 1) {
+    throw new ToolInputAdmissionError({
+      code: TOOL_INPUT_SCHEMA_INVALID_CODE,
+      toolName: targetToolName,
+      issues: [
+        toolCalls.length === 0
+          ? 'directed recovery did not return a tool call'
+          : `directed recovery returned ${toolCalls.length} tool calls; exactly one is required`,
+      ],
+      retryable: false,
+    });
+  }
+  const actualToolName = toolCalls[0]?.name;
+  if (actualToolName !== targetToolName) {
+    throw new ToolInputAdmissionError({
+      code: TOOL_INPUT_SCHEMA_INVALID_CODE,
+      toolName: targetToolName,
+      issues: [
+        `directed recovery called ${
+          hasStableToolIdentity(actualToolName) ? `"${actualToolName}"` : 'a tool without identity'
+        } instead of "${targetToolName}"`,
+      ],
+      retryable: false,
+    });
+  }
+}
+
+function hasStableToolIdentity(toolName: unknown): toolName is string {
+  if (typeof toolName !== 'string' || !toolName.trim()) return false;
+  const normalized = toolName.trim().toLowerCase();
+  return (
+    normalized !== 'unknown' &&
+    normalized !== 'unknown tool' &&
+    normalized !== '<unknown>' &&
+    normalized !== '<missing>'
+  );
+}
+
+function isLocodePageSubmitToolName(name: string): boolean {
+  return name.endsWith('locode_page__submit');
+}
+
+function isEmbeddedLocodeArtifactPathToolName(name: string): boolean {
+  return (
+    name.endsWith('locode_artifact__validate') ||
+    name.endsWith('locode_artifact__diff') ||
+    name.endsWith('locode_artifact__stage')
+  );
 }
 
 function validatorFor(tool: RuntimeToolSchema): ValidateFunction {

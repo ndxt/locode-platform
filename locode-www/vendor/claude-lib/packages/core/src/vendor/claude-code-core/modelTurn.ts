@@ -1,4 +1,4 @@
-import type { ModelStreamEvent, WebSearchSource } from '../../adapters/types.js';
+import type { WebSearchSource } from '../../adapters/types.js';
 import type { AgentStreamEvent, RuntimeMessage } from '../../protocol/events.js';
 import type { RuntimeToolCall } from '../../protocol/tools.js';
 import type { RuntimeContainer } from '../../runtime/RuntimeContainer.js';
@@ -10,24 +10,22 @@ import {
 } from '../../runtime/contextBudget.js';
 import type { CompactSessionOptions } from '../../runtime/types.js';
 import type { RuntimeTool } from '../../tools/types.js';
-import { parseRuntimeToolInput } from '../../tools/toolInputAdmission.js';
+import {
+  MODEL_TOOL_IDENTITY_MISSING_CODE,
+  ToolInputAdmissionError,
+  parseRuntimeToolInput,
+} from '../../tools/toolInputAdmission.js';
 import { buildSystemPrompt } from './systemPrompt.js';
 import {
   MODEL_STREAM_INCOMPLETE_CODE,
   MODEL_PROVIDER_INCOMPLETE_CODE,
   isStructuredModelError,
+  protocolOutcomeForStopReason,
   type ModelStreamDiagnostics,
 } from '../../adapters/modelErrors.js';
+import { ToolCallAccumulator, type AssembledToolCall } from '../../adapters/toolCallAccumulator.js';
 import { emitAgentTrace, toAgentTraceError, type AgentTraceContext } from '../../protocol/trace.js';
 import { assertNeverModelEvent, createMessageId } from './queryHelpers.js';
-
-type ToolAccumulator = {
-  index: number;
-  id?: string;
-  name?: string;
-  inputText: string;
-  lastStreamedWriteContent?: string;
-};
 
 type WebSearchAccumulator = {
   id: string;
@@ -91,7 +89,8 @@ export async function* runModelTurn(input: {
   if (appState.planModeExitNotice) {
     container.appState.set((prev) => ({ ...prev, planModeExitNotice: undefined }));
   }
-  const toolAccumulators = new Map<string, ToolAccumulator>();
+  const toolAccumulators = new ToolCallAccumulator();
+  const lastStreamedWriteContents = new Map<number, string>();
   const webSearchAccumulators = new Map<string, WebSearchAccumulator>();
   let messageId = createMessageId('assistant');
   let text = '';
@@ -243,22 +242,19 @@ export async function* runModelTurn(input: {
           continue;
         }
         if (event.type === 'tool_use_delta') {
-          const key = toolKey(event);
-          const existing = toolAccumulators.get(key);
-          const accumulator =
-            existing ??
-            ({
-              index: event.index ?? toolAccumulators.size,
-              id: event.toolUseId,
-              name: event.name,
-              inputText: '',
-            } satisfies ToolAccumulator);
-          if (event.toolUseId) accumulator.id = event.toolUseId;
-          if (event.name) accumulator.name = event.name;
-          if (event.inputDelta) accumulator.inputText += event.inputDelta;
-          toolAccumulators.set(key, accumulator);
+          const accumulator = toolAccumulators.add({
+            ...(event.index === undefined ? {} : { index: event.index }),
+            ...(event.toolUseId ? { id: event.toolUseId } : {}),
+            ...(event.name ? { name: event.name } : {}),
+            ...(event.inputDelta === undefined ? {} : { inputText: event.inputDelta }),
+            inputMode:
+              event.inputMode ??
+              (event.source === 'message' || event.source === 'root' ? 'snapshot' : 'append'),
+            source: event.source ?? 'legacy',
+          });
           const streamEvent = await maybeCreateFileWriteStreamEvent({
             accumulator,
+            lastStreamedWriteContents,
             container,
             agentId,
             complete: false,
@@ -357,14 +353,17 @@ export async function* runModelTurn(input: {
         }
         assertNeverModelEvent(event);
       }
-      for (const accumulator of toolAccumulators.values()) {
-        const streamEvent = await maybeCreateFileWriteStreamEvent({
-          accumulator,
-          container,
-          agentId,
-          complete: true,
-        });
-        if (streamEvent) yield streamEvent;
+      if (!isOutputLimitStopReason(stopReason)) {
+        for (const accumulator of toolAccumulators.values()) {
+          const streamEvent = await maybeCreateFileWriteStreamEvent({
+            accumulator,
+            lastStreamedWriteContents,
+            container,
+            agentId,
+            complete: true,
+          });
+          if (streamEvent) yield streamEvent;
+        }
       }
       break;
     } catch (error) {
@@ -494,7 +493,9 @@ export async function* runModelTurn(input: {
     stopReason,
     usage,
     diagnostics,
-    toolCalls: parseToolCalls(toolAccumulators),
+    toolCalls: isOutputLimitStopReason(stopReason)
+      ? []
+      : parseToolCalls(toolAccumulators, stopReason),
     webSearches: webSearchResults(webSearchAccumulators),
   };
 }
@@ -518,26 +519,43 @@ function isPromptTooLongError(error: unknown): boolean {
   );
 }
 
-function parseToolCalls(accumulators: Map<string, ToolAccumulator>): RuntimeToolCall[] {
-  return [...accumulators.values()]
-    .sort((a, b) => a.index - b.index)
-    .map((accumulator) => {
-      const name = accumulator.name ?? 'unknown';
-      return {
-        id: accumulator.id ?? `toolu_${randomUUID()}`,
-        name,
-        input: parseRuntimeToolInput(name, accumulator.inputText),
-      };
-    });
+function parseToolCalls(
+  accumulators: ToolCallAccumulator,
+  stopReason?: string | null,
+): RuntimeToolCall[] {
+  accumulators.assertConsistent({ stopReason });
+  return accumulators.values().map((accumulator) => {
+    const name = accumulator.name;
+    if (!name) {
+      throw new ToolInputAdmissionError({
+        code: MODEL_TOOL_IDENTITY_MISSING_CODE,
+        toolName: '<missing>',
+        issues: ['model output did not include a stable tool identity'],
+        retryable: false,
+        message: '模型工具调用缺少可验证的工具名称；未执行任何工具，也未尝试猜测或恢复。',
+        diagnosticDetails: {
+          ...accumulators.diagnosticsFor(accumulator, {
+            inputUnavailable: !accumulator.inputText,
+          }),
+        },
+      });
+    }
+    return {
+      id: accumulator.id ?? `toolu_${randomUUID()}`,
+      name,
+      input: parseRuntimeToolInput(name, accumulator.inputText),
+    };
+  });
 }
 
 async function maybeCreateFileWriteStreamEvent(input: {
-  accumulator: ToolAccumulator;
+  accumulator: AssembledToolCall;
+  lastStreamedWriteContents: Map<number, string>;
   container: RuntimeContainer;
   agentId?: string;
   complete: boolean;
 }): Promise<AgentStreamEvent | undefined> {
-  const { accumulator, container, agentId, complete } = input;
+  const { accumulator, lastStreamedWriteContents, container, agentId, complete } = input;
   if (accumulator.name !== 'Write') return undefined;
   const filePath = readJsonStringField(accumulator.inputText, 'file_path');
   if (!filePath) return undefined;
@@ -548,8 +566,8 @@ async function maybeCreateFileWriteStreamEvent(input: {
     container.currentDirectory,
   );
   if (!isStreamableDocumentPath(resolvedPath)) return undefined;
-  if (!complete && accumulator.lastStreamedWriteContent === content) return undefined;
-  accumulator.lastStreamedWriteContent = content;
+  if (!complete && lastStreamedWriteContents.get(accumulator.ordinal) === content) return undefined;
+  lastStreamedWriteContents.set(accumulator.ordinal, content);
   const toolUseId = accumulator.id ?? `toolu_${randomUUID()}`;
   accumulator.id = toolUseId;
   return {
@@ -618,8 +636,8 @@ function readJsonStringField(
   return allowPartial ? value : undefined;
 }
 
-function toolKey(event: Extract<ModelStreamEvent, { type: 'tool_use_delta' }>): string {
-  return event.index === undefined ? (event.toolUseId ?? 'index:0') : `index:${event.index}`;
+function isOutputLimitStopReason(stopReason: string | null | undefined): boolean {
+  return protocolOutcomeForStopReason(stopReason) === 'max_tokens';
 }
 
 function upsertWebSearch(

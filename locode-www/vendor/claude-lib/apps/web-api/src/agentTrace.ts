@@ -3,6 +3,7 @@ import { appendFile, mkdir, readFile, readdir, stat, unlink } from 'node:fs/prom
 import { isAbsolute, join, parse, resolve } from 'node:path';
 import {
   isAgentTraceCategory,
+  sanitizeTraceErrorDetails,
   type AgentTraceCategory,
   type AgentTraceContext,
   type AgentTraceError,
@@ -98,6 +99,42 @@ const SENSITIVE_KEYS = new Set([
   'credential',
   'credentials',
 ]);
+const TRACE_PAYLOAD_KEYS = new Set([
+  // Model prompts and generated artifact/tool payloads are intentionally not
+  // persisted, even in detailed traces. Diagnostics retain only shape, size,
+  // count and hashes produced by the caller.
+  'prompt',
+  'system',
+  'messages',
+  'request',
+  'input',
+  'content',
+  'body',
+  'page',
+  'arguments',
+  'inputdelta',
+  'partialjson',
+  'text',
+  'output',
+  'response',
+  'toolinput',
+  'toolresult',
+  'thinking',
+  'reasoning',
+  'raw',
+  'payload',
+]);
+const TRACE_LOCATION_KEYS = new Set([
+  // Detailed traces are diagnostic metadata, not a filesystem or stack dump.
+  'stack',
+  'path',
+  'filepath',
+  'sourcepath',
+  'destinationpath',
+  'targetpath',
+  'referencedpaths',
+  'writescopes',
+]);
 const SAFE_METADATA_STRING_KEYS = new Set([
   'provider',
   'model',
@@ -119,6 +156,12 @@ const SAFE_METADATA_STRING_KEYS = new Set([
   'workOrderHash',
   'contextPackHash',
   'pageHash',
+  'argumentHash',
+  'toolCallIdHash',
+  'conflictType',
+  'primaryErrorCode',
+  'schemaVersion',
+  'inputHash',
 ]);
 
 export function resolveAgentTraceConfig(
@@ -277,18 +320,22 @@ export function summarizeAgentTracePayload(
 
 export function toPublicTraceError(error: unknown, source = 'sidecar'): AgentTraceError {
   const value = errorRecord(error);
-  const message = redactString(stringOrUndefined(value.message) ?? String(error));
+  const message = sanitizeTraceErrorMessage(stringOrUndefined(value.message) ?? String(error));
+  const details = sanitizeTraceErrorDetails(value.details);
   return compactObject({
     name: redactShortString(stringOrUndefined(value.name)),
-    message: message.length > 1024 ? `${message.slice(0, 1021)}...` : message,
+    message,
     code: redactShortString(stringOrUndefined(value.code)),
     source: redactShortString(stringOrUndefined(value.source) ?? source),
     retryable: typeof value.retryable === 'boolean' ? value.retryable : undefined,
+    ...(details ? { details } : {}),
   }) as unknown as AgentTraceError;
 }
 
 export function toDetailedTraceError(error: unknown): Record<string, unknown> {
-  return redactAgentTraceValue(errorRecord(error)) as Record<string, unknown>;
+  return omitTraceLocationFields(
+    redactValue(errorRecord(error), new WeakSet<object>(), 'error', true),
+  ) as Record<string, unknown>;
 }
 
 export class AgentTraceStore {
@@ -784,13 +831,15 @@ function summarizeIngestedTraceEvent(event: AgentTraceEvent): AgentTraceEvent {
 }
 
 function summarizeIngestedTraceError(error: AgentTraceError): AgentTraceError {
-  const message = redactString(String(error.message ?? 'Unknown error'));
+  const message = sanitizeTraceErrorMessage(String(error.message ?? 'Unknown error'));
+  const details = sanitizeTraceErrorDetails(error.details);
   return compactObject({
     name: error.name ? redactString(error.name).slice(0, 128) : undefined,
-    message: message.length > 512 ? `${message.slice(0, 509)}...` : message,
+    message,
     code: error.code ? redactString(error.code).slice(0, 128) : undefined,
     source: error.source ? redactString(error.source).slice(0, 128) : undefined,
     retryable: error.retryable,
+    ...(details ? { details } : {}),
   }) as unknown as AgentTraceError;
 }
 
@@ -883,23 +932,32 @@ async function pruneFiles(
   }
 }
 
-function redactValue(value: unknown, seen: WeakSet<object>, key = ''): unknown {
+function redactValue(
+  value: unknown,
+  seen: WeakSet<object>,
+  key = '',
+  withinError = false,
+): unknown {
+  const errorScope = withinError || key.replace(/[^A-Za-z0-9]/g, '').toLowerCase() === 'error';
   if (isSensitiveKey(key)) return '<redacted>';
+  if (isTracePayloadKey(key)) return summarizeRedactedValue(value);
+  if (isTraceLocationKey(key)) return '<redacted>';
   if (typeof value === 'string') {
+    if (errorScope && key.toLowerCase() === 'message') return sanitizeTraceErrorMessage(value);
     return isUrlKey(key) ? redactUrlValue(value) : redactString(value);
   }
   if (typeof value === 'bigint') return value.toString();
   if (Buffer.isBuffer(value) || value instanceof Uint8Array || value instanceof ArrayBuffer) {
     return `<binary:${byteLength(value)} bytes>`;
   }
-  if (value instanceof Error) return redactValue(errorRecord(value), seen);
-  if (Array.isArray(value)) return value.map((item) => redactValue(item, seen));
+  if (value instanceof Error) return redactValue(errorRecord(value), seen, 'error', true);
+  if (Array.isArray(value)) return value.map((item) => redactValue(item, seen, key, errorScope));
   if (!value || typeof value !== 'object') return value;
   if (seen.has(value)) return '<circular>';
   seen.add(value);
   const out: Record<string, unknown> = {};
   for (const [nestedKey, nested] of Object.entries(value as Record<string, unknown>)) {
-    out[nestedKey] = redactValue(nested, seen, nestedKey);
+    out[nestedKey] = redactValue(nested, seen, nestedKey, errorScope);
   }
   seen.delete(value);
   return out;
@@ -928,8 +986,42 @@ function redactString(value: string): string {
   return out;
 }
 
+/**
+ * Error text is useful for diagnosis, but providers and filesystem adapters can
+ * embed local paths or rejected request bodies in it. Preserve the bounded
+ * diagnostic sentence while replacing those values with stable markers.
+ */
+function sanitizeTraceErrorMessage(value: string): string {
+  let message = redactString(value)
+    .replace(/[\r\n\0]+/g, ' ')
+    .trim();
+  message = message
+    .replace(/(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s<>"'`]+/g, '<path>')
+    .replace(/\\\\[^\s<>"'`]+/g, '<path>')
+    .replace(/(?<![A-Za-z0-9:/])\/(?:[^\s<>"'`/]+\/)+[^\s<>"'`]+/g, '<path>');
+
+  // Validators and provider SDKs sometimes append the rejected JSON value to
+  // their message. Keep the surrounding diagnosis, never the artifact body.
+  message = message
+    .replace(/\{[\s\S]*\}/g, '<payload>')
+    .replace(/\[(?=[^\]]*(?:\{|["'][^"'\u005b\u005d]+["']\s*:))[\s\S]*\]/g, '<payload>')
+    .replace(/(["'])[^"']{96,}\1/g, '<value>')
+    .replace(
+      /\b(content|body|output|response|toolResult|page)\s*[:=]\s*[^\s]{32,}/gi,
+      '$1=<payload>',
+    )
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  if (!message) return 'Error details were redacted.';
+  if (message.length <= 512) return message;
+  return `Error details were redacted (chars=${value.length}, sha256=${sha256(value)}).`;
+}
+
 function summarizeMetadataValue(value: unknown, key: string): unknown {
   if (isSensitiveKey(key)) return '<redacted>';
+  if (isTracePayloadKey(key)) return summarizeRedactedValue(value);
+  if (isTraceLocationKey(key)) return '<redacted>';
   if (typeof value === 'string') {
     if (SAFE_METADATA_STRING_KEYS.has(key) && value.length <= 256) return redactString(value);
     return { kind: 'string', chars: value.length, sha256: sha256(value) };
@@ -967,6 +1059,87 @@ function isSensitiveKey(key: string): boolean {
     normalized.includes('apikey') ||
     normalized.includes('credential')
   );
+}
+
+function isTracePayloadKey(key: string): boolean {
+  return TRACE_PAYLOAD_KEYS.has(key.replace(/[^A-Za-z0-9]/g, '').toLowerCase());
+}
+
+function isTraceLocationKey(key: string): boolean {
+  return TRACE_LOCATION_KEYS.has(key.replace(/[^A-Za-z0-9]/g, '').toLowerCase());
+}
+
+function omitTraceLocationFields(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(omitTraceLocationFields);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .filter(([key]) => !isTraceLocationKey(key))
+      .map(([key, nested]) => [key, omitTraceLocationFields(nested)]),
+  );
+}
+
+function summarizeRedactedValue(value: unknown): Record<string, unknown> {
+  const existing = existingRedactedTraceSummary(value);
+  if (existing) return existing;
+  const serialized = serializeForTraceHash(value);
+  return {
+    redacted: true,
+    kind: Array.isArray(value) ? 'array' : typeof value,
+    chars: serialized.length,
+    bytes: Buffer.byteLength(serialized, 'utf8'),
+    ...(Array.isArray(value) ? { count: value.length } : {}),
+    sha256: sha256(serialized),
+  };
+}
+
+function existingRedactedTraceSummary(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  if (
+    record.redacted !== true ||
+    typeof record.kind !== 'string' ||
+    typeof record.sha256 !== 'string' ||
+    !/^[a-f0-9]{64}$/.test(record.sha256) ||
+    typeof record.chars !== 'number' ||
+    !Number.isSafeInteger(record.chars) ||
+    record.chars < 0
+  ) {
+    return undefined;
+  }
+  const bytes =
+    typeof record.bytes === 'number' && Number.isSafeInteger(record.bytes) && record.bytes >= 0
+      ? record.bytes
+      : undefined;
+  const count =
+    typeof record.count === 'number' && Number.isSafeInteger(record.count) && record.count >= 0
+      ? record.count
+      : undefined;
+  return compactObject({
+    redacted: true,
+    kind: record.kind.slice(0, 32),
+    chars: record.chars,
+    bytes,
+    count,
+    sha256: record.sha256,
+  });
+}
+
+function serializeForTraceHash(value: unknown): string {
+  if (typeof value === 'string') return value;
+  const seen = new WeakSet<object>();
+  try {
+    return JSON.stringify(value, (_key, item: unknown) => {
+      if (typeof item === 'bigint') return item.toString();
+      if (item && typeof item === 'object') {
+        if (seen.has(item)) return '<circular>';
+        seen.add(item);
+      }
+      return item;
+    });
+  } catch {
+    return String(value);
+  }
 }
 
 function isUrlKey(key: string): boolean {

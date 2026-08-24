@@ -1020,6 +1020,78 @@ describe('ClaudeCodeAgentRuntime', () => {
     }
   });
 
+  it('executes a delta plus terminal snapshot tool call exactly once', async () => {
+    const workspace = await createTempWorkspace();
+    let executions = 0;
+    try {
+      const model = new ScriptedModel(async (request) => {
+        if (request.messages.some((message) => message.role === 'tool')) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'snapshot_done' },
+            { type: 'text_delta', text: 'done' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ]);
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'snapshot_tool' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'snapshot_call',
+            name: 'Record',
+            inputDelta: '{"value":',
+            inputMode: 'append',
+            source: 'delta',
+          },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'snapshot_call',
+            name: 'Record',
+            inputDelta: '{"value":"accepted"}',
+            inputMode: 'snapshot',
+            source: 'message',
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ]);
+      });
+      const runtime = await createClaudeCodeAgentRuntime({
+        toolRegistry: {
+          createTools: () => [
+            {
+              name: 'Record',
+              description: 'Record one value.',
+              inputSchema: {
+                type: 'object',
+                properties: { value: { type: 'string' } },
+                required: ['value'],
+                additionalProperties: false,
+              },
+              async *execute() {
+                yield* [];
+                executions += 1;
+                return { content: 'recorded' };
+              },
+            },
+          ],
+        },
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      });
+      const session = await runtime.createSession({ cwd: workspace.cwd });
+      const events = await collect(session.send('record once'));
+
+      expect(executions).toBe(1);
+      expect(events.filter((event) => event.type === 'tool_use_start')).toHaveLength(1);
+      expect(events.at(-1)).toMatchObject({ type: 'result', text: 'done', isError: false });
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
   it('keeps a successful tool result when a context-patch skill refresh fails', async () => {
     const workspace = await createTempWorkspace();
     const traces: AgentTraceEvent[] = [];
@@ -2141,6 +2213,59 @@ describe('ClaudeCodeAgentRuntime', () => {
       await workspace.cleanup();
     }
   });
+
+  for (const stopReason of ['length', 'max_tokens', 'max_output_tokens'] as const) {
+    it(`does not parse or execute partial tool input before ${stopReason} recovery`, async () => {
+      const workspace = await createTempWorkspace();
+      try {
+        const model = new ScriptedModel(async (request) => {
+          const recovering = request.messages.some(
+            (message) => message.metadata?.runtime === 'max_output_tokens_recovery',
+          );
+          if (recovering) {
+            return streamEvents([
+              { type: 'message_start', messageId: `${stopReason}_continued` },
+              { type: 'text_delta', text: 'continued safely' },
+              { type: 'message_stop', stopReason: 'stop' },
+            ]);
+          }
+          return streamEvents([
+            { type: 'message_start', messageId: `${stopReason}_truncated_tool` },
+            {
+              type: 'tool_use_delta',
+              index: 0,
+              toolUseId: `${stopReason}_write`,
+              name: 'Write',
+              inputDelta: '{"file_path":"partial.txt","content":',
+            },
+            { type: 'message_stop', stopReason },
+          ]);
+        });
+        const runtime = await createClaudeCodeAgentRuntime({
+          adapters: {
+            model,
+            workspace: createNodeWorkspaceAdapter(workspace.cwd),
+            permissions: autoPermission(),
+          },
+        });
+        const session = await runtime.createSession({ cwd: workspace.cwd });
+        const events = await collect(session.send('write only after a complete turn'));
+
+        expect(model.requests).toHaveLength(2);
+        expect(events.some((event) => event.type === 'tool_use_start')).toBe(false);
+        expect(events.at(-1)).toMatchObject({
+          type: 'result',
+          text: 'continued safely',
+          isError: false,
+        });
+        await expect(stat(path.join(workspace.cwd, 'partial.txt'))).rejects.toMatchObject({
+          code: 'ENOENT',
+        });
+      } finally {
+        await workspace.cleanup();
+      }
+    });
+  }
 
   it('reports an error when repeated output token length stops cannot recover', async () => {
     const workspace = await createTempWorkspace();

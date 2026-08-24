@@ -3,7 +3,52 @@ export const MODEL_PROVIDER_FAILED_CODE = 'MODEL_PROVIDER_FAILED';
 export const MODEL_PROVIDER_INCOMPLETE_CODE = 'MODEL_PROVIDER_INCOMPLETE';
 export const MODEL_STREAM_PARSE_ERROR_CODE = 'MODEL_STREAM_PARSE_ERROR';
 export const MODEL_MALFORMED_TOOL_CALL_CODE = 'MODEL_MALFORMED_TOOL_CALL';
+export const MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE = 'MODEL_TOOL_CALL_ASSEMBLY_CONFLICT';
 export const UNSUPPORTED_STREAM_FORMAT_CODE = 'UNSUPPORTED_STREAM_FORMAT';
+
+export type ToolCallAssemblyConflictType =
+  | 'tool_call_id_mismatch'
+  | 'tool_call_index_mismatch'
+  | 'tool_call_name_mismatch'
+  | 'tool_call_identity_collision'
+  | 'tool_call_identity_missing'
+  | 'tool_call_snapshot_mismatch'
+  | 'tool_call_json_invalid'
+  | 'tool_call_json_not_object';
+
+export interface ToolCallAssemblyDiagnostics {
+  toolName?: string;
+  toolCallIdHash?: string;
+  index?: number;
+  argumentChars: number;
+  argumentHash?: string;
+  sourceCounts: Partial<Record<'delta' | 'message' | 'root' | 'legacy', number>>;
+  deltaCount: number;
+  snapshotCount: number;
+  duplicateCount: number;
+  conflictType?: ToolCallAssemblyConflictType;
+  jsonErrorOffset?: number;
+  stopReason?: string;
+  outputLimit: boolean;
+  inputUnavailable: boolean;
+}
+
+export interface CreateToolCallAssemblyDiagnosticsInput {
+  toolName?: string;
+  toolCallId?: string;
+  index?: number;
+  argumentsText?: string;
+  sourceCounts?: Partial<Record<'delta' | 'message' | 'root' | 'legacy', number>>;
+  deltaCount?: number;
+  snapshotCount?: number;
+  duplicateCount?: number;
+  conflictType?: ToolCallAssemblyConflictType;
+  jsonError?: unknown;
+  jsonErrorOffset?: number;
+  stopReason?: string | null;
+  outputLimit?: boolean;
+  inputUnavailable?: boolean;
+}
 
 export type ModelStreamTransportEnd =
   | 'terminal'
@@ -140,4 +185,94 @@ export function protocolOutcomeForStopReason(
     return 'max_tokens';
   }
   return 'completed';
+}
+
+export function isToolCallAssemblyConflictDiagnostics(
+  diagnostics: ToolCallAssemblyDiagnostics | undefined,
+): boolean {
+  const conflictType = diagnostics?.conflictType;
+  return Boolean(
+    conflictType &&
+    conflictType !== 'tool_call_json_invalid' &&
+    conflictType !== 'tool_call_json_not_object',
+  );
+}
+
+/**
+ * Builds the only diagnostics shape that may cross the model/runtime boundary
+ * for streamed tool-call assembly. Raw arguments and provider call ids are
+ * deliberately replaced with bounded metadata and deterministic hashes.
+ */
+export function createToolCallAssemblyDiagnostics(
+  input: CreateToolCallAssemblyDiagnosticsInput,
+): ToolCallAssemblyDiagnostics {
+  const argumentsText = input.argumentsText;
+  const inputUnavailable = input.inputUnavailable ?? argumentsText === undefined;
+  const stopReason = safeDiagnosticToken(input.stopReason, 64);
+  const toolName = safeDiagnosticToken(input.toolName, 256);
+  const jsonErrorOffset = input.jsonErrorOffset ?? extractJsonErrorOffset(input.jsonError);
+  return {
+    ...(toolName ? { toolName } : {}),
+    ...(input.toolCallId ? { toolCallIdHash: toolCallDiagnosticHash(input.toolCallId) } : {}),
+    ...(Number.isInteger(input.index) && Number(input.index) >= 0
+      ? { index: Number(input.index) }
+      : {}),
+    argumentChars: argumentsText?.length ?? 0,
+    ...(!inputUnavailable && argumentsText !== undefined
+      ? { argumentHash: toolCallDiagnosticHash(argumentsText) }
+      : {}),
+    sourceCounts: sanitizeSourceCounts(input.sourceCounts),
+    deltaCount: nonNegativeInteger(input.deltaCount),
+    snapshotCount: nonNegativeInteger(input.snapshotCount),
+    duplicateCount: nonNegativeInteger(input.duplicateCount),
+    ...(input.conflictType ? { conflictType: input.conflictType } : {}),
+    ...(jsonErrorOffset !== undefined ? { jsonErrorOffset } : {}),
+    ...(stopReason ? { stopReason } : {}),
+    outputLimit: Boolean(input.outputLimit),
+    inputUnavailable,
+  };
+}
+
+function sanitizeSourceCounts(
+  value: CreateToolCallAssemblyDiagnosticsInput['sourceCounts'],
+): ToolCallAssemblyDiagnostics['sourceCounts'] {
+  const out: ToolCallAssemblyDiagnostics['sourceCounts'] = {};
+  for (const source of ['delta', 'message', 'root', 'legacy'] as const) {
+    const count = value?.[source];
+    if (typeof count === 'number' && Number.isFinite(count) && count > 0) {
+      out[source] = Math.floor(count);
+    }
+  }
+  return out;
+}
+
+function nonNegativeInteger(value: number | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+function safeDiagnosticToken(
+  value: string | null | undefined,
+  maxLength: number,
+): string | undefined {
+  if (typeof value !== 'string' || value.length === 0 || value.length > maxLength) return undefined;
+  return /^[A-Za-z0-9_.:-]+$/.test(value) ? value : undefined;
+}
+
+function extractJsonErrorOffset(error: unknown): number | undefined {
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  const match = /(?:position|offset)\s+(\d+)/i.exec(message);
+  if (!match?.[1]) return undefined;
+  const offset = Number(match[1]);
+  return Number.isSafeInteger(offset) && offset >= 0 ? offset : undefined;
+}
+
+export function toolCallDiagnosticHash(value: string): string {
+  // FNV-1a 64-bit is deterministic and browser-safe. It is diagnostic
+  // metadata, not an authentication primitive.
+  let hash = 0xcbf29ce484222325n;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= BigInt(value.charCodeAt(index));
+    hash = BigInt.asUintN(64, hash * 0x100000001b3n);
+  }
+  return hash.toString(16).padStart(16, '0');
 }

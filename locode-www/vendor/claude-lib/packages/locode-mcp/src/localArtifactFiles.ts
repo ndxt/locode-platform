@@ -6,7 +6,10 @@ import {
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   resolveLegacyLocodeToolName,
+  resolveLocodeToolWireName,
 } from './toolDefinitions.js';
+import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
+import { summarizeLocodeToolInput, type LocodeToolInputDiagnostic } from './toolInputValidation.js';
 
 export const LOCODE_LOCAL_FILES_DISABLED_CODE = 'LOCODE_LOCAL_FILES_DISABLED' as const;
 export const LOCODE_LOCAL_FILE_INVALID_CODE = 'LOCODE_LOCAL_FILE_INVALID' as const;
@@ -25,6 +28,7 @@ type LocalFileReference = {
 
 export class LocodeLocalArtifactFileError extends Error {
   readonly code: typeof LOCODE_LOCAL_FILES_DISABLED_CODE | typeof LOCODE_LOCAL_FILE_INVALID_CODE;
+  readonly issues: string[];
 
   constructor(
     code: typeof LOCODE_LOCAL_FILES_DISABLED_CODE | typeof LOCODE_LOCAL_FILE_INVALID_CODE,
@@ -33,6 +37,18 @@ export class LocodeLocalArtifactFileError extends Error {
     super(`${code}: ${detail}`);
     this.name = 'LocodeLocalArtifactFileError';
     this.code = code;
+    this.issues = [sanitizeLocodeMcpMessage(detail)];
+  }
+
+  toDiagnostic(serverVersion: string, toolName: string, input: unknown): LocodeToolInputDiagnostic {
+    return {
+      code: this.code,
+      message: this.message,
+      serverVersion,
+      toolName: resolveLocodeToolWireName(toolName),
+      ...summarizeLocodeToolInput(input),
+      issues: this.issues,
+    };
   }
 }
 

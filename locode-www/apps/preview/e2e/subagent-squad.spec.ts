@@ -84,7 +84,7 @@ for (const engineId of ['claude', 'pi'] as const) {
     await expect(agentPanel.getByText('三个只读检查均已完成。', { exact: true })).toBeVisible({
       timeout: 30_000,
     });
-    await expect(squad.getByText('3 个已完成', { exact: true })).toBeVisible();
+    await expect(squad.getByText('成功 3 / 未完成 0 / 失败 0', { exact: true })).toBeVisible();
     await expect(squad.locator('.agent-run-row.state-completed')).toHaveCount(3);
     await expect(squad.locator('.agent-avatar-stack .agent-avatar')).toHaveCount(3);
 

@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addModelOutputToolCall,
   createAggregatedModelOutput,
   extractToolCalls,
   formatAggregatedModelOutput,
+  malformedToolCallDetails,
   parseModelStream,
   parseNdjson,
   parseSse,
   summarizeChunk,
 } from '../packages/core/src/adapters/modelStreamParser.js';
+import { toolCallDiagnosticHash } from '../packages/core/src/adapters/modelErrors.js';
 
 describe('model stream parser', () => {
   it('normalizes legacy function_call payloads', () => {
@@ -30,6 +33,8 @@ describe('model stream parser', () => {
         id: undefined,
         name: 'Read',
         inputDelta: '{"file_path":"a.txt"}',
+        inputMode: 'append',
+        source: 'delta',
       },
     ]);
   });
@@ -120,11 +125,13 @@ describe('model stream parser', () => {
 
   it('formats aggregated tool-call arguments for debug output', () => {
     const output = createAggregatedModelOutput('request_1');
-    output.toolCalls.set('index:0', {
+    output.toolCalls.add({
       index: 0,
       id: 'call_1',
       name: 'Read',
-      arguments: '{"file_path":"a.txt"}',
+      inputText: '{"file_path":"a.txt"}',
+      inputMode: 'snapshot',
+      source: 'message',
     });
 
     expect(formatAggregatedModelOutput(output)).toMatchObject({
@@ -137,6 +144,171 @@ describe('model stream parser', () => {
         },
       ],
     });
+  });
+
+  it('treats delta input as append and message/root input as snapshots', () => {
+    const output = createAggregatedModelOutput('request_snapshot');
+    const chunks = extractToolCalls({
+      choices: [
+        {
+          delta: {
+            tool_calls: [
+              {
+                index: 0,
+                id: 'call_snapshot',
+                function: { name: 'Read', arguments: '{"file_' },
+              },
+            ],
+          },
+          message: {
+            tool_calls: [
+              {
+                index: 0,
+                id: 'call_snapshot',
+                function: { name: 'Read', arguments: '{"file_path":"a.txt"}' },
+              },
+            ],
+          },
+        },
+      ],
+      tool_calls: [
+        {
+          index: 0,
+          id: 'call_snapshot',
+          function: { name: 'Read', arguments: '{"file_path":"a.txt"}' },
+        },
+      ],
+    });
+    for (const chunk of chunks) addModelOutputToolCall(output, chunk);
+
+    expect(output.toolCalls.values()).toHaveLength(1);
+    expect(output.toolCalls.values()[0]).toMatchObject({
+      id: 'call_snapshot',
+      name: 'Read',
+      inputText: '{"file_path":"a.txt"}',
+      deltaCount: 1,
+      snapshotCount: 2,
+      duplicateCount: 1,
+      sourceCounts: { delta: 1, message: 1, root: 1 },
+    });
+    expect(malformedToolCallDetails(output)).toBeUndefined();
+  });
+
+  it('rejects unidentifiable repeated fragments instead of merging them at index zero', () => {
+    const output = createAggregatedModelOutput('request_anonymous');
+    output.toolCalls.add({
+      name: 'Read',
+      inputText: '{"file_path":',
+      inputMode: 'append',
+      source: 'delta',
+    });
+    output.toolCalls.add({
+      inputText: '"secret.txt"}',
+      inputMode: 'append',
+      source: 'delta',
+    });
+
+    expect(output.toolCalls.values()).toHaveLength(2);
+    const details = malformedToolCallDetails(output);
+    expect(details).toMatchObject({
+      conflictType: 'tool_call_identity_missing',
+      argumentHash: toolCallDiagnosticHash('"secret.txt"}'),
+      outputLimit: false,
+    });
+    expect(details).not.toHaveProperty('toolCallId');
+    expect(JSON.stringify(details)).not.toContain('secret.txt');
+    expect(() => output.toolCalls.assertConsistent()).toThrowError(
+      expect.objectContaining({ code: 'MODEL_TOOL_CALL_ASSEMBLY_CONFLICT' }),
+    );
+  });
+
+  it('deduplicates an exact anonymous snapshot when the terminal adds call identity', () => {
+    const output = createAggregatedModelOutput('request_anonymous_snapshot_bridge');
+    output.toolCalls.add({
+      name: 'Read',
+      inputText: '{"file_path":"a.txt"}',
+      inputMode: 'snapshot',
+      source: 'message',
+    });
+    output.toolCalls.add({
+      index: 0,
+      id: 'call_identified_at_terminal',
+      name: 'Read',
+      inputText: '{"file_path":"a.txt"}',
+      inputMode: 'snapshot',
+      source: 'root',
+    });
+
+    expect(() => output.toolCalls.assertConsistent()).not.toThrow();
+    expect(output.toolCalls.values()).toHaveLength(1);
+    expect(output.toolCalls.values()[0]).toMatchObject({
+      index: 0,
+      id: 'call_identified_at_terminal',
+      name: 'Read',
+      inputText: '{"file_path":"a.txt"}',
+      snapshotCount: 2,
+      duplicateCount: 1,
+    });
+  });
+
+  it('rejects an anonymous call followed by a different identified call', () => {
+    const output = createAggregatedModelOutput('request_ambiguous_identity_bridge');
+    output.toolCalls.add({
+      name: 'Read',
+      inputText: '{"file_path":"a.txt"}',
+      inputMode: 'snapshot',
+      source: 'message',
+    });
+    output.toolCalls.add({
+      index: 0,
+      id: 'call_different_at_terminal',
+      name: 'Read',
+      inputText: '{"file_path":"b.txt"}',
+      inputMode: 'snapshot',
+      source: 'root',
+    });
+
+    expect(() => output.toolCalls.assertConsistent()).toThrowError(
+      expect.objectContaining({ code: 'MODEL_TOOL_CALL_ASSEMBLY_CONFLICT' }),
+    );
+    expect(malformedToolCallDetails(output)).toMatchObject({
+      conflictType: 'tool_call_identity_missing',
+    });
+  });
+
+  it('uses call id as the canonical identity and stream index as an alias', () => {
+    const output = createAggregatedModelOutput('request_identity_bridge');
+    output.toolCalls.add({
+      index: 0,
+      name: 'Read',
+      inputText: '{"file_',
+      inputMode: 'append',
+      source: 'delta',
+    });
+    output.toolCalls.add({
+      id: 'call_bridge',
+      name: 'Read',
+      inputText: '{"file_path":"a.txt"}',
+      inputMode: 'snapshot',
+      source: 'message',
+    });
+    output.toolCalls.add({
+      index: 0,
+      id: 'call_bridge',
+      name: 'Read',
+      inputText: '{"file_path":"a.txt"}',
+      inputMode: 'snapshot',
+      source: 'root',
+    });
+
+    expect(output.toolCalls.values()).toHaveLength(1);
+    expect(output.toolCalls.values()[0]).toMatchObject({
+      index: 0,
+      id: 'call_bridge',
+      name: 'Read',
+      inputText: '{"file_path":"a.txt"}',
+    });
+    expect(malformedToolCallDetails(output)).toBeUndefined();
   });
 });
 

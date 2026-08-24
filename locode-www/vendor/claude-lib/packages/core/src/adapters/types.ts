@@ -5,6 +5,7 @@ import type { LoadedSkill, SkillDefinition } from '../protocol/skills.js';
 import type { RuntimeToolSchema } from '../protocol/tools.js';
 import type { AgentTraceContext, AgentTraceSinkLike } from '../protocol/trace.js';
 import type { ModelStreamDiagnostics } from './modelErrors.js';
+import type { ToolCallInputMode, ToolCallInputSource } from './toolCallAccumulator.js';
 
 export interface RuntimeAdapters {
   model: ModelAdapter;
@@ -79,6 +80,10 @@ export type ModelStreamEvent =
       toolUseId?: string;
       name?: string;
       inputDelta?: string;
+      /** Whether inputDelta extends prior text or is a complete provider snapshot. */
+      inputMode?: ToolCallInputMode;
+      /** Provider location used to derive inputMode and diagnose duplicated snapshots. */
+      source?: ToolCallInputSource;
       raw?: unknown;
     }
   | {
