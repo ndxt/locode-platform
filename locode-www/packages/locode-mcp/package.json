@@ -1,6 +1,6 @@
 {
   "name": "@locode2/mcp",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Standalone Locode MCP server with portable skills for Codex, OpenCode, and Claude Code.",
   "license": "ISC",
   "type": "commonjs",

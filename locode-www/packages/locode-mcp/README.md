@@ -7,7 +7,7 @@ Standalone Locode MCP server for Codex, OpenCode, Claude Code, and other MCP cli
 Requires Node.js 20.19 or newer.
 
 ```bash
-npx --yes @locode2/mcp@1.4.0 serve
+npx --yes @locode2/mcp@1.4.1 serve
 ```
 
 Configure `LOCODE_BASE_URL`, `LOCODE_AUTH_MODE`, and `LOCODE_AUTH_TOKEN`. Set
@@ -36,7 +36,7 @@ or written.
 Validate a new credential before replacing an existing client configuration:
 
 ```bash
-npx --yes @locode2/mcp@1.4.0 doctor
+npx --yes @locode2/mcp@1.4.1 doctor
 ```
 
 `doctor` verifies the current user and tenant list and reports network, 401, and
@@ -73,7 +73,7 @@ from the home directory or a system temporary directory.
 Use doctor to check an explicitly configured root before restarting the MCP client:
 
 ```bash
-LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@1.4.0 doctor --offline
+LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@1.4.1 doctor --offline
 ```
 
 ## Portable skills

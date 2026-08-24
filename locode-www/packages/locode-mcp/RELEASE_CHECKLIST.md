@@ -1,6 +1,8 @@
-# Locode MCP 1.4.1 发布检查清单（未发布）
+# Locode MCP 1.4.1 发布检查清单
 
-本清单用于后续 `@locode2/mcp@1.4.1` 候选版本。当前源码仍为 1.4.0；完成本清单前不得修改 npm `latest` 或安装器推荐版本。
+本清单用于 `@locode2/mcp@1.4.1` 发布。源码、插件清单和安装提示已统一升级到 1.4.1；完成候选包验证前不得修改 npm `latest`。
+
+发布状态：已于 2026-08-24 完成候选包回读验证并发布，npm `latest` 与 `next` 均指向 `1.4.1`。发布包 SHA-1 为 `61348ae8d801c26111e716ed6beb92851287673c`，integrity 为 `sha512-VSxij8pp+VlGVpehESmE2R9NnKuCK0YvwvjZsf8kt81euYg8ze8mUMtM1/fyROj/j88ZuTdArGx7KFNxqp1hJA==`。
 
 ## 构建与自动化
 

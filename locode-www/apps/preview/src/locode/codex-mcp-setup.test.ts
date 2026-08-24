@@ -40,7 +40,7 @@ describe('codex-mcp-setup', () => {
 
   it('derives the public package specs from package metadata', () => {
     expect(LOCODE_SKILLS_NPM_PACKAGE).toBe('@locode2/skills@1.0.4');
-    expect(LOCODE_MCP_NPM_PACKAGE).toBe('@locode2/mcp@1.4.0');
+    expect(LOCODE_MCP_NPM_PACKAGE).toBe('@locode2/mcp@1.4.1');
   });
 
   it('builds complete Codex MCP TOML', () => {
