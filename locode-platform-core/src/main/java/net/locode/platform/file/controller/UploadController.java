@@ -159,11 +159,11 @@ public class UploadController extends BaseController {
         //pdf svg 去除脚本
         if(Strings.CI.endsWith(fileInfo.getFileName(), ".svg") ) {
             SvgUtils.removeSvgJSAction(tempFilePath, tempFilePath);
-            retMsg = "文件上传成功！但SVG文件中有Script脚本，已经被移除";
+            retMsg = I18nSupport.getMessage("info.200.file_upload_success_svg_script_removed");
         } else if(Strings.CI.endsWith(fileInfo.getFileName(), ".pdf") ) {
             if(PdfUtil.pdfContainsJSAction(tempFilePath)){
                 fileInfo.setFileName(fileInfo.getFileName()+".rn");
-                retMsg = "PDF文件包含JavaScript代码为避免XSS漏洞文件已被重命名为"+fileInfo.getFileName();
+                retMsg = I18nSupport.getMessage("info.200.file_upload_success_pdf_js_renamed", fileInfo.getFileName());
             }
         }
         return retMsg;
@@ -196,10 +196,10 @@ public class UploadController extends BaseController {
         fileInfo.setTopUnit(libraryInfo.getTopUnit());
         checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
 
-        String retMsg = "秒传文件成功";
+        String retMsg = I18nSupport.getMessage("info.200.file_instant_upload_success");
         if(UploadDownloadUtils.hasSensitiveExtName(fileInfo.getFileName())){
             fileInfo.setFileName(fileInfo.getFileName()+".rn");
-            retMsg = "秒传文件成功,但是因为文件名敏感已被重命名为"+fileInfo.getFileName();
+            retMsg = I18nSupport.getMessage("info.200.file_instant_upload_success_sensitive_name_renamed", fileInfo.getFileName());
         }
 
         fileManager.saveFileInfo(fileInfo);
@@ -232,10 +232,10 @@ public class UploadController extends BaseController {
         fileInfo.setTopUnit(libraryInfo.getTopUnit());
         // 判断权限
         checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
-        String retMsg = "文件上传成功";
+        String retMsg = I18nSupport.getMessage("info.200.file_upload_success");
         if(UploadDownloadUtils.hasSensitiveExtName(fileInfo.getFileName())){
             fileInfo.setFileName(fileInfo.getFileName()+".rn");
-            retMsg = "文件上传成功,但是因为文件名敏感已被重命名为"+fileInfo.getFileName();
+            retMsg = I18nSupport.getMessage("info.200.file_upload_success_sensitive_name_renamed", fileInfo.getFileName());
         }
 
         FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
@@ -296,10 +296,10 @@ public class UploadController extends BaseController {
             FileSystemOpt.deleteFile(tempFilePath);
         }
         FileInfo fileInfo = formData.getLeft();
-        String retMsg = "文件上传成功";
+        String retMsg = I18nSupport.getMessage("info.200.file_upload_success");
         if(UploadDownloadUtils.hasSensitiveExtName(fileInfo.getFileName())){
             fileInfo.setFileName(fileInfo.getFileName()+".rn");
-            retMsg = "文件上传成功,但是因为文件名敏感已被重命名为"+fileInfo.getFileName();
+            retMsg = I18nSupport.getMessage("info.200.file_upload_success_sensitive_name_renamed", fileInfo.getFileName());
         }
         try (InputStream uploadStream = formData.getRight()) {
             FileIOOpt.writeInputStreamToFile(uploadStream, tempFilePath);
