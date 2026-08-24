@@ -71,6 +71,35 @@ pnpm skills:sync:locode
 
 Agent、Skill 与 MCP 的完整文档分层和更新流程见 `docs/active/agent-skill-mcp-documentation-governance.md`。
 
+## 重启 Locode 后台与 MySQL
+
+当 `locode-backgound-apis` 无响应时，可以用仓库内的 PowerShell 脚本按依赖顺序重启后台和 MySQL：
+
+1. 后台 `platform-prev/locode-backgound-apis` 缩容到 `0`。
+2. 数据库 `platform5-2/mysql8` 缩容到 `0`。
+3. MySQL 扩容到 `1`，等待 Deployment Ready 并通过 MySQL 协议握手检查。
+4. 后台扩容到 `1`，等待 Deployment Ready。
+
+脚本使用 PowerShell 7（`pwsh`），会安全提示输入 KubeSphere 凭据，默认用户名为 `admin`。密码只用于建立本次 KubeSphere 会话，不会写入脚本、日志或仓库。当前集群入口使用 HTTP，仓库命令已经内置固定内网许可和“检查通过后直接执行”；凭据的网络保护强度与现有网页登录相同，因此只应在可信内网运行。
+
+直接执行重启：
+
+```powershell
+pnpm ops:restart:locode
+```
+
+这一个命令会先完成全部无修改检查；检查失败时立即退出，检查通过后自动按依赖顺序重启，不再要求输入 `RESTART`。仍然需要按提示输入 KubeSphere `admin` 密码。
+
+如果某次只想检查、不执行重启，可以额外使用：
+
+```powershell
+pnpm ops:restart:locode -CheckOnly
+```
+
+脚本只默认允许预设的 KubeSphere 入口和 `default` 集群，并会校验 Deployment 身份、HPA、MySQL 的 `/var/lib/mysql` 数据 PVC（必须为 `Bound`）、Service selector、NodePort 和当前副本数；MySQL 启动后还会读取 MySQL 协议握手，不需要读取或保存数据库密码。失败时会刷新登录会话并优先恢复 MySQL，只有数据库健康后才恢复后台。启动脚本前已经长期处于 `Terminating` 的历史 Pod 会告警但不会被强制删除；本次缩容产生的 Pod 必须真正退出后才会继续。
+
+退出码：`0` 表示检查或重启成功；`1` 表示检查/重启失败（如果已经修改过副本，则自动恢复完整）；`2` 表示自动恢复不完整，需要立即按“先 MySQL、后后台”的顺序人工检查。
+
 ## 创建新包 (Create New Package)
 
 本项目使用 [Plop.js](https://plopjs.com/) 来标准化新包的创建流程。
