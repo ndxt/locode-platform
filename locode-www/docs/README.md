@@ -9,33 +9,38 @@
 
 ## 先看这些 README
 
-| 场景 | 先看 |
-|------|------|
-| Schema / 组件契约 | `packages/schema/README.md` |
-| 渲染引擎 | `packages/engine/README.md` |
-| 编辑器状态与命令 | `packages/editor-core/README.md` |
-| 宿主壳层与桥接 | `packages/editor-ui/README.md` |
-| 插件协议 | `packages/editor-plugins/api/README.md` |
-| Files 插件 | `packages/editor-plugins/files/README.md` |
-| Setter 插件 | `packages/editor-plugins/setter/README.md` |
-| AI Chat 插件 | `packages/editor-plugins/ai-chat/README.md` |
-| Gateway 插件 | `packages/editor-plugins/gateway/README.md` |
+| 场景                     | 先看                                        |
+| ------------------------ | ------------------------------------------- |
+| Schema / 组件契约        | `packages/schema/README.md`                 |
+| 渲染引擎                 | `packages/engine/README.md`                 |
+| 编辑器状态与命令         | `packages/editor-core/README.md`            |
+| 宿主壳层与桥接           | `packages/editor-ui/README.md`              |
+| 插件协议                 | `packages/editor-plugins/api/README.md`     |
+| Files 插件               | `packages/editor-plugins/files/README.md`   |
+| Setter 插件              | `packages/editor-plugins/setter/README.md`  |
+| AI Chat 插件             | `packages/editor-plugins/ai-chat/README.md` |
+| Gateway 插件             | `packages/editor-plugins/gateway/README.md` |
+| Agent Runtime            | `packages/agent-runtime/README.md`          |
+| Agent 编辑器插件         | `packages/editor-plugins/agent/README.md`   |
+| Locode Skills 构建与分发 | `packages/locode-skills/README.md`          |
+| Locode MCP               | `packages/locode-mcp/README.md`             |
 
 ## `docs/` 现在保留什么
 
 ### 仍然值得保留的跨包文档
 
-| 文档 | 用途 |
-|------|------|
-| `docs/active/architecture-overview.md` | 引擎与系统架构背景，偏设计历史和全局视角 |
-| `docs/active/architecture-contract-freeze-v1.md` | 旧的 engine/schema 冻结背景 |
-| `docs/active/platform-plugin-lifecycle-and-service-freeze.md` | 插件平台生命周期与服务面冻结结论 |
-| `docs/active/roadmap-next-steps.md` | 当前主线下一步工作 |
-| `docs/active/schema-component-contract-spec-v1.md` | 组件契约补充规范 |
-| `docs/active/setter-conditional-dependency-spec.md` | Setter 条件显隐、字段依赖和默认值规范 |
-| `docs/active/context-value-schema-design.md` | 页面 / 接口上下文 Schema 统一设计 |
-| `docs/active/process-ui-guidelines.md` | UI 规范与设计约束 |
-| `docs/active/process-code-review-playbook.md` | Code Review 规范 |
+| 文档                                                          | 用途                                               |
+| ------------------------------------------------------------- | -------------------------------------------------- |
+| `docs/active/architecture-overview.md`                        | 引擎与系统架构背景，偏设计历史和全局视角           |
+| `docs/active/architecture-contract-freeze-v1.md`              | 旧的 engine/schema 冻结背景                        |
+| `docs/active/platform-plugin-lifecycle-and-service-freeze.md` | 插件平台生命周期与服务面冻结结论                   |
+| `docs/active/roadmap-next-steps.md`                           | 当前主线下一步工作                                 |
+| `docs/active/schema-component-contract-spec-v1.md`            | 组件契约补充规范                                   |
+| `docs/active/setter-conditional-dependency-spec.md`           | Setter 条件显隐、字段依赖和默认值规范              |
+| `docs/active/context-value-schema-design.md`                  | 页面 / 接口上下文 Schema 统一设计                  |
+| `docs/active/process-ui-guidelines.md`                        | UI 规范与设计约束                                  |
+| `docs/active/process-code-review-playbook.md`                 | Code Review 规范                                   |
+| `docs/active/agent-skill-mcp-documentation-governance.md`     | Agent、Skill 与 MCP 的文档地图、更新机制和治理规划 |
 
 ### 主要作为历史参考的文档
 

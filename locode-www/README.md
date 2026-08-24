@@ -48,25 +48,28 @@
 
 ## 同步本地 Locode Skills
 
-仓库内的 `skills/locode*` 是 Locode 相关 Codex skills 的来源。更新这些 skills 后，可以一键同步到本机 Codex skills 目录：
+仓库根 `skills/` 是九个 Locode Skills 的唯一内容真源。更新后先校验并预览本机同步范围：
+
+```bash
+pnpm skills:check
+node scripts/sync-locode-skills.mjs --dry-run
+```
+
+确认无误后再同步：
 
 ```bash
 pnpm skills:sync:locode
 ```
 
-脚本默认从 `skills/` 读取所有 `locode*` 目录，并覆盖同步到：
+脚本默认覆盖同步到当前用户的 Agent Skill 目录：
 
 ```text
-C:\Users\zhang\.codex\skills
+~/.agents/skills
 ```
 
-同步前可先预览将要覆盖的目录：
+本机安装目录不是提交源；所有修改都必须回到仓库 `skills/`。同步后若客户端没有自动发现更新，再重启客户端。普通使用者的安装、更新和备份策略见 `packages/locode-skills/README.md`。
 
-```bash
-node scripts/sync-locode-skills.mjs --dry-run
-```
-
-同步完成后需要重启 Codex，更新后的 skills 才会被重新发现并自动触发。
+Agent、Skill 与 MCP 的完整文档分层和更新流程见 `docs/active/agent-skill-mcp-documentation-governance.md`。
 
 ## 创建新包 (Create New Package)
 
