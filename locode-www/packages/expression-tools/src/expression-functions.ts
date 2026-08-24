@@ -17,13 +17,18 @@ export const expressionFunctionGroups: ExpressionFunctionGroup[] = [
     key: '0-1',
     children: [
       { title: '求以10为底的对数（log）', label: 'log', info: '求以10为底的对数', key: '0-1-1' },
-      { title: '求自然对数（in）', label: 'in', info: '求自然对数', key: '0-1-2' },
+      { title: '求自然对数（ln）', label: 'ln', info: '求自然对数', key: '0-1-2' },
       { title: '求正弦（sin）', label: 'sin', info: '求正弦', key: '0-1-3' },
       { title: '求余弦（cos）', label: 'cos', info: '求余弦', key: '0-1-4' },
       { title: '求正切（tan）', label: 'tan', info: '求正切', key: '0-1-5' },
       { title: '求余切（ctan）', label: 'ctan', info: '求余切', key: '0-1-6' },
-      { title: '求以e为底的指数（exp）', label: 'exp', info: '求以e为底的指数', key: '0-1-7' },
-      { title: '求平方根（sprt）', label: 'sprt', info: '求平方根', key: '0-1-8' },
+      {
+        title: '指数与幂运算（exp）',
+        label: 'exp',
+        info: 'exp(x) 返回 e 的 x 次方；exp(a,b) 返回 a 的 b 次方',
+        key: '0-1-7',
+      },
+      { title: '求平方根（sqrt）', label: 'sqrt', info: '求平方根', key: '0-1-8' },
       { title: '四舍五入（round）', label: 'round', info: '四舍五入', key: '0-1-9' },
       {
         title: '求整数部分（integer）',
@@ -240,9 +245,9 @@ export const expressionFunctionGroups: ExpressionFunctionGroup[] = [
         key: '0-4-16',
       },
       {
-        title: '求这个月的第一天（firstOfMonth）',
-        label: 'firstOfMonth',
-        info: '求这个月的第一天',
+        title: '求这个月的最后一天（lastOfMonth）',
+        label: 'lastOfMonth',
+        info: '求这个月的最后一天',
         key: '0-4-17',
       },
       { title: '转换为日期（toDate）', label: 'toDate', info: '转换为日期', key: '0-4-18' },
@@ -265,6 +270,18 @@ export const expressionFunctionGroups: ExpressionFunctionGroup[] = [
         key: '0-5-2',
       },
       { title: '空值转换（nvl）', label: 'nvl', info: '空值转换', key: '0-5-3' },
+    ],
+  },
+  {
+    title: '哈希与编码',
+    key: '0-6',
+    children: [
+      {
+        title: 'SHA-256 稳定摘要（sha256）',
+        label: 'sha256',
+        info: '字符串按 UTF-8 计算，非字符串按键排序后的 JSON 计算（保留数组顺序）；返回 64 位小写十六进制，空值返回 null',
+        key: '0-6-1',
+      },
     ],
   },
 ];

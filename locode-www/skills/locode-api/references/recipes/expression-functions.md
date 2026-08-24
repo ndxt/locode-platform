@@ -104,6 +104,8 @@ Rules:
 ## Locode Extension Functions
 
 - `size(value)`: collection/map/array length; scalar returns 1; null returns 0.
+- `sha256(value)`: stable lowercase SHA-256 hex; strings use UTF-8, while non-strings use JSON with
+  sorted object keys; array order remains significant; null or no argument returns null.
 - `uuid()`: returns a 32-character id string; prefer built-in id generation for API document ids.
 - `dict(...)` and `dictTrans(...)`: depend on dictionary repository, `topUnit`, and language.
 - `fileToText(file)`: depends on file input and Tika extraction.

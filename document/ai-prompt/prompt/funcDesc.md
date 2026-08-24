@@ -155,11 +155,14 @@ today()                          // 零参函数
 | 函数 | 功能 | 示例 |
 |---|---|---|
 | `uuid()` | 32 位 UUID（建议改用 `random('str','uuid')`） | |
+| `sha256(value)` | 稳定 SHA-256 摘要；字符串按 UTF-8 计算，非字符串按对象键排序后序列化为 JSON；返回 64 位小写十六进制，空值或无参数返回 null | `sha256('abc')` → `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad` |
 | `dict(catalogCode, valueCsv, [field], [keepNull])` | 字典翻译；field: `auto/value/code/dataValue/dataCode/extraCode/parentCode/dataOrder/dataDesc/dataStatus`；按 `__topUnit` 和语言取 | `dict('gender', 'M,F', 'dataDesc')` |
 | `dictTrans(catalogCode, expression)` | 字典表达式翻译 | |
 | `size(obj)` | Collection/Map/Array.size()；null=0；其他=1（字符串建议用 `strlen`） | |
 | `fileToText(fileObjOrMap)` | 用 Tika 从文件流提取文本 | |
 | `loadFile(fileId)` | 按 `__topUnit` + fileId 加载文件为 byte[] | |
+
+`sha256` 会保留数组顺序；如果摘要不应受集合顺序影响，调用方必须先对数组稳定排序。
 
 ### 2. 工作流上下文扩展（`FlowOptUtils`，工作流表达式专用）
 

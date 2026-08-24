@@ -284,9 +284,9 @@
 完整函数列表（已从源码提取）：
 `getat / byte / capital / if / nvl / case / match / regexmatch / regexmatchvalue / regexmatchgroups / max / min / ave / count / countnotnull / countnull / sum / stddev / distinct / round / floor / ceil / strlen / concat / strcat / isempty / isnotempty / log / ln / sin / cos / tan / ctan / exp / sqrt / upcase / lowcase / substr / lpad / rpad / find / frequence / split / replace / int / integer / frac / today / currentDate / currentDatetime / currentTimestamp / day / month / year / week / weekday / formatdate / dateinfo / dayspan / timespan / addtime / adddays / addmonths / addyears / truncdate / lastofmonth / toDate / toString / toJsonString / toUrlString / toObject / toNumber / toByteArray / attr / setAttr / getpy / random / hash / eval / encode / decode / nextValue / prevValue`
 
-**2. `DataSetOptUtil.extendFuncs`（5 个扩展函数）**
+**2. `DataSetOptUtil.extendFuncs`（6 个扩展函数）**
 
-`uuid` / `dict` / `dictTrans` / `size` / `fileToText`
+`uuid` / `sha256` / `dict` / `dictTrans` / `size` / `fileToText`
 
 **3. `BizOptFlowImpl.init()` 注册的函数**
 

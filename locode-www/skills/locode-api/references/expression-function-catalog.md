@@ -50,7 +50,7 @@ if(score > 80, "pass", "fail") -> "pass"
 | `sqrt`                         | `sqrt(number)`                  | Square root                                     |
 | `log` / `ln`                   | `log(number)`, `ln(number)`     | Logarithms                                      |
 | `sin` / `cos` / `tan` / `ctan` | Trigonometry                    | Numeric inputs                                  |
-| `exp`                          | `exp(number, ...)`              | Backend test shows `exp(2, 3)` returns `e^2`    |
+| `exp`                          | `exp(x)`, `exp(a, b)`           | One argument returns e^x; two return a^b        |
 | `int` / `integer`              | `int(value)`, `integer(value)`  | Integer conversion                              |
 | `frac`                         | `frac(number)`                  | Fractional part                                 |
 | `byte`                         | `byte(value, position)`         | Byte extraction                                 |
@@ -147,14 +147,15 @@ Use `toDate(...)` before date arithmetic. A string date is still a string.
 
 ## Locode Extension Functions
 
-| Function     | Syntax                                    | Notes                                                     |
-| ------------ | ----------------------------------------- | --------------------------------------------------------- |
-| `uuid`       | `uuid()`                                  | 32-character UUID string; do not use for API document ids |
-| `dict`       | `dict(catalog, value, field?, keepNull?)` | Depends on dictionary repository, `topUnit`, language     |
-| `dictTrans`  | `dictTrans(catalog, expression)`          | Depends on dictionary repository                          |
-| `size`       | `size(value)`                             | Collection/map/array length, scalar 1, null 0             |
-| `fileToText` | `fileToText(file)`                        | Depends on file input and Tika extraction                 |
-| `loadFile`   | `loadFile(fileId)`                        | Runtime flow extension, depends on file service           |
+| Function     | Syntax                                    | Notes                                                                                                                 |
+| ------------ | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `uuid`       | `uuid()`                                  | 32-character UUID string; do not use for API document ids                                                             |
+| `sha256`     | `sha256(value)`                           | Stable lowercase SHA-256 hex; null/no argument returns null; non-strings use key-sorted JSON and preserve array order |
+| `dict`       | `dict(catalog, value, field?, keepNull?)` | Depends on dictionary repository, `topUnit`, language                                                                 |
+| `dictTrans`  | `dictTrans(catalog, expression)`          | Depends on dictionary repository                                                                                      |
+| `size`       | `size(value)`                             | Collection/map/array length, scalar 1, null 0                                                                         |
+| `fileToText` | `fileToText(file)`                        | Depends on file input and Tika extraction                                                                             |
+| `loadFile`   | `loadFile(fileId)`                        | Runtime flow extension, depends on file service                                                                       |
 
 Do not generate dictionary or file extraction functions unless the API runtime definitely has the
 required dictionary/file data.
@@ -164,6 +165,7 @@ required dictionary/file data.
 - `split("a,b", ",")` returns `String[]`.
 - `decode("616263", "HEX")` returns a byte array for `abc`.
 - `capital("ord0001")` returns `ORD0001`.
-- `exp(2, 3)` currently behaves like `Math.exp(2)`.
+- `exp(2, 3)` returns `8`; use one argument for the natural exponential e^x.
+- `sha256("abc")` returns `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad`; array order remains significant.
 - `random`, current date/time, UUID, dictionary, and file extraction should not be asserted with
   fixed output values.

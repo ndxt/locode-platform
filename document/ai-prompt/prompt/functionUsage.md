@@ -79,7 +79,7 @@ isnotempty(userName)            -> true
 | `frac` | `frac(number)` | 取小数部分 |
 | `log` / `ln` | `log(number)` / `ln(number)` | 对数 |
 | `sin` / `cos` / `tan` / `ctan` | `sin(x)` 等 | 三角函数 |
-| `exp` | `exp(number, ...)` | 当前实现测试显示 `exp(2, 3)` 返回 `e^2`，第二个参数未按幂底使用 |
+| `exp` | `exp(x)` / `exp(a, b)` | 一参返回 eˣ；两参返回 a^b，已验证 `exp(2, 3) -> 8` |
 | `sqrt` | `sqrt(number)` | 平方根 |
 
 示例：
@@ -282,11 +282,13 @@ formatdate(prevValue(toDate("2026-06-23")), "yyyy-MM-dd") -> "2026-06-22"
 
 ## 12. locode 扩展函数
 
-这些函数由 `DataSetOptUtil.extendFuncs` 注册，不属于 `EmbedFunc` 原生函数。
+除 `loadFile` 外，这些函数由 `DataSetOptUtil.extendFuncs` 静态注册；`loadFile` 由
+`BizOptFlowImpl.init()` 在运行期注册到同一函数表。它们都不属于 `EmbedFunc` 原生函数。
 
 | 函数 | 语法 | 说明 | 测试策略 |
 |---|---|---|---|
 | `uuid` | `uuid()` | 返回 32 位 UUID 字符串；已废弃，推荐 `random("str","uuid")` | 断言非空 |
+| `sha256` | `sha256(value)` | 稳定 SHA-256 摘要；字符串按 UTF-8 计算，非字符串按对象键排序后序列化为 JSON（保留数组顺序）；返回 64 位小写十六进制，空值或无参数返回 null | 标准向量：`sha256("abc") -> ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad` |
 | `dict` | `dict(catalog, value, field?, keepNull?)` | 字典值/编码转换，依赖 `CodeRepositoryUtil`、`topUnit`、语言 | 文档说明，不做无仓库强测 |
 | `dictTrans` | `dictTrans(catalog, expression)` | 字典表达式转换，依赖字典仓库 | 文档说明，不做无仓库强测 |
 | `size` | `size(value)` | Collection/Map/数组返回长度，其他非空对象返回 1 | 已测试 `size(numbers) -> 4` |
@@ -319,7 +321,7 @@ nextValue, prevValue
 加上 locode 扩展函数：
 
 ```text
-uuid, dict, dictTrans, size, fileToText, loadFile
+uuid, sha256, dict, dictTrans, size, fileToText, loadFile
 ```
 
 ## 14. 使用建议
