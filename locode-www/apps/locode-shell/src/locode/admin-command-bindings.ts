@@ -2797,6 +2797,14 @@ export function createLocodeAdminCommandBindings({
               ...((payload ?? {}) as FlowInstanceNodeOperationPayload),
               applicationId: flowApplicationId,
             }),
+          [FLOW_HOST_COMMAND_IDS.listDeadLetters]: (payload: unknown) =>
+            locodeFlowInstanceApi?.listDeadLetters(
+              String((payload as { applicationId?: string } | undefined)?.applicationId ?? ''),
+            ),
+          [FLOW_HOST_COMMAND_IDS.resetNodeTimer]: (payload: unknown) =>
+            locodeFlowInstanceApi?.resetNodeTimer(
+              String((payload as { nodeInstId?: string } | undefined)?.nodeInstId ?? ''),
+            ),
           [FLOW_HOST_COMMAND_IDS.updateInstanceNodeState]: (payload: unknown) =>
             locodeFlowInstanceApi?.updateInstanceNodeState(
               (payload ?? {}) as FlowInstanceNodeStateUpdatePayload,

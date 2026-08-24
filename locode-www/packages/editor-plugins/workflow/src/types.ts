@@ -1368,6 +1368,14 @@ export type FlowHostCommandMap = {
     payload: FlowInstanceNodeStateUpdatePayload;
     result: void;
   };
+  [FLOW_HOST_COMMAND_IDS.listDeadLetters]: {
+    payload: { applicationId: string };
+    result: unknown[];
+  };
+  [FLOW_HOST_COMMAND_IDS.resetNodeTimer]: {
+    payload: { nodeInstId: string };
+    result: void;
+  };
   [FLOW_HOST_COMMAND_IDS.rollbackInstanceNode]: {
     payload: FlowInstanceNodeRollbackPayload;
     result: void;

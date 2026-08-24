@@ -1,5 +1,4 @@
 import type {
-  FlowDictOption,
   FlowInstanceCreateInput,
   FlowInstanceGraphResult,
   FlowInstanceListItem,
@@ -81,27 +80,6 @@ function normalizePagedList(value: unknown): FlowInstanceListResult {
     ...(Number.isFinite(pageNo) ? { pageNo } : {}),
     ...(Number.isFinite(pageSize) ? { pageSize } : {}),
   };
-}
-
-function normalizeDictOptions(value: unknown): FlowDictOption[] {
-  return normalizeList(value).flatMap((item) => {
-    const dataCode = readString(item, ['dataCode', 'value']);
-    if (!dataCode) {
-      return [];
-    }
-    const dataValue = readString(item, ['dataValue', 'label']) ?? dataCode;
-    const color = readString(item, ['color']);
-    return [
-      {
-        ...item,
-        value: dataCode,
-        label: dataValue,
-        dataCode,
-        dataValue,
-        ...(color ? { color } : {}),
-      } satisfies FlowDictOption,
-    ];
-  });
 }
 
 function normalizeUserOptions(value: unknown): FlowUserOption[] {
@@ -276,6 +254,22 @@ export class LocodeFlowInstanceApi {
   async deleteInstances(payload: { flowInstIds?: string[] | undefined }): Promise<void> {
     const flowInstIds = Array.isArray(payload.flowInstIds) ? payload.flowInstIds : [];
     await Promise.all(flowInstIds.map((flowInstId) => this.deleteInstance({ flowInstId })));
+  }
+
+  /** R-C 死信清单：超时动作重试超限（warningType='D'）记录，按应用租户分页 */
+  async listDeadLetters(applicationId: string): Promise<unknown[]> {
+    const response = await this.client.request<unknown>('/flow/manager/deadLetters', {
+      query: { applicationId },
+    });
+    return Array.isArray(response) ? response : [];
+  }
+
+  /** R-C 死信人工重触发：节点计时状态置回 T（重新计时/重扫），失效节点缓存以刷新视图 */
+  async resetNodeTimer(nodeInstId: string): Promise<void> {
+    await this.client.request(`/flow/manager/node/${nodeInstId}/resetTimer`, {
+      method: 'POST',
+    });
+    this.nodeRecordsCache.clear();
   }
 
   async suspendInstance(payload: FlowInstanceOperationPayload): Promise<void> {

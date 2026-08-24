@@ -46,6 +46,8 @@ export const FLOW_HOST_COMMAND_IDS = {
   getNodeProgress: 'locode.flow.getNodeProgress',
   listInstanceNodeOperators: 'locode.flow.listInstanceNodeOperators',
   updateInstanceNodeState: 'locode.flow.updateInstanceNodeState',
+  listDeadLetters: 'locode.flow.listDeadLetters',
+  resetNodeTimer: 'locode.flow.resetNodeTimer',
   rollbackInstanceNode: 'locode.flow.rollbackInstanceNode',
   resetInstanceNode: 'locode.flow.resetInstanceNode',
   submitInstanceNode: 'locode.flow.submitInstanceNode',

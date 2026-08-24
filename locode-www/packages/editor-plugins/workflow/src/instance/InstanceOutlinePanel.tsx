@@ -498,6 +498,13 @@ function InstanceNodeStateModal({
   );
 }
 
+/** 节点是否处于"已超时处理"终态（timerStatus=E），可重触发计时（R-C 死信人工重触发） */
+function isExpiredTimerNode(record: FlowInstanceNodeRecord): boolean {
+  const raw = record as Record<string, unknown>;
+  const timerStatus = raw.timerStatus ?? raw.timer_status ?? raw.TIMER_STATUS;
+  return typeof timerStatus === 'string' && timerStatus.trim().toUpperCase() === 'E';
+}
+
 function InstanceNodeTaskMoveModal({
   open,
   record,
@@ -874,6 +881,34 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
     }
   }, [flowInstId, message, pluginContext]);
 
+  /** R-C 死信重触发：节点计时置回 T（下轮 listExpire* 重扫重试） */
+  const handleResetNodeTimer = useCallback(
+    async (record: FlowInstanceNodeRecord) => {
+      if (!pluginContext) {
+        return;
+      }
+      const nodeInstId = getTrimmedString(
+        record.nodeInstId ?? record.nodeInstID ?? (record as Record<string, unknown>).node_inst_id,
+      );
+      if (!nodeInstId) {
+        return;
+      }
+      setOperatingKey(`resetTimer:${nodeInstId}`);
+      try {
+        await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.resetNodeTimer, {
+          nodeInstId,
+        });
+        message.success('已重触发计时，等待下轮调度重试');
+        loadNodeRecords();
+      } catch (error) {
+        message.error(error instanceof Error ? error.message : '重触发失败');
+      } finally {
+        setOperatingKey('');
+      }
+    },
+    [loadNodeRecords, message, pluginContext],
+  );
+
   const handleOperationSubmitted = useCallback(async () => {
     await onInstanceRefresh?.();
     await loadNodeRecords();
@@ -1156,6 +1191,23 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                             >
                               <Settings2 size={13} />
                             </TooltipButton>
+                            {isExpiredTimerNode(record) ? (
+                              <Popconfirm
+                                title={`确认重触发「${item.label}」的超时处理？计时状态将置回 T 并重新扫描`}
+                                placement="left"
+                                okButtonProps={{ size: 'small' }}
+                                cancelButtonProps={{ size: 'small' }}
+                                onConfirm={() => void handleResetNodeTimer(record)}
+                              >
+                                <TooltipButton
+                                  label="重触发计时"
+                                  className="flow-outline__action"
+                                  disabled={operatingKey === `resetTimer:${nodeInstId}`}
+                                >
+                                  <TimerReset size={13} />
+                                </TooltipButton>
+                              </Popconfirm>
+                            ) : null}
                             <Popconfirm
                               title={`确认重新运行「${item.label}」？`}
                               placement="left"
