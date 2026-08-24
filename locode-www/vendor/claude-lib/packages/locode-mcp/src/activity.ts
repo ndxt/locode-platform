@@ -20,6 +20,7 @@ import {
   LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
   LOCODE_DB_SYNC_METADATA_TOOL_NAME,
   LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME,
+  LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
   LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME,
@@ -52,6 +53,7 @@ const WRITE_TOOLS = new Set([
   LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME,
   LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME,
+  LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
   LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
@@ -207,6 +209,7 @@ function isConfirmedWrite(name: string, input: unknown): boolean {
     name === LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME ||
     name === LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME ||
     name === LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME ||
+    name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME ||
     name === LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME ||
     name === LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME
   ) {
@@ -370,6 +373,11 @@ function buildDatabaseTargets(
           ? 'columns-updated'
           : 'published';
     return [databaseTableTarget(resourceId, action, tableName, tableId)];
+  }
+  if (name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME) {
+    const tableName = normalizeString(result.tableName) ?? normalizeString(input.tableName);
+    const tableId = normalizeString(result.tableId) ?? normalizeString(input.tableId);
+    return [databaseTableTarget(resourceId, 'columns-updated', tableName, tableId)];
   }
   if (name === LOCODE_DB_SYNC_METADATA_TOOL_NAME) {
     const tableNames = Array.isArray(input.tableNames)

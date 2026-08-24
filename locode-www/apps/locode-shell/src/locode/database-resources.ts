@@ -31,7 +31,15 @@ import {
   type RelationType,
   type SchemaColumnSnapshot,
 } from '@shenbi/editor-plugin-database-er';
-import type { ContextValueSchema, ContextValueSchemaKind } from '@shenbi/schema';
+import {
+  normalizeMetadataColumnBehavior,
+  type ContextValueSchema,
+  type ContextValueSchemaKind,
+  type MetadataColumnAutoCreateCondition,
+  type MetadataColumnAutoCreateRule,
+  type MetadataColumnReferenceBehavior,
+  type MetadataColumnReferenceType,
+} from '@shenbi/schema';
 import {
   clearLocodeModuleListCache,
   ensureLocodeInternalModules,
@@ -53,7 +61,7 @@ let metadataTableCacheEpoch = 0;
 const metadataTableResourceCacheVersions = new Map<string, number>();
 const fieldTypeLabelInflight = new Map<string, Promise<Record<string, string>>>();
 const fieldTypeLabelSuccess = new Map<string, Record<string, string>>();
-const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'property-key-v2';
+const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'metadata-behavior-v3';
 const METADATA_TABLE_CACHE_KEY_SEPARATOR = '\u001f';
 const MODULE_TABLE_DESIGN_TYPE = 'database-er-module-table-design';
 const MODULE_TABLE_DESIGN_VERSION = 1;
@@ -185,6 +193,12 @@ export interface LocodeDatabaseAiColumnContext {
   notNull?: boolean;
   autoIncrement?: boolean;
   defaultValue?: string;
+  autoCreateRule?: MetadataColumnAutoCreateRule;
+  autoCreateCondition?: MetadataColumnAutoCreateCondition;
+  autoCreateParam?: string;
+  referenceType?: MetadataColumnReferenceType;
+  referenceData?: string;
+  reference?: MetadataColumnReferenceBehavior;
 }
 
 export interface LocodeDatabaseAiTableIndexContext {
@@ -613,10 +627,19 @@ function normalizeSourceColumnBase(
     })[1];
   const fieldType = pickString(value, ['fieldType']);
   const defaultValue = pickString(value, ['defaultValue']);
-  const dictCode = pickString(value, ['dictCode', 'dictionaryCode', 'dictionary', 'dataCode']);
+  const propertyName = pickColumnPropertyName(value);
+  const behavior =
+    source === 'metadata'
+      ? normalizeMetadataColumnBehavior(value, {
+          ...(propertyName ? { propertyName } : {}),
+          columnName: name,
+        })
+      : undefined;
+  const dictCode =
+    pickString(value, ['dictCode', 'dictionaryCode', 'dictionary', 'dataCode']) ??
+    behavior?.reference.catalogCode;
   const entityRef = pickString(value, ['entityRef', 'referenceEntity', 'refEntity']);
   const format = pickString(value, ['format', 'fieldFormat', 'displayFormat']);
-  const propertyName = pickColumnPropertyName(value);
   const notNull = pickBoolean(value, ['mandatory', 'notNull', 'isNotNull']);
 
   return {
@@ -636,6 +659,12 @@ function normalizeSourceColumnBase(
     ...(notNull ? { notNull: true } : {}),
     ...(pickBoolean(value, ['autoIncrement', 'isAutoIncrement']) ? { autoIncrement: true } : {}),
     ...(defaultValue ? { defaultValue } : {}),
+    ...(behavior?.autoCreateRule ? { autoCreateRule: behavior.autoCreateRule } : {}),
+    ...(behavior?.autoCreateCondition ? { autoCreateCondition: behavior.autoCreateCondition } : {}),
+    ...(behavior?.autoCreateParam ? { autoCreateParam: behavior.autoCreateParam } : {}),
+    ...(behavior?.referenceType ? { referenceType: behavior.referenceType } : {}),
+    ...(behavior?.referenceData ? { referenceData: behavior.referenceData } : {}),
+    ...(behavior ? { reference: behavior.reference } : {}),
     raw: cloneRawRecord(value),
   };
 }
@@ -980,12 +1009,19 @@ function metadataTableToContextSchema(table: MetadataTableSnapshot): ContextValu
     const kind = mapMetadataColumnTypeToContextKind(column.type);
     const description = column.comment ?? column.label;
     const propertyKey = column.propertyName?.trim() || toLowerCamelIdentifier(column.name);
+    const reference = column.reference;
     properties[propertyKey] = {
       kind,
       ...(kind === 'array' ? { items: { kind: 'any' } } : {}),
       ...(description ? { description } : {}),
       ...(column.notNull ? { required: true } : {}),
-      ...(column.dictCode ? { customType: `dict:${column.dictCode}` } : {}),
+      ...(reference?.kind === 'user'
+        ? { customType: 'system:user' }
+        : reference?.kind === 'unit'
+          ? { customType: 'system:unit' }
+          : column.dictCode
+            ? { customType: `dict:${column.dictCode}` }
+            : {}),
       source: {
         type: 'metadata-table',
         id: `${table.id}.${column.name}`,
@@ -995,6 +1031,8 @@ function metadataTableToContextSchema(table: MetadataTableSnapshot): ContextValu
           column.name ? `column=${column.name}` : '',
           column.type ? `type=${column.type}` : '',
           column.dictCode ? `dict=${column.dictCode}` : '',
+          reference?.kind ? `referenceKind=${reference.kind}` : '',
+          reference?.displayPropertyName ? `displayProperty=${reference.displayPropertyName}` : '',
           column.entityRef ? `entity=${column.entityRef}` : '',
           column.format ? `format=${column.format}` : '',
           column.comment ?? '',
@@ -1003,6 +1041,19 @@ function metadataTableToContextSchema(table: MetadataTableSnapshot): ContextValu
           .join('; '),
       },
     };
+    const displayPropertyName = reference?.displayPropertyName;
+    if (displayPropertyName && !properties[displayPropertyName]) {
+      properties[displayPropertyName] = {
+        kind: 'string',
+        description: `${column.label ?? propertyKey}中文说明`,
+        source: {
+          type: 'computed',
+          id: `${table.id}.${displayPropertyName}`,
+          label: `${column.label ?? propertyKey}说明`,
+          description: `displayFor=${propertyKey}; referenceKind=${reference?.kind ?? 'none'}`,
+        },
+      };
+    }
   }
   return {
     kind: 'object',
@@ -1312,6 +1363,12 @@ export interface SaveLocodeDatabaseDraftTableColumnsInput {
   columns: ColumnDef[];
 }
 
+export interface UpdateLocodeDatabaseMetadataColumnInput {
+  tableId: string;
+  columnName: string;
+  record: Record<string, unknown>;
+}
+
 export interface LocodeDatabaseMetadataRelationSaveInput {
   relationId?: string;
   parentTableId: string;
@@ -1375,6 +1432,7 @@ export interface LocodeDatabaseResourceApi {
   saveDraftTableColumns?: (
     input: SaveLocodeDatabaseDraftTableColumnsInput,
   ) => Promise<DraftTableSnapshot | undefined>;
+  updateMetadataColumn?: (input: UpdateLocodeDatabaseMetadataColumnInput) => Promise<void>;
   listMetadataRelations?: (input: { tableId: string }) => Promise<MetadataRelationSnapshot[]>;
   createMetadataRelation?: (
     input: LocodeDatabaseMetadataRelationSaveInput,
@@ -1773,6 +1831,12 @@ function createAiContextColumn(column: SchemaColumnSnapshot): LocodeDatabaseAiCo
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+    ...(column.autoCreateRule ? { autoCreateRule: column.autoCreateRule } : {}),
+    ...(column.autoCreateCondition ? { autoCreateCondition: column.autoCreateCondition } : {}),
+    ...(column.autoCreateParam ? { autoCreateParam: column.autoCreateParam } : {}),
+    ...(column.referenceType ? { referenceType: column.referenceType } : {}),
+    ...(column.referenceData ? { referenceData: column.referenceData } : {}),
+    ...(column.reference ? { reference: { ...column.reference } } : {}),
   };
 }
 
@@ -3376,6 +3440,24 @@ export async function saveLocodeDatabaseDraftTableColumns(
   );
 }
 
+export async function updateLocodeDatabaseMetadataColumn(
+  client: LocodeApiClient,
+  input: UpdateLocodeDatabaseMetadataColumnInput,
+): Promise<void> {
+  const tableId = input.tableId.trim();
+  const columnName = input.columnName.trim();
+  if (!tableId || !columnName) {
+    throw new Error('缺少元数据表或字段标识');
+  }
+  await client.request(
+    `/res/meta/column/${encodeURIComponent(tableId)}/${encodeURIComponent(columnName)}`,
+    {
+      method: 'PUT',
+      body: input.record,
+    },
+  );
+}
+
 function findTableOptionByName<T extends { tableName: string }>(
   tables: T[],
   tableName: string,
@@ -4021,6 +4103,7 @@ export function createLocodeDatabaseResourceApi(
     syncTables: (input) => syncLocodeDatabaseMetadataTables(client, input),
     createDraftTable: (input) => createLocodeDatabaseDraftTable(client, input),
     saveDraftTableColumns: (input) => saveLocodeDatabaseDraftTableColumns(client, input),
+    updateMetadataColumn: (input) => updateLocodeDatabaseMetadataColumn(client, input),
     listMetadataRelations: (input) => listLocodeDatabaseMetadataRelations(client, input),
     createMetadataRelation: (input) => createLocodeDatabaseMetadataRelation(client, input),
     updateMetadataRelation: (input) => updateLocodeDatabaseMetadataRelation(client, input),

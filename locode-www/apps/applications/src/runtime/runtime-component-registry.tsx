@@ -18,9 +18,11 @@ import { AntdSchemaIcon } from './AntdSchemaIcon';
 import { FileUpload } from './FileUpload';
 import { AgentBubble } from './agent/AgentBubble';
 import {
+  DictionaryPicker,
   UnitPicker,
+  UnitUserPicker,
   UserPicker,
-} from '../../../locode-shell/src/locode/system-pickers';
+} from '@shenbi/locode-runtime-components';
 
 export { AntdApp, ConfigProvider, Form, message, notification };
 
@@ -557,6 +559,8 @@ const staticRuntimeComponents: RuntimeComponentMap = {
   FileUpload,
   UserPicker,
   UnitPicker,
+  DictionaryPicker,
+  UnitUserPicker,
   AgentBubble,
   Select: SafeSelect as ComponentType<any>,
   Table: SafeTable as ComponentType<any>,
@@ -571,6 +575,10 @@ const mobileStaticRuntimeComponents: RuntimeComponentMap = {
   'Form.Item': MobileForm.Item,
   Icon: AntdSchemaIcon,
   PageEmbed,
+  DictionaryPicker,
+  UserPicker,
+  UnitPicker,
+  UnitUserPicker,
   Toast: NoopRuntimeComponent,
 };
 

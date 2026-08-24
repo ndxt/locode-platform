@@ -2,7 +2,7 @@
 
 Read this index first. After deciding which components a page needs, read only the listed component contract files for those components.
 
-Generated from `packages/schema/contracts/page`. Total components: 110.
+Generated from `packages/schema/contracts/page`. Total components: 112.
 
 ## chart
 
@@ -54,6 +54,7 @@ Generated from `packages/schema/contracts/page`. Total components: 110.
 - `ColorPicker` -> `data-entry/color-picker.md` - antd.ColorPicker
 - `DatePicker` -> `data-entry/date-picker.md` - antd.DatePicker
 - `DatePicker.RangePicker` -> `data-entry/date-picker-range-picker.md` - antd.DatePicker.RangePicker
+- `DictionaryPicker` -> `data-entry/dictionary-picker.md` - 从平台数据字典中选择业务编码，值为 dataCode
 - `FileUpload` -> `data-entry/file-upload.md` - 需要对接后台文件接口、保存 fileId 并回显文件信息的表单上传字段
 - `Form` -> `data-entry/form.md` - antd.Form
 - `Form.Item` -> `data-entry/form-item.md` - antd.Form.Item
@@ -70,6 +71,7 @@ Generated from `packages/schema/contracts/page`. Total components: 110.
 - `Transfer` -> `data-entry/transfer.md` - antd.Transfer
 - `TreeSelect` -> `data-entry/tree-select.md` - antd.TreeSelect
 - `UnitPicker` -> `data-entry/unit-picker.md` - 从当前租户的系统机构树中选择部门或机构，值为 unitCode
+- `UnitUserPicker` -> `data-entry/unit-user-picker.md` - 从指定机构及其可选下级机构中选择人员，值为 userCode
 - `Upload` -> `data-entry/upload.md` - antd.Upload
 - `Upload.Dragger` -> `data-entry/upload-dragger.md` - antd.Upload.Dragger
 - `UserPicker` -> `data-entry/user-picker.md` - 从当前租户的系统用户中选择责任人、协办人、审批人等，值为 userCode
@@ -188,6 +190,7 @@ Generated from `packages/schema/contracts/page`. Total components: 110.
 - `ColorPicker` -> `data-entry/color-picker.md` - antd.ColorPicker
 - `DatePicker` -> `data-entry/date-picker.md` - antd.DatePicker
 - `DatePicker.RangePicker` -> `data-entry/date-picker-range-picker.md` - antd.DatePicker.RangePicker
+- `DictionaryPicker` -> `data-entry/dictionary-picker.md` - 平台数据字典选择器；必须配置 catalogCode，值为 dataCode 或 dataCode[]
 - `Form` -> `data-entry/form.md` - antd.Form
 - `Form.Item` -> `data-entry/form-item.md` - antd.Form.Item
 - `Input` -> `data-entry/input.md` - antd.Input
@@ -205,6 +208,7 @@ Generated from `packages/schema/contracts/page`. Total components: 110.
 - `FileUpload` -> `data-entry/file-upload.md` - Locode 后台文件上传组件；文件/附件/头像/图片字段默认优先使用，自动对接 `/file` 上传、信息回显和预览接口，表单值为 fileId 或 fileId[]
 - `UserPicker` -> `data-entry/user-picker.md` - 系统人员选择器；复用租户用户目录，单选值为 userCode，多选值为 userCode[]
 - `UnitPicker` -> `data-entry/unit-picker.md` - 系统机构选择器；复用租户机构树，单选值为 unitCode，多选值为 unitCode[]
+- `UnitUserPicker` -> `data-entry/unit-user-picker.md` - 机构人员选择器；unitCode 可选，值始终为 userCode 或 userCode[]
 - `Upload` -> `data-entry/upload.md` - antd.Upload
 - `Upload.Dragger` -> `data-entry/upload-dragger.md` - antd.Upload.Dragger
 

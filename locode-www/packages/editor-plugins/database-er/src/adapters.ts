@@ -207,19 +207,7 @@ function cloneSchemaColumn<
   },
 >(column: T): T {
   return {
-    name: column.name,
-    type: column.type,
-    ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
-    ...(column.isForeignKey ? { isForeignKey: true } : {}),
-    ...(column.comment ? { comment: column.comment } : {}),
-    ...(column.label ? { label: column.label } : {}),
-    ...(column.length !== undefined ? { length: column.length } : {}),
-    ...(column.scale !== undefined ? { scale: column.scale } : {}),
-    ...(column.fieldType ? { fieldType: column.fieldType } : {}),
-    ...(column.propertyName ? { propertyName: column.propertyName } : {}),
-    ...(column.notNull ? { notNull: true } : {}),
-    ...(column.autoIncrement ? { autoIncrement: true } : {}),
-    ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+    ...column,
     ...(column.raw ? { raw: cloneRawRecord(column.raw) } : {}),
   } as T;
 }

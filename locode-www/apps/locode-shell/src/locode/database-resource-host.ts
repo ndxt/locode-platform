@@ -1,9 +1,10 @@
 import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import { useBackgroundTaskStore } from '@shenbi/editor-ui';
-import type {
-  ContextValueSchema,
-  ContractCommandEnumOption,
-  ContractCommandEnumResult,
+import {
+  pickMetadataColumnBehaviorPersistenceFields,
+  type ContextValueSchema,
+  type ContractCommandEnumOption,
+  type ContractCommandEnumResult,
 } from '@shenbi/schema';
 import {
   cloneDatabaseSchemaBundle,
@@ -20,6 +21,7 @@ import {
   type DatabaseDraftTableCreateInput,
   type DatabaseDraftTableColumnsSaveInput,
   type DatabaseMetadataRelationSaveInput,
+  type DatabaseMetadataColumnBehaviorUpdateInput,
   type DatabaseResourceTableDesignPersistInput,
   type DatabaseTableDataReadInput,
   type DatabaseTableDataReadResult,
@@ -118,7 +120,8 @@ const metadataTableOptionSuccessReads = new Map<string, ContractCommandEnumResul
 const metadataTableSchemaInflightReads = new Map<string, Promise<ContextValueSchema>>();
 const metadataTableSchemaSuccessReads = new Map<string, ContextValueSchema>();
 const resourceDraftOpenInflightReads = new Map<string, Promise<DatabaseResourceDraftOpenResult>>();
-const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'property-key-v2';
+
+const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'metadata-behavior-v3';
 const METADATA_CACHE_KEY_SEPARATOR = '\u001f';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -3191,6 +3194,79 @@ export async function saveLocodeDatabaseDraftTableColumns(
     baseSchemaBundle,
     tableName,
     savedDraftTable,
+  );
+  const document = buildResourceDocumentFromSchemaBundle(
+    applicationId,
+    resource,
+    mergedSchemaBundle,
+    moduleResult?.document ?? baseDocument,
+  );
+  const layoutSchemaBundle = applyDocumentLayoutToSchemaBundle(mergedSchemaBundle, document);
+  const persistedSchemaBundle = await writeSchemaBundlePersistence(
+    context,
+    api,
+    resource,
+    layoutSchemaBundle,
+    { document },
+  );
+  cacheSchemaBundle(resource, persistedSchemaBundle);
+  return persistedSchemaBundle;
+}
+
+export async function updateLocodeDatabaseMetadataColumnBehavior(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseMetadataColumnBehaviorUpdateInput,
+): Promise<DatabaseSchemaBundle | undefined> {
+  const tableName = input.tableName.trim();
+  const tableId = input.tableId.trim();
+  const columnName = input.columnName.trim();
+  if (!tableName || !tableId || !columnName) {
+    throw new Error('缺少需要配置的元数据表或字段标识');
+  }
+  if (!api.updateMetadataColumn) {
+    throw new Error('当前后台资源 API 不支持更新元数据字段配置');
+  }
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource?.serviceId) {
+    throw new Error('无法定位字段所属数据库资源');
+  }
+
+  const cachedSchemaBundle = readCachedSchemaBundle(resource);
+  const moduleResult = cachedSchemaBundle
+    ? undefined
+    : await readSchemaBundleFromModuleTableDesign(context, api, resource);
+  const applicationId = requireApplicationId(context);
+  const baseDocument =
+    moduleResult?.document ?? createResourceBlankDocument(applicationId, resource);
+  const baseSchemaBundle =
+    cachedSchemaBundle ??
+    moduleResult?.schemaBundle ??
+    buildSchemaBundleFromSnapshots(resource, baseDocument);
+  const record = {
+    // The backend updates a complete MetaColumn entity, including null fields. Preserve the
+    // complete row returned by metadata reads and only whitelist the caller-editable behavior
+    // fields below; otherwise structural values such as length/scale/primaryKey are erased.
+    ...(isRecord(input.original) ? input.original : {}),
+    ...pickMetadataColumnBehaviorPersistenceFields(input.values),
+    tableId,
+    columnName,
+  };
+
+  await api.updateMetadataColumn({ tableId, columnName, record });
+  bumpSchemaVersion(resource.serviceId);
+  useBackgroundTaskStore.getState().removeTask(getDatabaseDiffTaskId(resource.serviceId));
+  clearMetadataTableOptionCache({
+    ...(context.applicationId ? { applicationId: context.applicationId } : {}),
+    resourceId: resource.serviceId,
+  });
+
+  const tableSchema = await api.readSingleTableSchema(resource, { tableName });
+  const mergedSchemaBundle = applySingleTableSchemaToBundle(
+    resource,
+    baseSchemaBundle,
+    tableName,
+    tableSchema,
   );
   const document = buildResourceDocumentFromSchemaBundle(
     applicationId,

@@ -40,18 +40,22 @@ import { installMockFetch } from '../mock/mock-fetch';
 import { normalizeAntdTableProps } from './antdTableProps';
 import { AntdSchemaIcon } from './AntdSchemaIcon';
 import {
+  DictionaryPicker,
   SystemPickerRuntimeProvider,
   UnitPicker,
+  UnitUserPicker,
   UserPicker,
-} from '../../../locode-shell/src/locode/system-pickers';
+} from '@shenbi/locode-runtime-components';
 
 const pageResolver = antdResolver(antd);
 pageResolver.register('Container', Container);
 pageResolver.register('Icon', AntdSchemaIcon);
 pageResolver.register('AgentBubble', AgentBubblePreview);
 pageResolver.register('FileUpload', FileUploadPreview);
+pageResolver.register('DictionaryPicker', DictionaryPicker);
 pageResolver.register('UserPicker', UserPicker);
 pageResolver.register('UnitPicker', UnitPicker);
+pageResolver.register('UnitUserPicker', UnitUserPicker);
 
 const OriginalForm = antd.Form;
 const OriginalModal = antd.Modal;

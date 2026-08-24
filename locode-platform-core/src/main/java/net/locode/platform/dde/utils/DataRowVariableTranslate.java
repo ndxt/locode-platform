@@ -44,8 +44,8 @@ public class DataRowVariableTranslate
             return this.rowCount;
         }
         if(varName.startsWith(ConstantValue.ROOT_NODE_TAG) ||
-                Strings.CS.equalsAny(varName, "topUnit", ConstValueRepo.REQUEST_LOCAL_LANG) ) {
-            return this.bizModelJSONTransform.fetchRootData(varName.substring(3));
+                Strings.CS.equalsAny(varName, "__topUnit", ConstValueRepo.REQUEST_LOCAL_LANG) ) {
+            return this.bizModelJSONTransform.getVarValue(varName);
         }
 
         if (this.rowData == null)

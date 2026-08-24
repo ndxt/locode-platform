@@ -221,4 +221,87 @@ describe('form quick insert preset', () => {
       expect.objectContaining({ name: 'handleUsersSubmit2' }),
     );
   });
+
+  it('generates platform pickers for simple metadata references', () => {
+    const contract = getBuiltinContract('Form');
+    expect(contract).toBeTruthy();
+    const metadataSchema: ContextValueSchema = {
+      kind: 'object',
+      source: { type: 'metadata-table', id: 'orders', label: '订单表' },
+      properties: {
+        status: {
+          kind: 'string',
+          customType: 'dict:orderStatus',
+          source: {
+            type: 'metadata-table',
+            id: 'orders.status',
+            label: '状态',
+            description: 'referenceKind=dictionary; dict=orderStatus; displayProperty=statusDesc',
+          },
+        },
+        ownerCode: {
+          kind: 'string',
+          customType: 'system:user',
+          source: {
+            type: 'metadata-table',
+            id: 'orders.ownerCode',
+            label: '负责人',
+            description: 'referenceKind=user; displayProperty=ownerCodeDesc',
+          },
+        },
+        unitCode: {
+          kind: 'string',
+          customType: 'system:unit',
+          source: {
+            type: 'metadata-table',
+            id: 'orders.unitCode',
+            label: '机构',
+            description: 'referenceKind=unit; displayProperty=unitCodeDesc',
+          },
+        },
+        regionCode: {
+          kind: 'string',
+          customType: 'dict:regionalAddress',
+          source: {
+            type: 'metadata-table',
+            id: 'orders.regionCode',
+            label: '区域',
+            description:
+              'referenceKind=compound-dictionary; dict=regionalAddress; displayProperty=regionCodeDesc',
+          },
+        },
+        addressCode: {
+          kind: 'string',
+          source: {
+            type: 'metadata-table',
+            id: 'orders.addressCode',
+            label: '地址映射',
+            description: 'referenceKind=compound-dictionary',
+          },
+        },
+      },
+    };
+
+    const result = applyFormQuickInsertPreset(createPageSchema(), {
+      contract: contract!,
+      metadataSchema,
+      selectedFieldKeys: ['status', 'ownerCode', 'unitCode', 'regionCode', 'addressCode'],
+      insertPosition: { index: 0 },
+    });
+    const formNode = Array.isArray(result.schema.body) ? result.schema.body[0] : result.schema.body;
+    const controls = (Array.isArray(formNode?.children) ? formNode.children : []).map(
+      (item) => item.children?.[0],
+    );
+    expect(controls).toEqual([
+      expect.objectContaining({
+        component: 'DictionaryPicker',
+        props: expect.objectContaining({ catalogCode: 'orderStatus' }),
+      }),
+      expect.objectContaining({ component: 'UserPicker' }),
+      expect.objectContaining({ component: 'UnitPicker' }),
+      expect.objectContaining({ component: 'Input' }),
+      expect.objectContaining({ component: 'Input' }),
+    ]);
+    expect(controls.filter((control) => control?.component === 'DictionaryPicker')).toHaveLength(1);
+  });
 });

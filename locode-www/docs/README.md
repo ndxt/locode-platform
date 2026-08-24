@@ -29,18 +29,19 @@
 
 ### 仍然值得保留的跨包文档
 
-| 文档                                                          | 用途                                               |
-| ------------------------------------------------------------- | -------------------------------------------------- |
-| `docs/active/architecture-overview.md`                        | 引擎与系统架构背景，偏设计历史和全局视角           |
-| `docs/active/architecture-contract-freeze-v1.md`              | 旧的 engine/schema 冻结背景                        |
-| `docs/active/platform-plugin-lifecycle-and-service-freeze.md` | 插件平台生命周期与服务面冻结结论                   |
-| `docs/active/roadmap-next-steps.md`                           | 当前主线下一步工作                                 |
-| `docs/active/schema-component-contract-spec-v1.md`            | 组件契约补充规范                                   |
-| `docs/active/setter-conditional-dependency-spec.md`           | Setter 条件显隐、字段依赖和默认值规范              |
-| `docs/active/context-value-schema-design.md`                  | 页面 / 接口上下文 Schema 统一设计                  |
-| `docs/active/process-ui-guidelines.md`                        | UI 规范与设计约束                                  |
-| `docs/active/process-code-review-playbook.md`                 | Code Review 规范                                   |
-| `docs/active/agent-skill-mcp-documentation-governance.md`     | Agent、Skill 与 MCP 的文档地图、更新机制和治理规划 |
+| 文档                                                          | 用途                                                  |
+| ------------------------------------------------------------- | ----------------------------------------------------- |
+| `docs/active/architecture-overview.md`                        | 引擎与系统架构背景，偏设计历史和全局视角              |
+| `docs/active/architecture-contract-freeze-v1.md`              | 旧的 engine/schema 冻结背景                           |
+| `docs/active/platform-plugin-lifecycle-and-service-freeze.md` | 插件平台生命周期与服务面冻结结论                      |
+| `docs/active/roadmap-next-steps.md`                           | 当前主线下一步工作                                    |
+| `docs/active/schema-component-contract-spec-v1.md`            | 组件契约补充规范                                      |
+| `docs/active/setter-conditional-dependency-spec.md`           | Setter 条件显隐、字段依赖和默认值规范                 |
+| `docs/active/context-value-schema-design.md`                  | 页面 / 接口上下文 Schema 统一设计                     |
+| `docs/active/process-ui-guidelines.md`                        | UI 规范与设计约束                                     |
+| `docs/active/process-code-review-playbook.md`                 | Code Review 规范                                      |
+| `docs/active/agent-skill-mcp-documentation-governance.md`     | Agent、Skill 与 MCP 的文档地图、更新机制和治理规划    |
+| `docs/active/metadata-dictionary-and-system-pickers.md`       | 元数据字段行为、字典、系统选择器及 Agent/MCP 跨栈契约 |
 
 ### 主要作为历史参考的文档
 

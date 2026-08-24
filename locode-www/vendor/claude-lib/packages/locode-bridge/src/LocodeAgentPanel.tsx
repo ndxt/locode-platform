@@ -81,6 +81,9 @@ import {
   LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
   LOCODE_DB_READ_CONTEXT_TOOL_NAME,
   LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
+  LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+  LOCODE_DICTIONARY_LIST_TOOL_NAME,
+  LOCODE_DICTIONARY_READ_TOOL_NAME,
   LOCODE_FILE_READ_TOOL_NAME,
   LOCODE_FILE_SEARCH_TOOL_NAME,
   LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
@@ -191,6 +194,8 @@ const DATABASE_METADATA_TOOL_PROMPT_HINT =
   `dbMetadataTools: use ${LOCODE_DB_LIST_RESOURCES_TOOL_NAME} and ` +
   `${LOCODE_DB_READ_CONTEXT_TOOL_NAME} before generating APIs/pages that depend on tables, ` +
   `${LOCODE_DB_READ_TABLE_DATA_TOOL_NAME} only for small sample validation, ` +
+  `${LOCODE_DICTIONARY_LIST_TOOL_NAME}/${LOCODE_DICTIONARY_READ_TOOL_NAME} for dictionary catalogs and entries, ` +
+  `${LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME} to preview and then explicitly confirm metadata field behavior changes, ` +
   `${LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME} for new ER draft tables, ` +
   `${LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME} to save draft columns, ` +
   `${LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME} before publishing SQL, ` +
@@ -203,6 +208,7 @@ const MENU_SYNC_TOOL_PROMPT_HINT =
 const DESIGN_DATABASE_CONTEXT_TOOL_PROMPT_HINT =
   `dbMetadataTools: design mode may read hidden DB context, use ` +
   `${LOCODE_DB_LIST_RESOURCES_TOOL_NAME}/${LOCODE_DB_READ_CONTEXT_TOOL_NAME}, and use ` +
+  `${LOCODE_DICTIONARY_LIST_TOOL_NAME}/${LOCODE_DICTIONARY_READ_TOOL_NAME} for read-only dictionary context, and use ` +
   `${LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME} for SQL preview only; do not sync metadata, ` +
   'read table data samples, create drafts, save draft columns, or publish tables';
 const DESIGN_MENU_CONTEXT_TOOL_PROMPT_HINT =

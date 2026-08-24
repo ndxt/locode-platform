@@ -118,11 +118,15 @@ describe('contract-keys snapshot', () => {
   it('system picker contracts expose code-based single and multiple values', () => {
     const userPicker = builtinContractMap.UserPicker;
     const unitPicker = builtinContractMap.UnitPicker;
+    const dictionaryPicker = builtinContractMap.DictionaryPicker;
+    const unitUserPicker = builtinContractMap.UnitUserPicker;
     const userProps = contractPropsToRecord(userPicker.props);
     const unitProps = contractPropsToRecord(unitPicker.props);
 
     expect(userPicker.runtimeType).toBe('locode.UserPicker');
     expect(unitPicker.runtimeType).toBe('locode.UnitPicker');
+    expect(dictionaryPicker.runtimeType).toBe('locode.DictionaryPicker');
+    expect(unitUserPicker.runtimeType).toBe('locode.UnitUserPicker');
     expect(userProps.mode).toMatchObject({ enum: ['multiple'], setterGroup: 'basic' });
     expect(unitProps.mode).toMatchObject({ enum: ['multiple'], setterGroup: 'basic' });
     expect(userProps.topUnit).toMatchObject({ allowExpression: true, setterGroup: 'advanced' });

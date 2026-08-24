@@ -39,6 +39,8 @@ document ids in model text.
 7. Read `references/api-patterns.md` for operation shape.
 8. Read `references/recipes/index.md`, then only the matching operation recipes.
 9. For metadata nodes, read `metadata-query-base.md` plus the smallest list/detail recipe.
+   If metadata columns have dictionary/user/unit/JSON/SQL references, also read
+   `references/metadata-reference-fields.md` before shaping responses or Swagger.
 10. For SQL nodes, read the relevant SQL base recipe plus one scenario recipe.
 11. Read `references/nodes/index.md`, then only contracts for nodes actually used.
     The index already lists `ports:` for every node kind; use it as the port-id source of truth.
@@ -150,6 +152,14 @@ When generating or refreshing Swagger for an existing Gateway API:
   metadata-backed tables.
 - Use metadata `propertyName` for public params, body fields, response fields, metadata
   `queryParams`, and `update.data`. Keep physical names only in `.db.json` and raw SQL.
+- A simple dictionary/user/unit reference keeps its code property and adds read-only
+  `reference.displayPropertyName` (normally `${propertyName}Desc`) to metadata query responses and
+  Swagger response schemas. Never include that read-only display property in insert/update request
+  schemas or save payloads. Explicit JSON mappings expose their configured output names.
+- `dict(catalogCode, value)` has two required arguments and is available in `map.fieldMap`,
+  `append.fieldMap`, assignment/template expressions, and other backend expression locations.
+  Use ordinary dictionary catalog codes or the special `userCode` / `unitCode` catalogs; validate
+  ordinary catalogs through the authenticated dictionary tools first.
 - SQL query result aliases should normally stay `snake_case` in SQL, while normal Gateway
   expressions and `runParams` should use converted camelCase. For computed single-row SQL results
   returned directly to pages, quoted Oracle camelCase aliases such as `AS "nextCertNumber"` are
@@ -227,6 +237,8 @@ When generating or refreshing Swagger for an existing Gateway API:
 - `references/recipes/data-shaping-define-assignment.md`: use `define-data` and `assignment` for
   derived fields, save payload assembly, max-number/next-code generation, merge, append, and delete.
 - `references/expression-function-catalog.md`: full backend expression function catalog.
+- `references/metadata-reference-fields.md`: metadata code/Desc response contract, Swagger request
+  exclusion, and binary `dict(catalogCode, value)` mapping/derived-field patterns.
 - `references/examples/*.api.json`: compact golden anchors for final comparison only.
 - `references/checklist.md` and `references/validation-rules.md`: final review.
 

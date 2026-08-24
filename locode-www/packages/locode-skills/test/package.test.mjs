@@ -34,7 +34,7 @@ const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 test('manifest exposes all nine Locode skills', async () => {
   const manifest = loadManifest();
   const packageMetadata = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
-  assert.equal(manifest.bundleVersion, '1.0.4');
+  assert.equal(manifest.bundleVersion, '1.1.0');
   assert.equal(manifest.bundleVersion, packageMetadata.version);
   assert.deepEqual(
     manifest.skills.map((skill) => skill.name),
@@ -222,7 +222,7 @@ test('build emits the complete package only under dist', async () => {
   assert.ok(watched.every((path) => path.startsWith(join(packageRoot, 'dist', 'skills'))));
 
   const packageJson = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
-  assert.deepEqual(packageJson.files, ['dist', 'README.md', 'LICENSE']);
+  assert.deepEqual(packageJson.files, ['dist', 'README.md', 'RELEASE_NOTES.md', 'LICENSE']);
   assert.equal(packageJson.exports['./manifest'].import, './dist/skills-manifest.json');
 });
 

@@ -40,12 +40,14 @@ import {
 const DEFAULT_APPLICATION_CACHE_TTL_MS = 5 * 60 * 1000;
 const APPLICATION_PAGE_SIZE = 100;
 const MAX_APPLICATION_PAGES = 100;
-const LOCODE_FILE_SYSTEM_SKILL_PROVIDER = {
-  list: listLocodeSkills,
-  read: readLocodeSkillFile,
-  nativeSkillsReady: () => true,
-  bundleVersion: getLocodeSkillsBundleVersion,
-};
+function createFileSystemSkillProvider(): LocodeSkillToolProvider {
+  return {
+    list: listLocodeSkills,
+    read: readLocodeSkillFile,
+    readSkills: new Set<string>(),
+    bundleVersion: getLocodeSkillsBundleVersion,
+  };
+}
 
 export interface LocodeApplicationSummary {
   applicationId: string;
@@ -96,6 +98,7 @@ export class LocodeMultiApplicationRuntime {
   private readonly services = new Map<string, LocodeArtifactService>();
   private readonly stageRepository: StageRepository;
   private readonly validationService: LocodeArtifactService;
+  private readonly fallbackSkillProvider = createFileSystemSkillProvider();
   private applicationCache?: CachedApplicationList;
   private applicationListRequest?: Promise<LocodeApplicationListResult>;
 
@@ -180,7 +183,7 @@ export class LocodeMultiApplicationRuntime {
   async executeTool(
     name: string,
     input: unknown,
-    skillProvider: LocodeSkillToolProvider = LOCODE_FILE_SYSTEM_SKILL_PROVIDER,
+    skillProvider?: LocodeSkillToolProvider,
   ): Promise<unknown> {
     return (await this.executeToolWithActivity(name, input, skillProvider)).result;
   }
@@ -188,8 +191,9 @@ export class LocodeMultiApplicationRuntime {
   async executeToolWithActivity(
     name: string,
     input: unknown,
-    skillProvider: LocodeSkillToolProvider = LOCODE_FILE_SYSTEM_SKILL_PROVIDER,
+    skillProvider?: LocodeSkillToolProvider,
   ): Promise<LocodeToolExecutionResult> {
+    skillProvider ??= this.fallbackSkillProvider;
     const wireName = resolveLocodeToolWireName(name);
     name = resolveLegacyLocodeToolName(name);
     if (name === LOCODE_APPLICATION_LIST_TOOL_NAME) {

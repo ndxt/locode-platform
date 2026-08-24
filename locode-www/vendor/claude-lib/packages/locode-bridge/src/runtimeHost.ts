@@ -6,6 +6,8 @@ import {
   type ContextRuntimeOptions,
   type AgentTraceLevel,
   type PermissionAdapter,
+  type SkillProvider,
+  type McpAdapter,
   type RuntimeAttachment,
   type RuntimeTool,
   type ThinkingRuntimeOptions,
@@ -48,6 +50,8 @@ import {
   LOCODE_CONTEXT_GET_TOOL_NAME,
   LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
   LOCODE_DB_READ_CONTEXT_TOOL_NAME,
+  LOCODE_DICTIONARY_LIST_TOOL_NAME,
+  LOCODE_DICTIONARY_READ_TOOL_NAME,
   LOCODE_FILE_SEARCH_TOOL_NAME,
   LOCODE_FILE_READ_TOOL_NAME,
   LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
@@ -57,7 +61,10 @@ import {
   LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
   type LocodeArtifactService,
 } from '@local/claude-code-agent-locode-mcp/browser';
-import { createLocodeArtifactRuntimeTools } from '@local/claude-code-agent-locode-mcp/runtime-tools';
+import {
+  createLocodeArtifactRuntimeTools,
+  type LocodeSkillToolProvider,
+} from '@local/claude-code-agent-locode-mcp/runtime-tools';
 import { resolveAgentApiPath } from './agentApi.js';
 import type { LocodeWorkspaceAdapter } from './locodeWorkspaceAdapter.js';
 import type { LocodeAgentContext } from './plugin.js';
@@ -109,6 +116,8 @@ const DESIGN_MODE_ALLOWED_TOOL_NAMES = new Set([
   LOCODE_CONTEXT_GET_TOOL_NAME,
   LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
   LOCODE_DB_READ_CONTEXT_TOOL_NAME,
+  LOCODE_DICTIONARY_LIST_TOOL_NAME,
+  LOCODE_DICTIONARY_READ_TOOL_NAME,
   LOCODE_FILE_READ_TOOL_NAME,
   LOCODE_FILE_SEARCH_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
@@ -227,6 +236,30 @@ export async function createLocodeRuntimeHost(
   };
 
   const localSkillProvider = createBrowserSkillProvider();
+  const sessionSkillReadiness = createLocodeSessionSkillReadiness();
+  const skillsProvider = sessionSkillReadiness.trackSkillProvider(
+    engineId === 'pi'
+      ? createCompositeSkillProvider([
+          localSkillProvider,
+          createProxySkillProvider({
+            listEndpoint: resolveAgentApiPath('/api/agent/skills'),
+            loadEndpoint: resolveAgentApiPath('/api/agent/skill'),
+          }),
+        ])
+      : localSkillProvider,
+  );
+  const mcpAdapter =
+    engineId === 'claude'
+      ? sessionSkillReadiness.trackMcpAdapter(
+          createProxyMcpAdapter({
+            listEndpoint: resolveAgentApiPath('/api/agent/mcp/resources'),
+            readEndpoint: resolveAgentApiPath('/api/agent/mcp/resource'),
+            listSkillsEndpoint: resolveAgentApiPath('/api/agent/mcp/skills'),
+            loadSkillEndpoint: resolveAgentApiPath('/api/agent/mcp/skill'),
+            enableSkills: true,
+          }),
+        )
+      : undefined;
   const baseToolRegistry = createLocodeRuntimeToolRegistry({
     locodeDatabaseMcpTools: options.locodeDatabaseMcpTools,
     locodeMenuMcpTools: options.locodeMenuMcpTools,
@@ -235,6 +268,7 @@ export async function createLocodeRuntimeHost(
     runSavedTestCases: options.runSavedTestCases,
     chatMode,
     runtimeIdentity,
+    skillProviderForSession: sessionSkillReadiness.providerForSession,
   });
   const sharedRuntimeOptions: CreateRuntimeOptions = {
     defaultModel: options.model,
@@ -287,27 +321,8 @@ export async function createLocodeRuntimeHost(
       permissions: permissionAdapter,
       storage,
       agents: createLocodePageWriterAgentProvider(createBrowserAgentProvider()),
-      skills:
-        engineId === 'pi'
-          ? createCompositeSkillProvider([
-              localSkillProvider,
-              createProxySkillProvider({
-                listEndpoint: resolveAgentApiPath('/api/agent/skills'),
-                loadEndpoint: resolveAgentApiPath('/api/agent/skill'),
-              }),
-            ])
-          : localSkillProvider,
-      ...(engineId === 'claude'
-        ? {
-            mcp: createProxyMcpAdapter({
-              listEndpoint: resolveAgentApiPath('/api/agent/mcp/resources'),
-              readEndpoint: resolveAgentApiPath('/api/agent/mcp/resource'),
-              listSkillsEndpoint: resolveAgentApiPath('/api/agent/mcp/skills'),
-              loadSkillEndpoint: resolveAgentApiPath('/api/agent/mcp/skill'),
-              enableSkills: true,
-            }),
-          }
-        : {}),
+      skills: skillsProvider,
+      ...(mcpAdapter ? { mcp: mcpAdapter } : {}),
       lsp: createBrowserLspAdapter({ workspace: options.workspace }),
     },
     services: {
@@ -460,6 +475,9 @@ type LocodeRuntimeToolRegistryOptions = {
     | undefined;
   chatMode?: LocodeChatMode | undefined;
   runtimeIdentity?: LocodeRuntimeIdentity | undefined;
+  skillProviderForSession?:
+    | ((sessionId: string) => LocodeSkillToolProvider | undefined)
+    | undefined;
 };
 
 export function createLocodeRuntimeToolRegistry(
@@ -479,6 +497,10 @@ export function createLocodeRuntimeToolRegistry(
         {
           refreshWorkspace: registryOptions.refreshWorkspace,
           runSavedTestCases: registryOptions.runSavedTestCases,
+          // A confirmed metadata write is allowed only after this exact session
+          // successfully loads locode and locode-db through the real Skill provider.
+          // Hosts without observable session Skill state fail closed.
+          skillProviderForSession: registryOptions.skillProviderForSession,
         },
       );
       const tools = dedupeRuntimeToolsByName([
@@ -527,8 +549,90 @@ function isRuntimeToolRegistryOptions(
     'refreshWorkspace' in value ||
     'runSavedTestCases' in value ||
     'chatMode' in value ||
-    'runtimeIdentity' in value
+    'runtimeIdentity' in value ||
+    'skillProviderForSession' in value
   );
+}
+
+export interface LocodeSessionSkillReadiness {
+  trackSkillProvider(provider: SkillProvider): SkillProvider;
+  trackMcpAdapter(adapter: McpAdapter): McpAdapter;
+  providerForSession(sessionId: string): LocodeSkillToolProvider;
+}
+
+/**
+ * Records only successful Skill loads, keyed by the actual agent session.
+ * Merely installing or listing a bundle never satisfies a write gate.
+ */
+export function createLocodeSessionSkillReadiness(): LocodeSessionSkillReadiness {
+  const loadedSkillsBySession = new Map<string, Set<string>>();
+  const readSkills = (sessionId: string): Set<string> => {
+    const normalized = sessionId.trim();
+    let loaded = loadedSkillsBySession.get(normalized);
+    if (!loaded) {
+      loaded = new Set<string>();
+      loadedSkillsBySession.set(normalized, loaded);
+    }
+    return loaded;
+  };
+  const recordLoaded = (
+    requestedName: string,
+    loaded: { name?: string } | undefined,
+    sessionId: string | undefined,
+  ) => {
+    if (!loaded || !sessionId?.trim()) return;
+    const name = loaded.name?.trim() || requestedName.trim();
+    if (name) readSkills(sessionId).add(name);
+  };
+
+  return {
+    trackSkillProvider(provider) {
+      return {
+        listSkills: (context) => provider.listSkills(context),
+        async loadSkill(name, context) {
+          const loaded = await provider.loadSkill(name, context);
+          recordLoaded(name, loaded, context.sessionId);
+          return loaded;
+        },
+        ...(provider.activateForPaths
+          ? {
+              activateForPaths: (paths, context) => provider.activateForPaths!(paths, context),
+            }
+          : {}),
+        ...(provider.clearCache
+          ? {
+              clearCache() {
+                loadedSkillsBySession.clear();
+                provider.clearCache!();
+              },
+            }
+          : {}),
+      };
+    },
+    trackMcpAdapter(adapter) {
+      return {
+        listResources: (options) => adapter.listResources(options),
+        readResource: (uri, options) => adapter.readResource(uri, options),
+        ...(adapter.listSkills ? { listSkills: (context) => adapter.listSkills!(context) } : {}),
+        ...(adapter.loadSkill
+          ? {
+              async loadSkill(name, context) {
+                const loaded = await adapter.loadSkill!(name, context);
+                recordLoaded(name, loaded, context.sessionId);
+                return loaded;
+              },
+            }
+          : {}),
+      };
+    },
+    providerForSession(sessionId) {
+      return {
+        list: () => [],
+        read: () => '',
+        readSkills: readSkills(sessionId),
+      };
+    },
+  };
 }
 
 export async function runtimeAttachmentsFromFiles(

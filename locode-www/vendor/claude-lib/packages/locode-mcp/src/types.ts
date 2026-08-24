@@ -434,6 +434,108 @@ export interface LocodeDatabaseMetadataRelationSaveInput {
   confirmWrite?: boolean;
 }
 
+export type LocodeMetadataColumnBehaviorField =
+  | 'autoCreateRule'
+  | 'autoCreateCondition'
+  | 'autoCreateParam'
+  | 'referenceType'
+  | 'referenceData'
+  | 'checkRuleId'
+  | 'checkRuleParams'
+  | 'sensitiveType'
+  | 'lazyFetch'
+  | 'mandatory'
+  | 'columnComment'
+  | 'fieldLabelName';
+
+export interface LocodeDatabaseMetadataColumnUpdate {
+  columnName: string;
+  autoCreateRule?: string | null;
+  autoCreateCondition?: string | null;
+  autoCreateParam?: string | null;
+  referenceType?: string | null;
+  referenceData?: string | null;
+  checkRuleId?: string | null;
+  checkRuleParams?: Record<string, unknown> | string | null;
+  sensitiveType?: string | null;
+  lazyFetch?: boolean | null;
+  mandatory?: boolean | null;
+  columnComment?: string | null;
+  fieldLabelName?: string | null;
+}
+
+export interface LocodeDatabaseMetadataColumnsUpdateInput extends LocodeDatabaseTableSelector {
+  updates: LocodeDatabaseMetadataColumnUpdate[];
+  confirmWrite?: boolean;
+}
+
+export interface LocodeMetadataColumnDiff {
+  field: LocodeMetadataColumnBehaviorField;
+  before: unknown;
+  after: unknown;
+}
+
+export interface LocodeDatabaseMetadataColumnUpdateResultItem {
+  columnName: string;
+  endpoint: string;
+  diff: LocodeMetadataColumnDiff[];
+  before: Record<string, unknown>;
+  merged: Record<string, unknown>;
+  after?: Record<string, unknown>;
+}
+
+export interface LocodeDatabaseMetadataColumnsUpdateResult {
+  operation: 'update_metadata_columns';
+  confirmed: boolean;
+  requiresConfirmation: boolean;
+  resourceId: string;
+  tableId: string;
+  tableName?: string;
+  columns: LocodeDatabaseMetadataColumnUpdateResultItem[];
+  completedCount: number;
+  issues: string[];
+}
+
+export interface LocodeDictionaryListInput {
+  catalogCode?: string;
+  catalogName?: string;
+  pageNo?: number;
+  pageSize?: number;
+}
+
+export interface LocodeDictionaryCatalogSummary {
+  catalogCode: string;
+  catalogName?: string;
+  catalogType?: string;
+  topUnit?: string;
+  raw: Record<string, unknown>;
+}
+
+export interface LocodeDictionaryListResult {
+  topUnit?: string;
+  pageNo: number;
+  pageSize: number;
+  total?: number;
+  catalogs: LocodeDictionaryCatalogSummary[];
+}
+
+export interface LocodeDictionaryReadInput {
+  catalogCode: string;
+}
+
+export interface LocodeDictionaryEntry {
+  dataCode: string;
+  dataValue?: string;
+  extraCode?: string;
+  dataOrder?: number;
+  raw: Record<string, unknown>;
+}
+
+export interface LocodeDictionaryReadResult {
+  catalogCode: string;
+  entries: LocodeDictionaryEntry[];
+}
+
 export interface LocodeDatabaseDraftTableMutationResult {
   operation: 'create_draft_table' | 'save_draft_table_columns';
   confirmed: boolean;

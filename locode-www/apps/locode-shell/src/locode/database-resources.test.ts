@@ -37,6 +37,7 @@ import {
   testLocodeDatabaseConnection,
   unbindLocodeDatabaseResource,
   updateLocodeDatabaseResource,
+  updateLocodeDatabaseMetadataColumn,
   updateLocodeDatabaseResourceWorkflow,
   writeLocodeDatabaseResourceTableDesign,
   type LocodeDatabaseResourceApi,
@@ -661,6 +662,39 @@ describe('database resources adapters', () => {
         length: 18,
         scale: 0,
       }),
+    );
+  });
+
+  it('updates metadata column behavior through its dedicated endpoint only', async () => {
+    const client = {
+      request: vi.fn(async () => undefined),
+    } as unknown as LocodeApiClient;
+    const record = {
+      columnName: 'status',
+      columnType: 'VARCHAR',
+      maxLength: 32,
+      scale: 0,
+      primaryKey: false,
+      mandatory: true,
+      defaultValue: 'N',
+      autoCreateRule: 'U',
+      referenceType: '1',
+      referenceData: 'orderStatus',
+    };
+
+    await updateLocodeDatabaseMetadataColumn(client, {
+      tableId: 'meta-orders',
+      columnName: 'status',
+      record,
+    });
+
+    expect(client.request).toHaveBeenCalledOnce();
+    expect(client.request).toHaveBeenCalledWith('/res/meta/column/meta-orders/status', {
+      method: 'PUT',
+      body: record,
+    });
+    expect(vi.mocked(client.request).mock.calls.some(([path]) => path === '/res/table')).toBe(
+      false,
     );
   });
 
@@ -1364,6 +1398,8 @@ describe('database resources adapters', () => {
               comment: '客户主键',
               label: '客户编号',
               length: 32,
+              referenceType: '0',
+              reference: { kind: 'none', type: '0' },
               raw: expect.objectContaining({
                 columnName: 'CUSTOMER_ID',
                 columnLength: 32,
@@ -1377,6 +1413,8 @@ describe('database resources adapters', () => {
               fieldType: 'string',
               label: '客户名称',
               length: 100,
+              referenceType: '0',
+              reference: { kind: 'none', type: '0' },
               raw: expect.objectContaining({
                 columnName: 'CUSTOMER_NAME',
                 columnLength: 100,
@@ -1538,6 +1576,94 @@ describe('database resources adapters', () => {
     expect(schema.properties?.CUSTOMER_ID).toBeUndefined();
     expect(schema.properties?.CUSTOMER_NAME).toBeUndefined();
     expect(schema.properties?.CREATE_TIME).toBeUndefined();
+  });
+
+  it('exposes normalized metadata reference behavior and Desc display fields', async () => {
+    const client = {
+      request: vi
+        .fn()
+        .mockResolvedValueOnce({ tableId: 'meta-orders', tableName: 'ORDERS' })
+        .mockResolvedValueOnce({
+          objList: [
+            {
+              columnName: 'STATUS',
+              propertyName: 'status',
+              fieldType: 'string',
+              referenceType: '1',
+              referenceData: 'orderStatus',
+            },
+            {
+              columnName: 'OWNER_CODE',
+              propertyName: 'ownerCode',
+              fieldType: 'string',
+              referenceType: '1',
+              referenceData: 'userCode',
+            },
+            {
+              columnName: 'MAPPED_CODE',
+              propertyName: 'mappedCode',
+              fieldType: 'string',
+              referenceType: '1',
+              referenceData: '{"label":"mappedName"}',
+            },
+            {
+              columnName: 'EXPR_CODE',
+              propertyName: 'exprCode',
+              fieldType: 'string',
+              referenceType: '2',
+              referenceData: '{"label":"name"}',
+            },
+            {
+              columnName: 'SQL_CODE',
+              propertyName: 'sqlCode',
+              fieldType: 'string',
+              referenceType: '3',
+              referenceData: 'select name from types',
+            },
+            {
+              columnName: 'ADDRESS_CODE',
+              propertyName: 'addressCode',
+              fieldType: 'string',
+              referenceType: '4',
+              referenceData: '{"province":"provinceCode"}',
+            },
+            {
+              columnName: 'REGION_CODE',
+              propertyName: 'regionCode',
+              fieldType: 'string',
+              referenceType: '4',
+              referenceData: 'regionalAddress',
+            },
+          ],
+        }),
+    } as unknown as LocodeApiClient;
+
+    const schema = await readLocodeDatabaseMetadataTableSchema(
+      client,
+      { serviceId: 'svc-meta-orders', serviceName: '元数据', dbtype: 'postgresql' },
+      { tableId: 'meta-orders' },
+    );
+    expect(schema.kind).toBe('object');
+    if (schema.kind !== 'object') throw new Error('Expected object schema');
+    expect(schema.properties?.status).toMatchObject({ customType: 'dict:orderStatus' });
+    expect(schema.properties?.statusDesc?.source?.description).toContain('displayFor=status');
+    expect(schema.properties?.ownerCode).toMatchObject({ customType: 'system:user' });
+    expect(schema.properties?.ownerCodeDesc).toBeDefined();
+    expect(schema.properties?.mappedCode?.source?.description).toContain('referenceKind=json');
+    expect(schema.properties?.mappedCodeDesc).toBeUndefined();
+    expect(schema.properties?.exprCodeDesc).toBeDefined();
+    expect(schema.properties?.sqlCodeDesc).toBeDefined();
+    expect(schema.properties?.addressCode?.source?.description).toContain(
+      'referenceKind=compound-dictionary',
+    );
+    expect(schema.properties?.addressCodeDesc).toBeUndefined();
+    expect(schema.properties?.regionCode).toMatchObject({ customType: 'dict:regionalAddress' });
+    expect(schema.properties?.regionCode?.source?.description).toContain(
+      'referenceKind=compound-dictionary',
+    );
+    expect(schema.properties?.regionCodeDesc?.source?.description).toContain(
+      'displayFor=regionCode',
+    );
   });
 
   it('builds a three-layer schema bundle and reports staged progress', async () => {

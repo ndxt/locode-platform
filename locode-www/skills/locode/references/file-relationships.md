@@ -14,6 +14,10 @@ Do not generate folders, business metadata, pages, menus, APIs, or workflow file
 
 These capabilities are already integrated by Locode. Use reference fields when a business definition needs applicant, approver, employee, organization, role, permission, or approval data. Only create files for a custom business extension when the user explicitly asks for that extension.
 
+Use platform components for those references: `DictionaryPicker`, `UserPicker`, `UnitPicker`, and,
+only when explicitly required, `UnitUserPicker`. Do not generate local option APIs or tables for
+dictionary entries, users, units, or organization-person combinations.
+
 ## Approval Workflow Boundary
 
 Create workflow-related business files only when the requested business process explicitly needs approval. Do not add workflow files for ordinary CRUD, list, form, or detail pages.
@@ -117,10 +121,14 @@ Example:
 
 ## Common Flow
 
-1. DB metadata defines the business table and its primary key.
-2. Gateway query/detail/save/delete APIs use metadata `query` and `update` nodes for ordinary single-table CRUD.
+1. DB metadata defines the business table, primary key, generation rules, and reference behavior.
+   For existing published metadata, inspect catalogs and preview/confirm only allowlisted field
+   behavior through the exact dictionary/metadata MCP tools.
+2. Gateway query/detail APIs keep reference codes and expose normalized read-only display
+   properties; save/delete APIs submit codes only. A manual mapping/append derivation uses at least
+   `dict(catalogCode, value)`.
 3. Live backend ModuleInfo, or offline root `菜单.menu.json`, points to visible list, todo, or dashboard pages.
-4. List page `query` calls the query API and writes `tableData` plus `pagination` using backend fields `pageNo/pageSize/totalRows`. Keep these names in page state; do not ask the backend to return AntD `current/total`.
+4. List page `query` calls the query API and writes `tableData` plus `pagination` using backend fields `pageNo/pageSize/totalRows`. Reference columns display `reference.displayPropertyName` but keep the code property as `column.key` for backend sorting. Keep these names in page state; do not ask the backend to return AntD `current/total`.
 5. Add button calls `handleOpenForm`, opening the form dialog with empty params or navigating to the form page with empty query in route-jump mode.
 6. Edit button calls `handleEditRow(record)`, passing the real metadata primary key, for example `{ userCode: record.userCode }`, through the dialog payload or `navigate.to.query`.
 7. View button calls `handleViewDetail(record)`, passing the same real metadata primary key to the detail page.

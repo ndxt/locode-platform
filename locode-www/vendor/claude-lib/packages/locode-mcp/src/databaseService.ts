@@ -9,6 +9,8 @@ import type {
   LocodeDatabaseInsertTableRowsInput,
   LocodeDatabaseMetadataRelationSaveInput,
   LocodeDatabaseMetadataRelationSaveResult,
+  LocodeDatabaseMetadataColumnsUpdateInput,
+  LocodeDatabaseMetadataColumnsUpdateResult,
   LocodeDatabaseMetadataSyncInput,
   LocodeDatabaseMetadataSyncResult,
   LocodeDatabasePublishSqlPreviewResult,
@@ -26,6 +28,11 @@ import type {
   LocodeDatabaseTableSelector,
   LocodeDatabaseUpdateTableRowsInput,
   LocodeDatabaseWriteResult,
+  LocodeDictionaryListInput,
+  LocodeDictionaryListResult,
+  LocodeDictionaryReadInput,
+  LocodeDictionaryReadResult,
+  LocodeMetadataColumnBehaviorField,
 } from './types.js';
 import {
   extractList,
@@ -103,6 +110,212 @@ export class LocodeDatabaseService {
       },
       ...(tableContext ? { tableContext } : {}),
       issues,
+    };
+  }
+
+  async listDictionaries(
+    input: LocodeDictionaryListInput = {},
+  ): Promise<LocodeDictionaryListResult> {
+    const application = await this.options.getApplicationInfo();
+    const pageNo = positiveInteger(input.pageNo, 1);
+    const pageSize = Math.min(500, positiveInteger(input.pageSize, 100));
+    const payload = await this.options.client.request<unknown>('/res/dict', {
+      query: {
+        ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+        ...(normalizeString(input.catalogCode) ? { catalogCode: input.catalogCode } : {}),
+        ...(normalizeString(input.catalogName) ? { catalogName: input.catalogName } : {}),
+        pageNo,
+        pageSize,
+      },
+    });
+    const pageDesc = isRecord(payload) && isRecord(payload.pageDesc) ? payload.pageDesc : {};
+    const catalogs = extractList<unknown>(payload).flatMap((value) => {
+      if (!isRecord(value)) return [];
+      const catalogCode = firstString(value, ['catalogCode', 'code']);
+      if (!catalogCode) return [];
+      return [
+        {
+          catalogCode,
+          ...(firstString(value, ['catalogName', 'name'])
+            ? { catalogName: firstString(value, ['catalogName', 'name']) }
+            : {}),
+          ...(firstString(value, ['catalogType'])
+            ? { catalogType: firstString(value, ['catalogType']) }
+            : {}),
+          ...(firstString(value, ['topUnit']) ? { topUnit: firstString(value, ['topUnit']) } : {}),
+          raw: { ...value },
+        },
+      ];
+    });
+    const requestedCatalogCode = normalizeString(input.catalogCode);
+    if (
+      requestedCatalogCode &&
+      !catalogs.some((catalog) => catalog.catalogCode === requestedCatalogCode)
+    ) {
+      // GET /res/dict is scoped to the application's tenant and does not enumerate
+      // platform-level dictionaries. The unified option endpoint applies the real
+      // authenticated tenant-or-system visibility rule and also distinguishes an
+      // existing empty catalog from a missing one.
+      await this.assertDictionaryAccessible(requestedCatalogCode);
+      catalogs.push({
+        catalogCode: requestedCatalogCode,
+        raw: { catalogCode: requestedCatalogCode, visibility: 'authenticated-tenant-or-system' },
+      });
+    }
+    const totalFromPayload =
+      firstNumber(pageDesc, ['totalRows', 'total']) ??
+      firstNumber(isRecord(payload) ? payload : {}, ['total']);
+    const total =
+      totalFromPayload === undefined
+        ? catalogs.length
+        : Math.max(totalFromPayload, catalogs.length);
+    return {
+      ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+      pageNo,
+      pageSize,
+      ...(total !== undefined ? { total } : {}),
+      catalogs,
+    };
+  }
+
+  async readDictionary(input: LocodeDictionaryReadInput): Promise<LocodeDictionaryReadResult> {
+    const catalogCode = normalizeString(input.catalogCode);
+    if (!catalogCode) throw new Error('catalogCode is required.');
+    await this.assertDictionaryAccessible(catalogCode);
+    const payload = await this.options.client.request<unknown>(
+      `/res/dict/details/${encodeURIComponent(catalogCode)}`,
+    );
+    return {
+      catalogCode,
+      entries: extractList<unknown>(payload).flatMap((value) => {
+        if (!isRecord(value)) return [];
+        const dataCode = firstString(value, ['dataCode', 'code']);
+        if (!dataCode) return [];
+        return [
+          {
+            dataCode,
+            ...(firstString(value, ['dataValue', 'value', 'name'])
+              ? { dataValue: firstString(value, ['dataValue', 'value', 'name']) }
+              : {}),
+            ...(firstString(value, ['extraCode'])
+              ? { extraCode: firstString(value, ['extraCode']) }
+              : {}),
+            ...(firstNumber(value, ['dataOrder', 'sortNumber']) !== undefined
+              ? { dataOrder: firstNumber(value, ['dataOrder', 'sortNumber']) }
+              : {}),
+            raw: { ...value },
+          },
+        ];
+      }),
+    };
+  }
+
+  private async assertDictionaryAccessible(catalogCode: string): Promise<void> {
+    try {
+      await this.options.client.request<unknown>('/res/options/query', {
+        method: 'POST',
+        body: {
+          source: 'dictionary',
+          catalogCode,
+          pageNo: 1,
+          pageSize: 1,
+        },
+      });
+    } catch (error) {
+      throw new Error(`数据字典不存在或当前用户不可访问：${catalogCode}`, { cause: error });
+    }
+  }
+
+  async updateMetadataColumns(
+    input: LocodeDatabaseMetadataColumnsUpdateInput,
+  ): Promise<LocodeDatabaseMetadataColumnsUpdateResult> {
+    const resource = await this.resolveResource(input.resourceId);
+    const tables = await this.readMetadataTables(resource.serviceId);
+    const table = selectTable(tables, input);
+    if (!table) {
+      throw new Error(
+        '未从元数据表列表中匹配到目标表；请确认 resourceId/tableId/tableName/tableKey。',
+      );
+    }
+    const tableContext = await this.readMetadataTableContext(table);
+    const columnUpdates = normalizeMetadataColumnUpdates(input.updates);
+    const prepared: LocodeDatabaseMetadataColumnsUpdateResult['columns'] = [];
+    for (const update of columnUpdates) {
+      const before = await this.readMetadataColumn(table.tableId, update.columnName);
+      const merged = {
+        ...before,
+        ...update.changes,
+        tableId: table.tableId,
+        columnName: firstString(before, ['columnName']) ?? update.columnName,
+      };
+      await this.validateMetadataColumnConfiguration(merged, tableContext.columns);
+      prepared.push({
+        columnName: String(merged.columnName),
+        endpoint: `/res/meta/column/${encodeURIComponent(table.tableId)}/${encodeURIComponent(
+          String(merged.columnName),
+        )}`,
+        diff: metadataColumnDiff(before, merged, Object.keys(update.changes)),
+        before,
+        merged,
+      });
+    }
+
+    const baseResult = {
+      operation: 'update_metadata_columns' as const,
+      resourceId: resource.serviceId,
+      tableId: table.tableId,
+      ...(table.tableName ? { tableName: table.tableName } : {}),
+    };
+    if (input.confirmWrite !== true) {
+      return {
+        ...baseResult,
+        confirmed: false,
+        requiresConfirmation: true,
+        columns: prepared,
+        completedCount: 0,
+        issues: ['写入预览：传 confirmWrite:true 后才会逐字段更新真实元数据。'],
+      };
+    }
+
+    let completedCount = 0;
+    try {
+      for (const item of prepared) {
+        if (item.diff.length > 0) {
+          await this.options.client.request<unknown>(item.endpoint, {
+            method: 'PUT',
+            body: item.merged,
+          });
+        }
+        completedCount += 1;
+      }
+    } catch (error) {
+      this.metadataTableContextCache.clear();
+      const recovered = await this.rereadMetadataColumns(table.tableId, prepared);
+      throw new LocodePartialWriteError(error, {
+        completedCount,
+        failureTarget: prepared[completedCount]?.columnName,
+        result: {
+          ...baseResult,
+          confirmed: true,
+          requiresConfirmation: false,
+          columns: recovered,
+          completedCount,
+          issues: [
+            '部分字段可能已提交；已清理元数据缓存并逐字段回读当前状态，请根据 after 继续修复。',
+          ],
+        } satisfies LocodeDatabaseMetadataColumnsUpdateResult,
+      });
+    }
+
+    this.metadataTableContextCache.clear();
+    const columns = await this.rereadMetadataColumns(table.tableId, prepared);
+    return {
+      ...baseResult,
+      confirmed: true,
+      requiresConfirmation: false,
+      columns,
+      completedCount,
+      issues: [],
     };
   }
 
@@ -813,6 +1026,337 @@ export class LocodeDatabaseService {
       rawTable,
     };
   }
+
+  private async readMetadataColumn(
+    tableId: string,
+    columnName: string,
+  ): Promise<Record<string, unknown>> {
+    const payload = await this.options.client.request<unknown>(
+      `/res/meta/columns/${encodeURIComponent(tableId)}`,
+      {
+        query: { tableId, columnName, pageNo: 1, pageSize: 2 },
+      },
+    );
+    const normalizedName = columnName.trim().toLowerCase();
+    const matches = extractList<unknown>(payload)
+      .filter(isRecord)
+      .filter((column) =>
+        [firstString(column, ['columnName']), firstString(column, ['propertyName'])].some(
+          (candidate) => candidate?.trim().toLowerCase() === normalizedName,
+        ),
+      );
+    if (matches.length !== 1) {
+      throw new Error(
+        matches.length === 0
+          ? `元数据字段不存在：${tableId}.${columnName}`
+          : `元数据字段选择不唯一：${tableId}.${columnName}`,
+      );
+    }
+    return { ...matches[0]! };
+  }
+
+  private async validateMetadataColumnConfiguration(
+    column: Record<string, unknown>,
+    tableColumns: Record<string, unknown>[],
+  ): Promise<void> {
+    const columnName = String(column.columnName);
+    const autoCreateRule = normalizeString(column.autoCreateRule) ?? 'N';
+    const autoCreateParam = normalizeString(column.autoCreateParam);
+    if (['C', 'F', 'S'].includes(autoCreateRule) && !autoCreateParam) {
+      throw new Error(`字段 ${columnName} 的生成规则 ${autoCreateRule} 必须填写 autoCreateParam。`);
+    }
+    if (autoCreateRule === 'U') {
+      const length = firstNumber(column, ['columnLength', 'maxLength', 'length']);
+      const fieldType = (
+        firstString(column, ['fieldType', 'columnType', 'type']) ?? ''
+      ).toLowerCase();
+      if (fieldType && !/char|string|text|varchar/.test(fieldType)) {
+        throw new Error(`字段 ${columnName} 使用 UUID 规则时必须是字符串字段。`);
+      }
+      if (length !== undefined && length > 0 && length < 32) {
+        throw new Error(`字段 ${columnName} 使用 UUID 规则时长度不能小于 32。`);
+      }
+    }
+    if (autoCreateRule === 'A') {
+      if (!readTruthy(column.primaryKey)) {
+        throw new Error(`字段 ${columnName} 使用自增 ID 规则时必须是主键。`);
+      }
+      const autoIncrement = readOptionalTruthy(column, [
+        'autoIncrement',
+        'isAutoIncrement',
+        'identity',
+      ]);
+      if (autoIncrement === false) {
+        throw new Error(`字段 ${columnName} 使用自增 ID 规则时必须是真实物理自增列。`);
+      }
+    }
+    if (autoCreateRule === 'O') {
+      const primaryKeyCount = tableColumns.filter((item) => readTruthy(item.primaryKey)).length;
+      if (!readTruthy(column.primaryKey) || primaryKeyCount < 2) {
+        throw new Error(`字段 ${columnName} 使用子表顺序号规则时必须属于复合主键。`);
+      }
+    }
+
+    const referenceType = normalizeString(column.referenceType) ?? '0';
+    const referenceData = normalizeString(column.referenceData);
+    if (referenceType === '0' && referenceData) {
+      throw new Error(`字段 ${columnName} 的 referenceType=0 时必须清空 referenceData。`);
+    }
+    if (['1', '2', '3', '4'].includes(referenceType) && !referenceData) {
+      throw new Error(
+        `字段 ${String(column.columnName)} 的引用类型 ${referenceType} 必须填写 referenceData。`,
+      );
+    }
+    if (referenceData && referenceData.length > 256) {
+      throw new Error(`字段 ${columnName} 的 referenceData 长度不能超过 256。`);
+    }
+    const propertyName =
+      firstString(column, ['propertyName']) ?? toLowerCamelIdentifier(columnName);
+    let derivedNames: string[] = [];
+    let catalogCodes: string[] = [];
+    if (referenceType === '1' && referenceData) {
+      if (referenceData.trimStart().startsWith('{')) {
+        const mappings = parseMetadataReferenceObject(referenceData, {
+          label: `字段 ${columnName} 的 type-1 引用映射`,
+          requireNonEmpty: true,
+          requireCatalogValues: true,
+        });
+        derivedNames = mappings.map(([key]) => key);
+        catalogCodes = mappings.map(([, value]) => value!);
+      } else {
+        if (referenceData.trimStart().startsWith('[')) {
+          throw new Error(`字段 ${columnName} 的 type-1 JSON 引用必须是对象。`);
+        }
+        derivedNames = [`${propertyName}Desc`];
+        catalogCodes = [referenceData];
+      }
+    } else if (referenceType === '2' && referenceData) {
+      parseMetadataReferenceObject(referenceData, {
+        label: `字段 ${columnName} 的 type-2 JSON 引用`,
+      });
+      derivedNames = [`${propertyName}Desc`];
+    } else if (referenceType === '3' && referenceData) {
+      derivedNames = [`${propertyName}Desc`];
+    } else if (referenceType === '4' && referenceData) {
+      if (referenceData.trimStart().startsWith('{')) {
+        const mappings = parseMetadataReferenceObject(referenceData, {
+          label: `字段 ${columnName} 的复合字典映射`,
+          requireNonEmpty: true,
+          requireCatalogValues: true,
+        });
+        derivedNames = mappings.map(([key]) => key);
+        catalogCodes = mappings.map(([, value]) => value!);
+      } else {
+        derivedNames = [`${propertyName}Desc`];
+        catalogCodes = [referenceData];
+      }
+    }
+    for (const derivedName of derivedNames) {
+      const conflict = tableColumns.find((item) => {
+        const itemColumnName = firstString(item, ['columnName']);
+        if (itemColumnName?.toLowerCase() === columnName.toLowerCase()) return false;
+        const itemPropertyName =
+          firstString(item, ['propertyName']) ??
+          (itemColumnName ? toLowerCamelIdentifier(itemColumnName) : undefined);
+        return itemPropertyName?.toLowerCase() === derivedName.toLowerCase();
+      });
+      if (conflict) {
+        throw new Error(
+          `字段 ${columnName} 的派生属性 ${derivedName} 与物理字段 ${String(
+            conflict.columnName,
+          )} 冲突。`,
+        );
+      }
+    }
+    for (const catalogCode of new Set(catalogCodes)) {
+      if (catalogCode === 'userCode' || catalogCode === 'unitCode') continue;
+      await this.assertDictionaryAccessible(catalogCode);
+    }
+  }
+
+  private async rereadMetadataColumns(
+    tableId: string,
+    prepared: LocodeDatabaseMetadataColumnsUpdateResult['columns'],
+  ): Promise<LocodeDatabaseMetadataColumnsUpdateResult['columns']> {
+    return await Promise.all(
+      prepared.map(async (item) => {
+        try {
+          return { ...item, after: await this.readMetadataColumn(tableId, item.columnName) };
+        } catch {
+          return item;
+        }
+      }),
+    );
+  }
+}
+
+const METADATA_COLUMN_BEHAVIOR_FIELDS = new Set<LocodeMetadataColumnBehaviorField>([
+  'autoCreateRule',
+  'autoCreateCondition',
+  'autoCreateParam',
+  'referenceType',
+  'referenceData',
+  'checkRuleId',
+  'checkRuleParams',
+  'sensitiveType',
+  'lazyFetch',
+  'mandatory',
+  'columnComment',
+  'fieldLabelName',
+]);
+
+interface NormalizedMetadataColumnUpdate {
+  columnName: string;
+  changes: Partial<Record<LocodeMetadataColumnBehaviorField, unknown>>;
+}
+
+function normalizeMetadataColumnUpdates(value: unknown): NormalizedMetadataColumnUpdate[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new Error('updates must contain at least one metadata-column update.');
+  }
+  if (value.length > 100) throw new Error('updates cannot contain more than 100 items.');
+  const seen = new Set<string>();
+  return value.map((candidate, index) => {
+    if (!isRecord(candidate)) throw new Error(`updates[${index}] must be an object.`);
+    const columnName = normalizeString(candidate.columnName);
+    if (!columnName) throw new Error(`updates[${index}].columnName is required.`);
+    const normalizedName = columnName.toLowerCase();
+    if (seen.has(normalizedName)) throw new Error(`columnName cannot repeat: ${columnName}`);
+    seen.add(normalizedName);
+    const changes: Partial<Record<LocodeMetadataColumnBehaviorField, unknown>> = {};
+    for (const [field, rawValue] of Object.entries(candidate)) {
+      if (field === 'columnName') continue;
+      if (!METADATA_COLUMN_BEHAVIOR_FIELDS.has(field as LocodeMetadataColumnBehaviorField)) {
+        throw new Error(`updates[${index}] contains unsupported field: ${field}`);
+      }
+      const typedField = field as LocodeMetadataColumnBehaviorField;
+      if (
+        (typedField === 'lazyFetch' || typedField === 'mandatory') &&
+        rawValue !== null &&
+        typeof rawValue !== 'boolean'
+      ) {
+        throw new Error(`updates[${index}].${field} must be a boolean or null.`);
+      }
+      if (
+        typedField === 'checkRuleParams' &&
+        rawValue !== null &&
+        typeof rawValue !== 'string' &&
+        !isRecord(rawValue)
+      ) {
+        throw new Error(`updates[${index}].checkRuleParams must be an object, string, or null.`);
+      }
+      if (
+        typedField !== 'lazyFetch' &&
+        typedField !== 'mandatory' &&
+        typedField !== 'checkRuleParams' &&
+        rawValue !== null &&
+        typeof rawValue !== 'string'
+      ) {
+        throw new Error(`updates[${index}].${field} must be a string or null.`);
+      }
+      if (
+        typedField === 'autoCreateRule' &&
+        rawValue !== null &&
+        (typeof rawValue !== 'string' ||
+          !['N', 'C', 'F', 'U', 'S', 'A', 'O', 'W'].includes(rawValue))
+      ) {
+        throw new Error(`updates[${index}].autoCreateRule is invalid.`);
+      }
+      if (
+        typedField === 'autoCreateCondition' &&
+        rawValue !== null &&
+        (typeof rawValue !== 'string' || !['N', 'A'].includes(rawValue))
+      ) {
+        throw new Error(`updates[${index}].autoCreateCondition is invalid.`);
+      }
+      if (
+        typedField === 'referenceType' &&
+        rawValue !== null &&
+        (typeof rawValue !== 'string' || !['0', '1', '2', '3', '4'].includes(rawValue))
+      ) {
+        throw new Error(`updates[${index}].referenceType is invalid.`);
+      }
+      changes[typedField] = rawValue;
+    }
+    if (Object.keys(changes).length === 0) {
+      throw new Error(`updates[${index}] must contain at least one allowlisted field.`);
+    }
+    return { columnName, changes };
+  });
+}
+
+function metadataColumnDiff(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  fields: string[],
+): LocodeDatabaseMetadataColumnsUpdateResult['columns'][number]['diff'] {
+  return fields.flatMap((field) => {
+    const typedField = field as LocodeMetadataColumnBehaviorField;
+    if (!METADATA_COLUMN_BEHAVIOR_FIELDS.has(typedField)) return [];
+    const previous = before[field] ?? null;
+    const next = after[field] ?? null;
+    return Object.is(previous, next) ? [] : [{ field: typedField, before: previous, after: next }];
+  });
+}
+
+function readTruthy(value: unknown): boolean {
+  return (
+    value === true ||
+    value === 1 ||
+    value === '1' ||
+    value === 'T' ||
+    value === 'Y' ||
+    (typeof value === 'string' && value.toLowerCase() === 'true')
+  );
+}
+
+function readOptionalTruthy(value: Record<string, unknown>, keys: string[]): boolean | undefined {
+  for (const key of keys) {
+    if (Object.prototype.hasOwnProperty.call(value, key)) return readTruthy(value[key]);
+  }
+  return undefined;
+}
+
+function toLowerCamelIdentifier(value: string): string {
+  const parts = value
+    .trim()
+    .split(/[^A-Za-z0-9$]+/)
+    .filter(Boolean);
+  if (parts.length === 0) return value.trim();
+  return `${parts[0]!.toLowerCase()}${parts
+    .slice(1)
+    .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1).toLowerCase()}`)
+    .join('')}`;
+}
+
+function parseMetadataReferenceObject(
+  value: string,
+  options: {
+    label: string;
+    requireNonEmpty?: boolean;
+    requireCatalogValues?: boolean;
+  },
+): Array<[string, string | undefined]> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    throw new Error(`${options.label} 必须是合法 JSON 对象。`);
+  }
+  if (!isRecord(parsed)) throw new Error(`${options.label} 必须是合法 JSON 对象。`);
+  const entries = Object.entries(parsed);
+  if (options.requireNonEmpty && entries.length === 0) {
+    throw new Error(`${options.label} 不能为空。`);
+  }
+  return entries.map(([key, rawValue]) => {
+    if (!/^[A-Za-z_$][\w$]*$/.test(key)) {
+      throw new Error(`${options.label} 包含非法派生属性名：${key}`);
+    }
+    if (!options.requireCatalogValues) return [key, undefined];
+    const catalogCode = normalizeString(rawValue);
+    if (!catalogCode) throw new Error(`${options.label} 的字典代码不能为空：${key}`);
+    return [key, catalogCode];
+  });
 }
 
 interface ResolvedColumn {

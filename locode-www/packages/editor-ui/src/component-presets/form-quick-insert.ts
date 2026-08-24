@@ -236,6 +236,31 @@ function createFieldNodeIds(formNodeId: string | undefined, field: MetadataSchem
 
 function createControlNode(field: MetadataSchemaField, id: string): SchemaNode {
   const label = getFieldLabel(field);
+  if (field.schema.customType === 'system:user') {
+    return {
+      id,
+      component: 'UserPicker',
+      props: { allowClear: true, placeholder: `请选择${label}` },
+    };
+  }
+  if (field.schema.customType === 'system:unit') {
+    return {
+      id,
+      component: 'UnitPicker',
+      props: { allowClear: true, placeholder: `请选择${label}` },
+    };
+  }
+  if (field.catalogCode && field.referenceKind === 'dictionary') {
+    return {
+      id,
+      component: 'DictionaryPicker',
+      props: {
+        allowClear: true,
+        catalogCode: field.catalogCode,
+        placeholder: `请选择${label}`,
+      },
+    };
+  }
   if (field.schema.enum && field.schema.enum.length > 0) {
     return {
       id,

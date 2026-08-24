@@ -147,18 +147,24 @@ Use `toDate(...)` before date arithmetic. A string date is still a string.
 
 ## Locode Extension Functions
 
-| Function     | Syntax                                    | Notes                                                                                                                 |
-| ------------ | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `uuid`       | `uuid()`                                  | 32-character UUID string; do not use for API document ids                                                             |
-| `sha256`     | `sha256(value)`                           | Stable lowercase SHA-256 hex; null/no argument returns null; non-strings use key-sorted JSON and preserve array order |
-| `dict`       | `dict(catalog, value, field?, keepNull?)` | Depends on dictionary repository, `topUnit`, language                                                                 |
-| `dictTrans`  | `dictTrans(catalog, expression)`          | Depends on dictionary repository                                                                                      |
-| `size`       | `size(value)`                             | Collection/map/array length, scalar 1, null 0                                                                         |
-| `fileToText` | `fileToText(file)`                        | Depends on file input and Tika extraction                                                                             |
-| `loadFile`   | `loadFile(fileId)`                        | Runtime flow extension, depends on file service                                                                       |
+| Function     | Syntax                                      | Notes                                                                                                                                     |
+| ------------ | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `uuid`       | `uuid()`                                    | 32-character UUID string; do not use for API document ids                                                                                 |
+| `sha256`     | `sha256(value)`                             | Stable lowercase SHA-256 hex; null/no argument returns null; non-strings use key-sorted JSON and preserve array order                     |
+| `dict`       | `dict(catalog, value[, field[, keepNull]])` | First two arguments are required; tenant/language come from authenticated runtime context; catalogs may include `userCode` and `unitCode` |
+| `dictTrans`  | `dictTrans(catalog, expression)`            | Depends on dictionary repository                                                                                                          |
+| `size`       | `size(value)`                               | Collection/map/array length, scalar 1, null 0                                                                                             |
+| `fileToText` | `fileToText(file)`                          | Depends on file input and Tika extraction                                                                                                 |
+| `loadFile`   | `loadFile(fileId)`                          | Runtime flow extension, depends on file service                                                                                           |
 
 Do not generate dictionary or file extraction functions unless the API runtime definitely has the
 required dictionary/file data.
+
+The normal translation call is binary: `dict("orderStatus", status)`. It accepts comma-separated
+code values and returns comma-separated display values. The optional `field` selects dictionary
+attributes such as `dataValue`, `dataCode`, `dataDesc`, `extraCode`, `parentCode`, `dataOrder`, or
+`dataStatus`; `keepNull` controls whether unresolved codes are preserved. Do not pass `topUnit`
+from a client request—the expression obtains tenant and language from the authenticated runtime.
 
 ## Known Tested Edge Behavior
 

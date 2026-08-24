@@ -40,6 +40,17 @@ const FORM_VALUE_CONTROL_COMPONENTS = new Set([
   'Slider',
   'ColorPicker',
   'Transfer',
+  'DictionaryPicker',
+  'UserPicker',
+  'UnitPicker',
+  'UnitUserPicker',
+]);
+
+const SYSTEM_PICKER_COMPONENTS = new Set([
+  'DictionaryPicker',
+  'UserPicker',
+  'UnitPicker',
+  'UnitUserPicker',
 ]);
 
 if (!root) {
@@ -579,6 +590,19 @@ function validateListSorterFlow(filePath, doc) {
         `${filePath}: sortable Table ${table.id ?? '<unknown>'} must pass event[2] as sorter in events.onChange`,
       );
     }
+    const columns = Array.isArray(table.props?.columns) ? table.props.columns : [];
+    for (const column of columns) {
+      if (
+        isObject(column) &&
+        typeof column.dataIndex === 'string' &&
+        column.dataIndex.endsWith('Desc') &&
+        (typeof column.key !== 'string' || !column.key || column.key === column.dataIndex)
+      ) {
+        errors.push(
+          `${filePath}: reference column ${column.dataIndex} must keep its code property in column.key so backend sorting does not submit the derived Desc field`,
+        );
+      }
+    }
   }
 
   if (!hasMethod(doc, 'handleTableChange')) {
@@ -592,7 +616,7 @@ function validateListSorterFlow(filePath, doc) {
       !/\bsort\s*:/.test(handleTableChangeText)
     ) {
       errors.push(
-        `${filePath}: methods.handleTableChange must write params.sorter.field/order into state.sorter.sort/order`,
+        `${filePath}: methods.handleTableChange must write (params.sorter.columnKey || params.sorter.field)/order into state.sorter.sort/order`,
       );
     }
     if (/order\s*:\s*params\.sorter\.order\b(?!\s*===)/.test(handleTableChangeText)) {
@@ -918,6 +942,48 @@ function validateSelectUsage(filePath, doc) {
 
     validateOptions(options);
   }
+}
+
+function validateSystemPickerUsage(filePath, doc) {
+  visit(doc, (value) => {
+    if (!isObject(value) || !SYSTEM_PICKER_COMPONENTS.has(value.component)) return;
+    const props = isObject(value.props) ? value.props : {};
+    if (
+      value.component === 'DictionaryPicker' &&
+      (typeof props.catalogCode !== 'string' || !props.catalogCode.trim())
+    ) {
+      errors.push(
+        `${filePath}: DictionaryPicker ${value.id ?? '<unknown>'} requires props.catalogCode`,
+      );
+    }
+    if (value.component === 'DictionaryPicker') {
+      for (const unsupported of [
+        'unitCode',
+        'includeSubUnits',
+        'formula',
+        'formulaCode',
+        'calcParams',
+      ]) {
+        if (Object.prototype.hasOwnProperty.call(props, unsupported)) {
+          errors.push(
+            `${filePath}: DictionaryPicker ${value.id ?? '<unknown>'} does not support props.${unsupported}; system-directory filters belong to UserPicker, UnitPicker, and UnitUserPicker`,
+          );
+        }
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(props, 'permissionExpression')) {
+      errors.push(
+        `${filePath}: ${value.component} ${value.id ?? '<unknown>'} must use props.formula for the server permission expression; permissionExpression is not a picker contract prop`,
+      );
+    }
+    if (props.pageSize !== undefined && !isDynamicRef(props.pageSize)) {
+      if (typeof props.pageSize !== 'number' || props.pageSize < 1) {
+        errors.push(
+          `${filePath}: ${value.component} ${value.id ?? '<unknown>'} props.pageSize must be a positive number`,
+        );
+      }
+    }
+  });
 }
 
 function isMobilePageDoc(doc) {
@@ -1554,6 +1620,7 @@ function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
   validateFormItemCollectionNames(filePath, doc);
   validateTableColumnRenders(filePath, doc);
   validateSelectUsage(filePath, doc);
+  validateSystemPickerUsage(filePath, doc);
   validateTextAreaUsage(filePath, doc);
   validateButtonIconUsage(filePath, doc);
   validateDateExpressionUsage(filePath, doc);

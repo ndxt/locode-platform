@@ -248,6 +248,125 @@ test('Gateway swagger inference uses metadata fields for save and delete APIs', 
   assert.equal(deleteInference.responseSchema.properties?.deletedCount?.type, 'integer');
 });
 
+test('metadata references add read-only Desc fields to responses but never write requests', async () => {
+  const context = {
+    ...metadataTableContext(),
+    columns: [
+      ...metadataTableContext().columns,
+      {
+        propertyName: 'status',
+        columnName: 'STATUS',
+        fieldType: 'varchar',
+        referenceType: '1',
+        referenceData: 'orderStatus',
+      },
+      {
+        propertyName: 'ownerId',
+        columnName: 'OWNER_ID',
+        fieldType: 'varchar',
+        reference: { kind: 'user', displayPropertyName: 'ownerName' },
+      },
+      {
+        propertyName: 'unitId',
+        columnName: 'UNIT_ID',
+        fieldType: 'varchar',
+        reference: { kind: 'unit' },
+      },
+      {
+        propertyName: 'category',
+        columnName: 'CATEGORY',
+        fieldType: 'varchar',
+        referenceType: '1',
+        referenceData: JSON.stringify({ categoryName: 'name', categoryColor: 'color' }),
+      },
+      {
+        propertyName: 'region',
+        columnName: 'REGION',
+        fieldType: 'varchar',
+        referenceType: '4',
+        referenceData: JSON.stringify({ provinceName: 'provinceCatalog' }),
+      },
+      {
+        propertyName: 'district',
+        columnName: 'DISTRICT',
+        fieldType: 'varchar',
+        referenceType: '4',
+        referenceData: 'districtCatalog',
+      },
+      {
+        propertyName: 'level',
+        columnName: 'LEVEL',
+        fieldType: 'varchar',
+        referenceType: '2',
+        referenceData: JSON.stringify({ A: '高级' }),
+      },
+      {
+        propertyName: 'source',
+        columnName: 'SOURCE',
+        fieldType: 'varchar',
+        referenceType: '3',
+        referenceData: 'select code, name from source_catalog',
+      },
+    ],
+  };
+  const document = {
+    id: 'api-reference-save',
+    name: '引用字段保存',
+    type: 'api-gateway' as const,
+    nodes: [
+      {
+        id: 'save',
+        kind: 'update',
+        config: {
+          tableId: 'table-stock',
+          updateType: 'new',
+          data: { __type__: 'variable', value: '__request_body' },
+        },
+      },
+      {
+        id: 'end',
+        kind: 'end',
+        config: { returnData: { __type__: 'variable', value: 'save' } },
+      },
+    ],
+    edges: [{ id: 'e1', source: 'save', target: 'end' }],
+  };
+  const inference = await inferGatewaySwaggerSchemas(document, {
+    resolveMetadataTable: async () => context,
+  });
+
+  for (const propertyName of [
+    'statusDesc',
+    'ownerName',
+    'unitIdDesc',
+    'districtDesc',
+    'levelDesc',
+    'sourceDesc',
+  ]) {
+    assert.deepEqual(inference.responseSchema.properties?.[propertyName], {
+      type: 'string',
+      readOnly: true,
+    });
+    assert.equal(inference.requestSchema.properties?.[propertyName], undefined);
+    assert.equal(inference.requestSchema.required?.includes(propertyName), false);
+  }
+  assert.equal(inference.responseSchema.properties?.ownerIdDesc, undefined);
+  for (const propertyName of ['categoryName', 'categoryColor']) {
+    assert.deepEqual(inference.responseSchema.properties?.[propertyName], {
+      type: 'string',
+      readOnly: true,
+    });
+    assert.equal(inference.requestSchema.properties?.[propertyName], undefined);
+  }
+  assert.deepEqual(inference.responseSchema.properties?.provinceName, {
+    type: 'string',
+    readOnly: true,
+  });
+  assert.equal(inference.requestSchema.properties?.provinceName, undefined);
+  assert.equal(inference.responseSchema.properties?.regionDesc, undefined);
+  assert.equal(inference.responseSchema.properties?.categoryDesc, undefined);
+});
+
 test('Gateway swagger inference parses SQL aliases and propagates assignment fields', async () => {
   const document = {
     id: 'api-sql',

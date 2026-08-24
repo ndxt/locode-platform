@@ -26,6 +26,7 @@ import {
   type CanvasToolMode,
   type MinimapModel,
 } from '@shenbi/editor-ui';
+import type { MetadataColumnBehaviorPersistenceFields } from '@shenbi/schema';
 import {
   Download,
   Focus,
@@ -3113,6 +3114,71 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     [compareResult?.tables, selectedNode],
   );
   const selectedMetadataTableId = selectedCompareTable?.metadataTableId?.trim() ?? '';
+  const selectedMetadataTable = useMemo(
+    () =>
+      compareResult?.metadataSnapshot.tables.find(
+        (table) =>
+          (selectedMetadataTableId && table.id === selectedMetadataTableId) ||
+          normalizeTableNameForCompare(table.tableName) ===
+            normalizeTableNameForCompare(selectedNode?.data.tableName ?? ''),
+      ) ?? null,
+    [compareResult?.metadataSnapshot.tables, selectedMetadataTableId, selectedNode?.data.tableName],
+  );
+  const resolvedSelectedMetadataTableId =
+    selectedMetadataTableId || selectedMetadataTable?.id?.trim() || '';
+  const handleConfigureMetadataColumn = useCallback(
+    async (column: ColumnDef, values: MetadataColumnBehaviorPersistenceFields) => {
+      if (!hasFileId || !selectedNode || !resolvedSelectedMetadataTableId) {
+        throw new Error('当前字段尚未纳入元数据，暂时无法保存配置。');
+      }
+      if (!commandAccess) {
+        throw new Error('当前工作区命令不可用，请稍后重试。');
+      }
+      if (!column.raw) {
+        throw new Error('缺少元数据字段的完整原始快照，为避免覆盖结构信息已停止保存。');
+      }
+
+      const schemaBundle = (await commandAccess.execute(
+        'locode.database.updateMetadataColumn',
+        {
+          fileId,
+          tableName: selectedNode.data.tableName,
+          tableId: resolvedSelectedMetadataTableId,
+          columnName: column.name,
+          original: { ...column.raw },
+          values,
+        },
+      )) as DatabaseSchemaBundle | undefined;
+      if (!schemaBundle) {
+        throw new Error('字段配置已保存，但元数据详情刷新失败，请重新打开数据库资源。');
+      }
+
+      const nextDocument = syncDocumentWithSchemaBundle(document, schemaBundle);
+      replaceDocument(nextDocument, { markDirty: false });
+      const refreshedResult = compareDatabaseSchemas(nextDocument, schemaBundle.metadata, {
+        draftSnapshot: schemaBundle.draft,
+        physicalDrift: schemaBundle.physicalDrift,
+        scannedAt: schemaBundle.scannedAt,
+        debugDifferences: true,
+        debugSource: 'updateMetadataColumn',
+      });
+      setCompareResult(fileId, refreshedResult);
+      setFocusedCompareTable(fileId, selectedNode.data.tableName);
+      feedbackAccess?.notifications?.success?.(`已保存字段「${column.name}」元数据配置。`);
+    },
+    [
+      commandAccess,
+      document,
+      feedbackAccess,
+      fileId,
+      hasFileId,
+      replaceDocument,
+      resolvedSelectedMetadataTableId,
+      selectedNode,
+      setCompareResult,
+      setFocusedCompareTable,
+    ],
+  );
   const selectedTableDataCompareKind = selectedNode?.data.compareKind;
   const canSyncSelectedNodeMetadata = useMemo(
     () => Boolean(isLocodeResourceFile && canSyncMetadataFromNode(selectedNode)),
@@ -3672,6 +3738,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           tableDataLoading={selectedTableDataLoading}
           tableDataError={selectedTableDataError}
           hasRemoteTableDataSource={Boolean(selectedCompareTable?.metadataTableId?.trim())}
+          metadataColumns={selectedMetadataTable?.columns}
+          onConfigureMetadataColumn={
+            resolvedSelectedMetadataTableId ? handleConfigureMetadataColumn : undefined
+          }
           onRefreshTableData={isLocodeResourceFile ? refreshSelectedTableData : undefined}
           onTableDataPageChange={
             isLocodeResourceFile ? handleSelectedTableDataPageChange : undefined

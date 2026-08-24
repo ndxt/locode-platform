@@ -86,6 +86,9 @@ importers:
       '@shenbi/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@shenbi/locode-runtime-components':
+        specifier: workspace:*
+        version: link:../../packages/locode-runtime-components
       '@shenbi/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -289,6 +292,9 @@ importers:
       '@shenbi/locode-mcp-activity':
         specifier: workspace:*
         version: link:../../packages/locode-mcp-activity
+      '@shenbi/locode-runtime-components':
+        specifier: workspace:*
+        version: link:../../packages/locode-runtime-components
       '@shenbi/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -486,6 +492,9 @@ importers:
       '@shenbi/locode-mcp-activity':
         specifier: workspace:*
         version: link:../../packages/locode-mcp-activity
+      '@shenbi/locode-runtime-components':
+        specifier: workspace:*
+        version: link:../../packages/locode-runtime-components
       '@shenbi/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -1900,7 +1909,7 @@ importers:
   packages/locode-mcp:
     dependencies:
       '@locode2/skills':
-        specifier: workspace:1.0.4
+        specifier: workspace:1.1.0
         version: link:../locode-skills
     devDependencies:
       '@types/node':
@@ -1924,6 +1933,31 @@ importers:
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
+
+  packages/locode-runtime-components:
+    dependencies:
+      antd:
+        specifier: ^6.3.0
+        version: 6.4.5(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+    devDependencies:
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.2.17
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.2.3(@types/react@19.2.17)
+      react:
+        specifier: 19.2.7
+        version: 19.2.7
+      react-dom:
+        specifier: 19.2.7
+        version: 19.2.7(react@19.2.7)
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.9(@types/node@22.20.0)(jsdom@29.1.1)(vite@6.4.3(@types/node@22.20.0)(jiti@2.7.0)(less@4.6.7)(lightningcss@1.32.0)(terser@5.50.0)(tsx@4.22.4)(yaml@2.9.0))
 
   packages/locode-skills: {}
 

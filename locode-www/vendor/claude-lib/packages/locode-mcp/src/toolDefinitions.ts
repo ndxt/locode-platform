@@ -18,6 +18,10 @@ export const LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME =
 export const LOCODE_DB_PUBLISH_TABLE_TOOL_NAME = 'mcp__locode_db__publish_table';
 export const LOCODE_DB_SYNC_METADATA_TOOL_NAME = 'mcp__locode_db__sync_metadata';
 export const LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME = 'mcp__locode_db__save_metadata_relation';
+export const LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME =
+  'mcp__locode_db__update_metadata_columns';
+export const LOCODE_DICTIONARY_LIST_TOOL_NAME = 'mcp__locode_dictionary__list';
+export const LOCODE_DICTIONARY_READ_TOOL_NAME = 'mcp__locode_dictionary__read';
 export const LOCODE_FILE_READ_TOOL_NAME = 'mcp__locode_file__read';
 export const LOCODE_FILE_SEARCH_TOOL_NAME = 'mcp__locode_file__search';
 export const LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME =
@@ -129,6 +133,87 @@ const LOCODE_BASE_TOOLS: Array<{
         tableName: { type: 'string' },
         tableKey: { type: 'string' },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DICTIONARY_LIST_TOOL_NAME,
+    description:
+      'List data-dictionary catalogs visible to the current Locode application tenant. Returns catalog metadata only; use dictionary__read for entries.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        catalogCode: { type: 'string' },
+        catalogName: { type: 'string' },
+        pageNo: { type: 'integer', minimum: 1 },
+        pageSize: { type: 'integer', minimum: 1, maximum: 500 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DICTIONARY_READ_TOOL_NAME,
+    description:
+      'Read ordered entries for one exact Locode data-dictionary catalogCode from /res/dict/details/{catalogCode}.',
+    inputSchema: {
+      type: 'object',
+      properties: { catalogCode: { type: 'string', minLength: 1 } },
+      required: ['catalogCode'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+    description:
+      'Preview or update metadata-column generation/reference behavior for one selected table. It reads and merges each current column before PUT, validates dictionary references, and writes only with confirmWrite:true. Requires locode and locode-db Skills before confirmed writes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tableId: { type: 'string' },
+        tableName: { type: 'string' },
+        tableKey: { type: 'string' },
+        updates: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 100,
+          items: {
+            type: 'object',
+            properties: {
+              columnName: { type: 'string', minLength: 1 },
+              autoCreateRule: {
+                anyOf: [{ enum: ['N', 'C', 'F', 'U', 'S', 'A', 'O', 'W'] }, { type: 'null' }],
+              },
+              autoCreateCondition: {
+                anyOf: [{ enum: ['N', 'A'] }, { type: 'null' }],
+              },
+              autoCreateParam: { type: ['string', 'null'] },
+              referenceType: {
+                anyOf: [{ enum: ['0', '1', '2', '3', '4'] }, { type: 'null' }],
+              },
+              referenceData: { type: ['string', 'null'] },
+              checkRuleId: { type: ['string', 'null'] },
+              checkRuleParams: {
+                anyOf: [
+                  { type: 'object', additionalProperties: true },
+                  { type: 'string' },
+                  { type: 'null' },
+                ],
+              },
+              sensitiveType: { type: ['string', 'null'] },
+              lazyFetch: { type: ['boolean', 'null'] },
+              mandatory: { type: ['boolean', 'null'] },
+              columnComment: { type: ['string', 'null'] },
+              fieldLabelName: { type: ['string', 'null'] },
+            },
+            required: ['columnName'],
+            minProperties: 2,
+            additionalProperties: false,
+          },
+        },
+        confirmWrite: { type: 'boolean', default: false },
+      },
+      required: ['updates'],
       additionalProperties: false,
     },
   },
@@ -674,6 +759,15 @@ const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
   LOCODE_ID_GENERATE_TOOL_NAME,
 ]);
 
+// These three names are public contracts requested by the Locode Agent/MCP
+// integration. Keep their complete MCP identifiers instead of applying the
+// historical short-wire-name compatibility transform.
+const EXACT_PUBLIC_TOOL_NAMES = new Set<string>([
+  LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+  LOCODE_DICTIONARY_LIST_TOOL_NAME,
+  LOCODE_DICTIONARY_READ_TOOL_NAME,
+]);
+
 export const LOCODE_INTERNAL_TOOLS = LOCODE_BASE_TOOLS.map((tool) => {
   if (APPLICATION_INDEPENDENT_TOOL_NAMES.has(tool.name)) return tool;
   return {
@@ -712,6 +806,7 @@ export function resolveLocodeToolWireName(name: string): string {
 }
 
 function legacyToolNameToWireName(name: string): string {
+  if (EXACT_PUBLIC_TOOL_NAMES.has(name)) return name;
   const match = /^mcp__locode_([a-z0-9_]+)__([a-z0-9_]+)$/.exec(name);
   return match ? `${match[1]}_${match[2]}` : name;
 }

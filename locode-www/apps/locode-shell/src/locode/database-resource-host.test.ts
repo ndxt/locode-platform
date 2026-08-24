@@ -33,6 +33,7 @@ import {
   syncLocodeDatabaseMetadataTables,
   testLocodeDatabaseResourceConnection,
   unbindLocodeDatabaseResource,
+  updateLocodeDatabaseMetadataColumnBehavior,
   updateLocodeDatabaseResource,
   type LocodeDatabaseCommandContext,
 } from './database-resource-host';
@@ -3069,6 +3070,123 @@ describe('database resource host helpers', () => {
         ],
       }),
     );
+  });
+
+  it('preserves the complete metadata column row when updating behavior fields', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-update-column-behavior-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-update-column-behavior-1',
+      serviceName: '字段配置资源',
+      dbtype: 'postgresql' as const,
+    };
+    const originalColumn = {
+      tableId: 'metadata-orders',
+      columnName: 'status',
+      propertyName: 'status',
+      columnType: 'VARCHAR',
+      fieldType: 'string',
+      columnLength: 32,
+      scale: 0,
+      accessType: 'public',
+      primaryKey: false,
+      mandatory: true,
+      defaultValue: 'N',
+      columnOrder: 2,
+      fieldLabelName: '状态',
+      columnComment: '订单状态',
+      sensitiveType: 'N',
+      checkRuleId: 'statusRule',
+      checkRuleParams: { strict: true },
+      lazyFetch: true,
+      autoCreateRule: 'N',
+      autoCreateCondition: 'N',
+      autoCreateParam: '',
+      referenceType: '0',
+      referenceData: '',
+    };
+    const initialBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-orders',
+          tableName: 'orders',
+          position: { x: 80, y: 120 },
+          columns: [
+            {
+              name: 'status',
+              type: 'VARCHAR',
+              fieldType: 'string',
+              length: 32,
+              notNull: true,
+              defaultValue: 'N',
+              raw: originalColumn,
+            },
+          ],
+        },
+      ],
+    });
+    const updateMetadataColumn = vi.fn(async () => undefined);
+    const saveDraftTableColumns = vi.fn(async () => undefined);
+    const api = createApi({
+      scanSchemaBundle: vi.fn(async () => initialBundle),
+      updateMetadataColumn,
+      saveDraftTableColumns,
+      readSingleTableSchema: vi.fn(async () => ({
+        metadata: initialBundle.metadata.tables[0]!,
+      })),
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    await enqueueLocodeDatabaseDiffScan(context, api, {
+      fileId: opened!.fileId,
+      force: true,
+    });
+
+    await updateLocodeDatabaseMetadataColumnBehavior(context, api, {
+      fileId: opened!.fileId,
+      tableName: 'orders',
+      tableId: 'metadata-orders',
+      columnName: 'status',
+      original: originalColumn,
+      values: {
+        autoCreateRule: 'U',
+        referenceType: '1',
+        referenceData: 'orderStatus',
+        fieldLabelName: null,
+        columnComment: null,
+        checkRuleId: null,
+        checkRuleParams: null,
+        lazyFetch: false,
+        mandatory: false,
+      },
+    });
+
+    expect(updateMetadataColumn).toHaveBeenCalledWith({
+      tableId: 'metadata-orders',
+      columnName: 'status',
+      record: {
+        ...originalColumn,
+        autoCreateRule: 'U',
+        referenceType: '1',
+        referenceData: 'orderStatus',
+        fieldLabelName: null,
+        columnComment: null,
+        checkRuleId: null,
+        checkRuleParams: null,
+        lazyFetch: false,
+        mandatory: false,
+      },
+    });
+    expect(saveDraftTableColumns).not.toHaveBeenCalled();
   });
 
   it('publishes a draft table through the resolved draft binding', async () => {

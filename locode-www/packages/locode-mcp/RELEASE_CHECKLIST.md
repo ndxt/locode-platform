@@ -1,8 +1,9 @@
-# Locode MCP 1.4.1 发布检查清单
+# Locode MCP 1.5.0 发布检查清单
 
-本清单用于 `@locode2/mcp@1.4.1` 发布。源码、插件清单和安装提示已统一升级到 1.4.1；完成候选包验证前不得修改 npm `latest`。
+本清单用于 `@locode2/mcp@1.5.0` 发布。源码、插件清单、安装提示和
+`@locode2/skills@1.1.0` 精确依赖已对齐；完成候选包验证前不得修改 npm `latest`。
 
-发布状态：已于 2026-08-24 完成候选包回读验证并发布，npm `latest` 与 `next` 均指向 `1.4.1`。发布包 SHA-1 为 `61348ae8d801c26111e716ed6beb92851287673c`，integrity 为 `sha512-VSxij8pp+VlGVpehESmE2R9NnKuCK0YvwvjZsf8kt81euYg8ze8mUMtM1/fyROj/j88ZuTdArGx7KFNxqp1hJA==`。
+发布状态：候选准备中，尚未发布；不得执行 `npm publish` 或更新 dist-tag。
 
 ## 构建与自动化
 
@@ -11,6 +12,12 @@
 - 运行公开包的 type-check、test 和 build，再通过临时目录执行 `npm pack --dry-run`；确认产物只包含允许发布的文件。
 - 从最终 tarball 启动 stdio MCP，确认 initialize 返回的 `serverInfo.version` 与待发布版本一致。
 - 运行 `pnpm --dir packages/locode-mcp test:stdio-built`，验证构建产物能完整接收大于 64 KiB 的 Validate、Diff 和 Stage 参数。
+- 验证 `tools/list` 精确保留 `mcp__locode_dictionary__list`、
+  `mcp__locode_dictionary__read`、`mcp__locode_db__update_metadata_columns`，其他 1.x 工具名兼容。
+- 验证 metadata update 默认预览无 PUT；确认写有权限和双 Skill gate、多字段白名单、租户字典
+  校验、null diff、逐字段回读、部分失败恢复和成功后的工作区刷新。
+- 验证 Swagger 的简单 Desc、显式 displayPropertyName、type1/type4 JSON 映射键、type2/type3
+  Desc 均只出现在 response，request/insertRequired 不包含只读字段。
 
 ## 外部客户端验收
 
@@ -28,7 +35,8 @@
 
 ## 发布顺序
 
-1. 由发布负责人统一更新公开包、插件清单、README 和版本断言；不要单独修改 vendor 私有包版本。
-2. 发布 npm 候选并从 registry 重新下载，核对 tarball 完整性和 `--version`。
-3. 完成 OpenCode、Codex、Claude Code 冒烟测试后再更新安装器推荐版本。
-4. 最后更新 npm `latest`；保留上一版本的回退命令和 tarball integrity。
+1. 先发布并回读 `@locode2/skills@1.1.0` 候选，再验证 MCP 的精确依赖可解析。
+2. 由发布负责人统一更新公开包、插件清单、README 和版本断言；不要单独修改 vendor 私有包版本。
+3. 发布 npm 候选并从 registry 重新下载，核对 tarball 完整性和 `--version`。
+4. 完成 OpenCode、Codex、Claude Code 冒烟测试后再更新安装器推荐版本。
+5. 最后更新 npm `latest`；保留上一版本的回退命令和 tarball integrity。

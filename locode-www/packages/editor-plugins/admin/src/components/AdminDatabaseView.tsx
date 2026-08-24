@@ -213,6 +213,7 @@ const AUTO_RULE_TYPE_OPTIONS = [
   { value: 'N', label: '无' },
   { value: 'C', label: '常量' },
   { value: 'F', label: '表达式' },
+  { value: 'U', label: 'uuid' },
   { value: 'S', label: 'sequence' },
   { value: 'A', label: '自增ID' },
   { value: 'O', label: '子表顺序号' },

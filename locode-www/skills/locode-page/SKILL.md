@@ -28,6 +28,8 @@ document ids in model text.
 2. Read `references/page-patterns.md` for page role selection.
 3. Read `references/recipes/index.md`, then only the matching recipe files.
 4. Read `references/components/index.md`, then only contracts for components actually used.
+   When metadata fields carry reference behavior, read `references/metadata-reference-fields.md`
+   before choosing form/search controls or list/detail display properties.
 5. Use `locode-flow` before writing non-trivial `methods`, `watchers`, lifecycle, or callback
    ActionChains.
 6. For standard backend list/form/detail pages, create compact template specs and use
@@ -97,6 +99,17 @@ document ids in model text.
   `userCode[]`; organization/department fields use `UnitPicker`, storing `unitCode` or
   `unitCode[]`. Do not generate local user/organization option tables or free-text person fields
   when the business meaning is a platform identity.
+- Dictionary fields use `DictionaryPicker` with required `catalogCode`. Metadata forms and search
+  filters always bind/submit the code property; list/detail views display
+  `reference.displayPropertyName` (normally `${propertyName}Desc`). Keep the original code in a
+  reference table column's `key`, so sorting submits the code rather than the derived label.
+- Use `UnitUserPicker` only for an explicit “机构人员” interaction. Its `unitCode` filter is
+  optional and its value is still `userCode`; a normal user reference remains `UserPicker`.
+- All four pickers support `keyword`, `pageNo`, and `pageSize`. Only `UserPicker`, `UnitPicker`,
+  and `UnitUserPicker` support the system-directory filters `unitCode`, `includeSubUnits`,
+  `formula`, `formulaCode`, and `calcParams`; do not put those props on `DictionaryPicker`.
+  `topUnit` is legacy/cache compatibility only and never a client-controlled tenant switch. Do not
+  invent `permissionExpression`; use `formula` on the three system-directory pickers.
 - DatePicker default values and edit echoes use `utils.dayjs(...)` in expressions. Do not generate
   bare `dayjs(...)`; the page runtime exposes date helpers under `utils`.
 - DatePicker values sent to Gateway APIs must be formatted before submission, for example
@@ -137,6 +150,8 @@ document ids in model text.
 
 - `references/recipes/index.md`: recipe selector.
 - `references/components/index.md`: component contract selector.
+- `references/metadata-reference-fields.md`: metadata reference kinds, code/Desc behavior, four
+  system pickers, filter props, and code-preserving sorting.
 - `scripts/generate-page-template.mjs`: canonical generator for standard backend list/form/detail
   pages.
 - `references/examples/list.json`, `form.json`, `detail.json`: compact golden anchors for final

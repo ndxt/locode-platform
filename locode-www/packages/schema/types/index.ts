@@ -1,6 +1,7 @@
 export * from './expression';
 export * from './context';
 export * from './context-type-registry';
+export * from './metadata-column-behavior';
 export * from './action';
 export * from './action-contract';
 export * from './node';
@@ -13,4 +14,8 @@ export * from './create-schema-node';
 export * from '../contracts';
 
 // Explicitly export action contracts to help Vite HMR/dev server resolve them
-export { ACTION_CONTRACTS, getActionContract, buildActionPromptSummary } from '../contracts/action-contracts';
+export {
+  ACTION_CONTRACTS,
+  getActionContract,
+  buildActionPromptSummary,
+} from '../contracts/action-contracts';

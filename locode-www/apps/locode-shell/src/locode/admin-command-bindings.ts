@@ -21,6 +21,7 @@ import type {
   DatabaseDraftTableCreateInput,
   DatabaseMetadataSyncInput,
   DatabaseDraftTableColumnsSaveInput,
+  DatabaseMetadataColumnBehaviorUpdateInput,
   DatabaseMetadataRelationSaveInput,
   DatabaseResourceBindInput,
   DatabaseResourceCreateInput,
@@ -93,6 +94,7 @@ import {
   testLocodeDatabaseResourceConnection,
   unbindLocodeDatabaseResource,
   updateLocodeDatabaseResource,
+  updateLocodeDatabaseMetadataColumnBehavior,
   type LocodeDatabaseCommandContext,
 } from './database-resource-host';
 import {
@@ -471,6 +473,30 @@ function normalizeAgentKnowledgeBaseOptionsPayload(payload: unknown): ContractCo
   };
 }
 
+function normalizeDictionaryCatalogOptionsPayload(payload: unknown): ContractCommandEnumResult {
+  const source = isPlainRecord(payload) && isPlainRecord(payload.data) ? payload.data : payload;
+  const rows = Array.isArray(source)
+    ? source
+    : isPlainRecord(source)
+      ? Array.isArray(source.objList)
+        ? source.objList
+        : Array.isArray(source.rows)
+          ? source.rows
+          : Array.isArray(source.list)
+            ? source.list
+            : []
+      : [];
+  return {
+    options: rows.flatMap((row) => {
+      if (!isPlainRecord(row)) return [];
+      const value = String(row.catalogCode ?? row.code ?? row.value ?? '').trim();
+      if (!value) return [];
+      const label = String(row.catalogName ?? row.name ?? row.label ?? value).trim() || value;
+      return [{ value, label }];
+    }),
+  };
+}
+
 async function listLocodeAgentKnowledgeBaseOptions(
   applicationId: string | undefined,
 ): Promise<ContractCommandEnumResult> {
@@ -720,6 +746,13 @@ export function createLocodeAdminCommandBindings({
     },
 
     // Dictionary
+    'locode.dictionary.listCatalogOptions': async () => {
+      if (!locodeDatabaseApiClient) return { options: [] };
+      const payload = await locodeDatabaseApiClient.request('/res/dict', {
+        query: { pageNo: 1, pageSize: -1 },
+      });
+      return normalizeDictionaryCatalogOptionsPayload(payload);
+    },
     [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.list]: (payload) => {
       if (!locodeDatabaseApiClient) {
         return { rows: [], total: 0 };
@@ -2583,6 +2616,12 @@ export function createLocodeAdminCommandBindings({
               locodeDatabaseCommandContext,
               locodeDatabaseApi,
               (payload ?? {}) as DatabaseDraftTableColumnsSaveInput,
+            ),
+          'locode.database.updateMetadataColumn': (payload: unknown) =>
+            updateLocodeDatabaseMetadataColumnBehavior(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseMetadataColumnBehaviorUpdateInput,
             ),
           'locode.database.saveMetadataRelation': (payload: unknown) =>
             saveLocodeDatabaseMetadataRelation(

@@ -33,7 +33,7 @@ Use this checklist before finalizing page JSON.
 - List page search Form has a stable id such as `search-form`; every search field has `Form.Item.props.name`; `onFinish` passes AntD values from `event` into `handleSearch`.
 - Search filter inputs do not use child `props.value` / `events.onChange` as the primary collection path; named `Form.Item` fields are collected by Form.
 - List page `handleSearch` writes `state.filterValues`, resets `pagination.pageNo` to `1`, and calls `query` with explicit `params.filters` from submitted values plus reset pagination; `query` sends filters plus `pageNo/pageSize` and current `sort/order` before `callGateway`.
-- List page `handleTableChange` maps AntD `params.sorter.field/order` into `state.sorter.sort/order` and passes the same sorter to `query`.
+- List page `handleTableChange` maps AntD `(params.sorter.columnKey || params.sorter.field)/order` into `state.sorter.sort/order` and passes the same sorter to `query`; reference columns display `*Desc` but keep their code field in `column.key`.
 - Sortable table columns are generated only for fields explicitly marked `sortable: true` or `sorter: true`; when any column has `sorter`, the query request must send `sort/order`.
 - List page reset calls `resetForm`, clears `state.filterValues`, resets pagination, and calls `query` with explicit `params.filters = {}` plus reset pagination; do not rely only on `htmlType: "reset"` or a no-param `query` after `setState`.
 - List page root layout is vertical; search, toolbar, and table sections are not horizontal siblings.
@@ -57,6 +57,10 @@ Use this checklist before finalizing page JSON.
 - Form page accepts the real primary key param, for example `params.userCode`, and has `handleSubmit`.
 - Form `onFinish` calls `handleSubmit`.
 - Every editable form field has `Form.Item.props.name` matching `initialValues`, submitted `values`, and the save API payload.
+- Dictionary/user/unit reference forms and searches bind the code property. `DictionaryPicker` has
+  `catalogCode`; normal personnel use `UserPicker`, organizations use `UnitPicker`, and only an
+  explicit organization-person interaction uses `UnitUserPicker`. List/detail reads the normalized
+  `reference.displayPropertyName` when present.
 - Form-owned editable detail tables submit editable cell values from `params.values`, for example `params.values.details`, and merge them with row metadata from state.
 - `Form.Item.rules` does not reject the same empty value twice. If a required rule handles empty values, custom validators return `Promise.resolve()` for empty values and only check extra constraints such as quantity not exceeding remaining count.
 - Edit form detail success updates `state.formValues` and writes visible fields with `setFormField` or an equivalent supported form action so values appear after async loading.

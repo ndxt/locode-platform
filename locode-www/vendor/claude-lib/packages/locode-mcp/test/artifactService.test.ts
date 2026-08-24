@@ -16,6 +16,9 @@ import {
   LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
   LOCODE_DB_SYNC_METADATA_TOOL_NAME,
   LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME,
+  LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+  LOCODE_DICTIONARY_LIST_TOOL_NAME,
+  LOCODE_DICTIONARY_READ_TOOL_NAME,
   LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
   LOCODE_FILE_SEARCH_TOOL_NAME,
   LOCODE_FILE_TREE_LIST_TOOL_NAME,
@@ -149,9 +152,13 @@ test('Locode MCP tool list includes menu management tools', () => {
   assert.equal(toolNames.includes('skill_list'), true);
   assert.equal(toolNames.includes('skill_read'), true);
   assert.equal(toolNames.includes('id_generate'), true);
-  assert.equal(
-    toolNames.some((name) => name.startsWith('mcp__')),
-    false,
+  assert.deepEqual(
+    toolNames.filter((name) => name.startsWith('mcp__')),
+    [
+      LOCODE_DICTIONARY_LIST_TOOL_NAME,
+      LOCODE_DICTIONARY_READ_TOOL_NAME,
+      LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+    ],
   );
 });
 
@@ -346,6 +353,383 @@ test('Locode database tools list resources, read metadata context, and sample ro
         request.pathname.endsWith('/res/data/table1/list') && request.search.includes('pageSize=5'),
     ),
     true,
+  );
+});
+
+test('dictionary tools and metadata-column updates preview, gate, merge, write, and reread', async () => {
+  const requests: Array<{ method: string; pathname: string; search: string; body?: unknown }> = [];
+  const storedColumns = new Map<string, Record<string, unknown>>([
+    [
+      'ID',
+      {
+        tableId: 'table1',
+        columnName: 'ID',
+        propertyName: 'id',
+        fieldType: 'varchar',
+        columnLength: 32,
+        primaryKey: true,
+        autoIncrement: false,
+        mandatory: true,
+        autoCreateRule: 'N',
+        referenceType: '0',
+      },
+    ],
+    [
+      'STATUS',
+      {
+        tableId: 'table1',
+        columnName: 'STATUS',
+        propertyName: 'status',
+        fieldType: 'varchar',
+        columnLength: 20,
+        mandatory: false,
+        autoCreateRule: 'N',
+        referenceType: '0',
+      },
+    ],
+    [
+      'REGION',
+      {
+        tableId: 'table1',
+        columnName: 'REGION',
+        propertyName: 'region',
+        fieldType: 'varchar',
+        columnLength: 20,
+        mandatory: false,
+        autoCreateRule: 'N',
+        referenceType: '0',
+      },
+    ],
+    [
+      'REGION_DESC',
+      {
+        tableId: 'table1',
+        columnName: 'REGION_DESC',
+        propertyName: 'regionDesc',
+        fieldType: 'varchar',
+        columnLength: 100,
+        mandatory: false,
+        autoCreateRule: 'N',
+        referenceType: '0',
+      },
+    ],
+  ]);
+  let failStatusWrite = false;
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, search: parsed.search, body });
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/info/resources/services/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { objList: [{ serviceId: 'db1', serviceName: '业务库', asDefault: 'T' }] },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/service')) return jsonResponse({ code: 0, data: [] });
+    if (parsed.pathname.endsWith('/res/meta/tables/db1')) {
+      return jsonResponse({
+        code: 0,
+        data: { objList: [{ tableId: 'table1', tableName: 'ORDERS' }] },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/meta/table/table1')) {
+      return jsonResponse({ code: 0, data: { tableId: 'table1', tableName: 'ORDERS' } });
+    }
+    if (parsed.pathname.endsWith('/res/meta/columns/table1')) {
+      const selected = parsed.searchParams.get('columnName');
+      return jsonResponse({
+        code: 0,
+        data: {
+          objList: selected
+            ? [storedColumns.get(selected.toUpperCase())].filter(Boolean)
+            : [...storedColumns.values()],
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/dict') && method === 'GET') {
+      const requestedCatalog = parsed.searchParams.get('catalogCode');
+      const objList =
+        !requestedCatalog || requestedCatalog === 'orderStatus'
+          ? [{ catalogCode: 'orderStatus', catalogName: '订单状态', topUnit: 'UNIT1' }]
+          : [];
+      return jsonResponse({
+        code: 0,
+        data: {
+          objList,
+          pageDesc: { totalRows: objList.length },
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/options/query') && method === 'POST') {
+      const catalogCode =
+        body && typeof body === 'object' && 'catalogCode' in body ? String(body.catalogCode) : '';
+      if (catalogCode === 'missingCatalog') {
+        return new Response(
+          JSON.stringify({ code: 611, message: '数据字典不存在或不属于当前租户' }),
+          {
+            status: 400,
+            headers: { 'content-type': 'application/json' },
+          },
+        );
+      }
+      return jsonResponse({
+        code: 0,
+        data: { objList: [], pageDesc: { totalRows: 0 } },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/dict/details/orderStatus')) {
+      return jsonResponse({
+        code: 0,
+        data: [{ dataCode: 'P', dataValue: '待处理', dataOrder: 1 }],
+      });
+    }
+    if (parsed.pathname.endsWith('/res/dict/details/systemStatus')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    const columnWrite = parsed.pathname.match(/\/res\/meta\/column\/table1\/(ID|STATUS)$/);
+    if (columnWrite && method === 'PUT') {
+      if (columnWrite[1] === 'STATUS' && failStatusWrite) {
+        return new Response(JSON.stringify({ code: 500, message: 'status update failed' }), {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      storedColumns.set(columnWrite[1]!, body as Record<string, unknown>);
+      return jsonResponse({ code: 0, data: null });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const catalogs = (await executeLocodeArtifactTool(service, LOCODE_DICTIONARY_LIST_TOOL_NAME, {
+    pageSize: 50,
+  })) as Awaited<ReturnType<LocodeArtifactService['listDictionaries']>>;
+  assert.equal(catalogs.catalogs[0]?.catalogCode, 'orderStatus');
+  assert.equal(
+    requests.some(
+      (request) =>
+        request.pathname.endsWith('/res/dict') && request.search.includes('topUnit=UNIT1'),
+    ),
+    true,
+  );
+  const dictionary = (await executeLocodeArtifactTool(service, LOCODE_DICTIONARY_READ_TOOL_NAME, {
+    catalogCode: 'orderStatus',
+  })) as Awaited<ReturnType<LocodeArtifactService['readDictionary']>>;
+  assert.deepEqual(
+    dictionary.entries.map((entry) => [entry.dataCode, entry.dataValue]),
+    [['P', '待处理']],
+  );
+  const systemCatalogs = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DICTIONARY_LIST_TOOL_NAME,
+    { catalogCode: 'systemStatus' },
+  )) as Awaited<ReturnType<LocodeArtifactService['listDictionaries']>>;
+  assert.deepEqual(
+    systemCatalogs.catalogs.map((catalog) => catalog.catalogCode),
+    ['systemStatus'],
+  );
+  const emptySystemDictionary = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DICTIONARY_READ_TOOL_NAME,
+    { catalogCode: 'systemStatus' },
+  )) as Awaited<ReturnType<LocodeArtifactService['readDictionary']>>;
+  assert.deepEqual(emptySystemDictionary.entries, []);
+  await assert.rejects(
+    executeLocodeArtifactTool(service, LOCODE_DICTIONARY_LIST_TOOL_NAME, {
+      catalogCode: 'missingCatalog',
+    }),
+    /数据字典不存在或当前用户不可访问：missingCatalog/,
+  );
+
+  const input = {
+    tableName: 'orders',
+    updates: [
+      { columnName: 'ID', autoCreateRule: 'U' },
+      {
+        columnName: 'STATUS',
+        referenceType: '1',
+        referenceData: 'orderStatus',
+        fieldLabelName: '订单状态',
+      },
+    ],
+  };
+  const preview = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+    input,
+  )) as Awaited<ReturnType<LocodeArtifactService['updateDatabaseMetadataColumns']>>;
+  assert.equal(preview.confirmed, false);
+  assert.deepEqual(preview.columns[0]?.diff, [
+    { field: 'autoCreateRule', before: 'N', after: 'U' },
+  ]);
+  assert.equal(
+    requests.some((request) => request.method === 'PUT' && request.pathname.includes('/column/')),
+    false,
+  );
+
+  await assert.rejects(
+    executeLocodeArtifactTool(service, LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME, {
+      tableName: 'orders',
+      updates: [{ columnName: 'ID', autoCreateRule: 'A' }],
+    }),
+    /真实物理自增列/,
+  );
+  const systemDictionaryPreview = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+    {
+      tableName: 'orders',
+      updates: [
+        {
+          columnName: 'STATUS',
+          referenceType: '1',
+          referenceData: 'systemStatus',
+        },
+      ],
+    },
+  )) as Awaited<ReturnType<LocodeArtifactService['updateDatabaseMetadataColumns']>>;
+  assert.equal(systemDictionaryPreview.confirmed, false);
+  const simpleTypeFourPreview = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+    {
+      tableName: 'orders',
+      updates: [
+        {
+          columnName: 'STATUS',
+          referenceType: '4',
+          referenceData: 'orderStatus',
+        },
+      ],
+    },
+  )) as Awaited<ReturnType<LocodeArtifactService['updateDatabaseMetadataColumns']>>;
+  assert.equal(simpleTypeFourPreview.confirmed, false);
+  assert.equal(simpleTypeFourPreview.columns[0]?.merged.referenceData, 'orderStatus');
+  await assert.rejects(
+    executeLocodeArtifactTool(service, LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME, {
+      tableName: 'orders',
+      updates: [
+        {
+          columnName: 'REGION',
+          referenceType: '4',
+          referenceData: 'orderStatus',
+        },
+      ],
+    }),
+    /派生属性 regionDesc 与物理字段 REGION_DESC 冲突/,
+  );
+  await assert.rejects(
+    executeLocodeArtifactTool(service, LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME, {
+      tableName: 'orders',
+      updates: [
+        {
+          columnName: 'STATUS',
+          referenceType: '4',
+          referenceData: 'missingCatalog',
+        },
+      ],
+    }),
+    /数据字典不存在或当前用户不可访问：missingCatalog/,
+  );
+  await assert.rejects(
+    executeLocodeArtifactTool(service, LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME, {
+      tableName: 'orders',
+      updates: [
+        {
+          columnName: 'STATUS',
+          referenceType: '1',
+          referenceData: '{"statusLabel":"missingCatalog"}',
+        },
+      ],
+    }),
+    /数据字典不存在或当前用户不可访问：missingCatalog/,
+  );
+  await assert.rejects(
+    executeLocodeArtifactTool(service, LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME, {
+      tableName: 'orders',
+      updates: [
+        {
+          columnName: 'STATUS',
+          referenceType: '4',
+          referenceData: '{"bad-key":"orderStatus"}',
+        },
+      ],
+    }),
+    /非法派生属性名/,
+  );
+  await assert.rejects(
+    executeLocodeArtifactTool(service, LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME, {
+      tableName: 'orders',
+      updates: [{ columnName: 'STATUS', referenceType: '2', referenceData: '[]' }],
+    }),
+    /必须是合法 JSON 对象/,
+  );
+
+  const skillProvider = {
+    list: () => [],
+    read: () => '',
+    readSkills: new Set<string>(),
+    nativeSkillsReady: () => false,
+    bundleVersion: () => '1.1.0',
+  };
+  const blocked = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+    { ...input, confirmWrite: true },
+    skillProvider,
+  )) as { ok?: boolean; issues?: Array<{ requiredSkills?: string[] }> };
+  assert.equal(blocked.ok, false);
+  assert.deepEqual(blocked.issues?.[0]?.requiredSkills, ['locode', 'locode-db']);
+
+  skillProvider.readSkills.add('locode');
+  skillProvider.readSkills.add('locode-db');
+  const written = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+    { ...input, confirmWrite: true },
+    skillProvider,
+  )) as Awaited<ReturnType<LocodeArtifactService['updateDatabaseMetadataColumns']>>;
+  assert.equal(written.completedCount, 2);
+  assert.equal(written.columns[1]?.after?.referenceData, 'orderStatus');
+  assert.equal(storedColumns.get('STATUS')?.mandatory, false);
+
+  failStatusWrite = true;
+  await assert.rejects(
+    executeLocodeArtifactTool(
+      service,
+      LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+      {
+        tableName: 'orders',
+        updates: [
+          { columnName: 'ID', fieldLabelName: '主键' },
+          { columnName: 'STATUS', fieldLabelName: '状态（失败）' },
+        ],
+        confirmWrite: true,
+      },
+      skillProvider,
+    ),
+    (error: unknown) => {
+      const partial = error as {
+        name?: string;
+        details?: { completedCount?: number; result?: unknown };
+      };
+      assert.equal(partial.name, 'LocodePartialWriteError');
+      assert.equal(partial.details?.completedCount, 1);
+      assert.equal(Boolean(partial.details?.result), true);
+      return true;
+    },
   );
 });
 

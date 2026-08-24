@@ -48,7 +48,12 @@ import {
   type ComponentQuickInsertPresetRequest,
 } from '../component-presets/quick-insert-presets';
 import { hasComponentQuickInsertPostAction } from '../component-presets/quick-insert-smart-actions';
-import { getMetadataSchemaFields, type MetadataSchemaField } from './page-context-schema-presets';
+import {
+  getDefaultMetadataFormFieldKeys,
+  getDefaultMetadataTableFieldKeys,
+  getMetadataSchemaFields,
+  type MetadataSchemaField,
+} from './page-context-schema-presets';
 
 export interface ComponentQuickInsertPanelProps {
   contracts?: ComponentContract[] | undefined;
@@ -468,7 +473,7 @@ function TableQuickInsertConfig({
           getOptionLabel(tableOptions, selectedTableId),
         );
         const fields = getMetadataSchemaFields(nextSchema);
-        const nextSelected = new Set(fields.map((field) => field.key));
+        const nextSelected = new Set(getDefaultMetadataTableFieldKeys(fields));
         setMetadataSchema(nextSchema);
         setSelectedFieldKeys(nextSelected);
         setRowKey(getPreferredRowKey(fields));
@@ -922,7 +927,7 @@ function FormQuickInsertConfig({
         );
         const fields = getMetadataSchemaFields(nextSchema);
         setMetadataSchema(nextSchema);
-        setSelectedFieldKeys(new Set(fields.map((field) => field.key)));
+        setSelectedFieldKeys(new Set(getDefaultMetadataFormFieldKeys(fields)));
       })
       .catch(() => {
         if (cancelled) return;

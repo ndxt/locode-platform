@@ -28,7 +28,7 @@ function usage() {
       '  primaryKey?: metadata propertyName used by params, rowKey, detail, save, and delete',
       '  navigationMode?: "dialog" | "route"; route opens form/detail pages with navigate',
       '  defaultSorter?: { sort|field: string, order: "asc" | "desc" | "ascend" | "descend" }',
-      '  fields: [{ propertyName?, name|columnName, label, type?, searchable?, sortable?, table?, form?, detail?, required?, width?, options? }]',
+      '  fields: [{ propertyName?, name|columnName, label, type?, searchable?, sortable?, table?, form?, detail?, required?, width?, options?, reference?: { kind, catalogCode?, displayPropertyName?, pickerKind?, props? } }]',
       '  metadata propertyName is the runtime field key; column names are physical metadata names',
     ].join('\n'),
   );
@@ -57,7 +57,9 @@ function readSpec(specPath) {
 
 function assertLocodeId(label, value) {
   if (!LOCODE_ID_PATTERN.test(value ?? '')) {
-    throw new Error(`${label} must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`);
+    throw new Error(
+      `${label} must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`,
+    );
   }
 }
 
@@ -161,6 +163,7 @@ function normalizeField(field, index, primaryKey, rawPrimaryKey) {
     sameStringValue(physicalName, field.primaryKeyName) ||
     sameStringValue(rawName, field.primaryKeyName) ||
     field.primaryKey === true;
+  const reference = normalizeFieldReference(field, name);
   return {
     ...field,
     rawName,
@@ -169,7 +172,79 @@ function normalizeField(field, index, primaryKey, rawPrimaryKey) {
     label,
     type,
     isPrimaryKey,
+    ...(reference ? { reference } : {}),
   };
+}
+
+function normalizeFieldReference(field, propertyName) {
+  const rawReference = isObject(field.reference) ? field.reference : {};
+  const referenceType = String(field.referenceType ?? rawReference.type ?? '').trim();
+  const referenceData = pickStringField(field, ['referenceData']);
+  let kind = pickStringField(rawReference, ['kind']) ?? pickStringField(field, ['referenceKind']);
+  if (!kind && referenceType === '1') {
+    kind = isJsonReferenceData(referenceData)
+      ? 'json'
+      : referenceData === 'userCode'
+        ? 'user'
+        : referenceData === 'unitCode'
+          ? 'unit'
+          : 'dictionary';
+  } else if (!kind && referenceType === '2') {
+    kind = 'json';
+  } else if (!kind && referenceType === '3') {
+    kind = 'sql';
+  } else if (!kind && referenceType === '4') {
+    kind = 'compound-dictionary';
+  }
+  const aliases = {
+    dict: 'dictionary',
+    personnel: 'user',
+    organization: 'unit',
+    'dictionary-multiple': 'compound-dictionary',
+  };
+  kind = aliases[kind] ?? kind;
+  if (!['dictionary', 'user', 'unit', 'json', 'sql', 'compound-dictionary'].includes(kind)) {
+    return undefined;
+  }
+  const explicitPickerKind =
+    pickStringField(field, ['pickerKind']) ?? pickStringField(rawReference, ['pickerKind']);
+  const pickerKind = ['unit-user', 'unitUser', 'organization-user'].includes(explicitPickerKind)
+    ? 'unit-user'
+    : kind;
+  const catalogCode =
+    pickStringField(rawReference, ['catalogCode']) ??
+    (['dictionary', 'user', 'unit'].includes(kind)
+      ? (referenceData ?? (kind === 'user' ? 'userCode' : kind === 'unit' ? 'unitCode' : undefined))
+      : undefined);
+  const explicitDisplayPropertyName =
+    pickStringField(rawReference, ['displayPropertyName']) ??
+    pickStringField(field, ['displayPropertyName', 'displayField']);
+  const hasDerivedDisplay =
+    ['dictionary', 'user', 'unit', 'sql'].includes(kind) || referenceType === '2';
+  const displayPropertyName =
+    explicitDisplayPropertyName ?? (hasDerivedDisplay ? `${propertyName}Desc` : undefined);
+  return {
+    ...rawReference,
+    kind,
+    pickerKind,
+    ...(catalogCode ? { catalogCode } : {}),
+    ...(displayPropertyName ? { displayPropertyName } : {}),
+    ...(kind === 'compound-dictionary' || rawReference.multiple === true || field.multiple === true
+      ? { multiple: true }
+      : {}),
+  };
+}
+
+function isJsonReferenceData(value) {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return false;
+  try {
+    JSON.parse(trimmed);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function normalizeSpec(spec) {
@@ -405,6 +480,41 @@ function capitalize(value) {
 function inputComponentFor(field, id) {
   const common = { id };
   if (field.component) return { ...common, component: field.component, props: field.props ?? {} };
+  if (field.reference) {
+    const componentByKind = {
+      dictionary: 'DictionaryPicker',
+      user: 'UserPicker',
+      unit: 'UnitPicker',
+      'unit-user': 'UnitUserPicker',
+    };
+    const component = componentByKind[field.reference.pickerKind];
+    if (!component) {
+      return {
+        ...common,
+        component: 'Select',
+        props: {
+          placeholder: `请选择${field.label}`,
+          allowClear: true,
+          options: asArray(field.options),
+        },
+      };
+    }
+    const referenceProps = isObject(field.reference.props) ? field.reference.props : {};
+    return {
+      ...common,
+      component,
+      props: {
+        placeholder: `请选择${field.label}`,
+        allowClear: true,
+        showSearch: true,
+        ...(field.reference.kind === 'dictionary'
+          ? { catalogCode: field.reference.catalogCode }
+          : {}),
+        ...(field.reference.multiple ? { mode: 'multiple' } : {}),
+        ...referenceProps,
+      },
+    };
+  }
   if (field.type === 'select' || Array.isArray(field.options)) {
     return {
       ...common,
@@ -463,9 +573,10 @@ function formItemFor(field, makeId, { search = false } = {}) {
 }
 
 function tableColumnFor(field) {
+  const displayFieldName = field.reference?.displayPropertyName ?? field.name;
   const column = {
     title: field.label,
-    dataIndex: field.name,
+    dataIndex: displayFieldName,
     key: field.name,
     width: field.width ?? inferColumnWidth(field),
   };
@@ -777,7 +888,7 @@ function generateListPage(spec) {
           type: 'setState',
           key: 'sorter',
           value:
-            "{{ params.sorter && params.sorter.field && params.sorter.order ? { sort: params.sorter.field, order: params.sorter.order === 'ascend' ? 'asc' : params.sorter.order === 'descend' ? 'desc' : params.sorter.order } : { sort: '', order: '' } }}",
+            "{{ params.sorter && (params.sorter.columnKey || params.sorter.field) && params.sorter.order ? { sort: params.sorter.columnKey || params.sorter.field, order: params.sorter.order === 'ascend' ? 'asc' : params.sorter.order === 'descend' ? 'desc' : params.sorter.order } : { sort: '', order: '' } }}",
         },
         {
           type: 'callMethod',
@@ -787,7 +898,7 @@ function generateListPage(spec) {
             pagination:
               '{{ Object.assign({}, state.pagination, { pageNo: params.pagination.current, pageSize: params.pagination.pageSize }) }}',
             sorter:
-              "{{ params.sorter && params.sorter.field && params.sorter.order ? { sort: params.sorter.field, order: params.sorter.order === 'ascend' ? 'asc' : params.sorter.order === 'descend' ? 'desc' : params.sorter.order } : { sort: '', order: '' } }}",
+              "{{ params.sorter && (params.sorter.columnKey || params.sorter.field) && params.sorter.order ? { sort: params.sorter.columnKey || params.sorter.field, order: params.sorter.order === 'ascend' ? 'asc' : params.sorter.order === 'descend' ? 'desc' : params.sorter.order } : { sort: '', order: '' } }}",
           },
         },
       ],
@@ -838,11 +949,13 @@ function generateListPage(spec) {
     };
   }
   if (operations.has('delete')) {
+    const deletePayloadField =
+      deleteApi.method === 'POST' || deleteApi.method === 'PUT' ? 'data' : 'params';
     methods.handleDeleteRow = {
       params: ['record'],
       body: [
         gatewayAction(deleteApi, {
-          data: primaryKeyParamExpression(spec, `params.record.${spec.primaryKey}`),
+          [deletePayloadField]: primaryKeyParamExpression(spec, `params.record.${spec.primaryKey}`),
           onSuccess: [
             { type: 'message', level: 'success', content: '删除成功' },
             { type: 'callMethod', name: 'query' },
@@ -852,6 +965,8 @@ function generateListPage(spec) {
     };
   }
   if (operations.has('batchDelete')) {
+    const batchDeletePayloadField =
+      deleteApi.method === 'POST' || deleteApi.method === 'PUT' ? 'data' : 'params';
     methods.handleBatchDelete = {
       params: [],
       body: [
@@ -861,7 +976,7 @@ function generateListPage(spec) {
           then: [{ type: 'message', level: 'warning', content: '请先选择要删除的数据' }],
           else: [
             gatewayAction(deleteApi, {
-              data: `{{ (state.selectedRows || []).map(function(row) { return ${primaryKeyParamObject(
+              [batchDeletePayloadField]: `{{ (state.selectedRows || []).map(function(row) { return ${primaryKeyParamObject(
                 spec,
                 `row.${spec.primaryKey}`,
               )}; }) }}`,
@@ -1412,7 +1527,7 @@ function generateDetailPage(spec) {
             id: makeId(`detail-${field.name}`),
             component: 'Descriptions.Item',
             props: { label: field.label, name: field.name },
-            children: `{{ state.detail.${field.name} || '-' }}`,
+            children: `{{ state.detail.${field.reference?.displayPropertyName ?? field.name} || '-' }}`,
           })),
         },
       ],

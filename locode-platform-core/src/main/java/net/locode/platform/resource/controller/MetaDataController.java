@@ -326,11 +326,15 @@ public class MetaDataController extends BaseController {
         assertTablePower(tableId, currentUser);
         metaColumn.setTableId(tableId);
         metaColumn.setColumnName(columnCode);
-        if ("A".equals(metaColumn.getAutoCreateRule()) && !metaColumn.isPrimaryKey()) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                I18nSupport.getMessage("error.611.auto_increment_pk_only"));
+        metaColumn.setLastUpdator(currentUser.getUserCode());
+        metaColumn.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        if ("0".equals(metaColumn.getReferenceType())) {
+            metaColumn.setReferenceData(null);
         }
-        metaDataManager.updateMetaColumn(metaColumn);
+        if ("N".equalsIgnoreCase(metaColumn.getAutoCreateRule())) {
+            metaColumn.setAutoCreateParam(null);
+        }
+        metaDataManager.updateMetaColumnWithNullField(metaColumn);
         OperationLogCenter.log(OperationLog.create()
             .module("metadata").method("update")
             .user(currentUser.getUserCode())

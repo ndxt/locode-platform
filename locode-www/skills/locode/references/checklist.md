@@ -19,9 +19,17 @@ Use this checklist before finalizing Locode JSON definition output.
 - Single-table APIs use metadata `query` and `update` nodes unless special logic requires SQL.
 - Metadata `query`/`update` nodes use `config.tableId` equal to the generated 12-character DB table node id.
 - Page/API runtime field keys use metadata column `propertyName`, while raw physical column names stay in `.db.json` metadata, table creation, or SQL-only contexts.
+- Existing metadata behavior edits were previewed through
+  `mcp__locode_db__update_metadata_columns`, dictionary catalogs were read through the exact
+  dictionary tools, and confirmed writes were followed by a DB context refresh/re-read.
+- Dictionary/user/unit references retain code values in forms/search/save/sort. List/detail and API
+  responses use the normalized read-only display property; system pickers replace local option
+  APIs, and `UnitUserPicker` appears only for explicit organization-person selection.
 - List page owns query, filters, pagination, table data, and row action methods.
 - List page `state.pagination` uses `pageNo`, `pageSize`, and `totalRows`; `current` and `total` are only AntD Table/Pagination prop names.
-- List page `state.sorter` uses `sort` and `order`; sortable columns map AntD `sorter.field/order` into Gateway query params `sort/order`.
+- List page `state.sorter` uses `sort` and `order`; sortable columns map AntD
+  `(sorter.columnKey || sorter.field)/order` into Gateway query params `sort/order`, so a displayed
+  `*Desc` column still sorts by its code key.
 - List page Table props do not bind `pagination` directly to `"{{ state.pagination }}"`; map `pageNo` to AntD `current` and `totalRows` to AntD `total`.
 - List search fields are named `Form.Item` nodes, the search button submits the Form, and `Form.events.onFinish` passes `event` values into `handleSearch`.
 - Page component ActionChains are stored only in `events`; nested callbacks use dotted event keys such as `rowSelection.onChange`, not `props.rowSelection.onChange`.

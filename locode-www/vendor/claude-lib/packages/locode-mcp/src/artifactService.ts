@@ -114,6 +114,8 @@ import type {
   LocodeDatabaseDraftTableCreateInput,
   LocodeDatabaseDraftTableMutationResult,
   LocodeDatabaseInsertTableRowsInput,
+  LocodeDatabaseMetadataColumnsUpdateInput,
+  LocodeDatabaseMetadataColumnsUpdateResult,
   LocodeDatabaseMetadataRelationSaveInput,
   LocodeDatabaseMetadataRelationSaveResult,
   LocodeDatabaseMetadataSyncInput,
@@ -129,6 +131,10 @@ import type {
   LocodeDatabaseSeedMockDataInput,
   LocodeDatabaseUpdateTableRowsInput,
   LocodeDatabaseWriteResult,
+  LocodeDictionaryListInput,
+  LocodeDictionaryListResult,
+  LocodeDictionaryReadInput,
+  LocodeDictionaryReadResult,
   LocodeFlowGetInstanceGraphInput,
   LocodeFlowGetInstanceGraphResult,
   LocodeFlowListInstancesInput,
@@ -1629,6 +1635,22 @@ export class LocodeArtifactService {
     input: LocodeDatabaseReadContextInput = {},
   ): Promise<LocodeDatabaseReadContextResult> {
     return await this.databaseService.readContext(input);
+  }
+
+  async listDictionaries(
+    input: LocodeDictionaryListInput = {},
+  ): Promise<LocodeDictionaryListResult> {
+    return await this.databaseService.listDictionaries(input);
+  }
+
+  async readDictionary(input: LocodeDictionaryReadInput): Promise<LocodeDictionaryReadResult> {
+    return await this.databaseService.readDictionary(input);
+  }
+
+  async updateDatabaseMetadataColumns(
+    input: LocodeDatabaseMetadataColumnsUpdateInput,
+  ): Promise<LocodeDatabaseMetadataColumnsUpdateResult> {
+    return await this.databaseService.updateMetadataColumns(input);
   }
 
   async readDatabaseTableData(

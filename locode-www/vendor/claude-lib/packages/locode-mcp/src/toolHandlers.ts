@@ -7,6 +7,7 @@ import type {
   LocodeMenuOperation,
   LocodePageTestCaseContent,
   LocodePageTestCaseInput,
+  LocodeDatabaseMetadataColumnUpdate,
 } from './types.js';
 import {
   LOCODE_APPLICATION_LIST_TOOL_NAME,
@@ -28,6 +29,9 @@ import {
   LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
   LOCODE_DB_SYNC_METADATA_TOOL_NAME,
   LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME,
+  LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+  LOCODE_DICTIONARY_LIST_TOOL_NAME,
+  LOCODE_DICTIONARY_READ_TOOL_NAME,
   LOCODE_FILE_SEARCH_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
@@ -205,6 +209,40 @@ async function executeLocodeArtifactToolInternal(
       ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
       ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
       ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+    });
+  }
+  if (name === LOCODE_DICTIONARY_LIST_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.listDictionaries({
+      ...(typeof parsed.catalogCode === 'string' ? { catalogCode: parsed.catalogCode } : {}),
+      ...(typeof parsed.catalogName === 'string' ? { catalogName: parsed.catalogName } : {}),
+      ...(typeof parsed.pageNo === 'number' ? { pageNo: parsed.pageNo } : {}),
+      ...(typeof parsed.pageSize === 'number' ? { pageSize: parsed.pageSize } : {}),
+    });
+  }
+  if (name === LOCODE_DICTIONARY_READ_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.readDictionary({
+      catalogCode: typeof parsed.catalogCode === 'string' ? parsed.catalogCode : '',
+    });
+  }
+  if (name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (parsed.confirmWrite === true) {
+      const skillGate = await validateRequiredSkillReadiness(
+        ['locode', 'locode-db'],
+        skillProvider,
+        true,
+      );
+      if (skillGate) return skillGate;
+    }
+    return await service.updateDatabaseMetadataColumns({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
+      ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
+      ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+      updates: readMetadataColumnUpdates(parsed.updates),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
     });
   }
   if (name === LOCODE_DB_READ_TABLE_DATA_TOOL_NAME) {
@@ -533,9 +571,7 @@ async function validateSkillReadiness(
     }
   | undefined
 > {
-  if (!skillProvider || artifacts.length === 0) return undefined;
-  if (skillProvider.nativeSkillsReady && (await skillProvider.nativeSkillsReady()))
-    return undefined;
+  if (artifacts.length === 0) return undefined;
   const required = new Set<string>(['locode']);
   for (const artifact of artifacts) {
     if (artifact.fileType === 'page') {
@@ -546,20 +582,32 @@ async function validateSkillReadiness(
     else if (artifact.fileType === 'flow') required.add('locode-flow');
     else if (artifact.fileType === 'react-page') required.add('locode-react-page');
   }
-  const missing = Array.from(required).filter((name) => !skillProvider.readSkills?.has(name));
+  return await validateRequiredSkillReadiness(Array.from(required), skillProvider);
+}
+
+async function validateRequiredSkillReadiness(
+  required: string[],
+  skillProvider?: LocodeSkillToolProvider,
+  failClosed = false,
+) {
+  if (!skillProvider && !failClosed) return undefined;
+  if (skillProvider?.nativeSkillsReady && (await skillProvider.nativeSkillsReady())) {
+    return undefined;
+  }
+  const missing = required.filter((name) => !skillProvider?.readSkills?.has(name));
   if (missing.length === 0) return undefined;
-  const bundleVersion = skillProvider.bundleVersion?.() ?? 'latest';
+  const bundleVersion = skillProvider?.bundleVersion?.() ?? 'latest';
   return {
-    ok: false,
+    ok: false as const,
     issues: [
       {
         artifactIndex: 0,
-        severity: 'error',
-        code: 'LOCODE_SKILL_REQUIRED',
-        target: 'skills',
+        severity: 'error' as const,
+        code: 'LOCODE_SKILL_REQUIRED' as const,
+        target: 'skills' as const,
         requiredSkills: missing,
         installCommand: `npx --yes @locode2/skills@${bundleVersion} install --client <codex|opencode|claude-code>`,
-        message: `提交前必须读取 Locode Skill：${missing.join(', ')}。请先调用 skill_read，或安装 @locode2/skills@${bundleVersion}。`,
+        message: `提交前必须在当前会话读取 Locode Skill：${missing.join(', ')}。stdio 请调用 skill_read，内置宿主请通过真实 Skill provider 加载；若尚未安装，可安装 @locode2/skills@${bundleVersion}。`,
       },
     ],
   };
@@ -624,6 +672,12 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
 function readRecordArray(value: unknown): Record<string, unknown>[] {
   if (!Array.isArray(value)) return [];
   return value.filter(isRecord).map((record) => ({ ...record }));
+}
+
+function readMetadataColumnUpdates(value: unknown): LocodeDatabaseMetadataColumnUpdate[] {
+  return readRecordArray(value).map(
+    (item) => ({ ...item, columnName: item.columnName }) as LocodeDatabaseMetadataColumnUpdate,
+  );
 }
 
 function readStringArray(value: unknown): string[] {

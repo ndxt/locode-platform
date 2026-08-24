@@ -846,6 +846,34 @@ exports[`contract-keys snapshot > Descriptions.Item keys snapshot 1`] = `
 }
 `;
 
+exports[`contract-keys snapshot > DictionaryPicker keys snapshot 1`] = `
+{
+  "category": "data-entry",
+  "childrenType": "none",
+  "componentType": "DictionaryPicker",
+  "eventKeys": [
+    "onChange",
+  ],
+  "propKeys": [
+    "allowClear",
+    "catalogCode",
+    "className",
+    "defaultValue",
+    "disabled",
+    "keyword",
+    "mode",
+    "pageNo",
+    "pageSize",
+    "placeholder",
+    "showSearch",
+    "style",
+    "topUnit",
+    "value",
+  ],
+  "slotKeys": [],
+}
+`;
+
 exports[`contract-keys snapshot > Divider keys snapshot 1`] = `
 {
   "category": "layout",
@@ -2524,14 +2552,54 @@ exports[`contract-keys snapshot > UnitPicker keys snapshot 1`] = `
   ],
   "propKeys": [
     "allowClear",
+    "calcParams",
     "className",
     "defaultValue",
     "disabled",
+    "formula",
+    "formulaCode",
+    "includeSubUnits",
+    "keyword",
     "mode",
+    "pageNo",
+    "pageSize",
     "placeholder",
     "showSearch",
     "style",
     "topUnit",
+    "unitCode",
+    "value",
+  ],
+  "slotKeys": [],
+}
+`;
+
+exports[`contract-keys snapshot > UnitUserPicker keys snapshot 1`] = `
+{
+  "category": "data-entry",
+  "childrenType": "none",
+  "componentType": "UnitUserPicker",
+  "eventKeys": [
+    "onChange",
+  ],
+  "propKeys": [
+    "allowClear",
+    "calcParams",
+    "className",
+    "defaultValue",
+    "disabled",
+    "formula",
+    "formulaCode",
+    "includeSubUnits",
+    "keyword",
+    "mode",
+    "pageNo",
+    "pageSize",
+    "placeholder",
+    "showSearch",
+    "style",
+    "topUnit",
+    "unitCode",
     "value",
   ],
   "slotKeys": [],
@@ -2615,14 +2683,22 @@ exports[`contract-keys snapshot > UserPicker keys snapshot 1`] = `
   ],
   "propKeys": [
     "allowClear",
+    "calcParams",
     "className",
     "defaultValue",
     "disabled",
+    "formula",
+    "formulaCode",
+    "includeSubUnits",
+    "keyword",
     "mode",
+    "pageNo",
+    "pageSize",
     "placeholder",
     "showSearch",
     "style",
     "topUnit",
+    "unitCode",
     "value",
   ],
   "slotKeys": [],
@@ -2650,4 +2726,4 @@ exports[`contract-keys snapshot > Watermark keys snapshot 1`] = `
 }
 `;
 
-exports[`contract-keys snapshot > total component count 1`] = `110`;
+exports[`contract-keys snapshot > total component count 1`] = `112`;

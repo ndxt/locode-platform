@@ -11,12 +11,16 @@ import com.centit.support.database.metadata.SimpleTableField;
 import com.centit.support.database.metadata.SimpleTableInfo;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.utils.DBType;
+import com.centit.support.database.utils.FieldType;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.resource.dao.*;
 import net.locode.platform.resource.po.*;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaDataManager;
+import net.locode.platform.resource.service.DictionaryManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.resource.vo.MetaTableCascade;
 import org.apache.commons.lang3.StringUtils;
@@ -61,6 +65,9 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Autowired
     private MetaDataCache metaDataCache;
+
+    @Autowired
+    private DictionaryManager dictionaryManager;
 
 
     public MetaDataManagerImpl(){
@@ -646,8 +653,352 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Override
     public void updateMetaColumn(MetaColumn metaColumn) {
+        normalizeMetaColumnBehavior(metaColumn);
+        validateMetaColumnBehavior(metaColumn);
         metaColumnDao.updateObject(metaColumn);
         metaDataCache.evictTableInfo(metaColumn.getTableId());
+    }
+
+    @Override
+    public void updateMetaColumnWithNullField(MetaColumn metaColumn) {
+        normalizeMetaColumnBehavior(metaColumn);
+        validateMetaColumnBehavior(metaColumn);
+        metaColumnDao.updateObjectWithNullField(metaColumn);
+        metaDataCache.evictTableInfo(metaColumn.getTableId());
+    }
+
+    private void normalizeMetaColumnBehavior(MetaColumn metaColumn) {
+        if (metaColumn == null) {
+            return;
+        }
+        metaColumn.setAutoCreateRule(normalizeUpperCode(metaColumn.getAutoCreateRule()));
+        metaColumn.setAutoCreateCondition(normalizeUpperCode(metaColumn.getAutoCreateCondition()));
+        metaColumn.setReferenceType(normalizeUpperCode(metaColumn.getReferenceType()));
+        if ("N".equals(metaColumn.getAutoCreateRule())) {
+            metaColumn.setAutoCreateParam(null);
+        }
+        if ("0".equals(metaColumn.getReferenceType())) {
+            metaColumn.setReferenceData(null);
+        }
+    }
+
+    private void validateMetaColumnBehavior(MetaColumn submitted) {
+        if (submitted == null || StringUtils.isAnyBlank(
+                submitted.getTableId(), submitted.getColumnName())) {
+            throw validationError("字段元数据标识不能为空");
+        }
+        MetaColumn persisted = metaColumnDao.getObjectById(
+                new MetaColumn(submitted.getTableId(), submitted.getColumnName()));
+        if (persisted == null) {
+            throw validationError("字段元数据不存在");
+        }
+        MetaTable table = metaDataCache.getTableInfo(submitted.getTableId());
+        if (table == null) {
+            throw validationError("表元数据不存在");
+        }
+        if (table.getColumns() == null) {
+            metaTableDao.fetchObjectReferences(table);
+        }
+        DataService dataService = metaDataCache.getDataService(table.getServiceId());
+        if (dataService == null) {
+            throw validationError("字段所属数据源不存在");
+        }
+
+        String autoCreateRule = firstNonNull(
+                submitted.getAutoCreateRule(), persisted.getAutoCreateRule());
+        String autoCreateCondition = firstNonNull(
+                submitted.getAutoCreateCondition(), persisted.getAutoCreateCondition());
+        String autoCreateParam = firstNonNull(
+                submitted.getAutoCreateParam(), persisted.getAutoCreateParam());
+        String referenceType = firstNonNull(
+                submitted.getReferenceType(), persisted.getReferenceType());
+        String referenceData = firstNonNull(
+                submitted.getReferenceData(), persisted.getReferenceData());
+
+        validateAutoCreateBehavior(submitted, persisted, table, dataService,
+                autoCreateRule, autoCreateCondition, autoCreateParam);
+        validateReferenceBehavior(table, dataService,
+                StringUtils.defaultIfBlank(submitted.getPropertyName(), persisted.getPropertyName()),
+                referenceType, referenceData);
+    }
+
+    private void validateAutoCreateBehavior(MetaColumn submitted, MetaColumn persisted,
+                                            MetaTable table, DataService dataService,
+                                            String autoCreateRule, String autoCreateCondition,
+                                            String autoCreateParam) {
+        String rule = StringUtils.defaultIfBlank(autoCreateRule, "N").toUpperCase(Locale.ROOT);
+        if (!Strings.CS.equalsAny(rule, "N", "C", "F", "U", "S", "A", "O", "W")) {
+            throw validationError("生成规则仅支持 N、C、F、U、S、A、O、W");
+        }
+        if (StringUtils.isNotBlank(autoCreateCondition)
+                && !Strings.CS.equalsAny(autoCreateCondition.toUpperCase(Locale.ROOT), "N", "A")) {
+            throw validationError("生成条件仅支持 N（缺失时生成）或 A（总是生成）");
+        }
+        if (Strings.CS.equalsAny(rule, "C", "F", "S") && StringUtils.isBlank(autoCreateParam)) {
+            throw validationError(switch (rule) {
+                case "C" -> "常量生成规则必须填写生成参数";
+                case "F" -> "表达式生成规则必须填写生成参数";
+                default -> "序列生成规则必须填写序列名称";
+            });
+        }
+
+        // 生成规则属于已同步物理字段的运行行为，字段类型和主键属性不能由本次
+        // 行为配置请求覆盖后再参与校验，否则调用方可伪造结构属性绕过限制。
+        String fieldType = persisted.getFieldType();
+        if ("U".equals(rule)) {
+            if (!Strings.CI.equalsAny(fieldType, FieldType.STRING, FieldType.TEXT)) {
+                throw validationError("UUID 生成规则只能用于字符字段");
+            }
+            int columnLength = persisted.getColumnLength();
+            if (FieldType.STRING.equalsIgnoreCase(fieldType) && columnLength < 32) {
+                throw validationError("UUID 生成字段长度不能小于 32");
+            }
+        }
+
+        boolean primaryKey = persisted.isPrimaryKey();
+        if ("A".equals(rule)) {
+            if (!primaryKey) {
+                throw validationError("数据库自增规则只能用于主键字段");
+            }
+            if (!isPhysicalAutoIncrementColumn(dataService, table, persisted.getColumnName())) {
+                throw validationError("数据库自增规则只能用于真实物理自增主键");
+            }
+        }
+
+        if ("O".equals(rule)) {
+            int primaryKeyCount = 0;
+            if (table.getColumns() != null) {
+                for (MetaColumn column : table.getColumns()) {
+                    if (Strings.CI.equals(column.getColumnName(), persisted.getColumnName())) {
+                        if (primaryKey) {
+                            primaryKeyCount++;
+                        }
+                    } else if (column.isPrimaryKey()) {
+                        primaryKeyCount++;
+                    }
+                }
+            }
+            if (!primaryKey || primaryKeyCount < 2) {
+                throw validationError("子表顺序生成规则必须用于复合主键字段");
+            }
+        }
+    }
+
+    private void validateReferenceBehavior(MetaTable table, DataService dataService,
+                                           String propertyName, String referenceType,
+                                           String referenceData) {
+        String type = StringUtils.defaultIfBlank(referenceType, "0").toUpperCase(Locale.ROOT);
+        if (!Strings.CS.equalsAny(type, "0", "1", "2", "3", "4", "Y", "M")) {
+            throw validationError("引用类型仅支持 0、1、2、3、4、Y、M");
+        }
+        if ("0".equals(type) || Strings.CS.equalsAny(type, "Y", "M")) {
+            return;
+        }
+        if (StringUtils.isBlank(referenceData)) {
+            throw validationError("引用数据不能为空");
+        }
+        if (referenceData.length() > 256) {
+            throw validationError("引用数据长度不能超过 256 个字符");
+        }
+
+        if ("1".equals(type)) {
+            if (referenceData.trim().startsWith("{")) {
+                Map<String, String> mappings = parseReferenceMappings(referenceData);
+                for (Map.Entry<String, String> mapping : mappings.entrySet()) {
+                    assertDerivedFieldNotPhysical(table, mapping.getKey());
+                    assertDictionaryAccessible(dataService.getTopUnit(), mapping.getValue());
+                }
+            } else {
+                assertDictionaryAccessible(dataService.getTopUnit(), referenceData.trim());
+                assertDerivedFieldNotPhysical(table, propertyName + "Desc");
+            }
+            return;
+        }
+        if ("2".equals(type)) {
+            parseJsonObject(referenceData, "JSON 引用数据必须是对象");
+            assertDerivedFieldNotPhysical(table, propertyName + "Desc");
+            return;
+        }
+        if ("3".equals(type)) {
+            assertDerivedFieldNotPhysical(table, propertyName + "Desc");
+            return;
+        }
+        if (!referenceData.trim().startsWith("{")) {
+            assertDictionaryAccessible(dataService.getTopUnit(), referenceData.trim());
+            assertDerivedFieldNotPhysical(table, propertyName + "Desc");
+            return;
+        }
+        Map<String, String> mappings = parseReferenceMappings(referenceData);
+        for (Map.Entry<String, String> mapping : mappings.entrySet()) {
+            assertDerivedFieldNotPhysical(table, mapping.getKey());
+            assertDictionaryAccessible(dataService.getTopUnit(), mapping.getValue());
+        }
+    }
+
+    private Map<String, String> parseReferenceMappings(String referenceData) {
+        JSONObject json = parseJsonObject(referenceData, "引用数据必须是字典字段到字典代码的 JSON 对象");
+        if (json.isEmpty()) {
+            throw validationError("引用数据映射不能为空");
+        }
+        Map<String, String> mappings = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : json.entrySet()) {
+            String catalogCode = entry.getValue() == null ? null : entry.getValue().toString();
+            if (StringUtils.isAnyBlank(entry.getKey(), catalogCode)) {
+                throw validationError("引用数据映射的字段名和字典代码不能为空");
+            }
+            if (!entry.getKey().matches("[A-Za-z_$][A-Za-z0-9_$]*")) {
+                throw validationError("引用数据映射字段名不是合法属性名：" + entry.getKey());
+            }
+            mappings.put(entry.getKey(), catalogCode.trim());
+        }
+        return mappings;
+    }
+
+    private JSONObject parseJsonObject(String jsonText, String errorMessage) {
+        try {
+            Object parsed = JSON.parse(jsonText);
+            if (parsed instanceof JSONObject jsonObject) {
+                return jsonObject;
+            }
+        } catch (RuntimeException ignored) {
+            // 统一转换为字段校验错误，避免把解析器实现异常暴露给调用方。
+        }
+        throw validationError(errorMessage);
+    }
+
+    private void assertDictionaryAccessible(String topUnit, String catalogCode) {
+        if (StringUtils.isBlank(catalogCode)) {
+            throw validationError("数据字典代码不能为空");
+        }
+        if (Strings.CS.equalsAny(catalogCode,
+                CodeRepositoryUtil.USER_CODE_TAG, CodeRepositoryUtil.UNIT_CODE_TAG)) {
+            return;
+        }
+        DataCatalog catalog = dictionaryManager.getDataCatalog(catalogCode);
+        if (catalog == null) {
+            catalog = dictionaryManager.getDataCatalog(mapTenantCatalogCode(topUnit, catalogCode));
+        }
+        if (catalog == null || !Strings.CS.equalsAny(catalog.getTopUnit(),
+                topUnit, ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)) {
+            throw validationError("数据字典不存在或不属于字段数据源租户：" + catalogCode);
+        }
+    }
+
+    private static String mapTenantCatalogCode(String topUnit, String catalogCode) {
+        if (ConstValueRepo.DATA_CATALOG_UNIT_TYPE.equals(catalogCode)) {
+            return topUnit + ConstValueRepo.DATA_CATALOG_UNIT_TYPE_SUFFIX;
+        }
+        if (ConstValueRepo.DATA_CATALOG_RANK.equals(catalogCode)) {
+            return topUnit + ConstValueRepo.DATA_CATALOG_RANK_SUFFIX;
+        }
+        if (ConstValueRepo.DATA_CATALOG_STATION.equals(catalogCode)) {
+            return topUnit + ConstValueRepo.DATA_CATALOG_STATION_SUFFIX;
+        }
+        if (ConstValueRepo.DATA_CATALOG_POSTRANK.equals(catalogCode)) {
+            return topUnit + ConstValueRepo.DATA_CATALOG_POSTRANK_SUFFIX;
+        }
+        if (ConstValueRepo.DATA_CATALOG_REL_TYPE.equals(catalogCode)) {
+            return topUnit + ConstValueRepo.DATA_CATALOG_REL_TYPE_SUFFIX;
+        }
+        return catalogCode;
+    }
+
+    private void assertDerivedFieldNotPhysical(MetaTable table, String derivedFieldName) {
+        if (table.getColumns() == null) {
+            return;
+        }
+        for (MetaColumn column : table.getColumns()) {
+            if (Strings.CI.equalsAny(derivedFieldName,
+                    column.getPropertyName(), column.getColumnName())) {
+                throw validationError("派生展示字段与物理字段冲突：" + derivedFieldName);
+            }
+        }
+    }
+
+    private boolean isPhysicalAutoIncrementColumn(DataService dataService, MetaTable table,
+                                                  String columnName) {
+        try (Connection connection = AbstractDBConnectPools.getDbcpConnect(dataService)) {
+            JdbcMetadata jdbcMetadata = new JdbcMetadata();
+            jdbcMetadata.setDBConfig(connection);
+            if (dataService.getExtProps() != null
+                    && dataService.getExtProps().containsKey(CONTAIN_SCHEMA)) {
+                jdbcMetadata.setDBSchema(dataService.getExtProps().getString(CONTAIN_SCHEMA));
+            } else if (Strings.CI.contains(dataService.getDatabaseUrl(), CONTAIN_ORACLE)) {
+                jdbcMetadata.setDBSchema(dataService.getUsername().toUpperCase(Locale.ROOT));
+            }
+            DatabaseMetaData metadata = connection.getMetaData();
+            boolean autoIncrement = inspectAutoIncrementColumn(metadata,
+                    jdbcMetadata.getDBCatalog(), jdbcMetadata.getDBSchema(),
+                    table.getTableName(), columnName);
+            connection.commit();
+            return autoIncrement;
+        } catch (SQLException e) {
+            logger.error("校验物理自增字段失败：{}.{}", table.getTableName(), columnName, e);
+            throw new ObjectException(ObjectException.DATABASE_OPERATE_EXCEPTION,
+                    "无法校验字段的物理自增属性", e);
+        }
+    }
+
+    private boolean inspectAutoIncrementColumn(DatabaseMetaData metadata, String catalog,
+                                               String schema, String tableName,
+                                               String columnName) throws SQLException {
+        List<String> tablePatterns = new ArrayList<>();
+        tablePatterns.add(tableName);
+        if (!tableName.toUpperCase(Locale.ROOT).equals(tableName)) {
+            tablePatterns.add(tableName.toUpperCase(Locale.ROOT));
+        }
+        if (!tableName.toLowerCase(Locale.ROOT).equals(tableName)) {
+            tablePatterns.add(tableName.toLowerCase(Locale.ROOT));
+        }
+        for (String tablePattern : tablePatterns) {
+            try (ResultSet columns = metadata.getColumns(catalog, schema, tablePattern, null)) {
+                while (columns.next()) {
+                    if (!Strings.CI.equals(columnName, columns.getString("COLUMN_NAME"))) {
+                        continue;
+                    }
+                    String isAutoIncrement = getMetadataString(columns, "IS_AUTOINCREMENT");
+                    String columnDefault = getMetadataString(columns, "COLUMN_DEF");
+                    String typeName = getMetadataString(columns, "TYPE_NAME");
+                    return "YES".equalsIgnoreCase(isAutoIncrement)
+                            || containsAutoIncrementMarker(columnDefault)
+                            || containsAutoIncrementMarker(typeName);
+                }
+            }
+        }
+        return false;
+    }
+
+    private static String getMetadataString(ResultSet resultSet, String columnLabel) {
+        try {
+            return resultSet.getString(columnLabel);
+        } catch (SQLException ignored) {
+            return null;
+        }
+    }
+
+    private static boolean containsAutoIncrementMarker(String value) {
+        if (value == null) {
+            return false;
+        }
+        String normalized = value.toLowerCase(Locale.ROOT);
+        return normalized.contains("auto_increment")
+                || normalized.contains("nextval(")
+                || normalized.equals("serial")
+                || normalized.equals("bigserial")
+                || normalized.equals("smallserial");
+    }
+
+    private static String normalizeUpperCode(String value) {
+        String normalized = StringUtils.trimToNull(value);
+        return normalized == null ? null : normalized.toUpperCase(Locale.ROOT);
+    }
+
+    private static String firstNonNull(String first, String second) {
+        return first == null ? second : first;
+    }
+
+    private static ObjectException validationError(String message) {
+        return new ObjectException(ObjectException.DATA_VALIDATE_ERROR, message);
     }
 
     @Override

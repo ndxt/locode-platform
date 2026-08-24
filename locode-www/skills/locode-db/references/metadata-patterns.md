@@ -13,6 +13,10 @@ Use these Agent tools when available:
 - `db_preview_publish_table_sql`: read the SQL that backend would execute for a saved draft.
 - `db_publish_table`: preview SQL, request confirmation, publish the draft to the real table, and refresh current table context.
 - `db_sync_metadata`: synchronize an existing `physical_only` physical table into platform metadata.
+- `mcp__locode_dictionary__list` / `mcp__locode_dictionary__read`: inspect tenant-visible catalog
+  metadata and exact entries before configuring a reference.
+- `mcp__locode_db__update_metadata_columns`: preview and explicitly confirm allowlisted behavior
+  changes on existing metadata columns; it is not a structural draft tool.
 
 After any create/save/sync/publish operation, re-read `database-er-ai-context` and the target `database-er-ai-table-context` before generating API/page work.
 

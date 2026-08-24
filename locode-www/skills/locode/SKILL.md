@@ -34,6 +34,12 @@ standard CRUD, and load detailed references only when the current task needs the
 8. At final review only, read `references/checklist.md` and `references/validation-rules.md`, then
    validate according to the environment.
 
+For an existing metadata table whose fields need generation/reference behavior, route in this
+order: `locode-db` previews and confirms the allowlisted metadata-column update; `locode-api`
+verifies code/Desc response and expression mapping; `locode-page` binds code fields to the four
+system pickers and displays the normalized label property. Do not solve this as three unrelated
+custom implementations.
+
 ## Live MCP Mode
 
 Use this mode when MCP tools named `context_get`, `file_read`, `artifact_diff`,
@@ -66,6 +72,11 @@ progressive delivery and authorization rules.
 6. On failure, block dependent artifacts and preserve successful commits. Do not roll back or
    delete successful earlier work automatically. Use a multi-artifact batch only for an explicitly
    requested batch or migration workflow.
+7. Dictionary discovery uses `mcp__locode_dictionary__list` and
+   `mcp__locode_dictionary__read`. Existing metadata behavior writes use
+   `mcp__locode_db__update_metadata_columns`: preview by default, review every diff, then repeat
+   with `confirmWrite: true` only after both `locode` and `locode-db` Skills are ready. Re-read DB
+   context before generating dependent APIs/pages.
 
 ## Reference Router
 
@@ -100,6 +111,12 @@ progressive delivery and authorization rules.
   later substitutions.
 - Use metadata `propertyName` as the runtime field key in pages and APIs. Keep physical names only
   in `.db.json` metadata and raw SQL.
+- Reference fields keep code values end to end. Metadata/API responses may add normalized read-only
+  display properties (normally `${propertyName}Desc`); pages display that property but forms,
+  search filters, sorting, and save/update payloads continue to use the code property.
+- Use `DictionaryPicker`, `UserPicker`, and `UnitPicker` for ordinary reference fields. Use
+  `UnitUserPicker` only for an explicit organization-person interaction; it still stores
+  `userCode`. Never recreate the system dictionary/user/unit APIs as business artifacts.
 - Standard backend list/form/detail pages use the page template generator shape unless the user
   requests a custom layout.
 - Ordinary CRUD means list, add, edit, view, and single-row delete. Do not add batch delete,

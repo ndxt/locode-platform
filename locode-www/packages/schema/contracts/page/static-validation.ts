@@ -71,13 +71,16 @@ const VALUE_COMPONENTS = new Set([
   'Slider',
   'TreeSelect',
   'FileUpload',
+  'DictionaryPicker',
   'UserPicker',
   'UnitPicker',
+  'UnitUserPicker',
   'Upload',
   'Upload.Dragger',
 ]);
 
 const GATEWAY_WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH']);
+const SYSTEM_FILTER_PICKERS = new Set(['UserPicker', 'UnitPicker', 'UnitUserPicker']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -229,6 +232,34 @@ function validateComponents(issues: PageStaticIssue[], nodes: PageStaticNodeRef[
     const contract = getBuiltinContractForSurface('page', node.component);
     if (!contract) continue;
     const props = node.props ?? {};
+    if (
+      node.component === 'DictionaryPicker' &&
+      typeof props.catalogCode === 'string' &&
+      !props.catalogCode.trim()
+    ) {
+      addIssue(issues, {
+        ruleId: 'dictionary-picker-catalog-code-empty',
+        category: 'components',
+        message: 'DictionaryPicker.props.catalogCode 不能为空',
+        target: `${path}.props.catalogCode`,
+        nodeId: node.id,
+      });
+    }
+    if (
+      SYSTEM_FILTER_PICKERS.has(node.component) &&
+      props.formula !== undefined &&
+      props.formula !== '' &&
+      props.formulaCode !== undefined &&
+      props.formulaCode !== ''
+    ) {
+      addIssue(issues, {
+        ruleId: 'system-picker-formula-conflict',
+        category: 'components',
+        message: `${node.component}.props.formula 与 formulaCode 只能配置一个`,
+        target: `${path}.props`,
+        nodeId: node.id,
+      });
+    }
     for (const entry of getContractPropEntries(contract)) {
       if (
         entry.prop.required &&

@@ -112,8 +112,10 @@ import {
   transferContract,
   treeSelectContract,
   fileUploadContract,
+  dictionaryPickerContract,
   userPickerContract,
   unitPickerContract,
+  unitUserPickerContract,
   uploadContract,
   uploadDraggerContract,
 } from './page/data-entry';
@@ -264,8 +266,10 @@ export const builtinContracts: ComponentContract[] = [
   transferContract,
   treeSelectContract,
   fileUploadContract,
+  dictionaryPickerContract,
   userPickerContract,
   unitPickerContract,
+  unitUserPickerContract,
   uploadContract,
   uploadDraggerContract,
 

@@ -54,7 +54,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - List page Table props should map AntD `pagination.current` from `state.pagination.pageNo` and AntD `pagination.total` from `state.pagination.totalRows`.
 - List page Table props must not bind `pagination` directly to `"{{ state.pagination }}"`, because backend-shaped `pageNo/totalRows` is not AntD's `current/total` contract.
 - List page search Forms with named fields must submit through `Form.events.onFinish`; the search button must use `htmlType: "submit"`, and filter controls must not use child `props.value` / `events.onChange` as the primary value path.
-- List page sortable Tables must pass `event[2]` as `sorter`, `handleTableChange` must write `params.sorter.field/order` into `state.sorter.sort/order` while converting `ascend/descend` to `asc/desc`, and `query` must send `sort/order`.
+- List page sortable Tables must pass `event[2]` as `sorter`, `handleTableChange` must write `(params.sorter.columnKey || params.sorter.field)/order` into `state.sorter.sort/order` while converting `ascend/descend` to `asc/desc`, and `query` must send `sort/order`. Reference columns keep the code property in `column.key` even when `dataIndex` displays `*Desc`.
 - List page root layout must be vertical when search, toolbar, and table sections are present.
 - List page search Card must be full-width; table Card/panel must be full-width or flex to fill the main area.
 - List page toolbar must be inside the table Card/panel above the Table, not a standalone top-level section.

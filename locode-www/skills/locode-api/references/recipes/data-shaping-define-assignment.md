@@ -19,8 +19,30 @@ expressions/functions cannot express.
 | Append an item to a list property       | `assignment` with `assignType: "append"`                               |
 | Delete an object property               | `assignment` with `assignType: "delete"`                               |
 | Compute a max-number next code          | `sql-query` or metadata `query` -> `assignment` using `nextValue(...)` |
+| Translate a dictionary/user/unit code   | metadata reference or `map`/`append` with `dict(catalogCode, value)`   |
 
 Read the `define-data` and `assignment` node contracts after choosing this pattern.
+
+When metadata is not already producing a read-only display property, a `map` or `append` node may
+derive one with the binary dictionary function:
+
+```json
+{
+  "fieldMap": {
+    "statusDesc": {
+      "__type__": "template",
+      "value": "=dict(\"orderStatus\", status)"
+    },
+    "ownerName": {
+      "__type__": "template",
+      "value": "=dict(\"userCode\", ownerCode)"
+    }
+  }
+}
+```
+
+The first argument is a catalog code and the second is the current row code. Do not submit these
+derived labels back to metadata `update` nodes.
 
 ## Value Rules
 

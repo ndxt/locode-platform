@@ -22,7 +22,7 @@ import {
 import { FileUploadRuntimeContext } from './file-upload-context';
 import { createApplicationRuntimeRouterAdapter } from './runtime-router';
 import { AgentRuntimeContext } from './agent/agent-runtime-context';
-import { SystemPickerRuntimeProvider } from '../../../locode-shell/src/locode/system-pickers';
+import { SystemPickerRuntimeProvider } from '@shenbi/locode-runtime-components';
 
 type RuntimeModalType = 'confirm' | 'info' | 'success' | 'warning' | 'error';
 

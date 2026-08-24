@@ -5,6 +5,7 @@ import {
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_CONTEXT_GET_TOOL_NAME,
+  LOCODE_SKILL_READ_TOOL_NAME,
   LocodeMultiApplicationRuntime,
   createLocodeMultiApplicationRuntimeFromEnv,
 } from '../src/index.js';
@@ -229,6 +230,9 @@ test('multi-application environment factory accepts bearer mode and rejects inva
 
 test('stage ownership rejects a commit routed to another application', async () => {
   const runtime = createTwoApplicationRuntime();
+  for (const name of ['locode', 'locode-page', 'locode-page-theme']) {
+    await runtime.executeTool(LOCODE_SKILL_READ_TOOL_NAME, { name });
+  }
   const staged = (await runtime.executeTool(LOCODE_ARTIFACT_STAGE_TOOL_NAME, {
     applicationId: 'app-a',
     artifacts: [

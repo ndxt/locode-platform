@@ -287,6 +287,11 @@ function metadataContextToSchema(context: GatewaySwaggerMetadataTableContext): M
       const hasDefault = column.defaultValue !== undefined || column.columnDefault !== undefined;
       if (!autoIncrement && !hasDefault) insertRequired.push(propertyName);
     }
+    for (const displayPropertyName of metadataDisplayPropertyNames(column, propertyName)) {
+      if (!Object.prototype.hasOwnProperty.call(properties, displayPropertyName)) {
+        properties[displayPropertyName] = { type: 'string', readOnly: true };
+      }
+    }
   }
   const schema: Record<string, unknown> = {
     type: 'object',
@@ -393,6 +398,7 @@ function collectRequestFields(
             ? metadata.primaryKeys
             : [];
       for (const [propertyName, schema] of Object.entries(properties)) {
+        if (isRecord(schema) && schema.readOnly === true) continue;
         if (
           (updateType === 'delete' || updateType === 'softDelete') &&
           !required.includes(propertyName)
@@ -429,6 +435,48 @@ function collectRequestFields(
       }
     }
   }
+}
+
+function metadataDisplayPropertyNames(
+  column: Record<string, unknown>,
+  propertyName: string,
+): string[] {
+  const reference = isRecord(column.reference) ? column.reference : undefined;
+  const normalizedDisplayProperty = firstString(reference ?? {}, ['displayPropertyName']);
+  if (normalizedDisplayProperty) return [normalizedDisplayProperty];
+  const referenceType = String(column.referenceType ?? '').trim();
+  const kind = firstString(reference ?? {}, ['kind']);
+  if (referenceType === '1') {
+    const mappedProperties = readReferenceMappingPropertyNames(column.referenceData);
+    if (mappedProperties.length > 0) return mappedProperties;
+    return [`${propertyName}Desc`];
+  }
+  if (referenceType === '4') {
+    return isReferenceMappingValue(column.referenceData)
+      ? readReferenceMappingPropertyNames(column.referenceData)
+      : [`${propertyName}Desc`];
+  }
+  if (referenceType === '2' || referenceType === '3') return [`${propertyName}Desc`];
+  return kind === 'dictionary' || kind === 'user' || kind === 'unit' ? [`${propertyName}Desc`] : [];
+}
+
+function isReferenceMappingValue(value: unknown): boolean {
+  return isRecord(value) || (typeof value === 'string' && value.trimStart().startsWith('{'));
+}
+
+function readReferenceMappingPropertyNames(value: unknown): string[] {
+  let parsed = value;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed.startsWith('{')) return [];
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      return [];
+    }
+  }
+  if (!isRecord(parsed)) return [];
+  return Object.keys(parsed).filter((key) => /^[A-Za-z_$][\w$]*$/.test(key));
 }
 
 function collectConfiguredRequestField(

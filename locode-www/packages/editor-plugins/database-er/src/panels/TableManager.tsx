@@ -13,6 +13,7 @@ import {
   Play,
   Plus,
   Save,
+  Settings2,
   TableProperties,
   Trash2,
   Undo2,
@@ -28,6 +29,7 @@ import {
   type DataGridHandle,
   type RenderEditCellProps,
 } from 'react-data-grid';
+import type { MetadataColumnBehaviorPersistenceFields } from '@shenbi/schema';
 import {
   canSyncMetadata,
   isMetadataReadonlyCompareKind,
@@ -43,6 +45,7 @@ import type {
   StructureColumnKey,
   TableNode,
 } from '../types';
+import { MetadataColumnConfigDialog } from './MetadataColumnConfigDialog';
 import 'react-data-grid/lib/styles.css';
 import '../styles/er.css';
 
@@ -74,6 +77,13 @@ export interface TableManagerProps {
   onTableDataPageChange?: ((pageNo: number, pageSize: number) => void) | undefined;
   onTableDataTabActiveChange?: ((active: boolean) => void) | undefined;
   onSyncMetadata?: (() => void) | undefined;
+  metadataColumns?: readonly ColumnDef[] | undefined;
+  onConfigureMetadataColumn?:
+    | ((
+        column: ColumnDef,
+        values: MetadataColumnBehaviorPersistenceFields,
+      ) => void | Promise<void>)
+    | undefined;
 }
 
 function clampDrawerHeight(nextHeight: number) {
@@ -725,6 +735,8 @@ export function TableManager({
   onTableDataPageChange,
   onTableDataTabActiveChange,
   onSyncMetadata,
+  metadataColumns,
+  onConfigureMetadataColumn,
 }: TableManagerProps) {
   const [activeTab, setActiveTab] = useState('structure');
   const [sqlQuery, setSqlQuery] = useState(
@@ -739,6 +751,7 @@ export function TableManager({
   const [structureSaveError, setStructureSaveError] = useState<string | undefined>();
   const [isSavingColumns, setIsSavingColumns] = useState(false);
   const [dataSelectedRows, setDataSelectedRows] = useState<Set<number>>(() => new Set());
+  const [metadataConfigColumn, setMetadataConfigColumn] = useState<ColumnDef | null>(null);
   const resizeStateRef = useRef<{ startY: number; startHeight: number } | null>(null);
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const remoteLoadRequestRef = useRef<number | null>(null);
@@ -788,6 +801,13 @@ export function TableManager({
   const fieldTypeOptions = useMemo(
     () => buildFieldTypeOptions(fieldTypeLabels, draftRows),
     [draftRows, fieldTypeLabels],
+  );
+  const metadataColumnsByName = useMemo(
+    () =>
+      new Map(
+        (metadataColumns ?? []).map((column) => [column.name.trim().toUpperCase(), column] as const),
+      ),
+    [metadataColumns],
   );
   const canSaveStructure =
     canEditStructure &&
@@ -1443,6 +1463,34 @@ export function TableManager({
         renderEditCell: renderTextEditor,
         renderCell: ({ row }) => renderReadonlyCell(row.comment),
       },
+      {
+        key: '__metadataConfig',
+        name: '配置',
+        width: 72,
+        minWidth: 72,
+        resizable: false,
+        renderCell: ({ row }) => {
+          const metadataColumn = metadataColumnsByName.get(row.name.trim().toUpperCase());
+          const enabled = Boolean(metadataColumn && onConfigureMetadataColumn);
+          return (
+            <span className="er-table-drawer__rdg-checkbox-cell">
+              <Button
+                type="text"
+                size="small"
+                aria-label={`配置字段 ${row.name}`}
+                title={enabled ? '配置生成规则与引用数据' : '该字段尚未纳入元数据，暂不可配置'}
+                icon={<Settings2 size={14} />}
+                disabled={!enabled}
+                onMouseDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (metadataColumn) setMetadataConfigColumn(metadataColumn);
+                }}
+              />
+            </span>
+          );
+        },
+      },
     ],
     [
       canEditStructure,
@@ -1450,6 +1498,8 @@ export function TableManager({
       fieldTypeLabels,
       fieldTypeOptions,
       hasPersistentSource,
+      metadataColumnsByName,
+      onConfigureMetadataColumn,
       savedRowsById,
     ],
   );
@@ -1941,9 +1991,10 @@ export function TableManager({
         : structurePanel;
 
   return (
-    <div
-      ref={drawerRef}
-      className="er-table-drawer"
+    <>
+      <div
+        ref={drawerRef}
+        className="er-table-drawer"
       style={{
         position: 'absolute',
         bottom: 0,
@@ -2092,6 +2143,16 @@ export function TableManager({
           </div>
         )}
       </div>
-    </div>
+      </div>
+      <MetadataColumnConfigDialog
+        open={Boolean(metadataConfigColumn)}
+        column={metadataConfigColumn}
+        onCancel={() => setMetadataConfigColumn(null)}
+        onSave={async (column, values) => {
+          if (!onConfigureMetadataColumn) return;
+          await onConfigureMetadataColumn(column, values);
+        }}
+      />
+    </>
   );
 }

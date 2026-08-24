@@ -1,4 +1,11 @@
 import type { Edge, Node } from '@xyflow/react';
+import type {
+  MetadataColumnAutoCreateCondition,
+  MetadataColumnAutoCreateRule,
+  MetadataColumnReferenceBehavior,
+  MetadataColumnReferenceType,
+  MetadataColumnBehaviorPersistenceFields,
+} from '@shenbi/schema';
 
 export type SyncState = 'added' | 'modified' | 'deleted' | 'synced';
 export type RelationType = '1:1' | '1:N' | 'N:1' | 'N:N';
@@ -57,8 +64,24 @@ export interface ColumnDef {
   notNull?: boolean;
   autoIncrement?: boolean;
   defaultValue?: string;
+  autoCreateRule?: MetadataColumnAutoCreateRule;
+  autoCreateCondition?: MetadataColumnAutoCreateCondition;
+  autoCreateParam?: string;
+  referenceType?: MetadataColumnReferenceType;
+  referenceData?: string;
+  reference?: MetadataColumnReferenceBehavior;
   syncState?: SyncState;
   raw?: Record<string, unknown>;
+}
+
+export interface DatabaseMetadataColumnBehaviorUpdateInput {
+  fileId?: string;
+  resourceId?: string;
+  tableName: string;
+  tableId: string;
+  columnName: string;
+  original?: Record<string, unknown>;
+  values: MetadataColumnBehaviorPersistenceFields;
 }
 
 export type StructureColumnKey =
@@ -214,6 +237,12 @@ export interface SchemaColumnSnapshot {
   notNull?: boolean;
   autoIncrement?: boolean;
   defaultValue?: string;
+  autoCreateRule?: MetadataColumnAutoCreateRule;
+  autoCreateCondition?: MetadataColumnAutoCreateCondition;
+  autoCreateParam?: string;
+  referenceType?: MetadataColumnReferenceType;
+  referenceData?: string;
+  reference?: MetadataColumnReferenceBehavior;
   raw?: Record<string, unknown>;
 }
 

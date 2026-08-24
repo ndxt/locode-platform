@@ -15,9 +15,17 @@ Source: `packages/schema/contracts/page`
 - `allowClear`: boolean; expression; default=true - 是否允许清除
 - `showSearch`: boolean; expression; default=true - 是否允许按名称和编码搜索
 - `disabled`: boolean; expression; default=false - 是否禁用
-- `topUnit`: string; expression - 租户顶级机构编码；留空时使用页面运行时租户
+- `topUnit`: string; expression - 兼容旧页面和本地缓存命名空间；服务端始终使用认证租户，不能据此跨租户查询
 - `className`: string; expression - 自定义类名
 - `style`: object; expression - 自定义样式
+- `keyword`: string; expression - 后端选项查询关键字
+- `unitCode`: string; expression - 限定机构编码
+- `includeSubUnits`: boolean; expression; default=false - 限定机构时是否包含下级机构
+- `formula`: string; expression - 服务端权限表达式；与 formulaCode 互斥
+- `formulaCode`: string; expression - 已保存的权限表达式编码；与 formula 互斥
+- `calcParams`: object; expression - 权限表达式计算参数
+- `pageNo`: number; expression; default=1 - 选项查询页码
+- `pageSize`: number; expression; default=200 - 选项查询每页数量
 
 ## Events
 
@@ -39,7 +47,8 @@ Source: `packages/schema/contracts/page`
 - `value`, `defaultValue`
 - `mode`: 仅支持 `"multiple"`；留空为单选。
 - `allowClear`, `showSearch`, `disabled`, `placeholder`
-- `topUnit`: 通常留空并使用页面运行时租户。
+- `topUnit`: 通常留空；仅用于旧页面/缓存兼容，不能切换认证租户。
+- 数据范围按需使用 `unitCode` / `includeSubUnits` 与 `formula` 或 `formulaCode`；机构范围和权限表达式结果取交集。
 
 ## 事件
 

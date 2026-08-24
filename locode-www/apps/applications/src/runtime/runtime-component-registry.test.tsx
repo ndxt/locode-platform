@@ -65,7 +65,17 @@ describe('runtime component registry', () => {
     expect(resolver.has('FileUpload')).toBe(true);
     expect(resolver.has('UserPicker')).toBe(true);
     expect(resolver.has('UnitPicker')).toBe(true);
+    expect(resolver.has('DictionaryPicker')).toBe(true);
+    expect(resolver.has('UnitUserPicker')).toBe(true);
     expect(resolver.has('AgentBubble')).toBe(true);
+  });
+
+  it('registers all platform pickers for mobile schemas', () => {
+    const resolver = createRuntimeResolver({ id: 'mobile-page', body: [] }, 'mobile');
+    expect(resolver.has('DictionaryPicker')).toBe(true);
+    expect(resolver.has('UserPicker')).toBe(true);
+    expect(resolver.has('UnitPicker')).toBe(true);
+    expect(resolver.has('UnitUserPicker')).toBe(true);
   });
 
   it('registers AgentBubble when a runtime page uses it', () => {

@@ -107,9 +107,25 @@ Rules:
 - `sha256(value)`: stable lowercase SHA-256 hex; strings use UTF-8, while non-strings use JSON with
   sorted object keys; array order remains significant; null or no argument returns null.
 - `uuid()`: returns a 32-character id string; prefer built-in id generation for API document ids.
-- `dict(...)` and `dictTrans(...)`: depend on dictionary repository, `topUnit`, and language.
+- `dict(catalogCode, value)`: the two-argument baseline resolves one or comma-separated codes to
+  display text using the authenticated tenant and request language. `catalogCode` may be an
+  ordinary dictionary, `userCode`, or `unitCode`. Optional third/fourth arguments select a field
+  and null handling, but never omit the first two arguments.
+- `dictTrans(catalogCode, expression)`: translates a dictionary expression; use the simpler binary
+  `dict` for one field whenever possible.
 - `fileToText(file)`: depends on file input and Tika extraction.
 - `loadFile(fileId)`: runtime flow extension; depends on file service.
 
 Do not generate external-dependency functions (`dict`, `dictTrans`, `fileToText`, `loadFile`)
 unless the API's runtime environment and inputs are known.
+
+For a map/append derived label, the row expression sees row fields directly:
+
+```json
+{
+  "statusDesc": {
+    "__type__": "template",
+    "value": "=dict(\"orderStatus\", status)"
+  }
+}
+```

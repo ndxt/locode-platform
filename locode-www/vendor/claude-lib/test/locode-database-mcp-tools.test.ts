@@ -51,6 +51,65 @@ describe('locode database MCP metadata sync tool', () => {
     expect(tools[0]).toBe(bridgeTool);
   });
 
+  it('gates embedded metadata writes on successful Skill loads in the same session', async () => {
+    const { createLocodeRuntimeToolRegistry, createLocodeSessionSkillReadiness } =
+      await import('../packages/locode-bridge/src/runtimeHost.js');
+    const readiness = createLocodeSessionSkillReadiness();
+    const trackedSkills = readiness.trackSkillProvider({
+      async listSkills() {
+        return [];
+      },
+      async loadSkill(name: string) {
+        return { name, content: `# ${name}` };
+      },
+    } as never);
+    const updateDatabaseMetadataColumns = vi.fn(async () => ({
+      operation: 'update_metadata_columns',
+      confirmed: true,
+    }));
+    const tools = createLocodeRuntimeToolRegistry({
+      locodeArtifactService: {
+        applicationId: 'app-1',
+        updateDatabaseMetadataColumns,
+      } as never,
+      skillProviderForSession: readiness.providerForSession,
+    }).createTools({ planMode: { enabled: false } } as never);
+    const tool = tools.find(
+      (candidate) => candidate.name === 'mcp__locode_db__update_metadata_columns',
+    );
+    if (!tool) throw new Error('metadata update tool not found');
+    const workspace = await createTempWorkspace();
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd });
+      const input = {
+        tableId: 'table-1',
+        updates: [{ columnName: 'ID', autoCreateRule: 'U' }],
+        confirmWrite: true,
+      };
+      const blocked = await runTool(tool, input, container);
+      expect(blocked.result.data).toMatchObject({
+        ok: false,
+        issues: [{ requiredSkills: ['locode', 'locode-db'] }],
+      });
+      expect(updateDatabaseMetadataColumns).not.toHaveBeenCalled();
+
+      const skillContext = {
+        cwd: workspace.cwd,
+        workspace: container.adapters.workspace,
+        sessionId: container.sessionId,
+      };
+      await trackedSkills.loadSkill('locode', skillContext);
+      await trackedSkills.loadSkill('locode-db', skillContext);
+
+      const allowed = await runTool(tool, input, container);
+      expect(allowed.result.isError).toBeUndefined();
+      expect(allowed.result.data).toMatchObject({ confirmed: true });
+      expect(updateDatabaseMetadataColumns).toHaveBeenCalledTimes(1);
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
   it('registers the MCP-style metadata sync tool with the locode runtime tool registry', async () => {
     const { createLocodeRuntimeToolRegistry } =
       await import('../packages/locode-bridge/src/runtimeHost.js');

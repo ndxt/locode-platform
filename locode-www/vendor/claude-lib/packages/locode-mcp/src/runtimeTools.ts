@@ -13,8 +13,10 @@ import {
   LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
+  LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
 } from './toolDefinitions.js';
-import { executeLocodeArtifactTool } from './toolHandlers.js';
+import { executeLocodeArtifactTool, type LocodeSkillToolProvider } from './toolHandlers.js';
+export type { LocodeSkillToolProvider } from './toolHandlers.js';
 import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 
 export interface LocodeSavedTestCaseRunInput {
@@ -30,6 +32,11 @@ export interface LocodeArtifactRuntimeToolOptions {
   trustedReactPageCodeUseCase?: LocodeReactPageCodeUseCase | undefined;
   runSavedTestCases?:
     | ((input: LocodeSavedTestCaseRunInput) => Promise<unknown> | unknown)
+    | undefined;
+  /** Embedded hosts pass session-scoped Skill reads so confirmed DB metadata writes use the same gate as stdio. */
+  skillProvider?: LocodeSkillToolProvider | undefined;
+  skillProviderForSession?:
+    | ((sessionId: string) => LocodeSkillToolProvider | undefined)
     | undefined;
 }
 
@@ -54,7 +61,10 @@ export function createLocodeArtifactRuntimeTools(
           definition.name === LOCODE_GATEWAY_RUN_TOOL_NAME ||
           definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME ||
           definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME ||
-          definition.name === LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME
+          definition.name === LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME ||
+          (definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME &&
+            isRecord(input) &&
+            input.confirmWrite === true)
         ) {
           const permission = yield* context.services.permissionChannel.request({
             requestId: `locode-${definition.name}-${Date.now()}`,
@@ -70,7 +80,9 @@ export function createLocodeArtifactRuntimeTools(
                     ? '执行已保存的 Locode 测试用例并写回 lastRun/统计？'
                     : definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME
                       ? '写入 Locode API 测试用例到接口草稿？'
-                      : '写入 Locode 页面测试用例到页面草稿？',
+                      : definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME
+                        ? '更新选中表的元数据字段配置？'
+                        : '写入 Locode 页面测试用例到页面草稿？',
             preview: { input },
             agentId: context.agentId,
           });
@@ -88,10 +100,18 @@ export function createLocodeArtifactRuntimeTools(
             context.services?.currentDirectory ?? '',
             options.trustedReactPageCodeUseCase,
           );
-          const result = await executeLocodeArtifactTool(service, definition.name, runtimeInput);
+          const result = await executeLocodeArtifactTool(
+            service,
+            definition.name,
+            runtimeInput,
+            options.skillProviderForSession?.(context.services.sessionId) ?? options.skillProvider,
+          );
           let output = result;
           if (
             definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
+            (definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME &&
+              isRecord(input) &&
+              input.confirmWrite === true) ||
             definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME ||
             definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME ||
             definition.name === LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME

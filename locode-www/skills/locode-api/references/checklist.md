@@ -49,6 +49,11 @@ Use this checklist before finalizing Gateway API JSON.
 - Mutating APIs, including create, update, delete, SQL write, and inventory deduction, set
   `meta.exitWhenError: true` unless the user explicitly requested best-effort continuation.
 - Single-table metadata `query`/`update` APIs have a corresponding `locode-db` metadata table.
+- Simple dictionary/user/unit metadata responses retain the code and expose the normalized
+  `reference.displayPropertyName` (normally `*Desc`); Swagger marks display fields read-only and
+  request/update payloads exclude them. Explicit mapping outputs do not receive an invented Desc.
+- Any manual dictionary derivation uses at least `dict(catalogCode, value)`; ordinary catalogs were
+  verified for the authenticated tenant, and `topUnit` was not accepted as a client tenant switch.
 - Hidden `database-er-ai-context` index and the target `database-er-ai-table-context` file were the only bound-resource DB contexts used for metadata state.
 - ER raw graph JSON, module `table-design`, old `__db` / `__meta` sidecars, screenshots, workspace search misses, and non-target table files were not used to infer metadata state.
 - Tables with `classification: "metadata_backed"` were treated as metadata-backed even when `hasPhysical: true`.

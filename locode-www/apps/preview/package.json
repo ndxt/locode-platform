@@ -46,6 +46,7 @@
     "@shenbi/figma-importer": "workspace:*",
     "@shenbi/formula-tools": "workspace:*",
     "@shenbi/i18n": "workspace:*",
+    "@shenbi/locode-runtime-components": "workspace:*",
     "@shenbi/locode-mcp-activity": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "@shenbi/vditor-tools": "workspace:*",

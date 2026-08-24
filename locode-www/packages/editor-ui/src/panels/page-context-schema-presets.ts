@@ -7,6 +7,10 @@ export interface MetadataSchemaField {
   label?: string | undefined;
   description?: string | undefined;
   required: boolean;
+  referenceKind?: string | undefined;
+  catalogCode?: string | undefined;
+  displayPropertyName?: string | undefined;
+  displayFor?: string | undefined;
 }
 
 export interface TableStateContextPreset {
@@ -57,6 +61,15 @@ function getPropertyNameFromSourceDescription(description: string | undefined): 
   return match?.[1]?.trim() || undefined;
 }
 
+function getSourceDescriptionValue(
+  description: string | undefined,
+  key: string,
+): string | undefined {
+  if (!description) return undefined;
+  const match = description.match(new RegExp(`(?:^|;\\s*)${key}=([^;]+)`));
+  return match?.[1]?.trim() || undefined;
+}
+
 function getMetadataSchemaPropertyKey(sourceKey: string, schema: ContextValueSchema): string {
   return toLowerCamelIdentifier(
     getPropertyNameFromSourceDescription(schema.source?.description) ?? sourceKey,
@@ -69,14 +82,41 @@ export function getMetadataSchemaFields(
   if (schema?.kind !== 'object') {
     return [];
   }
-  return Object.entries(schema.properties ?? {}).map(([key, fieldSchema]) => ({
-    key: getMetadataSchemaPropertyKey(key, fieldSchema),
-    sourceKey: key,
-    schema: cloneContextValueSchema(fieldSchema),
-    label: fieldSchema.source?.label,
-    description: fieldSchema.description ?? fieldSchema.source?.description,
-    required: fieldSchema.required === true,
-  }));
+  return Object.entries(schema.properties ?? {}).map(([key, fieldSchema]) => {
+    const sourceDescription = fieldSchema.source?.description;
+    const customType = fieldSchema.customType;
+    const catalogCode = customType?.startsWith('dict:')
+      ? customType.slice('dict:'.length).trim()
+      : getSourceDescriptionValue(sourceDescription, 'dict');
+    const referenceKind = getSourceDescriptionValue(sourceDescription, 'referenceKind');
+    const displayPropertyName = getSourceDescriptionValue(sourceDescription, 'displayProperty');
+    const displayFor = getSourceDescriptionValue(sourceDescription, 'displayFor');
+    return {
+      key: getMetadataSchemaPropertyKey(key, fieldSchema),
+      sourceKey: key,
+      schema: cloneContextValueSchema(fieldSchema),
+      label: fieldSchema.source?.label,
+      description: fieldSchema.description ?? sourceDescription,
+      required: fieldSchema.required === true,
+      ...(referenceKind ? { referenceKind } : {}),
+      ...(catalogCode ? { catalogCode } : {}),
+      ...(displayPropertyName ? { displayPropertyName } : {}),
+      ...(displayFor ? { displayFor } : {}),
+    };
+  });
+}
+
+export function getDefaultMetadataTableFieldKeys(fields: readonly MetadataSchemaField[]): string[] {
+  const replacedBaseFields = new Set(
+    fields.map((field) => field.displayFor).filter((value): value is string => Boolean(value)),
+  );
+  return fields
+    .filter((field) => field.displayFor || !replacedBaseFields.has(field.key))
+    .map((field) => field.key);
+}
+
+export function getDefaultMetadataFormFieldKeys(fields: readonly MetadataSchemaField[]): string[] {
+  return fields.filter((field) => !field.displayFor).map((field) => field.key);
 }
 
 export function createMetadataObjectContextSchema(

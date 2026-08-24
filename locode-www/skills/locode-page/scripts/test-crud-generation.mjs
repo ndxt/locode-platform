@@ -26,7 +26,12 @@ function apiDoc({ id, name, taskType, method, path: routePath, nodeKind, nodeId,
     id,
     name,
     type: 'api-gateway',
-    meta: { taskType, routeUrl: routePath, requestBodyType: 'obj', exitWhenError: taskType !== 'G' },
+    meta: {
+      taskType,
+      routeUrl: routePath,
+      requestBodyType: 'obj',
+      exitWhenError: taskType !== 'G',
+    },
     nodes: [
       {
         id: startId,
@@ -124,10 +129,42 @@ const fields = [
     table: true,
     form: true,
     detail: true,
-    options: [
-      { label: '启用', value: 'T' },
-      { label: '停用', value: 'F' },
-    ],
+    searchable: true,
+    sortable: true,
+    referenceType: '1',
+    referenceData: 'userStatus',
+  },
+  {
+    propertyName: 'managerCode',
+    name: 'MANAGER_CODE',
+    label: '负责人',
+    form: true,
+    table: true,
+    detail: true,
+    reference: { kind: 'user', displayPropertyName: 'managerCodeDesc' },
+  },
+  {
+    propertyName: 'unitCode',
+    name: 'UNIT_CODE',
+    label: '所属机构',
+    form: true,
+    table: true,
+    detail: true,
+    referenceType: '1',
+    referenceData: 'unitCode',
+  },
+  {
+    propertyName: 'handlerCode',
+    name: 'HANDLER_CODE',
+    label: '办理人',
+    form: true,
+    table: false,
+    detail: true,
+    reference: {
+      kind: 'user',
+      pickerKind: 'unit-user',
+      props: { unitCode: '{{ state.filterUnitCode }}', includeSubUnits: true },
+    },
   },
   {
     propertyName: 'addTime',
@@ -188,20 +225,65 @@ const formText = JSON.stringify(formPage);
 const detailText = JSON.stringify(detailPage);
 
 assert(!listText.includes('批量删除'), 'standard CRUD list must not include batch delete button');
-assert(!listText.includes('selectedRowKeys'), 'standard CRUD list must not include selection state');
+assert(
+  !listText.includes('selectedRowKeys'),
+  'standard CRUD list must not include selection state',
+);
 assert(!listText.includes('rowSelection'), 'standard CRUD list must not include rowSelection');
-assert(Array.isArray(listPage.dialogs) && listPage.dialogs.length === 0, 'route list should not generate dialogs');
-assert(listPage.body && listPage.methods.handleEditRow.body[0].to.query.userCode, 'edit route must pass userCode');
-assert(listPage.methods.handleEditRow.body[0].to.params.userCode, 'edit route must pass userCode into page params');
-assert(listPage.methods.handleViewDetail.body[0].to.query.userCode, 'detail route must pass userCode');
-assert(listPage.methods.handleViewDetail.body[0].to.params.userCode, 'detail route must pass userCode into page params');
-assert(listPage.methods.handleDeleteRow.body[0].data.includes('userCode'), 'delete payload must use userCode');
+assert(
+  Array.isArray(listPage.dialogs) && listPage.dialogs.length === 0,
+  'route list should not generate dialogs',
+);
+assert(
+  listPage.body && listPage.methods.handleEditRow.body[0].to.query.userCode,
+  'edit route must pass userCode',
+);
+assert(
+  listPage.methods.handleEditRow.body[0].to.params.userCode,
+  'edit route must pass userCode into page params',
+);
+assert(
+  listPage.methods.handleViewDetail.body[0].to.query.userCode,
+  'detail route must pass userCode',
+);
+assert(
+  listPage.methods.handleViewDetail.body[0].to.params.userCode,
+  'detail route must pass userCode into page params',
+);
+assert(
+  listPage.methods.handleDeleteRow.body[0].params.includes('userCode'),
+  'DELETE payload must use the userCode query param',
+);
 assert(formPage.params.userCode === '', 'form params must use userCode');
 assert(formText.includes('setFormField'), 'edit load must set form fields after async detail');
 assert(formText.includes('addTime'), 'create submit must include hidden required addTime default');
-assert(formText.includes('updateTime'), 'save submit must include hidden required updateTime default');
+assert(
+  formText.includes('updateTime'),
+  'save submit must include hidden required updateTime default',
+);
 assert(detailPage.params.userCode === '', 'detail params must use userCode');
 assert(detailText.includes('params.userCode'), 'detail fetch/watch must use userCode');
+assert(
+  listText.includes('"dataIndex":"statusDesc"'),
+  'reference table column must display statusDesc',
+);
+assert(
+  listText.includes('params.sorter.columnKey || params.sorter.field'),
+  'reference-column sorting must prefer the original code stored in columnKey',
+);
+assert(
+  listText.includes('"dataIndex":"statusDesc","key":"status","width"'),
+  'reference table column must keep the code property as its key',
+);
+assert(listText.includes('"name":"status"'), 'search Form.Item must keep the status code field');
+assert(listText.includes('DictionaryPicker'), 'dictionary search must use DictionaryPicker');
+assert(formText.includes('UserPicker'), 'user reference form field must use UserPicker');
+assert(formText.includes('UnitPicker'), 'unit reference form field must use UnitPicker');
+assert(formText.includes('UnitUserPicker'), 'explicit unit-user field must use UnitUserPicker');
+assert(
+  detailText.includes('state.detail.statusDesc'),
+  'detail must display the derived Desc field',
+);
 
 writeJson('用户列表.page.json', listPage);
 writeJson('用户表单.page.json', formPage);
@@ -286,11 +368,19 @@ writeJson(
   }),
 );
 
-execFileSync(process.execPath, [path.join(repoRoot, 'skills/locode-api/scripts/validate-api-json.mjs'), tmpDir], {
-  stdio: 'inherit',
-});
-execFileSync(process.execPath, [path.join(repoRoot, 'skills/locode-page/scripts/validate-page-json.mjs'), tmpDir], {
-  stdio: 'inherit',
-});
+execFileSync(
+  process.execPath,
+  [path.join(repoRoot, 'skills/locode-api/scripts/validate-api-json.mjs'), tmpDir],
+  {
+    stdio: 'inherit',
+  },
+);
+execFileSync(
+  process.execPath,
+  [path.join(repoRoot, 'skills/locode-page/scripts/validate-page-json.mjs'), tmpDir],
+  {
+    stdio: 'inherit',
+  },
+);
 
 console.log('CRUD generation test passed');

@@ -7,6 +7,7 @@ import {
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
+  LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
 } from '../src/toolDefinitions.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
 
@@ -96,4 +97,47 @@ test('artifact validation requires the matching Locode Skills before staging', a
     stageId?: string;
   };
   assert.equal(allowed.stageId, 'stage-should-not-be-used');
+});
+
+test('confirmed metadata writes fail closed until locode and locode-db are read', async () => {
+  let called = false;
+  const service = {
+    applicationId: 'app1',
+    updateDatabaseMetadataColumns: async () => {
+      called = true;
+      return { operation: 'update_metadata_columns', confirmed: true };
+    },
+  };
+  const blocked = (await executeLocodeArtifactTool(
+    service as never,
+    LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+    {
+      tableId: 'table1',
+      updates: [{ columnName: 'ID', autoCreateRule: 'U' }],
+      confirmWrite: true,
+    },
+  )) as { ok?: boolean; issues?: Array<{ requiredSkills?: string[] }> };
+
+  assert.equal(called, false);
+  assert.equal(blocked.ok, false);
+  assert.deepEqual(blocked.issues?.[0]?.requiredSkills, ['locode', 'locode-db']);
+
+  const provider = {
+    list: () => [],
+    read: () => '',
+    readSkills: new Set(['locode', 'locode-db']),
+  };
+  const result = (await executeLocodeArtifactTool(
+    service as never,
+    LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+    {
+      tableId: 'table1',
+      updates: [{ columnName: 'ID', autoCreateRule: 'U' }],
+      confirmWrite: true,
+    },
+    provider,
+  )) as { confirmed?: boolean };
+
+  assert.equal(called, true);
+  assert.equal(result.confirmed, true);
 });

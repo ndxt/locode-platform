@@ -229,12 +229,24 @@ function createTableDataSchema(
         kind: 'array',
         items: cloneContextValueSchema(rowSchema),
       },
+      filters: {
+        kind: 'object',
+        properties: {},
+        allowUnknownChildren: true,
+        source: { type: 'component', id: `${stateName}.filters`, label: '表格筛选' },
+      },
+      sorter: {
+        kind: 'object',
+        properties: {},
+        allowUnknownChildren: true,
+        source: { type: 'component', id: `${stateName}.sorter`, label: '表格排序' },
+      },
     },
     typeRef: {
       kind: 'component-state',
       id: 'component-table-data',
       label: '表格数据',
-      fields: ['loading', 'objList', 'pageDesc', 'selectedKeys'],
+      fields: ['loading', 'objList', 'pageDesc', 'selectedKeys', 'filters', 'sorter'],
       ...(rowSchema.typeRef ? { params: { rowTypeRef: rowSchema.typeRef } } : {}),
     },
   };
@@ -330,15 +342,29 @@ function createTableNode(
     columns: preview.selectedFields.map((field) => ({
       title: field.label ?? field.description ?? field.key,
       dataIndex: field.key,
-      key: field.key,
+      key: field.displayFor ?? field.key,
+      ...(field.displayFor ? { sorter: true } : {}),
     })),
   };
 }
 
 function createQueryMethod(preview: TableQuickInsertPreview): MethodDef {
   const statePath = `state.${preview.stateName}`;
+  const requestParams =
+    `{{ Object.assign({}, params.filters || ${statePath}.filters, ` +
+    `{ pageNo: (params.pagination || ${statePath}.pageDesc).current || ` +
+    `(params.pagination || ${statePath}.pageDesc).pageNo || 1, ` +
+    `pageSize: (params.pagination || ${statePath}.pageDesc).pageSize }, ` +
+    `(((params.sorter || ${statePath}.sorter).columnKey || ` +
+    `(params.sorter || ${statePath}.sorter).field) && ` +
+    `(params.sorter || ${statePath}.sorter).order ? ` +
+    `{ sort: (params.sorter || ${statePath}.sorter).columnKey || ` +
+    `(params.sorter || ${statePath}.sorter).field, ` +
+    `order: (params.sorter || ${statePath}.sorter).order === 'ascend' ? 'asc' : ` +
+    `(params.sorter || ${statePath}.sorter).order === 'descend' ? 'desc' : ` +
+    `(params.sorter || ${statePath}.sorter).order } : {})) }}`;
   return {
-    params: [],
+    params: ['pagination', 'filters', 'sorter'],
     body: [
       {
         type: 'tryCatch',
@@ -352,10 +378,7 @@ function createQueryMethod(preview: TableQuickInsertPreview): MethodDef {
             type: 'callGateway',
             method: 'GET',
             gatewayFileId: '',
-            params: {
-              pageNo: `{{ ${statePath}.pageDesc.pageNo }}`,
-              pageSize: `{{ ${statePath}.pageDesc.pageSize }}`,
-            },
+            params: requestParams as unknown as Record<string, string>,
             data: '',
             onSuccess: [
               {
@@ -363,7 +386,9 @@ function createQueryMethod(preview: TableQuickInsertPreview): MethodDef {
                 key: preview.stateName,
                 value:
                   `{{ Object.assign({}, ${statePath}, { objList: response.objList || [], ` +
-                  `pageDesc: Object.assign({}, ${statePath}.pageDesc, response.pageDesc || {}) }) }}`,
+                  `pageDesc: Object.assign({}, ${statePath}.pageDesc, ` +
+                  `params.pagination ? { pageNo: params.pagination.current || params.pagination.pageNo, ` +
+                  `pageSize: params.pagination.pageSize } : {}, response.pageDesc || {}) }) }}`,
               },
             ],
             onError: [
@@ -405,11 +430,17 @@ function createChangeMethod(preview: TableQuickInsertPreview): MethodDef {
         value:
           `{{ Object.assign({}, ${statePath}, { pageDesc: Object.assign({}, ${statePath}.pageDesc, ` +
           `{ pageNo: params.pagination?.current || 1, ` +
-          `pageSize: params.pagination?.pageSize || ${statePath}.pageDesc.pageSize }) }) }}`,
+          `pageSize: params.pagination?.pageSize || ${statePath}.pageDesc.pageSize }), ` +
+          `filters: params.filters || {}, sorter: params.sorter || {} }) }}`,
       },
       {
         type: 'callMethod',
         name: preview.queryMethodName,
+        params: {
+          pagination: '{{ params.pagination }}',
+          filters: '{{ params.filters || {} }}',
+          sorter: '{{ params.sorter || {} }}',
+        },
       },
     ],
   };
@@ -418,7 +449,11 @@ function createChangeMethod(preview: TableQuickInsertPreview): MethodDef {
 function createTableState(preview: TableQuickInsertPreview): StateFieldDef {
   return {
     type: 'object',
-    default: createComponentTableDataDefaultValue(),
+    default: {
+      ...createComponentTableDataDefaultValue(),
+      filters: {},
+      sorter: {},
+    },
     schema: createTableDataSchema(preview.stateName, preview.rowSchema),
   };
 }

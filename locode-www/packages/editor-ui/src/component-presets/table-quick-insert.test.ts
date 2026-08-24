@@ -108,6 +108,8 @@ describe('table quick insert preset', () => {
       objList: [],
       pageDesc: { pageNo: 1, pageSize: 10, totalRows: 0 },
       selectedKeys: [],
+      filters: {},
+      sorter: {},
     });
     expect(result.schema.state?.usersTableLoading).toBeUndefined();
     expect(result.schema.state?.usersTableData?.schema?.properties?.loading).toEqual(
@@ -213,5 +215,63 @@ describe('table quick insert preset', () => {
     expect(result.preview.stateName).toBe('usersTableData2');
     expect(result.preview.queryMethodName).toBe('queryUsersTable2');
     expect(result.preview.changeMethodName).toBe('handleUsersTableChange2');
+  });
+
+  it('displays Desc while sending the code key for server sorting and filtering', () => {
+    const contract = getBuiltinContract('Table');
+    expect(contract).toBeTruthy();
+    const metadataSchema: ContextValueSchema = {
+      kind: 'object',
+      source: { type: 'metadata-table', id: 'orders', label: '订单表' },
+      properties: {
+        statusDesc: {
+          kind: 'string',
+          source: {
+            type: 'computed',
+            id: 'orders.statusDesc',
+            label: '状态',
+            description: 'displayFor=status; referenceKind=dictionary',
+          },
+        },
+      },
+    };
+    const result = applyTableQuickInsertPreset(createPageSchema(), {
+      contract: contract!,
+      metadataSchema,
+      selectedFieldKeys: ['statusDesc'],
+      insertPosition: { index: 0 },
+    });
+    const tableNode = Array.isArray(result.schema.body)
+      ? result.schema.body[0]
+      : result.schema.body;
+    expect(tableNode?.columns).toEqual([
+      { title: '状态', dataIndex: 'statusDesc', key: 'status', sorter: true },
+    ]);
+    const queryAction = result.schema.methods?.queryOrdersTable?.body?.[0] as {
+      body?: Array<{ type?: string; params?: unknown }>;
+    };
+    const gateway = queryAction.body?.find((action) => action.type === 'callGateway');
+    expect(gateway?.params).toEqual(
+      expect.stringContaining('params.filters || state.ordersTableData.filters'),
+    );
+    expect(gateway?.params).toEqual(
+      expect.stringContaining(
+        '{ sort: (params.sorter || state.ordersTableData.sorter).columnKey ||',
+      ),
+    );
+    expect(gateway?.params).not.toEqual(expect.stringContaining('filters:'));
+    expect(result.schema.methods?.handleOrdersTableChange?.body?.[0]).toMatchObject({
+      type: 'setState',
+      value: expect.stringContaining('filters: params.filters || {}, sorter: params.sorter || {}'),
+    });
+    expect(result.schema.methods?.handleOrdersTableChange?.body?.[1]).toMatchObject({
+      type: 'callMethod',
+      name: 'queryOrdersTable',
+      params: {
+        pagination: '{{ params.pagination }}',
+        filters: '{{ params.filters || {} }}',
+        sorter: '{{ params.sorter || {} }}',
+      },
+    });
   });
 });

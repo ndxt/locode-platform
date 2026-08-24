@@ -139,7 +139,7 @@ describe('validatePageStaticDocument', () => {
     expect(result.issues.map((issue) => issue.ruleId)).toContain('form-item-name-missing');
   });
 
-  it.each(['UserPicker', 'UnitPicker'])(
+  it.each(['DictionaryPicker', 'UserPicker', 'UnitPicker', 'UnitUserPicker'])(
     'treats %s as a value control that requires a named Form.Item',
     (component) => {
       const result = validatePageStaticDocument({
@@ -163,6 +163,27 @@ describe('validatePageStaticDocument', () => {
       expect(result.issues.map((issue) => issue.ruleId)).toContain('form-item-name-missing');
     },
   );
+
+  it('validates dictionary catalog and mutually exclusive system formulas', () => {
+    const result = validatePageStaticDocument({
+      ...validListPage,
+      body: [
+        { id: 'dict', component: 'DictionaryPicker', props: { catalogCode: '   ' } },
+        {
+          id: 'users',
+          component: 'UserPicker',
+          props: { formula: 'currentUnit()', formulaCode: 'savedFormula' },
+        },
+      ],
+    });
+
+    expect(result.issues.map((issue) => issue.ruleId)).toEqual(
+      expect.arrayContaining([
+        'dictionary-picker-catalog-code-empty',
+        'system-picker-formula-conflict',
+      ]),
+    );
+  });
 
   it('reports unsafe gateway calls and legacy table expressions', () => {
     const result = validatePageStaticDocument({

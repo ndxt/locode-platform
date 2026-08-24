@@ -26,6 +26,12 @@ Keep cross-file coordination in `locode`, page JSON in `locode-page`, and Gatewa
 8. Before creating a real table or applying real DDL, call `db_preview_publish_table_sql`, show/consider the SQL, then call `db_publish_table` only after confirmation.
 9. For an existing `physical_only` table that needs metadata nodes, call `db_sync_metadata`; do not create a local metadata file.
 10. After any create/save/sync/publish tool call, re-read `database-er-ai-context` and the target `database-er-ai-table-context` before continuing.
+11. For generation rules, validation/desensitization, required/lazy flags, labels/comments, or
+    reference behavior on an existing metadata-backed column, read
+    `references/metadata-column-behavior.md`, inspect dictionaries with
+    `mcp__locode_dictionary__list` / `mcp__locode_dictionary__read`, then call
+    `mcp__locode_db__update_metadata_columns` without `confirmWrite` first. Review every diff and
+    call it again with `confirmWrite: true` only after the `locode` and `locode-db` Skills are ready.
 
 ## Offline `.db.json` Fallback
 
@@ -69,10 +75,25 @@ For offline `.db.json` only, use `id_generate` with `count` set to the number of
 - Saving a draft is not publishing. Publish only through SQL preview plus confirmed publish.
 - For ordinary single-table CRUD APIs, use metadata `query` and `update` nodes after a real `metadataTableId` is available.
 - For create/update without special requirements, prefer one save API with `update.updateType: "merge"`.
+- Metadata column behavior writes use only the update tool's allowlisted fields. Never mutate
+  `tableId`, `columnName`, physical type/length/scale, primary-key identity, or other structural
+  fields through that tool.
+- `referenceType: "1"` with a simple `referenceData` stores a data-dictionary catalog code.
+  `userCode` and `unitCode` are special system catalogs. Metadata query/detail output keeps the
+  code property and adds read-only `${propertyName}Desc` for simple dictionary/user/unit
+  references. Type-1/type-4 JSON mappings follow their explicit output shape. A non-JSON type-4
+  compound catalog still derives `${propertyName}Desc`, but remains a compound reference and does
+  not imply an ordinary dictionary picker.
+- `autoCreateRule: "U"` generates a 32-character UUID. Use it only on a string column with enough
+  length. `C`, `F`, and `S` require `autoCreateParam`; `A` requires a real physical auto-increment
+  primary key;
+  `O` requires the ordering column to belong to a composite primary key.
 
 ## Reference Index
 
 - `references/metadata-patterns.md`: live DB resource discovery, hidden AI context, draft tools, sync/publish flow, and Gateway metadata node rules.
+- `references/metadata-column-behavior.md`: safe preview/confirm workflow, field allowlist,
+  generation/reference rules, dictionary validation, derived display fields, and partial recovery.
 - `references/db-document-schema.md`: offline `.db.json` document shape and live context field meanings.
 - `references/checklist.md`: live and offline DB metadata review checklist.
 - `references/validation-rules.md`: manual/script validation rules for offline `.db.json`.

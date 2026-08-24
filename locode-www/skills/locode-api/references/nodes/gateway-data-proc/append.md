@@ -29,3 +29,7 @@ Source: `packages/schema/contracts/gateway`
 ### Outputs
 
 - `output`: 输出; array
+
+数据字典派生字段可写为 `dict("<catalogCode>", <codeField>)`；例如把 `status` 转成
+`statusDesc`，或用系统目录 `userCode` / `unitCode` 转为姓名/机构名。目标数据保留原 code，
+派生显示字段不应进入 metadata update 请求。

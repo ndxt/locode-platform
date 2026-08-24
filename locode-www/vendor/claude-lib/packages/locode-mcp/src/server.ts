@@ -20,7 +20,6 @@ import { executeLocodeArtifactToolWithActivity } from './toolHandlers.js';
 import {
   getLocodeSkillsCatalogText,
   getLocodeSkillsBundleVersion,
-  hasCurrentNativeSkills,
   listLocodeSkills,
   readLocodeSkillFile,
 } from './skillAssets.js';
@@ -42,7 +41,6 @@ function createSessionSkillProvider() {
     read: readLocodeSkillFile,
     readSkills,
     recordRead: (name: string) => readSkills.add(name),
-    nativeSkillsReady: hasCurrentNativeSkills,
     bundleVersion: getLocodeSkillsBundleVersion,
   };
 }

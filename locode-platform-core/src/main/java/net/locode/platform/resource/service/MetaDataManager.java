@@ -196,6 +196,12 @@ public interface MetaDataManager {
     void updateMetaColumn(MetaColumn metaColumn);
 
     /**
+     * 按完整字段对象更新字段元数据，允许将可空配置显式清空。
+     * @param metaColumn 字段完整信息
+     */
+    void updateMetaColumnWithNullField(MetaColumn metaColumn);
+
+    /**
      * 获取元数据的VTO信息
      * @param databaseCode 数据库id
      * @param tableCode 表代码
