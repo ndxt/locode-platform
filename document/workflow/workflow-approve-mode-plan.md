@@ -57,13 +57,13 @@
 
 ---
 
-## 3. 总体设计：三层封装（1 列轻 DDL，2026-08-24 修订）
+## 3. 总体设计：三层封装（零 DDL，2026-08-24 二次修订）
 
-> **关键洞察（2026-08-24 修订）**：审批结果承载在 NODE_OPT_TAG（枚举约定，零新字段）；
-> 审批模式作为**审批节点（C 节点）上的声明式规则属性** `approveMode`（与 `expireOpt` 超时
-> 规则完全同构的引擎既有模式）——判定与收敛发生在**审批节点提交后**，**汇聚节点内核零改动**
-> （保持纯流程语义）。DDL 仅 1 列（f_flow_node_info 加 APPROVE_MODE varchar(1)），
-> 票决参数复用既有 multiInstParam 列（U 型多实例不使用它，调研已证）。
+> **关键洞察（2026-08-24 二次修订）**：审批结果承载在 NODE_OPT_TAG（枚举约定）；审批模式
+> 配置承载在 **C 节点 optParam 的 PageBinding JSON 内 `approve` 键**（表单增强 Phase 1/2
+> 已把 C 节点 optParam 结构化，`PageBindingSupport` 解析/校验基建现成）——零 DDL、零新列。
+> 审批模式作为**审批节点上的声明式规则**（与 `expireOpt` 超时规则同构的引擎既有模式），
+> 判定与收敛发生在**审批节点提交后**，**汇聚节点内核零改动**（保持纯流程语义）。
 
 ### 3.1 第一层：审批结果语义（数据契约）
 
@@ -91,15 +91,31 @@
 > 自身的声明式规则**，与 `expireOpt`（超时五种动作）同构——引擎按节点声明执行规则
 > 是既有模式，不是引擎业务化。**汇聚内核零改动**，审批宏也不再生成汇聚节点。
 
-**数据模型（DDL 仅 1 列）**：`f_flow_node_info` 加 `APPROVE_MODE varchar(1)`（空=非审批节点，
-默认）+ NodeInfo PO 加字段；票决/逐层参数复用既有 `multiInstParam` 列（U 型多实例不使用）。
+**数据模型（零 DDL——配置承载在 optParam 的 PageBinding JSON 内）**：C 节点 optParam 已被
+表单增强结构化为 PageBinding JSON（`{viewPageId?, mode?, params:[...]}`），扩展 `approve` 键：
 
-| approveMode | 模式 | 收敛规则（审批节点每次提交后判定） |
+```json
+{
+  "viewPageId": "...", "mode": "form", "params": [...],
+  "approve": {
+    "mode": "S",            // S 会签 / O 或签 / W 票决 / L 逐层
+    "param": "2",            // W 票决参数（整数或 0-1 比率）；L 逐层人员列表变量名
+    "reject": "end"          // 拒绝策略 end/toStart/toPrev/route（见 3.3）
+  }
+}
+```
+
+- `PageBindingSupport` 扩展解析 `approve` 键为类型化规则对象（record ApproveRule），发布校验
+  （validateFormat）同步检查枚举合法性——解析、校验、透传基建全部现成；
+- 无 `approve` 键 = 非审批节点，行为完全不变（普通 C 节点）；
+- optParam varchar(2000) 容量充裕（现有 PageBinding 用量极小）。
+
+| approve.mode | 模式 | 收敛规则（审批节点每次提交后判定） |
 | --- | --- | --- |
-| （空） | 非审批节点 | 行为完全不变（普通 C 节点） |
+| （无键） | 非审批节点 | 行为完全不变（普通 C 节点） |
 | `S` 会签 | 全部同意才过 | 本组全部实例已提交且无 reject → **通过**；任一 reject → **立即否决**（一票否决） |
 | `O` 或签 | 任一同意即过 | agree ≥ 1 → 通过（其余待办收敛）；全部已提交且 agree = 0 → 否决 |
-| `W` 票决 | 同意数达标即过 | agree ≥ multiInstParam（整数或 0-1 比率）→ 通过；剩余未提交 + 已同意 < 参数 → 否决（不可能达标） |
+| `W` 票决 | 同意数达标即过 | agree ≥ approve.param（整数或 0-1 比率）→ 通过；剩余未提交 + 已同意 < 参数 → 否决（不可能达标） |
 | `L` 逐层 | 有序逐人审批 | 当前人 agree 且还有下一人 → **节点重开给下一人**（见 3.2b）；当前人 reject → 否决；末人 agree → 通过 |
 
 **收敛执行点**：`submitOptInside` 完成节点后、流转前——若节点 approveMode 非空：
@@ -140,7 +156,7 @@
 
 **与并行模式的差异**：不需要 G 多实例展开——同一节点实例**顺序重开**，每轮一个办理人：
 
-1. **人员列表来源**（三选一，复用现有机制）：`multiInstParam` 指向流程变量名（变量值为
+1. **人员列表来源**（三选一，复用现有机制）：`approve.param` 指向流程变量名（变量值为
    有序数组，如 createFlow 时传入 `["u1","u2","u3"]`）/ 提交参数 `nodeOptUsers` /
    人员解析表达式（解析结果按稳定序）。
 2. **首轮**：流转到达时取列表第 1 人，`lockOptUser` 锁定为办理人（机制已有）。
@@ -163,7 +179,7 @@
 - C 节点配置面板：提交动作预设"同意/拒绝"双按钮动作链模板（复用办理页脚手架的表单雏形，
   result→approvalResult 映射补齐）。
 
-**拒绝策略**（rejectPolicy，审批宏属性，存 C 节点 optParam 的 PageBinding JSON 内 `reject` 键）：
+**拒绝策略**（存 PageBinding JSON 的 `approve.reject` 键，见 3.2 数据模型）：
 
 | 策略 | 行为 |
 | --- | --- |
@@ -202,7 +218,7 @@
 | 批次 | 内容 | DDL | 工作量 | 依赖 |
 | --- | --- | --- | --- | --- |
 | **A1 结果语义与提交入口** | SubmitOptOptions/submitFlow 加 approvalResult/approvalOpinion 参数位与校验映射；已办投影补 tag/desc；viewFlowNodes 审批徽标数据就绪 | 零 | ~1.5 人日 | 无（可先行） |
-| **A2 审批节点声明式收敛** | APPROVE_MODE 列 + NodeInfo 字段；提交后收敛钩子（组聚合/判定 S/O/W/关闭兄弟/结论变量）；内置审批变量 `_approvals`/`_approveResult`/`_approveOpinions`；拒绝策略 end/toPrev | 1 列 | ~3 人日 | A1（结果枚举） |
+| **A2 审批节点声明式收敛** | PageBindingSupport 扩展 approve 键解析/校验；提交后收敛钩子（组聚合/判定 S/O/W/关闭兄弟/结论变量）；内置审批变量 `_approvals`/`_approveResult`/`_approveOpinions`；拒绝策略 end/toPrev | 零 | ~3 人日 | A1（结果枚举） |
 | **A3 审批节点宏** | 编辑器"审批环节"宏（G+C+E 组合模板+语义属性面板）；拒绝策略 route（第二条出口线）；多实例 V 型执行语义补齐；人员公式函数（deptManager/leader） | 零 | ~3 人日 | A2 |
 | **A4 驳回策略完善** | toStart（提交人可用驳回）封装；submitFlow/新组件 approveFlow（approve/reject/return 三动作语义化入口，内部映射 submitOpt+策略） | 零 | ~2 人日 | A2/A3 |
 | **A5 通知与催办** | noticeType=R 结果通知；urge 端点/组件动作 | 零 | ~1.5 人日 | A2 |
@@ -210,6 +226,16 @@
 **建议执行序：A1 → A2 → A3 → A4/A5**（A1/A2 是语义核心，A3 是易用性主体，A4/A5 可并行）。
 
 ## 5. 关键设计决策说明
+
+### 5.1a 为什么审批配置用 optParam JSON 而不是加列（2026-08-24 二次修订）
+
+- C 节点 optParam 已是结构化 PageBinding JSON（表单增强成果），`PageBindingSupport` 的
+  解析/校验/透传基建现成——`approve` 键扩展的边际成本接近零，加列则要动 DDL/PO/发布链；
+- 概念统一：PageBinding 事实上是"C 节点的扩展配置 JSON"（页面绑定 + 审批规则），业务语义
+  集中一处比散落多列更好维护；
+- 容量与演进：varchar(2000) 充裕；未来审批规则复杂化（多级参数、条件规则）JSON 天然可扩展，
+  加列方案每项规则都要 DDL；
+- D 节点的 optParam 多用途（脚本/API 参数）按节点类型区分是既有现状，不受影响。
 
 ### 5.1 为什么用 NODE_OPT_TAG 承载结果而不是加列
 
@@ -286,6 +312,6 @@ DDE API/脚本判定复杂走向）**没有被取代**：宏的否决出口线�
 1. **汇聚 A 型增强取消**：修订后汇聚完全不动——原决策点 1 作废。
 2. **拒绝策略默认值**：`end`（推荐，最安全）还是 `toStart`（政企常见"驳回发起人"）？
 3. **approveFlow 独立组件**：submitFlow 加参数为主（推荐），approveFlow 语义化薄壳是否需要？
-4. **逐层审批人员列表的变量名约定**：multiInstParam 直接存变量名（推荐）还是统一约定名？
+4. ~~逐层人员列表变量名~~ 已定：存 `approve.param`（指向流程变量名）。
 5. **催办频次**：后端不限次（推荐，前端控制）还是加每日限次？
 6. **`_approvals` 实时变量可见范围**：仅审批组存在期间可见（推荐）还是全局可查任意节点历史结果集？
