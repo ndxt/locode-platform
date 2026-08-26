@@ -16,7 +16,7 @@ test('模型流缺少终止事件时保留部分回答，并可从 Agent 调试�
   const agentPanel = page.locator('.locode-agent-panel');
   await expect(agentPanel).toBeVisible({ timeout: 30_000 });
 
-  const composer = agentPanel.getByPlaceholder('消息 Claude Agent...');
+  const composer = agentPanel.getByPlaceholder('消息 Agent Max...');
   await expect(composer).toBeEnabled({ timeout: 30_000 });
   await composer.fill('请触发一次缺少协议终止事件的本地模型回答');
   const sendButton = agentPanel.getByRole('button', { name: '发送消息' });

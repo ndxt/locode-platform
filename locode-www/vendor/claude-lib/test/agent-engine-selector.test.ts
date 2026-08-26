@@ -6,12 +6,12 @@ import { AgentEngineSelector } from '../packages/web-ui/src/chat/AgentEngineSele
 const engineOptions = [
   {
     id: 'claude' as const,
-    label: 'Claude Agent',
+    label: 'Agent Max',
     description: 'Claude',
   },
   {
     id: 'pi' as const,
-    label: 'Pi Agent',
+    label: 'Agent Mini',
     description: 'Pi',
   },
 ];
@@ -27,8 +27,8 @@ describe('AgentEngineSelector', () => {
       }),
     );
 
-    expect(html).toContain('Claude Agent');
-    expect(html).toContain('Pi Agent');
+    expect(html).toContain('Agent Max');
+    expect(html).toContain('Agent Mini');
     expect(html).toContain('<option value="pi" selected="">');
   });
 

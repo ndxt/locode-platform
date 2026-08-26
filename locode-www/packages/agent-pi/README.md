@@ -1,4 +1,4 @@
-# Pi Agent
+# Agent Mini
 
 Browser-safe, lightweight Pi-derived Agent runtime for Locode.
 

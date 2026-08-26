@@ -146,14 +146,14 @@ export const PI_AGENT_CAPABILITIES: AgentCapabilities = Object.freeze({
 
 export const CLAUDE_AGENT_DESCRIPTOR: AgentEngineDescriptor = Object.freeze({
   id: 'claude',
-  label: 'Claude Agent',
+  label: 'Agent Max',
   description: '完整兼容的 Claude Code Agent，支持 MCP 与子代理。',
   capabilities: CLAUDE_AGENT_CAPABILITIES,
 });
 
 export const PI_AGENT_DESCRIPTOR: AgentEngineDescriptor = Object.freeze({
   id: 'pi',
-  label: 'Pi Agent',
+  label: 'Agent Mini',
   description: '面向小模型优化的轻量 Agent，支持 Skills 与按需工具。',
   capabilities: PI_AGENT_CAPABILITIES,
 });

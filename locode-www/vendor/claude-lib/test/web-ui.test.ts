@@ -971,7 +971,7 @@ describe('web-ui components', () => {
         bus,
         snapshot: {
           engineId: 'claude',
-          engineOptions: [{ id: 'claude', label: 'Claude Agent' }],
+          engineOptions: [{ id: 'claude', label: 'Agent Max' }],
           capabilities: {
             mcp: true,
             skills: true,
