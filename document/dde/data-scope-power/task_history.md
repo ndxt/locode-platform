@@ -183,3 +183,14 @@ TOCTOU 是什么意思？
 只要锚点中的表 包含 条件中的所有的表就可以。
 
 请分析 当前的locode工程，和 centit-persistence 两个工程 ，看看现在为什么会要求 约束必须是同一个表，是否可以放开这个约束？
+
+
+# 回到关于平台权限能力的问题
+
+阅读 document/dde/data-scope-power 
+和 代码 locode-platform-core/src/main/java/net/locode/platform/dde/controller/DoApiController.java
+
+逐条回答 document/dde/data-scope-power/LOCODE_PLATFORM_QUESTIONS.md 中的问题
+ 直接在每个问题的下方 添加回答
+
+完成后自动提交 并推动到 远程仓库
