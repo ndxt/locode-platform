@@ -107,11 +107,14 @@ flowOptName/flowOptTag 写入 FlowInstance（FlowExecutionServiceImpl.java:245-2
 5. **拉模式同步模板现成**：DDE 数据中台 M1.2（页批全量）/M1.3（水位增量）模板 + F_DDE_JOB_RUN
    job 基础设施，可承载 P3 的业务侧同步组合。
 
-## 4. 总体设计：分层路线（P0→P4，按投入递增）
+## 4. 总体设计：分层路线（P0→P3→P2→P4，2026-08-26 修订）
 
-> 总纲：**先治索引（P0 无争议），再按场景选冗余方向**——轻过滤走 P1（扩展业务摘要字段），
-> 复杂过滤/大分页走 P2（平台侧待办快照表，主推）；业务列表页为主的产品形态走 P3（业务侧
-> 冗余流程状态）；同实例部署加 P4 直查优化。P0 与 P1/P2/P3 不互斥，P2 是能力上限最高的主推方案。
+> 总纲（修订：**P3 业务侧待办表升为主推**——评审指正：平台侧快照无法满足所有复杂业务查询，
+> 业务规则千变万化只有业务侧自己建表才能自由扩展；且 P2 快照表与现有两表 join 的增量有限）：
+> **P0 治索引无条件先行**（独立缺陷）→ **P1 补齐现有两表 join 的业务过滤位**（FLOW_OPT_ID 进
+> 待办 SQL + 索引，零 DDL，覆盖简单场景）→ **P3 业务侧待办表**（主推：操作后对账同步到业务库，
+> 满足任意复杂业务查询）→ P2 平台侧快照表**降级为可选**（统一待办中心等平台自身需求时才建）；
+> P4 同实例直查作为部署优化。
 
 ### P0 索引与查询治理（无条件先行，~1 人日）
 
@@ -126,67 +129,87 @@ CREATE INDEX idx_inst_todo ON f_flow_instance (TOP_UNIT, INST_STATE);
 CREATE INDEX idx_inst_opt_tag ON f_flow_instance (FLOW_OPT_TAG, TOP_UNIT);
 -- grantor 待办的委托 join（当前全表扫）
 CREATE INDEX idx_relegate_grantor ON f_role_relegate (GRANTOR, TOP_UNIT);
+-- P1：业务主键过滤（待办 SQL 补 FLOW_OPT_ID 条件后生效）
+CREATE INDEX idx_inst_opt_id ON f_flow_instance (FLOW_OPT_ID, TOP_UNIT);
 ```
 
 配套：分析 dynamic 待办 OR 串的执行计划，必要时改 `(unit_code, role_code) IN` 直积形式；
 union 查询的 count 合并保留但受益于索引。
 
-### P1 业务摘要扩展（轻冗余，适合过滤字段少且稳定的场景，~2 人日）
+### P1 现有两表 join 的业务过滤位补齐（零 DDL，~1 人日）
 
-扩展现有 flowOpt 模式——不建新表，把少量业务过滤字段写入流程实例：
+评审指正成立：待办快照表的大部分字段可由 `f_flow_instance join f_flow_node_instance` 得到
+（BIZ_KEY≈FLOW_OPT_ID、BIZ_TYPE≈FLOW_OPT_TAG、BIZ_TITLE≈FLOW_OPT_NAME）——先把现有
+join 路径的业务过滤能力补齐：
 
-- `f_flow_instance` 加 **`BIZ_FIELDS json`** 列（MySQL JSON；展示快照 + 查询字段同存）；
-- 写入通道复用 create/submit 的 options（`bizFields` 参数，DDE createFlow/submitFlow 组件透传）；
-- 过滤支持：`JSON_EXTRACT` 等值/范围（MySQL 8 函数索引可建生成列），白名单键校验；
-- 待办 SQL 加 JSON 过滤段（与 flowOptTag 同款条件段模式）；投影带出 bizFields 供场景 B 展示。
+- **FLOW_OPT_ID 进待办 SQL**：TASK_INSTANCE_FILTERS 加 `[ :flowOptId| and a.FLOW_OPT_ID =
+  :flowOptId]`（等值）与 `flowOptIds_in`（IN）；UserTask 投影补 flowOptId 字段；白名单加键。
+  现状 flowOptId 在待办 SQL 中完全缺席（§3.1）——这是最直接的缺口；
+- **FLOW_OPT_TAG 多值**：支持 `flowOptTags_in`（业务类型多选过滤），现状仅单值等值；
+- 配合 P0 的 `(FLOW_OPT_TAG, TOP_UNIT)` 索引与新增 `(FLOW_OPT_ID, TOP_UNIT)` 索引；
+- 能力边界：覆盖"按业务主键/类型过滤待办"的简单场景（业务建流程时已传三字段）；
+  **任意业务字段组合过滤、复杂统计仍做不到**——这正是 P3 的领域。
 
-**能力边界**：适合"过滤字段 ≤ 3 个且业务侧愿意在创建/变更时写摘要"；JSON 过滤无索引兜底时
-退化为 P0 索引 + 过滤。不适合多字段任意组合过滤与大数据量。
+### P2 平台侧待办快照表（**降级为可选**，平台统一待办中心时才建，~4 人日）
 
-### P2 平台侧待办快照表（主推方案，自建高性能待办表，~4 人日）
+> 修订说明：原主推方案经评审降级——(a) 快照字段大部分与现有两表 join 重叠（增量仅
+> BIZ_SNAPSHOT 与免 join）；(b) 平台侧预设的业务维度（BIZ_KEY/BIZ_TYPE/BIZ_QUERY_JSON）
+> **无法满足所有复杂业务查询**——业务规则千变万化，平台猜不全也不该猜；(c) 业务侧自建待办表
+> （P3）在满足复杂查询上能力上限更高且不增加平台复杂度。
 
-对应国内主流实践与 Camunda 物化视图思想，**同步机制升级为引擎内同事务双写**（比
-TaskListener 事件更简单且无一致性窗口）：
+保留场景：平台要建**统一待办中心**（跨应用聚合待办，产品缺口 #1）时，平台需要一个自己的
+待办投影——彼时按原设计建 `f_flow_task_view`（宽表 + 引擎同事务双写 + 夜间对账，设计见
+git 历史版本），业务维度由各应用接入时声明。在统一待办中心立项前不实施。
 
-**表设计（平台库，DDL 见附录 A）**：`f_flow_task_view`——待办行的反规范化宽表：
+### P3 业务侧待办表（**主推方案**，操作后对账同步，~3 人日 + 业务建表）
 
-| 字段组 | 字段 | 来源 |
-| --- | --- | --- |
-| 主键/关联 | VIEW_ID(PK)、NODE_INST_ID(uniq)、FLOW_INST_ID、FLOW_CODE、NODE_CODE/NODE_NAME | 待办生成时写入 |
-| 办理维度（可索引） | TOP_UNIT、APPLICATION_ID、USER_CODE、UNIT_CODE、ROLE_CODE/ROLE_TYPE、TASK_ASSIGNED、GRANTOR | 节点实例冗余 |
-| 节点状态 | NODE_STATE、CREATE_TIME、DEADLINE_TIME、TIMER_STATUS | 节点实例冗余 |
-| **业务维度（可索引）** | **BIZ_KEY（业务主键，等值/IN）**、**BIZ_TYPE（业务类型）**、**BIZ_QUERY_JSON（其余过滤字段 JSON）**、BIZ_TITLE（展示标题）、BIZ_SNAPSHOT（展示快照 JSON，场景 B 免二次查库） | 创建/提交时业务传入 |
-| 索引 | (TOP_UNIT, USER_CODE, NODE_STATE, CREATE_TIME)、(TOP_UNIT, UNIT_CODE, ROLE_CODE, NODE_STATE)、(TOP_UNIT, BIZ_KEY)、(TOP_UNIT, BIZ_TYPE, NODE_STATE) | — |
+> 对应 Camunda 7 SOA"业务系统自建 task list"模式与芋道 ruoyi-vue-pro 的
+> [审批接入（业务表单）最佳实践](https://doc.iocoder.cn/bpm/use-business-form/)
+> （业务表冗余 processInstanceId + 事件监听更新状态）。同步机制采用评审提出的
+> **操作后对账同步**（比逐事件 TaskListener 挂钩更稳健——不依赖每个事件的钩子配置，
+> 幂等对账天然容错）。
 
-**同步时机（引擎事务内，无事件机制依赖）**：
-- **待办生成**：`submitToNextOptNode` 创建节点实例处（含多实例展开、子流程）插入快照行；
-- **待办消失**：节点完成/关闭/回退/迁移（`closeNodeInstanceInside`/`updateNodeInstWithStateCheck`
-  成功后）删除快照行；`deleteFlowInstById` 级联清理；
-- **业务摘要刷新**：提交时 options 携带 bizFields 更新快照（与 flowOptName 刷新同点位）；
-- 双写与待办变更**同事务**——崩溃即同崩溃，无最终一致窗口（优于 Camunda 事件订阅模式）；
-  快照行仅是投影，**以 node_instance 为准的定时对账**兜底（复用 FlowDataCleanupServiceImpl
-  夜间 Job：孤儿快照删除 + 缺失快照补齐，对账差异告警）。
+**核心设计**：业务库自建待办表（字段由业务自由扩展，含但不仅限于）：
 
-**查询入口**：
-- 新 DAO 查询 `f_flow_task_view` 单表（业务过滤=普通列 + JSON_EXTRACT，数据库侧真分页真排序）；
-- taskList 组件（REST `/flow/task` 与 DDE taskList）加 `querySource=snapshot` 参数（默认
-  保留原行为，按应用灰度切换）；**taskList 组件新增 bizKey/bizType/bizQuery queryParams 键**；
-- 场景 C 统计：单表 group by，直接复用统计白名单机制。
+```sql
+-- 业务库（业务自主扩展业务字段、索引、甚至直接 join 业务表）
+CREATE TABLE biz_flow_task (
+  NODE_INST_ID varchar(32) PRIMARY KEY,     -- 平台待办行的锚点
+  FLOW_INST_ID varchar(32) NOT NULL,
+  FLOW_CODE    varchar(32),
+  NODE_CODE    varchar(100), NODE_NAME varchar(200),
+  USER_CODE varchar(32), UNIT_CODE varchar(32),
+  ROLE_TYPE varchar(10), ROLE_CODE varchar(100),
+  TASK_ASSIGNED varchar(1), GRANTOR varchar(32),
+  NODE_STATE varchar(1), CREATE_TIME datetime,
+  DEADLINE_TIME datetime, TIMER_STATUS varchar(1),
+  -- 业务自由扩展：可直接加业务字段列，或直接 join 本库业务表
+  KEY idx_bft_user (USER_CODE, NODE_STATE, CREATE_TIME)
+  -- + 业务字段的索引由业务按查询需求自建
+);
+```
 
-**业务接入方式**：创建流程（DDE createFlow）时传 `bizKey/bizType/bizQuery/bizTitle/bizSnapshot`
-（组件参数透传）；业务数据变更需刷新摘要时由业务编排显式调新增的 DDE 组件动作
-`taskManager optType=updateBizSnapshot`（或 submitFlow 时顺带刷新）。
+**同步机制（操作后对账，评审方案）**：在创建流程、提交流程、流程状态管理操作后，**查询该
+流程实例的全部当前待办，整体对账同步到业务侧**——关闭（删除/置完成）已办理的，插入新建的：
 
-### P3 业务侧冗余流程状态（反向冗余，业务列表页形态，~1.5 人日 + 业务配合）
+1. 平台提供**待办清单查询能力**（已有：DDE viewFlow `viewType=nodeList` 按实例查全部节点、
+   REST `/flow/manager/instance/{id}/nodeList`；可加轻量 `taskSnapshot` 出参只含待办行标准
+   结构，方便对账比对）；
+2. 同步动作由 **DDE 编排完成**（不引入引擎直连业务库）：
+   `createFlow/submitFlow/flowStatus` 之后接同步节点——
+   `viewFlow(nodeList) → filter(待办行) → sqlWrite(业务库 biz_flow_task，按 FLOW_INST_ID
+   对账 merge：先删本实例旧行再插当前行，或按 NODE_INST_ID upsert+清理)；
+3. 一次操作待办数通常个位数，**单实例对账成本极低且幂等**（重跑结果一致）；
+4. 做成**一键编排模板**（"待办同步"片段，业务接入时拖入流程编排即可），平台提供模板与
+   文档，业务表结构业务自定（模板只要求 NODE_INST_ID 锚点列）。
 
-业务表加流程状态列（PROC_INST_ID、TASK_STATE、ASSIGNEE、NODE_NAME），由业务应用在流程
-回调（DDE 编排监听节点提交/到达事件，或主动轮询 flowQuery）时更新——对应 Camunda 7 SOA
-"业务系统自建 task list"模式。
+**查询收益**：业务列表页 = 业务表 join biz_flow_task（同库 SQL，任意字段过滤排序分页统计）；
+biz_flow_task 字段不够就直接加列（业务自库）——**满足所有复杂业务查询**，这正是平台侧方案
+做不到的。
 
-- 平台侧工作：把"提交后回写业务表状态"做成**编排模板**（复用 M1.3 水位增量模板思路）+
-  文档；提供流程状态变化的通知（审批方案的 noticeType=R 结果通知可复用）；
-- 适用：业务系统的列表页以业务表为主体（常见 ERP 形态），待办只是列表的一个筛选；
-- 不适合平台统一待办中心形态（要每个业务表都改）。
+**一致性说明**：同步点在操作后的编排内（提交事务提交后执行），与平台库存在短暂窗口
+（秒级）；对账式同步天然收敛（下一次任何操作都会重新对账该实例）；可选夜间全量对账
+Job 兜底（DDE 定时任务调 viewFlow 全量比对）。
 
 ### P4 同实例跨 schema 直查（部署级优化，0 开发）
 
@@ -197,55 +220,53 @@ join SQL（`平台库.f_flow_node_instance join 业务库.leave_apply`）单条 
 
 ## 5. 关键决策点
 
-### 5.1 主推 P2 而非 P1/P3 的理由（已定）
+### 5.1 主推 P3 而非 P2（2026-08-26 评审修订，已定）
 
-- P1 上限低（少量字段 + JSON 过滤索引受限），解决不了"任意业务字段组合过滤 + 大分页"；
-- P3 要每个业务表配合改结构，与平台统一待办中心（产品缺口 #1）方向相悖——但作为编排模板
-  保留给业务列表页形态；
-- P2 一次投入解决 A/B/C 三场景（过滤分页/展示快照/统计），同步机制利用引擎事务内双写（比
-  主流引擎的事件订阅更简单更强一致），是能力上限与实现成本的平衡点。
-
-### 5.2 平台库边界论证（已定）
+评审指正三点均成立：(a) 快照表字段与现有两表 join 高度重叠（BIZ_KEY≈FLOW_OPT_ID、
+BIZ_TYPE≈FLOW_OPT_TAG、BIZ_TITLE≈FLOW_OPT_NAME，增量仅 BIZ_SNAPSHOT）；(b) 平台侧预设的
+业务维度**无法满足所有复杂业务查询**——业务规则千变万化，平台猜不全也不该猜，简单场景现有
+join+P1 补齐即够、复杂场景只有业务侧自建表才自由；(c) P3 的同步点（创建/提交/状态管理后）
+清晰、单实例对账幂等低成本。**P3 能力上限最高（业务任意扩展字段/索引/直连业务表）且平台
+复杂度零增加**，升为主推；P2 降级为统一待办中心立项时的可选项。### 5.2 平台库边界论证（针对可选的 P2，保留备用）
 
 "F_DDE_JOB_RUN 是平台主库业务状态唯一例外"的边界针对的是**数据中台治理**（项目业务数据
 不进平台库）；`f_flow_task_view` 存的是**流程待办行的业务投影**——与 f_flow_instance 的
 flowOptName 同性质（流程引擎为完成自身待办查询职责而持有的业务摘要），业务事实源仍在业务库
 （快照不含业务全量字段、以 node_instance+对账为准、可随时从业务库重建）。不破坏边界。
 
-### 5.3 为什么用同事务双写而非事件订阅（已定）
+### 5.3 P2 的双写机制说明（如实施 P2 时适用）
 
 本引擎无事件机制（建机制成本高）；主流引擎用事件订阅是因为引擎与业务系统**跨进程**（SOA），
 而本引擎的待办生成本来就在平台库事务内——双写零新增基建、无一致性窗口、对账兜底即可。
 
 ### 5.4 待确认决策点
 
-1. **taskList 默认查询源切换**：snapshot 就绪后默认切快照表（推荐，性能即达）还是长期保留
-   双入口按参数切换（保守）？
-2. **BIZ_QUERY_JSON 的过滤深度**：只支持等值/IN（推荐，可加函数索引生成列）还是支持范围/
-   like（实现复杂，JSON 无索引场景退化）？
-3. **P1 是否实施**：P2 已覆盖 P1 能力（BIZ_KEY/BIZ_TYPE 即结构化过滤位）——P1 可**不做**
-   （推荐），或作为"不改表结构的轻量过渡"先行？
-4. **对账 Job 的频率**：每日夜间（推荐）还是每小时？
+1. **P1 的 flowOptId/flowOptTags_in 补齐**：推荐做（零 DDL 一天，简单场景收益直接）——是否纳入首批？
+2. **P3 对账同步的比对方式**：按 NODE_INST_ID upsert+清理孤儿（推荐，精确）还是按
+   FLOW_INST_ID 先删后插（简单但短暂空窗）？
+3. **P3 是否需要平台加专用轻组件**（taskSnapshot 只返回待办行标准结构）：复用 viewFlow
+   nodeList 过滤（推荐，零开发）还是加专用 optType？
+4. **P0 索引清单确认**：六索引（附录 A.1）+ P1 的 (FLOW_OPT_ID, TOP_UNIT)——是否按此执行？
 
 ## 6. 实施计划
 
 | 批次 | 内容 | DDL | 工作量 | 依赖 |
 | --- | --- | --- | --- | --- |
-| **P0 索引治理** | 附录 A.1 六索引 + dynamic OR 串执行计划分析与优化 | 索引 | ~1 人日 | 无（可立即） |
-| **P2a 快照表与双写** | f_flow_task_view 建表（附录 A.2）；引擎双写（生成插入/完成删除/摘要刷新/级联清理）；对账 Job | 1 表+索引 | ~2.5 人日 | 无 |
-| **P2b 查询入口与组件** | 快照表 DAO 查询（真分页/排序/JSON 过滤）；taskList 组件 querySource/bizKey/bizType/bizQuery 参数（REST+DDE 契约三源同步）；updateBizSnapshot 动作 | 零 | ~1.5 人日 | P2a |
-| **P2c 切换与回归** | 集成测试（双写一致性/对账/三场景查询）；默认源切换决策执行 | 零 | ~1 人日 | P2b |
-| **P3 编排模板**（可选） | "业务表回写流程状态"模板 + 文档 | 零 | ~1.5 人日 | 可独立 |
+| **P0 索引治理** | 附录 A.1 索引 + dynamic OR 串执行计划分析与优化 | 索引 | ~1 人日 | 无（可立即） |
+| **P1 过滤位补齐** | FLOW_OPT_ID/flowOptTags_in 进待办 SQL 与白名单、UserTask 投影、(FLOW_OPT_ID, TOP_UNIT) 索引 | 索引 | ~1 人日 | 无 |
+| **P3a 待办同步编排模板** | "操作后对账同步"片段模板（viewFlow nodeList→filter→sqlWrite 对账 merge）；接入文档（业务表要求：NODE_INST_ID 锚点列）；可选夜间对账模板 | 零（业务库建表） | ~2 人日 | 无 |
+| **P3b 示例与验证** | 用一个真实业务场景（如请假）接入模板验证端到端（同步→业务库 join 查询分页）；性能基准 | 零 | ~1 人日 | P3a |
+| **P2 平台快照表**（可选） | 统一待办中心立项时按附录 A.2 实施 | 1 表 | ~4 人日 | 产品决策 |
 | **P4 文档** | 同实例跨 schema 直查优化路径文档化 | 零 | ~0.5 人日 | 无 |
 
-**执行序：P0 → P2a → P2b → P2c**（P0 独立收益先行；P1 建议不做，P2 全覆盖；P3/P4 按需）。
+**执行序：P0 → P1 → P3a → P3b**（P0/P1 平台侧独立收益；P3 主推路径；P2 待产品决策；P4 随手）。
 
 ## 7. 测试计划
 
 | 层次 | 重点用例 |
 | --- | --- |
 | 单元 | 双写时机（生成/完成/回退/迁移/级联删除各路径快照行一致）；对账（孤儿删除/缺失补齐）；JSON 过滤白名单校验 |
-| 集成（H2/MySQL） | 场景 A：bizKey+bizType+user 联合过滤真分页（结果与内存对接一致）；场景 B：快照展示免二次查库；场景 C：单表 group 统计；崩溃注入对账收敛；万级待办分页性能对比 |
+| 集成（H2/MySQL） | P1：flowOptId/flowOptTags_in 过滤正确性；P3：同步对账幂等（重跑一致）、关闭已办+新建新待办、业务库 join 查询真分页、夜间对账收敛；万级待办分页性能对比 |
 | 契约 | taskList 组件新参数（querySource/bizKey/bizType/bizQuery/updateBizSnapshot）三处契约源同步 |
 | 性能基准 | P0 前后 explain 对比；P2 切换前后同数据量分页时延对比（目标：10 万待办 P95 < 500ms） |
 
@@ -259,9 +280,11 @@ CREATE INDEX idx_node_todo_unit ON f_flow_node_instance (NODE_STATE, UNIT_CODE, 
 CREATE INDEX idx_inst_todo ON f_flow_instance (TOP_UNIT, INST_STATE);
 CREATE INDEX idx_inst_opt_tag ON f_flow_instance (FLOW_OPT_TAG, TOP_UNIT);
 CREATE INDEX idx_relegate_grantor ON f_role_relegate (GRANTOR, TOP_UNIT);
+-- P1：业务主键过滤（待办 SQL 补 FLOW_OPT_ID 条件后生效）
+CREATE INDEX idx_inst_opt_id ON f_flow_instance (FLOW_OPT_ID, TOP_UNIT);
 ```
 
-### A.2 P2 快照表（f_flow_task_view）
+### A.2 P2 快照表（f_flow_task_view，可选——统一待办中心立项时用）
 
 ```sql
 CREATE TABLE f_flow_task_view (
