@@ -1,5 +1,94 @@
 # CHANGELOG
 
+## cloud-v0.1.21 - 2026-08-26
+
+- Version: 0.1.21
+- Previous tag: cloud-v0.1.20
+- Source commit: 976057f0d0338c873e21b734b0269c297c6c340a
+
+### Notes
+
+- 统一内置 Agent 显示名称为 Agent Max 和 Agent Mini
+
+### Changes
+
+- 976057f0d feat: 统一内置 Agent 显示名称
+- 5c14ef516 docs(workflow): P3 同步再简化——去状态过滤（全量同步）+ map 降为可选
+- 89a6742b2 docs(workflow): P3 同步语义修正——upsert+孤儿置关闭，废弃先删后插
+- d686ae2ff docs(workflow): 性能方案 P3 补同步步骤与编排模板逻辑
+- 16ab3d6ef fix(workflow): 修正 join 查询字段映射为驼峰并简化时间参数
+- 3ab3c85d5 refactor(workflow): optParam JSONObject 化 + 节点查询单 SQL + 最近变动查询
+- 8a8a84cda docs(workflow): 性能方案评审修订——P3 业务侧待办表升为主推
+- ee5047e2a 整理代码
+- abd5e291e docs(workflow): 待办查询性能专项方案（跨库业务数据联合查询）
+- 90b11308e docs(workflow): 审批方案按标准结构重构定稿
+- 31d7e69ed docs(datascope): 平台权限能力问题清单逐条回答（23 问）
+- c4ff46519 docs(workflow): 审批方案二次修订——配置承载改 optParam JSON（零 DDL）
+- 0cba9981e feat: 完善元数据字典、系统选择器及 MCP 能力
+- e9f83f210 chore(sync): 合并远端 master 更新
+- 9a41580b3 feat(ops): 新增 Locode 后台与 MySQL 一键重启脚本
+- 1ad666ce7 docs(workflow): 审批方案修订——判定移至审批节点声明式规则+逐层审批
+- fafe544ee chore(mcp): 发布 1.4.1
+- 76243a39e fix(agent): 根治工具参数流损坏与 Locode 短路径提交
+- 2118a30ea i18n(file): UploadController 返回前端的提示信息国际化
+- c47bc315e fix(expression): 同步 SHA-256 函数文档与编辑器目录
+- 3e765c36f docs(agent): 补充 Skill 与 MCP 文档治理规范
+- 4b404d272 feat(workflow): R-C 死信端点前端同步（重触发计时按钮+命令桥）
+- a439ac724 docs(workflow): 审批场景易用性专项方案（审批模式封装，待实施）
+- c287a7531 docs(workflow): 背景文档按可靠性专项完成情况更新并复评薄弱环节
+- d41996985 fix(workflow): 可靠性专项完工校验缺口修复（L1-L6/L8/L10）
+- 1f0ef4aff fix(locode): 修复 H2 资源迁移与页面工具输入恢复
+- 20c352019 fix(locode): 修复页面二次提交伪冲突
+- 8174d2859 Merge remote-tracking branch 'origin/master' into codex/sync-java-timeout-20260820
+- 4ac410c52 修复：调整数据库连接默认超时时间
+- 989b29b22 Merge remote-tracking branch 'origin/master' into codex/sync-quick-generation-doc-20260820
+- 316965274 文档：补充 Locode 快速生成测试说明
+- 744f15a0e Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 305a0f40a fix(gitignore): add .env.cloud to ignore list
+- 8ce9b7a90 Merge remote-tracking branch 'origin/master' into codex/sync-page-observability-20260820
+- 52bf702ce 更改数据初始化脚本
+- 5ff386206 修复：迁移旧页面会话并完善 Agent 可观测性
+- 718a43722 添加自定义 数据库驱动类
+- bbb4d1599 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 734d732c2 添加扩展参数
+- c159b0591 修复：根治页面子代理提交超时
+- 27a321b5a 用户登录添加登录日志
+- 36ccfe423 用户登录添加登录日志
+- cbe540ba6 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 0ae77591a 整理代码
+- 4dae3db40 refactor(workflow): 修复分层违规与三段重复异常处理（规范性）
+- 3d068a1ef docs(workflow): 可靠性方案 R-C 标记完成（零 DDL 版 c3f463310）
+- c3f463310 feat(workflow): 超时动作限次重试与死信（可靠性 R-C，零 DDL 修订版）
+- ea860736f 合并：同步远端主分支更新
+- dc90973bb docs(workflow): 方案三修订为零 DDL（废弃 RETRY_COUNT 列与 R 状态）
+- c97e2bb6e docs(workflow): 可靠性方案更新执行情况（R-A/R-B/R-D1/R-D2 完成，R-C 暂缓）
+- 1eef2dc3c feat(workflow): 终态实例标记式归档与查询口径（可靠性 R-D2）
+- 79769ae16 feat(workflow): 事件终态行 TTL 清理与从表索引（可靠性 R-D1）
+- 4f04ee8b1 feat(workflow): 并发提交正确性收口（可靠性 R-B）
+- 94510b2ca fix(cloud): 添加 /documents 路由的 SPA 回退配置，修复线上文件页面 502 问题
+- 4cc22ee47 feat(workflow): 提交链路 correlationId 贯穿（可靠性 R-A）
+- 82181f01f docs(workflow): 可靠性方案补 DDL 变更清单附录
+- 8fa37d741 docs(workflow): 可靠性专项方案（§5.4 四项详细设计与执行计划）
+- 0b72c37eb fix(workflow): 修正 list-as-map 会话模板写法（value:#{} 无法转换）
+- 6c5993870 docs(workflow): 背景文档按表单增强 Phase 1/2 更新并新增最薄弱环节分析
+- 0b73e9c3f feat(workflow): 参数映射表与办理页脚手架（表单增强 Phase 2 前端）
+- 01882413b feat(workflow): 页面绑定发布校验与出参映射数组化（表单增强 Phase 2 后端）
+- 1e5065230 feat(workflow): 页面绑定契约化与待办跳页接通（表单增强 Phase 1）
+- 92f370ccd fix(workflow): 修复待办页面绑定丢失与坏列引用，统一 getFilterField 列名风格
+- 7d2a20a8c docs(workflow): 工作流引擎与页面引擎衔接（表单增强）方案
+- 661a7b49e refactor(workflow): R3-1 巨型流转方法拆分（测试先行）
+- a17977952 fix(permission): 修复角色接口数据权限保存后刷新丢失的问题
+- a92a91c10 给字段添加描述
+- fe96d2dc6 docs(workflow): 工作流引擎现状总结背景文档
+- c369650a2 docs(workflow): 组件规范检查表与交叉验证改进计划执行记录（R6）
+- 3b045503d feat(workflow): 定时任务事件乐观认领与统计多方言真库验证（R5）
+- 1ba1cde42 feat(workflow): 任务组件数据范围收紧与委托/已办能力（R1+R4）
+- 0be187040 refactor(workflow): R3 结构优化（模板抽取/样板下沉/DAO 收口）
+- dc1f27129 refactor(workflow): R2 治理收尾（状态语义统一/脚本可观察性/分层修复）
+- 3918c5268 fix(workflow): R1 组件层缺陷修正与租户防护增强
+- ea944f6f2 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- f8e3ccab6 暂存
+
 ## cloud-v0.1.20 - 2026-08-20
 
 - Version: 0.1.20
