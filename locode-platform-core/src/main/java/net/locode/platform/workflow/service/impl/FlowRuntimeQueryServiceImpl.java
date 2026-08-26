@@ -95,18 +95,41 @@ public class FlowRuntimeQueryServiceImpl implements FlowRuntimeQueryService {
 
     @Override
     public List<NodeInstance> listFlowInstNodes(String flowInstId) {
-        List<NodeInstance> nodeInstList = nodeInstanceDao.listNodeInstByFlowInst(flowInstId);
-        if (nodeInstList == null) {
+        // 单条 join SQL：节点实例 + 节点定义字段一次取回（原实现每节点一次 nodeInfoDao 查询）
+        return assembleNodeList(nodeInstanceDao.listNodeInstWithNodeInfo(flowInstId, null));
+    }
+
+    @Override
+    public List<NodeInstance> listRecentlyUpdatedNodes(String flowInstId, com.centit.support.common.DateTimeSpan timeSpan) {
+        java.util.Date updateTimeAfter = timeSpan == null ? null
+                : new java.util.Date(System.currentTimeMillis() - timeSpan.longValue());
+        return assembleNodeList(nodeInstanceDao.listNodeInstWithNodeInfo(flowInstId, updateTimeAfter));
+    }
+
+    /**
+     * 把 join SQL 的行（节点实例列 + NODE_NAME + DEF_* 定义字段）组装为 NodeInstance：
+     * 设置 nodeName、optParamsJson（PageBinding 统一出参，定义字段经轻量 NodeInfo 桥接）。
+     */
+    private List<NodeInstance> assembleNodeList(com.alibaba.fastjson2.JSONArray rows) {
+        if (rows == null || rows.isEmpty()) {
             return Collections.emptyList();
         }
-        for (NodeInstance nodeInst : nodeInstList) {
-            NodeInfo node = nodeInfoDao.getObjectById(nodeInst.getNodeId());
-            if (node == null) {
-                continue;
-            }
-            nodeInst.setNodeName(node.getNodeName());
-            // 页面绑定统一出参（PageBindingSupport 解析 optParam；pageId=optCode）
-            nodeInst.setOptParamsJson(PageBindingSupport.buildBindingOutput(node));
+        List<NodeInstance> nodeInstList = new ArrayList<>(rows.size());
+        for (int i = 0; i < rows.size(); i++) {
+            com.alibaba.fastjson2.JSONObject row = rows.getJSONObject(i);
+            NodeInstance nodeInst = row.toJavaObject(NodeInstance.class);
+            nodeInst.setNodeName(row.getString("NODE_NAME"));
+            // 轻量 NodeInfo 桥接（仅 PageBindingSupport 所需字段），不再查库
+            NodeInfo def = new NodeInfo();
+            def.setOptCode(row.getString("DEF_OPT_CODE"));
+            def.setApplicationId(row.getString("DEF_APPLICATION_ID"));
+            def.setModuleId(row.getString("DEF_MODULE_ID"));
+            def.setFlowCode(row.getString("DEF_FLOW_CODE"));
+            Object defOptParam = row.get("DEF_OPT_PARAM");
+            def.setOptParam(defOptParam == null ? null
+                    : com.alibaba.fastjson2.JSONObject.parseObject(String.valueOf(defOptParam)));
+            nodeInst.setOptParamsJson(PageBindingSupport.buildBindingOutput(def));
+            nodeInstList.add(nodeInst);
         }
         return nodeInstList;
     }

@@ -129,6 +129,33 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
                 new Object[]{flowInstId});
     }
 
+    /**
+     * 按实例查节点实例并关联节点定义字段（单条 join SQL，一次查询完成，避免循环查 node_info）：
+     * 投影 b.*（NodeInstance 全列）+ 节点定义的 NODE_NAME 与 PageBinding 出参所需字段
+     * （DEF_OPT_CODE/DEF_OPT_PARAM/DEF_APPLICATION_ID/DEF_MODULE_ID/DEF_FLOW_CODE，加 DEF_ 前缀
+     * 避免与节点实例列名冲突）。
+     *
+     * @param flowInstId 流程实例 ID
+     * @param updateTimeAfter 非空时只返回 LAST_UPDATE_TIME >= 该时刻的节点（最近变动查询）；空查全部
+     * @return 每行 = 节点实例 JSON（NodeInstance 列）+ NODE_NAME + 定义字段平铺
+     */
+    public com.alibaba.fastjson2.JSONArray listNodeInstWithNodeInfo(String flowInstId, java.util.Date updateTimeAfter) {
+        String sql = "select b.*, c.NODE_NAME as NODE_NAME, c.OPT_CODE as DEF_OPT_CODE," +
+                " c.OPT_PARAM as DEF_OPT_PARAM, c.APPLICATION_ID as DEF_APPLICATION_ID," +
+                " c.MODULE_ID as DEF_MODULE_ID, c.FLOW_CODE as DEF_FLOW_CODE" +
+                " from f_flow_node_instance b join f_flow_node_info c on b.NODE_ID = c.NODE_ID" +
+                " where b.FLOW_INST_ID = ?";
+        java.util.List<Object> params = new java.util.ArrayList<>();
+        params.add(flowInstId);
+        if (updateTimeAfter != null) {
+            sql += " and b.LAST_UPDATE_TIME >= ?";
+            params.add(updateTimeAfter);
+        }
+        sql += " order by b.CREATE_TIME";
+        com.alibaba.fastjson2.JSONArray rows = DatabaseOptUtils.listObjectsBySqlAsJson(this, sql, params.toArray());
+        return rows == null ? new com.alibaba.fastjson2.JSONArray() : rows;
+    }
+
     //expireOptSign == 0未处理  1 已通知  ,2..6 已通知2..5次（暂时不启动重复通知） 6:不处理    7：已挂起  8 已终止 9 已完成
     @Transactional
     public List<NodeInstance> listExpireNodeInstance() {

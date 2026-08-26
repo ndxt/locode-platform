@@ -17,7 +17,6 @@ import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.CallDdeApi;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,12 +57,11 @@ public class CallDdeApiImpl implements CallDdeApi {
             }
         }
 
-        String nodeParams = nodeInfo.getOptParam();
-        if (StringUtils.isNotBlank(nodeParams)) {
+        JSONObject nodeParams = nodeInfo.getOptParam();
+        if (nodeParams != null && !nodeParams.isEmpty()) {
+            // optParam 为结构化 JSON 对象（D(C) 约定＝参数 JSON）：逐项变量替换后并入
             DefaultJSONTransformDataSupport jsonTransformDataSupport = new DefaultJSONTransformDataSupport(varTrans);
-            String firstWord = Lexer.getFirstWord(nodeParams);
-            Object objParams = JSONTransformer.transformer(
-                 Strings.CS.endsWithAny(firstWord, "{","[")? JSON.parse(nodeParams) : nodeParams, jsonTransformDataSupport);
+            Object objParams = JSONTransformer.transformer(nodeParams, jsonTransformDataSupport);
             if(objParams instanceof JSONObject jsonParams){
                 params.putAll(jsonParams);
             }else{

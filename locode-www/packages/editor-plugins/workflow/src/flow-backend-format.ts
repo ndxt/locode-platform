@@ -47,9 +47,61 @@ function resolveFrontendType(nodeType: string, routerType?: string): FlowNodeTyp
   return FRONTEND_TYPE_BY_NODE_TYPE[nodeType] ?? 'commonly';
 }
 
+/**
+ * optParam 后端为结构化 JSON 对象（NodeInfo.optParam JSONObject 化后约定）：
+ * D(S) 脚本＝{script}；D(M)/E(M) 事件＝{eventParam}；C 节点＝PageBinding 对象。
+ * 编辑器内部 optParam 保持业务形态（脚本=字符串、事件参数=字符串、C=PageBinding JSON 字符串），
+ * 序列化层做包装/拆包。
+ */
+function wrapOptParam(optParam: unknown, nodeType: unknown, optType: unknown): unknown {
+  if (optParam == null) {
+    return undefined;
+  }
+  if (typeof optParam !== 'string') {
+    return optParam;
+  }
+  if (nodeType === 'D' && optType === 'S') {
+    return { script: optParam };
+  }
+  if (optType === 'M') {
+    return { eventParam: optParam };
+  }
+  if (nodeType === 'C') {
+    try {
+      return JSON.parse(optParam);
+    } catch {
+      // 非法 JSON 字符串（旧格式残留）：丢弃并告警，后端 JSONObject 无法承载纯字符串
+      console.warn('[workflow] C 节点 optParam 非合法 JSON，已丢弃', optParam);
+      return undefined;
+    }
+  }
+  return optParam;
+}
+
+function unwrapOptParam(optParam: unknown, nodeType: string, optType?: string): unknown {
+  if (optParam == null) {
+    return undefined;
+  }
+  if (optParam && typeof optParam === 'object' && !Array.isArray(optParam)) {
+    const record = optParam as Record<string, unknown>;
+    if (nodeType === 'D' && optType === 'S') {
+      return typeof record.script === 'string' ? record.script : '';
+    }
+    if (optType === 'M') {
+      return typeof record.eventParam === 'string' ? record.eventParam : '';
+    }
+    if (nodeType === 'C') {
+      // 编辑器 PageBindingField 解析层按 JSON 字符串消费
+      return JSON.stringify(record);
+    }
+  }
+  return optParam;
+}
+
 function buildBackendNode(node: FlowDocumentNode): BackendFlowNode {
   const def = FLOW_NODE_DEFINITION_BY_TYPE[node.type];
   const props = node.properties;
+  const backendNodeOptParam = wrapOptParam(props.optParam, props.nodeType, props.optType);
 
   const backendNode: BackendFlowNode = {
     nodeId: node.id,
@@ -69,7 +121,7 @@ function buildBackendNode(node: FlowDocumentNode): BackendFlowNode {
   if (typeof props.stageCode === 'string') backendNode.stageCode = props.stageCode;
   if (typeof props.optType === 'string') backendNode.optType = props.optType;
   if (typeof props.optCode === 'string') backendNode.optCode = props.optCode;
-  if (props.optParam != null) backendNode.optParam = props.optParam;
+  if (backendNodeOptParam !== undefined) backendNode.optParam = backendNodeOptParam;
   if (typeof props.subFlowCode === 'string') backendNode.subFlowCode = props.subFlowCode;
   if (typeof props.roleType === 'string') backendNode.roleType = props.roleType;
   if (typeof props.roleCode === 'string') backendNode.roleCode = props.roleCode;
@@ -133,6 +185,7 @@ function buildFrontendNode(backendNode: BackendFlowNode): FlowDocumentNode {
   const routerType = nodeType === 'R' ? backendNode.optType : undefined;
   const frontendType = resolveFrontendType(nodeType, routerType);
   const def = FLOW_NODE_DEFINITION_BY_TYPE[frontendType];
+  const frontendOptParam = unwrapOptParam(backendNode.optParam, nodeType, backendNode.optType);
 
   const properties: Record<string, unknown> = {
     nodeName: backendNode.nodeName || def.label,
@@ -145,7 +198,7 @@ function buildFrontendNode(backendNode: BackendFlowNode): FlowDocumentNode {
   if (backendNode.stageCode) properties.stageCode = backendNode.stageCode;
   if (nodeType !== 'R' && backendNode.optType) properties.optType = backendNode.optType;
   if (backendNode.optCode) properties.optCode = backendNode.optCode;
-  if (backendNode.optParam != null) properties.optParam = backendNode.optParam;
+  if (frontendOptParam !== undefined) properties.optParam = frontendOptParam;
   if (backendNode.subFlowCode) properties.subFlowCode = backendNode.subFlowCode;
   if (backendNode.roleType) properties.roleType = backendNode.roleType;
   if (backendNode.roleCode) properties.roleCode = backendNode.roleCode;

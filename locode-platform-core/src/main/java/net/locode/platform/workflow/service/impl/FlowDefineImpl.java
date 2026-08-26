@@ -201,7 +201,7 @@ public class FlowDefineImpl implements FlowDefine {
                     && StringUtils.isBlank(nd.getOptCode())) {
                     throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_opt_code", nd.getNodeName()));
                 } else if (NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT.equals(nd.getOptType())
-                    && StringUtils.isBlank(nd.getOptParam())) {
+                    && (nd.getOptParam() == null || StringUtils.isBlank(nd.getOptParam().getString("script")))) {
                     throw new ObjectException(I18nSupport.getMessage("workflow.611.auto_node_no_script", nd.getNodeName()));
                 }
             } else if (NodeInfo.NODE_TYPE_ROUTE.equals(nd.getNodeType())) {

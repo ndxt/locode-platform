@@ -12,10 +12,22 @@ export const flowViewProps: ContractProps = [
   propEntry(
     'viewType',
     enumProp(
-      '查看类型：节点时序列表或流程状态图',
-      [enumOption('nodeList', '节点时序列表'), enumOption('flowGraph', '流程状态图')],
+      '查看类型：节点时序列表、流程状态图或最近变动节点',
+      [
+        enumOption('nodeList', '节点时序列表'),
+        enumOption('flowGraph', '流程状态图'),
+        enumOption('lastUpdateNode', '最近变动节点（增量同步用）'),
+      ],
       { default: 'nodeList', setter: 'enum' },
     ),
+  ),
+  propEntry(
+    'timeSpan',
+    textProp('时间段（lastUpdateNode 可选，如 30m / 1h / 2d12h，默认 30m）', {
+      setter: typedValueSetter({ valueKinds: ['constant', 'template'] }),
+      dependsOn: { field: 'viewType', value: 'lastUpdateNode' },
+      resetOnHidden: 'default',
+    }),
   ),
 ];
 

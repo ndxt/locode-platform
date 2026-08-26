@@ -29,6 +29,17 @@ public interface FlowRuntimeQueryService {
 
     List<NodeInstance> listFlowInstNodes(String flowInstId);
 
+    /**
+     * 查询实例最近变动的节点（LAST_UPDATE_TIME 在当前时间往前一个时间段内的节点），
+     * 返回结构与 {@link #listFlowInstNodes(String)} 一致（含 nodeName 与 optParamsJson）。
+     * 供"操作后对账同步待办"等增量同步场景使用。
+     *
+     * @param flowInstId 流程实例 ID
+     * @param timeSpan 时间段（如 30 分钟、1 天），空时等价于查询全部
+     * @return 最近变动的节点实例列表（按创建时间排序）
+     */
+    List<NodeInstance> listRecentlyUpdatedNodes(String flowInstId, com.centit.support.common.DateTimeSpan timeSpan);
+
     List<NodeInstance> listFlowActiveNodes(String flowInstId);
 
     List<FlowStage> listStageInstByFlowInstId(String flowInstId);

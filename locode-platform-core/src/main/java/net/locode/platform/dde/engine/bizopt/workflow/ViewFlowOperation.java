@@ -33,7 +33,9 @@ public class ViewFlowOperation implements BizOperation {
      * flowInstId: "流程实例ID（必填）",
      * viewType: "查看类型（必填）：
      *         nodeList 返回所有已办节点和在办节点，供前端展示时序图,
-     *         flowGraph 返回所有已办节点和在办节点和流程图json供前端展示流程状态图 "
+     *         flowGraph 返回所有已办节点和在办节点和流程图json供前端展示流程状态图,
+     *         lastUpdateNode 返回最近变动的节点（timeSpan 时间段内），供待办对账同步增量拉取 ",
+     * timeSpan: "时间段（lastUpdateNode 可选，DateTimeSpan 格式如 30m / 1h / 2d12h，默认 30m）"
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
      * @param dataOptContext 数据操作上下文
@@ -56,9 +58,12 @@ public class ViewFlowOperation implements BizOperation {
                 messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
         }
         WorkflowDdeTenantGuard.assertFlow(dataOptContext, flowInstance);
+        String timeSpanParam = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "timeSpan", "30m");
         Object result = switch (viewType) {
             case "nodeList" -> flowRuntimeQueryService.listFlowInstNodes(flowInstId);
             case "flowGraph" -> flowViewService.viewFlowNodeInstance(flowInstId);
+            case "lastUpdateNode" -> flowRuntimeQueryService.listRecentlyUpdatedNodes(flowInstId,
+                    new com.centit.support.common.DateTimeSpan(timeSpanParam));
             default -> ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("dde.614.parameter_not_correct",
                     new Object[]{"viewType"}, dataOptContext.getLocale()));

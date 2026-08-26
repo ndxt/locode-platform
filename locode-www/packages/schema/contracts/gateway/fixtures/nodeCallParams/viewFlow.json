@@ -2,6 +2,7 @@
   "viewFlow": "流程实例视图",
   "callParams": {
     "flowInstId": "流程实例ID（必填）",
-    "viewType": "nodeList | flowGraph"
+    "viewType": "nodeList | flowGraph | lastUpdateNode",
+    "timeSpan": "时间段（lastUpdateNode 可选，如 30m / 1h / 2d12h，默认 30m）"
   }
 }

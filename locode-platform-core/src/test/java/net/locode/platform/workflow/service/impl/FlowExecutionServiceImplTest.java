@@ -254,9 +254,9 @@ class FlowExecutionServiceImplTest {
     void autoScriptNodeRunsScriptAndAutoSubmits() {
         FlowInstance flowInst = newFlowInstance();
         NodeInfo autoNode = newNode("n-auto", NodeInfo.NODE_TYPE_AUTO, NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT);
-        autoNode.setOptParam("setValue(\"x\",1)");
+        autoNode.setOptParam(com.alibaba.fastjson2.JSONObject.of("script", "setValue(\"x\",1)"));
         stubAssigneeResolution(autoNode, Set.of(), Set.of());
-        when(flowScriptRuntime.runFlowScript(eq(autoNode.getOptParam()), eq(flowInst),
+        when(flowScriptRuntime.runFlowScript(eq("setValue(\"x\",1)"), eq(flowInst),
             any(NodeInstance.class), eq(varTrans), any(FlowOptParamOptions.class)))
             .thenReturn(Map.of("x", 1));
         doReturn(List.of("auto-next")).when(flowExecutionService).submitOptInside(
@@ -266,7 +266,7 @@ class FlowExecutionServiceImplTest {
         List<String> result = flowExecutionService.submitToNextOptNode(
             autoNode, "T", flowInst, newFlowInfo(), null, "", null, baseOptions(), varTrans);
 
-        verify(flowScriptRuntime).runFlowScript(eq(autoNode.getOptParam()), eq(flowInst),
+        verify(flowScriptRuntime).runFlowScript(eq("setValue(\"x\",1)"), eq(flowInst),
             any(NodeInstance.class), eq(varTrans), any(FlowOptParamOptions.class));
         // 返回 = 自身节点 + 自动提交递归产生的后续节点
         assertEquals(2, result.size());

@@ -1071,7 +1071,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         autoSubmitOptions.copy(options);
         if (NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT.equals(nextOptNode.getOptType())) {
             //添加脚本的运行
-            Map<String, Object> objectMap = flowScriptRuntime.runFlowScript(nextOptNode.getOptParam(),
+            Map<String, Object> objectMap = flowScriptRuntime.runFlowScript(
+                    nextOptNode.getOptParam() == null ? null : nextOptNode.getOptParam().getString("script"),
                     flowInst, nodeInst, varTrans, options);
             String lockUser = StringBaseOpt.castObjectToString(
                     objectMap.get("_lock_user"));
@@ -1087,7 +1088,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             eventInfo.setFlowInstId(flowInst.getFlowInstId());
             eventInfo.setSenderUser(options.getUserCode());
             eventInfo.setEventName(nextOptNode.getOptCode());
-            eventInfo.setEventParam(nextOptNode.getOptParam());
+            eventInfo.setEventParam(nextOptNode.getOptParam() == null ? null
+                    : nextOptNode.getOptParam().getString("eventParam"));
             flowEventManager.saveNewEvent(eventInfo);
         }
 

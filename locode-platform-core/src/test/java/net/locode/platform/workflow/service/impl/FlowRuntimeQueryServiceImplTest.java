@@ -16,6 +16,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
@@ -47,19 +48,19 @@ class FlowRuntimeQueryServiceImplTest {
 
     @Test
     void listFlowInstNodes_preservesNodeProjectionFields() {
-        NodeInstance nodeInstance = new NodeInstance();
-        nodeInstance.setNodeId("node-1");
-        NodeInfo nodeInfo = new NodeInfo();
-        nodeInfo.setApplicationId("app-1");
-        nodeInfo.setModuleId("module-1");
-        nodeInfo.setOptCode("page-1");
-        // PageBinding JSON（P1-4 统一出参：pageId=optCode，params 数组转 map）
-        nodeInfo.setOptParam("{\"mode\":\"form\",\"viewPageId\":\"page-9\","
-            + "\"params\":[{\"name\":\"amount\",\"from\":\"const\",\"expr\":\"100\"}]}");
-        nodeInfo.setFlowCode("flow-1");
-        nodeInfo.setNodeName("节点一");
-        when(nodeInstanceDao.listNodeInstByFlowInst("flow-inst-1")).thenReturn(List.of(nodeInstance));
-        when(nodeInfoDao.getObjectById("node-1")).thenReturn(nodeInfo);
+        // 单条 join SQL 的行：节点实例列 + NODE_NAME + DEF_* 定义字段
+        com.alibaba.fastjson2.JSONObject joinRow = new com.alibaba.fastjson2.JSONObject();
+        joinRow.put("nodeId", "node-1");
+        joinRow.put("NODE_NAME", "节点一");
+        joinRow.put("DEF_OPT_CODE", "page-1");
+        joinRow.put("DEF_APPLICATION_ID", "app-1");
+        joinRow.put("DEF_MODULE_ID", "module-1");
+        joinRow.put("DEF_FLOW_CODE", "flow-1");
+        joinRow.put("DEF_OPT_PARAM", com.alibaba.fastjson2.JSONObject.of("mode", "form", "viewPageId", "page-9",
+            "params", com.alibaba.fastjson2.JSONArray.of(
+                com.alibaba.fastjson2.JSONObject.of("name", "amount", "from", "const", "expr", "100"))));
+        when(nodeInstanceDao.listNodeInstWithNodeInfo("flow-inst-1", null))
+            .thenReturn(com.alibaba.fastjson2.JSONArray.of(joinRow));
 
         List<NodeInstance> result = queryService.listFlowInstNodes("flow-inst-1");
 
@@ -67,11 +68,9 @@ class FlowRuntimeQueryServiceImplTest {
         assertEquals("节点一", result.get(0).getNodeName());
         assertNotNull(result.get(0).getOptParamsJson());
         assertEquals("app-1", result.get(0).getOptParamsJson().getString("applicationId"));
-        // 统一出参：pageId（原 optApiId 更名，页面绑定权威来源=optCode）
         assertEquals("page-1", result.get(0).getOptParamsJson().getString("pageId"));
         assertEquals("page-9", result.get(0).getOptParamsJson().getString("viewPageId"));
         assertEquals("form", result.get(0).getOptParamsJson().getString("mode"));
-        // P2-3：params 为映射数组 [{name, from, expr}]（from 供前端桥接器求值）
         com.alibaba.fastjson2.JSONArray params = result.get(0).getOptParamsJson().getJSONArray("params");
         assertEquals(1, params.size());
         assertEquals("amount", params.getJSONObject(0).getString("name"));
@@ -80,34 +79,28 @@ class FlowRuntimeQueryServiceImplTest {
     }
 
     /**
-     * P1-4 兼容：旧格式 optParam（k=v&k=v2）降级解析为常量参数；空 optParam 输出空 params。
+     * optParam 为 null（未配置绑定）时输出空 params 数组（JSONObject 化后无旧格式降级）。
      */
     @Test
-    void listFlowInstNodes_parsesLegacyOptParamAsConstParams() {
-        NodeInstance nodeInstance = new NodeInstance();
-        nodeInstance.setNodeId("node-2");
-        NodeInfo legacyNode = new NodeInfo();
-        legacyNode.setOptCode("page-2");
-        legacyNode.setOptParam("bizType=leave&dept=HR");
-        when(nodeInstanceDao.listNodeInstByFlowInst("flow-inst-2")).thenReturn(List.of(nodeInstance));
-        when(nodeInfoDao.getObjectById("node-2")).thenReturn(legacyNode);
+    void listFlowInstNodes_nullOptParamOutputsEmptyParams() {
+        com.alibaba.fastjson2.JSONObject joinRow = new com.alibaba.fastjson2.JSONObject();
+        joinRow.put("nodeId", "node-2");
+        joinRow.put("NODE_NAME", "节点二");
+        joinRow.put("DEF_OPT_CODE", "page-2");
+        when(nodeInstanceDao.listNodeInstWithNodeInfo(eq("flow-inst-2"), any()))
+            .thenReturn(com.alibaba.fastjson2.JSONArray.of(joinRow));
 
         List<NodeInstance> result = queryService.listFlowInstNodes("flow-inst-2");
 
+        assertEquals(1, result.size());
         assertEquals("page-2", result.get(0).getOptParamsJson().getString("pageId"));
-        // 旧格式 k=v& 降级为 const 映射数组
-        com.alibaba.fastjson2.JSONArray legacyParams = result.get(0).getOptParamsJson().getJSONArray("params");
-        assertEquals(2, legacyParams.size());
-        assertEquals("bizType", legacyParams.getJSONObject(0).getString("name"));
-        assertEquals("const", legacyParams.getJSONObject(0).getString("from"));
-        assertEquals("leave", legacyParams.getJSONObject(0).getString("expr"));
-        assertEquals("dept", legacyParams.getJSONObject(1).getString("name"));
-        assertEquals("HR", legacyParams.getJSONObject(1).getString("expr"));
+        com.alibaba.fastjson2.JSONArray params = result.get(0).getOptParamsJson().getJSONArray("params");
+        assertEquals(0, params.size(), "未配置 optParam 时 params 为空数组");
     }
 
     @Test
     void listFlowInstNodes_returnsEmptyListWhenDaoReturnsNull() {
-        when(nodeInstanceDao.listNodeInstByFlowInst("missing")).thenReturn(null);
+        when(nodeInstanceDao.listNodeInstWithNodeInfo(eq("missing"), any())).thenReturn(null);
 
         List<NodeInstance> result = queryService.listFlowInstNodes("missing");
 

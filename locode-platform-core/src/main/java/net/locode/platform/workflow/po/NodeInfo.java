@@ -123,9 +123,16 @@ public class NodeInfo {
     @Column(name = "OPT_CODE")
     private String optCode;
 
+    /**
+     * 操作参数（结构化 JSON，各节点类型约定）：
+     * C 节点＝PageBinding 对象（viewPageId/mode/params）；
+     * D(S) 脚本＝{"script": "..."}；D(C) 调 API＝参数 JSON 对象（原 JSON 分支语义）；
+     * D(M)/E(M) 事件＝{"eventParam": "..."}。
+     * centit-persistence 按 JSON_OBJECT 字段读写（同 OptApiInfo.extProps）。
+     */
     @Column(name = "OPT_PARAM")
     @Schema(title = "操作参数，这个参数可以用来作为前端页面、后端接口的参数（配置信息）")
-    private String optParam;
+    private com.alibaba.fastjson2.JSONObject optParam;
 
     @Column(name = "SUB_FLOW_CODE")
     @Schema(title = "子流程代码")
