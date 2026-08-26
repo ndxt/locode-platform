@@ -51,14 +51,13 @@ class FlowRuntimeQueryServiceImplTest {
         // 单条 join SQL 的行：节点实例列 + NODE_NAME + DEF_* 定义字段
         com.alibaba.fastjson2.JSONObject joinRow = new com.alibaba.fastjson2.JSONObject();
         joinRow.put("nodeId", "node-1");
-        joinRow.put("NODE_NAME", "节点一");
-        joinRow.put("DEF_OPT_CODE", "page-1");
-        joinRow.put("DEF_APPLICATION_ID", "app-1");
-        joinRow.put("DEF_MODULE_ID", "module-1");
-        joinRow.put("DEF_FLOW_CODE", "flow-1");
-        joinRow.put("DEF_OPT_PARAM", com.alibaba.fastjson2.JSONObject.of("mode", "form", "viewPageId", "page-9",
-            "params", com.alibaba.fastjson2.JSONArray.of(
-                com.alibaba.fastjson2.JSONObject.of("name", "amount", "from", "const", "expr", "100"))));
+        joinRow.put("nodeName", "节点一");
+        joinRow.put("defOptCode", "page-1");
+        joinRow.put("defApplicationId", "app-1");
+        joinRow.put("defModuleId", "module-1");
+        joinRow.put("defFlowCode", "flow-1");
+        joinRow.put("defOptParam", "{\"mode\":\"form\",\"viewPageId\":\"page-9\"," +
+            "\"params\":[{\"name\":\"amount\",\"from\":\"const\",\"expr\":\"100\"}]}");
         when(nodeInstanceDao.listNodeInstWithNodeInfo("flow-inst-1", null))
             .thenReturn(com.alibaba.fastjson2.JSONArray.of(joinRow));
 
@@ -85,8 +84,8 @@ class FlowRuntimeQueryServiceImplTest {
     void listFlowInstNodes_nullOptParamOutputsEmptyParams() {
         com.alibaba.fastjson2.JSONObject joinRow = new com.alibaba.fastjson2.JSONObject();
         joinRow.put("nodeId", "node-2");
-        joinRow.put("NODE_NAME", "节点二");
-        joinRow.put("DEF_OPT_CODE", "page-2");
+        joinRow.put("nodeName", "节点二");
+        joinRow.put("defOptCode", "page-2");
         when(nodeInstanceDao.listNodeInstWithNodeInfo(eq("flow-inst-2"), any()))
             .thenReturn(com.alibaba.fastjson2.JSONArray.of(joinRow));
 

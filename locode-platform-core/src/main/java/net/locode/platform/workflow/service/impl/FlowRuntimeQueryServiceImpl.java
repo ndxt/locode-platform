@@ -1,5 +1,7 @@
 package net.locode.platform.workflow.service.impl;
 
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.*;
@@ -100,9 +102,8 @@ public class FlowRuntimeQueryServiceImpl implements FlowRuntimeQueryService {
     }
 
     @Override
-    public List<NodeInstance> listRecentlyUpdatedNodes(String flowInstId, com.centit.support.common.DateTimeSpan timeSpan) {
-        java.util.Date updateTimeAfter = timeSpan == null ? null
-                : new java.util.Date(System.currentTimeMillis() - timeSpan.longValue());
+    public List<NodeInstance> listRecentlyUpdatedNodes(String flowInstId, Object timeSpan) {
+        Date updateTimeAfter = DatetimeOpt.subTimeSpan(DatetimeOpt.currentUtilDate(), timeSpan);
         return assembleNodeList(nodeInstanceDao.listNodeInstWithNodeInfo(flowInstId, updateTimeAfter));
     }
 
@@ -118,16 +119,17 @@ public class FlowRuntimeQueryServiceImpl implements FlowRuntimeQueryService {
         for (int i = 0; i < rows.size(); i++) {
             com.alibaba.fastjson2.JSONObject row = rows.getJSONObject(i);
             NodeInstance nodeInst = row.toJavaObject(NodeInstance.class);
-            nodeInst.setNodeName(row.getString("NODE_NAME"));
+            nodeInst.setNodeName(row.getString("nodeName"));
             // 轻量 NodeInfo 桥接（仅 PageBindingSupport 所需字段），不再查库
             NodeInfo def = new NodeInfo();
-            def.setOptCode(row.getString("DEF_OPT_CODE"));
-            def.setApplicationId(row.getString("DEF_APPLICATION_ID"));
-            def.setModuleId(row.getString("DEF_MODULE_ID"));
-            def.setFlowCode(row.getString("DEF_FLOW_CODE"));
-            Object defOptParam = row.get("DEF_OPT_PARAM");
-            def.setOptParam(defOptParam == null ? null
-                    : com.alibaba.fastjson2.JSONObject.parseObject(String.valueOf(defOptParam)));
+            def.setOptCode(row.getString("defOptCode"));
+            def.setApplicationId(row.getString("defApplicationId"));
+            def.setModuleId(row.getString("defModuleId"));
+            def.setFlowCode(row.getString("defFlowCode"));
+            String defOptParam = row.getString("defOptParam");
+            if(StringUtils.isNotBlank(defOptParam)) {
+                def.setOptParam(JSONObject.parseObject(defOptParam));
+            }
             nodeInst.setOptParamsJson(PageBindingSupport.buildBindingOutput(def));
             nodeInstList.add(nodeInst);
         }

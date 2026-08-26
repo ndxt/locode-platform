@@ -55,6 +55,7 @@ public final class PageBindingSupport {
         output.put("applicationId", node.getApplicationId());
         output.put("moduleId", node.getModuleId());
         output.put("flowCode", node.getFlowCode());
+        output.put("optCode", node.getOptCode());
         return output;
     }
 

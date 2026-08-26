@@ -38,7 +38,7 @@ public interface FlowRuntimeQueryService {
      * @param timeSpan 时间段（如 30 分钟、1 天），空时等价于查询全部
      * @return 最近变动的节点实例列表（按创建时间排序）
      */
-    List<NodeInstance> listRecentlyUpdatedNodes(String flowInstId, com.centit.support.common.DateTimeSpan timeSpan);
+    List<NodeInstance> listRecentlyUpdatedNodes(String flowInstId, Object timeSpan);
 
     List<NodeInstance> listFlowActiveNodes(String flowInstId);
 

@@ -62,8 +62,7 @@ public class ViewFlowOperation implements BizOperation {
         Object result = switch (viewType) {
             case "nodeList" -> flowRuntimeQueryService.listFlowInstNodes(flowInstId);
             case "flowGraph" -> flowViewService.viewFlowNodeInstance(flowInstId);
-            case "lastUpdateNode" -> flowRuntimeQueryService.listRecentlyUpdatedNodes(flowInstId,
-                    new com.centit.support.common.DateTimeSpan(timeSpanParam));
+            case "lastUpdateNode" -> flowRuntimeQueryService.listRecentlyUpdatedNodes(flowInstId, timeSpanParam);
             default -> ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("dde.614.parameter_not_correct",
                     new Object[]{"viewType"}, dataOptContext.getLocale()));
