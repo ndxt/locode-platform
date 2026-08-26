@@ -58,21 +58,21 @@ public class FlowOptParamOptions {
     private String flowOptTag;
 
     /**
-     * 提交后的节点强行指定用户
+     * 提交后的节点强行指定用户；或者创建流程时指定第一个待办用户
      */
     @Schema(title = "提交后的节点强行指定用户")
     private boolean lockOptUser;
 
-    @Schema(title = "传递的用户code，用于下一步人员指定, " +
-        "和 lockFirstOpt 配合使用，如果lockFirstOpt为true并且workUserCode为空则指定为userCode")
+    @Schema(title = "协同工作人员，配合lockOptUser")
+    private String workUserCode;
+
     /**
      * 提交链路关联 ID：由入口（submitOpt/createInstance）从 WorkflowExecutionContext 写入，
      * 贯穿 Inside 递归与操作日志（R-A）；定时任务复用批次 correlationId。
      */
+    @Schema(title = "传递的用户code，用于下一步人员指定, " +
+            "和 lockFirstOpt 配合使用，如果lockFirstOpt为true并且workUserCode为空则指定为userCode")
     private String correlationId;
-
-    @Schema(title = "协同工作人员，配合lockOptUser")
-    private String workUserCode;
 
     /**
      * 业务变量数据
