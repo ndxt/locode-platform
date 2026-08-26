@@ -211,6 +211,89 @@ biz_flow_task 字段不够就直接加列（业务自库）——**满足所有�
 （秒级）；对账式同步天然收敛（下一次任何操作都会重新对账该实例）；可选夜间全量对账
 Job 兜底（DDE 定时任务调 viewFlow 全量比对）。
 
+#### P3.1 平台能力盘点（2026-08-26 补充，同步链路可行性已核验）
+
+**结论：现有组件可完整拼通同步链**，四类关键机制齐备：
+
+| 机制 | 现状 | 证据 |
+| --- | --- | --- |
+| 增量拉取 | `viewFlow(viewType=lastUpdateNode, timeSpan)` → `List<NodeInstance>`（含 nodeState/userCode/nodeName 等全字段，经 putDataSet 落数据集） | ViewFlowOperation.java:61-74 |
+| 数据集引用 | 下游组件用 `{"__type__":"variable","value":"<节点ID>.<字段>"}` 引用前序数据集（`nodeId.flowInstId` 等） | BizModelJSONTransform.java:114-194；watermark-increment.json 先例 |
+| 对账 upsert | `sqlWrite` 的 `writeType=merge`（存在则 update 否则 insert，批量路径有 IN 判存）——按 NODE_INST_ID 主键直接可用 | WriteSqlOperation.java:159/:604-714 |
+| 参数化删除 | `sqlRun` 支持 delete + `runParams` 模板引用前序 flowInstId | RunSqlOperation.java:91-168 |
+| 字段映射/挑行 | `map`（改名/挑列）、`filter`（按 nodeState 挑待办行）、`join/append/defineData` | MapDataOperation/FilterDataOperation |
+
+**状态区分**：lastUpdateNode 输出带 NODE_STATE（N/W/T/P/S=活动、C/F/B=已办）——新增待办与已关闭天然可分；汇聚强制关闭会 setLastUpdateTime（会被增量窗口捕获）；中间多次变更合并为最终状态（按节点全量快照对账无害）。
+
+**四个能力缺口**（均为小改动或纯编排工作量）：
+
+| # | 缺口 | 最小补齐 |
+| --- | --- | --- |
+| G1 | 无"一键模板/片段"运行时机制（现状=手工复制 flow JSON） | P3a 交付"待办同步片段" flow JSON + 占位符 + 接入文档（复刻数据中台 BestPractice 阶段1-集成模板交付形态）；编辑器"插入片段"按钮后置 |
+| G2 | 增量拉取只有 timeSpan 回看（锚点是查询时刻 now），无显式水位参数——两次同步间隔 > timeSpan 会漏且无法找回 | 模板内**保证 timeSpan > 编排内最大间隔**（重叠由 NODE_INST_ID merge 幂等吸收）+ 夜间全量对账兜底；可选：ViewFlowOperation 加绝对时间水位参数（改动集中两处） |
+| G3 | deleteFlow 后 viewFlow 报错（实例 null）、节点行物理删除——该实例业务待办无法靠 lastUpdateNode 收敛 | 模板的 deleteFlow 分支自行 `sqlRun(delete ... where FLOW_INST_ID=:flowInstId)` 清业务表；夜间对账用 flowQuery 活实例清单反查孤儿 |
+| G4 | sqlWrite 依赖业务表注册元数据（DataService + f_meta_*） | 模板文档写明接入前提（业务表本就要注册 DataService）；嫌重可用 sqlRun 手写 `on duplicate key update` 但失去批量/事务策略——不推荐 |
+
+#### P3.2 待办同步步骤（业务侧接入操作手册）
+
+**一次性接入**（每业务应用）：
+1. 业务库建待办表（§4 P3 表结构，NODE_INST_ID 主键锚点 + 业务自由扩展字段/索引）；
+2. 业务库注册 DataService 并同步表结构元数据（sqlWrite 前提）；
+3. 复制"待办同步片段" flow JSON，替换占位符（业务表 tableId、业务扩展字段映射）；
+4. 把片段接入业务编排：创建流程 API、提交 API、状态管理 API 的流程操作节点之后各挂一份（或同一 API 内串联）。
+
+**每次运行的同步步骤**（编排内自动执行）：
+1. **流程操作**（createFlow / submitFlow / flowStatus）——引擎事务已提交，输出 flowInstId 落数据集；
+2. **viewFlow(lastUpdateNode)**——按 flowInstId + timeSpan 拉最新变动节点（含活动与已关闭，全字段快照）；
+3. **filter**——按状态口径分流：`nodeState in (N,W,T,P,S)` = 活动待办；`nodeState in (C,F,B)` = 已办/被收敛（可只留状态更新，不删行，业务侧保留已办轨迹）；
+4. **map**——挑列改名映射到业务表字段（nodeInstId→NODE_INST_ID、flowInstId→FLOW_INST_ID、nodeName→NODE_NAME 等）；
+5. **sqlRun(delete)**——`delete from 业务待办表 where FLOW_INST_ID=:flowInstId`（先删后插策略，简单且无短暂空窗以外的复杂度；对账 upsert+孤儿清理为可选进阶路径）；
+6. **sqlWrite(insert)**——把映射后的当前待办行整批插入；
+7. （deleteFlow 分支）**sqlRun(delete)** 清空该实例业务待办行。
+
+**兜底**：夜间全量对账 Job（jobSubmit 已有基础设施）——flowQuery 拉平台活实例清单 → 每实例重跑步骤 2-6 → 反查业务表孤儿行删除。
+
+#### P3.3 同步编排模板逻辑（flow JSON 结构）
+
+```
+[业务API编排]
+  ├─ ① createFlow / submitFlow / flowStatus(optType=...)     流程操作（id: flowOp）
+  │     └─ 输出数据集：flowOp.flowInstId / flowOp.nextNodeInstIds
+  ├─ ② viewFlow (id: syncPull)
+  │     ├─ flowInstId: {"variable": "=flowOp.flowInstId"}
+  │     ├─ viewType: "lastUpdateNode"
+  │     └─ timeSpan: "{{TIME_SPAN}}"（默认 30m，占位符——须大于编排内最大间隔）
+  ├─ ③ filter (id: todoRows)
+  │     ├─ dataSource: "=syncPull"（引用②的输出数据集）
+  │     └─ condition: nodeState in ('N','W','T','P','S')（活动待办口径）
+  ├─ ④ map (id: mappedRows)
+  │     ├─ dataSource: "=todoRows"
+  │     └─ fieldMap: nodeInstId→NODE_INST_ID, flowInstId→FLOW_INST_ID, flowCode→FLOW_CODE,
+  │        nodeCode→NODE_CODE, nodeName→NODE_NAME, userCode→USER_CODE, unitCode→UNIT_CODE,
+  │        roleType→ROLE_TYPE, roleCode→ROLE_CODE, taskAssigned→TASK_ASSIGNED,
+  │        grantor→GRANTOR, nodeState→NODE_STATE, createTime→CREATE_TIME,
+  │        deadlineTime→DEADLINE_TIME, timerStatus→TIMER_STATUS
+  │        + {{BIZ_FIELD_MAP}}（业务扩展字段映射占位）
+  ├─ ⑤ sqlRun (id: cleanOld)
+  │     ├─ runSql: "delete from {{BIZ_TODO_TABLE}} where FLOW_INST_ID=:flowInstId"
+  │     └─ runParams: [{"key":"flowInstId","template":"=flowOp.flowInstId"}]
+  └─ ⑥ sqlWrite (id: writeTodo)
+        ├─ tableId: "{{BIZ_TODO_TABLE_ID}}"（业务表元数据 ID 占位）
+        ├─ writeType: "insert"
+        ├─ data: {"variable": "=mappedRows"}
+        └─ fieldMap: 同④映射（列名=业务表列）
+[deleteFlow 分支（挂 flowStatus deleteFlow 之后）]
+  └─ sqlRun: "delete from {{BIZ_TODO_TABLE}} where FLOW_INST_ID=:flowInstId"
+[夜间对账 Job（可选）]
+  └─ flowQuery(活实例) → 循环重跑 ②-⑥ → 清业务表孤儿
+```
+
+**关键约束**（模板文档必须写明）：
+- timeSpan 必须**大于**编排内①→②的最大可能间隔（含排队/重试），重叠拉取由 merge/先删后插幂等吸收——宁可重叠不可漏；
+- 过滤口径固化在模板（N/W/T/P/S），业务不要自行改动（漏 P/S 会丢暂停中的待办）；
+- 已办行（C/F/B）默认不删不插——如业务要保留已办轨迹，在③旁加一条已办 filter + map + sqlWrite(update 状态) 支路；
+- 事务策略建议 batch+stop（对账失败即停，下次操作重拉全量快照自愈）。
+
 ### P4 同实例跨 schema 直查（部署级优化，0 开发）
 
 平台库与业务库部署在同一 MySQL 实例时（私有化小客户常见），DDE `sqlQuery` 写跨 schema
