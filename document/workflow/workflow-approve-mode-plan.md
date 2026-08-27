@@ -2,7 +2,8 @@
 
 > 编写：2026-08-21；结构重构与设计定稿：2026-08-26（经两轮设计评审修订，评审结论已融入正文）；
 > 2026-08-27 增 §3.4 配置前后对比与 §6.1 分批代码修改清单（文件均已核实，供前期评判与后期验证）；
-> 同日评审定稿 §5.7 四个决策点（拒绝策略宏必填/不做 approveFlow/催办业务可配限次/审批变量按 token 分支隔离）。
+> 同日评审定稿 §5.7 四个决策点（拒绝策略宏必填/不做 approveFlow/催办业务可配限次/审批变量按 token 分支隔离）；
+> 同日补 §4.3 出口选择机制（双出口=transCondition 条件选线零特判）与"不需要 E 汇聚"的机制说明、§4.5 配置入口三层关系。
 >
 > 对应 `workflow-engine-overview.md` §5.4 复评第 2 项——审批场景易用性（会签/或签/票决靠
 > 组合模拟，政企审批主场景体验差，产品价值最大项）。
@@ -217,6 +218,20 @@ C 节点声明式规则（判定层）  optParam.approve {mode, param, reject} +
 5. **未定**（如会签已 1/3 同意）：本实例正常完成，**不触发流转**——组未收敛时出口由组收敛
    一次性决定（这是与普通多实例每份独立走汇聚的唯一行为差异，也是"主动收敛"的核心）。
 
+**出口选择机制（双出口的实现，零字面量特判）**：通过/否决两条出口线就是**带条件的普通
+流转线**——条件挂在 `FlowTransition.transCondition`（既有通用字段），宏自动填
+`_approveResult == 'agree'`（通过线）与 `else`（否决线）。钩子组收敛后做一次流转时走
+**与 D 分支节点同款的条件选线**（复用 `selectTransitions` 的 VariableFormula 逐线求值
+机制）；C 节点带 `approve` 规则时出口选择从"单线直取"（`selectOptNodeTransition` 多线
+抛 `note_trans_conflict` 的现状）切到条件选线——**引擎里没有"通过/否决"字面量特判**，
+选线由线上条件数据决定，高级用户可自行改写出口条件（如 `_approvals.rejectCount > 1`）。
+非审批 C 节点仍走原单线函数（红线不破）。
+
+**为什么不需要 E 汇聚节点**：现状多实例每份 C 实例**独立提交、独立流转**，N 份产生 N 条
+流出，需 E 收口成 1 条。审批钩子把"N 份独立流转"抑制成"组收敛后 1 次流转"——只有 1 条
+流出，E 的多入度收口职责没有对象，宏不画它。引擎**没有**"审批不许配 E"的代码：高级用户
+硬接 E 也正常工作（只收到 1 条入线，按 1 条到齐即放行），不冲突、不需特判。
+
 ### 4.3a 内置审批变量（结果集与结论的一等暴露，**按 token 分支隔离**）
 
 | 变量 | 时机 | 内容 | 消费方 |
@@ -256,6 +271,12 @@ findFlowVariable`：分支变量对子孙可见、对兄弟分支不可见）；
 6. 每轮的 tag/desc 留在该轮实例上，`_approvals` 实时聚合全轮次。
 
 ### 4.5 第三层：审批节点宏与策略（易用层）
+
+**配置入口（三层关系，先说清"在哪配"）**：引擎**不新增节点类型**（仍 7 种 A/C/D/R/E/F/S）——
+审批规则是**交互操作（C 节点）的属性**（optParam 的 `approve` 键）。编辑器工具箱新增
+"审批环节"**宏**条目（对配置者像一个节点，保存时展开为真实节点组合：并行 G+C / 逐层单 C
++ 双出口线）；已有普通 C 节点也可事后在面板上直接配 approve（ApproveRuleField，与页面绑定
+同居 optParam）——三条路等价：拖宏（一站式）、手搭 C 再配 approve、展开宏微调底层节点。
 
 **编辑器"审批环节"宏**（workflow 插件）：
 - 并行模式（S/O/W）生成 **G(多实例U) + C(带 approve)** 两节点组合；逐层模式（L）生成
@@ -404,7 +425,7 @@ findFlowVariable`：分支变量对子孙可见、对兄弟分支不可见）；
 | --- | --- | --- | --- | --- |
 | A2-1 | `workflow/service/utils/PageBindingSupport.java` | 解析 `approve` 键为类型化规则对象（mode/param/reject），非法枚举报发布错误 | 配置承载零 DDL（§5.2）；发布期拦截坏配置，不留运行时炸弹 | PageBindingSupport 单测：合法/非法 approve 键 |
 | A2-2 | **新建** `workflow/service/FlowApproveService.java` + `impl/FlowApproveServiceImpl.java` | 收敛判定与执行：按 flowInstId+nodeId 聚合同组 tag → 判定 S/O/W 规则（§4.3 表）→ 通过/否决/未定三分 | 判定逻辑独立成服务（可单测矩阵），不塞进执行主链 | 单测：收敛判定矩阵（S×中间同意/一票否决、O×首人拒未定、W×整数/比率/不可能达标、未定不流转） |
-| A2-3 | `workflow/service/impl/FlowExecutionServiceImpl.java` `submitOptInside`(:288) 完成节点后、流转前 | 挂钩子：节点带 approve 规则时调 FlowApproveService；未定 → 本实例正常完成但**不触发流转**（组收敛一次性决定出口）；通过/否决 → 关闭兄弟（复用 `FlowExecutionService.closeNodeInstanceInside`:46 + `FlowInstance.findAllActiveSubNodeInstByToken`:449，**复用不改**）→ 写结论变量 → 按策略流转/重开 | 唯一的引擎行为改动点：一个提交后钩子（§5.1）；组未收敛不流转是"主动收敛"核心 | H2 集成：3 人会签第 2 人 reject → 第 3 人待办立即消失（F 且无 tag）；1/3 同意 → 组未收敛无流转 |
+| A2-3 | `workflow/service/impl/FlowExecutionServiceImpl.java` `submitOptInside`(:288) 完成节点后、流转前 | 挂钩子：节点带 approve 规则时调 FlowApproveService；未定 → 本实例正常完成但**不触发流转**（组收敛一次性决定出口）；通过/否决 → 关闭兄弟（复用 `FlowExecutionService.closeNodeInstanceInside`:46 + `FlowInstance.findAllActiveSubNodeInstByToken`:449，**复用不改**）→ 写结论变量 → 出口走**条件选线**（复用 `FlowRoutingServiceImpl.selectTransitions`:95 的 VariableFormula 逐线求值 transCondition，通过线=`_approveResult=='agree'`/否决线=`else`，**零字面量特判**）→ 按策略流转/重开 | 唯一的引擎行为改动点：一个提交后钩子（§5.1）；组未收敛不流转是"主动收敛"核心；双出口=线上条件数据驱动（§4.3 出口选择机制） | H2 集成：3 人会签第 2 人 reject → 第 3 人待办立即消失（F 且无 tag）；1/3 同意 → 组未收敛无流转；组收敛后走命中条件的出口线；改写否决线条件为自定义表达式生效 |
 | A2-4 | `workflow/service/utils/FlowVariableTranslate.java`（flowUser/flowUnit 同款注册位 :250-302）+ `FlowVariableServiceImpl.saveFlowNodeVariable`（**复用已有 API**） | 注册内置变量 `_approvals`（求值时按当前上下文 token 过滤同组）/`_approveResult`/`_approveOpinions`（收敛时写**本组 token 层**）+ 全局层 `_approveResult_<nodeCode>` 副本 | 结果一等化为流程变量且**按 token 分支隔离**（§4.3a/§5.7-4）——多并行审批组互不串扰 | 表达式测试：`_approveResult == 'agree'` 路由分流正确；`_approvals.agreeCount` 求值；**并行双审批组（A/B）各自 `_approvals` 只见本组**；汇合后 `_approveResult_<nodeCode>` 取到指定环节结果 |
 | A2-5 | 拒绝策略 `end`/`toPrev`（A2 内先行） | end → 复用 expireEndFlow 路径置 F；toPrev → 复用 `FlowNodeDispatchServiceImpl.rollBackNode`:114 语义（**封装不改**） | 最常用两策略可用；route/toStart 留 A3/A4 | 集成：reject+end → 实例 F；reject+toPrev → 回上一环节 |
 | A2-6 | `dde/engine/bizopt/workflow/ViewFlowOperation.java` + `FlowRuntimeQueryServiceImpl` nodeList 出参 | 节点记录补审批汇总（同组 agree x / total y / pending z，查询时聚合） | 审批进度展示与 DDE 消费（§4.6），无 DDL | viewFlow(nodeList) 出参含 approveSummary |
@@ -413,7 +434,7 @@ findFlowVariable`：分支变量对子孙可见、对兄弟分支不可见）；
 
 | # | 文件 / 位置 | 修改 | 目的 | 验证点 |
 | --- | --- | --- | --- | --- |
-| A3-1 | 前端 `editor-plugins/workflow/src/palette.ts` + 新建宏组件（approve-macro 面板） | "审批环节"宏：面板暴露审批人/审批方式（S/O/W+参数/L+列表变量）/拒绝策略/页面绑定；S/O/W 生成 G(U)+C(approve) 组合，L 生成单 C；出口固定通过/否决双线；高级折叠可展开底层节点 | §3.4 对比的"一张属性面板"——配置便捷性的交付物 | 插件测试：宏生成节点/边 JSON 快照；面板双向绑定 |
+| A3-1 | 前端 `editor-plugins/workflow/src/palette.ts` + 新建宏组件（approve-macro 面板） | "审批环节"宏：面板暴露审批人/审批方式（S/O/W+参数/L+列表变量）/拒绝策略/页面绑定；S/O/W 生成 G(U)+C(approve) 组合，L 生成单 C；出口生成通过/否决两条线并**自动填 transCondition**（`_approveResult == 'agree'` / `else`，见 §4.3 出口选择机制）；不生成 E 汇聚节点；高级折叠可展开底层节点 | §3.4 对比的"一张属性面板"——配置便捷性的交付物；线条件可读可改（不隐藏通用能力） | 插件测试：宏生成节点/边 JSON 快照（含双线条件）；面板双向绑定 |
 | A3-2 | 前端 `editor-plugins/workflow/src/components/FlowPageBindingField.tsx`（或其旁新建 ApproveRuleField） | approve 键结构化编辑（模式枚举/票决参数/逐层变量名/拒绝策略），与 viewPageId/params 同居 optParam JSON | 配置可视化与合法性约束（下拉代替手写 JSON）；序列化走既有 `flow-backend-format.ts` wrap/unwrap | 序列化往返测试：面板值 ↔ optParam JSON |
 | A3-3 | `workflow/service/impl/FlowExecutionServiceImpl.java` `expandMultiInstanceRouter`(:663) | 补 V 型（按变量给人列表）执行语义（当前前端可配后端抛错）；L 型人员列表解析同机制 | 多实例能力补洞（§4.5）；逐层与并行共用人员列表通道 | 单测：V 型变量列表展开 N 实例 |
 | A3-4 | `FlowApproveServiceImpl`（A2-2 服务内扩展 L 分支） | L 型：当前人 agree 且有下一人 → 节点重开（复用 `resetFlowToThisNode`:427 "复制旧实例+新建 NORMAL 实例"模式，token 递增记轮次，`cu_<nodeCode>` 记轮次人员）；意见留各轮实例，`_approvals` 聚合全轮次 | 逐层审批免脚本（§4.4） | 集成：3 人两同一拒 → 前两轮意见保留、第 3 人无新待办；全员通过 → 通过出口 |
