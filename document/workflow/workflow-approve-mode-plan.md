@@ -6,7 +6,9 @@
 > 同日补 §4.3 出口选择机制（双出口=transCondition 条件选线零特判）与"不需要 E 汇聚"的机制说明、§4.5 配置入口三层关系；
 > 同日增 §4.4a 自由审批链（加签，第 5 模式 F，共享逐层重开内核）、决策点 5、A6 批次（locode-flow skill 同步收尾）；
 > 同日经网络调研（钉钉/飞书等平台审批能力全景）与组件现状核实（taskManager 已有 moveTask 批量迁移、
-> flowStatus 已有生命周期状态机）增决策点 6 场景取舍、§5.8 场景全景与本方案边界、§4.3 前置规则"同人自动沿用"（A2-7）。
+> flowStatus 已有生命周期状态机）增决策点 6 场景取舍、§5.8 场景全景与本方案边界、§4.3 前置规则"同人自动沿用"（A2-7）；
+> 同日补 §4.4a 前加签（flowDispatch `addPreNode`，已有）与 F 后加签的对比标注、A6-6 组件能力完整性对账
+>（locode-api gateway-workflow 8 组件契约 × 后端 optType 全集，用户要求）。
 >
 > 对应 `workflow-engine-overview.md` §5.4 复评第 2 项——审批场景易用性（会签/或签/票决靠
 > 组合模拟，政企审批主场景体验差，产品价值最大项）。
@@ -337,6 +339,22 @@ findFlowVariable`：分支变量对子孙可见、对兄弟分支不可见）；
 - 全链意见/进度照常可见：每轮实例带 tag/desc，`_approvals` 聚合全链轮次，办理页进度
   展示 x/y 同理。
 
+**与已有 `addPreNode`（前加签）的区别——两者互补共存，不是重复**：flowDispatch 组件已有
+`addPreNode` 操作（`FlowNodeDispatchService.createPrepNodeInst`：在当前节点前插入一个前置
+节点实例并指定办理人），这是**前加签**——与 F 的**后加签**语义方向相反：
+
+| | `addPreNode` 前加签（**已有**） | F 自由链后加签（**本方案新增**） |
+| --- | --- | --- |
+| 时机 | 当前人**未审之前**插人 | 当前人**同意之后**加人 |
+| 当前人状态 | **原地等待**，前置节点完成后回来自审 | 本轮已完成（意见已留），链交给被加签人 |
+| 业务语义 | "这事我批之前，需要某人先看一下"（预审/把关前置） | "我批完了，但还需要某人再确认"（追加把关） |
+| 引擎形态 | 插入前置 NodeInstance，当前实例挂起等待 | 当前实例完成，节点顺序重开给被加签人 |
+| 承载 | flowDispatch 组件运行时操作（编排授权可调，任意节点可用） | 审批判定规则 F 模式（办理人提交参数 `nextApprover` 驱动） |
+
+即业界"加签"的两形态（飞书前加签/后加签）平台将同时具备：前加签走已有组件，后加签由
+F 模式补齐；宏/办理页交互上两者可同屏（"转某人预审"=addPreNode 编排、"同意并转审"=
+F 提交参数）。
+
 **与 L 的组合（可选扩展 `appendable: true`）**：逐层审批中允许某层审批人**临时插签**——
 L 模式 approve 键加可选 `appendable`，开了之后 L 判定分支先看提交参数 `nextApprover`：
 非空则插层重开给该人（**不推进预定列表指针**），被加签人 agree 后回到预定列表当前进度。
@@ -494,7 +512,7 @@ L 模式 approve 键加可选 `appendable`，开了之后 L 判定分支先看�
 | 逐层审批 | 分支+脚本模拟（§3.1） | **本方案** L（A3-4） |
 | 加签（后加签链） | 无，配不出（§2 场景 C） | **本方案** F（A3-4，决策点 5） |
 | 审批人去重/同人自动通过 | 无 | **本方案** §4.3 前置规则"同人自动沿用"（A2-7） |
-| 加签（前/并）、减签 | 无 | **不做**：逐步加签一次一人无减签刚需；多人加签=会签/逐层，其移除待办=`updateNodeState` 关单条（引擎判定天然兼容）；前/并加签待真实业务诉求（决策点 5 appendable 同款处理） |
+| 加签（前/并）、减签 | **前加签已有**——flowDispatch `addPreNode`（插前置节点+原地等待，§4.4a 对比表）；并加签无 | 前加签**零新做**（已有组件，补 skill 完整性对账见 A6-6）；**减签不做**：逐步加签一次一人无减签刚需；多人加签=会签/逐层，其移除待办=`updateNodeState` 关单条（引擎判定天然兼容）；并加签待真实业务诉求（决策点 5 appendable 同款处理） |
 | **超时自动通过/拒绝/转交** | **已有**——`expireOpt` 五动作 N 通知/O 不处理/X 挂起/E 终止流程/**C 强制完成**/A 调 API（`NodeInfo.java:229`）；超时自动转交=A+DDE 可组合 | 无需新做 |
 | **委托/代理** | **已有**——`RoleRelegate`（grantor/grantee/时间窗/roleType/roleCode/应用范围），`FlowAssigneeResolverImpl` 指派解析时生效 | 无需新做；缺的是主动转办（下行） |
 | **转办/转交** | **缺口**：`TaskManagerOperation` 已有 `moveTask`（fromUserCode/toUserCode+范围过滤）但是**管理员批量迁移**（离职交接），无"办理人自助单任务转办" | **流程管理组件增强**：taskManager 加 `transferTask` optType（单任务+办理人自助+desc 审计+重发通知），底座复用 moveTask，~0.5 人日，**不入本方案**（转办是通用流程操作，非审批节点专属） |
@@ -515,7 +533,7 @@ L 模式 approve 键加可选 `appendable`，开了之后 L 判定分支先看�
 | **A3 审批节点宏与逐层** | 编辑器"审批环节"宏（并行 G+C / 逐层·自由链单 C + 通过/否决双出口）；拒绝策略 route/toStart；串行型 L 逐层与 F 自由链（节点重开，下一人=approve.param 列表 / nextApprover 提交参数，§4.4/4.4a）；多实例 V 型执行语义补齐；人员公式函数 | 零 | ~3.5 人日 | A2 |
 | **A4 审批动作语义化** | toStart（提交人可用驳回）封装；可选 approveFlow 薄壳组件（approve/reject/return 三动作，内部映射 submitOpt+策略） | 零 | ~1.5 人日 | A2/A3 |
 | **A5 通知与催办** | noticeType=R 结果通知；urge 端点/组件动作 | 零 | ~1.5 人日 | A2 |
-| **A6 locode-flow skill 同步（收尾）** | AI agent 配置知识同步：`locode-www/skills/locode-flow/` 的 references（approval-flow-patterns 等）、schema/校验规则/示例按 A1-A5 交付的新配置面（approve 键、五模式、宏展开产物、提交参数、内置变量）全量更新 | 零 | ~1 人日 | A3-A5 |
+| **A6 locode-flow skill 同步（收尾）** | AI agent 配置知识同步：`locode-www/skills/locode-flow/` 的 references（approval-flow-patterns 等）、schema/校验规则/示例按 A1-A5 交付的新配置面（approve 键、五模式、宏展开产物、提交参数、内置变量）全量更新；A6-6 组件能力完整性对账（locode-api gateway-workflow 8 组件契约 × 后端 optType 全集，含已有 addPreNode/moveTask） | 零 | ~1.5 人日 | A3-A5 |
 
 **执行序：A1 → A2 → A3 → A4/A5 → A6**（A1/A2 是语义核心，A3 是易用性主体，A4/A5 可并行，
 A6 收尾对账）；每批独立提交、独立可回滚；全部零 DDL。
@@ -590,13 +608,16 @@ skill 还在教旧写法"的知识漂移。
 | A6-3 | `skills/locode-flow/references/checklist.md` + `references/validation-rules.md` + `scripts/validate-flow-json.mjs` | 校验规则补：approve.mode 枚举合法性、F/L 节点出口双线条件、S/O/W 需 G 包裹等结构性检查 | 生成期拦截坏配置（与后端发布校验同规则） | 脚本对正反例 JSON 判定正确 |
 | A6-4 | `skills/locode-flow/references/examples/approval-flow.flow.json` | 示例更新为带 approve 的现代形态（会签+逐层+自由链至少各一环） | AI 模仿学习的样板与 §3.4 目标形态一致 | 示例过 validate-flow-json.mjs |
 | A6-5 | `skills/locode-flow/SKILL.md` | 指引补一句：审批环节配置优先读 approval-flow-patterns（approve 键优先于旧式手搭） | 把 AI 引到新配置路径，旧写法仅作对照保留 | — |
+| A6-6 | `locode-www/skills/locode-api/references/nodes/gateway-workflow/*.md`（8 组件契约文档）+ 后端 `dde/engine/bizopt/workflow/*Operation.java` | **组件能力完整性对账**：逐组件核对后端 optType 全集（各 Operation 的 case 分支：taskManager=moveTask+委派 8 操作、flowDispatch=rollback/reclaim/reset/addPreNode、flowStatus=stop/suspend/activate/delete+suspendNode/activateNode/updateNodeState、submitFlow/viewFlow/createFlow/flowRuntime/flowScript 等）与 skill 契约文档的差异，补缺失能力描述与参数表（已知风险：文档存在≠optType 写全，如 addPreNode/moveTask 有载而未对账过全集） | AI agent 编排 DDE 流程操作时能力视图完整（漏写=AI 不知道引擎已支持，如 addPreNode 前加签）；用户 2026-08-27 要求 | 产出对账表（组件 × optType × skill 覆盖）无缺漏；缺失项补齐后文档与代码 case 分支一一对应 |
 
 **前端契约同步总则**（改后端接口须同步前端）：凡后端新增参数/出参（A1-3/A1-5/A2-6/A3-1/A3-2/A5-2），
 `schema/contracts`（nodes/*.ts + fixtures）与插件面板同批改，不留两源不一致。
 
 **skill 同步总则**（新增配置面须同步 AI 技能包）：凡产生新配置面（节点/宏/属性键/提交参数/
 内置变量）的批次（A3/A5），交付时同批更新 A6-1/A6-2 对应 reference；A6 收尾全量对账——
-防止"引擎已支持、skill 还在教旧写法"的知识漂移（§6 skill 同步约定）。
+防止"引擎已支持、skill 还在教旧写法"的知识漂移（§6 skill 同步约定）。**存量能力同样对账**
+（A6-6）：DDE workflow 组件的 optType 全集与 locode-api 契约文档逐一核对补全——漏写即
+"引擎已支持、AI 不知道"（如 addPreNode 前加签）。
 
 ## 7. 测试计划
 

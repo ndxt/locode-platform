@@ -275,3 +275,17 @@ URL：jdbc:mysql://192.168.137.63:30308/test?characterEncoding=UTF-8&useSSL=fals
 会签 和 逐层审批 如何 减签 应该是 会签 和 逐层审批 的场景，这个我想应该也可以用 flowStatus 组件来实现
 
 请评估一下我的分析是否合理。根据你分析的结果再次给出结论
+
+
+场景 C（自由链）：现状配不出——链长不可预知，逐层式的预定列表与脚本循环都无法
+表达"下一人由当前审批人决定"；只能审批人线下沟通后由发起人重建流程，或走管理员调度
+强制改派，无审计痕迹。
+
+# 标注 自由审批链（加签） 和 创建前置节点 区别
+在 flowDispatch 组件（locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/FlowDispatchOperation.java） 中 有一个 addPreNode 添加前置节点 的操作
+
+这个操作 也是加签的一种，和 自由审批链（加签） 不一样，它在添加一个 节点后 在原地等待，等待 添加的节点完成 再审批当前节点 。
+
+在 方案中 标注这个区别，并在计划中 添加 skills（locode-www/skills/locode-flow）中 对组件能力的完整性检查
+
+
