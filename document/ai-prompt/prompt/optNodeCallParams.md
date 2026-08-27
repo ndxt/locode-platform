@@ -25,6 +25,12 @@
 }
 ```
 
+> **易错警示：顶层裸字符串不做任何求值。** `"paramName": "=dataSet.field"`、
+> `"paramName": "${dataSet.field}"`、`"paramName": "#$.user.name"` 都会**原样作为字符串传递**，
+> 不会被当作表达式执行——`=expr` / `${expr}` / `#jsonPath` 语法只在 `__type__` 包装
+> （`template` 等，见下）或无 `__type__` 的 JSONObject 内部字段中生效。要在参数中引用
+> 上游数据集，必须写 `"paramName": {"__type__": "template", "value": "=dataSet.field"}`。
+
 ### 2. 模板表达式（`__type__: "template"`）
 
 `value` 为模板，运行时基于变量上下文进行转换。转换规则与 JSONTransformer 一致（完整的 key/value 修饰符语法见 [JSONTransformer.md](JSONTransformer.md)）。
@@ -139,6 +145,11 @@
 ### 6. 列表转Map（`__type__: "list-as-map"`）
 
 值为 key-value 数组，运行时转换为 Map 对象。每项支持 `template`（模板表达式，优先级高于 value）和 `value`（递归解析的值）。
+
+> **fieldMap 场景的行上下文**：`map` / `sqlWrite` 组件的 fieldMap 即此类型，且对输入**逐行**求值——
+> `template` 里的裸变量名（如 `${nodeInstId}`）解析的是**当前行**的属性；要引用行外的数据集
+> （如另一个节点的输出、批次号等全局值），必须加根前缀：`${__.dataSetName.field}`
+> （`__.` 从 BizModel 根取数据集，见 [JSONTransformer.md](JSONTransformer.md) §访问数据集）。
 
 ```json
 {
