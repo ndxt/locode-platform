@@ -1,0 +1,18 @@
+{
+  "description": "P3 待办同步测试 Demo：defineData 模拟流程操作输出（真实接入时替换为 createFlow/submitFlow/flowStatus 节点）→ viewFlow(lastUpdateNode) 全量拉取 → sqlWrite(merge upsert，含 SYNC_BATCH) → sqlRun(孤儿收敛置 F)。验证同步链路与对账语义。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"flowOp","type":"defineData","name":"模拟流程操作输出","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":{"flowInstId":"{{flowInstId}}","syncBatch":"{{syncBatch}}"}}},
+    {"id":"syncPull","type":"viewFlow","name":"拉取最近变动节点","exceptionAsError":true,"logLevel":"info","callParams":{"flowInstId":{"__type__":"template","value":"=flowOp.flowInstId"},"viewType":"lastUpdateNode","timeSpan":"{{timeSpan}}"}},
+    {"id":"upsertTodo","type":"sqlWrite","name":"待办upsert","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"{{todoTableId}}","writeType":"merge","saveAsWhole":true,"batchSize":"200","data":{"__type__":"variable","value":"syncPull"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"NODE_INST_ID","value":"${nodeInstId}"},{"key":"FLOW_INST_ID","value":"${flowInstId}"},{"key":"FLOW_CODE","value":"${flowCode}"},{"key":"NODE_CODE","value":"${nodeCode}"},{"key":"NODE_NAME","value":"${nodeName}"},{"key":"USER_CODE","value":"${userCode}"},{"key":"UNIT_CODE","value":"${unitCode}"},{"key":"ROLE_TYPE","value":"${roleType}"},{"key":"ROLE_CODE","value":"${roleCode}"},{"key":"TASK_ASSIGNED","value":"${taskAssigned}"},{"key":"GRANTOR","value":"${grantor}"},{"key":"NODE_STATE","value":"${nodeState}"},{"key":"CREATE_TIME","value":"${createTime}"},{"key":"DEADLINE_TIME","value":"${deadlineTime}"},{"key":"TIMER_STATUS","value":"${timerStatus}"},{"key":"SYNC_BATCH","value":"${__.flowOp.syncBatch}"}]} }},
+    {"id":"closeStale","type":"sqlRun","name":"孤儿收敛置关闭","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{todoServiceId}}","runSql":"update {{todoTable}} set NODE_STATE='F' where FLOW_INST_ID=:flowInstId and NODE_STATE in ('N','W','T','P','S') and SYNC_BATCH <> :syncBatch","runParams":{"__type__":"list-as-map","value":[{"key":"flowInstId","template":"=flowOp.flowInstId"},{"key":"syncBatch","template":"=flowOp.syncBatch"}]}}},
+    {"id":"results","type":"results","name":"返回同步统计","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"flowOp","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"flowOp","targetNodeId":"syncPull","stepOrder":"1","edgeType":"T"},
+    {"id":"e3","sourceNodeId":"syncPull","targetNodeId":"upsertTodo","stepOrder":"1","edgeType":"T"},
+    {"id":"e4","sourceNodeId":"upsertTodo","targetNodeId":"closeStale","stepOrder":"1","edgeType":"T"},
+    {"id":"e5","sourceNodeId":"closeStale","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}

@@ -112,3 +112,118 @@ f_flow_node_instance f_flow_instance f_flow_stage
 根据现在的实际情况 再次更新 document/workflow/workflow-engine-overview.md 文档中相关过期的内容，
 同时分析 locode 工作流引擎（相比其他主流的引擎）现在最薄弱嘴须改进的地方。
 
+
+# 审批场景易用性
+
+针对下面的问题：
+
+审批场景易用性——会签/或签/票决靠组合模拟，政企审批主场景体验差 │ 产品价值最大项，建议单独立项（§6.3 路线 A：审批模式封装）
+
+帮我做一个专项改进方案，用markdown格式的文档保存在 document/workflow 目录中
+
+
+# resetNodeTimer 的前端是否同步研发了
+前面在 locode-platform-core/src/main/java/net/locode/platform/workflow/controller/FlowManagerController.java
+  添加了 resetNodeTimer 方法 ，是否在前端对应的页面上同步添加了调用的"/flow/manager/node/{nodeInstId}/resetTimer"的连接。
+
+
+# 继续完善方案 document/workflow/workflow-approve-mode-plan.md 
+## 我对方案的评价（认同）如下：
+
+1. 方案中  3.3 第三层：审批节点宏与策略（易用层）提到 用 "审批环节"宏（workflow 插件）方式增强 易用性 非常符合我的想法。
+2. 3.1 第一层：审批结果语义（数据契约）和 3.2 第二层：汇聚结果感知（判定与主动收敛） 是在工作流中存放业务语义结果，虽然和我前面设计的方式不一致，但我也接受，这个应该是最好的折衷方式了。
+
+## 类似的场景
+在审批中还有一个常见的场景，是否可以用类似的方式解决： 
+
+逐层审批，就是给出一个 有序的人员列表，然后逐个审批，有一个审核不通过就结束。
+现在这个智能通过分支（循环） + 自动运行节点（通过脚本设置下一个人员）的方式来执行。
+
+## 有一点疑问
+节点类型中 汇聚节点是用来汇聚 并行分支或者多实例节点的， 前面设计的只是汇聚流程，没有判断业务逻辑，所以只有按照条数或者比例来汇聚，
+最终节点需要 用单独节点（调用DDE的接口api）或者 流程脚本（自动运行节点）来根据规则判断的。 如果现在 用感知 审批结果的方式 来在流程中处理这个审批业务逻辑，
+是否会是的工作流太复杂，这部分如果这样做我需要你给出一个详细的设计方案。
+因为这部分 我没有想明白，是不是会设计一个 汇聚节点的结果（流程变量）来存储最终的结果。
+
+
+# 文档结构重构
+
+感觉 document/workflow/workflow-approve-mode-plan.md 文档的结构混乱。 它应该遵循以下的一个逻辑：
+
+1. 目标，增强工作流引擎审批场景易用性
+2. 典型的场景：
+   a. 场景 多人会签（一票否决/一票通过主动收敛）
+   b. 逐层审批
+3. 现状调研与结论
+   a. 现有的编排方式，如何实现上面的需求
+   b. 主要存在的问题：业务变量和流程变量交互问题， 确实业务语义问题、配置问题等等
+4. 总体设计
+   a. 现状与基础（可服用的基地）
+   b. 文档中的三层封装
+5. 关键决策点 
+6. 设施计划
+7. 测试计划
+————
+请根据上面的建议重构一下 workflow-approve-mode-plan.md 文档， 使得文档更流畅并且更符合现有的项目状况，也便于后续分步实施
+
+
+我们来考虑工作流引擎的另一个问题：
+
+# 流程待办查询性能问题
+
+现状的工作流引擎设计有一个致命的问题：
+流程执行状态（包括节点状态、待办、人工节点的计时等等）是记录在平台数据库中的，而业务数据是记录在业务的数据库中的。
+现在用户需要一个复杂的待办查询条件，它需要同时根据业务数据库中的业务数据和平台库中的工作流状态数据进行查询。
+
+而现在 locode-platform-core/src/main/java/net/locode/platform/workflow/service/impl/FlowTaskQueryServiceImpl.java
+只能根据工作流状态数据进行查询， 然后在 DDE 中 通过 数据库查询业务数据 然后和业务数据对接。 在待办条目不多的时候是可行的，
+但是当待办条目比较多的时候，就会非常慢。
+
+我想让你查询互联网上其他主流的工作流引擎是怎么解决这个问题，针对我们工作流的现在提出改进方案。
+将详细的方案（包括分析过程 与 主流工作流引擎的对比）保存在 document/workflow/workflow-performance-plan.md 中。
+
+# 对性能方案的质疑
+
+P2 平台侧待办快照表 方案中的 f_flow_task_view 表 几乎可以用 现有的 f_flow_instance 和 f_flow_node_instance 两个表连接而得到。其中 
+
+BIZ_KEY（业务主键，等值/IN）  对应 f_flow_instance.FLOW_Opt_ID
+BIZ_TYPE（业务类型） 对应 f_flow_instance.FLOW_Opt_TAG
+BIZ_QUERY_JSON（其余过滤字段 JSON） 也可以部分对应到 对应 f_flow_instance.FLOW_Opt_TAG
+BIZ_TITLE（展示标题） 对应 f_flow_instance.FLOW_Opt_NAME
+
+BIZ_SNAPSHOT（展示快照 JSON，场景 B 免二次查库）： 这个没有
+
+另外建立这个表 也不能保证能够满足所有 复杂业务统计与查询？
+
+P3 相反这个我觉得是可行的：
+每次创建流程 、 提交流程、 流程状态管理时。同步相应的流程待办。具体的步骤就有：
+1.  业务侧建一个待办表：字段包括 NODE_INST_ID(PK)、FLOW_INST_ID、USER_CODE、UNIT_CODE、ROLE_CODE/ROLE_TYPE、TASK_ASSIGNED、GRANTOR、NODE_STATE、CREATE_TIME、DEADLINE_TIME、TIMER_STATUS
+2.  查询当前流程的所有待办， 同步到业务侧，一次操作可能不止是一个记录，关闭已经办理的，新建新的待办
+
+请判断一下我的分析是否正确， 因为业务规则可能比我们想象的要复杂的多，同步到平台侧无法做到能够满足所有不同的业务的需求；
+
+请你再次检索网络，看看 active5 这样的主流的工作流引擎是如何做的 。
+
+
+# 关于工作流引擎的重构
+为了做工作流引擎性能优化中的同步，先修改一下问题：
+1. 重构 locode-platform-core/src/main/java/net/locode/platform/workflow/po/NodeInfo.java 的 optParam 字段为 JSONObject 类型，centit-persistence 框架支撑 JSONObject；这样可以简化很多验证操作，可以简化 locode-platform-core/src/main/java/net/locode/platform/workflow/service/utils/PageBindingSupport.java 类的代码
+2. 重写 locode-platform-core/src/main/java/net/locode/platform/workflow/service/impl/FlowRuntimeQueryServiceImpl.java 中的 List<NodeInstance> listFlowInstNodes(String flowInstId) 直接在 nodeInstanceDao 中用一条 sql语句查询，避免循环查询 数据库
+3. FlowRuntimeQueryServiceImpl.java 添加一个 查询一个业务（flowInstId） 最近最新的节点变化 （通过 lastUpdateTime 来判断，当前时间 - 一个时间段 /Users/codefan/projects/centit/centit-commons/centit-utils/src/main/java/com/centit/support/common/DateTimeSpan.java ）返回的类型同 FlowRuntimeQueryServiceImpl中的 listFlowInstNodes
+4. 在 locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/ViewFlowOperation.java 中添加一个 获取最新变动的节点（viewType = lastUpdateNode）有两个参数 flowInstId, 时间段 DateTimeSpan）， 记住需要同时修改 组件的描述文件和前端的定义文件
+
+# 回到流程待办查询性能优化的问题
+现在我们来审视一下优化方案P3 中，平台在能力上是否还有欠缺 ；viewFlow 组件中的 viewType = lastUpdateNode 操作就是为了 这个同步做准备的，
+在调用创建流程 或者 提交流程，获取其他流程管理后，调用这个viewFlow 节点，来获取这个组件最新的待办变更，对本地的待办进行变更（改状态）和新增。
+
+请在 P3 中给出流程同步的步骤，可以结合DDE api引擎给出一个 同步的模版 逻辑编排流程。
+
+
+# 待办查询性能优化执行
+P0、P1索引我已经在数据库中创建。 现在我们来执行P3a和P3b ，将测试用的api流程 放到 document/dde/BestPractice 目录中
+测试方式参见document/dde/DataMiddlePlatform 中的作业调度测试用例
+
+测试数据库可以使用 MySQL 专用 测试库，这个测试库是专用的 test 库，无有价值数据，可以创建/删除测试表；
+URL：jdbc:mysql://192.168.137.63:30308/test?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=UTC
+用户名：root
+密码：iIl1o0O

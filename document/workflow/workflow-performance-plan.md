@@ -246,26 +246,31 @@ Job 兜底（DDE 定时任务调 viewFlow 全量比对）。
 1. **流程操作**（createFlow / submitFlow / flowStatus）——引擎事务已提交，输出 flowInstId 落数据集；
 2. **viewFlow(lastUpdateNode)**——按 flowInstId + timeSpan 拉最新变动节点（**全量变动，含活动与已关闭**，不做状态过滤——关闭态行的 LAST_UPDATE_TIME 同样被更新，会出现在增量里，随 upsert 把本地行置为关闭状态，即"同步关闭本地"本身；过滤掉反而丢信息）；
 3. **（可选）map**——仅当业务表列名与 NodeInstance 驼峰属性名（nodeInstId/flowInstId/nodeName...）不一致或需要挑列/业务扩展字段映射时才加；**两侧字段名一致时直接省略**，sqlWrite 的 fieldMap 直接消费步骤 2 的输出数据集；
-5. **sqlWrite(merge)**——按 NODE_INST_ID 主键 upsert：输入里有的行，存在则更新（含状态从已办转回待办等场景）、不存在则插入；**不物理删除任何行**，业务表上业务自加的字段也不受影响（merge 只更新 fieldMap 映射的列）；
-6. **孤儿收敛（兜底：窗口外的历史遗漏）**——窗口内的关闭已由步骤 5 的 upsert 覆盖（关闭行在增量里）；此处只处理业务表中仍为活动态、但不在本次输入中的行（timeSpan 窗口之外的旧变更遗漏）。两种实现（模板默认 a）：
-   - a. **两段 sqlRun 状态收敛**（无需读回业务表比对）：`update 业务待办表 set NODE_STATE='F' where FLOW_INST_ID=:flowInstId and NODE_INST_ID not in (:当前输入的 nodeInstId 列表)`——not in 列表可由 map 后数据集经 DDE 表达式聚合，过长时退化为按"输入中出现的最大 lastUpdateTime 之前创建的活动行"近似；保守起见模板同时保留夜间对账兜底；
-   - b. **读回比对（精确路径）**：sqlQuery 查业务表该实例现存 NODE_INST_ID → 与输入 join/minus 求差集 → sqlRun 按差集逐个置状态（多一次查询，语义最准）；
-7. （deleteFlow 分支）**sqlRun(delete)** 清空该实例业务待办行——仅此场景物理删除（平台侧行也已物理删除，业务行保留无意义）。
+4. **sqlWrite(merge)**——按 NODE_INST_ID 主键 upsert：输入里有的行，存在则更新（含状态从已办转回待办等场景）、不存在则插入；**不物理删除任何行**，业务表上业务自加的字段也不受影响（merge 只更新 fieldMap 映射的列）；同时给本批行写入** SYNC_BATCH 批次号**（调用方生成，UUID/时间戳）；
+5. **孤儿收敛（兜底：窗口外的历史遗漏）**——窗口内的关闭已由步骤 4 的 upsert 覆盖（关闭行在增量里）；此处只处理业务表中仍为活动态、但不在本次输入中的行（timeSpan 窗口之外的旧变更遗漏）。**SYNC_BATCH 打标方案**（模板默认，解决"not in 输入列表"无法参数化的问题）：`update 业务待办表 set NODE_STATE='F' where FLOW_INST_ID=:flowInstId and NODE_STATE in ('N','W','T','P','S') and SYNC_BATCH <> :syncBatch`——本批 upsert 的行都带本批次号，"活动态且批次号非本批"即窗口外遗漏，精确且幂等（同批次重复执行结果一致）；
+6. （deleteFlow 分支）**sqlRun(delete)** 清空该实例业务待办行——仅此场景物理删除（平台侧行也已物理删除，业务行保留无意义）。
 
-**兜底**：夜间全量对账 Job（jobSubmit 已有基础设施）——flowQuery 拉平台活实例清单 → 每实例重跑步骤 2-6 → 反查业务表孤儿行删除。
+> 读回比对路径（sqlQuery 查业务表现存 NODE_INST_ID → 与输入求差集 → 逐个置状态）语义等价但多一次查询，仅在无法给业务表加 SYNC_BATCH 列时退而使用。
+
+**兜底**：夜间全量对账 Job（jobSubmit 已有基础设施）——flowQuery 拉平台活实例清单 → 每实例重跑步骤 2-5 → 反查业务表孤儿行删除。
 
 #### P3.3 同步编排模板逻辑（flow JSON 结构）
+
+> 可执行模板与集成测试已交付：`document/dde/BestPractice/阶段5-工作流待办同步/`
+> （`sql/todo-sync-tables.sql` + `flows/todo-sync-demo.json` + README；`TodoSyncFlowDemoTest`
+> 三场景真实 MySQL 验证）。以下为结构逻辑，表达式写法以下列**实测约定**为准：
+> callParams 中跨数据集引用必须 `{"__type__":"template","value":"=节点ID.字段"}`——**裸字符串 `"=节点ID.字段"` 不会被求值**（`OptNodeParamUtil.fetchValue` 只处理 `__type__` 包装值）；fieldMap 行内字段用 `${字段}`，引用行外全局值（批次号）用 `${__.节点ID.字段}`。
 
 ```
 [业务API编排]
   ├─ ① createFlow / submitFlow / flowStatus(optType=...)     流程操作（id: flowOp）
   │     └─ 输出数据集：flowOp.flowInstId / flowOp.nextNodeInstIds
   ├─ ② viewFlow (id: syncPull)
-  │     ├─ flowInstId: {"variable": "=flowOp.flowInstId"}
+  │     ├─ flowInstId: {"__type__":"template","value":"=flowOp.flowInstId"}   ← 必须结构化包装，裸 "=flowOp.flowInstId" 不求值
   │     ├─ viewType: "lastUpdateNode"
   │     └─ timeSpan: "{{TIME_SPAN}}"（默认 30m，占位符——须大于编排内最大间隔）
-  ├─ ③ map (id: mappedRows)                                        ← 全量映射，不过滤
-  │     ├─ dataSource: "=syncPull"（引用②的输出数据集，含活动+已关闭全部变动行）
+  ├─ ③（可选）map (id: mappedRows)                                 ← 仅改名/挑列/业务扩展映射时才加
+  │     ├─ dataSource: {"__type__":"variable","value":"syncPull"}（引用②的输出数据集，含活动+已关闭全部变动行）
   │     └─ fieldMap: nodeInstId→NODE_INST_ID, flowInstId→FLOW_INST_ID, flowCode→FLOW_CODE,
   │        nodeCode→NODE_CODE, nodeName→NODE_NAME, userCode→USER_CODE, unitCode→UNIT_CODE,
   │        roleType→ROLE_TYPE, roleCode→ROLE_CODE, taskAssigned→TASK_ASSIGNED,
@@ -275,26 +280,28 @@ Job 兜底（DDE 定时任务调 viewFlow 全量比对）。
   ├─ ④ sqlWrite (id: upsertTodo)                                  ← 主写路径：upsert（含关闭态更新）
   │     ├─ tableId: "{{BIZ_TODO_TABLE_ID}}"（业务表元数据 ID 占位）
   │     ├─ writeType: "merge"（存在按 NODE_INST_ID 更新，不存在插入）
-  │     ├─ data: {"variable": "=mappedRows"}
-  │     └─ fieldMap: 同④映射（列名=业务表列；只写映射列，业务自加列不受影响）
+  │     ├─ data: {"__type__":"variable","value":"syncPull"}（③省略时直接引用②；有③时为 mappedRows）
+  │     └─ fieldMap: NODE_INST_ID→"${nodeInstId}", FLOW_INST_ID→"${flowInstId}", ...（行内字段用 ${字段}）
+  │        + SYNC_BATCH→"${__.flowOp.syncBatch}"（批次号：行外全局值，__. 前缀从 BizModel 根取 flowOp 数据集）
+  │        （列名=业务表列；只写映射列，业务自加列不受影响）
   └─ ⑤ sqlRun (id: closeStale)                                     ← 孤儿收敛兜底：不删行，置关闭态
+        ├─ databaseId: "{{BIZ_SERVICE_ID}}"（业务库 DataService ID——sqlRun 必填）
         ├─ runSql: "update {{BIZ_TODO_TABLE}} set NODE_STATE='F'
         │            where FLOW_INST_ID=:flowInstId
         │              and NODE_STATE in ('N','W','T','P','S')
-        │              and NODE_INST_ID not in (:nodeInstIds)"
-        └─ nodeInstIds: 由 mappedRows 聚合（DDE 表达式收集列值；列表过长时改用
-           精确路径 b：sqlQuery 读回 → minus 求差集 → 逐个置状态）
+        │              and SYNC_BATCH <> :syncBatch"
+        └─ runParams: flowInstId/syncBatch ← =flowOp.flowInstId / =flowOp.syncBatch（list-as-map template 项）
 [deleteFlow 分支（挂 flowStatus deleteFlow 之后）]
   └─ sqlRun: "delete from {{BIZ_TODO_TABLE}} where FLOW_INST_ID=:flowInstId"
 [夜间对账 Job（可选）]
-  └─ flowQuery(活实例) → 循环重跑 ②-⑥ → 清业务表孤儿
+  └─ flowQuery(活实例) → 循环重跑 ②-⑤ → 清业务表孤儿
 ```
 
 **关键约束**（模板文档必须写明）：
 - **不物理删除业务待办行**（除 deleteFlow 分支）——收敛语义是置 NODE_STATE='F'（业务可查询关闭轨迹）；业务自加字段 merge 不触碰；
 - timeSpan 必须**大于**编排内①→②的最大可能间隔（含排队/重试），重叠拉取由 merge 幂等吸收——宁可重叠不可漏；
 - **不做状态过滤，全量按时间同步**——关闭态（C/F/B）行随增量返回并经 upsert 更新本地状态（即同步关闭）；加 filter 只留活动态会把关闭信息丢掉；
-- ④⑤ 顺序不可颠倒：先 upsert 后收敛（收敛的 not in 依据是本次输入，若先收敛后 upsert 会把刚插入的行误关）；
+- ④⑤ 顺序不可颠倒：先 upsert（打本批次号）后收敛（"批次号非本批"判遗漏；若先收敛后 upsert 会把刚插入的行误关）；
 - 事务策略建议 batch+stop（对账失败即停，下次操作重拉全量快照自愈）。
 
 ### P4 同实例跨 schema 直查（部署级优化，0 开发）
