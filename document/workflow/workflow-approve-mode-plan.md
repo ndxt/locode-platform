@@ -1,6 +1,8 @@
 # 工作流引擎审批场景易用性专项方案
 
-> 编写：2026-08-21；结构重构与设计定稿：2026-08-26（经两轮设计评审修订，评审结论已融入正文）。
+> 编写：2026-08-21；结构重构与设计定稿：2026-08-26（经两轮设计评审修订，评审结论已融入正文）；
+> 2026-08-27 增 §3.4 配置前后对比与 §6.1 分批代码修改清单（文件均已核实，供前期评判与后期验证）；
+> 同日评审定稿 §5.7 四个决策点（拒绝策略宏必填/不做 approveFlow/催办业务可配限次/审批变量按 token 分支隔离）。
 >
 > 对应 `workflow-engine-overview.md` §5.4 复评第 2 项——审批场景易用性（会签/或签/票决靠
 > 组合模拟，政企审批主场景体验差，产品价值最大项）。
@@ -102,6 +104,41 @@
 | 7 | 办理页脚手架（FlowPageBindingField 生成的"审批意见+同意/不同意"表单与提交动作链） | 前端双按钮模板的最短路径起点 |
 | 8 | NotificationCenter 通道（noticeType/noticeUserExp/noticeMessage） | 结果通知/催办复用同一通道扩时机 |
 
+### 3.4 配置前后对比（实施完成后审批业务的配置便捷性）
+
+> 同一场景："3 个部门主管会签、任一人拒绝即否决"。左列是现在的完整搭建动作（§3.1），
+> 右列是实施后的配置动作（§4.5 宏）。
+
+| # | 现在（手工组合） | 实施后（审批环节宏） |
+| --- | --- | --- |
+| 1 | 搭 G 实例路由节点，multiInstType=U 按 3 人展开（需理解多实例路由与 token） | 拖入"审批环节"宏，属性面板选**审批人**（人员选择器/表达式/发起人自选） |
+| 2 | 搭 C 业务节点（每实例一份），出口只允许连一条流转线 | 面板选**审批方式**：会签 / 或签 / 票决（填 2 或 2/3）/ 逐层（填人员列表变量名） |
+| 3 | "同意走 A 线拒绝走 B 线"抛 `note_trans_conflict`，必须垫 D 分支路由节点查变量分流 | 面板选**拒绝策略**：终审结束 / 驳回发起人 / 驳回上一环节 / 走否决出口线——宏自动生成**通过/否决两条出口线**，"垫 D 路由"模式消失 |
+| 4 | 搭 E 汇聚节点（convergeType=A 等全提交）——判定只数完成不看结果 | （无此步）汇聚节点不生成，收敛判定在 C 节点声明式规则（§4.3） |
+| 5 | 提交时自己约定 nodeOptTag 写"同意"/"不同意"自由字符串、意见放哪自定（无校验，各业务一套约定互不互通） | 办理页自动是**同意/拒绝双按钮 + 意见框**模板（§4.5），提交带 `approvalResult=agree/reject`（枚举校验）+ `approvalOpinion` |
+| 6 | 一票否决**配不出来**：汇聚只数完成不看结果，第 3 人照样看到并办理待办；只能再接 D 路由查变量或写脚本 `closeAllOtherNodes`（关闭态 F 与同意完成不可区分） | （无此步）第 2 人提交 reject 瞬间引擎自动取消第 3 人待办（置 F 且无 tag，与同意完成天然可区分）——任何模式内置主动收敛 |
+| 7 | 驳回另配管理员调度入口（rollBackNode 是调度语义，非办理人按钮） | 拒绝策略下拉即得，办理人拒绝按钮直接触发 |
+| 8 | 下游拿结论：各自从多实例分散的 tag 字符串/runToken 变量自行拼装 | 流转条件直接写 `_approveResult == 'agree'`；DDE/页面读 `_approvals`（x/y 进度）与 `_approveOpinions`（意见列表） |
+| 9 | 已办列表查不出"我同意过什么/我的意见"（投影无这两个字段） | 已办投影含结果与意见（§4.6） |
+
+**逐层审批**：现在 = 分支（循环）+ 自动运行节点**写脚本**维护轮次状态、手动换人；
+实施后 = 面板选"逐层" + 填人员列表变量名，节点顺序重开/意见保留全部引擎内置（§4.4）。
+
+**量化对比**：
+
+| 维度 | 现在 | 实施后 |
+| --- | --- | --- |
+| 节点数/连线 | 5~6 节点手工搭+连线（逐层还要写脚本） | 1 个宏（一张属性面板） |
+| 需理解的引擎概念 | 多实例路由/汇聚类型/分支垫路/token/脚本 | 0 个——面板全是业务词 |
+| 结果与意见的约定 | 每业务自定字符串协议，互不互通 | 标准枚举+结构化内置变量，查询/统计/通知/文书直接可用 |
+| 一票否决主动收敛 | 结构性做不到 | S/O/W 全模式内置 |
+| 驳回 | 管理员调度入口 | 拒绝策略下拉 |
+
+> 设计目标一句话：把审批环节从"引擎机制组合题"（懂多实例/汇聚/垫路/脚本才能拼出语义）
+> 变成"业务语义填空题"（填审批人/审批方式/拒绝策略三个业务选项）。易用层（宏）解决
+> "配得快"，判定层（approve 声明式规则）解决"配得对"（一票否决这类现在配不出来的语义），
+> 数据层（agree/reject 枚举 + 内置变量）解决"配完后结果可用"。
+
 ## 4. 总体设计
 
 ### 4.1 设计总纲
@@ -180,13 +217,24 @@ C 节点声明式规则（判定层）  optParam.approve {mode, param, reject} +
 5. **未定**（如会签已 1/3 同意）：本实例正常完成，**不触发流转**——组未收敛时出口由组收敛
    一次性决定（这是与普通多实例每份独立走汇聚的唯一行为差异，也是"主动收敛"的核心）。
 
-### 4.3a 内置审批变量（结果集与结论的一等暴露）
+### 4.3a 内置审批变量（结果集与结论的一等暴露，**按 token 分支隔离**）
 
 | 变量 | 时机 | 内容 | 消费方 |
 | --- | --- | --- | --- |
 | `_approvals` | 审批组存在期间实时 | `[{userCode, result, opinion, time}]` + 聚合字段 `agreeCount / rejectCount / pendingCount / total` | 流转条件表达式、DDE 组件、办理页进度展示（x/y） |
-| `_approveResult` | 组收敛时写入全局 | `agree` / `reject` | 下游路由条件（`_approveResult == 'agree'`）、DDE 回调、通知模板 |
-| `_approveOpinions` | 组收敛时写入全局 | 意见列表 `[{userCode, opinion, result}]` | 页面展示、文书生成 DDE |
+| `_approveResult` | 组收敛时写入**本组 token 层** | `agree` / `reject` | 下游路由条件（`_approveResult == 'agree'`）、DDE 回调、通知模板 |
+| `_approveOpinions` | 组收敛时写入**本组 token 层** | 意见列表 `[{userCode, opinion, result}]` | 页面展示、文书生成 DDE |
+| `_approveResult_<nodeCode>` | 同上，另落全局层副本 | 同 `_approveResult` | **跨分支消费**：并行多审批分支汇合后的共同下游，显式按环节节点代码取结果 |
+
+**token 隔离（多并行审批分支不串扰）**：引擎变量机制天然支持——`FlowVariable` 表有
+`Run_Token` 列，查找按"当前节点实例 runToken 的前缀最长匹配"（`FlowVariableTranslate.
+findFlowVariable`：分支变量对子孙可见、对兄弟分支不可见）；写入用已有 API
+`FlowVariableServiceImpl.saveFlowNodeVariable(nodeInstId, ...)`（写节点所在 token 层）。
+因此：`_approvals` 求值时按当前上下文 token 过滤同组实例（同 token + 同 nodeId 聚合）；
+`_approveResult`/`_approveOpinions` 收敛时写本组 token 层——分支 A 的结果分支 B 看不到，
+同一流程多个并行审批组（不同审批项）互不冲突。汇合后的共同下游（其 token 是两分支的
+共同祖先，前缀匹配不到分支层）用 `_approveResult_<nodeCode>` 显式形式（全局层、按节点
+命名，并行同名互踩天然避免）。
 
 实现：挂入 `FlowVariableTranslate` 内置变量机制（与 flowUser/flowUnit 同款注册位）；
 `_approvals` 按需查询聚合（仅审批节点判定与表达式求值时访问，无缓存穿透风险）。
@@ -307,12 +355,19 @@ C 节点声明式规则（判定层）  optParam.approve {mode, param, reject} +
 - 非审批节点的 nodeOptTag 自由用法、多实例 U/D 型展开、flowDispatch 调度语义均不动；
 - approve 键不存在的 C 节点行为与现状逐字节一致。
 
-### 5.7 待确认决策点
+### 5.7 决策点（2026-08-27 评审已定）
 
-1. **拒绝策略默认值**：`end`（推荐，最安全）还是 `toStart`（政企常见"驳回发起人"）？
-2. **approveFlow 独立组件**：submitFlow 加参数为主（推荐），approveFlow 语义化薄壳是否需要？
-3. **催办频次**：后端不限次（推荐，前端控制）还是加每日限次？
-4. **`_approvals` 可见范围**：仅审批组存在期间可见（推荐）还是全局可查任意节点历史结果集？
+1. **拒绝策略默认值**：`approve.reject` 本就是节点配置项（四选一）；宏面板**必填强制显式
+   选择**，引擎层非宏手写未填时缺省 `end`（最安全兜底）。
+2. **approveFlow 独立组件**：**不做**（submitFlow + approvalResult 参数能力已完整；
+   薄壳为纯语义糖，二期编排可读性有实际诉求再补，不影响本期契约）。
+3. **催办频次**：**缺省不限次 + 业务可选配置**——审批节点 `approve` 键加可选
+   `urge: {dailyLimit: N}`（JSON 键零 DDL），配了后端按日限次拒绝超限，未配由前端冷却
+   控制；A5-2 端点实现。
+4. **审批变量可见范围**：**按 token 分支隔离**（见 §4.3a）——`_approvals` 求值按当前
+   上下文 token 过滤同组；`_approveResult`/`_approveOpinions` 写本组 token 层
+   （`saveFlowNodeVariable` 已有 API），兄弟分支不可见；跨分支/汇合后用
+   `_approveResult_<nodeCode>` 显式形式（全局层、按节点命名防并行互踩）。
 
 ## 6. 实施计划
 
@@ -326,6 +381,61 @@ C 节点声明式规则（判定层）  optParam.approve {mode, param, reject} +
 
 **执行序：A1 → A2 → A3 → A4/A5**（A1/A2 是语义核心，A3 是易用性主体，A4/A5 可并行）；
 每批独立提交、独立可回滚；全部零 DDL。
+
+### 6.1 分批代码修改清单（文件 · 目的 · 验证点）
+
+> 路径前缀：`locode-platform-core/src/main/java/net/locode/platform/`（后端）、
+> `locode-www/packages/`（前端）。"复用不改"= 只调用不动实现；所有新增行为都由
+> `approve` 键的存在性触发，无该键时逐字节走原路径（§5.6 红线）。
+
+#### A1 结果语义与提交入口
+
+| # | 文件 / 位置 | 修改 | 目的 | 验证点 |
+| --- | --- | --- | --- | --- |
+| A1-1 | `workflow/dto/SubmitOptOptions.java` | 加 `approvalResult` / `approvalOpinion` 字段与 builder 方法 | 便捷参数位：入口写语义名，内部映射到既有 `nodeOptTag`(:35)/`nodeOptDesc`(:38)，零新链路 | 提交链单测：approvalResult=agree → NodeInstance.nodeOptTag=agree |
+| A1-2 | `workflow/service/impl/FlowExecutionServiceImpl.java` 提交入口（`submitOpt` 组装 SubmitOptOptions 处） | approvalResult 非空时校验 ∈ {agree, agree2, reject}，非法值拒绝；合法值映射 nodeOptTag/nodeOptDesc | 枚举校验收口在入口一处（Inside 链路无感知）；保证 tag 字典可信，收敛判定/查询才敢按 tag 聚合 | 提交 approvalResult=xxx → 报参数错；=reject → tag=reject |
+| A1-3 | `dde/engine/bizopt/workflow/SubmitFlowOperation.java:116-121` | callParams 加 `approvalResult`/`approvalOpinion` 参数位，透传进 SubmitOptOptions | DDE 编排（页面提交链）同享语义参数，不必直接拼 nodeOptTag | 编排测试：submitFlow 带 approvalResult 落到实例 tag |
+| A1-4 | `workflow/dao/UserTaskListDao.java` `userCompleteTaskBaseSqlPart1/2`(:61-69) + 已办 DTO | SQL 投影补 `n.NODE_OPT_TAG/NODE_OPT_DESC`，DTO 补两字段 | "我同意过什么/我的意见"可查（§4.6） | 已办查询返回含 tag/desc |
+| A1-5 | 前端 `schema/contracts/gateway/nodes/submit-flow.ts` + `fixtures/nodeCallParams/`（三源同步） | 契约加 approvalResult（枚举）/approvalOpinion（文本） | 前端配置面板出参数项；契约-后端-fixture 三源一致 | 契约测试（frontend 53 基准）全绿 |
+
+#### A2 审批节点声明式收敛（语义核心）
+
+| # | 文件 / 位置 | 修改 | 目的 | 验证点 |
+| --- | --- | --- | --- | --- |
+| A2-1 | `workflow/service/utils/PageBindingSupport.java` | 解析 `approve` 键为类型化规则对象（mode/param/reject），非法枚举报发布错误 | 配置承载零 DDL（§5.2）；发布期拦截坏配置，不留运行时炸弹 | PageBindingSupport 单测：合法/非法 approve 键 |
+| A2-2 | **新建** `workflow/service/FlowApproveService.java` + `impl/FlowApproveServiceImpl.java` | 收敛判定与执行：按 flowInstId+nodeId 聚合同组 tag → 判定 S/O/W 规则（§4.3 表）→ 通过/否决/未定三分 | 判定逻辑独立成服务（可单测矩阵），不塞进执行主链 | 单测：收敛判定矩阵（S×中间同意/一票否决、O×首人拒未定、W×整数/比率/不可能达标、未定不流转） |
+| A2-3 | `workflow/service/impl/FlowExecutionServiceImpl.java` `submitOptInside`(:288) 完成节点后、流转前 | 挂钩子：节点带 approve 规则时调 FlowApproveService；未定 → 本实例正常完成但**不触发流转**（组收敛一次性决定出口）；通过/否决 → 关闭兄弟（复用 `FlowExecutionService.closeNodeInstanceInside`:46 + `FlowInstance.findAllActiveSubNodeInstByToken`:449，**复用不改**）→ 写结论变量 → 按策略流转/重开 | 唯一的引擎行为改动点：一个提交后钩子（§5.1）；组未收敛不流转是"主动收敛"核心 | H2 集成：3 人会签第 2 人 reject → 第 3 人待办立即消失（F 且无 tag）；1/3 同意 → 组未收敛无流转 |
+| A2-4 | `workflow/service/utils/FlowVariableTranslate.java`（flowUser/flowUnit 同款注册位 :250-302）+ `FlowVariableServiceImpl.saveFlowNodeVariable`（**复用已有 API**） | 注册内置变量 `_approvals`（求值时按当前上下文 token 过滤同组）/`_approveResult`/`_approveOpinions`（收敛时写**本组 token 层**）+ 全局层 `_approveResult_<nodeCode>` 副本 | 结果一等化为流程变量且**按 token 分支隔离**（§4.3a/§5.7-4）——多并行审批组互不串扰 | 表达式测试：`_approveResult == 'agree'` 路由分流正确；`_approvals.agreeCount` 求值；**并行双审批组（A/B）各自 `_approvals` 只见本组**；汇合后 `_approveResult_<nodeCode>` 取到指定环节结果 |
+| A2-5 | 拒绝策略 `end`/`toPrev`（A2 内先行） | end → 复用 expireEndFlow 路径置 F；toPrev → 复用 `FlowNodeDispatchServiceImpl.rollBackNode`:114 语义（**封装不改**） | 最常用两策略可用；route/toStart 留 A3/A4 | 集成：reject+end → 实例 F；reject+toPrev → 回上一环节 |
+| A2-6 | `dde/engine/bizopt/workflow/ViewFlowOperation.java` + `FlowRuntimeQueryServiceImpl` nodeList 出参 | 节点记录补审批汇总（同组 agree x / total y / pending z，查询时聚合） | 审批进度展示与 DDE 消费（§4.6），无 DDL | viewFlow(nodeList) 出参含 approveSummary |
+
+#### A3 审批环节宏与逐层（易用性主体，前端为主）
+
+| # | 文件 / 位置 | 修改 | 目的 | 验证点 |
+| --- | --- | --- | --- | --- |
+| A3-1 | 前端 `editor-plugins/workflow/src/palette.ts` + 新建宏组件（approve-macro 面板） | "审批环节"宏：面板暴露审批人/审批方式（S/O/W+参数/L+列表变量）/拒绝策略/页面绑定；S/O/W 生成 G(U)+C(approve) 组合，L 生成单 C；出口固定通过/否决双线；高级折叠可展开底层节点 | §3.4 对比的"一张属性面板"——配置便捷性的交付物 | 插件测试：宏生成节点/边 JSON 快照；面板双向绑定 |
+| A3-2 | 前端 `editor-plugins/workflow/src/components/FlowPageBindingField.tsx`（或其旁新建 ApproveRuleField） | approve 键结构化编辑（模式枚举/票决参数/逐层变量名/拒绝策略），与 viewPageId/params 同居 optParam JSON | 配置可视化与合法性约束（下拉代替手写 JSON）；序列化走既有 `flow-backend-format.ts` wrap/unwrap | 序列化往返测试：面板值 ↔ optParam JSON |
+| A3-3 | `workflow/service/impl/FlowExecutionServiceImpl.java` `expandMultiInstanceRouter`(:663) | 补 V 型（按变量给人列表）执行语义（当前前端可配后端抛错）；L 型人员列表解析同机制 | 多实例能力补洞（§4.5）；逐层与并行共用人员列表通道 | 单测：V 型变量列表展开 N 实例 |
+| A3-4 | `FlowApproveServiceImpl`（A2-2 服务内扩展 L 分支） | L 型：当前人 agree 且有下一人 → 节点重开（复用 `resetFlowToThisNode`:427 "复制旧实例+新建 NORMAL 实例"模式，token 递增记轮次，`cu_<nodeCode>` 记轮次人员）；意见留各轮实例，`_approvals` 聚合全轮次 | 逐层审批免脚本（§4.4） | 集成：3 人两同一拒 → 前两轮意见保留、第 3 人无新待办；全员通过 → 通过出口 |
+| A3-5 | `workflow/service/FlowAssigneeResolver.java` | 人员公式函数：`initiator.deptManager`、`preApprover.leader` 类表达式 | 审批人来源常用公式开箱即用（§4.5） | 表达式单测 + mock 组织结构解析 |
+| A3-6 | 拒绝策略 `route`（否决出口线）/`toStart` | route → 流向宏否决线（出口分流在 A2-3 钩子已留位）；toStart → 见 A4-1 | 解除"垫 D 路由"；政企常见驳发起人 | 集成：reject+route → 否决线；reject+toStart → 回发起人 |
+
+#### A4 审批动作语义化
+
+| # | 文件 / 位置 | 修改 | 目的 | 验证点 |
+| --- | --- | --- | --- | --- |
+| A4-1 | `FlowNodeDispatchServiceImpl`（`resetFlowToThisNode`:427 语义封装）+ 提交入口 | toStart 封装为**提交人可用**动作（非管理员调度）：提交人点"驳回到发起人"重置到首节点 | 驳回从调度语义变办理语义（§4.5 策略表） | 权限测试：办理人可调、普通旁观者不可 |
+| A4-2 | 可选：`dde/engine/bizopt/workflow/` 新建 `ApproveFlowOperation` 薄壳 | approve/reject/return 三动作内部映射 submitOpt+策略（决策点 2 若采纳） | 编排侧语义化入口（不采纳则跳过，submitFlow 参数已够） | 三源契约同步 + 组件测试 |
+
+#### A5 通知与催办
+
+| # | 文件 / 位置 | 修改 | 目的 | 验证点 |
+| --- | --- | --- | --- | --- |
+| A5-1 | `FlowExecutionServiceImpl.sendNodeArriveNotice`(:1026) 或收敛钩子处 | noticeType 加 `R`：环节通过/否决时通知发起人与已审批人（复用 NotificationCenter 通道与模板字段） | 结果闭环通知（§4.7） | 集成：收敛后 NotificationCenter 收到 R 通知 |
+| A5-2 | `workflow/controller/FlowManagerController` + 对应 service（或 `TaskManagerOperation` 加 optType） | `POST /flow/manager/node/{nodeInstId}/urge` 催办端点：对指定待办发 NotificationCenter 提醒，记操作日志；频次=审批节点 `approve.urge.dailyLimit` 可选配置（配了按日限次拒绝超限，未配不限、前端冷却控制，§5.7-3） | 催办能力（§4.7） | 端点测试 + 前端调用接入；配 dailyLimit=2 时第 3 次催办当日被拒 |
+
+**前端契约同步总则**（改后端接口须同步前端）：凡后端新增参数/出参（A1-3/A1-5/A2-6/A3-1/A3-2/A5-2），
+`schema/contracts`（nodes/*.ts + fixtures）与插件面板同批改，不留两源不一致。
 
 ## 7. 测试计划
 

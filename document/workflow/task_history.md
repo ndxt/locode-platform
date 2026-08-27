@@ -227,3 +227,13 @@ P0、P1索引我已经在数据库中创建。 现在我们来执行P3a和P3b �
 URL：jdbc:mysql://192.168.137.63:30308/test?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=UTC
 用户名：root
 密码：iIl1o0O
+
+5.7 待确认决策点
+
+1. 拒绝策略默认值：end（推荐，最安全）还是 toStart（政企常见"驳回发起人"）？ 是否也可以作为配置项？
+
+2. approveFlow 独立组件：submitFlow 加参数为主（推荐），approveFlow 语义化薄壳是否需要？approveFlow 是什么组件？DDE组件吗？
+
+3. 催办频次：后端不限次（推荐，前端控制）还是加每日限次？ 这个可以由业务配置？
+
+4. _approvals 可见范围：仅审批组存在期间可见（推荐）还是全局可查任意节点历史结果集？ 这个应该有令牌控制在审批分支中可见，避免多个审批分支（不同审批项）之间冲突。
