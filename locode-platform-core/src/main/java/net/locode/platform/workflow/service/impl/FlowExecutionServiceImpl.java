@@ -18,6 +18,8 @@ import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
 import net.locode.platform.workflow.commons.WorkflowException;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.dao.*;
+import net.locode.platform.workflow.dto.ApproveRule;
+import net.locode.platform.workflow.dto.ApproveVerdict;
 import net.locode.platform.workflow.dto.CreateFlowOptions;
 import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.dto.SubmitOptOptions;
@@ -25,7 +27,9 @@ import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.*;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
+import net.locode.platform.workflow.service.utils.PageBindingSupport;
 import net.locode.platform.workflow.service.utils.UserUnitCalcEngine;
+import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Triple;
@@ -33,6 +37,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -85,6 +90,14 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     private FlowRoutingService flowRoutingService;
     @Autowired
     private FlowAssigneeResolver flowAssigneeResolver;
+    @Autowired
+    private FlowApproveService flowApproveService;
+    @Autowired
+    private FlowInstanceLifecycleService flowInstanceLifecycleService;
+    // A2-5 toPrev 拒绝策略复用 resetFlowToThisNode；FlowNodeDispatchServiceImpl 反向注入
+    // FlowExecutionService，@Lazy 打破循环依赖
+    @Autowired @Lazy
+    private FlowNodeDispatchService flowNodeDispatchService;
     @Autowired
     private MessageSource messageSource;
 
@@ -366,6 +379,13 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             }
         }
 
+        // A2-7 审批同人自动沿用（§4.3 前置规则）：审批节点上办理人已审过或为流程发起人时
+        // 自动置 agree（desc 标注"自动通过(去重)"），缺省生效零配置
+        ApproveRule approveRule = PageBindingSupport.parseApproveRule(currNode.getOptParam());
+        if (approveRule != null && !isSkipNode) {
+            flowApproveService.applyAutoApprove(flowInst, nodeInst, options);
+        }
+
         if (saveOptions) {
             // 更新流程业务名称，长度必须大于1个字符
             if(StringUtils.isNotBlank(options.getFlowOptName())) {
@@ -425,6 +445,17 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             return nextNodeInsts;
         }
 
+        // A2-3 审批收敛钩子：节点带 approve 规则时判定组收敛，收敛后一次性接管出口
+        // （未定不流转；通过/否决关兄弟+写结论变量+按策略流转——§4.3 收敛执行点）
+        if (approveRule != null) {
+            ApproveVerdict verdict = flowApproveService.judgeApprove(flowInst, nodeInst, approveRule);
+            if (verdict != null) {
+                return applyApproveConvergence(options, nodeInst, flowInst, flowInfo,
+                        currNode, approveRule, verdict, varTrans);
+            }
+            // L/F 串行模式（A3 在 FlowApproveServiceImpl 扩展串行分支）暂按普通出口流转
+        }
+
         FlowTransition nodeTran = flowRoutingService.selectOptNodeTransition(currNode, options);
         if (nodeTran == null) {
             // 临时节点 和 游离节点都可以不管
@@ -454,6 +485,131 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
 
         flowInstanceDao.updateObject(flowInst);
         return nextNodeInsts;
+    }
+
+    /**
+     * 审批收敛执行编排（A2-3，§4.3 收敛执行点第 3-5 步）：判定已得出通过/否决/未定，
+     * 本方法负责执行——未定抑制流转；收敛时关闭组内兄弟、写结论变量、按结果流转。
+     * 调用前提：当前实例内存已置完成态并携带 nodeOptTag（尚未落库）。
+     *
+     * @param options      提交参数
+     * @param nodeInst     刚提交的审批节点实例
+     * @param flowInst     流程实例（节点实例集合已加载）
+     * @param flowInfo     流程定义
+     * @param currNode     审批节点定义
+     * @param approveRule  审批规则
+     * @param verdict      收敛判定结果
+     * @param varTrans     外层变量翻译（业务上下文）
+     * @return 后续节点实例 ID 列表（未定/否决为空列表）
+     */
+    private List<String> applyApproveConvergence(SubmitOptOptions options, NodeInstance nodeInst,
+                                                 FlowInstance flowInst, FlowInfo flowInfo, NodeInfo currNode,
+                                                 ApproveRule approveRule, ApproveVerdict verdict,
+                                                 VariableTranslate varTrans) {
+        // 当前实例先行持久化（C 态 + 审批 tag），R-B 并发收口与主路径一致
+        nodeInst.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        requireUpdated(nodeInstanceDao.updateNodeInstWithStateCheck(nodeInst), options, flowInst);
+        if (verdict == ApproveVerdict.PENDING) {
+            // 组未收敛：本实例正常完成但不触发流转——出口由组收敛一次性决定（主动收敛核心）
+            flowInstanceDao.updateObject(flowInst);
+            return new ArrayList<>();
+        }
+        // 收敛：关闭组内其余活动实例（未审被收敛 = 置 F 且自身无 tag，与同意完成天然可区分）
+        closeGroupSiblings(flowInst, nodeInst, options.getUserCode());
+        // 写结论变量须先于出口选线（通过线条件 _approveResult == 'agree' 求值依赖它）
+        FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
+                nodeInst, flowInstanceDao, flowInst, flowVariableDao,
+                flowOrganizeService, flowTeamService, options);
+        flowVarTrans.setFlowVarTrans(varTrans);
+        saveApproveConclusions(flowInst, nodeInst, currNode, verdict, flowVarTrans);
+        if (verdict == ApproveVerdict.REJECT) {
+            applyRejectStrategy(approveRule, flowInst, nodeInst, options);
+            return new ArrayList<>();
+        }
+        // 通过：条件选线出口流转（零字面量特判，选线由线上条件数据决定）
+        FlowTransition nodeTran = flowRoutingService.selectApproveExitTransition(currNode, options, flowVarTrans);
+        List<String> nextNodeInsts = submitToNextNode(
+                nodeInfoDao.getObjectById(nodeTran.getEndNodeId()), nodeInst.getRunToken(), flowInst, flowInfo,
+                nodeInst, null, nodeTran, options, flowVarTrans);
+        flowInstanceDao.updateObject(flowInst);
+        return nextNodeInsts;
+    }
+
+    /**
+     * 关闭审批组内其余活动实例（兄弟收敛）：同 nodeId + 同组令牌的非完成态实例置 F。
+     * 复用 {@link #closeNodeInstanceInside} 骨干（复用不改）。
+     */
+    private void closeGroupSiblings(FlowInstance flowInst, NodeInstance nodeInst, String userCode) {
+        String groupToken = NodeInstance.calcSuperToken(nodeInst.getRunToken());
+        List<NodeInstance> siblings = new ArrayList<>();
+        if (flowInst.getFlowNodeInstances() != null) {
+            for (NodeInstance ni : flowInst.getFlowNodeInstances()) {
+                if (!ni.getNodeInstId().equals(nodeInst.getNodeInstId())
+                        && ni.getNodeId() != null && ni.getNodeId().equals(nodeInst.getNodeId())
+                        && NodeInstance.calcSuperToken(ni.getRunToken()).equals(groupToken)
+                        && ni.checkIsNotCompleted()) {
+                    siblings.add(ni);
+                }
+            }
+        }
+        if (!siblings.isEmpty()) {
+            closeNodeInstanceInside(siblings, DatetimeOpt.currentUtilDate(), userCode,
+                    NodeInstance.NODE_STATE_FORCE);
+        }
+    }
+
+    /**
+     * 写审批结论变量（A2-4，§4.3a）：组令牌层 _approveResult / _approveOpinions
+     * （组内下游可见、兄弟分支隔离），另落全局层副本 _approveResult_&lt;nodeCode&gt;
+     * （跨分支消费：并行审批分支汇合后的共同下游显式按环节取结果）。
+     * 同时写入本次求值上下文（innerVariable 优先级最高，出口条件立即可用）。
+     */
+    private void saveApproveConclusions(FlowInstance flowInst, NodeInstance nodeInst, NodeInfo currNode,
+                                        ApproveVerdict verdict, FlowVariableTranslate flowVarTrans) {
+        String result = verdict == ApproveVerdict.PASS
+                ? SubmitOptOptions.APPROVAL_RESULT_AGREE : SubmitOptOptions.APPROVAL_RESULT_REJECT;
+        // 意见列表：仅已提交且有意见的项（{userCode, opinion, result}）
+        List<Map<String, Object>> opinions = new ArrayList<>();
+        for (Map<String, Object> approval : flowApproveService.collectApprovals(flowInst, nodeInst)) {
+            if (approval.get("opinion") != null) {
+                Map<String, Object> item = new HashMap<>(8);
+                item.put("userCode", approval.get("userCode"));
+                item.put("opinion", approval.get("opinion"));
+                item.put("result", approval.get("result"));
+                opinions.add(item);
+            }
+        }
+        String opinionsJson = JSON.toJSONString(opinions);
+        String groupToken = NodeInstance.calcSuperToken(nodeInst.getRunToken());
+        flowVariableService.saveFlowNodeVariable(flowInst.getFlowInstId(), groupToken,
+                "_approveResult", result);
+        flowVariableService.saveFlowNodeVariable(flowInst.getFlowInstId(), groupToken,
+                "_approveOpinions", opinionsJson);
+        if (StringUtils.isNotBlank(currNode.getNodeCode())) {
+            flowVariableService.saveFlowVariable(flowInst.getFlowInstId(),
+                    "_approveResult_" + currNode.getNodeCode(), result);
+        }
+        flowVarTrans.setInnerVariable("_approveResult", groupToken, result);
+        flowVarTrans.setInnerVariable("_approveOpinions", groupToken, opinionsJson);
+    }
+
+    /**
+     * 执行拒绝策略（A2-5）：end 终止流程置 F（复用 stopInstance 联动关节点）；
+     * toPrev 回上一环节（复用 resetFlowToThisNode 的"复制旧实例 + 新建 NORMAL 实例"
+     * 语义，closeNodeType=O 全量收口后重开上一环节）。toStart/route 由 A3/A4 接管，
+     * 接管前安全缺省为 end。
+     */
+    private void applyRejectStrategy(ApproveRule approveRule, FlowInstance flowInst, NodeInstance nodeInst,
+                                     SubmitOptOptions options) {
+        UserInfo operator = new UserInfo();
+        operator.setUserCode(options.getUserCode());
+        if (ApproveRule.REJECT_TO_PREV.equals(approveRule.rejectStrategy())
+                && StringUtils.isNotBlank(nodeInst.getPrevNodeInstId())) {
+            flowNodeDispatchService.resetFlowToThisNode(nodeInst.getPrevNodeInstId(), "O", operator);
+            return;
+        }
+        flowInstanceLifecycleService.stopInstance(flowInst.getFlowInstId(), operator,
+                "审批否决：" + nodeInst.getNodeInstId());
     }
 
     @Override

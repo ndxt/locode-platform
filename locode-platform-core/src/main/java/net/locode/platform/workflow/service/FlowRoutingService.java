@@ -51,6 +51,21 @@ public interface FlowRoutingService {
                                           NodeInfo currNode, FlowOptParamOptions options, FlowVariableTranslate varTrans);
 
     /**
+     * 选择审批节点的收敛出口流转（A2，workflow-approve-mode-plan §4.3 出口选择机制）。
+     * <p>审批节点（C 节点带 optParam.approve 规则）组收敛后的出口选择从"单线直取"
+     * 切换为与 D 分支同款的条件选线：对多条出口流转线逐线求值 transCondition
+     * （VariableFormula，如通过线 {@code _approveResult == 'agree'}），取首条命中；
+     * 全部不命中时取 else 兜底线。仅一条出口线时直接返回（无需条件），兼容手工单线。
+     *
+     * @param currNode 审批节点定义
+     * @param options  提交参数（locale 用于错误信息本地化）
+     * @param varTrans 流程变量翻译（求值出口条件，_approveResult 等审批变量可引用）
+     * @return 命中的出口流转；无出口或条件全不命中且无 else 线时抛 653
+     */
+    FlowTransition selectApproveExitTransition(NodeInfo currNode, FlowOptParamOptions options,
+                                               FlowVariableTranslate varTrans);
+
+    /**
      * 预判提交后的下一步节点集合（路由节点递归展开）。
      *
      * @param options 节点提交选项（含当前 nodeInstId 与可选变量）

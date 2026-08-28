@@ -6,6 +6,7 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowRuntimeQueryService;
+import net.locode.platform.workflow.service.utils.ApproveSupport;
 import net.locode.platform.workflow.service.utils.PageBindingSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -110,11 +111,14 @@ public class FlowRuntimeQueryServiceImpl implements FlowRuntimeQueryService {
     /**
      * 把 join SQL 的行（节点实例列 + NODE_NAME + DEF_* 定义字段）组装为 NodeInstance：
      * 设置 nodeName、optParamsJson（PageBinding 统一出参，定义字段经轻量 NodeInfo 桥接）。
+     * 审批节点（A2-6）optParamsJson 另补 approveSummary——同 nodeId 全轮次实例的
+     * 审批结果计数（agreeCount/rejectCount/pendingCount/total），供审批进度展示与 DDE 消费。
      */
     private List<NodeInstance> assembleNodeList(com.alibaba.fastjson2.JSONArray rows) {
         if (rows == null || rows.isEmpty()) {
             return Collections.emptyList();
         }
+        Map<String, Map<String, Object>> approveSummaries = collectApproveSummaries(rows);
         List<NodeInstance> nodeInstList = new ArrayList<>(rows.size());
         for (int i = 0; i < rows.size(); i++) {
             com.alibaba.fastjson2.JSONObject row = rows.getJSONObject(i);
@@ -131,9 +135,42 @@ public class FlowRuntimeQueryServiceImpl implements FlowRuntimeQueryService {
                 def.setOptParam(JSONObject.parseObject(defOptParam));
             }
             nodeInst.setOptParamsJson(PageBindingSupport.buildBindingOutput(def));
+            Map<String, Object> summary = approveSummaries.get(row.getString("nodeId"));
+            if (summary != null) {
+                if (nodeInst.getOptParamsJson() == null) {
+                    nodeInst.setOptParamsJson(new JSONObject());
+                }
+                nodeInst.getOptParamsJson().put("approveSummary", summary);
+            }
             nodeInstList.add(nodeInst);
         }
         return nodeInstList;
+    }
+
+    /**
+     * 按节点定义聚合审批结果计数：节点定义 optParam 带 approve 键的行，
+     * 按 nodeId 汇总全轮次实例的 agree/agree2（同意）、reject（否决）与未提交数。
+     */
+    private Map<String, Map<String, Object>> collectApproveSummaries(com.alibaba.fastjson2.JSONArray rows) {
+        Map<String, List<NodeInstance>> approveGroups = new HashMap<>();
+        for (int i = 0; i < rows.size(); i++) {
+            com.alibaba.fastjson2.JSONObject row = rows.getJSONObject(i);
+            String defOptParam = row.getString("defOptParam");
+            if (StringUtils.isBlank(defOptParam) || !defOptParam.contains("approve")) {
+                continue;
+            }
+            JSONObject optParam = JSONObject.parseObject(defOptParam);
+            if (optParam == null || optParam.getJSONObject("approve") == null) {
+                continue;
+            }
+            approveGroups.computeIfAbsent(row.getString("nodeId"), k -> new ArrayList<>())
+                    .add(row.toJavaObject(NodeInstance.class));
+        }
+        Map<String, Map<String, Object>> summaries = new HashMap<>();
+        for (Map.Entry<String, List<NodeInstance>> ent : approveGroups.entrySet()) {
+            summaries.put(ent.getKey(), ApproveSupport.summarize(ent.getValue()));
+        }
+        return summaries;
     }
 
     @Override

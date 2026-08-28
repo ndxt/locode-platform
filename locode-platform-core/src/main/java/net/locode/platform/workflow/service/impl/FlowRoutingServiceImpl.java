@@ -139,6 +139,45 @@ public class FlowRoutingServiceImpl implements FlowRoutingService {
         return selTrans;
     }
 
+    @Override
+    public FlowTransition selectApproveExitTransition(NodeInfo currNode, FlowOptParamOptions options,
+                                                       FlowVariableTranslate varTrans) {
+        List<FlowTransition> transList = flowTransitionDao.getNodeTrans(currNode.getNodeId());
+        if (transList == null || transList.isEmpty()) {
+            throw new ObjectException(WorkflowException.NextNodeNotFound,
+                    getI18nMessage("workflow.658.next_node_not_found", options.getClientLocale(),
+                            currNode.getFlowCode(), currNode.getNodeId(), currNode.getNodeName()));
+        }
+        // 单线直取：手工配置的单出口审批节点无需条件
+        if (transList.size() == 1) {
+            return transList.get(0);
+        }
+        // 多线条件选线：与 D 分支同款 VariableFormula 逐线求值（通过线/否决线由线上条件数据决定）
+        VariableFormula formula = new VariableFormula();
+        formula.setTrans(varTrans);
+        for (FlowTransition trans : transList) {
+            if (StringUtils.isBlank(trans.getTransCondition())) {
+                throw new ObjectException(WorkflowException.FlowDefineError,
+                        getI18nMessage("workflow.653.miss_trans_condition", options.getClientLocale(),
+                                currNode.getFlowCode() + ":" + currNode.getFlowVersion(),
+                                currNode.getNodeName(), trans.getTransName()));
+            }
+            if (BooleanBaseOpt.castObjectToBoolean(formula.calcFormula(trans.getTransCondition()), false)) {
+                return trans;
+            }
+        }
+        // 全部条件不命中：取 else 兜底线
+        for (FlowTransition trans : transList) {
+            if ("else".equalsIgnoreCase(trans.getTransCondition())) {
+                return trans;
+            }
+        }
+        throw new ObjectException(WorkflowException.FlowDefineError,
+                getI18nMessage("workflow.653.note_trans_conflict", options.getClientLocale(),
+                        currNode.getFlowCode() + ":" + currNode.getFlowVersion(),
+                        currNode.getNodeName()));
+    }
+
     private String getI18nMessage(String code, Locale currLocale, Object... args) {
         return FlowOptUtils.getI18nMessage(messageSource, code, currLocale, args);
     }

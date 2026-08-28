@@ -4,5 +4,8 @@
     "flowInstId": "流程实例ID（必填）",
     "viewType": "nodeList | flowGraph | lastUpdateNode",
     "timeSpan": "时间段（lastUpdateNode 可选，如 30m / 1h / 2d12h，默认 30m）"
+  },
+  "returnParams": {
+    "nodeList": "节点时序列表（viewType=nodeList）；每项含 optParamsJson（页面绑定出参），审批节点另带：optParamsJson.approve（审批规则 {mode, param, reject}）与 optParamsJson.approveSummary（审批汇总 {agreeCount, rejectCount, pendingCount, total}，同意含 agree/agree2）"
   }
 }

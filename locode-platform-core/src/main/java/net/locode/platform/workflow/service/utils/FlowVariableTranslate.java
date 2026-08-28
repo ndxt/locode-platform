@@ -193,6 +193,15 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
 
     @Override
     public Object getVarValue(String varName) {
+        // A2-4 审批聚合变量的属性访问（_approvals.agreeCount / _approvals.list）：
+        // Lexer 将点号并入标识符（varName 为整体路径），这里按路径展开 Map
+        if (varName != null && varName.startsWith("_approvals.")) {
+            Object approvals = getVarValue("_approvals");
+            if (approvals instanceof Map<?, ?> map) {
+                return map.get(varName.substring("_approvals.".length()));
+            }
+            return null;
+        }
         // 内部变量最高优先级
         Object objV = findInnerVariable(varName);
         if(objV != null ){
@@ -250,6 +259,7 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
          * flowUser 流程创建用户
          * nodeUnit 节点机构
          * nodeUser 节点(操作）用户
+         * _approvals 审批组实时结果集（A2-4，§4.3a；审批节点上下文按组令牌过滤聚合）
          * */
         if("flowUser".equalsIgnoreCase(varName))
             return flowInst.getUserCode();
@@ -259,6 +269,13 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
             return nodeInst.getUnitCode();
         else if(nodeInst != null && "nodeUser".equalsIgnoreCase(varName))
             return nodeInst.getUserCode();
+        else if(nodeInst != null && "_approvals".equalsIgnoreCase(varName)) {
+            List<NodeInstance> group = ApproveSupport.collectGroup(flowInst, nodeInst);
+            Map<String, Object> approvals = new HashMap<>(8);
+            approvals.put("list", ApproveSupport.collectDetails(group));
+            approvals.putAll(ApproveSupport.summarize(group));
+            return approvals;
+        }
         return null;
     }
 

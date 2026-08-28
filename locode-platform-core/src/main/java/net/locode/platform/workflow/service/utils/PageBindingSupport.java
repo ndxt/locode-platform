@@ -2,8 +2,10 @@ package net.locode.platform.workflow.service.utils;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.workflow.dto.ApproveRule;
 import net.locode.platform.workflow.po.NodeInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 
 /**
  * 业务交互节点（C）页面绑定的解析与统一出参组装。
@@ -19,7 +21,12 @@ import org.apache.commons.lang3.StringUtils;
  *   "mode": "form",              // form 办理 / view 查看，默认 form
  *   "params": [                  // 目标页入参绑定（页面 paramsSchema 的逐项映射）
  *     {"name": "amount", "from": "const", "expr": "1000"}   // from: const 常量 / task 任务上下文 /
- *   ]                                                        //      flow 流程实例字段 / var 流程变量
+ *   ],                                                       //      flow 流程实例字段 / var 流程变量
+ *   "approve": {                 // 审批收敛规则（A2，可选；无此键 = 非审批节点）
+ *     "mode": "S",               // S 会签 / O 或签 / W 票决 / L 逐层 / F 自由链
+ *     "param": "2",              // W 票决阈值 / L 人员列表变量名 / F 首审人
+ *     "reject": "end"            // 拒绝策略 end/toStart/toPrev/route，缺省 end
+ *   }
  * }
  * }</pre>
  *
@@ -52,6 +59,7 @@ public final class PageBindingSupport {
         output.put("viewPageId", binding == null ? null : binding.getString("viewPageId"));
         output.put("mode", binding == null ? null : binding.getString("mode"));
         output.put("params", binding == null ? new JSONArray() : normalizeParams(binding.getJSONArray("params")));
+        output.put("approve", binding == null ? null : binding.getJSONObject("approve"));
         output.put("applicationId", node.getApplicationId());
         output.put("moduleId", node.getModuleId());
         output.put("flowCode", node.getFlowCode());
@@ -62,6 +70,7 @@ public final class PageBindingSupport {
     /**
      * 流程发布时的 C 节点 optParam 格式校验（P2-1）。只做格式校验不做页面存在性——
      * 存在性由前端发布诊断负责，维持工作流后端对页面引擎零依赖。
+     * approve 键（A2-1）同步校验枚举合法性与 W 模式参数形态，发布期拦截坏配置。
      *
      * @param optParam 节点 optParam（可为 null）
      * @return 错误描述；null 表示格式合法（params 项缺 name 报错）
@@ -78,6 +87,75 @@ public final class PageBindingSupport {
                     return "params[" + i + "] 缺少参数名 name";
                 }
             }
+        }
+        return validateApproveFormat(optParam.getJSONObject("approve"));
+    }
+
+    /**
+     * 解析 optParam 的 approve 键为类型化审批规则（A2-1，workflow-approve-mode-plan §4.3）。
+     *
+     * @param optParam 节点 optParam（可为 null）
+     * @return 审批规则；无 approve 键或非对象时返回 null（非审批节点）
+     */
+    public static ApproveRule parseApproveRule(JSONObject optParam) {
+        if (optParam == null) {
+            return null;
+        }
+        JSONObject approve = optParam.getJSONObject("approve");
+        if (approve == null || approve.isEmpty()) {
+            return null;
+        }
+        ApproveRule rule = new ApproveRule();
+        rule.setMode(StringUtils.trimToNull(approve.getString("mode")));
+        rule.setParam(StringUtils.trimToNull(approve.getString("param")));
+        rule.setReject(StringUtils.defaultString(StringUtils.trimToNull(approve.getString("reject")),
+                ApproveRule.REJECT_END));
+        Integer maxChainLength = approve.getInteger("maxChainLength");
+        rule.setMaxChainLength(maxChainLength == null || maxChainLength <= 0 ? null : maxChainLength);
+        return rule;
+    }
+
+    /**
+     * approve 键的发布期格式校验：mode 枚举（S/O/W/L/F）、reject 枚举
+     * （end/toStart/toPrev/route）、W 模式 param 必须为整数票数或 0-1 比率。
+     *
+     * @param approve approve 键（可为 null）
+     * @return 错误描述；null 表示合法或未配置
+     */
+    public static String validateApproveFormat(JSONObject approve) {
+        if (approve == null) {
+            return null;
+        }
+        String mode = StringUtils.trimToNull(approve.getString("mode"));
+        if (mode == null) {
+            return "approve.mode 不能为空";
+        }
+        if (!StringUtils.equalsAny(mode, ApproveRule.MODE_COUNTERSIGN, ApproveRule.MODE_OR_SIGN,
+                ApproveRule.MODE_VOTE, ApproveRule.MODE_LAYER, ApproveRule.MODE_FREE_CHAIN)) {
+            return "approve.mode 非法：" + mode + "（合法值 S/O/W/L/F）";
+        }
+        String reject = approve.getString("reject");
+        if (reject != null && !StringUtils.equalsAny(StringUtils.trim(reject),
+                ApproveRule.REJECT_END, ApproveRule.REJECT_TO_PREV,
+                ApproveRule.REJECT_TO_START, ApproveRule.REJECT_ROUTE)) {
+            return "approve.reject 非法：" + reject + "（合法值 end/toStart/toPrev/route）";
+        }
+        if (ApproveRule.MODE_VOTE.equals(mode)) {
+            String param = StringUtils.trimToNull(approve.getString("param"));
+            if (param == null) {
+                return "approve.mode=W 时 param 不能为空（整数票数或 0-1 比率）";
+            }
+            if (!NumberUtils.isCreatable(param)) {
+                return "approve.param 非数字：" + param;
+            }
+            double value = Double.parseDouble(param);
+            if (value <= 0 || value > 1 && value != Math.floor(value)) {
+                return "approve.param 非法：" + param + "（应为正整数票数或 0-1 之间的比率）";
+            }
+        }
+        Integer maxChainLength = approve.getInteger("maxChainLength");
+        if (maxChainLength != null && maxChainLength <= 0) {
+            return "approve.maxChainLength 必须为正整数";
         }
         return null;
     }
