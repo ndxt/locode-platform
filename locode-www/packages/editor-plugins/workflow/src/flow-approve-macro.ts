@@ -1,6 +1,6 @@
 import { MarkerType } from '@xyflow/react';
 import type { Edge } from '@xyflow/react';
-import { createFlowCanvasNode } from './flow-document';
+import { DEFAULT_FLOW_EDGE_PROPERTIES, createFlowCanvasNode } from './flow-document';
 import type { FlowCanvasNode, FlowCanvasEdge } from './types';
 
 /**
@@ -137,7 +137,7 @@ export function buildApproveMacroGraph(args: {
   };
 }
 
-/** 宏内部连线（G→C，无条件） */
+/** 宏内部连线（G→C，无条件；缺省属性与画布连线共用 DEFAULT_FLOW_EDGE_PROPERTIES） */
 function buildMacroEdge(edgeId: string, source: string, target: string): FlowCanvasEdge {
   return {
     id: edgeId,
@@ -147,9 +147,7 @@ function buildMacroEdge(edgeId: string, source: string, target: string): FlowCan
     markerEnd: { type: MarkerType.ArrowClosed },
     data: {
       properties: {
-        label: '',
-        limitType: 'I',
-        canIgnore: 'F',
+        ...DEFAULT_FLOW_EDGE_PROPERTIES,
       },
     },
   } as FlowCanvasEdge;
@@ -194,4 +192,119 @@ export function nodeHasApproveRule(node: FlowCanvasNode | undefined): boolean {
   } catch {
     return false;
   }
+}
+
+/** 从节点 optParam JSON 解析审批模式（非 JSON / 无 approve 键 / 非法 mode 返回 undefined） */
+export function parseApproveModeFromOptParam(optParam: unknown): ApproveMacroMode | undefined {
+  if (typeof optParam !== 'string' || !optParam.trim().startsWith('{')) {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(optParam) as Record<string, unknown>;
+    const approve = parsed.approve as Record<string, unknown> | undefined;
+    const mode = approve?.mode;
+    return mode === 'S' || mode === 'O' || mode === 'W' || mode === 'L' || mode === 'F'
+      ? mode
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 审批 C 是否被 G 包裹的判定口径：存在入边起点为 multiInstType=U 的 instance 节点 */
+function findWrappingRouterId(
+  nodes: FlowCanvasNode[],
+  edges: FlowCanvasEdge[],
+  approveNodeId: string,
+): string | undefined {
+  for (const edge of edges) {
+    if (edge.target !== approveNodeId) {
+      continue;
+    }
+    const source = nodes.find((node) => node.id === edge.source);
+    if (source?.data.nodeType === 'instance' && source.data.properties.multiInstType === 'U') {
+      return source.id;
+    }
+  }
+  return undefined;
+}
+
+/** 审批模式切换的图结构联动产物（M4）：结构无变化时上游不取用 */
+export interface ApproveMacroStructureSwitch {
+  nodes: FlowCanvasNode[];
+  edges: FlowCanvasEdge[];
+}
+
+/**
+ * 审批模式切换的图结构联动（M4）：宏落点按语义族展开（{S,O,W}→G(U)+C、{L,F}→单 C），
+ * 面板把 approve.mode 切过语义族时图结构须同步——
+ * 并行→串行：删除包裹该 C 的 instance(U) 节点，G 的外部入边重连到 C，删 G 的出线；
+ * 串行→并行：C 前插入 instance(U) 节点（缺省 unitExp/roleType 留待面板补全），
+ * 原 C 入边改连 G，加 G→C 内部线。
+ * 以图结构现状为准（与 mode 是否恰好匹配无关）：结构已符合目标语义族时返回 null。
+ */
+export function switchApproveMacroStructure(args: {
+  nodes: FlowCanvasNode[];
+  edges: FlowCanvasEdge[];
+  approveNodeId: string;
+  nextMode: ApproveMacroMode;
+  /** 水平泳道布局时 G 插在 C 左侧，纵向布局时插在 C 上方（与宏落点同偏移风格） */
+  horizontalLayout?: boolean | undefined;
+  idFactory?: ApproveMacroIdFactory | undefined;
+}): ApproveMacroStructureSwitch | null {
+  const approveNode = args.nodes.find((node) => node.id === args.approveNodeId);
+  if (!approveNode || approveNode.data.nodeType !== 'commonly') {
+    return null;
+  }
+  const routerId = findWrappingRouterId(args.nodes, args.edges, args.approveNodeId);
+  const needRouter = isParallelApproveMode(args.nextMode);
+  if (needRouter === Boolean(routerId)) {
+    // 目标语义族与当前结构一致（同族切换 / 结构已匹配），不动结构
+    return null;
+  }
+
+  if (routerId) {
+    // 并行→串行：拆 G——入边重连到 C、出线改由 C 发出（自环防御丢弃）、删 G 节点
+    const nextEdges = args.edges
+      .filter((edge) => !(edge.source === routerId && edge.target === args.approveNodeId))
+      .map((edge) => ({
+        ...edge,
+        ...(edge.target === routerId ? { target: args.approveNodeId } : {}),
+        ...(edge.source === routerId ? { source: args.approveNodeId } : {}),
+      }))
+      .filter((edge) => edge.source !== edge.target);
+    return {
+      nodes: args.nodes.filter((node) => node.id !== routerId),
+      edges: nextEdges,
+    };
+  }
+
+  // 串行→并行：插 G（复用宏节点构造，缺省 unitExp/roleType 留待用户补）
+  const idFactory =
+    args.idFactory ?? createRandomIdFactory(new Set(args.nodes.map((node) => node.id)));
+  const routerNodeId = idFactory.nodeId('instance');
+  const routerPosition = args.horizontalLayout
+    ? { x: approveNode.position.x - 160, y: approveNode.position.y }
+    : { x: approveNode.position.x, y: approveNode.position.y - 110 };
+  const approveStageCode = approveNode.data.properties.stageCode;
+  const routerNode = createFlowCanvasNode({
+    id: routerNodeId,
+    type: 'instance',
+    position: { x: Math.round(routerPosition.x), y: Math.round(routerPosition.y) },
+    properties: {
+      multiInstType: 'U',
+      nodeName: '审批人展开',
+      // 阶段归属跟随审批 C，避免联动后节点掉出泳道
+      ...(typeof approveStageCode === 'string' && approveStageCode.trim()
+        ? { stageCode: approveStageCode }
+        : {}),
+    },
+  });
+  const nextEdges = [
+    ...args.edges.map((edge) =>
+      edge.target === args.approveNodeId ? { ...edge, target: routerNodeId } : edge,
+    ),
+    buildMacroEdge(idFactory.edgeId(), routerNodeId, args.approveNodeId),
+  ];
+  return { nodes: [...args.nodes, routerNode], edges: nextEdges };
 }

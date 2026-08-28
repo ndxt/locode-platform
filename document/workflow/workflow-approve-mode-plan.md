@@ -10,10 +10,40 @@
 > 同日补 §4.4a 前加签（flowDispatch `addPreNode`，已有）与 F 后加签的对比标注、A6-6 组件能力完整性对账
 >（locode-api gateway-workflow 8 组件契约 × 后端 optType 全集，用户要求）。
 >
+> **实施记录（2026-08-27 定稿后执行，A1-A6 六批次全部落地）**：
+> 提交号依次 `90f842830`(A1) / `063e8db03`(A2) / `993e03072`(A3) / `9976e45ea`(A4-1) /
+> `8786c8e92`(A5) / `61548183e`(A6)。催办（A5）与系统超时预警统一 W 概念、同通道落
+> `FLOW_WARNING` 表（催办记录 sendUsers 为被催人、warningType="W"）。
+>
+> **白盒审查（2026-08-28）**：§6.1 的 20 项全部落地；2 处**等价偏差**（A2-5 toPrev 复用
+> `resetFlowToThisNode` 而非计划所写 rollBackNode，语义等价实现更简；A2-6 审批摘要落点
+> 只在 `FlowRuntimeQueryServiceImpl.assembleNodeList` 一处，计划所列 RuntimeQuery 接口层
+> 无需另改）；边界守住（transferTask/withdrawFlow 零命中审批逻辑）；测试全绿
+>（core 750 / 集成 22 / schema 3417 / workflow 插件 79）。
+>
+> **审查修复（2026-08-28，随白盒审查问题清单落地）**：
+> - **M1** 并行多组收敛时裸名 `_approveResult`/`_approveOpinions` 在共享组令牌层互相
+>   覆盖——**新口径：裸名一律不落库**（只保留 innerVariable 即时求值 + 全局层
+>   `_approveResult_<nodeCode>` 按节点命名副本），跨环节消费一律 nodeCode 形式；
+> - **M2** 同人自动沿用只认同意类历史（`ApproveSupport.isAgreeTag`）——曾 reject 者再到达
+>   后续审批节点须正常提交真实意见，防"曾经否决"被静默翻转为同意；
+> - **M3** `FlowEventInfo` 主键补 `@ValueGenerator(UUID22)`（存量为 NULL 主键 insert 必炸，
+>   M 型自动节点与 flowScript event 函数两条真实路径受影响）；
+> - **M4/M6/H1/L3** 前端：切模式自动联动 G 节点增删（同一次 persistDocument 原子）、
+>   validate-flow-json.mjs 十进制口径 + 单出线放行/多出线每条须条件 + S/O/W 须 G 包裹
+>   L/F 禁包裹、approve.urge 面板编辑不再丢失；
+> - **M5** 条件选线抽公共内核 `createTransFormula`/`findElseTransition`（D/H 分支与审批
+>   出口共用，审批出口线补齐 L/P/C/F/N 人员扩展函数上下文）；
+> - 低危项 L2/L4-L12：催办 SQL 下推与日限次 i18n、`FlowWarning.of` 静态工厂收敛三处调用、
+>   公式前缀常量归接口、`calcFormulaApprover` 删未用参数、串行 PENDING 复用求值上下文、
+>   reopen 实例 ID 统一 22 位、审批摘要与 `_approvals` 的聚合口径 javadoc 澄清、
+>   nextApprover 宽松语义 javadoc 对齐；后端 W 参数校验改 try-catch 十进制解析
+>   （`0x10` 类十六进制先过检后炸的口径分叉，与前端 mjs/面板统一）。
+>
 > 对应 `workflow-engine-overview.md` §5.4 复评第 2 项——审批场景易用性（会签/或签/票决靠
 > 组合模拟，政企审批主场景体验差，产品价值最大项）。
 >
-> 路线 A：通用引擎上叠审批模式（不建第二套引擎）。**全部零 DDL**。待确认后分批实施。
+> 路线 A：通用引擎上叠审批模式（不建第二套引擎）。**全部零 DDL**。~已完成~（见上实施记录）。
 
 ---
 

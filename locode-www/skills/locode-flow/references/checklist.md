@@ -32,10 +32,14 @@ Use this checklist before finalizing workflow JSON.
   `maxChainLength`, `urge.dailyLimit`) on the `commonly` node; the legacy one-hop C node is
   only for single-step approval without convergence semantics.
 - `approve.mode` W/L/F carry the required `param` (vote threshold / approver-list variable /
-  first approver); parallel modes S/O/W sit behind an `instance` node with `multiInstType: "U"`,
-  serial modes L/F are a single C node.
-- Approve node exits are conditional edges: pass `_approveResult == 'agree'`, reject `else`;
-  the reject edge is present whenever `approve.reject` is `route`.
+  first approver); `W` `param` is a decimal number that is `> 0` and an integer when `>= 1`
+  (`1.0`, `.5`, `2` all pass). Parallel modes S/O/W sit behind an `instance` node with
+  `multiInstType: "U"`, serial modes L/F are a single C node — the validator enforces both
+  directions (parallel without the wrapper, or serial behind the wrapper, are errors).
+- Approve node exits: a single exit edge may omit `transCondition` (backend takes the only
+  edge), but with multiple exit edges every one must carry a non-empty condition — pass
+  `_approveResult == 'agree'`, reject `else`; the reject edge is present whenever
+  `approve.reject` is `route`.
 - Result notification is opt-in via `noticeType: "R"` on the approve node.
 - Approval `commonly.properties.optCode` points to the approval handling page id/file option value.
 - Approval `commonly` node has `optType`, `roleType`, and the required `roleCode` or `powerExp`.

@@ -131,6 +131,10 @@ class PageBindingSupportApproveTest {
                 JSONObject.parseObject("{\"mode\":\"W\",\"param\":\"abc\"}")));
         assertNotNull(PageBindingSupport.validateApproveFormat(
                 JSONObject.parseObject("{\"mode\":\"W\"}")), "W 模式缺 param 应报错");
+        // 十进制口径（与前端 mjs/面板对齐）：0x 十六进制 isCreatable 认、parseDouble 炸，须整体拒绝
+        assertNotNull(PageBindingSupport.validateApproveFormat(
+                JSONObject.parseObject("{\"mode\":\"W\",\"param\":\"0x10\"}")),
+                "十六进制应按非数字拒绝，而不是抛 NumberFormatException");
     }
 
     @Test

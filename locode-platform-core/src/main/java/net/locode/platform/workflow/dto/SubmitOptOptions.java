@@ -62,7 +62,13 @@ public class SubmitOptOptions extends FlowOptParamOptions {
      * "同意并转审"（节点重开给该人）；不带则链终止收敛通过；reject 时忽略。
      * 仅审批节点（带 approve 规则）的 F 模式生效，其他节点忽略。
      */
-    @Schema(title = "自由链加签的下一审批人（approve.mode=F 节点生效）")
+    /**
+     * 自由链加签的下一审批人（approve.mode=F 节点生效）。
+     * 宽松语义：提交不必携带 approvalResult——reject 时本字段被忽略（§4.4a 拒绝即
+     * 整链否决，无处加签），agree 或普通提交（不带审批结论）时指定了本字段即推进
+     * 加签链，不指定则链终止收敛。L 逐层模式忽略本字段（按 param 列表轮次推进）。
+     */
+    @Schema(title = "自由链加签的下一审批人（approve.mode=F 节点生效；reject 时忽略）")
     private String nextApprover;
 
     /**

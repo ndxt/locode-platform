@@ -92,7 +92,7 @@ public class FlowWarningDao extends BaseDaoImpl<FlowWarning, String> {
     /**
      * 当日（含此刻）指定节点/类型的预警记录数（A5-2 催办按日限次数据源：
      * FlowWarning 同步落库，无操作日志异步批量写的时序窗口。催办与超时预警
-     * 同为 "W"，按日限次对两者合计计数）。
+     * 同为 "W"，按日限次对两者合计计数。L2：日期条件下推 SQL，不拉历史到内存）。
      */
     public int countTodayWarnings(String nodeInstId, String warningType) {
         java.util.Calendar todayStart = java.util.Calendar.getInstance();
@@ -100,20 +100,10 @@ public class FlowWarningDao extends BaseDaoImpl<FlowWarning, String> {
         todayStart.set(java.util.Calendar.MINUTE, 0);
         todayStart.set(java.util.Calendar.SECOND, 0);
         todayStart.set(java.util.Calendar.MILLISECOND, 0);
-        List<FlowWarning> rows = listObjectsByProperties(
-            com.centit.support.algorithm.CollectionsOpt.createHashMap(
-                "nodeInstId", nodeInstId, "warningType", warningType),
-            com.centit.support.database.utils.PageDesc.createNotPaging());
-        if (rows == null) {
-            return 0;
-        }
-        int count = 0;
-        for (FlowWarning row : rows) {
-            if (row.getWarningTime() != null && !row.getWarningTime().before(todayStart.getTime())) {
-                count += 1;
-            }
-        }
-        return count;
+        List<FlowWarning> rows = listObjectsByFilter(
+            "where NODE_INST_ID = ? and WARNING_TYPE = ? and WARNING_TIME >= ?",
+            new Object[]{nodeInstId, warningType, todayStart.getTime()});
+        return rows == null ? 0 : rows.size();
     }
 
 }

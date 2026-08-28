@@ -452,9 +452,11 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         // （未定不流转；通过/否决关兄弟+写结论变量+按策略流转——§4.3 收敛执行点）
         if (approveRule != null) {
             ApproveVerdict verdict;
+            // L9：串行判定构造的求值上下文传给收敛阶段复用（PENDING 重开分支不再重建）
+            FlowVariableTranslate serialVarTrans = null;
             if (flowApproveService.isSerialMode(approveRule)) {
                 // A3-4 L/F 串行：判定需解析下一审批人（L 取 param 列表变量 / F 取提交参数）
-                FlowVariableTranslate serialVarTrans = FlowOptUtils.createVariableTranslate(
+                serialVarTrans = FlowOptUtils.createVariableTranslate(
                         nodeInst, flowInstanceDao, flowInst, flowVariableDao,
                         flowOrganizeService, flowTeamService, options);
                 serialVarTrans.setFlowVarTrans(varTrans);
@@ -465,7 +467,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             }
             if (verdict != null) {
                 return applyApproveConvergence(options, nodeInst, flowInst, flowInfo,
-                        currNode, approveRule, verdict, varTrans);
+                        currNode, approveRule, verdict, varTrans, serialVarTrans);
             }
         }
 
@@ -513,12 +515,15 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
      * @param approveRule  审批规则
      * @param verdict      收敛判定结果
      * @param varTrans     外层变量翻译（业务上下文）
+     * @param serialVarTrans 串行（L/F）判定阶段的求值上下文；并行模式为 null，
+     *                      PENDING 重开分支复用避免重建（L9）
      * @return 后续节点实例 ID 列表（未定/否决为空列表）
      */
     private List<String> applyApproveConvergence(SubmitOptOptions options, NodeInstance nodeInst,
                                                  FlowInstance flowInst, FlowInfo flowInfo, NodeInfo currNode,
                                                  ApproveRule approveRule, ApproveVerdict verdict,
-                                                 VariableTranslate varTrans) {
+                                                 VariableTranslate varTrans,
+                                                 FlowVariableTranslate serialVarTrans) {
         // 当前实例先行持久化（C 态 + 审批 tag），R-B 并发收口与主路径一致
         nodeInst.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         requireUpdated(nodeInstanceDao.updateNodeInstWithStateCheck(nodeInst), options, flowInst);
@@ -526,10 +531,6 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             // 组未收敛：本实例正常完成但不触发流转——出口由组收敛一次性决定（主动收敛核心）
             if (flowApproveService.isSerialMode(approveRule)) {
                 // A3-4 L/F 串行：agree 且有下一审批人 → 节点重开给下一人（本轮意见留在实例上）
-                FlowVariableTranslate serialVarTrans = FlowOptUtils.createVariableTranslate(
-                        nodeInst, flowInstanceDao, flowInst, flowVariableDao,
-                        flowOrganizeService, flowTeamService, options);
-                serialVarTrans.setFlowVarTrans(varTrans);
                 String nextApprover = flowApproveService.resolveNextApprover(flowInst, nodeInst,
                         approveRule, options, serialVarTrans);
                 if (StringUtils.isNotBlank(nextApprover)) {
@@ -554,7 +555,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                 // A3-6 route：否决走出口分流（否决线/else 兜底线），流程继续运行不终止——
                 // _approveResult=reject 已写，通过线条件不命中自动落否决侧
                 FlowTransition rejectTran = flowRoutingService.selectApproveExitTransition(
-                        currNode, options, flowVarTrans);
+                        flowInst, nodeInst, currNode, options, flowVarTrans);
                 List<String> rejectNodeInsts = submitToNextNode(
                         nodeInfoDao.getObjectById(rejectTran.getEndNodeId()), nodeInst.getRunToken(),
                         flowInst, flowInfo, nodeInst, null, rejectTran, options, flowVarTrans);
@@ -565,7 +566,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             return new ArrayList<>();
         }
         // 通过：条件选线出口流转（零字面量特判，选线由线上条件数据决定）
-        FlowTransition nodeTran = flowRoutingService.selectApproveExitTransition(currNode, options, flowVarTrans);
+        FlowTransition nodeTran = flowRoutingService.selectApproveExitTransition(
+                flowInst, nodeInst, currNode, options, flowVarTrans);
         List<String> nextNodeInsts = submitToNextNode(
                 nodeInfoDao.getObjectById(nodeTran.getEndNodeId()), nodeInst.getRunToken(), flowInst, flowInfo,
                 nodeInst, null, nodeTran, options, flowVarTrans);
@@ -597,10 +599,14 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     }
 
     /**
-     * 写审批结论变量（A2-4，§4.3a）：组令牌层 _approveResult / _approveOpinions
-     * （组内下游可见、兄弟分支隔离），另落全局层副本 _approveResult_&lt;nodeCode&gt;
-     * （跨分支消费：并行审批分支汇合后的共同下游显式按环节取结果）。
-     * 同时写入本次求值上下文（innerVariable 优先级最高，出口条件立即可用）。
+     * 写审批结论变量（A2-4，§4.3a）。M1 白盒审查修复后的口径：
+     * <b>裸名 _approveResult/_approveOpinions 只写本次求值上下文（innerVariable，
+     * 内存、仅收敛钩子内出口线求值可用），不落库</b>——组令牌层在深度 1 是全局层 "T"，
+     * 并行分支的 L/F 组与主干串行多审批节点共享同一层，后收敛组会覆盖先收敛组的裸名，
+     * 跨组下游按裸名读到的是别人的结果；同分支层（深度 ≥2）也存在分支内串行多组
+     * 先后覆盖。落库持久化只写全局层副本 _approveResult_&lt;nodeCode&gt;
+     * （按环节节点代码命名、并行同名天然防互踩）——跨环节/跨分支/异步（DDE 回调、
+     * 通知模板）消费一律用该显式形式。
      */
     private void saveApproveConclusions(FlowInstance flowInst, NodeInstance nodeInst, NodeInfo currNode,
                                         ApproveVerdict verdict, FlowVariableTranslate flowVarTrans) {
@@ -620,10 +626,6 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         String opinionsJson = JSON.toJSONString(opinions);
         // 组令牌：G 组/串行轮次取上层令牌；串行首实例（token 无层级）取自身——L/F 全轮次同组
         String groupToken = ApproveSupport.serialGroupToken(nodeInst);
-        flowVariableService.saveFlowNodeVariable(flowInst.getFlowInstId(), groupToken,
-                "_approveResult", result);
-        flowVariableService.saveFlowNodeVariable(flowInst.getFlowInstId(), groupToken,
-                "_approveOpinions", opinionsJson);
         if (StringUtils.isNotBlank(currNode.getNodeCode())) {
             flowVariableService.saveFlowVariable(flowInst.getFlowInstId(),
                     "_approveResult_" + currNode.getNodeCode(), result);
@@ -669,14 +671,9 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                     .module("workflow").method("warning").tag(nodeInst.getNodeInstId());
             notificationCenter.sendMessage("system", receiver, noticeMessage);
         }
-        FlowWarning flowWarning = new FlowWarning();
-        flowWarning.setWarningType(FlowWarning.WARNING_TYPE_APPROVE_RESULT);
-        flowWarning.setObjType("N");
-        flowWarning.setFlowInstId(flowInst.getFlowInstId());
-        flowWarning.setNodeInstId(nodeInst.getNodeInstId());
-        flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
-        flowWarning.setSendUsers(StringBaseOpt.castObjectToString(receivers));
-        flowWarning.setWarningMsg(message);
+        FlowWarning flowWarning = FlowWarning.of(FlowWarning.WARNING_TYPE_APPROVE_RESULT, "N",
+                flowInst.getFlowInstId(), nodeInst.getNodeInstId(),
+                StringBaseOpt.castObjectToString(receivers), message);
         flowWarningDao.saveNewObject(flowWarning);
     }
 
@@ -700,7 +697,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         Date now = DatetimeOpt.currentUtilDate();
         NodeInstance nextNodeInst = flowInst.newNodeInstance();
         nextNodeInst.copyNotNullProperty(nodeInst);
-        nextNodeInst.setNodeInstId(UuidOpt.getUuidAsString32());
+        // 22 位与 FlowNodeDispatchServiceImpl.resetFlowToThisNode 同口径（L10：避免同语义两套 ID 长度）
+        nextNodeInst.setNodeInstId(UuidOpt.getUuidAsString22());
         nextNodeInst.setRunToken(baseToken + "." + nextRound);
         nextNodeInst.setNodeState(NodeInstance.NODE_STATE_NORMAL);
         // 上一轮的审批结果/意见留在旧实例上，新实例清零

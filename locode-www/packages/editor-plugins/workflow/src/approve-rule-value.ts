@@ -1,11 +1,20 @@
 /**
  * 审批规则值契约（A3-2，workflow-approve-mode-plan §4.3/§4.4/§4.5）：
- * optParam JSON 的 approve 键 —— {mode, param, reject, maxChainLength}。
+ * optParam JSON 的 approve 键 —— {mode, param, reject, maxChainLength, urge}。
+ * urge.dailyLimit 为催办限次（与系统超时预警同概念：该节点每日提醒合计上限，缺省不限）。
  * 纯逻辑零 UI 依赖（组件与测试共用），与后端 ApproveRule/PageBindingSupport 对齐。
  */
 
 /** 审批模式（与后端 ApproveRule 对齐：S 会签 / O 或签 / W 票决 / L 逐层 / F 自由链） */
 export type ApproveRuleMode = 'S' | 'O' | 'W' | 'L' | 'F';
+
+/**
+ * 催办限次（A5-2，与系统超时预警同概念同通道）：催办与预警同为节点时限的
+ * 定时提醒能力，dailyLimit 为该节点每日提醒合计上限（缺省不限次）。
+ */
+export interface ApproveUrgeValue {
+  dailyLimit?: number | undefined;
+}
 
 /** 结构化审批规则（序列化目标：optParam.approve） */
 export interface ApproveRuleValue {
@@ -13,6 +22,7 @@ export interface ApproveRuleValue {
   param?: string | undefined;
   reject?: string | undefined;
   maxChainLength?: number | undefined;
+  urge?: ApproveUrgeValue | undefined;
 }
 
 /** 解析 optParam.approve 键（非法形态归 null = 非审批节点） */
@@ -32,10 +42,30 @@ export function parseApproveRuleValue(value: unknown): ApproveRuleValue | null {
     typeof raw.maxChainLength === 'number' && Number.isFinite(raw.maxChainLength)
       ? raw.maxChainLength
       : undefined;
-  return { mode, param, reject, maxChainLength };
+  // A5-2 催办限次：urge 为对象时保留 dailyLimit（正整数归一，非法忽略；非对象忽略）
+  const urge = parseApproveUrgeValue(raw.urge);
+  return { mode, param, reject, maxChainLength, urge };
 }
 
-/** 序列化（mode 必带；空 param 不写；reject 缺省 end 不写——后端归一） */
+/** 解析 urge 键：仅接受对象形态，dailyLimit 正整数归一（与后端 getInteger + <=0 归 null 对齐） */
+function parseApproveUrgeValue(value: unknown): ApproveUrgeValue | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined;
+  }
+  const rawDailyLimit = (value as Record<string, unknown>).dailyLimit;
+  // 后端 getInteger 兼容数字字符串，此处同口径转换
+  const dailyLimit =
+    typeof rawDailyLimit === 'number'
+      ? rawDailyLimit
+      : typeof rawDailyLimit === 'string' && rawDailyLimit.trim()
+        ? Number(rawDailyLimit)
+        : Number.NaN;
+  return Number.isInteger(dailyLimit) && dailyLimit > 0
+    ? { dailyLimit }
+    : { dailyLimit: undefined };
+}
+
+/** 序列化（mode 必带；空 param 不写；reject 缺省 end 不写——后端归一；urge 仅在有合法 dailyLimit 时写回） */
 export function serializeApproveRuleValue(rule: ApproveRuleValue): Record<string, unknown> {
   const result: Record<string, unknown> = { mode: rule.mode };
   if (rule.param?.trim()) {
@@ -46,6 +76,9 @@ export function serializeApproveRuleValue(rule: ApproveRuleValue): Record<string
   }
   if (typeof rule.maxChainLength === 'number' && rule.maxChainLength > 0) {
     result.maxChainLength = rule.maxChainLength;
+  }
+  if (rule.urge && Number.isInteger(rule.urge.dailyLimit) && (rule.urge.dailyLimit ?? 0) > 0) {
+    result.urge = { dailyLimit: rule.urge.dailyLimit };
   }
   return result;
 }
@@ -70,6 +103,12 @@ export function validateApproveRuleValue(rule: ApproveRuleValue | null): string 
   }
   if (rule.mode === 'F' && !rule.param) {
     return '自由链模式需填写首审人（userCode / 变量 / 人员公式）';
+  }
+  if (
+    rule.urge?.dailyLimit !== undefined &&
+    !(Number.isInteger(rule.urge.dailyLimit) && rule.urge.dailyLimit > 0)
+  ) {
+    return '催办限次应为正整数（该节点每日提醒合计上限）';
   }
   return undefined;
 }

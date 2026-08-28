@@ -102,12 +102,8 @@ public class FlowRoutingServiceImpl implements FlowRoutingService {
         String routerType = currNode.getOptType();
         if (NodeInfo.ROUTER_TYPE_BRANCH.equals(routerType)
                 || NodeInfo.ROUTER_TYPE_PARALLEL.equals(routerType)) {
-            VariableFormula formula = new VariableFormula();
-            formula.setTrans(varTrans);
-            formula.setExtendFuncMap(
-                    FlowOptUtils.createExtendFuncMap(() -> flowAssigneeResolver.createCalcUserUnitContext(flowInst,
-                            preNodeInst, nodeToken, currNode, options, varTrans)));
-
+            VariableFormula formula = createTransFormula(flowInst, preNodeInst, nodeToken,
+                    currNode, options, varTrans);
             for (FlowTransition trans : transList) {
                 if (StringUtils.isBlank(trans.getTransCondition())) {
                     throw new ObjectException(WorkflowException.FlowDefineError,
@@ -126,11 +122,9 @@ public class FlowRoutingServiceImpl implements FlowRoutingService {
             }
             //如果没有后续分支检测是否有else分支
             if (selTrans.isEmpty()) {
-                for (FlowTransition trans : transList) {
-                    if ("else".equalsIgnoreCase(trans.getTransCondition())) {
-                        selTrans.add(trans);
-                        break;
-                    }
+                FlowTransition elseTran = findElseTransition(transList);
+                if (elseTran != null) {
+                    selTrans.add(elseTran);
                 }
             }
         } else {
@@ -140,7 +134,8 @@ public class FlowRoutingServiceImpl implements FlowRoutingService {
     }
 
     @Override
-    public FlowTransition selectApproveExitTransition(NodeInfo currNode, FlowOptParamOptions options,
+    public FlowTransition selectApproveExitTransition(FlowInstance flowInst, NodeInstance preNodeInst,
+                                                       NodeInfo currNode, FlowOptParamOptions options,
                                                        FlowVariableTranslate varTrans) {
         List<FlowTransition> transList = flowTransitionDao.getNodeTrans(currNode.getNodeId());
         if (transList == null || transList.isEmpty()) {
@@ -152,9 +147,9 @@ public class FlowRoutingServiceImpl implements FlowRoutingService {
         if (transList.size() == 1) {
             return transList.get(0);
         }
-        // 多线条件选线：与 D 分支同款 VariableFormula 逐线求值（通过线/否决线由线上条件数据决定）
-        VariableFormula formula = new VariableFormula();
-        formula.setTrans(varTrans);
+        // 多线条件选线：与 D 分支共用求值内核（M5），通过线/否决线由线上条件数据决定
+        VariableFormula formula = createTransFormula(flowInst, preNodeInst, preNodeInst.getRunToken(),
+                currNode, options, varTrans);
         for (FlowTransition trans : transList) {
             if (StringUtils.isBlank(trans.getTransCondition())) {
                 throw new ObjectException(WorkflowException.FlowDefineError,
@@ -167,15 +162,41 @@ public class FlowRoutingServiceImpl implements FlowRoutingService {
             }
         }
         // 全部条件不命中：取 else 兜底线
-        for (FlowTransition trans : transList) {
-            if ("else".equalsIgnoreCase(trans.getTransCondition())) {
-                return trans;
-            }
+        FlowTransition elseTran = findElseTransition(transList);
+        if (elseTran != null) {
+            return elseTran;
         }
         throw new ObjectException(WorkflowException.FlowDefineError,
                 getI18nMessage("workflow.653.note_trans_conflict", options.getClientLocale(),
                         currNode.getFlowCode() + ":" + currNode.getFlowVersion(),
                         currNode.getNodeName()));
+    }
+
+    /**
+     * 条件选线求值内核（M5 收敛）：D/H 分支与审批出口共用——VariableFormula 挂载
+     * 流程变量翻译与人员扩展函数上下文（L/P/C/F/N 人员变量在出口条件中同样可用）。
+     */
+    private VariableFormula createTransFormula(FlowInstance flowInst, NodeInstance preNodeInst, String nodeToken,
+                                                NodeInfo currNode, FlowOptParamOptions options,
+                                                FlowVariableTranslate varTrans) {
+        VariableFormula formula = new VariableFormula();
+        formula.setTrans(varTrans);
+        formula.setExtendFuncMap(
+                FlowOptUtils.createExtendFuncMap(() -> flowAssigneeResolver.createCalcUserUnitContext(flowInst,
+                        preNodeInst, nodeToken, currNode, options, varTrans)));
+        return formula;
+    }
+
+    /**
+     * 查找 else 兜底流转线（条件选线全不命中时使用；大小写不敏感，与既有 D 分支口径一致）。
+     */
+    private FlowTransition findElseTransition(List<FlowTransition> transList) {
+        for (FlowTransition trans : transList) {
+            if ("else".equalsIgnoreCase(trans.getTransCondition())) {
+                return trans;
+            }
+        }
+        return null;
     }
 
     private String getI18nMessage(String code, Locale currLocale, Object... args) {

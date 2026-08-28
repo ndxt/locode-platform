@@ -204,27 +204,22 @@ public class FlowAssigneeResolverImpl implements FlowAssigneeResolver {
         }
     }
 
-    /** 人员公式前缀：流程发起人（A3-5） */
-    private static final String FORMULA_INITIATOR = "initiator.";
-    /** 人员公式前缀：上一办理人（A3-5） */
-    private static final String FORMULA_PRE_APPROVER = "preApprover.";
-
     @Override
     public Set<String> calcFormulaApprover(FlowInstance flowInst, NodeInstance preNodeInst,
-                                           String formula, FlowVariableTranslate varTrans) {
+                                           String formula) {
         if (StringUtils.isBlank(formula)) {
             return null;
         }
         String targetUser;
         String func;
-        if (formula.startsWith(FORMULA_INITIATOR)) {
+        if (formula.startsWith(FORMULA_INITIATOR_PREFIX)) {
             targetUser = flowInst == null ? null : flowInst.getUserCode();
-            func = formula.substring(FORMULA_INITIATOR.length());
-        } else if (formula.startsWith(FORMULA_PRE_APPROVER)) {
+            func = formula.substring(FORMULA_INITIATOR_PREFIX.length());
+        } else if (formula.startsWith(FORMULA_PRE_APPROVER_PREFIX)) {
             // 上一办理人：上一节点实例的提交人，缺失时兜底其办理人
             targetUser = preNodeInst == null ? null
                     : StringUtils.defaultIfBlank(preNodeInst.getLastUpdator(), preNodeInst.getUserCode());
-            func = formula.substring(FORMULA_PRE_APPROVER.length());
+            func = formula.substring(FORMULA_PRE_APPROVER_PREFIX.length());
         } else {
             return null;
         }

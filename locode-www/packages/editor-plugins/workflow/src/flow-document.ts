@@ -30,6 +30,13 @@ const DEFAULT_FLOW_STAGE_WIDTH = 280;
 const DEFAULT_FLOW_STAGE_HEIGHT = 260;
 const DEFAULT_FLOW_STAGE_COLORS = ['#2563eb', '#059669', '#d97706', '#db2777', '#7c3aed'];
 
+/** 流转线缺省属性（画布连线 / 分支加线 / 审批宏内部线 / 模式切换联动线共用） */
+export const DEFAULT_FLOW_EDGE_PROPERTIES = {
+  label: '',
+  limitType: 'I',
+  canIgnore: 'F',
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }

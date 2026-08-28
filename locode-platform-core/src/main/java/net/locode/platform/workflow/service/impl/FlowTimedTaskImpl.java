@@ -488,16 +488,10 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
      */
     private void saveFlowWarning(String warningType, String objType, String flowInstId,
             String nodeInstId, String moduleId, String stageCode, String message, String sendUsers) {
-        FlowWarning flowWarning = new FlowWarning();
-        flowWarning.setWarningType(warningType);
-        flowWarning.setObjType(objType);
-        flowWarning.setFlowInstId(flowInstId);
-        flowWarning.setNodeInstId(nodeInstId);
+        FlowWarning flowWarning = FlowWarning.of(warningType, objType, flowInstId,
+                nodeInstId, sendUsers, message);
         flowWarning.setModuleId(moduleId);
         flowWarning.setStageCode(stageCode);
-        flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
-        flowWarning.setWarningMsg(message);
-        flowWarning.setSendUsers(sendUsers);
         flowWarningDao.saveNewObject(flowWarning);
     }
 }

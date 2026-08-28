@@ -43,13 +43,13 @@ interaction node:
 
 `approve` fields (all validated at publish time):
 
-| Field             | Values / type                                    | Meaning                                                                                                                                                       |
-| ----------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mode`            | `S` / `O` / `W` / `L` / `F` (required)           | Convergence mode, see table below                                                                                                                             |
-| `param`           | string                                           | `W`: vote threshold — integer vote count or `0`–`1` ratio; `L`: name of the ordered approver-list flow variable; `F`: first approver (user code / expression) |
-| `reject`          | `end` (default) / `toStart` / `toPrev` / `route` | Reject strategy: terminate flow / send back to initiator node / roll back to previous approval node / follow the reject exit edge                             |
-| `maxChainLength`  | positive integer, optional                       | `L`/`F` chain-length guard against accidental circular countersigning; unlimited when omitted                                                                 |
-| `urge.dailyLimit` | positive integer, optional                       | Daily urge limit for this node (system timeout warnings and manual urges count together); unlimited when omitted                                              |
+| Field             | Values / type                                    | Meaning                                                                                                                                                                                                       |
+| ----------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`            | `S` / `O` / `W` / `L` / `F` (required)           | Convergence mode, see table below                                                                                                                                                                             |
+| `param`           | string                                           | `W`: vote threshold — decimal number that is `> 0` and an integer when `>= 1` (`1.0`, `.5`, `2` all pass); `L`: name of the ordered approver-list flow variable; `F`: first approver (user code / expression) |
+| `reject`          | `end` (default) / `toStart` / `toPrev` / `route` | Reject strategy: terminate flow / send back to initiator node / roll back to previous approval node / follow the reject exit edge                                                                             |
+| `maxChainLength`  | positive integer, optional                       | `L`/`F` chain-length guard against accidental circular countersigning; unlimited when omitted                                                                                                                 |
+| `urge.dailyLimit` | positive integer, optional                       | Daily urge limit for this node (system timeout warnings and manual urges count together); unlimited when omitted                                                                                              |
 
 Convergence rules (checked after every submit on the approval node):
 
@@ -90,7 +90,8 @@ The approve node's exits are ordinary edges with conditions on `properties.trans
 
 Only `reject: "route"` follows the reject edge at runtime; `end` terminates the flow
 directly, `toStart`/`toPrev` redirect. When `reject` is `route`, the reject edge is
-required. A node without any non-empty `transCondition` exit cannot converge.
+required. A single exit edge may omit `transCondition` (the backend takes the only edge
+directly); with multiple exit edges every one must carry a non-empty condition.
 
 ## Submit Parameters (approval semantics)
 

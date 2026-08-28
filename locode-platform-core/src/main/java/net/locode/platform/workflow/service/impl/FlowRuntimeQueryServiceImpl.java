@@ -150,6 +150,10 @@ public class FlowRuntimeQueryServiceImpl implements FlowRuntimeQueryService {
     /**
      * 按节点定义聚合审批结果计数：节点定义 optParam 带 approve 键的行，
      * 按 nodeId 汇总全轮次实例的 agree/agree2（同意）、reject（否决）与未提交数。
+     * <p>口径说明（L11）：本聚合按 nodeId 收全部 token 组与全部轮次——展示进度
+     * 用（"该环节共多少人、已同意多少"）；而流程内变量 _approvals /
+     * ApproveSupport.collectGroup 按组令牌过滤（同一 nodeId 多组并行审批时
+     * 只统计本组）。两者在 V 型多实例 / 并行分支同节点场景下数值不同，属预期。</p>
      */
     private Map<String, Map<String, Object>> collectApproveSummaries(com.alibaba.fastjson2.JSONArray rows) {
         Map<String, List<NodeInstance>> approveGroups = new HashMap<>();

@@ -219,8 +219,9 @@ const APPROVE_REJECTS = new Set(['end', 'toStart', 'toPrev', 'route']);
 
 /**
  * optParam.approve 校验（与后端发布校验 PageBindingSupport.validateApproveFormat 同规则）：
- * mode 枚举、W/L/F 必带 param、W 参数形态（正整数票数或 0-1 比率）、
- * reject 枚举、maxChainLength/urge.dailyLimit 正整数。
+ * mode 枚举、W/L/F 必带 param、W 参数形态（十进制数值：正整数票数或 0-1 比率，
+ * 与后端 Number 解析口径一致，放行 "1.0"/".5"/"2"）、reject 枚举、
+ * maxChainLength/urge.dailyLimit 正整数。
  */
 function validateApproveRule(filePath, nodePath, properties) {
   const approve = parseApproveRule(properties);
@@ -235,11 +236,12 @@ function validateApproveRule(filePath, nodePath, properties) {
     errors.push(`${filePath}: ${nodePath}.properties.optParam.approve.param is required for mode ${mode}`);
   }
   if (mode === 'W' && !isBlank(approve.param)) {
+    // 十进制数值口径（与后端 validateApproveFormat 对齐）：Number 可解析且 >0，
+    // <1 为比率；≥1 必须为整数票数
     const param = String(approve.param).trim();
-    const isVoteCount = /^\d+$/.test(param) && Number.parseInt(param, 10) > 0;
-    const isRatio = /^\d+(\.\d+)?$/.test(param) && Number.parseFloat(param) > 0 && Number.parseFloat(param) < 1;
-    if (!isVoteCount && !isRatio) {
-      errors.push(`${filePath}: ${nodePath}.properties.optParam.approve.param "${param}" must be a positive integer vote count or a 0-1 ratio`);
+    const numeric = Number(param);
+    if (!Number.isFinite(numeric) || numeric <= 0 || (numeric >= 1 && !Number.isInteger(numeric))) {
+      errors.push(`${filePath}: ${nodePath}.properties.optParam.approve.param "${param}" must be a positive vote count or a 0-1 ratio`);
     }
   }
   if (approve.reject !== undefined && !APPROVE_REJECTS.has(approve.reject)) {
@@ -259,11 +261,13 @@ function validateApproveRule(filePath, nodePath, properties) {
 }
 
 /**
- * 带 approve 规则的 C 节点出口检查（组收敛后走条件选线）：
- * 至少一条出线；至少一条出线带非空 transCondition；reject=route 时必须有
- * 通过条件之外的否决出线（else 或自定义表达式）。
+ * 带 approve 规则的 C 节点拓扑检查（出口 + L3 结构）：
+ * 出口——至少一条出线；单条出线后端单线直取无需条件；多条出线时每条 transCondition
+ * 必须非空（后端运行期条件选线要求）；reject=route 时必须有通过条件之外的否决出线。
+ * 结构——并行模式（S/O/W）的 C 必须被 instance(U) 包裹（入边起点为 multiInstType=U
+ * 的 instance 节点）；串行模式（L/F）不得被包裹（串行模式不生成 G）。
  */
-function validateApproveExits(filePath, doc) {
+function validateApproveTopology(filePath, doc) {
   const approveNodes = new Map();
   doc.nodes.forEach((node) => {
     if (!isObject(node) || node.type !== 'commonly' || !isObject(node.properties)) return;
@@ -273,25 +277,47 @@ function validateApproveExits(filePath, doc) {
   if (approveNodes.size === 0) return;
 
   const outgoing = new Map();
-  for (const nodeId of approveNodes.keys()) outgoing.set(nodeId, []);
+  const incoming = new Map();
+  for (const nodeId of approveNodes.keys()) {
+    outgoing.set(nodeId, []);
+    incoming.set(nodeId, []);
+  }
   doc.edges.forEach((edge) => {
     if (!isObject(edge) || typeof edge.startNodeId !== 'string') return;
     if (outgoing.has(edge.startNodeId)) outgoing.get(edge.startNodeId).push(edge);
+    if (typeof edge.endNodeId === 'string' && incoming.has(edge.endNodeId)) {
+      incoming.get(edge.endNodeId).push(edge);
+    }
   });
+
+  const routerNodeIds = new Set(
+    doc.nodes
+      .filter(
+        (node) =>
+          isObject(node) &&
+          node.type === 'instance' &&
+          isObject(node.properties) &&
+          node.properties.multiInstType === 'U',
+      )
+      .map((node) => node.id),
+  );
 
   for (const [nodeId, approve] of approveNodes) {
     const edges = outgoing.get(nodeId) || [];
     if (edges.length === 0) {
       errors.push(`${filePath}: commonly node "${nodeId}" with optParam.approve must have at least one exit edge`);
-      continue;
     }
-    const conditions = edges.map((edge) =>
-      String(edge.properties?.transCondition ?? '').trim(),
-    );
-    if (!conditions.some((condition) => condition.length > 0)) {
-      errors.push(`${filePath}: commonly node "${nodeId}" with optParam.approve must have at least one conditional exit edge (transCondition)`);
+    if (edges.length > 1) {
+      edges.forEach((edge, index) => {
+        if (isBlank(edge.properties?.transCondition)) {
+          errors.push(`${filePath}: commonly node "${nodeId}" with optParam.approve has multiple exit edges; each one must have a non-empty transCondition (edge "${edge.id ?? index}")`);
+        }
+      });
     }
     if (approve.reject === 'route') {
+      const conditions = edges.map((edge) =>
+        String(edge.properties?.transCondition ?? '').trim(),
+      );
       const PASS_CONDITION = "_approveResult == 'agree'";
       const hasRejectExit = conditions.some(
         (condition) => condition.length > 0 && condition !== PASS_CONDITION,
@@ -299,6 +325,18 @@ function validateApproveExits(filePath, doc) {
       if (!hasRejectExit) {
         errors.push(`${filePath}: commonly node "${nodeId}" with approve.reject "route" must have a reject exit edge (transCondition "else" or a custom expression)`);
       }
+    }
+
+    if (!APPROVE_MODES.has(approve.mode)) continue;
+    const isParallel = approve.mode === 'S' || approve.mode === 'O' || approve.mode === 'W';
+    const wrapped = (incoming.get(nodeId) || []).some((edge) =>
+      routerNodeIds.has(edge.startNodeId),
+    );
+    if (isParallel && !wrapped) {
+      errors.push(`${filePath}: commonly node "${nodeId}" with approve.mode ${approve.mode} must sit behind an instance node with multiInstType "U" (parallel approve requires per-person expansion)`);
+    }
+    if (!isParallel && wrapped) {
+      errors.push(`${filePath}: commonly node "${nodeId}" with approve.mode ${approve.mode} must not sit behind an instance node with multiInstType "U" (serial approve modes run as a single node)`);
     }
   }
 }
@@ -440,7 +478,7 @@ function validateFlowDocument(filePath, doc) {
   if (startCount !== 1) errors.push(`${filePath}: workflow-flow must include exactly one start node`);
   if (endCount < 1) errors.push(`${filePath}: workflow-flow must include at least one end node`);
 
-  validateApproveExits(filePath, doc);
+  validateApproveTopology(filePath, doc);
 
   doc.edges.forEach((edge, index) => {
     const edgePath = `edges[${index}]`;

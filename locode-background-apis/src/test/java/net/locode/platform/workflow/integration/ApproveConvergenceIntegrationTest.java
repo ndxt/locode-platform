@@ -134,9 +134,10 @@ class ApproveConvergenceIntegrationTest {
     }
 
     /**
-     * S 会签全员同意：组收敛通过——结论变量落库（组层 _approveResult + 全局层
-     * _approveResult_&lt;nodeCode&gt;），出口走条件命中线（_approveResult == 'agree'）
-     * 到达结束节点，流程完成。
+     * S 会签全员同意：组收敛通过——结论变量仅落全局层副本
+     * _approveResult_&lt;nodeCode&gt;（M1 新口径：组令牌层裸名 _approveResult 不落库，
+     * 防多组共享令牌层互相覆盖；出口线即时求值走 innerVariable，不受影响），
+     * 出口走条件命中线（_approveResult == 'agree'）到达结束节点，流程完成。
      */
     @Test
     void countersign_allAgree_flowsThroughConditionalPassExit() {
@@ -154,8 +155,9 @@ class ApproveConvergenceIntegrationTest {
         assertEquals(FlowInstance.FLOW_STATE_COMPLETE,
                 flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
 
-        // 结论变量：组令牌层与全局层副本
-        assertNotNull(flowVariableDao.getFlowVariableById(instance.getFlowInstId(), "1", "_approveResult"));
+        // 结论变量（M1 新口径）：组令牌层裸名不落库，仅全局层 nodeCode 副本
+        assertNull(flowVariableDao.getFlowVariableById(instance.getFlowInstId(), "1", "_approveResult"),
+                "裸名 _approveResult 不得落库——多组共享组令牌层会互相覆盖（M1）");
         assertEquals("agree", flowVariableDao.getFlowVariableById(
                 instance.getFlowInstId(), NodeInstance.RUN_TOKEN_GLOBAL, "_approveResult_APPROVE").getVarValue(),
                 "全局层副本 _approveResult_<nodeCode> 应写入 agree");

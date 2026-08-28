@@ -17,6 +17,11 @@ import java.util.Set;
  */
 public interface FlowAssigneeResolver {
 
+    /** 人员公式前缀：流程发起人（A3-5，initiator.deptManager / initiator.leader） */
+    String FORMULA_INITIATOR_PREFIX = "initiator.";
+    /** 人员公式前缀：上一办理人（A3-5，preApprover.deptManager / preApprover.leader） */
+    String FORMULA_PRE_APPROVER_PREFIX = "preApprover.";
+
     /**
      * 构建人员/机构过滤计算上下文：注入 L(上次本节点)/P(前一节点)/C(本次提交)/F(流程) 四组内置用户与机构变量。
      *
@@ -70,6 +75,5 @@ public interface FlowAssigneeResolver {
      * @return 解析出的人员集合；非公式形态（无保留前缀）或解析失败返回 null，
      *         由调用方按流程变量名/字面 userCode 处理
      */
-    Set<String> calcFormulaApprover(FlowInstance flowInst, NodeInstance preNodeInst,
-                                    String formula, FlowVariableTranslate varTrans);
+    Set<String> calcFormulaApprover(FlowInstance flowInst, NodeInstance preNodeInst, String formula);
 }

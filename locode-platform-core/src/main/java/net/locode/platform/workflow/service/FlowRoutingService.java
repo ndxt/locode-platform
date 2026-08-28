@@ -56,13 +56,19 @@ public interface FlowRoutingService {
      * 切换为与 D 分支同款的条件选线：对多条出口流转线逐线求值 transCondition
      * （VariableFormula，如通过线 {@code _approveResult == 'agree'}），取首条命中；
      * 全部不命中时取 else 兜底线。仅一条出口线时直接返回（无需条件），兼容手工单线。
+     * <p>与 {@link #selectTransitions} 共用求值内核（M5）：人员扩展函数
+     * （L/P/C/F/N 人员变量）同样可用（通过线条件如 {@code _approvals.agreeCount >= 2}）。
      *
-     * @param currNode 审批节点定义
-     * @param options  提交参数（locale 用于错误信息本地化）
-     * @param varTrans 流程变量翻译（求值出口条件，_approveResult 等审批变量可引用）
-     * @return 命中的出口流转；无出口或条件全不命中且无 else 线时抛 653
+     * @param flowInst    流程实例（人员扩展函数上下文）
+     * @param preNodeInst 刚提交的审批节点实例（人员上下文与运行令牌来源）
+     * @param currNode    审批节点定义
+     * @param options     提交参数（locale 用于错误信息本地化）
+     * @param varTrans    流程变量翻译（求值出口条件，_approveResult 等审批变量可引用）
+     * @return 命中的出口流转；无出口抛 658（NextNodeNotFound），多线条件下
+     *         存在空条件或全不命中且无 else 线时抛 653（FlowDefineError）
      */
-    FlowTransition selectApproveExitTransition(NodeInfo currNode, FlowOptParamOptions options,
+    FlowTransition selectApproveExitTransition(FlowInstance flowInst, NodeInstance preNodeInst,
+                                               NodeInfo currNode, FlowOptParamOptions options,
                                                FlowVariableTranslate varTrans);
 
     /**

@@ -6,6 +6,8 @@ import {
   buildApproveMacroGraph,
   buildDefaultApproveRule,
   nodeHasApproveRule,
+  parseApproveModeFromOptParam,
+  switchApproveMacroStructure,
   type ApproveMacroIdFactory,
 } from './flow-approve-macro';
 import {
@@ -13,7 +15,7 @@ import {
   serializeApproveRuleValue,
   validateApproveRuleValue,
 } from './approve-rule-value';
-import type { FlowCanvasEdge } from './types';
+import type { FlowCanvasEdge, FlowCanvasNode } from './types';
 
 /** 确定性 id 工厂（快照测试可复现） */
 function createSequentialIdFactory(): ApproveMacroIdFactory & { calls: string[] } {
@@ -187,5 +189,177 @@ describe('ApproveRule 序列化往返', () => {
     expect(validateApproveRuleValue({ mode: 'W', reject: 'end' })).toBeTruthy();
     expect(validateApproveRuleValue({ mode: 'L', reject: 'end' })).toBeTruthy();
     expect(validateApproveRuleValue({ mode: 'F', reject: 'end' })).toBeTruthy();
+  });
+});
+
+describe('approve.urge 催办限次往返（H1）', () => {
+  it('parse 保留合法 dailyLimit，serialize 写回 urge 键', () => {
+    const rule = parseApproveRuleValue({
+      mode: 'L',
+      param: 'approverList',
+      reject: 'route',
+      urge: { dailyLimit: 2 },
+    });
+    expect(rule?.urge).toEqual({ dailyLimit: 2 });
+    expect(serializeApproveRuleValue(rule!)).toEqual({
+      mode: 'L',
+      param: 'approverList',
+      reject: 'route',
+      urge: { dailyLimit: 2 },
+    });
+    // 往返一致
+    expect(parseApproveRuleValue(serializeApproveRuleValue(rule!))).toEqual(rule);
+  });
+
+  it('非法 urge 归一丢弃（非对象忽略 / 负数/0/小数清空），不阻断面板其余修改', () => {
+    // 非对象形态（字符串/数组）整个忽略
+    for (const urge of ['2', [{ dailyLimit: 2 }]]) {
+      const rule = parseApproveRuleValue({ mode: 'S', reject: 'end', urge });
+      expect(rule?.urge).toBeUndefined();
+      expect(serializeApproveRuleValue(rule!)).toEqual({ mode: 'S' });
+    }
+    // 对象形态但 dailyLimit 非正整数：归一清空
+    for (const dailyLimit of [-1, 0, 1.5]) {
+      const rule = parseApproveRuleValue({ mode: 'S', reject: 'end', urge: { dailyLimit } });
+      expect(rule?.urge).toEqual({ dailyLimit: undefined });
+      expect(serializeApproveRuleValue(rule!)).toEqual({ mode: 'S' });
+    }
+    // 数字字符串形态与后端 getInteger 同口径放行
+    const numericString = parseApproveRuleValue({
+      mode: 'S',
+      reject: 'end',
+      urge: { dailyLimit: '3' },
+    });
+    expect(numericString?.urge).toEqual({ dailyLimit: 3 });
+  });
+
+  it('非法 dailyLimit 面板轻量校验给出提示', () => {
+    expect(
+      validateApproveRuleValue({ mode: 'S', reject: 'end', urge: { dailyLimit: 1.5 } }),
+    ).toBeTruthy();
+    expect(
+      validateApproveRuleValue({ mode: 'S', reject: 'end', urge: { dailyLimit: 2 } }),
+    ).toBeUndefined();
+  });
+});
+
+/** 构造画布节点（结构联动测试用） */
+function createCanvasNode(
+  id: string,
+  nodeType: FlowCanvasNode['data']['nodeType'],
+  properties: Record<string, unknown>,
+  position = { x: 100, y: 100 },
+): FlowCanvasNode {
+  return {
+    id,
+    type: 'flowNode',
+    position,
+    data: { nodeType, label: id, properties },
+  } as FlowCanvasNode;
+}
+
+function createCanvasEdge(id: string, source: string, target: string): FlowCanvasEdge {
+  return { id, type: 'flowEdge', source, target } as FlowCanvasEdge;
+}
+
+describe('switchApproveMacroStructure 模式切换联动（M4）', () => {
+  const approveOptParam = (mode: string) =>
+    JSON.stringify({ mode: 'form', approve: { mode, reject: 'end' } });
+
+  it('S→L 删除包裹 G：外部入边重连到 C，G→C 内部线与 G 节点移除', () => {
+    const nodes = [
+      createCanvasNode('node-start', 'start', {}),
+      createCanvasNode('node-g', 'instance', { multiInstType: 'U' }),
+      createCanvasNode('node-c', 'commonly', { optParam: approveOptParam('S') }),
+      createCanvasNode('node-end', 'end', {}),
+    ];
+    const edges = [
+      createCanvasEdge('edge-in', 'node-start', 'node-g'),
+      createCanvasEdge('edge-inner', 'node-g', 'node-c'),
+      createCanvasEdge('edge-out', 'node-c', 'node-end'),
+    ];
+    const result = switchApproveMacroStructure({
+      nodes,
+      edges,
+      approveNodeId: 'node-c',
+      nextMode: 'L',
+    });
+    expect(result).not.toBeNull();
+    expect(result!.nodes.map((node) => node.id)).toEqual(['node-start', 'node-c', 'node-end']);
+    // 外部入边重连到 C，G→C 内部线删除，C 自身出线保留
+    expect(result!.edges).toEqual([
+      createCanvasEdge('edge-in', 'node-start', 'node-c'),
+      createCanvasEdge('edge-out', 'node-c', 'node-end'),
+    ]);
+  });
+
+  it('L→S 插入 G：C 入边改连 G，加 G→C 内部线，G 带 multiInstType=U', () => {
+    const nodes = [
+      createCanvasNode('node-start', 'start', {}),
+      createCanvasNode('node-c', 'commonly', { optParam: approveOptParam('L') }),
+      createCanvasNode('node-end', 'end', {}),
+    ];
+    const edges = [
+      createCanvasEdge('edge-in', 'node-start', 'node-c'),
+      createCanvasEdge('edge-out', 'node-c', 'node-end'),
+    ];
+    const result = switchApproveMacroStructure({
+      nodes,
+      edges,
+      approveNodeId: 'node-c',
+      nextMode: 'S',
+      idFactory: {
+        nodeId: (prefix) => `${prefix}-new`,
+        edgeId: () => 'edge-new',
+      },
+    });
+    expect(result).not.toBeNull();
+    const router = result!.nodes.find((node) => node.id === 'instance-new');
+    expect(router?.data.nodeType).toBe('instance');
+    expect(router?.data.properties.multiInstType).toBe('U');
+    // C 的原入边改连 G，G→C 内部线追加，其余边不动（内部线为宏连线，带缺省流转属性）
+    expect(result!.edges.map((edge) => [edge.id, edge.source, edge.target])).toEqual([
+      ['edge-in', 'node-start', 'instance-new'],
+      ['edge-out', 'node-c', 'node-end'],
+      ['edge-new', 'instance-new', 'node-c'],
+    ]);
+    // G 在 C 上方（纵向布局缺省偏移）
+    const approve = result!.nodes.find((node) => node.id === 'node-c');
+    expect(router!.position.y).toBe(approve!.position.y - 110);
+  });
+
+  it('同族切换（S→W、L→F）不动图结构', () => {
+    const parallelNodes = [
+      createCanvasNode('node-g', 'instance', { multiInstType: 'U' }),
+      createCanvasNode('node-c', 'commonly', { optParam: approveOptParam('S') }),
+    ];
+    const parallelEdges = [createCanvasEdge('edge-inner', 'node-g', 'node-c')];
+    expect(
+      switchApproveMacroStructure({
+        nodes: parallelNodes,
+        edges: parallelEdges,
+        approveNodeId: 'node-c',
+        nextMode: 'W',
+      }),
+    ).toBeNull();
+
+    const serialNodes = [
+      createCanvasNode('node-c', 'commonly', { optParam: approveOptParam('L') }),
+    ];
+    expect(
+      switchApproveMacroStructure({
+        nodes: serialNodes,
+        edges: [],
+        approveNodeId: 'node-c',
+        nextMode: 'F',
+      }),
+    ).toBeNull();
+  });
+
+  it('optParam JSON 解析审批模式（坏 JSON / 无 approve 键返回 undefined）', () => {
+    expect(parseApproveModeFromOptParam(approveOptParam('W'))).toBe('W');
+    expect(parseApproveModeFromOptParam('{"mode":"form"}')).toBeUndefined();
+    expect(parseApproveModeFromOptParam('not-json')).toBeUndefined();
+    expect(parseApproveModeFromOptParam(undefined)).toBeUndefined();
   });
 });

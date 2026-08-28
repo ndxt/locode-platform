@@ -43,6 +43,7 @@ public class FlowNodeMaintenanceServiceImpl implements FlowNodeMaintenanceServic
     @Autowired private FlowTeamService flowTeamService;
     @Autowired private NotificationCenter notificationCenter;
     @Autowired private FlowWarningDao flowWarningDao;
+    @Autowired private org.springframework.context.MessageSource messageSource;
 
     @Override
     public void updateNodeInstUnit(String nodeInstId, String unitCode, UserInfo managerUser) {
@@ -185,8 +186,8 @@ public class FlowNodeMaintenanceServiceImpl implements FlowNodeMaintenanceServic
         if (dailyLimit != null
                 && flowWarningDao.countTodayWarnings(nodeInstId, "W") >= dailyLimit) {
             throw new ObjectException(WorkflowException.UrgeDailyLimitExceed,
-                    "催办次数超过当日限次 " + dailyLimit + "。流程 " + flowInst.getFlowInstId()
-                            + " 节点 " + nodeInstId + "。");
+                    FlowOptUtils.getI18nMessage(messageSource, "workflow.666.urge_daily_limit_exceed",
+                            null, dailyLimit, flowInst.getFlowInstId(), nodeInstId));
         }
         // 动态分配节点待办未落到具体人（taskAssigned=DYNAMIC，userCode 空），
         // 无人可催——直接拒绝而非静默跳过
@@ -203,15 +204,8 @@ public class FlowNodeMaintenanceServiceImpl implements FlowNodeMaintenanceServic
                 .content(message)
                 .module("workflow").method("warning").tag(nodeInstId);
         notificationCenter.sendMessage("system", nodeInst.getUserCode(), noticeMessage);
-        FlowWarning flowWarning = new FlowWarning();
-        // 与超时预警同一概念同一类型（"W"，同 FlowTimedTaskImpl 各预警方法），文案区分来源
-        flowWarning.setWarningType("W");
-        flowWarning.setObjType("N");
-        flowWarning.setFlowInstId(flowInst.getFlowInstId());
-        flowWarning.setNodeInstId(nodeInstId);
-        flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
-        flowWarning.setSendUsers(nodeInst.getUserCode());
-        flowWarning.setWarningMsg(message);
+        FlowWarning flowWarning = FlowWarning.of("W", "N", flowInst.getFlowInstId(),
+                nodeInstId, nodeInst.getUserCode(), message);
         flowWarningDao.saveNewObject(flowWarning);
         OperationLog urgeLog = FlowOptUtils.createActionLog(flowInst.getTopUnit(), urgeUser.getUserCode(),
                 nodeInst, "催办节点待办，时间：" + DatetimeOpt.convertDateToString(

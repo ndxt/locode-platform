@@ -5,7 +5,6 @@ import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.workflow.dto.ApproveRule;
 import net.locode.platform.workflow.po.NodeInfo;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.math.NumberUtils;
 
 /**
  * 业务交互节点（C）页面绑定的解析与统一出参组装。
@@ -152,10 +151,14 @@ public final class PageBindingSupport {
             if (param == null) {
                 return "approve.mode=W 时 param 不能为空（整数票数或 0-1 比率）";
             }
-            if (!NumberUtils.isCreatable(param)) {
+            // 十进制口径（与前端 mjs/面板校验对齐）：isCreatable 认 0x 十六进制
+            // 而 parseDouble 不认，'0x10' 会先过检后炸——统一 try-catch 安全解析
+            double value;
+            try {
+                value = Double.parseDouble(param);
+            } catch (NumberFormatException e) {
                 return "approve.param 非数字：" + param;
             }
-            double value = Double.parseDouble(param);
             if (value <= 0 || value > 1 && value != Math.floor(value)) {
                 return "approve.param 非法：" + param + "（应为正整数票数或 0-1 之间的比率）";
             }

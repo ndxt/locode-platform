@@ -36,10 +36,6 @@ import java.util.Set;
 @Service
 public class FlowApproveServiceImpl implements FlowApproveService {
 
-    /** 人员公式保留前缀（与 FlowAssigneeResolver.calcFormulaApprover 对齐） */
-    private static final String FORMULA_INITIATOR = "initiator.";
-    private static final String FORMULA_PRE_APPROVER = "preApprover.";
-
     @Autowired(required = false)
     private FlowAssigneeResolver flowAssigneeResolver;
 
@@ -186,8 +182,7 @@ public class FlowApproveServiceImpl implements FlowApproveService {
             return list.isEmpty() ? null : list;
         }
         if (flowAssigneeResolver != null && isFormulaParam(param)) {
-            Set<String> users = flowAssigneeResolver.calcFormulaApprover(flowInst, preNodeInst,
-                    param, varTrans);
+            Set<String> users = flowAssigneeResolver.calcFormulaApprover(flowInst, preNodeInst, param);
             return users == null || users.isEmpty() ? null : List.copyOf(users);
         }
         return null;
@@ -211,8 +206,7 @@ public class FlowApproveServiceImpl implements FlowApproveService {
             }
         }
         if (flowAssigneeResolver != null && isFormulaParam(param)) {
-            Set<String> users = flowAssigneeResolver.calcFormulaApprover(flowInst, preNodeInst,
-                    param, varTrans);
+            Set<String> users = flowAssigneeResolver.calcFormulaApprover(flowInst, preNodeInst, param);
             return users == null || users.isEmpty() ? null : users.iterator().next();
         }
         // 字面 userCode（链头直接配置具体人员）
@@ -220,7 +214,8 @@ public class FlowApproveServiceImpl implements FlowApproveService {
     }
 
     private boolean isFormulaParam(String param) {
-        return param.startsWith(FORMULA_INITIATOR) || param.startsWith(FORMULA_PRE_APPROVER);
+        return param.startsWith(FlowAssigneeResolver.FORMULA_INITIATOR_PREFIX)
+                || param.startsWith(FlowAssigneeResolver.FORMULA_PRE_APPROVER_PREFIX);
     }
 
     @Override
@@ -234,13 +229,16 @@ public class FlowApproveServiceImpl implements FlowApproveService {
         }
         String userCode = options.getUserCode();
         boolean isCreator = userCode.equals(flowInst.getUserCode());
+        // 已审集合只收同意类历史（M2 白盒审查修复）：曾 reject 的人不算"已审过"——
+        // reject≠end 策略（toPrev/toStart/route）下流程否决后继续运行，曾拒者再到达
+        // 后续审批节点时应正常提交真实意见，自动沿用会把他"曾经否决"静默翻转为同意
         boolean approvedBefore = false;
         if (flowInst.getFlowNodeInstances() != null) {
             for (NodeInstance ni : flowInst.getFlowNodeInstances()) {
                 if (!ni.getNodeInstId().equals(nodeInst.getNodeInstId())
                         && NodeInstance.NODE_STATE_COMPLETE.equals(ni.getNodeState())
                         && userCode.equals(ni.getUserCode())
-                        && StringUtils.isNotBlank(ni.getNodeOptTag())) {
+                        && ApproveSupport.isAgreeTag(ni.getNodeOptTag())) {
                     approvedBefore = true;
                     break;
                 }
@@ -249,7 +247,7 @@ public class FlowApproveServiceImpl implements FlowApproveService {
         if (!isCreator && !approvedBefore) {
             return false;
         }
-        // 沿用首次实际结果：首次为 reject 时流程早已否决，走不到后续环节，统一置 agree
+        // 沿用首次实际结果：已审集合只含同意（见上），自动置 agree 即"沿用其首次同意"
         options.setNodeOptTag(SubmitOptOptions.APPROVAL_RESULT_AGREE);
         options.setNodeOptDesc("自动通过(去重)");
         return true;

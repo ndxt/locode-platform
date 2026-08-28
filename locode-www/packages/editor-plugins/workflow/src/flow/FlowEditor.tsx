@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MarkerType } from '@xyflow/react';
 import {
+  DEFAULT_FLOW_EDGE_PROPERTIES,
   createFlowCanvasNode,
   createDefaultFlowDocument,
   flowDocumentToGraph,
@@ -33,6 +34,11 @@ import {
 } from '../flow-save-validation';
 import { areFlowSelectionsEqual, deleteFlowSelectedNodes } from '../flow-selection';
 import {
+  isParallelApproveMode,
+  parseApproveModeFromOptParam,
+  switchApproveMacroStructure,
+} from '../flow-approve-macro';
+import {
   buildFlowBranchEdgeDefaults,
   buildFlowBranchRouteHandleId,
   prepareFlowBranchRoutesForPersist,
@@ -63,12 +69,6 @@ const BRANCH_ROUTE_NODE_X_OFFSET = 240;
 const BRANCH_ROUTE_NODE_Y_GAP = 112;
 const BRANCH_ROUTE_NODE_COLLISION_WIDTH = 144;
 const BRANCH_ROUTE_NODE_COLLISION_HEIGHT = 72;
-
-const DEFAULT_FLOW_EDGE_PROPERTIES = {
-  label: '',
-  limitType: 'I',
-  canIgnore: 'F',
-};
 
 function createShortId(existingIds: Set<string>, prefix: string): string {
   for (let index = 0; index < 100; index += 1) {
@@ -469,7 +469,8 @@ export function FlowEditor({
 
   const handleNodePropertiesChange = useCallback(
     (nodeId: string, patch: Record<string, unknown>) => {
-      const nextNodes = nodesRef.current.map((node) => {
+      const targetNode = nodesRef.current.find((node) => node.id === nodeId);
+      let nextNodes = nodesRef.current.map((node) => {
         if (node.id !== nodeId) {
           return node;
         }
@@ -492,9 +493,36 @@ export function FlowEditor({
           },
         };
       });
+      let nextEdges = edgesRef.current;
+      // 审批模式切换图结构联动（M4）：approve.mode 跨语义族（{S,O,W}↔{L,F}）时
+      // 增删包裹 C 的 instance(U) 节点，与属性变更同批持久化（撤销重做原子）
+      if (typeof patch.optParam === 'string' && targetNode?.data.nodeType === 'commonly') {
+        const previousMode = parseApproveModeFromOptParam(targetNode.data.properties.optParam);
+        const nextMode = parseApproveModeFromOptParam(patch.optParam);
+        if (
+          previousMode &&
+          nextMode &&
+          isParallelApproveMode(previousMode) !== isParallelApproveMode(nextMode)
+        ) {
+          const switched = switchApproveMacroStructure({
+            nodes: nextNodes,
+            edges: nextEdges,
+            approveNodeId: nodeId,
+            nextMode,
+            horizontalLayout:
+              resolveFlowDocumentLayoutDirection(history.document.attrs) === 'horizontal',
+          });
+          if (switched) {
+            nextNodes = switched.nodes;
+            nextEdges = switched.edges;
+          }
+        }
+      }
       nodesRef.current = nextNodes;
+      edgesRef.current = nextEdges;
       setNodes(nextNodes);
-      persistDocument(buildDocument(nextNodes, edgesRef.current, history.document.attrs));
+      setEdges(nextEdges);
+      persistDocument(buildDocument(nextNodes, nextEdges, history.document.attrs));
     },
     [buildDocument, history.document.attrs, persistDocument],
   );

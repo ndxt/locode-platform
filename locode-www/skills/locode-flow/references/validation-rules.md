@@ -28,8 +28,9 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `.flow` start nodes must appear exactly once; end nodes must appear at least once.
 - `.flow` edges must reference existing `startNodeId` and `endNodeId`.
 - `.flow` `commonly` nodes must include `optCode`, `optType`, and `roleType`; `roleType: "EN"` requires `powerExp`, and other non-`NO` role types require `roleCode`.
-- `.flow` `commonly` `optParam.approve` rules (same rules as backend publish validation): `mode` must be one of `S/O/W/L/F`; `W/L/F` require `param`; `W` `param` must be a positive integer vote count or a `0`–`1` ratio; `reject` must be one of `end/toStart/toPrev/route`; `maxChainLength` and `urge.dailyLimit` must be positive integers.
-- `.flow` `commonly` nodes with `optParam.approve` must have at least one exit edge, at least one exit edge with a non-empty `transCondition`, and — when `approve.reject` is `route` — a reject exit edge besides the `_approveResult == 'agree'` pass edge.
+- `.flow` `commonly` `optParam.approve` rules (same rules as backend publish validation): `mode` must be one of `S/O/W/L/F`; `W/L/F` require `param`; `W` `param` must parse as a decimal number, be `> 0`, and be an integer when `>= 1` (vote count or `0`–`1` ratio; `1.0`, `.5`, `2` pass; `abc`, `0`, negatives, and fractions between 1 and 2 fail); `reject` must be one of `end/toStart/toPrev/route`; `maxChainLength` and `urge.dailyLimit` must be positive integers.
+- `.flow` `commonly` nodes with `optParam.approve` must have at least one exit edge; a single exit edge is fine without a condition (backend takes the only edge directly), but with multiple exit edges every one must carry a non-empty `transCondition`; when `approve.reject` is `route` there must also be a reject exit edge besides the `_approveResult == 'agree'` pass edge.
+- `.flow` `commonly` nodes with parallel `optParam.approve.mode` (`S/O/W`) must sit behind an `instance` node with `multiInstType: "U"` (an incoming edge from that router); serial modes (`L/F`) must not sit behind an `instance(U)` wrapper.
 - `.flow` `auto`, `child`, `synchro`, `instance`, and `converge` nodes are checked against the workflow plugin's required property rules.
 
 ## Known Limits

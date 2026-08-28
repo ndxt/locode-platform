@@ -12,9 +12,11 @@ import {
 
 /**
  * 审批规则结构化编辑（A3-2，workflow-approve-mode-plan §4.3/§4.4/§4.5）：
- * optParam JSON 的 approve 键 —— {mode, param, reject, maxChainLength}，
+ * optParam JSON 的 approve 键 —— {mode, param, reject, maxChainLength, urge}，
  * 与 viewPageId/params 同居（PageBinding JSON）。后端 PageBindingSupport
  * 发布时校验（W 票决参数形态 / L 列表变量名 / F 首审人必填）。
+ * urge.dailyLimit 为催办限次：催办与系统超时预警同概念（同一定时提醒通道），
+ * 该值是节点每日提醒合计上限，留空不限。
  */
 export type { ApproveRuleMode, ApproveRuleValue } from '../approve-rule-value';
 
@@ -130,6 +132,23 @@ export function ApproveRuleField({
         disabled={Boolean(disabled)}
         onChange={(reject) => commit({ reject })}
       />
+      <div className="flow-field" data-field="approve-urge-daily-limit">
+        <span className="flow-field-label">催办限次（每日）</span>
+        <Input
+          size="small"
+          style={{ width: '100%' }}
+          disabled={Boolean(disabled)}
+          value={draft.urge?.dailyLimit ?? ''}
+          placeholder="留空不限（与超时预警同通道的每日提醒合计上限）"
+          onChange={(e) => {
+            const raw = e.target.value.trim();
+            const numeric = Number(raw);
+            commit({
+              urge: raw && Number.isFinite(numeric) ? { dailyLimit: numeric } : undefined,
+            });
+          }}
+        />
+      </div>
       {draft.mode === 'L' || draft.mode === 'F' ? (
         <div className="flow-field" data-field="approve-max-chain">
           <span className="flow-field-label">链长上限（防循环加签，可选）</span>

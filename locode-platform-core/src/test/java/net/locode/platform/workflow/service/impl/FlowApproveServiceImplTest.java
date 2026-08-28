@@ -313,7 +313,7 @@ class FlowApproveServiceImplTest {
 
         net.locode.platform.workflow.service.FlowAssigneeResolver resolver =
                 org.mockito.Mockito.mock(net.locode.platform.workflow.service.FlowAssigneeResolver.class);
-        org.mockito.Mockito.when(resolver.calcFormulaApprover(flowInst, null, "initiator.leader", varTrans))
+        org.mockito.Mockito.when(resolver.calcFormulaApprover(flowInst, null, "initiator.leader"))
                 .thenReturn(new java.util.LinkedHashSet<>(List.of("boss")));
         java.lang.reflect.Field field = FlowApproveServiceImpl.class.getDeclaredField("flowAssigneeResolver");
         field.setAccessible(true);
@@ -327,7 +327,7 @@ class FlowApproveServiceImplTest {
             assertEquals("boss", service.resolveFirstApprover(flowInst, null, fNode, varTrans));
 
             // L 首人 = 公式解析列表首项（公式无对应变量时按解析顺序作为逐层列表）
-            org.mockito.Mockito.when(resolver.calcFormulaApprover(flowInst, null, "preApprover.leader", varTrans))
+            org.mockito.Mockito.when(resolver.calcFormulaApprover(flowInst, null, "preApprover.leader"))
                     .thenReturn(new java.util.LinkedHashSet<>(List.of("l1", "l2")));
             net.locode.platform.workflow.po.NodeInfo lNode = new net.locode.platform.workflow.po.NodeInfo();
             lNode.setOptParam(com.alibaba.fastjson2.JSONObject.parseObject(
@@ -379,6 +379,21 @@ class FlowApproveServiceImplTest {
         SubmitOptOptions options = submitOptions("u2");
         options.setNodeOptTag("agree");
         assertFalse(service.applyAutoApprove(flowInst, active("n1", "1.1", "u2"), options));
+        assertEquals("agree", options.getNodeOptTag());
+        assertNull(options.getNodeOptDesc());
+    }
+
+    @Test
+    void applyAutoApprove_rejectHistoryDoesNotCarryOver() {
+        // M2 修复：曾 reject 的用户不算"已审过"——非 end 拒绝策略下流程继续运行，
+        // 该用户再到达后续审批节点时须正常提交真实意见，不得被自动沿用翻转为 agree
+        FlowInstance flowInst = flowInst(
+                completed("n0", "1", "u1", "reject"),
+                active("n1", "1.1", "u1"));
+        flowInst.setUserCode("u9");
+        SubmitOptOptions options = submitOptions("u1");
+        options.setNodeOptTag("agree");
+        assertFalse(service.applyAutoApprove(flowInst, flowInst.getFlowNodeInstances().get(1), options));
         assertEquals("agree", options.getNodeOptTag());
         assertNull(options.getNodeOptDesc());
     }

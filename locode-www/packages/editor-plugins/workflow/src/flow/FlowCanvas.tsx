@@ -15,7 +15,11 @@ import '@xyflow/react/dist/style.css';
 import { CanvasToolRail, CanvasZoomHud, type CanvasToolMode } from '@shenbi/editor-ui';
 import type { CanvasRendererHostRuntime } from '@shenbi/editor-plugin-api';
 import { Focus, LocateFixed, WandSparkles } from 'lucide-react';
-import { createFlowCanvasGroupNode, createFlowCanvasNode } from '../flow-document';
+import {
+  DEFAULT_FLOW_EDGE_PROPERTIES,
+  createFlowCanvasGroupNode,
+  createFlowCanvasNode,
+} from '../flow-document';
 import { applyWorkflowAutoLayout } from '../flow-auto-layout';
 import {
   applyFlowNodePortToEdges,
@@ -136,12 +140,6 @@ const FLOW_INSERT_PANEL_HEIGHT = 440;
 const FLOW_CONTEXT_MENU_WIDTH = 200;
 const FLOW_CONTEXT_MENU_HEIGHT = 188;
 const FIT_VIEW_MAX_ZOOM = 1;
-
-const DEFAULT_FLOW_EDGE_PROPERTIES = {
-  label: '',
-  limitType: 'I',
-  canIgnore: 'F',
-};
 
 const REAL_FLOW_NODE_TYPES = new Set<FlowNodeType>([
   'start',

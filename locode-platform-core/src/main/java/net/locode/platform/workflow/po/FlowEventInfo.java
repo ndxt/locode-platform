@@ -1,6 +1,8 @@
 package net.locode.platform.workflow.po;
 
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -18,6 +20,10 @@ public class FlowEventInfo {
 
     @Id
     @Column(name = "FLOW_EVENT_ID")
+    // 落库时为 null 自动生成 UUID22——与 FlowWarning 同款修复：此前缺失该注解，
+    // FlowEventManagerImpl.saveNewEvent 不设主键，executeAutoNode 的 M 型节点与
+    // flowScript 的 event 函数两条真实路径 insert 均因主键 NULL 报错
+    @ValueGenerator(strategy = GeneratorType.UUID22)
     @Schema(title = "事件ID")
     private String flowEventId;
 

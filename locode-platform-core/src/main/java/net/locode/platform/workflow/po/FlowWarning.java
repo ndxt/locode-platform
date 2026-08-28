@@ -15,6 +15,32 @@ import java.util.Date;
 public class FlowWarning {
 
     /**
+     * 落表记录工厂（L4 收敛：催办/审批结果通知/定时任务预警三处共用的字段组装，
+     * warningTime 取当前时刻，主键由 @ValueGenerator 生成，moduleId/stageCode
+     * 由个别调用方自行补设）。
+     *
+     * @param warningType 预警类型（W 预警/催办、E 超时动作、A 审批结果、R 重试、D 死信）
+     * @param objType     对象类别（N 节点 / F 流程 / S 阶段）
+     * @param flowInstId  流程实例 ID
+     * @param nodeInstId  节点实例 ID
+     * @param sendUsers   接收人（催办单人 / 通知多人列表字符串）
+     * @param warningMsg  消息文案
+     * @return 已就绪待落表的预警记录
+     */
+    public static FlowWarning of(String warningType, String objType, String flowInstId,
+            String nodeInstId, String sendUsers, String warningMsg) {
+        FlowWarning warning = new FlowWarning();
+        warning.setWarningType(warningType);
+        warning.setObjType(objType);
+        warning.setFlowInstId(flowInstId);
+        warning.setNodeInstId(nodeInstId);
+        warning.setSendUsers(sendUsers);
+        warning.setWarningMsg(warningMsg);
+        warning.setWarningTime(new Date());
+        return warning;
+    }
+
+    /**
      * 计时状态 N 为未开始（只用于阶段） F 不计是 、T 计时 、P 暂停 、 W 已预警 、 E 已逾期处理、 S 同步节点
      */
     //不计时 F、 计时 T(有期限)、暂停P 忽略(无期限)
