@@ -121,6 +121,8 @@ function buildBackendNode(node: FlowDocumentNode): BackendFlowNode {
   if (typeof props.stageCode === 'string') backendNode.stageCode = props.stageCode;
   if (typeof props.optType === 'string') backendNode.optType = props.optType;
   if (typeof props.optCode === 'string') backendNode.optCode = props.optCode;
+  if (typeof props.optBean === 'string') backendNode.optBean = props.optBean;
+  if (typeof props.messageCode === 'string') backendNode.messageCode = props.messageCode;
   if (backendNodeOptParam !== undefined) backendNode.optParam = backendNodeOptParam;
   if (typeof props.subFlowCode === 'string') backendNode.subFlowCode = props.subFlowCode;
   if (typeof props.roleType === 'string') backendNode.roleType = props.roleType;
@@ -198,6 +200,8 @@ function buildFrontendNode(backendNode: BackendFlowNode): FlowDocumentNode {
   if (backendNode.stageCode) properties.stageCode = backendNode.stageCode;
   if (nodeType !== 'R' && backendNode.optType) properties.optType = backendNode.optType;
   if (backendNode.optCode) properties.optCode = backendNode.optCode;
+  if (backendNode.optBean) properties.optBean = backendNode.optBean;
+  if (backendNode.messageCode) properties.messageCode = backendNode.messageCode;
   if (frontendOptParam !== undefined) properties.optParam = frontendOptParam;
   if (backendNode.subFlowCode) properties.subFlowCode = backendNode.subFlowCode;
   if (backendNode.roleType) properties.roleType = backendNode.roleType;

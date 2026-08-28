@@ -1113,6 +1113,8 @@ export interface BackendFlowNode {
   nodeType: string;
   optType?: string | undefined;
   optCode?: string | undefined;
+  optBean?: string | undefined;
+  messageCode?: string | undefined;
   optParam?: unknown | undefined;
   subFlowCode?: string | undefined;
   roleType?: string | undefined;
