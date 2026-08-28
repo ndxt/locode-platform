@@ -195,6 +195,22 @@ describe('contract-keys snapshot', () => {
     expect(props.toolAllowlist).toBeUndefined();
   });
 
+  it('WorkflowInstanceGraph exposes read-only graph data and display settings', () => {
+    const graph = builtinContractMap.WorkflowInstanceGraph;
+    const props = contractPropsToRecord(graph.props);
+
+    expect(graph.runtimeType).toBe('locode.WorkflowInstanceGraph');
+    expect(graph.category).toBe('data-display');
+    expect(graph.children?.type).toBe('none');
+    expect(props.data).toMatchObject({ type: 'any', setterGroup: 'data' });
+    expect(props.flowInstId).toMatchObject({ type: 'string', setterGroup: 'data' });
+    expect(props.flowCode).toMatchObject({ type: 'string', setterGroup: 'data' });
+    expect(props.height).toMatchObject({ default: 520, setterGroup: 'display' });
+    expect(props.fitView).toMatchObject({ default: true, setterGroup: 'display' });
+    expect(props.showMinimap).toMatchObject({ default: false, setterGroup: 'display' });
+    expect(props.showLegend).toMatchObject({ default: true, setterGroup: 'display' });
+  });
+
   it('Table contract exposes setter groups for the grouped setter panel', () => {
     const table = builtinContractMap.Table;
     const props = contractPropsToRecord(table.props);

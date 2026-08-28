@@ -1,4 +1,14 @@
-import { forwardRef, lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import {
+  forwardRef,
+  lazy,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+  type LazyExoticComponent,
+} from 'react';
 import dayjs, { type Dayjs } from 'dayjs';
 import AntdApp from 'antd/es/app';
 import ConfigProvider from 'antd/es/config-provider';
@@ -16,9 +26,13 @@ import {
 import { Container, createResolver, PageEmbed } from '@shenbi/engine';
 import { AntdSchemaIcon } from './AntdSchemaIcon';
 import { FileUpload } from './FileUpload';
+import { FileUploadRuntimeContext } from './file-upload-context';
 import { AgentBubble } from './agent/AgentBubble';
+import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
+import { LocodeFlowInstanceApi } from '../../../locode-shell/src/locode/flow-instance-resources';
 import {
   DictionaryPicker,
+  WorkflowInstanceGraph,
   UnitPicker,
   UnitUserPicker,
   UserPicker,
@@ -547,6 +561,66 @@ const SafeRangePicker = forwardRef(function SafeRangePicker(props: any, ref: any
 Object.assign(SafeForm, Form);
 Object.assign(SafeMobileForm, MobileForm);
 
+function RuntimeWorkflowInstanceGraph({
+  data,
+  flowInstId,
+  flowCode,
+  ...props
+}: ComponentProps<typeof WorkflowInstanceGraph> & {
+  flowInstId?: string;
+  flowCode?: string;
+}) {
+  const runtimeContext = useContext(FileUploadRuntimeContext);
+  const [loadedData, setLoadedData] = useState<unknown>();
+  const [loadError, setLoadError] = useState<string>();
+  const api = useMemo(
+    () => new LocodeFlowInstanceApi(new LocodeApiClient(runtimeContext.apiPrefix)),
+    [runtimeContext.apiPrefix],
+  );
+
+  useEffect(() => {
+    if (data != null || !flowInstId?.trim()) {
+      setLoadedData(undefined);
+      setLoadError(undefined);
+      return;
+    }
+    let cancelled = false;
+    setLoadedData(undefined);
+    setLoadError(undefined);
+    void api
+      .getInstanceGraph({ flowInstId: flowInstId.trim(), flowCode: flowCode?.trim() })
+      .then((result) => {
+        if (cancelled) return;
+        const runtimeNodes = [
+          ...(Array.isArray(result.nodeRecords) ? result.nodeRecords : []),
+          ...(Array.isArray(result.nodeViews) ? result.nodeViews : []),
+          ...((result.viewFlowInst as { nodes?: unknown[] } | undefined)?.nodes ?? []),
+        ];
+        setLoadedData({ ...result, nodes: runtimeNodes });
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setLoadError(error instanceof Error ? error.message : '流程实例图加载失败');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, data, flowCode, flowInstId]);
+
+  return (
+    <WorkflowInstanceGraph
+      {...props}
+      data={
+        data ??
+        loadedData ??
+        (loadError ? { flow: { nodes: [], edges: [] }, error: loadError } : undefined)
+      }
+      emptyText={loadError || props.emptyText || (flowInstId ? '流程图加载中…' : '暂无流程图数据')}
+    />
+  );
+}
+
 const staticRuntimeComponents: RuntimeComponentMap = {
   App: AntdApp,
   ConfigProvider,
@@ -562,6 +636,7 @@ const staticRuntimeComponents: RuntimeComponentMap = {
   DictionaryPicker,
   UnitUserPicker,
   AgentBubble,
+  WorkflowInstanceGraph: RuntimeWorkflowInstanceGraph,
   Select: SafeSelect as ComponentType<any>,
   Table: SafeTable as ComponentType<any>,
   DatePicker: SafeDatePicker as ComponentType<any>,

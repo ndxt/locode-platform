@@ -42,6 +42,7 @@ import { AntdSchemaIcon } from './AntdSchemaIcon';
 import {
   DictionaryPicker,
   SystemPickerRuntimeProvider,
+  WorkflowInstanceGraph,
   UnitPicker,
   UnitUserPicker,
   UserPicker,
@@ -56,6 +57,7 @@ pageResolver.register('DictionaryPicker', DictionaryPicker);
 pageResolver.register('UserPicker', UserPicker);
 pageResolver.register('UnitPicker', UnitPicker);
 pageResolver.register('UnitUserPicker', UnitUserPicker);
+pageResolver.register('WorkflowInstanceGraph', WorkflowInstanceGraph);
 
 const OriginalForm = antd.Form;
 const OriginalModal = antd.Modal;
