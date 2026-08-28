@@ -28,6 +28,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `.flow` start nodes must appear exactly once; end nodes must appear at least once.
 - `.flow` edges must reference existing `startNodeId` and `endNodeId`.
 - `.flow` `commonly` nodes must include `optCode`, `optType`, and `roleType`; `roleType: "EN"` requires `powerExp`, and other non-`NO` role types require `roleCode`.
+- `.flow` `commonly` `optParam.approve` rules (same rules as backend publish validation): `mode` must be one of `S/O/W/L/F`; `W/L/F` require `param`; `W` `param` must be a positive integer vote count or a `0`–`1` ratio; `reject` must be one of `end/toStart/toPrev/route`; `maxChainLength` and `urge.dailyLimit` must be positive integers.
+- `.flow` `commonly` nodes with `optParam.approve` must have at least one exit edge, at least one exit edge with a non-empty `transCondition`, and — when `approve.reject` is `route` — a reject exit edge besides the `_approveResult == 'agree'` pass edge.
 - `.flow` `auto`, `child`, `synchro`, `instance`, and `converge` nodes are checked against the workflow plugin's required property rules.
 
 ## Known Limits

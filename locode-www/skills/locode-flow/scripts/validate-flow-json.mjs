@@ -201,12 +201,115 @@ function validateDeadlineProperties(filePath, nodePath, properties) {
   }
 }
 
+/** 解析 commonly 节点 optParam JSON 字符串里的 approve 键；无/坏 JSON 返回 null */
+function parseApproveRule(properties) {
+  const raw = properties.optParam;
+  if (typeof raw !== 'string' || !raw.trim().startsWith('{')) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!isObject(parsed) || !isObject(parsed.approve)) return null;
+    return parsed.approve;
+  } catch {
+    return null;
+  }
+}
+
+const APPROVE_MODES = new Set(['S', 'O', 'W', 'L', 'F']);
+const APPROVE_REJECTS = new Set(['end', 'toStart', 'toPrev', 'route']);
+
+/**
+ * optParam.approve 校验（与后端发布校验 PageBindingSupport.validateApproveFormat 同规则）：
+ * mode 枚举、W/L/F 必带 param、W 参数形态（正整数票数或 0-1 比率）、
+ * reject 枚举、maxChainLength/urge.dailyLimit 正整数。
+ */
+function validateApproveRule(filePath, nodePath, properties) {
+  const approve = parseApproveRule(properties);
+  if (approve === null) return;
+
+  const mode = approve.mode;
+  if (!APPROVE_MODES.has(mode)) {
+    errors.push(`${filePath}: ${nodePath}.properties.optParam.approve.mode "${mode}" is not one of S/O/W/L/F`);
+    return;
+  }
+  if ((mode === 'W' || mode === 'L' || mode === 'F') && isBlank(approve.param)) {
+    errors.push(`${filePath}: ${nodePath}.properties.optParam.approve.param is required for mode ${mode}`);
+  }
+  if (mode === 'W' && !isBlank(approve.param)) {
+    const param = String(approve.param).trim();
+    const isVoteCount = /^\d+$/.test(param) && Number.parseInt(param, 10) > 0;
+    const isRatio = /^\d+(\.\d+)?$/.test(param) && Number.parseFloat(param) > 0 && Number.parseFloat(param) < 1;
+    if (!isVoteCount && !isRatio) {
+      errors.push(`${filePath}: ${nodePath}.properties.optParam.approve.param "${param}" must be a positive integer vote count or a 0-1 ratio`);
+    }
+  }
+  if (approve.reject !== undefined && !APPROVE_REJECTS.has(approve.reject)) {
+    errors.push(`${filePath}: ${nodePath}.properties.optParam.approve.reject "${approve.reject}" is not one of end/toStart/toPrev/route`);
+  }
+  if (approve.maxChainLength !== undefined &&
+      !(Number.isInteger(approve.maxChainLength) && approve.maxChainLength > 0)) {
+    errors.push(`${filePath}: ${nodePath}.properties.optParam.approve.maxChainLength must be a positive integer`);
+  }
+  if (approve.urge !== undefined && approve.urge !== null && !isObject(approve.urge)) {
+    errors.push(`${filePath}: ${nodePath}.properties.optParam.approve.urge must be an object`);
+  }
+  if (isObject(approve.urge) && approve.urge.dailyLimit !== undefined &&
+      !(Number.isInteger(approve.urge.dailyLimit) && approve.urge.dailyLimit > 0)) {
+    errors.push(`${filePath}: ${nodePath}.properties.optParam.approve.urge.dailyLimit must be a positive integer`);
+  }
+}
+
+/**
+ * 带 approve 规则的 C 节点出口检查（组收敛后走条件选线）：
+ * 至少一条出线；至少一条出线带非空 transCondition；reject=route 时必须有
+ * 通过条件之外的否决出线（else 或自定义表达式）。
+ */
+function validateApproveExits(filePath, doc) {
+  const approveNodes = new Map();
+  doc.nodes.forEach((node) => {
+    if (!isObject(node) || node.type !== 'commonly' || !isObject(node.properties)) return;
+    const approve = parseApproveRule(node.properties);
+    if (approve !== null) approveNodes.set(node.id, approve);
+  });
+  if (approveNodes.size === 0) return;
+
+  const outgoing = new Map();
+  for (const nodeId of approveNodes.keys()) outgoing.set(nodeId, []);
+  doc.edges.forEach((edge) => {
+    if (!isObject(edge) || typeof edge.startNodeId !== 'string') return;
+    if (outgoing.has(edge.startNodeId)) outgoing.get(edge.startNodeId).push(edge);
+  });
+
+  for (const [nodeId, approve] of approveNodes) {
+    const edges = outgoing.get(nodeId) || [];
+    if (edges.length === 0) {
+      errors.push(`${filePath}: commonly node "${nodeId}" with optParam.approve must have at least one exit edge`);
+      continue;
+    }
+    const conditions = edges.map((edge) =>
+      String(edge.properties?.transCondition ?? '').trim(),
+    );
+    if (!conditions.some((condition) => condition.length > 0)) {
+      errors.push(`${filePath}: commonly node "${nodeId}" with optParam.approve must have at least one conditional exit edge (transCondition)`);
+    }
+    if (approve.reject === 'route') {
+      const PASS_CONDITION = "_approveResult == 'agree'";
+      const hasRejectExit = conditions.some(
+        (condition) => condition.length > 0 && condition !== PASS_CONDITION,
+      );
+      if (!hasRejectExit) {
+        errors.push(`${filePath}: commonly node "${nodeId}" with approve.reject "route" must have a reject exit edge (transCondition "else" or a custom expression)`);
+      }
+    }
+  }
+}
+
 function validateWorkflowNodeProperties(filePath, nodePath, type, properties) {
   if (type === 'commonly') {
     if (isBlank(properties.optCode)) errors.push(`${filePath}: ${nodePath}.properties.optCode is required`);
     if (isBlank(properties.optType)) errors.push(`${filePath}: ${nodePath}.properties.optType is required`);
     validateRoleAssignment(filePath, nodePath, properties);
     validateDeadlineProperties(filePath, nodePath, properties);
+    validateApproveRule(filePath, nodePath, properties);
   }
 
   if (type === 'auto') {
@@ -336,6 +439,8 @@ function validateFlowDocument(filePath, doc) {
 
   if (startCount !== 1) errors.push(`${filePath}: workflow-flow must include exactly one start node`);
   if (endCount < 1) errors.push(`${filePath}: workflow-flow must include at least one end node`);
+
+  validateApproveExits(filePath, doc);
 
   doc.edges.forEach((edge, index) => {
     const edgePath = `edges[${index}]`;

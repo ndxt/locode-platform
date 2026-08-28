@@ -6,7 +6,7 @@ Source: `packages/schema/contracts/gateway`
 - kind: `flow-status`
 - nodeType: `flow-status`
 - category: `gateway-workflow`
-- description: 获取流程状态
+- description: 管理流程实例状态（停止/暂停/激活/删除）与节点状态（暂停/激活/强制修改）
 
 ## Config Props
 

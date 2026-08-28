@@ -6,26 +6,60 @@
     "flowName": "考勤审批流程",
     "flowTag": "attendance-approval",
     "expireOpt": "O",
-    "flowDesc": "一段式考勤审批流程"
+    "flowDesc": "会签+逐层+自由链三段审批：第一段全员会签，第二段按 approverList 逐层审批，第三段首审人自由加签"
   },
   "nodes": [
     {
       "id": "node-start",
       "type": "start",
       "x": 80,
-      "y": 120,
+      "y": 320,
       "properties": {
         "nodeName": "开始",
         "nodeType": "A"
       }
     },
     {
-      "id": "node-approve",
-      "type": "commonly",
-      "x": 360,
-      "y": 120,
+      "id": "node-sign-expand",
+      "type": "instance",
+      "x": 300,
+      "y": 320,
       "properties": {
-        "nodeName": "审批处理",
+        "nodeName": "会签人展开",
+        "nodeType": "R",
+        "routerType": "G",
+        "multiInstType": "U",
+        "unitExp": "initiatorUnit",
+        "roleType": "R",
+        "roleCode": "attendance-approver"
+      }
+    },
+    {
+      "id": "node-sign",
+      "type": "commonly",
+      "x": 520,
+      "y": 320,
+      "properties": {
+        "nodeName": "部门会签",
+        "nodeType": "C",
+        "noticeType": "R",
+        "type": "commonly",
+        "limitType": "N",
+        "expireOpt": "O",
+        "optCode": "6e3d9a21a017",
+        "optType": "A",
+        "roleType": "EN",
+        "powerExp": "hasRole('attendance-approver')",
+        "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"S\",\"reject\":\"route\"}}"
+      }
+    },
+    {
+      "id": "node-layer",
+      "type": "commonly",
+      "x": 760,
+      "y": 320,
+      "properties": {
+        "nodeName": "逐层审批",
         "nodeType": "C",
         "noticeType": "N",
         "type": "commonly",
@@ -34,37 +68,117 @@
         "optCode": "6e3d9a21a017",
         "optType": "A",
         "roleType": "EN",
-        "powerExp": "hasRole('attendance-approver')"
+        "powerExp": "hasRole('attendance-manager')",
+        "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"L\",\"param\":\"approverList\",\"reject\":\"route\",\"urge\":{\"dailyLimit\":2}}}"
+      }
+    },
+    {
+      "id": "node-free",
+      "type": "commonly",
+      "x": 1000,
+      "y": 320,
+      "properties": {
+        "nodeName": "自由链审批",
+        "nodeType": "C",
+        "noticeType": "N",
+        "type": "commonly",
+        "limitType": "N",
+        "expireOpt": "O",
+        "optCode": "6e3d9a21a017",
+        "optType": "A",
+        "roleType": "EN",
+        "powerExp": "hasRole('attendance-final-approver')",
+        "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"F\",\"param\":\"firstApprover\",\"reject\":\"toStart\",\"maxChainLength\":10}}"
       }
     },
     {
       "id": "node-end",
       "type": "end",
-      "x": 640,
-      "y": 120,
+      "x": 1240,
+      "y": 320,
       "properties": {
         "nodeName": "结束",
+        "nodeType": "F"
+      }
+    },
+    {
+      "id": "node-rejected",
+      "type": "end",
+      "x": 760,
+      "y": 560,
+      "properties": {
+        "nodeName": "审批否决结束",
         "nodeType": "F"
       }
     }
   ],
   "edges": [
     {
-      "id": "edge-start-approve",
+      "id": "edge-start-expand",
       "startNodeId": "node-start",
-      "endNodeId": "node-approve",
+      "endNodeId": "node-sign-expand",
       "type": "customLine",
       "properties": {
         "transName": "提交审批"
       }
     },
     {
-      "id": "edge-approve-end",
-      "startNodeId": "node-approve",
+      "id": "edge-expand-sign",
+      "startNodeId": "node-sign-expand",
+      "endNodeId": "node-sign",
+      "type": "customLine",
+      "properties": {
+        "transName": "逐人展开"
+      }
+    },
+    {
+      "id": "edge-sign-pass",
+      "startNodeId": "node-sign",
+      "endNodeId": "node-layer",
+      "type": "customLine",
+      "properties": {
+        "transName": "会签通过",
+        "transCondition": "_approveResult == 'agree'"
+      }
+    },
+    {
+      "id": "edge-sign-reject",
+      "startNodeId": "node-sign",
+      "endNodeId": "node-rejected",
+      "type": "customLine",
+      "properties": {
+        "transName": "会签否决",
+        "transCondition": "else"
+      }
+    },
+    {
+      "id": "edge-layer-pass",
+      "startNodeId": "node-layer",
+      "endNodeId": "node-free",
+      "type": "customLine",
+      "properties": {
+        "transName": "逐层通过",
+        "transCondition": "_approveResult == 'agree'"
+      }
+    },
+    {
+      "id": "edge-layer-reject",
+      "startNodeId": "node-layer",
+      "endNodeId": "node-rejected",
+      "type": "customLine",
+      "properties": {
+        "transName": "逐层否决",
+        "transCondition": "else"
+      }
+    },
+    {
+      "id": "edge-free-pass",
+      "startNodeId": "node-free",
       "endNodeId": "node-end",
       "type": "customLine",
       "properties": {
-        "transName": "审批完成"
+        "transName": "自由链通过",
+        "transCondition": "_approveResult == 'agree'"
       }
     }
   ],
@@ -72,5 +186,5 @@
   "stages": [],
   "roles": [],
   "organizes": [],
-  "viewport": { "x": 0, "y": 0, "zoom": 1 }
+  "viewport": { "x": 0, "y": 0, "zoom": 0.8 }
 }

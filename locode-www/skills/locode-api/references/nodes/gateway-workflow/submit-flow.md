@@ -13,6 +13,10 @@ Source: `packages/schema/contracts/gateway`
 - `nodeInstId`: string; required; expression; default==; setter=expression - 待提交的流程节点，必填
 - `nodeOptTag`: string; expression; default==; setter=expression - 节点操作标签，非必填，仅用于待办查询
 - `nodeOptDesc`: string; expression; default==; setter=expression - 节点操作描述，非必填, 仅用于待办查询
+- `approvalResult`: enum; enum=agree | agree2 | reject - 审批结果，非必填；非空时校验并映射到节点操作标签
+- `approvalOpinion`: string; expression; default==; setter=expression - 审批意见，非必填；非空时映射到节点操作描述
+- `nextApprover`: string; expression; default==; setter=expression - 自由链（approve.mode=F）后加签的下一审批人，非必填
+- `rejectAction`: enum; enum=toStart - 驳回动作，非必填；审批拒绝时覆盖节点拒绝策略直接驳回到发起人
 - `flowOptTag`: string; expression; default==; setter=expression - 业务标签，用于查询，非必填
 - `flowOptName`: string; expression; default==; setter=expression - 业务名称，用于显示在待办列表中，非必填
 - `unitCode`: string; expression; default==; setter=expression - 业务所属机构、单位，非必填

@@ -1,0 +1,36 @@
+# 流程查询
+
+Source: `packages/schema/contracts/gateway`
+
+- componentType: `Gateway.FlowQuery`
+- kind: `flow-query`
+- nodeType: `flow-query`
+- category: `gateway-workflow`
+- description: 按时间、应用、业务、节点和状态等条件查询当前租户的流程实例或节点
+
+## Config Props
+
+- `queryType`: enum; default=flow; enum=flow | node; setter=enum - 查询对象：流程实例或流程节点实例（待办）
+- `queryParams`: object; default={}; setter=mapTable, valueKinds=constant|template|variable - 查询条件；租户 topUnit 由运行上下文强制提供。支持时间、应用、业务、节点、状态、部门和用户等条件
+- `sortField`: enum; default=createTime; enum=createTime | lastUpdateTime | flowInstId | flowCode | flowOptName | applicationId | unitCode | userCode | nodeInstId | nodeCode | nodeName | nodeState | instState; setter=enum - 排序字段
+- `sortOrder`: enum; default=desc; enum=asc | desc; setter=enum - 排序方向
+- `pageNo`: number; default=1; setter=typedValue, valueKinds=constant|template|variable - 页码，默认1
+- `pageSize`: number; default=20; setter=typedValue, valueKinds=constant|template|variable - 每页数量，默认20
+- `isReturnPageInfo`: boolean; default=false - 是否返回分页信息
+- `name`: string; default= - 节点名称，用于生成后台节点 name。
+- `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
+- `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
+- `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+- `retryCount`: number; default=0 - 失败重试次数，0表示不重试，默认0
+- `retryInterval`: number; default=1000 - 首次重试间隔(毫秒)，默认1000
+- `retryBackoff`: number; default=2 - 指数退避系数，重试间隔=retryInterval×系数^次数，默认2
+
+## Ports
+
+### Inputs
+
+- `params`: 查询条件; object
+
+### Outputs
+
+- `records`: 查询结果; array

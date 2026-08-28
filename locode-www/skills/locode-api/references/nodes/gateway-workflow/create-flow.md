@@ -37,4 +37,4 @@ Source: `packages/schema/contracts/gateway`
 
 ### Outputs
 
-- `flowId`: 流程 ID; string
+- `flowId`: 流程实例对象（FlowInstance，含 flowInstId 字段）; object

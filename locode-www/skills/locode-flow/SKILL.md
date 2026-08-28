@@ -31,6 +31,8 @@ After this skill loads, use `id_generate` with `count` set to the number of requ
 
 1. For page methods, lifecycle hooks, watchers, datasource callbacks, or ActionChain fragments, read `references/flow-schema.md`.
 2. For approval/workflow `.flow.json` files, read `references/flow-document-schema.md` and `references/approval-flow-patterns.md`.
+   For approval steps, prefer the declarative `optParam.approve` rule on the `commonly` node
+   (modes S/O/W/L/F) described there over the legacy hand-assembled one-hop C node.
 3. Read `references/flow-patterns.md` before choosing list query, submit, delete, load-detail, dialog, branch, loop, debounce, or error-handling behavior.
 4. For page ActionChain actions, read `references/nodes/index.md`, then only the matching Action node contract files listed there.
 5. For `.flow` workflow nodes, read `references/workflow-nodes/index.md`, then read `references/workflow-nodes/base.md` or `references/workflow-nodes/route.md` only for the node group being used.
@@ -98,7 +100,7 @@ After this skill loads, use `id_generate` with `count` set to the number of requ
 - `references/examples/query-flow.json`: list query method workflow.
 - `references/examples/submit-flow.json`: form validation and submit workflow.
 - `references/examples/delete-flow.json`: confirm and delete workflow.
-- `references/examples/approval-flow.flow.json`: minimal approval workflow-flow document.
+- `references/examples/approval-flow.flow.json`: approval workflow-flow document with `optParam.approve` steps (unanimous S + layered L + free chain F).
 - `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 12-character lowercase hex workflow document ids.
 
 ## Validation

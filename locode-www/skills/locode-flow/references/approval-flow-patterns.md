@@ -2,6 +2,10 @@
 
 Use this reference when the user explicitly needs approval, workflow approval, pending approval, or approval handling.
 
+**Prefer the declarative `approve` rule** (see below) for every approval step. The legacy
+"simple one-hop `commonly` node" pattern at the end of this document remains only as a
+fallback for single-step approval without convergence semantics.
+
 ## Required Business Files
 
 An approval business output must include:
@@ -25,9 +29,113 @@ Create DB metadata for custom business data by default unless the user rejects i
 - The root `菜单.menu.json` points to visible list and todo entry pages. Keep the approval handling page hidden or nested unless direct navigation is requested.
 - Do not point a menu entry to the `.flow.json` workflow definition. The flow definition is opened by the workflow editor panel/canvas.
 
-## Minimal Approval Workflow
+## Declarative Approve Rule (`optParam.approve`)
 
-Use this graph when the user asks for a simple one-step approval:
+An approval step is a `commonly` (C) node whose `properties.optParam` is a JSON **string**
+containing an `approve` key. No new node type exists — the rule is an attribute of the
+interaction node:
+
+```json
+{
+  "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"S\",\"reject\":\"route\"}}"
+}
+```
+
+`approve` fields (all validated at publish time):
+
+| Field             | Values / type                                    | Meaning                                                                                                                                                       |
+| ----------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`            | `S` / `O` / `W` / `L` / `F` (required)           | Convergence mode, see table below                                                                                                                             |
+| `param`           | string                                           | `W`: vote threshold — integer vote count or `0`–`1` ratio; `L`: name of the ordered approver-list flow variable; `F`: first approver (user code / expression) |
+| `reject`          | `end` (default) / `toStart` / `toPrev` / `route` | Reject strategy: terminate flow / send back to initiator node / roll back to previous approval node / follow the reject exit edge                             |
+| `maxChainLength`  | positive integer, optional                       | `L`/`F` chain-length guard against accidental circular countersigning; unlimited when omitted                                                                 |
+| `urge.dailyLimit` | positive integer, optional                       | Daily urge limit for this node (system timeout warnings and manual urges count together); unlimited when omitted                                              |
+
+Convergence rules (checked after every submit on the approval node):
+
+| `approve.mode` | Pattern                | Rule                                                                                                                                                         |
+| -------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `S` unanimous  | All must agree         | All instances of the group submitted with no `reject` → pass; any `reject` → immediate veto                                                                  |
+| `O` or-sign    | Any agreement passes   | First `agree` → pass (siblings auto-closed); all submitted with zero `agree` → veto                                                                          |
+| `W` vote       | Threshold              | `agree` count ≥ `param` → pass; remaining unsubmitted + already-agreed < `param` → veto (unreachable)                                                        |
+| `L` layered    | Sequential per-list    | Current approver agrees and a next list entry exists → node reopens to the next approver; `reject` → veto; last approver agrees → pass                       |
+| `F` free chain | Countersign (post-add) | `agree` + submit carries `nextApprover` → node reopens to that person; `agree` without `nextApprover` → chain ends and passes; `reject` → whole chain vetoed |
+
+Built-in dedup rule (zero config, applies to all five modes): when the current handler
+has already approved any round of this flow instance, or the handler is the flow
+initiator, the submit is auto-recorded as `agree` ("自动通过(去重)") reusing their first
+actual result — including F countersigning someone who already approved (circular
+countersign guard).
+
+## Approve Macro Expansion and Hand-Built Equivalents
+
+The editor "审批环节" macro expands to real node combinations (three equivalent paths:
+drag the macro / hand-build C and configure `approve` / expand the macro then tweak):
+
+- `S` / `O` / `W` (parallel modes): `instance` node with `multiInstType: "U"`
+  (expands one C instance per approver) **+ one `commonly` C node carrying `approve`**.
+- `L` / `F` (serial modes): a **single `commonly` C node** carrying `approve` (the node
+  instance reopens sequentially — no multi-instance router).
+
+Both macro forms expose pass/reject exits as ordinary conditional edges; no convergence
+(`synchro`) node is generated (the group converges itself before the single outgoing
+transition fires).
+
+## Exit Edges (Pass / Reject)
+
+The approve node's exits are ordinary edges with conditions on `properties.transCondition`:
+
+- pass edge: `"_approveResult == 'agree'"`
+- reject edge: `"else"` (or any custom expression such as `_approvals.rejectCount > 1`)
+
+Only `reject: "route"` follows the reject edge at runtime; `end` terminates the flow
+directly, `toStart`/`toPrev` redirect. When `reject` is `route`, the reject edge is
+required. A node without any non-empty `transCondition` exit cannot converge.
+
+## Submit Parameters (approval semantics)
+
+The approval handling page submits through the workflow submit entry with:
+
+- `approvalResult`: `agree` / `reject` (mapped to the node opt tag; invalid values rejected)
+- `approvalOpinion`: opinion text
+- `nextApprover`: `F` mode only — target of the countersign; with `agree` it reopens the
+  node to that person, omitted it ends the chain; ignored when `reject`
+- `rejectAction`: `toStart` — explicit one-shot override "veto back to initiator" that
+  beats the node's configured `reject` strategy for this submit only
+
+## Built-in Approve Variables
+
+Consumable in transition conditions, DDE orchestration, and handling pages:
+
+| Variable                    | Written                                          | Content                                                                                                 |
+| --------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `_approvals`                | live while the group is active                   | `[{userCode, result, opinion, time}]` plus `agreeCount / rejectCount / pendingCount / total`            |
+| `_approveResult`            | on group convergence, in the group's token layer | `agree` / `reject`                                                                                      |
+| `_approveOpinions`          | on group convergence, in the group's token layer | `[{userCode, opinion, result}]`                                                                         |
+| `_approveResult_<nodeCode>` | same time, also as a global-layer copy           | same as `_approveResult`; use after parallel approve branches merge — reference by node code explicitly |
+
+Token isolation: `_approvals`/`_approveResult`/`_approveOpinions` live in the branch's
+token layer, so sibling parallel approve branches never see each other; after branches
+merge, consume `_approveResult_<nodeCode>` instead.
+
+## Result Notification and Urge
+
+- Result notification: set the approve node's `noticeType` to `"R"` — on pass/veto
+  convergence the initiator and all approvers so far receive a NotificationCenter message
+  (same channel/method as timeout warnings). `N`/`D` keep their original arrival-notice
+  semantics; omit `R` to stay silent.
+- Urge (manual reminder for a pending task): `POST /flow/manager/node/{nodeInstId}/urge`
+  or the `locode-api` `task-manager` node with `taskType: "urge"` (`nodeInstId` required,
+  `urgeUserCode` optional). Same concept and same `FlowWarning` record type as timeout
+  warning; `approve.urge.dailyLimit` caps reminders per day (shared with system timeout
+  warnings — over the limit the backend rejects with error 666). Dynamically assigned
+  nodes with no concrete handler cannot be urged (rejected, error 654).
+
+## Minimal Approval Workflow (legacy hand-assembled form)
+
+Use this graph only for a simple one-step approval without convergence semantics — it is
+the pre-`approve`-rule style kept as a fallback; a modern single-step approval is a
+`commonly` node with `approve.mode: "O"` (or-sign, first agreement passes):
 
 ```text
 node-start(start) -> node-approve(commonly) -> node-end(end)

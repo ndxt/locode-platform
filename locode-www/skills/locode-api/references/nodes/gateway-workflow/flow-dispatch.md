@@ -15,7 +15,7 @@ Source: `packages/schema/contracts/gateway`
 - `nodeInstId`: string; required; setter=typedValue, valueKinds=template|constant - 节点实例ID（rollbackNode/reclaimNode/resetNode/addPreNode必填）
 - `closeNodeType`: enum; default=A; enum=A | N | O; setter=enum; dependsOn={"field":"optType","value":"resetNode"} - 关闭节点类型（resetNode可选，默认A）
 - `nodeCode`: string; dependsOn={"field":"optType","value":"addPreNode"} - 加签节点代码（addPreNode必填）
-- `userCode`: string; setter=typedValue, valueKinds=template|constant; dependsOn={"field":"optType","value":"addPreNode"} - 用户代码（resetNode指定操作人员 / addPreNode节点处理人必填）
+- `userCode`: string; setter=typedValue, valueKinds=template|constant; dependsOn={"field":"optType","op":"in","values":["resetNode","addPreNode"]} - 用户代码（resetNode指定操作人员 / addPreNode节点处理人必填）
 - `unitCode`: string; setter=typedValue, valueKinds=template|constant; dependsOn={"field":"optType","value":"addPreNode"} - 加签节点处理机构（addPreNode可选）
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。

@@ -31,6 +31,18 @@ Use this reference after selecting base workflow nodes for `.flow.json`.
   - If `limitType` is not `N`, set `timeLimit`.
   - If `expireOpt` is not `O`, set `warningParam`.
   - If `expireOpt` is `A`, set `expireCallApi` to an API id/file option value.
+- Approve rule (declarative approval convergence, see `../approval-flow-patterns.md`):
+  - `optParam` is a JSON string; an `approve` key inside it turns this node into an
+    approval step: `{"mode":"form","approve":{"mode":"S","reject":"route"}}`.
+  - `approve.mode`: `S` unanimous / `O` or-sign / `W` vote (requires `param`) /
+    `L` layered (requires `param` = approver-list variable) / `F` free chain
+    (requires `param` = first approver).
+  - Optional `approve` fields: `reject` (`end` default / `toStart` / `toPrev` / `route`),
+    `maxChainLength` (L/F), `urge.dailyLimit` (positive integer).
+  - `noticeType: "R"` adds result notification on pass/veto convergence
+    (initiator + all approvers so far).
+  - Exits are conditional edges: pass `"_approveResult == 'agree'"`, reject `"else"`;
+    reject edge required when `approve.reject` is `route`.
 
 ## `auto`
 

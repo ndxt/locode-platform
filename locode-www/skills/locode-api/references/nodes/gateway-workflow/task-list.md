@@ -10,8 +10,8 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `taskType`: enum; enum=static | dynamic | grantor | staticGrantor | all | nodeOperators | unit; setter=enum - static | grantor | dynamic | staticGrantor | all | nodeOperators | unit
-- `queryParams`: object; default={}; setter=mapTable, valueKinds=constant|template - 查询过滤条件
+- `taskType`: enum; enum=static | dynamic | grantor | staticGrantor | all | complete | nodeOperators | unit; setter=enum - static | grantor | dynamic | staticGrantor | all | complete | nodeOperators | unit
+- `queryParams`: object; default={}; setter=mapTable, valueKinds=constant|template - 查询过滤条件（static/grantor/dynamic/staticGrantor/all 必须包含 userCode；unit 需 unitCode 或 userCode 至少其一）
 - `sortField`: string; default=createTime - 排序字段
 - `sortOrder`: enum; default=desc; enum=asc | desc; setter=enum - 排序方向
 - `pageNo`: number; default=1; setter=typedValue, valueKinds=constant|template|variable - 页码，默认1

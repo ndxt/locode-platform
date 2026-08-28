@@ -28,6 +28,15 @@ Use this checklist before finalizing workflow JSON.
 - Start node appears exactly once and end node appears at least once.
 - Edges use `startNodeId` and `endNodeId` that reference existing node ids.
 - Simple approval uses `start -> commonly -> end`.
+- Approval steps prefer the declarative `optParam.approve` rule (mode S/O/W/L/F, `reject`,
+  `maxChainLength`, `urge.dailyLimit`) on the `commonly` node; the legacy one-hop C node is
+  only for single-step approval without convergence semantics.
+- `approve.mode` W/L/F carry the required `param` (vote threshold / approver-list variable /
+  first approver); parallel modes S/O/W sit behind an `instance` node with `multiInstType: "U"`,
+  serial modes L/F are a single C node.
+- Approve node exits are conditional edges: pass `_approveResult == 'agree'`, reject `else`;
+  the reject edge is present whenever `approve.reject` is `route`.
+- Result notification is opt-in via `noticeType: "R"` on the approve node.
 - Approval `commonly.properties.optCode` points to the approval handling page id/file option value.
 - Approval `commonly` node has `optType`, `roleType`, and the required `roleCode` or `powerExp`.
 - If the user did not specify approver assignment, ask for it before generating the `.flow`.

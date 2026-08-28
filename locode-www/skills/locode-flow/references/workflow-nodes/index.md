@@ -7,7 +7,8 @@ Use this index before choosing nodes for standalone workflow `.flow.json` docume
 Read `workflow-nodes/base.md` when using any of these nodes:
 
 - `start`: workflow entry. Each workflow should have exactly one.
-- `commonly`: user interaction or approval task.
+- `commonly`: user interaction or approval task; approval steps carry the declarative
+  `optParam.approve` rule (see `../approval-flow-patterns.md`).
 - `auto`: automatic business operation.
 - `child`: subflow invocation.
 - `synchro`: synchronization wait point.
