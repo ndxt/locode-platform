@@ -2887,10 +2887,127 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
       ?.gatewayEditorDocument,
     apiDoc,
   );
-  assert.deepEqual(
-    (flowWrite?.body as { flowJsonDesc?: { edges?: unknown[] } }).flowJsonDesc?.edges,
-    flowDoc.edges,
-  );
+  const flowJsonDesc = (
+    flowWrite?.body as {
+      flowJsonDesc?: { nodeList?: Array<Record<string, unknown>>; transList?: unknown[] };
+    }
+  ).flowJsonDesc;
+  assert.deepEqual(flowJsonDesc?.transList, [
+    {
+      transId: 'edge-start-end',
+      startNodeId: 'node-start',
+      endNodeId: 'node-end',
+    },
+  ]);
+  assert.deepEqual(flowJsonDesc?.nodeList?.[0], {
+    nodeId: 'node-start',
+    nodeName: '开始',
+    nodeCode: 'node-start',
+    nodeType: 'A',
+    iconPos: { x: 80, y: 120 },
+  });
+});
+
+test('LocodeArtifactService updates an unindexed legacy flow draft after a create collision', async () => {
+  const flowDraftMethods: string[] = [];
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [
+          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+        ],
+      });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/flow/define/draft/001592')) {
+      return jsonResponse({ code: 404, message: 'legacy draft is not indexed' });
+    }
+    if (parsed.pathname.endsWith('/flow/define/draft')) {
+      flowDraftMethods.push(method);
+      if (method === 'POST') {
+        return jsonResponse({
+          code: 500,
+          message: "Duplicate entry '001592-0' for key 'f_flow_define.PRIMARY'",
+        });
+      }
+      return jsonResponse({ code: 0, data: { updated: true } });
+    }
+    if (parsed.pathname.endsWith('/flow/define/publish/001592')) {
+      return jsonResponse({ code: 0, data: { published: true } });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+  const stage = await service.stageArtifacts([
+    { fileType: 'flow', fileId: '001592', content: { ...flowDoc, id: '001592' } },
+  ]);
+  assert.ok(stage.stageId);
+
+  const commit = await service.commitStage(stage.stageId!);
+  assert.deepEqual(flowDraftMethods, ['POST', 'PUT']);
+  assert.equal(commit.committed[0]?.published, true);
+});
+
+test('LocodeArtifactService updates an unindexed API draft after a create collision', async () => {
+  const draftMethods: string[] = [];
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [
+          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
+        ],
+      });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/dde/info/draft/api-legacy')) {
+      return jsonResponse({ code: 404, message: 'legacy draft is not indexed' });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft')) {
+      draftMethods.push(method);
+      if (method === 'POST') {
+        return jsonResponse({
+          code: 500,
+          message: "Duplicate entry 'api-legacy' for key 'f_opt_api_draft.PRIMARY'",
+        });
+      }
+      return jsonResponse({ code: 0, data: { updated: true } });
+    }
+    if (parsed.pathname.endsWith('/dde/info/publish/api-legacy')) {
+      return jsonResponse({ code: 0, data: { published: true } });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+  const stage = await service.stageArtifacts([
+    { fileType: 'api', fileId: 'api-legacy', content: { ...apiDoc, id: 'api-legacy' } },
+  ]);
+  assert.ok(stage.stageId);
+
+  const commit = await service.commitStage(stage.stageId!);
+  assert.deepEqual(draftMethods, ['POST', 'PUT']);
+  assert.equal(commit.committed[0]?.published, true);
 });
 
 test('LocodeArtifactService stages and commits explicitly confirmed react-page drafts', async () => {
