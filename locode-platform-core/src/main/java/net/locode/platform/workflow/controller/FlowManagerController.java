@@ -293,6 +293,18 @@ public class FlowManagerController extends BaseController {
         return ResponseData.makeSuccessResponse();
     }
 
+    @Operation(summary = "催办节点待办（A5-2：发 NotificationCenter 提醒并记操作日志，approve.urge.dailyLimit 可按日限次）")
+    @PostMapping("/node/{nodeInstId}/urge")
+    @WrapUpResponseBody
+    public ResponseData urgeNodeTask(@PathVariable String nodeInstId, HttpServletRequest request) {
+        // 催办是办理语义（发起人/相关人可催），应用成员级权限即可
+        FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowRuntimeQueryService, nodeInstId, request, false,
+            "workflow", "urge", "催办节点待办：" + nodeInstId);
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        flowNodeMaintenanceService.urgeNodeTask(nodeInstId, currentUser);
+        return ResponseData.makeSuccessResponse();
+    }
+
     @Operation(summary = "节点操作日志")
     @GetMapping("/nodeLogs/{flowInstId}/{nodeInstId}")
     @WrapUpResponseBody

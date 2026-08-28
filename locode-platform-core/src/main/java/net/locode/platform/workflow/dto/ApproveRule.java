@@ -16,7 +16,8 @@ import org.apache.commons.lang3.StringUtils;
  *   "mode": "S",            // S 会签 / O 或签 / W 票决 / L 逐层 / F 自由链（加签）
  *   "param": "2",           // W 票决参数（整数票数或 0-1 比率）；L 逐层人员列表变量名；F 首审人
  *   "reject": "end",        // 拒绝策略 end/toStart/toPrev/route，缺省 end
- *   "maxChainLength": 10    // F 自由链链长上限（可选，缺省不限）
+ *   "maxChainLength": 10,   // F 自由链链长上限（可选，缺省不限）
+ *   "urge": {"dailyLimit": 2}  // 催办按日限次（可选，缺省不限次，§5.7-3）
  * }
  * }</pre>
  */
@@ -59,6 +60,13 @@ public class ApproveRule {
     /** F 自由链链长上限（可选，缺省不限） */
     @Schema(description = "F 自由链链长上限，缺省不限")
     private Integer maxChainLength;
+
+    /**
+     * 催办按日限次（A5-2，approve.urge.dailyLimit，可选）：配了后端按日限次
+     * 拒绝超限催办，未配不限次（前端冷却控制，§5.7-3）。
+     */
+    @Schema(description = "催办按日限次（approve.urge.dailyLimit），缺省不限次")
+    private Integer urgeDailyLimit;
 
     /**
      * 归一化后的拒绝策略（reject 为空时按 end 处理）

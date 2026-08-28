@@ -72,6 +72,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     @Autowired
     private FlowStageDefineDao flowStageDefineDao;
     @Autowired
+    private FlowWarningDao flowWarningDao;
+    @Autowired
     private NotificationCenter notificationCenter;
     @Autowired
     private FlowEventManager flowEventManager;
@@ -546,6 +548,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                 flowOrganizeService, flowTeamService, options);
         flowVarTrans.setFlowVarTrans(varTrans);
         saveApproveConclusions(flowInst, nodeInst, currNode, verdict, flowVarTrans);
+        sendApproveResultNotice(flowInst, nodeInst, currNode, verdict);
         if (verdict == ApproveVerdict.REJECT) {
             if (ApproveRule.REJECT_ROUTE.equals(approveRule.rejectStrategy())) {
                 // A3-6 route：否决走出口分流（否决线/else 兜底线），流程继续运行不终止——
@@ -627,6 +630,54 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         }
         flowVarTrans.setInnerVariable("_approveResult", groupToken, result);
         flowVarTrans.setInnerVariable("_approveOpinions", groupToken, opinionsJson);
+    }
+
+    /**
+     * 审批结果通知（A5-1，§4.7）：noticeType=R 的审批环节通过/否决收敛时，
+     * 通知发起人与已审批人。与超时预警（FlowTimedTaskImpl.doNodeAlertWarning）
+     * 通道与方法保持一致：NotificationCenter 逐人 sendMessage + NoticeMessage
+     * （module=workflow/method=warning/tag=nodeInstId）+ FlowWarning 落表
+     * （warningType=A）。通知为旁路能力：失败不影响流转。
+     */
+    private void sendApproveResultNotice(FlowInstance flowInst, NodeInstance nodeInst,
+                                         NodeInfo currNode, ApproveVerdict verdict) {
+        if (!NodeInfo.NODE_NOTICE_TYPE_RESULT.equals(currNode.getNoticeType())) {
+            return;
+        }
+        LinkedHashSet<String> receivers = new LinkedHashSet<>();
+        if (StringUtils.isNotBlank(flowInst.getUserCode())) {
+            receivers.add(flowInst.getUserCode());
+        }
+        for (Map<String, Object> approval : flowApproveService.collectApprovals(flowInst, nodeInst)) {
+            Object approvalUser = approval.get("userCode");
+            if (approvalUser != null && StringUtils.isNotBlank(String.valueOf(approvalUser))) {
+                receivers.add(String.valueOf(approvalUser));
+            }
+        }
+        if (receivers.isEmpty()) {
+            logger.error("审批结果通知找不到接收人：" + JSON.toJSONString(nodeInst));
+            return;
+        }
+        boolean pass = verdict == ApproveVerdict.PASS;
+        String message = "业务" + flowInst.getFlowOptName() + "(" + flowInst.getFlowInstId() + ") 的" +
+                currNode.getNodeName() + "(" + nodeInst.getNodeInstId() + ") 环节审批" +
+                (pass ? "通过" : "被否决") + "。";
+        for (String receiver : receivers) {
+            NoticeMessage noticeMessage = NoticeMessage.create().topUnit(flowInst.getTopUnit())
+                    .subject(pass ? "审批通过通知" : "审批否决通知")
+                    .content(message)
+                    .module("workflow").method("warning").tag(nodeInst.getNodeInstId());
+            notificationCenter.sendMessage("system", receiver, noticeMessage);
+        }
+        FlowWarning flowWarning = new FlowWarning();
+        flowWarning.setWarningType(FlowWarning.WARNING_TYPE_APPROVE_RESULT);
+        flowWarning.setObjType("N");
+        flowWarning.setFlowInstId(flowInst.getFlowInstId());
+        flowWarning.setNodeInstId(nodeInst.getNodeInstId());
+        flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
+        flowWarning.setSendUsers(StringBaseOpt.castObjectToString(receivers));
+        flowWarning.setWarningMsg(message);
+        flowWarningDao.saveNewObject(flowWarning);
     }
 
     /**

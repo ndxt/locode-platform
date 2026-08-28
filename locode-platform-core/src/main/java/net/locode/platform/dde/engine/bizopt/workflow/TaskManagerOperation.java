@@ -19,6 +19,8 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.commons.WorkflowQueryCondition;
 import net.locode.platform.workflow.po.RoleRelegate;
 import net.locode.platform.workflow.service.FlowQueryService;
+import net.locode.platform.workflow.service.FlowNodeMaintenanceService;
+import net.locode.platform.workflow.service.FlowRuntimeQueryService;
 import net.locode.platform.workflow.service.FlowTaskTransferService;
 import net.locode.platform.workflow.service.RoleRelegateService;
 import org.apache.commons.lang3.StringUtils;
@@ -47,12 +49,22 @@ public class TaskManagerOperation implements BizOperation {
     private FlowQueryService flowQueryService;
 
     @Autowired
+    private FlowRuntimeQueryService flowRuntimeQueryService;
+
+    @Autowired
+    private FlowNodeMaintenanceService flowNodeMaintenanceService;
+
+    @Autowired
     private MessageSource messageSource;
 
     /**
      * 待办管理：任务委托（新建、修改、状态启停、回收、按模块批量）、任务转移（按照不同纬度筛选转移）
      * taskType: "moveTask | createRelegate | updateRelegate | changeRelegateValid | batchRelegateByModule
-     *            | listGrantee | listGrantor | listRelegates | deleteRelegate",
+     *            | listGrantee | listGrantor | listRelegates | deleteRelegate | urge",
+     *
+     * urge（A5-2 催办）:
+     * nodeInstId: "待办节点实例 ID（必填）",
+     * urgeUserCode: "催办人代码（可选，默认当前用户；系统编排场景可显式指定）",
      *
      * moveTask:
      * fromUserCode: "原任务处理人代码（必填）",
@@ -135,6 +147,7 @@ public class TaskManagerOperation implements BizOperation {
             case "listGrantor" -> handleListRelegate(bizModel, bizOptNode, varTrans, dataOptContext, false);
             case "listRelegates" -> handleListAllRelegates(bizModel, bizOptNode, varTrans, dataOptContext);
             case "deleteRelegate" -> handleDeleteRelegate(bizOptNode, varTrans, dataOptContext);
+            case "urge" -> handleUrge(bizOptNode, varTrans, dataOptContext);
             default -> ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("dde.614.parameter_not_correct",
                     new Object[]{"taskType"}, dataOptContext.getLocale()));
@@ -521,5 +534,32 @@ public class TaskManagerOperation implements BizOperation {
             }
         }
         return BizOptUtil.createResponseSuccessData(deletedCount);
+    }
+
+    /**
+     * 催办节点待办（A5-2，workflow-approve-mode-plan §4.7）：对指定活动待办发
+     * NotificationCenter 提醒并记操作日志；审批节点 approve.urge.dailyLimit
+     * 配置时按日限次（超限抛 666 ObjectException，由引擎按普通业务异常处理）。
+     */
+    private ResponseData handleUrge(OptNode bizOptNode, BizModelJSONTransform varTrans,
+                                    DataOptContext dataOptContext) {
+        String nodeInstId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "nodeInstId", null);
+        if (StringUtils.isBlank(nodeInstId)) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("error.701.field_is_blank",
+                    new Object[]{"nodeInstId"}, dataOptContext.getLocale()));
+        }
+        var nodeContext = WorkflowDdeTenantGuard.prepareNodeOperation(
+            dataOptContext, flowRuntimeQueryService, nodeInstId, true);
+        if (nodeContext.error() != null) {
+            return nodeContext.error();
+        }
+        // 催办人：缺省当前用户，系统编排场景可显式指定
+        String urgeUserCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "urgeUserCode", null);
+        UserInfo urgeUser = new UserInfo();
+        urgeUser.setUserCode(StringUtils.defaultIfBlank(urgeUserCode,
+            nodeContext.currentUser().getUserCode()));
+        flowNodeMaintenanceService.urgeNodeTask(nodeInstId, urgeUser);
+        return BizOptUtil.createResponseSuccessData(1);
     }
 }

@@ -15,7 +15,7 @@ export const taskManagerProps: ContractProps = [
   propEntry(
     'taskType',
     enumProp(
-      'moveTask | createRelegate | updateRelegate | changeRelegateValid | batchRelegateByModule | listGrantee | listGrantor | listRelegates | deleteRelegate',
+      'moveTask | createRelegate | updateRelegate | changeRelegateValid | batchRelegateByModule | listGrantee | listGrantor | listRelegates | deleteRelegate | urge',
       [
         enumOption('createRelegate', '新建任务委托'),
         enumOption('updateRelegate', '修改任务委托'),
@@ -26,9 +26,26 @@ export const taskManagerProps: ContractProps = [
         enumOption('listRelegates', '委托管理列表'),
         enumOption('deleteRelegate', '删除任务委托'),
         enumOption('moveTask', '任务转移'),
+        enumOption('urge', '催办待办'),
       ],
       { setter: 'enum' },
     ),
+  ),
+  propEntry(
+    'nodeInstId',
+    textProp('待办节点实例ID（urge 必填）', {
+      setter: typedValueSetter({ valueKinds: ['template', 'constant'] }),
+      dependsOn: { field: 'taskType', value: 'urge' },
+      resetOnHidden: 'default',
+    }),
+  ),
+  propEntry(
+    'urgeUserCode',
+    textProp('催办人代码（urge 可选，缺省当前用户）', {
+      setter: typedValueSetter({ valueKinds: ['template', 'constant'] }),
+      dependsOn: { field: 'taskType', value: 'urge' },
+      resetOnHidden: 'default',
+    }),
   ),
   propEntry(
     'fromUserCode',

@@ -2,18 +2,25 @@ package net.locode.platform.workflow.service.impl;
 
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.DateTimeSpan;
+import com.centit.support.common.ObjectException;
 import net.locode.platform.foundation.service.WorkCalendarManager;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.notification.NoticeMessage;
+import net.locode.platform.framework.notification.NotificationCenter;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.commons.WorkflowException;
 import net.locode.platform.workflow.dao.*;
+import net.locode.platform.workflow.dto.ApproveRule;
 import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowNodeMaintenanceService;
 import net.locode.platform.workflow.service.FlowOrganizeService;
 import net.locode.platform.workflow.service.FlowTeamService;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
+import net.locode.platform.workflow.service.utils.PageBindingSupport;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +41,8 @@ public class FlowNodeMaintenanceServiceImpl implements FlowNodeMaintenanceServic
     @Autowired private WorkCalendarManager workDayManager;
     @Autowired private FlowOrganizeService flowOrganizeService;
     @Autowired private FlowTeamService flowTeamService;
+    @Autowired private NotificationCenter notificationCenter;
+    @Autowired private FlowWarningDao flowWarningDao;
 
     @Override
     public void updateNodeInstUnit(String nodeInstId, String unitCode, UserInfo managerUser) {
@@ -139,5 +148,75 @@ public class FlowNodeMaintenanceServiceImpl implements FlowNodeMaintenanceServic
             OperationLogCenter.log(log);
         }
         return 1;
+    }
+
+    /**
+     * 催办节点待办（A5-2，§4.7）：活动待办发 NotificationCenter 提醒 + 操作日志
+     * 记催办人与时间。催办与超时预警同一概念（落表均 "W"），approve.urge.dailyLimit
+     * 配置时按当日 W 记录数限次（与超时预警合计）。
+     */
+    @Override
+    public void urgeNodeTask(String nodeInstId, UserInfo urgeUser) {
+        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
+        if (nodeInst == null) {
+            throw new ObjectException(WorkflowException.NodeInstNotFound,
+                    "催办节点不存在：" + nodeInstId);
+        }
+        FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
+        if (flowInst == null) {
+            throw new ObjectException(WorkflowException.FlowInstNotFound,
+                    "催办流程不存在：" + nodeInst.getFlowInstId());
+        }
+        if (!nodeInst.checkIsNotCompleted()) {
+            throw new ObjectException(WorkflowException.IncorrectNodeState,
+                    "只能催办办理中的待办节点：" + nodeInstId);
+        }
+        // A5-2 限次：approve.urge.dailyLimit 配置时按当日提醒记录计数（§5.7-3）。
+        // 催办与超时预警是同一概念（warningType 均为 W），配额共享——该待办每日
+        // 最多提醒 N 次；数据源用 FlowWarning 同步落库记录，不用操作日志
+        // ——后者异步批量写有 3 秒窗口，连点会绕过限次
+        Integer dailyLimit = null;
+        NodeInfo nodeDef = flowNodeDao.getObjectById(nodeInst.getNodeId());
+        ApproveRule approveRule = PageBindingSupport.parseApproveRule(
+                nodeDef == null ? null : nodeDef.getOptParam());
+        if (approveRule != null) {
+            dailyLimit = approveRule.getUrgeDailyLimit();
+        }
+        if (dailyLimit != null
+                && flowWarningDao.countTodayWarnings(nodeInstId, "W") >= dailyLimit) {
+            throw new ObjectException(WorkflowException.UrgeDailyLimitExceed,
+                    "催办次数超过当日限次 " + dailyLimit + "。流程 " + flowInst.getFlowInstId()
+                            + " 节点 " + nodeInstId + "。");
+        }
+        // 动态分配节点待办未落到具体人（taskAssigned=DYNAMIC，userCode 空），
+        // 无人可催——直接拒绝而非静默跳过
+        if (StringUtils.isBlank(nodeInst.getUserCode())) {
+            throw new ObjectException(WorkflowException.IncorrectNodeState,
+                    "动态分配节点尚无办理人，无需催办：" + nodeInstId);
+        }
+        // 与超时预警（FlowTimedTaskImpl.doNodeAlertWarning）通道与方法保持一致：
+        // 逐人 sendMessage + NoticeMessage（module=workflow/method=warning/tag）+ 落 FlowWarning
+        String message = "业务" + flowInst.getFlowOptName() + "(" + flowInst.getFlowInstId() + ") 的" +
+                "待办节点(" + nodeInstId + ") 被催办，请尽快处理。催办人：" + urgeUser.getUserCode() + "。";
+        NoticeMessage noticeMessage = NoticeMessage.create().topUnit(flowInst.getTopUnit())
+                .subject("催办提醒")
+                .content(message)
+                .module("workflow").method("warning").tag(nodeInstId);
+        notificationCenter.sendMessage("system", nodeInst.getUserCode(), noticeMessage);
+        FlowWarning flowWarning = new FlowWarning();
+        // 与超时预警同一概念同一类型（"W"，同 FlowTimedTaskImpl 各预警方法），文案区分来源
+        flowWarning.setWarningType("W");
+        flowWarning.setObjType("N");
+        flowWarning.setFlowInstId(flowInst.getFlowInstId());
+        flowWarning.setNodeInstId(nodeInstId);
+        flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
+        flowWarning.setSendUsers(nodeInst.getUserCode());
+        flowWarning.setWarningMsg(message);
+        flowWarningDao.saveNewObject(flowWarning);
+        OperationLog urgeLog = FlowOptUtils.createActionLog(flowInst.getTopUnit(), urgeUser.getUserCode(),
+                nodeInst, "催办节点待办，时间：" + DatetimeOpt.convertDateToString(
+                        DatetimeOpt.currentUtilDate(), "yyyy-MM-dd HH:mm:ss"), null)
+                .application(flowInst.getApplicationId()).module("workflow").method("urge");
+        OperationLogCenter.log(urgeLog);
     }
 }

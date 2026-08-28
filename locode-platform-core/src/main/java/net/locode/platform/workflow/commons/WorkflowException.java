@@ -25,5 +25,6 @@ public abstract class WorkflowException {
     public static final int BizDefinedError     = 663; //业务自定义异常
     public static final int AutoRunNodeDubboError= 664;
     public static final int ApproveChainExceed  = 665; //审批链（串行轮次）长度超过上限
+    public static final int UrgeDailyLimitExceed = 666; //催办次数超过当日限次（A5-2）
 
 }

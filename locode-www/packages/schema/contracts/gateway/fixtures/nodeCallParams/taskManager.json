@@ -1,7 +1,9 @@
 {
   "taskManager": "流程待办管理",
   "callParams": {
-    "taskType": "moveTask | createRelegate | updateRelegate | changeRelegateValid | batchRelegateByModule | listGrantee | listGrantor | listRelegates | deleteRelegate",
+    "taskType": "moveTask | createRelegate | updateRelegate | changeRelegateValid | batchRelegateByModule | listGrantee | listGrantor | listRelegates | deleteRelegate | urge",
+    "nodeInstId": "待办节点实例ID（urge 必填）",
+    "urgeUserCode": "催办人代码（urge 可选，缺省当前用户）",
     "fromUserCode": "原任务处理人代码（moveTask）",
     "toUserCode": "新任务处理人代码（moveTask）",
     "isAllApp": "是否包含所有应用（moveTask）",

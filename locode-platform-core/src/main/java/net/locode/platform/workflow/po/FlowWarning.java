@@ -1,5 +1,7 @@
 package net.locode.platform.workflow.po;
 
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -27,9 +29,18 @@ public class FlowWarning {
     public static final String WARNING_TYPE_RETRY = "R";
     /** 超时动作死信（R-C）：重试超限的终态记录，同上 */
     public static final String WARNING_TYPE_DEAD_LETTER = "D";
+    /** 审批结果通知（A5-1）：审批环节通过/否决收敛时的结果告知记录 */
+    public static final String WARNING_TYPE_APPROVE_RESULT = "A";
+    // 人工催办（A5-2）与超时预警是同一概念（提醒办理人尽快处理），复用 warningType="W"，
+    // 仅由 warningMsg 中的"催办人：xxx"区分触发来源；approve.urge.dailyLimit 限次
+    // 对两者合计计数（该待办每日最多提醒 N 次）
 
     @Id
     @Column(name = "WARNING_ID")
+    // 落库时为 null 自动生成 UUID22——此前缺失该注解，f_flow_runtime_warning 的
+    // 所有真实 insert（超时预警/重试/死信，FlowTimedTaskImpl.saveFlowWarning）
+    // 都会因主键 NULL 报错，仅有 Mockito 单测 mock dao 未暴露
+    @ValueGenerator(strategy = GeneratorType.UUID22)
     @Schema(title = "预警ID")
     private String warningId;
 

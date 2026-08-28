@@ -112,6 +112,12 @@ public final class PageBindingSupport {
                 ApproveRule.REJECT_END));
         Integer maxChainLength = approve.getInteger("maxChainLength");
         rule.setMaxChainLength(maxChainLength == null || maxChainLength <= 0 ? null : maxChainLength);
+        // A5-2 催办限次：approve.urge.dailyLimit（可选，缺省不限次）
+        JSONObject urge = approve.getJSONObject("urge");
+        if (urge != null) {
+            Integer dailyLimit = urge.getInteger("dailyLimit");
+            rule.setUrgeDailyLimit(dailyLimit == null || dailyLimit <= 0 ? null : dailyLimit);
+        }
         return rule;
     }
 
@@ -165,6 +171,14 @@ public final class PageBindingSupport {
         Integer maxChainLength = approve.getInteger("maxChainLength");
         if (maxChainLength != null && maxChainLength <= 0) {
             return "approve.maxChainLength 必须为正整数";
+        }
+        // A5-2：催办限次 urge.dailyLimit 可选，配了必须为正整数
+        JSONObject urge = approve.getJSONObject("urge");
+        if (urge != null) {
+            Integer dailyLimit = urge.getInteger("dailyLimit");
+            if (dailyLimit != null && dailyLimit <= 0) {
+                return "approve.urge.dailyLimit 必须为正整数";
+            }
         }
         return null;
     }

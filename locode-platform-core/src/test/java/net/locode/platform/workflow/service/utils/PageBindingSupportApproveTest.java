@@ -33,6 +33,37 @@ class PageBindingSupportApproveTest {
     }
 
     @Test
+    void parseApproveRule_parsesUrgeDailyLimit() {
+        // A5-2：approve.urge.dailyLimit 按日限次；非正数视为未配置（不限次）
+        ApproveRule rule = PageBindingSupport.parseApproveRule(JSONObject.parseObject(
+                "{\"approve\":{\"mode\":\"S\",\"urge\":{\"dailyLimit\":2}}}"));
+        assertNotNull(rule);
+        assertEquals(2, rule.getUrgeDailyLimit());
+        assertNull(PageBindingSupport.parseApproveRule(JSONObject.parseObject(
+                        "{\"approve\":{\"mode\":\"S\"}}")).getUrgeDailyLimit(),
+                "未配 urge 不限次");
+        assertNull(PageBindingSupport.parseApproveRule(JSONObject.parseObject(
+                        "{\"approve\":{\"mode\":\"S\",\"urge\":{}}}")).getUrgeDailyLimit(),
+                "urge 空对象不限次");
+        assertNull(PageBindingSupport.parseApproveRule(JSONObject.parseObject(
+                        "{\"approve\":{\"mode\":\"S\",\"urge\":{\"dailyLimit\":0}}}")).getUrgeDailyLimit(),
+                "dailyLimit=0 归一为不限次");
+        assertNull(PageBindingSupport.parseApproveRule(JSONObject.parseObject(
+                        "{\"approve\":{\"mode\":\"S\",\"urge\":{\"dailyLimit\":-1}}}")).getUrgeDailyLimit(),
+                "负数归一为不限次");
+    }
+
+    @Test
+    void validateApproveFormat_rejectsNonPositiveDailyLimit() {
+        String error = PageBindingSupport.validateApproveFormat(JSONObject.parseObject(
+                "{\"mode\":\"S\",\"urge\":{\"dailyLimit\":0}}"));
+        assertNotNull(error, "dailyLimit 非正数应报错");
+        assertTrue(error.contains("dailyLimit"), "错误信息应指向 dailyLimit：" + error);
+        assertNull(PageBindingSupport.validateApproveFormat(JSONObject.parseObject(
+                "{\"mode\":\"S\",\"urge\":{\"dailyLimit\":3}}")), "正整数合法");
+    }
+
+    @Test
     void parseApproveRule_rejectDefaultsToEnd() {
         ApproveRule rule = PageBindingSupport.parseApproveRule(
                 JSONObject.parseObject("{\"approve\":{\"mode\":\"S\"}}"));

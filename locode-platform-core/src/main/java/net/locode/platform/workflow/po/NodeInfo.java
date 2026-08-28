@@ -241,6 +241,11 @@ public class NodeInfo {
     public static final String NODE_NOTICE_TYPE_NONE  = "N";
     public static final String NODE_NOTICE_TYPE_DEFAULT  = "D";
     /**
+     * 结果通知（A5-1）：审批环节通过/否决收敛时通知发起人与已审批人
+     * （复用 NotificationCenter 通道，workflow-approve-mode-plan §4.7）。
+     */
+    public static final String NODE_NOTICE_TYPE_RESULT  = "R";
+    /**
      * 通知类别
      */
     @Column(name = "NOTICE_TYPE")
