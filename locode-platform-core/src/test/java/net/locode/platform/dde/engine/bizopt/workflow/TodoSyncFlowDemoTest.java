@@ -38,11 +38,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * P3 待办同步模板（document/dde/BestPractice/阶段5-工作流待办同步）的流程级集成测试。
+ * 待办同步模板（document/dde/BestPractice/阶段5-流程业务集成/flows/todo-sync-demo.json）
+ * 的流程级集成测试。
  *
  * <p>加载 demo flow JSON（defineData 模拟流程操作输出 → viewFlow(lastUpdateNode) →
  * sqlWrite(merge upsert) → sqlRun(孤儿收敛置 F)），真实 MySQL test 库建业务待办表执行，
- * 验证对账语义三场景：全量同步含关闭态、SYNC_BATCH 孤儿收敛、同批次幂等。</p>
+ * 验证对账语义三场景：全量同步含关闭态、SYNC_BATCH 孤儿收敛、同批次幂等；
+ * 并验证 OPT_PARAMS 列落 optParamsJson（页面绑定 + 审批摘要）的 JSON 字符串。</p>
  *
  * <p>viewFlow 依赖的 FlowRuntimeQueryService 用 Mockito stub（平台库不在本测试连库范围），
  * sqlWrite/sqlRun 走真实库。</p>
@@ -53,9 +55,9 @@ class TodoSyncFlowDemoTest extends DdeMysqlIntegrationTestBase {
     private static final String FLOW_INST_ID = "FI-SYNC-001";
 
     private static final String[] FLOW_ROOTS = {
-        "document/dde/BestPractice/阶段5-工作流待办同步/flows/",
-        "../document/dde/BestPractice/阶段5-工作流待办同步/flows/",
-        "../../document/dde/BestPractice/阶段5-工作流待办同步/flows/"
+        "document/dde/BestPractice/阶段5-流程业务集成/flows/",
+        "../document/dde/BestPractice/阶段5-流程业务集成/flows/",
+        "../../document/dde/BestPractice/阶段5-流程业务集成/flows/"
     };
 
     private BizOptFlowImpl bizOptFlow;
@@ -122,6 +124,12 @@ class TodoSyncFlowDemoTest extends DdeMysqlIntegrationTestBase {
         assertEquals("C", queryField("NI-3", "NODE_STATE"), "NI-3 关闭态应随 upsert 同步到本地");
         assertEquals("u1", queryField("NI-1", "USER_CODE"), "办理人应映射");
         assertEquals("BATCH-1", queryField("NI-1", "SYNC_BATCH"), "批次号应写入");
+        // OPT_PARAMS：行内 optParamsJson（JSONObject）经 TEXT 列 castObjectToString → JSON 字符串
+        String optParams = queryField("NI-1", "OPT_PARAMS");
+        JSONObject optParamsJson = JSONObject.parseObject(optParams);
+        assertEquals("page-approve", optParamsJson.getString("viewPageId"), "页面绑定应随行落库");
+        assertEquals("同意，材料齐全", optParamsJson.getJSONObject("approveSummary").getString("comment"),
+            "审批摘要应随行落库");
     }
 
     @Test
@@ -175,6 +183,7 @@ class TodoSyncFlowDemoTest extends DdeMysqlIntegrationTestBase {
             column("CREATE_TIME", FieldType.DATETIME, false, null),
             column("DEADLINE_TIME", FieldType.DATETIME, false, null),
             column("TIMER_STATUS", FieldType.STRING, false, null),
+            column("OPT_PARAMS", FieldType.TEXT, false, null),
             column("SYNC_BATCH", FieldType.STRING, false, null));
     }
 
@@ -187,6 +196,14 @@ class TodoSyncFlowDemoTest extends DdeMysqlIntegrationTestBase {
         nodeInstance.setTaskAssigned("S");
         nodeInstance.setNodeName("节点-" + nodeInstId);
         nodeInstance.setCreateTime(new Date());
+        // 模拟 viewFlow 统一出参的 optParamsJson：页面绑定 + 审批摘要
+        JSONObject optParamsJson = new JSONObject();
+        optParamsJson.put("viewPageId", "page-approve");
+        optParamsJson.put("mode", "form");
+        JSONObject summary = new JSONObject();
+        summary.put("comment", "同意，材料齐全");
+        optParamsJson.put("approveSummary", summary);
+        nodeInstance.setOptParamsJson(optParamsJson);
         return nodeInstance;
     }
 
@@ -251,6 +268,7 @@ class TodoSyncFlowDemoTest extends DdeMysqlIntegrationTestBase {
             " CREATE_TIME datetime NULL," +
             " DEADLINE_TIME datetime NULL," +
             " TIMER_STATUS varchar(1) NULL," +
+            " OPT_PARAMS text NULL," +
             " SYNC_BATCH varchar(64) NULL," +
             " PRIMARY KEY (NODE_INST_ID)," +
             " KEY idx_bft_test_flow (FLOW_INST_ID, NODE_STATE, SYNC_BATCH)" +

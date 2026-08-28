@@ -256,9 +256,10 @@ Job 兜底（DDE 定时任务调 viewFlow 全量比对）。
 
 #### P3.3 同步编排模板逻辑（flow JSON 结构）
 
-> 可执行模板与集成测试已交付：`document/dde/BestPractice/阶段5-工作流待办同步/`
-> （`sql/todo-sync-tables.sql` + `flows/todo-sync-demo.json` + README；`TodoSyncFlowDemoTest`
-> 三场景真实 MySQL 验证）。以下为结构逻辑，表达式写法以下列**实测约定**为准：
+> 可执行模板与集成测试已交付：`document/dde/BestPractice/阶段5-流程业务集成/`
+> （原"阶段5-工作流待办同步"，2026-08-28 扩展为流程业务集成三表最佳实践；
+> `sql/workflow-biz-tables.sql` 三表 DDL + `flows/todo-sync-demo.json` + README；
+> `TodoSyncFlowDemoTest` 三场景真实 MySQL 验证）。以下为结构逻辑，表达式写法以下列**实测约定**为准：
 > callParams 中跨数据集引用必须 `{"__type__":"template","value":"=节点ID.字段"}`——**裸字符串 `"=节点ID.字段"` 不会被求值**（`OptNodeParamUtil.fetchValue` 只处理 `__type__` 包装值）；fieldMap 行内字段用 `${字段}`，引用行外全局值（批次号）用 `${__.节点ID.字段}`。
 
 ```

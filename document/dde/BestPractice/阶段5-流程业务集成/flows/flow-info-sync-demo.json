@@ -1,0 +1,16 @@
+{
+  "description": "流程业务档同步 Demo：defineData 模拟 createFlow 输出（真实接入时替换为 createFlow 节点——其数据集为 FlowInstance 单对象，业务字段 bizExtJson 等来自业务表单）→ sqlWrite(merge upsert 到 biz_flow_info) → sqlRun(从 biz_flow_task 同库聚合刷新 CURRENT_NODES)。注意：本 demo 为建流程后的首次全量插入；后续操作后的刷新编排只映射 INST_STATE/SYNC_BATCH/LAST_UPDATE_TIME 等平台投影列（精简 fieldMap），避免覆盖 BIZ_EXT_JSON 等业务自填列。",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
+    {"id":"flowOp","type":"defineData","name":"模拟创建流程输出","exceptionAsError":true,"logLevel":"info","callParams":{"jsonValue":{"flowInstId":"{{flowInstId}}","flowCode":"{{flowCode}}","instState":"N","userCode":"{{userCode}}","unitCode":"{{unitCode}}","createTime":"{{createTime}}","flowOptId":"{{flowOptId}}","flowOptName":"{{flowOptName}}","flowOptTag":"{{flowOptTag}}","bizExtJson":"{{bizExtJson}}","syncBatch":"{{syncBatch}}"}}},
+    {"id":"upsertInfo","type":"sqlWrite","name":"流程档upsert","exceptionAsError":true,"logLevel":"info","callParams":{"tableId":"{{infoTableId}}","writeType":"merge","saveAsWhole":true,"batchSize":"200","data":{"__type__":"variable","value":"flowOp"},"fieldMap":{"__type__":"list-as-map","value":[{"key":"FLOW_INST_ID","value":"${flowInstId}"},{"key":"FLOW_CODE","value":"${flowCode}"},{"key":"BIZ_TYPE","value":"${flowOptTag}"},{"key":"BIZ_ID","value":"${flowOptId}"},{"key":"BIZ_TITLE","value":"${flowOptName}"},{"key":"BIZ_EXT_JSON","value":"${bizExtJson}"},{"key":"INST_STATE","value":"${instState}"},{"key":"CREATE_USER","value":"${userCode}"},{"key":"CREATE_UNIT","value":"${unitCode}"},{"key":"CREATE_TIME","value":"${createTime}"},{"key":"LAST_UPDATE_TIME","value":"${createTime}"},{"key":"SYNC_BATCH","value":"${syncBatch}"}]} }},
+    {"id":"refreshNodes","type":"sqlRun","name":"聚合刷新当前环节","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{infoServiceId}}","runSql":"update {{infoTable}} i set i.CURRENT_NODES = (select group_concat(distinct t.NODE_NAME separator '、') from {{todoTable}} t where t.FLOW_INST_ID = i.FLOW_INST_ID and t.NODE_STATE in ('N','W','T','P','S')) where i.FLOW_INST_ID = :flowInstId","runParams":{"__type__":"list-as-map","value":[{"key":"flowInstId","template":"=flowOp.flowInstId"}]}}},
+    {"id":"results","type":"results","name":"返回同步统计","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+  ],
+  "edges": [
+    {"id":"e1","sourceNodeId":"start","targetNodeId":"flowOp","stepOrder":"1","edgeType":"T"},
+    {"id":"e2","sourceNodeId":"flowOp","targetNodeId":"upsertInfo","stepOrder":"1","edgeType":"T"},
+    {"id":"e3","sourceNodeId":"upsertInfo","targetNodeId":"refreshNodes","stepOrder":"1","edgeType":"T"},
+    {"id":"e4","sourceNodeId":"refreshNodes","targetNodeId":"results","stepOrder":"1","edgeType":"T"}
+  ]
+}
