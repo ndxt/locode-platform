@@ -91,7 +91,8 @@ class FlowOptLogDemoTest extends DdeMysqlIntegrationTestBase {
         assertEquals("NI-LOG-0", row.get("PREV_NODE_INST_ID"), "前序节点（父引用）应落库");
         assertEquals("agree", row.get("OPT_TYPE"));
         assertEquals("u002", row.get("OPT_USER"));
-        assertEquals("同意，材料齐全", row.get("OPT_DESC"), "审批意见应落库");
+        assertEquals("同意，材料齐全", row.get("OPT_CONTENT"), "操作内容（审批意见）应落库");
+        assertEquals("agree", row.get("OPT_RESULT_TAG"), "操作结果定性标记应落库");
         JSONObject optParams = JSONObject.parseObject((String) row.get("OPT_PARAMS"));
         assertEquals("T.0", optParams.getString("token"), "操作参数快照 JSON 应可解析");
     }
@@ -109,7 +110,8 @@ class FlowOptLogDemoTest extends DdeMysqlIntegrationTestBase {
         assertNull(row.get("NODE_NAME"));
         assertNull(row.get("RUN_TOKEN"));
         assertNull(row.get("PREV_NODE_INST_ID"));
-        assertNull(row.get("OPT_DESC"), "未填管理原因应为 NULL");
+        assertNull(row.get("OPT_CONTENT"), "未填管理原因应为 NULL");
+        assertNull(row.get("OPT_RESULT_TAG"), "未填结果标记应为 NULL");
     }
 
     @Test
@@ -141,18 +143,20 @@ class FlowOptLogDemoTest extends DdeMysqlIntegrationTestBase {
             column("OPT_USER", FieldType.STRING, false, null),
             column("OPT_UNIT", FieldType.STRING, false, null),
             column("OPT_TIME", FieldType.DATETIME, false, null),
-            column("OPT_DESC", FieldType.STRING, false, null),
+            column("OPT_CONTENT", FieldType.STRING, false, null),
+            column("OPT_RESULT_TAG", FieldType.STRING, false, null),
             column("OPT_PARAMS", FieldType.TEXT, false, null));
     }
 
-    private JSONObject nodeLevelEvent(String optType, String optDesc) {
+    private JSONObject nodeLevelEvent(String optType, String optContent) {
         JSONObject event = baseEvent(optType);
         event.put("nodeInstId", "NI-LOG-1");
         event.put("nodeCode", "approveMgr");
         event.put("nodeName", "部门经理审批");
         event.put("runToken", "T");
         event.put("prevNodeInstId", "NI-LOG-0");
-        event.put("optDesc", optDesc);
+        event.put("optContent", optContent);
+        event.put("optResultTag", optType);
         // 操作参数快照以对象形态传入（字符串形态会被模板引擎 mapTemplateString 处理变形）
         JSONObject optParams = new JSONObject();
         optParams.put("token", "T.0");
@@ -228,7 +232,8 @@ class FlowOptLogDemoTest extends DdeMysqlIntegrationTestBase {
             " OPT_USER varchar(32) NOT NULL," +
             " OPT_UNIT varchar(32) NULL," +
             " OPT_TIME datetime NOT NULL," +
-            " OPT_DESC varchar(1000) NULL," +
+            " OPT_CONTENT varchar(1000) NULL," +
+            " OPT_RESULT_TAG varchar(32) NULL," +
             " OPT_PARAMS text NULL," +
             " PRIMARY KEY (LOG_ID)" +
             ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");

@@ -92,7 +92,8 @@ biz_flow_task + 业务表 join）；详情页查 `biz_flow_opt_log` 按 (FLOW_IN
 | author / 提交时间 | OPT_USER / OPT_TIME |
 | branch（分支名） | RUN_TOKEN——T 主干、T.0/T.1 并行分支（token 以 . 分层）、L 前缀临时加签、R 游离 |
 | parent（父提交） | PREV_NODE_INST_ID（前序节点实例） |
-| diff / message | OPT_PARAMS（参数快照）/ OPT_DESC（意见说明） |
+| diff / message | OPT_PARAMS（参数快照）/ OPT_CONTENT（操作内容） |
+| CI status（定性结论） | OPT_RESULT_TAG（操作结果标记：Y/N 或 agree/reject 等业务语义） |
 | merge（合并） | 汇聚节点提交（多条分支流水后出现主干流水） |
 
 - 时序图数据：`select * from biz_flow_opt_log where FLOW_INST_ID=:id order by LOG_ID`，
@@ -170,7 +171,8 @@ createFlow（输出 FlowInstance 数据集）
 ```
 submitFlow（输出 nextNodeInstIds）
   ├─ 日志片段（OPT_TYPE=submit 或 approve/reject——业务按审批宏结果定语义；
-  │   OPT_DESC=审批意见（表单输入）；OPT_PARAMS=提交变量摘要）
+  │   OPT_CONTENT=审批意见（表单输入）、OPT_RESULT_TAG=agree/reject 结果定性；
+  │   OPT_PARAMS=提交变量摘要）
   ├─ 待办同步片段（增量 upsert 新待办行 + 关闭已办行 + OPT_PARAMS 刷新）
   └─ sqlWrite(merge) biz_flow_info     ← 精简列：INST_STATE/CURRENT_NODES 聚合/SYNC_BATCH/
                                           LAST_UPDATE_TIME（勿全量覆盖 BIZ_EXT_JSON 业务列）
@@ -180,7 +182,8 @@ submitFlow（输出 nextNodeInstIds）
 **③ 流程管理类 API（终止/暂停/恢复/删除）**：
 ```
 flowStatus（stopFlow/suspendFlow/activateFlow/deleteFlow）
-  ├─ 日志片段（OPT_TYPE 与组件 optType 同名：stopFlow/...；OPT_DESC=adminDesc 管理原因）
+  ├─ 日志片段（OPT_TYPE 与组件 optType 同名：stopFlow/...；OPT_CONTENT=adminDesc 管理原因、
+  │   OPT_RESULT_TAG=Y/N）
   ├─ 待办同步片段（正常对账；deleteFlow 分支改为 sqlRun 物理删除该实例全部待办行——唯一删除场景）
   └─ sqlWrite(merge) biz_flow_info     ← INST_STATE 刷新；进入 C/F 时补 FINISH_TIME
 ```
@@ -260,6 +263,11 @@ deleteFlow 分支                         sqlRun 物理删除本实例全部行�
 | flowStatus | `stopFlow` / `suspendFlow` / `activateFlow` / `deleteFlow` / `suspendNode` / `activateNode` / `updateNodeState` |
 | taskManager | `moveTask` / `createRelegate` / `updateRelegate` / `changeRelegateValid` / `deleteRelegate` / `urge` |
 | 业务自定义 | `supplement`（补充材料）/ `recall`（撤回）/ `view`（查阅）等，按需扩展 |
+
+**OPT_RESULT_TAG 推荐值**（操作结果定性标记，与 OPT_TYPE 正交——类型记"做了什么"，标记记"结果如何"）：
+通用 `Y`（成功）/ `N`（失败）；审批场景用业务语义 `agree`（同意）/ `reject`（否决）/ `return`（退回）；
+取值不强制，业务自定义枚举即可（列宽 varchar(32)，可过滤可统计——如"被否决的提交"按
+`OPT_TYPE=submit and OPT_RESULT_TAG=reject` 检索）。
 
 ## 8. 测试
 
