@@ -48,6 +48,7 @@ public class SubmitFlowOperation implements BizOperation {
      * approvalResult: "审批结果（agree 同意 / agree2 有条件同意 / reject 拒绝），非必填；非空时校验枚举并映射到 nodeOptTag"
      * approvalOpinion: "审批意见，非必填；非空时映射到 nodeOptDesc（显式 nodeOptDesc 存在且不同则拼接）"
      * nextApprover: "自由链（approve.mode=F）后加签的下一审批人，非必填；与 approvalResult=agree 同提交流转语义为同意并转审"
+     * rejectAction: "驳回动作，非必填；approvalResult=reject 时传 toStart 覆盖节点拒绝策略，直接驳回到发起人重回首节点"
      * unitCode: "业务所属机构、单位，非必填",
      * userCode: "创建人员，必填",
      * variables:{
@@ -121,10 +122,11 @@ public class SubmitFlowOperation implements BizOperation {
         String approvalResult = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"approvalResult", null);
         String approvalOpinion = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"approvalOpinion", null);
         String nextApprover = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"nextApprover", null);
+        String rejectAction = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"rejectAction", null);
 
         SubmitOptOptions submitOptOption = SubmitOptOptions.create();
         submitOptOption.approvalResult(approvalResult).approvalOpinion(approvalOpinion)
-                .nextApprover(nextApprover);
+                .nextApprover(nextApprover).rejectAction(rejectAction);
         submitOptOption.nodeInst(nodeInstId).nodeDesc(nodeOptDesc).nodeTag(nodeOptTag).
                 grantor(grantorUser).optTag(flowOptTag).unit(unitCode)
                 .user(userCode).optName(flowOptName).currentUser(dataOptContext.getCurrentUser())

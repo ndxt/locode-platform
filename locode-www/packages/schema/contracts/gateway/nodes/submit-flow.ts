@@ -31,6 +31,12 @@ export const submitFlowProps: ContractProps = [
     'nextApprover',
     expressionStringProp('自由链（approve.mode=F）后加签的下一审批人，非必填', { default: '=' }),
   ),
+  propEntry(
+    'rejectAction',
+    enumProp('驳回动作，非必填；审批拒绝时覆盖节点拒绝策略直接驳回到发起人', [
+      enumOption('toStart', '驳回到发起人（重回首节点）'),
+    ]),
+  ),
   propEntry('flowOptTag', expressionStringProp('业务标签，用于查询，非必填', { default: '=' })),
   propEntry(
     'flowOptName',

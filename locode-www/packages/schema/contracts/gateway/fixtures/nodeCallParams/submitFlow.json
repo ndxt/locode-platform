@@ -10,6 +10,7 @@
     "approvalResult": "审批结果（agree 同意 / agree2 有条件同意 / reject 拒绝），非必填；非空时校验枚举并映射到 nodeOptTag",
     "approvalOpinion": "审批意见，非必填；非空时映射到 nodeOptDesc",
     "nextApprover": "自由链（approve.mode=F）后加签的下一审批人，非必填；与 approvalResult=agree 同提交流转语义为同意并转审",
+    "rejectAction": "驳回动作，非必填；approvalResult=reject 时传 toStart 覆盖节点拒绝策略，直接驳回到发起人重回首节点",
     "unitCode": "业务所属机构、单位，非必填",
     "userCode": "创建人员，必填",
     "variables": {

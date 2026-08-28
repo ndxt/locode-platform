@@ -5,6 +5,7 @@ import net.locode.platform.config.IdePlatformApplication;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
+import net.locode.platform.workflow.commons.WorkflowException;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.dto.ApproveRule;
 import net.locode.platform.workflow.dto.CreateFlowOptions;
@@ -261,6 +262,67 @@ class SerialApproveIntegrationTest {
         assertEquals(FlowInstance.FLOW_STATE_NORMAL,
                 flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
         assertNotEquals(pInstId, reopenedP.getNodeInstId(), "重开应是新实例（复制旧实例+新建）");
+    }
+
+    /**
+     * A4-1 驳回动作 rejectAction=toStart（提交入口显式动作）：节点配置
+     * reject=end（终审结束），办理人提交时显式传 rejectAction=toStart
+     * 覆盖配置——驳回首环节重开，流程不终止。
+     */
+    @Test
+    void rejectActionToStart_overridesNodeConfig_rollsBackToInitiator() {
+        seedFlowDefine("L", "approverList", "end", null);
+        FlowInstance instance = createInstance(Map.of("approverList", "u1"));
+
+        submitNode(firstNodeInstId(instance.getFlowInstId()), "creator", null, null, null);
+        NodeInstance cFirst = approveNodeInst(instance.getFlowInstId());
+        SubmitOptOptions options = SubmitOptOptions.create().nodeInst(cFirst.getNodeInstId());
+        options.setUserCode("u1");
+        options.setUnitCode(UNIT_CODE);
+        options.setNodeOptTag("reject");
+        options.setNodeOptDesc("显式驳回到发起人");
+        options.setRejectAction("toStart");
+        flowExecutionService.submitOpt(options, buildContext());
+
+        // end 配置被覆盖：首环节 P 新建待办（办理人=发起人），流程仍运行
+        List<NodeInstance> all = listNodeInstances(instance.getFlowInstId());
+        NodeInstance reopenedP = all.stream()
+                .filter(ni -> NODE_P_ID.equals(ni.getNodeId())
+                        && NodeInstance.NODE_STATE_NORMAL.equals(ni.getNodeState()))
+                .findFirst().orElseThrow();
+        assertEquals("creator", reopenedP.getUserCode(), "显式驳回后待办应回到发起人");
+        assertEquals(FlowInstance.FLOW_STATE_NORMAL,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState(),
+                "rejectAction=toStart 覆盖 end 配置，流程不应终止");
+    }
+
+    /**
+     * A4-1 权限边界：非办理人提交驳回动作被拒（656 无权限），
+     * 审批待办不被他人动过、流程不动。
+     */
+    @Test
+    void rejectAction_byNonHandler_denied() {
+        seedFlowDefine("L", "approverList", "toStart", null);
+        FlowInstance instance = createInstance(Map.of("approverList", "u1"));
+
+        submitNode(firstNodeInstId(instance.getFlowInstId()), "creator", null, null, null);
+        NodeInstance cFirst = approveNodeInst(instance.getFlowInstId());
+
+        SubmitOptOptions options = SubmitOptOptions.create().nodeInst(cFirst.getNodeInstId());
+        options.setUserCode("intruder");
+        options.setUnitCode(UNIT_CODE);
+        options.setNodeOptTag("reject");
+        options.setRejectAction("toStart");
+        com.centit.support.common.ObjectException thrown = assertThrows(
+                com.centit.support.common.ObjectException.class,
+                () -> flowExecutionService.submitOpt(options, buildContext()));
+        assertEquals(WorkflowException.WithoutPermission, thrown.getExceptionCode());
+
+        assertEquals(FlowInstance.FLOW_STATE_NORMAL,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+        assertEquals(NodeInstance.NODE_STATE_NORMAL,
+                nodeInstanceDao.getObjectById(cFirst.getNodeInstId()).getNodeState(),
+                "非办理人的提交不得消费审批待办");
     }
 
     // ===================== 辅助方法 =====================

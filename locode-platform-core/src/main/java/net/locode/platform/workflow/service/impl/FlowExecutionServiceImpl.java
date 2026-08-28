@@ -687,17 +687,21 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
      * toStart 驳回发起人环节（均复用 resetFlowToThisNode 的"复制旧实例 +
      * 新建 NORMAL 实例"语义，closeNodeType=O 全量收口后重开）。首环节不可重置
      * （开始/结束型保护）时按最早业务环节兜底，均失败安全终止。
+     * A4-1：提交参数 rejectAction=toStart 覆盖节点配置策略（办理人显式
+     * "驳回到发起人"动作，无需节点预配 reject=toStart；仅此一个覆盖值）。
      */
     private void applyRejectStrategy(ApproveRule approveRule, FlowInstance flowInst, NodeInstance nodeInst,
                                      SubmitOptOptions options) {
         UserInfo operator = new UserInfo();
         operator.setUserCode(options.getUserCode());
-        if (ApproveRule.REJECT_TO_PREV.equals(approveRule.rejectStrategy())
+        String strategy = ApproveRule.REJECT_TO_START.equals(options.getRejectAction())
+                ? ApproveRule.REJECT_TO_START : approveRule.rejectStrategy();
+        if (ApproveRule.REJECT_TO_PREV.equals(strategy)
                 && StringUtils.isNotBlank(nodeInst.getPrevNodeInstId())) {
             flowNodeDispatchService.resetFlowToThisNode(nodeInst.getPrevNodeInstId(), "O", operator);
             return;
         }
-        if (ApproveRule.REJECT_TO_START.equals(approveRule.rejectStrategy())) {
+        if (ApproveRule.REJECT_TO_START.equals(strategy)) {
             // A3-6 toStart：驳回发起人环节——重置回首节点实例；不可重置时找最早的业务环节
             NodeInstance firstNodeInst = flowInst.fetchFirstNodeInstance();
             if (firstNodeInst != null && flowNodeDispatchService.resetFlowToThisNode(

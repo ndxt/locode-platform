@@ -58,12 +58,21 @@ public class SubmitOptOptions extends FlowOptParamOptions {
     private String approvalOpinion;
 
     /**
-     * 自由链（approve.mode=F）后加签的下一审批人：与 approvalResult=agree 同提交流转语义为
+     * 自由链（approve.mode=F）后加签的下一审批人：与 approvalResult=agree 同提交流流语义为
      * "同意并转审"（节点重开给该人）；不带则链终止收敛通过；reject 时忽略。
      * 仅审批节点（带 approve 规则）的 F 模式生效，其他节点忽略。
      */
     @Schema(title = "自由链加签的下一审批人（approve.mode=F 节点生效）")
     private String nextApprover;
+
+    /**
+     * 驳回动作（A4-1，办理人显式动作）：approvalResult=reject 时可传 toStart
+     * 覆盖节点配置的拒绝策略，直接"驳回到发起人"重置回首节点——驳回从管理员调度
+     * 语义（resetFlowToThisNode）变为办理语义；仅 toStart 一个合法值，其他值忽略。
+     * 提交链路办理人校验（checkTaskGrantor）天然覆盖权限：非办理人不可调用。
+     */
+    @Schema(title = "驳回动作：toStart 驳回到发起人（reject 时覆盖节点拒绝策略）")
+    private String rejectAction;
 
     public static SubmitOptOptions create(){
         return new SubmitOptOptions();
@@ -104,6 +113,11 @@ public class SubmitOptOptions extends FlowOptParamOptions {
         return this;
     }
 
+    public SubmitOptOptions rejectAction(String rejectAction){
+        this.rejectAction = rejectAction;
+        return this;
+    }
+
     public void loadFromMap(Map<String, Object> optParams){
         if(optParams == null || optParams.isEmpty()) return;
         if(optParams.containsKey("grantorCode")){
@@ -123,6 +137,9 @@ public class SubmitOptOptions extends FlowOptParamOptions {
         }
         if(optParams.containsKey("nextApprover")){
             this.nextApprover = StringBaseOpt.castObjectToString(optParams.get("nextApprover"));
+        }
+        if(optParams.containsKey("rejectAction")){
+            this.rejectAction = StringBaseOpt.castObjectToString(optParams.get("rejectAction"));
         }
         super.loadFromMap(optParams);
     }
