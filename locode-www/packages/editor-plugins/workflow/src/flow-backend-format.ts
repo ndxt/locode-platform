@@ -128,6 +128,7 @@ function buildBackendNode(node: FlowDocumentNode): BackendFlowNode {
   if (typeof props.unitExp === 'string') backendNode.unitExp = props.unitExp;
   if (typeof props.powerExp === 'string') backendNode.powerExp = props.powerExp;
   if (typeof props.multiInstType === 'string') backendNode.multiInstType = props.multiInstType;
+  if (typeof props.multiInstParam === 'string') backendNode.multiInstParam = props.multiInstParam;
   if (typeof props.convergeType === 'string') backendNode.convergeType = props.convergeType;
   if (props.convergeParam != null) backendNode.convergeParam = props.convergeParam;
   if (typeof props.limitType === 'string') backendNode.limitType = props.limitType;
@@ -205,6 +206,7 @@ function buildFrontendNode(backendNode: BackendFlowNode): FlowDocumentNode {
   if (backendNode.unitExp) properties.unitExp = backendNode.unitExp;
   if (backendNode.powerExp) properties.powerExp = backendNode.powerExp;
   if (backendNode.multiInstType) properties.multiInstType = backendNode.multiInstType;
+  if (backendNode.multiInstParam) properties.multiInstParam = backendNode.multiInstParam;
   if (backendNode.convergeType) properties.convergeType = backendNode.convergeType;
   if (backendNode.convergeParam != null) properties.convergeParam = backendNode.convergeParam;
   if (backendNode.limitType) properties.limitType = backendNode.limitType;

@@ -117,7 +117,8 @@ public final class PageBindingSupport {
 
     /**
      * approve 键的发布期格式校验：mode 枚举（S/O/W/L/F）、reject 枚举
-     * （end/toStart/toPrev/route）、W 模式 param 必须为整数票数或 0-1 比率。
+     * （end/toStart/toPrev/route）、W 模式 param 必须为整数票数或 0-1 比率，
+     * L/F 串行模式 param 必填（L 为人员列表变量名、F 为首审人）。
      *
      * @param approve approve 键（可为 null）
      * @return 错误描述；null 表示合法或未配置
@@ -151,6 +152,14 @@ public final class PageBindingSupport {
             double value = Double.parseDouble(param);
             if (value <= 0 || value > 1 && value != Math.floor(value)) {
                 return "approve.param 非法：" + param + "（应为正整数票数或 0-1 之间的比率）";
+            }
+        }
+        if (ApproveRule.MODE_LAYER.equals(mode) || ApproveRule.MODE_FREE_CHAIN.equals(mode)) {
+            // A3-4：L 逐层 param 为人员列表变量名（有序数组），F 自由链 param 为首审人
+            //（人员/表达式/变量名）——串行模式链头必须有配置来源
+            if (StringUtils.trimToNull(approve.getString("param")) == null) {
+                return "approve.mode=" + mode + " 时 param 不能为空"
+                        + (ApproveRule.MODE_LAYER.equals(mode) ? "（人员列表变量名）" : "（首审人）");
             }
         }
         Integer maxChainLength = approve.getInteger("maxChainLength");

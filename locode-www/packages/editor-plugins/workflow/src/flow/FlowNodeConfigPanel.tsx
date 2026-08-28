@@ -1155,12 +1155,12 @@ export function FlowNodeConfigPanel({
                 ) : null}
                 {multiInstType === 'V' ? (
                   <Field
-                    label="变量输入"
-                    value={properties.optParam}
-                    textarea
+                    label="人员列表变量名"
+                    value={properties.multiInstParam}
+                    placeholder="值为人员列表的流程变量名（如 approverList）"
                     required
-                    error={fieldError('optParam')}
-                    onChange={(value) => patchNode({ optParam: value })}
+                    error={fieldError('multiInstParam')}
+                    onChange={(value) => patchNode({ multiInstParam: value })}
                   />
                 ) : null}
               </>

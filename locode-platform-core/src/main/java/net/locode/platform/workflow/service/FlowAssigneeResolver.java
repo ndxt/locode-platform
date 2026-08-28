@@ -58,4 +58,18 @@ public interface FlowAssigneeResolver {
      * @return 实际处理人 userCode；无权返回 null
      */
     String checkTaskGrantor(NodeInstance nodeInst, String userCode);
+
+    /**
+     * 审批人员公式解析（A3-5，§4.5 人员公式函数）：{@code initiator.deptManager}
+     * （流程发起人所在部门的主管）、{@code preApprover.leader}（上一办理人的
+     * 逐级上级主管）类表达式换算为具体人员集合。
+     *
+     * @param flowInst    流程实例（发起人来源）
+     * @param preNodeInst 上一节点实例（上一办理人来源，preApprover 前缀使用；可为 null）
+     * @param formula     人员公式表达式
+     * @return 解析出的人员集合；非公式形态（无保留前缀）或解析失败返回 null，
+     *         由调用方按流程变量名/字面 userCode 处理
+     */
+    Set<String> calcFormulaApprover(FlowInstance flowInst, NodeInstance preNodeInst,
+                                    String formula, FlowVariableTranslate varTrans);
 }

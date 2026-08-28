@@ -63,6 +63,8 @@ class FlowExecutionServiceImplTest {
     @Mock
     private FlowAssigneeResolver flowAssigneeResolver;
     @Mock
+    private FlowApproveService flowApproveService;
+    @Mock
     private FlowVariableService flowVariableService;
     @Mock
     private FlowEventManager flowEventManager;
@@ -93,6 +95,9 @@ class FlowExecutionServiceImplTest {
         ReflectionTestUtils.setField(flowExecutionService, "flowTransitionDao", flowTransitionDao);
         ReflectionTestUtils.setField(flowExecutionService, "flowRoutingService", flowRoutingService);
         ReflectionTestUtils.setField(flowExecutionService, "flowAssigneeResolver", flowAssigneeResolver);
+        ReflectionTestUtils.setField(flowExecutionService, "flowApproveService", flowApproveService);
+        // 非审批节点（无 approve 规则）首人解析返回 null，走常规人员分配
+        lenient().when(flowApproveService.resolveFirstApprover(any(), any(), any(), any())).thenReturn(null);
         ReflectionTestUtils.setField(flowExecutionService, "flowVariableService", flowVariableService);
         ReflectionTestUtils.setField(flowExecutionService, "flowEventManager", flowEventManager);
         ReflectionTestUtils.setField(flowExecutionService, "flowScriptRuntime", flowScriptRuntime);

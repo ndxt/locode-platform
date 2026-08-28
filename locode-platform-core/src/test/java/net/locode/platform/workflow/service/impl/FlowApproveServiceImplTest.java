@@ -146,6 +146,198 @@ class FlowApproveServiceImplTest {
         assertNull(service.judgeApprove(flowInst, flowInst.getFlowNodeInstances().get(0), rule("F", "u1")));
     }
 
+    // ===================== L/F 串行判定（A3-4，§4.4/§4.4a） =====================
+
+    @Test
+    void judgeSerialApprove_L_agreeWithNextApproverPending() {
+        // L 逐层：列表 [u1,u2,u3]，首实例（token 1）u1 agree → 下一人 u2 → PENDING（重开）
+        NodeInstance first = completed("n1", "1", "u1", "agree");
+        FlowInstance flowInst = flowInst(first);
+        FlowVariableTranslate varTrans = new FlowVariableTranslate(first, flowInst);
+        varTrans.setInnerVariable("approverList", first.getRunToken(),
+                java.util.Arrays.asList("u1", "u2", "u3"));
+        assertEquals(ApproveVerdict.PENDING, service.judgeSerialApprove(flowInst, first,
+                rule("L", "approverList"), submitOptions("u1"), varTrans));
+        assertEquals("u2", service.resolveNextApprover(flowInst, first,
+                rule("L", "approverList"), submitOptions("u1"), varTrans));
+    }
+
+    @Test
+    void judgeSerialApprove_L_midRoundAdvancesByRounds() {
+        // 第 2 轮（token 1.2）提交后：组内 2 实例 → 指针推进到列表第 3 项 u3
+        NodeInstance first = completed("n1", "1", "u1", "agree");
+        NodeInstance second = completed("n1", "1.2", "u2", "agree");
+        FlowInstance flowInst = flowInst(first, second);
+        FlowVariableTranslate varTrans = new FlowVariableTranslate(second, flowInst);
+        varTrans.setInnerVariable("approverList", "1", java.util.Arrays.asList("u1", "u2", "u3"));
+        assertEquals("u3", service.resolveNextApprover(flowInst, second,
+                rule("L", "approverList"), submitOptions("u2"), varTrans));
+        assertEquals(ApproveVerdict.PENDING, service.judgeSerialApprove(flowInst, second,
+                rule("L", "approverList"), submitOptions("u2"), varTrans));
+    }
+
+    @Test
+    void judgeSerialApprove_L_lastRoundAgreePasses() {
+        // 列表 2 人：第 2 轮（末人）agree → 无下一人 → PASS（链终止收敛）
+        NodeInstance first = completed("n1", "1", "u1", "agree");
+        NodeInstance second = completed("n1", "1.2", "u2", "agree");
+        FlowInstance flowInst = flowInst(first, second);
+        FlowVariableTranslate varTrans = new FlowVariableTranslate(second, flowInst);
+        varTrans.setInnerVariable("approverList", "1", java.util.Arrays.asList("u1", "u2"));
+        assertEquals(ApproveVerdict.PASS, service.judgeSerialApprove(flowInst, second,
+                rule("L", "approverList"), submitOptions("u2"), varTrans));
+        assertNull(service.resolveNextApprover(flowInst, second,
+                rule("L", "approverList"), submitOptions("u2"), varTrans));
+    }
+
+    @Test
+    void judgeSerialApprove_serialAggregatesAllRounds() {
+        // 串行组聚合：首实例（token 1）与轮次实例（1.2/1.3）同组——_approvals 聚合全轮次
+        NodeInstance first = completed("n1", "1", "u1", "agree");
+        NodeInstance second = completed("n1", "1.2", "u2", "agree");
+        NodeInstance third = active("n1", "1.3", "u3");
+        FlowInstance flowInst = flowInst(first, second, third);
+        Map<String, Object> summary = service.summarizeApprovals(flowInst, third);
+        assertEquals(2, summary.get("agreeCount"));
+        assertEquals(1, summary.get("pendingCount"));
+        assertEquals(3, summary.get("total"), "串行全轮次（含首实例）应聚合为同组");
+    }
+
+    @Test
+    void judgeSerialApprove_F_nextApproverPending() {
+        // F 自由链：agree + 提交参数 nextApprover → PENDING（重开给被加签人）
+        NodeInstance first = completed("n1", "1", "u1", "agree");
+        FlowInstance flowInst = flowInst(first);
+        SubmitOptOptions options = submitOptions("u1");
+        options.setNextApprover("u2");
+        assertEquals(ApproveVerdict.PENDING, service.judgeSerialApprove(flowInst, first,
+                rule("F", "u1"), options, new FlowVariableTranslate(first, flowInst)));
+        assertEquals("u2", service.resolveNextApprover(flowInst, first,
+                rule("F", "u1"), options, new FlowVariableTranslate(first, flowInst)));
+    }
+
+    @Test
+    void judgeSerialApprove_F_agreeWithoutNextPasses() {
+        // F：agree 不带 nextApprover → 链终止收敛通过
+        NodeInstance first = completed("n1", "1", "u1", "agree");
+        FlowInstance flowInst = flowInst(first);
+        assertEquals(ApproveVerdict.PASS, service.judgeSerialApprove(flowInst, first,
+                rule("F", "u1"), submitOptions("u1"), new FlowVariableTranslate(first, flowInst)));
+    }
+
+    @Test
+    void judgeSerialApprove_rejectRejectsAndIgnoresNextApprover() {
+        // L/F：reject 即整链否决；F 的 nextApprover 与 reject 同时出现时忽略（§4.4a）
+        NodeInstance rejected = completed("n1", "1", "u1", "reject");
+        FlowInstance flowInst = flowInst(rejected);
+        assertEquals(ApproveVerdict.REJECT, service.judgeSerialApprove(flowInst, rejected,
+                rule("L", "approverList"), submitOptions("u1"), new FlowVariableTranslate(rejected, flowInst)));
+        SubmitOptOptions withNext = submitOptions("u1");
+        withNext.setNextApprover("u2");
+        assertEquals(ApproveVerdict.REJECT, service.judgeSerialApprove(flowInst, rejected,
+                rule("F", "u1"), withNext, new FlowVariableTranslate(rejected, flowInst)));
+    }
+
+    @Test
+    void judgeSerialApprove_nonSerialReturnsNull() {
+        FlowInstance flowInst = flowInst(active("n1", "1.1", "u1"));
+        assertNull(service.judgeSerialApprove(flowInst, flowInst.getFlowNodeInstances().get(0),
+                rule("S", null), submitOptions("u1"), new FlowVariableTranslate(
+                        flowInst.getFlowNodeInstances().get(0), flowInst)));
+        assertNull(service.judgeSerialApprove(flowInst, flowInst.getFlowNodeInstances().get(0),
+                null, submitOptions("u1"), null));
+    }
+
+    @Test
+    void resolveFirstApprover_L_takesFirstListItem() throws Exception {
+        // L 首人 = param 列表第 1 项（节点到达时锁定）
+        FlowInstance flowInst = flowInst(active("n0", "1", "creator"));
+        FlowVariableTranslate varTrans = new FlowVariableTranslate(
+                flowInst.getFlowNodeInstances().get(0), flowInst);
+        varTrans.setInnerVariable("approverList", "1", java.util.Arrays.asList("u1", "u2"));
+
+        net.locode.platform.workflow.po.NodeInfo node = new net.locode.platform.workflow.po.NodeInfo();
+        node.setOptParam(com.alibaba.fastjson2.JSONObject.parseObject(
+                "{\"approve\":{\"mode\":\"L\",\"param\":\"approverList\"}}"));
+        assertEquals("u1", service.resolveFirstApprover(flowInst, null, node, varTrans));
+    }
+
+    @Test
+    void resolveFirstApprover_F_literalUserAndVariable() throws Exception {
+        FlowInstance flowInst = flowInst(active("n0", "1", "creator"));
+        NodeInstance anchor = flowInst.getFlowNodeInstances().get(0);
+
+        // F 首人 = 字面 userCode（非变量非公式）
+        net.locode.platform.workflow.po.NodeInfo literalNode = new net.locode.platform.workflow.po.NodeInfo();
+        literalNode.setOptParam(com.alibaba.fastjson2.JSONObject.parseObject(
+                "{\"approve\":{\"mode\":\"F\",\"param\":\"u9\"}}"));
+        assertEquals("u9", service.resolveFirstApprover(flowInst, null, literalNode,
+                new FlowVariableTranslate(anchor, flowInst)));
+
+        // F 首人 = 流程变量（多值取首项）
+        FlowVariableTranslate varTrans = new FlowVariableTranslate(anchor, flowInst);
+        varTrans.setInnerVariable("chainHead", "1", java.util.Arrays.asList("u7", "u8"));
+        net.locode.platform.workflow.po.NodeInfo varNode = new net.locode.platform.workflow.po.NodeInfo();
+        varNode.setOptParam(com.alibaba.fastjson2.JSONObject.parseObject(
+                "{\"approve\":{\"mode\":\"F\",\"param\":\"chainHead\"}}"));
+        assertEquals("u7", service.resolveFirstApprover(flowInst, null, varNode, varTrans));
+    }
+
+    @Test
+    void resolveFirstApprover_nonSerialOrMissingListNull() {
+        FlowInstance flowInst = flowInst(active("n0", "1", "creator"));
+        NodeInstance anchor = flowInst.getFlowNodeInstances().get(0);
+        FlowVariableTranslate varTrans = new FlowVariableTranslate(anchor, flowInst);
+
+        // 非 L/F 节点（无 approve 键 / S 模式）→ null（走常规人员分配）
+        net.locode.platform.workflow.po.NodeInfo plainNode = new net.locode.platform.workflow.po.NodeInfo();
+        assertNull(service.resolveFirstApprover(flowInst, null, plainNode, varTrans));
+        net.locode.platform.workflow.po.NodeInfo sNode = new net.locode.platform.workflow.po.NodeInfo();
+        sNode.setOptParam(com.alibaba.fastjson2.JSONObject.parseObject("{\"approve\":{\"mode\":\"S\"}}"));
+        assertNull(service.resolveFirstApprover(flowInst, null, sNode, varTrans));
+
+        // L 但列表变量不存在 → null（回退常规分配）
+        net.locode.platform.workflow.po.NodeInfo lNode = new net.locode.platform.workflow.po.NodeInfo();
+        lNode.setOptParam(com.alibaba.fastjson2.JSONObject.parseObject(
+                "{\"approve\":{\"mode\":\"L\",\"param\":\"missingVar\"}}"));
+        assertNull(service.resolveFirstApprover(flowInst, null, lNode, varTrans));
+    }
+
+    @Test
+    void resolveFirstApprover_formulaParamDelegatesToAssigneeResolver() throws Exception {
+        // A3-5 人员公式（initiator./preApprover. 前缀）经 FlowAssigneeResolver 解析；
+        // 纯 new 构造时 resolver 为 null（公式通道跳过），此处反射注入 mock 验证接线
+        FlowInstance flowInst = flowInst(active("n0", "1", "creator"));
+        NodeInstance anchor = flowInst.getFlowNodeInstances().get(0);
+        FlowVariableTranslate varTrans = new FlowVariableTranslate(anchor, flowInst);
+
+        net.locode.platform.workflow.service.FlowAssigneeResolver resolver =
+                org.mockito.Mockito.mock(net.locode.platform.workflow.service.FlowAssigneeResolver.class);
+        org.mockito.Mockito.when(resolver.calcFormulaApprover(flowInst, null, "initiator.leader", varTrans))
+                .thenReturn(new java.util.LinkedHashSet<>(List.of("boss")));
+        java.lang.reflect.Field field = FlowApproveServiceImpl.class.getDeclaredField("flowAssigneeResolver");
+        field.setAccessible(true);
+        field.set(service, resolver);
+
+        try {
+            // F 首人 = 公式解析结果（单人）
+            net.locode.platform.workflow.po.NodeInfo fNode = new net.locode.platform.workflow.po.NodeInfo();
+            fNode.setOptParam(com.alibaba.fastjson2.JSONObject.parseObject(
+                    "{\"approve\":{\"mode\":\"F\",\"param\":\"initiator.leader\"}}"));
+            assertEquals("boss", service.resolveFirstApprover(flowInst, null, fNode, varTrans));
+
+            // L 首人 = 公式解析列表首项（公式无对应变量时按解析顺序作为逐层列表）
+            org.mockito.Mockito.when(resolver.calcFormulaApprover(flowInst, null, "preApprover.leader", varTrans))
+                    .thenReturn(new java.util.LinkedHashSet<>(List.of("l1", "l2")));
+            net.locode.platform.workflow.po.NodeInfo lNode = new net.locode.platform.workflow.po.NodeInfo();
+            lNode.setOptParam(com.alibaba.fastjson2.JSONObject.parseObject(
+                    "{\"approve\":{\"mode\":\"L\",\"param\":\"preApprover.leader\"}}"));
+            assertEquals("l1", service.resolveFirstApprover(flowInst, null, lNode, varTrans));
+        } finally {
+            field.set(service, null);
+        }
+    }
+
     // ===================== 同人自动沿用（A2-7） =====================
 
     @Test

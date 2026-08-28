@@ -11,7 +11,11 @@ export const FLOW_NODE_DRAG_MIME = 'application/x-shenbi-flow-node';
 const SHARED_PALETTE_DRAG_MIME = 'application/x-shenbi-palette-item';
 
 const FLOW_DESIGN_NODE_TYPES = ['group', 'stage'] as const satisfies FlowDesignNodeType[];
-const FLOW_PALETTE_TYPE_SET = new Set<string>([...FLOW_NODE_TYPES, ...FLOW_DESIGN_NODE_TYPES]);
+const FLOW_PALETTE_TYPE_SET = new Set<string>([
+  ...FLOW_NODE_TYPES,
+  ...FLOW_DESIGN_NODE_TYPES,
+  'approveMacro',
+]);
 
 const FLOW_NODE_ICON_BY_TYPE: Record<FlowNodeType, string> = {
   start: 'Play',
@@ -77,6 +81,33 @@ function buildFlowNodePayload(
   };
 }
 
+/** 审批环节宏（A3-1）：一个面板替代 G+C+双出线的手工组合，落画布时展开 */
+const FLOW_APPROVE_MACRO_ASSET = {
+  id: 'approveMacro',
+  type: 'approveMacro',
+  name: '审批环节',
+  description:
+    '业务语义配置审批：会签/或签/票决（并行展开）或逐层/自由链（串行），出口自动预填通过/否决条件。',
+  icon: 'Stamp',
+  color: '#7c2d92',
+  extra: {
+    nodeGroup: 'macro',
+  },
+  sourceType: 'workflow-approve-macro',
+  groupId: 'macro',
+  groupName: '审批',
+  dragPayload: {
+    kind: 'workflow-approve-macro',
+    type: 'approveMacro',
+    label: '审批环节',
+    description: '审批环节宏：拖入后展开为审批节点组合',
+    icon: 'Stamp',
+    meta: { color: '#7c2d92' },
+  },
+  draggable: true,
+  insertable: false,
+} as const;
+
 export function buildFlowPaletteAssets(): PaletteAssetGroup[] {
   const groupConfigs = [
     { id: 'base', name: '基础节点', group: 'base' },
@@ -84,6 +115,11 @@ export function buildFlowPaletteAssets(): PaletteAssetGroup[] {
   ] as const;
 
   return [
+    {
+      id: 'macro',
+      name: '审批',
+      assets: [FLOW_APPROVE_MACRO_ASSET],
+    },
     ...groupConfigs.map((groupConfig) => ({
       id: groupConfig.id,
       name: groupConfig.name,
@@ -146,7 +182,10 @@ function readLegacyFlowNodeDragPayload(
   }
   try {
     const payload = JSON.parse(rawPayload) as Partial<FlowNodeDragPayload>;
-    if (payload.kind === 'workflow-flow-node' && isFlowPaletteItemType(payload.type)) {
+    if (
+      (payload.kind === 'workflow-flow-node' || payload.kind === 'workflow-approve-macro') &&
+      isFlowPaletteItemType(payload.type)
+    ) {
       return payload.type;
     }
   } catch {
@@ -164,7 +203,10 @@ function readSharedFlowNodeDragPayload(
   }
   try {
     const payload = JSON.parse(rawPayload) as Partial<FlowNodeDragPayload>;
-    if (payload.kind === 'workflow-flow-node' && isFlowPaletteItemType(payload.type)) {
+    if (
+      (payload.kind === 'workflow-flow-node' || payload.kind === 'workflow-approve-macro') &&
+      isFlowPaletteItemType(payload.type)
+    ) {
       return payload.type;
     }
   } catch {

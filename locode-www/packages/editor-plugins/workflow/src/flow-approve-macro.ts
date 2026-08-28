@@ -1,0 +1,197 @@
+import { MarkerType } from '@xyflow/react';
+import type { Edge } from '@xyflow/react';
+import { createFlowCanvasNode } from './flow-document';
+import type { FlowCanvasNode, FlowCanvasEdge } from './types';
+
+/**
+ * 审批环节宏（A3-1，workflow-approve-mode-plan §4.5）：
+ * "审批环节"对配置者像一个节点，落画布时展开为真实节点组合——
+ * 并行模式（S 会签/O 或签/W 票决）生成 G(多实例 U) + C(带 approve)；
+ * 逐层（L）/自由链（F）生成单个 C。宏出口不生成汇聚节点（§4.3 声明式收敛），
+ * 从审批 C 连出的前两条流转线自动预填通过/否决条件。
+ */
+
+/** 审批规则模式（与后端 ApproveRule.MODE_* 对齐） */
+export type ApproveMacroMode = 'S' | 'O' | 'W' | 'L' | 'F';
+
+/** 审批通过线流转条件（§4.3 出口选择：通过线查全局层结论变量） */
+export const FLOW_APPROVE_PASS_CONDITION = "_approveResult == 'agree'";
+/** 审批否决线流转条件（else 兜底） */
+export const FLOW_APPROVE_REJECT_CONDITION = 'else';
+
+/** 并行模式（S/O/W）生成 G 多实例；串行模式（L/F）单 C */
+export function isParallelApproveMode(mode: ApproveMacroMode): boolean {
+  return mode === 'S' || mode === 'O' || mode === 'W';
+}
+
+/** 宏落点组合产物：节点 + 内部连线（G→C）；出线由用户连接时预填条件 */
+export interface ApproveMacroGraph {
+  nodes: FlowCanvasNode[];
+  edges: FlowCanvasEdge[];
+  /** 审批 C 节点（选中定位用） */
+  approveNodeId: string;
+}
+
+interface ApproveMacroIdFactory {
+  nodeId(prefix: string): string;
+  edgeId(): string;
+}
+
+/** 生产环境随机短 id（与画布 createShortId 同风格）；测试注入确定性序列 */
+function createRandomIdFactory(existingIds: Set<string>): ApproveMacroIdFactory {
+  const shortId = (prefix: string): string => {
+    for (let index = 0; index < 100; index += 1) {
+      const suffix = Math.floor(Math.random() * 2176782336)
+        .toString(36)
+        .padStart(6, '0');
+      const id = `${prefix}-${suffix}`;
+      if (!existingIds.has(id)) {
+        existingIds.add(id);
+        return id;
+      }
+    }
+    return `${prefix}-${Date.now().toString(36)}`;
+  };
+  return {
+    nodeId: (prefix: string) => shortId(prefix),
+    edgeId: () => shortId('edge'),
+  };
+}
+
+/** 宏缺省审批规则（面板可改；W/L/F 需要参数） */
+export function buildDefaultApproveRule(mode: ApproveMacroMode): {
+  mode: ApproveMacroMode;
+  reject: string;
+  param?: string;
+} {
+  const rule: { mode: ApproveMacroMode; reject: string; param?: string } = {
+    mode,
+    reject: 'end',
+  };
+  if (mode === 'W') {
+    rule.param = '2';
+  }
+  if (mode === 'L') {
+    rule.param = 'approverList';
+  }
+  return rule;
+}
+
+/** 生成审批环节宏组合 */
+export function buildApproveMacroGraph(args: {
+  mode: ApproveMacroMode;
+  position: { x: number; y: number };
+  existingIds: Set<string>;
+  idFactory?: ApproveMacroIdFactory | undefined;
+}): ApproveMacroGraph {
+  const { mode, position } = args;
+  const idFactory = args.idFactory ?? createRandomIdFactory(args.existingIds);
+  const approveRule = buildDefaultApproveRule(mode);
+
+  const approveOptParam = JSON.stringify({
+    mode: 'form',
+    approve: approveRule,
+  });
+
+  if (!isParallelApproveMode(mode)) {
+    // L/F：单个审批 C 节点（串行重开内核，§4.4）
+    const approveNodeId = idFactory.nodeId('commonly');
+    const approveNode = createFlowCanvasNode({
+      id: approveNodeId,
+      type: 'commonly',
+      position: { x: Math.round(position.x), y: Math.round(position.y) },
+      properties: {
+        optParam: approveOptParam,
+        nodeName: '审批环节',
+      },
+    });
+    return { nodes: [approveNode], edges: [], approveNodeId };
+  }
+
+  // S/O/W：G(多实例 U) + C(带 approve) 组合——G 按审批人逐人展开后续 C
+  const routerNodeId = idFactory.nodeId('instance');
+  const approveNodeId = idFactory.nodeId('commonly');
+  const routerNode = createFlowCanvasNode({
+    id: routerNodeId,
+    type: 'instance',
+    position: { x: Math.round(position.x), y: Math.round(position.y) },
+    properties: {
+      multiInstType: 'U',
+      nodeName: '审批人展开',
+    },
+  });
+  const approveNode = createFlowCanvasNode({
+    id: approveNodeId,
+    type: 'commonly',
+    position: { x: Math.round(position.x), y: Math.round(position.y + 110) },
+    properties: {
+      optParam: approveOptParam,
+      nodeName: '审批环节',
+    },
+  });
+  const routerToApproveEdge = buildMacroEdge(idFactory.edgeId(), routerNodeId, approveNodeId);
+  return {
+    nodes: [routerNode, approveNode],
+    edges: [routerToApproveEdge],
+    approveNodeId,
+  };
+}
+
+/** 宏内部连线（G→C，无条件） */
+function buildMacroEdge(edgeId: string, source: string, target: string): FlowCanvasEdge {
+  return {
+    id: edgeId,
+    type: 'flowEdge',
+    source,
+    target,
+    markerEnd: { type: MarkerType.ArrowClosed },
+    data: {
+      properties: {
+        label: '',
+        limitType: 'I',
+        canIgnore: 'F',
+      },
+    },
+  } as FlowCanvasEdge;
+}
+
+/**
+ * 从审批 C 节点连出线时的条件预填（§4.3 出口选择机制）：
+ * 第 1 条出线 = 通过线（`_approveResult == 'agree'`）；已有通过线时第 2 条 = 否决线（else）；
+ * 已有否决线（或用户已手填条件）不再预填——线条件可读可改，不隐藏通用能力。
+ */
+export function buildApproveEdgeDefaults(
+  existingSourceEdges: Array<Edge<{ properties: Record<string, unknown> }>>,
+): Record<string, unknown> {
+  const conditions = existingSourceEdges.map((edge) =>
+    String(edge.data?.properties?.transCondition ?? '').trim(),
+  );
+  const hasPass = conditions.includes(FLOW_APPROVE_PASS_CONDITION);
+  const hasElse = conditions.some((condition) => condition === 'else');
+  if (hasElse) {
+    return {};
+  }
+  if (hasPass) {
+    // 已有通过线、尚无否决线 → 第 2 条预填 else
+    return { transName: '审批否决', transCondition: FLOW_APPROVE_REJECT_CONDITION };
+  }
+  if (conditions.length === 0) {
+    return { transName: '审批通过', transCondition: FLOW_APPROVE_PASS_CONDITION };
+  }
+  // 用户已手填自定义条件——不覆盖通用能力
+  return {};
+}
+
+/** 节点 optParam 是否带 approve 键（审批环节判定，出线预填/面板显示共用） */
+export function nodeHasApproveRule(node: FlowCanvasNode | undefined): boolean {
+  const raw = node?.data?.properties?.optParam;
+  if (typeof raw !== 'string' || !raw.trim().startsWith('{')) {
+    return false;
+  }
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    return Boolean(parsed.approve && typeof parsed.approve === 'object');
+  } catch {
+    return false;
+  }
+}

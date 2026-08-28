@@ -2,11 +2,13 @@ package net.locode.platform.workflow.service.impl;
 
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.common.LeftRightPair;
+import net.locode.platform.framework.userunitengine.InnerUserUnitFilterCompileEngine;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
 import net.locode.platform.framework.userunitengine.SystemUserUnitFilterCalcContext;
 import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
 import net.locode.platform.resource.po.RoleFormula;
 import net.locode.platform.resource.service.RoleFormulaManager;
+import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.po.FlowInstance;
@@ -200,5 +202,55 @@ public class FlowAssigneeResolverImpl implements FlowAssigneeResolver {
         } else {
             return null;
         }
+    }
+
+    /** 人员公式前缀：流程发起人（A3-5） */
+    private static final String FORMULA_INITIATOR = "initiator.";
+    /** 人员公式前缀：上一办理人（A3-5） */
+    private static final String FORMULA_PRE_APPROVER = "preApprover.";
+
+    @Override
+    public Set<String> calcFormulaApprover(FlowInstance flowInst, NodeInstance preNodeInst,
+                                           String formula, FlowVariableTranslate varTrans) {
+        if (StringUtils.isBlank(formula)) {
+            return null;
+        }
+        String targetUser;
+        String func;
+        if (formula.startsWith(FORMULA_INITIATOR)) {
+            targetUser = flowInst == null ? null : flowInst.getUserCode();
+            func = formula.substring(FORMULA_INITIATOR.length());
+        } else if (formula.startsWith(FORMULA_PRE_APPROVER)) {
+            // 上一办理人：上一节点实例的提交人，缺失时兜底其办理人
+            targetUser = preNodeInst == null ? null
+                    : StringUtils.defaultIfBlank(preNodeInst.getLastUpdator(), preNodeInst.getUserCode());
+            func = formula.substring(FORMULA_PRE_APPROVER.length());
+        } else {
+            return null;
+        }
+        if (StringUtils.isBlank(targetUser)) {
+            return null;
+        }
+        if ("deptManager".equals(func)) {
+            // 目标人所在主机构（relType=rel 的任职，缺省第一个任职机构）内行政等级更高者
+            SystemUserUnitFilterCalcContext ecc =
+                    new SystemUserUnitFilterCalcContext(flowInst.getTopUnit());
+            List<UserUnit> userUnits = ecc.listUserUnits(targetUser);
+            if (userUnits == null || userUnits.isEmpty()) {
+                logger.warn("人员公式 {} 解析失败：用户 {} 无任职机构。", formula, targetUser);
+                return null;
+            }
+            String unitCode = userUnits.stream()
+                    .filter(uu -> InnerUserUnitFilterCompileEngine.USER_FILTER_RELTYPE.equals(uu.getRelType()))
+                    .map(UserUnit::getUnitCode).findFirst()
+                    .orElseGet(() -> userUnits.get(0).getUnitCode());
+            return SysUserFilterEngine.calcUnitLeaderByUser(flowInst.getTopUnit(), targetUser, unitCode);
+        }
+        if ("leader".equals(func)) {
+            // 逐级向上所有主管（含部门、上级部门）
+            return SysUserFilterEngine.calcAllLeaderByUser(flowInst.getTopUnit(), targetUser);
+        }
+        logger.warn("未知审批人员公式：{}（合法形态 initiator./preApprover. + deptManager/leader）。", formula);
+        return null;
     }
 }

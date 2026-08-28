@@ -1,37 +1,61 @@
 package net.locode.platform.workflow.service.impl;
 
+import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.workflow.dto.ApproveRule;
 import net.locode.platform.workflow.dto.ApproveVerdict;
 import net.locode.platform.workflow.dto.SubmitOptOptions;
 import net.locode.platform.workflow.po.FlowInstance;
+import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowApproveService;
+import net.locode.platform.workflow.service.FlowAssigneeResolver;
 import net.locode.platform.workflow.service.utils.ApproveSupport;
+import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
+import net.locode.platform.workflow.service.utils.PageBindingSupport;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * 审批组收敛判定实现（A2，workflow-approve-mode-plan §4.3）。
+ * 审批组收敛判定实现（A2，workflow-approve-mode-plan §4.3；A3-4 扩展 L/F 串行分支）。
  *
  * <p>纯判定层：依据流程实例内存中的节点实例集合做收敛判定、同人沿用检查与
  * 明细聚合（组聚合复用 {@link ApproveSupport}，与内置变量 _approvals 同一实现），
  * 不持有 DAO、不做持久化与流转执行（执行编排在
  * {@code FlowExecutionServiceImpl.submitOptInside} 审批钩子内）。</p>
+ *
+ * <p>A3-4 串行分支（L 逐层 / F 自由链共享同一内核，§4.4/§4.4a）：判定与下一人
+ * 解析只差来源——L 取 approve.param 列表下一项（轮次推进），F 取提交参数
+ * nextApprover；人员公式（initiator./preApprover. 前缀）经
+ * {@link FlowAssigneeResolver} 解析（纯构造无 Spring 环境时跳过公式通道）。</p>
  */
 @Service
 public class FlowApproveServiceImpl implements FlowApproveService {
+
+    /** 人员公式保留前缀（与 FlowAssigneeResolver.calcFormulaApprover 对齐） */
+    private static final String FORMULA_INITIATOR = "initiator.";
+    private static final String FORMULA_PRE_APPROVER = "preApprover.";
+
+    @Autowired(required = false)
+    private FlowAssigneeResolver flowAssigneeResolver;
+
+    @Override
+    public boolean isSerialMode(ApproveRule rule) {
+        return rule != null && (ApproveRule.MODE_LAYER.equals(rule.getMode())
+                || ApproveRule.MODE_FREE_CHAIN.equals(rule.getMode()));
+    }
 
     @Override
     public ApproveVerdict judgeApprove(FlowInstance flowInst, NodeInstance nodeInst, ApproveRule rule) {
         if (rule == null || StringUtils.isBlank(rule.getMode())) {
             return null;
         }
-        // L 逐层 / F 自由链为串行重开语义，A3 在本服务内扩展串行分支，A2 阶段不判定
-        if (ApproveRule.MODE_LAYER.equals(rule.getMode())
-                || ApproveRule.MODE_FREE_CHAIN.equals(rule.getMode())) {
+        // L 逐层 / F 自由链为串行重开语义，走 judgeSerialApprove
+        if (isSerialMode(rule)) {
             return null;
         }
 
@@ -91,6 +115,112 @@ public class FlowApproveServiceImpl implements FlowApproveService {
         } catch (NumberFormatException e) {
             return 0;
         }
+    }
+
+    @Override
+    public ApproveVerdict judgeSerialApprove(FlowInstance flowInst, NodeInstance nodeInst, ApproveRule rule,
+                                             SubmitOptOptions options, FlowVariableTranslate varTrans) {
+        if (!isSerialMode(rule)) {
+            return null;
+        }
+        // 拒绝即整链否决（§4.4a：nextApprover 与 reject 同时出现时忽略，无处加签）
+        if (SubmitOptOptions.APPROVAL_RESULT_REJECT.equals(nodeInst.getNodeOptTag())) {
+            return ApproveVerdict.REJECT;
+        }
+        // agree 且有下一人 → PENDING（执行层重开给下一人）；无下一人 → PASS（链终止收敛）
+        return StringUtils.isNotBlank(resolveNextApprover(flowInst, nodeInst, rule, options, varTrans))
+                ? ApproveVerdict.PENDING
+                : ApproveVerdict.PASS;
+    }
+
+    @Override
+    public String resolveNextApprover(FlowInstance flowInst, NodeInstance nodeInst, ApproveRule rule,
+                                      SubmitOptOptions options, FlowVariableTranslate varTrans) {
+        if (rule == null || options == null) {
+            return null;
+        }
+        if (ApproveRule.MODE_FREE_CHAIN.equals(rule.getMode())) {
+            // F 自由链：下一人由当前审批人在提交参数中指定，不带即链终止
+            return StringUtils.trimToNull(options.getNextApprover());
+        }
+        // L 逐层：param 人员列表按轮次推进——已完成轮次数（组内实例数，含本次）为 0 基指针
+        List<String> approverList = resolveUserList(flowInst, nodeInst, rule.getParam(), varTrans);
+        if (approverList == null || approverList.isEmpty()) {
+            return null;
+        }
+        int rounds = ApproveSupport.collectGroup(flowInst, nodeInst).size();
+        return rounds < approverList.size() ? StringUtils.trimToNull(approverList.get(rounds)) : null;
+    }
+
+    @Override
+    public String resolveFirstApprover(FlowInstance flowInst, NodeInstance preNodeInst,
+                                       NodeInfo node, FlowVariableTranslate varTrans) {
+        if (node == null) {
+            return null;
+        }
+        ApproveRule rule = PageBindingSupport.parseApproveRule(node.getOptParam());
+        if (!isSerialMode(rule)) {
+            return null;
+        }
+        if (ApproveRule.MODE_LAYER.equals(rule.getMode())) {
+            // L 首人 = 列表第 1 项
+            List<String> approverList = resolveUserList(flowInst, preNodeInst, rule.getParam(), varTrans);
+            return approverList == null || approverList.isEmpty() ? null : approverList.get(0);
+        }
+        // F 首人 = param 三态解析：流程变量 → 人员公式 → 字面 userCode
+        return resolveSingleUser(flowInst, preNodeInst, rule.getParam(), varTrans);
+    }
+
+    /**
+     * param 解析为有序人员列表（L 逐层）：优先流程变量（值为数组或逗号分隔），
+     * 其次人员公式（公式通常解析为单人/一组主管，按解析顺序作为列表）。
+     */
+    private List<String> resolveUserList(FlowInstance flowInst, NodeInstance preNodeInst,
+                                         String param, FlowVariableTranslate varTrans) {
+        if (StringUtils.isBlank(param) || varTrans == null) {
+            return null;
+        }
+        Object value = varTrans.getVarValue(param);
+        if (value != null) {
+            List<String> list = StringBaseOpt.objectToStringList(value);
+            return list.isEmpty() ? null : list;
+        }
+        if (flowAssigneeResolver != null && isFormulaParam(param)) {
+            Set<String> users = flowAssigneeResolver.calcFormulaApprover(flowInst, preNodeInst,
+                    param, varTrans);
+            return users == null || users.isEmpty() ? null : List.copyOf(users);
+        }
+        return null;
+    }
+
+    /**
+     * param 解析为单个人员（F 首审人）：流程变量（多值取首项）→ 人员公式 → 字面 userCode。
+     */
+    private String resolveSingleUser(FlowInstance flowInst, NodeInstance preNodeInst,
+                                     String param, FlowVariableTranslate varTrans) {
+        if (StringUtils.isBlank(param)) {
+            return null;
+        }
+        if (varTrans != null) {
+            Object value = varTrans.getVarValue(param);
+            if (value != null) {
+                List<String> list = StringBaseOpt.objectToStringList(value);
+                if (!list.isEmpty()) {
+                    return list.get(0);
+                }
+            }
+        }
+        if (flowAssigneeResolver != null && isFormulaParam(param)) {
+            Set<String> users = flowAssigneeResolver.calcFormulaApprover(flowInst, preNodeInst,
+                    param, varTrans);
+            return users == null || users.isEmpty() ? null : users.iterator().next();
+        }
+        // 字面 userCode（链头直接配置具体人员）
+        return StringUtils.trimToNull(param);
+    }
+
+    private boolean isFormulaParam(String param) {
+        return param.startsWith(FORMULA_INITIATOR) || param.startsWith(FORMULA_PRE_APPROVER);
     }
 
     @Override

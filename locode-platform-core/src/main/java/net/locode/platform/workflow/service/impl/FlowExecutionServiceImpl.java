@@ -25,6 +25,7 @@ import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.dto.SubmitOptOptions;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.*;
+import net.locode.platform.workflow.service.utils.ApproveSupport;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import net.locode.platform.workflow.service.utils.PageBindingSupport;
@@ -448,12 +449,22 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         // A2-3 审批收敛钩子：节点带 approve 规则时判定组收敛，收敛后一次性接管出口
         // （未定不流转；通过/否决关兄弟+写结论变量+按策略流转——§4.3 收敛执行点）
         if (approveRule != null) {
-            ApproveVerdict verdict = flowApproveService.judgeApprove(flowInst, nodeInst, approveRule);
+            ApproveVerdict verdict;
+            if (flowApproveService.isSerialMode(approveRule)) {
+                // A3-4 L/F 串行：判定需解析下一审批人（L 取 param 列表变量 / F 取提交参数）
+                FlowVariableTranslate serialVarTrans = FlowOptUtils.createVariableTranslate(
+                        nodeInst, flowInstanceDao, flowInst, flowVariableDao,
+                        flowOrganizeService, flowTeamService, options);
+                serialVarTrans.setFlowVarTrans(varTrans);
+                verdict = flowApproveService.judgeSerialApprove(flowInst, nodeInst, approveRule, options,
+                        serialVarTrans);
+            } else {
+                verdict = flowApproveService.judgeApprove(flowInst, nodeInst, approveRule);
+            }
             if (verdict != null) {
                 return applyApproveConvergence(options, nodeInst, flowInst, flowInfo,
                         currNode, approveRule, verdict, varTrans);
             }
-            // L/F 串行模式（A3 在 FlowApproveServiceImpl 扩展串行分支）暂按普通出口流转
         }
 
         FlowTransition nodeTran = flowRoutingService.selectOptNodeTransition(currNode, options);
@@ -511,6 +522,19 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         requireUpdated(nodeInstanceDao.updateNodeInstWithStateCheck(nodeInst), options, flowInst);
         if (verdict == ApproveVerdict.PENDING) {
             // 组未收敛：本实例正常完成但不触发流转——出口由组收敛一次性决定（主动收敛核心）
+            if (flowApproveService.isSerialMode(approveRule)) {
+                // A3-4 L/F 串行：agree 且有下一审批人 → 节点重开给下一人（本轮意见留在实例上）
+                FlowVariableTranslate serialVarTrans = FlowOptUtils.createVariableTranslate(
+                        nodeInst, flowInstanceDao, flowInst, flowVariableDao,
+                        flowOrganizeService, flowTeamService, options);
+                serialVarTrans.setFlowVarTrans(varTrans);
+                String nextApprover = flowApproveService.resolveNextApprover(flowInst, nodeInst,
+                        approveRule, options, serialVarTrans);
+                if (StringUtils.isNotBlank(nextApprover)) {
+                    reopenApproveNode(flowInst, nodeInst, flowInfo, currNode, approveRule, options,
+                            nextApprover);
+                }
+            }
             flowInstanceDao.updateObject(flowInst);
             return new ArrayList<>();
         }
@@ -523,6 +547,17 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         flowVarTrans.setFlowVarTrans(varTrans);
         saveApproveConclusions(flowInst, nodeInst, currNode, verdict, flowVarTrans);
         if (verdict == ApproveVerdict.REJECT) {
+            if (ApproveRule.REJECT_ROUTE.equals(approveRule.rejectStrategy())) {
+                // A3-6 route：否决走出口分流（否决线/else 兜底线），流程继续运行不终止——
+                // _approveResult=reject 已写，通过线条件不命中自动落否决侧
+                FlowTransition rejectTran = flowRoutingService.selectApproveExitTransition(
+                        currNode, options, flowVarTrans);
+                List<String> rejectNodeInsts = submitToNextNode(
+                        nodeInfoDao.getObjectById(rejectTran.getEndNodeId()), nodeInst.getRunToken(),
+                        flowInst, flowInfo, nodeInst, null, rejectTran, options, flowVarTrans);
+                flowInstanceDao.updateObject(flowInst);
+                return rejectNodeInsts;
+            }
             applyRejectStrategy(approveRule, flowInst, nodeInst, options);
             return new ArrayList<>();
         }
@@ -580,7 +615,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             }
         }
         String opinionsJson = JSON.toJSONString(opinions);
-        String groupToken = NodeInstance.calcSuperToken(nodeInst.getRunToken());
+        // 组令牌：G 组/串行轮次取上层令牌；串行首实例（token 无层级）取自身——L/F 全轮次同组
+        String groupToken = ApproveSupport.serialGroupToken(nodeInst);
         flowVariableService.saveFlowNodeVariable(flowInst.getFlowInstId(), groupToken,
                 "_approveResult", result);
         flowVariableService.saveFlowNodeVariable(flowInst.getFlowInstId(), groupToken,
@@ -594,10 +630,63 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     }
 
     /**
-     * 执行拒绝策略（A2-5）：end 终止流程置 F（复用 stopInstance 联动关节点）；
-     * toPrev 回上一环节（复用 resetFlowToThisNode 的"复制旧实例 + 新建 NORMAL 实例"
-     * 语义，closeNodeType=O 全量收口后重开上一环节）。toStart/route 由 A3/A4 接管，
-     * 接管前安全缺省为 end。
+     * L/F 串行审批节点重开（A3-4，§4.4 第 3 步）：复用 resetFlowToThisNode 的
+     * "复制旧实例属性 + 新建 NORMAL 实例"模式——同节点定义、token 递增记轮次
+     * （组令牌.轮次号）、锁定下一审批人为静态办理人、cu_&lt;nodeCode&gt; 记轮次人员；
+     * 每轮意见保留在各轮实例上（_approvals 聚合全轮次）。
+     * maxChainLength 超限抛 ApproveChainExceed（防误操作循环加签，缺省不限）。
+     */
+    private NodeInstance reopenApproveNode(FlowInstance flowInst, NodeInstance nodeInst, FlowInfo flowInfo,
+                                           NodeInfo currNode, ApproveRule rule, SubmitOptOptions options,
+                                           String nextApprover) {
+        String baseToken = ApproveSupport.serialGroupToken(nodeInst);
+        int nextRound = ApproveSupport.collectGroup(flowInst, nodeInst).size() + 1;
+        if (rule.getMaxChainLength() != null && nextRound > rule.getMaxChainLength()) {
+            throw new ObjectException(WorkflowException.ApproveChainExceed,
+                    getI18nMessage("workflow.665.approve_chain_exceed", options.getClientLocale(),
+                            rule.getMaxChainLength(), flowInst.getFlowInstId(), nodeInst.getNodeInstId()));
+        }
+        Date now = DatetimeOpt.currentUtilDate();
+        NodeInstance nextNodeInst = flowInst.newNodeInstance();
+        nextNodeInst.copyNotNullProperty(nodeInst);
+        nextNodeInst.setNodeInstId(UuidOpt.getUuidAsString32());
+        nextNodeInst.setRunToken(baseToken + "." + nextRound);
+        nextNodeInst.setNodeState(NodeInstance.NODE_STATE_NORMAL);
+        // 上一轮的审批结果/意见留在旧实例上，新实例清零
+        nextNodeInst.setNodeOptTag(null);
+        nextNodeInst.setNodeOptDesc(null);
+        nextNodeInst.setGrantor(null);
+        nextNodeInst.setUserCode(nextApprover);
+        nextNodeInst.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_STATIC);
+        nextNodeInst.setLastUpdator(options.getUserCode());
+        nextNodeInst.setLastUpdateTime(now);
+        nextNodeInst.setCreateTime(now);
+        FlowVariableTranslate varTrans = FlowOptUtils.createVariableTranslate(
+                nextNodeInst, flowInstanceDao, flowInst, flowVariableDao,
+                flowOrganizeService, flowTeamService, CreateFlowOptions.create());
+        FlowOptUtils.calcNodeInstTimeLimit(nextNodeInst, currNode.getTimeLimit(),
+                flowInst, null, flowInfo, currNode, varTrans, workCalendarManager);
+        // 轮次人员持久变量（与 G 展开同格式）
+        flowVariableService.saveFlowNodeVariable(flowInst.getFlowInstId(), nextNodeInst.getRunToken(),
+                "cu_" + GeneralAlgorithm.nvl(currNode.getNodeCode(), "user"), nextApprover);
+        flowInst.addNodeInstance(nextNodeInst);
+        flowInstanceDao.updateObject(flowInst);
+        nodeInstanceDao.saveNewObject(nextNodeInst);
+        OperationLog actLog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
+                        options.getUserCode(), nextNodeInst,
+                        "审批重开(第" + nextRound + "轮)：" + nextApprover, currNode)
+                .application(flowInst.getApplicationId()).module(flowInst.getModuleId())
+                .method("submitNode");
+        OperationLogCenter.log(actLog);
+        return nextNodeInst;
+    }
+
+    /**
+     * 执行拒绝策略（A2-5；A3-6 补齐 toStart，route 在收敛编排内分流）：
+     * end 终止流程置 F（复用 stopInstance 联动关节点）；toPrev 回上一环节、
+     * toStart 驳回发起人环节（均复用 resetFlowToThisNode 的"复制旧实例 +
+     * 新建 NORMAL 实例"语义，closeNodeType=O 全量收口后重开）。首环节不可重置
+     * （开始/结束型保护）时按最早业务环节兜底，均失败安全终止。
      */
     private void applyRejectStrategy(ApproveRule approveRule, FlowInstance flowInst, NodeInstance nodeInst,
                                      SubmitOptOptions options) {
@@ -607,6 +696,32 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                 && StringUtils.isNotBlank(nodeInst.getPrevNodeInstId())) {
             flowNodeDispatchService.resetFlowToThisNode(nodeInst.getPrevNodeInstId(), "O", operator);
             return;
+        }
+        if (ApproveRule.REJECT_TO_START.equals(approveRule.rejectStrategy())) {
+            // A3-6 toStart：驳回发起人环节——重置回首节点实例；不可重置时找最早的业务环节
+            NodeInstance firstNodeInst = flowInst.fetchFirstNodeInstance();
+            if (firstNodeInst != null && flowNodeDispatchService.resetFlowToThisNode(
+                    firstNodeInst.getNodeInstId(), "O", operator) != null) {
+                return;
+            }
+            NodeInstance earliestOpt = null;
+            if (flowInst.getFlowNodeInstances() != null) {
+                for (NodeInstance ni : flowInst.getFlowNodeInstances()) {
+                    NodeInfo def = nodeInfoDao.getObjectById(ni.getNodeId());
+                    if (def == null || !NodeInfo.NODE_TYPE_OPT.equals(def.getNodeType())) {
+                        continue;
+                    }
+                    if (earliestOpt == null || (ni.getCreateTime() != null
+                            && (earliestOpt.getCreateTime() == null
+                            || ni.getCreateTime().before(earliestOpt.getCreateTime())))) {
+                        earliestOpt = ni;
+                    }
+                }
+            }
+            if (earliestOpt != null && flowNodeDispatchService.resetFlowToThisNode(
+                    earliestOpt.getNodeInstId(), "O", operator) != null) {
+                return;
+            }
         }
         flowInstanceLifecycleService.stopInstance(flowInst.getFlowInstId(), operator,
                 "审批否决：" + nodeInst.getNodeInstId());
@@ -812,9 +927,10 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     }
 
     /**
-     * G 多实例路由展开：D 按机构 / U 按人员展开同构子节点（子令牌 token.n），
-     * 每个实例保存 cd_/cu_ 持久变量并设置 cursor 内部变量；U 型同时锁定办理人。
-     * V 变量型不支持（流程图可配但无执行语义）。
+     * G 多实例路由展开：D 按机构 / U 按人员（权限表达式）/ V 按流程变量
+     * （A3-3，multiInstParam 指向值为人员列表的变量，有序展开）展开同构子节点
+     * （子令牌 token.n），每个实例保存 cd_/cu_ 持久变量并设置 cursor 内部变量；
+     * U/V 型同时锁定办理人。
      */
     private List<String> expandMultiInstanceRouter(NodeInfo nextRouterNode, String nodeToken, FlowInstance flowInst,
             FlowInfo flowInfo, NodeInstance preNodeInst, StringBuilder preTransPath,
@@ -872,32 +988,58 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                                 preNodeInst != null ?  preNodeInst.getNodeInstId() : "--",
                                 nextRouterNode.getNodeId()));
             }
-            List<String> resNodes = new ArrayList<>();
-            int nRn = 1;
-            String unitCode = options.getUnitCode();
-            for (String uc : optUsers) {
-                // 持久变量，供后续节点使用
-                flowVariableService.saveFlowNodeVariable(flowInst.getFlowInstId(), nodeToken + "." + nRn,
-                        "cu_" + GeneralAlgorithm.nvl(nextRouterNode.getNodeCode(), "user"), uc);
-                // 创建首节点时preNodeInst为null， 默认token为T
-                String runToken = preNodeInst == null ? "T" : preNodeInst.getRunToken();
-                flowVarTrans.setInnerVariable("cursor", runToken, uc);
-                resNodes.addAll(submitToNextNode(
-                        nextNode, nodeToken + "." + nRn, flowInst, flowInfo,
-                        preNodeInst, preTransPath.toString(), nodeTran,
-                        FlowOptParamOptions.create().copy(options).workUser(uc).lockOptUser(true)
-                                .unit(unitCode),
-                        flowVarTrans));
-                nRn++;
-            }
-            return resNodes;
+            return expandUserMultiInstances(nextRouterNode, nextNode, nodeTran, optUsers, nodeToken, flowInst,
+                    flowInfo, preNodeInst, preTransPath, options, flowVarTrans);
         }
-        // V 实现变量多实例 这个没有实际意义
+        // V 变量型（A3-3）：multiInstParam 指向流程变量（值为人员列表），有序逐人展开——与 L 逐层的列表解析同机制
+        if (NodeInfo.ROUTER_MULTI_TYPE_VALUE.equals(nextRouterNode.getMultiInstType())) {
+            String varName = StringUtils.trimToNull(nextRouterNode.getMultiInstParam());
+            List<String> optUsers = varName == null ? null
+                    : StringBaseOpt.objectToStringList(flowVarTrans.getVarValue(varName));
+            if (optUsers == null || optUsers.isEmpty()) {
+                throw new ObjectException(WorkflowException.NoValueForMultiInst,
+                        getI18nMessage("workflow.657.no_value_for_multi_inst_var", options.getClientLocale(),
+                                varName, flowInst.getFlowInstId(), nextRouterNode.getNodeId()));
+            }
+            // LinkedHashSet 保持变量列表顺序（有序展开）
+            return expandUserMultiInstances(nextRouterNode, nextNode, nodeTran,
+                    new LinkedHashSet<>(optUsers), nodeToken, flowInst, flowInfo,
+                    preNodeInst, preTransPath, options, flowVarTrans);
+        }
         throw new ObjectException(WorkflowException.FlowDefineError,
                 getI18nMessage("workflow.658.multi_inst_not_support", options.getClientLocale(),
                         flowInst.getFlowInstId(),
                         preNodeInst != null ?  preNodeInst.getNodeInstId() : "--",
                         nextRouterNode.getNodeId()));
+    }
+
+    /**
+     * U/V 型逐人展开公共实现：每人一个子令牌（token.n）实例，保存 cu_ 持久变量、
+     * 设置 cursor 内部变量并锁定办理人。
+     */
+    private List<String> expandUserMultiInstances(NodeInfo nextRouterNode, NodeInfo nextNode, FlowTransition nodeTran,
+                                                  Collection<String> optUsers, String nodeToken, FlowInstance flowInst,
+                                                  FlowInfo flowInfo, NodeInstance preNodeInst, StringBuilder preTransPath,
+                                                  FlowOptParamOptions options, FlowVariableTranslate flowVarTrans) {
+        List<String> resNodes = new ArrayList<>();
+        int nRn = 1;
+        String unitCode = options.getUnitCode();
+        for (String uc : optUsers) {
+            // 持久变量，供后续节点使用
+            flowVariableService.saveFlowNodeVariable(flowInst.getFlowInstId(), nodeToken + "." + nRn,
+                    "cu_" + GeneralAlgorithm.nvl(nextRouterNode.getNodeCode(), "user"), uc);
+            // 创建首节点时preNodeInst为null， 默认token为T
+            String runToken = preNodeInst == null ? "T" : preNodeInst.getRunToken();
+            flowVarTrans.setInnerVariable("cursor", runToken, uc);
+            resNodes.addAll(submitToNextNode(
+                    nextNode, nodeToken + "." + nRn, flowInst, flowInfo,
+                    preNodeInst, preTransPath.toString(), nodeTran,
+                    FlowOptParamOptions.create().copy(options).workUser(uc).lockOptUser(true)
+                            .unit(unitCode),
+                    flowVarTrans));
+            nRn++;
+        }
+        return resNodes;
     }
 
     /**
@@ -948,7 +1090,19 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
 
         if (NodeInfo.NODE_TYPE_OPT.equals(nextOptNode.getNodeType())) {
             //交互节点，计算人员的分配策略
-            assignOptNodeUser(nodeInst, nextOptNode, flowInst, optUsers, options);
+            // A3-4 L/F 串行审批节点：首审批人由审批规则解析（L=param 列表首项，
+            // F=param 三态：变量/人员公式/字面），锁定为静态办理人并记 cu_ 变量；
+            // 解析失败回退常规分配
+            String firstApprover = flowApproveService.resolveFirstApprover(flowInst, preNodeInst,
+                    nextOptNode, varTrans);
+            if (StringUtils.isNotBlank(firstApprover)) {
+                nodeInst.setUserCode(firstApprover);
+                nodeInst.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_STATIC);
+                flowVariableService.saveFlowNodeVariable(flowInst.getFlowInstId(), nodeInst.getRunToken(),
+                        "cu_" + GeneralAlgorithm.nvl(nextOptNode.getNodeCode(), "user"), firstApprover);
+            } else {
+                assignOptNodeUser(nodeInst, nextOptNode, flowInst, optUsers, options);
+            }
             //检查令牌冲突（发现冲退时截断令牌并强制关闭相关分支节点）
             resolveTokenGenerationConflict(nodeInst, flowInst, flowInfo, currentTime, options);
         }

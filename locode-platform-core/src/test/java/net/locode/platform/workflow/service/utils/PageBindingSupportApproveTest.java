@@ -51,11 +51,26 @@ class PageBindingSupportApproveTest {
     @Test
     void validateApproveFormat_legalModesPass() {
         for (String mode : new String[]{"S", "O", "W", "L", "F"}) {
-            // W 模式必须带 param，其余模式无参数要求
+            // W 必须带票决参数；L 必须带人员列表变量名；F 必须带首审人（A3-4 串行链头配置来源）
+            String param = switch (mode) {
+                case "W" -> "\"param\":\"2\"";
+                case "L" -> "\"param\":\"approverList\"";
+                case "F" -> "\"param\":\"u1\"";
+                default -> "";
+            };
             String error = PageBindingSupport.validateApproveFormat(JSONObject.parseObject(
-                    "W".equals(mode) ? "{\"mode\":\"W\",\"param\":\"2\"}" : "{\"mode\":\"" + mode + "\"}"));
+                    "{\"mode\":\"" + mode + "\"" + (param.isEmpty() ? "" : "," + param) + "}"));
             assertNull(error, "合法模式 " + mode + " 不应报错");
         }
+    }
+
+    @Test
+    void validateApproveFormat_serialModesRequireParam() {
+        // A3-4：L param 为人员列表变量名、F param 为首审人，串行模式链头必须有配置来源
+        assertNotNull(PageBindingSupport.validateApproveFormat(
+                JSONObject.parseObject("{\"mode\":\"L\"}")));
+        assertNotNull(PageBindingSupport.validateApproveFormat(
+                JSONObject.parseObject("{\"mode\":\"F\"}")), "F 缺首审人应报错");
     }
 
     @Test

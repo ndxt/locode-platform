@@ -4,6 +4,8 @@ import { FilePlus2, Plus, Trash2 } from 'lucide-react';
 import { getPluginStorageAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import { Field, SelectField } from './FlowFields';
 import { FlowBusinessField, FlowBusinessOptionsContext } from './FlowBusinessField';
+import { ApproveRuleField } from './ApproveRuleField';
+import { serializeApproveRuleValue } from '../approve-rule-value';
 
 /** 参数映射来源（方案 §3.1；var 流程变量留待 Phase 3，不提供配置项） */
 type ParamSource = 'const' | 'task' | 'flow';
@@ -20,6 +22,8 @@ interface PageBindingValue {
   viewPageId: string;
   mode: 'form' | 'view';
   params: PageBindingParamRow[];
+  /** 审批规则（A3-2：approve 键与页面绑定同居 optParam，序列化时原样写回） */
+  approve?: Record<string, unknown> | undefined;
 }
 
 /** from=task 可引用的任务上下文字段（标准保留名） */
@@ -55,7 +59,11 @@ function parseLegacyParams(raw: string): PageBindingParamRow[] {
       if (eq <= 0 || eq >= pair.length - 1) {
         return null;
       }
-      return { name: pair.slice(0, eq).trim(), from: 'const' as ParamSource, value: pair.slice(eq + 1).trim() };
+      return {
+        name: pair.slice(0, eq).trim(),
+        from: 'const' as ParamSource,
+        value: pair.slice(eq + 1).trim(),
+      };
     })
     .filter((row): row is { name: string; from: ParamSource; value: string } => Boolean(row?.name))
     .map(({ name, from, value }) => ({ name, from, expr: value }));
@@ -86,7 +94,12 @@ function parseBinding(optParam: unknown): { binding?: PageBindingValue; legacy?:
             })
             .filter((row): row is PageBindingParamRow => Boolean(row))
         : [];
-      return { binding: { viewPageId, mode, params } };
+      // A3-2：approve 键透传（审批规则与页面绑定同居，不在此解析结构）
+      const approve =
+        parsed.approve && typeof parsed.approve === 'object' && !Array.isArray(parsed.approve)
+          ? (parsed.approve as Record<string, unknown>)
+          : undefined;
+      return { binding: { viewPageId, mode, params, approve } };
     } catch {
       // 非法 JSON 落入 legacy
     }
@@ -94,10 +107,15 @@ function parseBinding(optParam: unknown): { binding?: PageBindingValue; legacy?:
   return { legacy: raw };
 }
 
-/** 结构化绑定序列化为 optParam（全空时返回空字符串） */
+/** 结构化绑定序列化为 optParam（全空且无审批规则时返回空字符串） */
 function serializeBinding(binding: PageBindingValue): string {
   const meaningfulParams = binding.params.filter((row) => row.name.trim() && row.expr.trim());
-  if (!binding.viewPageId && binding.mode === 'form' && meaningfulParams.length === 0) {
+  if (
+    !binding.viewPageId &&
+    binding.mode === 'form' &&
+    meaningfulParams.length === 0 &&
+    !binding.approve
+  ) {
     return '';
   }
   const result: Record<string, unknown> = { mode: binding.mode };
@@ -110,6 +128,9 @@ function serializeBinding(binding: PageBindingValue): string {
       from: row.from,
       expr: row.expr.trim(),
     }));
+  }
+  if (binding.approve) {
+    result.approve = binding.approve;
   }
   return JSON.stringify(result);
 }
@@ -129,10 +150,13 @@ async function fetchPageParamNames(
   }
   try {
     const content = await filesystem.readFile(pageId);
-    const schema = typeof content === 'object' && content !== null ? (content as Record<string, unknown>) : null;
+    const schema =
+      typeof content === 'object' && content !== null ? (content as Record<string, unknown>) : null;
     const paramsSchema = schema?.paramsSchema;
     if (paramsSchema && typeof paramsSchema === 'object' && !Array.isArray(paramsSchema)) {
-      const names = Object.keys(paramsSchema as Record<string, unknown>).filter((key) => key.trim() !== '');
+      const names = Object.keys(paramsSchema as Record<string, unknown>).filter(
+        (key) => key.trim() !== '',
+      );
       return names.length > 0 ? names : undefined;
     }
     return undefined;
@@ -273,6 +297,16 @@ export function FlowPageBindingField({
 
   return (
     <div style={{ display: 'grid', gap: 8 }}>
+      <div className="flow-field" data-field="approve-rule">
+        <span className="flow-field-label">审批规则</span>
+        <ApproveRuleField
+          value={current.approve}
+          disabled={disabled}
+          onChange={(approve) =>
+            update({ approve: approve ? serializeApproveRuleValue(approve) : undefined })
+          }
+        />
+      </div>
       <div className="flow-field" data-field="mode">
         <span className="flow-field-label">打开方式</span>
         <Select
@@ -320,7 +354,9 @@ export function FlowPageBindingField({
                   value={row.name}
                   options={nameOptions}
                   filterOption={(input, option) =>
-                    String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+                    String(option?.value ?? '')
+                      .toLowerCase()
+                      .includes(input.toLowerCase())
                   }
                   onChange={(name) => updateRow(index, { name: String(name) })}
                 />
@@ -373,7 +409,9 @@ export function FlowPageBindingField({
           type="dashed"
           icon={<Plus size={12} />}
           disabled={Boolean(disabled)}
-          onClick={() => update({ params: [...current.params, { name: '', from: 'const', expr: '' }] })}
+          onClick={() =>
+            update({ params: [...current.params, { name: '', from: 'const', expr: '' }] })
+          }
         >
           添加参数
         </Button>
@@ -441,14 +479,16 @@ function createTaskPageTemplate(): Record<string, unknown> {
                 id: 'form-item-remark',
                 component: 'Form.Item',
                 props: { label: '审批意见', name: 'remark' },
-                children: [
-                  { id: 'input-remark', component: 'Input.TextArea', props: { rows: 3 } },
-                ],
+                children: [{ id: 'input-remark', component: 'Input.TextArea', props: { rows: 3 } }],
               },
               {
                 id: 'form-item-result',
                 component: 'Form.Item',
-                props: { label: '办理结果', name: 'result', rules: [{ required: true, message: '请选择办理结果' }] },
+                props: {
+                  label: '办理结果',
+                  name: 'result',
+                  rules: [{ required: true, message: '请选择办理结果' }],
+                },
                 children: [
                   {
                     id: 'select-result',

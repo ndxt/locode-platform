@@ -171,8 +171,8 @@ function validateInstanceNode(properties: Record<string, unknown>): FlowValidati
   if (properties.multiInstType === 'U') {
     issues.push(...validateRoleAssignmentProperties(properties));
   }
-  if (properties.multiInstType === 'V' && isBlank(properties.optParam)) {
-    issues.push({ field: 'optParam', message: '请输入变量输入' });
+  if (properties.multiInstType === 'V' && isBlank(properties.multiInstParam)) {
+    issues.push({ field: 'multiInstParam', message: '请输入人员列表变量名' });
   }
   return issues;
 }

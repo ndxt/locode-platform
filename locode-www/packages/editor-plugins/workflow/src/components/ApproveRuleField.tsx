@@ -1,0 +1,165 @@
+import React from 'react';
+import { Button, Input, Select } from 'antd';
+import { Trash2 } from 'lucide-react';
+import { Field, SelectField } from './FlowFields';
+import {
+  parseApproveRuleValue,
+  serializeApproveRuleValue,
+  validateApproveRuleValue,
+  type ApproveRuleMode,
+  type ApproveRuleValue,
+} from '../approve-rule-value';
+
+/**
+ * 审批规则结构化编辑（A3-2，workflow-approve-mode-plan §4.3/§4.4/§4.5）：
+ * optParam JSON 的 approve 键 —— {mode, param, reject, maxChainLength}，
+ * 与 viewPageId/params 同居（PageBinding JSON）。后端 PageBindingSupport
+ * 发布时校验（W 票决参数形态 / L 列表变量名 / F 首审人必填）。
+ */
+export type { ApproveRuleMode, ApproveRuleValue } from '../approve-rule-value';
+
+const APPROVE_MODE_OPTIONS: Array<{ value: ApproveRuleMode; label: string }> = [
+  { value: 'S', label: '会签（全员同意才通过）' },
+  { value: 'O', label: '或签（任一同意即通过）' },
+  { value: 'W', label: '票决（同意数达到阈值）' },
+  { value: 'L', label: '逐层（按人员列表逐人审批）' },
+  { value: 'F', label: '自由链（首审人同意后可转审）' },
+];
+
+const APPROVE_REJECT_OPTIONS = [
+  { value: 'end', label: '终审结束（流程终止）' },
+  { value: 'toStart', label: '驳回发起人（回首环节）' },
+  { value: 'toPrev', label: '驳回上一环节' },
+  { value: 'route', label: '走否决出口线（通过/否决分流）' },
+];
+
+/**
+ * 审批规则编辑面板（C 节点属性面板"审批规则"区）：
+ * value 为 optParam JSON 中解析出的 approve 键对象；onChange(null) 表示移除审批规则。
+ */
+export function ApproveRuleField({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: unknown;
+  disabled?: boolean | undefined;
+  onChange: (value: ApproveRuleValue | null) => void;
+}) {
+  const rule = parseApproveRuleValue(value);
+  const [draft, setDraft] = React.useState<ApproveRuleValue | null>(rule);
+
+  // 外部值变化时同步草稿（宏落点/撤销重做）
+  React.useEffect(() => {
+    setDraft(parseApproveRuleValue(value));
+  }, [value]);
+
+  if (!draft) {
+    return (
+      <Button
+        size="small"
+        type="dashed"
+        disabled={Boolean(disabled)}
+        onClick={() => onChange({ mode: 'S', reject: 'end' })}
+      >
+        设为审批环节
+      </Button>
+    );
+  }
+
+  const commit = (patch: Partial<ApproveRuleValue>) => {
+    const next = { ...draft, ...patch };
+    setDraft(next);
+    onChange(next);
+  };
+
+  const error = validateApproveRuleValue(draft);
+
+  return (
+    <div style={{ display: 'grid', gap: 8 }}>
+      <SelectField
+        label="审批方式"
+        value={draft.mode}
+        options={APPROVE_MODE_OPTIONS}
+        required
+        disabled={Boolean(disabled)}
+        onChange={(mode) => {
+          const nextMode = mode as ApproveRuleMode;
+          // 切换模式时清理不匹配的参数（W/L/F 需重新填写）
+          const patch: Partial<ApproveRuleValue> = { mode: nextMode, param: undefined };
+          if (nextMode === 'W') {
+            patch.param = '2';
+          }
+          if (nextMode === 'L') {
+            patch.param = 'approverList';
+          }
+          commit(patch);
+        }}
+      />
+      {draft.mode === 'W' ? (
+        <Field
+          label="票决参数"
+          value={draft.param ?? ''}
+          placeholder="比率（如 2/3 填 0.67）或整数票数（如 2）"
+          disabled={Boolean(disabled)}
+          onChange={(param) => commit({ param })}
+        />
+      ) : null}
+      {draft.mode === 'L' ? (
+        <Field
+          label="人员列表变量名"
+          value={draft.param ?? ''}
+          placeholder="值为人员列表的流程变量名（如 approverList）"
+          disabled={Boolean(disabled)}
+          onChange={(param) => commit({ param })}
+        />
+      ) : null}
+      {draft.mode === 'F' ? (
+        <Field
+          label="首审人"
+          value={draft.param ?? ''}
+          placeholder="userCode / 流程变量 / 人员公式（initiator.deptManager 等）"
+          disabled={Boolean(disabled)}
+          onChange={(param) => commit({ param })}
+        />
+      ) : null}
+      <SelectField
+        label="拒绝策略"
+        value={draft.reject ?? 'end'}
+        options={APPROVE_REJECT_OPTIONS}
+        disabled={Boolean(disabled)}
+        onChange={(reject) => commit({ reject })}
+      />
+      {draft.mode === 'L' || draft.mode === 'F' ? (
+        <div className="flow-field" data-field="approve-max-chain">
+          <span className="flow-field-label">链长上限（防循环加签，可选）</span>
+          <Input
+            size="small"
+            style={{ width: '100%' }}
+            disabled={Boolean(disabled)}
+            value={draft.maxChainLength ?? ''}
+            placeholder="留空不限"
+            onChange={(e) => {
+              const raw = e.target.value.trim();
+              const numeric = Number(raw);
+              commit({ maxChainLength: raw && Number.isFinite(numeric) ? numeric : undefined });
+            }}
+          />
+        </div>
+      ) : null}
+      {error ? <div style={{ color: '#d46b08', fontSize: 12 }}>{error}</div> : null}
+      <div style={{ color: 'var(--flow-field-hint, #98a2b3)', fontSize: 12 }}>
+        出线约定：第 1 条出线预填「审批通过」（_approveResult == &apos;agree&apos;），第 2
+        条预填「审批否决」（else）
+      </div>
+      <Button
+        size="small"
+        icon={<Trash2 size={12} />}
+        disabled={Boolean(disabled)}
+        onClick={() => onChange(null)}
+      >
+        移除审批规则
+      </Button>
+    </div>
+  );
+}

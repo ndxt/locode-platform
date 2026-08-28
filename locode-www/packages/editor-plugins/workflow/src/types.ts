@@ -76,7 +76,7 @@ export interface FlowNodePortChangePayload {
 
 export type FlowCanvasNodeType = FlowNodeType | 'group';
 
-export type FlowPaletteItemType = FlowNodeType | FlowDesignNodeType;
+export type FlowPaletteItemType = FlowNodeType | FlowDesignNodeType | 'approveMacro';
 
 export interface FlowNodeDefinition {
   type: FlowNodeType;
@@ -1120,6 +1120,7 @@ export interface BackendFlowNode {
   unitExp?: string | undefined;
   powerExp?: string | undefined;
   multiInstType?: string | undefined;
+  multiInstParam?: string | undefined;
   convergeType?: string | undefined;
   convergeParam?: unknown | undefined;
   limitType?: string | undefined;
@@ -1676,7 +1677,7 @@ export interface InstanceNodeSubmitModalProps {
 }
 
 export interface FlowNodeDragPayload {
-  kind: 'workflow-flow-node';
+  kind: 'workflow-flow-node' | 'workflow-approve-macro';
   type: FlowPaletteItemType;
   label: string;
   description?: string;

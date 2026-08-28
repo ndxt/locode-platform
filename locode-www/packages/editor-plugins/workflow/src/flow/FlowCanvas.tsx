@@ -34,6 +34,11 @@ import {
   buildFlowBranchRouteHandleId,
   buildFlowBranchRouteHandleIds,
 } from '../flow-branch-routes';
+import {
+  buildApproveEdgeDefaults,
+  buildApproveMacroGraph,
+  nodeHasApproveRule,
+} from '../flow-approve-macro';
 import { FLOW_GROUP_ENTRY_HANDLE_ID, buildFlowGroupExitHandleId } from '../flow-groups';
 import {
   areFlowSelectionsEqual,
@@ -256,7 +261,7 @@ function canCreateNodeType(
   nodes: FlowCanvasNode[],
   replaceNodeId?: string | undefined,
 ): boolean {
-  if (isDesignNodeType(type)) {
+  if (isDesignNodeType(type) || type === 'approveMacro') {
     return true;
   }
   return type !== 'start' || !hasStartNode(nodes, replaceNodeId);
@@ -817,10 +822,17 @@ function FlowCanvasInner({
             targetNode?.data.nodeType === 'group'
               ? (connection.targetHandle ?? FLOW_GROUP_ENTRY_HANDLE_ID)
               : connection.targetHandle,
-          properties: buildFlowBranchEdgeDefaults(
-            sourceNode?.data.nodeType === 'branch' ? 'branch' : undefined,
-            sourceEdges,
-          ),
+          properties: {
+            ...buildFlowBranchEdgeDefaults(
+              sourceNode?.data.nodeType === 'branch' ? 'branch' : undefined,
+              sourceEdges,
+            ),
+            // 审批 C 节点出线预填（A3-1）：第 1 条 = 通过线（_approveResult == 'agree'），
+            // 第 2 条 = 否决线（else）——线条件可读可改，不隐藏通用能力
+            ...(sourceNode?.data.nodeType === 'commonly' && nodeHasApproveRule(sourceNode)
+              ? buildApproveEdgeDefaults(sourceEdges)
+              : {}),
+          },
         }),
         edgesRef.current,
       );
@@ -866,6 +878,32 @@ function FlowCanvasInner({
         return;
       }
       const nodeIds = new Set(nodesRef.current.map((node) => node.id));
+      // 审批环节宏（A3-1）：展开为 G(多实例 U)+C(带 approve) / 单 C 组合，
+      // 缺省会签模式——审批方式/拒绝策略在生成的 C 节点属性面板调整
+      if (type === 'approveMacro') {
+        const macro = buildApproveMacroGraph({ mode: 'S', position, existingIds: nodeIds });
+        const previousNodes = nodesRef.current;
+        const layout = applyFlowDesignLayout(
+          [...previousNodes, ...macro.nodes],
+          stagesRef.current,
+          stageDirection,
+          { movedNodeIds: macro.nodes.map((node) => node.id) },
+        );
+        nodesRef.current = layout.nodes;
+        const nextEdges = [...edgesRef.current, ...macro.edges];
+        edgesRef.current = nextEdges;
+        onNodesChange(layout.nodes);
+        onEdgesChange(nextEdges);
+        onSelectElement({ kind: 'node', id: macro.approveNodeId });
+        markStageTransitions(previousNodes, layout.nodes);
+        if (layout.stages !== stagesRef.current) {
+          stagesRef.current = layout.stages;
+          onStagesChange(layout.stages, layout.nodes);
+          return;
+        }
+        emitGraphChange(layout.nodes, nextEdges);
+        return;
+      }
       const nextNode =
         type === 'group'
           ? createFlowCanvasGroupNode(

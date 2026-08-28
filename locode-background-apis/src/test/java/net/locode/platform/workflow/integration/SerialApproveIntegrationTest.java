@@ -1,0 +1,453 @@
+package net.locode.platform.workflow.integration;
+
+import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.config.IdePlatformApplication;
+import net.locode.platform.system.po.LoginInfo;
+import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.commons.WorkflowExecutionContext;
+import net.locode.platform.workflow.dao.*;
+import net.locode.platform.workflow.dto.ApproveRule;
+import net.locode.platform.workflow.dto.CreateFlowOptions;
+import net.locode.platform.workflow.dto.SubmitOptOptions;
+import net.locode.platform.workflow.po.*;
+import net.locode.platform.workflow.service.FlowExecutionService;
+import net.locode.platform.workflow.service.FlowRuntimeQueryService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.util.Collections;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * L 逐层 / F 自由链串行审批与拒绝策略 route/toStart 端到端集成测试
+ * （A3-4/A3-6，workflow-approve-mode-plan §4.4/§4.4a）。
+ *
+ * <p>拓扑：P(首环节，GW 动态) → C(审批，approve 规则) → F(结束，通过线
+ * {@code _approveResult == 'agree'}) / N2(业务，否决 else 线)。链路全真实：
+ * createInstance 建 P（token T，approverList 变量挂 T 层）→ 发起人提交 P 流转到
+ * C —— C 到达时首审批人由规则解析锁定（L=列表首项 / F=param 字面）→ 逐轮提交。</p>
+ *
+ * <p>覆盖：L 三人逐层全员通过（每轮意见保留、_approvals 聚合全轮次、条件出口）；
+ * L 中途拒绝 end（前轮意见保留、无后续轮次）；F 加签重开与链终止；
+ * F maxChainLength 超限抛 665；拒绝策略 route（走否决线流程继续）与
+ * toStart（驳回发起人环节重开）。</p>
+ */
+@SpringBootTest(classes = IdePlatformApplication.class)
+@ActiveProfiles("test")
+class SerialApproveIntegrationTest {
+
+    private static final String TOP_UNIT = "test-tenant-serial-001";
+    private static final String APPLICATION_ID = "test-app-serial-001";
+    private static final String MODULE_ID = "test-module-serial-001";
+    private static final String FLOW_CODE = "TEST_FLOW_SERIAL_001";
+    private static final Integer FLOW_VERSION = 1;
+    private static final String UNIT_CODE = "test-unit-serial-001";
+
+    private static final String NODE_P_ID = "node-serial-p-first-00001";
+    private static final String NODE_C_ID = "node-serial-c-approve-002";
+    private static final String NODE_F_ID = "node-serial-f-end-000003";
+    private static final String NODE_N2_ID = "node-serial-n2-alt-000004";
+
+    @Autowired
+    private FlowExecutionService flowExecutionService;
+    @Autowired
+    private FlowRuntimeQueryService flowRuntimeQueryService;
+    @Autowired
+    private FlowInfoDao flowInfoDao;
+    @Autowired
+    private NodeInfoDao nodeInfoDao;
+    @Autowired
+    private FlowTransitionDao flowTransitionDao;
+    @Autowired
+    private FlowInstanceDao flowInstanceDao;
+    @Autowired
+    private NodeInstanceDao nodeInstanceDao;
+    @Autowired
+    private FlowVariableDao flowVariableDao;
+
+    @BeforeEach
+    void setUp() {
+        flowVariableDao.deleteObjectsByProperties(new HashMap<>());
+        flowInstanceDao.deleteObjectsByProperties(new HashMap<>());
+        nodeInstanceDao.deleteObjectsByProperties(new HashMap<>());
+        flowTransitionDao.deleteObjectsByProperties(new HashMap<>());
+        nodeInfoDao.deleteObjectsByProperties(new HashMap<>());
+        flowInfoDao.deleteObjectsByProperties(new HashMap<>());
+    }
+
+    /**
+     * L 逐层三人全过：C 首实例锁定 u1 → u1/u2 逐轮重开（token T.2/T.3）→
+     * 末人同意收敛通过走条件线到结束节点；每轮意见留在各轮实例上，
+     * 结论变量写全局层 _approveResult_APPROVE。
+     */
+    @Test
+    void layer_threeApprovers_allAgree_flowsThroughPassExit() {
+        seedFlowDefine("L", "approverList", "end", null);
+        FlowInstance instance = createInstance(Map.of("approverList", "u1,u2,u3"));
+
+        // 发起人提交首环节 P → 流转到 C，首审批人锁定为列表第 1 人 u1
+        submitNode(firstNodeInstId(instance.getFlowInstId()), "creator", null, null, null);
+        NodeInstance cFirst = approveNodeInst(instance.getFlowInstId());
+        assertEquals("u1", cFirst.getUserCode(), "L 首人应为列表第 1 项");
+        assertEquals("T", cFirst.getRunToken());
+
+        // u1 同意 → 重开 T.2 给 u2；意见留在 T 实例上
+        submitApprover(cFirst.getNodeInstId(), "u1", "agree", "第一轮同意", null);
+        NodeInstance cSecond = findByToken(instance.getFlowInstId(), "T.2");
+        assertEquals("u2", cSecond.getUserCode());
+        assertEquals(NodeInstance.NODE_STATE_NORMAL, cSecond.getNodeState());
+        assertEquals("第一轮同意", nodeInstanceDao.getObjectById(cFirst.getNodeInstId()).getNodeOptDesc(),
+                "上轮意见应保留在该轮实例上");
+
+        // u2 同意 → 重开 T.3 给 u3
+        submitApprover(cSecond.getNodeInstId(), "u2", "agree", null, null);
+        NodeInstance cThird = findByToken(instance.getFlowInstId(), "T.3");
+        assertEquals("u3", cThird.getUserCode());
+
+        // u3 同意（末人）→ 链终止收敛通过 → 条件线到 F，流程完成
+        List<String> afterLast = submitApprover(cThird.getNodeInstId(), "u3", "agree", "末人同意", null);
+        assertEquals(Collections.singletonList("0"), afterLast, "末人同意应经通过线流转至结束节点");
+        assertEquals(FlowInstance.FLOW_STATE_COMPLETE,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+        assertEquals("agree", flowVariableDao.getFlowVariableById(
+                instance.getFlowInstId(), NodeInstance.RUN_TOKEN_GLOBAL, "_approveResult_APPROVE").getVarValue());
+
+        // _approvals 聚合全轮次（approveSummary total=3）
+        List<NodeInstance> nodeList = flowRuntimeQueryService.listFlowInstNodes(instance.getFlowInstId());
+        boolean summaryFound = false;
+        for (NodeInstance ni : nodeList) {
+            JSONObject optParams = ni.getOptParamsJson();
+            if (optParams != null && optParams.getJSONObject("approveSummary") != null) {
+                summaryFound = true;
+                assertEquals(3, optParams.getJSONObject("approveSummary").getIntValue("total"),
+                        "串行全轮次（含首实例）应聚合");
+                assertEquals(3, optParams.getJSONObject("approveSummary").getIntValue("agreeCount"));
+            }
+        }
+        assertTrue(summaryFound, "审批节点 nodeList 出参应含 approveSummary");
+    }
+
+    /**
+     * L 逐层第 2 人拒绝（end）：立即整链否决——流程置 F，无第 3 轮实例，
+     * 前两轮意见保留。
+     */
+    @Test
+    void layer_midRoundReject_endsWithPriorOpinionsKept() {
+        seedFlowDefine("L", "approverList", "end", null);
+        FlowInstance instance = createInstance(Map.of("approverList", "u1,u2,u3"));
+
+        submitNode(firstNodeInstId(instance.getFlowInstId()), "creator", null, null, null);
+        NodeInstance cFirst = approveNodeInst(instance.getFlowInstId());
+        submitApprover(cFirst.getNodeInstId(), "u1", "agree", "第一轮同意", null);
+        NodeInstance cSecond = findByToken(instance.getFlowInstId(), "T.2");
+        submitApprover(cSecond.getNodeInstId(), "u2", "reject", "材料不全", null);
+
+        assertEquals(FlowInstance.FLOW_STATE_FORCE,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState(),
+                "拒绝 + end 应终止流程");
+        assertNull(findByTokenOrNull(instance.getFlowInstId(), "T.3"), "第 3 人不应有新待办");
+        assertEquals("材料不全", nodeInstanceDao.getObjectById(cSecond.getNodeInstId()).getNodeOptDesc());
+        assertEquals("第一轮同意", nodeInstanceDao.getObjectById(cFirst.getNodeInstId()).getNodeOptDesc());
+    }
+
+    /**
+     * F 自由链：首人 u1 同意并转审 u2（提交参数 nextApprover）→ 节点重开给 u2；
+     * u2 同意不带 nextApprover → 链终止收敛通过到结束节点。
+     */
+    @Test
+    void freeChain_agreeWithNextReopens_thenAgreeWithoutNextPasses() {
+        seedFlowDefine("F", "u1", "end", null);
+        FlowInstance instance = createInstance(null);
+
+        submitNode(firstNodeInstId(instance.getFlowInstId()), "creator", null, null, null);
+        NodeInstance cFirst = approveNodeInst(instance.getFlowInstId());
+        assertEquals("u1", cFirst.getUserCode(), "F 首人应为 param 字面配置");
+
+        // u1 同意并转审 u2：重开 T.2 给 u2
+        submitApprover(cFirst.getNodeInstId(), "u1", "agree", "同意并转审", "u2");
+        NodeInstance cSecond = findByToken(instance.getFlowInstId(), "T.2");
+        assertEquals("u2", cSecond.getUserCode());
+        assertEquals(NodeInstance.NODE_STATE_NORMAL, cSecond.getNodeState());
+        assertEquals("同意并转审", nodeInstanceDao.getObjectById(cFirst.getNodeInstId()).getNodeOptDesc());
+
+        // u2 同意不再加签：链终止收敛通过
+        List<String> afterEnd = submitApprover(cSecond.getNodeInstId(), "u2", "agree", null, null);
+        assertEquals(Collections.singletonList("0"), afterEnd, "链终止应经通过线流转至结束节点");
+        assertEquals(FlowInstance.FLOW_STATE_COMPLETE,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+    }
+
+    /**
+     * F 自由链 maxChainLength=2：第 2 轮再指定下一人时轮次 3 超限，
+     * 提交抛 ApproveChainExceed（防误操作循环加签）。
+     */
+    @Test
+    void freeChain_maxChainLengthExceedThrows() {
+        seedFlowDefine("F", "u1", "end", 2);
+        FlowInstance instance = createInstance(null);
+
+        submitNode(firstNodeInstId(instance.getFlowInstId()), "creator", null, null, null);
+        NodeInstance cFirst = approveNodeInst(instance.getFlowInstId());
+        // 第 2 轮（T.2）在链长上限内
+        submitApprover(cFirst.getNodeInstId(), "u1", "agree", null, "u2");
+        NodeInstance cSecond = findByToken(instance.getFlowInstId(), "T.2");
+
+        // u2 再指定 u3 → 第 3 轮超过 maxChainLength=2
+        com.centit.support.common.ObjectException thrown = assertThrows(
+                com.centit.support.common.ObjectException.class,
+                () -> submitApprover(cSecond.getNodeInstId(), "u2", "agree", null, "u3"));
+        assertEquals(665, thrown.getExceptionCode());
+        assertNull(findByTokenOrNull(instance.getFlowInstId(), "T.3"), "超限不得产生新轮次实例");
+    }
+
+    /**
+     * 拒绝策略 route（L 单人列表）：否决走否决出口线（else 线）到 N2，
+     * 流程继续运行不终止。
+     */
+    @Test
+    void rejectRoute_flowsToRejectBranchFlowKeepsRunning() {
+        seedFlowDefine("L", "approverList", "route", null);
+        FlowInstance instance = createInstance(Map.of("approverList", "u1"));
+
+        submitNode(firstNodeInstId(instance.getFlowInstId()), "creator", null, null, null);
+        NodeInstance cFirst = approveNodeInst(instance.getFlowInstId());
+        List<String> afterReject = submitApprover(cFirst.getNodeInstId(), "u1", "reject", "否决走路由", null);
+
+        // 否决线（else）指向 N2：产生 N2 实例而非结束流程
+        assertEquals(1, afterReject.size());
+        NodeInstance n2 = nodeInstanceDao.getObjectById(afterReject.get(0));
+        assertEquals(NODE_N2_ID, n2.getNodeId(), "route 应流向否决线（else）目标 N2");
+        assertEquals(FlowInstance.FLOW_STATE_NORMAL,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState(),
+                "route 否决后流程应继续运行");
+        assertEquals("reject", flowVariableDao.getFlowVariableById(
+                instance.getFlowInstId(), NodeInstance.RUN_TOKEN_GLOBAL, "_approveResult_APPROVE").getVarValue());
+    }
+
+    /**
+     * 拒绝策略 toStart（L 单人列表）：否决驳回发起人环节——首环节 P 被重开
+     * （复制旧实例 + 新建 NORMAL 实例），办理人回到发起人。
+     */
+    @Test
+    void rejectToStart_rollsBackToInitiatorNode() {
+        seedFlowDefine("L", "approverList", "toStart", null);
+        FlowInstance instance = createInstance(Map.of("approverList", "u1"));
+
+        submitNode(firstNodeInstId(instance.getFlowInstId()), "creator", null, null, null);
+        String pInstId = firstNodeInstId(instance.getFlowInstId());
+        NodeInstance cFirst = approveNodeInst(instance.getFlowInstId());
+        submitApprover(cFirst.getNodeInstId(), "u1", "reject", "驳回发起人", null);
+
+        // 首环节 P 重开：新的 N 态 P 实例，办理人为发起人
+        List<NodeInstance> all = listNodeInstances(instance.getFlowInstId());
+        long activeP = all.stream()
+                .filter(ni -> NODE_P_ID.equals(ni.getNodeId())
+                        && NodeInstance.NODE_STATE_NORMAL.equals(ni.getNodeState()))
+                .count();
+        assertEquals(1, activeP, "toStart 应为首环节新建一个待办实例");
+        NodeInstance reopenedP = all.stream()
+                .filter(ni -> NODE_P_ID.equals(ni.getNodeId())
+                        && NodeInstance.NODE_STATE_NORMAL.equals(ni.getNodeState()))
+                .findFirst().orElseThrow();
+        assertEquals("creator", reopenedP.getUserCode(), "驳回后待办应回到发起人");
+        assertEquals(FlowInstance.FLOW_STATE_NORMAL,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+        assertNotEquals(pInstId, reopenedP.getNodeInstId(), "重开应是新实例（复制旧实例+新建）");
+    }
+
+    // ===================== 辅助方法 =====================
+
+    private WorkflowExecutionContext buildContext() {
+        LoginInfo loginInfo = new LoginInfo();
+        loginInfo.setUserCode("approver");
+        loginInfo.setLoginSource("WEB");
+        loginInfo.setLoginIp("127.0.0.1");
+        UserInfo operator = new UserInfo();
+        operator.setUserCode("approver");
+        return WorkflowExecutionContext.builder()
+                .topUnit(TOP_UNIT)
+                .applicationId(APPLICATION_ID)
+                .operator(operator)
+                .loginInfo(loginInfo)
+                .build();
+    }
+
+    private FlowInstance createInstance(Map<String, Object> variables) {
+        CreateFlowOptions options = CreateFlowOptions.create().flow(FLOW_CODE).version(FLOW_VERSION);
+        options.setUserCode("creator");
+        options.setUnitCode(UNIT_CODE);
+        options.setFlowOptName("集成测试-串行审批");
+        options.setFlowOptId("biz-serial-001");
+        if (variables != null) {
+            options.setVariables(new HashMap<>(variables));
+        }
+        FlowInstance instance = flowExecutionService.createInstance(options, buildContext());
+        assertNotNull(instance);
+        return instance;
+    }
+
+    /** 提交节点（首环节 P 或普通环节，无审批语义） */
+    private void submitNode(String nodeInstId, String userCode, String tag, String desc, String nextApprover) {
+        SubmitOptOptions options = SubmitOptOptions.create().nodeInst(nodeInstId);
+        options.setUserCode(userCode);
+        options.setUnitCode(UNIT_CODE);
+        if (tag != null) {
+            options.setNodeOptTag(tag);
+        }
+        if (desc != null) {
+            options.setNodeOptDesc(desc);
+        }
+        if (nextApprover != null) {
+            options.setNextApprover(nextApprover);
+        }
+        flowExecutionService.submitOpt(options, buildContext());
+    }
+
+    private List<String> submitApprover(String nodeInstId, String userCode, String result,
+                                        String desc, String nextApprover) {
+        SubmitOptOptions options = SubmitOptOptions.create().nodeInst(nodeInstId);
+        options.setUserCode(userCode);
+        options.setUnitCode(UNIT_CODE);
+        options.setNodeOptTag(result);
+        options.setNodeOptDesc(desc);
+        options.setNextApprover(nextApprover);
+        return flowExecutionService.submitOpt(options, buildContext());
+    }
+
+    /**
+     * 播种 P(首环节，GW 动态) → C(审批，approve 规则) → F(结束，通过线) / N2(业务，else 线)。
+     */
+    private void seedFlowDefine(String mode, String param, String reject, Integer maxChainLength) {
+        FlowInfo flowInfo = new FlowInfo();
+        flowInfo.setFlowCode(FLOW_CODE);
+        flowInfo.setFlowVersion(FLOW_VERSION);
+        flowInfo.setFlowName("集成测试-串行审批");
+        flowInfo.setFlowClass(FlowInfo.FLOW_CLASS_REGULAR);
+        flowInfo.setFlowState(FlowInfo.FLOW_STATE_NORMAL);
+        flowInfo.setTopUnit(TOP_UNIT);
+        flowInfo.setApplicationId(APPLICATION_ID);
+        flowInfo.setModuleId(MODULE_ID);
+        flowInfo.setFirstNodeId(NODE_P_ID);
+        flowInfo.setFlowJsonDesc(new JSONObject());
+        flowInfoDao.saveNewObject(flowInfo);
+
+        seedNode(NODE_P_ID, "FIRST", "首环节", NodeInfo.NODE_TYPE_OPT, true);
+        seedNode(NODE_F_ID, "END", "结束", NodeInfo.NODE_TYPE_END, false);
+        // N2 动态节点：route 场景真实流转到达，动态分配不解析人员
+        seedNode(NODE_N2_ID, "N2", "否决后续", NodeInfo.NODE_TYPE_OPT, true);
+
+        // 审批节点 C：roleType 留空——提交校验走 checkTaskGrantor（锁定人），
+        // 首人由 approve 规则解析锁定（到达侧），不依赖角色解析
+        NodeInfo nodeC = new NodeInfo();
+        nodeC.setNodeId(NODE_C_ID);
+        nodeC.setFlowCode(FLOW_CODE);
+        nodeC.setFlowVersion(FLOW_VERSION);
+        nodeC.setNodeCode("APPROVE");
+        nodeC.setNodeName("串行审批");
+        nodeC.setNodeType(NodeInfo.NODE_TYPE_OPT);
+        nodeC.setOptType(NodeInfo.OPT_RUN_TYPE_DYNAMIC);
+        nodeC.setStageCode("S1");
+        nodeC.setApplicationId(APPLICATION_ID);
+        nodeC.setModuleId(MODULE_ID);
+        JSONObject optParam = new JSONObject();
+        JSONObject approve = new JSONObject();
+        approve.put("mode", mode);
+        approve.put("param", param);
+        approve.put("reject", reject);
+        if (maxChainLength != null) {
+            approve.put("maxChainLength", maxChainLength);
+        }
+        optParam.put("approve", approve);
+        nodeC.setOptParam(optParam);
+        nodeInfoDao.saveNewObject(nodeC);
+
+        seedTransition("trans-serial-p-c-0001", "首环节→审批", NODE_P_ID, NODE_C_ID, null);
+        // 双出口：通过线条件 _approveResult == 'agree'，否决线 else 兜底
+        seedTransition("trans-serial-c-f-0002", "审批通过", NODE_C_ID, NODE_F_ID,
+                "_approveResult == 'agree'");
+        seedTransition("trans-serial-c-n2-003", "审批否决", NODE_C_ID, NODE_N2_ID, "else");
+    }
+
+    private void seedNode(String nodeId, String nodeCode, String nodeName, String nodeType, boolean gwDynamic) {
+        NodeInfo node = new NodeInfo();
+        node.setNodeId(nodeId);
+        node.setFlowCode(FLOW_CODE);
+        node.setFlowVersion(FLOW_VERSION);
+        node.setNodeCode(nodeCode);
+        node.setNodeName(nodeName);
+        node.setNodeType(nodeType);
+        if (gwDynamic) {
+            // GW 动态：提交免权限校验（提交人即办理人）
+            node.setOptType(NodeInfo.OPT_RUN_TYPE_DYNAMIC);
+            node.setRoleType("GW");
+            node.setRoleCode("TEST_ROLE");
+        }
+        node.setStageCode("S1");
+        node.setApplicationId(APPLICATION_ID);
+        node.setModuleId(MODULE_ID);
+        nodeInfoDao.saveNewObject(node);
+    }
+
+    private void seedTransition(String transId, String transName, String startNodeId, String endNodeId,
+                                String condition) {
+        FlowTransition trans = new FlowTransition();
+        trans.setTransId(transId);
+        trans.setFlowCode(FLOW_CODE);
+        trans.setFlowVersion(FLOW_VERSION);
+        trans.setTransName(transName);
+        trans.setStartNodeId(startNodeId);
+        trans.setEndNodeId(endNodeId);
+        trans.setTransCondition(condition);
+        flowTransitionDao.saveNewObject(trans);
+    }
+
+    private List<NodeInstance> listNodeInstances(String flowInstId) {
+        return nodeInstanceDao.listObjectsByProperties(Collections.singletonMap("flowInstId", flowInstId));
+    }
+
+    /** 首环节 P 实例（createInstance 创建，prevNodeInstId 为空） */
+    private String firstNodeInstId(String flowInstId) {
+        for (NodeInstance ni : listNodeInstances(flowInstId)) {
+            if (NODE_P_ID.equals(ni.getNodeId())) {
+                return ni.getNodeInstId();
+            }
+        }
+        throw new AssertionError("未找到首环节实例");
+    }
+
+    /** 当前审批节点实例（C 节点的唯一活动实例） */
+    private NodeInstance approveNodeInst(String flowInstId) {
+        NodeInstance found = null;
+        for (NodeInstance ni : listNodeInstances(flowInstId)) {
+            if (NODE_C_ID.equals(ni.getNodeId()) && NodeInstance.NODE_STATE_NORMAL.equals(ni.getNodeState())) {
+                assertNull(found, "串行审批同节点同时只能有一个活动实例");
+                found = ni;
+            }
+        }
+        assertNotNull(found, "审批节点应有活动实例");
+        return found;
+    }
+
+    private NodeInstance findByToken(String flowInstId, String token) {
+        NodeInstance ni = findByTokenOrNull(flowInstId, token);
+        assertNotNull(ni, "未找到 token=" + token + " 的节点实例");
+        return ni;
+    }
+
+    private NodeInstance findByTokenOrNull(String flowInstId, String token) {
+        for (NodeInstance ni : listNodeInstances(flowInstId)) {
+            if (token.equals(ni.getRunToken())) {
+                return ni;
+            }
+        }
+        return null;
+    }
+}
