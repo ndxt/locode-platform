@@ -45,6 +45,9 @@ public class SubmitFlowOperation implements BizOperation {
      * flowOptName: "业务名称，用于显示在待办列表中，非必填, 如有变化可以填写"
      * nodeOptTag: "节点操作标签，非必填，仅用于待办查询"
      * nodeOptDesc: "节点操作描述，非必填, 仅用于待办查询"
+     * approvalResult: "审批结果（agree 同意 / agree2 有条件同意 / reject 拒绝），非必填；非空时校验枚举并映射到 nodeOptTag"
+     * approvalOpinion: "审批意见，非必填；非空时映射到 nodeOptDesc（显式 nodeOptDesc 存在且不同则拼接）"
+     * nextApprover: "自由链（approve.mode=F）后加签的下一审批人，非必填；与 approvalResult=agree 同提交流转语义为同意并转审"
      * unitCode: "业务所属机构、单位，非必填",
      * userCode: "创建人员，必填",
      * variables:{
@@ -115,8 +118,13 @@ public class SubmitFlowOperation implements BizOperation {
         String grantorUser = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"grantorUser", null);
         String nodeOptTag = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"nodeOptTag", null);
         String nodeOptDesc = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"nodeOptDesc", null);
+        String approvalResult = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"approvalResult", null);
+        String approvalOpinion = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"approvalOpinion", null);
+        String nextApprover = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"nextApprover", null);
 
         SubmitOptOptions submitOptOption = SubmitOptOptions.create();
+        submitOptOption.approvalResult(approvalResult).approvalOpinion(approvalOpinion)
+                .nextApprover(nextApprover);
         submitOptOption.nodeInst(nodeInstId).nodeDesc(nodeOptDesc).nodeTag(nodeOptTag).
                 grantor(grantorUser).optTag(flowOptTag).unit(unitCode)
                 .user(userCode).optName(flowOptName).currentUser(dataOptContext.getCurrentUser())

@@ -1428,7 +1428,9 @@ CREATE TABLE `f_work_group` (
 -- 与 MySQL 方言 flowInstStateSqlMySql 等价（H2 MySQL 模式支持 group_concat）。
 -- 供 H2 集成测试覆盖已办任务查询的视图 fallback 路径。
 
-create view V_FLOW_INST_STATE as select aa.FLOW_INST_ID, group_concat(DISTINCT bb.Node_Name) as node_name
+create view V_FLOW_INST_STATE as select aa.FLOW_INST_ID, group_concat(DISTINCT bb.Node_Name) as node_name,
+    group_concat(DISTINCT nullif(cc.NODE_OPT_TAG,'')) as node_opt_tag,
+    group_concat(DISTINCT nullif(cc.NODE_OPT_DESC,'')) as node_opt_desc
     from f_flow_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID)
     join f_flow_node_info bb on (cc.NODE_ID = bb.NODE_ID)
     group by aa.FLOW_INST_ID;

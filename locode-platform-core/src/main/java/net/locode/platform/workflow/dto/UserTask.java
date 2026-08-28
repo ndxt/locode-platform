@@ -40,6 +40,17 @@ public class UserTask  {
     private String instState;
     private String applicationId;
 
+    /**
+     * 已办任务查询（listUserCompletedTask）返回：该流程已提交节点实例的业务标签聚合
+     * （逗号分隔，如 "agree,reject"）——审批结果徽标数据；待办查询中无此列（为 null）。
+     */
+    private String nodeOptTag;
+
+    /**
+     * 已办任务查询返回：该流程已提交节点实例的业务描述/审批意见聚合（逗号分隔）；待办查询为 null。
+     */
+    private String nodeOptDesc;
+
     private String modelId;
 
     private String moduleId;

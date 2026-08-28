@@ -1,13 +1,41 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {expressionStringProp, mapTableProp, propEntry} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import { enumOption, enumProp, expressionStringProp, mapTableProp, propEntry } from '../props';
 
 export const submitFlowProps: ContractProps = [
-  propEntry('nodeInstId', expressionStringProp('待提交的流程节点，必填', { default: '=', required: true })),
-  propEntry('nodeOptTag', expressionStringProp('节点操作标签，非必填，仅用于待办查询', { default: '=' })),
-  propEntry('nodeOptDesc', expressionStringProp('节点操作描述，非必填, 仅用于待办查询', { default: '=' })),
+  propEntry(
+    'nodeInstId',
+    expressionStringProp('待提交的流程节点，必填', { default: '=', required: true }),
+  ),
+  propEntry(
+    'nodeOptTag',
+    expressionStringProp('节点操作标签，非必填，仅用于待办查询', { default: '=' }),
+  ),
+  propEntry(
+    'nodeOptDesc',
+    expressionStringProp('节点操作描述，非必填, 仅用于待办查询', { default: '=' }),
+  ),
+  propEntry(
+    'approvalResult',
+    enumProp('审批结果，非必填；非空时校验并映射到节点操作标签', [
+      enumOption('agree', '同意'),
+      enumOption('agree2', '有条件同意'),
+      enumOption('reject', '拒绝'),
+    ]),
+  ),
+  propEntry(
+    'approvalOpinion',
+    expressionStringProp('审批意见，非必填；非空时映射到节点操作描述', { default: '=' }),
+  ),
+  propEntry(
+    'nextApprover',
+    expressionStringProp('自由链（approve.mode=F）后加签的下一审批人，非必填', { default: '=' }),
+  ),
   propEntry('flowOptTag', expressionStringProp('业务标签，用于查询，非必填', { default: '=' })),
-  propEntry('flowOptName', expressionStringProp('业务名称，用于显示在待办列表中，非必填', { default: '=' })),
+  propEntry(
+    'flowOptName',
+    expressionStringProp('业务名称，用于显示在待办列表中，非必填', { default: '=' }),
+  ),
   propEntry('unitCode', expressionStringProp('业务所属机构、单位，非必填', { default: '=' })),
   propEntry('userCode', expressionStringProp('创建人员，必填', { default: '=', required: true })),
   propEntry('grantorUser', expressionStringProp('授权用户 userCode，非必填', { default: '=' })),

@@ -19,6 +19,13 @@ import java.util.Map;
 @EqualsAndHashCode(callSuper = true)
 public class SubmitOptOptions extends FlowOptParamOptions {
 
+    /** 审批结果枚举：同意 */
+    public static final String APPROVAL_RESULT_AGREE = "agree";
+    /** 审批结果枚举：有条件同意（二次同意） */
+    public static final String APPROVAL_RESULT_AGREE2 = "agree2";
+    /** 审批结果枚举：拒绝 */
+    public static final String APPROVAL_RESULT_REJECT = "reject";
+
     /**
      * 流程代码
      */
@@ -36,6 +43,27 @@ public class SubmitOptOptions extends FlowOptParamOptions {
 
     @Schema(title = "节点业务数据")
     private String nodeOptDesc;
+
+    /**
+     * 审批结果（语义便捷参数）：agree 同意 / agree2 有条件同意（二次同意）/ reject 拒绝。
+     * 非空时提交入口校验枚举并映射到 nodeOptTag/nodeOptDesc（与直接写 tag 等价，语义收口）。
+     */
+    @Schema(title = "审批结果：agree 同意 / agree2 有条件同意 / reject 拒绝；非空时映射到节点业务标签")
+    private String approvalResult;
+
+    /**
+     * 审批意见（语义便捷参数）：映射到 nodeOptDesc（若同时显式传了 nodeOptDesc，以 approvalOpinion 优先拼接）。
+     */
+    @Schema(title = "审批意见，非空时映射到节点业务数据")
+    private String approvalOpinion;
+
+    /**
+     * 自由链（approve.mode=F）后加签的下一审批人：与 approvalResult=agree 同提交流转语义为
+     * "同意并转审"（节点重开给该人）；不带则链终止收敛通过；reject 时忽略。
+     * 仅审批节点（带 approve 规则）的 F 模式生效，其他节点忽略。
+     */
+    @Schema(title = "自由链加签的下一审批人（approve.mode=F 节点生效）")
+    private String nextApprover;
 
     public static SubmitOptOptions create(){
         return new SubmitOptOptions();
@@ -61,6 +89,21 @@ public class SubmitOptOptions extends FlowOptParamOptions {
         return this;
     }
 
+    public SubmitOptOptions approvalResult(String approvalResult){
+        this.approvalResult = approvalResult;
+        return this;
+    }
+
+    public SubmitOptOptions approvalOpinion(String approvalOpinion){
+        this.approvalOpinion = approvalOpinion;
+        return this;
+    }
+
+    public SubmitOptOptions nextApprover(String nextApprover){
+        this.nextApprover = nextApprover;
+        return this;
+    }
+
     public void loadFromMap(Map<String, Object> optParams){
         if(optParams == null || optParams.isEmpty()) return;
         if(optParams.containsKey("grantorCode")){
@@ -71,6 +114,15 @@ public class SubmitOptOptions extends FlowOptParamOptions {
         }
         if(optParams.containsKey("nodeOptDesc")){
             this.nodeOptDesc = StringBaseOpt.castObjectToString(optParams.get("nodeOptDesc"));
+        }
+        if(optParams.containsKey("approvalResult")){
+            this.approvalResult = StringBaseOpt.castObjectToString(optParams.get("approvalResult"));
+        }
+        if(optParams.containsKey("approvalOpinion")){
+            this.approvalOpinion = StringBaseOpt.castObjectToString(optParams.get("approvalOpinion"));
+        }
+        if(optParams.containsKey("nextApprover")){
+            this.nextApprover = StringBaseOpt.castObjectToString(optParams.get("nextApprover"));
         }
         super.loadFromMap(optParams);
     }

@@ -37,23 +37,33 @@ import java.util.Map;
 @Repository
 public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
 
-    private final static String flowInstStateSqlMySql = "select aa.FLOW_INST_ID, group_concat(DISTINCT bb.Node_Name) as node_name " +
+    // 已办投影聚合列（A1-4）：该流程已提交节点实例的业务标签/描述聚合（逗号分隔，null/空串忽略），
+    // 供已办列表展示审批结果（agree/reject 等徽标）与意见；nullif 过滤空串。
+    private final static String flowInstStateSqlMySql = "select aa.FLOW_INST_ID, group_concat(DISTINCT bb.Node_Name) as node_name, " +
+        "group_concat(DISTINCT nullif(cc.NODE_OPT_TAG,'')) as node_opt_tag, " +
+        "group_concat(DISTINCT nullif(cc.NODE_OPT_DESC,'')) as node_opt_desc " +
         "from f_flow_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
         " join f_flow_node_info bb on (cc.NODE_ID = bb.NODE_ID)" +
         " group by aa.FLOW_INST_ID ";
 
-    private final static String flowInstStateSqlPG = "select aa.FLOW_INST_ID, string_agg(DISTINCT bb.Node_Name) as node_name " +
+    private final static String flowInstStateSqlPG = "select aa.FLOW_INST_ID, string_agg(DISTINCT bb.Node_Name, ',') as node_name, " +
+        "string_agg(DISTINCT nullif(cc.NODE_OPT_TAG,''), ',') as node_opt_tag, " +
+        "string_agg(DISTINCT nullif(cc.NODE_OPT_DESC,''), ',') as node_opt_desc " +
         "from f_flow_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
         " join f_flow_node_info bb on (cc.NODE_ID = bb.NODE_ID)" +
         " group by aa.FLOW_INST_ID ";
 
     private final static String flowInstStateSqlOracle12c = "select aa.FLOW_INST_ID, " +
-        "listagg(to_char(bb.Node_Name),',') within group (order by cc.last_update_time) as node_name " +
+        "listagg(to_char(bb.Node_Name),',') within group (order by cc.last_update_time) as node_name, " +
+        "listagg(to_char(nullif(cc.NODE_OPT_TAG,'')),',') within group (order by cc.last_update_time) as node_opt_tag, " +
+        "listagg(to_char(nullif(cc.NODE_OPT_DESC,'')),',') within group (order by cc.last_update_time) as node_opt_desc " +
         "from f_flow_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
         " join f_flow_node_info bb on (cc.NODE_ID = bb.NODE_ID)" +
         " group by aa.FLOW_INST_ID";
 
-    private final static String flowInstStateSqlChinese = "select aa.FLOW_INST_ID, wm_concat(DISTINCT bb.Node_Name) as node_name " +
+    private final static String flowInstStateSqlChinese = "select aa.FLOW_INST_ID, wm_concat(DISTINCT bb.Node_Name) as node_name, " +
+        "wm_concat(DISTINCT nullif(cc.NODE_OPT_TAG,'')) as node_opt_tag, " +
+        "wm_concat(DISTINCT nullif(cc.NODE_OPT_DESC,'')) as node_opt_desc " +
         "from f_flow_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
         " join f_flow_node_info bb on (cc.NODE_ID = bb.NODE_ID)" +
         " group by aa.FLOW_INST_ID ";
@@ -61,7 +71,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
     private final static String userCompleteTaskBaseSqlPart1= "select t.FLOW_INST_ID, t.FLOW_CODE, t.FLOW_VERSION, t.FLOW_OPT_NAME, " +
         "t.FLOW_OPT_TAG, t.UNIT_CODE, t.USER_CODE, " +
         "t.CREATE_TIME, t.deadline_time as node_Expire_Time, " +
-        "n.NODE_NAME, t.LAST_UPDATE_TIME, t.INST_STATE, " +
+        "n.NODE_NAME, n.node_opt_tag, n.node_opt_desc, t.LAST_UPDATE_TIME, t.INST_STATE, " +
         "t.last_updator, t.USER_CODE as CREATOR_CODE, t.APPLICATION_ID, t.MODULE_ID as MODEL_ID, f.MODULE_ID " +
         " from f_flow_instance t join F_FLOW_DEFINE f on f.FLOW_CODE=t.FLOW_CODE and f.FLOW_VERSION=t.FLOW_VERSION" +
         " left join ";//  ("+flowInstStateSql+") n " +

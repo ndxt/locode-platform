@@ -1185,10 +1185,40 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         if (context.getLoginInfo() != null) {
             options.setLoginInfo(context.getLoginInfo());
         }
+        applyApprovalParams(options);
         return submitOptInside(options,
                 new ObjectTranslate(
                         CollectionsOpt.unionTwoMap(
                                 options.getVariables(), options.getGlobalVariables())), true, true, false);
+    }
+
+    /**
+     * 审批语义参数收口映射（A1-2）：approvalResult 非空时校验枚举
+     * ∈ {agree, agree2, reject}，非法值拒绝提交（保证 tag 字典可信，收敛判定/查询才能按 tag 聚合）；
+     * 合法值映射 nodeOptTag（语义参数优先于显式 tag）；approvalOpinion 非空时映射 nodeOptDesc
+     * （显式 desc 存在且不同则拼接）。nextApprover 仅规范化透传，由审批节点 F 模式判定消费。
+     */
+    private void applyApprovalParams(SubmitOptOptions options) {
+        String result = StringUtils.trimToNull(options.getApprovalResult());
+        options.setApprovalResult(result);
+        if (result != null) {
+            if (!SubmitOptOptions.APPROVAL_RESULT_AGREE.equals(result)
+                    && !SubmitOptOptions.APPROVAL_RESULT_AGREE2.equals(result)
+                    && !SubmitOptOptions.APPROVAL_RESULT_REJECT.equals(result)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        getI18nMessage("workflow.616.approval_result_invalid",
+                                options.getClientLocale(), result));
+            }
+            options.setNodeOptTag(result);
+        }
+        String opinion = StringUtils.trimToNull(options.getApprovalOpinion());
+        options.setApprovalOpinion(opinion);
+        if (opinion != null) {
+            String desc = options.getNodeOptDesc();
+            options.setNodeOptDesc(StringUtils.isBlank(desc) || opinion.equals(desc)
+                    ? opinion : desc + "；" + opinion);
+        }
+        options.setNextApprover(StringUtils.trimToNull(options.getNextApprover()));
     }
 
     private String getI18nMessage(String code, Locale currLocale, Object... args) {

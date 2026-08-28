@@ -187,6 +187,79 @@ class FlowExecutionServiceImplTest {
             () -> flowExecutionService.submitOpt(options, null));
     }
 
+    // ==== 1b. 审批语义参数收口（A1-2：approvalResult/approvalOpinion/nextApprover） ====
+
+    private WorkflowExecutionContext approvalSubmitContext() {
+        return WorkflowExecutionContext.builder()
+            .topUnit("t1").operator(new net.locode.platform.system.po.UserInfo()).build();
+    }
+
+    private void shortCircuitSubmitInside() {
+        doReturn(List.of()).when(flowExecutionService).submitOptInside(
+            any(SubmitOptOptions.class), any(VariableTranslate.class), anyBoolean(), anyBoolean(), anyBoolean());
+    }
+
+    /** approvalResult=agree 映射 nodeOptTag；opinion 映射 nodeOptDesc（desc 为空时直接覆盖）。 */
+    @Test
+    void submitOptApprovalResultMapsToNodeOptTag() {
+        SubmitOptOptions options = new SubmitOptOptions();
+        options.setNodeInstId("n1");
+        options.setApprovalResult(SubmitOptOptions.APPROVAL_RESULT_AGREE);
+        options.setApprovalOpinion("同意报销");
+        shortCircuitSubmitInside();
+
+        flowExecutionService.submitOpt(options, approvalSubmitContext());
+
+        assertEquals(SubmitOptOptions.APPROVAL_RESULT_AGREE, options.getNodeOptTag(),
+            "approvalResult=agree 应映射 nodeOptTag");
+        assertEquals("同意报销", options.getNodeOptDesc(),
+            "approvalOpinion 应映射 nodeOptDesc（desc 为空时直接设置）");
+    }
+
+    /** approvalOpinion 与显式 nodeOptDesc 并存且不同：拼接不覆盖。 */
+    @Test
+    void submitOptOpinionAppendsToExistingDesc() {
+        SubmitOptOptions options = new SubmitOptOptions();
+        options.setNodeInstId("n1");
+        options.setApprovalOpinion("补充意见");
+        options.setNodeOptDesc("原描述");
+        shortCircuitSubmitInside();
+
+        flowExecutionService.submitOpt(options, approvalSubmitContext());
+
+        assertEquals("原描述；补充意见", options.getNodeOptDesc(),
+            "显式 desc 与意见并存且不同时应拼接");
+    }
+
+    /** 非法枚举值拒绝提交，保证 tag 字典可信（收敛判定/查询按 tag 聚合的前提）。 */
+    @Test
+    void submitOptInvalidApprovalResultRejected() {
+        SubmitOptOptions options = new SubmitOptOptions();
+        options.setNodeInstId("n1");
+        options.setApprovalResult("xxx");
+
+        ObjectException ex = assertThrows(ObjectException.class,
+            () -> flowExecutionService.submitOpt(options, approvalSubmitContext()));
+        assertEquals(ObjectException.DATA_VALIDATE_ERROR, ex.getExceptionCode());
+    }
+
+    /** 语义参数优先于显式 tag（agree 覆盖自约定 tag）；空白 nextApprover 规范化为 null。 */
+    @Test
+    void submitOptApprovalResultOverridesExplicitTagAndTrimsNextApprover() {
+        SubmitOptOptions options = new SubmitOptOptions();
+        options.setNodeInstId("n1");
+        options.setApprovalResult(SubmitOptOptions.APPROVAL_RESULT_REJECT);
+        options.setNodeOptTag("custom-tag");
+        options.setNextApprover("  ");
+        shortCircuitSubmitInside();
+
+        flowExecutionService.submitOpt(options, approvalSubmitContext());
+
+        assertEquals(SubmitOptOptions.APPROVAL_RESULT_REJECT, options.getNodeOptTag(),
+            "approvalResult 非空时应覆盖显式 nodeOptTag");
+        assertNull(options.getNextApprover(), "空白 nextApprover 应规范化为 null");
+    }
+
     // ==== 2. submitToNextOptNode：交互节点角色分配 ====
 
     /** C 节点 optType=A（静态指定）且解析出唯一人员：静态分配到人。 */
