@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, Input, Select } from 'antd';
+import { Button, Checkbox, Input, Select } from 'antd';
 import { Trash2 } from 'lucide-react';
 import { Field, SelectField } from './FlowFields';
 import {
@@ -148,6 +148,29 @@ export function ApproveRuleField({
             });
           }}
         />
+      </div>
+      <div className="flow-field" data-field="approve-flags">
+        <Checkbox
+          disabled={Boolean(disabled)}
+          checked={draft.dedup !== false}
+          onChange={(e) => commit({ dedup: e.target.checked ? undefined : false })}
+        >
+          同人自动去重（已同意过/发起人自动通过）
+        </Checkbox>
+        <Checkbox
+          disabled={Boolean(disabled)}
+          checked={draft.allowBlankSubmit === true}
+          onChange={(e) => commit({ allowBlankSubmit: e.target.checked ? true : undefined })}
+        >
+          允许无结论提交（自定义页面直调用，不推荐）
+        </Checkbox>
+        <Checkbox
+          disabled={Boolean(disabled)}
+          checked={draft.opinionRequired === true}
+          onChange={(e) => commit({ opinionRequired: e.target.checked ? true : undefined })}
+        >
+          拒绝时必须填写审批意见
+        </Checkbox>
       </div>
       {draft.mode === 'L' || draft.mode === 'F' ? (
         <div className="flow-field" data-field="approve-max-chain">

@@ -139,13 +139,16 @@ public class FlowApproveServiceImpl implements FlowApproveService {
             // F 自由链：下一人由当前审批人在提交参数中指定，不带即链终止
             return StringUtils.trimToNull(options.getNextApprover());
         }
-        // L 逐层：param 人员列表按轮次推进——已完成轮次数（组内实例数，含本次）为 0 基指针
+        // L 逐层：param 人员列表按轮次推进——当前 epoch 轮次数（含本次）为 0 基指针
+        // （R2：回退重到后旧轮次同组但不同 epoch，不再抬高指针导致跳层直接通过）
         List<String> approverList = resolveUserList(flowInst, nodeInst, rule.getParam(), varTrans);
         if (approverList == null || approverList.isEmpty()) {
             return null;
         }
-        int rounds = ApproveSupport.collectGroup(flowInst, nodeInst).size();
-        return rounds < approverList.size() ? StringUtils.trimToNull(approverList.get(rounds)) : null;
+        int epochRounds = ApproveSupport.countEpochRounds(
+                ApproveSupport.collectGroup(flowInst, nodeInst), nodeInst);
+        return epochRounds < approverList.size()
+                ? StringUtils.trimToNull(approverList.get(epochRounds)) : null;
     }
 
     @Override
@@ -219,7 +222,8 @@ public class FlowApproveServiceImpl implements FlowApproveService {
     }
 
     @Override
-    public boolean applyAutoApprove(FlowInstance flowInst, NodeInstance nodeInst, SubmitOptOptions options) {
+    public boolean applyAutoApprove(FlowInstance flowInst, NodeInstance nodeInst, SubmitOptOptions options,
+                                    Set<String> approveNodeIds) {
         if (options == null || StringUtils.isBlank(options.getUserCode())) {
             return false;
         }
@@ -238,6 +242,7 @@ public class FlowApproveServiceImpl implements FlowApproveService {
                 if (!ni.getNodeInstId().equals(nodeInst.getNodeInstId())
                         && NodeInstance.NODE_STATE_COMPLETE.equals(ni.getNodeState())
                         && userCode.equals(ni.getUserCode())
+                        && (approveNodeIds == null || approveNodeIds.contains(ni.getNodeId()))
                         && ApproveSupport.isAgreeTag(ni.getNodeOptTag())) {
                     approvedBefore = true;
                     break;

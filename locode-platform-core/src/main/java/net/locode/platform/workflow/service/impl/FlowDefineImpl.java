@@ -178,6 +178,14 @@ public class FlowDefineImpl implements FlowDefine {
                     throw new ObjectException(I18nSupport.getMessage("workflow.611.node_bad_page_binding",
                         nd.getNodeName(), bindingError));
                 }
+                // E5（交叉检查）：审批节点必须配置环节代码——结论变量全局副本
+                // _approveResult_<nodeCode> 与轮次人员变量 cu_<nodeCode> 均依赖 nodeCode，
+                // 缺失时跨环节消费无声缺数据
+                if (PageBindingSupport.parseApproveRule(nd.getOptParam()) != null
+                        && StringUtils.isBlank(nd.getNodeCode())) {
+                    throw new ObjectException(I18nSupport.getMessage("workflow.611.node_bad_page_binding",
+                        nd.getNodeName(), "审批节点（approve 键）必须配置环节代码 nodeCode"));
+                }
                 if (StringUtils.isBlank(nd.getRoleType()))
                     throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_role_type", nd.getNodeName()));
                 else if (SysUserFilterEngine.ROLE_TYPE_ENGINE.equalsIgnoreCase(nd.getRoleType())) {

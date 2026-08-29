@@ -110,6 +110,37 @@ describe('buildApproveMacroGraph', () => {
       serializeApproveRuleValue({ mode: 'F', reject: 'route', param: 'u1', maxChainLength: 5 }),
     ).toEqual({ mode: 'F', param: 'u1', reject: 'route', maxChainLength: 5 });
   });
+
+  it('布尔键往返不丢（dedup/allowBlankSubmit/opinionRequired，H1 同类防回归）', () => {
+    // 非缺省值必须序列化写回（面板编辑不丢键）
+    expect(
+      serializeApproveRuleValue({
+        mode: 'S',
+        dedup: false,
+        allowBlankSubmit: true,
+        opinionRequired: true,
+      }),
+    ).toEqual({ mode: 'S', dedup: false, allowBlankSubmit: true, opinionRequired: true });
+    // 显式缺省值省略不写（语义等价，保持 JSON 干净）
+    expect(
+      serializeApproveRuleValue({
+        mode: 'S',
+        dedup: true,
+        allowBlankSubmit: false,
+        opinionRequired: false,
+      }),
+    ).toEqual({ mode: 'S' });
+    // 解析保留布尔键（非法类型归 undefined）
+    const parsed = parseApproveRuleValue({
+      mode: 'S',
+      dedup: false,
+      allowBlankSubmit: true,
+      opinionRequired: 'yes',
+    });
+    expect(parsed?.dedup).toBe(false);
+    expect(parsed?.allowBlankSubmit).toBe(true);
+    expect(parsed?.opinionRequired).toBeUndefined();
+  });
 });
 
 describe('buildApproveEdgeDefaults（出线条件预填）', () => {

@@ -43,13 +43,16 @@ interaction node:
 
 `approve` fields (all validated at publish time):
 
-| Field             | Values / type                                    | Meaning                                                                                                                                                                                                       |
-| ----------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mode`            | `S` / `O` / `W` / `L` / `F` (required)           | Convergence mode, see table below                                                                                                                                                                             |
-| `param`           | string                                           | `W`: vote threshold — decimal number that is `> 0` and an integer when `>= 1` (`1.0`, `.5`, `2` all pass); `L`: name of the ordered approver-list flow variable; `F`: first approver (user code / expression) |
-| `reject`          | `end` (default) / `toStart` / `toPrev` / `route` | Reject strategy: terminate flow / send back to initiator node / roll back to previous approval node / follow the reject exit edge                                                                             |
-| `maxChainLength`  | positive integer, optional                       | `L`/`F` chain-length guard against accidental circular countersigning; unlimited when omitted                                                                                                                 |
-| `urge.dailyLimit` | positive integer, optional                       | Daily urge limit for this node (system timeout warnings and manual urges count together); unlimited when omitted                                                                                              |
+| Field              | Values / type                                    | Meaning                                                                                                                                                                                                                               |
+| ------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`             | `S` / `O` / `W` / `L` / `F` (required)           | Convergence mode, see table below                                                                                                                                                                                                     |
+| `param`            | string                                           | `W`: vote threshold — decimal number that is `> 0` and an integer when `>= 1` (`1.0`, `.5`, `2` all pass); `L`: name of the ordered approver-list flow variable; `F`: first approver (user code / expression)                         |
+| `reject`           | `end` (default) / `toStart` / `toPrev` / `route` | Reject strategy: terminate flow / send back to initiator node / roll back to previous approval node / follow the reject exit edge                                                                                                     |
+| `maxChainLength`   | positive integer, optional                       | `L`/`F` chain-length guard against accidental circular countersigning; unlimited when omitted                                                                                                                                         |
+| `urge.dailyLimit`  | positive integer, optional                       | Daily urge limit for this node (system timeout warnings and manual urges count together); unlimited when omitted                                                                                                                      |
+| `dedup`            | boolean, default `true`                          | Same-person auto-carry: a handler who already agreed on another approval node in this flow (or who is the initiator) auto-passes with "自动通过(去重)". Set `false` when the same person must genuinely re-approve at different steps |
+| `allowBlankSubmit` | boolean, default `false`                         | Interactive submits on approval nodes must carry an approval result (`agree`/`agree2`/`reject`); a blank submit is rejected at the entry. Set `true` only for custom pages that deliberately submit without a conclusion              |
+| `opinionRequired`  | boolean, default `false`                         | When `true`, a `reject` submit must carry a non-empty opinion (`approvalOpinion`/opt desc) — the common "veto must state a reason" compliance rule                                                                                    |
 
 Convergence rules (checked after every submit on the approval node):
 
@@ -108,16 +111,21 @@ The approval handling page submits through the workflow submit entry with:
 
 Consumable in transition conditions, DDE orchestration, and handling pages:
 
-| Variable                    | Written                                          | Content                                                                                                 |
-| --------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `_approvals`                | live while the group is active                   | `[{userCode, result, opinion, time}]` plus `agreeCount / rejectCount / pendingCount / total`            |
-| `_approveResult`            | on group convergence, in the group's token layer | `agree` / `reject`                                                                                      |
-| `_approveOpinions`          | on group convergence, in the group's token layer | `[{userCode, opinion, result}]`                                                                         |
-| `_approveResult_<nodeCode>` | same time, also as a global-layer copy           | same as `_approveResult`; use after parallel approve branches merge — reference by node code explicitly |
+| Variable                    | Written                                                                               | Content                                                                                                                                                                                     |
+| --------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `_approvals`                | computed live on demand                                                               | `[{userCode, result, opinion, time}]` plus `agreeCount / rejectCount / pendingCount / total`                                                                                                |
+| `_approveResult`            | on group convergence, **in-memory only** (evaluation context of the convergence hook) | `agree` / `reject` — **never persisted**; usable only in the approve node's own exit-line conditions (`_approveResult == 'agree'`), evaluated at convergence time                           |
+| `_approveOpinions`          | same as `_approveResult` — in-memory only                                             | `[{userCode, opinion, result}]`                                                                                                                                                             |
+| `_approveResult_<nodeCode>` | on group convergence, persisted at the **global layer**                               | same value as `_approveResult`; **the only cross-step consumption form** — downstream routing conditions, DDE orchestration, and notification templates must reference results by node code |
 
-Token isolation: `_approvals`/`_approveResult`/`_approveOpinions` live in the branch's
-token layer, so sibling parallel approve branches never see each other; after branches
-merge, consume `_approveResult_<nodeCode>` instead.
+Persistence rule (M1): bare names `_approveResult`/`_approveOpinions` are **never written
+to the variable store** — parallel approve groups share token layers and would overwrite
+each other. They exist only as transient values while the approve node's exit lines are
+evaluated. Any consumption beyond the approve node's own exit edges — downstream branch
+routers, DDE callbacks, notification templates — must use `_approveResult_<nodeCode>`.
+`_approvals` is not stored either; it is aggregated on demand from the group instances
+when evaluated (e.g. `_approvals.agreeCount`, `_approvals.rejectCount` in a custom
+exit-line condition on the approve node itself).
 
 ## Result Notification and Urge
 

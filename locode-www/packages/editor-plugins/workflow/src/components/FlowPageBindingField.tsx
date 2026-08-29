@@ -6,6 +6,7 @@ import { Field, SelectField } from './FlowFields';
 import { FlowBusinessField, FlowBusinessOptionsContext } from './FlowBusinessField';
 import { ApproveRuleField } from './ApproveRuleField';
 import { serializeApproveRuleValue } from '../approve-rule-value';
+import { createTaskPageTemplate } from '../flow-task-page-template';
 
 /** 参数映射来源（方案 §3.1；var 流程变量留待 Phase 3，不提供配置项） */
 type ParamSource = 'const' | 'task' | 'flow';
@@ -231,7 +232,8 @@ export function FlowPageBindingField({
           const fileId = await storage.filesystem.createFile(
             '工作流办理页',
             'page',
-            createTaskPageTemplate(),
+            // R8：F 自由链节点模板追加"加签转审人"字段与"同意并转审"按钮
+            createTaskPageTemplate({ freeChain: binding?.approve?.mode === 'F' }),
           );
           if (fileId && onOptCodeChange) {
             onOptCodeChange(fileId);
@@ -427,93 +429,4 @@ export function FlowPageBindingField({
       </Button>
     </div>
   );
-}
-
-/**
- * "工作流办理页"模板（P2-4）：任务上下文参数（nodeInstId/flowInstId/userCode）+
- * 表单骨架 + 提交方法（validate → callGateway(需补选 API) → 成功提示返回）。
- * 由桥接器跳转打开时 URL query 自动成为 params.*。
- */
-function createTaskPageTemplate(): Record<string, unknown> {
-  const paramDefs = ['nodeInstId', 'flowInstId', 'userCode'];
-  return {
-    name: '工作流办理页',
-    params: Object.fromEntries(paramDefs.map((name) => [name, ''])),
-    paramsSchema: Object.fromEntries(paramDefs.map((name) => [name, { type: 'string' }])),
-    methods: {
-      submitTask: {
-        params: [],
-        body: [
-          { type: 'validate', formRef: 'task-form' },
-          {
-            type: 'callGateway',
-            method: 'POST',
-            gatewayFileId: '',
-            params: {},
-            data: {
-              nodeInstId: '{{ params.nodeInstId }}',
-              userCode: '{{ params.userCode }}',
-              form: '{{ values }}',
-            },
-            onSuccess: [
-              { type: 'message', level: 'success', text: '提交成功' },
-              { type: 'navigate', to: 'back' },
-            ],
-            onError: [{ type: 'message', level: 'error', text: '提交失败，请重试' }],
-          },
-        ],
-      },
-    },
-    body: [
-      {
-        id: 'root-container',
-        component: 'Container',
-        props: { style: { minHeight: '100%', padding: 16 } },
-        children: [
-          {
-            id: 'task-form',
-            component: 'Form',
-            props: { labelCol: { span: 4 }, wrapperCol: { span: 16 } },
-            children: [
-              {
-                id: 'form-item-remark',
-                component: 'Form.Item',
-                props: { label: '审批意见', name: 'remark' },
-                children: [{ id: 'input-remark', component: 'Input.TextArea', props: { rows: 3 } }],
-              },
-              {
-                id: 'form-item-result',
-                component: 'Form.Item',
-                props: {
-                  label: '办理结果',
-                  name: 'result',
-                  rules: [{ required: true, message: '请选择办理结果' }],
-                },
-                children: [
-                  {
-                    id: 'select-result',
-                    component: 'Select',
-                    props: {
-                      options: [
-                        { value: 'agree', label: '同意' },
-                        { value: 'reject', label: '不同意' },
-                      ],
-                    },
-                  },
-                ],
-              },
-            ],
-          },
-          {
-            id: 'submit-button',
-            component: 'Button',
-            props: { type: 'primary', children: '提交流程' },
-            events: {
-              onClick: [{ type: 'callMethod', name: 'submitTask', params: {} }],
-            },
-          },
-        ],
-      },
-    ],
-  };
 }

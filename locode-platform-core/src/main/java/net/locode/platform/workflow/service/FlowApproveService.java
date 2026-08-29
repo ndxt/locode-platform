@@ -109,9 +109,14 @@ public interface FlowApproveService {
      * @param flowInst 流程实例（需已加载节点实例集合）
      * @param nodeInst 待提交节点实例
      * @param options  提交参数（命中时就地改写 nodeOptTag/nodeOptDesc）
+     * @param approveNodeIds 带 approve 规则的节点定义 ID 集合——已审集合只统计
+     *                       审批节点的历史（R4，交叉检查 B4 修复：非审批节点的
+     *                       nodeOptTag 是自由用法，"agree" 字样不得污染去重判定）；
+     *                       传 null 不过滤（兼容旧行为）
      * @return true 表示已自动沿用（改写了 options）
      */
-    boolean applyAutoApprove(FlowInstance flowInst, NodeInstance nodeInst, SubmitOptOptions options);
+    boolean applyAutoApprove(FlowInstance flowInst, NodeInstance nodeInst, SubmitOptOptions options,
+                             java.util.Set<String> approveNodeIds);
 
     /**
      * 聚合审批明细（内置变量 _approvals 的数据源，组内实时结果集）：

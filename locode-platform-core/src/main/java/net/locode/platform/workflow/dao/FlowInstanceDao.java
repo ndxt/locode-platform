@@ -225,6 +225,19 @@ public class FlowInstanceDao extends BaseDaoImpl<FlowInstance, String> {
     }
 
     /**
+     * 流程行排他锁（审批组并发收敛串行化，先到先得口径）：SELECT ... FOR UPDATE
+     * 当前读，在流程行上排队——后到者获锁时先到者的组内提交已落库可见，
+     * 判定基于最新状态而非请求进入时的内存快照。仅审批节点（带 approve 规则）
+     * 的提交链路调用，普通节点不加锁。
+     */
+    @Transactional
+    public void lockFlowInstanceForUpdate(String flowInstId) {
+        DatabaseOptUtils.getScalarObjectQuery(this,
+                "select FLOW_INST_ID from f_flow_instance where FLOW_INST_ID = ? for update",
+                new Object[]{flowInstId});
+    }
+
+    /**
      * 按照指定维度统计流程实例数量。
      *
      * @param filterMap 查询过滤条件，必须包含 topUnit

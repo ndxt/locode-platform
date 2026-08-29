@@ -111,6 +111,11 @@ public final class PageBindingSupport {
                 ApproveRule.REJECT_END));
         Integer maxChainLength = approve.getInteger("maxChainLength");
         rule.setMaxChainLength(maxChainLength == null || maxChainLength <= 0 ? null : maxChainLength);
+        // E1 同人自动沿用开关（缺省 true，显式 false 关闭去重）
+        rule.setDedup(approve.getBoolean("dedup"));
+        // R5/E2 提交约束：无结论提交放行（缺省禁）、拒绝必填意见（缺省免）
+        rule.setAllowBlankSubmit(approve.getBoolean("allowBlankSubmit"));
+        rule.setOpinionRequired(approve.getBoolean("opinionRequired"));
         // A5-2 催办限次：approve.urge.dailyLimit（可选，缺省不限次）
         JSONObject urge = approve.getJSONObject("urge");
         if (urge != null) {

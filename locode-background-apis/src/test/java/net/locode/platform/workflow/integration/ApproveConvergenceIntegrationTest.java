@@ -225,6 +225,129 @@ class ApproveConvergenceIntegrationTest {
                 "toPrev 回退后流程应回到运行态");
     }
 
+    /**
+     * 减签兼容（R1，交叉检查 B1 修复）：管理员强制关闭的待办（F 无 tag）不计入
+     * pending——S 会签 3 人减签 1 人，其余 2 人全同意即收敛通过。
+     */
+    @Test
+    void countersign_adminClosedSibling_notCountedAsPending_converges() {
+        seedFlowDefine("S", null, "end");
+        FlowInstance instance = createInstanceAndGet();
+        String prevInstId = seedPrevNode(instance.getFlowInstId());
+        seedGroupInstances(instance.getFlowInstId(), prevInstId, 3);
+
+        // 减签：管理员强制关闭 1.2 待办（F 无 tag，同 updateNodeState 效果）
+        NodeInstance canceled = findByToken(listNodeInstances(instance.getFlowInstId()), "1.2");
+        canceled.setNodeState(NodeInstance.NODE_STATE_FORCE);
+        nodeInstanceDao.updateObject(canceled);
+
+        submitApprover(instance.getFlowInstId(), "1.1", "u1", "agree");
+        List<String> afterLast = submitApprover(instance.getFlowInstId(), "1.3", "u3", "agree");
+
+        assertEquals(Collections.singletonList("0"), afterLast,
+                "减签后其余人全同意应收敛通过（被关闭实例不得阻塞判定）");
+        assertEquals(FlowInstance.FLOW_STATE_COMPLETE,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+    }
+
+    /**
+     * 减签兼容（R1）：O 或签减签 1 人，其余全拒应判否决（被关闭实例不计 pending，
+     * 不会永远悬在未定态）。
+     */
+    @Test
+    void orSign_adminClosedSibling_allOthersReject_vetoes() {
+        seedFlowDefine("O", null, "end");
+        FlowInstance instance = createInstanceAndGet();
+        String prevInstId = seedPrevNode(instance.getFlowInstId());
+        seedGroupInstances(instance.getFlowInstId(), prevInstId, 3);
+
+        NodeInstance canceled = findByToken(listNodeInstances(instance.getFlowInstId()), "1.2");
+        canceled.setNodeState(NodeInstance.NODE_STATE_FORCE);
+        nodeInstanceDao.updateObject(canceled);
+
+        submitApprover(instance.getFlowInstId(), "1.1", "u1", "reject");
+        submitApprover(instance.getFlowInstId(), "1.3", "u3", "reject");
+
+        assertEquals(FlowInstance.FLOW_STATE_FORCE,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState(),
+                "减签后其余人全拒应判否决（reject=end 流程终止）");
+    }
+
+    /**
+     * 提交约束（R5，交叉检查 B5）：审批节点交互式提交必须携带审批结果枚举——
+     * 空白提交被 667 拒绝且待办不被消费；approve.allowBlankSubmit=true 放行。
+     */
+    @Test
+    void blankSubmit_onApproveNode_rejectedUnlessAllowed() {
+        seedFlowDefine("S", null, "end");
+        FlowInstance instance = createInstanceAndGet();
+        String prevInstId = seedPrevNode(instance.getFlowInstId());
+        seedGroupInstances(instance.getFlowInstId(), prevInstId, 2);
+
+        NodeInstance target = findByToken(listNodeInstances(instance.getFlowInstId()), "1.1");
+        SubmitOptOptions options = SubmitOptOptions.create().nodeInst(target.getNodeInstId());
+        options.setUserCode("u1");
+        options.setUnitCode(UNIT_CODE);
+        com.centit.support.common.ObjectException thrown = assertThrows(
+                com.centit.support.common.ObjectException.class,
+                () -> flowExecutionService.submitOpt(options, buildContext()));
+        assertEquals(com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                thrown.getExceptionCode());
+        assertEquals(NodeInstance.NODE_STATE_NORMAL,
+                nodeInstanceDao.getObjectById(target.getNodeInstId()).getNodeState(),
+                "校验失败的提交不得消费审批待办");
+
+        // allowBlankSubmit=true 放行无结论提交（自定义页面逃生门）
+        setUp();
+        JSONObject extra = new JSONObject();
+        extra.put("allowBlankSubmit", true);
+        seedFlowDefine("S", null, "end", extra);
+        FlowInstance instance2 = createInstanceAndGet();
+        seedGroupInstances(instance2.getFlowInstId(), seedPrevNode(instance2.getFlowInstId()), 2);
+        NodeInstance target2 = findByToken(listNodeInstances(instance2.getFlowInstId()), "1.1");
+        SubmitOptOptions options2 = SubmitOptOptions.create().nodeInst(target2.getNodeInstId());
+        options2.setUserCode("u1");
+        options2.setUnitCode(UNIT_CODE);
+        flowExecutionService.submitOpt(options2, buildContext());
+        assertEquals(NodeInstance.NODE_STATE_COMPLETE,
+                nodeInstanceDao.getObjectById(target2.getNodeInstId()).getNodeState(),
+                "allowBlankSubmit=true 应放行无结论提交");
+    }
+
+    /**
+     * 拒绝必填意见（E2/R5）：approve.opinionRequired=true 时 reject 无意见被 668
+     * 拒绝；带意见可正常否决。
+     */
+    @Test
+    void rejectWithoutOpinion_opinionRequired_rejected() {
+        JSONObject extra = new JSONObject();
+        extra.put("opinionRequired", true);
+        seedFlowDefine("S", null, "end", extra);
+        FlowInstance instance = createInstanceAndGet();
+        String prevInstId = seedPrevNode(instance.getFlowInstId());
+        seedGroupInstances(instance.getFlowInstId(), prevInstId, 2);
+
+        NodeInstance target = findByToken(listNodeInstances(instance.getFlowInstId()), "1.1");
+        SubmitOptOptions options = SubmitOptOptions.create().nodeInst(target.getNodeInstId());
+        options.setUserCode("u1");
+        options.setUnitCode(UNIT_CODE);
+        options.setNodeOptTag("reject");
+        com.centit.support.common.ObjectException thrown = assertThrows(
+                com.centit.support.common.ObjectException.class,
+                () -> flowExecutionService.submitOpt(options, buildContext()));
+        assertEquals(com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                thrown.getExceptionCode());
+        assertEquals(NodeInstance.NODE_STATE_NORMAL,
+                nodeInstanceDao.getObjectById(target.getNodeInstId()).getNodeState(),
+                "缺意见的拒绝不得消费审批待办");
+
+        // 带意见拒绝 → 正常否决（end 流程终止）
+        options.setNodeOptDesc("材料不全，退回补充");
+        flowExecutionService.submitOpt(options, buildContext());
+        assertEquals(FlowInstance.FLOW_STATE_FORCE,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+    }
+
     // ===================== 辅助方法 =====================
 
     private WorkflowExecutionContext buildContext() {
@@ -267,6 +390,10 @@ class ApproveConvergenceIntegrationTest {
      * 播种 A(开始) → C(审批，approve 规则) → F(结束，通过线) / N2(业务，否决 else 线) 流程定义。
      */
     private void seedFlowDefine(String mode, String param, String reject) {
+        seedFlowDefine(mode, param, reject, null);
+    }
+
+    private void seedFlowDefine(String mode, String param, String reject, JSONObject extraApproveProps) {
         FlowInfo flowInfo = new FlowInfo();
         flowInfo.setFlowCode(FLOW_CODE);
         flowInfo.setFlowVersion(FLOW_VERSION);
@@ -306,6 +433,9 @@ class ApproveConvergenceIntegrationTest {
             approve.put("param", param);
         }
         approve.put("reject", reject);
+        if (extraApproveProps != null) {
+            approve.putAll(extraApproveProps);
+        }
         optParam.put("approve", approve);
         nodeC.setOptParam(optParam);
         nodeInfoDao.saveNewObject(nodeC);

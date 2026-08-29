@@ -63,6 +63,8 @@ const WORKFLOW_NODE_TYPES = new Set(Object.keys(WORKFLOW_NODE_DEFINITIONS));
 
 function walkJsonFiles(dir) {
   if (!fs.existsSync(dir)) return [];
+  // 支持单文件入参（R7）：传入 .json 文件路径时直接校验该文件
+  if (fs.statSync(dir).isFile()) return dir.endsWith('.json') ? [dir] : [];
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   const files = [];
   for (const entry of entries) {

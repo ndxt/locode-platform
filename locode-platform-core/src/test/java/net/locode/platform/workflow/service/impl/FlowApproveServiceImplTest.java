@@ -346,7 +346,7 @@ class FlowApproveServiceImplTest {
                 completed("n0", "1", "u1", "agree"),
                 active("n1", "1.1", "u2"));
         SubmitOptOptions options = submitOptions("u1");
-        assertTrue(service.applyAutoApprove(flowInst, flowInst.getFlowNodeInstances().get(1), options));
+        assertTrue(service.applyAutoApprove(flowInst, flowInst.getFlowNodeInstances().get(1), options, java.util.Set.of("n0", "n1")));
         assertEquals("agree", options.getNodeOptTag());
         assertEquals("自动通过(去重)", options.getNodeOptDesc());
     }
@@ -357,7 +357,7 @@ class FlowApproveServiceImplTest {
         FlowInstance flowInst = flowInst(active("n1", "1.1", "u9"));
         flowInst.setUserCode("u9");
         SubmitOptOptions options = submitOptions("u9");
-        assertTrue(service.applyAutoApprove(flowInst, flowInst.getFlowNodeInstances().get(0), options));
+        assertTrue(service.applyAutoApprove(flowInst, flowInst.getFlowNodeInstances().get(0), options, java.util.Set.of("n0", "n1")));
         assertEquals("agree", options.getNodeOptTag());
     }
 
@@ -368,7 +368,7 @@ class FlowApproveServiceImplTest {
                 active("n1", "1.1", "u1"));
         SubmitOptOptions options = submitOptions("u1");
         options.setNodeOptTag("reject");
-        assertFalse(service.applyAutoApprove(flowInst, flowInst.getFlowNodeInstances().get(1), options));
+        assertFalse(service.applyAutoApprove(flowInst, flowInst.getFlowNodeInstances().get(1), options, java.util.Set.of("n0", "n1")));
         assertEquals("reject", options.getNodeOptTag());
     }
 
@@ -378,7 +378,7 @@ class FlowApproveServiceImplTest {
         flowInst.setUserCode("u9");
         SubmitOptOptions options = submitOptions("u2");
         options.setNodeOptTag("agree");
-        assertFalse(service.applyAutoApprove(flowInst, active("n1", "1.1", "u2"), options));
+        assertFalse(service.applyAutoApprove(flowInst, active("n1", "1.1", "u2"), options, java.util.Set.of("n0", "n1")));
         assertEquals("agree", options.getNodeOptTag());
         assertNull(options.getNodeOptDesc());
     }
@@ -393,9 +393,25 @@ class FlowApproveServiceImplTest {
         flowInst.setUserCode("u9");
         SubmitOptOptions options = submitOptions("u1");
         options.setNodeOptTag("agree");
-        assertFalse(service.applyAutoApprove(flowInst, flowInst.getFlowNodeInstances().get(1), options));
+        assertFalse(service.applyAutoApprove(flowInst, flowInst.getFlowNodeInstances().get(1), options, java.util.Set.of("n0", "n1")));
         assertEquals("agree", options.getNodeOptTag());
         assertNull(options.getNodeOptDesc());
+    }
+
+    @Test
+    void applyAutoApprove_nonApproveNodeTagDoesNotPollute() {
+        // R4（交叉检查 B4）：非审批节点（不在 approveNodeIds 集合中）的自由 tag
+        // "agree" 不得计入已审集合——否则业务节点写过 "agree" 的用户到后续审批
+        // 节点会被误判已审自动通过
+        FlowInstance flowInst = flowInst(
+                completed("biz1", "1", "u1", "agree"),
+                active("n1", "1.1", "u1"));
+        flowInst.setUserCode("u9");
+        SubmitOptOptions options = submitOptions("u1");
+        assertFalse(service.applyAutoApprove(flowInst, flowInst.getFlowNodeInstances().get(1),
+                options, java.util.Set.of("n1")),
+                "非审批节点的 agree tag 不得触发自动沿用");
+        assertNull(options.getNodeOptTag());
     }
 
     // ===================== 明细聚合（_approvals 数据源） =====================

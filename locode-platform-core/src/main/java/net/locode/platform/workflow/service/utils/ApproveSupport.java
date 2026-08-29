@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 审批组内存聚合工具（A2，workflow-approve-mode-plan §4.3/§4.3a）：
@@ -67,6 +68,57 @@ public final class ApproveSupport {
     }
 
     /**
+     * 串行轮次号（1 基）：token 等于组令牌为首轮（1），组令牌.数字 为该数字轮次。
+     * 仅用于令牌唯一性分配（重开实例 token = 组令牌.轮次号），不作链位置语义——
+     * 链位置见 {@link #countEpochRounds}（回退重到后旧轮次同组但不同 epoch）。
+     */
+    public static int serialRoundOf(NodeInstance nodeInst) {
+        if (nodeInst == null || nodeInst.getRunToken() == null) {
+            return 1;
+        }
+        String groupToken = serialGroupToken(nodeInst);
+        String token = nodeInst.getRunToken();
+        if (token.equals(groupToken)) {
+            return 1;
+        }
+        String suffix = token.substring(groupToken.length() + 1);
+        try {
+            return Integer.parseInt(suffix);
+        } catch (NumberFormatException e) {
+            return 1;
+        }
+    }
+
+    /**
+     * 组内最大串行轮次号（重开实例令牌分配用，保证 token 全组唯一——
+     * 回退重到后旧轮次实例仍在组内，不能从 1 重新编号）。
+     */
+    public static int maxSerialRound(List<NodeInstance> group) {
+        int max = 0;
+        for (NodeInstance ni : group) {
+            max = Math.max(max, serialRoundOf(ni));
+        }
+        return max;
+    }
+
+    /**
+     * 当前 epoch（审批链世代）的轮次数（R2，交叉检查 B2 修复）：组内与当前实例
+     * 同 prevNodeInstId 的实例数。toPrev/toStart 回退会新建上一环节实例，再次到达
+     * 时新首轮的 prevNodeInstId 与旧轮次不同——旧轮次（C 态有 tag，留作审计与
+     * _approvals 全轮次展示）不计入当前链位置，L 逐层指针按当前 epoch 推进，
+     * 杜绝"回退后旧轮次抬高指针、链条跳层直接通过"。
+     */
+    public static int countEpochRounds(List<NodeInstance> group, NodeInstance nodeInst) {
+        int count = 0;
+        for (NodeInstance ni : group) {
+            if (Objects.equals(ni.getPrevNodeInstId(), nodeInst.getPrevNodeInstId())) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
      * 组审批明细（内置变量 _approvals 的 list 项）：组内全部实例（含未提交，
      * result/opinion/time 为 null）按提交时间排序，每项
      * {@code {userCode, result, opinion, time}}。
@@ -90,13 +142,16 @@ public final class ApproveSupport {
 
     /**
      * 组结果计数（_approvals 聚合字段与 viewFlow approveSummary 共用）：
-     * {@code {agreeCount, rejectCount, pendingCount, total}}——同意含 agree/agree2，
-     * 未决为组内非完成态实例数。
+     * {@code {agreeCount, rejectCount, pendingCount, canceledCount, total}}——
+     * 同意含 agree/agree2；pending 只计活跃待办（N/W/T/S/P，即 checkIsNotCompleted）；
+     * 被关闭实例（F 强制关闭 / B 回退，减签与收敛关闭即此形态）计 canceledCount，
+     * <b>不参与收敛判定</b>（§5.7-6 减签口径，交叉检查 B1 修复）。
      */
     public static Map<String, Object> summarize(List<NodeInstance> group) {
         int agree = 0;
         int reject = 0;
         int pending = 0;
+        int canceled = 0;
         for (NodeInstance ni : group) {
             if (NodeInstance.NODE_STATE_COMPLETE.equals(ni.getNodeState())) {
                 String tag = ni.getNodeOptTag();
@@ -105,14 +160,17 @@ public final class ApproveSupport {
                 } else if (isAgreeTag(tag)) {
                     agree++;
                 }
-            } else {
+            } else if (ni.checkIsNotCompleted()) {
                 pending++;
+            } else {
+                canceled++;
             }
         }
         Map<String, Object> summary = new HashMap<>(8);
         summary.put("agreeCount", agree);
         summary.put("rejectCount", reject);
         summary.put("pendingCount", pending);
+        summary.put("canceledCount", canceled);
         summary.put("total", group.size());
         return summary;
     }

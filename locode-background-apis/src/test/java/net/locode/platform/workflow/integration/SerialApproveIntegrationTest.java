@@ -210,6 +210,36 @@ class SerialApproveIntegrationTest {
     }
 
     /**
+     * F 自由链宽松语义（R5）：不带审批结论但指定 nextApprover = "同意并转审"——
+     * 校验层自动置 agree 并推进加签链；不带结论也不带 nextApprover 则校验拒绝（667）。
+     */
+    @Test
+    void freeChain_blankTagWithNextApprover_treatedAsAgreeAndReopens() {
+        seedFlowDefine("F", "u1", "end", null);
+        FlowInstance instance = createInstance(null);
+
+        submitNode(firstNodeInstId(instance.getFlowInstId()), "creator", null, null, null);
+        NodeInstance cFirst = approveNodeInst(instance.getFlowInstId());
+
+        // 不带结论但指定 nextApprover → 视为同意并转审，重开 T.2 给 u2
+        submitApprover(cFirst.getNodeInstId(), "u1", null, null, "u2");
+        NodeInstance cSecond = findByToken(instance.getFlowInstId(), "T.2");
+        assertEquals("u2", cSecond.getUserCode());
+        assertEquals("agree", nodeInstanceDao.getObjectById(cFirst.getNodeInstId()).getNodeOptTag(),
+                "宽松语义应落 agree（同意并转审）");
+
+        // u2 不带结论也不带 nextApprover → 校验拒绝（667），待办不被消费
+        com.centit.support.common.ObjectException thrown = assertThrows(
+                com.centit.support.common.ObjectException.class,
+                () -> submitApprover(cSecond.getNodeInstId(), "u2", null, null, null));
+        assertEquals(com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                thrown.getExceptionCode());
+        assertEquals(NodeInstance.NODE_STATE_NORMAL,
+                nodeInstanceDao.getObjectById(cSecond.getNodeInstId()).getNodeState(),
+                "校验失败的提交不得消费审批待办");
+    }
+
+    /**
      * 拒绝策略 route（L 单人列表）：否决走否决出口线（else 线）到 N2，
      * 流程继续运行不终止。
      */
@@ -325,8 +355,59 @@ class SerialApproveIntegrationTest {
                 "非办理人的提交不得消费审批待办");
     }
 
-    // ===================== 辅助方法 =====================
+    /**
+     * 回退世代隔离（R2，交叉检查 B2 修复）：L 链第 2 人拒绝走 toPrev 回退首环节，
+     * 重新提交再次到达审批节点时链位置必须从头推进——新 epoch 第 1 人同意后
+     * 重开给 u2，不得被旧轮次（C 态有 tag，留作审计）抬高指针跳层直接通过。
+     */
+    @Test
+    void layer_rejectToPrevThenRerun_doesNotSkipRounds() {
+        seedFlowDefine("L", "approverList", "toPrev", null);
+        FlowInstance instance = createInstance(Map.of("approverList", "u1,u2,u3"));
 
+        submitNode(firstNodeInstId(instance.getFlowInstId()), "creator", null, null, null);
+        NodeInstance cFirst = approveNodeInst(instance.getFlowInstId());
+        assertEquals("u1", cFirst.getUserCode());
+
+        // u1 同意 → 重开 T.2 给 u2；u2 拒绝 → toPrev 回退首环节
+        submitApprover(cFirst.getNodeInstId(), "u1", "agree", "第一轮同意", null);
+        NodeInstance cSecond = findByToken(instance.getFlowInstId(), "T.2");
+        submitApprover(cSecond.getNodeInstId(), "u2", "reject", "不同意", null);
+
+        // 首环节被重开（出现新的活动 P 实例）：重新提交 → 再次到达审批节点
+        NodeInstance pReopened = null;
+        for (NodeInstance ni : listNodeInstances(instance.getFlowInstId())) {
+            if (NODE_P_ID.equals(ni.getNodeId())
+                    && NodeInstance.NODE_STATE_NORMAL.equals(ni.getNodeState())) {
+                pReopened = ni;
+            }
+        }
+        assertNotNull(pReopened, "toPrev 回退后首环节应有新待办");
+        submitNode(pReopened.getNodeInstId(), "creator", null, null, null);
+
+        // 新 epoch 首轮：仍锁定列表第 1 人 u1
+        NodeInstance cNewFirst = approveNodeInst(instance.getFlowInstId());
+        assertEquals("u1", cNewFirst.getUserCode(), "回退重到后应重新从列表第 1 人开始");
+
+        // 新 epoch 第 1 人同意 → 必须重开给 u2（旧轮次不得抬高指针跳层通过）
+        submitApprover(cNewFirst.getNodeInstId(), "u1", "agree", null, null);
+        NodeInstance cNewSecond = approveNodeInst(instance.getFlowInstId());
+        assertEquals("u2", cNewSecond.getUserCode(),
+                "新 epoch 第 1 人同意后应重开给 u2（R2：跳层直接通过即回归）");
+        assertEquals(FlowInstance.FLOW_STATE_NORMAL,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+
+        // 新 epoch 走完全链：u2 同意 → 重开 u3；u3 同意 → 收敛通过
+        submitApprover(cNewSecond.getNodeInstId(), "u2", "agree", null, null);
+        NodeInstance cNewThird = approveNodeInst(instance.getFlowInstId());
+        assertEquals("u3", cNewThird.getUserCode());
+        List<String> afterLast = submitApprover(cNewThird.getNodeInstId(), "u3", "agree", null, null);
+        assertEquals(Collections.singletonList("0"), afterLast, "新 epoch 全员同意应收敛通过");
+        assertEquals(FlowInstance.FLOW_STATE_COMPLETE,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+    }
+
+    // ===================== 辅助方法 =====================
     private WorkflowExecutionContext buildContext() {
         LoginInfo loginInfo = new LoginInfo();
         loginInfo.setUserCode("approver");

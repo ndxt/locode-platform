@@ -385,8 +385,34 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         // A2-7 审批同人自动沿用（§4.3 前置规则）：审批节点上办理人已审过或为流程发起人时
         // 自动置 agree（desc 标注"自动通过(去重)"），缺省生效零配置
         ApproveRule approveRule = PageBindingSupport.parseApproveRule(currNode.getOptParam());
-        if (approveRule != null && !isSkipNode) {
-            flowApproveService.applyAutoApprove(flowInst, nodeInst, options);
+        if (approveRule != null) {
+            // 并发提交口径（先到先得）：同流程审批提交在流程行上串行排队，获锁后
+            // 以 FOR UPDATE 当前读刷新本组实例状态再判定——杜绝按请求进入时的陈旧
+            // 快照收敛（B3 交叉检查修复）。S 模式下与"拒绝优先"同结果：只要 reject
+            // 已落库，S 规则必然判否决。仅审批节点加锁，普通节点行为不变。
+            flowInstanceDao.lockFlowInstanceForUpdate(flowInst.getFlowInstId());
+            refreshApproveGroupState(flowInst, nodeInst);
+            // 获锁后本实例可能已被先到者的组收敛关闭——以最新状态重新校验
+            if (!nodeInst.checkIsInRunning()) {
+                String errorMsg = getI18nMessage("workflow.654.node_incorrect_state", options.getClientLocale(),
+                        nodeInst.getFlowInstId(), flowInst.getInstState(),
+                        options.getNodeInstId(), nodeInst.getNodeState());
+                logger.error(errorMsg);
+                throw new ObjectException(WorkflowException.IncorrectNodeState, errorMsg);
+            }
+            // A2-7 同人自动沿用（dedup 缺省开启，E1 可按节点配置 approve.dedup=false 关闭）；
+            // 已审集合只统计带 approve 规则的节点（R4：非审批节点自由 tag 不污染去重）
+            if (!isSkipNode && approveRule.isDedup()) {
+                flowApproveService.applyAutoApprove(flowInst, nodeInst, options,
+                        collectApproveNodeIds(flowInfo));
+            }
+            // R5 审批提交约束（交叉检查 B5）：交互式提交（saveOptions 入口）必须携带
+            // 审批结果枚举——空白票在 S（等效同意）与 W（等效弃权）间语义分叉；
+            // F 自由链宽松语义：不带结论但指定 nextApprover = "同意并转审"（置 agree）。
+            // 系统/内部路径（子流程自动提交 saveOptions=false、skipNode）豁免。
+            if (saveOptions && !isSkipNode) {
+                validateApproveSubmission(approveRule, nodeInst, options);
+            }
         }
 
         if (saveOptions) {
@@ -581,20 +607,113 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
      */
     private void closeGroupSiblings(FlowInstance flowInst, NodeInstance nodeInst, String userCode) {
         String groupToken = NodeInstance.calcSuperToken(nodeInst.getRunToken());
-        List<NodeInstance> siblings = new ArrayList<>();
         if (flowInst.getFlowNodeInstances() != null) {
             for (NodeInstance ni : flowInst.getFlowNodeInstances()) {
                 if (!ni.getNodeInstId().equals(nodeInst.getNodeInstId())
                         && ni.getNodeId() != null && ni.getNodeId().equals(nodeInst.getNodeId())
                         && NodeInstance.calcSuperToken(ni.getRunToken()).equals(groupToken)
                         && ni.checkIsNotCompleted()) {
-                    siblings.add(ni);
+                    // W 态（等待子流程）走既有条件关闭+子流程级联（复用不改）
+                    if (NodeInstance.NODE_STATE_WAITE_SUBPROCESS.equals(ni.getNodeState())) {
+                        closeNodeInstanceInside(Collections.singletonList(ni),
+                                DatetimeOpt.currentUtilDate(), userCode, NodeInstance.NODE_STATE_FORCE);
+                        continue;
+                    }
+                    // 条件关闭（先到先得口径）：兄弟若已被并发提交为完成态则跳过——
+                    // 已落库的审批结果不覆盖、不回滚（B3 交叉检查修复）
+                    Date now = DatetimeOpt.currentUtilDate();
+                    int closed = nodeInstanceDao.closeNodeInstIfStateIn(ni,
+                            Set.of("N", "T", "S", "P"), NodeInstance.NODE_STATE_FORCE, now, userCode);
+                    if (closed > 0) {
+                        ni.setNodeState(NodeInstance.NODE_STATE_FORCE);
+                        ni.setLastUpdateTime(now);
+                        ni.setLastUpdator(userCode);
+                    } else {
+                        logger.warn("审批组兄弟实例关闭未命中（并发已提交/已关闭），保留其落库状态：{}",
+                                ni.getNodeInstId());
+                    }
                 }
             }
         }
-        if (!siblings.isEmpty()) {
-            closeNodeInstanceInside(siblings, DatetimeOpt.currentUtilDate(), userCode,
-                    NodeInstance.NODE_STATE_FORCE);
+    }
+
+    /**
+     * 审批组状态当前读刷新（先到先得并发口径）：流程行锁获锁后，以 FOR UPDATE 读取
+     * 同节点定义的全部实例最新已落库状态并回写内存快照——判定（judgeApprove/
+     * judgeSerialApprove）与收敛执行（closeGroupSiblings）基于最新状态。
+     * 只回写结果承载字段（状态/结果/意见/更新人/更新时间），不动 userCode 等
+     * 提交入口已设置的本地字段；并发新增的组内实例（如管理员调度）并入内存视图。
+     */
+    private void refreshApproveGroupState(FlowInstance flowInst, NodeInstance nodeInst) {
+        List<NodeInstance> freshList = nodeInstanceDao.listFlowNodeInstsForUpdate(
+                flowInst.getFlowInstId(), nodeInst.getNodeId());
+        for (NodeInstance fresh : freshList) {
+            NodeInstance local = flowInst.getNodeInstanceById(fresh.getNodeInstId());
+            if (local == null) {
+                flowInst.addNodeInstance(fresh);
+                continue;
+            }
+            local.setNodeState(fresh.getNodeState());
+            local.setNodeOptTag(fresh.getNodeOptTag());
+            local.setNodeOptDesc(fresh.getNodeOptDesc());
+            local.setLastUpdator(fresh.getLastUpdator());
+            local.setLastUpdateTime(fresh.getLastUpdateTime());
+        }
+    }
+
+    /**
+     * 收集流程定义中带 approve 规则的节点定义 ID 集合（R4）：同人自动沿用的
+     * 已审集合只统计审批节点——非审批节点的 nodeOptTag 是自由用法，
+     * "agree" 字样不得触发自动通过（交叉检查 B4 修复）。
+     */
+    private Set<String> collectApproveNodeIds(FlowInfo flowInfo) {
+        Set<String> approveNodeIds = new HashSet<>();
+        if (flowInfo != null && flowInfo.getNodeList() != null) {
+            for (NodeInfo def : flowInfo.getNodeList()) {
+                if (def.getOptParam() != null
+                        && PageBindingSupport.parseApproveRule(def.getOptParam()) != null) {
+                    approveNodeIds.add(def.getNodeId());
+                }
+            }
+        }
+        return approveNodeIds;
+    }
+
+    /**
+     * 审批提交约束校验（R5，交叉检查 B5/E2）：审批节点的交互式提交必须携带
+     * 审批结果枚举（agree/agree2/reject）；F 自由链不带结论但指定 nextApprover
+     * 视为"同意并转审"（置 agree）；approve.allowBlankSubmit=true 放行无结论提交；
+     * approve.opinionRequired=true 时 reject 必须携带审批意见。
+     * 在同人自动沿用之后执行——去重命中的提交已被置 agree，天然过检。
+     */
+    private void validateApproveSubmission(ApproveRule approveRule, NodeInstance nodeInst, SubmitOptOptions options) {
+        String tag = StringUtils.trimToNull(options.getNodeOptTag());
+        if (tag == null) {
+            if (ApproveRule.MODE_FREE_CHAIN.equals(approveRule.getMode())
+                    && StringUtils.isNotBlank(options.getNextApprover())) {
+                options.setNodeOptTag(SubmitOptOptions.APPROVAL_RESULT_AGREE);
+                return;
+            }
+            if (!approveRule.isAllowBlankSubmit()) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        getI18nMessage("workflow.667.approval_result_required", options.getClientLocale(),
+                                nodeInst.getFlowInstId(), nodeInst.getNodeInstId()));
+            }
+            return;
+        }
+        // 审批节点 tag 字典收口：非审批结果枚举的自定义 tag 不许上审批节点
+        if (!SubmitOptOptions.APPROVAL_RESULT_AGREE.equals(tag)
+                && !SubmitOptOptions.APPROVAL_RESULT_AGREE2.equals(tag)
+                && !SubmitOptOptions.APPROVAL_RESULT_REJECT.equals(tag)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    getI18nMessage("workflow.616.approval_result_invalid", options.getClientLocale(), tag));
+        }
+        if (SubmitOptOptions.APPROVAL_RESULT_REJECT.equals(tag)
+                && approveRule.isOpinionRequired()
+                && StringUtils.isBlank(options.getNodeOptDesc())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    getI18nMessage("workflow.668.approval_opinion_required", options.getClientLocale(),
+                            nodeInst.getFlowInstId(), nodeInst.getNodeInstId()));
         }
     }
 
@@ -688,8 +807,12 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                                            NodeInfo currNode, ApproveRule rule, SubmitOptOptions options,
                                            String nextApprover) {
         String baseToken = ApproveSupport.serialGroupToken(nodeInst);
-        int nextRound = ApproveSupport.collectGroup(flowInst, nodeInst).size() + 1;
-        if (rule.getMaxChainLength() != null && nextRound > rule.getMaxChainLength()) {
+        List<NodeInstance> group = ApproveSupport.collectGroup(flowInst, nodeInst);
+        // 令牌轮次号取组内最大轮次+1（token 全组唯一——回退重到后旧轮次实例仍在组内）；
+        // 链长上限按当前 epoch 轮次计（R2：回退重启的新链重新计长）
+        int nextRound = ApproveSupport.maxSerialRound(group) + 1;
+        int epochChainLength = ApproveSupport.countEpochRounds(group, nodeInst) + 1;
+        if (rule.getMaxChainLength() != null && epochChainLength > rule.getMaxChainLength()) {
             throw new ObjectException(WorkflowException.ApproveChainExceed,
                     getI18nMessage("workflow.665.approve_chain_exceed", options.getClientLocale(),
                             rule.getMaxChainLength(), flowInst.getFlowInstId(), nodeInst.getNodeInstId()));
@@ -723,7 +846,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         nodeInstanceDao.saveNewObject(nextNodeInst);
         OperationLog actLog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                         options.getUserCode(), nextNodeInst,
-                        "审批重开(第" + nextRound + "轮)：" + nextApprover, currNode)
+                        "审批重开(第" + epochChainLength + "轮)：" + nextApprover, currNode)
                 .application(flowInst.getApplicationId()).module(flowInst.getModuleId())
                 .method("submitNode");
         OperationLogCenter.log(actLog);

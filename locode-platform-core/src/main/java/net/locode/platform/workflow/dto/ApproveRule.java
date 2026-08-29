@@ -62,6 +62,29 @@ public class ApproveRule {
     private Integer maxChainLength;
 
     /**
+     * 同人自动沿用（去重）开关（E1）：缺省 true——办理人已在本流程其他审批节点
+     * 同意过、或为流程发起人时自动置 agree；显式配 false 关闭（同人在不同环节
+     * 必须真实复审的场景）。
+     */
+    @Schema(description = "同人自动沿用（去重），缺省 true")
+    private Boolean dedup;
+
+    /**
+     * 允许无结论提交（R5，交叉检查 B5）：缺省 false——审批节点提交必须携带
+     * 审批结果枚举（agree/agree2/reject），防"空白票"语义分叉（S 模式空白票
+     * 等效同意、W 模式等效弃权）。显式 true 放行（兼容自定义页面直调）。
+     */
+    @Schema(description = "允许无审批结论提交，缺省 false（必须给结论）")
+    private Boolean allowBlankSubmit;
+
+    /**
+     * 拒绝必填意见（E2）：缺省 false；true 时 reject 提交必须携带审批意见
+     * （approvalOpinion/nodeOptDesc 非空），政企"驳回须写明理由"合规要求。
+     */
+    @Schema(description = "拒绝时必须填写审批意见，缺省 false")
+    private Boolean opinionRequired;
+
+    /**
      * 催办按日限次（A5-2，approve.urge.dailyLimit，可选）：配了后端按日限次
      * 拒绝超限催办，未配不限次（前端冷却控制，§5.7-3）。
      */
@@ -73,5 +96,26 @@ public class ApproveRule {
      */
     public String rejectStrategy() {
         return StringUtils.defaultIfBlank(reject, REJECT_END);
+    }
+
+    /**
+     * 同人自动沿用是否生效（缺省 true）
+     */
+    public boolean isDedup() {
+        return dedup == null || dedup;
+    }
+
+    /**
+     * 是否允许无审批结论提交（缺省 false）
+     */
+    public boolean isAllowBlankSubmit() {
+        return allowBlankSubmit != null && allowBlankSubmit;
+    }
+
+    /**
+     * 拒绝时是否必须填写审批意见（缺省 false）
+     */
+    public boolean isOpinionRequired() {
+        return opinionRequired != null && opinionRequired;
     }
 }
