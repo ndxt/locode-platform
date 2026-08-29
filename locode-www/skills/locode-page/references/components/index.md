@@ -2,7 +2,7 @@
 
 Read this index first. After deciding which components a page needs, read only the listed component contract files for those components.
 
-Generated from `packages/schema/contracts/page`. Total components: 112.
+Generated from `packages/schema/contracts/page`. Total components: 113.
 
 ## chart
 
@@ -44,6 +44,7 @@ Generated from `packages/schema/contracts/page`. Total components: 112.
 - `Tree` -> `data-display/tree.md` - antd.Tree
 - `Tree.DirectoryTree` -> `data-display/tree-directory-tree.md` - antd.Tree.DirectoryTree
 - `Tree.TreeNode` -> `data-display/tree-tree-node.md` - antd.Tree.TreeNode
+- `WorkflowInstanceGraph` -> `data-display/workflow-instance-graph.md` - 在业务页面的弹窗或抽屉中只读展示流程实例节点、连线和运行状态
 
 ## data-entry
 

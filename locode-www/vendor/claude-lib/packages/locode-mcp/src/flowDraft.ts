@@ -11,6 +11,64 @@ export interface LocodeFlowDocument {
   [key: string]: unknown;
 }
 
+const NODE_TYPE_BY_FRONTEND: Record<string, string> = {
+  start: 'A',
+  commonly: 'C',
+  auto: 'D',
+  child: 'S',
+  synchro: 'E',
+  end: 'F',
+  branch: 'R',
+  parallel: 'R',
+  instance: 'R',
+  converge: 'R',
+  youli: 'R',
+};
+
+const ROUTER_TYPE_BY_FRONTEND: Record<string, string> = {
+  branch: 'D',
+  parallel: 'H',
+  instance: 'G',
+  converge: 'E',
+  youli: 'R',
+};
+
+const FRONTEND_TYPE_BY_BACKEND: Record<string, string> = {
+  A: 'start',
+  C: 'commonly',
+  D: 'auto',
+  E: 'synchro',
+  F: 'end',
+  S: 'child',
+};
+
+const NODE_PROPERTY_KEYS = [
+  'stageCode',
+  'optCode',
+  'optBean',
+  'messageCode',
+  'subFlowCode',
+  'roleType',
+  'roleCode',
+  'unitExp',
+  'powerExp',
+  'multiInstType',
+  'multiInstParam',
+  'convergeType',
+  'convergeParam',
+  'limitType',
+  'timeLimit',
+  'inheritType',
+  'inheritNodeCode',
+  'expireOpt',
+  'expireCallApi',
+  'warningParam',
+  'noticeType',
+  'noticeUserExp',
+  'noticeMessage',
+  'nodeDesc',
+] as const;
+
 export function isFlowDocumentSchema(value: unknown): value is LocodeFlowDocument {
   return (
     isRecord(value) &&
@@ -29,6 +87,17 @@ export function backendFormatToFlowDocument(
   const raw = isRecord(parsed) ? parsed : {};
   const fullDocument = raw.type === 'workflow-flow' ? raw : {};
 
+  const frontendNodes =
+    normalizeArray(fullDocument.nodes) ??
+    normalizeArray(raw.nodes) ??
+    normalizeArray(raw.nodeList)?.filter(isRecord).map(backendNodeToFrontend) ??
+    [];
+  const frontendEdges =
+    normalizeArray(fullDocument.edges) ??
+    normalizeArray(raw.edges) ??
+    normalizeArray(raw.transList)?.filter(isRecord).map(backendTransToFrontend) ??
+    [];
+
   return {
     ...fullDocument,
     id: firstString(fullDocument, ['id']) ?? flowCode,
@@ -40,8 +109,8 @@ export function backendFormatToFlowDocument(
       flowCode,
       flowName,
     },
-    nodes: normalizeArray(fullDocument.nodes) ?? normalizeArray(raw.nodes) ?? [],
-    edges: normalizeArray(fullDocument.edges) ?? normalizeArray(raw.edges) ?? [],
+    nodes: frontendNodes,
+    edges: frontendEdges,
     ...(fullDocument.viewport !== undefined || raw.viewport !== undefined
       ? { viewport: fullDocument.viewport ?? raw.viewport }
       : {}),
@@ -50,10 +119,8 @@ export function backendFormatToFlowDocument(
 
 export function flowDocumentToBackendFormat(document: LocodeFlowDocument): Record<string, unknown> {
   return {
-    nodes: document.nodes ?? [],
-    edges: document.edges ?? [],
-    ...(document.viewport !== undefined ? { viewport: document.viewport } : {}),
-    ...(document.attrs ? { attrs: document.attrs } : {}),
+    nodeList: (document.nodes ?? []).filter(isRecord).map(frontendNodeToBackend),
+    transList: (document.edges ?? []).filter(isRecord).map(frontendTransToBackend),
   };
 }
 
@@ -72,4 +139,136 @@ function parseJsonLike(value: unknown): unknown {
 
 function normalizeArray(value: unknown): unknown[] | undefined {
   return Array.isArray(value) ? value : undefined;
+}
+
+function finiteNumber(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function parseStructuredOptParam(value: string): unknown {
+  try {
+    const parsed = JSON.parse(value);
+    return isRecord(parsed) ? parsed : value;
+  } catch {
+    return value;
+  }
+}
+
+function optParamToBackend(value: unknown, nodeType: string, optType: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  if (nodeType === 'D' && optType === 'S') return { script: value };
+  if (optType === 'M') return { eventParam: value };
+  return parseStructuredOptParam(value);
+}
+
+function optParamToFrontend(value: unknown, nodeType: string, optType: unknown): unknown {
+  if (!isRecord(value)) return value;
+  if (nodeType === 'D' && optType === 'S') return value.script ?? '';
+  if (optType === 'M') return value.eventParam ?? '';
+  if (nodeType === 'C') return JSON.stringify(value);
+  return value;
+}
+
+function frontendNodeToBackend(node: Record<string, unknown>): Record<string, unknown> {
+  const properties = isRecord(node.properties) ? node.properties : {};
+  const frontendType = typeof node.type === 'string' ? node.type : 'commonly';
+  const nodeType = NODE_TYPE_BY_FRONTEND[frontendType] ?? 'C';
+  const nodeId = typeof node.id === 'string' ? node.id : '';
+  const backend: Record<string, unknown> = {
+    nodeId,
+    nodeName:
+      typeof properties.nodeName === 'string' && properties.nodeName.trim()
+        ? properties.nodeName.trim()
+        : nodeId,
+    nodeCode: typeof properties.nodeCode === 'string' ? properties.nodeCode : nodeId,
+    nodeType,
+    iconPos: {
+      x: finiteNumber(node.x, 120),
+      y: finiteNumber(node.y, 160),
+    },
+  };
+
+  const routerType = ROUTER_TYPE_BY_FRONTEND[frontendType];
+  if (routerType) backend.optType = routerType;
+  if (typeof properties.optType === 'string') backend.optType = properties.optType;
+  for (const key of NODE_PROPERTY_KEYS) {
+    if (properties[key] !== undefined && properties[key] !== null) backend[key] = properties[key];
+  }
+  if (properties.optParam !== undefined && properties.optParam !== null) {
+    backend.optParam = optParamToBackend(properties.optParam, nodeType, backend.optType);
+  }
+  return backend;
+}
+
+function frontendTransToBackend(edge: Record<string, unknown>): Record<string, unknown> {
+  const properties = isRecord(edge.properties) ? edge.properties : {};
+  const backend: Record<string, unknown> = {
+    transId: typeof edge.id === 'string' ? edge.id : '',
+    startNodeId: typeof edge.startNodeId === 'string' ? edge.startNodeId : '',
+    endNodeId: typeof edge.endNodeId === 'string' ? edge.endNodeId : '',
+  };
+  for (const key of [
+    'transName',
+    'transCondition',
+    'limitType',
+    'timeLimit',
+    'canIgnore',
+    'transDesc',
+    'lineAttrs',
+  ]) {
+    if (properties[key] !== undefined && properties[key] !== null) backend[key] = properties[key];
+  }
+  return backend;
+}
+
+function backendNodeToFrontend(node: Record<string, unknown>): Record<string, unknown> {
+  const nodeType = typeof node.nodeType === 'string' ? node.nodeType : 'C';
+  const optType = node.optType;
+  const frontendType =
+    nodeType === 'R' && typeof optType === 'string'
+      ? ({ D: 'branch', H: 'parallel', G: 'instance', E: 'converge', R: 'youli' }[optType] ??
+        'branch')
+      : (FRONTEND_TYPE_BY_BACKEND[nodeType] ?? 'commonly');
+  const properties: Record<string, unknown> = {
+    nodeName: typeof node.nodeName === 'string' ? node.nodeName : '',
+    nodeCode: typeof node.nodeCode === 'string' ? node.nodeCode : node.nodeId,
+    nodeType,
+  };
+  if (nodeType !== 'R' && typeof optType === 'string') properties.optType = optType;
+  for (const key of NODE_PROPERTY_KEYS) {
+    if (node[key] !== undefined && node[key] !== null) properties[key] = node[key];
+  }
+  if (node.optParam !== undefined && node.optParam !== null) {
+    properties.optParam = optParamToFrontend(node.optParam, nodeType, optType);
+  }
+  const iconPos = isRecord(node.iconPos) ? node.iconPos : {};
+  return {
+    id: typeof node.nodeId === 'string' ? node.nodeId : '',
+    type: frontendType,
+    x: finiteNumber(iconPos.x, 120),
+    y: finiteNumber(iconPos.y, 160),
+    properties,
+  };
+}
+
+function backendTransToFrontend(edge: Record<string, unknown>): Record<string, unknown> {
+  const properties: Record<string, unknown> = {};
+  for (const key of [
+    'transName',
+    'transCondition',
+    'limitType',
+    'timeLimit',
+    'canIgnore',
+    'transDesc',
+    'lineAttrs',
+  ]) {
+    if (edge[key] !== undefined && edge[key] !== null) properties[key] = edge[key];
+  }
+  return {
+    id: typeof edge.transId === 'string' ? edge.transId : '',
+    startNodeId: typeof edge.startNodeId === 'string' ? edge.startNodeId : '',
+    endNodeId: typeof edge.endNodeId === 'string' ? edge.endNodeId : '',
+    type: 'customLine',
+    properties,
+  };
 }

@@ -1936,6 +1936,9 @@ importers:
 
   packages/locode-runtime-components:
     dependencies:
+      '@xyflow/react':
+        specifier: ^12.0.0
+        version: 12.11.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       antd:
         specifier: ^6.3.0
         version: 6.4.5(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -7226,7 +7229,6 @@ packages:
         integrity: sha512-tW8bcK3hsG0/uqSnNz6TK4BkcuZSezoU7DlnYssILmZDktPnSHHuDJJFM0AJv+13gz2r0iGdrj6qqKeUnxXEDg==,
       }
     engines: { node: '>=14.6' }
-
   '@xyflow/react@12.11.1':
     resolution:
       {

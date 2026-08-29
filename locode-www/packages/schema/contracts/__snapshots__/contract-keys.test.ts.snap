@@ -2726,4 +2726,26 @@ exports[`contract-keys snapshot > Watermark keys snapshot 1`] = `
 }
 `;
 
-exports[`contract-keys snapshot > total component count 1`] = `112`;
+exports[`contract-keys snapshot > WorkflowInstanceGraph keys snapshot 1`] = `
+{
+  "category": "data-display",
+  "childrenType": "none",
+  "componentType": "WorkflowInstanceGraph",
+  "eventKeys": [],
+  "propKeys": [
+    "className",
+    "data",
+    "emptyText",
+    "fitView",
+    "flowCode",
+    "flowInstId",
+    "height",
+    "showLegend",
+    "showMinimap",
+    "style",
+  ],
+  "slotKeys": [],
+}
+`;
+
+exports[`contract-keys snapshot > total component count 1`] = `113`;

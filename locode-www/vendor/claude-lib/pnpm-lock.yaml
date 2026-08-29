@@ -1421,6 +1421,9 @@ importers:
 
   ../../packages/locode-runtime-components:
     dependencies:
+      '@xyflow/react':
+        specifier: ^12.0.0
+        version: 12.11.2(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       antd:
         specifier: ^6.3.0
         version: 6.5.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
