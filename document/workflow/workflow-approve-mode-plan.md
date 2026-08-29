@@ -40,6 +40,27 @@
 >   nextApprover 宽松语义 javadoc 对齐；后端 W 参数校验改 try-catch 十进制解析
 >   （`0x10` 类十六进制先过检后炸的口径分叉，与前端 mjs/面板统一）。
 >
+> **复审增强批（2026-08-29，E-1~E-6 全部落地）**：典型场景复审（结论：方案无需重构，
+> 体验层补齐）后的增强清单，逐项实现——
+> - **E-1** 审批人存在性校验：F 加签人/L 列表人员/首审人的 userCode 在用户库不存在
+>   即拒提交（669），防链重开到幽灵用户永久卡死；
+> - **E-2** 被收敛人"无需审批"旁路通知：noticeType=R 的环节提前收敛时，待办被取消的
+>   审批人收到通知（待办不再无声消失），不落 FlowWarning（非预警）；
+> - **E-3** 待办/已办列表透出审批信息：UserTask 增 approveMode/approveAgreeCount/
+>   approveRejectCount/approvePendingCount（行内 optParam 解析 + 本页流程一次批量聚合，
+>   F/B 关闭态不计）——待办可渲染"会签 2/3"徽标，已办流程级行透出模式与合计；
+> - **E-4** 出口线条件统一 nodeCode 口径：结论变量钩子内同步注册
+>   `_approveResult_<nodeCode>` innerVariable（持久化副本走构造期缓存不可见），
+>   宏落点自动分配唯一 nodeCode、通过线预填 nodeCode 形式——出口线与下游同一写法，
+>   消除裸名复制到下游静默失效的用错点（裸名兼容保留）；
+> - **E-5** 办理页模板加"审批记录"只读区块（state + onMount 拉取 + Table 渲染
+>   审批人/结果/意见/时间，意见互见），F 加签人字段升级为 UserPicker 选人组件；
+> - **E-6** L 逐层面板人员来源双形态（变量/表达式 vs 指定有序人员标签编辑，
+>   后端 resolveUserList 补字面列表兜底——变量名笔误由 E-1 存在性校验拦截）。
+> 新增测试：E-1 幽灵加签人拒绝、E-2 被收敛通知、E-3 待办/已办投影增强、E-4 nodeCode
+> 条件出口、E-5 模板区块、E-6 字面列表推进/宏 nodeCode 分配——core 单测与集成
+> 33/33、workflow 插件 94/94 全绿；skill 示例改 nodeCode 口径并过校验脚本。
+>
 > **交叉检查整改（2026-08-28，R1-R8 全部落地）**：独立交叉检查（报告
 > `workflow-approve-mode-crosscheck-report.md`）发现的 10 项缺陷全部修复——
 > - **R1** F/B 关闭态实例不再计入 pending（另计 canceledCount）——减签/回退后

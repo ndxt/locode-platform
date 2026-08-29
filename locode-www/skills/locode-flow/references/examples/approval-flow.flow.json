@@ -50,7 +50,8 @@
         "optType": "A",
         "roleType": "EN",
         "powerExp": "hasRole('attendance-approver')",
-        "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"S\",\"reject\":\"route\"}}"
+        "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"S\",\"reject\":\"route\"}}",
+        "nodeCode": "SIGN"
       }
     },
     {
@@ -69,7 +70,8 @@
         "optType": "A",
         "roleType": "EN",
         "powerExp": "hasRole('attendance-manager')",
-        "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"L\",\"param\":\"approverList\",\"reject\":\"route\",\"urge\":{\"dailyLimit\":2}}}"
+        "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"L\",\"param\":\"approverList\",\"reject\":\"route\",\"urge\":{\"dailyLimit\":2}}}",
+        "nodeCode": "LAYER"
       }
     },
     {
@@ -88,7 +90,8 @@
         "optType": "A",
         "roleType": "EN",
         "powerExp": "hasRole('attendance-final-approver')",
-        "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"F\",\"param\":\"firstApprover\",\"reject\":\"toStart\",\"maxChainLength\":10}}"
+        "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"F\",\"param\":\"firstApprover\",\"reject\":\"toStart\",\"maxChainLength\":10}}",
+        "nodeCode": "FREE_CHAIN"
       }
     },
     {
@@ -138,7 +141,7 @@
       "type": "customLine",
       "properties": {
         "transName": "会签通过",
-        "transCondition": "_approveResult == 'agree'"
+        "transCondition": "_approveResult_SIGN == 'agree'"
       }
     },
     {
@@ -158,7 +161,7 @@
       "type": "customLine",
       "properties": {
         "transName": "逐层通过",
-        "transCondition": "_approveResult == 'agree'"
+        "transCondition": "_approveResult_LAYER == 'agree'"
       }
     },
     {
@@ -178,7 +181,7 @@
       "type": "customLine",
       "properties": {
         "transName": "自由链通过",
-        "transCondition": "_approveResult == 'agree'"
+        "transCondition": "_approveResult_FREE_CHAIN == 'agree'"
       }
     }
   ],
@@ -186,5 +189,9 @@
   "stages": [],
   "roles": [],
   "organizes": [],
-  "viewport": { "x": 0, "y": 0, "zoom": 0.8 }
+  "viewport": {
+    "x": 0,
+    "y": 0,
+    "zoom": 0.8
+  }
 }

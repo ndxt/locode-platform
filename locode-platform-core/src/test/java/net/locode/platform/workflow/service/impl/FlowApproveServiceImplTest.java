@@ -249,6 +249,17 @@ class FlowApproveServiceImplTest {
     }
 
     @Test
+    void resolveNextApprover_L_literalListFallback() {
+        // E-6：param 为字面有序列表（面板"指定人员"形态，逗号分隔 userCode），
+        // 变量查不到时兜底按字面列表推进
+        NodeInstance first = completed("n1", "1", "u1", "agree");
+        FlowInstance flowInst = flowInst(first);
+        FlowVariableTranslate varTrans = new FlowVariableTranslate(first, flowInst);
+        assertEquals("u2", service.resolveNextApprover(flowInst, first,
+                rule("L", "u1,u2,u3"), submitOptions("u1"), varTrans));
+    }
+
+    @Test
     void resolveFirstApprover_L_takesFirstListItem() throws Exception {
         // L 首人 = param 列表第 1 项（节点到达时锁定）
         FlowInstance flowInst = flowInst(active("n0", "1", "creator"));
@@ -296,11 +307,12 @@ class FlowApproveServiceImplTest {
         sNode.setOptParam(com.alibaba.fastjson2.JSONObject.parseObject("{\"approve\":{\"mode\":\"S\"}}"));
         assertNull(service.resolveFirstApprover(flowInst, null, sNode, varTrans));
 
-        // L 但列表变量不存在 → null（回退常规分配）
+        // L 但列表变量不存在 → E-6 起字面兜底（"missingVar" 当作字面条目）；
+        // 此类笔误由 E-1 审批人存在性校验在到达/重开侧拦截（非法用户即报错）
         net.locode.platform.workflow.po.NodeInfo lNode = new net.locode.platform.workflow.po.NodeInfo();
         lNode.setOptParam(com.alibaba.fastjson2.JSONObject.parseObject(
                 "{\"approve\":{\"mode\":\"L\",\"param\":\"missingVar\"}}"));
-        assertNull(service.resolveFirstApprover(flowInst, null, lNode, varTrans));
+        assertEquals("missingVar", service.resolveFirstApprover(flowInst, null, lNode, varTrans));
     }
 
     @Test

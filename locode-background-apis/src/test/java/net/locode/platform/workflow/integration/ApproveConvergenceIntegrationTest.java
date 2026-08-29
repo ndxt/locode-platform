@@ -8,6 +8,7 @@ import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.dto.CreateFlowOptions;
 import net.locode.platform.workflow.dto.SubmitOptOptions;
+import net.locode.platform.workflow.dto.UserTask;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowExecutionService;
 import net.locode.platform.workflow.service.FlowRuntimeQueryService;
@@ -21,6 +22,8 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -73,6 +76,13 @@ class ApproveConvergenceIntegrationTest {
     private NodeInstanceDao nodeInstanceDao;
     @Autowired
     private FlowVariableDao flowVariableDao;
+    @Autowired
+    private net.locode.platform.framework.notification.NotificationCenter notificationCenter;
+    @Autowired
+    private UserTaskListDao userTaskListDao;
+
+    /** 捕获通知发送（E-2 被收敛人"无需审批"通知验证） */
+    private final List<String> notifiedReceivers = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -82,6 +92,13 @@ class ApproveConvergenceIntegrationTest {
         flowTransitionDao.deleteObjectsByProperties(new HashMap<>());
         nodeInfoDao.deleteObjectsByProperties(new HashMap<>());
         flowInfoDao.deleteObjectsByProperties(new HashMap<>());
+        notifiedReceivers.clear();
+        notificationCenter.registerMessageSender("test-recording",
+                (net.locode.platform.framework.notification.MessageSender) (sender, receiver, message) -> {
+                    notifiedReceivers.add(receiver);
+                    return net.locode.platform.framework.common.ResponseData.makeSuccessResponse();
+                });
+        notificationCenter.setDefaultSendType("test-recording");
     }
 
     /**
@@ -346,6 +363,96 @@ class ApproveConvergenceIntegrationTest {
         flowExecutionService.submitOpt(options, buildContext());
         assertEquals(FlowInstance.FLOW_STATE_FORCE,
                 flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+    }
+
+    /**
+     * 被收敛人通知（增强批 E-2）：noticeType=R 的 S 会签，第 2 人否决收敛后，
+     * 第 3 人的待办被取消——应收到"无需审批"旁路通知（结果通知与取消通知同开关联动）。
+     */
+    @Test
+    void cancelNotice_closedSiblingUserNotified() {
+        seedFlowDefine("S", null, "end");
+        NodeInfo nodeC = nodeInfoDao.getObjectById(NODE_C_ID);
+        nodeC.setNoticeType(NodeInfo.NODE_NOTICE_TYPE_RESULT);
+        nodeInfoDao.updateObject(nodeC);
+        FlowInstance instance = createInstanceAndGet();
+        String prevInstId = seedPrevNode(instance.getFlowInstId());
+        seedGroupInstances(instance.getFlowInstId(), prevInstId, 3);
+
+        submitApprover(instance.getFlowInstId(), "1.1", "u1", "agree");
+        submitApprover(instance.getFlowInstId(), "1.2", "u2", "reject");
+
+        assertTrue(notifiedReceivers.contains("u3"),
+                "被收敛的第 3 人应收到无需审批通知，实际通知人：" + notifiedReceivers);
+    }
+
+    /**
+     * 出口线 nodeCode 口径（增强批 E-4）：通过线条件用 `_approveResult_APPROVE`
+     * （与下游消费同一写法）也能命中——钩子内 innerVariable 同步注册了 nodeCode 形式。
+     */
+    @Test
+    void countersign_passExitWithNodeCodeCondition_works() {
+        seedFlowDefine("S", null, "end");
+        FlowTransition passLine = flowTransitionDao.getObjectById("trans-appr-c-f-00002");
+        passLine.setTransCondition("_approveResult_APPROVE == 'agree'");
+        flowTransitionDao.updateObject(passLine);
+        FlowInstance instance = createInstanceAndGet();
+        String prevInstId = seedPrevNode(instance.getFlowInstId());
+        seedGroupInstances(instance.getFlowInstId(), prevInstId, 2);
+
+        submitApprover(instance.getFlowInstId(), "1.1", "u1", "agree");
+        List<String> afterLast = submitApprover(instance.getFlowInstId(), "1.2", "u2", "agree");
+
+        assertEquals(Collections.singletonList("0"), afterLast,
+                "nodeCode 形式条件应命中通过线流转至结束节点");
+        assertEquals(FlowInstance.FLOW_STATE_COMPLETE,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+    }
+
+    /**
+     * 待办/已办审批信息增强（增强批 E-3）：待办行透出 approveMode 与组进度
+     * （agree/pending 计数，"会签 1/3"徽标数据）；已办流程级行透出模式与合计。
+     */
+    @Test
+    void taskList_approveModeAndProgressEnriched() {
+        seedFlowDefine("S", null, "end");
+        FlowInstance instance = createInstanceAndGet();
+        String prevInstId = seedPrevNode(instance.getFlowInstId());
+        seedGroupInstances(instance.getFlowInstId(), prevInstId, 3);
+        // 待办查询要求静态锁人任务（task_assigned='S'）
+        for (NodeInstance ni : listNodeInstances(instance.getFlowInstId())) {
+            if (ni.getRunToken() != null && ni.getRunToken().startsWith("1.")) {
+                ni.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_STATIC);
+                nodeInstanceDao.updateObject(ni);
+            }
+        }
+        submitApprover(instance.getFlowInstId(), "1.1", "u1", "agree");
+
+        // 待办：u2 的静态待办应带审批模式与组进度（1 同意 / 2 未审）
+        Map<String, Object> todoFilter = new HashMap<>();
+        todoFilter.put("userCode", "u2");
+        todoFilter.put("flowInstId", instance.getFlowInstId());
+        todoFilter.put("topUnit", TOP_UNIT);
+        List<UserTask> todos = userTaskListDao.listUserStaticTask(todoFilter,
+                new com.centit.support.database.utils.PageDesc());
+        assertEquals(1, todos.size(), "u2 应有一条静态待办");
+        UserTask todo = todos.get(0);
+        assertEquals("S", todo.getApproveMode(), "待办应透出审批模式");
+        assertEquals(1, todo.getApproveAgreeCount(), "组进度：已同意 1");
+        assertEquals(2, todo.getApprovePendingCount(), "组进度：未审 2");
+
+        // 已办：u1 的已办（流程级行）应透出模式与流程合计
+        Map<String, Object> completedFilter = new HashMap<>();
+        completedFilter.put("userCode", "u1");
+        completedFilter.put("topUnit", TOP_UNIT);
+        List<UserTask> completed = userTaskListDao.listUserCompletedTask(completedFilter,
+                new com.centit.support.database.utils.PageDesc());
+        assertFalse(completed.isEmpty(), "u1 应有已办记录");
+        UserTask done = completed.stream()
+                .filter(task -> instance.getFlowInstId().equals(task.getFlowInstId()))
+                .findFirst().orElseThrow();
+        assertEquals("S", done.getApproveMode(), "已办流程级行应透出审批模式");
+        assertEquals(1, done.getApproveAgreeCount(), "流程级合计：已同意 1");
     }
 
     // ===================== 辅助方法 =====================

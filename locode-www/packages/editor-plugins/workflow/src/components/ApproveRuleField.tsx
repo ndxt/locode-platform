@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, Checkbox, Input, Select } from 'antd';
+import { Button, Checkbox, Input, Radio, Select } from 'antd';
 import { Trash2 } from 'lucide-react';
 import { Field, SelectField } from './FlowFields';
 import {
@@ -50,11 +50,21 @@ export function ApproveRuleField({
 }) {
   const rule = parseApproveRuleValue(value);
   const [draft, setDraft] = React.useState<ApproveRuleValue | null>(rule);
+  // E-6：L 逐层人员来源（变量/表达式 vs 指定有序人员列表）——初始按 param 是否
+  // 含逗号推断（字面列表兜底由后端 resolveUserList 支持）
+  const [lSource, setLSource] = React.useState<'variable' | 'users'>(() =>
+    rule?.param?.includes(',') ? 'users' : 'variable',
+  );
 
   // 外部值变化时同步草稿（宏落点/撤销重做）
   React.useEffect(() => {
     setDraft(parseApproveRuleValue(value));
   }, [value]);
+  // 模式切换时重推断人员来源（参数编辑不打断用户的来源选择）
+  React.useEffect(() => {
+    setLSource(draft?.param?.includes(',') ? 'users' : 'variable');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft?.mode]);
 
   if (!draft) {
     return (
@@ -108,13 +118,54 @@ export function ApproveRuleField({
         />
       ) : null}
       {draft.mode === 'L' ? (
-        <Field
-          label="人员列表变量名"
-          value={draft.param ?? ''}
-          placeholder="值为人员列表的流程变量名（如 approverList）"
-          disabled={Boolean(disabled)}
-          onChange={(param) => commit({ param })}
-        />
+        <div className="flow-field" data-field="approve-layer-source">
+          <span className="flow-field-label">逐层人员来源</span>
+          <Radio.Group
+            size="small"
+            disabled={Boolean(disabled)}
+            value={lSource}
+            optionType="button"
+            options={[
+              { value: 'variable', label: '变量/表达式' },
+              { value: 'users', label: '指定人员（有序）' },
+            ]}
+            onChange={(e) => {
+              const next = e.target.value as 'variable' | 'users';
+              setLSource(next);
+              if (next === 'users') {
+                // 切到指定人员：逗号形态保留，变量名清空重填
+                commit({ param: draft.param?.includes(',') ? draft.param : undefined });
+              }
+            }}
+          />
+          {lSource === 'variable' ? (
+            <Field
+              label="人员列表变量名"
+              value={draft.param ?? ''}
+              placeholder="值为人员列表的流程变量名（如 approverList）"
+              disabled={Boolean(disabled)}
+              onChange={(param) => commit({ param })}
+            />
+          ) : (
+            <Select
+              mode="tags"
+              size="small"
+              style={{ width: '100%', marginTop: 4 }}
+              disabled={Boolean(disabled)}
+              open={false}
+              value={
+                draft.param
+                  ? draft.param
+                      .split(',')
+                      .map((item) => item.trim())
+                      .filter(Boolean)
+                  : []
+              }
+              placeholder="按审批顺序输入用户代码（回车添加）"
+              onChange={(values) => commit({ param: values.join(',') || undefined })}
+            />
+          )}
+        </div>
       ) : null}
       {draft.mode === 'F' ? (
         <Field
@@ -191,8 +242,8 @@ export function ApproveRuleField({
       ) : null}
       {error ? <div style={{ color: '#d46b08', fontSize: 12 }}>{error}</div> : null}
       <div style={{ color: 'var(--flow-field-hint, #98a2b3)', fontSize: 12 }}>
-        出线约定：第 1 条出线预填「审批通过」（_approveResult == &apos;agree&apos;），第 2
-        条预填「审批否决」（else）
+        出线约定：第 1 条出线预填「审批通过」（_approveResult_&lt;环节代码&gt; ==
+        &apos;agree&apos;），第 2 条预填「审批否决」（else）；下游引用结论用同一写法
       </div>
       <Button
         size="small"

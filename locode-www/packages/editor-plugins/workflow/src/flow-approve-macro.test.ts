@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   FLOW_APPROVE_PASS_CONDITION,
+  buildApprovePassCondition,
   FLOW_APPROVE_REJECT_CONDITION,
   buildApproveEdgeDefaults,
   buildApproveMacroGraph,
@@ -165,6 +166,30 @@ describe('buildApproveEdgeDefaults（出线条件预填）', () => {
         createCanvasEdgeWithCondition('else'),
       ]),
     ).toEqual({});
+  });
+
+  it('E-4：带环节代码时预填 nodeCode 形式通过线（与下游消费同一写法）', () => {
+    expect(buildApprovePassCondition('SIGN')).toBe("_approveResult_SIGN == 'agree'");
+    expect(buildApprovePassCondition('')).toBe(FLOW_APPROVE_PASS_CONDITION);
+    expect(buildApproveEdgeDefaults([], 'SIGN')).toEqual({
+      transName: '审批通过',
+      transCondition: "_approveResult_SIGN == 'agree'",
+    });
+    // nodeCode 形式也算已通过线 → 第二条预填 else
+    expect(
+      buildApproveEdgeDefaults([createCanvasEdgeWithCondition("_approveResult_SIGN == 'agree'")]),
+    ).toEqual({ transName: '审批否决', transCondition: 'else' });
+  });
+
+  it('E-4：宏落点为审批节点分配唯一环节代码（发布校验强制 nodeCode）', () => {
+    const graph = buildApproveMacroGraph({
+      mode: 'S',
+      position: { x: 0, y: 0 },
+      existingIds: new Set(),
+      existingNodeCodes: new Set(['APPROVE']),
+    });
+    const approveNode = graph.nodes.find((node) => node.id === graph.approveNodeId);
+    expect(approveNode?.data.properties.nodeCode).toBe('APPROVE_2');
   });
 });
 

@@ -72,6 +72,8 @@ class SerialApproveIntegrationTest {
     @Autowired
     private NodeInstanceDao nodeInstanceDao;
     @Autowired
+    private net.locode.platform.system.dao.UserInfoDao userInfoDao;
+    @Autowired
     private FlowVariableDao flowVariableDao;
 
     @BeforeEach
@@ -82,6 +84,21 @@ class SerialApproveIntegrationTest {
         flowTransitionDao.deleteObjectsByProperties(new HashMap<>());
         nodeInfoDao.deleteObjectsByProperties(new HashMap<>());
         flowInfoDao.deleteObjectsByProperties(new HashMap<>());
+        // 增强批 E-1：审批人存在性校验要求用户库里有 u1/u2/u3
+        userInfoDao.deleteObjectsByProperties(new HashMap<>());
+        seedUsers("u1", "u2", "u3", "creator");
+    }
+
+    private void seedUsers(String... userCodes) {
+        for (String code : userCodes) {
+            UserInfo user = new UserInfo();
+            user.setUserCode(code);
+            user.setUserName("测试用户" + code);
+            user.setLoginName(code);
+            user.setUserType("P");
+            user.setUserStatus("T");
+            userInfoDao.saveNewObject(user);
+        }
     }
 
     /**
@@ -207,6 +224,29 @@ class SerialApproveIntegrationTest {
                 () -> submitApprover(cSecond.getNodeInstId(), "u2", "agree", null, "u3"));
         assertEquals(665, thrown.getExceptionCode());
         assertNull(findByTokenOrNull(instance.getFlowInstId(), "T.3"), "超限不得产生新轮次实例");
+    }
+
+    /**
+     * 审批人存在性校验（增强批 E-1）：F 加签到不存在的用户代码 → 提交被 669 拒绝，
+     * 不产生重开实例（防链重开到幽灵用户而永久卡死）。
+     */
+    @Test
+    void freeChain_nextApproverNotExists_rejected() {
+        seedFlowDefine("F", "u1", "end", null);
+        FlowInstance instance = createInstance(null);
+
+        submitNode(firstNodeInstId(instance.getFlowInstId()), "creator", null, null, null);
+        NodeInstance cFirst = approveNodeInst(instance.getFlowInstId());
+
+        com.centit.support.common.ObjectException thrown = assertThrows(
+                com.centit.support.common.ObjectException.class,
+                () -> submitApprover(cFirst.getNodeInstId(), "u1", "agree", null, "ghost-user"));
+        assertEquals(com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                thrown.getExceptionCode(), "不存在的加签人应被 669 拒绝");
+        assertNull(findByTokenOrNull(instance.getFlowInstId(), "T.2"), "校验失败不得产生重开实例");
+        assertEquals(NodeInstance.NODE_STATE_NORMAL,
+                nodeInstanceDao.getObjectById(cFirst.getNodeInstId()).getNodeState(),
+                "校验失败不得消费当前待办");
     }
 
     /**

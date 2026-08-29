@@ -14,8 +14,22 @@ import type { FlowCanvasNode, FlowCanvasEdge } from './types';
 /** 审批规则模式（与后端 ApproveRule.MODE_* 对齐） */
 export type ApproveMacroMode = 'S' | 'O' | 'W' | 'L' | 'F';
 
-/** 审批通过线流转条件（§4.3 出口选择：通过线查全局层结论变量） */
+/**
+ * 审批通过线流转条件（§4.3 出口选择）。增强批 E-4 起默认用 nodeCode 形式
+ * （`_approveResult_<环节代码> == 'agree'`）——与下游消费同一写法，避免配置者
+ * 把出口线上的裸名表达式复制到下游路由后静默失效（裸名只在收敛钩子内可求值）；
+ * 裸名形式保留兼容（引擎钩子内两种写法均可求值）。
+ */
+export function buildApprovePassCondition(nodeCode?: string): string {
+  const code = typeof nodeCode === 'string' ? nodeCode.trim() : '';
+  return code ? `_approveResult_${code} == 'agree'` : FLOW_APPROVE_PASS_CONDITION;
+}
+
+/** 裸名通过线条件（无 nodeCode 的旧文档/兜底；引擎兼容） */
 export const FLOW_APPROVE_PASS_CONDITION = "_approveResult == 'agree'";
+
+/** 通过线条件识别（裸名或 nodeCode 形式均算已通过线） */
+const APPROVE_PASS_CONDITION_PATTERN = /^_approveResult(_[A-Za-z0-9_]+)?\s*==\s*'agree'$/;
 /** 审批否决线流转条件（else 兜底） */
 export const FLOW_APPROVE_REJECT_CONDITION = 'else';
 
@@ -82,6 +96,8 @@ export function buildApproveMacroGraph(args: {
   mode: ApproveMacroMode;
   position: { x: number; y: number };
   existingIds: Set<string>;
+  /** 文档中已有的环节代码集合（E-4：审批节点 nodeCode 唯一分配；发布校验强制必填） */
+  existingNodeCodes?: Set<string> | undefined;
   idFactory?: ApproveMacroIdFactory | undefined;
 }): ApproveMacroGraph {
   const { mode, position } = args;
@@ -92,6 +108,9 @@ export function buildApproveMacroGraph(args: {
     mode: 'form',
     approve: approveRule,
   });
+  // E-4：审批节点必须有 nodeCode（结论变量 _approveResult_<nodeCode> 依赖它，
+  // 后端发布校验强制）——宏落点直接分配唯一环节代码
+  const approveNodeCode = uniqueApproveNodeCode(args.existingNodeCodes);
 
   if (!isParallelApproveMode(mode)) {
     // L/F：单个审批 C 节点（串行重开内核，§4.4）
@@ -103,6 +122,7 @@ export function buildApproveMacroGraph(args: {
       properties: {
         optParam: approveOptParam,
         nodeName: '审批环节',
+        nodeCode: approveNodeCode,
       },
     });
     return { nodes: [approveNode], edges: [], approveNodeId };
@@ -127,6 +147,7 @@ export function buildApproveMacroGraph(args: {
     properties: {
       optParam: approveOptParam,
       nodeName: '审批环节',
+      nodeCode: approveNodeCode,
     },
   });
   const routerToApproveEdge = buildMacroEdge(idFactory.edgeId(), routerNodeId, approveNodeId);
@@ -135,6 +156,24 @@ export function buildApproveMacroGraph(args: {
     edges: [routerToApproveEdge],
     approveNodeId,
   };
+}
+
+/**
+ * 审批节点环节代码唯一分配（E-4）：基名 APPROVE，冲突时追加序号。
+ * 后端发布校验强制审批节点必须有 nodeCode（_approveResult_<nodeCode> 依赖）。
+ */
+function uniqueApproveNodeCode(existingNodeCodes?: Set<string>): string {
+  const base = 'APPROVE';
+  if (!existingNodeCodes || !existingNodeCodes.has(base)) {
+    return base;
+  }
+  for (let index = 2; index < 1000; index += 1) {
+    const candidate = `${base}_${index}`;
+    if (!existingNodeCodes.has(candidate)) {
+      return candidate;
+    }
+  }
+  return `${base}_${Date.now().toString(36)}`;
 }
 
 /** 宏内部连线（G→C，无条件；缺省属性与画布连线共用 DEFAULT_FLOW_EDGE_PROPERTIES） */
@@ -155,16 +194,18 @@ function buildMacroEdge(edgeId: string, source: string, target: string): FlowCan
 
 /**
  * 从审批 C 节点连出线时的条件预填（§4.3 出口选择机制）：
- * 第 1 条出线 = 通过线（`_approveResult == 'agree'`）；已有通过线时第 2 条 = 否决线（else）；
+ * 第 1 条出线 = 通过线（增强批 E-4 起 `_approveResult_<环节代码> == 'agree'`，
+ * 与下游消费同一写法）；已有通过线时第 2 条 = 否决线（else）；
  * 已有否决线（或用户已手填条件）不再预填——线条件可读可改，不隐藏通用能力。
  */
 export function buildApproveEdgeDefaults(
   existingSourceEdges: Array<Edge<{ properties: Record<string, unknown> }>>,
+  nodeCode?: string,
 ): Record<string, unknown> {
   const conditions = existingSourceEdges.map((edge) =>
     String(edge.data?.properties?.transCondition ?? '').trim(),
   );
-  const hasPass = conditions.includes(FLOW_APPROVE_PASS_CONDITION);
+  const hasPass = conditions.some((condition) => APPROVE_PASS_CONDITION_PATTERN.test(condition));
   const hasElse = conditions.some((condition) => condition === 'else');
   if (hasElse) {
     return {};
@@ -174,7 +215,7 @@ export function buildApproveEdgeDefaults(
     return { transName: '审批否决', transCondition: FLOW_APPROVE_REJECT_CONDITION };
   }
   if (conditions.length === 0) {
-    return { transName: '审批通过', transCondition: FLOW_APPROVE_PASS_CONDITION };
+    return { transName: '审批通过', transCondition: buildApprovePassCondition(nodeCode) };
   }
   // 用户已手填自定义条件——不覆盖通用能力
   return {};

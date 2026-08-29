@@ -79,6 +79,8 @@ class ApproveNoticeUrgeIntegrationTest {
     private FlowVariableDao flowVariableDao;
     @Autowired
     private FlowWarningDao flowWarningDao;
+    @Autowired
+    private net.locode.platform.system.dao.UserInfoDao userInfoDao;
 
     /** 捕获逐人 sendMessage 调用的 recording sender */
     private final RecordingSender recorder = new RecordingSender();
@@ -98,6 +100,17 @@ class ApproveNoticeUrgeIntegrationTest {
         notificationCenter.setDefaultSendType("test-recording");
         recorder.receivers.clear();
         recorder.messages.clear();
+        // 增强批 E-1：审批人存在性校验要求用户库里有审批人
+        userInfoDao.deleteObjectsByProperties(new HashMap<>());
+        for (String code : new String[]{"u1", "u2", "u3", "creator"}) {
+            UserInfo user = new UserInfo();
+            user.setUserCode(code);
+            user.setUserName("测试用户" + code);
+            user.setLoginName(code);
+            user.setUserType("P");
+            user.setUserStatus("T");
+            userInfoDao.saveNewObject(user);
+        }
     }
 
     /** A5-1 通过收敛：noticeType=R 时发起人+已审批人收通知，落 type=A 记录 */

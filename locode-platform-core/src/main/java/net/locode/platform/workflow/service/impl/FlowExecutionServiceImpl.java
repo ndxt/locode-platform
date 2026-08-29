@@ -30,6 +30,7 @@ import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import net.locode.platform.workflow.service.utils.PageBindingSupport;
 import net.locode.platform.workflow.service.utils.UserUnitCalcEngine;
+import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -95,6 +96,9 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     private FlowAssigneeResolver flowAssigneeResolver;
     @Autowired
     private FlowApproveService flowApproveService;
+    // 增强批 E-1：审批人存在性校验（F 加签人/L 列表人员写错 userCode 会链卡死）
+    @Autowired(required = false)
+    private UserInfoDao userInfoDao;
     @Autowired
     private FlowInstanceLifecycleService flowInstanceLifecycleService;
     // A2-5 toPrev 拒绝策略复用 resetFlowToThisNode；FlowNodeDispatchServiceImpl 反向注入
@@ -568,7 +572,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             return new ArrayList<>();
         }
         // 收敛：关闭组内其余活动实例（未审被收敛 = 置 F 且自身无 tag，与同意完成天然可区分）
-        closeGroupSiblings(flowInst, nodeInst, options.getUserCode());
+        closeGroupSiblings(flowInst, nodeInst, currNode, options.getUserCode());
         // 写结论变量须先于出口选线（通过线条件 _approveResult == 'agree' 求值依赖它）
         FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
                 nodeInst, flowInstanceDao, flowInst, flowVariableDao,
@@ -604,8 +608,10 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     /**
      * 关闭审批组内其余活动实例（兄弟收敛）：同 nodeId + 同组令牌的非完成态实例置 F。
      * 复用 {@link #closeNodeInstanceInside} 骨干（复用不改）。
+     * 增强批 E-2：noticeType=R 时给被收敛人发"无需审批"旁路通知（通知失败不影响流转）。
      */
-    private void closeGroupSiblings(FlowInstance flowInst, NodeInstance nodeInst, String userCode) {
+    private void closeGroupSiblings(FlowInstance flowInst, NodeInstance nodeInst, NodeInfo currNode,
+                                    String userCode) {
         String groupToken = NodeInstance.calcSuperToken(nodeInst.getRunToken());
         if (flowInst.getFlowNodeInstances() != null) {
             for (NodeInstance ni : flowInst.getFlowNodeInstances()) {
@@ -628,12 +634,37 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                         ni.setNodeState(NodeInstance.NODE_STATE_FORCE);
                         ni.setLastUpdateTime(now);
                         ni.setLastUpdator(userCode);
+                        sendApproveCancelNotice(flowInst, ni, currNode);
                     } else {
                         logger.warn("审批组兄弟实例关闭未命中（并发已提交/已关闭），保留其落库状态：{}",
                                 ni.getNodeInstId());
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * 被收敛待办的"无需审批"通知（增强批 E-2）：noticeType=R 的审批环节收敛时，
+     * 告知被取消待办的审批人环节已由他人处理——与结果通知同通道（NotificationCenter
+     * 逐人 sendMessage），旁路能力失败不影响流转，不落 FlowWarning（非预警）。
+     */
+    private void sendApproveCancelNotice(FlowInstance flowInst, NodeInstance closedInst, NodeInfo currNode) {
+        if (currNode == null || !NodeInfo.NODE_NOTICE_TYPE_RESULT.equals(currNode.getNoticeType())) {
+            return;
+        }
+        if (StringUtils.isBlank(closedInst.getUserCode())) {
+            return;
+        }
+        try {
+            NoticeMessage noticeMessage = NoticeMessage.create().topUnit(flowInst.getTopUnit())
+                    .subject("待办取消通知")
+                    .content("业务" + flowInst.getFlowOptName() + "(" + flowInst.getFlowInstId() + ") 的"
+                            + currNode.getNodeName() + " 环节已由其他审批人处理，您无需再审批。")
+                    .module("workflow").method("warning").tag(closedInst.getNodeInstId());
+            notificationCenter.sendMessage("system", closedInst.getUserCode(), noticeMessage);
+        } catch (Exception e) {
+            logger.warn("被收敛待办通知发送失败（不影响流转）：{}", closedInst.getNodeInstId(), e);
         }
     }
 
@@ -692,28 +723,54 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             if (ApproveRule.MODE_FREE_CHAIN.equals(approveRule.getMode())
                     && StringUtils.isNotBlank(options.getNextApprover())) {
                 options.setNodeOptTag(SubmitOptOptions.APPROVAL_RESULT_AGREE);
-                return;
             }
-            if (!approveRule.isAllowBlankSubmit()) {
+            else if (!approveRule.isAllowBlankSubmit()) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                         getI18nMessage("workflow.667.approval_result_required", options.getClientLocale(),
                                 nodeInst.getFlowInstId(), nodeInst.getNodeInstId()));
             }
+        }
+        tag = StringUtils.trimToNull(options.getNodeOptTag());
+        if (tag != null) {
+            // 审批节点 tag 字典收口：非审批结果枚举的自定义 tag 不许上审批节点
+            if (!SubmitOptOptions.APPROVAL_RESULT_AGREE.equals(tag)
+                    && !SubmitOptOptions.APPROVAL_RESULT_AGREE2.equals(tag)
+                    && !SubmitOptOptions.APPROVAL_RESULT_REJECT.equals(tag)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        getI18nMessage("workflow.616.approval_result_invalid", options.getClientLocale(), tag));
+            }
+            // 增强批 E-1：F 加签人存在性校验——写错 userCode 链会重开到不存在的人而卡死
+            if (ApproveRule.MODE_FREE_CHAIN.equals(approveRule.getMode())
+                    && !SubmitOptOptions.APPROVAL_RESULT_REJECT.equals(tag)) {
+                requireApproverExists(options.getNextApprover(), nodeInst);
+            }
+            if (SubmitOptOptions.APPROVAL_RESULT_REJECT.equals(tag)
+                    && approveRule.isOpinionRequired()
+                    && StringUtils.isBlank(options.getNodeOptDesc())) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        getI18nMessage("workflow.668.approval_opinion_required", options.getClientLocale(),
+                                nodeInst.getFlowInstId(), nodeInst.getNodeInstId()));
+            }
+        }
+    }
+
+    /**
+     * 审批人存在性校验（增强批 E-1）：userCode 必须存在于用户库——F 加签人 /
+     * L 列表人员写错会让待办重开到不存在的人而环节卡死。userInfoDao 缺省
+     * （极简上下文）时降级跳过并告警。
+     */
+    private void requireApproverExists(String userCode, NodeInstance nodeInst) {
+        if (StringUtils.isBlank(userCode)) {
             return;
         }
-        // 审批节点 tag 字典收口：非审批结果枚举的自定义 tag 不许上审批节点
-        if (!SubmitOptOptions.APPROVAL_RESULT_AGREE.equals(tag)
-                && !SubmitOptOptions.APPROVAL_RESULT_AGREE2.equals(tag)
-                && !SubmitOptOptions.APPROVAL_RESULT_REJECT.equals(tag)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    getI18nMessage("workflow.616.approval_result_invalid", options.getClientLocale(), tag));
+        if (userInfoDao == null) {
+            logger.warn("userInfoDao 不可用，跳过审批人存在性校验：{}", userCode);
+            return;
         }
-        if (SubmitOptOptions.APPROVAL_RESULT_REJECT.equals(tag)
-                && approveRule.isOpinionRequired()
-                && StringUtils.isBlank(options.getNodeOptDesc())) {
+        if (userInfoDao.getUserByCode(userCode) == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    getI18nMessage("workflow.668.approval_opinion_required", options.getClientLocale(),
-                            nodeInst.getFlowInstId(), nodeInst.getNodeInstId()));
+                    getI18nMessage("workflow.669.approver_not_found", null,
+                            userCode, nodeInst.getFlowInstId(), nodeInst.getNodeInstId()));
         }
     }
 
@@ -748,6 +805,10 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         if (StringUtils.isNotBlank(currNode.getNodeCode())) {
             flowVariableService.saveFlowVariable(flowInst.getFlowInstId(),
                     "_approveResult_" + currNode.getNodeCode(), result);
+            // 增强批 E-4：nodeCode 形式同步注册到本次求值上下文——出口线条件与
+            // 下游消费统一用 _approveResult_<nodeCode> 一种写法（持久化副本走
+            // findFlowVariable 构造期缓存，钩子内即时求值需 innerVariable 通道）
+            flowVarTrans.setInnerVariable("_approveResult_" + currNode.getNodeCode(), groupToken, result);
         }
         flowVarTrans.setInnerVariable("_approveResult", groupToken, result);
         flowVarTrans.setInnerVariable("_approveOpinions", groupToken, opinionsJson);
@@ -817,6 +878,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                     getI18nMessage("workflow.665.approve_chain_exceed", options.getClientLocale(),
                             rule.getMaxChainLength(), flowInst.getFlowInstId(), nodeInst.getNodeInstId()));
         }
+        // 增强批 E-1：重开目标人存在性校验（L 列表成员/F 加签人写错即拒，防链卡死）
+        requireApproverExists(nextApprover, nodeInst);
         Date now = DatetimeOpt.currentUtilDate();
         NodeInstance nextNodeInst = flowInst.newNodeInstance();
         nextNodeInst.copyNotNullProperty(nodeInst);
@@ -1272,6 +1335,9 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             String firstApprover = flowApproveService.resolveFirstApprover(flowInst, preNodeInst,
                     nextOptNode, varTrans);
             if (StringUtils.isNotBlank(firstApprover)) {
+                // 增强批 E-1：首审批人存在性校验（L 列表/F 首审人配错立即暴露，
+                // 避免环节到达即卡死）
+                requireApproverExists(firstApprover, nodeInst);
                 nodeInst.setUserCode(firstApprover);
                 nodeInst.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_STATIC);
                 flowVariableService.saveFlowNodeVariable(flowInst.getFlowInstId(), nodeInst.getRunToken(),

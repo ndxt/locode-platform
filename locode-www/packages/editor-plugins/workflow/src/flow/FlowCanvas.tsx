@@ -825,10 +825,13 @@ function FlowCanvasInner({
               sourceNode?.data.nodeType === 'branch' ? 'branch' : undefined,
               sourceEdges,
             ),
-            // 审批 C 节点出线预填（A3-1）：第 1 条 = 通过线（_approveResult == 'agree'），
-            // 第 2 条 = 否决线（else）——线条件可读可改，不隐藏通用能力
+            // 审批 C 节点出线预填（A3-1/E-4）：第 1 条 = 通过线（_approveResult_<环节代码>
+            // == 'agree'，与下游消费同一写法），第 2 条 = 否决线（else）——线条件可读可改
             ...(sourceNode?.data.nodeType === 'commonly' && nodeHasApproveRule(sourceNode)
-              ? buildApproveEdgeDefaults(sourceEdges)
+              ? buildApproveEdgeDefaults(
+                  sourceEdges,
+                  String(sourceNode.data.properties.nodeCode ?? '').trim() || undefined,
+                )
               : {}),
           },
         }),
@@ -879,7 +882,16 @@ function FlowCanvasInner({
       // 审批环节宏（A3-1）：展开为 G(多实例 U)+C(带 approve) / 单 C 组合，
       // 缺省会签模式——审批方式/拒绝策略在生成的 C 节点属性面板调整
       if (type === 'approveMacro') {
-        const macro = buildApproveMacroGraph({ mode: 'S', position, existingIds: nodeIds });
+        const macro = buildApproveMacroGraph({
+          mode: 'S',
+          position,
+          existingIds: nodeIds,
+          existingNodeCodes: new Set(
+            nodesRef.current
+              .map((node) => String(node.data.properties.nodeCode ?? '').trim())
+              .filter((code) => code.length > 0),
+          ),
+        });
         const previousNodes = nodesRef.current;
         const layout = applyFlowDesignLayout(
           [...previousNodes, ...macro.nodes],

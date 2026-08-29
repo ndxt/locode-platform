@@ -6,10 +6,20 @@
  * R8（交叉检查 B9）：F 自由链审批节点（approve.mode=F）追加"同意并转审"支持——
  * 表单增加"加签转审人"字段，并生成第三个按钮调用 submitTransfer 方法
  * （approvalResult=agree + nextApprover，链重开给被加签人，§4.4a）。
+ *
+ * 增强批 E-5：审批节点（任意模式）追加"审批记录"只读区块——页面挂载时经
+ * loadApprovals 方法拉取该流程的审批明细（viewFlow 类 API，生成后需补选）
+ * 写入 state.approvalRecords，用 Table 渲染（审批人/结果/意见/时间），
+ * 实现审批意见互见（会签/逐层场景后续审批人可见前序意见）。
  */
-export function createTaskPageTemplate(options?: { freeChain?: boolean }): Record<string, unknown> {
+export function createTaskPageTemplate(options?: {
+  freeChain?: boolean;
+  /** 审批节点：生成审批记录只读区块（意见互见，E-5） */
+  withApproveRecords?: boolean;
+}): Record<string, unknown> {
   const paramDefs = ['nodeInstId', 'flowInstId', 'userCode'];
   const freeChain = options?.freeChain === true;
+  const withApproveRecords = options?.withApproveRecords === true;
 
   const formChildren: Record<string, unknown>[] = [
     {
@@ -50,7 +60,12 @@ export function createTaskPageTemplate(options?: { freeChain?: boolean }): Recor
         extra: '仅"同意并转审"时必填：填写用户代码，本环节将转交其继续审批',
       },
       children: [
-        { id: 'input-next-approver', component: 'Input', props: { placeholder: '用户代码' } },
+        // E-5 顺带升级：系统选人组件（值为 userCode），消灭手填错别字（E-1 校验双保险）
+        {
+          id: 'input-next-approver',
+          component: 'UserPicker',
+          props: { placeholder: '请选择人员' },
+        },
       ],
     });
   }
@@ -125,10 +140,59 @@ export function createTaskPageTemplate(options?: { freeChain?: boolean }): Recor
     });
   }
 
+  // E-5：审批记录只读区块（意见互见）——挂载时拉取审批明细写入 state，Table 渲染
+  const recordNodes: Record<string, unknown>[] = [];
+  if (withApproveRecords) {
+    methods.loadApprovals = {
+      params: [],
+      body: [
+        {
+          type: 'callGateway',
+          method: 'POST',
+          gatewayFileId: '',
+          params: {},
+          data: { flowInstId: '{{ params.flowInstId }}' },
+          onSuccess: [{ type: 'setState', key: 'approvalRecords', value: '{{ response }}' }],
+          onError: [],
+        },
+      ],
+    };
+    recordNodes.push(
+      {
+        id: 'approve-records-title',
+        component: 'Typography.Text',
+        props: { strong: true, children: '审批记录' },
+      },
+      {
+        id: 'approve-records-table',
+        component: 'Table',
+        props: {
+          size: 'small',
+          pagination: false,
+          rowKey: 'userCode',
+          dataSource: '{{ state.approvalRecords }}',
+          columns: [
+            { title: '审批人', dataIndex: 'userCode' },
+            { title: '结果', dataIndex: 'result' },
+            { title: '意见', dataIndex: 'opinion' },
+            { title: '时间', dataIndex: 'time' },
+          ],
+          locale: { emptyText: '暂无审批记录' },
+        },
+      },
+    );
+  }
+
   return {
     name: '工作流办理页',
     params: Object.fromEntries(paramDefs.map((name) => [name, ''])),
     paramsSchema: Object.fromEntries(paramDefs.map((name) => [name, { type: 'string' }])),
+    ...(withApproveRecords
+      ? {
+          state: { approvalRecords: { type: 'array', default: [] } },
+          lifecycle: { onMount: [{ type: 'callMethod', name: 'loadApprovals', params: {} }] },
+        }
+      : {}),
     methods,
     body: [
       {
@@ -136,6 +200,7 @@ export function createTaskPageTemplate(options?: { freeChain?: boolean }): Recor
         component: 'Container',
         props: { style: { minHeight: '100%', padding: 16 } },
         children: [
+          ...recordNodes,
           {
             id: 'task-form',
             component: 'Form',

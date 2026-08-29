@@ -232,8 +232,12 @@ export function FlowPageBindingField({
           const fileId = await storage.filesystem.createFile(
             '工作流办理页',
             'page',
-            // R8：F 自由链节点模板追加"加签转审人"字段与"同意并转审"按钮
-            createTaskPageTemplate({ freeChain: binding?.approve?.mode === 'F' }),
+            // R8：F 自由链节点模板追加"加签转审人"字段与"同意并转审"按钮；
+            // E-5：审批节点（任意模式）追加"审批记录"只读区块（意见互见）
+            createTaskPageTemplate({
+              freeChain: binding?.approve?.mode === 'F',
+              withApproveRecords: binding?.approve != null,
+            }),
           );
           if (fileId && onOptCodeChange) {
             onOptCodeChange(fileId);

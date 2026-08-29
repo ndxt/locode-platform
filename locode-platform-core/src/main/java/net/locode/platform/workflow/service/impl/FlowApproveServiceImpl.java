@@ -172,23 +172,33 @@ public class FlowApproveServiceImpl implements FlowApproveService {
 
     /**
      * param 解析为有序人员列表（L 逐层）：优先流程变量（值为数组或逗号分隔），
-     * 其次人员公式（公式通常解析为单人/一组主管，按解析顺序作为列表）。
+     * 其次人员公式（公式通常解析为单人/一组主管，按解析顺序作为列表），
+     * 最后字面有序列表兜底（增强批 E-6：面板"指定人员"形态，逗号分隔 userCode）——
+     * 变量名笔误会落入字面兜底，由 E-1 审批人存在性校验兜底拦截（非法用户即报错）。
      */
     private List<String> resolveUserList(FlowInstance flowInst, NodeInstance preNodeInst,
                                          String param, FlowVariableTranslate varTrans) {
-        if (StringUtils.isBlank(param) || varTrans == null) {
+        if (StringUtils.isBlank(param)) {
             return null;
         }
-        Object value = varTrans.getVarValue(param);
-        if (value != null) {
-            List<String> list = StringBaseOpt.objectToStringList(value);
-            return list.isEmpty() ? null : list;
+        if (varTrans != null) {
+            Object value = varTrans.getVarValue(param);
+            if (value != null) {
+                List<String> list = StringBaseOpt.objectToStringList(value);
+                if (!list.isEmpty()) {
+                    return list;
+                }
+            }
         }
         if (flowAssigneeResolver != null && isFormulaParam(param)) {
             Set<String> users = flowAssigneeResolver.calcFormulaApprover(flowInst, preNodeInst, param);
-            return users == null || users.isEmpty() ? null : List.copyOf(users);
+            if (users != null && !users.isEmpty()) {
+                return List.copyOf(users);
+            }
         }
-        return null;
+        // 字面有序列表兜底（E-6）
+        List<String> literal = StringBaseOpt.objectToStringList(param);
+        return literal.isEmpty() ? null : literal;
     }
 
     /**

@@ -43,16 +43,16 @@ interaction node:
 
 `approve` fields (all validated at publish time):
 
-| Field              | Values / type                                    | Meaning                                                                                                                                                                                                                               |
-| ------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mode`             | `S` / `O` / `W` / `L` / `F` (required)           | Convergence mode, see table below                                                                                                                                                                                                     |
-| `param`            | string                                           | `W`: vote threshold — decimal number that is `> 0` and an integer when `>= 1` (`1.0`, `.5`, `2` all pass); `L`: name of the ordered approver-list flow variable; `F`: first approver (user code / expression)                         |
-| `reject`           | `end` (default) / `toStart` / `toPrev` / `route` | Reject strategy: terminate flow / send back to initiator node / roll back to previous approval node / follow the reject exit edge                                                                                                     |
-| `maxChainLength`   | positive integer, optional                       | `L`/`F` chain-length guard against accidental circular countersigning; unlimited when omitted                                                                                                                                         |
-| `urge.dailyLimit`  | positive integer, optional                       | Daily urge limit for this node (system timeout warnings and manual urges count together); unlimited when omitted                                                                                                                      |
-| `dedup`            | boolean, default `true`                          | Same-person auto-carry: a handler who already agreed on another approval node in this flow (or who is the initiator) auto-passes with "自动通过(去重)". Set `false` when the same person must genuinely re-approve at different steps |
-| `allowBlankSubmit` | boolean, default `false`                         | Interactive submits on approval nodes must carry an approval result (`agree`/`agree2`/`reject`); a blank submit is rejected at the entry. Set `true` only for custom pages that deliberately submit without a conclusion              |
-| `opinionRequired`  | boolean, default `false`                         | When `true`, a `reject` submit must carry a non-empty opinion (`approvalOpinion`/opt desc) — the common "veto must state a reason" compliance rule                                                                                    |
+| Field              | Values / type                                    | Meaning                                                                                                                                                                                                                                                                          |
+| ------------------ | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`             | `S` / `O` / `W` / `L` / `F` (required)           | Convergence mode, see table below                                                                                                                                                                                                                                                |
+| `param`            | string                                           | `W`: vote threshold — decimal number that is `> 0` and an integer when `>= 1` (`1.0`, `.5`, `2` all pass); `L`: name of the ordered approver-list flow variable **or a literal comma-separated user list** (`"u1,u2,u3"`, ordered); `F`: first approver (user code / expression) |
+| `reject`           | `end` (default) / `toStart` / `toPrev` / `route` | Reject strategy: terminate flow / send back to initiator node / roll back to previous approval node / follow the reject exit edge                                                                                                                                                |
+| `maxChainLength`   | positive integer, optional                       | `L`/`F` chain-length guard against accidental circular countersigning; unlimited when omitted                                                                                                                                                                                    |
+| `urge.dailyLimit`  | positive integer, optional                       | Daily urge limit for this node (system timeout warnings and manual urges count together); unlimited when omitted                                                                                                                                                                 |
+| `dedup`            | boolean, default `true`                          | Same-person auto-carry: a handler who already agreed on another approval node in this flow (or who is the initiator) auto-passes with "自动通过(去重)". Set `false` when the same person must genuinely re-approve at different steps                                            |
+| `allowBlankSubmit` | boolean, default `false`                         | Interactive submits on approval nodes must carry an approval result (`agree`/`agree2`/`reject`); a blank submit is rejected at the entry. Set `true` only for custom pages that deliberately submit without a conclusion                                                         |
+| `opinionRequired`  | boolean, default `false`                         | When `true`, a `reject` submit must carry a non-empty opinion (`approvalOpinion`/opt desc) — the common "veto must state a reason" compliance rule                                                                                                                               |
 
 Convergence rules (checked after every submit on the approval node):
 
@@ -88,8 +88,14 @@ transition fires).
 
 The approve node's exits are ordinary edges with conditions on `properties.transCondition`:
 
-- pass edge: `"_approveResult == 'agree'"`
+- pass edge: `"_approveResult_<nodeCode> == 'agree'"` (preferred — the same form works
+  both on the exit edge and everywhere downstream; the bare `"_approveResult == 'agree'"`
+  form still works on the exit edge only, kept for backward compatibility)
 - reject edge: `"else"` (or any custom expression such as `_approvals.rejectCount > 1`)
+
+The approve node must declare a non-empty `properties.nodeCode` — the persisted conclusion
+variable `_approveResult_<nodeCode>` depends on it, and publish-time validation rejects
+approve nodes without one.
 
 Only `reject: "route"` follows the reject edge at runtime; `end` terminates the flow
 directly, `toStart`/`toPrev` redirect. When `reject` is `route`, the reject edge is
@@ -106,6 +112,13 @@ The approval handling page submits through the workflow submit entry with:
   node to that person, omitted it ends the chain; ignored when `reject`
 - `rejectAction`: `toStart` — explicit one-shot override "veto back to initiator" that
   beats the node's configured `reject` strategy for this submit only
+
+Submit validation on approve nodes (interactive submits): a missing conclusion is rejected
+(unless `approve.allowBlankSubmit: true`; in `F` mode a blank result with `nextApprover`
+means "agree and transfer"); a non-enum opt tag is rejected; `reject` without an opinion is
+rejected when `approve.opinionRequired: true`; `F`/`L` approver user codes are validated
+against the user directory — an unknown user code fails the submit instead of silently
+stranding the chain on a nonexistent person.
 
 ## Built-in Approve Variables
 
@@ -133,6 +146,9 @@ exit-line condition on the approve node itself).
   convergence the initiator and all approvers so far receive a NotificationCenter message
   (same channel/method as timeout warnings). `N`/`D` keep their original arrival-notice
   semantics; omit `R` to stay silent.
+- Cancel notice: with `noticeType: "R"`, approvers whose pending task is canceled by an
+  early convergence (e.g. one-vote veto) also receive a "no action needed" message, so
+  the todo does not silently disappear.
 - Urge (manual reminder for a pending task): `POST /flow/manager/node/{nodeInstId}/urge`
   or the `locode-api` `task-manager` node with `taskType: "urge"` (`nodeInstId` required,
   `urgeUserCode` optional). Same concept and same `FlowWarning` record type as timeout

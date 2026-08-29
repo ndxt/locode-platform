@@ -274,7 +274,7 @@ function validateApproveTopology(filePath, doc) {
   doc.nodes.forEach((node) => {
     if (!isObject(node) || node.type !== 'commonly' || !isObject(node.properties)) return;
     const approve = parseApproveRule(node.properties);
-    if (approve !== null) approveNodes.set(node.id, approve);
+    if (approve !== null) approveNodes.set(node.id, { approve, nodeCode: node.properties.nodeCode });
   });
   if (approveNodes.size === 0) return;
 
@@ -304,7 +304,12 @@ function validateApproveTopology(filePath, doc) {
       .map((node) => node.id),
   );
 
-  for (const [nodeId, approve] of approveNodes) {
+  for (const [nodeId, entry] of approveNodes) {
+    const { approve, nodeCode } = entry;
+    // E-4/E5：审批节点必须有环节代码（结论变量 _approveResult_<nodeCode> 依赖，与后端发布校验一致）
+    if (isBlank(nodeCode)) {
+      errors.push(`${filePath}: commonly node "${nodeId}" with optParam.approve must have a non-empty nodeCode (properties.nodeCode) — the conclusion variable _approveResult_<nodeCode> depends on it`);
+    }
     const edges = outgoing.get(nodeId) || [];
     if (edges.length === 0) {
       errors.push(`${filePath}: commonly node "${nodeId}" with optParam.approve must have at least one exit edge`);
@@ -320,9 +325,10 @@ function validateApproveTopology(filePath, doc) {
       const conditions = edges.map((edge) =>
         String(edge.properties?.transCondition ?? '').trim(),
       );
-      const PASS_CONDITION = "_approveResult == 'agree'";
+      // 通过线两种写法都算（裸名兼容 / E-4 起 nodeCode 形式）
+      const passConditionPattern = /^_approveResult(_[A-Za-z0-9_]+)?\s*==\s*'agree'$/;
       const hasRejectExit = conditions.some(
-        (condition) => condition.length > 0 && condition !== PASS_CONDITION,
+        (condition) => condition.length > 0 && !passConditionPattern.test(condition),
       );
       if (!hasRejectExit) {
         errors.push(`${filePath}: commonly node "${nodeId}" with approve.reject "route" must have a reject exit edge (transCondition "else" or a custom expression)`);
