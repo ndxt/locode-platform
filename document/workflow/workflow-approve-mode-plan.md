@@ -46,9 +46,11 @@
 >   即拒提交（669），防链重开到幽灵用户永久卡死；
 > - **E-2** 被收敛人"无需审批"旁路通知：noticeType=R 的环节提前收敛时，待办被取消的
 >   审批人收到通知（待办不再无声消失），不落 FlowWarning（非预警）；
-> - **E-3** 待办/已办列表透出审批信息：UserTask 增 approveMode/approveAgreeCount/
->   approveRejectCount/approvePendingCount（行内 optParam 解析 + 本页流程一次批量聚合，
->   F/B 关闭态不计）——待办可渲染"会签 2/3"徽标，已办流程级行透出模式与合计；
+> - **E-3** ~~待办/已办列表透出审批信息~~ **已按阶段5 最佳实践回退**（2026-08-29 评审
+>   结论）：审批进度/结果的正确载体是业务侧统一待办表（biz_flow_task.OPT_PARAMS 存
+>   viewFlow 出参 approveSummary，P3 同步链落地）与操作流水表——引擎 UserTask DTO 是
+>   引擎原始视图不是产品待办界面，且待办行暴露他人投票计数会从众干扰当前审批人
+>   独立判断。引擎侧进度消费通道保持 A2-6 viewFlow nodeList approveSummary 不变；
 > - **E-4** 出口线条件统一 nodeCode 口径：结论变量钩子内同步注册
 >   `_approveResult_<nodeCode>` innerVariable（持久化副本走构造期缓存不可见），
 >   宏落点自动分配唯一 nodeCode、通过线预填 nodeCode 形式——出口线与下游同一写法，

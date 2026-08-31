@@ -81,29 +81,6 @@ public class UserTask  {
     private String prevNodeInstId;
     private String runToken;
     private String preInstId;
-
-    /**
-     * 节点定义 ID（增强批 E-3，待办投影补列 b.NODE_ID）：审批组进度按
-     * （流程实例 + 节点定义）聚合需要它；已办流程级行无此列。
-     */
-    private String nodeId;
-
-    /**
-     * 审批模式（增强批 E-3）：节点带 approve 规则时为 S/O/W/L/F，否则 null——
-     * 待办列表据此渲染审批徽标（如"会签"），无需前端解析 optParam JSON。
-     * 已办流程级行为该流程审批节点模式的合并（多环节逗号分隔）。
-     */
-    private String approveMode;
-
-    /**
-     * 审批组进度计数（增强批 E-3，与 ApproveSupport 同口径：F/B 关闭态不计）——
-     * 待办行为该节点当前审批组的 agree/reject/pending 数（"会签 2/3"徽标数据）；
-     * 已办流程级行为该流程全部审批环节的合计。非审批节点/无审批环节的流程为 null。
-     */
-    private Integer approveAgreeCount;
-    private Integer approveRejectCount;
-    private Integer approvePendingCount;
-
     // Constructors
     /** default constructor */
     public UserTask() {
@@ -150,7 +127,6 @@ public class UserTask  {
         this.flowCreateTime = other.getFlowCreateTime();
         this.prevNodeInstId = other.getPrevNodeInstId();
         this.runToken = other.getRunToken();
-        this.nodeId = other.getNodeId();
         this.preInstId = other.getPreInstId();
     }
 

@@ -14,12 +14,10 @@ import com.centit.support.database.orm.JpaMetadata;
 import com.centit.support.database.orm.TableMapInfo;
 import com.centit.support.database.utils.*;
 import net.locode.platform.system.po.UserUnit;
-import net.locode.platform.workflow.dto.ApproveRule;
 import net.locode.platform.workflow.dto.UserTask;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.utils.PageBindingSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.ImmutablePair;
@@ -29,9 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * 流程任务数据操作类
@@ -113,7 +108,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
     private static String taskSelectColumns(String userCodeExpr, String authDescExpr, String grantorExpr) {
         return "select a.FLOW_INST_ID, a.FLOW_CODE, a.FLOW_VERSION, a.FLOW_OPT_NAME, " +
             "a.FLOW_OPT_TAG, b.NODE_INST_ID, b.UNIT_CODE, " + userCodeExpr + ", b.ROLE_TYPE, " +
-            "b.ROLE_CODE, " + authDescExpr + ", c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE, b.NODE_ID, " +
+            "b.ROLE_CODE, " + authDescExpr + ", c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE, " +
             "c.OPT_TYPE as NODE_OPT_TYPE, c.OPT_PARAM, b.CREATE_TIME, b.deadline_time as node_Expire_Time, " +
             "c.OPT_CODE as OPT_API_ID, c.EXPIRE_OPT, c.STAGE_CODE, " + grantorExpr + ", b.last_updator, " +
             "b.LAST_UPDATE_TIME, b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APPLICATION_ID, " +
@@ -236,7 +231,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         JSONArray dataList = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
             queryAndNamedParams.getQuery(), queryAndNamedParams.getParams(), pageDesc);
 
-        return enrichApproveInfo(dataList == null ? null : dataList.toJavaList(UserTask.class));
+        return dataList == null ? null : dataList.toJavaList(UserTask.class);
     }
 
     @Transactional
@@ -325,7 +320,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         JSONArray dataList = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
             queryAndNamedParams.getQuery(), queryAndNamedParams.getParams(), pageDesc);
 
-        return enrichApproveInfo(dataList == null ? null : dataList.toJavaList(UserTask.class));
+        return dataList == null ? null : dataList.toJavaList(UserTask.class);
     }
     @Transactional
     public List<UserTask> listUnitTask(Map<String, Object> filter, PageDesc pageDesc) {
@@ -333,7 +328,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
             unitTaskBaseSql + " order by " + buildSortSql(filter, true), filter);
         JSONArray dataList = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
             queryAndNamedParams.getQuery(), queryAndNamedParams.getParams(), pageDesc);
-        return enrichApproveInfo(dataList == null ? null : dataList.toJavaList(UserTask.class));
+        return dataList == null ? null : dataList.toJavaList(UserTask.class);
     }
 
     @Transactional
@@ -346,7 +341,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         JSONArray dataList = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
             queryAndNamedParams.getQuery(), queryAndNamedParams.getParams(), pageDesc);
 
-        return enrichApproveInfo(dataList == null ? null : dataList.toJavaList(UserTask.class));
+        return dataList == null ? null : dataList.toJavaList(UserTask.class);
     }
 
     // userStaticTaskBaseSql +" union all " + userGrantorTaskBaseSql;
@@ -368,7 +363,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
             "select sum(t.rowcounts) as rowcounts from (" + staticCountSql +" union all " + grantorCountSql +") t",
             grantorQuery.getParams(), pageDesc);
 
-        return enrichApproveInfo(dataList == null ? null : dataList.toJavaList(UserTask.class));
+        return dataList == null ? null : dataList.toJavaList(UserTask.class);
     }
 
     public static String buildDynamicTaskSql(List<UserUnit> userUnits){
@@ -411,7 +406,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         JSONArray dataList = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
             queryAndNamedParams.getQuery(), queryParamMap, pageDesc);
 
-        return enrichApproveInfo(dataList == null ? null : dataList.toJavaList(UserTask.class));
+        return dataList == null ? null : dataList.toJavaList(UserTask.class);
     }
 
     @Transactional
@@ -438,122 +433,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
             "select sum(t.rowcounts) as rowcounts from (" + staticCountSql +" union all " + grantorCountSql +" union all " + dynamicCountSql +") t",
             queryParamMap, pageDesc);
 
-        return enrichApproveInfo(dataList == null ? null : dataList.toJavaList(UserTask.class));
-    }
-
-    /**
-     * 审批任务信息增强（增强批 E-3）：为任务列表行补充审批模式与组进度——
-     * ① 行内 optParam 解析 approveMode（待办行，零 SQL 变更）；
-     * ② 对本页涉及的流程实例一次批量聚合审批组计数（按 flowInstId+nodeId，
-     *    F/B 关闭态不计，与 ApproveSupport 同口径；opt_param like 粗筛 +
-     *    parseApproveRule 复核），待办行按节点回填、已办流程级行按流程合计回填。
-     * 非审批行不产生额外查询开销（无审批环节时批量结果为空）。
-     */
-    private List<UserTask> enrichApproveInfo(List<UserTask> tasks) {
-        if (tasks == null || tasks.isEmpty()) {
-            return tasks;
-        }
-        Set<String> flowInstIds = new HashSet<>();
-        for (UserTask task : tasks) {
-            ApproveRule rule = PageBindingSupport.parseApproveRule(
-                    StringUtils.isBlank(task.getOptParam())
-                            ? null : JSONObject.parseObject(task.getOptParam()));
-            if (rule != null) {
-                task.setApproveMode(rule.getMode());
-            }
-            if (StringUtils.isNotBlank(task.getFlowInstId())) {
-                flowInstIds.add(task.getFlowInstId());
-            }
-        }
-        if (flowInstIds.isEmpty()) {
-            return tasks;
-        }
-        StringBuilder placeholders = new StringBuilder();
-        for (int i = 0; i < flowInstIds.size(); i++) {
-            if (i > 0) {
-                placeholders.append(",");
-            }
-            placeholders.append("?");
-        }
-        JSONArray rows = DatabaseOptUtils.listObjectsBySqlAsJson(this,
-                "select b.FLOW_INST_ID as flowInstId, b.NODE_ID as nodeId, c.OPT_PARAM as optParam, "
-                        + "count(case when b.NODE_STATE = 'C' and b.NODE_OPT_TAG in ('agree','agree2') "
-                        + "then 1 end) as agreeCnt, "
-                        + "count(case when b.NODE_STATE = 'C' and b.NODE_OPT_TAG = 'reject' then 1 end) "
-                        + "as rejectCnt, "
-                        + "count(case when b.NODE_STATE in ('N','W','T','S','P') then 1 end) as pendingCnt "
-                        + "from f_flow_node_instance b join f_flow_node_info c on b.NODE_ID = c.NODE_ID "
-                        + "where b.FLOW_INST_ID in (" + placeholders + ") "
-                        + "and c.OPT_PARAM like '%\"approve\"%' "
-                        + "group by b.FLOW_INST_ID, b.NODE_ID, c.OPT_PARAM",
-                flowInstIds.toArray());
-        if (rows == null || rows.isEmpty()) {
-            return tasks;
-        }
-        // nodeCounts: flowInstId|nodeId → [agree, reject, pending]；flowCounts/flowModes: 流程级合计
-        Map<String, int[]> nodeCounts = new HashMap<>();
-        Map<String, int[]> flowCounts = new HashMap<>();
-        Map<String, Set<String>> flowModes = new HashMap<>();
-        for (int i = 0; i < rows.size(); i++) {
-            JSONObject row = rows.getJSONObject(i);
-            ApproveRule rule = PageBindingSupport.parseApproveRule(
-                    rowString(row, "optParam") == null
-                            ? null : JSONObject.parseObject(rowString(row, "optParam")));
-            if (rule == null) {
-                continue; // like 粗筛误中（非审批节点）
-            }
-            String flowInstId = rowString(row, "flowInstId");
-            String nodeId = rowString(row, "nodeId");
-            int agree = parseCount(row, "agreeCnt");
-            int reject = parseCount(row, "rejectCnt");
-            int pending = parseCount(row, "pendingCnt");
-            mergeCounts(nodeCounts.computeIfAbsent(flowInstId + "|" + nodeId, k -> new int[3]),
-                    agree, reject, pending);
-            mergeCounts(flowCounts.computeIfAbsent(flowInstId, k -> new int[3]),
-                    agree, reject, pending);
-            flowModes.computeIfAbsent(flowInstId, k -> new HashSet<>()).add(rule.getMode());
-        }
-        for (UserTask task : tasks) {
-            int[] counts = null;
-            if (StringUtils.isNotBlank(task.getNodeId())) {
-                counts = nodeCounts.get(task.getFlowInstId() + "|" + task.getNodeId());
-            } else {
-                counts = flowCounts.get(task.getFlowInstId());
-                Set<String> modes = flowModes.get(task.getFlowInstId());
-                if (task.getApproveMode() == null && modes != null) {
-                    task.setApproveMode(String.join(",", modes));
-                }
-            }
-            if (counts != null) {
-                task.setApproveAgreeCount(counts[0]);
-                task.setApproveRejectCount(counts[1]);
-                task.setApprovePendingCount(counts[2]);
-            }
-        }
-        return tasks;
-    }
-
-    private static void mergeCounts(int[] target, int agree, int reject, int pending) {
-        target[0] += agree;
-        target[1] += reject;
-        target[2] += pending;
-    }
-
-    /** 行值读取（跨库别名大小写兼容：H2 小写 / MySQL 原样 / Oracle 大写） */
-    private static String rowString(JSONObject row, String key) {
-        String value = row.getString(key);
-        if (value == null) {
-            value = row.getString(key.toUpperCase());
-        }
-        if (value == null) {
-            value = row.getString(key.toLowerCase());
-        }
-        return value;
-    }
-
-    private static int parseCount(JSONObject row, String key) {
-        String value = rowString(row, key);
-        return value == null ? 0 : Integer.parseInt(value);
+        return dataList == null ? null : dataList.toJavaList(UserTask.class);
     }
 
 }
