@@ -105,7 +105,10 @@ const FLOW_APPROVE_MACRO_ASSET = {
     meta: { color: '#7c2d92' },
   },
   draggable: true,
-  insertable: false,
+  // insertable 与兄弟资产一致置 true：侧栏未接 onInsert（所有资产点击均无效），
+  // false 会被 PalettePanel 渲染成禁用灰（opacity-45 grayscale），那是给"已存在的
+  // 开始节点"类真禁用项的样式；edge-insert 菜单由 visibility 控制（宏不出现）
+  insertable: true,
 } as const;
 
 export function buildFlowPaletteAssets(): PaletteAssetGroup[] {
