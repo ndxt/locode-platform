@@ -131,6 +131,28 @@ biz_flow_task + 业务表 join）；详情页查 `biz_flow_opt_log` 按 (FLOW_IN
   （WriteSqlOperation 对 STRING/TEXT 列执行 castObjectToString，JSONObject 兜底 JSON.toJSONString）；
 - **业务可自由扩展**：加列（upsert 只更新 fieldMap 声明的列，业务自加列不受影响）、加索引、
   直接 join 本库业务表；
+- **写时冗余，免跨库 join**（opt_idea_info 实战反哺，2026-08-31 增补，逐字段评审后采纳）：
+  用户表/机构表/流程引擎表都在**平台库**，业务库不做跨库 join——展示用名称列在
+  **写入时**冗余落库（写时上下文现成、零代价；读时免 join；且审计语义要的就是
+  "当时的姓名/名称"快照而非现查）。流水表新增：`OPT_USER_NAME`/`OPT_UNIT_NAME`
+  （操作人/机构名）、`OPT_RESULT_NAME`（定性结果文字——固定小枚举时前端映射即可，
+  业务自定义枚举扩展时此列才显出价值）、`STAGE_CODE`+`STAGE_NAME`（阶段拆分代码/名称
+  两列，code 供过滤统计、name 供展示——阶段会改名，单存名称不规范）、`GRANTOR`+
+  `GRANTOR_NAME`（代办委托人代码+姓名——委托办理（RoleRelegate）不留委托人，轨迹上
+  "B 代办 A 的单"会显示成 B 正常办理，是审计漏洞而非冗余问题）、`BIZ_ID`（业务单据
+  主键直挂——按单查轨迹同库直达，免经流程实例中转；旧表拿 FLOW_OPT_TAG 存业务主键
+  名实不符，引擎中 flowOptTag 是业务标签，故更名）。流程档新增 `CREATE_USER_NAME`/
+  `CREATE_UNIT_NAME`（发起人姓名/机构名——填充路径干净：createFlow 编排时发起人就是
+  登录人，姓名在会话现成；统一流程中心列表展示用）。
+  **反例（评审后不加）**：待办表不加 USER_NAME/UNIT_NAME——待办行由 P3 同步链写入，
+  同步源（viewFlow lastUpdateNode）不带姓名（字典翻译在 REST 层不在 DDE 数据层），
+  且办理人可能从未登录业务系统，业务侧没有干净的补写时机；没有干净填充路径的列是
+  过分设计。业务若本来就有用户镜像表（政企常见），自行加列从镜像映射即可；
+- **命名规范（代码/名称成对）**：`X` 恒为代码、`X_NAME` 恒为显示名（`NODE_CODE`/
+  `NODE_NAME`、`STAGE_CODE`/`STAGE_NAME`、`OPT_RESULT_TAG`/`OPT_RESULT_NAME`、
+  `GRANTOR`/`GRANTOR_NAME`）；操作维度 `OPT_` 前缀、节点维度 `NODE_` 前缀、业务维度
+  `BIZ_` 前缀。旧表 `opt_idea_info` 的 `FLOW_PHASE`（阶段名）、`TRANS_IDEA`（结果文字）、
+  `FLOW_OPT_TAG`（业务主键）分别规范化为 `STAGE_NAME`、`OPT_RESULT_NAME`、`BIZ_ID`；
 - **流水表不物理删除**：审计语义；确需清理走归档（按 OPT_TIME 分区/搬历史表），不做 update。
 
 ## 5. 配置步骤（业务端接入手册）
@@ -270,6 +292,10 @@ deleteFlow 分支                         sqlRun 物理删除本实例全部行�
 通用 `Y`（成功）/ `N`（失败）；审批场景用业务语义 `agree`（同意）/ `reject`（否决）/ `return`（退回）；
 取值不强制，业务自定义枚举即可（列宽 varchar(32)，可过滤可统计——如"被否决的提交"按
 `OPT_TYPE=submit and OPT_RESULT_TAG=reject` 检索）。
+
+**OPT_RESULT_NAME 与 OPT_RESULT_TAG 配套**：TAG 存编码（过滤/统计用），NAME 存显示文字
+（如 `同意`/`不同意`/`退回补充`）——轨迹页直接渲染 NAME，免字典翻译；两者在提交动作
+写入时由业务从表单选项/字典现成带出。
 
 ## 8. 测试
 
