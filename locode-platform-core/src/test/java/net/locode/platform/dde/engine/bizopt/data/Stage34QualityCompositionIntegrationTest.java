@@ -44,10 +44,10 @@ class Stage34QualityCompositionIntegrationTest extends DdeMysqlIntegrationTestBa
 
     private static final String PROJECT_ID = "dde-m4-1-project";
     private static final String PREFIX = "dde_m41_";
-    private static final String QUALITY = "document/dde/BestPractice/阶段3-4治理组合模板/flows/quality-job-bounded.json";
-    private static final String REPORT = "document/dde/BestPractice/阶段3-4治理组合模板/flows/quality-report-merge.json";
-    private static final String ABORT = "document/dde/BestPractice/阶段3-4治理组合模板/flows/quality-abort-gate.json";
-    private static final String LARGE_BASELINE = "document/dde/BestPractice/阶段3-4治理组合模板/flows/quality-job-large-baseline.json";
+    private static final String QUALITY = "document/BestPractice/阶段3-4治理组合模板/flows/quality-job-bounded.json";
+    private static final String REPORT = "document/BestPractice/阶段3-4治理组合模板/flows/quality-report-merge.json";
+    private static final String ABORT = "document/BestPractice/阶段3-4治理组合模板/flows/quality-abort-gate.json";
+    private static final String LARGE_BASELINE = "document/BestPractice/阶段3-4治理组合模板/flows/quality-job-large-baseline.json";
     /** 门2 并发规模：项目池 maxActive=20，16 路并发留余量，验证满负荷质量检查无连接/线程泄漏。 */
     private static final int CONCURRENCY = 16;
     private DataService project;
@@ -59,8 +59,8 @@ class Stage34QualityCompositionIntegrationTest extends DdeMysqlIntegrationTestBa
         project = newDataService(PROJECT_ID, 20);
         project.setTopUnit("system");
         cleanup();
-        executeScript("document/dde/BestPractice/阶段3-4治理组合模板/sql/stage3-4-project-tables.sql", Map.of());
-        executeScript("document/dde/BestPractice/阶段3-4治理组合模板/fixtures/stage3-4-fixture.sql",
+        executeScript("document/BestPractice/阶段3-4治理组合模板/sql/stage3-4-project-tables.sql", Map.of());
+        executeScript("document/BestPractice/阶段3-4治理组合模板/fixtures/stage3-4-fixture.sql",
             Map.of("businessDatabaseId", PROJECT_ID));
         addPassingRule();
         cache = buildCache();
@@ -153,7 +153,7 @@ class Stage34QualityCompositionIntegrationTest extends DdeMysqlIntegrationTestBa
             + "fixture_quality_large order by row_id");
         long before = PerformanceSampler.memoryAfterGc();
         long started = System.nanoTime();
-        DataOptResult result = run("document/dde/BestPractice/阶段3-4治理组合模板/flows/quality-job-large-baseline.json", values);
+        DataOptResult result = run("document/BestPractice/阶段3-4治理组合模板/flows/quality-job-large-baseline.json", values);
         long elapsedMs = (System.nanoTime() - started) / 1_000_000;
         long after = PerformanceSampler.memoryAfterGc();
         assertFalse(result.hasErrors(), () -> String.valueOf(result.getResultData()));

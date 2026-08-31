@@ -2,7 +2,7 @@
 
 > 这些是可复制的 DDE flow JSON、项目库表和验收样例，不是 Locode 平台内置算子或表协议。
 >
-> 对应执行方案：[阶段3-4联合实施方案与计划](../../DataMiddlePlatform/阶段3-4联合实施方案与计划.md)。
+> 对应执行方案：[阶段3-4联合实施方案与计划](../../dde/DataMiddlePlatform/阶段3-4联合实施方案与计划.md)。
 
 > 当前状态（2026-08-13，含 P0/P1-4/P1-5/P1-6 闭合）：Stage34 专项 **23 集成 + 6 单元**（M3.0 入口
 > 6/6、M3.1 边界 4/4（含 10K 分片闭合）、M3.2 血缘 3/3 集成 + 6/6 单元、M3.3 查询 5/5、M4.1 质量
@@ -155,4 +155,4 @@ sqlQuery(规则/业务页)
 - 规则集必须一次遍历输出逐规则精确统计，组合在 P95、内存或取消门禁失败；
 - 质量 abort 只能靠隐式分支/取消，无法让 JobRun 正确进入 FAILED 并阻断下游。
 
-候选设计见 [联合实施方案第 8 节](../../DataMiddlePlatform/阶段3-4联合实施方案与计划.md#8-新算子候选仅条件立项)：优先中性 `lineageCollect`、通用 `assert`，再评估 `ruleSetEvaluate`。新类型必须完成后端/Gateway/fixture/AI/skill/manifest 四源同步。
+候选设计见 [联合实施方案第 8 节](../../dde/DataMiddlePlatform/阶段3-4联合实施方案与计划.md#8-新算子候选仅条件立项)：优先中性 `lineageCollect`、通用 `assert`，再评估 `ruleSetEvaluate`。新类型必须完成后端/Gateway/fixture/AI/skill/manifest 四源同步。

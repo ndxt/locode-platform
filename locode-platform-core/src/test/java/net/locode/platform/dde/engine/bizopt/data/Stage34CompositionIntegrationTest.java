@@ -49,11 +49,11 @@ class Stage34CompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
     private static final String PROJECT_SERVICE_ID = "dde-acc-stage34-project";
     private static final String TABLE_PREFIX = "dde_acc_stage34_";
     private static final String FIXTURE_TABLE_PREFIX = TABLE_PREFIX + "fixture_";
-    private static final String FLOW_ROOT = "document/dde/BestPractice/阶段3-4治理组合模板/flows/";
+    private static final String FLOW_ROOT = "document/BestPractice/阶段3-4治理组合模板/flows/";
     private static final String PROJECT_SQL =
-        "document/dde/BestPractice/阶段3-4治理组合模板/sql/stage3-4-project-tables.sql";
+        "document/BestPractice/阶段3-4治理组合模板/sql/stage3-4-project-tables.sql";
     private static final String FIXTURE_SQL =
-        "document/dde/BestPractice/阶段3-4治理组合模板/fixtures/stage3-4-fixture.sql";
+        "document/BestPractice/阶段3-4治理组合模板/fixtures/stage3-4-fixture.sql";
 
     private DataService sourceService;
     private DataService projectService;

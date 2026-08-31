@@ -256,7 +256,7 @@ Job 兜底（DDE 定时任务调 viewFlow 全量比对）。
 
 #### P3.3 同步编排模板逻辑（flow JSON 结构）
 
-> 可执行模板与集成测试已交付：`document/dde/BestPractice/阶段5-流程业务集成/`
+> 可执行模板与集成测试已交付：`document/BestPractice/阶段5-流程业务集成/`
 > （原"阶段5-工作流待办同步"，2026-08-28 扩展为流程业务集成三表最佳实践；
 > `sql/workflow-biz-tables.sql` 三表 DDL + `flows/todo-sync-demo.json` + README；
 > `TodoSyncFlowDemoTest` 三场景真实 MySQL 验证）。以下为结构逻辑，表达式写法以下列**实测约定**为准：
