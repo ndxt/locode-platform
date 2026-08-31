@@ -1,27 +1,115 @@
+/// <reference types="vite/client" />
+
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, ConfigProvider, Form, Input } from 'antd';
+import { Alert, Button, ConfigProvider, Form, Input, Radio, Select } from 'antd';
+import type { RadioChangeEvent } from 'antd';
 import { LockOutlined, SafetyOutlined, UserOutlined } from '@ant-design/icons';
 import zhCN from 'antd/locale/zh_CN';
 import './login.css';
 
-interface LoginFormValues {
+export type LoginMode = 'password' | 'ldap';
+
+export interface LoginFormValues {
   username: string;
   password: string;
   checkCode: string;
+  mode: LoginMode;
+  directoryId?: string;
 }
 
-interface LoginPageProps {
+export interface LoginDirectoryOption {
+  directoryId: string;
+  directoryName: string;
+}
+
+export interface LoginPageProps {
   appName?: string | undefined;
   loadCaptcha: () => Promise<string>;
   onLogin: (values: LoginFormValues) => Promise<void>;
+  ldapDirectories?: readonly LoginDirectoryOption[];
+  ldapDirectoriesLoading?: boolean;
 }
 
-export function LoginPage({ appName, loadCaptcha, onLogin }: LoginPageProps) {
-  const [form] = Form.useForm<LoginFormValues>();
+type LoginFields = Omit<LoginFormValues, 'mode'>;
+
+const LOGIN_CACHE_KEY = 'locode2_store';
+const LOGIN_MODE_CACHE_KEY = 'loginMode';
+const DEFAULT_LOGIN_MODE: LoginMode = 'ldap';
+const EMPTY_LDAP_DIRECTORIES: readonly LoginDirectoryOption[] = [];
+
+function parseLoginMode(value: unknown): LoginMode | undefined {
+  return value === 'password' || value === 'ldap' ? value : undefined;
+}
+
+function readConfiguredLoginMode(): LoginMode {
+  const configuredValue = import.meta.env.VITE_APPLICATIONS_DEFAULT_LOGIN_MODE;
+  const configuredMode = parseLoginMode(configuredValue);
+  if (configuredMode) {
+    return configuredMode;
+  }
+  if (typeof configuredValue === 'string' && configuredValue.trim()) {
+    console.warn(
+      `Invalid VITE_APPLICATIONS_DEFAULT_LOGIN_MODE "${configuredValue}"; falling back to "ldap".`,
+    );
+  }
+  return DEFAULT_LOGIN_MODE;
+}
+
+function readLoginMode(): LoginMode {
+  if (typeof localStorage === 'undefined') {
+    return readConfiguredLoginMode();
+  }
+  try {
+    const cache = JSON.parse(localStorage.getItem(LOGIN_CACHE_KEY) || '{}') as unknown;
+    if (cache && typeof cache === 'object' && !Array.isArray(cache)) {
+      const storedMode = parseLoginMode((cache as Record<string, unknown>)[LOGIN_MODE_CACHE_KEY]);
+      if (storedMode) {
+        return storedMode;
+      }
+    }
+  } catch {
+    // Ignore malformed cache data and use the configured default.
+  }
+  return readConfiguredLoginMode();
+}
+
+function writeLoginMode(mode: LoginMode): void {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LOGIN_CACHE_KEY) || '{}') as unknown;
+    const cache =
+      parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {};
+    localStorage.setItem(
+      LOGIN_CACHE_KEY,
+      JSON.stringify({ ...cache, [LOGIN_MODE_CACHE_KEY]: mode }),
+    );
+  } catch {
+    try {
+      localStorage.setItem(LOGIN_CACHE_KEY, JSON.stringify({ [LOGIN_MODE_CACHE_KEY]: mode }));
+    } catch {
+      // Ignore storage failures so login remains usable.
+    }
+  }
+}
+
+export function LoginPage({
+  appName,
+  loadCaptcha,
+  onLogin,
+  ldapDirectories = EMPTY_LDAP_DIRECTORIES,
+  ldapDirectoriesLoading = false,
+}: LoginPageProps) {
+  const [form] = Form.useForm<LoginFields>();
+  const [mode, setMode] = useState<LoginMode>(() => readLoginMode());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [captchaUrl, setCaptchaUrl] = useState<string | null>(null);
   const captchaRequestIdRef = useRef(0);
+  const autoSelectedDirectoryIdRef = useRef<string | undefined>(undefined);
 
   const refreshCaptcha = async () => {
     const requestId = ++captchaRequestIdRef.current;
@@ -43,11 +131,54 @@ export function LoginPage({ appName, loadCaptcha, onLogin }: LoginPageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleFinish = async (values: LoginFormValues) => {
+  useEffect(() => {
+    writeLoginMode(mode);
+    setError(null);
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode !== 'ldap') {
+      return;
+    }
+
+    const selectedDirectoryId = form.getFieldValue('directoryId');
+    if (ldapDirectories.length === 1) {
+      const onlyDirectory = ldapDirectories[0];
+      if (!onlyDirectory) {
+        return;
+      }
+      if (selectedDirectoryId !== onlyDirectory.directoryId) {
+        form.setFieldValue('directoryId', onlyDirectory.directoryId);
+      }
+      autoSelectedDirectoryIdRef.current = onlyDirectory.directoryId;
+      return;
+    }
+
+    if (
+      selectedDirectoryId &&
+      (selectedDirectoryId === autoSelectedDirectoryIdRef.current ||
+        !ldapDirectories.some((item) => item.directoryId === selectedDirectoryId))
+    ) {
+      form.resetFields(['directoryId']);
+    }
+    autoSelectedDirectoryIdRef.current = undefined;
+  }, [form, ldapDirectories, mode]);
+
+  const handleModeChange = (event: RadioChangeEvent) => {
+    setMode(event.target.value as LoginMode);
+  };
+
+  const handleFinish = async (values: LoginFields) => {
     setError(null);
     setLoading(true);
     try {
-      await onLogin(values);
+      await onLogin({
+        username: values.username,
+        password: values.password,
+        checkCode: values.checkCode,
+        mode,
+        ...(mode === 'ldap' && values.directoryId ? { directoryId: values.directoryId } : {}),
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : '登录失败，请重试';
       setError(msg);
@@ -94,6 +225,34 @@ export function LoginPage({ appName, loadCaptcha, onLogin }: LoginPageProps) {
             size="large"
             onFinish={handleFinish}
           >
+            <div className="login-mode-switch">
+              <Radio.Group
+                buttonStyle="solid"
+                optionType="button"
+                options={[
+                  { label: '普通账号', value: 'password' },
+                  { label: '活动目录', value: 'ldap' },
+                ]}
+                value={mode}
+                onChange={handleModeChange}
+              />
+            </div>
+
+            {mode === 'ldap' ? (
+              <Form.Item name="directoryId" rules={[{ required: true, message: '请选择活动目录' }]}>
+                <Select
+                  aria-label="活动目录"
+                  disabled={ldapDirectoriesLoading || ldapDirectories.length === 0}
+                  loading={ldapDirectoriesLoading}
+                  options={ldapDirectories.map((item) => ({
+                    label: item.directoryName,
+                    value: item.directoryId,
+                  }))}
+                  placeholder={ldapDirectoriesLoading ? '正在加载活动目录...' : '请选择活动目录'}
+                />
+              </Form.Item>
+            ) : null}
+
             <Form.Item name="username" rules={[{ required: true, message: '请输入账号' }]}>
               <Input
                 autoComplete="username"

@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { act } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginPage } from './LoginPage';
 
@@ -12,6 +12,7 @@ class ResizeObserverStub {
 
 describe('LoginPage', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
       value: vi.fn((query: string) => ({
@@ -34,7 +35,134 @@ describe('LoginPage', () => {
 
   afterEach(() => {
     cleanup();
+    window.localStorage.clear();
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const renderLoginPage = (props: Partial<React.ComponentProps<typeof LoginPage>> = {}) => {
+    const onLogin = vi.fn(async () => undefined);
+    const loadCaptcha = vi.fn(() => new Promise<string>(() => undefined));
+    render(<LoginPage loadCaptcha={loadCaptcha} onLogin={onLogin} {...props} />);
+    return { loadCaptcha, onLogin };
+  };
+
+  const fillCredentials = () => {
+    fireEvent.change(screen.getByPlaceholderText('账号'), {
+      target: { value: 'alice' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('密码'), {
+      target: { value: 'secret' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('验证码'), {
+      target: { value: '1234' },
+    });
+  };
+
+  it('uses the configured password mode when no cached preference exists', () => {
+    vi.stubEnv('VITE_APPLICATIONS_DEFAULT_LOGIN_MODE', 'password');
+
+    renderLoginPage();
+
+    expect(screen.getByRole('radio', { name: '普通账号' })).toBeChecked();
+    expect(screen.queryByRole('combobox', { name: '活动目录' })).not.toBeInTheDocument();
+  });
+
+  it('prefers the cached mode over the configured default and preserves other cache data', async () => {
+    vi.stubEnv('VITE_APPLICATIONS_DEFAULT_LOGIN_MODE', 'ldap');
+    window.localStorage.setItem(
+      'locode2_store',
+      JSON.stringify({ loginMode: 'password', rememberedUser: 'alice' }),
+    );
+
+    renderLoginPage();
+    expect(screen.getByRole('radio', { name: '普通账号' })).toBeChecked();
+
+    fireEvent.click(screen.getByRole('radio', { name: '活动目录' }));
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem('locode2_store') ?? '{}')).toEqual({
+        loginMode: 'ldap',
+        rememberedUser: 'alice',
+      });
+    });
+  });
+
+  it('falls back to LDAP for an invalid configured mode', () => {
+    vi.stubEnv('VITE_APPLICATIONS_DEFAULT_LOGIN_MODE', 'unsupported');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    renderLoginPage();
+
+    expect(screen.getByRole('radio', { name: '活动目录' })).toBeChecked();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('unsupported'));
+  });
+
+  it('auto-selects the only LDAP directory and includes it in the login payload', async () => {
+    const { onLogin } = renderLoginPage({
+      ldapDirectories: [{ directoryId: 'ldap-only', directoryName: '企业目录' }],
+    });
+
+    fillCredentials();
+    fireEvent.click(screen.getByRole('button', { name: /登\s*录/ }));
+
+    await waitFor(() => {
+      expect(onLogin).toHaveBeenCalledWith({
+        username: 'alice',
+        password: 'secret',
+        checkCode: '1234',
+        mode: 'ldap',
+        directoryId: 'ldap-only',
+      });
+    });
+  });
+
+  it('requires an explicit directory choice when multiple LDAP directories are available', async () => {
+    const { onLogin } = renderLoginPage({
+      ldapDirectories: [
+        { directoryId: 'ldap-one', directoryName: '目录一' },
+        { directoryId: 'ldap-two', directoryName: '目录二' },
+      ],
+    });
+
+    fillCredentials();
+    fireEvent.click(screen.getByRole('button', { name: /登\s*录/ }));
+
+    expect(
+      await screen.findByText('请选择活动目录', {
+        selector: '.ant-form-item-explain-error',
+      }),
+    ).toBeInTheDocument();
+    expect(onLogin).not.toHaveBeenCalled();
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '活动目录' }));
+    fireEvent.click(await screen.findByText('目录二'));
+    fireEvent.click(screen.getByRole('button', { name: /登\s*录/ }));
+
+    await waitFor(() => {
+      expect(onLogin).toHaveBeenCalledWith(
+        expect.objectContaining({ mode: 'ldap', directoryId: 'ldap-two' }),
+      );
+    });
+  });
+
+  it('does not submit a stale directory id in password mode', async () => {
+    const { onLogin } = renderLoginPage({
+      ldapDirectories: [{ directoryId: 'ldap-only', directoryName: '企业目录' }],
+    });
+    fireEvent.click(screen.getByRole('radio', { name: '普通账号' }));
+    fillCredentials();
+
+    fireEvent.click(screen.getByRole('button', { name: /登\s*录/ }));
+
+    await waitFor(() => {
+      expect(onLogin).toHaveBeenCalledWith({
+        username: 'alice',
+        password: 'secret',
+        checkCode: '1234',
+        mode: 'password',
+      });
+    });
   });
 
   it('keeps the shared captcha URL alive when initial and manual refresh share one request', async () => {

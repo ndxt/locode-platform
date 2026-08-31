@@ -18,15 +18,9 @@ import {
   type NavigateFunction,
 } from 'react-router-dom';
 import type { PageSchema } from '@shenbi/schema';
-import {
-  DocumentsShell,
-} from '@shenbi/editor-plugin-documents';
+import { DocumentsShell } from '@shenbi/editor-plugin-documents';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
-import {
-  resolveLocodeUserAvatarUrl,
-  useLocodeAuth,
-  type LocodeLdapDirectory,
-} from '../../locode-shell/src/locode/auth';
+import { resolveLocodeUserAvatarUrl, useLocodeAuth } from '../../locode-shell/src/locode/auth';
 import { LocodeApiClient, setLocodeBootstrapAuth } from '../../locode-shell/src/locode/client';
 import {
   createLocodeAuthorizedFetch,
@@ -107,7 +101,6 @@ interface MobileRouteResultEntry {
   result: unknown;
 }
 
-const ENTERPRISE_DIRECTORY_NAME = '企业目录';
 const DEFAULT_DOCUMENT_TITLE = 'Locode Applications Runtime';
 const SENSITIVE_RUNTIME_QUERY_KEYS = ['token', 'unit'] as const;
 const RUNTIME_ROUTE_QUERY_KEYS = ['pageId', 'fileId', 'applicationId'] as const;
@@ -502,14 +495,6 @@ function getMobileRouteTransitionClassName(
     `runtime-mobile-route-${phase}`,
     `runtime-mobile-route-${phase}-${direction}`,
   ].join(' ');
-}
-
-function pickEnterpriseDirectoryId(directories: LocodeLdapDirectory[]): string | undefined {
-  return (
-    directories.find((item) => item.directoryName === ENTERPRISE_DIRECTORY_NAME)?.directoryId ??
-    directories.find((item) => item.directoryName.includes('企业'))?.directoryId ??
-    directories[0]?.directoryId
-  );
 }
 
 export function App() {
@@ -1046,9 +1031,10 @@ export function App() {
           ...(sessionUserAvatarUrl ? { avatarUrl: sessionUserAvatarUrl } : {}),
         }
       : undefined;
-    const documentsTopUnit = auth.state.status === 'authenticated'
-      ? (auth.state.loginInfo?.topUnit ?? routeContext.unit)
-      : routeContext.unit;
+    const documentsTopUnit =
+      auth.state.status === 'authenticated'
+        ? (auth.state.loginInfo?.topUnit ?? routeContext.unit)
+        : routeContext.unit;
     return (
       <Layout className="documents-shell">
         <DocumentsShell
@@ -1074,20 +1060,18 @@ export function App() {
     return (
       <LoginPage
         appName={runtimeShellApplicationName}
+        ldapDirectories={auth.ldapDirectories}
+        ldapDirectoriesLoading={auth.ldapDirectoriesLoading}
         loadCaptcha={auth.loadCaptcha}
         onLogin={async (values) => {
-          const directoryId =
-            pickEnterpriseDirectoryId(auth.ldapDirectories) ??
-            pickEnterpriseDirectoryId(await auth.loadLdapDirectories());
-          if (!directoryId) {
-            throw new Error('未找到可登录的企业目录');
-          }
           const loggedIn = await auth.login({
             username: values.username,
             password: values.password,
             checkCode: values.checkCode,
-            mode: 'ldap',
-            directoryId,
+            mode: values.mode,
+            ...(values.mode === 'ldap' && values.directoryId
+              ? { directoryId: values.directoryId }
+              : {}),
           });
           if (!loggedIn) {
             throw new Error('登录失败，请检查账号或密码');

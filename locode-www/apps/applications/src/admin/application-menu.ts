@@ -30,32 +30,106 @@ function compareApplicationMenuModuleOrder(
   return 0;
 }
 
+interface ApplicationMenuTreeNode {
+  moduleInfo: ApplicationMenuModule;
+  children: ApplicationMenuTreeNode[];
+  sourceOrder: number;
+}
+
+function extractApplicationMenuRecords(value: unknown): Record<string, unknown>[] {
+  if (Array.isArray(value)) {
+    return value.filter(isRecord);
+  }
+  if (!isRecord(value)) {
+    return [];
+  }
+  if (value.moduleId !== undefined || value.id !== undefined) {
+    return [value];
+  }
+  for (const key of ['data', 'list', 'objList', 'rows', 'records']) {
+    const nested = value[key];
+    if (Array.isArray(nested)) {
+      return nested.filter(isRecord);
+    }
+  }
+  return [];
+}
+
+function normalizeApplicationMenuModule(item: Record<string, unknown>): ApplicationMenuModule {
+  const orderInd = item.orderInd === null || item.orderInd === '' ? NaN : Number(item.orderInd);
+  return {
+    moduleId: String(item.moduleId ?? item.id ?? ''),
+    moduleName: String(item.moduleName ?? item.name ?? '未命名模块'),
+    moduleType:
+      typeof item.moduleType === 'string' && item.moduleType ? item.moduleType : undefined,
+    preModuleId: undefined,
+    pageCode: typeof item.pageCode === 'string' && item.pageCode ? item.pageCode : undefined,
+    moduleUrl: typeof item.moduleUrl === 'string' ? item.moduleUrl : undefined,
+    iconUri: typeof item.iconUri === 'string' && item.iconUri ? item.iconUri : undefined,
+    orderInd: Number.isFinite(orderInd) ? orderInd : undefined,
+  };
+}
+
+function isVisibleApplicationMenuRecord(item: Record<string, unknown>): boolean {
+  const isInToolbar = item.isInToolbar;
+  return (
+    (isInToolbar === true ||
+      (typeof isInToolbar === 'string' && isInToolbar.trim().toUpperCase() === 'T')) &&
+    item.moduleType === 'O'
+  );
+}
+
+function compareApplicationMenuTreeNodeOrder(
+  left: ApplicationMenuTreeNode,
+  right: ApplicationMenuTreeNode,
+): number {
+  return (
+    compareApplicationMenuModuleOrder(left.moduleInfo, right.moduleInfo) ||
+    left.sourceOrder - right.sourceOrder
+  );
+}
+
+function buildApplicationMenuTree(value: unknown): ApplicationMenuTreeNode[] {
+  let sourceOrder = 0;
+
+  const visit = (currentValue: unknown): ApplicationMenuTreeNode[] => {
+    const visibleNodes: ApplicationMenuTreeNode[] = [];
+    for (const item of extractApplicationMenuRecords(currentValue)) {
+      const currentSourceOrder = sourceOrder;
+      sourceOrder += 1;
+      const moduleInfo = normalizeApplicationMenuModule(item);
+      const children = visit(item.children);
+
+      if (!moduleInfo.moduleId || !isVisibleApplicationMenuRecord(item)) {
+        visibleNodes.push(...children);
+        continue;
+      }
+
+      visibleNodes.push({ moduleInfo, children, sourceOrder: currentSourceOrder });
+    }
+    return visibleNodes.sort(compareApplicationMenuTreeNodeOrder);
+  };
+
+  return visit(value);
+}
+
+function flattenApplicationMenuTree(
+  nodes: ApplicationMenuTreeNode[],
+  applicationId: string,
+): ApplicationMenuModule[] {
+  return nodes.flatMap((node) => {
+    const moduleInfo = { ...node.moduleInfo, preModuleId: applicationId };
+    return [moduleInfo, ...flattenApplicationMenuTree(node.children, moduleInfo.moduleId)];
+  });
+}
+
 export async function loadApplicationMenuModules(
   applicationId: string,
 ): Promise<ApplicationMenuModule[]> {
-  const data = await client.request<unknown>(`/app/module/list/${applicationId}`, {
-    query: { onlyMenu: true },
-  });
-  const list = Array.isArray(data) ? data : [];
-  return list
-    .filter(isRecord)
-    .map((item) => {
-      const orderInd = item.orderInd === null || item.orderInd === '' ? NaN : Number(item.orderInd);
-      return {
-        moduleId: String(item.moduleId ?? item.id ?? ''),
-        moduleName: String(item.moduleName ?? item.name ?? '未命名模块'),
-        moduleType:
-          typeof item.moduleType === 'string' && item.moduleType ? item.moduleType : undefined,
-        preModuleId:
-          typeof item.preModuleId === 'string' && item.preModuleId ? item.preModuleId : undefined,
-        pageCode: typeof item.pageCode === 'string' && item.pageCode ? item.pageCode : undefined,
-        moduleUrl: typeof item.moduleUrl === 'string' ? item.moduleUrl : undefined,
-        iconUri: typeof item.iconUri === 'string' && item.iconUri ? item.iconUri : undefined,
-        orderInd: Number.isFinite(orderInd) ? orderInd : undefined,
-      };
-    })
-    .filter((item) => item.moduleId && item.moduleType === 'O')
-    .sort(compareApplicationMenuModuleOrder);
+  const data = await client.request<unknown>(
+    `/sys/auth/modules/${encodeURIComponent(applicationId)}`,
+  );
+  return flattenApplicationMenuTree(buildApplicationMenuTree(data), applicationId);
 }
 
 export function getApplicationMenuModuleKey(moduleInfo: ApplicationMenuModule): string {

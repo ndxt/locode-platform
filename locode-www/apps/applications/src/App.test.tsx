@@ -273,30 +273,45 @@ describe('applications App', () => {
         moduleId: 'module-parent',
         moduleName: '父级菜单',
         moduleType: 'O',
+        isInToolbar: 'T',
         preModuleId: 'app-from-page',
-      },
-      {
-        applicationId: 'app-from-page',
-        moduleId: 'module-page-1',
-        moduleName: '运行菜单',
-        moduleType: 'O',
-        preModuleId: 'module-parent',
-        pageCode: 'page-1',
-      },
-      {
-        applicationId: 'app-from-page',
-        moduleId: 'module-common',
-        moduleName: '通用模块',
-        moduleType: 'C',
-        preModuleId: 'app-from-page',
-      },
-      {
-        applicationId: 'app-from-page',
-        moduleId: 'module-page-2',
-        moduleName: '第二页',
-        moduleType: 'O',
-        preModuleId: 'module-parent',
-        pageCode: 'page-2',
+        children: [
+          {
+            applicationId: 'app-from-page',
+            moduleId: 'module-page-1',
+            moduleName: '运行菜单',
+            moduleType: 'O',
+            isInToolbar: 'T',
+            preModuleId: 'module-parent',
+            pageCode: 'page-1',
+          },
+          {
+            applicationId: 'app-from-page',
+            moduleId: 'module-common',
+            moduleName: '通用模块',
+            moduleType: 'C',
+            isInToolbar: 'T',
+            preModuleId: 'module-parent',
+          },
+          {
+            applicationId: 'app-from-page',
+            moduleId: 'module-denied',
+            moduleName: '未授权菜单',
+            moduleType: 'O',
+            isInToolbar: 'F',
+            preModuleId: 'module-parent',
+            pageCode: 'denied-page',
+          },
+          {
+            applicationId: 'app-from-page',
+            moduleId: 'module-page-2',
+            moduleName: '第二页',
+            moduleType: 'O',
+            isInToolbar: true,
+            preModuleId: 'module-parent',
+            pageCode: 'page-2',
+          },
+        ],
       },
     ]);
   });
@@ -358,9 +373,9 @@ describe('applications App', () => {
     expect(document.querySelector('.admin-sider')).not.toBeInTheDocument();
     expect(screen.queryByText('父级菜单')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '打开应用外观设置' })).not.toBeInTheDocument();
-    expect(mocks.locodeRequest).not.toHaveBeenCalledWith('/app/module/list/app-from-page', {
-      query: { onlyMenu: true },
-    });
+    expect(
+      mocks.locodeRequest.mock.calls.some(([path]) => path === '/sys/auth/modules/app-from-page'),
+    ).toBe(false);
   });
 
   it('persists swagger hash auth and removes token and unit from the address bar', async () => {
@@ -431,11 +446,10 @@ describe('applications App', () => {
     await waitFor(() => expect(document.title).toBe('应用一 - 运行菜单'));
     expect(screen.queryByLabelText('breadcrumb')).not.toBeInTheDocument();
     expect(screen.queryByText('通用模块')).not.toBeInTheDocument();
+    expect(screen.queryByText('未授权菜单')).not.toBeInTheDocument();
     expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-1');
     expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-page');
-    expect(mocks.locodeRequest).toHaveBeenCalledWith('/app/module/list/app-from-page', {
-      query: { onlyMenu: true },
-    });
+    expect(mocks.locodeRequest).toHaveBeenCalledWith('/sys/auth/modules/app-from-page');
     await waitFor(() => {
       expect(mocks.runtimeFetch).toHaveBeenCalledWith('/api/runtime-check');
     });
@@ -482,6 +496,7 @@ describe('applications App', () => {
           moduleId: 'module-page-1',
           moduleName: '运行菜单',
           moduleType: 'O',
+          isInToolbar: 'T',
           preModuleId: 'app-from-page',
           pageCode: 'page-1',
         },
@@ -1523,29 +1538,44 @@ describe('applications App', () => {
     mocks.locodeRequest.mockResolvedValue([
       {
         applicationId: 'app-empty',
+        moduleId: 'module-denied',
+        moduleName: '未授权入口',
+        moduleType: 'O',
+        isInToolbar: 'F',
+        preModuleId: 'app-empty',
+        pageCode: 'denied-page',
+        orderInd: 0,
+      },
+      {
+        applicationId: 'app-empty',
         moduleId: 'module-parent',
         moduleName: '父级菜单',
         moduleType: 'O',
+        isInToolbar: 'T',
         preModuleId: 'app-empty',
         orderInd: 1,
+        children: [
+          {
+            applicationId: 'app-empty',
+            moduleId: 'module-child',
+            moduleName: '首个子页面',
+            moduleType: 'O',
+            isInToolbar: 'T',
+            preModuleId: 'module-parent',
+            pageCode: 'first-child-page',
+            orderInd: 1,
+          },
+        ],
       },
       {
         applicationId: 'app-empty',
         moduleId: 'module-sibling',
         moduleName: '平级页面',
         moduleType: 'O',
+        isInToolbar: 'T',
         preModuleId: 'app-empty',
         pageCode: 'sibling-page',
         orderInd: 2,
-      },
-      {
-        applicationId: 'app-empty',
-        moduleId: 'module-child',
-        moduleName: '首个子页面',
-        moduleType: 'O',
-        preModuleId: 'module-parent',
-        pageCode: 'first-child-page',
-        orderInd: 3,
       },
     ]);
     mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
@@ -1563,10 +1593,9 @@ describe('applications App', () => {
     renderApp();
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('首个菜单页面');
-    expect(mocks.locodeRequest).toHaveBeenCalledWith('/app/module/list/app-empty', {
-      query: { onlyMenu: true },
-    });
+    expect(mocks.locodeRequest).toHaveBeenCalledWith('/sys/auth/modules/app-empty');
     expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('first-child-page');
+    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalledWith('denied-page');
     expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalledWith('sibling-page');
     await waitFor(() => {
       expect(
@@ -1651,7 +1680,9 @@ describe('applications App', () => {
         moduleId: 'module-parent',
         moduleName: '父级菜单',
         moduleType: 'O',
+        isInToolbar: 'T',
         preModuleId: 'app-empty',
+        children: [],
       },
     ]);
 
