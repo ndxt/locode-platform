@@ -85,21 +85,21 @@ function buildFlowNodePayload(
 const FLOW_APPROVE_MACRO_ASSET = {
   id: 'approveMacro',
   type: 'approveMacro',
-  name: '审批环节',
+  name: '审批环节(宏)',
   description:
     '业务语义配置审批：会签/或签/票决（并行展开）或逐层/自由链（串行），出口自动预填通过/否决条件。',
   icon: 'Stamp',
   color: '#7c2d92',
   extra: {
-    nodeGroup: 'macro',
+    nodeGroup: 'other',
   },
   sourceType: 'workflow-approve-macro',
-  groupId: 'macro',
-  groupName: '审批',
+  groupId: 'other',
+  groupName: '其他',
   dragPayload: {
     kind: 'workflow-approve-macro',
     type: 'approveMacro',
-    label: '审批环节',
+    label: '审批环节(宏)',
     description: '审批环节宏：拖入后展开为审批节点组合',
     icon: 'Stamp',
     meta: { color: '#7c2d92' },
@@ -115,11 +115,6 @@ export function buildFlowPaletteAssets(): PaletteAssetGroup[] {
   ] as const;
 
   return [
-    {
-      id: 'macro',
-      name: '审批',
-      assets: [FLOW_APPROVE_MACRO_ASSET],
-    },
     ...groupConfigs.map((groupConfig) => ({
       id: groupConfig.id,
       name: groupConfig.name,
@@ -149,26 +144,30 @@ export function buildFlowPaletteAssets(): PaletteAssetGroup[] {
     {
       id: 'other',
       name: '其他',
-      assets: FLOW_DESIGN_NODE_DEFINITIONS.map((definition) => ({
-        id: definition.type,
-        type: definition.type,
-        name: definition.label,
-        description: definition.description,
-        icon: definition.icon,
-        color: definition.color,
-        extra: {
-          nodeGroup: 'other',
-        },
-        sourceType: 'workflow-flow-node',
-        groupId: 'other',
-        groupName: '其他',
-        dragPayload: buildFlowNodePayload(definition),
-        draggable: true,
-        insertable: true,
-        visibility: {
-          sidebar: true,
-        },
-      })),
+      // 审批环节(宏) 固定在"其他"组第一位（2026-08-31 起取消独立"审批"类别）
+      assets: [
+        FLOW_APPROVE_MACRO_ASSET,
+        ...FLOW_DESIGN_NODE_DEFINITIONS.map((definition) => ({
+          id: definition.type,
+          type: definition.type,
+          name: definition.label,
+          description: definition.description,
+          icon: definition.icon,
+          color: definition.color,
+          extra: {
+            nodeGroup: 'other',
+          },
+          sourceType: 'workflow-flow-node',
+          groupId: 'other',
+          groupName: '其他',
+          dragPayload: buildFlowNodePayload(definition),
+          draggable: true,
+          insertable: true,
+          visibility: {
+            sidebar: true,
+          },
+        })),
+      ],
     },
   ];
 }

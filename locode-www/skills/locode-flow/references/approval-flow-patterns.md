@@ -72,7 +72,7 @@ countersign guard).
 
 ## Approve Macro Expansion and Hand-Built Equivalents
 
-The editor "审批环节" macro expands to real node combinations (three equivalent paths:
+The editor "审批环节(宏)" macro (in the palette's "其他" group, first entry) expands to real node combinations (three equivalent paths:
 drag the macro / hand-build C and configure `approve` / expand the macro then tweak):
 
 - `S` / `O` / `W` (parallel modes): `instance` node with `multiInstType: "U"`
