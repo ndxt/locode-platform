@@ -38,8 +38,11 @@ Use this checklist before finalizing workflow JSON.
   directions (parallel without the wrapper, or serial behind the wrapper, are errors).
 - Approve node exits: a single exit edge may omit `transCondition` (backend takes the only
   edge), but with multiple exit edges every one must carry a non-empty condition — pass
-  `_approveResult == 'agree'`, reject `else`; the reject edge is present whenever
+  `_approveResult_<nodeCode> == 'agree'` (preferred; bare `_approveResult` still accepted),
+  reject `else`; the reject edge is present whenever
   `approve.reject` is `route`.
+- Approve nodes must set `properties.nodeCode`; exit conditions must reference the node's
+  current nodeCode (`_approveResult_<nodeCode>`), not a stale pre-rename one.
 - Result notification is opt-in via `noticeType: "R"` on the approve node.
 - Approval `commonly.properties.optCode` points to the approval handling page id/file option value.
 - Approval `commonly` node has `optType`, `roleType`, and the required `roleCode` or `powerExp`.

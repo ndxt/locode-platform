@@ -14,6 +14,7 @@ import {
 } from './flow-validation';
 import { collectFlowBranchRouteIssues } from './flow-branch-routes';
 import { collectFlowGroupRouteIssues } from './flow-groups';
+import { collectApproveExitCodeIssues } from './flow-approve-macro';
 
 const FLOW_DIAGNOSTIC_PROVIDER_ID = 'shenbi.flow.validation';
 
@@ -104,6 +105,19 @@ export async function collectFlowDiagnostics(
         `FLOW_REQUIRED_${issue.field.toUpperCase()}`,
         issue.message,
         createNodeAnchor(context.file.id, issue.groupId, issue.field),
+      ),
+    );
+  }
+
+  // 审批环节代码引用漂移（复审整改，E-4 配套）：出线条件引用的
+  // _approveResult_<X> 与该环节当前 nodeCode 不一致
+  for (const issue of collectApproveExitCodeIssues(context.content)) {
+    diagnostics.push(
+      createDiagnostic(
+        context,
+        'FLOW_APPROVE_EXIT_CODE_MISMATCH',
+        issue.message,
+        createNodeAnchor(context.file.id, issue.approveNodeId, 'transCondition'),
       ),
     );
   }

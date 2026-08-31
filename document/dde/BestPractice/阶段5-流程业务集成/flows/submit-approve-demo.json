@@ -1,0 +1,152 @@
+{
+  "description": "审批提交 Demo（阶段5 补充，审批方案 R5 配套）：defineData 模拟审批表单输出（真实接入时参数取自办理页表单：nodeInstId 来自待办参数，userCode/unitCode 来自登录上下文，approvalResult/approvalOpinion 来自双按钮与意见框，optType 由表单侧按审批宏结果给 approve/reject）→ submitFlow 提交审批（审批节点交互式提交必须携带 approvalResult（agree/agree2/reject），否则被 667 拒绝；F 自由链转审传 nextApprover、办理人显式驳回发起人传 rejectAction=toStart）→ sqlWrite(insert 追加) 写操作流水 biz_flow_opt_log（OPT_TYPE 按审批宏结果写业务语义 approve/reject，OPT_RESULT_TAG 落 agree/reject 定性，OPT_CONTENT 落审批意见）。",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {}
+    },
+    {
+      "id": "approveForm",
+      "type": "defineData",
+      "name": "模拟审批表单输出",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": {
+          "nodeInstId": "{{nodeInstId}}",
+          "userCode": "{{userCode}}",
+          "unitCode": "{{unitCode}}",
+          "approvalResult": "{{approvalResult}}",
+          "approvalOpinion": "{{approvalOpinion}}",
+          "nextApprover": "{{nextApprover}}",
+          "flowInstId": "{{flowInstId}}",
+          "nodeCode": "{{nodeCode}}",
+          "nodeName": "{{nodeName}}",
+          "runToken": "{{runToken}}",
+          "optType": "{{optType}}"
+        }
+      }
+    },
+    {
+      "id": "submitApprove",
+      "type": "submitFlow",
+      "name": "提交审批",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "nodeInstId": "${nodeInstId}",
+        "userCode": "${userCode}",
+        "unitCode": "${unitCode}",
+        "approvalResult": "${approvalResult}",
+        "approvalOpinion": "${approvalOpinion}",
+        "nextApprover": "${nextApprover}"
+      }
+    },
+    {
+      "id": "insertLog",
+      "type": "sqlWrite",
+      "name": "追加操作流水",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "tableId": "{{logTableId}}",
+        "writeType": "insert",
+        "saveAsWhole": true,
+        "batchSize": "200",
+        "data": {
+          "__type__": "variable",
+          "value": "approveForm"
+        },
+        "fieldMap": {
+          "__type__": "list-as-map",
+          "value": [
+            {
+              "key": "FLOW_INST_ID",
+              "value": "${flowInstId}"
+            },
+            {
+              "key": "NODE_INST_ID",
+              "value": "${nodeInstId}"
+            },
+            {
+              "key": "NODE_CODE",
+              "value": "${nodeCode}"
+            },
+            {
+              "key": "NODE_NAME",
+              "value": "${nodeName}"
+            },
+            {
+              "key": "RUN_TOKEN",
+              "value": "${runToken}"
+            },
+            {
+              "key": "OPT_TYPE",
+              "value": "${optType}"
+            },
+            {
+              "key": "OPT_USER",
+              "value": "${userCode}"
+            },
+            {
+              "key": "OPT_UNIT",
+              "value": "${unitCode}"
+            },
+            {
+              "key": "OPT_CONTENT",
+              "value": "${approvalOpinion}"
+            },
+            {
+              "key": "OPT_RESULT_TAG",
+              "value": "${approvalResult}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回提交结果",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "state"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "sourceNodeId": "start",
+      "targetNodeId": "approveForm",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "e2",
+      "sourceNodeId": "approveForm",
+      "targetNodeId": "submitApprove",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "e3",
+      "sourceNodeId": "submitApprove",
+      "targetNodeId": "insertLog",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "e4",
+      "sourceNodeId": "insertLog",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T"
+    }
+  ]
+}

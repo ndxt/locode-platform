@@ -40,6 +40,19 @@
 >   nextApprover 宽松语义 javadoc 对齐；后端 W 参数校验改 try-catch 十进制解析
 >   （`0x10` 类十六进制先过检后炸的口径分叉，与前端 mjs/面板统一）。
 >
+> **复审反省整改（2026-08-31，四项）**：增强批二次反省（过分设计/最佳实践对齐）后修复——
+> - `_approveOpinions` 死变量（M1 后钩子内注册无消费方）→ 删裸名注册，意见列表落
+>   `_approveOpinions_<nodeCode>` 全局副本（兑现 §4.3a 文书生成场景）；
+> - E-4 改名漂移防护：出线条件引用 `_approveResult_<X>` 与当前 nodeCode 不一致即报错
+>   （插件诊断 + 保存阻断 + skill 校验脚本三处同规则，报错附建议修复文本）——
+>   不采用"改名联动改写"，因为 nodeCode 是跨文档 API 面且线条件所有权归用户；
+> - A5-1 结果通知不再落 FlowWarning（预警表语义是时限预警，结果通知非预警且无消费方；
+>   审计归业务操作流水表；催办 W 落表保留——dailyLimit 配额依赖）；
+> - 阶段5 flows/ 补审批提交示例 submit-approve-demo.json（submitFlow 带
+>   approvalResult/approvalOpinion/nextApprover，OPT_TYPE/OPT_RESULT_TAG 按审批宏语义）。
+> 测试：意见副本落库断言、改名漂移正反例（插件 + mjs）、通知不落表断言——
+> core 74 / 集成 32 / 插件 97 全绿。
+>
 > **复审增强批（2026-08-29，E-1~E-6 全部落地）**：典型场景复审（结论：方案无需重构，
 > 体验层补齐）后的增强清单，逐项实现——
 > - **E-1** 审批人存在性校验：F 加签人/L 列表人员/首审人的 userCode 在用户库不存在

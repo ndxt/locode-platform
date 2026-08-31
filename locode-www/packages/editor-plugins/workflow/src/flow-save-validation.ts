@@ -1,6 +1,7 @@
 import type { FlowDocumentSchema } from './types';
 import { collectFlowBranchRouteIssues, normalizeFlowBranchRoutes } from './flow-branch-routes';
 import { collectFlowGroupRouteIssues } from './flow-groups';
+import { collectApproveExitCodeIssues } from './flow-approve-macro';
 
 export const FLOW_ONLY_START_END_SAVE_MESSAGE =
   '画布中只有开始和结束节点，请至少添加一个业务节点。';
@@ -29,6 +30,12 @@ export function getFlowSaveBlockReason(
     const branchIssues = collectFlowBranchRouteIssues(normalizeFlowBranchRoutes(document));
     if (branchIssues.length > 0) {
       return branchIssues[0]!.message;
+    }
+    // 复审整改（E-4 配套）：审批出线条件引用的环节代码漂移即阻断保存——
+    // 静默错路由（PASS 走否决线）比报错更糟
+    const approveExitIssues = collectApproveExitCodeIssues(document);
+    if (approveExitIssues.length > 0) {
+      return approveExitIssues[0]!.message;
     }
   }
   return undefined;

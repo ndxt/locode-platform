@@ -124,18 +124,19 @@ stranding the chain on a nonexistent person.
 
 Consumable in transition conditions, DDE orchestration, and handling pages:
 
-| Variable                    | Written                                                                               | Content                                                                                                                                                                                     |
-| --------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `_approvals`                | computed live on demand                                                               | `[{userCode, result, opinion, time}]` plus `agreeCount / rejectCount / pendingCount / total`                                                                                                |
-| `_approveResult`            | on group convergence, **in-memory only** (evaluation context of the convergence hook) | `agree` / `reject` — **never persisted**; usable only in the approve node's own exit-line conditions (`_approveResult == 'agree'`), evaluated at convergence time                           |
-| `_approveOpinions`          | same as `_approveResult` — in-memory only                                             | `[{userCode, opinion, result}]`                                                                                                                                                             |
-| `_approveResult_<nodeCode>` | on group convergence, persisted at the **global layer**                               | same value as `_approveResult`; **the only cross-step consumption form** — downstream routing conditions, DDE orchestration, and notification templates must reference results by node code |
+| Variable                      | Written                                                                               | Content                                                                                                                                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `_approvals`                  | computed live on demand                                                               | `[{userCode, result, opinion, time}]` plus `agreeCount / rejectCount / pendingCount / total`                                                                                                |
+| `_approveResult`              | on group convergence, **in-memory only** (evaluation context of the convergence hook) | `agree` / `reject` — **never persisted**; usable only in the approve node's own exit-line conditions (`_approveResult == 'agree'`), evaluated at convergence time                           |
+| `_approveResult_<nodeCode>`   | on group convergence, persisted at the **global layer**                               | same value as `_approveResult`; **the only cross-step consumption form** — downstream routing conditions, DDE orchestration, and notification templates must reference results by node code |
+| `_approveOpinions_<nodeCode>` | on group convergence, persisted at the **global layer**                               | opinions JSON `[{userCode, opinion, result}]` — for document-generation DDE / notification templates (the bare `_approveOpinions` name was removed: it had no viable consumer after M1)     |
 
-Persistence rule (M1): bare names `_approveResult`/`_approveOpinions` are **never written
-to the variable store** — parallel approve groups share token layers and would overwrite
-each other. They exist only as transient values while the approve node's exit lines are
-evaluated. Any consumption beyond the approve node's own exit edges — downstream branch
-routers, DDE callbacks, notification templates — must use `_approveResult_<nodeCode>`.
+Persistence rule (M1): the bare name `_approveResult` is **never written to the variable
+store** — parallel approve groups share token layers and would overwrite each other. It
+exists only as a transient value while the approve node's exit lines are evaluated. Any
+consumption beyond the approve node's own exit edges — downstream branch routers, DDE
+callbacks, notification templates — must use the `_approveResult_<nodeCode>` /
+`_approveOpinions_<nodeCode>` persisted forms.
 `_approvals` is not stored either; it is aggregated on demand from the group instances
 when evaluated (e.g. `_approvals.agreeCount`, `_approvals.rejectCount` in a custom
 exit-line condition on the approve node itself).

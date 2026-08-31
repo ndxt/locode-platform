@@ -311,6 +311,21 @@ function validateApproveTopology(filePath, doc) {
       errors.push(`${filePath}: commonly node "${nodeId}" with optParam.approve must have a non-empty nodeCode (properties.nodeCode) — the conclusion variable _approveResult_<nodeCode> depends on it`);
     }
     const edges = outgoing.get(nodeId) || [];
+    // 复审整改（E-4 配套）：出线条件引用 _approveResult_<X> 时 X 必须等于当前 nodeCode——
+    // 改名漂移会导致条件静默失效且 PASS 落到 else 否决线；报错附建议修复文本
+    if (!isBlank(nodeCode)) {
+      const refPattern = /_approveResult_([A-Za-z0-9_]+)/g;
+      for (const edge of edges) {
+        const condition = String(edge.properties?.transCondition ?? '').trim();
+        if (!condition) continue;
+        for (const match of condition.matchAll(refPattern)) {
+          if (match[1] !== nodeCode) {
+            errors.push(`${filePath}: commonly node "${nodeId}" exit edge "${edge.id ?? ''}" references _approveResult_${match[1]} but the node code is "${nodeCode}" — change the condition to "_approveResult_${nodeCode} == 'agree'" (or revert the node code)`);
+            break; // 每条线只报一次
+          }
+        }
+      }
+    }
     if (edges.length === 0) {
       errors.push(`${filePath}: commonly node "${nodeId}" with optParam.approve must have at least one exit edge`);
     }

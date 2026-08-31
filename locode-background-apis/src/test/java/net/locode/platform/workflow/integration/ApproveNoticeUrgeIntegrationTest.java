@@ -34,7 +34,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * A5 通知与催办端到端集成测试（workflow-approve-mode-plan §4.6/§4.7）。
  *
  * <p>覆盖：A5-1 审批结果通知（节点 noticeType=R，收敛时通知发起人+已审批人，
- * FlowWarning 落 type=A 记录，通道与超时预警一致 method=warning）；A5-2 人工催办
+ * 通道与超时预警一致 method=warning；复审整改后不落 FlowWarning——结果通知非预警，
+ * 审计归业务操作流水）；A5-2 人工催办
  * （活动待办发 NotificationCenter 提醒 + 落 FlowWarning type=W——催办与超时预警
  * 同一概念同一类型；approve.urge.dailyLimit 按日限次超限抛 666；动态分配节点
  * 无办理人拒绝 654；非活动节点拒绝 654）。</p>
@@ -113,7 +114,7 @@ class ApproveNoticeUrgeIntegrationTest {
         }
     }
 
-    /** A5-1 通过收敛：noticeType=R 时发起人+已审批人收通知，落 type=A 记录 */
+    /** A5-1 通过收敛：noticeType=R 时发起人+已审批人收通知（复审整改：不落预警表） */
     @Test
     void resultNotice_passConverge_notifiesCreatorAndApprovers() {
         seedFlowDefine("L", "approverList", "end", null, "R", null);
@@ -126,16 +127,11 @@ class ApproveNoticeUrgeIntegrationTest {
         assertEquals(FlowInstance.FLOW_STATE_COMPLETE,
                 flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
 
-        // FlowWarning 落 type=A：接收人=发起人+已审批人，文案含"通过"
+        // 复审整改（2026-08-31）：结果通知不落 FlowWarning——预警表语义是时限预警，
+        // 结果通知不是预警且无消费方；审计归业务操作流水表（阶段5）
         List<FlowWarning> warnings = flowWarningDao.listFlowWarningByNodeInst(
                 cFirst.getNodeInstId(), PageDesc.createNotPaging());
-        assertEquals(1, warnings.size(), "收敛时应落一条审批结果通知记录");
-        FlowWarning warning = warnings.get(0);
-        assertEquals(FlowWarning.WARNING_TYPE_APPROVE_RESULT, warning.getWarningType());
-        assertEquals("N", warning.getObjType());
-        assertTrue(warning.getSendUsers().contains("creator"), "发起人应收到结果通知");
-        assertTrue(warning.getSendUsers().contains("u1"), "已审批人应收到结果通知");
-        assertTrue(warning.getWarningMsg().contains("通过"));
+        assertTrue(warnings.isEmpty(), "结果通知不应落预警表");
 
         // 通知通道与超时预警一致：逐人 sendMessage、method=warning、tag=节点实例
         assertEquals(2, recorder.messages.size(), "发起人与审批人各一条");
@@ -144,6 +140,7 @@ class ApproveNoticeUrgeIntegrationTest {
             assertEquals("warning", message.getOptMethod());
             assertEquals(cFirst.getNodeInstId(), message.getOptTag());
             assertTrue(message.getMsgSubject().contains("审批通过"));
+            assertTrue(message.getMsgContent().contains("通过"));
         }
         assertTrue(recorder.receivers.contains("creator"));
         assertTrue(recorder.receivers.contains("u1"));
@@ -163,11 +160,10 @@ class ApproveNoticeUrgeIntegrationTest {
                 flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
         List<FlowWarning> warnings = flowWarningDao.listFlowWarningByNodeInst(
                 cFirst.getNodeInstId(), PageDesc.createNotPaging());
-        assertEquals(1, warnings.size());
-        assertEquals(FlowWarning.WARNING_TYPE_APPROVE_RESULT, warnings.get(0).getWarningType());
-        assertTrue(warnings.get(0).getWarningMsg().contains("否决"));
+        assertTrue(warnings.isEmpty(), "否决通知同样不落预警表");
         assertEquals(2, recorder.messages.size());
         assertTrue(recorder.messages.get(0).getMsgSubject().contains("否决"));
+        assertTrue(recorder.messages.get(0).getMsgContent().contains("否决"));
     }
 
     /** A5-1 未配 noticeType=R：收敛不通知、不落 A 记录（旁路可关） */

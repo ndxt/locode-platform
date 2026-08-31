@@ -776,13 +776,15 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
 
     /**
      * 写审批结论变量（A2-4，§4.3a）。M1 白盒审查修复后的口径：
-     * <b>裸名 _approveResult/_approveOpinions 只写本次求值上下文（innerVariable，
-     * 内存、仅收敛钩子内出口线求值可用），不落库</b>——组令牌层在深度 1 是全局层 "T"，
-     * 并行分支的 L/F 组与主干串行多审批节点共享同一层，后收敛组会覆盖先收敛组的裸名，
-     * 跨组下游按裸名读到的是别人的结果；同分支层（深度 ≥2）也存在分支内串行多组
-     * 先后覆盖。落库持久化只写全局层副本 _approveResult_&lt;nodeCode&gt;
+     * <b>裸名 _approveResult 只写本次求值上下文（innerVariable，内存、仅收敛钩子内
+     * 出口线求值可用），不落库</b>——组令牌层在深度 1 是全局层 "T"，并行分支的 L/F 组
+     * 与主干串行多审批节点共享同一层，后收敛组会覆盖先收敛组的裸名。落库持久化只写
+     * 全局层副本 _approveResult_&lt;nodeCode&gt; / _approveOpinions_&lt;nodeCode&gt;
      * （按环节节点代码命名、并行同名天然防互踩）——跨环节/跨分支/异步（DDE 回调、
-     * 通知模板）消费一律用该显式形式。
+     * 通知模板、文书生成）消费一律用该显式形式。
+     * <p>复审整改（2026-08-31）：裸名 _approveOpinions 是 M1 后的死变量——钩子内唯一
+     * 求值场景是布尔出口条件（列表无意义），钩子外不落库不可见；删除裸名注册，
+     * 意见列表落 _approveOpinions_&lt;nodeCode&gt; 兑现 §4.3a 的文书生成承诺。</p>
      */
     private void saveApproveConclusions(FlowInstance flowInst, NodeInstance nodeInst, NodeInfo currNode,
                                         ApproveVerdict verdict, FlowVariableTranslate flowVarTrans) {
@@ -805,21 +807,25 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         if (StringUtils.isNotBlank(currNode.getNodeCode())) {
             flowVariableService.saveFlowVariable(flowInst.getFlowInstId(),
                     "_approveResult_" + currNode.getNodeCode(), result);
+            // 意见列表全局层副本（复审整改）：供文书生成 DDE/通知模板异步消费
+            flowVariableService.saveFlowVariable(flowInst.getFlowInstId(),
+                    "_approveOpinions_" + currNode.getNodeCode(), opinionsJson);
             // 增强批 E-4：nodeCode 形式同步注册到本次求值上下文——出口线条件与
             // 下游消费统一用 _approveResult_<nodeCode> 一种写法（持久化副本走
             // findFlowVariable 构造期缓存，钩子内即时求值需 innerVariable 通道）
             flowVarTrans.setInnerVariable("_approveResult_" + currNode.getNodeCode(), groupToken, result);
         }
         flowVarTrans.setInnerVariable("_approveResult", groupToken, result);
-        flowVarTrans.setInnerVariable("_approveOpinions", groupToken, opinionsJson);
     }
 
     /**
      * 审批结果通知（A5-1，§4.7）：noticeType=R 的审批环节通过/否决收敛时，
      * 通知发起人与已审批人。与超时预警（FlowTimedTaskImpl.doNodeAlertWarning）
-     * 通道与方法保持一致：NotificationCenter 逐人 sendMessage + NoticeMessage
-     * （module=workflow/method=warning/tag=nodeInstId）+ FlowWarning 落表
-     * （warningType=A）。通知为旁路能力：失败不影响流转。
+     * 通道保持一致：NotificationCenter 逐人 sendMessage + NoticeMessage
+     * （module=workflow/method=warning/tag=nodeInstId）。通知为旁路能力：失败不影响流转。
+     * <p>复审整改（2026-08-31）：结果通知不落 FlowWarning——预警表语义是时限预警
+     * 记录，审批结果通知不是预警且无消费方（通知有 NotificationCenter 消息记录，
+     * 审计按阶段5 归业务操作流水表）；催办的 W 落表保留（dailyLimit 配额依赖它）。</p>
      */
     private void sendApproveResultNotice(FlowInstance flowInst, NodeInstance nodeInst,
                                          NodeInfo currNode, ApproveVerdict verdict) {
@@ -851,10 +857,6 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                     .module("workflow").method("warning").tag(nodeInst.getNodeInstId());
             notificationCenter.sendMessage("system", receiver, noticeMessage);
         }
-        FlowWarning flowWarning = FlowWarning.of(FlowWarning.WARNING_TYPE_APPROVE_RESULT, "N",
-                flowInst.getFlowInstId(), nodeInst.getNodeInstId(),
-                StringBaseOpt.castObjectToString(receivers), message);
-        flowWarningDao.saveNewObject(flowWarning);
     }
 
     /**

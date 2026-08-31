@@ -161,7 +161,14 @@ class ApproveConvergenceIntegrationTest {
 
         submitApprover(instance.getFlowInstId(), "1.1", "u1", "agree");
         submitApprover(instance.getFlowInstId(), "1.2", "u2", "agree");
-        List<String> afterLast = submitApprover(instance.getFlowInstId(), "1.3", "u3", "agree");
+        // 末人带意见提交（_approveOpinions_<nodeCode> 副本断言用）
+        NodeInstance last = findByToken(listNodeInstances(instance.getFlowInstId()), "1.3");
+        SubmitOptOptions lastOptions = SubmitOptOptions.create().nodeInst(last.getNodeInstId());
+        lastOptions.setUserCode("u3");
+        lastOptions.setUnitCode(UNIT_CODE);
+        lastOptions.setNodeOptTag("agree");
+        lastOptions.setNodeOptDesc("同意，材料齐全");
+        List<String> afterLast = flowExecutionService.submitOpt(lastOptions, buildContext());
 
         // 末人提交收敛通过：流转到 F 结束节点（返回 "0" 流程结束信号）
         assertEquals(Collections.singletonList("0"), afterLast, "组收敛通过应经通过线流转至结束节点");
@@ -174,6 +181,14 @@ class ApproveConvergenceIntegrationTest {
         assertEquals("agree", flowVariableDao.getFlowVariableById(
                 instance.getFlowInstId(), NodeInstance.RUN_TOKEN_GLOBAL, "_approveResult_APPROVE").getVarValue(),
                 "全局层副本 _approveResult_<nodeCode> 应写入 agree");
+        // 复审整改（2026-08-31）：意见列表落 _approveOpinions_<nodeCode> 全局副本
+        // （文书生成 DDE 消费；裸名 _approveOpinions 死变量已删）
+        String opinions = flowVariableDao.getFlowVariableById(
+                instance.getFlowInstId(), NodeInstance.RUN_TOKEN_GLOBAL, "_approveOpinions_APPROVE")
+                .getVarValue();
+        assertTrue(opinions.contains("\"userCode\":\"u3\""), "意见副本应含审批人明细：" + opinions);
+        assertNull(flowVariableDao.getFlowVariableById(instance.getFlowInstId(), "1", "_approveOpinions"),
+                "裸名 _approveOpinions 不得落库");
 
         // nodeList 出参应带审批汇总（A2-6）
         List<NodeInstance> nodeList = flowRuntimeQueryService.listFlowInstNodes(instance.getFlowInstId());

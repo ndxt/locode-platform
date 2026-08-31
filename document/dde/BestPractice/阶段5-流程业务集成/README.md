@@ -139,7 +139,9 @@ biz_flow_task + 业务表 join）；详情页查 `biz_flow_opt_log` 按 (FLOW_IN
 
 1. 业务库执行 `sql/workflow-biz-tables.sql`（三表全建或按需建；表名/字段可调整）；
 2. 业务库注册为 DataService，并同步表元数据（f_meta_*，sqlWrite 前提）；
-3. 复制 `flows/` 下三个模板，替换占位符（见下表）；
+3. 复制 `flows/` 下四个模板，替换占位符（见下表）——其中 `submit-approve-demo.json`
+   为审批提交示例（submitFlow 带 approvalResult/approvalOpinion/nextApprover，
+   审批节点交互式提交必带结果枚举，缺省被 667 拒绝）；
 4. 不把真实数据库地址、账号、密码提交到模板或 flow JSON。
 
 | 占位符 | 含义 | 示例 |

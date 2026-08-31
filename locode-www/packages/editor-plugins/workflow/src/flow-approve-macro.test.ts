@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   FLOW_APPROVE_PASS_CONDITION,
   buildApprovePassCondition,
+  collectApproveExitCodeIssues,
   FLOW_APPROVE_REJECT_CONDITION,
   buildApproveEdgeDefaults,
   buildApproveMacroGraph,
@@ -190,6 +191,63 @@ describe('buildApproveEdgeDefaults（出线条件预填）', () => {
     });
     const approveNode = graph.nodes.find((node) => node.id === graph.approveNodeId);
     expect(approveNode?.data.properties.nodeCode).toBe('APPROVE_2');
+  });
+});
+
+describe('collectApproveExitCodeIssues（复审整改：环节代码改名漂移防护）', () => {
+  const approveNode = (nodeCode: string) => ({
+    id: 'n-approve',
+    type: 'commonly' as const,
+    x: 0,
+    y: 0,
+    properties: {
+      nodeCode,
+      nodeName: '部门会签',
+      optParam: JSON.stringify({ approve: { mode: 'S', reject: 'route' } }),
+    },
+  });
+  const docEdge = (startNodeId: string, transCondition: string) => ({
+    id: `e-${startNodeId}`,
+    type: 'flowEdge' as const,
+    startNodeId,
+    endNodeId: 'n-next',
+    properties: { transCondition },
+  });
+
+  it('条件引用与当前环节代码一致 → 不报', () => {
+    const issues = collectApproveExitCodeIssues({
+      nodes: [approveNode('SIGN')],
+      edges: [docEdge('n-approve', "_approveResult_SIGN == 'agree'"), docEdge('n-approve', 'else')],
+    });
+    expect(issues).toEqual([]);
+  });
+
+  it('改名漂移 → 报错且附建议修复文本', () => {
+    const issues = collectApproveExitCodeIssues({
+      nodes: [approveNode('SIGN')],
+      edges: [docEdge('n-approve', "_approveResult_OLD == 'agree'")],
+    });
+    expect(issues).toHaveLength(1);
+    expect(issues[0]!.approveNodeId).toBe('n-approve');
+    expect(issues[0]!.message).toContain("_approveResult_SIGN == 'agree'");
+  });
+
+  it('裸名兼容写法与非审批节点不报', () => {
+    const plain = {
+      id: 'n-plain',
+      type: 'commonly' as const,
+      x: 0,
+      y: 0,
+      properties: { nodeCode: 'PLAIN' },
+    };
+    const issues = collectApproveExitCodeIssues({
+      nodes: [approveNode('SIGN'), plain],
+      edges: [
+        docEdge('n-approve', "_approveResult == 'agree'"),
+        docEdge('n-plain', "_approveResult_SIGN == 'agree'"),
+      ],
+    });
+    expect(issues).toEqual([]);
   });
 });
 

@@ -1,7 +1,7 @@
 import { MarkerType } from '@xyflow/react';
 import type { Edge } from '@xyflow/react';
 import { DEFAULT_FLOW_EDGE_PROPERTIES, createFlowCanvasNode } from './flow-document';
-import type { FlowCanvasNode, FlowCanvasEdge } from './types';
+import type { FlowCanvasNode, FlowCanvasEdge, FlowDocumentSchema } from './types';
 
 /**
  * 审批环节宏（A3-1，workflow-approve-mode-plan §4.5）：
@@ -30,6 +30,9 @@ export const FLOW_APPROVE_PASS_CONDITION = "_approveResult == 'agree'";
 
 /** 通过线条件识别（裸名或 nodeCode 形式均算已通过线） */
 const APPROVE_PASS_CONDITION_PATTERN = /^_approveResult(_[A-Za-z0-9_]+)?\s*==\s*'agree'$/;
+
+/** 出线条件里引用的 _approveResult_<环节代码> 提取（识别后缀代码） */
+const APPROVE_RESULT_REF_PATTERN = /_approveResult_([A-Za-z0-9_]+)/g;
 /** 审批否决线流转条件（else 兜底） */
 export const FLOW_APPROVE_REJECT_CONDITION = 'else';
 
@@ -348,4 +351,60 @@ export function switchApproveMacroStructure(args: {
     buildMacroEdge(idFactory.edgeId(), routerNodeId, args.approveNodeId),
   ];
   return { nodes: [...args.nodes, routerNode], edges: nextEdges };
+}
+
+/** 审批环节代码引用漂移问题（校验用） */
+export interface ApproveExitCodeIssue {
+  approveNodeId: string;
+  edgeId?: string | undefined;
+  message: string;
+}
+
+/**
+ * 审批环节代码引用漂移检查（复审整改 2026-08-31，E-4 配套防护）：
+ * 审批节点出线条件引用 `_approveResult_<X>` 时，X 必须等于该节点当前 nodeCode——
+ * 改名后旧代码静默失效且 PASS 会落到 else 否决线（错路由比报错更糟）。
+ * 报错信息直接给出可采用的新条件文本。裸名 `_approveResult`（无后缀）为兼容
+ * 写法不报；nodeCode 缺失由必填规则另行报错（后端发布校验同名规则）。
+ */
+export function collectApproveExitCodeIssues(
+  document: Pick<FlowDocumentSchema, 'nodes' | 'edges'>,
+): ApproveExitCodeIssue[] {
+  const issues: ApproveExitCodeIssue[] = [];
+  for (const node of document.nodes) {
+    if (node.type !== 'commonly') {
+      continue;
+    }
+    if (parseApproveModeFromOptParam(node.properties?.optParam) === undefined) {
+      continue;
+    }
+    const nodeCode = String(node.properties?.nodeCode ?? '').trim();
+    if (!nodeCode) {
+      continue;
+    }
+    for (const edge of document.edges) {
+      if (edge.startNodeId !== node.id) {
+        continue;
+      }
+      const condition = String(edge.properties?.transCondition ?? '').trim();
+      if (!condition) {
+        continue;
+      }
+      for (const match of condition.matchAll(APPROVE_RESULT_REF_PATTERN)) {
+        const ref = match[1];
+        if (ref !== undefined && ref !== nodeCode) {
+          const nodeName = String(node.properties?.nodeName ?? node.id);
+          issues.push({
+            approveNodeId: node.id,
+            edgeId: edge.id,
+            message:
+              `环节「${nodeName}」的出线条件引用了 _approveResult_${ref}，但该环节当前代码为 ` +
+              `${nodeCode}——请改为 _approveResult_${nodeCode} == 'agree'（或改回环节代码）`,
+          });
+          break; // 每条线只报一次
+        }
+      }
+    }
+  }
+  return issues;
 }
