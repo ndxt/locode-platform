@@ -18,8 +18,8 @@ public class TenantUserDirectoryManagerImpl implements TenantUserDirectoryManage
     private TenantUserDirectoryDao tenantUserDirectoryDao;
 
     @Override
-    public List<TenantUserDirectory> listTenantUserDirectory(String topUnit) {
-        return tenantUserDirectoryDao.listTenantUserDirectory(topUnit);
+    public List<TenantUserDirectory> listTenantUserDirectory(String topUnit, Boolean canLogin) {
+        return tenantUserDirectoryDao.listTenantUserDirectory(topUnit, canLogin);
     }
 
     @Override

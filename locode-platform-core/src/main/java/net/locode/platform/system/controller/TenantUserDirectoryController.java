@@ -3,6 +3,7 @@ package net.locode.platform.system.controller;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import io.swagger.v3.oas.annotations.Operation;
@@ -99,8 +100,10 @@ public class TenantUserDirectoryController extends BaseController {
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
     public List<JSONObject> listDirectory(
-            @Parameter(description = "租户代码") @PathVariable String topUnit) {
-        return tenantUserDirectoryManager.listTenantUserDirectory(topUnit).stream()
+            @Parameter(description = "租户代码") @PathVariable String topUnit,
+            @Parameter(description = "是否可用于登录过滤：all 不过滤；true / false") @RequestParam(defaultValue = "all") String canLogin) {
+        return tenantUserDirectoryManager.listTenantUserDirectory(topUnit,
+                        BooleanBaseOpt.castObjectToBoolean(canLogin)).stream()
                 .map(this::toSafeDirectory)
                 .toList();
     }
