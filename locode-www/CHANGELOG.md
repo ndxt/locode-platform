@@ -1,5 +1,44 @@
 # CHANGELOG
 
+## cloud-v0.1.22 - 2026-08-31
+
+- Version: 0.1.22
+- Previous tag: cloud-v0.1.21
+- Source commit: fb6e0e728c28ae7dc7d992f25cf16c9607e4c258
+
+### Notes
+
+- Applications 支持普通账号与活动目录登录切换
+- Applications 菜单按账号角色授权加载
+
+### Changes
+
+- fb6e0e728 feat(applications): 支持登录模式切换与角色菜单
+- fa6240c49 fix(workflow): 审批增强批二次反省整改（死变量/改名漂移/通知落表/提交示例）
+- c726265ca revert(workflow): 回退增强批 E-3（待办/已办 DTO 审批投影）——按阶段5最佳实践
+- a949724b9 feat(workflow): 审批场景复审增强批 E-1~E-6（体验层补齐）
+- 35464bb84 Merge remote-tracking branch 'origin/master'
+- f61b52d7d docs(workflow): 交叉检查报告补 §6.1 跨节点令牌碰撞评估（结论暂不修复）
+- 64e959f68 fix(workflow): 审批方案交叉检查整改 R1-R8（减签/回退/并发/提交约束 + 文档工具修补）
+- 28b0a7444 feat(page): 新增流程实例图组件
+- 12ecc858c fix(mcp): 修复流程草稿转换与遗留资源发布
+- 42a5ae4e6 fix(workflow): 完善流程节点后台字段转换
+- 5adfa0cf5 fix(workflow): 审批方案白盒审查修复（M1-M6/H1 + 低危项 L2-L12）
+- 8821e9dc2 docs(workflow): 操作流水表 OPT_DESC 改名 OPT_CONTENT 并新增 OPT_RESULT_TAG
+- 7ad010a1c docs(workflow): 阶段5 最佳实践扩展为流程业务集成三表模型
+- 61548183e docs(skills): A6 locode-flow/locode-api 审批配置知识同步收尾
+- 8786c8e92 feat(workflow): A5 审批结果通知与人工催办（与超时预警同通道同概念）
+- 9976e45ea feat(workflow): A4-1 驳回动作 rejectAction=toStart（办理人显式驳回到发起人）
+- 993e03072 feat(workflow): A3 审批环节宏与逐层/自由链（L/F 串行重开 + V 型多实例）
+- 063e8db03 feat(workflow): A2 审批节点声明式收敛
+- 90f842830 feat(workflow): A1 审批结果语义与提交入口
+- f6d2fabc3 docs(workflow): 审批方案标注前加签addPreNode与F后加签区别，A6-6组件能力完整性对账
+- f94cd97c3 docs(workflow): 审批方案增第5模式F加签、同人自动沿用与场景全景边界
+- 6f68466c9 docs(workflow): 审批方案补出口选择机制与配置入口说明
+- b76071d38 docs(workflow): 审批方案增配置对比、代码修改清单，四个决策点定稿
+- e51fbbcdc docs(dde): optNodeCallParams 补两条易错警示
+- 260038e63 feat(workflow): P3a/P3b 待办同步模板交付与真实库集成测试
+
 ## cloud-v0.1.21 - 2026-08-26
 
 - Version: 0.1.21
