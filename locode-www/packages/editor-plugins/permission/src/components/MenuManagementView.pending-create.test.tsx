@@ -153,6 +153,7 @@ function findBackendCall(
 function isPermissionStateBootstrapRequest(path: string): boolean {
   return (
     path === '/sys/power/topUnitRole/tenant-1' ||
+    path === '/sys/user' ||
     path.startsWith('/sys/power/roleUser/') ||
     path.startsWith('/sys/power/rolePower/api/')
   );

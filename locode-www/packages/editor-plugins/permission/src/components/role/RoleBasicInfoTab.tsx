@@ -3,7 +3,6 @@ import type { ColumnsType } from 'antd/es/table';
 import { Check, Trash2, X } from 'lucide-react';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import type { PermissionRole, PermissionRoleUserGrant, PermissionUser } from '../../types';
-import { getUserInitials } from './role-utils';
 
 export interface RoleBasicInfoTabRef {
   startAddMember: () => void;
@@ -76,8 +75,13 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
           .filter((item): item is MemberRow => Boolean(item)),
       [memberGrants, users],
     );
-    const selectableUsers = useMemo(
-      () => users.filter((user) => !memberGrantMap.has(user.id)),
+    const userOptions = useMemo(
+      () =>
+        users.map((user) => ({
+          label: `${user.name}（${user.account || user.id}）`,
+          value: user.id,
+          disabled: memberGrantMap.has(user.id),
+        })),
       [memberGrantMap, users],
     );
     const memberTableRows = useMemo<MemberTableRow[]>(
@@ -138,8 +142,8 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
     const memberColumns = useMemo<ColumnsType<MemberTableRow>>(
       () => [
         {
-          title: '用户',
-          key: 'user',
+          title: '姓名',
+          key: 'userName',
           ellipsis: true,
           render: (_, row) =>
             row.rowType === 'pending' ? (
@@ -151,10 +155,7 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
                 popupMatchSelectWidth={false}
                 optionFilterProp="label"
                 style={{ width: '100%' }}
-                options={selectableUsers.map((user) => ({
-                  label: `${user.name} ${user.account} ${user.org}`,
-                  value: user.id,
-                }))}
+                options={userOptions}
                 onChange={(userId) =>
                   setPendingMember((previous) =>
                     previous ? { ...previous, userId: userId ?? '' } : previous,
@@ -162,13 +163,18 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
                 }
               />
             ) : (
-              <span className="permission-role-member-list__user">
-                <span className="permission-role-user__avatar">
-                  {getUserInitials(row.user.name)}
-                </span>
-                <span className="permission-role-user__name">{row.user.name}</span>
-              </span>
+              row.user.name
             ),
+        },
+        {
+          title: '登录名',
+          key: 'account',
+          ellipsis: true,
+          render: (_, row) => (
+            <span className="permission-role-user__account">
+              {row.rowType === 'pending' ? pendingUser?.account || '-' : row.user.account}
+            </span>
+          ),
         },
         {
           title: '代码',
@@ -177,16 +183,6 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
           render: (_, row) => (
             <span className="permission-role-user__account">
               {row.rowType === 'pending' ? pendingUser?.id || '-' : row.user.id}
-            </span>
-          ),
-        },
-        {
-          title: '账号',
-          key: 'account',
-          ellipsis: true,
-          render: (_, row) => (
-            <span className="permission-role-user__account">
-              {row.rowType === 'pending' ? pendingUser?.account || '-' : row.user.account}
             </span>
           ),
         },
@@ -298,7 +294,7 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
         pendingMember,
         pendingUser,
         savePendingMember,
-        selectableUsers,
+        userOptions,
         unlinkMember,
       ],
     );

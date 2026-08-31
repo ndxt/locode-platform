@@ -69,6 +69,7 @@ describe('permission backend state', () => {
         return [{ roleCode: 'reader', roleName: '只读角色', applicationId: 'app-1' }];
       }
       if (path === '/app/module/list/app-1') return [];
+      if (path === '/sys/user') return [];
       if (path === '/dde/optScope/application/app-1') {
         return [
           {
@@ -141,6 +142,7 @@ describe('permission backend state', () => {
         return [{ roleCode: 'reader', roleName: '只读角色', applicationId: 'app-1' }];
       }
       if (path === '/app/module/list/app-1') return [];
+      if (path === '/sys/user') return [];
       if (path === '/dde/optScope/application/app-1') {
         throw new Error('endpoint unavailable');
       }

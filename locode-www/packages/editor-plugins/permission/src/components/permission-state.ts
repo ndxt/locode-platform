@@ -625,12 +625,15 @@ async function loadBackendPermissionState(context: PluginContext) {
   const version = ++backendPermissionLoadVersion;
   backendPermissionLoadingKey = loadKey;
   backendPermissionLoadingPromise = (async () => {
-    const [rolePayload, menuPayload] = await Promise.all([
+    const [rolePayload, menuPayload, allUsersPayload] = await Promise.all([
       requestBackend<unknown>(context, `/sys/power/topUnitRole/${encodeURIComponent(topUnit)}`, {
         query: { topUnit, pageSize: -1, pageNo: 1 },
       }),
       requestBackend<unknown>(context, `/app/module/list/${encodeURIComponent(applicationId)}`, {
         query: { topUnit, applicationId },
+      }),
+      requestBackend<unknown>(context, `/sys/user`, {
+        query: { topUnit, pageSize: -1, pageNo: 1 },
       }),
       // 数据范围选项由独立 slice 维护（内部写入 store），失败时记录 error 但不阻断整体加载
       refreshDataScopeOptions(context).catch(() => undefined),
@@ -641,6 +644,7 @@ async function loadBackendPermissionState(context: PluginContext) {
 
     const roles = normalizeBackendRoles(rolePayload);
     const menus = normalizeBackendMenus(menuPayload, applicationId);
+    const allUsers = normalizeRoleUsers(allUsersPayload);
 
     const roleUserResults = await Promise.allSettled(
       roles.map(async (role) => {
@@ -657,6 +661,9 @@ async function loadBackendPermissionState(context: PluginContext) {
     }
 
     const usersById = new Map<string, PermissionUser>();
+    for (const user of allUsers) {
+      usersById.set(user.id, user);
+    }
     const roleUserIdsByCode = new Map<string, string[]>();
     for (const result of roleUserResults) {
       if (result.status !== 'fulfilled') {

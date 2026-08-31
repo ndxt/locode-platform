@@ -327,19 +327,19 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
     () =>
       editingRoleKey === NEW_ROLE_KEY
         ? [
-            {
-              id: NEW_ROLE_KEY,
-              key: NEW_ROLE_KEY,
-              roleCode: '',
-              roleName: '',
-              applicationId: '',
-              appName: '',
-              roleDesc: '',
-              roleType: '',
-              raw: {},
-            },
-            ...roles,
-          ]
+          {
+            id: NEW_ROLE_KEY,
+            key: NEW_ROLE_KEY,
+            roleCode: '',
+            roleName: '',
+            applicationId: '',
+            appName: '',
+            roleDesc: '',
+            roleType: '',
+            raw: {},
+          },
+          ...roles,
+        ]
         : roles,
     [editingRoleKey, roles],
   );
@@ -348,18 +348,18 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
     () =>
       editingRoleUserKey === NEW_ROLE_USER_KEY
         ? [
-            {
-              id: NEW_ROLE_USER_KEY,
-              key: NEW_ROLE_USER_KEY,
-              userCode: '',
-              userName: '',
-              loginName: '',
-              obtainDate: '',
-              secedeDate: '',
-              changeDesc: '',
-            },
-            ...roleUsers,
-          ]
+          {
+            id: NEW_ROLE_USER_KEY,
+            key: NEW_ROLE_USER_KEY,
+            userCode: '',
+            userName: '',
+            loginName: '',
+            obtainDate: '',
+            secedeDate: '',
+            changeDesc: '',
+          },
+          ...roleUsers,
+        ]
         : roleUsers,
     [editingRoleUserKey, roleUsers],
   );
@@ -941,16 +941,7 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
   const roleUserColumns = useMemo<TableColumnsType<AdminAuthorizationRoleUserRow>>(
     () => [
       {
-        title: '代码',
-        dataIndex: 'userCode',
-        ellipsis: true,
-        render: (value, row) =>
-          editingRoleUserKey === row.key
-            ? (roleUserDrafts[row.key]?.userCode ?? value ?? '-')
-            : value || '-',
-      },
-      {
-        title: '用户',
+        title: '姓名',
         dataIndex: 'userName',
         ellipsis: true,
         render: (value, row) =>
@@ -968,12 +959,26 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
               }
             />
           ) : (
-            buildRoleUserOptionLabel({
-              userCode: row.userCode,
-              userName: value,
-              loginName: row.loginName,
-            })
+            value || row.userCode || '-'
           ),
+      },
+      {
+        title: '登录名',
+        dataIndex: 'loginName',
+        ellipsis: true,
+        render: (value, row) =>
+          editingRoleUserKey === row.key
+            ? (roleUserDrafts[row.key]?.loginName ?? value ?? '-')
+            : value || '-',
+      },
+      {
+        title: '代码',
+        dataIndex: 'userCode',
+        ellipsis: true,
+        render: (value, row) =>
+          editingRoleUserKey === row.key
+            ? (roleUserDrafts[row.key]?.userCode ?? value ?? '-')
+            : value || '-',
       },
       {
         title: '生效日期',
@@ -987,13 +992,13 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
               value={
                 roleUserDrafts[row.key]?.obtainDate || roleUserDrafts[row.key]?.secedeDate
                   ? [
-                      roleUserDrafts[row.key]?.obtainDate
-                        ? dayjs(roleUserDrafts[row.key]?.obtainDate)
-                        : null,
-                      roleUserDrafts[row.key]?.secedeDate
-                        ? dayjs(roleUserDrafts[row.key]?.secedeDate)
-                        : null,
-                    ]
+                    roleUserDrafts[row.key]?.obtainDate
+                      ? dayjs(roleUserDrafts[row.key]?.obtainDate)
+                      : null,
+                    roleUserDrafts[row.key]?.secedeDate
+                      ? dayjs(roleUserDrafts[row.key]?.secedeDate)
+                      : null,
+                  ]
                   : null
               }
               onChange={(_, dateStrings) =>

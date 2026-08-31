@@ -856,6 +856,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
             value={selectedProjectMemberUserCode}
             options={projectMemberUserOptions}
             optionFilterProp="label"
+            popupMatchSelectWidth={false}
             onChange={setSelectedProjectMemberUserCode}
           />
           <Button
@@ -1021,7 +1022,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                 <Select aria-label="日志级别" options={LOG_LEVEL_OPTIONS} />
               </Form.Item>
               <Form.Item label="登录页" name="loginPage">
-                <Select aria-label="登录页" options={loginPageOptions} />
+                <Select showSearch aria-label="登录页" optionFilterProp="label" options={loginPageOptions} popupMatchSelectWidth={false} />
               </Form.Item>
               <Form.Item
                 label="限制登录权限"

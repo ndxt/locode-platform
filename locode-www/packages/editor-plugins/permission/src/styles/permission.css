@@ -962,6 +962,7 @@
 
 .permission-table--fill .ant-table-tbody>tr>td {
   font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .permission-role-list .ant-table-tbody>tr>td {
@@ -1053,11 +1054,6 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-}
-
-.permission-role-member-list__date {
-  color: var(--text-secondary);
-  white-space: nowrap;
 }
 
 .permission-role-tab-toolbar {
