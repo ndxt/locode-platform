@@ -782,6 +782,8 @@ async function loadBackendPermissionState(context: PluginContext) {
 
 export function usePermissionState(context: PluginContext): PermissionStateStore {
   const store = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const applicationId = context.backend?.applicationId;
+  const topUnit = context.backend?.topUnit;
 
   useEffect(() => {
     loadApiResources(context);
@@ -789,7 +791,7 @@ export function usePermissionState(context: PluginContext): PermissionStateStore
 
   useEffect(() => {
     void loadBackendPermissionState(context);
-  }, [context]);
+  }, [context, applicationId, topUnit]);
 
   return store;
 }
