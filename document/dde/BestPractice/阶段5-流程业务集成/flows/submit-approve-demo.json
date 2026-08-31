@@ -27,7 +27,10 @@
           "nodeCode": "{{nodeCode}}",
           "nodeName": "{{nodeName}}",
           "runToken": "{{runToken}}",
-          "optType": "{{optType}}"
+          "optType": "{{optType}}",
+          "optUserName": "{{optUserName}}",
+          "optResultName": "{{optResultName}}",
+          "bizId": "{{bizId}}"
         }
       }
     },
@@ -69,6 +72,10 @@
               "value": "${flowInstId}"
             },
             {
+              "key": "BIZ_ID",
+              "value": "${bizId}"
+            },
+            {
               "key": "NODE_INST_ID",
               "value": "${nodeInstId}"
             },
@@ -93,6 +100,10 @@
               "value": "${userCode}"
             },
             {
+              "key": "OPT_USER_NAME",
+              "value": "${optUserName}"
+            },
+            {
               "key": "OPT_UNIT",
               "value": "${unitCode}"
             },
@@ -103,6 +114,10 @@
             {
               "key": "OPT_RESULT_TAG",
               "value": "${approvalResult}"
+            },
+            {
+              "key": "OPT_RESULT_NAME",
+              "value": "${optResultName}"
             }
           ]
         }
