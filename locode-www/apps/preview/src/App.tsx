@@ -2792,11 +2792,19 @@ function PreviewShellAppContent({
           p.id === nextProjectId ||
           p.vfsProjectId === nextProjectId,
       );
-      if (target) {
-        projectState.handleSelectProject({ ...target, lastOpenedAt: Date.now() });
+      if (!target) {
+        return;
       }
+      if (target.topUnit && target.topUnit !== selectedTopUnit && onSelectTenant) {
+        try {
+          await onSelectTenant(target.topUnit);
+        } catch {
+          // 租户偏好保存失败不影响项目切换
+        }
+      }
+      projectState.handleSelectProject({ ...target, lastOpenedAt: Date.now() });
     },
-    [mergedProjects, projectState],
+    [mergedProjects, onSelectTenant, projectState, selectedTopUnit],
   );
   const handleCreateProject = useCallback(() => {
     setShowWelcomeOverride(true);
@@ -3132,7 +3140,16 @@ function PreviewShellAppContent({
             gitlabUser={projectState.gitlabUser}
             gitlabService={services.gitlab}
             onClose={() => setShowProjectManager(false)}
-            onSelectProject={projectState.handleSelectProject}
+            onSelectProject={async (config) => {
+              if (config.topUnit && config.topUnit !== selectedTopUnit && onSelectTenant) {
+                try {
+                  await onSelectTenant(config.topUnit);
+                } catch {
+                  // 租户偏好保存失败不影响项目选择
+                }
+              }
+              projectState.handleSelectProject(config);
+            }}
             onDeleteProject={projectState.handleDeleteProject}
             onCreateProject={onCreateProject}
           />
@@ -3245,7 +3262,14 @@ function PreviewShellAppContent({
             gitlabUser={projectState.gitlabUser}
             gitlabService={services.gitlab}
             onCreateProject={onCreateProject}
-            onSelectProject={(config) => {
+            onSelectProject={async (config) => {
+              if (config.topUnit && config.topUnit !== selectedTopUnit && onSelectTenant) {
+                try {
+                  await onSelectTenant(config.topUnit);
+                } catch {
+                  // 租户偏好保存失败不影响项目选择
+                }
+              }
               projectState.handleSelectProject(config);
               setShowWelcomeOverride(false);
               setWelcomeInitialMode(undefined);

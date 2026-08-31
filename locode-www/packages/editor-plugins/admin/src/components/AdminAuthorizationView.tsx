@@ -273,13 +273,15 @@ function getAuthorizationCacheScope(
 
 function getAuthorizationRoleListCacheKey(
   cacheScope: string,
+  topUnit: string | undefined,
   filters: AdminAuthorizationFilters,
 ): string {
-  return `${cacheScope}::roles::${filters.roleName.trim()}::${filters.applicationId.trim()}`;
+  return `${cacheScope}::roles::${topUnit ?? ''}::${filters.roleName.trim()}::${filters.applicationId.trim()}`;
 }
 
-export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAuthorizationViewProps) {
+export function AdminAuthorizationView({ pageModule, pluginContext, runtimeContext }: AdminAuthorizationViewProps) {
   const { message } = App.useApp();
+  const topUnit = runtimeContext?.topUnit;
   const [filters, setFilters] = useState<AdminAuthorizationFilters>(INITIAL_FILTERS);
   const [filtersDraft, setFiltersDraft] = useState<AdminAuthorizationFilters>(INITIAL_FILTERS);
   const [appOptions, setAppOptions] = useState<AdminAuthorizationAppOption[]>([
@@ -367,7 +369,7 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
   const loadApplicationOptions = useCallback(async () => {
     try {
       const nextOptions = await authorizationAppOptionsCache.getOrLoad(
-        `${cacheScope}::application-options`,
+        `${cacheScope}::application-options::${topUnit ?? ''}`,
         async () => {
           const result = await invokeAdminHostAction(
             pluginContext,
@@ -399,12 +401,12 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
     } catch (error) {
       void message.warning(error instanceof Error ? error.message : '应用列表读取失败。');
     }
-  }, [cacheScope, message, pageModule, pluginContext]);
+  }, [cacheScope, message, pageModule, pluginContext, topUnit]);
 
   const loadUserOptions = useCallback(async () => {
     try {
       const nextOptions = await authorizationUserOptionsCache.getOrLoad(
-        `${cacheScope}::user-options`,
+        `${cacheScope}::user-options::${topUnit ?? ''}`,
         async () => {
           const result = await invokeAdminHostAction(pluginContext, pageModule, 'listUserOptions', {
             page: { pageNo: 1, pageSize: -1 },
@@ -429,7 +431,7 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
     } catch (error) {
       void message.warning(error instanceof Error ? error.message : '用户列表读取失败。');
     }
-  }, [cacheScope, message, pageModule, pluginContext]);
+  }, [cacheScope, message, pageModule, pluginContext, topUnit]);
 
   const loadRoles = useCallback(
     async (
@@ -437,7 +439,7 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
       keepSelection = true,
       options?: { forceReload?: boolean },
     ) => {
-      const cacheKey = getAuthorizationRoleListCacheKey(cacheScope, nextFilters);
+      const cacheKey = getAuthorizationRoleListCacheKey(cacheScope, topUnit, nextFilters);
       if (options?.forceReload) {
         authorizationRoleListCache.delete(cacheKey);
       }
@@ -471,7 +473,7 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
         setLoading(false);
       }
     },
-    [cacheScope, message, pageModule, pluginContext],
+    [cacheScope, message, pageModule, pluginContext, topUnit],
   );
 
   const loadRoleUsers = useCallback(
@@ -502,7 +504,7 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
     setPermissionLoading(true);
     try {
       const nextTree = await authorizationPermissionTreeCache.getOrLoad(
-        `${cacheScope}::permission-tree`,
+        `${cacheScope}::permission-tree::${topUnit ?? ''}`,
         async () => {
           const result = await invokeAdminHostAction(
             pluginContext,
@@ -522,7 +524,7 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
     } finally {
       setPermissionLoading(false);
     }
-  }, [cacheScope, message, pageModule, pluginContext]);
+  }, [cacheScope, message, pageModule, pluginContext, topUnit]);
 
   const loadCheckedPermissions = useCallback(
     async (roleCode: string) => {
@@ -949,6 +951,7 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
             <AdminUsersBlock
               pageModule={pageModule}
               pluginContext={pluginContext}
+              topUnit={topUnit}
               value={roleUserDrafts[row.key]?.userCode ?? ''}
               disabledValues={roleUsers.map((item) => item.userCode)}
               allowClear={false}
@@ -1083,6 +1086,7 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
       roleUserDrafts,
       roleUsers,
       saveRoleUser,
+      topUnit,
       updateRoleUserDraft,
     ],
   );

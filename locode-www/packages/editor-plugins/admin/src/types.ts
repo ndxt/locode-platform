@@ -809,6 +809,7 @@ export interface AdminAuthorizationViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
 }
 
 export interface AdminAuthorizationFilters {
