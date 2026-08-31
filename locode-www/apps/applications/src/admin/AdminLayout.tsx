@@ -34,6 +34,7 @@ import type { ItemType, MenuItemType } from 'antd/es/menu/interface';
 import zhCN from 'antd/locale/zh_CN';
 import { useNavigate } from 'react-router-dom';
 import type { LocodeSessionUser } from '../../../locode-shell/src/locode/auth';
+import { resolveLocodeUserAvatarUrl } from '../../../locode-shell/src/locode/auth';
 import { LocodeApiClient, resolveLocodeApiPrefix } from '../../../locode-shell/src/locode/client';
 import { ApplicationSettingsDrawer } from './ApplicationSettingsDrawer';
 import { ChangePasswordModal } from './ChangePasswordModal';
@@ -553,6 +554,8 @@ export function AdminHeader({
   const [changePwdOpen, setChangePwdOpen] = useState(false);
   const [logoutLoading, setLogoutLoading] = useState(false);
 
+  const avatarUrl = useMemo(() => resolveLocodeUserAvatarUrl(user), [user]);
+
   const handleLogout = useCallback(async () => {
     setLogoutLoading(true);
     try {
@@ -602,8 +605,8 @@ export function AdminHeader({
         <div className="admin-header-right">
           <Dropdown menu={{ items: userDropdownItems }} placement="bottomRight" trigger={['click']}>
             <div className="admin-user-trigger">
-              {user.avatarUrl ? (
-                <Avatar size={30} src={user.avatarUrl} />
+              {avatarUrl ? (
+                <Avatar size={30} src={avatarUrl} />
               ) : (
                 <Avatar icon={<UserOutlined />} size={30} style={{ background: primaryColor }} />
               )}

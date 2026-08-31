@@ -123,7 +123,7 @@ vi.mock('./synced-vfs', () => ({
   },
 }));
 
-function createAuth(topUnit?: string, loginName = 'user-1') {
+function createAuth(topUnit?: string, loginName = 'user-1', avatarUrl?: string) {
   return {
     state: {
       status: 'authenticated',
@@ -132,6 +132,7 @@ function createAuth(topUnit?: string, loginName = 'user-1') {
         userCode: 'user-1',
         loginName,
         displayName: '用户一',
+        ...(avatarUrl ? { avatarUrl } : {}),
       },
     },
     ldapDirectories: [],
@@ -282,6 +283,22 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     document.documentElement.className = '';
     window.localStorage?.clear?.();
     window.sessionStorage?.clear?.();
+  });
+
+  it('exposes user name and avatar preview URL to the preview shell', async () => {
+    vi.stubEnv('VITE_LOCODE_API_PREFIX', '/apis/locode');
+    mocks.auth = createAuth('user-unit', 'user-1', 'avatar-file-id');
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      expect(host.result.previewShellProps.userName).toBe('用户一');
+      expect(host.result.previewShellProps.userAvatarUrl).toBe(
+        '/apis/locode/file/download/preview/avatar-file-id',
+      );
+    });
+
+    await host.unmount();
   });
 
   it('keeps the active VFS alive during StrictMode effect replay and disposes it on unmount', async () => {

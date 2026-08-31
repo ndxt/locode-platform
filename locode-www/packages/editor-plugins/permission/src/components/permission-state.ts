@@ -671,9 +671,8 @@ async function loadBackendPermissionState(context: PluginContext) {
       }
       const userIds = result.value.users.map((user) => user.id);
       roleUserIdsByCode.set(result.value.roleCode, userIds);
-      for (const user of result.value.users) {
-        usersById.set(user.id, user);
-      }
+      // 不再把角色用户接口返回的数据合并进 users：
+      // users 只作为 /sys/user 全量租户用户的来源，避免其他角色里的脏数据/跨租户数据混进下拉选项。
     }
 
     const rolesWithUsers = roles.map((role) => ({
