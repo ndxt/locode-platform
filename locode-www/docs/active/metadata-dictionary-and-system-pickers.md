@@ -220,5 +220,5 @@ stdio MCP 通过当前 MCP 会话的 `skill_read` 证明 Skill 就绪；内置 b
 - MCP：完整工具名、preview 无 PUT、确认写 Skill/权限 gate、多字段合并、null diff、字典租户
   校验、部分失败回读、成功后工作区刷新。
 - Swagger：simple/type2/type3 Desc、显式 displayPropertyName、JSON 映射键、响应只读、请求排除。
-- 发行准备：`@locode2/skills@1.1.0`、`@locode2/mcp@1.5.0`，后者精确依赖前者；只准备，
-  不执行发布。
+- 发行结果：`@locode2/skills@1.1.0`、`@locode2/mcp@1.5.0` 已于 2026-08-31 发布，后者
+  精确依赖前者；两个包的 npm `latest` 与 `next` 均已更新。
