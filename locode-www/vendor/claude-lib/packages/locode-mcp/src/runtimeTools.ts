@@ -14,6 +14,8 @@ import {
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+  LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+  LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
 } from './toolDefinitions.js';
 import { executeLocodeArtifactTool, type LocodeSkillToolProvider } from './toolHandlers.js';
 export type { LocodeSkillToolProvider } from './toolHandlers.js';
@@ -28,6 +30,9 @@ export interface LocodeSavedTestCaseRunInput {
 
 export interface LocodeArtifactRuntimeToolOptions {
   refreshWorkspace?: (() => Promise<unknown> | unknown) | undefined;
+  onConfirmedWriteSuccess?:
+    | ((event: { toolName: string; input: unknown; result: unknown }) => Promise<unknown> | unknown)
+    | undefined;
   /** Trusted host-side opt-in used when a .page.tsx path entry omits codePageUseCase. */
   trustedReactPageCodeUseCase?: LocodeReactPageCodeUseCase | undefined;
   runSavedTestCases?:
@@ -64,7 +69,8 @@ export function createLocodeArtifactRuntimeTools(
           definition.name === LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME ||
           (definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME &&
             isRecord(input) &&
-            input.confirmWrite === true)
+            input.confirmWrite === true) ||
+          (isDictionaryWriteTool(definition.name) && isRecord(input) && input.confirmWrite === true)
         ) {
           const permission = yield* context.services.permissionChannel.request({
             requestId: `locode-${definition.name}-${Date.now()}`,
@@ -82,7 +88,11 @@ export function createLocodeArtifactRuntimeTools(
                       ? '写入 Locode API 测试用例到接口草稿？'
                       : definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME
                         ? '更新选中表的元数据字段配置？'
-                        : '写入 Locode 页面测试用例到页面草稿？',
+                        : isDictionaryWriteTool(definition.name)
+                          ? definition.name === LOCODE_DICTIONARY_CREATE_TOOL_NAME
+                            ? '创建数据字典并关联当前应用？'
+                            : '合并更新当前租户的数据字典？'
+                          : '写入 Locode 页面测试用例到页面草稿？',
             preview: { input },
             agentId: context.agentId,
           });
@@ -107,16 +117,31 @@ export function createLocodeArtifactRuntimeTools(
             options.skillProviderForSession?.(context.services.sessionId) ?? options.skillProvider,
           );
           let output = result;
+          const confirmedDictionaryWriteSucceeded =
+            isDictionaryWriteTool(definition.name) &&
+            isRecord(input) &&
+            input.confirmWrite === true &&
+            isRecord(result) &&
+            result.confirmed === true &&
+            result.requiresConfirmation === false;
           if (
             definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
             (definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME &&
               isRecord(input) &&
               input.confirmWrite === true) ||
+            confirmedDictionaryWriteSucceeded ||
             definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME ||
             definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME ||
             definition.name === LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME
           ) {
             await options.refreshWorkspace?.();
+          }
+          if (confirmedDictionaryWriteSucceeded) {
+            await options.onConfirmedWriteSuccess?.({
+              toolName: definition.name,
+              input: runtimeInput,
+              result,
+            });
           }
           if (
             definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME ||
@@ -131,6 +156,10 @@ export function createLocodeArtifactRuntimeTools(
       },
     }),
   );
+}
+
+function isDictionaryWriteTool(name: string): boolean {
+  return name === LOCODE_DICTIONARY_CREATE_TOOL_NAME || name === LOCODE_DICTIONARY_UPDATE_TOOL_NAME;
 }
 
 function runtimeToolDescription(name: string, description: string): string {

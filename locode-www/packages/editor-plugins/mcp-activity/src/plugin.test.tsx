@@ -1,6 +1,10 @@
 /* @vitest-environment jsdom */
 import { describe, expect, it, vi } from 'vitest';
-import { createMcpActivityPlugin, MCP_ACTIVITY_INGEST_WORKSPACE_CHANGE_COMMAND } from './plugin';
+import {
+  createMcpActivityPlugin,
+  MCP_ACTIVITY_INGEST_WORKSPACE_CHANGE_COMMAND,
+  MCP_ACTIVITY_RECORD_LOCAL_COMMAND,
+} from './plugin';
 import type { McpActivityController } from './controller';
 
 vi.mock('@shenbi/monaco-tools', () => ({ MonacoDiffContent: () => null }));
@@ -30,6 +34,30 @@ describe('MCP activity plugin', () => {
       path: '/pages/new.page.json',
       previousPath: '/pages/old.page.json',
       fileId: 'page-1',
+    });
+  });
+
+  it('records target-free successful Browser Agent activities through a hidden command', async () => {
+    const recordLocalActivity = vi.fn();
+    const controller = { recordLocalActivity } as unknown as McpActivityController;
+    const manifest = createMcpActivityPlugin({ controller });
+    const command = manifest.contributes?.commands?.find(
+      (item) => item.id === MCP_ACTIVITY_RECORD_LOCAL_COMMAND,
+    );
+
+    expect(command?.when).toBe('false');
+    await expect(
+      command?.execute({} as never, {
+        operationId: 'agent:dictionary:create:1',
+        toolName: 'mcp__locode_dictionary__create',
+        phase: 'succeeded',
+      }),
+    ).resolves.toEqual({ handled: true });
+    expect(recordLocalActivity).toHaveBeenCalledWith({
+      operationId: 'agent:dictionary:create:1',
+      toolName: 'mcp__locode_dictionary__create',
+      targets: [],
+      phase: 'succeeded',
     });
   });
 });

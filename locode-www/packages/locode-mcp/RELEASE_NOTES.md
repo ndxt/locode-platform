@@ -1,26 +1,27 @@
-# @locode2/mcp 1.5.0
+# @locode2/mcp 1.6.0
 
-状态：已于 2026-08-31 发布，npm `latest` 与 `next` 均指向 `1.5.0`。
+状态：待发布。
 
 ## 新增工具
 
-- `mcp__locode_dictionary__list`
-- `mcp__locode_dictionary__read`
-- `mcp__locode_db__update_metadata_columns`
+- `mcp__locode_dictionary__create`
+- `mcp__locode_dictionary__update`
 
-三个工具在 stdio 和内置 bridge 中使用相同定义，并有意保留完整 `mcp__` 公共名称。
-metadata update 默认预览，确认写需要 `confirmWrite: true`、写权限以及 `locode` +
-`locode-db` Skill gate；它执行字段白名单、租户可见字典校验、逐字段 GET/合并/PUT、diff、
-缓存清理、成功回读和部分失败恢复。
+两个工具在 stdio MCP、Agent Max 和 Agent Mini 中共享同一实现。默认只返回预览；
+`confirmWrite: true` 才请求权限并写入。创建会把租户字典关联到当前应用，更新按
+`dataCode` 增量合并且不会删除未传条目。
 
-## Swagger 与 Agent
+## 修复与安全
 
-- metadata response 可推导只读 Desc/显式映射字段；请求和 insert-required 排除只读字段。
-- 确认写成功后内置 Agent 刷新工作区上下文。
-- 外部 stdio 必须在当前 MCP 会话通过 `skill_read` 加载所需 Skill；内置宿主按 Agent 会话记录
-  真实 Skill provider 的成功加载。仅安装/列出 bundle 不放行，缺少会话状态时确认写失败关闭。
+- 修复多租户 PAT 读取应用字典时被 `/res/options/query` 误判为不可访问的问题，并保留
+  系统字典的应用租户边界。
+- 字典读取补充父节点、状态和描述；合法空目录稳定返回空条目。
+- 创建后的应用关联失败返回可恢复的部分写入信息，不自动删除已经创建的目录。
+- 内置 Agent 在确认写入前复用现有权限卡片和真实会话 `locode` Skill gate；Design 模式
+  继续只读。
+- 外部 MCP 与内置 Agent 成功写入后刷新数据字典工作台，不改变 MCP Activity V1 协议。
 
 ## 依赖与兼容性
 
-- 精确依赖 `@locode2/skills@1.1.0`。
-- 现有短工具名和 legacy 1.x aliases 保持兼容；仅新增三个工具按契约保留完整名称。
+- 精确依赖 `@locode2/skills@1.2.0`。
+- 现有短工具名、legacy 1.x aliases、字典 list/read 和元数据更新接口保持兼容。

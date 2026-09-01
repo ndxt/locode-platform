@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { render } from '@testing-library/react';
 import { createDictionaryPlugin } from './plugin';
+
+const { dictionaryManagementView } = vi.hoisted(() => ({
+  dictionaryManagementView: vi.fn(() => null),
+}));
 
 vi.mock('./components/DictionarySidebarPanel', () => ({
   DictionarySidebarPanel: () => null,
@@ -10,7 +15,7 @@ vi.mock('./components/DictionaryPlaceholderView', () => ({
 }));
 
 vi.mock('./components/ResourceManagementView', () => ({
-  DictionaryManagementView: () => null,
+  DictionaryManagementView: dictionaryManagementView,
   PermissionExpressionsView: () => null,
   ValidationRulesView: () => null,
 }));
@@ -38,5 +43,34 @@ describe('createDictionaryPlugin', () => {
       'dictionary.permissionExpression',
       'dictionary.constant',
     ]);
+  });
+
+  it('forwards external refresh parameters to the dictionary view', () => {
+    const plugin = createDictionaryPlugin();
+    const view = plugin.contributes?.workbenchViews?.find(
+      (contribution) => contribution.id === 'dictionary.dict',
+    );
+    const context = {} as any;
+
+    render(
+      view?.render(context, {
+        fileId: 'workbench:dictionary.dict',
+        fileName: '数据字典',
+        viewId: 'dictionary.dict',
+        params: {
+          refreshKey: 2,
+          catalogCode: '  ATT_APPLY_TYPE  ',
+        },
+      }),
+    );
+
+    expect(dictionaryManagementView).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pluginContext: context,
+        refreshKey: 2,
+        catalogCode: 'ATT_APPLY_TYPE',
+      }),
+      undefined,
+    );
   });
 });

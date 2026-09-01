@@ -1,31 +1,61 @@
-# Locode MCP 1.5.0 发布检查清单
+# Locode MCP 1.6.0 发布检查清单
 
-本清单用于 `@locode2/mcp@1.5.0` 发布。源码、插件清单、安装提示和
-`@locode2/skills@1.1.0` 精确依赖已对齐，并已完成候选包、registry 回读和客户端连接验证。
+本清单用于 `@locode2/mcp@1.6.0` 发布。源码、插件清单、安装提示和
+`@locode2/skills@1.2.0` 精确依赖必须对齐，并完成候选包、registry 回读和客户端连接验证。
 
-发布状态：已于 2026-08-31 发布，两个包的 npm `latest` 与 `next` 均已更新：
+发布状态：待发布。发布后填写 npm `latest` / `next` 与完整性信息：
 
-- `@locode2/skills@1.1.0`：SHA-1 `a7ee5d00ea29c3254a9a192db469072c4e166625`，integrity
-  `sha512-jrHOs6Ff49LN2bdLksPS/z44N80b4wM4W7xcI1bPKBmdm8GpPBHQ61gPwCygCEsiminuundy792CXnVG6f0EBg==`。
-- `@locode2/mcp@1.5.0`：SHA-1 `c3b7178d07af1ad6adae7313253ec4651a13fb63`，integrity
-  `sha512-uHGsaiI/r+cs7efDk4LvqKyWxafQKgpfcjIm8adt+6c/nUfeUtqVrrdsqzwNQSW3qnL/n3xslfpKq9aurDeqmw==`。
+- `@locode2/skills@1.2.0`：发布后填写 SHA-1 与 integrity。
+- `@locode2/mcp@1.6.0`：发布后填写 SHA-1 与 integrity。
 
 回退 `latest`：
 
 ```bash
-npm dist-tag add @locode2/skills@1.0.4 latest
-npm dist-tag add @locode2/mcp@1.4.1 latest
+npm dist-tag add @locode2/skills@1.1.0 latest
+npm dist-tag add @locode2/mcp@1.5.0 latest
+npm dist-tag add @locode2/skills@1.1.0 next
+npm dist-tag add @locode2/mcp@1.5.0 next
 ```
 
 ## 构建与自动化
 
-- 运行 `pnpm --dir vendor/claude-lib --filter @local/claude-code-agent-locode-mcp type-check`。
-- 运行 `pnpm --dir vendor/claude-lib --filter @local/claude-code-agent-locode-mcp test`。
-- 运行公开包的 type-check、test 和 build，再通过临时目录执行 `npm pack --dry-run`；确认产物只包含允许发布的文件。
+- 在 Git 根目录运行 Core 定向测试：
+
+  ```bash
+  mvn -pl locode-platform-core -DskipTests=false "-Dtest=OptionsControllerTest,DictionaryControllerTest,OptionQueryManagerImplTest" test
+  ```
+
+- 在 `locode-www` 运行 MCP、Bridge、Dictionary、Preview、Skills 和公开包检查：
+
+  ```bash
+  pnpm --dir vendor/claude-lib --filter @local/claude-code-agent-locode-mcp type-check
+  pnpm --dir vendor/claude-lib --filter @local/claude-code-agent-locode-mcp test
+  pnpm --dir vendor/claude-lib --filter @local/claude-code-agent-locode-bridge type-check
+  pnpm --filter @shenbi/editor-plugin-dictionary type-check
+  pnpm --filter @shenbi/editor-plugin-dictionary test
+  pnpm --filter @shenbi/preview type-check
+  pnpm --filter @shenbi/preview test
+  pnpm skills:check
+  node skills/locode/scripts/validate-skill-content.mjs skills
+  pnpm --filter @locode2/skills type-check
+  pnpm --filter @locode2/skills test
+  pnpm --filter @locode2/skills build
+  pnpm --filter @locode2/mcp type-check
+  pnpm --filter @locode2/mcp test
+  pnpm --filter @locode2/mcp build
+  pnpm --filter @locode2/mcp test:stdio-built
+  pnpm lint
+  ```
+
+- 对两个公开包执行 `pnpm pack` 并检查 tarball；确认产物只含允许发布文件，且 MCP
+  tarball 的 `package.json` 将 `@locode2/skills` 解析为精确 `1.2.0`，不含 `workspace:`。
 - 从最终 tarball 启动 stdio MCP，确认 initialize 返回的 `serverInfo.version` 与待发布版本一致。
 - 运行 `pnpm --dir packages/locode-mcp test:stdio-built`，验证构建产物能完整接收大于 64 KiB 的 Validate、Diff 和 Stage 参数。
 - 验证 `tools/list` 精确保留 `mcp__locode_dictionary__list`、
-  `mcp__locode_dictionary__read`、`mcp__locode_db__update_metadata_columns`，其他 1.x 工具名兼容。
+  `mcp__locode_dictionary__read`、`mcp__locode_dictionary__create`、
+  `mcp__locode_dictionary__update`、`mcp__locode_db__update_metadata_columns`，其他 1.x 工具名兼容。
+- 验证 dictionary create/update 默认预览零写入；确认写需要权限和 `locode` Skill gate，
+  创建后关联当前应用，更新保留未传条目，部分关联失败可恢复。
 - 验证 metadata update 默认预览无 PUT；确认写有权限和双 Skill gate、多字段白名单、租户字典
   校验、null diff、逐字段回读、部分失败恢复和成功后的工作区刷新。
 - 验证 Swagger 的简单 Desc、显式 displayPropertyName、type1/type4 JSON 映射键、type2/type3
@@ -47,8 +77,28 @@ npm dist-tag add @locode2/mcp@1.4.1 latest
 
 ## 发布顺序
 
-1. 先发布并回读 `@locode2/skills@1.1.0` 候选，再验证 MCP 的精确依赖可解析。
+1. 先发布并回读 `@locode2/skills@1.2.0` 候选，再验证 MCP 的精确依赖可解析：
+
+   ```bash
+   pnpm --filter @locode2/skills publish --tag next --access public
+   npm view @locode2/skills@1.2.0 dist.shasum dist.integrity dist-tags --json
+   ```
+
 2. 由发布负责人统一更新公开包、插件清单、README 和版本断言；不要单独修改 vendor 私有包版本。
-3. 发布 npm 候选并从 registry 重新下载，核对 tarball 完整性和 `--version`。
+3. 发布 MCP 候选并从 registry 重新下载，核对精确依赖、tarball 完整性和 `--version`：
+
+   ```bash
+   pnpm --filter @locode2/mcp publish --tag next --access public
+   npm view @locode2/mcp@1.6.0 dependencies dist.shasum dist.integrity dist-tags --json
+   ```
+
 4. 完成 OpenCode、Codex、Claude Code 冒烟测试后再更新安装器推荐版本。
-5. 最后更新 npm `latest`；保留上一版本的回退命令和 tarball integrity。
+5. 最后更新 npm `latest` 并回读两个 dist-tag；保留上一版本的 `latest` / `next` 回退命令、
+   tarball shasum、integrity 和 MCP 精确依赖：
+
+   ```bash
+   npm dist-tag add @locode2/skills@1.2.0 latest
+   npm dist-tag add @locode2/mcp@1.6.0 latest
+   npm dist-tag ls @locode2/skills
+   npm dist-tag ls @locode2/mcp
+   ```

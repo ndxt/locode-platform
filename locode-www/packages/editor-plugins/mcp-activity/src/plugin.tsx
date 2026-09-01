@@ -4,6 +4,7 @@ import { McpActivityConflictDiffView, McpActivityIcon, McpActivityPanel } from '
 
 export const MCP_ACTIVITY_PANEL_ID = 'mcp-activity';
 export const MCP_ACTIVITY_INGEST_WORKSPACE_CHANGE_COMMAND = 'mcpActivity.ingestWorkspaceChange';
+export const MCP_ACTIVITY_RECORD_LOCAL_COMMAND = 'mcpActivity.recordLocalActivity';
 
 export interface CreateMcpActivityPluginOptions {
   controller: McpActivityController;
@@ -25,6 +26,27 @@ function parseBrowserWorkspaceChange(payload: unknown): McpBrowserWorkspaceChang
     ...(typeof value.fileId === 'string' && value.fileId.trim()
       ? { fileId: value.fileId.trim() }
       : {}),
+  };
+}
+
+function parseLocalActivity(
+  payload: unknown,
+): Parameters<McpActivityController['recordLocalActivity']>[0] | undefined {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return undefined;
+  const value = payload as Record<string, unknown>;
+  if (typeof value.operationId !== 'string' || !value.operationId.trim()) return undefined;
+  if (typeof value.toolName !== 'string' || !value.toolName.trim()) return undefined;
+  const phase = value.phase;
+  if (phase !== undefined && phase !== 'started' && phase !== 'succeeded' && phase !== 'failed') {
+    return undefined;
+  }
+  const failure = typeof value.failure === 'string' ? value.failure.trim() : undefined;
+  return {
+    operationId: value.operationId.trim(),
+    toolName: value.toolName.trim(),
+    targets: [],
+    ...(phase ? { phase } : {}),
+    ...(failure ? { failure } : {}),
   };
 }
 
@@ -80,6 +102,18 @@ export function createMcpActivityPlugin(
             const change = parseBrowserWorkspaceChange(payload);
             if (!change) return { handled: false };
             return { handled: await options.controller.ingestBrowserWorkspaceChange(change) };
+          },
+        },
+        {
+          id: MCP_ACTIVITY_RECORD_LOCAL_COMMAND,
+          title: 'Record Browser Agent Activity',
+          category: 'MCP Activity',
+          when: 'false',
+          execute: async (_context, payload) => {
+            const activity = parseLocalActivity(payload);
+            if (!activity) return { handled: false };
+            options.controller.recordLocalActivity(activity);
+            return { handled: true };
           },
         },
       ],

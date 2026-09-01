@@ -96,6 +96,12 @@ import {
 
 export type LocodeChatMode = 'assistant' | 'design';
 
+export interface LocodeConfirmedWriteSuccessEvent {
+  toolName: string;
+  input: unknown;
+  result: unknown;
+}
+
 const DESIGN_MODE_ALLOWED_TOOL_NAMES = new Set([
   'Read',
   'Glob',
@@ -172,6 +178,9 @@ export interface LocodeRuntimeHostOptions {
   locodeMenuMcpTools?: LocodeMenuMcpToolBridge | undefined;
   locodeArtifactService?: LocodeArtifactService | undefined;
   refreshWorkspace?: (() => Promise<unknown> | unknown) | undefined;
+  onConfirmedWriteSuccess?:
+    | ((event: LocodeConfirmedWriteSuccessEvent) => Promise<unknown> | unknown)
+    | undefined;
   runSavedTestCases?:
     | ((input: LocodeSavedTestCaseRunInput) => Promise<unknown> | unknown)
     | undefined;
@@ -265,6 +274,7 @@ export async function createLocodeRuntimeHost(
     locodeMenuMcpTools: options.locodeMenuMcpTools,
     locodeArtifactService: options.locodeArtifactService,
     refreshWorkspace: options.refreshWorkspace,
+    onConfirmedWriteSuccess: options.onConfirmedWriteSuccess,
     runSavedTestCases: options.runSavedTestCases,
     chatMode,
     runtimeIdentity,
@@ -470,6 +480,9 @@ type LocodeRuntimeToolRegistryOptions = {
   locodeMenuMcpTools?: LocodeMenuMcpToolBridge | undefined;
   locodeArtifactService?: LocodeArtifactService | undefined;
   refreshWorkspace?: (() => Promise<unknown> | unknown) | undefined;
+  onConfirmedWriteSuccess?:
+    | ((event: LocodeConfirmedWriteSuccessEvent) => Promise<unknown> | unknown)
+    | undefined;
   runSavedTestCases?:
     | ((input: LocodeSavedTestCaseRunInput) => Promise<unknown> | unknown)
     | undefined;
@@ -496,6 +509,7 @@ export function createLocodeRuntimeToolRegistry(
         registryOptions.locodeArtifactService,
         {
           refreshWorkspace: registryOptions.refreshWorkspace,
+          onConfirmedWriteSuccess: registryOptions.onConfirmedWriteSuccess,
           runSavedTestCases: registryOptions.runSavedTestCases,
           // A confirmed metadata write is allowed only after this exact session
           // successfully loads locode and locode-db through the real Skill provider.
@@ -547,6 +561,7 @@ function isRuntimeToolRegistryOptions(
     'locodeMenuMcpTools' in value ||
     'locodeArtifactService' in value ||
     'refreshWorkspace' in value ||
+    'onConfirmedWriteSuccess' in value ||
     'runSavedTestCases' in value ||
     'chatMode' in value ||
     'runtimeIdentity' in value ||

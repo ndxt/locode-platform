@@ -408,6 +408,9 @@ importers:
       '@ant-design/x':
         specifier: ^2.8.0
         version: 2.8.0(antd@6.4.5(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@local/claude-code-agent-locode-mcp':
+        specifier: workspace:*
+        version: link:../../vendor/claude-lib/packages/locode-mcp
       '@local/claude-code-agent-web':
         specifier: workspace:*
         version: link:../../vendor/claude-lib/packages/web
@@ -1909,7 +1912,7 @@ importers:
   packages/locode-mcp:
     dependencies:
       '@locode2/skills':
-        specifier: workspace:1.1.0
+        specifier: workspace:1.2.0
         version: link:../locode-skills
     devDependencies:
       '@types/node':

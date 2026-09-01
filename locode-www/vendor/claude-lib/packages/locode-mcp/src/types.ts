@@ -526,7 +526,11 @@ export interface LocodeDictionaryReadInput {
 export interface LocodeDictionaryEntry {
   dataCode: string;
   dataValue?: string;
+  parentCode?: string;
   extraCode?: string;
+  dataStatus?: 'T' | 'F' | string;
+  dataStyle?: string;
+  dataDesc?: string;
   dataOrder?: number;
   raw: Record<string, unknown>;
 }
@@ -534,6 +538,72 @@ export interface LocodeDictionaryEntry {
 export interface LocodeDictionaryReadResult {
   catalogCode: string;
   entries: LocodeDictionaryEntry[];
+}
+
+export type LocodeDictionaryCatalogType = 'L' | 'T';
+
+export interface LocodeDictionaryEntryInput {
+  dataCode: string;
+  dataValue?: string;
+  parentCode?: string;
+  extraCode?: string;
+  dataStatus?: 'T' | 'F';
+  dataDesc?: string;
+  dataOrder?: number;
+}
+
+export interface LocodeDictionaryCreateInput {
+  catalogCode: string;
+  catalogName: string;
+  catalogType: LocodeDictionaryCatalogType;
+  catalogDesc?: string;
+  entries?: LocodeDictionaryEntryInput[];
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDictionaryUpdateInput {
+  catalogCode: string;
+  catalogName?: string;
+  catalogType?: LocodeDictionaryCatalogType;
+  catalogDesc?: string;
+  entries?: LocodeDictionaryEntryInput[];
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDictionaryMutationDiff {
+  target: 'catalog' | 'entry';
+  key: string;
+  field: string;
+  before: unknown;
+  after: unknown;
+}
+
+export interface LocodeDictionaryAssociationResult {
+  endpoint: string;
+  resourceType: '2';
+  associationType: 'W';
+  associated: boolean;
+  alreadyAssociated: boolean;
+}
+
+export interface LocodeDictionaryMutationResult {
+  operation: 'create' | 'update';
+  confirmed: boolean;
+  requiresConfirmation: boolean;
+  applicationId: string;
+  topUnit?: string;
+  catalogCode: string;
+  endpoint: string;
+  method: 'POST' | 'PUT';
+  payload: Record<string, unknown>;
+  diff: LocodeDictionaryMutationDiff[];
+  created: boolean;
+  updated: boolean;
+  idempotent: boolean;
+  association?: LocodeDictionaryAssociationResult;
+  after?: LocodeDictionaryReadResult;
+  completedCount: number;
+  issues: string[];
 }
 
 export interface LocodeDatabaseDraftTableMutationResult {

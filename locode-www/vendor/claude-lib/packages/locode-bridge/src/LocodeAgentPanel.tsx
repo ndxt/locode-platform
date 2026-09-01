@@ -82,8 +82,10 @@ import {
   LOCODE_DB_READ_CONTEXT_TOOL_NAME,
   LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+  LOCODE_DICTIONARY_CREATE_TOOL_NAME,
   LOCODE_DICTIONARY_LIST_TOOL_NAME,
   LOCODE_DICTIONARY_READ_TOOL_NAME,
+  LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
   LOCODE_FILE_READ_TOOL_NAME,
   LOCODE_FILE_SEARCH_TOOL_NAME,
   LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
@@ -173,6 +175,10 @@ import {
   type LocodeAgentDebugCommand,
 } from './agentDebugCommands.js';
 import { subagentRunView } from './subagentRunView.js';
+import {
+  isConfirmedDictionaryWrite,
+  publishConfirmedDictionaryWriteRefresh,
+} from './dictionaryWriteRefresh.js';
 
 const DEFAULT_MODEL_OPTIONS = normalizeModelOptions({});
 const TITLE_METADATA_KEY = 'locodeAgentTitle';
@@ -194,7 +200,6 @@ const DATABASE_METADATA_TOOL_PROMPT_HINT =
   `dbMetadataTools: use ${LOCODE_DB_LIST_RESOURCES_TOOL_NAME} and ` +
   `${LOCODE_DB_READ_CONTEXT_TOOL_NAME} before generating APIs/pages that depend on tables, ` +
   `${LOCODE_DB_READ_TABLE_DATA_TOOL_NAME} only for small sample validation, ` +
-  `${LOCODE_DICTIONARY_LIST_TOOL_NAME}/${LOCODE_DICTIONARY_READ_TOOL_NAME} for dictionary catalogs and entries, ` +
   `${LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME} to preview and then explicitly confirm metadata field behavior changes, ` +
   `${LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME} for new ER draft tables, ` +
   `${LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME} to save draft columns, ` +
@@ -208,9 +213,15 @@ const MENU_SYNC_TOOL_PROMPT_HINT =
 const DESIGN_DATABASE_CONTEXT_TOOL_PROMPT_HINT =
   `dbMetadataTools: design mode may read hidden DB context, use ` +
   `${LOCODE_DB_LIST_RESOURCES_TOOL_NAME}/${LOCODE_DB_READ_CONTEXT_TOOL_NAME}, and use ` +
-  `${LOCODE_DICTIONARY_LIST_TOOL_NAME}/${LOCODE_DICTIONARY_READ_TOOL_NAME} for read-only dictionary context, and use ` +
   `${LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME} for SQL preview only; do not sync metadata, ` +
   'read table data samples, create drafts, save draft columns, or publish tables';
+const DICTIONARY_TOOL_PROMPT_HINT =
+  `dictionaryTools: use ${LOCODE_DICTIONARY_LIST_TOOL_NAME}/${LOCODE_DICTIONARY_READ_TOOL_NAME} ` +
+  `to inspect catalogs and entries; use ${LOCODE_DICTIONARY_CREATE_TOOL_NAME}/` +
+  `${LOCODE_DICTIONARY_UPDATE_TOOL_NAME} to preview changes first and write only after explicit confirmation`;
+const DESIGN_DICTIONARY_TOOL_PROMPT_HINT =
+  `dictionaryTools: design mode may use ${LOCODE_DICTIONARY_LIST_TOOL_NAME}/` +
+  `${LOCODE_DICTIONARY_READ_TOOL_NAME} for read-only dictionary context; do not create or update dictionaries`;
 const DESIGN_MENU_CONTEXT_TOOL_PROMPT_HINT =
   `menuContextTools: design mode may use ${LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME} to read live ` +
   'menu context only; do not sync generated menus or write backend menu resources';
@@ -959,6 +970,20 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         refreshWorkspace: async () => {
           optionsRef.current.refreshWorkspace?.();
           await refreshWorkspaceFiles();
+        },
+        onConfirmedWriteSuccess: async (event) => {
+          if (!isConfirmedDictionaryWrite(event)) return;
+          const execute = pluginContextRef.current.commands?.execute;
+          if (!execute) return;
+          const results = await publishConfirmedDictionaryWriteRefresh(
+            event,
+            async (commandId, payload) => await execute(commandId, payload),
+          );
+          for (const result of results) {
+            if (result.status === 'rejected') {
+              console.warn('[locode-agent] dictionary view refresh degraded', result.reason);
+            }
+          }
         },
         runSavedTestCases: runSavedTestCasesThroughTestCenter,
         allowAllPermissions: (request) =>
@@ -3510,6 +3535,11 @@ export function buildLocodePrompt(
     activeFile?.fileName ? `activeFileName: ${activeFile.fileName}` : undefined,
     activeFile?.filePath ? `activeFilePath: ${activeFile.filePath}` : undefined,
     activeFile?.fileType ? `activeFileType: ${activeFile.fileType}` : undefined,
+    locode?.applicationId
+      ? designMode
+        ? DESIGN_DICTIONARY_TOOL_PROMPT_HINT
+        : DICTIONARY_TOOL_PROMPT_HINT
+      : undefined,
     !leanPiContext && pluginContext.commands?.execute
       ? designMode
         ? DESIGN_MENU_CONTEXT_TOOL_PROMPT_HINT

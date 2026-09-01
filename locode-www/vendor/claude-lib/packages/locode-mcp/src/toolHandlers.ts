@@ -8,6 +8,7 @@ import type {
   LocodePageTestCaseContent,
   LocodePageTestCaseInput,
   LocodeDatabaseMetadataColumnUpdate,
+  LocodeDictionaryEntryInput,
 } from './types.js';
 import {
   LOCODE_APPLICATION_LIST_TOOL_NAME,
@@ -32,6 +33,8 @@ import {
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
   LOCODE_DICTIONARY_LIST_TOOL_NAME,
   LOCODE_DICTIONARY_READ_TOOL_NAME,
+  LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+  LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
   LOCODE_FILE_SEARCH_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
@@ -104,6 +107,26 @@ export async function executeLocodeArtifactToolWithActivity(
   if (activityContext) await reportMcpActivityStarted(service, activityContext);
   try {
     const result = await executeLocodeArtifactTool(service, name, input, skillProvider);
+    if (
+      activityContext &&
+      (resolveLegacyLocodeToolName(name) === LOCODE_DICTIONARY_CREATE_TOOL_NAME ||
+        resolveLegacyLocodeToolName(name) === LOCODE_DICTIONARY_UPDATE_TOOL_NAME) &&
+      isRecord(result) &&
+      result.ok === false
+    ) {
+      const firstIssue =
+        Array.isArray(result.issues) && isRecord(result.issues[0]) ? result.issues[0] : undefined;
+      const activity = await reportMcpActivityFailed(
+        service,
+        activityContext,
+        typeof firstIssue?.message === 'string'
+          ? new Error(firstIssue.message)
+          : new Error('数据字典写入未执行。'),
+        name,
+        input,
+      );
+      return { result, activity };
+    }
     const activity = activityContext
       ? await reportMcpActivitySucceeded(service, activityContext, name, input, result)
       : undefined;
@@ -224,6 +247,43 @@ async function executeLocodeArtifactToolInternal(
     const parsed = isRecord(input) ? input : {};
     return await service.readDictionary({
       catalogCode: typeof parsed.catalogCode === 'string' ? parsed.catalogCode : '',
+    });
+  }
+  if (name === LOCODE_DICTIONARY_CREATE_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (parsed.catalogType !== 'L' && parsed.catalogType !== 'T') {
+      throw new Error('catalogType must be L or T.');
+    }
+    if (parsed.confirmWrite === true) {
+      const skillGate = await validateRequiredSkillReadiness(['locode'], skillProvider, true);
+      if (skillGate) return skillGate;
+    }
+    return await service.createDictionary({
+      catalogCode: typeof parsed.catalogCode === 'string' ? parsed.catalogCode : '',
+      catalogName: typeof parsed.catalogName === 'string' ? parsed.catalogName : '',
+      catalogType: parsed.catalogType,
+      ...(typeof parsed.catalogDesc === 'string' ? { catalogDesc: parsed.catalogDesc } : {}),
+      entries: readDictionaryEntryInputs(parsed.entries),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
+    });
+  }
+  if (name === LOCODE_DICTIONARY_UPDATE_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (parsed.confirmWrite === true) {
+      const skillGate = await validateRequiredSkillReadiness(['locode'], skillProvider, true);
+      if (skillGate) return skillGate;
+    }
+    return await service.updateDictionary({
+      catalogCode: typeof parsed.catalogCode === 'string' ? parsed.catalogCode : '',
+      ...(typeof parsed.catalogName === 'string' ? { catalogName: parsed.catalogName } : {}),
+      ...(parsed.catalogType === 'L' || parsed.catalogType === 'T'
+        ? { catalogType: parsed.catalogType }
+        : {}),
+      ...(typeof parsed.catalogDesc === 'string' ? { catalogDesc: parsed.catalogDesc } : {}),
+      ...(Array.isArray(parsed.entries)
+        ? { entries: readDictionaryEntryInputs(parsed.entries) }
+        : {}),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
     });
   }
   if (name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME) {
@@ -678,6 +738,24 @@ function readMetadataColumnUpdates(value: unknown): LocodeDatabaseMetadataColumn
   return readRecordArray(value).map(
     (item) => ({ ...item, columnName: item.columnName }) as LocodeDatabaseMetadataColumnUpdate,
   );
+}
+
+function readDictionaryEntryInputs(value: unknown): LocodeDictionaryEntryInput[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((item, index) => {
+    if (!isRecord(item)) throw new Error(`entries[${index}] must be an object.`);
+    return {
+      dataCode: typeof item.dataCode === 'string' ? item.dataCode : '',
+      ...(typeof item.dataValue === 'string' ? { dataValue: item.dataValue } : {}),
+      ...(typeof item.parentCode === 'string' ? { parentCode: item.parentCode } : {}),
+      ...(typeof item.extraCode === 'string' ? { extraCode: item.extraCode } : {}),
+      ...(item.dataStatus === 'T' || item.dataStatus === 'F'
+        ? { dataStatus: item.dataStatus }
+        : {}),
+      ...(typeof item.dataDesc === 'string' ? { dataDesc: item.dataDesc } : {}),
+      ...(typeof item.dataOrder === 'number' ? { dataOrder: item.dataOrder } : {}),
+    };
+  });
 }
 
 function readStringArray(value: unknown): string[] {

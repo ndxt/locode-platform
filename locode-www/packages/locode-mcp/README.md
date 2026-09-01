@@ -7,7 +7,7 @@ Standalone Locode MCP server for Codex, OpenCode, Claude Code, and other MCP cli
 Requires Node.js 20.19 or newer.
 
 ```bash
-npx --yes @locode2/mcp@1.5.0 serve
+npx --yes @locode2/mcp@1.6.0 serve
 ```
 
 Configure `LOCODE_BASE_URL`, `LOCODE_AUTH_MODE`, and `LOCODE_AUTH_TOKEN`. Set
@@ -36,7 +36,7 @@ or written.
 Validate a new credential before replacing an existing client configuration:
 
 ```bash
-npx --yes @locode2/mcp@1.5.0 doctor
+npx --yes @locode2/mcp@1.6.0 doctor
 ```
 
 `doctor` verifies the current user and tenant list and reports network, 401, and
@@ -73,19 +73,19 @@ from the home directory or a system temporary directory.
 Use doctor to check an explicitly configured root before restarting the MCP client:
 
 ```bash
-LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@1.5.0 doctor --offline
+LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@1.6.0 doctor --offline
 ```
 
 ## Portable skills
 
-The 9 Locode Skills are published independently as `@locode2/skills@1.1.0`.
+The 9 Locode Skills are published independently as `@locode2/skills@1.2.0`.
 The MCP server exposes the same bundle as MCP resources, prompts, and the
 `skill_list` / `skill_read` fallback tools. Install native skills before starting
 an external agent:
 
 ```bash
-npx --yes @locode2/skills@1.1.0 install --client codex --migrate-known-legacy
-npx --yes @locode2/skills@1.1.0 doctor --client codex --strict
+npx --yes @locode2/skills@1.2.0 install --client codex --migrate-known-legacy
+npx --yes @locode2/skills@1.2.0 doctor --client codex --strict
 ```
 
 Codex and OpenCode use `~/.agents/skills`; Claude Code uses
@@ -107,11 +107,15 @@ The metadata/dictionary tools intentionally retain their exact public names in `
 
 - `mcp__locode_dictionary__list`
 - `mcp__locode_dictionary__read`
+- `mcp__locode_dictionary__create`
+- `mcp__locode_dictionary__update`
 - `mcp__locode_db__update_metadata_columns`
 
-The update tool previews by default. A real update requires `confirmWrite: true`, write permission,
-and readiness of the `locode` and `locode-db` Skills. It updates only allowlisted behavior fields,
-returns per-field diffs, and rereads columns after success or partial failure.
+Dictionary create/update tools preview by default, derive the tenant from the selected application,
+and create associates the catalog to that application. Dictionary update incrementally upserts
+entries without deleting omitted values. Confirmed dictionary writes require the `locode` Skill.
+The metadata update tool requires both `locode` and `locode-db`, updates only allowlisted behavior
+fields, returns per-field diffs, and rereads columns after success or partial failure.
 The stdio server records `skill_read` calls in the current MCP session; the embedded bridge records
 successful loads from its real Skill provider in the current agent session. Installation or listing
 alone does not satisfy this gate, and hosts without observable session state fail closed.

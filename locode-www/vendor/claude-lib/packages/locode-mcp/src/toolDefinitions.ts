@@ -22,6 +22,8 @@ export const LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME =
   'mcp__locode_db__update_metadata_columns';
 export const LOCODE_DICTIONARY_LIST_TOOL_NAME = 'mcp__locode_dictionary__list';
 export const LOCODE_DICTIONARY_READ_TOOL_NAME = 'mcp__locode_dictionary__read';
+export const LOCODE_DICTIONARY_CREATE_TOOL_NAME = 'mcp__locode_dictionary__create';
+export const LOCODE_DICTIONARY_UPDATE_TOOL_NAME = 'mcp__locode_dictionary__update';
 export const LOCODE_FILE_READ_TOOL_NAME = 'mcp__locode_file__read';
 export const LOCODE_FILE_SEARCH_TOOL_NAME = 'mcp__locode_file__search';
 export const LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME =
@@ -160,6 +162,48 @@ const LOCODE_BASE_TOOLS: Array<{
       properties: { catalogCode: { type: 'string', minLength: 1 } },
       required: ['catalogCode'],
       additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+    description:
+      'Preview or create a tenant-owned Locode data dictionary and associate it with the target application as a writable resource. Preview is the default; pass confirmWrite:true only after reviewing the normalized payload and diff. Tenant, catalog/data styles, audit fields, and application association are server-derived.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        catalogCode: { type: 'string', minLength: 1 },
+        catalogName: { type: 'string', minLength: 1 },
+        catalogType: { enum: ['L', 'T'] },
+        catalogDesc: { type: 'string' },
+        entries: dictionaryEntriesSchema(true),
+        confirmWrite: { type: 'boolean' },
+      },
+      required: ['catalogCode', 'catalogName', 'catalogType'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
+    description:
+      'Preview or safely update a tenant-owned Locode data dictionary. Entries are upserted by dataCode and omitted existing entries are preserved; this tool never deletes entries. Use dataStatus:F to disable an entry. Preview is the default; pass confirmWrite:true only after reviewing the merged payload and diff.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        catalogCode: { type: 'string', minLength: 1 },
+        catalogName: { type: 'string', minLength: 1 },
+        catalogType: { enum: ['L', 'T'] },
+        catalogDesc: { type: 'string' },
+        entries: dictionaryEntriesSchema(false),
+        confirmWrite: { type: 'boolean' },
+      },
+      required: ['catalogCode'],
+      additionalProperties: false,
+      anyOf: [
+        { required: ['catalogName'] },
+        { required: ['catalogType'] },
+        { required: ['catalogDesc'] },
+        { required: ['entries'] },
+      ],
     },
   },
   {
@@ -759,13 +803,15 @@ const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
   LOCODE_ID_GENERATE_TOOL_NAME,
 ]);
 
-// These three names are public contracts requested by the Locode Agent/MCP
+// These names are public contracts requested by the Locode Agent/MCP
 // integration. Keep their complete MCP identifiers instead of applying the
 // historical short-wire-name compatibility transform.
 const EXACT_PUBLIC_TOOL_NAMES = new Set<string>([
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
   LOCODE_DICTIONARY_LIST_TOOL_NAME,
   LOCODE_DICTIONARY_READ_TOOL_NAME,
+  LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+  LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
 ]);
 
 export const LOCODE_INTERNAL_TOOLS = LOCODE_BASE_TOOLS.map((tool) => {
@@ -846,6 +892,26 @@ function databaseRowsInputSchema(rowsField: 'rows' | 'keys'): ToolInputSchema {
     },
     required: [rowsField],
     additionalProperties: false,
+  };
+}
+
+function dictionaryEntriesSchema(requireValue: boolean): Record<string, unknown> {
+  return {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: {
+        dataCode: { type: 'string', minLength: 1 },
+        dataValue: { type: 'string', minLength: 1 },
+        parentCode: { type: 'string' },
+        extraCode: { type: 'string' },
+        dataStatus: { enum: ['T', 'F'] },
+        dataDesc: { type: 'string' },
+        dataOrder: { type: 'integer' },
+      },
+      required: requireValue ? ['dataCode', 'dataValue'] : ['dataCode'],
+      additionalProperties: false,
+    },
   };
 }
 

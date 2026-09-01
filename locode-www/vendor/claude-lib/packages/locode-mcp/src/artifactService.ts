@@ -131,10 +131,13 @@ import type {
   LocodeDatabaseSeedMockDataInput,
   LocodeDatabaseUpdateTableRowsInput,
   LocodeDatabaseWriteResult,
+  LocodeDictionaryCreateInput,
   LocodeDictionaryListInput,
   LocodeDictionaryListResult,
+  LocodeDictionaryMutationResult,
   LocodeDictionaryReadInput,
   LocodeDictionaryReadResult,
+  LocodeDictionaryUpdateInput,
   LocodeFlowGetInstanceGraphInput,
   LocodeFlowGetInstanceGraphResult,
   LocodeFlowListInstancesInput,
@@ -1720,6 +1723,18 @@ export class LocodeArtifactService {
 
   async readDictionary(input: LocodeDictionaryReadInput): Promise<LocodeDictionaryReadResult> {
     return await this.databaseService.readDictionary(input);
+  }
+
+  async createDictionary(
+    input: LocodeDictionaryCreateInput,
+  ): Promise<LocodeDictionaryMutationResult> {
+    return await this.databaseService.createDictionary(input);
+  }
+
+  async updateDictionary(
+    input: LocodeDictionaryUpdateInput,
+  ): Promise<LocodeDictionaryMutationResult> {
+    return await this.databaseService.updateDictionary(input);
   }
 
   async updateDatabaseMetadataColumns(

@@ -19,6 +19,8 @@ import {
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
   LOCODE_DICTIONARY_LIST_TOOL_NAME,
   LOCODE_DICTIONARY_READ_TOOL_NAME,
+  LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+  LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
   LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
   LOCODE_FILE_SEARCH_TOOL_NAME,
   LOCODE_FILE_TREE_LIST_TOOL_NAME,
@@ -157,6 +159,8 @@ test('Locode MCP tool list includes menu management tools', () => {
     [
       LOCODE_DICTIONARY_LIST_TOOL_NAME,
       LOCODE_DICTIONARY_READ_TOOL_NAME,
+      LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+      LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
       LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
     ],
   );
@@ -487,7 +491,16 @@ test('dictionary tools and metadata-column updates preview, gate, merge, write, 
     if (parsed.pathname.endsWith('/res/dict/details/orderStatus')) {
       return jsonResponse({
         code: 0,
-        data: [{ dataCode: 'P', dataValue: '待处理', dataOrder: 1 }],
+        data: [
+          {
+            dataCode: 'P',
+            dataValue: '待处理',
+            parentCode: 'ROOT',
+            dataStatus: 'T',
+            dataDesc: '等待处理',
+            dataOrder: 1,
+          },
+        ],
       });
     }
     if (parsed.pathname.endsWith('/res/dict/details/systemStatus')) {
@@ -524,12 +537,22 @@ test('dictionary tools and metadata-column updates preview, gate, merge, write, 
     ),
     true,
   );
+  const optionRequestCountBeforeTenantRead = requests.filter((request) =>
+    request.pathname.endsWith('/res/options/query'),
+  ).length;
   const dictionary = (await executeLocodeArtifactTool(service, LOCODE_DICTIONARY_READ_TOOL_NAME, {
     catalogCode: 'orderStatus',
   })) as Awaited<ReturnType<LocodeArtifactService['readDictionary']>>;
   assert.deepEqual(
     dictionary.entries.map((entry) => [entry.dataCode, entry.dataValue]),
     [['P', '待处理']],
+  );
+  assert.equal(dictionary.entries[0]?.parentCode, 'ROOT');
+  assert.equal(dictionary.entries[0]?.dataStatus, 'T');
+  assert.equal(dictionary.entries[0]?.dataDesc, '等待处理');
+  assert.equal(
+    requests.filter((request) => request.pathname.endsWith('/res/options/query')).length,
+    optionRequestCountBeforeTenantRead,
   );
   const systemCatalogs = (await executeLocodeArtifactTool(
     service,
@@ -551,6 +574,18 @@ test('dictionary tools and metadata-column updates preview, gate, merge, write, 
       catalogCode: 'missingCatalog',
     }),
     /数据字典不存在或当前用户不可访问：missingCatalog/,
+  );
+  assert.equal(
+    requests
+      .filter((request) => request.pathname.endsWith('/res/options/query'))
+      .every(
+        (request) =>
+          request.body &&
+          typeof request.body === 'object' &&
+          'applicationId' in request.body &&
+          request.body.applicationId === 'app1',
+      ),
+    true,
   );
 
   const input = {
@@ -730,6 +765,419 @@ test('dictionary tools and metadata-column updates preview, gate, merge, write, 
       assert.equal(Boolean(partial.details?.result), true);
       return true;
     },
+  );
+});
+
+test('dictionary create/update preview, associate, retry safely, preserve entries, and report partial writes', async () => {
+  const requests: Array<{
+    method: string;
+    pathname: string;
+    search: string;
+    body?: Record<string, unknown>;
+  }> = [];
+  const catalogs = new Map<string, Record<string, unknown>>();
+  const associations = new Set<string>();
+  let failAssociationFor = '';
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body
+      ? (JSON.parse(String(init.body)) as Record<string, unknown>)
+      : undefined;
+    requests.push({
+      method,
+      pathname: parsed.pathname,
+      search: parsed.search,
+      ...(body ? { body } : {}),
+    });
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { applicationId: 'app1', appName: '考勤应用', topUnit: 'UNIT1' },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/info/resources/dictionaries/app1') && method === 'GET') {
+      return jsonResponse({
+        code: 0,
+        data: {
+          objList: [...associations].map((catalogCode) => ({ catalogCode })),
+          pageDesc: { totalRows: associations.size },
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/info/resources') && method === 'POST') {
+      const catalogCode = String(body?.resourceId ?? '');
+      if (catalogCode === failAssociationFor) {
+        return new Response(JSON.stringify({ code: 403, message: 'association denied' }), {
+          status: 403,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      assert.deepEqual(body, {
+        applicationId: 'app1',
+        resourceId: catalogCode,
+        resourceType: '2',
+        associationType: 'W',
+        topUnit: 'UNIT1',
+      });
+      associations.add(catalogCode);
+      return jsonResponse({ code: 0, data: null });
+    }
+    if (parsed.pathname.endsWith('/res/options/query') && method === 'POST') {
+      if (body?.catalogCode === 'SYSTEM_DICT') {
+        return jsonResponse({ code: 0, data: { objList: [] } });
+      }
+      return new Response(JSON.stringify({ code: 611, message: 'not found' }), {
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    const existsMatch = parsed.pathname.match(/\/res\/dict\/exists\/([^/]+)$/);
+    if (existsMatch && method === 'GET') {
+      const catalogCode = decodeURIComponent(existsMatch[1]!);
+      return jsonResponse({
+        code: 0,
+        data: catalogCode === 'SYSTEM_DICT' || catalogs.has(catalogCode),
+      });
+    }
+    if (parsed.pathname.endsWith('/res/dict') && method === 'GET') {
+      const exactCode = parsed.searchParams.get('catalogCode');
+      const objList = exactCode
+        ? [catalogs.get(exactCode)].filter(Boolean)
+        : [...catalogs.values()];
+      return jsonResponse({
+        code: 0,
+        data: { objList, pageDesc: { totalRows: objList.length } },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/dict') && method === 'POST') {
+      const catalogCode = String(body?.catalogCode ?? '');
+      if (catalogs.has(catalogCode)) {
+        return new Response(JSON.stringify({ code: 611, message: 'catalog exists' }), {
+          status: 409,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      catalogs.set(catalogCode, { ...body });
+      return jsonResponse({ code: 0, data: null });
+    }
+    const detailMatch = parsed.pathname.match(/\/res\/dict\/details\/([^/]+)$/);
+    if (detailMatch && method === 'GET') {
+      const catalog = catalogs.get(decodeURIComponent(detailMatch[1]!));
+      return jsonResponse({
+        code: 0,
+        data: Array.isArray(catalog?.dataDictionaries) ? catalog.dataDictionaries : [],
+      });
+    }
+    const updateMatch = parsed.pathname.match(/\/res\/dict\/([^/]+)$/);
+    if (updateMatch && method === 'PUT') {
+      catalogs.set(decodeURIComponent(updateMatch[1]!), { ...body });
+      return jsonResponse({ code: 0, data: null });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+  const skillProvider = {
+    list: () => [],
+    read: () => '',
+    readSkills: new Set(['locode']),
+  };
+  const createInput = {
+    catalogCode: 'ATT_TYPE',
+    catalogName: '申请类别',
+    catalogType: 'L' as const,
+    catalogDesc: '考勤申请类别',
+    entries: [{ dataCode: 'A', dataValue: '加班', extraCode: 'apply', dataOrder: 1 }],
+  };
+
+  const preview = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+    createInput,
+  )) as Awaited<ReturnType<LocodeArtifactService['createDictionary']>>;
+  assert.equal(preview.confirmed, false);
+  assert.equal(preview.payload.topUnit, 'UNIT1');
+  assert.equal(preview.payload.catalogStyle, 'D');
+  assert.deepEqual(preview.payload.dataDictionaries, [
+    {
+      catalogCode: 'ATT_TYPE',
+      dataCode: 'A',
+      dataValue: '加班',
+      parentCode: '',
+      extraCode: 'apply',
+      dataStatus: 'T',
+      dataStyle: 'U',
+      dataDesc: '',
+      dataOrder: 1,
+    },
+  ]);
+  assert.equal(
+    requests.some((request) => request.method === 'POST'),
+    false,
+  );
+  assert.equal(
+    requests.some(
+      (request) =>
+        request.method === 'POST' &&
+        (request.pathname.endsWith('/res/dict') ||
+          request.pathname.endsWith('/app/info/resources')),
+    ),
+    false,
+  );
+
+  const blocked = (await executeLocodeArtifactTool(service, LOCODE_DICTIONARY_CREATE_TOOL_NAME, {
+    ...createInput,
+    confirmWrite: true,
+  })) as { ok?: boolean; issues?: Array<{ requiredSkills?: string[] }> };
+  assert.equal(blocked.ok, false);
+  assert.deepEqual(blocked.issues?.[0]?.requiredSkills, ['locode']);
+
+  const written = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+    { ...createInput, confirmWrite: true },
+    skillProvider,
+  )) as Awaited<ReturnType<LocodeArtifactService['createDictionary']>>;
+  assert.equal(written.confirmed, true);
+  assert.equal(written.created, true);
+  assert.equal(written.association?.associated, true);
+  assert.equal(written.after?.entries[0]?.dataStatus, 'T');
+  assert.equal(
+    requests.some(
+      (request) =>
+        request.pathname.endsWith('/app/info/resources/dictionaries/app1') &&
+        request.search.includes('pageNo=1') &&
+        request.search.includes('pageSize=500'),
+    ),
+    true,
+  );
+  assert.deepEqual(
+    requests
+      .filter(
+        (request) =>
+          request.method === 'POST' &&
+          (request.pathname.endsWith('/res/dict') ||
+            request.pathname.endsWith('/app/info/resources')),
+      )
+      .map((request) => request.pathname),
+    ['/apis/locode/res/dict', '/apis/locode/app/info/resources'],
+  );
+
+  const retry = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+    { ...createInput, confirmWrite: true },
+    skillProvider,
+  )) as Awaited<ReturnType<LocodeArtifactService['createDictionary']>>;
+  assert.equal(retry.idempotent, true);
+  assert.equal(retry.created, false);
+  assert.equal(retry.completedCount, 0);
+  assert.equal(
+    requests.filter(
+      (request) => request.method === 'POST' && request.pathname.endsWith('/res/dict'),
+    ).length,
+    1,
+  );
+  await assert.rejects(
+    executeLocodeArtifactTool(
+      service,
+      LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+      { ...createInput, catalogName: '冲突名称' },
+      skillProvider,
+    ),
+    /编码已存在且内容不同/,
+  );
+
+  const updateInput = {
+    catalogCode: 'ATT_TYPE',
+    catalogDesc: '更新说明',
+    entries: [
+      { dataCode: 'A', dataStatus: 'F' as const },
+      { dataCode: 'B', dataValue: '补打卡', dataOrder: 2 },
+    ],
+  };
+  const updatePreview = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
+    updateInput,
+  )) as Awaited<ReturnType<LocodeArtifactService['updateDictionary']>>;
+  const previewEntries = updatePreview.payload.dataDictionaries as Array<Record<string, unknown>>;
+  assert.equal(updatePreview.confirmed, false);
+  assert.equal(previewEntries.length, 2);
+  assert.equal(previewEntries[0]?.dataValue, '加班');
+  assert.equal(previewEntries[0]?.dataStatus, 'F');
+  assert.equal(
+    requests.some(
+      (request) => request.method === 'PUT' && request.pathname.endsWith('/res/dict/ATT_TYPE'),
+    ),
+    false,
+  );
+
+  const updated = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
+    { ...updateInput, confirmWrite: true },
+    skillProvider,
+  )) as Awaited<ReturnType<LocodeArtifactService['updateDictionary']>>;
+  assert.equal(updated.updated, true);
+  assert.deepEqual(
+    updated.after?.entries.map((entry) => [entry.dataCode, entry.dataValue, entry.dataStatus]),
+    [
+      ['A', '加班', 'F'],
+      ['B', '补打卡', 'T'],
+    ],
+  );
+
+  await assert.rejects(
+    executeLocodeArtifactTool(service, LOCODE_DICTIONARY_UPDATE_TOOL_NAME, {
+      catalogCode: 'ATT_TYPE',
+      catalogType: 'T',
+    }),
+    /不允许切换 catalogType/,
+  );
+  await assert.rejects(
+    executeLocodeArtifactTool(service, LOCODE_DICTIONARY_CREATE_TOOL_NAME, {
+      catalogCode: 'BAD_TREE',
+      catalogName: '错误树',
+      catalogType: 'T',
+      entries: [{ dataCode: 'CHILD', dataValue: '子节点', parentCode: 'MISSING' }],
+    }),
+    /父节点不存在/,
+  );
+  await assert.rejects(
+    executeLocodeArtifactTool(service, LOCODE_DICTIONARY_CREATE_TOOL_NAME, {
+      catalogCode: 'SELF_TREE',
+      catalogName: '自引用树',
+      catalogType: 'T',
+      entries: [{ dataCode: 'SELF', dataValue: '自身', parentCode: 'SELF' }],
+    }),
+    /不能以自身为父节点/,
+  );
+  await assert.rejects(
+    executeLocodeArtifactTool(service, LOCODE_DICTIONARY_CREATE_TOOL_NAME, {
+      catalogCode: 'CYCLE_TREE',
+      catalogName: '循环树',
+      catalogType: 'T',
+      entries: [
+        { dataCode: 'A', dataValue: '节点 A', parentCode: 'B' },
+        { dataCode: 'B', dataValue: '节点 B', parentCode: 'A' },
+      ],
+    }),
+    /存在父子循环/,
+  );
+  await assert.rejects(
+    executeLocodeArtifactTool(service, LOCODE_DICTIONARY_CREATE_TOOL_NAME, {
+      catalogCode: 'DUPLICATE_TREE',
+      catalogName: '重复编码树',
+      catalogType: 'T',
+      entries: [
+        { dataCode: 'ROOT', dataValue: '根节点' },
+        { dataCode: 'ROOT', dataValue: '重复根节点' },
+      ],
+    }),
+    /duplicate dataCode: ROOT/,
+  );
+  const emptyCreated = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+    {
+      catalogCode: 'EMPTY_DICT',
+      catalogName: '空目录',
+      catalogType: 'L',
+      confirmWrite: true,
+    },
+    skillProvider,
+  )) as Awaited<ReturnType<LocodeArtifactService['createDictionary']>>;
+  assert.equal(emptyCreated.after?.entries.length, 0);
+  const emptyTypeCorrected = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
+    {
+      catalogCode: 'EMPTY_DICT',
+      catalogType: 'T',
+      confirmWrite: true,
+    },
+    skillProvider,
+  )) as Awaited<ReturnType<LocodeArtifactService['updateDictionary']>>;
+  assert.equal(emptyTypeCorrected.updated, true);
+  assert.equal(emptyTypeCorrected.payload.catalogType, 'T');
+  await assert.rejects(
+    executeLocodeArtifactTool(service, LOCODE_DICTIONARY_UPDATE_TOOL_NAME, {
+      catalogCode: 'SYSTEM_DICT',
+      catalogDesc: '不允许',
+    }),
+    /系统或平台数据字典不允许/,
+  );
+  await assert.rejects(
+    executeLocodeArtifactTool(service, LOCODE_DICTIONARY_CREATE_TOOL_NAME, {
+      catalogCode: 'SYSTEM_DICT',
+      catalogName: '全局冲突',
+      catalogType: 'L',
+    }),
+    /编码已被系统或其他可见目录占用/,
+  );
+
+  failAssociationFor = 'PARTIAL_DICT';
+  await assert.rejects(
+    executeLocodeArtifactTool(
+      service,
+      LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+      {
+        catalogCode: 'PARTIAL_DICT',
+        catalogName: '部分成功',
+        catalogType: 'L',
+        confirmWrite: true,
+      },
+      skillProvider,
+    ),
+    (error: unknown) => {
+      const partial = error as {
+        name?: string;
+        details?: {
+          completedCount?: number;
+          result?: { created?: boolean; association?: { associated?: boolean }; issues?: string[] };
+        };
+      };
+      assert.equal(partial.name, 'LocodePartialWriteError');
+      assert.equal(partial.details?.completedCount, 1);
+      assert.equal(partial.details?.result?.created, true);
+      assert.equal(partial.details?.result?.association?.associated, false);
+      assert.match(partial.details?.result?.issues?.[0] ?? '', /未自动删除或回滚/);
+      return true;
+    },
+  );
+  assert.equal(catalogs.has('PARTIAL_DICT'), true);
+  assert.equal(associations.has('PARTIAL_DICT'), false);
+
+  failAssociationFor = '';
+  const recovered = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+    {
+      catalogCode: 'PARTIAL_DICT',
+      catalogName: '部分成功',
+      catalogType: 'L',
+      confirmWrite: true,
+    },
+    skillProvider,
+  )) as Awaited<ReturnType<LocodeArtifactService['createDictionary']>>;
+  assert.equal(recovered.idempotent, true);
+  assert.equal(recovered.created, false);
+  assert.equal(recovered.association?.associated, true);
+  assert.equal(associations.has('PARTIAL_DICT'), true);
+  assert.equal(
+    requests.filter(
+      (request) =>
+        request.method === 'POST' &&
+        request.pathname.endsWith('/res/dict') &&
+        request.body?.catalogCode === 'PARTIAL_DICT',
+    ).length,
+    1,
   );
 });
 

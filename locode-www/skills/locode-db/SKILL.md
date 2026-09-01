@@ -28,8 +28,10 @@ Keep cross-file coordination in `locode`, page JSON in `locode-page`, and Gatewa
 10. After any create/save/sync/publish tool call, re-read `database-er-ai-context` and the target `database-er-ai-table-context` before continuing.
 11. For generation rules, validation/desensitization, required/lazy flags, labels/comments, or
     reference behavior on an existing metadata-backed column, read
-    `references/metadata-column-behavior.md`, inspect dictionaries with
-    `mcp__locode_dictionary__list` / `mcp__locode_dictionary__read`, then call
+    `references/metadata-column-behavior.md`. Inspect dictionaries with
+    `mcp__locode_dictionary__list` / `mcp__locode_dictionary__read`; if the required application
+    dictionary does not exist, return to the `locode` Skill's dictionary-write workflow and finish
+    its preview, confirmed creation, application association, and readback before continuing. Then call
     `mcp__locode_db__update_metadata_columns` without `confirmWrite` first. Review every diff and
     call it again with `confirmWrite: true` only after the `locode` and `locode-db` Skills are ready.
 

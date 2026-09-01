@@ -34,6 +34,7 @@ export default defineConfig({
       'react/jsx-dev-runtime': path.resolve(__dirname, 'node_modules/react/jsx-dev-runtime.js'),
       'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
       'react-dom/client': path.resolve(__dirname, 'node_modules/react-dom/client.js'),
+      antd: path.resolve(__dirname, 'node_modules/antd'),
       'react-i18next': path.resolve(
         __dirname,
         '../../packages/i18n/node_modules/react-i18next/dist/es/index.js',
