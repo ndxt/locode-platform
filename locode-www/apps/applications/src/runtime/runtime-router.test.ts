@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { NavigateFunction } from 'react-router-dom';
 import {
+  buildRuntimeDraftPreviewSearch,
   buildRuntimePagePath,
   buildRuntimePageSearch,
   createApplicationRuntimeRouterAdapter,
+  isRuntimeDraftPreviewSearch,
   resolveRuntimeNavigateTarget,
 } from './runtime-router';
 
@@ -28,6 +30,19 @@ describe('runtime-router', () => {
         empty: null,
       }),
     ).toBe('?rowId=7');
+  });
+
+  it('recognizes and preserves the internal draft-preview marker across page navigation', () => {
+    const previewSearch = buildRuntimeDraftPreviewSearch(true);
+
+    expect(isRuntimeDraftPreviewSearch(previewSearch)).toBe(true);
+    expect(
+      buildRuntimePageSearch(`${previewSearch}&pageId=list`, {
+        rowId: 7,
+        __locodePreview: 'definition',
+      }),
+    ).toBe('?__locodePreview=draft&rowId=7');
+    expect(buildRuntimePageSearch('', { __locodePreview: 'draft' })).toBe('');
   });
 
   it('resolves object page targets to the standard applications runtime route shape', () => {

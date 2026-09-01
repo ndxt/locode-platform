@@ -17,6 +17,7 @@ class ResizeObserverStub {
 }
 
 const mocks = vi.hoisted(() => ({
+  loadLocodeRuntimePageDraftDetail: vi.fn(),
   loadLocodeRuntimePageDetail: vi.fn(),
   loadLocodeRuntimeApplication: vi.fn(),
   createLocodeAuthorizedFetch: vi.fn(),
@@ -51,6 +52,7 @@ vi.mock('../../locode-shell/src/locode/auth', () => ({
 }));
 
 vi.mock('../../locode-shell/src/locode/runtime-api', () => ({
+  loadLocodeRuntimePageDraftDetail: mocks.loadLocodeRuntimePageDraftDetail,
   loadLocodeRuntimePageDetail: mocks.loadLocodeRuntimePageDetail,
   loadLocodeRuntimeApplication: mocks.loadLocodeRuntimeApplication,
   createLocodeAuthorizedFetch: mocks.createLocodeAuthorizedFetch,
@@ -323,6 +325,16 @@ describe('applications App', () => {
     });
   });
 
+  it('recognizes an explicit draft preview without exposing it as a page route', () => {
+    expect(
+      parseRuntimeRouteContext('?__locodePreview=draft', '/app/app-1/page/react-page-1'),
+    ).toEqual({
+      applicationId: 'app-1',
+      pageId: 'react-page-1',
+      draftPreview: true,
+    });
+  });
+
   it('marks the legacy application swagger hash route for replacement', () => {
     expect(parseRuntimeRouteContext('', '/', '#/app/app-1/swagger')).toEqual({
       applicationId: 'app-1',
@@ -522,7 +534,7 @@ describe('applications App', () => {
     );
   });
 
-  it('loads and renders a react-page draft through the TSX runtime view', async () => {
+  it('loads and renders a published react-page definition through the TSX runtime view', async () => {
     window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/react-page-1');
     mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
       pageId: 'react-page-1',
@@ -557,6 +569,113 @@ describe('applications App', () => {
     expect(runtime).toHaveAttribute('data-has-fetcher', 'true');
     expect(screen.queryByTestId('runtime-page')).not.toBeInTheDocument();
     expect(await screen.findByText('应用一')).toBeInTheDocument();
+  });
+
+  it('loads a React Page draft only when the editor preview marker is present', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/applications/#/app/app-from-page/page/react-page-draft?__locodePreview=draft',
+    );
+    mocks.loadLocodeRuntimePageDraftDetail.mockResolvedValue({
+      pageId: 'react-page-draft',
+      pageName: '代码草稿',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      reactPageSource: 'export default function Page() { return <main>草稿运行</main>; }',
+      schema: {
+        id: 'react-page-draft',
+        name: '代码草稿',
+        body: [],
+        config: {
+          type: 'react-page',
+          source: 'export default function Page() { return <main>草稿运行</main>; }',
+        },
+      },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderHashApp();
+
+    expect(await screen.findByTestId('react-page-runtime')).toHaveTextContent('草稿运行');
+    expect(mocks.loadLocodeRuntimePageDraftDetail).toHaveBeenCalledWith('react-page-draft');
+    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalledWith('react-page-draft');
+
+    fireEvent.click(await screen.findByText('父级菜单'));
+    fireEvent.click(await screen.findByText('第二页'));
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/app/app-from-page/page/page-2?__locodePreview=draft');
+    });
+    await waitFor(() => {
+      expect(mocks.loadLocodeRuntimePageDraftDetail).toHaveBeenCalledWith('page-2');
+    });
+  });
+
+  it('keeps the preview marker out of page params and clears draft state when source mode changes', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/applications/#/app/app-from-page/page/source-switch?__locodePreview=draft&recordId=7',
+    );
+    mocks.loadLocodeRuntimePageDraftDetail.mockResolvedValue({
+      pageId: 'source-switch',
+      pageName: '草稿版本',
+      applicationId: 'app-from-page',
+      schema: {
+        id: 'source-switch',
+        name: '草稿版本',
+        body: [],
+      },
+      raw: {},
+    });
+    const publishedDetail = {
+      pageId: 'source-switch',
+      pageName: '正式版本',
+      applicationId: 'app-from-page',
+      schema: {
+        id: 'source-switch',
+        name: '正式版本',
+        body: [],
+      },
+      raw: {},
+    };
+    let resolvePublished!: () => void;
+    const publishedPromise = new Promise<typeof publishedDetail>((resolve) => {
+      resolvePublished = () => resolve(publishedDetail);
+    });
+    mocks.loadLocodeRuntimePageDetail.mockReturnValue(publishedPromise);
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderHashApp();
+
+    const draftPage = await screen.findByTestId('runtime-page');
+    expect(draftPage).toHaveTextContent('草稿版本');
+    expect(draftPage).toHaveAttribute('data-params', JSON.stringify({ recordId: '7' }));
+
+    act(() => {
+      window.location.hash = '#/app/app-from-page/page/source-switch?recordId=7';
+    });
+    await waitFor(() => {
+      expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('source-switch');
+    });
+    expect(screen.queryByText('草稿版本')).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolvePublished();
+      await publishedPromise;
+    });
+    expect(await screen.findByTestId('runtime-page')).toHaveTextContent('正式版本');
   });
 
   it('passes react-page project modules to the TSX runtime view', async () => {

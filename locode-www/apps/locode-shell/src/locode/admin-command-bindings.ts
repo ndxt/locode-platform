@@ -2034,6 +2034,7 @@ export function createLocodeAdminCommandBindings({
         typeof p.topUnit === 'string' && p.topUnit.trim() ? p.topUnit.trim() : databaseHostTopUnit;
       return {
         url: buildApplicationRuntimeEntryUrl(applicationId, {
+          draftPreview: true,
           ...(token ? { token } : {}),
           ...(topUnit ? { unit: topUnit } : {}),
         }),

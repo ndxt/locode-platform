@@ -472,7 +472,7 @@ describe('createLocodeAdminCommandBindings', () => {
     });
 
     expect(result).toEqual({
-      url: '/locode2/applications/#/app/app-1?token=token+%2B%2F%3D&unit=tenant%2F1',
+      url: '/locode2/applications/#/app/app-1?__locodePreview=draft&token=token+%2B%2F%3D&unit=tenant%2F1',
     });
   });
 

@@ -32,7 +32,7 @@ import {
 } from 'antd';
 import type { ItemType, MenuItemType } from 'antd/es/menu/interface';
 import zhCN from 'antd/locale/zh_CN';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { LocodeSessionUser } from '../../../locode-shell/src/locode/auth';
 import { resolveLocodeUserAvatarUrl } from '../../../locode-shell/src/locode/auth';
 import { LocodeApiClient, resolveLocodeApiPrefix } from '../../../locode-shell/src/locode/client';
@@ -52,7 +52,11 @@ import {
   loadApplicationMenuModules,
   type ApplicationMenuModule,
 } from './application-menu';
-import { buildRuntimePagePath } from '../runtime/runtime-router';
+import {
+  buildRuntimeDraftPreviewSearch,
+  buildRuntimePagePath,
+  isRuntimeDraftPreviewSearch,
+} from '../runtime/runtime-router';
 import './admin.css';
 
 const { Header, Sider, Content } = Layout;
@@ -646,7 +650,11 @@ export function ApplicationRuntimeLayout({
   const sideMenuTheme = getSideMenuTheme(settings);
   const topMenuTheme = getTopMenuTheme(settings);
   const isTopNavigation = settings.navigationMode === 'top';
+  const location = useLocation();
   const navigate = useNavigate();
+  const draftPreviewSearch = buildRuntimeDraftPreviewSearch(
+    isRuntimeDraftPreviewSearch(location.search),
+  );
 
   useEffect(() => {
     if (!applicationId) {
@@ -704,12 +712,12 @@ export function ApplicationRuntimeLayout({
       if (pageId && pageId !== currentPageId) {
         navigate({
           pathname: buildRuntimePagePath(applicationId, pageId),
-          search: '',
+          search: draftPreviewSearch,
           hash: '',
         });
       }
     },
-    [applicationId, currentPageId, navigate],
+    [applicationId, currentPageId, draftPreviewSearch, navigate],
   );
 
   return (

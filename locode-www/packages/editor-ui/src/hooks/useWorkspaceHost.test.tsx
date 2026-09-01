@@ -1247,6 +1247,100 @@ describe('useWorkspaceHost', () => {
     expect(service.queryFileOptions?.('page').map((option) => option.rawValue)).toEqual(['page-2']);
   });
 
+  it('queries React pages separately from PageSchema and helper modules', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const vfs = createVfs();
+    vfs.listTree.mockResolvedValue([
+      {
+        id: 'page-1',
+        name: '普通页面',
+        type: 'file',
+        fileType: 'page',
+        parentId: null,
+        path: '/普通页面.page.json',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: 'mobile-1',
+        name: '移动页面',
+        type: 'file',
+        fileType: 'mobile',
+        parentId: null,
+        path: '/移动页面.mobile.json',
+        createdAt: 2,
+        updatedAt: 2,
+      },
+      {
+        id: 'react-page-1',
+        name: '收入试算',
+        type: 'file',
+        fileType: 'react-page',
+        parentId: null,
+        path: '/收入试算.page.tsx',
+        createdAt: 3,
+        updatedAt: 3,
+      },
+      {
+        id: 'react-page-module-1',
+        name: '收入试算辅助模块',
+        type: 'file',
+        fileType: 'react-page-module',
+        parentId: null,
+        path: '/收入试算.modules/helper.tsx',
+        createdAt: 4,
+        updatedAt: 4,
+      },
+    ]);
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute: vi.fn(async () => undefined) },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: undefined,
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+    });
+
+    await waitFor(() => {
+      expect(result.current.fsTree).toHaveLength(4);
+    });
+
+    expect(result.current.filesystemService?.queryFileOptions?.('page')).toEqual([
+      expect.objectContaining({ rawValue: 'page-1', label: '普通页面', fileType: 'page' }),
+    ]);
+    expect(result.current.filesystemService?.queryFileOptions?.('react-page')).toEqual([
+      expect.objectContaining({
+        rawValue: 'react-page-1',
+        label: '收入试算',
+        fileType: 'react-page',
+        category: 'page',
+      }),
+    ]);
+  });
+
   it('returns awaitable promises from file tree mutation handlers', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,

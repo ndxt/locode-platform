@@ -1,3 +1,5 @@
+import { appendLocodeRuntimeDraftPreviewParam } from './runtime-preview';
+
 const DEFAULT_LOCAL_APPLICATIONS_RUNTIME_PATH = '/applications/';
 const DEFAULT_APPLICATIONS_RUNTIME_PATH = '/locode2/applications/';
 const DEFAULT_DOCUMENTS_RUNTIME_PATH = '/documents';
@@ -18,6 +20,7 @@ export interface BuildApplicationRuntimeEntryUrlOptions {
   currentOrigin?: string | undefined;
   token?: string | undefined;
   unit?: string | undefined;
+  draftPreview?: boolean | undefined;
 }
 
 export type BuildApplicationSwaggerEntryUrlOptions = BuildApplicationRuntimeEntryUrlOptions;
@@ -79,6 +82,7 @@ function resolveApplicationsRuntimeBase(options: BuildApplicationRuntimeEntryUrl
 
 function buildRuntimeAuthSearch(options: BuildApplicationRuntimeEntryUrlOptions): string {
   const params = new URLSearchParams();
+  appendLocodeRuntimeDraftPreviewParam(params, options.draftPreview === true);
   const token = options.token?.trim();
   const unit = options.unit?.trim();
   if (token) params.set('token', token);

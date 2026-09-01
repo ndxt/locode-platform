@@ -144,6 +144,10 @@ import type {
 } from '../../locode-shell/src/locode/application';
 import { createLocodeAuthorizedFetch } from '../../locode-shell/src/locode/runtime-api';
 import {
+  appendLocodeRuntimeDraftPreviewParam,
+  LOCODE_RUNTIME_PREVIEW_QUERY_KEY,
+} from '../../locode-shell/src/locode/runtime-preview';
+import {
   createLocodeMcpAccessToken,
   getAccessToken,
   listLocodeMcpAccessTokens,
@@ -484,6 +488,7 @@ export function buildApplicationsRuntimePageUrl(
     token?: string | undefined;
     unit?: string | undefined;
     direct?: boolean | undefined;
+    draftPreview?: boolean | undefined;
     issueNo?: string | number | undefined;
     issueTaskId?: string | undefined;
     ideOrigin?: string | undefined;
@@ -510,10 +515,14 @@ export function buildApplicationsRuntimePageUrl(
   }
   // 附加业务参数（工作流任务上下文等），自动成为目标页 params.*
   for (const [key, value] of Object.entries(input.query ?? {})) {
+    if (key === LOCODE_RUNTIME_PREVIEW_QUERY_KEY) {
+      continue;
+    }
     if (value !== undefined && value !== null && String(value).trim() !== '') {
       params.set(key, String(value));
     }
   }
+  appendLocodeRuntimeDraftPreviewParam(params, input.draftPreview === true);
   const path =
     !input.direct && input.applicationId
       ? `/app/${encodeURIComponent(input.applicationId)}/page/${encodeURIComponent(input.pageId)}`
@@ -1462,12 +1471,14 @@ function PreviewShellAppContent({
 
       const token = getAccessToken();
       const isMobileFile = file.fileType === 'mobile';
+      const isReactPageFile = file.fileType === 'react-page';
       const runtimeUrl = buildApplicationsRuntimePageUrl({
         pageId: file.fileId,
         ...(!isMobileFile && runtimeProjectId ? { applicationId: runtimeProjectId } : {}),
         ...(token ? { token } : {}),
         ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
         ...(isMobileFile ? { direct: true } : {}),
+        ...(isReactPageFile ? { draftPreview: true } : {}),
         ideOrigin: window.location.origin,
       });
       const opened = window.open(runtimeUrl, '_blank');
@@ -1496,6 +1507,7 @@ function PreviewShellAppContent({
       }
       const token = getAccessToken();
       const isMobileFile = fileType === 'mobile';
+      const isReactPageFile = fileType === 'react-page';
       const runtimeUrl = buildApplicationsRuntimePageUrl({
         pageId: node.id,
         ...(isPlainRecord(payload.query) ? { query: payload.query as Record<string, string> } : {}),
@@ -1503,6 +1515,7 @@ function PreviewShellAppContent({
         ...(token ? { token } : {}),
         ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
         ...(isMobileFile ? { direct: true } : {}),
+        ...(isReactPageFile ? { draftPreview: true } : {}),
         ...(typeof payload.issueNo === 'string' || typeof payload.issueNo === 'number'
           ? { issueNo: payload.issueNo }
           : {}),

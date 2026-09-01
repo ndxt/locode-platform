@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MonacoContent } from '@shenbi/monaco-tools';
+import { ConfigProvider } from 'antd';
 import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
 import {
   buildPageMinimapModel,
@@ -53,6 +54,7 @@ const DEFAULT_PREVIEW_DEVICE_ID = 'desktop';
 const DEFAULT_REACT_PAGE_PREVIEW_HEIGHT = 1080;
 const REACT_PAGE_MODULE_FILE_ID_PREFIX = 'react-page-module';
 const REACT_PAGE_MODULE_ROOT_SUFFIX = '.modules';
+const REACT_PAGE_IFRAME_THEME = { token: { motion: false } };
 const REACT_PAGE_DEVICE_PRESETS = DEVICE_PRESETS.map((device) =>
   device.id === DEFAULT_PREVIEW_DEVICE_ID ? { ...device, width: 1920 } : device,
 );
@@ -223,6 +225,20 @@ interface ReactPageCanvasStageProps {
   onOpenRuntimePage?: (() => void) | undefined;
 }
 
+export function ReactPagePreviewBoundary({
+  renderMode,
+  children,
+}: {
+  renderMode?: 'direct' | 'iframe' | undefined;
+  children: React.ReactNode;
+}) {
+  return renderMode === 'iframe' ? (
+    <ConfigProvider theme={REACT_PAGE_IFRAME_THEME}>{children}</ConfigProvider>
+  ) : (
+    children
+  );
+}
+
 function ReactPageCanvasStage({
   source,
   runtimeState,
@@ -381,6 +397,18 @@ function ReactPageCanvasStage({
     : isSpacePressed
       ? 'cursor-grab'
       : '';
+  const runtimePreview = (
+    <ReactPageRuntimeView
+      source={source}
+      runtimeState={runtimeState}
+      className="h-full min-h-full"
+    />
+  );
+  const previewContent = (
+    <ReactPagePreviewBoundary renderMode={surface.renderMode}>
+      {runtimePreview}
+    </ReactPagePreviewBoundary>
+  );
 
   return (
     <section className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg-canvas">
@@ -451,11 +479,7 @@ function ReactPageCanvasStage({
                     minHeight={stageHeight}
                     onReady={setCanvasSurface}
                   >
-                    <ReactPageRuntimeView
-                      source={source}
-                      runtimeState={runtimeState}
-                      className="h-full min-h-full"
-                    />
+                    {previewContent}
                   </CanvasSurface>
                 </div>
               </div>
@@ -475,11 +499,7 @@ function ReactPageCanvasStage({
                   minHeight={stageHeight}
                   onReady={setCanvasSurface}
                 >
-                  <ReactPageRuntimeView
-                    source={source}
-                    runtimeState={runtimeState}
-                    className="h-full min-h-full"
-                  />
+                  {previewContent}
                 </CanvasSurface>
               </div>
             )}
@@ -558,10 +578,7 @@ export function ReactPageEditor({
   const [projectModules, setProjectModules] = useState<Record<string, string>>({});
   const previousFileKeyRef = useRef(fileKey);
   const lastExternalSourceRef = useRef(externalSource);
-  const previewSource = useMemo(
-    () => instrumentReactPageSourceForPreview(source).source,
-    [source],
-  );
+  const previewSource = useMemo(() => instrumentReactPageSourceForPreview(source).source, [source]);
   const runtimeState = useReactPageRuntime(previewSource, {
     fileName: file.name ?? 'react-page.page.tsx',
     entryFileName: basenameReactPageEditorPath(file.path, `${file.name ?? 'react-page'}.page.tsx`),

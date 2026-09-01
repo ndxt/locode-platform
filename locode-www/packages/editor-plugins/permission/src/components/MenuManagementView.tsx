@@ -15,7 +15,12 @@ import {
   message as antdMessage,
 } from 'antd';
 import type { InputRef } from 'antd';
-import { getPluginStorageAccess, type PluginContext } from '@shenbi/editor-plugin-api';
+import {
+  getPluginStorageAccess,
+  type PluginContext,
+  type PluginFileOption,
+  type PluginFileSystemService,
+} from '@shenbi/editor-plugin-api';
 import {
   Check,
   ChevronDown,
@@ -2001,6 +2006,14 @@ export function buildPageFileOptions(rawOptions: unknown[]): PageFileOption[] {
     .filter((option): option is PageFileOption => Boolean(option));
 }
 
+export function queryPermissionPageFileOptions(
+  filesystem: Pick<PluginFileSystemService, 'queryFileOptions'> | undefined,
+): PluginFileOption[] | undefined {
+  const queryFileOptions = filesystem?.queryFileOptions;
+  if (!queryFileOptions) return undefined;
+  return [...queryFileOptions('page'), ...queryFileOptions('react-page')];
+}
+
 export function collectPageFileOptionValues(rawOptions: unknown[]): string[] {
   const values = new Set<string>();
   for (const option of rawOptions) {
@@ -2122,10 +2135,10 @@ export function MenuManagementView({
     () => buildParentOptions(menus, selectedMenu?.id),
     [menus, selectedMenu?.id],
   );
-  const pageFileOptions = useMemo(
-    () => buildPageFileOptions(storageAccess.filesystem?.queryFileOptions?.('page') ?? []),
-    [storageAccess],
-  );
+  const pageFileOptions = useMemo(() => {
+    const rawOptions = queryPermissionPageFileOptions(storageAccess.filesystem);
+    return buildPageFileOptions(rawOptions ?? []);
+  }, [storageAccess]);
   const pageFileOptionMap = useMemo(
     () => new Map(pageFileOptions.map((option) => [option.value, option])),
     [pageFileOptions],

@@ -20,12 +20,35 @@ import {
   normalizeGeneratedMenuSyncPayload,
   normalizeHiddenMenuPermissionApiDrafts,
   normalizeMenuFileDocument,
+  queryPermissionPageFileOptions,
   recycleBackendMenuPhysicalResources,
   resolveRequestedMenuFocusId,
   syncGeneratedPermissionMenus,
   type BackendAccess,
 } from './MenuManagementView';
 import type { PermissionMenuItem } from '../types';
+
+describe('queryPermissionPageFileOptions', () => {
+  it('combines PageSchema and React Page options without widening the page query', () => {
+    const queryFileOptions = vi.fn((type: string) =>
+      type === 'page'
+        ? [{ label: '普通页面', rawValue: 'page-1', fileType: 'page' }]
+        : type === 'react-page'
+          ? [{ label: '收入试算', rawValue: 'react-page-1', fileType: 'react-page' }]
+          : [],
+    );
+
+    expect(
+      queryPermissionPageFileOptions({
+        queryFileOptions,
+      }),
+    ).toEqual([
+      expect.objectContaining({ rawValue: 'page-1', label: '普通页面' }),
+      expect.objectContaining({ rawValue: 'react-page-1', label: '收入试算' }),
+    ]);
+    expect(queryFileOptions.mock.calls).toEqual([['page'], ['react-page']]);
+  });
+});
 
 describe('normalizeMenuFileDocument', () => {
   it('fills missing menu fields so legacy menu files do not crash rendering', () => {

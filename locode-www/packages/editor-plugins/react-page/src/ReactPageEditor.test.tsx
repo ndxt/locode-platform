@@ -1,8 +1,15 @@
 /* @vitest-environment jsdom */
+import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Button } from 'antd';
+import { createPortal } from 'react-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
-import { ReactPageEditor, resolveReactPageClickTarget } from './ReactPageEditor';
+import {
+  ReactPageEditor,
+  ReactPagePreviewBoundary,
+  resolveReactPageClickTarget,
+} from './ReactPageEditor';
 import { createReactPageTemplate } from './react-page-template';
 
 const externalDepsMock = vi.hoisted(() => ({
@@ -12,8 +19,7 @@ const externalDepsMock = vi.hoisted(() => ({
 }));
 
 vi.mock('./react-page-external-deps', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('./react-page-external-deps')>();
+  const actual = await importOriginal<typeof import('./react-page-external-deps')>();
   return {
     ...actual,
     loadReactPageExternalDependency: externalDepsMock.loadReactPageExternalDependency,
@@ -306,6 +312,49 @@ export default function Page() {
     expect(resolveReactPageClickTarget(iframeButton)).toBe(iframeButton);
 
     document.body.removeChild(iframe);
+  });
+
+  it('keeps Ant Design loading transitions safe in the iframe document realm', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    function IframePortal({ children }: { children: React.ReactNode }) {
+      const iframe = React.useMemo(() => {
+        const element = document.createElement('iframe');
+        element.title = 'React Page iframe preview';
+        return element;
+      }, []);
+      const [portalRoot, setPortalRoot] = React.useState<HTMLElement | null>(null);
+      React.useEffect(() => {
+        document.body.appendChild(iframe);
+        setPortalRoot(iframe.contentDocument?.body ?? null);
+        return () => iframe.remove();
+      }, [iframe]);
+      return portalRoot ? createPortal(children, portalRoot) : null;
+    }
+
+    function LoadingButton() {
+      const [loading, setLoading] = React.useState(false);
+      React.useEffect(() => setLoading(true), []);
+      return <Button loading={loading}>提交</Button>;
+    }
+
+    render(
+      <IframePortal>
+        <ReactPagePreviewBoundary renderMode="iframe">
+          <LoadingButton />
+        </ReactPagePreviewBoundary>
+      </IframePortal>,
+    );
+
+    await waitFor(() => {
+      const iframeBody = document.querySelector<HTMLIFrameElement>(
+        'iframe[title="React Page iframe preview"]',
+      )?.contentDocument?.body;
+      expect(iframeBody?.querySelector('button')?.textContent?.replace(/\s/g, '')).toContain(
+        '提交',
+      );
+    });
+    expect(consoleError.mock.calls.flat().map(String).join(' ')).not.toContain('scrollWidth');
   });
 
   it('pushes source edits into the renderer document context', () => {
