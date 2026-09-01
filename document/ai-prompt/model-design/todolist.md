@@ -16,13 +16,13 @@
 AI 相关的内容  document/mcp 目录中是前期分析的ai相关的内容
 
 现在的目标是 进一步提升平台的智能设计能力，所以想先分析现有的项目的架构，形成一个现有的项目总体架构描述文件，便于后面进一步优化 。
-请先分析项目并将架构写入文档 document/ai-prompt/model-design/architecture.md 中
+请先分析项目并将架构写入文档 document/platform/architecture.md 中
 
 分析和生成这个架构文档不是一件容易的事情，我们可以逐步生成、逐步细化。
 
 # 借鉴 Palantir的Foundry 本体论的思路提升项目的能力
 
-document/ai-prompt/model-design/architecture.md 这文档中是当前项目的架构描述，项目作为一个业务研发工具，缺少像Palantir的Foundry中的本体论这样的业务模型，现在只有一个表结构模型（元数据）。
+document/platform/architecture.md 这文档中是当前项目的架构描述，项目作为一个业务研发工具，缺少像Palantir的Foundry中的本体论这样的业务模型，现在只有一个表结构模型（元数据）。
 下面是关于Palantir的Foundry和它的本体相关的资料：
 
 document/ai-prompt/model-design/Palantir-Foundry.md 这个文档是我和在线ai沟通了解的Palantir的Foundry相关的内容。

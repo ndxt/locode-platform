@@ -3,7 +3,7 @@
 > 用途：供管理层评估是否在现有智能研发平台中投入业务本体层建设
 > 关联方案：[ontology-enhancement-proposal.md](./ontology-enhancement-proposal.md)
 > 关联计划：[ontology-development-plan.md](./ontology-development-plan.md)
-> 现状基线：[architecture.md](./architecture.md)
+> 现状基线：[architecture.md](../platform/architecture.md)
 > 分析日期：2026-07-30
 > 结论性质：决策建议；收益数字需通过试点验证
 

@@ -1,7 +1,7 @@
 # Locode 业务本体层详细开发计划
 
 > 关联方案：[ontology-enhancement-proposal.md](./ontology-enhancement-proposal.md)
-> 基线文档：[architecture.md](./architecture.md)
+> 基线文档：[architecture.md](../platform/architecture.md)
 > 参考资料：[Palantir-Foundry.md](./Palantir-Foundry.md)
 > 当前状态：待评审、待实施
 > 计划版本：v1.0

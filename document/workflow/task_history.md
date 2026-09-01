@@ -2,7 +2,7 @@
 
 阅读 document/ai-prompt/workflow 中的文档
 和 locode-platform-core/src/main/java/net/locode/platform/workflow 与 locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow 中的代码
-项目本身的背景文档参见 document/ai-prompt/model-design/architecture.md
+项目本身的背景文档参见 document/platform/architecture.md
 
 对现在的工作流引擎 做一个总结， 内容包括：
 - 功能：现有的能力
@@ -36,7 +36,7 @@ password: iIl1o0O
 Camunda 内置表单引擎 / Flowable 可插拔
 内置/外置
 ```
-请再次阅读 document/ai-prompt/model-design/architecture.md ，了解locode平台中有一个 比较完善页面（page，包括表单）的编辑引擎。
+请再次阅读 document/platform/architecture.md ，了解locode平台中有一个 比较完善页面（page，包括表单）的编辑引擎。
 我们设计的初衷是蒋页面引擎（包括表单）和工作流引擎相对独立，现在我们如何借助这个页面引擎来增强我们工作流引擎的表单能力，同时要保持它们的相对独立性。
 
 请仔细阅读相关的文档和代码（包括相关的前端代码）来分析工作流表单的增强工作，并给出一个可行的方案。

@@ -2,7 +2,7 @@
 
 > 状态：方案建议
 > 目标：在现有表结构元数据、页面、DDE API 和工作流之上增加一层可执行的业务语义模型，让平台内置 AI 和外部 Agent 能够基于业务对象、关系、动作、状态和权限生成更符合预期的 API、页面及工作流。
-> 依据：architecture.md、Palantir-Foundry.md、document/mcp 相关设计，以及 locode-platform-core 中的资源、DDE、页面和工作流实现。
+> 依据：[architecture.md](../platform/architecture.md)、Palantir-Foundry.md、document/mcp 相关设计，以及 locode-platform-core 中的资源、DDE、页面和工作流实现。
 
 ## 1. 结论先行
 
