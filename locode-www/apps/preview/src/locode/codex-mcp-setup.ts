@@ -2,8 +2,10 @@ import locodeMcpPackage from '../../../../packages/locode-mcp/package.json';
 import locodeSkillsPackage from '../../../../packages/locode-skills/package.json';
 
 export const LOCODE_MCP_STATUS_SCOPE_KEY_PREFIX = 'locode.mcp.statusScope';
-export const LOCODE_MCP_NPM_PACKAGE = `@locode2/mcp@${locodeMcpPackage.version}`;
-export const LOCODE_SKILLS_NPM_PACKAGE = `@locode2/skills@${locodeSkillsPackage.version}`;
+export const LOCODE_MCP_VERSION = locodeMcpPackage.version;
+export const LOCODE_SKILLS_VERSION = locodeSkillsPackage.version;
+export const LOCODE_MCP_NPM_PACKAGE = `@locode2/mcp@${LOCODE_MCP_VERSION}`;
+export const LOCODE_SKILLS_NPM_PACKAGE = `@locode2/skills@${LOCODE_SKILLS_VERSION}`;
 export const LOCODE_NODE_MINIMUM_VERSION = '20.19.0';
 
 const DEFAULT_LOCODE_AGENT_PREFIX = '/locode2/agents';
@@ -26,27 +28,11 @@ export type LocodeMcpSetupMissingField = CodexMcpSetupMissingField;
 export type LocodeMcpAuthMode = 'session' | 'bearer';
 export type LocodeMcpClientKind = 'codex' | 'opencode' | 'claude-code';
 
-export interface LocodeMcpExistingCredentialInput {
-  tokenId?: string | undefined;
-  tokenName?: string | undefined;
-  clientName?: string | undefined;
-}
-
 export type LocodeMcpCredentialSource =
   | {
       mode: 'inline-created-token';
       plaintextIncluded: true;
       tokenId?: string | undefined;
-    }
-  | {
-      mode: 'existing-client-config';
-      plaintextIncluded: false;
-      tokenId: string;
-      tokenName?: string | undefined;
-      clientName?: string | undefined;
-      expectedTokenPrefix: string;
-      expectedTokenPattern: string;
-      onMissingOrMismatch: 'stop-without-writing-or-creating-token';
     }
   | {
       mode: 'missing';
@@ -91,7 +77,6 @@ export interface CodexMcpSetupInput {
   apiPrefix?: string | undefined;
   authMode?: LocodeMcpAuthMode | undefined;
   authToken?: string | undefined;
-  existingCredential?: LocodeMcpExistingCredentialInput | undefined;
   mcpStatusScope?: string | undefined;
   mcpStatusToken?: string | undefined;
   targetApplication?: LocodeMcpTargetApplicationInput | undefined;
@@ -208,7 +193,6 @@ function normalizeText(value?: string | undefined): string {
 }
 
 const LOCODE_TARGET_IDENTIFIER_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
-const LOCODE_MCP_TOKEN_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 
 function extractLocodeMcpTokenId(rawToken?: string | undefined): string | undefined {
   const token = normalizeText(rawToken);
@@ -217,7 +201,7 @@ function extractLocodeMcpTokenId(rawToken?: string | undefined): string | undefi
 }
 
 export function resolveLocodeMcpCredentialSource(
-  input: Pick<CodexMcpSetupInput, 'authToken' | 'existingCredential'>,
+  input: Pick<CodexMcpSetupInput, 'authToken'>,
 ): LocodeMcpCredentialSource {
   const authToken = normalizeText(input.authToken);
   if (authToken) {
@@ -229,22 +213,7 @@ export function resolveLocodeMcpCredentialSource(
     };
   }
 
-  const tokenId = normalizeText(input.existingCredential?.tokenId);
-  if (!LOCODE_MCP_TOKEN_ID_PATTERN.test(tokenId)) {
-    return { mode: 'missing', plaintextIncluded: false };
-  }
-  const tokenName = normalizeText(input.existingCredential?.tokenName);
-  const clientName = normalizeText(input.existingCredential?.clientName);
-  return {
-    mode: 'existing-client-config',
-    plaintextIncluded: false,
-    tokenId,
-    ...(tokenName ? { tokenName } : {}),
-    ...(clientName ? { clientName } : {}),
-    expectedTokenPrefix: `loc_pat_${tokenId}.`,
-    expectedTokenPattern: `^loc_pat_${tokenId}\\.[A-Za-z0-9_-]{32,128}$`,
-    onMissingOrMismatch: 'stop-without-writing-or-creating-token',
-  };
+  return { mode: 'missing', plaintextIncluded: false };
 }
 
 export function resolveLocodeMcpTargetApplication(
@@ -542,9 +511,6 @@ export function buildLocodeAgentSetupPrompt(
         policy:
           '仅允许显式配置的绝对项目根目录；禁止用户主目录、系统临时目录、符号链接越界和任意本地路径',
       },
-      ...(credentialSource.mode === 'existing-client-config'
-        ? { preserveEnvFromExistingUserConfig: ['LOCODE_AUTH_TOKEN'] }
-        : {}),
     },
     configuration: {
       scope: 'user',
@@ -574,12 +540,6 @@ export function buildLocodeAgentSetupPrompt(
     '- 用户级 PAT 泄露会影响该用户有权访问的全部 MCP 应用；只能写入目标客户端用户配置或用于临时 doctor，不得进入项目文件或共享渠道。',
     '- targetApplication 仅是项目操作目标。LOCODE_MCP_STATUS_SCOPE 只是账号连接标识，二者都不得互相替代。',
     '- LOCODE_MCP_LOCAL_ARTIFACT_ROOT 仅在用户显式填写绝对项目根目录时配置；不得自动填写用户主目录或系统临时目录。配置后 doctor 必须验证通过。',
-    ...(credentialSource.mode === 'existing-client-config'
-      ? [
-          '- credentialSource.mode 为 existing-client-config：复制内容不含 PAT。只允许从目标客户端现有用户级 locode MCP 配置读取 LOCODE_AUTH_TOKEN，并按 tokenId 校验；不得读取项目级配置中的令牌。',
-          '- 现有用户配置缺失 PAT、PAT 格式错误或 tokenId 不匹配时必须停止；不得写入空令牌、不得自动创建或轮换 PAT，也不得继续 doctor。',
-        ]
-      : []),
     '',
     '<locode_setup_data>',
     JSON.stringify(setupData, null, 2),
@@ -589,13 +549,11 @@ export function buildLocodeAgentSetupPrompt(
     `1. 检查 Node.js 版本不低于 ${LOCODE_NODE_MINIMUM_VERSION} 且 npx 可用；这是硬前置。另行探测目标客户端 CLI，但 CLI 缺失只记录并启用配置文件回退，不得因此停止。`,
     `2. 执行 Skills install，安装或迁移 ${setupData.skills.expectedCount} 个 Locode Skills。`,
     '3. 执行 Skills strict doctor；发现未知或用户修改过的副本时停止并报告。',
-    credentialSource.mode === 'existing-client-config'
-      ? `4. 按 configuration 确认目标客户端用户级配置路径，只从现有 locode MCP 项读取 LOCODE_AUTH_TOKEN。令牌必须完整匹配 credentialSource.expectedTokenPattern（即以 ${credentialSource.expectedTokenPrefix} 开头且 secret 为 32–128 位 Base64URL 字符）；不得输出令牌。缺失、格式错误或 tokenId 不匹配时立即停止，不得创建令牌、运行 doctor 或改写配置。校验通过后仅为 MCP doctor 进程组合该令牌与 mcpServer.env；存在 mcpServer.targetDoctor 时按其 command/args 验证目标应用，否则执行 doctorCommand。任何验证失败都不得替换现有 locode 配置。`
-      : '4. 仅为 MCP doctor 进程设置 JSON 中的环境变量；存在 mcpServer.targetDoctor 时按其 command/args 验证目标应用，否则执行 doctorCommand。任何验证失败都不得替换现有 locode 配置。',
+    '4. 仅为 MCP doctor 进程设置 JSON 中的环境变量；存在 mcpServer.targetDoctor 时按其 command/args 验证目标应用，否则执行 doctorCommand。任何验证失败都不得替换现有 locode 配置。',
     '5. 按 configuration 检查用户配置路径、自定义配置和更高优先级同名 locode；不得修改项目级配置，存在遮蔽或无法确认的冲突时停止并报告准确来源。',
     `6. 验证全部成功后配置客户端：${locodeMcpClientConfigurationInstructions[client]}`,
     '7. 写入前备份现有用户配置，只替换 locode MCP 项；通过同目录临时文件重新解析并验证后原子替换。不得改变其他 MCP、注释、换行、客户端状态或认证模式。',
-    '8. 检查最终生效配置包含 JSON 中全部环境变量、按 credentialSource 提供或保留的 LOCODE_AUTH_TOKEN、stdio 命令和该客户端支持的超时设置；客户端 CLI 可用时再用其 get/list 辅助复查。失败时恢复备份。',
+    '8. 检查最终生效配置包含 JSON 中全部环境变量、credentialSource 提供的 LOCODE_AUTH_TOKEN、stdio 命令和该客户端支持的超时设置；客户端 CLI 可用时再用其 get/list 辅助复查。失败时恢复备份。',
     '9. 最终只报告各步骤成功或失败、使用了 CLI 还是配置文件回退、已安装的 Skills 版本和脱敏后的凭证状态，不输出完整 PAT。',
     '',
     '项目目标规则：',

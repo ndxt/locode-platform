@@ -79,8 +79,11 @@ test('progressive workflow verifies commit results and authoritative read-back',
   assert.match(workflow, /non-empty `revision`[\s\S]+`file_tree_list`/);
   assert.match(workflow, /find the directory[\s\n]+node at the expected path/);
   assert.match(workflow, /`committed` contains exactly the current preallocated `fileId`/);
-  assert.match(workflow, /`published: true` for page, mobile, API, and flow artifacts/);
-  assert.match(workflow, /`published: false` for a React Page/);
+  assert.match(
+    workflow,
+    /`published: true` for page, mobile, React Page, API, and flow[\s\n]+artifacts/,
+  );
+  assert.doesNotMatch(workflow, /`published: false` for a React Page/);
   assertOrdered(workflow, [
     'After every `artifact_commit`',
     'A fresh `file_tree_list`',
