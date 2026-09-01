@@ -44,7 +44,22 @@ const dictionaryPlugin = defineEditorPlugin({
         order: 10,
         label: '数据字典',
         icon: BookText,
-        render: (context) => <DictionaryManagementView pluginContext={context} />,
+        render: (context, tab) => (
+          <DictionaryManagementView
+            pluginContext={context}
+            refreshKey={
+              typeof tab.params?.refreshKey === 'string' ||
+              typeof tab.params?.refreshKey === 'number'
+                ? tab.params.refreshKey
+                : undefined
+            }
+            catalogCode={
+              typeof tab.params?.catalogCode === 'string'
+                ? tab.params.catalogCode.trim() || undefined
+                : undefined
+            }
+          />
+        ),
       },
       {
         id: 'dictionary.validation',

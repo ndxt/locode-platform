@@ -21,6 +21,8 @@ import {
   LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
   LOCODE_DB_SYNC_METADATA_TOOL_NAME,
   LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME,
+  LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+  LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
@@ -303,6 +305,8 @@ test('persistent write coverage excludes previews, runs, and unconfirmed databas
     [LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME, 'confirmWrite'],
     [LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME, 'confirmWrite'],
     [LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME, 'confirmWrite'],
+    [LOCODE_DICTIONARY_CREATE_TOOL_NAME, 'confirmWrite'],
+    [LOCODE_DICTIONARY_UPDATE_TOOL_NAME, 'confirmWrite'],
     [LOCODE_DB_PUBLISH_TABLE_TOOL_NAME, 'confirmPublish'],
   ] as const;
   for (const [toolName, confirmation] of confirmedWrites) {
@@ -315,6 +319,27 @@ test('persistent write coverage excludes previews, runs, and unconfirmed databas
   }
   assert.equal(isMcpPersistentWriteToolCall(LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME, {}), false);
   assert.equal(isMcpPersistentWriteToolCall(LOCODE_GATEWAY_RUN_TOOL_NAME, {}), false);
+});
+
+test('dictionary write activity keeps V1 targets empty and carries encoded catalog focus', async () => {
+  const service = createService();
+  const context = createMcpWriteActivityContext(service, LOCODE_DICTIONARY_CREATE_TOOL_NAME, {
+    catalogCode: '考勤:类别/一',
+    confirmWrite: true,
+  });
+  assert.ok(context);
+  assert.match(
+    context.operationId,
+    /:dictionary:%E8%80%83%E5%8B%A4%3A%E7%B1%BB%E5%88%AB%2F%E4%B8%80:/,
+  );
+  const activity = await reportMcpActivitySucceeded(
+    service,
+    context,
+    LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+    { catalogCode: '考勤:类别/一', confirmWrite: true },
+    { confirmed: true },
+  );
+  assert.deepEqual(activity.targets, []);
 });
 
 test('artifact partial failure navigates only completed targets and then preserves failure', async () => {

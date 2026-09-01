@@ -193,7 +193,7 @@ public class DictionaryController extends BaseController {
         List<DataDictionary> dictionaries = dictionaryManager.listDataDictionaries(searchColumn);
         if ("T".equals(catalog.getCatalogType())) {
             CollectionsOpt.sortAsTree(dictionaries,
-                    (p, c) -> Strings.CS.equals(p.getDataCode(), c.getExtraCode()));
+                    (p, c) -> Strings.CS.equals(p.getDataCode(), c.getParentCode()));
         }
         return dictionaries;
     }

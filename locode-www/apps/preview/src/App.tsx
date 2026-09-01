@@ -171,6 +171,11 @@ import { useLocodeAuth, resolveLocodeUserAvatarUrl } from '../../locode-shell/sr
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
 import type { LocodeExternalWorkspaceChange } from '../../locode-shell/src/locode/external-workspace-change';
 import type { LocodeMcpActivityBatch } from '../../locode-shell/src/locode/mcp-realtime-activity';
+import {
+  isDictionaryWriteToolName,
+  readDictionaryCatalogCodeFromOperationId,
+  refreshDictionaryWorkbench,
+} from './dictionary-mcp-refresh';
 
 export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
 
@@ -2290,6 +2295,12 @@ function PreviewShellAppContent({
     if (!mcpActivityController) return undefined;
     mcpActivityController.setRuntime({
       syncWorkspace: async (activity: McpActivityEventV1) => {
+        if (isDictionaryWriteToolName(activity.toolName)) {
+          await refreshDictionaryWorkbench(mcpActivityController.executeCommand, {
+            refreshKey: activity.eventId,
+            catalogCode: readDictionaryCatalogCodeFromOperationId(activity.operationId),
+          });
+        }
         const needsWorkspaceSync = activity.targets.some(
           (target) => target.kind === 'file' || target.kind === 'workspace-node',
         );

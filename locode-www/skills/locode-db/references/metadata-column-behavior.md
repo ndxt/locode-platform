@@ -9,7 +9,9 @@ metadata. Structural draft edits remain the job of `db_save_draft_table_columns`
    `tableId`/`tableName`/`tableKey`.
 2. For dictionary references, call `mcp__locode_dictionary__list`, then
    `mcp__locode_dictionary__read` with the exact `catalogCode`. The server applies the authenticated
-   tenant; do not supply or invent another tenant.
+   application tenant; do not supply or invent another tenant. If the catalog is missing, use the
+   `locode` Skill's `references/dictionary-writes.md` workflow to preview and confirm creation plus
+   application association, then read it back before configuring the metadata reference.
 3. Call `mcp__locode_db__update_metadata_columns` with one table selector and flat
    `updates[]`. Omit `confirmWrite` for the default preview.
 4. Review each column's `before`, merged payload, and field-level `diff`. A `null` after value is an

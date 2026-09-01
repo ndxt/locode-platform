@@ -21,6 +21,8 @@ import {
   LOCODE_DB_SYNC_METADATA_TOOL_NAME,
   LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+  LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+  LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
   LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME,
@@ -54,6 +56,8 @@ const WRITE_TOOLS = new Set([
   LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+  LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+  LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
   LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
@@ -72,9 +76,14 @@ export function createMcpWriteActivityContext(
   if (!isMcpPersistentWriteToolCall(name, input)) return undefined;
   const parsed = isRecord(input) ? input : {};
   const stageId = normalizeString(parsed.stageId);
+  const catalogCode =
+    (name === LOCODE_DICTIONARY_CREATE_TOOL_NAME || name === LOCODE_DICTIONARY_UPDATE_TOOL_NAME) &&
+    normalizeString(parsed.catalogCode);
   const operationId = stageId
     ? `${service.applicationId}:${name}:${stageId}`
-    : `${service.applicationId}:${name}:${createId('operation')}`;
+    : catalogCode
+      ? `${service.applicationId}:${name}:dictionary:${encodeURIComponent(catalogCode)}:${createId('operation')}`
+      : `${service.applicationId}:${name}:${createId('operation')}`;
   return { operationId, toolName: resolveLocodeToolWireName(requestedName) };
 }
 
@@ -210,6 +219,8 @@ function isConfirmedWrite(name: string, input: unknown): boolean {
     name === LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME ||
     name === LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME ||
     name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME ||
+    name === LOCODE_DICTIONARY_CREATE_TOOL_NAME ||
+    name === LOCODE_DICTIONARY_UPDATE_TOOL_NAME ||
     name === LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME ||
     name === LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME
   ) {

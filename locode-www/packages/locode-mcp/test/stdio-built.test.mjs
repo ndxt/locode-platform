@@ -9,6 +9,8 @@ import test from 'node:test';
 const packageRoot = resolve(process.cwd());
 const toolNames = {
   skillRead: 'mcp__locode_skill__read',
+  dictionaryCreate: 'mcp__locode_dictionary__create',
+  dictionaryUpdate: 'mcp__locode_dictionary__update',
   validate: 'mcp__locode_artifact__validate',
   diff: 'mcp__locode_artifact__diff',
   stage: 'mcp__locode_artifact__stage',
@@ -75,8 +77,13 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     clientInfo: { name: 'built-stdio-test', version: '1.0.0' },
   });
   assert.equal(initialized.serverInfo?.name, 'locode');
-  assert.equal(initialized.serverInfo?.version, '1.5.0');
+  assert.equal(initialized.serverInfo?.version, '1.6.0');
   rpc.notify('notifications/initialized', {});
+
+  const listedTools = await rpc.request('tools/list', {});
+  const listedToolNames = listedTools.tools?.map((tool) => tool.name) ?? [];
+  assert.equal(listedToolNames.includes(toolNames.dictionaryCreate), true);
+  assert.equal(listedToolNames.includes(toolNames.dictionaryUpdate), true);
 
   for (const skill of ['locode', 'locode-api']) {
     const result = await callTool(rpc, toolNames.skillRead, { name: skill });

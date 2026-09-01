@@ -73,7 +73,10 @@ progressive delivery and authorization rules.
    delete successful earlier work automatically. Use a multi-artifact batch only for an explicitly
    requested batch or migration workflow.
 7. Dictionary discovery uses `mcp__locode_dictionary__list` and
-   `mcp__locode_dictionary__read`. Existing metadata behavior writes use
+   `mcp__locode_dictionary__read`. For application dictionary creation or incremental updates,
+   read `references/dictionary-writes.md`, preview with
+   `mcp__locode_dictionary__create` / `mcp__locode_dictionary__update`, and confirm only the
+   reviewed write. Existing metadata behavior writes use
    `mcp__locode_db__update_metadata_columns`: preview by default, review every diff, then repeat
    with `confirmWrite: true` only after both `locode` and `locode-db` Skills are ready. Re-read DB
    context before generating dependent APIs/pages.
@@ -84,6 +87,8 @@ progressive delivery and authorization rules.
   `references/file-relationships.md`.
 - Progressive live MCP directory/file delivery, dependency checkpoints, and authorization:
   `references/live-mcp-progressive-workflow.md`.
+- Application data-dictionary create/update previews, association, and partial recovery:
+  `references/dictionary-writes.md`.
 - Naming, ids, method names, API paths, and permission keys: `references/naming.md`.
 - Final review: `references/checklist.md` and `references/validation-rules.md`.
 - Small anchors only when needed:

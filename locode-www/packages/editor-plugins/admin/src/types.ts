@@ -492,6 +492,10 @@ export interface AdminDictionaryViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  /** Changes when an external writer asks the open dictionary view to reload. */
+  refreshKey?: string | number | undefined;
+  /** Catalog to reveal after an external refresh, when present. */
+  focusCatalogCode?: string | undefined;
   runtimeContext?: AdminHostRuntimeContext | undefined;
   disableListDelete?: boolean | undefined;
   invokeHostAction?:

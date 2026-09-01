@@ -19,6 +19,13 @@ export {
   type LocodeRuntimeHost,
   type LocodeRuntimeHostOptions,
 } from './runtimeHost.js';
+export {
+  LOCODE_DICTIONARY_WORKBENCH_VIEW_ID,
+  buildConfirmedDictionaryRefreshPayload,
+  isConfirmedDictionaryWrite,
+  publishConfirmedDictionaryWriteRefresh,
+  resolveConfirmedDictionaryCatalogCode,
+} from './dictionaryWriteRefresh.js';
 
 export { resolveAgentApiPath } from './agentApi.js';
 

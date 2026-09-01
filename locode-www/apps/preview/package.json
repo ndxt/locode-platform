@@ -20,6 +20,7 @@
     "@ant-design/icons": "^6.1.0",
     "@ant-design/x": "^2.8.0",
     "@local/claude-code-agent-web": "workspace:*",
+    "@local/claude-code-agent-locode-mcp": "workspace:*",
     "@shenbi/editor-core": "workspace:*",
     "@shenbi/editor-plugin-admin": "workspace:*",
     "@shenbi/editor-plugin-ai-usage": "workspace:*",

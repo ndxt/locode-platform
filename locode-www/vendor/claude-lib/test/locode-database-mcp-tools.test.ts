@@ -15,6 +15,12 @@ import {
 } from '../packages/locode-bridge/src/locodeMenuMcpTools.js';
 import { resolveLocodeDatabaseMcpActiveFile } from '../packages/locode-bridge/src/locodeDatabaseAutoHydrate.js';
 import { autoPermission, createTempWorkspace, createTestContainer, runTool } from './helpers.js';
+import {
+  LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+  LOCODE_DICTIONARY_LIST_TOOL_NAME,
+  LOCODE_DICTIONARY_READ_TOOL_NAME,
+  LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
+} from '../packages/locode-mcp/src/toolDefinitions.js';
 
 describe('locode database MCP metadata sync tool', () => {
   it('keeps Locode runtime tool names unique when bridge and artifact tools are both enabled', async () => {
@@ -125,6 +131,38 @@ describe('locode database MCP metadata sync tool', () => {
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME);
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME);
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_PUBLISH_TABLE_TOOL_NAME);
+  });
+
+  it('exposes dictionary writes to normal agents but keeps design mode read-only', async () => {
+    const { createLocodeRuntimeToolRegistry } =
+      await import('../packages/locode-bridge/src/runtimeHost.js');
+    const service = { applicationId: 'app-1' } as never;
+    const normalNames = createLocodeRuntimeToolRegistry({
+      locodeArtifactService: service,
+      chatMode: 'assistant',
+    })
+      .createTools({ planMode: { enabled: false } } as never)
+      .map((tool) => tool.name);
+    const designNames = createLocodeRuntimeToolRegistry({
+      locodeArtifactService: service,
+      chatMode: 'design',
+    })
+      .createTools({ planMode: { enabled: true } } as never)
+      .map((tool) => tool.name);
+
+    expect(normalNames).toEqual(
+      expect.arrayContaining([
+        LOCODE_DICTIONARY_LIST_TOOL_NAME,
+        LOCODE_DICTIONARY_READ_TOOL_NAME,
+        LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+        LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
+      ]),
+    );
+    expect(designNames).toEqual(
+      expect.arrayContaining([LOCODE_DICTIONARY_LIST_TOOL_NAME, LOCODE_DICTIONARY_READ_TOOL_NAME]),
+    );
+    expect(designNames).not.toContain(LOCODE_DICTIONARY_CREATE_TOOL_NAME);
+    expect(designNames).not.toContain(LOCODE_DICTIONARY_UPDATE_TOOL_NAME);
   });
 
   it('registers Locode menu MCP tools with the runtime tool registry', async () => {

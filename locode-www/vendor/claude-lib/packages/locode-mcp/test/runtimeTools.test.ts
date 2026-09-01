@@ -8,6 +8,8 @@ import {
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+  LOCODE_DICTIONARY_CREATE_TOOL_NAME,
+  LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
 } from '../src/toolDefinitions.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
 
@@ -141,3 +143,130 @@ test('confirmed metadata writes fail closed until locode and locode-db are read'
   assert.equal(called, true);
   assert.equal(result.confirmed, true);
 });
+
+test('dictionary runtime writes require permission and refresh only after confirmed success', async () => {
+  let serviceCalls = 0;
+  let permissionRequests = 0;
+  let refreshes = 0;
+  const successes: Array<{ toolName: string; input: unknown; result: unknown }> = [];
+  let failWrite = false;
+  const service = {
+    applicationId: 'app1',
+    createDictionary: async (input: { confirmWrite?: boolean }) => {
+      serviceCalls += 1;
+      if (failWrite) throw new Error('write failed');
+      return {
+        operation: 'create',
+        confirmed: input.confirmWrite === true,
+        requiresConfirmation: input.confirmWrite !== true,
+        catalogCode: 'ATT_TYPE',
+      };
+    },
+    updateDictionary: async (input: { confirmWrite?: boolean }) => ({
+      operation: 'update',
+      confirmed: input.confirmWrite === true,
+      requiresConfirmation: input.confirmWrite !== true,
+      catalogCode: 'ATT_TYPE',
+    }),
+  };
+  const tools = createLocodeArtifactRuntimeTools(service as never, {
+    skillProvider: {
+      list: () => [],
+      read: () => '',
+      readSkills: new Set(['locode']),
+    },
+    refreshWorkspace: () => {
+      refreshes += 1;
+    },
+    onConfirmedWriteSuccess: (event) => {
+      successes.push(event);
+    },
+  });
+  const createTool = tools.find((tool) => tool.name === LOCODE_DICTIONARY_CREATE_TOOL_NAME);
+  const updateTool = tools.find((tool) => tool.name === LOCODE_DICTIONARY_UPDATE_TOOL_NAME);
+  assert.ok(createTool);
+  assert.ok(updateTool);
+  assert.equal(createTool.effects?.external, 'write');
+  assert.equal(updateTool.effects?.external, 'write');
+
+  const input = {
+    applicationId: 'app1',
+    catalogCode: 'ATT_TYPE',
+    catalogName: '申请类别',
+    catalogType: 'L',
+  };
+  const preview = await finishRuntimeDictionaryTool(createTool, input, 'allow', () => {
+    permissionRequests += 1;
+  });
+  assert.equal(preview.isError, undefined);
+  assert.equal(permissionRequests, 0);
+  assert.equal(serviceCalls, 1);
+  assert.equal(refreshes, 0);
+  assert.equal(successes.length, 0);
+
+  const denied = await finishRuntimeDictionaryTool(
+    createTool,
+    { ...input, confirmWrite: true },
+    'deny',
+    () => {
+      permissionRequests += 1;
+    },
+  );
+  assert.equal(denied.isError, true);
+  assert.equal(permissionRequests, 1);
+  assert.equal(serviceCalls, 1);
+  assert.equal(refreshes, 0);
+
+  const confirmed = await finishRuntimeDictionaryTool(
+    createTool,
+    { ...input, confirmWrite: true },
+    'allow',
+    () => {
+      permissionRequests += 1;
+    },
+  );
+  assert.equal(confirmed.isError, undefined);
+  assert.equal(serviceCalls, 2);
+  assert.equal(refreshes, 1);
+  assert.equal(successes.length, 1);
+  assert.equal(successes[0]?.toolName, LOCODE_DICTIONARY_CREATE_TOOL_NAME);
+
+  failWrite = true;
+  const failed = await finishRuntimeDictionaryTool(
+    createTool,
+    { ...input, confirmWrite: true },
+    'allow',
+    () => {
+      permissionRequests += 1;
+    },
+  );
+  assert.equal(failed.isError, true);
+  assert.equal(refreshes, 1);
+  assert.equal(successes.length, 1);
+});
+
+async function finishRuntimeDictionaryTool(
+  tool: ReturnType<typeof createLocodeArtifactRuntimeTools>[number],
+  input: unknown,
+  behavior: 'allow' | 'deny',
+  onPermission: () => void,
+) {
+  const iterator = tool.execute(input, {
+    toolUseId: 'tool-use-dictionary',
+    agentId: 'agent-dictionary',
+    services: {
+      sessionId: 'session-dictionary',
+      currentDirectory: '',
+      permissionChannel: {
+        async *request() {
+          onPermission();
+          yield* [];
+          return { behavior, ...(behavior === 'deny' ? { message: 'denied' } : {}) };
+        },
+      },
+    },
+  } as never);
+  let step = await iterator.next();
+  while (!step.done) step = await iterator.next();
+  return step.value;
+}

@@ -22,6 +22,8 @@ import {
 
 interface ResourceManagementViewProps {
   pluginContext: PluginContext;
+  refreshKey?: string | number | undefined;
+  catalogCode?: string | undefined;
 }
 
 type ResourceViewComponent =
@@ -66,6 +68,8 @@ const RESOURCE_PAGE_MODULES = {
 
 function ResourceManagementView({
   pluginContext,
+  refreshKey,
+  catalogCode,
   config,
   pageModule,
 }: ResourceManagementViewProps & {
@@ -88,16 +92,24 @@ function ResourceManagementView({
       viewId={config.viewId}
       pageModule={pageModule}
       pluginContext={pluginContext}
+      refreshKey={refreshKey}
+      focusCatalogCode={catalogCode}
       disableListDelete
       invokeHostAction={invokeHostAction}
     />
   );
 }
 
-export function DictionaryManagementView({ pluginContext }: ResourceManagementViewProps) {
+export function DictionaryManagementView({
+  pluginContext,
+  refreshKey,
+  catalogCode,
+}: ResourceManagementViewProps) {
   return (
     <ResourceManagementView
       pluginContext={pluginContext}
+      refreshKey={refreshKey}
+      catalogCode={catalogCode}
       config={RESOURCE_MANAGEMENT_CONFIG.dictionary}
       pageModule={RESOURCE_PAGE_MODULES.dictionary}
     />

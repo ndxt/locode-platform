@@ -483,6 +483,8 @@ export function AdminDictionaryView({
   viewId: _viewId,
   pageModule,
   pluginContext,
+  refreshKey,
+  focusCatalogCode,
   disableListDelete = false,
   invokeHostAction,
   selectionMode = false,
@@ -523,6 +525,9 @@ export function AdminDictionaryView({
   const catalogsLoadedRef = useRef(false);
   const listInFlightKeyRef = useRef('');
   const listLoadedKeyRef = useRef('');
+  const externalRefreshInFlightRef = useRef(false);
+  const externalRefreshGenerationRef = useRef(0);
+  const lastRefreshKeyRef = useRef(String(refreshKey ?? ''));
 
   // Use a ref to keep messageApi stable across renders — App.useApp() may
   // return a new object reference each render, which would cascade into
@@ -578,7 +583,8 @@ export function AdminDictionaryView({
       nextFilters: DictFilters,
       nextPagination: AdminListPaginationState = INITIAL_PAGINATION,
       force = false,
-    ) => {
+      preferredCatalogCode?: string,
+    ): Promise<DictCatalog[]> => {
       const requestKey = JSON.stringify({
         filters: nextFilters,
         pagination: nextPagination,
@@ -587,7 +593,7 @@ export function AdminDictionaryView({
         !force &&
         (listInFlightKeyRef.current === requestKey || listLoadedKeyRef.current === requestKey)
       ) {
-        return;
+        return [];
       }
       listInFlightKeyRef.current = requestKey;
       setListLoading(true);
@@ -604,7 +610,7 @@ export function AdminDictionaryView({
           setCatalogs([]);
           setTotal(0);
           setSelectedId('');
-          return;
+          return [];
         }
         const nextCatalogs = normalizeCatalogsFromListData(result.data);
         setCatalogs(nextCatalogs);
@@ -614,14 +620,24 @@ export function AdminDictionaryView({
             nextCatalogs.length,
           ),
         );
-        setSelectedId((previous) =>
-          nextCatalogs.some((catalog) => catalog.id === previous)
-            ? previous
-            : getDefaultSelectedId(nextCatalogs),
-        );
+        setSelectedId((previous) => {
+          if (nextCatalogs.some((catalog) => catalog.id === previous)) {
+            return previous;
+          }
+          const preferred = preferredCatalogCode?.trim();
+          if (preferred) {
+            const focusedCatalog = nextCatalogs.find(
+              (catalog) => catalog.catalogCode === preferred,
+            );
+            if (focusedCatalog) return focusedCatalog.id;
+          }
+          return getDefaultSelectedId(nextCatalogs);
+        });
         listLoadedKeyRef.current = requestKey;
+        return nextCatalogs;
       } catch (error) {
         notifyError(error instanceof Error ? error.message : '数据字典列表读取失败。');
+        return [];
       } finally {
         if (listInFlightKeyRef.current === requestKey) {
           listInFlightKeyRef.current = '';
@@ -696,8 +712,9 @@ export function AdminDictionaryView({
   useEffect(() => {
     if (catalogsLoadedRef.current) return;
     catalogsLoadedRef.current = true;
-    void loadCatalogs(filters, pagination);
-  }, [filters, loadCatalogs, pagination]);
+    const requestedCatalogCode = focusCatalogCode?.trim();
+    void loadCatalogs(filters, pagination, false, requestedCatalogCode);
+  }, [filters, focusCatalogCode, loadCatalogs, pagination]);
 
   useEffect(() => {
     if (selectedId && catalogs.some((catalog) => catalog.id === selectedId)) {
@@ -707,6 +724,35 @@ export function AdminDictionaryView({
   }, [catalogs, selectedId]);
 
   useEffect(() => {
+    const nextRefreshKey = String(refreshKey ?? '');
+    if (!nextRefreshKey || nextRefreshKey === lastRefreshKeyRef.current) return;
+    lastRefreshKeyRef.current = nextRefreshKey;
+
+    const generation = ++externalRefreshGenerationRef.current;
+    externalRefreshInFlightRef.current = true;
+    const requestedCatalogCode = focusCatalogCode?.trim();
+
+    void (async () => {
+      const nextCatalogs = await loadCatalogs(filters, pagination, true, requestedCatalogCode);
+      if (generation !== externalRefreshGenerationRef.current) return;
+      const catalog =
+        nextCatalogs.find((item) => item.id === selectedId) ??
+        (requestedCatalogCode
+          ? nextCatalogs.find((item) => item.catalogCode === requestedCatalogCode)
+          : undefined) ??
+        nextCatalogs[0];
+      if (catalog) {
+        await loadDetails(catalog);
+      }
+    })().finally(() => {
+      if (generation === externalRefreshGenerationRef.current) {
+        externalRefreshInFlightRef.current = false;
+      }
+    });
+  }, [filters, focusCatalogCode, loadCatalogs, loadDetails, pagination, refreshKey, selectedId]);
+
+  useEffect(() => {
+    if (externalRefreshInFlightRef.current) return;
     const catalog = catalogs.find((item) => item.id === selectedId);
     if (!catalog) {
       setDetails([]);
@@ -1641,7 +1687,14 @@ export function AdminDictionaryView({
       Boolean(catalogDraft) ||
       Boolean(selectedCatalog?.isNew) ||
       Boolean(activeEditingDetailId),
-    [activeEditingDetailId, catalogDraft, detailLoading, isReadOnly, saving, selectedCatalog?.isNew],
+    [
+      activeEditingDetailId,
+      catalogDraft,
+      detailLoading,
+      isReadOnly,
+      saving,
+      selectedCatalog?.isNew,
+    ],
   );
 
   const detailDragDisabled = useMemo(

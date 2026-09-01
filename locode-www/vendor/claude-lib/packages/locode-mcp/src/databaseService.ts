@@ -28,10 +28,16 @@ import type {
   LocodeDatabaseTableSelector,
   LocodeDatabaseUpdateTableRowsInput,
   LocodeDatabaseWriteResult,
+  LocodeDictionaryCreateInput,
+  LocodeDictionaryEntry,
+  LocodeDictionaryEntryInput,
   LocodeDictionaryListInput,
   LocodeDictionaryListResult,
+  LocodeDictionaryMutationDiff,
+  LocodeDictionaryMutationResult,
   LocodeDictionaryReadInput,
   LocodeDictionaryReadResult,
+  LocodeDictionaryUpdateInput,
   LocodeMetadataColumnBehaviorField,
 } from './types.js';
 import {
@@ -181,7 +187,12 @@ export class LocodeDatabaseService {
   async readDictionary(input: LocodeDictionaryReadInput): Promise<LocodeDictionaryReadResult> {
     const catalogCode = normalizeString(input.catalogCode);
     if (!catalogCode) throw new Error('catalogCode is required.');
-    await this.assertDictionaryAccessible(catalogCode);
+    // Tenant catalog enumeration is the authoritative visibility check for user-owned
+    // dictionaries. The option endpoint is retained only as the platform/system fallback:
+    // some PAT-backed sessions can enumerate a valid tenant catalog while the generic option
+    // query rejects it because it lacks the application tenant context.
+    const tenantCatalog = await this.findTenantDictionaryCatalog(catalogCode);
+    if (!tenantCatalog) await this.assertDictionaryAccessible(catalogCode);
     const payload = await this.options.client.request<unknown>(
       `/res/dict/details/${encodeURIComponent(catalogCode)}`,
     );
@@ -197,8 +208,20 @@ export class LocodeDatabaseService {
             ...(firstString(value, ['dataValue', 'value', 'name'])
               ? { dataValue: firstString(value, ['dataValue', 'value', 'name']) }
               : {}),
+            ...(firstString(value, ['parentCode'])
+              ? { parentCode: firstString(value, ['parentCode']) }
+              : {}),
             ...(firstString(value, ['extraCode'])
               ? { extraCode: firstString(value, ['extraCode']) }
+              : {}),
+            ...(firstString(value, ['dataStatus'])
+              ? { dataStatus: firstString(value, ['dataStatus']) }
+              : {}),
+            ...(firstString(value, ['dataStyle'])
+              ? { dataStyle: firstString(value, ['dataStyle']) }
+              : {}),
+            ...(firstString(value, ['dataDesc'])
+              ? { dataDesc: firstString(value, ['dataDesc']) }
               : {}),
             ...(firstNumber(value, ['dataOrder', 'sortNumber']) !== undefined
               ? { dataOrder: firstNumber(value, ['dataOrder', 'sortNumber']) }
@@ -210,6 +233,328 @@ export class LocodeDatabaseService {
     };
   }
 
+  async createDictionary(
+    input: LocodeDictionaryCreateInput,
+  ): Promise<LocodeDictionaryMutationResult> {
+    const application = await this.requireDictionaryApplicationContext();
+    const catalogCode = requiredDictionaryText(input.catalogCode, 'catalogCode');
+    const catalogName = requiredDictionaryText(input.catalogName, 'catalogName');
+    const catalogType = normalizeDictionaryCatalogType(input.catalogType);
+    const catalogDesc = optionalDictionaryText(input.catalogDesc);
+    const entries = normalizeDictionaryEntryInputs(input.entries ?? [], {
+      catalogCode,
+      requireValues: true,
+    });
+    validateDictionaryTree(catalogType, entries);
+
+    const payload = buildNewDictionaryPayload({
+      catalogCode,
+      catalogName,
+      catalogType,
+      catalogDesc,
+      topUnit: application.topUnit,
+      entries,
+    });
+    const existingCatalog = await this.findTenantDictionaryCatalog(catalogCode);
+    let existingDictionary: LocodeDictionaryReadResult | undefined;
+    if (existingCatalog) {
+      const existingTopUnit = firstString(existingCatalog, ['topUnit']);
+      const existingStyle = firstString(existingCatalog, ['catalogStyle']);
+      if (
+        (existingTopUnit && existingTopUnit !== application.topUnit) ||
+        (existingStyle && existingStyle !== 'D')
+      ) {
+        throw new Error(`数据字典编码已被系统或其他租户占用，不能创建：${catalogCode}`);
+      }
+      existingDictionary = await this.readDictionary({ catalogCode });
+      if (!isSameDictionaryPayload(payload, existingCatalog, existingDictionary.entries)) {
+        throw new Error(
+          `数据字典编码已存在且内容不同，拒绝覆盖：${catalogCode}。请改用 dictionary__update 或选择新的编码。`,
+        );
+      }
+    } else if (await this.dictionaryCatalogCodeExists(catalogCode)) {
+      throw new Error(`数据字典编码已被系统或其他可见目录占用，不能创建：${catalogCode}`);
+    }
+
+    const alreadyAssociated = await this.isDictionaryAssociated(catalogCode);
+    const endpoint = '/res/dict';
+    const associationEndpoint = '/app/info/resources';
+    const diff = existingCatalog ? [] : dictionaryCreateDiff(payload, entries);
+    const baseResult: Omit<
+      LocodeDictionaryMutationResult,
+      'confirmed' | 'requiresConfirmation' | 'created' | 'completedCount' | 'issues'
+    > = {
+      operation: 'create',
+      applicationId: this.options.applicationId,
+      topUnit: application.topUnit,
+      catalogCode,
+      endpoint,
+      method: 'POST',
+      payload,
+      diff,
+      updated: false,
+      idempotent: Boolean(existingCatalog),
+      association: {
+        endpoint: associationEndpoint,
+        resourceType: '2',
+        associationType: 'W',
+        associated: alreadyAssociated,
+        alreadyAssociated,
+      },
+    };
+    if (input.confirmWrite !== true) {
+      return {
+        ...baseResult,
+        confirmed: false,
+        requiresConfirmation: true,
+        created: false,
+        completedCount: 0,
+        issues: ['写入预览：传 confirmWrite:true 后才会创建字典并关联当前应用。'],
+      };
+    }
+
+    let created = false;
+    let completedCount = 0;
+    if (!existingCatalog) {
+      await this.options.client.request<unknown>(endpoint, { method: 'POST', body: payload });
+      created = true;
+      completedCount += 1;
+    }
+    let associated = alreadyAssociated;
+    try {
+      if (!associated) {
+        await this.options.client.request<unknown>(associationEndpoint, {
+          method: 'POST',
+          body: {
+            applicationId: this.options.applicationId,
+            resourceId: catalogCode,
+            resourceType: '2',
+            associationType: 'W',
+            topUnit: application.topUnit,
+          },
+        });
+        associated = await this.isDictionaryAssociated(catalogCode);
+        if (!associated) throw new Error('后台未返回新的应用字典关联。');
+        completedCount += 1;
+      }
+    } catch (error) {
+      const after = await this.readDictionary({ catalogCode }).catch(() => existingDictionary);
+      throw new LocodePartialWriteError(error, {
+        completedCount,
+        failureTarget: `${this.options.applicationId}:${catalogCode}:association`,
+        result: {
+          ...baseResult,
+          confirmed: true,
+          requiresConfirmation: false,
+          created,
+          completedCount,
+          association: {
+            ...baseResult.association!,
+            associated: false,
+          },
+          ...(after ? { after } : {}),
+          issues: [
+            '字典目录已存在或已创建，但关联当前应用失败；未自动删除或回滚目录，请修复权限后以相同参数重试。',
+          ],
+        } satisfies LocodeDictionaryMutationResult,
+      });
+    }
+
+    const after = await this.readDictionary({ catalogCode });
+    return {
+      ...baseResult,
+      confirmed: true,
+      requiresConfirmation: false,
+      created,
+      completedCount,
+      association: {
+        ...baseResult.association!,
+        associated,
+      },
+      after,
+      issues: [],
+    };
+  }
+
+  async updateDictionary(
+    input: LocodeDictionaryUpdateInput,
+  ): Promise<LocodeDictionaryMutationResult> {
+    if (
+      input.catalogName === undefined &&
+      input.catalogType === undefined &&
+      input.catalogDesc === undefined &&
+      input.entries === undefined
+    ) {
+      throw new Error(
+        'dictionary update requires catalogName, catalogType, catalogDesc, or entries.',
+      );
+    }
+    const application = await this.requireDictionaryApplicationContext();
+    const catalogCode = requiredDictionaryText(input.catalogCode, 'catalogCode');
+    const catalog = await this.findTenantDictionaryCatalog(catalogCode);
+    if (!catalog) {
+      if (await this.isNonTenantDictionaryAccessible(catalogCode)) {
+        throw new Error(`系统或平台数据字典不允许通过 MCP 修改：${catalogCode}`);
+      }
+      throw new Error(`数据字典不存在或当前用户不可访问：${catalogCode}`);
+    }
+    const catalogStyle = firstString(catalog, ['catalogStyle']);
+    if (catalogStyle !== 'D') {
+      throw new Error(`仅允许修改 catalogStyle=D 的租户字典：${catalogCode}`);
+    }
+    const catalogTopUnit = firstString(catalog, ['topUnit']);
+    if (catalogTopUnit && catalogTopUnit !== application.topUnit) {
+      throw new Error(`字典不属于当前应用租户，拒绝修改：${catalogCode}`);
+    }
+
+    const before = await this.readDictionary({ catalogCode });
+    const beforeType = normalizeDictionaryCatalogType(firstString(catalog, ['catalogType']) ?? 'L');
+    const catalogType = input.catalogType
+      ? normalizeDictionaryCatalogType(input.catalogType)
+      : beforeType;
+    if (catalogType !== beforeType && before.entries.length > 0) {
+      throw new Error('已有条目的数据字典不允许切换 catalogType；请新建字典或先由管理员迁移数据。');
+    }
+    const upserts = normalizeDictionaryEntryInputs(input.entries ?? [], {
+      catalogCode,
+      requireValues: false,
+      existingEntries: before.entries,
+    });
+    const entries = mergeDictionaryEntries(catalogCode, before.entries, upserts);
+    validateDictionaryTree(catalogType, entries);
+    const payload = buildUpdatedDictionaryPayload({
+      catalog,
+      catalogCode,
+      catalogName:
+        input.catalogName !== undefined
+          ? requiredDictionaryText(input.catalogName, 'catalogName')
+          : requiredDictionaryText(firstString(catalog, ['catalogName']), 'catalogName'),
+      catalogType,
+      catalogDesc:
+        input.catalogDesc !== undefined
+          ? optionalDictionaryText(input.catalogDesc)
+          : optionalDictionaryText(firstString(catalog, ['catalogDesc'])),
+      topUnit: application.topUnit,
+      entries,
+    });
+    const diff = dictionaryUpdateDiff(catalog, before.entries, payload, entries);
+    const endpoint = `/res/dict/${encodeURIComponent(catalogCode)}`;
+    const baseResult: Omit<
+      LocodeDictionaryMutationResult,
+      'confirmed' | 'requiresConfirmation' | 'updated' | 'completedCount' | 'issues'
+    > = {
+      operation: 'update',
+      applicationId: this.options.applicationId,
+      topUnit: application.topUnit,
+      catalogCode,
+      endpoint,
+      method: 'PUT',
+      payload,
+      diff,
+      created: false,
+      idempotent: diff.length === 0,
+    };
+    if (input.confirmWrite !== true) {
+      return {
+        ...baseResult,
+        confirmed: false,
+        requiresConfirmation: true,
+        updated: false,
+        completedCount: 0,
+        issues: ['写入预览：传 confirmWrite:true 后才会提交合并后的完整字典。'],
+      };
+    }
+    if (diff.length === 0) {
+      return {
+        ...baseResult,
+        confirmed: true,
+        requiresConfirmation: false,
+        updated: false,
+        completedCount: 0,
+        after: before,
+        issues: [],
+      };
+    }
+    await this.options.client.request<unknown>(endpoint, { method: 'PUT', body: payload });
+    const after = await this.readDictionary({ catalogCode });
+    return {
+      ...baseResult,
+      confirmed: true,
+      requiresConfirmation: false,
+      updated: true,
+      completedCount: 1,
+      after,
+      issues: [],
+    };
+  }
+
+  private async requireDictionaryApplicationContext(): Promise<
+    LocodeApplicationInfo & { topUnit: string }
+  > {
+    const application = await this.options.getApplicationInfo();
+    const topUnit = normalizeString(application.topUnit);
+    if (!topUnit) throw new Error('当前应用缺少 topUnit，不能安全写入租户数据字典。');
+    return { ...application, topUnit };
+  }
+
+  private async findTenantDictionaryCatalog(
+    catalogCode: string,
+  ): Promise<Record<string, unknown> | undefined> {
+    const application = await this.options.getApplicationInfo();
+    const payload = await this.options.client.request<unknown>('/res/dict', {
+      query: {
+        ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+        catalogCode,
+        pageNo: 1,
+        pageSize: 10,
+      },
+    });
+    return extractList<unknown>(payload).find(
+      (value): value is Record<string, unknown> =>
+        isRecord(value) && firstString(value, ['catalogCode', 'code']) === catalogCode,
+    );
+  }
+
+  private async isNonTenantDictionaryAccessible(catalogCode: string): Promise<boolean> {
+    try {
+      await this.assertDictionaryAccessible(catalogCode);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async dictionaryCatalogCodeExists(catalogCode: string): Promise<boolean> {
+    const payload = await this.options.client.request<unknown>(
+      `/res/dict/exists/${encodeURIComponent(catalogCode)}`,
+    );
+    if (typeof payload === 'boolean') return payload;
+    if (typeof payload === 'number') return payload !== 0;
+    if (typeof payload === 'string') return payload.toLowerCase() === 'true' || payload === '1';
+    return (
+      isRecord(payload) &&
+      (payload.exists === true || payload.exists === 1 || payload.exists === 'true')
+    );
+  }
+
+  private async isDictionaryAssociated(catalogCode: string): Promise<boolean> {
+    const payload = await this.options.client.request<unknown>(
+      `/app/info/resources/dictionaries/${encodeURIComponent(this.options.applicationId)}`,
+      {
+        query: {
+          applicationId: this.options.applicationId,
+          pageNo: 1,
+          pageSize: 500,
+        },
+      },
+    );
+    return extractList<unknown>(payload).some(
+      (value) =>
+        isRecord(value) &&
+        firstString(value, ['catalogCode', 'resourceId', 'code']) === catalogCode,
+    );
+  }
+
   private async assertDictionaryAccessible(catalogCode: string): Promise<void> {
     try {
       await this.options.client.request<unknown>('/res/options/query', {
@@ -217,6 +562,7 @@ export class LocodeDatabaseService {
         body: {
           source: 'dictionary',
           catalogCode,
+          applicationId: this.options.applicationId,
           pageNo: 1,
           pageSize: 1,
         },
@@ -1959,6 +2305,320 @@ function hasTableSelector(input: LocodeDatabaseReadContextInput): boolean {
 function normalizeTableName(value: unknown): string | undefined {
   const normalized = normalizeString(value);
   return normalized ? normalized.toUpperCase() : undefined;
+}
+
+type NormalizedDictionaryEntryRecord = Record<string, unknown> & {
+  catalogCode: string;
+  dataCode: string;
+  dataValue: string;
+  parentCode: string;
+  extraCode: string;
+  dataStatus: 'T' | 'F';
+  dataStyle: 'U';
+  dataDesc: string;
+  dataOrder: number;
+};
+
+function requiredDictionaryText(value: unknown, field: string): string {
+  const normalized = normalizeString(value);
+  if (!normalized) throw new Error(`${field} is required.`);
+  return normalized;
+}
+
+function optionalDictionaryText(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function normalizeDictionaryCatalogType(value: unknown): 'L' | 'T' {
+  if (value === 'L' || value === 'T') return value;
+  throw new Error('catalogType must be L or T.');
+}
+
+function normalizeDictionaryEntryInputs(
+  inputs: LocodeDictionaryEntryInput[],
+  options: {
+    catalogCode: string;
+    requireValues: boolean;
+    existingEntries?: LocodeDictionaryEntry[];
+  },
+): NormalizedDictionaryEntryRecord[] {
+  if (!Array.isArray(inputs)) throw new Error('entries must be an array.');
+  const existingByCode = new Map(
+    (options.existingEntries ?? []).map((entry) => [entry.dataCode, entry]),
+  );
+  const greatestExistingOrder = Math.max(
+    0,
+    ...(options.existingEntries ?? []).map((entry) => entry.dataOrder ?? 0),
+  );
+  const seen = new Set<string>();
+  return inputs.map((input, index) => {
+    if (!isRecord(input)) throw new Error(`entries[${index}] must be an object.`);
+    const dataCode = requiredDictionaryText(input.dataCode, `entries[${index}].dataCode`);
+    if (seen.has(dataCode)) throw new Error(`entries contains duplicate dataCode: ${dataCode}`);
+    seen.add(dataCode);
+    const existing = existingByCode.get(dataCode);
+    const dataValue =
+      input.dataValue !== undefined
+        ? requiredDictionaryText(input.dataValue, `entries[${index}].dataValue`)
+        : existing?.dataValue;
+    if (!dataValue && (options.requireValues || !existing)) {
+      throw new Error(`entries[${index}].dataValue is required.`);
+    }
+    const rawOrder = input.dataOrder ?? existing?.dataOrder ?? greatestExistingOrder + index + 1;
+    if (!Number.isInteger(rawOrder)) {
+      throw new Error(`entries[${index}].dataOrder must be an integer.`);
+    }
+    const dataStatus = input.dataStatus ?? existing?.dataStatus ?? 'T';
+    if (dataStatus !== 'T' && dataStatus !== 'F') {
+      throw new Error(`entries[${index}].dataStatus must be T or F.`);
+    }
+    return {
+      ...(existing?.raw ?? {}),
+      catalogCode: options.catalogCode,
+      dataCode,
+      dataValue: dataValue ?? '',
+      parentCode:
+        input.parentCode !== undefined
+          ? optionalDictionaryText(input.parentCode)
+          : optionalDictionaryText(existing?.parentCode),
+      extraCode:
+        input.extraCode !== undefined
+          ? optionalDictionaryText(input.extraCode)
+          : optionalDictionaryText(existing?.extraCode),
+      dataStatus,
+      dataStyle: 'U',
+      dataDesc:
+        input.dataDesc !== undefined
+          ? optionalDictionaryText(input.dataDesc)
+          : optionalDictionaryText(existing?.dataDesc),
+      dataOrder: rawOrder,
+    };
+  });
+}
+
+function normalizeExistingDictionaryEntries(
+  catalogCode: string,
+  entries: LocodeDictionaryEntry[],
+): NormalizedDictionaryEntryRecord[] {
+  return entries.map((entry, index) => ({
+    ...entry.raw,
+    catalogCode,
+    dataCode: entry.dataCode,
+    dataValue: entry.dataValue ?? '',
+    parentCode: entry.parentCode ?? '',
+    extraCode: entry.extraCode ?? '',
+    dataStatus: entry.dataStatus === 'F' ? 'F' : 'T',
+    dataStyle: 'U',
+    dataDesc: entry.dataDesc ?? '',
+    dataOrder: entry.dataOrder ?? index + 1,
+  }));
+}
+
+function mergeDictionaryEntries(
+  catalogCode: string,
+  existing: LocodeDictionaryEntry[],
+  upserts: NormalizedDictionaryEntryRecord[],
+): NormalizedDictionaryEntryRecord[] {
+  const upsertsByCode = new Map(upserts.map((entry) => [entry.dataCode, entry]));
+  const merged = normalizeExistingDictionaryEntries(catalogCode, existing).map(
+    (entry) => upsertsByCode.get(entry.dataCode) ?? entry,
+  );
+  const existingCodes = new Set(existing.map((entry) => entry.dataCode));
+  for (const entry of upserts) {
+    if (!existingCodes.has(entry.dataCode)) merged.push(entry);
+  }
+  return merged;
+}
+
+function validateDictionaryTree(
+  catalogType: 'L' | 'T',
+  entries: NormalizedDictionaryEntryRecord[],
+): void {
+  if (catalogType !== 'T') return;
+  const parentByCode = new Map(entries.map((entry) => [entry.dataCode, entry.parentCode]));
+  for (const entry of entries) {
+    if (!entry.parentCode) continue;
+    if (entry.parentCode === entry.dataCode) {
+      throw new Error(`树型字典条目不能以自身为父节点：${entry.dataCode}`);
+    }
+    if (!parentByCode.has(entry.parentCode)) {
+      throw new Error(`树型字典父节点不存在：${entry.dataCode} -> ${entry.parentCode}`);
+    }
+  }
+  for (const entry of entries) {
+    const path = new Set<string>([entry.dataCode]);
+    let parentCode = entry.parentCode;
+    while (parentCode) {
+      if (path.has(parentCode)) {
+        throw new Error(`树型字典存在父子循环：${[...path, parentCode].join(' -> ')}`);
+      }
+      path.add(parentCode);
+      parentCode = parentByCode.get(parentCode) ?? '';
+    }
+  }
+}
+
+function buildNewDictionaryPayload(input: {
+  catalogCode: string;
+  catalogName: string;
+  catalogType: 'L' | 'T';
+  catalogDesc: string;
+  topUnit: string;
+  entries: NormalizedDictionaryEntryRecord[];
+}): Record<string, unknown> {
+  return {
+    catalogCode: input.catalogCode,
+    catalogName: input.catalogName,
+    catalogType: input.catalogType,
+    catalogStyle: 'D',
+    catalogDesc: input.catalogDesc,
+    topUnit: input.topUnit,
+    dataDictionaries: input.entries,
+  };
+}
+
+function buildUpdatedDictionaryPayload(input: {
+  catalog: Record<string, unknown>;
+  catalogCode: string;
+  catalogName: string;
+  catalogType: 'L' | 'T';
+  catalogDesc: string;
+  topUnit: string;
+  entries: NormalizedDictionaryEntryRecord[];
+}): Record<string, unknown> {
+  return {
+    ...input.catalog,
+    catalogCode: input.catalogCode,
+    catalogName: input.catalogName,
+    catalogType: input.catalogType,
+    catalogStyle: 'D',
+    catalogDesc: input.catalogDesc,
+    topUnit: input.topUnit,
+    dataDictionaries: input.entries,
+  };
+}
+
+function canonicalDictionaryPayload(
+  catalog: Record<string, unknown>,
+  entries: NormalizedDictionaryEntryRecord[],
+): Record<string, unknown> {
+  return {
+    catalogCode: firstString(catalog, ['catalogCode']) ?? '',
+    catalogName: firstString(catalog, ['catalogName']) ?? '',
+    catalogType: firstString(catalog, ['catalogType']) ?? 'L',
+    catalogStyle: firstString(catalog, ['catalogStyle']) ?? 'D',
+    catalogDesc: firstString(catalog, ['catalogDesc']) ?? '',
+    entries: entries
+      .map((entry) => ({
+        dataCode: entry.dataCode,
+        dataValue: entry.dataValue,
+        parentCode: entry.parentCode,
+        extraCode: entry.extraCode,
+        dataStatus: entry.dataStatus,
+        dataStyle: entry.dataStyle,
+        dataDesc: entry.dataDesc,
+        dataOrder: entry.dataOrder,
+      }))
+      .sort((left, right) => left.dataCode.localeCompare(right.dataCode)),
+  };
+}
+
+function isSameDictionaryPayload(
+  desired: Record<string, unknown>,
+  existingCatalog: Record<string, unknown>,
+  existingEntries: LocodeDictionaryEntry[],
+): boolean {
+  const catalogCode = requiredDictionaryText(desired.catalogCode, 'catalogCode');
+  const desiredEntries = Array.isArray(desired.dataDictionaries)
+    ? (desired.dataDictionaries as NormalizedDictionaryEntryRecord[])
+    : [];
+  const normalizedExisting = normalizeExistingDictionaryEntries(catalogCode, existingEntries);
+  return (
+    JSON.stringify(canonicalDictionaryPayload(desired, desiredEntries)) ===
+    JSON.stringify(canonicalDictionaryPayload(existingCatalog, normalizedExisting))
+  );
+}
+
+function dictionaryCreateDiff(
+  payload: Record<string, unknown>,
+  entries: NormalizedDictionaryEntryRecord[],
+): LocodeDictionaryMutationDiff[] {
+  const fields = ['catalogName', 'catalogType', 'catalogDesc'] as const;
+  return [
+    ...fields.map((field) => ({
+      target: 'catalog' as const,
+      key: String(payload.catalogCode),
+      field,
+      before: undefined,
+      after: payload[field],
+    })),
+    ...entries.map((entry) => ({
+      target: 'entry' as const,
+      key: entry.dataCode,
+      field: 'entry',
+      before: undefined,
+      after: dictionaryEntryComparable(entry),
+    })),
+  ];
+}
+
+function dictionaryUpdateDiff(
+  catalog: Record<string, unknown>,
+  beforeEntries: LocodeDictionaryEntry[],
+  payload: Record<string, unknown>,
+  afterEntries: NormalizedDictionaryEntryRecord[],
+): LocodeDictionaryMutationDiff[] {
+  const diff: LocodeDictionaryMutationDiff[] = [];
+  const catalogFields = ['catalogName', 'catalogType', 'catalogDesc'] as const;
+  for (const field of catalogFields) {
+    const before = firstString(catalog, [field]) ?? '';
+    const after = typeof payload[field] === 'string' ? payload[field] : '';
+    if (before !== after) {
+      diff.push({
+        target: 'catalog',
+        key: String(payload.catalogCode),
+        field,
+        before,
+        after,
+      });
+    }
+  }
+  const beforeByCode = new Map(
+    normalizeExistingDictionaryEntries(String(payload.catalogCode), beforeEntries).map((entry) => [
+      entry.dataCode,
+      entry,
+    ]),
+  );
+  for (const entry of afterEntries) {
+    const beforeEntry = beforeByCode.get(entry.dataCode);
+    const beforeComparable = beforeEntry ? dictionaryEntryComparable(beforeEntry) : undefined;
+    const afterComparable = dictionaryEntryComparable(entry);
+    if (JSON.stringify(beforeComparable) !== JSON.stringify(afterComparable)) {
+      diff.push({
+        target: 'entry',
+        key: entry.dataCode,
+        field: 'entry',
+        before: beforeComparable,
+        after: afterComparable,
+      });
+    }
+  }
+  return diff;
+}
+
+function dictionaryEntryComparable(
+  entry: NormalizedDictionaryEntryRecord,
+): Record<string, unknown> {
+  return {
+    dataCode: entry.dataCode,
+    dataValue: entry.dataValue,
+    parentCode: entry.parentCode,
+    extraCode: entry.extraCode,
+    dataStatus: entry.dataStatus,
+    dataStyle: entry.dataStyle,
+    dataDesc: entry.dataDesc,
+    dataOrder: entry.dataOrder,
+  };
 }
 
 function positiveInteger(value: unknown, fallback: number): number {
