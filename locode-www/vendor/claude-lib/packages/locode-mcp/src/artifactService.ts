@@ -671,8 +671,7 @@ export class LocodeArtifactService {
             continue;
           }
           const result = await this.writeArtifact(artifact, application);
-          const shouldPublish = artifact.input.fileType !== REACT_PAGE_FILE_TYPE;
-          const publishResult = shouldPublish ? await this.publishArtifact(artifact) : undefined;
+          const publishResult = await this.publishArtifact(artifact);
           const committedEntry: LocodeCommitResult['committed'][number] = {
             fileId: artifact.fileId,
             fileType: artifact.input.fileType,
@@ -680,7 +679,7 @@ export class LocodeArtifactService {
             moduleId: artifact.moduleId,
             operation: artifact.operation,
             result,
-            published: shouldPublish,
+            published: true,
             publishResult,
           };
           committed.push(committedEntry);
@@ -2093,10 +2092,11 @@ export class LocodeArtifactService {
   }
 
   private async publishArtifact(artifact: StagedArtifact): Promise<unknown> {
-    if (artifact.input.fileType === REACT_PAGE_FILE_TYPE) {
-      return undefined;
-    }
-    if (artifact.input.fileType === 'page' || artifact.input.fileType === 'mobile') {
+    if (
+      artifact.input.fileType === 'page' ||
+      artifact.input.fileType === 'mobile' ||
+      artifact.input.fileType === REACT_PAGE_FILE_TYPE
+    ) {
       return await this.client.request(`/page/info/publish/${artifact.fileId}`, {
         method: 'POST',
       });

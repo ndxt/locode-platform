@@ -145,7 +145,8 @@ same stage can be retried.
 
 For `react-page`, `commit` writes the TSX source into the existing page draft interface under
 `pageDefinition.config = { type: "react-page", version: 1, source }` and updates the shared file
-tree as `.page.tsx`. It does not publish a runtime version or bundle nested imports.
+tree as `.page.tsx`, then publishes the same draft as the formal runtime version. Local modules
+remain embedded in `pageDefinition.config.modules`; no separate module publication is required.
 
 ## Debugging
 

@@ -3458,7 +3458,7 @@ test('LocodeArtifactService updates an unindexed API draft after a create collis
   assert.equal(commit.committed[0]?.published, true);
 });
 
-test('LocodeArtifactService stages and commits explicitly confirmed react-page drafts', async () => {
+test('LocodeArtifactService stages, commits, and publishes explicitly confirmed react-page drafts', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
@@ -3505,8 +3505,8 @@ test('LocodeArtifactService stages and commits explicitly confirmed react-page d
     if (parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
       return jsonResponse({ code: 0, data: body });
     }
-    if (parsed.pathname.includes('/publish/')) {
-      throw new Error(`react-page should not publish: ${parsed.pathname}`);
+    if (method === 'POST' && parsed.pathname.endsWith('/page/info/publish/react-page-1')) {
+      return jsonResponse({ code: 0, data: { pageId: 'react-page-1' } });
     }
     return jsonResponse({ code: 0, data: [] });
   };
@@ -3533,7 +3533,7 @@ test('LocodeArtifactService stages and commits explicitly confirmed react-page d
   assert.equal(stage.artifacts[0]?.path, '报销/报销单.page.tsx');
 
   const commit = await service.commitStage(stage.stageId!);
-  assert.equal(commit.committed[0]?.published, false);
+  assert.equal(commit.committed[0]?.published, true);
 
   const pageWrite = requests.find((request) => request.pathname.endsWith('/page/info/draft'));
   assert.equal(pageWrite?.method, 'POST');
@@ -3563,8 +3563,11 @@ test('LocodeArtifactService stages and commits explicitly confirmed react-page d
     true,
   );
   assert.equal(
-    requests.some((request) => request.pathname.includes('/publish/')),
-    false,
+    requests.some(
+      (request) =>
+        request.method === 'POST' && request.pathname.endsWith('/page/info/publish/react-page-1'),
+    ),
+    true,
   );
 
   const read = await service.readFile({ fileId: 'react-page-1', fileType: 'react-page' });
