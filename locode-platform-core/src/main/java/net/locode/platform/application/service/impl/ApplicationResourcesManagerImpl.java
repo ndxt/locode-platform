@@ -78,6 +78,7 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                 I18nSupport.getMessage("error.604.application_not_found"));
         }
+        SecurityMetadata.assertResourceAdmin(existingApp.getTopUnit(), currentUser.getUserCode());
         applicationResources.setTopUnit(existingApp.getTopUnit());
         applicationResources.setAllotTime(DatetimeOpt.currentUtilDate());
         applicationResources.setAllotUser(currentUser.getUserCode());

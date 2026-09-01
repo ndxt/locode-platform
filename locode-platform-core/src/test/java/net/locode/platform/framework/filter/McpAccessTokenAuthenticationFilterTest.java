@@ -36,6 +36,43 @@ class McpAccessTokenAuthenticationFilterTest {
     }
 
     @Test
+    void allowsPostingApplicationResourceAssociationForPat() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        MockHttpServletRequest request = request("POST", "/apis/app/info/resources");
+        request.addHeader("Authorization",
+                "Bearer loc_pat_token1234567890.secret12345678901234567890123456789012");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, new MockFilterChain());
+
+        Assertions.assertEquals(200, response.getStatus());
+        Assertions.assertEquals(1, manager.calls.get());
+    }
+
+    @Test
+    void rejectsOtherApplicationMutationsForPat() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        String[][] requests = {
+                {"POST", "/apis/app/info"},
+                {"PUT", "/apis/app/info"},
+                {"DELETE", "/apis/app/info/resources/app-1/resource-1"},
+                {"POST", "/apis/app/info/resources/extra"}
+        };
+
+        for (String[] item : requests) {
+            MockHttpServletRequest request = request(item[0], item[1]);
+            request.addHeader("Authorization",
+                    "Bearer loc_pat_token1234567890.secret12345678901234567890123456789012");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilter(request, response, new MockFilterChain());
+            Assertions.assertEquals(403, response.getStatus(), item[0] + " " + item[1]);
+        }
+        Assertions.assertEquals(0, manager.calls.get());
+    }
+
+    @Test
     void allowsPatchGatewayRunsWithinTheMcpScope() throws Exception {
         StubManager manager = new StubManager();
         McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);

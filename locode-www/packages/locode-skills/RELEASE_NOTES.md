@@ -1,6 +1,14 @@
 # @locode2/skills 1.2.0
 
-状态：待发布。
+状态：已发布；npm `latest` / `next` 均指向 `1.2.0`。
+
+## 发布验证
+
+- 公开 registry 包 SHA-1：`529a0198667ca8e119f65ade3cbc661ca7bc08c7`。
+- 公开 registry 包 integrity：
+  `sha512-XNkvB7NAkpk+E/ZPTb8nGTUDjEKJHh6wmWoDOHHwXODcgt+bYZGGt++R9ffebnOLNOYCV6g+QI9r9jNGigk22g==`。
+- 从公开 registry 隔离安装后，确认九个 Skill bundle 为 `1.2.0`，且 MCP
+  `mcp__locode_skill__read` 可正常读取 `locode` Skill。
 
 ## 数据字典写入
 

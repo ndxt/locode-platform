@@ -1,6 +1,14 @@
 # @locode2/mcp 1.6.0
 
-状态：待发布。
+状态：已发布；npm `latest` / `next` 均指向 `1.6.0`。
+
+## 发布验证
+
+- 公开 registry 包 SHA-1：`01561acf113b2da6e3a7211b4e794ed6fc24b1b8`。
+- 公开 registry 包 integrity：
+  `sha512-zCl8iz3K/VRXrFWRgZs4SJk50OgLiGUkVvaDoprHfV7+gh4bi5dAsWjG46NS+TpyI2C14/Qsaz9H5lqkSOhxXw==`。
+- 从公开 registry 隔离安装后，确认精确依赖 `@locode2/skills@1.2.0`，stdio initialize
+  返回 `1.6.0`，`tools/list` 返回 50 个工具并包含字典 create/update，`locode` Skill 读取成功。
 
 ## 新增工具
 
@@ -24,4 +32,6 @@
 ## 依赖与兼容性
 
 - 精确依赖 `@locode2/skills@1.2.0`。
+- PAT 确认创建需要 Core 放行精确的 `POST /app/info/resources` 关联接口；旧 Core 可能先创建
+  字典再拒绝关联。升级 Core 后应使用原参数幂等重试，不要删除目录或改编码。
 - 现有短工具名、legacy 1.x aliases、字典 list/read 和元数据更新接口保持兼容。

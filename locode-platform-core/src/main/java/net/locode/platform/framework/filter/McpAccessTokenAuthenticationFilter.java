@@ -111,7 +111,8 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
             return true;
         }
         if (startsWithPath(path, "/app/info")) {
-            return "GET".equals(method);
+            return "GET".equals(method)
+                    || ("POST".equals(method) && "/app/info/resources".equals(path));
         }
         if (startsWithPath(path, "/sys/power/rolePower")) {
             return "GET".equals(method) || "DELETE".equals(method);

@@ -3,10 +3,18 @@
 本清单用于 `@locode2/mcp@1.6.0` 发布。源码、插件清单、安装提示和
 `@locode2/skills@1.2.0` 精确依赖必须对齐，并完成候选包、registry 回读和客户端连接验证。
 
-发布状态：待发布。发布后填写 npm `latest` / `next` 与完整性信息：
+发布状态：已发布。npm `latest` / `next` 与完整性信息如下：
 
-- `@locode2/skills@1.2.0`：发布后填写 SHA-1 与 integrity。
-- `@locode2/mcp@1.6.0`：发布后填写 SHA-1 与 integrity。
+- `@locode2/skills@1.2.0`：`latest` / `next` 均指向 `1.2.0`；SHA-1
+  `529a0198667ca8e119f65ade3cbc661ca7bc08c7`；integrity
+  `sha512-XNkvB7NAkpk+E/ZPTb8nGTUDjEKJHh6wmWoDOHHwXODcgt+bYZGGt++R9ffebnOLNOYCV6g+QI9r9jNGigk22g==`。
+- `@locode2/mcp@1.6.0`：`latest` / `next` 均指向 `1.6.0`；SHA-1
+  `01561acf113b2da6e3a7211b4e794ed6fc24b1b8`；integrity
+  `sha512-zCl8iz3K/VRXrFWRgZs4SJk50OgLiGUkVvaDoprHfV7+gh4bi5dAsWjG46NS+TpyI2C14/Qsaz9H5lqkSOhxXw==`。
+
+公开 registry 安装冒烟已完成：在隔离目录重新安装正式包，确认 MCP 精确依赖
+`@locode2/skills@1.2.0`，stdio initialize 返回 `1.6.0`，`tools/list` 返回 50 个工具并包含
+`mcp__locode_dictionary__create` / `mcp__locode_dictionary__update`，`locode` Skill 读取成功。
 
 回退 `latest`：
 
@@ -22,7 +30,7 @@ npm dist-tag add @locode2/mcp@1.5.0 next
 - 在 Git 根目录运行 Core 定向测试：
 
   ```bash
-  mvn -pl locode-platform-core -DskipTests=false "-Dtest=OptionsControllerTest,DictionaryControllerTest,OptionQueryManagerImplTest" test
+  mvn -pl locode-platform-core -DskipTests=false "-Dtest=OptionsControllerTest,DictionaryControllerTest,OptionQueryManagerImplTest,McpAccessTokenAuthenticationFilterTest,ApplicationResourcesManagerImplTest" test
   ```
 
 - 在 `locode-www` 运行 MCP、Bridge、Dictionary、Preview、Skills 和公开包检查：
@@ -56,6 +64,8 @@ npm dist-tag add @locode2/mcp@1.5.0 next
   `mcp__locode_dictionary__update`、`mcp__locode_db__update_metadata_columns`，其他 1.x 工具名兼容。
 - 验证 dictionary create/update 默认预览零写入；确认写需要权限和 `locode` Skill gate，
   创建后关联当前应用，更新保留未传条目，部分关联失败可恢复。
+- 验证 PAT 只额外放行精确的 `POST /app/info/resources`，并由服务端按目标应用真实租户校验
+  资源管理员权限；不得信任请求体中的 `topUnit`。
 - 验证 metadata update 默认预览无 PUT；确认写有权限和双 Skill gate、多字段白名单、租户字典
   校验、null diff、逐字段回读、部分失败恢复和成功后的工作区刷新。
 - 验证 Swagger 的简单 Desc、显式 displayPropertyName、type1/type4 JSON 映射键、type2/type3
