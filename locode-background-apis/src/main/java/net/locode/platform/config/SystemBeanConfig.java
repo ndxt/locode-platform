@@ -95,6 +95,9 @@ public class SystemBeanConfig {
     public MessageSource messageSource() {
         ReloadableResourceBundleMessageSource ms = new ReloadableResourceBundleMessageSource();
         ms.setUseCodeAsDefaultMessage(true);
+        // 中文词条存放在无语言后缀的根文件中，必须关闭"回退到系统 locale"，
+        // 否则在系统默认语言为英文的服务器上，zh 请求会误中 *_en.properties
+        ms.setFallbackToSystemLocale(false);
         //"classpath:org/springframework/security/messages"
         ms.setBasenames(
             "classpath:i18n/messages",
