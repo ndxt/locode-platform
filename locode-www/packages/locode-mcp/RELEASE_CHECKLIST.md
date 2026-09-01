@@ -1,9 +1,21 @@
 # Locode MCP 1.5.0 发布检查清单
 
 本清单用于 `@locode2/mcp@1.5.0` 发布。源码、插件清单、安装提示和
-`@locode2/skills@1.1.0` 精确依赖已对齐；完成候选包验证前不得修改 npm `latest`。
+`@locode2/skills@1.1.0` 精确依赖已对齐，并已完成候选包、registry 回读和客户端连接验证。
 
-发布状态：候选准备中，尚未发布；不得执行 `npm publish` 或更新 dist-tag。
+发布状态：已于 2026-08-31 发布，两个包的 npm `latest` 与 `next` 均已更新：
+
+- `@locode2/skills@1.1.0`：SHA-1 `a7ee5d00ea29c3254a9a192db469072c4e166625`，integrity
+  `sha512-jrHOs6Ff49LN2bdLksPS/z44N80b4wM4W7xcI1bPKBmdm8GpPBHQ61gPwCygCEsiminuundy792CXnVG6f0EBg==`。
+- `@locode2/mcp@1.5.0`：SHA-1 `c3b7178d07af1ad6adae7313253ec4651a13fb63`，integrity
+  `sha512-uHGsaiI/r+cs7efDk4LvqKyWxafQKgpfcjIm8adt+6c/nUfeUtqVrrdsqzwNQSW3qnL/n3xslfpKq9aurDeqmw==`。
+
+回退 `latest`：
+
+```bash
+npm dist-tag add @locode2/skills@1.0.4 latest
+npm dist-tag add @locode2/mcp@1.4.1 latest
+```
 
 ## 构建与自动化
 
