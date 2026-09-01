@@ -52,6 +52,7 @@ locode-background-apis/.env.local
 ### Windows ###
 nul
 ### idea ###
-
+xuanc
 .idea/
 .pnpm-store/
+~$*.*
