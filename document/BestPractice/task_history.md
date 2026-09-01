@@ -107,4 +107,8 @@ locode低代码平台（本项目， 架构文档参见document/platform/archite
 # 我们再次回到 标准作业过程 的方案中
 
 请深入研究方案中提到的：
-SPEM 2.0 / Eclipse EPF（OpenUP）、Disciplined Agile、GitHub Spec Kit、AWS Kiro 等产品
+SPEM 2.0 / Eclipse EPF（OpenUP）、Disciplined Agile、GitHub Spec Kit、AWS Kiro 等产品， 同时可以利用互联网检索更多类似的有代表性的产品。
+分析它们的核心功能、关键的优势 ，是否适合 locode低代码平台， 有哪些可以借鉴的，有哪些是重要的但不适合locode低代码平台的。
+适合的我们如何引进？
+
+请根据上面的分析结果，更新 document/BestPractice/标准作业过程 中的方案与计划。
