@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## cloud-v0.1.24 - 2026-09-01
+
+- Version: 0.1.24
+- Previous tag: cloud-v0.1.23
+- Source commit: afac50aa762e1c474f437019e9d620ab665af7ed
+
+### Changes
+
+- afac50aa7 feat(mcp): 精简配置向导并更新正式版本
+- a54ae6ef2 fix: 修复服务器上 i18n 词条被回退为英文的问题
+- fed05eec0 Merge remote-tracking branch 'origin/master'
+- b02185784 docs: SOP 定位校准为帮助为主，新增最佳实践库建设方案
+- fb465cfad fix: 发布 React Page 正式版本
+- 4dccac66d Merge remote-tracking branch 'origin/master'
+- 4a4cd5b2e docs: 标准作业过程方案吸收业界过程体系调研成果
+- 7a94ea75f （docs）添加新版的宣传ppt
+
 ## cloud-v0.1.23 - 2026-09-01
 
 - Version: 0.1.23
