@@ -1,8 +1,13 @@
-# Locode 现有总体架构（第一版基线）
+# Locode 现有总体架构（第二版）
 
 > 状态：基于当前代码库的架构盘点，供后续智能设计与本体模型设计使用。
 >
 > 范围：Java 后端、`locode-www` 现代前端、表结构 / 页面 / API / 工作流四类设计工件，以及 `document/mcp` 已分析的 AI 与 MCP 能力。本文描述**已经存在的实现**，不把目标方案当作现状。未覆盖的细节将在后续专题中细化。
+>
+> 版本说明：第一版为 2026-07 基线。第二版（2026-09-01）在第一版基础上收编了三块已完成工作的
+> 事实：DDE 数据范围权限（`document/dde/data-scope-power`，第一/二阶段已实施）、数据集成（调度）
+> 与数据治理底座（`document/dde/DataMiddlePlatform`，阶段 0–4 已实施）、工作流引擎审批业务加强
+> 与可靠性专项（`document/workflow`，2026-08 已实施）。计划中的本体论与最佳实践仍不计入现状。
 
 ## 1. 一句话定位
 
@@ -61,7 +66,7 @@ flowchart TB
 | 主 API 进程 | `locode-background-apis` | Spring Boot 主服务，默认上下文为 `/apis`；聚合系统、应用、资源、页面、DDE、工作流、文件等控制器。 |
 | 核心领域库 | `locode-platform-core` | 领域 PO / DAO / Manager / Controller，以及资源、DDE、工作流等执行逻辑。 |
 | 适配契约库 | `locode-platform-adaptor` | DDE 图模型、业务操作接口、文件与响应等跨模块契约，避免执行模型直接耦合于具体领域实现。 |
-| 定时任务进程 | `locode-timed-task-agent` | 独立 Spring Boot / Quartz 进程，按配置筛选定时 DDE API 并调用 `RunOptApi.callApiFromAgent(...)`；这里的 *agent* 指任务代理，不等同于 LLM Agent。 |
+| 定时任务 / 作业执行进程 | `locode-timed-task-agent` | 独立 Spring Boot / Quartz 进程。除按配置筛选定时 DDE API 并调用 `RunOptApi.callApiFromAgent(...)` 外，2026-08 起承担作业执行器角色：`JobRunPoller` 轮询平台库 `F_DDE_JOB_RUN` 中的 PENDING 作业，CAS 抢占后由 `JobExecutor` 执行并回写终态。控制面（主 API 进程）与 agent 之间只共享数据库，无 HTTP/MQ。这里的 *agent* 指任务代理，不等同于 LLM Agent。 |
 | 外部依赖 | JDBC 数据库、Redis、文件系统、可选 Elasticsearch、受管数据服务 | 平台库保存身份、工件、定义、日志和运行态；资源模块还可连接应用数据源。 |
 
 主 API 的 Springdoc 分组也反映了当前后端领域边界：系统、平台与应用、基础服务、文件、资源与元数据、页面、DDE、工作流、项目管理、IM。
@@ -153,13 +158,53 @@ HTTP 动态路由 / 调试 / 定时任务
   → DataOptResult / 调用日志
 ```
 
-节点按数据、文件、逻辑、系统、工作流等类别注册，已有 SQL / 元数据 / Redis / ES / HTTP、文件读写与报表、脚本和集合操作、字典 / 用户 / 消息，以及工作流创建 / 提交 / 查询等能力。DDE 因而既是业务 API 引擎，也是当前最适合被封装为 AI Action / Tool 的可执行能力库。
+节点按 6 个注册器（`@Component`）装配到 `BizOptFlowImpl.registerOperation`：data（11 个：sqlQuery / sqlWrite / sqlRun / http / esQuery / esWrite / redisRead / redisWrite / query / update 等）、logic（23 个：check / stat / map / script / 集合运算等）、file（22 个：csv / excel / ftp / sqlite 等）、system（15 个：notice / dictionary / logWrite 等）、workflow（11 个，见 §5.4）、hub（8 个：sqlAnalyze / schemaInspect / recordMatch / jobContext / jobSubmit / jobDependency / jobRunQuery / jobRunControl），另有 7 个引擎内置控制节点（start / results / branch / callModule / cycle / finishCycle / jumpCycle）。算子清单与前端契约、fixture、`dde-operator-manifest.json` 保持四源同步。DDE 因而既是业务 API 引擎，也是当前最适合被封装为 AI Action / Tool 的可执行能力库。
+
+#### 5.3.1 作业运行模型（JobRun，2026-08 落地）
+
+DDE API 除同步调用外，已具备面向数据集成的长时作业执行模型：
+
+- 平台主库新增唯一一张运行态表 `F_DDE_JOB_RUN`（`dde/po/JobRun.java`），状态机为 PENDING → RUNNING → SUCCESS / FAILED / CANCELLED，抢占靠 `markRunning` 条件更新（CAS），提交靠 dedupeKey 幂等；
+- 支持 DAG 依赖触发（下游全依赖 barrier）、按业务日期的补数据（backfill）、持久化重试（重试实例复制失败实例的 progressJson 断点）、协作式取消（`jobRunControl`，明确拒绝 pause/resume）；
+- 编排入口是 4 个生产注册的 hub 算子（jobSubmit / jobDependency / jobRunQuery / jobRunControl）加 `JobController` 管理 API；作业可视化由编辑器内"日志与状态"面板承担，平台不内置数据中台业务页面；
+- 数据边界：治理事实（元数据快照、血缘边、质量规则、集成水位）存**被研发项目库**（`dmp_*` 模板表），普通 DDE flow 不得直写平台 `f_meta_*` 或 `f_dde_job_run`。
+
+#### 5.3.2 数据范围权限（2026-08 第一/二阶段落地）
+
+DDE 数据权限在原有 RolePower（操作权限）之上补齐了行级数据范围：
+
+- 配置载体：`OptDataScope`（数据范围定义，含 FILTER_CONDITION 表达式与机构表达式 DSL）+ API 绑定的 `OPT_SCOPE_CODES`，权威存储格式规范见 `document/dde/data-scope-power/08-data-scope-config-spec.md`；
+- 产品语义：**按需启用**——API/目标完全未配置时放开访问，已配置但无效时失败关闭（fail-close）拒绝；主体覆盖用户、匿名、API Client、定时任务；
+- 执行机制：元数据驱动算子（query/update）由平台全自动注入过滤；参数驱动 SQL 经 `centit-database` 的 `ParamsDrivenSQL` strict API 按 `{required ...}` 锚点注入并报告锚点覆盖；写保护区分旧行（update/delete 校验数据库旧行）与新行（insert/merge 校验新行）；GET 缓存禁用；
+- 设计期保障：`DataScopeExpressionValidator` 保存时编译校验（错误消息国际化），permission 插件提供"全部数据 / 指定数据范围 / 不启用"三态授权界面与本人/本机构/本机构及下级/仅下级四预设模板；
+- 已裁决的边界：不做数据库管理系统式的行权限建模（ROW_SCOPE_CONFIG 提案已否决）；字段权限（明文/脱敏/隐藏）为后续候选（D10 待裁决）。
+
+#### 5.3.3 数据集成与治理底座（数据中台工具路线，2026-08 阶段 0–4 完成）
+
+平台对"数据中台"类需求的路线是**做研发数据中台的工具底座，不内置数据中台业务**（详见 `document/dde/DataMiddlePlatform/阶段3-4集成能力总结报告.md`）：
+
+```text
+L0 作业运行模型（JobRun + timed-task-agent 执行器）   → 已落地（生产迁移/部署验收为条件项）
+L2 执行算子（既有 90 算子 + 组合模板）                → 已落地（模板经真实 MySQL 专项测试）
+L3 管理外壳（数据源管理、监控看板、血缘图等页面）      → 由被研发项目用页面编辑器 + DDE CRUD 自建
+```
+
+已交付的组合模板（`document/BestPractice`，形态为"既有算子 + 项目库表 + flow JSON"，不是新算子）：阶段 1 集成模板（`full-table-sync` 页批全量、`watermark-increment` 水位增量 CAS、`ddl-sync` 探查-差异-受控 DDL），阶段 3-4 治理组合模板（元数据扫描-发布、SQL 表级血缘采集、递归血缘/影响查询、有界质量作业），阶段 5 流程业务集成（业务侧统一待办表 `biz_flow_task` 与操作流水表）。每条模板带验收矩阵与真实库测试证据。**明确不具备且为非目标**：日志级 CDC（binlog/日志位点）、指标体系/资产目录/主数据（阶段 5，用户决定不实施）；API 图血缘与字段级血缘为条件阻塞项。
 
 ### 5.4 工作流引擎
 
-工作流域分离定义、实例、节点实例、事件、变量、阶段、组织角色、任务和委托等持久模型。`FlowInfo` 维护流程图、节点和迁移；`FlowInstance` 记录运行版本、发起人、租户 / 应用 / 模块、状态和计时信息；服务实现按定义、生命周期、执行、路由、节点派发、任务查询、转办、变量、定时器、版本迁移等职责拆分。
+> 权威背景材料为 `document/workflow/workflow-engine-overview.md`（2026-08，已收编
+> `document/ai-prompt/workflow/` 历史文档并与代码逐项核对）；此处只保留架构视角摘要。
 
-工作流可通过 DDE 节点调用或被 DDE API 调用，待办查询则以应用和 `topUnit` 作为授权边界。前端 `editor-plugins/workflow` 同时提供流程定义画布、运行实例列表 / 图、上下文、诊断、日志和管理面板。
+工作流域分离定义、实例、节点实例、事件、变量、阶段、组织角色、任务和委托等 16 张持久表。`FlowInfo` 维护流程图、节点和迁移；`FlowInstance` 记录运行版本、发起人、租户 / 应用 / 模块、状态和计时信息；26 个领域服务按引擎核心、定义、生命周期、任务、查询/统计/视图、支撑六组拆分。与 DDE 引擎双向互调是核心特征：DDE 编排通过 11 个工作流组件驱动流程（统一经 `WorkflowDdeTenantGuard` 租户防护），流程自动节点经 `CallDdeApi` 回调 DDE API。
+
+2026-08 完成的三块加强（均已实施并有测试证据）：
+
+- **审批模式（路线 A：通用引擎上叠审批语义，零 DDL）**：`FlowApproveService` / `ApproveSupport` 提供审批宏（同意/拒绝/驳回）、会签/或签/票决的语义化配置、自由审批链（L 逐层 + F 后加签）、催办（与超时预警统一落 `f_flow_warning`）、同人自动沿用、审批变量按 token 分支隔离（`_approveResult_<nodeCode>`），并发提交语义为"先到先得"（流程行锁 + 组状态当前读）。政企审批主场景不再需要靠并行+汇聚+脚本手工组合。
+- **表单增强（PageBinding）**：业务交互节点（C 节点）的 `optParam` 结构化为 PageBinding JSON（办理/查看页 + 参数映射表），提供"生成工作流办理页"脚手架，待办→页面跳转经前端桥接器端到端打通。
+- **可靠性专项**：并发提交防护（条件更新 + 守卫）、超时动作限次重试与死信（零 DDL）、事件乐观认领（集群安全）、终态实例标记归档（180 天）与事件 TTL 清理（90 天）、创建/提交/定时任务/自动节点全链路 correlationId 贯穿。
+
+工作流可通过 DDE 节点调用或被 DDE API 调用，待办查询则以应用和 `topUnit` 作为授权边界。前端 `editor-plugins/workflow` 同时提供流程定义画布（含审批节点快捷配置）、运行实例列表 / 图、上下文、诊断、日志和管理面板。已知的主要边界：发布并发仍是单机锁（多实例部署前需补 FLOW_DEFINE 唯一约束）、子流程端到端未系统验证、统一待办中心页面仍缺位（业务可用 `taskList` 组件或阶段 5 最佳实践的统一待办表自建）。
 
 ## 6. 现代前端架构
 
@@ -204,14 +249,14 @@ editor-ui + editor-plugins/* + engine ──> apps/locode-shell 与 apps/preview
 现有平台已经具备建设智能设计层的四项基础：
 
 1. **结构化事实源**：资源元数据、页面 / API / 流程 JSON、模块需求描述、运行日志和流程实例均可提供 Agent 上下文。
-2. **受控可执行能力**：DDE 节点、工作流服务和资源发布流程已有权限、事务、日志、缓存、校验和发布边界，可被包装为 Action / Tool，而不需要让模型直接拼接生产操作。
+2. **受控可执行能力**：DDE 节点、工作流服务和资源发布流程已有权限、事务、日志、缓存、校验和发布边界，可被包装为 Action / Tool，而不需要让模型直接拼接生产操作。2026-08 起，数据访问还受数据范围权限（§5.3.2）约束，Agent 经 DDE/元数据路径读写业务数据时自动继承行级过滤，不需要在提示词层重复表达数据权限。
 3. **人机协作落点**：前端已有草稿、诊断、文件、差异、暂存 / 提交和可视化编辑器，适合呈现 AI 生成结果、校验结果及人工确认。
 4. **多入口接入能力**：外部 Agent、浏览器内 Agent 与 DDE MCP 描述已并存，后续应围绕同一授权、上下文和工件版本语义收敛，而不是复制新的工具体系。
 
 同时，当前架构也明确暴露出后续要解决的统一性问题：
 
 - 表、页面、API、流程各有 JSON 格式、草稿 / 发布机制和版本规则，跨工件依赖没有一个统一、可查询的语义图；
-- 权限检查分布在注解切面、服务断言、资源授权和 DDE 数据权限中，Agent 的最小权限上下文需要显式汇总，不能只依赖提示词；
+- 权限检查分布在注解切面、服务断言、资源授权和 DDE 数据权限（操作权限 + 数据范围）中，Agent 的最小权限上下文需要显式汇总，不能只依赖提示词；
 - MCP Server、浏览器 Runtime 和 DDE 工具描述是互补实现，工具目录、授权、审计和写入确认需要定义统一边界；
 - 表结构发布、API 执行、流程推进都可能产生真实副作用，AI 方案必须把“生成 / 校验 / 暂存 / 人工确认 / 发布 / 回滚或审计”作为一等生命周期，而非一次工具调用。
 
@@ -225,7 +270,10 @@ editor-ui + editor-plugins/* + engine ──> apps/locode-shell 与 apps/preview
 | 表结构与元数据 | `resource/service/impl/TableStructManagerImpl.java`、`resource/po/TableStruct.java`、`MetaTable.java` |
 | 页面 | `page/po/PageDraft.java`、`PageDefine.java`、`page/service/impl/PageDefineManagerImpl.java` |
 | DDE | `dde/po/OptApiDraft.java`、`OptApiInfo.java`、`dde/engine/impl/RunOptApiImpl.java`、`BizOptFlowImpl.java` |
-| 工作流 | `workflow/po/FlowInfo.java`、`FlowInstance.java`、`workflow/service/impl/*` |
+| 作业调度（JobRun） | `dde/po/JobRun.java`、`dde/engine/bizopt/hub/`、`dde/controller/JobController.java`、`locode-timed-task-agent/.../JobRunPoller.java`、`JobExecutor.java` |
+| 数据范围权限 | `dde/po/OptDataScope.java`、`dde/service/impl/DataScopePowerManagerImpl.java`、`DataScopeExpressionValidator.java`、`document/dde/data-scope-power/08-data-scope-config-spec.md` |
+| 数据集成与治理底座 | `document/dde/DataMiddlePlatform/阶段3-4集成能力总结报告.md`、`document/BestPractice/阶段1-集成模板`、`阶段3-4治理组合模板`、`阶段5-流程业务集成` |
+| 工作流 | `workflow/po/FlowInfo.java`、`FlowInstance.java`、`workflow/service/impl/*`、权威背景 `document/workflow/workflow-engine-overview.md`、审批模式 `workflow/service/impl/FlowApproveServiceImpl.java`、`workflow/service/utils/ApproveSupport.java`、`PageBindingSupport.java` |
 | 前端编辑器 | `locode-www/packages/schema`、`engine`、`editor-core`、`editor-ui`、`editor-plugins` |
 | MCP / Agent | `document/mcp/README.md`、`document/mcp/01-architecture.md`、`locode-www/vendor/claude-lib/packages/locode-mcp`、`locode-bridge` |
 
