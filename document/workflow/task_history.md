@@ -288,4 +288,69 @@ URL：jdbc:mysql://192.168.137.63:30308/test?characterEncoding=UTF-8&useSSL=fals
 
 在 方案中 标注这个区别，并在计划中 添加 skills（locode-www/skills/locode-flow）中 对组件能力的完整性检查
 
+# 校验与验证
 
+校验 document/workflow/workflow-approve-mode-plan.md 中的工作是否都做完了，实际做的内容和计划的是否一致，这个计划是否同步内容。
+所有的工作是否测试通过，代码是否间接，是否和已有的内容重复，请做一个白盒审查。
+
+
+# 交叉检查
+
+阅读 document/workflow/workflow-approve-mode-plan.md 中的方案，所有的编码工作都已经提交但没有推送，可以用git检查修改的内容。
+请先分析方案是否完备？有没有什么遗漏或者可以补充、增强的地方？
+然后检查所有的工作是否已经研发到位，是否有bug或者缺陷，并给出整改方案？
+
+# 验证与确认
+
+文档 document/workflow/workflow-approve-mode-crosscheck-report.md 中是codex检查到的你前面工作的问题，并做了修改，
+所有的修改内容都在最后两次提交（64e959f68 和 f61b52d7d）中。
+请你确认一下这些问题是否属实，它修改的是否正确。
+
+# 重新审视一下方案
+
+阅读 document/workflow/workflow-approve-mode-plan.md 重新审视一下 方案中的典型场景 （## 2. 典型场景）
+
+反省一下这个 方案是否合理，所做的改进是否满足了这些典型场景的需求，你还有哪些建议或者更好的方案。
+（虽然现在这个方案已经执行完，但是如果有不合理或者更好的方案，我们可以重构或者重写）。
+
+
+# 待办中的新增字段的意义与使用场景
+我发现待办（locode-platform-core/src/main/java/net/locode/platform/workflow/dto/UserTask.java）中添加了一下字段：
+```java
+  /**
+     * 节点定义 ID（增强批 E-3，待办投影补列 b.NODE_ID）：审批组进度按
+     * （流程实例 + 节点定义）聚合需要它；已办流程级行无此列。
+     */
+    private String nodeId;
+
+    /**
+     * 审批模式（增强批 E-3）：节点带 approve 规则时为 S/O/W/L/F，否则 null——
+     * 待办列表据此渲染审批徽标（如"会签"），无需前端解析 optParam JSON。
+     * 已办流程级行为该流程审批节点模式的合并（多环节逗号分隔）。
+     */
+    private String approveMode;
+
+    /**
+     * 审批组进度计数（增强批 E-3，与 ApproveSupport 同口径：F/B 关闭态不计）——
+     * 待办行为该节点当前审批组的 agree/reject/pending 数（"会签 2/3"徽标数据）；
+     * 已办流程级行为该流程全部审批环节的合计。非审批节点/无审批环节的流程为 null。
+     */
+    private Integer approveAgreeCount;
+    private Integer approveRejectCount;
+    private Integer approvePendingCount;
+```
+我想问一下这些字段添加的必要性：
+1. 工作流不全部是审批流程，在非审批流程中 不存在这些内容。
+2. 审批流程中，待办中也不能出现这样的内容，这样会影响当前人的决策。
+
+阅读 document/dde/BestPractice/阶段5-流程业务集成 中的最佳实践，业务中应该保留审批过程和审批结果，这儿通过待办传回这些业务信息，我觉得没有必要。
+这边你是怎么考虑的 ？ 请给出上面疑问的解答。
+
+
+# 请再次反省
+请再次反省前面（文档 document/workflow/workflow-approve-mode-plan.md 中的内容） 做的增强工作中 是否有过分设计 与 和最佳实践相悖的地方？
+
+
+# 前端页面修改
+
+将流程编辑工具箱中的  审批环节 更名为  审批环节(宏) 并放在其他 类的第一个位子，删除现在的 审批 类别
