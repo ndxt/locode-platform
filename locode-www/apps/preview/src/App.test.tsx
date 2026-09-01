@@ -804,6 +804,18 @@ describe('buildApplicationsRuntimePageUrl', () => {
     expect(url).toContain('unit=unit-1');
   });
 
+  it('adds the explicit draft-preview marker for React Page editor previews', () => {
+    const url = buildApplicationsRuntimePageUrl({
+      applicationId: 'app-1',
+      pageId: 'react-page-1',
+      draftPreview: true,
+      query: { __locodePreview: 'definition' },
+    });
+
+    expect(url).toContain(`${window.location.origin}/applications/#/app/app-1/page/react-page-1?`);
+    expect(url).toContain('__locodePreview=draft');
+  });
+
   it('builds direct page urls for mobile runtime pages', () => {
     const url = buildApplicationsRuntimePageUrl({
       applicationId: 'app-1',

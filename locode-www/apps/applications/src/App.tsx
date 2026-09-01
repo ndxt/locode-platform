@@ -27,6 +27,7 @@ import {
   createLocodeGatewayDownloader,
   createLocodeGatewayExecutor,
   loadLocodeRuntimeApplication,
+  loadLocodeRuntimePageDraftDetail,
   loadLocodeRuntimePageDetail,
   type LocodeRuntimePageDetail,
 } from '../../locode-shell/src/locode/runtime-api';
@@ -38,7 +39,12 @@ import {
 } from './admin/application-menu';
 import { LoginPage } from './login/LoginPage';
 import { RuntimePageView } from './runtime/RuntimePageView';
-import { buildRuntimePagePath, buildRuntimePageSearch } from './runtime/runtime-router';
+import {
+  buildRuntimePagePath,
+  buildRuntimePageSearch,
+  isRuntimeDraftPreviewSearch,
+  RUNTIME_PREVIEW_QUERY_KEY,
+} from './runtime/runtime-router';
 import { ApplicationSwaggerPage } from './swagger/ApplicationSwaggerPage';
 import {
   loadRuntimeIssueCapabilities,
@@ -53,6 +59,7 @@ interface RuntimeRouteContext {
   unit?: string;
   token?: string;
   docId?: string;
+  draftPreview?: boolean;
   directPageRoute?: boolean;
   swaggerRoute?: boolean;
   legacySwaggerRoute?: boolean;
@@ -68,6 +75,7 @@ interface PageLoadState {
   applicationId?: string;
   topUnit?: string;
   pageParams?: Record<string, string>;
+  draftPreview?: boolean;
   error?: string;
 }
 
@@ -88,6 +96,7 @@ interface MobilePageCacheEntry {
   applicationId?: string;
   topUnit?: string;
   pageParams?: Record<string, string>;
+  draftPreview?: boolean;
 }
 
 interface MobileRouteTransitionState {
@@ -103,7 +112,12 @@ interface MobileRouteResultEntry {
 
 const DEFAULT_DOCUMENT_TITLE = 'Locode Applications Runtime';
 const SENSITIVE_RUNTIME_QUERY_KEYS = ['token', 'unit'] as const;
-const RUNTIME_ROUTE_QUERY_KEYS = ['pageId', 'fileId', 'applicationId'] as const;
+const RUNTIME_ROUTE_QUERY_KEYS = [
+  'pageId',
+  'fileId',
+  'applicationId',
+  RUNTIME_PREVIEW_QUERY_KEY,
+] as const;
 const MOBILE_ROUTE_CACHE_LIMIT = 6;
 const ReactPageRuntimeView = lazy(async () => {
   const module = await import('@shenbi/editor-plugin-react-page/runtime');
@@ -209,6 +223,7 @@ export function parseRuntimeRouteContext(
   const unit = params.get('unit')?.trim() || hashContext.unit || undefined;
   const token = params.get('token')?.trim() || hashContext.token || undefined;
   const docId = params.get('docId')?.trim() || hashContext.docId || undefined;
+  const draftPreview = isRuntimeDraftPreviewSearch(search) || hashContext.draftPreview === true;
   const directPageRoute = Boolean(
     pageId &&
     (pathContext.directPageRoute ||
@@ -233,6 +248,7 @@ export function parseRuntimeRouteContext(
     ...(unit ? { unit } : {}),
     ...(token ? { token } : {}),
     ...(docId ? { docId } : {}),
+    ...(draftPreview ? { draftPreview: true } : {}),
     ...(directPageRoute ? { directPageRoute } : {}),
     ...(swaggerRoute ? { swaggerRoute } : {}),
     ...(legacySwaggerRoute ? { legacySwaggerRoute } : {}),
@@ -313,6 +329,7 @@ function parseRuntimeHashContext(hash = window.location.hash): RuntimeRouteConte
   const unit = params.get('unit')?.trim() || undefined;
   const token = params.get('token')?.trim() || undefined;
   const docId = params.get('docId')?.trim() || undefined;
+  const draftPreview = isRuntimeDraftPreviewSearch(hashSearch);
 
   return {
     ...(pageId ? { pageId } : {}),
@@ -320,6 +337,7 @@ function parseRuntimeHashContext(hash = window.location.hash): RuntimeRouteConte
     ...(unit ? { unit } : {}),
     ...(token ? { token } : {}),
     ...(docId ? { docId } : {}),
+    ...(draftPreview ? { draftPreview: true } : {}),
     ...(pathContext.swaggerRoute ? { swaggerRoute: true } : {}),
     ...(pathContext.legacySwaggerRoute ? { legacySwaggerRoute: true } : {}),
     ...(pathContext.documentsRoute ? { documentsRoute: true } : {}),
@@ -470,6 +488,7 @@ function buildRuntimeRouteIdentity(
 ): string {
   return [
     routeContext.directPageRoute ? 'direct' : 'app',
+    routeContext.draftPreview ? 'draft' : 'definition',
     routeContext.applicationId ?? '',
     routeContext.pageId ?? '',
     serializeRuntimePageParams(pageParams),
@@ -544,6 +563,7 @@ export function App() {
     () => buildRuntimeRouteIdentity(routeContext, runtimePageParams),
     [
       routeContext.applicationId,
+      routeContext.draftPreview,
       routeContext.directPageRoute,
       routeContext.pageId,
       runtimePageParams,
@@ -628,29 +648,41 @@ export function App() {
     setCurrentMenuName(menuName);
   }, []);
   const [issueCapabilities, setIssueCapabilities] = useState<RuntimeIssueCapabilities>();
+  const loadRuntimePageDetailForRoute = useCallback(
+    (pageId: string) =>
+      routeContext.draftPreview
+        ? loadLocodeRuntimePageDraftDetail(pageId)
+        : loadLocodeRuntimePageDetail(pageId),
+    [routeContext.draftPreview],
+  );
   const fileLoader = useCallback(
     async (fileId: string): Promise<PageSchema> => {
       const normalizedFileId = fileId.trim();
       if (!normalizedFileId) {
         throw new Error('页面文件 ID 为空');
       }
-      if (normalizedFileId === loadState.pageId && loadState.page) {
+      if (
+        normalizedFileId === loadState.pageId &&
+        loadState.page &&
+        Boolean(loadState.draftPreview) === Boolean(routeContext.draftPreview)
+      ) {
         return loadState.page;
       }
-      const cached = runtimePageCacheRef.current.get(normalizedFileId);
+      const cacheKey = `${routeContext.draftPreview ? 'draft' : 'definition'}:${normalizedFileId}`;
+      const cached = runtimePageCacheRef.current.get(cacheKey);
       if (cached) {
         return cached;
       }
-      const loading = loadLocodeRuntimePageDetail(normalizedFileId)
+      const loading = loadRuntimePageDetailForRoute(normalizedFileId)
         .then((detail) => detail.schema)
         .catch((error) => {
-          runtimePageCacheRef.current.delete(normalizedFileId);
+          runtimePageCacheRef.current.delete(cacheKey);
           throw error;
         });
-      runtimePageCacheRef.current.set(normalizedFileId, loading);
+      runtimePageCacheRef.current.set(cacheKey, loading);
       return loading;
     },
-    [loadState.page, loadState.pageId],
+    [loadRuntimePageDetailForRoute, loadState.page, loadState.pageId, routeContext.draftPreview],
   );
 
   useEffect(() => {
@@ -746,7 +778,10 @@ export function App() {
       const previousApplicationId = previous.applicationId ?? previous.pageDetail?.applicationId;
       const isSameApplication =
         Boolean(routeContext.applicationId) && previousApplicationId === routeContext.applicationId;
-      const shouldKeepPreviousPage = directPageRoute ? Boolean(previous.page) : isSameApplication;
+      const isSamePreviewSource =
+        Boolean(previous.draftPreview) === Boolean(routeContext.draftPreview);
+      const shouldKeepPreviousPage =
+        isSamePreviewSource && (directPageRoute ? Boolean(previous.page) : isSameApplication);
       if (!shouldKeepPreviousPage) {
         return { loading: true };
       }
@@ -759,6 +794,7 @@ export function App() {
         ...(previous.applicationId ? { applicationId: previous.applicationId } : {}),
         ...(previous.topUnit ? { topUnit: previous.topUnit } : {}),
         ...(previous.pageParams ? { pageParams: previous.pageParams } : {}),
+        ...(previous.draftPreview ? { draftPreview: true } : {}),
       };
     });
 
@@ -774,7 +810,7 @@ export function App() {
         }
 
         if (resolvedPageId) {
-          pageDetail = await loadLocodeRuntimePageDetail(resolvedPageId);
+          pageDetail = await loadRuntimePageDetailForRoute(resolvedPageId);
           resolvedApplicationId = directPageRoute
             ? undefined
             : (resolvedApplicationId ?? pageDetail.applicationId);
@@ -810,6 +846,7 @@ export function App() {
             ...(topUnit ? { topUnit } : {}),
             ...(application ? { application } : {}),
             pageParams: runtimePageParams,
+            ...(routeContext.draftPreview ? { draftPreview: true } : {}),
           });
         }
       } catch (error) {
@@ -831,8 +868,10 @@ export function App() {
     directPageRoute,
     documentsRoute,
     location,
+    loadRuntimePageDetailForRoute,
     navigate,
     routeContext.applicationId,
+    routeContext.draftPreview,
     routeContext.pageId,
     routeContext.swaggerRoute,
     routeContext.unit,
@@ -848,6 +887,7 @@ export function App() {
       {
         ...(loadState.applicationId ? { applicationId: loadState.applicationId } : {}),
         ...(loadState.pageId ? { pageId: loadState.pageId } : {}),
+        ...(loadState.draftPreview ? { draftPreview: true } : {}),
         ...(directPageRoute ? { directPageRoute: true } : {}),
       },
       loadState.pageParams,
@@ -855,6 +895,7 @@ export function App() {
   }, [
     directPageRoute,
     loadState.applicationId,
+    loadState.draftPreview,
     loadState.page,
     loadState.pageId,
     loadState.pageParams,
@@ -878,11 +919,13 @@ export function App() {
       ...(loadState.applicationId ? { applicationId: loadState.applicationId } : {}),
       ...(loadState.topUnit ? { topUnit: loadState.topUnit } : {}),
       ...(loadState.pageParams ? { pageParams: loadState.pageParams } : {}),
+      ...(loadState.draftPreview ? { draftPreview: true } : {}),
     };
   }, [
     directPageRoute,
     loadState.application,
     loadState.applicationId,
+    loadState.draftPreview,
     loadState.loading,
     loadState.page,
     loadState.pageDetail,
@@ -983,6 +1026,7 @@ export function App() {
       {
         ...(loadState.applicationId ? { applicationId: loadState.applicationId } : {}),
         ...(loadState.pageId ? { pageId: loadState.pageId } : {}),
+        ...(loadState.draftPreview ? { draftPreview: true } : {}),
         ...(directPageRoute ? { directPageRoute: true } : {}),
       },
       loadState.pageParams,
@@ -990,6 +1034,7 @@ export function App() {
   }, [
     directPageRoute,
     loadState.applicationId,
+    loadState.draftPreview,
     loadState.loading,
     loadState.page,
     loadState.pageId,

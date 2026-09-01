@@ -64,6 +64,16 @@ describe('buildApplicationRuntimeEntryUrl', () => {
     ).toBe('/locode2/applications/#/app/app-1?token=token+%2B%2F%3D&unit=unit%2F1');
   });
 
+  it('marks an editor application preview as an explicit draft preview', () => {
+    expect(
+      buildApplicationRuntimeEntryUrl('app-1', {
+        isLocalDev: false,
+        draftPreview: true,
+        token: 'token-1',
+      }),
+    ).toBe('/locode2/applications/#/app/app-1?__locodePreview=draft&token=token-1');
+  });
+
   it('omits blank auth values', () => {
     expect(
       buildApplicationRuntimeEntryUrl('app-1', {

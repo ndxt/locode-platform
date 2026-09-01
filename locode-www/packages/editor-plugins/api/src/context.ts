@@ -183,7 +183,9 @@ export interface PluginFileSystemService {
     | undefined;
   stopDebugSession?: ((sessionId: string) => Promise<PluginDebugSessionState>) | undefined;
   queryFileOptions?:
-    | ((type: 'api' | 'flow' | 'page' | 'db' | 'dict' | 'menu') => PluginFileOption[])
+    | ((
+        type: 'api' | 'flow' | 'page' | 'react-page' | 'db' | 'dict' | 'menu',
+      ) => PluginFileOption[])
     | undefined;
 }
 

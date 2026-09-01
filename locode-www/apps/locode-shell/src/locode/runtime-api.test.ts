@@ -6,6 +6,7 @@ import {
   mergeLocodePageDraftToSchema,
   loadLocodeRuntimeApplication,
   loadLocodeRuntimePage,
+  loadLocodeRuntimePageDraftDetail,
   loadLocodeRuntimePageDetail,
 } from './runtime-api';
 
@@ -231,6 +232,44 @@ describe('locode runtime page loader', () => {
     ).rejects.toThrow('页面定义不存在或尚未发布');
 
     expect(request).toHaveBeenCalledWith('/page/info/definition/missing-page');
+  });
+
+  it('loads an explicit react-page draft without falling back from the published endpoint', async () => {
+    const source = 'export default function Page() { return <main>草稿页面</main>; }';
+    const request = vi.fn().mockResolvedValue({
+      pageId: 'react-page-draft',
+      pageName: 'React 草稿',
+      applicationId: 'app-1',
+      pageDefinition: {
+        config: {
+          type: 'react-page',
+          source,
+        },
+      },
+    });
+
+    const detail = await loadLocodeRuntimePageDraftDetail(
+      'react-page-draft',
+      createClient(request),
+    );
+
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith('/page/info/draft/react-page-draft');
+    expect(request).not.toHaveBeenCalledWith('/page/info/definition/react-page-draft');
+    expect(detail).toMatchObject({
+      pageId: 'react-page-draft',
+      pageName: 'React 草稿',
+      applicationId: 'app-1',
+      reactPageSource: source,
+      schema: {
+        id: 'react-page-draft',
+        name: 'React 草稿',
+        config: {
+          type: 'react-page',
+          source,
+        },
+      },
+    });
   });
 
   it('loads page detail with applicationId and topUnit metadata', async () => {

@@ -1370,7 +1370,7 @@ export function useWorkspaceHost({
             },
           }
         : {}),
-      queryFileOptions: (type: 'api' | 'flow' | 'page' | 'db' | 'dict' | 'menu') => {
+      queryFileOptions: (type) => {
         const options: PluginFileOption[] = [];
         const traverse = (nodes: FSTreeNode[]) => {
           for (const node of nodes) {
@@ -1390,7 +1390,12 @@ export function useWorkspaceHost({
                 fileName: node.name,
                 fileType: node.fileType ?? type,
                 rawValue: node.id,
-                category: type === 'api' ? 'gateway' : type === 'page' ? 'page' : 'ds',
+                category:
+                  type === 'api'
+                    ? 'gateway'
+                    : type === 'page' || type === 'react-page'
+                      ? 'page'
+                      : 'ds',
                 status: 'available',
                 typeHint: type,
               });

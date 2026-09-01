@@ -1,5 +1,37 @@
 # CHANGELOG
 
+## cloud-v0.1.23 - 2026-09-01
+
+- Version: 0.1.23
+- Previous tag: cloud-v0.1.22
+- Source commit: 9c6224119061de40b695eed8e1e5655b773e013d
+
+### Changes
+
+- 9c6224119 fix: 修复 React 页面菜单配置与草稿预览
+- b9fd52da6 docs: 05 工具治理方案更新平台工具清单口径（45 个，2026-09-01 清点）
+- 4fbc8ec52 Merge remote-tracking branch 'origin/master'
+- 5d99dc6b2 docs: 架构文档迁移至 document/platform 并完成五项细化
+- fb586d2d8 fix(mcp): 修复PAT字典应用关联权限
+- 614b7a12a feat(mcp): 增加数据字典创建与更新能力
+- ee63551a4 （docs）提交 提示词
+- 52186365a Merge remote-tracking branch 'origin/master'
+- e9123bb79 docs: 新增标准作业过程方案，架构文档升级为第二版
+- 6b5c70acd chore(release): 发布 Locode Skills 1.1.0 与 MCP 1.5.0
+- 1a0f65742 feat(docker): 新增独立 Web 与 Agent 镜像构建
+- 697f6075b docs(document): BestPractice 目录迁移至 document/BestPractice 并同步全仓引用
+- d6435f7f3 fix(applications,permission): 应用运行时展示用户头像并隔离角色用户租户数据
+- 0506ab36f Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 9f9f7ef85 fix(preview,admin): 切换应用时同步租户 topUnit，避免角色用户下拉数据串租户
+- 56464a00f fix(workflow): 工具箱审批环节(宏)不再显示禁用灰
+- 26181d6de feat(system): 租户用户目录列表支持 canLogin 过滤参数
+- 89fe26ebe fix(permission): usePermissionState 显式监听 applicationId/topUnit 切换
+- ee4b1e3f6 fix(permission,admin): 角色用户列表与下拉选项对齐后台管理
+- fe362f77c feat(workflow): 工具箱审批环节更名'审批环节(宏)'并移入其他组首位
+- 95f11fba2 Merge remote-tracking branch 'origin/master'
+- cb6ecd42b docs(dde): 阶段5 三表模型吸收 opt_idea_info 实战字段（逐字段评审后采纳）
+- 96edb9929 build(www): web-api dev 脚本先重建 core 再重建 runtime
+
 ## cloud-v0.1.22 - 2026-08-31
 
 - Version: 0.1.22
