@@ -1,7 +1,8 @@
 import React from 'react';
+import { FormulaDialog, type FormulaExpressionValue } from '@shenbi/formula-tools';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import type { FlowDocumentSchema, FlowRole } from '../types';
-import { Field, SelectField } from './FlowFields';
+import { SelectField } from './FlowFields';
 import type {
   FlowRoleFieldProps,
   FlowRoleOption,
@@ -260,6 +261,76 @@ export function FlowRoleOptionsProvider({
   );
 }
 
+interface PermissionExpressionFieldProps {
+  label: string;
+  value: unknown;
+  disabled?: boolean | undefined;
+  required?: boolean | undefined;
+  error?: string | undefined;
+  onChange: (value: string) => void;
+}
+
+function PermissionExpressionField({
+  label,
+  value,
+  disabled,
+  required,
+  error,
+  onChange,
+}: PermissionExpressionFieldProps) {
+  const [dialogOpen, setDialogOpen] = React.useState(false);
+  const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+
+  const handleConfirm = React.useCallback(
+    (formulaValue: FormulaExpressionValue) => {
+      onChange(formulaValue.expression);
+      setDialogOpen(false);
+    },
+    [onChange],
+  );
+
+  const handleCancel = React.useCallback(() => {
+    setDialogOpen(false);
+  }, []);
+
+  const currentFormulaValue = React.useMemo<FormulaExpressionValue>(
+    () => ({
+      id: '',
+      name: label,
+      expression: stringValue,
+      description: '',
+    }),
+    [label, stringValue],
+  );
+
+  return (
+    <>
+      <label className="flow-config__field">
+        <span className="flow-config__field-label">
+          {label}
+          {required ? <span className="flow-config__field-required">*</span> : null}
+        </span>
+        <textarea
+          value={stringValue}
+          disabled={disabled}
+          placeholder="点击编辑权限表达式"
+          className={`flow-config__textarea${error ? ' flow-config__control--invalid' : ''}`}
+          aria-invalid={Boolean(error)}
+          onClick={() => !disabled && setDialogOpen(true)}
+        />
+        {error ? <span className="flow-config__field-error">{error}</span> : null}
+      </label>
+      <FormulaDialog
+        open={dialogOpen}
+        value={currentFormulaValue}
+        referenceKinds={['user', 'organization', 'role', 'job']}
+        onCancel={handleCancel}
+        onConfirm={handleConfirm}
+      />
+    </>
+  );
+}
+
 export function FlowRoleField({
   roleType,
   roleCode,
@@ -430,11 +501,10 @@ export function FlowRoleField({
       />
       {roleCodeFieldKind !== 'hidden' ? (
         roleCodeFieldKind === 'permission-expression' ? (
-          <Field
+          <PermissionExpressionField
             label="权限表达式"
             value={powerExp}
             disabled={disabled || !effectiveRoleType}
-            textarea
             required
             error={fieldError('powerExp')}
             onChange={handlePowerExpChange}
