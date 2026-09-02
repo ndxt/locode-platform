@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useCallback, useRef, useSyncExternalStore } from 'react';
 import type {
   ApplicationMapGraph,
   ApplicationMapInteractionKind,
@@ -6,6 +6,8 @@ import type {
   ApplicationMapNodeKind,
   ApplicationMapState,
 } from '@shenbi/application-map';
+import type { ApplicationMapRuntime } from './runtime';
+import type { ApplicationMapBaselineDiffSnapshot } from './baseline-diff';
 
 export interface ApplicationMapEditorController {
   addNode: (
@@ -35,7 +37,17 @@ export interface ApplicationMapEditorController {
 export interface ApplicationMapEditorSnapshot {
   applicationId?: string | undefined;
   state?: ApplicationMapState | undefined;
+  /** Indexed live model used by production panels without materializing a wire graph. */
+  runtime?: ApplicationMapRuntime | undefined;
+  /**
+   * Runtime snapshot whose outline-visible fields changed most recently. Position-only and edge
+   * patches deliberately retain the previous reference so the virtual outline stays idle.
+   */
+  outlineRuntime?: ApplicationMapRuntime | undefined;
+  /** Lazy compatibility view. New hot-path consumers should select `runtime`. */
   graph?: ApplicationMapGraph | undefined;
+  /** Incrementally maintained baseline summary; omitted while its initial worker diff is pending. */
+  baselineDiff?: ApplicationMapBaselineDiffSnapshot | undefined;
   selectedNodeId?: string | undefined;
   loading: boolean;
   scanning: boolean;
@@ -63,14 +75,19 @@ const EMPTY_SNAPSHOT: ApplicationMapEditorSnapshot = {
 
 let snapshot = EMPTY_SNAPSHOT;
 const listeners = new Set<() => void>();
+const availabilityListeners = new Set<() => void>();
 
 export function getApplicationMapEditorSnapshot(): ApplicationMapEditorSnapshot {
   return snapshot;
 }
 
 export function setApplicationMapEditorSnapshot(next: ApplicationMapEditorSnapshot): void {
+  const wasAvailable = Boolean(snapshot.controller);
   snapshot = next;
   for (const listener of listeners) listener();
+  if (wasAvailable !== Boolean(next.controller)) {
+    for (const listener of availabilityListeners) listener();
+  }
 }
 
 export function clearApplicationMapEditorSnapshot(applicationId?: string): void {
@@ -82,6 +99,35 @@ export function clearApplicationMapEditorSnapshot(applicationId?: string): void 
 export function subscribeApplicationMapEditor(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+export function subscribeApplicationMapEditorAvailability(listener: () => void): () => void {
+  availabilityListeners.add(listener);
+  return () => availabilityListeners.delete(listener);
+}
+
+export function useApplicationMapEditorSelector<T>(
+  selector: (value: ApplicationMapEditorSnapshot) => T,
+  isEqual: (left: T, right: T) => boolean = Object.is,
+): T {
+  const selectorRef = useRef(selector);
+  const isEqualRef = useRef(isEqual);
+  const selectionRef = useRef<T | undefined>(undefined);
+  const initializedRef = useRef(false);
+  selectorRef.current = selector;
+  isEqualRef.current = isEqual;
+
+  const getSelection = useCallback(() => {
+    const next = selectorRef.current(snapshot);
+    if (initializedRef.current && isEqualRef.current(selectionRef.current as T, next)) {
+      return selectionRef.current as T;
+    }
+    initializedRef.current = true;
+    selectionRef.current = next;
+    return next;
+  }, []);
+
+  return useSyncExternalStore(subscribeApplicationMapEditor, getSelection, getSelection);
 }
 
 export function useApplicationMapEditorSnapshot(): ApplicationMapEditorSnapshot {

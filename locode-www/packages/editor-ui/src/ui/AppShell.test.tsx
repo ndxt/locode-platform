@@ -633,7 +633,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reveal dialog' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reveal dialog' }));
     expect(onRevealCommandResult).toHaveBeenCalledWith({ queued: true, fileId: 'page-1' });
     await waitFor(() => {
       expect(onBreadcrumbSelect).toHaveBeenCalledWith('__subview_root__');
@@ -724,7 +724,7 @@ describe('AppShell', () => {
     }
 
     render(<Host />);
-    fireEvent.click(screen.getByRole('button', { name: 'Queue API 2 reveal' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Queue API 2 reveal' }));
     expect(revealTarget).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Activate API 2' }));
@@ -777,6 +777,7 @@ describe('AppShell', () => {
 
   it('辅助面板宽度拖拽后会持久化并在重新挂载后恢复', async () => {
     window.localStorage.clear();
+    const persistenceAdapter = new LocalWorkspacePersistenceAdapter(window.localStorage);
     const plugins = [
       defineEditorPlugin({
         id: 'plugin.tool-width',
@@ -797,12 +798,12 @@ describe('AppShell', () => {
     ];
 
     const firstRender = render(
-      <AppShell plugins={plugins}>
+      <AppShell plugins={plugins} persistenceAdapter={persistenceAdapter}>
         <div>Content</div>
       </AppShell>,
     );
 
-    const firstPanel = screen.getByText('Plugin Tool Width Panel').closest('div[style]');
+    const firstPanel = (await screen.findByText('Plugin Tool Width Panel')).closest('div[style]');
     expect(firstPanel).not.toBeNull();
     expect(firstPanel).toHaveStyle({ width: '300px' });
 
@@ -815,20 +816,467 @@ describe('AppShell', () => {
     await waitFor(() => {
       expect(firstPanel).toHaveStyle({ width: '400px' });
     });
+    await waitFor(async () => {
+      const stored = await persistenceAdapter.getJSON<{
+        auxiliaryPanelLayouts?: Record<string, { dockedWidth: number }>;
+      }>('test-workspace', 'layout', 'workbench');
+      expect(stored?.auxiliaryPanelLayouts?.['plugin-tool-width']?.dockedWidth).toBe(400);
+    });
 
     firstRender.unmount();
 
     render(
-      <AppShell tabs={[createPageTab()]} activeTabId="page-1" plugins={plugins}>
+      <AppShell
+        tabs={[createPageTab()]}
+        activeTabId="page-1"
+        plugins={plugins}
+        persistenceAdapter={persistenceAdapter}
+      >
         <div>Content</div>
       </AppShell>,
     );
 
-    const secondPanel = screen.getByText('Plugin Tool Width Panel').closest('div[style]');
+    const secondPanel = (await screen.findByText('Plugin Tool Width Panel')).closest('div[style]');
     expect(secondPanel).not.toBeNull();
     await waitFor(() => {
       expect(secondPanel).toHaveStyle({ width: '400px' });
     });
+  });
+
+  it('可浮动辅助面板支持拖动缩放、恢复停靠并按工作区和面板持久化', async () => {
+    window.localStorage.clear();
+    const workspaceId = 'floating-auxiliary-panel-workspace';
+    const persistenceAdapter = new LocalWorkspacePersistenceAdapter(window.localStorage);
+    let panelMounts = 0;
+
+    function StatefulAssistantPanel() {
+      const [draft, setDraft] = React.useState('');
+      React.useEffect(() => {
+        panelMounts += 1;
+      }, []);
+      return (
+        <input
+          aria-label="Floating assistant draft"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+        />
+      );
+    }
+
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.floating-assistant',
+        name: 'Floating Assistant Plugin',
+        contributes: {
+          auxiliaryPanels: [
+            {
+              id: 'floating-assistant',
+              label: 'FloatingAssistant',
+              defaultOpen: true,
+              defaultWidth: 420,
+              floatable: true,
+              render: () => <StatefulAssistantPanel />,
+            },
+          ],
+        },
+      }),
+    ];
+
+    const firstRender = render(
+      <AppShell workspaceId={workspaceId} persistenceAdapter={persistenceAdapter} plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    const mainContainer = document.querySelector('[data-shenbi-main-container="true"]');
+    expect(mainContainer).not.toBeNull();
+    Object.defineProperty(mainContainer, 'clientWidth', { configurable: true, value: 1200 });
+    Object.defineProperty(mainContainer, 'clientHeight', { configurable: true, value: 800 });
+    (mainContainer as HTMLElement).getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 1200,
+        bottom: 800,
+        width: 1200,
+        height: 800,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    const draft = await screen.findByLabelText('Floating assistant draft');
+    fireEvent.change(draft, { target: { value: '尚未发送的内容' } });
+    const frame = draft.closest('[data-auxiliary-panel-mode]');
+    expect(frame).toHaveAttribute('data-auxiliary-panel-mode', 'docked');
+
+    fireEvent.click(screen.getByRole('button', { name: /FloatingAssistant/ }));
+    expect(frame).toHaveAttribute('data-auxiliary-panel-mode', 'floating');
+    expect(frame).toHaveClass('absolute');
+    expect(frame).not.toHaveClass('shrink-0');
+    expect(frame).toHaveStyle({ width: '420px', height: '720px' });
+    expect(document.querySelectorAll('[data-auxiliary-panel-resize]')).toHaveLength(8);
+    expect(screen.getByLabelText('Floating assistant draft')).toHaveValue('尚未发送的内容');
+    expect(panelMounts).toBe(1);
+
+    const dragHandle = frame?.querySelector('[data-auxiliary-panel-drag-handle="true"]');
+    expect(dragHandle).not.toBeNull();
+    act(() => {
+      dragHandle?.dispatchEvent(
+        createTestPointerEvent('pointerdown', {
+          pointerId: 31,
+          clientX: 300,
+          clientY: 100,
+        }),
+      );
+      document.dispatchEvent(
+        createTestPointerEvent('pointermove', {
+          pointerId: 31,
+          clientX: 100,
+          clientY: 140,
+        }),
+      );
+      document.dispatchEvent(
+        createTestPointerEvent('pointerup', {
+          pointerId: 31,
+          clientX: 100,
+          clientY: 140,
+        }),
+      );
+    });
+
+    const southeastHandle = frame?.querySelector('[data-auxiliary-panel-resize="se"]');
+    expect(southeastHandle).not.toBeNull();
+    act(() => {
+      southeastHandle?.dispatchEvent(
+        createTestPointerEvent('pointerdown', {
+          pointerId: 32,
+          clientX: 0,
+          clientY: 0,
+        }),
+      );
+      document.dispatchEvent(
+        createTestPointerEvent('pointermove', {
+          pointerId: 32,
+          clientX: 100,
+          clientY: 50,
+        }),
+      );
+      document.dispatchEvent(
+        createTestPointerEvent('pointerup', {
+          pointerId: 32,
+          clientX: 100,
+          clientY: 50,
+        }),
+      );
+    });
+
+    let persistedFloatingBounds:
+      | { x: number; y: number; width: number; height: number }
+      | undefined;
+    await waitFor(async () => {
+      const stored = await persistenceAdapter.getJSON<{
+        auxiliaryPanelLayouts?: Record<
+          string,
+          {
+            mode: string;
+            floatingBounds: { x: number; y: number; width: number; height: number };
+          }
+        >;
+      }>(workspaceId, 'layout', 'workbench');
+      const layout = stored?.auxiliaryPanelLayouts?.['floating-assistant'];
+      expect(layout?.mode).toBe('floating');
+      expect(layout?.floatingBounds.x).toBeGreaterThanOrEqual(16);
+      expect(layout?.floatingBounds.y).toBeGreaterThanOrEqual(16);
+      expect(layout?.floatingBounds.width).toBeGreaterThan(420);
+      expect(layout?.floatingBounds.height).toBeGreaterThanOrEqual(320);
+      persistedFloatingBounds = layout?.floatingBounds;
+    });
+
+    const assistantToggle = screen.getByRole('button', {
+      name: /Toggle Assistant Panel|切换助手面板/,
+    });
+    fireEvent.click(assistantToggle);
+    expect(screen.getByLabelText('Floating assistant draft')).not.toBeVisible();
+    expect(screen.getByLabelText('Floating assistant draft')).toHaveValue('尚未发送的内容');
+    expect(panelMounts).toBe(1);
+    fireEvent.click(assistantToggle);
+    await waitFor(() => {
+      expect(
+        screen.getByLabelText('Floating assistant draft').closest('[data-auxiliary-panel-mode]'),
+      ).toHaveAttribute('data-auxiliary-panel-mode', 'floating');
+      expect(screen.getByLabelText('Floating assistant draft')).toHaveValue('尚未发送的内容');
+      expect(panelMounts).toBe(1);
+    });
+
+    firstRender.unmount();
+    render(
+      <AppShell workspaceId={workspaceId} persistenceAdapter={persistenceAdapter} plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    const restoredDraft = await screen.findByLabelText('Floating assistant draft');
+    const restoredFrame = restoredDraft.closest('[data-auxiliary-panel-mode]');
+    await waitFor(() => {
+      expect(restoredFrame).toHaveAttribute('data-auxiliary-panel-mode', 'floating');
+      expect(restoredFrame).toHaveStyle({
+        width: `${persistedFloatingBounds?.width}px`,
+        height: `${persistedFloatingBounds?.height}px`,
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /FloatingAssistant/ }));
+    expect(restoredFrame).toHaveAttribute('data-auxiliary-panel-mode', 'docked');
+    expect(restoredFrame).toHaveStyle({ width: '420px' });
+    await waitFor(async () => {
+      const stored = await persistenceAdapter.getJSON<{
+        auxiliaryPanelLayouts?: Record<string, { mode: string; dockedWidth: number }>;
+      }>(workspaceId, 'layout', 'workbench');
+      expect(stored?.auxiliaryPanelLayouts?.['floating-assistant']?.mode).toBe('docked');
+      expect(stored?.auxiliaryPanelLayouts?.['floating-assistant']?.dockedWidth).toBe(420);
+    });
+  });
+
+  it('不支持浮动的辅助面板会把旧缓存中的浮动态自动归一为停靠态', async () => {
+    window.localStorage.clear();
+    const workspaceId = 'fixed-auxiliary-panel-workspace';
+    const persistenceAdapter = new LocalWorkspacePersistenceAdapter(window.localStorage);
+    await persistenceAdapter.setJSON(workspaceId, 'layout', 'workbench', {
+      showAssistantPanel: true,
+      activeAuxiliaryPanelId: 'fixed-assistant',
+      auxiliaryPanelLayouts: {
+        'fixed-assistant': {
+          mode: 'floating',
+          dockedWidth: 410,
+          floatingBounds: { x: 120, y: 80, width: 420, height: 600 },
+        },
+      },
+    });
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.fixed-assistant',
+        name: 'Fixed Assistant Plugin',
+        contributes: {
+          auxiliaryPanels: [
+            {
+              id: 'fixed-assistant',
+              label: 'FixedAssistant',
+              defaultOpen: true,
+              defaultWidth: 410,
+              render: () => <div>Fixed Assistant Panel</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell workspaceId={workspaceId} persistenceAdapter={persistenceAdapter} plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    const frame = (await screen.findByText('Fixed Assistant Panel')).closest(
+      '[data-auxiliary-panel-mode]',
+    );
+    expect(frame).toHaveAttribute('data-auxiliary-panel-mode', 'docked');
+    await waitFor(() => {
+      expect(frame).toHaveStyle({ width: '410px' });
+    });
+    expect(
+      screen.queryByRole('button', { name: /弹出FixedAssistant|Pop out FixedAssistant/ }),
+    ).not.toBeInTheDocument();
+    await waitFor(async () => {
+      const stored = await persistenceAdapter.getJSON<{
+        auxiliaryPanelLayouts?: Record<string, { mode: string }>;
+      }>(workspaceId, 'layout', 'workbench');
+      expect(stored?.auxiliaryPanelLayouts?.['fixed-assistant']?.mode).toBe('docked');
+    });
+  });
+
+  it('缓存明确隐藏辅助面板时不会因 defaultOpen 提前挂载聊天子树', async () => {
+    let resolveLayout!: (value: unknown) => void;
+    const layoutPromise = new Promise<unknown>((resolve) => {
+      resolveLayout = resolve;
+    });
+    const adapter: WorkspacePersistenceAdapter = {
+      getJSON: vi.fn(
+        <T,>(_workspaceId: string, namespace: string): Promise<T | undefined> =>
+          namespace === 'layout' ? (layoutPromise as Promise<T>) : Promise.resolve(undefined),
+      ),
+      setJSON: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+    let mounts = 0;
+    function HiddenAssistant() {
+      React.useEffect(() => {
+        mounts += 1;
+      }, []);
+      return <div>Persisted Hidden Assistant Body</div>;
+    }
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.persisted-hidden-assistant',
+        name: 'Persisted Hidden Assistant Plugin',
+        contributes: {
+          auxiliaryPanels: [
+            {
+              id: 'persisted-hidden-assistant',
+              label: 'PersistedHiddenAssistant',
+              defaultOpen: true,
+              titleBarButton: { icon: MockIcon, title: 'Persisted Hidden Assistant' },
+              render: () => <HiddenAssistant />,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell
+        workspaceId="persisted-hidden-assistant-workspace"
+        persistenceAdapter={adapter}
+        plugins={plugins}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.queryByText('Persisted Hidden Assistant Body')).not.toBeInTheDocument();
+    expect(mounts).toBe(0);
+
+    await act(async () => {
+      resolveLayout({
+        showAssistantPanel: false,
+        activeAuxiliaryPanelId: 'persisted-hidden-assistant',
+      });
+      await layoutPromise;
+    });
+    await waitFor(() => expect(adapter.setJSON).toHaveBeenCalled());
+
+    expect(screen.queryByText('Persisted Hidden Assistant Body')).not.toBeInTheDocument();
+    expect(mounts).toBe(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Persisted Hidden Assistant' }));
+    expect(await screen.findByText('Persisted Hidden Assistant Body')).toBeInTheDocument();
+    expect(mounts).toBe(1);
+  });
+
+  it('hydration 返回旧缓存时不会覆盖用户已完成的弹出拖动和隐藏操作', async () => {
+    let resolveLayout!: (value: unknown) => void;
+    const layoutPromise = new Promise<unknown>((resolve) => {
+      resolveLayout = resolve;
+    });
+    const adapter: WorkspacePersistenceAdapter = {
+      getJSON: vi.fn(
+        <T,>(_workspaceId: string, namespace: string): Promise<T | undefined> =>
+          namespace === 'layout' ? (layoutPromise as Promise<T>) : Promise.resolve(undefined),
+      ),
+      setJSON: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.auxiliary-hydration-race',
+        name: 'Auxiliary Hydration Race Plugin',
+        contributes: {
+          auxiliaryPanels: [
+            {
+              id: 'auxiliary-hydration-race',
+              label: 'HydrationRaceAssistant',
+              defaultOpen: true,
+              defaultWidth: 420,
+              floatable: true,
+              titleBarButton: { icon: MockIcon, title: 'Hydration Race Assistant' },
+              render: () => <div>Hydration Race Assistant Body</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell
+        workspaceId="auxiliary-hydration-race-workspace"
+        persistenceAdapter={adapter}
+        plugins={plugins}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hydration Race Assistant' }));
+    const body = await screen.findByText('Hydration Race Assistant Body');
+    const frame = body.closest('[data-auxiliary-panel-mode]');
+    const mainContainer = document.querySelector('[data-shenbi-main-container="true"]');
+    expect(frame).not.toBeNull();
+    expect(mainContainer).not.toBeNull();
+    Object.defineProperty(mainContainer, 'clientWidth', { configurable: true, value: 1200 });
+    Object.defineProperty(mainContainer, 'clientHeight', { configurable: true, value: 800 });
+    (mainContainer as HTMLElement).getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 1200,
+        bottom: 800,
+        width: 1200,
+        height: 800,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    fireEvent.click(screen.getByRole('button', { name: /HydrationRaceAssistant/ }));
+    expect(frame).toHaveAttribute('data-auxiliary-panel-mode', 'floating');
+    const dragHandle = frame?.querySelector('[data-auxiliary-panel-drag-handle="true"]');
+    act(() => {
+      dragHandle?.dispatchEvent(
+        createTestPointerEvent('pointerdown', {
+          pointerId: 41,
+          clientX: 300,
+          clientY: 100,
+        }),
+      );
+      document.dispatchEvent(
+        createTestPointerEvent('pointermove', {
+          pointerId: 41,
+          clientX: 200,
+          clientY: 150,
+        }),
+      );
+      document.dispatchEvent(
+        createTestPointerEvent('pointerup', {
+          pointerId: 41,
+          clientX: 200,
+          clientY: 150,
+        }),
+      );
+    });
+    const userTransform = (frame as HTMLElement).style.transform;
+    fireEvent.click(screen.getByRole('button', { name: 'Hydration Race Assistant' }));
+    expect(body).not.toBeVisible();
+
+    await act(async () => {
+      resolveLayout({
+        showAssistantPanel: true,
+        activeAuxiliaryPanelId: 'auxiliary-hydration-race',
+        assistantPanelSize: 300,
+        auxiliaryPanelLayouts: {
+          'auxiliary-hydration-race': {
+            mode: 'docked',
+            dockedWidth: 300,
+            floatingBounds: { x: 40, y: 40, width: 360, height: 320 },
+          },
+        },
+      });
+      await layoutPromise;
+    });
+    await waitFor(() => expect(adapter.setJSON).toHaveBeenCalled());
+
+    expect(body).not.toBeVisible();
+    expect(frame).toHaveAttribute('data-auxiliary-panel-mode', 'floating');
+    expect(frame).toHaveStyle({ width: '420px', height: '720px', transform: userTransform });
   });
 
   it('不同 workspaceId 的布局状态互不污染', async () => {
@@ -3316,7 +3764,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    expect(screen.getByText('Assistant Panel Body')).toBeInTheDocument();
+    expect(await screen.findByText('Assistant Panel Body')).toBeInTheDocument();
 
     const activityBar = document.querySelector('[data-shenbi-shortcut-area="activity-bar"]');
     expect(activityBar).not.toBeNull();
@@ -3326,11 +3774,11 @@ describe('AppShell', () => {
 
     expect(screen.getByText('AI Usage Sidebar')).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.queryByText('Assistant Panel Body')).not.toBeInTheDocument();
+      expect(screen.getByText('Assistant Panel Body')).not.toBeVisible();
     });
   });
 
-  it('clicking a regular panel-backed activity item keeps the assistant panel open', () => {
+  it('clicking a regular panel-backed activity item keeps the assistant panel open', async () => {
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockResolvedValue(undefined),
       setJSON: vi.fn().mockResolvedValue(undefined),
@@ -3385,6 +3833,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
+    expect(await screen.findByText('Regular Assistant Body')).toBeInTheDocument();
     const activityBar = document.querySelector('[data-shenbi-shortcut-area="activity-bar"]');
     expect(activityBar).not.toBeNull();
     fireEvent.click(
@@ -4299,6 +4748,24 @@ describe('AppShell', () => {
   });
 
   it('会为带 titleBarButton 的辅助面板渲染多个助手按钮并支持切换', async () => {
+    let chatMounts = 0;
+    function StatefulChatPanel() {
+      const [draft, setDraft] = React.useState('');
+      React.useEffect(() => {
+        chatMounts += 1;
+      }, []);
+      return (
+        <div>
+          Assistant Chat Panel
+          <input
+            aria-label="Assistant Chat Draft"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+        </div>
+      );
+    }
+
     const plugins = [
       defineEditorPlugin({
         id: 'plugin.assistant.chat',
@@ -4309,11 +4776,12 @@ describe('AppShell', () => {
               id: 'assistant-chat',
               label: 'Assistant Chat',
               order: 90,
+              floatable: true,
               titleBarButton: {
                 icon: MockIcon,
                 title: 'Assistant Chat',
               },
-              render: () => <div>Assistant Chat Panel</div>,
+              render: () => <StatefulChatPanel />,
             },
           ],
         },
@@ -4344,16 +4812,43 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
+    expect(screen.queryByText('Assistant Chat Panel')).not.toBeInTheDocument();
+    expect(chatMounts).toBe(0);
     fireEvent.click(screen.getByRole('button', { name: 'Assistant Chat' }));
     expect(screen.getByText('Assistant Chat Panel')).toBeInTheDocument();
+    expect(chatMounts).toBe(1);
+    fireEvent.change(screen.getByLabelText('Assistant Chat Draft'), {
+      target: { value: '切换面板也要保留的草稿' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /弹出Assistant Chat|Pop out Assistant Chat/ }),
+    );
+    expect(
+      screen.getByText('Assistant Chat Panel').closest('[data-auxiliary-panel-mode]'),
+    ).toHaveAttribute('data-auxiliary-panel-mode', 'floating');
 
     fireEvent.click(screen.getByRole('button', { name: 'Assistant Agent' }));
-    expect(screen.queryByText('Assistant Chat Panel')).not.toBeInTheDocument();
+    expect(screen.getByText('Assistant Chat Panel')).not.toBeVisible();
+    expect(screen.getByLabelText('Assistant Chat Draft')).toHaveValue('切换面板也要保留的草稿');
+    expect(chatMounts).toBe(1);
     expect(screen.getByText('Assistant Agent Panel')).toBeInTheDocument();
+    expect(
+      screen.getByText('Assistant Agent Panel').closest('[data-auxiliary-panel-mode]'),
+    ).toHaveAttribute('data-auxiliary-panel-mode', 'docked');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Assistant Agent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Assistant Chat' }));
+    expect(screen.getByText('Assistant Chat Panel')).toBeVisible();
+    expect(screen.getByLabelText('Assistant Chat Draft')).toHaveValue('切换面板也要保留的草稿');
+    expect(chatMounts).toBe(1);
+    expect(
+      screen.getByText('Assistant Chat Panel').closest('[data-auxiliary-panel-mode]'),
+    ).toHaveAttribute('data-auxiliary-panel-mode', 'floating');
+    expect(screen.getByText('Assistant Agent Panel')).not.toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Assistant Chat' }));
     await waitFor(() => {
-      expect(screen.queryByText('Assistant Agent Panel')).not.toBeInTheDocument();
+      expect(screen.getByText('Assistant Chat Panel')).not.toBeVisible();
+      expect(screen.getByLabelText('Assistant Chat Draft')).toHaveValue('切换面板也要保留的草稿');
     });
   });
 

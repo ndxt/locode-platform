@@ -19,6 +19,8 @@
 
 `activityBarItems` 可通过 `relatedViewIds` 声明 workbench view 与左侧入口的归属关系，也可通过 `relatedFileTypes` 声明普通文件 tab 类型与默认左侧 panel 的归属关系。宿主会据此在顶部 tab 切换时回显对应 activity/panel；未声明的文件类型由宿主回退到 Files 面板。
 
+`auxiliaryPanels` 默认停靠在工作区右侧。面板可声明 `floatable: true`，由宿主提供应用内弹出、拖动、缩放和恢复停靠能力；浮动布局属于宿主状态，插件不应自行保存位置或创建浏览器窗口。未声明该字段的旧面板保持原有停靠行为。
+
 ## 当前稳定服务面
 
 `PluginContext` 当前稳定且允许新插件直接使用的只有四类服务：

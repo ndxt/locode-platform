@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   AlertTriangle,
   AppWindow,
@@ -15,9 +16,13 @@ import {
   Sparkles,
   Unlink,
 } from 'lucide-react';
-import type { ApplicationMapNode, ApplicationMapNodeKind } from '@shenbi/application-map';
+import type {
+  ApplicationMapNode,
+  ApplicationMapNodeKind,
+  ApplicationMapUnlinkedResource,
+} from '@shenbi/application-map';
 import { APPLICATION_MAP_DRAG_MIME, APPLICATION_MAP_PALETTE } from './constants';
-import { useApplicationMapEditorSnapshot } from './store';
+import { useApplicationMapEditorSelector, type ApplicationMapEditorSnapshot } from './store';
 
 function NodeIcon({ node, size = 14 }: { node: ApplicationMapNode; size?: number }) {
   if (node.kind === 'application') return <AppWindow size={size} />;
@@ -54,34 +59,210 @@ function groupNodes(nodes: readonly ApplicationMapNode[]) {
   return [...groups.entries()];
 }
 
+type OutlineRow =
+  | { type: 'group'; key: string; label: string; count: number; unlinked?: boolean }
+  | { type: 'node'; key: string; node: ApplicationMapNode }
+  | { type: 'resource'; key: string; resource: ApplicationMapUnlinkedResource };
+
+const EMPTY_UNLINKED_RESOURCES: readonly ApplicationMapUnlinkedResource[] = [];
+const nodeSearchTextCache = new WeakMap<ApplicationMapNode, string>();
+
+function getNodeSearchText(node: ApplicationMapNode): string {
+  const cached = nodeSearchTextCache.get(node);
+  if (cached) return cached;
+  const text = `${node.title}\n${node.spec.summaryMarkdown}`.toLocaleLowerCase();
+  nodeSearchTextCache.set(node, text);
+  return text;
+}
+
+interface OutlineVirtualRowProps {
+  index: number;
+  measureElement: (element: Element | null) => void;
+  onActivateNode: (nodeId: string) => void;
+  row: OutlineRow;
+  selected: boolean;
+  start: number;
+}
+
+const OutlineVirtualRow = React.memo(function OutlineVirtualRow({
+  index,
+  measureElement,
+  onActivateNode,
+  row,
+  selected,
+  start,
+}: OutlineVirtualRowProps) {
+  return (
+    <div
+      ref={measureElement}
+      data-index={index}
+      className={`application-map-outline__row application-map-outline__row--${row.type}`}
+      style={{ transform: `translateY(${start}px)` }}
+    >
+      {row.type === 'group' ? (
+        <div
+          className={`application-map-outline__group-title${
+            row.unlinked ? ' application-map-outline__unlinked' : ''
+          }`}
+        >
+          <span>{row.label}</span>
+          <span>{row.count}</span>
+        </div>
+      ) : row.type === 'node' ? (
+        <button
+          type="button"
+          className={selected ? 'is-active' : undefined}
+          onClick={() => onActivateNode(row.node.id)}
+        >
+          <span
+            className={`application-map-outline__icon application-map-tone--${
+              row.node.kind === 'interaction' ? row.node.interactionKind : row.node.kind
+            }`}
+          >
+            <NodeIcon node={row.node} />
+          </span>
+          <span className="application-map-outline__label">
+            <span>{row.node.title}</span>
+            <small>{row.node.binding?.path ?? row.node.binding?.refId ?? '规划节点'}</small>
+          </span>
+          <i
+            className={`application-map-sync-dot application-map-sync-dot--${row.node.syncStatus}`}
+          />
+        </button>
+      ) : (
+        <div className="application-map-outline__resource application-map-outline__unlinked">
+          <span className="application-map-outline__icon">
+            <Unlink size={14} />
+          </span>
+          <span className="application-map-outline__label">
+            <span>{row.resource.name}</span>
+            <small>{row.resource.path ?? row.resource.type}</small>
+          </span>
+          <small>{row.resource.type}</small>
+        </div>
+      )}
+    </div>
+  );
+});
+
+function selectSidePanelSnapshot(snapshot: ApplicationMapEditorSnapshot) {
+  return {
+    applicationId: snapshot.applicationId,
+    runtime: snapshot.outlineRuntime ?? snapshot.runtime,
+    graph: snapshot.runtime ? undefined : snapshot.graph,
+    selectedNodeId: snapshot.selectedNodeId,
+    scanning: snapshot.scanning,
+    statusText: snapshot.statusText,
+    controller: snapshot.controller,
+  };
+}
+
+function equalSidePanelSnapshot(
+  left: ReturnType<typeof selectSidePanelSnapshot>,
+  right: ReturnType<typeof selectSidePanelSnapshot>,
+): boolean {
+  return (
+    left.applicationId === right.applicationId &&
+    left.runtime === right.runtime &&
+    left.graph === right.graph &&
+    left.selectedNodeId === right.selectedNodeId &&
+    left.scanning === right.scanning &&
+    left.statusText === right.statusText &&
+    left.controller === right.controller
+  );
+}
+
 export function ApplicationMapSidePanel() {
-  const snapshot = useApplicationMapEditorSnapshot();
+  const snapshot = useApplicationMapEditorSelector(selectSidePanelSnapshot, equalSidePanelSnapshot);
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'outline' | 'library'>('outline');
+  const outlineRef = useRef<HTMLDivElement>(null);
+  const controllerRef = useRef(snapshot.controller);
+  controllerRef.current = snapshot.controller;
+  const activateOutlineNode = React.useCallback((nodeId: string) => {
+    controllerRef.current?.selectNode(nodeId);
+    controllerRef.current?.focusNode(nodeId);
+  }, []);
+  const runtime = snapshot.runtime;
   const graph = snapshot.graph;
-  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const nodes = useMemo(
+    () =>
+      runtime
+        ? runtime.nodeOrder.flatMap((nodeId) => {
+            const node = runtime.nodesById.get(nodeId);
+            return node ? [node] : [];
+          })
+        : (graph?.nodes ?? []),
+    [graph?.nodes, runtime?.nodeOrder, runtime?.nodesById],
+  );
+  const unlinkedResources =
+    runtime?.graphMeta.unlinkedResources ?? graph?.unlinkedResources ?? EMPTY_UNLINKED_RESOURCES;
+  const diagnosticCount = runtime?.graphMeta.diagnostics.length ?? graph?.diagnostics.length ?? 0;
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query), 150);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  const normalizedQuery = debouncedQuery.trim().toLocaleLowerCase();
   const visibleNodes = useMemo(
     () =>
-      (graph?.nodes ?? []).filter(
-        (node) =>
-          !normalizedQuery ||
-          node.title.toLocaleLowerCase().includes(normalizedQuery) ||
-          node.spec.summaryMarkdown.toLocaleLowerCase().includes(normalizedQuery),
-      ),
-    [graph?.nodes, normalizedQuery],
+      nodes.filter((node) => !normalizedQuery || getNodeSearchText(node).includes(normalizedQuery)),
+    [nodes, normalizedQuery],
   );
   const groupedNodes = useMemo(() => groupNodes(visibleNodes), [visibleNodes]);
   const visibleUnlinkedResources = useMemo(
     () =>
-      (graph?.unlinkedResources ?? []).filter(
+      unlinkedResources.filter(
         (resource) =>
           !normalizedQuery ||
           resource.name.toLocaleLowerCase().includes(normalizedQuery) ||
           resource.path?.toLocaleLowerCase().includes(normalizedQuery) ||
           resource.type.toLocaleLowerCase().includes(normalizedQuery),
       ),
-    [graph?.unlinkedResources, normalizedQuery],
+    [normalizedQuery, unlinkedResources],
   );
+  const outlineRows = useMemo<OutlineRow[]>(() => {
+    const rows: OutlineRow[] = [];
+    for (const [label, nodes] of groupedNodes) {
+      rows.push({ type: 'group', key: `group:${label}`, label, count: nodes.length });
+      for (const node of nodes) rows.push({ type: 'node', key: `node:${node.id}`, node });
+    }
+    if (visibleUnlinkedResources.length > 0) {
+      rows.push({
+        type: 'group',
+        key: 'group:unlinked',
+        label: '未挂接资源',
+        count: visibleUnlinkedResources.length,
+        unlinked: true,
+      });
+      for (const resource of visibleUnlinkedResources) {
+        rows.push({ type: 'resource', key: `resource:${resource.id}`, resource });
+      }
+    }
+    return rows;
+  }, [groupedNodes, visibleUnlinkedResources]);
+  const outlineVirtualizer = useVirtualizer({
+    count: outlineRows.length,
+    getScrollElement: () => outlineRef.current,
+    estimateSize: (index) => (outlineRows[index]?.type === 'group' ? 29 : 46),
+    getItemKey: (index) => outlineRows[index]?.key ?? index,
+    initialRect: { width: 280, height: 600 },
+    overscan: 12,
+  });
+  const fallbackVirtualRows = useMemo(() => {
+    if (outlineRows.length > 100) return { items: [], totalSize: 0 };
+    let start = 0;
+    const items = outlineRows.map((row, index) => {
+      const size = row.type === 'group' ? 29 : 46;
+      const virtualRow = { index, key: row.key, start, size };
+      start += size;
+      return virtualRow;
+    });
+    return { items, totalSize: start };
+  }, [outlineRows]);
+  const measuredVirtualRows = outlineVirtualizer.getVirtualItems();
+  const renderedVirtualRows =
+    measuredVirtualRows.length > 0 ? measuredVirtualRows : fallbackVirtualRows.items;
 
   if (!snapshot.applicationId) {
     return <div className="application-map-empty-panel">请先打开一个应用。</div>;
@@ -111,7 +292,7 @@ export function ApplicationMapSidePanel() {
           onClick={() => setActiveTab('outline')}
         >
           节点大纲
-          <span>{graph?.nodes.length ?? 0}</span>
+          <span>{runtime?.nodeOrder.length ?? graph?.nodes.length ?? 0}</span>
         </button>
         <button
           type="button"
@@ -132,61 +313,27 @@ export function ApplicationMapSidePanel() {
               placeholder="搜索节点与说明"
             />
           </label>
-          <div className="application-map-outline">
-            {groupedNodes.map(([label, nodes]) => (
-              <section key={label} className="application-map-outline__group">
-                <div className="application-map-outline__group-title">
-                  <span>{label}</span>
-                  <span>{nodes.length}</span>
-                </div>
-                {nodes.map((node) => (
-                  <button
-                    type="button"
-                    key={node.id}
-                    className={node.id === snapshot.selectedNodeId ? 'is-active' : undefined}
-                    onClick={() => {
-                      snapshot.controller?.selectNode(node.id);
-                      snapshot.controller?.focusNode(node.id);
-                    }}
-                  >
-                    <span
-                      className={`application-map-outline__icon application-map-tone--${
-                        node.kind === 'interaction' ? node.interactionKind : node.kind
-                      }`}
-                    >
-                      <NodeIcon node={node} />
-                    </span>
-                    <span className="application-map-outline__label">
-                      <span>{node.title}</span>
-                      <small>{node.binding?.path ?? node.binding?.refId ?? '规划节点'}</small>
-                    </span>
-                    <i
-                      className={`application-map-sync-dot application-map-sync-dot--${node.syncStatus}`}
-                    />
-                  </button>
-                ))}
-              </section>
-            ))}
-            {visibleUnlinkedResources.length > 0 ? (
-              <section className="application-map-outline__group application-map-outline__unlinked">
-                <div className="application-map-outline__group-title">
-                  <span>未挂接资源</span>
-                  <span>{visibleUnlinkedResources.length}</span>
-                </div>
-                {visibleUnlinkedResources.map((resource) => (
-                  <div key={resource.id} className="application-map-outline__resource">
-                    <span className="application-map-outline__icon">
-                      <Unlink size={14} />
-                    </span>
-                    <span className="application-map-outline__label">
-                      <span>{resource.name}</span>
-                      <small>{resource.path ?? resource.type}</small>
-                    </span>
-                    <small>{resource.type}</small>
-                  </div>
-                ))}
-              </section>
-            ) : null}
+          <div ref={outlineRef} className="application-map-outline">
+            <div
+              className="application-map-outline__virtual-space"
+              style={{ height: outlineVirtualizer.getTotalSize() || fallbackVirtualRows.totalSize }}
+            >
+              {renderedVirtualRows.map((virtualRow) => {
+                const row = outlineRows[virtualRow.index];
+                if (!row) return null;
+                return (
+                  <OutlineVirtualRow
+                    key={row.key}
+                    index={virtualRow.index}
+                    measureElement={outlineVirtualizer.measureElement}
+                    onActivateNode={activateOutlineNode}
+                    row={row}
+                    selected={row.type === 'node' && row.node.id === snapshot.selectedNodeId}
+                    start={virtualRow.start}
+                  />
+                );
+              })}
+            </div>
             {visibleNodes.length === 0 && visibleUnlinkedResources.length === 0 ? (
               <div className="application-map-side-panel__empty">没有匹配的节点</div>
             ) : null}
@@ -238,9 +385,9 @@ export function ApplicationMapSidePanel() {
       )}
 
       <footer className="application-map-side-panel__footer">
-        {(graph?.diagnostics.length ?? 0) > 0 ? (
+        {diagnosticCount > 0 ? (
           <span title="扫描和地图诊断">
-            <AlertTriangle size={13} /> {graph?.diagnostics.length} 条诊断
+            <AlertTriangle size={13} /> {diagnosticCount} 条诊断
           </span>
         ) : (
           <span>地图结构正常</span>

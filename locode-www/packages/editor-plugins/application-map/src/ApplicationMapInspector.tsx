@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   AlertTriangle,
   Bot,
@@ -17,7 +17,7 @@ import {
   type ApplicationMapFieldSpec,
   type ApplicationMapNode,
 } from '@shenbi/application-map';
-import { useApplicationMapEditorSnapshot } from './store';
+import { useApplicationMapEditorSelector, type ApplicationMapEditorSnapshot } from './store';
 
 function nextId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -34,11 +34,61 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
   return <h3 className="application-map-inspector__section-title">{children}</h3>;
 }
 
+function selectInspectorSnapshot(snapshot: ApplicationMapEditorSnapshot) {
+  return {
+    runtime: snapshot.runtime,
+    graph: snapshot.runtime ? undefined : snapshot.graph,
+    baselineDiff: snapshot.baselineDiff,
+    state: snapshot.state,
+    selectedNodeId: snapshot.selectedNodeId,
+    controller: snapshot.controller,
+  };
+}
+
+function equalInspectorSnapshot(
+  left: ReturnType<typeof selectInspectorSnapshot>,
+  right: ReturnType<typeof selectInspectorSnapshot>,
+): boolean {
+  return (
+    left.runtime === right.runtime &&
+    left.graph === right.graph &&
+    left.baselineDiff === right.baselineDiff &&
+    left.state === right.state &&
+    left.selectedNodeId === right.selectedNodeId &&
+    left.controller === right.controller
+  );
+}
+
 export function ApplicationMapInspector() {
-  const snapshot = useApplicationMapEditorSnapshot();
+  const snapshot = useApplicationMapEditorSelector(selectInspectorSnapshot, equalInspectorSnapshot);
+  const runtime = snapshot.runtime;
   const graph = snapshot.graph;
   const controller = snapshot.controller;
-  const node = graph?.nodes.find((item) => item.id === snapshot.selectedNodeId);
+  const nodeById = useMemo(
+    () => new Map((graph?.nodes ?? []).map((item) => [item.id, item])),
+    [graph?.nodes],
+  );
+  const node = snapshot.selectedNodeId
+    ? (runtime?.nodesById.get(snapshot.selectedNodeId) ?? nodeById.get(snapshot.selectedNodeId))
+    : undefined;
+  const diagnostics = useMemo(
+    () =>
+      snapshot.selectedNodeId
+        ? (runtime?.diagnosticsByNodeId.get(snapshot.selectedNodeId) ??
+          graph?.diagnostics.filter((item) => item.nodeId === snapshot.selectedNodeId) ??
+          [])
+        : [],
+    [graph?.diagnostics, runtime?.diagnosticsByNodeId, snapshot.selectedNodeId],
+  );
+  const baseline = snapshot.state?.baseline;
+  const incrementalBaselineDiff = snapshot.baselineDiff;
+  const legacyBaselineDiff = useMemo(
+    () =>
+      !runtime && !incrementalBaselineDiff && baseline && graph
+        ? diffApplicationMapGraphs(baseline.graph, graph)
+        : undefined,
+    [baseline, graph, incrementalBaselineDiff, runtime],
+  );
 
   if (!node || !controller) {
     return (
@@ -66,27 +116,40 @@ export function ApplicationMapInspector() {
     });
   };
 
-  const diagnostics = graph?.diagnostics.filter((item) => item.nodeId === node.id) ?? [];
-  const baseline = snapshot.state?.baseline;
-  const baselineDiff =
-    baseline && graph ? diffApplicationMapGraphs(baseline.graph, graph) : undefined;
-  const baselineNodeStatus = !baselineDiff
+  const incrementalNodeStatus = incrementalBaselineDiff?.getNodeStatus(node.id);
+  const baselineNodeStatus = !baseline
     ? '尚未确认基线'
-    : baselineDiff.addedNodeIds.includes(node.id)
+    : incrementalNodeStatus === 'added'
       ? '草稿新增'
-      : baselineDiff.changedNodeIds.includes(node.id)
+      : incrementalNodeStatus === 'changed'
         ? '相对基线已修改'
-        : '与基线一致';
-  const changedNodeCount = baselineDiff
-    ? baselineDiff.addedNodeIds.length +
-      baselineDiff.removedNodeIds.length +
-      baselineDiff.changedNodeIds.length
-    : 0;
-  const changedEdgeCount = baselineDiff
-    ? baselineDiff.addedEdgeIds.length +
-      baselineDiff.removedEdgeIds.length +
-      baselineDiff.changedEdgeIds.length
-    : 0;
+        : incrementalNodeStatus === 'same'
+          ? '与基线一致'
+          : legacyBaselineDiff?.addedNodeIds.includes(node.id)
+            ? '草稿新增'
+            : legacyBaselineDiff?.changedNodeIds.includes(node.id)
+              ? '相对基线已修改'
+              : legacyBaselineDiff
+                ? '与基线一致'
+                : '正在计算';
+  const changedNodeCount =
+    incrementalBaselineDiff?.totalChangedNodeCount ??
+    (legacyBaselineDiff
+      ? legacyBaselineDiff.addedNodeIds.length +
+        legacyBaselineDiff.removedNodeIds.length +
+        legacyBaselineDiff.changedNodeIds.length
+      : 0);
+  const changedEdgeCount =
+    incrementalBaselineDiff?.totalChangedEdgeCount ??
+    (legacyBaselineDiff
+      ? legacyBaselineDiff.addedEdgeIds.length +
+        legacyBaselineDiff.removedEdgeIds.length +
+        legacyBaselineDiff.changedEdgeIds.length
+      : 0);
+  const hasBaselineDiff = Boolean(incrementalBaselineDiff || legacyBaselineDiff);
+  const baselineDiffIsClean =
+    incrementalBaselineDiff?.clean ??
+    (legacyBaselineDiff ? isApplicationMapDiffEmpty(legacyBaselineDiff) : true);
 
   return (
     <section className="application-map-inspector">
@@ -361,10 +424,10 @@ export function ApplicationMapInspector() {
         ) : null}
 
         <SectionHeading>基线差异</SectionHeading>
-        {baseline && baselineDiff ? (
+        {baseline && hasBaselineDiff ? (
           <div
             className={`application-map-baseline-diff ${
-              isApplicationMapDiffEmpty(baselineDiff) ? 'is-clean' : 'has-changes'
+              baselineDiffIsClean ? 'is-clean' : 'has-changes'
             }`}
           >
             <div>
@@ -381,6 +444,10 @@ export function ApplicationMapInspector() {
                 {changedNodeCount} 个节点 · {changedEdgeCount} 条关系
               </strong>
             </div>
+          </div>
+        ) : baseline ? (
+          <div className="application-map-baseline-diff application-map-baseline-diff--empty">
+            正在后台计算基线差异…
           </div>
         ) : (
           <div className="application-map-baseline-diff application-map-baseline-diff--empty">

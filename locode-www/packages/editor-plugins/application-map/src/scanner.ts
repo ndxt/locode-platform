@@ -19,7 +19,6 @@ import {
   type PluginContext,
   type PluginFSTreeNode,
 } from '@shenbi/editor-plugin-api';
-import { layoutApplicationMapGraph } from './layout';
 
 const SEMANTIC_COMPONENTS = new Map<string, string>([
   ['Form', '表单'],
@@ -772,7 +771,15 @@ async function processPage(context: ScanContext, fileId: string, scannedAt: stri
 
 export async function scanApplicationMap(
   pluginContext: PluginContext,
-  input: { applicationId: string; applicationName?: string | undefined },
+  input: {
+    applicationId: string;
+    applicationName?: string | undefined;
+    /**
+     * Defaults to true for API compatibility. The interactive workspace sets
+     * this to false and delegates layout to its cancellable Worker.
+     */
+    layout?: boolean | undefined;
+  },
 ): Promise<ApplicationMapGraph> {
   const storage = getPluginStorageAccess(pluginContext);
   const backend = getPluginBackendAccess(pluginContext);
@@ -874,5 +881,7 @@ export async function scanApplicationMap(
       type: file.fileType ?? 'unknown',
       path: file.path,
     }));
-  return layoutApplicationMapGraph(graph, 'horizontal');
+  if (input.layout === false) return graph;
+  const { layoutApplicationMapGraphAsync } = await import('./application-map-compute');
+  return layoutApplicationMapGraphAsync(graph, 'horizontal');
 }

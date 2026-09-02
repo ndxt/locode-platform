@@ -53,6 +53,7 @@ export function createLocodeAgentPlugin(
           order: 10,
           defaultOpen: true,
           defaultWidth: 420,
+          floatable: true,
           titleBarButton: {
             icon: Bot,
             title: 'AI Agents',

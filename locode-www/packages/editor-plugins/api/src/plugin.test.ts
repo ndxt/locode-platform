@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { collectPluginContributes, defineEditorPlugin } from './plugin';
-import type { ActivityBarItemIconProps } from './contributions';
-
-const SearchIcon = (_props: ActivityBarItemIconProps) => null;
-const DataIcon = (_props: ActivityBarItemIconProps) => null;
+const SearchIcon = () => null;
+const DataIcon = () => null;
 
 describe('defineEditorPlugin', () => {
   it('保持声明对象不变', () => {
@@ -25,9 +23,7 @@ describe('collectPluginContributes', () => {
         id: 'plugin.a',
         name: 'Plugin A',
         contributes: {
-          activityBarItems: [
-            { id: 'search', label: 'Search', icon: SearchIcon, order: 10 },
-          ],
+          activityBarItems: [{ id: 'search', label: 'Search', icon: SearchIcon, order: 10 }],
           commands: [
             {
               id: 'cmd.save',
@@ -49,7 +45,13 @@ describe('collectPluginContributes', () => {
             },
           ],
           contextMenus: [
-            { id: 'context.copy', label: 'Copy Node', commandId: 'node.copy', group: 'edit', order: 10 },
+            {
+              id: 'context.copy',
+              label: 'Copy Node',
+              commandId: 'node.copy',
+              group: 'edit',
+              order: 10,
+            },
           ],
           shortcuts: [
             {
@@ -100,8 +102,20 @@ describe('collectPluginContributes', () => {
             },
           ],
           contextMenus: [
-            { id: 'context.copy', label: 'Duplicate Node', commandId: 'node.duplicate', group: 'edit', order: 5 },
-            { id: 'context.delete', label: 'Delete Node', commandId: 'node.delete', group: 'danger', order: 20 },
+            {
+              id: 'context.copy',
+              label: 'Duplicate Node',
+              commandId: 'node.duplicate',
+              group: 'edit',
+              order: 5,
+            },
+            {
+              id: 'context.delete',
+              label: 'Delete Node',
+              commandId: 'node.delete',
+              group: 'danger',
+              order: 20,
+            },
           ],
           shortcuts: [
             {
@@ -118,6 +132,7 @@ describe('collectPluginContributes', () => {
               id: 'assistant',
               label: 'Assistant',
               order: 10,
+              floatable: true,
               render: () => null,
             },
           ],
@@ -137,7 +152,10 @@ describe('collectPluginContributes', () => {
     expect(resolved.menus[0]?.label).toBe('保存');
     expect(resolved.menus[0]?.target).toBe('toolbar-start');
     expect(resolved.menus[1]?.group).toBe('assist');
-    expect(resolved.contextMenus.map((item) => item.id)).toEqual(['context.copy', 'context.delete']);
+    expect(resolved.contextMenus.map((item) => item.id)).toEqual([
+      'context.copy',
+      'context.delete',
+    ]);
     expect(resolved.contextMenus[0]?.label).toBe('Duplicate Node');
     expect(resolved.contextMenus[1]?.group).toBe('danger');
     expect(resolved.shortcuts).toHaveLength(1);
@@ -148,6 +166,7 @@ describe('collectPluginContributes', () => {
       when: 'editorFocused && !inputFocused',
     });
     expect(resolved.auxiliaryPanels.map((item) => item.id)).toEqual(['assistant']);
+    expect(resolved.auxiliaryPanels[0]?.floatable).toBe(true);
   });
 
   it('允许插件返回清理函数作为激活结果', async () => {

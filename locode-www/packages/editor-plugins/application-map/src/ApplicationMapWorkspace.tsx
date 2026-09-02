@@ -7,11 +7,16 @@ import {
   ReactFlow,
   ReactFlowProvider,
   type Connection,
-  type Edge,
   type Node,
   type NodeChange,
+  type OnConnectEnd,
+  type OnConnectStart,
+  type OnNodeDrag,
+  type OnReconnect,
   type ReactFlowInstance,
+  type ReactFlowProps,
   type Viewport,
+  useStoreApi,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
@@ -39,8 +44,8 @@ import {
 import {
   cloneApplicationMapValue,
   createEmptyApplicationMapNodeSpec,
-  fingerprintApplicationMapValue,
   mergeObservedApplicationMap,
+  type ApplicationMapEdge,
   type ApplicationMapGraph,
   type ApplicationMapInteractionKind,
   type ApplicationMapNode as ApplicationMapNodeContract,
@@ -63,9 +68,28 @@ import {
   type CanvasToolMode,
 } from '@shenbi/editor-ui';
 import {
+  ApplicationMapCanvasEdges,
+  type ApplicationMapCanvasEdgesHandle,
+} from './ApplicationMapCanvasEdges';
+import { ApplicationMapConnectionLine } from './ApplicationMapConnectionLine';
+import {
+  ApplicationMapEdge as ApplicationMapFlowEdgeComponent,
+  ApplicationMapEdgeLabelsProvider,
+  type ApplicationMapFlowEdge,
+} from './ApplicationMapEdge';
+import {
   ApplicationMapNode as ApplicationMapFlowNodeComponent,
   type ApplicationMapFlowNodeData,
 } from './ApplicationMapNode';
+import {
+  calculateApplicationMapTopologyAsync,
+  diffApplicationMapRuntimeAgainstGraphAsync,
+  layoutApplicationMapGraphAsync,
+} from './application-map-compute';
+import {
+  ApplicationMapBaselineDiffIndex,
+  type ApplicationMapBaselineDiffSnapshot,
+} from './baseline-diff';
 import {
   confirmApplicationMapBaseline,
   isApplicationMapRevisionConflict,
@@ -78,7 +102,44 @@ import {
   APPLICATION_MAP_PALETTE,
   type ApplicationMapPaletteItem,
 } from './constants';
-import { layoutApplicationMapGraph } from './layout';
+import { ApplicationMapPatchHistory } from './history';
+import {
+  prepareApplicationMapLayoutCommit,
+  prepareApplicationMapLayoutHistoryStep,
+} from './layout-transaction';
+import { ApplicationMapEdgeSpatialIndex } from './edge-spatial-index';
+import { APPLICATION_MAP_NODE_HEIGHT, APPLICATION_MAP_NODE_WIDTH } from './edge-geometry';
+import { APPLICATION_MAP_RELATION_COLORS } from './edge-style';
+import {
+  resetApplicationMapEdgeSpatialIndex,
+  syncApplicationMapPatchesToEdgeIndex,
+} from './edge-index-patches';
+import {
+  resetApplicationMapApiNodeIds,
+  resetApplicationMapNodeSpatialIndex,
+  syncApplicationMapApiNodeIds,
+  syncApplicationMapPatchesToNodeIndex,
+} from './node-index-patches';
+import { ApplicationMapNodeSpatialIndex } from './node-spatial-index';
+import { prepareApplicationMapEdgeSpatialIndex } from './spatial-index-prepare';
+import {
+  applyApplicationMapPatchBatch,
+  applicationMapRuntimeToGraph,
+  createApplicationMapPatchBatch,
+  createApplicationMapRuntime,
+  createEdgeRemovePatch,
+  createEdgeUpsertPatch,
+  createGraphMetaPatch,
+  createNodePositionPatch,
+  createNodeRemovePatch,
+  createNodeUpsertPatch,
+  isApplicationMapRuntimeDirty,
+  markApplicationMapRuntimeSaved,
+  type ApplicationMapPatch,
+  type ApplicationMapPatchBatch,
+  type ApplicationMapRuntime,
+} from './runtime';
+import { prepareApplicationMapRuntimeLayoutTopology } from './runtime-layout-topology';
 import { scanApplicationMap } from './scanner';
 import {
   clearApplicationMapEditorSnapshot,
@@ -87,10 +148,42 @@ import {
 } from './store';
 
 type MapFlowNode = Node<ApplicationMapFlowNodeData, 'applicationMap'>;
-type MapFlowEdge = Edge<Record<string, unknown>>;
+type MapFlowEdge = ApplicationMapFlowEdge;
 
 const nodeTypes = { applicationMap: ApplicationMapFlowNodeComponent };
-const MAX_HISTORY = 100;
+const edgeTypes = { applicationMap: ApplicationMapFlowEdgeComponent };
+const SNAP_GRID: [number, number] = [16, 16];
+const AUXILIARY_PAN_BUTTONS: number[] = [1, 2];
+const PRO_OPTIONS = { hideAttribution: true } as const;
+const DEFAULT_EDGE_OPTIONS = { type: 'applicationMap', reconnectable: true } as const;
+const CONNECTION_LINE_STYLE = { stroke: '#64748b', strokeWidth: 2.5 } as const;
+const EDGE_MARKER = { type: MarkerType.ArrowClosed, width: 14, height: 14 } as const;
+const EDGE_LABEL_DETAIL_ZOOM = 0.75;
+const NODE_LOW_DETAIL_ZOOM = 0.35;
+const NODE_FULL_DETAIL_ZOOM = 0.75;
+const COOPERATIVE_LAYOUT_HISTORY_PATCH_THRESHOLD = 1_000;
+
+function yieldApplicationMapEdgeIndexWork(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined') {
+      setTimeout(resolve, 0);
+      return;
+    }
+    const idleWindow = window as typeof window & {
+      requestIdleCallback?: (
+        callback: () => void,
+        options?: { timeout?: number | undefined },
+      ) => number;
+    };
+    if (idleWindow.requestIdleCallback) {
+      idleWindow.requestIdleCallback(resolve, { timeout: 50 });
+      return;
+    }
+    window.setTimeout(resolve, 0);
+  });
+}
+
+type ApplicationMapNodeLod = 'low' | 'medium' | 'full';
 
 const RELATION_LABELS: Record<ApplicationMapRelation, string> = {
   contains: '包含',
@@ -162,58 +255,143 @@ function isTextInput(target: EventTarget | null): boolean {
   );
 }
 
-function apiCounts(graph: ApplicationMapGraph): Map<string, number> {
-  const apiIds = new Set(graph.nodes.filter((node) => node.kind === 'api').map((node) => node.id));
-  const counts = new Map<string, number>();
-  for (const edge of graph.edges) {
-    if (edge.relation === 'calls' && apiIds.has(edge.target)) {
-      counts.set(edge.source, (counts.get(edge.source) ?? 0) + 1);
-    }
+function isRuntimeNodeVisible(runtime: ApplicationMapRuntime, nodeId: string): boolean {
+  const node = runtime.nodesById.get(nodeId);
+  return Boolean(node && (runtime.graphMeta.showApiNodes || node.kind !== 'api'));
+}
+
+function runtimeNodeToFlowNode(
+  runtime: ApplicationMapRuntime,
+  node: ApplicationMapNodeContract,
+  selectedNodeId?: string,
+): MapFlowNode {
+  return {
+    id: node.id,
+    type: 'applicationMap',
+    position: node.position,
+    selected: node.id === selectedNodeId,
+    data: {
+      mapNode: node,
+      apiCount: runtime.apiCallCountByNodeId.get(node.id) ?? 0,
+    },
+  };
+}
+
+function runtimeEdgeToFlowEdge(edge: ApplicationMapEdge, selected = false): MapFlowEdge {
+  return {
+    id: edge.id,
+    source: edge.source,
+    target: edge.target,
+    label: edge.label || RELATION_LABELS[edge.relation],
+    type: 'applicationMap',
+    reconnectable: true,
+    selected,
+    markerEnd: { ...EDGE_MARKER, color: APPLICATION_MAP_RELATION_COLORS[edge.relation] },
+    className: `application-map-edge application-map-edge--${edge.relation} application-map-edge--status-${
+      edge.syncStatus ?? 'in-sync'
+    }`,
+    data: {
+      relation: edge.relation,
+      syncStatus: edge.syncStatus ?? 'in-sync',
+    },
+  };
+}
+
+function toInteractiveFlowEdges(
+  runtime: ApplicationMapRuntime,
+  edgeIds: readonly (string | undefined)[],
+  selectedEdgeId?: string,
+): MapFlowEdge[] {
+  const seen = new Set<string>();
+  return edgeIds.flatMap((edgeId) => {
+    if (!edgeId || seen.has(edgeId)) return [];
+    seen.add(edgeId);
+    const edge = runtime.edgesById.get(edgeId);
+    return edge &&
+      isRuntimeNodeVisible(runtime, edge.source) &&
+      isRuntimeNodeVisible(runtime, edge.target)
+      ? [runtimeEdgeToFlowEdge(edge, edge.id === selectedEdgeId)]
+      : [];
+  });
+}
+
+/** Serializes a v1 wire graph at an explicit persistence boundary with the latest local viewport. */
+function applicationMapRuntimeToGraphWithViewport(
+  runtime: ApplicationMapRuntime,
+  viewport: Viewport,
+): ApplicationMapGraph {
+  const graph = applicationMapRuntimeToGraph(runtime);
+  graph.viewport = { ...viewport };
+  return graph;
+}
+
+function withPersistedApplicationMapViewport(
+  runtime: ApplicationMapRuntime,
+  viewport: Viewport,
+): ApplicationMapRuntime {
+  const current = runtime.graphMeta.viewport;
+  if (current.x === viewport.x && current.y === viewport.y && current.zoom === viewport.zoom) {
+    return runtime;
   }
-  return counts;
+  return {
+    ...runtime,
+    graphMeta: {
+      ...runtime.graphMeta,
+      viewport: { ...viewport },
+    },
+  };
 }
 
-function toFlowNodes(graph: ApplicationMapGraph, selectedNodeId?: string): MapFlowNode[] {
-  const counts = apiCounts(graph);
-  return graph.nodes
-    .filter((node) => graph.showApiNodes || node.kind !== 'api')
-    .map((node) => ({
-      id: node.id,
-      type: 'applicationMap',
-      position: node.position,
-      selected: node.id === selectedNodeId,
-      data: {
-        mapNode: node,
-        apiCount: counts.get(node.id) ?? 0,
-        selected: node.id === selectedNodeId,
-      },
-    }));
-}
-
-function toFlowEdges(graph: ApplicationMapGraph): MapFlowEdge[] {
-  const visibleIds = new Set(
-    graph.nodes.filter((node) => graph.showApiNodes || node.kind !== 'api').map((node) => node.id),
+function isSameApplicationMapMutationSnapshot(
+  left: ApplicationMapRuntime | undefined,
+  right: ApplicationMapRuntime,
+): left is ApplicationMapRuntime {
+  return Boolean(
+    left &&
+    left.mutationVersion === right.mutationVersion &&
+    left.nodesById === right.nodesById &&
+    left.edgesById === right.edgesById &&
+    left.nodeOrder === right.nodeOrder &&
+    left.edgeOrder === right.edgeOrder,
   );
-  return graph.edges
-    .filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target))
-    .map((edge) => ({
-      id: edge.id,
-      source: edge.source,
-      target: edge.target,
-      label: edge.label || RELATION_LABELS[edge.relation],
-      type: 'smoothstep',
-      markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },
-      className: `application-map-edge application-map-edge--${edge.relation} application-map-edge--status-${
-        edge.syncStatus ?? 'in-sync'
-      }`,
-      labelStyle: { fontSize: 11, fill: '#64748b', fontWeight: 500 },
-      labelBgStyle: { fill: '#f8fafc', fillOpacity: 0.92 },
-      labelBgPadding: [5, 3] as [number, number],
-    }));
 }
 
-function cloneGraph(graph: ApplicationMapGraph): ApplicationMapGraph {
-  return cloneApplicationMapValue(graph);
+/** Carries a save acknowledgement that arrived while detached work was being prepared. */
+function mergeApplicationMapPersistenceState(
+  prepared: ApplicationMapRuntime,
+  latest: ApplicationMapRuntime,
+): ApplicationMapRuntime {
+  const withSavedVersion =
+    prepared.savedVersion === latest.savedVersion
+      ? prepared
+      : markApplicationMapRuntimeSaved(prepared, latest.savedVersion);
+  return withPersistedApplicationMapViewport(
+    withSavedVersion,
+    latest.graphMeta.viewport as Viewport,
+  );
+}
+
+function createDirtyBoundaryRuntime(
+  current: ApplicationMapRuntime,
+  graph: ApplicationMapGraph,
+): ApplicationMapRuntime {
+  if (current.mutationVersion === Number.MAX_SAFE_INTEGER) {
+    throw new RangeError('Application Map mutation version overflow');
+  }
+  return createApplicationMapRuntime(graph, {
+    mutationVersion: current.mutationVersion + 1,
+    savedVersion: current.savedVersion,
+  });
+}
+
+function patchBatchAffectsOutline(batch: ApplicationMapPatchBatch): boolean {
+  return batch.patches.some(
+    (patch) =>
+      patch.kind === 'node' ||
+      (patch.kind === 'graph-meta' &&
+        (Object.hasOwn(patch.changes, 'diagnostics') ||
+          Object.hasOwn(patch.changes, 'unlinkedResources'))),
+  );
 }
 
 interface ApplicationMapWorkspaceProps {
@@ -227,43 +405,358 @@ function ApplicationMapWorkspaceInner({
   tab,
   applicationName,
 }: ApplicationMapWorkspaceProps) {
+  const flowStore = useStoreApi<MapFlowNode, MapFlowEdge>();
   const backend = useMemo(() => getPluginBackendAccess(pluginContext), [pluginContext]);
   const feedback = useMemo(() => getPluginFeedbackAccess(pluginContext), [pluginContext]);
   const commandAccess = useMemo(() => getPluginCommandAccess(pluginContext), [pluginContext]);
   const applicationId = backend.applicationId;
+  const applicationIdRef = useRef(applicationId);
+  applicationIdRef.current = applicationId;
   const [serverState, setServerState] = useState<ApplicationMapState>();
-  const [graph, setGraph] = useState<ApplicationMapGraph>();
+  const [runtime, setRuntime] = useState<ApplicationMapRuntime>();
+  const [flowNodes, setFlowNodes] = useState<MapFlowNode[]>([]);
+  const [flowEdges, setFlowEdges] = useState<MapFlowEdge[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
+  const [layouting, setLayouting] = useState(false);
+  const [historyApplying, setHistoryApplying] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [interacting, setInteracting] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [remoteUpdateAvailable, setRemoteUpdateAvailable] = useState(false);
   const [error, setError] = useState<string>();
   const [activeTool, setActiveTool] = useState<CanvasToolMode>('select');
   const [zoom, setZoom] = useState(1);
+  const [edgeLabelsVisible, setEdgeLabelsVisible] = useState(true);
+  const [nodeLod, setNodeLod] = useState<ApplicationMapNodeLod>('full');
+  const [baselineDiff, setBaselineDiff] = useState<ApplicationMapBaselineDiffSnapshot>();
+  const [, setHoveredEdgeId] = useState<string>();
+  const [, setSelectedEdgeId] = useState<string>();
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(0);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: string }>();
-  const graphRef = useRef<ApplicationMapGraph | undefined>(undefined);
+  const runtimeRef = useRef<ApplicationMapRuntime | undefined>(undefined);
+  const outlineRuntimeRef = useRef<ApplicationMapRuntime | undefined>(undefined);
+  const flowNodesRef = useRef<MapFlowNode[]>([]);
+  const flowNodeIndexRef = useRef<Map<string, number>>(new Map());
+  const selectedNodeIdRef = useRef<string | undefined>(undefined);
+  const pendingPositionsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const canvasViewportRef = useRef<Viewport>({ x: 0, y: 0, zoom: 1 });
+  const nodeDraggingRef = useRef(false);
+  const canvasInteractingRef = useRef(false);
+  const zoomRef = useRef(1);
+  const edgeLabelsVisibleRef = useRef(true);
+  const nodeLodRef = useRef<ApplicationMapNodeLod>('full');
+  const hoveredEdgeIdRef = useRef<string | undefined>(undefined);
+  const selectedEdgeIdRef = useRef<string | undefined>(undefined);
+  const reconnectingEdgeIdRef = useRef<string | undefined>(undefined);
+  const connectionPinnedNodeIdsRef = useRef<Set<string>>(new Set());
+  const edgeHoverFrameRef = useRef<number | undefined>(undefined);
+  const pendingEdgePointerRef = useRef<{ clientX: number; clientY: number } | undefined>(undefined);
+  const zoomFrameRef = useRef<number | undefined>(undefined);
+  const pendingZoomRef = useRef(1);
+  const positionCommitFrameRef = useRef<number | undefined>(undefined);
   const serverStateRef = useRef<ApplicationMapState | undefined>(undefined);
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
+  const activeWriteRequestRef = useRef<object | undefined>(undefined);
+  const remoteOperationEpochRef = useRef(0);
   const mountedRef = useRef(true);
   const stageRef = useRef<HTMLDivElement>(null);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
   const flowRef = useRef<ReactFlowInstance<MapFlowNode, MapFlowEdge> | undefined>(undefined);
-  const dragStartGraphRef = useRef<ApplicationMapGraph | undefined>(undefined);
-  const pastRef = useRef<ApplicationMapGraph[]>([]);
-  const futureRef = useRef<ApplicationMapGraph[]>([]);
+  const canvasEdgesRef = useRef<ApplicationMapCanvasEdgesHandle | null>(null);
+  const edgeIndexRef = useRef<ApplicationMapEdgeSpatialIndex | undefined>(undefined);
+  edgeIndexRef.current ??= new ApplicationMapEdgeSpatialIndex();
+  const edgeIndex = edgeIndexRef.current;
+  const nodeIndexRef = useRef<ApplicationMapNodeSpatialIndex | undefined>(undefined);
+  nodeIndexRef.current ??= new ApplicationMapNodeSpatialIndex();
+  const nodeIndex = nodeIndexRef.current;
+  const apiNodeIdsRef = useRef<Set<string>>(new Set());
+  const historyRef = useRef(new ApplicationMapPatchHistory());
+  const layoutAbortRef = useRef<AbortController | undefined>(undefined);
+  const historyAbortRef = useRef<AbortController | undefined>(undefined);
+  const edgeIndexRebuildAbortRef = useRef<AbortController | undefined>(undefined);
+  const deferredEdgePositionRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const scanAbortRef = useRef<AbortController | undefined>(undefined);
+  const loadGenerationRef = useRef(0);
+  const activeLoadRef = useRef<
+    { generation: number; reason: 'initial' | 'manual' | 'remote' } | undefined
+  >(undefined);
+  const baselineDiffAbortRef = useRef<AbortController | undefined>(undefined);
+  const baselineDiffIndexRef = useRef<ApplicationMapBaselineDiffIndex | undefined>(undefined);
+  const baselineGraphRef = useRef<ApplicationMapGraph | undefined>(undefined);
+  const pendingBaselineBatchesRef = useRef<
+    Array<{ runtime: ApplicationMapRuntime; batch: ApplicationMapPatchBatch }>
+  >([]);
   const onCanvasRuntimeReady = tab.onCanvasRuntimeReady;
   const requestInspectorTab = tab.requestInspectorTab;
+  const hasRuntime = runtime !== undefined;
 
-  const replaceGraph = useCallback((next: ApplicationMapGraph) => {
-    graphRef.current = next;
-    setGraph(next);
+  const replaceFlowNodes = useCallback((next: MapFlowNode[]) => {
+    flowNodesRef.current = next;
+    flowNodeIndexRef.current = new Map(next.map((node, index) => [node.id, index]));
+    setFlowNodes(next);
   }, []);
+
+  const updateFlowSelection = useCallback(
+    (previousId?: string, nextId?: string) => {
+      if (previousId === nextId) return;
+      const flowState = flowStore.getState();
+      let changed = false;
+      const updateAt = (nodeId: string | undefined, selected: boolean) => {
+        if (!nodeId) return;
+        const index = flowNodeIndexRef.current.get(nodeId);
+        const existing = index === undefined ? undefined : flowNodesRef.current[index];
+        if (index === undefined || !existing || existing.selected === selected) return;
+        const nextNode = { ...existing, selected };
+        // Keep the controlled array identity stable. React Flow's normal
+        // selection reducer scans every node; updating its indexed runtime
+        // means only the previous and next selection subscribers re-render.
+        flowNodesRef.current[index] = nextNode;
+        const internal = flowState.nodeLookup.get(nodeId);
+        if (internal) {
+          const baseZ = existing.zIndex ?? 0;
+          flowState.nodeLookup.set(nodeId, {
+            ...internal,
+            selected,
+            internals: {
+              ...internal.internals,
+              userNode: nextNode,
+              z: baseZ + (selected && flowState.elevateNodesOnSelect ? 1_000 : 0),
+            },
+          });
+        }
+        changed = true;
+      };
+      updateAt(previousId, false);
+      updateAt(nextId, true);
+      if (changed) {
+        flowStore.setState({
+          nodes: flowNodesRef.current,
+          nodeLookup: flowState.nodeLookup,
+        });
+      }
+    },
+    [flowStore],
+  );
+
+  const updateTransientFlowPositions = useCallback(
+    (changes: NodeChange<MapFlowNode>[]) => {
+      const flowState = flowStore.getState();
+      let changed = false;
+      for (const change of changes) {
+        if (change.type !== 'position' || !change.position) continue;
+        const index = flowNodeIndexRef.current.get(change.id);
+        if (index === undefined) continue;
+        const existing = flowNodesRef.current[index];
+        if (!existing) continue;
+        const nextNode: MapFlowNode = {
+          ...existing,
+          position: change.position,
+          ...(change.dragging === undefined ? {} : { dragging: change.dragging }),
+        };
+        flowNodesRef.current[index] = nextNode;
+        const internal = flowState.nodeLookup.get(change.id);
+        if (internal) {
+          flowState.nodeLookup.set(change.id, {
+            ...internal,
+            position: change.position,
+            ...(change.dragging === undefined ? {} : { dragging: change.dragging }),
+            internals: {
+              ...internal.internals,
+              positionAbsolute: change.positionAbsolute ?? change.position,
+              userNode: nextNode,
+            },
+          });
+        }
+        changed = true;
+      }
+      if (changed) {
+        flowStore.setState({
+          nodes: flowNodesRef.current,
+          nodeLookup: flowState.nodeLookup,
+        });
+      }
+    },
+    [flowStore],
+  );
+
+  const projectVisibleFlowNodes = useCallback(
+    (
+      nextRuntime: ApplicationMapRuntime,
+      force = false,
+      additionalNodeIds: readonly string[] = [],
+    ) => {
+      const transientPositions =
+        nodeDraggingRef.current && !force ? pendingPositionsRef.current : undefined;
+
+      const stage = stageRef.current;
+      const width = Math.max(
+        1,
+        stage?.clientWidth || (typeof window === 'undefined' ? 0 : window.innerWidth) || 1280,
+      );
+      const height = Math.max(
+        1,
+        stage?.clientHeight || (typeof window === 'undefined' ? 0 : window.innerHeight) || 800,
+      );
+      const indexedNodes = nodeIndex.queryViewport(
+        canvasViewportRef.current,
+        { width, height },
+        320,
+      );
+      const projectedNodes = indexedNodes.filter((node) =>
+        isRuntimeNodeVisible(nextRuntime, node.id),
+      );
+      const projectedIds = new Set(projectedNodes.map((node) => node.id));
+      const appendNode = (nodeId: string | undefined) => {
+        if (!nodeId || projectedIds.has(nodeId) || !isRuntimeNodeVisible(nextRuntime, nodeId)) {
+          return;
+        }
+        const node = nextRuntime.nodesById.get(nodeId);
+        if (!node) return;
+        projectedIds.add(nodeId);
+        projectedNodes.push(node);
+      };
+      appendNode(selectedNodeIdRef.current);
+      for (const nodeId of transientPositions?.keys() ?? []) appendNode(nodeId);
+      for (const nodeId of connectionPinnedNodeIdsRef.current) appendNode(nodeId);
+      for (const edgeId of [
+        hoveredEdgeIdRef.current,
+        selectedEdgeIdRef.current,
+        reconnectingEdgeIdRef.current,
+      ]) {
+        const edge = edgeId ? nextRuntime.edgesById.get(edgeId) : undefined;
+        if (edge) {
+          appendNode(edge.source);
+          appendNode(edge.target);
+        }
+      }
+      for (const nodeId of additionalNodeIds) appendNode(nodeId);
+
+      const current = flowNodesRef.current;
+      let changed = current.length !== projectedNodes.length;
+      const next = projectedNodes.map((indexedNode, nextIndex) => {
+        const mapNode = nextRuntime.nodesById.get(indexedNode.id);
+        if (!mapNode) return undefined;
+        const currentIndex = flowNodeIndexRef.current.get(mapNode.id);
+        const existing = currentIndex === undefined ? undefined : current[currentIndex];
+        const selected = mapNode.id === selectedNodeIdRef.current;
+        const apiCount = nextRuntime.apiCallCountByNodeId.get(mapNode.id) ?? 0;
+        const transientPosition = transientPositions?.get(mapNode.id);
+        const position = transientPosition ?? mapNode.position;
+        if (
+          existing &&
+          existing.data.mapNode === mapNode &&
+          existing.data.apiCount === apiCount &&
+          existing.position.x === position.x &&
+          existing.position.y === position.y &&
+          existing.selected === selected &&
+          (existing.dragging !== true || transientPosition !== undefined)
+        ) {
+          if (currentIndex !== nextIndex) changed = true;
+          return existing;
+        }
+        changed = true;
+        const nextNode = runtimeNodeToFlowNode(nextRuntime, mapNode, selectedNodeIdRef.current);
+        return transientPosition
+          ? { ...nextNode, position: transientPosition, dragging: existing?.dragging ?? true }
+          : nextNode;
+      });
+      const completeNext = next.filter((node): node is MapFlowNode => Boolean(node));
+      if (completeNext.length !== projectedNodes.length) changed = true;
+      if (!changed) return false;
+      replaceFlowNodes(completeNext);
+      return true;
+    },
+    [nodeIndex, replaceFlowNodes],
+  );
+
+  const refreshInteractiveFlowEdges = useCallback(
+    (nextRuntime?: ApplicationMapRuntime) => {
+      const current = nextRuntime ?? runtimeRef.current;
+      if (!current) {
+        hoveredEdgeIdRef.current = undefined;
+        selectedEdgeIdRef.current = undefined;
+        setHoveredEdgeId(undefined);
+        setSelectedEdgeId(undefined);
+        setFlowEdges([]);
+        return;
+      }
+      const isAvailable = (edgeId?: string) => {
+        if (!edgeId) return false;
+        const edge = current.edgesById.get(edgeId);
+        return Boolean(
+          edge &&
+          isRuntimeNodeVisible(current, edge.source) &&
+          isRuntimeNodeVisible(current, edge.target),
+        );
+      };
+      if (!isAvailable(hoveredEdgeIdRef.current)) {
+        hoveredEdgeIdRef.current = undefined;
+        setHoveredEdgeId(undefined);
+      }
+      if (!isAvailable(selectedEdgeIdRef.current)) {
+        selectedEdgeIdRef.current = undefined;
+        setSelectedEdgeId(undefined);
+      }
+      const interactiveEdgeIds = [
+        hoveredEdgeIdRef.current,
+        selectedEdgeIdRef.current,
+        reconnectingEdgeIdRef.current,
+      ];
+      const interactiveEdges = interactiveEdgeIds.flatMap((edgeId) => {
+        const edge = edgeId ? current.edgesById.get(edgeId) : undefined;
+        return edge ? [edge] : [];
+      });
+      projectVisibleFlowNodes(
+        current,
+        false,
+        interactiveEdges.flatMap((edge) => [edge.source, edge.target]),
+      );
+      setFlowEdges(
+        toInteractiveFlowEdges(current, interactiveEdgeIds, selectedEdgeIdRef.current).filter(
+          (edge) =>
+            flowNodeIndexRef.current.has(edge.source) && flowNodeIndexRef.current.has(edge.target),
+        ),
+      );
+      canvasEdgesRef.current?.redraw();
+    },
+    [projectVisibleFlowNodes],
+  );
+
+  const applySelectedEdgeId = useCallback(
+    (edgeId?: string) => {
+      if (selectedEdgeIdRef.current === edgeId) return;
+      selectedEdgeIdRef.current = edgeId;
+      setSelectedEdgeId(edgeId);
+      refreshInteractiveFlowEdges();
+    },
+    [refreshInteractiveFlowEdges],
+  );
+
+  const applyHoveredEdgeId = useCallback(
+    (edgeId?: string) => {
+      if (hoveredEdgeIdRef.current === edgeId) return;
+      hoveredEdgeIdRef.current = edgeId;
+      setHoveredEdgeId(edgeId);
+      refreshInteractiveFlowEdges();
+    },
+    [refreshInteractiveFlowEdges],
+  );
+
+  const applySelectedNodeId = useCallback(
+    (nodeId?: string) => {
+      const previousId = selectedNodeIdRef.current;
+      selectedNodeIdRef.current = nodeId;
+      setSelectedNodeId(nodeId);
+      updateFlowSelection(previousId, nodeId);
+      if (nodeId) applySelectedEdgeId(undefined);
+    },
+    [applySelectedEdgeId, updateFlowSelection],
+  );
 
   const markDirty = useCallback((next: boolean) => {
     dirtyRef.current = next;
@@ -272,62 +765,424 @@ function ApplicationMapWorkspaceInner({
 
   const bumpHistory = useCallback(() => setHistoryVersion((value) => value + 1), []);
 
-  const pushHistory = useCallback(
-    (previous: ApplicationMapGraph) => {
-      pastRef.current.push(cloneGraph(previous));
-      if (pastRef.current.length > MAX_HISTORY) pastRef.current.shift();
-      futureRef.current = [];
-      bumpHistory();
+  const cancelPendingLayout = useCallback(() => {
+    const pending = layoutAbortRef.current;
+    if (!pending) return;
+    layoutAbortRef.current = undefined;
+    pending.abort();
+    if (mountedRef.current) setLayouting(false);
+  }, []);
+
+  const cancelPendingHistory = useCallback(() => {
+    const pending = historyAbortRef.current;
+    if (!pending) return;
+    historyAbortRef.current = undefined;
+    pending.abort();
+    if (mountedRef.current) setHistoryApplying(false);
+  }, []);
+
+  const invalidatePendingLoadForLocalInteraction = useCallback(() => {
+    const activeLoad = activeLoadRef.current;
+    if (!activeLoad) return;
+    loadGenerationRef.current += 1;
+    activeLoadRef.current = undefined;
+    setLoading(false);
+    if (activeLoad.reason === 'remote') setRemoteUpdateAvailable(true);
+  }, []);
+
+  const initializeBaselineDiff = useCallback(
+    (nextRuntime: ApplicationMapRuntime, baselineGraph?: ApplicationMapGraph) => {
+      baselineDiffAbortRef.current?.abort();
+      baselineGraphRef.current = baselineGraph;
+      baselineDiffIndexRef.current = undefined;
+      pendingBaselineBatchesRef.current = [];
+      setBaselineDiff(undefined);
+      if (!baselineGraph) return;
+      const controller = new AbortController();
+      baselineDiffAbortRef.current = controller;
+      void diffApplicationMapRuntimeAgainstGraphAsync(baselineGraph, nextRuntime, controller.signal)
+        .then(async (diff) => {
+          if (
+            controller.signal.aborted ||
+            !mountedRef.current ||
+            baselineGraphRef.current !== baselineGraph
+          ) {
+            return;
+          }
+          const index = await ApplicationMapBaselineDiffIndex.createAsync(baselineGraph, diff, {
+            signal: controller.signal,
+          });
+          // Commits made while the worker or cooperative index preparation is
+          // running stay in the queue. Drain detached batches until a
+          // synchronous empty check succeeds, then publish the tracker once.
+          while (pendingBaselineBatchesRef.current.length > 0) {
+            const pendingBatches = pendingBaselineBatchesRef.current;
+            pendingBaselineBatchesRef.current = [];
+            for (const pending of pendingBatches) {
+              await index.applyAsync(pending.runtime, pending.batch, {
+                signal: controller.signal,
+              });
+            }
+          }
+          if (
+            controller.signal.aborted ||
+            !mountedRef.current ||
+            baselineGraphRef.current !== baselineGraph
+          ) {
+            return;
+          }
+          baselineDiffIndexRef.current = index;
+          setBaselineDiff(index.snapshot());
+        })
+        .catch((nextError: unknown) => {
+          if ((nextError as { name?: string }).name !== 'AbortError' && mountedRef.current) {
+            setError(nextError instanceof Error ? nextError.message : String(nextError));
+          }
+        })
+        .finally(() => {
+          if (baselineDiffAbortRef.current === controller) {
+            baselineDiffAbortRef.current = undefined;
+          }
+        });
     },
-    [bumpHistory],
+    [],
   );
 
-  const commitGraph = useCallback(
-    (next: ApplicationMapGraph, options?: { record?: boolean; dirty?: boolean }) => {
-      const current = graphRef.current;
+  const replaceFlowFromRuntime = useCallback(
+    (nextRuntime: ApplicationMapRuntime) => {
+      const selected = selectedNodeIdRef.current;
+      if (selected && !isRuntimeNodeVisible(nextRuntime, selected)) {
+        selectedNodeIdRef.current = undefined;
+        setSelectedNodeId(undefined);
+      }
+      const nextViewport = nextRuntime.graphMeta.viewport as Viewport;
+      canvasViewportRef.current = nextViewport;
+      canvasEdgesRef.current?.setTransientNodePositions(undefined);
+      canvasEdgesRef.current?.setViewport(nextViewport);
+      void flowRef.current?.setViewport(nextViewport);
+      resetApplicationMapApiNodeIds(apiNodeIdsRef.current, nextRuntime);
+      resetApplicationMapNodeSpatialIndex(nodeIndex, nextRuntime);
+      projectVisibleFlowNodes(nextRuntime, true);
+      hoveredEdgeIdRef.current = undefined;
+      selectedEdgeIdRef.current = undefined;
+      setHoveredEdgeId(undefined);
+      setSelectedEdgeId(undefined);
+      setFlowEdges([]);
+      resetApplicationMapEdgeSpatialIndex(edgeIndex, nextRuntime);
+      canvasEdgesRef.current?.redraw();
+    },
+    [edgeIndex, nodeIndex, projectVisibleFlowNodes],
+  );
+
+  const publishRuntime = useCallback(
+    (nextRuntime: ApplicationMapRuntime) => {
+      runtimeRef.current = nextRuntime;
+      setRuntime(nextRuntime);
+      markDirty(isApplicationMapRuntimeDirty(nextRuntime));
+    },
+    [markDirty],
+  );
+
+  const publishTransientEdgePositions = useCallback(() => {
+    const deferred = deferredEdgePositionRef.current;
+    const dragging = nodeDraggingRef.current ? pendingPositionsRef.current : undefined;
+    if (deferred.size === 0) {
+      canvasEdgesRef.current?.setTransientNodePositions(
+        dragging && dragging.size > 0 ? dragging : undefined,
+      );
+      return;
+    }
+    if (!dragging || dragging.size === 0) {
+      canvasEdgesRef.current?.setTransientNodePositions(deferred);
+      return;
+    }
+    const combined = new Map(deferred);
+    for (const [nodeId, position] of dragging) combined.set(nodeId, position);
+    canvasEdgesRef.current?.setTransientNodePositions(combined);
+  }, []);
+
+  const cancelPendingEdgeIndexRebuild = useCallback(() => {
+    const pending = edgeIndexRebuildAbortRef.current;
+    if (!pending) return;
+    edgeIndexRebuildAbortRef.current = undefined;
+    pending.abort();
+  }, []);
+
+  const scheduleEdgeIndexRebuild = useCallback(
+    (nextRuntime: ApplicationMapRuntime, batch: ApplicationMapPatchBatch) => {
+      cancelPendingEdgeIndexRebuild();
+      for (const patch of batch.patches) {
+        if (patch.kind === 'position') {
+          const node = nextRuntime.nodesById.get(patch.nodeId);
+          if (node) deferredEdgePositionRef.current.set(node.id, node.position);
+        } else if (patch.kind === 'node' && patch.action === 'upsert') {
+          const indexed = edgeIndex.getNode(patch.node.id);
+          const node = nextRuntime.nodesById.get(patch.node.id);
+          if (
+            indexed &&
+            node &&
+            (indexed.position.x !== node.position.x || indexed.position.y !== node.position.y)
+          ) {
+            deferredEdgePositionRef.current.set(node.id, node.position);
+          }
+        } else if (patch.kind === 'node' && patch.action === 'remove') {
+          deferredEdgePositionRef.current.delete(patch.nodeId);
+        }
+      }
+      publishTransientEdgePositions();
+
+      const controller = new AbortController();
+      edgeIndexRebuildAbortRef.current = controller;
+      void prepareApplicationMapEdgeSpatialIndex(nextRuntime, edgeIndex.cellSize, {
+        signal: controller.signal,
+        chunkSize: 32,
+        yieldControl: yieldApplicationMapEdgeIndexWork,
+      })
+        .then((preparedIndex) => {
+          const latest = runtimeRef.current;
+          if (
+            controller.signal.aborted ||
+            !mountedRef.current ||
+            !isSameApplicationMapMutationSnapshot(latest, nextRuntime)
+          ) {
+            return;
+          }
+          edgeIndex.replaceWith(preparedIndex);
+          deferredEdgePositionRef.current.clear();
+          publishTransientEdgePositions();
+          canvasEdgesRef.current?.redraw();
+        })
+        .catch((nextError: unknown) => {
+          if ((nextError as { name?: string }).name !== 'AbortError' && mountedRef.current) {
+            setError(nextError instanceof Error ? nextError.message : String(nextError));
+          }
+        })
+        .finally(() => {
+          if (edgeIndexRebuildAbortRef.current === controller) {
+            edgeIndexRebuildAbortRef.current = undefined;
+          }
+        });
+    },
+    [cancelPendingEdgeIndexRebuild, edgeIndex, publishTransientEdgePositions],
+  );
+
+  const syncOrRebuildEdgeIndex = useCallback(
+    (
+      previousRuntime: ApplicationMapRuntime,
+      nextRuntime: ApplicationMapRuntime,
+      batch: ApplicationMapPatchBatch,
+    ) => {
+      const alreadyRebuilding = edgeIndexRebuildAbortRef.current !== undefined;
       if (
-        current &&
-        fingerprintApplicationMapValue(current) === fingerprintApplicationMapValue(next)
+        !alreadyRebuilding &&
+        syncApplicationMapPatchesToEdgeIndex(edgeIndex, previousRuntime, nextRuntime, batch)
       ) {
         return;
       }
-      if (current && options?.record !== false) pushHistory(current);
-      replaceGraph(next);
-      if (options?.dirty !== false) markDirty(true);
+      scheduleEdgeIndexRebuild(nextRuntime, batch);
     },
-    [markDirty, pushHistory, replaceGraph],
+    [edgeIndex, scheduleEdgeIndexRebuild],
+  );
+
+  const adoptPreparedEdgeIndex = useCallback(
+    (preparedIndex: ApplicationMapEdgeSpatialIndex) => {
+      cancelPendingEdgeIndexRebuild();
+      edgeIndex.replaceWith(preparedIndex);
+      deferredEdgePositionRef.current.clear();
+      publishTransientEdgePositions();
+    },
+    [cancelPendingEdgeIndexRebuild, edgeIndex, publishTransientEdgePositions],
+  );
+
+  const installRuntime = useCallback(
+    (
+      nextRuntime: ApplicationMapRuntime,
+      resetHistory = true,
+      nextBaselineGraph = baselineGraphRef.current,
+    ) => {
+      cancelPendingLayout();
+      cancelPendingHistory();
+      cancelPendingEdgeIndexRebuild();
+      deferredEdgePositionRef.current.clear();
+      pendingPositionsRef.current = new Map();
+      outlineRuntimeRef.current = nextRuntime;
+      publishRuntime(nextRuntime);
+      replaceFlowFromRuntime(nextRuntime);
+      initializeBaselineDiff(nextRuntime, nextBaselineGraph);
+      if (resetHistory) {
+        historyRef.current.clear();
+        bumpHistory();
+      }
+    },
+    [
+      bumpHistory,
+      cancelPendingEdgeIndexRebuild,
+      cancelPendingHistory,
+      cancelPendingLayout,
+      initializeBaselineDiff,
+      publishRuntime,
+      replaceFlowFromRuntime,
+    ],
+  );
+
+  const fitApplicationMap = useCallback((duration = 220) => {
+    const current = runtimeRef.current;
+    const instance = flowRef.current;
+    if (!current || !instance) return;
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const nodeId of current.nodeOrder) {
+      if (!isRuntimeNodeVisible(current, nodeId)) continue;
+      const node = current.nodesById.get(nodeId);
+      if (!node) continue;
+      minX = Math.min(minX, node.position.x);
+      minY = Math.min(minY, node.position.y);
+      maxX = Math.max(maxX, node.position.x + APPLICATION_MAP_NODE_WIDTH);
+      maxY = Math.max(maxY, node.position.y + APPLICATION_MAP_NODE_HEIGHT);
+    }
+    if (!Number.isFinite(minX)) return;
+    void instance.fitBounds(
+      {
+        x: minX,
+        y: minY,
+        width: Math.max(APPLICATION_MAP_NODE_WIDTH, maxX - minX),
+        height: Math.max(APPLICATION_MAP_NODE_HEIGHT, maxY - minY),
+      },
+      { padding: 0.18, duration },
+    );
+  }, []);
+
+  const syncFlowForBatch = useCallback(
+    (
+      _previousRuntime: ApplicationMapRuntime,
+      nextRuntime: ApplicationMapRuntime,
+      _batch: ApplicationMapPatchBatch,
+    ) => {
+      projectVisibleFlowNodes(nextRuntime, true);
+    },
+    [projectVisibleFlowNodes],
+  );
+
+  const commitRuntimeBatch = useCallback(
+    (batch: ApplicationMapPatchBatch, options: { record?: boolean } = {}) => {
+      const current = runtimeRef.current;
+      if (!current || batch.patches.length === 0) return false;
+      cancelPendingHistory();
+      const record = options.record !== false;
+      const result = record
+        ? historyRef.current.commit(current, batch)
+        : applyApplicationMapPatchBatch(current, batch);
+      if (!result.changed) return false;
+      invalidatePendingLoadForLocalInteraction();
+      const appliedBatch = result.change?.forward ?? batch;
+      if (patchBatchAffectsOutline(appliedBatch)) outlineRuntimeRef.current = result.runtime;
+      syncApplicationMapApiNodeIds(apiNodeIdsRef.current, result.runtime, appliedBatch);
+      syncOrRebuildEdgeIndex(current, result.runtime, appliedBatch);
+      syncApplicationMapPatchesToNodeIndex(nodeIndex, current, result.runtime, appliedBatch);
+      const selected = selectedNodeIdRef.current;
+      if (selected && !isRuntimeNodeVisible(result.runtime, selected)) {
+        applySelectedNodeId(undefined);
+      }
+      const baselineIndex = baselineDiffIndexRef.current;
+      if (baselineIndex) {
+        baselineIndex.apply(result.runtime, appliedBatch);
+        setBaselineDiff(baselineIndex.snapshot());
+      } else if (baselineGraphRef.current) {
+        const baselineController = baselineDiffAbortRef.current;
+        if (baselineController && !baselineController.signal.aborted) {
+          pendingBaselineBatchesRef.current.push({ runtime: result.runtime, batch: appliedBatch });
+        } else {
+          initializeBaselineDiff(result.runtime, baselineGraphRef.current);
+        }
+      }
+      syncFlowForBatch(current, result.runtime, appliedBatch);
+      publishRuntime(result.runtime);
+      refreshInteractiveFlowEdges(result.runtime);
+      canvasEdgesRef.current?.redraw();
+      if (record) bumpHistory();
+      return true;
+    },
+    [
+      bumpHistory,
+      cancelPendingHistory,
+      initializeBaselineDiff,
+      invalidatePendingLoadForLocalInteraction,
+      nodeIndex,
+      applySelectedNodeId,
+      publishRuntime,
+      refreshInteractiveFlowEdges,
+      syncOrRebuildEdgeIndex,
+      syncFlowForBatch,
+    ],
   );
 
   const loadServer = useCallback(
     async (reason: 'initial' | 'manual' | 'remote' = 'manual') => {
+      const loadGeneration = ++loadGenerationRef.current;
+      const runtimeAtLoadStart = runtimeRef.current;
+      remoteOperationEpochRef.current += 1;
+      activeWriteRequestRef.current = undefined;
+      savingRef.current = false;
+      setSaving(false);
+      scanAbortRef.current?.abort();
+      scanAbortRef.current = undefined;
+      setScanning(false);
+      cancelPendingLayout();
+      cancelPendingHistory();
       if (!applicationId) {
         setLoading(false);
         setError('当前 Shell 没有 applicationId，无法打开应用地图。');
         return;
       }
+      activeLoadRef.current = { generation: loadGeneration, reason };
       setLoading(true);
       setError(undefined);
       try {
         const nextState = await loadApplicationMap(pluginContext, applicationId);
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || loadGenerationRef.current !== loadGeneration) return;
+        const latestRuntime = runtimeRef.current;
+        if (
+          (runtimeAtLoadStart &&
+            !isSameApplicationMapMutationSnapshot(latestRuntime, runtimeAtLoadStart)) ||
+          (!runtimeAtLoadStart && latestRuntime)
+        ) {
+          activeLoadRef.current = undefined;
+          setRemoteUpdateAvailable(true);
+          feedback.notifications?.info?.('加载期间本地地图已修改，已保留本地草稿');
+          return;
+        }
         serverStateRef.current = nextState;
         setServerState(nextState);
-        replaceGraph(cloneGraph(nextState.draft));
-        pastRef.current = [];
-        futureRef.current = [];
-        bumpHistory();
-        markDirty(false);
+        installRuntime(
+          createApplicationMapRuntime(nextState.draft),
+          true,
+          nextState.baseline?.graph,
+        );
         setConflict(false);
         setRemoteUpdateAvailable(false);
         if (reason !== 'initial') feedback.notifications?.success?.('已加载服务器上的最新应用地图');
       } catch (nextError) {
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || loadGenerationRef.current !== loadGeneration) return;
         setError(nextError instanceof Error ? nextError.message : String(nextError));
       } finally {
-        if (mountedRef.current) setLoading(false);
+        if (mountedRef.current && loadGenerationRef.current === loadGeneration) {
+          if (activeLoadRef.current?.generation === loadGeneration) {
+            activeLoadRef.current = undefined;
+          }
+          setLoading(false);
+        }
       }
     },
-    [applicationId, bumpHistory, feedback.notifications, markDirty, pluginContext, replaceGraph],
+    [
+      applicationId,
+      cancelPendingHistory,
+      cancelPendingLayout,
+      feedback.notifications,
+      installRuntime,
+      pluginContext,
+    ],
   );
 
   useEffect(() => {
@@ -335,17 +1190,37 @@ function ApplicationMapWorkspaceInner({
     void loadServer('initial');
     return () => {
       mountedRef.current = false;
+      loadGenerationRef.current += 1;
+      remoteOperationEpochRef.current += 1;
+      activeLoadRef.current = undefined;
+      activeWriteRequestRef.current = undefined;
+      savingRef.current = false;
+      scanAbortRef.current?.abort();
       clearApplicationMapEditorSnapshot(applicationId);
     };
   }, [applicationId, loadServer]);
 
   const save = useCallback(async (): Promise<ApplicationMapState | undefined> => {
-    const currentGraph = graphRef.current;
+    const currentRuntime = runtimeRef.current;
     const currentState = serverStateRef.current;
-    if (!applicationId || !currentGraph || !currentState || savingRef.current || conflict)
+    if (
+      !applicationId ||
+      applicationIdRef.current !== applicationId ||
+      !currentRuntime ||
+      !currentState ||
+      activeLoadRef.current ||
+      savingRef.current ||
+      layoutAbortRef.current ||
+      historyAbortRef.current ||
+      conflict
+    )
       return undefined;
-    const savingGraph = cloneGraph(currentGraph);
-    const savingFingerprint = fingerprintApplicationMapValue(savingGraph);
+    const savingVersion = currentRuntime.mutationVersion;
+    const savingViewport = { ...canvasViewportRef.current };
+    const savingGraph = applicationMapRuntimeToGraphWithViewport(currentRuntime, savingViewport);
+    const operationEpoch = remoteOperationEpochRef.current;
+    const writeRequest = {};
+    activeWriteRequestRef.current = writeRequest;
     savingRef.current = true;
     setSaving(true);
     setError(undefined);
@@ -356,18 +1231,36 @@ function ApplicationMapWorkspaceInner({
         currentState.revision,
         savingGraph,
       );
-      if (!mountedRef.current) return nextState;
+      if (
+        !mountedRef.current ||
+        activeWriteRequestRef.current !== writeRequest ||
+        remoteOperationEpochRef.current !== operationEpoch ||
+        applicationIdRef.current !== applicationId
+      ) {
+        return undefined;
+      }
       serverStateRef.current = nextState;
       setServerState(nextState);
-      const latest = graphRef.current;
-      if (latest && fingerprintApplicationMapValue(latest) === savingFingerprint) {
-        replaceGraph(cloneGraph(nextState.draft));
-        markDirty(false);
+      const latest = runtimeRef.current;
+      if (latest && latest.mutationVersion >= savingVersion) {
+        publishRuntime(
+          withPersistedApplicationMapViewport(
+            markApplicationMapRuntimeSaved(latest, savingVersion),
+            savingViewport,
+          ),
+        );
       }
       setConflict(false);
       return nextState;
     } catch (nextError) {
-      if (!mountedRef.current) return undefined;
+      if (
+        !mountedRef.current ||
+        activeWriteRequestRef.current !== writeRequest ||
+        remoteOperationEpochRef.current !== operationEpoch ||
+        applicationIdRef.current !== applicationId
+      ) {
+        return undefined;
+      }
       if (isApplicationMapRevisionConflict(nextError)) {
         setConflict(true);
         setError('服务器地图已更新，自动保存已暂停。本地草稿不会被覆盖。');
@@ -376,46 +1269,88 @@ function ApplicationMapWorkspaceInner({
       }
       return undefined;
     } finally {
-      savingRef.current = false;
-      if (mountedRef.current) setSaving(false);
+      if (activeWriteRequestRef.current === writeRequest) {
+        activeWriteRequestRef.current = undefined;
+        savingRef.current = false;
+        if (mountedRef.current) setSaving(false);
+      }
     }
-  }, [applicationId, conflict, markDirty, pluginContext, replaceGraph]);
+  }, [applicationId, conflict, pluginContext, publishRuntime]);
 
   useEffect(() => {
-    if (!dirty || conflict || saving || loading) return undefined;
+    if (!dirty || conflict || saving || loading || interacting || layouting || historyApplying)
+      return undefined;
     const timer = window.setTimeout(() => void save(), 1000);
     return () => window.clearTimeout(timer);
-  }, [conflict, dirty, graph, loading, save, saving]);
+  }, [
+    conflict,
+    dirty,
+    historyApplying,
+    interacting,
+    layouting,
+    loading,
+    runtime?.mutationVersion,
+    save,
+    saving,
+  ]);
 
   const scan = useCallback(async () => {
-    if (!applicationId || !graphRef.current || scanning) return;
+    if (!applicationId || !runtimeRef.current || scanning) return;
+    invalidatePendingLoadForLocalInteraction();
+    cancelPendingLayout();
+    cancelPendingHistory();
+    scanAbortRef.current?.abort();
+    const controller = new AbortController();
+    scanAbortRef.current = controller;
     setScanning(true);
     setError(undefined);
     try {
-      const scanned = await scanApplicationMap(pluginContext, {
+      const rawGraph = await scanApplicationMap(pluginContext, {
         applicationId,
-        applicationName: applicationName ?? graphRef.current.name.replace(/\s*·\s*应用地图$/, ''),
+        applicationName:
+          applicationName ?? runtimeRef.current.graphMeta.name.replace(/\s*·\s*应用地图$/, ''),
+        layout: false,
       });
-      const current = graphRef.current;
+      const scanned = await layoutApplicationMapGraphAsync(
+        rawGraph,
+        'horizontal',
+        controller.signal,
+      );
+      if (controller.signal.aborted || !mountedRef.current) return;
+      const currentRuntime = runtimeRef.current;
+      if (!currentRuntime) return;
+      const currentGraph = applicationMapRuntimeToGraphWithViewport(
+        currentRuntime,
+        canvasViewportRef.current,
+      );
       const next =
-        current.nodes.length === 0 ? scanned : mergeObservedApplicationMap(current, scanned);
-      commitGraph(next);
+        currentRuntime.nodeOrder.length === 0
+          ? scanned
+          : mergeObservedApplicationMap(currentGraph, scanned);
+      installRuntime(createDirtyBoundaryRuntime(currentRuntime, next));
       feedback.notifications?.success?.(
         `扫描完成：${next.nodes.length} 个节点，${next.diagnostics.length} 条诊断`,
       );
-      requestAnimationFrame(
-        () => void flowRef.current?.fitView({ padding: 0.18, duration: 260, maxZoom: 1 }),
-      );
+      requestAnimationFrame(() => fitApplicationMap(260));
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : String(nextError));
+      if ((nextError as { name?: string }).name !== 'AbortError' && mountedRef.current) {
+        setError(nextError instanceof Error ? nextError.message : String(nextError));
+      }
     } finally {
-      setScanning(false);
+      if (scanAbortRef.current === controller) {
+        scanAbortRef.current = undefined;
+        if (mountedRef.current) setScanning(false);
+      }
     }
   }, [
     applicationId,
     applicationName,
-    commitGraph,
+    cancelPendingHistory,
+    cancelPendingLayout,
     feedback.notifications,
+    fitApplicationMap,
+    installRuntime,
+    invalidatePendingLoadForLocalInteraction,
     pluginContext,
     scanning,
   ]);
@@ -427,9 +1362,9 @@ function ApplicationMapWorkspaceInner({
       parentId?: string,
       interactionKind?: ApplicationMapInteractionKind,
     ) => {
-      const current = graphRef.current;
+      const current = runtimeRef.current;
       if (!current) return;
-      const parent = current.nodes.find((node) => node.id === parentId);
+      const parent = parentId ? current.nodesById.get(parentId) : undefined;
       const id = createId(kind);
       const newNode: ApplicationMapNodeContract = {
         id,
@@ -441,79 +1376,89 @@ function ApplicationMapWorkspaceInner({
           (parent
             ? { x: parent.position.x + 330, y: parent.position.y + 60 }
             : {
-                x: 120 + (current.nodes.length % 4) * 50,
-                y: 120 + (current.nodes.length % 6) * 80,
+                x: 120 + (current.nodeOrder.length % 4) * 50,
+                y: 120 + (current.nodeOrder.length % 6) * 80,
               }),
         spec: createEmptyApplicationMapNodeSpec(),
         syncStatus: 'planned',
       };
-      const next = cloneGraph(current);
-      next.nodes.push(newNode);
+      const patches: ApplicationMapPatch[] = [createNodeUpsertPatch(newNode)];
       if (parent) {
         const relation = relationFor(parent, newNode);
-        next.edges.push({
-          id: createId('edge'),
-          source: parent.id,
-          target: id,
-          relation,
-          origin: 'manual',
-        });
+        patches.push(
+          createEdgeUpsertPatch({
+            id: createId('edge'),
+            source: parent.id,
+            target: id,
+            relation,
+            origin: 'manual',
+          }),
+        );
       }
-      commitGraph(next);
-      setSelectedNodeId(id);
+      commitRuntimeBatch(createApplicationMapPatchBatch(patches, 'add node'));
+      applySelectedNodeId(id);
       requestInspectorTab?.(APPLICATION_MAP_INSPECTOR_ID);
       setContextMenu(undefined);
     },
-    [commitGraph, requestInspectorTab],
+    [applySelectedNodeId, commitRuntimeBatch, requestInspectorTab],
   );
 
   const deleteNode = useCallback(
     (nodeId: string) => {
-      const current = graphRef.current;
-      const node = current?.nodes.find((item) => item.id === nodeId);
+      const current = runtimeRef.current;
+      const node = current?.nodesById.get(nodeId);
       if (!current || !node || node.kind === 'application') return;
-      const next = cloneGraph(current);
+      const patches: ApplicationMapPatch[] = [];
       if (node.observed && node.binding?.sourceKey) {
-        next.ignoredSourceKeys = Array.from(
-          new Set([...next.ignoredSourceKeys, node.binding.sourceKey]),
+        patches.push(
+          createGraphMetaPatch({
+            ignoredSourceKeys: Array.from(
+              new Set([...current.graphMeta.ignoredSourceKeys, node.binding.sourceKey]),
+            ),
+          }),
         );
       }
-      next.nodes = next.nodes.filter((item) => item.id !== nodeId);
-      next.edges = next.edges.filter((edge) => edge.source !== nodeId && edge.target !== nodeId);
-      next.diagnostics = next.diagnostics.filter((item) => item.nodeId !== nodeId);
-      commitGraph(next);
-      if (selectedNodeId === nodeId) setSelectedNodeId(undefined);
+      patches.push(
+        createGraphMetaPatch({
+          diagnostics: current.graphMeta.diagnostics.filter((item) => item.nodeId !== nodeId),
+        }),
+        createNodeRemovePatch(nodeId),
+      );
+      commitRuntimeBatch(createApplicationMapPatchBatch(patches, 'delete node'));
+      if (selectedNodeIdRef.current === nodeId) applySelectedNodeId(undefined);
     },
-    [commitGraph, selectedNodeId],
+    [applySelectedNodeId, commitRuntimeBatch],
   );
 
   const acceptObservedNode = useCallback(
     (nodeId: string) => {
-      const current = graphRef.current;
-      const node = current?.nodes.find((item) => item.id === nodeId);
+      const current = runtimeRef.current;
+      const node = current?.nodesById.get(nodeId);
       if (!current || !node?.observed || !['unreviewed', 'drift'].includes(node.syncStatus)) {
         return;
       }
-      const next = cloneGraph(current);
-      next.nodes = next.nodes.map((item) =>
-        item.id === nodeId ? { ...item, syncStatus: 'in-sync' as const } : item,
-      );
-      next.edges = next.edges.map((edge) =>
-        edge.origin === 'scan' &&
-        (edge.source === nodeId || edge.target === nodeId) &&
-        ['unreviewed', 'drift'].includes(edge.syncStatus ?? '')
-          ? { ...edge, syncStatus: 'in-sync' as const }
-          : edge,
-      );
-      commitGraph(next);
+      const incidentEdgeIds = new Set([
+        ...(current.incomingEdgeIdsByNodeId.get(nodeId) ?? []),
+        ...(current.outgoingEdgeIdsByNodeId.get(nodeId) ?? []),
+      ]);
+      const patches: ApplicationMapPatch[] = [
+        createNodeUpsertPatch({ ...node, syncStatus: 'in-sync' as const }),
+      ];
+      for (const edgeId of incidentEdgeIds) {
+        const edge = current.edgesById.get(edgeId);
+        if (edge?.origin === 'scan' && ['unreviewed', 'drift'].includes(edge.syncStatus ?? '')) {
+          patches.push(createEdgeUpsertPatch({ ...edge, syncStatus: 'in-sync' as const }));
+        }
+      }
+      commitRuntimeBatch(createApplicationMapPatchBatch(patches, 'accept observed node'));
     },
-    [commitGraph],
+    [commitRuntimeBatch],
   );
 
   const duplicateNode = useCallback(
     (nodeId: string) => {
-      const current = graphRef.current;
-      const source = current?.nodes.find((item) => item.id === nodeId);
+      const current = runtimeRef.current;
+      const source = current?.nodesById.get(nodeId);
       if (!current || !source) return;
       const id = createId(source.kind);
       const copy = cloneApplicationMapValue(source);
@@ -523,106 +1468,384 @@ function ApplicationMapWorkspaceInner({
       delete copy.binding;
       delete copy.observed;
       copy.syncStatus = 'planned';
-      const next = cloneGraph(current);
-      next.nodes.push(copy);
-      commitGraph(next);
-      setSelectedNodeId(id);
+      commitRuntimeBatch(
+        createApplicationMapPatchBatch([createNodeUpsertPatch(copy)], 'duplicate node'),
+      );
+      applySelectedNodeId(id);
     },
-    [commitGraph],
+    [applySelectedNodeId, commitRuntimeBatch],
   );
 
   const updateNode = useCallback(
     (nodeId: string, updater: (node: ApplicationMapNodeContract) => ApplicationMapNodeContract) => {
-      const current = graphRef.current;
-      if (!current) return;
-      const next = cloneGraph(current);
-      let changed = false;
-      next.nodes = next.nodes.map((node) => {
-        if (node.id !== nodeId) return node;
-        changed = true;
-        return updater(node);
-      });
-      if (changed) commitGraph(next);
+      const current = runtimeRef.current;
+      const node = current?.nodesById.get(nodeId);
+      if (!node) return;
+      commitRuntimeBatch(
+        createApplicationMapPatchBatch([createNodeUpsertPatch(updater(node))], 'update node'),
+      );
     },
-    [commitGraph],
+    [commitRuntimeBatch],
   );
 
   const selectNode = useCallback(
     (nodeId?: string) => {
-      setSelectedNodeId(nodeId);
+      applySelectedNodeId(nodeId);
       if (nodeId) requestInspectorTab?.(APPLICATION_MAP_INSPECTOR_ID);
     },
-    [requestInspectorTab],
+    [applySelectedNodeId, requestInspectorTab],
   );
 
   const focusNode = useCallback((nodeId: string) => {
-    const node = graphRef.current?.nodes.find((item) => item.id === nodeId);
+    const node = runtimeRef.current?.nodesById.get(nodeId);
     if (!node) return;
-    void flowRef.current?.fitView({
-      nodes: [{ id: nodeId }],
-      padding: 0.8,
-      duration: 260,
-      maxZoom: 1.2,
-    });
+    const currentZoom = flowRef.current?.getZoom() ?? zoomRef.current;
+    void flowRef.current?.setCenter(
+      node.position.x + APPLICATION_MAP_NODE_WIDTH / 2,
+      node.position.y + APPLICATION_MAP_NODE_HEIGHT / 2,
+      { zoom: Math.min(1.2, Math.max(0.75, currentZoom)), duration: 260 },
+    );
   }, []);
 
-  const undo = useCallback(() => {
-    const current = graphRef.current;
-    const previous = pastRef.current.pop();
-    if (!current || !previous) return;
-    futureRef.current.push(cloneGraph(current));
-    replaceGraph(previous);
-    markDirty(true);
-    bumpHistory();
-  }, [bumpHistory, markDirty, replaceGraph]);
+  const scheduleViewportUiUpdate = useCallback(
+    (viewport: Viewport) => {
+      canvasViewportRef.current = viewport;
+      pendingZoomRef.current = viewport.zoom;
+      zoomRef.current = viewport.zoom;
+      const nextNodeLod: ApplicationMapNodeLod =
+        viewport.zoom < NODE_LOW_DETAIL_ZOOM
+          ? 'low'
+          : viewport.zoom < NODE_FULL_DETAIL_ZOOM
+            ? 'medium'
+            : 'full';
+      if (nextNodeLod !== nodeLodRef.current) {
+        nodeLodRef.current = nextNodeLod;
+        setNodeLod(nextNodeLod);
+      }
+      const nextLabelsVisible = viewport.zoom >= EDGE_LABEL_DETAIL_ZOOM;
+      if (nextLabelsVisible !== edgeLabelsVisibleRef.current) {
+        edgeLabelsVisibleRef.current = nextLabelsVisible;
+        setEdgeLabelsVisible(nextLabelsVisible);
+      }
+      if (zoomFrameRef.current !== undefined) return;
+      zoomFrameRef.current = window.requestAnimationFrame(() => {
+        zoomFrameRef.current = undefined;
+        setZoom(pendingZoomRef.current);
+        const current = runtimeRef.current;
+        if (current && projectVisibleFlowNodes(current)) {
+          refreshInteractiveFlowEdges(current);
+        }
+      });
+    },
+    [projectVisibleFlowNodes, refreshInteractiveFlowEdges],
+  );
 
-  const redo = useCallback(() => {
-    const current = graphRef.current;
-    const next = futureRef.current.pop();
-    if (!current || !next) return;
-    pastRef.current.push(cloneGraph(current));
-    replaceGraph(next);
-    markDirty(true);
-    bumpHistory();
-  }, [bumpHistory, markDirty, replaceGraph]);
+  const applyHistoryStep = useCallback(
+    (direction: 'undo' | 'redo') => {
+      if (historyAbortRef.current) return;
+      cancelPendingLayout();
+      const current = runtimeRef.current;
+      if (!current) return;
+      const history = historyRef.current;
+      const entry = direction === 'undo' ? history.peekUndo() : history.peekRedo();
+      if (!entry) return;
+      invalidatePendingLoadForLocalInteraction();
+      const batch = direction === 'undo' ? entry.inverse : entry.forward;
+
+      if (
+        batch.label !== 'auto layout' ||
+        batch.patches.length < COOPERATIVE_LAYOUT_HISTORY_PATCH_THRESHOLD
+      ) {
+        const result = direction === 'undo' ? history.undo(current) : history.redo(current);
+        if (!result) return;
+        if (patchBatchAffectsOutline(batch)) outlineRuntimeRef.current = result.runtime;
+        syncApplicationMapApiNodeIds(apiNodeIdsRef.current, result.runtime, batch);
+        syncOrRebuildEdgeIndex(current, result.runtime, batch);
+        syncApplicationMapPatchesToNodeIndex(nodeIndex, current, result.runtime, batch);
+        const selected = selectedNodeIdRef.current;
+        if (selected && !isRuntimeNodeVisible(result.runtime, selected)) {
+          applySelectedNodeId(undefined);
+        }
+        const baselineIndex = baselineDiffIndexRef.current;
+        if (baselineIndex) {
+          baselineIndex.apply(result.runtime, batch);
+          setBaselineDiff(baselineIndex.snapshot());
+        } else if (baselineGraphRef.current) {
+          const baselineController = baselineDiffAbortRef.current;
+          if (baselineController && !baselineController.signal.aborted) {
+            pendingBaselineBatchesRef.current.push({ runtime: result.runtime, batch });
+          } else {
+            initializeBaselineDiff(result.runtime, baselineGraphRef.current);
+          }
+        }
+        syncFlowForBatch(current, result.runtime, batch);
+        publishRuntime(result.runtime);
+        refreshInteractiveFlowEdges(result.runtime);
+        canvasEdgesRef.current?.redraw();
+        bumpHistory();
+        return;
+      }
+
+      const controller = new AbortController();
+      historyAbortRef.current = controller;
+      setHistoryApplying(true);
+      const baselineGraphAtPreparation = baselineGraphRef.current;
+      const baselineIndexAtPreparation = baselineDiffIndexRef.current;
+      void prepareApplicationMapLayoutHistoryStep(current, batch, {
+        currentNodeIndex: nodeIndex,
+        currentEdgeIndex: edgeIndex,
+        currentBaselineDiffIndex: baselineIndexAtPreparation,
+        signal: controller.signal,
+      })
+        .then(async (prepared) => {
+          const latestAfterPreparation = runtimeRef.current;
+          if (
+            controller.signal.aborted ||
+            !mountedRef.current ||
+            !isSameApplicationMapMutationSnapshot(latestAfterPreparation, current) ||
+            baselineGraphRef.current !== baselineGraphAtPreparation ||
+            (direction === 'undo' ? history.peekUndo() : history.peekRedo()) !== entry
+          ) {
+            return;
+          }
+
+          // The initial baseline worker may finish while history is prepared.
+          // Fork whichever tracker is current so the final publication remains atomic.
+          const baselineIndexAtAdoption = baselineDiffIndexRef.current;
+          const preparedBaselineIndex =
+            baselineIndexAtAdoption === baselineIndexAtPreparation
+              ? prepared.baselineDiffIndex
+              : baselineIndexAtAdoption
+                ? await baselineIndexAtAdoption.forkAndApplyAsync(
+                    prepared.result.runtime,
+                    prepared.result.change.forward,
+                    { signal: controller.signal },
+                  )
+                : undefined;
+
+          const latestAtAdoption = runtimeRef.current;
+          if (
+            controller.signal.aborted ||
+            !mountedRef.current ||
+            !isSameApplicationMapMutationSnapshot(latestAtAdoption, current) ||
+            baselineGraphRef.current !== baselineGraphAtPreparation ||
+            baselineDiffIndexRef.current !== baselineIndexAtAdoption ||
+            (direction === 'undo' ? history.peekUndo() : history.peekRedo()) !== entry ||
+            !history.adoptPreparedStep(entry, direction)
+          ) {
+            return;
+          }
+
+          const committedRuntime = mergeApplicationMapPersistenceState(
+            prepared.result.runtime,
+            latestAtAdoption,
+          );
+
+          nodeIndex.replaceWith(prepared.nodeIndex);
+          adoptPreparedEdgeIndex(prepared.edgeIndex);
+          if (preparedBaselineIndex) {
+            baselineDiffIndexRef.current = preparedBaselineIndex;
+            setBaselineDiff(preparedBaselineIndex.snapshot());
+          } else if (baselineGraphRef.current) {
+            const baselineController = baselineDiffAbortRef.current;
+            if (baselineController && !baselineController.signal.aborted) {
+              pendingBaselineBatchesRef.current.push({
+                runtime: committedRuntime,
+                batch: prepared.result.change.forward,
+              });
+            } else {
+              initializeBaselineDiff(committedRuntime, baselineGraphRef.current);
+            }
+          }
+          syncFlowForBatch(latestAtAdoption, committedRuntime, prepared.result.change.forward);
+          publishRuntime(committedRuntime);
+          refreshInteractiveFlowEdges(committedRuntime);
+          canvasEdgesRef.current?.redraw();
+          bumpHistory();
+        })
+        .catch((nextError: unknown) => {
+          if ((nextError as { name?: string }).name !== 'AbortError' && mountedRef.current) {
+            setError(nextError instanceof Error ? nextError.message : String(nextError));
+          }
+        })
+        .finally(() => {
+          if (historyAbortRef.current === controller) {
+            historyAbortRef.current = undefined;
+            if (mountedRef.current) setHistoryApplying(false);
+          }
+        });
+    },
+    [
+      applySelectedNodeId,
+      adoptPreparedEdgeIndex,
+      bumpHistory,
+      cancelPendingLayout,
+      edgeIndex,
+      initializeBaselineDiff,
+      invalidatePendingLoadForLocalInteraction,
+      nodeIndex,
+      publishRuntime,
+      refreshInteractiveFlowEdges,
+      syncOrRebuildEdgeIndex,
+      syncFlowForBatch,
+    ],
+  );
+
+  const undo = useCallback(() => applyHistoryStep('undo'), [applyHistoryStep]);
+
+  const redo = useCallback(() => applyHistoryStep('redo'), [applyHistoryStep]);
 
   const autoLayout = useCallback(
     (direction?: 'horizontal' | 'vertical') => {
-      const current = graphRef.current;
+      const current = runtimeRef.current;
       if (!current) return;
-      const next = layoutApplicationMapGraph(current, direction ?? current.layoutDirection);
-      commitGraph(next);
-      requestAnimationFrame(
-        () => void flowRef.current?.fitView({ padding: 0.18, duration: 260, maxZoom: 1 }),
-      );
+      invalidatePendingLoadForLocalInteraction();
+      const nextDirection = direction ?? current.graphMeta.layoutDirection;
+      cancelPendingLayout();
+      cancelPendingHistory();
+      const controller = new AbortController();
+      layoutAbortRef.current = controller;
+      setLayouting(true);
+      const sourceRuntime = current;
+      void prepareApplicationMapRuntimeLayoutTopology(current, { signal: controller.signal })
+        .then((topology) =>
+          calculateApplicationMapTopologyAsync(topology, nextDirection, controller.signal),
+        )
+        .then(async (layout) => {
+          if (controller.signal.aborted || !mountedRef.current) return;
+          if (!isSameApplicationMapMutationSnapshot(runtimeRef.current, sourceRuntime)) {
+            feedback.notifications?.info?.('地图在布局期间发生了变化，请重新执行自动布局');
+            return;
+          }
+          const baselineIndexAtPreparation = baselineDiffIndexRef.current;
+          const baselineGraphAtPreparation = baselineGraphRef.current;
+          const prepared = await prepareApplicationMapLayoutCommit(sourceRuntime, layout, {
+            currentNodeIndex: nodeIndex,
+            currentEdgeIndex: edgeIndex,
+            currentBaselineDiffIndex: baselineIndexAtPreparation,
+            signal: controller.signal,
+          });
+          if (controller.signal.aborted || !mountedRef.current) return;
+          const latestAtCommit = runtimeRef.current;
+          if (!isSameApplicationMapMutationSnapshot(latestAtCommit, sourceRuntime)) {
+            feedback.notifications?.info?.('地图在布局期间发生了变化，请重新执行自动布局');
+            return;
+          }
+
+          const committedRuntime = prepared.result.changed
+            ? mergeApplicationMapPersistenceState(prepared.result.runtime, latestAtCommit)
+            : latestAtCommit;
+
+          if (prepared.result.changed && 'historyEntry' in prepared) {
+            historyRef.current.recordPrepared(prepared.historyEntry);
+            nodeIndex.replaceWith(prepared.nodeIndex);
+            adoptPreparedEdgeIndex(prepared.edgeIndex);
+            const canAdoptPreparedBaseline =
+              prepared.baselineDiffIndex !== undefined &&
+              baselineDiffIndexRef.current === baselineIndexAtPreparation &&
+              baselineGraphRef.current === baselineGraphAtPreparation;
+            if (canAdoptPreparedBaseline) {
+              baselineDiffIndexRef.current = prepared.baselineDiffIndex;
+              setBaselineDiff(prepared.baselineDiffIndex!.snapshot());
+            }
+            syncFlowForBatch(sourceRuntime, committedRuntime, prepared.result.change.forward);
+            publishRuntime(committedRuntime);
+            refreshInteractiveFlowEdges(committedRuntime);
+            canvasEdgesRef.current?.redraw();
+            bumpHistory();
+            if (!canAdoptPreparedBaseline && baselineGraphRef.current) {
+              initializeBaselineDiff(committedRuntime, baselineGraphRef.current);
+            }
+          }
+          const bounds = prepared.result.bounds;
+          if (bounds) {
+            requestAnimationFrame(() => {
+              if (
+                !mountedRef.current ||
+                !isSameApplicationMapMutationSnapshot(runtimeRef.current, committedRuntime)
+              )
+                return;
+              void flowRef.current?.fitBounds(bounds, { padding: 0.18, duration: 260 });
+            });
+          }
+        })
+        .catch((nextError: unknown) => {
+          if ((nextError as { name?: string }).name !== 'AbortError' && mountedRef.current) {
+            setError(nextError instanceof Error ? nextError.message : String(nextError));
+          }
+        })
+        .finally(() => {
+          if (layoutAbortRef.current === controller) {
+            layoutAbortRef.current = undefined;
+            if (mountedRef.current) setLayouting(false);
+          }
+        });
     },
-    [commitGraph],
+    [
+      bumpHistory,
+      adoptPreparedEdgeIndex,
+      cancelPendingHistory,
+      cancelPendingLayout,
+      edgeIndex,
+      feedback.notifications,
+      initializeBaselineDiff,
+      invalidatePendingLoadForLocalInteraction,
+      nodeIndex,
+      publishRuntime,
+      refreshInteractiveFlowEdges,
+      syncFlowForBatch,
+    ],
   );
 
   const setShowApiNodes = useCallback(
     (show: boolean) => {
-      const current = graphRef.current;
-      if (!current || current.showApiNodes === show) return;
-      const next = cloneGraph(current);
-      next.showApiNodes = show;
-      commitGraph(next);
+      const current = runtimeRef.current;
+      if (!current || current.graphMeta.showApiNodes === show) return;
+      commitRuntimeBatch(
+        createApplicationMapPatchBatch(
+          [createGraphMetaPatch({ showApiNodes: show })],
+          'toggle API nodes',
+        ),
+      );
     },
-    [commitGraph],
+    [commitRuntimeBatch],
   );
 
   const exportDraft = useCallback(() => {
-    if (!graphRef.current || !applicationId) return;
-    downloadJson(graphRef.current, `${applicationId}-application-map.local.json`);
+    if (!runtimeRef.current || !applicationId) return;
+    downloadJson(
+      applicationMapRuntimeToGraphWithViewport(runtimeRef.current, canvasViewportRef.current),
+      `${applicationId}-application-map.local.json`,
+    );
   }, [applicationId]);
 
   const confirmBaseline = useCallback(async () => {
-    if (!applicationId || conflict) return;
+    if (
+      !applicationId ||
+      applicationIdRef.current !== applicationId ||
+      activeLoadRef.current ||
+      conflict ||
+      savingRef.current ||
+      layoutAbortRef.current ||
+      historyAbortRef.current
+    )
+      return;
+    const confirmationEpoch = remoteOperationEpochRef.current;
     const accepted = await feedback.dialogs?.confirm?.(
       '确认当前草稿为新的应用地图基线？生成页面、菜单和接口时会以它作为软约束。',
     );
-    if (accepted === false) return;
+    if (
+      accepted === false ||
+      remoteOperationEpochRef.current !== confirmationEpoch ||
+      applicationIdRef.current !== applicationId
+    )
+      return;
     const savedState = dirtyRef.current ? await save() : serverStateRef.current;
     if (!savedState) return;
+    const operationEpoch = remoteOperationEpochRef.current;
+    const writeRequest = {};
+    activeWriteRequestRef.current = writeRequest;
+    savingRef.current = true;
     setSaving(true);
     try {
       const nextState = await confirmApplicationMapBaseline(
@@ -630,40 +1853,69 @@ function ApplicationMapWorkspaceInner({
         applicationId,
         savedState.revision,
       );
+      if (
+        !mountedRef.current ||
+        activeWriteRequestRef.current !== writeRequest ||
+        remoteOperationEpochRef.current !== operationEpoch ||
+        applicationIdRef.current !== applicationId
+      ) {
+        return;
+      }
       serverStateRef.current = nextState;
       setServerState(nextState);
-      replaceGraph(cloneGraph(nextState.draft));
-      markDirty(false);
+      if (!dirtyRef.current) {
+        installRuntime(
+          createApplicationMapRuntime(nextState.draft),
+          true,
+          nextState.baseline?.graph,
+        );
+      } else if (runtimeRef.current) {
+        initializeBaselineDiff(runtimeRef.current, nextState.baseline?.graph);
+      }
       feedback.notifications?.success?.(`已确认基线 v${nextState.baseline?.version ?? 1}`);
     } catch (nextError) {
+      if (
+        !mountedRef.current ||
+        activeWriteRequestRef.current !== writeRequest ||
+        remoteOperationEpochRef.current !== operationEpoch ||
+        applicationIdRef.current !== applicationId
+      ) {
+        return;
+      }
       if (isApplicationMapRevisionConflict(nextError)) setConflict(true);
       setError(nextError instanceof Error ? nextError.message : String(nextError));
     } finally {
-      setSaving(false);
+      if (activeWriteRequestRef.current === writeRequest) {
+        activeWriteRequestRef.current = undefined;
+        savingRef.current = false;
+        if (mountedRef.current) setSaving(false);
+      }
     }
   }, [
     applicationId,
     conflict,
     feedback.dialogs,
     feedback.notifications,
-    markDirty,
+    initializeBaselineDiff,
+    installRuntime,
     pluginContext,
-    replaceGraph,
     save,
   ]);
 
   const restoreBaseline = useCallback(() => {
     const baseline = serverStateRef.current?.baseline;
-    if (!baseline) return;
-    commitGraph(cloneGraph(baseline.graph));
+    const current = runtimeRef.current;
+    if (!baseline || !current) return;
+    invalidatePendingLoadForLocalInteraction();
+    installRuntime(createDirtyBoundaryRuntime(current, baseline.graph), true, baseline.graph);
     feedback.notifications?.info?.(`已将基线 v${baseline.version} 恢复到本地草稿，保存后生效`);
-  }, [commitGraph, feedback.notifications]);
+  }, [feedback.notifications, installRuntime, invalidatePendingLoadForLocalInteraction]);
 
   const askAi = useCallback(
     async (scope: 'application' | 'selection') => {
-      const current = graphRef.current;
+      const current = runtimeRef.current;
       if (!applicationId || !current) return;
-      const selected = current.nodes.find((node) => node.id === selectedNodeId);
+      const selected = selectedNodeId ? current.nodesById.get(selectedNodeId) : undefined;
       const prompt = [
         `请使用 Locode application_map_get 工具规划并完善应用 ${applicationId} 的网站地图。`,
         `当前地图 revision=${serverStateRef.current?.revision ?? 0}，基线版本=${serverStateRef.current?.baseline?.version ?? '无'}。`,
@@ -738,17 +1990,27 @@ function ApplicationMapWorkspaceInner({
       ? '保存冲突'
       : saving
         ? '保存中'
-        : dirty
-          ? '有未保存修改'
-          : serverState
-            ? `已保存 · r${serverState.revision}`
-            : '未加载';
+        : historyApplying
+          ? '正在应用历史'
+          : dirty
+            ? '有未保存修改'
+            : serverState
+              ? `已保存 · r${serverState.revision}`
+              : '未加载';
 
   useEffect(() => {
+    let materializedGraph: ApplicationMapGraph | undefined;
     setApplicationMapEditorSnapshot({
       applicationId,
       state: serverState,
-      graph,
+      runtime,
+      outlineRuntime: outlineRuntimeRef.current,
+      baselineDiff,
+      get graph() {
+        if (!runtime) return undefined;
+        materializedGraph ??= applicationMapRuntimeToGraph(runtime);
+        return materializedGraph;
+      },
       selectedNodeId,
       loading,
       scanning,
@@ -756,20 +2018,22 @@ function ApplicationMapWorkspaceInner({
       dirty,
       conflict,
       remoteUpdateAvailable,
-      canUndo: pastRef.current.length > 0,
-      canRedo: futureRef.current.length > 0,
+      canUndo: !historyApplying && historyRef.current.canUndo,
+      canRedo: !historyApplying && historyRef.current.canRedo,
       statusText,
       controller,
     });
   }, [
     applicationId,
+    baselineDiff,
     conflict,
     controller,
     dirty,
-    graph,
     historyVersion,
+    historyApplying,
     loading,
     remoteUpdateAvailable,
+    runtime,
     saving,
     scanning,
     selectedNodeId,
@@ -813,96 +2077,259 @@ function ApplicationMapWorkspaceInner({
       } else if ((event.key === 'Delete' || event.key === 'Backspace') && selectedNodeId) {
         event.preventDefault();
         deleteNode(selectedNodeId);
+      } else if (event.key === 'Delete' || event.key === 'Backspace') {
+        const edgeId = selectedEdgeIdRef.current;
+        if (!edgeId || !runtimeRef.current?.edgesById.has(edgeId)) return;
+        event.preventDefault();
+        commitRuntimeBatch(
+          createApplicationMapPatchBatch([createEdgeRemovePatch(edgeId)], 'delete edge'),
+        );
+        applySelectedEdgeId(undefined);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [deleteNode, duplicateNode, redo, save, selectedNodeId, undo]);
+  }, [
+    applySelectedEdgeId,
+    commitRuntimeBatch,
+    deleteNode,
+    duplicateNode,
+    redo,
+    save,
+    selectedNodeId,
+    undo,
+  ]);
 
   useEffect(() => {
-    const runtime: CanvasRendererHostRuntime = {
+    const canvasRuntime: CanvasRendererHostRuntime = {
       zoomIn: () => void flowRef.current?.zoomIn({ duration: 140 }),
       zoomOut: () => void flowRef.current?.zoomOut({ duration: 140 }),
       resetZoom: () => void flowRef.current?.zoomTo(1, { duration: 140 }),
-      fitCanvas: () => void flowRef.current?.fitView({ padding: 0.18, duration: 220, maxZoom: 1 }),
+      fitCanvas: () => fitApplicationMap(),
       centerCanvas: () => void flowRef.current?.setCenter(0, 0, { zoom: 1, duration: 220 }),
-      ...(selectedNodeId ? { focusSelection: () => focusNode(selectedNodeId) } : {}),
-      getScale: () => zoom,
+      focusSelection: () => {
+        const nodeId = selectedNodeIdRef.current;
+        if (nodeId) focusNode(nodeId);
+      },
+      getScale: () => flowRef.current?.getZoom() ?? zoomRef.current,
       exportImage: async (fileName) => exportElementAsPng(stageRef.current, fileName),
     };
-    onCanvasRuntimeReady?.(runtime);
+    onCanvasRuntimeReady?.(canvasRuntime);
     return () => onCanvasRuntimeReady?.(null);
-  }, [focusNode, onCanvasRuntimeReady, selectedNodeId, zoom]);
+  }, [fitApplicationMap, focusNode, onCanvasRuntimeReady]);
 
-  const flowNodes = useMemo(
-    () => (graph ? toFlowNodes(graph, selectedNodeId) : []),
-    [graph, selectedNodeId],
+  useEffect(() => {
+    if (!hasRuntime) return undefined;
+    const stage = stageRef.current;
+    if (!stage) return undefined;
+    const refreshProjection = () => {
+      const current = runtimeRef.current;
+      if (current && projectVisibleFlowNodes(current)) refreshInteractiveFlowEdges(current);
+    };
+    refreshProjection();
+    const observer =
+      typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(refreshProjection);
+    observer?.observe(stage);
+    window.addEventListener('resize', refreshProjection);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', refreshProjection);
+    };
+  }, [hasRuntime, projectVisibleFlowNodes, refreshInteractiveFlowEdges]);
+
+  useEffect(
+    () => () => {
+      if (zoomFrameRef.current !== undefined) window.cancelAnimationFrame(zoomFrameRef.current);
+      if (edgeHoverFrameRef.current !== undefined) {
+        window.cancelAnimationFrame(edgeHoverFrameRef.current);
+      }
+      if (positionCommitFrameRef.current !== undefined) {
+        window.cancelAnimationFrame(positionCommitFrameRef.current);
+      }
+      layoutAbortRef.current?.abort();
+      historyAbortRef.current?.abort();
+      edgeIndexRebuildAbortRef.current?.abort();
+      scanAbortRef.current?.abort();
+      baselineDiffAbortRef.current?.abort();
+    },
+    [],
   );
-  const flowEdges = useMemo(() => (graph ? toFlowEdges(graph) : []), [graph]);
+
+  const commitPendingNodePositions = useCallback(() => {
+    const current = runtimeRef.current;
+    const pendingPositions = pendingPositionsRef.current;
+    pendingPositionsRef.current = new Map();
+    if (!current || pendingPositions.size === 0) return;
+
+    const positionPatches = Array.from(pendingPositions, ([nodeId, position]) => {
+      const node = current.nodesById.get(nodeId);
+      return node && (node.position.x !== position.x || node.position.y !== position.y)
+        ? createNodePositionPatch(nodeId, position)
+        : undefined;
+    }).filter((patch): patch is NonNullable<typeof patch> => Boolean(patch));
+    if (positionPatches.length === 0) return;
+    commitRuntimeBatch(createApplicationMapPatchBatch(positionPatches, 'move nodes'));
+  }, [commitRuntimeBatch]);
 
   const handleNodesChange = useCallback(
     (changes: NodeChange<MapFlowNode>[]) => {
-      const current = graphRef.current;
-      if (!current) return;
+      const current = runtimeRef.current;
+      if (!current || changes.length === 0) return;
+
       const removedIds = new Set(
         changes.filter((change) => change.type === 'remove').map((change) => change.id),
       );
       if (removedIds.size > 0) {
-        const next = cloneGraph(current);
-        next.nodes = next.nodes.filter(
-          (node) => !removedIds.has(node.id) || node.kind === 'application',
-        );
-        const valid = new Set(next.nodes.map((node) => node.id));
-        next.edges = next.edges.filter((edge) => valid.has(edge.source) && valid.has(edge.target));
-        commitGraph(next);
+        const patches = Array.from(removedIds).flatMap((nodeId) => {
+          const node = current.nodesById.get(nodeId);
+          return node && node.kind !== 'application' ? [createNodeRemovePatch(nodeId)] : [];
+        });
+        commitRuntimeBatch(createApplicationMapPatchBatch(patches, 'delete nodes'));
         return;
       }
-      const positions = new Map<string, { x: number; y: number }>();
+
+      updateTransientFlowPositions(changes);
+
+      let hasPositionChange = false;
       for (const change of changes) {
-        if (change.type === 'position' && change.position)
-          positions.set(change.id, change.position);
+        if (change.type === 'position' && change.position) {
+          pendingPositionsRef.current.set(change.id, change.position);
+          hasPositionChange = true;
+        }
       }
-      if (positions.size === 0) return;
-      const next = cloneGraph(current);
-      next.nodes = next.nodes.map((node) => {
-        const position = positions.get(node.id);
-        return position ? { ...node, position } : node;
-      });
-      commitGraph(next, { record: false });
+      if (hasPositionChange) {
+        publishTransientEdgePositions();
+      }
+      if (
+        hasPositionChange &&
+        !nodeDraggingRef.current &&
+        positionCommitFrameRef.current === undefined
+      ) {
+        positionCommitFrameRef.current = window.requestAnimationFrame(() => {
+          positionCommitFrameRef.current = undefined;
+          commitPendingNodePositions();
+        });
+      }
     },
-    [commitGraph],
+    [
+      commitPendingNodePositions,
+      commitRuntimeBatch,
+      publishTransientEdgePositions,
+      updateTransientFlowPositions,
+    ],
   );
 
   const handleConnect = useCallback(
     (connection: Connection) => {
-      const current = graphRef.current;
+      const current = runtimeRef.current;
       if (!current || !connection.source || !connection.target) return;
-      const source = current.nodes.find((node) => node.id === connection.source);
-      const target = current.nodes.find((node) => node.id === connection.target);
+      const source = current.nodesById.get(connection.source);
+      const target = current.nodesById.get(connection.target);
       if (!source || !target) return;
-      const next = cloneGraph(current);
-      next.edges.push({
-        id: createId('edge'),
-        source: source.id,
-        target: target.id,
-        relation: relationFor(source, target),
-        origin: 'manual',
-      });
-      commitGraph(next);
+      commitRuntimeBatch(
+        createApplicationMapPatchBatch(
+          [
+            createEdgeUpsertPatch({
+              id: createId('edge'),
+              source: source.id,
+              target: target.id,
+              relation: relationFor(source, target),
+              origin: 'manual',
+            }),
+          ],
+          'connect nodes',
+        ),
+      );
     },
-    [commitGraph],
+    [commitRuntimeBatch],
   );
+
+  const handleConnectStart: OnConnectStart = useCallback(
+    (_event, params) => {
+      connectionPinnedNodeIdsRef.current = new Set(params.nodeId ? [params.nodeId] : []);
+      const current = runtimeRef.current;
+      if (current) projectVisibleFlowNodes(current, true);
+    },
+    [projectVisibleFlowNodes],
+  );
+
+  const handleConnectEnd: OnConnectEnd = useCallback(() => {
+    connectionPinnedNodeIdsRef.current = new Set();
+    const current = runtimeRef.current;
+    if (current && projectVisibleFlowNodes(current, true)) refreshInteractiveFlowEdges(current);
+  }, [projectVisibleFlowNodes, refreshInteractiveFlowEdges]);
+
+  const handleReconnect: OnReconnect<MapFlowEdge> = useCallback(
+    (oldEdge, connection) => {
+      const current = runtimeRef.current;
+      if (!current || !connection.source || !connection.target) return;
+      const source = current.nodesById.get(connection.source);
+      const target = current.nodesById.get(connection.target);
+      if (!source || !target || source.id === target.id) return;
+      const edge = current.edgesById.get(oldEdge.id);
+      if (!edge || (edge.source === source.id && edge.target === target.id)) return;
+      commitRuntimeBatch(
+        createApplicationMapPatchBatch(
+          [
+            createEdgeUpsertPatch({
+              ...edge,
+              source: source.id,
+              target: target.id,
+              relation: relationFor(source, target),
+            }),
+          ],
+          'reconnect nodes',
+        ),
+      );
+    },
+    [commitRuntimeBatch],
+  );
+
+  const handleReconnectStart = useCallback(
+    (_event: React.MouseEvent, edge: MapFlowEdge) => {
+      reconnectingEdgeIdRef.current = edge.id;
+      connectionPinnedNodeIdsRef.current = new Set([edge.source, edge.target]);
+      const current = runtimeRef.current;
+      if (current) {
+        projectVisibleFlowNodes(current, true, [edge.source, edge.target]);
+        refreshInteractiveFlowEdges(current);
+      }
+    },
+    [projectVisibleFlowNodes, refreshInteractiveFlowEdges],
+  );
+
+  const handleReconnectEnd = useCallback(() => {
+    reconnectingEdgeIdRef.current = undefined;
+    connectionPinnedNodeIdsRef.current = new Set();
+    const current = runtimeRef.current;
+    if (!current) return;
+    projectVisibleFlowNodes(current, true);
+    refreshInteractiveFlowEdges(current);
+  }, [projectVisibleFlowNodes, refreshInteractiveFlowEdges]);
+
+  const isValidConnection = useCallback<
+    NonNullable<ReactFlowProps<MapFlowNode, MapFlowEdge>['isValidConnection']>
+  >((connection) => {
+    if (!connection.source || !connection.target || connection.source === connection.target) {
+      return false;
+    }
+    const current = runtimeRef.current;
+    if (!current) return false;
+    return current.nodesById.has(connection.source) && current.nodesById.has(connection.target);
+  }, []);
 
   const handleEdgesDelete = useCallback(
     (edges: MapFlowEdge[]) => {
-      const current = graphRef.current;
+      const current = runtimeRef.current;
       if (!current || edges.length === 0) return;
-      const ids = new Set(edges.map((edge) => edge.id));
-      const next = cloneGraph(current);
-      next.edges = next.edges.filter((edge) => !ids.has(edge.id));
-      commitGraph(next);
+      commitRuntimeBatch(
+        createApplicationMapPatchBatch(
+          edges.map((edge) => createEdgeRemovePatch(edge.id)),
+          'delete edges',
+        ),
+      );
     },
-    [commitGraph],
+    [commitRuntimeBatch],
   );
 
   const handleDrop = useCallback(
@@ -924,6 +2351,146 @@ function ApplicationMapWorkspaceInner({
     [addNode],
   );
 
+  const handleFlowInit = useCallback(
+    (instance: ReactFlowInstance<MapFlowNode, MapFlowEdge>) => {
+      flowRef.current = instance;
+      const viewport = instance.getViewport();
+      canvasViewportRef.current = viewport;
+      canvasEdgesRef.current?.setViewport(viewport);
+      scheduleViewportUiUpdate(viewport);
+    },
+    [scheduleViewportUiUpdate],
+  );
+
+  const handleNodeClick = useCallback(
+    (_event: React.MouseEvent, node: MapFlowNode) => selectNode(node.id),
+    [selectNode],
+  );
+
+  const handlePaneClick = useCallback(() => {
+    const edgeId = hoveredEdgeIdRef.current;
+    selectNode(undefined);
+    applySelectedEdgeId(edgeId);
+    setContextMenu(undefined);
+  }, [applySelectedEdgeId, selectNode]);
+
+  const handleEdgeClick = useCallback(
+    (_event: React.MouseEvent, edge: MapFlowEdge) => {
+      selectNode(undefined);
+      applySelectedEdgeId(edge.id);
+      setContextMenu(undefined);
+    },
+    [applySelectedEdgeId, selectNode],
+  );
+
+  const handleStagePointerMove = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('.react-flow__edge, .react-flow__edgeupdater')) {
+        pendingEdgePointerRef.current = undefined;
+        if (edgeHoverFrameRef.current !== undefined) {
+          window.cancelAnimationFrame(edgeHoverFrameRef.current);
+          edgeHoverFrameRef.current = undefined;
+        }
+        return;
+      }
+      const overNodeOrHandle = Boolean(
+        target?.closest(
+          '.react-flow__node, .react-flow__handle, .canvas-tool-rail, .canvas-zoom-hud',
+        ),
+      );
+      pendingEdgePointerRef.current =
+        nodeDraggingRef.current || canvasInteractingRef.current || overNodeOrHandle
+          ? undefined
+          : { clientX: event.clientX, clientY: event.clientY };
+      if (edgeHoverFrameRef.current !== undefined) return;
+      edgeHoverFrameRef.current = window.requestAnimationFrame(() => {
+        edgeHoverFrameRef.current = undefined;
+        const pointer = pendingEdgePointerRef.current;
+        const edgeId = pointer
+          ? canvasEdgesRef.current?.hitTestClientPoint(pointer.clientX, pointer.clientY, 12)
+          : undefined;
+        applyHoveredEdgeId(edgeId);
+      });
+    },
+    [applyHoveredEdgeId],
+  );
+
+  const handleStagePointerLeave = useCallback(() => {
+    pendingEdgePointerRef.current = undefined;
+    applyHoveredEdgeId(undefined);
+  }, [applyHoveredEdgeId]);
+
+  const handleNodeContextMenu = useCallback(
+    (event: React.MouseEvent, node: MapFlowNode) => {
+      event.preventDefault();
+      selectNode(node.id);
+      setContextMenu({ x: event.clientX, y: event.clientY, nodeId: node.id });
+    },
+    [selectNode],
+  );
+
+  const handleNodeDragStart: OnNodeDrag<MapFlowNode> = useCallback(
+    (_event, node) => {
+      applySelectedNodeId(node.id);
+      if (positionCommitFrameRef.current !== undefined) {
+        window.cancelAnimationFrame(positionCommitFrameRef.current);
+        positionCommitFrameRef.current = undefined;
+      }
+      pendingPositionsRef.current = new Map();
+      invalidatePendingLoadForLocalInteraction();
+      nodeDraggingRef.current = true;
+      canvasInteractingRef.current = true;
+      setInteracting(true);
+    },
+    [applySelectedNodeId, invalidatePendingLoadForLocalInteraction],
+  );
+
+  const handleNodeDragStop = useCallback(() => {
+    nodeDraggingRef.current = false;
+    canvasInteractingRef.current = false;
+    setInteracting(false);
+    commitPendingNodePositions();
+    publishTransientEdgePositions();
+  }, [commitPendingNodePositions, publishTransientEdgePositions]);
+
+  const handleMoveStart = useCallback(() => {
+    invalidatePendingLoadForLocalInteraction();
+    canvasInteractingRef.current = true;
+    setInteracting(true);
+  }, [invalidatePendingLoadForLocalInteraction]);
+
+  const handleMove = useCallback(
+    (_event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
+      canvasViewportRef.current = viewport;
+      canvasEdgesRef.current?.setViewport(viewport);
+      scheduleViewportUiUpdate(viewport);
+    },
+    [scheduleViewportUiUpdate],
+  );
+
+  const handleMoveEnd = useCallback(
+    (_event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
+      canvasViewportRef.current = viewport;
+      canvasEdgesRef.current?.setViewport(viewport);
+      if (nodeDraggingRef.current) {
+        return;
+      }
+      canvasInteractingRef.current = false;
+      setInteracting(false);
+    },
+    [],
+  );
+
+  const handleDragOver = useCallback((event: React.DragEvent) => {
+    if (event.dataTransfer.types.includes(APPLICATION_MAP_DRAG_MIME)) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+    }
+  }, []);
+
+  const interactiveEdgeIds = useMemo(() => new Set(flowEdges.map((edge) => edge.id)), [flowEdges]);
+
   if (!applicationId) {
     return (
       <div className="application-map-workspace__blocking">
@@ -932,7 +2499,7 @@ function ApplicationMapWorkspaceInner({
     );
   }
 
-  if (loading && !graph) {
+  if (loading && !runtime) {
     return (
       <div className="application-map-workspace__blocking">
         <LoaderCircle className="is-spinning" /> 正在加载应用地图…
@@ -946,14 +2513,14 @@ function ApplicationMapWorkspaceInner({
         <div className="application-map-toolbar__identity">
           <LayoutDashboard size={16} />
           <div>
-            <strong>{graph?.name ?? '应用网站地图'}</strong>
+            <strong>{runtime?.graphMeta.name ?? '应用网站地图'}</strong>
             <span>{statusText}</span>
           </div>
         </div>
         <div className="application-map-toolbar__actions">
           <button
             type="button"
-            disabled={scanning}
+            disabled={scanning || historyApplying}
             onClick={() => void scan()}
             title="扫描现有应用"
           >
@@ -963,12 +2530,17 @@ function ApplicationMapWorkspaceInner({
             <Bot size={14} /> AI 规划
           </button>
           <i />
-          <button type="button" disabled={pastRef.current.length === 0} onClick={undo} title="撤销">
+          <button
+            type="button"
+            disabled={historyApplying || !historyRef.current.canUndo}
+            onClick={undo}
+            title="撤销"
+          >
             <Undo2 size={14} />
           </button>
           <button
             type="button"
-            disabled={futureRef.current.length === 0}
+            disabled={historyApplying || !historyRef.current.canRedo}
             onClick={redo}
             title="重做"
           >
@@ -976,23 +2548,36 @@ function ApplicationMapWorkspaceInner({
           </button>
           <button
             type="button"
-            className={graph?.showApiNodes ? 'is-active' : undefined}
-            onClick={() => setShowApiNodes(!graph?.showApiNodes)}
+            className={runtime?.graphMeta.showApiNodes ? 'is-active' : undefined}
+            onClick={() => setShowApiNodes(!runtime?.graphMeta.showApiNodes)}
             title="展开或折叠接口节点"
           >
             <Braces size={14} /> API
           </button>
-          <button type="button" onClick={() => autoLayout()} title="自动布局">
-            <GitCompareArrows size={14} /> 布局
+          <button
+            type="button"
+            disabled={layouting || historyApplying}
+            onClick={() => autoLayout()}
+            title="自动布局"
+          >
+            {layouting || historyApplying ? (
+              <LoaderCircle size={14} className="is-spinning" />
+            ) : (
+              <GitCompareArrows size={14} />
+            )}{' '}
+            布局
           </button>
           <button
             type="button"
+            disabled={layouting || historyApplying}
             title="切换布局方向"
             onClick={() =>
-              autoLayout(graph?.layoutDirection === 'horizontal' ? 'vertical' : 'horizontal')
+              autoLayout(
+                runtime?.graphMeta.layoutDirection === 'horizontal' ? 'vertical' : 'horizontal',
+              )
             }
           >
-            {graph?.layoutDirection === 'horizontal' ? (
+            {runtime?.graphMeta.layoutDirection === 'horizontal' ? (
               <ArrowRightLeft size={14} />
             ) : (
               <ArrowDownToLine size={14} />
@@ -1001,7 +2586,7 @@ function ApplicationMapWorkspaceInner({
           <i />
           <button
             type="button"
-            disabled={!dirty || saving || conflict}
+            disabled={!dirty || loading || saving || layouting || conflict || historyApplying}
             onClick={() => void save()}
             title="保存 Ctrl+S"
           >
@@ -1009,7 +2594,7 @@ function ApplicationMapWorkspaceInner({
           </button>
           <button
             type="button"
-            disabled={saving || conflict}
+            disabled={loading || saving || layouting || conflict || historyApplying}
             onClick={() => void confirmBaseline()}
             title="确认基线"
           >
@@ -1017,7 +2602,7 @@ function ApplicationMapWorkspaceInner({
           </button>
           <button
             type="button"
-            disabled={!serverState?.baseline}
+            disabled={!serverState?.baseline || historyApplying}
             onClick={restoreBaseline}
             title="恢复最近基线"
           >
@@ -1056,75 +2641,75 @@ function ApplicationMapWorkspaceInner({
         </div>
       ) : null}
 
-      <div ref={stageRef} className="application-map-stage">
-        <ReactFlow<MapFlowNode, MapFlowEdge>
-          nodes={flowNodes}
-          edges={flowEdges}
-          nodeTypes={nodeTypes}
-          onInit={(instance) => {
-            flowRef.current = instance;
-            setZoom(instance.getZoom());
-          }}
-          onNodesChange={handleNodesChange}
-          onEdgesDelete={handleEdgesDelete}
-          onConnect={handleConnect}
-          onNodeClick={(_, node) => selectNode(node.id)}
-          onPaneClick={() => {
-            selectNode(undefined);
-            setContextMenu(undefined);
-          }}
-          onNodeContextMenu={(event, node) => {
-            event.preventDefault();
-            selectNode(node.id);
-            setContextMenu({ x: event.clientX, y: event.clientY, nodeId: node.id });
-          }}
-          onNodeDragStart={() => {
-            if (graphRef.current) dragStartGraphRef.current = cloneGraph(graphRef.current);
-          }}
-          onNodeDragStop={() => {
-            const start = dragStartGraphRef.current;
-            const current = graphRef.current;
-            dragStartGraphRef.current = undefined;
-            if (
-              start &&
-              current &&
-              fingerprintApplicationMapValue(start) !== fingerprintApplicationMapValue(current)
-            ) {
-              pushHistory(start);
-            }
-          }}
-          onMove={(_, viewport) => setZoom(viewport.zoom)}
-          onMoveEnd={(_, viewport) => {
-            const current = graphRef.current;
-            if (!current) return;
-            const next = cloneGraph(current);
-            next.viewport = viewport;
-            commitGraph(next, { record: false });
-          }}
-          onDragOver={(event) => {
-            if (event.dataTransfer.types.includes(APPLICATION_MAP_DRAG_MIME)) {
-              event.preventDefault();
-              event.dataTransfer.dropEffect = 'copy';
-            }
-          }}
-          onDrop={handleDrop}
-          defaultViewport={(graph?.viewport ?? { x: 0, y: 0, zoom: 1 }) as Viewport}
-          fitView={graph?.nodes.length === 0}
-          minZoom={0.15}
-          maxZoom={2}
-          snapToGrid
-          snapGrid={[16, 16]}
-          panOnDrag={activeTool === 'pan' ? true : [1, 2]}
-          selectionOnDrag={activeTool === 'select'}
-          nodesDraggable={activeTool === 'select'}
-          deleteKeyCode={null}
-          multiSelectionKeyCode={['Control', 'Meta', 'Shift']}
-          defaultEdgeOptions={{ type: 'smoothstep' }}
-          proOptions={{ hideAttribution: true }}
-        >
-          <Background variant={BackgroundVariant.Lines} gap={24} size={1} color="#d8e2ef" />
-          <Controls showInteractive={false} position="bottom-left" />
-        </ReactFlow>
+      <div
+        ref={stageRef}
+        className={`application-map-stage application-map-stage--lod-${nodeLod}${
+          interacting ? ' application-map-stage--interacting' : ''
+        }`}
+        onPointerMove={handleStagePointerMove}
+        onPointerLeave={handleStagePointerLeave}
+      >
+        <ApplicationMapCanvasEdges
+          ref={canvasEdgesRef}
+          index={edgeIndex}
+          hiddenEdgeIds={interactiveEdgeIds}
+          hiddenNodeIds={
+            runtime?.graphMeta.showApiNodes === false ? apiNodeIdsRef.current : undefined
+          }
+          labelsVisible={edgeLabelsVisible}
+        />
+        <ApplicationMapEdgeLabelsProvider visible={edgeLabelsVisible}>
+          <ReactFlow<MapFlowNode, MapFlowEdge>
+            nodes={flowNodes}
+            edges={flowEdges}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            onInit={handleFlowInit}
+            onNodesChange={handleNodesChange}
+            onEdgesDelete={handleEdgesDelete}
+            onConnect={handleConnect}
+            onConnectStart={handleConnectStart}
+            onConnectEnd={handleConnectEnd}
+            onReconnect={handleReconnect}
+            onReconnectStart={handleReconnectStart}
+            onReconnectEnd={handleReconnectEnd}
+            isValidConnection={isValidConnection}
+            onNodeClick={handleNodeClick}
+            onEdgeClick={handleEdgeClick}
+            onPaneClick={handlePaneClick}
+            onNodeContextMenu={handleNodeContextMenu}
+            onNodeDragStart={handleNodeDragStart}
+            onNodeDragStop={handleNodeDragStop}
+            onMoveStart={handleMoveStart}
+            onMove={handleMove}
+            onMoveEnd={handleMoveEnd}
+            onDragOver={handleDragOver}
+            onDrop={handleDrop}
+            defaultViewport={(runtime?.graphMeta.viewport ?? { x: 0, y: 0, zoom: 1 }) as Viewport}
+            fitView={runtime?.nodeOrder.length === 0}
+            minZoom={0.15}
+            maxZoom={2}
+            snapToGrid
+            snapGrid={SNAP_GRID}
+            panOnDrag={activeTool === 'pan' ? true : AUXILIARY_PAN_BUTTONS}
+            elementsSelectable={false}
+            selectionOnDrag={false}
+            selectNodesOnDrag={false}
+            nodesDraggable={activeTool === 'select'}
+            edgesReconnectable
+            connectionRadius={32}
+            reconnectRadius={24}
+            connectionLineComponent={ApplicationMapConnectionLine}
+            connectionLineStyle={CONNECTION_LINE_STYLE}
+            onlyRenderVisibleElements
+            deleteKeyCode={null}
+            defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
+            proOptions={PRO_OPTIONS}
+          >
+            <Background variant={BackgroundVariant.Lines} gap={24} size={1} color="#d8e2ef" />
+            <Controls showInteractive={false} position="bottom-left" />
+          </ReactFlow>
+        </ApplicationMapEdgeLabelsProvider>
 
         <CanvasToolRail
           activeTool={activeTool}
@@ -1132,7 +2717,7 @@ function ApplicationMapWorkspaceInner({
           focusSelectionDisabled={!selectedNodeId}
           onSelectTool={() => setActiveTool('select')}
           onPanTool={() => setActiveTool('pan')}
-          onFit={() => void flowRef.current?.fitView({ padding: 0.18, duration: 220, maxZoom: 1 })}
+          onFit={fitApplicationMap}
           onCenter={() => void flowRef.current?.setCenter(0, 0, { zoom: 1, duration: 220 })}
           onFocusSelection={() => selectedNodeId && focusNode(selectedNodeId)}
           actions={[
@@ -1140,8 +2725,7 @@ function ApplicationMapWorkspaceInner({
               id: 'fit',
               title: '适应画布',
               icon: <Focus size={14} />,
-              onClick: () =>
-                void flowRef.current?.fitView({ padding: 0.18, duration: 220, maxZoom: 1 }),
+              onClick: fitApplicationMap,
             },
             {
               id: 'add',
@@ -1163,7 +2747,7 @@ function ApplicationMapWorkspaceInner({
             setZoomMenuOpen(false);
             void flowRef.current?.zoomTo(scale, { duration: 160 });
           }}
-          onFit={() => void flowRef.current?.fitView({ padding: 0.18, duration: 220, maxZoom: 1 })}
+          onFit={fitApplicationMap}
         />
       </div>
 

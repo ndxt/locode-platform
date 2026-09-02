@@ -351,6 +351,8 @@
     "toggleConsole": "Toggle Console",
     "toggleInspector": "Toggle Inspector",
     "toggleAssistantPanel": "Toggle Assistant Panel",
+    "popOutAuxiliaryPanel": "Pop out {{label}}",
+    "restoreAuxiliaryPanel": "Dock {{label}}",
     "openCommandPalette": "Open Command Palette",
     "importProjectPackage": "Import Project Package",
     "exportProjectPackage": "Export Project Package",

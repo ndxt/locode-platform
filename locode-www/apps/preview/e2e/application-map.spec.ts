@@ -20,6 +20,10 @@ test('扫描真实结构、递归交互、循环复用与未挂接资源，并�
   await openApplicationMap(page);
   await scanApplication(page);
 
+  await page.locator('.application-map-outline').evaluate((outline) => {
+    outline.scrollTop = outline.scrollHeight;
+    outline.dispatchEvent(new Event('scroll'));
+  });
   await expect(page.getByText('未挂接资源')).toBeVisible();
   await expect(page.getByText('未挂接报表', { exact: true })).toBeVisible();
   await expect(page.getByText('React 专题页', { exact: true })).toBeVisible();
@@ -40,8 +44,8 @@ test('人工规划、属性编辑、基线差异和脏数据远程更新保护�
   await expect(page.getByText(/已保存 · r\d+/).first()).toBeVisible({ timeout: 5_000 });
 
   await page.getByRole('button', { name: '节点库' }).click();
-  await page.getByRole('button', { name: /^页面列表/ }).click();
-  await page.getByRole('button', { name: /^页面模块语义/ }).click();
+  await page.getByRole('button', { name: /^页面\s+列表、详情、表单或工作台$/ }).click();
+  await page.getByRole('button', { name: /^页面模块\s+语义业务块与功能模块$/ }).click();
   await expect(page.getByText('新页面').first()).toBeVisible();
   await expect(page.getByText('新页面模块').first()).toBeVisible();
 

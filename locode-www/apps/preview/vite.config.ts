@@ -56,6 +56,9 @@ export default defineConfig(({ command, mode }) => ({
   plugins: [locodeSkillsManifestPlugin(), react(), tailwindcss()],
   server: {
     port: previewPort,
+    // Keep browser performance samples free from React Refresh/HMR work while
+    // retaining the source-backed multi-page fixtures used by Playwright.
+    ...(process.env.APPLICATION_MAP_PERF === '1' ? { hmr: false } : {}),
     proxy: {
       '/api/agent': {
         target: 'http://127.0.0.1:3100',

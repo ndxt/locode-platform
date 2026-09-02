@@ -205,4 +205,16 @@ describe('scanApplicationMap', () => {
     expect(graph.nodes.some((node) => node.binding?.refId === 'p1')).toBe(true);
     expect(validateApplicationMapGraph(graph)).toMatchObject({ ok: true, issues: [] });
   });
+
+  it('can return the scanned graph without running synchronous Dagre layout', async () => {
+    const context = createContext({ p1: {}, p2: {}, api1: {}, orphan: '' });
+    const graph = await scanApplicationMap(context, {
+      applicationId: 'app1',
+      layout: false,
+    });
+
+    expect(graph.nodes.length).toBeGreaterThan(0);
+    expect(graph.nodes.every((node) => node.position.x === 0 && node.position.y === 0)).toBe(true);
+    expect(validateApplicationMapGraph(graph)).toMatchObject({ ok: true, issues: [] });
+  });
 });

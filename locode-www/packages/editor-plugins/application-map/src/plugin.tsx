@@ -9,7 +9,10 @@ import {
   APPLICATION_MAP_PANEL_ID,
   APPLICATION_MAP_WORKBENCH_VIEW_ID,
 } from './constants';
-import { getApplicationMapEditorSnapshot, subscribeApplicationMapEditor } from './store';
+import {
+  getApplicationMapEditorSnapshot,
+  subscribeApplicationMapEditorAvailability,
+} from './store';
 import './styles.css';
 
 export interface CreateApplicationMapPluginOptions {
@@ -77,7 +80,7 @@ export function createApplicationMapPlugin(
           label: '地图属性',
           icon: Map,
           order: 5,
-          subscribe: subscribeApplicationMapEditor,
+          subscribe: subscribeApplicationMapEditorAvailability,
           shouldRender: () => Boolean(getApplicationMapEditorSnapshot().controller),
           render: () => <ApplicationMapInspector />,
         },

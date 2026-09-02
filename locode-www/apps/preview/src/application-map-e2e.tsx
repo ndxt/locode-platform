@@ -4,6 +4,7 @@ import {
   cloneApplicationMapValue,
   createEmptyApplicationMapNodeSpec,
   createEmptyApplicationMapState,
+  type ApplicationMapEdge,
   type ApplicationMapNode,
   type ApplicationMapState,
 } from '../../../packages/application-map/src';
@@ -17,11 +18,22 @@ import { ApplicationMapInspector } from '../../../packages/editor-plugins/applic
 import { ApplicationMapSidePanel } from '../../../packages/editor-plugins/application-map/src/ApplicationMapSidePanel';
 import { ApplicationMapWorkspace } from '../../../packages/editor-plugins/application-map/src/ApplicationMapWorkspace';
 import { APPLICATION_MAP_WORKBENCH_VIEW_ID } from '../../../packages/editor-plugins/application-map/src/constants';
+import '../../../packages/editor-plugins/application-map/src/styles.css';
 import '../../../packages/editor-ui/src/styles/editor-ui.css';
 import './application-map-e2e.css';
 
 const APPLICATION_ID = 'application-map-e2e';
 const STORAGE_KEY = 'shenbi:e2e:application-map-server';
+const performanceFixtureParameters = new URLSearchParams(window.location.search);
+const performanceNodeCount = Math.max(
+  0,
+  Number.parseInt(performanceFixtureParameters.get('nodes') ?? '0', 10) || 0,
+);
+const performanceEdgeCount = Math.max(
+  0,
+  Number.parseInt(performanceFixtureParameters.get('edges') ?? '0', 10) || 0,
+);
+const isPerformanceFixture = performanceNodeCount > 0;
 
 const FILE_TREE: PluginFSTreeNode[] = [
   {
@@ -223,10 +235,20 @@ const MENU_TREE = [
 ];
 
 function createServerState(): ApplicationMapState {
+  if (isPerformanceFixture) {
+    return createPerformanceServerState(performanceNodeCount, performanceEdgeCount);
+  }
   return createEmptyApplicationMapState(APPLICATION_ID, '会议管理 · 应用地图');
 }
 
 function readServerState(): ApplicationMapState {
+  // Performance runs must never hydrate a graph left by the functional E2E
+  // fixture. Besides making the requested node/edge counts inaccurate, a
+  // persisted small graph could make the large-graph assertions pass without
+  // exercising the intended workload.
+  if (isPerformanceFixture) {
+    return createPerformanceServerState(performanceNodeCount, performanceEdgeCount);
+  }
   const raw = window.localStorage.getItem(STORAGE_KEY);
   if (!raw) return createServerState();
   try {
@@ -239,7 +261,58 @@ function readServerState(): ApplicationMapState {
 let serverState = readServerState();
 
 function persistServerState(): void {
+  // A 30k/60k graph intentionally exceeds common localStorage quotas. The
+  // performance fixture keeps its mock server in memory for the current page.
+  if (isPerformanceFixture) return;
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(serverState));
+}
+
+function createPerformanceServerState(nodeCount: number, edgeCount: number): ApplicationMapState {
+  const state = createEmptyApplicationMapState(
+    APPLICATION_ID,
+    `性能基准 · ${nodeCount.toLocaleString()} 节点 / ${edgeCount.toLocaleString()} 连线`,
+  );
+  const columns = Math.max(1, Math.ceil(Math.sqrt(nodeCount)));
+  const nodes: ApplicationMapNode[] = Array.from({ length: nodeCount }, (_, index) => ({
+    id: `perf-node-${index}`,
+    // Keep one API in the initial viewport so the browser benchmark can prove
+    // that collapse/expand updates the rendered projection, not only a button.
+    kind: index === 1 || (index > 0 && index % 17 === 0) ? 'api' : 'page',
+    title: `性能节点 ${index}`,
+    position: {
+      // Keep perf-node-0 clear of the React Flow chrome so the benchmark can
+      // always drive a real, visible node without fitting the complete graph.
+      x: 80 + (index % columns) * 360,
+      y: 80 + Math.floor(index / columns) * 180,
+    },
+    spec: createEmptyApplicationMapNodeSpec(),
+    syncStatus: 'in-sync',
+  }));
+  const edges: ApplicationMapEdge[] = Array.from({ length: edgeCount }, (_, index) => {
+    // Deliberately make the first visible node a maximum-fan-out hub. The
+    // browser benchmark therefore covers both the drag hot path and pointer-up
+    // index adoption at the requested 20k/60k cable scale.
+    const targetIndex = (index % Math.max(1, nodeCount - 1)) + (nodeCount > 1 ? 1 : 0);
+    return {
+      id: `perf-edge-${index}`,
+      source: 'perf-node-0',
+      target: `perf-node-${targetIndex}`,
+      relation: index % 11 === 0 ? 'calls' : 'navigates',
+      origin: 'scan',
+      syncStatus: 'in-sync',
+    };
+  });
+  state.draft = {
+    ...state.draft,
+    name: `性能基准 · ${nodeCount.toLocaleString()} 节点 / ${edgeCount.toLocaleString()} 连线`,
+    // The benchmark targets the full requested graph size. Keeping APIs
+    // expanded prevents the runtime from silently removing API nodes and
+    // their incident edges before React Flow and the Canvas index see them.
+    showApiNodes: true,
+    nodes,
+    edges,
+  };
+  return state;
 }
 
 function conflictError(): Error & { status: number } {
@@ -397,7 +470,15 @@ function ApplicationMapE2E() {
   }, []);
 
   return (
-    <div className="application-map-e2e theme-light">
+    <div
+      className="application-map-e2e theme-light"
+      data-performance-edge-count={
+        isPerformanceFixture ? serverState.draft.edges.length : undefined
+      }
+      data-performance-node-count={
+        isPerformanceFixture ? serverState.draft.nodes.length : undefined
+      }
+    >
       <header className="application-map-e2e__controls">
         <h1>应用网站地图浏览器验收</h1>
         <span role="status">{notification}</span>
@@ -426,8 +507,8 @@ function ApplicationMapE2E() {
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Root element not found');
-createRoot(container).render(
-  <StrictMode>
-    <ApplicationMapE2E />
-  </StrictMode>,
-);
+const fixture = <ApplicationMapE2E />;
+// Vite serves E2E in development mode, where StrictMode intentionally mounts
+// effects twice. Preserve that guard for functional coverage, but do not turn
+// one 30k/60k performance load into two runtime/index builds.
+createRoot(container).render(isPerformanceFixture ? fixture : <StrictMode>{fixture}</StrictMode>);

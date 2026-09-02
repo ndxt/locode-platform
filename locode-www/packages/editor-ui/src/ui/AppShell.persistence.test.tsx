@@ -107,7 +107,7 @@ describe('AppShell persistence', () => {
       </AppShell>,
     );
 
-    const firstPanel = screen.getByText('Plugin Tool Width Panel').closest('div[style]');
+    const firstPanel = (await screen.findByText('Plugin Tool Width Panel')).closest('div[style]');
     expect(firstPanel).not.toBeNull();
 
     const resizeHandle = firstPanel?.querySelector('.cursor-col-resize');

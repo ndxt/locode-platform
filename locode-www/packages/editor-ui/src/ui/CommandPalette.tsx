@@ -22,20 +22,16 @@ function getCommandMatchScore(command: CommandPaletteItem, normalizedQuery: stri
     return 1;
   }
 
-  const exactTerms = [
-    command.title,
-    ...(command.aliases ?? []),
-    ...(command.keywords ?? []),
-  ].map(normalizeSearchValue);
+  const exactTerms = [command.title, ...(command.aliases ?? []), ...(command.keywords ?? [])].map(
+    normalizeSearchValue,
+  );
   if (exactTerms.includes(normalizedQuery)) {
     return 120;
   }
 
-  const prefixTerms = [
-    command.title,
-    ...(command.aliases ?? []),
-    ...(command.keywords ?? []),
-  ].map(normalizeSearchValue);
+  const prefixTerms = [command.title, ...(command.aliases ?? []), ...(command.keywords ?? [])].map(
+    normalizeSearchValue,
+  );
   if (prefixTerms.some((value) => value.startsWith(normalizedQuery))) {
     return 90;
   }
@@ -46,7 +42,9 @@ function getCommandMatchScore(command: CommandPaletteItem, normalizedQuery: stri
     command.id,
     ...(command.aliases ?? []),
     ...(command.keywords ?? []),
-  ].filter((value): value is string => Boolean(value)).map(normalizeSearchValue);
+  ]
+    .filter((value): value is string => Boolean(value))
+    .map(normalizeSearchValue);
   if (secondaryTerms.some((value) => value.includes(normalizedQuery))) {
     return 60;
   }
@@ -180,9 +178,10 @@ export function CommandPalette({
       return;
     }
     const currentIndex = selectedCommandId ? selectableCommandIds.indexOf(selectedCommandId) : -1;
-    const nextIndex = currentIndex === -1
-      ? 0
-      : (currentIndex + direction + selectableCommandIds.length) % selectableCommandIds.length;
+    const nextIndex =
+      currentIndex === -1
+        ? 0
+        : (currentIndex + direction + selectableCommandIds.length) % selectableCommandIds.length;
     setSelectedCommandId(selectableCommandIds[nextIndex]);
   };
 
@@ -200,7 +199,7 @@ export function CommandPalette({
 
   return (
     <div
-      className="absolute inset-0 z-40 flex items-start justify-center bg-black/20 pt-24"
+      className="absolute inset-0 z-[200] flex items-start justify-center bg-black/20 pt-24"
       onClick={onClose}
     >
       <div
@@ -216,7 +215,9 @@ export function CommandPalette({
             data-shenbi-command-palette-input="true"
             aria-label={t('commandPalette.searchLabel')}
             aria-controls="command-palette-listbox"
-            aria-activedescendant={selectedCommandId ? `command-palette-option-${selectedCommandId}` : undefined}
+            aria-activedescendant={
+              selectedCommandId ? `command-palette-option-${selectedCommandId}` : undefined
+            }
             className="w-full bg-transparent text-sm text-text-primary outline-none"
             placeholder={t('commandPalette.placeholder')}
             value={query}
@@ -252,7 +253,9 @@ export function CommandPalette({
           className="max-h-[360px] overflow-auto py-1"
         >
           {orderedCommands.length === 0 ? (
-            <div className="px-3 py-4 text-sm text-text-secondary">{t('commandPalette.noResults')}</div>
+            <div className="px-3 py-4 text-sm text-text-secondary">
+              {t('commandPalette.noResults')}
+            </div>
           ) : (
             groupedCommands.map(([category, items]) => (
               <div key={category} className="py-1">
@@ -297,9 +300,7 @@ export function CommandPalette({
                         {command.description ?? `${command.id} · ${command.source}`}
                       </div>
                     </div>
-                    <div className="text-[11px] text-text-secondary">
-                      {command.shortcut ?? ''}
-                    </div>
+                    <div className="text-[11px] text-text-secondary">{command.shortcut ?? ''}</div>
                   </button>
                 ))}
               </div>

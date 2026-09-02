@@ -3,6 +3,7 @@ import { defineConfig } from '@playwright/test';
 const host = process.env.SHENBI_PREVIEW_HOST ?? '127.0.0.1';
 const port = Number(process.env.SHENBI_PREVIEW_PORT ?? 4173);
 const baseURL = process.env.SHENBI_PREVIEW_BASE_URL ?? `http://${host}:${port}`;
+const applicationMapPerformance = process.env.APPLICATION_MAP_PERF === '1';
 
 export default defineConfig({
   testDir: './e2e',
@@ -16,7 +17,7 @@ export default defineConfig({
   webServer: {
     command: `pnpm run dev --host ${host} --port ${port} --strictPort`,
     url: baseURL,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: applicationMapPerformance ? false : !process.env.CI,
     timeout: 120_000,
     stdout: 'pipe',
     stderr: 'pipe',

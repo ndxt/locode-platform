@@ -13,6 +13,8 @@
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:crud": "playwright test e2e/crud.spec.ts",
     "test:e2e:application-map": "playwright test e2e/application-map.spec.ts",
+    "test:e2e:application-map:performance": "node scripts/run-application-map-performance.cjs",
+    "test:e2e:ai-auxiliary-panel": "playwright test e2e/ai-auxiliary-panel.spec.ts",
     "test:e2e:report": "node scripts/show-playwright-report.cjs",
     "test:e2e:install": "playwright install"
   },

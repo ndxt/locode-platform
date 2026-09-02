@@ -50,7 +50,7 @@ import { StatusBar } from './StatusBar';
 import { resolvePrimaryPanels, type PrimaryPanelContribution } from './primary-panels';
 import { MarkdownDocumentEditor } from './MarkdownDocumentEditor';
 import '../styles/editor-ui.css';
-import { useResize } from '../hooks/useResize';
+import { startDocumentResize, useResize } from '../hooks/useResize';
 import { useCanvasDocumentContext } from '../hooks/useCanvasDocumentContext';
 import { useCanvasRuntime } from '../hooks/useCanvasRuntime';
 import { pageSchemaDiagnosticProvider } from '../diagnostics/pageDiagnosticProvider';
@@ -102,6 +102,14 @@ import { resolveActivityBarItems } from './activitybar-items';
 import type { CanvasDropTarget, CanvasSurfaceHandle, CanvasToolMode } from '../canvas/types';
 import { createBuiltinSidebarTabs, type SidebarTabContribution } from './sidebar-tabs';
 import { PanelSidecarProvider, type PanelSidecarResizeState } from './PanelSidecar';
+import {
+  FLOATING_AUXILIARY_PANEL_MARGIN,
+  FLOATING_AUXILIARY_PANEL_MIN_HEIGHT,
+  FLOATING_AUXILIARY_PANEL_MIN_WIDTH,
+  FloatingAuxiliaryPanelFrame,
+  clampFloatingAuxiliaryPanelBounds,
+  type FloatingAuxiliaryPanelBounds,
+} from './FloatingAuxiliaryPanelFrame';
 import type {
   CodexMcpStatus,
   ProjectDropdownItem,
@@ -791,14 +799,80 @@ interface StoredLayoutState {
   fileContextPanelSize?: number;
   inspectorSize?: number;
   assistantPanelSize?: number;
+  auxiliaryPanelLayouts?: Record<string, StoredAuxiliaryPanelLayoutState>;
   consoleSize?: number;
   panelSidecarSizes?: Record<string, number>;
   activityBarOrder?: ActivityBarOrderState;
 }
 
+interface StoredAuxiliaryPanelLayoutState {
+  mode: 'docked' | 'floating';
+  dockedWidth: number;
+  floatingBounds: FloatingAuxiliaryPanelBounds;
+}
+
 interface StoredWorkbenchPreferences {
   theme?: ThemeMode;
   locale?: SupportedLocale;
+}
+
+function normalizeStoredAuxiliaryPanelLayouts(
+  value: unknown,
+): Record<string, StoredAuxiliaryPanelLayoutState> {
+  if (!isRecord(value)) return {};
+  const layouts: Record<string, StoredAuxiliaryPanelLayoutState> = {};
+  Object.entries(value).forEach(([panelId, candidate]) => {
+    if (!panelId || !isRecord(candidate)) return;
+    const floatingBounds = isRecord(candidate.floatingBounds) ? candidate.floatingBounds : {};
+    layouts[panelId] = {
+      mode: candidate.mode === 'floating' ? 'floating' : 'docked',
+      dockedWidth: Math.min(Math.max(finitePositive(candidate.dockedWidth, 300), 200), 800),
+      floatingBounds: {
+        x: finiteNumber(floatingBounds.x, FLOATING_AUXILIARY_PANEL_MARGIN),
+        y: finiteNumber(floatingBounds.y, FLOATING_AUXILIARY_PANEL_MARGIN),
+        width: finitePositive(floatingBounds.width, FLOATING_AUXILIARY_PANEL_MIN_WIDTH),
+        height: finitePositive(floatingBounds.height, FLOATING_AUXILIARY_PANEL_MIN_HEIGHT),
+      },
+    };
+  });
+  return layouts;
+}
+
+function createDefaultAuxiliaryPanelLayout(
+  dockedWidth: number,
+  container: HTMLElement | null,
+): StoredAuxiliaryPanelLayoutState {
+  const rect = container?.getBoundingClientRect();
+  const containerWidth = rect?.width || container?.clientWidth || 0;
+  const containerHeight = rect?.height || container?.clientHeight || 0;
+  const requestedBounds: FloatingAuxiliaryPanelBounds = {
+    x: containerWidth || FLOATING_AUXILIARY_PANEL_MARGIN,
+    y: FLOATING_AUXILIARY_PANEL_MARGIN,
+    width: Math.max(FLOATING_AUXILIARY_PANEL_MIN_WIDTH, dockedWidth),
+    height: Math.max(
+      FLOATING_AUXILIARY_PANEL_MIN_HEIGHT,
+      containerHeight > 0
+        ? Math.min(720, containerHeight - FLOATING_AUXILIARY_PANEL_MARGIN * 2)
+        : 720,
+    ),
+  };
+  return {
+    mode: 'docked',
+    dockedWidth,
+    floatingBounds: clampFloatingAuxiliaryPanelBounds(requestedBounds, {
+      width: containerWidth,
+      height: containerHeight,
+    }),
+  };
+}
+
+function finiteNumber(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function finitePositive(value: unknown, fallback: number): number {
+  const number = finiteNumber(value, fallback);
+  return number > 0 ? number : fallback;
 }
 
 type FileContextSidebarTabContribution = SidebarTabContribution & {
@@ -894,6 +968,7 @@ export function AppShell({
   initialWorkbenchView,
 }: AppShellProps) {
   const rootRef = React.useRef<HTMLDivElement | null>(null);
+  const auxiliaryPanelContainerRef = React.useRef<HTMLDivElement | null>(null);
   const {
     canvasSurface,
     setCanvasSurface,
@@ -1010,10 +1085,21 @@ export function AppShell({
   );
   const initialWorkbenchViewOpenKeyRef = React.useRef('');
   const [activeAuxiliaryPanelId, setActiveAuxiliaryPanelId] = React.useState<string | undefined>();
+  const [auxiliaryPanelLayouts, setAuxiliaryPanelLayouts] = React.useState<
+    Record<string, StoredAuxiliaryPanelLayoutState>
+  >({});
+  const mountedAuxiliaryPanelIdsRef = React.useRef(new Set<string>());
   const quickInsertFollowupIdRef = React.useRef(0);
   const appliedDefaultFileContextKeyRef = React.useRef('');
   const lastAutoSyncedWorkbenchPanelKeyRef = React.useRef('');
   const layoutInteractionVersionRef = React.useRef(0);
+  const auxiliaryPanelInteractionVersionRef = React.useRef(0);
+  const touchedAuxiliaryPanelLayoutIdsRef = React.useRef(new Set<string>());
+  const markAuxiliaryPanelInteraction = React.useCallback((panelId?: string) => {
+    auxiliaryPanelInteractionVersionRef.current += 1;
+    if (panelId) touchedAuxiliaryPanelLayoutIdsRef.current.add(panelId);
+  }, []);
+  const auxiliaryDockResizeCleanupRef = React.useRef<(() => void) | null>(null);
   const optimisticActiveEditorTabIdRef = React.useRef<string | undefined>(activeTabId);
   const lastActiveFileTabIdRef = React.useRef<string | undefined>(
     tabs?.find((tab) => isFileTabState(tab) && tab.fileId === activeTabId)?.fileId ??
@@ -1047,11 +1133,7 @@ export function AppShell({
     startResize: startFileContextPanelResize,
     setSize: setFileContextPanelSize,
   } = useResize(256, 180, 600);
-  const {
-    size: auxiliaryPanelSize,
-    startResize: startAuxiliaryPanelResize,
-    setSize: setAuxiliaryPanelSize,
-  } = useResize(300, 200, 800);
+  const { size: auxiliaryPanelSize, setSize: setAuxiliaryPanelSize } = useResize(300, 200, 800);
   const {
     size: consoleSize,
     startResize: startConsoleResize,
@@ -1413,6 +1495,7 @@ export function AppShell({
     setShowSidebar(value);
   }, []);
   const toggleMaximize = React.useCallback(() => {
+    markAuxiliaryPanelInteraction();
     setIsMaximized((prevMaximized) => {
       if (prevMaximized) {
         // Restore previous panel state
@@ -1444,6 +1527,7 @@ export function AppShell({
     });
   }, [
     effectiveShowSidebar,
+    markAuxiliaryPanelInteraction,
     setCurrentSidebarVisible,
     showAssistantPanel,
     showConsole,
@@ -1761,6 +1845,36 @@ export function AppShell({
       auxiliaryPanels.find((panel) => panel.id === activeAuxiliaryPanelId) ?? auxiliaryPanels[0],
     [activeAuxiliaryPanelId, auxiliaryPanels],
   );
+  const auxiliaryPanelPresentationReady =
+    auxiliaryPanelInteractionVersionRef.current > 0 ||
+    (layoutHydrated &&
+      loadedLayoutState !== null &&
+      loadedLayoutState.showAssistantPanel !== false);
+  if (showAssistantPanel && auxiliaryPanelPresentationReady && activeAuxiliaryPanel) {
+    mountedAuxiliaryPanelIdsRef.current.add(activeAuxiliaryPanel.id);
+  }
+  const mountedAuxiliaryPanels = auxiliaryPanels.filter((panel) =>
+    mountedAuxiliaryPanelIdsRef.current.has(panel.id),
+  );
+  const activeAuxiliaryPanelLayout = activeAuxiliaryPanel
+    ? auxiliaryPanelLayouts[activeAuxiliaryPanel.id]
+    : undefined;
+  const activeAuxiliaryPanelFloatingBounds = React.useMemo(
+    () =>
+      activeAuxiliaryPanelLayout?.floatingBounds ??
+      createDefaultAuxiliaryPanelLayout(
+        activeAuxiliaryPanelLayout?.dockedWidth ??
+          activeAuxiliaryPanel?.defaultWidth ??
+          auxiliaryPanelSize,
+        auxiliaryPanelContainerRef.current,
+      ).floatingBounds,
+    [
+      activeAuxiliaryPanel?.defaultWidth,
+      activeAuxiliaryPanelLayout?.dockedWidth,
+      activeAuxiliaryPanelLayout?.floatingBounds,
+      auxiliaryPanelSize,
+    ],
+  );
   const assistantPanelButtons = React.useMemo(
     () =>
       auxiliaryPanels
@@ -2024,7 +2138,10 @@ export function AppShell({
             setShowConsole(value);
           }
         },
-        setShowAssistantPanel,
+        setShowAssistantPanel: (value) => {
+          markAuxiliaryPanelInteraction();
+          setShowAssistantPanel(value);
+        },
         setShowCommandPalette,
         openPrimaryPanel,
         openAuxiliaryPanel: (panelId) => {
@@ -2034,6 +2151,7 @@ export function AppShell({
           if (!panel) {
             return false;
           }
+          markAuxiliaryPanelInteraction();
           setActiveAuxiliaryPanelId(panel.id);
           setShowAssistantPanel(true);
           setIsMaximized(false);
@@ -2072,6 +2190,7 @@ export function AppShell({
       fitCanvasToViewport,
       focusCanvasSelection,
       isMaximized,
+      markAuxiliaryPanelInteraction,
       onRevealNodeInExplorer,
       openPrimaryPanel,
       enterWorkbenchMode,
@@ -2688,6 +2807,7 @@ export function AppShell({
     }
     let cancelled = false;
     const layoutInteractionVersion = layoutInteractionVersionRef.current;
+    const auxiliaryPanelInteractionVersion = auxiliaryPanelInteractionVersionRef.current;
 
     void Promise.all([
       persistence.getJSON<StoredLayoutState>(WORKSPACE_LAYOUT_NAMESPACE, WORKSPACE_WORKBENCH_KEY),
@@ -2713,6 +2833,9 @@ export function AppShell({
         const shouldApplyLayoutState =
           layoutInteractionVersion === 0 &&
           layoutInteractionVersionRef.current === layoutInteractionVersion;
+        const shouldApplyAuxiliaryPanelState =
+          auxiliaryPanelInteractionVersion === 0 &&
+          auxiliaryPanelInteractionVersionRef.current === auxiliaryPanelInteractionVersion;
         setLoadedLayoutState(nextState);
         if (shouldApplyLayoutState) {
           setShowSidebar(
@@ -2738,11 +2861,27 @@ export function AppShell({
             setActiveFileContextTabId(nextState.activeFileContextTabId);
           }
         }
-        if (nextState.showAssistantPanel !== undefined) {
-          setShowAssistantPanel(nextState.showAssistantPanel);
+        if (shouldApplyAuxiliaryPanelState) {
+          if (nextState.showAssistantPanel !== undefined) {
+            setShowAssistantPanel(nextState.showAssistantPanel);
+          }
+          if (nextState.activeAuxiliaryPanelId !== undefined) {
+            setActiveAuxiliaryPanelId(nextState.activeAuxiliaryPanelId);
+          }
         }
-        if (nextState.activeAuxiliaryPanelId !== undefined) {
-          setActiveAuxiliaryPanelId(nextState.activeAuxiliaryPanelId);
+        if (nextState.auxiliaryPanelLayouts !== undefined) {
+          const restoredLayouts = normalizeStoredAuxiliaryPanelLayouts(
+            nextState.auxiliaryPanelLayouts,
+          );
+          const touchedPanelIds = new Set(touchedAuxiliaryPanelLayoutIdsRef.current);
+          setAuxiliaryPanelLayouts((current) => {
+            if (touchedPanelIds.size === 0) return restoredLayouts;
+            const merged = { ...restoredLayouts };
+            touchedPanelIds.forEach((panelId) => {
+              if (current[panelId]) merged[panelId] = current[panelId];
+            });
+            return merged;
+          });
         }
         if (nextState.sidebarSize !== undefined) {
           setSidebarSize(nextState.sidebarSize);
@@ -2753,7 +2892,10 @@ export function AppShell({
         if (nextState.inspectorSize !== undefined) {
           setInspectorSize(nextState.inspectorSize);
         }
-        if (nextState.assistantPanelSize !== undefined) {
+        if (
+          nextState.assistantPanelSize !== undefined &&
+          touchedAuxiliaryPanelLayoutIdsRef.current.size === 0
+        ) {
           setAuxiliaryPanelSize(nextState.assistantPanelSize);
         }
         if (nextState.consoleSize !== undefined) {
@@ -2814,6 +2956,13 @@ export function AppShell({
     if (!layoutHydrated) {
       return;
     }
+    if (
+      auxiliaryPanelInteractionVersionRef.current === 0 &&
+      loadedLayoutState?.showAssistantPanel === false
+    ) {
+      setShowAssistantPanel(false);
+      return;
+    }
 
     const nextLayoutState = {
       showSidebar,
@@ -2828,6 +2977,7 @@ export function AppShell({
       fileContextPanelSize,
       inspectorSize,
       assistantPanelSize: auxiliaryPanelSize,
+      auxiliaryPanelLayouts,
       consoleSize,
       panelSidecarSizes,
       activityBarOrder,
@@ -2849,6 +2999,7 @@ export function AppShell({
     activeWorkbenchModeId,
     activeAuxiliaryPanelId,
     activityBarOrder,
+    auxiliaryPanelLayouts,
     auxiliaryPanelSize,
     consoleSize,
     fileContextPanelSize,
@@ -2890,6 +3041,9 @@ export function AppShell({
       setActiveAuxiliaryPanelId(undefined);
       return;
     }
+    if (!layoutHydrated) {
+      return;
+    }
     const fallbackPanel =
       registeredAuxiliaryPanels.find((panel) => panel.defaultOpen) ?? registeredAuxiliaryPanels[0];
     setActiveAuxiliaryPanelId((prev) =>
@@ -2903,17 +3057,39 @@ export function AppShell({
     ) {
       setShowAssistantPanel((prev) => prev || true);
     }
-  }, [loadedLayoutState?.showAssistantPanel, registeredAuxiliaryPanels]);
+  }, [layoutHydrated, loadedLayoutState?.showAssistantPanel, registeredAuxiliaryPanels]);
 
   React.useEffect(() => {
-    if (!activeAuxiliaryPanel) {
+    if (!layoutHydrated || !activeAuxiliaryPanel) {
       return;
     }
-    if (loadedLayoutState?.assistantPanelSize !== undefined) {
-      return;
+    const existingLayout = auxiliaryPanelLayouts[activeAuxiliaryPanel.id];
+    const dockedWidth =
+      existingLayout?.dockedWidth ??
+      loadedLayoutState?.assistantPanelSize ??
+      activeAuxiliaryPanel.defaultWidth ??
+      300;
+    setAuxiliaryPanelSize(dockedWidth);
+    if (!existingLayout) {
+      setAuxiliaryPanelLayouts((current) =>
+        current[activeAuxiliaryPanel.id]
+          ? current
+          : {
+              ...current,
+              [activeAuxiliaryPanel.id]: createDefaultAuxiliaryPanelLayout(
+                dockedWidth,
+                auxiliaryPanelContainerRef.current,
+              ),
+            },
+      );
     }
-    setAuxiliaryPanelSize(activeAuxiliaryPanel.defaultWidth ?? 300);
-  }, [activeAuxiliaryPanel, loadedLayoutState?.assistantPanelSize, setAuxiliaryPanelSize]);
+  }, [
+    activeAuxiliaryPanel,
+    auxiliaryPanelLayouts,
+    layoutHydrated,
+    loadedLayoutState?.assistantPanelSize,
+    setAuxiliaryPanelSize,
+  ]);
 
   React.useEffect(() => {
     const cleanups: EditorPluginCleanup[] = [];
@@ -3024,12 +3200,14 @@ export function AppShell({
     activityBarProps?.onSelectItem?.(item);
     if (item.target?.type === 'action') {
       if (item.closeAuxiliaryOnSelect) {
+        markAuxiliaryPanelInteraction();
         setShowAssistantPanel(false);
       }
       return;
     }
     setActiveActivityItemId(item.id);
     if (item.closeAuxiliaryOnSelect) {
+      markAuxiliaryPanelInteraction();
       setShowAssistantPanel(false);
     }
     if (item.target?.type === 'workbenchView') {
@@ -3940,6 +4118,123 @@ export function AppShell({
   ]);
   handleGlobalRunRef.current = handleGlobalRun;
 
+  const updateAuxiliaryPanelLayout = React.useCallback(
+    (
+      panelId: string,
+      update: (layout: StoredAuxiliaryPanelLayoutState) => StoredAuxiliaryPanelLayoutState,
+    ) => {
+      setAuxiliaryPanelLayouts((current) => {
+        const panelDefaultWidth =
+          auxiliaryPanels.find((panel) => panel.id === panelId)?.defaultWidth ?? auxiliaryPanelSize;
+        const currentLayout =
+          current[panelId] ??
+          createDefaultAuxiliaryPanelLayout(panelDefaultWidth, auxiliaryPanelContainerRef.current);
+        const nextLayout = update(currentLayout);
+        if (
+          currentLayout.mode === nextLayout.mode &&
+          currentLayout.dockedWidth === nextLayout.dockedWidth &&
+          currentLayout.floatingBounds.x === nextLayout.floatingBounds.x &&
+          currentLayout.floatingBounds.y === nextLayout.floatingBounds.y &&
+          currentLayout.floatingBounds.width === nextLayout.floatingBounds.width &&
+          currentLayout.floatingBounds.height === nextLayout.floatingBounds.height
+        ) {
+          return current;
+        }
+        return { ...current, [panelId]: nextLayout };
+      });
+    },
+    [auxiliaryPanelSize, auxiliaryPanels],
+  );
+
+  React.useEffect(() => {
+    if (
+      !activeAuxiliaryPanel ||
+      activeAuxiliaryPanel.floatable === true ||
+      activeAuxiliaryPanelLayout?.mode !== 'floating'
+    ) {
+      return;
+    }
+    updateAuxiliaryPanelLayout(activeAuxiliaryPanel.id, (layout) => ({
+      ...layout,
+      mode: 'docked',
+    }));
+  }, [activeAuxiliaryPanel, activeAuxiliaryPanelLayout?.mode, updateAuxiliaryPanelLayout]);
+
+  const handleAuxiliaryDockResizeStart = React.useCallback(
+    (event: React.MouseEvent) => {
+      if (!activeAuxiliaryPanel) return;
+      auxiliaryDockResizeCleanupRef.current?.();
+      const panelId = activeAuxiliaryPanel.id;
+      markAuxiliaryPanelInteraction(panelId);
+      const cleanup = startDocumentResize({
+        event,
+        direction: 'horizontal',
+        reverse: true,
+        startSize: auxiliaryPanelSize,
+        minSize: 200,
+        maxSize: 800,
+        onResize: setAuxiliaryPanelSize,
+        onResizeEnd: (dockedWidth) => {
+          updateAuxiliaryPanelLayout(panelId, (layout) => ({ ...layout, dockedWidth }));
+          if (auxiliaryDockResizeCleanupRef.current === cleanup) {
+            auxiliaryDockResizeCleanupRef.current = null;
+          }
+        },
+      });
+      auxiliaryDockResizeCleanupRef.current = cleanup;
+    },
+    [
+      activeAuxiliaryPanel,
+      auxiliaryPanelSize,
+      markAuxiliaryPanelInteraction,
+      setAuxiliaryPanelSize,
+      updateAuxiliaryPanelLayout,
+    ],
+  );
+
+  React.useEffect(
+    () => () => {
+      auxiliaryDockResizeCleanupRef.current?.();
+      auxiliaryDockResizeCleanupRef.current = null;
+    },
+    [],
+  );
+
+  const handleToggleAuxiliaryPanelFloating = React.useCallback(() => {
+    if (!activeAuxiliaryPanel?.floatable) return;
+    const panelId = activeAuxiliaryPanel.id;
+    markAuxiliaryPanelInteraction(panelId);
+    const dockedWidth =
+      activeAuxiliaryPanelLayout?.dockedWidth ??
+      activeAuxiliaryPanel.defaultWidth ??
+      auxiliaryPanelSize;
+    if (activeAuxiliaryPanelLayout?.mode === 'floating') {
+      setAuxiliaryPanelSize(dockedWidth);
+    }
+    updateAuxiliaryPanelLayout(panelId, (layout) => {
+      if (layout.mode === 'floating') return { ...layout, mode: 'docked' };
+      const rect = auxiliaryPanelContainerRef.current?.getBoundingClientRect();
+      const containerSize = {
+        width: rect?.width || auxiliaryPanelContainerRef.current?.clientWidth || 0,
+        height: rect?.height || auxiliaryPanelContainerRef.current?.clientHeight || 0,
+      };
+      return {
+        ...layout,
+        mode: 'floating',
+        dockedWidth,
+        floatingBounds: clampFloatingAuxiliaryPanelBounds(layout.floatingBounds, containerSize),
+      };
+    });
+    setIsMaximized(false);
+  }, [
+    activeAuxiliaryPanel,
+    activeAuxiliaryPanelLayout,
+    auxiliaryPanelSize,
+    markAuxiliaryPanelInteraction,
+    setAuxiliaryPanelSize,
+    updateAuxiliaryPanelLayout,
+  ]);
+
   const handleToggleAssistantPanel = React.useCallback(
     (panelId: string) => {
       if (auxiliaryPanels.length === 0) {
@@ -3952,6 +4247,7 @@ export function AppShell({
       if (!nextPanelId) {
         return;
       }
+      markAuxiliaryPanelInteraction();
 
       if (showAssistantPanel && activeAuxiliaryPanelId === nextPanelId) {
         debugAppShellPersistence('toggle assistant panel', {
@@ -3972,7 +4268,13 @@ export function AppShell({
       setShowAssistantPanel(true);
       setIsMaximized(false);
     },
-    [activeAuxiliaryPanelId, auxiliaryPanels, showAssistantPanel, workspaceId],
+    [
+      activeAuxiliaryPanelId,
+      auxiliaryPanels,
+      markAuxiliaryPanelInteraction,
+      showAssistantPanel,
+      workspaceId,
+    ],
   );
   const resolvedDocumentsUrl = documentsUrl ?? '/documents/';
   const handleOpenDocuments = React.useCallback(() => {
@@ -4290,7 +4592,11 @@ export function AppShell({
             </div>
           ) : null}
 
-          <div className="flex-1 min-h-0 flex overflow-hidden">
+          <div
+            ref={auxiliaryPanelContainerRef}
+            data-shenbi-main-container="true"
+            className="relative flex-1 min-h-0 flex overflow-hidden"
+          >
             {shouldRenderFileContextPanel ? (
               <div
                 style={{ width: fileContextPanelSize }}
@@ -4495,18 +4801,50 @@ export function AppShell({
               </div>
             )}
 
-            {showAssistantPanel && activeAuxiliaryPanel ? (
-              <div
-                style={{ width: assistantPanelSize }}
-                className="relative shrink-0 flex flex-col h-full border-l border-border-ide"
-              >
-                <div
-                  className="absolute left-0 top-0 bottom-0 w-1 -ml-[2px] cursor-col-resize hover:bg-primary z-20 transition-colors"
-                  onMouseDown={(e) => startAuxiliaryPanelResize(e, 'horizontal', true)}
-                />
-                {activeAuxiliaryPanel.render(resolvedPluginContext)}
-              </div>
-            ) : null}
+            {mountedAuxiliaryPanels.map((panel) => {
+              const isActive = panel.id === activeAuxiliaryPanel?.id;
+              const panelLayout = auxiliaryPanelLayouts[panel.id];
+              const panelDockedWidth = isActive
+                ? assistantPanelSize
+                : (panelLayout?.dockedWidth ?? panel.defaultWidth ?? 300);
+              const panelFloating = Boolean(panel.floatable && panelLayout?.mode === 'floating');
+              const panelFloatingBounds = isActive
+                ? activeAuxiliaryPanelFloatingBounds
+                : (panelLayout?.floatingBounds ??
+                  createDefaultAuxiliaryPanelLayout(
+                    panelDockedWidth,
+                    auxiliaryPanelContainerRef.current,
+                  ).floatingBounds);
+              return (
+                <FloatingAuxiliaryPanelFrame
+                  key={panel.id}
+                  containerRef={auxiliaryPanelContainerRef}
+                  dockedWidth={panelDockedWidth}
+                  floatable={panel.floatable === true}
+                  floating={panelFloating}
+                  floatingBounds={panelFloatingBounds}
+                  visible={showAssistantPanel && isActive}
+                  label={panel.label}
+                  popOutLabel={t('titleBar.popOutAuxiliaryPanel', {
+                    label: panel.label,
+                  })}
+                  restoreDockLabel={t('titleBar.restoreAuxiliaryPanel', {
+                    label: panel.label,
+                  })}
+                  onDockedResizeStart={handleAuxiliaryDockResizeStart}
+                  onFloatingBoundsCommit={(bounds) => {
+                    markAuxiliaryPanelInteraction(panel.id);
+                    updateAuxiliaryPanelLayout(panel.id, (layout) => ({
+                      ...layout,
+                      floatingBounds: bounds,
+                    }));
+                  }}
+                  onToggleFloating={handleToggleAuxiliaryPanelFloating}
+                >
+                  {panel.render(resolvedPluginContext)}
+                </FloatingAuxiliaryPanelFrame>
+              );
+            })}
           </div>
         </div>
       </div>

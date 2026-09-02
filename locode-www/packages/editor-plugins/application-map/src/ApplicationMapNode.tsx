@@ -19,7 +19,6 @@ import type { ApplicationMapNode as ApplicationMapNodeContract } from '@shenbi/a
 export interface ApplicationMapFlowNodeData extends Record<string, unknown> {
   mapNode: ApplicationMapNodeContract;
   apiCount: number;
-  selected: boolean;
 }
 
 const KIND_LABELS: Record<ApplicationMapNodeContract['kind'], string> = {
@@ -65,7 +64,7 @@ function NodeIcon({ node }: { node: ApplicationMapNodeContract }) {
   return <Boxes {...props} />;
 }
 
-export function ApplicationMapNode({ data }: NodeProps) {
+function ApplicationMapNodeComponent({ data, selected }: NodeProps) {
   const typedData = data as ApplicationMapFlowNodeData;
   const node = typedData.mapNode;
   const summary =
@@ -74,7 +73,7 @@ export function ApplicationMapNode({ data }: NodeProps) {
   return (
     <article
       className={`application-map-node application-map-node--${getNodeTone(node)}${
-        typedData.selected ? ' application-map-node--selected' : ''
+        selected ? ' application-map-node--selected' : ''
       } application-map-node--status-${node.syncStatus}`}
       data-node-kind={node.kind}
       data-sync-status={node.syncStatus}
@@ -117,3 +116,5 @@ export function ApplicationMapNode({ data }: NodeProps) {
     </article>
   );
 }
+
+export const ApplicationMapNode = React.memo(ApplicationMapNodeComponent);

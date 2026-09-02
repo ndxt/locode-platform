@@ -249,6 +249,8 @@ export interface AuxiliaryPanelContribution extends OrderedContribution {
   label: string;
   defaultOpen?: boolean;
   defaultWidth?: number;
+  /** Allow the host to present this panel as a movable, resizable in-app window. */
+  floatable?: boolean;
   titleBarButton?: {
     icon: React.ComponentType<ActivityBarItemIconProps>;
     activeColorClassName?: string;

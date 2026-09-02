@@ -11,17 +11,32 @@ import { AppShell } from '@shenbi/editor-ui';
 
 const flowInstance = vi.hoisted(() => ({
   getZoom: vi.fn(() => 1),
+  getViewport: vi.fn(() => ({ x: 0, y: 0, zoom: 1 })),
+  fitBounds: vi.fn(async () => true),
   fitView: vi.fn(async () => true),
   zoomIn: vi.fn(async () => true),
   zoomOut: vi.fn(async () => true),
   zoomTo: vi.fn(async () => true),
   setCenter: vi.fn(async () => true),
+  setViewport: vi.fn(async () => true),
   screenToFlowPosition: vi.fn(({ x, y }: { x: number; y: number }) => ({ x, y })),
+}));
+const reactFlowStore = vi.hoisted(() => ({
+  state: {
+    nodes: [],
+    nodeLookup: new Map(),
+    elevateNodesOnSelect: true,
+  },
+  setState(partial: Record<string, unknown>) {
+    Object.assign(this.state, partial);
+  },
 }));
 
 vi.mock('@xyflow/react', async () => {
   const ReactModule = await import('react');
+  const actual = await vi.importActual<typeof import('@xyflow/react')>('@xyflow/react');
   return {
+    ...actual,
     ReactFlowProvider: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(ReactModule.Fragment, null, children),
     ReactFlow: ({
@@ -39,9 +54,10 @@ vi.mock('@xyflow/react', async () => {
     Background: () => null,
     Controls: () => null,
     Handle: () => null,
-    BackgroundVariant: { Lines: 'lines' },
-    MarkerType: { ArrowClosed: 'arrow-closed' },
-    Position: { Left: 'left', Right: 'right' },
+    useStoreApi: () => ({
+      getState: () => reactFlowStore.state,
+      setState: (partial: Record<string, unknown>) => reactFlowStore.setState(partial),
+    }),
   };
 });
 
