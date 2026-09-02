@@ -35,11 +35,13 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "tsx": "^4.21.0",
     "typescript": "^5.7.3"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "type-check": "pnpm --filter @local/claude-code-agent-core build && pnpm --filter @local/claude-code-agent-runtime build && pnpm --filter @shenbi/agent-runtime build && pnpm --filter @shenbi/agent-pi build && pnpm --filter @local/claude-code-agent-locode-mcp build && pnpm --filter @local/claude-code-agent-web build && pnpm --filter @local/claude-code-agent-web-ui build && tsc -p tsconfig.json --noEmit",
-    "check": "pnpm run type-check"
+    "check": "pnpm run type-check",
+    "test": "node --import tsx --test test/*.test.ts"
   }
 }

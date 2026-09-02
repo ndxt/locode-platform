@@ -1,0 +1,247 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_GET_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME,
+  LOCODE_ARTIFACT_TOOLS,
+  LocodeArtifactService,
+  executeLocodeArtifactTool,
+} from '../src/index.js';
+
+function graph(title = '示例应用') {
+  return {
+    id: 'app1_application_map',
+    applicationId: 'app1',
+    name: '示例应用 · 应用地图',
+    layoutDirection: 'horizontal' as const,
+    viewport: { x: 0, y: 0, zoom: 1 },
+    showApiNodes: false,
+    nodes: [
+      {
+        id: 'application',
+        kind: 'application' as const,
+        title,
+        position: { x: 0, y: 0 },
+        spec: {
+          summaryMarkdown: '',
+          implementationMarkdown: '',
+          fields: [],
+          acceptanceCriteria: [],
+        },
+        observed: {
+          fingerprint: 'fingerprint',
+          scannedAt: '2026-08-10T00:00:00.000Z',
+          metadata: { accessToken: 'must-not-leak', safe: 'visible' },
+        },
+        syncStatus: 'in-sync' as const,
+      },
+      {
+        id: 'planned-page',
+        kind: 'page' as const,
+        title: '规划页面',
+        position: { x: 300, y: 0 },
+        spec: {
+          summaryMarkdown: '规划中的页面',
+          implementationMarkdown: '',
+          fields: [],
+          acceptanceCriteria: [],
+        },
+        syncStatus: 'planned' as const,
+      },
+      {
+        id: 'save-api',
+        kind: 'api' as const,
+        title: '保存接口',
+        position: { x: 600, y: 0 },
+        spec: {
+          summaryMarkdown: '',
+          implementationMarkdown: '',
+          fields: [],
+          acceptanceCriteria: [],
+          api: { method: 'POST', path: '/save' },
+        },
+        syncStatus: 'planned' as const,
+      },
+    ],
+    edges: [
+      {
+        id: 'edge-1',
+        source: 'application',
+        target: 'planned-page',
+        relation: 'contains' as const,
+        origin: 'manual' as const,
+      },
+      {
+        id: 'edge-api',
+        source: 'planned-page',
+        target: 'save-api',
+        relation: 'calls' as const,
+        origin: 'manual' as const,
+      },
+    ],
+    ignoredSourceKeys: [],
+    diagnostics: [],
+    unlinkedResources: [],
+  };
+}
+
+function jsonResponse(value: unknown, status = 200): Response {
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+test('application map MCP tools enforce stage/commit boundaries, replay, soft baseline warnings and output sanitizing', async () => {
+  let state = {
+    schemaVersion: 1 as const,
+    revision: 3,
+    draft: graph(),
+    baseline: {
+      version: 1,
+      confirmedAt: '2026-08-10T00:00:00.000Z',
+      confirmedBy: 'tester',
+      graph: graph(),
+    },
+  };
+  let putCount = 0;
+  const statusPayloads: unknown[] = [];
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/api',
+    authToken: 'session-token',
+    mcpStatusUrl: 'https://agent.example/status',
+    mcpStatusScope: 'scope-1',
+    fetchImpl: async (url, init) => {
+      const parsed = new URL(String(url));
+      if (parsed.hostname === 'agent.example') {
+        statusPayloads.push(JSON.parse(String(init?.body)) as unknown);
+        return jsonResponse({ ok: true });
+      }
+      if (parsed.pathname.endsWith('/app/module/applicationMap/app1')) {
+        if ((init?.method ?? 'GET') === 'PUT') {
+          putCount += 1;
+          const body = JSON.parse(String(init?.body)) as {
+            expectedRevision: number;
+            draft: ReturnType<typeof graph>;
+          };
+          assert.equal(body.expectedRevision, state.revision);
+          state = { ...state, revision: state.revision + 1, draft: body.draft };
+        }
+        return jsonResponse({ code: 0, data: state });
+      }
+      throw new Error(`Unexpected request: ${parsed.pathname}`);
+    },
+  });
+
+  const toolNames = LOCODE_ARTIFACT_TOOLS.map((tool) => tool.name);
+  assert.equal(toolNames.includes('application_map_get'), true);
+  assert.equal(toolNames.includes('application_map_validate'), true);
+  assert.equal(toolNames.includes('application_map_stage'), true);
+  assert.equal(toolNames.includes('application_map_commit'), true);
+
+  const read = (await executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_GET_TOOL_NAME, {
+    nodeIds: ['application'],
+    depth: 0,
+    includeBaseline: true,
+  })) as Record<string, unknown>;
+  assert.equal((read.summary as Record<string, unknown>).revision, 3);
+  const readDraft = read.draft as ReturnType<typeof graph>;
+  assert.equal(readDraft.nodes.length, 1);
+  assert.equal('accessToken' in (readDraft.nodes[0]!.observed!.metadata ?? {}), false);
+
+  const folded = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_APPLICATION_MAP_GET_TOOL_NAME,
+    {},
+  )) as { draft: ReturnType<typeof graph> };
+  assert.equal(
+    folded.draft.nodes.some((node) => node.kind === 'api'),
+    false,
+  );
+  const expanded = (await executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_GET_TOOL_NAME, {
+    includeApiNodes: true,
+  })) as { draft: ReturnType<typeof graph> };
+  assert.equal(
+    expanded.draft.nodes.some((node) => node.kind === 'api'),
+    true,
+  );
+
+  const proposal = graph('已调整应用');
+  const validation = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME,
+    { expectedRevision: 3, draft: proposal },
+  )) as { ok: boolean; issues: Array<{ code: string; severity: string }> };
+  assert.equal(validation.ok, true);
+  assert.equal(
+    validation.issues.some(
+      (issue) => issue.code === 'MAP_BASELINE_DEVIATION' && issue.severity === 'warning',
+    ),
+    true,
+  );
+
+  const staged = (await executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME, {
+    expectedRevision: 3,
+    draft: proposal,
+  })) as { stageId: string };
+  assert.ok(staged.stageId);
+  assert.equal(putCount, 0, 'stage must not write the map');
+
+  const committed = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME,
+    { stageId: staged.stageId },
+  )) as { replayed: boolean; state: { revision: number } };
+  assert.equal(committed.replayed, false);
+  assert.equal(committed.state.revision, 4);
+  assert.equal(putCount, 1);
+  assert.equal(
+    statusPayloads.some(
+      (payload) =>
+        (payload as { workspaceChange?: { reason?: string } }).workspaceChange?.reason ===
+        'application-map-updated',
+    ),
+    true,
+  );
+
+  const replay = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME,
+    { stageId: staged.stageId },
+  )) as { replayed: boolean };
+  assert.equal(replay.replayed, true);
+  assert.equal(putCount, 1, 'replay must not write again');
+});
+
+test('application map MCP commit rejects a stage after the server revision changes', async () => {
+  let state = { schemaVersion: 1 as const, revision: 1, draft: graph() };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/api',
+    authToken: 'session-token',
+    fetchImpl: async (url) => {
+      const parsed = new URL(String(url));
+      if (parsed.pathname.endsWith('/app/module/applicationMap/app1')) {
+        return jsonResponse({ code: 0, data: state });
+      }
+      throw new Error(`Unexpected request: ${parsed.pathname}`);
+    },
+  });
+  const staged = (await executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME, {
+    expectedRevision: 1,
+    draft: graph('提案'),
+  })) as { stageId: string };
+  state = { ...state, revision: 2 };
+  await assert.rejects(
+    () =>
+      executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME, {
+        stageId: staged.stageId,
+      }),
+    /APPLICATION_MAP_STAGE_STALE/,
+  );
+});

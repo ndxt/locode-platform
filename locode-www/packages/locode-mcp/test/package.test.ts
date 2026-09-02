@@ -18,6 +18,7 @@ test('MCP validates the canonical skill catalog without a built skills package',
     [
       'locode',
       'locode-api',
+      'locode-application-map',
       'locode-db',
       'locode-flow',
       'locode-menu',

@@ -1,6 +1,70 @@
 export type LocodeArtifactType = 'page' | 'mobile' | 'api' | 'flow' | 'react-page';
 
+import type {
+  ApplicationMapGraph,
+  ApplicationMapGraphDiff,
+  ApplicationMapState,
+  ApplicationMapValidationIssue,
+} from '@shenbi/application-map';
+
 export type LocodeReactPageCodeUseCase = 'explicit-user-confirmed' | 'json-impractical';
+
+export interface LocodeApplicationMapGetInput {
+  nodeIds?: string[];
+  depth?: number;
+  includeApiNodes?: boolean;
+  includeBaseline?: boolean;
+}
+
+export interface LocodeApplicationMapSummary {
+  available: boolean;
+  revision: number;
+  baselineVersion?: number;
+  nodeCount: number;
+  edgeCount: number;
+  driftCount: number;
+  diagnosticCount: number;
+  issue?: string;
+}
+
+export interface LocodeApplicationMapGetResult {
+  summary: LocodeApplicationMapSummary;
+  draft: ApplicationMapGraph;
+  baseline?: ApplicationMapState['baseline'];
+  selectedNodeIds?: string[];
+}
+
+export interface LocodeApplicationMapValidateInput {
+  draft: ApplicationMapGraph;
+  expectedRevision?: number;
+}
+
+export interface LocodeApplicationMapValidationResult {
+  ok: boolean;
+  currentRevision: number;
+  issues: ApplicationMapValidationIssue[];
+  draftDiff: ApplicationMapGraphDiff;
+  baselineDiff?: ApplicationMapGraphDiff;
+}
+
+export interface LocodeApplicationMapStageInput {
+  expectedRevision: number;
+  draft: ApplicationMapGraph;
+}
+
+export interface LocodeApplicationMapStageResult extends LocodeApplicationMapValidationResult {
+  stageId?: string;
+  expiresAt?: string;
+}
+
+export interface LocodeApplicationMapCommitResult {
+  stageId: string;
+  status: 'completed';
+  replayed: boolean;
+  expiresAt: string;
+  state: ApplicationMapState;
+  diff: ApplicationMapGraphDiff;
+}
 
 export interface LocodeApplicationInfo {
   applicationId?: string;
@@ -40,6 +104,8 @@ export interface LocodeArtifactInput {
   name?: string;
   moduleId?: string;
   path?: string;
+  applicationMapNodeId?: string;
+  deviationReason?: string;
 }
 
 export interface LocodeArtifactValidationIssue {
@@ -86,6 +152,7 @@ export interface LocodeCommitResult {
     published: boolean;
     publishResult: unknown;
   }>;
+  warnings?: string[];
 }
 
 export type LocodeMenuOperationAction = 'create' | 'update' | 'delete' | 'move' | 'sort';
@@ -101,6 +168,8 @@ export interface LocodeMenuOperation {
   visible?: boolean;
   index?: number;
   orderedModuleIds?: string[];
+  applicationMapNodeId?: string;
+  deviationReason?: string;
 }
 
 export interface LocodeMenuItem {
@@ -159,6 +228,7 @@ export interface LocodeMenuCommitResult {
   replayed?: boolean;
   expiresAt?: string;
   committed: LocodeMenuOperationPreview[];
+  warnings?: string[];
 }
 
 export type LocodeFileOperationAction = 'rename' | 'move' | 'copy' | 'mkdir' | 'rmdir';

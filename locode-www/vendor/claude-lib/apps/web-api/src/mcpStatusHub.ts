@@ -99,6 +99,7 @@ export interface McpStatusInput {
 export interface McpWorkspaceChangeInput {
   fileTreeUpdatedAt?: string;
   fileTreeRevision?: string;
+  applicationMapRevision?: number;
   changeId?: string;
   reason?: string;
 }
@@ -130,17 +131,29 @@ export interface McpStatusUpdate {
   status: McpClientStatus;
 }
 
-export interface McpWorkspaceChangeUpdate {
+interface McpWorkspaceChangeUpdateBase {
   type: 'workspace-change';
   applicationId: string;
   statusScope: string;
   source: string;
-  fileTreeUpdatedAt: string;
-  fileTreeRevision: string;
   changeId: string;
-  reason: 'file-tree-manifest-updated';
   detectedAt: number;
 }
+
+export interface McpFileTreeWorkspaceChangeUpdate extends McpWorkspaceChangeUpdateBase {
+  fileTreeUpdatedAt: string;
+  fileTreeRevision: string;
+  reason: 'file-tree-manifest-updated';
+}
+
+export interface McpApplicationMapWorkspaceChangeUpdate extends McpWorkspaceChangeUpdateBase {
+  applicationMapRevision: number;
+  reason: 'application-map-updated';
+}
+
+export type McpWorkspaceChangeUpdate =
+  | McpFileTreeWorkspaceChangeUpdate
+  | McpApplicationMapWorkspaceChangeUpdate;
 
 type McpStatusMessage =
   | McpStatusSnapshot
@@ -550,10 +563,31 @@ function readWorkspaceChange(
   input: McpWorkspaceChangeInput | undefined,
 ): McpWorkspaceChangeUpdate | undefined {
   if (!input) return undefined;
+  const changeId = normalizeString(input.changeId);
+  if (!changeId) return undefined;
+  if (input.reason === 'application-map-updated') {
+    const applicationMapRevision = input.applicationMapRevision;
+    if (
+      typeof applicationMapRevision !== 'number' ||
+      !Number.isSafeInteger(applicationMapRevision) ||
+      applicationMapRevision < 0
+    ) {
+      return undefined;
+    }
+    return {
+      type: 'workspace-change',
+      applicationId,
+      statusScope,
+      source,
+      applicationMapRevision,
+      changeId,
+      reason: 'application-map-updated',
+      detectedAt: Date.now(),
+    };
+  }
   const fileTreeUpdatedAt = normalizeString(input.fileTreeUpdatedAt);
   const fileTreeRevision = normalizeString(input.fileTreeRevision);
-  const changeId = normalizeString(input.changeId);
-  if (!fileTreeUpdatedAt || !fileTreeRevision || !changeId) return undefined;
+  if (!fileTreeUpdatedAt || !fileTreeRevision) return undefined;
   return {
     type: 'workspace-change',
     applicationId,

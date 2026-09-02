@@ -44,6 +44,34 @@ import {
 } from '../src/index.js';
 import { LocodeDatabaseService } from '../src/databaseService.js';
 
+function createApplicationMapGraphForTest(
+  nodes: Array<{ id: string; kind: 'menu' | 'page' | 'api'; title: string }>,
+) {
+  return {
+    id: 'app1_application_map',
+    applicationId: 'app1',
+    name: '测试应用 · 应用地图',
+    layoutDirection: 'horizontal' as const,
+    viewport: { x: 0, y: 0, zoom: 1 },
+    showApiNodes: false,
+    nodes: nodes.map((node, index) => ({
+      ...node,
+      position: { x: index * 280, y: 0 },
+      spec: {
+        summaryMarkdown: '',
+        implementationMarkdown: '',
+        fields: [],
+        acceptanceCriteria: [],
+      },
+      syncStatus: 'planned' as const,
+    })),
+    edges: [],
+    ignoredSourceKeys: [],
+    diagnostics: [],
+    unlinkedResources: [],
+  };
+}
+
 test('LocodeBackendClient sends x-auth-token and unwraps Locode responses', async () => {
   let captured: { url: string; init: RequestInit } | undefined;
   const client = new LocodeBackendClient({
@@ -2163,6 +2191,13 @@ test('Locode menu list normalizes backend module tree', async () => {
 
 test('Locode menu create stages then commits module and hidden permission API', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  let applicationMapState = {
+    schemaVersion: 1 as const,
+    revision: 1,
+    draft: createApplicationMapGraphForTest([
+      { id: 'planned-menu', kind: 'menu', title: '新增菜单' },
+    ]),
+  };
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
     const method = init?.method ?? 'GET';
@@ -2192,6 +2227,21 @@ test('Locode menu create stages then commits module and hidden permission API', 
     if (parsed.pathname.endsWith('/dde/info/draft/module/new1')) {
       return jsonResponse({ code: 0, data: [] });
     }
+    if (parsed.pathname.endsWith('/app/module/applicationMap/app1')) {
+      if (method === 'PUT') {
+        const input = body as {
+          expectedRevision: number;
+          draft: typeof applicationMapState.draft;
+        };
+        assert.equal(input.expectedRevision, applicationMapState.revision);
+        applicationMapState = {
+          ...applicationMapState,
+          revision: applicationMapState.revision + 1,
+          draft: input.draft,
+        };
+      }
+      return jsonResponse({ code: 0, data: applicationMapState });
+    }
     return jsonResponse({ code: 0, data: body ?? {} });
   };
 
@@ -2210,6 +2260,7 @@ test('Locode menu create stages then commits module and hidden permission API', 
         moduleName: '新增菜单',
         parentId: 'root',
         pageCode: 'page1',
+        applicationMapNodeId: 'planned-menu',
       },
     ],
   })) as Awaited<ReturnType<LocodeArtifactService['stageMenuOperations']>>;
@@ -2242,6 +2293,12 @@ test('Locode menu create stages then commits module and hidden permission API', 
     ),
     true,
   );
+  assert.deepEqual(applicationMapState.draft.nodes[0]?.binding, {
+    type: 'menu',
+    refId: 'new1',
+    sourceKey: 'menu:new1',
+  });
+  assert.equal(applicationMapState.draft.nodes[0]?.syncStatus, 'unreviewed');
 });
 
 test('Locode menu update commits module changes and syncs existing hidden API', async () => {
@@ -3222,6 +3279,14 @@ test('LocodeArtifactService ignores MCP heartbeat write failures', async () => {
 
 test('LocodeArtifactService validates, stages, and commits page/api/flow drafts', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  let applicationMapState = {
+    schemaVersion: 1 as const,
+    revision: 4,
+    draft: createApplicationMapGraphForTest([
+      { id: 'planned-page', kind: 'page', title: '用户页面' },
+      { id: 'planned-api', kind: 'api', title: '用户接口' },
+    ]),
+  };
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
     const method = init?.method ?? 'GET';
@@ -3253,6 +3318,21 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
     if (parsed.pathname.includes('/publish/')) {
       return jsonResponse({ code: 0, data: { published: true } });
     }
+    if (parsed.pathname.endsWith('/app/module/applicationMap/app1')) {
+      if (method === 'PUT') {
+        const input = body as {
+          expectedRevision: number;
+          draft: typeof applicationMapState.draft;
+        };
+        assert.equal(input.expectedRevision, applicationMapState.revision);
+        applicationMapState = {
+          ...applicationMapState,
+          revision: applicationMapState.revision + 1,
+          draft: input.draft,
+        };
+      }
+      return jsonResponse({ code: 0, data: applicationMapState });
+    }
     return jsonResponse({ code: 0, data: [] });
   };
 
@@ -3283,8 +3363,16 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
   );
 
   const stage = await service.stageArtifacts([
-    { fileType: 'page', content: pageDoc },
-    { fileType: 'api', content: apiDoc },
+    {
+      fileType: 'page',
+      content: pageDoc,
+      applicationMapNodeId: 'planned-page',
+    },
+    {
+      fileType: 'api',
+      content: apiDoc,
+      applicationMapNodeId: 'planned-api',
+    },
     { fileType: 'flow', content: flowDoc },
   ]);
   assert.equal(stage.ok, true);
@@ -3353,6 +3441,19 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
     nodeCode: 'node-start',
     nodeType: 'A',
     iconPos: { x: 80, y: 120 },
+  });
+  assert.equal(applicationMapState.revision, 6);
+  assert.deepEqual(applicationMapState.draft.nodes[0]?.binding, {
+    type: 'file',
+    refId: 'a0000001',
+    sourceKey: 'file:a0000001',
+    fileId: 'a0000001',
+  });
+  assert.deepEqual(applicationMapState.draft.nodes[1]?.binding, {
+    type: 'file',
+    refId: 'a0000002',
+    sourceKey: 'file:a0000002',
+    fileId: 'a0000002',
   });
 });
 

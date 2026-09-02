@@ -19,6 +19,7 @@ export {
   type LocodeRuntimeHost,
   type LocodeRuntimeHostOptions,
 } from './runtimeHost.js';
+
 export {
   LOCODE_DICTIONARY_WORKBENCH_VIEW_ID,
   buildConfirmedDictionaryRefreshPayload,
@@ -35,3 +36,9 @@ export {
   LOCODE_TRACE_SCHEMA_VERSION,
   type LocodeRuntimeIdentity,
 } from './runtimeIdentity.js';
+
+export {
+  publishLocodeAgentCompose,
+  subscribeLocodeAgentCompose,
+  type LocodeAgentComposeRequest,
+} from './composeBridge.js';

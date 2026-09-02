@@ -12,6 +12,10 @@ import type {
 } from './types.js';
 import {
   LOCODE_APPLICATION_LIST_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_GET_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
@@ -224,6 +228,49 @@ async function executeLocodeArtifactToolInternal(
     };
   }
   if (name === LOCODE_CONTEXT_GET_TOOL_NAME) return await service.getContext();
+  if (name === LOCODE_APPLICATION_MAP_GET_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.getApplicationMap({
+      ...(Array.isArray(parsed.nodeIds)
+        ? { nodeIds: parsed.nodeIds.filter((item): item is string => typeof item === 'string') }
+        : {}),
+      ...(typeof parsed.depth === 'number' ? { depth: parsed.depth } : {}),
+      ...(typeof parsed.includeApiNodes === 'boolean'
+        ? { includeApiNodes: parsed.includeApiNodes }
+        : {}),
+      ...(typeof parsed.includeBaseline === 'boolean'
+        ? { includeBaseline: parsed.includeBaseline }
+        : {}),
+    });
+  }
+  if (name === LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (!isRecord(parsed.draft)) throw new Error('draft is required.');
+    return await service.validateApplicationMapProposal({
+      draft: parsed.draft as unknown as import('@shenbi/application-map').ApplicationMapGraph,
+      ...(typeof parsed.expectedRevision === 'number'
+        ? { expectedRevision: parsed.expectedRevision }
+        : {}),
+    });
+  }
+  if (name === LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (!isRecord(parsed.draft)) throw new Error('draft is required.');
+    if (typeof parsed.expectedRevision !== 'number') {
+      throw new Error('expectedRevision is required.');
+    }
+    return await service.stageApplicationMapProposal({
+      expectedRevision: parsed.expectedRevision,
+      draft: parsed.draft as unknown as import('@shenbi/application-map').ApplicationMapGraph,
+    });
+  }
+  if (name === LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.stageId !== 'string' || !parsed.stageId.trim()) {
+      throw new Error('stageId is required.');
+    }
+    return await service.commitApplicationMapStage(parsed.stageId.trim());
+  }
   if (name === LOCODE_DB_LIST_RESOURCES_TOOL_NAME) return await service.listDatabaseResources();
   if (name === LOCODE_DB_READ_CONTEXT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
@@ -635,12 +682,20 @@ async function validateSkillReadiness(
   const required = new Set<string>(['locode']);
   for (const artifact of artifacts) {
     if (artifact.fileType === 'page') {
+      required.add('locode-application-map');
       required.add('locode-page');
       required.add('locode-page-theme');
-    } else if (artifact.fileType === 'mobile') required.add('locode-mobile');
-    else if (artifact.fileType === 'api') required.add('locode-api');
-    else if (artifact.fileType === 'flow') required.add('locode-flow');
-    else if (artifact.fileType === 'react-page') required.add('locode-react-page');
+    } else if (artifact.fileType === 'mobile') {
+      required.add('locode-application-map');
+      required.add('locode-mobile');
+    } else if (artifact.fileType === 'api') {
+      required.add('locode-application-map');
+      required.add('locode-api');
+    } else if (artifact.fileType === 'flow') required.add('locode-flow');
+    else if (artifact.fileType === 'react-page') {
+      required.add('locode-application-map');
+      required.add('locode-react-page');
+    }
   }
   return await validateRequiredSkillReadiness(Array.from(required), skillProvider);
 }
@@ -725,6 +780,12 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
       ...(typeof artifact.name === 'string' ? { name: artifact.name } : {}),
       ...(typeof artifact.moduleId === 'string' ? { moduleId: artifact.moduleId } : {}),
       ...(typeof artifact.path === 'string' ? { path: artifact.path } : {}),
+      ...(typeof artifact.applicationMapNodeId === 'string'
+        ? { applicationMapNodeId: artifact.applicationMapNodeId }
+        : {}),
+      ...(typeof artifact.deviationReason === 'string'
+        ? { deviationReason: artifact.deviationReason }
+        : {}),
     };
   });
 }
@@ -898,6 +959,12 @@ function readMenuOperations(input: unknown): LocodeMenuOperation[] {
             (moduleId): moduleId is string => typeof moduleId === 'string',
           ),
         }
+      : {}),
+    ...(typeof operation.applicationMapNodeId === 'string'
+      ? { applicationMapNodeId: operation.applicationMapNodeId }
+      : {}),
+    ...(typeof operation.deviationReason === 'string'
+      ? { deviationReason: operation.deviationReason }
       : {}),
   }));
 }

@@ -26,6 +26,10 @@ export {
 } from './multiApplicationRuntime.js';
 export {
   LOCODE_APPLICATION_LIST_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_GET_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
@@ -85,6 +89,14 @@ export {
 export { executeLocodeArtifactTool } from './toolHandlers.js';
 export type {
   LocodeApplicationInfo,
+  LocodeApplicationMapCommitResult,
+  LocodeApplicationMapGetInput,
+  LocodeApplicationMapGetResult,
+  LocodeApplicationMapStageInput,
+  LocodeApplicationMapStageResult,
+  LocodeApplicationMapSummary,
+  LocodeApplicationMapValidateInput,
+  LocodeApplicationMapValidationResult,
   LocodeArtifactInput,
   LocodeArtifactDiffInput,
   LocodeArtifactDiffChange,

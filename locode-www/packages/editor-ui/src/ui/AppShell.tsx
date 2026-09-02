@@ -2027,6 +2027,18 @@ export function AppShell({
         setShowAssistantPanel,
         setShowCommandPalette,
         openPrimaryPanel,
+        openAuxiliaryPanel: (panelId) => {
+          const panel = panelId
+            ? auxiliaryPanels.find((item) => item.id === panelId)
+            : (auxiliaryPanels.find((item) => item.defaultOpen) ?? auxiliaryPanels[0]);
+          if (!panel) {
+            return false;
+          }
+          setActiveAuxiliaryPanelId(panel.id);
+          setShowAssistantPanel(true);
+          setIsMaximized(false);
+          return true;
+        },
         enterWorkbenchMode,
         revealNodeInExplorer: onRevealNodeInExplorer,
         canOpenComponentQuickInsert,
@@ -2050,6 +2062,7 @@ export function AppShell({
       canUseDesignerPanels,
       canvasScale,
       auxiliaryPanels.length,
+      auxiliaryPanels,
       centerCanvasStage,
       effectiveCanToggleFileContextPanel,
       effectiveShowConsole,

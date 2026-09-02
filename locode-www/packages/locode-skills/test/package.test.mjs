@@ -31,7 +31,7 @@ import { syncLocodeSkills } from '../../../scripts/sync-locode-skills.mjs';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-test('manifest exposes all nine Locode skills', async () => {
+test('manifest exposes all ten Locode skills', async () => {
   const manifest = loadManifest();
   const packageMetadata = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
   assert.equal(manifest.bundleVersion, '1.2.1');

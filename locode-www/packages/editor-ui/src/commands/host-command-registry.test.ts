@@ -66,6 +66,17 @@ describe('host-command-registry', () => {
     expect(openPrimaryPanel).toHaveBeenCalledWith('workflow');
   });
 
+  it('workbench.openAuxiliaryPanel opens a named panel without toggling it', () => {
+    const openAuxiliaryPanel = vi.fn(() => true);
+    const commands = createHostCommandRegistry(createOptions({ openAuxiliaryPanel }));
+    const command = commands.find((item) => item.id === 'workbench.openAuxiliaryPanel');
+
+    const result = command?.execute({ panelId: 'locode-ai-agents' });
+
+    expect(result).toEqual({ opened: true, panelId: 'locode-ai-agents' });
+    expect(openAuxiliaryPanel).toHaveBeenCalledWith('locode-ai-agents');
+  });
+
   it('workbench.enterMode delegates mode switching to the shell', () => {
     const enterWorkbenchMode = vi.fn();
     const commands = createHostCommandRegistry(createOptions({ enterWorkbenchMode }));

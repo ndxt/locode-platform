@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Locode Application Map'
+  short_description: 'Plan and evolve Locode application skeleton maps'
+  default_prompt: 'Use $locode-application-map to inspect and stage an application map proposal.'

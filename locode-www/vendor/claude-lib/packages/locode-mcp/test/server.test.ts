@@ -626,7 +626,7 @@ test('stdio MCP rejects artifacts and localFiles in the same request', async () 
 });
 
 async function readRequiredArtifactSkills(client: Client, specializedSkill: string): Promise<void> {
-  for (const name of ['locode', specializedSkill]) {
+  for (const name of ['locode', 'locode-application-map', specializedSkill]) {
     const result = await client.callTool({
       name: LOCODE_SKILL_READ_TOOL_NAME,
       arguments: { name },

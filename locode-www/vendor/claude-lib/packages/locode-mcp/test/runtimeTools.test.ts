@@ -80,6 +80,7 @@ test('artifact validation requires the matching Locode Skills before staging', a
   assert.equal(blocked.issues?.[0]?.code, 'LOCODE_SKILL_REQUIRED');
   assert.deepEqual(blocked.issues?.[0]?.requiredSkills, [
     'locode',
+    'locode-application-map',
     'locode-page',
     'locode-page-theme',
   ]);
@@ -89,7 +90,9 @@ test('artifact validation requires the matching Locode Skills before staging', a
   );
   assert.match(blocked.issues?.[0]?.message ?? '', /@locode2\/skills@1\.0\.4/);
 
-  for (const name of ['locode', 'locode-page', 'locode-page-theme']) provider.readSkills.add(name);
+  for (const name of ['locode', 'locode-application-map', 'locode-page', 'locode-page-theme']) {
+    provider.readSkills.add(name);
+  }
   const allowed = (await executeLocodeArtifactTool(
     service as never,
     LOCODE_ARTIFACT_STAGE_TOOL_NAME,
