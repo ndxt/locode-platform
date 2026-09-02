@@ -1,5 +1,6 @@
 import {
   APPLICATION_MAP_SCHEMA_VERSION,
+  type ApplicationMapFeaturePoint,
   type ApplicationMapGraph,
   type ApplicationMapNodeSpec,
   type ApplicationMapState,
@@ -24,12 +25,25 @@ export function createEmptyApplicationMapGraph(
     name,
     layoutDirection: 'horizontal',
     viewport: { x: 0, y: 0, zoom: 1 },
-    showApiNodes: false,
     nodes: [],
     edges: [],
+    implementationResources: [],
     ignoredSourceKeys: [],
     diagnostics: [],
     unlinkedResources: [],
+  };
+}
+
+export function createEmptyApplicationMapFeaturePoint(
+  id: string,
+  title = '新功能点',
+): ApplicationMapFeaturePoint {
+  return {
+    id,
+    title,
+    descriptionMarkdown: '',
+    origin: 'manual',
+    syncStatus: 'planned',
   };
 }
 

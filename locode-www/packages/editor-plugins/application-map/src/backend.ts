@@ -1,6 +1,8 @@
 import {
+  APPLICATION_MAP_SCHEMA_VERSION,
   createEmptyApplicationMapState,
   validateApplicationMapState,
+  type ApplicationMapAnyState,
   type ApplicationMapGraph,
   type ApplicationMapState,
 } from '@shenbi/application-map';
@@ -16,10 +18,10 @@ function unwrapPayload(value: unknown): unknown {
   return value;
 }
 
-function asState(value: unknown, applicationId: string): ApplicationMapState {
+function asState(value: unknown, applicationId: string): ApplicationMapAnyState {
   const payload = unwrapPayload(value);
   if (!isRecord(payload)) return createEmptyApplicationMapState(applicationId);
-  const state = payload as unknown as ApplicationMapState;
+  const state = payload as unknown as ApplicationMapAnyState;
   const validation = validateApplicationMapState(state);
   if (!validation.ok) {
     throw new Error(validation.issues.map((item) => item.message).join('；'));
@@ -30,7 +32,7 @@ function asState(value: unknown, applicationId: string): ApplicationMapState {
 export async function loadApplicationMap(
   context: PluginContext,
   applicationId: string,
-): Promise<ApplicationMapState> {
+): Promise<ApplicationMapAnyState> {
   const backend = getPluginBackendAccess(context);
   const response = await backend.request<unknown>(
     `/app/module/applicationMap/${encodeURIComponent(applicationId)}`,
@@ -43,13 +45,22 @@ export async function saveApplicationMapDraft(
   applicationId: string,
   expectedRevision: number,
   draft: ApplicationMapGraph,
+  replaceLegacy = false,
 ): Promise<ApplicationMapState> {
   const backend = getPluginBackendAccess(context);
   const response = await backend.request<unknown>(
     `/app/module/applicationMap/${encodeURIComponent(applicationId)}`,
-    { method: 'PUT', body: { expectedRevision, draft } },
+    {
+      method: 'PUT',
+      body: {
+        expectedRevision,
+        schemaVersion: APPLICATION_MAP_SCHEMA_VERSION,
+        draft,
+        ...(replaceLegacy ? { replaceLegacy: true } : {}),
+      },
+    },
   );
-  return asState(response, applicationId);
+  return asState(response, applicationId) as ApplicationMapState;
 }
 
 export async function confirmApplicationMapBaseline(
@@ -62,7 +73,7 @@ export async function confirmApplicationMapBaseline(
     `/app/module/applicationMap/${encodeURIComponent(applicationId)}/baseline`,
     { method: 'POST', body: { expectedRevision } },
   );
-  return asState(response, applicationId);
+  return asState(response, applicationId) as ApplicationMapState;
 }
 
 export function isApplicationMapRevisionConflict(error: unknown): boolean {

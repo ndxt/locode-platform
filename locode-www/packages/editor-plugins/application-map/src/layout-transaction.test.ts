@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   createEmptyApplicationMapGraph,
-  createEmptyApplicationMapNodeSpec,
   type ApplicationMapEdge,
   type ApplicationMapGraphDiff,
   type ApplicationMapNode,
@@ -20,18 +19,15 @@ import {
   applyApplicationMapPatchBatch,
 } from './runtime';
 
-function node(
-  id: string,
-  x: number,
-  y: number,
-  kind: ApplicationMapNode['kind'] = 'page',
-): ApplicationMapNode {
+function node(id: string, x: number, y: number): ApplicationMapNode {
   return {
     id,
-    kind,
+    kind: 'surface',
+    surfaceKind: 'page',
     title: id,
     position: { x, y },
-    spec: createEmptyApplicationMapNodeSpec(),
+    descriptionMarkdown: '',
+    features: [],
     syncStatus: 'planned',
   };
 }
@@ -45,17 +41,23 @@ function emptyDiff(): ApplicationMapGraphDiff {
     addedNodeIds: [],
     removedNodeIds: [],
     changedNodeIds: [],
+    addedFeatureIds: [],
+    removedFeatureIds: [],
+    changedFeatureIds: [],
     addedEdgeIds: [],
     removedEdgeIds: [],
     changedEdgeIds: [],
+    addedResourceIds: [],
+    removedResourceIds: [],
+    changedResourceIds: [],
   };
 }
 
 describe('Application Map auto-layout transaction preparation', () => {
   it('旁路准备完整事务，并在采用前保持 runtime、history、baseline 和索引不变', async () => {
     const graph = createEmptyApplicationMapGraph('layout-commit');
-    graph.nodes = [node('a', 0, 0), node('b', 400, 0), node('api', 8_000, 8_000, 'api')];
-    graph.edges = [edge('a-b', 'a', 'b'), edge('b-api', 'b', 'api')];
+    graph.nodes = [node('a', 0, 0), node('b', 400, 0)];
+    graph.edges = [edge('a-b', 'a', 'b')];
     const runtime = applicationMapGraphToRuntime(graph);
     const liveNodeIndex = new ApplicationMapNodeSpatialIndex(graph.nodes);
     const liveEdgeIndex = new ApplicationMapEdgeSpatialIndex(graph.nodes, graph.edges);
@@ -70,7 +72,6 @@ describe('Application Map auto-layout transaction preparation', () => {
         positions: [
           { id: 'a', x: 100, y: 200 },
           { id: 'b', x: 100, y: 500 },
-          { id: 'api', x: 20_000, y: 20_000 },
         ],
       },
       {
@@ -89,14 +90,14 @@ describe('Application Map auto-layout transaction preparation', () => {
     expect(yields).toBeGreaterThan(10);
     expect(runtime.nodesById.get('a')?.position).toEqual({ x: 0, y: 0 });
     expect(liveNodeIndex.get('a')?.position).toEqual({ x: 0, y: 0 });
-    expect(liveEdgeIndex.get('a-b')?.geometry.source).toEqual({ x: 248, y: 60 });
+    expect(liveEdgeIndex.get('a-b')?.geometry.source).toEqual({ x: 248, y: 108 });
     expect(liveBaseline.snapshot().clean).toBe(true);
     expect(history.snapshot()).toMatchObject({ undoCount: 0, retainedBytes: 0 });
 
-    expect(prepared.result.bounds).toEqual({ x: 100, y: 200, width: 248, height: 420 });
+    expect(prepared.result.bounds).toEqual({ x: 100, y: 200, width: 248, height: 516 });
     expect(prepared.nodeIndex.get('a')?.position).toEqual({ x: 100, y: 200 });
-    expect(prepared.edgeIndex.get('a-b')?.geometry.source).toEqual({ x: 348, y: 260 });
-    expect(prepared.baselineDiffIndex?.snapshot()).toMatchObject({ changedNodeCount: 3 });
+    expect(prepared.edgeIndex.get('a-b')?.geometry.source).toEqual({ x: 348, y: 308 });
+    expect(prepared.baselineDiffIndex?.snapshot()).toMatchObject({ changedNodeCount: 2 });
 
     let publishCount = 0;
     history.recordPrepared(prepared.historyEntry);
@@ -213,6 +214,6 @@ describe('Application Map auto-layout transaction preparation', () => {
     liveEdgeIndex.replaceWith(prepared.edgeIndex);
     expect(history.snapshot()).toMatchObject({ undoCount: 0, redoCount: 1 });
     expect(liveNodeIndex.get('a')?.position).toEqual({ x: 0, y: 0 });
-    expect(liveEdgeIndex.get('a-b')?.geometry.source).toEqual({ x: 248, y: 60 });
+    expect(liveEdgeIndex.get('a-b')?.geometry.source).toEqual({ x: 248, y: 108 });
   });
 });

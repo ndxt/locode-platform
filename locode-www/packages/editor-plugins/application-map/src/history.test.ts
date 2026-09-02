@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   createEmptyApplicationMapGraph,
-  createEmptyApplicationMapNodeSpec,
   type ApplicationMapGraph,
   type ApplicationMapNode,
 } from '@shenbi/application-map';
@@ -24,10 +23,12 @@ import {
 function node(id: string): ApplicationMapNode {
   return {
     id,
-    kind: 'page',
+    kind: 'surface',
+    surfaceKind: 'page',
     title: id,
     position: { x: 0, y: 0 },
-    spec: createEmptyApplicationMapNodeSpec(),
+    descriptionMarkdown: '',
+    features: [],
     syncStatus: 'planned',
   };
 }
@@ -48,7 +49,7 @@ describe('Application Map patch history', () => {
       createApplicationMapPatchBatch(
         [
           createNodePositionPatch('page', { x: 120, y: 80 }),
-          createGraphMetaPatch({ showApiNodes: true }),
+          createGraphMetaPatch({ name: '已移动地图' }),
         ],
         'move page',
       ),

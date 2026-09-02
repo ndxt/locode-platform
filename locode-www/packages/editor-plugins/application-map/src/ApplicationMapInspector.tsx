@@ -1,469 +1,409 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Bot,
   Braces,
   CheckCircle2,
-  Copy,
+  ChevronDown,
+  ChevronUp,
   FileCode2,
-  Link2,
   Plus,
   Trash2,
 } from 'lucide-react';
 import {
   cloneApplicationMapValue,
   diffApplicationMapGraphs,
-  isApplicationMapDiffEmpty,
-  type ApplicationMapFieldSpec,
+  type ApplicationMapFeaturePoint,
+  type ApplicationMapImplementationResource,
   type ApplicationMapNode,
 } from '@shenbi/application-map';
 import { useApplicationMapEditorSelector, type ApplicationMapEditorSnapshot } from './store';
-
-function nextId(prefix: string): string {
-  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-}
-
-function updateNode(
-  node: ApplicationMapNode,
-  patch: Partial<ApplicationMapNode>,
-): ApplicationMapNode {
-  return { ...node, ...patch };
-}
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
   return <h3 className="application-map-inspector__section-title">{children}</h3>;
 }
 
-function selectInspectorSnapshot(snapshot: ApplicationMapEditorSnapshot) {
+function selectSnapshot(snapshot: ApplicationMapEditorSnapshot) {
   return {
     runtime: snapshot.runtime,
     graph: snapshot.runtime ? undefined : snapshot.graph,
+    baselineGraph: snapshot.runtime ? undefined : snapshot.state?.baseline?.graph,
     baselineDiff: snapshot.baselineDiff,
-    state: snapshot.state,
     selectedNodeId: snapshot.selectedNodeId,
+    selectedFeatureId: snapshot.selectedFeatureId,
+    implementationExpanded: snapshot.implementationExpanded,
     controller: snapshot.controller,
   };
 }
 
-function equalInspectorSnapshot(
-  left: ReturnType<typeof selectInspectorSnapshot>,
-  right: ReturnType<typeof selectInspectorSnapshot>,
+function equalSnapshot(
+  left: ReturnType<typeof selectSnapshot>,
+  right: ReturnType<typeof selectSnapshot>,
 ): boolean {
   return (
     left.runtime === right.runtime &&
     left.graph === right.graph &&
+    left.baselineGraph === right.baselineGraph &&
     left.baselineDiff === right.baselineDiff &&
-    left.state === right.state &&
     left.selectedNodeId === right.selectedNodeId &&
+    left.selectedFeatureId === right.selectedFeatureId &&
+    left.implementationExpanded === right.implementationExpanded &&
     left.controller === right.controller
   );
 }
 
+function typeLabel(node: ApplicationMapNode): string {
+  if (node.kind === 'application') return 'APPLICATION';
+  if (node.kind === 'entry') return 'ENTRY';
+  if (node.kind === 'menu') return 'MENU';
+  return (node as Extract<ApplicationMapNode, { kind: 'surface' }>).surfaceKind.toUpperCase();
+}
+
+function FeatureInspector({
+  node,
+  feature,
+  resources,
+  expanded,
+  onExpanded,
+  onUpdate,
+  onMove,
+  onDelete,
+}: {
+  node: Extract<ApplicationMapNode, { kind: 'surface' }>;
+  feature: ApplicationMapFeaturePoint;
+  resources: readonly ApplicationMapImplementationResource[];
+  expanded: boolean;
+  onExpanded: (value: boolean) => void;
+  onUpdate: (updater: (feature: ApplicationMapFeaturePoint) => ApplicationMapFeaturePoint) => void;
+  onMove: (targetIndex: number) => void;
+  onDelete: () => void;
+}) {
+  const referencedResourceIds = new Set(
+    (feature.observed?.evidence ?? [])
+      .filter((item) => item.role === 'api' && item.refId)
+      .map((item) => item.refId!),
+  );
+  const referencedResources = resources.filter((resource) =>
+    referencedResourceIds.has(resource.id),
+  );
+  const featureIndex = node.features.findIndex((item) => item.id === feature.id);
+  return (
+    <>
+      <div className="application-map-inspector__eyebrow">
+        <span>功能点</span>
+        <span>{node.title}</span>
+      </div>
+      <input
+        className="application-map-inspector__title-input"
+        key={`${feature.id}:title:${feature.title}`}
+        defaultValue={feature.title}
+        aria-label="功能点标题"
+        onBlur={(event) => {
+          const title = event.target.value.trim();
+          if (title && title !== feature.title) onUpdate((current) => ({ ...current, title }));
+        }}
+      />
+      <SectionHeading>功能说明（Markdown）</SectionHeading>
+      <textarea
+        className="application-map-inspector__textarea application-map-inspector__textarea--feature"
+        key={`${feature.id}:description:${feature.descriptionMarkdown}`}
+        defaultValue={feature.descriptionMarkdown}
+        aria-label="功能点说明"
+        placeholder="用自然语言描述：如何触发、是否调用接口、处理哪些数据、页面如何反馈。"
+        onBlur={(event) => {
+          const descriptionMarkdown = event.target.value;
+          if (descriptionMarkdown !== feature.descriptionMarkdown) {
+            onUpdate((current) => ({ ...current, descriptionMarkdown }));
+          }
+        }}
+      />
+      <div className="application-map-inspector__feature-actions">
+        <button
+          type="button"
+          title="上移"
+          disabled={featureIndex <= 0}
+          onClick={() => onMove(featureIndex - 1)}
+        >
+          <ChevronUp size={14} /> 上移
+        </button>
+        <button
+          type="button"
+          title="下移"
+          disabled={featureIndex < 0 || featureIndex >= node.features.length - 1}
+          onClick={() => onMove(featureIndex + 1)}
+        >
+          <ChevronDown size={14} /> 下移
+        </button>
+        <button type="button" className="is-danger" onClick={onDelete}>
+          <Trash2 size={14} /> 删除
+        </button>
+      </div>
+      <details className="application-map-inspector__evidence">
+        <summary>扫描来源与同步状态</summary>
+        <dl>
+          <div>
+            <dt>状态</dt>
+            <dd>{feature.syncStatus}</dd>
+          </div>
+          <div>
+            <dt>来源</dt>
+            <dd>{feature.binding?.sourceKey ?? '人工规划'}</dd>
+          </div>
+          <div>
+            <dt>扫描时间</dt>
+            <dd>{feature.observed?.scannedAt ?? '—'}</dd>
+          </div>
+          <div>
+            <dt>证据数量</dt>
+            <dd>{feature.observed?.evidence?.length ?? 0}</dd>
+          </div>
+        </dl>
+      </details>
+      <SectionHeading>实现依赖</SectionHeading>
+      <button
+        type="button"
+        className="application-map-inspector__implementation-toggle"
+        onClick={() => onExpanded(!expanded)}
+      >
+        <Braces size={14} />{' '}
+        {expanded
+          ? '收起实现依赖'
+          : `展开实现依赖${referencedResources.length > 0 ? `（${referencedResources.length}）` : ''}`}
+      </button>
+      {expanded ? (
+        <div className="application-map-inspector__resource-list">
+          {referencedResources.length > 0 ? (
+            referencedResources.map((resource) => (
+              <div key={resource.id}>
+                <strong>{resource.title}</strong>
+                <span>
+                  {resource.contract?.method ?? 'API'} {resource.contract?.path ?? ''}
+                </span>
+              </div>
+            ))
+          ) : (
+            <p>这个功能点没有扫描到接口调用。</p>
+          )}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 export function ApplicationMapInspector() {
-  const snapshot = useApplicationMapEditorSelector(selectInspectorSnapshot, equalInspectorSnapshot);
+  const snapshot = useApplicationMapEditorSelector(selectSnapshot, equalSnapshot);
+  const [draggedFeatureId, setDraggedFeatureId] = useState<string>();
+  const [featureDropTargetId, setFeatureDropTargetId] = useState<string>();
   const runtime = snapshot.runtime;
   const graph = snapshot.graph;
   const controller = snapshot.controller;
-  const nodeById = useMemo(
-    () => new Map((graph?.nodes ?? []).map((item) => [item.id, item])),
-    [graph?.nodes],
-  );
   const node = snapshot.selectedNodeId
-    ? (runtime?.nodesById.get(snapshot.selectedNodeId) ?? nodeById.get(snapshot.selectedNodeId))
+    ? (runtime?.nodesById.get(snapshot.selectedNodeId) ??
+      graph?.nodes.find((item) => item.id === snapshot.selectedNodeId))
     : undefined;
-  const diagnostics = useMemo(
+  const feature =
+    node?.kind === 'surface' && snapshot.selectedFeatureId
+      ? node.features.find((item) => item.id === snapshot.selectedFeatureId)
+      : undefined;
+  const diagnostics = useMemo(() => {
+    if (!snapshot.selectedNodeId) return [];
+    const values =
+      runtime?.diagnosticsByNodeId.get(snapshot.selectedNodeId) ??
+      graph?.diagnostics.filter((item) => item.nodeId === snapshot.selectedNodeId) ??
+      [];
+    return feature
+      ? values.filter((item) => !item.featureId || item.featureId === feature.id)
+      : values;
+  }, [feature, graph?.diagnostics, runtime?.diagnosticsByNodeId, snapshot.selectedNodeId]);
+  const resources =
+    runtime?.graphMeta.implementationResources ?? graph?.implementationResources ?? [];
+  const fallbackDiff = useMemo(
     () =>
-      snapshot.selectedNodeId
-        ? (runtime?.diagnosticsByNodeId.get(snapshot.selectedNodeId) ??
-          graph?.diagnostics.filter((item) => item.nodeId === snapshot.selectedNodeId) ??
-          [])
-        : [],
-    [graph?.diagnostics, runtime?.diagnosticsByNodeId, snapshot.selectedNodeId],
-  );
-  const baseline = snapshot.state?.baseline;
-  const incrementalBaselineDiff = snapshot.baselineDiff;
-  const legacyBaselineDiff = useMemo(
-    () =>
-      !runtime && !incrementalBaselineDiff && baseline && graph
-        ? diffApplicationMapGraphs(baseline.graph, graph)
+      !runtime && graph && snapshot.baselineGraph
+        ? diffApplicationMapGraphs(snapshot.baselineGraph, graph)
         : undefined,
-    [baseline, graph, incrementalBaselineDiff, runtime],
+    [graph, runtime, snapshot.baselineGraph],
   );
 
   if (!node || !controller) {
     return (
       <div className="application-map-inspector__empty">
         <FileCode2 size={28} />
-        <strong>选择一个地图节点</strong>
-        <span>在这里维护功能说明、字段、接口与验收要求。</span>
+        <strong>选择一个界面或功能点</strong>
+        <span>功能点使用自然语言说明完整的用户动作。</span>
       </div>
     );
   }
 
-  const patchNode = (updater: (draft: ApplicationMapNode) => void) => {
-    controller.updateNode(node.id, (current) => {
-      const draft = cloneApplicationMapValue(current);
-      updater(draft);
-      return draft;
-    });
+  const updateNode = (updater: (current: ApplicationMapNode) => ApplicationMapNode) => {
+    controller.updateNode(node.id, (current) => updater(cloneApplicationMapValue(current)));
   };
+  if (node.kind === 'surface' && feature) {
+    return (
+      <section className="application-map-inspector">
+        <FeatureInspector
+          node={node}
+          feature={feature}
+          resources={resources}
+          expanded={snapshot.implementationExpanded}
+          onExpanded={(value) => controller.setImplementationExpanded(value)}
+          onUpdate={(updater) => controller.updateFeature(node.id, feature.id, updater)}
+          onMove={(targetIndex) => controller.moveFeature(node.id, feature.id, targetIndex)}
+          onDelete={() => controller.deleteFeature(node.id, feature.id)}
+        />
+      </section>
+    );
+  }
 
-  const patchField = (fieldId: string, patch: Partial<ApplicationMapFieldSpec>) => {
-    patchNode((draft) => {
-      draft.spec.fields = draft.spec.fields.map((field) =>
-        field.id === fieldId ? { ...field, ...patch } : field,
-      );
-    });
-  };
-
-  const incrementalNodeStatus = incrementalBaselineDiff?.getNodeStatus(node.id);
-  const baselineNodeStatus = !baseline
-    ? '尚未确认基线'
-    : incrementalNodeStatus === 'added'
-      ? '草稿新增'
-      : incrementalNodeStatus === 'changed'
-        ? '相对基线已修改'
-        : incrementalNodeStatus === 'same'
-          ? '与基线一致'
-          : legacyBaselineDiff?.addedNodeIds.includes(node.id)
-            ? '草稿新增'
-            : legacyBaselineDiff?.changedNodeIds.includes(node.id)
-              ? '相对基线已修改'
-              : legacyBaselineDiff
-                ? '与基线一致'
-                : '正在计算';
-  const changedNodeCount =
-    incrementalBaselineDiff?.totalChangedNodeCount ??
-    (legacyBaselineDiff
-      ? legacyBaselineDiff.addedNodeIds.length +
-        legacyBaselineDiff.removedNodeIds.length +
-        legacyBaselineDiff.changedNodeIds.length
-      : 0);
-  const changedEdgeCount =
-    incrementalBaselineDiff?.totalChangedEdgeCount ??
-    (legacyBaselineDiff
-      ? legacyBaselineDiff.addedEdgeIds.length +
-        legacyBaselineDiff.removedEdgeIds.length +
-        legacyBaselineDiff.changedEdgeIds.length
-      : 0);
-  const hasBaselineDiff = Boolean(incrementalBaselineDiff || legacyBaselineDiff);
-  const baselineDiffIsClean =
-    incrementalBaselineDiff?.clean ??
-    (legacyBaselineDiff ? isApplicationMapDiffEmpty(legacyBaselineDiff) : true);
-
+  const components =
+    node.kind === 'surface'
+      ? [...new Map((node.observed?.components ?? []).map((item) => [item.kind, item])).values()]
+      : [];
+  const changedCount = snapshot.baselineDiff
+    ? snapshot.baselineDiff.totalChangedItemCount
+    : fallbackDiff
+      ? fallbackDiff.addedNodeIds.length +
+        fallbackDiff.removedNodeIds.length +
+        fallbackDiff.changedNodeIds.length +
+        fallbackDiff.addedEdgeIds.length +
+        fallbackDiff.removedEdgeIds.length +
+        fallbackDiff.changedEdgeIds.length +
+        fallbackDiff.addedFeatureIds.length +
+        fallbackDiff.removedFeatureIds.length +
+        fallbackDiff.changedFeatureIds.length +
+        fallbackDiff.addedResourceIds.length +
+        fallbackDiff.removedResourceIds.length +
+        fallbackDiff.changedResourceIds.length
+      : 0;
   return (
     <section className="application-map-inspector">
-      <header className="application-map-inspector__header">
-        <div>
-          <span>{node.kind === 'interaction' ? node.interactionKind : node.kind}</span>
-          <strong>{node.title}</strong>
-        </div>
-        <button
-          type="button"
-          title="AI 补全当前节点"
-          onClick={() => void controller.askAi('selection')}
-        >
-          <Bot size={15} /> AI 补全
-        </button>
-      </header>
-
-      <div className="application-map-inspector__scroll">
-        <SectionHeading>基本信息</SectionHeading>
-        <label className="application-map-field">
-          <span>标题</span>
-          <input
-            key={`${node.id}:title:${node.title}`}
-            defaultValue={node.title}
-            onBlur={(event) => {
-              const value = event.target.value.trim();
-              if (value && value !== node.title) {
-                controller.updateNode(node.id, (current) => updateNode(current, { title: value }));
-              }
-            }}
-          />
-        </label>
-        <label className="application-map-field">
-          <span>功能说明（Markdown）</span>
-          <textarea
-            key={`${node.id}:summary:${node.spec.summaryMarkdown}`}
-            rows={5}
-            defaultValue={node.spec.summaryMarkdown}
-            placeholder="这个页面或功能解决什么业务问题？"
-            onBlur={(event) => {
-              const value = event.target.value;
-              if (value !== node.spec.summaryMarkdown) {
-                patchNode((draft) => {
-                  draft.spec.summaryMarkdown = value;
-                });
-              }
-            }}
-          />
-        </label>
-        <label className="application-map-field">
-          <span>实现说明（Markdown）</span>
-          <textarea
-            key={`${node.id}:implementation:${node.spec.implementationMarkdown}`}
-            rows={5}
-            defaultValue={node.spec.implementationMarkdown}
-            placeholder="组件结构、数据流、权限、边界情况和实现原理"
-            onBlur={(event) => {
-              const value = event.target.value;
-              if (value !== node.spec.implementationMarkdown) {
-                patchNode((draft) => {
-                  draft.spec.implementationMarkdown = value;
-                });
-              }
-            }}
-          />
-        </label>
-
-        <div className="application-map-inspector__section-row">
-          <SectionHeading>字段列表</SectionHeading>
-          <button
-            type="button"
-            onClick={() =>
-              patchNode((draft) => {
-                draft.spec.fields.push({ id: nextId('field'), name: 'field', label: '新字段' });
-              })
-            }
-          >
-            <Plus size={13} /> 添加
-          </button>
-        </div>
-        <div className="application-map-fields">
-          {node.spec.fields.map((field) => (
-            <div key={field.id} className="application-map-fields__item">
-              <div>
-                <input
-                  aria-label="字段名称"
-                  value={field.name}
-                  onChange={(event) => patchField(field.id, { name: event.target.value })}
-                  placeholder="字段名"
-                />
-                <input
-                  aria-label="字段标题"
-                  value={field.label ?? ''}
-                  onChange={(event) => patchField(field.id, { label: event.target.value })}
-                  placeholder="显示名"
-                />
-              </div>
-              <div>
-                <input
-                  aria-label="字段类型"
-                  value={field.type ?? ''}
-                  onChange={(event) => patchField(field.id, { type: event.target.value })}
-                  placeholder="类型"
-                />
-                <label className="application-map-check">
-                  <input
-                    type="checkbox"
-                    checked={field.required ?? false}
-                    onChange={(event) => patchField(field.id, { required: event.target.checked })}
-                  />
-                  必填
-                </label>
-                <button
-                  type="button"
-                  title="删除字段"
-                  onClick={() =>
-                    patchNode((draft) => {
-                      draft.spec.fields = draft.spec.fields.filter((item) => item.id !== field.id);
-                    })
-                  }
-                >
-                  <Trash2 size={13} />
-                </button>
-              </div>
-              <textarea
-                rows={2}
-                value={field.description ?? ''}
-                onChange={(event) => patchField(field.id, { description: event.target.value })}
-                placeholder="字段含义、格式、枚举或校验规则"
-              />
-            </div>
-          ))}
-          {node.spec.fields.length === 0 ? <p>扫描或人工添加页面核心字段。</p> : null}
-        </div>
-
-        <SectionHeading>接口约束</SectionHeading>
-        <div className="application-map-api-editor">
-          <label className="application-map-field">
-            <span>方法</span>
-            <input
-              value={node.spec.api?.method ?? ''}
-              placeholder="GET / POST"
-              onChange={(event) =>
-                patchNode((draft) => {
-                  draft.spec.api = { ...draft.spec.api, method: event.target.value };
-                })
-              }
-            />
-          </label>
-          <label className="application-map-field application-map-field--grow">
-            <span>路径</span>
-            <input
-              value={node.spec.api?.path ?? ''}
-              placeholder="/app/example/list"
-              onChange={(event) =>
-                patchNode((draft) => {
-                  draft.spec.api = { ...draft.spec.api, path: event.target.value };
-                })
-              }
-            />
-          </label>
-        </div>
-        <label className="application-map-field">
-          <span>请求说明</span>
-          <textarea
-            rows={3}
-            value={node.spec.api?.requestSummary ?? ''}
-            onChange={(event) =>
-              patchNode((draft) => {
-                draft.spec.api = { ...draft.spec.api, requestSummary: event.target.value };
-              })
-            }
-          />
-        </label>
-        <label className="application-map-field">
-          <span>响应说明</span>
-          <textarea
-            rows={3}
-            value={node.spec.api?.responseSummary ?? ''}
-            onChange={(event) =>
-              patchNode((draft) => {
-                draft.spec.api = { ...draft.spec.api, responseSummary: event.target.value };
-              })
-            }
-          />
-        </label>
-
-        <div className="application-map-inspector__section-row">
-          <SectionHeading>验收要点</SectionHeading>
-          <button
-            type="button"
-            onClick={() =>
-              patchNode((draft) => {
-                draft.spec.acceptanceCriteria.push({
-                  id: nextId('acceptance'),
-                  text: '新增验收要点',
-                });
-              })
-            }
-          >
-            <Plus size={13} /> 添加
-          </button>
-        </div>
-        <div className="application-map-criteria">
-          {node.spec.acceptanceCriteria.map((criterion) => (
-            <div key={criterion.id}>
-              <input
-                value={criterion.text}
-                onChange={(event) =>
-                  patchNode((draft) => {
-                    draft.spec.acceptanceCriteria = draft.spec.acceptanceCriteria.map((item) =>
-                      item.id === criterion.id ? { ...item, text: event.target.value } : item,
-                    );
-                  })
-                }
-              />
-              <button
-                type="button"
-                title="删除验收要点"
-                onClick={() =>
-                  patchNode((draft) => {
-                    draft.spec.acceptanceCriteria = draft.spec.acceptanceCriteria.filter(
-                      (item) => item.id !== criterion.id,
-                    );
-                  })
-                }
-              >
-                <Trash2 size={13} />
-              </button>
-            </div>
-          ))}
-          {node.spec.acceptanceCriteria.length === 0 ? <p>尚未定义验收要点。</p> : null}
-        </div>
-
-        <SectionHeading>现实绑定与扫描事实</SectionHeading>
-        <dl className="application-map-observed">
-          <div>
-            <dt>
-              <Link2 size={13} /> 来源
-            </dt>
-            <dd>{node.binding?.path ?? node.binding?.refId ?? '未绑定，属于规划节点'}</dd>
+      <div className="application-map-inspector__eyebrow">
+        <span>{typeLabel(node)}</span>
+        <span>{node.syncStatus}</span>
+      </div>
+      <input
+        className="application-map-inspector__title-input"
+        key={`${node.id}:title:${node.title}`}
+        defaultValue={node.title}
+        aria-label="节点标题"
+        onBlur={(event) => {
+          const title = event.target.value.trim();
+          if (title && title !== node.title) updateNode((current) => ({ ...current, title }));
+        }}
+      />
+      <SectionHeading>界面说明（Markdown）</SectionHeading>
+      <textarea
+        className="application-map-inspector__textarea"
+        key={`${node.id}:description:${node.descriptionMarkdown}`}
+        defaultValue={node.descriptionMarkdown}
+        aria-label="节点说明"
+        placeholder="补充这个界面或导航节点承担的业务职责。"
+        onBlur={(event) => {
+          const descriptionMarkdown = event.target.value;
+          if (descriptionMarkdown !== node.descriptionMarkdown)
+            updateNode((current) => ({ ...current, descriptionMarkdown }));
+        }}
+      />
+      {node.kind === 'surface' ? (
+        <>
+          <SectionHeading>界面构成</SectionHeading>
+          <div className="application-map-inspector__component-chips">
+            {components.length > 0 ? (
+              components.map((component) => <span key={component.id}>{component.label}</span>)
+            ) : (
+              <p>尚未扫描到 Form、Table 等主要组件。</p>
+            )}
           </div>
-          <div>
-            <dt>
-              <Braces size={13} /> 指纹
-            </dt>
-            <dd title={node.observed?.fingerprint}>{node.observed?.fingerprint ?? '尚未扫描'}</dd>
-          </div>
-          <div>
-            <dt>同步状态</dt>
-            <dd>{node.syncStatus}</dd>
-          </div>
-        </dl>
-
-        {node.observed && ['unreviewed', 'drift'].includes(node.syncStatus) ? (
-          <div className="application-map-inspector__danger-actions">
-            <button type="button" onClick={() => controller.acceptObservedNode(node.id)}>
-              <CheckCircle2 size={14} /> 接受本次扫描事实
+          <div className="application-map-inspector__feature-heading">
+            <SectionHeading>功能点</SectionHeading>
+            <button type="button" onClick={() => controller.addFeature(node.id)}>
+              <Plus size={14} /> 新增
             </button>
           </div>
-        ) : null}
-
-        {diagnostics.length > 0 ? (
-          <div className="application-map-node-diagnostics">
-            {diagnostics.map((diagnostic) => (
-              <div key={diagnostic.id}>
+          <div className="application-map-inspector__feature-list">
+            {node.features.map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                draggable
+                className={`${draggedFeatureId === item.id ? 'is-dragging' : ''}${featureDropTargetId === item.id ? ' is-drop-target' : ''}`}
+                onClick={() => controller.selectFeature(node.id, item.id)}
+                onDragStart={(event) => {
+                  setDraggedFeatureId(item.id);
+                  if (event.dataTransfer) {
+                    event.dataTransfer.effectAllowed = 'move';
+                    event.dataTransfer.setData('text/plain', item.id);
+                  }
+                }}
+                onDragOver={(event) => {
+                  if (!draggedFeatureId || draggedFeatureId === item.id) return;
+                  event.preventDefault();
+                  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+                  setFeatureDropTargetId(item.id);
+                }}
+                onDragLeave={() => {
+                  if (featureDropTargetId === item.id) setFeatureDropTargetId(undefined);
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  if (draggedFeatureId && draggedFeatureId !== item.id) {
+                    controller.moveFeature(
+                      node.id,
+                      draggedFeatureId,
+                      node.features.findIndex((featureItem) => featureItem.id === item.id),
+                    );
+                  }
+                  setDraggedFeatureId(undefined);
+                  setFeatureDropTargetId(undefined);
+                }}
+                onDragEnd={() => {
+                  setDraggedFeatureId(undefined);
+                  setFeatureDropTargetId(undefined);
+                }}
+              >
+                <span>{item.title}</span>
+                <i
+                  className={`application-map-sync-dot application-map-sync-dot--${item.syncStatus}`}
+                />
+              </button>
+            ))}
+            {node.features.length === 0 ? <p>点击“新增”规划这个界面的第一个功能点。</p> : null}
+          </div>
+        </>
+      ) : null}
+      {node.observed ? (
+        <button
+          type="button"
+          className="application-map-inspector__accept"
+          onClick={() => controller.acceptObservedNode(node.id)}
+        >
+          <CheckCircle2 size={14} /> 接受本次扫描事实
+        </button>
+      ) : null}
+      {diagnostics.length > 0 ? (
+        <>
+          <SectionHeading>诊断</SectionHeading>
+          <div className="application-map-inspector__diagnostics">
+            {diagnostics.map((item) => (
+              <div key={item.id}>
                 <AlertTriangle size={14} />
-                <span>{diagnostic.message}</span>
+                <span>{item.message}</span>
               </div>
             ))}
           </div>
-        ) : null}
-
-        <SectionHeading>基线差异</SectionHeading>
-        {baseline && hasBaselineDiff ? (
-          <div
-            className={`application-map-baseline-diff ${
-              baselineDiffIsClean ? 'is-clean' : 'has-changes'
-            }`}
-          >
-            <div>
-              <span>最近基线</span>
-              <strong>v{baseline.version}</strong>
-            </div>
-            <div>
-              <span>当前节点</span>
-              <strong>{baselineNodeStatus}</strong>
-            </div>
-            <div>
-              <span>全图变化</span>
-              <strong>
-                {changedNodeCount} 个节点 · {changedEdgeCount} 条关系
-              </strong>
-            </div>
-          </div>
-        ) : baseline ? (
-          <div className="application-map-baseline-diff application-map-baseline-diff--empty">
-            正在后台计算基线差异…
-          </div>
-        ) : (
-          <div className="application-map-baseline-diff application-map-baseline-diff--empty">
-            尚未确认基线；当前草稿不会约束后续页面、菜单与接口生成。
-          </div>
-        )}
-
-        <div className="application-map-inspector__danger-actions">
-          <button type="button" onClick={() => controller.duplicateNode(node.id)}>
-            <Copy size={14} /> 复制节点
-          </button>
-          <button type="button" onClick={() => controller.deleteNode(node.id)}>
-            <Trash2 size={14} /> {node.observed ? '忽略来源并移除' : '删除节点'}
-          </button>
-        </div>
+        </>
+      ) : null}
+      <div className="application-map-inspector__baseline">
+        <strong>基线差异</strong>
+        <span>{changedCount > 0 ? `${changedCount} 项变化` : '当前无差异'}</span>
       </div>
+      <button
+        type="button"
+        className="application-map-inspector__ai"
+        onClick={() => void controller.askAi('selection')}
+      >
+        <Bot size={14} /> 让 AI 完善当前内容
+      </button>
     </section>
   );
 }

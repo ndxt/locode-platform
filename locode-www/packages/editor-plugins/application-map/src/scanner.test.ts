@@ -79,7 +79,104 @@ function createContext(files: Record<string, Record<string, unknown> | string>):
 }
 
 describe('scanApplicationMap', () => {
-  it('scans recursive semantic blocks, interactions, cycles, navigation, APIs and unlinked files', async () => {
+  it('把考勤申请列表归纳为四个页面级功能点，并将弹窗与内部表单合成界面', async () => {
+    const context = createContext({
+      p1: {
+        id: 'p1',
+        name: '考勤申请列表',
+        methods: {
+          queryApplications: { actions: [{ type: 'callGateway', gatewayFileId: 'api1' }] },
+        },
+        lifecycle: { onMount: { type: 'callMethod', name: 'queryApplications' } },
+        body: [
+          {
+            id: 'searchForm',
+            component: 'Form',
+            props: { title: '查询表单' },
+            children: {
+              id: 'queryButton',
+              component: 'Button',
+              props: { title: '查询' },
+              events: { onClick: { type: 'callMethod', name: 'queryApplications' } },
+            },
+          },
+          {
+            id: 'applicationTable',
+            component: 'Table',
+            props: { title: '考勤申请列表' },
+            events: { onChange: { type: 'callMethod', name: 'queryApplications' } },
+            children: [
+              {
+                id: 'add',
+                component: 'Button',
+                props: { title: '新增申请' },
+                events: { onClick: { type: 'modal', id: 'createDialog' } },
+              },
+              {
+                id: 'detail',
+                component: 'Button',
+                props: { title: '查看申请详情' },
+                events: { onClick: { type: 'drawer', id: 'detailDrawer' } },
+              },
+            ],
+          },
+        ],
+        dialogs: [
+          {
+            id: 'createDialog',
+            component: 'Modal',
+            props: { title: '新增考勤申请' },
+            children: { id: 'createForm', component: 'Form', props: { title: '申请表单' } },
+            events: {
+              onOk: { type: 'callGateway', gatewayFileId: 'api1' },
+              onCancel: { type: 'setState', key: 'visible', value: false },
+            },
+          },
+          {
+            id: 'detailDrawer',
+            component: 'Drawer',
+            props: { title: '考勤申请详情' },
+            children: { id: 'details', component: 'Descriptions', props: { title: '申请详情' } },
+          },
+        ],
+      },
+      p2: {},
+      api1: {
+        id: 'api1',
+        name: '考勤申请查询',
+        method: 'GET',
+        routeUrl: '/attendance/applications',
+      },
+      orphan: '',
+    });
+
+    const graph = await scanApplicationMap(context, { applicationId: 'app1', layout: false });
+    const page = graph.nodes.find(
+      (node) => node.kind === 'surface' && node.binding?.refId === 'p1',
+    );
+    expect(page?.kind === 'surface' ? page.features.map((feature) => feature.title) : []).toEqual([
+      '收集查询条件',
+      '查询数据',
+      '新增申请',
+      '展示申请详情',
+    ]);
+    expect(graph.nodes.some((node) => ['module', 'api', 'interaction'].includes(node.kind))).toBe(
+      false,
+    );
+    const modal = graph.nodes.find(
+      (node) => node.kind === 'surface' && node.surfaceKind === 'modal',
+    );
+    expect(modal?.kind === 'surface' ? modal.observed?.components : []).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: 'form' })]),
+    );
+    expect(modal?.kind === 'surface' ? modal.features.map((feature) => feature.title) : []).toEqual(
+      expect.arrayContaining(['填写申请', '新增考勤申请', '关闭界面']),
+    );
+    expect(graph.implementationResources).toHaveLength(1);
+    expect(validateApplicationMapGraph(graph)).toMatchObject({ ok: true, issues: [] });
+  });
+
+  it('scans pages as surfaces, folds components into summaries, and records actions as feature points', async () => {
     const context = createContext({
       p1: {
         id: 'p1',
@@ -164,30 +261,44 @@ describe('scanApplicationMap', () => {
     expect(graph.nodes.filter((node) => node.kind === 'application')).toHaveLength(1);
     expect(graph.nodes.filter((node) => node.kind === 'entry')).toHaveLength(1);
     expect(graph.nodes.filter((node) => node.kind === 'menu')).toHaveLength(3);
-    expect(graph.nodes.filter((node) => node.kind === 'page')).toHaveLength(2);
+    const surfaces = graph.nodes.filter((node) => node.kind === 'surface');
+    expect(surfaces.filter((node) => node.surfaceKind === 'page')).toHaveLength(2);
+    expect(surfaces.filter((node) => node.surfaceKind === 'modal')).toHaveLength(1);
+    expect(surfaces.filter((node) => node.surfaceKind === 'drawer')).toHaveLength(1);
     expect(
-      graph.nodes.some((node) => node.kind === 'module' && node.title === '事项数据列表'),
+      graph.nodes.every((node) => ['application', 'entry', 'menu', 'surface'].includes(node.kind)),
     ).toBe(true);
+    const listSurface = surfaces.find((node) => node.binding?.refId === 'p1');
     expect(
-      graph.nodes.some((node) => node.kind === 'module' && node.title === '事项状态分布'),
-    ).toBe(true);
-    expect(
-      graph.nodes.some((node) => node.kind === 'interaction' && node.interactionKind === 'modal'),
-    ).toBe(true);
-    expect(
-      graph.nodes.some((node) => node.kind === 'interaction' && node.interactionKind === 'drawer'),
-    ).toBe(true);
-    expect(
-      graph.nodes.some((node) => node.kind === 'interaction' && node.interactionKind === 'confirm'),
-    ).toBe(true);
-    const api = graph.nodes.find((node) => node.kind === 'api');
-    expect(graph.nodes.filter((node) => node.kind === 'api')).toHaveLength(1);
-    expect(api?.spec.api).toEqual({ method: 'POST', path: '/item/save' });
-    expect(graph.edges.some((edge) => edge.relation === 'calls' && edge.target === api?.id)).toBe(
-      true,
+      listSurface,
+      JSON.stringify(
+        surfaces.map((node) => ({
+          title: node.title,
+          binding: node.binding,
+          observed: Boolean(node.observed),
+        })),
+      ),
+    ).toBeDefined();
+    expect(listSurface?.observed?.components).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'table', label: '事项数据列表' }),
+        expect.objectContaining({ kind: 'chart', label: '事项状态分布' }),
+        expect.objectContaining({ kind: 'embedded-page', label: '嵌套页面' }),
+      ]),
     );
+    expect(
+      listSurface?.features.some((feature) =>
+        feature.observed?.evidence?.some((item) => item.role === 'api'),
+      ),
+    ).toBe(true);
+    const api = graph.implementationResources[0];
+    expect(graph.implementationResources).toHaveLength(1);
+    expect(api?.contract).toEqual({ method: 'POST', path: '/item/save' });
     expect(graph.edges.some((edge) => edge.relation === 'navigates')).toBe(true);
-    expect(graph.edges.filter((edge) => edge.relation === 'embeds')).toHaveLength(2);
+    expect(graph.edges.filter((edge) => edge.relation === 'opens').length).toBeGreaterThanOrEqual(
+      2,
+    );
+    expect(graph.edges.filter((edge) => edge.sourceFeatureId)).not.toHaveLength(0);
     expect(graph.diagnostics.some((item) => item.code === 'MAP_DYNAMIC_NAVIGATION_REFERENCE')).toBe(
       true,
     );

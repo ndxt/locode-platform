@@ -234,9 +234,19 @@ async function executeLocodeArtifactToolInternal(
       ...(Array.isArray(parsed.nodeIds)
         ? { nodeIds: parsed.nodeIds.filter((item): item is string => typeof item === 'string') }
         : {}),
+      ...(Array.isArray(parsed.featureIds)
+        ? {
+            featureIds: parsed.featureIds.filter(
+              (item): item is string => typeof item === 'string',
+            ),
+          }
+        : {}),
       ...(typeof parsed.depth === 'number' ? { depth: parsed.depth } : {}),
       ...(typeof parsed.includeApiNodes === 'boolean'
         ? { includeApiNodes: parsed.includeApiNodes }
+        : {}),
+      ...(typeof parsed.includeImplementationResources === 'boolean'
+        ? { includeImplementationResources: parsed.includeImplementationResources }
         : {}),
       ...(typeof parsed.includeBaseline === 'boolean'
         ? { includeBaseline: parsed.includeBaseline }
@@ -246,8 +256,11 @@ async function executeLocodeArtifactToolInternal(
   if (name === LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
     if (!isRecord(parsed.draft)) throw new Error('draft is required.');
+    if (parsed.schemaVersion !== 1 && parsed.schemaVersion !== 2)
+      throw new Error('schemaVersion is required.');
     return await service.validateApplicationMapProposal({
-      draft: parsed.draft as unknown as import('@shenbi/application-map').ApplicationMapGraph,
+      schemaVersion: parsed.schemaVersion,
+      draft: parsed.draft as unknown as import('@shenbi/application-map').ApplicationMapAnyGraph,
       ...(typeof parsed.expectedRevision === 'number'
         ? { expectedRevision: parsed.expectedRevision }
         : {}),
@@ -259,9 +272,12 @@ async function executeLocodeArtifactToolInternal(
     if (typeof parsed.expectedRevision !== 'number') {
       throw new Error('expectedRevision is required.');
     }
+    if (parsed.schemaVersion !== 1 && parsed.schemaVersion !== 2)
+      throw new Error('schemaVersion is required.');
     return await service.stageApplicationMapProposal({
       expectedRevision: parsed.expectedRevision,
-      draft: parsed.draft as unknown as import('@shenbi/application-map').ApplicationMapGraph,
+      schemaVersion: parsed.schemaVersion,
+      draft: parsed.draft as unknown as import('@shenbi/application-map').ApplicationMapAnyGraph,
     });
   }
   if (name === LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME) {
@@ -782,6 +798,9 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
       ...(typeof artifact.path === 'string' ? { path: artifact.path } : {}),
       ...(typeof artifact.applicationMapNodeId === 'string'
         ? { applicationMapNodeId: artifact.applicationMapNodeId }
+        : {}),
+      ...(typeof artifact.applicationMapResourceId === 'string'
+        ? { applicationMapResourceId: artifact.applicationMapResourceId }
         : {}),
       ...(typeof artifact.deviationReason === 'string'
         ? { deviationReason: artifact.deviationReason }

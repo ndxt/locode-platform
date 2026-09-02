@@ -1,9 +1,9 @@
 export type LocodeArtifactType = 'page' | 'mobile' | 'api' | 'flow' | 'react-page';
 
 import type {
-  ApplicationMapGraph,
+  ApplicationMapAnyGraph,
+  ApplicationMapAnyState,
   ApplicationMapGraphDiff,
-  ApplicationMapState,
   ApplicationMapValidationIssue,
 } from '@shenbi/application-map';
 
@@ -11,16 +11,22 @@ export type LocodeReactPageCodeUseCase = 'explicit-user-confirmed' | 'json-impra
 
 export interface LocodeApplicationMapGetInput {
   nodeIds?: string[];
+  featureIds?: string[];
   depth?: number;
+  includeImplementationResources?: boolean;
+  /** @deprecated Use includeImplementationResources. */
   includeApiNodes?: boolean;
   includeBaseline?: boolean;
 }
 
 export interface LocodeApplicationMapSummary {
   available: boolean;
+  schemaVersion: 1 | 2;
   revision: number;
   baselineVersion?: number;
   nodeCount: number;
+  featureCount: number;
+  implementationResourceCount: number;
   edgeCount: number;
   driftCount: number;
   diagnosticCount: number;
@@ -29,13 +35,14 @@ export interface LocodeApplicationMapSummary {
 
 export interface LocodeApplicationMapGetResult {
   summary: LocodeApplicationMapSummary;
-  draft: ApplicationMapGraph;
-  baseline?: ApplicationMapState['baseline'];
+  draft: ApplicationMapAnyGraph;
+  baseline?: ApplicationMapAnyState['baseline'];
   selectedNodeIds?: string[];
 }
 
 export interface LocodeApplicationMapValidateInput {
-  draft: ApplicationMapGraph;
+  schemaVersion: 1 | 2;
+  draft: ApplicationMapAnyGraph;
   expectedRevision?: number;
 }
 
@@ -49,7 +56,8 @@ export interface LocodeApplicationMapValidationResult {
 
 export interface LocodeApplicationMapStageInput {
   expectedRevision: number;
-  draft: ApplicationMapGraph;
+  schemaVersion: 1 | 2;
+  draft: ApplicationMapAnyGraph;
 }
 
 export interface LocodeApplicationMapStageResult extends LocodeApplicationMapValidationResult {
@@ -62,7 +70,7 @@ export interface LocodeApplicationMapCommitResult {
   status: 'completed';
   replayed: boolean;
   expiresAt: string;
-  state: ApplicationMapState;
+  state: ApplicationMapAnyState;
   diff: ApplicationMapGraphDiff;
 }
 
@@ -105,6 +113,7 @@ export interface LocodeArtifactInput {
   moduleId?: string;
   path?: string;
   applicationMapNodeId?: string;
+  applicationMapResourceId?: string;
   deviationReason?: string;
 }
 

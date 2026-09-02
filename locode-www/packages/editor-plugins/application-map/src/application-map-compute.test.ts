@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  createEmptyApplicationMapFeaturePoint,
   createEmptyApplicationMapGraph,
-  createEmptyApplicationMapNodeSpec,
   type ApplicationMapEdge,
   type ApplicationMapNode,
 } from '@shenbi/application-map';
@@ -16,10 +16,12 @@ import { applicationMapGraphToRuntime } from './runtime';
 function node(id: string, x = 0): ApplicationMapNode {
   return {
     id,
-    kind: 'page',
+    kind: 'surface',
+    surfaceKind: 'page',
     title: `页面 ${id}`,
     position: { x, y: 0 },
-    spec: createEmptyApplicationMapNodeSpec(),
+    descriptionMarkdown: '',
+    features: [],
     syncStatus: 'planned',
   };
 }
@@ -55,8 +57,12 @@ describe('Application Map compact baseline diff', () => {
     expect(Object.keys(payload.before).sort()).toEqual([
       'edgeFingerprints',
       'edgeIds',
+      'featureFingerprints',
+      'featureIds',
       'nodeFingerprints',
       'nodeIds',
+      'resourceFingerprints',
+      'resourceIds',
     ]);
     expect(payload.before.nodeIds).toEqual(['a', 'b']);
     expect(payload.after.nodeIds).toEqual(['a', 'c']);
@@ -66,7 +72,7 @@ describe('Application Map compact baseline diff', () => {
     expect(JSON.stringify(payload)).not.toContain('"position"');
   });
 
-  it('Worker 与无 Worker fallback 都只比较紧凑记录并保持 v1 diff 语义', async () => {
+  it('Worker 与无 Worker fallback 都只比较紧凑记录并保持 v2 diff 语义', async () => {
     const baseline = createEmptyApplicationMapGraph('baseline');
     baseline.nodes = [node('a'), node('b')];
     baseline.edges = [edge('a-b', 'a', 'b', '旧标签')];
@@ -107,13 +113,23 @@ describe('Application Map compact baseline diff', () => {
       addedEdgeIds: [],
       removedEdgeIds: [],
       changedEdgeIds: ['a-b'],
+      addedFeatureIds: [],
+      removedFeatureIds: [],
+      changedFeatureIds: [],
+      addedResourceIds: [],
+      removedResourceIds: [],
+      changedResourceIds: [],
     });
     expect(posted).toBeDefined();
     expect(Object.keys(posted!.before).sort()).toEqual([
       'edgeFingerprints',
       'edgeIds',
+      'featureFingerprints',
+      'featureIds',
       'nodeFingerprints',
       'nodeIds',
+      'resourceFingerprints',
+      'resourceIds',
     ]);
     expect(JSON.stringify(posted)).not.toContain('"nodes"');
     expect(JSON.stringify(posted)).not.toContain('"edges"');
@@ -123,6 +139,26 @@ describe('Application Map compact baseline diff', () => {
     await expect(diffApplicationMapRuntimeAgainstGraphAsync(baseline, runtime)).resolves.toEqual(
       workerResult,
     );
+  });
+
+  it('功能点排序只进入功能点差异，不重复计入界面节点差异', async () => {
+    const baseline = createEmptyApplicationMapGraph('baseline');
+    const surface = node('surface');
+    if (surface.kind !== 'surface') throw new Error('expected surface');
+    surface.features = [
+      createEmptyApplicationMapFeaturePoint('feature-a'),
+      createEmptyApplicationMapFeaturePoint('feature-b'),
+    ];
+    baseline.nodes = [surface];
+    const reordered = structuredClone(baseline);
+    if (reordered.nodes[0]?.kind === 'surface') reordered.nodes[0].features.reverse();
+
+    await expect(
+      diffApplicationMapRuntimeAgainstGraphAsync(baseline, applicationMapGraphToRuntime(reordered)),
+    ).resolves.toMatchObject({
+      changedNodeIds: [],
+      changedFeatureIds: ['feature-a', 'feature-b'],
+    });
   });
 
   it('紧凑载荷准备可在分块边界取消', async () => {

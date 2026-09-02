@@ -67,7 +67,7 @@ import { clearApplicationMapEditorSnapshot, getApplicationMapEditorSnapshot } fr
 
 function createState(): ApplicationMapState {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     revision: 2,
     draft: createEmptyApplicationMapGraph('app-1', '示例应用 · 应用地图'),
   };

@@ -1,7 +1,10 @@
 import type {
   ApplicationMapEdge,
+  ApplicationMapAnyGraph,
+  ApplicationMapFeaturePoint,
   ApplicationMapGraph,
   ApplicationMapGraphDiff,
+  ApplicationMapImplementationResource,
   ApplicationMapNode,
 } from './types';
 import { fingerprintApplicationMapValue } from './fingerprint';
@@ -31,18 +34,90 @@ export function diffApplicationMapGraphs(
   before: ApplicationMapGraph,
   after: ApplicationMapGraph,
 ): ApplicationMapGraphDiff {
-  const nodes = diffRecords<ApplicationMapNode>(before.nodes, after.nodes);
+  const nodes = diffRecords(
+    before.nodes.map((node) =>
+      node.kind === 'surface'
+        ? ({ ...node, features: undefined } as unknown as ApplicationMapNode)
+        : node,
+    ),
+    after.nodes.map((node) =>
+      node.kind === 'surface'
+        ? ({ ...node, features: undefined } as unknown as ApplicationMapNode)
+        : node,
+    ),
+  );
+  const features = diffRecords<ApplicationMapFeaturePoint>(
+    before.nodes.flatMap((node) => (node.kind === 'surface' ? node.features : [])),
+    after.nodes.flatMap((node) => (node.kind === 'surface' ? node.features : [])),
+  );
+  const beforeFeatureLocation = new Map<string, string>();
+  const afterFeatureLocation = new Map<string, string>();
+  for (const node of before.nodes) {
+    if (node.kind !== 'surface') continue;
+    node.features.forEach((feature, index) =>
+      beforeFeatureLocation.set(feature.id, `${node.id}:${index}`),
+    );
+  }
+  for (const node of after.nodes) {
+    if (node.kind !== 'surface') continue;
+    node.features.forEach((feature, index) =>
+      afterFeatureLocation.set(feature.id, `${node.id}:${index}`),
+    );
+  }
+  const changedFeatureIds = new Set(features.changed);
+  for (const [featureId, location] of afterFeatureLocation) {
+    const previousLocation = beforeFeatureLocation.get(featureId);
+    if (previousLocation !== undefined && previousLocation !== location) {
+      changedFeatureIds.add(featureId);
+    }
+  }
   const edges = diffRecords<ApplicationMapEdge>(before.edges, after.edges);
+  const resources = diffRecords<ApplicationMapImplementationResource>(
+    before.implementationResources,
+    after.implementationResources,
+  );
   return {
     addedNodeIds: nodes.added,
     removedNodeIds: nodes.removed,
     changedNodeIds: nodes.changed,
+    addedFeatureIds: features.added,
+    removedFeatureIds: features.removed,
+    changedFeatureIds: [...changedFeatureIds].sort(),
     addedEdgeIds: edges.added,
     removedEdgeIds: edges.removed,
     changedEdgeIds: edges.changed,
+    addedResourceIds: resources.added,
+    removedResourceIds: resources.removed,
+    changedResourceIds: resources.changed,
   };
 }
 
 export function isApplicationMapDiffEmpty(diff: ApplicationMapGraphDiff): boolean {
   return Object.values(diff).every((ids) => ids.length === 0);
+}
+
+export function diffApplicationMapGraphsVersioned(
+  before: ApplicationMapAnyGraph,
+  after: ApplicationMapAnyGraph,
+): ApplicationMapGraphDiff {
+  const beforeV2 = 'implementationResources' in before;
+  const afterV2 = 'implementationResources' in after;
+  if (beforeV2 !== afterV2) throw new Error('Application Map schema versions do not match');
+  if (beforeV2 && afterV2) return diffApplicationMapGraphs(before, after);
+  const nodes = diffRecords<{ id: string }>(before.nodes, after.nodes);
+  const edges = diffRecords<{ id: string }>(before.edges, after.edges);
+  return {
+    addedNodeIds: nodes.added,
+    removedNodeIds: nodes.removed,
+    changedNodeIds: nodes.changed,
+    addedFeatureIds: [],
+    removedFeatureIds: [],
+    changedFeatureIds: [],
+    addedEdgeIds: edges.added,
+    removedEdgeIds: edges.removed,
+    changedEdgeIds: edges.changed,
+    addedResourceIds: [],
+    removedResourceIds: [],
+    changedResourceIds: [],
+  };
 }

@@ -2,7 +2,6 @@ import { StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   cloneApplicationMapValue,
-  createEmptyApplicationMapNodeSpec,
   createEmptyApplicationMapState,
   type ApplicationMapEdge,
   type ApplicationMapNode,
@@ -275,17 +274,41 @@ function createPerformanceServerState(nodeCount: number, edgeCount: number): App
   const columns = Math.max(1, Math.ceil(Math.sqrt(nodeCount)));
   const nodes: ApplicationMapNode[] = Array.from({ length: nodeCount }, (_, index) => ({
     id: `perf-node-${index}`,
-    // Keep one API in the initial viewport so the browser benchmark can prove
-    // that collapse/expand updates the rendered projection, not only a button.
-    kind: index === 1 || (index > 0 && index % 17 === 0) ? 'api' : 'page',
+    kind: 'surface',
+    surfaceKind: 'page',
     title: `性能节点 ${index}`,
+    descriptionMarkdown: '',
     position: {
       // Keep perf-node-0 clear of the React Flow chrome so the benchmark can
       // always drive a real, visible node without fitting the complete graph.
       x: 80 + (index % columns) * 360,
       y: 80 + Math.floor(index / columns) * 180,
     },
-    spec: createEmptyApplicationMapNodeSpec(),
+    features:
+      index === 0
+        ? [
+            {
+              id: 'perf-feature-0',
+              title: '查询数据',
+              descriptionMarkdown: '点击查询后调用性能测试接口，并由当前页面展示结果。',
+              origin: 'scan',
+              observed: {
+                fingerprint: 'perf-feature-0',
+                scannedAt: '2026-09-02T00:00:00.000Z',
+                evidence: [
+                  {
+                    id: 'perf-evidence-api-0',
+                    role: 'api',
+                    sourceKey: 'api:perf-api-0',
+                    refId: 'perf-api-0',
+                    label: '性能测试接口',
+                  },
+                ],
+              },
+              syncStatus: 'in-sync',
+            },
+          ]
+        : [],
     syncStatus: 'in-sync',
   }));
   const edges: ApplicationMapEdge[] = Array.from({ length: edgeCount }, (_, index) => {
@@ -297,7 +320,8 @@ function createPerformanceServerState(nodeCount: number, edgeCount: number): App
       id: `perf-edge-${index}`,
       source: 'perf-node-0',
       target: `perf-node-${targetIndex}`,
-      relation: index % 11 === 0 ? 'calls' : 'navigates',
+      sourceFeatureId: 'perf-feature-0',
+      relation: 'navigates',
       origin: 'scan',
       syncStatus: 'in-sync',
     };
@@ -305,12 +329,23 @@ function createPerformanceServerState(nodeCount: number, edgeCount: number): App
   state.draft = {
     ...state.draft,
     name: `性能基准 · ${nodeCount.toLocaleString()} 节点 / ${edgeCount.toLocaleString()} 连线`,
-    // The benchmark targets the full requested graph size. Keeping APIs
-    // expanded prevents the runtime from silently removing API nodes and
-    // their incident edges before React Flow and the Canvas index see them.
-    showApiNodes: true,
     nodes,
     edges,
+    implementationResources: [
+      {
+        id: 'perf-api-0',
+        kind: 'api',
+        title: '性能测试接口',
+        binding: {
+          type: 'file',
+          refId: 'perf-api-0',
+          sourceKey: 'file:perf-api-0',
+          fileId: 'perf-api-0',
+        },
+        contract: { method: 'GET', path: '/performance/items' },
+        syncStatus: 'in-sync',
+      },
+    ],
   };
   return state;
 }
@@ -374,13 +409,12 @@ async function backendRequest<T>(
 function createRemoteNode(index: number): ApplicationMapNode {
   return {
     id: `mcp-remote-page-${index}`,
-    kind: 'page',
+    kind: 'surface',
+    surfaceKind: 'page',
     title: `MCP 远程页面 ${index}`,
+    descriptionMarkdown: '由 MCP stage/commit 提交的远程规划页面。',
     position: { x: 720, y: 120 + index * 80 },
-    spec: {
-      ...createEmptyApplicationMapNodeSpec(),
-      summaryMarkdown: '由 MCP stage/commit 提交的远程规划页面。',
-    },
+    features: [],
     syncStatus: 'planned',
   };
 }

@@ -23,7 +23,11 @@ import {
   prepareApplicationMapSpatialIndexes,
   type PreparedApplicationMapSpatialIndexes,
 } from './spatial-index-prepare';
-import { APPLICATION_MAP_NODE_HEIGHT, APPLICATION_MAP_NODE_WIDTH } from './edge-geometry';
+import {
+  APPLICATION_MAP_NODE_HEIGHT,
+  APPLICATION_MAP_NODE_WIDTH,
+  getApplicationMapNodeSize,
+} from './edge-geometry';
 
 export interface ApplicationMapLayoutBounds {
   x: number;
@@ -109,12 +113,11 @@ export async function prepareApplicationMapLayoutTransaction(
     if (!currentNode || !nextPosition) {
       throw new Error(`Application Map layout omitted node: ${nodeId}`);
     }
-    if (runtime.graphMeta.showApiNodes || currentNode.kind !== 'api') {
-      minimumX = Math.min(minimumX, nextPosition.x);
-      minimumY = Math.min(minimumY, nextPosition.y);
-      maximumX = Math.max(maximumX, nextPosition.x + APPLICATION_MAP_NODE_WIDTH);
-      maximumY = Math.max(maximumY, nextPosition.y + APPLICATION_MAP_NODE_HEIGHT);
-    }
+    const size = getApplicationMapNodeSize(currentNode);
+    minimumX = Math.min(minimumX, nextPosition.x);
+    minimumY = Math.min(minimumY, nextPosition.y);
+    maximumX = Math.max(maximumX, nextPosition.x + size.width);
+    maximumY = Math.max(maximumY, nextPosition.y + size.height);
     if (currentNode.position.x === nextPosition.x && currentNode.position.y === nextPosition.y) {
       nodesById.set(nodeId, currentNode);
     } else {

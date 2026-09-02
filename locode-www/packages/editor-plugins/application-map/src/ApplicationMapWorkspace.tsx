@@ -43,15 +43,19 @@ import {
 } from 'lucide-react';
 import {
   cloneApplicationMapValue,
-  createEmptyApplicationMapNodeSpec,
+  createEmptyApplicationMapFeaturePoint,
+  isLegacyApplicationMapState,
   mergeObservedApplicationMap,
   type ApplicationMapEdge,
+  type ApplicationMapFeaturePoint,
   type ApplicationMapGraph,
-  type ApplicationMapInteractionKind,
+  type ApplicationMapImplementationResource,
   type ApplicationMapNode as ApplicationMapNodeContract,
   type ApplicationMapNodeKind,
   type ApplicationMapRelation,
   type ApplicationMapState,
+  type ApplicationMapStateV1,
+  type ApplicationMapSurfaceKind,
 } from '@shenbi/application-map';
 import {
   getPluginBackendAccess,
@@ -108,7 +112,11 @@ import {
   prepareApplicationMapLayoutHistoryStep,
 } from './layout-transaction';
 import { ApplicationMapEdgeSpatialIndex } from './edge-spatial-index';
-import { APPLICATION_MAP_NODE_HEIGHT, APPLICATION_MAP_NODE_WIDTH } from './edge-geometry';
+import {
+  APPLICATION_MAP_NODE_HEIGHT,
+  APPLICATION_MAP_NODE_WIDTH,
+  getApplicationMapNodeSize,
+} from './edge-geometry';
 import { APPLICATION_MAP_RELATION_COLORS } from './edge-style';
 import {
   resetApplicationMapEdgeSpatialIndex,
@@ -129,6 +137,8 @@ import {
   createApplicationMapRuntime,
   createEdgeRemovePatch,
   createEdgeUpsertPatch,
+  createFeatureRemovePatch,
+  createFeatureUpsertPatch,
   createGraphMetaPatch,
   createNodePositionPatch,
   createNodeRemovePatch,
@@ -162,6 +172,8 @@ const EDGE_LABEL_DETAIL_ZOOM = 0.75;
 const NODE_LOW_DETAIL_ZOOM = 0.35;
 const NODE_FULL_DETAIL_ZOOM = 0.75;
 const COOPERATIVE_LAYOUT_HISTORY_PATCH_THRESHOLD = 1_000;
+const IMPLEMENTATION_NODE_PREFIX = '__application-map-implementation:';
+const IMPLEMENTATION_EDGE_PREFIX = '__application-map-implementation-edge:';
 
 function yieldApplicationMapEdgeIndexWork(): Promise<void> {
   return new Promise((resolve) => {
@@ -189,9 +201,7 @@ const RELATION_LABELS: Record<ApplicationMapRelation, string> = {
   contains: '包含',
   routes: '路由',
   opens: '打开',
-  embeds: '嵌入',
   navigates: '跳转',
-  calls: '调用',
   custom: '关联',
 };
 
@@ -199,10 +209,7 @@ const NODE_TITLES: Record<ApplicationMapNodeKind, string> = {
   application: '新应用',
   entry: '新入口',
   menu: '新菜单',
-  page: '新页面',
-  module: '新页面模块',
-  interaction: '新弹窗',
-  api: '新接口',
+  surface: '新页面',
 };
 
 function createId(prefix: string): string {
@@ -216,22 +223,17 @@ function relationFor(
   source: ApplicationMapNodeContract | undefined,
   target: ApplicationMapNodeContract,
 ): ApplicationMapRelation {
-  if (target.kind === 'api') return 'calls';
-  if (target.kind === 'interaction') return 'opens';
-  if (source?.kind === 'menu' && target.kind === 'page') return 'routes';
-  if (source?.kind === 'page' && target.kind === 'page') return 'navigates';
-  if (target.kind === 'page' && source?.kind === 'module') return 'embeds';
+  if (target.kind === 'surface' && target.surfaceKind !== 'page') return 'opens';
+  if (source?.kind === 'menu' && target.kind === 'surface') return 'routes';
+  if (source?.kind === 'surface' && target.kind === 'surface') return 'navigates';
   return 'contains';
 }
 
-function titleFor(
-  kind: ApplicationMapNodeKind,
-  interactionKind?: ApplicationMapInteractionKind,
-): string {
-  if (kind !== 'interaction') return NODE_TITLES[kind];
-  if (interactionKind === 'drawer') return '新抽屉';
-  if (interactionKind === 'confirm') return '新确认框';
-  return '新弹窗';
+function titleFor(kind: ApplicationMapNodeKind, surfaceKind?: ApplicationMapSurfaceKind): string {
+  if (kind !== 'surface') return NODE_TITLES[kind];
+  if (surfaceKind === 'drawer') return '新抽屉界面';
+  if (surfaceKind === 'modal') return '新弹窗界面';
+  return '新页面';
 }
 
 function downloadJson(value: unknown, fileName: string): void {
@@ -256,14 +258,15 @@ function isTextInput(target: EventTarget | null): boolean {
 }
 
 function isRuntimeNodeVisible(runtime: ApplicationMapRuntime, nodeId: string): boolean {
-  const node = runtime.nodesById.get(nodeId);
-  return Boolean(node && (runtime.graphMeta.showApiNodes || node.kind !== 'api'));
+  return runtime.nodesById.has(nodeId);
 }
 
 function runtimeNodeToFlowNode(
   runtime: ApplicationMapRuntime,
   node: ApplicationMapNodeContract,
   selectedNodeId?: string,
+  selectedFeatureId?: string,
+  onSelectFeature?: (surfaceId: string, featureId: string) => void,
 ): MapFlowNode {
   return {
     id: node.id,
@@ -273,6 +276,8 @@ function runtimeNodeToFlowNode(
     data: {
       mapNode: node,
       apiCount: runtime.apiCallCountByNodeId.get(node.id) ?? 0,
+      ...(selectedFeatureId ? { selectedFeatureId } : {}),
+      ...(onSelectFeature ? { onSelectFeature } : {}),
     },
   };
 }
@@ -294,6 +299,45 @@ function runtimeEdgeToFlowEdge(edge: ApplicationMapEdge, selected = false): MapF
       relation: edge.relation,
       syncStatus: edge.syncStatus ?? 'in-sync',
     },
+  };
+}
+
+function implementationResourceToFlowNode(
+  surface: Extract<ApplicationMapNodeContract, { kind: 'surface' }>,
+  resource: ApplicationMapImplementationResource,
+  index: number,
+): MapFlowNode {
+  return {
+    id: `${IMPLEMENTATION_NODE_PREFIX}${resource.id}`,
+    type: 'applicationMap',
+    position: { x: surface.position.x + 360, y: surface.position.y + index * 144 },
+    draggable: false,
+    selectable: false,
+    deletable: false,
+    focusable: false,
+    zIndex: 20,
+    data: { mapNode: surface, apiCount: 0, implementationResource: resource },
+  };
+}
+
+function implementationResourceToFlowEdge(
+  surfaceId: string,
+  featureId: string,
+  resourceId: string,
+): MapFlowEdge {
+  return {
+    id: `${IMPLEMENTATION_EDGE_PREFIX}${featureId}:${resourceId}`,
+    source: surfaceId,
+    sourceHandle: `feature:${featureId}`,
+    target: `${IMPLEMENTATION_NODE_PREFIX}${resourceId}`,
+    label: '调用',
+    type: 'applicationMap',
+    reconnectable: false,
+    deletable: false,
+    selectable: false,
+    markerEnd: { ...EDGE_MARKER, color: '#8b5cf6' },
+    className: 'application-map-edge application-map-edge--implementation-resource',
+    data: { relation: 'custom', syncStatus: 'in-sync' },
   };
 }
 
@@ -388,6 +432,7 @@ function patchBatchAffectsOutline(batch: ApplicationMapPatchBatch): boolean {
   return batch.patches.some(
     (patch) =>
       patch.kind === 'node' ||
+      patch.kind === 'feature' ||
       (patch.kind === 'graph-meta' &&
         (Object.hasOwn(patch.changes, 'diagnostics') ||
           Object.hasOwn(patch.changes, 'unlinkedResources'))),
@@ -413,10 +458,13 @@ function ApplicationMapWorkspaceInner({
   const applicationIdRef = useRef(applicationId);
   applicationIdRef.current = applicationId;
   const [serverState, setServerState] = useState<ApplicationMapState>();
+  const [legacyState, setLegacyState] = useState<ApplicationMapStateV1>();
   const [runtime, setRuntime] = useState<ApplicationMapRuntime>();
   const [flowNodes, setFlowNodes] = useState<MapFlowNode[]>([]);
   const [flowEdges, setFlowEdges] = useState<MapFlowEdge[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string>();
+  const [selectedFeatureId, setSelectedFeatureId] = useState<string>();
+  const [implementationExpanded, setImplementationExpandedState] = useState(false);
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
   const [layouting, setLayouting] = useState(false);
@@ -442,6 +490,12 @@ function ApplicationMapWorkspaceInner({
   const flowNodesRef = useRef<MapFlowNode[]>([]);
   const flowNodeIndexRef = useRef<Map<string, number>>(new Map());
   const selectedNodeIdRef = useRef<string | undefined>(undefined);
+  const selectedFeatureIdRef = useRef<string | undefined>(undefined);
+  const implementationExpandedRef = useRef(false);
+  const selectFeatureCallbackRef = useRef<(surfaceId: string, featureId: string) => void>(() => {});
+  const flowSelectFeature = useCallback((surfaceId: string, featureId: string) => {
+    selectFeatureCallbackRef.current(surfaceId, featureId);
+  }, []);
   const pendingPositionsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
   const canvasViewportRef = useRef<Viewport>({ x: 0, y: 0, zoom: 1 });
   const nodeDraggingRef = useRef(false);
@@ -459,6 +513,7 @@ function ApplicationMapWorkspaceInner({
   const pendingZoomRef = useRef(1);
   const positionCommitFrameRef = useRef<number | undefined>(undefined);
   const serverStateRef = useRef<ApplicationMapState | undefined>(undefined);
+  const legacyStateRef = useRef<ApplicationMapStateV1 | undefined>(undefined);
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
   const activeWriteRequestRef = useRef<object | undefined>(undefined);
@@ -539,6 +594,33 @@ function ApplicationMapWorkspaceInner({
           nodeLookup: flowState.nodeLookup,
         });
       }
+    },
+    [flowStore],
+  );
+
+  const updateFlowFeatureSelection = useCallback(
+    (surfaceId: string | undefined, featureId: string | undefined) => {
+      if (!surfaceId) return;
+      const index = flowNodeIndexRef.current.get(surfaceId);
+      const existing = index === undefined ? undefined : flowNodesRef.current[index];
+      if (index === undefined || !existing || existing.data.selectedFeatureId === featureId) return;
+      const nextNode: MapFlowNode = {
+        ...existing,
+        data: {
+          ...existing.data,
+          ...(featureId ? { selectedFeatureId: featureId } : { selectedFeatureId: undefined }),
+        },
+      };
+      flowNodesRef.current[index] = nextNode;
+      const flowState = flowStore.getState();
+      const internal = flowState.nodeLookup.get(surfaceId);
+      if (internal) {
+        flowState.nodeLookup.set(surfaceId, {
+          ...internal,
+          internals: { ...internal.internals, userNode: nextNode },
+        });
+      }
+      flowStore.setState({ nodes: flowNodesRef.current, nodeLookup: flowState.nodeLookup });
     },
     [flowStore],
   );
@@ -637,13 +719,14 @@ function ApplicationMapWorkspaceInner({
       for (const nodeId of additionalNodeIds) appendNode(nodeId);
 
       const current = flowNodesRef.current;
-      let changed = current.length !== projectedNodes.length;
+      let changed = false;
       const next = projectedNodes.map((indexedNode, nextIndex) => {
         const mapNode = nextRuntime.nodesById.get(indexedNode.id);
         if (!mapNode) return undefined;
         const currentIndex = flowNodeIndexRef.current.get(mapNode.id);
         const existing = currentIndex === undefined ? undefined : current[currentIndex];
         const selected = mapNode.id === selectedNodeIdRef.current;
+        const selectedFeatureForNode = selected ? selectedFeatureIdRef.current : undefined;
         const apiCount = nextRuntime.apiCallCountByNodeId.get(mapNode.id) ?? 0;
         const transientPosition = transientPositions?.get(mapNode.id);
         const position = transientPosition ?? mapNode.position;
@@ -651,6 +734,8 @@ function ApplicationMapWorkspaceInner({
           existing &&
           existing.data.mapNode === mapNode &&
           existing.data.apiCount === apiCount &&
+          existing.data.selectedFeatureId === selectedFeatureForNode &&
+          existing.data.onSelectFeature === flowSelectFeature &&
           existing.position.x === position.x &&
           existing.position.y === position.y &&
           existing.selected === selected &&
@@ -660,18 +745,57 @@ function ApplicationMapWorkspaceInner({
           return existing;
         }
         changed = true;
-        const nextNode = runtimeNodeToFlowNode(nextRuntime, mapNode, selectedNodeIdRef.current);
+        const nextNode = runtimeNodeToFlowNode(
+          nextRuntime,
+          mapNode,
+          selectedNodeIdRef.current,
+          selectedFeatureForNode,
+          flowSelectFeature,
+        );
         return transientPosition
           ? { ...nextNode, position: transientPosition, dragging: existing?.dragging ?? true }
           : nextNode;
       });
       const completeNext = next.filter((node): node is MapFlowNode => Boolean(node));
       if (completeNext.length !== projectedNodes.length) changed = true;
+      if (implementationExpandedRef.current) {
+        const surface = selectedNodeIdRef.current
+          ? nextRuntime.nodesById.get(selectedNodeIdRef.current)
+          : undefined;
+        const feature =
+          surface?.kind === 'surface'
+            ? surface.features.find((item) => item.id === selectedFeatureIdRef.current)
+            : undefined;
+        const resourceIds = new Set(
+          feature?.observed?.evidence
+            ?.filter((item) => item.role === 'api' && item.refId)
+            .map((item) => item.refId!) ?? [],
+        );
+        if (surface?.kind === 'surface') {
+          for (const [index, resource] of nextRuntime.graphMeta.implementationResources
+            .filter((item) => resourceIds.has(item.id))
+            .entries()) {
+            const transient = implementationResourceToFlowNode(surface, resource, index);
+            const existingIndex = flowNodeIndexRef.current.get(transient.id);
+            const existing = existingIndex === undefined ? undefined : current[existingIndex];
+            completeNext.push(
+              existing &&
+                existing.data.implementationResource === resource &&
+                existing.data.mapNode === surface &&
+                existing.position.x === transient.position.x &&
+                existing.position.y === transient.position.y
+                ? existing
+                : transient,
+            );
+          }
+        }
+      }
+      if (completeNext.length !== current.length) changed = true;
       if (!changed) return false;
       replaceFlowNodes(completeNext);
       return true;
     },
-    [nodeIndex, replaceFlowNodes],
+    [flowSelectFeature, nodeIndex, replaceFlowNodes],
   );
 
   const refreshInteractiveFlowEdges = useCallback(
@@ -716,12 +840,36 @@ function ApplicationMapWorkspaceInner({
         false,
         interactiveEdges.flatMap((edge) => [edge.source, edge.target]),
       );
-      setFlowEdges(
-        toInteractiveFlowEdges(current, interactiveEdgeIds, selectedEdgeIdRef.current).filter(
-          (edge) =>
-            flowNodeIndexRef.current.has(edge.source) && flowNodeIndexRef.current.has(edge.target),
-        ),
+      const nextEdges = toInteractiveFlowEdges(
+        current,
+        interactiveEdgeIds,
+        selectedEdgeIdRef.current,
+      ).filter(
+        (edge) =>
+          flowNodeIndexRef.current.has(edge.source) && flowNodeIndexRef.current.has(edge.target),
       );
+      if (implementationExpandedRef.current) {
+        const surface = selectedNodeIdRef.current
+          ? current.nodesById.get(selectedNodeIdRef.current)
+          : undefined;
+        const feature =
+          surface?.kind === 'surface'
+            ? surface.features.find((item) => item.id === selectedFeatureIdRef.current)
+            : undefined;
+        const resourceIds = new Set(
+          feature?.observed?.evidence
+            ?.filter((item) => item.role === 'api' && item.refId)
+            .map((item) => item.refId!) ?? [],
+        );
+        if (surface?.kind === 'surface' && feature) {
+          for (const resource of current.graphMeta.implementationResources) {
+            if (resourceIds.has(resource.id)) {
+              nextEdges.push(implementationResourceToFlowEdge(surface.id, feature.id, resource.id));
+            }
+          }
+        }
+      }
+      setFlowEdges(nextEdges);
       canvasEdgesRef.current?.redraw();
     },
     [projectVisibleFlowNodes],
@@ -750,13 +898,67 @@ function ApplicationMapWorkspaceInner({
   const applySelectedNodeId = useCallback(
     (nodeId?: string) => {
       const previousId = selectedNodeIdRef.current;
+      const hadExpandedImplementation = implementationExpandedRef.current;
+      if (selectedFeatureIdRef.current) {
+        selectedFeatureIdRef.current = undefined;
+        implementationExpandedRef.current = false;
+        setSelectedFeatureId(undefined);
+        setImplementationExpandedState(false);
+        updateFlowFeatureSelection(previousId, undefined);
+      }
       selectedNodeIdRef.current = nodeId;
       setSelectedNodeId(nodeId);
       updateFlowSelection(previousId, nodeId);
       if (nodeId) applySelectedEdgeId(undefined);
+      if (hadExpandedImplementation && runtimeRef.current) {
+        refreshInteractiveFlowEdges(runtimeRef.current);
+      }
     },
-    [applySelectedEdgeId, updateFlowSelection],
+    [
+      applySelectedEdgeId,
+      refreshInteractiveFlowEdges,
+      updateFlowFeatureSelection,
+      updateFlowSelection,
+    ],
   );
+
+  const selectFeature = useCallback(
+    (surfaceId: string, featureId: string) => {
+      const current = runtimeRef.current;
+      const surface = current?.nodesById.get(surfaceId);
+      if (
+        !current ||
+        surface?.kind !== 'surface' ||
+        !surface.features.some((item) => item.id === featureId)
+      ) {
+        return;
+      }
+      const previousSurfaceId = selectedNodeIdRef.current;
+      const hadExpandedImplementation = implementationExpandedRef.current;
+      if (previousSurfaceId !== surfaceId) {
+        updateFlowSelection(previousSurfaceId, surfaceId);
+        updateFlowFeatureSelection(previousSurfaceId, undefined);
+        selectedNodeIdRef.current = surfaceId;
+        setSelectedNodeId(surfaceId);
+      }
+      selectedFeatureIdRef.current = featureId;
+      implementationExpandedRef.current = false;
+      setSelectedFeatureId(featureId);
+      setImplementationExpandedState(false);
+      updateFlowFeatureSelection(surfaceId, featureId);
+      applySelectedEdgeId(undefined);
+      if (hadExpandedImplementation) refreshInteractiveFlowEdges(current);
+      requestInspectorTab?.(APPLICATION_MAP_INSPECTOR_ID);
+    },
+    [
+      applySelectedEdgeId,
+      refreshInteractiveFlowEdges,
+      requestInspectorTab,
+      updateFlowFeatureSelection,
+      updateFlowSelection,
+    ],
+  );
+  selectFeatureCallbackRef.current = selectFeature;
 
   const markDirty = useCallback((next: boolean) => {
     dirtyRef.current = next;
@@ -811,6 +1013,7 @@ function ApplicationMapWorkspaceInner({
           }
           const index = await ApplicationMapBaselineDiffIndex.createAsync(baselineGraph, diff, {
             signal: controller.signal,
+            currentRuntime: nextRuntime,
           });
           // Commits made while the worker or cooperative index preparation is
           // running stay in the queue. Drain detached batches until a
@@ -1037,10 +1240,11 @@ function ApplicationMapWorkspaceInner({
       if (!isRuntimeNodeVisible(current, nodeId)) continue;
       const node = current.nodesById.get(nodeId);
       if (!node) continue;
+      const size = getApplicationMapNodeSize(node);
       minX = Math.min(minX, node.position.x);
       minY = Math.min(minY, node.position.y);
-      maxX = Math.max(maxX, node.position.x + APPLICATION_MAP_NODE_WIDTH);
-      maxY = Math.max(maxY, node.position.y + APPLICATION_MAP_NODE_HEIGHT);
+      maxX = Math.max(maxX, node.position.x + size.width);
+      maxY = Math.max(maxY, node.position.y + size.height);
     }
     if (!Number.isFinite(minX)) return;
     void instance.fitBounds(
@@ -1153,6 +1357,26 @@ function ApplicationMapWorkspaceInner({
           feedback.notifications?.info?.('加载期间本地地图已修改，已保留本地草稿');
           return;
         }
+        if (isLegacyApplicationMapState(nextState)) {
+          legacyStateRef.current = nextState;
+          setLegacyState(nextState);
+          serverStateRef.current = undefined;
+          setServerState(undefined);
+          runtimeRef.current = undefined;
+          outlineRuntimeRef.current = undefined;
+          setRuntime(undefined);
+          replaceFlowNodes([]);
+          nodeIndex.reset([]);
+          edgeIndex.reset([], []);
+          historyRef.current.clear();
+          applySelectedNodeId(undefined);
+          setBaselineDiff(undefined);
+          setConflict(false);
+          setRemoteUpdateAvailable(false);
+          return;
+        }
+        legacyStateRef.current = undefined;
+        setLegacyState(undefined);
         serverStateRef.current = nextState;
         setServerState(nextState);
         installRuntime(
@@ -1180,14 +1404,21 @@ function ApplicationMapWorkspaceInner({
       cancelPendingHistory,
       cancelPendingLayout,
       feedback.notifications,
+      applySelectedNodeId,
+      edgeIndex,
       installRuntime,
+      nodeIndex,
       pluginContext,
+      replaceFlowNodes,
     ],
   );
 
+  const loadServerRef = useRef(loadServer);
+  loadServerRef.current = loadServer;
+
   useEffect(() => {
     mountedRef.current = true;
-    void loadServer('initial');
+    void loadServerRef.current('initial');
     return () => {
       mountedRef.current = false;
       loadGenerationRef.current += 1;
@@ -1198,7 +1429,7 @@ function ApplicationMapWorkspaceInner({
       scanAbortRef.current?.abort();
       clearApplicationMapEditorSnapshot(applicationId);
     };
-  }, [applicationId, loadServer]);
+  }, [applicationId]);
 
   const save = useCallback(async (): Promise<ApplicationMapState | undefined> => {
     const currentRuntime = runtimeRef.current;
@@ -1355,22 +1586,86 @@ function ApplicationMapWorkspaceInner({
     scanning,
   ]);
 
+  const rebuildLegacy = useCallback(async () => {
+    const legacy = legacyStateRef.current;
+    if (!applicationId || !legacy || scanning || savingRef.current) return;
+    const accepted = await feedback.dialogs?.confirm?.(
+      '重新扫描会创建全新的 v2 地图，旧地图的人工说明、布局和基线不会迁移。建议先导出旧版 JSON。是否继续？',
+    );
+    if (accepted === false) return;
+    const controller = new AbortController();
+    scanAbortRef.current?.abort();
+    scanAbortRef.current = controller;
+    setScanning(true);
+    setError(undefined);
+    try {
+      const rawGraph = await scanApplicationMap(pluginContext, {
+        applicationId,
+        applicationName: applicationName ?? legacy.draft.name.replace(/\s*·\s*应用地图$/, ''),
+        layout: false,
+      });
+      const rebuilt = await layoutApplicationMapGraphAsync(
+        rawGraph,
+        'horizontal',
+        controller.signal,
+      );
+      if (controller.signal.aborted || !mountedRef.current) return;
+      const nextState = await saveApplicationMapDraft(
+        pluginContext,
+        applicationId,
+        legacy.revision,
+        rebuilt,
+        true,
+      );
+      if (controller.signal.aborted || !mountedRef.current) return;
+      legacyStateRef.current = undefined;
+      setLegacyState(undefined);
+      serverStateRef.current = nextState;
+      setServerState(nextState);
+      installRuntime(createApplicationMapRuntime(nextState.draft), true, nextState.baseline?.graph);
+      feedback.notifications?.success?.(
+        `v2 地图重建完成：${rebuilt.nodes.length} 个界面节点，${rebuilt.nodes.reduce(
+          (count, node) => count + (node.kind === 'surface' ? node.features.length : 0),
+          0,
+        )} 个功能点`,
+      );
+      requestAnimationFrame(() => fitApplicationMap(260));
+    } catch (nextError) {
+      if ((nextError as { name?: string }).name !== 'AbortError' && mountedRef.current) {
+        if (isApplicationMapRevisionConflict(nextError)) setConflict(true);
+        setError(nextError instanceof Error ? nextError.message : String(nextError));
+      }
+    } finally {
+      if (scanAbortRef.current === controller) {
+        scanAbortRef.current = undefined;
+        if (mountedRef.current) setScanning(false);
+      }
+    }
+  }, [
+    applicationId,
+    applicationName,
+    feedback.dialogs,
+    feedback.notifications,
+    fitApplicationMap,
+    installRuntime,
+    pluginContext,
+    scanning,
+  ]);
+
   const addNode = useCallback(
     (
       kind: ApplicationMapNodeKind,
       position?: { x: number; y: number },
       parentId?: string,
-      interactionKind?: ApplicationMapInteractionKind,
+      surfaceKind?: ApplicationMapSurfaceKind,
     ) => {
       const current = runtimeRef.current;
       if (!current) return;
       const parent = parentId ? current.nodesById.get(parentId) : undefined;
       const id = createId(kind);
-      const newNode: ApplicationMapNodeContract = {
+      const baseNode = {
         id,
-        kind,
-        ...(kind === 'interaction' ? { interactionKind: interactionKind ?? 'modal' } : {}),
-        title: titleFor(kind, interactionKind),
+        title: titleFor(kind, surfaceKind),
         position:
           position ??
           (parent
@@ -1379,9 +1674,13 @@ function ApplicationMapWorkspaceInner({
                 x: 120 + (current.nodeOrder.length % 4) * 50,
                 y: 120 + (current.nodeOrder.length % 6) * 80,
               }),
-        spec: createEmptyApplicationMapNodeSpec(),
-        syncStatus: 'planned',
+        descriptionMarkdown: '',
+        syncStatus: 'planned' as const,
       };
+      const newNode: ApplicationMapNodeContract =
+        kind === 'surface'
+          ? { ...baseNode, kind, surfaceKind: surfaceKind ?? 'page', features: [] }
+          : { ...baseNode, kind };
       const patches: ApplicationMapPatch[] = [createNodeUpsertPatch(newNode)];
       if (parent) {
         const relation = relationFor(parent, newNode);
@@ -1401,6 +1700,93 @@ function ApplicationMapWorkspaceInner({
       setContextMenu(undefined);
     },
     [applySelectedNodeId, commitRuntimeBatch, requestInspectorTab],
+  );
+
+  const addFeature = useCallback(
+    (surfaceId: string) => {
+      const current = runtimeRef.current;
+      const surface = current?.nodesById.get(surfaceId);
+      if (!current || surface?.kind !== 'surface') return;
+      const feature = createEmptyApplicationMapFeaturePoint(createId('feature'));
+      commitRuntimeBatch(
+        createApplicationMapPatchBatch(
+          [createFeatureUpsertPatch(surfaceId, feature)],
+          'add feature',
+        ),
+      );
+      selectFeature(surfaceId, feature.id);
+    },
+    [commitRuntimeBatch, selectFeature],
+  );
+
+  const updateFeature = useCallback(
+    (
+      surfaceId: string,
+      featureId: string,
+      updater: (feature: ApplicationMapFeaturePoint) => ApplicationMapFeaturePoint,
+    ) => {
+      const surface = runtimeRef.current?.nodesById.get(surfaceId);
+      if (surface?.kind !== 'surface') return;
+      const index = surface.features.findIndex((item) => item.id === featureId);
+      if (index < 0) return;
+      const nextFeature = updater(surface.features[index]!);
+      commitRuntimeBatch(
+        createApplicationMapPatchBatch(
+          [createFeatureUpsertPatch(surfaceId, nextFeature, index)],
+          'update feature',
+        ),
+      );
+    },
+    [commitRuntimeBatch],
+  );
+
+  const moveFeature = useCallback(
+    (surfaceId: string, featureId: string, targetIndex: number) => {
+      const surface = runtimeRef.current?.nodesById.get(surfaceId);
+      if (surface?.kind !== 'surface') return;
+      const from = surface.features.findIndex((item) => item.id === featureId);
+      const to = Math.max(0, Math.min(surface.features.length - 1, Math.trunc(targetIndex)));
+      if (from < 0 || to < 0 || to >= surface.features.length) return;
+      const feature = surface.features[from];
+      if (!feature) return;
+      commitRuntimeBatch(
+        createApplicationMapPatchBatch(
+          [createFeatureUpsertPatch(surfaceId, feature, to)],
+          'move feature',
+        ),
+      );
+    },
+    [commitRuntimeBatch],
+  );
+
+  const deleteFeature = useCallback(
+    (surfaceId: string, featureId: string) => {
+      const current = runtimeRef.current;
+      const surface = current?.nodesById.get(surfaceId);
+      if (!current || surface?.kind !== 'surface') return;
+      const feature = surface.features.find((item) => item.id === featureId);
+      if (!feature) return;
+      const patches: ApplicationMapPatch[] = [createFeatureRemovePatch(surfaceId, featureId)];
+      if (feature.origin === 'scan' && feature.binding?.sourceKey) {
+        patches.push(
+          createGraphMetaPatch({
+            ignoredSourceKeys: Array.from(
+              new Set([...current.graphMeta.ignoredSourceKeys, feature.binding.sourceKey]),
+            ),
+          }),
+        );
+      }
+      commitRuntimeBatch(createApplicationMapPatchBatch(patches, 'delete feature'));
+      if (selectedFeatureIdRef.current === featureId) {
+        selectedFeatureIdRef.current = undefined;
+        implementationExpandedRef.current = false;
+        setSelectedFeatureId(undefined);
+        setImplementationExpandedState(false);
+        updateFlowFeatureSelection(surfaceId, undefined);
+        if (runtimeRef.current) refreshInteractiveFlowEdges(runtimeRef.current);
+      }
+    },
+    [commitRuntimeBatch, refreshInteractiveFlowEdges, updateFlowFeatureSelection],
   );
 
   const deleteNode = useCallback(
@@ -1499,10 +1885,11 @@ function ApplicationMapWorkspaceInner({
   const focusNode = useCallback((nodeId: string) => {
     const node = runtimeRef.current?.nodesById.get(nodeId);
     if (!node) return;
+    const size = getApplicationMapNodeSize(node);
     const currentZoom = flowRef.current?.getZoom() ?? zoomRef.current;
     void flowRef.current?.setCenter(
-      node.position.x + APPLICATION_MAP_NODE_WIDTH / 2,
-      node.position.y + APPLICATION_MAP_NODE_HEIGHT / 2,
+      node.position.x + size.width / 2,
+      node.position.y + size.height / 2,
       { zoom: Math.min(1.2, Math.max(0.75, currentZoom)), duration: 260 },
     );
   }, []);
@@ -1797,18 +2184,15 @@ function ApplicationMapWorkspaceInner({
     ],
   );
 
-  const setShowApiNodes = useCallback(
-    (show: boolean) => {
+  const setImplementationExpanded = useCallback(
+    (expanded: boolean) => {
+      const next = Boolean(selectedFeatureIdRef.current) && expanded;
+      implementationExpandedRef.current = next;
+      setImplementationExpandedState(next);
       const current = runtimeRef.current;
-      if (!current || current.graphMeta.showApiNodes === show) return;
-      commitRuntimeBatch(
-        createApplicationMapPatchBatch(
-          [createGraphMetaPatch({ showApiNodes: show })],
-          'toggle API nodes',
-        ),
-      );
+      if (current) refreshInteractiveFlowEdges(current);
     },
-    [commitRuntimeBatch],
+    [refreshInteractiveFlowEdges],
   );
 
   const exportDraft = useCallback(() => {
@@ -1920,8 +2304,8 @@ function ApplicationMapWorkspaceInner({
         `请使用 Locode application_map_get 工具规划并完善应用 ${applicationId} 的网站地图。`,
         `当前地图 revision=${serverStateRef.current?.revision ?? 0}，基线版本=${serverStateRef.current?.baseline?.version ?? '无'}。`,
         scope === 'selection' && selected
-          ? `仅聚焦节点 ${selected.id}（${selected.title}），补全功能说明、实现说明、字段、接口和验收要点。`
-          : '从应用入口、菜单、页面、语义模块、交互与接口的完整递归关系进行规划。',
+          ? `仅聚焦界面或节点 ${selected.id}（${selected.title}），用自然语言 Markdown 完善用户功能点。`
+          : '从应用入口、菜单、页面/弹窗/抽屉界面及其功能点进行规划；接口只作为实现资源引用。',
         '先 stage 返回结构化差异，不要直接 commit；等待我确认后再提交。',
       ].join('\n');
       try {
@@ -1946,41 +2330,53 @@ function ApplicationMapWorkspaceInner({
   const controller = useMemo<ApplicationMapEditorController>(
     () => ({
       addNode,
+      addFeature,
+      deleteFeature,
+      updateFeature,
+      moveFeature,
       deleteNode,
       duplicateNode,
       updateNode,
       acceptObservedNode,
       selectNode,
+      selectFeature,
       focusNode,
       scan,
       save,
       confirmBaseline,
       restoreBaseline,
       autoLayout,
-      setShowApiNodes,
+      setImplementationExpanded,
       undo,
       redo,
       exportDraft,
       askAi,
+      rebuildLegacy,
     }),
     [
       addNode,
+      addFeature,
       acceptObservedNode,
       askAi,
       autoLayout,
       confirmBaseline,
       deleteNode,
+      deleteFeature,
       duplicateNode,
       exportDraft,
       focusNode,
       redo,
+      rebuildLegacy,
       restoreBaseline,
       save,
       scan,
       selectNode,
-      setShowApiNodes,
+      selectFeature,
+      setImplementationExpanded,
       undo,
       updateNode,
+      updateFeature,
+      moveFeature,
     ],
   );
 
@@ -2003,6 +2399,7 @@ function ApplicationMapWorkspaceInner({
     setApplicationMapEditorSnapshot({
       applicationId,
       state: serverState,
+      legacyState,
       runtime,
       outlineRuntime: outlineRuntimeRef.current,
       baselineDiff,
@@ -2012,6 +2409,8 @@ function ApplicationMapWorkspaceInner({
         return materializedGraph;
       },
       selectedNodeId,
+      selectedFeatureId,
+      implementationExpanded,
       loading,
       scanning,
       saving,
@@ -2032,11 +2431,14 @@ function ApplicationMapWorkspaceInner({
     historyVersion,
     historyApplying,
     loading,
+    implementationExpanded,
+    legacyState,
     remoteUpdateAvailable,
     runtime,
     saving,
     scanning,
     selectedNodeId,
+    selectedFeatureId,
     serverState,
     statusText,
   ]);
@@ -2048,12 +2450,12 @@ function ApplicationMapWorkspaceInner({
       if (dirtyRef.current) {
         setRemoteUpdateAvailable(true);
       } else {
-        void loadServer('remote');
+        void loadServerRef.current('remote');
       }
     };
     window.addEventListener('application-map-updated', handleRemoteUpdate);
     return () => window.removeEventListener('application-map-updated', handleRemoteUpdate);
-  }, [applicationId, loadServer]);
+  }, [applicationId]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -2177,7 +2579,11 @@ function ApplicationMapWorkspaceInner({
       if (!current || changes.length === 0) return;
 
       const removedIds = new Set(
-        changes.filter((change) => change.type === 'remove').map((change) => change.id),
+        changes.flatMap((change) =>
+          change.type === 'remove' && !change.id.startsWith(IMPLEMENTATION_NODE_PREFIX)
+            ? [change.id]
+            : [],
+        ),
       );
       if (removedIds.size > 0) {
         const patches = Array.from(removedIds).flatMap((nodeId) => {
@@ -2235,6 +2641,9 @@ function ApplicationMapWorkspaceInner({
               target: target.id,
               relation: relationFor(source, target),
               origin: 'manual',
+              ...(connection.sourceHandle?.startsWith('feature:')
+                ? { sourceFeatureId: connection.sourceHandle.slice('feature:'.length) }
+                : {}),
             }),
           ],
           'connect nodes',
@@ -2267,7 +2676,16 @@ function ApplicationMapWorkspaceInner({
       const target = current.nodesById.get(connection.target);
       if (!source || !target || source.id === target.id) return;
       const edge = current.edgesById.get(oldEdge.id);
-      if (!edge || (edge.source === source.id && edge.target === target.id)) return;
+      const sourceFeatureId = connection.sourceHandle?.startsWith('feature:')
+        ? connection.sourceHandle.slice('feature:'.length)
+        : undefined;
+      if (
+        !edge ||
+        (edge.source === source.id &&
+          edge.target === target.id &&
+          edge.sourceFeatureId === sourceFeatureId)
+      )
+        return;
       commitRuntimeBatch(
         createApplicationMapPatchBatch(
           [
@@ -2276,6 +2694,7 @@ function ApplicationMapWorkspaceInner({
               source: source.id,
               target: target.id,
               relation: relationFor(source, target),
+              sourceFeatureId,
             }),
           ],
           'reconnect nodes',
@@ -2343,7 +2762,7 @@ function ApplicationMapWorkspaceInner({
           x: event.clientX,
           y: event.clientY,
         });
-        addNode(item.kind, position, undefined, item.interactionKind);
+        addNode(item.kind, position, undefined, item.surfaceKind);
       } catch {
         // Ignore invalid external drag payloads.
       }
@@ -2363,7 +2782,9 @@ function ApplicationMapWorkspaceInner({
   );
 
   const handleNodeClick = useCallback(
-    (_event: React.MouseEvent, node: MapFlowNode) => selectNode(node.id),
+    (_event: React.MouseEvent, node: MapFlowNode) => {
+      if (!node.id.startsWith(IMPLEMENTATION_NODE_PREFIX)) selectNode(node.id);
+    },
     [selectNode],
   );
 
@@ -2424,6 +2845,7 @@ function ApplicationMapWorkspaceInner({
   const handleNodeContextMenu = useCallback(
     (event: React.MouseEvent, node: MapFlowNode) => {
       event.preventDefault();
+      if (node.id.startsWith(IMPLEMENTATION_NODE_PREFIX)) return;
       selectNode(node.id);
       setContextMenu({ x: event.clientX, y: event.clientY, nodeId: node.id });
     },
@@ -2507,6 +2929,46 @@ function ApplicationMapWorkspaceInner({
     );
   }
 
+  if (legacyState) {
+    return (
+      <section className="application-map-legacy">
+        <div className="application-map-legacy__card">
+          <AlertTriangle size={28} />
+          <h2>检测到旧版应用地图</h2>
+          <p>
+            当前服务器保存的是 schema v1 技术资源图。v2 使用“界面 → 功能点 → 实现资源”模型，
+            不会自动迁移旧版的人工说明、位置和基线。
+          </p>
+          {error ? (
+            <div className="application-map-banner application-map-banner--danger">{error}</div>
+          ) : null}
+          <div className="application-map-legacy__actions">
+            <button
+              type="button"
+              onClick={() => downloadJson(legacyState, `${applicationId}-application-map-v1.json`)}
+            >
+              <Download size={14} /> 导出旧版 JSON
+            </button>
+            <button
+              type="button"
+              className="is-primary"
+              disabled={scanning}
+              onClick={() => void rebuildLegacy()}
+            >
+              {scanning ? (
+                <LoaderCircle size={14} className="is-spinning" />
+              ) : (
+                <ScanSearch size={14} />
+              )}
+              重新扫描并重建 v2
+            </button>
+          </div>
+          <small>只有扫描与保存全部成功后，服务器上的 v1 才会被替换。</small>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="application-map-workspace">
       <header className="application-map-toolbar">
@@ -2548,11 +3010,12 @@ function ApplicationMapWorkspaceInner({
           </button>
           <button
             type="button"
-            className={runtime?.graphMeta.showApiNodes ? 'is-active' : undefined}
-            onClick={() => setShowApiNodes(!runtime?.graphMeta.showApiNodes)}
-            title="展开或折叠接口节点"
+            disabled={!selectedFeatureId}
+            className={implementationExpanded ? 'is-active' : undefined}
+            onClick={() => setImplementationExpanded(!implementationExpanded)}
+            title="展开当前功能点的实现依赖"
           >
-            <Braces size={14} /> API
+            <Braces size={14} /> 实现
           </button>
           <button
             type="button"
@@ -2653,9 +3116,6 @@ function ApplicationMapWorkspaceInner({
           ref={canvasEdgesRef}
           index={edgeIndex}
           hiddenEdgeIds={interactiveEdgeIds}
-          hiddenNodeIds={
-            runtime?.graphMeta.showApiNodes === false ? apiNodeIdsRef.current : undefined
-          }
           labelsVisible={edgeLabelsVisible}
         />
         <ApplicationMapEdgeLabelsProvider visible={edgeLabelsVisible}>
@@ -2729,9 +3189,18 @@ function ApplicationMapWorkspaceInner({
             },
             {
               id: 'add',
-              title: '添加页面模块',
+              title:
+                selectedNodeId && runtime?.nodesById.get(selectedNodeId)?.kind === 'surface'
+                  ? '为当前界面添加功能点'
+                  : '添加页面',
               icon: <Plus size={14} />,
-              onClick: () => addNode('module', undefined, selectedNodeId),
+              onClick: () => {
+                const selected = selectedNodeId
+                  ? runtime?.nodesById.get(selectedNodeId)
+                  : undefined;
+                if (selected?.kind === 'surface') addFeature(selected.id);
+                else addNode('surface', undefined, selectedNodeId, 'page');
+              },
             },
           ]}
         />
@@ -2758,13 +3227,22 @@ function ApplicationMapWorkspaceInner({
           onPointerDown={(event) => event.stopPropagation()}
         >
           <strong>新增子节点</strong>
+          {runtime?.nodesById.get(contextMenu.nodeId)?.kind === 'surface' ? (
+            <button
+              type="button"
+              onClick={() => {
+                addFeature(contextMenu.nodeId);
+                setContextMenu(undefined);
+              }}
+            >
+              <Plus size={13} /> 新增功能点
+            </button>
+          ) : null}
           {APPLICATION_MAP_PALETTE.filter((item) => item.kind !== 'entry').map((item) => (
             <button
-              key={`${item.kind}:${item.interactionKind ?? ''}`}
+              key={`${item.kind}:${item.surfaceKind ?? ''}`}
               type="button"
-              onClick={() =>
-                addNode(item.kind, undefined, contextMenu.nodeId, item.interactionKind)
-              }
+              onClick={() => addNode(item.kind, undefined, contextMenu.nodeId, item.surfaceKind)}
             >
               <Plus size={13} /> {item.label}
             </button>

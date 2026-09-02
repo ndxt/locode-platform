@@ -14,7 +14,7 @@ export type {
 } from './layout-protocol';
 
 export const APPLICATION_MAP_LAYOUT_NODE_WIDTH = 248;
-export const APPLICATION_MAP_LAYOUT_NODE_HEIGHT = 120;
+export const APPLICATION_MAP_LAYOUT_NODE_HEIGHT = 216;
 export const APPLICATION_MAP_DAGRE_NODE_LIMIT = 5_000;
 
 export function layoutApplicationMapGraph(

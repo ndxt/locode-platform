@@ -124,12 +124,15 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_APPLICATION_MAP_GET_TOOL_NAME,
     description:
-      'Read the complete application map or a bounded node neighborhood. This is the source for application skeleton planning; API nodes can be omitted for a folded view.',
+      'Read a versioned application map or bounded interface neighborhood. V2 surfaces contain feature points; implementation resources are opt-in.',
     inputSchema: {
       type: 'object',
       properties: {
         nodeIds: { type: 'array', items: { type: 'string' } },
+        featureIds: { type: 'array', items: { type: 'string' } },
         depth: { type: 'number', minimum: 0, maximum: 8, default: 1 },
+        includeImplementationResources: { type: 'boolean', default: false },
+        /** Deprecated compatibility alias. */
         includeApiNodes: { type: 'boolean', default: false },
         includeBaseline: { type: 'boolean', default: false },
       },
@@ -962,9 +965,12 @@ function applicationMapDraftInputSchema(requireRevision: boolean): ToolInputSche
     type: 'object',
     properties: {
       expectedRevision: { type: 'number', minimum: 0 },
+      schemaVersion: { enum: [1, 2] },
       draft: { type: 'object', additionalProperties: true },
     },
-    required: requireRevision ? ['expectedRevision', 'draft'] : ['draft'],
+    required: requireRevision
+      ? ['expectedRevision', 'schemaVersion', 'draft']
+      : ['schemaVersion', 'draft'],
     additionalProperties: false,
   };
 }
@@ -1010,6 +1016,7 @@ function artifactBatchInputSchema(): ToolInputSchema {
               enum: ['explicit-user-confirmed', 'json-impractical'],
             },
             applicationMapNodeId: { type: 'string' },
+            applicationMapResourceId: { type: 'string' },
             deviationReason: { type: 'string' },
           },
           required: ['fileType'],

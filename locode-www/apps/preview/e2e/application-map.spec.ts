@@ -13,7 +13,7 @@ async function scanApplication(page: Page) {
   await expect(page.getByText('会议数据列表').first()).toBeVisible();
   await expect(page.getByText('编辑会议').first()).toBeVisible();
   await expect(page.getByText('会议详情抽屉').first()).toBeVisible();
-  await expect(page.getByText('确认保存会议').first()).toBeVisible();
+  await expect(page.getByText('会议表单').first()).toHaveCount(1);
 }
 
 test('静态连线首帧完成绘制，无需鼠标悬停', async ({ page }) => {
@@ -59,13 +59,38 @@ test('扫描真实结构、递归交互、循环复用与未挂接资源，并�
   await expect(page.getByText('React 专题页', { exact: true })).toBeVisible();
   await expect(page.getByTitle('扫描和地图诊断')).toContainText('2 条诊断');
 
-  await page.getByRole('button', { name: 'API', exact: true }).click();
+  await page
+    .locator('.application-map-outline button')
+    .filter({ hasText: '编辑会议' })
+    .first()
+    .click();
+  const modal = page.locator('.application-map-node[data-surface-kind="modal"]').first();
+  await expect(modal).toBeVisible();
+  await modal.locator('[data-feature-id]').filter({ hasText: '编辑会议' }).click();
+  const featureDescription = page.getByLabel('功能点说明');
+  await expect(featureDescription).toBeVisible();
+  await expect(page.getByText('字段列表')).toHaveCount(0);
+  await featureDescription.fill('点击确认后保存会议，并在完成后刷新当前界面。');
+  await featureDescription.blur();
+  await page.getByRole('button', { name: /保存/ }).first().click();
+  await page.getByRole('button', { name: /展开实现依赖/ }).click();
   await expect(page.getByText('保存会议接口').first()).toBeVisible();
   await expect(page.getByText(/已保存 · r\d+/).first()).toBeVisible({ timeout: 5_000 });
 
   await page.reload();
   await expect(page.getByText('会议数据列表').first()).toBeVisible();
-  await expect(page.getByText('保存会议接口').first()).toBeVisible();
+  await page
+    .locator('.application-map-outline button')
+    .filter({ hasText: '编辑会议' })
+    .first()
+    .click();
+  const reloadedModal = page.locator('.application-map-node[data-surface-kind="modal"]').first();
+  await expect(reloadedModal).toBeVisible();
+  await reloadedModal.locator('[data-feature-id]').filter({ hasText: '编辑会议' }).click();
+  await expect(page.getByLabel('功能点说明')).toHaveValue(
+    '点击确认后保存会议，并在完成后刷新当前界面。',
+  );
+  await expect(page.locator('[data-transient-implementation-resource]')).toHaveCount(0);
 });
 
 test('人工规划、属性编辑、基线差异和脏数据远程更新保护闭环', async ({ page }) => {
@@ -75,9 +100,7 @@ test('人工规划、属性编辑、基线差异和脏数据远程更新保护�
 
   await page.getByRole('button', { name: '节点库' }).click();
   await page.getByRole('button', { name: /^页面\s+列表、详情、表单或工作台$/ }).click();
-  await page.getByRole('button', { name: /^页面模块\s+语义业务块与功能模块$/ }).click();
   await expect(page.getByText('新页面').first()).toBeVisible();
-  await expect(page.getByText('新页面模块').first()).toBeVisible();
 
   await page.getByRole('button', { name: '节点大纲' }).click();
   await page
@@ -87,19 +110,18 @@ test('人工规划、属性编辑、基线差异和脏数据远程更新保护�
   const titleInput = page.locator('.application-map-inspector input').first();
   await titleInput.fill('规划中的会议看板');
   await titleInput.blur();
-  const summary = page.getByPlaceholder('这个页面或功能解决什么业务问题？');
+  const summary = page.getByPlaceholder('补充这个界面或导航节点承担的业务职责。');
   await summary.fill('汇总会议数量、状态和参会情况。');
   await summary.blur();
 
   await page.getByRole('button', { name: /保存/ }).first().click();
   await expect(page.getByText(/已保存 · r\d+/).first()).toBeVisible();
   await page.getByRole('button', { name: /确认基线/ }).click();
-  await expect(page.getByText('v1', { exact: true })).toBeVisible();
-  await expect(page.getByText('与基线一致')).toBeVisible();
+  await expect(page.getByText('当前无差异')).toBeVisible();
 
   await titleInput.fill('偏离基线的会议看板');
   await titleInput.blur();
-  await expect(page.getByText('相对基线已修改')).toBeVisible();
+  await expect(page.getByText(/\d+ 项变化/)).toBeVisible();
   await page.getByRole('button', { name: '模拟 MCP 远程更新' }).click();
   await expect(page.getByText('服务器地图已更新，本地修改尚未保存。')).toBeVisible();
   await expect(page.getByText('偏离基线的会议看板').first()).toBeVisible();

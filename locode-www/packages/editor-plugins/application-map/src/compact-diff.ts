@@ -57,12 +57,30 @@ export function diffApplicationMapCompactGraphs(
     after.edgeIds,
     after.edgeFingerprints,
   );
+  const features = diffCompactRecords(
+    before.featureIds,
+    before.featureFingerprints,
+    after.featureIds,
+    after.featureFingerprints,
+  );
+  const resources = diffCompactRecords(
+    before.resourceIds,
+    before.resourceFingerprints,
+    after.resourceIds,
+    after.resourceFingerprints,
+  );
   return {
     addedNodeIds: nodes.added,
     removedNodeIds: nodes.removed,
     changedNodeIds: nodes.changed,
+    addedFeatureIds: features.added,
+    removedFeatureIds: features.removed,
+    changedFeatureIds: features.changed,
     addedEdgeIds: edges.added,
     removedEdgeIds: edges.removed,
     changedEdgeIds: edges.changed,
+    addedResourceIds: resources.added,
+    removedResourceIds: resources.removed,
+    changedResourceIds: resources.changed,
   };
 }

@@ -5,8 +5,12 @@ import type { ApplicationMapLayoutResult, ApplicationMapLayoutTopology } from '.
 export interface ApplicationMapCompactGraph {
   nodeIds: string[];
   nodeFingerprints: string[];
+  featureIds: string[];
+  featureFingerprints: string[];
   edgeIds: string[];
   edgeFingerprints: string[];
+  resourceIds: string[];
+  resourceFingerprints: string[];
 }
 
 export interface ApplicationMapLayoutWorkerRequest {

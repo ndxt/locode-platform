@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createEmptyApplicationMapFeaturePoint,
   createEmptyApplicationMapGraph,
-  createEmptyApplicationMapNodeSpec,
   type ApplicationMapEdge,
   type ApplicationMapGraphDiff,
   type ApplicationMapNode,
@@ -12,6 +12,7 @@ import {
   applicationMapGraphToRuntime,
   createApplicationMapPatchBatch,
   createEdgeUpsertPatch,
+  createFeatureUpsertPatch,
   createNodePositionPatch,
   createNodeUpsertPatch,
   type ApplicationMapRuntime,
@@ -20,10 +21,12 @@ import {
 function node(id: string): ApplicationMapNode {
   return {
     id,
-    kind: 'page',
+    kind: 'surface',
+    surfaceKind: 'page',
     title: id,
     position: { x: 0, y: 0 },
-    spec: createEmptyApplicationMapNodeSpec(),
+    descriptionMarkdown: '',
+    features: [],
     syncStatus: 'planned',
   };
 }
@@ -37,9 +40,15 @@ function emptyDiff(patch: Partial<ApplicationMapGraphDiff> = {}): ApplicationMap
     addedNodeIds: [],
     removedNodeIds: [],
     changedNodeIds: [],
+    addedFeatureIds: [],
+    removedFeatureIds: [],
+    changedFeatureIds: [],
     addedEdgeIds: [],
     removedEdgeIds: [],
     changedEdgeIds: [],
+    addedResourceIds: [],
+    removedResourceIds: [],
+    changedResourceIds: [],
     ...patch,
   };
 }
@@ -49,8 +58,8 @@ describe('ApplicationMapBaselineDiffIndex', () => {
     let specificationReads = 0;
     let edgeLabelReads = 0;
     const tracked = node('tracked');
-    const specification = tracked.spec;
-    Object.defineProperty(tracked, 'spec', {
+    const specification = tracked.descriptionMarkdown;
+    Object.defineProperty(tracked, 'descriptionMarkdown', {
       enumerable: true,
       get: () => {
         specificationReads += 1;
@@ -126,6 +135,62 @@ describe('ApplicationMapBaselineDiffIndex', () => {
     runtime = applyApplicationMapPatchBatch(runtime, restore).runtime;
     tracker.apply(runtime, restore);
     expect(tracker.snapshot().getNodeStatus('a')).toBe('same');
+  });
+
+  it('单独跟踪功能点内容与顺序变化，并将所属界面标记为已变化', () => {
+    const baseline = createEmptyApplicationMapGraph('baseline');
+    const surface = node('surface');
+    if (surface.kind !== 'surface') throw new Error('expected surface');
+    surface.features = [
+      createEmptyApplicationMapFeaturePoint('feature-a'),
+      createEmptyApplicationMapFeaturePoint('feature-b'),
+    ];
+    baseline.nodes = [surface];
+    let runtime = applicationMapGraphToRuntime(baseline);
+    const tracker = new ApplicationMapBaselineDiffIndex(baseline, emptyDiff(), runtime);
+
+    const moved = createApplicationMapPatchBatch([
+      createFeatureUpsertPatch('surface', surface.features[0]!, 1),
+    ]);
+    runtime = applyApplicationMapPatchBatch(runtime, moved).runtime;
+    tracker.apply(runtime, moved);
+
+    expect(tracker.snapshot()).toMatchObject({
+      changedNodeCount: 0,
+      changedFeatureCount: 2,
+      totalChangedItemCount: 2,
+      clean: false,
+    });
+    expect(tracker.snapshot().getNodeStatus('surface')).toBe('changed');
+
+    const restored = createApplicationMapPatchBatch([
+      createFeatureUpsertPatch('surface', surface.features[0]!, 0),
+    ]);
+    runtime = applyApplicationMapPatchBatch(runtime, restored).runtime;
+    tracker.apply(runtime, restored);
+    expect(tracker.snapshot()).toMatchObject({ clean: true, changedFeatureCount: 0 });
+  });
+
+  it('保留 Worker 给出的功能点和实现资源初始差异', () => {
+    const baseline = createEmptyApplicationMapGraph('baseline');
+    const surface = node('surface');
+    if (surface.kind !== 'surface') throw new Error('expected surface');
+    surface.features = [createEmptyApplicationMapFeaturePoint('feature-a')];
+    baseline.nodes = [surface];
+    const runtime = applicationMapGraphToRuntime(baseline);
+    const tracker = new ApplicationMapBaselineDiffIndex(
+      baseline,
+      emptyDiff({ changedFeatureIds: ['feature-a'], addedResourceIds: ['resource-a'] }),
+      runtime,
+    );
+
+    expect(tracker.snapshot()).toMatchObject({
+      changedFeatureCount: 1,
+      addedResourceCount: 1,
+      totalChangedItemCount: 2,
+      clean: false,
+    });
+    expect(tracker.snapshot().getNodeStatus('surface')).toBe('changed');
   });
 
   it('异步 fork 在取消时不污染已发布的 baseline tracker', async () => {

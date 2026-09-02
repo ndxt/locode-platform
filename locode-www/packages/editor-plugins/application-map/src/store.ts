@@ -1,10 +1,12 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 import type {
+  ApplicationMapFeaturePoint,
   ApplicationMapGraph,
-  ApplicationMapInteractionKind,
   ApplicationMapNode,
   ApplicationMapNodeKind,
+  ApplicationMapStateV1,
   ApplicationMapState,
+  ApplicationMapSurfaceKind,
 } from '@shenbi/application-map';
 import type { ApplicationMapRuntime } from './runtime';
 import type { ApplicationMapBaselineDiffSnapshot } from './baseline-diff';
@@ -14,29 +16,40 @@ export interface ApplicationMapEditorController {
     kind: ApplicationMapNodeKind,
     position?: { x: number; y: number },
     parentId?: string,
-    interactionKind?: ApplicationMapInteractionKind,
+    surfaceKind?: ApplicationMapSurfaceKind,
   ) => void;
+  addFeature: (surfaceId: string) => void;
+  deleteFeature: (surfaceId: string, featureId: string) => void;
+  updateFeature: (
+    surfaceId: string,
+    featureId: string,
+    updater: (feature: ApplicationMapFeaturePoint) => ApplicationMapFeaturePoint,
+  ) => void;
+  moveFeature: (surfaceId: string, featureId: string, targetIndex: number) => void;
   deleteNode: (nodeId: string) => void;
   duplicateNode: (nodeId: string) => void;
   updateNode: (nodeId: string, updater: (node: ApplicationMapNode) => ApplicationMapNode) => void;
   acceptObservedNode: (nodeId: string) => void;
   selectNode: (nodeId?: string) => void;
+  selectFeature: (surfaceId: string, featureId: string) => void;
   focusNode: (nodeId: string) => void;
   scan: () => Promise<void>;
   save: () => Promise<ApplicationMapState | undefined>;
   confirmBaseline: () => Promise<void>;
   restoreBaseline: () => void;
   autoLayout: (direction?: 'horizontal' | 'vertical') => void;
-  setShowApiNodes: (show: boolean) => void;
+  setImplementationExpanded: (expanded: boolean) => void;
   undo: () => void;
   redo: () => void;
   exportDraft: () => void;
   askAi: (scope: 'application' | 'selection') => Promise<void>;
+  rebuildLegacy: () => Promise<void>;
 }
 
 export interface ApplicationMapEditorSnapshot {
   applicationId?: string | undefined;
   state?: ApplicationMapState | undefined;
+  legacyState?: ApplicationMapStateV1 | undefined;
   /** Indexed live model used by production panels without materializing a wire graph. */
   runtime?: ApplicationMapRuntime | undefined;
   /**
@@ -49,6 +62,8 @@ export interface ApplicationMapEditorSnapshot {
   /** Incrementally maintained baseline summary; omitted while its initial worker diff is pending. */
   baselineDiff?: ApplicationMapBaselineDiffSnapshot | undefined;
   selectedNodeId?: string | undefined;
+  selectedFeatureId?: string | undefined;
+  implementationExpanded: boolean;
   loading: boolean;
   scanning: boolean;
   saving: boolean;
@@ -71,6 +86,7 @@ const EMPTY_SNAPSHOT: ApplicationMapEditorSnapshot = {
   canUndo: false,
   canRedo: false,
   statusText: '尚未打开应用地图',
+  implementationExpanded: false,
 };
 
 let snapshot = EMPTY_SNAPSHOT;

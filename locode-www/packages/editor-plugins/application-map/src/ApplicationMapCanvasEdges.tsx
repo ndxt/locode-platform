@@ -34,8 +34,6 @@ const RELATION_LABELS: Record<ApplicationMapRelation, string> = {
   routes: '路由',
   navigates: '跳转',
   opens: '打开',
-  embeds: '嵌入',
-  calls: '调用',
   custom: '关联',
 };
 
@@ -305,8 +303,8 @@ export function queryApplicationMapCanvasEdges(
       const targetNode = index.getNode(edge.target);
       if (!sourceNode || !targetNode) return [];
       const geometry = getApplicationMapBezierGeometry(
-        { position: sourcePosition ?? sourceNode.position },
-        { position: targetPosition ?? targetNode.position },
+        { position: sourcePosition ?? sourceNode.position, kind: sourceNode.kind },
+        { position: targetPosition ?? targetNode.position, kind: targetNode.kind },
       );
       return rectsIntersect(visibleRect, geometry.bounds) ? [{ edge, geometry }] : [];
     });
@@ -343,8 +341,14 @@ export function queryApplicationMapCanvasEdges(
     const targetNode = index.getNode(edge.target);
     if (!sourceNode || !targetNode) continue;
     const geometry = getApplicationMapBezierGeometry(
-      { position: transientNodePositions.get(edge.source) ?? sourceNode.position },
-      { position: transientNodePositions.get(edge.target) ?? targetNode.position },
+      {
+        position: transientNodePositions.get(edge.source) ?? sourceNode.position,
+        kind: sourceNode.kind,
+      },
+      {
+        position: transientNodePositions.get(edge.target) ?? targetNode.position,
+        kind: targetNode.kind,
+      },
     );
     if (
       result.length < APPLICATION_MAP_CANVAS_EDGE_LIMIT &&

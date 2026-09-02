@@ -6,6 +6,18 @@ import type {
 
 export const APPLICATION_MAP_NODE_WIDTH = 248;
 export const APPLICATION_MAP_NODE_HEIGHT = 120;
+export const APPLICATION_MAP_SURFACE_NODE_HEIGHT = 216;
+
+export function getApplicationMapNodeSize(node: Pick<ApplicationMapNode, 'kind'>): {
+  width: number;
+  height: number;
+} {
+  return {
+    width: APPLICATION_MAP_NODE_WIDTH,
+    height:
+      node.kind === 'surface' ? APPLICATION_MAP_SURFACE_NODE_HEIGHT : APPLICATION_MAP_NODE_HEIGHT,
+  };
+}
 
 export interface ApplicationMapBezierGeometry {
   source: ApplicationMapPoint;
@@ -29,16 +41,18 @@ export interface ApplicationMapRect {
  * jumping when it becomes hovered or reconnectable.
  */
 export function getApplicationMapBezierGeometry(
-  sourceNode: Pick<ApplicationMapNode, 'position'>,
-  targetNode: Pick<ApplicationMapNode, 'position'>,
+  sourceNode: Pick<ApplicationMapNode, 'position' | 'kind'>,
+  targetNode: Pick<ApplicationMapNode, 'position' | 'kind'>,
 ): ApplicationMapBezierGeometry {
+  const sourceSize = getApplicationMapNodeSize(sourceNode);
+  const targetSize = getApplicationMapNodeSize(targetNode);
   const source = {
-    x: sourceNode.position.x + APPLICATION_MAP_NODE_WIDTH,
-    y: sourceNode.position.y + APPLICATION_MAP_NODE_HEIGHT / 2,
+    x: sourceNode.position.x + sourceSize.width,
+    y: sourceNode.position.y + sourceSize.height / 2,
   };
   const target = {
     x: targetNode.position.x,
-    y: targetNode.position.y + APPLICATION_MAP_NODE_HEIGHT / 2,
+    y: targetNode.position.y + targetSize.height / 2,
   };
   return getApplicationMapBezierGeometryFromPoints(source, target);
 }

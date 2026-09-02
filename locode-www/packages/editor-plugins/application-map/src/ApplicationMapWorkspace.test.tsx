@@ -1,12 +1,13 @@
 import React from 'react';
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MarkerType } from '@xyflow/react';
 import {
   cloneApplicationMapValue,
+  createEmptyApplicationMapFeaturePoint,
   createEmptyApplicationMapGraph,
-  createEmptyApplicationMapNodeSpec,
   type ApplicationMapState,
+  type ApplicationMapStateV1,
 } from '@shenbi/application-map';
 import type {
   CanvasRendererHostRuntime,
@@ -169,7 +170,7 @@ function createState(): ApplicationMapState {
     kind: 'application',
     title: '示例应用',
     position: { x: 0, y: 0 },
-    spec: createEmptyApplicationMapNodeSpec(),
+    descriptionMarkdown: '',
     observed: {
       fingerprint: 'observed-application',
       scannedAt: '2026-08-10T00:00:00.000Z',
@@ -177,7 +178,7 @@ function createState(): ApplicationMapState {
     syncStatus: 'in-sync',
   });
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     revision: 2,
     draft,
     baseline: {
@@ -185,6 +186,26 @@ function createState(): ApplicationMapState {
       confirmedAt: '2026-08-10T00:00:00.000Z',
       confirmedBy: 'tester',
       graph: cloneApplicationMapValue(draft),
+    },
+  };
+}
+
+function createLegacyState(): ApplicationMapStateV1 {
+  return {
+    schemaVersion: 1,
+    revision: 7,
+    draft: {
+      id: 'app-1_application_map',
+      applicationId: 'app-1',
+      name: '旧版应用地图',
+      layoutDirection: 'horizontal',
+      viewport: { x: 0, y: 0, zoom: 1 },
+      showApiNodes: true,
+      nodes: [],
+      edges: [],
+      ignoredSourceKeys: [],
+      diagnostics: [],
+      unlinkedResources: [],
     },
   };
 }
@@ -214,9 +235,11 @@ function createHarness(
         }
         const body = requestOptions?.body as {
           expectedRevision: number;
+          schemaVersion: number;
           draft: ApplicationMapState['draft'];
         };
         expect(body.expectedRevision).toBe(state.revision);
+        expect(body.schemaVersion).toBe(2);
         state = {
           ...state,
           revision: state.revision + 1,
@@ -241,10 +264,11 @@ function createHarness(
     },
   );
   const execute = vi.fn(async () => ({ accepted: true }));
+  const confirm = vi.fn(async () => true);
   const context: PluginContext = {
     backend: { applicationId: 'app-1', request: request as never },
     commands: { execute },
-    dialogs: { confirm: vi.fn(async () => true) },
+    dialogs: { confirm },
     notifications: {
       info: vi.fn(),
       success: vi.fn(),
@@ -259,7 +283,7 @@ function createHarness(
     instanceId: 'app-1',
     requestInspectorTab: vi.fn(),
   };
-  return { context, execute, request, tab };
+  return { confirm, context, execute, request, tab };
 }
 
 afterEach(() => {
@@ -274,15 +298,41 @@ afterEach(() => {
 });
 
 describe('ApplicationMapWorkspace', () => {
+  it('guards a v1 map behind explicit rebuild confirmation and allows cancellation', async () => {
+    const harness = createHarness({
+      initialState: createLegacyState() as unknown as ApplicationMapState,
+    });
+    harness.confirm.mockResolvedValue(false);
+    const rendered = render(
+      <ApplicationMapWorkspace pluginContext={harness.context} tab={harness.tab} />,
+    );
+
+    expect(await rendered.findByText('检测到旧版应用地图')).toBeTruthy();
+    expect(rendered.getByText('导出旧版 JSON')).toBeTruthy();
+    expect(rendered.queryByTestId('application-map-flow')).toBeNull();
+
+    fireEvent.click(rendered.getByRole('button', { name: /重新扫描并重建 v2/ }));
+    await waitFor(() => expect(harness.confirm).toHaveBeenCalledTimes(1));
+    expect(
+      harness.request.mock.calls.filter(
+        ([path, options]) =>
+          path === '/app/module/applicationMap/app-1' && options?.method === 'PUT',
+      ),
+    ).toHaveLength(0);
+    expect(rendered.getByText('检测到旧版应用地图')).toBeTruthy();
+  });
+
   it('自动布局只发布一次 runtime 和一条历史，并可一次撤销', async () => {
     const initialState = createState();
     initialState.baseline = undefined;
     initialState.draft.nodes.push({
       id: 'page-1',
-      kind: 'page',
+      kind: 'surface',
+      surfaceKind: 'page',
       title: '页面',
       position: { x: 0, y: 0 },
-      spec: createEmptyApplicationMapNodeSpec(),
+      descriptionMarkdown: '',
+      features: [],
       syncStatus: 'planned',
     });
     initialState.draft.edges.push({
@@ -316,10 +366,12 @@ describe('ApplicationMapWorkspace', () => {
     initialState.baseline = undefined;
     initialState.draft.nodes.push({
       id: 'page-1',
-      kind: 'page',
+      kind: 'surface',
+      surfaceKind: 'page',
       title: '页面',
       position: { x: 320, y: 0 },
-      spec: createEmptyApplicationMapNodeSpec(),
+      descriptionMarkdown: '',
+      features: [],
       syncStatus: 'planned',
     });
     let releaseSave!: () => void;
@@ -397,10 +449,12 @@ describe('ApplicationMapWorkspace', () => {
     initialState.draft.nodes.push(
       ...Array.from({ length: 1_000 }, (_, index) => ({
         id: `page-${index}`,
-        kind: 'page' as const,
+        kind: 'surface' as const,
+        surfaceKind: 'page' as const,
         title: `页面 ${index}`,
         position: { x: (index + 1) * 320, y: 0 },
-        spec: createEmptyApplicationMapNodeSpec(),
+        descriptionMarkdown: '',
+        features: [],
         syncStatus: 'planned' as const,
       })),
     );
@@ -462,10 +516,12 @@ describe('ApplicationMapWorkspace', () => {
     initialState.draft.nodes.push(
       ...Array.from({ length: edgeCount }, (_, index) => ({
         id: `leaf-${index}`,
-        kind: 'page' as const,
+        kind: 'surface' as const,
+        surfaceKind: 'page' as const,
         title: `页面 ${index}`,
         position: { x: 640 + index, y: index % 8 },
-        spec: createEmptyApplicationMapNodeSpec(),
+        descriptionMarkdown: '',
+        features: [],
         syncStatus: 'planned' as const,
       })),
     );
@@ -523,10 +579,12 @@ describe('ApplicationMapWorkspace', () => {
     initialState.baseline = undefined;
     initialState.draft.nodes.push({
       id: 'page-1',
-      kind: 'page',
+      kind: 'surface',
+      surfaceKind: 'page',
       title: '页面',
       position: { x: 320, y: 0 },
-      spec: createEmptyApplicationMapNodeSpec(),
+      descriptionMarkdown: '',
+      features: [],
       syncStatus: 'planned',
     });
     const harness = createHarness({ initialState });
@@ -595,10 +653,12 @@ describe('ApplicationMapWorkspace', () => {
     initialState.baseline = undefined;
     initialState.draft.nodes.push({
       id: 'page-1',
-      kind: 'page',
+      kind: 'surface',
+      surfaceKind: 'page',
       title: '服务器页面',
       position: { x: 320, y: 0 },
-      spec: createEmptyApplicationMapNodeSpec(),
+      descriptionMarkdown: '',
+      features: [],
       syncStatus: 'planned',
     });
     let releaseReload!: () => void;
@@ -660,10 +720,12 @@ describe('ApplicationMapWorkspace', () => {
     initialState.baseline = undefined;
     initialState.draft.nodes.push({
       id: 'page-1',
-      kind: 'page',
+      kind: 'surface',
+      surfaceKind: 'page',
       title: '服务器页面',
       position: { x: 320, y: 0 },
-      spec: createEmptyApplicationMapNodeSpec(),
+      descriptionMarkdown: '',
+      features: [],
       syncStatus: 'planned',
     });
     let releaseSave!: () => void;
@@ -770,18 +832,22 @@ describe('ApplicationMapWorkspace', () => {
     initialState.draft.nodes.push(
       {
         id: 'page-1',
-        kind: 'page',
+        kind: 'surface',
+        surfaceKind: 'page',
         title: '页面一',
         position: { x: 320, y: 0 },
-        spec: createEmptyApplicationMapNodeSpec(),
+        descriptionMarkdown: '',
+        features: [],
         syncStatus: 'planned',
       },
       {
         id: 'page-2',
-        kind: 'page',
+        kind: 'surface',
+        surfaceKind: 'page',
         title: '页面二',
         position: { x: 640, y: 0 },
-        spec: createEmptyApplicationMapNodeSpec(),
+        descriptionMarkdown: '',
+        features: [],
         syncStatus: 'planned',
       },
     );
@@ -893,6 +959,84 @@ describe('ApplicationMapWorkspace', () => {
     );
   });
 
+  it('projects only the selected feature implementation resources without mutating the graph', async () => {
+    const initialState = createState();
+    const feature = {
+      ...createEmptyApplicationMapFeaturePoint('query-feature'),
+      title: '查询数据',
+      observed: {
+        fingerprint: 'query-feature-v1',
+        scannedAt: '2026-09-02T00:00:00.000Z',
+        evidence: [
+          {
+            id: 'query-api-evidence',
+            role: 'api' as const,
+            sourceKey: 'api:query',
+            refId: 'query-api',
+          },
+        ],
+      },
+    };
+    initialState.draft.nodes.push({
+      id: 'list-page',
+      kind: 'surface',
+      surfaceKind: 'page',
+      title: '考勤申请列表',
+      position: { x: 320, y: 0 },
+      descriptionMarkdown: '',
+      features: [feature],
+      syncStatus: 'in-sync',
+    });
+    initialState.draft.implementationResources.push({
+      id: 'query-api',
+      kind: 'api',
+      title: '考勤申请查询接口',
+      binding: { type: 'file', refId: 'query.api.json', sourceKey: 'file:query.api.json' },
+      contract: { method: 'GET', path: '/attendance/applications' },
+      syncStatus: 'in-sync',
+    });
+    const harness = createHarness({ initialState });
+    render(<ApplicationMapWorkspace pluginContext={harness.context} tab={harness.tab} />);
+    await waitFor(() => expect(getApplicationMapEditorSnapshot().loading).toBe(false));
+    const graphBefore = getApplicationMapEditorSnapshot().graph;
+
+    act(() => {
+      const controller = getApplicationMapEditorSnapshot().controller!;
+      controller.selectFeature('list-page', feature.id);
+      controller.setImplementationExpanded(true);
+    });
+
+    await waitFor(() => {
+      const props = reactFlowProps.current as {
+        nodes: Array<{ id: string; data: Record<string, unknown> }>;
+        edges: Array<{ id: string; source: string; target: string }>;
+      };
+      expect(
+        props.nodes.some((node) => node.id === '__application-map-implementation:query-api'),
+      ).toBe(true);
+      expect(
+        props.edges.some(
+          (edge) => edge.id === `__application-map-implementation-edge:${feature.id}:query-api`,
+        ),
+      ).toBe(true);
+    });
+    expect(getApplicationMapEditorSnapshot()).toMatchObject({
+      selectedFeatureId: feature.id,
+      implementationExpanded: true,
+      canUndo: false,
+    });
+    expect(getApplicationMapEditorSnapshot().graph).toEqual(graphBefore);
+    expect(getApplicationMapEditorSnapshot().runtime?.mutationVersion).toBe(0);
+
+    act(() => getApplicationMapEditorSnapshot().controller?.setImplementationExpanded(false));
+    await waitFor(() => {
+      const props = reactFlowProps.current as { nodes: Array<{ id: string }> };
+      expect(
+        props.nodes.some((node) => node.id.startsWith('__application-map-implementation:')),
+      ).toBe(false);
+    });
+  });
+
   it('keeps pan and zoom local until the next content save', async () => {
     const harness = createHarness();
     render(<ApplicationMapWorkspace pluginContext={harness.context} tab={harness.tab} />);
@@ -946,18 +1090,22 @@ describe('ApplicationMapWorkspace', () => {
     initialState.draft.nodes.push(
       {
         id: 'page-1',
-        kind: 'page',
+        kind: 'surface',
+        surfaceKind: 'page',
         title: '页面一',
         position: { x: 320, y: 0 },
-        spec: createEmptyApplicationMapNodeSpec(),
+        descriptionMarkdown: '',
+        features: [],
         syncStatus: 'planned',
       },
       {
         id: 'page-2',
-        kind: 'page',
+        kind: 'surface',
+        surfaceKind: 'page',
         title: '页面二',
         position: { x: 640, y: 0 },
-        spec: createEmptyApplicationMapNodeSpec(),
+        descriptionMarkdown: '',
+        features: [],
         syncStatus: 'planned',
       },
     );
@@ -1016,18 +1164,22 @@ describe('ApplicationMapWorkspace', () => {
     initialState.draft.nodes.push(
       {
         id: 'page-1',
-        kind: 'page',
+        kind: 'surface',
+        surfaceKind: 'page',
         title: '页面一',
         position: { x: 320, y: 0 },
-        spec: createEmptyApplicationMapNodeSpec(),
+        descriptionMarkdown: '',
+        features: [],
         syncStatus: 'planned',
       },
       {
         id: 'page-2',
-        kind: 'page',
+        kind: 'surface',
+        surfaceKind: 'page',
         title: '页面二',
         position: { x: 640, y: 0 },
-        spec: createEmptyApplicationMapNodeSpec(),
+        descriptionMarkdown: '',
+        features: [],
         syncStatus: 'planned',
       },
     );
@@ -1093,15 +1245,17 @@ describe('ApplicationMapWorkspace', () => {
         kind: 'menu',
         title: '菜单',
         position: { x: 320, y: 0 },
-        spec: createEmptyApplicationMapNodeSpec(),
+        descriptionMarkdown: '',
         syncStatus: 'planned',
       },
       {
         id: 'page-1',
-        kind: 'page',
+        kind: 'surface',
+        surfaceKind: 'page',
         title: '页面',
         position: { x: 640, y: 0 },
-        spec: createEmptyApplicationMapNodeSpec(),
+        descriptionMarkdown: '',
+        features: [],
         syncStatus: 'planned',
       },
     );
@@ -1192,7 +1346,7 @@ describe('ApplicationMapWorkspace', () => {
     act(() => {
       getApplicationMapEditorSnapshot().controller?.updateNode('application', (node) => ({
         ...node,
-        spec: { ...node.spec, summaryMarkdown: '人工维护的业务说明' },
+        descriptionMarkdown: '人工维护的业务说明',
       }));
     });
 
@@ -1219,9 +1373,10 @@ describe('ApplicationMapWorkspace', () => {
 
     act(() => {
       getApplicationMapEditorSnapshot().controller?.addNode(
-        'page',
+        'surface',
         { x: 320, y: 0 },
         'application',
+        'page',
       );
     });
     await waitFor(() => expect(getApplicationMapEditorSnapshot().graph?.nodes).toHaveLength(2));
@@ -1290,7 +1445,14 @@ describe('ApplicationMapWorkspace', () => {
       expect(getCount).toBe(initialGetCount + 1);
     });
 
-    act(() => getApplicationMapEditorSnapshot().controller?.addNode('module'));
+    act(() =>
+      getApplicationMapEditorSnapshot().controller?.addNode(
+        'surface',
+        undefined,
+        undefined,
+        'page',
+      ),
+    );
     const getCountBeforeDirtyEvent = harness.request.mock.calls.filter(
       ([path, options]) => path === '/app/module/applicationMap/app-1' && !options?.method,
     ).length;
@@ -1312,7 +1474,14 @@ describe('ApplicationMapWorkspace', () => {
     render(<ApplicationMapWorkspace pluginContext={harness.context} tab={harness.tab} />);
     await waitFor(() => expect(getApplicationMapEditorSnapshot().loading).toBe(false));
 
-    act(() => getApplicationMapEditorSnapshot().controller?.addNode('page'));
+    act(() =>
+      getApplicationMapEditorSnapshot().controller?.addNode(
+        'surface',
+        undefined,
+        undefined,
+        'page',
+      ),
+    );
     const localNodeCount = getApplicationMapEditorSnapshot().graph?.nodes.length;
     await act(async () => {
       await getApplicationMapEditorSnapshot().controller?.save();

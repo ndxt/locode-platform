@@ -23,15 +23,13 @@ export function syncApplicationMapPatchesToNodeIndex(
   }
 }
 
-/** Rebuilds the small runtime-only API id set at full graph install boundaries. */
+/** Kept as a compatibility no-op: API resources are not v2 topology nodes. */
 export function resetApplicationMapApiNodeIds(
   apiNodeIds: Set<string>,
   runtime: ApplicationMapRuntime,
 ): void {
   apiNodeIds.clear();
-  for (const nodeId of runtime.nodeOrder) {
-    if (runtime.nodesById.get(nodeId)?.kind === 'api') apiNodeIds.add(nodeId);
-  }
+  void runtime;
 }
 
 /** Keeps the API id set incremental for normal patch transactions, including undo/redo. */
@@ -40,12 +38,9 @@ export function syncApplicationMapApiNodeIds(
   runtime: ApplicationMapRuntime,
   batch: ApplicationMapPatchBatch,
 ): void {
-  for (const patch of batch.patches) {
-    if (patch.kind !== 'node') continue;
-    const nodeId = patch.action === 'upsert' ? patch.node.id : patch.nodeId;
-    if (runtime.nodesById.get(nodeId)?.kind === 'api') apiNodeIds.add(nodeId);
-    else apiNodeIds.delete(nodeId);
-  }
+  void apiNodeIds;
+  void runtime;
+  void batch;
 }
 
 function syncNode(

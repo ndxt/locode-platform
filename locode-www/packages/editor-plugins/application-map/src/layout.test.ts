@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createEmptyApplicationMapGraph,
-  createEmptyApplicationMapNodeSpec,
   type ApplicationMapEdge,
   type ApplicationMapGraph,
   type ApplicationMapNode,
@@ -19,10 +18,12 @@ import {
 function node(id: string): ApplicationMapNode {
   return {
     id,
-    kind: 'page',
+    kind: 'surface',
+    surfaceKind: 'page',
     title: id,
     position: { x: -1, y: -1 },
-    spec: createEmptyApplicationMapNodeSpec(),
+    descriptionMarkdown: '',
+    features: [],
     syncStatus: 'planned',
   };
 }

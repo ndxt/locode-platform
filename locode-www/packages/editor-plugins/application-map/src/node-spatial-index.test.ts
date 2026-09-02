@@ -1,17 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createEmptyApplicationMapNodeSpec,
-  type ApplicationMapNode,
-} from '@shenbi/application-map';
+import { type ApplicationMapNode } from '@shenbi/application-map';
 import { ApplicationMapNodeSpatialIndex } from './node-spatial-index';
 
 function node(id: string, x: number, y: number): ApplicationMapNode {
   return {
     id,
-    kind: 'page',
+    kind: 'surface',
+    surfaceKind: 'page',
     title: id,
     position: { x, y },
-    spec: createEmptyApplicationMapNodeSpec(),
+    descriptionMarkdown: '',
+    features: [],
     syncStatus: 'planned',
   };
 }

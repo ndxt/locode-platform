@@ -1,8 +1,7 @@
 import type { ApplicationMapNode, ApplicationMapPoint } from '@shenbi/application-map';
 import type { Viewport } from '@xyflow/react';
 import {
-  APPLICATION_MAP_NODE_HEIGHT,
-  APPLICATION_MAP_NODE_WIDTH,
+  getApplicationMapNodeSize,
   rectsIntersect,
   type ApplicationMapRect,
 } from './edge-geometry';
@@ -192,12 +191,13 @@ export class ApplicationMapNodeSpatialIndex {
   }
 }
 
-function nodeRect(node: Pick<ApplicationMapNode, 'position'>): ApplicationMapRect {
+function nodeRect(node: Pick<ApplicationMapNode, 'position' | 'kind'>): ApplicationMapRect {
+  const size = getApplicationMapNodeSize(node);
   return {
     minX: node.position.x,
     minY: node.position.y,
-    maxX: node.position.x + APPLICATION_MAP_NODE_WIDTH,
-    maxY: node.position.y + APPLICATION_MAP_NODE_HEIGHT,
+    maxX: node.position.x + size.width,
+    maxY: node.position.y + size.height,
   };
 }
 

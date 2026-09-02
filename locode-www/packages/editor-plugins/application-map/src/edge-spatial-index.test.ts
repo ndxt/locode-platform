@@ -1,19 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createEmptyApplicationMapNodeSpec,
-  type ApplicationMapEdge,
-  type ApplicationMapNode,
-} from '@shenbi/application-map';
+import { type ApplicationMapEdge, type ApplicationMapNode } from '@shenbi/application-map';
 import { ApplicationMapEdgeSpatialIndex } from './edge-spatial-index';
 import { getApplicationMapBezierGeometry } from './edge-geometry';
 
 function node(id: string, x: number, y: number): ApplicationMapNode {
   return {
     id,
-    kind: 'page',
+    kind: 'surface',
+    surfaceKind: 'page',
     title: id,
     position: { x, y },
-    spec: createEmptyApplicationMapNodeSpec(),
+    descriptionMarkdown: '',
+    features: [],
     syncStatus: 'planned',
   };
 }
@@ -79,8 +77,8 @@ describe('ApplicationMapEdgeSpatialIndex', () => {
       { ...nodes[1]!, position: { x: 700, y: 300 } },
     ]);
 
-    expect(index.get('a-b')?.geometry.source).toEqual({ x: 348, y: 260 });
-    expect(index.get('a-b')?.geometry.target).toEqual({ x: 700, y: 360 });
+    expect(index.get('a-b')?.geometry.source).toEqual({ x: 348, y: 308 });
+    expect(index.get('a-b')?.geometry.target).toEqual({ x: 700, y: 408 });
     // b-c is incident to b and must move, while every cable is rebuilt at most
     // once by the deduplicated incident id set.
     expect(index.get('b-c')?.geometry).not.toBe(untouchedBefore);

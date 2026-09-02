@@ -2,12 +2,13 @@ import {
   stableApplicationMapStringify,
   type ApplicationMapDiagnostic,
   type ApplicationMapEdge,
+  type ApplicationMapFeaturePoint,
   type ApplicationMapGraph,
   type ApplicationMapNode,
   type ApplicationMapPoint,
 } from '@shenbi/application-map';
 
-/** Runtime-only graph metadata. The persisted v1 wire graph still owns nodes and edges as arrays. */
+/** Runtime-only graph metadata. The persisted v2 wire graph still owns nodes and edges as arrays. */
 export type ApplicationMapGraphMeta = Omit<ApplicationMapGraph, 'nodes' | 'edges'>;
 
 export interface ApplicationMapRuntimeOrder {
@@ -16,7 +17,7 @@ export interface ApplicationMapRuntimeOrder {
 }
 
 /**
- * An indexed, immutable-by-convention representation of an Application Map v1 graph.
+ * An indexed, immutable-by-convention representation of an Application Map v2 graph.
  *
  * Runtime-only fields (indexes and versions) are deliberately removed by
  * `applicationMapRuntimeToGraph` and never leak into the persisted wire schema.
@@ -34,7 +35,7 @@ export interface ApplicationMapRuntime {
   readonly edgeOrderIndexById: ReadonlyMap<string, number>;
   readonly incomingEdgeIdsByNodeId: ReadonlyMap<string, readonly string[]>;
   readonly outgoingEdgeIdsByNodeId: ReadonlyMap<string, readonly string[]>;
-  /** Number of outgoing `calls` edges whose target is an API node. */
+  /** Number of API implementation resources referenced by the surface's feature evidence. */
   readonly apiCallCountByNodeId: ReadonlyMap<string, number>;
   readonly diagnosticsById: ReadonlyMap<string, ApplicationMapDiagnostic>;
   readonly diagnosticsByNodeId: ReadonlyMap<string, readonly ApplicationMapDiagnostic[]>;
@@ -66,6 +67,21 @@ export interface ApplicationMapNodeRemovePatch {
   readonly nodeId: string;
 }
 
+export interface ApplicationMapFeatureUpsertPatch {
+  readonly kind: 'feature';
+  readonly action: 'upsert';
+  readonly surfaceId: string;
+  readonly feature: ApplicationMapFeaturePoint;
+  readonly index?: number | undefined;
+}
+
+export interface ApplicationMapFeatureRemovePatch {
+  readonly kind: 'feature';
+  readonly action: 'remove';
+  readonly surfaceId: string;
+  readonly featureId: string;
+}
+
 export interface ApplicationMapEdgeUpsertPatch {
   readonly kind: 'edge';
   readonly action: 'upsert';
@@ -95,6 +111,8 @@ export interface ApplicationMapNodePositionPatch {
 export type ApplicationMapPatch =
   | ApplicationMapNodeUpsertPatch
   | ApplicationMapNodeRemovePatch
+  | ApplicationMapFeatureUpsertPatch
+  | ApplicationMapFeatureRemovePatch
   | ApplicationMapEdgeUpsertPatch
   | ApplicationMapEdgeRemovePatch
   | ApplicationMapGraphMetaPatch
@@ -153,7 +171,7 @@ const GRAPH_META_KEYS = new Set<keyof ApplicationMapGraphMeta>([
   'name',
   'layoutDirection',
   'viewport',
-  'showApiNodes',
+  'implementationResources',
   'ignoredSourceKeys',
   'diagnostics',
   'unlinkedResources',
@@ -476,10 +494,11 @@ function createRuntimeFromParts(
 ): ApplicationMapRuntime {
   const incoming = createBucketMap<string>(nodeOrder);
   const outgoing = createBucketMap<string>(nodeOrder);
-  const apiCounts = new Map(nodeOrder.map((nodeId) => [nodeId, 0]));
+  const apiCounts = new Map(
+    nodeOrder.map((nodeId) => [nodeId, implementationResourceCount(nodesById.get(nodeId))]),
+  );
   const nodeOrderIndexById = new Map(nodeOrder.map((nodeId, index) => [nodeId, index]));
   const edgeOrderIndexById = new Map(edgeOrder.map((edgeId, index) => [edgeId, index]));
-  const apiNodeIds = new Set(nodeOrder.filter((nodeId) => nodesById.get(nodeId)?.kind === 'api'));
 
   for (const edgeId of edgeOrder) {
     const edge = edgesById.get(edgeId);
@@ -491,9 +510,6 @@ function createRuntimeFromParts(
     }
     appendToBucket(outgoing, edge.source, edge.id);
     appendToBucket(incoming, edge.target, edge.id);
-    if (edge.relation === 'calls' && apiNodeIds.has(edge.target)) {
-      apiCounts.set(edge.source, (apiCounts.get(edge.source) ?? 0) + 1);
-    }
   }
 
   const diagnosticIndexes = buildDiagnosticIndexes(graphMeta.diagnostics);
@@ -516,6 +532,17 @@ function createRuntimeFromParts(
     savedVersion,
     dirty: mutationVersion !== savedVersion,
   };
+}
+
+function implementationResourceCount(node: ApplicationMapNode | undefined): number {
+  if (node?.kind !== 'surface') return 0;
+  const ids = new Set<string>();
+  for (const feature of node.features) {
+    for (const item of feature.observed?.evidence ?? []) {
+      if (item.role === 'api' && item.refId) ids.add(item.refId);
+    }
+  }
+  return ids.size;
 }
 
 export function applicationMapGraphToRuntime(
@@ -613,6 +640,27 @@ export function createNodeUpsertPatch(
 
 export function createNodeRemovePatch(nodeId: string): ApplicationMapNodeRemovePatch {
   return { kind: 'node', action: 'remove', nodeId };
+}
+
+export function createFeatureUpsertPatch(
+  surfaceId: string,
+  feature: ApplicationMapFeaturePoint,
+  index?: number,
+): ApplicationMapFeatureUpsertPatch {
+  return {
+    kind: 'feature',
+    action: 'upsert',
+    surfaceId,
+    feature,
+    ...(index === undefined ? {} : { index }),
+  };
+}
+
+export function createFeatureRemovePatch(
+  surfaceId: string,
+  featureId: string,
+): ApplicationMapFeatureRemovePatch {
+  return { kind: 'feature', action: 'remove', surfaceId, featureId };
 }
 
 export function createEdgeUpsertPatch(
@@ -753,7 +801,9 @@ function adjustApiCount(draft: ApplicationMapRuntimeDraft, nodeId: string, delta
 }
 
 function isApiCallEdge(draft: ApplicationMapRuntimeDraft, edge: ApplicationMapEdge): boolean {
-  return edge.relation === 'calls' && draft.nodesById.get(edge.target)?.kind === 'api';
+  void draft;
+  void edge;
+  return false;
 }
 
 function removeEdgeIdFromBucket(
@@ -894,15 +944,9 @@ function applyPatch(
     if (!previous) {
       ensureIncomingIndex(draft).set(next.id, []);
       ensureOutgoingIndex(draft).set(next.id, []);
-      ensureApiCounts(draft).set(next.id, 0);
-    } else if ((previous.kind === 'api') !== (next.kind === 'api')) {
-      const delta = next.kind === 'api' ? 1 : -1;
-      for (const edgeId of draft.incomingEdgeIdsByNodeId.get(next.id) ?? []) {
-        const incomingEdge = draft.edgesById.get(edgeId);
-        if (incomingEdge?.relation === 'calls') {
-          adjustApiCount(draft, incomingEdge.source, delta);
-        }
-      }
+      ensureApiCounts(draft).set(next.id, implementationResourceCount(next));
+    } else if (implementationResourceCount(previous) !== implementationResourceCount(next)) {
+      ensureApiCounts(draft).set(next.id, implementationResourceCount(next));
     }
     return {
       forward: [createNodeUpsertPatch(cloneWireValue(next), finalIndex)],
@@ -974,6 +1018,79 @@ function applyPatch(
       inverse: [
         createNodeUpsertPatch(cloneWireValue(previous), previousIndex),
         ...incidentEdges.map(({ edge, index }) => createEdgeUpsertPatch(edge, index)),
+      ],
+    };
+  }
+
+  if (patch.kind === 'feature' && patch.action === 'upsert') {
+    const surface = draft.nodesById.get(patch.surfaceId);
+    if (surface?.kind !== 'surface') {
+      throw new Error(`Cannot upsert feature on missing surface: ${patch.surfaceId}`);
+    }
+    const nextFeature = cloneWireValue(patch.feature);
+    const previousIndex = surface.features.findIndex((feature) => feature.id === nextFeature.id);
+    const previous = previousIndex >= 0 ? surface.features[previousIndex] : undefined;
+    const requestedIndex =
+      patch.index === undefined
+        ? previousIndex >= 0
+          ? previousIndex
+          : surface.features.length
+        : normalizeFinalIndex(
+            patch.index,
+            previousIndex >= 0 ? surface.features.length - 1 : surface.features.length,
+          );
+    if (previous && wireValuesEqual(previous, nextFeature) && previousIndex === requestedIndex) {
+      return { forward: [], inverse: [] };
+    }
+    const features = surface.features.slice();
+    if (previousIndex >= 0) features.splice(previousIndex, 1);
+    const finalIndex = normalizeFinalIndex(requestedIndex, features.length);
+    features.splice(finalIndex, 0, nextFeature);
+    const nextSurface = { ...surface, features };
+    ensureNodesById(draft).set(surface.id, nextSurface);
+    if (implementationResourceCount(surface) !== implementationResourceCount(nextSurface)) {
+      ensureApiCounts(draft).set(surface.id, implementationResourceCount(nextSurface));
+    }
+    return {
+      forward: [createFeatureUpsertPatch(surface.id, cloneWireValue(nextFeature), finalIndex)],
+      inverse: previous
+        ? [createFeatureUpsertPatch(surface.id, cloneWireValue(previous), previousIndex)]
+        : [createFeatureRemovePatch(surface.id, nextFeature.id)],
+    };
+  }
+
+  if (patch.kind === 'feature' && patch.action === 'remove') {
+    const surface = draft.nodesById.get(patch.surfaceId);
+    if (surface?.kind !== 'surface') return { forward: [], inverse: [] };
+    const previousIndex = surface.features.findIndex((feature) => feature.id === patch.featureId);
+    if (previousIndex < 0) return { forward: [], inverse: [] };
+    const previous = surface.features[previousIndex]!;
+    const features = surface.features.slice();
+    features.splice(previousIndex, 1);
+    const nextSurface = { ...surface, features };
+    ensureNodesById(draft).set(surface.id, nextSurface);
+    if (implementationResourceCount(surface) !== implementationResourceCount(nextSurface)) {
+      ensureApiCounts(draft).set(surface.id, implementationResourceCount(nextSurface));
+    }
+    const incidentEdges = (draft.outgoingEdgeIdsByNodeId.get(surface.id) ?? [])
+      .map((edgeId) => ({
+        edgeId,
+        edge: draft.edgesById.get(edgeId),
+        index: draft.edgeOrderIndexById.get(edgeId),
+      }))
+      .filter(
+        (item) => item.edge?.source === surface.id && item.edge.sourceFeatureId === patch.featureId,
+      );
+    const removedEdges: AppliedOperation[] = [];
+    for (const item of incidentEdges) removedEdges.push(applyEdgeRemove(draft, item.edgeId));
+    return {
+      forward: [
+        ...removedEdges.flatMap((operation) => operation.forward),
+        createFeatureRemovePatch(surface.id, patch.featureId),
+      ],
+      inverse: [
+        createFeatureUpsertPatch(surface.id, cloneWireValue(previous), previousIndex),
+        ...removedEdges.flatMap((operation) => operation.inverse),
       ],
     };
   }

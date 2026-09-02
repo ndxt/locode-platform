@@ -34,12 +34,20 @@ import java.util.Set;
 @Transactional
 public class ModuleManagerImpl implements ModuleManager {
 
-    private static final Set<String> APPLICATION_MAP_NODE_KINDS = Set.of(
+    private static final Set<String> APPLICATION_MAP_V1_NODE_KINDS = Set.of(
             "application", "entry", "menu", "page", "module", "interaction", "api");
+    private static final Set<String> APPLICATION_MAP_V2_NODE_KINDS = Set.of(
+            "application", "entry", "menu", "surface");
     private static final Set<String> APPLICATION_MAP_INTERACTION_KINDS = Set.of(
             "modal", "drawer", "confirm");
-    private static final Set<String> APPLICATION_MAP_RELATIONS = Set.of(
+    private static final Set<String> APPLICATION_MAP_V1_RELATIONS = Set.of(
             "contains", "routes", "opens", "embeds", "navigates", "calls", "custom");
+    private static final Set<String> APPLICATION_MAP_V2_RELATIONS = Set.of(
+            "contains", "routes", "opens", "navigates", "custom");
+    private static final Set<String> APPLICATION_MAP_SURFACE_KINDS = Set.of(
+            "page", "modal", "drawer");
+    private static final Set<String> APPLICATION_MAP_COMPONENT_KINDS = Set.of(
+            "form", "table", "details", "list", "tabs", "chart", "statistic", "embedded-page", "other");
     private static final Set<String> APPLICATION_MAP_SYNC_STATUSES = Set.of(
             "planned", "in-sync", "unreviewed", "drift", "missing");
     private static final Set<String> APPLICATION_MAP_BINDING_TYPES = Set.of(
@@ -159,8 +167,9 @@ public class ModuleManagerImpl implements ModuleManager {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     "APPLICATION_MAP_EXPECTED_REVISION_REQUIRED: 缺少 expectedRevision");
         }
+        int requestedSchemaVersion = requireApplicationMapSchemaVersion(request);
         JSONObject draft = parseObject(request.get("draft"));
-        validateApplicationMapDraft(fileModule.getApplicationId(), draft);
+        validateApplicationMapDraft(fileModule.getApplicationId(), draft, requestedSchemaVersion);
         JSONObject lockedTableDesign = moduleInfoDao.getModuleTableDesignJsonForUpdate(fileModule.getModuleId());
         JSONObject lockedLocodeIde = parseObject(lockedTableDesign.get("locodeIde"));
         JSONObject current = parseObject(lockedLocodeIde.get("applicationMap"));
@@ -168,13 +177,23 @@ public class ModuleManagerImpl implements ModuleManager {
             current = createEmptyApplicationMap(fileModule.getApplicationId());
         }
         assertApplicationMapRevision(requireApplicationMapRevision(request), current.getIntValue("revision"));
+        int currentSchemaVersion = current.getIntValue("schemaVersion");
+        boolean replaceLegacy = request.getBooleanValue("replaceLegacy");
+        if (currentSchemaVersion != requestedSchemaVersion &&
+                !(currentSchemaVersion == 1 && requestedSchemaVersion == 2 && replaceLegacy)) {
+            throw new ObjectException(409,
+                    "APPLICATION_MAP_SCHEMA_CONFLICT: 普通保存不能跨 schemaVersion 覆盖地图");
+        }
 
         JSONObject next = parseObject(current);
-        next.put("schemaVersion", 1);
+        next.put("schemaVersion", requestedSchemaVersion);
         next.put("revision", current.getIntValue("revision") + 1);
         next.put("draft", JSON.parseObject(draft.toJSONString()));
         next.put("updatedAt", Instant.now().toString());
         next.put("updatedBy", currentUser.getUserCode());
+        if (currentSchemaVersion == 1 && requestedSchemaVersion == 2) {
+            next.remove("baseline");
+        }
         persistApplicationMap(fileModule, lockedTableDesign, lockedLocodeIde, next, currentUser);
         return next;
     }
@@ -194,7 +213,8 @@ public class ModuleManagerImpl implements ModuleManager {
         }
         assertApplicationMapRevision(requireApplicationMapRevision(request), current.getIntValue("revision"));
         JSONObject draft = parseObject(current.get("draft"));
-        validateApplicationMapDraft(fileModule.getApplicationId(), draft);
+        int schemaVersion = current.getIntValue("schemaVersion");
+        validateApplicationMapDraft(fileModule.getApplicationId(), draft, schemaVersion);
         JSONObject previousBaseline = parseObject(current.get("baseline"));
         JSONObject baseline = new JSONObject();
         baseline.put("version", previousBaseline.getIntValue("version") + 1);
@@ -203,7 +223,7 @@ public class ModuleManagerImpl implements ModuleManager {
         baseline.put("graph", JSON.parseObject(draft.toJSONString()));
 
         JSONObject next = parseObject(current);
-        next.put("schemaVersion", 1);
+        next.put("schemaVersion", schemaVersion);
         next.put("revision", current.getIntValue("revision") + 1);
         next.put("baseline", baseline);
         next.put("updatedAt", Instant.now().toString());
@@ -225,6 +245,17 @@ public class ModuleManagerImpl implements ModuleManager {
                 number.longValue() > Integer.MAX_VALUE || number.doubleValue() != number.longValue()) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     "APPLICATION_MAP_EXPECTED_REVISION_INVALID: expectedRevision 必须是非负整数");
+        }
+        return number.intValue();
+    }
+
+    private int requireApplicationMapSchemaVersion(JSONObject request) {
+        Object value = request.get("schemaVersion");
+        if (!(value instanceof Number number) ||
+                (number.intValue() != 1 && number.intValue() != 2) ||
+                number.doubleValue() != number.intValue()) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    "APPLICATION_MAP_SCHEMA_VERSION_INVALID: schemaVersion 必须是 1 或 2");
         }
         return number.intValue();
     }
@@ -251,20 +282,31 @@ public class ModuleManagerImpl implements ModuleManager {
         draft.put("name", "应用地图");
         draft.put("layoutDirection", "horizontal");
         draft.put("viewport", viewport);
-        draft.put("showApiNodes", false);
+        draft.put("implementationResources", new JSONArray());
         draft.put("nodes", new JSONArray());
         draft.put("edges", new JSONArray());
         draft.put("ignoredSourceKeys", new JSONArray());
         draft.put("diagnostics", new JSONArray());
         draft.put("unlinkedResources", new JSONArray());
         JSONObject state = new JSONObject();
-        state.put("schemaVersion", 1);
+        state.put("schemaVersion", 2);
         state.put("revision", 0);
         state.put("draft", draft);
         return state;
     }
 
-    private void validateApplicationMapDraft(String applicationId, JSONObject draft) {
+    private void validateApplicationMapDraft(String applicationId, JSONObject draft, int schemaVersion) {
+        if (schemaVersion == 1) {
+            validateApplicationMapDraftV1(applicationId, draft);
+        } else if (schemaVersion == 2) {
+            validateApplicationMapDraftV2(applicationId, draft);
+        } else {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    "APPLICATION_MAP_SCHEMA_VERSION_INVALID: 不支持的地图版本");
+        }
+    }
+
+    private void validateApplicationMapDraftV1(String applicationId, JSONObject draft) {
         if (draft.isEmpty() || !applicationId.equals(draft.getString("applicationId"))) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     "APPLICATION_MAP_APPLICATION_MISMATCH: 地图 applicationId 与当前应用不一致");
@@ -303,7 +345,7 @@ public class ModuleManagerImpl implements ModuleManager {
             String kind = node == null ? null : node.getString("kind");
             JSONObject position = node == null ? null : node.getJSONObject("position");
             JSONObject spec = node == null ? null : node.getJSONObject("spec");
-            if (StringUtils.isBlank(nodeId) || !APPLICATION_MAP_NODE_KINDS.contains(kind) ||
+            if (StringUtils.isBlank(nodeId) || !APPLICATION_MAP_V1_NODE_KINDS.contains(kind) ||
                     !nodeIds.add(nodeId) || StringUtils.isBlank(node.getString("title")) ||
                     !isFiniteNumber(position == null ? null : position.get("x")) ||
                     !isFiniteNumber(position == null ? null : position.get("y")) ||
@@ -328,7 +370,7 @@ public class ModuleManagerImpl implements ModuleManager {
                     !edgeIds.add(edge.getString("id")) ||
                     !nodeIds.contains(edge.getString("source")) ||
                     !nodeIds.contains(edge.getString("target")) ||
-                    !APPLICATION_MAP_RELATIONS.contains(edge.getString("relation")) ||
+                    !APPLICATION_MAP_V1_RELATIONS.contains(edge.getString("relation")) ||
                     !APPLICATION_MAP_EDGE_ORIGINS.contains(edge.getString("origin")) ||
                     !isOptionalEnum(edge, "syncStatus", APPLICATION_MAP_SYNC_STATUSES) ||
                     !isOptionalString(edge, "label") || !isOptionalString(edge, "sourceKey")) {
@@ -336,6 +378,201 @@ public class ModuleManagerImpl implements ModuleManager {
                         "APPLICATION_MAP_EDGE_INVALID: 关系类型/id 无效、id 重复或引用了不存在的节点");
             }
         }
+    }
+
+    private void validateApplicationMapDraftV2(String applicationId, JSONObject draft) {
+        if (draft.isEmpty() || !applicationId.equals(draft.getString("applicationId"))) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    "APPLICATION_MAP_APPLICATION_MISMATCH: 地图 applicationId 与当前应用不一致");
+        }
+        if (StringUtils.isBlank(draft.getString("id")) || StringUtils.isBlank(draft.getString("name")) ||
+                !("horizontal".equals(draft.getString("layoutDirection")) ||
+                        "vertical".equals(draft.getString("layoutDirection")))) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    "APPLICATION_MAP_GRAPH_INVALID: id、name 或 layoutDirection 无效");
+        }
+        JSONObject viewport = draft.getJSONObject("viewport");
+        if (viewport == null || !isFiniteNumber(viewport.get("x")) ||
+                !isFiniteNumber(viewport.get("y")) || !isFiniteNumber(viewport.get("zoom")) ||
+                ((Number) viewport.get("zoom")).doubleValue() <= 0) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    "APPLICATION_MAP_VIEWPORT_INVALID: viewport 无效");
+        }
+        JSONArray nodes = draft.getJSONArray("nodes");
+        JSONArray edges = draft.getJSONArray("edges");
+        JSONArray resources = draft.getJSONArray("implementationResources");
+        JSONArray ignoredSourceKeys = draft.getJSONArray("ignoredSourceKeys");
+        JSONArray diagnostics = draft.getJSONArray("diagnostics");
+        JSONArray unlinkedResources = draft.getJSONArray("unlinkedResources");
+        if (nodes == null || edges == null || resources == null || ignoredSourceKeys == null ||
+                diagnostics == null || unlinkedResources == null ||
+                !isNonBlankStringArray(ignoredSourceKeys) ||
+                !isValidApplicationMapDiagnosticsV2(diagnostics) ||
+                !isValidApplicationMapUnlinkedResources(unlinkedResources)) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    "APPLICATION_MAP_GRAPH_INVALID: v2 地图集合字段结构无效");
+        }
+        Set<String> nodeIds = new HashSet<>();
+        Set<String> featureIds = new HashSet<>();
+        java.util.Map<String, Set<String>> featureIdsBySurface = new java.util.HashMap<>();
+        for (int index = 0; index < nodes.size(); index++) {
+            JSONObject node = nodes.getJSONObject(index);
+            String nodeId = node == null ? null : node.getString("id");
+            String kind = node == null ? null : node.getString("kind");
+            JSONObject position = node == null ? null : node.getJSONObject("position");
+            if (StringUtils.isBlank(nodeId) || !APPLICATION_MAP_V2_NODE_KINDS.contains(kind) ||
+                    !nodeIds.add(nodeId) || StringUtils.isBlank(node.getString("title")) ||
+                    !(node.get("descriptionMarkdown") instanceof String) ||
+                    !isFiniteNumber(position == null ? null : position.get("x")) ||
+                    !isFiniteNumber(position == null ? null : position.get("y")) ||
+                    !APPLICATION_MAP_SYNC_STATUSES.contains(node.getString("syncStatus")) ||
+                    !isValidApplicationMapBinding(node.get("binding")) ||
+                    !isValidApplicationMapObservedV2(node.get("observed")) ||
+                    !isOptionalBoolean(node, "collapsed")) {
+                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                        "APPLICATION_MAP_NODE_INVALID: v2 节点结构无效、类型未知或 id 重复");
+            }
+            if ("surface".equals(kind)) {
+                JSONArray features = node.getJSONArray("features");
+                if (!APPLICATION_MAP_SURFACE_KINDS.contains(node.getString("surfaceKind")) ||
+                        features == null) {
+                    throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                            "APPLICATION_MAP_SURFACE_INVALID: surfaceKind 或功能点无效");
+                }
+                Set<String> surfaceFeatureIds = new HashSet<>();
+                for (int featureIndex = 0; featureIndex < features.size(); featureIndex++) {
+                    JSONObject feature = features.getJSONObject(featureIndex);
+                    if (!isValidApplicationMapFeature(feature) ||
+                            !featureIds.add(feature.getString("id")) ||
+                            !surfaceFeatureIds.add(feature.getString("id"))) {
+                        throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                                "APPLICATION_MAP_FEATURE_INVALID: 功能点结构无效或 id 重复");
+                    }
+                }
+                featureIdsBySurface.put(nodeId, surfaceFeatureIds);
+            } else if (node.containsKey("surfaceKind") || node.containsKey("features")) {
+                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                        "APPLICATION_MAP_NODE_INVALID: 非界面节点不能包含 surface 字段");
+            }
+        }
+        Set<String> resourceIds = new HashSet<>();
+        for (int index = 0; index < resources.size(); index++) {
+            JSONObject resource = resources.getJSONObject(index);
+            if (!isValidApplicationMapImplementationResource(resource) ||
+                    !resourceIds.add(resource.getString("id"))) {
+                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                        "APPLICATION_MAP_RESOURCE_INVALID: 实现资源无效或 id 重复");
+            }
+        }
+        Set<String> edgeIds = new HashSet<>();
+        for (int index = 0; index < edges.size(); index++) {
+            JSONObject edge = edges.getJSONObject(index);
+            String source = edge == null ? null : edge.getString("source");
+            String sourceFeatureId = edge == null ? null : edge.getString("sourceFeatureId");
+            if (edge == null || StringUtils.isBlank(edge.getString("id")) ||
+                    !edgeIds.add(edge.getString("id")) || !nodeIds.contains(source) ||
+                    !nodeIds.contains(edge.getString("target")) ||
+                    !APPLICATION_MAP_V2_RELATIONS.contains(edge.getString("relation")) ||
+                    !APPLICATION_MAP_EDGE_ORIGINS.contains(edge.getString("origin")) ||
+                    !isOptionalEnum(edge, "syncStatus", APPLICATION_MAP_SYNC_STATUSES) ||
+                    !isOptionalString(edge, "label") || !isOptionalString(edge, "sourceKey") ||
+                    !isOptionalString(edge, "sourceFeatureId") ||
+                    (StringUtils.isNotBlank(sourceFeatureId) &&
+                            !featureIdsBySurface.getOrDefault(source, Set.of()).contains(sourceFeatureId))) {
+                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                        "APPLICATION_MAP_EDGE_INVALID: v2 关系或 sourceFeatureId 引用无效");
+            }
+        }
+        for (String featureId : collectEvidenceReferences(nodes, "api")) {
+            if (!resourceIds.contains(featureId)) {
+                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                        "APPLICATION_MAP_RESOURCE_REFERENCE_INVALID: 功能点引用了不存在的实现资源");
+            }
+        }
+    }
+
+    private boolean isValidApplicationMapFeature(JSONObject feature) {
+        return feature != null && StringUtils.isNotBlank(feature.getString("id")) &&
+                StringUtils.isNotBlank(feature.getString("title")) &&
+                feature.get("descriptionMarkdown") instanceof String &&
+                APPLICATION_MAP_EDGE_ORIGINS.contains(feature.getString("origin")) &&
+                APPLICATION_MAP_SYNC_STATUSES.contains(feature.getString("syncStatus")) &&
+                isValidApplicationMapBinding(feature.get("binding")) &&
+                isValidApplicationMapObservedV2(feature.get("observed"));
+    }
+
+    private boolean isValidApplicationMapImplementationResource(JSONObject resource) {
+        return resource != null && StringUtils.isNotBlank(resource.getString("id")) &&
+                "api".equals(resource.getString("kind")) &&
+                StringUtils.isNotBlank(resource.getString("title")) &&
+                isValidApplicationMapBinding(resource.get("binding")) &&
+                resource.get("binding") != null &&
+                APPLICATION_MAP_SYNC_STATUSES.contains(resource.getString("syncStatus")) &&
+                (resource.get("contract") == null || isValidApplicationMapApi(resource.get("contract"))) &&
+                isValidApplicationMapObservedV2(resource.get("observed"));
+    }
+
+    private boolean isValidApplicationMapObservedV2(Object value) {
+        if (value == null) return true;
+        if (!(value instanceof JSONObject observed) ||
+                StringUtils.isBlank(observed.getString("fingerprint")) ||
+                StringUtils.isBlank(observed.getString("scannedAt")) ||
+                !isOptionalString(observed, "title") ||
+                !isOptionalString(observed, "descriptionMarkdown") ||
+                !isOptionalString(observed, "summary")) return false;
+        Object metadata = observed.get("metadata");
+        if (metadata != null && !(metadata instanceof JSONObject)) return false;
+        JSONArray evidence = observed.getJSONArray("evidence");
+        if (observed.containsKey("evidence") && evidence == null) return false;
+        if (evidence != null) {
+            for (int index = 0; index < evidence.size(); index++) {
+                JSONObject item = evidence.getJSONObject(index);
+                if (item == null || StringUtils.isBlank(item.getString("id")) ||
+                        !Set.of("trigger", "api", "data", "component", "surface").contains(item.getString("role")) ||
+                        StringUtils.isBlank(item.getString("sourceKey")) ||
+                        !isOptionalString(item, "type") || !isOptionalString(item, "refId") ||
+                        !isOptionalString(item, "fileId") || !isOptionalString(item, "path") ||
+                        !isOptionalString(item, "schemaPath") ||
+                        !isOptionalString(item, "label")) return false;
+            }
+        }
+        JSONArray components = observed.getJSONArray("components");
+        if (observed.containsKey("components") && components == null) return false;
+        if (components != null) {
+            for (int index = 0; index < components.size(); index++) {
+                JSONObject component = components.getJSONObject(index);
+                if (component == null || StringUtils.isBlank(component.getString("id")) ||
+                        !APPLICATION_MAP_COMPONENT_KINDS.contains(component.getString("kind")) ||
+                        StringUtils.isBlank(component.getString("label")) ||
+                        StringUtils.isBlank(component.getString("sourceKey")) ||
+                        !isOptionalString(component, "fileId") ||
+                        !isOptionalString(component, "schemaPath")) return false;
+            }
+        }
+        return true;
+    }
+
+    private Set<String> collectEvidenceReferences(JSONArray nodes, String role) {
+        Set<String> references = new HashSet<>();
+        for (int nodeIndex = 0; nodeIndex < nodes.size(); nodeIndex++) {
+            JSONObject node = nodes.getJSONObject(nodeIndex);
+            JSONArray features = node == null ? null : node.getJSONArray("features");
+            if (features == null) continue;
+            for (int featureIndex = 0; featureIndex < features.size(); featureIndex++) {
+                JSONObject feature = features.getJSONObject(featureIndex);
+                JSONObject observed = feature == null ? null : feature.getJSONObject("observed");
+                JSONArray evidence = observed == null ? null : observed.getJSONArray("evidence");
+                if (evidence == null) continue;
+                for (int evidenceIndex = 0; evidenceIndex < evidence.size(); evidenceIndex++) {
+                    JSONObject item = evidence.getJSONObject(evidenceIndex);
+                    if (item != null && role.equals(item.getString("role")) &&
+                            StringUtils.isNotBlank(item.getString("refId"))) {
+                        references.add(item.getString("refId"));
+                    }
+                }
+            }
+        }
+        return references;
     }
 
     private boolean isValidApplicationMapSpec(JSONObject spec) {
@@ -432,6 +669,16 @@ public class ModuleManagerImpl implements ModuleManager {
                     !isOptionalString(diagnostic, "sourceKey")) {
                 return false;
             }
+        }
+        return true;
+    }
+
+    private boolean isValidApplicationMapDiagnosticsV2(JSONArray diagnostics) {
+        if (!isValidApplicationMapDiagnostics(diagnostics)) return false;
+        for (int index = 0; index < diagnostics.size(); index++) {
+            JSONObject diagnostic = diagnostics.getJSONObject(index);
+            if (!isOptionalString(diagnostic, "featureId") ||
+                    !isOptionalString(diagnostic, "resourceId")) return false;
         }
         return true;
     }

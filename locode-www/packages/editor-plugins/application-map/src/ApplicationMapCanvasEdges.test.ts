@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createEmptyApplicationMapNodeSpec,
-  type ApplicationMapEdge,
-  type ApplicationMapNode,
-} from '@shenbi/application-map';
+import { type ApplicationMapEdge, type ApplicationMapNode } from '@shenbi/application-map';
 import {
   APPLICATION_MAP_CANVAS_EDGE_LIMIT,
   APPLICATION_MAP_TRANSIENT_EDGE_LIMIT,
@@ -17,10 +13,12 @@ import {
 function node(id: string, x: number, y: number): ApplicationMapNode {
   return {
     id,
-    kind: 'page',
+    kind: 'surface',
+    surfaceKind: 'page',
     title: id,
     position: { x, y },
-    spec: createEmptyApplicationMapNodeSpec(),
+    descriptionMarkdown: '',
+    features: [],
     syncStatus: 'planned',
   };
 }
@@ -47,7 +45,7 @@ describe('queryApplicationMapCanvasEdges', () => {
     );
 
     expect(result.map((item) => item.edge.id)).toEqual(['a-b']);
-    expect(result[0]?.geometry.target).toEqual({ x: 10_000, y: 60 });
+    expect(result[0]?.geometry.target).toEqual({ x: 10_000, y: 108 });
   });
 
   it('动态覆盖层不重复绘制旧几何且遵守交互边隐藏集', () => {
@@ -57,7 +55,7 @@ describe('queryApplicationMapCanvasEdges', () => {
 
     const visible = queryApplicationMapCanvasEdges(index, viewport, undefined, transient);
     expect(visible).toHaveLength(1);
-    expect(visible[0]?.geometry.target).toEqual({ x: 700, y: 160 });
+    expect(visible[0]?.geometry.target).toEqual({ x: 700, y: 208 });
     expect(queryApplicationMapCanvasEdges(index, viewport, new Set(['a-b']), transient)).toEqual(
       [],
     );
@@ -90,7 +88,7 @@ describe('queryApplicationMapCanvasEdges', () => {
     );
     expect(idleVisible.length).toBeLessThanOrEqual(APPLICATION_MAP_CANVAS_EDGE_LIMIT);
 
-    expect(index.hitTest({ x: 248, y: 60 }, 12)).toBeDefined();
+    expect(index.hitTest({ x: 248, y: 108 }, 12)).toBeDefined();
     expect(index.getLastQueryStats()).toMatchObject({ truncated: true });
     expect(index.getLastQueryStats().membershipVisits).toBeLessThanOrEqual(
       APPLICATION_MAP_EDGE_HIT_TEST_CANDIDATE_LIMIT,

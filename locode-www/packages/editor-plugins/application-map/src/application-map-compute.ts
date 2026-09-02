@@ -158,13 +158,23 @@ async function compactGraphAsync(
   graph: ApplicationMapGraph,
   options: ApplicationMapAsyncWorkOptions,
 ): Promise<ApplicationMapCompactGraph> {
-  const nodes = await compactOrderedRecordsAsync(graph.nodes, options);
+  const nodes = await compactOrderedRecordsAsync(
+    graph.nodes,
+    options,
+    applicationMapNodeWithoutFeatures,
+  );
+  const features = await compactFeaturesAsync(graph.nodes, options);
   const edges = await compactOrderedRecordsAsync(graph.edges, options);
+  const resources = await compactOrderedRecordsAsync(graph.implementationResources, options);
   return {
     nodeIds: nodes.ids,
     nodeFingerprints: nodes.fingerprints,
+    featureIds: features.ids,
+    featureFingerprints: features.fingerprints,
     edgeIds: edges.ids,
     edgeFingerprints: edges.fingerprints,
+    resourceIds: resources.ids,
+    resourceFingerprints: resources.fingerprints,
   };
 }
 
@@ -172,19 +182,36 @@ async function compactRuntimeAsync(
   runtime: ApplicationMapRuntime,
   options: ApplicationMapAsyncWorkOptions,
 ): Promise<ApplicationMapCompactGraph> {
-  const nodes = await compactRuntimeRecordsAsync(runtime.nodeOrder, runtime.nodesById, options);
+  const runtimeNodes = runtime.nodeOrder
+    .map((id) => runtime.nodesById.get(id))
+    .filter((node): node is NonNullable<typeof node> => Boolean(node));
+  const nodes = await compactOrderedRecordsAsync(
+    runtimeNodes,
+    options,
+    applicationMapNodeWithoutFeatures,
+  );
+  const features = await compactFeaturesAsync(runtimeNodes, options);
   const edges = await compactRuntimeRecordsAsync(runtime.edgeOrder, runtime.edgesById, options);
+  const resources = await compactOrderedRecordsAsync(
+    runtime.graphMeta.implementationResources,
+    options,
+  );
   return {
     nodeIds: nodes.ids,
     nodeFingerprints: nodes.fingerprints,
+    featureIds: features.ids,
+    featureFingerprints: features.fingerprints,
     edgeIds: edges.ids,
     edgeFingerprints: edges.fingerprints,
+    resourceIds: resources.ids,
+    resourceFingerprints: resources.fingerprints,
   };
 }
 
 async function compactOrderedRecordsAsync<T extends { id: string }>(
   records: readonly T[],
   options: ApplicationMapAsyncWorkOptions,
+  fingerprintValue: (record: T, index: number) => unknown = (record) => record,
 ): Promise<{ ids: string[]; fingerprints: string[] }> {
   const ids = new Array<string>(records.length);
   const fingerprints = new Array<string>(records.length);
@@ -192,8 +219,36 @@ async function compactOrderedRecordsAsync<T extends { id: string }>(
   for (let index = 0; index < records.length; index += 1) {
     const record = records[index]!;
     ids[index] = record.id;
-    fingerprints[index] = fingerprintApplicationMapValue(record);
+    fingerprints[index] = fingerprintApplicationMapValue(fingerprintValue(record, index));
     if ((index + 1) % chunkSize === 0) await yieldApplicationMapWork(options);
+  }
+  throwIfApplicationMapWorkAborted(options.signal);
+  return { ids, fingerprints };
+}
+
+function applicationMapNodeWithoutFeatures(node: ApplicationMapGraph['nodes'][number]): unknown {
+  if (node.kind !== 'surface') return node;
+  const rest: Partial<typeof node> = { ...node };
+  delete rest.features;
+  return rest;
+}
+
+async function compactFeaturesAsync(
+  nodes: readonly ApplicationMapGraph['nodes'][number][],
+  options: ApplicationMapAsyncWorkOptions,
+): Promise<{ ids: string[]; fingerprints: string[] }> {
+  const ids: string[] = [];
+  const fingerprints: string[] = [];
+  const chunkSize = applicationMapWorkChunkSize(options);
+  let completed = 0;
+  for (const node of nodes) {
+    if (node.kind !== 'surface') continue;
+    for (const [index, feature] of node.features.entries()) {
+      ids.push(feature.id);
+      fingerprints.push(fingerprintApplicationMapValue({ feature, surfaceId: node.id, index }));
+      completed += 1;
+      if (completed % chunkSize === 0) await yieldApplicationMapWork(options);
+    }
   }
   throwIfApplicationMapWorkAborted(options.signal);
   return { ids, fingerprints };

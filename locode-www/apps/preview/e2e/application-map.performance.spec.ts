@@ -120,30 +120,31 @@ test.describe('Application Map browser performance', () => {
       const dragFrameP95 = percentile(sample.dragFrames, 0.95);
       const longestLongTask = Math.max(0, ...sample.longTasks);
 
-      const apiToggle = page.getByRole('button', { name: 'API', exact: true });
-      const visibleApiNode = page.locator('.react-flow__node[data-id="perf-node-1"]');
-      await expect(apiToggle).toHaveClass(/is-active/);
-      await expect(visibleApiNode).toBeVisible();
-
-      await startFramePerformanceSampler(page);
-      await markFramePerformanceStart(page);
-      await apiToggle.click();
-      await expect(apiToggle).not.toHaveClass(/is-active/);
+      await firstNode.locator('[data-feature-id="perf-feature-0"]').click();
+      const implementationToggle = page.getByTitle('展开当前功能点的实现依赖');
+      const visibleApiNode = page.locator('[data-transient-implementation-resource="perf-api-0"]');
+      await expect(implementationToggle).not.toHaveClass(/is-active/);
       await expect(visibleApiNode).toHaveCount(0);
-      await markFramePerformanceEnd(page);
-      await page.waitForTimeout(120);
-      const apiCollapseSample = await stopFramePerformanceSampler(page);
-      const apiCollapseDom = await readRenderedGraphDomCounts(page);
 
       await startFramePerformanceSampler(page);
       await markFramePerformanceStart(page);
-      await apiToggle.click();
-      await expect(apiToggle).toHaveClass(/is-active/);
+      await implementationToggle.click();
+      await expect(implementationToggle).toHaveClass(/is-active/);
       await expect(visibleApiNode).toBeVisible();
       await markFramePerformanceEnd(page);
       await page.waitForTimeout(120);
       const apiExpandSample = await stopFramePerformanceSampler(page);
       const apiExpandDom = await readRenderedGraphDomCounts(page);
+
+      await startFramePerformanceSampler(page);
+      await markFramePerformanceStart(page);
+      await implementationToggle.click();
+      await expect(implementationToggle).not.toHaveClass(/is-active/);
+      await expect(visibleApiNode).toHaveCount(0);
+      await markFramePerformanceEnd(page);
+      await page.waitForTimeout(120);
+      const apiCollapseSample = await stopFramePerformanceSampler(page);
+      const apiCollapseDom = await readRenderedGraphDomCounts(page);
 
       const panPoint = await findEmptyViewportPoint(page, { right: 280, bottom: 180 });
       await page.mouse.move(panPoint.x, panPoint.y);
@@ -253,7 +254,7 @@ test.describe('Application Map browser performance', () => {
 
       expect(apiCollapseSample.longTaskSupported).toBe(true);
       expect(apiCollapseSample.longTasks.filter((duration) => duration > 100)).toEqual([]);
-      expect(apiCollapseDom.nodes).toBeLessThan(initialDom.nodes);
+      expect(apiCollapseDom.nodes).toBeLessThanOrEqual(initialDom.nodes);
       expect(apiCollapseDom.nodes).toBeLessThan(maximumRenderedNodes);
       expect(apiCollapseDom.edges).toBeLessThan(maximumRenderedSvgEdges);
 

@@ -37,7 +37,7 @@ class ModuleManagerImplApplicationMapTest {
     void returnsEmptySingletonWhenMapDoesNotExist() {
         when(moduleInfoDao.getModuleTableDesignJson("app-1_files")).thenReturn(new JSONObject());
         JSONObject state = manager.getApplicationMap("app-1");
-        assertEquals(1, state.getIntValue("schemaVersion"));
+        assertEquals(2, state.getIntValue("schemaVersion"));
         assertEquals(0, state.getIntValue("revision"));
         assertEquals("app-1", state.getJSONObject("draft").getString("applicationId"));
     }
@@ -75,7 +75,7 @@ class ModuleManagerImplApplicationMapTest {
     void rejectsInvalidRevisionAndUnknownNodeKinds() {
         JSONObject tableDesign = tableDesignWithMap(0);
         when(moduleInfoDao.getModuleTableDesignJsonForUpdate("app-1_files")).thenReturn(tableDesign);
-        JSONObject invalidRevision = JSONObject.of("expectedRevision", "0", "draft", draft());
+        JSONObject invalidRevision = JSONObject.of("expectedRevision", "0", "schemaVersion", 2, "draft", draft());
         assertThrows(ObjectException.class,
                 () -> manager.updateApplicationMap(fileModule, invalidRevision, user));
 
@@ -84,13 +84,10 @@ class ModuleManagerImplApplicationMapTest {
                 "id", "node-1",
                 "kind", "unknown",
                 "title", "错误节点",
+                "descriptionMarkdown", "",
                 "position", JSONObject.of("x", 0, "y", 0),
-                "spec", JSONObject.of(
-                        "summaryMarkdown", "",
-                        "implementationMarkdown", "",
-                        "fields", new JSONArray(),
-                        "acceptanceCriteria", new JSONArray())));
-        JSONObject invalidKind = JSONObject.of("expectedRevision", 0, "draft", invalidDraft);
+                "syncStatus", "planned"));
+        JSONObject invalidKind = JSONObject.of("expectedRevision", 0, "schemaVersion", 2, "draft", invalidDraft);
         assertThrows(ObjectException.class,
                 () -> manager.updateApplicationMap(fileModule, invalidKind, user));
         verify(moduleInfoDao, never()).updateModuleTableDesignJson(any());
@@ -105,8 +102,57 @@ class ModuleManagerImplApplicationMapTest {
         invalidDraft.getJSONArray("diagnostics").add(null);
 
         assertThrows(ObjectException.class, () -> manager.updateApplicationMap(
-                fileModule, JSONObject.of("expectedRevision", 0, "draft", invalidDraft), user));
+                fileModule, JSONObject.of("expectedRevision", 0, "schemaVersion", 2, "draft", invalidDraft), user));
         verify(moduleInfoDao, never()).updateModuleTableDesignJson(any());
+    }
+
+    @Test
+    void onlyAllowsExplicitLegacyReplacementAndClearsTheOldBaseline() {
+        JSONObject legacyDraft = JSONObject.of(
+                "id", "app-1_application_map", "applicationId", "app-1", "name", "旧地图",
+                "layoutDirection", "horizontal", "viewport", JSONObject.of("x", 0, "y", 0, "zoom", 1),
+                "showApiNodes", false, "nodes", new JSONArray(), "edges", new JSONArray(),
+                "ignoredSourceKeys", new JSONArray(), "diagnostics", new JSONArray(),
+                "unlinkedResources", new JSONArray());
+        JSONObject legacyState = JSONObject.of(
+                "schemaVersion", 1, "revision", 4, "draft", legacyDraft,
+                "baseline", JSONObject.of("version", 3, "graph", legacyDraft));
+        when(moduleInfoDao.getModuleTableDesignJsonForUpdate("app-1_files"))
+                .thenReturn(JSONObject.of("locodeIde", JSONObject.of("applicationMap", legacyState)));
+
+        JSONObject ordinary = JSONObject.of(
+                "expectedRevision", 4, "schemaVersion", 2, "draft", draft());
+        ObjectException rejected = assertThrows(ObjectException.class,
+                () -> manager.updateApplicationMap(fileModule, ordinary, user));
+        assertTrue(rejected.getMessage().contains("APPLICATION_MAP_SCHEMA_CONFLICT"));
+
+        ordinary.put("replaceLegacy", true);
+        JSONObject replaced = manager.updateApplicationMap(fileModule, ordinary, user);
+        assertEquals(2, replaced.getIntValue("schemaVersion"));
+        assertEquals(5, replaced.getIntValue("revision"));
+        assertFalse(replaced.containsKey("baseline"));
+    }
+
+    @Test
+    void keepsLegacySameVersionSaveCompatible() {
+        JSONObject legacyDraft = JSONObject.of(
+                "id", "app-1_application_map", "applicationId", "app-1", "name", "旧地图",
+                "layoutDirection", "horizontal", "viewport", JSONObject.of("x", 0, "y", 0, "zoom", 1),
+                "showApiNodes", false, "nodes", new JSONArray(), "edges", new JSONArray(),
+                "ignoredSourceKeys", new JSONArray(), "diagnostics", new JSONArray(),
+                "unlinkedResources", new JSONArray());
+        JSONObject legacyState = JSONObject.of(
+                "schemaVersion", 1, "revision", 2, "draft", legacyDraft);
+        when(moduleInfoDao.getModuleTableDesignJsonForUpdate("app-1_files"))
+                .thenReturn(JSONObject.of("locodeIde", JSONObject.of("applicationMap", legacyState)));
+
+        JSONObject saved = manager.updateApplicationMap(
+                fileModule,
+                JSONObject.of("expectedRevision", 2, "schemaVersion", 1, "draft", legacyDraft),
+                user);
+
+        assertEquals(1, saved.getIntValue("schemaVersion"));
+        assertEquals(3, saved.getIntValue("revision"));
     }
 
     @Test
@@ -124,12 +170,12 @@ class ModuleManagerImplApplicationMapTest {
     }
 
     private JSONObject saveRequest(int revision) {
-        return JSONObject.of("expectedRevision", revision, "draft", draft());
+        return JSONObject.of("expectedRevision", revision, "schemaVersion", 2, "draft", draft());
     }
 
     private JSONObject tableDesignWithMap(int revision) {
         JSONObject state = JSONObject.of(
-                "schemaVersion", 1,
+                "schemaVersion", 2,
                 "revision", revision,
                 "draft", draft());
         return JSONObject.of("locodeIde", JSONObject.of("applicationMap", state));
@@ -142,7 +188,7 @@ class ModuleManagerImplApplicationMapTest {
                 "name", "应用地图",
                 "layoutDirection", "horizontal",
                 "viewport", JSONObject.of("x", 0, "y", 0, "zoom", 1),
-                "showApiNodes", false,
+                "implementationResources", new JSONArray(),
                 "nodes", new JSONArray(),
                 "edges", new JSONArray(),
                 "ignoredSourceKeys", new JSONArray(),

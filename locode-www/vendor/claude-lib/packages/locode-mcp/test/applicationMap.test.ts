@@ -87,6 +87,93 @@ function graph(title = '示例应用') {
   };
 }
 
+function graphV2(featureTitle = '查询数据') {
+  return {
+    id: 'app1_application_map',
+    applicationId: 'app1',
+    name: '示例应用 · 应用地图',
+    layoutDirection: 'horizontal' as const,
+    viewport: { x: 0, y: 0, zoom: 1 },
+    nodes: [
+      {
+        id: 'application',
+        kind: 'application' as const,
+        title: '示例应用',
+        descriptionMarkdown: '',
+        position: { x: 0, y: 0 },
+        syncStatus: 'in-sync' as const,
+      },
+      {
+        id: 'list-page',
+        kind: 'surface' as const,
+        surfaceKind: 'page' as const,
+        title: '考勤申请列表',
+        descriptionMarkdown: '',
+        position: { x: 320, y: 0 },
+        features: [
+          {
+            id: 'query-feature',
+            title: featureTitle,
+            descriptionMarkdown:
+              '点击查询后调用考勤申请查询接口，传入查询条件，返回记录并由数据列表展示。',
+            origin: 'scan' as const,
+            binding: {
+              type: 'action' as const,
+              refId: 'query-button:onClick',
+              sourceKey: 'page:list:query-button:onClick',
+            },
+            observed: {
+              fingerprint: 'query-feature-v1',
+              scannedAt: '2026-09-02T00:00:00.000Z',
+              evidence: [
+                {
+                  id: 'query-trigger',
+                  role: 'trigger' as const,
+                  sourceKey: 'page:list:query-button:onClick',
+                },
+                {
+                  id: 'query-api-call',
+                  role: 'api' as const,
+                  sourceKey: 'api:attendance-query',
+                  refId: 'attendance-query-api',
+                },
+              ],
+            },
+            syncStatus: 'in-sync' as const,
+          },
+        ],
+        syncStatus: 'in-sync' as const,
+      },
+    ],
+    edges: [
+      {
+        id: 'application-list',
+        source: 'application',
+        target: 'list-page',
+        relation: 'contains' as const,
+        origin: 'scan' as const,
+      },
+    ],
+    implementationResources: [
+      {
+        id: 'attendance-query-api',
+        kind: 'api' as const,
+        title: '考勤申请查询接口',
+        binding: {
+          type: 'file' as const,
+          refId: 'attendance-query.api.json',
+          sourceKey: 'file:attendance-query.api.json',
+        },
+        contract: { method: 'GET', path: '/attendance/applications' },
+        syncStatus: 'in-sync' as const,
+      },
+    ],
+    ignoredSourceKeys: [],
+    diagnostics: [],
+    unlinkedResources: [],
+  };
+}
+
 function jsonResponse(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), {
     status,
@@ -174,7 +261,7 @@ test('application map MCP tools enforce stage/commit boundaries, replay, soft ba
   const validation = (await executeLocodeArtifactTool(
     service,
     LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME,
-    { expectedRevision: 3, draft: proposal },
+    { schemaVersion: 1, expectedRevision: 3, draft: proposal },
   )) as { ok: boolean; issues: Array<{ code: string; severity: string }> };
   assert.equal(validation.ok, true);
   assert.equal(
@@ -185,6 +272,7 @@ test('application map MCP tools enforce stage/commit boundaries, replay, soft ba
   );
 
   const staged = (await executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME, {
+    schemaVersion: 1,
     expectedRevision: 3,
     draft: proposal,
   })) as { stageId: string };
@@ -233,6 +321,7 @@ test('application map MCP commit rejects a stage after the server revision chang
     },
   });
   const staged = (await executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME, {
+    schemaVersion: 1,
     expectedRevision: 1,
     draft: graph('提案'),
   })) as { stageId: string };
@@ -243,5 +332,69 @@ test('application map MCP commit rejects a stage after the server revision chang
         stageId: staged.stageId,
       }),
     /APPLICATION_MAP_STAGE_STALE/,
+  );
+});
+
+test('application map MCP v2 filters feature context and reports feature/resource diffs', async () => {
+  let state = { schemaVersion: 2 as const, revision: 7, draft: graphV2() };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/api',
+    authToken: 'session-token',
+    fetchImpl: async (url, init) => {
+      const parsed = new URL(String(url));
+      if (!parsed.pathname.endsWith('/app/module/applicationMap/app1')) {
+        throw new Error(`Unexpected request: ${parsed.pathname}`);
+      }
+      if ((init?.method ?? 'GET') === 'PUT') {
+        const body = JSON.parse(String(init?.body)) as {
+          expectedRevision: number;
+          schemaVersion: number;
+          draft: ReturnType<typeof graphV2>;
+        };
+        assert.equal(body.schemaVersion, 2);
+        state = { schemaVersion: 2, revision: state.revision + 1, draft: body.draft };
+      }
+      return jsonResponse({ code: 0, data: state });
+    },
+  });
+
+  const focused = (await executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_GET_TOOL_NAME, {
+    featureIds: ['query-feature'],
+    includeImplementationResources: true,
+  })) as { summary: Record<string, number>; draft: ReturnType<typeof graphV2> };
+  assert.equal(focused.summary.schemaVersion, 2);
+  assert.equal(focused.summary.featureCount, 1);
+  assert.equal(focused.summary.implementationResourceCount, 1);
+  assert.deepEqual(
+    focused.draft.implementationResources.map((item) => item.id),
+    ['attendance-query-api'],
+  );
+
+  const proposal = graphV2('检索考勤申请');
+  const staged = (await executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME, {
+    schemaVersion: 2,
+    expectedRevision: 7,
+    draft: proposal,
+  })) as { stageId: string; draftDiff: { changedFeatureIds: string[] } };
+  assert.deepEqual(staged.draftDiff.changedFeatureIds, ['query-feature']);
+  const committed = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME,
+    { stageId: staged.stageId },
+  )) as { state: { schemaVersion: number; revision: number } };
+  assert.equal(committed.state.schemaVersion, 2);
+  assert.equal(committed.state.revision, 8);
+
+  const mixed = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME,
+    { schemaVersion: 1, expectedRevision: 8, draft: graph() },
+  )) as { ok: boolean; issues: Array<{ code: string }> };
+  assert.equal(mixed.ok, false);
+  assert.equal(
+    mixed.issues.some((item) => item.code === 'MAP_SCHEMA_VERSION_MISMATCH'),
+    true,
   );
 });
