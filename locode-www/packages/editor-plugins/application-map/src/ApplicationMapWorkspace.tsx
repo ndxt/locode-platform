@@ -257,6 +257,8 @@ function ApplicationMapWorkspaceInner({
   const dragStartGraphRef = useRef<ApplicationMapGraph | undefined>(undefined);
   const pastRef = useRef<ApplicationMapGraph[]>([]);
   const futureRef = useRef<ApplicationMapGraph[]>([]);
+  const onCanvasRuntimeReady = tab.onCanvasRuntimeReady;
+  const requestInspectorTab = tab.requestInspectorTab;
 
   const replaceGraph = useCallback((next: ApplicationMapGraph) => {
     graphRef.current = next;
@@ -459,10 +461,10 @@ function ApplicationMapWorkspaceInner({
       }
       commitGraph(next);
       setSelectedNodeId(id);
-      tab.requestInspectorTab?.(APPLICATION_MAP_INSPECTOR_ID);
+      requestInspectorTab?.(APPLICATION_MAP_INSPECTOR_ID);
       setContextMenu(undefined);
     },
-    [commitGraph, tab],
+    [commitGraph, requestInspectorTab],
   );
 
   const deleteNode = useCallback(
@@ -548,9 +550,9 @@ function ApplicationMapWorkspaceInner({
   const selectNode = useCallback(
     (nodeId?: string) => {
       setSelectedNodeId(nodeId);
-      if (nodeId) tab.requestInspectorTab?.(APPLICATION_MAP_INSPECTOR_ID);
+      if (nodeId) requestInspectorTab?.(APPLICATION_MAP_INSPECTOR_ID);
     },
-    [tab],
+    [requestInspectorTab],
   );
 
   const focusNode = useCallback((nodeId: string) => {
@@ -828,9 +830,9 @@ function ApplicationMapWorkspaceInner({
       getScale: () => zoom,
       exportImage: async (fileName) => exportElementAsPng(stageRef.current, fileName),
     };
-    tab.onCanvasRuntimeReady?.(runtime);
-    return () => tab.onCanvasRuntimeReady?.(null);
-  }, [focusNode, selectedNodeId, tab, zoom]);
+    onCanvasRuntimeReady?.(runtime);
+    return () => onCanvasRuntimeReady?.(null);
+  }, [focusNode, onCanvasRuntimeReady, selectedNodeId, zoom]);
 
   const flowNodes = useMemo(
     () => (graph ? toFlowNodes(graph, selectedNodeId) : []),

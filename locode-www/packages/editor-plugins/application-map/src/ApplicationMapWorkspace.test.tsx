@@ -7,7 +7,11 @@ import {
   createEmptyApplicationMapNodeSpec,
   type ApplicationMapState,
 } from '@shenbi/application-map';
-import type { PluginContext, WorkbenchViewRenderContext } from '@shenbi/editor-plugin-api';
+import type {
+  CanvasRendererHostRuntime,
+  PluginContext,
+  WorkbenchViewRenderContext,
+} from '@shenbi/editor-plugin-api';
 
 const flowInstance = vi.hoisted(() => ({
   getZoom: vi.fn(() => 1),
@@ -55,7 +59,11 @@ vi.mock('@shenbi/editor-ui', async () => {
 });
 
 import { ApplicationMapWorkspace } from './ApplicationMapWorkspace';
-import { clearApplicationMapEditorSnapshot, getApplicationMapEditorSnapshot } from './store';
+import {
+  clearApplicationMapEditorSnapshot,
+  getApplicationMapEditorSnapshot,
+  useApplicationMapEditorSnapshot,
+} from './store';
 
 function createState(): ApplicationMapState {
   const draft = createEmptyApplicationMapGraph('app-1', '示例应用 · 应用地图');
@@ -153,6 +161,51 @@ afterEach(() => {
 });
 
 describe('ApplicationMapWorkspace', () => {
+  it('does not re-register the canvas runtime when the host recreates the tab context', async () => {
+    const harness = createHarness();
+    const onRuntimeReady = vi.fn();
+
+    function RuntimeHost() {
+      const [, setRuntime] = React.useState<CanvasRendererHostRuntime | null>(null);
+      const handleRuntimeReady = React.useCallback((runtime: CanvasRendererHostRuntime | null) => {
+        onRuntimeReady(runtime);
+        setRuntime(runtime);
+      }, []);
+      const tab = { ...harness.tab, onCanvasRuntimeReady: handleRuntimeReady };
+
+      return <ApplicationMapWorkspace pluginContext={harness.context} tab={tab} />;
+    }
+
+    render(<RuntimeHost />);
+
+    await waitFor(() => expect(getApplicationMapEditorSnapshot().loading).toBe(false));
+    expect(onRuntimeReady).toHaveBeenCalledTimes(1);
+    expect(onRuntimeReady).toHaveBeenLastCalledWith(
+      expect.objectContaining({ getScale: expect.any(Function) }),
+    );
+  });
+
+  it('does not republish the editor snapshot when a subscribed host recreates the tab context', async () => {
+    const harness = createHarness();
+
+    function SnapshotHost() {
+      const snapshot = useApplicationMapEditorSnapshot();
+      const tab = { ...harness.tab };
+
+      return (
+        <>
+          <span data-testid="application-map-host-status">{snapshot.statusText}</span>
+          <ApplicationMapWorkspace pluginContext={harness.context} tab={tab} />
+        </>
+      );
+    }
+
+    render(<SnapshotHost />);
+
+    await waitFor(() => expect(getApplicationMapEditorSnapshot().loading).toBe(false));
+    expect(getApplicationMapEditorSnapshot().statusText).toBe('已保存 · r2');
+  });
+
   it('does not turn an in-sync scanned node into drift when only its specification changes', async () => {
     const harness = createHarness();
     render(<ApplicationMapWorkspace pluginContext={harness.context} tab={harness.tab} />);
