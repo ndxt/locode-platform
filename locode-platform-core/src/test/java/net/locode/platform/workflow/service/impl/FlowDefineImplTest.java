@@ -14,8 +14,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.support.TransactionCallback;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -28,6 +26,8 @@ import static org.mockito.Mockito.*;
  * <p>设计要点：
  * <ul>
  *   <li>不变式 6：publishFlowDef 必须将草稿(版本 0)的业务字段完整复制到新版本，而不是自赋值。</li>
+ *   <li>publishFlowDef 必须先通过 lockFlowDraft 锁定草稿行（DB 行锁串行化并发发布），
+ *       再读取草稿与版本号，保证"读最新版本号→插入新版本"的原子性。</li>
  *   <li>copyWorkFlow 必须将 sourceId 指向源流程的原始 flowCode，而不是新生成的 UUID。</li>
  * </ul>
  */
@@ -37,21 +37,12 @@ class FlowDefineImplTest {
     @Mock
     private FlowInfoDao flowInfoDao;
 
-    @Mock
-    private TransactionTemplate transactionTemplate;
-
     private FlowDefineImpl flowDefine;
 
     @BeforeEach
     void setUp() {
         flowDefine = new FlowDefineImpl();
         ReflectionTestUtils.setField(flowDefine, "flowInfoDao", flowInfoDao);
-        ReflectionTestUtils.setField(flowDefine, "transactionTemplate", transactionTemplate);
-        // publishFlowDef 通过 transactionTemplate.execute 调用核心逻辑；单测让 execute 直接运行回调
-        lenient().when(transactionTemplate.execute(any())).thenAnswer(invocation -> {
-            TransactionCallback<?> callback = invocation.getArgument(0);
-            return callback.doInTransaction(null);
-        });
     }
 
     // -------------------- publishFlowDef --------------------
@@ -100,6 +91,13 @@ class FlowDefineImplTest {
 
         // 同时保存引用（节点 / 流转）
         verify(flowInfoDao).saveObjectReferences(saved);
+
+        // 发布前必须先锁定草稿行，串行化并发发布
+        verify(flowInfoDao).lockFlowDraft("flow1");
+        // 锁定必须发生在读取草稿之前
+        var inOrder = inOrder(flowInfoDao);
+        inOrder.verify(flowInfoDao).lockFlowDraft("flow1");
+        inOrder.verify(flowInfoDao).getFlowDefineWithReferencesById("flow1", 0);
 
         // 草稿更新为已发布
         assertEquals(FlowInfo.FLOW_STATE_PUBLISHED, draft.getFlowState());

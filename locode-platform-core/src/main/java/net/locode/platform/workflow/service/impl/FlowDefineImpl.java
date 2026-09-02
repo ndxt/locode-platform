@@ -6,7 +6,6 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
-import jakarta.annotation.PostConstruct;
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.framework.common.I18nSupport;
@@ -22,10 +21,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.*;
 
@@ -39,17 +35,6 @@ public class FlowDefineImpl implements FlowDefine {
 
     @Autowired
     private ModuleInfoDao moduleInfoDao;
-
-    @Autowired
-    private PlatformTransactionManager transactionManager;
-
-    private TransactionTemplate transactionTemplate;
-
-    @PostConstruct
-    public void initPublishTransactionTemplate() {
-        // publishFlowDef 需要在 synchronized 块内手动开事务，让锁包住整个事务（含提交）
-        this.transactionTemplate = new TransactionTemplate(transactionManager);
-    }
 
     private static class FlowIdMap {
         //这个Map放在这儿有一定的耦合性 重构成一个类
@@ -233,18 +218,20 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Transactional
     public int publishFlowDef(String flowCode) {
-        // synchronized 必须包住整个事务（含提交）：Spring 代理若先开事务再进 synchronized，
-        // 锁会在事务提交前释放，导致并发发布读到旧版本号。此处方法体不进类级事务（NOT_SUPPORTED），
-        // 改在 synchronized 块内由 TransactionTemplate 手动开启并提交事务。
-        synchronized (this) {
-            Integer execute = transactionTemplate.execute(status -> publishFlowDefInside(flowCode));
-            return execute==null?0:execute;
-        }
+        // 必须加入调用方事务（REQUIRED）：工作区同步 commit 在外层事务中先保存草稿再发布，
+        // 若挂起外层事务另开新连接（旧实现 NOT_SUPPORTED + TransactionTemplate），新事务
+        // 更新草稿行时会等待外层事务持有的行锁，形成同线程跨连接自死锁（表现为
+        // Lock wait timeout）；且新事务快照读不到外层未提交的草稿，会发布旧内容。
+        // 并发发布的串行化由 publishFlowDefInside 开头的 DB 行锁保证。
+        return publishFlowDefInside(flowCode);
     }
 
     private int publishFlowDefInside(String flowCode) {
+        // 锁定草稿行，串行化同一流程的并发发布：持有该行锁直至事务提交，
+        // 后续发布者等待锁释放后才能读取最新版本号
+        flowInfoDao.lockFlowDraft(flowCode);
         // 将流程从 XML 格式中解析出来
         FlowInfo flowDef = flowInfoDao.getFlowDefineWithReferencesById(flowCode, 0);
         if (flowDef == null) {

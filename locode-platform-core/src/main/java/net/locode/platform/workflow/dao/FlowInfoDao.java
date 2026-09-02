@@ -52,6 +52,18 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
                 "flowVersion", version, "flowCode", flowCode));
     }
 
+    /**
+     * 在当前事务内锁定流程草稿行（flow_version=0）。发布流程前调用，
+     * 将同一流程的并发发布在数据库层串行化，保证"读最新版本号→插入新版本"的
+     * 原子性；相比 JVM 级 synchronized，跨实例部署时同样有效。
+     * @param flowCode 流程编号
+     */
+    public void lockFlowDraft(String flowCode){
+        DatabaseOptUtils.getScalarObjectQuery(this,
+                "select FLOW_CODE from f_flow_define where FLOW_CODE = ? and flow_version = 0 for update",
+                new Object[]{flowCode});
+    }
+
     public FlowInfo getFlowDefineWithReferencesById(String flowCode, Integer version)
     {
         return super.getObjectWithReferences(CollectionsOpt.createHashMap(
