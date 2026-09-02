@@ -13,6 +13,7 @@ import {
   prepareApplicationMapLayoutHistoryStep,
 } from './layout-transaction';
 import { ApplicationMapNodeSpatialIndex } from './node-spatial-index';
+import { getApplicationMapNodeSize } from './edge-geometry';
 import {
   applicationMapGraphToRuntime,
   applicationMapRuntimeToGraph,
@@ -90,13 +91,22 @@ describe('Application Map auto-layout transaction preparation', () => {
     expect(yields).toBeGreaterThan(10);
     expect(runtime.nodesById.get('a')?.position).toEqual({ x: 0, y: 0 });
     expect(liveNodeIndex.get('a')?.position).toEqual({ x: 0, y: 0 });
-    expect(liveEdgeIndex.get('a-b')?.geometry.source).toEqual({ x: 248, y: 108 });
+    const halfHeight = getApplicationMapNodeSize(graph.nodes[0]!).height / 2;
+    expect(liveEdgeIndex.get('a-b')?.geometry.source).toEqual({ x: 248, y: halfHeight });
     expect(liveBaseline.snapshot().clean).toBe(true);
     expect(history.snapshot()).toMatchObject({ undoCount: 0, retainedBytes: 0 });
 
-    expect(prepared.result.bounds).toEqual({ x: 100, y: 200, width: 248, height: 516 });
+    expect(prepared.result.bounds).toEqual({
+      x: 100,
+      y: 200,
+      width: 248,
+      height: 300 + getApplicationMapNodeSize(graph.nodes[1]!).height,
+    });
     expect(prepared.nodeIndex.get('a')?.position).toEqual({ x: 100, y: 200 });
-    expect(prepared.edgeIndex.get('a-b')?.geometry.source).toEqual({ x: 348, y: 308 });
+    expect(prepared.edgeIndex.get('a-b')?.geometry.source).toEqual({
+      x: 348,
+      y: 200 + halfHeight,
+    });
     expect(prepared.baselineDiffIndex?.snapshot()).toMatchObject({ changedNodeCount: 2 });
 
     let publishCount = 0;
@@ -214,6 +224,9 @@ describe('Application Map auto-layout transaction preparation', () => {
     liveEdgeIndex.replaceWith(prepared.edgeIndex);
     expect(history.snapshot()).toMatchObject({ undoCount: 0, redoCount: 1 });
     expect(liveNodeIndex.get('a')?.position).toEqual({ x: 0, y: 0 });
-    expect(liveEdgeIndex.get('a-b')?.geometry.source).toEqual({ x: 248, y: 108 });
+    expect(liveEdgeIndex.get('a-b')?.geometry.source).toEqual({
+      x: 248,
+      y: getApplicationMapNodeSize(graph.nodes[0]!).height / 2,
+    });
   });
 });

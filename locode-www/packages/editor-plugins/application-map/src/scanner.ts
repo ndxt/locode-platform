@@ -11,6 +11,7 @@ import {
   type ApplicationMapNodeKind,
   type ApplicationMapObservedComponent,
   type ApplicationMapObservedEvidence,
+  type ApplicationMapPresentation,
   type ApplicationMapRelation,
   type ApplicationMapSurfaceKind,
   type ApplicationMapSurfaceNode,
@@ -95,7 +96,10 @@ interface ScanContext {
 interface ActionTrace {
   apiResourceIds: Set<string>;
   dataKeys: Set<string>;
-  targetSurfaces: Map<string, 'opens' | 'navigates'>;
+  targetSurfaces: Map<
+    string,
+    { relation: 'opens' | 'navigates'; presentation: ApplicationMapPresentation }
+  >;
   evidence: ApplicationMapObservedEvidence[];
   calledMethods: Set<string>;
   hasConfirmation: boolean;
@@ -260,7 +264,11 @@ function addEdge(
   target: string,
   relation: ApplicationMapRelation,
   sourceKey: string,
-  options: { label?: string; sourceFeatureId?: string } = {},
+  options: {
+    label?: string;
+    sourceFeatureId?: string;
+    presentation?: ApplicationMapPresentation;
+  } = {},
 ): void {
   if (source === target) return;
   const identity = `${source}:${options.sourceFeatureId ?? ''}:${relation}:${target}:${sourceKey}`;
@@ -276,6 +284,9 @@ function addEdge(
     syncStatus: 'in-sync',
     ...(options.label ? { label: options.label } : {}),
     ...(options.sourceFeatureId ? { sourceFeatureId: options.sourceFeatureId } : {}),
+    ...(options.presentation && options.presentation !== 'page'
+      ? { presentation: options.presentation }
+      : {}),
   });
 }
 
@@ -336,7 +347,7 @@ function ensureDialogSurface(
     context,
     newNode({
       kind: 'surface',
-      surfaceKind: component === 'Modal' ? 'modal' : 'drawer',
+      surfaceKind: 'page',
       sourceKey,
       bindingType: 'schema-node',
       refId: dialogId,
@@ -595,10 +606,13 @@ function walkActions(
     const dialogId = text(value.id);
     const target = dialogId ? input.dialogs.get(dialogId) : undefined;
     if (value.open !== false && target) {
-      input.trace.targetSurfaces.set(target.id, 'opens');
+      input.trace.targetSurfaces.set(target.id, {
+        relation: 'opens',
+        presentation: actionType,
+      });
       input.trace.evidence.push(
         evidence('surface', actionSourceKey, {
-          type: target.surfaceKind,
+          type: actionType,
           refId: target.id,
           fileId: input.pageFileId,
           schemaPath: input.path,
@@ -620,7 +634,10 @@ function walkActions(
     const targetFileId = staticReference(value.to ?? value.pageId ?? value.fileId);
     if (targetFileId && context.filesById.has(targetFileId)) {
       const target = ensurePageSurface(context, targetFileId);
-      input.trace.targetSurfaces.set(target.id, 'navigates');
+      input.trace.targetSurfaces.set(target.id, {
+        relation: 'navigates',
+        presentation: 'page',
+      });
       input.trace.evidence.push(
         evidence('surface', actionSourceKey, {
           type: 'page',
@@ -724,7 +741,7 @@ function featureDescription(
 function mergeTrace(target: ActionTrace, source: ActionTrace): void {
   for (const id of source.apiResourceIds) target.apiResourceIds.add(id);
   for (const key of source.dataKeys) target.dataKeys.add(key);
-  for (const [id, relation] of source.targetSurfaces) target.targetSurfaces.set(id, relation);
+  for (const [id, transition] of source.targetSurfaces) target.targetSurfaces.set(id, transition);
   for (const item of source.evidence) target.evidence.push(item);
   for (const name of source.calledMethods) target.calledMethods.add(name);
   target.hasConfirmation ||= source.hasConfirmation;
@@ -766,8 +783,13 @@ function addFeature(
       combinedTrace.evidence.push(item);
       if (item.role === 'api' && item.refId) combinedTrace.apiResourceIds.add(item.refId);
       if (item.role === 'data' && item.refId) combinedTrace.dataKeys.add(item.refId);
-      if (item.role === 'surface' && item.refId)
-        combinedTrace.targetSurfaces.set(item.refId, item.type === 'page' ? 'navigates' : 'opens');
+      if (item.role === 'surface' && item.refId) {
+        const presentation = item.type === 'modal' || item.type === 'drawer' ? item.type : 'page';
+        combinedTrace.targetSurfaces.set(item.refId, {
+          relation: presentation === 'page' ? 'navigates' : 'opens',
+          presentation,
+        });
+      }
     }
     mergeTrace(combinedTrace, input.trace);
     combinedTrace.queryLike = existing.title === '查询数据' || input.trace.queryLike;
@@ -860,16 +882,17 @@ function addFeature(
   };
   input.surface.features.push(feature);
   acc.featureBySource.set(groupedSourceKey, feature);
-  for (const [targetId, relation] of input.trace.targetSurfaces) {
+  for (const [targetId, transition] of input.trace.targetSurfaces) {
     addEdge(
       context,
       input.surface.id,
       targetId,
-      relation,
+      transition.relation,
       `transition:${groupedSourceKey}:${targetId}`,
       {
         label: title,
         sourceFeatureId: feature.id,
+        presentation: transition.presentation,
       },
     );
   }
@@ -992,6 +1015,15 @@ function scanComponentTree(
 
 function refreshSurfaceObserved(context: ScanContext, surface: ApplicationMapSurfaceNode): void {
   const components = [...accumulator(context, surface).components.values()];
+  const componentKinds = new Set(components.map((component) => component.kind));
+  const inferredPageType =
+    componentKinds.has('table') || componentKinds.has('list')
+      ? 'list'
+      : componentKinds.has('form')
+        ? 'form'
+        : componentKinds.has('details')
+          ? 'detail'
+          : undefined;
   surface.observed = {
     fingerprint: fingerprintApplicationMapValue({
       title: surface.title,
@@ -1001,7 +1033,10 @@ function refreshSurfaceObserved(context: ScanContext, surface: ApplicationMapSur
     scannedAt: context.scannedAt,
     title: surface.title,
     components: cloneApplicationMapValue(components),
-    metadata: { featureCount: surface.features.length },
+    metadata: {
+      featureCount: surface.features.length,
+      ...(inferredPageType ? { inferredPageType } : {}),
+    },
   };
 }
 
@@ -1213,8 +1248,10 @@ async function scanDocumentIntoSurface(
 async function enrichApiResources(context: ScanContext): Promise<void> {
   await Promise.all(
     context.graph.implementationResources.map(async (resource) => {
-      const fileId = resource.binding.fileId;
-      if (!fileId || resource.binding.type !== 'file') return;
+      const binding = resource.binding;
+      if (!binding) return;
+      const fileId = binding.fileId;
+      if (!fileId || binding.type !== 'file') return;
       try {
         const content = await context.filesystem.readFile(fileId);
         if (!isRecord(content)) return;
@@ -1234,7 +1271,7 @@ async function enrichApiResources(context: ScanContext): Promise<void> {
           scannedAt: context.scannedAt,
           title: resource.title,
           evidence: [
-            evidence('api', resource.binding.sourceKey, {
+            evidence('api', binding.sourceKey, {
               type: 'gateway',
               refId: resource.id,
               fileId,
@@ -1247,7 +1284,7 @@ async function enrichApiResources(context: ScanContext): Promise<void> {
           context,
           'MAP_API_READ_FAILED',
           `接口读取失败：${resource.title}（${String(error)}）`,
-          { sourceKey: resource.binding.sourceKey, resourceId: resource.id },
+          { sourceKey: binding.sourceKey, resourceId: resource.id },
         );
       }
     }),

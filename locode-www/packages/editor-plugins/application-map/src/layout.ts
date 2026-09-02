@@ -13,8 +13,6 @@ export type {
   ApplicationMapLayoutTopology,
 } from './layout-protocol';
 
-export const APPLICATION_MAP_LAYOUT_NODE_WIDTH = 248;
-export const APPLICATION_MAP_LAYOUT_NODE_HEIGHT = 216;
 export const APPLICATION_MAP_DAGRE_NODE_LIMIT = 5_000;
 
 export function layoutApplicationMapGraph(
@@ -50,10 +48,10 @@ function calculateDagreApplicationMapLayout(
     marginy: 48,
     ranker: 'network-simplex',
   });
-  for (const nodeId of topology.nodeIds) {
+  for (const [index, nodeId] of topology.nodeIds.entries()) {
     layout.setNode(nodeId, {
-      width: APPLICATION_MAP_LAYOUT_NODE_WIDTH,
-      height: APPLICATION_MAP_LAYOUT_NODE_HEIGHT,
+      width: topology.nodeWidths[index]!,
+      height: topology.nodeHeights[index]!,
     });
   }
   for (let index = 0; index < topology.sourceNodeIndexes.length; index += 1) {
@@ -66,13 +64,13 @@ function calculateDagreApplicationMapLayout(
     }
   }
   dagre.layout(layout);
-  const positions = topology.nodeIds.map((id) => {
+  const positions = topology.nodeIds.map((id, index) => {
     const position = layout.node(id) as { x?: number; y?: number } | undefined;
     return position && Number.isFinite(position.x) && Number.isFinite(position.y)
       ? {
           id,
-          x: position.x! - APPLICATION_MAP_LAYOUT_NODE_WIDTH / 2,
-          y: position.y! - APPLICATION_MAP_LAYOUT_NODE_HEIGHT / 2,
+          x: position.x! - topology.nodeWidths[index]! / 2,
+          y: position.y! - topology.nodeHeights[index]! / 2,
         }
       : { id, x: 0, y: 0 };
   });
@@ -134,36 +132,45 @@ function layoutLargeApplicationMapTopology(
   }
 
   const rankCounts = new Int32Array(maximumRank + 1);
-  const rankOffsets = new Int32Array(maximumRank + 1);
+  const rankOffsets = new Float64Array(maximumRank + 1);
+  const rankPrimarySizes = new Float64Array(maximumRank + 1);
+  const rankSecondarySizes = new Float64Array(maximumRank + 1);
   for (let index = 0; index < nodeCount; index += 1) {
     const rank = ranks[index]!;
     rankCounts[rank] = rankCounts[rank]! + 1;
+    rankPrimarySizes[rank] = Math.max(
+      rankPrimarySizes[rank]!,
+      direction === 'horizontal' ? topology.nodeWidths[index]! : topology.nodeHeights[index]!,
+    );
+    rankSecondarySizes[rank] =
+      rankSecondarySizes[rank]! +
+      (direction === 'horizontal' ? topology.nodeHeights[index]! : topology.nodeWidths[index]!);
   }
-  let maxRankSize = 0;
-  for (const rankSize of rankCounts) maxRankSize = Math.max(maxRankSize, rankSize);
-
   const margin = 48;
   const rankGap = direction === 'horizontal' ? 110 : 90;
   const nodeGap = 44;
-  const rankStep =
-    (direction === 'horizontal'
-      ? APPLICATION_MAP_LAYOUT_NODE_WIDTH
-      : APPLICATION_MAP_LAYOUT_NODE_HEIGHT) + rankGap;
-  const laneStep =
-    (direction === 'horizontal'
-      ? APPLICATION_MAP_LAYOUT_NODE_HEIGHT
-      : APPLICATION_MAP_LAYOUT_NODE_WIDTH) + nodeGap;
+  for (let rank = 0; rank < rankCounts.length; rank += 1) {
+    rankSecondarySizes[rank] =
+      rankSecondarySizes[rank]! + Math.max(0, rankCounts[rank]! - 1) * nodeGap;
+  }
+  const maximumSecondarySize = Math.max(0, ...rankSecondarySizes);
+  const rankPrimaryOffsets = new Float64Array(maximumRank + 1);
+  let primaryCursor = margin;
+  for (let rank = 0; rank <= maximumRank; rank += 1) {
+    rankPrimaryOffsets[rank] = primaryCursor;
+    primaryCursor += rankPrimarySizes[rank]! + rankGap;
+  }
 
   const positions = topology.nodeIds.map((id, index) => {
     const rank = ranks[index]!;
-    const lane = rankOffsets[rank]!;
-    rankOffsets[rank] = lane + 1;
-    const rankSize = rankCounts[rank]!;
-    // Centre shorter layers around the longest one. This retains a readable
-    // hierarchical grid without performing crossing minimisation.
-    const laneOffset = ((maxRankSize - rankSize) * laneStep) / 2;
-    const primary = margin + rank * rankStep;
-    const secondary = margin + laneOffset + lane * laneStep;
+    const nodePrimarySize =
+      direction === 'horizontal' ? topology.nodeWidths[index]! : topology.nodeHeights[index]!;
+    const nodeSecondarySize =
+      direction === 'horizontal' ? topology.nodeHeights[index]! : topology.nodeWidths[index]!;
+    const primary = rankPrimaryOffsets[rank]! + (rankPrimarySizes[rank]! - nodePrimarySize) / 2;
+    const laneOffset = (maximumSecondarySize - rankSecondarySizes[rank]!) / 2;
+    const secondary = margin + laneOffset + rankOffsets[rank]!;
+    rankOffsets[rank] = rankOffsets[rank]! + nodeSecondarySize + nodeGap;
     return direction === 'horizontal'
       ? { id, x: primary, y: secondary }
       : { id, x: secondary, y: primary };

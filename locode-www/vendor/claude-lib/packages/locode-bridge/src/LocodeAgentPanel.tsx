@@ -136,7 +136,12 @@ import {
   createLocodeRuntimeIdentity,
 } from './runtimeIdentity.js';
 import type { CreateLocodeAgentPluginOptions } from './plugin.js';
-import { subscribeLocodeAgentCompose } from './composeBridge.js';
+import { subscribeLocodeAgentCompose, type LocodeAgentComposeRequest } from './composeBridge.js';
+import { IndexedDbStageRepository } from './indexedDbStageRepository.js';
+import {
+  controlActiveApplicationMapPlan,
+  setActiveApplicationMapPlanService,
+} from './applicationMapPlanBridge.js';
 import {
   LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
   LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
@@ -388,6 +393,7 @@ export interface LocodeAgentPanelProps {
 
 export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelProps) {
   const bus = useMemo(() => createWebUiEventBus(), []);
+  const stageRepository = useMemo(() => new IndexedDbStageRepository(), []);
   const projectId = options.getProjectId();
   const workspaceReady = options.isWorkspaceReady?.() ?? true;
   const enabledAgentEngineIds = useMemo(
@@ -476,13 +482,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const [agentDebugRuntime, setAgentDebugRuntime] =
     useState<NonNullable<AgentDebugSnapshot['runtime']>>();
   const [prompt, setPrompt] = useState('');
-  useEffect(
-    () =>
-      subscribeLocodeAgentCompose((request) => {
-        setPrompt(request.prompt);
-      }),
-    [],
-  );
+  const [composeTask, setComposeTask] = useState<LocodeAgentComposeRequest>();
+  const composeTaskRef = useRef<LocodeAgentComposeRequest | undefined>(undefined);
   const [attachments, setAttachments] = useState<RuntimeAttachment[]>([]);
   const [attachmentHistory, setAttachmentHistory] = useState<WebAttachmentRecord[]>([]);
   const [workspaceFiles, setWorkspaceFiles] = useState<
@@ -491,6 +492,33 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const attachmentsRef = useRef<RuntimeAttachment[]>([]);
   const workspaceFilesRef = useRef<Awaited<ReturnType<LocodeWorkspaceAdapter['listFiles']>>>([]);
   const [timelineItems, setTimelineItems] = useState<TimelineItem[]>([]);
+  useEffect(
+    () =>
+      subscribeLocodeAgentCompose((request) => {
+        composeTaskRef.current = request;
+        setComposeTask(request);
+        setPrompt(request.prompt);
+        if (request.taskKind) {
+          appendLocalSystemMessageToState(
+            setTimelineItems,
+            request.taskKind === 'application-map-plan' ? '网站地图规划任务' : '节点实现任务',
+            [
+              request.mode ? `模式：${request.mode}` : undefined,
+              request.applicationMapRevision !== undefined
+                ? `地图 revision：${request.applicationMapRevision}`
+                : undefined,
+              request.selectedNodeIds?.length
+                ? `节点：${request.selectedNodeIds.join('、')}`
+                : undefined,
+              '任务已放入输入框，确认或补充要求后发送。',
+            ]
+              .filter(Boolean)
+              .join('\n'),
+          );
+        }
+      }),
+    [],
+  );
   const [rawEvents, setRawEvents] = useState<RuntimeEventRecord[]>([]);
   const [pendingPermissions, setPendingPermissions] = useState<PermissionRequestEvent[]>([]);
   const pendingPermissionsRef = useRef<PermissionRequestEvent[]>([]);
@@ -968,20 +996,38 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           },
         },
         locodeArtifactService: locodeContext?.applicationId
-          ? new LocodeArtifactService({
-              applicationId: locodeContext.applicationId,
-              baseUrl:
-                typeof window !== 'undefined' && window.location?.origin
-                  ? window.location.origin
-                  : undefined,
-              apiPrefix: resolveBrowserLocodeApiPrefix(),
-              authToken: readLocodeAccessToken(),
-              fetchImpl:
-                typeof window !== 'undefined' && typeof window.fetch === 'function'
-                  ? window.fetch.bind(window)
-                  : undefined,
-              credentials: 'include',
-            })
+          ? (() => {
+              const service = new LocodeArtifactService({
+                applicationId: locodeContext.applicationId,
+                baseUrl:
+                  typeof window !== 'undefined' && window.location?.origin
+                    ? window.location.origin
+                    : undefined,
+                apiPrefix: resolveBrowserLocodeApiPrefix(),
+                authToken: readLocodeAccessToken(),
+                fetchImpl:
+                  typeof window !== 'undefined' && typeof window.fetch === 'function'
+                    ? window.fetch.bind(window)
+                    : undefined,
+                credentials: 'include',
+                stageRepository,
+                onApplicationMapPlanUpdate: async (session) => {
+                  await pluginContextRef.current.commands?.execute?.(
+                    'applicationMap.planSessionUpdated',
+                    session,
+                  );
+                },
+              });
+              setActiveApplicationMapPlanService(service);
+              void service.getApplicationMapPlan().then((result) => {
+                if (!result.session) return;
+                return pluginContextRef.current.commands?.execute?.(
+                  'applicationMap.planSessionUpdated',
+                  result.session,
+                );
+              });
+              return service;
+            })()
           : undefined,
         refreshWorkspace: async () => {
           optionsRef.current.refreshWorkspace?.();
@@ -2271,6 +2317,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   ) {
     const nextHost = hostRef.current;
     if (!nextHost || running) return;
+    const structuredTask = composeTaskRef.current;
+    composeTaskRef.current = undefined;
+    setComposeTask(undefined);
     let inputAttachments = options.attachments ?? attachments;
     if (inputAttachments.length > 0) {
       const pruned = await pruneMissingWorkspaceAttachments(
@@ -2360,7 +2409,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     try {
       const designPlanFilePath =
         runtimeChatMode === 'design' ? await ensureDesignPlanFilePath(nextHost, text) : undefined;
-      const locodePrompt = buildLocodePrompt(
+      const baseLocodePrompt = buildLocodePrompt(
         text,
         optionsRef.current,
         pluginContextRef.current,
@@ -2369,6 +2418,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         designPlanFilePath,
         nextHost.engineId,
       );
+      const locodePrompt = structuredTask
+        ? `${baseLocodePrompt}\n\n<locode_structured_task>\n${JSON.stringify(structuredTask)}\n</locode_structured_task>`
+        : baseLocodePrompt;
       const inputText = migration.prompt ? `${migration.prompt}\n\n${locodePrompt}` : locodePrompt;
       const inputMetadata = {
         source: 'locode',
@@ -2378,6 +2430,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         pageWorkflowProtocolVersion: nextHost.runtimeIdentity.pageWorkflowProtocolVersion,
         toolRegistryFingerprint: nextHost.runtimeIdentity.toolRegistryFingerprint,
         pageWorkflowMigrationCount: migration.count,
+        ...(structuredTask ? { structuredTask } : {}),
       };
       const input =
         inputAttachments.length > 0
@@ -2825,6 +2878,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     if (!nextHost || !running) return;
     stopRequestedRef.current = true;
     nextHost.session.interrupt('Stopped by user.');
+    void controlActiveApplicationMapPlan('pause').catch(() => undefined);
   }
 
   async function createNewSession() {
@@ -3057,6 +3111,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
             ? commandSuggestions.find((item) => !item.disabled)?.command
             : undefined,
           statusItems: [
+            composeTask?.taskKind === 'application-map-plan'
+              ? '网站地图规划待确认'
+              : composeTask?.taskKind === 'application-map-realize'
+                ? '节点实现待确认'
+                : '',
             descriptorForAgentEngine(activeEngineId).label,
             options.getProjectName?.() ?? projectId,
             `${workspaceFiles.length} files`,

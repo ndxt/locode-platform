@@ -6,17 +6,45 @@ import type {
 
 export const APPLICATION_MAP_NODE_WIDTH = 248;
 export const APPLICATION_MAP_NODE_HEIGHT = 120;
-export const APPLICATION_MAP_SURFACE_NODE_HEIGHT = 216;
+export const APPLICATION_MAP_SURFACE_CHROME_HEIGHT = 113;
+export const APPLICATION_MAP_SURFACE_COLLAPSED_HEIGHT = 126;
+export const APPLICATION_MAP_FEATURE_ROW_HEIGHT = 21;
+export const APPLICATION_MAP_FEATURES_TOP = 81;
 
-export function getApplicationMapNodeSize(node: Pick<ApplicationMapNode, 'kind'>): {
+export function getApplicationMapNodeSize(node: ApplicationMapNode): {
   width: number;
   height: number;
 } {
+  const height =
+    node.kind !== 'surface'
+      ? APPLICATION_MAP_NODE_HEIGHT
+      : node.collapsed === true
+        ? APPLICATION_MAP_SURFACE_COLLAPSED_HEIGHT
+        : Math.max(
+            APPLICATION_MAP_SURFACE_COLLAPSED_HEIGHT + APPLICATION_MAP_FEATURE_ROW_HEIGHT,
+            APPLICATION_MAP_SURFACE_CHROME_HEIGHT +
+              Math.max(1, node.features.length) * APPLICATION_MAP_FEATURE_ROW_HEIGHT,
+          );
   return {
     width: APPLICATION_MAP_NODE_WIDTH,
-    height:
-      node.kind === 'surface' ? APPLICATION_MAP_SURFACE_NODE_HEIGHT : APPLICATION_MAP_NODE_HEIGHT,
+    height,
   };
+}
+
+export function getApplicationMapFeatureAnchorY(
+  node: ApplicationMapNode,
+  featureId?: string,
+): number {
+  const size = getApplicationMapNodeSize(node);
+  if (node.kind !== 'surface' || node.collapsed === true || !featureId) return size.height / 2;
+  const index = node.features.findIndex((feature) => feature.id === featureId);
+  if (index < 0) return size.height / 2;
+  return Math.min(
+    size.height - 20,
+    APPLICATION_MAP_FEATURES_TOP +
+      index * APPLICATION_MAP_FEATURE_ROW_HEIGHT +
+      APPLICATION_MAP_FEATURE_ROW_HEIGHT / 2,
+  );
 }
 
 export interface ApplicationMapBezierGeometry {
@@ -41,14 +69,15 @@ export interface ApplicationMapRect {
  * jumping when it becomes hovered or reconnectable.
  */
 export function getApplicationMapBezierGeometry(
-  sourceNode: Pick<ApplicationMapNode, 'position' | 'kind'>,
-  targetNode: Pick<ApplicationMapNode, 'position' | 'kind'>,
+  sourceNode: ApplicationMapNode,
+  targetNode: ApplicationMapNode,
+  sourceFeatureId?: string,
 ): ApplicationMapBezierGeometry {
   const sourceSize = getApplicationMapNodeSize(sourceNode);
   const targetSize = getApplicationMapNodeSize(targetNode);
   const source = {
     x: sourceNode.position.x + sourceSize.width,
-    y: sourceNode.position.y + sourceSize.height / 2,
+    y: sourceNode.position.y + getApplicationMapFeatureAnchorY(sourceNode, sourceFeatureId),
   };
   const target = {
     x: targetNode.position.x,
@@ -76,12 +105,14 @@ export function getApplicationMapBezierGeometryFromPoints(
 }
 
 export function getApplicationMapEdgeGeometry(
-  edge: Pick<ApplicationMapEdge, 'source' | 'target'>,
+  edge: Pick<ApplicationMapEdge, 'source' | 'target' | 'sourceFeatureId'>,
   nodesById: ReadonlyMap<string, ApplicationMapNode>,
 ): ApplicationMapBezierGeometry | undefined {
   const source = nodesById.get(edge.source);
   const target = nodesById.get(edge.target);
-  return source && target ? getApplicationMapBezierGeometry(source, target) : undefined;
+  return source && target
+    ? getApplicationMapBezierGeometry(source, target, edge.sourceFeatureId)
+    : undefined;
 }
 
 export function evaluateApplicationMapBezier(

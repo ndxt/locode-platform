@@ -82,4 +82,19 @@ describe('ApplicationMapEdge', () => {
     renderEdge({ labelsVisible: true });
     expect(screen.getByText('路由')).toBeInTheDocument();
   });
+
+  it('renders the action label together with its drawer presentation badge', () => {
+    render(
+      <ApplicationMapEdgeLabelsProvider visible>
+        <ApplicationMapEdge
+          {...edgeProps}
+          label="查看详情"
+          data={{ relation: 'opens', syncStatus: 'in-sync', presentation: 'drawer' }}
+        />
+      </ApplicationMapEdgeLabelsProvider>,
+    );
+
+    expect(screen.getByText('查看详情')).toBeInTheDocument();
+    expect(screen.getByText('抽屉')).toHaveClass('application-map-edge__presentation', 'is-drawer');
+  });
 });

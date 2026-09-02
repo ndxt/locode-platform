@@ -1,6 +1,7 @@
 import {
   APPLICATION_MAP_SCHEMA_VERSION,
   createEmptyApplicationMapState,
+  normalizeApplicationMapState,
   validateApplicationMapState,
   type ApplicationMapAnyState,
   type ApplicationMapGraph,
@@ -26,7 +27,9 @@ function asState(value: unknown, applicationId: string): ApplicationMapAnyState 
   if (!validation.ok) {
     throw new Error(validation.issues.map((item) => item.message).join('；'));
   }
-  return state;
+  return state.schemaVersion === APPLICATION_MAP_SCHEMA_VERSION
+    ? normalizeApplicationMapState(state)
+    : state;
 }
 
 export async function loadApplicationMap(

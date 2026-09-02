@@ -1,6 +1,10 @@
 import React, { createContext, useContext, useState } from 'react';
 import { BaseEdge, EdgeLabelRenderer, type Edge, type EdgeProps } from '@xyflow/react';
-import type { ApplicationMapRelation, ApplicationMapSyncStatus } from '@shenbi/application-map';
+import type {
+  ApplicationMapPresentation,
+  ApplicationMapRelation,
+  ApplicationMapSyncStatus,
+} from '@shenbi/application-map';
 import {
   applicationMapBezierPath,
   getApplicationMapBezierGeometryFromPoints,
@@ -10,6 +14,7 @@ import { APPLICATION_MAP_RELATION_COLORS } from './edge-style';
 export interface ApplicationMapFlowEdgeData extends Record<string, unknown> {
   relation: ApplicationMapRelation;
   syncStatus: ApplicationMapSyncStatus;
+  presentation?: ApplicationMapPresentation | undefined;
 }
 
 export type ApplicationMapFlowEdge = Edge<ApplicationMapFlowEdgeData, 'applicationMap'>;
@@ -51,6 +56,8 @@ function ApplicationMapEdgeComponent({
   const path = applicationMapBezierPath(geometry);
   const showLabel = Boolean(label) && (labelsVisible || selected || hovered);
   const relation = data?.relation ?? 'custom';
+  const presentationLabel =
+    data?.presentation === 'modal' ? '弹窗' : data?.presentation === 'drawer' ? '抽屉' : undefined;
 
   return (
     <>
@@ -76,7 +83,12 @@ function ApplicationMapEdgeComponent({
               transform: `translate(-50%, -50%) translate(${geometry.label.x}px, ${geometry.label.y}px)`,
             }}
           >
-            {label}
+            <span>{label}</span>
+            {presentationLabel ? (
+              <em className={`application-map-edge__presentation is-${data?.presentation}`}>
+                {presentationLabel}
+              </em>
+            ) : null}
           </div>
         </EdgeLabelRenderer>
       ) : null}

@@ -32,6 +32,8 @@ import {
   GitCompareArrows,
   LayoutDashboard,
   LoaderCircle,
+  Pause,
+  Play,
   Plus,
   Redo2,
   RefreshCw,
@@ -50,6 +52,8 @@ import {
   type ApplicationMapFeaturePoint,
   type ApplicationMapGraph,
   type ApplicationMapImplementationResource,
+  type ApplicationMapPlanNodeProgress,
+  type ApplicationMapPlanSession,
   type ApplicationMapNode as ApplicationMapNodeContract,
   type ApplicationMapNodeKind,
   type ApplicationMapRelation,
@@ -229,10 +233,11 @@ function relationFor(
   return 'contains';
 }
 
-function titleFor(kind: ApplicationMapNodeKind, surfaceKind?: ApplicationMapSurfaceKind): string {
+function titleFor(kind: ApplicationMapNodeKind, pageType?: string): string {
   if (kind !== 'surface') return NODE_TITLES[kind];
-  if (surfaceKind === 'drawer') return '新抽屉界面';
-  if (surfaceKind === 'modal') return '新弹窗界面';
+  if (pageType === 'list') return '新列表页面';
+  if (pageType === 'form') return '新表单页面';
+  if (pageType === 'detail') return '新详情页面';
   return '新页面';
 }
 
@@ -261,13 +266,39 @@ function isRuntimeNodeVisible(runtime: ApplicationMapRuntime, nodeId: string): b
   return runtime.nodesById.has(nodeId);
 }
 
+function getBoundImplementationResourceCount(
+  runtime: ApplicationMapRuntime,
+  node: ApplicationMapNodeContract,
+): number {
+  const referencedResourceIds = new Set<string>();
+  if (node.kind === 'surface') {
+    for (const feature of node.features) {
+      for (const resourceId of feature.implementationResourceIds ?? []) {
+        referencedResourceIds.add(resourceId);
+      }
+      for (const evidence of feature.observed?.evidence ?? []) {
+        if (evidence.role === 'api' && evidence.refId) referencedResourceIds.add(evidence.refId);
+      }
+    }
+  }
+  let boundApiCount = 0;
+  for (const resource of runtime.graphMeta.implementationResources) {
+    if (resource.binding && referencedResourceIds.has(resource.id)) boundApiCount += 1;
+  }
+  return boundApiCount;
+}
+
 function runtimeNodeToFlowNode(
   runtime: ApplicationMapRuntime,
   node: ApplicationMapNodeContract,
   selectedNodeId?: string,
   selectedFeatureId?: string,
   onSelectFeature?: (surfaceId: string, featureId: string) => void,
+  onToggleCollapsed?: (surfaceId: string) => void,
+  planProgress?: ApplicationMapPlanNodeProgress,
+  onRetryPlanNode?: (surfaceId: string) => void,
 ): MapFlowNode {
+  const boundApiCount = getBoundImplementationResourceCount(runtime, node);
   return {
     id: node.id,
     type: 'applicationMap',
@@ -276,8 +307,12 @@ function runtimeNodeToFlowNode(
     data: {
       mapNode: node,
       apiCount: runtime.apiCallCountByNodeId.get(node.id) ?? 0,
+      boundApiCount,
       ...(selectedFeatureId ? { selectedFeatureId } : {}),
       ...(onSelectFeature ? { onSelectFeature } : {}),
+      ...(onToggleCollapsed ? { onToggleCollapsed } : {}),
+      ...(planProgress ? { planProgress } : {}),
+      ...(onRetryPlanNode ? { onRetryPlanNode } : {}),
     },
   };
 }
@@ -287,6 +322,7 @@ function runtimeEdgeToFlowEdge(edge: ApplicationMapEdge, selected = false): MapF
     id: edge.id,
     source: edge.source,
     target: edge.target,
+    ...(edge.sourceFeatureId ? { sourceHandle: `feature:${edge.sourceFeatureId}` } : {}),
     label: edge.label || RELATION_LABELS[edge.relation],
     type: 'applicationMap',
     reconnectable: true,
@@ -298,6 +334,7 @@ function runtimeEdgeToFlowEdge(edge: ApplicationMapEdge, selected = false): MapF
     data: {
       relation: edge.relation,
       syncStatus: edge.syncStatus ?? 'in-sync',
+      presentation: edge.presentation ?? 'page',
     },
   };
 }
@@ -465,6 +502,8 @@ function ApplicationMapWorkspaceInner({
   const [selectedNodeId, setSelectedNodeId] = useState<string>();
   const [selectedFeatureId, setSelectedFeatureId] = useState<string>();
   const [implementationExpanded, setImplementationExpandedState] = useState(false);
+  const [planSession, setPlanSession] = useState<ApplicationMapPlanSession>();
+  const [followGeneration, setFollowGeneration] = useState(false);
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
   const [layouting, setLayouting] = useState(false);
@@ -492,9 +531,19 @@ function ApplicationMapWorkspaceInner({
   const selectedNodeIdRef = useRef<string | undefined>(undefined);
   const selectedFeatureIdRef = useRef<string | undefined>(undefined);
   const implementationExpandedRef = useRef(false);
+  const planSessionRef = useRef<ApplicationMapPlanSession | undefined>(undefined);
+  const lastFollowedPlanNodeRef = useRef<string | undefined>(undefined);
   const selectFeatureCallbackRef = useRef<(surfaceId: string, featureId: string) => void>(() => {});
   const flowSelectFeature = useCallback((surfaceId: string, featureId: string) => {
     selectFeatureCallbackRef.current(surfaceId, featureId);
+  }, []);
+  const toggleCollapsedCallbackRef = useRef<(surfaceId: string) => void>(() => {});
+  const flowToggleCollapsed = useCallback((surfaceId: string) => {
+    toggleCollapsedCallbackRef.current(surfaceId);
+  }, []);
+  const retryPlanNodeCallbackRef = useRef<(surfaceId: string) => void>(() => {});
+  const flowRetryPlanNode = useCallback((surfaceId: string) => {
+    retryPlanNodeCallbackRef.current(surfaceId);
   }, []);
   const pendingPositionsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
   const canvasViewportRef = useRef<Viewport>({ x: 0, y: 0, zoom: 1 });
@@ -728,14 +777,20 @@ function ApplicationMapWorkspaceInner({
         const selected = mapNode.id === selectedNodeIdRef.current;
         const selectedFeatureForNode = selected ? selectedFeatureIdRef.current : undefined;
         const apiCount = nextRuntime.apiCallCountByNodeId.get(mapNode.id) ?? 0;
+        const boundApiCount = getBoundImplementationResourceCount(nextRuntime, mapNode);
+        const planProgress = planSessionRef.current?.nodeStates[mapNode.id];
         const transientPosition = transientPositions?.get(mapNode.id);
         const position = transientPosition ?? mapNode.position;
         if (
           existing &&
           existing.data.mapNode === mapNode &&
           existing.data.apiCount === apiCount &&
+          existing.data.boundApiCount === boundApiCount &&
           existing.data.selectedFeatureId === selectedFeatureForNode &&
           existing.data.onSelectFeature === flowSelectFeature &&
+          existing.data.onToggleCollapsed === flowToggleCollapsed &&
+          existing.data.planProgress === planProgress &&
+          existing.data.onRetryPlanNode === flowRetryPlanNode &&
           existing.position.x === position.x &&
           existing.position.y === position.y &&
           existing.selected === selected &&
@@ -751,6 +806,9 @@ function ApplicationMapWorkspaceInner({
           selectedNodeIdRef.current,
           selectedFeatureForNode,
           flowSelectFeature,
+          flowToggleCollapsed,
+          planProgress,
+          flowRetryPlanNode,
         );
         return transientPosition
           ? { ...nextNode, position: transientPosition, dragging: existing?.dragging ?? true }
@@ -795,7 +853,7 @@ function ApplicationMapWorkspaceInner({
       replaceFlowNodes(completeNext);
       return true;
     },
-    [flowSelectFeature, nodeIndex, replaceFlowNodes],
+    [flowRetryPlanNode, flowSelectFeature, flowToggleCollapsed, nodeIndex, replaceFlowNodes],
   );
 
   const refreshInteractiveFlowEdges = useCallback(
@@ -856,11 +914,12 @@ function ApplicationMapWorkspaceInner({
           surface?.kind === 'surface'
             ? surface.features.find((item) => item.id === selectedFeatureIdRef.current)
             : undefined;
-        const resourceIds = new Set(
-          feature?.observed?.evidence
+        const resourceIds = new Set([
+          ...(feature?.implementationResourceIds ?? []),
+          ...(feature?.observed?.evidence
             ?.filter((item) => item.role === 'api' && item.refId)
-            .map((item) => item.refId!) ?? [],
-        );
+            .map((item) => item.refId!) ?? []),
+        ]);
         if (surface?.kind === 'surface' && feature) {
           for (const resource of current.graphMeta.implementationResources) {
             if (resourceIds.has(resource.id)) {
@@ -1228,6 +1287,31 @@ function ApplicationMapWorkspaceInner({
     ],
   );
 
+  const applyPlanSession = useCallback(
+    (session: ApplicationMapPlanSession) => {
+      if (!applicationId || session.applicationId !== applicationId) return;
+      planSessionRef.current = session;
+      setPlanSession(session);
+      if (session.status === 'discarded') {
+        const official = serverStateRef.current;
+        if (official) {
+          installRuntime(
+            createApplicationMapRuntime(official.draft),
+            true,
+            official.baseline?.graph,
+          );
+        }
+        return;
+      }
+      installRuntime(
+        createApplicationMapRuntime(session.proposal),
+        true,
+        serverStateRef.current?.baseline?.graph,
+      );
+    },
+    [applicationId, installRuntime],
+  );
+
   const fitApplicationMap = useCallback((duration = 220) => {
     const current = runtimeRef.current;
     const instance = flowRef.current;
@@ -1432,6 +1516,10 @@ function ApplicationMapWorkspaceInner({
   }, [applicationId]);
 
   const save = useCallback(async (): Promise<ApplicationMapState | undefined> => {
+    if (planSessionRef.current && planSessionRef.current.status !== 'discarded') {
+      feedback.notifications?.info?.('AI 规划仍在临时方案中，请先暂存并确认后再写入正式地图');
+      return undefined;
+    }
     const currentRuntime = runtimeRef.current;
     const currentState = serverStateRef.current;
     if (
@@ -1506,10 +1594,19 @@ function ApplicationMapWorkspaceInner({
         if (mountedRef.current) setSaving(false);
       }
     }
-  }, [applicationId, conflict, pluginContext, publishRuntime]);
+  }, [applicationId, conflict, feedback.notifications, pluginContext, publishRuntime]);
 
   useEffect(() => {
-    if (!dirty || conflict || saving || loading || interacting || layouting || historyApplying)
+    if (
+      !dirty ||
+      conflict ||
+      saving ||
+      loading ||
+      interacting ||
+      layouting ||
+      historyApplying ||
+      (planSession && planSession.status !== 'discarded')
+    )
       return undefined;
     const timer = window.setTimeout(() => void save(), 1000);
     return () => window.clearTimeout(timer);
@@ -1520,6 +1617,7 @@ function ApplicationMapWorkspaceInner({
     interacting,
     layouting,
     loading,
+    planSession,
     runtime?.mutationVersion,
     save,
     saving,
@@ -1658,6 +1756,7 @@ function ApplicationMapWorkspaceInner({
       position?: { x: number; y: number },
       parentId?: string,
       surfaceKind?: ApplicationMapSurfaceKind,
+      pageType?: string,
     ) => {
       const current = runtimeRef.current;
       if (!current) return;
@@ -1665,7 +1764,7 @@ function ApplicationMapWorkspaceInner({
       const id = createId(kind);
       const baseNode = {
         id,
-        title: titleFor(kind, surfaceKind),
+        title: titleFor(kind, pageType),
         position:
           position ??
           (parent
@@ -1679,7 +1778,13 @@ function ApplicationMapWorkspaceInner({
       };
       const newNode: ApplicationMapNodeContract =
         kind === 'surface'
-          ? { ...baseNode, kind, surfaceKind: surfaceKind ?? 'page', features: [] }
+          ? {
+              ...baseNode,
+              kind,
+              surfaceKind: 'page',
+              ...(pageType ? { pageType } : {}),
+              features: [],
+            }
           : { ...baseNode, kind };
       const patches: ApplicationMapPatch[] = [createNodeUpsertPatch(newNode)];
       if (parent) {
@@ -1873,6 +1978,11 @@ function ApplicationMapWorkspaceInner({
     },
     [commitRuntimeBatch],
   );
+  toggleCollapsedCallbackRef.current = (surfaceId) => {
+    updateNode(surfaceId, (node) =>
+      node.kind === 'surface' ? { ...node, collapsed: node.collapsed !== true } : node,
+    );
+  };
 
   const selectNode = useCallback(
     (nodeId?: string) => {
@@ -1893,6 +2003,23 @@ function ApplicationMapWorkspaceInner({
       { zoom: Math.min(1.2, Math.max(0.75, currentZoom)), duration: 260 },
     );
   }, []);
+
+  useEffect(() => {
+    if (!followGeneration || !planSession) {
+      lastFollowedPlanNodeRef.current = undefined;
+      return;
+    }
+    const generatingNodeId = Object.entries(planSession.nodeStates).find(
+      ([, progress]) => progress.status === 'generating',
+    )?.[0];
+    if (!generatingNodeId) {
+      lastFollowedPlanNodeRef.current = undefined;
+      return;
+    }
+    if (lastFollowedPlanNodeRef.current === generatingNodeId) return;
+    lastFollowedPlanNodeRef.current = generatingNodeId;
+    focusNode(generatingNodeId);
+  }, [focusNode, followGeneration, planSession]);
 
   const scheduleViewportUiUpdate = useCallback(
     (viewport: Viewport) => {
@@ -2300,13 +2427,26 @@ function ApplicationMapWorkspaceInner({
       const current = runtimeRef.current;
       if (!applicationId || !current) return;
       const selected = selectedNodeId ? current.nodesById.get(selectedNodeId) : undefined;
+      const feature =
+        selected?.kind === 'surface' && selectedFeatureId
+          ? selected.features.find((item) => item.id === selectedFeatureId)
+          : undefined;
+      const implementationResourceIds = [
+        ...new Set([
+          ...(feature?.implementationResourceIds ?? []),
+          ...(feature?.observed?.evidence ?? [])
+            .filter((item) => item.role === 'api' && item.refId)
+            .map((item) => item.refId!),
+        ]),
+      ];
       const prompt = [
-        `请使用 Locode application_map_get 工具规划并完善应用 ${applicationId} 的网站地图。`,
+        `请使用 Locode application_map_plan_* 工具渐进式规划应用 ${applicationId} 的网站地图。`,
         `当前地图 revision=${serverStateRef.current?.revision ?? 0}，基线版本=${serverStateRef.current?.baseline?.version ?? '无'}。`,
         scope === 'selection' && selected
-          ? `仅聚焦界面或节点 ${selected.id}（${selected.title}），用自然语言 Markdown 完善用户功能点。`
-          : '从应用入口、菜单、页面/弹窗/抽屉界面及其功能点进行规划；接口只作为实现资源引用。',
-        '先 stage 返回结构化差异，不要直接 commit；等待我确认后再提交。',
+          ? `从节点 ${selected.id}（${selected.title}）继续，只读取该节点和一层上下文，并限定在这个分支。`
+          : '从需求和现有扫描事实形成骨架，然后严格按页面逐节点串行补充页面类型、功能点、说明和待实现接口。',
+        '扫描证据保持只读；不要生成 binding/observed。每个节点使用独立幂等 patch 和 proposal revision。',
+        '完成后只执行 plan_stage，等待我确认后再 application_map_commit，不要确认基线。',
       ].join('\n');
       try {
         await commandAccess.execute('workbench.openAuxiliaryPanel', {
@@ -2316,7 +2456,16 @@ function ApplicationMapWorkspaceInner({
           prompt,
           applicationId,
           applicationMapRevision: serverStateRef.current?.revision ?? 0,
+          taskId: createId('application-map-plan-task'),
+          taskKind: 'application-map-plan',
+          mode: scope === 'selection' ? 'continue' : 'document',
           selectedNodeIds: selected ? [selected.id] : [],
+          selectedFeatureIds: feature ? [feature.id] : [],
+          implementationResourceIds,
+          context: {
+            selectedTitle: selected?.title,
+            selectedPageType: selected?.kind === 'surface' ? selected.pageType : undefined,
+          },
         });
         if (result === undefined) throw new Error('AI Agents 命令不可用');
       } catch {
@@ -2324,8 +2473,69 @@ function ApplicationMapWorkspaceInner({
         feedback.notifications?.warning?.('AI Agents 当前不可用，规划提示词已复制到剪贴板');
       }
     },
-    [applicationId, commandAccess, feedback.notifications, selectedNodeId],
+    [applicationId, commandAccess, feedback.notifications, selectedFeatureId, selectedNodeId],
   );
+
+  const realize = useCallback(
+    async (scope: 'page' | 'api' | 'all') => {
+      const current = runtimeRef.current;
+      const selected = selectedNodeId ? current?.nodesById.get(selectedNodeId) : undefined;
+      if (!applicationId || selected?.kind !== 'surface') {
+        feedback.notifications?.warning?.('请先选择一个页面节点');
+        return;
+      }
+      const feature = selectedFeatureId
+        ? selected.features.find((item) => item.id === selectedFeatureId)
+        : undefined;
+      const features = feature ? [feature] : selected.features;
+      const resourceIds = [
+        ...new Set(
+          features.flatMap((item) => [
+            ...(item.implementationResourceIds ?? []),
+            ...(item.observed?.evidence ?? [])
+              .filter((evidence) => evidence.role === 'api' && evidence.refId)
+              .map((evidence) => evidence.refId!),
+          ]),
+        ),
+      ];
+      const action = scope === 'page' ? '生成页面' : scope === 'api' ? '生成接口' : '一键实现节点';
+      const prompt = [
+        `请为网站地图节点 ${selected.id}（${selected.title}）执行“${action}”。`,
+        scope === 'all'
+          ? '先逐个生成并校验所有缺失 API；任一 API 失败就暂停，不要继续页面。API 全部通过后再生成页面。'
+          : scope === 'api'
+            ? '只生成缺失接口，不修改页面。'
+            : '只生成页面；使用已绑定接口，不伪造缺失接口。',
+        '所有产物必须依次 validate、diff、stage，携带 applicationMapNodeId；接口还要携带 applicationMapResourceId。等待统一评审确认后再 commit。',
+      ].join('\n');
+      await commandAccess.execute('workbench.openAuxiliaryPanel', { panelId: 'locode-ai-agents' });
+      await commandAccess.execute('locode.aiAgents.compose', {
+        prompt,
+        taskId: createId('application-map-realize-task'),
+        taskKind: 'application-map-realize',
+        mode: scope,
+        applicationId,
+        applicationMapRevision: serverStateRef.current?.revision ?? 0,
+        selectedNodeIds: [selected.id],
+        selectedFeatureIds: features.map((item) => item.id),
+        implementationResourceIds: resourceIds,
+      });
+    },
+    [applicationId, commandAccess, feedback.notifications, selectedFeatureId, selectedNodeId],
+  );
+
+  const controlPlan = useCallback(
+    async (action: 'pause' | 'resume' | 'discard') => {
+      const result = await commandAccess.execute('locode.applicationMapPlan.control', { action });
+      if (result === undefined) feedback.notifications?.warning?.('AI Agents 当前不可用');
+    },
+    [commandAccess, feedback.notifications],
+  );
+
+  retryPlanNodeCallbackRef.current = (surfaceId) => {
+    applySelectedNodeId(surfaceId);
+    void askAi('selection');
+  };
 
   const controller = useMemo<ApplicationMapEditorController>(
     () => ({
@@ -2351,6 +2561,9 @@ function ApplicationMapWorkspaceInner({
       redo,
       exportDraft,
       askAi,
+      realize,
+      applyPlanSession,
+      controlPlan,
       rebuildLegacy,
     }),
     [
@@ -2358,8 +2571,10 @@ function ApplicationMapWorkspaceInner({
       addFeature,
       acceptObservedNode,
       askAi,
+      applyPlanSession,
       autoLayout,
       confirmBaseline,
+      controlPlan,
       deleteNode,
       deleteFeature,
       duplicateNode,
@@ -2367,6 +2582,7 @@ function ApplicationMapWorkspaceInner({
       focusNode,
       redo,
       rebuildLegacy,
+      realize,
       restoreBaseline,
       save,
       scan,
@@ -2380,19 +2596,28 @@ function ApplicationMapWorkspaceInner({
     ],
   );
 
+  const planProgressValues = Object.values(planSession?.nodeStates ?? {});
+  const planCompletedCount = planProgressValues.filter(
+    (progress) => progress.status === 'completed',
+  ).length;
+  const planTotalCount = planProgressValues.length;
+  const planIsOpen = Boolean(planSession && !['discarded', 'staged'].includes(planSession.status));
+  const planPreviewVisible = Boolean(planSession && planSession.status !== 'discarded');
   const statusText = loading
     ? '加载中'
-    : conflict
-      ? '保存冲突'
-      : saving
-        ? '保存中'
-        : historyApplying
-          ? '正在应用历史'
-          : dirty
-            ? '有未保存修改'
-            : serverState
-              ? `已保存 · r${serverState.revision}`
-              : '未加载';
+    : planSession && !['discarded'].includes(planSession.status)
+      ? `AI 方案 ${planSession.status} · ${planCompletedCount}/${planTotalCount}`
+      : conflict
+        ? '保存冲突'
+        : saving
+          ? '保存中'
+          : historyApplying
+            ? '正在应用历史'
+            : dirty
+              ? '有未保存修改'
+              : serverState
+                ? `已保存 · r${serverState.revision}`
+                : '未加载';
 
   useEffect(() => {
     let materializedGraph: ApplicationMapGraph | undefined;
@@ -2411,6 +2636,7 @@ function ApplicationMapWorkspaceInner({
       selectedNodeId,
       selectedFeatureId,
       implementationExpanded,
+      planSession,
       loading,
       scanning,
       saving,
@@ -2431,6 +2657,7 @@ function ApplicationMapWorkspaceInner({
     historyVersion,
     historyApplying,
     loading,
+    planSession,
     implementationExpanded,
     legacyState,
     remoteUpdateAvailable,
@@ -2447,15 +2674,25 @@ function ApplicationMapWorkspaceInner({
     const handleRemoteUpdate = (event: Event) => {
       const detail = (event as CustomEvent<{ applicationId?: string }>).detail;
       if (detail?.applicationId && detail.applicationId !== applicationId) return;
-      if (dirtyRef.current) {
+      if (planSessionRef.current?.status === 'staged') {
+        planSessionRef.current = undefined;
+        setPlanSession(undefined);
+        dirtyRef.current = false;
+        void loadServerRef.current('remote');
+        return;
+      }
+      if (dirtyRef.current || planSessionRef.current?.status === 'active') {
         setRemoteUpdateAvailable(true);
+        if (planSessionRef.current?.status === 'active') {
+          void controlPlan('pause');
+        }
       } else {
         void loadServerRef.current('remote');
       }
     };
     window.addEventListener('application-map-updated', handleRemoteUpdate);
     return () => window.removeEventListener('application-map-updated', handleRemoteUpdate);
-  }, [applicationId]);
+  }, [applicationId, controlPlan]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -2762,7 +2999,7 @@ function ApplicationMapWorkspaceInner({
           x: event.clientX,
           y: event.clientY,
         });
-        addNode(item.kind, position, undefined, item.surfaceKind);
+        addNode(item.kind, position, undefined, item.surfaceKind, item.pageType);
       } catch {
         // Ignore invalid external drag payloads.
       }
@@ -2991,6 +3228,34 @@ function ApplicationMapWorkspaceInner({
           <button type="button" onClick={() => void askAi('application')} title="使用 AI 规划应用">
             <Bot size={14} /> AI 规划
           </button>
+          {planSession && !['discarded'].includes(planSession.status) ? (
+            <span className="application-map-toolbar__plan-progress" title="AI 逐节点生成进度">
+              {planCompletedCount}/{planTotalCount}
+            </span>
+          ) : null}
+          {planIsOpen ? (
+            <>
+              <button
+                type="button"
+                className={followGeneration ? 'is-active' : undefined}
+                onClick={() => setFollowGeneration((value) => !value)}
+                title={followGeneration ? '关闭跟随生成' : '跟随当前生成节点'}
+                aria-pressed={followGeneration}
+              >
+                <Focus size={14} /> 跟随
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void controlPlan(planSession?.status === 'paused' ? 'resume' : 'pause')
+                }
+                title={planSession?.status === 'paused' ? '继续 AI 规划' : '暂停 AI 规划'}
+              >
+                {planSession?.status === 'paused' ? <Play size={14} /> : <Pause size={14} />}
+                {planSession?.status === 'paused' ? '继续' : '暂停'}
+              </button>
+            </>
+          ) : null}
           <i />
           <button
             type="button"
@@ -3049,7 +3314,15 @@ function ApplicationMapWorkspaceInner({
           <i />
           <button
             type="button"
-            disabled={!dirty || loading || saving || layouting || conflict || historyApplying}
+            disabled={
+              !dirty ||
+              loading ||
+              saving ||
+              layouting ||
+              conflict ||
+              historyApplying ||
+              planPreviewVisible
+            }
             onClick={() => void save()}
             title="保存 Ctrl+S"
           >
@@ -3057,7 +3330,9 @@ function ApplicationMapWorkspaceInner({
           </button>
           <button
             type="button"
-            disabled={loading || saving || layouting || conflict || historyApplying}
+            disabled={
+              loading || saving || layouting || conflict || historyApplying || planPreviewVisible
+            }
             onClick={() => void confirmBaseline()}
             title="确认基线"
           >
@@ -3240,9 +3515,11 @@ function ApplicationMapWorkspaceInner({
           ) : null}
           {APPLICATION_MAP_PALETTE.filter((item) => item.kind !== 'entry').map((item) => (
             <button
-              key={`${item.kind}:${item.surfaceKind ?? ''}`}
+              key={`${item.kind}:${item.surfaceKind ?? ''}:${item.pageType ?? ''}`}
               type="button"
-              onClick={() => addNode(item.kind, undefined, contextMenu.nodeId, item.surfaceKind)}
+              onClick={() =>
+                addNode(item.kind, undefined, contextMenu.nodeId, item.surfaceKind, item.pageType)
+              }
             >
               <Plus size={13} /> {item.label}
             </button>

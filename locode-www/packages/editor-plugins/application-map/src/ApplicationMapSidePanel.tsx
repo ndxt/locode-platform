@@ -379,7 +379,7 @@ export function ApplicationMapSidePanel() {
             return (
               <button
                 type="button"
-                key={`${item.kind}:${item.surfaceKind ?? ''}`}
+                key={`${item.kind}:${item.surfaceKind ?? ''}:${item.pageType ?? ''}`}
                 draggable
                 onDragStart={(event) => {
                   event.dataTransfer.effectAllowed = 'copy';
@@ -391,6 +391,7 @@ export function ApplicationMapSidePanel() {
                     undefined,
                     snapshot.selectedNodeId,
                     item.surfaceKind,
+                    item.pageType,
                   )
                 }
               >
@@ -399,12 +400,6 @@ export function ApplicationMapSidePanel() {
                   {item.kind === 'menu' ? <Menu size={16} /> : null}
                   {item.kind === 'surface' && item.surfaceKind === 'page' ? (
                     <FileText size={16} />
-                  ) : null}
-                  {item.kind === 'surface' && item.surfaceKind === 'modal' ? (
-                    <Boxes size={16} />
-                  ) : null}
-                  {item.kind === 'surface' && item.surfaceKind === 'drawer' ? (
-                    <PanelRightOpen size={16} />
                   ) : null}
                 </span>
                 <span>

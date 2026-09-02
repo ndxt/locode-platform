@@ -13,6 +13,7 @@ import {
 const NODE_KINDS = new Set(['application', 'entry', 'menu', 'surface']);
 const SURFACE_KINDS = new Set(['page', 'modal', 'drawer']);
 const RELATIONS = new Set(['contains', 'routes', 'opens', 'navigates', 'custom']);
+const PRESENTATIONS = new Set(['page', 'modal', 'drawer']);
 const LEGACY_NODE_KINDS = new Set([
   'application',
   'entry',
@@ -254,6 +255,19 @@ function validateFeature(
   if (feature.observed !== undefined && !validObserved(feature.observed)) {
     issue(issues, 'MAP_FEATURE_OBSERVED_INVALID', '功能点扫描事实结构无效', target);
   }
+  if (
+    feature.implementationResourceIds !== undefined &&
+    (!Array.isArray(feature.implementationResourceIds) ||
+      !feature.implementationResourceIds.every(isNonBlankString) ||
+      new Set(feature.implementationResourceIds).size !== feature.implementationResourceIds.length)
+  ) {
+    issue(
+      issues,
+      'MAP_FEATURE_RESOURCES_INVALID',
+      '功能点实现资源引用必须是无重复的非空字符串数组',
+      target,
+    );
+  }
 }
 
 export function validateApplicationMapGraph(
@@ -325,6 +339,9 @@ export function validateApplicationMapGraph(
           target,
         );
       }
+      if (node.pageType !== undefined && !isNonBlankString(node.pageType)) {
+        issue(issues, 'MAP_PAGE_TYPE_INVALID', '页面主类型必须是非空字符串', target);
+      }
       if (!Array.isArray(node.features)) {
         issue(issues, 'MAP_SURFACE_FEATURES_INVALID', '界面节点 features 必须是数组', target);
       } else {
@@ -347,10 +364,24 @@ export function validateApplicationMapGraph(
                 }
               });
             }
+            if (Array.isArray(feature.implementationResourceIds)) {
+              feature.implementationResourceIds.forEach((resourceId, resourceIndex) => {
+                if (isNonBlankString(resourceId)) {
+                  referencedResources.push({
+                    resourceId,
+                    target: `${featureTarget}.implementationResourceIds[${resourceIndex}]`,
+                  });
+                }
+              });
+            }
           }
         });
       }
-    } else if (node.surfaceKind !== undefined || node.features !== undefined) {
+    } else if (
+      node.surfaceKind !== undefined ||
+      node.pageType !== undefined ||
+      node.features !== undefined
+    ) {
       issue(
         issues,
         'MAP_NON_SURFACE_CONTENT_INVALID',
@@ -380,8 +411,27 @@ export function validateApplicationMapGraph(
         issue(issues, 'MAP_RESOURCE_KIND_INVALID', '当前只支持 api 实现资源', target);
       if (!isNonBlankString(resource.title))
         issue(issues, 'MAP_RESOURCE_TITLE_REQUIRED', '实现资源标题不能为空', target);
-      if (!validBinding(resource.binding))
-        issue(issues, 'MAP_RESOURCE_BINDING_INVALID', '实现资源绑定无效', target);
+      if (
+        resource.binding !== undefined
+          ? !validBinding(resource.binding)
+          : resource.syncStatus !== 'planned'
+      ) {
+        issue(
+          issues,
+          'MAP_RESOURCE_BINDING_INVALID',
+          '只有 planned 实现资源可以暂时没有绑定',
+          target,
+        );
+      }
+      if (
+        resource.descriptionMarkdown !== undefined &&
+        typeof resource.descriptionMarkdown !== 'string'
+      ) {
+        issue(issues, 'MAP_RESOURCE_DESCRIPTION_INVALID', '实现资源说明必须是字符串', target);
+      }
+      if (resource.origin !== undefined && !ORIGINS.has(String(resource.origin))) {
+        issue(issues, 'MAP_RESOURCE_ORIGIN_INVALID', '实现资源来源无效', target);
+      }
       if (resource.observed !== undefined && !validObserved(resource.observed)) {
         issue(issues, 'MAP_RESOURCE_OBSERVED_INVALID', '实现资源扫描事实无效', target);
       }
@@ -451,6 +501,9 @@ export function validateApplicationMapGraph(
     }
     if (!isOptionalString(edge.label) || !isOptionalString(edge.sourceKey)) {
       issue(issues, 'MAP_EDGE_METADATA_INVALID', '关系标签或来源键无效', target);
+    }
+    if (edge.presentation !== undefined && !PRESENTATIONS.has(String(edge.presentation))) {
+      issue(issues, 'MAP_EDGE_PRESENTATION_INVALID', '关系打开方式无效', target);
     }
   }
   validateDiagnosticsAndUnlinked(graph, issues);

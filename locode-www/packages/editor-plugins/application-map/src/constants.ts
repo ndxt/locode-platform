@@ -9,23 +9,32 @@ export interface ApplicationMapPaletteItem {
   kind: ApplicationMapNodeKind;
   label: string;
   description: string;
-  surfaceKind?: 'page' | 'modal' | 'drawer' | undefined;
+  surfaceKind?: 'page' | undefined;
+  pageType?: string | undefined;
 }
 
 export const APPLICATION_MAP_PALETTE: ApplicationMapPaletteItem[] = [
   { kind: 'entry', label: '应用入口', description: '用户进入应用的入口' },
   { kind: 'menu', label: '菜单', description: '导航菜单或业务分组' },
-  { kind: 'surface', surfaceKind: 'page', label: '页面', description: '列表、详情、表单或工作台' },
   {
     kind: 'surface',
-    surfaceKind: 'modal',
-    label: '弹窗',
-    description: '弹窗与内部表单或嵌套页面',
+    surfaceKind: 'page',
+    pageType: 'list',
+    label: '列表页面',
+    description: '查询条件、数据列表和行操作',
   },
   {
     kind: 'surface',
-    surfaceKind: 'drawer',
-    label: '抽屉',
-    description: '抽屉与内部详情或嵌套页面',
+    surfaceKind: 'page',
+    pageType: 'form',
+    label: '表单页面',
+    description: '录入、校验和提交业务数据',
+  },
+  {
+    kind: 'surface',
+    surfaceKind: 'page',
+    pageType: 'detail',
+    label: '详情页面',
+    description: '展示业务详情和关联操作',
   },
 ];

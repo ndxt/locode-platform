@@ -2,6 +2,7 @@ import { useCallback, useRef, useSyncExternalStore } from 'react';
 import type {
   ApplicationMapFeaturePoint,
   ApplicationMapGraph,
+  ApplicationMapPlanSession,
   ApplicationMapNode,
   ApplicationMapNodeKind,
   ApplicationMapStateV1,
@@ -17,6 +18,7 @@ export interface ApplicationMapEditorController {
     position?: { x: number; y: number },
     parentId?: string,
     surfaceKind?: ApplicationMapSurfaceKind,
+    pageType?: string,
   ) => void;
   addFeature: (surfaceId: string) => void;
   deleteFeature: (surfaceId: string, featureId: string) => void;
@@ -43,6 +45,9 @@ export interface ApplicationMapEditorController {
   redo: () => void;
   exportDraft: () => void;
   askAi: (scope: 'application' | 'selection') => Promise<void>;
+  realize: (scope: 'page' | 'api' | 'all') => Promise<void>;
+  applyPlanSession: (session: ApplicationMapPlanSession) => void;
+  controlPlan: (action: 'pause' | 'resume' | 'discard') => Promise<void>;
   rebuildLegacy: () => Promise<void>;
 }
 
@@ -64,6 +69,7 @@ export interface ApplicationMapEditorSnapshot {
   selectedNodeId?: string | undefined;
   selectedFeatureId?: string | undefined;
   implementationExpanded: boolean;
+  planSession?: ApplicationMapPlanSession | undefined;
   loading: boolean;
   scanning: boolean;
   saving: boolean;

@@ -106,6 +106,7 @@ function edgeFingerprint(edge: ApplicationMapEdge): string {
     sourceFeatureId: edge.sourceFeatureId,
     relation: edge.relation,
     label: edge.label,
+    presentation: edge.presentation,
     sourceKey: edge.sourceKey,
   });
 }
@@ -114,17 +115,25 @@ function mergeImplementationResources(
   current: ApplicationMapGraph,
   scanned: ApplicationMapGraph,
   ignored: ReadonlySet<string>,
-): ApplicationMapImplementationResource[] {
+): {
+  resources: ApplicationMapImplementationResource[];
+  scannedResourceIdRemap: Map<string, string>;
+} {
   const scannedBySource = new Map(
-    scanned.implementationResources.map((resource) => [resource.binding.sourceKey, resource]),
+    scanned.implementationResources.flatMap((resource) =>
+      resource.binding ? [[resource.binding.sourceKey, resource] as const] : [],
+    ),
   );
+  const scannedResourceIdRemap = new Map<string, string>();
   const currentSources = new Set<string>();
   const resources: ApplicationMapImplementationResource[] = current.implementationResources.map(
     (resource) => {
-      const key = resource.binding.sourceKey;
+      const key = resource.binding?.sourceKey;
+      if (!key) return cloneApplicationMapValue(resource);
       currentSources.add(key);
       const next = scannedBySource.get(key);
       if (!next) return { ...cloneApplicationMapValue(resource), syncStatus: 'missing' as const };
+      scannedResourceIdRemap.set(next.id, resource.id);
       const merged = cloneApplicationMapValue(resource);
       merged.binding = cloneApplicationMapValue(next.binding);
       if (next.contract) merged.contract = cloneApplicationMapValue(next.contract);
@@ -136,16 +145,36 @@ function mergeImplementationResources(
     },
   );
   for (const resource of scanned.implementationResources) {
-    const key = resource.binding.sourceKey;
+    const key = resource.binding?.sourceKey;
     if (
-      currentSources.has(key) ||
-      ignored.has(key) ||
+      (key && (currentSources.has(key) || ignored.has(key))) ||
       resources.some((item) => item.id === resource.id)
     )
       continue;
     resources.push({ ...cloneApplicationMapValue(resource), syncStatus: 'unreviewed' });
+    scannedResourceIdRemap.set(resource.id, resource.id);
   }
-  return resources;
+  return { resources, scannedResourceIdRemap };
+}
+
+function remapFeatureResourceReferences(
+  feature: ApplicationMapFeaturePoint,
+  scannedResourceIdRemap: ReadonlyMap<string, string>,
+): ApplicationMapFeaturePoint {
+  const next = cloneApplicationMapValue(feature);
+  if (next.implementationResourceIds) {
+    next.implementationResourceIds = next.implementationResourceIds.map(
+      (id) => scannedResourceIdRemap.get(id) ?? id,
+    );
+  }
+  if (next.observed?.evidence) {
+    next.observed.evidence = next.observed.evidence.map((item) =>
+      item.role === 'api' && item.refId && scannedResourceIdRemap.has(item.refId)
+        ? { ...item, refId: scannedResourceIdRemap.get(item.refId)! }
+        : item,
+    );
+  }
+  return next;
 }
 
 export function mergeObservedApplicationMap(
@@ -258,11 +287,27 @@ export function mergeObservedApplicationMap(
     });
   }
 
+  const { resources, scannedResourceIdRemap } = mergeImplementationResources(
+    current,
+    scanned,
+    ignored,
+  );
+  const remappedNodes = nodes.map((node) =>
+    node.kind === 'surface'
+      ? {
+          ...node,
+          features: node.features.map((feature) =>
+            remapFeatureResourceReferences(feature, scannedResourceIdRemap),
+          ),
+        }
+      : node,
+  );
+
   return {
     ...cloneApplicationMapValue(current),
-    nodes,
+    nodes: remappedNodes,
     edges,
-    implementationResources: mergeImplementationResources(current, scanned, ignored),
+    implementationResources: resources,
     diagnostics: cloneApplicationMapValue(scanned.diagnostics),
     unlinkedResources: cloneApplicationMapValue(scanned.unlinkedResources),
   };

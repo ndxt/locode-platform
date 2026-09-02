@@ -5,6 +5,11 @@ import {
   LOCODE_APPLICATION_MAP_GET_TOOL_NAME,
   LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME,
   LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_PLAN_BEGIN_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_PLAN_CONTROL_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_PLAN_GET_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_PLAN_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_TOOLS,
   LocodeArtifactService,
   executeLocodeArtifactTool,
@@ -362,13 +367,31 @@ test('application map MCP v2 filters feature context and reports feature/resourc
 
   const focused = (await executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_GET_TOOL_NAME, {
     featureIds: ['query-feature'],
-    includeImplementationResources: true,
-  })) as { summary: Record<string, number>; draft: ReturnType<typeof graphV2> };
+  })) as {
+    summary: Record<string, number>;
+    draft: ReturnType<typeof graphV2>;
+    projection: { kind: string; stageable: boolean };
+  };
   assert.equal(focused.summary.schemaVersion, 2);
   assert.equal(focused.summary.featureCount, 1);
   assert.equal(focused.summary.implementationResourceCount, 1);
   assert.deepEqual(
     focused.draft.implementationResources.map((item) => item.id),
+    ['attendance-query-api'],
+  );
+  assert.deepEqual(focused.projection, { kind: 'focused', stageable: false });
+
+  const full = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_APPLICATION_MAP_GET_TOOL_NAME,
+    {},
+  )) as {
+    draft: ReturnType<typeof graphV2>;
+    projection: { kind: string; stageable: boolean };
+  };
+  assert.deepEqual(full.projection, { kind: 'full', stageable: true });
+  assert.deepEqual(
+    full.draft.implementationResources.map((item) => item.id),
     ['attendance-query-api'],
   );
 
@@ -397,4 +420,132 @@ test('application map MCP v2 filters feature context and reports feature/resourc
     mixed.issues.some((item) => item.code === 'MAP_SCHEMA_VERSION_MISMATCH'),
     true,
   );
+});
+
+test('progressive application map plan checkpoints one page at a time and stages without changing the formal revision', async () => {
+  const state = { schemaVersion: 2 as const, revision: 12, draft: graphV2() };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/api',
+    authToken: 'session-token',
+    fetchImpl: async (url) => {
+      const parsed = new URL(String(url));
+      if (parsed.pathname.endsWith('/app/module/applicationMap/app1')) {
+        return jsonResponse({ code: 0, data: state });
+      }
+      throw new Error(`Unexpected request: ${parsed.pathname}`);
+    },
+  });
+
+  const toolNames = LOCODE_ARTIFACT_TOOLS.map((tool) => tool.name);
+  for (const name of [
+    'application_map_plan_begin',
+    'application_map_plan_get',
+    'application_map_plan_apply_patch',
+    'application_map_plan_control',
+    'application_map_plan_stage',
+  ]) {
+    assert.equal(toolNames.includes(name), true, `${name} should be registered`);
+  }
+
+  const begun = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_APPLICATION_MAP_PLAN_BEGIN_TOOL_NAME,
+    {
+      mode: 'continue',
+      scope: { rootNodeIds: ['list-page'] },
+      requirementsSummary: '完善考勤申请列表及其查询接口。',
+    },
+  )) as { session: { planId: string; baseRevision: number; proposalRevision: number } };
+  assert.equal(begun.session.baseRevision, 12);
+  assert.equal(begun.session.proposalRevision, 0);
+
+  const patched = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME,
+    {
+      planId: begun.session.planId,
+      patch: {
+        patchId: 'plan-page-list-v1',
+        expectedProposalRevision: 0,
+        node: {
+          id: 'list-page',
+          pageType: 'list',
+          features: [
+            {
+              id: 'query-feature',
+              title: '查询考勤申请',
+              descriptionMarkdown: '输入查询条件，调用接口并刷新考勤申请列表。',
+              implementationResourceIds: ['attendance-query-api', 'planned-export-api'],
+            },
+          ],
+        },
+        implementationResources: [
+          {
+            id: 'planned-export-api',
+            title: '导出考勤申请接口',
+            descriptionMarkdown: '按当前条件导出。',
+            contract: { method: 'GET', path: '/attendance/applications/export' },
+          },
+        ],
+      },
+    },
+  )) as {
+    session: {
+      proposalRevision: number;
+      proposal: ReturnType<typeof graphV2>;
+      nodeStates: Record<string, { status: string }>;
+    };
+  };
+  assert.equal(patched.session.proposalRevision, 1);
+  assert.equal(patched.session.nodeStates['list-page']?.status, 'completed');
+  const plannedResource = patched.session.proposal.implementationResources.find(
+    (resource) => resource.id === 'planned-export-api',
+  );
+  assert.equal(plannedResource?.binding, undefined);
+  const patchedFeature = patched.session.proposal.nodes
+    .find((node) => node.id === 'list-page')
+    ?.features?.find((feature) => feature.id === 'query-feature');
+  assert.equal(patchedFeature?.binding?.sourceKey, 'page:list:query-button:onClick');
+  assert.equal(patchedFeature?.observed?.fingerprint, 'query-feature-v1');
+
+  const replayed = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME,
+    {
+      planId: begun.session.planId,
+      patch: {
+        patchId: 'plan-page-list-v1',
+        expectedProposalRevision: 0,
+        node: { id: 'list-page' },
+      },
+    },
+  )) as { session: { proposalRevision: number } };
+  assert.equal(replayed.session.proposalRevision, 1, 'idempotent replay must not advance revision');
+
+  await executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_PLAN_CONTROL_TOOL_NAME, {
+    planId: begun.session.planId,
+    action: 'pause',
+  });
+  const paused = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_APPLICATION_MAP_PLAN_GET_TOOL_NAME,
+    { planId: begun.session.planId },
+  )) as { session: { status: string } };
+  assert.equal(paused.session.status, 'paused');
+  await executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_PLAN_CONTROL_TOOL_NAME, {
+    planId: begun.session.planId,
+    action: 'resume',
+  });
+
+  const staged = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_APPLICATION_MAP_PLAN_STAGE_TOOL_NAME,
+    { planId: begun.session.planId },
+  )) as { session: { status: string }; stage: { ok: boolean; stageId?: string } };
+  assert.equal(staged.stage.ok, true);
+  assert.ok(staged.stage.stageId);
+  assert.equal(staged.session.status, 'staged');
+  assert.equal(state.revision, 12, 'planning and staging must not write the formal map');
 });

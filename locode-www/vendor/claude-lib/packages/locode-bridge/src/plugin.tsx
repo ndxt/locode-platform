@@ -7,6 +7,7 @@ import { LocodeAgentPanel } from './LocodeAgentPanel.js';
 import { publishLocodeAgentCompose } from './composeBridge.js';
 import type { LocodeWorkspaceChange } from './locodeWorkspaceAdapter.js';
 import { dispatchLocodeAgentDebugCommand } from './agentDebugCommands.js';
+import { controlActiveApplicationMapPlan } from './applicationMapPlanBridge.js';
 
 export interface LocodeAgentContext {
   applicationId?: string | undefined;
@@ -98,7 +99,60 @@ export function createLocodeAgentPlugin(
                     ),
                   }
                 : {}),
+              ...(typeof record.taskId === 'string' ? { taskId: record.taskId } : {}),
+              ...(record.taskKind === 'application-map-plan' ||
+              record.taskKind === 'application-map-realize'
+                ? { taskKind: record.taskKind }
+                : {}),
+              ...(record.mode === 'document' ||
+              record.mode === 'continue' ||
+              record.mode === 'page' ||
+              record.mode === 'api' ||
+              record.mode === 'all'
+                ? { mode: record.mode }
+                : {}),
+              ...(typeof record.proposalRevision === 'number'
+                ? { proposalRevision: record.proposalRevision }
+                : {}),
+              ...(Array.isArray(record.selectedFeatureIds)
+                ? {
+                    selectedFeatureIds: record.selectedFeatureIds.filter(
+                      (item): item is string => typeof item === 'string',
+                    ),
+                  }
+                : {}),
+              ...(Array.isArray(record.implementationResourceIds)
+                ? {
+                    implementationResourceIds: record.implementationResourceIds.filter(
+                      (item): item is string => typeof item === 'string',
+                    ),
+                  }
+                : {}),
+              ...(typeof record.requirementsSummary === 'string'
+                ? { requirementsSummary: record.requirementsSummary }
+                : {}),
+              ...(record.context &&
+              typeof record.context === 'object' &&
+              !Array.isArray(record.context)
+                ? { context: record.context as Record<string, unknown> }
+                : {}),
+              autoSubmit: false,
             });
+          },
+        },
+        {
+          id: 'locode.applicationMapPlan.control',
+          title: 'Control Application Map Plan',
+          category: 'AI Agents',
+          execute: (_context, payload) => {
+            const action =
+              payload && typeof payload === 'object' && !Array.isArray(payload)
+                ? (payload as Record<string, unknown>).action
+                : undefined;
+            if (action !== 'pause' && action !== 'resume' && action !== 'discard') {
+              throw new Error('action must be pause, resume, or discard');
+            }
+            return controlActiveApplicationMapPlan(action);
           },
         },
         {

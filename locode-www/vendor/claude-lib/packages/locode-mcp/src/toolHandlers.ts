@@ -16,6 +16,11 @@ import {
   LOCODE_APPLICATION_MAP_GET_TOOL_NAME,
   LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME,
   LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_PLAN_BEGIN_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_PLAN_GET_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_PLAN_CONTROL_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_PLAN_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
@@ -252,6 +257,82 @@ async function executeLocodeArtifactToolInternal(
         ? { includeBaseline: parsed.includeBaseline }
         : {}),
     });
+  }
+  if (name === LOCODE_APPLICATION_MAP_PLAN_BEGIN_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (parsed.mode !== 'document' && parsed.mode !== 'continue') {
+      throw new Error('mode must be document or continue.');
+    }
+    const scope = isRecord(parsed.scope) ? parsed.scope : undefined;
+    return await service.beginApplicationMapPlan({
+      mode: parsed.mode,
+      ...(scope
+        ? {
+            scope: {
+              ...(Array.isArray(scope.rootNodeIds)
+                ? {
+                    rootNodeIds: scope.rootNodeIds.filter(
+                      (item): item is string => typeof item === 'string',
+                    ),
+                  }
+                : {}),
+              ...(Array.isArray(scope.featureIds)
+                ? {
+                    featureIds: scope.featureIds.filter(
+                      (item): item is string => typeof item === 'string',
+                    ),
+                  }
+                : {}),
+            },
+          }
+        : {}),
+      ...(typeof parsed.requirementsSummary === 'string'
+        ? { requirementsSummary: parsed.requirementsSummary }
+        : {}),
+      ...(isRecord(parsed.initialProposal)
+        ? {
+            initialProposal:
+              parsed.initialProposal as unknown as import('@shenbi/application-map').ApplicationMapGraph,
+          }
+        : {}),
+    });
+  }
+  if (name === LOCODE_APPLICATION_MAP_PLAN_GET_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.getApplicationMapPlan({
+      ...(typeof parsed.planId === 'string' ? { planId: parsed.planId } : {}),
+    });
+  }
+  if (name === LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.planId !== 'string' || !parsed.planId.trim()) {
+      throw new Error('planId is required.');
+    }
+    if (!isRecord(parsed.patch)) throw new Error('patch is required.');
+    return await service.applyApplicationMapPlanPatch({
+      planId: parsed.planId.trim(),
+      patch: parsed.patch as unknown as import('@shenbi/application-map').ApplicationMapPlanPatch,
+    });
+  }
+  if (name === LOCODE_APPLICATION_MAP_PLAN_CONTROL_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.planId !== 'string' || !parsed.planId.trim()) {
+      throw new Error('planId is required.');
+    }
+    if (!['pause', 'resume', 'discard'].includes(String(parsed.action))) {
+      throw new Error('action must be pause, resume, or discard.');
+    }
+    return await service.controlApplicationMapPlan({
+      planId: parsed.planId.trim(),
+      action: parsed.action as 'pause' | 'resume' | 'discard',
+    });
+  }
+  if (name === LOCODE_APPLICATION_MAP_PLAN_STAGE_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.planId !== 'string' || !parsed.planId.trim()) {
+      throw new Error('planId is required.');
+    }
+    return await service.stageApplicationMapPlan({ planId: parsed.planId.trim() });
   }
   if (name === LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};

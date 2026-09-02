@@ -3457,6 +3457,128 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
   });
 });
 
+test('LocodeArtifactService binds a generated API to its planned v2 application-map resource', async () => {
+  let applicationMapState = {
+    schemaVersion: 2 as const,
+    revision: 9,
+    draft: {
+      id: 'app1_application_map',
+      applicationId: 'app1',
+      name: '测试应用 · 应用地图',
+      layoutDirection: 'horizontal' as const,
+      viewport: { x: 0, y: 0, zoom: 1 },
+      nodes: [
+        {
+          id: 'planned-page',
+          kind: 'surface' as const,
+          surfaceKind: 'page' as const,
+          pageType: 'form',
+          title: '用户表单',
+          descriptionMarkdown: '维护用户资料。',
+          position: { x: 0, y: 0 },
+          features: [
+            {
+              id: 'save-user',
+              title: '保存用户',
+              descriptionMarkdown: '校验表单并保存用户资料。',
+              implementationResourceIds: ['planned-api-resource'],
+              origin: 'ai' as const,
+              syncStatus: 'planned' as const,
+            },
+          ],
+          syncStatus: 'planned' as const,
+        },
+      ],
+      edges: [],
+      implementationResources: [
+        {
+          id: 'planned-api-resource',
+          kind: 'api' as const,
+          title: '保存用户接口',
+          descriptionMarkdown: '保存用户资料。',
+          origin: 'ai' as const,
+          contract: { method: 'POST', path: '/users' },
+          syncStatus: 'planned' as const,
+        },
+      ],
+      ignoredSourceKeys: [],
+      diagnostics: [],
+      unlinkedResources: [],
+    },
+  };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [
+          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
+          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+        ],
+      });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft')) {
+      return jsonResponse({ code: 0, data: body });
+    }
+    if (parsed.pathname.endsWith('/dde/info/publish/a0000002')) {
+      return jsonResponse({ code: 0, data: { published: true } });
+    }
+    if (parsed.pathname.endsWith('/app/module/applicationMap/app1')) {
+      if (method === 'PUT') {
+        const input = body as {
+          expectedRevision: number;
+          schemaVersion: number;
+          draft: typeof applicationMapState.draft;
+        };
+        assert.equal(input.expectedRevision, applicationMapState.revision);
+        assert.equal(input.schemaVersion, 2);
+        applicationMapState = {
+          schemaVersion: 2,
+          revision: applicationMapState.revision + 1,
+          draft: input.draft,
+        };
+      }
+      return jsonResponse({ code: 0, data: applicationMapState });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const stage = await service.stageArtifacts([
+    {
+      fileType: 'api',
+      content: apiDoc,
+      applicationMapNodeId: 'planned-page',
+      applicationMapResourceId: 'planned-api-resource',
+    },
+  ]);
+  assert.equal(stage.ok, true);
+  const commit = await service.commitStage(stage.stageId!);
+
+  assert.equal(commit.warnings, undefined);
+  assert.equal(applicationMapState.revision, 10);
+  assert.deepEqual(applicationMapState.draft.implementationResources[0]?.binding, {
+    type: 'file',
+    refId: 'a0000002',
+    sourceKey: 'file:a0000002',
+    fileId: 'a0000002',
+  });
+  assert.equal(applicationMapState.draft.implementationResources[0]?.syncStatus, 'unreviewed');
+});
+
 test('LocodeArtifactService updates an unindexed legacy flow draft after a create collision', async () => {
   const flowDraftMethods: string[] = [];
   const fetchImpl: typeof fetch = async (url, init) => {

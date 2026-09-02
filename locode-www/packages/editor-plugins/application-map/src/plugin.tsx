@@ -104,6 +104,18 @@ export function createApplicationMapPlugin(
           category: '应用网站地图',
           execute: () => getApplicationMapEditorSnapshot().controller?.confirmBaseline(),
         },
+        {
+          id: 'applicationMap.planSessionUpdated',
+          title: '更新应用网站地图规划会话',
+          category: '应用网站地图',
+          execute: (_context, payload) => {
+            if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return undefined;
+            getApplicationMapEditorSnapshot().controller?.applyPlanSession(
+              payload as import('@shenbi/application-map').ApplicationMapPlanSession,
+            );
+            return { accepted: true };
+          },
+        },
       ],
     },
   });

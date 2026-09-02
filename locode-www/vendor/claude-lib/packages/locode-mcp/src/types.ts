@@ -4,8 +4,46 @@ import type {
   ApplicationMapAnyGraph,
   ApplicationMapAnyState,
   ApplicationMapGraphDiff,
+  ApplicationMapGraph,
+  ApplicationMapPlanMode,
+  ApplicationMapPlanPatch,
+  ApplicationMapPlanScope,
+  ApplicationMapPlanSession,
   ApplicationMapValidationIssue,
 } from '@shenbi/application-map';
+
+export interface LocodeApplicationMapPlanBeginInput {
+  mode: ApplicationMapPlanMode;
+  scope?: ApplicationMapPlanScope;
+  requirementsSummary?: string;
+  initialProposal?: ApplicationMapGraph;
+}
+
+export interface LocodeApplicationMapPlanGetInput {
+  planId?: string;
+}
+
+export interface LocodeApplicationMapPlanPatchInput {
+  planId: string;
+  patch: ApplicationMapPlanPatch;
+}
+
+export interface LocodeApplicationMapPlanControlInput {
+  planId: string;
+  action: 'pause' | 'resume' | 'discard';
+}
+
+export interface LocodeApplicationMapPlanStageInput {
+  planId: string;
+}
+
+export interface LocodeApplicationMapPlanResult {
+  session?: ApplicationMapPlanSession;
+}
+
+export interface LocodeApplicationMapPlanStageResult extends LocodeApplicationMapPlanResult {
+  stage?: LocodeApplicationMapStageResult;
+}
 
 export type LocodeReactPageCodeUseCase = 'explicit-user-confirmed' | 'json-impractical';
 
@@ -36,6 +74,11 @@ export interface LocodeApplicationMapSummary {
 export interface LocodeApplicationMapGetResult {
   summary: LocodeApplicationMapSummary;
   draft: ApplicationMapAnyGraph;
+  projection: {
+    kind: 'full' | 'focused';
+    /** Focused projections are context only and must never be sent directly to stage. */
+    stageable: boolean;
+  };
   baseline?: ApplicationMapAnyState['baseline'];
   selectedNodeIds?: string[];
 }

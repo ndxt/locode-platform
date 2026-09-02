@@ -90,10 +90,14 @@ export class ApplicationMapNodeSpatialIndex {
     const previous = this.nodesById.get(node.id);
     if (!this.orderByNodeId.has(node.id)) this.orderByNodeId.set(node.id, this.nextOrder++);
     this.nodesById.set(node.id, node);
+    const previousSize = previous ? getApplicationMapNodeSize(previous) : undefined;
+    const nextSize = getApplicationMapNodeSize(node);
     if (
       previous &&
       previous.position.x === node.position.x &&
-      previous.position.y === node.position.y
+      previous.position.y === node.position.y &&
+      previousSize?.width === nextSize.width &&
+      previousSize.height === nextSize.height
     ) {
       return;
     }
@@ -191,7 +195,7 @@ export class ApplicationMapNodeSpatialIndex {
   }
 }
 
-function nodeRect(node: Pick<ApplicationMapNode, 'position' | 'kind'>): ApplicationMapRect {
+function nodeRect(node: ApplicationMapNode): ApplicationMapRect {
   const size = getApplicationMapNodeSize(node);
   return {
     minX: node.position.x,

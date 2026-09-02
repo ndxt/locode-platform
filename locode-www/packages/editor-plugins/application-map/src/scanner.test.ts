@@ -163,14 +163,17 @@ describe('scanApplicationMap', () => {
     expect(graph.nodes.some((node) => ['module', 'api', 'interaction'].includes(node.kind))).toBe(
       false,
     );
-    const modal = graph.nodes.find(
-      (node) => node.kind === 'surface' && node.surfaceKind === 'modal',
-    );
+    const modalEdge = graph.edges.find((edge) => edge.presentation === 'modal');
+    const modal = graph.nodes.find((node) => node.id === modalEdge?.target);
+    expect(modalEdge?.label).toBe('新增申请');
     expect(modal?.kind === 'surface' ? modal.observed?.components : []).toEqual(
       expect.arrayContaining([expect.objectContaining({ kind: 'form' })]),
     );
     expect(modal?.kind === 'surface' ? modal.features.map((feature) => feature.title) : []).toEqual(
-      expect.arrayContaining(['填写申请', '新增考勤申请', '关闭界面']),
+      expect.arrayContaining(['填写表单', '新增考勤申请', '关闭界面']),
+    );
+    expect(modal?.kind === 'surface' ? modal.observed?.metadata?.inferredPageType : undefined).toBe(
+      'form',
     );
     expect(graph.implementationResources).toHaveLength(1);
     expect(validateApplicationMapGraph(graph)).toMatchObject({ ok: true, issues: [] });
@@ -262,9 +265,9 @@ describe('scanApplicationMap', () => {
     expect(graph.nodes.filter((node) => node.kind === 'entry')).toHaveLength(1);
     expect(graph.nodes.filter((node) => node.kind === 'menu')).toHaveLength(3);
     const surfaces = graph.nodes.filter((node) => node.kind === 'surface');
-    expect(surfaces.filter((node) => node.surfaceKind === 'page')).toHaveLength(2);
-    expect(surfaces.filter((node) => node.surfaceKind === 'modal')).toHaveLength(1);
-    expect(surfaces.filter((node) => node.surfaceKind === 'drawer')).toHaveLength(1);
+    expect(surfaces.filter((node) => node.surfaceKind === 'page')).toHaveLength(4);
+    expect(surfaces.filter((node) => node.surfaceKind === 'modal')).toHaveLength(0);
+    expect(surfaces.filter((node) => node.surfaceKind === 'drawer')).toHaveLength(0);
     expect(
       graph.nodes.every((node) => ['application', 'entry', 'menu', 'surface'].includes(node.kind)),
     ).toBe(true);
@@ -286,6 +289,7 @@ describe('scanApplicationMap', () => {
         expect.objectContaining({ kind: 'embedded-page', label: '嵌套页面' }),
       ]),
     );
+    expect(listSurface?.observed?.metadata?.inferredPageType).toBe('list');
     expect(
       listSurface?.features.some((feature) =>
         feature.observed?.evidence?.some((item) => item.role === 'api'),
@@ -298,6 +302,8 @@ describe('scanApplicationMap', () => {
     expect(graph.edges.filter((edge) => edge.relation === 'opens').length).toBeGreaterThanOrEqual(
       2,
     );
+    expect(graph.edges.some((edge) => edge.presentation === 'modal')).toBe(true);
+    expect(graph.edges.some((edge) => edge.presentation === 'drawer')).toBe(true);
     expect(graph.edges.filter((edge) => edge.sourceFeatureId)).not.toHaveLength(0);
     expect(graph.diagnostics.some((item) => item.code === 'MAP_DYNAMIC_NAVIGATION_REFERENCE')).toBe(
       true,

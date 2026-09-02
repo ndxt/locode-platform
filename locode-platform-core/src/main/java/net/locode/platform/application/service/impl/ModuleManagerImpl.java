@@ -435,7 +435,7 @@ public class ModuleManagerImpl implements ModuleManager {
             if ("surface".equals(kind)) {
                 JSONArray features = node.getJSONArray("features");
                 if (!APPLICATION_MAP_SURFACE_KINDS.contains(node.getString("surfaceKind")) ||
-                        features == null) {
+                        features == null || !isOptionalNonBlankString(node, "pageType")) {
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                             "APPLICATION_MAP_SURFACE_INVALID: surfaceKind 或功能点无效");
                 }
@@ -450,7 +450,8 @@ public class ModuleManagerImpl implements ModuleManager {
                     }
                 }
                 featureIdsBySurface.put(nodeId, surfaceFeatureIds);
-            } else if (node.containsKey("surfaceKind") || node.containsKey("features")) {
+            } else if (node.containsKey("surfaceKind") || node.containsKey("pageType") ||
+                    node.containsKey("features")) {
                 throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                         "APPLICATION_MAP_NODE_INVALID: 非界面节点不能包含 surface 字段");
             }
@@ -477,6 +478,7 @@ public class ModuleManagerImpl implements ModuleManager {
                     !isOptionalEnum(edge, "syncStatus", APPLICATION_MAP_SYNC_STATUSES) ||
                     !isOptionalString(edge, "label") || !isOptionalString(edge, "sourceKey") ||
                     !isOptionalString(edge, "sourceFeatureId") ||
+                    !isOptionalEnum(edge, "presentation", APPLICATION_MAP_SURFACE_KINDS) ||
                     (StringUtils.isNotBlank(sourceFeatureId) &&
                             !featureIdsBySurface.getOrDefault(source, Set.of()).contains(sourceFeatureId))) {
                 throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -489,6 +491,12 @@ public class ModuleManagerImpl implements ModuleManager {
                         "APPLICATION_MAP_RESOURCE_REFERENCE_INVALID: 功能点引用了不存在的实现资源");
             }
         }
+        for (String resourceId : collectPlannedResourceReferences(nodes)) {
+            if (!resourceIds.contains(resourceId)) {
+                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                        "APPLICATION_MAP_RESOURCE_REFERENCE_INVALID: 功能点规划资源不存在");
+            }
+        }
     }
 
     private boolean isValidApplicationMapFeature(JSONObject feature) {
@@ -498,7 +506,8 @@ public class ModuleManagerImpl implements ModuleManager {
                 APPLICATION_MAP_EDGE_ORIGINS.contains(feature.getString("origin")) &&
                 APPLICATION_MAP_SYNC_STATUSES.contains(feature.getString("syncStatus")) &&
                 isValidApplicationMapBinding(feature.get("binding")) &&
-                isValidApplicationMapObservedV2(feature.get("observed"));
+                isValidApplicationMapObservedV2(feature.get("observed")) &&
+                isOptionalUniqueNonBlankStringArray(feature, "implementationResourceIds");
     }
 
     private boolean isValidApplicationMapImplementationResource(JSONObject resource) {
@@ -506,7 +515,10 @@ public class ModuleManagerImpl implements ModuleManager {
                 "api".equals(resource.getString("kind")) &&
                 StringUtils.isNotBlank(resource.getString("title")) &&
                 isValidApplicationMapBinding(resource.get("binding")) &&
-                resource.get("binding") != null &&
+                (resource.get("binding") != null ||
+                        "planned".equals(resource.getString("syncStatus"))) &&
+                isOptionalString(resource, "descriptionMarkdown") &&
+                isOptionalEnum(resource, "origin", APPLICATION_MAP_EDGE_ORIGINS) &&
                 APPLICATION_MAP_SYNC_STATUSES.contains(resource.getString("syncStatus")) &&
                 (resource.get("contract") == null || isValidApplicationMapApi(resource.get("contract"))) &&
                 isValidApplicationMapObservedV2(resource.get("observed"));
@@ -568,6 +580,28 @@ public class ModuleManagerImpl implements ModuleManager {
                     if (item != null && role.equals(item.getString("role")) &&
                             StringUtils.isNotBlank(item.getString("refId"))) {
                         references.add(item.getString("refId"));
+                    }
+                }
+            }
+        }
+        return references;
+    }
+
+    private Set<String> collectPlannedResourceReferences(JSONArray nodes) {
+        Set<String> references = new HashSet<>();
+        for (int nodeIndex = 0; nodeIndex < nodes.size(); nodeIndex++) {
+            JSONObject node = nodes.getJSONObject(nodeIndex);
+            JSONArray features = node == null ? null : node.getJSONArray("features");
+            if (features == null) continue;
+            for (int featureIndex = 0; featureIndex < features.size(); featureIndex++) {
+                JSONObject feature = features.getJSONObject(featureIndex);
+                JSONArray resourceIds = feature == null ? null :
+                        feature.getJSONArray("implementationResourceIds");
+                if (resourceIds == null) continue;
+                for (int resourceIndex = 0; resourceIndex < resourceIds.size(); resourceIndex++) {
+                    String resourceId = resourceIds.getString(resourceIndex);
+                    if (StringUtils.isNotBlank(resourceId)) {
+                        references.add(resourceId);
                     }
                 }
             }
@@ -707,6 +741,23 @@ public class ModuleManagerImpl implements ModuleManager {
 
     private boolean isOptionalString(JSONObject value, String key) {
         return !value.containsKey(key) || value.get(key) instanceof String;
+    }
+
+    private boolean isOptionalNonBlankString(JSONObject value, String key) {
+        return !value.containsKey(key) ||
+                value.get(key) instanceof String text && StringUtils.isNotBlank(text);
+    }
+
+    private boolean isOptionalUniqueNonBlankStringArray(JSONObject value, String key) {
+        if (!value.containsKey(key)) return true;
+        JSONArray items = value.getJSONArray(key);
+        if (items == null) return false;
+        Set<String> seen = new HashSet<>();
+        for (int index = 0; index < items.size(); index++) {
+            String item = items.getString(index);
+            if (StringUtils.isBlank(item) || !seen.add(item)) return false;
+        }
+        return true;
     }
 
     private boolean isOptionalBoolean(JSONObject value, String key) {

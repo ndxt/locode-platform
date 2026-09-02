@@ -538,6 +538,7 @@ function implementationResourceCount(node: ApplicationMapNode | undefined): numb
   if (node?.kind !== 'surface') return 0;
   const ids = new Set<string>();
   for (const feature of node.features) {
+    for (const resourceId of feature.implementationResourceIds ?? []) ids.add(resourceId);
     for (const item of feature.observed?.evidence ?? []) {
       if (item.role === 'api' && item.refId) ids.add(item.refId);
     }

@@ -79,13 +79,17 @@ export interface ApplicationMapFeaturePoint {
   title: string;
   descriptionMarkdown: string;
   origin: ApplicationMapOrigin;
+  /** Planned implementation dependencies. Scanner evidence stays in observed.evidence. */
+  implementationResourceIds?: string[] | undefined;
   binding?: ApplicationMapSourceBinding | undefined;
   observed?: ApplicationMapObservedFacts | undefined;
   syncStatus: ApplicationMapSyncStatus;
 }
 
 export type ApplicationMapNodeKind = 'application' | 'entry' | 'menu' | 'surface';
+/** modal/drawer remain readable for v2 compatibility; canonical new surfaces use page. */
 export type ApplicationMapSurfaceKind = 'page' | 'modal' | 'drawer';
+export type ApplicationMapPresentation = 'page' | 'modal' | 'drawer';
 
 interface ApplicationMapBaseNode {
   id: string;
@@ -105,6 +109,8 @@ export interface ApplicationMapTopologyNode extends ApplicationMapBaseNode {
 export interface ApplicationMapSurfaceNode extends ApplicationMapBaseNode {
   kind: 'surface';
   surfaceKind: ApplicationMapSurfaceKind;
+  /** Extensible primary business-page classification such as list, form, or detail. */
+  pageType?: string | undefined;
   features: ApplicationMapFeaturePoint[];
 }
 
@@ -119,6 +125,8 @@ export interface ApplicationMapEdge {
   relation: ApplicationMapRelation;
   sourceFeatureId?: string | undefined;
   label?: string | undefined;
+  /** How the target logical page is presented. Omitted means a full page. */
+  presentation?: ApplicationMapPresentation | undefined;
   origin: ApplicationMapOrigin;
   sourceKey?: string | undefined;
   syncStatus?: ApplicationMapSyncStatus | undefined;
@@ -128,7 +136,10 @@ export interface ApplicationMapImplementationResource {
   id: string;
   kind: 'api';
   title: string;
-  binding: ApplicationMapSourceBinding;
+  descriptionMarkdown?: string | undefined;
+  origin?: ApplicationMapOrigin | undefined;
+  /** Planned resources may be unbound until an artifact is generated. */
+  binding?: ApplicationMapSourceBinding | undefined;
   contract?: ApplicationMapApiContract | undefined;
   observed?: ApplicationMapObservedFacts | undefined;
   syncStatus: ApplicationMapSyncStatus;

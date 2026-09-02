@@ -1,11 +1,12 @@
 ---
 name: locode-application-map
-description: Plans, reads, validates, stages, and commits Locode v2 application maps when an AI agent needs interface topology, page-level user feature points, implementation-resource references, baseline-aware generation constraints, or generated Locode resource binding.
+description: Plans, reads, progressively generates, validates, stages, and commits Locode application maps when an AI agent needs document-driven website-map creation, selected-branch continuation, logical page topology, page types, user feature points, planned API references, per-node checkpoints, baseline-aware generation constraints, or generated Locode resource binding.
 ---
 
 # Locode Application Map
 
-Use the application map as an interface-and-user-function design contract. A feature point is one
+Use the product's v3 planning workflow while preserving the `schemaVersion:2` wire format. Treat
+the application map as an interface-and-user-function design contract. A feature point is one
 complete page-level user intent: trigger → optional API calls → data change → component feedback.
 It is not an Ontology Function, although it may link to an Ontology Action in a future version.
 Keep human intent in titles and `descriptionMarkdown`, bindings in `binding`, and scanner facts in
@@ -18,31 +19,41 @@ read-only `observed.evidence`.
 2. Call `application_map_get` before planning or generating pages, APIs, or menus:
    - Omit `nodeIds` for the full graph.
    - Pass `nodeIds`/`featureIds` and a small `depth` for focused context.
-   - Set `includeImplementationResources:true` only when implementation dependencies are needed.
-     `includeApiNodes` is a deprecated compatibility alias.
+   - A full read contains all implementation resources and returns `projection.stageable:true`.
+   - A focused read is bounded context, includes resources referenced by retained features, and
+     returns `projection.stageable:false`. Never send that projected graph directly to stage.
    - Set `includeBaseline:true` only when the confirmed snapshot is needed.
-3. Preserve node/feature ids, feature order, custom relations, manual positions, and existing
+3. For long or document-driven work, use the progressive plan operations described in
+   [progressive-node-planning.md](references/progressive-node-planning.md). For requirements
+   attachments or a map created from zero, first follow
+   [document-driven-planning.md](references/document-driven-planning.md).
+4. Preserve node/feature ids, feature order, custom relations, manual positions, and existing
    Markdown. Add planning items with `syncStatus:"planned"` and no fabricated binding/evidence.
-4. Call `application_map_validate` and resolve all errors. Treat
+5. Call `application_map_validate` and resolve all errors. Treat
    `MAP_BASELINE_DEVIATION` as a soft warning that requires an explicit business reason, not as a
    hard blocker.
-5. Call `application_map_stage` with `schemaVersion:2` and the current `expectedRevision`. Present
+6. Call `application_map_stage` with `schemaVersion:2` and the current `expectedRevision`. Present
    node, feature, transition, and implementation-resource diffs.
-6. Call `application_map_commit` only after explicit confirmation. Never use MCP tools to confirm
+7. Call `application_map_commit` only after explicit confirmation. Never use MCP tools to confirm
    a baseline; baseline confirmation remains a human editor action.
 
 ## Modeling Rules
 
-- Model topology with only `application`, `entry`, `menu`, and `surface` nodes. A surface uses
-  `surfaceKind` `page`, `modal`, or `drawer`.
+- Model topology with only `application`, `entry`, `menu`, and `surface` nodes. New logical surfaces
+  always use `surfaceKind:"page"`. Legacy modal/drawer surfaces are normalized on read.
+- Use the extensible `pageType` as the single primary page classification. Prefer `list`, `form`,
+  or `detail` initially. Preserve unknown nonblank values. Scanner candidates live only in
+  `observed.metadata.inferredPageType`; an explicit human/AI `pageType` wins.
 - Keep Form, Table, Descriptions, Chart, Model, and embedded-page composition in read-only surface
   evidence. A modal/drawer and its inner form/page are one composite surface. A simple confirm or
   toast belongs in the feature's execution description.
 - Put ordered page-level use cases in `surface.features`; do not create React Flow nodes for them.
 - Use `contains`, `routes`, `opens`, `navigates`, or `custom` transitions. A transition caused by a
-  feature must set `sourceFeatureId` to a feature owned by its source surface.
-- Keep APIs in `implementationResources`; feature API evidence references the resource id. Do not
-  create or persist API topology nodes.
+  feature must set `sourceFeatureId` to a feature owned by its source surface. Put the action title
+  in `edge.label` and use `edge.presentation` (`page`, `modal`, or `drawer`) for the opening style.
+- Keep APIs in `implementationResources`; planned dependencies go in
+  `feature.implementationResourceIds`. Scanner-observed calls stay read-only in
+  `feature.observed.evidence`. Never mix the two. A planned API may omit `binding` until generated.
 - Record unresolved dynamic navigation or expressions as diagnostics. Never guess a target.
 
 ## Generation Binding
@@ -56,10 +67,15 @@ When staging a page, mobile page, React Page, API, or menu:
 - Review baseline warnings before committing. They do not prevent the commit.
 - Expect successful resource commits to bind the planned node automatically. A binding conflict
   is a follow-up warning and must not be resolved by overwriting an existing binding silently.
+- Offer three realization modes: page only, API only, or one-click node. One-click node must
+  validate and stage missing APIs first; stop before page generation if any API fails. Stage all
+  resulting artifacts for a single review before committing.
 
 ## Safety
 
 - A stage is temporary and revision-bound. Re-read and re-stage after a stale revision error.
+- Planning sessions are current-device checkpoints with a 24-hour sliding expiry. Do not treat a
+  proposal preview as the formal map or update formal `syncStatus` with runtime AI progress.
 - Never mix schema versions in a stage. A v1 map is read/export compatible only; rebuild it through
   the editor before planning v2 changes.
 - Do not replace human titles/Markdown, feature order, custom nodes, positions, ignored source

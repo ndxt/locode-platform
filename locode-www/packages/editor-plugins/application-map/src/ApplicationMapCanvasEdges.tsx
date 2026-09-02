@@ -1,5 +1,9 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
-import type { ApplicationMapPoint, ApplicationMapRelation } from '@shenbi/application-map';
+import type {
+  ApplicationMapEdge,
+  ApplicationMapPoint,
+  ApplicationMapRelation,
+} from '@shenbi/application-map';
 import type { Viewport } from '@xyflow/react';
 import {
   distanceToApplicationMapBezier,
@@ -134,6 +138,7 @@ export const ApplicationMapCanvasEdges = forwardRef<
           context,
           geometry.label,
           edge.label || RELATION_LABELS[edge.relation],
+          edge.presentation,
           APPLICATION_MAP_RELATION_COLORS[edge.relation],
           zoom,
         );
@@ -303,8 +308,9 @@ export function queryApplicationMapCanvasEdges(
       const targetNode = index.getNode(edge.target);
       if (!sourceNode || !targetNode) return [];
       const geometry = getApplicationMapBezierGeometry(
-        { position: sourcePosition ?? sourceNode.position, kind: sourceNode.kind },
-        { position: targetPosition ?? targetNode.position, kind: targetNode.kind },
+        { ...sourceNode, position: sourcePosition ?? sourceNode.position },
+        { ...targetNode, position: targetPosition ?? targetNode.position },
+        edge.sourceFeatureId,
       );
       return rectsIntersect(visibleRect, geometry.bounds) ? [{ edge, geometry }] : [];
     });
@@ -341,14 +347,9 @@ export function queryApplicationMapCanvasEdges(
     const targetNode = index.getNode(edge.target);
     if (!sourceNode || !targetNode) continue;
     const geometry = getApplicationMapBezierGeometry(
-      {
-        position: transientNodePositions.get(edge.source) ?? sourceNode.position,
-        kind: sourceNode.kind,
-      },
-      {
-        position: transientNodePositions.get(edge.target) ?? targetNode.position,
-        kind: targetNode.kind,
-      },
+      { ...sourceNode, position: transientNodePositions.get(edge.source) ?? sourceNode.position },
+      { ...targetNode, position: transientNodePositions.get(edge.target) ?? targetNode.position },
+      edge.sourceFeatureId,
     );
     if (
       result.length < APPLICATION_MAP_CANVAS_EDGE_LIMIT &&
@@ -385,6 +386,7 @@ function drawLabel(
   context: CanvasRenderingContext2D,
   point: ApplicationMapPoint,
   label: string,
+  presentation: ApplicationMapEdge['presentation'],
   color: string,
   zoom: number,
 ) {
@@ -394,10 +396,13 @@ function drawLabel(
   context.font = `500 ${fontSize}px ui-sans-serif, system-ui, sans-serif`;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  const width = context.measureText(label).width + horizontalPadding * 2;
+  const presentationLabel =
+    presentation === 'modal' ? '弹窗' : presentation === 'drawer' ? '抽屉' : '';
+  const displayLabel = presentationLabel ? `${label} · ${presentationLabel}` : label;
+  const width = context.measureText(displayLabel).width + horizontalPadding * 2;
   const height = fontSize + verticalPadding * 2;
   context.fillStyle = 'rgba(248, 250, 252, 0.94)';
   context.fillRect(point.x - width / 2, point.y - height / 2, width, height);
   context.fillStyle = color;
-  context.fillText(label, point.x, point.y);
+  context.fillText(displayLabel, point.x, point.y);
 }

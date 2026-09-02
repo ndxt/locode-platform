@@ -9,6 +9,7 @@ import {
   APPLICATION_MAP_EDGE_HIT_TEST_CANDIDATE_LIMIT,
   ApplicationMapEdgeSpatialIndex,
 } from './edge-spatial-index';
+import { getApplicationMapNodeSize } from './edge-geometry';
 
 function node(id: string, x: number, y: number): ApplicationMapNode {
   return {
@@ -30,6 +31,7 @@ const edge: ApplicationMapEdge = {
   relation: 'navigates',
   origin: 'manual',
 };
+const NODE_CENTER_Y = getApplicationMapNodeSize(node('size', 0, 0)).height / 2;
 
 describe('queryApplicationMapCanvasEdges', () => {
   it('拖动超出旧索引包围盒后仍按新几何可见', () => {
@@ -45,7 +47,7 @@ describe('queryApplicationMapCanvasEdges', () => {
     );
 
     expect(result.map((item) => item.edge.id)).toEqual(['a-b']);
-    expect(result[0]?.geometry.target).toEqual({ x: 10_000, y: 108 });
+    expect(result[0]?.geometry.target).toEqual({ x: 10_000, y: NODE_CENTER_Y });
   });
 
   it('动态覆盖层不重复绘制旧几何且遵守交互边隐藏集', () => {
@@ -55,7 +57,7 @@ describe('queryApplicationMapCanvasEdges', () => {
 
     const visible = queryApplicationMapCanvasEdges(index, viewport, undefined, transient);
     expect(visible).toHaveLength(1);
-    expect(visible[0]?.geometry.target).toEqual({ x: 700, y: 208 });
+    expect(visible[0]?.geometry.target).toEqual({ x: 700, y: 100 + NODE_CENTER_Y });
     expect(queryApplicationMapCanvasEdges(index, viewport, new Set(['a-b']), transient)).toEqual(
       [],
     );
@@ -88,7 +90,7 @@ describe('queryApplicationMapCanvasEdges', () => {
     );
     expect(idleVisible.length).toBeLessThanOrEqual(APPLICATION_MAP_CANVAS_EDGE_LIMIT);
 
-    expect(index.hitTest({ x: 248, y: 108 }, 12)).toBeDefined();
+    expect(index.hitTest({ x: 248, y: NODE_CENTER_Y }, 12)).toBeDefined();
     expect(index.getLastQueryStats()).toMatchObject({ truncated: true });
     expect(index.getLastQueryStats().membershipVisits).toBeLessThanOrEqual(
       APPLICATION_MAP_EDGE_HIT_TEST_CANDIDATE_LIMIT,

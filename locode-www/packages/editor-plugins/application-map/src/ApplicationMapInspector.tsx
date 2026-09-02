@@ -18,6 +18,11 @@ import {
   type ApplicationMapNode,
 } from '@shenbi/application-map';
 import { useApplicationMapEditorSelector, type ApplicationMapEditorSnapshot } from './store';
+import {
+  APPLICATION_MAP_PAGE_TYPES,
+  getApplicationMapPageType,
+  getApplicationMapPageTypeLabel,
+} from './page-types';
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
   return <h3 className="application-map-inspector__section-title">{children}</h3>;
@@ -68,6 +73,7 @@ function FeatureInspector({
   onUpdate,
   onMove,
   onDelete,
+  onRealize,
 }: {
   node: Extract<ApplicationMapNode, { kind: 'surface' }>;
   feature: ApplicationMapFeaturePoint;
@@ -77,12 +83,14 @@ function FeatureInspector({
   onUpdate: (updater: (feature: ApplicationMapFeaturePoint) => ApplicationMapFeaturePoint) => void;
   onMove: (targetIndex: number) => void;
   onDelete: () => void;
+  onRealize: (scope: 'page' | 'api' | 'all') => void;
 }) {
-  const referencedResourceIds = new Set(
-    (feature.observed?.evidence ?? [])
+  const referencedResourceIds = new Set([
+    ...(feature.implementationResourceIds ?? []),
+    ...(feature.observed?.evidence ?? [])
       .filter((item) => item.role === 'api' && item.refId)
       .map((item) => item.refId!),
-  );
+  ]);
   const referencedResources = resources.filter((resource) =>
     referencedResourceIds.has(resource.id),
   );
@@ -177,7 +185,8 @@ function FeatureInspector({
               <div key={resource.id}>
                 <strong>{resource.title}</strong>
                 <span>
-                  {resource.contract?.method ?? 'API'} {resource.contract?.path ?? ''}
+                  {resource.contract?.method ?? 'API'} {resource.contract?.path ?? ''}{' '}
+                  {resource.binding ? '· 已绑定' : '· 待实现'}
                 </span>
               </div>
             ))
@@ -186,6 +195,17 @@ function FeatureInspector({
           )}
         </div>
       ) : null}
+      <div className="application-map-inspector__realize-actions">
+        <button type="button" onClick={() => onRealize('page')}>
+          生成页面
+        </button>
+        <button type="button" onClick={() => onRealize('api')}>
+          生成接口
+        </button>
+        <button type="button" className="is-primary" onClick={() => onRealize('all')}>
+          一键实现节点
+        </button>
+      </div>
     </>
   );
 }
@@ -250,6 +270,7 @@ export function ApplicationMapInspector() {
           onUpdate={(updater) => controller.updateFeature(node.id, feature.id, updater)}
           onMove={(targetIndex) => controller.moveFeature(node.id, feature.id, targetIndex)}
           onDelete={() => controller.deleteFeature(node.id, feature.id)}
+          onRealize={(scope) => void controller.realize(scope)}
         />
       </section>
     );
@@ -306,6 +327,36 @@ export function ApplicationMapInspector() {
       />
       {node.kind === 'surface' ? (
         <>
+          <SectionHeading>页面主类型</SectionHeading>
+          <input
+            className="application-map-inspector__title-input"
+            list="application-map-page-types"
+            key={`${node.id}:pageType:${node.pageType ?? ''}`}
+            defaultValue={node.pageType ?? getApplicationMapPageType(node) ?? ''}
+            aria-label="页面主类型"
+            placeholder="列表、表单、详情或自定义类型"
+            onBlur={(event) => {
+              const pageType = event.target.value.trim();
+              if (pageType !== (node.pageType ?? '')) {
+                updateNode((current) => {
+                  if (current.kind !== 'surface') return current;
+                  if (!pageType) {
+                    const next = { ...current };
+                    delete next.pageType;
+                    return next;
+                  }
+                  return { ...current, pageType };
+                });
+              }
+            }}
+          />
+          <datalist id="application-map-page-types">
+            {APPLICATION_MAP_PAGE_TYPES.map((pageType) => (
+              <option key={pageType.value} value={pageType.value}>
+                {getApplicationMapPageTypeLabel(pageType.value)}
+              </option>
+            ))}
+          </datalist>
           <SectionHeading>界面构成</SectionHeading>
           <div className="application-map-inspector__component-chips">
             {components.length > 0 ? (
@@ -404,6 +455,23 @@ export function ApplicationMapInspector() {
       >
         <Bot size={14} /> 让 AI 完善当前内容
       </button>
+      {node.kind === 'surface' ? (
+        <div className="application-map-inspector__realize-actions">
+          <button type="button" onClick={() => void controller.realize('page')}>
+            生成页面
+          </button>
+          <button type="button" onClick={() => void controller.realize('api')}>
+            生成接口
+          </button>
+          <button
+            type="button"
+            className="is-primary"
+            onClick={() => void controller.realize('all')}
+          >
+            一键实现节点
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }

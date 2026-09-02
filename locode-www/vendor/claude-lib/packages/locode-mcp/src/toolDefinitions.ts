@@ -3,6 +3,15 @@ export const LOCODE_APPLICATION_MAP_GET_TOOL_NAME = 'mcp__locode_application_map
 export const LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME = 'mcp__locode_application_map__validate';
 export const LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME = 'mcp__locode_application_map__stage';
 export const LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME = 'mcp__locode_application_map__commit';
+export const LOCODE_APPLICATION_MAP_PLAN_BEGIN_TOOL_NAME =
+  'mcp__locode_application_map__plan_begin';
+export const LOCODE_APPLICATION_MAP_PLAN_GET_TOOL_NAME = 'mcp__locode_application_map__plan_get';
+export const LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME =
+  'mcp__locode_application_map__plan_apply_patch';
+export const LOCODE_APPLICATION_MAP_PLAN_CONTROL_TOOL_NAME =
+  'mcp__locode_application_map__plan_control';
+export const LOCODE_APPLICATION_MAP_PLAN_STAGE_TOOL_NAME =
+  'mcp__locode_application_map__plan_stage';
 export const LOCODE_APPLICATION_LIST_TOOL_NAME = 'mcp__locode_application__list';
 export const LOCODE_SKILL_LIST_TOOL_NAME = 'mcp__locode_skill__list';
 export const LOCODE_SKILL_READ_TOOL_NAME = 'mcp__locode_skill__read';
@@ -124,7 +133,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_APPLICATION_MAP_GET_TOOL_NAME,
     description:
-      'Read a versioned application map or bounded interface neighborhood. V2 surfaces contain feature points; implementation resources are opt-in.',
+      'Read a versioned application map or a bounded context-only neighborhood. Full reads include every implementation resource and are stageable; focused projections include referenced resources but are explicitly marked non-stageable.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -159,6 +168,76 @@ const LOCODE_BASE_TOOLS: Array<{
       type: 'object',
       properties: { stageId: { type: 'string' } },
       required: ['stageId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_APPLICATION_MAP_PLAN_BEGIN_TOOL_NAME,
+    description:
+      'Begin one current-device progressive application-map plan from requirements or a selected branch. This creates a recoverable 24-hour proposal without changing the formal map revision.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        mode: { enum: ['document', 'continue'] },
+        scope: {
+          type: 'object',
+          properties: {
+            rootNodeIds: { type: 'array', items: { type: 'string' } },
+            featureIds: { type: 'array', items: { type: 'string' } },
+          },
+          additionalProperties: false,
+        },
+        requirementsSummary: { type: 'string' },
+        initialProposal: { type: 'object', additionalProperties: true },
+      },
+      required: ['mode'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_APPLICATION_MAP_PLAN_GET_TOOL_NAME,
+    description: 'Read the current recoverable application-map plan and per-page progress.',
+    inputSchema: {
+      type: 'object',
+      properties: { planId: { type: 'string' } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME,
+    description:
+      'Apply exactly one page planning patch with an idempotency key and expected proposal revision. Planning patches cannot write binding or observed scanner evidence.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        planId: { type: 'string' },
+        patch: { type: 'object', additionalProperties: true },
+      },
+      required: ['planId', 'patch'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_APPLICATION_MAP_PLAN_CONTROL_TOOL_NAME,
+    description: 'Pause, resume, or discard a progressive application-map plan checkpoint.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        planId: { type: 'string' },
+        action: { enum: ['pause', 'resume', 'discard'] },
+      },
+      required: ['planId', 'action'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_APPLICATION_MAP_PLAN_STAGE_TOOL_NAME,
+    description:
+      'Materialize and validate the complete plan as a normal application-map stage. It does not commit or confirm the baseline.',
+    inputSchema: {
+      type: 'object',
+      properties: { planId: { type: 'string' } },
+      required: ['planId'],
       additionalProperties: false,
     },
   },

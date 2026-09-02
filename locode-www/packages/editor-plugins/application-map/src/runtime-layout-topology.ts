@@ -6,6 +6,7 @@ import {
 } from './async-work';
 import type { ApplicationMapLayoutTopology } from './layout-protocol';
 import type { ApplicationMapRuntime } from './runtime';
+import { getApplicationMapNodeSize } from './edge-geometry';
 
 /** Builds the compact layout-worker topology without reading any node schema payload. */
 export async function prepareApplicationMapRuntimeLayoutTopology(
@@ -15,7 +16,18 @@ export async function prepareApplicationMapRuntimeLayoutTopology(
   throwIfApplicationMapWorkAborted(options.signal);
   const sourceNodeIndexes = new Int32Array(runtime.edgeOrder.length);
   const targetNodeIndexes = new Int32Array(runtime.edgeOrder.length);
+  const nodeWidths = new Float64Array(runtime.nodeOrder.length);
+  const nodeHeights = new Float64Array(runtime.nodeOrder.length);
   const chunkSize = applicationMapWorkChunkSize(options);
+  for (let index = 0; index < runtime.nodeOrder.length; index += 1) {
+    const nodeId = runtime.nodeOrder[index]!;
+    const node = runtime.nodesById.get(nodeId);
+    if (!node) throw new Error(`Application Map node order references missing node: ${nodeId}`);
+    const size = getApplicationMapNodeSize(node);
+    nodeWidths[index] = size.width;
+    nodeHeights[index] = size.height;
+    if ((index + 1) % chunkSize === 0) await yieldApplicationMapWork(options);
+  }
   for (let index = 0; index < runtime.edgeOrder.length; index += 1) {
     const edgeId = runtime.edgeOrder[index]!;
     const edge = runtime.edgesById.get(edgeId);
@@ -30,5 +42,11 @@ export async function prepareApplicationMapRuntimeLayoutTopology(
     if ((index + 1) % chunkSize === 0) await yieldApplicationMapWork(options);
   }
   throwIfApplicationMapWorkAborted(options.signal);
-  return { nodeIds: runtime.nodeOrder, sourceNodeIndexes, targetNodeIndexes };
+  return {
+    nodeIds: runtime.nodeOrder,
+    nodeWidths,
+    nodeHeights,
+    sourceNodeIndexes,
+    targetNodeIndexes,
+  };
 }

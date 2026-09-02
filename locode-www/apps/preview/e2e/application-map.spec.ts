@@ -64,9 +64,12 @@ test('扫描真实结构、递归交互、循环复用与未挂接资源，并�
     .filter({ hasText: '编辑会议' })
     .first()
     .click();
-  const modal = page.locator('.application-map-node[data-surface-kind="modal"]').first();
-  await expect(modal).toBeVisible();
-  await modal.locator('[data-feature-id]').filter({ hasText: '编辑会议' }).click();
+  const modalPage = page
+    .locator('.application-map-node[data-surface-kind="page"]')
+    .filter({ hasText: '编辑会议' })
+    .first();
+  await expect(modalPage).toBeVisible();
+  await modalPage.locator('[data-feature-id]').filter({ hasText: '编辑会议' }).click();
   const featureDescription = page.getByLabel('功能点说明');
   await expect(featureDescription).toBeVisible();
   await expect(page.getByText('字段列表')).toHaveCount(0);
@@ -84,9 +87,12 @@ test('扫描真实结构、递归交互、循环复用与未挂接资源，并�
     .filter({ hasText: '编辑会议' })
     .first()
     .click();
-  const reloadedModal = page.locator('.application-map-node[data-surface-kind="modal"]').first();
-  await expect(reloadedModal).toBeVisible();
-  await reloadedModal.locator('[data-feature-id]').filter({ hasText: '编辑会议' }).click();
+  const reloadedModalPage = page
+    .locator('.application-map-node[data-surface-kind="page"]')
+    .filter({ hasText: '编辑会议' })
+    .first();
+  await expect(reloadedModalPage).toBeVisible();
+  await reloadedModalPage.locator('[data-feature-id]').filter({ hasText: '编辑会议' }).click();
   await expect(page.getByLabel('功能点说明')).toHaveValue(
     '点击确认后保存会议，并在完成后刷新当前界面。',
   );
@@ -99,12 +105,12 @@ test('人工规划、属性编辑、基线差异和脏数据远程更新保护�
   await expect(page.getByText(/已保存 · r\d+/).first()).toBeVisible({ timeout: 5_000 });
 
   await page.getByRole('button', { name: '节点库' }).click();
-  await page.getByRole('button', { name: /^页面\s+列表、详情、表单或工作台$/ }).click();
-  await expect(page.getByText('新页面').first()).toBeVisible();
+  await page.getByRole('button', { name: /^列表页面\s+查询条件、数据列表和行操作$/ }).click();
+  await expect(page.getByText('新列表页面').first()).toBeVisible();
 
   await page.getByRole('button', { name: '节点大纲' }).click();
   await page
-    .getByRole('button', { name: /新页面/ })
+    .getByRole('button', { name: /新列表页面/ })
     .first()
     .click();
   const titleInput = page.locator('.application-map-inspector input').first();
@@ -133,6 +139,16 @@ test('人工规划、属性编辑、基线差异和脏数据远程更新保护�
 
   await page.getByRole('button', { name: '模拟 MCP 远程更新' }).click();
   await expect(page.getByText('MCP 远程页面 2').first()).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const raw = window.localStorage.getItem('shenbi:e2e:application-map-server');
+        if (!raw) return false;
+        const state = JSON.parse(raw) as { draft?: { nodes?: Array<{ title?: string }> } };
+        return state.draft?.nodes?.some((node) => node.title === 'MCP 远程页面 2') ?? false;
+      }),
+    )
+    .toBe(true);
 
   await page.reload();
   await expect(page.getByText('规划中的会议看板').first()).toBeVisible();

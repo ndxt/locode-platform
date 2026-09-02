@@ -2,9 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   createEmptyApplicationMapGraph,
   createEmptyApplicationMapFeaturePoint,
+  applyApplicationMapPlanPatch,
+  beginApplicationMapPlan,
+  controlApplicationMapPlan,
   diffApplicationMapGraphs,
   fingerprintApplicationMapValue,
   mergeObservedApplicationMap,
+  normalizeApplicationMapGraph,
+  rebaseApplicationMapPlan,
   validateApplicationMapGraph,
   type ApplicationMapNode,
 } from './index';
@@ -294,5 +299,221 @@ describe('application map contract', () => {
 
     const secondMerge = mergeObservedApplicationMap(firstMerge, scanned);
     expect(secondMerge.edges[0]?.syncStatus).toBe('unreviewed');
+  });
+
+  it('normalizes legacy modal surfaces into logical pages and migrates presentation to every incoming edge', () => {
+    const graph = createEmptyApplicationMapGraph('app-1');
+    const source = node('source');
+    const target = { ...node('dialog'), surfaceKind: 'modal' as const };
+    graph.nodes = [source, target];
+    graph.edges = [
+      {
+        id: 'open-dialog',
+        source: source.id,
+        target: target.id,
+        relation: 'opens',
+        label: '新增申请',
+        origin: 'scan',
+      },
+    ];
+
+    const normalized = normalizeApplicationMapGraph(graph);
+    expect(normalized.nodes.find((item) => item.id === target.id)).toMatchObject({
+      surfaceKind: 'page',
+    });
+    expect(normalized.edges[0]).toMatchObject({
+      id: 'open-dialog',
+      label: '新增申请',
+      presentation: 'modal',
+    });
+  });
+
+  it('remaps both planned and observed API references when a rescan reuses a bound resource', () => {
+    const current = createEmptyApplicationMapGraph('app-1');
+    const currentSurface = node('current-page', 'file:page');
+    currentSurface.features = [
+      {
+        ...createEmptyApplicationMapFeaturePoint('current-feature'),
+        binding: { type: 'action', refId: 'query', sourceKey: 'action:query' },
+        implementationResourceIds: ['kept-api-id'],
+      },
+    ];
+    current.nodes = [currentSurface];
+    current.implementationResources = [
+      {
+        id: 'kept-api-id',
+        kind: 'api',
+        title: '查询接口',
+        binding: { type: 'file', refId: 'api-file', sourceKey: 'file:api-file' },
+        syncStatus: 'in-sync',
+      },
+    ];
+
+    const scanned = createEmptyApplicationMapGraph('app-1');
+    const scannedSurface = node('scanned-page', 'file:page');
+    scannedSurface.features = [
+      {
+        ...createEmptyApplicationMapFeaturePoint('scanned-feature'),
+        binding: { type: 'action', refId: 'query', sourceKey: 'action:query' },
+        implementationResourceIds: ['scanner-api-id'],
+        observed: {
+          fingerprint: 'query',
+          scannedAt: '2026-09-03T00:00:00Z',
+          evidence: [
+            {
+              id: 'api-call',
+              role: 'api',
+              sourceKey: 'file:api-file',
+              refId: 'scanner-api-id',
+            },
+          ],
+        },
+      },
+    ];
+    scanned.nodes = [scannedSurface];
+    scanned.implementationResources = [
+      {
+        id: 'scanner-api-id',
+        kind: 'api',
+        title: '查询接口',
+        binding: { type: 'file', refId: 'api-file', sourceKey: 'file:api-file' },
+        syncStatus: 'in-sync',
+      },
+    ];
+
+    const merged = mergeObservedApplicationMap(current, scanned);
+    const feature = merged.nodes[0]?.kind === 'surface' ? merged.nodes[0].features[0] : undefined;
+    expect(feature?.implementationResourceIds).toEqual(['kept-api-id']);
+    expect(feature?.observed?.evidence.find((item) => item.role === 'api')?.refId).toBe(
+      'kept-api-id',
+    );
+    expect(validateApplicationMapGraph(merged).ok).toBe(true);
+  });
+
+  it('checkpoints one page per planning patch, preserves scanner facts and rejects stale or unsafe input', () => {
+    const graph = createEmptyApplicationMapGraph('app-1');
+    const page = node('page-1', 'file:page-1');
+    page.features = [
+      {
+        ...createEmptyApplicationMapFeaturePoint('feature-1'),
+        binding: { type: 'action', refId: 'query', sourceKey: 'action:query' },
+        observed: { fingerprint: 'scan', scannedAt: '2026-09-03T00:00:00Z', evidence: [] },
+      },
+    ];
+    graph.nodes = [page];
+    let session = beginApplicationMapPlan({
+      planId: 'plan-1',
+      state: { schemaVersion: 2, revision: 8, draft: graph },
+      mode: 'continue',
+      scope: { rootNodeIds: ['page-1'] },
+      now: 1_000,
+    });
+    const patch = {
+      patchId: 'patch-1',
+      expectedProposalRevision: 0,
+      node: {
+        id: 'page-1',
+        title: '申请列表',
+        pageType: 'list',
+        features: [
+          {
+            id: 'feature-1',
+            title: '查询申请',
+            descriptionMarkdown: '输入条件，调用查询接口并刷新列表。',
+            implementationResourceIds: ['planned-api'],
+          },
+        ],
+      },
+      implementationResources: [
+        {
+          id: 'planned-api',
+          title: '查询申请接口',
+          contract: { method: 'GET', path: '/applications' },
+        },
+      ],
+    } as const;
+    session = applyApplicationMapPlanPatch(session, patch, 2_000);
+    expect(session.proposalRevision).toBe(1);
+    expect(session.proposal.implementationResources[0]?.binding).toBeUndefined();
+    const updated = session.proposal.nodes[0];
+    expect(updated).toMatchObject({ pageType: 'list' });
+    expect(updated?.kind === 'surface' ? updated.features[0]?.binding : undefined).toEqual(
+      page.features[0]?.binding,
+    );
+    expect(updated?.kind === 'surface' ? updated.features[0]?.observed : undefined).toEqual(
+      page.features[0]?.observed,
+    );
+    expect(applyApplicationMapPlanPatch(session, patch, 2_100).proposalRevision).toBe(1);
+    expect(() =>
+      applyApplicationMapPlanPatch(
+        session,
+        { ...patch, patchId: 'late', expectedProposalRevision: 0 },
+        2_200,
+      ),
+    ).toThrow(/stale/i);
+    expect(() =>
+      applyApplicationMapPlanPatch(
+        session,
+        {
+          ...patch,
+          patchId: 'unsafe',
+          expectedProposalRevision: 1,
+          node: { ...patch.node, binding: { fabricated: true } } as never,
+        },
+        2_300,
+      ),
+    ).toThrow(/cannot modify or fabricate binding/);
+    expect(controlApplicationMapPlan(session, 'pause', 2_400).status).toBe('paused');
+  });
+
+  it('safely rebases non-overlapping fields and pauses only same-field conflicts', () => {
+    const graph = createEmptyApplicationMapGraph('app-1');
+    graph.nodes = [node('page-a'), node('page-b')];
+    let session = beginApplicationMapPlan({
+      planId: 'plan-rebase',
+      state: { schemaVersion: 2, revision: 1, draft: graph },
+      mode: 'continue',
+      scope: { rootNodeIds: ['page-a'] },
+    });
+    session = applyApplicationMapPlanPatch(session, {
+      patchId: 'page-a-patch',
+      expectedProposalRevision: 0,
+      node: { id: 'page-a', descriptionMarkdown: 'AI 说明' },
+    });
+    const nonOverlapping = structuredClone(graph);
+    nonOverlapping.nodes[1]!.title = '人工修改 B';
+    const rebased = rebaseApplicationMapPlan(session, {
+      schemaVersion: 2,
+      revision: 2,
+      draft: nonOverlapping,
+    });
+    expect(rebased.status).toBe('active');
+    expect(rebased.baseRevision).toBe(2);
+    expect(rebased.proposal.nodes.find((item) => item.id === 'page-b')?.title).toBe('人工修改 B');
+
+    const sameNodeDifferentField = structuredClone(graph);
+    sameNodeDifferentField.nodes[0]!.title = '人工修改 A';
+    const sameNodeRebased = rebaseApplicationMapPlan(session, {
+      schemaVersion: 2,
+      revision: 2,
+      draft: sameNodeDifferentField,
+    });
+    expect(sameNodeRebased.status).toBe('active');
+    expect(sameNodeRebased.proposal.nodes.find((item) => item.id === 'page-a')).toMatchObject({
+      title: '人工修改 A',
+      descriptionMarkdown: 'AI 说明',
+    });
+
+    const conflicting = structuredClone(graph);
+    if (conflicting.nodes[0]?.kind === 'surface') {
+      conflicting.nodes[0].descriptionMarkdown = '人工说明';
+    }
+    const conflict = rebaseApplicationMapPlan(session, {
+      schemaVersion: 2,
+      revision: 2,
+      draft: conflicting,
+    });
+    expect(conflict.status).toBe('conflicted');
+    expect(conflict.conflicts).toContain('node:page-a:descriptionMarkdown');
   });
 });

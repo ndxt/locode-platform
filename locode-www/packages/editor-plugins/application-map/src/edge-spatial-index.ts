@@ -7,6 +7,7 @@ import {
   distanceToApplicationMapBezier,
   flattenApplicationMapBezier,
   getApplicationMapEdgeGeometry,
+  getApplicationMapNodeSize,
   rectsIntersect,
   type ApplicationMapBezierGeometry,
   type ApplicationMapRect,
@@ -213,7 +214,9 @@ export class ApplicationMapEdgeSpatialIndex {
       if (
         previous &&
         previous.position.x === node.position.x &&
-        previous.position.y === node.position.y
+        previous.position.y === node.position.y &&
+        getApplicationMapNodeSize(previous).width === getApplicationMapNodeSize(node).width &&
+        getApplicationMapNodeSize(previous).height === getApplicationMapNodeSize(node).height
       ) {
         continue;
       }
