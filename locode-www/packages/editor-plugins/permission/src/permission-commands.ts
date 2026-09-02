@@ -10,6 +10,7 @@ import {
   getMenuPermissionApiId,
   loadGeneratedPermissionMenuSyncContext,
   normalizeGeneratedMenuSyncPayload,
+  queryPermissionPageFileOptions,
   syncGeneratedPermissionMenus,
 } from './components/MenuManagementView';
 import {
@@ -29,7 +30,11 @@ import {
   requireRoleId,
   requireRoleUpdatePayload,
 } from './components/role/role-host-commands';
-import { decodeRawScopeCodes, getPermissionStateSnapshot, refreshRoleApiPowerGrant } from './components/permission-state';
+import {
+  decodeRawScopeCodes,
+  getPermissionStateSnapshot,
+  refreshRoleApiPowerGrant,
+} from './components/permission-state';
 import type {
   PermissionRole,
   PermissionRoleDataScope,
@@ -291,7 +296,9 @@ export const permissionCommands: PluginCommandContribution[] = [
     category: 'Permission',
     description: '将 AI 生成的菜单定义同步到后台 ModuleInfo 和菜单权限接口。',
     execute: async (context, payload) => {
-      const rawPageOptions = getPluginStorageAccess(context).filesystem?.queryFileOptions?.('page');
+      const rawPageOptions = queryPermissionPageFileOptions(
+        getPluginStorageAccess(context).filesystem,
+      );
       const normalizedPayload = normalizeGeneratedMenuSyncPayload(payload);
       const result = await syncGeneratedPermissionMenus(
         getPluginBackendAccess(context),
@@ -321,7 +328,9 @@ export const permissionCommands: PluginCommandContribution[] = [
     category: 'Permission',
     description: '读取后台菜单、可授权角色和页面选项，供 AI 同步菜单前确认现状。',
     execute: async (context) => {
-      const rawPageOptions = getPluginStorageAccess(context).filesystem?.queryFileOptions?.('page');
+      const rawPageOptions = queryPermissionPageFileOptions(
+        getPluginStorageAccess(context).filesystem,
+      );
       return await loadGeneratedPermissionMenuSyncContext(getPluginBackendAccess(context), {
         pageOptions: rawPageOptions ? buildPageFileOptions(rawPageOptions) : undefined,
       });
@@ -445,9 +454,7 @@ export const permissionCommands: PluginCommandContribution[] = [
       // 保存成功后同步更新本地状态，避免刷新页面后数据丢失
       snapshot.setApiGrants((grants) =>
         grants.map((grant) =>
-          grant.roleId === roleId
-            ? { ...grant, apiIds: nextPayload.apiIds, fingerprint }
-            : grant,
+          grant.roleId === roleId ? { ...grant, apiIds: nextPayload.apiIds, fingerprint } : grant,
         ),
       );
       snapshot.setDataScopes((scopes) => [

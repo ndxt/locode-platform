@@ -1,5 +1,10 @@
 import type { NavigateFunction, To } from 'react-router-dom';
 import type { RuntimeRouterAdapter } from '@shenbi/engine';
+import {
+  buildLocodeRuntimeDraftPreviewSearch,
+  isLocodeRuntimeDraftPreviewSearch,
+  LOCODE_RUNTIME_PREVIEW_QUERY_KEY,
+} from '../../../locode-shell/src/locode/runtime-preview';
 
 interface RuntimeLocation {
   pathname: string;
@@ -21,6 +26,9 @@ interface RuntimeRouteTarget {
 
 const RUNTIME_PAGE_ROUTE_QUERY_KEYS = ['pageId', 'fileId', 'applicationId'] as const;
 const RUNTIME_AUTH_QUERY_KEYS = ['token', 'unit'] as const;
+export const RUNTIME_PREVIEW_QUERY_KEY = LOCODE_RUNTIME_PREVIEW_QUERY_KEY;
+export const isRuntimeDraftPreviewSearch = isLocodeRuntimeDraftPreviewSearch;
+export const buildRuntimeDraftPreviewSearch = buildLocodeRuntimeDraftPreviewSearch;
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -55,6 +63,9 @@ function applyQueryPatch(
     return;
   }
   for (const [key, value] of Object.entries(query)) {
+    if (key === RUNTIME_PREVIEW_QUERY_KEY) {
+      continue;
+    }
     if (value === null || value === undefined) {
       params.delete(key);
       continue;

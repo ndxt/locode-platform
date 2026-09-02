@@ -669,7 +669,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
     description:
-      'Commit a previously staged Locode page/api/flow/react-page artifact batch after user confirmation. Supported page/api/flow drafts are published; react-page remains draft-only.',
+      'Commit a previously staged Locode page/api/flow/react-page artifact batch after user confirmation. The saved drafts are published as formal runtime versions.',
     inputSchema: {
       type: 'object',
       properties: {

@@ -203,11 +203,35 @@ export async function loadLocodeRuntimePageDetail(
   pageId: string,
   client = new LocodeApiClient(),
 ): Promise<LocodeRuntimePageDetail> {
-  const page = await client.request<LocodePageDraft | null | undefined>(
+  return loadLocodeRuntimePageDetailFromEndpoint(
+    pageId,
     `/page/info/definition/${pageId}`,
+    '页面定义不存在或尚未发布',
+    client,
   );
+}
+
+export async function loadLocodeRuntimePageDraftDetail(
+  pageId: string,
+  client = new LocodeApiClient(),
+): Promise<LocodeRuntimePageDetail> {
+  return loadLocodeRuntimePageDetailFromEndpoint(
+    pageId,
+    `/page/info/draft/${pageId}`,
+    '页面草稿不存在或已删除',
+    client,
+  );
+}
+
+async function loadLocodeRuntimePageDetailFromEndpoint(
+  pageId: string,
+  endpoint: string,
+  missingMessage: string,
+  client: LocodeApiClient,
+): Promise<LocodeRuntimePageDetail> {
+  const page = await client.request<LocodePageDraft | null | undefined>(endpoint);
   if (!isRecord(page)) {
-    throw new Error('页面定义不存在或尚未发布');
+    throw new Error(missingMessage);
   }
   const raw = page;
   const schema = mergeLocodePageDraftToSchema(page);

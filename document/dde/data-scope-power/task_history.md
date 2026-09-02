@@ -6,7 +6,7 @@ claude --worktree feature-scope-power
 
 # 数据范围权限的设计
 
-平台的背景信息和架构参见：document/ai-prompt/model-design/architecture.md
+平台的背景信息和架构参见：document/platform/architecture.md
 
 ## 已有的数据范围权限能力
 
@@ -51,7 +51,7 @@ RunSqlOperation / WriteSqlOperation / MetadataQueryOperation.get 接入数据范
 
 # 方案核实与确认
 
-我想通过对比本项目（平台的背景信息和架构参见：document/ai-prompt/model-design/architecture.md） 和 同类产品（或者其他面向政企的产品、数据集成产品）的数据范围权限的实现方式
+我想通过对比本项目（平台的背景信息和架构参见：document/platform/architecture.md） 和 同类产品（或者其他面向政企的产品、数据集成产品）的数据范围权限的实现方式
 来制定本项目的 数据范围权限 的增强（改进）方案。
 目录 document/dde/data-scope-power 中的文档，是claude 分析的结果。 我想让你继续检索同类竞品，结合现有的分析结果 对现有的方案进行 确认和补充
 从而给出一个 详细的设计方案和开发步骤，然后我们逐条确认后再开发

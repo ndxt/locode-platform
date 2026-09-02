@@ -13,7 +13,7 @@
 
 ## 材料
 项目文档：
- - document/ai-prompt/model-design/architecture.md
+ - document/platform/architecture.md
 工作流文档目录：
  - document/workflow
  - document/dde/BestPractice/阶段5-工作流待办同步

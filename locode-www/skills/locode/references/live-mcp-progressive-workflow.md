@@ -63,8 +63,8 @@ postconditions before advancing:
 
 1. The result has `status: "completed"` and a non-empty `revision`.
 2. `committed` contains exactly the current preallocated `fileId`, not merely a same-named file.
-3. The current committed entry has `published: true` for page, mobile, API, and flow artifacts.
-   Require `published: false` for a React Page because React Page is intentionally draft-only.
+3. The current committed entry has `published: true` for page, mobile, React Page, API, and flow
+   artifacts.
 4. A fresh `file_tree_list` reports the commit revision and contains the corresponding file node,
    whose remote/file id and location match the frozen id map and intended business folder.
 5. `file_read(fileId)` returns the authoritative remote artifact, and its id/content matches the

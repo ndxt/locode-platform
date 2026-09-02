@@ -1,28 +1,30 @@
-# Locode MCP 1.6.0 发布检查清单
+# Locode MCP 1.6.1 发布检查清单
 
-本清单用于 `@locode2/mcp@1.6.0` 发布。源码、插件清单、安装提示和
-`@locode2/skills@1.2.0` 精确依赖必须对齐，并完成候选包、registry 回读和客户端连接验证。
+本清单用于 `@locode2/mcp@1.6.1` 发布。源码、插件清单、安装提示和
+`@locode2/skills@1.2.1` 精确依赖必须对齐，并完成候选包、registry 回读和客户端连接验证。
 
-发布状态：已发布。npm `latest` / `next` 与完整性信息如下：
+发布状态：候选包已发布并完成 registry 回读。Skills 已提升为 `latest`；MCP
+当前为 `next`，待 npm 安全密钥确认后提升 `latest`。前端配置使用精确版本，不依赖
+`latest` 标签。
 
-- `@locode2/skills@1.2.0`：`latest` / `next` 均指向 `1.2.0`；SHA-1
-  `529a0198667ca8e119f65ade3cbc661ca7bc08c7`；integrity
-  `sha512-XNkvB7NAkpk+E/ZPTb8nGTUDjEKJHh6wmWoDOHHwXODcgt+bYZGGt++R9ffebnOLNOYCV6g+QI9r9jNGigk22g==`。
-- `@locode2/mcp@1.6.0`：`latest` / `next` 均指向 `1.6.0`；SHA-1
-  `01561acf113b2da6e3a7211b4e794ed6fc24b1b8`；integrity
-  `sha512-zCl8iz3K/VRXrFWRgZs4SJk50OgLiGUkVvaDoprHfV7+gh4bi5dAsWjG46NS+TpyI2C14/Qsaz9H5lqkSOhxXw==`。
+- `@locode2/skills@1.2.1`：`latest` / `next`。
+  - shasum：`bc68b814da9e8b4f2253f41c4389e755d90310ac`
+  - integrity：`sha512-3x8MKSMj4iWtOMpnCPtfZAPTinv9M3zcy/rqcyPMjWZ4Fwj8HVU4DBRzwFJGSIl6YpEKP1jHJUWah2t/MGrIFQ==`
+- `@locode2/mcp@1.6.1`：`next`（`latest` 仍为 `1.6.0`）。
+  - shasum：`d41f4bfdca088443c01644b6b664a48a6dedb2f5`
+  - integrity：`sha512-yj6dCvMfWX0bnZ7JOk6UKuWDaTWS2wVizyz2lYxRCDvxBgyESiF4XMB80ReFtfFu7AyjsaX1lKrYSPp2HO8+jg==`
 
 公开 registry 安装冒烟已完成：在隔离目录重新安装正式包，确认 MCP 精确依赖
-`@locode2/skills@1.2.0`，stdio initialize 返回 `1.6.0`，`tools/list` 返回 50 个工具并包含
+`@locode2/skills@1.2.1`，stdio initialize 返回 `1.6.1`，`tools/list` 返回 50 个工具并包含
 `mcp__locode_dictionary__create` / `mcp__locode_dictionary__update`，`locode` Skill 读取成功。
 
 回退 `latest`：
 
 ```bash
-npm dist-tag add @locode2/skills@1.1.0 latest
-npm dist-tag add @locode2/mcp@1.5.0 latest
-npm dist-tag add @locode2/skills@1.1.0 next
-npm dist-tag add @locode2/mcp@1.5.0 next
+npm dist-tag add @locode2/skills@1.2.0 latest
+npm dist-tag add @locode2/mcp@1.6.0 latest
+npm dist-tag add @locode2/skills@1.2.0 next
+npm dist-tag add @locode2/mcp@1.6.0 next
 ```
 
 ## 构建与自动化
@@ -56,7 +58,7 @@ npm dist-tag add @locode2/mcp@1.5.0 next
   ```
 
 - 对两个公开包执行 `pnpm pack` 并检查 tarball；确认产物只含允许发布文件，且 MCP
-  tarball 的 `package.json` 将 `@locode2/skills` 解析为精确 `1.2.0`，不含 `workspace:`。
+  tarball 的 `package.json` 将 `@locode2/skills` 解析为精确 `1.2.1`，不含 `workspace:`。
 - 从最终 tarball 启动 stdio MCP，确认 initialize 返回的 `serverInfo.version` 与待发布版本一致。
 - 运行 `pnpm --dir packages/locode-mcp test:stdio-built`，验证构建产物能完整接收大于 64 KiB 的 Validate、Diff 和 Stage 参数。
 - 验证 `tools/list` 精确保留 `mcp__locode_dictionary__list`、
@@ -87,11 +89,11 @@ npm dist-tag add @locode2/mcp@1.5.0 next
 
 ## 发布顺序
 
-1. 先发布并回读 `@locode2/skills@1.2.0` 候选，再验证 MCP 的精确依赖可解析：
+1. 先发布并回读 `@locode2/skills@1.2.1` 候选，再验证 MCP 的精确依赖可解析：
 
    ```bash
    pnpm --filter @locode2/skills publish --tag next --access public
-   npm view @locode2/skills@1.2.0 dist.shasum dist.integrity dist-tags --json
+   npm view @locode2/skills@1.2.1 dist.shasum dist.integrity dist-tags --json
    ```
 
 2. 由发布负责人统一更新公开包、插件清单、README 和版本断言；不要单独修改 vendor 私有包版本。
@@ -99,7 +101,7 @@ npm dist-tag add @locode2/mcp@1.5.0 next
 
    ```bash
    pnpm --filter @locode2/mcp publish --tag next --access public
-   npm view @locode2/mcp@1.6.0 dependencies dist.shasum dist.integrity dist-tags --json
+   npm view @locode2/mcp@1.6.1 dependencies dist.shasum dist.integrity dist-tags --json
    ```
 
 4. 完成 OpenCode、Codex、Claude Code 冒烟测试后再更新安装器推荐版本。
@@ -107,8 +109,8 @@ npm dist-tag add @locode2/mcp@1.5.0 next
    tarball shasum、integrity 和 MCP 精确依赖：
 
    ```bash
-   npm dist-tag add @locode2/skills@1.2.0 latest
-   npm dist-tag add @locode2/mcp@1.6.0 latest
+   npm dist-tag add @locode2/skills@1.2.1 latest
+   npm dist-tag add @locode2/mcp@1.6.1 latest
    npm dist-tag ls @locode2/skills
    npm dist-tag ls @locode2/mcp
    ```

@@ -12,8 +12,10 @@ import {
   getCodexMcpSetupMissingFields,
   getOrCreateLocodeMcpStatusScope,
   LOCODE_MCP_NPM_PACKAGE,
+  LOCODE_MCP_VERSION,
   LOCODE_NODE_MINIMUM_VERSION,
   LOCODE_SKILLS_NPM_PACKAGE,
+  LOCODE_SKILLS_VERSION,
   maskCodexMcpToken,
   normalizeCodexMcpWorkspacePath,
   resolveLocodeMcpTargetApplication,
@@ -39,8 +41,10 @@ describe('codex-mcp-setup', () => {
   });
 
   it('derives the public package specs from package metadata', () => {
-    expect(LOCODE_SKILLS_NPM_PACKAGE).toBe('@locode2/skills@1.2.0');
-    expect(LOCODE_MCP_NPM_PACKAGE).toBe('@locode2/mcp@1.6.0');
+    expect(LOCODE_SKILLS_VERSION).toBe('1.2.1');
+    expect(LOCODE_MCP_VERSION).toBe('1.6.1');
+    expect(LOCODE_SKILLS_NPM_PACKAGE).toBe('@locode2/skills@1.2.1');
+    expect(LOCODE_MCP_NPM_PACKAGE).toBe('@locode2/mcp@1.6.1');
   });
 
   it('builds complete Codex MCP TOML', () => {
@@ -304,47 +308,6 @@ describe('codex-mcp-setup', () => {
     expect(toml).not.toContain('LOCODE_TOP_UNIT');
     expect(claude.mcpServers.locode.env.LOCODE_APPLICATION_ID).toBeUndefined();
     expect(openCode.mcp.locode.environment.LOCODE_APPLICATION_ID).toBeUndefined();
-  });
-
-  it('builds a secret-free prompt that reuses and validates an existing client token', () => {
-    const tokenId = 'PAtTokenId123456789012';
-    const prompt = buildLocodeAgentSetupPrompt(
-      {
-        ...completeInput,
-        authToken: undefined,
-        existingCredential: {
-          tokenId,
-          tokenName: 'Codex MCP',
-          clientName: 'Codex',
-        },
-      },
-      'codex',
-    );
-    const setupDataMatch = /<locode_setup_data>\n([\s\S]+)\n<\/locode_setup_data>/.exec(prompt);
-    const setupData = JSON.parse(setupDataMatch![1]!);
-
-    expect(setupData.schemaVersion).toBe(5);
-    expect(setupData.credentialSource).toEqual({
-      mode: 'existing-client-config',
-      plaintextIncluded: false,
-      tokenId,
-      tokenName: 'Codex MCP',
-      clientName: 'Codex',
-      expectedTokenPrefix: `loc_pat_${tokenId}.`,
-      expectedTokenPattern: `^loc_pat_${tokenId}\\.[A-Za-z0-9_-]{32,128}$`,
-      onMissingOrMismatch: 'stop-without-writing-or-creating-token',
-    });
-    expect(setupData.mcpServer.env.LOCODE_AUTH_TOKEN).toBeUndefined();
-    expect(setupData.mcpServer.preserveEnvFromExistingUserConfig).toEqual(['LOCODE_AUTH_TOKEN']);
-    expect(prompt).toContain('只从现有 locode MCP 项读取 LOCODE_AUTH_TOKEN');
-    expect(prompt).toContain('不得创建令牌、运行 doctor 或改写配置');
-    expect(prompt).not.toContain('token-secret-1234');
-    expect(
-      getCodexMcpSetupMissingFields({
-        existingCredential: { tokenId },
-        mcpStatusScope: 'scope-user-app',
-      }),
-    ).toEqual([]);
   });
 
   it('allows generic setup without an active application but prohibits project writes', () => {

@@ -34,7 +34,7 @@ const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 test('manifest exposes all nine Locode skills', async () => {
   const manifest = loadManifest();
   const packageMetadata = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
-  assert.equal(manifest.bundleVersion, '1.2.0');
+  assert.equal(manifest.bundleVersion, '1.2.1');
   assert.equal(manifest.bundleVersion, packageMetadata.version);
   assert.deepEqual(
     manifest.skills.map((skill) => skill.name),

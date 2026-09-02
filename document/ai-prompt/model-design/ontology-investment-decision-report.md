@@ -3,7 +3,7 @@
 > 用途：供管理层评估是否在现有智能研发平台中投入业务本体层建设
 > 关联方案：[ontology-enhancement-proposal.md](./ontology-enhancement-proposal.md)
 > 关联计划：[ontology-development-plan.md](./ontology-development-plan.md)
-> 现状基线：[architecture.md](./architecture.md)
+> 现状基线：[architecture.md](../platform/architecture.md)
 > 分析日期：2026-07-30
 > 结论性质：决策建议；收益数字需通过试点验证
 
@@ -744,3 +744,30 @@ Object.status
 | **后续阶段合计** | **约 188 人日** |
 
 预算应把业务语义确认、QA、安全、运维和培训纳入，而不能只计算编码人日。
+
+## 附录 D：参考产品印证与增补成本（2026-09）
+
+2026-09 复核了 Semantica（开源上下文图/决策智能框架）、allmeta Ontology（中软国际可执行本体）、Palantir Foundry 2026 年新形态，并扫描了 Cube、dbt Semantic Layer、Stardog、Anzo 等同类工具（详见 [reference-features-analysis.md](./reference-features-analysis.md)）。对投资判断的影响：
+
+### 1. 行业收敛验证投资方向
+
+2026 年语义层/知识图谱赛道出现明显收敛：Foundry 把 Ontology 推进为"对象运行系统"并正式 MCP 化（2026-01）；Cube 重定位为"基于语义层的 Agent 化分析平台"；dbt 以指标即代码服务多消费端；Stardog/Anzo 以虚拟化知识图谱做"不搬数据的覆盖层"。共同姿态是在数据与 AI 之间放一个受治理的语义层，让 Agent 经语义层而非原始数据访问行动。这与本报告"有必要建设本体"的判断一致，且方案设计（上下文服务、查询门面、绑定来源不复制数据、受控动作）与头部产品同构。
+
+### 2. 增补特性及成本
+
+从参考产品吸收 5 项增补（开发计划 v1.1 的 ONT-EXT-001~005）：
+
+| 增补项 | 来源 | 人日 |
+| --- | --- | ---: |
+| LLM 辅助候选生成 | allmeta / Anzo | 4 |
+| 定义级冲突检测 | Semantica | 3 |
+| 决策记录 | Semantica | 2 |
+| 对象时间线 | Foundry Object Timeline | 4 |
+| 事件驱动自动化评估 | Foundry Automate | 2 |
+| **合计** | | **约 15** |
+
+增补合计约 15 人日，全部依附既有里程碑，不改变 99 人日阶段一 / 287 人日完整的分阶段结构，也不改变"先语义和校验、后生成和执行"的投资结论。
+
+### 3. 明确排除项
+
+图数据库、RDF/OWL 标准栈、实例级实体消歧、双时间态、编译型本体运行时（allmeta CodeGen 路径）、全局分支设施、多 Agent 自动优化舰队等被明确排除，避免投资范围蔓延；其中 GraphRAG 检索和事件驱动自动化保留 P4 评估入口。

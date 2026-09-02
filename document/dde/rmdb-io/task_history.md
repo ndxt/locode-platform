@@ -7,7 +7,7 @@ locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data
 - QuerySqlOperation.java
 - WriteSqlOperation.java
 - RunSqlOperation.java
-是locode平台（document/ai-prompt/model-design/architecture.md）的DDE引擎的核心组件。这几个组件在经历了：
+是locode平台（document/platform/architecture.md）的DDE引擎的核心组件。这几个组件在经历了：
 1. 数据治理能力增强改造（ document/dde/improve/data-governance-operators-plan.md）
 2. 数据中台（集成）能力改造（ document/dde/DataMiddlePlatform 目录中的文档）
 3. 数据范围权限的改造（ document/dde/data-scope-power 目录中的文档）

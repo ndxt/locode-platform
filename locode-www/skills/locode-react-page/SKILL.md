@@ -182,8 +182,8 @@ When Locode MCP artifact tools are available:
    - `codePageUseCase: "explicit-user-confirmed"` when the user asked for TSX/code.
    - `codePageUseCase: "json-impractical"` when choosing TSX because JSON cannot express the UI.
 3. Do not include JSON `content` for a `react-page` artifact.
-4. Commit only after the user confirms the staged artifact. The commit saves a draft and shared
-   file-tree entry; it does not publish a bundled runtime artifact.
+4. Commit only after the user confirms the staged artifact. The commit saves the draft, publishes
+   it as the formal runtime version, and updates the shared file-tree entry.
 5. If the current MCP tool schema does not list `react-page`, tell the user the MCP process must be
    restarted before TSX drafts can be created through MCP.
 

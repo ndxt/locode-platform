@@ -4,7 +4,7 @@
 > 本文收编了 `document/ai-prompt/workflow/` 目录全部历史文档中仍然有效的信息
 > （该目录后续将废弃），并与当前代码（重构后状态，最后核实于 2026-08-19，
 > 提交 ac4ee3ee3）逐项核对一致。历史文档中与旧类名/旧结构绑定的细节一律未收录。
-> 平台总体背景见 `document/ai-prompt/model-design/architecture.md`。
+> 平台总体背景见 `document/platform/architecture.md`。
 
 ---
 

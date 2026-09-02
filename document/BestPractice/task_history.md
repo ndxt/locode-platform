@@ -1,5 +1,5 @@
 # 探索标准作业过程
-locode低代码平台（本项目， 架构文档参见document/ai-prompt/model-design/architecture.md），是一个 集成AI智能体（agent）的研发平台。特点如下：
+locode低代码平台（本项目， 架构文档参见document/platform/architecture.md），是一个 集成AI智能体（agent）的研发平台。特点如下：
 1. 研发的产品（项目）聚焦于政府、事业单位、大型国企的办公业务，和它们的数据集成与分析。
 2. 系统通过元数据定义（设计）表结构的、通过前端组件设置页面、通过内置的组件（算子，包括作业调度和血缘分析）编排API逻辑、通过工作流引擎构建业务流程等等，结合平台本身提供的组织架构、权限引擎、文件服务、日志服务等等可以快速搭建一个应用系统。
 3. 平台内置了AI智能体，智能体根据平台的能力和对应的skills来生成满足用户需求，符合平台规则的 数据结构、页面、接口、流程 等等可以运行的规范文档。
@@ -9,7 +9,7 @@ locode低代码平台（本项目， 架构文档参见document/ai-prompt/model-
 
 ## 阅读背景资料
 文档（目录）：
-- document/ai-prompt/model-design/architecture.md
+- document/platform/architecture.md
 - document/ai-prompt/template （各种模板）
 - document/ai-prompt/model-design （计划实现的本体论 分析模型）
 代码：
@@ -73,7 +73,7 @@ locode低代码平台（本项目， 架构文档参见document/ai-prompt/model-
 
 
 # 文档更新
-架构文档 document/ai-prompt/model-design/architecture.md 是前期生成的，后面我又做了一下工作：
+架构文档 document/platform/architecture.md 是前期生成的，后面我又做了一下工作：
 1. document/dde/data-scope-power 数据范围权限
 2. document/dde/DataMiddlePlatform 数据集成（调度）与 数据治理相关工作
 3. document/workflow 工作流引擎审批业务加强
@@ -81,5 +81,34 @@ locode低代码平台（本项目， 架构文档参见document/ai-prompt/model-
 4. document/ai-prompt/model-design 本体论
 5. document/BestPractice 最佳实践
 
-请根据上面的内容 并分析对应的代码，更新 document/ai-prompt/model-design/architecture.md ，
+请根据上面的内容 并分析对应的代码，更新 document/platform/architecture.md ，
 然后看看 是否对我们现有的 标准作业过程的方案有影响，如果有同时更新标准作业过程的方案。
+
+
+# 架构文档迁移 与进一步细化
+
+将架构文档 document/platform/architecture.md 迁移到 document/platform 目录中，并更新其他文档引用的地方。
+并根据 
+```markdown
+## 10. 后续细化顺序
+
+第一版先建立共同词汇和边界。建议后续按以下顺序补充，而不是立即改动现有实现：
+
+1. 形成跨工件清单：页面、API、流程、表、数据服务、模块之间的引用与发布依赖。
+2. 细化统一的租户 / 应用 / 资源 / 数据权限模型，明确每一种 Agent 工具的授权输入和审计输出。
+3. 归纳四类工件 JSON 的共同元模型，确定哪些字段可成为“业务对象、关系、动作、约束”的本体层候选。
+4. 以 DDE、表发布、工作流推进为样本，定义 AI 的生成、验证、暂存、审批、发布与回滚契约。
+5. 最后再统一外部 MCP、应用内 Agent Runtime 与 DDE 工具目录，建立可演进的 Agent 工具治理。
+
+```
+中的内容进行进一步细化。
+另外，后续 平台能力相关的文档 也将逐步迁移到 document/platform 目录中。
+
+# 我们再次回到 标准作业过程 的方案中
+
+请深入研究方案中提到的：
+SPEM 2.0 / Eclipse EPF（OpenUP）、Disciplined Agile、GitHub Spec Kit、AWS Kiro 等产品， 同时可以利用互联网检索更多类似的有代表性的产品。
+分析它们的核心功能、关键的优势 ，是否适合 locode低代码平台， 有哪些可以借鉴的，有哪些是重要的但不适合locode低代码平台的。
+适合的我们如何引进？
+
+请根据上面的分析结果，更新 document/BestPractice/标准作业过程 中的方案与计划。

@@ -5,7 +5,7 @@
 为了统一管理用户的权限，我们需要为前台的用户开发一套系统管理页面，他们不能直接调用平台的接口，只能调用DDE编排的接口，如果需要做系统管理工作，就需要有系统管理相关的组件。
 
 ## 背景
-locode 智能低代码研发平台，是我们公司的一个重要产品， 产品的现场参见 document/ai-prompt/model-design/architecture.md 文档。
+locode 智能低代码研发平台，是我们公司的一个重要产品， 产品的现场参见 document/platform/architecture.md 文档。
 我们的业务主要集中在企业和政府的办公、生成、审批等领域， 根据我们在这个领域多年的经验，我们终结并整理了API的组件（约97个），
 这90多个组件的列表参见 document/ai-prompt/template/optNodeList.json
 每个组件的的描述文件参见 locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams 目录

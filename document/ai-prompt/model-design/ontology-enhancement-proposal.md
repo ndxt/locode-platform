@@ -2,7 +2,8 @@
 
 > 状态：方案建议
 > 目标：在现有表结构元数据、页面、DDE API 和工作流之上增加一层可执行的业务语义模型，让平台内置 AI 和外部 Agent 能够基于业务对象、关系、动作、状态和权限生成更符合预期的 API、页面及工作流。
-> 依据：architecture.md、Palantir-Foundry.md、document/mcp 相关设计，以及 locode-platform-core 中的资源、DDE、页面和工作流实现。
+> 依据：[architecture.md](../platform/architecture.md)、Palantir-Foundry.md、document/mcp 相关设计，以及 locode-platform-core 中的资源、DDE、页面和工作流实现。
+> 2026-09 增补：[reference-features-analysis.md](./reference-features-analysis.md)（Semantica、allmeta Ontology、Foundry 2026 及同类语义层工具的特性取舍分析）。
 
 ## 1. 结论先行
 
@@ -118,6 +119,53 @@ https://www.palantir.com/docs/foundry/ontology/overview/ ）明确使用了以�
 
 官方页面描述的是 Palantir 产品能力，不代表其内部 JSON、权限或运行时实现细节，也不应被当作 Locode 的兼容性要求。Locode 只借鉴公开的概念边界，并采用现有 DDE、工作流和权限实现作为自己的执行基础。
 
+### 3.2 新参考对象的采用与不采用（2026-09 增补）
+
+2026-09 复核了三个新参考对象：开源框架 Semantica、中软国际 allmeta Ontology、Palantir Foundry 2026 年新形态，并扫描了 Cube、dbt Semantic Layer、Stardog、Anzo 等同类语义层工具。逐条判定见 [reference-features-analysis.md](./reference-features-analysis.md)，结论摘要如下。
+
+**Semantica（上下文图 + 决策智能）应采用：**
+
+- 溯源落到每个语义元素（方案已有 Provenance，坚持执行）；
+- 决策留痕：对象确认、发布审批、AI 假设采纳等关键决策结构化记录决策人、理由、备选和依据（增补，轻量挂在审计与评审上）；
+- 定义级冲突检测：同一业务对象重复定义、跨模块命名冲突、属性语义矛盾的校验规则（增补）。
+
+**Semantica 不应照搬：**
+
+- RDF/OWL/SHACL 标准语言栈、图数据库、通用推理机、图分析算法；
+- 实例级实体消歧/去重/合并、实例数据冲突消解、双时间态——这些服务于"多源数据融合"场景，Locode 本体是定义级模型；
+- GraphRAG 向量分块暂缓（结构化上下文已够用，P4 视试点效果评估）。
+
+**allmeta Ontology（可执行“活”本体）应采用：**
+
+- 六大 Builders 的概念覆盖（Objects/Actions/Rules/Events/Links/Evaluation）与方案概念清单一一对应，印证概念完整性；
+- LLM 辅助本体生成：在规则化候选导入之上，用大模型基于表摘要、字段注释、API 描述和需求文档生成候选语义，全部标注 inferred、附假设与置信度、必须经用户确认（本次核心增补）；
+- 受控执行与审计（可追踪、可回放、关键节点人工介入）与方案 M5 设计吻合。
+
+**allmeta 不应照搬：**
+
+- CodeGen 把本体编译为智能体代码的路径——会绕开 DDE 和工作流的可测试、可审计能力；Locode 坚持“本体生成工件草稿 + Action 绑定已有实现”；
+- 多模型适配属平台 AI 层职责，不进本体层。
+
+**Foundry 2026（对象运行系统）应采用：**
+
+- “本体可执行、暴露给 Agent、对象可观测”三个方向均与方案一致；
+- Object Timeline 对象时间线：按对象键聚合本体审计、流程实例和操作日志，支撑详情页时间线面板与运行探索（本次核心增补，轻量版不做 token 统计）；
+- 事件驱动自动化（对象状态/事件/时间条件触发受控动作）列 P4 评估，复用定时任务代理与工作流，不新建执行引擎；
+- ontology-as-code 的文件化 + Git 评审（P4 已列），不建 monorepo 工具链。
+
+**Foundry 2026 不应照搬：**
+
+- 全局分支/Branching 治理基础设施——feature flag + 版本回滚达到同等目标；
+- SuperRepo、AIP Evolve 多 Agent 优化舰队、媒体多模态函数——无对应需求或属其他层职责。
+
+**同类工具的印证：**
+
+- Cube 把语义、安全上下文、缓存、API 放在 LLM 上游——与上下文服务 + 查询门面设计同构；
+- dbt Semantic Layer 指标即代码——印证 Metric/Computed Property 统一定义；
+- Stardog 虚拟图“不搬数据”——印证本体绑定来源、虚拟查询、不复制数据；
+- Anzo “开放覆盖层”——印证 annotated → governed 渐进迁移。
+- 2026 年赛道共识是在数据与 AI 之间放一个受治理的语义层，让 Agent 经语义层而非原始数据访问行动；Locode 的差异化在于本体同时驱动**生成**（API/页面/流程草稿）与**执行**（受控动作）。
+
 ## 4. 设计目标与非目标
 
 ### 4.1 设计目标
@@ -222,6 +270,8 @@ flowchart TB
 | Policy | 对象、属性、行和动作的访问/执行策略 | 汇总现有租户、应用、RoleFormula、OptDataScope、RolePower 和脱敏设置 |
 | Projection | 本体向页面、API、流程、MCP 工具的投影 | 关联 PageDefine、OptApiInfo、FlowInfo 和工具描述 |
 | Provenance | 语义元素的来源、置信度和验证状态 | 记录表列、API、流程、用户确认和推断过程 |
+| Decision Record | 关键业务与研发决策的结构化记录：决策人、理由、备选、依据 | 先挂在发布审计与评审记录上（对应 OperationLog、审批意见），不建独立图节点 |
+| Object Timeline | 对象实例的动作与变更时间线 | 聚合本体审计、流程实例和操作日志，按对象键查询；Studio 运行探索与详情页时间线面板 |
 
 ### 6.2 对象不是表
 
@@ -781,6 +831,7 @@ summary 只返回 AI 做意图匹配所需的名称、同义词、用途、归�
 
 ~~~text
 GET  /ontology/runtime/objects/{objectType}/{objectKey}
+GET  /ontology/runtime/objects/{objectType}/{objectKey}/timeline
 POST /ontology/runtime/query
 GET  /ontology/runtime/actions?objectType=&objectKey=
 POST /ontology/runtime/actions/{actionId}/preview
@@ -996,7 +1047,8 @@ AI 生成的任何工件都应带有：
 - 从 FlowInfo 生成候选生命周期；
 - 提供定义读取、上下文、诊断和影响分析接口；
 - 与现有 MCP context、artifact.validate 对接；
-- 增加来源置信度和用户确认状态。
+- 增加来源置信度和用户确认状态；
+- 引入 LLM 辅助候选生成：在规则导入之上，基于表摘要、字段注释、API 描述和需求描述生成候选对象、属性、动作和状态，全部标注 inferred 并附假设清单，必须经用户确认后生效。
 
 验收：
 
@@ -1033,7 +1085,8 @@ AI 生成的任何工件都应带有：
 - 接入行级、字段级、角色级和 Agent 权限；
 - 建立幂等、并发控制、补偿、审计和事件；
 - 将已发布动作安全地暴露为 MCP 工具；
-- 为高风险动作增加人工审批和二次确认。
+- 为高风险动作增加人工审批和二次确认；
+- 提供对象时间线聚合查询：按对象键合并本体审计、流程实例和操作日志，支撑详情页时间线面板和运行探索。
 
 验收：
 
@@ -1051,7 +1104,8 @@ AI 生成的任何工件都应带有：
 - 基于用户确认和运行结果改进候选映射；
 - 支持跨模块共享值类型、角色和通用对象；
 - 支持导入导出、环境迁移和 Git 评审；
-- 在需要时再评估图数据库、复杂指标引擎或事件流。
+- 在需要时再评估图数据库、复杂指标引擎、GraphRAG 检索或事件流；
+- 评估事件驱动自动化：以对象状态、业务事件或时间计划为条件触发受控动作，复用定时任务代理与工作流，不新建执行引擎。
 
 ## 15. 迁移和自动推断策略
 
@@ -1075,7 +1129,8 @@ AI 生成的任何工件都应带有：
 6. API 请求/返回 schema → 动作参数和效果候选；
 7. FlowInfo、状态字段和节点转换 → Lifecycle 候选；
 8. 页面标题、数据结构和动作 → Projection 候选；
-9. RoleFormula、OptDataScope、RolePower → Policy 引用候选。
+9. RoleFormula、OptDataScope、RolePower → Policy 引用候选；
+10. LLM 辅助生成：由大模型基于 tableSummary、字段注释、API 描述和需求文档生成对象/属性/动作/状态候选，必须标注 inferred、附假设与置信度，并由用户确认；低置信度候选不进入 AI 上下文。
 
 自动推断不应直接把“字段名包含 status”当成完整状态机，也不应把 API 名称中的“delete”直接判定为允许删除。低置信度候选必须由用户确认。
 
