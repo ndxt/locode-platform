@@ -16,6 +16,36 @@ async function scanApplication(page: Page) {
   await expect(page.getByText('确认保存会议').first()).toBeVisible();
 }
 
+test('静态连线首帧完成绘制，无需鼠标悬停', async ({ page }) => {
+  await openApplicationMap(page);
+  await scanApplication(page);
+
+  const firstFrame = await page.locator('.application-map-static-edges').evaluate((element) => {
+    const canvas = element as HTMLCanvasElement;
+    const context = canvas.getContext('2d');
+    if (!context) return undefined;
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let painted = false;
+    for (let index = 3; index < pixels.length; index += 4) {
+      if (pixels[index] === 0) continue;
+      painted = true;
+      break;
+    }
+    return {
+      painted,
+      width: canvas.width,
+      height: canvas.height,
+      clientWidth: canvas.clientWidth,
+      clientHeight: canvas.clientHeight,
+    };
+  });
+
+  expect(firstFrame?.painted).toBe(true);
+  expect(firstFrame?.width).toBeGreaterThanOrEqual(firstFrame?.clientWidth ?? Number.MAX_VALUE);
+  expect(firstFrame?.height).toBeGreaterThanOrEqual(firstFrame?.clientHeight ?? Number.MAX_VALUE);
+  await expect(page.locator('.react-flow__edge')).toHaveCount(0);
+});
+
 test('扫描真实结构、递归交互、循环复用与未挂接资源，并在刷新后保留', async ({ page }) => {
   await openApplicationMap(page);
   await scanApplication(page);

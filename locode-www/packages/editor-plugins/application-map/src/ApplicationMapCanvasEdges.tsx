@@ -223,7 +223,14 @@ export const ApplicationMapCanvasEdges = forwardRef<
     return () => {
       observer?.disconnect();
       window.removeEventListener('resize', scheduleDraw);
-      if (drawFrameRef.current !== undefined) window.cancelAnimationFrame(drawFrameRef.current);
+      if (drawFrameRef.current !== undefined) {
+        window.cancelAnimationFrame(drawFrameRef.current);
+        // React StrictMode runs an effect setup/cleanup cycle before the real
+        // mount. Leaving the cancelled id here makes the second setup believe
+        // a draw is still pending, so the Canvas stays at its blank 300x150
+        // default until some later interaction happens to render an SVG edge.
+        drawFrameRef.current = undefined;
+      }
     };
   }, [scheduleDraw]);
 
