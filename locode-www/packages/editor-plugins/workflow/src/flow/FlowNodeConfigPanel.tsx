@@ -1255,14 +1255,17 @@ export function FlowNodeConfigPanel({
               value={properties.transName}
               onChange={(value) => patchEdge({ transName: value })}
             />
-            <Field
-              label="条件表达式"
-              value={properties.transCondition}
-              textarea
-              required={isParallelEdge}
-              error={edgeIssueMap.transCondition}
-              onChange={(value) => patchEdge({ transCondition: value })}
-            />
+            <FlowExpressionVariablesProvider variables={expressionVariables}>
+              <Field
+                label="条件表达式"
+                value={properties.transCondition}
+                textarea
+                expression
+                required={isParallelEdge}
+                error={edgeIssueMap.transCondition}
+                onChange={(value) => patchEdge({ transCondition: value })}
+              />
+            </FlowExpressionVariablesProvider>
             <Field
               label="描述"
               value={properties.transDesc}

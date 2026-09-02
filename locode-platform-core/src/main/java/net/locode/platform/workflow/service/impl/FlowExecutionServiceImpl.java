@@ -1410,26 +1410,32 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                 }
                 stageInst.setLastUpdateTime(today);
                 flowStageDao.updateObject(stageInst);
+            } else { // 阶段不存在
+                FlowStage newStageInst = flowInst.newFlowStages();
+                newStageInst.setBeginTime(today);
+                // 第一次进入阶段
+                FlowStageDefine stageInfo = flowStageDefineDao.getStageDefineById(
+                        flowInfo.getModuleId(), nextOptNode.getStageCode());
+                if (stageInfo == null) {
+                    throw new ObjectException(WorkflowException.FlowDefineError,
+                            "流程阶段定义不存在，模块 " + flowInfo.getModuleId()
+                                    + " 阶段 " + nextOptNode.getStageCode());
+                }
+                newStageInst.setStageCode(stageInfo.getStageCode());
+                newStageInst.setModuleId(flowInfo.getModuleId());
+                if (NodeInfo.TIME_EXPIRE_OPT_NONE.equals(stageInfo.getExpireOpt()) || StringUtils.isBlank(stageInfo.getTimeLimit())) {
+                    newStageInst.setTimerStatus(FlowWarning.TIMER_STATUS_NO_LIMIT);
+                } else { //
+                    newStageInst.setTimerStatus(FlowWarning.TIMER_STATUS_RUN);
+                    newStageInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(varTrans,
+                            flowInst.getTopUnit(), today, stageInfo.getTimeLimit(), workCalendarManager, false));
+                    newStageInst.setWarningTime(FlowOptUtils.calcTimeLimit(varTrans, flowInst.getTopUnit(),
+                            newStageInst.getDeadlineTime(), stageInfo.getWarningParam(), workCalendarManager, true));
+                }
+                newStageInst.setLastUpdateTime(today);
+                flowInst.addFlowStages(newStageInst);
+                flowStageDao.saveNewObject(newStageInst);
             }
-        } else { // 阶段不存在
-            FlowStage stageInst = flowInst.newFlowStages();
-            stageInst.setBeginTime(today);
-            // 第一次进入阶段
-            FlowStageDefine stageInfo = flowStageDefineDao.getStageDefineById(flowInfo.getModuleId(), nextOptNode.getStageCode());
-            stageInst.setStageCode(stageInfo.getStageCode());
-            stageInst.setModuleId(flowInfo.getModuleId());
-            if (NodeInfo.TIME_EXPIRE_OPT_NONE.equals(stageInfo.getExpireOpt()) || StringUtils.isBlank(stageInfo.getTimeLimit())) {
-                stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_NO_LIMIT);
-            } else { //
-                stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_RUN);
-                stageInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(varTrans,
-                        flowInst.getTopUnit(), today, stageInfo.getTimeLimit(), workCalendarManager, false));
-                stageInst.setWarningTime(FlowOptUtils.calcTimeLimit(varTrans, flowInst.getTopUnit(),
-                        stageInst.getDeadlineTime(), stageInfo.getWarningParam(), workCalendarManager, true));
-            }
-            stageInst.setLastUpdateTime(today);
-            flowInst.addFlowStages(stageInst);
-            flowStageDao.saveNewObject(stageInst);
         }
     }
 

@@ -66,6 +66,10 @@ function wrapOptParam(optParam: unknown, nodeType: unknown, optType: unknown): u
   if (optType === 'M') {
     return { eventParam: optParam };
   }
+  // D+C（自动节点接口调用）保持字符串，便于编辑器文本框编辑与变量占位符保留
+  if (nodeType === 'D' && optType === 'C') {
+    return optParam;
+  }
   if (nodeType === 'C') {
     try {
       return JSON.parse(optParam);
@@ -92,6 +96,10 @@ function unwrapOptParam(optParam: unknown, nodeType: string, optType?: string): 
     }
     if (nodeType === 'C') {
       // 编辑器 PageBindingField 解析层按 JSON 字符串消费
+      return JSON.stringify(record);
+    }
+    // D+C 自动节点接口调用：后端若已按结构化对象保存，读回时恢复为 JSON 字符串
+    if (nodeType === 'D' && optType === 'C') {
       return JSON.stringify(record);
     }
   }

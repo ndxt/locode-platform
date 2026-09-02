@@ -158,6 +158,8 @@ function optParamToBackend(value: unknown, nodeType: string, optType: unknown): 
   if (typeof value !== 'string') return value;
   if (nodeType === 'D' && optType === 'S') return { script: value };
   if (optType === 'M') return { eventParam: value };
+  // D+C（自动节点接口调用）保持字符串，避免变量占位符被解析为 JSON 对象
+  if (nodeType === 'D' && optType === 'C') return value;
   return parseStructuredOptParam(value);
 }
 
@@ -166,6 +168,8 @@ function optParamToFrontend(value: unknown, nodeType: string, optType: unknown):
   if (nodeType === 'D' && optType === 'S') return value.script ?? '';
   if (optType === 'M') return value.eventParam ?? '';
   if (nodeType === 'C') return JSON.stringify(value);
+  // D+C 自动节点接口调用：后端若已按结构化对象保存，读回时恢复为 JSON 字符串
+  if (nodeType === 'D' && optType === 'C') return JSON.stringify(value);
   return value;
 }
 
