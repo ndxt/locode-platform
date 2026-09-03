@@ -777,6 +777,7 @@ describe('web-ui chat timeline', () => {
     await changeLanguage('zh-CN');
     const composer = renderToString(
       React.createElement(Composer, {
+        engineLabel: 'ShenBi Max',
         prompt: '',
         attachments: [],
         atSuggestions: [],
@@ -797,7 +798,7 @@ describe('web-ui chat timeline', () => {
       }),
     );
 
-    expect(composer).toContain('消息 Claude...');
+    expect(composer).toContain('消息 ShenBi Max...');
   });
 
   it('renders the running composer and slash command menu in Chinese', async () => {
@@ -971,7 +972,7 @@ describe('web-ui components', () => {
         bus,
         snapshot: {
           engineId: 'claude',
-          engineOptions: [{ id: 'claude', label: 'Agent Max' }],
+          engineOptions: [{ id: 'claude', label: 'ShenBi Max' }],
           capabilities: {
             mcp: true,
             skills: true,

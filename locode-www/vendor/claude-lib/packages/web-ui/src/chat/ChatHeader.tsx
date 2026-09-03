@@ -1,17 +1,25 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Bug, Eraser, History, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
-import type { ChatContextUsage, ChatSessionSummary } from './chatPanelTypes.js';
+import type { ChatContextUsage, ChatEngineOption, ChatSessionSummary } from './chatPanelTypes.js';
 import { ModelSelector } from './ModelSelector.js';
 import type { ModelOptions, ModelSelection } from './modelOptions.js';
 import { RuntimeControls } from './RuntimeControls.js';
 import { SessionTitleEditor } from './SessionTitleEditor.js';
 import type { ThinkingEffortOption } from '../protocol.js';
-import type {
-  AgentCapabilities,
-  AgentEngineId,
-} from '@local/claude-code-agent-runtime/browser';
+import type { AgentCapabilities, AgentEngineId } from '@local/claude-code-agent-runtime/browser';
 import { AgentEngineSelector } from './AgentEngineSelector.js';
+
+function getSessionEngineLabel(
+  engineOptions: ChatEngineOption[],
+  engineId: AgentEngineId | undefined,
+): string {
+  const normalizedEngineId = engineId ?? 'claude';
+  return (
+    engineOptions.find((option) => option.id === normalizedEngineId)?.label ??
+    (normalizedEngineId === 'pi' ? 'ShenBi Mini' : 'ShenBi Max')
+  );
+}
 
 export function ChatHeader({
   engineId,
@@ -194,8 +202,10 @@ export function ChatHeader({
                   }}
                 >
                   <span className="chat-history-title">{session.title}</span>
-                  <span className={`chat-history-engine chat-history-engine--${session.engineId ?? 'claude'}`}>
-                    {session.engineId === 'pi' ? 'Pi' : 'Claude'}
+                  <span
+                    className={`chat-history-engine chat-history-engine--${session.engineId ?? 'claude'}`}
+                  >
+                    {getSessionEngineLabel(engineOptions, session.engineId)}
                   </span>
                   <span className="chat-history-meta">
                     {formatSessionTimestamp(session.updatedAt)} ·{' '}

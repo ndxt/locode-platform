@@ -1741,7 +1741,7 @@ export function WebAppShell() {
             bus={bus}
             snapshot={{
               engineId: 'claude',
-              engineOptions: [{ id: 'claude', label: 'Agent Max' }],
+              engineOptions: [{ id: 'claude', label: 'ShenBi Max' }],
               capabilities: host?.session.capabilities ?? {
                 mcp: true,
                 skills: true,

@@ -136,7 +136,7 @@ export class PiAgentHarness {
   }
 
   abort(reason?: string): void {
-    this.activeAbortController?.abort(reason ?? 'Agent Mini interrupted.');
+    this.activeAbortController?.abort(reason ?? 'ShenBi Mini interrupted.');
   }
 
   waitForIdle(): Promise<void> {
@@ -147,7 +147,7 @@ export class PiAgentHarness {
     input: Omit<PiHarnessTurnRequest, 'messages'>,
   ): AsyncGenerator<PiHarnessEvent, PiAssistantTurn> {
     if (this.activePromise) {
-      throw new Error('Agent Mini is already processing a turn.');
+      throw new Error('ShenBi Mini is already processing a turn.');
     }
     const controller = new AbortController();
     const abortFromParent = () => controller.abort(input.signal.reason);

@@ -1,4 +1,4 @@
-# Agent Mini
+# ShenBi Mini
 
 Browser-safe, lightweight Pi-derived Agent runtime for Locode.
 

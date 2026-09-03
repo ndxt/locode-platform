@@ -12,6 +12,8 @@ import { createBuiltInAgentDefinitions } from '@local/claude-code-agent-runtime/
 
 test('publishes stable Claude and Pi engine descriptors', () => {
   assert.equal(DEFAULT_AGENT_ENGINE_ID, 'claude');
+  assert.equal(CLAUDE_AGENT_DESCRIPTOR.label, 'ShenBi Max');
+  assert.equal(PI_AGENT_DESCRIPTOR.label, 'ShenBi Mini');
   assert.equal(CLAUDE_AGENT_DESCRIPTOR.capabilities.mcp, true);
   assert.equal(PI_AGENT_DESCRIPTOR.capabilities.mcp, false);
   assert.equal(PI_AGENT_DESCRIPTOR.capabilities.skills, true);

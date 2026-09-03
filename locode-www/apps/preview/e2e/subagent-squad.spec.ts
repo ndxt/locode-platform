@@ -122,7 +122,7 @@ async function selectEngine(
 }
 
 function engineLabel(engineId: AgentEngineId): string {
-  return engineId === 'pi' ? 'Agent Mini' : 'Agent Max';
+  return engineId === 'pi' ? 'ShenBi Mini' : 'ShenBi Max';
 }
 
 async function installLocodeApiMocks(page: Page, applicationId: string): Promise<void> {

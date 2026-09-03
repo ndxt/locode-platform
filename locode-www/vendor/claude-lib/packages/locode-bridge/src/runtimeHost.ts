@@ -356,7 +356,7 @@ export async function createLocodeRuntimeHost(
             createPiAgentRuntime({
               ...sharedRuntimeOptions,
               systemPrompt:
-                'You are Agent Mini in the Locode visual development editor. Work against the provided virtual workspace, use matching Skills for Locode conventions, and keep responses concise.',
+                'You are ShenBi Mini in the Locode visual development editor. Work against the provided virtual workspace, use matching Skills for Locode conventions, and keep responses concise.',
               skillResources: createProxySkillResourceProvider({
                 listEndpoint: resolveAgentApiPath('/api/agent/skill-resources'),
                 readEndpoint: resolveAgentApiPath('/api/agent/skill-resource'),

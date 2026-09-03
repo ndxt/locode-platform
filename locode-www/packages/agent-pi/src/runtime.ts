@@ -191,7 +191,7 @@ class PiAgentTurnLimitError extends Error {
   readonly code = 'AGENT_MAX_TURNS';
 
   constructor(maxTurns: number, lastText: string) {
-    super(`Agent Mini exceeded the configured turn limit (${maxTurns}) after: ${lastText}`);
+    super(`ShenBi Mini exceeded the configured turn limit (${maxTurns}) after: ${lastText}`);
     this.name = 'PiAgentTurnLimitError';
   }
 }
@@ -765,7 +765,7 @@ export class PiAgentSession implements AgentSession {
     } catch (error) {
       await this.finalizeFailedRootSubagents(
         trace,
-        `Parent Agent Mini failed: ${errorMessage(error)}`,
+        `Parent ShenBi Mini failed: ${errorMessage(error)}`,
       );
       const originalError = error instanceof PiPartialTurnError ? error.originalError : error;
       const aborted = isAbortError(error);
@@ -777,7 +777,7 @@ export class PiAgentSession implements AgentSession {
             originalError.diagnostics?.protocolOutcome === 'missing_terminal' ||
             originalError.diagnostics?.protocolOutcome === 'provider_incomplete')) ||
           (error instanceof PiPartialTurnError && error.partialTurn.stopReason === 'incomplete'));
-      const message = aborted ? 'Agent Mini interrupted.' : errorMessage(originalError);
+      const message = aborted ? 'ShenBi Mini interrupted.' : errorMessage(originalError);
       const code = aborted
         ? 'PI_ABORTED'
         : incomplete
@@ -839,7 +839,7 @@ export class PiAgentSession implements AgentSession {
       if (!completedNormally) {
         await this.finalizeFailedRootSubagents(
           trace,
-          'Parent Agent Mini stream ended before successful completion.',
+          'Parent ShenBi Mini stream ended before successful completion.',
         );
       }
       this.sending = false;
@@ -2413,7 +2413,7 @@ export class PiAgentSession implements AgentSession {
       : '';
     return [
       this.baseSystemPrompt ??
-        'You are Agent Mini, a lightweight coding agent embedded in the Locode editor.',
+        'You are ShenBi Mini, a lightweight coding agent embedded in the Locode editor.',
       state.systemPrompt ? `Sub-agent role instructions:\n${state.systemPrompt}` : undefined,
       `Workspace: ${this.currentDirectory}`,
       '',

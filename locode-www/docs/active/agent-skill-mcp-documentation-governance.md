@@ -103,10 +103,10 @@ docs/archive/
 | ----------------------------------------- | --------------------------------------- |
 | `AGENTS.md`                               | 仓库结构、命令、包边界和 Agent 工作规则 |
 | `packages/agent-runtime/README.md`        | 引擎中立的 Agent Runtime 契约           |
-| `packages/agent-pi/README.md`             | Agent Mini 的能力与限制                 |
+| `packages/agent-pi/README.md`             | ShenBi Mini 的能力与限制                |
 | `packages/editor-plugins/agent/README.md` | 右侧 Agent 面板的引擎中立插件门面       |
 
-【现状】不同 Agent 引擎的能力并不完全相同。例如 Agent Mini 明确不提供外部 MCP adapter，而是通过浏览器 RuntimeTools 使用 Locode 业务工具。因此总览文档不得把某个引擎的能力写成所有 Agent 的共同能力。
+【现状】不同 Agent 引擎的能力并不完全相同。例如 ShenBi Mini 明确不提供外部 MCP adapter，而是通过浏览器 RuntimeTools 使用 Locode 业务工具。因此总览文档不得把某个引擎的能力写成所有 Agent 的共同能力。
 
 ### 3.3 Skill 文档
 
@@ -421,7 +421,7 @@ pnpm --filter @locode2/mcp test
 - [Locode Skills 构建与分发](../../packages/locode-skills/README.md)
 - [Locode MCP](../../packages/locode-mcp/README.md)
 - [Agent Runtime](../../packages/agent-runtime/README.md)
-- [Agent Mini](../../packages/agent-pi/README.md)
+- [ShenBi Mini](../../packages/agent-pi/README.md)
 - [Agent 编辑器插件](../../packages/editor-plugins/agent/README.md)
 - [MCP Activity 协议](../../packages/locode-mcp-activity/README.md)
 - [MCP Activity 编辑器插件](../../packages/editor-plugins/mcp-activity/README.md)

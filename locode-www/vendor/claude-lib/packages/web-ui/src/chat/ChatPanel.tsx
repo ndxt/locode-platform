@@ -293,7 +293,10 @@ export function ChatPanelView({
         onOpenFile={onOpenFile}
       />
       <Composer
-        engineLabel={engineOptions.find((option) => option.id === engineId)?.label ?? engineId}
+        engineLabel={
+          engineOptions.find((option) => option.id === engineId)?.label ??
+          (engineId === 'pi' ? 'ShenBi Mini' : 'ShenBi Max')
+        }
         prompt={prompt}
         chatMode={chatMode}
         attachments={attachments}

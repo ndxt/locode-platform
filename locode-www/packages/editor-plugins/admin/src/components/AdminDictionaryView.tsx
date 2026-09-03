@@ -55,7 +55,11 @@ import type {
 } from '../types';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
-import { AdminTableTreeBlock, AdminTableTreeDragHandle } from '../block/AdminTableTreeBlock';
+import {
+  AdminTableTreeBlock,
+  AdminTableTreeDragHandle,
+  AdminTableTreeIndent,
+} from '../block/AdminTableTreeBlock';
 import type { AdminTableTreeColumn } from '../types';
 import '../styles/admin-view.css';
 
@@ -1740,9 +1744,7 @@ export function AdminDictionaryView({
               key: 'sort',
               width: 'auto',
               className: 'admin-table__drag-cell',
-              render: (_value: unknown, row: { depth: number }) => (
-                <AdminTableTreeDragHandle depth={row.depth} />
-              ),
+              render: () => <AdminTableTreeDragHandle depth={0} />,
             } satisfies AdminTableTreeColumn<DictDetail>,
           ]
         : []),
@@ -1755,7 +1757,7 @@ export function AdminDictionaryView({
           const detail = row.record;
           const draft = getDetailDraft(detail);
           const isEditing = Boolean(detailDrafts[detail.id]);
-          return isEditing ? (
+          const content = isEditing ? (
             <Input
               size="small"
               value={draft.dataValue}
@@ -1765,6 +1767,11 @@ export function AdminDictionaryView({
             />
           ) : (
             draft.dataValue || '-'
+          );
+          return selectedCatalog?.catalogType === 'tree' ? (
+            <AdminTableTreeIndent depth={row.depth}>{content}</AdminTableTreeIndent>
+          ) : (
+            content
           );
         },
       },
