@@ -565,3 +565,154 @@ test('progressive application map plan checkpoints one page at a time and stages
   )) as { session?: unknown };
   assert.equal(cleared.session, undefined, 'a committed plan must not reappear after refresh');
 });
+
+test('document planning turns an empty v2 map into a non-empty staged canvas preview', async () => {
+  const emptyDraft = graphV2();
+  emptyDraft.nodes = [];
+  emptyDraft.edges = [];
+  emptyDraft.implementationResources = [];
+  let state = { schemaVersion: 2 as const, revision: 0, draft: emptyDraft };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/api',
+    authToken: 'session-token',
+    fetchImpl: async (url, init) => {
+      const parsed = new URL(String(url));
+      if (parsed.pathname.endsWith('/app/module/applicationMap/app1')) {
+        if (init?.method === 'PUT') {
+          const body = JSON.parse(String(init.body)) as { draft: ReturnType<typeof graphV2> };
+          state = { ...state, revision: state.revision + 1, draft: body.draft };
+        }
+        return jsonResponse({ code: 0, data: state });
+      }
+      throw new Error(`Unexpected request: ${parsed.pathname}`);
+    },
+  });
+  const skeleton = {
+    ...emptyDraft,
+    nodes: [
+      {
+        id: 'application',
+        kind: 'application' as const,
+        title: '待办事项跟踪管理系统',
+        descriptionMarkdown: '',
+        position: { x: 0, y: 0 },
+        syncStatus: 'planned' as const,
+      },
+      {
+        id: 'todo-list',
+        kind: 'surface' as const,
+        surfaceKind: 'page' as const,
+        title: '待办事项列表',
+        descriptionMarkdown: '',
+        position: { x: 320, y: 0 },
+        features: [],
+        syncStatus: 'planned' as const,
+      },
+      {
+        id: 'todo-detail',
+        kind: 'surface' as const,
+        surfaceKind: 'page' as const,
+        title: '待办事项详情',
+        descriptionMarkdown: '',
+        position: { x: 640, y: 0 },
+        features: [],
+        syncStatus: 'planned' as const,
+      },
+    ],
+    edges: [
+      {
+        id: 'application-list',
+        source: 'application',
+        target: 'todo-list',
+        relation: 'contains' as const,
+        origin: 'ai' as const,
+        syncStatus: 'planned' as const,
+      },
+    ],
+  };
+
+  await assert.rejects(
+    executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_PLAN_BEGIN_TOOL_NAME, {
+      mode: 'document',
+      requirementsSummary: '不能把空计划当作成功方案。',
+    }),
+    /at least one page surface/,
+  );
+
+  const begun = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_APPLICATION_MAP_PLAN_BEGIN_TOOL_NAME,
+    {
+      mode: 'document',
+      requirementsSummary: '从需求文档规划待办事项列表和详情。',
+      initialProposal: skeleton,
+    },
+  )) as { session: { planId: string; activeNodeId?: string; proposalRevision: number } };
+  assert.equal(begun.session.activeNodeId, 'todo-list');
+
+  const first = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME,
+    {
+      planId: begun.session.planId,
+      patch: {
+        patchId: 'todo-list-patch',
+        expectedProposalRevision: 0,
+        node: {
+          id: 'todo-list',
+          pageType: 'list',
+          features: [
+            {
+              id: 'query-todos',
+              title: '查询待办事项',
+              descriptionMarkdown: '输入筛选条件后查询数据，并由列表展示结果。',
+            },
+          ],
+        },
+      },
+    },
+  )) as { session: { activeNodeId?: string; proposalRevision: number } };
+  assert.equal(first.session.activeNodeId, 'todo-detail');
+  assert.equal(first.session.proposalRevision, 1);
+
+  await executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME, {
+    planId: begun.session.planId,
+    patch: {
+      patchId: 'todo-detail-patch',
+      expectedProposalRevision: 1,
+      node: {
+        id: 'todo-detail',
+        pageType: 'detail',
+        features: [
+          {
+            id: 'view-todo',
+            title: '查看待办详情',
+            descriptionMarkdown: '进入页面后加载待办事项，并由详情组件展示。',
+          },
+        ],
+      },
+    },
+  });
+
+  const staged = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_APPLICATION_MAP_PLAN_STAGE_TOOL_NAME,
+    { planId: begun.session.planId },
+  )) as {
+    session: { status: string; stageId?: string; proposal: ReturnType<typeof graphV2> };
+    stage: { ok: boolean; stageId?: string };
+  };
+  assert.equal(staged.stage.ok, true);
+  assert.equal(staged.session.status, 'staged');
+  assert.ok(staged.session.stageId);
+  assert.equal(staged.session.proposal.nodes.length, 3);
+  assert.equal(
+    staged.session.proposal.nodes
+      .filter((node) => node.kind === 'surface')
+      .flatMap((node) => node.features).length,
+    2,
+  );
+  assert.equal(state.revision, 0, 'the staged preview must not write the formal map');
+});

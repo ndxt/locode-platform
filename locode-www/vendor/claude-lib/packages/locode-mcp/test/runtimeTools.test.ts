@@ -10,6 +10,7 @@ import {
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
   LOCODE_DICTIONARY_CREATE_TOOL_NAME,
   LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
+  LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME,
   LOCODE_INTERNAL_TOOLS,
 } from '../src/toolDefinitions.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
@@ -44,6 +45,23 @@ test('all tool enum schemas declare an explicit type for strict providers', () =
   }
 
   assert.deepEqual(invalidPaths, []);
+});
+
+test('application-map planning exposes the complete page patch contract to models', () => {
+  const tool = LOCODE_INTERNAL_TOOLS.find(
+    (candidate) => candidate.name === LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME,
+  );
+  assert.ok(tool);
+  const patch = tool.inputSchema.properties?.patch as {
+    required?: string[];
+    additionalProperties?: boolean;
+    properties?: Record<string, unknown>;
+  };
+  assert.deepEqual(patch.required, ['patchId', 'expectedProposalRevision', 'node']);
+  assert.equal(patch.additionalProperties, false);
+  assert.ok(patch.properties?.node);
+  assert.ok(patch.properties?.edges);
+  assert.ok(patch.properties?.implementationResources);
 });
 
 test('browser-safe id generation preserves the SHA-256 wire result', async () => {

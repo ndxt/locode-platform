@@ -24,6 +24,42 @@ Use this workflow for document-driven plans and continuation from an existing se
      patches are errors.
    - Never include `binding` or `observed`; the service rejects attempts to fabricate either.
    - A failed node does not roll back prior nodes. Record the failure and retry that node alone.
+   - Use this exact outer structure (optional arrays may be omitted):
+
+     ```json
+     {
+       "planId": "plan id returned by plan_begin",
+       "patch": {
+         "patchId": "globally unique idempotency key",
+         "expectedProposalRevision": 0,
+         "node": {
+           "id": "the exact activeNodeId",
+           "pageType": "list",
+           "descriptionMarkdown": "Page-level purpose.",
+           "features": [
+             {
+               "id": "stable-feature-id",
+               "title": "Query data",
+               "descriptionMarkdown": "Trigger, API/data work, component feedback, and failures.",
+               "implementationResourceIds": ["stable-api-id"]
+             }
+           ]
+         },
+         "implementationResources": [
+           {
+             "id": "stable-api-id",
+             "title": "Query API",
+             "contract": { "method": "GET", "path": "/items" }
+           }
+         ],
+         "edges": []
+       }
+     }
+     ```
+
+     `node.id` is not a node object wrapper and the patch is not RFC 6902 JSON Patch. Do not put
+     page details directly under `patch`.
+
 4. `application_map_plan_control`
    - `pause` keeps completed nodes and interrupts further generation.
    - `resume` retries the same failed/waiting node, then continues in the persisted `nodeOrder`.

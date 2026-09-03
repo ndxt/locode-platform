@@ -9,6 +9,55 @@ from zero.
 2. Build a valid `schemaVersion:2` skeleton containing the application/menu/page relationships.
    New surfaces use `surfaceKind:"page"`. Put modal/drawer behavior on incoming edges through
    `presentation`; keep action names in `label`.
+   Start from the full `draft` returned by `application_map_get`, preserve every graph-level field,
+   and replace/populate only its `nodes` and `edges`. An empty-map example is:
+
+   ```json
+   {
+     "id": "<preserve draft.id>",
+     "applicationId": "<preserve draft.applicationId>",
+     "name": "<preserve draft.name>",
+     "layoutDirection": "horizontal",
+     "viewport": { "x": 0, "y": 0, "zoom": 1 },
+     "nodes": [
+       {
+         "id": "stable-application-id",
+         "kind": "application",
+         "title": "Application title",
+         "descriptionMarkdown": "",
+         "position": { "x": 0, "y": 0 },
+         "syncStatus": "planned"
+       },
+       {
+         "id": "stable-page-id",
+         "kind": "surface",
+         "surfaceKind": "page",
+         "title": "Logical page title",
+         "descriptionMarkdown": "",
+         "position": { "x": 320, "y": 0 },
+         "features": [],
+         "syncStatus": "planned"
+       }
+     ],
+     "edges": [
+       {
+         "id": "stable-edge-id",
+         "source": "stable-application-id",
+         "target": "stable-page-id",
+         "relation": "contains",
+         "origin": "ai",
+         "syncStatus": "planned"
+       }
+     ],
+     "implementationResources": [],
+     "ignoredSourceKeys": [],
+     "diagnostics": [],
+     "unlinkedResources": []
+   }
+   ```
+
+   A document plan with no surface pages is invalid and must not be staged as a `0/0` proposal.
+
 3. Call `application_map_plan_begin` with `mode:"document"`, the bounded summary, and the initial
    skeleton when available. The formal map revision must remain unchanged.
 4. Process logical pages serially. Before expanding a page, use its existing scanner evidence and

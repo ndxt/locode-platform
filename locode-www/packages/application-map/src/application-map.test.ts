@@ -471,6 +471,30 @@ describe('application map contract', () => {
     expect(controlApplicationMapPlan(stagedSession, 'discard', 2_600).status).toBe('discarded');
   });
 
+  it('rejects malformed AI planning patches before reading nested node fields', () => {
+    const graph = createEmptyApplicationMapGraph('app-1');
+    graph.nodes = [node('page-1')];
+    const session = beginApplicationMapPlan({
+      planId: 'malformed-patch-plan',
+      state: { schemaVersion: 2, revision: 0, draft: graph },
+      mode: 'document',
+    });
+
+    expect(() =>
+      applyApplicationMapPlanPatch(session, {
+        patchId: 'missing-node',
+        expectedProposalRevision: 0,
+      } as never),
+    ).toThrow(/patch\.node is required/);
+    expect(() =>
+      applyApplicationMapPlanPatch(session, {
+        patchId: 'invalid-feature',
+        expectedProposalRevision: 0,
+        node: { id: 'page-1', features: [{ id: 'feature-1' }] },
+      } as never),
+    ).toThrow(/features\[0\]\.title must be a string/);
+  });
+
   it('accepts only a lightweight initial skeleton and creates a stable serial node queue', () => {
     const base = createEmptyApplicationMapGraph('app-1');
     const skeleton = structuredClone(base);
@@ -497,6 +521,13 @@ describe('application map contract', () => {
       },
     ];
     const state = { schemaVersion: 2 as const, revision: 0, draft: base };
+    expect(() =>
+      beginApplicationMapPlan({
+        planId: 'empty-document-plan',
+        state,
+        mode: 'document',
+      }),
+    ).toThrow(/at least one page surface/);
     let session = beginApplicationMapPlan({
       planId: 'serial-plan',
       state,

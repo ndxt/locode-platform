@@ -75,6 +75,128 @@ type ToolInputSchema = {
   [key: string]: unknown;
 };
 
+const applicationMapPlanPointSchema = {
+  type: 'object',
+  properties: {
+    x: { type: 'number' },
+    y: { type: 'number' },
+  },
+  required: ['x', 'y'],
+  additionalProperties: false,
+} as const;
+
+const applicationMapPlanFeatureSchema = {
+  type: 'object',
+  description:
+    'One complete user intent. Describe trigger, optional API call, data/state change, component feedback, and relevant failure behavior in descriptionMarkdown.',
+  properties: {
+    id: { type: 'string', description: 'Stable feature id.' },
+    title: { type: 'string' },
+    descriptionMarkdown: { type: 'string' },
+    implementationResourceIds: {
+      type: 'array',
+      items: { type: 'string' },
+      description:
+        'IDs of implementationResources supplied by this patch or already present in the proposal.',
+    },
+  },
+  required: ['id', 'title', 'descriptionMarkdown'],
+  additionalProperties: false,
+} as const;
+
+const applicationMapPlanSurfacePatchSchema = {
+  type: 'object',
+  description:
+    'The current activeNodeId surface only. For a skeleton page, send its id plus details; do not send kind, surfaceKind, binding, observed, or syncStatus.',
+  properties: {
+    id: { type: 'string', description: 'Must exactly equal the session activeNodeId.' },
+    title: { type: 'string' },
+    descriptionMarkdown: { type: 'string' },
+    pageType: { type: 'string', description: 'For example list, form, detail, or dashboard.' },
+    position: applicationMapPlanPointSchema,
+    features: {
+      type: 'array',
+      items: applicationMapPlanFeatureSchema,
+      description: 'Complete ordered feature list for this surface.',
+    },
+  },
+  required: ['id'],
+  additionalProperties: false,
+} as const;
+
+const applicationMapPlanEdgeSchema = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    source: { type: 'string' },
+    target: { type: 'string' },
+    relation: {
+      type: 'string',
+      enum: ['contains', 'routes', 'opens', 'navigates', 'custom'],
+    },
+    sourceFeatureId: { type: 'string' },
+    label: { type: 'string' },
+    presentation: { type: 'string', enum: ['page', 'modal', 'drawer'] },
+  },
+  required: ['id', 'source', 'target', 'relation'],
+  additionalProperties: false,
+} as const;
+
+const applicationMapPlanResourceSchema = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    title: { type: 'string' },
+    descriptionMarkdown: { type: 'string' },
+    contract: {
+      type: 'object',
+      properties: {
+        method: { type: 'string' },
+        path: { type: 'string' },
+        requestSummary: { type: 'string' },
+        responseSummary: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  required: ['id', 'title'],
+  additionalProperties: false,
+} as const;
+
+const applicationMapPlanPatchSchema = {
+  type: 'object',
+  description:
+    'One serial page checkpoint. Example shape: {patchId, expectedProposalRevision, node:{id, pageType, features:[...]}, edges:[...], implementationResources:[...]}.',
+  properties: {
+    patchId: {
+      type: 'string',
+      description: 'Globally unique idempotency key for this exact patch content.',
+    },
+    expectedProposalRevision: {
+      type: 'integer',
+      minimum: 0,
+      description:
+        'Exact proposalRevision returned by plan_begin, plan_get, or the previous patch.',
+    },
+    node: applicationMapPlanSurfacePatchSchema,
+    edges: {
+      type: 'array',
+      items: applicationMapPlanEdgeSchema,
+      description: 'Only transitions incident to node.id.',
+    },
+    implementationResources: {
+      type: 'array',
+      items: applicationMapPlanResourceSchema,
+      description:
+        'Planned APIs referenced by a feature implementationResourceIds in this same node patch.',
+    },
+    nodeStatus: { type: 'string', enum: ['completed', 'failed'] },
+    error: { type: 'string' },
+  },
+  required: ['patchId', 'expectedProposalRevision', 'node'],
+  additionalProperties: false,
+} as const;
+
 const LOCODE_BASE_TOOLS: Array<{
   name: string;
   description: string;
@@ -174,7 +296,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_APPLICATION_MAP_PLAN_BEGIN_TOOL_NAME,
     description:
-      'Begin one current-device progressive application-map plan from requirements or a selected branch. initialProposal may contain only the lightweight application/entry/menu/page/relationship skeleton; page details and APIs must be added later. This creates a recoverable 24-hour proposal without changing the formal map revision.',
+      'Begin one current-device progressive application-map plan from requirements or a selected branch. For mode=document on an empty map, initialProposal is required and must contain at least one surface page in a lightweight application/entry/menu/page/relationship skeleton. Page details and APIs must be added later. This creates a recoverable 24-hour proposal without changing the formal map revision.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -188,7 +310,12 @@ const LOCODE_BASE_TOOLS: Array<{
           additionalProperties: false,
         },
         requirementsSummary: { type: 'string' },
-        initialProposal: { type: 'object', additionalProperties: true },
+        initialProposal: {
+          type: 'object',
+          description:
+            'Complete schemaVersion 2 draft graph used only as a lightweight skeleton. Preserve id, applicationId, name, layoutDirection, viewport, implementationResources, ignoredSourceKeys, diagnostics, and unlinkedResources from application_map_get. Populate nodes and edges; every new surface must use kind=surface, surfaceKind=page, descriptionMarkdown="", features=[], syncStatus=planned, and a position. Do not include pageType, binding, observed, or planned API resources yet.',
+          additionalProperties: true,
+        },
       },
       required: ['mode'],
       additionalProperties: false,
@@ -206,12 +333,12 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME,
     description:
-      'Apply exactly the current activeNodeId page planning patch with an idempotency key and expected proposal revision. A successful checkpoint advances the stable queue automatically. Planning patches cannot write binding or observed scanner evidence.',
+      'Apply one complete page checkpoint for exactly the session activeNodeId. patch requires patchId, expectedProposalRevision, and node.id; put ordered user-intent features under node.features, referenced planned APIs under implementationResources, and page transitions under edges. A successful checkpoint advances the stable queue automatically. Never send binding or observed scanner evidence.',
     inputSchema: {
       type: 'object',
       properties: {
         planId: { type: 'string' },
-        patch: { type: 'object', additionalProperties: true },
+        patch: applicationMapPlanPatchSchema,
       },
       required: ['planId', 'patch'],
       additionalProperties: false,

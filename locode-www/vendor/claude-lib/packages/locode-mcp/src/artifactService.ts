@@ -709,6 +709,11 @@ export class LocodeArtifactService {
       if (session.status === 'paused') {
         throw new Error('Resume the application map plan before staging it');
       }
+      if (session.mode === 'document' && session.nodeOrder.length === 0) {
+        throw new Error(
+          'Cannot stage an empty document plan; begin again with an initialProposal containing at least one page surface',
+        );
+      }
       const incompleteNodeIds = Object.entries(session.nodeStates)
         .filter(([, progress]) => progress.status !== 'completed')
         .map(([nodeId]) => nodeId);

@@ -126,6 +126,150 @@ function assertNonBlank(value: string, name: string): string {
   return normalized;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function assertString(value: unknown, path: string, optional = false): void {
+  if (optional && value === undefined) return;
+  if (typeof value !== 'string') {
+    throw new Error(`Invalid application map plan patch: ${path} must be a string`);
+  }
+}
+
+function assertStringArray(value: unknown, path: string): void {
+  if (value === undefined) return;
+  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
+    throw new Error(`Invalid application map plan patch: ${path} must be an array of strings`);
+  }
+}
+
+function assertPlanFeatureInput(value: unknown, path: string): void {
+  if (!isRecord(value)) {
+    throw new Error(`Invalid application map plan patch: ${path} must be an object`);
+  }
+  assertString(value.id, `${path}.id`);
+  assertString(value.title, `${path}.title`);
+  assertString(value.descriptionMarkdown, `${path}.descriptionMarkdown`);
+  assertStringArray(value.implementationResourceIds, `${path}.implementationResourceIds`);
+}
+
+function assertPlanEdgeInput(value: unknown, path: string): void {
+  if (!isRecord(value)) {
+    throw new Error(`Invalid application map plan patch: ${path} must be an object`);
+  }
+  assertString(value.id, `${path}.id`);
+  assertString(value.source, `${path}.source`);
+  assertString(value.target, `${path}.target`);
+  if (!['contains', 'routes', 'opens', 'navigates', 'custom'].includes(String(value.relation))) {
+    throw new Error(
+      `Invalid application map plan patch: ${path}.relation must be contains, routes, opens, navigates, or custom`,
+    );
+  }
+  assertString(value.sourceFeatureId, `${path}.sourceFeatureId`, true);
+  assertString(value.label, `${path}.label`, true);
+  if (
+    value.presentation !== undefined &&
+    !['page', 'modal', 'drawer'].includes(String(value.presentation))
+  ) {
+    throw new Error(
+      `Invalid application map plan patch: ${path}.presentation must be page, modal, or drawer`,
+    );
+  }
+}
+
+function assertPlanResourceInput(value: unknown, path: string): void {
+  if (!isRecord(value)) {
+    throw new Error(`Invalid application map plan patch: ${path} must be an object`);
+  }
+  assertString(value.id, `${path}.id`);
+  assertString(value.title, `${path}.title`);
+  assertString(value.descriptionMarkdown, `${path}.descriptionMarkdown`, true);
+  if (value.contract !== undefined) {
+    if (!isRecord(value.contract)) {
+      throw new Error(`Invalid application map plan patch: ${path}.contract must be an object`);
+    }
+    for (const field of ['method', 'path', 'requestSummary', 'responseSummary'] as const) {
+      assertString(value.contract[field], `${path}.contract.${field}`, true);
+    }
+  }
+}
+
+/** Validate data received across an untyped AI-tool boundary before domain logic reads it. */
+export function assertApplicationMapPlanPatch(
+  value: unknown,
+): asserts value is ApplicationMapPlanPatch {
+  if (!isRecord(value)) {
+    throw new Error('Invalid application map plan patch: patch must be an object');
+  }
+  assertString(value.patchId, 'patch.patchId');
+  if (
+    typeof value.expectedProposalRevision !== 'number' ||
+    !Number.isInteger(value.expectedProposalRevision) ||
+    value.expectedProposalRevision < 0
+  ) {
+    throw new Error(
+      'Invalid application map plan patch: patch.expectedProposalRevision must be a non-negative integer',
+    );
+  }
+  if (!isRecord(value.node)) {
+    throw new Error(
+      'Invalid application map plan patch: patch.node is required and must be an object',
+    );
+  }
+  assertString(value.node.id, 'patch.node.id');
+  assertString(value.node.title, 'patch.node.title', true);
+  assertString(value.node.descriptionMarkdown, 'patch.node.descriptionMarkdown', true);
+  assertString(value.node.pageType, 'patch.node.pageType', true);
+  if (value.node.position !== undefined) {
+    const position = value.node.position;
+    if (
+      !isRecord(position) ||
+      typeof position.x !== 'number' ||
+      !Number.isFinite(position.x) ||
+      typeof position.y !== 'number' ||
+      !Number.isFinite(position.y)
+    ) {
+      throw new Error(
+        'Invalid application map plan patch: patch.node.position must contain finite x and y numbers',
+      );
+    }
+  }
+  if (value.node.features !== undefined) {
+    if (!Array.isArray(value.node.features)) {
+      throw new Error('Invalid application map plan patch: patch.node.features must be an array');
+    }
+    value.node.features.forEach((feature, index) =>
+      assertPlanFeatureInput(feature, `patch.node.features[${index}]`),
+    );
+  }
+  if (value.edges !== undefined) {
+    if (!Array.isArray(value.edges)) {
+      throw new Error('Invalid application map plan patch: patch.edges must be an array');
+    }
+    value.edges.forEach((edge, index) => assertPlanEdgeInput(edge, `patch.edges[${index}]`));
+  }
+  if (value.implementationResources !== undefined) {
+    if (!Array.isArray(value.implementationResources)) {
+      throw new Error(
+        'Invalid application map plan patch: patch.implementationResources must be an array',
+      );
+    }
+    value.implementationResources.forEach((resource, index) =>
+      assertPlanResourceInput(resource, `patch.implementationResources[${index}]`),
+    );
+  }
+  if (
+    value.nodeStatus !== undefined &&
+    !['generating', 'completed', 'failed'].includes(String(value.nodeStatus))
+  ) {
+    throw new Error(
+      'Invalid application map plan patch: patch.nodeStatus must be generating, completed, or failed',
+    );
+  }
+  assertString(value.error, 'patch.error', true);
+}
+
 function assertSafePlanningPayload(value: unknown): void {
   if (!value || typeof value !== 'object') return;
   if (Array.isArray(value)) {
@@ -280,6 +424,11 @@ export function beginApplicationMapPlan(
   }
   if (input.initialProposal) assertInitialProposalSkeleton(input.state.draft, proposal);
   const queue = createInitialNodeQueue(proposal, timestamp, input.mode, scope);
+  if (input.mode === 'document' && queue.nodeOrder.length === 0) {
+    throw new Error(
+      'Document planning requires an initialProposal with at least one page surface in the planning skeleton',
+    );
+  }
   return {
     planId: assertNonBlank(input.planId, 'planId'),
     applicationId: input.state.draft.applicationId,
@@ -562,6 +711,7 @@ export function applyApplicationMapPlanPatch(
   patch: ApplicationMapPlanPatch,
   now = Date.now(),
 ): ApplicationMapPlanSession {
+  assertApplicationMapPlanPatch(patch);
   assertSafePlanningPayload(patch);
   const currentSession = normalizeApplicationMapPlanSession(session);
   if (Date.parse(currentSession.expiresAt) <= now) {
