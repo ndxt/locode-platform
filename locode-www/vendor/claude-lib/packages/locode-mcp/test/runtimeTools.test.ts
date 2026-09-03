@@ -10,6 +10,7 @@ import {
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
   LOCODE_DICTIONARY_CREATE_TOOL_NAME,
   LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
+  LOCODE_INTERNAL_TOOLS,
 } from '../src/toolDefinitions.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
 
@@ -20,6 +21,29 @@ test('browser runtime excludes filesystem-backed skill tools', () => {
   assert.equal(names.includes(LOCODE_SKILL_LIST_TOOL_NAME), false);
   assert.equal(names.includes(LOCODE_SKILL_READ_TOOL_NAME), false);
   assert.equal(names.includes(LOCODE_ID_GENERATE_TOOL_NAME), true);
+});
+
+test('all tool enum schemas declare an explicit type for strict providers', () => {
+  const invalidPaths: string[] = [];
+
+  const visit = (value: unknown, path: string): void => {
+    if (!value || typeof value !== 'object') return;
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => visit(item, `${path}[${index}]`));
+      return;
+    }
+    const schema = value as Record<string, unknown>;
+    if (Array.isArray(schema.enum) && schema.type === undefined) {
+      invalidPaths.push(path);
+    }
+    Object.entries(schema).forEach(([key, item]) => visit(item, `${path}.${key}`));
+  };
+
+  for (const tool of LOCODE_INTERNAL_TOOLS) {
+    visit(tool.inputSchema, tool.name);
+  }
+
+  assert.deepEqual(invalidPaths, []);
 });
 
 test('browser-safe id generation preserves the SHA-256 wire result', async () => {

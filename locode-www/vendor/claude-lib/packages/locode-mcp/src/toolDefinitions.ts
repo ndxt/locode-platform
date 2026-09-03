@@ -178,7 +178,7 @@ const LOCODE_BASE_TOOLS: Array<{
     inputSchema: {
       type: 'object',
       properties: {
-        mode: { enum: ['document', 'continue'] },
+        mode: { type: 'string', enum: ['document', 'continue'] },
         scope: {
           type: 'object',
           properties: {
@@ -224,7 +224,7 @@ const LOCODE_BASE_TOOLS: Array<{
       type: 'object',
       properties: {
         planId: { type: 'string' },
-        action: { enum: ['pause', 'resume', 'discard'] },
+        action: { type: 'string', enum: ['pause', 'resume', 'discard'] },
       },
       required: ['planId', 'action'],
       additionalProperties: false,
@@ -297,7 +297,7 @@ const LOCODE_BASE_TOOLS: Array<{
       properties: {
         catalogCode: { type: 'string', minLength: 1 },
         catalogName: { type: 'string', minLength: 1 },
-        catalogType: { enum: ['L', 'T'] },
+        catalogType: { type: 'string', enum: ['L', 'T'] },
         catalogDesc: { type: 'string' },
         entries: dictionaryEntriesSchema(true),
         confirmWrite: { type: 'boolean' },
@@ -315,7 +315,7 @@ const LOCODE_BASE_TOOLS: Array<{
       properties: {
         catalogCode: { type: 'string', minLength: 1 },
         catalogName: { type: 'string', minLength: 1 },
-        catalogType: { enum: ['L', 'T'] },
+        catalogType: { type: 'string', enum: ['L', 'T'] },
         catalogDesc: { type: 'string' },
         entries: dictionaryEntriesSchema(false),
         confirmWrite: { type: 'boolean' },
@@ -350,14 +350,17 @@ const LOCODE_BASE_TOOLS: Array<{
             properties: {
               columnName: { type: 'string', minLength: 1 },
               autoCreateRule: {
-                anyOf: [{ enum: ['N', 'C', 'F', 'U', 'S', 'A', 'O', 'W'] }, { type: 'null' }],
+                anyOf: [
+                  { type: 'string', enum: ['N', 'C', 'F', 'U', 'S', 'A', 'O', 'W'] },
+                  { type: 'null' },
+                ],
               },
               autoCreateCondition: {
-                anyOf: [{ enum: ['N', 'A'] }, { type: 'null' }],
+                anyOf: [{ type: 'string', enum: ['N', 'A'] }, { type: 'null' }],
               },
               autoCreateParam: { type: ['string', 'null'] },
               referenceType: {
-                anyOf: [{ enum: ['0', '1', '2', '3', '4'] }, { type: 'null' }],
+                anyOf: [{ type: 'string', enum: ['0', '1', '2', '3', '4'] }, { type: 'null' }],
               },
               referenceData: { type: ['string', 'null'] },
               checkRuleId: { type: ['string', 'null'] },
@@ -599,7 +602,7 @@ const LOCODE_BASE_TOOLS: Array<{
       properties: {
         fileId: { type: 'string' },
         path: { type: 'string' },
-        fileType: { enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
+        fileType: { type: 'string', enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
       },
       additionalProperties: false,
     },
@@ -612,7 +615,7 @@ const LOCODE_BASE_TOOLS: Array<{
       type: 'object',
       properties: {
         query: { type: 'string' },
-        fileType: { enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
+        fileType: { type: 'string', enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
         limit: { type: 'number' },
       },
       additionalProperties: false,
@@ -811,7 +814,7 @@ const LOCODE_BASE_TOOLS: Array<{
       type: 'object',
       properties: {
         fileId: { type: 'string' },
-        method: { enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
+        method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
         query: { type: 'object' },
         body: {},
       },
@@ -844,7 +847,7 @@ const LOCODE_BASE_TOOLS: Array<{
     inputSchema: {
       type: 'object',
       properties: {
-        kind: { enum: ['logs', 'warnings', 'node', 'user'] },
+        kind: { type: 'string', enum: ['logs', 'warnings', 'node', 'user'] },
         flowInstId: { type: 'string' },
         nodeInstId: { type: 'string' },
         userCode: { type: 'string' },
@@ -1029,7 +1032,7 @@ function dictionaryEntriesSchema(requireValue: boolean): Record<string, unknown>
         dataValue: { type: 'string', minLength: 1 },
         parentCode: { type: 'string' },
         extraCode: { type: 'string' },
-        dataStatus: { enum: ['T', 'F'] },
+        dataStatus: { type: 'string', enum: ['T', 'F'] },
         dataDesc: { type: 'string' },
         dataOrder: { type: 'integer' },
       },
@@ -1044,7 +1047,7 @@ function applicationMapDraftInputSchema(requireRevision: boolean): ToolInputSche
     type: 'object',
     properties: {
       expectedRevision: { type: 'number', minimum: 0 },
-      schemaVersion: { enum: [1, 2] },
+      schemaVersion: { type: 'integer', enum: [1, 2] },
       draft: { type: 'object', additionalProperties: true },
     },
     required: requireRevision
@@ -1084,7 +1087,10 @@ function artifactBatchInputSchema(): ToolInputSchema {
         items: {
           type: 'object',
           properties: {
-            fileType: { enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
+            fileType: {
+              type: 'string',
+              enum: ['page', 'mobile', 'api', 'flow', 'react-page'],
+            },
             fileId: { type: 'string' },
             name: { type: 'string' },
             moduleId: { type: 'string' },
@@ -1092,6 +1098,7 @@ function artifactBatchInputSchema(): ToolInputSchema {
             content: { type: 'object' },
             source: { type: 'string' },
             codePageUseCase: {
+              type: 'string',
               enum: ['explicit-user-confirmed', 'json-impractical'],
             },
             applicationMapNodeId: { type: 'string' },
@@ -1104,7 +1111,7 @@ function artifactBatchInputSchema(): ToolInputSchema {
             {
               if: {
                 properties: {
-                  fileType: { enum: ['page', 'mobile', 'api', 'flow'] },
+                  fileType: { type: 'string', enum: ['page', 'mobile', 'api', 'flow'] },
                 },
                 required: ['fileType'],
               },
@@ -1150,6 +1157,7 @@ function withExternalLocalFiles(schema: ToolInputSchema): ToolInputSchema {
           properties: {
             path: { type: 'string', minLength: 1 },
             codePageUseCase: {
+              type: 'string',
               enum: ['explicit-user-confirmed', 'json-impractical'],
               description: 'Required for .page.tsx files.',
             },
@@ -1177,7 +1185,7 @@ function fileOperationBatchInputSchema(): ToolInputSchema {
         items: {
           type: 'object',
           properties: {
-            action: { enum: ['rename', 'move', 'copy', 'mkdir', 'rmdir'] },
+            action: { type: 'string', enum: ['rename', 'move', 'copy', 'mkdir', 'rmdir'] },
             nodeId: { type: 'string' },
             path: { type: 'string' },
             newName: { type: 'string' },
@@ -1205,7 +1213,7 @@ function menuBatchInputSchema(): ToolInputSchema {
         items: {
           type: 'object',
           properties: {
-            action: { enum: ['create', 'update', 'delete', 'move', 'sort'] },
+            action: { type: 'string', enum: ['create', 'update', 'delete', 'move', 'sort'] },
             moduleId: { type: 'string' },
             moduleName: { type: 'string' },
             parentId: { anyOf: [{ type: 'string' }, { type: 'null' }] },
