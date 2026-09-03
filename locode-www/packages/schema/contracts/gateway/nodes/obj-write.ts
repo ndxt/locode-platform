@@ -59,6 +59,23 @@ export const objWriteProps: ContractProps = [
       dependsOn: { field: 'fileType', value: 'xml' },
     }),
   ),
+  propEntry(
+    'ignoreNullValue',
+    booleanProp(
+      'XML 是否忽略null值，true时值为null的字段不生成标签，false时输出空标签；默认 false； Boolean',
+      {
+        default: false,
+        dependsOn: { field: 'fileType', value: 'xml' },
+      },
+    ),
+  ),
+  propEntry(
+    'prettyFormat',
+    booleanProp('XML 是否格式化输出，true时缩进换行便于阅读；默认 true； Boolean', {
+      default: true,
+      dependsOn: { field: 'fileType', value: 'xml' },
+    }),
+  ),
 ];
 
 export const objWriteContract: GatewayNodeContract = {

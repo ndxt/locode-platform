@@ -567,7 +567,7 @@ class FlowExecutionServiceImplTest {
 
     // ==== R-B 并发收口 ====
 
-    /** 主提交路径条件更新 0 行（节点已被并发提交）必须抛 IncorrectNodeState。 */
+    /** 主提交路径条件更新 0 行（节点已被并发提交）必须抛 IncorrectNodeState，报错携带库里真实节点状态。 */
     @Test
     void submitOptInside_conditionalUpdateZeroThrows() {
         FlowInstance flowInst = newFlowInstance();
@@ -581,9 +581,20 @@ class FlowExecutionServiceImplTest {
         options.user("user0").tenant("t1");
         when(flowRoutingService.selectOptNodeTransition(eq(optNode), any())).thenReturn(newTransition("t1", "n-next"));
         when(nodeInstanceDao.updateNodeInstWithStateCheck(any(NodeInstance.class))).thenReturn(0);
+        // 冲突后 FOR UPDATE 读回的库里真实状态
+        when(nodeInstanceDao.getNodeStateForUpdate("pre-T")).thenReturn("F");
 
-        assertThrows(ObjectException.class, () -> flowExecutionService.submitOptInside(
+        ObjectException ex = assertThrows(ObjectException.class, () -> flowExecutionService.submitOptInside(
             options, nodeInst, flowInst, varTrans, false, false, false));
+        assertEquals(net.locode.platform.workflow.commons.WorkflowException.IncorrectNodeState,
+            ex.getExceptionCode());
+
+        // 报错文案带节点实例 ID 与真实状态（此前恒为 null）
+        ArgumentCaptor<Object[]> argsCaptor = ArgumentCaptor.forClass(Object[].class);
+        verify(messageSource).getMessage(eq("workflow.654.node_incorrect_state"),
+            argsCaptor.capture(), any(), any());
+        assertEquals("pre-T", argsCaptor.getValue()[2]);
+        assertEquals("F", argsCaptor.getValue()[3]);
     }
 
     /** closeNodeInstanceInside 的 W 态防重：条件更新 0 行（已被并发关闭）不触发子流程结束。 */

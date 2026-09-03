@@ -41,8 +41,10 @@ public class WriteObjectFileOperation implements BizOperation {
      * fileName: "动态的文件名模版； String",
      * rootName: "XML 根节点名称，仅 fileType=xml 时有效, 默认值为object； String",
      * addTypeAttr: "XML 是否添加类型属性，默认 false； Boolean",
-     * fieldAsKeyAttr: "XML 字段是否作为key属性，默认 false； Boolean"
-     * flattenArray: "XML 是否扁平化处理数组，默认 false； Boolean"
+     * fieldAsKeyAttr: "XML 字段是否作为key属性，默认 false； Boolean",
+     * flattenArray: "XML 是否扁平化处理数组，默认 false； Boolean",
+     * ignoreNullValue: "XML 是否忽略null值，true时值为null的字段不生成标签，false时输出空标签；默认 false； Boolean",
+     * prettyFormat: "XML 是否格式化输出，true时缩进换行便于阅读；默认 true； Boolean"
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
      * @param dataOptContext 数据操作上下文
@@ -68,7 +70,9 @@ public class WriteObjectFileOperation implements BizOperation {
                 boolean addTypeAttr = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "addTypeAttr", true);
                 boolean fieldAsKey = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "fieldAsKeyAttr", false);
                 boolean flattenArray = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "flattenArray", false);
-                objBytes = XMLObject.objectToXMLString(rootName, data, addTypeAttr, fieldAsKey, flattenArray).getBytes();
+                boolean ignoreNullValue = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "ignoreNullValue", false);
+                boolean prettyFormat = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "prettyFormat", true);
+                objBytes = XMLObject.objectToXMLString(rootName, data, addTypeAttr, fieldAsKey, flattenArray,ignoreNullValue, prettyFormat).getBytes();
             } else {
                 // JSON 格式转换（默认）
                 if (data instanceof String str) {

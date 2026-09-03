@@ -454,6 +454,22 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
     }
 
     /**
+     * 单节点状态当前读：FOR UPDATE 读取节点最新已落库状态，用于并发冲突
+     * （状态条件更新 0 行）报错时呈现库里真实状态——普通读可能命中事务快照，
+     * 而提交链路内存中的实例已被置为完成态，同样不能反映真实状态。
+     *
+     * @param nodeInstId 节点实例 ID
+     * @return 最新节点状态；节点行不存在（如已被并发删除）返回 null
+     */
+    @Transactional
+    public String getNodeStateForUpdate(String nodeInstId) {
+        Object state = DatabaseOptUtils.getScalarObjectQuery(this,
+                "select NODE_STATE from f_flow_node_instance where NODE_INST_ID = ? for update",
+                new Object[]{nodeInstId});
+        return state == null ? null : state.toString();
+    }
+
+    /**
      * 审批组当前读刷新（先到先得并发口径）：FOR UPDATE 锁定并读取同流程同节点定义的
      * 全部实例最新已落库状态——配合流程行锁（FlowInstanceDao.lockFlowInstanceForUpdate），
      * 获锁后到者据此刷新内存快照再判定，杜绝按请求进入时的陈旧快照收敛。
