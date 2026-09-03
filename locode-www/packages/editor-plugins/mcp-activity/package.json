@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@shenbi/editor-plugin-api": "workspace:*",
+    "@shenbi/editor-ui": "workspace:*",
     "@shenbi/locode-mcp-activity": "workspace:*",
     "@shenbi/monaco-tools": "workspace:*",
     "lucide-react": "^0.575.0"

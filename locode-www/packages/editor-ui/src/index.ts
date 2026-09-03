@@ -3,6 +3,7 @@ export * from './ui/Sidebar';
 export * from './ui/Inspector';
 export * from './ui/TitleBar';
 export * from './ui/ActivityBar';
+export * from './ui/ActivityBarBadge';
 export * from './ui/Console';
 export * from './ui/ApiLogsPanel';
 export * from './ui/StatusBar';

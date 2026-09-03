@@ -8,6 +8,25 @@
 
 @import './preview-ide.css';
 
+.activity-bar-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  z-index: 1;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border: 2px solid var(--bg-activity-bar, #f4f4f5);
+  border-radius: 9999px;
+  background: var(--danger, #ff4d4f);
+  color: var(--text-inverse, #ffffff);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 12px;
+  text-align: center;
+  white-space: nowrap;
+}
+
 .shenbi-runtime-table-fill.ant-table-wrapper {
   display: flex;
   flex: 1 1 0%;

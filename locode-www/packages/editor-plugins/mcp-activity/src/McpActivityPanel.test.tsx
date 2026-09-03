@@ -107,5 +107,6 @@ describe('McpActivityPanel accessibility', () => {
     render(<McpActivityIcon controller={controller} />);
 
     expect(screen.getByText('MCP 活动有 1 条未读').getAttribute('aria-live')).toBe('polite');
+    expect(document.querySelector('.activity-bar-badge')?.textContent).toBe('1');
   });
 });

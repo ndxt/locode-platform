@@ -1186,6 +1186,9 @@ importers:
       '@shenbi/editor-plugin-api':
         specifier: workspace:*
         version: link:../api
+      '@shenbi/editor-ui':
+        specifier: workspace:*
+        version: link:../../editor-ui
       '@stomp/stompjs':
         specifier: ^7.3.0
         version: 7.3.0
@@ -1315,6 +1318,9 @@ importers:
       '@shenbi/editor-plugin-api':
         specifier: workspace:*
         version: link:../api
+      '@shenbi/editor-ui':
+        specifier: workspace:*
+        version: link:../../editor-ui
       '@shenbi/locode-mcp-activity':
         specifier: workspace:*
         version: link:../../locode-mcp-activity

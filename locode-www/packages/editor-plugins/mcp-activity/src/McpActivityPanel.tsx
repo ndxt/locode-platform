@@ -1,4 +1,5 @@
 import { useEffect, useId, useSyncExternalStore } from 'react';
+import { ActivityBarBadge } from '@shenbi/editor-ui';
 import { AlertTriangle, Bot, CheckCircle2, Clock3, Trash2, XCircle } from 'lucide-react';
 import { MonacoDiffContent } from '@shenbi/monaco-tools';
 import type {
@@ -77,11 +78,7 @@ export function McpActivityIcon({
   return (
     <span className="mcp-activity-icon">
       <Bot aria-hidden="true" size={size} />
-      {snapshot.unreadCount > 0 ? (
-        <span aria-hidden="true" className="mcp-activity-icon__badge">
-          {snapshot.unreadCount > 99 ? '99+' : snapshot.unreadCount}
-        </span>
-      ) : null}
+      <ActivityBarBadge count={snapshot.unreadCount} ariaHidden />
       <span className="mcp-activity-visually-hidden" aria-live="polite">
         {unreadLabel}
       </span>
