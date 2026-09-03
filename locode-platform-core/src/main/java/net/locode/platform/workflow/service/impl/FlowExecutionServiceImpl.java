@@ -110,13 +110,16 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
 
     /**
      * R-B 并发收口：状态条件更新返回 0 行（节点已被并发提交/关闭）时抛 IncorrectNodeState，
-     * 与主提交路径同一语义；三个旁路路径（临时插入/游离/主路径）统一走本守卫。
+     * 与主提交路径同一语义；四个路径（临时插入/游离/审批收敛/主路径）统一走本守卫。
+     * 报错时 FOR UPDATE 当前读重取节点最新状态——提交链路内存中的实例已被置为完成态，
+     * 普通读又可能命中事务快照，都不能反映库里的真实状态。
      */
-    private void requireUpdated(int updated, FlowOptParamOptions options, FlowInstance flowInst) {
+    private void requireUpdated(int updated, FlowOptParamOptions options, NodeInstance nodeInst, FlowInstance flowInst) {
         if (updated == 0) {
+            String nodeState = nodeInstanceDao.getNodeStateForUpdate(nodeInst.getNodeInstId());
             String errorMsg = getI18nMessage("workflow.654.node_incorrect_state", options.getClientLocale(),
                     flowInst.getFlowInstId(), flowInst.getInstState(),
-                    options instanceof SubmitOptOptions submit ? submit.getNodeInstId() : null, null);
+                    nodeInst.getNodeInstId(), nodeState == null ? "-" : nodeState);
             logger.error(errorMsg);
             throw new ObjectException(WorkflowException.IncorrectNodeState, errorMsg);
         }
@@ -338,7 +341,6 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     public List<String> submitOptInside(SubmitOptOptions options, NodeInstance nodeInst, FlowInstance flowInst,
                                          VariableTranslate varTrans, boolean saveOptions, boolean saveLog, boolean isSkipNode) {
 
-
         if (StringUtils.isBlank(options.getTopUnit())) {
             options.setTopUnit(flowInst.getTopUnit());
         } else if (!Strings.CS.equals(options.getTopUnit(), flowInst.getTopUnit())) {
@@ -473,7 +475,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                 nodeInstanceDao.updateNodeInstWithStateCheck(preNodeInst);
             }
             // R-B：临时插入节点路径复用状态条件更新（与主路径一致防并发双流转）
-            requireUpdated(nodeInstanceDao.updateNodeInstWithStateCheck(nodeInst), options, flowInst);
+            requireUpdated(nodeInstanceDao.updateNodeInstWithStateCheck(nodeInst), options, nodeInst, flowInst);
             flowInstanceDao.updateObject(flowInst);
             return nextNodeInsts;
         }
@@ -506,7 +508,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             // 临时节点 和 游离节点都可以不管
             if (nodeInst.getRunToken().contains(NodeInstance.RUN_TOKEN_ISOLATED)) {
                 //将节点的状态设置为已完成（R-B：游离节点路径同样走状态条件更新）
-                requireUpdated(nodeInstanceDao.updateNodeInstWithStateCheck(nodeInst), options, flowInst);
+                requireUpdated(nodeInstanceDao.updateNodeInstWithStateCheck(nodeInst), options, nodeInst, flowInst);
                 flowInstanceDao.updateObject(flowInst);
                 return nextNodeInsts;
             } else {
@@ -517,7 +519,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             }
         }
         nodeInst.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        requireUpdated(nodeInstanceDao.updateNodeInstWithStateCheck(nodeInst), options, flowInst);
+        requireUpdated(nodeInstanceDao.updateNodeInstWithStateCheck(nodeInst), options, nodeInst, flowInst);
         FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
                 nodeInst, flowInstanceDao, flowInst, flowVariableDao,
                 flowOrganizeService, flowTeamService, options);
@@ -556,7 +558,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                                                  FlowVariableTranslate serialVarTrans) {
         // 当前实例先行持久化（C 态 + 审批 tag），R-B 并发收口与主路径一致
         nodeInst.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        requireUpdated(nodeInstanceDao.updateNodeInstWithStateCheck(nodeInst), options, flowInst);
+        requireUpdated(nodeInstanceDao.updateNodeInstWithStateCheck(nodeInst), options, nodeInst, flowInst);
         if (verdict == ApproveVerdict.PENDING) {
             // 组未收敛：本实例正常完成但不触发流转——出口由组收敛一次性决定（主动收敛核心）
             if (flowApproveService.isSerialMode(approveRule)) {
