@@ -17,6 +17,8 @@ Source: `packages/schema/contracts/gateway`
 - `addTypeAttr`: boolean; default=false; dependsOn={"field":"fileType","value":"xml"} - XML 是否添加类型属性，默认 false； Boolean
 - `fieldAsKeyAttr`: boolean; default=false; dependsOn={"field":"fileType","value":"xml"} - XML 字段是否作为key属性，默认 false； Boolean
 - `flattenArray`: boolean; default=false; dependsOn={"field":"fileType","value":"xml"} - XML是否扁平化处理数组，默认 false； Boolean
+- `ignoreNullValue`: boolean; default=false; dependsOn={"field":"fileType","value":"xml"} - XML 是否忽略null值，true时值为null的字段不生成标签，false时输出空标签；默认 false； Boolean
+- `prettyFormat`: boolean; default=true; dependsOn={"field":"fileType","value":"xml"} - XML 是否格式化输出，true时缩进换行便于阅读；默认 true； Boolean
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
