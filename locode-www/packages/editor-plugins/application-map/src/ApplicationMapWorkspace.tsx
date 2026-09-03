@@ -157,7 +157,10 @@ import { prepareApplicationMapRuntimeLayoutTopology } from './runtime-layout-top
 import { scanApplicationMap } from './scanner';
 import {
   clearApplicationMapEditorSnapshot,
+  clearPublishedApplicationMapPlanSession,
+  getPublishedApplicationMapPlanSession,
   setApplicationMapEditorSnapshot,
+  subscribePublishedApplicationMapPlanSession,
   type ApplicationMapEditorController,
 } from './store';
 
@@ -296,6 +299,7 @@ function runtimeNodeToFlowNode(
   onSelectFeature?: (surfaceId: string, featureId: string) => void,
   onToggleCollapsed?: (surfaceId: string) => void,
   planProgress?: ApplicationMapPlanNodeProgress,
+  planRevealIndex?: number,
   onRetryPlanNode?: (surfaceId: string) => void,
 ): MapFlowNode {
   const boundApiCount = getBoundImplementationResourceCount(runtime, node);
@@ -312,6 +316,7 @@ function runtimeNodeToFlowNode(
       ...(onSelectFeature ? { onSelectFeature } : {}),
       ...(onToggleCollapsed ? { onToggleCollapsed } : {}),
       ...(planProgress ? { planProgress } : {}),
+      ...(planRevealIndex !== undefined && planRevealIndex >= 0 ? { planRevealIndex } : {}),
       ...(onRetryPlanNode ? { onRetryPlanNode } : {}),
     },
   };
@@ -503,6 +508,7 @@ function ApplicationMapWorkspaceInner({
   const [selectedFeatureId, setSelectedFeatureId] = useState<string>();
   const [implementationExpanded, setImplementationExpandedState] = useState(false);
   const [planSession, setPlanSession] = useState<ApplicationMapPlanSession>();
+  const [planCommitting, setPlanCommitting] = useState(false);
   const [followGeneration, setFollowGeneration] = useState(false);
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
@@ -779,6 +785,11 @@ function ApplicationMapWorkspaceInner({
         const apiCount = nextRuntime.apiCallCountByNodeId.get(mapNode.id) ?? 0;
         const boundApiCount = getBoundImplementationResourceCount(nextRuntime, mapNode);
         const planProgress = planSessionRef.current?.nodeStates[mapNode.id];
+        const planNodeOrderIndex = planSessionRef.current?.nodeOrder.indexOf(mapNode.id);
+        const planRevealIndex =
+          planNodeOrderIndex !== undefined && planNodeOrderIndex >= 0
+            ? planNodeOrderIndex
+            : undefined;
         const transientPosition = transientPositions?.get(mapNode.id);
         const position = transientPosition ?? mapNode.position;
         if (
@@ -790,6 +801,7 @@ function ApplicationMapWorkspaceInner({
           existing.data.onSelectFeature === flowSelectFeature &&
           existing.data.onToggleCollapsed === flowToggleCollapsed &&
           existing.data.planProgress === planProgress &&
+          existing.data.planRevealIndex === planRevealIndex &&
           existing.data.onRetryPlanNode === flowRetryPlanNode &&
           existing.position.x === position.x &&
           existing.position.y === position.y &&
@@ -808,6 +820,7 @@ function ApplicationMapWorkspaceInner({
           flowSelectFeature,
           flowToggleCollapsed,
           planProgress,
+          planRevealIndex,
           flowRetryPlanNode,
         );
         return transientPosition
@@ -1431,6 +1444,23 @@ function ApplicationMapWorkspaceInner({
         const nextState = await loadApplicationMap(pluginContext, applicationId);
         if (!mountedRef.current || loadGenerationRef.current !== loadGeneration) return;
         const latestRuntime = runtimeRef.current;
+        const previewSession = planSessionRef.current;
+        if (
+          latestRuntime &&
+          previewSession &&
+          previewSession.applicationId === applicationId &&
+          previewSession.status !== 'discarded' &&
+          !isLegacyApplicationMapState(nextState)
+        ) {
+          legacyStateRef.current = undefined;
+          setLegacyState(undefined);
+          serverStateRef.current = nextState;
+          setServerState(nextState);
+          initializeBaselineDiff(latestRuntime, nextState.baseline?.graph);
+          setConflict(false);
+          setRemoteUpdateAvailable(nextState.revision !== previewSession.baseRevision);
+          return;
+        }
         if (
           (runtimeAtLoadStart &&
             !isSameApplicationMapMutationSnapshot(latestRuntime, runtimeAtLoadStart)) ||
@@ -1490,6 +1520,7 @@ function ApplicationMapWorkspaceInner({
       feedback.notifications,
       applySelectedNodeId,
       edgeIndex,
+      initializeBaselineDiff,
       installRuntime,
       nodeIndex,
       pluginContext,
@@ -1514,6 +1545,17 @@ function ApplicationMapWorkspaceInner({
       clearApplicationMapEditorSnapshot(applicationId);
     };
   }, [applicationId]);
+
+  useEffect(() => {
+    if (!applicationId) return undefined;
+    const syncPublishedPlan = (updatedApplicationId: string) => {
+      if (updatedApplicationId !== applicationId) return;
+      const session = getPublishedApplicationMapPlanSession(applicationId);
+      if (session) applyPlanSession(session);
+    };
+    syncPublishedPlan(applicationId);
+    return subscribePublishedApplicationMapPlanSession(syncPublishedPlan);
+  }, [applicationId, applyPlanSession]);
 
   const save = useCallback(async (): Promise<ApplicationMapState | undefined> => {
     if (planSessionRef.current && planSessionRef.current.status !== 'discarded') {
@@ -2446,7 +2488,7 @@ function ApplicationMapWorkspaceInner({
           ? `从节点 ${selected.id}（${selected.title}）继续，只读取该节点和一层上下文，并限定在这个分支。`
           : '从需求和现有扫描事实形成骨架，然后严格按页面逐节点串行补充页面类型、功能点、说明和待实现接口。',
         '扫描证据保持只读；不要生成 binding/observed。每个节点使用独立幂等 patch 和 proposal revision。',
-        '完成后只执行 plan_stage，等待我确认后再 application_map_commit，不要确认基线。',
+        '完成后只执行 plan_stage，不要直接提交或确认基线；请用中文提示我回到网站地图点击“确认写入地图”。',
       ].join('\n');
       try {
         await commandAccess.execute('workbench.openAuxiliaryPanel', {
@@ -2532,9 +2574,64 @@ function ApplicationMapWorkspaceInner({
     [commandAccess, feedback.notifications],
   );
 
+  const prepareStagedPlanCommit = useCallback(async () => {
+    const session = planSessionRef.current;
+    if (!session || session.status !== 'staged' || session.stageId || planCommitting) return;
+    setPlanCommitting(true);
+    setError(undefined);
+    try {
+      const result = (await commandAccess.execute('locode.applicationMapPlan.prepareCommit')) as
+        | { accepted?: boolean }
+        | undefined;
+      if (!result?.accepted) throw new Error('无法恢复方案确认入口，请重新发起 AI 规划');
+      feedback.notifications?.info?.('临时方案已恢复，可以确认写入地图');
+    } catch (nextError) {
+      const message = nextError instanceof Error ? nextError.message : String(nextError);
+      setError(message);
+      feedback.notifications?.error?.(message);
+    } finally {
+      setPlanCommitting(false);
+    }
+  }, [commandAccess, feedback.notifications, planCommitting]);
+
+  const commitStagedPlan = useCallback(async () => {
+    const session = planSessionRef.current;
+    if (!session?.stageId || session.status !== 'staged' || planCommitting) return;
+    const confirmed = await feedback.dialogs?.confirm?.(
+      `确认将 AI 规划方案写入正式网站地图吗？\n\n当前 revision ${session.baseRevision} 将提交为下一版；基线不会自动确认。`,
+    );
+    if (!confirmed) return;
+    setPlanCommitting(true);
+    setError(undefined);
+    try {
+      const result = (await commandAccess.execute('locode.applicationMapPlan.commit', {
+        stageId: session.stageId,
+      })) as { accepted?: boolean; reason?: string } | undefined;
+      if (!result?.accepted) {
+        throw new Error(
+          result?.reason === 'stage-mismatch'
+            ? '待提交方案已变化，请刷新后重试'
+            : 'AI 规划服务中没有可提交的临时方案',
+        );
+      }
+      feedback.notifications?.success?.('AI 网站地图方案已写入，正在刷新画布');
+    } catch (nextError) {
+      const message = nextError instanceof Error ? nextError.message : String(nextError);
+      setError(message);
+      feedback.notifications?.error?.(message);
+    } finally {
+      setPlanCommitting(false);
+    }
+  }, [commandAccess, feedback.dialogs, feedback.notifications, planCommitting]);
+
   retryPlanNodeCallbackRef.current = (surfaceId) => {
     applySelectedNodeId(surfaceId);
-    void askAi('selection');
+    const session = planSessionRef.current;
+    if (!session || session.activeNodeId !== surfaceId) {
+      void askAi('selection');
+      return;
+    }
+    void controlPlan('resume');
   };
 
   const controller = useMemo<ApplicationMapEditorController>(
@@ -2601,6 +2698,13 @@ function ApplicationMapWorkspaceInner({
     (progress) => progress.status === 'completed',
   ).length;
   const planTotalCount = planProgressValues.length;
+  const planSurfaceCount =
+    planSession?.proposal.nodes.filter((node) => node.kind === 'surface').length ?? 0;
+  const planFeatureCount =
+    planSession?.proposal.nodes.reduce(
+      (count, node) => count + (node.kind === 'surface' ? node.features.length : 0),
+      0,
+    ) ?? 0;
   const planIsOpen = Boolean(planSession && !['discarded', 'staged'].includes(planSession.status));
   const planPreviewVisible = Boolean(planSession && planSession.status !== 'discarded');
   const statusText = loading
@@ -2675,6 +2779,7 @@ function ApplicationMapWorkspaceInner({
       const detail = (event as CustomEvent<{ applicationId?: string }>).detail;
       if (detail?.applicationId && detail.applicationId !== applicationId) return;
       if (planSessionRef.current?.status === 'staged') {
+        if (applicationId) clearPublishedApplicationMapPlanSession(applicationId);
         planSessionRef.current = undefined;
         setPlanSession(undefined);
         dirtyRef.current = false;
@@ -3376,6 +3481,55 @@ function ApplicationMapWorkspaceInner({
               </button>
             </>
           ) : null}
+        </div>
+      ) : null}
+
+      {planSession?.status === 'staged' ? (
+        <div className="application-map-plan-ready" role="status">
+          <CheckCircle2 size={17} />
+          <span>
+            <strong>AI 规划已完成，正在预览临时方案</strong>
+            <small>
+              {planSurfaceCount} 个页面 · {planFeatureCount} 个功能点 · 正式地图仍为 r
+              {serverState?.revision ?? planSession.baseRevision}
+            </small>
+          </span>
+          {planSession.stageId ? (
+            <button
+              type="button"
+              className="is-primary"
+              disabled={planCommitting || remoteUpdateAvailable}
+              onClick={() => void commitStagedPlan()}
+            >
+              {planCommitting ? (
+                <LoaderCircle size={14} className="is-spinning" />
+              ) : (
+                <CheckCircle2 size={14} />
+              )}
+              {planCommitting ? '正在写入' : '确认写入地图'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="is-primary"
+              disabled={planCommitting || remoteUpdateAvailable}
+              onClick={() => void prepareStagedPlanCommit()}
+            >
+              {planCommitting ? (
+                <LoaderCircle size={14} className="is-spinning" />
+              ) : (
+                <RefreshCw size={14} />
+              )}
+              {planCommitting ? '正在恢复' : '恢复确认入口'}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={planCommitting}
+            onClick={() => void controlPlan('discard')}
+          >
+            <Trash2 size={14} /> 放弃方案
+          </button>
         </div>
       ) : null}
 

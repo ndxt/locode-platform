@@ -1,10 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { createApplicationMapPlugin } from './plugin';
 import {
   APPLICATION_MAP_INSPECTOR_ID,
   APPLICATION_MAP_PANEL_ID,
   APPLICATION_MAP_WORKBENCH_VIEW_ID,
 } from './constants';
+import {
+  clearPublishedApplicationMapPlanSession,
+  getPublishedApplicationMapPlanSession,
+} from './store';
+
+afterEach(() => clearPublishedApplicationMapPlanSession('app-1'));
 
 describe('application map plugin', () => {
   it('overrides the sitemap activity item and composes panel, workspace and inspector', () => {
@@ -35,5 +41,19 @@ describe('application map plugin', () => {
         'applicationMap.confirmBaseline',
       ]),
     );
+  });
+
+  it('retains plan updates even when the map workspace is not mounted yet', async () => {
+    const plugin = createApplicationMapPlugin();
+    const command = plugin.contributes?.commands?.find(
+      (item) => item.id === 'applicationMap.planSessionUpdated',
+    );
+    const result = await command?.execute({} as never, {
+      applicationId: 'app-1',
+      planId: 'plan-before-workspace',
+    });
+
+    expect(result).toEqual({ accepted: true });
+    expect(getPublishedApplicationMapPlanSession('app-1')?.planId).toBe('plan-before-workspace');
   });
 });

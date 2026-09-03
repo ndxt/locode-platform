@@ -120,6 +120,7 @@ export interface PiAgentRuntimeOptions extends CreateRuntimeOptions {
 type PiLoopState = {
   activatedToolNames: Set<string>;
   allowedTools?: string[];
+  strictAllowedTools?: boolean;
   activeSkillTools?: SkillToolDefinition[];
   model?: string;
   effort?: SkillEffort;
@@ -526,6 +527,15 @@ export class PiAgentSession implements AgentSession {
       level: requestedTrace?.level ?? 'metadata',
     });
     const startedAt = Date.now();
+    const executionPolicy = typeof input === 'string' ? undefined : input.executionPolicy;
+    const preloadedSkillNames = [
+      ...new Set((executionPolicy?.preloadSkills ?? []).map((name) => name.trim()).filter(Boolean)),
+    ];
+    const policyAllowedTools = [
+      ...new Set((executionPolicy?.allowedTools ?? []).map((name) => name.trim()).filter(Boolean)),
+    ];
+    const previousPolicyModel = this.loopState.model;
+    const previousPolicyEffort = this.loopState.effort;
     let completedNormally = false;
     this.emitTrace(trace, {
       level: 'info',
@@ -539,6 +549,7 @@ export class PiAgentSession implements AgentSession {
     try {
       this.loopState.activatedToolNames.clear();
       this.loopState.allowedTools = undefined;
+      this.loopState.strictAllowedTools = undefined;
       this.loopState.activeSkillTools = undefined;
       yield {
         type: 'session_init',
@@ -563,6 +574,29 @@ export class PiAgentSession implements AgentSession {
 
       const normalized = await this.normalizeInput(input, trace);
       this.harness.appendMessages([normalized.message]);
+      for (const skillName of preloadedSkillNames) {
+        yield { type: 'skill_start', skill: skillName };
+        const loaded = await this.runtimeOptions.adapters.skills?.loadSkill(skillName, {
+          cwd: this.currentDirectory,
+          workspace: this.runtimeOptions.adapters.workspace,
+          sessionId: this.id,
+        });
+        if (!loaded) throw new Error(`Preloaded skill not found: ${skillName}`);
+        if (loaded.context === 'fork') {
+          throw new Error(`Preloaded skill must use inline context: ${skillName}`);
+        }
+        this.applyLoadedSkill(loaded);
+        yield {
+          type: 'skill_result',
+          skill: loaded.name,
+          result: loaded.progressMessage ?? `Skill loaded: ${loaded.userFacingName ?? loaded.name}`,
+        };
+      }
+      if (executionPolicy?.allowedTools) {
+        this.assertToolPolicyCompatible(policyAllowedTools, this.loopState);
+        this.loopState.allowedTools = policyAllowedTools;
+        this.loopState.strictAllowedTools = true;
+      }
       const slashSkill = await this.resolveSlashSkill(normalized.originalText);
       if (slashSkill) {
         yield {
@@ -571,6 +605,11 @@ export class PiAgentSession implements AgentSession {
           args: slashSkill.args,
         };
         if (slashSkill.skill.context === 'fork') {
+          if (executionPolicy) {
+            throw new Error(
+              'Fork skills are unavailable while a per-send execution policy is active',
+            );
+          }
           let forkResult = '';
           for await (const event of this.runForkSkill(
             slashSkill.skill,
@@ -618,6 +657,7 @@ export class PiAgentSession implements AgentSession {
           return;
         }
         this.applyLoadedSkill(slashSkill.skill);
+        if (executionPolicy?.allowedTools) this.loopState.allowedTools = policyAllowedTools;
         yield {
           type: 'skill_result',
           skill: slashSkill.skill.name,
@@ -806,7 +846,12 @@ export class PiAgentSession implements AgentSession {
       this.runAbortController = undefined;
       this.loopState.activatedToolNames.clear();
       this.loopState.allowedTools = undefined;
+      this.loopState.strictAllowedTools = undefined;
       this.loopState.activeSkillTools = undefined;
+      if (executionPolicy) {
+        this.loopState.model = previousPolicyModel;
+        this.loopState.effort = previousPolicyEffort;
+      }
     }
   }
 
@@ -1178,7 +1223,13 @@ export class PiAgentSession implements AgentSession {
             });
             throw piToolInputRecoveryExhausted(originalError);
           }
-          const recovery = createPiToolInputRecoveryGroup(originalError, tools);
+          const recoveryTools = this.recoveryToolsForRegisteredButInactiveCall(
+            originalError,
+            state,
+            tools,
+            options.depth === 0,
+          );
+          const recovery = createPiToolInputRecoveryGroup(originalError, recoveryTools);
           if (recovery) {
             activeToolInputRecovery = recovery;
             this.emitTrace(modelTrace, {
@@ -1344,15 +1395,21 @@ export class PiAgentSession implements AgentSession {
           for (const call of completed.toolCalls) admitRuntimeToolCall(call, tools);
         } catch (error) {
           if (!(error instanceof ToolInputAdmissionError)) throw error;
+          const recoveryTools = this.recoveryToolsForRegisteredButInactiveCall(
+            error,
+            state,
+            tools,
+            options.depth === 0,
+          );
           const rejectedCall = completed.toolCalls.find((call) => call.name === error.toolName);
-          const rejectedTool = tools.find((tool) => tool.name === error.toolName);
+          const rejectedTool = recoveryTools.find((tool) => tool.name === error.toolName);
           const diagnostic = recordPiToolInputRejection(
             state,
             error,
             rejectedCall?.input,
             rejectedTool?.inputSchema,
           );
-          const recovery = createPiToolInputRecoveryGroup(error, tools, rejectedCall);
+          const recovery = createPiToolInputRecoveryGroup(error, recoveryTools, rejectedCall);
           if (!recovery) throw error;
           activeToolInputRecovery = recovery;
           this.emitTrace(modelTrace, {
@@ -2260,7 +2317,72 @@ export class PiAgentSession implements AgentSession {
     return workflowVisible.map((tool) => wrapPiResourceReadTool(tool, state));
   }
 
+  private recoveryToolsForRegisteredButInactiveCall(
+    error: unknown,
+    state: PiLoopState,
+    visibleTools: RuntimeTool[],
+    subagentsEnabled: boolean,
+  ): RuntimeTool[] {
+    if (
+      !(error instanceof ToolInputAdmissionError) ||
+      !error.issues.includes('tool is not available in this turn') ||
+      visibleTools.some((tool) => tool.name === error.toolName)
+    ) {
+      return visibleTools;
+    }
+    const registry: ToolRegistry = this.runtimeOptions.toolRegistry ?? {
+      createTools: createToolPool,
+    };
+    const registered = dedupeTools([
+      ...registry.createTools({
+        planMode: this.planMode,
+        attachments: this.runtimeOptions.attachments,
+        attachmentStore: this.attachmentStore,
+        webFetch: this.runtimeOptions.webFetch,
+        webFetchClient: this.webFetchClient,
+        skillsProvider: this.runtimeOptions.adapters.skills,
+        lsp: this.runtimeOptions.adapters.lsp,
+        subagents: subagentsEnabled ? this.runtimeOptions.subagents : { enabled: false },
+        activeSkillTools: state.activeSkillTools,
+      }),
+      ...(this.runtimeOptions.skillResources
+        ? [createReadSkillResourceTool(this.runtimeOptions.skillResources)]
+        : []),
+      this.createContinueToolResultTool(),
+    ]);
+    const candidate = registered.find((tool) => tool.name === error.toolName);
+    if (!candidate) return visibleTools;
+    if (
+      state.allowedTools?.length &&
+      !state.allowedTools.some((allowed) => toolNameMatches(allowed, candidate.name))
+    ) {
+      return visibleTools;
+    }
+    if (
+      state.access &&
+      (!candidate.effects ||
+        (state.access !== 'write' &&
+          (candidate.effects.workspace === 'write' || candidate.effects.external === 'write')))
+    ) {
+      return visibleTools;
+    }
+    if (
+      state.access &&
+      !toolAllowedForWorkspaceCapabilities(
+        candidate.name,
+        state.workspace ?? this.runtimeOptions.adapters.workspace,
+      )
+    ) {
+      return visibleTools;
+    }
+    state.activatedToolNames.add(candidate.name);
+    return [...visibleTools, candidate];
+  }
+
   private isToolActive(tool: RuntimeTool, state: PiLoopState): boolean {
+    if (state.strictAllowedTools) {
+      return Boolean(state.allowedTools?.some((allowed) => toolNameMatches(allowed, tool.name)));
+    }
     if (tool.name === 'ToolSearch') return true;
     if (
       state.activeSkillTools?.some((candidate) => runtimeSkillToolName(candidate) === tool.name)
@@ -2542,6 +2664,7 @@ export class PiAgentSession implements AgentSession {
     const unrestricted: PiLoopState = {
       ...state,
       allowedTools: undefined,
+      strictAllowedTools: false,
       activatedToolNames: new Set(
         this.runtimeOptions.toolRegistry
           ?.createTools({

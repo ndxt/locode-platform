@@ -6,7 +6,9 @@ import {
   beginApplicationMapPlan,
   controlApplicationMapPlan,
   diffApplicationMapGraphs,
+  failApplicationMapPlanActiveNode,
   fingerprintApplicationMapValue,
+  markApplicationMapPlanStaged,
   mergeObservedApplicationMap,
   normalizeApplicationMapGraph,
   rebaseApplicationMapPlan,
@@ -464,6 +466,155 @@ describe('application map contract', () => {
       ),
     ).toThrow(/cannot modify or fabricate binding/);
     expect(controlApplicationMapPlan(session, 'pause', 2_400).status).toBe('paused');
+    const stagedSession = markApplicationMapPlanStaged(session, 'stage-1', 2_500);
+    expect(stagedSession.stageId).toBe('stage-1');
+    expect(controlApplicationMapPlan(stagedSession, 'discard', 2_600).status).toBe('discarded');
+  });
+
+  it('accepts only a lightweight initial skeleton and creates a stable serial node queue', () => {
+    const base = createEmptyApplicationMapGraph('app-1');
+    const skeleton = structuredClone(base);
+    skeleton.nodes = [
+      {
+        id: 'app',
+        kind: 'application',
+        title: '申请中心',
+        descriptionMarkdown: '',
+        position: { x: 0, y: 0 },
+        syncStatus: 'planned',
+      },
+      node('page-a'),
+      node('page-b'),
+    ];
+    skeleton.edges = [
+      {
+        id: 'app-page-a',
+        source: 'app',
+        target: 'page-a',
+        relation: 'contains',
+        origin: 'ai',
+        syncStatus: 'planned',
+      },
+    ];
+    const state = { schemaVersion: 2 as const, revision: 0, draft: base };
+    let session = beginApplicationMapPlan({
+      planId: 'serial-plan',
+      state,
+      mode: 'document',
+      initialProposal: skeleton,
+      now: 1_000,
+    });
+    expect(session.nodeOrder).toEqual(['page-a', 'page-b']);
+    expect(session.activeNodeId).toBe('page-a');
+    expect(session.nodeStates['page-a']).toMatchObject({ status: 'generating', attempt: 1 });
+    expect(session.nodeStates['page-b']).toMatchObject({ status: 'waiting', attempt: 0 });
+
+    const withFeatures = structuredClone(skeleton);
+    const page = withFeatures.nodes.find((item) => item.id === 'page-a');
+    if (page?.kind === 'surface') {
+      page.features = [createEmptyApplicationMapFeaturePoint('too-early')];
+    }
+    expect(() =>
+      beginApplicationMapPlan({
+        planId: 'invalid-features',
+        state,
+        mode: 'document',
+        initialProposal: withFeatures,
+      }),
+    ).toThrow(/lightweight skeleton|cannot include features/);
+    const withApi = structuredClone(skeleton);
+    withApi.implementationResources.push({
+      id: 'api-too-early',
+      kind: 'api',
+      title: '不应在骨架出现',
+      syncStatus: 'planned',
+    });
+    expect(() =>
+      beginApplicationMapPlan({
+        planId: 'invalid-api',
+        state,
+        mode: 'document',
+        initialProposal: withApi,
+      }),
+    ).toThrow(/implementationResources/);
+
+    expect(() =>
+      applyApplicationMapPlanPatch(
+        session,
+        {
+          patchId: 'out-of-order',
+          expectedProposalRevision: 0,
+          node: { id: 'page-b', descriptionMarkdown: '越过当前节点' },
+        },
+        1_500,
+      ),
+    ).toThrow(/out of order/);
+    expect(() =>
+      applyApplicationMapPlanPatch(
+        session,
+        {
+          patchId: 'unowned-resource',
+          expectedProposalRevision: 0,
+          node: { id: 'page-a', features: [] },
+          implementationResources: [{ id: 'orphan-api', title: '孤立接口' }],
+        },
+        1_600,
+      ),
+    ).toThrow(/not referenced/);
+
+    const firstPatch = {
+      patchId: 'page-a-complete',
+      expectedProposalRevision: 0,
+      node: {
+        id: 'page-a',
+        pageType: 'list',
+        features: [
+          {
+            id: 'query-a',
+            title: '查询申请',
+            descriptionMarkdown: '查询并刷新列表。',
+          },
+        ],
+      },
+    } as const;
+    session = applyApplicationMapPlanPatch(session, firstPatch, 2_000);
+    expect(session.activeNodeId).toBe('page-b');
+    expect(session.nodeStates['page-a']?.status).toBe('completed');
+    expect(session.nodeStates['page-b']).toMatchObject({ status: 'generating', attempt: 1 });
+    expect(() =>
+      applyApplicationMapPlanPatch(
+        session,
+        {
+          ...firstPatch,
+          expectedProposalRevision: 1,
+          node: { id: 'page-a', descriptionMarkdown: '复用 ID 但内容不同' },
+        },
+        2_050,
+      ),
+    ).toThrow(/already used with different content/);
+
+    session = controlApplicationMapPlan(session, 'pause', 2_100);
+    expect(session.nodeStates['page-b']?.status).toBe('waiting');
+    session = controlApplicationMapPlan(session, 'resume', 2_200);
+    expect(session.nodeStates['page-b']).toMatchObject({ status: 'generating', attempt: 2 });
+    session = failApplicationMapPlanActiveNode(session, '模型中断', 2_300);
+    expect(session.status).toBe('paused');
+    expect(session.nodeStates['page-b']).toMatchObject({ status: 'failed', error: '模型中断' });
+    session = controlApplicationMapPlan(session, 'resume', 2_400);
+    expect(session.nodeStates['page-b']).toMatchObject({ status: 'generating', attempt: 3 });
+    session = applyApplicationMapPlanPatch(
+      session,
+      {
+        patchId: 'page-b-complete',
+        expectedProposalRevision: 1,
+        node: { id: 'page-b', pageType: 'form', features: [] },
+      },
+      2_500,
+    );
+    expect(session.activeNodeId).toBeUndefined();
+    expect(Object.values(session.nodeStates).every((item) => item.status === 'completed')).toBe(
+      true,
+    );
   });
 
   it('safely rebases non-overlapping fields and pauses only same-field conflicts', () => {

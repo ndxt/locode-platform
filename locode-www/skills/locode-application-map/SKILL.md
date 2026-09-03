@@ -23,19 +23,19 @@ read-only `observed.evidence`.
    - A focused read is bounded context, includes resources referenced by retained features, and
      returns `projection.stageable:false`. Never send that projected graph directly to stage.
    - Set `includeBaseline:true` only when the confirmed snapshot is needed.
-3. For long or document-driven work, use the progressive plan operations described in
+3. For every structured planning task, use only the progressive plan operations described in
    [progressive-node-planning.md](references/progressive-node-planning.md). For requirements
    attachments or a map created from zero, first follow
-   [document-driven-planning.md](references/document-driven-planning.md).
+   [document-driven-planning.md](references/document-driven-planning.md). The required order is
+   `get → plan_begin → one plan_apply_patch per page → plan_stage`.
 4. Preserve node/feature ids, feature order, custom relations, manual positions, and existing
    Markdown. Add planning items with `syncStatus:"planned"` and no fabricated binding/evidence.
-5. Call `application_map_validate` and resolve all errors. Treat
-   `MAP_BASELINE_DEVIATION` as a soft warning that requires an explicit business reason, not as a
-   hard blocker.
-6. Call `application_map_stage` with `schemaVersion:2` and the current `expectedRevision`. Present
-   node, feature, transition, and implementation-resource diffs.
-7. Call `application_map_commit` only after explicit confirmation. Never use MCP tools to confirm
-   a baseline; baseline confirmation remains a human editor action.
+5. During structured planning, never call ordinary `application_map_validate`,
+   `application_map_stage`, or `application_map_commit`; `application_map_plan_stage` performs the
+   final validation and produces the review stage. Those ordinary tools are only for explicit,
+   non-progressive direct map edits.
+6. After `plan_stage`, wait for the user to click the editor's “确认写入地图” action. Never commit
+   or confirm a baseline automatically; baseline confirmation remains a human editor action.
 
 ## Modeling Rules
 

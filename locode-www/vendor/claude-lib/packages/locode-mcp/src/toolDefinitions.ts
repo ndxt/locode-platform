@@ -174,7 +174,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_APPLICATION_MAP_PLAN_BEGIN_TOOL_NAME,
     description:
-      'Begin one current-device progressive application-map plan from requirements or a selected branch. This creates a recoverable 24-hour proposal without changing the formal map revision.',
+      'Begin one current-device progressive application-map plan from requirements or a selected branch. initialProposal may contain only the lightweight application/entry/menu/page/relationship skeleton; page details and APIs must be added later. This creates a recoverable 24-hour proposal without changing the formal map revision.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -206,7 +206,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME,
     description:
-      'Apply exactly one page planning patch with an idempotency key and expected proposal revision. Planning patches cannot write binding or observed scanner evidence.',
+      'Apply exactly the current activeNodeId page planning patch with an idempotency key and expected proposal revision. A successful checkpoint advances the stable queue automatically. Planning patches cannot write binding or observed scanner evidence.',
     inputSchema: {
       type: 'object',
       properties: {

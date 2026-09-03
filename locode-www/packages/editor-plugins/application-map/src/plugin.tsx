@@ -11,6 +11,7 @@ import {
 } from './constants';
 import {
   getApplicationMapEditorSnapshot,
+  publishApplicationMapPlanSession,
   subscribeApplicationMapEditorAvailability,
 } from './store';
 import './styles.css';
@@ -110,9 +111,11 @@ export function createApplicationMapPlugin(
           category: '应用网站地图',
           execute: (_context, payload) => {
             if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return undefined;
-            getApplicationMapEditorSnapshot().controller?.applyPlanSession(
-              payload as import('@shenbi/application-map').ApplicationMapPlanSession,
-            );
+            const session = payload as import('@shenbi/application-map').ApplicationMapPlanSession;
+            if (typeof session.applicationId !== 'string' || typeof session.planId !== 'string') {
+              return { accepted: false, reason: 'invalid-plan-session' };
+            }
+            publishApplicationMapPlanSession(session);
             return { accepted: true };
           },
         },

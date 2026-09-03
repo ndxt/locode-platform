@@ -13,6 +13,12 @@ export interface RuntimeAttachment {
   metadata?: Record<string, unknown>;
 }
 
+/** Per-send runtime guard. It is applied only for the current user turn. */
+export interface AgentExecutionPolicy {
+  preloadSkills?: string[];
+  allowedTools?: string[];
+}
+
 export type RuntimeContentBlock =
   | { type: 'text'; text: string }
   | { type: 'image'; mimeType?: string; data: string; uri?: string };
@@ -24,6 +30,7 @@ export type UserInput =
       attachments?: RuntimeAttachment[];
       metadata?: Record<string, unknown>;
       trace?: AgentTraceContext;
+      executionPolicy?: AgentExecutionPolicy;
     };
 
 export type RuntimeMessageRole = 'system' | 'user' | 'assistant' | 'tool';

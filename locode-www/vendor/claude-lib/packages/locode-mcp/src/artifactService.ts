@@ -11,10 +11,12 @@ import {
   beginApplicationMapPlan,
   controlApplicationMapPlan,
   diffApplicationMapGraphsVersioned,
+  failApplicationMapPlanActiveNode,
   isLegacyApplicationMapState,
   isApplicationMapDiffEmpty,
   normalizeApplicationMapState,
   markApplicationMapPlanStaged,
+  normalizeApplicationMapPlanSession,
   rebaseApplicationMapPlan,
   validateApplicationMapGraphForVersion,
   validateApplicationMapState,
@@ -548,7 +550,28 @@ export class LocodeArtifactService {
     ) {
       return undefined;
     }
+    record.payload = normalizeApplicationMapPlanSession(record.payload);
     return record;
+  }
+
+  private async clearCommittedApplicationMapPlan(
+    stageId: string,
+    committedDraft?: ApplicationMapAnyGraph,
+  ): Promise<void> {
+    const plan = await this.readApplicationMapPlanRecord();
+    const matchesLegacyStage =
+      plan?.payload.status === 'staged' &&
+      !plan.payload.stageId &&
+      committedDraft &&
+      isApplicationMapDiffEmpty(
+        diffApplicationMapGraphsVersioned(plan.payload.proposal, committedDraft),
+      );
+    if (
+      plan?.payload.status === 'staged' &&
+      (plan.payload.stageId === stageId || matchesLegacyStage)
+    ) {
+      await this.stageRepository.delete(plan.id);
+    }
   }
 
   async beginApplicationMapPlan(
@@ -639,6 +662,26 @@ export class LocodeArtifactService {
       record.expiresAt = session.expiresAt;
       if (input.action === 'discard') record.state = 'cancelled';
       await this.stageRepository.update(record);
+      if (input.action === 'discard' && session.stageId) {
+        await this.stageRepository.delete(session.stageId);
+      }
+      await this.notifyApplicationMapPlanUpdate(session);
+      return { session };
+    });
+  }
+
+  async failApplicationMapPlanActiveNode(input: {
+    planId: string;
+    error: string;
+  }): Promise<LocodeApplicationMapPlanResult> {
+    return await this.stageRepository.withLease(this.applicationMapPlanRecordId(), async () => {
+      const record = await this.readApplicationMapPlanRecord(input.planId.trim());
+      if (!record) throw new Error(`Unknown or expired application map plan: ${input.planId}`);
+      const session = failApplicationMapPlanActiveNode(record.payload, input.error);
+      record.payload = session;
+      record.updatedAt = session.updatedAt;
+      record.expiresAt = session.expiresAt;
+      await this.stageRepository.update(record);
       await this.notifyApplicationMapPlanUpdate(session);
       return { session };
     });
@@ -680,7 +723,7 @@ export class LocodeArtifactService {
         draft: session.proposal,
       });
       if (stage.ok && stage.stageId) {
-        session = markApplicationMapPlanStaged(session);
+        session = markApplicationMapPlanStaged(session, stage.stageId);
         record.state = 'completed';
       }
       record.payload = session;
@@ -787,6 +830,7 @@ export class LocodeArtifactService {
         throw new Error(`Unknown or expired Locode application map stage: ${stageId}`);
       }
       if (stage.state === 'completed' && stage.result) {
+        await this.clearCommittedApplicationMapPlan(stageId, stage.payload.draft);
         return { ...stage.result, replayed: true };
       }
       stage.state = 'running';
@@ -842,6 +886,7 @@ export class LocodeArtifactService {
         stage.result = result;
         stage.updatedAt = new Date().toISOString();
         await this.stageRepository.update(stage);
+        await this.clearCommittedApplicationMapPlan(stageId, stage.payload.draft);
         this.applicationContextCache = undefined;
         await this.writeMcpApplicationMapChange(next.revision);
         return result;

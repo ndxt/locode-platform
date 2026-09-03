@@ -98,6 +98,8 @@ const EMPTY_SNAPSHOT: ApplicationMapEditorSnapshot = {
 let snapshot = EMPTY_SNAPSHOT;
 const listeners = new Set<() => void>();
 const availabilityListeners = new Set<() => void>();
+const planSessionListeners = new Set<(applicationId: string) => void>();
+const latestPlanSessions = new Map<string, ApplicationMapPlanSession>();
 
 export function getApplicationMapEditorSnapshot(): ApplicationMapEditorSnapshot {
   return snapshot;
@@ -116,6 +118,34 @@ export function clearApplicationMapEditorSnapshot(applicationId?: string): void 
   if (!applicationId || snapshot.applicationId === applicationId) {
     setApplicationMapEditorSnapshot(EMPTY_SNAPSHOT);
   }
+}
+
+/**
+ * Retains the latest device-local AI proposal independently of the mounted map workspace.
+ * Agent tool updates can arrive while the workbench is opening, so a fire-and-forget command is
+ * not sufficient for refresh recovery.
+ */
+export function publishApplicationMapPlanSession(session: ApplicationMapPlanSession): void {
+  latestPlanSessions.set(session.applicationId, session);
+  for (const listener of planSessionListeners) listener(session.applicationId);
+}
+
+export function getPublishedApplicationMapPlanSession(
+  applicationId: string,
+): ApplicationMapPlanSession | undefined {
+  return latestPlanSessions.get(applicationId);
+}
+
+export function clearPublishedApplicationMapPlanSession(applicationId: string): void {
+  if (!latestPlanSessions.delete(applicationId)) return;
+  for (const listener of planSessionListeners) listener(applicationId);
+}
+
+export function subscribePublishedApplicationMapPlanSession(
+  listener: (applicationId: string) => void,
+): () => void {
+  planSessionListeners.add(listener);
+  return () => planSessionListeners.delete(listener);
 }
 
 export function subscribeApplicationMapEditor(listener: () => void): () => void {

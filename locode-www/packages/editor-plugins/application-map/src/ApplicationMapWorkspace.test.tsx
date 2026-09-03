@@ -3,9 +3,12 @@ import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MarkerType } from '@xyflow/react';
 import {
+  applyApplicationMapPlanPatch,
+  beginApplicationMapPlan,
   cloneApplicationMapValue,
   createEmptyApplicationMapFeaturePoint,
   createEmptyApplicationMapGraph,
+  markApplicationMapPlanStaged,
   type ApplicationMapState,
   type ApplicationMapStateV1,
 } from '@shenbi/application-map';
@@ -158,8 +161,10 @@ vi.mock('./ApplicationMapCanvasEdges', async () => {
 
 import { ApplicationMapWorkspace } from './ApplicationMapWorkspace';
 import {
+  clearPublishedApplicationMapPlanSession,
   clearApplicationMapEditorSnapshot,
   getApplicationMapEditorSnapshot,
+  publishApplicationMapPlanSession,
   useApplicationMapEditorSnapshot,
 } from './store';
 
@@ -288,6 +293,7 @@ function createHarness(
 
 afterEach(() => {
   cleanup();
+  clearPublishedApplicationMapPlanSession('app-1');
   clearApplicationMapEditorSnapshot();
   reactFlowStore.state.nodes = [];
   reactFlowStore.state.nodeLookup.clear();
@@ -320,6 +326,142 @@ describe('ApplicationMapWorkspace', () => {
       ),
     ).toHaveLength(0);
     expect(rendered.getByText('检测到旧版应用地图')).toBeTruthy();
+  });
+
+  it('recovers a staged plan published before mount and offers an explicit commit action', async () => {
+    const initialState = createState();
+    const proposal = cloneApplicationMapValue(initialState.draft);
+    proposal.nodes.push({
+      id: 'planned-page',
+      kind: 'surface',
+      surfaceKind: 'page',
+      title: '规划页面',
+      position: { x: 320, y: 80 },
+      descriptionMarkdown: '',
+      features: [],
+      syncStatus: 'planned',
+    });
+    proposal.edges.push({
+      id: 'application-planned-page',
+      source: 'application',
+      target: 'planned-page',
+      relation: 'contains',
+      origin: 'ai',
+      syncStatus: 'planned',
+    });
+    let session = beginApplicationMapPlan({
+      planId: 'plan-before-mount',
+      state: initialState,
+      mode: 'document',
+      initialProposal: proposal,
+    });
+    session = applyApplicationMapPlanPatch(session, {
+      patchId: 'planned-page-completed',
+      expectedProposalRevision: 0,
+      node: {
+        id: 'planned-page',
+        pageType: 'list',
+        features: [
+          {
+            id: 'planned-feature',
+            title: '查看规划结果',
+            descriptionMarkdown: '进入页面后查看规划内容。',
+          },
+        ],
+      },
+      nodeStatus: 'completed',
+    });
+    publishApplicationMapPlanSession(markApplicationMapPlanStaged(session, 'stage-before-mount'));
+
+    const harness = createHarness({ initialState });
+    const rendered = render(
+      <ApplicationMapWorkspace pluginContext={harness.context} tab={harness.tab} />,
+    );
+
+    await waitFor(() => {
+      expect(getApplicationMapEditorSnapshot().planSession?.status).toBe('staged');
+      expect(getApplicationMapEditorSnapshot().state?.revision).toBe(2);
+      expect(
+        getApplicationMapEditorSnapshot().graph?.nodes.some((node) => node.id === 'planned-page'),
+      ).toBe(true);
+    });
+    expect(rendered.getByText('AI 规划已完成，正在预览临时方案')).toBeTruthy();
+    expect(reactFlowStore.state.nodes.some((node) => node.id === 'planned-page')).toBe(true);
+
+    fireEvent.click(rendered.getByRole('button', { name: '确认写入地图' }));
+    await waitFor(() => expect(harness.confirm).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(harness.execute).toHaveBeenCalledWith('locode.applicationMapPlan.commit', {
+        stageId: 'stage-before-mount',
+      }),
+    );
+  });
+
+  it('projects the first generating page before the remaining plan is complete and advances serially', async () => {
+    const initialState = createState();
+    const skeleton = cloneApplicationMapValue(initialState.draft);
+    for (const [index, id] of ['planned-a', 'planned-b'].entries()) {
+      skeleton.nodes.push({
+        id,
+        kind: 'surface',
+        surfaceKind: 'page',
+        title: `规划页面 ${index + 1}`,
+        position: { x: 320 + index * 280, y: 80 },
+        descriptionMarkdown: '',
+        features: [],
+        syncStatus: 'planned',
+      });
+      skeleton.edges.push({
+        id: `application-${id}`,
+        source: 'application',
+        target: id,
+        relation: 'contains',
+        origin: 'ai',
+        syncStatus: 'planned',
+      });
+    }
+    let session = beginApplicationMapPlan({
+      planId: 'serial-before-mount',
+      state: initialState,
+      mode: 'document',
+      initialProposal: skeleton,
+    });
+    publishApplicationMapPlanSession(session);
+    const harness = createHarness({ initialState });
+    render(<ApplicationMapWorkspace pluginContext={harness.context} tab={harness.tab} />);
+
+    await waitFor(() => {
+      const first = reactFlowStore.state.nodes.find((item) => item.id === 'planned-a');
+      const second = reactFlowStore.state.nodes.find((item) => item.id === 'planned-b');
+      expect(first?.data.planProgress).toMatchObject({ status: 'generating' });
+      expect(first?.data.planRevealIndex).toBe(0);
+      expect(second?.data.planProgress).toMatchObject({ status: 'waiting' });
+      expect(second?.data.planRevealIndex).toBe(1);
+    });
+
+    session = applyApplicationMapPlanPatch(session, {
+      patchId: 'planned-a-complete',
+      expectedProposalRevision: 0,
+      node: {
+        id: 'planned-a',
+        pageType: 'list',
+        features: [
+          {
+            id: 'feature-a',
+            title: '查看第一批结果',
+            descriptionMarkdown: '第一节点完成后立即展示。',
+          },
+        ],
+      },
+    });
+    publishApplicationMapPlanSession(session);
+    await waitFor(() => {
+      const first = reactFlowStore.state.nodes.find((item) => item.id === 'planned-a');
+      const second = reactFlowStore.state.nodes.find((item) => item.id === 'planned-b');
+      expect(first?.data.planProgress).toMatchObject({ status: 'completed' });
+      expect(first?.data.mapNode).toMatchObject({ pageType: 'list' });
+      expect(second?.data.planProgress).toMatchObject({ status: 'generating' });
+    });
   });
 
   it('自动布局只发布一次 runtime 和一条历史，并可一次撤销', async () => {

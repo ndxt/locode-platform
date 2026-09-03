@@ -9,8 +9,8 @@ import { RuntimeAppStateStore } from '../../runtime/RuntimeAppState.js';
 import { RuntimeEventBus } from '../../runtime/RuntimeEventBus.js';
 import { FileStateCache } from '../../runtime/fileState.js';
 import { randomUUID } from '../../runtime/ids.js';
-import { listRuntimeSkills } from '../../runtime/skills.js';
-import type { SkillEffort, SkillToolDefinition } from '../../protocol/skills.js';
+import { createRuntimeSkillProvider, listRuntimeSkills } from '../../runtime/skills.js';
+import type { LoadedSkill, SkillEffort, SkillToolDefinition } from '../../protocol/skills.js';
 import { skillToolRuntimeName } from '../../skills/skillToolManifest.js';
 import type { CompactSessionOptions } from '../../runtime/types.js';
 import type { RuntimeTool, ToolContextPatch, ToolExecutionResult } from '../../tools/types.js';
@@ -143,6 +143,7 @@ export class QueryEngine {
   private runStartedAt = 0;
   private activeTrace?: AgentTraceContext;
   private persistedSidechainMessages = 0;
+  private transientAllowedTools?: string[];
 
   constructor(options: QueryEngineOptions) {
     this.container = options.container;
@@ -231,6 +232,17 @@ export class QueryEngine {
       return planCommand.text;
     }
     const submittedInput = planCommand.input;
+    const perSendPolicy =
+      typeof submittedInput === 'string' ? undefined : submittedInput.executionPolicy;
+    const preloadedSkillNames = [
+      ...new Set((perSendPolicy?.preloadSkills ?? []).map((name) => name.trim()).filter(Boolean)),
+    ];
+    const policyAllowedTools = [
+      ...new Set((perSendPolicy?.allowedTools ?? []).map((name) => name.trim()).filter(Boolean)),
+    ];
+    const previousSkillState = this.container.appState.get();
+    const previousModel = this.container.model;
+    const previousMetadata = this.container.metadata;
     const text = typeof submittedInput === 'string' ? submittedInput : submittedInput.text;
     const prepared = await this.container.attachmentStore?.prepare(
       text,
@@ -261,6 +273,36 @@ export class QueryEngine {
     let completedNormally = false;
 
     try {
+      if (preloadedSkillNames.length > 0) {
+        const provider = createRuntimeSkillProvider(this.container.adapters);
+        if (!provider) throw new Error('No SkillProvider configured for preloaded skills');
+        for (const skillName of preloadedSkillNames) {
+          yield { type: 'skill_start', skill: skillName, agentId: this.agentId };
+          const skill = await provider.loadSkill(skillName, {
+            cwd: this.container.currentDirectory,
+            workspace: this.container.adapters.workspace,
+            sessionId: this.container.sessionId,
+          });
+          if (!skill) throw new Error(`Preloaded skill not found: ${skillName}`);
+          if (skill.context === 'fork') {
+            throw new Error(`Preloaded skill must use inline context: ${skillName}`);
+          }
+          this.applyPreloadedSkill(skill);
+          yield {
+            type: 'skill_result',
+            skill: skill.name,
+            result: skill.progressMessage ?? `Skill loaded: ${skill.userFacingName ?? skill.name}`,
+            agentId: this.agentId,
+          };
+        }
+      }
+      if (perSendPolicy?.allowedTools) {
+        this.transientAllowedTools = policyAllowedTools;
+        this.container.appState.set((prev) => ({
+          ...prev,
+          skillAllowedTools: policyAllowedTools,
+        }));
+      }
       for (let turn = 0; turn < this.container.maxTurns; turn++) {
         const turnNumber = turn + 1;
         this.executionMetrics.turns = turnNumber;
@@ -747,6 +789,13 @@ export class QueryEngine {
           this.activeTrace ?? runTrace,
           'Parent agent stream ended before successful completion.',
         );
+      }
+      if (perSendPolicy) {
+        this.transientAllowedTools = undefined;
+        this.container.model = previousModel;
+        this.container.metadata = previousMetadata;
+        this.container.appState.set(previousSkillState);
+        this.refreshToolPool();
       }
     }
   }
@@ -1354,9 +1403,45 @@ export class QueryEngine {
 
   private visibleTools(): RuntimeTool[] {
     const recoveryToolName = this.currentToolInputRecovery()?.toolName;
+    const policyVisible =
+      this.transientAllowedTools === undefined
+        ? this.tools
+        : this.tools.filter((tool) =>
+            this.transientAllowedTools!.some((allowed) =>
+              executionPolicyToolNameMatches(allowed, tool.name),
+            ),
+          );
     return recoveryToolName
-      ? this.tools.filter((tool) => tool.name === recoveryToolName)
-      : this.tools;
+      ? policyVisible.filter((tool) => tool.name === recoveryToolName)
+      : policyVisible;
+  }
+
+  private applyPreloadedSkill(skill: LoadedSkill): void {
+    this.messages.push({
+      id: createMessageId('skill'),
+      role: 'user',
+      content: skill.content,
+      metadata: { runtime: 'skill', skill: skill.name, isMeta: true, preloaded: true },
+    });
+    this.container.appState.set((prev) => ({
+      ...prev,
+      ...(skill.allowedTools?.length
+        ? { skillAllowedTools: unique([...(prev.skillAllowedTools ?? []), ...skill.allowedTools]) }
+        : {}),
+      ...(skill.tools?.length
+        ? {
+            activeSkillTools: uniqueSkillTools([...(prev.activeSkillTools ?? []), ...skill.tools]),
+          }
+        : {}),
+      ...(skill.effort !== undefined ? { skillEffort: skill.effort } : {}),
+    }));
+    if (skill.model) this.container.model = skill.model;
+    this.container.metadata = {
+      ...(this.container.metadata ?? {}),
+      ...(skill.model ? { model: skill.model } : {}),
+      ...(skill.effort !== undefined ? { effort: skill.effort } : {}),
+    };
+    this.refreshToolPool();
   }
 
   private wrapResourceReadTool(tool: RuntimeTool): RuntimeTool {
@@ -1880,6 +1965,21 @@ function uniqueSkillTools(items: SkillToolDefinition[]): SkillToolDefinition[] {
     out.push(item);
   }
   return out;
+}
+
+function executionPolicyToolNameMatches(pattern: string, toolName: string): boolean {
+  const normalize = (value: string) =>
+    value
+      .trim()
+      .split(/[(:\s]/, 1)[0]
+      ?.toLowerCase() ?? '';
+  const normalizedPattern = normalize(pattern);
+  const normalizedName = normalize(toolName);
+  return (
+    normalizedPattern === '*' ||
+    normalizedPattern === normalizedName ||
+    normalizedPattern === `${normalizedName}:*`
+  );
 }
 
 function toolAllowedForAccess(tool: RuntimeTool, access: 'read' | 'write'): boolean {

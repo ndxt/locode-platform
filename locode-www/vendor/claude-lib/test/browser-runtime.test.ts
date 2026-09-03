@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   createClaudeCodeAgentRuntime,
   createMemoryStorageAdapter,
+  type RuntimeTool,
+  type SkillProvider,
 } from '../packages/core/src/core.js';
 import {
   browserAutoPermission,
@@ -12,6 +14,86 @@ import {
 } from './browserHarness.js';
 
 describe('browser-safe core runtime', () => {
+  it('preloads per-send Skills, enforces a hard tool allowlist, and clears it afterward', async () => {
+    const workspace = createMemoryWorkspaceAdapter();
+    let skillLoads = 0;
+    const skills: SkillProvider = {
+      async listSkills() {
+        return [{ name: 'map-plan', description: 'Plan a website map.' }];
+      },
+      async loadSkill() {
+        skillLoads += 1;
+        return {
+          name: 'map-plan',
+          description: 'Plan a website map.',
+          content: 'Follow the progressive single-node planning workflow.',
+          allowedTools: ['AllowedPlanTool', 'BlockedOrdinaryStage'],
+        };
+      },
+    };
+    const tool = (name: string): RuntimeTool => ({
+      name,
+      description: name,
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      async *execute() {
+        yield* [];
+        return { content: 'ok' };
+      },
+    });
+    let modelCalls = 0;
+    const model = new ScriptedBrowserModel(async (request) => {
+      modelCalls += 1;
+      if (modelCalls === 1) {
+        expect(request.messages).toContainEqual(
+          expect.objectContaining({
+            role: 'user',
+            content: 'Follow the progressive single-node planning workflow.',
+          }),
+        );
+        expect(request.tools.map((item) => item.name)).toEqual(['AllowedPlanTool']);
+      } else {
+        expect(request.tools.map((item) => item.name)).toEqual([
+          'AllowedPlanTool',
+          'BlockedOrdinaryStage',
+        ]);
+      }
+      return browserStreamEvents([
+        { type: 'message_start', messageId: `policy-${modelCalls}` },
+        { type: 'text_delta', text: 'done' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    });
+    const runtime = await createClaudeCodeAgentRuntime({
+      adapters: {
+        model,
+        workspace,
+        permissions: browserAutoPermission(),
+        storage: createMemoryStorageAdapter(),
+        skills,
+      },
+      toolRegistry: {
+        createTools: () => [tool('AllowedPlanTool'), tool('BlockedOrdinaryStage')],
+      },
+    });
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const first = await collectBrowserEvents(
+      session.send({
+        text: 'plan',
+        executionPolicy: {
+          preloadSkills: ['map-plan'],
+          allowedTools: ['AllowedPlanTool'],
+        },
+      }),
+    );
+    await collectBrowserEvents(session.send('normal turn'));
+
+    expect(first.some((event) => event.type === 'skill_start')).toBe(true);
+    expect(skillLoads).toBe(1);
+    expect(modelCalls).toBe(2);
+    await session.dispose();
+    await runtime.dispose();
+  });
+
   it('runs read and write tools with a host-provided memory workspace', async () => {
     const workspace = createMemoryWorkspaceAdapter({ 'note.txt': 'alpha\nbeta\n' });
     const model = new ScriptedBrowserModel(async (request) => {

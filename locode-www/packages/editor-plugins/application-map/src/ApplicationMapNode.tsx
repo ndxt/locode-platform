@@ -32,6 +32,7 @@ export interface ApplicationMapFlowNodeData extends Record<string, unknown> {
   onSelectFeature?: ((surfaceId: string, featureId: string) => void) | undefined;
   onToggleCollapsed?: ((surfaceId: string) => void) | undefined;
   planProgress?: ApplicationMapPlanNodeProgress | undefined;
+  planRevealIndex?: number | undefined;
   onRetryPlanNode?: ((surfaceId: string) => void) | undefined;
 }
 
@@ -121,8 +122,7 @@ function ApplicationMapNodeComponent({ data, selected }: NodeProps) {
   const pageType = node.kind === 'surface' ? getApplicationMapPageType(node) : undefined;
   const nodeSize = getApplicationMapNodeSize(node);
   const planProgress = typedData.planProgress;
-  const planRevealDelay =
-    [...node.id].reduce((total, character) => total + character.charCodeAt(0), 0) % 8;
+  const planRevealDelay = Math.max(0, typedData.planRevealIndex ?? 0);
 
   return (
     <article

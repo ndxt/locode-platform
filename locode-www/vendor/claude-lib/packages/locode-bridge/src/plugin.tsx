@@ -7,7 +7,11 @@ import { LocodeAgentPanel } from './LocodeAgentPanel.js';
 import { publishLocodeAgentCompose } from './composeBridge.js';
 import type { LocodeWorkspaceChange } from './locodeWorkspaceAdapter.js';
 import { dispatchLocodeAgentDebugCommand } from './agentDebugCommands.js';
-import { controlActiveApplicationMapPlan } from './applicationMapPlanBridge.js';
+import {
+  commitActiveApplicationMapPlan,
+  controlActiveApplicationMapPlan,
+  prepareActiveApplicationMapPlanCommit,
+} from './applicationMapPlanBridge.js';
 
 export interface LocodeAgentContext {
   applicationId?: string | undefined;
@@ -153,6 +157,26 @@ export function createLocodeAgentPlugin(
               throw new Error('action must be pause, resume, or discard');
             }
             return controlActiveApplicationMapPlan(action);
+          },
+        },
+        {
+          id: 'locode.applicationMapPlan.prepareCommit',
+          title: 'Prepare Staged Application Map Plan Commit',
+          category: 'AI Agents',
+          execute: () => prepareActiveApplicationMapPlanCommit(),
+        },
+        {
+          id: 'locode.applicationMapPlan.commit',
+          title: 'Commit Staged Application Map Plan',
+          category: 'AI Agents',
+          execute: (_context, payload) => {
+            const stageId =
+              payload && typeof payload === 'object' && !Array.isArray(payload)
+                ? (payload as Record<string, unknown>).stageId
+                : undefined;
+            return commitActiveApplicationMapPlan(
+              typeof stageId === 'string' ? stageId : undefined,
+            );
           },
         },
         {

@@ -1256,6 +1256,90 @@ test('ToolSearch keeps specialized schemas out of the initial Pi request and act
   await runtime.dispose();
 });
 
+test('Pi loads the real schema and retries an exact registered tool called before activation', async () => {
+  let executionCount = 0;
+  const hiddenTool: RuntimeTool = {
+    name: 'mcp__locode_application_map__validate',
+    description: 'Validate a Locode application map proposal.',
+    effects: { workspace: 'none' },
+    inputSchema: {
+      type: 'object',
+      properties: { revision: { type: 'number' } },
+      required: ['revision'],
+      additionalProperties: false,
+    },
+    // eslint-disable-next-line require-yield
+    async *execute(input) {
+      executionCount += 1;
+      return { content: `validated-${String((input as { revision: number }).revision)}` };
+    },
+  };
+  const registry: ToolRegistry = {
+    createTools(context) {
+      return [...createToolPool(context), hiddenTool];
+    },
+  };
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (model.requests.length === 1) {
+      assert.equal(
+        request.tools.some((tool) => tool.name === hiddenTool.name),
+        false,
+      );
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'premature-hidden-call' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'premature_validate',
+          name: hiddenTool.name,
+          inputDelta: '{"revision":12}',
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    if (model.requests.length === 2) {
+      assert.deepEqual(
+        request.tools.map((tool) => tool.name),
+        [hiddenTool.name],
+      );
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'recovered-hidden-call' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'recovered_validate',
+          name: hiddenTool.name,
+          inputDelta: '{"revision":12}',
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'done' },
+      { type: 'text_delta', text: 'validation complete' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const workspace = createMemoryWorkspaceAdapter();
+  const runtime = await createPiAgentRuntime({
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+    },
+    toolRegistry: registry,
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(session.send('validate the application map'));
+
+  assert.equal(executionCount, 1);
+  assert.equal(
+    events.some((event) => event.type === 'result' && event.isError),
+    false,
+  );
+  await runtime.dispose();
+});
+
 test('Pi rejects a slash Skill that requires an external MCP tool before model execution', async () => {
   const workspace = createMemoryWorkspaceAdapter();
   const skills: SkillProvider = {
@@ -1302,6 +1386,87 @@ test('Pi rejects a slash Skill that requires an external MCP tool before model e
   assert.equal(modelCalls, 0);
   assert.equal(error?.type, 'runtime_error');
   assert.match(error?.type === 'runtime_error' ? error.message : '', /external MCP tools/);
+  await runtime.dispose();
+});
+
+test('Pi preloads a per-send Skill and exposes only execution-policy tools for that turn', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  let skillLoads = 0;
+  const skills: SkillProvider = {
+    async listSkills() {
+      return [{ name: 'map-plan', description: 'Plan one map node.' }];
+    },
+    async loadSkill() {
+      skillLoads += 1;
+      return {
+        name: 'map-plan',
+        description: 'Plan one map node.',
+        content: 'Use the progressive map-plan workflow.',
+        allowedTools: ['AllowedPlanTool', 'BlockedOrdinaryStage'],
+      };
+    },
+  };
+  const tool = (name: string): RuntimeTool => ({
+    name,
+    description: name,
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    async *execute() {
+      yield* [];
+      return { content: 'ok' };
+    },
+  });
+  let modelCalls = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    modelCalls += 1;
+    if (modelCalls === 1) {
+      assert.equal(
+        request.messages.some(
+          (message) =>
+            message.role === 'user' && message.content === 'Use the progressive map-plan workflow.',
+        ),
+        true,
+      );
+      assert.deepEqual(
+        request.tools.map((item) => item.name),
+        ['AllowedPlanTool'],
+      );
+    } else {
+      assert.deepEqual(
+        request.tools.map((item) => item.name),
+        ['ToolSearch'],
+      );
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'policy-done' },
+      { type: 'text_delta', text: 'done' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    adapters: { model, workspace, permissions: browserAutoPermission(), skills },
+    toolRegistry: {
+      createTools: () => [tool('AllowedPlanTool'), tool('BlockedOrdinaryStage')],
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(
+    session.send({
+      text: 'plan the map',
+      executionPolicy: {
+        preloadSkills: ['map-plan'],
+        allowedTools: ['AllowedPlanTool'],
+      },
+    }),
+  );
+  await collectBrowserEvents(session.send('normal turn'));
+
+  assert.equal(skillLoads, 1);
+  assert.equal(modelCalls, 2);
+  assert.equal(
+    events.some((event) => event.type === 'skill_start'),
+    true,
+  );
+  assert.equal(events.at(-1)?.type, 'result');
   await runtime.dispose();
 });
 

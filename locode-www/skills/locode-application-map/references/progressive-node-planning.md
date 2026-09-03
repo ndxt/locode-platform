@@ -8,12 +8,17 @@ Use this workflow for document-driven plans and continuation from an existing se
    - Use `mode:"continue"` with `scope.rootNodeIds` for a selected branch.
    - Use `mode:"document"` for a requirements-driven skeleton.
    - One application may have only one active current-device plan.
+   - `initialProposal` is a lightweight skeleton only: application, entry, menu, logical page, and
+     relationship records. New pages must have empty features/descriptions and no `pageType`, API
+     resources, `binding`, or `observed` data.
 2. `application_map_plan_get`
    - Resume the latest 24-hour checkpoint after refresh or interruption.
    - Respect the returned `baseRevision`, `proposalRevision`, status, node states, and conflicts.
 3. `application_map_plan_apply_patch`
    - Send exactly one logical page and its ordered features, incident transitions, and planned API
      resources per patch.
+   - Patch only the returned `activeNodeId`. The service rejects a later or unrelated node and
+     advances `activeNodeId` itself after a successful checkpoint.
    - Include a globally unique `patchId` and the exact `expectedProposalRevision`.
    - Reusing a patch id is an idempotent replay. Stale, late, out-of-branch, or missing-resource
      patches are errors.
@@ -21,7 +26,7 @@ Use this workflow for document-driven plans and continuation from an existing se
    - A failed node does not roll back prior nodes. Record the failure and retry that node alone.
 4. `application_map_plan_control`
    - `pause` keeps completed nodes and interrupts further generation.
-   - `resume` continues from the next incomplete node.
+   - `resume` retries the same failed/waiting node, then continues in the persisted `nodeOrder`.
    - `discard` removes the active proposal from the workflow without changing the formal map.
 5. `application_map_plan_stage`
    - Materializes and validates the complete proposal through the existing application-map stage.
