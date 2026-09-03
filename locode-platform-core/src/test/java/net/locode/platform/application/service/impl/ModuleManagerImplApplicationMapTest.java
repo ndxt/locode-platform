@@ -107,6 +107,58 @@ class ModuleManagerImplApplicationMapTest {
     }
 
     @Test
+    void acceptsMenuTreeAndItemScopedRoutes() {
+        when(moduleInfoDao.getModuleTableDesignJsonForUpdate("app-1_files"))
+                .thenReturn(tableDesignWithMap(0));
+        JSONObject menuDraft = draft();
+        menuDraft.getJSONArray("nodes").add(menuNode(false));
+        menuDraft.getJSONArray("nodes").add(surfaceNode("page-1"));
+        menuDraft.getJSONArray("edges").add(JSONObject.of(
+                "id", "menu-page",
+                "source", "menu-tree",
+                "target", "page-1",
+                "relation", "routes",
+                "sourceMenuItemId", "menu-list",
+                "origin", "manual"));
+
+        JSONObject saved = manager.updateApplicationMap(fileModule, JSONObject.of(
+                "expectedRevision", 0,
+                "schemaVersion", 2,
+                "draft", menuDraft), user);
+
+        assertEquals(1, saved.getIntValue("revision"));
+        verify(moduleInfoDao).updateModuleTableDesignJson(any());
+    }
+
+    @Test
+    void rejectsMenuCyclesAndDanglingRouteItems() {
+        when(moduleInfoDao.getModuleTableDesignJsonForUpdate("app-1_files"))
+                .thenReturn(tableDesignWithMap(0));
+        JSONObject cyclicDraft = draft();
+        cyclicDraft.getJSONArray("nodes").add(menuNode(true));
+        assertThrows(ObjectException.class, () -> manager.updateApplicationMap(
+                fileModule,
+                JSONObject.of("expectedRevision", 0, "schemaVersion", 2, "draft", cyclicDraft),
+                user));
+
+        JSONObject danglingDraft = draft();
+        danglingDraft.getJSONArray("nodes").add(menuNode(false));
+        danglingDraft.getJSONArray("nodes").add(surfaceNode("page-1"));
+        danglingDraft.getJSONArray("edges").add(JSONObject.of(
+                "id", "menu-page",
+                "source", "menu-tree",
+                "target", "page-1",
+                "relation", "routes",
+                "sourceMenuItemId", "missing-item",
+                "origin", "manual"));
+        assertThrows(ObjectException.class, () -> manager.updateApplicationMap(
+                fileModule,
+                JSONObject.of("expectedRevision", 0, "schemaVersion", 2, "draft", danglingDraft),
+                user));
+        verify(moduleInfoDao, never()).updateModuleTableDesignJson(any());
+    }
+
+    @Test
     void onlyAllowsExplicitLegacyReplacementAndClearsTheOldBaseline() {
         JSONObject legacyDraft = JSONObject.of(
                 "id", "app-1_application_map", "applicationId", "app-1", "name", "旧地图",
@@ -194,5 +246,43 @@ class ModuleManagerImplApplicationMapTest {
                 "ignoredSourceKeys", new JSONArray(),
                 "diagnostics", new JSONArray(),
                 "unlinkedResources", new JSONArray());
+    }
+
+    private JSONObject menuNode(boolean cyclic) {
+        JSONArray items = new JSONArray();
+        items.add(JSONObject.of(
+                "id", "menu-root",
+                "title", "会议管理",
+                "descriptionMarkdown", "",
+                "origin", "manual",
+                "syncStatus", "planned",
+                "parentItemId", cyclic ? "menu-list" : null));
+        items.add(JSONObject.of(
+                "id", "menu-list",
+                "title", "会议列表",
+                "descriptionMarkdown", "",
+                "origin", "manual",
+                "syncStatus", "planned",
+                "parentItemId", "menu-root"));
+        return JSONObject.of(
+                "id", "menu-tree",
+                "kind", "menu",
+                "title", "Web 菜单",
+                "descriptionMarkdown", "",
+                "position", JSONObject.of("x", 0, "y", 0),
+                "items", items,
+                "syncStatus", "planned");
+    }
+
+    private JSONObject surfaceNode(String id) {
+        return JSONObject.of(
+                "id", id,
+                "kind", "surface",
+                "surfaceKind", "page",
+                "title", "会议列表",
+                "descriptionMarkdown", "",
+                "position", JSONObject.of("x", 320, "y", 0),
+                "features", new JSONArray(),
+                "syncStatus", "planned");
     }
 }

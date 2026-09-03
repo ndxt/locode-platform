@@ -7,6 +7,8 @@ export interface ApplicationMapCompactGraph {
   nodeFingerprints: string[];
   featureIds: string[];
   featureFingerprints: string[];
+  menuItemIds: string[];
+  menuItemFingerprints: string[];
   edgeIds: string[];
   edgeFingerprints: string[];
   resourceIds: string[];

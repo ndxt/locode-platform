@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type {
   ApplicationMapFeaturePoint,
+  ApplicationMapMenuItem,
   ApplicationMapNode,
   ApplicationMapNodeKind,
   ApplicationMapUnlinkedResource,
@@ -57,6 +58,7 @@ type OutlineRow =
   | { type: 'group'; key: string; label: string; count: number; unlinked?: boolean }
   | { type: 'node'; key: string; node: ApplicationMapNode }
   | { type: 'feature'; key: string; surfaceId: string; feature: ApplicationMapFeaturePoint }
+  | { type: 'menu-item'; key: string; menuId: string; item: ApplicationMapMenuItem; depth: number }
   | { type: 'resource'; key: string; resource: ApplicationMapUnlinkedResource };
 
 const EMPTY_RESOURCES: readonly ApplicationMapUnlinkedResource[] = [];
@@ -70,7 +72,9 @@ function getNodeSearchText(node: ApplicationMapNode): string {
       ? node.features
           .map((feature) => `${feature.title}\n${feature.descriptionMarkdown}`)
           .join('\n')
-      : ''
+      : node.kind === 'menu'
+        ? node.items.map((item) => `${item.title}\n${item.descriptionMarkdown}`).join('\n')
+        : ''
   }`.toLocaleLowerCase();
   searchTextCache.set(node, result);
   return result;
@@ -81,9 +85,11 @@ interface OutlineVirtualRowProps {
   measureElement: (element: Element | null) => void;
   onActivateNode: (nodeId: string) => void;
   onActivateFeature: (surfaceId: string, featureId: string) => void;
+  onActivateMenuItem: (menuId: string, menuItemId: string) => void;
   row: OutlineRow;
   selectedNodeId?: string | undefined;
   selectedFeatureId?: string | undefined;
+  selectedMenuItemId?: string | undefined;
   start: number;
 }
 
@@ -92,9 +98,11 @@ const OutlineVirtualRow = React.memo(function OutlineVirtualRow({
   measureElement,
   onActivateNode,
   onActivateFeature,
+  onActivateMenuItem,
   row,
   selectedNodeId,
   selectedFeatureId,
+  selectedMenuItemId,
   start,
 }: OutlineVirtualRowProps) {
   return (
@@ -145,6 +153,22 @@ const OutlineVirtualRow = React.memo(function OutlineVirtualRow({
             className={`application-map-sync-dot application-map-sync-dot--${row.feature.syncStatus}`}
           />
         </button>
+      ) : row.type === 'menu-item' ? (
+        <button
+          type="button"
+          className={`application-map-outline__feature${row.item.id === selectedMenuItemId ? ' is-active' : ''}`}
+          style={{ paddingLeft: 20 + row.depth * 12 }}
+          onClick={() => onActivateMenuItem(row.menuId, row.item.id)}
+        >
+          <span className="application-map-outline__feature-mark">{row.depth > 0 ? '└' : '•'}</span>
+          <span className="application-map-outline__label">
+            <span>{row.item.title}</span>
+            <small>菜单项</small>
+          </span>
+          <i
+            className={`application-map-sync-dot application-map-sync-dot--${row.item.syncStatus}`}
+          />
+        </button>
       ) : (
         <div className="application-map-outline__resource application-map-outline__unlinked">
           <span className="application-map-outline__icon">
@@ -168,6 +192,7 @@ function selectSnapshot(snapshot: ApplicationMapEditorSnapshot) {
     graph: snapshot.runtime ? undefined : snapshot.graph,
     selectedNodeId: snapshot.selectedNodeId,
     selectedFeatureId: snapshot.selectedFeatureId,
+    selectedMenuItemId: snapshot.selectedMenuItemId,
     scanning: snapshot.scanning,
     statusText: snapshot.statusText,
     controller: snapshot.controller,
@@ -184,6 +209,7 @@ function equalSnapshot(
     left.graph === right.graph &&
     left.selectedNodeId === right.selectedNodeId &&
     left.selectedFeatureId === right.selectedFeatureId &&
+    left.selectedMenuItemId === right.selectedMenuItemId &&
     left.scanning === right.scanning &&
     left.statusText === right.statusText &&
     left.controller === right.controller
@@ -247,6 +273,25 @@ export function ApplicationMapSidePanel() {
               surfaceId: node.id,
               feature,
             });
+        } else if (node.kind === 'menu') {
+          const byId = new Map(node.items.map((item) => [item.id, item]));
+          for (const item of node.items) {
+            let depth = 0;
+            let parentId = item.parentItemId;
+            const visited = new Set([item.id]);
+            while (parentId && !visited.has(parentId) && depth < 8) {
+              visited.add(parentId);
+              depth += 1;
+              parentId = byId.get(parentId)?.parentItemId;
+            }
+            result.push({
+              type: 'menu-item',
+              key: `menu-item:${item.id}`,
+              menuId: node.id,
+              item,
+              depth,
+            });
+          }
         }
       }
     }
@@ -267,7 +312,11 @@ export function ApplicationMapSidePanel() {
     count: rows.length,
     getScrollElement: () => outlineRef.current,
     estimateSize: (index) =>
-      rows[index]?.type === 'group' ? 29 : rows[index]?.type === 'feature' ? 36 : 46,
+      rows[index]?.type === 'group'
+        ? 29
+        : rows[index]?.type === 'feature' || rows[index]?.type === 'menu-item'
+          ? 36
+          : 46,
     getItemKey: (index) => rows[index]?.key ?? index,
     initialRect: { width: 280, height: 600 },
     overscan: 12,
@@ -279,7 +328,8 @@ export function ApplicationMapSidePanel() {
     let start = 0;
     const items = rows.map((row, index) => {
       const value = { index, key: row.key, start };
-      start += row.type === 'group' ? 29 : row.type === 'feature' ? 36 : 46;
+      start +=
+        row.type === 'group' ? 29 : row.type === 'feature' || row.type === 'menu-item' ? 36 : 46;
       return value;
     });
     return { items, total: start };
@@ -288,9 +338,21 @@ export function ApplicationMapSidePanel() {
   const selectedSurface = nodes.find(
     (node) => node.id === snapshot.selectedNodeId && node.kind === 'surface',
   );
+  const selectedMenu = nodes.find(
+    (node) => node.id === snapshot.selectedNodeId && node.kind === 'menu',
+  );
   const totalCount =
     nodes.length +
-    nodes.reduce((count, node) => count + (node.kind === 'surface' ? node.features.length : 0), 0);
+    nodes.reduce(
+      (count, node) =>
+        count +
+        (node.kind === 'surface'
+          ? node.features.length
+          : node.kind === 'menu'
+            ? node.items.length
+            : 0),
+      0,
+    );
 
   if (!snapshot.applicationId)
     return <div className="application-map-empty-panel">请先打开一个应用。</div>;
@@ -334,7 +396,7 @@ export function ApplicationMapSidePanel() {
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索界面、功能点与说明"
+              placeholder="搜索界面、菜单项、功能点与说明"
             />
           </label>
           <div ref={outlineRef} className="application-map-outline">
@@ -358,16 +420,23 @@ export function ApplicationMapSidePanel() {
                       controllerRef.current?.selectFeature(surfaceId, featureId);
                       controllerRef.current?.focusNode(surfaceId);
                     }}
+                    onActivateMenuItem={(menuId, menuItemId) => {
+                      controllerRef.current?.selectMenuItem(menuId, menuItemId);
+                      controllerRef.current?.focusNode(menuId);
+                    }}
                     row={row}
                     selectedNodeId={snapshot.selectedNodeId}
                     selectedFeatureId={snapshot.selectedFeatureId}
+                    selectedMenuItemId={snapshot.selectedMenuItemId}
                     start={virtualRow.start}
                   />
                 );
               })}
             </div>
             {visibleNodes.length === 0 && visibleResources.length === 0 ? (
-              <div className="application-map-side-panel__empty">没有匹配的节点或功能点</div>
+              <div className="application-map-side-panel__empty">
+                没有匹配的节点、菜单项或功能点
+              </div>
             ) : null}
           </div>
         </>
@@ -420,6 +489,17 @@ export function ApplicationMapSidePanel() {
               <span>
                 <strong>功能点</strong>
                 <small>给当前界面添加一个业务动作</small>
+              </span>
+            </button>
+          ) : null}
+          {selectedMenu ? (
+            <button type="button" onClick={() => snapshot.controller?.addMenuItem(selectedMenu.id)}>
+              <span className="application-map-library__icon application-map-tone--menu">
+                <Plus size={16} />
+              </span>
+              <span>
+                <strong>菜单项</strong>
+                <small>给当前菜单树添加一个根菜单项</small>
               </span>
             </button>
           ) : null}

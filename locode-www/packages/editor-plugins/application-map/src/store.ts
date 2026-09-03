@@ -2,6 +2,7 @@ import { useCallback, useRef, useSyncExternalStore } from 'react';
 import type {
   ApplicationMapFeaturePoint,
   ApplicationMapGraph,
+  ApplicationMapMenuItem,
   ApplicationMapPlanSession,
   ApplicationMapNode,
   ApplicationMapNodeKind,
@@ -28,12 +29,26 @@ export interface ApplicationMapEditorController {
     updater: (feature: ApplicationMapFeaturePoint) => ApplicationMapFeaturePoint,
   ) => void;
   moveFeature: (surfaceId: string, featureId: string, targetIndex: number) => void;
+  addMenuItem: (menuId: string, parentItemId?: string) => void;
+  deleteMenuItem: (menuId: string, menuItemId: string) => void;
+  updateMenuItem: (
+    menuId: string,
+    menuItemId: string,
+    updater: (item: ApplicationMapMenuItem) => ApplicationMapMenuItem,
+  ) => void;
+  moveMenuItem: (
+    menuId: string,
+    menuItemId: string,
+    targetIndex: number,
+    parentItemId?: string,
+  ) => void;
   deleteNode: (nodeId: string) => void;
   duplicateNode: (nodeId: string) => void;
   updateNode: (nodeId: string, updater: (node: ApplicationMapNode) => ApplicationMapNode) => void;
   acceptObservedNode: (nodeId: string) => void;
   selectNode: (nodeId?: string) => void;
   selectFeature: (surfaceId: string, featureId: string) => void;
+  selectMenuItem: (menuId: string, menuItemId: string) => void;
   focusNode: (nodeId: string) => void;
   scan: () => Promise<void>;
   save: () => Promise<ApplicationMapState | undefined>;
@@ -68,6 +83,7 @@ export interface ApplicationMapEditorSnapshot {
   baselineDiff?: ApplicationMapBaselineDiffSnapshot | undefined;
   selectedNodeId?: string | undefined;
   selectedFeatureId?: string | undefined;
+  selectedMenuItemId?: string | undefined;
   implementationExpanded: boolean;
   planSession?: ApplicationMapPlanSession | undefined;
   loading: boolean;

@@ -86,8 +86,20 @@ export interface ApplicationMapFeaturePoint {
   syncStatus: ApplicationMapSyncStatus;
 }
 
+/** A stable, editable item inside one entry-scoped menu tree. */
+export interface ApplicationMapMenuItem {
+  id: string;
+  parentItemId?: string | undefined;
+  title: string;
+  descriptionMarkdown: string;
+  origin: ApplicationMapOrigin;
+  binding?: ApplicationMapSourceBinding | undefined;
+  observed?: ApplicationMapObservedFacts | undefined;
+  syncStatus: ApplicationMapSyncStatus;
+}
+
 export type ApplicationMapNodeKind = 'application' | 'entry' | 'menu' | 'surface';
-/** modal/drawer remain readable for v2 compatibility; canonical new surfaces use page. */
+/** All three values are persisted composite interaction surfaces in schema v2. */
 export type ApplicationMapSurfaceKind = 'page' | 'modal' | 'drawer';
 export type ApplicationMapPresentation = 'page' | 'modal' | 'drawer';
 
@@ -103,7 +115,13 @@ interface ApplicationMapBaseNode {
 }
 
 export interface ApplicationMapTopologyNode extends ApplicationMapBaseNode {
-  kind: 'application' | 'entry' | 'menu';
+  kind: 'application' | 'entry';
+}
+
+export interface ApplicationMapMenuNode extends ApplicationMapBaseNode {
+  kind: 'menu';
+  /** Pre-order is the persisted display order; parentItemId supplies the hierarchy. */
+  items: ApplicationMapMenuItem[];
 }
 
 export interface ApplicationMapSurfaceNode extends ApplicationMapBaseNode {
@@ -114,7 +132,10 @@ export interface ApplicationMapSurfaceNode extends ApplicationMapBaseNode {
   features: ApplicationMapFeaturePoint[];
 }
 
-export type ApplicationMapNode = ApplicationMapTopologyNode | ApplicationMapSurfaceNode;
+export type ApplicationMapNode =
+  | ApplicationMapTopologyNode
+  | ApplicationMapMenuNode
+  | ApplicationMapSurfaceNode;
 
 export type ApplicationMapRelation = 'contains' | 'routes' | 'opens' | 'navigates' | 'custom';
 
@@ -124,8 +145,9 @@ export interface ApplicationMapEdge {
   target: string;
   relation: ApplicationMapRelation;
   sourceFeatureId?: string | undefined;
+  sourceMenuItemId?: string | undefined;
   label?: string | undefined;
-  /** How the target logical page is presented. Omitted means a full page. */
+  /** Legacy read compatibility; new edges derive presentation from the target surfaceKind. */
   presentation?: ApplicationMapPresentation | undefined;
   origin: ApplicationMapOrigin;
   sourceKey?: string | undefined;
@@ -152,6 +174,7 @@ export interface ApplicationMapDiagnostic {
   message: string;
   nodeId?: string | undefined;
   featureId?: string | undefined;
+  menuItemId?: string | undefined;
   resourceId?: string | undefined;
   sourceKey?: string | undefined;
 }
@@ -341,6 +364,9 @@ export interface ApplicationMapGraphDiff {
   addedFeatureIds: string[];
   removedFeatureIds: string[];
   changedFeatureIds: string[];
+  addedMenuItemIds: string[];
+  removedMenuItemIds: string[];
+  changedMenuItemIds: string[];
   addedEdgeIds: string[];
   removedEdgeIds: string[];
   changedEdgeIds: string[];

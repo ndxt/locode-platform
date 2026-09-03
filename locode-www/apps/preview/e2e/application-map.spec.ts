@@ -65,7 +65,7 @@ test('扫描真实结构、递归交互、循环复用与未挂接资源，并�
     .first()
     .click();
   const modalPage = page
-    .locator('.application-map-node[data-surface-kind="page"]')
+    .locator('.application-map-node[data-surface-kind="modal"]')
     .filter({ hasText: '编辑会议' })
     .first();
   await expect(modalPage).toBeVisible();
@@ -88,7 +88,7 @@ test('扫描真实结构、递归交互、循环复用与未挂接资源，并�
     .first()
     .click();
   const reloadedModalPage = page
-    .locator('.application-map-node[data-surface-kind="page"]')
+    .locator('.application-map-node[data-surface-kind="modal"]')
     .filter({ hasText: '编辑会议' })
     .first();
   await expect(reloadedModalPage).toBeVisible();

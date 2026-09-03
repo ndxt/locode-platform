@@ -6,9 +6,11 @@ import {
 } from '@shenbi/application-map';
 import {
   APPLICATION_MAP_FEATURE_ROW_HEIGHT,
+  APPLICATION_MAP_MENU_ROW_HEIGHT,
   APPLICATION_MAP_SURFACE_COLLAPSED_HEIGHT,
   getApplicationMapEdgeGeometry,
   getApplicationMapFeatureAnchorY,
+  getApplicationMapMenuItemAnchorY,
   getApplicationMapNodeSize,
 } from './edge-geometry';
 import { calculateApplicationMapLayout } from './layout';
@@ -76,6 +78,54 @@ describe('application map dynamic node geometry', () => {
     expect(
       getApplicationMapFeatureAnchorY({ ...source, collapsed: true }, source.features[4]!.id),
     ).toBe(APPLICATION_MAP_SURFACE_COLLAPSED_HEIGHT / 2);
+  });
+
+  it('anchors menu routes to the exact ordered menu-item row', () => {
+    const menu: ApplicationMapNode = {
+      id: 'menu',
+      kind: 'menu',
+      title: 'Web 菜单',
+      descriptionMarkdown: '',
+      position: { x: 100, y: 40 },
+      items: [
+        {
+          id: 'root',
+          title: '会议管理',
+          descriptionMarkdown: '',
+          origin: 'manual',
+          syncStatus: 'planned',
+        },
+        {
+          id: 'list',
+          parentItemId: 'root',
+          title: '会议列表',
+          descriptionMarkdown: '',
+          origin: 'manual',
+          syncStatus: 'planned',
+        },
+      ],
+      syncStatus: 'planned',
+    };
+    const target = { ...surface('target', 0), position: { x: 500, y: 100 } };
+    const rootY = getApplicationMapMenuItemAnchorY(menu, 'root');
+    const listY = getApplicationMapMenuItemAnchorY(menu, 'list');
+    expect(listY - rootY).toBe(APPLICATION_MAP_MENU_ROW_HEIGHT);
+    expect(
+      getApplicationMapEdgeGeometry(
+        {
+          id: 'menu-route',
+          source: menu.id,
+          target: target.id,
+          sourceMenuItemId: 'list',
+          relation: 'routes',
+          origin: 'manual',
+        },
+        new Map([
+          [menu.id, menu],
+          [target.id, target],
+        ]),
+      )?.source,
+    ).toEqual({ x: menu.position.x + getApplicationMapNodeSize(menu).width, y: 40 + listY });
   });
 
   it('uses the same dynamic size for layout and spatial queries', () => {

@@ -415,6 +415,9 @@ public class ModuleManagerImpl implements ModuleManager {
         Set<String> nodeIds = new HashSet<>();
         Set<String> featureIds = new HashSet<>();
         java.util.Map<String, Set<String>> featureIdsBySurface = new java.util.HashMap<>();
+        Set<String> menuItemIds = new HashSet<>();
+        java.util.Map<String, Set<String>> menuItemIdsByMenu = new java.util.HashMap<>();
+        java.util.Map<String, String> nodeKindsById = new java.util.HashMap<>();
         for (int index = 0; index < nodes.size(); index++) {
             JSONObject node = nodes.getJSONObject(index);
             String nodeId = node == null ? null : node.getString("id");
@@ -432,6 +435,7 @@ public class ModuleManagerImpl implements ModuleManager {
                 throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                         "APPLICATION_MAP_NODE_INVALID: v2 节点结构无效、类型未知或 id 重复");
             }
+            nodeKindsById.put(nodeId, kind);
             if ("surface".equals(kind)) {
                 JSONArray features = node.getJSONArray("features");
                 if (!APPLICATION_MAP_SURFACE_KINDS.contains(node.getString("surfaceKind")) ||
@@ -450,10 +454,48 @@ public class ModuleManagerImpl implements ModuleManager {
                     }
                 }
                 featureIdsBySurface.put(nodeId, surfaceFeatureIds);
+            } else if ("menu".equals(kind)) {
+                JSONArray items = node.getJSONArray("items");
+                if (items == null) {
+                    throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                            "APPLICATION_MAP_MENU_INVALID: 菜单树缺少菜单项数组");
+                }
+                Set<String> currentMenuItemIds = new HashSet<>();
+                java.util.Map<String, String> parentByItemId = new java.util.HashMap<>();
+                for (int itemIndex = 0; itemIndex < items.size(); itemIndex++) {
+                    JSONObject item = items.getJSONObject(itemIndex);
+                    String itemId = item == null ? null : item.getString("id");
+                    if (item == null || StringUtils.isBlank(itemId) ||
+                            !menuItemIds.add(itemId) || !currentMenuItemIds.add(itemId) ||
+                            StringUtils.isBlank(item.getString("title")) ||
+                            !(item.get("descriptionMarkdown") instanceof String) ||
+                            !APPLICATION_MAP_EDGE_ORIGINS.contains(item.getString("origin")) ||
+                            !APPLICATION_MAP_SYNC_STATUSES.contains(item.getString("syncStatus")) ||
+                            !isOptionalString(item, "parentItemId") ||
+                            !isValidApplicationMapBinding(item.get("binding")) ||
+                            !isValidApplicationMapObservedV2(item.get("observed"))) {
+                        throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                                "APPLICATION_MAP_MENU_ITEM_INVALID: 菜单项结构无效或 id 重复");
+                    }
+                    parentByItemId.put(itemId, item.getString("parentItemId"));
+                }
+                for (java.util.Map.Entry<String, String> entry : parentByItemId.entrySet()) {
+                    String cursor = entry.getValue();
+                    Set<String> visited = new HashSet<>();
+                    visited.add(entry.getKey());
+                    while (StringUtils.isNotBlank(cursor)) {
+                        if (!currentMenuItemIds.contains(cursor) || !visited.add(cursor)) {
+                            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                                    "APPLICATION_MAP_MENU_ITEM_PARENT_INVALID: 菜单项父子引用不存在或形成循环");
+                        }
+                        cursor = parentByItemId.get(cursor);
+                    }
+                }
+                menuItemIdsByMenu.put(nodeId, currentMenuItemIds);
             } else if (node.containsKey("surfaceKind") || node.containsKey("pageType") ||
-                    node.containsKey("features")) {
+                    node.containsKey("features") || node.containsKey("items")) {
                 throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        "APPLICATION_MAP_NODE_INVALID: 非界面节点不能包含 surface 字段");
+                        "APPLICATION_MAP_NODE_INVALID: 节点包含了不属于该类型的字段");
             }
         }
         Set<String> resourceIds = new HashSet<>();
@@ -470,6 +512,7 @@ public class ModuleManagerImpl implements ModuleManager {
             JSONObject edge = edges.getJSONObject(index);
             String source = edge == null ? null : edge.getString("source");
             String sourceFeatureId = edge == null ? null : edge.getString("sourceFeatureId");
+            String sourceMenuItemId = edge == null ? null : edge.getString("sourceMenuItemId");
             if (edge == null || StringUtils.isBlank(edge.getString("id")) ||
                     !edgeIds.add(edge.getString("id")) || !nodeIds.contains(source) ||
                     !nodeIds.contains(edge.getString("target")) ||
@@ -478,11 +521,17 @@ public class ModuleManagerImpl implements ModuleManager {
                     !isOptionalEnum(edge, "syncStatus", APPLICATION_MAP_SYNC_STATUSES) ||
                     !isOptionalString(edge, "label") || !isOptionalString(edge, "sourceKey") ||
                     !isOptionalString(edge, "sourceFeatureId") ||
+                    !isOptionalString(edge, "sourceMenuItemId") ||
                     !isOptionalEnum(edge, "presentation", APPLICATION_MAP_SURFACE_KINDS) ||
+                    (StringUtils.isNotBlank(sourceFeatureId) && StringUtils.isNotBlank(sourceMenuItemId)) ||
                     (StringUtils.isNotBlank(sourceFeatureId) &&
-                            !featureIdsBySurface.getOrDefault(source, Set.of()).contains(sourceFeatureId))) {
+                            !featureIdsBySurface.getOrDefault(source, Set.of()).contains(sourceFeatureId)) ||
+                    (StringUtils.isNotBlank(sourceMenuItemId) &&
+                            !menuItemIdsByMenu.getOrDefault(source, Set.of()).contains(sourceMenuItemId)) ||
+                    ("routes".equals(edge.getString("relation")) && "menu".equals(nodeKindsById.get(source)) &&
+                            StringUtils.isBlank(sourceMenuItemId))) {
                 throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        "APPLICATION_MAP_EDGE_INVALID: v2 关系或 sourceFeatureId 引用无效");
+                        "APPLICATION_MAP_EDGE_INVALID: v2 关系的功能点或菜单项引用无效");
             }
         }
         for (String featureId : collectEvidenceReferences(nodes, "api")) {

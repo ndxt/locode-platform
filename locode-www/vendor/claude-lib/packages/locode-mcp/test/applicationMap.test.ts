@@ -638,7 +638,7 @@ test('document planning turns an empty v2 map into a non-empty staged canvas pre
       mode: 'document',
       requirementsSummary: '不能把空计划当作成功方案。',
     }),
-    /at least one page surface/,
+    /at least one surface or menu tree/,
   );
 
   const begun = (await executeLocodeArtifactTool(

@@ -13,6 +13,8 @@ import {
   createEdgeUpsertPatch,
   createFeatureRemovePatch,
   createFeatureUpsertPatch,
+  createMenuItemRemovePatch,
+  createMenuItemUpsertPatch,
   createNodePositionPatch,
   isApplicationMapRuntimeDirty,
   markApplicationMapRuntimeSaved,
@@ -128,6 +130,74 @@ describe('Application Map v2 runtime', () => {
     expect(removed.runtime.edgesById.has('list-detail')).toBe(false);
     const restored = applyApplicationMapPatchBatch(removed.runtime, removed.change!.inverse);
     expect(applicationMapRuntimeToGraph(restored.runtime)).toEqual(beforeGraph);
+  });
+
+  it('菜单项排序使用局部 patch，删除时同步移除对应路由且可以撤销', () => {
+    const beforeGraph = graph();
+    beforeGraph.nodes.splice(1, 0, {
+      id: 'menu',
+      kind: 'menu',
+      title: 'Web 菜单',
+      descriptionMarkdown: '',
+      position: { x: 120, y: 0 },
+      items: [
+        {
+          id: 'root',
+          title: '会议管理',
+          descriptionMarkdown: '',
+          origin: 'manual',
+          syncStatus: 'planned',
+        },
+        {
+          id: 'list-item',
+          parentItemId: 'root',
+          title: '会议列表',
+          descriptionMarkdown: '',
+          origin: 'manual',
+          syncStatus: 'planned',
+        },
+      ],
+      syncStatus: 'planned',
+    });
+    beforeGraph.edges.push({
+      id: 'menu-list',
+      source: 'menu',
+      target: 'list',
+      sourceMenuItemId: 'list-item',
+      relation: 'routes',
+      origin: 'manual',
+    });
+    const before = applicationMapGraphToRuntime(beforeGraph);
+    const reordered = applyApplicationMapPatchBatch(
+      before,
+      createApplicationMapPatchBatch([
+        createMenuItemUpsertPatch(
+          'menu',
+          (before.nodesById.get('menu') as Extract<ApplicationMapNode, { kind: 'menu' }>).items[1]!,
+          0,
+        ),
+      ]),
+    );
+    expect(reordered.change?.forward.patches).toEqual([
+      expect.objectContaining({ kind: 'menu-item', action: 'upsert', menuId: 'menu', index: 0 }),
+    ]);
+    expect(
+      reordered.runtime.nodesById.get('menu')?.kind === 'menu'
+        ? reordered.runtime.nodesById.get('menu').items.map((item) => item.id)
+        : [],
+    ).toEqual(['list-item', 'root']);
+
+    const removed = applyApplicationMapPatchBatch(
+      reordered.runtime,
+      createApplicationMapPatchBatch([createMenuItemRemovePatch('menu', 'list-item')]),
+    );
+    expect(removed.runtime.edgesById.has('menu-list')).toBe(false);
+    const restoredRemoval = applyApplicationMapPatchBatch(removed.runtime, removed.change!.inverse);
+    const restoredOrder = applyApplicationMapPatchBatch(
+      restoredRemoval.runtime,
+      reordered.change!.inverse,
+    );
+    expect(applicationMapRuntimeToGraph(restoredOrder.runtime)).toEqual(beforeGraph);
   });
 
   it('一个拖动批次只递增一次版本，异步保存不会吞掉后续修改', () => {

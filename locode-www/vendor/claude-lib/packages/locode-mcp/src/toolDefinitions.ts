@@ -104,20 +104,41 @@ const applicationMapPlanFeatureSchema = {
   additionalProperties: false,
 } as const;
 
+const applicationMapPlanMenuItemSchema = {
+  type: 'object',
+  description: 'One editable menu item in ordered flat-tree form.',
+  properties: {
+    id: { type: 'string', description: 'Stable menu item id.' },
+    parentItemId: { type: 'string', description: 'Parent item id; omit for a root item.' },
+    title: { type: 'string' },
+    descriptionMarkdown: { type: 'string' },
+  },
+  required: ['id', 'title', 'descriptionMarkdown'],
+  additionalProperties: false,
+} as const;
+
 const applicationMapPlanSurfacePatchSchema = {
   type: 'object',
   description:
-    'The current activeNodeId surface only. For a skeleton page, send its id plus details; do not send kind, surfaceKind, binding, observed, or syncStatus.',
+    'The current activeNodeId only. Use kind=menu for a menu tree; omit kind or use kind=surface for a page/modal/drawer. Never send binding, observed, or syncStatus.',
   properties: {
     id: { type: 'string', description: 'Must exactly equal the session activeNodeId.' },
+    kind: { type: 'string', enum: ['surface', 'menu'] },
     title: { type: 'string' },
     descriptionMarkdown: { type: 'string' },
+    surfaceKind: { type: 'string', enum: ['page', 'modal', 'drawer'] },
     pageType: { type: 'string', description: 'For example list, form, detail, or dashboard.' },
     position: applicationMapPlanPointSchema,
     features: {
       type: 'array',
       items: applicationMapPlanFeatureSchema,
       description: 'Complete ordered feature list for this surface.',
+    },
+    items: {
+      type: 'array',
+      items: applicationMapPlanMenuItemSchema,
+      description:
+        'Complete ordered menu-item list for a menu tree. Use parentItemId for hierarchy.',
     },
   },
   required: ['id'],
@@ -135,8 +156,8 @@ const applicationMapPlanEdgeSchema = {
       enum: ['contains', 'routes', 'opens', 'navigates', 'custom'],
     },
     sourceFeatureId: { type: 'string' },
+    sourceMenuItemId: { type: 'string' },
     label: { type: 'string' },
-    presentation: { type: 'string', enum: ['page', 'modal', 'drawer'] },
   },
   required: ['id', 'source', 'target', 'relation'],
   additionalProperties: false,
@@ -166,7 +187,7 @@ const applicationMapPlanResourceSchema = {
 const applicationMapPlanPatchSchema = {
   type: 'object',
   description:
-    'One serial page checkpoint. Example shape: {patchId, expectedProposalRevision, node:{id, pageType, features:[...]}, edges:[...], implementationResources:[...]}.',
+    'One serial surface-or-menu checkpoint. Menu route edges use sourceMenuItemId; surface transitions use sourceFeatureId.',
   properties: {
     patchId: {
       type: 'string',
@@ -261,6 +282,7 @@ const LOCODE_BASE_TOOLS: Array<{
       properties: {
         nodeIds: { type: 'array', items: { type: 'string' } },
         featureIds: { type: 'array', items: { type: 'string' } },
+        menuItemIds: { type: 'array', items: { type: 'string' } },
         depth: { type: 'number', minimum: 0, maximum: 8, default: 1 },
         includeImplementationResources: { type: 'boolean', default: false },
         /** Deprecated compatibility alias. */
@@ -306,6 +328,7 @@ const LOCODE_BASE_TOOLS: Array<{
           properties: {
             rootNodeIds: { type: 'array', items: { type: 'string' } },
             featureIds: { type: 'array', items: { type: 'string' } },
+            menuItemIds: { type: 'array', items: { type: 'string' } },
           },
           additionalProperties: false,
         },
@@ -313,7 +336,7 @@ const LOCODE_BASE_TOOLS: Array<{
         initialProposal: {
           type: 'object',
           description:
-            'Complete schemaVersion 2 draft graph used only as a lightweight skeleton. Preserve id, applicationId, name, layoutDirection, viewport, implementationResources, ignoredSourceKeys, diagnostics, and unlinkedResources from application_map_get. Populate nodes and edges; every new surface must use kind=surface, surfaceKind=page, descriptionMarkdown="", features=[], syncStatus=planned, and a position. Do not include pageType, binding, observed, or planned API resources yet.',
+            'Complete schemaVersion 2 draft graph used only as a lightweight skeleton. Preserve graph metadata from application_map_get. New surfaces use kind=surface with page/modal/drawer, empty description and features; new menu trees use kind=menu with empty description and items. New records use syncStatus=planned and a position. Do not fabricate binding/observed or planned API resources yet.',
           additionalProperties: true,
         },
       },
@@ -1354,6 +1377,7 @@ function menuBatchInputSchema(): ToolInputSchema {
               items: { type: 'string' },
             },
             applicationMapNodeId: { type: 'string' },
+            applicationMapMenuItemId: { type: 'string' },
             deviationReason: { type: 'string' },
           },
           required: ['action'],

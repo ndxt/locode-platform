@@ -246,6 +246,13 @@ async function executeLocodeArtifactToolInternal(
             ),
           }
         : {}),
+      ...(Array.isArray(parsed.menuItemIds)
+        ? {
+            menuItemIds: parsed.menuItemIds.filter(
+              (item): item is string => typeof item === 'string',
+            ),
+          }
+        : {}),
       ...(typeof parsed.depth === 'number' ? { depth: parsed.depth } : {}),
       ...(typeof parsed.includeApiNodes === 'boolean'
         ? { includeApiNodes: parsed.includeApiNodes }
@@ -279,6 +286,13 @@ async function executeLocodeArtifactToolInternal(
               ...(Array.isArray(scope.featureIds)
                 ? {
                     featureIds: scope.featureIds.filter(
+                      (item): item is string => typeof item === 'string',
+                    ),
+                  }
+                : {}),
+              ...(Array.isArray(scope.menuItemIds)
+                ? {
+                    menuItemIds: scope.menuItemIds.filter(
                       (item): item is string => typeof item === 'string',
                     ),
                   }
@@ -1062,6 +1076,9 @@ function readMenuOperations(input: unknown): LocodeMenuOperation[] {
       : {}),
     ...(typeof operation.applicationMapNodeId === 'string'
       ? { applicationMapNodeId: operation.applicationMapNodeId }
+      : {}),
+    ...(typeof operation.applicationMapMenuItemId === 'string'
+      ? { applicationMapMenuItemId: operation.applicationMapMenuItemId }
       : {}),
     ...(typeof operation.deviationReason === 'string'
       ? { deviationReason: operation.deviationReason }

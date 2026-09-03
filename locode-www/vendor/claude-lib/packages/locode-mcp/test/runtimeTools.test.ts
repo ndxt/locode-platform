@@ -47,7 +47,7 @@ test('all tool enum schemas declare an explicit type for strict providers', () =
   assert.deepEqual(invalidPaths, []);
 });
 
-test('application-map planning exposes the complete page patch contract to models', () => {
+test('application-map planning exposes the complete surface and menu-tree patch contract to models', () => {
   const tool = LOCODE_INTERNAL_TOOLS.find(
     (candidate) => candidate.name === LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME,
   );
@@ -62,6 +62,20 @@ test('application-map planning exposes the complete page patch contract to model
   assert.ok(patch.properties?.node);
   assert.ok(patch.properties?.edges);
   assert.ok(patch.properties?.implementationResources);
+
+  const node = patch.properties?.node as {
+    properties?: Record<string, unknown>;
+  };
+  const edges = patch.properties?.edges as {
+    items?: { properties?: Record<string, unknown> };
+  };
+  assert.ok(node.properties?.kind);
+  assert.ok(node.properties?.surfaceKind);
+  assert.ok(node.properties?.features);
+  assert.ok(node.properties?.items);
+  assert.ok(edges.items?.properties?.sourceFeatureId);
+  assert.ok(edges.items?.properties?.sourceMenuItemId);
+  assert.equal(edges.items?.properties?.presentation, undefined);
 });
 
 test('browser-safe id generation preserves the SHA-256 wire result', async () => {

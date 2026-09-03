@@ -15,6 +15,7 @@ import {
   diffApplicationMapGraphs,
   type ApplicationMapFeaturePoint,
   type ApplicationMapImplementationResource,
+  type ApplicationMapMenuItem,
   type ApplicationMapNode,
 } from '@shenbi/application-map';
 import { useApplicationMapEditorSelector, type ApplicationMapEditorSnapshot } from './store';
@@ -36,6 +37,7 @@ function selectSnapshot(snapshot: ApplicationMapEditorSnapshot) {
     baselineDiff: snapshot.baselineDiff,
     selectedNodeId: snapshot.selectedNodeId,
     selectedFeatureId: snapshot.selectedFeatureId,
+    selectedMenuItemId: snapshot.selectedMenuItemId,
     implementationExpanded: snapshot.implementationExpanded,
     controller: snapshot.controller,
   };
@@ -52,8 +54,117 @@ function equalSnapshot(
     left.baselineDiff === right.baselineDiff &&
     left.selectedNodeId === right.selectedNodeId &&
     left.selectedFeatureId === right.selectedFeatureId &&
+    left.selectedMenuItemId === right.selectedMenuItemId &&
     left.implementationExpanded === right.implementationExpanded &&
     left.controller === right.controller
+  );
+}
+
+function MenuItemInspector({
+  node,
+  item,
+  onUpdate,
+  onMove,
+  onAddSibling,
+  onAddChild,
+  onDelete,
+}: {
+  node: Extract<ApplicationMapNode, { kind: 'menu' }>;
+  item: ApplicationMapMenuItem;
+  onUpdate: (updater: (item: ApplicationMapMenuItem) => ApplicationMapMenuItem) => void;
+  onMove: (targetIndex: number, parentItemId?: string) => void;
+  onAddSibling: () => void;
+  onAddChild: () => void;
+  onDelete: () => void;
+}) {
+  const index = node.items.findIndex((candidate) => candidate.id === item.id);
+  const previous = index > 0 ? node.items[index - 1] : undefined;
+  return (
+    <>
+      <div className="application-map-inspector__eyebrow">
+        <span>菜单项</span>
+        <span>{node.title}</span>
+      </div>
+      <input
+        className="application-map-inspector__title-input"
+        key={`${item.id}:title:${item.title}`}
+        defaultValue={item.title}
+        aria-label="菜单项标题"
+        onBlur={(event) => {
+          const title = event.target.value.trim();
+          if (title && title !== item.title) onUpdate((current) => ({ ...current, title }));
+        }}
+      />
+      <SectionHeading>菜单项说明（Markdown）</SectionHeading>
+      <textarea
+        className="application-map-inspector__textarea application-map-inspector__textarea--feature"
+        key={`${item.id}:description:${item.descriptionMarkdown}`}
+        defaultValue={item.descriptionMarkdown}
+        aria-label="菜单项说明"
+        placeholder="说明这个菜单入口面向的用户、业务目的和目标页面。"
+        onBlur={(event) => {
+          if (event.target.value !== item.descriptionMarkdown) {
+            onUpdate((current) => ({ ...current, descriptionMarkdown: event.target.value }));
+          }
+        }}
+      />
+      <div className="application-map-inspector__feature-actions">
+        <button
+          type="button"
+          disabled={index <= 0}
+          onClick={() => onMove(index - 1, item.parentItemId)}
+        >
+          <ChevronUp size={14} /> 上移
+        </button>
+        <button
+          type="button"
+          disabled={index < 0 || index >= node.items.length - 1}
+          onClick={() => onMove(index + 1, item.parentItemId)}
+        >
+          <ChevronDown size={14} /> 下移
+        </button>
+        <button type="button" onClick={onAddChild}>
+          <Plus size={14} /> 子项
+        </button>
+        <button type="button" onClick={onAddSibling}>
+          <Plus size={14} /> 同级
+        </button>
+        <button
+          type="button"
+          disabled={!item.parentItemId}
+          onClick={() => onMove(index, undefined)}
+        >
+          降为根项
+        </button>
+        <button type="button" disabled={!previous} onClick={() => onMove(index, previous?.id)}>
+          升为子项
+        </button>
+        <button type="button" className="is-danger" onClick={onDelete}>
+          <Trash2 size={14} /> 删除
+        </button>
+      </div>
+      <details className="application-map-inspector__evidence">
+        <summary>扫描来源与同步状态</summary>
+        <dl>
+          <div>
+            <dt>状态</dt>
+            <dd>{item.syncStatus}</dd>
+          </div>
+          <div>
+            <dt>来源</dt>
+            <dd>{item.binding?.sourceKey ?? '人工规划'}</dd>
+          </div>
+          <div>
+            <dt>父项</dt>
+            <dd>{item.parentItemId ?? '根菜单项'}</dd>
+          </div>
+          <div>
+            <dt>扫描时间</dt>
+            <dd>{item.observed?.scannedAt ?? '—'}</dd>
+          </div>
+        </dl>
+      </details>
+    </>
   );
 }
 
@@ -214,6 +325,8 @@ export function ApplicationMapInspector() {
   const snapshot = useApplicationMapEditorSelector(selectSnapshot, equalSnapshot);
   const [draggedFeatureId, setDraggedFeatureId] = useState<string>();
   const [featureDropTargetId, setFeatureDropTargetId] = useState<string>();
+  const [draggedMenuItemId, setDraggedMenuItemId] = useState<string>();
+  const [menuDropTargetId, setMenuDropTargetId] = useState<string>();
   const runtime = snapshot.runtime;
   const graph = snapshot.graph;
   const controller = snapshot.controller;
@@ -225,6 +338,10 @@ export function ApplicationMapInspector() {
     node?.kind === 'surface' && snapshot.selectedFeatureId
       ? node.features.find((item) => item.id === snapshot.selectedFeatureId)
       : undefined;
+  const menuItem =
+    node?.kind === 'menu' && snapshot.selectedMenuItemId
+      ? node.items.find((item) => item.id === snapshot.selectedMenuItemId)
+      : undefined;
   const diagnostics = useMemo(() => {
     if (!snapshot.selectedNodeId) return [];
     const values =
@@ -233,8 +350,16 @@ export function ApplicationMapInspector() {
       [];
     return feature
       ? values.filter((item) => !item.featureId || item.featureId === feature.id)
-      : values;
-  }, [feature, graph?.diagnostics, runtime?.diagnosticsByNodeId, snapshot.selectedNodeId]);
+      : menuItem
+        ? values.filter((item) => !item.menuItemId || item.menuItemId === menuItem.id)
+        : values;
+  }, [
+    feature,
+    graph?.diagnostics,
+    menuItem,
+    runtime?.diagnosticsByNodeId,
+    snapshot.selectedNodeId,
+  ]);
   const resources =
     runtime?.graphMeta.implementationResources ?? graph?.implementationResources ?? [];
   const fallbackDiff = useMemo(
@@ -249,8 +374,8 @@ export function ApplicationMapInspector() {
     return (
       <div className="application-map-inspector__empty">
         <FileCode2 size={28} />
-        <strong>选择一个界面或功能点</strong>
-        <span>功能点使用自然语言说明完整的用户动作。</span>
+        <strong>选择一个界面、菜单项或功能点</strong>
+        <span>菜单项描述业务入口，功能点描述完整的用户动作。</span>
       </div>
     );
   }
@@ -275,6 +400,23 @@ export function ApplicationMapInspector() {
       </section>
     );
   }
+  if (node.kind === 'menu' && menuItem) {
+    return (
+      <section className="application-map-inspector">
+        <MenuItemInspector
+          node={node}
+          item={menuItem}
+          onUpdate={(updater) => controller.updateMenuItem(node.id, menuItem.id, updater)}
+          onMove={(targetIndex, parentItemId) =>
+            controller.moveMenuItem(node.id, menuItem.id, targetIndex, parentItemId)
+          }
+          onAddSibling={() => controller.addMenuItem(node.id, menuItem.parentItemId)}
+          onAddChild={() => controller.addMenuItem(node.id, menuItem.id)}
+          onDelete={() => controller.deleteMenuItem(node.id, menuItem.id)}
+        />
+      </section>
+    );
+  }
 
   const components =
     node.kind === 'surface'
@@ -292,6 +434,9 @@ export function ApplicationMapInspector() {
         fallbackDiff.addedFeatureIds.length +
         fallbackDiff.removedFeatureIds.length +
         fallbackDiff.changedFeatureIds.length +
+        fallbackDiff.addedMenuItemIds.length +
+        fallbackDiff.removedMenuItemIds.length +
+        fallbackDiff.changedMenuItemIds.length +
         fallbackDiff.addedResourceIds.length +
         fallbackDiff.removedResourceIds.length +
         fallbackDiff.changedResourceIds.length
@@ -312,7 +457,9 @@ export function ApplicationMapInspector() {
           if (title && title !== node.title) updateNode((current) => ({ ...current, title }));
         }}
       />
-      <SectionHeading>界面说明（Markdown）</SectionHeading>
+      <SectionHeading>
+        {node.kind === 'menu' ? '菜单树说明（Markdown）' : '界面说明（Markdown）'}
+      </SectionHeading>
       <textarea
         className="application-map-inspector__textarea"
         key={`${node.id}:description:${node.descriptionMarkdown}`}
@@ -419,6 +566,68 @@ export function ApplicationMapInspector() {
               </button>
             ))}
             {node.features.length === 0 ? <p>点击“新增”规划这个界面的第一个功能点。</p> : null}
+          </div>
+        </>
+      ) : null}
+      {node.kind === 'menu' ? (
+        <>
+          <div className="application-map-inspector__feature-heading">
+            <SectionHeading>菜单项</SectionHeading>
+            <button type="button" onClick={() => controller.addMenuItem(node.id)}>
+              <Plus size={14} /> 新增根项
+            </button>
+          </div>
+          <div className="application-map-inspector__feature-list">
+            {node.items.map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                draggable
+                className={`${draggedMenuItemId === item.id ? 'is-dragging' : ''}${menuDropTargetId === item.id ? ' is-drop-target' : ''}`}
+                style={{ paddingLeft: item.parentItemId ? 22 : 10 }}
+                onClick={() => controller.selectMenuItem(node.id, item.id)}
+                onDragStart={(event) => {
+                  setDraggedMenuItemId(item.id);
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('text/plain', item.id);
+                }}
+                onDragOver={(event) => {
+                  if (!draggedMenuItemId || draggedMenuItemId === item.id) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = 'move';
+                  setMenuDropTargetId(item.id);
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const dragged = node.items.find(
+                    (candidate) => candidate.id === draggedMenuItemId,
+                  );
+                  if (dragged && dragged.id !== item.id) {
+                    controller.moveMenuItem(
+                      node.id,
+                      dragged.id,
+                      node.items.findIndex((candidate) => candidate.id === item.id),
+                      item.parentItemId,
+                    );
+                  }
+                  setDraggedMenuItemId(undefined);
+                  setMenuDropTargetId(undefined);
+                }}
+                onDragEnd={() => {
+                  setDraggedMenuItemId(undefined);
+                  setMenuDropTargetId(undefined);
+                }}
+              >
+                <span>
+                  {item.parentItemId ? '└ ' : ''}
+                  {item.title}
+                </span>
+                <i
+                  className={`application-map-sync-dot application-map-sync-dot--${item.syncStatus}`}
+                />
+              </button>
+            ))}
+            {node.items.length === 0 ? <p>点击“新增根项”规划第一个菜单入口。</p> : null}
           </div>
         </>
       ) : null}

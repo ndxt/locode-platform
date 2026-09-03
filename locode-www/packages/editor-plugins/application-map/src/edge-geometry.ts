@@ -10,25 +10,50 @@ export const APPLICATION_MAP_SURFACE_CHROME_HEIGHT = 113;
 export const APPLICATION_MAP_SURFACE_COLLAPSED_HEIGHT = 126;
 export const APPLICATION_MAP_FEATURE_ROW_HEIGHT = 21;
 export const APPLICATION_MAP_FEATURES_TOP = 81;
+export const APPLICATION_MAP_MENU_ROW_HEIGHT = 21;
+export const APPLICATION_MAP_MENU_ITEMS_TOP = 64;
+export const APPLICATION_MAP_MENU_CHROME_HEIGHT = 91;
 
 export function getApplicationMapNodeSize(node: ApplicationMapNode): {
   width: number;
   height: number;
 } {
   const height =
-    node.kind !== 'surface'
-      ? APPLICATION_MAP_NODE_HEIGHT
-      : node.collapsed === true
-        ? APPLICATION_MAP_SURFACE_COLLAPSED_HEIGHT
-        : Math.max(
-            APPLICATION_MAP_SURFACE_COLLAPSED_HEIGHT + APPLICATION_MAP_FEATURE_ROW_HEIGHT,
-            APPLICATION_MAP_SURFACE_CHROME_HEIGHT +
-              Math.max(1, node.features.length) * APPLICATION_MAP_FEATURE_ROW_HEIGHT,
-          );
+    node.kind === 'menu'
+      ? Math.max(
+          APPLICATION_MAP_NODE_HEIGHT,
+          APPLICATION_MAP_MENU_CHROME_HEIGHT +
+            Math.max(1, node.items.length) * APPLICATION_MAP_MENU_ROW_HEIGHT,
+        )
+      : node.kind === 'surface'
+        ? node.collapsed === true
+          ? APPLICATION_MAP_SURFACE_COLLAPSED_HEIGHT
+          : Math.max(
+              APPLICATION_MAP_SURFACE_COLLAPSED_HEIGHT + APPLICATION_MAP_FEATURE_ROW_HEIGHT,
+              APPLICATION_MAP_SURFACE_CHROME_HEIGHT +
+                Math.max(1, node.features.length) * APPLICATION_MAP_FEATURE_ROW_HEIGHT,
+            )
+        : APPLICATION_MAP_NODE_HEIGHT;
   return {
     width: APPLICATION_MAP_NODE_WIDTH,
     height,
   };
+}
+
+export function getApplicationMapMenuItemAnchorY(
+  node: ApplicationMapNode,
+  menuItemId?: string,
+): number {
+  const size = getApplicationMapNodeSize(node);
+  if (node.kind !== 'menu' || !menuItemId) return size.height / 2;
+  const index = node.items.findIndex((item) => item.id === menuItemId);
+  if (index < 0) return size.height / 2;
+  return Math.min(
+    size.height - 20,
+    APPLICATION_MAP_MENU_ITEMS_TOP +
+      index * APPLICATION_MAP_MENU_ROW_HEIGHT +
+      APPLICATION_MAP_MENU_ROW_HEIGHT / 2,
+  );
 }
 
 export function getApplicationMapFeatureAnchorY(
@@ -72,12 +97,17 @@ export function getApplicationMapBezierGeometry(
   sourceNode: ApplicationMapNode,
   targetNode: ApplicationMapNode,
   sourceFeatureId?: string,
+  sourceMenuItemId?: string,
 ): ApplicationMapBezierGeometry {
   const sourceSize = getApplicationMapNodeSize(sourceNode);
   const targetSize = getApplicationMapNodeSize(targetNode);
   const source = {
     x: sourceNode.position.x + sourceSize.width,
-    y: sourceNode.position.y + getApplicationMapFeatureAnchorY(sourceNode, sourceFeatureId),
+    y:
+      sourceNode.position.y +
+      (sourceMenuItemId
+        ? getApplicationMapMenuItemAnchorY(sourceNode, sourceMenuItemId)
+        : getApplicationMapFeatureAnchorY(sourceNode, sourceFeatureId)),
   };
   const target = {
     x: targetNode.position.x,
@@ -105,13 +135,13 @@ export function getApplicationMapBezierGeometryFromPoints(
 }
 
 export function getApplicationMapEdgeGeometry(
-  edge: Pick<ApplicationMapEdge, 'source' | 'target' | 'sourceFeatureId'>,
+  edge: Pick<ApplicationMapEdge, 'source' | 'target' | 'sourceFeatureId' | 'sourceMenuItemId'>,
   nodesById: ReadonlyMap<string, ApplicationMapNode>,
 ): ApplicationMapBezierGeometry | undefined {
   const source = nodesById.get(edge.source);
   const target = nodesById.get(edge.target);
   return source && target
-    ? getApplicationMapBezierGeometry(source, target, edge.sourceFeatureId)
+    ? getApplicationMapBezierGeometry(source, target, edge.sourceFeatureId, edge.sourceMenuItemId)
     : undefined;
 }
 

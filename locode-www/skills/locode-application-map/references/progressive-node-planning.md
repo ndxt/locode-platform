@@ -8,15 +8,17 @@ Use this workflow for document-driven plans and continuation from an existing se
    - Use `mode:"continue"` with `scope.rootNodeIds` for a selected branch.
    - Use `mode:"document"` for a requirements-driven skeleton.
    - One application may have only one active current-device plan.
-   - `initialProposal` is a lightweight skeleton only: application, entry, menu, logical page, and
-     relationship records. New pages must have empty features/descriptions and no `pageType`, API
-     resources, `binding`, or `observed` data.
+   - `initialProposal` is a lightweight skeleton only: application, entry, menu tree, logical
+     surface, and relationship records. New surfaces must have empty features/descriptions; new
+     menu trees must have empty items/descriptions. Do not include API resources, `binding`, or
+     `observed` data.
 2. `application_map_plan_get`
    - Resume the latest 24-hour checkpoint after refresh or interruption.
    - Respect the returned `baseRevision`, `proposalRevision`, status, node states, and conflicts.
 3. `application_map_plan_apply_patch`
-   - Send exactly one logical page and its ordered features, incident transitions, and planned API
-     resources per patch.
+   - Send exactly one logical surface or menu tree per patch. A surface patch may include ordered
+     features, incident transitions, and planned API resources. A menu patch may include ordered
+     items with `parentItemId` and item-scoped route edges, but no API resources.
    - Patch only the returned `activeNodeId`. The service rejects a later or unrelated node and
      advances `activeNodeId` itself after a successful checkpoint.
    - Include a globally unique `patchId` and the exact `expectedProposalRevision`.
@@ -60,6 +62,24 @@ Use this workflow for document-driven plans and continuation from an existing se
      `node.id` is not a node object wrapper and the patch is not RFC 6902 JSON Patch. Do not put
      page details directly under `patch`.
 
+     For a menu tree, use this node shape and set `sourceMenuItemId` on route edges:
+
+     ```json
+     {
+       "id": "the exact activeNodeId",
+       "kind": "menu",
+       "items": [
+         { "id": "menu-root", "title": "Meetings", "descriptionMarkdown": "" },
+         {
+           "id": "menu-list",
+           "parentItemId": "menu-root",
+           "title": "Meeting list",
+           "descriptionMarkdown": "Open the meeting work area."
+         }
+       ]
+     }
+     ```
+
 4. `application_map_plan_control`
    - `pause` keeps completed nodes and interrupts further generation.
    - `resume` retries the same failed/waiting node, then continues in the persisted `nodeOrder`.
@@ -76,12 +96,13 @@ Use this workflow for document-driven plans and continuation from an existing se
   change, feedback, and failure behavior where relevant.
 - `implementationResourceIds` expresses planned APIs. Observed API calls remain evidence only.
 - Prefer `list`, `form`, or `detail` for `pageType`, but preserve a useful domain-specific type.
-- Generate in a stable order (menu/order/graph order), one page at a time. Do not parallelize page
-  planning merely to reduce latency.
+- Generate in stable graph order, one editable node at a time. Do not parallelize node planning
+  merely to reduce latency.
 
 ## Realization after planning
 
 - Page only: generate and validate the page artifact with `applicationMapNodeId`.
+- Menu only: generate/update the menu with `applicationMapMenuItemId`.
 - API only: generate and validate each API with `applicationMapResourceId`.
 - One-click node: APIs first, then page. Stop before page generation if an API fails.
 - Use artifact validate/diff/stage for every result. Present the combined review before any commit.

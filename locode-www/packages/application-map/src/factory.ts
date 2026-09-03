@@ -2,6 +2,7 @@ import {
   APPLICATION_MAP_SCHEMA_VERSION,
   type ApplicationMapFeaturePoint,
   type ApplicationMapGraph,
+  type ApplicationMapMenuItem,
   type ApplicationMapNodeSpec,
   type ApplicationMapState,
 } from './types';
@@ -38,6 +39,19 @@ export function createEmptyApplicationMapFeaturePoint(
   id: string,
   title = '新功能点',
 ): ApplicationMapFeaturePoint {
+  return {
+    id,
+    title,
+    descriptionMarkdown: '',
+    origin: 'manual',
+    syncStatus: 'planned',
+  };
+}
+
+export function createEmptyApplicationMapMenuItem(
+  id: string,
+  title = '新菜单项',
+): ApplicationMapMenuItem {
   return {
     id,
     title,

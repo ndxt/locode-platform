@@ -194,6 +194,7 @@ function validateDiagnosticsAndUnlinked(
         typeof diagnostic.message !== 'string' ||
         !isOptionalString(diagnostic.nodeId) ||
         !isOptionalString(diagnostic.featureId) ||
+        !isOptionalString(diagnostic.menuItemId) ||
         !isOptionalString(diagnostic.resourceId) ||
         !isOptionalString(diagnostic.sourceKey)
       ) {
@@ -270,6 +271,77 @@ function validateFeature(
   }
 }
 
+function validateMenuItems(
+  value: unknown,
+  target: string,
+  ownerId: string,
+  issues: ApplicationMapValidationIssue[],
+  menuItemIds: Set<string>,
+  menuItemOwnerById: Map<string, string>,
+): void {
+  // Early schemaVersion 2 maps represented every menu item as a node. Accept
+  // that read shape so the normalizer can fold it into an entry-scoped tree.
+  if (value === undefined) return;
+  if (!Array.isArray(value)) {
+    issue(issues, 'MAP_MENU_ITEMS_INVALID', '菜单树 items 必须是数组', `${target}.items`);
+    return;
+  }
+  const localIds = new Set<string>();
+  const parentById = new Map<string, string>();
+  value.forEach((item, index) => {
+    const itemTarget = `${target}.items[${index}]`;
+    if (!isRecord(item)) {
+      issue(issues, 'MAP_MENU_ITEM_INVALID', '菜单项必须是对象', itemTarget);
+      return;
+    }
+    if (!isNonBlankString(item.id)) {
+      issue(issues, 'MAP_MENU_ITEM_ID_REQUIRED', '菜单项 id 不能为空', itemTarget);
+    } else if (menuItemIds.has(item.id)) {
+      issue(issues, 'MAP_MENU_ITEM_ID_DUPLICATE', `菜单项 id 重复：${item.id}`, itemTarget);
+    } else {
+      menuItemIds.add(item.id);
+      localIds.add(item.id);
+      menuItemOwnerById.set(item.id, ownerId);
+      if (isNonBlankString(item.parentItemId)) parentById.set(item.id, item.parentItemId);
+    }
+    if (!isNonBlankString(item.title))
+      issue(issues, 'MAP_MENU_ITEM_TITLE_REQUIRED', '菜单项标题不能为空', itemTarget);
+    if (typeof item.descriptionMarkdown !== 'string')
+      issue(issues, 'MAP_MENU_ITEM_DESCRIPTION_INVALID', '菜单项说明必须是字符串', itemTarget);
+    if (typeof item.origin !== 'string' || !ORIGINS.has(item.origin))
+      issue(issues, 'MAP_MENU_ITEM_ORIGIN_INVALID', '菜单项来源无效', itemTarget);
+    if (typeof item.syncStatus !== 'string' || !SYNC_STATUSES.has(item.syncStatus))
+      issue(issues, 'MAP_MENU_ITEM_SYNC_STATUS_INVALID', '菜单项同步状态无效', itemTarget);
+    if (item.parentItemId !== undefined && !isNonBlankString(item.parentItemId))
+      issue(issues, 'MAP_MENU_ITEM_PARENT_INVALID', '父菜单项 id 必须是非空字符串', itemTarget);
+    if (item.binding !== undefined && !validBinding(item.binding))
+      issue(issues, 'MAP_MENU_ITEM_BINDING_INVALID', '菜单项来源绑定无效', itemTarget);
+    if (item.observed !== undefined && !validObserved(item.observed))
+      issue(issues, 'MAP_MENU_ITEM_OBSERVED_INVALID', '菜单项扫描事实无效', itemTarget);
+  });
+  for (const [itemId, parentItemId] of parentById) {
+    if (!localIds.has(parentItemId)) {
+      issue(
+        issues,
+        'MAP_MENU_ITEM_PARENT_MISSING',
+        `父菜单项不存在：${parentItemId}`,
+        `${target}.items`,
+      );
+      continue;
+    }
+    const visited = new Set([itemId]);
+    let cursor: string | undefined = parentItemId;
+    while (cursor) {
+      if (visited.has(cursor)) {
+        issue(issues, 'MAP_MENU_ITEM_CYCLE', `菜单树存在循环：${itemId}`, `${target}.items`);
+        break;
+      }
+      visited.add(cursor);
+      cursor = parentById.get(cursor);
+    }
+  }
+}
+
 export function validateApplicationMapGraph(
   graph: ApplicationMapGraph,
 ): ApplicationMapValidationResult {
@@ -292,8 +364,11 @@ export function validateApplicationMapGraph(
   if (!Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) return { ok: false, issues };
 
   const nodeIds = new Set<string>();
+  const nodeKindsById = new Map<string, string>();
   const featureIds = new Set<string>();
   const featureOwnerById = new Map<string, string>();
+  const menuItemIds = new Set<string>();
+  const menuItemOwnerById = new Map<string, string>();
   const referencedResources: Array<{ resourceId: string; target: string }> = [];
   for (const [index, node] of graph.nodes.entries()) {
     const target = `nodes[${index}]`;
@@ -305,7 +380,10 @@ export function validateApplicationMapGraph(
       issue(issues, 'MAP_NODE_ID_REQUIRED', '节点 id 不能为空', target);
     else if (nodeIds.has(node.id))
       issue(issues, 'MAP_NODE_ID_DUPLICATE', `节点 id 重复：${node.id}`, target);
-    else nodeIds.add(node.id);
+    else {
+      nodeIds.add(node.id);
+      if (typeof node.kind === 'string') nodeKindsById.set(node.id, node.kind);
+    }
     if (typeof node.kind !== 'string' || !NODE_KINDS.has(node.kind)) {
       issue(issues, 'MAP_NODE_KIND_INVALID', `未知节点类型：${String(node.kind)}`, target);
     }
@@ -377,10 +455,27 @@ export function validateApplicationMapGraph(
           }
         });
       }
+    } else if (node.kind === 'menu') {
+      validateMenuItems(
+        node.items,
+        target,
+        isNonBlankString(node.id) ? node.id : '',
+        issues,
+        menuItemIds,
+        menuItemOwnerById,
+      );
+      if (
+        node.surfaceKind !== undefined ||
+        node.pageType !== undefined ||
+        node.features !== undefined
+      ) {
+        issue(issues, 'MAP_MENU_SURFACE_CONTENT_INVALID', '菜单节点不能包含 surface 字段', target);
+      }
     } else if (
       node.surfaceKind !== undefined ||
       node.pageType !== undefined ||
-      node.features !== undefined
+      node.features !== undefined ||
+      node.items !== undefined
     ) {
       issue(
         issues,
@@ -495,6 +590,34 @@ export function validateApplicationMapGraph(
         `关系功能点不属于起点界面：${edge.sourceFeatureId}`,
         target,
       );
+    }
+    if (edge.sourceMenuItemId !== undefined && !menuItemIds.has(edge.sourceMenuItemId as string)) {
+      issue(
+        issues,
+        'MAP_EDGE_MENU_ITEM_MISSING',
+        `关系菜单项不存在：${String(edge.sourceMenuItemId)}`,
+        target,
+      );
+    } else if (
+      typeof edge.sourceMenuItemId === 'string' &&
+      menuItemOwnerById.get(edge.sourceMenuItemId) !== edge.source
+    ) {
+      issue(
+        issues,
+        'MAP_EDGE_MENU_ITEM_SOURCE_MISMATCH',
+        `关系菜单项不属于起点菜单树：${edge.sourceMenuItemId}`,
+        target,
+      );
+    }
+    if (edge.sourceFeatureId !== undefined && edge.sourceMenuItemId !== undefined) {
+      issue(issues, 'MAP_EDGE_SOURCE_PORT_CONFLICT', '关系不能同时引用功能点和菜单项', target);
+    }
+    if (
+      edge.relation === 'routes' &&
+      nodeKindsById.get(String(edge.source)) === 'menu' &&
+      edge.sourceMenuItemId === undefined
+    ) {
+      issue(issues, 'MAP_EDGE_MENU_ITEM_REQUIRED', '菜单到页面的路由必须指定菜单项', target);
     }
     if (edge.syncStatus !== undefined && !SYNC_STATUSES.has(String(edge.syncStatus))) {
       issue(issues, 'MAP_EDGE_SYNC_STATUS_INVALID', '关系同步状态无效', target);

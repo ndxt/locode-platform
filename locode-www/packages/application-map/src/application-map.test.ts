@@ -11,6 +11,7 @@ import {
   markApplicationMapPlanStaged,
   mergeObservedApplicationMap,
   normalizeApplicationMapGraph,
+  normalizeApplicationMapState,
   rebaseApplicationMapPlan,
   validateApplicationMapGraph,
   type ApplicationMapNode,
@@ -303,7 +304,7 @@ describe('application map contract', () => {
     expect(secondMerge.edges[0]?.syncStatus).toBe('unreviewed');
   });
 
-  it('normalizes legacy modal surfaces into logical pages and migrates presentation to every incoming edge', () => {
+  it('preserves composite modal surfaces without moving their type onto edges', () => {
     const graph = createEmptyApplicationMapGraph('app-1');
     const source = node('source');
     const target = { ...node('dialog'), surfaceKind: 'modal' as const };
@@ -321,13 +322,98 @@ describe('application map contract', () => {
 
     const normalized = normalizeApplicationMapGraph(graph);
     expect(normalized.nodes.find((item) => item.id === target.id)).toMatchObject({
-      surfaceKind: 'page',
+      surfaceKind: 'modal',
     });
     expect(normalized.edges[0]).toMatchObject({
       id: 'open-dialog',
       label: '新增申请',
-      presentation: 'modal',
     });
+    expect(normalized.edges[0]).not.toHaveProperty('presentation');
+  });
+
+  it('deterministically folds legacy v2 menu nodes into one menu tree per entry', () => {
+    const graph = createEmptyApplicationMapGraph('app-1');
+    const legacyNode = (id: string, title: string, x: number) => ({
+      id,
+      kind: 'menu',
+      title,
+      descriptionMarkdown: `${title}说明`,
+      position: { x, y: 80 },
+      syncStatus: 'in-sync',
+      binding: { type: 'menu', refId: id, sourceKey: `menu:${id}` },
+    });
+    graph.nodes = [
+      {
+        id: 'entry',
+        kind: 'entry',
+        title: 'Web 应用入口',
+        descriptionMarkdown: '',
+        position: { x: 0, y: 0 },
+        syncStatus: 'in-sync',
+      },
+      legacyNode('menu-root', '会议管理', 120),
+      legacyNode('menu-list', '会议列表', 320),
+      node('meeting-page'),
+    ] as never;
+    graph.edges = [
+      {
+        id: 'entry-menu',
+        source: 'entry',
+        target: 'menu-root',
+        relation: 'contains',
+        origin: 'scan',
+      },
+      {
+        id: 'menu-child',
+        source: 'menu-root',
+        target: 'menu-list',
+        relation: 'contains',
+        origin: 'scan',
+      },
+      {
+        id: 'menu-page',
+        source: 'menu-list',
+        target: 'meeting-page',
+        relation: 'routes',
+        origin: 'scan',
+      },
+    ];
+
+    const normalized = normalizeApplicationMapGraph(graph);
+    const menus = normalized.nodes.filter((item) => item.kind === 'menu');
+    expect(menus).toHaveLength(1);
+    expect(menus[0]?.position).toEqual({ x: 120, y: 80 });
+    expect(menus[0]?.items).toEqual([
+      expect.objectContaining({ id: 'menu-root', title: '会议管理' }),
+      expect.objectContaining({
+        id: 'menu-list',
+        title: '会议列表',
+        parentItemId: 'menu-root',
+      }),
+    ]);
+    expect(normalized.edges).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ source: 'entry', target: menus[0]?.id, relation: 'contains' }),
+        expect.objectContaining({
+          source: menus[0]?.id,
+          target: 'meeting-page',
+          relation: 'routes',
+          sourceMenuItemId: 'menu-list',
+        }),
+      ]),
+    );
+    expect(validateApplicationMapGraph(normalized)).toMatchObject({ ok: true });
+
+    const normalizedState = normalizeApplicationMapState({
+      schemaVersion: 2,
+      revision: 9,
+      draft: graph,
+      baseline: { version: 3, graph: structuredClone(graph) },
+    });
+    expect(normalizedState.revision).toBe(9);
+    expect(normalizedState.draft.nodes.find((item) => item.kind === 'menu')?.id).toBe(
+      normalizedState.baseline?.graph.nodes.find((item) => item.kind === 'menu')?.id,
+    );
   });
 
   it('remaps both planned and observed API references when a rescan reuses a bound resource', () => {
@@ -527,7 +613,7 @@ describe('application map contract', () => {
         state,
         mode: 'document',
       }),
-    ).toThrow(/at least one page surface/);
+    ).toThrow(/at least one surface or menu tree/);
     let session = beginApplicationMapPlan({
       planId: 'serial-plan',
       state,
@@ -646,6 +732,85 @@ describe('application map contract', () => {
     expect(Object.values(session.nodeStates).every((item) => item.status === 'completed')).toBe(
       true,
     );
+  });
+
+  it('plans a menu tree serially while preserving item hierarchy invariants', () => {
+    const base = createEmptyApplicationMapGraph('app-1');
+    const skeleton = structuredClone(base);
+    skeleton.nodes = [
+      {
+        id: 'menu-tree',
+        kind: 'menu',
+        title: 'Web 菜单',
+        descriptionMarkdown: '',
+        position: { x: 120, y: 80 },
+        items: [],
+        syncStatus: 'planned',
+      },
+    ];
+    let session = beginApplicationMapPlan({
+      planId: 'menu-plan',
+      state: { schemaVersion: 2, revision: 0, draft: base },
+      mode: 'document',
+      initialProposal: skeleton,
+      now: 1_000,
+    });
+    expect(session.nodeOrder).toEqual(['menu-tree']);
+    session = applyApplicationMapPlanPatch(
+      session,
+      {
+        patchId: 'menu-patch',
+        expectedProposalRevision: 0,
+        node: {
+          id: 'menu-tree',
+          kind: 'menu',
+          items: [
+            { id: 'root', title: '会议管理', descriptionMarkdown: '' },
+            {
+              id: 'list',
+              parentItemId: 'root',
+              title: '会议列表',
+              descriptionMarkdown: '进入会议列表。',
+            },
+          ],
+        },
+      },
+      1_500,
+    );
+    const menu = session.proposal.nodes[0];
+    expect(menu?.kind === 'menu' ? menu.items : []).toEqual([
+      expect.objectContaining({ id: 'root', origin: 'ai', syncStatus: 'planned' }),
+      expect.objectContaining({ id: 'list', parentItemId: 'root' }),
+    ]);
+
+    const retry = controlApplicationMapPlan(
+      beginApplicationMapPlan({
+        planId: 'cycle-plan',
+        state: { schemaVersion: 2, revision: 0, draft: skeleton },
+        mode: 'continue',
+        scope: { rootNodeIds: ['menu-tree'] },
+      }),
+      'resume',
+      2_000,
+    );
+    expect(() =>
+      applyApplicationMapPlanPatch(
+        retry,
+        {
+          patchId: 'cycle',
+          expectedProposalRevision: 0,
+          node: {
+            id: 'menu-tree',
+            kind: 'menu',
+            items: [
+              { id: 'a', parentItemId: 'b', title: 'A', descriptionMarkdown: '' },
+              { id: 'b', parentItemId: 'a', title: 'B', descriptionMarkdown: '' },
+            ],
+          },
+        },
+        2_500,
+      ),
+    ).toThrow(/cycle/);
   });
 
   it('safely rebases non-overlapping fields and pauses only same-field conflicts', () => {

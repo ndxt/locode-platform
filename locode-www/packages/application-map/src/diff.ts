@@ -5,6 +5,7 @@ import type {
   ApplicationMapGraph,
   ApplicationMapGraphDiff,
   ApplicationMapImplementationResource,
+  ApplicationMapMenuItem,
   ApplicationMapNode,
 } from './types';
 import { fingerprintApplicationMapValue } from './fingerprint';
@@ -38,17 +39,25 @@ export function diffApplicationMapGraphs(
     before.nodes.map((node) =>
       node.kind === 'surface'
         ? ({ ...node, features: undefined } as unknown as ApplicationMapNode)
-        : node,
+        : node.kind === 'menu'
+          ? ({ ...node, items: undefined } as unknown as ApplicationMapNode)
+          : node,
     ),
     after.nodes.map((node) =>
       node.kind === 'surface'
         ? ({ ...node, features: undefined } as unknown as ApplicationMapNode)
-        : node,
+        : node.kind === 'menu'
+          ? ({ ...node, items: undefined } as unknown as ApplicationMapNode)
+          : node,
     ),
   );
   const features = diffRecords<ApplicationMapFeaturePoint>(
     before.nodes.flatMap((node) => (node.kind === 'surface' ? node.features : [])),
     after.nodes.flatMap((node) => (node.kind === 'surface' ? node.features : [])),
+  );
+  const menuItems = diffRecords<ApplicationMapMenuItem>(
+    before.nodes.flatMap((node) => (node.kind === 'menu' ? node.items : [])),
+    after.nodes.flatMap((node) => (node.kind === 'menu' ? node.items : [])),
   );
   const beforeFeatureLocation = new Map<string, string>();
   const afterFeatureLocation = new Map<string, string>();
@@ -65,6 +74,27 @@ export function diffApplicationMapGraphs(
     );
   }
   const changedFeatureIds = new Set(features.changed);
+  const beforeMenuItemLocation = new Map<string, string>();
+  const afterMenuItemLocation = new Map<string, string>();
+  for (const node of before.nodes) {
+    if (node.kind !== 'menu') continue;
+    node.items.forEach((item, index) =>
+      beforeMenuItemLocation.set(item.id, `${node.id}:${item.parentItemId ?? ''}:${index}`),
+    );
+  }
+  for (const node of after.nodes) {
+    if (node.kind !== 'menu') continue;
+    node.items.forEach((item, index) =>
+      afterMenuItemLocation.set(item.id, `${node.id}:${item.parentItemId ?? ''}:${index}`),
+    );
+  }
+  const changedMenuItemIds = new Set(menuItems.changed);
+  for (const [itemId, location] of afterMenuItemLocation) {
+    const previousLocation = beforeMenuItemLocation.get(itemId);
+    if (previousLocation !== undefined && previousLocation !== location) {
+      changedMenuItemIds.add(itemId);
+    }
+  }
   for (const [featureId, location] of afterFeatureLocation) {
     const previousLocation = beforeFeatureLocation.get(featureId);
     if (previousLocation !== undefined && previousLocation !== location) {
@@ -83,6 +113,9 @@ export function diffApplicationMapGraphs(
     addedFeatureIds: features.added,
     removedFeatureIds: features.removed,
     changedFeatureIds: [...changedFeatureIds].sort(),
+    addedMenuItemIds: menuItems.added,
+    removedMenuItemIds: menuItems.removed,
+    changedMenuItemIds: [...changedMenuItemIds].sort(),
     addedEdgeIds: edges.added,
     removedEdgeIds: edges.removed,
     changedEdgeIds: edges.changed,
@@ -113,6 +146,9 @@ export function diffApplicationMapGraphsVersioned(
     addedFeatureIds: [],
     removedFeatureIds: [],
     changedFeatureIds: [],
+    addedMenuItemIds: [],
+    removedMenuItemIds: [],
+    changedMenuItemIds: [],
     addedEdgeIds: edges.added,
     removedEdgeIds: edges.removed,
     changedEdgeIds: edges.changed,

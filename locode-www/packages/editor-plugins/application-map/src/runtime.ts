@@ -4,6 +4,7 @@ import {
   type ApplicationMapEdge,
   type ApplicationMapFeaturePoint,
   type ApplicationMapGraph,
+  type ApplicationMapMenuItem,
   type ApplicationMapNode,
   type ApplicationMapPoint,
 } from '@shenbi/application-map';
@@ -82,6 +83,21 @@ export interface ApplicationMapFeatureRemovePatch {
   readonly featureId: string;
 }
 
+export interface ApplicationMapMenuItemUpsertPatch {
+  readonly kind: 'menu-item';
+  readonly action: 'upsert';
+  readonly menuId: string;
+  readonly item: ApplicationMapMenuItem;
+  readonly index?: number | undefined;
+}
+
+export interface ApplicationMapMenuItemRemovePatch {
+  readonly kind: 'menu-item';
+  readonly action: 'remove';
+  readonly menuId: string;
+  readonly itemId: string;
+}
+
 export interface ApplicationMapEdgeUpsertPatch {
   readonly kind: 'edge';
   readonly action: 'upsert';
@@ -113,6 +129,8 @@ export type ApplicationMapPatch =
   | ApplicationMapNodeRemovePatch
   | ApplicationMapFeatureUpsertPatch
   | ApplicationMapFeatureRemovePatch
+  | ApplicationMapMenuItemUpsertPatch
+  | ApplicationMapMenuItemRemovePatch
   | ApplicationMapEdgeUpsertPatch
   | ApplicationMapEdgeRemovePatch
   | ApplicationMapGraphMetaPatch
@@ -664,6 +682,27 @@ export function createFeatureRemovePatch(
   return { kind: 'feature', action: 'remove', surfaceId, featureId };
 }
 
+export function createMenuItemUpsertPatch(
+  menuId: string,
+  item: ApplicationMapMenuItem,
+  index?: number,
+): ApplicationMapMenuItemUpsertPatch {
+  return {
+    kind: 'menu-item',
+    action: 'upsert',
+    menuId,
+    item,
+    ...(index === undefined ? {} : { index }),
+  };
+}
+
+export function createMenuItemRemovePatch(
+  menuId: string,
+  itemId: string,
+): ApplicationMapMenuItemRemovePatch {
+  return { kind: 'menu-item', action: 'remove', menuId, itemId };
+}
+
 export function createEdgeUpsertPatch(
   edge: ApplicationMapEdge,
   index?: number,
@@ -1091,6 +1130,108 @@ function applyPatch(
       ],
       inverse: [
         createFeatureUpsertPatch(surface.id, cloneWireValue(previous), previousIndex),
+        ...removedEdges.flatMap((operation) => operation.inverse),
+      ],
+    };
+  }
+
+  if (patch.kind === 'menu-item' && patch.action === 'upsert') {
+    const menu = draft.nodesById.get(patch.menuId);
+    if (menu?.kind !== 'menu') {
+      throw new Error(`Cannot upsert menu item on missing menu tree: ${patch.menuId}`);
+    }
+    const nextItem = cloneWireValue(patch.item);
+    if (nextItem.parentItemId === nextItem.id) {
+      throw new Error(`Menu item ${nextItem.id} cannot be its own parent`);
+    }
+    if (nextItem.parentItemId && !menu.items.some((item) => item.id === nextItem.parentItemId)) {
+      throw new Error(
+        `Menu item ${nextItem.id} references missing parent ${nextItem.parentItemId}`,
+      );
+    }
+    if (nextItem.parentItemId) {
+      const parentById = new Map(menu.items.map((item) => [item.id, item.parentItemId]));
+      parentById.set(nextItem.id, nextItem.parentItemId);
+      const visited = new Set([nextItem.id]);
+      let cursor: string | undefined = nextItem.parentItemId;
+      while (cursor) {
+        if (visited.has(cursor)) throw new Error(`Menu item ${nextItem.id} creates a cycle`);
+        visited.add(cursor);
+        cursor = parentById.get(cursor);
+      }
+    }
+    const previousIndex = menu.items.findIndex((item) => item.id === nextItem.id);
+    const previous = previousIndex >= 0 ? menu.items[previousIndex] : undefined;
+    const requestedIndex =
+      patch.index === undefined
+        ? previousIndex >= 0
+          ? previousIndex
+          : menu.items.length
+        : normalizeFinalIndex(
+            patch.index,
+            previousIndex >= 0 ? menu.items.length - 1 : menu.items.length,
+          );
+    if (previous && wireValuesEqual(previous, nextItem) && previousIndex === requestedIndex) {
+      return { forward: [], inverse: [] };
+    }
+    const items = menu.items.slice();
+    if (previousIndex >= 0) items.splice(previousIndex, 1);
+    const finalIndex = normalizeFinalIndex(requestedIndex, items.length);
+    items.splice(finalIndex, 0, nextItem);
+    ensureNodesById(draft).set(menu.id, { ...menu, items });
+    return {
+      forward: [createMenuItemUpsertPatch(menu.id, cloneWireValue(nextItem), finalIndex)],
+      inverse: previous
+        ? [createMenuItemUpsertPatch(menu.id, cloneWireValue(previous), previousIndex)]
+        : [createMenuItemRemovePatch(menu.id, nextItem.id)],
+    };
+  }
+
+  if (patch.kind === 'menu-item' && patch.action === 'remove') {
+    const menu = draft.nodesById.get(patch.menuId);
+    if (menu?.kind !== 'menu') return { forward: [], inverse: [] };
+    const previousIndex = menu.items.findIndex((item) => item.id === patch.itemId);
+    if (previousIndex < 0) return { forward: [], inverse: [] };
+    const previous = menu.items[previousIndex]!;
+    const reparents = menu.items
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => item.parentItemId === previous.id);
+    const items = menu.items
+      .filter((item) => item.id !== previous.id)
+      .map((item) => {
+        if (item.parentItemId !== previous.id) return item;
+        const next = { ...item };
+        if (previous.parentItemId) next.parentItemId = previous.parentItemId;
+        else delete next.parentItemId;
+        return next;
+      });
+    ensureNodesById(draft).set(menu.id, { ...menu, items });
+    const incidentEdges = (draft.outgoingEdgeIdsByNodeId.get(menu.id) ?? [])
+      .map((edgeId) => ({ edgeId, edge: draft.edgesById.get(edgeId) }))
+      .filter((item) => item.edge?.sourceMenuItemId === previous.id);
+    const removedEdges = incidentEdges.map((item) => applyEdgeRemove(draft, item.edgeId));
+    return {
+      forward: [
+        ...reparents.map(({ item, index }) =>
+          createMenuItemUpsertPatch(
+            menu.id,
+            (() => {
+              const next = cloneWireValue(item);
+              if (previous.parentItemId) next.parentItemId = previous.parentItemId;
+              else delete next.parentItemId;
+              return next;
+            })(),
+            index > previousIndex ? index - 1 : index,
+          ),
+        ),
+        ...removedEdges.flatMap((operation) => operation.forward),
+        createMenuItemRemovePatch(menu.id, previous.id),
+      ],
+      inverse: [
+        createMenuItemUpsertPatch(menu.id, cloneWireValue(previous), previousIndex),
+        ...reparents.map(({ item, index }) =>
+          createMenuItemUpsertPatch(menu.id, cloneWireValue(item), index),
+        ),
         ...removedEdges.flatMap((operation) => operation.inverse),
       ],
     };

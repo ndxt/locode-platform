@@ -161,9 +161,10 @@ async function compactGraphAsync(
   const nodes = await compactOrderedRecordsAsync(
     graph.nodes,
     options,
-    applicationMapNodeWithoutFeatures,
+    applicationMapNodeWithoutNestedItems,
   );
   const features = await compactFeaturesAsync(graph.nodes, options);
+  const menuItems = await compactMenuItemsAsync(graph.nodes, options);
   const edges = await compactOrderedRecordsAsync(graph.edges, options);
   const resources = await compactOrderedRecordsAsync(graph.implementationResources, options);
   return {
@@ -171,6 +172,8 @@ async function compactGraphAsync(
     nodeFingerprints: nodes.fingerprints,
     featureIds: features.ids,
     featureFingerprints: features.fingerprints,
+    menuItemIds: menuItems.ids,
+    menuItemFingerprints: menuItems.fingerprints,
     edgeIds: edges.ids,
     edgeFingerprints: edges.fingerprints,
     resourceIds: resources.ids,
@@ -188,9 +191,10 @@ async function compactRuntimeAsync(
   const nodes = await compactOrderedRecordsAsync(
     runtimeNodes,
     options,
-    applicationMapNodeWithoutFeatures,
+    applicationMapNodeWithoutNestedItems,
   );
   const features = await compactFeaturesAsync(runtimeNodes, options);
+  const menuItems = await compactMenuItemsAsync(runtimeNodes, options);
   const edges = await compactRuntimeRecordsAsync(runtime.edgeOrder, runtime.edgesById, options);
   const resources = await compactOrderedRecordsAsync(
     runtime.graphMeta.implementationResources,
@@ -201,6 +205,8 @@ async function compactRuntimeAsync(
     nodeFingerprints: nodes.fingerprints,
     featureIds: features.ids,
     featureFingerprints: features.fingerprints,
+    menuItemIds: menuItems.ids,
+    menuItemFingerprints: menuItems.fingerprints,
     edgeIds: edges.ids,
     edgeFingerprints: edges.fingerprints,
     resourceIds: resources.ids,
@@ -226,11 +232,18 @@ async function compactOrderedRecordsAsync<T extends { id: string }>(
   return { ids, fingerprints };
 }
 
-function applicationMapNodeWithoutFeatures(node: ApplicationMapGraph['nodes'][number]): unknown {
-  if (node.kind !== 'surface') return node;
-  const rest: Partial<typeof node> = { ...node };
-  delete rest.features;
-  return rest;
+function applicationMapNodeWithoutNestedItems(node: ApplicationMapGraph['nodes'][number]): unknown {
+  if (node.kind === 'surface') {
+    const rest = { ...node } as unknown as Record<string, unknown>;
+    delete rest.features;
+    return rest;
+  }
+  if (node.kind === 'menu') {
+    const rest = { ...node } as unknown as Record<string, unknown>;
+    delete rest.items;
+    return rest;
+  }
+  return node;
 }
 
 async function compactFeaturesAsync(
@@ -246,6 +259,27 @@ async function compactFeaturesAsync(
     for (const [index, feature] of node.features.entries()) {
       ids.push(feature.id);
       fingerprints.push(fingerprintApplicationMapValue({ feature, surfaceId: node.id, index }));
+      completed += 1;
+      if (completed % chunkSize === 0) await yieldApplicationMapWork(options);
+    }
+  }
+  throwIfApplicationMapWorkAborted(options.signal);
+  return { ids, fingerprints };
+}
+
+async function compactMenuItemsAsync(
+  nodes: readonly ApplicationMapGraph['nodes'][number][],
+  options: ApplicationMapAsyncWorkOptions,
+): Promise<{ ids: string[]; fingerprints: string[] }> {
+  const ids: string[] = [];
+  const fingerprints: string[] = [];
+  const chunkSize = applicationMapWorkChunkSize(options);
+  let completed = 0;
+  for (const node of nodes) {
+    if (node.kind !== 'menu') continue;
+    for (const [index, item] of node.items.entries()) {
+      ids.push(item.id);
+      fingerprints.push(fingerprintApplicationMapValue({ item, menuId: node.id, index }));
       completed += 1;
       if (completed % chunkSize === 0) await yieldApplicationMapWork(options);
     }

@@ -4,6 +4,9 @@ import type {
   ApplicationMapFeaturePoint,
   ApplicationMapGraph,
   ApplicationMapImplementationResource,
+  ApplicationMapMenuItem,
+  ApplicationMapMenuNode,
+  ApplicationMapNode,
   ApplicationMapPoint,
   ApplicationMapState,
   ApplicationMapSurfaceNode,
@@ -16,6 +19,7 @@ export type ApplicationMapPlanNodeStatus = 'waiting' | 'generating' | 'completed
 export interface ApplicationMapPlanScope {
   rootNodeIds?: string[] | undefined;
   featureIds?: string[] | undefined;
+  menuItemIds?: string[] | undefined;
 }
 
 export interface ApplicationMapPlanNodeProgress {
@@ -34,12 +38,34 @@ export interface ApplicationMapPlanFeatureInput {
 
 export interface ApplicationMapPlanSurfaceInput {
   id: string;
+  kind?: 'surface' | undefined;
   title?: string | undefined;
   descriptionMarkdown?: string | undefined;
+  surfaceKind?: ApplicationMapSurfaceNode['surfaceKind'] | undefined;
   pageType?: string | undefined;
   position?: ApplicationMapPoint | undefined;
   features?: ApplicationMapPlanFeatureInput[] | undefined;
 }
+
+export interface ApplicationMapPlanMenuItemInput {
+  id: string;
+  parentItemId?: string | undefined;
+  title: string;
+  descriptionMarkdown: string;
+}
+
+export interface ApplicationMapPlanMenuInput {
+  id: string;
+  kind: 'menu';
+  title?: string | undefined;
+  descriptionMarkdown?: string | undefined;
+  position?: ApplicationMapPoint | undefined;
+  items?: ApplicationMapPlanMenuItemInput[] | undefined;
+}
+
+export type ApplicationMapPlanNodeInput =
+  | ApplicationMapPlanSurfaceInput
+  | ApplicationMapPlanMenuInput;
 
 export interface ApplicationMapPlanEdgeInput {
   id: string;
@@ -47,8 +73,8 @@ export interface ApplicationMapPlanEdgeInput {
   target: string;
   relation: ApplicationMapEdge['relation'];
   sourceFeatureId?: string | undefined;
+  sourceMenuItemId?: string | undefined;
   label?: string | undefined;
-  presentation?: ApplicationMapEdge['presentation'];
 }
 
 export interface ApplicationMapPlanResourceInput {
@@ -61,7 +87,7 @@ export interface ApplicationMapPlanResourceInput {
 export interface ApplicationMapPlanPatch {
   patchId: string;
   expectedProposalRevision: number;
-  node: ApplicationMapPlanSurfaceInput;
+  node: ApplicationMapPlanNodeInput;
   edges?: ApplicationMapPlanEdgeInput[] | undefined;
   implementationResources?: ApplicationMapPlanResourceInput[] | undefined;
   nodeStatus?:
@@ -154,6 +180,16 @@ function assertPlanFeatureInput(value: unknown, path: string): void {
   assertStringArray(value.implementationResourceIds, `${path}.implementationResourceIds`);
 }
 
+function assertPlanMenuItemInput(value: unknown, path: string): void {
+  if (!isRecord(value)) {
+    throw new Error(`Invalid application map plan patch: ${path} must be an object`);
+  }
+  assertString(value.id, `${path}.id`);
+  assertString(value.parentItemId, `${path}.parentItemId`, true);
+  assertString(value.title, `${path}.title`);
+  assertString(value.descriptionMarkdown, `${path}.descriptionMarkdown`);
+}
+
 function assertPlanEdgeInput(value: unknown, path: string): void {
   if (!isRecord(value)) {
     throw new Error(`Invalid application map plan patch: ${path} must be an object`);
@@ -167,15 +203,13 @@ function assertPlanEdgeInput(value: unknown, path: string): void {
     );
   }
   assertString(value.sourceFeatureId, `${path}.sourceFeatureId`, true);
-  assertString(value.label, `${path}.label`, true);
-  if (
-    value.presentation !== undefined &&
-    !['page', 'modal', 'drawer'].includes(String(value.presentation))
-  ) {
+  assertString(value.sourceMenuItemId, `${path}.sourceMenuItemId`, true);
+  if (value.sourceFeatureId !== undefined && value.sourceMenuItemId !== undefined) {
     throw new Error(
-      `Invalid application map plan patch: ${path}.presentation must be page, modal, or drawer`,
+      `Invalid application map plan patch: ${path} cannot contain both sourceFeatureId and sourceMenuItemId`,
     );
   }
+  assertString(value.label, `${path}.label`, true);
 }
 
 function assertPlanResourceInput(value: unknown, path: string): void {
@@ -218,9 +252,26 @@ export function assertApplicationMapPlanPatch(
     );
   }
   assertString(value.node.id, 'patch.node.id');
+  if (
+    value.node.kind !== undefined &&
+    value.node.kind !== 'surface' &&
+    value.node.kind !== 'menu'
+  ) {
+    throw new Error('Invalid application map plan patch: patch.node.kind must be surface or menu');
+  }
   assertString(value.node.title, 'patch.node.title', true);
   assertString(value.node.descriptionMarkdown, 'patch.node.descriptionMarkdown', true);
-  assertString(value.node.pageType, 'patch.node.pageType', true);
+  if (value.node.kind !== 'menu') {
+    assertString(value.node.pageType, 'patch.node.pageType', true);
+    if (
+      value.node.surfaceKind !== undefined &&
+      !['page', 'modal', 'drawer'].includes(String(value.node.surfaceKind))
+    ) {
+      throw new Error(
+        'Invalid application map plan patch: patch.node.surfaceKind must be page, modal, or drawer',
+      );
+    }
+  }
   if (value.node.position !== undefined) {
     const position = value.node.position;
     if (
@@ -235,7 +286,26 @@ export function assertApplicationMapPlanPatch(
       );
     }
   }
-  if (value.node.features !== undefined) {
+  if (value.node.kind === 'menu' && value.node.items !== undefined) {
+    if (!Array.isArray(value.node.items)) {
+      throw new Error('Invalid application map plan patch: patch.node.items must be an array');
+    }
+    value.node.items.forEach((item, index) =>
+      assertPlanMenuItemInput(item, `patch.node.items[${index}]`),
+    );
+  }
+  if (
+    value.node.kind === 'menu' &&
+    (value.node.features !== undefined ||
+      value.node.pageType !== undefined ||
+      value.node.surfaceKind !== undefined)
+  ) {
+    throw new Error('Invalid application map plan patch: menu nodes cannot contain surface fields');
+  }
+  if (value.node.kind !== 'menu' && value.node.items !== undefined) {
+    throw new Error('Invalid application map plan patch: surface nodes cannot contain menu items');
+  }
+  if (value.node.kind !== 'menu' && value.node.features !== undefined) {
     if (!Array.isArray(value.node.features)) {
       throw new Error('Invalid application map plan patch: patch.node.features must be an array');
     }
@@ -290,10 +360,18 @@ function normalizeScope(scope: ApplicationMapPlanScope | undefined): Application
   ];
   const rootNodeIds = normalize(scope?.rootNodeIds);
   const featureIds = normalize(scope?.featureIds);
+  const menuItemIds = normalize(scope?.menuItemIds);
   return {
     ...(rootNodeIds.length > 0 ? { rootNodeIds } : {}),
     ...(featureIds.length > 0 ? { featureIds } : {}),
+    ...(menuItemIds.length > 0 ? { menuItemIds } : {}),
   };
+}
+
+function isPlanEditableNode(
+  node: ApplicationMapNode,
+): node is ApplicationMapSurfaceNode | ApplicationMapMenuNode {
+  return node.kind === 'surface' || node.kind === 'menu';
 }
 
 function createInitialNodeQueue(
@@ -306,8 +384,31 @@ function createInitialNodeQueue(
     mode === 'continue' && (scope.rootNodeIds?.length ?? 0) > 0
       ? collectContinuationNodeIds(graph, scope.rootNodeIds!)
       : undefined;
+  const selectedFeatureOwners = new Set(
+    graph.nodes
+      .filter(
+        (node): node is ApplicationMapSurfaceNode =>
+          node.kind === 'surface' &&
+          node.features.some((feature) => scope.featureIds?.includes(feature.id)),
+      )
+      .map((node) => node.id),
+  );
+  const selectedMenuOwners = new Set(
+    graph.nodes
+      .filter(
+        (node): node is ApplicationMapMenuNode =>
+          node.kind === 'menu' && node.items.some((item) => scope.menuItemIds?.includes(item.id)),
+      )
+      .map((node) => node.id),
+  );
+  const hasChildScope = selectedFeatureOwners.size > 0 || selectedMenuOwners.size > 0;
   const nodeOrder = graph.nodes
-    .filter((node) => node.kind === 'surface' && (!allowed || allowed.has(node.id)))
+    .filter(
+      (node) =>
+        isPlanEditableNode(node) &&
+        (!allowed || allowed.has(node.id)) &&
+        (!hasChildScope || selectedFeatureOwners.has(node.id) || selectedMenuOwners.has(node.id)),
+    )
     .map((node) => node.id);
   const activeNodeId = nodeOrder[0];
   const nodeStates = Object.fromEntries(
@@ -364,14 +465,13 @@ function assertInitialProposalSkeleton(
         throw new Error(`Initial skeleton node ${node.id} must use syncStatus planned`);
       }
       if (node.kind === 'surface') {
-        if (node.surfaceKind !== 'page') {
-          throw new Error(`Initial skeleton surface ${node.id} must use surfaceKind page`);
-        }
         if (node.features.length > 0 || node.pageType) {
           throw new Error(
             `Initial skeleton surface ${node.id} cannot include features or pageType`,
           );
         }
+      } else if (node.kind === 'menu' && node.items.length > 0) {
+        throw new Error(`Initial skeleton menu ${node.id} cannot include menu items`);
       }
       continue;
     }
@@ -389,6 +489,8 @@ function assertInitialProposalSkeleton(
       assertUnchanged(`node ${node.id} features`, baseNode.features, node.features);
       assertUnchanged(`node ${node.id} pageType`, baseNode.pageType, node.pageType);
       assertUnchanged(`node ${node.id} surfaceKind`, baseNode.surfaceKind, node.surfaceKind);
+    } else if (baseNode.kind === 'menu' && node.kind === 'menu') {
+      assertUnchanged(`node ${node.id} items`, baseNode.items, node.items);
     }
   }
 
@@ -402,8 +504,8 @@ function assertInitialProposalSkeleton(
   const baseEdgeIds = new Set(baseGraph.edges.map((edge) => edge.id));
   for (const edge of proposal.edges) {
     if (!baseEdgeIds.has(edge.id)) {
-      if (edge.sourceFeatureId) {
-        throw new Error(`Initial skeleton edge ${edge.id} cannot reference a feature`);
+      if (edge.sourceFeatureId || edge.sourceMenuItemId) {
+        throw new Error(`Initial skeleton edge ${edge.id} cannot reference a child item`);
       }
       if (edge.origin !== 'ai' || (edge.syncStatus && edge.syncStatus !== 'planned')) {
         throw new Error(`Initial skeleton edge ${edge.id} must be an AI planned relation`);
@@ -426,7 +528,7 @@ export function beginApplicationMapPlan(
   const queue = createInitialNodeQueue(proposal, timestamp, input.mode, scope);
   if (input.mode === 'document' && queue.nodeOrder.length === 0) {
     throw new Error(
-      'Document planning requires an initialProposal with at least one page surface in the planning skeleton',
+      'Document planning requires an initialProposal with at least one surface or menu tree in the planning skeleton',
     );
   }
   return {
@@ -529,7 +631,7 @@ function applySurfaceInput(
   };
   const next: ApplicationMapSurfaceNode = {
     ...base,
-    surfaceKind: 'page',
+    surfaceKind: input.surfaceKind ?? base.surfaceKind,
     ...(input.title !== undefined ? { title: assertNonBlank(input.title, 'node.title') } : {}),
     ...(input.descriptionMarkdown !== undefined
       ? { descriptionMarkdown: input.descriptionMarkdown }
@@ -543,6 +645,89 @@ function applySurfaceInput(
     else delete next.pageType;
   }
   return next;
+}
+
+function applyMenuItemInputs(
+  current: ApplicationMapMenuNode,
+  items: ApplicationMapPlanMenuItemInput[] | undefined,
+): ApplicationMapMenuItem[] {
+  if (!items) return current.items;
+  const previousById = new Map(current.items.map((item) => [item.id, item]));
+  const next = items.map((input) => {
+    const id = assertNonBlank(input.id, 'menuItem.id');
+    const previous = previousById.get(id);
+    const result: ApplicationMapMenuItem = {
+      ...(previous ?? {
+        id,
+        origin: 'ai' as const,
+        syncStatus: 'planned' as const,
+      }),
+      title: assertNonBlank(input.title, `menuItem ${id} title`),
+      descriptionMarkdown: input.descriptionMarkdown,
+      ...(input.parentItemId
+        ? { parentItemId: assertNonBlank(input.parentItemId, `menuItem ${id} parentItemId`) }
+        : {}),
+    };
+    if (!input.parentItemId) delete result.parentItemId;
+    return result;
+  });
+  const ids = new Set<string>();
+  for (const item of next) {
+    if (ids.has(item.id)) throw new Error(`Duplicate menu item id ${item.id}`);
+    ids.add(item.id);
+  }
+  for (const item of next) {
+    if (item.parentItemId && !ids.has(item.parentItemId)) {
+      throw new Error(`Menu item ${item.id} references missing parent ${item.parentItemId}`);
+    }
+    const ancestors = new Set([item.id]);
+    let parentId = item.parentItemId;
+    while (parentId) {
+      if (ancestors.has(parentId))
+        throw new Error(`Menu item hierarchy contains a cycle at ${item.id}`);
+      ancestors.add(parentId);
+      parentId = next.find((candidate) => candidate.id === parentId)?.parentItemId;
+    }
+  }
+  return next;
+}
+
+function applyMenuInput(
+  graph: ApplicationMapGraph,
+  input: ApplicationMapPlanMenuInput,
+): ApplicationMapMenuNode {
+  const current = graph.nodes.find((node) => node.id === input.id);
+  if (current && current.kind !== 'menu') {
+    throw new Error(`Plan patch node ${input.id} is not a menu tree`);
+  }
+  const base: ApplicationMapMenuNode = current ?? {
+    id: assertNonBlank(input.id, 'node.id'),
+    kind: 'menu',
+    title: assertNonBlank(input.title ?? '', 'node.title'),
+    descriptionMarkdown: input.descriptionMarkdown ?? '',
+    position: clone(input.position ?? { x: 0, y: 0 }),
+    items: [],
+    syncStatus: 'planned',
+  };
+  return {
+    ...base,
+    ...(input.title !== undefined ? { title: assertNonBlank(input.title, 'node.title') } : {}),
+    ...(input.descriptionMarkdown !== undefined
+      ? { descriptionMarkdown: input.descriptionMarkdown }
+      : {}),
+    ...(input.position ? { position: clone(input.position) } : {}),
+    items: applyMenuItemInputs(base, input.items),
+  };
+}
+
+function applyPlanNodeInput(
+  graph: ApplicationMapGraph,
+  input: ApplicationMapPlanNodeInput,
+): ApplicationMapSurfaceNode | ApplicationMapMenuNode {
+  const current = graph.nodes.find((node) => node.id === input.id);
+  const requestedKind = input.kind ?? current?.kind ?? 'surface';
+  if (requestedKind === 'menu') return applyMenuInput(graph, input as ApplicationMapPlanMenuInput);
+  return applySurfaceInput(graph, input as ApplicationMapPlanSurfaceInput);
 }
 
 function applyResourceInputs(
@@ -592,14 +777,12 @@ function applyEdgeInputs(
       target: input.target,
       relation: input.relation,
       ...(input.sourceFeatureId ? { sourceFeatureId: input.sourceFeatureId } : {}),
+      ...(input.sourceMenuItemId ? { sourceMenuItemId: input.sourceMenuItemId } : {}),
       ...(input.label !== undefined ? { label: input.label } : {}),
-      ...(input.presentation && input.presentation !== 'page'
-        ? { presentation: input.presentation }
-        : {}),
       syncStatus: previous?.syncStatus ?? 'planned',
     };
     if (!input.sourceFeatureId) delete next.sourceFeatureId;
-    if (!input.presentation || input.presentation === 'page') delete next.presentation;
+    if (!input.sourceMenuItemId) delete next.sourceMenuItemId;
     if (index === undefined) {
       indexById.set(next.id, graph.edges.length);
       graph.edges.push(next);
@@ -610,14 +793,16 @@ function applyEdgeInputs(
 function normalizePlanNodeOrder(session: ApplicationMapPlanSession): string[] {
   const persistedOrder = (session as ApplicationMapPlanSession & { nodeOrder?: string[] })
     .nodeOrder;
-  const surfaceIds = new Set(
-    session.proposal.nodes.filter((node) => node.kind === 'surface').map((node) => node.id),
+  const editableNodeIds = new Set(
+    session.proposal.nodes.filter(isPlanEditableNode).map((node) => node.id),
   );
   const ordered = (persistedOrder ?? [])
     .map((nodeId) => nodeId.trim())
-    .filter((nodeId, index, items) => surfaceIds.has(nodeId) && items.indexOf(nodeId) === index);
+    .filter(
+      (nodeId, index, items) => editableNodeIds.has(nodeId) && items.indexOf(nodeId) === index,
+    );
   for (const node of session.proposal.nodes) {
-    if (node.kind === 'surface' && node.id in session.nodeStates && !ordered.includes(node.id)) {
+    if (isPlanEditableNode(node) && node.id in session.nodeStates && !ordered.includes(node.id)) {
       ordered.push(node.id);
     }
   }
@@ -669,7 +854,7 @@ export function normalizeApplicationMapPlanSession(
 function assertPatchOwnership(
   session: ApplicationMapPlanSession,
   patch: ApplicationMapPlanPatch,
-  surface: ApplicationMapSurfaceNode,
+  node: ApplicationMapSurfaceNode | ApplicationMapMenuNode,
 ): void {
   const activeNodeId = session.activeNodeId;
   if (!activeNodeId || patch.node.id !== activeNodeId) {
@@ -680,27 +865,43 @@ function assertPatchOwnership(
   if (!session.nodeOrder.includes(patch.node.id)) {
     throw new Error(`Node ${patch.node.id} is not part of the stable planning queue`);
   }
-  const featureIds = new Set(surface.features.map((feature) => feature.id));
-  const ownedResourceIds = new Set(
-    surface.features.flatMap((feature) => feature.implementationResourceIds ?? []),
+  const featureIds = new Set(
+    node.kind === 'surface' ? node.features.map((feature) => feature.id) : [],
   );
+  const menuItemIds = new Set(node.kind === 'menu' ? node.items.map((item) => item.id) : []);
+  const ownedResourceIds = new Set(
+    node.kind === 'surface'
+      ? node.features.flatMap((feature) => feature.implementationResourceIds ?? [])
+      : [],
+  );
+  if (node.kind === 'menu' && (patch.implementationResources?.length ?? 0) > 0) {
+    throw new Error(`Menu tree ${node.id} cannot own implementation resources`);
+  }
   for (const resource of patch.implementationResources ?? []) {
     if (!ownedResourceIds.has(resource.id)) {
       throw new Error(
-        `Implementation resource ${resource.id} is not referenced by a feature of node ${surface.id}`,
+        `Implementation resource ${resource.id} is not referenced by a feature of node ${node.id}`,
       );
     }
   }
   for (const edge of patch.edges ?? []) {
-    if (edge.source !== surface.id && edge.target !== surface.id) {
-      throw new Error(`Plan edge ${edge.id} is outside current node ${surface.id}`);
+    if (edge.source !== node.id && edge.target !== node.id) {
+      throw new Error(`Plan edge ${edge.id} is outside current node ${node.id}`);
     }
     if (
       edge.sourceFeatureId &&
-      (edge.source !== surface.id || !featureIds.has(edge.sourceFeatureId))
+      (node.kind !== 'surface' || edge.source !== node.id || !featureIds.has(edge.sourceFeatureId))
     ) {
       throw new Error(
-        `Plan edge ${edge.id} sourceFeatureId must belong to current node ${surface.id}`,
+        `Plan edge ${edge.id} sourceFeatureId must belong to current node ${node.id}`,
+      );
+    }
+    if (
+      edge.sourceMenuItemId &&
+      (node.kind !== 'menu' || edge.source !== node.id || !menuItemIds.has(edge.sourceMenuItemId))
+    ) {
+      throw new Error(
+        `Plan edge ${edge.id} sourceMenuItemId must belong to current node ${node.id}`,
       );
     }
   }
@@ -738,18 +939,18 @@ export function applyApplicationMapPlanPatch(
   assertNonBlank(patch.patchId, 'patchId');
   assertPatchInScope(currentSession, patch);
   const proposal = clone(currentSession.proposal);
-  const surface = applySurfaceInput(proposal, patch.node);
-  assertPatchOwnership(currentSession, patch, surface);
-  const nodeIndex = proposal.nodes.findIndex((node) => node.id === surface.id);
+  const plannedNode = applyPlanNodeInput(proposal, patch.node);
+  assertPatchOwnership(currentSession, patch, plannedNode);
+  const nodeIndex = proposal.nodes.findIndex((node) => node.id === plannedNode.id);
   if (nodeIndex < 0) {
-    throw new Error(`Current planning node ${surface.id} is missing from the initial skeleton`);
+    throw new Error(`Current planning node ${plannedNode.id} is missing from the initial skeleton`);
   }
-  proposal.nodes[nodeIndex] = surface;
+  proposal.nodes[nodeIndex] = plannedNode;
   applyResourceInputs(proposal, patch.implementationResources);
   const implementationResourceIds = new Set(
     proposal.implementationResources.map((resource) => resource.id),
   );
-  for (const feature of surface.features) {
+  for (const feature of plannedNode.kind === 'surface' ? plannedNode.features : []) {
     for (const resourceId of feature.implementationResourceIds ?? []) {
       if (!implementationResourceIds.has(resourceId)) {
         throw new Error(
@@ -762,17 +963,17 @@ export function applyApplicationMapPlanPatch(
   const timestamp = new Date(now).toISOString();
   const proposalRevision = currentSession.proposalRevision + 1;
   const status = patch.nodeStatus ?? 'completed';
-  const currentProgress = currentSession.nodeStates[surface.id]!;
+  const currentProgress = currentSession.nodeStates[plannedNode.id]!;
   const nextNodeId =
     status === 'completed'
       ? currentSession.nodeOrder.find(
           (nodeId) =>
-            nodeId !== surface.id && currentSession.nodeStates[nodeId]?.status !== 'completed',
+            nodeId !== plannedNode.id && currentSession.nodeStates[nodeId]?.status !== 'completed',
         )
-      : surface.id;
+      : plannedNode.id;
   const nodeStates = {
     ...currentSession.nodeStates,
-    [surface.id]: {
+    [plannedNode.id]: {
       status,
       attempt: currentProgress.attempt,
       ...(status === 'failed'
@@ -801,7 +1002,7 @@ export function applyApplicationMapPlanPatch(
       {
         patchId: patch.patchId,
         proposalRevision,
-        nodeId: surface.id,
+        nodeId: plannedNode.id,
         appliedAt: timestamp,
         patch: clone(patch),
       },
@@ -927,24 +1128,32 @@ function collectPlanRebaseConflicts(
     const latestNode = latestNodes.get(input.id);
     if (Boolean(baseNode) !== Boolean(latestNode) || latestNode?.kind !== baseNode?.kind) {
       conflicts.add(`node:${input.id}`);
-    } else if (baseNode?.kind === 'surface' && latestNode?.kind === 'surface') {
-      if (input.title !== undefined) {
+    } else if (
+      baseNode?.kind === 'surface' &&
+      latestNode?.kind === 'surface' &&
+      input.kind !== 'menu'
+    ) {
+      const surfaceInput = input as ApplicationMapPlanSurfaceInput;
+      if (surfaceInput.title !== undefined) {
         addIfChanged(`node:${input.id}:title`, baseNode.title, latestNode.title);
       }
-      if (input.descriptionMarkdown !== undefined) {
+      if (surfaceInput.descriptionMarkdown !== undefined) {
         addIfChanged(
           `node:${input.id}:descriptionMarkdown`,
           baseNode.descriptionMarkdown,
           latestNode.descriptionMarkdown,
         );
       }
-      if (input.pageType !== undefined) {
+      if (surfaceInput.surfaceKind !== undefined) {
+        addIfChanged(`node:${input.id}:surfaceKind`, baseNode.surfaceKind, latestNode.surfaceKind);
+      }
+      if (surfaceInput.pageType !== undefined) {
         addIfChanged(`node:${input.id}:pageType`, baseNode.pageType, latestNode.pageType);
       }
-      if (input.position !== undefined) {
+      if (surfaceInput.position !== undefined) {
         addIfChanged(`node:${input.id}:position`, baseNode.position, latestNode.position);
       }
-      if (input.features !== undefined) {
+      if (surfaceInput.features !== undefined) {
         const baseFeatures = new Map(baseNode.features.map((item) => [item.id, item]));
         const latestFeatures = new Map(latestNode.features.map((item) => [item.id, item]));
         addIfChanged(
@@ -952,8 +1161,8 @@ function collectPlanRebaseConflicts(
           baseNode.features.map((item) => item.id),
           latestNode.features.map((item) => item.id),
         );
-        const inputIds = new Set(input.features.map((item) => item.id));
-        for (const featureInput of input.features) {
+        const inputIds = new Set(surfaceInput.features.map((item) => item.id));
+        for (const featureInput of surfaceInput.features) {
           const baseFeature = baseFeatures.get(featureInput.id);
           const latestFeature = latestFeatures.get(featureInput.id);
           if (Boolean(baseFeature) !== Boolean(latestFeature)) {
@@ -983,6 +1192,53 @@ function collectPlanRebaseConflicts(
           addIfChanged(`feature:${featureId}`, baseFeature, latestFeatures.get(featureId));
         }
       }
+    } else if (baseNode?.kind === 'menu' && latestNode?.kind === 'menu' && input.kind === 'menu') {
+      if (input.title !== undefined) {
+        addIfChanged(`node:${input.id}:title`, baseNode.title, latestNode.title);
+      }
+      if (input.descriptionMarkdown !== undefined) {
+        addIfChanged(
+          `node:${input.id}:descriptionMarkdown`,
+          baseNode.descriptionMarkdown,
+          latestNode.descriptionMarkdown,
+        );
+      }
+      if (input.position !== undefined) {
+        addIfChanged(`node:${input.id}:position`, baseNode.position, latestNode.position);
+      }
+      if (input.items !== undefined) {
+        const baseItems = new Map(baseNode.items.map((item) => [item.id, item]));
+        const latestItems = new Map(latestNode.items.map((item) => [item.id, item]));
+        addIfChanged(
+          `node:${input.id}:menuItemOrder`,
+          baseNode.items.map((item) => item.id),
+          latestNode.items.map((item) => item.id),
+        );
+        const inputIds = new Set(input.items.map((item) => item.id));
+        for (const itemInput of input.items) {
+          const baseItem = baseItems.get(itemInput.id);
+          const latestItem = latestItems.get(itemInput.id);
+          if (Boolean(baseItem) !== Boolean(latestItem)) {
+            conflicts.add(`menuItem:${itemInput.id}`);
+            continue;
+          }
+          addIfChanged(`menuItem:${itemInput.id}:title`, baseItem?.title, latestItem?.title);
+          addIfChanged(
+            `menuItem:${itemInput.id}:descriptionMarkdown`,
+            baseItem?.descriptionMarkdown,
+            latestItem?.descriptionMarkdown,
+          );
+          addIfChanged(
+            `menuItem:${itemInput.id}:parentItemId`,
+            baseItem?.parentItemId,
+            latestItem?.parentItemId,
+          );
+        }
+        for (const [itemId, baseItem] of baseItems) {
+          if (inputIds.has(itemId)) continue;
+          addIfChanged(`menuItem:${itemId}`, baseItem, latestItems.get(itemId));
+        }
+      }
     }
 
     for (const edgeInput of entry.patch.edges ?? []) {
@@ -999,6 +1255,11 @@ function collectPlanRebaseConflicts(
         `edge:${edgeInput.id}:sourceFeatureId`,
         baseEdge?.sourceFeatureId,
         latestEdge?.sourceFeatureId,
+      );
+      addIfChanged(
+        `edge:${edgeInput.id}:sourceMenuItemId`,
+        baseEdge?.sourceMenuItemId,
+        latestEdge?.sourceMenuItemId,
       );
       addIfChanged(
         `edge:${edgeInput.id}:presentation`,
@@ -1097,10 +1358,12 @@ export function rebaseApplicationMapPlan(
     }
   }
   rebased.proposal = seededProposal;
-  const latestSurfaceIds = new Set(
-    seededProposal.nodes.filter((node) => node.kind === 'surface').map((node) => node.id),
+  const latestEditableNodeIds = new Set(
+    seededProposal.nodes.filter(isPlanEditableNode).map((node) => node.id),
   );
-  const preservedOrder = currentSession.nodeOrder.filter((nodeId) => latestSurfaceIds.has(nodeId));
+  const preservedOrder = currentSession.nodeOrder.filter((nodeId) =>
+    latestEditableNodeIds.has(nodeId),
+  );
   if (preservedOrder.length > 0) {
     rebased.nodeOrder = preservedOrder;
     rebased.activeNodeId = preservedOrder[0];

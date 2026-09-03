@@ -29,6 +29,7 @@ export function syncApplicationMapPatchesToEdgeIndex(
   const positionNodeIds = new Set<string>();
   for (const patch of batch.patches) {
     if (patch.kind === 'position') positionNodeIds.add(patch.nodeId);
+    else if (patch.kind === 'menu-item') positionNodeIds.add(patch.menuId);
     else if (patch.kind === 'node' && patch.action === 'upsert') {
       const indexed = index.getNode(patch.node.id);
       const next = nextRuntime.nodesById.get(patch.node.id);

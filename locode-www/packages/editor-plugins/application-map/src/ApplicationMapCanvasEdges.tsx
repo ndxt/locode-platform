@@ -31,6 +31,8 @@ interface ApplicationMapCanvasEdgesProps {
   hiddenEdgeIds?: ReadonlySet<string> | undefined;
   hiddenNodeIds?: ReadonlySet<string> | undefined;
   labelsVisible: boolean;
+  hoveredEdgeId?: string | undefined;
+  selectedEdgeId?: string | undefined;
 }
 
 const RELATION_LABELS: Record<ApplicationMapRelation, string> = {
@@ -49,7 +51,7 @@ export const ApplicationMapCanvasEdges = forwardRef<
   ApplicationMapCanvasEdgesHandle,
   ApplicationMapCanvasEdgesProps
 >(function ApplicationMapCanvasEdges(
-  { index, hiddenEdgeIds, hiddenNodeIds, labelsVisible },
+  { index, hiddenEdgeIds, hiddenNodeIds, labelsVisible, hoveredEdgeId, selectedEdgeId },
   forwardedRef,
 ) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -57,6 +59,8 @@ export const ApplicationMapCanvasEdges = forwardRef<
   const hiddenEdgeIdsRef = useRef(hiddenEdgeIds);
   const hiddenNodeIdsRef = useRef(hiddenNodeIds);
   const labelsVisibleRef = useRef(labelsVisible);
+  const hoveredEdgeIdRef = useRef(hoveredEdgeId);
+  const selectedEdgeIdRef = useRef(selectedEdgeId);
   const transientNodePositionsRef = useRef<ReadonlyMap<string, ApplicationMapPoint> | undefined>(
     undefined,
   );
@@ -64,6 +68,8 @@ export const ApplicationMapCanvasEdges = forwardRef<
   hiddenEdgeIdsRef.current = hiddenEdgeIds;
   hiddenNodeIdsRef.current = hiddenNodeIds;
   labelsVisibleRef.current = labelsVisible;
+  hoveredEdgeIdRef.current = hoveredEdgeId;
+  selectedEdgeIdRef.current = selectedEdgeId;
 
   const draw = useCallback(() => {
     drawFrameRef.current = undefined;
@@ -109,6 +115,8 @@ export const ApplicationMapCanvasEdges = forwardRef<
     );
 
     for (const { edge, geometry } of visibleEdges) {
+      const interactive =
+        edge.id === hoveredEdgeIdRef.current || edge.id === selectedEdgeIdRef.current;
       context.beginPath();
       context.moveTo(geometry.source.x, geometry.source.y);
       context.bezierCurveTo(
@@ -120,7 +128,7 @@ export const ApplicationMapCanvasEdges = forwardRef<
         geometry.target.y,
       );
       context.strokeStyle = APPLICATION_MAP_RELATION_COLORS[edge.relation];
-      context.lineWidth = 1.6 / zoom;
+      context.lineWidth = (interactive ? 2.8 : 1.6) / zoom;
       context.setLineDash(
         edge.syncStatus === 'drift' || edge.syncStatus === 'missing' ? [6 / zoom, 4 / zoom] : [],
       );
@@ -133,12 +141,17 @@ export const ApplicationMapCanvasEdges = forwardRef<
         zoom,
       );
 
-      if (labelsVisibleRef.current) {
+      if (labelsVisibleRef.current || interactive) {
+        const targetNode = index.getNode(edge.target);
+        const presentation =
+          targetNode?.kind === 'surface' && targetNode.surfaceKind !== 'page'
+            ? targetNode.surfaceKind
+            : edge.presentation;
         drawLabel(
           context,
           geometry.label,
           edge.label || RELATION_LABELS[edge.relation],
-          edge.presentation,
+          presentation,
           APPLICATION_MAP_RELATION_COLORS[edge.relation],
           zoom,
         );
@@ -213,7 +226,7 @@ export const ApplicationMapCanvasEdges = forwardRef<
 
   useEffect(() => {
     scheduleDraw();
-  }, [hiddenEdgeIds, hiddenNodeIds, labelsVisible, scheduleDraw]);
+  }, [hiddenEdgeIds, hiddenNodeIds, hoveredEdgeId, labelsVisible, scheduleDraw, selectedEdgeId]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -311,6 +324,7 @@ export function queryApplicationMapCanvasEdges(
         { ...sourceNode, position: sourcePosition ?? sourceNode.position },
         { ...targetNode, position: targetPosition ?? targetNode.position },
         edge.sourceFeatureId,
+        edge.sourceMenuItemId,
       );
       return rectsIntersect(visibleRect, geometry.bounds) ? [{ edge, geometry }] : [];
     });
@@ -350,6 +364,7 @@ export function queryApplicationMapCanvasEdges(
       { ...sourceNode, position: transientNodePositions.get(edge.source) ?? sourceNode.position },
       { ...targetNode, position: transientNodePositions.get(edge.target) ?? targetNode.position },
       edge.sourceFeatureId,
+      edge.sourceMenuItemId,
     );
     if (
       result.length < APPLICATION_MAP_CANVAS_EDGE_LIMIT &&

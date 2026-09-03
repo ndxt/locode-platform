@@ -1,7 +1,6 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MarkerType } from '@xyflow/react';
 import {
   applyApplicationMapPlanPatch,
   beginApplicationMapPlan,
@@ -1237,7 +1236,7 @@ describe('ApplicationMapWorkspace', () => {
         title: '页面一',
         position: { x: 320, y: 0 },
         descriptionMarkdown: '',
-        features: [],
+        features: [createEmptyApplicationMapFeaturePoint('feature-route')],
         syncStatus: 'planned',
       },
       {
@@ -1270,10 +1269,14 @@ describe('ApplicationMapWorkspace', () => {
       }) => void;
     };
     const props = reactFlowProps.current as unknown as ConnectionProps;
+    expect(getApplicationMapEditorSnapshot().runtime?.nodesById.get('page-1')).toMatchObject({
+      kind: 'surface',
+      features: [expect.objectContaining({ id: 'feature-route' })],
+    });
     const connection = {
       source: 'page-1',
       target: 'page-2',
-      sourceHandle: null,
+      sourceHandle: 'feature:feature-route',
       targetHandle: null,
     };
     expect(props.isValidConnection(connection)).toBe(true);
@@ -1292,6 +1295,7 @@ describe('ApplicationMapWorkspace', () => {
       source: 'page-1',
       target: 'page-2',
       relation: 'navigates',
+      sourceFeatureId: 'feature-route',
       origin: 'manual',
     });
     expect(snapshot.canUndo).toBe(true);
@@ -1388,6 +1392,15 @@ describe('ApplicationMapWorkspace', () => {
         title: '菜单',
         position: { x: 320, y: 0 },
         descriptionMarkdown: '',
+        items: [
+          {
+            id: 'menu-item-1',
+            title: '页面入口',
+            descriptionMarkdown: '',
+            origin: 'manual',
+            syncStatus: 'planned',
+          },
+        ],
         syncStatus: 'planned',
       },
       {
@@ -1406,6 +1419,7 @@ describe('ApplicationMapWorkspace', () => {
       source: 'menu-1',
       target: 'page-1',
       relation: 'routes',
+      sourceMenuItemId: 'menu-item-1',
       origin: 'manual',
     });
     const harness = createHarness({ initialState });
@@ -1419,7 +1433,7 @@ describe('ApplicationMapWorkspace', () => {
         id: string;
         className?: string;
         data?: { relation?: string };
-        markerEnd?: { type?: MarkerType; color?: string; width?: number; height?: number };
+        markerEnd?: unknown;
       }>;
       onEdgeClick: (event: React.MouseEvent, edge: { id: string }) => void;
       onMove: (event: null, viewport: { x: number; y: number; zoom: number }) => void;
@@ -1437,13 +1451,10 @@ describe('ApplicationMapWorkspace', () => {
       id: 'route-edge',
       className: expect.stringContaining('application-map-edge--routes'),
       data: { relation: 'routes' },
-      markerEnd: {
-        type: MarkerType.ArrowClosed,
-        color: '#3b82f6',
-        width: 14,
-        height: 14,
-      },
     });
+    expect(interactiveEdge.markerEnd).toBeUndefined();
+    expect(canvasEdgeProps.current?.selectedEdgeId).toBe('route-edge');
+    expect(canvasEdgeProps.current?.hiddenEdgeIds).toBeUndefined();
 
     const stage = rendered.container.querySelector('.application-map-stage');
     expect(stage).not.toBeNull();

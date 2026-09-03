@@ -15,7 +15,7 @@ export interface ApplicationMapPaletteItem {
 
 export const APPLICATION_MAP_PALETTE: ApplicationMapPaletteItem[] = [
   { kind: 'entry', label: '应用入口', description: '用户进入应用的入口' },
-  { kind: 'menu', label: '菜单', description: '导航菜单或业务分组' },
+  { kind: 'menu', label: '菜单树', description: '应用入口下唯一的树形导航节点' },
   {
     kind: 'surface',
     surfaceKind: 'page',

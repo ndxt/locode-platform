@@ -8,6 +8,7 @@ export interface LocodeAgentComposeRequest {
   proposalRevision?: number | undefined;
   selectedNodeIds?: string[] | undefined;
   selectedFeatureIds?: string[] | undefined;
+  selectedMenuItemIds?: string[] | undefined;
   implementationResourceIds?: string[] | undefined;
   requirementsSummary?: string | undefined;
   context?: Record<string, unknown> | undefined;

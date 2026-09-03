@@ -46,12 +46,14 @@ import {
 import {
   cloneApplicationMapValue,
   createEmptyApplicationMapFeaturePoint,
+  createEmptyApplicationMapMenuItem,
   isLegacyApplicationMapState,
   mergeObservedApplicationMap,
   type ApplicationMapEdge,
   type ApplicationMapFeaturePoint,
   type ApplicationMapGraph,
   type ApplicationMapImplementationResource,
+  type ApplicationMapMenuItem,
   type ApplicationMapPlanNodeProgress,
   type ApplicationMapPlanSession,
   type ApplicationMapNode as ApplicationMapNodeContract,
@@ -147,6 +149,8 @@ import {
   createNodePositionPatch,
   createNodeRemovePatch,
   createNodeUpsertPatch,
+  createMenuItemRemovePatch,
+  createMenuItemUpsertPatch,
   isApplicationMapRuntimeDirty,
   markApplicationMapRuntimeSaved,
   type ApplicationMapPatch,
@@ -296,7 +300,9 @@ function runtimeNodeToFlowNode(
   node: ApplicationMapNodeContract,
   selectedNodeId?: string,
   selectedFeatureId?: string,
+  selectedMenuItemId?: string,
   onSelectFeature?: (surfaceId: string, featureId: string) => void,
+  onSelectMenuItem?: (menuId: string, menuItemId: string) => void,
   onToggleCollapsed?: (surfaceId: string) => void,
   planProgress?: ApplicationMapPlanNodeProgress,
   planRevealIndex?: number,
@@ -313,7 +319,9 @@ function runtimeNodeToFlowNode(
       apiCount: runtime.apiCallCountByNodeId.get(node.id) ?? 0,
       boundApiCount,
       ...(selectedFeatureId ? { selectedFeatureId } : {}),
+      ...(selectedMenuItemId ? { selectedMenuItemId } : {}),
       ...(onSelectFeature ? { onSelectFeature } : {}),
+      ...(onSelectMenuItem ? { onSelectMenuItem } : {}),
       ...(onToggleCollapsed ? { onToggleCollapsed } : {}),
       ...(planProgress ? { planProgress } : {}),
       ...(planRevealIndex !== undefined && planRevealIndex >= 0 ? { planRevealIndex } : {}),
@@ -328,11 +336,11 @@ function runtimeEdgeToFlowEdge(edge: ApplicationMapEdge, selected = false): MapF
     source: edge.source,
     target: edge.target,
     ...(edge.sourceFeatureId ? { sourceHandle: `feature:${edge.sourceFeatureId}` } : {}),
+    ...(edge.sourceMenuItemId ? { sourceHandle: `menu-item:${edge.sourceMenuItemId}` } : {}),
     label: edge.label || RELATION_LABELS[edge.relation],
     type: 'applicationMap',
     reconnectable: true,
     selected,
-    markerEnd: { ...EDGE_MARKER, color: APPLICATION_MAP_RELATION_COLORS[edge.relation] },
     className: `application-map-edge application-map-edge--${edge.relation} application-map-edge--status-${
       edge.syncStatus ?? 'in-sync'
     }`,
@@ -506,6 +514,7 @@ function ApplicationMapWorkspaceInner({
   const [flowEdges, setFlowEdges] = useState<MapFlowEdge[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string>();
   const [selectedFeatureId, setSelectedFeatureId] = useState<string>();
+  const [selectedMenuItemId, setSelectedMenuItemId] = useState<string>();
   const [implementationExpanded, setImplementationExpandedState] = useState(false);
   const [planSession, setPlanSession] = useState<ApplicationMapPlanSession>();
   const [planCommitting, setPlanCommitting] = useState(false);
@@ -525,8 +534,8 @@ function ApplicationMapWorkspaceInner({
   const [edgeLabelsVisible, setEdgeLabelsVisible] = useState(true);
   const [nodeLod, setNodeLod] = useState<ApplicationMapNodeLod>('full');
   const [baselineDiff, setBaselineDiff] = useState<ApplicationMapBaselineDiffSnapshot>();
-  const [, setHoveredEdgeId] = useState<string>();
-  const [, setSelectedEdgeId] = useState<string>();
+  const [hoveredEdgeId, setHoveredEdgeId] = useState<string>();
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string>();
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(0);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: string }>();
@@ -536,12 +545,17 @@ function ApplicationMapWorkspaceInner({
   const flowNodeIndexRef = useRef<Map<string, number>>(new Map());
   const selectedNodeIdRef = useRef<string | undefined>(undefined);
   const selectedFeatureIdRef = useRef<string | undefined>(undefined);
+  const selectedMenuItemIdRef = useRef<string | undefined>(undefined);
   const implementationExpandedRef = useRef(false);
   const planSessionRef = useRef<ApplicationMapPlanSession | undefined>(undefined);
   const lastFollowedPlanNodeRef = useRef<string | undefined>(undefined);
   const selectFeatureCallbackRef = useRef<(surfaceId: string, featureId: string) => void>(() => {});
   const flowSelectFeature = useCallback((surfaceId: string, featureId: string) => {
     selectFeatureCallbackRef.current(surfaceId, featureId);
+  }, []);
+  const selectMenuItemCallbackRef = useRef<(menuId: string, menuItemId: string) => void>(() => {});
+  const flowSelectMenuItem = useCallback((menuId: string, menuItemId: string) => {
+    selectMenuItemCallbackRef.current(menuId, menuItemId);
   }, []);
   const toggleCollapsedCallbackRef = useRef<(surfaceId: string) => void>(() => {});
   const flowToggleCollapsed = useCallback((surfaceId: string) => {
@@ -680,6 +694,34 @@ function ApplicationMapWorkspaceInner({
     [flowStore],
   );
 
+  const updateFlowMenuItemSelection = useCallback(
+    (menuId: string | undefined, menuItemId: string | undefined) => {
+      if (!menuId) return;
+      const index = flowNodeIndexRef.current.get(menuId);
+      const existing = index === undefined ? undefined : flowNodesRef.current[index];
+      if (index === undefined || !existing || existing.data.selectedMenuItemId === menuItemId)
+        return;
+      const nextNode: MapFlowNode = {
+        ...existing,
+        data: {
+          ...existing.data,
+          ...(menuItemId ? { selectedMenuItemId: menuItemId } : { selectedMenuItemId: undefined }),
+        },
+      };
+      flowNodesRef.current[index] = nextNode;
+      const flowState = flowStore.getState();
+      const internal = flowState.nodeLookup.get(menuId);
+      if (internal) {
+        flowState.nodeLookup.set(menuId, {
+          ...internal,
+          internals: { ...internal.internals, userNode: nextNode },
+        });
+      }
+      flowStore.setState({ nodes: flowNodesRef.current, nodeLookup: flowState.nodeLookup });
+    },
+    [flowStore],
+  );
+
   const updateTransientFlowPositions = useCallback(
     (changes: NodeChange<MapFlowNode>[]) => {
       const flowState = flowStore.getState();
@@ -782,6 +824,7 @@ function ApplicationMapWorkspaceInner({
         const existing = currentIndex === undefined ? undefined : current[currentIndex];
         const selected = mapNode.id === selectedNodeIdRef.current;
         const selectedFeatureForNode = selected ? selectedFeatureIdRef.current : undefined;
+        const selectedMenuItemForNode = selected ? selectedMenuItemIdRef.current : undefined;
         const apiCount = nextRuntime.apiCallCountByNodeId.get(mapNode.id) ?? 0;
         const boundApiCount = getBoundImplementationResourceCount(nextRuntime, mapNode);
         const planProgress = planSessionRef.current?.nodeStates[mapNode.id];
@@ -798,7 +841,9 @@ function ApplicationMapWorkspaceInner({
           existing.data.apiCount === apiCount &&
           existing.data.boundApiCount === boundApiCount &&
           existing.data.selectedFeatureId === selectedFeatureForNode &&
+          existing.data.selectedMenuItemId === selectedMenuItemForNode &&
           existing.data.onSelectFeature === flowSelectFeature &&
+          existing.data.onSelectMenuItem === flowSelectMenuItem &&
           existing.data.onToggleCollapsed === flowToggleCollapsed &&
           existing.data.planProgress === planProgress &&
           existing.data.planRevealIndex === planRevealIndex &&
@@ -817,7 +862,9 @@ function ApplicationMapWorkspaceInner({
           mapNode,
           selectedNodeIdRef.current,
           selectedFeatureForNode,
+          selectedMenuItemForNode,
           flowSelectFeature,
+          flowSelectMenuItem,
           flowToggleCollapsed,
           planProgress,
           planRevealIndex,
@@ -866,7 +913,14 @@ function ApplicationMapWorkspaceInner({
       replaceFlowNodes(completeNext);
       return true;
     },
-    [flowRetryPlanNode, flowSelectFeature, flowToggleCollapsed, nodeIndex, replaceFlowNodes],
+    [
+      flowRetryPlanNode,
+      flowSelectFeature,
+      flowSelectMenuItem,
+      flowToggleCollapsed,
+      nodeIndex,
+      replaceFlowNodes,
+    ],
   );
 
   const refreshInteractiveFlowEdges = useCallback(
@@ -978,6 +1032,11 @@ function ApplicationMapWorkspaceInner({
         setImplementationExpandedState(false);
         updateFlowFeatureSelection(previousId, undefined);
       }
+      if (selectedMenuItemIdRef.current) {
+        selectedMenuItemIdRef.current = undefined;
+        setSelectedMenuItemId(undefined);
+        updateFlowMenuItemSelection(previousId, undefined);
+      }
       selectedNodeIdRef.current = nodeId;
       setSelectedNodeId(nodeId);
       updateFlowSelection(previousId, nodeId);
@@ -990,6 +1049,7 @@ function ApplicationMapWorkspaceInner({
       applySelectedEdgeId,
       refreshInteractiveFlowEdges,
       updateFlowFeatureSelection,
+      updateFlowMenuItemSelection,
       updateFlowSelection,
     ],
   );
@@ -1010,9 +1070,12 @@ function ApplicationMapWorkspaceInner({
       if (previousSurfaceId !== surfaceId) {
         updateFlowSelection(previousSurfaceId, surfaceId);
         updateFlowFeatureSelection(previousSurfaceId, undefined);
+        updateFlowMenuItemSelection(previousSurfaceId, undefined);
         selectedNodeIdRef.current = surfaceId;
         setSelectedNodeId(surfaceId);
       }
+      selectedMenuItemIdRef.current = undefined;
+      setSelectedMenuItemId(undefined);
       selectedFeatureIdRef.current = featureId;
       implementationExpandedRef.current = false;
       setSelectedFeatureId(featureId);
@@ -1027,10 +1090,49 @@ function ApplicationMapWorkspaceInner({
       refreshInteractiveFlowEdges,
       requestInspectorTab,
       updateFlowFeatureSelection,
+      updateFlowMenuItemSelection,
       updateFlowSelection,
     ],
   );
   selectFeatureCallbackRef.current = selectFeature;
+
+  const selectMenuItem = useCallback(
+    (menuId: string, menuItemId: string) => {
+      const current = runtimeRef.current;
+      const menu = current?.nodesById.get(menuId);
+      if (!current || menu?.kind !== 'menu' || !menu.items.some((item) => item.id === menuItemId)) {
+        return;
+      }
+      const previousNodeId = selectedNodeIdRef.current;
+      const hadExpandedImplementation = implementationExpandedRef.current;
+      if (previousNodeId !== menuId) {
+        updateFlowSelection(previousNodeId, menuId);
+        updateFlowFeatureSelection(previousNodeId, undefined);
+        updateFlowMenuItemSelection(previousNodeId, undefined);
+        selectedNodeIdRef.current = menuId;
+        setSelectedNodeId(menuId);
+      }
+      selectedFeatureIdRef.current = undefined;
+      selectedMenuItemIdRef.current = menuItemId;
+      implementationExpandedRef.current = false;
+      setSelectedFeatureId(undefined);
+      setSelectedMenuItemId(menuItemId);
+      setImplementationExpandedState(false);
+      updateFlowMenuItemSelection(menuId, menuItemId);
+      applySelectedEdgeId(undefined);
+      if (hadExpandedImplementation) refreshInteractiveFlowEdges(current);
+      requestInspectorTab?.(APPLICATION_MAP_INSPECTOR_ID);
+    },
+    [
+      applySelectedEdgeId,
+      refreshInteractiveFlowEdges,
+      requestInspectorTab,
+      updateFlowFeatureSelection,
+      updateFlowMenuItemSelection,
+      updateFlowSelection,
+    ],
+  );
+  selectMenuItemCallbackRef.current = selectMenuItem;
 
   const markDirty = useCallback((next: boolean) => {
     dirtyRef.current = next;
@@ -1822,24 +1924,36 @@ function ApplicationMapWorkspaceInner({
         kind === 'surface'
           ? {
               ...baseNode,
-              kind,
-              surfaceKind: 'page',
+              kind: 'surface',
+              surfaceKind: surfaceKind ?? 'page',
               ...(pageType ? { pageType } : {}),
               features: [],
             }
-          : { ...baseNode, kind };
+          : kind === 'menu'
+            ? { ...baseNode, kind: 'menu', items: [] }
+            : { ...baseNode, kind };
       const patches: ApplicationMapPatch[] = [createNodeUpsertPatch(newNode)];
       if (parent) {
         const relation = relationFor(parent, newNode);
-        patches.push(
-          createEdgeUpsertPatch({
-            id: createId('edge'),
-            source: parent.id,
-            target: id,
-            relation,
-            origin: 'manual',
-          }),
-        );
+        const selectedMenuItemId = selectedMenuItemIdRef.current;
+        const sourceMenuItemId =
+          parent.kind === 'menu' &&
+          selectedMenuItemId &&
+          parent.items.some((item) => item.id === selectedMenuItemId)
+            ? selectedMenuItemId
+            : undefined;
+        if (parent.kind !== 'menu' || sourceMenuItemId) {
+          patches.push(
+            createEdgeUpsertPatch({
+              id: createId('edge'),
+              source: parent.id,
+              target: id,
+              relation,
+              ...(sourceMenuItemId ? { sourceMenuItemId } : {}),
+              origin: 'manual',
+            }),
+          );
+        }
       }
       commitRuntimeBatch(createApplicationMapPatchBatch(patches, 'add node'));
       applySelectedNodeId(id);
@@ -1936,6 +2050,89 @@ function ApplicationMapWorkspaceInner({
     [commitRuntimeBatch, refreshInteractiveFlowEdges, updateFlowFeatureSelection],
   );
 
+  const addMenuItem = useCallback(
+    (menuId: string, parentItemId?: string) => {
+      const menu = runtimeRef.current?.nodesById.get(menuId);
+      if (menu?.kind !== 'menu') return;
+      if (parentItemId && !menu.items.some((item) => item.id === parentItemId)) return;
+      const item = createEmptyApplicationMapMenuItem(createId('menu-item'));
+      if (parentItemId) item.parentItemId = parentItemId;
+      commitRuntimeBatch(
+        createApplicationMapPatchBatch([createMenuItemUpsertPatch(menuId, item)], 'add menu item'),
+      );
+      selectMenuItem(menuId, item.id);
+    },
+    [commitRuntimeBatch, selectMenuItem],
+  );
+
+  const updateMenuItem = useCallback(
+    (
+      menuId: string,
+      menuItemId: string,
+      updater: (item: ApplicationMapMenuItem) => ApplicationMapMenuItem,
+    ) => {
+      const menu = runtimeRef.current?.nodesById.get(menuId);
+      if (menu?.kind !== 'menu') return;
+      const index = menu.items.findIndex((item) => item.id === menuItemId);
+      if (index < 0) return;
+      commitRuntimeBatch(
+        createApplicationMapPatchBatch(
+          [createMenuItemUpsertPatch(menuId, updater(menu.items[index]!), index)],
+          'update menu item',
+        ),
+      );
+    },
+    [commitRuntimeBatch],
+  );
+
+  const moveMenuItem = useCallback(
+    (menuId: string, menuItemId: string, targetIndex: number, parentItemId?: string) => {
+      const menu = runtimeRef.current?.nodesById.get(menuId);
+      if (menu?.kind !== 'menu') return;
+      const from = menu.items.findIndex((item) => item.id === menuItemId);
+      const to = Math.max(0, Math.min(menu.items.length - 1, Math.trunc(targetIndex)));
+      const item = menu.items[from];
+      if (!item || to < 0) return;
+      const nextItem = { ...item };
+      if (parentItemId) nextItem.parentItemId = parentItemId;
+      else delete nextItem.parentItemId;
+      commitRuntimeBatch(
+        createApplicationMapPatchBatch(
+          [createMenuItemUpsertPatch(menuId, nextItem, to)],
+          'move menu item',
+        ),
+      );
+    },
+    [commitRuntimeBatch],
+  );
+
+  const deleteMenuItem = useCallback(
+    (menuId: string, menuItemId: string) => {
+      const current = runtimeRef.current;
+      const menu = current?.nodesById.get(menuId);
+      if (!current || menu?.kind !== 'menu') return;
+      const item = menu.items.find((candidate) => candidate.id === menuItemId);
+      if (!item) return;
+      const patches: ApplicationMapPatch[] = [createMenuItemRemovePatch(menuId, menuItemId)];
+      if (item.origin === 'scan' && item.binding?.sourceKey) {
+        patches.push(
+          createGraphMetaPatch({
+            ignoredSourceKeys: Array.from(
+              new Set([...current.graphMeta.ignoredSourceKeys, item.binding.sourceKey]),
+            ),
+          }),
+        );
+      }
+      commitRuntimeBatch(createApplicationMapPatchBatch(patches, 'delete menu item'));
+      if (selectedMenuItemIdRef.current === menuItemId) {
+        selectedMenuItemIdRef.current = undefined;
+        setSelectedMenuItemId(undefined);
+        updateFlowMenuItemSelection(menuId, undefined);
+      }
+    },
+    [commitRuntimeBatch, updateFlowMenuItemSelection],
+  );
+
   const deleteNode = useCallback(
     (nodeId: string) => {
       const current = runtimeRef.current;
@@ -2001,6 +2198,33 @@ function ApplicationMapWorkspaceInner({
       delete copy.binding;
       delete copy.observed;
       copy.syncStatus = 'planned';
+      if (copy.kind === 'surface') {
+        copy.features = copy.features.map((feature) => {
+          const duplicate = cloneApplicationMapValue(feature);
+          duplicate.id = createId('feature');
+          duplicate.origin = 'manual';
+          duplicate.syncStatus = 'planned';
+          delete duplicate.binding;
+          delete duplicate.observed;
+          return duplicate;
+        });
+      } else if (copy.kind === 'menu') {
+        const duplicateIdBySourceId = new Map(
+          copy.items.map((item) => [item.id, createId('menu-item')]),
+        );
+        copy.items = copy.items.map((item) => {
+          const duplicate = cloneApplicationMapValue(item);
+          duplicate.id = duplicateIdBySourceId.get(item.id)!;
+          duplicate.origin = 'manual';
+          duplicate.syncStatus = 'planned';
+          if (item.parentItemId) {
+            duplicate.parentItemId = duplicateIdBySourceId.get(item.parentItemId);
+          }
+          delete duplicate.binding;
+          delete duplicate.observed;
+          return duplicate;
+        });
+      }
       commitRuntimeBatch(
         createApplicationMapPatchBatch([createNodeUpsertPatch(copy)], 'duplicate node'),
       );
@@ -2473,6 +2697,10 @@ function ApplicationMapWorkspaceInner({
         selected?.kind === 'surface' && selectedFeatureId
           ? selected.features.find((item) => item.id === selectedFeatureId)
           : undefined;
+      const menuItem =
+        selected?.kind === 'menu' && selectedMenuItemId
+          ? selected.items.find((item) => item.id === selectedMenuItemId)
+          : undefined;
       const implementationResourceIds = [
         ...new Set([
           ...(feature?.implementationResourceIds ?? []),
@@ -2486,7 +2714,7 @@ function ApplicationMapWorkspaceInner({
         `当前地图 revision=${serverStateRef.current?.revision ?? 0}，基线版本=${serverStateRef.current?.baseline?.version ?? '无'}。`,
         scope === 'selection' && selected
           ? `从节点 ${selected.id}（${selected.title}）继续，只读取该节点和一层上下文，并限定在这个分支。`
-          : '从需求和现有扫描事实形成骨架，然后严格按页面逐节点串行补充页面类型、功能点、说明和待实现接口。',
+          : '从需求和现有扫描事实形成骨架，然后按菜单树与界面逐节点串行补充菜单层级、页面类型、功能点、说明和待实现接口。',
         '扫描证据保持只读；不要生成 binding/observed。每个节点使用独立幂等 patch 和 proposal revision。',
         '完成后只执行 plan_stage，不要直接提交或确认基线；请用中文提示我回到网站地图点击“确认写入地图”。',
       ].join('\n');
@@ -2503,6 +2731,7 @@ function ApplicationMapWorkspaceInner({
           mode: scope === 'selection' ? 'continue' : 'document',
           selectedNodeIds: selected ? [selected.id] : [],
           selectedFeatureIds: feature ? [feature.id] : [],
+          selectedMenuItemIds: menuItem ? [menuItem.id] : [],
           implementationResourceIds,
           context: {
             selectedTitle: selected?.title,
@@ -2515,7 +2744,14 @@ function ApplicationMapWorkspaceInner({
         feedback.notifications?.warning?.('AI Agents 当前不可用，规划提示词已复制到剪贴板');
       }
     },
-    [applicationId, commandAccess, feedback.notifications, selectedFeatureId, selectedNodeId],
+    [
+      applicationId,
+      commandAccess,
+      feedback.notifications,
+      selectedFeatureId,
+      selectedMenuItemId,
+      selectedNodeId,
+    ],
   );
 
   const realize = useCallback(
@@ -2638,15 +2874,20 @@ function ApplicationMapWorkspaceInner({
     () => ({
       addNode,
       addFeature,
+      addMenuItem,
       deleteFeature,
+      deleteMenuItem,
       updateFeature,
+      updateMenuItem,
       moveFeature,
+      moveMenuItem,
       deleteNode,
       duplicateNode,
       updateNode,
       acceptObservedNode,
       selectNode,
       selectFeature,
+      selectMenuItem,
       focusNode,
       scan,
       save,
@@ -2666,6 +2907,7 @@ function ApplicationMapWorkspaceInner({
     [
       addNode,
       addFeature,
+      addMenuItem,
       acceptObservedNode,
       askAi,
       applyPlanSession,
@@ -2674,6 +2916,7 @@ function ApplicationMapWorkspaceInner({
       controlPlan,
       deleteNode,
       deleteFeature,
+      deleteMenuItem,
       duplicateNode,
       exportDraft,
       focusNode,
@@ -2685,11 +2928,14 @@ function ApplicationMapWorkspaceInner({
       scan,
       selectNode,
       selectFeature,
+      selectMenuItem,
       setImplementationExpanded,
       undo,
       updateNode,
       updateFeature,
+      updateMenuItem,
       moveFeature,
+      moveMenuItem,
     ],
   );
 
@@ -2703,6 +2949,11 @@ function ApplicationMapWorkspaceInner({
   const planFeatureCount =
     planSession?.proposal.nodes.reduce(
       (count, node) => count + (node.kind === 'surface' ? node.features.length : 0),
+      0,
+    ) ?? 0;
+  const planMenuItemCount =
+    planSession?.proposal.nodes.reduce(
+      (count, node) => count + (node.kind === 'menu' ? node.items.length : 0),
       0,
     ) ?? 0;
   const planIsOpen = Boolean(planSession && !['discarded', 'staged'].includes(planSession.status));
@@ -2739,6 +2990,7 @@ function ApplicationMapWorkspaceInner({
       },
       selectedNodeId,
       selectedFeatureId,
+      selectedMenuItemId,
       implementationExpanded,
       planSession,
       loading,
@@ -2770,6 +3022,7 @@ function ApplicationMapWorkspaceInner({
     scanning,
     selectedNodeId,
     selectedFeatureId,
+    selectedMenuItemId,
     serverState,
     statusText,
   ]);
@@ -2986,6 +3239,9 @@ function ApplicationMapWorkspaceInner({
               ...(connection.sourceHandle?.startsWith('feature:')
                 ? { sourceFeatureId: connection.sourceHandle.slice('feature:'.length) }
                 : {}),
+              ...(connection.sourceHandle?.startsWith('menu-item:')
+                ? { sourceMenuItemId: connection.sourceHandle.slice('menu-item:'.length) }
+                : {}),
             }),
           ],
           'connect nodes',
@@ -3021,11 +3277,15 @@ function ApplicationMapWorkspaceInner({
       const sourceFeatureId = connection.sourceHandle?.startsWith('feature:')
         ? connection.sourceHandle.slice('feature:'.length)
         : undefined;
+      const sourceMenuItemId = connection.sourceHandle?.startsWith('menu-item:')
+        ? connection.sourceHandle.slice('menu-item:'.length)
+        : undefined;
       if (
         !edge ||
         (edge.source === source.id &&
           edge.target === target.id &&
-          edge.sourceFeatureId === sourceFeatureId)
+          edge.sourceFeatureId === sourceFeatureId &&
+          edge.sourceMenuItemId === sourceMenuItemId)
       )
         return;
       commitRuntimeBatch(
@@ -3037,6 +3297,7 @@ function ApplicationMapWorkspaceInner({
               target: target.id,
               relation: relationFor(source, target),
               sourceFeatureId,
+              sourceMenuItemId,
             }),
           ],
           'reconnect nodes',
@@ -3076,7 +3337,18 @@ function ApplicationMapWorkspaceInner({
     }
     const current = runtimeRef.current;
     if (!current) return false;
-    return current.nodesById.has(connection.source) && current.nodesById.has(connection.target);
+    const source = current.nodesById.get(connection.source);
+    const target = current.nodesById.get(connection.target);
+    if (!source || !target) return false;
+    if (connection.sourceHandle?.startsWith('feature:')) {
+      const featureId = connection.sourceHandle.slice('feature:'.length);
+      return source.kind === 'surface' && source.features.some((item) => item.id === featureId);
+    }
+    if (connection.sourceHandle?.startsWith('menu-item:')) {
+      const menuItemId = connection.sourceHandle.slice('menu-item:'.length);
+      return source.kind === 'menu' && source.items.some((item) => item.id === menuItemId);
+    }
+    return source.kind !== 'surface' && source.kind !== 'menu';
   }, []);
 
   const handleEdgesDelete = useCallback(
@@ -3171,7 +3443,11 @@ function ApplicationMapWorkspaceInner({
         edgeHoverFrameRef.current = undefined;
         const pointer = pendingEdgePointerRef.current;
         const edgeId = pointer
-          ? canvasEdgesRef.current?.hitTestClientPoint(pointer.clientX, pointer.clientY, 12)
+          ? canvasEdgesRef.current?.hitTestClientPoint(
+              pointer.clientX,
+              pointer.clientY,
+              hoveredEdgeIdRef.current ? 18 : 12,
+            )
           : undefined;
         applyHoveredEdgeId(edgeId);
       });
@@ -3252,8 +3528,6 @@ function ApplicationMapWorkspaceInner({
       event.dataTransfer.dropEffect = 'copy';
     }
   }, []);
-
-  const interactiveEdgeIds = useMemo(() => new Set(flowEdges.map((edge) => edge.id)), [flowEdges]);
 
   if (!applicationId) {
     return (
@@ -3490,8 +3764,8 @@ function ApplicationMapWorkspaceInner({
           <span>
             <strong>AI 规划已完成，正在预览临时方案</strong>
             <small>
-              {planSurfaceCount} 个页面 · {planFeatureCount} 个功能点 · 正式地图仍为 r
-              {serverState?.revision ?? planSession.baseRevision}
+              {planSurfaceCount} 个界面 · {planMenuItemCount} 个菜单项 · {planFeatureCount} 个功能点
+              · 正式地图仍为 r{serverState?.revision ?? planSession.baseRevision}
             </small>
           </span>
           {planSession.stageId ? (
@@ -3544,8 +3818,9 @@ function ApplicationMapWorkspaceInner({
         <ApplicationMapCanvasEdges
           ref={canvasEdgesRef}
           index={edgeIndex}
-          hiddenEdgeIds={interactiveEdgeIds}
           labelsVisible={edgeLabelsVisible}
+          hoveredEdgeId={hoveredEdgeId}
+          selectedEdgeId={selectedEdgeId}
         />
         <ApplicationMapEdgeLabelsProvider visible={edgeLabelsVisible}>
           <ReactFlow<MapFlowNode, MapFlowEdge>

@@ -63,6 +63,12 @@ export function diffApplicationMapCompactGraphs(
     after.featureIds,
     after.featureFingerprints,
   );
+  const menuItems = diffCompactRecords(
+    before.menuItemIds,
+    before.menuItemFingerprints,
+    after.menuItemIds,
+    after.menuItemFingerprints,
+  );
   const resources = diffCompactRecords(
     before.resourceIds,
     before.resourceFingerprints,
@@ -76,6 +82,9 @@ export function diffApplicationMapCompactGraphs(
     addedFeatureIds: features.added,
     removedFeatureIds: features.removed,
     changedFeatureIds: features.changed,
+    addedMenuItemIds: menuItems.added,
+    removedMenuItemIds: menuItems.removed,
+    changedMenuItemIds: menuItems.changed,
     addedEdgeIds: edges.added,
     removedEdgeIds: edges.removed,
     changedEdgeIds: edges.changed,

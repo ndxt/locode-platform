@@ -22,6 +22,7 @@ import {
   validateApplicationMapState,
   type ApplicationMapAnyGraph,
   type ApplicationMapAnyState,
+  type ApplicationMapMenuNode,
   type ApplicationMapPlanSession,
   type ApplicationMapSourceBinding,
 } from '@shenbi/application-map';
@@ -451,6 +452,7 @@ export class LocodeArtifactService {
           revision: 0,
           nodeCount: 0,
           featureCount: 0,
+          menuItemCount: 0,
           implementationResourceCount: 0,
           edgeCount: 0,
           driftCount: 0,
@@ -505,11 +507,13 @@ export class LocodeArtifactService {
     const state = await this.readApplicationMapState();
     const nodeIds = (input.nodeIds ?? []).map((id) => id.trim()).filter(Boolean);
     const featureIds = (input.featureIds ?? []).map((id) => id.trim()).filter(Boolean);
+    const menuItemIds = (input.menuItemIds ?? []).map((id) => id.trim()).filter(Boolean);
     const depth = Math.max(0, Math.min(8, Math.trunc(input.depth ?? 1)));
-    const focused = nodeIds.length > 0 || featureIds.length > 0;
+    const focused = nodeIds.length > 0 || featureIds.length > 0 || menuItemIds.length > 0;
     const draft = selectApplicationMapGraph(state.draft, {
       nodeIds,
       featureIds,
+      menuItemIds,
       depth,
       includeImplementationResources:
         input.includeImplementationResources === true || input.includeApiNodes === true,
@@ -522,6 +526,7 @@ export class LocodeArtifactService {
         ? { baseline: cloneApplicationMapValue(state.baseline) }
         : {}),
       ...(nodeIds.length > 0 ? { selectedNodeIds: nodeIds } : {}),
+      ...(menuItemIds.length > 0 ? { selectedMenuItemIds: menuItemIds } : {}),
     };
   }
 
@@ -1247,11 +1252,13 @@ export class LocodeArtifactService {
     const result = await this.menuService.commitStage(stageId);
     const warnings: string[] = [];
     for (const operation of staged?.payload.operations ?? []) {
-      const nodeId = normalizeString(operation.applicationMapNodeId);
+      const menuItemId =
+        normalizeString(operation.applicationMapMenuItemId) ??
+        normalizeString(operation.applicationMapNodeId);
       const moduleId = normalizeString(operation.moduleId);
-      if (!nodeId || !moduleId || !['create', 'update', 'move'].includes(operation.action))
+      if (!menuItemId || !moduleId || !['create', 'update', 'move'].includes(operation.action))
         continue;
-      const warning = await this.bindGeneratedResourceToApplicationMap(nodeId, {
+      const warning = await this.bindGeneratedMenuItemToApplicationMap(menuItemId, {
         type: 'menu',
         refId: moduleId,
         sourceKey: `menu:${moduleId}`,
@@ -2484,34 +2491,90 @@ export class LocodeArtifactService {
   ): Promise<import('./types.js').LocodeMenuOperationIssue[]> {
     const state = await this.tryReadApplicationMapState();
     if (!state?.baseline) return [];
-    const nodes = new Map(state.baseline.graph.nodes.map((node) => [node.id, node]));
+    const baseline = state.baseline;
+    const nodes = new Map(baseline.graph.nodes.map((node) => [node.id, node]));
     return operations.flatMap((operation, operationIndex) => {
       if (!['create', 'update', 'move'].includes(operation.action)) return [];
-      const nodeId = normalizeString(operation.applicationMapNodeId);
+      const legacyNodeId = normalizeString(operation.applicationMapNodeId);
+      const menuItemId = normalizeString(operation.applicationMapMenuItemId) ?? legacyNodeId;
       const reason = normalizeString(operation.deviationReason);
-      if (!nodeId) {
+      if (!menuItemId) {
         return [
           {
             operationIndex,
             severity: 'warning' as const,
-            message: `已确认应用地图基线 v${state.baseline!.version}，但菜单操作未指定 applicationMapNodeId。${reason ? ` 偏离原因：${reason}` : ''}`,
+            message: `已确认应用地图基线 v${baseline.version}，但菜单操作未指定 applicationMapMenuItemId。${reason ? ` 偏离原因：${reason}` : ''}`,
           },
         ];
       }
-      const node = nodes.get(nodeId);
-      if (!node || node.kind !== 'menu') {
+      if (isLegacyApplicationMapState(state)) {
+        const node = legacyNodeId ? nodes.get(legacyNodeId) : undefined;
+        if (node?.kind === 'menu') return [];
         return [
           {
             operationIndex,
             severity: 'warning' as const,
             message: node
               ? `规划节点 ${node.title} 不是菜单节点。${reason ? ` 偏离原因：${reason}` : ''}`
-              : `规划节点 ${nodeId} 不在当前基线中。${reason ? ` 偏离原因：${reason}` : ''}`,
+              : `规划节点 ${legacyNodeId ?? menuItemId} 不在当前基线中。${reason ? ` 偏离原因：${reason}` : ''}`,
+          },
+        ];
+      }
+      const menu = baseline.graph.nodes.find(
+        (node): node is ApplicationMapMenuNode =>
+          node.kind === 'menu' &&
+          'items' in node &&
+          node.items.some((item) => item.id === menuItemId),
+      );
+      if (!menu) {
+        return [
+          {
+            operationIndex,
+            severity: 'warning' as const,
+            message: `规划菜单项 ${menuItemId} 不在当前基线中。${reason ? ` 偏离原因：${reason}` : ''}`,
           },
         ];
       }
       return [];
     });
+  }
+
+  private async bindGeneratedMenuItemToApplicationMap(
+    menuItemId: string,
+    binding: ApplicationMapSourceBinding,
+  ): Promise<string | undefined> {
+    try {
+      const state = await this.readApplicationMapState();
+      if (isLegacyApplicationMapState(state)) {
+        return await this.bindGeneratedResourceToApplicationMap(menuItemId, binding);
+      }
+      const draft = cloneApplicationMapValue(state.draft);
+      const menu = draft.nodes.find(
+        (node) => node.kind === 'menu' && node.items.some((item) => item.id === menuItemId),
+      );
+      if (!menu || menu.kind !== 'menu') {
+        return `地图规划菜单项 ${menuItemId} 已不存在，菜单已生成但未自动绑定。`;
+      }
+      const itemIndex = menu.items.findIndex((item) => item.id === menuItemId);
+      const item = menu.items[itemIndex]!;
+      if (item.binding?.refId === binding.refId) return undefined;
+      if (item.binding?.refId && item.binding.refId !== binding.refId) {
+        return `地图菜单项 ${item.title} 已绑定 ${item.binding.refId}，菜单 ${binding.refId} 已生成但绑定待人工处理。`;
+      }
+      menu.items[itemIndex] = { ...item, binding, syncStatus: 'unreviewed' };
+      const next = await this.client.request<ApplicationMapAnyState>(
+        `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
+        {
+          method: 'PUT',
+          body: { expectedRevision: state.revision, schemaVersion: 2, draft },
+        },
+      );
+      this.applicationContextCache = undefined;
+      await this.writeMcpApplicationMapChange(next.revision);
+      return undefined;
+    } catch (error) {
+      return `菜单已生成，但应用地图菜单项自动绑定失败：${error instanceof Error ? error.message : String(error)}`;
+    }
   }
 
   private async bindGeneratedResourceToApplicationMap(
@@ -3437,6 +3500,9 @@ function summarizeApplicationMapState(state: ApplicationMapAnyState): LocodeAppl
   const features = v2
     ? state.draft.nodes.flatMap((node) => (node.kind === 'surface' ? node.features : []))
     : [];
+  const menuItems = v2
+    ? state.draft.nodes.flatMap((node) => (node.kind === 'menu' ? node.items : []))
+    : [];
   return {
     available: true,
     schemaVersion: state.schemaVersion,
@@ -3444,6 +3510,7 @@ function summarizeApplicationMapState(state: ApplicationMapAnyState): LocodeAppl
     ...(state.baseline ? { baselineVersion: state.baseline.version } : {}),
     nodeCount: state.draft.nodes.length,
     featureCount: features.length,
+    menuItemCount: menuItems.length,
     implementationResourceCount: v2 ? state.draft.implementationResources.length : 0,
     edgeCount: state.draft.edges.length,
     driftCount:
@@ -3451,6 +3518,8 @@ function summarizeApplicationMapState(state: ApplicationMapAnyState): LocodeAppl
         ['drift', 'missing', 'unreviewed'].includes(node.syncStatus),
       ).length +
       features.filter((feature) => ['drift', 'missing', 'unreviewed'].includes(feature.syncStatus))
+        .length +
+      menuItems.filter((item) => ['drift', 'missing', 'unreviewed'].includes(item.syncStatus))
         .length +
       (v2
         ? state.draft.implementationResources.filter((resource) =>
@@ -3466,18 +3535,28 @@ function selectApplicationMapGraph(
   input: {
     nodeIds: string[];
     featureIds: string[];
+    menuItemIds: string[];
     depth: number;
     includeImplementationResources: boolean;
   },
 ): ApplicationMapAnyGraph {
   const graph = cloneApplicationMapValue(source);
   const isV2 = 'implementationResources' in graph;
-  const focused = input.nodeIds.length > 0 || input.featureIds.length > 0;
+  const focused =
+    input.nodeIds.length > 0 || input.featureIds.length > 0 || input.menuItemIds.length > 0;
   const requestedNodeIds = [...input.nodeIds];
   if (isV2 && input.featureIds.length > 0) {
     const featureIds = new Set(input.featureIds);
     for (const node of graph.nodes) {
       if (node.kind === 'surface' && node.features.some((feature) => featureIds.has(feature.id))) {
+        requestedNodeIds.push(node.id);
+      }
+    }
+  }
+  if (isV2 && input.menuItemIds.length > 0) {
+    const menuItemIds = new Set(input.menuItemIds);
+    for (const node of graph.nodes) {
+      if (node.kind === 'menu' && node.items.some((item) => menuItemIds.has(item.id))) {
         requestedNodeIds.push(node.id);
       }
     }
@@ -3517,6 +3596,26 @@ function selectApplicationMapGraph(
         }
       }
     }
+    const menuItemFilter = new Set(input.menuItemIds);
+    if (menuItemFilter.size > 0) {
+      for (const node of graph.nodes) {
+        if (node.kind === 'menu') {
+          const selected = new Set(menuItemFilter);
+          for (const item of node.items) {
+            if (!selected.has(item.id)) continue;
+            let parentId = item.parentItemId;
+            while (parentId && !selected.has(parentId)) {
+              selected.add(parentId);
+              parentId = node.items.find((candidate) => candidate.id === parentId)?.parentItemId;
+            }
+          }
+          node.items = node.items.filter((item) => selected.has(item.id));
+        }
+      }
+      graph.edges = graph.edges.filter(
+        (edge) => !edge.sourceMenuItemId || menuItemFilter.has(edge.sourceMenuItemId),
+      );
+    }
     const referencedResourceIds = new Set(
       graph.nodes.flatMap((node) =>
         node.kind === 'surface'
@@ -3547,6 +3646,10 @@ function selectApplicationMapGraph(
         !isV2 ||
         input.featureIds.length === 0 ||
         input.featureIds.includes(diagnostic.featureId)) &&
+      (!diagnostic.menuItemId ||
+        !isV2 ||
+        input.menuItemIds.length === 0 ||
+        input.menuItemIds.includes(diagnostic.menuItemId)) &&
       (!diagnostic.resourceId ||
         (isV2 && graph.implementationResources.some((item) => item.id === diagnostic.resourceId))),
   );
@@ -3561,6 +3664,9 @@ function emptyApplicationMapDiff(): import('@shenbi/application-map').Applicatio
     addedFeatureIds: [],
     removedFeatureIds: [],
     changedFeatureIds: [],
+    addedMenuItemIds: [],
+    removedMenuItemIds: [],
+    changedMenuItemIds: [],
     addedEdgeIds: [],
     removedEdgeIds: [],
     changedEdgeIds: [],

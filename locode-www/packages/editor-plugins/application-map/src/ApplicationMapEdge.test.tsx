@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@xyflow/react', async () => {
@@ -53,48 +53,22 @@ function renderEdge(
 }
 
 describe('ApplicationMapEdge', () => {
-  it('uses the relation color, shared Bézier path and an expanded hit width', () => {
+  it('keeps only a transparent expanded hit path with the shared Bézier geometry', () => {
     renderEdge();
 
     const path = screen.getByTestId('base-edge-route-edge');
-    expect(path).toHaveStyle({ stroke: '#3b82f6' });
+    expect(path).toHaveStyle({ stroke: 'transparent' });
     expect(path).toHaveAttribute('data-interaction-width', '24');
     expect(path.getAttribute('data-path')).toMatch(/^M 248,60 C /);
   });
 
-  it('shows labels only at detailed zoom, hover, or selection', () => {
-    const hidden = renderEdge({ labelsVisible: false });
+  it('never duplicates the Canvas-owned visible cable or label in SVG', () => {
+    const hidden = renderEdge({ labelsVisible: false, selected: true });
     expect(screen.queryByText('路由')).not.toBeInTheDocument();
-
-    const cable = hidden.container.querySelector('.application-map-edge__cable');
-    expect(cable).not.toBeNull();
-    fireEvent.mouseEnter(cable!);
-    expect(screen.getByText('路由')).toBeInTheDocument();
-    fireEvent.mouseLeave(cable!);
-    expect(screen.queryByText('路由')).not.toBeInTheDocument();
+    expect(hidden.container.querySelector('.application-map-edge__cable')).toBeNull();
     hidden.unmount();
 
-    renderEdge({ labelsVisible: false, selected: true });
-    expect(screen.getByText('路由')).toBeInTheDocument();
-  });
-
-  it('shows an unselected label when the zoom LOD enables labels', () => {
     renderEdge({ labelsVisible: true });
-    expect(screen.getByText('路由')).toBeInTheDocument();
-  });
-
-  it('renders the action label together with its drawer presentation badge', () => {
-    render(
-      <ApplicationMapEdgeLabelsProvider visible>
-        <ApplicationMapEdge
-          {...edgeProps}
-          label="查看详情"
-          data={{ relation: 'opens', syncStatus: 'in-sync', presentation: 'drawer' }}
-        />
-      </ApplicationMapEdgeLabelsProvider>,
-    );
-
-    expect(screen.getByText('查看详情')).toBeInTheDocument();
-    expect(screen.getByText('抽屉')).toHaveClass('application-map-edge__presentation', 'is-drawer');
+    expect(screen.queryByText('路由')).not.toBeInTheDocument();
   });
 });

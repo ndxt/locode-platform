@@ -17,10 +17,17 @@ import {
 } from 'lucide-react';
 import type {
   ApplicationMapImplementationResource,
+  ApplicationMapMenuItem,
   ApplicationMapNode as ApplicationMapNodeContract,
   ApplicationMapPlanNodeProgress,
 } from '@shenbi/application-map';
-import { getApplicationMapNodeSize } from './edge-geometry';
+import {
+  APPLICATION_MAP_FEATURES_TOP,
+  APPLICATION_MAP_MENU_ITEMS_TOP,
+  getApplicationMapFeatureAnchorY,
+  getApplicationMapMenuItemAnchorY,
+  getApplicationMapNodeSize,
+} from './edge-geometry';
 import { getApplicationMapPageType, getApplicationMapPageTypeLabel } from './page-types';
 
 export interface ApplicationMapFlowNodeData extends Record<string, unknown> {
@@ -29,11 +36,29 @@ export interface ApplicationMapFlowNodeData extends Record<string, unknown> {
   boundApiCount?: number | undefined;
   implementationResource?: ApplicationMapImplementationResource | undefined;
   selectedFeatureId?: string | undefined;
+  selectedMenuItemId?: string | undefined;
   onSelectFeature?: ((surfaceId: string, featureId: string) => void) | undefined;
+  onSelectMenuItem?: ((menuId: string, menuItemId: string) => void) | undefined;
   onToggleCollapsed?: ((surfaceId: string) => void) | undefined;
   planProgress?: ApplicationMapPlanNodeProgress | undefined;
   planRevealIndex?: number | undefined;
   onRetryPlanNode?: ((surfaceId: string) => void) | undefined;
+}
+
+function getMenuItemDepth(
+  items: readonly ApplicationMapMenuItem[],
+  item: ApplicationMapMenuItem,
+): number {
+  const byId = new Map(items.map((candidate) => [candidate.id, candidate]));
+  const visited = new Set([item.id]);
+  let parentId = item.parentItemId;
+  let depth = 0;
+  while (parentId && !visited.has(parentId) && depth < 8) {
+    visited.add(parentId);
+    depth += 1;
+    parentId = byId.get(parentId)?.parentItemId;
+  }
+  return depth;
 }
 
 const STATUS_LABELS: Record<ApplicationMapNodeContract['syncStatus'], string> = {
@@ -119,6 +144,7 @@ function ApplicationMapNodeComponent({ data, selected }: NodeProps) {
       ? [...new Set((node.observed?.components ?? []).map((component) => component.label))]
       : [];
   const featureRows = node.kind === 'surface' && node.collapsed !== true ? node.features : [];
+  const menuRows = node.kind === 'menu' ? node.items : [];
   const pageType = node.kind === 'surface' ? getApplicationMapPageType(node) : undefined;
   const nodeSize = getApplicationMapNodeSize(node);
   const planProgress = typedData.planProgress;
@@ -203,6 +229,7 @@ function ApplicationMapNodeComponent({ data, selected }: NodeProps) {
           <div
             className={`application-map-node__features${node.collapsed === true ? ' is-collapsed' : ''}`}
             aria-label={`${node.title}功能点`}
+            style={{ top: APPLICATION_MAP_FEATURES_TOP }}
           >
             {planProgress?.status === 'failed' ? (
               <button
@@ -237,23 +264,47 @@ function ApplicationMapNodeComponent({ data, selected }: NodeProps) {
                     typedData.onSelectFeature?.(node.id, feature.id);
                   }}
                   title={feature.descriptionMarkdown || feature.title}
+                  data-sync-status={feature.syncStatus}
                 >
                   <span>{feature.title}</span>
-                  <i
-                    className={`application-map-sync-dot application-map-sync-dot--${feature.syncStatus}`}
-                  />
-                  <Handle
-                    id={`feature:${feature.id}`}
-                    className="application-map-node__handle application-map-node__feature-handle"
-                    type="source"
-                    position={Position.Right}
-                    isConnectable
-                  />
                 </button>
               ))
             )}
           </div>
         </>
+      ) : node.kind === 'menu' ? (
+        <div
+          className="application-map-node__menu-items"
+          aria-label={`${node.title}菜单项`}
+          style={{ top: APPLICATION_MAP_MENU_ITEMS_TOP }}
+        >
+          {menuRows.length === 0 ? (
+            <span className="application-map-node__menu-empty">暂无菜单项</span>
+          ) : (
+            menuRows.map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                className={typedData.selectedMenuItemId === item.id ? 'is-active' : undefined}
+                data-menu-item-id={item.id}
+                data-sync-status={item.syncStatus}
+                data-root={item.parentItemId ? undefined : 'true'}
+                style={{ paddingLeft: 8 + getMenuItemDepth(menuRows, item) * 14 }}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  typedData.onSelectMenuItem?.(node.id, item.id);
+                }}
+                title={item.descriptionMarkdown || item.title}
+              >
+                <span className="application-map-node__menu-branch" aria-hidden="true">
+                  {item.parentItemId ? '└' : '•'}
+                </span>
+                <span>{item.title}</span>
+              </button>
+            ))
+          )}
+        </div>
       ) : (
         <div className="application-map-node__summary" title={summary}>
           {summary}
@@ -278,9 +329,33 @@ function ApplicationMapNodeComponent({ data, selected }: NodeProps) {
           ) : (
             <span>{node.features.length} 个功能点</span>
           )
+        ) : node.kind === 'menu' ? (
+          <span>{node.items.length} 个菜单项</span>
         ) : null}
       </footer>
-      {node.kind !== 'surface' ? (
+      {featureRows.map((feature) => (
+        <Handle
+          key={`feature-handle:${feature.id}`}
+          id={`feature:${feature.id}`}
+          className="application-map-node__handle application-map-node__row-handle"
+          type="source"
+          position={Position.Right}
+          style={{ top: getApplicationMapFeatureAnchorY(node, feature.id) }}
+          isConnectable
+        />
+      ))}
+      {menuRows.map((item) => (
+        <Handle
+          key={`menu-item-handle:${item.id}`}
+          id={`menu-item:${item.id}`}
+          className="application-map-node__handle application-map-node__row-handle"
+          type="source"
+          position={Position.Right}
+          style={{ top: getApplicationMapMenuItemAnchorY(node, item.id) }}
+          isConnectable
+        />
+      ))}
+      {node.kind !== 'surface' && node.kind !== 'menu' ? (
         <Handle className="application-map-node__handle" type="source" position={Position.Right} />
       ) : null}
     </article>

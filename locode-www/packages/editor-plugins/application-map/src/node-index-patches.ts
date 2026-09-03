@@ -19,6 +19,8 @@ export function syncApplicationMapPatchesToNodeIndex(
       syncNode(index, nextRuntime, patch.nodeId);
     } else if (patch.kind === 'node') {
       syncNode(index, nextRuntime, patch.action === 'upsert' ? patch.node.id : patch.nodeId);
+    } else if (patch.kind === 'menu-item') {
+      syncNode(index, nextRuntime, patch.menuId);
     }
   }
 }

@@ -125,6 +125,13 @@ export function createLocodeAgentPlugin(
                     ),
                   }
                 : {}),
+              ...(Array.isArray(record.selectedMenuItemIds)
+                ? {
+                    selectedMenuItemIds: record.selectedMenuItemIds.filter(
+                      (item): item is string => typeof item === 'string',
+                    ),
+                  }
+                : {}),
               ...(Array.isArray(record.implementationResourceIds)
                 ? {
                     implementationResourceIds: record.implementationResourceIds.filter(

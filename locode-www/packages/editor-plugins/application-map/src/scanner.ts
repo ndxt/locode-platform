@@ -7,6 +7,8 @@ import {
   type ApplicationMapFeaturePoint,
   type ApplicationMapGraph,
   type ApplicationMapImplementationResource,
+  type ApplicationMapMenuItem,
+  type ApplicationMapMenuNode,
   type ApplicationMapNode,
   type ApplicationMapNodeKind,
   type ApplicationMapObservedComponent,
@@ -233,6 +235,7 @@ function newNode(input: {
   if (input.kind === 'surface') {
     return { ...base, kind: 'surface', surfaceKind: input.surfaceKind ?? 'page', features: [] };
   }
+  if (input.kind === 'menu') return { ...base, kind: 'menu', items: [] };
   return { ...base, kind: input.kind };
 }
 
@@ -267,11 +270,11 @@ function addEdge(
   options: {
     label?: string;
     sourceFeatureId?: string;
-    presentation?: ApplicationMapPresentation;
+    sourceMenuItemId?: string;
   } = {},
 ): void {
   if (source === target) return;
-  const identity = `${source}:${options.sourceFeatureId ?? ''}:${relation}:${target}:${sourceKey}`;
+  const identity = `${source}:${options.sourceFeatureId ?? options.sourceMenuItemId ?? ''}:${relation}:${target}:${sourceKey}`;
   if (context.edgeKeys.has(identity)) return;
   context.edgeKeys.add(identity);
   context.graph.edges.push({
@@ -284,9 +287,7 @@ function addEdge(
     syncStatus: 'in-sync',
     ...(options.label ? { label: options.label } : {}),
     ...(options.sourceFeatureId ? { sourceFeatureId: options.sourceFeatureId } : {}),
-    ...(options.presentation && options.presentation !== 'page'
-      ? { presentation: options.presentation }
-      : {}),
+    ...(options.sourceMenuItemId ? { sourceMenuItemId: options.sourceMenuItemId } : {}),
   });
 }
 
@@ -347,7 +348,7 @@ function ensureDialogSurface(
     context,
     newNode({
       kind: 'surface',
-      surfaceKind: 'page',
+      surfaceKind: component === 'Modal' ? 'modal' : 'drawer',
       sourceKey,
       bindingType: 'schema-node',
       refId: dialogId,
@@ -892,7 +893,6 @@ function addFeature(
       {
         label: title,
         sourceFeatureId: feature.id,
-        presentation: transition.presentation,
       },
     );
   }
@@ -1358,28 +1358,64 @@ export async function scanApplicationMap(
   addEdge(context, application.id, entry.id, 'contains', `edge:${application.id}:${entry.id}`);
 
   const menus = normalizeMenus(menuPayload);
-  const menuNodes = new Map<string, ApplicationMapNode>();
-  for (const menu of menus) {
-    const node = addNode(
+  if (menus.length > 0) {
+    const menuTree = addNode(
       context,
       newNode({
         kind: 'menu',
-        sourceKey: `menu:${menu.id}`,
-        bindingType: 'menu',
-        refId: menu.id,
-        title: menu.name,
-        descriptionMarkdown: menu.description,
+        sourceKey: `menu-tree:${entry.binding?.refId ?? entry.id}`,
+        bindingType: 'application',
+        refId: entry.binding?.refId ?? entry.id,
+        title: `${entry.title.replace(/\s*入口$/, '').trim()}菜单`,
       }),
-    );
-    menuNodes.set(menu.id, node);
-  }
-  for (const menu of menus) {
-    const menuNode = menuNodes.get(menu.id)!;
-    const parent = menu.parentId ? menuNodes.get(menu.parentId) : undefined;
-    addEdge(context, parent?.id ?? entry.id, menuNode.id, 'routes', `menu-route:${menu.id}`);
-    if (menu.pageCode) {
-      const page = ensurePageSurface(context, menu.pageCode);
-      addEdge(context, menuNode.id, page.id, 'routes', `menu-page:${menu.id}:${menu.pageCode}`);
+    ) as ApplicationMapMenuNode;
+    const menuIds = new Set(menus.map((menu) => menu.id));
+    menuTree.items = menus.map((menu): ApplicationMapMenuItem => {
+      const sourceKey = `menu:${menu.id}`;
+      return {
+        id: menu.id,
+        ...(menu.parentId && menuIds.has(menu.parentId) ? { parentItemId: menu.parentId } : {}),
+        title: menu.name,
+        descriptionMarkdown: menu.description ?? '',
+        origin: 'scan',
+        binding: {
+          type: 'menu',
+          refId: menu.id,
+          sourceKey,
+        },
+        observed: {
+          fingerprint: fingerprintApplicationMapValue({
+            parentItemId: menu.parentId,
+            title: menu.name,
+            descriptionMarkdown: menu.description ?? '',
+            pageCode: menu.pageCode,
+          }),
+          scannedAt: context.scannedAt,
+          title: menu.name,
+          ...(menu.description ? { descriptionMarkdown: menu.description } : {}),
+          metadata: {
+            ...(menu.parentId ? { parentItemId: menu.parentId } : {}),
+            ...(menu.pageCode ? { pageCode: menu.pageCode } : {}),
+          },
+        },
+        syncStatus: 'in-sync',
+      };
+    });
+    if (menuTree.observed) {
+      menuTree.observed.fingerprint = fingerprintApplicationMapValue(
+        menuTree.items.map((item) => item.observed?.fingerprint),
+      );
+      menuTree.observed.metadata = { menuItemCount: menuTree.items.length };
+    }
+    addEdge(context, entry.id, menuTree.id, 'contains', `menu-tree:${entry.id}`);
+    for (const menu of menus) {
+      if (menu.pageCode) {
+        const page = ensurePageSurface(context, menu.pageCode);
+        addEdge(context, menuTree.id, page.id, 'routes', `menu-page:${menu.id}:${menu.pageCode}`, {
+          sourceMenuItemId: menu.id,
+          label: menu.name,
+        });
+      }
     }
   }
 

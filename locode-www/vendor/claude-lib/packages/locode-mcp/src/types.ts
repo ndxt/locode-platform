@@ -50,6 +50,7 @@ export type LocodeReactPageCodeUseCase = 'explicit-user-confirmed' | 'json-impra
 export interface LocodeApplicationMapGetInput {
   nodeIds?: string[];
   featureIds?: string[];
+  menuItemIds?: string[];
   depth?: number;
   includeImplementationResources?: boolean;
   /** @deprecated Use includeImplementationResources. */
@@ -64,6 +65,7 @@ export interface LocodeApplicationMapSummary {
   baselineVersion?: number;
   nodeCount: number;
   featureCount: number;
+  menuItemCount: number;
   implementationResourceCount: number;
   edgeCount: number;
   driftCount: number;
@@ -81,6 +83,7 @@ export interface LocodeApplicationMapGetResult {
   };
   baseline?: ApplicationMapAnyState['baseline'];
   selectedNodeIds?: string[];
+  selectedMenuItemIds?: string[];
 }
 
 export interface LocodeApplicationMapValidateInput {
@@ -221,6 +224,7 @@ export interface LocodeMenuOperation {
   index?: number;
   orderedModuleIds?: string[];
   applicationMapNodeId?: string;
+  applicationMapMenuItemId?: string;
   deviationReason?: string;
 }
 

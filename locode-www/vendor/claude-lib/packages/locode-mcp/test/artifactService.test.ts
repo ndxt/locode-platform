@@ -2301,6 +2301,119 @@ test('Locode menu create stages then commits module and hidden permission API', 
   assert.equal(applicationMapState.draft.nodes[0]?.syncStatus, 'unreviewed');
 });
 
+test('Locode menu create binds the generated module to a planned v2 menu item', async () => {
+  let applicationMapState = {
+    schemaVersion: 2 as const,
+    revision: 3,
+    draft: {
+      id: 'app1_application_map',
+      applicationId: 'app1',
+      name: '测试应用 · 应用地图',
+      layoutDirection: 'horizontal' as const,
+      viewport: { x: 0, y: 0, zoom: 1 },
+      nodes: [
+        {
+          id: 'planned-menu-tree',
+          kind: 'menu' as const,
+          title: 'Web 菜单',
+          descriptionMarkdown: '',
+          position: { x: 0, y: 0 },
+          items: [
+            {
+              id: 'planned-menu-item',
+              title: '新增菜单',
+              descriptionMarkdown: '打开用户列表。',
+              origin: 'ai' as const,
+              syncStatus: 'planned' as const,
+            },
+          ],
+          syncStatus: 'planned' as const,
+        },
+      ],
+      edges: [],
+      implementationResources: [],
+      ignoredSourceKeys: [],
+      diagnostics: [],
+      unlinkedResources: [],
+    },
+  };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [
+          {
+            moduleId: 'root',
+            applicationId: 'app1',
+            moduleName: '根菜单',
+            preModuleId: 'app1',
+            orderInd: 1,
+          },
+        ],
+      });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft/module/new-v2')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    if (parsed.pathname.endsWith('/app/module/applicationMap/app1')) {
+      if (method === 'PUT') {
+        const input = body as {
+          expectedRevision: number;
+          schemaVersion: number;
+          draft: typeof applicationMapState.draft;
+        };
+        assert.equal(input.expectedRevision, applicationMapState.revision);
+        assert.equal(input.schemaVersion, 2);
+        applicationMapState = {
+          schemaVersion: 2,
+          revision: applicationMapState.revision + 1,
+          draft: input.draft,
+        };
+      }
+      return jsonResponse({ code: 0, data: applicationMapState });
+    }
+    return jsonResponse({ code: 0, data: body ?? {} });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const stage = await service.stageMenuOperations([
+    {
+      action: 'create',
+      moduleId: 'new-v2',
+      moduleName: '新增菜单',
+      parentId: 'root',
+      pageCode: 'page1',
+      applicationMapMenuItemId: 'planned-menu-item',
+    },
+  ]);
+  assert.equal(stage.ok, true);
+  await service.commitMenuStage(stage.stageId!);
+
+  const menu = applicationMapState.draft.nodes[0];
+  assert.equal(menu?.kind, 'menu');
+  assert.deepEqual(menu?.kind === 'menu' ? menu.items[0]?.binding : undefined, {
+    type: 'menu',
+    refId: 'new-v2',
+    sourceKey: 'menu:new-v2',
+  });
+  assert.equal(menu?.kind === 'menu' ? menu.items[0]?.syncStatus : undefined, 'unreviewed');
+  assert.equal(applicationMapState.revision, 4);
+});
+
 test('Locode menu update commits module changes and syncs existing hidden API', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
   const fetchImpl: typeof fetch = async (url, init) => {

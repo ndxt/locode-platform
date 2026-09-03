@@ -163,14 +163,21 @@ describe('scanApplicationMap', () => {
     expect(graph.nodes.some((node) => ['module', 'api', 'interaction'].includes(node.kind))).toBe(
       false,
     );
-    const modalEdge = graph.edges.find((edge) => edge.presentation === 'modal');
+    const modalEdge = graph.edges.find(
+      (edge) =>
+        edge.relation === 'opens' &&
+        graph.nodes.some(
+          (node) =>
+            node.id === edge.target && node.kind === 'surface' && node.surfaceKind === 'modal',
+        ),
+    );
     const modal = graph.nodes.find((node) => node.id === modalEdge?.target);
     expect(modalEdge?.label).toBe('新增申请');
     expect(modal?.kind === 'surface' ? modal.observed?.components : []).toEqual(
       expect.arrayContaining([expect.objectContaining({ kind: 'form' })]),
     );
     expect(modal?.kind === 'surface' ? modal.features.map((feature) => feature.title) : []).toEqual(
-      expect.arrayContaining(['填写表单', '新增考勤申请', '关闭界面']),
+      expect.arrayContaining(['填写申请', '新增考勤申请', '关闭界面']),
     );
     expect(modal?.kind === 'surface' ? modal.observed?.metadata?.inferredPageType : undefined).toBe(
       'form',
@@ -263,11 +270,27 @@ describe('scanApplicationMap', () => {
 
     expect(graph.nodes.filter((node) => node.kind === 'application')).toHaveLength(1);
     expect(graph.nodes.filter((node) => node.kind === 'entry')).toHaveLength(1);
-    expect(graph.nodes.filter((node) => node.kind === 'menu')).toHaveLength(3);
+    const menuTrees = graph.nodes.filter((node) => node.kind === 'menu');
+    expect(menuTrees).toHaveLength(1);
+    expect(menuTrees[0]?.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'menu-root', title: '事项管理' }),
+        expect.objectContaining({ id: 'menu-list', parentItemId: 'menu-root' }),
+        expect.objectContaining({ id: 'menu-reuse', parentItemId: 'menu-root' }),
+      ]),
+    );
+    expect(
+      graph.edges.filter((edge) => edge.source === menuTrees[0]?.id && edge.relation === 'routes'),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ sourceMenuItemId: 'menu-list' }),
+        expect.objectContaining({ sourceMenuItemId: 'menu-reuse' }),
+      ]),
+    );
     const surfaces = graph.nodes.filter((node) => node.kind === 'surface');
-    expect(surfaces.filter((node) => node.surfaceKind === 'page')).toHaveLength(4);
-    expect(surfaces.filter((node) => node.surfaceKind === 'modal')).toHaveLength(0);
-    expect(surfaces.filter((node) => node.surfaceKind === 'drawer')).toHaveLength(0);
+    expect(surfaces.filter((node) => node.surfaceKind === 'page')).toHaveLength(2);
+    expect(surfaces.filter((node) => node.surfaceKind === 'modal')).toHaveLength(1);
+    expect(surfaces.filter((node) => node.surfaceKind === 'drawer')).toHaveLength(1);
     expect(
       graph.nodes.every((node) => ['application', 'entry', 'menu', 'surface'].includes(node.kind)),
     ).toBe(true);
@@ -302,8 +325,7 @@ describe('scanApplicationMap', () => {
     expect(graph.edges.filter((edge) => edge.relation === 'opens').length).toBeGreaterThanOrEqual(
       2,
     );
-    expect(graph.edges.some((edge) => edge.presentation === 'modal')).toBe(true);
-    expect(graph.edges.some((edge) => edge.presentation === 'drawer')).toBe(true);
+    expect(graph.edges.every((edge) => edge.presentation === undefined)).toBe(true);
     expect(graph.edges.filter((edge) => edge.sourceFeatureId)).not.toHaveLength(0);
     expect(graph.diagnostics.some((item) => item.code === 'MAP_DYNAMIC_NAVIGATION_REFERENCE')).toBe(
       true,
@@ -312,6 +334,63 @@ describe('scanApplicationMap', () => {
     expect(graph.unlinkedResources).toEqual([
       expect.objectContaining({ id: 'orphan', type: 'react-page' }),
     ]);
+    expect(validateApplicationMapGraph(graph)).toMatchObject({ ok: true, issues: [] });
+  });
+
+  it('把弹框内嵌页面内容合入复合界面且不创建重复页面节点', async () => {
+    const context = createContext({
+      p1: {
+        id: 'p1',
+        name: '会议列表',
+        body: {
+          id: 'open-detail',
+          component: 'Button',
+          props: { title: '查看会议详情' },
+          events: { onClick: { type: 'drawer', id: 'meeting-detail' } },
+        },
+        dialogs: [
+          {
+            id: 'meeting-detail',
+            component: 'Drawer',
+            props: { title: '会议详情' },
+            children: {
+              id: 'detail-model',
+              component: 'Model',
+              props: { fileId: 'p2' },
+            },
+          },
+        ],
+      },
+      p2: {
+        id: 'p2',
+        name: '会议详情内页',
+        body: {
+          id: 'meeting-descriptions',
+          component: 'Descriptions',
+          props: { title: '会议基本信息' },
+        },
+      },
+      api1: {},
+      orphan: '',
+    });
+
+    const graph = await scanApplicationMap(context, { applicationId: 'app1', layout: false });
+    const drawer = graph.nodes.find(
+      (node) => node.kind === 'surface' && node.surfaceKind === 'drawer',
+    );
+
+    expect(drawer?.kind === 'surface' ? drawer.observed?.components : []).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'embedded-page' }),
+        expect.objectContaining({ kind: 'details', label: '会议基本信息' }),
+      ]),
+    );
+    expect(
+      graph.nodes.some(
+        (node) =>
+          node.kind === 'surface' && node.binding?.type === 'file' && node.binding.refId === 'p2',
+      ),
+    ).toBe(false);
     expect(validateApplicationMapGraph(graph)).toMatchObject({ ok: true, issues: [] });
   });
 

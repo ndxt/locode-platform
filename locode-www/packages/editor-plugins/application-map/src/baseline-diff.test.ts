@@ -13,6 +13,7 @@ import {
   createApplicationMapPatchBatch,
   createEdgeUpsertPatch,
   createFeatureUpsertPatch,
+  createMenuItemUpsertPatch,
   createNodePositionPatch,
   createNodeUpsertPatch,
   type ApplicationMapRuntime,
@@ -43,6 +44,9 @@ function emptyDiff(patch: Partial<ApplicationMapGraphDiff> = {}): ApplicationMap
     addedFeatureIds: [],
     removedFeatureIds: [],
     changedFeatureIds: [],
+    addedMenuItemIds: [],
+    removedMenuItemIds: [],
+    changedMenuItemIds: [],
     addedEdgeIds: [],
     removedEdgeIds: [],
     changedEdgeIds: [],
@@ -191,6 +195,57 @@ describe('ApplicationMapBaselineDiffIndex', () => {
       clean: false,
     });
     expect(tracker.snapshot().getNodeStatus('surface')).toBe('changed');
+  });
+
+  it('单独跟踪菜单项内容与顺序变化，并将所属菜单树标记为已变化', () => {
+    const baseline = createEmptyApplicationMapGraph('baseline');
+    const menu: ApplicationMapNode = {
+      id: 'menu',
+      kind: 'menu',
+      title: 'Web 菜单',
+      descriptionMarkdown: '',
+      position: { x: 0, y: 0 },
+      items: [
+        {
+          id: 'item-a',
+          title: 'A',
+          descriptionMarkdown: '',
+          origin: 'manual',
+          syncStatus: 'planned',
+        },
+        {
+          id: 'item-b',
+          title: 'B',
+          descriptionMarkdown: '',
+          origin: 'manual',
+          syncStatus: 'planned',
+        },
+      ],
+      syncStatus: 'planned',
+    };
+    baseline.nodes = [menu];
+    let runtime = applicationMapGraphToRuntime(baseline);
+    const tracker = new ApplicationMapBaselineDiffIndex(baseline, emptyDiff(), runtime);
+    const moved = createApplicationMapPatchBatch([
+      createMenuItemUpsertPatch('menu', menu.items[0]!, 1),
+    ]);
+    runtime = applyApplicationMapPatchBatch(runtime, moved).runtime;
+    tracker.apply(runtime, moved);
+    expect(tracker.snapshot()).toMatchObject({
+      changedNodeCount: 0,
+      changedMenuItemCount: 2,
+      totalChangedMenuItemCount: 2,
+      totalChangedItemCount: 2,
+      clean: false,
+    });
+    expect(tracker.snapshot().getNodeStatus('menu')).toBe('changed');
+
+    const restored = createApplicationMapPatchBatch([
+      createMenuItemUpsertPatch('menu', menu.items[0]!, 0),
+    ]);
+    runtime = applyApplicationMapPatchBatch(runtime, restored).runtime;
+    tracker.apply(runtime, restored);
+    expect(tracker.snapshot()).toMatchObject({ clean: true, changedMenuItemCount: 0 });
   });
 
   it('异步 fork 在取消时不污染已发布的 baseline tracker', async () => {
