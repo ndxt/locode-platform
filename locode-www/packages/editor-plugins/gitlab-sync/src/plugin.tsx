@@ -35,6 +35,7 @@ export function createGitLabSyncPlugin(
           label: options.activityLabel ?? 'GitLab',
           icon: Gitlab,
           order: options.activityOrder ?? DEFAULT_GITLAB_ACTIVITY_ORDER,
+          hidden: true,
           active: false,
           section: 'main',
           target: { type: 'panel', panelId },

@@ -71,7 +71,7 @@ export function createMcpActivityPlugin(
           id: MCP_ACTIVITY_PANEL_ID,
           label: 'MCP 活动',
           icon: ActivityIcon,
-          order: 12,
+          order: 110,
           section: 'main',
           target: { type: 'panel', panelId: MCP_ACTIVITY_PANEL_ID },
         },

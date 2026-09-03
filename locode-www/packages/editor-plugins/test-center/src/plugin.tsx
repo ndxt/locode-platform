@@ -33,7 +33,7 @@ export function createTestCenterPlugin(options: TestCenterOptions = {}): EditorP
           id: TEST_CENTER_ACTIVITY_ITEM_ID,
           label: '测试中心',
           icon: BugPlay,
-          order: options.activityOrder ?? 40,
+          order: options.activityOrder ?? 80,
           section: 'main',
           target: {
             type: 'panel',

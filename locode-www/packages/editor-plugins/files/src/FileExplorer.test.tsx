@@ -475,7 +475,7 @@ describe('FileExplorer', () => {
       expect(screen.getByText('页面')).toBeInTheDocument();
       expect(screen.getByText('API')).toBeInTheDocument();
       expect(screen.queryByText('数据表')).not.toBeInTheDocument();
-      expect(screen.queryByText('流程')).not.toBeInTheDocument();
+      expect(screen.getByText('流程')).toBeInTheDocument();
       expect(screen.queryByText('字典')).not.toBeInTheDocument();
     });
   });
@@ -677,7 +677,7 @@ describe('FileExplorer', () => {
     });
   });
 
-  it('文件过滤菜单只提供全部、页面和接口', async () => {
+  it('文件过滤菜单提供流程筛选', async () => {
     renderExplorer();
 
     fireEvent.click(screen.getByRole('button', { name: '视图过滤' }));
@@ -686,7 +686,40 @@ describe('FileExplorer', () => {
       expect(screen.getByText('全部')).toBeInTheDocument();
       expect(screen.getByText('页面')).toBeInTheDocument();
       expect(screen.getByText('接口')).toBeInTheDocument();
-      expect(screen.queryByText('流程')).not.toBeInTheDocument();
+      expect(screen.getByText('流程')).toBeInTheDocument();
+    });
+  });
+
+  it('可从新建文件菜单创建流程', async () => {
+    const { onCreateFile } = renderExplorer();
+
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
+    fireEvent.click(await screen.findByText('流程'));
+
+    const input = await screen.findByRole('textbox');
+    fireEvent.change(input, { target: { value: '审批流程' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(onCreateFile).toHaveBeenCalledWith(null, '审批流程', 'flow');
+  });
+
+  it('可按流程筛选文件树并保留包含流程的目录', async () => {
+    renderExplorer({
+      tree: mixedTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1', 'flow-only'],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '视图过滤' }));
+    const flowOptions = screen.getAllByText('流程');
+    fireEvent.click(flowOptions[flowOptions.length - 1]!);
+
+    await waitFor(() => {
+      expect(screen.getByTitle('当前过滤：流程')).toBeInTheDocument();
+      expect(getNodeRow('flow-1')).toBeInTheDocument();
+      expect(getNodeRow('flow-2')).toBeInTheDocument();
+      expect(document.querySelector('[data-node-id="api-1"]')).toBeNull();
+      expect(document.querySelector('[data-node-id="page-1"]')).toBeNull();
     });
   });
 

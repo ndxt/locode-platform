@@ -38,7 +38,7 @@ export function createImPlugin(context: CreateImPluginContext) {
           id: 'locode.projectMembers',
           label: '项目组员',
           icon: ProjectMembersIcon,
-          order: 56.35,
+          order: 100,
           section: 'main',
           target: { type: 'action' },
           onClick: () => {

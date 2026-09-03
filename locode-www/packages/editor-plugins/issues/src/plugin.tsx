@@ -35,7 +35,7 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
           id: ISSUES_ACTIVITY_ITEM_ID,
           label: 'Issues',
           icon: CircleDot,
-          order: options.activityOrder ?? 50,
+          order: options.activityOrder ?? 90,
           section: 'main',
           target: { type: 'panel', panelId: ISSUES_PRIMARY_PANEL_ID },
           relatedViewIds: [

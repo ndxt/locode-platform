@@ -17,12 +17,12 @@ const dictionaryPlugin = defineEditorPlugin({
     activityBarItems: [
       {
         id: 'dict',
-        order: 32,
-        label: '资源',
+        order: 60,
+        label: '数据与资源',
         icon: BookText,
         section: 'main',
         target: { type: 'panel', panelId: 'dictionary' },
-        relatedFileTypes: ['dict'],
+        relatedFileTypes: ['dict', 'db'],
         relatedViewIds: [
           'dictionary.dict',
           'dictionary.validation',
@@ -34,7 +34,7 @@ const dictionaryPlugin = defineEditorPlugin({
     primaryPanels: [
       {
         id: 'dictionary',
-        label: '数据字典',
+        label: '数据与资源',
         render: (context) => <DictionarySidebarPanel context={context} />,
       },
     ],

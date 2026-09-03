@@ -17,7 +17,7 @@ export const permissionPlugin = defineEditorPlugin({
     activityBarItems: [
       {
         id: 'permission',
-        order: 38,
+        order: 70,
         label: '权限管理',
         icon: ShieldCheck,
         section: 'main',

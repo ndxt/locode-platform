@@ -99,6 +99,8 @@ export interface ActivityBarItemIconProps {
 export interface ActivityBarItemContribution extends OrderedContribution {
   label: string;
   icon: React.ComponentType<ActivityBarItemIconProps>;
+  /** Hide the visual activity-bar button while keeping the contribution addressable. */
+  hidden?: boolean;
   active?: boolean;
   modeId?: WorkbenchModeId;
   section?: ActivityBarSection;

@@ -32,6 +32,62 @@ function createTab(fileType: TabState['fileType']): TabState {
 }
 
 describe('AppShell primary panels', () => {
+  it('打开 db 文件时使用数据与资源面板，即使数据库活动入口已隐藏', async () => {
+    render(
+      <AppShell
+        plugins={[
+          defineEditorPlugin({
+            id: 'plugin.database-resources-routing-test',
+            name: 'Database Resources Routing Test',
+            contributes: {
+              activityBarItems: [
+                {
+                  id: 'data',
+                  label: '数据库',
+                  icon: FileText,
+                  order: 50,
+                  hidden: true,
+                  target: { type: 'panel', panelId: 'data' },
+                },
+                {
+                  id: 'dict',
+                  label: '数据与资源',
+                  icon: FileText,
+                  order: 60,
+                  target: { type: 'panel', panelId: 'dictionary' },
+                  relatedFileTypes: ['dict', 'db'],
+                },
+              ],
+              primaryPanels: [
+                {
+                  id: 'data',
+                  label: '数据库',
+                  render: () => <div>Database Panel</div>,
+                },
+                {
+                  id: 'dictionary',
+                  label: '数据与资源',
+                  render: () => <div>Data Resources Panel</div>,
+                },
+              ],
+            },
+          }),
+        ]}
+        tabs={[createTab('page'), createTab('db')]}
+        activeTabId="page-1"
+      >
+        <div>Canvas</div>
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByText('db-1'));
+    await waitFor(() => {
+      expect(screen.getByText('Data Resources Panel')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: '数据库' })).toBeNull();
+    expect(screen.getByRole('button', { name: '数据与资源' })).toBeInTheDocument();
+  });
+
   it('renders a files primary panel and page file context panel at the same time', () => {
     render(
       <AppShell
@@ -468,4 +524,3 @@ describe('AppShell primary panels', () => {
     expect(screen.queryByPlaceholderText('搜索组件...')).toBeNull();
   });
 });
-

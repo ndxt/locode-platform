@@ -9,7 +9,7 @@ describe('Issues plugin manifest', () => {
     expect(plugin.contributes?.activityBarItems?.[0]).toMatchObject({
       id: ISSUES_ACTIVITY_ITEM_ID,
       icon: CircleDot,
-      order: 50,
+      order: 90,
       target: { type: 'panel', panelId: ISSUES_PRIMARY_PANEL_ID },
     });
     expect(

@@ -35,7 +35,7 @@ export function createApplicationMapPlugin(
           modeId: 'ide',
           label: '网站地图',
           icon: Map,
-          order: options.activityOrder ?? 2,
+          order: options.activityOrder ?? 20,
           section: 'main',
           closeAuxiliaryOnSelect: false,
           relatedViewIds: [APPLICATION_MAP_WORKBENCH_VIEW_ID],

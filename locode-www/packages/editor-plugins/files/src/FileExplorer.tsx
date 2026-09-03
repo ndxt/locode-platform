@@ -279,7 +279,7 @@ interface DirectoryPickerOption {
   depth: number;
 }
 
-type FileExplorerFilterType = 'all' | 'page' | 'mobile' | 'api' | 'md';
+type FileExplorerFilterType = 'all' | 'page' | 'mobile' | 'api' | 'flow' | 'md';
 type FileExplorerSortBy = 'name' | 'type' | 'updatedAt';
 
 // ─── File type definitions ───────────────────────────────────────────────────
@@ -349,7 +349,9 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
 ];
 
 const FILE_CREATION_OPTIONS = FILE_TYPE_OPTIONS.filter((option) =>
-  ['page', 'react-page', 'react-page-module', 'mobile', 'api', 'md'].includes(option.fileType),
+  ['page', 'react-page', 'react-page-module', 'mobile', 'api', 'flow', 'md'].includes(
+    option.fileType,
+  ),
 );
 
 const FILE_TYPE_ORDER: Record<string, number> = {
@@ -713,6 +715,18 @@ function FilterSortDropdown({
             {filterType === 'api' && <Check size={14} color="var(--color-primary)" />}
           </span>
           <span>{t('filter.api', '接口')}</span>
+        </MenuItemBtn>
+      )}
+      {(!visibleFileTypes || visibleFileTypes.has('flow')) && (
+        <MenuItemBtn
+          onClick={() => {
+            setFilterType('flow');
+          }}
+        >
+          <span style={{ width: 14 }}>
+            {filterType === 'flow' && <Check size={14} color="var(--color-primary)" />}
+          </span>
+          <span>{t('filter.flow', '流程')}</span>
         </MenuItemBtn>
       )}
       {(!visibleFileTypes || visibleFileTypes.has('md')) && (
@@ -2556,7 +2570,13 @@ export function FileExplorer({
     if (!visibleFileTypes?.length) return undefined;
     const filterTypes: FileExplorerFilterType[] = [];
     for (const fileType of visibleFileTypes) {
-      if (fileType === 'page' || fileType === 'mobile' || fileType === 'api' || fileType === 'md') {
+      if (
+        fileType === 'page' ||
+        fileType === 'mobile' ||
+        fileType === 'api' ||
+        fileType === 'flow' ||
+        fileType === 'md'
+      ) {
         filterTypes.push(fileType);
       }
     }
@@ -3938,6 +3958,17 @@ export function FileExplorer({
                 style={{ display: 'flex', alignItems: 'center' }}
               >
                 <Plug
+                  size={14}
+                  style={{ color: 'var(--color-primary)', marginRight: 6, marginLeft: 2 }}
+                />
+              </span>
+            )}
+            {filterType === 'flow' && (
+              <span
+                title={t('filter.activeFlow', '当前过滤：流程')}
+                style={{ display: 'flex', alignItems: 'center' }}
+              >
+                <Workflow
                   size={14}
                   style={{ color: 'var(--color-primary)', marginRight: 6, marginLeft: 2 }}
                 />

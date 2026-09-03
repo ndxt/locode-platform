@@ -8,7 +8,9 @@ vi.mock('./components/ErCanvas', () => ({
 describe('databaseErPlugin', () => {
   it('contributes the database primary panel, db file-context panel, and db canvas renderer', () => {
     expect(databaseErPlugin.contributes?.activityBarItems?.map((item) => item.id)).toEqual(['data']);
-    expect(databaseErPlugin.contributes?.activityBarItems?.[0]?.relatedFileTypes).toEqual(['db']);
+    expect(databaseErPlugin.contributes?.activityBarItems?.[0]?.hidden).toBe(true);
+    expect(databaseErPlugin.contributes?.activityBarItems?.[0]?.order).toBe(50);
+    expect(databaseErPlugin.contributes?.activityBarItems?.[0]?.relatedFileTypes).toBeUndefined();
     expect(databaseErPlugin.contributes?.primaryPanels?.map((panel) => panel.id)).toEqual(['data']);
     expect(databaseErPlugin.contributes?.fileContextPanels?.map((panel) => panel.id)).toEqual(['database.groups']);
     expect(databaseErPlugin.contributes?.canvasRenderers?.map((renderer) => renderer.fileTypes)).toEqual([['db']]);

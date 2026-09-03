@@ -13,6 +13,7 @@ describe('createGitLabSyncPlugin', () => {
     const plugin = createGitLabSyncPlugin(noopOptions);
 
     expect(plugin.contributes?.activityBarItems?.[0]?.order).toBe(DEFAULT_GITLAB_ACTIVITY_ORDER);
+    expect(plugin.contributes?.activityBarItems?.[0]?.hidden).toBe(true);
   });
 
   it('允许调用方覆盖 GitLab 活动栏排序', () => {

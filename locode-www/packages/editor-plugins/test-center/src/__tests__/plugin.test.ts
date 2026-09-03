@@ -114,6 +114,7 @@ describe('test center plugin', () => {
       type: 'panel',
       panelId: TEST_CENTER_PRIMARY_PANEL_ID,
     });
+    expect(activity?.order).toBe(80);
     expect(activity?.relatedViewIds).toEqual([TEST_CENTER_WORKBENCH_VIEW_ID]);
     expect(plugin.contributes?.primaryPanels?.[0]?.id).toBe(TEST_CENTER_PRIMARY_PANEL_ID);
     expect(plugin.contributes?.workbenchViews?.[0]?.id).toBe(TEST_CENTER_WORKBENCH_VIEW_ID);

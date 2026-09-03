@@ -11,11 +11,11 @@ export const databaseErPlugin = defineEditorPlugin({
     activityBarItems: [
       {
         id: 'data',
-        order: 30,
+        order: 50,
+        hidden: true,
         label: '数据库',
         icon: DatabaseZap,
         target: { type: 'panel', panelId: 'data' },
-        relatedFileTypes: ['db'],
       },
     ],
     primaryPanels: [

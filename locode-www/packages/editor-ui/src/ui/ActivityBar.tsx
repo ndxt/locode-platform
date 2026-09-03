@@ -136,7 +136,10 @@ export function ActivityBar({
   onOrderChange,
 }: ActivityBarProps) {
   const resolvedItems = React.useMemo(
-    () => resolveActivityBarItems(items).filter((item) => (item.modeId ?? 'ide') === modeId),
+    () =>
+      resolveActivityBarItems(items).filter(
+        (item) => (item.modeId ?? 'ide') === modeId && !item.hidden,
+      ),
     [items, modeId],
   );
   const defaultMainItems = React.useMemo(

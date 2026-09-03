@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getPluginCommandAccess, type SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
+import { DatabaseSidebarPanel } from '@shenbi/editor-plugin-database-er';
 import { BookA, Braces, FileTerminal, ListChecks } from 'lucide-react';
 import type { DictionaryViewId } from '../types';
 
@@ -86,12 +87,12 @@ export function DictionarySidebarPanel({ context }: DictionarySidebarPanelProps)
           <BookA size={18} />
         </div>
         <div>
-          <div className="dictionary-sidebar__brand-title">数据字典</div>
-          <div className="dictionary-sidebar__brand-subtitle">基础数据与规则配置</div>
+          <div className="dictionary-sidebar__brand-title">数据与资源</div>
+          <div className="dictionary-sidebar__brand-subtitle">基础数据、规则与数据库资源</div>
         </div>
       </div>
 
-      <nav className="dictionary-sidebar__nav" aria-label="数据字典">
+      <nav className="dictionary-sidebar__nav" aria-label="数据与资源">
         {NAVIGATION_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeViewId === item.id;
@@ -115,6 +116,10 @@ export function DictionarySidebarPanel({ context }: DictionarySidebarPanelProps)
           );
         })}
       </nav>
+
+      <section className="dictionary-sidebar__database" aria-label="数据库">
+        <DatabaseSidebarPanel context={context} />
+      </section>
     </div>
   );
 }

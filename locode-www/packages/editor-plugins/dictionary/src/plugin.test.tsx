@@ -29,7 +29,9 @@ describe('createDictionaryPlugin', () => {
       type: 'panel',
       panelId: 'dictionary',
     });
-    expect(plugin.contributes?.activityBarItems?.[0]?.relatedFileTypes).toEqual(['dict']);
+    expect(plugin.contributes?.activityBarItems?.[0]?.label).toBe('数据与资源');
+    expect(plugin.contributes?.activityBarItems?.[0]?.order).toBe(60);
+    expect(plugin.contributes?.activityBarItems?.[0]?.relatedFileTypes).toEqual(['dict', 'db']);
     expect(plugin.contributes?.activityBarItems?.[0]?.relatedViewIds).toEqual([
       'dictionary.dict',
       'dictionary.validation',
@@ -37,6 +39,7 @@ describe('createDictionaryPlugin', () => {
       'dictionary.constant',
     ]);
     expect(plugin.contributes?.primaryPanels?.map((panel) => panel.id)).toEqual(['dictionary']);
+    expect(plugin.contributes?.primaryPanels?.[0]?.label).toBe('数据与资源');
     expect(plugin.contributes?.workbenchViews?.map((view) => view.id)).toEqual([
       'dictionary.dict',
       'dictionary.validation',

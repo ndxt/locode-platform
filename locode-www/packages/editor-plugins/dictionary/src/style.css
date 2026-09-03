@@ -46,6 +46,23 @@
   padding: 10px 8px;
 }
 
+.dictionary-sidebar__database {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--border-ide);
+}
+
+.dictionary-sidebar__database .database-sidebar {
+  min-height: 0;
+}
+
+.dictionary-sidebar__database .database-sidebar__resource-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .dictionary-sidebar__nav-item {
   display: flex;
   align-items: center;

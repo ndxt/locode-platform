@@ -1,4 +1,6 @@
 export { databaseErPlugin } from './plugin';
+export { DatabaseSidebarPanel } from './panels/DatabaseSidebarPanel';
+export type { DatabaseSidebarPanelProps } from './panels/DatabaseSidebarPanel';
 export {
   createBlankDatabaseDocument,
   createEmptyDatabaseDocument,

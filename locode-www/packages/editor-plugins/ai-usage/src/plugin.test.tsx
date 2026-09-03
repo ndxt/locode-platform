@@ -25,7 +25,7 @@ describe('editor-plugin-ai-usage', () => {
       expect.objectContaining({
         id: 'ai-usage',
         label: 'AI 使用统计',
-        order: 60,
+        order: 120,
         target: { type: 'panel', panelId: 'ai-usage' },
         relatedViewIds: [AI_USAGE_STATS_VIEW_ID, AI_USAGE_DETAILS_VIEW_ID],
       }),

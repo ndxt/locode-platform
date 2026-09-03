@@ -1124,7 +1124,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
         <div className="database-sidebar__header">
           <div className="database-sidebar__header-title">
             <Database size={14} />
-            <span>Database</span>
+            <span>数据库</span>
           </div>
           <div className="database-sidebar__header-actions">
             {sidebarMode === 'locode' ? (

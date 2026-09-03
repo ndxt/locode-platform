@@ -22,7 +22,7 @@ export function createAiUsagePlugin(options: CreateAiUsagePluginOptions): Editor
       activityBarItems: [
         {
           id: options.activityItemId ?? 'ai-usage',
-          order: options.activityOrder ?? 60,
+          order: options.activityOrder ?? 120,
           label: options.activityLabel ?? panelLabel,
           icon: BarChart3,
           section: 'main',

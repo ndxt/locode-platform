@@ -15,6 +15,7 @@
   "dependencies": {
     "@shenbi/editor-plugin-admin": "workspace:*",
     "@shenbi/editor-plugin-api": "workspace:*",
+    "@shenbi/editor-plugin-database-er": "workspace:*",
     "lucide-react": "^0.575.0"
   },
   "peerDependencies": {

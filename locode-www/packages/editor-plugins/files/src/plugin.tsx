@@ -43,7 +43,7 @@ export function createFilesPlugin(options: CreateFilesPluginOptions): EditorPlug
           id: options.activityItemId ?? 'files',
           label: options.activityLabel ?? panelLabel,
           icon: FolderOpen,
-          order: options.activityOrder ?? 5,
+          order: options.activityOrder ?? 30,
           active: true,
           section: 'main',
           target: { type: 'panel', panelId },
