@@ -1246,6 +1246,55 @@ describe('GatewayConfigPanel', () => {
     );
   });
 
+  it('createFlow 节点的 flowCode 使用命令型下拉并回写流程代码', async () => {
+    const onUpdateConfig = vi.fn();
+    const pluginContext = {
+      commands: {
+        execute: vi.fn(async (commandId: string) => {
+          if (commandId === 'locode.flow.listInternalFlowOptions') {
+            return {
+              options: [
+                { value: '27c775ee132c', label: '请假审批流程' },
+                { value: 'abcdef123456', label: '报销流程' },
+              ],
+            };
+          }
+          return { options: [] };
+        }),
+      },
+    };
+
+    render(
+      <GatewayConfigPanel
+        selectedNode={createGatewayNode('create-flow', {
+          flowCode: '27c775ee132c',
+        })}
+        onUpdateConfig={onUpdateConfig}
+        pluginContext={pluginContext as any}
+      />,
+    );
+
+    const flowCodeSelect = screen.getByRole('combobox', {
+      name: 'flowCode',
+    }) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: '报销流程' })).toBeInTheDocument();
+    });
+
+    fireEvent.change(flowCodeSelect, { target: { value: 'string:abcdef123456' } });
+
+    expect(pluginContext.commands.execute).toHaveBeenCalledWith(
+      'locode.flow.listInternalFlowOptions',
+      undefined,
+    );
+    expect(onUpdateConfig).toHaveBeenCalledWith(
+      'node-create-flow',
+      expect.objectContaining({
+        flowCode: 'abcdef123456',
+      }),
+    );
+  });
+
   it('sqlRun 节点的 runParams 直接显示多参数映射并回写普通对象', () => {
     const onUpdateConfig = vi.fn();
 

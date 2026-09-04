@@ -128,6 +128,7 @@ import {
   listLocodeFlowUserLogs,
   listLocodeFlowVariables,
   listLocodeFlowWarnings,
+  listLocodeInternalFlowModuleOptions,
   updateLocodeFlowOrganize,
   updateLocodeFlowRole,
   updateLocodeFlowStage,
@@ -2666,6 +2667,8 @@ export function createLocodeAdminCommandBindings({
       ? {
           [FLOW_HOST_COMMAND_IDS.getModuleContext]: () =>
             getLocodeFlowModuleContext(locodeFlowCommandContext),
+          'locode.flow.listInternalFlowOptions': () =>
+            listLocodeInternalFlowModuleOptions(locodeFlowCommandContext, locodeFlowApi),
           [FLOW_HOST_COMMAND_IDS.listInsideUnitExpressions]: () =>
             listLocodeFlowInsideUnitExpressions(locodeFlowCommandContext, locodeFlowApi),
           [FLOW_HOST_COMMAND_IDS.listRoleTypes]: () =>

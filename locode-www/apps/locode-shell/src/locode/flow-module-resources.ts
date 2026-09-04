@@ -99,6 +99,11 @@ export interface FlowOrganizeUpdateInput {
   roleOrder?: number;
 }
 
+export interface FlowDefineDraftSummary {
+  flowCode: string;
+  flowName: string;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -158,6 +163,18 @@ export class LocodeFlowModuleApi {
   async listVariables(moduleId: string): Promise<FlowVariable[]> {
     const response = await this.client.request<unknown>(`/flow/module/variables/${moduleId}`);
     return extractList<FlowVariable>(response);
+  }
+
+  async listModuleFlows(moduleId: string): Promise<FlowDefineDraftSummary[]> {
+    const response = await this.client.request<unknown>(`/flow/define/module/${moduleId}/map`, {
+      query: { pageNo: 1, pageSize: 500 },
+    });
+    return extractList<FlowDefineDraftSummary>(response)
+      .map((flow) => ({
+        flowCode: typeof flow.flowCode === 'string' ? flow.flowCode.trim() : '',
+        flowName: typeof flow.flowName === 'string' ? flow.flowName.trim() : '',
+      }))
+      .filter((flow) => flow.flowCode);
   }
 
   async listInsideUnitExpressions(applicationId: string): Promise<Record<string, string>> {

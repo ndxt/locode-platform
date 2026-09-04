@@ -6,6 +6,7 @@ import type {
   FlowHostContext,
   FlowLogEntry,
 } from '@shenbi/editor-plugin-workflow';
+import type { ContractCommandEnumResult } from '@shenbi/schema';
 import { getLocodeFlowModuleId, ensureLocodeFlowModule } from './application';
 import type { LocodeApiClient } from './client';
 import {
@@ -291,6 +292,20 @@ export async function listLocodeFlowSystemRoles(
   } finally {
     systemRoleInflight.delete(topUnit);
   }
+}
+
+export async function listLocodeInternalFlowModuleOptions(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+): Promise<ContractCommandEnumResult> {
+  const moduleId = resolveFlowModuleId(context);
+  const flows = await api.listModuleFlows(moduleId);
+  return {
+    options: flows.map((flow) => ({
+      value: flow.flowCode,
+      label: flow.flowName || flow.flowCode,
+    })),
+  };
 }
 
 export async function listLocodeFlowVariables(
