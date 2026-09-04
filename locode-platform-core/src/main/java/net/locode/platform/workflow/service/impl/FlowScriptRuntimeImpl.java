@@ -9,6 +9,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
 import lombok.extern.slf4j.Slf4j;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.notification.NoticeMessage;
 import net.locode.platform.framework.notification.NotificationCenter;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
@@ -63,7 +64,8 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
     private boolean beginFunction(VariableFormula formula){
         String currWord = formula.skipAWord();
         if (!"(".equals(currWord)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程脚本函数缺少左括号");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.script_missing_left_paren"));
         }
         return true;
     }
@@ -83,7 +85,8 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
 
     private boolean endFunction(VariableFormula formula){
         if (!formula.seekToRightBracket()) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程脚本函数缺少右括号");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.script_missing_right_paren"));
         }
         return true;
     }
@@ -494,7 +497,7 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
 
             default:
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "未知流程脚本函数: " + currWord);
+                    I18nSupport.getMessage("workflow.611.unknown_script_func", currWord));
         }
 
         return null;

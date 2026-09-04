@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.config.OnMcpTokenEnabledCondition;
 import net.locode.platform.framework.certification.ApiClientAuthenticationContext;
 import net.locode.platform.framework.certification.McpAccessTokenAuthenticationContext;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
@@ -85,7 +86,7 @@ public class McpAccessTokenController extends BaseController {
                 || ApiClientAuthenticationContext.getPrincipal(request) != null) {
             throw new ObjectException(
                     ResponseData.ERROR_FORBIDDEN,
-                    "MCP访问令牌只能由浏览器登录会话管理");
+                    I18nSupport.getMessage("error.403.mcp_token_browser_session_only"));
         }
         return SessionDataUtils.assertGetSessionUser(request);
     }

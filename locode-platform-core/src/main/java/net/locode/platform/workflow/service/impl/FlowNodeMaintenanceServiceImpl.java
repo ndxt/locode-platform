@@ -4,6 +4,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.DateTimeSpan;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.foundation.service.WorkCalendarManager;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.notification.NoticeMessage;
@@ -161,16 +162,16 @@ public class FlowNodeMaintenanceServiceImpl implements FlowNodeMaintenanceServic
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
         if (nodeInst == null) {
             throw new ObjectException(WorkflowException.NodeInstNotFound,
-                    "催办节点不存在：" + nodeInstId);
+                    I18nSupport.getMessage("workflow.651.node_inst_not_found", nodeInstId));
         }
         FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
         if (flowInst == null) {
             throw new ObjectException(WorkflowException.FlowInstNotFound,
-                    "催办流程不存在：" + nodeInst.getFlowInstId());
+                    I18nSupport.getMessage("workflow.652.flow_inst_not_found", nodeInst.getFlowInstId()));
         }
         if (!nodeInst.checkIsNotCompleted()) {
             throw new ObjectException(WorkflowException.IncorrectNodeState,
-                    "只能催办办理中的待办节点：" + nodeInstId);
+                    I18nSupport.getMessage("workflow.654.urge_node_not_active", nodeInstId));
         }
         // A5-2 限次：approve.urge.dailyLimit 配置时按当日提醒记录计数（§5.7-3）。
         // 催办与超时预警是同一概念（warningType 均为 W），配额共享——该待办每日
@@ -193,7 +194,7 @@ public class FlowNodeMaintenanceServiceImpl implements FlowNodeMaintenanceServic
         // 无人可催——直接拒绝而非静默跳过
         if (StringUtils.isBlank(nodeInst.getUserCode())) {
             throw new ObjectException(WorkflowException.IncorrectNodeState,
-                    "动态分配节点尚无办理人，无需催办：" + nodeInstId);
+                    I18nSupport.getMessage("workflow.654.urge_node_no_assignee", nodeInstId));
         }
         // 与超时预警（FlowTimedTaskImpl.doNodeAlertWarning）通道与方法保持一致：
         // 逐人 sendMessage + NoticeMessage（module=workflow/method=warning/tag）+ 落 FlowWarning

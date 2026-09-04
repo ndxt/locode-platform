@@ -232,7 +232,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         if (StringUtils.isBlank(options.getTopUnit())) {
             options.setTopUnit(wf.getTopUnit());
         } else if (!Strings.CS.equals(options.getTopUnit(), wf.getTopUnit())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程租户与当前执行租户不一致");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.flow_tenant_mismatch"));
         }
         //获取流程实例编号
         String flowInstId = StringUtils.isBlank(options.getFlowInstId()) ?
@@ -344,7 +345,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         if (StringUtils.isBlank(options.getTopUnit())) {
             options.setTopUnit(flowInst.getTopUnit());
         } else if (!Strings.CS.equals(options.getTopUnit(), flowInst.getTopUnit())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程租户与当前执行租户不一致");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.flow_tenant_mismatch"));
         }
         FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(flowInst.getFlowCode(), flowInst.getFlowVersion());
 
@@ -1420,8 +1422,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                         flowInfo.getModuleId(), nextOptNode.getStageCode());
                 if (stageInfo == null) {
                     throw new ObjectException(WorkflowException.FlowDefineError,
-                            "流程阶段定义不存在，模块 " + flowInfo.getModuleId()
-                                    + " 阶段 " + nextOptNode.getStageCode());
+                            I18nSupport.getMessage("workflow.653.stage_define_not_found",
+                                    flowInfo.getModuleId(), nextOptNode.getStageCode()));
                 }
                 newStageInst.setStageCode(stageInfo.getStageCode());
                 newStageInst.setModuleId(flowInfo.getModuleId());
@@ -1668,10 +1670,12 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     @Override
     public FlowInstance createInstance(CreateFlowOptions options, WorkflowExecutionContext context) {
         if (options == null || StringUtils.isBlank(options.getFlowCode())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程代码不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.flow_code_required"));
         }
         if (context == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流执行上下文不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.workflow_context_required"));
         }
         logger.info("工作流创建流程 flowCode={}, topUnit={}, operator={}, correlationId={}",
             options.getFlowCode(), context.getTopUnit(),
@@ -1726,10 +1730,12 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     @Override
     public List<String> submitOpt(SubmitOptOptions options, WorkflowExecutionContext context) {
         if (options == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "提交流程选项不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.submit_options_required"));
         }
         if (context == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流执行上下文不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.workflow_context_required"));
         }
         logger.info("工作流提交节点 nodeInstId={}, topUnit={}, operator={}, correlationId={}",
             options.getNodeInstId(), context.getTopUnit(),

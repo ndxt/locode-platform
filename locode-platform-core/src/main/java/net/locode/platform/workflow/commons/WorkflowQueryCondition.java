@@ -4,6 +4,7 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import lombok.Data;
+import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Date;
@@ -122,7 +123,8 @@ public class WorkflowQueryCondition {
      */
     public void applyTrustTenant(String topUnit, String applicationId) {
         if (StringUtils.isBlank(topUnit)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流查询必须指定租户");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.flow_query_topunit_required"));
         }
         this.topUnit = topUnit;
         if (StringUtils.isNotBlank(applicationId)) {
@@ -132,10 +134,12 @@ public class WorkflowQueryCondition {
 
     public Map<String, Object> toFilterMap(WorkflowQueryType queryType) {
         if (queryType == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流查询类型不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.flow_query_type_required"));
         }
         if (StringUtils.isBlank(topUnit)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流查询必须指定租户");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.flow_query_topunit_required"));
         }
         Map<String, Object> filter = new HashMap<>();
         put(filter, "topUnit", topUnit);

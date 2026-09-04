@@ -117,7 +117,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         if (StringUtils.isNotBlank(request.getFrontRedirectUri())
                 && !thirdParty().isValidRedirectUri(request.getFrontRedirectUri())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "重定向地址不在允许范围内");
+                    I18nSupport.getMessage("error.611.redirect_uri_not_allowed"));
         }
 
         // 生成state参数并保存
@@ -766,7 +766,8 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
     @Override
     public QrCodeLoginDto generateQrCode(HttpServletRequest httpRequest) {
         if (thirdParty().getQrcode() == null || !thirdParty().getQrcode().isEnabled()) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "扫码登录未启用");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.qrcode_login_not_enabled"));
         }
         String qrToken = UuidOpt.getUuidAsString22();
 

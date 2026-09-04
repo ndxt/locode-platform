@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
@@ -63,7 +64,8 @@ public class DevelopTaskController extends BaseController {
     public DevelopTaskInfo createIssue(@RequestBody DevelopTaskInfo issue, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         if (issue == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 内容不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.issue_content_required"));
         }
         ApplicationInfo application = resolveApplication(issue.getApplicationId(), issue.getTopUnit());
         assertProjectMember(application, currentUser);
@@ -74,12 +76,12 @@ public class DevelopTaskController extends BaseController {
         boolean canManage = canManageIssues(application, currentUser);
         if (DevelopTaskInfo.ISSUE_TEMPLATE_BLANK.equals(templateId) && !canManage) {
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                "只有项目开发者、项目经理或租户管理员可以创建空白 Issue");
+                I18nSupport.getMessage("error.403.issue_blank_create_forbidden"));
         }
         if (!canManage) {
             if (StringUtils.isNotBlank(issue.getTaskOfficer())) {
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                    "普通项目成员创建 Issue 时不能设置负责人");
+                    I18nSupport.getMessage("error.403.issue_assignee_set_forbidden"));
             }
             assertOnlySystemLabel(issue.getIssueLabels(), templateId);
             // 标准模板的系统标签由服务端统一添加，普通成员不能借此设置自由标签。
@@ -290,14 +292,17 @@ public class DevelopTaskController extends BaseController {
 
     private ApplicationInfo resolveApplication(String applicationId, String suppliedTopUnit) {
         if (StringUtils.isBlank(applicationId)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用编号不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.application_id_blank"));
         }
         ApplicationInfo application = applicationManager.getApplicationInfoById(applicationId);
         if (application == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.604.application_not_found"));
         }
         if (StringUtils.isNotBlank(suppliedTopUnit) && !Strings.CS.equals(suppliedTopUnit, application.getTopUnit())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用不属于指定租户");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.application_topunit_mismatch"));
         }
         return application;
     }
@@ -305,7 +310,8 @@ public class DevelopTaskController extends BaseController {
     private DevelopTaskInfo getIssueAndAssertMember(String taskId, UserInfo currentUser) {
         DevelopTaskInfo issue = developTaskManager.getIssue(taskId);
         if (issue == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 不存在或已被移除");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.604.issue_not_found"));
         }
         assertProjectMember(resolveApplication(issue.getApplicationId(), issue.getTopUnit()), currentUser);
         return issue;
@@ -316,7 +322,8 @@ public class DevelopTaskController extends BaseController {
                 workGroupManager.getMember(application.getApplicationId(), currentUser.getUserCode()) != null) {
             return;
         }
-        throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "当前用户不是项目成员");
+        throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+            I18nSupport.getMessage("error.403.not_project_member"));
     }
 
     private void assertAssigneeIsProjectMember(ApplicationInfo application, String assignee) {
@@ -325,7 +332,8 @@ public class DevelopTaskController extends BaseController {
         }
         WorkGroup member = workGroupManager.getMember(application.getApplicationId(), assignee);
         if (member == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "负责人必须是当前应用项目组成员");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.issue_assignee_not_member"));
         }
     }
 
@@ -338,12 +346,14 @@ public class DevelopTaskController extends BaseController {
                 DevelopTaskInfo.ISSUE_STATE_OPEN.equals(issue.getTaskState())) {
             return;
         }
-        throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "只能修改自己创建的 Open Issue");
+        throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+            I18nSupport.getMessage("error.403.issue_edit_own_open_only"));
     }
 
     private void assertIssueManager(DevelopTaskInfo issue, UserInfo currentUser) {
         if (!canManageIssues(resolveApplication(issue.getApplicationId(), issue.getTopUnit()), currentUser)) {
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "只有项目开发者、项目经理或租户管理员可以执行此操作");
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                I18nSupport.getMessage("error.403.issue_manage_forbidden"));
         }
     }
 
@@ -364,7 +374,7 @@ public class DevelopTaskController extends BaseController {
                 DevelopTaskInfo.ISSUE_TEMPLATE_TASK,
                 DevelopTaskInfo.ISSUE_TEMPLATE_BLANK)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "Issue 模板只能为 bug、feature、task 或 blank");
+                I18nSupport.getMessage("error.611.issue_template_invalid"));
         }
         return normalized;
     }
@@ -382,7 +392,7 @@ public class DevelopTaskController extends BaseController {
         for (String label : labels.split(",")) {
             if (!StringUtils.equalsIgnoreCase(StringUtils.trim(label), systemLabel)) {
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                    "普通项目成员创建 Issue 时不能设置自由标签");
+                    I18nSupport.getMessage("error.403.issue_free_label_set_forbidden"));
             }
         }
     }

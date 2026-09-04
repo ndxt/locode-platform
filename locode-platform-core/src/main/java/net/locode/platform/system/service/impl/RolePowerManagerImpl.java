@@ -10,6 +10,7 @@ import net.locode.platform.dde.dao.OptDataScopeDao;
 import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -152,7 +153,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
         requireApplicationRole(roleCode, applicationId, true);
         if (request == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "角色接口权限同步请求不能为空");
+                I18nSupport.getMessage("error.611.role_api_sync_request_required"));
         }
         List<RolePower> current = rolePowerDao.listRolePowersByRoleAndApplication(
             roleCode, applicationId);
@@ -161,7 +162,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
         if (StringUtils.isBlank(request.getExpectedFingerprint())
             || !Objects.equals(currentResult.getFingerprint(), request.getExpectedFingerprint())) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_CONFLICT,
-                "角色接口权限已被其他会话修改，请刷新后重试");
+                I18nSupport.getMessage("error.702.role_api_power_outdated"));
         }
 
         Set<String> managedApiIds = normalizeIds(request.getManagedApiIds(), "可管理接口");
@@ -183,7 +184,8 @@ public class RolePowerManagerImpl implements RolePowerManager {
             invalidApiIds.addAll(currentlyManagedPowerIds);
             invalidApiIds.removeAll(actualApplicationApiIds);
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "接口不属于当前应用或不存在：" + String.join(",", invalidApiIds));
+                I18nSupport.getMessage("error.611.api_not_in_application",
+                    String.join(",", invalidApiIds)));
         }
         // 本地尚未同步的文件不会产生权限记录；跨应用或内部菜单接口也不能进入替换集合。
         managedApiIds.retainAll(actualApplicationApiIds);
@@ -228,16 +230,18 @@ public class RolePowerManagerImpl implements RolePowerManager {
                                             boolean forUpdate) {
         if (StringUtils.isAnyBlank(roleCode, applicationId)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "角色代码和应用 ID 不能为空");
+                I18nSupport.getMessage("error.611.role_code_and_app_required"));
         }
         RoleInfo roleInfo = forUpdate
             ? roleInfoDao.getRoleByCodeForUpdate(roleCode) : roleInfoDao.getObjectById(roleCode);
         if (roleInfo == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "角色不存在");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                I18nSupport.getMessage("error.604.role_not_found"));
         }
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
         if (applicationInfo == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "应用不存在");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                I18nSupport.getMessage("error.604.application_not_found"));
         }
         boolean builtInRole = Strings.CS.equalsAny(roleCode,
             ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS);
@@ -245,7 +249,8 @@ public class RolePowerManagerImpl implements RolePowerManager {
             || (!builtInRole && StringUtils.isNotBlank(roleInfo.getApplicationId())
                 && !Objects.equals(applicationId, roleInfo.getApplicationId()))) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "角色不属于当前应用");
+                I18nSupport.getMessage("error.611.role_not_in_application",
+                    roleCode, applicationId));
         }
         return roleInfo;
     }
@@ -259,11 +264,11 @@ public class RolePowerManagerImpl implements RolePowerManager {
             String id = StringUtils.trimToNull(rawId);
             if (id == null) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    label + "包含空 ID");
+                    I18nSupport.getMessage("error.611.id_list_contains_blank", label));
             }
             if (!result.add(id)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    label + "包含重复 ID：" + id);
+                    I18nSupport.getMessage("error.611.id_list_contains_duplicate", label, id));
             }
         }
         return result;
@@ -278,16 +283,17 @@ public class RolePowerManagerImpl implements RolePowerManager {
         for (RoleApiPowerItem item : powers) {
             if (item == null || StringUtils.isBlank(item.getOptApiId())) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "角色接口权限包含空接口 ID");
+                    I18nSupport.getMessage("error.611.role_api_power_blank_api_id"));
             }
             String apiId = item.getOptApiId().trim();
             if (!managedApiIds.contains(apiId)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "角色接口权限引用了不可管理接口：" + apiId);
+                    I18nSupport.getMessage("error.611.role_api_power_unmanaged_api", apiId));
             }
             if (result.containsKey(apiId)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "角色 " + roleCode + " 的接口权限重复：" + apiId);
+                    I18nSupport.getMessage("error.611.role_api_power_duplicate_api",
+                        roleCode, apiId));
             }
             result.put(apiId, item.getOptScopeCodes());
         }
@@ -310,7 +316,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
             }
             if (optDataScopeDao.getObjectById(trimmed) == null) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "接口 " + apiId + " 引用了未定义的数据范围：" + trimmed);
+                    I18nSupport.getMessage("error.611.api_scope_undefined", apiId, trimmed));
             }
         }
     }

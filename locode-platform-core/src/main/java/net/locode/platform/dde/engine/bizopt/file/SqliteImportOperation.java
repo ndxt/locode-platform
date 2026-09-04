@@ -19,6 +19,7 @@ import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.*;
 import net.locode.platform.file.service.FileManager;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -141,7 +142,8 @@ public class SqliteImportOperation implements BizOperation {
         // 只允许 SELECT 查询
         String normalizedSql = sql.trim().toUpperCase();
         if (!normalizedSql.startsWith("SELECT")) {
-            throw new ObjectException("Only SELECT queries are allowed");
+            throw new ObjectException(
+                    I18nSupport.getMessage("dde.614.sqlite_select_only"));
         }
         // 禁止危险关键字
         String[] dangerousKeywords = {
@@ -150,12 +152,14 @@ public class SqliteImportOperation implements BizOperation {
         };
         for (String keyword : dangerousKeywords) {
             if (normalizedSql.contains(keyword)) {
-                throw new ObjectException("SQL contains forbidden keyword: " + keyword);
+                throw new ObjectException(
+                        I18nSupport.getMessage("dde.614.sqlite_forbidden_keyword", keyword));
             }
         }
         // 禁止多语句执行
         if (sql.contains(";")) {
-            throw new ObjectException("Multiple statements are not allowed");
+            throw new ObjectException(
+                    I18nSupport.getMessage("dde.614.sqlite_multiple_statements"));
         }
     }
 

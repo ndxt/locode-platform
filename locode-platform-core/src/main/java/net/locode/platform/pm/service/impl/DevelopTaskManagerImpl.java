@@ -7,6 +7,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.foundation.service.OptFlowNoInfoManager;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.pm.dao.DevelopTaskInfoDao;
 import net.locode.platform.pm.dao.DevelopTaskLogDao;
 import net.locode.platform.pm.po.DevelopTaskInfo;
@@ -54,7 +55,8 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
     @Override
     public DevelopTaskInfo createIssue(DevelopTaskInfo issue, UserInfo currentUser) {
         if (issue == null || StringUtils.isBlank(issue.getApplicationId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用编号不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.application_id_blank"));
         }
         validateTitle(issue.getTaskTitle());
         normalizeIssueTemplate(issue);
@@ -120,7 +122,8 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
     public DevelopTaskInfo updateIssue(String taskId, DevelopTaskInfo request, UserInfo currentUser) {
         DevelopTaskInfo issue = requireIssue(taskId);
         if (request == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 内容不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.issue_content_required"));
         }
         validateTitle(request.getTaskTitle());
         issue.setTaskTitle(request.getTaskTitle());
@@ -141,7 +144,8 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
         DevelopTaskInfo issue = requireIssue(taskId);
         if (!Strings.CS.equalsAny(taskState, DevelopTaskInfo.ISSUE_STATE_OPEN,
                 DevelopTaskInfo.ISSUE_STATE_CLOSED)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 状态只能为 O 或 C");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.issue_state_invalid"));
         }
         Date now = DatetimeOpt.currentUtilDate();
         issue.setTaskState(taskState);
@@ -189,7 +193,8 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
     public DevelopTaskLog addIssueComment(String taskId, String content, UserInfo currentUser) {
         DevelopTaskInfo issue = requireIssue(taskId);
         if (StringUtils.isBlank(content)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "评论内容不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.issue_comment_required"));
         }
         DevelopTaskLog comment = new DevelopTaskLog();
         comment.setLogId(UuidOpt.getUuidAsString22());
@@ -227,7 +232,8 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
                                     int days, String currentUserCode) {
         String normalizedState = normalizeStatsState(taskState);
         if (days != 7 && days != 30 && days != 90) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "统计天数只能为 7、30 或 90");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.issue_stats_days_invalid"));
         }
 
         JSONObject result = new JSONObject();
@@ -422,7 +428,8 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
         try {
             return Long.valueOf(String.valueOf(value));
         } catch (NumberFormatException ex) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 编号格式不正确");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.issue_no_invalid"));
         }
     }
 
@@ -456,7 +463,8 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
         }
         if (!StringUtils.equalsAny(taskState, DevelopTaskInfo.ISSUE_STATE_OPEN,
                 DevelopTaskInfo.ISSUE_STATE_CLOSED)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "统计状态只能为 O、C 或 all");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.issue_stats_state_invalid"));
         }
         return taskState;
     }
@@ -541,11 +549,13 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
 
     private DevelopTaskInfo requireIssue(String taskId) {
         if (StringUtils.isBlank(taskId)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 编号不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.issue_id_required"));
         }
         DevelopTaskInfo issue = getIssue(taskId);
         if (issue == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 不存在或已被移除");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.604.issue_not_found"));
         }
         return issue;
     }
@@ -558,7 +568,8 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
 
     private void validateTitle(String title) {
         if (StringUtils.isBlank(title)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 标题不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.issue_title_required"));
         }
     }
 
@@ -568,7 +579,8 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
         }
         if (!Strings.CS.equalsAny(taskClass, DevelopTaskInfo.ISSUE_CLASS_BUG,
                 DevelopTaskInfo.ISSUE_CLASS_FEATURE, DevelopTaskInfo.ISSUE_CLASS_TASK)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 类型只能为 B、F 或 T");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.issue_class_invalid"));
         }
         return taskClass;
     }
@@ -581,7 +593,7 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
                 DevelopTaskInfo.ISSUE_TEMPLATE_TASK,
                 DevelopTaskInfo.ISSUE_TEMPLATE_BLANK)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "Issue 模板只能为 bug、feature、task 或 blank");
+                I18nSupport.getMessage("error.611.issue_template_invalid"));
         }
         issue.setIssueTemplateId(templateId);
         if (DevelopTaskInfo.ISSUE_TEMPLATE_BLANK.equals(templateId)) {
@@ -615,7 +627,8 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
                     {"任务目标"}, {"工作内容"}, {"交付物"}, {"验收标准"}
                 };
             }
-            default -> throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "未知 Issue 模板");
+            default -> throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.issue_template_unknown"));
         }
 
         String content = StringUtils.defaultString(issue.getTaskContent());
@@ -623,7 +636,7 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
             String sectionContent = findTemplateSection(content, sectionNames);
             if (!hasMeaningfulTemplateContent(sectionContent)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "Issue 模板必填项不能为空：" + sectionNames[0]);
+                    I18nSupport.getMessage("error.611.issue_template_section_required", sectionNames[0]));
             }
         }
 
@@ -663,7 +676,8 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
             return "C";
         }
         if (!Strings.CS.equalsAny(priority, "A", "B", "C", "D", "E")) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "优先级只能为 A、B、C、D 或 E");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.issue_priority_invalid"));
         }
         return priority;
     }
@@ -686,22 +700,23 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
                 continue;
             }
             if (tag.indexOf(',') >= 0) {
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "标签不能包含英文逗号");
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.issue_label_comma_forbidden"));
             }
             if (tag.length() > MAX_LABEL_LENGTH) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "单个标签不能超过 " + MAX_LABEL_LENGTH + " 个字符");
+                    I18nSupport.getMessage("error.611.issue_label_too_long", MAX_LABEL_LENGTH));
             }
             normalized.add(tag);
         }
         if (normalized.size() > MAX_LABEL_COUNT) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "一次最多设置 " + MAX_LABEL_COUNT + " 个标签");
+                I18nSupport.getMessage("error.611.issue_label_count_exceeded", MAX_LABEL_COUNT));
         }
         String result = String.join(",", normalized);
         if (result.length() > MAX_LABELS_LENGTH) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "标签总长度不能超过 " + MAX_LABELS_LENGTH + " 个字符");
+                I18nSupport.getMessage("error.611.issue_labels_too_long", MAX_LABELS_LENGTH));
         }
         return StringUtils.defaultIfBlank(result, null);
     }

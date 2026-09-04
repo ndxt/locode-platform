@@ -237,7 +237,7 @@ public class ModuleController extends BaseController {
     private void assertApplicationMapModule(String applicationId, ModuleInfo fileModule) {
         if (!applicationId.equals(fileModule.getApplicationId())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "APPLICATION_MAP_MODULE_MISMATCH: 文件模块不属于当前应用");
+                    "APPLICATION_MAP_MODULE_MISMATCH: " + I18nSupport.getMessage("error.611.application_map_module_mismatch"));
         }
     }
 

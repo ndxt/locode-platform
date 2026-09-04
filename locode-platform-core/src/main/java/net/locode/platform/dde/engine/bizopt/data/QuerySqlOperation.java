@@ -17,6 +17,7 @@ import net.locode.platform.dde.po.CallApiLogDetail;
 import net.locode.platform.dde.service.DataScopePowerManager;
 import net.locode.platform.dde.utils.*;
 import net.locode.platform.file.utils.SystemTempFileUtils;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataService;
@@ -143,7 +144,7 @@ public class QuerySqlOperation implements BizOperation {
             if (!querySql.contains("{condition}")) {
                 // 配置了过滤条件但 SQL 中没有挂载点：拒绝而不是静默丢弃，避免过滤失效
                 throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                    "sqlQuery 配置了 extraFilters 但 querySql 中缺少 {condition} 占位符");
+                    I18nSupport.getMessage("dde.614.sqlquery_condition_placeholder_missing"));
             }
             String extendSql = " and " + GeneralJsonObjectDao.buildFilterSql(null, null, extraFilters);
             querySql = querySql.replace("{condition}", extendSql);
@@ -215,12 +216,12 @@ public class QuerySqlOperation implements BizOperation {
         String normalized = sql.trim().toLowerCase(Locale.ROOT);
         if (normalized.indexOf(';') >= 0) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                "sqlQuery 只允许单条只读 SQL");
+                I18nSupport.getMessage("dde.614.sqlquery_single_readonly_only"));
         }
         if (!(normalized.startsWith("select") || normalized.startsWith("with")
             || normalized.startsWith("("))) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                "sqlQuery 只允许 SELECT 查询");
+                I18nSupport.getMessage("dde.614.sqlquery_select_only"));
         }
         // A CTE may start with "with" and still finish in an UPDATE/DELETE.  Remove
         // quoted text/comments before checking DML tokens so a literal such as
@@ -229,7 +230,7 @@ public class QuerySqlOperation implements BizOperation {
         if ((normalized.startsWith("with") || normalized.startsWith("("))
             && executableSql.matches("(?s).*\\b(insert|update|delete|merge|alter|drop|truncate|create)\\b.*")) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                "sqlQuery 只允许只读 SELECT 查询");
+                I18nSupport.getMessage("dde.614.sqlquery_readonly_select_only"));
         }
     }
 
@@ -245,7 +246,7 @@ public class QuerySqlOperation implements BizOperation {
         if ((firstRowAsObject && (offlineFile || isPaging)) || (offlineFile && isPaging)
             || (isReturnPageInfo && !isPaging)) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                "sqlQuery 输出模式参数互斥");
+                I18nSupport.getMessage("dde.614.sqlquery_output_mode_exclusive"));
         }
     }
 
@@ -254,7 +255,7 @@ public class QuerySqlOperation implements BizOperation {
         for (String key : extraFilters.keySet()) {
             if (key == null || !key.matches("[A-Za-z_][A-Za-z0-9_]*")) {
                 throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                    "sqlQuery extraFilters 字段名不合法");
+                    I18nSupport.getMessage("dde.614.sqlquery_extra_filters_invalid_field"));
             }
         }
     }
@@ -266,7 +267,7 @@ public class QuerySqlOperation implements BizOperation {
         if (fetchSize < -1 || fetchSize > MAX_FETCH_SIZE || limit == 0 || limit < -1
             || timeoutSeconds == 0 || timeoutSeconds < -1 || timeoutSeconds > MAX_TIMEOUT_SECONDS) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                "sqlQuery fetchSize、limit 或 timeoutSeconds 参数无效");
+                I18nSupport.getMessage("dde.614.sqlquery_read_option_invalid"));
         }
         return new SqlReadOptions(fetchSize, limit,
             timeoutSeconds < 0 ? -1 : timeoutSeconds * 1000L);

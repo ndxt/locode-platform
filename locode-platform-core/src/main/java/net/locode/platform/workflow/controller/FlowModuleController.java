@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
@@ -252,10 +253,12 @@ public class FlowModuleController extends BaseController {
     private <T> List<T> page(List<T> records, PageDesc pageDesc) {
         List<T> source = records == null ? List.of() : records;
         if (pageDesc == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "分页参数不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.page_desc_required"));
         }
         if (pageDesc.getPageNo() < 1 || pageDesc.getPageSize() < 1 || pageDesc.getPageSize() > 1000) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "pageNo/pageSize 参数不合法");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.page_params_invalid"));
         }
         pageDesc.setTotalRows(source.size());
         int pageSize = pageDesc.getPageSize();

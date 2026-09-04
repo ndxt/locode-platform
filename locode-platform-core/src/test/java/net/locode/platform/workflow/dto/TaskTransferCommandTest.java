@@ -17,7 +17,7 @@ class TaskTransferCommandTest {
     void validate_rejectsSameFromAndToUser() {
         TaskTransferCommand command = TaskTransferCommand.byApplication("t1", "app1", "u1", "u1", manager(), "d");
         ObjectException error = assertThrows(ObjectException.class, command::validate);
-        assertTrue(error.getMessage().contains("相同"));
+        assertTrue(error.getMessage().contains("task_transfer_same_user"));
     }
 
     @Test

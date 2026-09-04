@@ -7,6 +7,7 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.workflow.dao.RoleRelegateDao;
 import net.locode.platform.workflow.po.RoleRelegate;
@@ -53,11 +54,13 @@ public class RoleRelegateServiceImpl implements RoleRelegateService {
     private void assertRelegateTenant(RoleRelegate roleRelegate) {
         if (roleRelegate == null || StringUtils.isBlank(roleRelegate.getRelegateId())
                 || StringUtils.isBlank(roleRelegate.getTopUnit())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托参数缺少租户或委托 ID");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.relegate_tenant_or_id_required"));
         }
         RoleRelegate existing = roleRelegateDao.getObjectById(roleRelegate.getRelegateId());
         if (existing == null || !Strings.CS.equals(roleRelegate.getTopUnit(), existing.getTopUnit())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托记录不属于当前租户");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.403.relegate_not_belong_to_tenant"));
         }
     }
 
@@ -86,7 +89,8 @@ public class RoleRelegateServiceImpl implements RoleRelegateService {
     public JSONArray listRelegateListByUser(Map<String, Object> filterMap, PageDesc pageDesc) {
         String topUnit = filterMap == null ? null : StringBaseOpt.castObjectToString(filterMap.get("topUnit"));
         if (StringUtils.isBlank(topUnit)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托查询必须指定租户");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.relegate_query_topunit_required"));
         }
         JSONArray relegateList = roleRelegateDao.listRelegateListByUser(filterMap, pageDesc);
         if(relegateList!=null && !relegateList.isEmpty()){
@@ -113,7 +117,8 @@ public class RoleRelegateServiceImpl implements RoleRelegateService {
     @Override
     public List<RoleRelegate> listRoleRelegates(Map<String, Object> filterMap, PageDesc pageDesc) {
         if (filterMap == null || StringUtils.isBlank(StringBaseOpt.castObjectToString(filterMap.get("topUnit")))) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托查询必须指定租户");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.relegate_query_topunit_required"));
         }
         List<RoleRelegate> result = roleRelegateDao.listObjectsByProperties(filterMap, pageDesc);
         return result == null ? Collections.emptyList() : result;
@@ -132,7 +137,8 @@ public class RoleRelegateServiceImpl implements RoleRelegateService {
             return;
         }
         if (StringUtils.isBlank(topUnit) || !Strings.CS.equals(topUnit, roleRelegate.getTopUnit())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托记录不属于当前租户");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.403.relegate_not_belong_to_tenant"));
         }
         roleRelegateDao.deleteObjectById(relegateNo);
     }
@@ -144,7 +150,8 @@ public class RoleRelegateServiceImpl implements RoleRelegateService {
         if(relegate == null) return;
         if (StringUtils.isBlank(roleRelegate.getTopUnit())
                 || !Strings.CS.equals(roleRelegate.getTopUnit(), relegate.getTopUnit())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托记录不属于当前租户");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.403.relegate_not_belong_to_tenant"));
         }
         String isValid = relegate.getRelegateStatus();
         if (!isValid.equalsIgnoreCase(valid)) {

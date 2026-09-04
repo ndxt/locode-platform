@@ -63,7 +63,7 @@ public class HelpDocController extends BaseController {
             @Parameter(description = "分页信息") PageDesc pageDesc) {
         if (StringUtils.isBlank(topUnit) && StringUtils.isBlank(applicationId)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "topUnit 和 applicationId 至少提供一个，不能跨租户检索帮助文档");
+                    I18nSupport.getMessage("error.611.helpdoc_search_scope_required"));
         }
 
         Map<String, Object> searchQuery = new HashMap<>(2);

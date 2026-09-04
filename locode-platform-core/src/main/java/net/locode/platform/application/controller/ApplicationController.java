@@ -105,7 +105,8 @@ public class ApplicationController  extends BaseController {
         SecurityMetadata.assertTenantOrSystemAdmin(applicationInfo.getTopUnit(), currentUser.getUserCode());
         if (!Strings.CS.equals(applicationId, confirmApplicationId) ||
                 !Strings.CS.equals(applicationInfo.getAppName(), confirmAppName)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "删除确认信息与应用不匹配");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.application_delete_confirm_mismatch"));
         }
         applicationManager.deleteApplication(applicationId, currentUser);
         OperationLogCenter.log(OperationLog.create()

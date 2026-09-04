@@ -7,6 +7,7 @@ import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.*;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 
@@ -50,7 +51,8 @@ public class MapDataOperation implements BizOperation{
             && bizOptNode.getCallParams().containsKey("normalize")
             ? OptNodeParamUtil.getParam(bizOptNode, varTrans, "normalize") : null;
         if (mapInfo == null) {
-            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "fieldMap is empty");
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                I18nSupport.getMessage("dde.614.fieldmap_empty"));
         }
         int inputCount = DataSetOptUtil.fetchDataSize(dataSet);
         dataOptContext.recordCurrentInputCount(inputCount);
@@ -141,18 +143,21 @@ public class MapDataOperation implements BizOperation{
         if (normalize instanceof Collection<?> collection) {
             for (Object item : collection) {
                 if (!(item instanceof Map<?, ?> rule)) {
-                    throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "normalize 规则格式错误");
+                    throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                        I18nSupport.getMessage("dde.614.normalize_rule_invalid"));
                 }
                 Object field = rule.get("field");
                 Object operation = rule.containsKey("op") ? rule.get("op") : rule.get("function");
                 if (field == null || operation == null) {
-                    throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "normalize 规则缺少 field/op");
+                    throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                        I18nSupport.getMessage("dde.614.normalize_rule_field_op_required"));
                 }
                 applyNormalizeRule(row, String.valueOf(field), operation);
             }
             return;
         }
-        throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "normalize 规则格式错误");
+        throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+            I18nSupport.getMessage("dde.614.normalize_rule_invalid"));
     }
 
     private static void applyNormalizeRule(Map<String, Object> row, String field, Object rule) {
@@ -182,7 +187,8 @@ public class MapDataOperation implements BizOperation{
                     try {
                         row.put(field, new java.math.BigDecimal(String.valueOf(value).trim()));
                     } catch (NumberFormatException e) {
-                        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "normalize 数值转换失败");
+                        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                            I18nSupport.getMessage("dde.611.normalize_number_convert_failed"));
                     }
                 }
             }
@@ -192,7 +198,7 @@ public class MapDataOperation implements BizOperation{
                 }
             }
             default -> throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                "normalize 不支持的函数");
+                I18nSupport.getMessage("dde.614.normalize_function_not_support"));
         }
     }
 

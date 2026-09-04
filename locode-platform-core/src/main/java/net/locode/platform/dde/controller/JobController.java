@@ -61,7 +61,8 @@ public class JobController extends BaseController {
         JobOrchestrationService.QueryResult result = jobOrchestrationService.queryRuns(
             topUnit, null, spec, pageDesc);
         if (result.exactNotFound()) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "作业实例不存在");
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                getI18nMessage("dde.604.job_run_not_found", request, spec.runId()));
         }
         return PageQueryResult.createResult(result.runs(), pageDesc);
     }
@@ -121,7 +122,8 @@ public class JobController extends BaseController {
     public JobRun rerun(@PathVariable String runId, HttpServletRequest request) {
         JobRun orig = jobRunManager.getJobRun(runId);
         if (orig == null) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "作业实例不存在: " + runId);
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                getI18nMessage("dde.604.job_run_not_found", request, runId));
         }
         SecurityMetadata.assertAdminOrDeveloper(orig.getTopUnit(), orig.getApplicationId(),
             SessionDataUtils.assertGetSessionUserCode(request));

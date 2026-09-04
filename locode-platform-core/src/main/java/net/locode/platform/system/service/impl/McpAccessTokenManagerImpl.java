@@ -5,6 +5,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.config.AuthProperties;
 import net.locode.platform.config.OnMcpTokenEnabledCondition;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.dao.UserInfoDao;
@@ -54,7 +55,8 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
     public McpAccessTokenCreateResponse createToken(
             String userCode, McpAccessTokenCreateRequest request, String createIp) {
         if (StringUtils.isBlank(userCode) || request == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "MCP访问令牌参数不完整");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.mcp_token_params_incomplete"));
         }
         UserInfo userInfo = requireActiveUser(userCode);
         AuthProperties.McpToken config = authProperties.getMcpToken();
@@ -68,7 +70,8 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
                 : request.getExpiresInDays();
         if (expiresInDays < 1 || expiresInDays > config.getMaxExpireDays()) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "MCP访问令牌有效期必须在1到" + config.getMaxExpireDays() + "天之间");
+                    I18nSupport.getMessage("error.611.mcp_token_expire_days_range",
+                            config.getMaxExpireDays()));
         }
 
         for (int attempt = 0; attempt < TOKEN_ID_CREATE_ATTEMPTS; attempt++) {
@@ -94,7 +97,7 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
                     config.getHistoryRetentionDays());
             if (result == McpAccessTokenStore.CreateResult.ACTIVE_LIMIT_REACHED) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "有效MCP访问令牌数量已达到上限，请先撤销不再使用的令牌");
+                        I18nSupport.getMessage("error.611.mcp_token_active_limit_reached"));
             }
             if (result == McpAccessTokenStore.CreateResult.CREATED) {
                 McpAccessTokenCreateResponse response = new McpAccessTokenCreateResponse();
@@ -120,12 +123,14 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
     @Override
     public void revokeToken(String userCode, String tokenId) {
         if (StringUtils.isAnyBlank(userCode, tokenId)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "MCP访问令牌参数不完整");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.mcp_token_params_incomplete"));
         }
         McpAccessTokenStore.RevokeResult result = mcpAccessTokenStore.revoke(
                 userCode, tokenId, DatetimeOpt.currentUtilDate());
         if (result == McpAccessTokenStore.RevokeResult.OWNER_MISMATCH) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "MCP访问令牌不存在");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                I18nSupport.getMessage("error.604.mcp_token_not_found"));
         }
         // 不存在或已因 TTL 清理的令牌也视为撤销成功，保证重复撤销幂等。
     }
@@ -172,7 +177,7 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
         if (userInfo == null
                 || !ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(userInfo.getUserStatus())) {
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                    "用户不存在或已禁用");
+                    I18nSupport.getMessage("error.403.user_not_found_or_disabled"));
         }
         return userInfo;
     }
@@ -193,7 +198,7 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
         String normalized = StringUtils.defaultIfBlank(StringUtils.trimToNull(value), fallback);
         if (normalized.length() > MAX_NAME_LENGTH) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "MCP访问令牌名称不能超过" + MAX_NAME_LENGTH + "个字符");
+                    I18nSupport.getMessage("error.611.mcp_token_name_too_long", MAX_NAME_LENGTH));
         }
         return normalized;
     }

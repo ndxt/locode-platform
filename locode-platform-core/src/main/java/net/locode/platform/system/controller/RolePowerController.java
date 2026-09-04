@@ -220,6 +220,10 @@ public class RolePowerController extends BaseController {
     public List<RolePower>  listRolePowersByOptApi(@PathVariable String optApiId, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         OptApiInfo optApiInfo = optApiInfoManager.getOptApiInfo(optApiId);
+        if(optApiInfo == null){
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                    I18nSupport.getMessage("dde.604.api_not_found", optApiId));
+        }
         SecurityMetadata.assertAdminOrDeveloper(optApiInfo.getTopUnit(),
                 optApiInfo.getApplicationId(), currentUser.getUserCode());
         return rolePowerManager.listRolePowersByOptApi(optApiId);
@@ -241,9 +245,13 @@ public class RolePowerController extends BaseController {
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         boolean builtInRole = Strings.CS.equalsAny(roleCode,
             ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS);
-        if (applicationInfo == null
-            || (!builtInRole && !applicationInfo.getTopUnit().equals(roleInfo.getTopUnit()))) {
-            throw new ObjectException(ResponseData.ERROR_BAD_REQUEST, "角色不属于当前应用");
+        if (applicationInfo == null) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                    I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        if (!builtInRole && !applicationInfo.getTopUnit().equals(roleInfo.getTopUnit())) {
+            throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
+                    I18nSupport.getMessage("error.611.role_not_in_application", roleCode, applicationId));
         }
         checkUserEditRolePower(applicationInfo.getTopUnit(), roleInfo, currentUser);
         return rolePowerManager.getRoleApiPowers(roleCode, applicationId);
@@ -266,9 +274,13 @@ public class RolePowerController extends BaseController {
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         boolean builtInRole = Strings.CS.equalsAny(roleCode,
             ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS);
-        if (applicationInfo == null
-            || (!builtInRole && !applicationInfo.getTopUnit().equals(roleInfo.getTopUnit()))) {
-            throw new ObjectException(ResponseData.ERROR_BAD_REQUEST, "角色不属于当前应用");
+        if (applicationInfo == null) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                    I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        if (!builtInRole && !applicationInfo.getTopUnit().equals(roleInfo.getTopUnit())) {
+            throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
+                    I18nSupport.getMessage("error.611.role_not_in_application", roleCode, applicationId));
         }
         checkUserEditRolePower(applicationInfo.getTopUnit(), roleInfo, currentUser);
         RoleApiPowerSyncResult result = rolePowerManager.syncRoleApiPowers(

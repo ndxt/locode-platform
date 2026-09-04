@@ -80,14 +80,15 @@ public class OptionsController extends BaseController {
             return tenantCodes.get(0);
         }
         throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "当前认证上下文未绑定唯一租户，请先选择登录租户");
+                getI18nMessage("error.611.tenant_context_not_unique", request));
     }
 
     private String resolveApplicationTopUnit(HttpServletRequest request, UserInfo currentUser,
                                              String applicationId) {
         ApplicationInfo application = applicationManager.getApplicationInfoById(applicationId);
         if (application == null || StringUtils.isBlank(application.getTopUnit())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用不存在或不可用");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    getI18nMessage("error.604.application_not_available", request));
         }
 
         ApiClientPrincipal apiClient = ApiClientAuthenticationContext.getPrincipal(request);
@@ -95,7 +96,7 @@ public class OptionsController extends BaseController {
             if (!Strings.CS.equals(applicationId, apiClient.getApplicationId())
                     || !Strings.CS.equals(application.getTopUnit(), apiClient.getTopUnit())) {
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                        "M2M客户端无权访问指定应用");
+                        getI18nMessage("error.403.m2m_client_app_forbidden", request));
             }
             return application.getTopUnit();
         }

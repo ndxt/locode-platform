@@ -935,7 +935,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         } catch (SQLException e) {
             logger.error("校验物理自增字段失败：{}.{}", table.getTableName(), columnName, e);
             throw new ObjectException(ObjectException.DATABASE_OPERATE_EXCEPTION,
-                    "无法校验字段的物理自增属性", e);
+                    I18nSupport.getMessage("error.500.auto_increment_check_failed"), e);
         }
     }
 

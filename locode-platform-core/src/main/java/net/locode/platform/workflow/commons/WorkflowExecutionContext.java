@@ -3,6 +3,7 @@ package net.locode.platform.workflow.commons;
 import com.centit.support.common.ObjectException;
 import lombok.Getter;
 import net.locode.platform.dde.model.DataOptContext;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -44,7 +45,8 @@ public final class WorkflowExecutionContext {
 
     public static WorkflowExecutionContext fromDataOptContext(DataOptContext context) {
         if (context == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流执行上下文不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.workflow_context_required"));
         }
         return builder()
             .topUnit(context.fetchTopUnit())
@@ -62,7 +64,8 @@ public final class WorkflowExecutionContext {
 
     public String requireTopUnit() {
         if (StringUtils.isBlank(topUnit)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流执行上下文缺少租户");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.exec_context_topunit_required"));
         }
         return topUnit;
     }

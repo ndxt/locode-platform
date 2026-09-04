@@ -15,6 +15,7 @@ import net.locode.platform.application.service.WorkspaceSyncConflictException;
 import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.service.OptApiInfoManager;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.page.service.PageDefineManager;
 import net.locode.platform.system.po.UserInfo;
@@ -105,7 +106,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         requireFileModule(applicationId);
         if (items != null && items.size() > 100) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "单次最多读取 100 个工作区文件");
+                    I18nSupport.getMessage("error.611.workspace_read_limit"));
         }
         JSONArray results = new JSONArray();
         for (Object value : items == null ? new JSONArray() : items) {
@@ -228,7 +229,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     public JSONObject setMode(String applicationId, String mode, UserInfo currentUser) {
         if (!"v1".equalsIgnoreCase(mode) && !"v2".equalsIgnoreCase(mode)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "工作区同步模式只能是 v1 或 v2");
+                    I18nSupport.getMessage("error.611.workspace_sync_mode_invalid"));
         }
         LockedWorkspace locked = lockWorkspace(applicationId);
         JSONObject manifest = normalizeManifest(locked.locodeIde().get("fileTree"), applicationId);
@@ -267,24 +268,28 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
 
     private void validateCommand(WorkspaceSyncCommitCommand command) {
         if (command == null || StringUtils.isBlank(command.getOperationId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "operationId 不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.field_required", "operationId"));
         }
         if (StringUtils.isBlank(command.getTransactionId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "transactionId 不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.field_required", "transactionId"));
         }
         if (StringUtils.isBlank(command.getClientId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "clientId 不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.field_required", "clientId"));
         }
         validateIdentifier(command.getOperationId(), "operationId");
         validateIdentifier(command.getTransactionId(), "transactionId");
         validateIdentifier(command.getClientId(), "clientId");
         parseRequiredRevision(command.getBaseRevision(), "baseRevision");
         if (command.getOperations() == null || command.getOperations().isEmpty()) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "operations 不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.field_required", "operations"));
         }
         if (command.getOperations().size() > 100) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "单次最多提交 100 个工作区操作");
+                    I18nSupport.getMessage("error.611.workspace_commit_limit"));
         }
         Set<String> supportedKinds = Set.of(
                 "upsert", "metadata", "delete", "restore", "replaceManifest");
@@ -294,13 +299,13 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
                 .count();
         if (replaceCount > 0 && command.getOperations().size() != 1) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "replaceManifest 必须作为唯一操作提交");
+                    I18nSupport.getMessage("error.611.workspace_replace_manifest_only"));
         }
         for (WorkspaceSyncOperation operation : command.getOperations()) {
             if (operation == null || !supportedKinds.contains(operation.getKind())) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "不支持的工作区操作: " +
-                                (operation == null ? "null" : operation.getKind()));
+                        I18nSupport.getMessage("error.611.workspace_operation_unsupported",
+                                operation == null ? "null" : operation.getKind()));
             }
             validateOperation(operation);
         }
@@ -309,7 +314,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     private void validateIdentifier(String value, String field) {
         if (value.length() > 160) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    field + " 长度不能超过 160");
+                    I18nSupport.getMessage("error.611.field_length_exceeded", field));
         }
     }
 
@@ -318,21 +323,21 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         if ("replaceManifest".equals(kind)) {
             if (operation.getManifest() == null) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "replaceManifest 缺少 manifest");
+                        I18nSupport.getMessage("error.611.workspace_manifest_missing"));
             }
             return;
         }
         String nodeId = operationNodeId(operation);
         if (StringUtils.isBlank(nodeId)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "同步操作缺少 nodeId");
+                    I18nSupport.getMessage("error.611.workspace_node_id_required"));
         }
         validateIdentifier(nodeId, "nodeId");
         if (operation.getNode() != null &&
                 StringUtils.isNotBlank(operation.getNode().getString("id")) &&
                 !nodeId.equals(operation.getNode().getString("id"))) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "nodeId 与节点元数据 ID 不一致: " + nodeId);
+                    I18nSupport.getMessage("error.611.workspace_node_id_mismatch", nodeId));
         }
         if ("delete".equals(kind)) {
             if (StringUtils.isNotBlank(operation.getFileType())) {
@@ -342,16 +347,16 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         }
         if (operation.getNode() == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    kind + " 缺少节点元数据: " + nodeId);
+                    I18nSupport.getMessage("error.611.workspace_node_metadata_required", kind, nodeId));
         }
         String type = operation.getNode().getString("type");
         if (!"file".equals(type) && !"directory".equals(type)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "节点类型必须是 file 或 directory: " + nodeId);
+                    I18nSupport.getMessage("error.611.workspace_node_type_invalid", nodeId));
         }
         if (StringUtils.isBlank(operation.getNode().getString("name"))) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "节点名称不能为空: " + nodeId);
+                    I18nSupport.getMessage("error.611.workspace_node_name_required", nodeId));
         }
         if ("file".equals(type)) {
             String fileType = StringUtils.defaultIfBlank(
@@ -360,32 +365,34 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             if (StringUtils.isBlank(operation.getRemoteId()) &&
                     StringUtils.isBlank(operation.getNode().getString("remoteId"))) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "文件节点缺少 remoteId: " + nodeId);
+                        I18nSupport.getMessage("error.611.workspace_remote_id_required", nodeId));
             }
             if ("upsert".equals(kind) && operation.getDraft() == null) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "upsert 缺少草稿负载: " + nodeId);
+                        I18nSupport.getMessage("error.611.workspace_draft_payload_required", nodeId));
             }
         } else if (StringUtils.isNotBlank(operation.getFileType())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "目录节点不能声明 fileType: " + nodeId);
+                    I18nSupport.getMessage("error.611.workspace_directory_filetype_forbidden", nodeId));
         }
     }
 
     private void validateFileType(String fileType) {
         if (!Set.of("page", "mobile", "react-page", "api", "flow").contains(fileType)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "不支持的工作区文件类型: " + fileType);
+                    I18nSupport.getMessage("error.611.workspace_file_type_unsupported", fileType));
         }
     }
 
     private ModuleInfo requireFileModule(String applicationId) {
         if (StringUtils.isBlank(applicationId)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "applicationId 不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.application_id_blank"));
         }
         ModuleInfo moduleInfo = moduleInfoDao.getModuleById(fileModuleId(applicationId));
         if (moduleInfo == null || !applicationId.equals(moduleInfo.getApplicationId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作区文件模块不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.604.workspace_module_not_found"));
         }
         return moduleInfo;
     }
@@ -530,7 +537,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         if ("replaceManifest".equals(kind)) {
             if (operation.getManifest() == null) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "replaceManifest 缺少 manifest");
+                        I18nSupport.getMessage("error.611.workspace_manifest_missing"));
             }
             JSONObject replacement = deepCopy(operation.getManifest());
             replacement.put("nodes", array(replacement.get("nodes")));
@@ -540,7 +547,8 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         }
         String nodeId = operationNodeId(operation);
         if (StringUtils.isBlank(nodeId)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "同步操作缺少 nodeId");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.workspace_node_id_required"));
         }
         JSONArray nodes = array(manifest.get("nodes"));
         JSONArray tombstones = array(manifest.get("tombstones"));
@@ -567,7 +575,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
                     : deepCopy(operation.getNode());
             if (node == null) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "同步操作缺少节点元数据: " + nodeId);
+                        I18nSupport.getMessage("error.611.workspace_sync_missing_node_metadata", nodeId));
             }
             node.put("id", nodeId);
             node.put("nodeRevision", revision);
@@ -606,7 +614,8 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         }
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectExcludeLazyById(applicationId);
         if (applicationInfo == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.604.application_not_found"));
         }
         String fileType = operation.getFileType();
         if (isPageType(fileType)) {
@@ -725,7 +734,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         Object draft = readDraft(applicationId, fileType, remoteId);
         if (draft == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "待恢复草稿不存在: " + remoteId);
+                    I18nSupport.getMessage("error.604.workspace_draft_not_found", remoteId));
         }
         if (isPageType(fileType)) {
             pageDefineManager.recoverFromRecycleBin(remoteId);
@@ -739,7 +748,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     private void assertApplication(String expected, String actual, String remoteId) {
         if (!expected.equals(actual)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "草稿不属于当前应用: " + remoteId);
+                    I18nSupport.getMessage("error.611.workspace_draft_app_mismatch", remoteId));
         }
     }
 
@@ -1089,49 +1098,50 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             String id = node.getString("id");
             if (StringUtils.isBlank(id) || !ids.add(id)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "Manifest 包含空 ID 或重复 ID: " + id);
+                        I18nSupport.getMessage("error.611.workspace_manifest_duplicate_id", id));
             }
             nodesById.put(id, node);
             String type = node.getString("type");
             if (!"file".equals(type) && !"directory".equals(type)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "Manifest 节点类型错误: " + id);
+                        I18nSupport.getMessage("error.611.workspace_node_type_invalid", id));
             }
             String name = node.getString("name");
             if (StringUtils.isBlank(name) || name.contains("/") || name.contains("\\")) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "Manifest 节点名称无效: " + id);
+                        I18nSupport.getMessage("error.611.workspace_node_name_invalid", id));
             }
             if (!(node.get("createdAt") instanceof Number) ||
                     !(node.get("updatedAt") instanceof Number)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "Manifest 节点缺少有效时间戳: " + id);
+                        I18nSupport.getMessage("error.611.workspace_manifest_timestamp_required", id));
             }
             String fileType = node.getString("fileType");
             if ("file".equals(type)) {
                 validateFileType(fileType);
                 if (StringUtils.isBlank(node.getString("remoteId"))) {
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                            "Manifest 文件缺少 remoteId: " + id);
+                            I18nSupport.getMessage("error.611.workspace_remote_id_required", id));
                 }
                 if (!activeRemoteIds.add(node.getString("remoteId"))) {
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                            "Manifest 包含重复 remoteId: " + node.getString("remoteId"));
+                            I18nSupport.getMessage("error.611.workspace_manifest_duplicate_remote_id",
+                                    node.getString("remoteId")));
                 }
             } else if (StringUtils.isNotBlank(fileType)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "Manifest 目录不能声明 fileType: " + id);
+                        I18nSupport.getMessage("error.611.workspace_directory_filetype_forbidden", id));
             }
             String siblingKey = StringUtils.defaultString(node.getString("parentId"), "<root>") +
                     "|" + canonicalPathSegment(type, fileType, name).toLowerCase(Locale.ROOT);
             if (!siblings.add(siblingKey)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "Manifest 包含同目录重名节点: " + name);
+                        I18nSupport.getMessage("error.611.workspace_manifest_duplicate_name", name));
             }
             String path = node.getString("path");
             if (StringUtils.isNotBlank(path) && !paths.add(path.toLowerCase(Locale.ROOT))) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "Manifest 包含重复路径: " + path);
+                        I18nSupport.getMessage("error.611.workspace_manifest_duplicate_path", path));
             }
         }
         for (Object value : nodes) {
@@ -1139,12 +1149,14 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             String parentId = node.getString("parentId");
             if (StringUtils.isNotBlank(parentId) && !ids.contains(parentId)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "Manifest 节点父目录不存在: " + node.getString("id"));
+                        I18nSupport.getMessage("error.611.workspace_manifest_parent_not_found",
+                                node.getString("id")));
             }
             if (StringUtils.isNotBlank(parentId) &&
                     !"directory".equals(nodesById.get(parentId).getString("type"))) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "Manifest 节点父级不是目录: " + node.getString("id"));
+                        I18nSupport.getMessage("error.611.workspace_manifest_parent_not_directory",
+                                node.getString("id")));
             }
         }
         Map<String, String> parentById = new LinkedHashMap<>();
@@ -1158,7 +1170,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             while (StringUtils.isNotBlank(current)) {
                 if (!visited.add(current)) {
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                            "Manifest 包含父子循环: " + nodeId);
+                            I18nSupport.getMessage("error.611.workspace_manifest_parent_cycle", nodeId));
                 }
                 current = parentById.get(current);
             }
@@ -1170,21 +1182,23 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             String id = tombstone.getString("id");
             if (StringUtils.isBlank(id) || !tombstoneIds.add(id)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "Manifest 包含空或重复墓碑 ID: " + id);
+                        I18nSupport.getMessage("error.611.workspace_manifest_tombstone_id_invalid", id));
             }
             String remoteId = tombstone.getString("remoteId");
             if (StringUtils.isNotBlank(remoteId) && !tombstoneRemoteIds.add(remoteId)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "Manifest 包含重复墓碑 remoteId: " + remoteId);
+                        I18nSupport.getMessage(
+                                "error.611.workspace_manifest_tombstone_remote_id_duplicate", remoteId));
             }
             if (ids.contains(id) ||
                     (StringUtils.isNotBlank(remoteId) && activeRemoteIds.contains(remoteId))) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "Manifest 活动节点与墓碑冲突: " + id);
+                        I18nSupport.getMessage("error.611.workspace_manifest_tombstone_conflict", id));
             }
             if (StringUtils.isBlank(tombstone.getString("deletedAt"))) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "Manifest 墓碑缺少 deletedAt: " + id);
+                        I18nSupport.getMessage(
+                                "error.611.workspace_manifest_tombstone_deleted_at_required", id));
             }
         }
     }
@@ -1223,12 +1237,14 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
 
     private long parseRequiredRevision(String value, String field) {
         if (StringUtils.isBlank(value)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, field + " 不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.field_required", field));
         }
         try {
             return Long.parseLong(value);
         } catch (NumberFormatException exception) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, field + " 格式错误");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.field_format_error", field));
         }
     }
 

@@ -5,6 +5,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -68,7 +69,7 @@ public final class ResourceLock {
                     "resourceOwner", existingLock.getUserCode(),
                     "resourceOwnerName", userName
                 ), ObjectException.DATA_VALIDATE_ERROR,
-                "资源："+resourceId+" 已被用户："+ userName +" 锁定。");
+                I18nSupport.getMessage("error.611.resource_locked_by_user", resourceId, userName));
         }
     }
 

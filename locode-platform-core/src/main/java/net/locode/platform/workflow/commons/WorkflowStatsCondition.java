@@ -2,6 +2,7 @@ package net.locode.platform.workflow.commons;
 
 import com.centit.support.common.ObjectException;
 import lombok.Data;
+import net.locode.platform.framework.common.I18nSupport;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -26,7 +27,8 @@ public class WorkflowStatsCondition {
 
     public List<String> normalizedGroupBy(WorkflowQueryType queryType) {
         if (queryType == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流统计类型不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.stats_type_required"));
         }
         LinkedHashSet<String> values = new LinkedHashSet<>(groupBy == null ? List.of() : groupBy);
         List<String> allowed = queryType == WorkflowQueryType.FLOW
@@ -35,7 +37,8 @@ public class WorkflowStatsCondition {
             : List.of("flowCode", "flowOptId", "flowOptTag", "applicationId", "moduleId", "unitCode",
                 "state", "nodeCode", "nodeName", "createYear", "createMonth", "createDay");
         if (!allowed.containsAll(values)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流统计分组字段不正确");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.stats_group_by_invalid"));
         }
         return new ArrayList<>(values);
     }

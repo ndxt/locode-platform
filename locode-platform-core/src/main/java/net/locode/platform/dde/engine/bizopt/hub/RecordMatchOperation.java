@@ -12,6 +12,7 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.dde.utils.RecordSimilarity;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.context.MessageSource;
@@ -210,8 +211,8 @@ public class RecordMatchOperation implements BizOperation {
         }
         if (rightBlockIndex == null && theoreticalPairs > maxCandidatePairs) {
             throw new ObjectException(ResponseData.ERROR_PROCESS_FAILED,
-                "recordMatch 未配置 blockingFields，候选对数 " + theoreticalPairs
-                    + " 超过 maxCandidatePairs=" + maxCandidatePairs);
+                I18nSupport.getMessage("dde.704.recordmatch_no_blocking_pairs_exceed",
+                    theoreticalPairs, maxCandidatePairs));
         }
 
         JSONArray matched = new JSONArray();
@@ -259,7 +260,8 @@ public class RecordMatchOperation implements BizOperation {
                 dataOptContext.checkCandidateCount(candidateExamined);
                 if (candidateExamined > maxCandidatePairs) {
                     throw new ObjectException(ResponseData.ERROR_PROCESS_FAILED,
-                        "recordMatch 候选对数超过 maxCandidatePairs=" + maxCandidatePairs);
+                        I18nSupport.getMessage("dde.704.recordmatch_pairs_exceed_limit",
+                            maxCandidatePairs));
                 }
                 if ((candidateExamined & 1023L) == 0) {
                     dataOptContext.checkExecutionAllowed();

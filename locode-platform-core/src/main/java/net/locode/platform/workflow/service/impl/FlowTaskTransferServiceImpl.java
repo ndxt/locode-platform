@@ -5,6 +5,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import lombok.extern.slf4j.Slf4j;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.system.po.UserInfo;
@@ -70,7 +71,8 @@ public class FlowTaskTransferServiceImpl implements FlowTaskTransferService {
     public int moveUserTaskTo(TaskTransfer taskMove, UserInfo managerUser) {
         if (taskMove == null || StringUtils.isBlank(taskMove.getApplicationId())
                 || StringUtils.isBlank(taskMove.getFromUser()) || StringUtils.isBlank(taskMove.getToUser())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务迁移参数不完整");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.task_transfer_params_incomplete"));
         }
         if (taskMove.getNodeInstIds() == null || taskMove.getNodeInstIds().isEmpty()) {
             return 0;
@@ -104,7 +106,8 @@ public class FlowTaskTransferServiceImpl implements FlowTaskTransferService {
                 FlowInstance flowInstance = flowInstanceDao.getObjectById(nodeInstance.getFlowInstId());
                 if (flowInstance == null
                     || !Strings.CS.equals(command.getApplicationId(), flowInstance.getApplicationId())) {
-                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务节点不属于指定应用");
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("workflow.403.node_not_belong_to_app"));
                 }
                 list.add(nodeInstance);
             }

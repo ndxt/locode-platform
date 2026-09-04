@@ -13,6 +13,7 @@ import net.locode.platform.dde.po.JobRun;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.JobOrchestrationService;
 import net.locode.platform.dde.service.JobRunManager;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,7 +54,7 @@ public class JobOrchestrationServiceImpl implements JobOrchestrationService {
         OptApiInfo api = optApiInfoDao.getObjectById(optApiId.trim());
         if (api == null || !api.canRunAsNormal()) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                "作业不存在或已禁用: " + optApiId);
+                I18nSupport.getMessage("dde.604.job_not_found_or_disabled", optApiId));
         }
         // Controller 先取目标 API 再做 SecurityMetadata 校验；此处允许其传入空 scope。
         // DDE hub/服务调用必须提供当前 topUnit，届时会严格执行租户/应用隔离。
@@ -342,7 +343,8 @@ public class JobOrchestrationServiceImpl implements JobOrchestrationService {
         }
         JobRun run = jobRunManager.getJobRun(runId.trim());
         if (run == null || !isInScope(run.getTopUnit(), run.getApplicationId(), topUnit, applicationId)) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "作业实例不存在: " + runId);
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                I18nSupport.getMessage("dde.604.job_run_not_found", runId));
         }
         return run;
     }

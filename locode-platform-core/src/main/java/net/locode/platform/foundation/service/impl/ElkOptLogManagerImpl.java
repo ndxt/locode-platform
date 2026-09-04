@@ -127,8 +127,7 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
         long resultWindow = (long) Math.max(pageNo - 1, 0) * pageSize + pageSize;
         if (resultWindow > maxResultWindow) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "Elasticsearch 分页结果不能超过 " + maxResultWindow
-                            + " 条，请减小页码或使用 search_after/scroll 深分页");
+                    I18nSupport.getMessage("error.611.es_result_window_exceeded", maxResultWindow));
         }
     }
 
@@ -197,7 +196,7 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
             if (pageSize > 0) {
                 if (pageSize > maxResultWindow) {
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                            "每页条数不能超过 Elasticsearch 的结果窗口限制: " + maxResultWindow);
+                            I18nSupport.getMessage("error.611.es_page_size_window_exceeded", maxResultWindow));
                 }
                 String searchAfter = StringBaseOpt.castObjectToString(
                         filterMap.get(SEARCH_AFTER_PARAM), "");
@@ -208,12 +207,12 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
                     int pageNo = pageDesc.getPageNo();
                     if (pageNo < 1) {
                         throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                                "页码必须大于 0");
+                                I18nSupport.getMessage("error.611.page_no_positive"));
                     }
                     long from = (long) (pageNo - 1) * pageSize;
                     if (from + pageSize > maxResultWindow) {
                         throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                                "查询页数过深，请使用 searchAfter 游标，或缩小查询范围");
+                                I18nSupport.getMessage("error.611.es_page_too_deep"));
                     }
                     searchRequestBuilder.from((int) from);
                 }
@@ -302,7 +301,7 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
             return result;
         } catch (Exception e) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "searchAfter 游标格式不正确");
+                    I18nSupport.getMessage("error.611.searchafter_cursor_invalid"));
         }
     }
 

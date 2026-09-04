@@ -95,7 +95,7 @@ class FlowTaskTransferServiceImplTest {
 
         ObjectException error = assertThrows(ObjectException.class,
             () -> flowTaskTransferService.moveUserTaskTo(taskMove, user("manager01")));
-        assertTrue(error.getMessage().contains("应用"));
+        assertTrue(error.getMessage().contains("node_not_belong_to_app"));
 
         verify(nodeInstanceDao, never()).updateObject(anyList(), any());
     }

@@ -272,8 +272,8 @@ public abstract class UploadDownloadUtils {
                 throw new ObjectException(CollectionsOpt.createHashMap(
                     "start", tempFileSize, "fileSize", tempFileSize, "fileMd5", token),
                     ERROR_FILE_RANGE_START,
-                    "Code: " + ERROR_FILE_RANGE_START + " RANGE格式错误或者越界。"+
-                  "Range:"+range.getRangeStart() + " savedSize:"+ tempFileSize + " fileSize:" + size);
+                    I18nSupport.getMessage("error.420.file_range_start_mismatch",
+                        ERROR_FILE_RANGE_START, range.getRangeStart(), tempFileSize, size));
                 //return -1L;
             }
 
@@ -285,9 +285,8 @@ public abstract class UploadDownloadUtils {
                     throw new ObjectException(CollectionsOpt.createHashMap(
                         "start", tempFileSize, "fileSize", tempFileSize, "fileMd5", token),
                         ERROR_FILE_RANGE_START,
-                        "Code: " + ERROR_FILE_RANGE_START + " RANGE格式错误或者越界。"+
-                            "Range:"+range.getRangeStart() + " uploadSize:"+ range.getPartSize()
-                             + "receivedSize" + length + " fileSize:" + size);
+                        I18nSupport.getMessage("error.420.file_range_part_size_mismatch",
+                            ERROR_FILE_RANGE_START, range.getRangeStart(), range.getPartSize(), length, size));
                     //return -1L;
                 }
             }

@@ -140,7 +140,7 @@ class DevelopTaskManagerImplTest {
         invalid.setTaskContent("## 任务目标\n完成改造\n\n## 工作内容\n开发\n\n## 交付物\n代码");
         ObjectException error = assertThrows(ObjectException.class,
             () -> developTaskManager.createIssue(invalid, user("reporter01")));
-        assertTrue(error.getMessage().contains("验收标准"));
+        assertTrue(error.getMessage().contains("issue_template_section_required"));
     }
 
     @Test

@@ -19,6 +19,7 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.file.service.FileManager;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -118,7 +119,7 @@ public class MarkAndShadeOperation implements BizOperation {
            return;
         }
         throw new ObjectException(ObjectException.FUNCTION_NOT_SUPPORT,
-                "File type not support: " + fileType);
+                I18nSupport.getMessage("dde.613.file_type_not_support_type", fileType));
     }
 
     private ResponseData addImage2Pdf(BizModel bizModel, BizModelJSONTransform varTrans, OptNode bizOptNode,

@@ -5,6 +5,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.DateTimeSpan;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.foundation.service.WorkCalendarManager;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.system.po.UserInfo;
@@ -71,11 +72,13 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
     private int updateInstanceState(String flowInstId, String state, UserInfo managerUser,
                                     String adminDesc) {
         if (!WorkflowStateTransitionPolicy.MANAGED_FLOW_STATES.contains(state)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程状态不正确: " + state);
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.654.flow_state_invalid", state));
         }
         FlowInstance flowInst = flowInstanceDao.getObjectWithReferences(flowInstId);
         if (flowInst == null) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程实例不存在: " + flowInstId);
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                I18nSupport.getMessage("workflow.652.flow_inst_not_found", flowInstId));
         }
         String updateUser = managerUser != null ? managerUser.getUserCode() : "admin";
         Date updateTime = DatetimeOpt.currentUtilDate();
@@ -101,11 +104,13 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
 
     private long updateNodeInstState(String nodeInstId, String newState, UserInfo managerUser) {
         if (!WorkflowStateTransitionPolicy.MANAGED_NODE_STATES.contains(newState)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "节点状态不正确: " + newState);
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.node_state_invalid", newState));
         }
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
         if (nodeInst == null) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "节点实例不存在: " + nodeInstId);
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                I18nSupport.getMessage("workflow.651.node_inst_not_found", nodeInstId));
         }
         String updateUser = managerUser == null ? "admin" : managerUser.getUserCode();
         String actionDesc = WorkflowStateTransitionPolicy.controlledNodeTransitionDesc(
@@ -131,10 +136,12 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
     public int stopInstance(String flowInstId, UserInfo managerUser, String adminDesc) {
         FlowInstance flowInst = flowInstanceDao.getObjectWithReferences(flowInstId);
         if (flowInst == null) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程实例不存在: " + flowInstId);
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                I18nSupport.getMessage("workflow.652.flow_inst_not_found", flowInstId));
         }
         if (WorkflowStateTransitionPolicy.TERMINAL_FLOW_STATES.contains(flowInst.getInstState())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "已结束流程不能再次终止");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.terminated_flow_cant_stop"));
         }
 
         Date updateTime = DatetimeOpt.currentUtilDate();
@@ -168,14 +175,17 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
     @Override
     public int updateFlowState(String flowInstId, UserInfo managerUser, String instState, String desc) {
         if (!WorkflowStateTransitionPolicy.MANAGED_FLOW_STATES.contains(instState)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程状态不正确: " + instState);
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.654.flow_state_invalid", instState));
         }
         FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
         if (flowInst == null) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程实例不存在: " + flowInstId);
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                I18nSupport.getMessage("workflow.652.flow_inst_not_found", flowInstId));
         }
         if (WorkflowStateTransitionPolicy.TERMINAL_FLOW_STATES.contains(flowInst.getInstState())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "已结束流程不能修改状态");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.terminated_flow_cant_change_state"));
         }
 
         Date updateTime = DatetimeOpt.currentUtilDate();
@@ -255,7 +265,7 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
         // 强制清理运行中实例请先终止（stopInstance）
         if (flowInst.checkIsInRunning()) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "流程运行中不能删除，请先终止流程：" + flowInstId);
+                I18nSupport.getMessage("workflow.611.running_flow_cant_delete", flowInstId));
         }
         cleanupFlowInstance(flowInstId);
         return true;
@@ -277,7 +287,7 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
             }
             if (flowInst.checkIsInRunning()) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "流程运行中不能删除，请先终止流程：" + flowInstId);
+                    I18nSupport.getMessage("workflow.611.running_flow_cant_delete", flowInstId));
             }
             cleanupFlowInstance(flowInstId);
         }

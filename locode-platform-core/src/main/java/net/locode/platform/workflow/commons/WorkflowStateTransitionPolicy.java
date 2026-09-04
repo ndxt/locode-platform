@@ -1,6 +1,7 @@
 package net.locode.platform.workflow.commons;
 
 import com.centit.support.common.ObjectException;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
 
@@ -61,7 +62,7 @@ public final class WorkflowStateTransitionPolicy {
             return "唤醒流程；";
         }
         throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-            "不允许从状态 " + currentState + " 转换为 " + targetState);
+            I18nSupport.getMessage("workflow.654.state_transition_not_allowed", currentState, targetState));
     }
 
     /**
@@ -91,7 +92,8 @@ public final class WorkflowStateTransitionPolicy {
         if (FlowInstance.FLOW_STATE_COMPLETE.equals(targetFlowState)) {
             return Set.of(NodeInstance.NODE_STATE_NORMAL);
         }
-        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程状态不正确: " + targetFlowState);
+        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+            I18nSupport.getMessage("workflow.654.flow_state_invalid", targetFlowState));
     }
 
     /**
@@ -118,6 +120,6 @@ public final class WorkflowStateTransitionPolicy {
             return "唤醒节点；";
         }
         throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-            "不允许从节点状态 " + currentState + " 转换为 " + newState);
+            I18nSupport.getMessage("workflow.654.node_state_transition_not_allowed", currentState, newState));
     }
 }

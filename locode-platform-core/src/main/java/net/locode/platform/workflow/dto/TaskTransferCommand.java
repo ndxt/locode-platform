@@ -2,6 +2,7 @@ package net.locode.platform.workflow.dto;
 
 import com.centit.support.common.ObjectException;
 import lombok.Data;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.service.FlowTaskTransferService;
 import org.apache.commons.lang3.StringUtils;
@@ -104,32 +105,41 @@ public class TaskTransferCommand {
      */
     public void validate() {
         if (selectionMode == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务迁移选择模式不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.task_transfer_mode_required"));
         }
         if (StringUtils.isBlank(fromUser)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务迁移来源用户不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.task_transfer_from_user_required"));
         }
         if (StringUtils.isBlank(toUser)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务迁移目标用户不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.task_transfer_to_user_required"));
         }
         if (Strings.CS.equals(fromUser, toUser)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务迁移来源与目标用户不能相同");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.task_transfer_same_user"));
         }
         if (managerUser == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务迁移操作人不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.task_transfer_manager_required"));
         }
         if (selectionMode != SelectionMode.BY_NODE_IDS && StringUtils.isBlank(topUnit)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务迁移必须指定租户");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.task_transfer_topunit_required"));
         }
         if (selectionMode == SelectionMode.BY_APPLICATION && StringUtils.isBlank(applicationId)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务迁移必须指定应用");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.task_transfer_application_required"));
         }
         if (selectionMode == SelectionMode.BY_NODE_IDS) {
             if (StringUtils.isBlank(applicationId)) {
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务迁移必须指定应用");
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("workflow.611.task_transfer_application_required"));
             }
             if (nodeInstIds == null || nodeInstIds.isEmpty()) {
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务迁移节点列表不能为空");
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("workflow.611.task_transfer_node_list_required"));
             }
         }
     }

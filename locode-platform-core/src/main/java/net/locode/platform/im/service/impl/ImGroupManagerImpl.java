@@ -127,7 +127,8 @@ public class ImGroupManagerImpl implements ImGroupManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.im_group_not_found"));
         }
         if("W".equals(group.getGroupType()) || "U".equals(group.getGroupType())){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "内置的工作群组不能直接添加成员！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.im_workgroup_cannot_add_member"));
         }
         // 验证用户存在性
         UserInfo user = userInfoDao.getUserByCode(userCode);

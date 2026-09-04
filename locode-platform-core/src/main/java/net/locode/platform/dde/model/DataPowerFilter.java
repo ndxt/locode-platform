@@ -13,6 +13,7 @@ import com.centit.support.database.utils.*;
 import com.centit.support.network.HtmlFormUtils;
 import lombok.Getter;
 import lombok.Setter;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.userunitengine.SysUnitFilterEngine;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
@@ -266,8 +267,8 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
                 new DataPowerFilterTranslate(jointSql, this));
         if (!result.isReady()) {
             throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
-                "数据范围过滤条件无法编译注入：" + result.reasonCode()
-                    + describeFailedFilters(strictFilters, result.filters()));
+                I18nSupport.getMessage("dde.703.datascope_filter_compile_inject_failed",
+                    result.reasonCode(), describeFailedFilters(strictFilters, result.filters())));
         }
         return result.query();
     }
@@ -370,7 +371,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
                 applicable.add(filter);
             } else if (state == -1) {
                 throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
-                    "数据范围过滤条件跨表引用，无法注入单表查询：" + filter);
+                    I18nSupport.getMessage("dde.703.datascope_filter_cross_table", filter));
             }
         }
         if (applicable.isEmpty()) {
@@ -387,13 +388,13 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
             QueryAndNamedParams piece = ParamsDrivenSQL.translateQueryFilter(filter, translater);
             if (piece == null || StringUtils.isBlank(piece.getQuery())) {
                 throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
-                    "数据范围过滤条件无法编译（变量缺失或格式错误）：" + filter);
+                    I18nSupport.getMessage("dde.703.datascope_filter_compile_failed", filter));
             }
             for (Map.Entry<String, Object> param : piece.getParams().entrySet()) {
                 Object existing = result.getParam(param.getKey());
                 if (existing != null && !existing.equals(param.getValue())) {
                     throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
-                        "数据范围过滤条件注入参数重名且取值不一致：" + param.getKey());
+                        I18nSupport.getMessage("dde.703.datascope_filter_param_conflict", param.getKey()));
                 }
             }
             if (count > 0) {

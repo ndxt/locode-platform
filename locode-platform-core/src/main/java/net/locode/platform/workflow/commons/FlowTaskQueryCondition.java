@@ -3,6 +3,7 @@ package net.locode.platform.workflow.commons;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
+import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.LinkedHashMap;
@@ -85,7 +86,8 @@ public class FlowTaskQueryCondition {
      */
     public void applyTrustTenant(String topUnit, String applicationId) {
         if (StringUtils.isBlank(topUnit)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务查询必须指定租户");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.task_query_topunit_required"));
         }
         this.filters.put("topUnit", topUnit);
         if (StringUtils.isNotBlank(applicationId)) {
@@ -101,7 +103,8 @@ public class FlowTaskQueryCondition {
     public String requireTopUnit() {
         String topUnit = StringBaseOpt.castObjectToString(filters.get("topUnit"));
         if (StringUtils.isBlank(topUnit)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务查询必须指定租户");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.task_query_topunit_required"));
         }
         return topUnit;
     }

@@ -11,6 +11,7 @@ import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.*;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataCheckRule;
 import net.locode.platform.resource.po.MetaTable;
@@ -212,12 +213,12 @@ public class CheckRuleOperation implements BizOperation {
                 || StringUtils.isNotBlank(ruleInfo.getString("ruleKey"));
             if (inline && StringUtils.isNotBlank(ruleId)) {
                 throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                    "checkRules 不能在同一项混用 ruleId 和完整规则");
+                    I18nSupport.getMessage("dde.614.checkrules_ruleid_and_inline_exclusive"));
             }
             if (inline) {
                 if (StringUtils.isBlank(inlineFormula)) {
                     throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                        "完整校验规则缺少 ruleFormula");
+                        I18nSupport.getMessage("dde.614.checkrule_formula_required"));
                 }
                 validateRuleFormula(inlineFormula);
                 rule = new DataCheckRule();
@@ -256,7 +257,7 @@ public class CheckRuleOperation implements BizOperation {
         String normalized = formula.toLowerCase(Locale.ROOT);
         if (normalized.matches("(?s).*\\b(java|class|reflect|runtime|process|exec|file|http|https|script|import|new)\\b.*")) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                "校验规则公式包含不允许的操作");
+                I18nSupport.getMessage("dde.614.checkrule_formula_operation_forbidden"));
         }
     }
 

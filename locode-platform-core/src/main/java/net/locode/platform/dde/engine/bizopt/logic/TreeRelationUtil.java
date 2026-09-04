@@ -1,6 +1,7 @@
 package net.locode.platform.dde.engine.bizopt.logic;
 
 import com.centit.support.common.ObjectException;
+import net.locode.platform.framework.common.I18nSupport;
 
 import java.util.*;
 import java.util.function.BiPredicate;
@@ -18,7 +19,8 @@ final class TreeRelationUtil {
             return new TreeResult(Collections.emptyList(), Collections.emptyList());
         }
         if (maxNodes >= 0 && rows.size() > maxNodes) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "树节点数超过限制");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("dde.611.tree_nodes_exceed_limit"));
         }
         List<List<Integer>> children = new ArrayList<>(rows.size());
         for (int i = 0; i < rows.size(); i++) children.add(new ArrayList<>());
@@ -57,14 +59,16 @@ final class TreeRelationUtil {
                               List<List<Integer>> children, boolean[] visited, Set<Integer> stack,
                               List<Map<String, Object>> flat, String childrenField, int maxDepth) {
         if (!stack.add(index)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "树关系包含循环");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("dde.611.tree_relation_cycle"));
         }
         if (visited[index]) {
             stack.remove(index);
             return;
         }
         if (maxDepth >= 0 && depth > maxDepth) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "树深度超过限制");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("dde.611.tree_depth_exceed_limit"));
         }
         visited[index] = true;
         Map<String, Object> row = rows.get(index);

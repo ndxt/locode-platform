@@ -23,6 +23,7 @@ import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.dde.po.CallApiLog;
 import net.locode.platform.dde.po.CallApiLogDetail;
 import net.locode.platform.dde.po.CallApiLogDetails;
+import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
@@ -201,13 +202,12 @@ public class CallApiLogDao {
         }
         if (pageNo < 1) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "页码必须大于 0");
+                    I18nSupport.getMessage("dde.611.page_no_positive"));
         }
         long resultWindow = (long) (pageNo - 1) * pageSize + pageSize;
         if (resultWindow > maxResultWindow) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "Elasticsearch 分页结果不能超过 " + maxResultWindow
-                            + " 条，请减小页码或使用 search_after/scroll 深分页");
+                    I18nSupport.getMessage("dde.611.es_result_window_exceeded", maxResultWindow));
         }
     }
 

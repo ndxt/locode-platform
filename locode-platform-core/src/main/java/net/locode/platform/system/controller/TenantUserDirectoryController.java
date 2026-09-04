@@ -75,14 +75,16 @@ public class TenantUserDirectoryController extends BaseController {
     public void updateDirectory(@RequestBody TenantUserDirectory directory,
                                 HttpServletRequest request) {
         if (StringUtils.isBlank(directory.getDirectoryId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户目录ID不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.user_directory_id_required"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         TenantUserDirectory persisted = assertDirectoryExists(directory.getDirectoryId());
         SecurityMetadata.assertTenantAdmin(persisted.getTopUnit(), currentUser.getUserCode());
         if (StringUtils.isNotBlank(directory.getTopUnit())
                 && !Strings.CS.equals(directory.getTopUnit(), persisted.getTopUnit())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不允许修改用户目录所属租户");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.user_directory_tenant_immutable"));
         }
         directory.setTopUnit(persisted.getTopUnit());
         // 密钥字段不通过查询接口回传；更新时未提交密钥表示保留原值，避免前端编辑普通字段时清空凭据。
@@ -118,7 +120,8 @@ public class TenantUserDirectoryController extends BaseController {
     private TenantUserDirectory assertDirectoryExists(String directoryId) {
         TenantUserDirectory directory = tenantUserDirectoryManager.getTenantUserDirectoryById(directoryId);
         if (directory == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户目录不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.user_directory_not_found"));
         }
         return directory;
     }

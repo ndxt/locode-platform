@@ -5,6 +5,7 @@ import com.centit.support.database.utils.QueryAndNamedParams;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataPowerFilter;
 import net.locode.platform.dde.service.DataScopePowerManager;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
 
@@ -225,7 +226,7 @@ public final class DataScopePowerUtil {
             if (merged.containsKey(entry.getKey())) {
                 if (!Objects.equals(merged.get(entry.getKey()), entry.getValue())) {
                     throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
-                        "查询参数与数据范围注入参数重名且取值不一致：" + entry.getKey());
+                        I18nSupport.getMessage("dde.611.datascope_param_conflict", entry.getKey()));
                 }
                 continue;
             }

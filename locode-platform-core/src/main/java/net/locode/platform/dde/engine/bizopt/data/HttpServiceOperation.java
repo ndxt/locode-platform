@@ -14,6 +14,7 @@ import net.locode.platform.dde.po.CallApiLogDetail;
 import net.locode.platform.dde.utils.*;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.HttpRespondData;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
@@ -433,7 +434,7 @@ public class HttpServiceOperation implements BizOperation {
                 if (read > 0) {
                     if (maxBytes >= 0 && outputStream.size() > maxBytes - read) {
                         throw new ObjectException(ResponseData.ERROR_PROCESS_FAILED,
-                            "DDE HTTP 文件响应大小超过限额");
+                            I18nSupport.getMessage("dde.704.http_file_response_exceeds_limit"));
                     }
                     outputStream.write(buffer, 0, read);
                 }

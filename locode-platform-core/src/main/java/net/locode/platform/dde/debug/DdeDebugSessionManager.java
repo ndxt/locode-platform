@@ -7,6 +7,7 @@ import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.resource.transaction.TransactionOutcomeException;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -39,11 +40,12 @@ public class DdeDebugSessionManager {
     public DdeDebugSessionState start(IOptApiInfo optApiInfo, DataOptContext baseContext,
                                       String ownerUserCode, DdeDebugStartRequest request) {
         if (optApiInfo == null) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "debug api not found");
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    I18nSupport.getMessage("dde.604.debug_api_not_found"));
         }
         if (StringUtils.isBlank(ownerUserCode)) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                    "debug session owner is required");
+                    I18nSupport.getMessage("dde.611.debug_session_owner_required"));
         }
         cleanupExpiredSessions();
         DdeDebugStartRequest safeRequest = request == null ? new DdeDebugStartRequest() : request;
@@ -104,7 +106,7 @@ public class DdeDebugSessionManager {
         DebugSessionRecord record = requireLiveOwnedSession(sessionId, ownerUserCode);
         if (!sessions.remove(sessionId, record)) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    "debug session not found: " + sessionId);
+                    I18nSupport.getMessage("dde.604.debug_session_not_found", sessionId));
         }
         DdeDebugSessionState state = record.state == null ? baseState(record) : record.state;
         long now = System.currentTimeMillis();
@@ -253,7 +255,8 @@ public class DdeDebugSessionManager {
         DebugSessionRecord record = sessions.get(sessionId);
         if (record == null || StringUtils.isBlank(ownerUserCode)
                 || !Strings.CS.equals(record.ownerUserCode, ownerUserCode)) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "debug session not found: " + sessionId);
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    I18nSupport.getMessage("dde.604.debug_session_not_found", sessionId));
         }
         return record;
     }
@@ -263,7 +266,7 @@ public class DdeDebugSessionManager {
         if (isExpired(record)) {
             sessions.remove(sessionId, record);
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    "debug session not found: " + sessionId);
+                    I18nSupport.getMessage("dde.604.debug_session_not_found", sessionId));
         }
         return record;
     }

@@ -14,6 +14,7 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
@@ -224,7 +225,7 @@ public class AssignmentOperation implements BizOperation {
             }
         }
         throw new ObjectException(ObjectException.RUN_FUNC_NOT_CORRECT,
-            "assignment.merge 数据长度或形态不一致");
+            I18nSupport.getMessage("dde.705.assignment_merge_shape_mismatch"));
     }
 
     private static final class DataOptUtilCount {

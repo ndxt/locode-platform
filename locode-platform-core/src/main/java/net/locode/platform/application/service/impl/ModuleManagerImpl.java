@@ -138,7 +138,7 @@ public class ModuleManagerImpl implements ModuleManager {
                     !Objects.equals(incomingLocodeIde.get("fileTree"),
                             lockedLocodeIde.get("fileTree"))) {
                 throw new ObjectException(409,
-                        "WORKSPACE_SYNC_V2_REQUIRED: V2 项目必须通过工作区提交接口修改文件清单");
+                        "WORKSPACE_SYNC_V2_REQUIRED: " + I18nSupport.getMessage("error.702.workspace_sync_v2_required"));
             }
             if ("v2".equalsIgnoreCase(workspaceSync.getString("mode"))) {
                 nextLocodeIde.put("fileTree", lockedLocodeIde.get("fileTree"));
@@ -165,7 +165,7 @@ public class ModuleManagerImpl implements ModuleManager {
         JSONObject request = parseObject(requestJson);
         if (!request.containsKey("expectedRevision")) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_EXPECTED_REVISION_REQUIRED: 缺少 expectedRevision");
+                    "APPLICATION_MAP_EXPECTED_REVISION_REQUIRED: " + I18nSupport.getMessage("error.611.application_map_expected_revision_required"));
         }
         int requestedSchemaVersion = requireApplicationMapSchemaVersion(request);
         JSONObject draft = parseObject(request.get("draft"));
@@ -182,7 +182,7 @@ public class ModuleManagerImpl implements ModuleManager {
         if (currentSchemaVersion != requestedSchemaVersion &&
                 !(currentSchemaVersion == 1 && requestedSchemaVersion == 2 && replaceLegacy)) {
             throw new ObjectException(409,
-                    "APPLICATION_MAP_SCHEMA_CONFLICT: 普通保存不能跨 schemaVersion 覆盖地图");
+                    "APPLICATION_MAP_SCHEMA_CONFLICT: " + I18nSupport.getMessage("error.702.application_map_schema_conflict"));
         }
 
         JSONObject next = parseObject(current);
@@ -203,7 +203,7 @@ public class ModuleManagerImpl implements ModuleManager {
         JSONObject request = parseObject(requestJson);
         if (!request.containsKey("expectedRevision")) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_EXPECTED_REVISION_REQUIRED: 缺少 expectedRevision");
+                    "APPLICATION_MAP_EXPECTED_REVISION_REQUIRED: " + I18nSupport.getMessage("error.611.application_map_expected_revision_required"));
         }
         JSONObject lockedTableDesign = moduleInfoDao.getModuleTableDesignJsonForUpdate(fileModule.getModuleId());
         JSONObject lockedLocodeIde = parseObject(lockedTableDesign.get("locodeIde"));
@@ -235,7 +235,8 @@ public class ModuleManagerImpl implements ModuleManager {
     private void assertApplicationMapRevision(int expectedRevision, int currentRevision) {
         if (expectedRevision != currentRevision) {
             throw new ObjectException(409,
-                    "APPLICATION_MAP_REVISION_CONFLICT: expected=" + expectedRevision + ", actual=" + currentRevision);
+                    "APPLICATION_MAP_REVISION_CONFLICT: " + I18nSupport.getMessage(
+                            "error.702.application_map_revision_conflict", expectedRevision, currentRevision));
         }
     }
 
@@ -244,7 +245,7 @@ public class ModuleManagerImpl implements ModuleManager {
         if (!(value instanceof Number number) || number.longValue() < 0 ||
                 number.longValue() > Integer.MAX_VALUE || number.doubleValue() != number.longValue()) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_EXPECTED_REVISION_INVALID: expectedRevision 必须是非负整数");
+                    "APPLICATION_MAP_EXPECTED_REVISION_INVALID: " + I18nSupport.getMessage("error.611.application_map_expected_revision_invalid"));
         }
         return number.intValue();
     }
@@ -255,7 +256,7 @@ public class ModuleManagerImpl implements ModuleManager {
                 (number.intValue() != 1 && number.intValue() != 2) ||
                 number.doubleValue() != number.intValue()) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_SCHEMA_VERSION_INVALID: schemaVersion 必须是 1 或 2");
+                    "APPLICATION_MAP_SCHEMA_VERSION_INVALID: " + I18nSupport.getMessage("error.611.application_map_schema_version_invalid"));
         }
         return number.intValue();
     }
@@ -302,20 +303,20 @@ public class ModuleManagerImpl implements ModuleManager {
             validateApplicationMapDraftV2(applicationId, draft);
         } else {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_SCHEMA_VERSION_INVALID: 不支持的地图版本");
+                    "APPLICATION_MAP_SCHEMA_VERSION_INVALID: " + I18nSupport.getMessage("error.611.application_map_schema_version_unsupported"));
         }
     }
 
     private void validateApplicationMapDraftV1(String applicationId, JSONObject draft) {
         if (draft.isEmpty() || !applicationId.equals(draft.getString("applicationId"))) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_APPLICATION_MISMATCH: 地图 applicationId 与当前应用不一致");
+                    "APPLICATION_MAP_APPLICATION_MISMATCH: " + I18nSupport.getMessage("error.611.application_map_application_mismatch"));
         }
         if (StringUtils.isBlank(draft.getString("id")) || StringUtils.isBlank(draft.getString("name")) ||
                 !("horizontal".equals(draft.getString("layoutDirection")) ||
                         "vertical".equals(draft.getString("layoutDirection")))) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_GRAPH_INVALID: id、name 或 layoutDirection 无效");
+                    "APPLICATION_MAP_GRAPH_INVALID: " + I18nSupport.getMessage("error.611.application_map_graph_invalid"));
         }
         JSONObject viewport = draft.getJSONObject("viewport");
         if (viewport == null || !isFiniteNumber(viewport.get("x")) ||
@@ -323,7 +324,7 @@ public class ModuleManagerImpl implements ModuleManager {
                 ((Number) viewport.get("zoom")).doubleValue() <= 0 ||
                 !(draft.get("showApiNodes") instanceof Boolean)) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_VIEWPORT_INVALID: viewport 或 showApiNodes 无效");
+                    "APPLICATION_MAP_VIEWPORT_INVALID: " + I18nSupport.getMessage("error.611.application_map_viewport_showapinodes_invalid"));
         }
         JSONArray nodes = draft.getJSONArray("nodes");
         JSONArray edges = draft.getJSONArray("edges");
@@ -336,7 +337,7 @@ public class ModuleManagerImpl implements ModuleManager {
                 !isValidApplicationMapDiagnostics(diagnostics) ||
                 !isValidApplicationMapUnlinkedResources(unlinkedResources)) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_GRAPH_INVALID: 地图集合字段结构无效");
+                    "APPLICATION_MAP_GRAPH_INVALID: " + I18nSupport.getMessage("error.611.application_map_collections_invalid"));
         }
         Set<String> nodeIds = new HashSet<>();
         for (int index = 0; index < nodes.size(); index++) {
@@ -355,12 +356,12 @@ public class ModuleManagerImpl implements ModuleManager {
                     !isValidApplicationMapObserved(node.get("observed")) ||
                     !isOptionalBoolean(node, "collapsed")) {
                 throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        "APPLICATION_MAP_NODE_INVALID: 节点结构无效、类型未知或 id 重复");
+                        "APPLICATION_MAP_NODE_INVALID: " + I18nSupport.getMessage("error.611.application_map_node_invalid"));
             }
             if ("interaction".equals(kind) &&
                     !APPLICATION_MAP_INTERACTION_KINDS.contains(node.getString("interactionKind"))) {
                 throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        "APPLICATION_MAP_INTERACTION_INVALID: 交互节点必须指定 modal、drawer 或 confirm");
+                        "APPLICATION_MAP_INTERACTION_INVALID: " + I18nSupport.getMessage("error.611.application_map_interaction_invalid"));
             }
         }
         Set<String> edgeIds = new HashSet<>();
@@ -375,7 +376,7 @@ public class ModuleManagerImpl implements ModuleManager {
                     !isOptionalEnum(edge, "syncStatus", APPLICATION_MAP_SYNC_STATUSES) ||
                     !isOptionalString(edge, "label") || !isOptionalString(edge, "sourceKey")) {
                 throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        "APPLICATION_MAP_EDGE_INVALID: 关系类型/id 无效、id 重复或引用了不存在的节点");
+                        "APPLICATION_MAP_EDGE_INVALID: " + I18nSupport.getMessage("error.611.application_map_edge_invalid"));
             }
         }
     }
@@ -383,20 +384,20 @@ public class ModuleManagerImpl implements ModuleManager {
     private void validateApplicationMapDraftV2(String applicationId, JSONObject draft) {
         if (draft.isEmpty() || !applicationId.equals(draft.getString("applicationId"))) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_APPLICATION_MISMATCH: 地图 applicationId 与当前应用不一致");
+                    "APPLICATION_MAP_APPLICATION_MISMATCH: " + I18nSupport.getMessage("error.611.application_map_application_mismatch"));
         }
         if (StringUtils.isBlank(draft.getString("id")) || StringUtils.isBlank(draft.getString("name")) ||
                 !("horizontal".equals(draft.getString("layoutDirection")) ||
                         "vertical".equals(draft.getString("layoutDirection")))) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_GRAPH_INVALID: id、name 或 layoutDirection 无效");
+                    "APPLICATION_MAP_GRAPH_INVALID: " + I18nSupport.getMessage("error.611.application_map_graph_invalid"));
         }
         JSONObject viewport = draft.getJSONObject("viewport");
         if (viewport == null || !isFiniteNumber(viewport.get("x")) ||
                 !isFiniteNumber(viewport.get("y")) || !isFiniteNumber(viewport.get("zoom")) ||
                 ((Number) viewport.get("zoom")).doubleValue() <= 0) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_VIEWPORT_INVALID: viewport 无效");
+                    "APPLICATION_MAP_VIEWPORT_INVALID: " + I18nSupport.getMessage("error.611.application_map_viewport_invalid"));
         }
         JSONArray nodes = draft.getJSONArray("nodes");
         JSONArray edges = draft.getJSONArray("edges");
@@ -410,7 +411,7 @@ public class ModuleManagerImpl implements ModuleManager {
                 !isValidApplicationMapDiagnosticsV2(diagnostics) ||
                 !isValidApplicationMapUnlinkedResources(unlinkedResources)) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_GRAPH_INVALID: v2 地图集合字段结构无效");
+                    "APPLICATION_MAP_GRAPH_INVALID: " + I18nSupport.getMessage("error.611.application_map_v2_collections_invalid"));
         }
         Set<String> nodeIds = new HashSet<>();
         Set<String> featureIds = new HashSet<>();
@@ -433,7 +434,7 @@ public class ModuleManagerImpl implements ModuleManager {
                     !isValidApplicationMapObservedV2(node.get("observed")) ||
                     !isOptionalBoolean(node, "collapsed")) {
                 throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        "APPLICATION_MAP_NODE_INVALID: v2 节点结构无效、类型未知或 id 重复");
+                        "APPLICATION_MAP_NODE_INVALID: " + I18nSupport.getMessage("error.611.application_map_v2_node_invalid"));
             }
             nodeKindsById.put(nodeId, kind);
             if ("surface".equals(kind)) {
@@ -441,7 +442,7 @@ public class ModuleManagerImpl implements ModuleManager {
                 if (!APPLICATION_MAP_SURFACE_KINDS.contains(node.getString("surfaceKind")) ||
                         features == null || !isOptionalNonBlankString(node, "pageType")) {
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            "APPLICATION_MAP_SURFACE_INVALID: surfaceKind 或功能点无效");
+                            "APPLICATION_MAP_SURFACE_INVALID: " + I18nSupport.getMessage("error.611.application_map_surface_invalid"));
                 }
                 Set<String> surfaceFeatureIds = new HashSet<>();
                 for (int featureIndex = 0; featureIndex < features.size(); featureIndex++) {
@@ -450,7 +451,7 @@ public class ModuleManagerImpl implements ModuleManager {
                             !featureIds.add(feature.getString("id")) ||
                             !surfaceFeatureIds.add(feature.getString("id"))) {
                         throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                                "APPLICATION_MAP_FEATURE_INVALID: 功能点结构无效或 id 重复");
+                                "APPLICATION_MAP_FEATURE_INVALID: " + I18nSupport.getMessage("error.611.application_map_feature_invalid"));
                     }
                 }
                 featureIdsBySurface.put(nodeId, surfaceFeatureIds);
@@ -458,7 +459,7 @@ public class ModuleManagerImpl implements ModuleManager {
                 JSONArray items = node.getJSONArray("items");
                 if (items == null) {
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            "APPLICATION_MAP_MENU_INVALID: 菜单树缺少菜单项数组");
+                            "APPLICATION_MAP_MENU_INVALID: " + I18nSupport.getMessage("error.611.application_map_menu_invalid"));
                 }
                 Set<String> currentMenuItemIds = new HashSet<>();
                 java.util.Map<String, String> parentByItemId = new java.util.HashMap<>();
@@ -475,7 +476,7 @@ public class ModuleManagerImpl implements ModuleManager {
                             !isValidApplicationMapBinding(item.get("binding")) ||
                             !isValidApplicationMapObservedV2(item.get("observed"))) {
                         throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                                "APPLICATION_MAP_MENU_ITEM_INVALID: 菜单项结构无效或 id 重复");
+                                "APPLICATION_MAP_MENU_ITEM_INVALID: " + I18nSupport.getMessage("error.611.application_map_menu_item_invalid"));
                     }
                     parentByItemId.put(itemId, item.getString("parentItemId"));
                 }
@@ -486,7 +487,7 @@ public class ModuleManagerImpl implements ModuleManager {
                     while (StringUtils.isNotBlank(cursor)) {
                         if (!currentMenuItemIds.contains(cursor) || !visited.add(cursor)) {
                             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                                    "APPLICATION_MAP_MENU_ITEM_PARENT_INVALID: 菜单项父子引用不存在或形成循环");
+                                    "APPLICATION_MAP_MENU_ITEM_PARENT_INVALID: " + I18nSupport.getMessage("error.611.application_map_menu_item_parent_invalid"));
                         }
                         cursor = parentByItemId.get(cursor);
                     }
@@ -495,7 +496,7 @@ public class ModuleManagerImpl implements ModuleManager {
             } else if (node.containsKey("surfaceKind") || node.containsKey("pageType") ||
                     node.containsKey("features") || node.containsKey("items")) {
                 throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        "APPLICATION_MAP_NODE_INVALID: 节点包含了不属于该类型的字段");
+                        "APPLICATION_MAP_NODE_INVALID: " + I18nSupport.getMessage("error.611.application_map_node_unexpected_fields"));
             }
         }
         Set<String> resourceIds = new HashSet<>();
@@ -504,7 +505,7 @@ public class ModuleManagerImpl implements ModuleManager {
             if (!isValidApplicationMapImplementationResource(resource) ||
                     !resourceIds.add(resource.getString("id"))) {
                 throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        "APPLICATION_MAP_RESOURCE_INVALID: 实现资源无效或 id 重复");
+                        "APPLICATION_MAP_RESOURCE_INVALID: " + I18nSupport.getMessage("error.611.application_map_resource_invalid"));
             }
         }
         Set<String> edgeIds = new HashSet<>();
@@ -531,19 +532,19 @@ public class ModuleManagerImpl implements ModuleManager {
                     ("routes".equals(edge.getString("relation")) && "menu".equals(nodeKindsById.get(source)) &&
                             StringUtils.isBlank(sourceMenuItemId))) {
                 throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        "APPLICATION_MAP_EDGE_INVALID: v2 关系的功能点或菜单项引用无效");
+                        "APPLICATION_MAP_EDGE_INVALID: " + I18nSupport.getMessage("error.611.application_map_v2_edge_invalid"));
             }
         }
         for (String featureId : collectEvidenceReferences(nodes, "api")) {
             if (!resourceIds.contains(featureId)) {
                 throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        "APPLICATION_MAP_RESOURCE_REFERENCE_INVALID: 功能点引用了不存在的实现资源");
+                        "APPLICATION_MAP_RESOURCE_REFERENCE_INVALID: " + I18nSupport.getMessage("error.611.application_map_resource_reference_invalid"));
             }
         }
         for (String resourceId : collectPlannedResourceReferences(nodes)) {
             if (!resourceIds.contains(resourceId)) {
                 throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        "APPLICATION_MAP_RESOURCE_REFERENCE_INVALID: 功能点规划资源不存在");
+                        "APPLICATION_MAP_RESOURCE_REFERENCE_INVALID: " + I18nSupport.getMessage("error.611.application_map_planned_resource_missing"));
             }
         }
     }

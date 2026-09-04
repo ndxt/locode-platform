@@ -11,6 +11,7 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.file.service.FileManager;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
@@ -72,7 +73,7 @@ public class LoadFileOperation implements BizOperation {
             long outputBytes = fileSize(output);
             if (outputBytes < 0 && dataOptContext.hasMaxBytesLimit()) {
                 throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
-                    "fileLoad 无法取得文件大小，不能安全检查 maxBytes");
+                    I18nSupport.getMessage("dde.703.fileload_file_size_unknown"));
             }
             dataOptContext.markOutputChecked(output, 1, Math.max(0L, outputBytes));
             bizModel.putDataSet(bizOptNode.getId(), fileInfos.get(0));
@@ -80,7 +81,7 @@ public class LoadFileOperation implements BizOperation {
             long outputBytes = totalFileSize(fileInfos);
             if (outputBytes < 0 && dataOptContext.hasMaxBytesLimit()) {
                 throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
-                    "fileLoad 无法取得文件大小，不能安全检查 maxBytes");
+                    I18nSupport.getMessage("dde.703.fileload_file_size_unknown"));
             }
             dataOptContext.markOutputChecked(fileInfos, fileInfos.size(), Math.max(0L, outputBytes));
             bizModel.putDataSet(bizOptNode.getId(), fileInfos);

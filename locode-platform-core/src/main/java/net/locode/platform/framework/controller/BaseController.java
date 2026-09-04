@@ -66,6 +66,10 @@ public abstract class BaseController {
     public String getI18nMessage(String code, HttpServletRequest request, Object... args) {
         String defaultMsg = args==null? "Message:" + code:
                 "Message:" + code + " " + StringBaseOpt.castObjectToString(args);
+        if(messageSource == null){
+            //单元测试等无 Spring 环境下直接返回默认信息，与 I18nSupport 的兜底行为一致
+            return defaultMsg;
+        }
         return messageSource.getMessage(code, args, defaultMsg, WebOptUtils.getCurrentLocale(request));
     }
     /**

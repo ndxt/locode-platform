@@ -13,6 +13,7 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
@@ -61,7 +62,8 @@ public class StatisticOperation implements BizOperation {
             && bizOptNode.getCallParams().containsKey("profile");
         Object profile = profileConfigured ? OptNodeParamUtil.getParam(bizOptNode, varTrans, "profile") : null;
         if((!profileConfigured || !isProfileEnabled(profile)) && (calcFields==null || calcFields.isEmpty())){
-            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "calcFields is empty");
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                I18nSupport.getMessage("dde.614.calcfields_empty"));
         }
         List<String> groupBy = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "groupBy");
 

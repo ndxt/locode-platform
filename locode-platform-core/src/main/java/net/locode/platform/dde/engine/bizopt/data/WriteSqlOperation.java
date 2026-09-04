@@ -18,6 +18,7 @@ import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.service.DataScopePowerManager;
 import net.locode.platform.dde.utils.*;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.MetaColumn;
@@ -305,7 +306,7 @@ public class WriteSqlOperation implements BizOperation {
     static int resolveBatchSize(int batchSize) {
         if (batchSize < 1 || batchSize > MAX_BATCH_NUM) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                "batchSize 必须在 1-" + MAX_BATCH_NUM + " 范围内");
+                I18nSupport.getMessage("dde.614.batch_size_range", MAX_BATCH_NUM));
         }
         return batchSize;
     }

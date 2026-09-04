@@ -125,7 +125,7 @@ class FlowExecutionServiceImplTest {
 
         ObjectException e = assertThrows(ObjectException.class,
             () -> flowExecutionService.createInstance(options, context));
-        assertTrue(e.getMessage().contains("流程代码"));
+        assertTrue(e.getMessage().contains("flow_code_required"));
     }
 
     @Test
@@ -155,7 +155,7 @@ class FlowExecutionServiceImplTest {
 
         ObjectException e = assertThrows(ObjectException.class,
             () -> flowExecutionService.createInstance(options, context));
-        assertTrue(e.getMessage().contains("租户"));
+        assertTrue(e.getMessage().contains("flow_tenant_mismatch"));
     }
 
     @Test

@@ -42,7 +42,8 @@ public class DebugSessionController extends DoApiController {
     public DdeDebugSessionState startDebugSession(@RequestBody DdeDebugStartRequest startRequest,
                                                   HttpServletRequest request) {
         if (startRequest == null || StringUtils.isBlank(startRequest.getOptApiId())) {
-            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "optApiId is required");
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                getI18nMessage("dde.611.opt_api_id_required", request));
         }
         IOptApiInfo optApiInfo = optApiInfoManager.getOptApiDraft(startRequest.getOptApiId());
         if (optApiInfo == null) {
@@ -80,7 +81,8 @@ public class DebugSessionController extends DoApiController {
         UserInfo userDetails = authorizeDebugSession(sessionId, request);
         DdeDebugSessionState state = debugSessionManager.get(sessionId, userDetails.getUserCode());
         if (state == null) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "debug session not found: " + sessionId);
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                getI18nMessage("dde.604.debug_session_not_found", request, sessionId));
         }
         return state;
     }
@@ -93,7 +95,8 @@ public class DebugSessionController extends DoApiController {
         UserInfo userDetails = authorizeDebugSession(sessionId, request);
         DdeDebugSessionState state = debugSessionManager.stop(sessionId, userDetails.getUserCode());
         if (state == null) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "debug session not found: " + sessionId);
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                getI18nMessage("dde.604.debug_session_not_found", request, sessionId));
         }
         return state;
     }
