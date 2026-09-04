@@ -3,12 +3,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LocodeApiClient,
   clearLocodeAuthCache,
+  clearLocodeAutoLoginCredential,
   clearLocodeBootstrapAuth,
   createLocodeMcpAccessToken,
   getAccessToken,
+  getLocodeAutoLoginCredential,
   getLocodeBootstrapAuth,
   getLocodeCache,
   resolveLocodeApiPrefix,
+  setLocodeAutoLoginCredential,
   setLocodeBootstrapAuth,
 } from './client';
 
@@ -153,6 +156,56 @@ describe('LocodeApiClient', () => {
     expect(getAccessToken()).toBe('token-1');
     expect(authRequired).not.toHaveBeenCalled();
     window.removeEventListener('locode-auth-required', authRequired);
+  });
+
+  it('does not adopt x-auth-token from an error response', async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storage.set(key, value);
+      },
+      removeItem: (key: string) => {
+        storage.delete(key);
+      },
+      clear: () => {
+        storage.clear();
+      },
+    });
+    localStorage.setItem('locode2_store', JSON.stringify({ accessToken: 'token-good' }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ code: 401, message: '未登录' }), {
+          status: 401,
+          headers: { 'x-auth-token': 'anon-session-id' },
+        }),
+      ),
+    );
+
+    await expect(
+      new LocodeApiClient('/apis/locode').request('/sys/auth/currentUser', {
+        unauthorizedMode: 'throw',
+      }),
+    ).rejects.toMatchObject({ status: 401 });
+
+    expect(getAccessToken()).toBe('token-good');
+  });
+
+  it('adopts x-auth-token from a successful response', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ code: 0, data: {} }), {
+          status: 200,
+          headers: { 'x-auth-token': 'token-rotated' },
+        }),
+      ),
+    );
+
+    await new LocodeApiClient('/apis/locode').request('/sys/auth/loginInfo');
+
+    expect(getAccessToken()).toBe('token-rotated');
   });
 
   it('sends JSON body for DELETE requests when provided', async () => {
@@ -428,5 +481,65 @@ describe('locode bootstrap auth cache', () => {
       appName: '应用一',
       topUnit: 'unit-1',
     });
+  });
+});
+
+describe('locode auto login credential', () => {
+  beforeEach(() => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storage.set(key, value);
+      },
+      removeItem: (key: string) => {
+        storage.delete(key);
+      },
+      clear: () => {
+        storage.clear();
+      },
+    });
+    localStorage.clear();
+  });
+
+  it('persists and reads back the credential with optional fields', () => {
+    setLocodeAutoLoginCredential({
+      userCode: 'u1',
+      username: 'zhang',
+      accessToken: 'token-1',
+      loginSource: 'Win_Chrome',
+      topUnit: 'unit-1',
+    });
+
+    expect(getLocodeAutoLoginCredential()).toEqual({
+      userCode: 'u1',
+      username: 'zhang',
+      accessToken: 'token-1',
+      loginSource: 'Win_Chrome',
+      topUnit: 'unit-1',
+    });
+  });
+
+  it('keeps the credential when the global locode auth cache is reset', () => {
+    setLocodeAutoLoginCredential({ userCode: 'u1', username: 'zhang', accessToken: 'token-1' });
+
+    clearLocodeAuthCache();
+
+    expect(getLocodeAutoLoginCredential()).toEqual({
+      userCode: 'u1',
+      username: 'zhang',
+      accessToken: 'token-1',
+    });
+  });
+
+  it('drops incomplete credentials and clears them explicitly', () => {
+    setLocodeAutoLoginCredential({ userCode: 'u1', username: '', accessToken: 'token-1' });
+    expect(getLocodeAutoLoginCredential()).toBeUndefined();
+
+    setLocodeAutoLoginCredential({ userCode: 'u1', username: 'zhang', accessToken: 'token-1' });
+    expect(getLocodeAutoLoginCredential()).toMatchObject({ userCode: 'u1', username: 'zhang' });
+
+    clearLocodeAutoLoginCredential();
+    expect(getLocodeAutoLoginCredential()).toBeUndefined();
   });
 });

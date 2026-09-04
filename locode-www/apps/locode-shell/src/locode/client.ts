@@ -28,6 +28,10 @@ export function resolveLocodeApiPrefix(isProduction = isLocodeProductionEnvironm
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
 const LOCODE_CACHE_KEY = 'locode2_store';
+// 独立存放 autoLogin 凭证（userCode/username/accessToken 三元组）：
+// 不能放进 locode2_store —— 任何 401 清缓存、以及响应头里的匿名 session id
+// 都不允许触碰它，否则 session 过期后无法再自动登录。
+const LOCODE_AUTO_LOGIN_KEY = 'locode2_autologin';
 const LOCODE_AUTH_CACHE_KEYS = ['accessToken', 'user', 'loginInfo', 'bootstrapAuth'] as const;
 const LOCODE_CURRENT_APPLICATION_KEYS = [
   'applicationId',
@@ -143,6 +147,87 @@ export function setAccessToken(token: string): void {
 export function getAccessToken(): string | undefined {
   const accessToken = getLocodeCache().accessToken;
   return typeof accessToken === 'string' && accessToken ? accessToken : undefined;
+}
+
+export interface LocodeAutoLoginCredential {
+  userCode: string;
+  username: string;
+  accessToken: string;
+  loginSource?: string;
+  topUnit?: string;
+  applicationId?: string;
+}
+
+function pickCredentialString(
+  record: Record<string, unknown>,
+  key: string,
+): string | undefined {
+  const value = record[key];
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+export function getLocodeAutoLoginCredential(): LocodeAutoLoginCredential | undefined {
+  if (typeof localStorage === 'undefined') {
+    return undefined;
+  }
+  try {
+    const raw = JSON.parse(
+      localStorage.getItem(LOCODE_AUTO_LOGIN_KEY) || '{}',
+    ) as Record<string, unknown>;
+    const userCode = pickCredentialString(raw, 'userCode');
+    const username = pickCredentialString(raw, 'username');
+    const accessToken = pickCredentialString(raw, 'accessToken');
+    if (!userCode || !username || !accessToken) {
+      return undefined;
+    }
+    const loginSource = pickCredentialString(raw, 'loginSource');
+    const topUnit = pickCredentialString(raw, 'topUnit');
+    const applicationId = pickCredentialString(raw, 'applicationId');
+    return {
+      userCode,
+      username,
+      accessToken,
+      ...(loginSource ? { loginSource } : {}),
+      ...(topUnit ? { topUnit } : {}),
+      ...(applicationId ? { applicationId } : {}),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+export function setLocodeAutoLoginCredential(credential: LocodeAutoLoginCredential): void {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+  const userCode = credential.userCode.trim();
+  const username = credential.username.trim();
+  const accessToken = credential.accessToken.trim();
+  if (!userCode || !username || !accessToken) {
+    return;
+  }
+  const payload: Record<string, string> = { userCode, username, accessToken };
+  if (credential.loginSource?.trim()) {
+    payload.loginSource = credential.loginSource.trim();
+  }
+  if (credential.topUnit?.trim()) {
+    payload.topUnit = credential.topUnit.trim();
+  }
+  if (credential.applicationId?.trim()) {
+    payload.applicationId = credential.applicationId.trim();
+  }
+  try {
+    localStorage.setItem(LOCODE_AUTO_LOGIN_KEY, JSON.stringify(payload));
+  } catch {
+    // 凭证很小，写失败（如配额）时静默放弃，不影响正常请求
+  }
+}
+
+export function clearLocodeAutoLoginCredential(): void {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+  localStorage.removeItem(LOCODE_AUTO_LOGIN_KEY);
 }
 
 export async function resolveLocodeTenantRole(
@@ -446,8 +531,10 @@ export class LocodeApiClient {
       return undefined as T;
     }
 
+    // 仅在成功响应上采纳轮换后的 session id：401 等错误响应若伴随新匿名 session，
+    // 其 x-auth-token 是无价值的一次性 id，采纳会覆盖 autoLogin 凭证
     const nextToken = response.headers.get('x-auth-token');
-    if (nextToken) {
+    if (nextToken && response.ok) {
       setAccessToken(nextToken);
     }
 

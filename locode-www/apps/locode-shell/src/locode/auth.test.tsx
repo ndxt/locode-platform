@@ -3,7 +3,13 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invokeLoginHostAction, useLocodeAuth, type LocodeAuthState } from './auth';
-import { getAccessToken, getLocodeCache, setLocodeCache } from './client';
+import {
+  getAccessToken,
+  getLocodeAutoLoginCredential,
+  getLocodeCache,
+  setLocodeAutoLoginCredential,
+  setLocodeCache,
+} from './client';
 
 let latestAuth:
   | (ReturnType<typeof useLocodeAuth> & {
@@ -62,6 +68,21 @@ async function waitForAssertion(assertion: () => void) {
 describe('useLocodeAuth', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Node 22+ 的实验性 localStorage 全局会遮蔽 jsdom 的实现（无 --localstorage-file 时
+    // 为 undefined），与 client.test.ts 一致改用 Map 桩保证测试可运行。
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storage.set(key, value);
+      },
+      removeItem: (key: string) => {
+        storage.delete(key);
+      },
+      clear: () => {
+        storage.clear();
+      },
+    });
     localStorage.clear();
     Object.defineProperty(URL, 'createObjectURL', {
       configurable: true,
@@ -466,6 +487,115 @@ describe('useLocodeAuth', () => {
     expect(
       fetchMock.mock.calls.some((call) => String(call[0]).includes('/sys/auth/loginInfo')),
     ).toBe(false);
+
+    await host.unmount();
+  });
+
+  it('autoLogin uses the protected credential even when 401 responses rotate fresh session ids', async () => {
+    // 复现线上失效场景：主缓存已被 401 清空、只剩被响应头污染的匿名 session id，
+    // 且 currentUser 的 401 响应头又带一个新的匿名 session id。
+    // 自动登录必须使用独立保存的原始凭证，而不是这两个被污染的值。
+    setLocodeAutoLoginCredential({
+      userCode: 'u1',
+      username: 'zhang',
+      accessToken: 'token-real',
+      loginSource: 'Win_Chrome',
+      topUnit: 'Tudalei',
+      applicationId: 'app-1',
+    });
+    setLocodeCache({ accessToken: 'anon-session-1' });
+    let currentUserCalls = 0;
+    let autoLoginBody: Record<string, unknown> | undefined;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/sys/auth/currentUser')) {
+        currentUserCalls += 1;
+        if (currentUserCalls === 1) {
+          return new Response(JSON.stringify({ code: 401, message: '未登录' }), {
+            status: 401,
+            headers: { 'x-auth-token': 'anon-session-2' },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: { userCode: 'u1', loginName: 'zhang', userName: '张三' },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/sys/auth/autoLogin')) {
+        autoLoginBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+      }
+      if (url.includes('/sys/auth/loginInfo')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              accessToken: 'token-new',
+              loginSource: 'Win_Chrome',
+              topUnit: 'Tudalei',
+              applicationId: 'app-1',
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const host = await renderAuth();
+
+    await waitForAssertion(() => {
+      expect(host.auth.state.status).toBe('authenticated');
+    });
+    expect(currentUserCalls).toBe(2);
+    expect(autoLoginBody).toMatchObject({
+      userCode: 'u1',
+      username: 'zhang',
+      accessToken: 'token-real',
+      loginSource: 'Win_Chrome',
+      topUnit: 'Tudalei',
+      applicationId: 'app-1',
+    });
+    expect(getAccessToken()).toBe('token-new');
+    // 凭证随恢复成功的会话轮换到新 token，保证下次自动登录仍可用
+    expect(getLocodeAutoLoginCredential()).toMatchObject({
+      userCode: 'u1',
+      username: 'zhang',
+      accessToken: 'token-new',
+    });
+
+    await host.unmount();
+  });
+
+  it('clears the protected autoLogin credential after logout', async () => {
+    setLocodeAutoLoginCredential({
+      userCode: 'u1',
+      username: 'zhang',
+      accessToken: 'token-real',
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/sys/auth/logout')) {
+        return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+      }
+      if (url.includes('/sys/user-directory/listCanLogin/LDAP')) {
+        return new Response(JSON.stringify({ code: 0, data: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const host = await renderAuth(false);
+    await act(async () => {
+      await host.auth.logout();
+    });
+
+    expect(getLocodeAutoLoginCredential()).toBeUndefined();
+    expect(host.auth.state.status).toBe('unauthenticated');
 
     await host.unmount();
   });

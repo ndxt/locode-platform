@@ -292,8 +292,10 @@ export function createLocodeAuthorizedFetch(baseFetch: typeof fetch = fetch): ty
       headers,
     });
 
+    // 仅在成功响应上采纳轮换后的 session id，避免 401 附带的匿名 session id
+    // 覆盖本地缓存与 autoLogin 凭证（与 client.ts 保持一致）
     const nextToken = response.headers.get('x-auth-token');
-    if (nextToken) {
+    if (nextToken && response.ok) {
       setAccessToken(nextToken);
     }
     if (response.status === 401) {

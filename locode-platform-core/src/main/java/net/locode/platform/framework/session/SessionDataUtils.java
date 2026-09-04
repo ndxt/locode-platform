@@ -36,7 +36,13 @@ public abstract class SessionDataUtils {
         if(apiClientPrincipal != null){
             return apiClientPrincipal.toUserInfo();
         }
-        Object user = request.getSession().getAttribute("userInfo");
+        // 不创建 session：未登录探测请求若铸造匿名 session，Spring Session 会在响应头
+        // 下发新 session id（x-auth-token），冲掉前端缓存的 autoLogin 凭证
+        HttpSession session = request.getSession(false);
+        if(session == null){
+            return null;
+        }
+        Object user = session.getAttribute("userInfo");
         if(user instanceof UserInfo userInfo){
             return userInfo;
         }
@@ -49,7 +55,11 @@ public abstract class SessionDataUtils {
         if(McpAccessTokenAuthenticationContext.getPrincipal(request) != null
                 || ApiClientAuthenticationContext.getPrincipal(request) != null)
             return null;
-        Object loginObj = request.getSession().getAttribute("loginInfo");
+        HttpSession session = request.getSession(false);
+        if(session == null){
+            return null;
+        }
+        Object loginObj = session.getAttribute("loginInfo");
         if(loginObj instanceof LoginInfo loginInfo){
             return loginInfo;
         }

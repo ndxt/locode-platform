@@ -3,10 +3,13 @@ import type { LocodeShellContext } from './context';
 import {
   LocodeApiClient,
   clearLocodeAuthCache,
+  clearLocodeAutoLoginCredential,
   clearLocodeBootstrapAuth,
+  getLocodeAutoLoginCredential,
   getLocodeCache,
   resolveLocodeApiPrefix,
   setAccessToken,
+  setLocodeAutoLoginCredential,
   setLocodeCache,
   setLocodeBootstrapAuth,
 } from './client';
@@ -313,6 +316,28 @@ function persistAuthenticatedSession(user: LocodeSessionUser, loginInfo: LocodeS
     user,
     loginInfo,
   });
+  persistAutoLoginCredential(user, loginInfo);
+}
+
+/**
+ * autoLogin 凭证与主缓存分离存放：主缓存会在任意 401 时被清空、
+ * 也可能被响应头里的匿名 session id 覆盖，凭证必须不受这两个路径影响，
+ * 仅在显式登出时清除。
+ */
+function persistAutoLoginCredential(user: LocodeSessionUser, loginInfo: LocodeSessionInfo): void {
+  const accessToken = loginInfo.accessToken;
+  if (!accessToken) {
+    return;
+  }
+  const userCode = user.userCode ?? user.loginName;
+  setLocodeAutoLoginCredential({
+    userCode,
+    username: user.loginName,
+    accessToken,
+    ...(loginInfo.loginSource ? { loginSource: loginInfo.loginSource } : {}),
+    ...(loginInfo.topUnit ? { topUnit: loginInfo.topUnit } : {}),
+    ...(loginInfo.applicationId ? { applicationId: loginInfo.applicationId } : {}),
+  });
 }
 
 function isUnauthorizedError(error: unknown): boolean {
@@ -327,6 +352,7 @@ function getNestedRecord(record: Record<string, unknown>, key: string): Record<s
 function buildAutoLoginBody(
   context: LocodeShellContext | null,
 ): Record<string, string> | undefined {
+  const credential = getLocodeAutoLoginCredential();
   const cache = getLocodeCache();
   const cachedUser = getNestedRecord(cache, 'user');
   const cachedUserRaw = getNestedRecord(cachedUser, 'raw');
@@ -335,13 +361,16 @@ function buildAutoLoginBody(
   const cachedBootstrapAuth = getNestedRecord(cache, 'bootstrapAuth');
 
   const accessToken =
+    credential?.accessToken ||
     firstString(cache, ['accessToken']) ||
     firstString(cachedLoginInfo, ['accessToken']) ||
     firstString(cachedLoginInfoRaw, ['accessToken']);
   const userCode =
+    credential?.userCode ||
     firstString(cachedUser, ['userCode']) ||
     firstString(cachedUserRaw, ['userCode', 'loginName', 'username']);
   const username =
+    credential?.username ||
     firstString(cachedUser, ['loginName', 'username', 'userCode']) ||
     firstString(cachedUserRaw, ['loginName', 'username', 'emailId', 'phoneNumber', 'userCode']);
 
@@ -350,14 +379,17 @@ function buildAutoLoginBody(
   }
 
   const loginSource =
+    credential?.loginSource ||
     firstString(cachedLoginInfo, ['loginSource']) ||
     firstString(cachedLoginInfoRaw, ['loginSource']);
   const topUnit =
+    credential?.topUnit ||
     firstString(cachedLoginInfo, ['topUnit']) ||
     firstString(cachedLoginInfoRaw, ['topUnit']) ||
     firstString(cachedBootstrapAuth, ['topUnit']) ||
     context?.bootstrapTopUnit;
   const applicationId =
+    credential?.applicationId ||
     firstString(cachedLoginInfo, ['applicationId']) ||
     firstString(cachedLoginInfoRaw, ['applicationId']) ||
     firstString(cachedBootstrapAuth, ['applicationId']) ||
@@ -521,10 +553,11 @@ export function useLocodeAuth(
     refreshTicketRef.current = ticket;
 
     // Skip the currentUser call if there's nothing to restore from.
-    // Without a cached user or bootstrap token, currentUser would return 401
-    // anyway (no session cookie expected on fresh login).
+    // Without a cached user, bootstrap token, or the protected autoLogin
+    // credential, currentUser would return 401 anyway (no session cookie
+    // expected on fresh login).
     const cache = getLocodeCache();
-    if (!cache.user && !context?.bootstrapToken) {
+    if (!cache.user && !context?.bootstrapToken && !getLocodeAutoLoginCredential()) {
       markUnauthenticated();
       return false;
     }
@@ -688,6 +721,7 @@ export function useLocodeAuth(
     try {
       await client.request('/sys/auth/logout', { method: 'POST' });
     } finally {
+      clearLocodeAutoLoginCredential();
       markUnauthenticated();
     }
   }, [clearCaptcha, client, markUnauthenticated]);
