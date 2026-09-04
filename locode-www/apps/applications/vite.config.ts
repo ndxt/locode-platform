@@ -76,6 +76,9 @@ export default defineConfig(({ command, mode }) => {
     server: {
       port: applicationsPort,
       strictPort: true,
+      // Allow the dev server to be opened through the host machine's LAN IP.
+      // Override with VITE_DEV_HOST when a narrower bind address is preferred.
+      host: process.env.VITE_DEV_HOST ?? '0.0.0.0',
       proxy: {
         '/api/agent': {
           target: process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:3100',
