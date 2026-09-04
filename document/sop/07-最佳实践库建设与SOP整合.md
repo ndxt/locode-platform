@@ -72,12 +72,14 @@ updatedAt: 2026-09-01
 document/BestPractice/
   index.yaml                 # 全库索引：bpId → domain/scenarios 关键词/成熟度/路径
   办公业务/  数据集成与治理/  流程审批/  项目过程管理/  通用横切/
-  阶段1-集成模板/  阶段3-4治理组合模板/  阶段5-流程业务集成/   # 现有内容保留原位，
-  标准作业过程/                                              # 由 index.yaml 收录指向
+  阶段1-集成模板/  阶段3-4治理组合模板/  阶段5-流程业务集成/   # 现有内容保留原位
+
+document/sop/                # 标准作业过程（已从 BestPractice 迁出），由 index.yaml 收录指向
 ```
 
 现有内容（阶段1/3-4/5 模板、两份分析文档）不强行迁移改名——由 `index.yaml` 收录
-并标注其 domain 与 scenarios，老路径保持有效。新增条目按领域目录存放。
+并标注其 domain 与 scenarios，老路径保持有效；标准作业过程体系已迁移至
+`document/sop`。新增条目按领域目录存放。
 
 ## 3. 生长机制（怎么积累）
 
