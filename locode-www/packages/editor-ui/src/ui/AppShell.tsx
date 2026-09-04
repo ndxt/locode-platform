@@ -1204,8 +1204,10 @@ export function AppShell({
     [activeWorkbenchModeId, allResolvedActivityItems],
   );
   const defaultActivityItemId = React.useMemo(() => {
-    const preferred = resolvedActivityItems.find((item) => item.active)?.id;
-    return preferred ?? resolvedActivityItems[0]?.id ?? '';
+    // 默认激活项必须可见：隐藏项（hidden）不应成为激活目标，否则活动栏会出现无高亮项的状态
+    const visibleItems = resolvedActivityItems.filter((item) => !item.hidden);
+    const preferred = visibleItems.find((item) => item.active)?.id;
+    return preferred ?? visibleItems[0]?.id ?? '';
   }, [resolvedActivityItems]);
   const defaultPrimaryPanelId = React.useMemo(() => {
     const preferredItem = resolvedActivityItems.find((item) => item.id === defaultActivityItemId);
