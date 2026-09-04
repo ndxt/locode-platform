@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MarkerType } from '@xyflow/react';
+import { ListTree } from 'lucide-react';
+import { Button } from 'antd';
+import { getPluginCommandAccess } from '@shenbi/editor-plugin-api';
 import {
   DEFAULT_FLOW_EDGE_PROPERTIES,
   createFlowCanvasNode,
@@ -21,6 +24,7 @@ import {
   executeFlowHostCommand,
   FLOW_HOST_COMMAND_IDS,
   createFlowHostAdapter,
+  stripFlowFileExtension,
 } from '../flow-host-adapter';
 import {
   buildFlowExportFileName,
@@ -1048,6 +1052,26 @@ export function FlowEditor({
     [renderContext],
   );
 
+  const handleOpenFlowInstances = useCallback(() => {
+    const context = pluginContextRef.current;
+    const commandAccess = context ? getPluginCommandAccess(context) : undefined;
+    if (!commandAccess) {
+      return;
+    }
+    const flowCode = fileId ?? history.document.id;
+    const flowName =
+      (fileName ? stripFlowFileExtension(fileName) : '') || history.document.name || flowCode;
+    void commandAccess.execute('workbench.openView', {
+      viewId: 'workflow.instances',
+      label: `「${flowName}」流程实例`,
+      instanceId: `flow:${flowCode}`,
+      params: {
+        flowCode,
+        flowName,
+      },
+    });
+  }, [fileName, fileId, history.document.id, history.document.name]);
+
   return (
     <div className="flow-editor">
       <FlowCanvas
@@ -1071,6 +1095,15 @@ export function FlowEditor({
         onGraphChange={handleGraphChange}
         onSelectElement={handleSelectElement}
       />
+      <Button
+        className="flow-canvas-instances-button"
+        color="purple"
+        variant="outlined"
+        icon={<ListTree size={14} />}
+        onClick={handleOpenFlowInstances}
+      >
+        流程实例
+      </Button>
     </div>
   );
 }

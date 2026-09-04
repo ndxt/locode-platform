@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { buildFSTree, type FSNodeMetadata, type FSTreeNode } from '@shenbi/editor-core';
-import { FloatingTooltip, TooltipButton } from '@shenbi/editor-ui';
+import { TooltipButton } from '@shenbi/editor-ui';
 import {
   getPluginCommandAccess,
   getPluginFeedbackAccess,
@@ -20,7 +20,6 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
-  ListTree,
   Loader2,
   Pencil,
   RefreshCw,
@@ -524,21 +523,6 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
     setLocalSelectedFlowId(fileId);
     void commandAccess?.execute('tab.open', { fileId });
   };
-
-  const handleOpenFlowInstances = useCallback(
-    (node: FSTreeNode) => {
-      void commandAccess?.execute('workbench.openView', {
-        viewId: 'workflow.instances',
-        label: `「${node.name}」流程实例`,
-        instanceId: `flow:${node.id}`,
-        params: {
-          flowCode: node.id,
-          flowName: node.name,
-        },
-      });
-    },
-    [commandAccess],
-  );
 
   const handleCreateFlow = useCallback(
     async (parentId: string | null, name: string) => {
@@ -1109,36 +1093,6 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
             <span className="workflow-panel__label" title={node.name}>
               {node.name}
             </span>
-            <FloatingTooltip label="流程实例" placement="right">
-              {(tooltipProps) => (
-                <span
-                  role="button"
-                  tabIndex={0}
-                  className="workflow-panel__item-action"
-                  aria-label="流程实例"
-                  draggable={false}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    handleOpenFlowInstances(node);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      handleOpenFlowInstances(node);
-                    }
-                  }}
-                  onMouseEnter={tooltipProps.onMouseEnter}
-                  onMouseLeave={tooltipProps.onMouseLeave}
-                  onFocus={tooltipProps.onFocus}
-                  onBlur={tooltipProps.onBlur}
-                  aria-describedby={tooltipProps['aria-describedby']}
-                >
-                  <ListTree size={15} />
-                </span>
-              )}
-            </FloatingTooltip>
             {isSaving ? (
               <Loader2 size={11} className="workflow-panel__saving-icon" aria-label="保存中" />
             ) : isDirty ? (

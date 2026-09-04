@@ -44,6 +44,14 @@
   box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
 }
 
+.flow-canvas-instances-button {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 30;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+}
+
 .flow-canvas {
   position: relative;
   flex: 1;
@@ -2376,34 +2384,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.workflow-panel__item-action {
-  display: inline-flex;
-  width: 18px;
-  height: 18px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  border-radius: 4px;
-  color: var(--text-secondary, #64748b);
-  opacity: 0;
-  transition:
-    background 0.12s,
-    color 0.12s,
-    opacity 0.12s;
-}
-
-.workflow-panel__item:hover .workflow-panel__item-action,
-.workflow-panel__item-action:focus-visible {
-  opacity: 1;
-}
-
-.workflow-panel__item-action:hover,
-.workflow-panel__item-action:focus-visible {
-  background: rgba(37, 99, 235, 0.1);
-  color: var(--color-primary, #2563eb);
-  outline: none;
 }
 
 .workflow-panel__item--dirty .workflow-panel__label {

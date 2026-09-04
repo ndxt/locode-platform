@@ -70,7 +70,7 @@ export async function executeFlowHostCommand<TCommandId extends FlowHostCommandI
   return (await execute(commandId, payload)) as FlowHostCommandMap[TCommandId]['result'];
 }
 
-function stripFlowFileExtension(fileName: string): string {
+export function stripFlowFileExtension(fileName: string): string {
   return fileName.replace(/\.flow(\.json)?$/i, '').trim() || fileName;
 }
 

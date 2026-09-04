@@ -66,8 +66,9 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           hidden: true,
           section: 'main',
           target: { type: 'panel', panelId: 'workflow' },
-          relatedFileTypes: ['flow'],
-          relatedViewIds: ['workflow.instances', 'workflow.instance'],
+          // 不声明 relatedFileTypes / relatedViewIds：流程文件标签与流程实例
+          // 列表/实例图激活时，活动栏应保持原位（如「文件」）或回落到「文件」，
+          // 不要切到本隐藏项
         },
       ],
       primaryPanels: [
