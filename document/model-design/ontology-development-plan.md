@@ -152,7 +152,7 @@ document/mcp/
 文档范围：
 
 ~~~text
-document/ai-prompt/model-design/
+document/model-design/
 document/ai-prompt/prompt/
 document/mcp/
 ~~~
@@ -296,7 +296,7 @@ flowchart LR
   - 定义枚举、类型、必填和扩展字段策略；
   - 定义兼容性规则：新增可选字段向后兼容，删除/改类型必须升级 schemaVersion。
 - 交付物：
-  - `document/ai-prompt/model-design/ontology-schema-v1.json`；
+  - `document/model-design/ontology-schema-v1.json`；
   - 3 份最小、典型和错误 fixture；
   - Schema 变更规则。
 - 验收：
@@ -1910,21 +1910,21 @@ ontology.mcp.execute.enabled=false
 
 ### ONT-DOC-001 本体 Schema 文档
 
-- 写入 `document/ai-prompt/model-design/ontology-schema-v1.md`；
+- 写入 `document/model-design/ontology-schema-v1.md`；
 - 描述字段、类型、引用、版本和示例；
 - 与 JSON Schema 同步；
 - 增加迁移规则。
 
 ### ONT-DOC-002 后端 API 文档
 
-- 写入 `document/ai-prompt/model-design/ontology-api-contract.md`；
+- 写入 `document/model-design/ontology-api-contract.md`；
 - 描述请求、响应、错误码、认证和分页；
 - 说明哪些接口只读、草稿或有副作用；
 - 提供 curl 和 MCP 示例。
 
 ### ONT-DOC-003 试点建模指南
 
-- 写入 `document/ai-prompt/model-design/ontology-pilot-guide.md`；
+- 写入 `document/model-design/ontology-pilot-guide.md`；
 - 描述从表、API、流程和页面创建候选；
 - 提供对象确认、关系确认、动作确认和权限确认清单；
 - 增加数据质量抽样诊断步骤与权威源仲裁规则说明；
@@ -1939,7 +1939,7 @@ ontology.mcp.execute.enabled=false
 
 ### ONT-DOC-005 运维手册
 
-- 写入 `document/ai-prompt/model-design/ontology-operations-runbook.md`；
+- 写入 `document/model-design/ontology-operations-runbook.md`；
 - 描述迁移、索引重建、漂移修复、缓存清理、回滚和审计查询；
 - 加入事故处理和权限泄露处置；
 - 加入移交验收三项实质检验：登记的业务/技术 owner 已实际处理过至少一次本体变更请求；变更评审流程可在无交付团队参与下独立运行一次符合向下兼容原则的 schema 调整；权威源数据异常有主动监控告警而非依赖人工巡检发现。

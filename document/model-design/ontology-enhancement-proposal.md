@@ -1240,7 +1240,7 @@ AI 生成的任何工件都应带有：
 
 建议在批准方案后按以下顺序落地：
 
-1. 在 document/ai-prompt/model-design 中冻结 v1 术语、JSON Schema 和示例；
+1. 在 document/model-design 中冻结 v1 术语、JSON Schema 和示例；
 2. 选择一个订单/审批类模块，盘点表、关系、API、页面和流程；
 3. 新增本体领域的 Draft/Define 聚合及版本状态，不改变旧工件表；
 4. 实现从 MetaTable、MetaColumn、MetaRelation、OptApiInfo、FlowInfo 的只读候选导入；

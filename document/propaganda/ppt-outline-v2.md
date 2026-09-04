@@ -124,7 +124,7 @@
 
 - 一句话结论：别家的 AI 在"写代码"，我们的 AI 在"填受约束的、可执行的描述"。
 
-> 备注：对比口径来自 `document/ai-prompt/model-design/locode-platform-analysis.md`；
+> 备注：对比口径来自 `document/model-design/locode-platform-analysis.md`；
 > 宣讲时不点名具体竞品厂商。
 
 ### 2.2 同一条路线，对编程 Agent 是维度优势

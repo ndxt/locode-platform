@@ -23,7 +23,7 @@
 | --- | --- |
 | `document/platform` | 平台级横切能力（架构、工件、权限、AI 契约、工具治理） |
 | `document/dde`、`document/workflow` 等 | 领域专题（领域内现状、方案、实施记录） |
-| `document/ai-prompt/model-design` | 本体论（业务语义层）方案，其现状基线引用本目录架构文档 |
+| `document/model-design` | 本体论（业务语义层）方案，其现状基线引用本目录架构文档 |
 | `document/sop` | 标准作业过程（SOP）体系，消费本目录的工件/权限/契约结论 |
 | `document/mcp` | MCP/Agent 子系统专题分析 |
 

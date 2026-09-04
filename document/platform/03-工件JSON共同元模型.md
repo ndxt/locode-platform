@@ -2,7 +2,7 @@
 
 > 对应架构文档（[architecture.md](./architecture.md)）§10 细化项 3。
 > 目标：归纳四类工件 JSON 的共同骨架，识别可成为本体层"业务对象、关系、动作、
-> 约束"候选的字段，为本体建设（`document/ai-prompt/model-design`）提供输入。
+> 约束"候选的字段，为本体建设（`document/model-design`）提供输入。
 > 事实来源：`document/ai-prompt/template/` 模板、skills 契约、后端 PO。
 > 标注【待核实】的条目待代码/Schema 复核。
 
