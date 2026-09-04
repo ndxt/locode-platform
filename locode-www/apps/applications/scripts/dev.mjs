@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +7,7 @@ import {
   resolveApplicationsPort,
 } from '../../../scripts/applications-runtime-port-utils.mjs';
 import { canBindPort } from '../../../scripts/preview-web-port-utils.mjs';
+import { extractLocodeApiPreset } from '../../../scripts/locode-api-preset-args.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -39,14 +40,17 @@ async function main() {
     return;
   }
 
+  const { preset, passthrough } = extractLocodeApiPreset(getForwardedArgs(process.argv.slice(2)));
+
   const viteInvocation = resolveViteInvocation();
   const child = spawn(
     viteInvocation.command,
-    [...viteInvocation.args, ...getForwardedArgs(process.argv.slice(2))],
+    [...viteInvocation.args, ...passthrough],
     {
       env: {
         ...process.env,
         APPLICATIONS_PORT: String(port),
+        ...(preset ? { LOCODE_API_PRESET: preset } : {}),
       },
       stdio: 'inherit',
     },
@@ -64,6 +68,31 @@ async function main() {
     }
     process.exit(code ?? 0);
   });
+
+  // Windows 下强杀本进程不会连带结束子进程，收到终止信号时主动杀掉 vite 进程树，
+  // 避免端口被孤儿进程占用（残留进程可用 `pnpm dev:stop` 清理）。
+  function killChildTree() {
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) {
+      return;
+    }
+    try {
+      if (process.platform === 'win32') {
+        execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: 'ignore' });
+      } else {
+        child.kill('SIGTERM');
+      }
+    } catch {
+      // 子进程已退出时 taskkill 会失败，忽略即可。
+    }
+  }
+
+  process.on('SIGINT', () => {
+    killChildTree();
+  });
+  process.on('SIGTERM', () => {
+    killChildTree();
+  });
+  process.on('exit', killChildTree);
 }
 
 main().catch((error) => {

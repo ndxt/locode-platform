@@ -4,12 +4,13 @@ import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { createLocodeApiProxy } from '../locode-proxy.config';
 import { locodeSkillsManifestPlugin } from '../../packages/locode-skills/src/vite-plugin.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const locodeClientBuildId = resolveLocodeClientBuildId();
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, mode }) => ({
   base: command === 'build' ? '/locode/shell/' : '/',
   define: {
     __LOCODE_CLIENT_BUILD_ID__: JSON.stringify(locodeClientBuildId),
@@ -19,19 +20,12 @@ export default defineConfig(({ command }) => ({
     // Override with VITE_DEV_HOST when a narrower bind address is preferred.
     host: process.env.VITE_DEV_HOST ?? '0.0.0.0',
     proxy: {
-      '/apis/locode': {
-        target: 'https://cloud.centit.com/locode/v2',
-        changeOrigin: true,
-        ws: true,
-        rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
-      },
-      // '/apis/locode': {
-      //   // target: 'http://192.168.134.250:30659',
-      //   // target: 'http://192.168.133.23:8080',
-      //   // target: 'http://localhost:8080',
-      //   changeOrigin: true,
-      //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
-      // },
+      '/apis/locode': createLocodeApiProxy({
+        appName: 'locode-shell',
+        appRoot: __dirname,
+        command,
+        mode,
+      }),
       '/api/agent': {
         target: process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:3100',
         changeOrigin: true,

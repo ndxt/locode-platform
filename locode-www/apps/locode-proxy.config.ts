@@ -26,11 +26,13 @@ interface LocodeApiProxyOptions {
 
 const APPS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const WORKSPACE_ROOT = path.resolve(APPS_DIR, '..');
+// 默认对接本机 locode-background-apis；可用启动参数切换：dev -yang / dev -company-ip ...
 const DEFAULT_PRESET: LocodeApiPreset = 'local';
 
 const LOCODE_API_PRESETS: Record<LocodeApiPreset, LocodeApiPresetConfig> = {
+  // 本机后端
   local: {
-    target: 'http://192.168.137.10:8080',
+    target: 'http://localhost:8080',
     rewritePrefix: '/apis',
   },
   localhost: {
@@ -111,6 +113,18 @@ function normalizePreset(value: string | undefined): LocodeApiPreset {
   return preset && isLocodeApiPreset(preset) ? preset : DEFAULT_PRESET;
 }
 
+// 从启动参数中解析预设：`vite -yang`、`pnpm dev -- -company-cloud` 均可。
+// 只匹配带 `-`/`--` 前缀且恰好是预设名的参数，避免误吞 vite 自身的选项。
+function resolvePresetFromCli(argv: readonly string[]): LocodeApiPreset | undefined {
+  for (const arg of argv) {
+    const presetName = arg.replace(/^-+/, '');
+    if (presetName !== arg && isLocodeApiPreset(presetName)) {
+      return presetName;
+    }
+  }
+  return undefined;
+}
+
 function normalizeRewritePrefix(value: string | undefined): LocodeApiRewritePrefix | undefined {
   const prefix = value?.trim();
   return prefix === '/apis' || prefix === '/api' ? prefix : undefined;
@@ -135,7 +149,9 @@ export function createLocodeApiProxy({
   mode,
 }: CreateLocodeApiProxyOptions): LocodeApiProxyOptions {
   const env = readLocodeProxyEnv(mode, appRoot);
-  const presetName = normalizePreset(env.LOCODE_API_PRESET);
+  // 优先级：启动参数（如 dev -yang）> 环境变量 LOCODE_API_PRESET > 默认本机。
+  const cliPreset = resolvePresetFromCli(process.argv);
+  const presetName = cliPreset ?? normalizePreset(env.LOCODE_API_PRESET);
   const preset = LOCODE_API_PRESETS[presetName];
   const target = normalizeTarget(
     firstNonBlank(env.LOCODE_API_TARGET, env.WEB_API_ORIGIN) ?? preset.target,
@@ -146,7 +162,7 @@ export function createLocodeApiProxy({
 
   if (command === 'serve') {
     console.log(
-      `[${appName}] Locode API proxy: preset=${presetName}, target=${target}, rewrite /apis/locode -> ${rewritePrefix}`,
+      `[${appName}] Locode API proxy: preset=${presetName}${cliPreset ? ' (cli)' : ''}, target=${target}, rewrite /apis/locode -> ${rewritePrefix}`,
     );
   }
 
