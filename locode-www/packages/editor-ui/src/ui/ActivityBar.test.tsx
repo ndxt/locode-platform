@@ -11,9 +11,9 @@ describe('ActivityBar', () => {
 
     const builtinItems = resolveActivityBarItems();
     const visibleBuiltinItems = builtinItems.filter((item) => !item.hidden);
-    const activeItem = visibleBuiltinItems.find((item) => item.active);
-    expect(activeItem).toBeDefined();
-    const activeButton = screen.getByLabelText(activeItem!.label);
+    // 内置可见项可能没有 active 标记（如 search 隐藏后），组件会 fallback 激活第一个可见项
+    const activeItem = visibleBuiltinItems.find((item) => item.active) ?? visibleBuiltinItems[0]!;
+    const activeButton = screen.getByLabelText(activeItem.label);
     expect(activeButton).toBeInTheDocument();
     expect(activeButton).toHaveAttribute('aria-pressed', 'true');
     expect(activeButton).not.toHaveAttribute('title');
@@ -197,7 +197,7 @@ describe('ActivityBar', () => {
     render(<ActivityBar />);
 
     const builtinItems = resolveActivityBarItems().filter((item) => !item.hidden);
-    const activeItem = builtinItems.find((item) => item.active)!;
+    const activeItem = builtinItems.find((item) => item.active) ?? builtinItems[0]!;
     const inactiveItem = builtinItems.find(
       (item) => item.section === activeItem.section && item.id !== activeItem.id,
     )!;

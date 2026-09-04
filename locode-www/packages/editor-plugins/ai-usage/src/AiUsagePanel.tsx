@@ -354,12 +354,18 @@ function useWorkbenchViewActivation(
   panelId: string,
   viewId: AiUsageViewId,
 ) {
-  const commandAccess = useMemo(() => getPluginCommandAccess(context), [context]);
+  // context 引用随宿主渲染不断变化（AppShell 的 resolvedPluginContext 依赖大量布局状态），
+  // 不能直接放进 effect 依赖：否则任何布局变化（如切换活动栏项）都会重跑本 effect，
+  // 把侧边栏强制拉回本面板，用户将无法切换到其他页面。改为 latest-ref，只在视图挂载时联动一次。
+  const contextRef = useRef(context);
+  contextRef.current = context;
+  const storeRef = useRef(store);
+  storeRef.current = store;
   useEffect(() => {
-    store.setActiveView(viewId);
-    void store.loadRecords();
-    void commandAccess?.execute('workbench.openPrimaryPanel', { panelId });
-  }, [commandAccess, panelId, store, viewId]);
+    storeRef.current.setActiveView(viewId);
+    void storeRef.current.loadRecords();
+    void contextRef.current.commands?.execute('workbench.openPrimaryPanel', { panelId });
+  }, [panelId, viewId]);
 }
 
 function FilterSection({

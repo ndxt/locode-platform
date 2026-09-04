@@ -56,9 +56,9 @@ public class RolePowerController extends BaseController {
     @Autowired
     private OptApiInfoManager optApiInfoManager;
 
-    private void checkUserEditRolePower(String topUnit, RoleInfo roleInfo, UserInfo userInfo){
+    private void checkUserEditRolePower(String topUnit, String applicationId, UserInfo userInfo){
         if(SecurityMetadata.isTenantAdmin(topUnit, userInfo.getUserCode())  ||
-                SecurityMetadata.isApplicationDeveloper( topUnit, roleInfo.getApplicationId(), userInfo.getUserCode())){
+                SecurityMetadata.isApplicationDeveloper( topUnit, applicationId, userInfo.getUserCode())){
             return;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
@@ -76,7 +76,7 @@ public class RolePowerController extends BaseController {
                     I18nSupport.getMessage("error.611.role_topunit_required"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        checkUserEditRolePower(roleInfo.getTopUnit(), roleInfo, currentUser);
+        checkUserEditRolePower(roleInfo.getTopUnit(), roleInfo.getApplicationId(), currentUser);
         roleInfo.setCreator(currentUser.getUserCode());
         roleInfo.setLastUpdator(currentUser.getUserCode());
         rolePowerManager.saveRole(roleInfo);
@@ -88,7 +88,7 @@ public class RolePowerController extends BaseController {
     @RecordOperationLog(content = "修改角色：{roleInfo.roleName}", module = "rolePower", method = "update", topUnit = "roleInfo.topUnit")
     public void updateRole(@RequestBody RoleInfo roleInfo, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        checkUserEditRolePower(roleInfo.getTopUnit(), roleInfo, currentUser);
+        checkUserEditRolePower(roleInfo.getTopUnit(), roleInfo.getApplicationId(), currentUser);
         roleInfo.setLastUpdator(currentUser.getUserCode());
         rolePowerManager.updateRole(roleInfo);
     }
@@ -100,7 +100,7 @@ public class RolePowerController extends BaseController {
     public void deleteRole(@PathVariable String roleCode, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
-        checkUserEditRolePower(roleInfo.getTopUnit(), roleInfo, currentUser);
+        checkUserEditRolePower(roleInfo.getTopUnit(), roleInfo.getApplicationId(), currentUser);
         rolePowerManager.deleteRole(roleCode);
         OperationLogCenter.log(OperationLog.create()
             .module("rolePower").method("delete")
@@ -116,7 +116,7 @@ public class RolePowerController extends BaseController {
     @CertificateFilter(topUnit = "topUnit")
     public RoleInfo getRoleByCode(@PathVariable String roleCode, String topUnit) {
         RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
-        if(roleInfo==null || !roleInfo.getTopUnit().equals(topUnit)){
+        if(roleInfo==null || (!roleInfo.getTopUnit().equals(topUnit) && !ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(topUnit))){
             return null;
         }
         return roleInfo;
@@ -154,15 +154,22 @@ public class RolePowerController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                     I18nSupport.getMessage("error.604.role_not_found"));
         }
+        OptApiInfo optApiInfo = optApiInfoManager.getOptApiInfo(rolePower.getOptApiId());
+        if(optApiInfo==null){
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                    I18nSupport.getMessage("dde.604.api_not_found", rolePower.getOptApiId()));
+        }
+        String applicationId = roleInfo.getApplicationId();
         if(Strings.CS.equalsAny(rolePower.getRoleCode(), ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
             if(StringUtils.isBlank(topUnit)){
                 throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
                         I18nSupport.getMessage("error.611.builtin_role_topunit_required"));
             }
+            applicationId = optApiInfo.getApplicationId();
         }else{
             topUnit = roleInfo.getTopUnit();
         }
-        checkUserEditRolePower(topUnit, roleInfo, currentUser);
+        checkUserEditRolePower(topUnit, applicationId, currentUser);
         rolePower.setLastUpdator(currentUser.getUserCode());
         rolePowerManager.saveRolePower(rolePower);
     }
@@ -185,7 +192,7 @@ public class RolePowerController extends BaseController {
         }else{
             topUnit = roleInfo.getTopUnit();
         }
-        checkUserEditRolePower(topUnit, roleInfo, currentUser);
+        checkUserEditRolePower(topUnit, roleInfo.getApplicationId(), currentUser);
         rolePowerManager.deleteRolePower(roleCode, optApiId);
         OperationLogCenter.log(OperationLog.create()
             .module("rolePower").method("deletePower")
@@ -210,7 +217,7 @@ public class RolePowerController extends BaseController {
         }else{
             topUnit = roleInfo.getTopUnit();
         }
-        checkUserEditRolePower(topUnit, roleInfo, currentUser);
+        checkUserEditRolePower(topUnit, roleInfo.getApplicationId(), currentUser);
         return rolePowerManager.listRolePowersByRole(topUnit, roleCode);
     }
 
@@ -253,7 +260,7 @@ public class RolePowerController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
                     I18nSupport.getMessage("error.611.role_not_in_application", roleCode, applicationId));
         }
-        checkUserEditRolePower(applicationInfo.getTopUnit(), roleInfo, currentUser);
+        checkUserEditRolePower(applicationInfo.getTopUnit(), applicationInfo.getApplicationId(), currentUser);
         return rolePowerManager.getRoleApiPowers(roleCode, applicationId);
     }
 
@@ -282,7 +289,7 @@ public class RolePowerController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
                     I18nSupport.getMessage("error.611.role_not_in_application", roleCode, applicationId));
         }
-        checkUserEditRolePower(applicationInfo.getTopUnit(), roleInfo, currentUser);
+        checkUserEditRolePower(applicationInfo.getTopUnit(), roleInfo.getApplicationId(), currentUser);
         RoleApiPowerSyncResult result = rolePowerManager.syncRoleApiPowers(
             roleCode, applicationId, currentUser.getUserCode(), syncRequest);
         OperationLogCenter.log(OperationLog.create()

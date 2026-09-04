@@ -42,7 +42,7 @@ function createBuiltinActivityItems(): ActivityBarItemContribution[] {
       label: i18n.t('workbench.search', { ns: 'editorUi', defaultValue: '搜索' }),
       icon: Search,
       order: 10,
-      active: true,
+      hidden: true, // 搜索页面尚未实现，先隐藏入口
       section: 'main',
       target: { type: 'action' },
     },
