@@ -4,7 +4,7 @@
 > 基线文档：[architecture.md](../platform/architecture.md)
 > 参考资料：[Palantir-Foundry.md](./Palantir-Foundry.md)
 > 当前状态：待评审、待实施
-> 计划版本：v1.1
+> 计划版本：v1.2
 > 编制日期：2026-07-30
 > 方案基线提交：9f72d742
 
@@ -229,21 +229,24 @@ flowchart LR
 
 - 负责人：产品负责人、后端负责人、QA
 - 依赖：ONT-P0-001
-- 预计：3 人日
+- 预计：4 人日
 - 工作内容：
   - 记录试点应用、模块、租户；
   - 盘点 MetaTable、MetaColumn、MetaRelation；
   - 盘点 OptApiInfo、参数/返回 schema 和 DDE 节点；
   - 盘点 FlowInfo、NodeInfo、FlowTransition、角色和状态字段；
   - 盘点 PageDraft/PageDefine/PageSchema；
-  - 记录已知权限、数据范围和敏感字段。
+  - 记录已知权限、数据范围和敏感字段；
+  - 对拟绑定为权威来源的关键属性做数据质量抽样，记录抽样准确率。
 - 交付物：
   - 试点资产清单；
   - 资产 ID 与版本清单；
-  - 试点对象候选表。
+  - 试点对象候选表；
+  - 关键属性数据质量抽样记录。
 - 验收：
   - 所有试点对象、动作和流程均有来源 ID；
-  - 缺失来源或权限信息被显式记录为风险。
+  - 缺失来源或权限信息被显式记录为风险；
+  - 低准确率属性被显式标记为风险，不直接登记为权威源。
 
 ### ONT-P0-003 权限和高风险动作决策
 
@@ -298,7 +301,8 @@ flowchart LR
   - Schema 变更规则。
 - 验收：
   - Java、TypeScript 和校验脚本都能读取同一 Schema；
-  - fixture 能覆盖对象、关系、动作、生命周期、策略和 projection。
+  - fixture 能覆盖对象、关系、动作、生命周期、策略和 projection；
+  - fixture 覆盖时效关系、原始/派生与可追溯属性标注、复合动作 atomicity 预留字段。
 
 ### ONT-M1-002 定义表达式和函数引用契约
 
@@ -413,6 +417,8 @@ flowchart LR
   - 已发布版本不能通过普通更新接口修改。
 
 ## 5.3 M2：来源绑定、候选导入和漂移检测
+
+> 工作量提示：企业本体落地实践（FDE 系列报告第 16 篇）表明，中等复杂度项目中语义映射层（绑定、清洗、映射调试、漂移处理）的开发调试工作量通常占整体的五到六成，高于语义设计本身。M2 是本计划的“长极”里程碑：各适配器任务的人日估计应按此比例审视，进度风险优先向本里程碑暴露，ONT-EXT-001（LLM 辅助候选生成）的收益也主要体现在这里。
 
 ### ONT-M2-001 表和字段绑定适配器
 
@@ -550,8 +556,10 @@ flowchart LR
   - transition 必须可达且不能产生非法状态；
   - action.target、parameters、effects 和 lifecycle transition 一致；
   - interface 的 property/ability 不得冲突。
+  - 未被任何 action 或 projection 引用的对象/关系产生 warning 级诊断（防止“纸上建模”）。
 - 验收：
-  - 构造的 cycle、孤立对象、悬空关系和状态死路均能被定位。
+  - 构造的 cycle、孤立对象、悬空关系和状态死路均能被定位；
+  - 无任何动作或投影引用的对象/关系产生 warning 诊断，但不阻断发布。
 
 ### ONT-M2-103 实现契约校验器
 
@@ -880,11 +888,15 @@ ontology.get_impact
   - 将安全的 DDE 查询/逻辑节点适配为 Function；
   - 通过白名单注册；
   - 隔离超时、异常和外部调用；
-  - 禁止未登记脚本作为本体 Function。
+  - 禁止未登记脚本作为本体 Function；
+  - Function 支持版本并行：新旧版本可同时注册，默认版本显式切换，历史版本保留用于审计与回溯；
+  - AI/模型驱动的 Function 记录关键特征贡献度或决策依据摘要；
+  - Function 声明实时/批量计算时效，批量重型函数不得作为 preview 或校验的同步依赖。
 - 验收：
   - Function 能用于对象计算和页面展示；
   - Function 不能单独写入生产资源；
-  - 超时/异常有统一诊断和审计。
+  - 超时/异常有统一诊断和审计；
+  - 函数默认版本切换不影响仍引用旧版本的下游。
 
 ### ONT-M5-003 Action Preview
 
@@ -931,7 +943,8 @@ ontology.get_impact
   - 定义 DDE/API/Workflow 的事务边界；
   - 对外部系统调用使用 outbox 或补偿记录；
   - 定义重试、超时和不可逆失败；
-  - 保存依赖版本和执行上下文。
+  - 保存依赖版本和执行上下文；
+  - 为复合动作（多实现编排）预留 atomicity 契约：transaction 整体成败，或 partial-with-review 部分成功并进入人工复核队列；v1 只实现单实现动作。
 - 验收：
   - 并发更新不会静默覆盖；
   - 外部调用失败可查询补偿状态；
@@ -1914,6 +1927,7 @@ ontology.mcp.execute.enabled=false
 - 写入 `document/ai-prompt/model-design/ontology-pilot-guide.md`；
 - 描述从表、API、流程和页面创建候选；
 - 提供对象确认、关系确认、动作确认和权限确认清单；
+- 增加数据质量抽样诊断步骤与权威源仲裁规则说明；
 - 记录常见误判。
 
 ### ONT-DOC-004 技能库同步
@@ -1927,7 +1941,8 @@ ontology.mcp.execute.enabled=false
 
 - 写入 `document/ai-prompt/model-design/ontology-operations-runbook.md`；
 - 描述迁移、索引重建、漂移修复、缓存清理、回滚和审计查询；
-- 加入事故处理和权限泄露处置。
+- 加入事故处理和权限泄露处置；
+- 加入移交验收三项实质检验：登记的业务/技术 owner 已实际处理过至少一次本体变更请求；变更评审流程可在无交付团队参与下独立运行一次符合向下兼容原则的 schema 调整；权威源数据异常有主动监控告警而非依赖人工巡检发现。
 
 ## 12. 评审和发布门禁
 
@@ -2176,6 +2191,7 @@ Sprint 完成门禁：
 | --- | --- | --- | --- |
 | 2026-07-30 | v1.0 | 初版开发计划 | 基于业务本体建设方案和官方 Ontology 概念核对 |
 | 2026-09-01 | v1.1 | 增补 ONT-EXT-001~005 参考特性任务：LLM 辅助候选生成、定义级冲突检测、决策记录、对象时间线、事件驱动自动化评估 | Semantica、allmeta Ontology、Foundry 2026 及同类语义层工具特性分析（reference-features-analysis.md） |
+| 2026-09-04 | v1.2 | 对照 FDE 落地实践增补：M2 语义映射层工作量提示、试点数据质量抽样（ONT-P0-002）、孤立定义 warning（ONT-M2-102）、Function 版本/可解释性/时效治理（ONT-M5-002）、复合动作 atomicity 预留（ONT-M5-005）、fixture 覆盖新契约字段（ONT-M1-001）、移交验收三项实质检验（ONT-DOC-005） | 《前沿部署工程16：本体论理论深度阐述》（FDE 企业落地系列报告）对照分析 |
 
 ## 18. 交付结果清单
 
