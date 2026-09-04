@@ -116,7 +116,7 @@ public class RolePowerController extends BaseController {
     @CertificateFilter(topUnit = "topUnit")
     public RoleInfo getRoleByCode(@PathVariable String roleCode, String topUnit) {
         RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
-        if(roleInfo==null || !roleInfo.getTopUnit().equals(topUnit)){
+        if(roleInfo==null || (!roleInfo.getTopUnit().equals(topUnit) && !ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(topUnit))){
             return null;
         }
         return roleInfo;
@@ -154,15 +154,22 @@ public class RolePowerController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                     I18nSupport.getMessage("error.604.role_not_found"));
         }
+        OptApiInfo optApiInfo = optApiInfoManager.getOptApiInfo(rolePower.getOptApiId());
+        if(optApiInfo==null){
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                    I18nSupport.getMessage("dde.604.api_not_found", rolePower.getOptApiId()));
+        }
+        String applicationId = roleInfo.getApplicationId();
         if(Strings.CS.equalsAny(rolePower.getRoleCode(), ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
             if(StringUtils.isBlank(topUnit)){
                 throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
                         I18nSupport.getMessage("error.611.builtin_role_topunit_required"));
             }
+            applicationId = optApiInfo.getApplicationId();
         }else{
             topUnit = roleInfo.getTopUnit();
         }
-        checkUserEditRolePower(topUnit, roleInfo.getApplicationId(), currentUser);
+        checkUserEditRolePower(topUnit, applicationId, currentUser);
         rolePower.setLastUpdator(currentUser.getUserCode());
         rolePowerManager.saveRolePower(rolePower);
     }
