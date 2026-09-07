@@ -105,7 +105,7 @@ CREATE TABLE F_APPLICATION_DOCUMENT (
 设计要点：
 
 1. **确定性主键**：`DOC_ID = MD5(APPLICATION_ID + '/' + MODULE_ID + '/' + DOC_TYPE + '/' + DOC_NAME)`（32 位十六进制，正好放下；`DOC_NAME` 为 NULL 按空串参与）。在**创建时**计算一次，之后不随 `DOC_NAME` 变更而改变。主键本身就是幂等键：并发首写、重试、重复提交撞主键冲突，捕获后转为"加锁读取 + 更新"（见 4.2）。迁移 SQL 用 MySQL `MD5()` 生成同一口径的 ID（见附录 A）。
-2. **单例约束在代码层**：`requirement`/`tableDesign`/`workspace`/`applicationMap` 是单例类型（DOC_NAME 恒为 NULL），由 `ApplicationDocumentManager` 按 docType 注册表强制"查不到则创建、查到即更新"；多文档类型将来按 `DOC_NAME` 区分，创建/改名时的重名校验也在 manager 层做。
+2. **单例语义由确定性主键保证，不做代码强制（2026-09-07 修订）**：同 `(APPLICATION_ID, MODULE_ID, DOC_TYPE, DOC_NAME)` 映射到同一 `DOC_ID`，写即幂等更新，天然防重；`requirement`/`tableDesign` 允许按 `DOC_NAME` 区分的多文档（模块可有多份需求/设计文档），`workspace`/`applicationMap`/`testStats` 按惯例只用无名默认文档。`DOC_NAME` 可变更，不参与运行期定位（定位用 DOC_ID）。
 3. **应用级文档的 `MODULE_ID` 用空串 `''`**：统一非空，查询条件简单，不会和真实模块 ID 撞车。
 4. `DOC_SUMMARY` 由后端在保存时自动截取内容前 200 字符生成（纯 Markdown 可截首个非空行），供列表/扫描器使用，替代前端直接读 `requirementDesc`。
 
@@ -193,7 +193,7 @@ CREATE TABLE F_APPLICATION_DOCUMENT (
 ├── services.json  dictionaries/  checkRules.json  roleFormulas.json
 ```
 
-`GitObjectVersion` 的 D/T 路径映射同步改为 `modules/{mid}/documents/requirement.md` 与 `modules/{mid}/documents/tableDesign.json`。
+**文档文件命名规则（2026-09-07 修订）**：默认（无名）文档 `documents/{docType}.{md|json}`；命名文档 `documents/{docType}.{docId}.{md|json}`——以 `docId` 为文件身份，改名不影响版本跟踪，更新按 docId 进行。跨环境导入时 docId 段若无法匹配目标库文档，则作为初始 `DOC_NAME` 重建（新 docId 按新环境 ID 重算）。`GitObjectVersion` 的 D/T 路径映射同步改为 `modules/{mid}/documents/requirement.md` 与 `modules/{mid}/documents/tableDesign.json`（对应默认文档）。
 
 ### 4.7 locodeIde 拆分与 WorkspaceSyncManagerImpl 重新设计（已选定方案 B）
 
