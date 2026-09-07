@@ -83,29 +83,29 @@
 
 ---
 
-## 3. 表结构设计（对你的 DDL 的调整建议）
+## 3. 表结构设计（已确认的调整）
 
 ```sql
 CREATE TABLE F_APPLICATION_DOCUMENT (
   DOC_ID           varchar(32)  NOT NULL COMMENT '文档ID',
   APPLICATION_ID   varchar(32)  NOT NULL COMMENT '业务系统ID',
   MODULE_ID        varchar(32)  NOT NULL DEFAULT '' COMMENT '业务模块ID，空串表示应用本身的文档',
-  DOC_TYPE         varchar(16)  NOT NULL COMMENT '文档类型: requirement/tableDesign，后续扩展',
+  DOC_TYPE         varchar(16)  NOT NULL COMMENT '文档类型: requirement/tableDesign/workspace/applicationMap，后续扩展',
+  DOC_NAME         varchar(100) DEFAULT NULL COMMENT '文档名称，可变更；单例类型为 NULL，未来同类型多文档时区分用',
   DOC_SUMMARY      varchar(200) DEFAULT NULL COMMENT '文档摘要',
   DOC_CONTENT      longtext     COMMENT '文档内容',
   LAST_UPDATOR     varchar(32)  DEFAULT NULL COMMENT '最后更新人',
   LAST_UPDATE_TIME datetime     DEFAULT NULL COMMENT '最后更新时间',
   PRIMARY KEY (DOC_ID),
-  UNIQUE KEY uk_app_module_type (APPLICATION_ID, MODULE_ID, DOC_TYPE),
   KEY ind_app_module (APPLICATION_ID, MODULE_ID)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ```
 
-调整点及理由：
+设计要点：
 
-1. **`DOC_TYPE` 建议 NOT NULL**：它是路由字段，允许 NULL 会让 `(app, module)` 定位文档的语义模糊。
-2. **应用级文档的 `MODULE_ID` 用空串 `''` 而非 NULL/应用ID**：避免 NULL 破坏唯一索引（MySQL 唯一索引允许多个 NULL），也比填 applicationId 更不会和真实模块 ID 撞车。
-3. **加唯一索引 `uk_app_module_type`**：当前 `requirement`/`tableDesign` 语义上就是一模块一份，唯一约束能防止并发首写产生重复行（配合第 4 节的锁策略）。后续若某 docType 需要多份，再按 docType 放宽。
+1. **确定性主键**：`DOC_ID = MD5(APPLICATION_ID + '/' + MODULE_ID + '/' + DOC_TYPE + '/' + DOC_NAME)`（32 位十六进制，正好放下；`DOC_NAME` 为 NULL 按空串参与）。在**创建时**计算一次，之后不随 `DOC_NAME` 变更而改变。主键本身就是幂等键：并发首写、重试、重复提交撞主键冲突，捕获后转为"加锁读取 + 更新"（见 4.2）。迁移 SQL 用 MySQL `MD5()` 生成同一口径的 ID（见附录 A）。
+2. **单例约束在代码层**：`requirement`/`tableDesign`/`workspace`/`applicationMap` 是单例类型（DOC_NAME 恒为 NULL），由 `ApplicationDocumentManager` 按 docType 注册表强制"查不到则创建、查到即更新"；多文档类型将来按 `DOC_NAME` 区分，创建/改名时的重名校验也在 manager 层做。
+3. **应用级文档的 `MODULE_ID` 用空串 `''`**：统一非空，查询条件简单，不会和真实模块 ID 撞车。
 4. `DOC_SUMMARY` 由后端在保存时自动截取内容前 200 字符生成（纯 Markdown 可截首个非空行），供列表/扫描器使用，替代前端直接读 `requirementDesc`。
 
 ---
@@ -135,9 +135,15 @@ CREATE TABLE F_APPLICATION_DOCUMENT (
 
 现状：`getModuleTableDesignJsonForUpdate` 对 `F_MODULE_INFO` 行加 `FOR UPDATE` 锁，行必然存在，锁可靠。
 
-问题：迁移后文档行可能不存在（空文档占多数），`SELECT ... FOR UPDATE` 锁不住不存在的行，会出现"读-合并-写"并发丢失。
+问题：迁移后文档行可能不存在（空文档占多数），`SELECT ... FOR UPDATE` 锁不住不存在的行，会出现"读-合并-写"并发丢失；且没有唯一索引，两个并发首写会产生重复行。
 
-方案：**写入路径统一走 `ApplicationDocumentManager.lockDocument`（ensure-row + `SELECT ... FOR UPDATE`）**——先尝试 `INSERT`（唯一索引兜底），冲突则加锁读取后 `UPDATE`；读取方（工作区同步、applicationMap）先确保行存在（插入空行）再加锁读取。锁粒度从模块行降到文档行，且按 docType 分离（`workspace`、`applicationMap`、`tableDesign` 各自一行），不同职责的写入互不阻塞。`WorkspaceSyncManagerImpl.lockWorkspace`（4.7.2）、`ApplicationMapManager`（4.7.3）、fileTree 语义端点（4.7.4）全部改走该通道。
+方案：**确定性主键 + insert-or-lock-update**。`ApplicationDocumentManager.lockDocument(applicationId, moduleId, docType)` 的流程：
+
+1. 按 4.1 的规则算出 `DOC_ID`，先尝试 `SELECT ... FOR UPDATE`——高频路径（文档已存在，如 workspace commit）一步拿到行锁；
+2. 行不存在则尝试 `INSERT` 空行（确定性主键使并发 INSERT 必然只有一方成功）；
+3. 捕获主键冲突（`DuplicateKeyException`）后重新 `SELECT ... FOR UPDATE`，返回已存在的行。
+
+不需要唯一索引，也不需要锁父行。锁粒度按 docType 分离（`workspace`、`applicationMap`、`tableDesign` 各自一行），不同职责的写入互不阻塞。`WorkspaceSyncManagerImpl.lockWorkspace`（4.7.2）、`ApplicationMapManager`（4.7.3）、fileTree 语义端点（4.7.4）全部改走该通道；只读路径（getSnapshot/getChanges/文档内容读取）不加锁。
 
 ### 4.3 PO 解析方法迁移
 
@@ -148,7 +154,7 @@ CREATE TABLE F_APPLICATION_DOCUMENT (
 
 ### 4.4 数据迁移与旧列处置
 
-1. 迁移脚本（仿 `document/sql/pN_*.sql` 命名，新增 `document/sql/p9_create_f_application_document.sql`），用 MySQL 8 JSON 函数完成拆分：
+1. 迁移脚本（完整 SQL 见**附录 A**，实施时落为 `document/sql/p9_create_f_application_document.sql`），用 MySQL 8 JSON 函数完成拆分，DOC_ID 用 `MD5()` 与 Java 侧同口径：
    - 应用级 `requirement`：来自 `F_APPLICATION_INFO.REQUIREMENT_DESC`（MODULE_ID=''）。
    - 模块级 `requirement`：来自 `F_MODULE_INFO.REQUIREMENT_DESC`。
    - 模块级 `tableDesign`：来自 `F_MODULE_INFO.TABLE_DESIGN_JSON`，用 `JSON_REMOVE(TABLE_DESIGN_JSON, '$.locodeIde')` 剥离 IDE 状态，剩余为空对象则不插入。
@@ -187,7 +193,7 @@ CREATE TABLE F_APPLICATION_DOCUMENT (
 现状 1319 行中约 700 行是 draft 内容读写与清单合并的业务逻辑（`applyDraftOperation`、`applyManifestOperation`、`validateManifest`、`mergeTombstone` 等），**这些保持不变**；重写的是存储通道与锁模型：
 
 - `LockedWorkspace` record 从 `(moduleInfo, tableDesign, locodeIde, workspaceSync)` 简化为 `(ApplicationDocument doc, JSONObject syncDoc)`——直接锁定 `workspace` 文档行，不再绕道 `_files` 模块行。
-- `lockWorkspace` 改调 `ApplicationDocumentManager.lockDocument(applicationId, "", "workspace")`：先 ensure-row（唯一索引兜底 INSERT 空行）再 `SELECT ... FOR UPDATE`，返回加锁内容。
+- `lockWorkspace` 改调 `ApplicationDocumentManager.lockDocument(applicationId, "", "workspace")`：按 4.2 的 insert-or-lock-update 流程（确定性主键 + 主键冲突回退加锁）返回加锁内容。
 - `getSnapshot`/`getChanges`/`commit`/`setMode` 全部读写该文档；`updateLockedModule` 替换为文档行写回（更新 `DOC_CONTENT`、`LAST_UPDATOR`、`LAST_UPDATE_TIME`）。
 - `ModuleInfoDao.getModuleTableDesignJson(ForUpdate)` 等 SQL 方法全部删除。
 
@@ -227,7 +233,7 @@ ER 画布等上层组件经封装层间接受益，无直接改动。
 **阶段 0 — 基座（约 0.5 天）**
 
 1. 新增 `document/sql/p9_create_f_application_document.sql`（建表 + 数据迁移 + 注释掉的 DROP COLUMN 备用语句）。
-2. 新建 `application/po/ApplicationDocument.java`、`dao/ApplicationDocumentDao.java`、`service/ApplicationDocumentManager(.Impl).java`、`controller/ApplicationDocumentController.java`：通用文档 CRUD + `lockDocument`（ensure-row + 行锁）+ 摘要自动生成 + 按 docType 的内容类型转换。
+2. 新建 `application/po/ApplicationDocument.java`、`dao/ApplicationDocumentDao.java`、`service/ApplicationDocumentManager(.Impl).java`、`controller/ApplicationDocumentController.java`：通用文档 CRUD + `lockDocument`（确定性主键 insert-or-lock-update）+ 摘要自动生成 + 按 docType 的内容类型转换。
 
 **阶段 1 — 存储改道与 WorkspaceSync 重新设计（约 1.5 天）**
 
@@ -264,8 +270,99 @@ ER 画布等上层组件经封装层间接受益，无直接改动。
 
 ## 7. 待你确认的问题
 
-1. `MODULE_ID` 空值约定：应用级文档用**空串**（本方案推荐）还是填 applicationId？
-2. 旧列处置：保留一个版本周期后删除（推荐），还是本次直接 DROP？
-3. `GitVersionServiceImpl` 的 D/T 单对象提交（当前未实现）是否顺带补上？
-4. `updateModuleDesignDoc` 已列入 deprecatedFunctions.md，确认本次一并删除？
-5. 前后端需同批发布（旧端点删除 + 新 API 上线无重叠期），确认发布窗口可接受？
+1. 旧列处置：保留一个版本周期后删除（推荐），还是本次直接 DROP？
+2. `GitVersionServiceImpl` 的 D/T 单对象提交（当前未实现）是否顺带补上？
+3. `updateModuleDesignDoc` 已列入 deprecatedFunctions.md，确认本次一并删除？
+4. 前后端需同批发布（旧端点删除 + 新 API 上线无重叠期），确认发布窗口可接受？
+
+---
+
+## 附录 A：建表与历史数据迁移 SQL（草稿，实施时落为 `document/sql/p9_create_f_application_document.sql`）
+
+接口不做向前兼容，但历史数据必须完整迁移到新表。DOC_ID 与 Java 侧同口径：`MD5(CONCAT_WS('/', APPLICATION_ID, MODULE_ID, DOC_TYPE, ''))`（DOC_NAME 为 NULL 按空串）。
+
+```sql
+-- 1. 建表
+CREATE TABLE IF NOT EXISTS F_APPLICATION_DOCUMENT (
+  DOC_ID           varchar(32)  NOT NULL COMMENT '文档ID',
+  APPLICATION_ID   varchar(32)  NOT NULL COMMENT '业务系统ID',
+  MODULE_ID        varchar(32)  NOT NULL DEFAULT '' COMMENT '业务模块ID，空串表示应用本身的文档',
+  DOC_TYPE         varchar(16)  NOT NULL COMMENT '文档类型: requirement/tableDesign/workspace/applicationMap，后续扩展',
+  DOC_NAME         varchar(100) DEFAULT NULL COMMENT '文档名称，可变更；单例类型为 NULL',
+  DOC_SUMMARY      varchar(200) DEFAULT NULL COMMENT '文档摘要',
+  DOC_CONTENT      longtext     COMMENT '文档内容',
+  LAST_UPDATOR     varchar(32)  DEFAULT NULL COMMENT '最后更新人',
+  LAST_UPDATE_TIME datetime     DEFAULT NULL COMMENT '最后更新时间',
+  PRIMARY KEY (DOC_ID),
+  KEY ind_app_module (APPLICATION_ID, MODULE_ID)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 2. 应用级需求文档（F_APPLICATION_INFO.REQUIREMENT_DESC → requirement）
+INSERT INTO F_APPLICATION_DOCUMENT
+  (DOC_ID, APPLICATION_ID, MODULE_ID, DOC_TYPE, DOC_NAME, DOC_SUMMARY, DOC_CONTENT, LAST_UPDATOR, LAST_UPDATE_TIME)
+SELECT MD5(CONCAT_WS('/', APPLICATION_ID, '', 'requirement', '')),
+       APPLICATION_ID, '', 'requirement', NULL,
+       LEFT(REQUIREMENT_DESC, 200), REQUIREMENT_DESC, last_updator, LAST_UPDATE_TIME
+  FROM F_APPLICATION_INFO
+ WHERE REQUIREMENT_DESC IS NOT NULL AND REQUIREMENT_DESC <> '';
+
+-- 3. 模块级需求文档（F_MODULE_INFO.REQUIREMENT_DESC → requirement）
+INSERT INTO F_APPLICATION_DOCUMENT
+  (DOC_ID, APPLICATION_ID, MODULE_ID, DOC_TYPE, DOC_NAME, DOC_SUMMARY, DOC_CONTENT, LAST_UPDATOR, LAST_UPDATE_TIME)
+SELECT MD5(CONCAT_WS('/', APPLICATION_ID, MODULE_ID, 'requirement', '')),
+       APPLICATION_ID, MODULE_ID, 'requirement', NULL,
+       LEFT(REQUIREMENT_DESC, 200), REQUIREMENT_DESC, last_updator, LAST_UPDATE_TIME
+  FROM F_MODULE_INFO
+ WHERE REQUIREMENT_DESC IS NOT NULL AND REQUIREMENT_DESC <> '';
+
+-- 4. 模块级 ER 设计（剥离 locodeIde 后非空才插入）
+INSERT INTO F_APPLICATION_DOCUMENT
+  (DOC_ID, APPLICATION_ID, MODULE_ID, DOC_TYPE, DOC_NAME, DOC_SUMMARY, DOC_CONTENT, LAST_UPDATOR, LAST_UPDATE_TIME)
+SELECT MD5(CONCAT_WS('/', APPLICATION_ID, MODULE_ID, 'tableDesign', '')),
+       APPLICATION_ID, MODULE_ID, 'tableDesign', NULL,
+       NULL, JSON_REMOVE(TABLE_DESIGN_JSON, '$.locodeIde'), last_updator, LAST_UPDATE_TIME
+  FROM F_MODULE_INFO
+ WHERE TABLE_DESIGN_JSON IS NOT NULL AND TABLE_DESIGN_JSON <> ''
+   AND JSON_REMOVE(TABLE_DESIGN_JSON, '$.locodeIde') <> JSON_OBJECT();
+
+-- 5. 应用级工作区状态（_files 模块 locodeIde 去除 applicationMap → workspace）
+--    若 locodeIde 中没有 fileTree，再从同模块 MODULE_CONFIG 的 legacy 位置补齐
+INSERT INTO F_APPLICATION_DOCUMENT
+  (DOC_ID, APPLICATION_ID, MODULE_ID, DOC_TYPE, DOC_NAME, DOC_SUMMARY, DOC_CONTENT, LAST_UPDATOR, LAST_UPDATE_TIME)
+SELECT MD5(CONCAT_WS('/', APPLICATION_ID, '', 'workspace', '')),
+       APPLICATION_ID, '', 'workspace', NULL,
+       NULL,
+       JSON_REMOVE(
+         IF(JSON_CONTAINS_PATH(TABLE_DESIGN_JSON, 'one', '$.locodeIde.fileTree'),
+            JSON_EXTRACT(TABLE_DESIGN_JSON, '$.locodeIde'),
+            JSON_SET(IFNULL(JSON_EXTRACT(TABLE_DESIGN_JSON, '$.locodeIde'), JSON_OBJECT()),
+                     '$.fileTree',
+                     JSON_EXTRACT(MODULE_CONFIG, '$.locodeIde.fileTree'))),
+         '$.applicationMap'),
+       last_updator, LAST_UPDATE_TIME
+  FROM F_MODULE_INFO
+ WHERE MODULE_ID = CONCAT(APPLICATION_ID, '_files')
+   AND JSON_CONTAINS_PATH(TABLE_DESIGN_JSON, 'one', '$.locodeIde');
+
+-- 6. 应用级应用地图（_files 模块 locodeIde.applicationMap → applicationMap）
+INSERT INTO F_APPLICATION_DOCUMENT
+  (DOC_ID, APPLICATION_ID, MODULE_ID, DOC_TYPE, DOC_NAME, DOC_SUMMARY, DOC_CONTENT, LAST_UPDATOR, LAST_UPDATE_TIME)
+SELECT MD5(CONCAT_WS('/', APPLICATION_ID, '', 'applicationMap', '')),
+       APPLICATION_ID, '', 'applicationMap', NULL,
+       NULL, JSON_EXTRACT(TABLE_DESIGN_JSON, '$.locodeIde.applicationMap'), last_updator, LAST_UPDATE_TIME
+  FROM F_MODULE_INFO
+ WHERE MODULE_ID = CONCAT(APPLICATION_ID, '_files')
+   AND JSON_CONTAINS_PATH(TABLE_DESIGN_JSON, 'one', '$.locodeIde.applicationMap');
+
+-- 7. 可选：清理 _files 模块 MODULE_CONFIG 中的 legacy 文件树（前端回退代码删除后执行）
+-- UPDATE F_MODULE_INFO
+--    SET MODULE_CONFIG = JSON_REMOVE(MODULE_CONFIG, '$.locodeIde.fileTree')
+--  WHERE MODULE_ID = CONCAT(APPLICATION_ID, '_files')
+--    AND JSON_CONTAINS_PATH(MODULE_CONFIG, 'one', '$.locodeIde.fileTree');
+
+-- 8. 旧列废弃（代码稳定运行一个版本周期后再执行）
+-- ALTER TABLE F_APPLICATION_INFO DROP COLUMN REQUIREMENT_DESC;
+-- ALTER TABLE F_MODULE_INFO DROP COLUMN REQUIREMENT_DESC, DROP COLUMN TABLE_DESIGN_JSON;
+```
+
+> 演练检查清单：① 迁移前后 `SELECT COUNT(*)` 对比各 docType 行数与源表非空行数；② 抽查 `workspace` 文档的 `fileTree`/`revision` 与源 JSON 一致；③ 存在重复 `(APPLICATION_ID, MODULE_ID)` 命名模块时 MD5 主键不会冲突（模块 ID 本身唯一）。
