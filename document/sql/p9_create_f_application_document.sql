@@ -1,0 +1,96 @@
+-- 应用设计文档独立存储（重构：F_APPLICATION_INFO.REQUIREMENT_DESC、F_MODULE_INFO.REQUIREMENT_DESC/TABLE_DESIGN_JSON 迁出）
+-- 用途：应用/模块的设计期文档（需求描述、ER 设计、工作区状态、应用地图）独立存储，支持后续扩展更多文档类型。
+-- DOC_ID 生成口径与 Java 侧一致：MD5(CONCAT_WS('/', APPLICATION_ID, MODULE_ID, DOC_TYPE, ''))（DOC_NAME 为 NULL 按空串参与）。
+-- 计划文档：document/ai-prompt/reconsitution/application-document-refactor-plan.md 附录 A
+
+-- 1. 建表
+CREATE TABLE IF NOT EXISTS F_APPLICATION_DOCUMENT (
+  DOC_ID           varchar(32)  NOT NULL COMMENT '文档ID',
+  APPLICATION_ID   varchar(32)  NOT NULL COMMENT '业务系统ID',
+  MODULE_ID        varchar(32)  NOT NULL DEFAULT '' COMMENT '业务模块ID，空串表示应用本身的文档',
+  DOC_TYPE         varchar(16)  NOT NULL COMMENT '文档类型: requirement/tableDesign/workspace/applicationMap/testCenterStats，后续扩展',
+  DOC_NAME         varchar(100) DEFAULT NULL COMMENT '文档名称，可变更；单例类型为 NULL',
+  DOC_SUMMARY      varchar(200) DEFAULT NULL COMMENT '文档摘要',
+  DOC_CONTENT      longtext     COMMENT '文档内容',
+  LAST_UPDATOR     varchar(32)  DEFAULT NULL COMMENT '最后更新人',
+  LAST_UPDATE_TIME datetime     DEFAULT NULL COMMENT '最后更新时间',
+  PRIMARY KEY (DOC_ID),
+  KEY ind_app_module (APPLICATION_ID, MODULE_ID)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 2. 应用级需求文档（F_APPLICATION_INFO.REQUIREMENT_DESC → requirement）
+INSERT INTO F_APPLICATION_DOCUMENT
+  (DOC_ID, APPLICATION_ID, MODULE_ID, DOC_TYPE, DOC_NAME, DOC_SUMMARY, DOC_CONTENT, LAST_UPDATOR, LAST_UPDATE_TIME)
+SELECT MD5(CONCAT_WS('/', APPLICATION_ID, '', 'requirement', '')),
+       APPLICATION_ID, '', 'requirement', NULL,
+       LEFT(REQUIREMENT_DESC, 200), REQUIREMENT_DESC, last_updator, LAST_UPDATE_TIME
+  FROM F_APPLICATION_INFO
+ WHERE REQUIREMENT_DESC IS NOT NULL AND REQUIREMENT_DESC <> '';
+
+-- 3. 模块级需求文档（F_MODULE_INFO.REQUIREMENT_DESC → requirement）
+INSERT INTO F_APPLICATION_DOCUMENT
+  (DOC_ID, APPLICATION_ID, MODULE_ID, DOC_TYPE, DOC_NAME, DOC_SUMMARY, DOC_CONTENT, LAST_UPDATOR, LAST_UPDATE_TIME)
+SELECT MD5(CONCAT_WS('/', APPLICATION_ID, MODULE_ID, 'requirement', '')),
+       APPLICATION_ID, MODULE_ID, 'requirement', NULL,
+       LEFT(REQUIREMENT_DESC, 200), REQUIREMENT_DESC, last_updator, LAST_UPDATE_TIME
+  FROM F_MODULE_INFO
+ WHERE REQUIREMENT_DESC IS NOT NULL AND REQUIREMENT_DESC <> '';
+
+-- 4. 模块级 ER 设计（剥离 locodeIde 后非空才插入）
+INSERT INTO F_APPLICATION_DOCUMENT
+  (DOC_ID, APPLICATION_ID, MODULE_ID, DOC_TYPE, DOC_NAME, DOC_SUMMARY, DOC_CONTENT, LAST_UPDATOR, LAST_UPDATE_TIME)
+SELECT MD5(CONCAT_WS('/', APPLICATION_ID, MODULE_ID, 'tableDesign', '')),
+       APPLICATION_ID, MODULE_ID, 'tableDesign', NULL,
+       NULL, JSON_REMOVE(TABLE_DESIGN_JSON, '$.locodeIde'), last_updator, LAST_UPDATE_TIME
+  FROM F_MODULE_INFO
+ WHERE TABLE_DESIGN_JSON IS NOT NULL AND TABLE_DESIGN_JSON <> ''
+   AND JSON_REMOVE(TABLE_DESIGN_JSON, '$.locodeIde') <> JSON_OBJECT();
+
+-- 5. 应用级工作区状态（_files 模块 locodeIde 剥离 applicationMap/testCenterStats → workspace）
+--    若 locodeIde 中没有 fileTree，再从同模块 MODULE_CONFIG 的 legacy 位置补齐
+INSERT INTO F_APPLICATION_DOCUMENT
+  (DOC_ID, APPLICATION_ID, MODULE_ID, DOC_TYPE, DOC_NAME, DOC_SUMMARY, DOC_CONTENT, LAST_UPDATOR, LAST_UPDATE_TIME)
+SELECT MD5(CONCAT_WS('/', APPLICATION_ID, '', 'workspace', '')),
+       APPLICATION_ID, '', 'workspace', NULL,
+       NULL,
+       JSON_REMOVE(
+         IF(JSON_CONTAINS_PATH(TABLE_DESIGN_JSON, 'one', '$.locodeIde.fileTree'),
+            JSON_EXTRACT(TABLE_DESIGN_JSON, '$.locodeIde'),
+            JSON_SET(IFNULL(JSON_EXTRACT(TABLE_DESIGN_JSON, '$.locodeIde'), JSON_OBJECT()),
+                     '$.fileTree',
+                     JSON_EXTRACT(MODULE_CONFIG, '$.locodeIde.fileTree'))),
+         '$.applicationMap', '$.testCenterStats'),
+       last_updator, LAST_UPDATE_TIME
+  FROM F_MODULE_INFO
+ WHERE MODULE_ID = CONCAT(APPLICATION_ID, '_files')
+   AND JSON_CONTAINS_PATH(TABLE_DESIGN_JSON, 'one', '$.locodeIde');
+
+-- 6. 应用级应用地图（_files 模块 locodeIde.applicationMap → applicationMap）
+INSERT INTO F_APPLICATION_DOCUMENT
+  (DOC_ID, APPLICATION_ID, MODULE_ID, DOC_TYPE, DOC_NAME, DOC_SUMMARY, DOC_CONTENT, LAST_UPDATOR, LAST_UPDATE_TIME)
+SELECT MD5(CONCAT_WS('/', APPLICATION_ID, '', 'applicationMap', '')),
+       APPLICATION_ID, '', 'applicationMap', NULL,
+       NULL, JSON_EXTRACT(TABLE_DESIGN_JSON, '$.locodeIde.applicationMap'), last_updator, LAST_UPDATE_TIME
+  FROM F_MODULE_INFO
+ WHERE MODULE_ID = CONCAT(APPLICATION_ID, '_files')
+   AND JSON_CONTAINS_PATH(TABLE_DESIGN_JSON, 'one', '$.locodeIde.applicationMap');
+
+-- 7. 应用级测试中心统计索引（_files 模块 locodeIde.testCenterStats → testCenterStats）
+INSERT INTO F_APPLICATION_DOCUMENT
+  (DOC_ID, APPLICATION_ID, MODULE_ID, DOC_TYPE, DOC_NAME, DOC_SUMMARY, DOC_CONTENT, LAST_UPDATOR, LAST_UPDATE_TIME)
+SELECT MD5(CONCAT_WS('/', APPLICATION_ID, '', 'testCenterStats', '')),
+       APPLICATION_ID, '', 'testCenterStats', NULL,
+       NULL, JSON_EXTRACT(TABLE_DESIGN_JSON, '$.locodeIde.testCenterStats'), last_updator, LAST_UPDATE_TIME
+  FROM F_MODULE_INFO
+ WHERE MODULE_ID = CONCAT(APPLICATION_ID, '_files')
+   AND JSON_CONTAINS_PATH(TABLE_DESIGN_JSON, 'one', '$.locodeIde.testCenterStats');
+
+-- 8. 可选：清理 _files 模块 MODULE_CONFIG 中的 legacy 文件树（前端回退代码删除后执行）
+-- UPDATE F_MODULE_INFO
+--    SET MODULE_CONFIG = JSON_REMOVE(MODULE_CONFIG, '$.locodeIde.fileTree')
+--  WHERE MODULE_ID = CONCAT(APPLICATION_ID, '_files')
+--    AND JSON_CONTAINS_PATH(MODULE_CONFIG, 'one', '$.locodeIde.fileTree');
+
+-- 9. 旧列废弃（代码稳定运行一个版本周期后再执行）
+-- ALTER TABLE F_APPLICATION_INFO DROP COLUMN REQUIREMENT_DESC;
+-- ALTER TABLE F_MODULE_INFO DROP COLUMN REQUIREMENT_DESC, DROP COLUMN TABLE_DESIGN_JSON;
