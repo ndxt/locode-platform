@@ -1,0 +1,265 @@
+# 应用/模块设计文档独立存储重构计划
+
+> 状态：待确认（v3：选定方案 B，locodeIde 拆分 + WorkspaceSyncManagerImpl 重新设计）
+> 日期：2026-09-07
+> 范围：`requirementDesc`（应用+模块）、`tableDesignJson`（模块）从 `F_APPLICATION_INFO` / `F_MODULE_INFO` 迁移到独立的 `F_APPLICATION_DOCUMENT` 表
+
+---
+
+## 1. 合理性分析
+
+### 结论：重构合理，建议执行
+
+**支持理由：**
+
+1. **大字段与主体表分离符合这两张表的实际访问模式。** `listModulesByApp`（模块树）、`listApplications` 等高频列表接口不需要设计文档；当前虽用 `@Basic(fetch = FetchType.LAZY)` 缓解，但导出、版本管理等路径仍会整行加载，且 LONGTEXT 字段与行存储在一起影响缓冲效率。
+2. **扩展性收益真实存在。** 后续本体层文档、架构决策记录等只需新增 `DOC_TYPE`，不需要再改 `F_MODULE_INFO` 表结构。
+3. **空值占比高。** 多数应用/模块没有需求描述和 ER 设计，独立表后空文档不产生任何行。
+
+**需要修正的两个前提认知：**
+
+1. **"运行阶段一般都不访问"不完全成立。** 表结构发布（`publishModuleTables`）在运行期会解析 `tableDesignJson` 提取 `tables`/`views`/`relations` 并同步元数据（`TableStructManagerImpl.java:660-700`）。这条路径必须在重构中保住。
+2. **`tableDesignJson` 不只是"表结构设计"。** 该字段是两层内容的混合体：`tables`/`views`/`relations` 是 ER 设计本义；`locodeIde` 子树承载 IDE 工作状态——工作区同步状态（`workspaceSync` revision/receipts）、应用地图草稿与基线（`applicationMap`）、文件树（`fileTree`）。这是历史演变的结果：fileTree 最早存在 `moduleConfig.locodeIde`（前端 `application-swagger.ts:220` 仍保留该 legacy 回退），后迁入 `tableDesignJson.locodeIde`；前端 v1 同步路径直接把 fileTree 写进 tableDesign 报文（`synced-vfs.ts:1235`），后端 `updateModuleTableDesignJson` 为此专门做了 locodeIde 合并保护。普通模块只有 ER 层，`_files` 文件模块两层皆有（以 locodeIde 为主），且依赖 `SELECT ... FOR UPDATE` 行锁做并发合并。这是本次重构最大的风险点，处置方案见 4.7。
+
+---
+
+## 2. 现状引用关系全景
+
+### 2.1 PO 层
+
+| 位置 | 说明 |
+|---|---|
+| `application/po/ApplicationInfo.java:62-65` | `requirementDesc`（LAZY，`@JSONField(serialize=false, deserialize=false)`，不随 JSON 进出） |
+| `application/po/ModuleInfo.java:66-76` | `requirementDesc`（LAZY）、`tableDesignJson`（LAZY, JSONObject） |
+| `application/po/ModuleInfo.java:107-225` | `extraReferenceTables("TV")` / `extraReferenceRelations()` —— 解析 `tableDesignJson` 的 PO 内方法，被发布与版本导出调用 |
+
+### 2.2 DAO 层
+
+| 位置 | 说明 |
+|---|---|
+| `application/dao/ModuleInfoDao.java:37-47` | `updateModuleRequirementDesc` / `updateModuleTableDesignJson`（白名单更新） |
+| `application/dao/ModuleInfoDao.java:53-82` | `getModuleRequirementDesc` / `getModuleTableDesignJson` / `getModuleTableDesignJsonForUpdate`（原生 SQL 标量查询，后者带 `for update` 行锁） |
+| `application/dao/ApplicationInfoDao.java:62-72` | `getApplicationRequirementDesc` / `updateApplicationRequirementDesc` |
+| `application/dao/ModuleInfoDao.java:131` | `listModulesWithDesignByApp` —— 导出专用，加载含 LAZY 大字段的整行 |
+
+### 2.3 Service / Controller 层（你已列出的）
+
+- `ApplicationController.java:358-380`：`GET/PUT /app/application/requirement/{applicationId}`
+- `ModuleController.java:145-197`：`GET/PUT /app/module/requirement/{moduleId}`、`GET/PUT /app/module/tableDesign/{moduleId}`
+- `ApplicationManager(Impl).java:412-422`、`ModuleManager(Impl).java:106-152`：上述接口的 service 实现
+- `ExchangeManagerImpl.java:154-155`（导入应用 requirement）、`:213-219`（`updateModuleDesignDoc`，**已废弃**，见 `document/ai-prompt/workflow/deprecatedFunctions.md`，可一并删除）
+- `resource/controller/TableDesignController.java:308-334`：`POST /res/table/publishModule/{moduleId}` → `publishModuleTables`
+
+### 2.4 你清单之外的隐藏依赖（重点）
+
+| 依赖点 | 位置 | 影响 |
+|---|---|---|
+| **工作区同步（v1/v2）** | `WorkspaceSyncManagerImpl.java:62,70,402,856-859`、`WorkspaceSyncController`（`/app/workspace/*`） | `_files` 模块的 `tableDesignJson.locodeIde.workspaceSync` 是同步状态机载体，`getModuleTableDesignJsonForUpdate` 的行锁是并发正确性的根基 |
+| **应用地图（applicationMap）** | `ModuleManagerImpl.java:155-280`（`getApplicationMap` / `updateApplicationMap` / `confirmApplicationMapBaseline` / `persistApplicationMap`） | 同样读写 `_files` 模块 `tableDesignJson.locodeIde.applicationMap`，乐观版本锁 + 行锁 |
+| **表结构发布同步元数据** | `TableStructManagerImpl.java:660-700` | 调 `curModule.extraReferenceTables("TV")` / `extraReferenceRelations()`，发布路径必读设计 JSON |
+| **Git 版本管理-导出** | `ApplicationVersionManagerImpl.java:154-200`（应用 `requirement.md`、`modules.json` 排除字段过滤器）、`:1609-1610`（每模块 `requirement.md` + `tableDesign.json`）、`:189`（`JSONExcludeFieldsFilters`） | 导出从 PO 属性取数，重构后要改从文档表取 |
+| **Git 版本管理-导入** | `ApplicationVersionManagerImpl.java:1269-1278` → `ExchangeManagerImpl.importApplicationInfo` | 应用级 `requirement.md` 经 `appInfo.put("requirementDesc", ...)` 走 `updateApplicationRequirementDesc` 落库 |
+| **Git 单对象版本** | `vo/GitObjectVersion.java:76-77`（D→`requirement.md`、T→`tableDesign.json` 路径映射）、`GitVersionServiceImpl.exportModuleLevelContent` | D/T 类型单独提交**当前返回 null（未实现）**，重构后可借文档表补上 |
+| **模块/应用删除级联** | `ModuleManagerImpl.deleteModule:79-81`、`ApplicationManagerImpl.deleteApplication:261`（软删） | 需定义文档表的清理策略 |
+| **模块导出加载** | `ExchangeManagerImpl.exportApplicationInfo:113-124` → `listModulesWithDesignByApp` | 导出不再需要"含设计字段的整行" |
+
+### 2.5 前端（locode-www）
+
+| 位置 | 调用 | 影响评估 |
+|---|---|---|
+| `apps/locode-shell/src/locode/database-resources.ts:2920,3042,3056` | `GET/PUT /app/module/tableDesign/{moduleId}`、删除模块前用 `PUT {}` 清空 tableDesign | **改调新文档 API**；清空操作改用 `DELETE` |
+| `apps/locode-shell/src/locode/synced-vfs.ts` | 工作区同步（经 `/app/workspace/*`） | 同步端点是语义操作而非文档 CRUD，**URL 保留**，仅后端内部改道，前端无感 |
+| `apps/applications/src/swagger/application-swagger.ts:209,220` | 读 `_files` 模块 tableDesign 与模块信息 | **改调新文档 API** |
+| `packages/editor-plugins/database-er/src/components/ErCanvas.tsx`（persist 经 `locode.database.persistTableDesign` → `database-resource-host.ts`） | 最终落到 `database-resources.ts` | 无直接改动 |
+| `packages/editor-plugins/application-map/src/scanner.ts:154` | 从模块列表项读 `requirementDesc` 作为菜单描述 fallback | PO 移除字段后改读 `requirementSummary`（后端列表 VO 新增） |
+| 对应测试文件（`database-resources.test.ts`、`database-resource-host.test.ts`、`useLocodePreviewHost.test.tsx`、`App.test.tsx`、`application-swagger.test.ts`） | mock 上述 URL | **同步更新 mock 路径** |
+
+> 注：`/app/application/requirement/*`、`/app/module/requirement/*` 在当前活跃前端 monorepo 中**没有直接调用方**（仅 legacy/外部工具使用），前端改动面很小。
+
+### 2.6 SQL / 脚手架
+
+- `document/createTables.sql:34,855-856`：`F_APPLICATION_INFO.REQUIREMENT_DESC`、`F_MODULE_INFO.REQUIREMENT_DESC/TABLE_DESIGN_JSON` 建表语句
+- `locode-background-apis/src/test/resources/schema.sql:34,855-856`：测试库 schema 副本
+
+---
+
+## 3. 表结构设计（对你的 DDL 的调整建议）
+
+```sql
+CREATE TABLE F_APPLICATION_DOCUMENT (
+  DOC_ID           varchar(32)  NOT NULL COMMENT '文档ID',
+  APPLICATION_ID   varchar(32)  NOT NULL COMMENT '业务系统ID',
+  MODULE_ID        varchar(32)  NOT NULL DEFAULT '' COMMENT '业务模块ID，空串表示应用本身的文档',
+  DOC_TYPE         varchar(16)  NOT NULL COMMENT '文档类型: requirement/tableDesign，后续扩展',
+  DOC_SUMMARY      varchar(200) DEFAULT NULL COMMENT '文档摘要',
+  DOC_CONTENT      longtext     COMMENT '文档内容',
+  LAST_UPDATOR     varchar(32)  DEFAULT NULL COMMENT '最后更新人',
+  LAST_UPDATE_TIME datetime     DEFAULT NULL COMMENT '最后更新时间',
+  PRIMARY KEY (DOC_ID),
+  UNIQUE KEY uk_app_module_type (APPLICATION_ID, MODULE_ID, DOC_TYPE),
+  KEY ind_app_module (APPLICATION_ID, MODULE_ID)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+```
+
+调整点及理由：
+
+1. **`DOC_TYPE` 建议 NOT NULL**：它是路由字段，允许 NULL 会让 `(app, module)` 定位文档的语义模糊。
+2. **应用级文档的 `MODULE_ID` 用空串 `''` 而非 NULL/应用ID**：避免 NULL 破坏唯一索引（MySQL 唯一索引允许多个 NULL），也比填 applicationId 更不会和真实模块 ID 撞车。
+3. **加唯一索引 `uk_app_module_type`**：当前 `requirement`/`tableDesign` 语义上就是一模块一份，唯一约束能防止并发首写产生重复行（配合第 4 节的锁策略）。后续若某 docType 需要多份，再按 docType 放宽。
+4. `DOC_SUMMARY` 由后端在保存时自动截取内容前 200 字符生成（纯 Markdown 可截首个非空行），供列表/扫描器使用，替代前端直接读 `requirementDesc`。
+
+---
+
+## 4. 关键设计决策
+
+### 4.1 API 设计：通用文档 API，不与旧端点一一对应
+
+旧 5 个端点（`/app/application/requirement/*`、`/app/module/requirement/*`、`/app/module/tableDesign/*`）**全部废弃删除**，由统一的文档控制器 `ApplicationDocumentController`（`/app/document`）替代。`docType` 是开放枚举：`requirement`、`tableDesign`，后续扩展本体层文档等无需再加端点。
+
+| 端点 | 说明 |
+|---|---|
+| `GET /app/document/list/{applicationId}` | 应用下全部文档的摘要列表（不含 `docContent`），供应用地图扫描器等列表场景 |
+| `GET /app/document/{applicationId}/{docType}` | 读应用级文档内容（requirement 返回纯文本，tableDesign 等 JSON 型文档返回已解析的 JSONObject——按 docType 决定解析行为） |
+| `PUT /app/document/{applicationId}/{docType}` | 写应用级文档（不存在则创建），自动更新摘要/更新人/时间 |
+| `GET /app/document/{applicationId}/{moduleId}/{docType}` | 读模块级文档内容，文档不存在返回 null（与现状空字段语义一致） |
+| `PUT /app/document/{applicationId}/{moduleId}/{docType}` | 写模块级文档（upsert） |
+| `DELETE /app/document/{applicationId}/{moduleId}/{docType}` | 删除文档（替代前端"删模块前 PUT {} 清空"的做法，语义更准确） |
+
+约定与取舍：
+
+- 权限校验沿用现有模式：读取需开发者/租户成员，写入需开发者（`checkModuleAndPower` / `checkApplicationDeveloper`）。
+- 内容类型：存储统一为字符串（LONGTEXT）；`tableDesign` 在 manager 层做 `JSONObject` ↔ `String` 转换，controller 按 docType 注册返回类型，避免前端改解析逻辑。
+- **不是文档 CRUD 的语义端点保留不动**：`/app/workspace/*`（工作区同步，含 revision/幂等 receipt 语义）、`/app/module/applicationMap/{applicationId}`（草稿/基线/乐观锁）。URL 与报文格式不变，内部存储按 4.7 重新设计；另新增两个语义端点承载 v1 文件树读写，见 4.7.4。
+
+### 4.2 并发锁策略（最大风险点）
+
+现状：`getModuleTableDesignJsonForUpdate` 对 `F_MODULE_INFO` 行加 `FOR UPDATE` 锁，行必然存在，锁可靠。
+
+问题：迁移后文档行可能不存在（空文档占多数），`SELECT ... FOR UPDATE` 锁不住不存在的行，会出现"读-合并-写"并发丢失。
+
+方案：**写入路径统一走 `saveOrUpdateWithLock`**——先尝试 `INSERT`（唯一索引兜底），冲突则 `SELECT ... FOR UPDATE` 后 `UPDATE`；读取方（工作区同步、applicationMap）先确保行存在（插入空行）再加锁读取。锁粒度从模块行降到文档行，并发性反而更好。`WorkspaceSyncManagerImpl.lockWorkspace`、`ModuleManagerImpl.persistApplicationMap`、`updateModuleTableDesignJson` 三处全部改走该通道。
+
+### 4.3 PO 解析方法迁移
+
+`ModuleInfo.extraReferenceTables/extraReferenceRelations` 依赖 `tableDesignJson`，PO 不再持有该字段后：
+
+- 将解析逻辑下沉为静态工具方法（如 `TableDesignJsonParser.extraReferenceTables(JSONObject, "TV")`，可放 `application/utils` 或留在 `ModuleInfo` 改为接收参数的静态方法）；
+- 调用方（`TableStructManagerImpl.publishModuleTables`、`ApplicationVersionManagerImpl` 收集 tableIds）先经 document manager 取内容再解析。
+
+### 4.4 数据迁移与旧列处置
+
+1. 迁移脚本（仿 `document/sql/pN_*.sql` 命名，新增 `document/sql/p9_create_f_application_document.sql`）：建表后用 `INSERT ... SELECT` 从 `F_APPLICATION_INFO`（requirement）与 `F_MODULE_INFO`（requirement + tableDesign）迁移非空内容，`DOC_SUMMARY` 用 `LEFT(..., 200)` 截取。
+2. **旧列保留一个版本周期**：代码先只读新表；确认稳定后再出脚本 `ALTER TABLE ... DROP COLUMN`。`document/createTables.sql` 与 `locode-background-apis/src/test/resources/schema.sql` 同步更新。
+
+### 4.5 删除级联策略
+
+- `ModuleManagerImpl.deleteModule`：物理删模块时同步删该模块全部文档行。
+- `ApplicationManagerImpl.deleteApplication`：当前是软删且明确注释"暂未删除页面、api、工作流、模块"，文档表跟随现状**不清理**，待应用物理删除功能落地时一并处理。
+
+### 4.6 导入导出与版本管理改造
+
+- `exportApplicationInfo`：返回结构不变，但 modules 改为普通列表（`listModulesByApp`），`requirement`/`tableDesign` 内容在导出组装处（`ApplicationVersionManagerImpl.createApplicationVersion`、`exportModuleData`）按模块逐条从 document manager 取；`JSONExcludeFieldsFilters` 排除项随之删除（字段已不存在）。
+- 导入：`importApplicationInfo` 中 `appInfo.getRequirementDesc()`、`updateModuleDesignDoc` 的字段白名单写入，改为解析 JSON 中的 `requirementDesc`/`tableDesignJson` 属性后写入文档表（保留旧导出包格式兼容——旧包里这两个字段在 `applicationInfo`/`modules` JSON 上，新代码读出来转存文档表即可，**导入格式不变**）。
+- `GitVersionServiceImpl.exportModuleLevelContent`：D/T 类型从文档表取当前内容，**顺带补上此前未实现的单对象提交**（工作量小，收益直接）。
+
+### 4.7 locodeIde 拆分与 WorkspaceSyncManagerImpl 重新设计（已选定方案 B）
+
+#### 4.7.1 文档类型模型：按职责拆成四类
+
+| DOC_TYPE | 级别 | 内容 | 说明 |
+|---|---|---|---|
+| `requirement` | 应用级或模块级 | Markdown 文本 | 需求描述 |
+| `tableDesign` | 模块级 | `{tables, views, relations}` | **纯 ER 设计**，不再携带任何 IDE 状态 |
+| `workspaceSync` | **应用级**（MODULE_ID=''） | `{protocolVersion, mode, revision, minRetainedRevision, changes[], recentOperations[], fileTree, updatedAt, updatedBy}` | 工作区同步状态机 + 文件树清单。fileTree 与 revision/changes/receipts 必须在一次提交内原子更新，故放同一文档行共用一把行锁 |
+| `applicationMap` | **应用级**（MODULE_ID=''） | `{schemaVersion, revision, draft, baseline, updatedAt, updatedBy}` | 应用地图草稿/基线，自带乐观 revision，生命周期独立 |
+
+**为什么 `workspaceSync`/`applicationMap` 提升为应用级文档**：两者本来就是应用范围的概念，目前寄生在 `_files` 模块行里只是历史权宜；`WorkspaceSyncController` 的权限校验本就用 `checkApplicationDeveloper`（应用级），`requireFileModule`/`assertApplicationMapModule` 这类"模块行必须存在"的隐式依赖可一并删除。`_files` 模块本身继续作为文件库模块存在，只是不再背负 IDE 状态。
+
+#### 4.7.2 WorkspaceSyncManagerImpl 重新设计
+
+现状 1319 行中约 700 行是 draft 内容读写与清单合并的业务逻辑（`applyDraftOperation`、`applyManifestOperation`、`validateManifest`、`mergeTombstone` 等），**这些保持不变**；重写的是存储通道与锁模型：
+
+- `LockedWorkspace` record 从 `(moduleInfo, tableDesign, locodeIde, workspaceSync)` 简化为 `(ApplicationDocument doc, JSONObject syncDoc)`——直接锁定 `workspaceSync` 文档行，不再绕道 `_files` 模块行。
+- `lockWorkspace` 改调 `ApplicationDocumentManager.lockDocument(applicationId, "", "workspaceSync")`：先 ensure-row（唯一索引兜底 INSERT 空行）再 `SELECT ... FOR UPDATE`，返回加锁内容。
+- `getSnapshot`/`getChanges`/`commit`/`setMode` 全部读写该文档；`updateLockedModule` 替换为文档行写回（更新 `DOC_CONTENT`、`LAST_UPDATOR`、`LAST_UPDATE_TIME`）。
+- `ModuleInfoDao.getModuleTableDesignJson(ForUpdate)` 等 SQL 方法全部删除。
+
+#### 4.7.3 applicationMap 独立管理器
+
+`ModuleManagerImpl` 中 `getApplicationMap`/`updateApplicationMap`/`confirmApplicationMapBaseline`/`persistApplicationMap` 及配套校验（约 130 行）抽到新的 `ApplicationMapManager(Impl)`，操作 `applicationMap` 文档行（同样的 lock-then-merge 通道，乐观 revision 语义不变）。`ModuleController` 的 `/app/module/applicationMap/*` URL 与报文不变，仅委托对象更换，权限从 `checkModuleAndPower(_files)` 改为 `checkApplicationDeveloper`。
+
+#### 4.7.4 v1 文件树的语义端点（新增）
+
+v1 模式下前端目前通过"读整个 tableDesign → 合并 fileTree → 整体 PUT 回写"维护文件树，合并责任在客户端，存在读写窗口。重新设计为两个语义端点：
+
+- `GET /app/workspace/{applicationId}/fileTree`：返回 fileTree manifest（服务端从 workspaceSync 文档提取）。
+- `PUT /app/workspace/{applicationId}/fileTree`：body 为 manifest；服务端在锁内仅替换 `fileTree` 子树并维护 `updatedAt/updatedBy`，**客户端无法触碰** `mode/revision/changes/recentOperations`。
+
+这把"合并"责任收回服务端，保持"同步状态只能由 commit/setMode 修改"的不变量，同时消除了 v1 的读-改-写丢失窗口。
+
+#### 4.7.5 随之删除的代码
+
+- `ModuleManagerImpl.updateModuleTableDesignJson` 中的 locodeIde 合并保护、fileTree 一致性守卫、v2 模式检查（约 40 行）——tableDesign 文档只剩纯 ER，写入就是覆盖 + 戳记。
+- `WorkspaceSyncManagerImpl.requireFileModule`、`ModuleController.assertApplicationMapModule` 等 `_files` 模块行依赖。
+- 前端 `synced-vfs.ts` 的 `createSharedFileTreeTableDesignContent`/`extractSharedFileTreeManifestFromTableDesign`/`sharedFileTreeTableDesignCacheByModuleId`（报文合并与缓存，约 80 行）和 legacy `moduleConfig` 回退（`extractLegacySharedFileTreeModuleState`/`cleanupLegacySharedFileTreeManifest`/`removeSharedFileTreeFromModuleConfig`，约 60 行，迁移脚本处理存量后即可删）。
+
+### 4.8 前端配套
+
+1. `database-resources.ts`：3 处调用改为新文档 API——读 `GET /app/document/{appId}/{moduleId}/tableDesign`、写 `PUT` 同路径、删模块前清空改为 `DELETE` 同路径（原 `PUT {}` 容错 try/catch 逻辑可简化为忽略 404）。
+2. `synced-vfs.ts` v1 文件树路径：读 `GET /app/workspace/{appId}/fileTree`、写 `PUT` 同路径；删除报文合并/缓存与 legacy moduleConfig 回退代码（4.7.5）。v2 路径（snapshot/changes/commit/mode）不改。
+3. `application-swagger.ts` 的 `readSharedFileTreeNodes`：改读 `GET /app/workspace/{appId}/fileTree`，删除 tableDesign/moduleConfig 双重回退。
+4. `scanner.ts:154`：`requirementDesc` fallback 改读模块列表 VO 新增的 `requirementSummary`（后端由文档表摘要提供）。
+5. 测试 mock 同步更新：`database-resources.test.ts`、`database-resource-host.test.ts`、`useLocodePreviewHost.test.tsx`、`synced-vfs.test.ts`、`synced-vfs-v2.test.ts`、`App.test.tsx`、`application-swagger.test.ts`、`scanner.test.ts`。
+
+ER 画布等上层组件经封装层间接受益，无直接改动。
+
+---
+
+## 5. 实施步骤（建议按序执行，每步可独立编译验证）
+
+**阶段 0 — 基座（约 0.5 天）**
+
+1. 新增 `document/sql/p9_create_f_application_document.sql`（建表 + 数据迁移 + 注释掉的 DROP COLUMN 备用语句）。
+2. 新建 `application/po/ApplicationDocument.java`、`dao/ApplicationDocumentDao.java`、`service/ApplicationDocumentManager(.Impl).java`、`controller/ApplicationDocumentController.java`：通用文档 CRUD + `saveOrUpdateWithLock` + 摘要自动生成 + 按 docType 的内容类型转换。
+
+**阶段 1 — 存储改道（约 1 天）**
+
+3. `ApplicationController`/`ModuleController` 删除五个旧端点；前端 `database-resources.ts`、`application-swagger.ts` 同步切到新 API（前后端同一次提交内完成，避免中间态不可用）。
+4. `ApplicationManagerImpl`/`ModuleManagerImpl` 删除 `getXxxRequirementDesc`/`updateXxx`/`getModuleTableDesignJson` 等方法，DAO 对应专用 SQL 方法删除。
+5. `WorkspaceSyncManagerImpl`、`ModuleManagerImpl`（applicationMap + `updateModuleTableDesignJson` 的 locodeIde 合并逻辑）改走文档表锁通道——**此步需重点自测并发合并与 409 冲突语义**。
+6. `TableStructManagerImpl.publishModuleTables` + 解析方法迁移（4.3）。
+
+**阶段 2 — 导入导出与版本（约 0.5-1 天）**
+
+7. `ExchangeManagerImpl`（export/import）、`ApplicationVersionManagerImpl`（导出三处 + 导入一处）、`GitVersionServiceImpl.exportModuleLevelContent` 补实现；删除废弃的 `updateModuleDesignDoc`。
+8. `ModuleManagerImpl.deleteModule` 增加文档级联删除。
+
+**阶段 3 — 清理（约 0.5 天）**
+
+9. PO 移除三个字段（`ApplicationInfo.requirementDesc`、`ModuleInfo.requirementDesc/tableDesignJson`），模块列表 VO 增加 `requirementSummary`，`scanner.ts` 适配。
+10. 前端测试 mock 更新（4.8 第 5 点），跑 `pnpm lint` / `pnpm test`。
+11. `document/createTables.sql`、`schema.sql` 更新；`mvn clean compile -pl locode-platform-core -am` 验证。
+
+---
+
+## 6. 代价评估
+
+| 维度 | 评估 |
+|---|---|
+| 后端改动文件 | 约 15 个（新增 4，修改 11：2 PO、2 DAO、4 Service 接口+实现、3 Controller、TableStructManagerImpl、GitVersionServiceImpl、ExchangeManagerImpl、ApplicationVersionManagerImpl、WorkspaceSyncManagerImpl——后三者实为修改重点） |
+| 前端改动文件 | 约 8 个（`database-resources.ts`、`application-swagger.ts`、`scanner.ts` 3 处源码 + 5-6 个测试 mock） |
+| SQL | 1 个迁移脚本 + 2 个 schema 文件同步 |
+| 总工作量 | **约 3-3.5 人日**（含自测；前后端需同批发布） |
+| 主要风险 | ① `_files` 模块工作区同步/applicationMap 的行锁语义迁移（4.2）；② 旧导出包导入兼容（4.6）；③ 旧列保留期内若遇回滚需双写（建议接受"回滚即回到旧代码+旧列数据仍在"，不做双写） |
+| 测试缺口 | 后端无测试框架（AGENTS.md 已注明），依赖手工/集成验证；前端有 Vitest，改动点有现成测试兜底 |
+
+---
+
+## 7. 待你确认的问题
+
+1. `MODULE_ID` 空值约定：应用级文档用**空串**（本方案推荐）还是填 applicationId？
+2. locodeIde 混合内容处置：方案 A 整体平移（推荐，拆分留作后续演进）还是方案 B 本次拆分 `ideState` 类型（约 +1 人日）？见 4.7。
+3. 旧列处置：保留一个版本周期后删除（推荐），还是本次直接 DROP？
+4. `GitVersionServiceImpl` 的 D/T 单对象提交（当前未实现）是否顺带补上？
+5. `updateModuleDesignDoc` 已列入 deprecatedFunctions.md，确认本次一并删除？
+6. 前后端需同批发布（旧端点删除 + 新 API 上线无重叠期），确认发布窗口可接受？
