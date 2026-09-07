@@ -470,7 +470,7 @@ function createStatefulBaseVfs(initialNodes: FSNodeMetadata[] = []) {
   return { vfs, nodes, contents };
 }
 
-const FILE_TREE_TABLE_DESIGN_PATH = '/app/module/tableDesign/app-1_files';
+const FILE_TREE_PATH = '/app/workspace/app-1/fileTree';
 
 function getTableDesignPutFileTree(request: { mock: { calls: unknown[][] } }):
   | {
@@ -481,12 +481,10 @@ function getTableDesignPutFileTree(request: { mock: { calls: unknown[][] } }):
   | undefined {
   const call = request.mock.calls.find(([path, options]) => {
     const requestOptions = options as { method?: string } | undefined;
-    return path === FILE_TREE_TABLE_DESIGN_PATH && requestOptions?.method === 'PUT';
+    return path === FILE_TREE_PATH && requestOptions?.method === 'PUT';
   });
-  const options = call?.[1] as
-    | { body?: { locodeIde?: { fileTree?: Record<string, unknown> } } }
-    | undefined;
-  return options?.body?.locodeIde?.fileTree;
+  const options = call?.[1] as { body?: Record<string, unknown> } | undefined;
+  return options?.body;
 }
 
 function getLastTableDesignPutFileTree(request: { mock: { calls: unknown[][] } }):
@@ -498,29 +496,25 @@ function getLastTableDesignPutFileTree(request: { mock: { calls: unknown[][] } }
   | undefined {
   const calls = request.mock.calls.filter(([path, options]) => {
     const requestOptions = options as { method?: string } | undefined;
-    return path === FILE_TREE_TABLE_DESIGN_PATH && requestOptions?.method === 'PUT';
+    return path === FILE_TREE_PATH && requestOptions?.method === 'PUT';
   });
-  const options = calls[calls.length - 1]?.[1] as
-    | { body?: { locodeIde?: { fileTree?: Record<string, unknown> } } }
-    | undefined;
-  return options?.body?.locodeIde?.fileTree;
+  const options = calls[calls.length - 1]?.[1] as { body?: Record<string, unknown> } | undefined;
+  return options?.body;
 }
 
-function getTableDesignPutBody(request: {
+function getFileTreePutBody(request: {
   mock: { calls: unknown[][] };
-}): { locodeIde?: Record<string, unknown>; [key: string]: unknown } | undefined {
+}): Record<string, unknown> | undefined {
   const call = request.mock.calls.find(([path, options]) => {
     const requestOptions = options as { method?: string } | undefined;
-    return path === FILE_TREE_TABLE_DESIGN_PATH && requestOptions?.method === 'PUT';
+    return path === FILE_TREE_PATH && requestOptions?.method === 'PUT';
   });
-  const options = call?.[1] as
-    | { body?: { locodeIde?: Record<string, unknown>; [key: string]: unknown } }
-    | undefined;
+  const options = call?.[1] as { body?: Record<string, unknown> } | undefined;
   return options?.body;
 }
 
 function createSharedFileTreeRequest(fileTree: Record<string, unknown>) {
-  let tableDesign: Record<string, unknown> = { locodeIde: { fileTree } };
+  let manifest: Record<string, unknown> = fileTree;
   return vi.fn(
     async (
       path: string,
@@ -530,21 +524,11 @@ function createSharedFileTreeRequest(fileTree: Record<string, unknown>) {
         query?: Record<string, unknown>;
       },
     ) => {
-      if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+      if (path === FILE_TREE_PATH) {
         if (options?.method === 'PUT') {
-          tableDesign = options.body ?? {};
+          manifest = options.body ?? {};
         }
-        return tableDesign;
-      }
-      if (path === '/app/module/app-1_files') {
-        return {
-          moduleId: 'app-1_files',
-          applicationId: 'app-1',
-          moduleName: '内部文件模块（勿删）',
-          moduleType: 'C',
-          isInToolbar: 'F',
-          moduleConfig: { locodeIde: { fileTree } },
-        };
+        return manifest;
       }
       if (
         path === '/page/info/draft/module/app-1_files' ||
@@ -649,8 +633,8 @@ describe('LocodeSyncedVfsAdapter', () => {
     const reactPageSource = 'export default function Page() { return <main>报销单</main>; }';
     const request = vi.fn(async (path: string, options?: { body?: Record<string, unknown> }) => {
       void options;
-      if (path === FILE_TREE_TABLE_DESIGN_PATH) {
-        return { locodeIde: { fileTree } };
+      if (path === FILE_TREE_PATH) {
+        return fileTree;
       }
       if (path === '/page/info/draft/module/app-1_files') {
         return {
@@ -748,16 +732,6 @@ describe('LocodeSyncedVfsAdapter', () => {
     const { vfs } = createStatefulBaseVfs();
     const request = vi.fn(async (path: string, options?: { body?: Record<string, unknown> }) => {
       void options;
-      if (path === '/app/module/app-1_files') {
-        return {
-          moduleId: 'app-1_files',
-          applicationId: 'app-1',
-          moduleName: '内部文件模块（勿删）',
-          moduleType: 'C',
-          isInToolbar: 'F',
-          moduleConfig: { keepMe: true },
-        };
-      }
       return {};
     });
     const adapter = new LocodeSyncedVfsAdapter({
@@ -769,72 +743,35 @@ describe('LocodeSyncedVfsAdapter', () => {
     await adapter.createDirectory('app-1', null, '考勤', { id: 'dir-attendance' });
 
     expect(request).toHaveBeenCalledWith(
-      FILE_TREE_TABLE_DESIGN_PATH,
+      FILE_TREE_PATH,
       expect.objectContaining({
         method: 'PUT',
         body: expect.objectContaining({
-          locodeIde: expect.objectContaining({
-            fileTree: expect.objectContaining({
-              applicationId: 'app-1',
-              nodes: [
-                expect.objectContaining({
-                  id: 'dir-attendance',
-                  type: 'directory',
-                  name: '考勤',
-                }),
-              ],
+          applicationId: 'app-1',
+          nodes: [
+            expect.objectContaining({
+              id: 'dir-attendance',
+              type: 'directory',
+              name: '考勤',
             }),
-          }),
+          ],
         }),
       }),
     );
     expect(request.mock.calls.filter(([path]) => path === '/app/module')).toHaveLength(0);
     expect(request.mock.calls.filter(([path]) => path === '/app/module/app-1_files')).toHaveLength(
-      1,
+      0,
     );
   });
 
-  it('preserves root and locodeIde siblings when writing the shared file tree tableDesign', async () => {
+  it('writes only the file tree manifest when writing the shared file tree', async () => {
     const { vfs } = createStatefulBaseVfs();
-    const rootMetadata = { owner: 'platform', schemaVersion: 3 };
-    const locodeIdePreferences = { density: 'compact' };
-    const testCenterStats = {
-      version: 1,
-      updatedAt: '2026-06-23T00:00:00.000Z',
-      statsByTargetId: {
-        'api-1': {
-          targetFileType: 'api',
-          total: 7,
-          enabled: 6,
-          passed: 6,
-          failed: 0,
-          skipped: 0,
-          notRun: 1,
-        },
-      },
-    };
     const request = vi.fn(
       async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
-        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+        if (path === FILE_TREE_PATH) {
           return options?.method === 'PUT'
             ? (options.body ?? {})
-            : {
-                rootMetadata,
-                locodeIde: {
-                  fileTree: { version: 1, applicationId: 'app-1', nodes: [], tombstones: [] },
-                  preferences: locodeIdePreferences,
-                  testCenterStats,
-                },
-              };
-        }
-        if (path === '/app/module/app-1_files') {
-          return {
-            moduleId: 'app-1_files',
-            applicationId: 'app-1',
-            moduleName: '内部文件模块（勿删）',
-            moduleType: 'C',
-            isInToolbar: 'F',
-          };
+            : { version: 1, applicationId: 'app-1', nodes: [], tombstones: [] };
         }
         return {};
       },
@@ -847,20 +784,15 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     await adapter.createDirectory('app-1', null, '考勤', { id: 'dir-attendance' });
 
-    expect(getTableDesignPutBody(request)).toMatchObject({
-      rootMetadata,
-      locodeIde: {
-        preferences: locodeIdePreferences,
-        testCenterStats,
-        fileTree: expect.objectContaining({
-          nodes: [expect.objectContaining({ id: 'dir-attendance' })],
-        }),
-      },
+    // 合并责任在服务端：客户端只 PUT 清单本身，不再携带其他 IDE 状态
+    expect(getFileTreePutBody(request)).toMatchObject({
+      applicationId: 'app-1',
+      nodes: [expect.objectContaining({ id: 'dir-attendance' })],
     });
     expect(
       request.mock.calls.filter((call) => {
         const [path, options] = call as [string, { method?: string }?];
-        return path === FILE_TREE_TABLE_DESIGN_PATH && options?.method !== 'PUT';
+        return path === FILE_TREE_PATH && options?.method !== 'PUT';
       }),
     ).toHaveLength(1);
   });
@@ -869,7 +801,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     const { vfs } = createStatefulBaseVfs();
     const tableDesignError = new Error('tableDesign unavailable');
     const request = vi.fn(async (path: string) => {
-      if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+      if (path === FILE_TREE_PATH) {
         throw tableDesignError;
       }
       return {};
@@ -887,7 +819,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(
       request.mock.calls.filter((call) => {
         const [path, options] = call as [string, { method?: string }?];
-        return path === FILE_TREE_TABLE_DESIGN_PATH && options?.method === 'PUT';
+        return path === FILE_TREE_PATH && options?.method === 'PUT';
       }),
     ).toHaveLength(0);
   });
@@ -920,8 +852,8 @@ describe('LocodeSyncedVfsAdapter', () => {
       tombstones: [],
     };
     const request = vi.fn(async (path: string) => {
-      if (path === FILE_TREE_TABLE_DESIGN_PATH) {
-        return { locodeIde: { fileTree } };
+      if (path === FILE_TREE_PATH) {
+        return fileTree;
       }
       return {};
     });
@@ -937,7 +869,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(
       request.mock.calls.filter((call) => {
         const [path, options] = call as [string, { method?: string }?];
-        return path === FILE_TREE_TABLE_DESIGN_PATH && options?.method === 'PUT';
+        return path === FILE_TREE_PATH && options?.method === 'PUT';
       }),
     ).toHaveLength(0);
     expect(request.mock.calls.filter(([path]) => path === '/app/module/app-1_files')).toHaveLength(
@@ -1277,15 +1209,8 @@ describe('LocodeSyncedVfsAdapter', () => {
         tombstones: [],
       };
       const request = vi.fn(async (path: string) => {
-        if (path === '/app/module/app-1_files') {
-          return {
-            moduleId: 'app-1_files',
-            applicationId: 'app-1',
-            moduleName: '内部文件模块（勿删）',
-            moduleType: 'C',
-            isInToolbar: 'F',
-            moduleConfig: { locodeIde: { fileTree } },
-          };
+        if (path === FILE_TREE_PATH) {
+          return fileTree;
         }
         return {};
       });
@@ -1313,7 +1238,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     }
   });
 
-  it('dedupes shared file module reads across adapter instances', async () => {
+  it('dedupes shared file tree reads across adapter instances', async () => {
     const { vfs } = createStatefulBaseVfs();
     const fileTree = {
       version: 1,
@@ -1322,13 +1247,13 @@ describe('LocodeSyncedVfsAdapter', () => {
       nodes: [],
       tombstones: [],
     };
-    let resolveFileModule: ((value: Record<string, unknown>) => void) | undefined;
-    const fileModulePromise = new Promise<Record<string, unknown>>((resolve) => {
-      resolveFileModule = resolve;
+    let resolveFileTree: ((value: Record<string, unknown>) => void) | undefined;
+    const fileTreePromise = new Promise<Record<string, unknown>>((resolve) => {
+      resolveFileTree = resolve;
     });
     const request = vi.fn(async (path: string) => {
-      if (path === '/app/module/app-1_files') {
-        return await fileModulePromise;
+      if (path === FILE_TREE_PATH) {
+        return await fileTreePromise;
       }
       return {};
     });
@@ -1347,24 +1272,13 @@ describe('LocodeSyncedVfsAdapter', () => {
     const secondInitialize = secondAdapter.initialize('app-1');
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(request.mock.calls.filter(([path]) => path === '/app/module/app-1_files')).toHaveLength(
-      1,
-    );
+    expect(request.mock.calls.filter(([path]) => path === FILE_TREE_PATH)).toHaveLength(1);
 
-    resolveFileModule?.({
-      moduleId: 'app-1_files',
-      applicationId: 'app-1',
-      moduleName: '内部文件模块（勿删）',
-      moduleType: 'C',
-      isInToolbar: 'F',
-      moduleConfig: { locodeIde: { fileTree } },
-    });
+    resolveFileTree?.(fileTree);
     await Promise.all([firstInitialize, secondInitialize]);
     await secondAdapter.listTree('app-1');
 
-    expect(request.mock.calls.filter(([path]) => path === '/app/module/app-1_files')).toHaveLength(
-      1,
-    );
+    expect(request.mock.calls.filter(([path]) => path === FILE_TREE_PATH)).toHaveLength(1);
   });
 
   it('keeps agent runtime files out of shared file tree sync', async () => {
@@ -1390,44 +1304,33 @@ describe('LocodeSyncedVfsAdapter', () => {
     const { vfs } = createStatefulBaseVfs([agentRoot, agentFile]);
     const request = vi.fn(async (path: string, options?: { body?: Record<string, unknown> }) => {
       void options;
-      if (path === '/app/module/app-1_files') {
+      if (path === FILE_TREE_PATH) {
         return {
-          moduleId: 'app-1_files',
+          version: 1,
           applicationId: 'app-1',
-          moduleName: '内部文件模块（勿删）',
-          moduleType: 'C',
-          isInToolbar: 'F',
-          moduleConfig: {
-            locodeIde: {
-              fileTree: {
-                version: 1,
-                applicationId: 'app-1',
-                updatedAt: '2026-01-01T00:00:00.000Z',
-                nodes: [
-                  {
-                    id: 'agent-root',
-                    type: 'directory',
-                    name: '.agent-runtime',
-                    parentId: null,
-                    createdAt: 1,
-                    updatedAt: 1,
-                  },
-                  {
-                    id: 'agent-session-1',
-                    type: 'file',
-                    fileType: 'page',
-                    name: 'session_1',
-                    parentId: 'agent-root',
-                    remoteId: 'agent-session-1',
-                    remoteModuleId: 'app-1_files',
-                    createdAt: 1,
-                    updatedAt: 1,
-                  },
-                ],
-                tombstones: [],
-              },
+          updatedAt: '2026-01-01T00:00:00.000Z',
+          nodes: [
+            {
+              id: 'agent-root',
+              type: 'directory',
+              name: '.agent-runtime',
+              parentId: null,
+              createdAt: 1,
+              updatedAt: 1,
             },
-          },
+            {
+              id: 'agent-session-1',
+              type: 'file',
+              fileType: 'page',
+              name: 'session_1',
+              parentId: 'agent-root',
+              remoteId: 'agent-session-1',
+              remoteModuleId: 'app-1_files',
+              createdAt: 1,
+              updatedAt: 1,
+            },
+          ],
+          tombstones: [],
         };
       }
       return {};
@@ -1571,16 +1474,6 @@ describe('LocodeSyncedVfsAdapter', () => {
       if (path === '/page/info/draft') {
         return { pageId: 'page-manifest-1', lastUpdateTime: '2026-01-05T00:00:00.000Z' };
       }
-      if (path === '/app/module/app-1_files') {
-        return {
-          moduleId: 'app-1_files',
-          applicationId: 'app-1',
-          moduleName: '内部文件模块（勿删）',
-          moduleType: 'C',
-          isInToolbar: 'F',
-          moduleConfig: {},
-        };
-      }
       return {};
     });
     const adapter = new LocodeSyncedVfsAdapter({
@@ -1650,17 +1543,10 @@ describe('LocodeSyncedVfsAdapter', () => {
       args[1] === pageNode.id ? localLink : undefined,
     );
     listLocodeDraftLinksMock.mockResolvedValue([localLink]);
-    let lastModuleConfig: unknown = {};
     const request = vi.fn(async (path: string, options?: { body?: Record<string, unknown> }) => {
-      if (path === '/app/module/app-1_files') {
-        return {
-          moduleId: 'app-1_files',
-          applicationId: 'app-1',
-          moduleName: '内部文件模块（勿删）',
-          moduleType: 'C',
-          isInToolbar: 'F',
-          moduleConfig: lastModuleConfig,
-        };
+      if (path === FILE_TREE_PATH) {
+        // 清单缺失：GET 返回空对象，PUT 记录回写
+        return options?.body ?? {};
       }
       if (path === '/page/info/draft/module/app-1_files') {
         return {
@@ -1682,9 +1568,6 @@ describe('LocodeSyncedVfsAdapter', () => {
       if (path === '/page/info/draft/remote-linked-page') {
         throw new Error('detail should not be fetched');
       }
-      if (path === '/app/module') {
-        lastModuleConfig = options?.body?.moduleConfig;
-      }
       return {};
     });
     const adapter = new LocodeSyncedVfsAdapter({
@@ -1703,7 +1586,8 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(request.mock.calls.map(([path]) => path)).not.toContain(
       '/page/info/draft/module/app-1_files',
     );
-    expect(getTableDesignPutFileTree(request)?.nodes).toEqual([]);
+    // 清单内容未变化时不回写（legacy 迁移写已随旧存储路径删除）
+    expect(getTableDesignPutFileTree(request)).toBeUndefined();
     expect(saveLocodeDraftLinksMock).toHaveBeenCalledWith([
       expect.objectContaining({
         fileId: 'local-linked-page',
@@ -1722,17 +1606,10 @@ describe('LocodeSyncedVfsAdapter', () => {
     };
     const { vfs, contents } = createStatefulBaseVfs([pageNode]);
     contents.set(pageNode.id, createPageSchema('本地旧内容'));
-    let lastModuleConfig: unknown = {};
     const request = vi.fn(async (path: string, options?: { body?: Record<string, unknown> }) => {
-      if (path === '/app/module/app-1_files') {
-        return {
-          moduleId: 'app-1_files',
-          applicationId: 'app-1',
-          moduleName: '内部文件模块（勿删）',
-          moduleType: 'C',
-          isInToolbar: 'F',
-          moduleConfig: lastModuleConfig,
-        };
+      if (path === FILE_TREE_PATH) {
+        // 清单缺失：GET 返回空对象，PUT 记录回写
+        return options?.body ?? {};
       }
       if (path === '/page/info/draft/module/app-1_files') {
         return {
@@ -1759,9 +1636,6 @@ describe('LocodeSyncedVfsAdapter', () => {
           lastUpdateTime: '2026-01-08T00:00:00.000Z',
         };
       }
-      if (path === '/app/module') {
-        lastModuleConfig = options?.body?.moduleConfig;
-      }
       return {};
     });
     const adapter = new LocodeSyncedVfsAdapter({
@@ -1777,7 +1651,8 @@ describe('LocodeSyncedVfsAdapter', () => {
     );
     expect(vfs.writeFile).not.toHaveBeenCalled();
     expect(saveLocodeDraftLinkMock).not.toHaveBeenCalled();
-    expect(getTableDesignPutFileTree(request)?.nodes).toEqual([]);
+    // 清单内容未变化时不回写（legacy 迁移写已随旧存储路径删除）
+    expect(getTableDesignPutFileTree(request)).toBeUndefined();
 
     request.mockClear();
     const cacheExpiredAt = Date.now() + 1001;
@@ -1788,7 +1663,7 @@ describe('LocodeSyncedVfsAdapter', () => {
       dateNowSpy.mockRestore();
     }
 
-    expect(request.mock.calls.map(([path]) => path)).not.toContain(FILE_TREE_TABLE_DESIGN_PATH);
+    expect(request.mock.calls.map(([path]) => path)).not.toContain(FILE_TREE_PATH);
     expect(request.mock.calls.map(([path]) => path)).not.toContain(
       '/page/info/draft/remote-page-match',
     );
@@ -1812,17 +1687,10 @@ describe('LocodeSyncedVfsAdapter', () => {
     };
     const { vfs, contents } = createStatefulBaseVfs([dirNode, pageNode]);
     contents.set(pageNode.id, createPageSchema('纯本地页面'));
-    let lastModuleConfig: unknown = {};
     const request = vi.fn(async (path: string, options?: { body?: Record<string, unknown> }) => {
-      if (path === '/app/module/app-1_files') {
-        return {
-          moduleId: 'app-1_files',
-          applicationId: 'app-1',
-          moduleName: '内部文件模块（勿删）',
-          moduleType: 'C',
-          isInToolbar: 'F',
-          moduleConfig: lastModuleConfig,
-        };
+      if (path === FILE_TREE_PATH) {
+        // 清单缺失：GET 返回空对象，PUT 记录回写
+        return options?.body ?? {};
       }
       if (path === '/page/info/draft/module/app-1_files') {
         return { objList: [] };
@@ -1832,9 +1700,6 @@ describe('LocodeSyncedVfsAdapter', () => {
       }
       if (path === '/flow/define/module/app-1_flow/map') {
         return { objList: [] };
-      }
-      if (path === '/app/module') {
-        lastModuleConfig = options?.body?.moduleConfig;
       }
       return {};
     });
@@ -1851,7 +1716,8 @@ describe('LocodeSyncedVfsAdapter', () => {
       '/page/info/draft/local-only-page',
     );
     expect(saveLocodeDraftLinkMock).not.toHaveBeenCalled();
-    expect(getTableDesignPutFileTree(request)?.nodes).toEqual([]);
+    // 清单无变化不回写
+    expect(getTableDesignPutFileTree(request)).toBeUndefined();
     await expect(adapter.listTree('app-1')).resolves.toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: 'dir-local-only' }),
@@ -1884,15 +1750,8 @@ describe('LocodeSyncedVfsAdapter', () => {
       tombstones: [],
     };
     const request = vi.fn(async (path: string) => {
-      if (path === '/app/module/app-1_files') {
-        return {
-          moduleId: 'app-1_files',
-          applicationId: 'app-1',
-          moduleName: '内部文件模块（勿删）',
-          moduleType: 'C',
-          isInToolbar: 'F',
-          moduleConfig: { locodeIde: { fileTree } },
-        };
+      if (path === FILE_TREE_PATH) {
+        return fileTree;
       }
       if (path === '/page/info/draft/remote-page-1') {
         return {
@@ -1919,7 +1778,7 @@ describe('LocodeSyncedVfsAdapter', () => {
       dateNowSpy.mockRestore();
     }
 
-    expect(request.mock.calls.map(([path]) => path)).not.toContain(FILE_TREE_TABLE_DESIGN_PATH);
+    expect(request.mock.calls.map(([path]) => path)).not.toContain(FILE_TREE_PATH);
     expect(request.mock.calls.map(([path]) => path)).not.toContain(
       '/page/info/draft/remote-page-1',
     );
@@ -1950,15 +1809,8 @@ describe('LocodeSyncedVfsAdapter', () => {
       tombstones: [],
     };
     const request = vi.fn(async (path: string) => {
-      if (path === '/app/module/app-1_files') {
-        return {
-          moduleId: 'app-1_files',
-          applicationId: 'app-1',
-          moduleName: '内部文件模块（勿删）',
-          moduleType: 'C',
-          isInToolbar: 'F',
-          moduleConfig: { locodeIde: { fileTree } },
-        };
+      if (path === FILE_TREE_PATH) {
+        return fileTree;
       }
       if (path === '/page/info/draft/remote-page-1') {
         return {
@@ -2027,12 +1879,8 @@ describe('LocodeSyncedVfsAdapter', () => {
       lastRemoteUpdatedAt: remoteUpdatedAt,
     });
     const request = vi.fn(async (path: string) => {
-      if (path === '/app/module/app-1_files') {
-        return {
-          moduleId: 'app-1_files',
-          applicationId: 'app-1',
-          moduleConfig: { locodeIde: { fileTree } },
-        };
+      if (path === FILE_TREE_PATH) {
+        return fileTree;
       }
       if (path === '/page/info/draft/module/app-1_files') {
         return {
@@ -2110,12 +1958,8 @@ describe('LocodeSyncedVfsAdapter', () => {
       lastPublishedDigest: createDraftDigest(localNode, localContent),
     });
     const request = vi.fn(async (path: string) => {
-      if (path === '/app/module/app-1_files') {
-        return {
-          moduleId: 'app-1_files',
-          applicationId: 'app-1',
-          moduleConfig: { locodeIde: { fileTree } },
-        };
+      if (path === FILE_TREE_PATH) {
+        return fileTree;
       }
       if (path === '/page/info/draft/module/app-1_files') {
         return {
@@ -2194,12 +2038,8 @@ describe('LocodeSyncedVfsAdapter', () => {
       lastPublishedDigest: createDraftDigest(localNode, localContent),
     });
     const request = vi.fn(async (path: string) => {
-      if (path === '/app/module/app-1_files') {
-        return {
-          moduleId: 'app-1_files',
-          applicationId: 'app-1',
-          moduleConfig: { locodeIde: { fileTree } },
-        };
+      if (path === FILE_TREE_PATH) {
+        return fileTree;
       }
       if (path === '/page/info/draft/module/app-1_files') {
         return {
@@ -2282,12 +2122,8 @@ describe('LocodeSyncedVfsAdapter', () => {
       lastRemoteUpdatedAt: oldRemoteUpdatedAt,
     });
     const request = vi.fn(async (path: string) => {
-      if (path === '/app/module/app-1_files') {
-        return {
-          moduleId: 'app-1_files',
-          applicationId: 'app-1',
-          moduleConfig: { locodeIde: { fileTree } },
-        };
+      if (path === FILE_TREE_PATH) {
+        return fileTree;
       }
       if (path === '/page/info/draft/module/app-1_files') {
         return {
@@ -2376,12 +2212,8 @@ describe('LocodeSyncedVfsAdapter', () => {
       lastRemoteUpdatedAt: oldRemoteUpdatedAt,
     });
     const request = vi.fn(async (path: string) => {
-      if (path === '/app/module/app-1_files') {
-        return {
-          moduleId: 'app-1_files',
-          applicationId: 'app-1',
-          moduleConfig: { locodeIde: { fileTree } },
-        };
+      if (path === FILE_TREE_PATH) {
+        return fileTree;
       }
       if (path === '/page/info/draft/module/app-1_files') {
         return {
@@ -2442,15 +2274,8 @@ describe('LocodeSyncedVfsAdapter', () => {
       tombstones: [],
     };
     const request = vi.fn(async (path: string) => {
-      if (path === '/app/module/app-1_files') {
-        return {
-          moduleId: 'app-1_files',
-          applicationId: 'app-1',
-          moduleName: '内部文件模块（勿删）',
-          moduleType: 'C',
-          isInToolbar: 'F',
-          moduleConfig: { locodeIde: { fileTree: existingFileTree } },
-        };
+      if (path === FILE_TREE_PATH) {
+        return existingFileTree;
       }
       return {};
     });
@@ -2523,24 +2348,14 @@ describe('LocodeSyncedVfsAdapter', () => {
       ],
       tombstones: [],
     };
-    let tableDesign: Record<string, unknown> = {};
+    let tableDesign: Record<string, unknown> = existingFileTree;
     const request = vi.fn(
       async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
-        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+        if (path === FILE_TREE_PATH) {
           if (options?.method === 'PUT') {
             tableDesign = options.body ?? {};
           }
           return tableDesign;
-        }
-        if (path === '/app/module/app-1_files') {
-          return {
-            moduleId: 'app-1_files',
-            applicationId: 'app-1',
-            moduleName: '内部文件模块（勿删）',
-            moduleType: 'C',
-            isInToolbar: 'F',
-            moduleConfig: { locodeIde: { fileTree: existingFileTree } },
-          };
         }
         return {};
       },
@@ -2594,15 +2409,8 @@ describe('LocodeSyncedVfsAdapter', () => {
       ],
     };
     const request = vi.fn(async (path: string) => {
-      if (path === '/app/module/app-1_files') {
-        return {
-          moduleId: 'app-1_files',
-          applicationId: 'app-1',
-          moduleName: '内部文件模块（勿删）',
-          moduleType: 'C',
-          isInToolbar: 'F',
-          moduleConfig: { locodeIde: { fileTree } },
-        };
+      if (path === FILE_TREE_PATH) {
+        return fileTree;
       }
       if (path === '/page/info/draft/module/app-1_files') {
         return { objList: [] };
@@ -2630,17 +2438,10 @@ describe('LocodeSyncedVfsAdapter', () => {
 
   it('lists remote draft orphans as metadata without importing their content', async () => {
     const { vfs } = createStatefulBaseVfs();
-    let lastModuleConfig: unknown = { locodeIde: { fileTree: undefined } };
     const request = vi.fn(async (path: string, options?: { body?: Record<string, unknown> }) => {
-      if (path === '/app/module/app-1_files') {
-        return {
-          moduleId: 'app-1_files',
-          applicationId: 'app-1',
-          moduleName: '内部文件模块（勿删）',
-          moduleType: 'C',
-          isInToolbar: 'F',
-          moduleConfig: lastModuleConfig,
-        };
+      if (path === FILE_TREE_PATH) {
+        // 清单缺失：GET 返回空对象，PUT 记录回写
+        return options?.body ?? {};
       }
       if (path === '/page/info/draft/module/app-1_files') {
         return {
@@ -2666,9 +2467,6 @@ describe('LocodeSyncedVfsAdapter', () => {
           pageDefinition: createPageSchema('孤儿页面'),
           lastUpdateTime: '2026-01-06T00:00:00.000Z',
         };
-      }
-      if (path === '/app/module') {
-        lastModuleConfig = options?.body?.moduleConfig;
       }
       return {};
     });
@@ -2696,7 +2494,8 @@ describe('LocodeSyncedVfsAdapter', () => {
         }),
       ],
     });
-    expect(getTableDesignPutFileTree(request)?.nodes).toEqual([]);
+    // 清单无变化不回写
+    expect(getTableDesignPutFileTree(request)).toBeUndefined();
     expect(saveLocodeDraftLinkMock).not.toHaveBeenCalledWith(
       expect.objectContaining({
         fileId: 'remote-page-orphan',
@@ -2712,7 +2511,7 @@ describe('LocodeSyncedVfsAdapter', () => {
       dateNowSpy.mockRestore();
     }
 
-    expect(request.mock.calls.map(([path]) => path)).not.toContain(FILE_TREE_TABLE_DESIGN_PATH);
+    expect(request.mock.calls.map(([path]) => path)).not.toContain(FILE_TREE_PATH);
     expect(request.mock.calls.map(([path]) => path)).not.toContain(
       '/page/info/draft/module/app-1_files',
     );
@@ -2757,10 +2556,10 @@ describe('LocodeSyncedVfsAdapter', () => {
       nodes: [],
       tombstones: [],
     };
-    let tableDesign: Record<string, unknown> = { locodeIde: { fileTree } };
+    let tableDesign: Record<string, unknown> = fileTree;
     const request = vi.fn(
       async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
-        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+        if (path === FILE_TREE_PATH) {
           if (options?.method === 'PUT') tableDesign = options.body ?? {};
           return tableDesign;
         }
@@ -2831,7 +2630,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     };
     const request = vi.fn(
       async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
-        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+        if (path === FILE_TREE_PATH) {
           if (options?.method === 'PUT') {
             tableDesign = options.body ?? {};
           }
@@ -2906,9 +2705,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(
       request.mock.calls.filter(([path]) => path === '/page/info/draft/c2f6135f'),
     ).toHaveLength(1);
-    expect(
-      ((tableDesign.locodeIde as Record<string, unknown>).fileTree as { nodes: unknown[] }).nodes,
-    ).toHaveLength(2);
+    expect((tableDesign as { nodes: unknown[] }).nodes).toHaveLength(2);
   });
 
   it('keeps remote draft orphans outside an existing shared manifest', async () => {
@@ -2931,18 +2728,8 @@ describe('LocodeSyncedVfsAdapter', () => {
     };
     const request = vi.fn(
       async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
-        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
-          return options?.method === 'PUT' ? (options.body ?? {}) : { locodeIde: { fileTree } };
-        }
-        if (path === '/app/module/app-1_files') {
-          return {
-            moduleId: 'app-1_files',
-            applicationId: 'app-1',
-            moduleName: '内部文件模块（勿删）',
-            moduleType: 'C',
-            isInToolbar: 'F',
-            moduleConfig: { locodeIde: { fileTree } },
-          };
+        if (path === FILE_TREE_PATH) {
+          return options?.method === 'PUT' ? (options.body ?? {}) : fileTree;
         }
         if (path === '/page/info/draft/module/app-1_files') {
           return { objList: [] };
@@ -3018,8 +2805,8 @@ describe('LocodeSyncedVfsAdapter', () => {
       tombstones: [],
     };
     const request = vi.fn(async (path: string) => {
-      if (path === FILE_TREE_TABLE_DESIGN_PATH) {
-        return { locodeIde: { fileTree } };
+      if (path === FILE_TREE_PATH) {
+        return fileTree;
       }
       if (path === '/page/info/draft/module/app-1_files') {
         return {
@@ -3076,7 +2863,7 @@ describe('LocodeSyncedVfsAdapter', () => {
         path: string,
         options?: { query?: { pageNo?: number; pageSize?: number }; method?: string },
       ) => {
-        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+        if (path === FILE_TREE_PATH) {
           return {
             locodeIde: {
               fileTree: {
@@ -3168,8 +2955,8 @@ describe('LocodeSyncedVfsAdapter', () => {
     };
     let failSecondDetail = true;
     const request = vi.fn(async (path: string) => {
-      if (path === FILE_TREE_TABLE_DESIGN_PATH) {
-        return { locodeIde: { fileTree } };
+      if (path === FILE_TREE_PATH) {
+        return fileTree;
       }
       if (path === '/page/info/draft/remote-page-1') {
         return { pageId: 'remote-page-1', pageDefinition: createPageSchema('页面一') };
@@ -3202,8 +2989,8 @@ describe('LocodeSyncedVfsAdapter', () => {
   it('rejects malformed and duplicate-path manifests before changing the local tree', async () => {
     const malformedVfs = createStatefulBaseVfs();
     const malformedRequest = vi.fn(async (path: string) => {
-      if (path === FILE_TREE_TABLE_DESIGN_PATH) {
-        return { locodeIde: { fileTree: '{"nodes":' } };
+      if (path === FILE_TREE_PATH) {
+        return '{"nodes":';
       }
       return {};
     });
@@ -3221,38 +3008,34 @@ describe('LocodeSyncedVfsAdapter', () => {
     __resetLocodeSyncedVfsCachesForTests();
     const duplicateVfs = createStatefulBaseVfs();
     const duplicateRequest = vi.fn(async (path: string) => {
-      if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+      if (path === FILE_TREE_PATH) {
         return {
-          locodeIde: {
-            fileTree: {
-              version: 1,
-              applicationId: 'app-1',
-              updatedAt: '2026-01-01T00:00:00.000Z',
-              nodes: [
-                {
-                  id: 'remote-page-1',
-                  type: 'file',
-                  fileType: 'page',
-                  name: '重名页面',
-                  parentId: null,
-                  remoteId: 'remote-page-1',
-                  createdAt: 1,
-                  updatedAt: 1,
-                },
-                {
-                  id: 'remote-page-2',
-                  type: 'file',
-                  fileType: 'page',
-                  name: '重名页面',
-                  parentId: null,
-                  remoteId: 'remote-page-2',
-                  createdAt: 1,
-                  updatedAt: 1,
-                },
-              ],
-              tombstones: [],
+          version: 1,
+          applicationId: 'app-1',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+          nodes: [
+            {
+              id: 'remote-page-1',
+              type: 'file',
+              fileType: 'page',
+              name: '重名页面',
+              parentId: null,
+              remoteId: 'remote-page-1',
+              createdAt: 1,
+              updatedAt: 1,
             },
-          },
+            {
+              id: 'remote-page-2',
+              type: 'file',
+              fileType: 'page',
+              name: '重名页面',
+              parentId: null,
+              remoteId: 'remote-page-2',
+              createdAt: 1,
+              updatedAt: 1,
+            },
+          ],
+          tombstones: [],
         };
       }
       return {};
@@ -3290,18 +3073,8 @@ describe('LocodeSyncedVfsAdapter', () => {
     };
     const request = vi.fn(
       async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
-        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
-          return options?.method === 'PUT' ? (options.body ?? {}) : { locodeIde: { fileTree } };
-        }
-        if (path === '/app/module/app-1_files') {
-          return {
-            moduleId: 'app-1_files',
-            applicationId: 'app-1',
-            moduleName: '内部文件模块（勿删）',
-            moduleType: 'C',
-            isInToolbar: 'F',
-            moduleConfig: { locodeIde: { fileTree } },
-          };
+        if (path === FILE_TREE_PATH) {
+          return options?.method === 'PUT' ? (options.body ?? {}) : fileTree;
         }
         if (path === '/page/info/draft/module/app-1_files') {
           return { objList: [] };
@@ -3354,18 +3127,8 @@ describe('LocodeSyncedVfsAdapter', () => {
     const { vfs } = createStatefulBaseVfs();
     const request = vi.fn(
       async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
-        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+        if (path === FILE_TREE_PATH) {
           return options?.method === 'PUT' ? (options.body ?? {}) : {};
-        }
-        if (path === '/app/module/app-1_files') {
-          return {
-            moduleId: 'app-1_files',
-            applicationId: 'app-1',
-            moduleName: '内部文件模块（勿删）',
-            moduleType: 'C',
-            isInToolbar: 'F',
-            moduleConfig: {},
-          };
         }
         if (path === '/page/info/draft/module/app-1_files') {
           return {
@@ -3413,7 +3176,8 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(request.mock.calls.map(([path]) => path)).not.toContain(
       '/page/info/draft/remote-page-deleted',
     );
-    expect(getTableDesignPutFileTree(request)?.nodes).toEqual([]);
+    // 清单无变化不回写
+    expect(getTableDesignPutFileTree(request)).toBeUndefined();
   });
 
   it('tombstones manifest files whose remote draft is already in recycle', async () => {
@@ -3441,8 +3205,8 @@ describe('LocodeSyncedVfsAdapter', () => {
     };
     const request = vi.fn(
       async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
-        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
-          return options?.method === 'PUT' ? (options.body ?? {}) : { locodeIde: { fileTree } };
+        if (path === FILE_TREE_PATH) {
+          return options?.method === 'PUT' ? (options.body ?? {}) : fileTree;
         }
         if (path === '/page/info/draft/module/app-1_files') {
           return {
@@ -3525,15 +3289,8 @@ describe('LocodeSyncedVfsAdapter', () => {
       tombstones: [],
     };
     const request = vi.fn(async (path: string) => {
-      if (path === '/app/module/app-1_files') {
-        return {
-          moduleId: 'app-1_files',
-          applicationId: 'app-1',
-          moduleName: '内部文件模块（勿删）',
-          moduleType: 'C',
-          isInToolbar: 'F',
-          moduleConfig: { locodeIde: { fileTree } },
-        };
+      if (path === FILE_TREE_PATH) {
+        return fileTree;
       }
       if (path === '/page/info/draft/module/app-1_files') {
         return { objList: [{ pageId: 'remote-page-1', pageName: localNode.name }] };
@@ -3590,21 +3347,11 @@ describe('LocodeSyncedVfsAdapter', () => {
     let tableDesign: Record<string, unknown> = {};
     const request = vi.fn(
       async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
-        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+        if (path === FILE_TREE_PATH) {
           if (options?.method === 'PUT') {
             tableDesign = options.body ?? {};
           }
           return tableDesign;
-        }
-        if (path === '/app/module/app-1_files') {
-          return {
-            moduleId: 'app-1_files',
-            applicationId: 'app-1',
-            moduleName: '内部文件模块（勿删）',
-            moduleType: 'C',
-            isInToolbar: 'F',
-            moduleConfig: {},
-          };
         }
         return {};
       },
@@ -3660,12 +3407,12 @@ describe('LocodeSyncedVfsAdapter', () => {
       })),
       tombstones: [],
     };
-    let tableDesign: Record<string, unknown> = { locodeIde: { fileTree } };
+    let tableDesign: Record<string, unknown> = fileTree;
     let activeRecycleRequests = 0;
     let maxActiveRecycleRequests = 0;
     const request = vi.fn(
       async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
-        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+        if (path === FILE_TREE_PATH) {
           if (options?.method === 'PUT') {
             tableDesign = options.body ?? {};
           }
@@ -3701,15 +3448,13 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(
       request.mock.calls.filter(
         ([path, options]) =>
-          path === FILE_TREE_TABLE_DESIGN_PATH &&
-          (options as { method?: string } | undefined)?.method === 'PUT',
+          path === FILE_TREE_PATH && (options as { method?: string } | undefined)?.method === 'PUT',
       ),
     ).toHaveLength(1);
     expect(
       request.mock.calls.filter(
         ([path, options]) =>
-          path === FILE_TREE_TABLE_DESIGN_PATH &&
-          (options as { method?: string } | undefined)?.method !== 'PUT',
+          path === FILE_TREE_PATH && (options as { method?: string } | undefined)?.method !== 'PUT',
       ),
     ).toHaveLength(2);
     expect(getLastTableDesignPutFileTree(request)?.tombstones).toHaveLength(12);
@@ -3757,7 +3502,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     let putCount = 0;
     const request = vi.fn(
       async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
-        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+        if (path === FILE_TREE_PATH) {
           if (options?.method === 'PUT') {
             putCount += 1;
             tableDesign = options.body ?? {};
@@ -3840,7 +3585,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     };
     const request = vi.fn(
       async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
-        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+        if (path === FILE_TREE_PATH) {
           if (options?.method === 'PUT') {
             tableDesign = options.body ?? {};
           }
@@ -3905,29 +3650,25 @@ describe('LocodeSyncedVfsAdapter', () => {
       };
     });
     let tableDesign: Record<string, unknown> = {
-      locodeIde: {
-        fileTree: {
-          version: 1,
-          applicationId: 'app-1',
-          updatedAt: '2026-01-01T00:00:00.000Z',
-          nodes: [
-            directory,
-            ...pageNodes.map((node) => ({
-              ...node,
-              remoteId: `remote-${node.id}`,
-              remoteModuleId: 'app-1_files',
-            })),
-          ],
-          tombstones: [],
-        },
-      },
+      version: 1,
+      applicationId: 'app-1',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      nodes: [
+        directory,
+        ...pageNodes.map((node) => ({
+          ...node,
+          remoteId: `remote-${node.id}`,
+          remoteModuleId: 'app-1_files',
+        })),
+      ],
+      tombstones: [],
     };
     const request = vi.fn(
       async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
         if (path === '/page/info/recycle/remote-page-fail') {
           throw new Error('remote recycle failed');
         }
-        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+        if (path === FILE_TREE_PATH) {
           if (options?.method === 'PUT') {
             tableDesign = options.body ?? {};
           }
@@ -4024,7 +3765,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     };
     const request = vi.fn(
       async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
-        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+        if (path === FILE_TREE_PATH) {
           if (options?.method === 'PUT') {
             tableDesign = options.body ?? {};
           }
@@ -4081,10 +3822,10 @@ describe('LocodeSyncedVfsAdapter', () => {
       syncStatus: 'synced',
     });
     const request = vi.fn(async (path: string, options?: { method?: string }) => {
-      if (path === FILE_TREE_TABLE_DESIGN_PATH && options?.method === 'PUT') {
+      if (path === FILE_TREE_PATH && options?.method === 'PUT') {
         throw new Error('manifest write failed');
       }
-      if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+      if (path === FILE_TREE_PATH) {
         return {
           locodeIde: {
             fileTree: {
@@ -4148,7 +3889,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     };
     const request = vi.fn(
       async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
-        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+        if (path === FILE_TREE_PATH) {
           if (options?.method === 'PUT') {
             tableDesign = options.body ?? {};
           }
@@ -4708,8 +4449,8 @@ export default function Page() {
     };
     const { vfs, nodes, contents } = createStatefulBaseVfs();
     const request = vi.fn(async (path: string) => {
-      if (path === FILE_TREE_TABLE_DESIGN_PATH) {
-        return { locodeIde: { fileTree } };
+      if (path === FILE_TREE_PATH) {
+        return fileTree;
       }
       if (path === '/page/info/draft/module/app-1_files') {
         return { objList: [] };
@@ -5274,7 +5015,7 @@ export default function Page() {
     const client = {
       request: vi.fn(
         async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
-          if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+          if (path === FILE_TREE_PATH) {
             if (options?.method === 'PUT') {
               tableDesign = options.body ?? {};
             }

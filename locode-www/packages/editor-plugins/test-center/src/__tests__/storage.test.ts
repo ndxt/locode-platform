@@ -233,25 +233,21 @@ describe('embedded test case storage', () => {
     expect(loaded[0]?.targetFileType).toBe('page');
   });
 
-  it('loads test case stats from the file module tableDesign index', async () => {
+  it('loads test case stats from the application testStats document', async () => {
     const backendRequest = vi.fn(async (path: string) => {
-      if (path === '/app/module/tableDesign/app-1_files') {
+      if (path === '/app/document/app-1/testStats') {
         return {
-          locodeIde: {
-            testCenterStats: {
-              version: 1,
-              statsByTargetId: {
-                'api-1': {
-                  targetFileType: 'api',
-                  total: 7,
-                  enabled: 6,
-                  passed: 5,
-                  failed: 1,
-                  skipped: 0,
-                  notRun: 1,
-                  lastStatus: 'failed',
-                },
-              },
+          version: 1,
+          statsByTargetId: {
+            'api-1': {
+              targetFileType: 'api',
+              total: 7,
+              enabled: 6,
+              passed: 5,
+              failed: 1,
+              skipped: 0,
+              notRun: 1,
+              lastStatus: 'failed',
             },
           },
         };
@@ -273,38 +269,24 @@ describe('embedded test case storage', () => {
     });
   });
 
-  it('saves test case stats without overwriting the shared file tree tableDesign', async () => {
-    const fileTree = {
-      version: 1,
-      applicationId: 'app-1',
-      nodes: [{ id: 'api-1', type: 'file', fileType: 'api' }],
-      tombstones: [],
-    };
-    const tableDesign = {
-      rootExtension: { preserved: true },
-      locodeIde: {
-        fileTree,
-        ideExtension: 'preserved',
-        testCenterStats: {
-          version: 7,
-          statsExtension: { preserved: true },
-          statsByTargetId: {
-            'api-1': {
-              targetFileType: 'api',
-              total: 3,
-              enabled: 3,
-              passed: 2,
-              failed: 1,
-              skipped: 0,
-              notRun: 0,
-              targetExtension: 'preserved',
-            },
-            'page-2': {
-              targetFileType: 'page',
-              total: 4,
-              customField: 'untouched',
-            },
-          },
+  it('saves test case stats to the application testStats document', async () => {
+    const testStatsDoc = {
+      version: 7,
+      statsByTargetId: {
+        'api-1': {
+          targetFileType: 'api',
+          total: 3,
+          enabled: 3,
+          passed: 2,
+          failed: 1,
+          skipped: 0,
+          notRun: 0,
+          targetExtension: 'preserved',
+        },
+        'page-2': {
+          targetFileType: 'page',
+          total: 4,
+          customField: 'untouched',
         },
       },
     };
@@ -312,10 +294,10 @@ describe('embedded test case storage', () => {
       const requestOptions = options as
         | { method?: string; body?: Record<string, unknown> }
         | undefined;
-      if (path === '/app/module/tableDesign/app-1_files' && requestOptions?.method !== 'PUT') {
-        return tableDesign;
+      if (path === '/app/document/app-1/testStats' && requestOptions?.method !== 'PUT') {
+        return testStatsDoc;
       }
-      if (path === '/app/module/tableDesign/app-1_files' && requestOptions?.method === 'PUT') {
+      if (path === '/app/document/app-1/testStats' && requestOptions?.method === 'PUT') {
         return requestOptions.body ?? {};
       }
       throw new Error(`Unexpected request: ${path}`);
@@ -335,45 +317,33 @@ describe('embedded test case storage', () => {
       }),
     ).resolves.toBe(true);
 
-    expect(backendRequest).toHaveBeenNthCalledWith(
-      1,
-      '/app/module/tableDesign/app-1_files',
-      undefined,
-    );
-    expect(backendRequest).toHaveBeenNthCalledWith(2, '/app/module/tableDesign/app-1_files', {
+    expect(backendRequest).toHaveBeenNthCalledWith(1, '/app/document/app-1/testStats', undefined);
+    expect(backendRequest).toHaveBeenNthCalledWith(2, '/app/document/app-1/testStats', {
       method: 'PUT',
       body: expect.objectContaining({
-        rootExtension: { preserved: true },
-        locodeIde: expect.objectContaining({
-          fileTree,
-          ideExtension: 'preserved',
-          testCenterStats: expect.objectContaining({
-            version: 1,
-            statsExtension: { preserved: true },
-            statsByTargetId: expect.objectContaining({
-              'api-1': expect.objectContaining({
-                targetFileType: 'api',
-                total: 7,
-                passed: 6,
-                targetExtension: 'preserved',
-              }),
-              'page-2': {
-                targetFileType: 'page',
-                total: 4,
-                customField: 'untouched',
-              },
-            }),
+        version: 1,
+        statsByTargetId: expect.objectContaining({
+          'api-1': expect.objectContaining({
+            targetFileType: 'api',
+            total: 7,
+            passed: 6,
+            targetExtension: 'preserved',
           }),
+          'page-2': {
+            targetFileType: 'page',
+            total: 4,
+            customField: 'untouched',
+          },
         }),
       }),
     });
   });
 
-  it('does not PUT test case stats when the fresh tableDesign read fails', async () => {
+  it('does not PUT test case stats when the fresh testStats document read fails', async () => {
     const backendRequest = vi.fn(async (path: string, options?: unknown) => {
       const requestOptions = options as { method?: string } | undefined;
-      if (path === '/app/module/tableDesign/app-1_files' && requestOptions?.method !== 'PUT') {
-        throw new Error('tableDesign unavailable');
+      if (path === '/app/document/app-1/testStats' && requestOptions?.method !== 'PUT') {
+        throw new Error('testStats unavailable');
       }
       throw new Error(`Unexpected request: ${path}`);
     });
@@ -388,7 +358,7 @@ describe('embedded test case storage', () => {
         skipped: 0,
         notRun: 1,
       }),
-    ).rejects.toThrow('tableDesign unavailable');
+    ).rejects.toThrow('testStats unavailable');
 
     expect(backendRequest).toHaveBeenCalledTimes(1);
     expect(backendRequest.mock.calls.some(([, options]) => options !== undefined)).toBe(false);

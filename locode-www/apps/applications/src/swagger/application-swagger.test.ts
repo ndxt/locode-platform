@@ -58,8 +58,8 @@ function createFileTree(apiIds: string[]) {
 describe('application swagger loader', () => {
   it('loads swagger directly from the application API draft list and groups by directory', async () => {
     const request = vi.fn(async (path: string, options?: unknown): Promise<unknown> => {
-      if (path === '/app/module/tableDesign/app-1_files') {
-        return { locodeIde: { fileTree: createFileTree(['api-1', 'api-2']) } };
+      if (path === '/app/workspace/app-1/fileTree') {
+        return createFileTree(['api-1', 'api-2']);
       }
       if (path === '/dde/info/draft/module/app-1_files') {
         expect(options).toEqual({ query: { pageNo: 1, pageSize: 500 } });
@@ -98,8 +98,8 @@ describe('application swagger loader', () => {
 
   it('reads API detail only when the draft list omits extProps and accepts JSON strings', async () => {
     const request = vi.fn(async (path: string): Promise<unknown> => {
-      if (path === '/app/module/tableDesign/app-1_files') {
-        return { locodeIde: { fileTree: createFileTree(['api-1']) } };
+      if (path === '/app/workspace/app-1/fileTree') {
+        return createFileTree(['api-1']);
       }
       if (path === '/dde/info/draft/module/app-1_files') {
         return { list: [{ optApiId: 'api-1', optName: '空白证申请保存' }], totalRows: 1 };
@@ -134,8 +134,8 @@ describe('application swagger loader', () => {
     }));
     const request = vi.fn(
       async (path: string, options?: { query?: { pageNo?: number } }): Promise<unknown> => {
-        if (path === '/app/module/tableDesign/app-1_files') {
-          return { locodeIde: { fileTree: createFileTree([]) } };
+        if (path === '/app/workspace/app-1/fileTree') {
+          return createFileTree([]);
         }
         if (path === '/dde/info/draft/module/app-1_files') {
           return options?.query?.pageNo === 1
@@ -157,9 +157,9 @@ describe('application swagger loader', () => {
     });
   });
 
-  it('keeps swagger documents under uncategorized when both file tree sources fail', async () => {
+  it('keeps swagger documents under uncategorized when the file tree source fails', async () => {
     const request = vi.fn(async (path: string): Promise<unknown> => {
-      if (path.startsWith('/app/module/')) {
+      if (path.startsWith('/app/workspace/')) {
         throw new Error('file tree unavailable');
       }
       if (path === '/dde/info/draft/module/app-1_files') {
@@ -188,8 +188,8 @@ describe('application swagger loader', () => {
 
   it('returns remaining documents and warnings when an API detail request fails', async () => {
     const request = vi.fn(async (path: string): Promise<unknown> => {
-      if (path === '/app/module/tableDesign/app-1_files') {
-        return { locodeIde: { fileTree: createFileTree(['api-1', 'api-2']) } };
+      if (path === '/app/workspace/app-1/fileTree') {
+        return createFileTree(['api-1', 'api-2']);
       }
       if (path === '/dde/info/draft/module/app-1_files') {
         return {
@@ -225,8 +225,8 @@ describe('application swagger loader', () => {
 
   it('reports an invalid API detail response instead of treating it as missing swagger', async () => {
     const request = vi.fn(async (path: string): Promise<unknown> => {
-      if (path === '/app/module/tableDesign/app-1_files') {
-        return { locodeIde: { fileTree: createFileTree(['api-1']) } };
+      if (path === '/app/workspace/app-1/fileTree') {
+        return createFileTree(['api-1']);
       }
       if (path === '/dde/info/draft/module/app-1_files') {
         return { list: [{ optApiId: 'api-1', optName: '接口一' }], totalRows: 1 };
@@ -250,8 +250,8 @@ describe('application swagger loader', () => {
   it('rejects when the application API draft list cannot be enumerated', async () => {
     const draftListError = new Error('draft list unavailable');
     const request = vi.fn(async (path: string): Promise<unknown> => {
-      if (path === '/app/module/tableDesign/app-1_files') {
-        return { locodeIde: { fileTree: createFileTree(['api-1']) } };
+      if (path === '/app/workspace/app-1/fileTree') {
+        return createFileTree(['api-1']);
       }
       if (path === '/dde/info/draft/module/app-1_files') {
         throw draftListError;
@@ -270,8 +270,8 @@ describe('application swagger loader', () => {
 
   it('reports and skips an invalid swagger document', async () => {
     const request = vi.fn(async (path: string): Promise<unknown> => {
-      if (path === '/app/module/tableDesign/app-1_files') {
-        return { locodeIde: { fileTree: createFileTree(['api-1']) } };
+      if (path === '/app/workspace/app-1/fileTree') {
+        return createFileTree(['api-1']);
       }
       if (path === '/dde/info/draft/module/app-1_files') {
         return {

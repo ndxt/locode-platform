@@ -130,11 +130,9 @@ function normalizeTestCaseStats(value: unknown): TestCaseStats | undefined {
   return stats;
 }
 
-function extractTestCenterStats(tableDesign: unknown): Record<string, TestCaseStats> {
-  const payload = parseJsonRecord(tableDesign);
-  const locodeIde = parseJsonRecord(payload.locodeIde);
-  const testCenterStats = parseJsonRecord(locodeIde.testCenterStats);
-  const statsByTargetId = parseJsonRecord(testCenterStats.statsByTargetId);
+function extractTestCenterStats(testStats: unknown): Record<string, TestCaseStats> {
+  const statsDoc = parseJsonRecord(testStats);
+  const statsByTargetId = parseJsonRecord(statsDoc.statsByTargetId);
   const result: Record<string, TestCaseStats> = {};
   for (const [targetId, value] of Object.entries(statsByTargetId)) {
     const stats = normalizeTestCaseStats(value);
@@ -146,23 +144,12 @@ function extractTestCenterStats(tableDesign: unknown): Record<string, TestCaseSt
 }
 
 function buildTestCenterStatsPayload(
-  tableDesign: unknown,
   statsByTargetId: Record<string, unknown>,
 ): Record<string, unknown> {
-  const payload = parseJsonRecord(tableDesign);
-  const locodeIde = parseJsonRecord(payload.locodeIde);
-  const previousStats = parseJsonRecord(locodeIde.testCenterStats);
   return {
-    ...payload,
-    locodeIde: {
-      ...locodeIde,
-      testCenterStats: {
-        ...previousStats,
-        version: TEST_CENTER_STATS_VERSION,
-        updatedAt: new Date().toISOString(),
-        statsByTargetId,
-      },
-    },
+    version: TEST_CENTER_STATS_VERSION,
+    updatedAt: new Date().toISOString(),
+    statsByTargetId,
   };
 }
 
@@ -201,10 +188,6 @@ function createCaseId(input: TestCaseDraftInput): string {
 
 function getApplicationId(context: PluginContext): string | undefined {
   return getPluginBackendAccess(context).applicationId;
-}
-
-function getFileModuleId(applicationId: string): string {
-  return `${applicationId}_files`;
 }
 
 function getBackendDraftReadKey(target: TestTargetFile): string {
@@ -432,19 +415,19 @@ async function readBackendDraft(
   }
 }
 
-async function readTableDesign(context: PluginContext): Promise<unknown | undefined> {
+async function readTestStats(context: PluginContext): Promise<unknown | undefined> {
   const backend = getPluginBackendAccess(context);
   const requestBackend = backend.request;
   const applicationId = backend.applicationId;
   if (!applicationId || !backend.canRequest() || !requestBackend) {
     return undefined;
   }
-  return requestBackend<unknown>(`/app/module/tableDesign/${getFileModuleId(applicationId)}`);
+  return requestBackend<unknown>(`/app/document/${applicationId}/testStats`);
 }
 
-async function writeTableDesign(
+async function writeTestStats(
   context: PluginContext,
-  tableDesign: Record<string, unknown>,
+  testStats: Record<string, unknown>,
 ): Promise<boolean> {
   const backend = getPluginBackendAccess(context);
   const requestBackend = backend.request;
@@ -452,9 +435,9 @@ async function writeTableDesign(
   if (!applicationId || !backend.canRequest() || !requestBackend) {
     return false;
   }
-  await requestBackend(`/app/module/tableDesign/${getFileModuleId(applicationId)}`, {
+  await requestBackend(`/app/document/${applicationId}/testStats`, {
     method: 'PUT',
-    body: tableDesign,
+    body: testStats,
   });
   return true;
 }
@@ -462,8 +445,8 @@ async function writeTableDesign(
 export async function loadTestCaseStatsIndex(
   context: PluginContext,
 ): Promise<Record<string, TestCaseStats>> {
-  const tableDesign = await readTableDesign(context);
-  return extractTestCenterStats(tableDesign);
+  const testStats = await readTestStats(context);
+  return extractTestCenterStats(testStats);
 }
 
 export async function saveTestCaseStatsForTarget(
@@ -471,18 +454,16 @@ export async function saveTestCaseStatsForTarget(
   target: TestTargetFile,
   stats: TestCaseStats,
 ): Promise<boolean> {
-  const tableDesign = await readTableDesign(context);
-  if (tableDesign === undefined) {
+  const testStats = await readTestStats(context);
+  if (testStats === undefined) {
     return false;
   }
-  const payload = parseJsonRecord(tableDesign);
-  const locodeIde = parseJsonRecord(payload.locodeIde);
-  const testCenterStats = parseJsonRecord(locodeIde.testCenterStats);
-  const statsByTargetId = parseJsonRecord(testCenterStats.statsByTargetId);
+  const statsDoc = parseJsonRecord(testStats);
+  const statsByTargetId = parseJsonRecord(statsDoc.statsByTargetId);
   const currentTargetStats = parseJsonRecord(statsByTargetId[target.id]);
-  return writeTableDesign(
+  return writeTestStats(
     context,
-    buildTestCenterStatsPayload(tableDesign, {
+    buildTestCenterStatsPayload({
       ...statsByTargetId,
       [target.id]: {
         ...currentTargetStats,

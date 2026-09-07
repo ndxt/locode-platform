@@ -2906,7 +2906,7 @@ async function deleteLocodeModuleTree(
 ): Promise<void> {
   const moduleIds = collectLocodeModuleTreeIds(modules, rootModuleId).reverse();
   for (const moduleId of moduleIds) {
-    await clearLocodeModuleTableDesign(client, moduleId);
+    await clearLocodeModuleTableDesign(client, applicationId, moduleId);
     await client.request(`/app/module/${moduleId}`, { method: 'DELETE' });
   }
   clearLocodeModuleListCache(applicationId);
@@ -2914,15 +2914,15 @@ async function deleteLocodeModuleTree(
 
 async function clearLocodeModuleTableDesign(
   client: LocodeApiClient,
+  applicationId: string,
   moduleId: string,
 ): Promise<void> {
   try {
-    await client.request(`/app/module/tableDesign/${moduleId}`, {
-      method: 'PUT',
-      body: {},
+    await client.request(`/app/document/${applicationId}/${moduleId}/tableDesign`, {
+      method: 'DELETE',
     });
   } catch {
-    // Older or missing modules may not have tableDesign storage; module deletion remains the source of truth.
+    // 文档不存在时后端忽略删除；模块删除仍是事实来源
   }
 }
 
@@ -3039,7 +3039,9 @@ export async function readLocodeDatabaseResourceTableDesign(
     return undefined;
   }
   const moduleId = getLocodeDatabaseResourceModuleId(applicationId, resourceId);
-  const payload = await client.request<unknown>(`/app/module/tableDesign/${moduleId}`);
+  const payload = await client.request<unknown>(
+    `/app/document/${applicationId}/${moduleId}/tableDesign`,
+  );
   return parseLocodeDatabaseModuleTableDesignContent(payload);
 }
 
@@ -3053,7 +3055,7 @@ export async function writeLocodeDatabaseResourceTableDesign(
     return;
   }
   const moduleId = getLocodeDatabaseResourceModuleId(applicationId, resourceId);
-  await client.request(`/app/module/tableDesign/${moduleId}`, {
+  await client.request(`/app/document/${applicationId}/${moduleId}/tableDesign`, {
     method: 'PUT',
     body: createLocodeDatabaseModuleTableDesignContent(
       input.resource,

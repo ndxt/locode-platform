@@ -184,53 +184,16 @@ function normalizeFileTreeNodes(value: unknown): FileTreeNode[] {
   });
 }
 
-function extractFileTreeFromPayload(payload: unknown): unknown {
-  const raw = parseOptionalJsonRecord(payload);
-  const locodeIde = parseOptionalJsonRecord(raw?.locodeIde);
-  return locodeIde?.fileTree;
-}
-
-function extractFileTreeNodes(payload: unknown): { exists: boolean; nodes: FileTreeNode[] } {
-  const fileTree = extractFileTreeFromPayload(payload);
-  const raw = parseOptionalJsonRecord(fileTree);
-  return {
-    exists: Boolean(raw && Array.isArray(raw.nodes)),
-    nodes: normalizeFileTreeNodes(fileTree),
-  };
-}
-
 async function readSharedFileTreeNodes(
   client: ApplicationSwaggerClient,
   applicationId: string,
 ): Promise<FileTreeReadResult> {
-  const fileModuleId = getApplicationFileModuleId(applicationId);
-  let tableDesignFailed = false;
   try {
-    const tableDesign = await client.request<unknown>(`/app/module/tableDesign/${fileModuleId}`);
-    const tableDesignState = extractFileTreeNodes(tableDesign);
-    if (tableDesignState.exists) {
-      return { nodes: tableDesignState.nodes, warnings: [] };
-    }
+    const manifest = await client.request<unknown>(`/app/workspace/${applicationId}/fileTree`);
+    return { nodes: normalizeFileTreeNodes(manifest), warnings: [] };
   } catch {
-    tableDesignFailed = true;
+    return { nodes: [], warnings: [FILE_TREE_WARNING] };
   }
-
-  let legacyModuleFailed = false;
-  try {
-    const moduleInfo = await client.request<unknown>(`/app/module/${fileModuleId}`);
-    const moduleConfig = parseOptionalJsonRecord(parseOptionalJsonRecord(moduleInfo)?.moduleConfig);
-    const legacyState = extractFileTreeNodes(moduleConfig);
-    if (legacyState.exists) {
-      return { nodes: legacyState.nodes, warnings: [] };
-    }
-  } catch {
-    legacyModuleFailed = true;
-  }
-
-  return {
-    nodes: [],
-    warnings: tableDesignFailed || legacyModuleFailed ? [FILE_TREE_WARNING] : [],
-  };
 }
 
 function extractRows(payload: unknown): Record<string, unknown>[] {

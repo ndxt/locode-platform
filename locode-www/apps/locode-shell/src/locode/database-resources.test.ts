@@ -2105,9 +2105,15 @@ describe('database resources adapters', () => {
           );
           return undefined;
         }
-        if (path.startsWith('/app/module/tableDesign/') && options?.method === 'PUT') {
-          clearedTableDesignModules.push(path.slice('/app/module/tableDesign/'.length));
-          expect(options.body).toEqual({});
+        if (
+          path.startsWith('/app/document/app-1/') &&
+          path.endsWith('/tableDesign') &&
+          options?.method === 'DELETE'
+        ) {
+          clearedTableDesignModules.push(
+            path.slice('/app/document/app-1/'.length, -'/tableDesign'.length),
+          );
+          expect(options.body).toBeUndefined();
           return undefined;
         }
         if (path.startsWith('/app/module/') && options?.method === 'DELETE') {
@@ -2210,8 +2216,14 @@ describe('database resources adapters', () => {
         if (path === '/app/module/list/app-1') {
           return modules.map((module) => ({ ...module }));
         }
-        if (path.startsWith('/app/module/tableDesign/') && options?.method === 'PUT') {
-          clearedTableDesignModules.push(path.slice('/app/module/tableDesign/'.length));
+        if (
+          path.startsWith('/app/document/app-1/') &&
+          path.endsWith('/tableDesign') &&
+          options?.method === 'DELETE'
+        ) {
+          clearedTableDesignModules.push(
+            path.slice('/app/document/app-1/'.length, -'/tableDesign'.length),
+          );
           return undefined;
         }
         if (path.startsWith('/app/module/') && options?.method === 'DELETE') {
@@ -2325,7 +2337,7 @@ describe('database resources adapters', () => {
       resource,
     });
 
-    expect(client.request).toHaveBeenCalledWith('/app/module/tableDesign/app-1_svc-1');
+    expect(client.request).toHaveBeenCalledWith('/app/document/app-1/app-1_svc-1/tableDesign');
     expect(result?.resourceId).toBe('svc-1');
     expect(result?.format).toBe('unified');
     expect(result?.physical.tables[0]?.tableName).toBe('users');
@@ -2908,7 +2920,7 @@ describe('database resources adapters', () => {
       document,
     });
 
-    expect(client.request).toHaveBeenCalledWith('/app/module/tableDesign/app-1_svc-2', {
+    expect(client.request).toHaveBeenCalledWith('/app/document/app-1/app-1_svc-2/tableDesign', {
       method: 'PUT',
       body: expect.any(Object),
     });
