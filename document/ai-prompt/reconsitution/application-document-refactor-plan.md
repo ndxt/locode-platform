@@ -272,12 +272,14 @@ ER 画布等上层组件经封装层间接受益，无直接改动。
 
 ---
 
-## 7. 待你确认的问题
+## 7. 已确认的决议（2026-09-07 确认）
 
-1. 旧列处置：保留一个版本周期后删除（推荐），还是本次直接 DROP？
-2. `GitVersionServiceImpl` 的 D/T 单对象提交（当前未实现）是否顺带补上？
-3. `updateModuleDesignDoc` 已列入 deprecatedFunctions.md，确认本次一并删除？
-4. 前后端需同批发布（旧端点删除 + 新 API 上线无重叠期），确认发布窗口可接受？
+1. `MODULE_ID` 应用级文档填 applicationId（即 MODULE_ID = APPLICATION_ID 表示应用本身的文档）。
+2. locodeIde 混合内容处置：**方案 B**，本次拆分 `workspace`/`applicationMap`/`testStats` 独立文档类型。
+3. 旧列处置：保留一个版本周期后删除。
+4. `GitVersionServiceImpl` 的 D/T 单对象提交（当前未实现）顺带补上。
+5. `updateModuleDesignDoc` 已列入 deprecatedFunctions.md，本次一并删除。
+6. 前后端同批发布（旧端点删除 + 新 API 上线无重叠期）。
 
 ---
 
@@ -387,3 +389,15 @@ UPDATE F_APPLICATION_DOCUMENT
 ```
 
 > 演练检查清单：① 迁移前后 `SELECT COUNT(*)` 对比各 docType 行数与源表非空行数；② 抽查 `workspace` 文档的 `fileTree`/`revision` 与源 JSON 一致；③ 存在重复 `(APPLICATION_ID, MODULE_ID)` 命名模块时 MD5 主键不会冲突（模块 ID 本身唯一）。
+
+---
+
+## 8. 执行记录
+
+### 阶段 0 — 基座（已完成，2026-09-07）
+
+- [x] 迁移脚本 `document/sql/p9_create_f_application_document.sql`（建表 + 5 类文档迁移 + 7.1 约定修正 UPDATE + 可选清理/旧列废弃备用语句），**已在开发库执行**（用户执行）。
+- [x] 新增 `ApplicationDocument` PO / `ApplicationDocumentDao` / `ApplicationDocumentManager(Impl)` / `ApplicationDocumentController`（`/app/document` 六个端点）。
+- [x] 约定变更：应用级文档 `MODULE_ID = APPLICATION_ID`（原空串方案废弃，SQL 含 7.1 修正语句）；`DOC_ID` 确定性主键 `Md5Encoder.encode(UTF-8)` 与 MySQL `MD5()` 同为小写 hex，口径一致。
+- [x] 验证：`mvn -o -q -f locode-platform-core/pom.xml compile -DskipTests` 通过（exit=0）。
+- 提交：`8b09615ba`（PO 新增）、`3ab096b74`（四层结构 + 约定变更）。
