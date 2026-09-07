@@ -36,9 +36,6 @@ public class ApplicationDocument implements Serializable {
     /** 测试中心统计索引（应用级，单例） */
     public static final String DOC_TYPE_TEST_STATS = "testStats";
 
-    /** 应用级文档的 MODULE_ID 取值 */
-    public static final String APPLICATION_LEVEL_MODULE_ID = "";
-
     @Id
     @Column(name = "DOC_ID")
     @Schema(title = "文档ID", description = "MD5(APPLICATION_ID/MODULE_ID/DOC_TYPE/DOC_NAME)，创建时生成")
@@ -49,7 +46,7 @@ public class ApplicationDocument implements Serializable {
     private String applicationId;
 
     @Column(name = "MODULE_ID")
-    @Schema(title = "业务模块ID", description = "空串表示应用本身的文档")
+    @Schema(title = "业务模块ID", description = "等于 APPLICATION_ID 时表示应用本身的文档")
     private String moduleId;
 
     @Column(name = "DOC_TYPE")
@@ -98,5 +95,12 @@ public class ApplicationDocument implements Serializable {
                 || DOC_TYPE_WORKSPACE.equals(docType)
                 || DOC_TYPE_APPLICATION_MAP.equals(docType)
                 || DOC_TYPE_TEST_STATS.equals(docType);
+    }
+
+    /**
+     * 是否为应用级文档：MODULE_ID 等于 APPLICATION_ID
+     */
+    public boolean isApplicationLevel() {
+        return StringUtils.equals(applicationId, moduleId);
     }
 }
