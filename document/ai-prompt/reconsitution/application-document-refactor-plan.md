@@ -401,3 +401,11 @@ UPDATE F_APPLICATION_DOCUMENT
 - [x] 约定变更：应用级文档 `MODULE_ID = APPLICATION_ID`（原空串方案废弃，SQL 含 7.1 修正语句）；`DOC_ID` 确定性主键 `Md5Encoder.encode(UTF-8)` 与 MySQL `MD5()` 同为小写 hex，口径一致。
 - [x] 验证：`mvn -o -q -f locode-platform-core/pom.xml compile -DskipTests` 通过（exit=0）。
 - 提交：`8b09615ba`（PO 新增）、`3ab096b74`（四层结构 + 约定变更）。
+
+### 阶段 1 — 存储改道与 WorkspaceSync 重新设计（已完成，2026-09-07）
+
+- [x] 后端：旧 5 端点删除；`WorkspaceSyncManagerImpl` 存储通道重写为 `workspace` 文档（LockedWorkspace 简化为文档行 + insert-or-lock-update）；新增 `GET/PUT /app/workspace/{appId}/fileTree` 语义端点；`ApplicationMapManager(Impl)` 抽离（applicationMap 文档行 + 乐观 revision）；`publishModuleTables` 改读 tableDesign 文档 + `TableDesignJsonUtils` 静态解析；模块删除级联清理文档；`WorkspaceSyncConflictException` 删除（冲突负载改放 `ObjectException.objectData`，HTTP 409 语义不变）；废弃 `updateModuleDesignDoc` 删除；ModuleInfoDao/ApplicationInfoDao 专用 SQL 删除。
+- [x] 前端：`database-resources.ts` 三处切到 `/app/document/*`（清空改 DELETE）；`synced-vfs.ts` v1 路径切到 fileTree 端点并删除报文合并/legacy 回退/死代码约 300 行；`application-swagger.ts`、`test-center/storage.ts` 同步切换。
+- [x] 追加：应用地图 schema v1 代码全量清除（数据库确认无 v1 存量），后端只留 v2 校验，前端删除 legacy 检测/重建视图/`replaceLegacy`。
+- [x] 验证：`mvn test -DskipTests=false` 后端 applicationMap 13→11 用例通过；前端 locode-shell 413/413、applications 125/125、test-center storage 12/12、application-map 两包 18+99 通过（test-center workbench 16 个失败已用 HEAD 代码验证为存量问题，与本次无关）。
+- 提交：`61f26c372`（后端）、`0a5dccc5d`（前端）、`1961240fb`（v1 清除）。
