@@ -33,14 +33,8 @@ public class ApplicationMapManagerImpl implements ApplicationMapManager {
     private ApplicationDocumentManager applicationDocumentManager;
 
 
-    private static final Set<String> APPLICATION_MAP_V1_NODE_KINDS = Set.of(
-            "application", "entry", "menu", "page", "module", "interaction", "api");
     private static final Set<String> APPLICATION_MAP_V2_NODE_KINDS = Set.of(
             "application", "entry", "menu", "surface");
-    private static final Set<String> APPLICATION_MAP_INTERACTION_KINDS = Set.of(
-            "modal", "drawer", "confirm");
-    private static final Set<String> APPLICATION_MAP_V1_RELATIONS = Set.of(
-            "contains", "routes", "opens", "embeds", "navigates", "calls", "custom");
     private static final Set<String> APPLICATION_MAP_V2_RELATIONS = Set.of(
             "contains", "routes", "opens", "navigates", "custom");
     private static final Set<String> APPLICATION_MAP_SURFACE_KINDS = Set.of(
@@ -69,9 +63,9 @@ public class ApplicationMapManagerImpl implements ApplicationMapManager {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     "APPLICATION_MAP_EXPECTED_REVISION_REQUIRED: " + I18nSupport.getMessage("error.611.application_map_expected_revision_required"));
         }
-        int requestedSchemaVersion = requireApplicationMapSchemaVersion(request);
+        requireApplicationMapSchemaVersion(request);
         JSONObject draft = parseObject(request.get("draft"));
-        validateApplicationMapDraft(applicationId, draft, requestedSchemaVersion);
+        validateApplicationMapDraft(applicationId, draft);
         ApplicationDocument document = applicationDocumentManager.lockDocument(
                 applicationId, null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP);
         JSONObject current = parseObject(document.getDocContent());
@@ -79,23 +73,13 @@ public class ApplicationMapManagerImpl implements ApplicationMapManager {
             current = createEmptyApplicationMap(applicationId);
         }
         assertApplicationMapRevision(requireApplicationMapRevision(request), current.getIntValue("revision"));
-        int currentSchemaVersion = current.getIntValue("schemaVersion");
-        boolean replaceLegacy = request.getBooleanValue("replaceLegacy");
-        if (currentSchemaVersion != requestedSchemaVersion &&
-                !(currentSchemaVersion == 1 && requestedSchemaVersion == 2 && replaceLegacy)) {
-            throw new ObjectException(409,
-                    "APPLICATION_MAP_SCHEMA_CONFLICT: " + I18nSupport.getMessage("error.702.application_map_schema_conflict"));
-        }
 
         JSONObject next = parseObject(current);
-        next.put("schemaVersion", requestedSchemaVersion);
+        next.put("schemaVersion", 2);
         next.put("revision", current.getIntValue("revision") + 1);
         next.put("draft", JSON.parseObject(draft.toJSONString()));
         next.put("updatedAt", Instant.now().toString());
         next.put("updatedBy", currentUser.getUserCode());
-        if (currentSchemaVersion == 1 && requestedSchemaVersion == 2) {
-            next.remove("baseline");
-        }
         persistApplicationMap(document, next, currentUser);
         return next;
     }
@@ -115,8 +99,7 @@ public class ApplicationMapManagerImpl implements ApplicationMapManager {
         }
         assertApplicationMapRevision(requireApplicationMapRevision(request), current.getIntValue("revision"));
         JSONObject draft = parseObject(current.get("draft"));
-        int schemaVersion = current.getIntValue("schemaVersion");
-        validateApplicationMapDraft(applicationId, draft, schemaVersion);
+        validateApplicationMapDraft(applicationId, draft);
         JSONObject previousBaseline = parseObject(current.get("baseline"));
         JSONObject baseline = new JSONObject();
         baseline.put("version", previousBaseline.getIntValue("version") + 1);
@@ -125,7 +108,7 @@ public class ApplicationMapManagerImpl implements ApplicationMapManager {
         baseline.put("graph", JSON.parseObject(draft.toJSONString()));
 
         JSONObject next = parseObject(current);
-        next.put("schemaVersion", schemaVersion);
+        next.put("schemaVersion", 2);
         next.put("revision", current.getIntValue("revision") + 1);
         next.put("baseline", baseline);
         next.put("updatedAt", Instant.now().toString());
@@ -152,15 +135,17 @@ public class ApplicationMapManagerImpl implements ApplicationMapManager {
         return number.intValue();
     }
 
-    private int requireApplicationMapSchemaVersion(JSONObject request) {
+    /**
+     * 只接受 schemaVersion 2（v1 已于 2026-09 全量清除，存量数据库无 v1 文档）
+     */
+    private void requireApplicationMapSchemaVersion(JSONObject request) {
         Object value = request.get("schemaVersion");
         if (!(value instanceof Number number) ||
-                (number.intValue() != 1 && number.intValue() != 2) ||
+                number.intValue() != 2 ||
                 number.doubleValue() != number.intValue()) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     "APPLICATION_MAP_SCHEMA_VERSION_INVALID: " + I18nSupport.getMessage("error.611.application_map_schema_version_invalid"));
         }
-        return number.intValue();
     }
 
     private void persistApplicationMap(ApplicationDocument document, JSONObject applicationMap,
@@ -193,92 +178,10 @@ public class ApplicationMapManagerImpl implements ApplicationMapManager {
         return state;
     }
 
-    private void validateApplicationMapDraft(String applicationId, JSONObject draft, int schemaVersion) {
-        if (schemaVersion == 1) {
-            validateApplicationMapDraftV1(applicationId, draft);
-        } else if (schemaVersion == 2) {
-            validateApplicationMapDraftV2(applicationId, draft);
-        } else {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_SCHEMA_VERSION_INVALID: " + I18nSupport.getMessage("error.611.application_map_schema_version_unsupported"));
-        }
-    }
-
-    private void validateApplicationMapDraftV1(String applicationId, JSONObject draft) {
-        if (draft.isEmpty() || !applicationId.equals(draft.getString("applicationId"))) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_APPLICATION_MISMATCH: " + I18nSupport.getMessage("error.611.application_map_application_mismatch"));
-        }
-        if (StringUtils.isBlank(draft.getString("id")) || StringUtils.isBlank(draft.getString("name")) ||
-                !("horizontal".equals(draft.getString("layoutDirection")) ||
-                        "vertical".equals(draft.getString("layoutDirection")))) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_GRAPH_INVALID: " + I18nSupport.getMessage("error.611.application_map_graph_invalid"));
-        }
-        JSONObject viewport = draft.getJSONObject("viewport");
-        if (viewport == null || !isFiniteNumber(viewport.get("x")) ||
-                !isFiniteNumber(viewport.get("y")) || !isFiniteNumber(viewport.get("zoom")) ||
-                ((Number) viewport.get("zoom")).doubleValue() <= 0 ||
-                !(draft.get("showApiNodes") instanceof Boolean)) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_VIEWPORT_INVALID: " + I18nSupport.getMessage("error.611.application_map_viewport_showapinodes_invalid"));
-        }
-        JSONArray nodes = draft.getJSONArray("nodes");
-        JSONArray edges = draft.getJSONArray("edges");
-        JSONArray ignoredSourceKeys = draft.getJSONArray("ignoredSourceKeys");
-        JSONArray diagnostics = draft.getJSONArray("diagnostics");
-        JSONArray unlinkedResources = draft.getJSONArray("unlinkedResources");
-        if (nodes == null || edges == null || ignoredSourceKeys == null ||
-                diagnostics == null || unlinkedResources == null ||
-                !isNonBlankStringArray(ignoredSourceKeys) ||
-                !isValidApplicationMapDiagnostics(diagnostics) ||
-                !isValidApplicationMapUnlinkedResources(unlinkedResources)) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "APPLICATION_MAP_GRAPH_INVALID: " + I18nSupport.getMessage("error.611.application_map_collections_invalid"));
-        }
-        Set<String> nodeIds = new HashSet<>();
-        for (int index = 0; index < nodes.size(); index++) {
-            JSONObject node = nodes.getJSONObject(index);
-            String nodeId = node == null ? null : node.getString("id");
-            String kind = node == null ? null : node.getString("kind");
-            JSONObject position = node == null ? null : node.getJSONObject("position");
-            JSONObject spec = node == null ? null : node.getJSONObject("spec");
-            if (StringUtils.isBlank(nodeId) || !APPLICATION_MAP_V1_NODE_KINDS.contains(kind) ||
-                    !nodeIds.add(nodeId) || StringUtils.isBlank(node.getString("title")) ||
-                    !isFiniteNumber(position == null ? null : position.get("x")) ||
-                    !isFiniteNumber(position == null ? null : position.get("y")) ||
-                    !APPLICATION_MAP_SYNC_STATUSES.contains(node.getString("syncStatus")) ||
-                    !isValidApplicationMapSpec(spec) ||
-                    !isValidApplicationMapBinding(node.get("binding")) ||
-                    !isValidApplicationMapObserved(node.get("observed")) ||
-                    !isOptionalBoolean(node, "collapsed")) {
-                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        "APPLICATION_MAP_NODE_INVALID: " + I18nSupport.getMessage("error.611.application_map_node_invalid"));
-            }
-            if ("interaction".equals(kind) &&
-                    !APPLICATION_MAP_INTERACTION_KINDS.contains(node.getString("interactionKind"))) {
-                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        "APPLICATION_MAP_INTERACTION_INVALID: " + I18nSupport.getMessage("error.611.application_map_interaction_invalid"));
-            }
-        }
-        Set<String> edgeIds = new HashSet<>();
-        for (int index = 0; index < edges.size(); index++) {
-            JSONObject edge = edges.getJSONObject(index);
-            if (edge == null || StringUtils.isBlank(edge.getString("id")) ||
-                    !edgeIds.add(edge.getString("id")) ||
-                    !nodeIds.contains(edge.getString("source")) ||
-                    !nodeIds.contains(edge.getString("target")) ||
-                    !APPLICATION_MAP_V1_RELATIONS.contains(edge.getString("relation")) ||
-                    !APPLICATION_MAP_EDGE_ORIGINS.contains(edge.getString("origin")) ||
-                    !isOptionalEnum(edge, "syncStatus", APPLICATION_MAP_SYNC_STATUSES) ||
-                    !isOptionalString(edge, "label") || !isOptionalString(edge, "sourceKey")) {
-                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        "APPLICATION_MAP_EDGE_INVALID: " + I18nSupport.getMessage("error.611.application_map_edge_invalid"));
-            }
-        }
-    }
-
-    private void validateApplicationMapDraftV2(String applicationId, JSONObject draft) {
+    /**
+     * 校验应用地图草稿（schemaVersion 2：界面 + 功能点 + 实现资源模型）
+     */
+    private void validateApplicationMapDraft(String applicationId, JSONObject draft) {
         if (draft.isEmpty() || !applicationId.equals(draft.getString("applicationId"))) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     "APPLICATION_MAP_APPLICATION_MISMATCH: " + I18nSupport.getMessage("error.611.application_map_application_mismatch"));
@@ -555,49 +458,6 @@ public class ApplicationMapManagerImpl implements ApplicationMapManager {
         }
         return references;
     }
-
-    private boolean isValidApplicationMapSpec(JSONObject spec) {
-        if (spec == null || !(spec.get("summaryMarkdown") instanceof String) ||
-                !(spec.get("implementationMarkdown") instanceof String) ||
-                !isValidApplicationMapFields(spec.getJSONArray("fields")) ||
-                !isValidApplicationMapAcceptance(spec.getJSONArray("acceptanceCriteria"))) {
-            return false;
-        }
-        Object apiValue = spec.get("api");
-        return apiValue == null || isValidApplicationMapApi(apiValue);
-    }
-
-    private boolean isValidApplicationMapFields(JSONArray fields) {
-        if (fields == null) {
-            return false;
-        }
-        for (int index = 0; index < fields.size(); index++) {
-            JSONObject field = fields.getJSONObject(index);
-            if (field == null || StringUtils.isBlank(field.getString("id")) ||
-                    StringUtils.isBlank(field.getString("name")) ||
-                    !isOptionalString(field, "label") || !isOptionalString(field, "type") ||
-                    !isOptionalBoolean(field, "required") ||
-                    !isOptionalString(field, "description")) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private boolean isValidApplicationMapAcceptance(JSONArray criteria) {
-        if (criteria == null) {
-            return false;
-        }
-        for (int index = 0; index < criteria.size(); index++) {
-            JSONObject criterion = criteria.getJSONObject(index);
-            if (criterion == null || StringUtils.isBlank(criterion.getString("id")) ||
-                    !(criterion.get("text") instanceof String)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     private boolean isValidApplicationMapApi(Object value) {
         if (!(value instanceof JSONObject api)) {
             return false;
@@ -618,25 +478,6 @@ public class ApplicationMapManagerImpl implements ApplicationMapManager {
                 StringUtils.isNotBlank(binding.getString("sourceKey")) &&
                 isOptionalString(binding, "fileId") && isOptionalString(binding, "path") &&
                 isOptionalString(binding, "schemaPath");
-    }
-
-    private boolean isValidApplicationMapObserved(Object value) {
-        if (value == null) {
-            return true;
-        }
-        if (!(value instanceof JSONObject observed)) {
-            return false;
-        }
-        Object fields = observed.get("fields");
-        Object api = observed.get("api");
-        Object metadata = observed.get("metadata");
-        return StringUtils.isNotBlank(observed.getString("fingerprint")) &&
-                StringUtils.isNotBlank(observed.getString("scannedAt")) &&
-                isOptionalString(observed, "title") && isOptionalString(observed, "summary") &&
-                (fields == null || fields instanceof JSONArray &&
-                        isValidApplicationMapFields((JSONArray) fields)) &&
-                (api == null || isValidApplicationMapApi(api)) &&
-                (metadata == null || metadata instanceof JSONObject);
     }
 
     private boolean isValidApplicationMapDiagnostics(JSONArray diagnostics) {

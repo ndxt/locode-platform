@@ -3,9 +3,8 @@ import {
   createEmptyApplicationMapState,
   normalizeApplicationMapState,
   validateApplicationMapState,
-  type ApplicationMapAnyState,
-  type ApplicationMapGraph,
   type ApplicationMapState,
+  type ApplicationMapGraph,
 } from '@shenbi/application-map';
 import { getPluginBackendAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 
@@ -19,10 +18,10 @@ function unwrapPayload(value: unknown): unknown {
   return value;
 }
 
-function asState(value: unknown, applicationId: string): ApplicationMapAnyState {
+function asState(value: unknown, applicationId: string): ApplicationMapState {
   const payload = unwrapPayload(value);
   if (!isRecord(payload)) return createEmptyApplicationMapState(applicationId);
-  const state = payload as unknown as ApplicationMapAnyState;
+  const state = payload as unknown as ApplicationMapState;
   const validation = validateApplicationMapState(state);
   if (!validation.ok) {
     throw new Error(validation.issues.map((item) => item.message).join('；'));
@@ -35,7 +34,7 @@ function asState(value: unknown, applicationId: string): ApplicationMapAnyState 
 export async function loadApplicationMap(
   context: PluginContext,
   applicationId: string,
-): Promise<ApplicationMapAnyState> {
+): Promise<ApplicationMapState> {
   const backend = getPluginBackendAccess(context);
   const response = await backend.request<unknown>(
     `/app/module/applicationMap/${encodeURIComponent(applicationId)}`,
@@ -48,7 +47,6 @@ export async function saveApplicationMapDraft(
   applicationId: string,
   expectedRevision: number,
   draft: ApplicationMapGraph,
-  replaceLegacy = false,
 ): Promise<ApplicationMapState> {
   const backend = getPluginBackendAccess(context);
   const response = await backend.request<unknown>(
@@ -59,7 +57,6 @@ export async function saveApplicationMapDraft(
         expectedRevision,
         schemaVersion: APPLICATION_MAP_SCHEMA_VERSION,
         draft,
-        ...(replaceLegacy ? { replaceLegacy: true } : {}),
       },
     },
   );

@@ -1,4 +1,3 @@
-export const APPLICATION_MAP_LEGACY_SCHEMA_VERSION = 1 as const;
 export const APPLICATION_MAP_SCHEMA_VERSION = 2 as const;
 
 export type ApplicationMapSyncStatus = 'planned' | 'in-sync' | 'unreviewed' | 'drift' | 'missing';
@@ -222,124 +221,11 @@ export interface ApplicationMapStateV2 {
 
 export type ApplicationMapState = ApplicationMapStateV2;
 
-/* -------------------------------------------------------------------------- */
-/* Legacy v1 boundary types. They are read/export/save compatibility only.    */
-/* -------------------------------------------------------------------------- */
-
-export interface ApplicationMapFieldSpecV1 {
-  id: string;
-  name: string;
-  label?: string | undefined;
-  type?: string | undefined;
-  required?: boolean | undefined;
-  description?: string | undefined;
-}
-
-/** @deprecated v1 only. */
-export type ApplicationMapFieldSpec = ApplicationMapFieldSpecV1;
-
-export interface ApplicationMapAcceptanceCriterionV1 {
-  id: string;
-  text: string;
-}
-
-/** @deprecated v1 only. */
-export type ApplicationMapAcceptanceCriterion = ApplicationMapAcceptanceCriterionV1;
-
-export interface ApplicationMapNodeSpecV1 {
-  summaryMarkdown: string;
-  implementationMarkdown: string;
-  fields: ApplicationMapFieldSpecV1[];
-  acceptanceCriteria: ApplicationMapAcceptanceCriterionV1[];
-  api?: ApplicationMapApiContract | undefined;
-}
-
-/** @deprecated v1 only. */
-export type ApplicationMapNodeSpec = ApplicationMapNodeSpecV1;
-
-export interface ApplicationMapObservedFactsV1 {
-  fingerprint: string;
-  scannedAt: string;
-  title?: string | undefined;
-  summary?: string | undefined;
-  fields?: ApplicationMapFieldSpecV1[] | undefined;
-  api?: ApplicationMapApiContract | undefined;
-  metadata?: Record<string, unknown> | undefined;
-}
-
-export interface ApplicationMapNodeV1 {
-  id: string;
-  kind: 'application' | 'entry' | 'menu' | 'page' | 'module' | 'interaction' | 'api';
-  interactionKind?: 'modal' | 'drawer' | 'confirm' | undefined;
-  title: string;
-  position: ApplicationMapPoint;
-  spec: ApplicationMapNodeSpecV1;
-  binding?: ApplicationMapSourceBinding | undefined;
-  observed?: ApplicationMapObservedFactsV1 | undefined;
-  syncStatus: ApplicationMapSyncStatus;
-  collapsed?: boolean | undefined;
-}
-
-export interface ApplicationMapEdgeV1 {
-  id: string;
-  source: string;
-  target: string;
-  relation: 'contains' | 'routes' | 'opens' | 'embeds' | 'navigates' | 'calls' | 'custom';
-  label?: string | undefined;
-  origin: ApplicationMapOrigin;
-  sourceKey?: string | undefined;
-  syncStatus?: ApplicationMapSyncStatus | undefined;
-}
-
-export interface ApplicationMapGraphV1 {
-  id: string;
-  applicationId: string;
-  name: string;
-  layoutDirection: 'horizontal' | 'vertical';
-  viewport: ApplicationMapViewport;
-  showApiNodes: boolean;
-  nodes: ApplicationMapNodeV1[];
-  edges: ApplicationMapEdgeV1[];
-  ignoredSourceKeys: string[];
-  diagnostics: ApplicationMapDiagnostic[];
-  unlinkedResources: ApplicationMapUnlinkedResource[];
-}
-
-export interface ApplicationMapStateV1 {
-  schemaVersion: typeof APPLICATION_MAP_LEGACY_SCHEMA_VERSION;
-  revision: number;
-  draft: ApplicationMapGraphV1;
-  baseline?:
-    | {
-        version: number;
-        confirmedAt: string;
-        confirmedBy: string;
-        graph: ApplicationMapGraphV1;
-      }
-    | undefined;
-  updatedAt?: string | undefined;
-  updatedBy?: string | undefined;
-}
-
-export type ApplicationMapAnyGraph = ApplicationMapGraphV1 | ApplicationMapGraphV2;
-export type ApplicationMapAnyState = ApplicationMapStateV1 | ApplicationMapStateV2;
-
-export interface ApplicationMapSaveRequestV2 {
+export interface ApplicationMapSaveRequest {
   expectedRevision: number;
   schemaVersion: typeof APPLICATION_MAP_SCHEMA_VERSION;
-  draft: ApplicationMapGraphV2;
-  /** Required only for an explicitly confirmed v1 -> v2 replacement. */
-  replaceLegacy?: boolean | undefined;
+  draft: ApplicationMapGraph;
 }
-
-export interface ApplicationMapSaveRequestV1 {
-  expectedRevision: number;
-  schemaVersion: typeof APPLICATION_MAP_LEGACY_SCHEMA_VERSION;
-  draft: ApplicationMapGraphV1;
-  replaceLegacy?: never;
-}
-
-export type ApplicationMapSaveRequest = ApplicationMapSaveRequestV1 | ApplicationMapSaveRequestV2;
 
 export interface ApplicationMapConfirmBaselineRequest {
   expectedRevision: number;

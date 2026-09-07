@@ -6,7 +6,6 @@ import type {
   ApplicationMapPlanSession,
   ApplicationMapNode,
   ApplicationMapNodeKind,
-  ApplicationMapStateV1,
   ApplicationMapState,
   ApplicationMapSurfaceKind,
 } from '@shenbi/application-map';
@@ -63,13 +62,11 @@ export interface ApplicationMapEditorController {
   realize: (scope: 'page' | 'api' | 'all') => Promise<void>;
   applyPlanSession: (session: ApplicationMapPlanSession) => void;
   controlPlan: (action: 'pause' | 'resume' | 'discard') => Promise<void>;
-  rebuildLegacy: () => Promise<void>;
 }
 
 export interface ApplicationMapEditorSnapshot {
   applicationId?: string | undefined;
   state?: ApplicationMapState | undefined;
-  legacyState?: ApplicationMapStateV1 | undefined;
   /** Indexed live model used by production panels without materializing a wire graph. */
   runtime?: ApplicationMapRuntime | undefined;
   /**

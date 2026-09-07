@@ -44,10 +44,10 @@ import {
   Undo2,
 } from 'lucide-react';
 import {
+  APPLICATION_MAP_SCHEMA_VERSION,
   cloneApplicationMapValue,
   createEmptyApplicationMapFeaturePoint,
   createEmptyApplicationMapMenuItem,
-  isLegacyApplicationMapState,
   mergeObservedApplicationMap,
   type ApplicationMapEdge,
   type ApplicationMapFeaturePoint,
@@ -60,7 +60,6 @@ import {
   type ApplicationMapNodeKind,
   type ApplicationMapRelation,
   type ApplicationMapState,
-  type ApplicationMapStateV1,
   type ApplicationMapSurfaceKind,
 } from '@shenbi/application-map';
 import {
@@ -508,7 +507,6 @@ function ApplicationMapWorkspaceInner({
   const applicationIdRef = useRef(applicationId);
   applicationIdRef.current = applicationId;
   const [serverState, setServerState] = useState<ApplicationMapState>();
-  const [legacyState, setLegacyState] = useState<ApplicationMapStateV1>();
   const [runtime, setRuntime] = useState<ApplicationMapRuntime>();
   const [flowNodes, setFlowNodes] = useState<MapFlowNode[]>([]);
   const [flowEdges, setFlowEdges] = useState<MapFlowEdge[]>([]);
@@ -582,7 +580,6 @@ function ApplicationMapWorkspaceInner({
   const pendingZoomRef = useRef(1);
   const positionCommitFrameRef = useRef<number | undefined>(undefined);
   const serverStateRef = useRef<ApplicationMapState | undefined>(undefined);
-  const legacyStateRef = useRef<ApplicationMapStateV1 | undefined>(undefined);
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
   const activeWriteRequestRef = useRef<object | undefined>(undefined);
@@ -1551,11 +1548,8 @@ function ApplicationMapWorkspaceInner({
           latestRuntime &&
           previewSession &&
           previewSession.applicationId === applicationId &&
-          previewSession.status !== 'discarded' &&
-          !isLegacyApplicationMapState(nextState)
+          previewSession.status !== 'discarded'
         ) {
-          legacyStateRef.current = undefined;
-          setLegacyState(undefined);
           serverStateRef.current = nextState;
           setServerState(nextState);
           initializeBaselineDiff(latestRuntime, nextState.baseline?.graph);
@@ -1573,26 +1567,10 @@ function ApplicationMapWorkspaceInner({
           feedback.notifications?.info?.('加载期间本地地图已修改，已保留本地草稿');
           return;
         }
-        if (isLegacyApplicationMapState(nextState)) {
-          legacyStateRef.current = nextState;
-          setLegacyState(nextState);
-          serverStateRef.current = undefined;
-          setServerState(undefined);
-          runtimeRef.current = undefined;
-          outlineRuntimeRef.current = undefined;
-          setRuntime(undefined);
-          replaceFlowNodes([]);
-          nodeIndex.reset([]);
-          edgeIndex.reset([], []);
-          historyRef.current.clear();
-          applySelectedNodeId(undefined);
-          setBaselineDiff(undefined);
-          setConflict(false);
-          setRemoteUpdateAvailable(false);
+        if (nextState.schemaVersion !== APPLICATION_MAP_SCHEMA_VERSION) {
+          setError('服务器上的应用地图是不受支持的旧版本（schema v1），请清理后重新扫描');
           return;
         }
-        legacyStateRef.current = undefined;
-        setLegacyState(undefined);
         serverStateRef.current = nextState;
         setServerState(nextState);
         installRuntime(
@@ -1824,72 +1802,6 @@ function ApplicationMapWorkspaceInner({
     fitApplicationMap,
     installRuntime,
     invalidatePendingLoadForLocalInteraction,
-    pluginContext,
-    scanning,
-  ]);
-
-  const rebuildLegacy = useCallback(async () => {
-    const legacy = legacyStateRef.current;
-    if (!applicationId || !legacy || scanning || savingRef.current) return;
-    const accepted = await feedback.dialogs?.confirm?.(
-      '重新扫描会创建全新的 v2 地图，旧地图的人工说明、布局和基线不会迁移。建议先导出旧版 JSON。是否继续？',
-    );
-    if (accepted === false) return;
-    const controller = new AbortController();
-    scanAbortRef.current?.abort();
-    scanAbortRef.current = controller;
-    setScanning(true);
-    setError(undefined);
-    try {
-      const rawGraph = await scanApplicationMap(pluginContext, {
-        applicationId,
-        applicationName: applicationName ?? legacy.draft.name.replace(/\s*·\s*应用地图$/, ''),
-        layout: false,
-      });
-      const rebuilt = await layoutApplicationMapGraphAsync(
-        rawGraph,
-        'horizontal',
-        controller.signal,
-      );
-      if (controller.signal.aborted || !mountedRef.current) return;
-      const nextState = await saveApplicationMapDraft(
-        pluginContext,
-        applicationId,
-        legacy.revision,
-        rebuilt,
-        true,
-      );
-      if (controller.signal.aborted || !mountedRef.current) return;
-      legacyStateRef.current = undefined;
-      setLegacyState(undefined);
-      serverStateRef.current = nextState;
-      setServerState(nextState);
-      installRuntime(createApplicationMapRuntime(nextState.draft), true, nextState.baseline?.graph);
-      feedback.notifications?.success?.(
-        `v2 地图重建完成：${rebuilt.nodes.length} 个界面节点，${rebuilt.nodes.reduce(
-          (count, node) => count + (node.kind === 'surface' ? node.features.length : 0),
-          0,
-        )} 个功能点`,
-      );
-      requestAnimationFrame(() => fitApplicationMap(260));
-    } catch (nextError) {
-      if ((nextError as { name?: string }).name !== 'AbortError' && mountedRef.current) {
-        if (isApplicationMapRevisionConflict(nextError)) setConflict(true);
-        setError(nextError instanceof Error ? nextError.message : String(nextError));
-      }
-    } finally {
-      if (scanAbortRef.current === controller) {
-        scanAbortRef.current = undefined;
-        if (mountedRef.current) setScanning(false);
-      }
-    }
-  }, [
-    applicationId,
-    applicationName,
-    feedback.dialogs,
-    feedback.notifications,
-    fitApplicationMap,
-    installRuntime,
     pluginContext,
     scanning,
   ]);
@@ -2902,7 +2814,6 @@ function ApplicationMapWorkspaceInner({
       realize,
       applyPlanSession,
       controlPlan,
-      rebuildLegacy,
     }),
     [
       addNode,
@@ -2921,7 +2832,6 @@ function ApplicationMapWorkspaceInner({
       exportDraft,
       focusNode,
       redo,
-      rebuildLegacy,
       realize,
       restoreBaseline,
       save,
@@ -2979,7 +2889,6 @@ function ApplicationMapWorkspaceInner({
     setApplicationMapEditorSnapshot({
       applicationId,
       state: serverState,
-      legacyState,
       runtime,
       outlineRuntime: outlineRuntimeRef.current,
       baselineDiff,
@@ -3015,7 +2924,6 @@ function ApplicationMapWorkspaceInner({
     loading,
     planSession,
     implementationExpanded,
-    legacyState,
     remoteUpdateAvailable,
     runtime,
     saving,
@@ -3542,46 +3450,6 @@ function ApplicationMapWorkspaceInner({
       <div className="application-map-workspace__blocking">
         <LoaderCircle className="is-spinning" /> 正在加载应用地图…
       </div>
-    );
-  }
-
-  if (legacyState) {
-    return (
-      <section className="application-map-legacy">
-        <div className="application-map-legacy__card">
-          <AlertTriangle size={28} />
-          <h2>检测到旧版应用地图</h2>
-          <p>
-            当前服务器保存的是 schema v1 技术资源图。v2 使用“界面 → 功能点 → 实现资源”模型，
-            不会自动迁移旧版的人工说明、位置和基线。
-          </p>
-          {error ? (
-            <div className="application-map-banner application-map-banner--danger">{error}</div>
-          ) : null}
-          <div className="application-map-legacy__actions">
-            <button
-              type="button"
-              onClick={() => downloadJson(legacyState, `${applicationId}-application-map-v1.json`)}
-            >
-              <Download size={14} /> 导出旧版 JSON
-            </button>
-            <button
-              type="button"
-              className="is-primary"
-              disabled={scanning}
-              onClick={() => void rebuildLegacy()}
-            >
-              {scanning ? (
-                <LoaderCircle size={14} className="is-spinning" />
-              ) : (
-                <ScanSearch size={14} />
-              )}
-              重新扫描并重建 v2
-            </button>
-          </div>
-          <small>只有扫描与保存全部成功后，服务器上的 v1 才会被替换。</small>
-        </div>
-      </section>
     );
   }
 

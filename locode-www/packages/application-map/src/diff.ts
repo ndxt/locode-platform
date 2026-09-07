@@ -1,6 +1,5 @@
 import type {
   ApplicationMapEdge,
-  ApplicationMapAnyGraph,
   ApplicationMapFeaturePoint,
   ApplicationMapGraph,
   ApplicationMapGraphDiff,
@@ -130,8 +129,8 @@ export function isApplicationMapDiffEmpty(diff: ApplicationMapGraphDiff): boolea
 }
 
 export function diffApplicationMapGraphsVersioned(
-  before: ApplicationMapAnyGraph,
-  after: ApplicationMapAnyGraph,
+  before: ApplicationMapGraph,
+  after: ApplicationMapGraph,
 ): ApplicationMapGraphDiff {
   const beforeV2 = 'implementationResources' in before;
   const afterV2 = 'implementationResources' in after;

@@ -9,7 +9,6 @@ import {
   createEmptyApplicationMapGraph,
   markApplicationMapPlanStaged,
   type ApplicationMapState,
-  type ApplicationMapStateV1,
 } from '@shenbi/application-map';
 import type {
   CanvasRendererHostRuntime,
@@ -194,26 +193,6 @@ function createState(): ApplicationMapState {
   };
 }
 
-function createLegacyState(): ApplicationMapStateV1 {
-  return {
-    schemaVersion: 1,
-    revision: 7,
-    draft: {
-      id: 'app-1_application_map',
-      applicationId: 'app-1',
-      name: '旧版应用地图',
-      layoutDirection: 'horizontal',
-      viewport: { x: 0, y: 0, zoom: 1 },
-      showApiNodes: true,
-      nodes: [],
-      edges: [],
-      ignoredSourceKeys: [],
-      diagnostics: [],
-      unlinkedResources: [],
-    },
-  };
-}
-
 function createHarness(
   options: {
     conflictOnSave?: boolean;
@@ -303,30 +282,6 @@ afterEach(() => {
 });
 
 describe('ApplicationMapWorkspace', () => {
-  it('guards a v1 map behind explicit rebuild confirmation and allows cancellation', async () => {
-    const harness = createHarness({
-      initialState: createLegacyState() as unknown as ApplicationMapState,
-    });
-    harness.confirm.mockResolvedValue(false);
-    const rendered = render(
-      <ApplicationMapWorkspace pluginContext={harness.context} tab={harness.tab} />,
-    );
-
-    expect(await rendered.findByText('检测到旧版应用地图')).toBeTruthy();
-    expect(rendered.getByText('导出旧版 JSON')).toBeTruthy();
-    expect(rendered.queryByTestId('application-map-flow')).toBeNull();
-
-    fireEvent.click(rendered.getByRole('button', { name: /重新扫描并重建 v2/ }));
-    await waitFor(() => expect(harness.confirm).toHaveBeenCalledTimes(1));
-    expect(
-      harness.request.mock.calls.filter(
-        ([path, options]) =>
-          path === '/app/module/applicationMap/app-1' && options?.method === 'PUT',
-      ),
-    ).toHaveLength(0);
-    expect(rendered.getByText('检测到旧版应用地图')).toBeTruthy();
-  });
-
   it('recovers a staged plan published before mount and offers an explicit commit action', async () => {
     const initialState = createState();
     const proposal = cloneApplicationMapValue(initialState.draft);

@@ -150,55 +150,6 @@ class ApplicationMapManagerImplTest {
     }
 
     @Test
-    void onlyAllowsExplicitLegacyReplacementAndClearsTheOldBaseline() {
-        JSONObject legacyDraft = JSONObject.of(
-                "id", "app-1_application_map", "applicationId", "app-1", "name", "旧地图",
-                "layoutDirection", "horizontal", "viewport", JSONObject.of("x", 0, "y", 0, "zoom", 1),
-                "showApiNodes", false, "nodes", new JSONArray(), "edges", new JSONArray(),
-                "ignoredSourceKeys", new JSONArray(), "diagnostics", new JSONArray(),
-                "unlinkedResources", new JSONArray());
-        JSONObject legacyState = JSONObject.of(
-                "schemaVersion", 1, "revision", 4, "draft", legacyDraft,
-                "baseline", JSONObject.of("version", 3, "graph", legacyDraft));
-        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
-                .thenReturn(documentWithMap(legacyState));
-
-        JSONObject ordinary = JSONObject.of(
-                "expectedRevision", 4, "schemaVersion", 2, "draft", draft());
-        ObjectException rejected = assertThrows(ObjectException.class,
-                () -> manager.updateApplicationMap("app-1", ordinary, user));
-        assertTrue(rejected.getMessage().contains("APPLICATION_MAP_SCHEMA_CONFLICT"));
-
-        ordinary.put("replaceLegacy", true);
-        JSONObject replaced = manager.updateApplicationMap("app-1", ordinary, user);
-        assertEquals(2, replaced.getIntValue("schemaVersion"));
-        assertEquals(5, replaced.getIntValue("revision"));
-        assertFalse(replaced.containsKey("baseline"));
-    }
-
-    @Test
-    void keepsLegacySameVersionSaveCompatible() {
-        JSONObject legacyDraft = JSONObject.of(
-                "id", "app-1_application_map", "applicationId", "app-1", "name", "旧地图",
-                "layoutDirection", "horizontal", "viewport", JSONObject.of("x", 0, "y", 0, "zoom", 1),
-                "showApiNodes", false, "nodes", new JSONArray(), "edges", new JSONArray(),
-                "ignoredSourceKeys", new JSONArray(), "diagnostics", new JSONArray(),
-                "unlinkedResources", new JSONArray());
-        JSONObject legacyState = JSONObject.of(
-                "schemaVersion", 1, "revision", 2, "draft", legacyDraft);
-        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
-                .thenReturn(documentWithMap(legacyState));
-
-        JSONObject saved = manager.updateApplicationMap(
-                "app-1",
-                JSONObject.of("expectedRevision", 2, "schemaVersion", 1, "draft", legacyDraft),
-                user);
-
-        assertEquals(1, saved.getIntValue("schemaVersion"));
-        assertEquals(3, saved.getIntValue("revision"));
-    }
-
-    @Test
     void confirmsOnlyTheLatestDraftAndIncrementsBaselineVersion() {
         JSONObject state = mapState(4);
         state.put("baseline", JSONObject.of("version", 2, "graph", draft()));

@@ -1,11 +1,7 @@
 import {
-  APPLICATION_MAP_LEGACY_SCHEMA_VERSION,
   APPLICATION_MAP_SCHEMA_VERSION,
-  type ApplicationMapAnyState,
   type ApplicationMapGraph,
-  type ApplicationMapGraphV1,
-  type ApplicationMapStateV1,
-  type ApplicationMapStateV2,
+  type ApplicationMapState,
   type ApplicationMapValidationIssue,
   type ApplicationMapValidationResult,
 } from './types';
@@ -14,24 +10,6 @@ const NODE_KINDS = new Set(['application', 'entry', 'menu', 'surface']);
 const SURFACE_KINDS = new Set(['page', 'modal', 'drawer']);
 const RELATIONS = new Set(['contains', 'routes', 'opens', 'navigates', 'custom']);
 const PRESENTATIONS = new Set(['page', 'modal', 'drawer']);
-const LEGACY_NODE_KINDS = new Set([
-  'application',
-  'entry',
-  'menu',
-  'page',
-  'module',
-  'interaction',
-  'api',
-]);
-const LEGACY_RELATIONS = new Set([
-  'contains',
-  'routes',
-  'opens',
-  'embeds',
-  'navigates',
-  'calls',
-  'custom',
-]);
 const SYNC_STATUSES = new Set(['planned', 'in-sync', 'unreviewed', 'drift', 'missing']);
 const BINDING_TYPES = new Set(['application', 'menu', 'file', 'schema-node', 'action']);
 const ORIGINS = new Set(['manual', 'scan', 'ai']);
@@ -634,58 +612,6 @@ export function validateApplicationMapGraph(
 }
 
 /** Full v1 validation is kept at the storage/MCP boundary only. */
-export function validateApplicationMapGraphV1(
-  graph: ApplicationMapGraphV1,
-): ApplicationMapValidationResult {
-  const issues: ApplicationMapValidationIssue[] = [];
-  if (!isRecord(graph)) {
-    return {
-      ok: false,
-      issues: [{ severity: 'error', code: 'MAP_GRAPH_REQUIRED', message: '地图草稿不能为空' }],
-    };
-  }
-  validateCommonGraphFields(graph, issues);
-  if (typeof graph.showApiNodes !== 'boolean') {
-    issue(issues, 'MAP_API_VISIBILITY_INVALID', 'showApiNodes 必须是布尔值', 'showApiNodes');
-  }
-  const nodeIds = new Set<string>();
-  if (Array.isArray(graph.nodes)) {
-    graph.nodes.forEach((node, index) => {
-      const target = `nodes[${index}]`;
-      if (!isRecord(node) || !isNonBlankString(node.id)) {
-        issue(issues, 'MAP_NODE_INVALID', '旧版节点结构无效', target);
-        return;
-      }
-      if (nodeIds.has(node.id))
-        issue(issues, 'MAP_NODE_ID_DUPLICATE', `节点 id 重复：${node.id}`, target);
-      nodeIds.add(node.id);
-      if (!LEGACY_NODE_KINDS.has(String(node.kind)))
-        issue(issues, 'MAP_NODE_KIND_INVALID', '旧版节点类型无效', target);
-      if (!isRecord(node.spec))
-        issue(issues, 'MAP_NODE_SPEC_INVALID', '旧版节点 spec 无效', target);
-    });
-  }
-  if (Array.isArray(graph.edges)) {
-    graph.edges.forEach((edge, index) => {
-      const target = `edges[${index}]`;
-      if (
-        !isRecord(edge) ||
-        !isNonBlankString(edge.id) ||
-        !LEGACY_RELATIONS.has(String(edge.relation))
-      ) {
-        issue(issues, 'MAP_EDGE_INVALID', '旧版关系结构无效', target);
-        return;
-      }
-      if (!nodeIds.has(String(edge.source)))
-        issue(issues, 'MAP_EDGE_SOURCE_MISSING', '旧版关系起点不存在', target);
-      if (!nodeIds.has(String(edge.target)))
-        issue(issues, 'MAP_EDGE_TARGET_MISSING', '旧版关系终点不存在', target);
-    });
-  }
-  validateDiagnosticsAndUnlinked(graph, issues);
-  return { ok: issues.length === 0, issues };
-}
-
 function validateStateEnvelope(
   state: Record<string, unknown>,
   issues: ApplicationMapValidationIssue[],
@@ -711,7 +637,7 @@ function validateStateEnvelope(
 }
 
 export function validateApplicationMapState(
-  state: ApplicationMapAnyState,
+  state: ApplicationMapState,
 ): ApplicationMapValidationResult {
   const issues: ApplicationMapValidationIssue[] = [];
   if (!isRecord(state)) {
@@ -722,21 +648,11 @@ export function validateApplicationMapState(
   }
   validateStateEnvelope(state, issues);
   if (state.schemaVersion === APPLICATION_MAP_SCHEMA_VERSION) {
-    issues.push(...validateApplicationMapGraph((state as ApplicationMapStateV2).draft).issues);
-    const baseline = (state as ApplicationMapStateV2).baseline;
+    issues.push(...validateApplicationMapGraph(state.draft).issues);
+    const baseline = state.baseline;
     if (baseline)
       issues.push(
         ...validateApplicationMapGraph(baseline.graph).issues.map((item) => ({
-          ...item,
-          target: item.target ? `baseline.graph.${item.target}` : 'baseline.graph',
-        })),
-      );
-  } else if (state.schemaVersion === APPLICATION_MAP_LEGACY_SCHEMA_VERSION) {
-    issues.push(...validateApplicationMapGraphV1((state as ApplicationMapStateV1).draft).issues);
-    const baseline = (state as ApplicationMapStateV1).baseline;
-    if (baseline)
-      issues.push(
-        ...validateApplicationMapGraphV1(baseline.graph).issues.map((item) => ({
           ...item,
           target: item.target ? `baseline.graph.${item.target}` : 'baseline.graph',
         })),
@@ -750,31 +666,4 @@ export function validateApplicationMapState(
     );
   }
   return { ok: issues.length === 0, issues };
-}
-
-export function isLegacyApplicationMapState(
-  state: ApplicationMapAnyState,
-): state is ApplicationMapStateV1 {
-  return state.schemaVersion === APPLICATION_MAP_LEGACY_SCHEMA_VERSION;
-}
-
-export function validateApplicationMapGraphForVersion(
-  graph: unknown,
-  schemaVersion: number,
-): ApplicationMapValidationResult {
-  if (schemaVersion === APPLICATION_MAP_SCHEMA_VERSION)
-    return validateApplicationMapGraph(graph as ApplicationMapGraph);
-  if (schemaVersion === APPLICATION_MAP_LEGACY_SCHEMA_VERSION)
-    return validateApplicationMapGraphV1(graph as ApplicationMapGraphV1);
-  return {
-    ok: false,
-    issues: [
-      {
-        severity: 'error',
-        code: 'MAP_SCHEMA_VERSION_UNSUPPORTED',
-        message: `不支持的地图版本：${schemaVersion}`,
-        target: 'schemaVersion',
-      },
-    ],
-  };
 }

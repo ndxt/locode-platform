@@ -3,18 +3,8 @@ import {
   type ApplicationMapFeaturePoint,
   type ApplicationMapGraph,
   type ApplicationMapMenuItem,
-  type ApplicationMapNodeSpec,
   type ApplicationMapState,
 } from './types';
-
-export function createEmptyApplicationMapNodeSpec(): ApplicationMapNodeSpec {
-  return {
-    summaryMarkdown: '',
-    implementationMarkdown: '',
-    fields: [],
-    acceptanceCriteria: [],
-  };
-}
 
 export function createEmptyApplicationMapGraph(
   applicationId: string,
