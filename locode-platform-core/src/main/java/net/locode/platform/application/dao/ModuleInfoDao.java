@@ -34,52 +34,8 @@ public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
         }, moduleInfo);
     }
 
-    public void updateModuleRequirementDesc(ModuleInfo moduleInfo) {
-        super.updateObject(new String[]{
-                "requirementDesc", "lastUpdator", "lastUpdateTime"
-        }, moduleInfo);
-    }
-
-    public void updateModuleTableDesignJson(ModuleInfo moduleInfo) {
-        super.updateObject(new String[]{
-                "tableDesignJson", "lastUpdator", "lastUpdateTime"
-        }, moduleInfo);
-    }
-
     public void deleteModule(String moduleId) {
         super.deleteObjectById(moduleId);
-    }
-
-    public String getModuleRequirementDesc(String moduleId) {
-        return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select REQUIREMENT_DESC from F_MODULE_INFO where MODULE_ID = ?",
-                new Object[]{moduleId}));
-    }
-
-    public JSONObject getModuleTableDesignJson(String moduleId) {
-        Object jsonObj = DatabaseOptUtils.getScalarObjectQuery(this,
-                "select TABLE_DESIGN_JSON from F_MODULE_INFO where MODULE_ID = ?",
-                new Object[]{moduleId});
-        String jsonStr = StringBaseOpt.castObjectToString(jsonObj);
-        if (StringUtils.isBlank(jsonStr)) {
-            return null;
-        }
-        return JSON.parseObject(jsonStr);
-    }
-
-    /**
-     * 在当前事务内锁定模块行并读取设计 JSON。工作区同步使用该方法实现
-     * “读取最新值—合并—写入”的原子提交，不需要增加数据库版本字段。
-     */
-    public JSONObject getModuleTableDesignJsonForUpdate(String moduleId) {
-        Object jsonObj = DatabaseOptUtils.getScalarObjectQuery(this,
-                "select TABLE_DESIGN_JSON from F_MODULE_INFO where MODULE_ID = ? for update",
-                new Object[]{moduleId});
-        String jsonStr = StringBaseOpt.castObjectToString(jsonObj);
-        if (StringUtils.isBlank(jsonStr)) {
-            return new JSONObject();
-        }
-        return JSON.parseObject(jsonStr);
     }
     public ModuleInfo getCommonModule(String applicationId) {
         return this.getObjectByProperties(CollectionsOpt.createHashMap(

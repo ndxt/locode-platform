@@ -10,9 +10,11 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ApplicationResourcesDao;
 import net.locode.platform.application.dao.ModuleInfoDao;
+import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.application.service.ExchangeManager;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
@@ -58,6 +60,9 @@ public class ExchangeManagerImpl implements ExchangeManager {
 
     @Autowired
     private ApplicationInfoDao applicationInfoDao;
+
+    @Autowired
+    private ApplicationDocumentManager applicationDocumentManager;
     @Autowired
     private ModuleInfoDao moduleInfoDao;
     @Autowired
@@ -151,8 +156,10 @@ public class ExchangeManagerImpl implements ExchangeManager {
         appInfo.setLastUpdateTime(toDay);
         appInfo.setTopUnit(topUnit);
         applicationInfoDao.updateObject(appInfo);
+        // 需求描述已迁入设计文档表（导入格式不变：旧包 applicationInfo.requirementDesc 转存文档表）
         if(StringUtils.isNotBlank(appInfo.getRequirementDesc())) {
-            applicationInfoDao.updateApplicationRequirementDesc(appInfo);
+            applicationDocumentManager.saveDocument(appId, null,
+                    ApplicationDocument.DOC_TYPE_REQUIREMENT, appInfo.getRequirementDesc(), optUser);
         }
         List<ModuleInfo> modules = json.getList("modules", ModuleInfo.class);
         Map<String, String> moduleIdMap = new HashMap<>();
@@ -193,6 +200,8 @@ public class ExchangeManagerImpl implements ExchangeManager {
                 } else {
                     moduleInfoDao.updateObject(moduleInfo);
                 }
+                // 设计文档已迁入文档表（导入格式不变：模块 JSON 上的 requirementDesc/tableDesignJson 转存）
+                importModuleDesignDocuments(appId, moduleInfo, optUser);
                 //仅仅记录id变化的对应关系，用于后续的变换
                 if (!Strings.CS.equals(oldModuleId, newModuleId)) {
                     moduleIdMap.put(oldModuleId, newModuleId);
@@ -206,17 +215,45 @@ public class ExchangeManagerImpl implements ExchangeManager {
     }
 
     /**
-     * 更新模块设计文档 2-2 更新模块的设计文档
-     * @param moduleInfo 模块信息
-     * @param optUser    操作人
+     * 导入模块的设计文档：requirementDesc → requirement 文档；tableDesignJson → tableDesign 文档；
+     * _files 模块的 locodeIde 子树拆分为应用级 workspace/applicationMap/testStats 文档。
      */
-    @Override
-    public void updateModuleDesignDoc(ModuleInfo moduleInfo, String optUser) {
-        moduleInfo.setLastUpdator(optUser);
-        moduleInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        moduleInfoDao.updateObject(new String[]{
-                "requirementDesc", "tableDesignJson", "lastUpdator", "lastUpdateTime"}, moduleInfo);
+    private void importModuleDesignDocuments(String appId, ModuleInfo moduleInfo, String optUser) {
+        if (StringUtils.isNotBlank(moduleInfo.getRequirementDesc())) {
+            applicationDocumentManager.saveDocument(appId, moduleInfo.getModuleId(),
+                    ApplicationDocument.DOC_TYPE_REQUIREMENT, moduleInfo.getRequirementDesc(), optUser);
+        }
+        JSONObject tableDesign = moduleInfo.getTableDesignJson();
+        if (tableDesign == null || tableDesign.isEmpty()) {
+            return;
+        }
+        JSONObject locodeIde = tableDesign.getJSONObject("locodeIde");
+        tableDesign.remove("locodeIde");
+        if (!tableDesign.isEmpty()) {
+            applicationDocumentManager.saveDocument(appId, moduleInfo.getModuleId(),
+                    ApplicationDocument.DOC_TYPE_TABLE_DESIGN, tableDesign.toJSONString(), optUser);
+        }
+        if (locodeIde == null || locodeIde.isEmpty()) {
+            return;
+        }
+        JSONObject applicationMap = locodeIde.getJSONObject("applicationMap");
+        locodeIde.remove("applicationMap");
+        JSONObject testStats = locodeIde.getJSONObject("testCenterStats");
+        locodeIde.remove("testCenterStats");
+        if (!locodeIde.isEmpty()) {
+            applicationDocumentManager.saveDocument(appId, null,
+                    ApplicationDocument.DOC_TYPE_WORKSPACE, locodeIde.toJSONString(), optUser);
+        }
+        if (applicationMap != null && !applicationMap.isEmpty()) {
+            applicationDocumentManager.saveDocument(appId, null,
+                    ApplicationDocument.DOC_TYPE_APPLICATION_MAP, applicationMap.toJSONString(), optUser);
+        }
+        if (testStats != null && !testStats.isEmpty()) {
+            applicationDocumentManager.saveDocument(appId, null,
+                    ApplicationDocument.DOC_TYPE_TEST_STATS, testStats.toJSONString(), optUser);
+        }
     }
+
     /**
      * 导出资源信息 3 数据与服务信息（这个应该只有导出）
      * 这个不需要导入，这个导入应用时需要手动配置对应关系，因为一般情况开发环境和正式环境的资源配置完全不一样，导入没有意义。

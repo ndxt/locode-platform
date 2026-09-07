@@ -3,8 +3,8 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
-import net.locode.platform.application.dao.ModuleInfoDao;
-import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,28 +14,25 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-class ModuleManagerImplApplicationMapTest {
+class ApplicationMapManagerImplTest {
 
-    private ModuleInfoDao moduleInfoDao;
-    private ModuleManagerImpl manager;
-    private ModuleInfo fileModule;
+    private ApplicationDocumentManager documentManager;
+    private ApplicationMapManagerImpl manager;
     private UserInfo user;
 
     @BeforeEach
     void setUp() {
-        moduleInfoDao = mock(ModuleInfoDao.class);
-        manager = new ModuleManagerImpl();
-        ReflectionTestUtils.setField(manager, "moduleInfoDao", moduleInfoDao);
-        fileModule = new ModuleInfo();
-        fileModule.setModuleId("app-1_files");
-        fileModule.setApplicationId("app-1");
+        documentManager = mock(ApplicationDocumentManager.class);
+        manager = new ApplicationMapManagerImpl();
+        ReflectionTestUtils.setField(manager, "applicationDocumentManager", documentManager);
         user = new UserInfo();
         user.setUserCode("developer-1");
     }
 
     @Test
     void returnsEmptySingletonWhenMapDoesNotExist() {
-        when(moduleInfoDao.getModuleTableDesignJson("app-1_files")).thenReturn(new JSONObject());
+        when(documentManager.getDocumentJson("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+                .thenReturn(null);
         JSONObject state = manager.getApplicationMap("app-1");
         assertEquals(2, state.getIntValue("schemaVersion"));
         assertEquals(0, state.getIntValue("revision"));
@@ -43,41 +40,35 @@ class ModuleManagerImplApplicationMapTest {
     }
 
     @Test
-    void savesDraftWithoutOverwritingFileTreeOrOtherLocodeIdeData() {
-        JSONObject tableDesign = new JSONObject();
-        JSONObject locodeIde = new JSONObject();
-        locodeIde.put("fileTree", JSONObject.of("revision", 7));
-        locodeIde.put("futureFeature", JSONObject.of("enabled", true));
-        tableDesign.put("locodeIde", locodeIde);
-        when(moduleInfoDao.getModuleTableDesignJsonForUpdate("app-1_files")).thenReturn(tableDesign);
-
-        JSONObject next = manager.updateApplicationMap(fileModule, saveRequest(0), user);
+    void savesDraftAsStandaloneDocument() {
+        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+                .thenReturn(documentWithMap(null));
+        JSONObject next = manager.updateApplicationMap("app-1", saveRequest(0), user);
         assertEquals(1, next.getIntValue("revision"));
-        ArgumentCaptor<ModuleInfo> captor = ArgumentCaptor.forClass(ModuleInfo.class);
-        verify(moduleInfoDao).updateModuleTableDesignJson(captor.capture());
-        JSONObject savedLocodeIde = captor.getValue().getTableDesignJson().getJSONObject("locodeIde");
-        assertEquals(7, savedLocodeIde.getJSONObject("fileTree").getIntValue("revision"));
-        assertTrue(savedLocodeIde.getJSONObject("futureFeature").getBooleanValue("enabled"));
-        assertEquals(1, savedLocodeIde.getJSONObject("applicationMap").getIntValue("revision"));
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(documentManager).updateLockedDocument(any(), captor.capture(), eq("developer-1"), any());
+        JSONObject saved = JSONObject.parseObject(captor.getValue());
+        assertEquals(1, saved.getIntValue("revision"));
+        assertEquals(2, saved.getIntValue("schemaVersion"));
     }
 
     @Test
     void rejectsStaleRevision() {
-        JSONObject tableDesign = tableDesignWithMap(3);
-        when(moduleInfoDao.getModuleTableDesignJsonForUpdate("app-1_files")).thenReturn(tableDesign);
+        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+                .thenReturn(documentWithMap(mapState(3)));
         ObjectException error = assertThrows(ObjectException.class,
-                () -> manager.updateApplicationMap(fileModule, saveRequest(2), user));
+                () -> manager.updateApplicationMap("app-1", saveRequest(2), user));
         assertTrue(error.getMessage().contains("APPLICATION_MAP_REVISION_CONFLICT"));
-        verify(moduleInfoDao, never()).updateModuleTableDesignJson(any());
+        verify(documentManager, never()).updateLockedDocument(any(), any(), any(), any());
     }
 
     @Test
     void rejectsInvalidRevisionAndUnknownNodeKinds() {
-        JSONObject tableDesign = tableDesignWithMap(0);
-        when(moduleInfoDao.getModuleTableDesignJsonForUpdate("app-1_files")).thenReturn(tableDesign);
+        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+                .thenReturn(documentWithMap(mapState(0)));
         JSONObject invalidRevision = JSONObject.of("expectedRevision", "0", "schemaVersion", 2, "draft", draft());
         assertThrows(ObjectException.class,
-                () -> manager.updateApplicationMap(fileModule, invalidRevision, user));
+                () -> manager.updateApplicationMap("app-1", invalidRevision, user));
 
         JSONObject invalidDraft = draft();
         invalidDraft.getJSONArray("nodes").add(JSONObject.of(
@@ -89,27 +80,27 @@ class ModuleManagerImplApplicationMapTest {
                 "syncStatus", "planned"));
         JSONObject invalidKind = JSONObject.of("expectedRevision", 0, "schemaVersion", 2, "draft", invalidDraft);
         assertThrows(ObjectException.class,
-                () -> manager.updateApplicationMap(fileModule, invalidKind, user));
-        verify(moduleInfoDao, never()).updateModuleTableDesignJson(any());
+                () -> manager.updateApplicationMap("app-1", invalidKind, user));
+        verify(documentManager, never()).updateLockedDocument(any(), any(), any(), any());
     }
 
     @Test
     void rejectsMalformedNestedContractFields() {
-        JSONObject tableDesign = tableDesignWithMap(0);
-        when(moduleInfoDao.getModuleTableDesignJsonForUpdate("app-1_files")).thenReturn(tableDesign);
+        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+                .thenReturn(documentWithMap(mapState(0)));
         JSONObject invalidDraft = draft();
         invalidDraft.getJSONObject("viewport").put("zoom", 0);
         invalidDraft.getJSONArray("diagnostics").add(null);
 
         assertThrows(ObjectException.class, () -> manager.updateApplicationMap(
-                fileModule, JSONObject.of("expectedRevision", 0, "schemaVersion", 2, "draft", invalidDraft), user));
-        verify(moduleInfoDao, never()).updateModuleTableDesignJson(any());
+                "app-1", JSONObject.of("expectedRevision", 0, "schemaVersion", 2, "draft", invalidDraft), user));
+        verify(documentManager, never()).updateLockedDocument(any(), any(), any(), any());
     }
 
     @Test
     void acceptsMenuTreeAndItemScopedRoutes() {
-        when(moduleInfoDao.getModuleTableDesignJsonForUpdate("app-1_files"))
-                .thenReturn(tableDesignWithMap(0));
+        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+                .thenReturn(documentWithMap(mapState(0)));
         JSONObject menuDraft = draft();
         menuDraft.getJSONArray("nodes").add(menuNode(false));
         menuDraft.getJSONArray("nodes").add(surfaceNode("page-1"));
@@ -121,23 +112,23 @@ class ModuleManagerImplApplicationMapTest {
                 "sourceMenuItemId", "menu-list",
                 "origin", "manual"));
 
-        JSONObject saved = manager.updateApplicationMap(fileModule, JSONObject.of(
+        JSONObject saved = manager.updateApplicationMap("app-1", JSONObject.of(
                 "expectedRevision", 0,
                 "schemaVersion", 2,
                 "draft", menuDraft), user);
 
         assertEquals(1, saved.getIntValue("revision"));
-        verify(moduleInfoDao).updateModuleTableDesignJson(any());
+        verify(documentManager).updateLockedDocument(any(), any(), eq("developer-1"), any());
     }
 
     @Test
     void rejectsMenuCyclesAndDanglingRouteItems() {
-        when(moduleInfoDao.getModuleTableDesignJsonForUpdate("app-1_files"))
-                .thenReturn(tableDesignWithMap(0));
+        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+                .thenReturn(documentWithMap(mapState(0)));
         JSONObject cyclicDraft = draft();
         cyclicDraft.getJSONArray("nodes").add(menuNode(true));
         assertThrows(ObjectException.class, () -> manager.updateApplicationMap(
-                fileModule,
+                "app-1",
                 JSONObject.of("expectedRevision", 0, "schemaVersion", 2, "draft", cyclicDraft),
                 user));
 
@@ -152,10 +143,10 @@ class ModuleManagerImplApplicationMapTest {
                 "sourceMenuItemId", "missing-item",
                 "origin", "manual"));
         assertThrows(ObjectException.class, () -> manager.updateApplicationMap(
-                fileModule,
+                "app-1",
                 JSONObject.of("expectedRevision", 0, "schemaVersion", 2, "draft", danglingDraft),
                 user));
-        verify(moduleInfoDao, never()).updateModuleTableDesignJson(any());
+        verify(documentManager, never()).updateLockedDocument(any(), any(), any(), any());
     }
 
     @Test
@@ -169,17 +160,17 @@ class ModuleManagerImplApplicationMapTest {
         JSONObject legacyState = JSONObject.of(
                 "schemaVersion", 1, "revision", 4, "draft", legacyDraft,
                 "baseline", JSONObject.of("version", 3, "graph", legacyDraft));
-        when(moduleInfoDao.getModuleTableDesignJsonForUpdate("app-1_files"))
-                .thenReturn(JSONObject.of("locodeIde", JSONObject.of("applicationMap", legacyState)));
+        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+                .thenReturn(documentWithMap(legacyState));
 
         JSONObject ordinary = JSONObject.of(
                 "expectedRevision", 4, "schemaVersion", 2, "draft", draft());
         ObjectException rejected = assertThrows(ObjectException.class,
-                () -> manager.updateApplicationMap(fileModule, ordinary, user));
+                () -> manager.updateApplicationMap("app-1", ordinary, user));
         assertTrue(rejected.getMessage().contains("APPLICATION_MAP_SCHEMA_CONFLICT"));
 
         ordinary.put("replaceLegacy", true);
-        JSONObject replaced = manager.updateApplicationMap(fileModule, ordinary, user);
+        JSONObject replaced = manager.updateApplicationMap("app-1", ordinary, user);
         assertEquals(2, replaced.getIntValue("schemaVersion"));
         assertEquals(5, replaced.getIntValue("revision"));
         assertFalse(replaced.containsKey("baseline"));
@@ -195,11 +186,11 @@ class ModuleManagerImplApplicationMapTest {
                 "unlinkedResources", new JSONArray());
         JSONObject legacyState = JSONObject.of(
                 "schemaVersion", 1, "revision", 2, "draft", legacyDraft);
-        when(moduleInfoDao.getModuleTableDesignJsonForUpdate("app-1_files"))
-                .thenReturn(JSONObject.of("locodeIde", JSONObject.of("applicationMap", legacyState)));
+        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+                .thenReturn(documentWithMap(legacyState));
 
         JSONObject saved = manager.updateApplicationMap(
-                fileModule,
+                "app-1",
                 JSONObject.of("expectedRevision", 2, "schemaVersion", 1, "draft", legacyDraft),
                 user);
 
@@ -209,12 +200,12 @@ class ModuleManagerImplApplicationMapTest {
 
     @Test
     void confirmsOnlyTheLatestDraftAndIncrementsBaselineVersion() {
-        JSONObject tableDesign = tableDesignWithMap(4);
-        tableDesign.getJSONObject("locodeIde").getJSONObject("applicationMap")
-                .put("baseline", JSONObject.of("version", 2, "graph", draft()));
-        when(moduleInfoDao.getModuleTableDesignJsonForUpdate("app-1_files")).thenReturn(tableDesign);
+        JSONObject state = mapState(4);
+        state.put("baseline", JSONObject.of("version", 2, "graph", draft()));
+        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+                .thenReturn(documentWithMap(state));
         JSONObject result = manager.confirmApplicationMapBaseline(
-                fileModule, JSONObject.of("expectedRevision", 4), user);
+                "app-1", JSONObject.of("expectedRevision", 4), user);
         assertEquals(5, result.getIntValue("revision"));
         assertEquals(3, result.getJSONObject("baseline").getIntValue("version"));
         assertEquals("developer-1", result.getJSONObject("baseline").getString("confirmedBy"));
@@ -225,12 +216,25 @@ class ModuleManagerImplApplicationMapTest {
         return JSONObject.of("expectedRevision", revision, "schemaVersion", 2, "draft", draft());
     }
 
-    private JSONObject tableDesignWithMap(int revision) {
-        JSONObject state = JSONObject.of(
+    private JSONObject mapState(int revision) {
+        return JSONObject.of(
                 "schemaVersion", 2,
                 "revision", revision,
                 "draft", draft());
-        return JSONObject.of("locodeIde", JSONObject.of("applicationMap", state));
+    }
+
+    /**
+     * 构造加锁后的 applicationMap 文档行（内容即地图状态本身，不再有 locodeIde 包装）
+     */
+    private ApplicationDocument documentWithMap(JSONObject state) {
+        ApplicationDocument document = new ApplicationDocument();
+        document.setDocId(ApplicationDocument.buildDocId(
+                "app-1", "app-1", ApplicationDocument.DOC_TYPE_APPLICATION_MAP, null));
+        document.setApplicationId("app-1");
+        document.setModuleId("app-1");
+        document.setDocType(ApplicationDocument.DOC_TYPE_APPLICATION_MAP);
+        document.setDocContent(state == null ? null : state.toJSONString());
+        return document;
     }
 
     private JSONObject draft() {

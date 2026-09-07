@@ -2,7 +2,6 @@ package net.locode.platform.application.service;
 
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.application.po.ApplicationDocument;
-import net.locode.platform.system.po.UserInfo;
 
 import java.util.Date;
 import java.util.List;
@@ -29,7 +28,7 @@ public interface ApplicationDocumentManager {
      * 保存单例文档内容（不存在则创建，存在则更新内容与摘要）
      */
     void saveDocument(String applicationId, String moduleId, String docType,
-                      String content, UserInfo currentUser);
+                      String content, String userCode);
 
     /**
      * 删除单例文档，不存在则忽略
@@ -63,5 +62,5 @@ public interface ApplicationDocumentManager {
      * 写回已加锁的文档内容（须与 lockDocument 同事务）
      */
     void updateLockedDocument(ApplicationDocument document, String content,
-                              UserInfo currentUser, Date now);
+                              String userCode, Date now);
 }

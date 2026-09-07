@@ -1,6 +1,7 @@
 package net.locode.platform.resource.service.impl;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
@@ -12,7 +13,10 @@ import com.centit.support.database.metadata.SimpleTableInfo;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.metadata.TableInfo;
 import com.centit.support.database.utils.*;
+import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.application.service.ApplicationDocumentManager;
+import net.locode.platform.application.utils.TableDesignJsonUtils;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.dao.*;
@@ -71,6 +75,9 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Autowired
     protected MetaPublishLogDao metaPublishLogDao;
+
+    @Autowired
+    protected ApplicationDocumentManager applicationDocumentManager;
 
     @Override
     public void saveTableStruct(TableStruct tableStruct) {
@@ -658,8 +665,12 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Override
     public ResponseData publishModuleTables(ModuleInfo curModule, UserInfo recorder) {
+        // 从设计文档表读取模块 ER 设计（tableDesign 文档）
+        JSONObject tableDesignJson = applicationDocumentManager.getDocumentJson(
+                curModule.getApplicationId(), curModule.getModuleId(),
+                ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
         //获取模块下所有表或者视图
-        List<String> tableIds = curModule.extraReferenceTables("TV");
+        List<String> tableIds = TableDesignJsonUtils.extraReferenceTables(tableDesignJson, "TV");
         int successTable =0, failTable =0 , successRel =0, failRel =0;
         if(tableIds!=null && !tableIds.isEmpty()) {
             for (String tableId : tableIds) {
@@ -673,7 +684,7 @@ public class TableStructManagerImpl implements TableStructManager {
             }
         }
         //获取关联信息，根据是否同步属性更新元数据
-        List<MetaRelation> relations = curModule.extraReferenceRelations();
+        List<MetaRelation> relations = TableDesignJsonUtils.extraReferenceRelations(tableDesignJson);
         if(relations!=null && !relations.isEmpty()){
             for(MetaRelation relation : relations){
                 if(checkRelationWellDefined(relation)){

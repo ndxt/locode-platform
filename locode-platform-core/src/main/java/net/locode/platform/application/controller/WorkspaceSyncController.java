@@ -2,6 +2,7 @@ package net.locode.platform.application.controller;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -9,7 +10,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.application.dto.WorkspaceSyncCommitCommand;
 import net.locode.platform.application.service.ApplicationManager;
-import net.locode.platform.application.service.WorkspaceSyncConflictException;
 import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -80,9 +80,8 @@ public class WorkspaceSyncController extends BaseController {
         applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         try {
             return workspaceSyncManager.commit(applicationId, command, currentUser);
-        } catch (WorkspaceSyncConflictException conflict) {
-            response.setStatus(HttpServletResponse.SC_CONFLICT);
-            return conflict.getConflict();
+        } catch (ObjectException e) {
+            return writeConflictIfPresent(e, response);
         }
     }
 
@@ -96,5 +95,45 @@ public class WorkspaceSyncController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         return workspaceSyncManager.setMode(applicationId, body.getString("mode"), currentUser);
+    }
+
+    @Operation(summary = "读取文件树清单", description = "v1 同步路径读取共享文件树")
+    @GetMapping("/{applicationId}/fileTree")
+    @WrapUpResponseBody
+    public JSONObject getFileTree(
+            @Parameter(description = "应用ID") @PathVariable String applicationId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        return workspaceSyncManager.getFileTree(applicationId);
+    }
+
+    @Operation(summary = "回写文件树清单", description = "v1 同步路径整体回写文件树；v2 模式拒绝，须走 commit")
+    @PutMapping("/{applicationId}/fileTree")
+    @WrapUpResponseBody
+    public JSONObject updateFileTree(
+            @Parameter(description = "应用ID") @PathVariable String applicationId,
+            @RequestBody JSONObject manifest,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        try {
+            return workspaceSyncManager.updateFileTree(applicationId, manifest, currentUser);
+        } catch (ObjectException e) {
+            return writeConflictIfPresent(e, response);
+        }
+    }
+
+    /**
+     * 工作区冲突（409）：冲突负载存放在 ObjectException 的 objectData 中，原样返回给前端
+     */
+    private JSONObject writeConflictIfPresent(ObjectException e, HttpServletResponse response) {
+        if (e.getExceptionCode() == HttpServletResponse.SC_CONFLICT
+                && e.getObjectData() instanceof JSONObject conflict) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return conflict;
+        }
+        throw e;
     }
 }

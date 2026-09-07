@@ -7,7 +7,7 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.service.ApplicationDocumentManager;
-import net.locode.platform.system.po.UserInfo;
+
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -46,7 +46,7 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
 
     @Override
     public void saveDocument(String applicationId, String moduleId, String docType,
-                             String content, UserInfo currentUser) {
+                             String content, String userCode) {
         assertSingletonDocType(docType);
         String docId = ApplicationDocument.buildDocId(
                 applicationId, normalizeModuleId(applicationId, moduleId), docType, null);
@@ -54,10 +54,10 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
         Date now = DatetimeOpt.currentUtilDate();
         if (document == null) {
             document = newDocument(docId, applicationId, normalizeModuleId(applicationId, moduleId), docType);
-            fillContent(document, content, currentUser, now);
+            fillContent(document, content, userCode, now);
             applicationDocumentDao.saveDocument(document);
         } else {
-            fillContent(document, content, currentUser, now);
+            fillContent(document, content, userCode, now);
             applicationDocumentDao.updateDocumentContent(document);
         }
     }
@@ -136,8 +136,8 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
 
     @Override
     public void updateLockedDocument(ApplicationDocument document, String content,
-                                     UserInfo currentUser, Date now) {
-        fillContent(document, content, currentUser,
+                                     String userCode, Date now) {
+        fillContent(document, content, userCode,
                 now == null ? DatetimeOpt.currentUtilDate() : now);
         applicationDocumentDao.updateDocumentContent(document);
     }
@@ -153,10 +153,10 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     }
 
     private void fillContent(ApplicationDocument document, String content,
-                             UserInfo currentUser, Date now) {
+                             String userCode, Date now) {
         document.setDocContent(content);
         document.setDocSummary(makeSummary(content));
-        document.setLastUpdator(currentUser == null ? null : currentUser.getUserCode());
+        document.setLastUpdator(userCode);
         document.setLastUpdateTime(now);
     }
 

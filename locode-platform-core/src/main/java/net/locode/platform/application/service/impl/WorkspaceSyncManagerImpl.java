@@ -6,12 +6,11 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
-import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.dto.WorkspaceSyncCommitCommand;
 import net.locode.platform.application.dto.WorkspaceSyncOperation;
+import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
-import net.locode.platform.application.po.ModuleInfo;
-import net.locode.platform.application.service.WorkspaceSyncConflictException;
+import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.service.OptApiInfoManager;
@@ -41,7 +40,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     private static final long RECEIPT_RETENTION_MILLIS = 7L * 24L * 60L * 60L * 1000L;
 
     @Autowired
-    private ModuleInfoDao moduleInfoDao;
+    private ApplicationDocumentManager applicationDocumentManager;
 
     @Autowired
     private ApplicationInfoDao applicationInfoDao;
@@ -58,18 +57,19 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     @Override
     @Transactional(readOnly = true)
     public JSONObject getSnapshot(String applicationId) {
-        ModuleInfo moduleInfo = requireFileModule(applicationId);
-        JSONObject tableDesign = moduleInfoDao.getModuleTableDesignJson(moduleInfo.getModuleId());
-        return buildSnapshot(applicationId, tableDesign);
+        assertApplicationId(applicationId);
+        JSONObject workspaceDoc = applicationDocumentManager.getDocumentJson(
+                applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE);
+        return buildSnapshot(applicationId, workspaceDoc);
     }
 
     @Override
     @Transactional(readOnly = true)
     public JSONObject getChanges(String applicationId, String sinceRevision) {
-        ModuleInfo moduleInfo = requireFileModule(applicationId);
-        JSONObject tableDesign = moduleInfoDao.getModuleTableDesignJson(moduleInfo.getModuleId());
-        JSONObject locodeIde = object(tableDesign.get("locodeIde"));
-        JSONObject workspaceSync = normalizeWorkspaceSync(locodeIde.get("workspaceSync"));
+        assertApplicationId(applicationId);
+        JSONObject workspaceDoc = object(applicationDocumentManager.getDocumentJson(
+                applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE));
+        JSONObject workspaceSync = normalizeWorkspaceSync(workspaceDoc.get("workspaceSync"));
         long since = parseRevision(sinceRevision, 0L);
         long current = parseRevision(workspaceSync.getString("revision"), 0L);
         long minimum = parseRevision(workspaceSync.getString("minRetainedRevision"), current);
@@ -103,7 +103,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     @Override
     @Transactional(readOnly = true)
     public JSONObject getContents(String applicationId, JSONArray items) {
-        requireFileModule(applicationId);
+        assertApplicationId(applicationId);
         if (items != null && items.size() > 100) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.workspace_read_limit"));
@@ -157,7 +157,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             JSONObject result = deepCopy(object(existingReceipt.get("result")));
             if (command.getOperations().stream()
                     .anyMatch(operation -> "replaceManifest".equals(operation.getKind()))) {
-                result.put("fileTree", normalizeManifest(locked.locodeIde().get("fileTree"), applicationId));
+                result.put("fileTree", normalizeManifest(locked.workspaceDoc().get("fileTree"), applicationId));
             }
             result.put("idempotentReplay", true);
             return result;
@@ -166,7 +166,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         long currentRevision = parseRevision(workspaceSync.getString("revision"), 0L);
         long baseRevision = parseRequiredRevision(command.getBaseRevision(), "baseRevision");
         JSONArray changes = array(workspaceSync.get("changes"));
-        JSONObject manifest = normalizeManifest(locked.locodeIde().get("fileTree"), applicationId);
+        JSONObject manifest = normalizeManifest(locked.workspaceDoc().get("fileTree"), applicationId);
         stampMissingRevisions(manifest, String.valueOf(currentRevision));
         validateBaseRevision(command, workspaceSync, changes, manifest,
                 baseRevision, currentRevision);
@@ -217,11 +217,11 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         appendReceipt(workspaceSync, command.getOperationId(), requestFingerprint,
                 revision, now.getTime(), result);
 
-        JSONObject locodeIde = locked.locodeIde();
-        locodeIde.put("fileTree", manifest);
-        locodeIde.put("workspaceSync", workspaceSync);
-        locked.tableDesign().put("locodeIde", locodeIde);
-        updateLockedModule(locked.moduleInfo(), locked.tableDesign(), currentUser, now);
+        JSONObject workspaceDoc = locked.workspaceDoc();
+        workspaceDoc.put("fileTree", manifest);
+        workspaceDoc.put("workspaceSync", workspaceSync);
+        applicationDocumentManager.updateLockedDocument(
+                locked.document(), workspaceDoc.toJSONString(), currentUser.getUserCode(), now);
         return result;
     }
 
@@ -232,7 +232,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
                     I18nSupport.getMessage("error.611.workspace_sync_mode_invalid"));
         }
         LockedWorkspace locked = lockWorkspace(applicationId);
-        JSONObject manifest = normalizeManifest(locked.locodeIde().get("fileTree"), applicationId);
+        JSONObject manifest = normalizeManifest(locked.workspaceDoc().get("fileTree"), applicationId);
         validateManifest(manifest);
         JSONObject workspaceSync = locked.workspaceSync();
         Date now = DatetimeOpt.currentUtilDate();
@@ -259,11 +259,44 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         }
         workspaceSync.put("updatedAt", nowText);
         workspaceSync.put("updatedBy", currentUser.getUserCode());
-        locked.locodeIde().put("fileTree", manifest);
-        locked.locodeIde().put("workspaceSync", workspaceSync);
-        locked.tableDesign().put("locodeIde", locked.locodeIde());
-        updateLockedModule(locked.moduleInfo(), locked.tableDesign(), currentUser, now);
-        return buildSnapshot(applicationId, locked.tableDesign());
+        locked.workspaceDoc().put("fileTree", manifest);
+        locked.workspaceDoc().put("workspaceSync", workspaceSync);
+        applicationDocumentManager.updateLockedDocument(
+                locked.document(), locked.workspaceDoc().toJSONString(), currentUser.getUserCode(), now);
+        return buildSnapshot(applicationId, locked.workspaceDoc());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public JSONObject getFileTree(String applicationId) {
+        assertApplicationId(applicationId);
+        JSONObject workspaceDoc = object(applicationDocumentManager.getDocumentJson(
+                applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE));
+        return normalizeManifest(workspaceDoc.get("fileTree"), applicationId);
+    }
+
+    /**
+     * v1 模式文件树整体回写：服务端在锁内仅替换 fileTree 子树，
+     * mode/revision/changes/recentOperations 等同步状态只能由 commit/setMode 修改。
+     */
+    @Override
+    public JSONObject updateFileTree(String applicationId, JSONObject manifest, UserInfo currentUser) {
+        LockedWorkspace locked = lockWorkspace(applicationId);
+        JSONObject workspaceSync = locked.workspaceSync();
+        if ("v2".equalsIgnoreCase(workspaceSync.getString("mode"))) {
+            throw conflict("WORKSPACE_SYNC_V2_REQUIRED",
+                    "当前项目已启用工作区同步 V2，文件树请通过 commit 提交",
+                    workspaceSync, false, new JSONArray());
+        }
+        JSONObject nextManifest = normalizeManifest(manifest, applicationId);
+        validateManifest(nextManifest);
+        Date now = DatetimeOpt.currentUtilDate();
+        nextManifest.put("updatedAt", now.toInstant().toString());
+        nextManifest.put("updatedBy", currentUser.getUserCode());
+        locked.workspaceDoc().put("fileTree", nextManifest);
+        applicationDocumentManager.updateLockedDocument(
+                locked.document(), locked.workspaceDoc().toJSONString(), currentUser.getUserCode(), now);
+        return nextManifest;
     }
 
     private void validateCommand(WorkspaceSyncCommitCommand command) {
@@ -384,37 +417,35 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         }
     }
 
-    private ModuleInfo requireFileModule(String applicationId) {
+    private void assertApplicationId(String applicationId) {
         if (StringUtils.isBlank(applicationId)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.application_id_blank"));
         }
-        ModuleInfo moduleInfo = moduleInfoDao.getModuleById(fileModuleId(applicationId));
-        if (moduleInfo == null || !applicationId.equals(moduleInfo.getApplicationId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    I18nSupport.getMessage("error.604.workspace_module_not_found"));
-        }
-        return moduleInfo;
     }
 
+    /**
+     * 锁定应用级 workspace 文档行（insert-or-lock-update），
+     * 文档内容即原 locodeIde 形状：{fileTree, workspaceSync}
+     */
     private LockedWorkspace lockWorkspace(String applicationId) {
-        ModuleInfo moduleInfo = requireFileModule(applicationId);
-        JSONObject tableDesign = moduleInfoDao.getModuleTableDesignJsonForUpdate(moduleInfo.getModuleId());
-        JSONObject locodeIde = object(tableDesign.get("locodeIde"));
-        JSONObject workspaceSync = normalizeWorkspaceSync(locodeIde.get("workspaceSync"));
-        return new LockedWorkspace(moduleInfo, tableDesign, locodeIde, workspaceSync);
+        assertApplicationId(applicationId);
+        ApplicationDocument document = applicationDocumentManager.lockDocument(
+                applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE);
+        JSONObject workspaceDoc = object(document.getDocContent());
+        JSONObject workspaceSync = normalizeWorkspaceSync(workspaceDoc.get("workspaceSync"));
+        return new LockedWorkspace(document, workspaceDoc, workspaceSync);
     }
 
     private JSONObject buildSnapshot(String applicationId, JSONObject source) {
-        JSONObject tableDesign = source == null ? new JSONObject() : source;
-        JSONObject locodeIde = object(tableDesign.get("locodeIde"));
-        JSONObject workspaceSync = normalizeWorkspaceSync(locodeIde.get("workspaceSync"));
+        JSONObject workspaceDoc = source == null ? new JSONObject() : source;
+        JSONObject workspaceSync = normalizeWorkspaceSync(workspaceDoc.get("workspaceSync"));
         JSONObject response = new JSONObject();
         response.put("applicationId", applicationId);
         response.put("mode", workspaceSync.getString("mode"));
         response.put("revision", workspaceSync.getString("revision"));
         response.put("minRetainedRevision", workspaceSync.getString("minRetainedRevision"));
-        response.put("fileTree", normalizeManifest(locodeIde.get("fileTree"), applicationId));
+        response.put("fileTree", normalizeManifest(workspaceDoc.get("fileTree"), applicationId));
         JSONObject publicWorkspaceSync = new JSONObject();
         publicWorkspaceSync.put("protocolVersion", workspaceSync.getIntValue("protocolVersion"));
         publicWorkspaceSync.put("mode", workspaceSync.getString("mode"));
@@ -848,18 +879,11 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         return null;
     }
 
-    private void updateLockedModule(
-            ModuleInfo moduleInfo,
-            JSONObject tableDesign,
-            UserInfo currentUser,
-            Date now) {
-        moduleInfo.setTableDesignJson(tableDesign);
-        moduleInfo.setLastUpdator(currentUser.getUserCode());
-        moduleInfo.setLastUpdateTime(now);
-        moduleInfoDao.updateModuleTableDesignJson(moduleInfo);
-    }
-
-    private WorkspaceSyncConflictException conflict(
+    /**
+     * 工作区冲突：HTTP 409，冲突负载放在 ObjectException 的 objectData 中，
+     * 由 controller 捕获后原样返回给前端。
+     */
+    private ObjectException conflict(
             String code,
             String message,
             JSONObject workspaceSync,
@@ -872,7 +896,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         payload.put("currentRevision", workspaceSync.getString("revision"));
         payload.put("resetRequired", resetRequired);
         payload.put("conflicts", conflicts);
-        return new WorkspaceSyncConflictException(message, payload);
+        return new ObjectException(payload, 409, message);
     }
 
     private JSONObject versionConflict(
@@ -1311,9 +1335,8 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     }
 
     private record LockedWorkspace(
-            ModuleInfo moduleInfo,
-            JSONObject tableDesign,
-            JSONObject locodeIde,
+            ApplicationDocument document,
+            JSONObject workspaceDoc,
             JSONObject workspaceSync) {
     }
 }

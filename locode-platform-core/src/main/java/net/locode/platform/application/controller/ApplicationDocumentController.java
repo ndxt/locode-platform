@@ -82,7 +82,7 @@ public class ApplicationDocumentController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkApplicationPower(applicationId, currentUser, true);
         validateContent(docType, content);
-        applicationDocumentManager.saveDocument(applicationId, null, docType, content, currentUser);
+        applicationDocumentManager.saveDocument(applicationId, null, docType, content, currentUser.getUserCode());
         logOperation(applicationId, "update", docType, null, currentUser, request);
         return ResponseData.makeSuccessResponse();
     }
@@ -112,7 +112,7 @@ public class ApplicationDocumentController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkModulePower(applicationId, moduleId, currentUser, true);
         validateContent(docType, content);
-        applicationDocumentManager.saveDocument(applicationId, moduleId, docType, content, currentUser);
+        applicationDocumentManager.saveDocument(applicationId, moduleId, docType, content, currentUser.getUserCode());
         logOperation(applicationId, "update", docType, moduleId, currentUser, request);
         return ResponseData.makeSuccessResponse();
     }

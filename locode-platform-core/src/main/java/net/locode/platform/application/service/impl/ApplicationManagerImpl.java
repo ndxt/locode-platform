@@ -408,18 +408,4 @@ public class ApplicationManagerImpl implements ApplicationManager {
                         " where APPLICATION_ID= ? and resource_type = '4') ",  new Object[]{applicationId}, pageDesc);
     }
 
-    @Override
-    public String getApplicationRequirementDesc(String applicationId) {
-        return applicationInfoDao.getApplicationRequirementDesc(applicationId);
-    }
-
-    @Override
-    public void updateApplicationRequirementDesc(String applicationId, String requirementDesc, UserInfo currentUser) {
-        ApplicationInfo applicationInfo = new ApplicationInfo();
-        applicationInfo.setRequirementDesc(requirementDesc);
-        applicationInfo.setLastUpdator(currentUser.getUserCode());
-        applicationInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        applicationInfoDao.updateApplicationRequirementDesc(applicationInfo);
-    }
-
 }

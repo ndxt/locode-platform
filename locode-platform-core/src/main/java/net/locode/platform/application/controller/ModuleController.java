@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.application.service.ApplicationMapManager;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
@@ -41,6 +42,9 @@ public class ModuleController extends BaseController {
 
     @Autowired
     private ApplicationManager applicationManager;
+
+    @Autowired
+    private ApplicationMapManager applicationMapManager;
 
     private ModuleInfo checkModuleAndPower(String moduleId, UserInfo currentUser, boolean needDeveloper) {
         ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);
@@ -138,64 +142,6 @@ public class ModuleController extends BaseController {
         return ResponseData.makeSuccessResponse();
     }
 
-    /*** 5. 获取模块需求文档信息*/
-    @Operation(summary = "获取模块需求文档", description = "获取模块需求描述")
-    @GetMapping("/requirement/{moduleId}")
-    @WrapUpResponseBody
-    public String getRequirementDesc(
-            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        checkModuleAndPower(moduleId, currentUser, false);
-        return moduleManager.getModuleRequirementDesc(moduleId);
-    }
-
-    /**
-     * 6. 修改模块需求文档信息
-     */
-    @Operation(summary = "修改模块需求文档", description = "更新模块需求描述")
-    @PutMapping("/requirement/{moduleId}")
-    @WrapUpResponseBody
-    public ResponseData updateRequirementDesc(
-            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
-            @Parameter(description = "需求描述") @RequestBody String requirementDesc,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ModuleInfo moduleInfo = checkModuleAndPower(moduleId, currentUser, true);
-        moduleManager.updateModuleRequirementDesc(moduleInfo, requirementDesc, currentUser);
-        return ResponseData.makeSuccessResponse();
-    }
-
-    /**
-     * 7. 获取模块数据关系图
-     */
-    @Operation(summary = "获取模块数据关系图", description = "获取模块表结构设计")
-    @GetMapping("/tableDesign/{moduleId}")
-    @WrapUpResponseBody
-    public JSONObject getTableDesignJson(
-            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        checkModuleAndPower(moduleId, currentUser, false);
-        return moduleManager.getModuleTableDesignJson(moduleId);
-    }
-
-    /**
-     * 8. 修改模块数据关系
-     */
-    @Operation(summary = "修改模块数据关系图", description = "更新模块表结构设计")
-    @PutMapping("/tableDesign/{moduleId}")
-    @WrapUpResponseBody
-    public ResponseData updateTableDesignJson(
-            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
-            @Parameter(description = "表结构设计") @RequestBody JSONObject tableDesignJson,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ModuleInfo moduleInfo = checkModuleAndPower(moduleId, currentUser, true);
-        moduleManager.updateModuleTableDesignJson(moduleInfo, tableDesignJson, currentUser);
-        return ResponseData.makeSuccessResponse();
-    }
-
     @Operation(summary = "获取应用网站地图", description = "读取应用文件模块中的应用地图草稿与最近确认基线")
     @GetMapping("/applicationMap/{applicationId}")
     @WrapUpResponseBody
@@ -203,9 +149,8 @@ public class ModuleController extends BaseController {
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ModuleInfo fileModule = checkModuleAndPower(applicationId + "_files", currentUser, false);
-        assertApplicationMapModule(applicationId, fileModule);
-        return moduleManager.getApplicationMap(applicationId);
+        checkApplicationReadPower(applicationId, currentUser);
+        return applicationMapManager.getApplicationMap(applicationId);
     }
 
     @Operation(summary = "保存应用网站地图", description = "使用乐观版本锁保存应用地图草稿")
@@ -216,9 +161,8 @@ public class ModuleController extends BaseController {
             @RequestBody JSONObject requestJson,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ModuleInfo fileModule = checkModuleAndPower(applicationId + "_files", currentUser, true);
-        assertApplicationMapModule(applicationId, fileModule);
-        return moduleManager.updateApplicationMap(fileModule, requestJson, currentUser);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        return applicationMapManager.updateApplicationMap(applicationId, requestJson, currentUser);
     }
 
     @Operation(summary = "确认应用网站地图基线", description = "将当前草稿复制为最近一次确认基线")
@@ -229,16 +173,20 @@ public class ModuleController extends BaseController {
             @RequestBody JSONObject requestJson,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ModuleInfo fileModule = checkModuleAndPower(applicationId + "_files", currentUser, true);
-        assertApplicationMapModule(applicationId, fileModule);
-        return moduleManager.confirmApplicationMapBaseline(fileModule, requestJson, currentUser);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        return applicationMapManager.confirmApplicationMapBaseline(applicationId, requestJson, currentUser);
     }
 
-    private void assertApplicationMapModule(String applicationId, ModuleInfo fileModule) {
-        if (!applicationId.equals(fileModule.getApplicationId())) {
+    /**
+     * 应用级读取权限：租户成员可读
+     */
+    private void checkApplicationReadPower(String applicationId, UserInfo currentUser) {
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
+        if (applicationInfo == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "APPLICATION_MAP_MODULE_MISMATCH: " + I18nSupport.getMessage("error.611.application_map_module_mismatch"));
+                    I18nSupport.getMessage("error.604.application_not_found"));
         }
+        SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
     }
 
     /**

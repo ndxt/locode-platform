@@ -1,6 +1,5 @@
 package net.locode.platform.application.service;
 
-import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.system.po.UserInfo;
 
@@ -15,20 +14,6 @@ public interface ModuleManager {
     ModuleInfo getModuleById(String moduleId);
 
     void updateModuleInfo(ModuleInfo dbModuleInfo, ModuleInfo moduleInfo, UserInfo currentUser);
-
-    String getModuleRequirementDesc(String moduleId);
-
-    void updateModuleRequirementDesc(ModuleInfo moduleInfo, String requirementDesc, UserInfo currentUser);
-
-    JSONObject getModuleTableDesignJson(String moduleId);
-
-    void updateModuleTableDesignJson(ModuleInfo moduleInfo, JSONObject tableDesignJson, UserInfo currentUser);
-
-    JSONObject getApplicationMap(String applicationId);
-
-    JSONObject updateApplicationMap(ModuleInfo fileModule, JSONObject requestJson, UserInfo currentUser);
-
-    JSONObject confirmApplicationMapBaseline(ModuleInfo fileModule, JSONObject requestJson, UserInfo currentUser);
 
     List<ModuleInfo> listModulesByApp(String applicationId, boolean onlyInToolbar);
 

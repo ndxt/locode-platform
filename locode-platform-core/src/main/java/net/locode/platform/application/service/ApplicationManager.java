@@ -103,20 +103,4 @@ public interface ApplicationManager {
      */
     JSONArray listApplicationRoleFormulas(String applicationId, PageDesc pageDesc);
 
-    /**
-     * 获取应用需求描述
-     * @param applicationId 应用ID
-     * @return 需求描述
-     */
-    String getApplicationRequirementDesc(String applicationId);
-
-    /**
-     * 更新应用需求描述
-     * @param applicationId 应用信息
-     * @param requirementDesc 需求描述
-     * @param currentUser 当前用户
-     */
-    void updateApplicationRequirementDesc(String applicationId, String requirementDesc, UserInfo currentUser);
-
-
 }

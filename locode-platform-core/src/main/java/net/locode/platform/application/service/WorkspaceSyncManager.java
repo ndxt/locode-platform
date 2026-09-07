@@ -15,4 +15,14 @@ public interface WorkspaceSyncManager {
     JSONObject commit(String applicationId, WorkspaceSyncCommitCommand command, UserInfo currentUser);
 
     JSONObject setMode(String applicationId, String mode, UserInfo currentUser);
+
+    /**
+     * 读取文件树清单（v1 同步路径）
+     */
+    JSONObject getFileTree(String applicationId);
+
+    /**
+     * v1 模式文件树整体回写；v2 模式拒绝（须走 commit）
+     */
+    JSONObject updateFileTree(String applicationId, JSONObject manifest, UserInfo currentUser);
 }

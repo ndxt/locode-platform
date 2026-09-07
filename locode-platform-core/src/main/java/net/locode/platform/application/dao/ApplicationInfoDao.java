@@ -59,18 +59,6 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
         return map;
     }
 
-    public String getApplicationRequirementDesc(String applicationId) {
-        return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select REQUIREMENT_DESC from F_APPLICATION_INFO where APPLICATION_ID = ?",
-                new Object[]{applicationId}));
-    }
-
-    public void updateApplicationRequirementDesc(ApplicationInfo applicationInfo) {
-        super.updateObject(new String[]{
-                "requirementDesc", "lastUpdator", "lastUpdateTime"
-        }, applicationInfo);
-    }
-
     public JSONArray listApplications(Map<String, Object> filterParams, PageDesc pageDesc) {
         String topUnit = StringBaseOpt.castObjectToString(filterParams.get("topUnit"));
         boolean isInvolved = BooleanBaseOpt.castObjectToBoolean(filterParams.get("involved"), false);

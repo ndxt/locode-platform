@@ -351,31 +351,4 @@ public class ApplicationController  extends BaseController {
     }
 
 
-    /*** 15. 获取应用需求文档信息*/
-    @Operation(summary = "获取应用需求文档", description = "获取模块需求描述")
-    @GetMapping("/requirement/{applicationId}")
-    @WrapUpResponseBody
-    public String getRequirementDesc(
-            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
-        return applicationManager.getApplicationRequirementDesc(applicationId);
-    }
-
-    /**
-     * 16. 修改应用需求文档信息
-     */
-    @Operation(summary = "修改应用需求文档", description = "更新模块需求描述")
-    @PutMapping("/requirement/{applicationId}")
-    @WrapUpResponseBody
-    public void updateRequirementDesc(
-            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            @Parameter(description = "需求描述") @RequestBody String requirementDesc,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
-        applicationManager.updateApplicationRequirementDesc(applicationId, requirementDesc, currentUser);
-    }
-
 }
