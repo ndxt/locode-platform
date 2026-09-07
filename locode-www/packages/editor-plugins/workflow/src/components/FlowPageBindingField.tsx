@@ -303,8 +303,8 @@ export function FlowPageBindingField({
 
   return (
     <div style={{ display: 'grid', gap: 8 }}>
-      <div className="flow-field" data-field="approve-rule">
-        <span className="flow-field-label">审批规则</span>
+      <div className="flow-config__field" data-field="approve-rule">
+        <span className="flow-config__field-label">审批规则</span>
         <ApproveRuleField
           value={current.approve}
           disabled={disabled}
@@ -313,8 +313,8 @@ export function FlowPageBindingField({
           }
         />
       </div>
-      <div className="flow-field" data-field="mode">
-        <span className="flow-field-label">打开方式</span>
+      <div className="flow-config__field" data-field="mode">
+        <span className="flow-config__field-label">打开方式</span>
         <Select
           size="small"
           style={{ width: '100%' }}
@@ -335,8 +335,8 @@ export function FlowPageBindingField({
         disabled={disabled}
         onChange={(viewPageId) => update({ viewPageId })}
       />
-      <div className="flow-field" data-field="page-params" style={{ overflow: 'hidden' }}>
-        <span className="flow-field-label">
+      <div className="flow-config__field" data-field="page-params" style={{ overflow: 'hidden' }}>
+        <span className="flow-config__field-label">
           页面参数映射
           {pageParamNames
             ? `（目标页声明了 ${pageParamNames.length} 个参数）`
