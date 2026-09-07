@@ -176,6 +176,24 @@ CREATE TABLE F_APPLICATION_DOCUMENT (
 - `exportApplicationInfo`：返回结构不变，但 modules 改为普通列表（`listModulesByApp`），`requirement`/`tableDesign` 内容在导出组装处（`ApplicationVersionManagerImpl.createApplicationVersion`、`exportModuleData`）按模块逐条从 document manager 取；`JSONExcludeFieldsFilters` 排除项随之删除（字段已不存在）。
 - 导入：`importApplicationInfo` 中 `appInfo.getRequirementDesc()`、`updateModuleDesignDoc` 的字段白名单写入，改为解析 JSON 中的 `requirementDesc`/`tableDesignJson` 属性后写入文档表（保留旧导出包格式兼容——旧包里这两个字段在 `applicationInfo`/`modules` JSON 上，新代码读出来转存文档表即可，**导入格式不变**）。
 - `GitVersionServiceImpl.exportModuleLevelContent`：D/T 类型从文档表取当前内容，**顺带补上此前未实现的单对象提交**（工作量小，收益直接）。
+- **项目文档导入导出闭环（2026-09-07 补充决议）**：导出范围覆盖设计期文档类型 `requirement`/`tableDesign`/`applicationMap`；`workspace`（revision/回执是环境相关的同步状态）与 `testStats`（执行统计）**不随包迁移**。补充修复存量缺口：模块级 `requirement.md`/`tableDesign.json` 此前只导出不导入（`importModuleData` 只处理页面/接口/流程），本次补上导入闭环（按 `moduleIdMap` 重映射模块 ID）。
+- **版本仓库目录结构调整（2026-09-07 补充决议）**：应用与模块下统一用 `documents/` 目录存放设计文档，按 `{docType}.md`（requirement）或 `{docType}.json`（JSON 型）命名，删除写死的顶层 `requirement.md` 与模块级 `requirement.md`/`tableDesign.json`：
+
+```text
+{repo}/
+├── application.json
+├── documents/
+│   ├── requirement.md          - 应用总体需求描述
+│   └── applicationMap.json     - 应用地图
+├── modules/{moduleId}/
+│   ├── documents/
+│   │   ├── requirement.md      - 模块功能需求描述
+│   │   └── tableDesign.json    - 表结构设计
+│   ├── pages/  apis/  flows/
+├── services.json  dictionaries/  checkRules.json  roleFormulas.json
+```
+
+`GitObjectVersion` 的 D/T 路径映射同步改为 `modules/{mid}/documents/requirement.md` 与 `modules/{mid}/documents/tableDesign.json`。
 
 ### 4.7 locodeIde 拆分与 WorkspaceSyncManagerImpl 重新设计（已选定方案 B）
 
@@ -248,8 +266,9 @@ ER 画布等上层组件经封装层间接受益，无直接改动。
 
 **阶段 2 — 导入导出与版本（约 0.5-1 天）**
 
-7. `ExchangeManagerImpl`（export/import）、`ApplicationVersionManagerImpl`（导出三处 + 导入一处）、`GitVersionServiceImpl.exportModuleLevelContent` 补实现；删除废弃的 `updateModuleDesignDoc`。
-8. `ModuleManagerImpl.deleteModule` 增加文档级联删除。
+7. `ExchangeManagerImpl`（export/import）、`ApplicationVersionManagerImpl`（导出三处 + 导入）、`GitVersionServiceImpl.exportModuleLevelContent` 补实现；删除废弃的 `updateModuleDesignDoc`（已在阶段 1 完成）。
+8. `ModuleManagerImpl.deleteModule` 增加文档级联删除（已在阶段 1 完成）。
+9. 补充发现：git 版本导出里模块级 `requirement.md`/`tableDesign.json` 此前只导出不导入（`importModuleData` 只处理页面/接口/流程），本次顺带补上导入闭环（从文档表写回）。
 
 **阶段 3 — 清理（约 0.5-1 天）**
 
@@ -268,7 +287,7 @@ ER 画布等上层组件经封装层间接受益，无直接改动。
 | SQL | 1 个迁移脚本 + 2 个 schema 文件同步 |
 | 总工作量 | **约 4-4.5 人日**（含自测；前后端需同批发布） |
 | 主要风险 | ① `workspace` 文档行锁模型迁移后 v1/v2 并发语义回归（4.7.2/4.7.4，需重点自测 commit 幂等重放与冲突 409）；② 存量 `_files` 模块 JSON 的 SQL 拆分迁移正确性（4.4，建议先在测试库演练）；③ 旧导出包导入兼容（4.6） |
-| 测试缺口 | 后端无测试框架（AGENTS.md 已注明），依赖手工/集成验证；前端有 Vitest，改动点有现成测试兜底 |
+| 测试情况 | **后端实际有 JUnit 5 + Mockito 测试**（AGENTS.md 描述已过时）：`mvn test -DskipTests=false` 运行，默认排除 `middle-platform` 标签组；applicationMap 相关测试已随重构迁移并通过。前端有 Vitest，改动点有现成测试兜底 |
 
 ---
 
