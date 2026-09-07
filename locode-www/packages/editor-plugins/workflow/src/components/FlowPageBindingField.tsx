@@ -87,13 +87,13 @@ function parseBinding(optParam: unknown): { binding?: PageBindingValue; legacy?:
       const viewPageId = typeof parsed.viewPageId === 'string' ? parsed.viewPageId : '';
       const params = Array.isArray(parsed.params)
         ? parsed.params
-            .map((item) => {
-              const row = (item ?? {}) as Record<string, unknown>;
-              const name = typeof row.name === 'string' ? row.name.trim() : '';
-              const expr = typeof row.expr === 'string' ? row.expr : '';
-              return name ? { name, from: normalizeSource(row.from), expr } : null;
-            })
-            .filter((row): row is PageBindingParamRow => Boolean(row))
+          .map((item) => {
+            const row = (item ?? {}) as Record<string, unknown>;
+            const name = typeof row.name === 'string' ? row.name.trim() : '';
+            const expr = typeof row.expr === 'string' ? row.expr : '';
+            return name ? { name, from: normalizeSource(row.from), expr } : null;
+          })
+          .filter((row): row is PageBindingParamRow => Boolean(row))
         : [];
       // A3-2：approve 键透传（审批规则与页面绑定同居，不在此解析结构）
       const approve =
@@ -289,11 +289,11 @@ export function FlowPageBindingField({
     const params = current.params.map((row, i) =>
       i === index
         ? {
-            ...row,
-            ...patch,
-            // 切换来源时清掉不匹配的 expr，避免残留误导
-            ...(patch.from && patch.from !== row.from ? { expr: '' } : {}),
-          }
+          ...row,
+          ...patch,
+          // 切换来源时清掉不匹配的 expr，避免残留误导
+          ...(patch.from && patch.from !== row.from ? { expr: '' } : {}),
+        }
         : row,
     );
     update({ params });
@@ -319,6 +319,7 @@ export function FlowPageBindingField({
           size="small"
           style={{ width: '100%' }}
           disabled={Boolean(disabled)}
+          dropdownMatchSelectWidth={false}
           value={current.mode}
           options={[
             { value: 'form', label: 'form（办理，可提交）' },
@@ -334,7 +335,7 @@ export function FlowPageBindingField({
         disabled={disabled}
         onChange={(viewPageId) => update({ viewPageId })}
       />
-      <div className="flow-field" data-field="page-params">
+      <div className="flow-field" data-field="page-params" style={{ overflow: 'hidden' }}>
         <span className="flow-field-label">
           页面参数映射
           {pageParamNames
@@ -357,6 +358,7 @@ export function FlowPageBindingField({
                   style={{ flex: '0 0 32%' }}
                   placeholder="参数名"
                   disabled={Boolean(disabled)}
+                  dropdownMatchSelectWidth={false}
                   value={row.name}
                   options={nameOptions}
                   filterOption={(input, option) =>
@@ -370,6 +372,7 @@ export function FlowPageBindingField({
                   size="small"
                   style={{ flex: '0 0 22%' }}
                   disabled={Boolean(disabled)}
+                  dropdownMatchSelectWidth={false}
                   value={row.from}
                   options={PARAM_SOURCE_OPTIONS}
                   onChange={(from) => updateRow(index, { from: from as ParamSource })}
@@ -389,6 +392,7 @@ export function FlowPageBindingField({
                     style={{ flex: 1 }}
                     placeholder={row.from === 'task' ? '选择任务字段' : '选择流程字段'}
                     disabled={Boolean(disabled)}
+                    dropdownMatchSelectWidth={false}
                     value={row.expr || undefined}
                     options={row.from === 'task' ? TASK_CONTEXT_OPTIONS : FLOW_FIELD_OPTIONS}
                     allowClear
