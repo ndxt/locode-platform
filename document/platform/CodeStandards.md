@@ -64,29 +64,130 @@ locode-timed-task-agent → locode-platform-core → locode-platform-adaptor
 
 ## 后端代码规范
 
-- **分层架构**: PO → DAO → Service(Manager) → Controller
-- **命名**: PO=`UserInfo`, DAO=`UserInfoDao`, Service=`UserInfoManager`/`UserInfoManagerImpl`, Controller=`UserManagerController`
-- **CRUD 方法**: `create{Entity}`, `update{Entity}`, `delete{Entity}`, `get{Entity}ById`, `list{Entities}ByProperties`
-- **Controller**: 用 `@Controller` + `@WrapUpResponseBody` (非 `@RestController`)
-- **注入**: `@Autowired` 字段注入
-- **事务**: `@Transactional` 在 Service 实现类级别
-- **异常**: `ObjectException(ObjectException.DATA_VALIDATE_ERROR, "中文错误消息")`，无自定义异常类
-- **日志**: SLF4J 参数化 `{}` 占位符，消息中英文混合
-- **ID 生成**: `@ValueGenerator(strategy = GeneratorType.UUID22)`
-- **Lombok**: `@Data` 用于 PO/DTO，`@Slf4j` 不使用
-- **日期**: `java.util.Date` + `DatetimeOpt` (非 `java.time`)
-- **JSON**: Fastjson2 (非 Jackson)
-- **序列化**: 所有 PO/DTO 实现 `Serializable`，`serialVersionUID = 1L`
+### 分层架构
+
+调用链单向：**Controller → Manager(接口) → ManagerImpl → DAO → PO/数据库**。
+Controller 不允许直接调用 DAO；跨模块调用走对方的 Manager 接口，不依赖其 Impl。
+
+每个业务模块（根包 `net.locode.platform.{module}`）按职责分包：
+
+```
+net.locode.platform.{module}/
+├── po/            # JPA 实体（Persistent Object）
+├── dao/           # 数据访问对象，继承 Centit BaseDaoImpl
+├── service/       # 服务接口，命名 *Manager（不是 *Service）
+├── service/impl/  # 服务实现，命名 *ManagerImpl
+├── controller/    # REST 控制器
+├── dto/           # 传输对象（按需）
+└── utils/         # 模块内工具类（按需）
+```
+
+横切能力放在 `net.locode.platform.framework.*`（BaseController、认证、I18nSupport、
+PageQueryResult、操作日志等）和 `net.locode.platform.config.*`（Spring 配置）。
+
+### 各层职责与规范
+
+- **PO**: `@Data` + `implements Serializable`（`serialVersionUID = 1L`）+ JPA 注解；
+  主键用 `@ValueGenerator(strategy = GeneratorType.UUID22)`。
+- **DAO**: `class UserInfoDao extends BaseDaoImpl<UserInfo, String>`，注解
+  `@Repository("userInfoDao")` 显式指定 bean 名；自定义过滤条件通过重写 `getFilterField()`
+  返回 SQL 片段；写操作方法上加 `@Transactional`。
+- **Manager 接口**: 只定义方法签名，不加 Spring 注解。
+- **ManagerImpl**: `@Service` + 类级 `@Transactional`；业务校验用手动 `if` 检查，
+  失败抛 `ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.xxx.yyy"))`
+  （见下文国际化规范，不再硬编码中文消息）。
+- **Controller**: `extends BaseController`，类上用 `@Controller` + `@RequestMapping("/模块/资源")`
+  （不是 `@RestController`），方法上加 `@WrapUpResponseBody` 自动包装为 `{code, message, data}`；
+  权限用 `@CertificateFilter(topUnit=..., groupRole=...)`；写操作配 `@RecordOperationLog`；
+  分页返回 `PageQueryResult` + `PageDesc`；OpenAPI 注解 `@Tag`/`@Operation`/`@Parameter`/`@Schema`
+  的 description 用中文。
+- **DTO**: `@Data`；继承基类时加 `@EqualsAndHashCode(callSuper = true)`。
+
+### 通用约定
+
+- **命名**: PO=`UserInfo`, DAO=`UserInfoDao`, Service=`UserInfoManager`/`UserInfoManagerImpl`,
+  Controller=`UserManagerController`, DTO=`LoginDto`
+- **CRUD 方法**: `create{Entity}`, `update{Entity}`, `delete{Entity}`, `get{Entity}ById`,
+  `list{Entities}ByProperties`；布尔判断 `isExists{Field}`
+- **注入**: `@Autowired` 字段注入（继承的用 `protected`，本类私有依赖用 `private`）
+- **异常**: 统一 `ObjectException`，错误码用 `ObjectException.DATA_VALIDATE_ERROR` 或
+  `ResponseData.ERROR_*`（700 系列）；不新建自定义业务异常类（DDE/Workflow 两个引擎内部除外）；
+  集中处理在 `BaseController.exceptionHandler()`
+- **日志**: `private static final Logger logger = LoggerFactory.getLogger(X.class)`，
+  参数化 `{}` 占位符；不使用 `@Slf4j`
+- **日期**: `java.util.Date` + `DatetimeOpt`（不用 `java.time`）
+- **JSON**: Fastjson2（不用 Jackson）；**字符串**: `org.apache.commons.lang3.StringUtils`；
+  不用 `Optional`，手动 null 检查
+- **测试**: 后端无测试框架，`mvn test` 为空操作；新增测试需先在 pom 加 `spring-boot-starter-test`
 
 ## 前端代码规范
 
-- **目录**: `snake_case` (`logic_flow/`, `send_verify/`)
-- **React 组件**: `snake_case` 目录 + `index.jsx` 入口
-- **包名**: `@locode/<name>` scope
-- **格式化**: Prettier - 分号、单引号、尾逗号、100 字符宽、2 空格缩进
+### 工作区结构
+
+- pnpm 10 workspace monorepo，活跃代码在 `apps/*`、`packages/*`、`packages/editor-plugins/*`
+- 核心包职责：`packages/schema`（PageSchema/组件契约源头）、`packages/engine`（schema 渲染运行时）、
+  `packages/editor-core`（编辑器领域逻辑/历史/命令总线）、`packages/editor-ui`（编辑器宿主外壳）、
+  `packages/editor-plugins/api`（插件协议唯一来源）、`packages/i18n`（共享语言资源）
+- 技术栈：Vite 7 + React 19 + TypeScript（strict, isolatedModules, moduleResolution: Bundler）
+- `packages/base/`、`packages/base_vue/` 为遗留 Vue 代码，非明确要求不改动
+
+### 命名与格式
+
+- **目录**: `snake_case`（`logic_flow/`, `send_verify/`）
+- **React 组件**: `snake_case` 目录 + `index.jsx`/`index.tsx` 入口
+- **包名**: `@locode/<name>` 或 `@shenbi/<name>` scope，小写
+- **导入顺序**: 外部库 → `@/` 别名 → 相对路径；命名导入优先
 - **路径别名**: `@` → `src/`
-- **Pre-commit**: Husky + lint-staged (`eslint --fix` + `prettier --write`)
-- **注意**: `packages/base/` 和 `packages/base_vue/` 是遗留代码，非必要不改动
+- **格式化**: Prettier（分号、单引号、尾逗号、100 字符宽、2 空格缩进）+ ESLint 8
+- **Pre-commit**: Husky + lint-staged（`eslint --fix` + `prettier --write`）
+- **测试**: Vitest（各包单测）+ Playwright（`apps/preview` E2E）；改架构敏感代码前先读对应包的 README
+
+## 国际化（i18n）规范
+
+详细任务背景见 `document/ai-prompt/improve/i18nTask.md`（该文档只覆盖后端，前端规范见本节）。
+
+### 后端国际化
+
+- **机制**: Spring `MessageSource`（`ReloadableResourceBundleMessageSource`），
+  basenames 为 `classpath:i18n/messages`，编码 UTF-8，`useCodeAsDefaultMessage=true`
+- **资源文件**: 放在 `locode-platform-core/src/main/resources/i18n/`，默认语言 zh_CN，
+  目前支持 zh_CN 和 en；按模块分文件：
+  `messages.properties`（其他所有模块）/ `dde.properties` / `workflow.properties`，
+  英文对应 `*_en.properties`
+- **消息码命名**: `{模块前缀}.{错误码}.{snake_case 名称}`，例如
+  `error.611.loginname_already_exists`、`dde.604.api_not_found`、`workflow.650.node_user_not_found`；
+  提示类用 `info.200.xxx`；错误码沿用 Centit 700 系列及 `ObjectException`/`ResponseData` 常量
+- **配套错误码定义位置**:
+  - DDE: `locode-platform-core/.../dde/utils/DdeRuntimeException.java`
+  - Workflow: `locode-platform-core/.../workflow/commons/WorkflowException.java`
+  - 其他: `locode-platform-adaptor/.../framework/common/ResponseData.java`
+- **代码中使用**:
+  - Controller（继承 `BaseController`）: `getI18nMessage(code, request, args...)`
+  - Service/其他类: 静态方法 `I18nSupport.getMessage(code, args...)`
+    （`net.locode.platform.framework.common.I18nSupport`），或注入 `MessageSource`
+  - 抛出异常: `throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.xxx.yyy", arg))`
+- **强制要求**: 所有返回前端的提示信息一律走国际化资源，不得硬编码中文串；
+  新增消息码必须同时补 zh_CN（默认）和 en 两个语言的文本
+
+### 前端国际化
+
+- **机制**: 共享包 `packages/i18n`（`@shenbi/i18n`），基于 i18next + react-i18next；
+  支持语言 `zh-CN`（默认且为 fallback）和 `en-US`
+- **核心资源**: `packages/i18n/locales/{zh-CN,en-US}/*.json`，按命名空间分文件
+  （`common`、`agentChat`、`editorUi`、`preview`），在 `src/instance.ts` 中统一注册
+- **插件包自带资源**: 每个插件包在 `src/i18n.ts` 中准备 `locales/zh-CN.json` +
+  `locales/en-US.json`，调用 `registerTranslationNamespace('pluginXxx', resources)` 注册
+  独立命名空间（参考 `packages/editor-plugins/setter`、`files`）
+- **使用方式**:
+  - 组件内: `useTranslation()` 的 `t('pluginSetter:errors.mustBeArrayJson')`，
+    带命名空间前缀；key 用 camelCase 层级（如 `errors.mustBeArrayJson`）
+  - 复杂文本用 `Trans` 组件；二者均从 `@shenbi/i18n` re-export
+  - 当前语言: `useCurrentLocale()`；Antd 组件库语言包用 `useAntdLocale()` 异步加载
+  - 切换语言: `changeLanguage(locale)`；启动时由 workspace 偏好恢复
+    （参考 `apps/preview/src/bootstrap-locale.ts`），无法确定时用 `detectBrowserLocale()`
+- **强制要求**: 新增界面文案必须进对应命名空间的 zh-CN / en-US 两个语言文件，
+  不得硬编码中文文案；新增命名空间要同时维护 `packages/i18n/src/instance.ts` 的
+  `resources` 映射（插件命名空间除外，由插件自注册）
 
 ## 构建命令
 
