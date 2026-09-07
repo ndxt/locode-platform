@@ -91,7 +91,7 @@ CREATE TABLE F_APPLICATION_DOCUMENT (
   DOC_ID           varchar(32)  NOT NULL COMMENT '文档ID',
   APPLICATION_ID   varchar(32)  NOT NULL COMMENT '业务系统ID',
   MODULE_ID        varchar(32)  NOT NULL DEFAULT '' COMMENT '业务模块ID，空串表示应用本身的文档',
-  DOC_TYPE         varchar(16)  NOT NULL COMMENT '文档类型: requirement/tableDesign/workspace/applicationMap/testCenterStats，后续扩展',
+  DOC_TYPE         varchar(16)  NOT NULL COMMENT '文档类型: requirement/tableDesign/workspace/applicationMap/testStats，后续扩展',
   DOC_NAME         varchar(100) DEFAULT NULL COMMENT '文档名称，可变更；单例类型为 NULL，未来同类型多文档时区分用',
   DOC_SUMMARY      varchar(200) DEFAULT NULL COMMENT '文档摘要',
   DOC_CONTENT      longtext     COMMENT '文档内容',
@@ -161,7 +161,7 @@ CREATE TABLE F_APPLICATION_DOCUMENT (
    - 模块级 `tableDesign`：来自 `F_MODULE_INFO.TABLE_DESIGN_JSON`，用 `JSON_REMOVE(TABLE_DESIGN_JSON, '$.locodeIde')` 剥离 IDE 状态，剩余为空对象则不插入。
    - 应用级 `workspace`：来自 `_files` 模块的 `JSON_REMOVE(JSON_EXTRACT(TABLE_DESIGN_JSON, '$.locodeIde'), '$.applicationMap', '$.testCenterStats')`；若其中无 `fileTree`，再从同模块 `MODULE_CONFIG` 的 legacy `$.locodeIde.fileTree` 用 `JSON_EXTRACT` 补齐（`JSON_SET`）。
    - 应用级 `applicationMap`：来自 `_files` 模块的 `JSON_EXTRACT(TABLE_DESIGN_JSON, '$.locodeIde.applicationMap')`，为 NULL 则不插入。
-   - 应用级 `testCenterStats`：来自 `_files` 模块的 `JSON_EXTRACT(TABLE_DESIGN_JSON, '$.locodeIde.testCenterStats')`，为 NULL 则不插入。
+   - 应用级 `testStats`：来自 `_files` 模块的 `JSON_EXTRACT(TABLE_DESIGN_JSON, '$.locodeIde.testCenterStats')`，为 NULL 则不插入。
    - `DOC_SUMMARY` 用 `LEFT(..., 200)` 截取；`LAST_UPDATOR/LAST_UPDATE_TIME` 继承源行。
 2. 可选清理：迁移后 `UPDATE F_MODULE_INFO SET MODULE_CONFIG = JSON_REMOVE(MODULE_CONFIG, '$.locodeIde.fileTree')` 清掉 legacy 文件树（前端回退代码同步删除）。
 3. **旧列保留一个版本周期**：代码先只读新表；确认稳定后再出脚本 `ALTER TABLE ... DROP COLUMN`。`document/createTables.sql` 与 `locode-background-apis/src/test/resources/schema.sql` 同步更新。
@@ -187,7 +187,7 @@ CREATE TABLE F_APPLICATION_DOCUMENT (
 | `tableDesign` | 模块级 | `{tables, views, relations}` | **纯 ER 设计**，不再携带任何 IDE 状态 |
 | `workspace` | **应用级**（MODULE_ID=''） | `{fileTree, workspaceSync: {protocolVersion, mode, revision, minRetainedRevision, changes[], recentOperations[], ...}, updatedAt, updatedBy}` | 工作区同步状态机 + 文件树清单，保持 locodeIde 原有嵌套形状（仅剥离 applicationMap/testCenterStats），代码迁移最小。fileTree 与 revision/changes/receipts 必须在一次提交内原子更新，故放同一文档行共用一把行锁 |
 | `applicationMap` | **应用级**（MODULE_ID=''） | `{schemaVersion, revision, draft, baseline, updatedAt, updatedBy}` | 应用地图草稿/基线，自带乐观 revision，生命周期独立 |
-| `testCenterStats` | **应用级**（MODULE_ID=''） | `{version, updatedAt, statsByTargetId}` | 测试中心统计索引（前端 test-center 插件），原为 `locodeIde.testCenterStats` |
+| `testStats` | **应用级**（MODULE_ID=''） | `{version, updatedAt, statsByTargetId}` | 测试中心统计索引（前端 test-center 插件），原为 `locodeIde.testCenterStats` |
 
 **为什么 `workspace`/`applicationMap` 提升为应用级文档**：两者本来就是应用范围的概念，目前寄生在 `_files` 模块行里只是历史权宜；`WorkspaceSyncController` 的权限校验本就用 `checkApplicationDeveloper`（应用级），`requireFileModule`/`assertApplicationMapModule` 这类"模块行必须存在"的隐式依赖可一并删除。`_files` 模块本身继续作为文件库模块存在，只是不再背负 IDE 状态。
 
@@ -224,7 +224,7 @@ v1 模式下前端目前通过"读整个 tableDesign → 合并 fileTree → 整
 1. `database-resources.ts`：3 处调用改为新文档 API——读 `GET /app/document/{appId}/{moduleId}/tableDesign`、写 `PUT` 同路径、删模块前清空改为 `DELETE` 同路径（原 `PUT {}` 容错 try/catch 逻辑可简化为忽略 404）。
 2. `synced-vfs.ts` v1 文件树路径：读 `GET /app/workspace/{appId}/fileTree`、写 `PUT` 同路径；删除报文合并/缓存与 legacy moduleConfig 回退代码（4.7.5）。v2 路径（snapshot/changes/commit/mode）不改。
 3. `application-swagger.ts` 的 `readSharedFileTreeNodes`：改读 `GET /app/workspace/{appId}/fileTree`，删除 tableDesign/moduleConfig 双重回退。
-4. `test-center/src/storage.ts`：`readTableDesign`/`writeTableDesign` 改调 `GET/PUT /app/document/{appId}/testCenterStats`，删除 `buildTestCenterStatsPayload` 的 locodeIde 合并（合并责任收回服务端）。
+4. `test-center/src/storage.ts`：`readTableDesign`/`writeTableDesign` 改调 `GET/PUT /app/document/{appId}/testStats`，删除 `buildTestCenterStatsPayload` 的 locodeIde 合并（合并责任收回服务端）。
 5. `scanner.ts:154`：`requirementDesc` fallback 改读模块列表 VO 新增的 `requirementSummary`（后端由文档表摘要提供）。
 6. 测试 mock 同步更新：`database-resources.test.ts`、`database-resource-host.test.ts`、`useLocodePreviewHost.test.tsx`、`synced-vfs.test.ts`、`synced-vfs-v2.test.ts`、`App.test.tsx`、`application-swagger.test.ts`、`scanner.test.ts`、`test-center/src/__tests__/storage.test.ts`。
 
@@ -291,7 +291,7 @@ CREATE TABLE IF NOT EXISTS F_APPLICATION_DOCUMENT (
   DOC_ID           varchar(32)  NOT NULL COMMENT '文档ID',
   APPLICATION_ID   varchar(32)  NOT NULL COMMENT '业务系统ID',
   MODULE_ID        varchar(32)  NOT NULL DEFAULT '' COMMENT '业务模块ID，空串表示应用本身的文档',
-  DOC_TYPE         varchar(16)  NOT NULL COMMENT '文档类型: requirement/tableDesign/workspace/applicationMap/testCenterStats，后续扩展',
+  DOC_TYPE         varchar(16)  NOT NULL COMMENT '文档类型: requirement/tableDesign/workspace/applicationMap/testStats，后续扩展',
   DOC_NAME         varchar(100) DEFAULT NULL COMMENT '文档名称，可变更；单例类型为 NULL',
   DOC_SUMMARY      varchar(200) DEFAULT NULL COMMENT '文档摘要',
   DOC_CONTENT      longtext     COMMENT '文档内容',
@@ -358,11 +358,11 @@ SELECT MD5(CONCAT_WS('/', APPLICATION_ID, '', 'applicationMap', '')),
  WHERE MODULE_ID = CONCAT(APPLICATION_ID, '_files')
    AND JSON_CONTAINS_PATH(TABLE_DESIGN_JSON, 'one', '$.locodeIde.applicationMap');
 
--- 7. 应用级测试中心统计索引（_files 模块 locodeIde.testCenterStats → testCenterStats）
+-- 7. 应用级测试中心统计索引（_files 模块 locodeIde.testCenterStats → testStats）
 INSERT INTO F_APPLICATION_DOCUMENT
   (DOC_ID, APPLICATION_ID, MODULE_ID, DOC_TYPE, DOC_NAME, DOC_SUMMARY, DOC_CONTENT, LAST_UPDATOR, LAST_UPDATE_TIME)
-SELECT MD5(CONCAT_WS('/', APPLICATION_ID, '', 'testCenterStats', '')),
-       APPLICATION_ID, '', 'testCenterStats', NULL,
+SELECT MD5(CONCAT_WS('/', APPLICATION_ID, '', 'testStats', '')),
+       APPLICATION_ID, '', 'testStats', NULL,
        NULL, JSON_EXTRACT(TABLE_DESIGN_JSON, '$.locodeIde.testCenterStats'), last_updator, LAST_UPDATE_TIME
   FROM F_MODULE_INFO
  WHERE MODULE_ID = CONCAT(APPLICATION_ID, '_files')

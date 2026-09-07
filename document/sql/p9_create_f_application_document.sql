@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS F_APPLICATION_DOCUMENT (
   DOC_ID           varchar(32)  NOT NULL COMMENT '文档ID',
   APPLICATION_ID   varchar(32)  NOT NULL COMMENT '业务系统ID',
   MODULE_ID        varchar(32)  NOT NULL DEFAULT '' COMMENT '业务模块ID，空串表示应用本身的文档',
-  DOC_TYPE         varchar(16)  NOT NULL COMMENT '文档类型: requirement/tableDesign/workspace/applicationMap/testCenterStats，后续扩展',
+  DOC_TYPE         varchar(16)  NOT NULL COMMENT '文档类型: requirement/tableDesign/workspace/applicationMap/testStats，后续扩展',
   DOC_NAME         varchar(100) DEFAULT NULL COMMENT '文档名称，可变更；单例类型为 NULL',
   DOC_SUMMARY      varchar(200) DEFAULT NULL COMMENT '文档摘要',
   DOC_CONTENT      longtext     COMMENT '文档内容',
@@ -78,8 +78,8 @@ SELECT MD5(CONCAT_WS('/', APPLICATION_ID, '', 'applicationMap', '')),
 -- 7. 应用级测试中心统计索引（_files 模块 locodeIde.testCenterStats → testCenterStats）
 INSERT INTO F_APPLICATION_DOCUMENT
   (DOC_ID, APPLICATION_ID, MODULE_ID, DOC_TYPE, DOC_NAME, DOC_SUMMARY, DOC_CONTENT, LAST_UPDATOR, LAST_UPDATE_TIME)
-SELECT MD5(CONCAT_WS('/', APPLICATION_ID, '', 'testCenterStats', '')),
-       APPLICATION_ID, '', 'testCenterStats', NULL,
+SELECT MD5(CONCAT_WS('/', APPLICATION_ID, '', 'testStats', '')),
+       APPLICATION_ID, '', 'testStats', NULL,
        NULL, JSON_EXTRACT(TABLE_DESIGN_JSON, '$.locodeIde.testCenterStats'), last_updator, LAST_UPDATE_TIME
   FROM F_MODULE_INFO
  WHERE MODULE_ID = CONCAT(APPLICATION_ID, '_files')
