@@ -118,8 +118,8 @@ export function ApproveRuleField({
         />
       ) : null}
       {draft.mode === 'L' ? (
-        <div className="flow-field" data-field="approve-layer-source">
-          <span className="flow-field-label">逐层人员来源</span>
+        <div className="flow-config__field" data-field="approve-layer-source">
+          <span className="flow-config__field-label">逐层人员来源</span>
           <Radio.Group
             size="small"
             disabled={Boolean(disabled)}
@@ -183,8 +183,8 @@ export function ApproveRuleField({
         disabled={Boolean(disabled)}
         onChange={(reject) => commit({ reject })}
       />
-      <div className="flow-field" data-field="approve-urge-daily-limit">
-        <span className="flow-field-label">催办限次（每日）</span>
+      <div className="flow-config__field" data-field="approve-urge-daily-limit">
+        <span className="flow-config__field-label">催办限次（每日）</span>
         <Input
           size="small"
           style={{ width: '100%' }}
@@ -200,7 +200,7 @@ export function ApproveRuleField({
           }}
         />
       </div>
-      <div className="flow-field" data-field="approve-flags">
+      <div className="flow-config__field" data-field="approve-flags">
         <Checkbox
           disabled={Boolean(disabled)}
           checked={draft.dedup !== false}
@@ -224,8 +224,8 @@ export function ApproveRuleField({
         </Checkbox>
       </div>
       {draft.mode === 'L' || draft.mode === 'F' ? (
-        <div className="flow-field" data-field="approve-max-chain">
-          <span className="flow-field-label">链长上限（防循环加签，可选）</span>
+        <div className="flow-config__field" data-field="approve-max-chain">
+          <span className="flow-config__field-label">链长上限（防循环加签，可选）</span>
           <Input
             size="small"
             style={{ width: '100%' }}
