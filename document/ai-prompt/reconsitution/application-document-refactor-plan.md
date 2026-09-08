@@ -428,3 +428,14 @@ UPDATE F_APPLICATION_DOCUMENT
 - [x] 追加：应用地图 schema v1 代码全量清除（数据库确认无 v1 存量），后端只留 v2 校验，前端删除 legacy 检测/重建视图/`replaceLegacy`。
 - [x] 验证：`mvn test -DskipTests=false` 后端 applicationMap 13→11 用例通过；前端 locode-shell 413/413、applications 125/125、test-center storage 12/12、application-map 两包 18+99 通过（test-center workbench 16 个失败已用 HEAD 代码验证为存量问题，与本次无关）。
 - 提交：`61f26c372`（后端）、`0a5dccc5d`（前端）、`1961240fb`（v1 清除）。
+
+### 阶段 2 — 导入导出与版本（已完成，2026-09-08）
+
+- [x] 文档寻址改为 docId：`GET/DELETE /app/document/id/{docId}`；`list` 端点支持 `moduleId`/`docType` 过滤；`PUT` 保留元组 upsert（服务端算 docId）。
+- [x] `requirement`/`tableDesign` 支持 `DOC_NAME` 多文档；`workspace`/`applicationMap`/`testStats` 单例强制无名（manager 层归一）。
+- [x] 版本仓库目录结构调整：应用/模块统一 `documents/` 目录，默认文档 `{docType}.{md|json}`，命名文档 `{docType}.{docId}.{md|json}`（docId 为文件身份，按 docId 更新）。
+- [x] 导出覆盖 `requirement`/`tableDesign`/`applicationMap`（`workspace`/`testStats` 环境相关不迁移）；补齐模块级设计文档导入缺口 + 旧包 `requirement.md`/`tableDesign.json` 兼容。
+- [x] `GitObjectVersion` D/T 路径迁移 `documents/`；`GitVersionServiceImpl.exportModuleLevelContent` 实现 D/T 单对象提交（此前未实现）。
+- [x] `exportApplicationInfo` 改用 `listModulesByApp`（不再加载设计大字段）；删除 `listModulesWithDesignByApp`；跨环境导入时 docId 段作为初始 docName 重建。
+- [x] 验证：platform-core / background-apis 编译通过；applicationMap 11 用例通过。
+- 提交：`ea23a054a`。
