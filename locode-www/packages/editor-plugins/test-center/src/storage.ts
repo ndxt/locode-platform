@@ -435,9 +435,13 @@ async function writeTestStats(
   if (!applicationId || !backend.canRequest() || !requestBackend) {
     return false;
   }
-  await requestBackend(`/app/document/${applicationId}/testStats`, {
+  await requestBackend(`/app/document`, {
     method: 'PUT',
-    body: testStats,
+    body: {
+      applicationId,
+      docType: 'testStats',
+      docContent: JSON.stringify(testStats),
+    },
   });
   return true;
 }

@@ -65,8 +65,8 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     }
 
     @Override
-    public void saveDocument(String applicationId, String moduleId, String docType, String docName,
-                             String content, String userCode) {
+    public ApplicationDocument saveDocument(String applicationId, String moduleId, String docType,
+                                            String docName, String content, String userCode) {
         String docId = resolveDocId(applicationId, moduleId, docType, docName);
         ApplicationDocument document = applicationDocumentDao.getDocumentById(docId);
         Date now = DatetimeOpt.currentUtilDate();
@@ -79,17 +79,35 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
             fillContent(document, content, userCode, now);
             applicationDocumentDao.updateDocumentContent(document);
         }
+        return document;
     }
 
     @Override
-    public boolean updateDocumentByDocId(String docId, String content, String userCode) {
+    public ApplicationDocument createDocument(String applicationId, String moduleId, String docType,
+                                              String docName, String content, String userCode) {
+        String normalizedDocName = ApplicationDocument.isSingletonDocType(docType) ? null : docName;
+        String docId = ApplicationDocument.buildDocId(
+                applicationId, normalizeModuleId(applicationId, moduleId), docType, normalizedDocName);
+        if (applicationDocumentDao.getDocumentById(docId) != null) {
+            throw new ObjectException(409, "文档已存在: " + docType
+                    + (StringUtils.isNotBlank(normalizedDocName) ? "（" + normalizedDocName + "）" : ""));
+        }
+        ApplicationDocument document = newDocument(docId, applicationId,
+                normalizeModuleId(applicationId, moduleId), docType, normalizedDocName);
+        fillContent(document, content, userCode, DatetimeOpt.currentUtilDate());
+        applicationDocumentDao.saveDocument(document);
+        return document;
+    }
+
+    @Override
+    public ApplicationDocument updateDocumentByDocId(String docId, String content, String userCode) {
         ApplicationDocument document = applicationDocumentDao.getDocumentById(docId);
         if (document == null) {
-            return false;
+            return null;
         }
         fillContent(document, content, userCode, DatetimeOpt.currentUtilDate());
         applicationDocumentDao.updateDocumentContent(document);
-        return true;
+        return document;
     }
 
     @Override

@@ -42,14 +42,24 @@ public interface ApplicationDocumentManager {
 
     /**
      * 保存文档内容（按确定性主键：不存在则创建，存在则更新内容与摘要）
+     *
+     * @return 保存后的文档行
      */
-    void saveDocument(String applicationId, String moduleId, String docType, String docName,
-                      String content, String userCode);
+    ApplicationDocument saveDocument(String applicationId, String moduleId, String docType,
+                                     String docName, String content, String userCode);
 
     /**
-     * 按 DOC_ID 更新文档内容（版本仓库导入用），文档不存在返回 false
+     * 新增文档（按确定性主键），已存在报 409 冲突
+     *
+     * @return 创建的文档行
      */
-    boolean updateDocumentByDocId(String docId, String content, String userCode);
+    ApplicationDocument createDocument(String applicationId, String moduleId, String docType,
+                                       String docName, String content, String userCode);
+
+    /**
+     * 按 DOC_ID 更新文档内容，文档不存在返回 null
+     */
+    ApplicationDocument updateDocumentByDocId(String docId, String content, String userCode);
 
     /**
      * 删除文档，不存在则忽略

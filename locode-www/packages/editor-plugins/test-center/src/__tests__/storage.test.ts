@@ -297,7 +297,7 @@ describe('embedded test case storage', () => {
       if (path === '/app/document/app-1/testStats' && requestOptions?.method !== 'PUT') {
         return testStatsDoc;
       }
-      if (path === '/app/document/app-1/testStats' && requestOptions?.method === 'PUT') {
+      if (path === '/app/document' && requestOptions?.method === 'PUT') {
         return requestOptions.body ?? {};
       }
       throw new Error(`Unexpected request: ${path}`);
@@ -318,9 +318,17 @@ describe('embedded test case storage', () => {
     ).resolves.toBe(true);
 
     expect(backendRequest).toHaveBeenNthCalledWith(1, '/app/document/app-1/testStats', undefined);
-    expect(backendRequest).toHaveBeenNthCalledWith(2, '/app/document/app-1/testStats', {
+    expect(backendRequest).toHaveBeenNthCalledWith(2, '/app/document', {
       method: 'PUT',
       body: expect.objectContaining({
+        applicationId: 'app-1',
+        docType: 'testStats',
+        docContent: expect.any(String),
+      }),
+    });
+    const putBody = backendRequest.mock.calls[1]?.[1] as { body?: { docContent?: string } };
+    expect(JSON.parse(String(putBody.body?.docContent))).toEqual(
+      expect.objectContaining({
         version: 1,
         statsByTargetId: expect.objectContaining({
           'api-1': expect.objectContaining({
@@ -336,7 +344,7 @@ describe('embedded test case storage', () => {
           },
         }),
       }),
-    });
+    );
   });
 
   it('does not PUT test case stats when the fresh testStats document read fails', async () => {

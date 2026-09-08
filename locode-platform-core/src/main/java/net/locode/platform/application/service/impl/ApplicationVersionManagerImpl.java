@@ -1499,7 +1499,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
                 continue;
             }
             if (docIdSegment != null
-                    && applicationDocumentManager.updateDocumentByDocId(docIdSegment, content, optUser)) {
+                    && applicationDocumentManager.updateDocumentByDocId(docIdSegment, content, optUser) != null) {
                 continue;
             }
             applicationDocumentManager.saveDocument(applicationId, moduleId, docType,

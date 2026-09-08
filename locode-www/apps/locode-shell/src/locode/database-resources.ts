@@ -2918,9 +2918,18 @@ async function clearLocodeModuleTableDesign(
   moduleId: string,
 ): Promise<void> {
   try {
-    await client.request(`/app/document/${applicationId}/${moduleId}/tableDesign`, {
-      method: 'DELETE',
-    });
+    // 模块可有多份 tableDesign 文档，逐份按 docId 删除
+    const summaries = await client.request<unknown>(
+      `/app/document/list/${applicationId}?moduleId=${moduleId}&docType=tableDesign`,
+    );
+    const documents = Array.isArray(summaries) ? summaries : [];
+    for (const summary of documents) {
+      const docId =
+        summary && typeof summary === 'object' ? (summary as { docId?: unknown }).docId : undefined;
+      if (typeof docId === 'string' && docId) {
+        await client.request(`/app/document/${docId}`, { method: 'DELETE' });
+      }
+    }
   } catch {
     // 文档不存在时后端忽略删除；模块删除仍是事实来源
   }
@@ -3055,13 +3064,20 @@ export async function writeLocodeDatabaseResourceTableDesign(
     return;
   }
   const moduleId = getLocodeDatabaseResourceModuleId(applicationId, resourceId);
-  await client.request(`/app/document/${applicationId}/${moduleId}/tableDesign`, {
+  await client.request(`/app/document`, {
     method: 'PUT',
-    body: createLocodeDatabaseModuleTableDesignContent(
-      input.resource,
-      input.schemaBundle,
-      input.document,
-    ),
+    body: {
+      applicationId,
+      moduleId,
+      docType: 'tableDesign',
+      docContent: JSON.stringify(
+        createLocodeDatabaseModuleTableDesignContent(
+          input.resource,
+          input.schemaBundle,
+          input.document,
+        ),
+      ),
+    },
   });
 }
 

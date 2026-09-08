@@ -2105,14 +2105,12 @@ describe('database resources adapters', () => {
           );
           return undefined;
         }
-        if (
-          path.startsWith('/app/document/app-1/') &&
-          path.endsWith('/tableDesign') &&
-          options?.method === 'DELETE'
-        ) {
-          clearedTableDesignModules.push(
-            path.slice('/app/document/app-1/'.length, -'/tableDesign'.length),
-          );
+        if (path.startsWith('/app/document/list/app-1?') && path.includes('docType=tableDesign')) {
+          const moduleId = new URLSearchParams(path.slice(path.indexOf('?') + 1)).get('moduleId');
+          return [{ docId: `doc:${moduleId}` }];
+        }
+        if (path.startsWith('/app/document/doc:') && options?.method === 'DELETE') {
+          clearedTableDesignModules.push(path.slice('/app/document/doc:'.length));
           expect(options.body).toBeUndefined();
           return undefined;
         }
@@ -2216,14 +2214,12 @@ describe('database resources adapters', () => {
         if (path === '/app/module/list/app-1') {
           return modules.map((module) => ({ ...module }));
         }
-        if (
-          path.startsWith('/app/document/app-1/') &&
-          path.endsWith('/tableDesign') &&
-          options?.method === 'DELETE'
-        ) {
-          clearedTableDesignModules.push(
-            path.slice('/app/document/app-1/'.length, -'/tableDesign'.length),
-          );
+        if (path.startsWith('/app/document/list/app-1?') && path.includes('docType=tableDesign')) {
+          const moduleId = new URLSearchParams(path.slice(path.indexOf('?') + 1)).get('moduleId');
+          return [{ docId: `doc:${moduleId}` }];
+        }
+        if (path.startsWith('/app/document/doc:') && options?.method === 'DELETE') {
+          clearedTableDesignModules.push(path.slice('/app/document/doc:'.length));
           return undefined;
         }
         if (path.startsWith('/app/module/') && options?.method === 'DELETE') {
@@ -2920,12 +2916,19 @@ describe('database resources adapters', () => {
       document,
     });
 
-    expect(client.request).toHaveBeenCalledWith('/app/document/app-1/app-1_svc-2/tableDesign', {
+    expect(client.request).toHaveBeenCalledWith('/app/document', {
       method: 'PUT',
-      body: expect.any(Object),
+      body: expect.objectContaining({
+        applicationId: 'app-1',
+        moduleId: 'app-1_svc-2',
+        docType: 'tableDesign',
+        docContent: expect.any(String),
+      }),
     });
-    const body = (client.request as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]
-      ?.body as ModuleTableDesignBodyForTest;
+    const requestBody = (client.request as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]?.body as {
+      docContent: string;
+    };
+    const body = JSON.parse(requestBody.docContent) as ModuleTableDesignBodyForTest;
     expect(body).toEqual(
       expect.objectContaining({
         type: 'database-er-module-table-design',

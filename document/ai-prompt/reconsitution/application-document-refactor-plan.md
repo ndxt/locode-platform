@@ -120,13 +120,12 @@ CREATE TABLE F_APPLICATION_DOCUMENT (
 | 端点 | 说明 |
 |---|---|
 | `GET /app/document/list/{applicationId}?moduleId=&docType=` | 文档摘要列表（不含 `docContent`），支持按模块/类型过滤 |
-| `GET /app/document/id/{docId}` | 按 docId 读取（多文档精确定位），requirement 返回纯文本，JSON 型返回对象 |
-| `DELETE /app/document/id/{docId}` | 按 docId 删除 |
-| `GET /app/document/{applicationId}/{docType}?docName=` | 读应用级文档（默认无名文档） |
-| `PUT /app/document/{applicationId}/{docType}?docName=` | 写应用级文档（upsert，服务端算 docId） |
+| `GET /app/document/{docId}` | 按 docId 读取，requirement 返回纯文本，JSON 型返回对象 |
+| `GET /app/document/{applicationId}/{docType}?docName=` | 读应用级文档 |
 | `GET /app/document/{applicationId}/{moduleId}/{docType}?docName=` | 读模块级文档，不存在返回 null |
-| `PUT /app/document/{applicationId}/{moduleId}/{docType}?docName=` | 写模块级文档（upsert） |
-| `DELETE /app/document/{applicationId}/{moduleId}/{docType}?docName=` | 删除模块级文档 |
+| `POST /app/document` | 新增文档（body 为 ApplicationDocument，按元组身份算 docId，冲突报 409） |
+| `PUT /app/document` | 修改文档（body 为 ApplicationDocument；docId 存在按 id 更新否则按元组 upsert） |
+| `DELETE /app/document/{docId}` | 按 docId 删除 |
 
 约定与取舍：
 
@@ -501,3 +500,7 @@ UPDATE F_APPLICATION_DOCUMENT
 
 1. **前端 tableDesign 列表化**：database-er/database-resources 从"模块=单设计"改为"列表（`GET /app/document/list/{appId}?moduleId=&docType=tableDesign`）+ 按 docId 打开（`GET /app/document/id/{docId}`）"；写/删同步改为 docId 寻址。
 2. 已知边界：Git 单对象提交（D/T 类型）按默认文档路径 `documents/{docType}.{ext}` 读写，多命名文档场景的版本管理需后续按 docId 扩展。
+
+### 接口收敛（2026-09-08 完成）
+
+`ApplicationDocumentController` 写/删接口按决议重构：`POST /app/document` 新增（body 为 ApplicationDocument，元组身份冲突报 409）、`PUT /app/document` 修改（docId 存在按 id 更新否则按元组 upsert）、`DELETE /app/document/{docId}`；`GET /app/document/id/{docId}` 改为 `GET /app/document/{docId}`；旧两个 PUT 元组端点与两个 DELETE 元组端点删除。GET 面（list、两个元组读）保留。Manager 配套：`createDocument`（409 冲突）、`saveDocument`/`updateDocumentByDocId` 返回文档行。前端写路径同步切换（database-resources 写 ER 设计/删模块清空、test-center 写统计），读路径零改动。验证：后端编译通过，locode-shell 413/413、test-center storage 12/12 通过。
