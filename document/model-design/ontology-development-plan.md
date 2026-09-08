@@ -306,6 +306,13 @@ flowchart LR
   - 制作可交互效果图原型（[m0/ontology-studio-mockup.html](./m0/ontology-studio-mockup.html)），覆盖方案 §13 全部 10 个视图与逆向建模向导；
   - 通过效果图评审细化：视图组织（左侧面板分组）、面板布局（画布 + 详情 + 诊断三段式）、状态徽章视觉规范（inferred/已确认/stale/broken）、动作风险等级色彩规范（与 m0/permission-matrix-and-action-risk.md §2 一致）；
   - 评审结论回写方案 §13、M1 Schema 决策（面板字段反向细化 Schema）和 M6 任务（ONT-M6-001 至 ONT-M6-008）。
+- UI 决策记录（2026-09-08，评审中）：
+  - 需求文档联动：需求文档（F_APPLICATION_DOCUMENT 的 requirement 文档）作为 Studio 常驻抽屉面板，按章节展示，段落与本体元素双向溯源（段落 hash 记入 Provenance），每段提供"从本段生成候选"——正向建模入口，与逆向建模向导对称；
+  - 双通道编辑：本体编辑 = 人工编辑 + Agent 编辑，Agent 通道为一等能力；Agent 只写草稿、必附语义差异（diff）与依据、人工确认后生效，不具备授权能力；**Agent 入口复用 IDE 全局 Agent 面板（editor-plugin-agent / ai-chat），Studio 不内嵌独立聊天按钮/面板**——本体插件向全局 Agent 暴露 ontology.* 命令与上下文（M3 的 MCP 工具走同一草稿通道）；
+  - 逆向建模表结构可视：向导第一步的表清单直接展示 f_meta_table/f_meta_column 结构（列名/类型/注释/主键，可展开），勾选即选定建模范围，不需要离开向导去查表结构；
+  - 分组（Group）：对象过多时按业务子域分组（如 OA 的"报销""考勤与考评"）；分组是一级语义概念——本体 JSON 顶层 `groups` 清单，对象/关系/动作单归属 `group` 字段，进 M1 Schema；LLM 建模按表前缀/业务背景建议候选分组（inferred）；侧栏树按组折叠、画布按组过滤、搜索按组限定；组折叠状态与画布坐标是视图状态，不进语义 diff；
+  - 技术栈对齐：Studio 前端与其他编辑器插件同栈——React 19 + TypeScript + editor-plugin-api 协议 + @xyflow/react 画布 + lucide-react 图标 + 插件内作用域样式（ont- 前缀），不用 iframe 内嵌独立 HTML（iframe 仅为首轮讨论过渡，已废弃）；document/model-design/m0/ontology-studio-mockup.html 保留为首轮讨论快照；
+  - IDE 内嵌：原型以 `@shenbi/editor-plugin-ontology` 插件植入真实 IDE（导航最上方，order=10 位于网站地图之上）；M6 替换为真实实现时入口注册保持不变。
 - 交付物：
   - 交互原型 HTML；
   - UI 决策记录（回写本文档与方案 §13）。
@@ -322,7 +329,7 @@ flowchart LR
 - 预计：5 人日
 - 工作内容：
   - 建立 locode.business-ontology/v1 Schema；
-  - 定义顶层 scope、version、objects、valueTypes、links、functions、lifecycles、actions、policies、projections、provenance；
+  - 定义顶层 scope、version、groups、objects、valueTypes、links、functions、lifecycles、actions、policies、projections、provenance；
   - 定义稳定 ID 和引用格式；
   - 定义枚举、类型、必填和扩展字段策略；
   - 定义兼容性规则：新增可选字段向后兼容，删除/改类型必须升级 schemaVersion。
@@ -381,7 +388,7 @@ flowchart LR
   - 新增 OntologyObjectIndex；
   - 新增 OntologyActionIndex；
   - 新增 OntologyDependency；
-  - 草稿不新建 PO/DAO：在 `ApplicationDocumentManager` 之上封装 `OntologyDraftStore`（放 `ontology` 包），DOC_TYPE=`ontology`、模块级单例无名文档，读写与并发（lockDocument）复用文档表机制；
+  - 草稿不新建 PO/DAO：在 `ApplicationDocumentManager` 之上封装 `OntologyDraftStore`（放 `ontology` 包），DOC_TYPE=`ontology`、模块级默认文档 + 按组命名文档（DOC_NAME=groupId），读写与并发（lockDocument）复用文档表机制；合并读取（模块全部 ontology 文档 → 一个逻辑定义）也在此层完成；
   - 所有 PO 遵循现有 Serializable、Lombok、ValueGenerator 和租户字段规范；
   - 定义唯一键、租户索引和应用/模块索引。
 - 交付物：
@@ -394,7 +401,7 @@ flowchart LR
   - 可按 ontologyId、topUnit、applicationId、moduleId 查询；
   - 版本和状态不能被重复插入或覆盖。
 
-> 修订说明（2026-09-08）：原方案的 OntologyDraft / F_ONTOLOGY_DRAFT 取消，草稿定义改存 `F_APPLICATION_DOCUMENT`（DOC_TYPE=ontology），依据 [application-document-refactor-plan.md](../ai-prompt/reconsitution/application-document-refactor-plan.md) 预留的 DOC_TYPE 扩展点。草稿由此免费获得统一文档 API、lockDocument 并发通道、操作日志、导入导出和 Git 版本仓库（`modules/{mid}/documents/ontology.json`）能力；发布快照（不可变、版本序列、依赖 hash）仍建独立表。
+> 修订说明（2026-09-08）：原方案的 OntologyDraft / F_ONTOLOGY_DRAFT 取消，草稿定义改存 `F_APPLICATION_DOCUMENT`（DOC_TYPE=ontology），依据 [application-document-refactor-plan.md](../ai-prompt/reconsitution/application-document-refactor-plan.md) 预留的 DOC_TYPE 扩展点。草稿由此免费获得统一文档 API、lockDocument 并发通道、操作日志、导入导出和 Git 版本仓库（`modules/{mid}/documents/ontology.json`）能力；发布快照（不可变、版本序列、依赖 hash）仍建独立表。同日再修订：草稿按组拆分多文档（默认文档存顶层定义，组文档 DOC_NAME=groupId），校验/发布合并全部 ontology 文档（先例：publishModuleTables 合并 tableDesign 文档）。
 
 ### ONT-M1-005 数据库迁移
 
@@ -445,7 +452,7 @@ flowchart LR
   - draft → validated → staged → approved → published 状态迁移；
   - 发布快照不可变；
   - 发布前写入依赖 hash；
-  - 发布时把草稿文档内容快照进 F_ONTOLOGY_DEFINE 并重建索引；
+  - 发布时合并模块全部 ontology 文档（默认 + 各组），快照进 F_ONTOLOGY_DEFINE 并重建索引；跨组 Link 与共享 valueType 引用在合并后校验；
   - 发布失败保持原版本不变。
 - 验收：
   - 两个用户基于同一 baseVersion 修改时，后提交者得到冲突诊断；

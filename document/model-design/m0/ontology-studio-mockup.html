@@ -143,6 +143,34 @@ textarea{border:1px solid var(--border);border-radius:6px;padding:8px;font-size:
 .cand{border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:12.5px}
 .cand .t{font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .cand .d{color:var(--muted);font-size:11.5px;margin-top:4px}
+
+.tab-actions{margin-left:auto;display:flex;gap:8px;align-items:center;padding-right:10px}
+.drawer-mask{position:fixed;inset:0;background:rgba(15,23,42,.25);display:none;z-index:40}
+.drawer-mask.open{display:block}
+.drawer{position:fixed;top:0;bottom:0;width:400px;background:#fff;z-index:41;display:none;flex-direction:column;box-shadow:0 0 24px rgba(15,23,42,.18)}
+.drawer.left{left:0;border-right:1px solid var(--border)}
+.drawer.right{right:0;border-left:1px solid var(--border);width:420px}
+.drawer.open{display:flex}
+.drawer-head{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--border);font-weight:600;font-size:13.5px}
+.drawer-head .x{margin-left:auto;cursor:pointer;color:var(--muted);border:none;background:none;font-size:15px}
+.drawer-body{flex:1;overflow:auto;padding:16px}
+.drawer-foot{border-top:1px solid var(--border);padding:10px 12px;display:flex;gap:8px}
+.drawer-foot input{flex:1;border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:12.5px}
+.req-sec{margin-bottom:18px}
+.req-sec h4{font-size:13px;margin-bottom:6px}
+.req-sec p{font-size:12.5px;color:#4b5563;line-height:1.8}
+.req-link{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11.5px;color:var(--muted)}
+.req-link .chip{border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;border-radius:10px;padding:1px 8px;font-size:11px;cursor:pointer}
+.msg{margin-bottom:14px;font-size:12.5px;line-height:1.7}
+.msg.user{background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px 12px}
+.msg.agent{background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+.msg .who{font-size:11px;color:var(--muted);margin-bottom:4px;font-weight:600}
+.proposal{border:1px solid #fde68a;background:#fffbeb;border-radius:8px;margin-top:8px;overflow:hidden}
+.p-head{padding:8px 12px;font-size:12px;font-weight:600;border-bottom:1px solid #fde68a;display:flex;gap:8px;align-items:center}
+.diff{padding:10px 12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;line-height:1.9;white-space:pre-wrap}
+.diff .add{color:#15803d}
+.diff .mod{color:#b45309}
+.p-actions{display:flex;gap:8px;padding:10px 12px;border-top:1px solid #fde68a}
 </style>
 </head>
 <body>
@@ -223,6 +251,9 @@ textarea{border:1px solid var(--border);border-radius:6px;padding:8px;font-size:
       <div class="tab" data-view="policy" onclick="switchView(this)">策略矩阵</div>
       <div class="tab" data-view="preview" onclick="switchView(this)">生成预览</div>
       <div class="tab" data-view="runtime" onclick="switchView(this)">运行探索</div>
+      <div class="tab-actions">
+        <button class="small-btn" onclick="toggleDrawer('req')">&#128196; 需求文档</button>
+      </div>
     </div>
     <div class="views">
       <div class="view active" id="view-canvas">
@@ -373,6 +404,31 @@ textarea{border:1px solid var(--border);border-radius:6px;padding:8px;font-size:
     </div>
   </div>
 </div>
+<div class="drawer left" id="req-drawer">
+  <div class="drawer-head">需求文档 · 订单中心 <span class="mono">documents/requirement.md</span><button class="x" onclick="toggleDrawer('req')">✕</button></div>
+  <div class="drawer-body">
+    <div class="req-sec">
+      <h4>1 · 背景</h4>
+      <p>订单中心负责客户下单、订单审批与履约跟踪，替代现有 Excel 登记方式，支持销售、客服与审批经理三类角色协同。</p>
+    </div>
+    <div class="req-sec">
+      <h4>2 · 客户管理</h4>
+      <p>客户分普通、银卡、金卡三个等级，等级影响折扣。客户信息含名称、联系电话（隐私字段，需脱敏展示）。</p>
+      <div class="req-link">已建模：<span class="chip" onclick="jumpObject('customer')">客户 Customer</span><span class="chip">等级 DiscountTier（候选）</span><button class="small-btn" onclick="toggleDrawer('req');openWizard()">从本段生成候选</button></div>
+    </div>
+    <div class="req-sec">
+      <h4>3 · 订单流程</h4>
+      <p>销售创建订单后提交；订单金额超过 1 万元需审批经理审批，审批通过后进入履约；驳回的订单可修改后重新提交。</p>
+      <div class="req-link">已建模：<span class="chip" onclick="jumpObject('order')">订单 Order</span><span class="chip" onclick="jumpObject('approval')">审批申请 Approval（推断）</span><span class="chip">生命周期 · 订单状态机</span><button class="small-btn" onclick="toggleDrawer('req');openWizard()">从本段生成候选</button></div>
+    </div>
+    <div class="req-sec">
+      <h4>4 · 产品与明细</h4>
+      <p>订单由多条明细组成，每条明细引用一个产品及数量；产品维护名称、价格、分类与上下架状态。</p>
+      <div class="req-link">已建模：<span class="chip" onclick="jumpObject('orderItem')">订单明细 OrderItem（推断）</span><span class="chip" onclick="jumpObject('product')">产品 Product</span></div>
+    </div>
+    <p class="hint">需求文档即 F_APPLICATION_DOCUMENT 的 requirement 文档：段落与本体元素双向溯源（段落 hash 记录于 Provenance），段落可触发"生成候选"（正向建模入口，与逆向建模向导对称）。</p>
+  </div>
+</div>
 <div class="modal-mask" id="wizard">
   <div class="modal">
     <div class="modal-head">逆向建模 · 从库表生成本体草稿 <button class="x" onclick="closeWizard()">✕</button></div>
@@ -497,6 +553,7 @@ const OBJECTS = {
       ['触发审批', '审批申请 Approval', '1 : 1', 'LLM 推断 · 置信度 0.78']
     ],
     source: [
+      ['需求来源', 'requirement.md §3 订单流程', '段落 hash 7c21…e9 · verified'],
       ['主表', 'f_order', 'hash 71be…8a · status 列 stale'],
       ['写入 API', 'opt_submit_order', '版本 v5 · verified'],
       ['审批流程', 'flow_order_approve', 'v3 已发布 · verified'],
@@ -542,7 +599,7 @@ const OBJECTS = {
       ['审批驳回', 'approval', 'flow node: approve_reject']
     ],
     links: [['关联订单', '订单 Order', '1 : 1', 'LLM 推断 · 置信度 0.78']],
-    source: [['主表', 'f_approval', 'hash 33f0…b1 · inferred'], ['生命周期', '审批状态机', '草稿 → 待审批 → 已通过/已驳回']]
+    source: [['需求来源', 'requirement.md §3 订单流程', '段落 hash 7c21…e9 · inferred'], ['主表', 'f_approval', 'hash 33f0…b1 · inferred'], ['生命周期', '审批状态机', '草稿 → 待审批 → 已通过/已驳回']]
   }
 };
 const BADGE_TEXT = { verified: '已确认', inferred: '推断', stale: 'stale', broken: 'broken' };
@@ -605,6 +662,20 @@ function switchDtab(el) {
 function switchView(el) {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === el));
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + el.dataset.view));
+}
+
+function toggleDrawer(which) {
+  const ids = { req: 'req-drawer' };
+  Object.entries(ids).forEach(([key, id]) => {
+    const el = document.getElementById(id);
+    el.classList.toggle('open', key === which ? !el.classList.contains('open') : false);
+  });
+}
+
+function jumpObject(id) {
+  toggleDrawer('req');
+  const treeItem = document.querySelector('.tree-item[data-obj="' + id + '"]');
+  selectObject(id, treeItem);
 }
 
 let wstep = 1;

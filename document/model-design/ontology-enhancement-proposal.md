@@ -785,8 +785,10 @@ net.locode.platform.ontology
 **草稿存储决策（2026-09-08）：本体草稿定义存 `F_APPLICATION_DOCUMENT` 设计文档表，不新建草稿表。**
 依据 [application-document-refactor-plan.md](../ai-prompt/reconsitution/application-document-refactor-plan.md)（阶段 0-3 已完成），平台已具备通用设计文档存储：`DOC_TYPE` 开放枚举、确定性主键、`lockDocument` 并发通道、统一 `/app/document` API、导入导出与 Git 版本仓库（`documents/` 目录）闭环。该计划明确预留了"后续本体层文档只需新增 DOC_TYPE"的扩展点。本体层按以下方式复用：
 
-- 新增 `DOC_TYPE = ontology`：模块级（`MODULE_ID = 模块ID`）存本体草稿定义 JSON，单例无名文档；应用级共享本体（值类型、通用对象，P4）存应用级文档；
-- 草稿的读写、并发冲突（`lockDocument` insert-or-lock-update）、操作日志、导入导出、Git 版本管理（`modules/{mid}/documents/ontology.json`）全部复用文档表机制，本体层不重复建设；
+- 新增 `DOC_TYPE = ontology`：模块级（`MODULE_ID = 模块ID`）存本体草稿定义 JSON；应用级共享本体（值类型、通用对象，P4）存应用级文档；
+- 草稿按组拆分多文档（2026-09-08 修订，取代"单例无名文档"）：默认（无名）文档存顶层定义——scope、schemaVersion、groups 清单、共享值类型与策略、跨组 Link；每个分组一份命名文档（`DOC_NAME = groupId`），存该组的 objects/links/actions/lifecycles。小模块可以只有默认文档，对象增多后按组拆分（演进式，不强制）；拆分/合并操作由 Studio 提供，组身份以 docId 为准、改名不影响版本跟踪；
+- 校验与发布的合并语义：manager 合并模块下全部 ontology 文档为一个逻辑定义后校验、发布（先例：publishModuleTables 合并模块全部 tableDesign 文档）；跨组 Link、共享 valueType 的引用校验跨文档解析；发布快照仍是整模块一个不可变版本，保证跨组引用一致；
+- 草稿的读写、并发冲突（`lockDocument` insert-or-lock-update）、操作日志、导入导出、Git 版本管理（`modules/{mid}/documents/ontology.json`，组文档 `documents/ontology.{docId}.json`）全部复用文档表机制，本体层不重复建设；
 - **发布快照仍建独立表** `F_ONTOLOGY_DEFINE`：发布版本需要不可变语义、版本序列、依赖 hash 和发布时间审计，文档表没有版本序列概念，不适合承载；
 - 索引表（`F_ONTOLOGY_OBJECT_INDEX` / `F_ONTOLOGY_ACTION_INDEX` / `F_ONTOLOGY_DEPENDENCY`）不变，仍按发布版本正规化；
 - 建模过程产物（逆向建模的假设清单、业务背景分析）作为 `ontology` 文档 JSON 的子结构保存，不单列文档类型。
@@ -1081,6 +1083,8 @@ AI 生成的任何工件都应带有：
 
 交互上应支持：
 
+- 需求文档常驻联动：requirement 文档按章节展示，段落与本体元素双向溯源，段落可触发生成候选（2026-09-08 增补）；
+- 双通道编辑：人工编辑与 Agent 编辑等价，Agent 变更只写草稿、附语义差异与依据、人工确认后生效；Agent 入口复用 IDE 全局 Agent 面板，Studio 不内嵌聊天面板（2026-09-08 增补并修订）；
 - 从表、API、流程反向创建对象候选；
 - 拖拽连接对象并生成候选 Link；
 - 从动作生成页面按钮、API 工具和流程节点；

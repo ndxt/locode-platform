@@ -10,6 +10,7 @@
 | --- | --- | --- | --- |
 | Ontology | 本体 | 一个应用（或模块）范围内业务对象、关系、动作、状态、策略的完整语义定义 | 定义级模型，不含实例数据 |
 | Domain | 域 | 本体的组织边界，对齐应用/模块：模块级本体 + 应用级共享本体（P4） | 不新建跨租户的全局域 |
+| Group | 分组 | 模块级本体内的业务子域分组（如 OA 的"报销""考勤与考评"），对象/关系/动作单归属 | 一级语义概念，进本体 JSON；折叠状态与画布坐标属视图状态 |
 | Object Type | 对象类型 | 业务对象的语义定义（如"客户""订单"），含属性、键、来源绑定 | 不是物理表的别名，可跨表/拆表（见 ADR-1） |
 | Object Instance | 对象实例 | 对象类型对应的一条业务数据 | 存业务库，本体层不复制，经对象查询门面访问 |
 | Property | 属性 | 对象类型的字段语义：值类型、显示名、来源绑定、原始/派生标注、敏感级别 | 派生属性由 Function 计算，不落库 |
@@ -55,11 +56,12 @@
 - 决策：没有本体定义的应用/模块完全按现有方式（表结构 → 页面/API/流程）研发、发布和运行；本体发布后才参与生成增强、跨工件校验和受控动作；feature flag 关闭后全平台回到原有工件路径。
 - 后果：本体按模块渐进接入（unmodeled → annotated → bound → operational → governed），不存在"不建本体就不能开发"的硬耦合。
 
-### ADR-6：草稿存设计文档表，发布快照独立建表（2026-09-08 存储决策）
+### ADR-6：草稿存设计文档表、按组拆分，发布快照独立建表（2026-09-08 存储决策）
 
-- 决策：本体草稿定义 JSON 存 `F_APPLICATION_DOCUMENT`（DOC_TYPE=ontology，模块级单例无名文档），复用统一文档 API、lockDocument 并发通道、导入导出和 Git 版本仓库；发布快照存独立 `F_ONTOLOGY_DEFINE`（不可变、版本序列、依赖 hash），索引正规化为 3 张索引表。
-- 依据：[application-document-refactor-plan.md](../../ai-prompt/reconsitution/application-document-refactor-plan.md) 预留的 DOC_TYPE 扩展点。
-- 后果：草稿层零新表、零新并发代码；发布层的不可变语义不受文档表"可改"语义污染。
+- 决策：本体草稿定义 JSON 存 `F_APPLICATION_DOCUMENT`（DOC_TYPE=ontology），复用统一文档 API、lockDocument 并发通道、导入导出和 Git 版本仓库；发布快照存独立 `F_ONTOLOGY_DEFINE`（不可变、版本序列、依赖 hash），索引正规化为 3 张索引表。
+- 按组拆分（2026-09-08 修订）：默认文档存顶层定义（scope/groups 清单/共享值类型/策略/跨组 Link），每个分组一份命名文档（DOC_NAME=groupId）存该组 objects/links/actions/lifecycles；校验与发布合并模块下全部 ontology 文档为一个逻辑定义（先例：publishModuleTables 合并全部 tableDesign 文档）；小模块可只有默认文档，对象增多后演进式拆分。
+- 依据：[application-document-refactor-plan.md](../../ai-prompt/reconsitution/application-document-refactor-plan.md) 预留的 DOC_TYPE 扩展点与多命名文档能力。
+- 后果：草稿层零新表、零新并发代码；大本体可按组编辑、按组出 Git diff、按组逆向重建；发布层的不可变语义不受文档表"可改"语义污染；跨组引用一致性由发布合并校验保证。
 
 ### ADR-7：双向建模（2026-09-08 增补）
 

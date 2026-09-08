@@ -34,6 +34,7 @@ import {
 } from '@local/claude-code-agent-web';
 import { createAppSettingsPlugin } from '@shenbi/editor-plugin-app-settings';
 import { createApplicationMapPlugin } from '@shenbi/editor-plugin-application-map';
+import { createOntologyStudioPlugin } from '@shenbi/editor-plugin-ontology';
 import { createGitLabSyncPlugin } from '../../../packages/editor-plugins/gitlab-sync/src';
 import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './preview-types';
 import '../../../vendor/claude-lib/packages/web-ui/src/styles.css';
@@ -644,6 +645,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
       createApplicationMapPlugin({
         applicationName: context.project.activeProjectConfig?.projectName,
       }),
+  },
+  {
+    id: 'shenbi.plugin.ontology-studio',
+    order: 56.46,
+    when: (context) => context.featureFlags.shellMode,
+    create: () => createOntologyStudioPlugin(),
   },
   {
     id: 'shenbi.plugin.dictionary',
