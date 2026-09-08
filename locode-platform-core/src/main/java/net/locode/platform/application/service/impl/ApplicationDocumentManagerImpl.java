@@ -3,11 +3,9 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.service.ApplicationDocumentManager;
-
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -28,16 +26,41 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
 
     @Override
     @Transactional(readOnly = true)
-    public String getDocumentContent(String applicationId, String moduleId, String docType) {
-        ApplicationDocument document = applicationDocumentDao.getDocument(
-                applicationId, normalizeModuleId(applicationId, moduleId), docType);
+    public String getDocumentContent(String applicationId, String moduleId, String docType, String docName) {
+        return getDocumentContent(ApplicationDocument.buildDocId(
+                applicationId, normalizeModuleId(applicationId, moduleId), docType,
+                normalizeDocName(docType, docName)));
+    }
+
+    /**
+     * 按 DOC_ID 读取文档内容，不存在返回 null
+     */
+    @Transactional(readOnly = true)
+    public String getDocumentContent(String docId) {
+        ApplicationDocument document = applicationDocumentDao.getDocumentById(docId);
         return document == null ? null : document.getDocContent();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public JSONObject getDocumentJson(String applicationId, String moduleId, String docType) {
-        String content = getDocumentContent(applicationId, moduleId, docType);
+    public JSONObject getDocumentJson(String applicationId, String moduleId, String docType, String docName) {
+        return getDocumentJson(ApplicationDocument.buildDocId(
+                applicationId, normalizeModuleId(applicationId, moduleId), docType,
+                normalizeDocName(docType, docName)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ApplicationDocument getDocumentById(String docId) {
+        return applicationDocumentDao.getDocumentById(docId);
+    }
+
+    /**
+     * 按 DOC_ID 读取并解析为 JSON 对象，不存在或为空返回 null
+     */
+    @Transactional(readOnly = true)
+    public JSONObject getDocumentJson(String docId) {
+        String content = getDocumentContent(docId);
         if (StringUtils.isBlank(content)) {
             return null;
         }
@@ -45,15 +68,16 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     }
 
     @Override
-    public void saveDocument(String applicationId, String moduleId, String docType,
+    public void saveDocument(String applicationId, String moduleId, String docType, String docName,
                              String content, String userCode) {
-        assertSingletonDocType(docType);
+        docName = normalizeDocName(docType, docName);
         String docId = ApplicationDocument.buildDocId(
-                applicationId, normalizeModuleId(applicationId, moduleId), docType, null);
+                applicationId, normalizeModuleId(applicationId, moduleId), docType, docName);
         ApplicationDocument document = applicationDocumentDao.getDocumentById(docId);
         Date now = DatetimeOpt.currentUtilDate();
         if (document == null) {
-            document = newDocument(docId, applicationId, normalizeModuleId(applicationId, moduleId), docType);
+            document = newDocument(docId, applicationId, normalizeModuleId(applicationId, moduleId),
+                    docType, docName);
             fillContent(document, content, userCode, now);
             applicationDocumentDao.saveDocument(document);
         } else {
@@ -63,11 +87,28 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     }
 
     @Override
-    public void deleteDocument(String applicationId, String moduleId, String docType) {
-        assertSingletonDocType(docType);
-        String docId = ApplicationDocument.buildDocId(
-                applicationId, normalizeModuleId(applicationId, moduleId), docType, null);
-        if (applicationDocumentDao.getDocumentById(docId) != null) {
+    public boolean updateDocumentByDocId(String docId, String content, String userCode) {
+        ApplicationDocument document = applicationDocumentDao.getDocumentById(docId);
+        if (document == null) {
+            return false;
+        }
+        fillContent(document, content, userCode, DatetimeOpt.currentUtilDate());
+        applicationDocumentDao.updateDocumentContent(document);
+        return true;
+    }
+
+    @Override
+    public void deleteDocument(String applicationId, String moduleId, String docType, String docName) {
+        deleteDocument(ApplicationDocument.buildDocId(
+                applicationId, normalizeModuleId(applicationId, moduleId), docType,
+                normalizeDocName(docType, docName)));
+    }
+
+    /**
+     * 按 DOC_ID 删除文档，不存在则忽略
+     */
+    public void deleteDocument(String docId) {
+        if (StringUtils.isNotBlank(docId) && applicationDocumentDao.getDocumentById(docId) != null) {
             applicationDocumentDao.deleteDocument(docId);
         }
     }
@@ -83,13 +124,34 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     @Override
     @Transactional(readOnly = true)
     public List<ApplicationDocument> listDocumentSummaries(String applicationId) {
+        return listDocumentSummaries(applicationId, null, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ApplicationDocument> listDocumentSummaries(String applicationId, String moduleId,
+                                                           String docType) {
         List<ApplicationDocument> documents =
                 applicationDocumentDao.listDocumentsByApplication(applicationId);
-        if (documents != null) {
-            // 列表场景不返回大字段内容
-            documents.forEach(doc -> doc.setDocContent(null));
+        if (documents == null) {
+            return documents;
         }
-        return documents;
+        String normalizedModuleId = StringUtils.isBlank(moduleId)
+                ? null : normalizeModuleId(applicationId, moduleId);
+        return documents.stream()
+                .filter(doc -> normalizedModuleId == null
+                        || StringUtils.equals(normalizedModuleId, doc.getModuleId()))
+                .filter(doc -> StringUtils.isBlank(docType)
+                        || StringUtils.equals(docType, doc.getDocType()))
+                // 列表场景不返回大字段内容
+                .peek(doc -> doc.setDocContent(null))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ApplicationDocument> listApplicationDocuments(String applicationId) {
+        return applicationDocumentDao.listDocumentsByApplication(applicationId);
     }
 
     @Override
@@ -102,8 +164,11 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
             return summaries;
         }
         for (ApplicationDocument doc : documents) {
+            // 只取默认（无名）需求文档的摘要
             if (ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(doc.getDocType())
                     && StringUtils.isNotBlank(doc.getModuleId())
+                    && !StringUtils.equals(doc.getApplicationId(), doc.getModuleId())
+                    && doc.getDocName() == null
                     && StringUtils.isNotBlank(doc.getDocSummary())) {
                 summaries.put(doc.getModuleId(), doc.getDocSummary());
             }
@@ -116,16 +181,18 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
      * 冲突方捕获主键异常后回退为加锁读取，不会锁不住不存在的行。
      */
     @Override
-    public ApplicationDocument lockDocument(String applicationId, String moduleId, String docType) {
-        assertSingletonDocType(docType);
+    public ApplicationDocument lockDocument(String applicationId, String moduleId, String docType,
+                                            String docName) {
+        docName = normalizeDocName(docType, docName);
         String docId = ApplicationDocument.buildDocId(
-                applicationId, normalizeModuleId(applicationId, moduleId), docType, null);
+                applicationId, normalizeModuleId(applicationId, moduleId), docType, docName);
         ApplicationDocument document = applicationDocumentDao.getDocumentForUpdate(docId);
         if (document != null) {
             return document;
         }
         try {
-            document = newDocument(docId, applicationId, normalizeModuleId(applicationId, moduleId), docType);
+            document = newDocument(docId, applicationId, normalizeModuleId(applicationId, moduleId),
+                    docType, docName);
             applicationDocumentDao.saveDocument(document);
             return document;
         } catch (DataIntegrityViolationException e) {
@@ -143,12 +210,13 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     }
 
     private ApplicationDocument newDocument(String docId, String applicationId,
-                                            String normalizedModuleId, String docType) {
+                                            String normalizedModuleId, String docType, String docName) {
         ApplicationDocument document = new ApplicationDocument();
         document.setDocId(docId);
         document.setApplicationId(applicationId);
         document.setModuleId(normalizedModuleId);
         document.setDocType(docType);
+        document.setDocName(docName);
         return document;
     }
 
@@ -184,10 +252,10 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
         return StringUtils.isBlank(moduleId) ? applicationId : moduleId;
     }
 
-    private void assertSingletonDocType(String docType) {
-        if (!ApplicationDocument.isSingletonDocType(docType)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "不支持的文档类型或该类型不是单例文档: " + docType);
-        }
+    /**
+     * 单例文档类型强制无名默认文档
+     */
+    private String normalizeDocName(String docType, String docName) {
+        return ApplicationDocument.isSingletonDocType(docType) ? null : docName;
     }
 }

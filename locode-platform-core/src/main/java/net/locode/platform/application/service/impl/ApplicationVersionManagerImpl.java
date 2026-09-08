@@ -16,10 +16,13 @@ import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ApplicationVersionDao;
 import net.locode.platform.application.dao.ModuleInfoDao;
+import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationVersion;
 import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.application.service.ApplicationVersionManager;
+import net.locode.platform.application.utils.TableDesignJsonUtils;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.po.OptApiDraft;
@@ -59,12 +62,15 @@ import java.util.zip.ZipFile;
 /**
  * repo中项目的目录结构
  * application.json / - 应用信息文件
- * requirement.md / - 应用总体需求描述文档
+ * documents/ - 应用级设计文档目录（默认文档 {docType}.{md|json}，命名文档 {docType}.{docId}.{md|json}）
+ * + requirement.md / - 应用总体需求描述文档
+ * + applicationMap.json / - 应用地图
  * modules.json / - 模块信息文件 - 保存模块列表信息
  * modules/ - 模块文件夹
  * + [modules]/ - 具体模块相关文件 模块ID为目录名，每个模块一个文件夹 ； exportModuleData
- * + + requirement.md / - 模块功能需求描述文档
- * + + tableDesign.json / - 表结构设计文件
+ * + + documents/ - 模块级设计文档目录
+ * + + + requirement.md / - 模块功能需求描述文档
+ * + + + tableDesign.json / - 表结构设计文件
  * + + flowContext.json / - 流程上下文文件 ：ExchangeManagerImpl::exportFlowContextDefines
  * + + apis/ - API相关文件夹， 一个接口一个文件
  * + + pages/ - 页面相关文件夹， 一个页面一个文件
@@ -100,6 +106,8 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     private ApplicationInfoDao applicationInfoDao;
     @Autowired
     private ModuleInfoDao moduleInfoDao;
+    @Autowired
+    private ApplicationDocumentManager applicationDocumentManager;
     //用户发布表结构
     @Autowired
     private TableStructManager tableStructManager;
@@ -159,7 +167,8 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         String repPath = buildTempRepoPath(applicationInfo);
         try {
             saveJsonToFile(appData.getLeft(), repPath + File.separator + "application.json");
-            saveStringToFile(applicationInfo.getRequirementDesc(), repPath + File.separator + "requirement.md");
+            // 3.5 导出应用与模块的设计文档（documents/ 目录），并收集 ER 引用表ID
+            List<String> tableIds = exportApplicationDocuments(appId, repPath);
             // 4. 导出资源信息
             JSONObject resourceData = exchangeManager.exportDataService(appId);
             saveJsonToFile(resourceData, repPath + File.separator + "services.json");
@@ -190,15 +199,9 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
                             JSONWriter.Feature.PrettyFormat),
                     repPath + File.separator + "modules.json");
             // 8-2. 获取所有模块并导出模块相关数据
-            List<String> tableIds = new ArrayList<>();
             for (ModuleInfo module : modules) {
                 // 8.1 导出模块的页面、接口、流程
                 exportModuleData(repPath, module, isPublished);
-                // 8.2 收集表ID用于导出元数据
-                List<String> moduleTableIds = module.extraReferenceTables("TV");
-                if (moduleTableIds != null) {
-                    tableIds.addAll(moduleTableIds);
-                }
             }
 
             // 9. 导出元数据
@@ -1266,7 +1269,11 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         }
         JSONObject appJson = new JSONObject();
         JSONObject appInfo = JSON.parseObject(Files.readString(appJsonFile.toPath()));
-        File requirementFile = new File(localRepoPath, "requirement.md");
+        // 应用需求文档：新位置 documents/requirement.md，兼容旧包顶层 requirement.md
+        File requirementFile = new File(localRepoPath, "documents" + File.separator + "requirement.md");
+        if (!requirementFile.exists()) {
+            requirementFile = new File(localRepoPath, "requirement.md");
+        }
         if(requirementFile.exists()) {
             appInfo.put("requirementDesc", Files.readString(requirementFile.toPath()));
         }
@@ -1276,7 +1283,10 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             appJson.put("modules", JSON.parseArray(Files.readString(modulesJsonFile.toPath())));
         }
         Map<String, String> moduleIdMap = exchangeManager.importApplicationInfo(topUnit, applicationId, appJson, optUser);
-        return moduleIdMap != null ? moduleIdMap : Collections.emptyMap();
+        Map<String, String> result = moduleIdMap != null ? moduleIdMap : Collections.emptyMap();
+        // 导入应用级设计文档（applicationMap、命名需求文档等）
+        importDocumentsDir(new File(localRepoPath, "documents"), applicationId, null, optUser);
+        return result;
     }
 
     /**
@@ -1422,9 +1432,82 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             return;
         }
         for (File moduleDir : moduleDirs) {
+            importModuleDocuments(moduleDir, applicationId, moduleIdMap, optUser);
             importModulePages(moduleDir, topUnit, applicationId, moduleIdMap, pageIdMap, optUser);
             importModuleApis(moduleDir, topUnit, applicationId, moduleIdMap, apiIdMap, optUser);
             importModuleFlows(moduleDir, topUnit, applicationId, moduleIdMap, flowCodeMap, optUser);
+        }
+    }
+
+    /**
+     * 导入模块的设计文档（documents/ 目录），兼容旧包模块根目录的 requirement.md/tableDesign.json
+     */
+    private void importModuleDocuments(File moduleDir, String applicationId,
+                                       Map<String, String> moduleIdMap, String optUser) throws IOException {
+        String oldModuleId = moduleDir.getName();
+        String dbModuleId = moduleIdMap.getOrDefault(oldModuleId, oldModuleId);
+        importDocumentsDir(new File(moduleDir, "documents"), applicationId, dbModuleId, optUser);
+        importLegacyDocumentFile(new File(moduleDir, "requirement.md"), applicationId, dbModuleId, optUser);
+        importLegacyDocumentFile(new File(moduleDir, "tableDesign.json"), applicationId, dbModuleId, optUser);
+    }
+
+    private void importLegacyDocumentFile(File docFile, String applicationId, String moduleId,
+                                          String optUser) throws IOException {
+        if (!docFile.exists()) {
+            return;
+        }
+        String baseName = docFile.getName();
+        String docType = baseName.endsWith(".md")
+                ? baseName.substring(0, baseName.length() - 3)
+                : baseName.substring(0, baseName.length() - 5);
+        String content = Files.readString(docFile.toPath());
+        if (StringUtils.isNotBlank(content)) {
+            applicationDocumentManager.saveDocument(applicationId, moduleId, docType, null, content, optUser);
+        }
+    }
+
+    /**
+     * 导入 documents/ 目录下的全部设计文档。
+     * 文件规则：默认文档 {docType}.{md|json}（无名），命名文档 {docType}.{docId}.{md|json}。
+     * docId 命中目标库文档则按 docId 更新（同环境版本往返），否则作为命名文档重建。
+     */
+    private void importDocumentsDir(File documentsDir, String applicationId, String moduleId,
+                                    String optUser) throws IOException {
+        if (!documentsDir.exists() || !documentsDir.isDirectory()) {
+            return;
+        }
+        File[] files = documentsDir.listFiles(File::isFile);
+        if (files == null) {
+            return;
+        }
+        for (File docFile : files) {
+            String baseName = docFile.getName();
+            String stem;
+            if (baseName.endsWith(".md")) {
+                stem = baseName.substring(0, baseName.length() - 3);
+            } else if (baseName.endsWith(".json")) {
+                stem = baseName.substring(0, baseName.length() - 5);
+            } else {
+                continue;
+            }
+            int dot = stem.indexOf('.');
+            String docType = dot < 0 ? stem : stem.substring(0, dot);
+            String docIdSegment = dot < 0 ? null : stem.substring(dot + 1);
+            if (!ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(docType)
+                    && !ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(docType)
+                    && !ApplicationDocument.DOC_TYPE_APPLICATION_MAP.equals(docType)) {
+                continue;
+            }
+            String content = Files.readString(docFile.toPath());
+            if (StringUtils.isBlank(content)) {
+                continue;
+            }
+            if (docIdSegment != null
+                    && applicationDocumentManager.updateDocumentByDocId(docIdSegment, content, optUser)) {
+                continue;
+            }
+            applicationDocumentManager.saveDocument(applicationId, moduleId, docType,
+                    docIdSegment, content, optUser);
         }
     }
 
@@ -1599,6 +1682,55 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
 
     /**
+     * 设计文档文件扩展名：requirement 用 Markdown，其余 JSON 型用 .json
+     */
+    private static String documentFileExt(String docType) {
+        return ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(docType) ? ".md" : ".json";
+    }
+
+    /**
+     * 导出版本迁移需要的设计期文档（requirement/tableDesign/applicationMap），
+     * workspace/testStats 为环境相关状态不迁移。
+     * 文件规则：默认文档 documents/{docType}.{ext}，命名文档 documents/{docType}.{docId}.{ext}
+     *
+     * @return ER 设计引用的表ID列表（用于元数据导出）
+     */
+    private List<String> exportApplicationDocuments(String appId, String repPath) throws IOException {
+        List<String> tableIds = new ArrayList<>();
+        List<ApplicationDocument> documents = applicationDocumentManager.listApplicationDocuments(appId);
+        if (documents == null) {
+            return tableIds;
+        }
+        for (ApplicationDocument doc : documents) {
+            String docType = doc.getDocType();
+            if (!ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(docType)
+                    && !ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(docType)
+                    && !ApplicationDocument.DOC_TYPE_APPLICATION_MAP.equals(docType)) {
+                continue;
+            }
+            if (StringUtils.isBlank(doc.getDocContent())) {
+                continue;
+            }
+            String dir = doc.isApplicationLevel()
+                    ? repPath + File.separator + "documents"
+                    : repPath + File.separator + "modules" + File.separator + doc.getModuleId()
+                            + File.separator + "documents";
+            String fileName = docType
+                    + (doc.getDocName() != null ? "." + doc.getDocId() : "")
+                    + documentFileExt(docType);
+            saveStringToFile(doc.getDocContent(), dir + File.separator + fileName);
+            if (ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(docType)) {
+                List<String> ids = TableDesignJsonUtils.extraReferenceTables(
+                        JSON.parseObject(doc.getDocContent()), "TV");
+                if (ids != null) {
+                    tableIds.addAll(ids);
+                }
+            }
+        }
+        return tableIds;
+    }
+
+    /**
      * 导出模块数据（页面、接口、流程）
      */
     private void exportModuleData(String tempDir, ModuleInfo moduleInfo, boolean isPublished) throws Exception {
@@ -1606,8 +1738,6 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         String modulesDir = tempDir + File.separator + "modules" + File.separator + moduleId;
         FileSystemOpt.createDirect(modulesDir);
 
-        saveStringToFile(moduleInfo.getRequirementDesc(), modulesDir + File.separator + "requirement.md");
-        saveJsonToFile(moduleInfo.getTableDesignJson(), modulesDir + File.separator + "tableDesign.json");
         // 导出流程上下文
         JSONObject flowContext = exchangeManager.exportFlowContextDefines(moduleId);
         if (flowContext != null && !flowContext.isEmpty()) {

@@ -4,7 +4,9 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.application.service.ExchangeManager;
 import net.locode.platform.application.service.GitRepoManager;
 import net.locode.platform.application.service.GitVersionService;
@@ -41,6 +43,9 @@ public class GitVersionServiceImpl implements GitVersionService {
 
     @Autowired
     private ExchangeManager exchangeManager;
+
+    @Autowired
+    private ApplicationDocumentManager applicationDocumentManager;
 
     @Override
     public List<GitObjectVersion> getObjectHistory(GitObjectVersion query, int maxCount) throws Exception {
@@ -247,8 +252,19 @@ public class GitVersionServiceImpl implements GitVersionService {
         return null;
     }
 
+    /**
+     * D/T 类型从设计文档表取当前内容（D=模块需求文档，T=模块表结构设计）
+     */
     private String exportModuleLevelContent(GitObjectVersion query, String moduleId) {
-        // D/T 类型需要从模块信息中获取，暂不支持单独提交
-        return null;
+        String docType = switch (query.getObjectType()) {
+            case "D" -> ApplicationDocument.DOC_TYPE_REQUIREMENT;
+            case "T" -> ApplicationDocument.DOC_TYPE_TABLE_DESIGN;
+            default -> null;
+        };
+        if (docType == null) {
+            return null;
+        }
+        return applicationDocumentManager.getDocumentContent(
+                query.getApplicationId(), moduleId, docType, null);
     }
 }

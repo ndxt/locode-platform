@@ -122,7 +122,8 @@ public class ExchangeManagerImpl implements ExchangeManager {
         moduleInfoDao.updateSourceId(appId);
         JSONObject json = new JSONObject();
         json.put("applicationInfo", applicationInfo);
-        List<ModuleInfo> modules = moduleInfoDao.listModulesWithDesignByApp(appId);
+        // 模块列表不再携带设计文档大字段（已迁入文档表）
+        List<ModuleInfo> modules = moduleInfoDao.listModulesByApp(appId, false);
         //树状排序，确保父模块在子模块之前
         CollectionsOpt.sortAsTree(modules, CollectionsOpt.mapParentAndChild(
                 ModuleInfo::getModuleId, ModuleInfo::getPreModuleId));
@@ -159,7 +160,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
         // 需求描述已迁入设计文档表（导入格式不变：旧包 applicationInfo.requirementDesc 转存文档表）
         if(StringUtils.isNotBlank(appInfo.getRequirementDesc())) {
             applicationDocumentManager.saveDocument(appId, null,
-                    ApplicationDocument.DOC_TYPE_REQUIREMENT, appInfo.getRequirementDesc(), optUser);
+                    ApplicationDocument.DOC_TYPE_REQUIREMENT, null, appInfo.getRequirementDesc(), optUser);
         }
         List<ModuleInfo> modules = json.getList("modules", ModuleInfo.class);
         Map<String, String> moduleIdMap = new HashMap<>();
@@ -221,7 +222,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
     private void importModuleDesignDocuments(String appId, ModuleInfo moduleInfo, String optUser) {
         if (StringUtils.isNotBlank(moduleInfo.getRequirementDesc())) {
             applicationDocumentManager.saveDocument(appId, moduleInfo.getModuleId(),
-                    ApplicationDocument.DOC_TYPE_REQUIREMENT, moduleInfo.getRequirementDesc(), optUser);
+                    ApplicationDocument.DOC_TYPE_REQUIREMENT, null, moduleInfo.getRequirementDesc(), optUser);
         }
         JSONObject tableDesign = moduleInfo.getTableDesignJson();
         if (tableDesign == null || tableDesign.isEmpty()) {
@@ -231,7 +232,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
         tableDesign.remove("locodeIde");
         if (!tableDesign.isEmpty()) {
             applicationDocumentManager.saveDocument(appId, moduleInfo.getModuleId(),
-                    ApplicationDocument.DOC_TYPE_TABLE_DESIGN, tableDesign.toJSONString(), optUser);
+                    ApplicationDocument.DOC_TYPE_TABLE_DESIGN, null, tableDesign.toJSONString(), optUser);
         }
         if (locodeIde == null || locodeIde.isEmpty()) {
             return;
@@ -242,15 +243,15 @@ public class ExchangeManagerImpl implements ExchangeManager {
         locodeIde.remove("testCenterStats");
         if (!locodeIde.isEmpty()) {
             applicationDocumentManager.saveDocument(appId, null,
-                    ApplicationDocument.DOC_TYPE_WORKSPACE, locodeIde.toJSONString(), optUser);
+                    ApplicationDocument.DOC_TYPE_WORKSPACE, null, locodeIde.toJSONString(), optUser);
         }
         if (applicationMap != null && !applicationMap.isEmpty()) {
             applicationDocumentManager.saveDocument(appId, null,
-                    ApplicationDocument.DOC_TYPE_APPLICATION_MAP, applicationMap.toJSONString(), optUser);
+                    ApplicationDocument.DOC_TYPE_APPLICATION_MAP, null, applicationMap.toJSONString(), optUser);
         }
         if (testStats != null && !testStats.isEmpty()) {
             applicationDocumentManager.saveDocument(appId, null,
-                    ApplicationDocument.DOC_TYPE_TEST_STATS, testStats.toJSONString(), optUser);
+                    ApplicationDocument.DOC_TYPE_TEST_STATS, null, testStats.toJSONString(), optUser);
         }
     }
 

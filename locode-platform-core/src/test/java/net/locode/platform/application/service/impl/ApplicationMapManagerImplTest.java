@@ -31,7 +31,7 @@ class ApplicationMapManagerImplTest {
 
     @Test
     void returnsEmptySingletonWhenMapDoesNotExist() {
-        when(documentManager.getDocumentJson("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+        when(documentManager.getDocumentJson("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP, null))
                 .thenReturn(null);
         JSONObject state = manager.getApplicationMap("app-1");
         assertEquals(2, state.getIntValue("schemaVersion"));
@@ -41,7 +41,7 @@ class ApplicationMapManagerImplTest {
 
     @Test
     void savesDraftAsStandaloneDocument() {
-        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP, null))
                 .thenReturn(documentWithMap(null));
         JSONObject next = manager.updateApplicationMap("app-1", saveRequest(0), user);
         assertEquals(1, next.getIntValue("revision"));
@@ -54,7 +54,7 @@ class ApplicationMapManagerImplTest {
 
     @Test
     void rejectsStaleRevision() {
-        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP, null))
                 .thenReturn(documentWithMap(mapState(3)));
         ObjectException error = assertThrows(ObjectException.class,
                 () -> manager.updateApplicationMap("app-1", saveRequest(2), user));
@@ -64,7 +64,7 @@ class ApplicationMapManagerImplTest {
 
     @Test
     void rejectsInvalidRevisionAndUnknownNodeKinds() {
-        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP, null))
                 .thenReturn(documentWithMap(mapState(0)));
         JSONObject invalidRevision = JSONObject.of("expectedRevision", "0", "schemaVersion", 2, "draft", draft());
         assertThrows(ObjectException.class,
@@ -86,7 +86,7 @@ class ApplicationMapManagerImplTest {
 
     @Test
     void rejectsMalformedNestedContractFields() {
-        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP, null))
                 .thenReturn(documentWithMap(mapState(0)));
         JSONObject invalidDraft = draft();
         invalidDraft.getJSONObject("viewport").put("zoom", 0);
@@ -99,7 +99,7 @@ class ApplicationMapManagerImplTest {
 
     @Test
     void acceptsMenuTreeAndItemScopedRoutes() {
-        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP, null))
                 .thenReturn(documentWithMap(mapState(0)));
         JSONObject menuDraft = draft();
         menuDraft.getJSONArray("nodes").add(menuNode(false));
@@ -123,7 +123,7 @@ class ApplicationMapManagerImplTest {
 
     @Test
     void rejectsMenuCyclesAndDanglingRouteItems() {
-        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP, null))
                 .thenReturn(documentWithMap(mapState(0)));
         JSONObject cyclicDraft = draft();
         cyclicDraft.getJSONArray("nodes").add(menuNode(true));
@@ -153,7 +153,7 @@ class ApplicationMapManagerImplTest {
     void confirmsOnlyTheLatestDraftAndIncrementsBaselineVersion() {
         JSONObject state = mapState(4);
         state.put("baseline", JSONObject.of("version", 2, "graph", draft()));
-        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP))
+        when(documentManager.lockDocument("app-1", null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP, null))
                 .thenReturn(documentWithMap(state));
         JSONObject result = manager.confirmApplicationMapBaseline(
                 "app-1", JSONObject.of("expectedRevision", 4), user);

@@ -87,12 +87,11 @@ public class ApplicationDocument implements Serializable {
     }
 
     /**
-     * 是否为单例文档类型（每个应用/模块下只允许一份，DOC_NAME 恒为空）
+     * 是否为单例文档类型：workspace/applicationMap/testStats 只允许无名默认文档（DOC_NAME 恒为空）；
+     * requirement/tableDesign 允许按 DOC_NAME 区分的多份文档。
      */
     public static boolean isSingletonDocType(String docType) {
-        return DOC_TYPE_REQUIREMENT.equals(docType)
-                || DOC_TYPE_TABLE_DESIGN.equals(docType)
-                || DOC_TYPE_WORKSPACE.equals(docType)
+        return DOC_TYPE_WORKSPACE.equals(docType)
                 || DOC_TYPE_APPLICATION_MAP.equals(docType)
                 || DOC_TYPE_TEST_STATS.equals(docType);
     }

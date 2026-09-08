@@ -668,7 +668,7 @@ public class TableStructManagerImpl implements TableStructManager {
         // 从设计文档表读取模块 ER 设计（tableDesign 文档）
         JSONObject tableDesignJson = applicationDocumentManager.getDocumentJson(
                 curModule.getApplicationId(), curModule.getModuleId(),
-                ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
+                ApplicationDocument.DOC_TYPE_TABLE_DESIGN, null);
         //获取模块下所有表或者视图
         List<String> tableIds = TableDesignJsonUtils.extraReferenceTables(tableDesignJson, "TV");
         int successTable =0, failTable =0 , successRel =0, failRel =0;

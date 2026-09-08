@@ -59,7 +59,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     public JSONObject getSnapshot(String applicationId) {
         assertApplicationId(applicationId);
         JSONObject workspaceDoc = applicationDocumentManager.getDocumentJson(
-                applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE);
+                applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE, null);
         return buildSnapshot(applicationId, workspaceDoc);
     }
 
@@ -68,7 +68,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     public JSONObject getChanges(String applicationId, String sinceRevision) {
         assertApplicationId(applicationId);
         JSONObject workspaceDoc = object(applicationDocumentManager.getDocumentJson(
-                applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE));
+                applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE, null));
         JSONObject workspaceSync = normalizeWorkspaceSync(workspaceDoc.get("workspaceSync"));
         long since = parseRevision(sinceRevision, 0L);
         long current = parseRevision(workspaceSync.getString("revision"), 0L);
@@ -271,7 +271,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     public JSONObject getFileTree(String applicationId) {
         assertApplicationId(applicationId);
         JSONObject workspaceDoc = object(applicationDocumentManager.getDocumentJson(
-                applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE));
+                applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE, null));
         return normalizeManifest(workspaceDoc.get("fileTree"), applicationId);
     }
 
@@ -431,7 +431,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     private LockedWorkspace lockWorkspace(String applicationId) {
         assertApplicationId(applicationId);
         ApplicationDocument document = applicationDocumentManager.lockDocument(
-                applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE);
+                applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE, null);
         JSONObject workspaceDoc = object(document.getDocContent());
         JSONObject workspaceSync = normalizeWorkspaceSync(workspaceDoc.get("workspaceSync"));
         return new LockedWorkspace(document, workspaceDoc, workspaceSync);

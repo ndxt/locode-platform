@@ -73,8 +73,8 @@ public class GitObjectVersion {
             case "P" -> "modules/" + mid + "/pages/" + objectId + ".json";
             case "I" -> "modules/" + mid + "/apis/" + objectId + ".json";
             case "W" -> "modules/" + mid + "/flows/" + objectId + ".json";
-            case "D" -> "modules/" + mid + "/requirement.md";
-            case "T" -> "modules/" + mid + "/tableDesign.json";
+            case "D" -> "modules/" + mid + "/documents/requirement.md";
+            case "T" -> "modules/" + mid + "/documents/tableDesign.json";
             default -> throw new IllegalArgumentException("不支持的对象类型: " + objectType);
         };
     }

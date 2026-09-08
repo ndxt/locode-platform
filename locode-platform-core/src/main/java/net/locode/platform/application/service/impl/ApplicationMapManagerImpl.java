@@ -52,7 +52,7 @@ public class ApplicationMapManagerImpl implements ApplicationMapManager {
     @Transactional(readOnly = true)
     public JSONObject getApplicationMap(String applicationId) {
         JSONObject stored = parseObject(applicationDocumentManager.getDocumentJson(
-                applicationId, null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP));
+                applicationId, null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP, null));
         return stored.isEmpty() ? createEmptyApplicationMap(applicationId) : stored;
     }
 
@@ -67,7 +67,7 @@ public class ApplicationMapManagerImpl implements ApplicationMapManager {
         JSONObject draft = parseObject(request.get("draft"));
         validateApplicationMapDraft(applicationId, draft);
         ApplicationDocument document = applicationDocumentManager.lockDocument(
-                applicationId, null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP);
+                applicationId, null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP, null);
         JSONObject current = parseObject(document.getDocContent());
         if (current.isEmpty()) {
             current = createEmptyApplicationMap(applicationId);
@@ -92,7 +92,7 @@ public class ApplicationMapManagerImpl implements ApplicationMapManager {
                     "APPLICATION_MAP_EXPECTED_REVISION_REQUIRED: " + I18nSupport.getMessage("error.611.application_map_expected_revision_required"));
         }
         ApplicationDocument document = applicationDocumentManager.lockDocument(
-                applicationId, null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP);
+                applicationId, null, ApplicationDocument.DOC_TYPE_APPLICATION_MAP, null);
         JSONObject current = parseObject(document.getDocContent());
         if (current.isEmpty()) {
             current = createEmptyApplicationMap(applicationId);

@@ -31,6 +31,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
 
@@ -53,10 +54,42 @@ public class ApplicationDocumentController extends BaseController {
     @WrapUpResponseBody
     public List<ApplicationDocument> listDocuments(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @Parameter(description = "按模块过滤") @RequestParam(required = false) String moduleId,
+            @Parameter(description = "按类型过滤") @RequestParam(required = false) String docType,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkApplicationPower(applicationId, currentUser, false);
-        return applicationDocumentManager.listDocumentSummaries(applicationId);
+        return applicationDocumentManager.listDocumentSummaries(applicationId, moduleId, docType);
+    }
+
+    @Operation(summary = "按文档ID读取", description = "多文档场景按 DOC_ID 精确定位；requirement 返回纯文本，JSON 型返回对象")
+    @GetMapping("/id/{docId}")
+    @WrapUpResponseBody
+    public Object getDocumentById(
+            @Parameter(description = "文档ID", required = true) @PathVariable String docId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationDocument document = loadDocument(docId);
+        checkApplicationPower(document.getApplicationId(), currentUser, false);
+        if (ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(document.getDocType())) {
+            return applicationDocumentManager.getDocumentContent(docId);
+        }
+        return applicationDocumentManager.getDocumentJson(docId);
+    }
+
+    @Operation(summary = "按文档ID删除", description = "删除指定文档，不存在则忽略")
+    @DeleteMapping("/id/{docId}")
+    @WrapUpResponseBody
+    public ResponseData deleteDocumentById(
+            @Parameter(description = "文档ID", required = true) @PathVariable String docId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationDocument document = loadDocument(docId);
+        checkApplicationPower(document.getApplicationId(), currentUser, true);
+        applicationDocumentManager.deleteDocument(docId);
+        logOperation(document.getApplicationId(), "delete", document.getDocType(),
+                document.isApplicationLevel() ? null : document.getModuleId(), currentUser, request);
+        return ResponseData.makeSuccessResponse();
     }
 
     @Operation(summary = "读取应用级文档", description = "requirement 返回纯文本，JSON 型文档返回已解析的对象")
@@ -65,10 +98,11 @@ public class ApplicationDocumentController extends BaseController {
     public Object getApplicationDocument(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "文档类型", required = true) @PathVariable String docType,
+            @Parameter(description = "文档名称（无名默认文档省略）") @RequestParam(required = false) String docName,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkApplicationPower(applicationId, currentUser, false);
-        return readContent(applicationId, null, docType);
+        return readContent(applicationId, null, docType, docName);
     }
 
     @Operation(summary = "保存应用级文档", description = "不存在则创建，存在则更新内容与摘要")
@@ -77,12 +111,13 @@ public class ApplicationDocumentController extends BaseController {
     public ResponseData saveApplicationDocument(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "文档类型", required = true) @PathVariable String docType,
+            @Parameter(description = "文档名称（无名默认文档省略）") @RequestParam(required = false) String docName,
             @RequestBody(required = false) String content,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkApplicationPower(applicationId, currentUser, true);
         validateContent(docType, content);
-        applicationDocumentManager.saveDocument(applicationId, null, docType, content, currentUser.getUserCode());
+        applicationDocumentManager.saveDocument(applicationId, null, docType, docName, content, currentUser.getUserCode());
         logOperation(applicationId, "update", docType, null, currentUser, request);
         return ResponseData.makeSuccessResponse();
     }
@@ -94,10 +129,11 @@ public class ApplicationDocumentController extends BaseController {
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
             @Parameter(description = "文档类型", required = true) @PathVariable String docType,
+            @Parameter(description = "文档名称（无名默认文档省略）") @RequestParam(required = false) String docName,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkModulePower(applicationId, moduleId, currentUser, false);
-        return readContent(applicationId, moduleId, docType);
+        return readContent(applicationId, moduleId, docType, docName);
     }
 
     @Operation(summary = "保存模块级文档", description = "不存在则创建，存在则更新内容与摘要")
@@ -107,12 +143,13 @@ public class ApplicationDocumentController extends BaseController {
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
             @Parameter(description = "文档类型", required = true) @PathVariable String docType,
+            @Parameter(description = "文档名称（无名默认文档省略）") @RequestParam(required = false) String docName,
             @RequestBody(required = false) String content,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkModulePower(applicationId, moduleId, currentUser, true);
         validateContent(docType, content);
-        applicationDocumentManager.saveDocument(applicationId, moduleId, docType, content, currentUser.getUserCode());
+        applicationDocumentManager.saveDocument(applicationId, moduleId, docType, docName, content, currentUser.getUserCode());
         logOperation(applicationId, "update", docType, moduleId, currentUser, request);
         return ResponseData.makeSuccessResponse();
     }
@@ -124,10 +161,11 @@ public class ApplicationDocumentController extends BaseController {
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
             @Parameter(description = "文档类型", required = true) @PathVariable String docType,
+            @Parameter(description = "文档名称（无名默认文档省略）") @RequestParam(required = false) String docName,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkModulePower(applicationId, moduleId, currentUser, true);
-        applicationDocumentManager.deleteDocument(applicationId, moduleId, docType);
+        applicationDocumentManager.deleteDocument(applicationId, moduleId, docType, docName);
         logOperation(applicationId, "delete", docType, moduleId, currentUser, request);
         return ResponseData.makeSuccessResponse();
     }
@@ -135,11 +173,11 @@ public class ApplicationDocumentController extends BaseController {
     /**
      * requirement 返回纯文本（Markdown），其余类型按 JSON 对象返回
      */
-    private Object readContent(String applicationId, String moduleId, String docType) {
+    private Object readContent(String applicationId, String moduleId, String docType, String docName) {
         if (ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(docType)) {
-            return applicationDocumentManager.getDocumentContent(applicationId, moduleId, docType);
+            return applicationDocumentManager.getDocumentContent(applicationId, moduleId, docType, docName);
         }
-        return applicationDocumentManager.getDocumentJson(applicationId, moduleId, docType);
+        return applicationDocumentManager.getDocumentJson(applicationId, moduleId, docType, docName);
     }
 
     /**
@@ -165,6 +203,15 @@ public class ApplicationDocumentController extends BaseController {
         } else {
             SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
         }
+    }
+
+    private ApplicationDocument loadDocument(String docId) {
+        ApplicationDocument document = applicationDocumentManager.getDocumentById(docId);
+        if (document == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    I18nSupport.getMessage("error.604.object_not_found", "ApplicationDocument", docId));
+        }
+        return document;
     }
 
     private void checkModulePower(String applicationId, String moduleId,

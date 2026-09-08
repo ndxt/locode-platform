@@ -1,17 +1,11 @@
 package net.locode.platform.application.dao;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.StringBaseOpt;
-import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
-import com.centit.support.database.metadata.TableField;
-import com.centit.support.database.orm.JpaMetadata;
 import net.locode.platform.application.po.ModuleInfo;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -82,13 +76,6 @@ public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
         String filter = " where PRE_MODULE_ID in (" + placeholders + ")" +
                 (onlyInToolbar ? " and IS_IN_TOOLBAR = 'T'" : "");
         return this.listObjectsByFilter(filter, parentIds.toArray());
-    }
-
-    public List<ModuleInfo> listModulesWithDesignByApp(String applicationId){
-        Pair<String, TableField[]> querySql =  GeneralJsonObjectDao.buildSelectSqlWithFields(
-                JpaMetadata.fetchTableMapInfo(ModuleInfo.class),
-                null, false, "APPLICATION_ID = ? ", false, null);
-        return this.listObjectsBySql(querySql.getLeft(), new Object[] {applicationId});
     }
 
     public List<ModuleInfo> listUserOptModules(String applicationId, String userCode){
