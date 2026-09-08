@@ -453,7 +453,9 @@ UPDATE F_APPLICATION_DOCUMENT
 
 **追加修正（2026-09-08）**：`ModuleInfo.requirementSummary` 瞬态字段已撤销——应用地图菜单节点描述改用模块行自带的 `moduleDesc`（列表接口必返、不依赖需求文档是否存在），scanner 回退链为 `moduleDesc → remark → description`；`ApplicationDocumentManager.mapModuleRequirementSummaries` 一并删除。提交：见下。
 
-**遗留事项**：① 数据库旧列（`F_APPLICATION_INFO.REQUIREMENT_DESC`、`F_MODULE_INFO.REQUIREMENT_DESC/TABLE_DESIGN_JSON`）按决议保留一个版本周期后用 `p9` 脚本第 9 步 DROP；② test-center workbench 16 个测试失败为存量问题（已用 HEAD 代码验证），与本重构无关；③ ~~vendor bridge dist 过期~~ 已于 2026-09-08 重建 `locode-bridge` dist 修复（它正是 preview 页面空白的根因：`useLocodePreviewHost.tsx` 导入的 `resolveAgentApiPath` 在旧 dist 中未导出，模块加载失败导致白屏）；vendor 依赖链其余包 dist 类型过期（locode-mcp 等）建议在有网络时完整重建，不影响页面启动。
+**遗留事项**：① 数据库旧列（`F_APPLICATION_INFO.REQUIREMENT_DESC`、`F_MODULE_INFO.REQUIREMENT_DESC/TABLE_DESIGN_JSON`）按决议保留一个版本周期后用 `p9` 脚本第 9 步 DROP；② test-center workbench 16 个测试失败为存量问题（已用 HEAD 代码验证），与本重构无关；③ vendor bridge/web-ui 等 dist 类型过期（`LocodeAgentPanel.tsx` 引用新版导出的类型错误），建议在有网络时对 vendor 链完整 `pnpm install && build`，不影响页面启动。
+
+**白屏事故复盘（2026-09-08）**：preview 白屏根因是 v1 清理时把 `@shenbi/application-map` 的 `isLegacyApplicationMapState`/`validateApplicationMapGraphForVersion`/`ApplicationMapAnyGraph/AnyState` 一并删除，而 vendor `locode-mcp`（MCP 工件服务，随前端 bundle 加载）仍引用它们，浏览器端模块求值失败导致应用启动即崩溃。教训：**清理共享包导出前必须全库（含 vendor）扫描引用方**。处置：按"不需要 v1 只读兼容层"的决议，精确清除 vendor 侧 v1 依赖（守卫改 `schemaVersion !== APPLICATION_MAP_SCHEMA_VERSION`、Any 类型收敛为 v2 类型、删除 v1 分支与 v1 形态处理），locode-mcp 与 locode-bridge dist 已重建，页面恢复。提交：`e852118a8`。
 
 ---
 
