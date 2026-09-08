@@ -110,7 +110,19 @@ function orderItems(
     seen.add(id);
   }
 
-  return [...ordered, ...items.filter((item) => !seen.has(item.id))];
+  // 覆盖序列之外的新贡献项按声明 order 插入合适位置（而非一律排到末尾），
+  // 使后装插件的默认位置符合其声明顺序；用户仍可通过拖拽自定义覆盖
+  const result = [...ordered];
+  for (const item of items.filter((candidate) => !seen.has(candidate.id))) {
+    const itemOrder = item.order ?? 0;
+    const insertAt = result.findIndex((existing) => (existing.order ?? 0) > itemOrder);
+    if (insertAt < 0) {
+      result.push(item);
+    } else {
+      result.splice(insertAt, 0, item);
+    }
+  }
+  return result;
 }
 
 function moveBefore(ids: string[], draggedId: string, targetId: string): string[] {

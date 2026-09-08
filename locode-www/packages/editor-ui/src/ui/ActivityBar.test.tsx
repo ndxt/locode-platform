@@ -266,4 +266,26 @@ describe('ActivityBar', () => {
     expect(buttons[0]).toHaveAccessibleName(mainItems.at(-1)!.label);
     expect(buttons[1]).toHaveAccessibleName(mainItems.at(-2)!.label);
   });
+
+  it('缓存顺序之外的新贡献项按声明 order 插入，而不是排到末尾', () => {
+    const builtinItems = resolveActivityBarItems().filter((item) => !item.hidden);
+    const mainItems = builtinItems.filter((item) => (item.section ?? 'main') === 'main');
+    const reversedMainIds = mainItems.map((item) => item.id).reverse();
+    const newItem: ActivityBarItemContribution = {
+      id: 'ontology-studio',
+      label: '本体设计',
+      icon: Rocket,
+      order: 10,
+      section: 'main',
+      target: { type: 'action' },
+    };
+
+    render(<ActivityBar items={[newItem]} orderOverride={{ main: reversedMainIds }} />);
+
+    const buttons = screen.getAllByRole('button');
+    // 新项 order=10 小于所有内置可见项（最小为 sitemap=20），应插入最上方
+    expect(buttons[0]).toHaveAccessibleName('本体设计');
+    // 覆盖序列本身的相对顺序保持不变
+    expect(buttons[1]).toHaveAccessibleName(mainItems.at(-1)!.label);
+  });
 });
