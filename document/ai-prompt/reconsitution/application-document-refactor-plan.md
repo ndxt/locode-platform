@@ -501,6 +501,46 @@ UPDATE F_APPLICATION_DOCUMENT
 1. **前端 tableDesign 列表化**：database-er/database-resources 从"模块=单设计"改为"列表（`GET /app/document/list/{appId}?moduleId=&docType=tableDesign`）+ 按 docId 打开（`GET /app/document/id/{docId}`）"；写/删同步改为 docId 寻址。
 2. 已知边界：Git 单对象提交（D/T 类型）按默认文档路径 `documents/{docType}.{ext}` 读写，多命名文档场景的版本管理需后续按 docId 扩展。
 
+---
+
+## 11. tableDesign 列表 UI——信息收集（暂缓实施，供综合评估）
+
+> 状态：仅收集信息与决策点，**暂不实施**，待统一评估后再定方案。
+
+### 11.1 现状链路（前端，"模块=单设计"假设所在）
+
+1. **入口与列表**：`database-er` 插件（`packages/editor-plugins/database-er`）在活动栏"数据库"挂主面板 `DatabaseSidebarPanel`（src/panels/DatabaseSidebarPanel.tsx），列出数据库资源（`DatabaseResourceListItem`，每个资源对应资源模块 `{appId}_{serviceId}`）。资源条目高亮逻辑在 `:112-128`（`activeDatabaseId === serviceId` 或 `endsWith('_'+serviceId)`）。
+2. **画布状态**：`src/store.ts` 以 `fileId` 为键管理 ER 文档（`activeDatabaseId`、`documentsByFileId`、`setDocument/removeDocument`）——fileId 即资源标识，**隐含"一资源一文档"**。
+3. **读写链路**：`ErCanvas.tsx` 保存布局 → 命令 `locode.database.persistTableDesign` → `apps/locode-shell/src/locode/database-resource-host.ts`（约 12 处调用 `api.readResourceTableDesign/writeResourceTableDesign`，绑定于 `database-resources.ts:4115-4116`）→ `readLocodeDatabaseResourceTableDesign`（GET 元组读）/`writeLocodeDatabaseResourceTableDesign`（PUT /app/document）。
+4. **文档装配**：`database-resource-host.ts:1222 readSchemaBundleFromModuleTableDesign` 把 tableDesign 文档装配成 `schemaBundle + DatabaseERDocument`；每份设计文档自包含（resource 信息 + graph），**多份设计 = 同一数据库的多个 ER 视图**，不是多个数据库。
+5. **资源模块同步**：`syncLocodeDatabaseResourceModules`（database-resources.ts）按资源清单自动建/删资源模块；删模块前 `clearLocodeModuleTableDesign`（已改为 list + 按 docId 删）。
+
+### 11.2 已就绪的后端能力
+
+- `GET /app/document/list/{appId}?moduleId=&docType=tableDesign`：模块设计文档摘要列表（docId/docName/docSummary/lastUpdator/lastUpdateTime，不含内容）。
+- `GET /app/document/{docId}` / `PUT /app/document`（docId 更新）/ `DELETE /app/document/{docId}` / `POST /app/document`（新增命名文档，409 冲突）。
+- 默认解析（`resolveDocId`）：单文档直取、多文档取无名、歧义报 400——过渡期老链路（元组读写）在"每模块一份"下行为不变。
+- 发布合并：publishModuleTables 已按模块全部 tableDesign 文档取并集。
+- 迁移/导入命名口径一致（DOC_NAME = 属主名）。
+
+### 11.3 待决策问题
+
+1. **列表挂载范围**：仅数据库资源下挂设计文档列表（改动集中在 DatabaseSidebarPanel + 读写链路），还是业务模块也要有设计文档入口（需要新的导航/页面）？
+2. **默认打开行为**：进入资源时——单文档直接打开（现状）；多文档时展示列表？还是默认打开最近使用的一份（需要 per-resource 的"最近打开"记忆，存 localStorage 还是后端）？
+3. **多文档的语义边界**：多份 tableDesign 是"同一数据库的不同 ER 视图/子集"（发布并集语义已按此实现），是否允许出现"同名表在不同文档中定义不同"的冲突？发布时是否需要冲突检测？
+4. **store 键改造**：`useDatabaseErStore` 的 fileId 键如何从"资源 id"演进为"资源 id + docId"？activeDatabaseId 与资源条目高亮逻辑（`endsWith('_'+serviceId)`）如何兼容？
+5. **新建/重命名/删除文档的交互**：列表内操作（重命名改 docName 走 PUT docId？注意 docName 变更不改变 docId 语义——当前 docId 创建时算定，改名不会换 id，与版本仓库 docId 文件身份一致）。
+6. **Git 版本管理**：D/T 单对象提交目前按默认文档路径，多文档后是否需要"选择目标文档"或仅作用于默认文档？
+
+### 11.4 初步步骤草案（未定稿）
+
+1. `database-resources.ts`：新增 `listLocodeDatabaseResourceTableDesigns`（调 list 端点）与 docId 版 read/write/delete；保留元组读作兼容。
+2. `database-resource-host.ts`：`readSchemaBundleFromModuleTableDesign` 等 12 处调用点按 docId 参数化；persist 命令携带 docId。
+3. `DatabaseSidebarPanel`：资源条目下展开设计文档子列表（新建/重命名/删除操作），点击子项按 docId 打开画布。
+4. `store.ts`：文档键从 fileId 演进为 fileId+docId（或 docId 主键、资源反向索引），高亮逻辑同步。
+5. `ErCanvas.tsx`：persist 流程携带 docId；列表切换时画布重载。
+6. 测试：database-resources.test.ts 增补多文档场景；SidebarPanel 列表交互测试。
+
 ### 接口收敛（2026-09-08 完成）
 
 `ApplicationDocumentController` 写/删接口按决议重构：`POST /app/document` 新增（body 为 ApplicationDocument，元组身份冲突报 409）、`PUT /app/document` 修改（docId 存在按 id 更新否则按元组 upsert）、`DELETE /app/document/{docId}`；`GET /app/document/id/{docId}` 改为 `GET /app/document/{docId}`；旧两个 PUT 元组端点与两个 DELETE 元组端点删除。GET 面（list、两个元组读）保留。Manager 配套：`createDocument`（409 冲突）、`saveDocument`/`updateDocumentByDocId` 返回文档行。前端写路径同步切换（database-resources 写 ER 设计/删模块清空、test-center 写统计），读路径零改动。验证：后端编译通过，locode-shell 413/413、test-center storage 12/12 通过。
