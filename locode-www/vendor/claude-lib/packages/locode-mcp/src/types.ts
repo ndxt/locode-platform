@@ -1,11 +1,10 @@
 export type LocodeArtifactType = 'page' | 'mobile' | 'api' | 'flow' | 'react-page';
 
 import type {
-  ApplicationMapAnyGraph,
-  ApplicationMapAnyState,
-  ApplicationMapGraphDiff,
   ApplicationMapGraph,
+  ApplicationMapGraphDiff,
   ApplicationMapPlanMode,
+  ApplicationMapState,
   ApplicationMapPlanPatch,
   ApplicationMapPlanScope,
   ApplicationMapPlanSession,
@@ -75,20 +74,20 @@ export interface LocodeApplicationMapSummary {
 
 export interface LocodeApplicationMapGetResult {
   summary: LocodeApplicationMapSummary;
-  draft: ApplicationMapAnyGraph;
+  draft: ApplicationMapGraph;
   projection: {
     kind: 'full' | 'focused';
     /** Focused projections are context only and must never be sent directly to stage. */
     stageable: boolean;
   };
-  baseline?: ApplicationMapAnyState['baseline'];
+  baseline?: ApplicationMapState['baseline'];
   selectedNodeIds?: string[];
   selectedMenuItemIds?: string[];
 }
 
 export interface LocodeApplicationMapValidateInput {
   schemaVersion: 1 | 2;
-  draft: ApplicationMapAnyGraph;
+  draft: ApplicationMapGraph;
   expectedRevision?: number;
 }
 
@@ -103,7 +102,7 @@ export interface LocodeApplicationMapValidationResult {
 export interface LocodeApplicationMapStageInput {
   expectedRevision: number;
   schemaVersion: 1 | 2;
-  draft: ApplicationMapAnyGraph;
+  draft: ApplicationMapGraph;
 }
 
 export interface LocodeApplicationMapStageResult extends LocodeApplicationMapValidationResult {
@@ -116,7 +115,7 @@ export interface LocodeApplicationMapCommitResult {
   status: 'completed';
   replayed: boolean;
   expiresAt: string;
-  state: ApplicationMapAnyState;
+  state: ApplicationMapState;
   diff: ApplicationMapGraphDiff;
 }
 

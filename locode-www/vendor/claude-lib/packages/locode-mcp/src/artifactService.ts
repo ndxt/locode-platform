@@ -6,22 +6,22 @@ import {
 } from '@shenbi/schema';
 import type { McpActivityEventV1 } from '@shenbi/locode-mcp-activity';
 import {
+  APPLICATION_MAP_SCHEMA_VERSION,
   cloneApplicationMapValue,
   applyApplicationMapPlanPatch,
   beginApplicationMapPlan,
   controlApplicationMapPlan,
   diffApplicationMapGraphsVersioned,
   failApplicationMapPlanActiveNode,
-  isLegacyApplicationMapState,
   isApplicationMapDiffEmpty,
   normalizeApplicationMapState,
   markApplicationMapPlanStaged,
   normalizeApplicationMapPlanSession,
   rebaseApplicationMapPlan,
-  validateApplicationMapGraphForVersion,
+  validateApplicationMapGraph,
   validateApplicationMapState,
-  type ApplicationMapAnyGraph,
-  type ApplicationMapAnyState,
+  type ApplicationMapGraph,
+  type ApplicationMapState,
   type ApplicationMapMenuNode,
   type ApplicationMapPlanSession,
   type ApplicationMapSourceBinding,
@@ -219,7 +219,7 @@ interface StagedArtifact {
 interface StagedApplicationMapProposal {
   expectedRevision: number;
   schemaVersion: 1 | 2;
-  draft: ApplicationMapAnyGraph;
+  draft: ApplicationMapGraph;
 }
 
 interface StagedMenuOperationsForBinding {
@@ -561,7 +561,7 @@ export class LocodeArtifactService {
 
   private async clearCommittedApplicationMapPlan(
     stageId: string,
-    committedDraft?: ApplicationMapAnyGraph,
+    committedDraft?: ApplicationMapGraph,
   ): Promise<void> {
     const plan = await this.readApplicationMapPlanRecord();
     const matchesLegacyStage =
@@ -592,11 +592,11 @@ export class LocodeArtifactService {
       throw new Error(`Application ${this.applicationId} already has an active plan`);
     }
     const state = await this.readApplicationMapState();
-    if (isLegacyApplicationMapState(state)) {
+    if (state.schemaVersion !== APPLICATION_MAP_SCHEMA_VERSION) {
       throw new Error('Progressive application-map planning requires schemaVersion 2');
     }
     if (input.initialProposal) {
-      const validation = validateApplicationMapGraphForVersion(input.initialProposal, 2);
+      const validation = validateApplicationMapGraph(input.initialProposal);
       if (!validation.ok) {
         throw new Error(
           `Invalid initial plan proposal: ${validation.issues.map((issue) => issue.message).join('; ')}`,
@@ -639,7 +639,7 @@ export class LocodeArtifactService {
       const record = await this.readApplicationMapPlanRecord(input.planId.trim());
       if (!record) throw new Error(`Unknown or expired application map plan: ${input.planId}`);
       const current = await this.readApplicationMapState();
-      if (isLegacyApplicationMapState(current)) {
+      if (current.schemaVersion !== APPLICATION_MAP_SCHEMA_VERSION) {
         throw new Error('Progressive application-map planning requires schemaVersion 2');
       }
       let session = rebaseApplicationMapPlan(record.payload, current);
@@ -699,7 +699,7 @@ export class LocodeArtifactService {
       const record = await this.readApplicationMapPlanRecord(input.planId.trim());
       if (!record) throw new Error(`Unknown or expired application map plan: ${input.planId}`);
       const current = await this.readApplicationMapState();
-      if (isLegacyApplicationMapState(current)) {
+      if (current.schemaVersion !== APPLICATION_MAP_SCHEMA_VERSION) {
         throw new Error('Progressive application-map planning requires schemaVersion 2');
       }
       let session = rebaseApplicationMapPlan(record.payload, current);
@@ -749,7 +749,7 @@ export class LocodeArtifactService {
     input: LocodeApplicationMapValidateInput,
   ): Promise<LocodeApplicationMapValidationResult> {
     const current = await this.readApplicationMapState();
-    const structural = validateApplicationMapGraphForVersion(input.draft, input.schemaVersion);
+    const structural = validateApplicationMapGraph(input.draft);
     const issues = [...structural.issues];
     if (input.schemaVersion !== current.schemaVersion) {
       issues.push({
@@ -859,7 +859,7 @@ export class LocodeArtifactService {
             `APPLICATION_MAP_STAGE_SCHEMA_STALE: v${stage.payload.schemaVersion} -> v${current.schemaVersion}`,
           );
         }
-        const next = await this.client.request<ApplicationMapAnyState>(
+        const next = await this.client.request<ApplicationMapState>(
           `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
           {
             method: 'PUT',
@@ -2401,7 +2401,7 @@ export class LocodeArtifactService {
     const nodes = new Map(baseline.graph.nodes.map((node) => [node.id, node]));
     const issues: LocodeArtifactValidationIssue[] = [];
     artifacts.forEach((artifact, artifactIndex) => {
-      if (!isLegacyApplicationMapState(state) && artifact.fileType === 'api') {
+      if (artifact.fileType === 'api') {
         const resourceId = normalizeString(artifact.applicationMapResourceId);
         const reason = normalizeString(artifact.deviationReason);
         if (!resourceId) {
@@ -2428,14 +2428,9 @@ export class LocodeArtifactService {
         }
         return;
       }
-      const expectedKind =
-        isLegacyApplicationMapState(state) && artifact.fileType === 'api'
-          ? 'api'
-          : ['page', 'mobile', 'react-page'].includes(artifact.fileType)
-            ? isLegacyApplicationMapState(state)
-              ? 'page'
-              : 'surface'
-            : undefined;
+      const expectedKind = ['page', 'mobile', 'react-page'].includes(artifact.fileType)
+        ? 'surface'
+        : undefined;
       if (!expectedKind) return;
       const nodeId = normalizeString(artifact.applicationMapNodeId);
       const reason = normalizeString(artifact.deviationReason);
@@ -2492,7 +2487,6 @@ export class LocodeArtifactService {
     const state = await this.tryReadApplicationMapState();
     if (!state?.baseline) return [];
     const baseline = state.baseline;
-    const nodes = new Map(baseline.graph.nodes.map((node) => [node.id, node]));
     return operations.flatMap((operation, operationIndex) => {
       if (!['create', 'update', 'move'].includes(operation.action)) return [];
       const legacyNodeId = normalizeString(operation.applicationMapNodeId);
@@ -2504,19 +2498,6 @@ export class LocodeArtifactService {
             operationIndex,
             severity: 'warning' as const,
             message: `已确认应用地图基线 v${baseline.version}，但菜单操作未指定 applicationMapMenuItemId。${reason ? ` 偏离原因：${reason}` : ''}`,
-          },
-        ];
-      }
-      if (isLegacyApplicationMapState(state)) {
-        const node = legacyNodeId ? nodes.get(legacyNodeId) : undefined;
-        if (node?.kind === 'menu') return [];
-        return [
-          {
-            operationIndex,
-            severity: 'warning' as const,
-            message: node
-              ? `规划节点 ${node.title} 不是菜单节点。${reason ? ` 偏离原因：${reason}` : ''}`
-              : `规划节点 ${legacyNodeId ?? menuItemId} 不在当前基线中。${reason ? ` 偏离原因：${reason}` : ''}`,
           },
         ];
       }
@@ -2545,9 +2526,6 @@ export class LocodeArtifactService {
   ): Promise<string | undefined> {
     try {
       const state = await this.readApplicationMapState();
-      if (isLegacyApplicationMapState(state)) {
-        return await this.bindGeneratedResourceToApplicationMap(menuItemId, binding);
-      }
       const draft = cloneApplicationMapValue(state.draft);
       const menu = draft.nodes.find(
         (node) => node.kind === 'menu' && node.items.some((item) => item.id === menuItemId),
@@ -2562,7 +2540,7 @@ export class LocodeArtifactService {
         return `地图菜单项 ${item.title} 已绑定 ${item.binding.refId}，菜单 ${binding.refId} 已生成但绑定待人工处理。`;
       }
       menu.items[itemIndex] = { ...item, binding, syncStatus: 'unreviewed' };
-      const next = await this.client.request<ApplicationMapAnyState>(
+      const next = await this.client.request<ApplicationMapState>(
         `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
         {
           method: 'PUT',
@@ -2592,7 +2570,7 @@ export class LocodeArtifactService {
       }
       const draft = cloneApplicationMapValue(state.draft);
       Object.assign(draft.nodes[nodeIndex]!, { binding, syncStatus: 'unreviewed' });
-      const next = await this.client.request<ApplicationMapAnyState>(
+      const next = await this.client.request<ApplicationMapState>(
         `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
         {
           method: 'PUT',
@@ -2613,9 +2591,6 @@ export class LocodeArtifactService {
   ): Promise<string | undefined> {
     try {
       const state = await this.readApplicationMapState();
-      if (isLegacyApplicationMapState(state)) {
-        return '当前仍是 v1 地图，API 工件不能绑定到 v2 实现资源。';
-      }
       const resourceIndex = state.draft.implementationResources.findIndex(
         (resource) => resource.id === resourceId,
       );
@@ -2635,7 +2610,7 @@ export class LocodeArtifactService {
         binding,
         syncStatus: 'unreviewed',
       };
-      const next = await this.client.request<ApplicationMapAnyState>(
+      const next = await this.client.request<ApplicationMapState>(
         `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
         {
           method: 'PUT',
@@ -2650,8 +2625,8 @@ export class LocodeArtifactService {
     }
   }
 
-  private async readApplicationMapState(): Promise<ApplicationMapAnyState> {
-    const state = await this.client.request<ApplicationMapAnyState>(
+  private async readApplicationMapState(): Promise<ApplicationMapState> {
+    const state = await this.client.request<ApplicationMapState>(
       `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
     );
     const validation = validateApplicationMapState(state);
@@ -2660,10 +2635,10 @@ export class LocodeArtifactService {
         `Invalid application map state: ${validation.issues.map((issue) => issue.message).join('; ')}`,
       );
     }
-    return isLegacyApplicationMapState(state) ? state : normalizeApplicationMapState(state);
+    return normalizeApplicationMapState(state);
   }
 
-  private async tryReadApplicationMapState(): Promise<ApplicationMapAnyState | undefined> {
+  private async tryReadApplicationMapState(): Promise<ApplicationMapState | undefined> {
     try {
       return await this.readApplicationMapState();
     } catch {
@@ -3495,14 +3470,11 @@ function collectArtifactReferenceTargets(
   return [...targets.values()];
 }
 
-function summarizeApplicationMapState(state: ApplicationMapAnyState): LocodeApplicationMapSummary {
-  const v2 = !isLegacyApplicationMapState(state);
-  const features = v2
-    ? state.draft.nodes.flatMap((node) => (node.kind === 'surface' ? node.features : []))
-    : [];
-  const menuItems = v2
-    ? state.draft.nodes.flatMap((node) => (node.kind === 'menu' ? node.items : []))
-    : [];
+function summarizeApplicationMapState(state: ApplicationMapState): LocodeApplicationMapSummary {
+  const features = state.draft.nodes.flatMap((node) =>
+    node.kind === 'surface' ? node.features : [],
+  );
+  const menuItems = state.draft.nodes.flatMap((node) => (node.kind === 'menu' ? node.items : []));
   return {
     available: true,
     schemaVersion: state.schemaVersion,
@@ -3511,7 +3483,7 @@ function summarizeApplicationMapState(state: ApplicationMapAnyState): LocodeAppl
     nodeCount: state.draft.nodes.length,
     featureCount: features.length,
     menuItemCount: menuItems.length,
-    implementationResourceCount: v2 ? state.draft.implementationResources.length : 0,
+    implementationResourceCount: state.draft.implementationResources.length,
     edgeCount: state.draft.edges.length,
     driftCount:
       state.draft.nodes.filter((node) =>
@@ -3521,17 +3493,15 @@ function summarizeApplicationMapState(state: ApplicationMapAnyState): LocodeAppl
         .length +
       menuItems.filter((item) => ['drift', 'missing', 'unreviewed'].includes(item.syncStatus))
         .length +
-      (v2
-        ? state.draft.implementationResources.filter((resource) =>
-            ['drift', 'missing', 'unreviewed'].includes(resource.syncStatus),
-          ).length
-        : 0),
+      state.draft.implementationResources.filter((resource) =>
+        ['drift', 'missing', 'unreviewed'].includes(resource.syncStatus),
+      ).length,
     diagnosticCount: state.draft.diagnostics.length,
   };
 }
 
 function selectApplicationMapGraph(
-  source: ApplicationMapAnyGraph,
+  source: ApplicationMapGraph,
   input: {
     nodeIds: string[];
     featureIds: string[];
@@ -3539,13 +3509,12 @@ function selectApplicationMapGraph(
     depth: number;
     includeImplementationResources: boolean;
   },
-): ApplicationMapAnyGraph {
+): ApplicationMapGraph {
   const graph = cloneApplicationMapValue(source);
-  const isV2 = 'implementationResources' in graph;
   const focused =
     input.nodeIds.length > 0 || input.featureIds.length > 0 || input.menuItemIds.length > 0;
   const requestedNodeIds = [...input.nodeIds];
-  if (isV2 && input.featureIds.length > 0) {
+  if (input.featureIds.length > 0) {
     const featureIds = new Set(input.featureIds);
     for (const node of graph.nodes) {
       if (node.kind === 'surface' && node.features.some((feature) => featureIds.has(feature.id))) {
@@ -3553,7 +3522,7 @@ function selectApplicationMapGraph(
       }
     }
   }
-  if (isV2 && input.menuItemIds.length > 0) {
+  if (input.menuItemIds.length > 0) {
     const menuItemIds = new Set(input.menuItemIds);
     for (const node of graph.nodes) {
       if (node.kind === 'menu' && node.items.some((item) => menuItemIds.has(item.id))) {
@@ -3578,80 +3547,70 @@ function selectApplicationMapGraph(
       if (frontier.size === 0) break;
     }
   }
-  graph.nodes = graph.nodes.filter(
-    (node) =>
-      selectedIds.has(node.id) &&
-      (isV2 || input.includeImplementationResources || node.kind !== 'api'),
-  ) as typeof graph.nodes;
+  graph.nodes = graph.nodes.filter((node) => selectedIds.has(node.id)) as typeof graph.nodes;
   const visibleIds = new Set(graph.nodes.map((node) => node.id));
   graph.edges = graph.edges.filter(
     (edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target),
   );
-  if (isV2) {
-    const featureFilter = new Set(input.featureIds);
-    if (featureFilter.size > 0) {
-      for (const node of graph.nodes) {
-        if (node.kind === 'surface') {
-          node.features = node.features.filter((feature) => featureFilter.has(feature.id));
-        }
+  const featureFilter = new Set(input.featureIds);
+  if (featureFilter.size > 0) {
+    for (const node of graph.nodes) {
+      if (node.kind === 'surface') {
+        node.features = node.features.filter((feature) => featureFilter.has(feature.id));
       }
     }
-    const menuItemFilter = new Set(input.menuItemIds);
-    if (menuItemFilter.size > 0) {
-      for (const node of graph.nodes) {
-        if (node.kind === 'menu') {
-          const selected = new Set(menuItemFilter);
-          for (const item of node.items) {
-            if (!selected.has(item.id)) continue;
-            let parentId = item.parentItemId;
-            while (parentId && !selected.has(parentId)) {
-              selected.add(parentId);
-              parentId = node.items.find((candidate) => candidate.id === parentId)?.parentItemId;
-            }
+  }
+  const menuItemFilter = new Set(input.menuItemIds);
+  if (menuItemFilter.size > 0) {
+    for (const node of graph.nodes) {
+      if (node.kind === 'menu') {
+        const selected = new Set(menuItemFilter);
+        for (const item of node.items) {
+          if (!selected.has(item.id)) continue;
+          let parentId = item.parentItemId;
+          while (parentId && !selected.has(parentId)) {
+            selected.add(parentId);
+            parentId = node.items.find((candidate) => candidate.id === parentId)?.parentItemId;
           }
-          node.items = node.items.filter((item) => selected.has(item.id));
         }
+        node.items = node.items.filter((item) => selected.has(item.id));
       }
-      graph.edges = graph.edges.filter(
-        (edge) => !edge.sourceMenuItemId || menuItemFilter.has(edge.sourceMenuItemId),
-      );
     }
-    const referencedResourceIds = new Set(
-      graph.nodes.flatMap((node) =>
-        node.kind === 'surface'
-          ? node.features.flatMap((feature) => [
-              ...(feature.implementationResourceIds ?? []),
-              ...(feature.observed?.evidence ?? [])
-                .filter((item) => item.role === 'api' && item.refId)
-                .map((item) => item.refId!),
-            ])
-          : [],
-      ),
+    graph.edges = graph.edges.filter(
+      (edge) => !edge.sourceMenuItemId || menuItemFilter.has(edge.sourceMenuItemId),
     );
-    graph.implementationResources = focused
-      ? graph.implementationResources.filter((resource) => referencedResourceIds.has(resource.id))
-      : graph.implementationResources;
-    if (featureFilter.size > 0) {
-      graph.edges = graph.edges.filter(
-        (edge) => !edge.sourceFeatureId || featureFilter.has(edge.sourceFeatureId),
-      );
-    }
-  } else {
-    graph.showApiNodes = input.includeImplementationResources;
+  }
+  const referencedResourceIds = new Set(
+    graph.nodes.flatMap((node) =>
+      node.kind === 'surface'
+        ? node.features.flatMap((feature) => [
+            ...(feature.implementationResourceIds ?? []),
+            ...(feature.observed?.evidence ?? [])
+              .filter((item) => item.role === 'api' && item.refId)
+              .map((item) => item.refId!),
+          ])
+        : [],
+    ),
+  );
+  graph.implementationResources = focused
+    ? graph.implementationResources.filter((resource) => referencedResourceIds.has(resource.id))
+    : graph.implementationResources;
+  if (featureFilter.size > 0) {
+    graph.edges = graph.edges.filter(
+      (edge) => !edge.sourceFeatureId || featureFilter.has(edge.sourceFeatureId),
+    );
   }
   graph.diagnostics = graph.diagnostics.filter(
     (diagnostic) =>
       (!diagnostic.nodeId || visibleIds.has(diagnostic.nodeId)) &&
       (!diagnostic.featureId ||
-        !isV2 ||
         input.featureIds.length === 0 ||
         input.featureIds.includes(diagnostic.featureId)) &&
       (!diagnostic.menuItemId ||
-        !isV2 ||
         input.menuItemIds.length === 0 ||
         input.menuItemIds.includes(diagnostic.menuItemId)) &&
       (!diagnostic.resourceId ||
-        (isV2 && graph.implementationResources.some((item) => item.id === diagnostic.resourceId))),
+        graph.implementationResources.some((item) => item.id === diagnostic.resourceId)),
   );
   return graph;
 }
