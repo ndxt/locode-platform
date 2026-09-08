@@ -39,3 +39,33 @@ https://github.com/semantica-agi/semantica
 https://www.chinasofti.com/pages/solution/21
 请用互联网工具获取者两个产品的信息 ，并再次获取  https://www.palantir.com/platforms/foundry/  信息； 
 获取适合locode低代码平台的特性， 更新document/ai-prompt/model-design 目录本体层建设方案
+
+# 准备本体层研发
+阅读 document/model-design 中关于本体层相关的设计文档，在开发之前，我再做最后的一点准备：
+
+1. 阅读 document/ai-prompt/reconsitution/application-document-refactor-plan.md 文档，项目设计文档中可以存储本体层相关的设计文件
+2. 阅读 https://help.aliyun.com/zh/polardb/polardb-for-postgresql/ontology?spm=a2c4g.11186623.help-menu-2249963.d_6_11_1.39ad237eltCH8C&scm=20140722.H_3032846._.OR_help-T_cn~zh-V_1
+  相关的本体层知识， locode平台除了从需求分析 到 本体层设计 再到 数据库、页面、ape、流程设计这个流程，还需要添加 从数据库表结构 生成本体层 的设计，这个可以用户数据中台和数据治理相关的业务中。
+
+根据上面收集的信息，进一步完善和细化 document/model-design  中的文档，然后我们按照计划分步实施
+
+# 需要确认一个疑问（原则），
+在引入本体层后，平台的研发是否可以跳过本体层分析按照现有的方式直接做应用的研发？
+
+如果是的，把这一条写到设计原则中，如果不是的，请告诉我原因。
+
+---
+
+# 执行记录（2026-09-08）
+
+本轮"准备本体层研发"任务已完成，文档修订如下：
+
+1. **逆向建模方向（库表 → 本体）**：参照阿里云 PolarDB ONTOLOGY 本体构建（LLM 建模三步向导、快速建模、编译检查+自动修复、结构变更检测；实例数据同步/独立实例库不采用）。
+   - `reference-features-analysis.md`：新增 §5 PolarDB 特性判定表，汇总清单增补 2 项（逆向建模向导、可自动修复诊断），不采用清单补充实例数据同步；
+   - `ontology-enhancement-proposal.md`：§1 链路图区分正向（需求→本体→工件）与逆向（库表→本体，服务数据中台/数据治理）；新增 §3.3 PolarDB 采用/不采用摘要；新增 §15.1 逆向建模向导三步流程。
+2. **本体草稿存储决策**：草稿定义存 `F_APPLICATION_DOCUMENT` 设计文档表（新增 DOC_TYPE=ontology，复用统一文档 API、lockDocument 并发、导入导出、Git 版本仓库），发布快照与索引仍建独立表（F_ONTOLOGY_DEFINE + 3 张索引表）；原 OntologyDraft/F_ONTOLOGY_DRAFT 取消。落点：方案 §9.1/§16，计划 ONT-M1-004/005/006 修订说明。
+3. **代码目录独立性**：后端全部本体代码收敛在 `net/locode/platform/ontology` 包（新增 reverse 子包），前端收敛在 `locode-www/packages/editor-plugins/ontology` 独立插件包，共享契约集中在 `packages/schema`。落点：计划 §2.2/§3.2/§6.2/§7.1。
+4. **新增任务**：ONT-EXT-006 逆向建模向导、ONT-EXT-007 结构变更检测与增量更新；ONT-EXT-001 明确为向导 LLM 模式的能力内核；M1/M2 里程碑产出同步更新。
+5. **设计原则确认**：本体层是可选增强层、不是研发前置依赖——没有本体定义的应用可完全按现有方式研发运行，feature flag 关闭后全平台回到原有工件路径。已写入方案 §4.1（设计目标 7）和计划 §2.1（领域原则）。
+
+下一步：按计划 M0（方案冻结：术语、试点、Schema 决策、权限边界）开始分步实施。

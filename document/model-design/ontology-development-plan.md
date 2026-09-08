@@ -4,9 +4,10 @@
 > 基线文档：[architecture.md](../platform/architecture.md)
 > 参考资料：[Palantir-Foundry.md](./Palantir-Foundry.md)
 > 当前状态：待评审、待实施
-> 计划版本：v1.2
+> 计划版本：v1.3
 > 编制日期：2026-07-30
 > 方案基线提交：9f72d742
+> v1.3 修订（2026-09-08）：新增逆向建模方向（库表 → 本体，参照阿里云 PolarDB ONTOLOGY，见 §5.10 ONT-EXT-006/007）；本体草稿定义改存 `F_APPLICATION_DOCUMENT` 设计文档表（见 ONT-M1-004/005 修订说明）；明确前后端代码目录独立性要求（见 §2.2、§3.2）。
 
 本文把业务本体层方案拆解为可执行的研发计划。计划中的路径、类名和接口名是建议的实现位置；如果实际代码结构与基线发生变化，应优先保持领域边界、权限边界和版本语义不变，再调整具体文件名。
 
@@ -37,6 +38,7 @@
 - Function、Action Type、Lifecycle、Policy、Projection、Provenance；
 - 本体草稿/发布版本；
 - 表、列、关系、DDE API、流程、页面的来源绑定；
+- 逆向建模向导：从存量库表生成本体草稿（快速建模 + LLM 建模），服务数据中台/数据治理场景；
 - JSON Schema、引用、权限、实现契约和版本依赖校验；
 - 语义上下文接口和 MCP 只读工具；
 - 一个真实业务模块的导入、校验和生成草稿试点；
@@ -76,6 +78,7 @@
 
 - 本体是业务语义层，不是物理表的别名表；
 - 工件仍由原领域维护，本体通过引用和投影连接它们；
+- 本体层是可选增强层，不是研发前置依赖（2026-09-08 明确）：应用/模块可以不建本体，完全按现有方式研发和运行；本体发布后才开始提供生成增强、校验增强和受控动作能力；
 - Action 是写入和副作用的唯一业务入口；
 - Function 可以计算和查询，变更逻辑只能从 Action 门面进入；
 - 发布版本不可变，历史版本必须可解释；
@@ -87,6 +90,7 @@
 - 遵循现有 Java 的 PO/DAO/Manager/Controller 分层；
 - 遵循现有 Controller 的认证、响应包装和租户边界；
 - 复用现有 MetaObject、DDE、Workflow、Page 和 MCP 能力；
+- **前后端代码目录独立**：后端本体代码全部放在 `net/locode/platform/ontology` 包内（po/dao/service/controller/binding/validation/runtime/reverse 子包），不分散进 resource、dde、workflow 等既有包；前端本体代码全部放在 `locode-www/packages/editor-plugins/ontology` 独立插件包内，跨包共享的契约类型集中在 `packages/schema`，对既有插件只做注册式接入、不复制本体逻辑；
 - 新增契约先有 JSON Schema 和测试，再实现生成器；
 - 新增功能默认只读或草稿，逐阶段开放写入；
 - 任何跨工件引用都保存来源 ID、版本和内容哈希；
@@ -119,6 +123,12 @@
 | 运维负责人 | 数据库迁移、监控、灰度和恢复 | 上线门禁 |
 
 ### 3.2 代码和文档范围
+
+代码目录独立性要求（2026-09-08 明确）：
+
+- 后端：本体层全部代码（PO/DAO/Manager/Controller/binding/validation/runtime/reverse）放在 `net/locode/platform/ontology` 独立包内；对既有包的改动只允许"被调用方提供扩展点"式的最小修改（如资源发布事件、权限表达式求值入口），不允许把本体逻辑写进 `resource`/`dde`/`workflow` 包，也不允许本体包直接改既有包的内部实现；
+- 前端：本体层全部 UI 代码放在 `locode-www/packages/editor-plugins/ontology` 独立插件包；共享契约类型集中在 `packages/schema`；对 `editor-core`/`editor-ui`/`apps/*` 的改动仅限插件注册、命令绑定和文档桥接；
+- 例外只有两类：数据库迁移脚本（`document/sql/`、`document/createTables.sql`）和 MCP 工具注册（vendor locode-mcp 中只做薄适配，工具实现调后端 API）。
 
 后端重点范围：
 
@@ -177,8 +187,8 @@ document/mcp/
 | 里程碑 | 建议周期 | 主要产出 | 进入条件 | 退出门禁 |
 | --- | --- | --- | --- | --- |
 | M0 方案冻结 | 第 1 周 | 术语、试点、Schema 决策、权限边界 | 方案已评审 | 业务和技术签字 |
-| M1 契约与持久化 | 第 2-4 周 | JSON Schema、PO/DAO、数据库迁移、版本服务 | M0 完成 | 可保存/读取草稿 |
-| M2 来源绑定与校验 | 第 5-8 周 | 表/API/流程/页面绑定、诊断、漂移检测 | M1 完成 | 试点本体通过只读校验 |
+| M1 契约与持久化 | 第 2-4 周 | JSON Schema、设计文档存储接入、PO/DAO、数据库迁移、版本服务 | M0 完成 | 可保存/读取草稿 |
+| M2 来源绑定与校验 | 第 5-8 周 | 表/API/流程/页面绑定、诊断、漂移检测、逆向建模向导 | M1 完成 | 试点本体通过只读校验；存量库表可逆向生成草稿 |
 | M3 上下文与 MCP | 第 9-11 周 | summary/full/neighborhood、Agent 只读工具 | M2 完成 | AI 能正确检索试点对象 |
 | M4 生成投影 | 第 12-16 周 | 页面/API/流程草稿生成、差异和影响 | M2、M3 完成 | 生成结果可验证和暂存 |
 | M5 运行时动作 | 第 15-19 周 | 对象查询、preview、受控 execute、审计 | M2、权限设计完成 | 一条动作闭环通过安全测试 |
@@ -346,21 +356,24 @@ flowchart LR
 - 预计：5 人日
 - 建议包：`net.locode.platform.ontology.po`
 - 工作内容：
-  - 新增 OntologyDraft；
   - 新增 OntologyDefine；
   - 新增 OntologyObjectIndex；
   - 新增 OntologyActionIndex；
   - 新增 OntologyDependency；
+  - 草稿不新建 PO/DAO：在 `ApplicationDocumentManager` 之上封装 `OntologyDraftStore`（放 `ontology` 包），DOC_TYPE=`ontology`、模块级单例无名文档，读写与并发（lockDocument）复用文档表机制；
   - 所有 PO 遵循现有 Serializable、Lombok、ValueGenerator 和租户字段规范；
   - 定义唯一键、租户索引和应用/模块索引。
 - 交付物：
   - PO 类；
+  - OntologyDraftStore 封装；
   - JPA 映射；
   - 字段说明和迁移脚本草案。
 - 验收：
-  - 可保存 draft；
+  - 可经设计文档 API 保存/读取 draft（documents 列表中按 docType=ontology 可见）；
   - 可按 ontologyId、topUnit、applicationId、moduleId 查询；
   - 版本和状态不能被重复插入或覆盖。
+
+> 修订说明（2026-09-08）：原方案的 OntologyDraft / F_ONTOLOGY_DRAFT 取消，草稿定义改存 `F_APPLICATION_DOCUMENT`（DOC_TYPE=ontology），依据 [application-document-refactor-plan.md](../ai-prompt/reconsitution/application-document-refactor-plan.md) 预留的 DOC_TYPE 扩展点。草稿由此免费获得统一文档 API、lockDocument 并发通道、操作日志、导入导出和 Git 版本仓库（`modules/{mid}/documents/ontology.json`）能力；发布快照（不可变、版本序列、依赖 hash）仍建独立表。
 
 ### ONT-M1-005 数据库迁移
 
@@ -368,13 +381,12 @@ flowchart LR
 - 依赖：ONT-M1-004
 - 预计：4 人日
 - 工作内容：
-  - 按平台数据库规范增加 F_ONTOLOGY_DRAFT；
   - 增加 F_ONTOLOGY_DEFINE；
   - 增加对象、动作和依赖索引表；
   - 增加唯一约束和查询索引；
   - 编写升级、回滚和空库初始化脚本；
   - 评估 JSON 字段在不同数据库类型上的兼容性；
-  - 不修改现有表的生产数据。
+  - 不修改现有表的生产数据（F_APPLICATION_DOCUMENT 已存在，仅需确认 DOC_TYPE 枚举约定，无 DDL 变更）。
 - 交付物：
   - 正向迁移脚本；
   - 回滚脚本；
@@ -387,11 +399,12 @@ flowchart LR
 
 | 表 | 必要字段 |
 | --- | --- |
-| F_ONTOLOGY_DRAFT | ONTOLOGY_ID、TOP_UNIT、APPLICATION_ID、MODULE_ID、SCHEMA_VERSION、BASE_VERSION、STATUS、DEFINITION_JSON、CONTENT_HASH、DIAGNOSTICS_JSON、CREATOR、CREATE_TIME、LAST_UPDATOR、LAST_UPDATE_TIME |
 | F_ONTOLOGY_DEFINE | ONTOLOGY_ID、VERSION、TOP_UNIT、APPLICATION_ID、MODULE_ID、PUBLISH_STATE、DEFINITION_JSON、DEPENDENCY_HASH、PUBLISHED_BY、PUBLISH_TIME、SOURCE_DRAFT_ID |
 | F_ONTOLOGY_OBJECT_INDEX | ONTOLOGY_ID、VERSION、OBJECT_ID、LABEL、SOURCE_TYPE、SOURCE_ID、STATE、CONTENT_HASH |
 | F_ONTOLOGY_ACTION_INDEX | ONTOLOGY_ID、VERSION、ACTION_ID、TARGET_OBJECT、KIND、RISK、IMPLEMENTATION_TYPE、DISCOVERABLE、EXECUTABLE |
 | F_ONTOLOGY_DEPENDENCY | ONTOLOGY_ID、VERSION、FROM_TYPE、FROM_ID、TO_TYPE、TO_ID、DEPENDENCY_KIND、REQUIRED_VERSION、VERIFICATION_STATE |
+
+> 草稿行的 schemaVersion、baseVersion、status、contentHash、diagnostics 作为 ontology 文档 definitionJson 的内部字段保存，不落独立列。
 
 ### ONT-M1-006 Manager 和版本服务
 
@@ -405,12 +418,13 @@ flowchart LR
   - OntologyBindingService；
   - OntologyRuntimeService。
 - 工作内容：
-  - 草稿创建、读取、修改和删除；
-  - 基于 baseVersion 的乐观并发检查；
+  - 草稿创建、读取、修改和删除（经 OntologyDraftStore 走 ApplicationDocumentManager，DOC_TYPE=ontology）；
+  - 基于 baseVersion 的乐观并发检查（写路径经 lockDocument 通道）；
   - 内容 hash 计算；
   - draft → validated → staged → approved → published 状态迁移；
   - 发布快照不可变；
   - 发布前写入依赖 hash；
+  - 发布时把草稿文档内容快照进 F_ONTOLOGY_DEFINE 并重建索引；
   - 发布失败保持原版本不变。
 - 验收：
   - 两个用户基于同一 baseVersion 修改时，后提交者得到冲突诊断；
@@ -1169,9 +1183,9 @@ GET  /ontology/runtime/executions/{executionId}
 - 依赖：试点运行至少一个迭代周期
 - 预计：4 人日
 
-## 5.10 参考特性增补任务（2026-09）
+## 5.10 参考特性增补任务（2026-09；2026-09-08 追加 PolarDB 两项）
 
-依据 [reference-features-analysis.md](./reference-features-analysis.md)（Semantica、allmeta Ontology、Foundry 2026 及同类语义层工具特性分析）增补以下任务。这些任务依附既有里程碑，不改变 M0-M7 的依赖关系和阶段划分。
+依据 [reference-features-analysis.md](./reference-features-analysis.md)（Semantica、allmeta Ontology、Foundry 2026、阿里云 PolarDB ONTOLOGY 及同类语义层工具特性分析）增补以下任务。这些任务依附既有里程碑，不改变 M0-M7 的依赖关系和阶段划分。
 
 ### ONT-EXT-001 LLM 辅助候选生成
 
@@ -1187,6 +1201,7 @@ GET  /ontology/runtime/executions/{executionId}
   - LLM 生成的候选与规则导入候选可区分来源；
   - 未确认候选不进入 published 本体；
   - 假设清单在 Studio 评审界面可见。
+- 说明（2026-09-08）：本任务是逆向建模向导（ONT-EXT-006）LLM 模式的后端能力内核；向导的向导式交互（范围选择 → 预览精炼 → 确认入草稿）由 ONT-EXT-006 承载，宽表实体提取与候选 ActionType 生成开关也在此实现。
 
 ### ONT-EXT-002 定义级冲突检测
 
@@ -1242,6 +1257,38 @@ GET  /ontology/runtime/executions/{executionId}
 - 验收：
   - 有明确的做/不做结论与理由；
   - 若做，给出动作风险、幂等与审计的边界定义。
+
+### ONT-EXT-006 逆向建模向导（库表 → 本体）
+
+- 负责人：后端负责人、前端负责人、AI/MCP 负责人
+- 依赖：ONT-M2-001、ONT-EXT-001（并入 M2 后期）
+- 预计：6 人日
+- 工作内容：
+  - 后端 `net.locode.platform.ontology.reverse` 子包：建模任务管理（范围、参数、结果快照）、快速建模（§15 规则 1-8 规则映射）、LLM 建模编排（业务背景、排除表、宽表实体提取、候选 ActionType 开关）、编译检查（类型名唯一、对象键存在、Link 引用有效）与可自动修复项标记；
+  - 三步向导交互（参照 PolarDB ONTOLOGY，见方案 §15.1）：范围选择 → 候选预览与精炼（列表 + 图视图）→ 编译检查 → 确认入草稿；
+  - 确认后写入模块级 ontology 设计文档（DOC_TYPE=ontology），候选标注 inferred、附假设清单与置信度；
+  - 业务背景默认引用模块需求文档，允许补充自然语言说明；
+  - 服务数据中台/数据治理场景：对无需求文档的存量模块，业务背景可完全手工输入。
+- 验收：
+  - 试点库表可经快速建模生成结构准确的候选（主键、关系、API 契约来自事实源）；
+  - LLM 建模可补齐业务名称、同义词、动作含义，全部标注 inferred；
+  - 宽表可被拆分为多个候选对象并由用户确认；
+  - 编译检查能拦截无名冲突、缺对象键、悬空 Link 引用，可自动修复项一键修复；
+  - 未确认候选不进入本体草稿。
+
+### ONT-EXT-007 结构变更检测与增量更新
+
+- 负责人：后端负责人
+- 依赖：ONT-M2-006（漂移检测）、ONT-EXT-006
+- 预计：3 人日
+- 工作内容：
+  - 漂移检测增加逆向入口：库表结构变更后，按差异生成"增量更新本体草稿"建议（新增列→候选属性、删除列→属性失效标记、新表→候选对象、关系变更→Link 建议）；
+  - 增量建议与既有草稿合并时保护用户手工修改（manualOverrides 优先）；
+  - 变更批次可回顾：每次检测生成变更摘要，关联来源 hash。
+- 验收：
+  - 增列、删列、改类型、新表、关系变更均能生成对应增量建议；
+  - 用户手工确认过的元素不被增量建议覆盖；
+  - 漂移不会自动改变 published 本体（与 ONT-M2-006 一致）。
 
 ## 6. 具体技术设计任务
 
@@ -1315,13 +1362,11 @@ GET  /ontology/runtime/executions/{executionId}
 ~~~text
 net.locode.platform.ontology
 ├── po
-│   ├── OntologyDraft.java
 │   ├── OntologyDefine.java
 │   ├── OntologyObjectIndex.java
 │   ├── OntologyActionIndex.java
 │   └── OntologyDependency.java
 ├── dao
-│   ├── OntologyDraftDao.java
 │   ├── OntologyDefineDao.java
 │   ├── OntologyObjectIndexDao.java
 │   ├── OntologyActionIndexDao.java
@@ -1347,6 +1392,12 @@ net.locode.platform.ontology
 │   ├── DdeOntologyBindingAdapter.java
 │   ├── WorkflowOntologyBindingAdapter.java
 │   └── PageOntologyBindingAdapter.java
+├── reverse
+│   ├── ReverseModelingManager.java        - 逆向建模任务管理（范围/参数/结果快照）
+│   ├── QuickModelingService.java          - 快速建模：规则映射（方案 §15 规则 1-8）
+│   ├── LlmModelingService.java            - LLM 建模编排（业务背景/排除表/宽表拆分/ActionType）
+│   ├── OntologyCompileChecker.java        - 编译检查与可自动修复项标记
+│   └── SchemaChangeMergeService.java      - 结构变更差异 → 增量更新草稿建议
 ├── validation
 │   ├── DefinitionSchemaValidator.java
 │   ├── ReferenceValidator.java
@@ -1368,6 +1419,8 @@ net.locode.platform.ontology
 
 实现时要遵循：
 
+- 本体层代码全部收敛在 `net/locode/platform/ontology` 包内（2026-09-08 明确）：既有包的类只允许作为被调用的扩展点出现，本体逻辑不得写进 `resource`/`dde`/`workflow` 等包；
+- 草稿读写经 `OntologyDraftStore`（service 包内）调 `ApplicationDocumentManager`，不直接操作 F_APPLICATION_DOCUMENT 的 DAO；
 - PO 使用 `@Data`、`@Entity`、`@Schema` 和 `Serializable`；
 - DAO 使用现有 BaseDaoImpl 和显式 bean 名；
 - Manager 使用 `*Manager` 命名；
@@ -1554,6 +1607,8 @@ execute 必须比 preview 多携带：
 
 ## 7.1 Package 和插件边界
 
+前端本体代码全部收敛在 `packages/editor-plugins/ontology` 独立插件包内（2026-09-08 明确）：跨包共享的契约类型集中在 `packages/schema`，对既有包的修改仅限注册式接入（插件注册、命令绑定、文档桥接），不把本体 UI 或状态逻辑写进其他插件或 apps。
+
 新增：
 
 ~~~text
@@ -1564,6 +1619,8 @@ packages/editor-plugins/ontology/
 ├── src/api/
 ├── src/components/
 │   ├── OntologyCanvas.tsx
+│   ├── ReverseModelingWizard.tsx        - 逆向建模三步向导（范围选择→预览精炼→确认入草稿）
+│   ├── ReverseModelingPreview.tsx       - 候选列表/图视图与编译检查面板
 │   ├── OntologyObjectPanel.tsx
 │   ├── OntologyPropertyPanel.tsx
 │   ├── OntologyLinkPanel.tsx
@@ -2088,7 +2145,7 @@ ontology.mcp.execute.enabled=false
 
 如果完整计划无法一次实施，必须按以下优先级缩减：
 
-1. JSON Schema + OntologyDraft/OntologyDefine；
+1. JSON Schema + ontology 草稿文档存储/OntologyDefine；
 2. 表/API/流程只读绑定；
 3. validate + context；
 4. MCP 只读；
