@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ontology Studio 效果图原型 · M0.1</title>
+<style>
+:root{
+  --border:#e5e7eb; --text:#1f2937; --muted:#6b7280; --accent:#2563eb;
+  --bg-side:#f8f9fb; --bg-bar:#262b34;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--text);font-size:13px;display:flex;flex-direction:column;background:#fff}
+svg.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+button{font-family:inherit;cursor:pointer}
+
+.topbar{height:42px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;padding:0 14px;background:#fff;flex:none}
+.topbar .crumb{color:var(--muted)}
+.topbar .env{margin-left:auto;font-size:12px;color:var(--muted);border:1px solid var(--border);border-radius:10px;padding:2px 10px}
+
+.workbench{flex:1;display:flex;min-height:0}
+
+.activitybar{width:50px;background:var(--bg-bar);display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:2px;flex:none}
+.activitybar .item{width:42px;height:42px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#9aa3b2;cursor:pointer;position:relative}
+.activitybar .item:hover{color:#e5e7eb}
+.activitybar .item.active{color:#fff;background:rgba(59,130,246,.28)}
+.activitybar .item.active::before{content:"";position:absolute;left:-4px;top:9px;bottom:9px;width:3px;border-radius:2px;background:#3b82f6}
+.activitybar .new-flag{position:absolute;top:2px;right:2px;background:#ef4444;color:#fff;font-size:9px;border-radius:6px;padding:0 4px;line-height:14px}
+
+.sidebar{width:270px;background:var(--bg-side);border-right:1px solid var(--border);display:flex;flex-direction:column;flex:none;min-height:0}
+.side-head{padding:10px 12px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:8px}
+.side-title{font-weight:600;font-size:14px;display:flex;align-items:center;gap:6px}
+.side-title .draft{font-size:11px;color:#b45309;background:#fef3c7;border-radius:4px;padding:1px 6px;font-weight:400}
+.module-select,.search{border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:12px;background:#fff;color:var(--text);width:100%}
+.primary-btn{background:var(--accent);color:#fff;border:none;border-radius:6px;padding:7px 10px;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:6px}
+.primary-btn:hover{background:#1d4ed8}
+.tree{flex:1;overflow:auto;padding:6px 0}
+.tree-group{padding:8px 14px 4px;font-size:11.5px;color:var(--muted);font-weight:600;display:flex;justify-content:space-between}
+.tree-item{padding:5px 14px 5px 22px;display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12.5px}
+.tree-item:hover{background:#eef1f5}
+.tree-item.sel{background:#e3ecfd;color:#1d4ed8}
+.tree-item .en{color:var(--muted);font-size:11.5px}
+.tree-item.sel .en{color:#4f7be0}
+.tree-item .cnt{margin-left:auto;color:var(--muted);font-size:11px}
+.side-footer{border-top:1px solid var(--border);padding:8px 12px;font-size:12px;display:flex;gap:10px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:4px}
+.dot.err{background:#dc2626}.dot.warn{background:#d97706}.dot.info{background:#2563eb}
+.fix-btn{margin-left:auto;border:1px solid var(--border);background:#fff;border-radius:5px;padding:2px 8px;font-size:11.5px;color:var(--accent);cursor:pointer}
+
+.badge{font-size:10.5px;border-radius:4px;padding:1px 6px;line-height:16px;white-space:nowrap}
+.badge.verified{background:#dcfce7;color:#15803d}
+.badge.inferred{background:#fef3c7;color:#b45309}
+.badge.stale{background:#ffedd5;color:#c2410c}
+.badge.broken{background:#fee2e2;color:#b91c1c}
+
+.main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.tabs{display:flex;border-bottom:1px solid var(--border);background:#fff;flex:none;padding:0 8px}
+.tab{padding:9px 14px;font-size:12.5px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:500}
+.views{flex:1;min-height:0;position:relative}
+.view{position:absolute;inset:0;display:none}
+.view.active{display:flex}
+
+.canvas-wrap{flex:1;overflow:auto;background:#fbfcfe;background-image:radial-gradient(circle,#e2e8f0 1px,transparent 1px);background-size:22px 22px;position:relative;min-width:0}
+.canvas{position:relative;width:960px;height:600px}
+.edges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.node{position:absolute;width:200px;background:#fff;border:1.5px solid #cbd5e1;border-radius:8px;padding:9px 11px;cursor:pointer;box-shadow:0 1px 3px rgba(15,23,42,.06)}
+.node:hover{border-color:#94a3b8}
+.node.sel{border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+.node-head{font-weight:600;display:flex;align-items:center;gap:6px;font-size:13px}
+.node-head .en{color:var(--muted);font-weight:400;font-size:11.5px}
+.node-meta{margin-top:5px;font-size:11.5px;color:var(--muted)}
+.node .badge{position:absolute;top:-8px;right:8px}
+.edge-label{font-size:11px;fill:#64748b}
+
+.detail{width:330px;border-left:1px solid var(--border);background:#fff;display:flex;flex-direction:column;flex:none;min-height:0}
+.detail-head{padding:12px 14px;border-bottom:1px solid var(--border)}
+.detail-head h3{font-size:14px;display:flex;align-items:center;gap:8px}
+.detail-tabs{display:flex;gap:2px;padding:8px 12px 0;border-bottom:1px solid var(--border)}
+.dtab{padding:6px 10px;font-size:12px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent}
+.dtab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.detail-body{flex:1;overflow:auto;padding:12px 14px}
+.ptable{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
+.ptable th{text-align:left;color:var(--muted);font-weight:500;padding:5px 6px;border-bottom:1px solid var(--border)}
+.ptable td{padding:6px;border-bottom:1px solid #f1f5f9;vertical-align:top;word-break:break-all}
+.ptable th:last-child,.ptable td:last-child{width:52px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:#0f766e;word-break:break-all}
+.action-row{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #f1f5f9;font-size:12.5px}
+.action-row .name{flex:1}
+.risk{font-size:10.5px;border-radius:8px;padding:1px 7px;white-space:nowrap}
+.risk.read{background:#e0f2fe;color:#0369a1}
+.risk.proposal{background:#ede9fe;color:#6d28d9}
+.risk.reversible-write{background:#dcfce7;color:#15803d}
+.risk.approval{background:#fef3c7;color:#b45309}
+.risk.irreversible-write{background:#fee2e2;color:#b91c1c}
+.small-btn{border:1px solid var(--border);background:#fff;border-radius:5px;padding:3px 9px;font-size:11.5px;color:var(--accent)}
+.kv{display:flex;gap:8px;font-size:12px;padding:5px 0}
+.kv .k{width:88px;color:var(--muted);flex:none}
+.section-t{font-size:12px;font-weight:600;color:var(--muted);margin:12px 0 6px}
+
+.pad-view{flex:1;overflow:auto;padding:24px;background:#fbfcfe;width:100%}
+.mock-card{background:#fff;border:1px solid var(--border);border-radius:8px;padding:16px;max-width:980px}
+.lc-flow{display:flex;align-items:center;flex-wrap:wrap;margin:18px 0}
+.lc-state{border:1.5px solid #94a3b8;background:#f8fafc;border-radius:16px;padding:7px 16px;font-size:12.5px;font-weight:500}
+.lc-state.cur{border-color:var(--accent);color:var(--accent);background:#eff6ff}
+.lc-trans{display:flex;flex-direction:column;align-items:center;margin:0 10px;color:var(--muted);font-size:11px}
+.lc-trans .arr{font-size:15px;color:#94a3b8;line-height:1.2}
+table.matrix{border-collapse:collapse;font-size:12px;background:#fff}
+.matrix th,.matrix td{border:1px solid var(--border);padding:7px 12px;text-align:center}
+.matrix th{background:#f8fafc;font-weight:500}
+.matrix td.yes{color:#15803d;font-weight:600}
+.matrix td.no{color:#cbd5e1}
+.code-block{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px 16px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.7;white-space:pre;overflow:auto}
+.hint{font-size:12px;color:var(--muted);margin-top:10px}
+.itable{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}
+.itable th{text-align:left;color:var(--muted);font-weight:500;padding:6px 8px;border-bottom:1px solid var(--border);background:#f8fafc}
+.itable td{padding:7px 8px;border-bottom:1px solid #f1f5f9}
+
+.modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.4);display:none;align-items:center;justify-content:center;z-index:50}
+.modal-mask.open{display:flex}
+.modal{width:780px;max-height:86vh;background:#fff;border-radius:10px;display:flex;flex-direction:column;overflow:hidden}
+.modal-head{display:flex;align-items:center;padding:13px 18px;border-bottom:1px solid var(--border);font-weight:600;font-size:14px}
+.modal-head .x{margin-left:auto;cursor:pointer;color:var(--muted);font-size:16px;border:none;background:none}
+.steps{display:flex;border-bottom:1px solid var(--border);padding:0 18px}
+.step{padding:9px 16px;font-size:12.5px;color:var(--muted);border-bottom:2px solid transparent}
+.step.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:500}
+.step.done{color:#15803d}
+.step-body{flex:1;overflow:auto;padding:18px;min-height:320px}
+.modal-foot{border-top:1px solid var(--border);padding:12px 18px;display:flex;justify-content:flex-end;gap:8px}
+.ghost-btn{border:1px solid var(--border);background:#fff;border-radius:6px;padding:7px 14px;font-size:12.5px}
+.form-row{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.form-row>label{font-size:12px;font-weight:600;color:var(--muted)}
+.check-list{display:flex;flex-direction:column;gap:6px;border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+.check-list label{display:flex;gap:8px;font-size:12.5px;align-items:center}
+.check-list .mono{color:#0f766e}
+.radio-row{display:flex;gap:16px}
+.radio-row label{display:flex;gap:6px;font-size:12.5px;align-items:center}
+textarea{border:1px solid var(--border);border-radius:6px;padding:8px;font-size:12.5px;font-family:inherit;resize:vertical}
+.compile-bar{display:flex;align-items:center;gap:12px;border:1px solid #fde68a;background:#fffbeb;border-radius:8px;padding:10px 14px;font-size:12.5px;margin-bottom:14px}
+.cand-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cand{border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:12.5px}
+.cand .t{font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cand .d{color:var(--muted);font-size:11.5px;margin-top:4px}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <strong>Locode IDE</strong>
+  <span class="crumb">/ 订单中心（业务应用）/ 本体设计</span>
+  <span class="env">M0.1 效果图原型 · 非真实数据</span>
+</div>
+<div class="workbench">
+  <div class="activitybar">
+    <div class="item active" title="Ontology Studio 本体设计（新增入口，位于网站地图之上）">
+      <svg class="ic" viewBox="0 0 24 24"><circle cx="5" cy="19" r="2.2"/><circle cx="19" cy="5" r="2.2"/><circle cx="12" cy="12" r="2.2"/><path d="M6.6 17.4 10.4 13.6M13.6 10.4 17.4 6.6M7 19h10"/></svg>
+      <span class="new-flag">新</span>
+    </div>
+    <div class="item" title="网站地图">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
+    </div>
+    <div class="item" title="数据与资源">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/><path d="M9 7h7M9 11h5"/></svg>
+    </div>
+    <div class="item" title="权限管理">
+      <svg class="ic" viewBox="0 0 24 24"><circle cx="10" cy="7" r="3.5"/><path d="M3.5 20c.8-3.2 3.4-5 6.5-5 1.6 0 3 .5 4.1 1.4"/><circle cx="17.5" cy="17.5" r="2.6"/><path d="M17.5 13.4v1.3M17.5 20.3v1.3M13.4 17.5h1.3M20.3 17.5h1.3"/></svg>
+    </div>
+    <div class="item" title="调试">
+      <svg class="ic" viewBox="0 0 24 24"><rect x="8" y="7" width="8" height="11" rx="4"/><path d="M8 10H4M8 16H4M20 10h-4M20 16h-4M12 7V4M9 4h6"/><path d="M11.4 11.6v3.8l3.2-1.9z" fill="currentColor" stroke="none"/></svg>
+    </div>
+  </div>
+  <div class="sidebar">
+    <div class="side-head">
+      <div class="side-title">本体 Ontology <span class="draft">草稿 v3</span></div>
+      <select class="module-select"><option>订单中心模块（module_order）</option><option>应用级共享本体</option></select>
+      <button class="primary-btn" onclick="openWizard()">&#9889; 逆向建模 · 从库表生成</button>
+      <input class="search" placeholder="搜索对象 / 关系 / 动作 / 属性">
+    </div>
+    <div class="tree">
+      <div class="tree-group">对象类型 <span>5</span></div>
+      <div class="tree-item" data-obj="customer" onclick="selectObject('customer',this)">客户 <span class="en">Customer</span></div>
+      <div class="tree-item sel" data-obj="order" onclick="selectObject('order',this)">订单 <span class="en">Order</span></div>
+      <div class="tree-item" data-obj="orderItem" onclick="selectObject('orderItem',this)">订单明细 <span class="en">OrderItem</span> <span class="badge inferred">推断</span></div>
+      <div class="tree-item" data-obj="product" onclick="selectObject('product',this)">产品 <span class="en">Product</span></div>
+      <div class="tree-item" data-obj="approval" onclick="selectObject('approval',this)">审批申请 <span class="en">Approval</span></div>
+      <div class="tree-group">关系类型 <span>4</span></div>
+      <div class="tree-item">发起 <span class="en">places</span><span class="cnt">1 : n</span></div>
+      <div class="tree-item">包含 <span class="en">contains</span><span class="cnt">1 : n</span></div>
+      <div class="tree-item">引用 <span class="en">references</span><span class="cnt">n : 1</span></div>
+      <div class="tree-item">触发审批 <span class="en">triggers</span><span class="cnt">1 : 1</span></div>
+      <div class="tree-group">动作类型 <span>6</span></div>
+      <div class="tree-item">查询订单 <span class="risk read">read</span></div>
+      <div class="tree-item">查询客户 <span class="risk read">read</span></div>
+      <div class="tree-item">计算订单风险 <span class="risk read">function</span></div>
+      <div class="tree-item">提交订单 <span class="risk reversible-write">reversible-write</span></div>
+      <div class="tree-item">取消订单 <span class="risk reversible-write">reversible-write</span></div>
+      <div class="tree-item">审批订单 <span class="risk approval">approval</span></div>
+      <div class="tree-group">生命周期 <span>2</span></div>
+      <div class="tree-item">订单状态机</div>
+      <div class="tree-item">审批状态机</div>
+      <div class="tree-group">策略 <span>3</span></div>
+      <div class="tree-item">订单数据范围</div>
+      <div class="tree-item">客户字段脱敏</div>
+      <div class="tree-item">审批角色约束</div>
+      <div class="tree-group">值类型 <span>4</span></div>
+      <div class="tree-item">金额 Money</div>
+      <div class="tree-item">订单号 OrderNo</div>
+      <div class="tree-item">枚举 · 订单状态</div>
+      <div class="tree-item">电话（脱敏）</div>
+    </div>
+    <div class="side-footer">
+      <span><span class="dot err"></span>2 错误</span>
+      <span><span class="dot warn"></span>3 警告</span>
+      <span><span class="dot info"></span>1 提示</span>
+      <button class="fix-btn">一键修复</button>
+    </div>
+  </div>
+  <div class="main">
+    <div class="tabs">
+      <div class="tab active" data-view="canvas" onclick="switchView(this)">本体画布</div>
+      <div class="tab" data-view="lifecycle" onclick="switchView(this)">生命周期</div>
+      <div class="tab" data-view="policy" onclick="switchView(this)">策略矩阵</div>
+      <div class="tab" data-view="preview" onclick="switchView(this)">生成预览</div>
+      <div class="tab" data-view="runtime" onclick="switchView(this)">运行探索</div>
+    </div>
+    <div class="views">
+      <div class="view active" id="view-canvas">
+        <div class="canvas-wrap">
+          <div class="canvas">
+            <svg class="edges" viewBox="0 0 960 600">
+              <defs><marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#94a3b8"/></marker></defs>
+              <line x1="262" y1="240" x2="340" y2="220" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arr)"/>
+              <text class="edge-label" x="278" y="216">发起 1:n</text>
+              <line x1="542" y1="252" x2="660" y2="330" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arr)"/>
+              <text class="edge-label" x="580" y="300">包含 1:n</text>
+              <line x1="700" y1="330" x2="700" y2="180" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arr)"/>
+              <text class="edge-label" x="708" y="258">引用 n:1</text>
+              <line x1="440" y1="272" x2="440" y2="418" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arr)"/>
+              <text class="edge-label" x="448" y="350">触发审批 1:1</text>
+            </svg>
+            <div class="node" data-obj="customer" style="left:60px;top:200px" onclick="selectObject('customer',this)">
+              <span class="badge verified">已确认</span>
+              <div class="node-head">客户 <span class="en">Customer</span></div>
+              <div class="node-meta">键 customerNo · 4 属性 · 1 动作</div>
+            </div>
+            <div class="node sel" data-obj="order" style="left:340px;top:180px" onclick="selectObject('order',this)">
+              <span class="badge verified">已确认</span>
+              <div class="node-head">订单 <span class="en">Order</span></div>
+              <div class="node-meta">键 orderNo · 6 属性 · 5 动作</div>
+            </div>
+            <div class="node" data-obj="orderItem" style="left:660px;top:330px" onclick="selectObject('orderItem',this)">
+              <span class="badge inferred">推断</span>
+              <div class="node-head">订单明细 <span class="en">OrderItem</span></div>
+              <div class="node-meta">键 itemId · 4 属性 · 0 动作</div>
+            </div>
+            <div class="node" data-obj="product" style="left:660px;top:90px" onclick="selectObject('product',this)">
+              <span class="badge verified">已确认</span>
+              <div class="node-head">产品 <span class="en">Product</span></div>
+              <div class="node-meta">键 sku · 5 属性 · 1 动作</div>
+            </div>
+            <div class="node" data-obj="approval" style="left:340px;top:420px" onclick="selectObject('approval',this)">
+              <span class="badge inferred">推断</span>
+              <div class="node-head">审批申请 <span class="en">Approval</span></div>
+              <div class="node-meta">键 approvalNo · 5 属性 · 2 动作 · 生命周期</div>
+            </div>
+          </div>
+        </div>
+        <div class="detail">
+          <div class="detail-head"><h3 id="d-title">订单 <span style="color:var(--muted);font-weight:400">Order</span></h3></div>
+          <div class="detail-tabs">
+            <div class="dtab active" data-dtab="props" onclick="switchDtab(this)">属性</div>
+            <div class="dtab" data-dtab="actions" onclick="switchDtab(this)">动作</div>
+            <div class="dtab" data-dtab="links" onclick="switchDtab(this)">关系</div>
+            <div class="dtab" data-dtab="source" onclick="switchDtab(this)">绑定与溯源</div>
+          </div>
+          <div class="detail-body" id="d-body"></div>
+        </div>
+      </div>
+      <div class="view" id="view-lifecycle">
+        <div class="pad-view">
+          <div class="mock-card">
+            <strong>生命周期 · 订单状态机</strong>
+            <div class="lc-flow">
+              <span class="lc-state">草稿</span>
+              <span class="lc-trans"><span>提交订单 · 销售</span><span class="arr">&#9654;</span></span>
+              <span class="lc-state cur">待审批</span>
+              <span class="lc-trans"><span>审批订单 · 审批经理</span><span class="arr">&#9654;</span></span>
+              <span class="lc-state">已完成</span>
+            </div>
+            <div class="lc-flow">
+              <span class="lc-state cur">待审批</span>
+              <span class="lc-trans"><span>驳回 · 审批经理</span><span class="arr">&#9654;</span></span>
+              <span class="lc-state">已驳回</span>
+              <span class="lc-trans"><span>重新提交 · 销售</span><span class="arr">&#9654;</span></span>
+              <span class="lc-state cur">待审批</span>
+            </div>
+            <p class="hint">转换与 Action 双向关联：点击转换可跳转动作设计器；状态字段绑定 f_order.STATUS；流程关联：订单审批流 flow_order_approve v3。</p>
+          </div>
+        </div>
+      </div>
+      <div class="view" id="view-policy">
+        <div class="pad-view">
+          <div class="mock-card">
+            <strong>策略矩阵 · 对象/动作 × 角色</strong>
+            <table class="matrix" style="margin-top:14px">
+              <tr><th></th><th>销售</th><th>客服</th><th>审批经理</th><th>租户管理员</th><th>Agent</th></tr>
+              <tr><td style="text-align:left">客户 · 实例读</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+              <tr><td style="text-align:left">订单 · 实例读（数据范围）</td><td class="yes">✓ 本人</td><td class="yes">✓ 本部门</td><td class="yes">✓ 全部</td><td class="yes">✓</td><td class="yes">✓ 受委派</td></tr>
+              <tr><td style="text-align:left">提交订单（reversible-write）</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td><td class="yes">✓</td><td class="yes">✓ 需确认令牌</td></tr>
+              <tr><td style="text-align:left">取消订单（reversible-write）</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td><td class="yes">✓</td><td class="no">— 禁止</td></tr>
+              <tr><td style="text-align:left">审批订单（approval）</td><td class="no">—</td><td class="no">—</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">— 禁止</td></tr>
+            </table>
+            <p class="hint">矩阵为只读投影：汇总 RoleFormula / OptDataScope / 敏感字段 / 流程角色，编辑回到各源系统；schema 可见、实例可读、动作可预览/可执行四类权限分别评估（m0 权限矩阵 §1）。</p>
+          </div>
+        </div>
+      </div>
+      <div class="view" id="view-preview">
+        <div class="pad-view">
+          <div class="mock-card" style="margin-bottom:16px">
+            <strong>生成预览 · 页面草稿（订单列表页）</strong>
+            <table class="itable">
+              <tr><th>订单号</th><th>客户</th><th>金额</th><th>状态</th><th>操作</th></tr>
+              <tr><td class="mono">SO20260901001</td><td>云杉科技</td><td>¥12,800</td><td>待审批</td><td><button class="small-btn">提交</button> <button class="small-btn">取消</button></td></tr>
+              <tr><td class="mono">SO20260901002</td><td>恒润贸易</td><td>¥3,600</td><td>草稿</td><td><button class="small-btn">提交</button></td></tr>
+            </table>
+            <p class="hint">列表列来自对象属性（已确认部分）；操作按钮来自动作类型，按风险等级决定确认弹窗；按钮可见性随策略矩阵。</p>
+          </div>
+          <div class="mock-card">
+            <strong>生成预览 · API 草稿（提交订单）</strong>
+            <div class="code-block" style="margin-top:12px">POST /api/ontology/actions/submitOrder
+{
+  "objectType": "Order",
+  "objectKey": "SO20260901001",
+  "params": { "remark": "客户要求月底前交付" },
+  "confirmToken": "ctk_8f2e…"   // reversible-write 需确认令牌
+}</div>
+            <p class="hint">生成结果为草稿，差异视图对照现有 opt_submit_order；评审通过后才发布为 DDE API。</p>
+          </div>
+        </div>
+      </div>
+      <div class="view" id="view-runtime">
+        <div class="pad-view">
+          <div class="mock-card">
+            <strong>运行探索 · 订单实例（已按当前用户数据范围过滤）</strong>
+            <table class="itable">
+              <tr><th>订单号</th><th>客户</th><th>金额</th><th>状态</th><th>操作</th></tr>
+              <tr><td class="mono">SO20260901001</td><td>云杉科技</td><td>¥12,800</td><td>待审批</td><td><button class="small-btn">预览动作</button> <button class="small-btn">时间线</button></td></tr>
+              <tr><td class="mono">SO20260901002</td><td>恒润贸易</td><td>¥3,600</td><td>草稿</td><td><button class="small-btn">预览动作</button> <button class="small-btn">时间线</button></td></tr>
+              <tr><td class="mono">SO20260831007</td><td>云杉科技</td><td>¥56,000</td><td>已完成</td><td><button class="small-btn">时间线</button></td></tr>
+            </table>
+            <p class="hint">实例直接查业务库（ADR-1，不做实例同步）；敏感字段按当前用户脱敏；preview 无副作用，execute 需确认令牌；时间线聚合本体审计、流程实例与操作日志（ONT-EXT-004）。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="diagnostics">
+      <div class="diag-head">
+        诊断
+        <span><span class="dot err"></span>2</span>
+        <span><span class="dot warn"></span>3</span>
+        <span><span class="dot info"></span>1</span>
+        <button class="fix-btn">一键修复（1 项可自动修复）</button>
+      </div>
+      <div class="diag-list">
+        <div class="diag-row"><span class="sev"><span class="dot err"></span>错误</span><span class="code">ONT-REF-201</span><span class="path">actions.cancelOrder.implementation</span><span class="msg">引用的 API opt_cancel_order 已删除（broken）</span><button class="small-btn">跳转</button></div>
+        <div class="diag-row"><span class="sev"><span class="dot err"></span>错误</span><span class="code">ONT-SEM-023</span><span class="path">objects.orderItem</span><span class="msg">缺少稳定业务键（对象必须声明 id 属性）</span><button class="small-btn">自动修复</button></div>
+        <div class="diag-row"><span class="sev"><span class="dot warn"></span>警告</span><span class="code">ONT-BIND-110</span><span class="path">objects.order.properties.status</span><span class="msg">来源 f_order.STATUS 类型已变更（stale）</span><button class="small-btn">查看差异</button></div>
+        <div class="diag-row"><span class="sev"><span class="dot warn"></span>警告</span><span class="code">ONT-SEM-102</span><span class="path">objects.orderItem</span><span class="msg">未被任何动作或投影引用（纸上建模预警）</span></div>
+        <div class="diag-row"><span class="sev"><span class="dot warn"></span>警告</span><span class="code">ONT-POL-031</span><span class="path">actions.approveOrder</span><span class="msg">approval 级动作缺少确认令牌配置</span></div>
+        <div class="diag-row"><span class="sev"><span class="dot info"></span>提示</span><span class="code">ONT-NAME-001</span><span class="path">links.contains</span><span class="msg">建议补充中文描述</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal-mask" id="wizard">
+  <div class="modal">
+    <div class="modal-head">逆向建模 · 从库表生成本体草稿 <button class="x" onclick="closeWizard()">✕</button></div>
+    <div class="steps">
+      <div class="step active" id="ws-1">1 · 范围选择</div>
+      <div class="step" id="ws-2">2 · 预览与精炼</div>
+      <div class="step" id="ws-3">3 · 确认入草稿</div>
+    </div>
+    <div class="step-body">
+      <div id="wstep-1">
+        <div class="form-row">
+          <label>建模范围（模块）</label>
+          <select class="module-select"><option>订单中心模块（module_order）</option></select>
+        </div>
+        <div class="form-row">
+          <label>表清单（来自 f_meta_table 元数据）</label>
+          <div class="check-list">
+            <label><input type="checkbox" checked><span class="mono">f_customer</span> 客户表</label>
+            <label><input type="checkbox" checked><span class="mono">f_order</span> 订单表</label>
+            <label><input type="checkbox" checked><span class="mono">f_order_item</span> 订单明细表</label>
+            <label><input type="checkbox" checked><span class="mono">f_product</span> 产品表</label>
+            <label><input type="checkbox" checked><span class="mono">f_approval</span> 审批申请表</label>
+            <label><input type="checkbox"><span class="mono">f_order_log</span> 订单日志（已排除）</label>
+          </div>
+        </div>
+        <div class="form-row">
+          <label>业务背景（默认引用模块需求文档，帮助 LLM 理解表结构含义）</label>
+          <textarea rows="3">订单中心负责客户下单、订单审批与履约跟踪。订单金额超过 1 万元需要审批经理审批；客户等级影响折扣。</textarea>
+        </div>
+        <div class="form-row">
+          <label>建模方式</label>
+          <div class="radio-row">
+            <label><input type="radio" name="mode">快速建模（规则映射，每表一对象）</label>
+            <label><input type="radio" name="mode" checked>LLM 建模（推荐，语义补齐）</label>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="check-list">
+            <label><input type="checkbox" checked>生成候选动作类型（ActionType）</label>
+            <label><input type="checkbox" checked>宽表实体提取（按字段语义拆分独立对象）</label>
+            <label><input type="checkbox" checked>引用已发布 DDE API 生成查询/命令动作候选</label>
+          </div>
+        </div>
+      </div>
+      <div id="wstep-2" style="display:none">
+        <div class="compile-bar">
+          <strong>编译检查</strong>
+          <span><span class="dot err"></span>1 错误</span>
+          <span><span class="dot warn"></span>2 警告</span>
+          <span style="color:var(--muted);font-size:12px">类型名唯一 · 对象键存在 · Link 引用有效</span>
+          <button class="fix-btn">自动修复</button>
+        </div>
+        <div class="cand-grid">
+          <div class="cand"><div class="t">客户 Customer <span class="badge verified">规则</span></div><div class="d">主表 f_customer · 键 CUSTOMER_NO · 4 属性</div></div>
+          <div class="cand"><div class="t">订单 Order <span class="badge verified">规则</span></div><div class="d">主表 f_order · 键 ORDER_NO · 6 属性 · 状态字段识别为生命周期候选</div></div>
+          <div class="cand"><div class="t">订单明细 OrderItem <span class="badge inferred">LLM</span></div><div class="d">主表 f_order_item · 假设：从订单拆分明细行（置信度 0.86）</div></div>
+          <div class="cand"><div class="t">审批申请 Approval <span class="badge inferred">LLM</span></div><div class="d">主表 f_approval · 假设：与订单 1:1 关联，承载审批状态机（置信度 0.78）</div></div>
+          <div class="cand"><div class="t">提交订单 submitOrder <span class="badge inferred">LLM</span></div><div class="d">候选 ActionType · 绑定 opt_submit_order · 风险初判 reversible-write</div></div>
+          <div class="cand"><div class="t">客户等级 DiscountTier <span class="badge inferred">宽表拆分</span></div><div class="d">从 f_customer 宽表提取 · 假设：等级/折扣独立成对象（置信度 0.64，低置信度需逐项确认）</div></div>
+        </div>
+        <p class="hint">候选全部标注 inferred / 规则，附假设与置信度；规则结果（主键、关系列、API 契约）优先，LLM 只补语义缺口；低置信度候选不进入 AI 上下文。</p>
+      </div>
+      <div id="wstep-3" style="display:none">
+        <div class="form-row">
+          <label>写入位置（设计文档表 F_APPLICATION_DOCUMENT）</label>
+          <div class="code-block">modules/module_order/documents/ontology.json
+DOC_TYPE = ontology · 模块级单例 · 草稿
+Git 版本仓库自动跟踪，支持导入导出与评审</div>
+        </div>
+        <div class="form-row">
+          <label>确认清单（inferred 候选必须逐项确认后才生效）</label>
+          <div class="check-list">
+            <label><input type="checkbox" checked>订单明细 OrderItem（置信度 0.86）</label>
+            <label><input type="checkbox" checked>审批申请 Approval（置信度 0.78）</label>
+            <label><input type="checkbox">客户等级 DiscountTier（置信度 0.64，暂不采纳）</label>
+          </div>
+        </div>
+        <p class="hint">确认后写入草稿，本体状态为 draft；经校验、评审后发布，运行时只使用已发布版本。库表结构后续变更由漂移检测生成增量更新建议，无需重走向导。</p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="ghost-btn" onclick="closeWizard()">取消</button>
+      <button class="ghost-btn" id="w-prev" onclick="wizardStep(-1)" style="display:none">上一步</button>
+      <button class="primary-btn" id="w-next" onclick="wizardStep(1)" style="padding:7px 16px">下一步：开始分析</button>
+    </div>
+  </div>
+</div>
+<script>
+const OBJECTS = {
+  customer: {
+    cn: '客户', en: 'Customer', badge: ['verified', '已确认'],
+    props: [
+      ['customerNo', 'String(32)', 'f_customer.CUSTOMER_NO', 'verified'],
+      ['name', 'String(100)', 'f_customer.NAME', 'verified'],
+      ['level', '枚举 普通/银卡/金卡', 'f_customer.LEVEL', 'verified'],
+      ['phone', 'String(20) · 脱敏', 'f_customer.PHONE', 'verified']
+    ],
+    actions: [['查询客户', 'read', 'opt_api: queryCustomer']],
+    links: [['发起 places', '订单 Order', '1 : n', 'meta_relation: r_cust_order']],
+    source: [['主表', 'f_customer', 'hash 9f3a…c2 · verified'], ['同步时间', '2026-09-06 14:22', '元数据同步任务']]
+  },
+  order: {
+    cn: '订单', en: 'Order', badge: ['verified', '已确认'],
+    props: [
+      ['orderNo', 'String(32)', 'f_order.ORDER_NO', 'verified'],
+      ['customerNo', 'String(32)', 'f_order.CUSTOMER_NO', 'verified'],
+      ['amount', 'Money', 'f_order.AMOUNT', 'verified'],
+      ['status', '枚举 · 订单状态', 'f_order.STATUS', 'stale'],
+      ['createdAt', 'DateTime', 'f_order.CREATE_TIME', 'verified'],
+      ['riskScore', 'Number · 派生', 'function: calcOrderRisk', 'inferred']
+    ],
+    actions: [
+      ['查询订单', 'read', 'opt_api: queryOrder'],
+      ['提交订单', 'reversible-write', 'opt_api: submitOrder'],
+      ['取消订单', 'reversible-write', 'opt_api: cancelOrder（broken）'],
+      ['审批订单', 'approval', 'flow: flow_order_approve v3'],
+      ['计算订单风险', 'read', 'function: calcOrderRisk']
+    ],
+    links: [
+      ['被发起', '客户 Customer', 'n : 1', 'meta_relation: r_cust_order'],
+      ['包含 contains', '订单明细 OrderItem', '1 : n', 'meta_relation: r_order_item'],
+      ['触发审批', '审批申请 Approval', '1 : 1', 'LLM 推断 · 置信度 0.78']
+    ],
+    source: [
+      ['主表', 'f_order', 'hash 71be…8a · status 列 stale'],
+      ['写入 API', 'opt_submit_order', '版本 v5 · verified'],
+      ['审批流程', 'flow_order_approve', 'v3 已发布 · verified'],
+      ['页面投影', 'page_order_list', '草稿 · 生成预览']
+    ]
+  },
+  orderItem: {
+    cn: '订单明细', en: 'OrderItem', badge: ['inferred', '推断'],
+    props: [
+      ['itemId', 'String(32)', 'f_order_item.ITEM_ID', 'inferred'],
+      ['orderNo', 'String(32)', 'f_order_item.ORDER_NO', 'inferred'],
+      ['sku', 'String(32)', 'f_order_item.SKU', 'inferred'],
+      ['quantity', 'Integer', 'f_order_item.QUANTITY', 'inferred']
+    ],
+    actions: [],
+    links: [['引用 references', '产品 Product', 'n : 1', 'meta_relation: r_item_product']],
+    source: [['主表', 'f_order_item', 'hash 04cd…77 · inferred'], ['假设', '从订单拆分明细行', '置信度 0.86 · 待确认']]
+  },
+  product: {
+    cn: '产品', en: 'Product', badge: ['verified', '已确认'],
+    props: [
+      ['sku', 'String(32)', 'f_product.SKU', 'verified'],
+      ['name', 'String(100)', 'f_product.NAME', 'verified'],
+      ['price', 'Money', 'f_product.PRICE', 'verified'],
+      ['category', 'String(50)', 'f_product.CATEGORY', 'verified'],
+      ['onSale', 'Boolean', 'f_product.ON_SALE', 'verified']
+    ],
+    actions: [['查询产品', 'read', 'opt_api: queryProduct']],
+    links: [['被引用', '订单明细 OrderItem', '1 : n', 'meta_relation: r_item_product']],
+    source: [['主表', 'f_product', 'hash aa10…9e · verified']]
+  },
+  approval: {
+    cn: '审批申请', en: 'Approval', badge: ['inferred', '推断'],
+    props: [
+      ['approvalNo', 'String(32)', 'f_approval.APPROVAL_NO', 'inferred'],
+      ['orderNo', 'String(32)', 'f_approval.ORDER_NO', 'inferred'],
+      ['state', '枚举 · 审批状态', 'f_approval.STATE', 'inferred'],
+      ['approver', 'String(32)', 'f_approval.APPROVER', 'inferred'],
+      ['comment', 'String(500)', 'f_approval.COMMENT', 'inferred']
+    ],
+    actions: [
+      ['审批通过', 'approval', 'flow node: approve_pass'],
+      ['审批驳回', 'approval', 'flow node: approve_reject']
+    ],
+    links: [['关联订单', '订单 Order', '1 : 1', 'LLM 推断 · 置信度 0.78']],
+    source: [['主表', 'f_approval', 'hash 33f0…b1 · inferred'], ['生命周期', '审批状态机', '草稿 → 待审批 → 已通过/已驳回']]
+  }
+};
+const BADGE_TEXT = { verified: '已确认', inferred: '推断', stale: 'stale', broken: 'broken' };
+let currentObj = 'order';
+let currentDtab = 'props';
+
+function renderDetail() {
+  const o = OBJECTS[currentObj];
+  document.getElementById('d-title').innerHTML =
+    o.cn + ' <span style="color:var(--muted);font-weight:400">' + o.en + '</span>' +
+    ' <span class="badge ' + o.badge[0] + '">' + o.badge[1] + '</span>';
+  const body = document.getElementById('d-body');
+  if (currentDtab === 'props') {
+    let h = '<table class="ptable"><tr><th>属性</th><th>值类型</th><th>来源绑定</th><th>状态</th></tr>';
+    o.props.forEach(p => {
+      h += '<tr><td>' + p[0] + '</td><td>' + p[1] + '</td><td class="mono">' + p[2] +
+        '</td><td><span class="badge ' + p[3] + '">' + BADGE_TEXT[p[3]] + '</span></td></tr>';
+    });
+    body.innerHTML = h + '</table><p class="hint">派生属性由 Function 计算，不落库（ADR-2）。</p>';
+  } else if (currentDtab === 'actions') {
+    if (!o.actions.length) { body.innerHTML = '<p class="hint">暂无动作。可从已发布 DDE API 生成候选动作，或在动作设计器中新建。</p>'; return; }
+    let h = '';
+    o.actions.forEach(a => {
+      h += '<div class="action-row"><span class="name">' + a[0] + '</span>' +
+        '<span class="risk ' + a[1] + '">' + a[1] + '</span></div>' +
+        '<div style="font-size:11.5px;color:var(--muted);margin:-4px 0 4px">实现：' + a[2] + '</div>';
+    });
+    body.innerHTML = h + '<p class="hint">风险等级显式声明，决定确认方式（m0 权限矩阵 §2）。</p>';
+  } else if (currentDtab === 'links') {
+    let h = '';
+    o.links.forEach(l => {
+      h += '<div class="action-row"><span class="name">' + l[0] + ' → ' + l[1] +
+        '</span><span class="risk read">' + l[2] + '</span></div>' +
+        '<div style="font-size:11.5px;color:var(--muted);margin:-4px 0 4px">来源：' + l[3] + '</div>';
+    });
+    body.innerHTML = h || '<p class="hint">暂无关系。</p>';
+  } else {
+    let h = '';
+    o.source.forEach(s => {
+      h += '<div class="kv"><span class="k">' + s[0] + '</span><span class="mono">' + s[1] +
+        '</span></div><div style="font-size:11.5px;color:var(--muted)">' + s[2] + '</div>';
+    });
+    body.innerHTML = h + '<p class="hint">任何语义元素可跳转来源工件；漂移只诊断不自动改（ADR-3）。</p>';
+  }
+}
+
+function selectObject(id, el) {
+  currentObj = id;
+  document.querySelectorAll('.tree-item.sel,.node.sel').forEach(n => n.classList.remove('sel'));
+  document.querySelectorAll('[data-obj="' + id + '"]').forEach(n => n.classList.add('sel'));
+  renderDetail();
+}
+
+function switchDtab(el) {
+  currentDtab = el.dataset.dtab;
+  document.querySelectorAll('.dtab').forEach(t => t.classList.toggle('active', t === el));
+  renderDetail();
+}
+
+function switchView(el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === el));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + el.dataset.view));
+}
+
+let wstep = 1;
+function openWizard() { wstep = 1; showStep(); document.getElementById('wizard').classList.add('open'); }
+function closeWizard() { document.getElementById('wizard').classList.remove('open'); }
+function wizardStep(d) {
+  wstep = Math.min(3, Math.max(1, wstep + d));
+  showStep();
+}
+function showStep() {
+  [1, 2, 3].forEach(i => {
+    document.getElementById('wstep-' + i).style.display = i === wstep ? '' : 'none';
+    const s = document.getElementById('ws-' + i);
+    s.classList.toggle('active', i === wstep);
+    s.classList.toggle('done', i < wstep);
+  });
+  document.getElementById('w-prev').style.display = wstep > 1 ? '' : 'none';
+  document.getElementById('w-next').textContent =
+    wstep === 1 ? '下一步：开始分析' : (wstep === 2 ? '下一步：确认入草稿' : '完成并写入草稿');
+  if (wstep === 3) document.getElementById('w-next').onclick = closeWizard;
+  else document.getElementById('w-next').onclick = function () { wizardStep(1); };
+}
+
+renderDetail();
+</script>
+</body>
+</html>
