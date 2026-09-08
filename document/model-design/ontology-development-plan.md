@@ -377,6 +377,7 @@ flowchart LR
   - 前端诊断渲染约定。
 - 验收：
   - 后端、MCP 和前端对同一错误显示相同 code/path。
+- 进度（2026-09-08，待评审）：[m1/ontology-diagnostics-codes.md](./m1/ontology-diagnostics-codes.md) 已完成——诊断 DTO（severity/code/path/message/source/related/suggestions 含 autofix）、9 个错误码族与 v1 首批 22 个错误码（与效果图诊断栏已用编码一致）、8 个登记的自动修复动作、前端渲染约定（对齐 M0.1 诊断栏与 m0 发布门禁）。
 
 ### ONT-M1-004 本体持久化实体
 
