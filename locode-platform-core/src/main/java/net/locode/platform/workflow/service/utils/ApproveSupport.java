@@ -4,12 +4,7 @@ import net.locode.platform.workflow.dto.SubmitOptOptions;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 
 /**
  * 审批组内存聚合工具（A2，workflow-approve-mode-plan §4.3/§4.3a）：

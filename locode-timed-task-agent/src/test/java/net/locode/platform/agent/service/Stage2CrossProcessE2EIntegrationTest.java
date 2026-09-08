@@ -22,16 +22,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.Statement;
-import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -424,6 +424,11 @@ class Stage2CrossProcessE2EIntegrationTest {
         @Override
         public DataOptResult directCallApi(String apiId, Map<String, Object> queryParams) {
             return new DataOptResult();
+        }
+
+        @Override
+        public DataOptResult directCallApi(String apiId, Map<String, Object> queryParams, String runId) {
+            return null;
         }
     }
 }

@@ -4,7 +4,6 @@ import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.FlowStageDao;
 import net.locode.platform.workflow.dao.NodeInfoDao;
 import net.locode.platform.workflow.dao.NodeInstanceDao;
-import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.NodeInstance;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

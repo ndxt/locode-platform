@@ -5,12 +5,12 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.FieldType;
 import net.locode.platform.dde.engine.bizopt.data.DdeMysqlIntegrationTestBase;
 import net.locode.platform.dde.engine.bizopt.data.WriteSqlOperation;
-import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.dde.engine.impl.BizOptFlowImpl;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.resource.po.MetaTable;
+import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,9 +24,7 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 操作流水写入模板（document/BestPractice/阶段5-流程业务集成/flows/flow-opt-log-demo.json）
