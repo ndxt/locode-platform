@@ -482,3 +482,22 @@ UPDATE F_APPLICATION_DOCUMENT
 1. **数据库旧列 DROP**：按决议保留一个版本周期后执行 `p9` 第 9 步。
 2. **文档审计字段**：`F_APPLICATION_DOCUMENT` 只有 last_updator/last_update_time，若需要创建人/创建时间审计可补充（PO + DDL + 迁移脚本小改）。
 3. **多文档前端**：`docName` 命名文档暂无前端页面，需要时按 `list + GET /id/{docId}` 模式接入，后端已就绪。
+
+---
+
+## 10. 多文档列表化演进（2026-09-08 起）
+
+背景：`requirement`/`tableDesign` 从"模块一份默认文档"演进为"模块可多份命名文档"，前端以列表展示后按 docId 打开。
+
+### 已完成（本步）
+
+1. **迁移脚本命名**（`p9` 第 2-4 步重写 + 新增 7.2 幂等修正）：`requirement`/`tableDesign` 的 `DOC_NAME` 取属主名（模块文档→`MODULE_NAME`，应用文档→`APP_NAME`），`DOC_ID` 按含名口径 `MD5(app/module/type/name)` 计算；单例类型（workspace/applicationMap/testStats）保持 NULL。已按旧口径（DOC_NAME IS NULL）迁移的库执行 7.2 两条 UPDATE 修正。
+2. **默认解析规则**（`ApplicationDocumentManagerImpl.resolveDocId`，过渡期保住现有前端不破）：docName 省略时——该类型仅一份文档则用之；多份时取无名默认文档；多份命名文档且无无名文档则报 400 歧义（提示用 docName/docId 指定）。
+3. **发布语义**：`TableStructManagerImpl.publishModuleTables` 改为合并模块下**全部** tableDesign 文档的表与关联（改用 `ApplicationDocumentDao.listDocuments` 直查，不新增 manager 方法）。
+4. **导入命名一致**：`importModuleDesignDocuments` 转存时 `DOC_NAME` 取模块名，应用需求文档取应用名（与迁移口径一致）。
+5. 验证：platform-core 编译通过，applicationMap 11 用例通过。
+
+### 待做（后续步骤）
+
+1. **前端 tableDesign 列表化**：database-er/database-resources 从"模块=单设计"改为"列表（`GET /app/document/list/{appId}?moduleId=&docType=tableDesign`）+ 按 docId 打开（`GET /app/document/id/{docId}`）"；写/删同步改为 docId 寻址。
+2. 已知边界：Git 单对象提交（D/T 类型）按默认文档路径 `documents/{docType}.{ext}` 读写，多命名文档场景的版本管理需后续按 docId 扩展。

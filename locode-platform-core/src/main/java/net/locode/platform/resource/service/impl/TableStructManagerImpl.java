@@ -15,7 +15,7 @@ import com.centit.support.database.metadata.TableInfo;
 import com.centit.support.database.utils.*;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ModuleInfo;
-import net.locode.platform.application.service.ApplicationDocumentManager;
+import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.utils.TableDesignJsonUtils;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
@@ -77,7 +77,7 @@ public class TableStructManagerImpl implements TableStructManager {
     protected MetaPublishLogDao metaPublishLogDao;
 
     @Autowired
-    protected ApplicationDocumentManager applicationDocumentManager;
+    protected ApplicationDocumentDao applicationDocumentDao;
 
     @Override
     public void saveTableStruct(TableStruct tableStruct) {
@@ -665,12 +665,27 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Override
     public ResponseData publishModuleTables(ModuleInfo curModule, UserInfo recorder) {
-        // 从设计文档表读取模块 ER 设计（tableDesign 文档）
-        JSONObject tableDesignJson = applicationDocumentManager.getDocumentJson(
+        // 合并模块下全部 tableDesign 文档的表与关联（模块可有多份 ER 设计文档）
+        List<ApplicationDocument> designDocs = applicationDocumentDao.listDocuments(
                 curModule.getApplicationId(), curModule.getModuleId(),
-                ApplicationDocument.DOC_TYPE_TABLE_DESIGN, null);
-        //获取模块下所有表或者视图
-        List<String> tableIds = TableDesignJsonUtils.extraReferenceTables(tableDesignJson, "TV");
+                ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
+        List<String> tableIds = new ArrayList<>();
+        List<MetaRelation> relations = new ArrayList<>();
+        if (designDocs != null) {
+            for (ApplicationDocument doc : designDocs) {
+                JSONObject design = StringUtils.isBlank(doc.getDocContent())
+                        ? null : JSON.parseObject(doc.getDocContent());
+                List<String> ids = TableDesignJsonUtils.extraReferenceTables(design, "TV");
+                if (ids != null) {
+                    tableIds.addAll(ids);
+                }
+                List<MetaRelation> rels = TableDesignJsonUtils.extraReferenceRelations(design);
+                if (rels != null) {
+                    relations.addAll(rels);
+                }
+            }
+        }
+        tableIds = tableIds.stream().distinct().toList();
         int successTable =0, failTable =0 , successRel =0, failRel =0;
         if(tableIds!=null && !tableIds.isEmpty()) {
             for (String tableId : tableIds) {
@@ -683,8 +698,6 @@ public class TableStructManagerImpl implements TableStructManager {
                 }
             }
         }
-        //获取关联信息，根据是否同步属性更新元数据
-        List<MetaRelation> relations = TableDesignJsonUtils.extraReferenceRelations(tableDesignJson);
         if(relations!=null && !relations.isEmpty()){
             for(MetaRelation relation : relations){
                 if(checkRelationWellDefined(relation)){

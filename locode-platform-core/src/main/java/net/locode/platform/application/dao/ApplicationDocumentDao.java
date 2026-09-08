@@ -30,6 +30,14 @@ public class ApplicationDocumentDao extends BaseDaoImpl<ApplicationDocument, Str
                 CollectionsOpt.createHashMap("applicationId", applicationId));
     }
 
+    /**
+     * 按模块与类型列出文档（含内容）
+     */
+    public List<ApplicationDocument> listDocuments(String applicationId, String moduleId, String docType) {
+        return this.listObjectsByProperties(CollectionsOpt.createHashMap(
+                "applicationId", applicationId, "moduleId", moduleId, "docType", docType));
+    }
+
     public void saveDocument(ApplicationDocument document) {
         super.saveNewObject(document);
     }

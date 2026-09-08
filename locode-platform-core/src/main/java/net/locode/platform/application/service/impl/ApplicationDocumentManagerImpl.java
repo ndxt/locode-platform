@@ -3,6 +3,7 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.service.ApplicationDocumentManager;
@@ -13,7 +14,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @Transactional
@@ -25,9 +28,7 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     @Override
     @Transactional(readOnly = true)
     public String getDocumentContent(String applicationId, String moduleId, String docType, String docName) {
-        return getDocumentContent(ApplicationDocument.buildDocId(
-                applicationId, normalizeModuleId(applicationId, moduleId), docType,
-                normalizeDocName(docType, docName)));
+        return getDocumentContent(resolveDocId(applicationId, moduleId, docType, docName));
     }
 
     /**
@@ -42,9 +43,7 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     @Override
     @Transactional(readOnly = true)
     public JSONObject getDocumentJson(String applicationId, String moduleId, String docType, String docName) {
-        return getDocumentJson(ApplicationDocument.buildDocId(
-                applicationId, normalizeModuleId(applicationId, moduleId), docType,
-                normalizeDocName(docType, docName)));
+        return getDocumentJson(resolveDocId(applicationId, moduleId, docType, docName));
     }
 
     @Override
@@ -68,14 +67,12 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     @Override
     public void saveDocument(String applicationId, String moduleId, String docType, String docName,
                              String content, String userCode) {
-        docName = normalizeDocName(docType, docName);
-        String docId = ApplicationDocument.buildDocId(
-                applicationId, normalizeModuleId(applicationId, moduleId), docType, docName);
+        String docId = resolveDocId(applicationId, moduleId, docType, docName);
         ApplicationDocument document = applicationDocumentDao.getDocumentById(docId);
         Date now = DatetimeOpt.currentUtilDate();
         if (document == null) {
             document = newDocument(docId, applicationId, normalizeModuleId(applicationId, moduleId),
-                    docType, docName);
+                    docType, ApplicationDocument.isSingletonDocType(docType) ? null : docName);
             fillContent(document, content, userCode, now);
             applicationDocumentDao.saveDocument(document);
         } else {
@@ -97,9 +94,7 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
 
     @Override
     public void deleteDocument(String applicationId, String moduleId, String docType, String docName) {
-        deleteDocument(ApplicationDocument.buildDocId(
-                applicationId, normalizeModuleId(applicationId, moduleId), docType,
-                normalizeDocName(docType, docName)));
+        deleteDocument(resolveDocId(applicationId, moduleId, docType, docName));
     }
 
     /**
@@ -129,34 +124,15 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     @Transactional(readOnly = true)
     public List<ApplicationDocument> listDocumentSummaries(String applicationId, String moduleId,
                                                            String docType) {
-        List<ApplicationDocument> documents =
-                applicationDocumentDao.listDocumentsByApplication(applicationId);
-        if (documents == null) {
-            return documents;
+        Map<String, Object> filters = new HashMap<>();
+        filters.put("applicationId", applicationId);
+        if (StringUtils.isNotBlank(moduleId)) {
+            filters.put("moduleId", moduleId);
         }
-        String normalizedModuleId = StringUtils.isBlank(moduleId)
-                ? null : normalizeModuleId(applicationId, moduleId);
-        return documents.stream()
-                .filter(doc -> normalizedModuleId == null
-                        || StringUtils.equals(normalizedModuleId, doc.getModuleId()))
-                .filter(doc -> StringUtils.isBlank(docType)
-                        || StringUtils.equals(docType, doc.getDocType()))
-                // 列表场景不返回大字段内容（拷贝副本，不改动 DAO 返回的实体）
-                .map(ApplicationDocumentManagerImpl::copyWithoutContent)
-                .toList();
-    }
-
-    private static ApplicationDocument copyWithoutContent(ApplicationDocument source) {
-        ApplicationDocument copy = new ApplicationDocument();
-        copy.setDocId(source.getDocId());
-        copy.setApplicationId(source.getApplicationId());
-        copy.setModuleId(source.getModuleId());
-        copy.setDocType(source.getDocType());
-        copy.setDocName(source.getDocName());
-        copy.setDocSummary(source.getDocSummary());
-        copy.setLastUpdator(source.getLastUpdator());
-        copy.setLastUpdateTime(source.getLastUpdateTime());
-        return copy;
+        if (StringUtils.isNotBlank(docType)) {
+            filters.put("docType", docType);
+        }
+        return applicationDocumentDao.listObjectsByProperties(filters);
     }
 
     @Override
@@ -239,6 +215,34 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
      */
     private String normalizeModuleId(String applicationId, String moduleId) {
         return StringUtils.isBlank(moduleId) ? applicationId : moduleId;
+    }
+
+    /**
+     * 解析目标文档主键：docName 指定或为单例类型时按精确身份计算；
+     * docName 省略时按默认规则——该类型仅一份文档则用之，多份时取无名默认文档，
+     * 多份命名文档且无名文档不存在则报歧义错误（需用 docName 或 docId 指定）。
+     */
+    private String resolveDocId(String applicationId, String moduleId, String docType, String docName) {
+        String normalizedModuleId = normalizeModuleId(applicationId, moduleId);
+        if (ApplicationDocument.isSingletonDocType(docType) || StringUtils.isNotBlank(docName)) {
+            return ApplicationDocument.buildDocId(applicationId, normalizedModuleId, docType,
+                    ApplicationDocument.isSingletonDocType(docType) ? null : docName);
+        }
+        List<ApplicationDocument> documents = applicationDocumentDao.listDocuments(
+                applicationId, normalizedModuleId, docType);
+        if (documents == null || documents.isEmpty()) {
+            return ApplicationDocument.buildDocId(applicationId, normalizedModuleId, docType, null);
+        }
+        if (documents.size() == 1) {
+            return documents.get(0).getDocId();
+        }
+        for (ApplicationDocument doc : documents) {
+            if (doc.getDocName() == null) {
+                return doc.getDocId();
+            }
+        }
+        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                "存在多份 " + docType + " 文档，请通过 docName 或 docId 指定目标文档");
     }
 
     /**

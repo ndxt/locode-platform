@@ -155,12 +155,13 @@ public class ExchangeManagerImpl implements ExchangeManager {
         appInfo.setLastUpdateTime(toDay);
         appInfo.setTopUnit(topUnit);
         applicationInfoDao.updateObject(appInfo);
-        // 需求描述已迁入设计文档表（导入格式不变：旧包 applicationInfo.requirementDesc 转存文档表）
+        // 需求描述已迁入设计文档表（导入格式不变：旧包 applicationInfo.requirementDesc 转存文档表，命名取应用名）
         String appRequirementDesc = json.getJSONObject("applicationInfo") == null
                 ? null : json.getJSONObject("applicationInfo").getString("requirementDesc");
         if(StringUtils.isNotBlank(appRequirementDesc)) {
             applicationDocumentManager.saveDocument(appId, null,
-                    ApplicationDocument.DOC_TYPE_REQUIREMENT, null, appRequirementDesc, optUser);
+                    ApplicationDocument.DOC_TYPE_REQUIREMENT, applicationInfo.getAppName(),
+                    appRequirementDesc, optUser);
         }
         JSONArray moduleJsons = json.getJSONArray("modules");
         Map<String, String> moduleIdMap = new HashMap<>();
@@ -226,7 +227,8 @@ public class ExchangeManagerImpl implements ExchangeManager {
         String requirementDesc = moduleJson.getString("requirementDesc");
         if (StringUtils.isNotBlank(requirementDesc)) {
             applicationDocumentManager.saveDocument(appId, moduleId,
-                    ApplicationDocument.DOC_TYPE_REQUIREMENT, null, requirementDesc, optUser);
+                    ApplicationDocument.DOC_TYPE_REQUIREMENT, moduleJson.getString("moduleName"),
+                    requirementDesc, optUser);
         }
         JSONObject tableDesign = moduleJson.getJSONObject("tableDesignJson");
         if (tableDesign == null || tableDesign.isEmpty()) {
@@ -236,7 +238,8 @@ public class ExchangeManagerImpl implements ExchangeManager {
         tableDesign.remove("locodeIde");
         if (!tableDesign.isEmpty()) {
             applicationDocumentManager.saveDocument(appId, moduleId,
-                    ApplicationDocument.DOC_TYPE_TABLE_DESIGN, null, tableDesign.toJSONString(), optUser);
+                    ApplicationDocument.DOC_TYPE_TABLE_DESIGN, moduleJson.getString("moduleName"),
+                    tableDesign.toJSONString(), optUser);
         }
         if (locodeIde == null || locodeIde.isEmpty()) {
             return;
