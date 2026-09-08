@@ -1,0 +1,301 @@
+{
+  "$schema": "locode.business-ontology/v1",
+  "ontologyId": "order-center",
+  "displayName": "订单中心业务本体",
+  "description": "客户、订单、订单明细与审批；覆盖分组、时效关系、原始/派生属性、复合动作 atomicity 预留字段",
+  "scope": {
+    "topUnit": "T001",
+    "applicationId": "APP_OMS",
+    "moduleId": "MOD_ORDER"
+  },
+  "version": { "number": 3, "state": "draft", "baseVersion": 2 },
+  "groups": [
+    { "id": "trading", "label": "核心交易", "description": "下单、明细、审批履约链路", "order": 1 },
+    { "id": "master", "label": "基础数据", "description": "客户、产品等主数据对象", "order": 2 }
+  ],
+  "valueTypes": [
+    {
+      "id": "order-status",
+      "type": "enum",
+      "values": [
+        { "id": "draft", "label": "草稿", "order": 1 },
+        { "id": "submitted", "label": "待审批", "order": 2 },
+        { "id": "approved", "label": "已批准", "order": 3 },
+        { "id": "rejected", "label": "已驳回", "order": 4 }
+      ]
+    },
+    { "id": "money-cny", "type": "money", "unit": "CNY", "format": "#,##0.00" }
+  ],
+  "objects": [
+    {
+      "id": "customer",
+      "displayName": "客户",
+      "aliases": ["买方", "客户单位"],
+      "group": "master",
+      "key": {
+        "properties": ["customerNo"],
+        "source": { "kind": "table", "tableId": "T_CUSTOMER", "serviceId": "DS_MAIN", "version": "hash:9f3ac2" }
+      },
+      "properties": [
+        {
+          "id": "customerNo",
+          "displayName": "客户编号",
+          "type": "string",
+          "required": true,
+          "source": { "kind": "column", "tableId": "T_CUSTOMER", "column": "CUSTOMER_NO" }
+        },
+        {
+          "id": "name",
+          "displayName": "客户名称",
+          "type": "string",
+          "title": true,
+          "source": { "kind": "column", "tableId": "T_CUSTOMER", "column": "NAME" }
+        },
+        {
+          "id": "phone",
+          "displayName": "联系电话",
+          "type": "string",
+          "sensitive": "mask",
+          "source": { "kind": "column", "tableId": "T_CUSTOMER", "column": "PHONE" }
+        }
+      ],
+      "policyRefs": ["customer.read"]
+    },
+    {
+      "id": "order",
+      "displayName": "订单",
+      "group": "trading",
+      "key": {
+        "properties": ["orderNo"],
+        "source": { "kind": "table", "tableId": "T_ORDER", "serviceId": "DS_MAIN", "version": "hash:71be8a" }
+      },
+      "properties": [
+        {
+          "id": "orderNo",
+          "displayName": "订单号",
+          "type": "string",
+          "required": true,
+          "source": { "kind": "column", "tableId": "T_ORDER", "column": "ORDER_NO" }
+        },
+        {
+          "id": "status",
+          "displayName": "订单状态",
+          "type": "enum",
+          "enumRef": "order-status",
+          "source": { "kind": "column", "tableId": "T_ORDER", "column": "STATUS" }
+        },
+        {
+          "id": "amount",
+          "displayName": "订单金额",
+          "type": "money",
+          "required": true,
+          "source": { "kind": "column", "tableId": "T_ORDER", "column": "AMOUNT" },
+          "constraints": [{ "rule": "gt", "value": 0 }]
+        },
+        {
+          "id": "riskScore",
+          "displayName": "风险评分",
+          "type": "number",
+          "derived": true,
+          "computed": { "kind": "function", "functionRef": "calc-order-risk" }
+        }
+      ],
+      "policyRefs": ["order.read", "order.write"]
+    },
+    {
+      "id": "orderItem",
+      "displayName": "订单明细",
+      "group": "trading",
+      "key": {
+        "properties": ["itemId"],
+        "source": { "kind": "table", "tableId": "T_ORDER_ITEM", "serviceId": "DS_MAIN" }
+      },
+      "properties": [
+        {
+          "id": "itemId",
+          "displayName": "明细ID",
+          "type": "string",
+          "required": true,
+          "source": { "kind": "column", "tableId": "T_ORDER_ITEM", "column": "ITEM_ID" }
+        },
+        {
+          "id": "quantity",
+          "displayName": "数量",
+          "type": "integer",
+          "source": { "kind": "column", "tableId": "T_ORDER_ITEM", "column": "QUANTITY" }
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "id": "order.customer",
+      "displayName": "订单归属客户",
+      "from": "order",
+      "to": "customer",
+      "cardinality": "many-to-one",
+      "source": { "kind": "relation", "relationId": "REL_ORDER_CUSTOMER" }
+    },
+    {
+      "id": "order.items",
+      "displayName": "订单包含明细",
+      "from": "order",
+      "to": "orderItem",
+      "cardinality": "one-to-many",
+      "group": "trading",
+      "source": { "kind": "relation", "relationId": "REL_ORDER_ITEM" }
+    },
+    {
+      "id": "customer.accountManager",
+      "displayName": "客户归属客户经理",
+      "from": "customer",
+      "to": "customer",
+      "cardinality": "many-to-one",
+      "temporal": true,
+      "group": "master",
+      "source": { "kind": "manual" }
+    }
+  ],
+  "functions": [
+    {
+      "id": "calc-order-risk",
+      "displayName": "计算订单风险",
+      "returns": "number",
+      "version": "1.0",
+      "implementation": {
+        "kind": "expression",
+        "expression": "amount > 100000 ? 0.8 : 0.2"
+      }
+    }
+  ],
+  "lifecycles": [
+    {
+      "id": "order.lifecycle",
+      "object": "order",
+      "stateProperty": "status",
+      "initial": "draft",
+      "transitions": [
+        { "id": "submit", "from": ["draft"], "to": "submitted", "action": "order.submit" },
+        { "id": "approve", "from": ["submitted"], "to": "approved", "action": "order.approve" },
+        { "id": "reject", "from": ["submitted"], "to": "rejected", "action": "order.reject" }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "order.query",
+      "displayName": "查询订单",
+      "kind": "query",
+      "target": "order",
+      "group": "trading",
+      "implementation": { "kind": "dde-api", "optApiId": "API_QUERY_ORDER", "version": "v5" },
+      "security": { "policy": "order.read", "risk": "read", "confirmation": "none" }
+    },
+    {
+      "id": "order.submit",
+      "displayName": "提交订单",
+      "kind": "command",
+      "target": "order",
+      "group": "trading",
+      "parameters": [
+        { "id": "orderNo", "type": "objectKey", "required": true },
+        { "id": "comment", "type": "string", "required": false }
+      ],
+      "preconditions": [{ "expression": "status == 'draft'" }],
+      "effects": [
+        { "kind": "state", "property": "status", "to": "submitted" },
+        { "kind": "event", "event": "OrderSubmitted" }
+      ],
+      "implementation": { "kind": "workflow", "flowCode": "ORDER_APPROVAL", "startApiId": "API_START_ORDER_APPROVAL" },
+      "security": { "policy": "order.write", "risk": "reversible-write", "confirmation": "required" },
+      "idempotency": { "key": "orderNo + ':submit'", "duplicate": "return-existing-result" },
+      "audit": { "required": true, "eventType": "ORDER_SUBMIT" }
+    },
+    {
+      "id": "order.approveWithItems",
+      "displayName": "批准订单并回填明细",
+      "kind": "command",
+      "target": "order",
+      "group": "trading",
+      "atomicity": "all-or-nothing",
+      "effects": [
+        { "kind": "state", "property": "status", "to": "approved" },
+        { "kind": "property", "property": "orderItem.audited", "to": true }
+      ],
+      "implementation": { "kind": "dde-api", "optApiId": "API_APPROVE_ORDER" },
+      "security": { "policy": "order.approve", "risk": "approval", "confirmation": "human-approval" },
+      "audit": { "required": true, "eventType": "ORDER_APPROVE" }
+    }
+  ],
+  "policies": [
+    {
+      "id": "order.read",
+      "object": "order",
+      "operations": ["discover", "read"],
+      "rowFilter": { "kind": "role-formula", "formulaCode": "ORDER_REGION_SCOPE" },
+      "propertyRules": [{ "property": "amount", "roles": ["order_viewer", "order_manager"] }]
+    },
+    {
+      "id": "order.write",
+      "object": "order",
+      "operations": ["preview", "execute"],
+      "roles": ["sales"],
+      "condition": "status == 'draft'"
+    },
+    {
+      "id": "order.approve",
+      "object": "order",
+      "operations": ["execute"],
+      "roles": ["order_manager"],
+      "condition": "status == 'submitted'"
+    },
+    {
+      "id": "customer.read",
+      "object": "customer",
+      "operations": ["discover", "read"]
+    }
+  ],
+  "projections": [
+    { "kind": "page", "pageId": "PAGE_ORDER_LIST", "view": "list-detail", "object": "order", "actions": ["order.submit"] },
+    { "kind": "api", "optApiId": "API_QUERY_ORDER", "operation": "query", "object": "order" },
+    { "kind": "workflow", "flowCode": "ORDER_APPROVAL", "lifecycle": "order.lifecycle" }
+  ],
+  "provenance": {
+    "objects": {
+      "customer": {
+        "source": "rule-import",
+        "status": "verified",
+        "confidence": 1.0,
+        "verifiedAt": "2026-09-08T02:00:00Z",
+        "requirementRef": { "docId": "req001", "section": "§2 客户管理", "hash": "3d09a1" }
+      },
+      "order": {
+        "source": "user-confirmed",
+        "status": "verified",
+        "confidence": 1.0,
+        "requirementRef": { "docId": "req001", "section": "§3 订单流程", "hash": "7c21e9" }
+      },
+      "orderItem": {
+        "source": "llm-inferred",
+        "status": "inferred",
+        "confidence": 0.86,
+        "assumptions": ["从订单拆分明细行", "ITEM_ID 为稳定业务键"]
+      }
+    },
+    "properties": {
+      "order.status": { "source": "rule-import", "status": "stale", "confidence": 0.9 },
+      "order.riskScore": { "source": "llm-inferred", "status": "inferred", "confidence": 0.7 }
+    },
+    "links": {
+      "customer.accountManager": {
+        "source": "llm-inferred",
+        "status": "inferred",
+        "confidence": 0.62,
+        "assumptions": ["归属关系随时间变化，标注为时效关系"]
+      }
+    },
+    "actions": {
+      "order.submit": { "source": "rule-import", "status": "verified", "confidence": 0.95 }
+    }
+  }
+}

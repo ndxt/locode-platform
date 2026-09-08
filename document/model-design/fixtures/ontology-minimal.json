@@ -1,0 +1,51 @@
+{
+  "$schema": "locode.business-ontology/v1",
+  "ontologyId": "hello-ontology",
+  "displayName": "最小本体示例",
+  "scope": {
+    "topUnit": "T001",
+    "applicationId": "APP_DEMO",
+    "moduleId": "MOD_DEMO"
+  },
+  "version": { "number": 1, "state": "draft", "baseVersion": 0 },
+  "objects": [
+    {
+      "id": "note",
+      "displayName": "便签",
+      "key": {
+        "properties": ["noteId"],
+        "source": { "kind": "table", "tableId": "T_NOTE", "serviceId": "DS_MAIN" }
+      },
+      "properties": [
+        {
+          "id": "noteId",
+          "displayName": "便签编号",
+          "type": "string",
+          "required": true,
+          "source": { "kind": "column", "tableId": "T_NOTE", "column": "NOTE_ID" }
+        },
+        {
+          "id": "content",
+          "displayName": "内容",
+          "type": "text",
+          "source": { "kind": "column", "tableId": "T_NOTE", "column": "CONTENT" }
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "note.query",
+      "displayName": "查询便签",
+      "kind": "query",
+      "target": "note",
+      "implementation": { "kind": "dde-api", "optApiId": "API_QUERY_NOTE" },
+      "security": { "risk": "read", "confirmation": "none" }
+    }
+  ],
+  "provenance": {
+    "objects": {
+      "note": { "source": "user-confirmed", "status": "verified", "confidence": 1.0 }
+    }
+  }
+}

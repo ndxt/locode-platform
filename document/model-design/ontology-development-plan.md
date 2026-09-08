@@ -341,6 +341,7 @@ flowchart LR
   - Java、TypeScript 和校验脚本都能读取同一 Schema；
   - fixture 能覆盖对象、关系、动作、生命周期、策略和 projection；
   - fixture 覆盖时效关系、原始/派生与可追溯属性标注、复合动作 atomicity 预留字段。
+- 进度（2026-09-08，待评审）：[ontology-schema-v1.json](./ontology-schema-v1.json) 已完成，融合 M0.1 决策（groups 顶层清单与 group 字段、风险分级枚举、provenance 含 requirementRef 需求溯源与 inferred/verified/stale/broken 状态、原子性预留字段、时效关系标注）；三份 fixture 落 [fixtures/](./fixtures/)（最小/典型/错误），ajv（draft 2020-12）验证通过——典型 fixture 覆盖对象/关系/动作/生命周期/策略/projection/时效关系/派生属性/atomicity，错误 fixture 检出 13 项结构违规。
 
 ### ONT-M1-002 定义表达式和函数引用契约
 
@@ -383,6 +384,7 @@ flowchart LR
 - 依赖：ONT-M1-001
 - 预计：5 人日
 - 建议包：`net.locode.platform.ontology.po`
+ - 存储口径：[ontology-storage-design.md](./ontology-storage-design.md)（草稿/快照/索引/版本仓库/审计的总存储方案）
 - 工作内容：
   - 新增 OntologyDefine；
   - 新增 OntologyObjectIndex；
@@ -408,6 +410,7 @@ flowchart LR
 - 负责人：后端负责人、运维
 - 依赖：ONT-M1-004
 - 预计：4 人日
+ - DDL 口径：[ontology-storage-design.md](./ontology-storage-design.md) §3/§4，落 `document/sql/p10_create_f_ontology.sql`
 - 工作内容：
   - 增加 F_ONTOLOGY_DEFINE；
   - 增加对象、动作和依赖索引表；

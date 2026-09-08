@@ -1,0 +1,195 @@
+# 本体层文档与对象存储方案
+
+> 状态：设计定稿（M1 实施依据）
+> 日期：2026-09-08
+> 关联：[ontology-enhancement-proposal.md](./ontology-enhancement-proposal.md) §9、[ontology-development-plan.md](./ontology-development-plan.md) ONT-M1-004/005、[application-document-refactor-plan.md](../ai-prompt/reconsitution/application-document-refactor-plan.md)、ADR-6（[m0/ontology-terminology-and-boundaries.md](./m0/ontology-terminology-and-boundaries.md)）
+
+本文汇总本体层全部文件与对象的存储位置、表结构和迁移口径。M1 实施时按本文落 `document/sql/p10_create_f_ontology.sql`，并同步 `document/createTables.sql` 与 `locode-background-apis/src/test/resources/schema.sql`。
+
+## 1. 总览
+
+| 存储对象 | 载体 | 表 / 路径 | 是否新增 | 生命周期 |
+| --- | --- | --- | --- | --- |
+| 本体草稿（顶层定义） | 设计文档表 | `F_APPLICATION_DOCUMENT`（DOC_TYPE=ontology，无名默认文档） | 否（复用现有表） | 可改，lockDocument 并发 |
+| 本体草稿（分组定义） | 设计文档表 | `F_APPLICATION_DOCUMENT`（DOC_TYPE=ontology，DOC_NAME=groupId） | 否 | 可改，lockDocument 并发 |
+| 建模过程产物（假设清单、业务背景） | 草稿 JSON 子结构 | 同上 DOC_CONTENT 内部 | 否 | 随草稿 |
+| 本体发布快照 | 独立表 | `F_ONTOLOGY_DEFINE` | **是** | 不可变，按版本追加 |
+| 对象索引 | 独立表 | `F_ONTOLOGY_OBJECT_INDEX` | **是** | 随发布版本重建 |
+| 动作索引 | 独立表 | `F_ONTOLOGY_ACTION_INDEX` | **是** | 随发布版本重建 |
+| 依赖索引 | 独立表 | `F_ONTOLOGY_DEPENDENCY` | **是** | 随发布版本重建 |
+| 动作执行审计 | 独立表 | `F_ONTOLOGY_ACTION_AUDIT` | M5 预留（§6 草案） | 只追加 |
+| 版本仓库文件 | Git 仓库 | `modules/{mid}/documents/ontology.json`、`ontology.{docId}.json` | 否（文档导出机制扩展 docType） | 随导入导出/版本提交 |
+| 需求文档 | 设计文档表 | `F_APPLICATION_DOCUMENT`（DOC_TYPE=requirement，已有） | 否 | 本体经 requirementRef 溯源段落 |
+
+明确不入库的内容：本体**实例数据**（留在业务库，经对象查询门面访问，ADR-1）；视图状态（组折叠、画布坐标，进前端 store，不进语义 diff）；workspace/testStats 等环境相关状态（文档表已有，与本体无关）。
+
+## 2. 草稿存储：F_APPLICATION_DOCUMENT（现有表，无 DDL 变更）
+
+建表语句见 `document/sql/p9_create_f_application_document.sql`（已执行）。本体层只需新增 DOC_TYPE 枚举值约定，无需改表结构。
+
+### 2.1 文档拆分规则（ADR-6）
+
+| 文档 | MODULE_ID | DOC_TYPE | DOC_NAME | 内容 |
+| --- | --- | --- | --- | --- |
+| 顶层定义 | 模块 ID | `ontology` | NULL（默认文档） | scope、schemaVersion、groups 清单、共享 valueTypes、policies、跨组 Link、provenance |
+| 分组定义 | 模块 ID | `ontology` | groupId | 该组的 objects、links（组内）、actions、lifecycles |
+| 应用级共享本体 | APPLICATION_ID | `ontology` | NULL / groupId | 共享值类型、通用对象（P4） |
+
+- `DOC_ID` 沿用确定性主键口径：`MD5(CONCAT_WS('/', APPLICATION_ID, MODULE_ID, 'ontology', DOC_NAME或''))`，与 Java 侧 `Md5Encoder.encode(UTF-8)` 一致；
+- 小模块可以只有默认文档（全部定义都在顶层），对象增多后由 Studio 执行"按组拆分"（演进式，不强制）；组身份以 docId 为准，改名（DOC_NAME 变更）不影响版本跟踪；
+- 草稿的内部状态字段（schemaVersion、baseVersion、status、contentHash、diagnostics）作为 definitionJson 的内部字段存于 DOC_CONTENT，不落独立列；
+- 校验与发布的**合并语义**：OntologyDraftStore 合并模块下全部 ontology 文档为一个逻辑定义（先例：`publishModuleTables` 合并模块全部 tableDesign 文档）；跨组 Link、共享 valueType 引用在合并后校验。
+
+### 2.2 并发与审计
+
+- 写路径统一走 `ApplicationDocumentManager.lockDocument`（insert-or-lock-update），按文档行加锁，组级并发互不阻塞；
+- 操作日志、lastUpdator/lastUpdateTime 由文档表机制记录；决策记录（ONT-EXT-003）随发布审计扩展。
+
+## 3. 发布快照：F_ONTOLOGY_DEFINE（新增）
+
+发布版本需要不可变语义、版本序列和依赖 hash，文档表没有版本序列概念，故独立建表。每次发布把"合并后的逻辑定义"整体快照，发布失败不产生新行。
+
+```sql
+-- 本体发布快照（每次发布一行，不可变）
+CREATE TABLE F_ONTOLOGY_DEFINE (
+  ONTOLOGY_ID     varchar(64)  NOT NULL COMMENT '本体ID（语义 slug，模块内唯一）',
+  VERSION         int          NOT NULL COMMENT '发布版本号，从 1 递增',
+  TOP_UNIT        varchar(32)  NOT NULL COMMENT '租户ID',
+  APPLICATION_ID  varchar(32)  NOT NULL COMMENT '业务系统ID',
+  MODULE_ID       varchar(32)  NOT NULL COMMENT '业务模块ID（应用级共享本体等于 APPLICATION_ID）',
+  PUBLISH_STATE   varchar(16)  NOT NULL DEFAULT 'published' COMMENT '发布状态: published/deprecated',
+  DEFINITION_JSON longtext     NOT NULL COMMENT '合并后的完整本体定义 JSON（locode.business-ontology/v1）',
+  DEPENDENCY_HASH varchar(64)  DEFAULT NULL COMMENT '发布时来源工件版本依赖 hash',
+  SOURCE_DRAFT_ID varchar(32)  DEFAULT NULL COMMENT '来源草稿主文档 DOC_ID（顶层定义文档）',
+  PUBLISHED_BY    varchar(32)  DEFAULT NULL COMMENT '发布人',
+  PUBLISH_TIME    datetime     DEFAULT NULL COMMENT '发布时间',
+  PRIMARY KEY (ONTOLOGY_ID, VERSION),
+  KEY ind_app_module (APPLICATION_ID, MODULE_ID),
+  KEY ind_top_unit (TOP_UNIT)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+```
+
+## 4. 运行索引（新增 3 张，随发布版本重建）
+
+索引只做查询加速与反向影响分析，不产生另一套语义真相（方案 §16）。每次发布成功后按该版本的 DEFINITION_JSON 全量重建（先删后插，同事务）。
+
+```sql
+-- 对象索引：对象查询、分组浏览、来源反查（漂移/影响分析）
+CREATE TABLE F_ONTOLOGY_OBJECT_INDEX (
+  ONTOLOGY_ID   varchar(64)  NOT NULL COMMENT '本体ID',
+  VERSION       int          NOT NULL COMMENT '发布版本号',
+  OBJECT_ID     varchar(64)  NOT NULL COMMENT '对象类型ID',
+  GROUP_ID      varchar(64)  DEFAULT NULL COMMENT '所属分组ID（未分组为 NULL）',
+  LABEL         varchar(200) NOT NULL COMMENT '对象显示名',
+  KEY_PROPERTY  varchar(64)  DEFAULT NULL COMMENT '对象键属性（首个）',
+  SOURCE_TYPE   varchar(16)  DEFAULT NULL COMMENT '主来源类型: table/dde-api/workflow/page/manual',
+  SOURCE_ID     varchar(64)  DEFAULT NULL COMMENT '主来源ID（如 tableId）',
+  STATE         varchar(16)  NOT NULL DEFAULT 'verified' COMMENT '来源状态: verified/inferred/stale/broken',
+  CONTENT_HASH  varchar(64)  DEFAULT NULL COMMENT '对象定义片段 hash',
+  PRIMARY KEY (ONTOLOGY_ID, VERSION, OBJECT_ID),
+  KEY ind_source (SOURCE_TYPE, SOURCE_ID),
+  KEY ind_group (ONTOLOGY_ID, VERSION, GROUP_ID)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 动作索引：Agent 工具发现（discoverable）、风险过滤、MCP 暴露
+CREATE TABLE F_ONTOLOGY_ACTION_INDEX (
+  ONTOLOGY_ID         varchar(64)  NOT NULL COMMENT '本体ID',
+  VERSION             int          NOT NULL COMMENT '发布版本号',
+  ACTION_ID           varchar(64)  NOT NULL COMMENT '动作类型ID',
+  TARGET_OBJECT       varchar(64)  NOT NULL COMMENT '目标对象类型ID',
+  GROUP_ID            varchar(64)  DEFAULT NULL COMMENT '所属分组ID',
+  KIND                varchar(16)  NOT NULL COMMENT '动作种类: query/command/function-backed',
+  RISK                varchar(24)  NOT NULL COMMENT '风险等级: read/proposal/reversible-write/approval/irreversible-write',
+  IMPLEMENTATION_TYPE varchar(16)  NOT NULL COMMENT '实现类型: dde-api/workflow/metaobject/function',
+  DISCOVERABLE        char(1)      NOT NULL DEFAULT 'Y' COMMENT '是否对 AI/Agent 可发现: Y/N',
+  EXECUTABLE          char(1)      NOT NULL DEFAULT 'N' COMMENT '是否允许 Agent 执行: Y/N（高风险默认 N）',
+  PRIMARY KEY (ONTOLOGY_ID, VERSION, ACTION_ID),
+  KEY ind_target (ONTOLOGY_ID, VERSION, TARGET_OBJECT)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 依赖索引：本体元素 ↔ 来源工件双向查询（影响分析、漂移检测）
+CREATE TABLE F_ONTOLOGY_DEPENDENCY (
+  ONTOLOGY_ID        varchar(64)  NOT NULL COMMENT '本体ID',
+  VERSION            int          NOT NULL COMMENT '发布版本号',
+  FROM_TYPE          varchar(16)  NOT NULL COMMENT '依赖方类型: object/property/link/action/lifecycle/policy/projection',
+  FROM_ID            varchar(64)  NOT NULL COMMENT '依赖方ID（属性用 objectId.propertyId）',
+  TO_TYPE            varchar(16)  NOT NULL COMMENT '被依赖方类型: table/column/relation/dde-api/workflow/page/valueType/object/action/function',
+  TO_ID              varchar(64)  NOT NULL COMMENT '被依赖方ID（平台真实ID或本体内语义ID）',
+  DEPENDENCY_KIND    varchar(24)  NOT NULL COMMENT '依赖种类: source/implementation/reference/policy/projection',
+  REQUIRED_VERSION   varchar(64)  DEFAULT NULL COMMENT '要求的来源版本或内容 hash',
+  VERIFICATION_STATE varchar(16)  NOT NULL DEFAULT 'verified' COMMENT '验证状态: verified/stale/broken',
+  PRIMARY KEY (ONTOLOGY_ID, VERSION, FROM_TYPE, FROM_ID, TO_TYPE, TO_ID, DEPENDENCY_KIND),
+  KEY ind_to (TO_TYPE, TO_ID),
+  KEY ind_from (FROM_TYPE, FROM_ID)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+```
+
+设计说明：
+
+- 反向查询是核心场景："某张表/某个 API 变更影响哪些本体元素"走 `ind_to`；"某个动作写哪些资源"走 `ind_from`（ONT-M2-005 验收口径）；
+- `OBJECT_INDEX.GROUP_ID` 支撑按组浏览与按组统计覆盖率；`ACTION_INDEX.EXECUTABLE` 默认 N，只有试点白名单动作置 Y（m0 权限矩阵 §3）；
+- 索引行不带租户列——经 ONTOLOGY_ID 关联 `F_ONTOLOGY_DEFINE` 获得租户边界，查询时必须带 ONTOLOGY_ID 前缀条件。
+
+## 5. 版本仓库文件布局
+
+复用文档表的导入导出与 Git 版本机制（重构计划 §4.6 的 `documents/` 目录约定），M1 需把 `ontology` 加入导出 docType 清单（当前导出范围为 requirement/tableDesign/applicationMap）：
+
+```text
+{repo}/
+├── modules/{moduleId}/
+│   ├── documents/
+│   │   ├── requirement.md            - 模块需求（本体 requirementRef 的溯源目标）
+│   │   ├── tableDesign.json          - ER 设计（逆向建模的来源）
+│   │   ├── ontology.json             - 本体顶层定义（默认文档）
+│   │   └── ontology.{docId}.json     - 本体分组定义（docId 为文件身份，改名不影响版本跟踪）
+│   ├── pages/  apis/  flows/
+```
+
+- 跨环境导入时组文档 docId 段无法匹配目标库的，按既有规则作为初始 DOC_NAME 重建；
+- `GitObjectVersion` 的类型映射在 M1 扩展 O（ontology）类型路径。
+
+## 6. 动作执行审计：F_ONTOLOGY_ACTION_AUDIT（M5 预留草案）
+
+以下 DDL 为草案，以 ONT-M5-006 评审为准，M1 不执行：
+
+```sql
+-- 动作执行审计（只追加；字段口径见方案 §11.4）
+CREATE TABLE F_ONTOLOGY_ACTION_AUDIT (
+  AUDIT_ID         varchar(32)  NOT NULL COMMENT '审计ID（UUID22）',
+  ONTOLOGY_ID      varchar(64)  NOT NULL COMMENT '本体ID',
+  ONTOLOGY_VERSION int          NOT NULL COMMENT '执行时本体发布版本',
+  ACTION_ID        varchar(64)  NOT NULL COMMENT '动作类型ID',
+  TARGET_OBJECT    varchar(64)  NOT NULL COMMENT '目标对象类型ID',
+  OBJECT_KEY       varchar(128) DEFAULT NULL COMMENT '对象键',
+  TOP_UNIT         varchar(32)  NOT NULL COMMENT '租户ID',
+  APPLICATION_ID   varchar(32)  NOT NULL COMMENT '业务系统ID',
+  MODULE_ID        varchar(32)  DEFAULT NULL COMMENT '业务模块ID',
+  OPERATOR         varchar(32)  NOT NULL COMMENT '操作人',
+  AGENT_ID         varchar(64)  DEFAULT NULL COMMENT 'Agent/模型标识（人工执行为 NULL）',
+  TOOL_CALL_ID     varchar(64)  DEFAULT NULL COMMENT '工具调用ID',
+  PARAM_HASH       varchar(64)  DEFAULT NULL COMMENT '输入参数 hash（不存明文）',
+  RISK             varchar(24)  DEFAULT NULL COMMENT '动作风险等级',
+  CONFIRM_STATE    varchar(16)  DEFAULT NULL COMMENT '确认状态: none/confirmed/approved',
+  CONFIRM_BY       varchar(32)  DEFAULT NULL COMMENT '确认/审批人',
+  RESULT           varchar(16)  NOT NULL COMMENT '执行结果: success/denied/error',
+  ERROR_MSG        varchar(500) DEFAULT NULL COMMENT '错误信息',
+  EXECUTE_TIME     datetime     NOT NULL COMMENT '执行时间',
+  DURATION_MS      int          DEFAULT NULL COMMENT '耗时毫秒',
+  PRIMARY KEY (AUDIT_ID),
+  KEY ind_object (ONTOLOGY_ID, TARGET_OBJECT, OBJECT_KEY, EXECUTE_TIME),
+  KEY ind_tenant_time (TOP_UNIT, EXECUTE_TIME)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+```
+
+`ind_object` 支撑对象时间线聚合查询（ONT-EXT-004：按对象键合并本体审计、流程实例和操作日志）。
+
+## 7. 数据流与迁移口径
+
+```text
+草稿保存：Studio/Agent → OntologyDraftStore → lockDocument → F_APPLICATION_DOCUMENT（按组分行）
+校验发布：合并全部 ontology 文档 → 校验器（error 阻断）→ 事务（F_ONTOLOGY_DEFINE 插行 + 3 张索引重建）
+运行读取：对象查询/动作门面/MCP 工具 → F_ONTOLOGY_DEFINE 最新 published 版 + 索引表（草稿不参与运行时）
+漂移检测：来源工件 hash 对比 F_ONTOLOGY_DEPENDENCY.REQUIRED_VERSION → 置 stale/broken，不改发布版本
+```
+
+迁移要求（ONT-M1-005）：DDL 落 `document/sql/p10_create_f_ontology.sql`；先在 H2 测试库跑通、再在 MySQL 专用测试库验证（计划 §9.0）；同步更新 `document/createTables.sql` 与 `locode-background-apis/src/test/resources/schema.sql`；回滚脚本为 `DROP TABLE` 四张新表（不影响现有表数据）。
