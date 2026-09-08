@@ -87,10 +87,4 @@ public class ModuleInfo {
         moduleType = "O";
     }
 
-    /**
-     * 默认需求文档摘要（非持久化，列表查询时由文档表关联填充）
-     */
-    @Transient
-    @Schema(title = "需求文档摘要")
-    private String requirementSummary;
 }

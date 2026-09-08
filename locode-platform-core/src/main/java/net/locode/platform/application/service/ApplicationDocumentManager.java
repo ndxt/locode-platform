@@ -5,7 +5,6 @@ import net.locode.platform.application.po.ApplicationDocument;
 
 import java.util.Date;
 import java.util.List;
-import java.util.Map;
 
 /**
  * 应用设计文档管理：需求描述、ER 设计、工作区状态、应用地图、测试统计等
@@ -81,11 +80,6 @@ public interface ApplicationDocumentManager {
      * 应用下全部文档（含 DOC_CONTENT，版本导出用）
      */
     List<ApplicationDocument> listApplicationDocuments(String applicationId);
-
-    /**
-     * 应用下各模块的默认需求文档摘要：moduleId → docSummary
-     */
-    Map<String, String> mapModuleRequirementSummaries(String applicationId);
 
     /**
      * insert-or-lock-update 并发通道：对确定性主键先 SELECT ... FOR UPDATE，

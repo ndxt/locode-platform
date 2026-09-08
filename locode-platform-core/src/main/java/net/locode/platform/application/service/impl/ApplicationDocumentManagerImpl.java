@@ -13,9 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 @Service
 @Transactional
@@ -152,28 +150,6 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     @Transactional(readOnly = true)
     public List<ApplicationDocument> listApplicationDocuments(String applicationId) {
         return applicationDocumentDao.listDocumentsByApplication(applicationId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Map<String, String> mapModuleRequirementSummaries(String applicationId) {
-        List<ApplicationDocument> documents =
-                applicationDocumentDao.listDocumentsByApplication(applicationId);
-        Map<String, String> summaries = new HashMap<>();
-        if (documents == null) {
-            return summaries;
-        }
-        for (ApplicationDocument doc : documents) {
-            // 只取默认（无名）需求文档的摘要
-            if (ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(doc.getDocType())
-                    && StringUtils.isNotBlank(doc.getModuleId())
-                    && !StringUtils.equals(doc.getApplicationId(), doc.getModuleId())
-                    && doc.getDocName() == null
-                    && StringUtils.isNotBlank(doc.getDocSummary())) {
-                summaries.put(doc.getModuleId(), doc.getDocSummary());
-            }
-        }
-        return summaries;
     }
 
     /**

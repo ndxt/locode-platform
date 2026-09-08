@@ -22,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
-import java.util.Map;
 
 @Slf4j
 @Service
@@ -86,13 +85,6 @@ public class ModuleManagerImpl implements ModuleManager {
     @Override
     public List<ModuleInfo> listModulesByApp(String applicationId, boolean onlyInToolbar) {
         List<ModuleInfo> modules = moduleInfoDao.listModulesByApp(applicationId, onlyInToolbar);
-        // 关联文档表填充默认需求文档摘要
-        Map<String, String> summaries =
-                applicationDocumentManager.mapModuleRequirementSummaries(applicationId);
-        if (!summaries.isEmpty()) {
-            modules.forEach(module -> module.setRequirementSummary(
-                    summaries.get(module.getModuleId())));
-        }
         CollectionsOpt.sortAsTree(modules, CollectionsOpt.mapParentAndChild(
                 ModuleInfo::getModuleId , ModuleInfo::getPreModuleId));
         return modules;
