@@ -392,7 +392,7 @@ flowchart LR
   - 回滚脚本；
   - 数据库验收说明。
 - 验收：
-  - 在试点数据库和空库执行成功；
+  - 在 H2 测试库和 MySQL 专用测试库（§9.0）执行成功；
   - 迁移失败不会破坏现有模块。
 
 建议字段：
@@ -1759,6 +1759,24 @@ search
 - 禁止工具参数传递 raw SQL、raw script、password 和 arbitrary node type。
 
 ## 9. 测试计划
+
+## 9.0 测试环境（2026-09-08 增补）
+
+本体层研发使用两类业务数据库作为测试环境，按测试场景分工：
+
+| 环境 | 连接 | 用途 | 约束 |
+| --- | --- | --- | --- |
+| H2 文件数据库 | 本地文件库，零外部依赖 | 单元测试、DAO/服务集成测试、CI 默认环境、前端/契约测试的后端底座 | 不验证 MySQL 方言行为 |
+| MySQL 专用测试库 | `jdbc:mysql://192.168.137.63:30308/test?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=UTC`（用户 root） | 验证 MySQL 方言敏感路径：迁移脚本、JSON 函数（JSON_EXTRACT/JSON_REMOVE/MD5 主键）、`SELECT ... FOR UPDATE` 行锁（lockDocument）、发布事务；逆向建模样例库（ONT-EXT-006 回归数据） | 专用 test 库、无有价值数据，可自由创建/删除测试表 |
+
+使用约定：
+
+1. MySQL 测试库的连接凭据只进开发/测试配置（如 `src/test/resources` 或本地 profile），不进生产配置与版本仓库公开文档之外的运行时配置；
+2. 测试表统一使用 `ont_test_` 前缀，便于识别和清理；测试结束应删除，但误删他表不构成事故（库内无有价值数据）；
+3. 涉及 SQL 方言的迁移脚本（ONT-M1-005）必须先在 H2 跑通、再在 MySQL 测试库验证后提交；
+4. 逆向建模样例库（试点库表 DDL + 期望候选清单，见 m0/metrics-and-quality-gates.md §4）建在 MySQL 测试库，覆盖简单映射、宽表拆分、多表关系、排除表模式四类场景。
+
+> 连通性验证：MySQL 测试库 192.168.137.63:30308 已于 2026-09-08 验证可达。
 
 ## 9.1 测试层级
 
