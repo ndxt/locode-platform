@@ -453,7 +453,7 @@ UPDATE F_APPLICATION_DOCUMENT
 
 **追加修正（2026-09-08）**：`ModuleInfo.requirementSummary` 瞬态字段已撤销——应用地图菜单节点描述改用模块行自带的 `moduleDesc`（列表接口必返、不依赖需求文档是否存在），scanner 回退链为 `moduleDesc → remark → description`；`ApplicationDocumentManager.mapModuleRequirementSummaries` 一并删除。提交：见下。
 
-**遗留事项**：① 数据库旧列（`F_APPLICATION_INFO.REQUIREMENT_DESC`、`F_MODULE_INFO.REQUIREMENT_DESC/TABLE_DESIGN_JSON`）按决议保留一个版本周期后用 `p9` 脚本第 9 步 DROP；② test-center workbench 16 个测试失败为存量问题（已用 HEAD 代码验证），与本重构无关；③ applications 包 type-check 报 `resolveAgentApiPath` 缺失为 vendor bridge dist 过期（源码有该导出），与本重构无关。
+**遗留事项**：① 数据库旧列（`F_APPLICATION_INFO.REQUIREMENT_DESC`、`F_MODULE_INFO.REQUIREMENT_DESC/TABLE_DESIGN_JSON`）按决议保留一个版本周期后用 `p9` 脚本第 9 步 DROP；② test-center workbench 16 个测试失败为存量问题（已用 HEAD 代码验证），与本重构无关；③ ~~vendor bridge dist 过期~~ 已于 2026-09-08 重建 `locode-bridge` dist 修复（它正是 preview 页面空白的根因：`useLocodePreviewHost.tsx` 导入的 `resolveAgentApiPath` 在旧 dist 中未导出，模块加载失败导致白屏）；vendor 依赖链其余包 dist 类型过期（locode-mcp 等）建议在有网络时完整重建，不影响页面启动。
 
 ---
 
