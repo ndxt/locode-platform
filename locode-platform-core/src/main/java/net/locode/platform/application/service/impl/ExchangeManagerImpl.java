@@ -158,14 +158,18 @@ public class ExchangeManagerImpl implements ExchangeManager {
         appInfo.setTopUnit(topUnit);
         applicationInfoDao.updateObject(appInfo);
         // 需求描述已迁入设计文档表（导入格式不变：旧包 applicationInfo.requirementDesc 转存文档表）
-        if(StringUtils.isNotBlank(appInfo.getRequirementDesc())) {
+        String appRequirementDesc = json.getJSONObject("applicationInfo") == null
+                ? null : json.getJSONObject("applicationInfo").getString("requirementDesc");
+        if(StringUtils.isNotBlank(appRequirementDesc)) {
             applicationDocumentManager.saveDocument(appId, null,
-                    ApplicationDocument.DOC_TYPE_REQUIREMENT, null, appInfo.getRequirementDesc(), optUser);
+                    ApplicationDocument.DOC_TYPE_REQUIREMENT, null, appRequirementDesc, optUser);
         }
-        List<ModuleInfo> modules = json.getList("modules", ModuleInfo.class);
+        JSONArray moduleJsons = json.getJSONArray("modules");
         Map<String, String> moduleIdMap = new HashMap<>();
-        if (modules != null) {
-            for (ModuleInfo moduleInfo : modules) {
+        if (moduleJsons != null) {
+            for (int index = 0; index < moduleJsons.size(); index++) {
+                JSONObject moduleJson = moduleJsons.getJSONObject(index);
+                ModuleInfo moduleInfo = moduleJson.toJavaObject(ModuleInfo.class);
                 moduleInfo.setApplicationId(appId);
                 //check moduleId : 这部分代码是一个模式代码，多个模块有点类似但又不完全一样
                 String oldModuleId = moduleInfo.getModuleId();
@@ -202,7 +206,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
                     moduleInfoDao.updateObject(moduleInfo);
                 }
                 // 设计文档已迁入文档表（导入格式不变：模块 JSON 上的 requirementDesc/tableDesignJson 转存）
-                importModuleDesignDocuments(appId, moduleInfo, optUser);
+                importModuleDesignDocuments(appId, moduleInfo.getModuleId(), moduleJson, optUser);
                 //仅仅记录id变化的对应关系，用于后续的变换
                 if (!Strings.CS.equals(oldModuleId, newModuleId)) {
                     moduleIdMap.put(oldModuleId, newModuleId);
@@ -219,19 +223,21 @@ public class ExchangeManagerImpl implements ExchangeManager {
      * 导入模块的设计文档：requirementDesc → requirement 文档；tableDesignJson → tableDesign 文档；
      * _files 模块的 locodeIde 子树拆分为应用级 workspace/applicationMap/testStats 文档。
      */
-    private void importModuleDesignDocuments(String appId, ModuleInfo moduleInfo, String optUser) {
-        if (StringUtils.isNotBlank(moduleInfo.getRequirementDesc())) {
-            applicationDocumentManager.saveDocument(appId, moduleInfo.getModuleId(),
-                    ApplicationDocument.DOC_TYPE_REQUIREMENT, null, moduleInfo.getRequirementDesc(), optUser);
+    private void importModuleDesignDocuments(String appId, String moduleId, JSONObject moduleJson,
+                                             String optUser) {
+        String requirementDesc = moduleJson.getString("requirementDesc");
+        if (StringUtils.isNotBlank(requirementDesc)) {
+            applicationDocumentManager.saveDocument(appId, moduleId,
+                    ApplicationDocument.DOC_TYPE_REQUIREMENT, null, requirementDesc, optUser);
         }
-        JSONObject tableDesign = moduleInfo.getTableDesignJson();
+        JSONObject tableDesign = moduleJson.getJSONObject("tableDesignJson");
         if (tableDesign == null || tableDesign.isEmpty()) {
             return;
         }
         JSONObject locodeIde = tableDesign.getJSONObject("locodeIde");
         tableDesign.remove("locodeIde");
         if (!tableDesign.isEmpty()) {
-            applicationDocumentManager.saveDocument(appId, moduleInfo.getModuleId(),
+            applicationDocumentManager.saveDocument(appId, moduleId,
                     ApplicationDocument.DOC_TYPE_TABLE_DESIGN, null, tableDesign.toJSONString(), optUser);
         }
         if (locodeIde == null || locodeIde.isEmpty()) {

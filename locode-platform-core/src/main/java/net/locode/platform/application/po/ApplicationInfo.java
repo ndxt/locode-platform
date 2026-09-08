@@ -58,12 +58,6 @@ public class ApplicationInfo {
     @Schema(title = "应用设置", description = "对应page_flow")
     private JSONObject appSetUp;
 
-    @Basic(fetch = FetchType.LAZY)
-    @Column(name = "REQUIREMENT_DESC")
-    @Schema(title = "总体需求描述")
-    @JSONField(deserialize = false, serialize = false)
-    private String requirementDesc;
-
     @Column(name = "APPLICATION_DESC")
     @Schema(title = "应用描述")
     private String applicationDesc;

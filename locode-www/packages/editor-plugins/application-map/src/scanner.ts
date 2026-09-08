@@ -151,7 +151,7 @@ function normalizeMenus(value: unknown): NormalizedMenu[] {
       parentId: firstText(item, ['preModuleId', 'parentId']),
       name: firstText(item, ['moduleName', 'name', 'label']) ?? '未命名菜单',
       pageCode: firstText(item, ['pageCode', 'component', 'fileId']),
-      description: firstText(item, ['remark', 'description', 'requirementDesc']),
+      description: firstText(item, ['remark', 'description', 'requirementSummary']),
     }))
     .filter((item) => Boolean(item.id));
 }

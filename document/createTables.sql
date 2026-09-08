@@ -31,7 +31,6 @@ CREATE TABLE `f_application_info` (
                                       `CREATE_TIME` datetime DEFAULT NULL COMMENT '创建时间',
                                       `LAST_UPDATOR` varchar(32) DEFAULT NULL COMMENT '最后修改人',
                                       `LAST_UPDATE_TIME` datetime DEFAULT NULL COMMENT '修改时间',
-                                      `REQUIREMENT_DESC` longtext,
                                       `APPLICATION_DESC` varchar(200) DEFAULT NULL,
                                       PRIMARY KEY (`APPLICATION_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -852,8 +851,6 @@ CREATE TABLE `f_module_info` (
                                  `PAGE_OPEN_TYPE` varchar(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '页面打开方式',
                                  `ORDER_IND` bigint DEFAULT NULL COMMENT '业务顺序',
                                  `Icon_uri` varchar(512) DEFAULT NULL COMMENT '图标uri',
-                                 `REQUIREMENT_DESC` longtext COMMENT '业务需求描述',
-                                 `TABLE_DESIGN_JSON` longtext COMMENT '表结构设计',
                                  `CREATE_TIME` datetime DEFAULT NULL COMMENT '创建时间',
                                  `creator` varchar(32) DEFAULT NULL COMMENT '创建人',
                                  `last_updator` varchar(32) DEFAULT NULL COMMENT '更新人',
@@ -862,6 +859,22 @@ CREATE TABLE `f_module_info` (
                                  `MODULE_CONFIG` varchar(500) DEFAULT NULL,
                                  `MODULE_DESC` varchar(200) DEFAULT NULL,
                                  PRIMARY KEY (`MODULE_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- locodetest.f_application_document definition
+
+CREATE TABLE `F_APPLICATION_DOCUMENT` (
+                                `DOC_ID` varchar(32) NOT NULL COMMENT '文档ID（MD5(APPLICATION_ID/MODULE_ID/DOC_TYPE/DOC_NAME)）',
+                                `APPLICATION_ID` varchar(32) NOT NULL COMMENT '业务系统ID',
+                                `MODULE_ID` varchar(32) NOT NULL COMMENT '业务模块ID，等于 APPLICATION_ID 时表示应用本身的文档',
+                                `DOC_TYPE` varchar(16) NOT NULL COMMENT '文档类型: requirement/tableDesign/workspace/applicationMap/testStats，后续扩展',
+                                `DOC_NAME` varchar(100) DEFAULT NULL COMMENT '文档名称，可变更；单例类型为 NULL',
+                                `DOC_SUMMARY` varchar(200) DEFAULT NULL COMMENT '文档摘要',
+                                `DOC_CONTENT` longtext COMMENT '文档内容',
+                                `LAST_UPDATOR` varchar(32) DEFAULT NULL COMMENT '最后更新人',
+                                `LAST_UPDATE_TIME` datetime DEFAULT NULL COMMENT '最后更新时间',
+                                PRIMARY KEY (`DOC_ID`),
+                                KEY `ind_app_module` (`APPLICATION_ID`, `MODULE_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 
