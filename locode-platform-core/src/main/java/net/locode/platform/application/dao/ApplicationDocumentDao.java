@@ -25,12 +25,6 @@ public class ApplicationDocumentDao extends BaseDaoImpl<ApplicationDocument, Str
         return docs == null || docs.isEmpty() ? null : docs.get(0);
     }
 
-    public ApplicationDocument getDocument(String applicationId, String moduleId, String docType, String docName) {
-        return this.getObjectByProperties(CollectionsOpt.createHashMap(
-                "applicationId", applicationId, "moduleId", moduleId, "docType", docType,
-                "docName", docName));
-    }
-
     public List<ApplicationDocument> listDocumentsByApplication(String applicationId) {
         return this.listObjectsByProperties(
                 CollectionsOpt.createHashMap("applicationId", applicationId));

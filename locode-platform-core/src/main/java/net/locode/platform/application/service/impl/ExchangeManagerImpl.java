@@ -120,8 +120,6 @@ public class ExchangeManagerImpl implements ExchangeManager {
         if (applicationInfo == null) return null;
         //设置导入导出跟踪id
         moduleInfoDao.updateSourceId(appId);
-        JSONObject json = new JSONObject();
-        json.put("applicationInfo", applicationInfo);
         // 模块列表不再携带设计文档大字段（已迁入文档表）
         List<ModuleInfo> modules = moduleInfoDao.listModulesByApp(appId, false);
         //树状排序，确保父模块在子模块之前

@@ -226,7 +226,7 @@ public class ApplicationDocumentController extends BaseController {
                 .user(currentUser.getUserCode())
                 .topUnit(applicationInfo != null ? applicationInfo.getTopUnit() : null)
                 .loginIp(WebOptUtils.getRequestAddr(request))
-                .content("保存设计文档：" + docType
+                .content(("delete".equals(method) ? "删除设计文档：" : "保存设计文档：") + docType
                         + (moduleId != null ? "（模块：" + moduleId + "）" : "（应用级）")));
     }
 }

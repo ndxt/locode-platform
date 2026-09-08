@@ -119,12 +119,14 @@ CREATE TABLE F_APPLICATION_DOCUMENT (
 
 | 端点 | 说明 |
 |---|---|
-| `GET /app/document/list/{applicationId}` | 应用下全部文档的摘要列表（不含 `docContent`），供应用地图扫描器等列表场景 |
-| `GET /app/document/{applicationId}/{docType}` | 读应用级文档内容（requirement 返回纯文本，tableDesign 等 JSON 型文档返回已解析的 JSONObject——按 docType 决定解析行为） |
-| `PUT /app/document/{applicationId}/{docType}` | 写应用级文档（不存在则创建），自动更新摘要/更新人/时间 |
-| `GET /app/document/{applicationId}/{moduleId}/{docType}` | 读模块级文档内容，文档不存在返回 null（与现状空字段语义一致） |
-| `PUT /app/document/{applicationId}/{moduleId}/{docType}` | 写模块级文档（upsert） |
-| `DELETE /app/document/{applicationId}/{moduleId}/{docType}` | 删除文档（替代前端"删模块前 PUT {} 清空"的做法，语义更准确） |
+| `GET /app/document/list/{applicationId}?moduleId=&docType=` | 文档摘要列表（不含 `docContent`），支持按模块/类型过滤 |
+| `GET /app/document/id/{docId}` | 按 docId 读取（多文档精确定位），requirement 返回纯文本，JSON 型返回对象 |
+| `DELETE /app/document/id/{docId}` | 按 docId 删除 |
+| `GET /app/document/{applicationId}/{docType}?docName=` | 读应用级文档（默认无名文档） |
+| `PUT /app/document/{applicationId}/{docType}?docName=` | 写应用级文档（upsert，服务端算 docId） |
+| `GET /app/document/{applicationId}/{moduleId}/{docType}?docName=` | 读模块级文档，不存在返回 null |
+| `PUT /app/document/{applicationId}/{moduleId}/{docType}?docName=` | 写模块级文档（upsert） |
+| `DELETE /app/document/{applicationId}/{moduleId}/{docType}?docName=` | 删除模块级文档 |
 
 约定与取舍：
 
@@ -452,3 +454,29 @@ UPDATE F_APPLICATION_DOCUMENT
 **追加修正（2026-09-08）**：`ModuleInfo.requirementSummary` 瞬态字段已撤销——应用地图菜单节点描述改用模块行自带的 `moduleDesc`（列表接口必返、不依赖需求文档是否存在），scanner 回退链为 `moduleDesc → remark → description`；`ApplicationDocumentManager.mapModuleRequirementSummaries` 一并删除。提交：见下。
 
 **遗留事项**：① 数据库旧列（`F_APPLICATION_INFO.REQUIREMENT_DESC`、`F_MODULE_INFO.REQUIREMENT_DESC/TABLE_DESIGN_JSON`）按决议保留一个版本周期后用 `p9` 脚本第 9 步 DROP；② test-center workbench 16 个测试失败为存量问题（已用 HEAD 代码验证），与本重构无关；③ applications 包 type-check 报 `resolveAgentApiPath` 缺失为 vendor bridge dist 过期（源码有该导出），与本重构无关。
+
+---
+
+## 9. 复盘（2026-09-08）
+
+### 整改到位确认
+
+1. **存储迁移无遗漏**：全库扫描确认 `requirementDesc`/`tableDesignJson` 在后端代码与前端源码中零残留（仅存于迁移 SQL 的源列引用和本计划文档）；`locodeIde` 仅保留在导入兼容解析处（旧包格式需要）。
+2. **并发锁模型一致**：所有"读-合并-写"路径（workspace commit/setMode/fileTree、applicationMap 保存/基线）统一走 `lockDocument` 的 insert-or-lock-update 通道，锁粒度按 docType 分离；只读路径不加锁。
+3. **接口语义统一**：读/删按 docId 寻址，写按元组 upsert（服务端算 docId），列举用 list + 过滤；权限模型与既有端点一致（读=租户成员，写=开发者）。
+4. **导入导出闭环**：三类设计文档（requirement/tableDesign/applicationMap）在 JSON 导入导出与 Git 版本仓库（`documents/` 目录）双向闭环；环境相关的 workspace/testStats 明确不迁移；Git D/T 单对象提交从"未实现"补齐。
+5. **验证充分**：后端全量回归 784 用例通过；前端 locode-shell 413、applications 125、test-center storage 12、application-map 两包 18+99 通过。
+
+### 复查中修复的问题（保持简洁与一致性）
+
+1. `ApplicationDocumentDao.getDocument` 元组查询方法在 docId 寻址落地后无人使用，已删除——DAO 只保留按主键与按应用的查询。
+2. `listDocumentSummaries` 原先原地 `setDocContent(null)` 修改 DAO 返回实体，改为返回不含内容的副本，消除对持久化实体的隐式写。
+3. 文档删除的操作日志与保存共用"保存设计文档"文案，已按 method 区分。
+4. `exportApplicationInfo` 中遗留的未使用 `json` 局部变量（历史死代码）已删除。
+
+### 可选的后续改进（不阻塞，按需进行）
+
+1. **数据库旧列 DROP**：按决议保留一个版本周期后执行 `p9` 第 9 步。
+2. **i18n 消息键清理**：`application_map_schema_conflict`、`workspace_module_not_found`、`application_map_module_mismatch` 等随 v1/旧路径删除而不再使用，可随下次 i18n 整理移除。
+3. **文档审计字段**：`F_APPLICATION_DOCUMENT` 只有 last_updator/last_update_time，若需要创建人/创建时间审计可补充（PO + DDL + 迁移脚本小改）。
+4. **多文档前端**：`docName` 命名文档暂无前端页面，需要时按 `list + GET /id/{docId}` 模式接入，后端已就绪。

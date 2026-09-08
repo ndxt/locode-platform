@@ -141,9 +141,22 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
                         || StringUtils.equals(normalizedModuleId, doc.getModuleId()))
                 .filter(doc -> StringUtils.isBlank(docType)
                         || StringUtils.equals(docType, doc.getDocType()))
-                // 列表场景不返回大字段内容
-                .peek(doc -> doc.setDocContent(null))
+                // 列表场景不返回大字段内容（拷贝副本，不改动 DAO 返回的实体）
+                .map(ApplicationDocumentManagerImpl::copyWithoutContent)
                 .toList();
+    }
+
+    private static ApplicationDocument copyWithoutContent(ApplicationDocument source) {
+        ApplicationDocument copy = new ApplicationDocument();
+        copy.setDocId(source.getDocId());
+        copy.setApplicationId(source.getApplicationId());
+        copy.setModuleId(source.getModuleId());
+        copy.setDocType(source.getDocType());
+        copy.setDocName(source.getDocName());
+        copy.setDocSummary(source.getDocSummary());
+        copy.setLastUpdator(source.getLastUpdator());
+        copy.setLastUpdateTime(source.getLastUpdateTime());
+        return copy;
     }
 
     @Override
