@@ -439,3 +439,14 @@ UPDATE F_APPLICATION_DOCUMENT
 - [x] `exportApplicationInfo` 改用 `listModulesByApp`（不再加载设计大字段）；删除 `listModulesWithDesignByApp`；跨环境导入时 docId 段作为初始 docName 重建。
 - [x] 验证：platform-core / background-apis 编译通过；applicationMap 11 用例通过。
 - 提交：`ea23a054a`。
+
+### 阶段 3 — 清理（已完成，2026-09-08）
+
+- [x] PO 移除三个字段：`ApplicationInfo.requirementDesc`、`ModuleInfo.requirementDesc/tableDesignJson` 及 `extraReferenceTables/extraReferenceRelations` 实例方法（解析逻辑在 `TableDesignJsonUtils`）。
+- [x] 导入路径兼容：PO 字段删除后，导入改从原始 JSON 读 `requirementDesc`/`tableDesignJson` 转存文档表（导出包格式不变）；modules.json 导出移除字段排除过滤器。
+- [x] 模块列表 VO 增加 `requirementSummary`（`ModuleManagerImpl.listModulesByApp` 关联文档表填充），前端 `scanner.ts` 改读新字段。
+- [x] `document/createTables.sql`、`locode-background-apis/src/test/resources/schema.sql` 删除旧列并新增 `F_APPLICATION_DOCUMENT` 建表语句。
+- [x] 验证：后端全量回归 **784 用例全部通过**；application-map 插件 99 用例通过。
+- 提交：`dc593cc9a`。
+
+**遗留事项**：① 数据库旧列（`F_APPLICATION_INFO.REQUIREMENT_DESC`、`F_MODULE_INFO.REQUIREMENT_DESC/TABLE_DESIGN_JSON`）按决议保留一个版本周期后用 `p9` 脚本第 9 步 DROP；② test-center workbench 16 个测试失败为存量问题（已用 HEAD 代码验证），与本重构无关；③ applications 包 type-check 报 `resolveAgentApiPath` 缺失为 vendor bridge dist 过期（源码有该导出），与本重构无关。
