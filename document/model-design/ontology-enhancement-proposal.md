@@ -5,6 +5,7 @@
 > 依据：[architecture.md](../platform/architecture.md)、Palantir-Foundry.md、document/mcp 相关设计，以及 locode-platform-core 中的资源、DDE、页面和工作流实现。
 > 2026-09 增补：[reference-features-analysis.md](./reference-features-analysis.md)（Semantica、allmeta Ontology、Foundry 2026 及同类语义层工具的特性取舍分析）。
 > 2026-09 增补（FDE 实践侧）：对照《前沿部署工程16：本体论理论深度阐述》（FDE 企业落地系列报告）补充语义映射层定位、对象设计取舍、关系时效、属性原始/派生标注、复合动作事务边界、函数版本治理和数据质量前置等细则。
+> 2026-09-08 增补：新增逆向建模方向（库表 → 本体，参照阿里云 PolarDB ONTOLOGY，见 §3.3 与 §15）；本体草稿定义改存 `F_APPLICATION_DOCUMENT` 设计文档表（见 §9.1）。
 
 ## 1. 结论先行
 
@@ -31,14 +32,24 @@
 最终希望形成的链路是：
 
 ~~~text
-需求描述
-  → 业务本体草案（对象/关系/动作/状态/策略）
-  → 生成或调整表、API、页面、流程
-  → 跨工件校验与影响分析
-  → 暂存、评审、发布
-  → 运行时查询对象或执行动作
-  → 运行日志、人工决策和结果反馈回到本体治理
+正向（业务研发）：
+  需求描述
+    → 业务本体草案（对象/关系/动作/状态/策略）
+    → 生成或调整表、API、页面、流程
+    → 跨工件校验与影响分析
+    → 暂存、评审、发布
+    → 运行时查询对象或执行动作
+    → 运行日志、人工决策和结果反馈回到本体治理
+
+逆向（数据中台/数据治理，2026-09-08 增补）：
+  存量数据库表结构（+ 业务背景说明）
+    → 逆向建模向导（快速建模规则映射 / LLM 建模语义补齐）
+    → 候选预览与精炼 → 编译检查 → 确认入本体草稿
+    → 与正向链路汇合（校验、发布、治理）
+    → 库表结构变更 → 漂移检测 → 增量更新本体草稿
 ~~~
+
+两个方向共享同一份本体定义、校验器、版本与权限体系。逆向方向服务数据中台和数据治理类业务：存量系统的库表是事实源，本体通过逆向建模建立语义层，再向 API/页面/流程投影或直接向 Agent 提供业务上下文。参照对象见 §3.3。
 
 ## 2. 为什么现有元数据还不够
 
@@ -167,6 +178,22 @@ https://www.palantir.com/docs/foundry/ontology/overview/ ）明确使用了以�
 - Anzo “开放覆盖层”——印证 annotated → governed 渐进迁移。
 - 2026 年赛道共识是在数据与 AI 之间放一个受治理的语义层，让 Agent 经语义层而非原始数据访问行动；Locode 的差异化在于本体同时驱动**生成**（API/页面/流程草稿）与**执行**（受控动作）。
 
+### 3.3 阿里云 PolarDB ONTOLOGY 的采用与不采用（2026-09-08 增补）
+
+逐条判定见 [reference-features-analysis.md](./reference-features-analysis.md) §5，结论摘要如下。
+
+**应采用：**
+
+- **逆向建模作为一等产品入口**：PolarDB 把"从数据库 Schema 生成本体定义"做成数据管理的核心功能，提供快速建模（每表一对象直接映射）和 LLM 建模（大模型分析 Schema 生成类型定义）两种方式。Locode 增补逆向建模向导：范围选择（模块/表清单、业务背景引用需求文档、排除表）→ 候选预览与精炼 → 编译检查 → 确认入草稿；快速建模由 §15 规则化推断承载，LLM 建模由 LLM 辅助候选生成（§15 规则 10）升级为向导式交互承载；
+- **宽表实体提取**：对宽表按字段语义拆分出独立对象类型，对应"对象不是表"（§6.2）的拆表语义，是纯规则导入做不到的，由 LLM 建模承担；
+- **编译检查 + 自动修复**：类型名唯一性、id 属性、LinkType 引用有效性等检查项与 Locode 校验器诊断格式（code/path/suggestions）天然对应；增补"可自动修复"诊断分类和一键修复；
+- **结构变更检测的逆向入口**：漂移检测（§9.3）不只输出诊断，还支持按库表差异生成增量更新本体草稿。
+
+**不应照搬：**
+
+- **数据同步与实例管理**：PolarDB 把源库实例数据 merge/UPSERT 进图数据库并提供实例 CRUD。Locode 本体是定义级模型，实例留在业务库，经对象查询门面和受控动作访问，不建图库、不搬实例数据；
+- 图数据库后端与图谱多跳遍历的运行时形态——Studio 画布 + 邻域上下文查询已覆盖等价体验。
+
 ## 4. 设计目标与非目标
 
 ### 4.1 设计目标
@@ -177,7 +204,7 @@ https://www.palantir.com/docs/foundry/ontology/overview/ ）明确使用了以�
 4. **可验证**：定义可以在不执行副作用的情况下进行结构、引用、权限和运行契约校验。
 5. **可投影**：同一模型可以生成页面结构、API 输入输出、工作流骨架和 Agent 工具描述。
 6. **安全默认**：权限由服务端强制执行，提示词不能越权；高风险动作默认需要人工确认。
-7. **渐进迁移**：现有应用和工件可以继续运行，先导入和标注，再逐步绑定和治理。
+7. **渐进迁移**：现有应用和工件可以继续运行，先导入和标注，再逐步绑定和治理。**本体层是可选增强层，不是研发前置依赖**（2026-09-08 明确）：没有本体定义的应用/模块可以完全按现有方式（表结构 → 页面/API/流程）研发、发布和运行，本体只在其被定义并发布后才参与生成增强、跨工件校验和受控动作；关闭本体 feature flag 后全平台回到原有工件路径。
 8. **AI 友好**：支持按意图、对象、动作和邻域检索摘要，而不是把整库表结构塞进上下文。
 
 ### 4.2 非目标
@@ -738,7 +765,6 @@ Policy ──uses──> RoleFormula / OptDataScope / RolePower
 ~~~text
 net.locode.platform.ontology
 ├── po
-│   ├── OntologyDraft
 │   ├── OntologyDefine
 │   ├── OntologyObjectIndex
 │   ├── OntologyActionIndex
@@ -750,16 +776,26 @@ net.locode.platform.ontology
 │   ├── OntologyValidationService
 │   └── OntologyRuntimeService
 ├── binding
+├── reverse
 ├── validation
 ├── controller
 └── dto
 ~~~
 
+**草稿存储决策（2026-09-08）：本体草稿定义存 `F_APPLICATION_DOCUMENT` 设计文档表，不新建草稿表。**
+依据 [application-document-refactor-plan.md](../ai-prompt/reconsitution/application-document-refactor-plan.md)（阶段 0-3 已完成），平台已具备通用设计文档存储：`DOC_TYPE` 开放枚举、确定性主键、`lockDocument` 并发通道、统一 `/app/document` API、导入导出与 Git 版本仓库（`documents/` 目录）闭环。该计划明确预留了"后续本体层文档只需新增 DOC_TYPE"的扩展点。本体层按以下方式复用：
+
+- 新增 `DOC_TYPE = ontology`：模块级（`MODULE_ID = 模块ID`）存本体草稿定义 JSON，单例无名文档；应用级共享本体（值类型、通用对象，P4）存应用级文档；
+- 草稿的读写、并发冲突（`lockDocument` insert-or-lock-update）、操作日志、导入导出、Git 版本管理（`modules/{mid}/documents/ontology.json`）全部复用文档表机制，本体层不重复建设；
+- **发布快照仍建独立表** `F_ONTOLOGY_DEFINE`：发布版本需要不可变语义、版本序列、依赖 hash 和发布时间审计，文档表没有版本序列概念，不适合承载；
+- 索引表（`F_ONTOLOGY_OBJECT_INDEX` / `F_ONTOLOGY_ACTION_INDEX` / `F_ONTOLOGY_DEPENDENCY`）不变，仍按发布版本正规化；
+- 建模过程产物（逆向建模的假设清单、业务背景分析）作为 `ontology` 文档 JSON 的子结构保存，不单列文档类型。
+
 推荐字段：
 
 | 实体 | 关键字段 |
 | --- | --- |
-| OntologyDraft | ontologyId、topUnit、applicationId、moduleId、definitionJson、schemaVersion、baseVersion、status、contentHash、diagnosticsJson、creator、更新时间 |
+| 本体草稿（ApplicationDocument 行） | docId（确定性主键）、applicationId、moduleId、docType=ontology、docContent=definitionJson、docSummary、lastUpdator/lastUpdateTime；schemaVersion、baseVersion、status、contentHash、diagnostics 作为 definitionJson 内部字段 |
 | OntologyDefine | ontologyId、version、definitionJson、publishState、publishedBy、publishTime、sourceDraftId |
 | OntologyObjectIndex | ontologyId、version、objectId、label、keyProperty、sourceType、sourceId、state |
 | OntologyActionIndex | ontologyId、version、actionId、targetObject、kind、risk、implementationType、discoverable |
@@ -1077,7 +1113,7 @@ AI 生成的任何工件都应带有：
 
 目标：先让 AI 看懂业务，再让 AI 执行动作。
 
-- 新增 OntologyDraft/OntologyDefine 和索引；
+- 新增 ontology 设计文档存储（DOC_TYPE=ontology 草稿）与 OntologyDefine/索引；
 - 实现表、列、关系、API、流程和页面的来源绑定；
 - 从 MetaTable/MetaRelation 生成候选对象和关系；
 - 从 OptApiInfo 生成候选查询/命令动作；
@@ -1171,13 +1207,34 @@ AI 生成的任何工件都应带有：
 
 自动推断不应直接把“字段名包含 status”当成完整状态机，也不应把 API 名称中的“delete”直接判定为允许删除。低置信度候选必须由用户确认。
 
+### 15.1 逆向建模向导（2026-09-08 增补）
+
+上述推断规则从后台机制升级为用户可见的**逆向建模向导**（参照 PolarDB ONTOLOGY，见 §3.3），服务数据中台和数据治理场景：
+
+~~~text
+第一步 范围选择
+  选定模块/表清单（支持排除表模式）、业务背景（默认引用模块需求文档，可补充自然语言说明）、
+  建模方式（快速建模 / LLM 建模）、是否生成候选 ActionType、是否启用宽表实体提取
+第二步 候选预览与精炼
+  列表视图（ObjectType/LinkType/ActionType 分标签）+ 图视图双模式；
+  直接编辑候选定义；删除对象时级联提示引用它的 Link/Action；
+  编译检查（类型名唯一、对象键存在、Link 引用有效），可自动修复项一键修复
+第三步 确认入草稿
+  确认后写入模块级 ontology 设计文档（F_APPLICATION_DOCUMENT），候选全部标注 inferred、
+  附假设清单与置信度；低置信度候选不进入 AI 上下文，必须经用户逐项确认
+~~~
+
+规则分工：快速建模执行规则 1-8（结构准确：主键、关系列、API 契约来自事实源）；LLM 建模执行规则 10 并承担宽表实体提取与候选 ActionType 生成（语义补齐：业务名称、同义词、动作含义、状态识别）。两者合并去重时规则结果优先。
+
+逆向建模建成后的本体与正向链路完全汇合：同一校验器、同一发布流程、同一权限体系。库表结构后续变更由漂移检测（§9.3）识别，支持按差异生成增量更新草稿，而不是要求用户重走向导。
+
 ## 16. 选择方案与替代方案
 
 | 方案 | 优点 | 风险 | 建议 |
 | --- | --- | --- | --- |
 | 继续只增强 MetaTable | 改动小 | 仍无法表达跨表对象、动作和生命周期 | 只能作为短期补充 |
 | 把本体 JSON 放进 ModuleInfo.moduleConfig | 开发快 | 版本、索引、权限和大对象治理困难 | 不建议作为正式方案 |
-| 独立本体 JSON + 关系索引 | 兼容现有模型、易迭代、便于导入导出 | 需要绑定和版本服务 | **首选** |
+| 设计文档表存草稿 + 发布表与关系索引 | 复用 F_APPLICATION_DOCUMENT 的并发、导入导出和 Git 版本机制；兼容现有模型、易迭代 | 需要绑定和发布版本服务 | **首选**（2026-09-08 修订，见 §9.1） |
 | 全量规范化本体表 | 查询明确 | 初期表过多、语义演进成本高 | P4 再评估 |
 | 直接使用 RDF/OWL + 推理机 | 标准化强 | 团队和运行时复杂度高，难复用现有执行器 | 当前不采用 |
 | 一开始建设图数据库 | 图查询方便 | 运维和一致性成本高，不能解决动作安全 | 当前不采用 |

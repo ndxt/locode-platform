@@ -3,7 +3,7 @@
 > 状态：方案增补依据
 > 分析日期：2026-09-01
 > 关联方案：[ontology-enhancement-proposal.md](./ontology-enhancement-proposal.md)、[ontology-development-plan.md](./ontology-development-plan.md)、[ontology-investment-decision-report.md](./ontology-investment-decision-report.md)
-> 分析对象：Semantica（semantica-agi/semantica）、allmeta Ontology（中软国际）、Palantir Foundry（2026 形态复核），以及 Cube、dbt Semantic Layer、Stardog、Anzo（RapidMiner Graph Studio）等同类语义层/知识图谱工具
+> 分析对象：Semantica（semantica-agi/semantica）、allmeta Ontology（中软国际）、Palantir Foundry（2026 形态复核）、阿里云 PolarDB ONTOLOGY 本体构建（2026-09-08 增补），以及 Cube、dbt Semantic Layer、Stardog、Anzo（RapidMiner Graph Studio）等同类语义层/知识图谱工具
 > 结论性质：特性取舍建议；标注"暂缓"的特性只进入 P4 评估，不进入 v1 契约
 
 ## 1. 分析目的和判定标准
@@ -127,7 +127,47 @@ allmeta 最重要的启示是**本体建设成本决定成败**：如果不能�
 
 Foundry 2026 对方案的最大验证是三句话：**本体要可执行（不只是描述）**、**本体要暴露给 Agent（不只是人）**、**对象要有可观测性（不只是定义）**。前两点方案已有完整设计；第三点是本次增补（对象时间线）。其治理链（Pilot/Branching）印证了"本体是发布资产"的版本化设计，但 locode 用 feature flag + Git 评审即可达到同等治理目标，不需要分支基础设施。
 
-## 5. 同类工具扫描：语义层赛道的共性
+## 5. 阿里云 PolarDB ONTOLOGY：库表逆向建模的一等入口（2026-09-08 增补）
+
+### 5.1 产品概要
+
+PolarDB PostgreSQL 版知识平台的 ONTOLOGY 本体构建模块，把数据库 Schema 建模为语义化知识图谱（https://help.aliyun.com/zh/polardb/polardb-for-postgresql/ontology ）。功能面包括：
+
+- **本体图谱**：实体（Object）和链接（Link）构成的可视化图谱，支持交互式探索和多跳遍历；
+- **类型定义**：ObjectType / LinkType / ActionType 元数据管理，属性用 JSON Schema 约束；
+- **数据管理（本体构建）**：从数据源自动生成本体定义的建模工具——LLM 建模、快速建模、结构变更检测、数据同步；
+- **实例管理**：图中实例的增删改查、批量操作和数据检索；
+- **版本管理**：定义变更历史、版本对比、回滚到任意历史版本；
+- **权限管理**：细粒度访问控制（FGAC），对象级和属性级数据隔离。
+
+其核心特色是 **LLM 建模三步向导**：
+
+1. **连接配置**：数据库连接（默认实例/连接参数/DSN 三选一）、Schema 选择、业务背景（自然语言描述业务领域，帮助 LLM 理解表结构含义）、输出语言、是否生成 ActionType、排除表模式、**宽表实体提取**（把宽表字段拆分为独立 ObjectType）、分析超时；
+2. **预览与精炼**：列表视图（按 ObjectType/LinkType/ActionType 分标签卡片）和图视图双模式，JSON 编辑器直接改类型定义，删除 ObjectType 级联移除引用它的 LinkType/ActionType；**编译检查**验证类型名唯一性、id 属性存在性、LinkType 引用有效性，支持**自动修复**一键修正常见问题；
+3. **注册与数据同步**：注册前自动验证，批量创建类型和图数据库标签；数据同步用 merge（UPSERT）语义按 ID 防重，小数据量同步执行、大数据量转异步后台任务。
+
+PolarDB 的场景是"已有数据库 → 语义化 → 图谱服务"，与 locode 的"需求 → 本体 → 生成工件"方向相反，但正好是数据中台、数据治理类业务的高频入口：存量系统的库表是事实源，本体需要逆向建立。
+
+### 5.2 特性判定表
+
+| 特性 | PolarDB 做法 | locode 现状与落点 | 判定 |
+| --- | --- | --- | --- |
+| 快速建模 | 每张表直接映射一个 ObjectType，适用于结构简单场景 | 方案 P1 规则化候选导入（§15 规则 1-8）能力等价，但只是后台机制，不是用户可见的建模入口；增补为逆向建模向导的"快速模式" | **采用**（规则已有，增补产品形态） |
+| LLM 建模三步向导 | 连接配置 → 预览精炼 → 注册同步；业务背景、排除表、宽表实体提取、ActionType 生成 | locode 已有 MetaTable 元数据和需求文档，无需"连接配置"步骤；改造为：范围选择（模块/表清单 + 业务背景引用需求文档）→ 候选预览与精炼 → 确认入草稿。宽表实体提取对应"对象不是表"的拆表/跨表语义，是规则导入做不到的 | **采用**（ONT-EXT-001 升级为向导） |
+| 编译检查 + 自动修复 | 类型名唯一、id 属性、LinkType 引用有效性检查；一键自动修复 | 方案校验器已有 code/path/suggestions 诊断格式；增补"可自动修复"诊断分类与一键修复动作 | **采用**（校验器扩展，并入 M2） |
+| 结构变更检测 | 数据源 Schema 变更自动识别差异，增量更新本体定义和数据 | 与 locode 漂移检测（ONT-M2-006）同构；增补逆向入口：漂移诊断不只是告警，还支持"按差异生成增量更新草稿" | **采用**（并入漂移检测） |
+| 删除级联 | 删 ObjectType 自动移除引用它的 LinkType/ActionType | 与方案"引用校验 + 影响分析"一致；Studio 删除交互参照此语义 | 印证 |
+| 数据同步 merge/UPSERT | 把源库实例数据按本体定义导入图数据库 | locode 本体是定义级模型，实例留在业务库，经对象查询门面（M5）直接访问；不建图库、不搬实例数据 | 不采用 |
+| 实例管理 | 图实例 CRUD、批量操作 | 对象查询门面 + 受控动作已覆盖等价能力，且直接作用于业务库 | 不采用（已有等价路径） |
+| 版本管理（对比/回滚） | 定义变更历史、版本对比、回滚任意版本 | 与方案草稿/发布版本设计一致；设计文档存 F_APPLICATION_DOCUMENT 后天然获得 Git 版本对比能力 | 印证 |
+| FGAC 对象级/属性级 | 细粒度访问控制、数据隔离 | 与方案"模型资源权限/实例数据权限/动作写权限分层"一致（§3.1） | 印证 |
+| 本体图谱多跳遍历 | 可视化图探索、条件过滤 | Studio 对象/关系画布 + 邻域上下文查询已覆盖 | 印证 |
+
+### 5.3 小结
+
+PolarDB 对方案的最大启示是：**逆向建模（库表 → 本体）必须是一等产品入口，而不是后台脚本**。对已有数据库的存量系统（数据中台、数据治理、遗留系统接管场景），用户的第一动作是"把现有库表语义化"，而不是"从需求开始正向设计"。locode 应提供双向导：快速建模（规则映射，结构准确）+ LLM 建模（语义补齐，标注 inferred），预览精炼后经编译检查确认入草稿。同时坚持定义级定位：实例不搬家、执行走 DDE/工作流、漂移检测负责库表变更后的本体保鲜。
+
+## 6. 同类工具扫描：语义层赛道的共性
 
 2026 年语义层/知识图谱赛道出现明显收敛，四个代表产品的关键特性：
 
@@ -140,9 +180,9 @@ Foundry 2026 对方案的最大验证是三句话：**本体要可执行（不�
 
 **赛道共性结论**：无论偏 BI（Cube/dbt）还是偏图谱（Stardog/Anzo），2026 年都在做同一件事——在数据/逻辑与 AI 之间放一个受治理的语义层，让 Agent 通过语义层而不是原始数据访问行动。locode 方案的方向与行业一致；差异化在于 locode 的本体同时驱动**生成**（API/页面/流程草稿）与**执行**（受控动作），这在上述产品中只有 Foundry 做到了后者。
 
-## 6. 汇总：对 locode 本体方案的增补清单
+## 7. 汇总：对 locode 本体方案的增补清单
 
-### 6.1 增补到方案的能力（5 项）
+### 7.1 增补到方案的能力（7 项）
 
 | # | 增补项 | 来源 | 落点 | 方案变化 |
 | --- | --- | --- | --- | --- |
@@ -151,28 +191,31 @@ Foundry 2026 对方案的最大验证是三句话：**本体要可执行（不�
 | 3 | 决策记录 | Semantica Decision Intelligence | 发布/审批/确认流程 | 结构化记录决策人、理由、备选、依据；挂在审计与评审上，不建图节点 |
 | 4 | 定义级冲突检测 | Semantica 冲突检测（降维到定义级） | M2 校验器 | 重复对象、跨模块命名冲突、属性语义矛盾的校验规则 |
 | 5 | 事件驱动自动化评估 | Foundry Automate | P4 | 以对象状态/事件/时间条件触发受控动作，复用定时任务代理与工作流，不新建执行引擎 |
+| 6 | 逆向建模向导（快速建模 + LLM 建模） | PolarDB LLM 建模三步向导、快速建模 | M2 候选导入 + Studio | 库表 → 本体的一等入口：范围选择（含业务背景、排除表）→ 候选预览精炼 → 编译检查 → 确认入草稿；宽表实体提取支持拆表语义 |
+| 7 | 可自动修复诊断 | PolarDB 编译检查自动修复 | M2 校验器 | 诊断增加"可自动修复"分类，Studio 提供一键修复；结构变更检测支持按差异生成增量更新草稿 |
 
-### 6.2 印证既有设计的判断
+### 7.2 印证既有设计的判断
 
 - **虚拟化覆盖层**（Anzo/Stardog 虚拟图）：本体绑定来源、不复制数据——方案 §3/§16 已定；
 - **语义层在 LLM 上游**（Cube）：上下文服务承担语义、权限、缓存、裁剪——方案 §10.2/§12.3 已设计；
 - **指标统一定义**（dbt）：Metric/Computed Property 集中定义多端复用——方案 §6.1 已有；
 - **本体 MCP 化 + agent binding**（Foundry 2026-01）：ontology.* 工具 + discoverable/executable 标记——方案 §10.4/M3 已规划；
 - **受控执行与人工介入**（allmeta/Foundry Automate 治理）：preview/confirmation/approval/audit——方案 §11/M5 已规划；
-- **本体是发布资产**（Foundry Pilot/Branching）：版本化 + feature flag + 回滚——方案 §9/运维计划已有。
+- **本体是发布资产**（Foundry Pilot/Branching、PolarDB 版本管理）：版本化 + feature flag + 回滚——方案 §9/运维计划已有；
+- **权限分层**（PolarDB FGAC 对象级/属性级）：模型/实例/动作权限分离——方案 §3.1/§11.3 已定。
 
-### 6.3 明确不采用的特性（不做清单）
+### 7.3 明确不采用的特性（不做清单）
 
 | 类别 | 排除项 | 原因 |
 | --- | --- | --- |
 | 技术栈 | 图数据库、RDF/OWL/SHACL/SPARQL、通用推理机 | 团队与运维成本高，不能复用现有执行器；方案 §16 已定 |
-| 数据治理 | 实例级实体消歧/去重/合并、实例数据冲突消解、bi-temporal | 本体是定义级模型，实例数据治理不是本体层职责 |
+| 数据治理 | 实例级实体消歧/去重/合并、实例数据冲突消解、bi-temporal、实例数据同步/独立实例库（PolarDB 数据同步与实例管理） | 本体是定义级模型，实例留在业务库经对象查询门面访问；实例数据治理不是本体层职责 |
 | 检索 | GraphRAG、向量混合检索 | 结构化上下文已够用，P4 视试点效果再评估 |
 | 执行 | CodeGen 编译型本体运行时（allmeta）、独立 Agent 运行时 | 绕开 DDE/工作流的可测试可审计能力；绑定优于编译 |
 | 治理设施 | 全局分支/Branching 基础设施（Foundry）、monorepo 工具链（SuperRepo） | feature flag + Git 评审达到同等治理目标 |
 | 高阶智能 | AIP Evolve 式多 Agent 自动优化、图分析算法（中心度/社区/链路预测） | 无业务场景，风险面大 |
 
-## 7. 资料来源
+## 8. 资料来源
 
 - Semantica：https://github.com/semantica-agi/semantica
 - allmeta Ontology（中软国际）：https://www.chinasofti.com/pages/solution/21
@@ -185,3 +228,4 @@ Foundry 2026 对方案的最大验证是三句话：**本体要可执行（不�
 - Stardog：https://www.stardog.com/features/
 - Anzo / RapidMiner Graph Studio：https://www.siemens.com/en-us/products/rapidminer/graph-studio/
 - Atlan《9 Best Semantic Layer Tools for BI and AI Agents in 2026》：https://atlan.com/know/best-semantic-layer-tools/
+- 阿里云 PolarDB ONTOLOGY 本体构建：https://help.aliyun.com/zh/polardb/polardb-for-postgresql/ontology
