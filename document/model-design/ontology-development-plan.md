@@ -360,6 +360,7 @@ flowchart LR
   - 表达式非法样例。
 - 验收：
   - 未登记函数、未知变量、任意脚本和跨租户变量均能被拒绝。
+- 进度（2026-09-08，待评审）：[m1/ontology-expression-contract.md](./m1/ontology-expression-contract.md) 已完成——决策复用 centit VariableFormula（与 MetaObject/CheckRule/DDE 同引擎），本体表达式为受限子集 + 静态校验；变量域白名单（target/actor/params/context）、函数白名单（本体 Function + 内置 registry）、纯读/可变更标记、6 类禁止内容与 8 个非法样例（对应验收负例）、函数目录接口草案（MCP ontology.listFunctions 同源）。
 
 ### ONT-M1-003 定义诊断和错误码
 
