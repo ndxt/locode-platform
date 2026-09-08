@@ -1,5 +1,91 @@
 # CHANGELOG
 
+## cloud-v0.1.25 - 2026-09-08
+
+- Version: 0.1.25
+- Previous tag: cloud-v0.1.24
+- Source commit: 0c66a1fcca5bcc9ba4054fa6b1d747d79d890755
+
+### Changes
+
+- 0c66a1fcc fix(logic-flow): declare editor UI peer dependency for builds
+- 0c7259e7d Merge remote-tracking branch 'origin/master'
+- 08d9f88be docs: tableDesign 列表 UI 信息收集与决策点（第11节，暂缓实施）
+- ea5c3d574 refactor: 文档写删接口收敛为 POST/PUT/DELETE + GET /{docId}
+- 8f0fc73bb feat: tableDesign/requirement 多文档化第一步——迁移命名、默认解析与发布合并
+- 4c7007758 docs: 白屏事故复盘——vendor locode-mcp v1 依赖清除
+- e852118a8 fix(vendor): 精确清除 locode-mcp 对应用地图 v1 兼容层的依赖
+- c0cbcc323 docs: 记录 vendor bridge dist 重建修复白屏问题
+- 500b12ddb chore: 清理重构废弃的 i18n 消息键
+- 8afc7ac63 refactor: 复查修正与复盘记录
+- ab04fd4a4 codes 整理代码与文档
+- 482e90b57 refactor: 应用地图菜单描述改用 moduleDesc，撤销 requirementSummary
+- 1317d7f33 docs: 记录阶段3执行结果与遗留事项
+- dc593cc9a refactor: 阶段3清理——PO 大字段移除与 schema 同步
+- d2b17f788 docs: 记录阶段2执行结果
+- ea23a054a feat: 设计文档导入导出闭环与 documents/ 版本目录结构
+- 42262d16d docs: 文档多份支持与 documents/ 命名规则修订（docId 为文件身份）
+- 845403a80 docs: 阶段2补充决议——设计文档导入导出闭环与 documents/ 目录结构
+- fa67732f0 docs: 记录阶段1执行结果
+- 1961240fb refactor: 清除应用地图 schema v1 相关代码（数据库已无 v1 存量）
+- e0c2064c3 样式微调
+- 5e8817c92 pnpm 1 ip 不对
+- a1781b530 docs 更新编码规范
+- 0a5dccc5d refactor(www): 前端切换到设计文档新 API
+- 61f26c372 refactor: 设计文档存储改道 F_APPLICATION_DOCUMENT，WorkspaceSync/ApplicationMap 重写存储通道
+- 75bc10321 docs: 确认第7节决议，记录阶段0执行结果
+- 3ab096b74 feat: 新增应用设计文档四层结构与 /app/document 接口；应用级文档约定改为 MODULE_ID=APPLICATION_ID
+- 8b09615ba feat: 新增 ApplicationDocument PO；文档类型 testCenterStats 更名 testStats
+- b95217af4 docs: 新增 testCenterStats 独立文档类型及迁移 SQL，落 p9 建表脚本
+- 65883c21c docs: DOC_ID 改为确定性 MD5 主键，去除唯一索引，新增 DOC_NAME 与迁移 SQL 附录
+- 2a17c4269 docs: 文档类型 workspaceSync 更名为 workspace，补充方案B迁移拆分细节
+- a60e1805f docs: 应用/模块设计文档独立存储重构计划（F_APPLICATION_DOCUMENT，方案B）
+- 9f4009f20 docs(model-design): 本体方案目录迁移至 document/model-design 并同步更新引用
+- fd2ebf831 docs(sop): 标准作业过程目录迁移至 document/sop 并同步更新引用
+- 4237c5754 docs(model-design): 对照FDE本体论落地实践增补本体层方案与开发计划v1.2
+- 40394bbee Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- af11f4b58 feat(流程): 流程实例入口迁移至流程画布左上角悬浮按钮
+- 5f8ca8345 style(流程): 调整流程实例列表列宽并移除预警/暂停时间列
+- 1a849caf9 docs(platform): 数据中台能力文档改为能力视角并补充可扩展能力
+- 63f3a3c20 docs(platform): 新增数据中台（数据治理）能力汇总文档
+- dd252a59e Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 8d3850ad8 fix(认证): 修复 session 过期后需重复登录的问题，自动登录恢复可用
+- e964e88e8 feat(www): dev 启动支持参数切换后端并开放局域网访问
+- ad5c6fa8b Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- e02730cfe feat(gateway): 创建流程节点流程代码改为内部流程模块下拉选择
+- 26faaaca9 fix（权限）更改获取应用权限信息
+- 18384c67b fix（权限）更改获取应用权限信息
+- eb9e66e2c fix(界面): 隐藏活动栏未实现的搜索入口
+- 8255ed533 fix(界面): 修复点击 AI 使用统计后无法切换其他页面
+- 308202435 refactor(i18n): core 全模块 ObjectException 异常消息国际化
+- 25c26fdb6 fix(界面): 统一活动栏未读徽标样式
+- d8cce875c feat(admin): 完善数据字典树形明细并统一 Agent 名称
+- 17c14b630 feat(导航): 调整导航与数据资源入口
+- 5d634b3fe merge: 合并远端 master 更新
+- 62a35e6d4 feat(application-map): 支持菜单树与复合界面
+- b0694eed5 fix(workflow): requireUpdated 报错文案携带节点真实状态
+- c52f3cc7c feat(dde): objWrite XML 输出新增 ignoreNullValue/prettyFormat 参数并全链路同步
+- 4af0f7449 fix(application-map): 修复 AI 空地图规划
+- 90cba32d1 fix(agent): 兼容 Kimi 工具参数校验
+- ac850cec6 fix(application-map): 修复空画布并强制逐节点规划
+- da3396fee feat(application-map): 支持渐进式 AI 网站地图规划
+- 32479f3de merge: 合并远端权限表达式更新
+- 128dea19e feat(application-map): 升级业务模型并支持功能点
+- cf61d1d3e 接入权限表达式 弹窗
+- 3e86733c7 fix(application-map): 修复静态连线首帧不显示
+- 384f5341c Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 5866e338d fix(workflow): 修复创建流程实例时阶段定义空指针
+- e62c2ce11 feat(application-map): 支持万级画布与 AI 浮窗
+- ff44321be Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- d6c96e5ae 自动节点接口调用操作参数bug
+- ee8082d0a docs(propaganda): restructure investor PPT to 4-chapter arc and regenerate deck
+- 48ee287ea fix(application-map): 修复网站地图打开时无限更新
+- bcd2ab114 merge: 合并应用网站地图首版闭环
+- cb8b1d3d0 docs(propaganda): investor-facing PPT outline v2 and generated deck 乐扣宣传260902
+- 2ecfc46fb fix(workflow): 修复工作区同步发布流程时的锁等待超时
+- 25c2bcdc6 docs: 本体层方案增补参考产品特性分析（Semantica/allmeta/Foundry 2026）
+- 05991a11c feat(application-map): 实现应用网站地图首版闭环
+
 ## cloud-v0.1.24 - 2026-09-01
 
 - Version: 0.1.24
