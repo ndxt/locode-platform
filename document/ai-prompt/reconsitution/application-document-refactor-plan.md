@@ -473,10 +473,10 @@ UPDATE F_APPLICATION_DOCUMENT
 2. `listDocumentSummaries` 原先原地 `setDocContent(null)` 修改 DAO 返回实体，改为返回不含内容的副本，消除对持久化实体的隐式写。
 3. 文档删除的操作日志与保存共用"保存设计文档"文案，已按 method 区分。
 4. `exportApplicationInfo` 中遗留的未使用 `json` 局部变量（历史死代码）已删除。
+5. i18n 废弃消息键已清理（2026-09-08 执行）：`workspace_module_not_found`、`workspace_sync_v2_required`、`application_map_schema_conflict`、`application_map_schema_version_unsupported`、`application_map_module_mismatch` 从中英文 properties 删除；`application_map_schema_version_invalid` 文案随只接受 v2 更新为"schemaVersion 必须是 2"。
 
 ### 可选的后续改进（不阻塞，按需进行）
 
 1. **数据库旧列 DROP**：按决议保留一个版本周期后执行 `p9` 第 9 步。
-2. **i18n 消息键清理**：`application_map_schema_conflict`、`workspace_module_not_found`、`application_map_module_mismatch` 等随 v1/旧路径删除而不再使用，可随下次 i18n 整理移除。
-3. **文档审计字段**：`F_APPLICATION_DOCUMENT` 只有 last_updator/last_update_time，若需要创建人/创建时间审计可补充（PO + DDL + 迁移脚本小改）。
-4. **多文档前端**：`docName` 命名文档暂无前端页面，需要时按 `list + GET /id/{docId}` 模式接入，后端已就绪。
+2. **文档审计字段**：`F_APPLICATION_DOCUMENT` 只有 last_updator/last_update_time，若需要创建人/创建时间审计可补充（PO + DDL + 迁移脚本小改）。
+3. **多文档前端**：`docName` 命名文档暂无前端页面，需要时按 `list + GET /id/{docId}` 模式接入，后端已就绪。
