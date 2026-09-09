@@ -496,6 +496,7 @@ flowchart LR
   - 导入不会写入或修改现有 MetaTable；
   - 每个候选都有来源和置信度；
   - 缺主键、重复字段、关系列不存在时生成诊断。
+- 进度（2026-09-09，进行中）：`MetaTableOntologyBindingAdapter` 已实现快速建模内核——从模块全部 tableDesign 文档取表/关系清单（与 publishModuleTables 同口径），按工作内容前四条生成候选对象/属性/关系（全部 rule-import + inferred + 置信度）；语义 slug 复用 `FieldType.mapToHumpName`，值类型优先用元数据已归一的 `fieldType`、缺失时用 `FieldType.mapToFieldType(columnType)` 归一（同步修复存量调用点 DataSchemaServiceImpl）；只读导入不改 MetaTable。待办：checkRuleId/字典引用映射、缺主键等诊断由 M2-101/102 校验器输出、漂移 hash 快照随 ONT-M2-006。
 
 ### ONT-M2-002 DDE API 绑定适配器
 
