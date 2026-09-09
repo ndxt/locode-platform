@@ -1334,6 +1334,7 @@ GET  /ontology/runtime/executions/{executionId}
   - 宽表可被拆分为多个候选对象并由用户确认；
   - 编译检查能拦截无名冲突、缺对象键、悬空 Link 引用，可自动修复项一键修复；
   - 未确认候选不进入本体草稿。
+- 进度（2026-09-09，进行中）：后端内核 `ReverseModelingManager.buildWizardPreview` 已实现——编排表结构候选（M2-001）+ 生命周期骨架（M2-003）+ API/页面存量清单（M2-002/004）+ 编译检查（复用 M2-101/102 校验器）+ 业务背景默认引用模块需求文档（ADR-8）；Controller 新增 `POST /app/ontology/reverse/preview/{applicationId}/{moduleId}`。候选全部 inferred、不写草稿（确认入草稿走 saveDraft）。待办：LLM 建模叠加（EXT-001）、前端向导接真实接口（M6）、按组拆分写入。
 
 ### ONT-EXT-007 结构变更检测与增量更新
 

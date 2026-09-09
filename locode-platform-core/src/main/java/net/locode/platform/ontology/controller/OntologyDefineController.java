@@ -24,6 +24,7 @@ import net.locode.platform.ontology.binding.OntologyDriftDetector;
 import net.locode.platform.ontology.service.OntologyContextService;
 import net.locode.platform.ontology.service.OntologyImpactService;
 import net.locode.platform.ontology.service.OntologyManager;
+import net.locode.platform.ontology.reverse.ReverseModelingManager;
 import net.locode.platform.ontology.service.OntologyValidationService;
 import net.locode.platform.ontology.validation.OntologyDiagnostic;
 import net.locode.platform.system.po.UserInfo;
@@ -69,6 +70,23 @@ public class OntologyDefineController extends BaseController {
 
     @Autowired
     private OntologyImpactService ontologyImpactService;
+
+    @Autowired
+    private ReverseModelingManager reverseModelingManager;
+
+    @Operation(summary = "逆向建模向导预览", description = "表结构候选 + 生命周期骨架 + 编译检查 + "
+            + "API/页面存量清单（全部 inferred 候选，不写草稿）")
+    @PostMapping("/reverse/preview/{applicationId}/{moduleId}")
+    @WrapUpResponseBody
+    public JSONObject reversePreview(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
+            @Parameter(description = "数据源ID（可选）") @RequestParam(required = false) String serviceId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        checkModulePower(applicationId, moduleId, currentUser, false);
+        return reverseModelingManager.buildWizardPreview(applicationId, moduleId, serviceId);
+    }
 
     @Operation(summary = "漂移检测", description = "核对草稿来源工件当前状态，产出 stale/broken 诊断"
             + "（提示级，ADR-9：不阻断、不修改本体）")
