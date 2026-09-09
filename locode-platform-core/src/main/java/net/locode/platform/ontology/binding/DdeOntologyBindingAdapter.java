@@ -63,4 +63,16 @@ public class DdeOntologyBindingAdapter {
         OptApiInfo api = optApiInfoDao.getObjectById(optApiId);
         return api != null && !api.isDeleted();
     }
+
+    /**
+     * 绑定版本快照文本：API 最近发布时间的字符串形式（漂移对比用），API 不存在返回 null
+     */
+    @Transactional(readOnly = true)
+    public String getApiPublishTimeText(String optApiId) {
+        if (StringUtils.isBlank(optApiId)) {
+            return null;
+        }
+        java.util.Date publishTime = optApiInfoDao.getApiPublishTime(optApiId);
+        return publishTime == null ? null : String.valueOf(publishTime.getTime());
+    }
 }

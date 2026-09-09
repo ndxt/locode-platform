@@ -19,6 +19,7 @@ import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.ontology.po.OntologyDefine;
+import net.locode.platform.ontology.binding.OntologyDriftDetector;
 import net.locode.platform.ontology.service.OntologyManager;
 import net.locode.platform.ontology.service.OntologyValidationService;
 import net.locode.platform.ontology.validation.OntologyDiagnostic;
@@ -55,6 +56,22 @@ public class OntologyDefineController extends BaseController {
 
     @Autowired
     private OntologyValidationService ontologyValidationService;
+
+    @Autowired
+    private OntologyDriftDetector ontologyDriftDetector;
+
+    @Operation(summary = "漂移检测", description = "核对草稿来源工件当前状态，产出 stale/broken 诊断"
+            + "（提示级，ADR-9：不阻断、不修改本体）")
+    @PostMapping("/draft/drift/{applicationId}/{moduleId}")
+    @WrapUpResponseBody
+    public List<OntologyDiagnostic> detectDrift(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        checkModulePower(applicationId, moduleId, currentUser, false);
+        return ontologyDriftDetector.detect(applicationId, moduleId);
+    }
 
     @Operation(summary = "校验本体草稿", description = "对合并后的草稿运行结构/引用/语义图校验，"
             + "返回按 error→warning→info 排序的诊断列表（诊断格式见 m1/ontology-diagnostics-codes.md）")

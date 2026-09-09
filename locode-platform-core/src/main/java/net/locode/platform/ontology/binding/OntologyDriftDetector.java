@@ -1,0 +1,236 @@
+package net.locode.platform.ontology.binding;
+
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.application.service.ApplicationDocumentManager;
+import net.locode.platform.ontology.service.OntologyDraftStore;
+import net.locode.platform.ontology.utils.RequirementSectionHash;
+import net.locode.platform.ontology.validation.OntologyDiagnostic;
+import net.locode.platform.resource.dao.MetaColumnDao;
+import net.locode.platform.resource.dao.MetaRelationDao;
+import net.locode.platform.resource.dao.MetaTableDao;
+import net.locode.platform.resource.po.MetaColumn;
+import net.locode.platform.resource.po.MetaTable;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 漂移检测（ONT-M2-006）：读取模块合并草稿，逐项核对来源工件的当前状态，
+ * 产出 stale/broken 诊断（ONT-BIND/ONT-REF 族）。只诊断不修改本体（ADR-3/ADR-9：
+ * 提示级，可忽略可关闭，不影响既有工件路径）。
+ * 执行时机：草稿读取/发布前/定时任务（定时任务接入随 M7 灰度）。
+ */
+@Service
+public class OntologyDriftDetector {
+
+    @Autowired
+    private OntologyDraftStore draftStore;
+
+    @Autowired
+    private ApplicationDocumentManager documentManager;
+
+    @Autowired
+    private MetaTableDao metaTableDao;
+
+    @Autowired
+    private MetaColumnDao metaColumnDao;
+
+    @Autowired
+    private MetaRelationDao metaRelationDao;
+
+    @Autowired
+    private DdeOntologyBindingAdapter ddeAdapter;
+
+    /**
+     * 检测模块本体草稿的来源漂移，返回诊断列表（无草稿返回空列表）
+     */
+    @Transactional(readOnly = true)
+    public List<OntologyDiagnostic> detect(String applicationId, String moduleId) {
+        List<OntologyDiagnostic> diagnostics = new ArrayList<>();
+        JSONObject draft = draftStore.getMergedDraft(applicationId, moduleId);
+        if (draft == null) {
+            return diagnostics;
+        }
+        detectTableBindings(draft, diagnostics);
+        detectLinkBindings(draft, diagnostics);
+        detectImplementationStaleness(draft, diagnostics);
+        detectRequirementDrift(draft, diagnostics);
+        return diagnostics;
+    }
+
+    /**
+     * 表与列绑定：表/列已删除 → broken（ONT-REF-201）；列类型变化 → stale（ONT-BIND-110）
+     */
+    private void detectTableBindings(JSONObject draft, List<OntologyDiagnostic> diagnostics) {
+        JSONArray objects = draft.getJSONArray("objects");
+        if (objects == null) {
+            return;
+        }
+        for (int i = 0; i < objects.size(); i++) {
+            JSONObject object = objects.getJSONObject(i);
+            String objectId = object.getString("id");
+            JSONObject key = object.getJSONObject("key");
+            JSONObject keySource = key == null ? null : key.getJSONObject("source");
+            if (keySource == null || !"table".equals(keySource.getString("kind"))) {
+                continue;
+            }
+            String tableId = keySource.getString("tableId");
+            String path = "objects." + objectId;
+            if (StringUtils.isBlank(tableId)) {
+                continue;
+            }
+            MetaTable table = metaTableDao.getObjectById(tableId);
+            if (table == null) {
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                        "ONT-REF-201", path + ".key.source",
+                        "引用的 表 " + tableId + " 已删除（broken）", "OntologyDriftDetector")
+                        .addRelated("table", tableId));
+                continue;
+            }
+            JSONArray properties = object.getJSONArray("properties");
+            if (properties == null) {
+                continue;
+            }
+            for (int j = 0; j < properties.size(); j++) {
+                JSONObject property = properties.getJSONObject(j);
+                JSONObject source = property.getJSONObject("source");
+                if (source == null || !"column".equals(source.getString("kind"))
+                        || !StringUtils.equals(tableId, source.getString("tableId"))) {
+                    continue;
+                }
+                String columnName = source.getString("column");
+                String propPath = path + ".properties." + property.getString("id") + ".source";
+                MetaColumn column = metaColumnDao.getMetaColumnById(tableId, columnName);
+                if (column == null) {
+                    diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                            "ONT-REF-201", propPath,
+                            "引用的 列 " + tableId + "." + columnName + " 已删除（broken）",
+                            "OntologyDriftDetector")
+                            .addRelated("table", tableId));
+                    continue;
+                }
+                // 列类型漂移：本体属性类型与当前列归一类型不一致（提示级）
+                String currentType = MetaTableOntologyBindingAdapter.mapToOntologyType(column);
+                String boundType = property.getString("type");
+                if (StringUtils.isNotBlank(boundType) && !StringUtils.equals(boundType, currentType)) {
+                    diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
+                            "ONT-BIND-110", propPath,
+                            "来源 " + tableId + "." + columnName + " 类型已变更（"
+                                    + boundType + " → " + currentType + "，stale）",
+                            "OntologyDriftDetector")
+                            .addRelated("table", tableId)
+                            .addSuggestion("接受当前类型快照", "sync-binding-hash", null));
+                }
+            }
+        }
+    }
+
+    /**
+     * 关系绑定：MetaRelation 已删除 → broken
+     */
+    private void detectLinkBindings(JSONObject draft, List<OntologyDiagnostic> diagnostics) {
+        JSONArray links = draft.getJSONArray("links");
+        if (links == null) {
+            return;
+        }
+        for (int i = 0; i < links.size(); i++) {
+            JSONObject link = links.getJSONObject(i);
+            JSONObject source = link.getJSONObject("source");
+            if (source == null || !"relation".equals(source.getString("kind"))) {
+                continue;
+            }
+            String relationId = source.getString("relationId");
+            if (StringUtils.isBlank(relationId)) {
+                continue;
+            }
+            if (metaRelationDao.getObjectById(relationId) == null) {
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                        "ONT-REF-201", "links." + link.getString("id") + ".source",
+                        "引用的 关系 " + relationId + " 已删除（broken）", "OntologyDriftDetector")
+                        .addRelated("relation", relationId));
+            }
+        }
+    }
+
+    /**
+     * 动作实现版本漂移：绑定的 API 发布后版本变化（publishTime 与绑定 version 不一致）→ stale
+     */
+    private void detectImplementationStaleness(JSONObject draft, List<OntologyDiagnostic> diagnostics) {
+        JSONArray actions = draft.getJSONArray("actions");
+        if (actions == null) {
+            return;
+        }
+        for (int i = 0; i < actions.size(); i++) {
+            JSONObject action = actions.getJSONObject(i);
+            JSONObject implementation = action.getJSONObject("implementation");
+            if (implementation == null || !"dde-api".equals(implementation.getString("kind"))) {
+                continue;
+            }
+            String optApiId = implementation.getString("optApiId");
+            String boundVersion = implementation.getString("version");
+            if (StringUtils.isBlank(optApiId) || StringUtils.isBlank(boundVersion)) {
+                continue;
+            }
+            String currentPublishTime = ddeAdapter.getApiPublishTimeText(optApiId);
+            if (currentPublishTime != null && !StringUtils.equals(boundVersion, currentPublishTime)) {
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
+                        "ONT-BIND-111", "actions." + action.getString("id") + ".implementation",
+                        "来源 DDE API " + optApiId + " 内容 hash 与绑定不一致（"
+                                + boundVersion + " → " + currentPublishTime + "，stale）",
+                        "OntologyDriftDetector")
+                        .addRelated("dde-api", optApiId)
+                        .addSuggestion("接受新依赖版本", "accept-dependency-version", null));
+            }
+        }
+    }
+
+    /**
+     * 需求章节漂移：requirementRef hash 对比（提示级，ONT-BIND-120/121）
+     */
+    private void detectRequirementDrift(JSONObject draft, List<OntologyDiagnostic> diagnostics) {
+        JSONObject provenance = draft.getJSONObject("provenance");
+        if (provenance == null) {
+            return;
+        }
+        for (String category : new String[]{"objects", "properties", "links", "actions", "lifecycles"}) {
+            JSONObject categoryMap = provenance.getJSONObject(category);
+            if (categoryMap == null) {
+                continue;
+            }
+            for (String elementId : categoryMap.keySet()) {
+                JSONObject entry = categoryMap.getJSONObject(elementId);
+                if (entry == null) {
+                    continue;
+                }
+                JSONObject requirementRef = entry.getJSONObject("requirementRef");
+                if (requirementRef == null || StringUtils.isBlank(requirementRef.getString("docId"))) {
+                    continue;
+                }
+                String docId = requirementRef.getString("docId");
+                String sectionId = requirementRef.getString("sectionId");
+                String boundHash = requirementRef.getString("hash");
+                String path = "provenance." + category + "." + elementId + ".requirementRef";
+                String markdown = documentManager.getDocumentContent(docId);
+                String currentHash = markdown == null
+                        ? null : RequirementSectionHash.hashSection(markdown, sectionId);
+                if (currentHash == null) {
+                    diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
+                            "ONT-BIND-121", path,
+                            "需求引用 " + sectionId + " 匹配失败（锚点与标题均失效），请重新绑定",
+                            "OntologyDriftDetector"));
+                } else if (StringUtils.isNotBlank(boundHash)
+                        && !StringUtils.equals(boundHash, currentHash)) {
+                    diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_INFO,
+                            "ONT-BIND-120", path,
+                            "需求段落 " + sectionId + " 内容已变化，请复核", "OntologyDriftDetector")
+                            .addSuggestion("接受需求段落当前 hash", "sync-requirement-hash", null));
+                }
+            }
+        }
+    }
+}

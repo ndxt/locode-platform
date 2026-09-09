@@ -572,6 +572,7 @@ flowchart LR
 - 验收：
   - 给定任意来源工件能查询受影响的本体元素；
   - 给定 action 能查询其所有写入资源。
+- 进度（2026-09-09，进行中）：依赖索引随发布重建已实现（ONT-M1-006 publishOntology → 三张索引表，覆盖 object→table/column、link→relation/object、action→dde-api/workflow/function/policy/object、lifecycle→object/action、projection→page/api/flow 五类依赖，ind_to/ind_from 双向查询 DAO 就绪）；requirementRef 登记（toType=requirement）待发布重建逻辑补充。
 
 ### ONT-M2-006 漂移检测
 
@@ -588,6 +589,7 @@ flowchart LR
 - 验收：
   - 删除列、改类型、删 API、改流程版本均能触发诊断；
   - 漂移不会自动改变 published ontology。
+- 进度（2026-09-09，待验证）：`OntologyDriftDetector` 已实现——表/列删除 broken（ONT-REF-201）、列类型变更 stale（ONT-BIND-110 带 sync-binding-hash 修复）、关系删除 broken、API 发布版本漂移 stale（ONT-BIND-111 带 accept-dependency-version）、需求章节漂移（ONT-BIND-120/121 提示级，hash 口径单点实现 `RequirementSectionHash`：锚点优先/标题兜底/归一化正文 MD5）；Controller 新增 `POST /app/ontology/draft/drift/{applicationId}/{moduleId}`。只诊断不改本体（ADR-3/9）。platform-core 编译通过。待办：流程版本漂移（M2-003 适配器扩展）、定时任务接入（M7）。
 
 ## 5.4 M2：校验、上下文和影响分析
 
