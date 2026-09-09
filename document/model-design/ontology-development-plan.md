@@ -643,6 +643,7 @@ flowchart LR
   - 写 action 必须声明风险、权限和审计。
 - 验收：
   - API/流程契约错误在发布前发现，不等到运行时抛错。
+- 进度（2026-09-09，待验证）：`ImplementationValidator` 已实现实现工件存在性对账——动作实现（dde-api/workflow）与投影目标（page/api/flow）不存在时报 ONT-REF-201 broken（带 related 与降级修复建议），复用绑定适配器的 isImplementationAvailable/isProjectionAvailable；未绑定实现的动作报 error。参数/返回契约深度对账（ONT-IMPL-401/402）待 schemaProps 契约解析后补齐。说明：实现契约校验依赖 DAO，手工验证需数据库环境（§9.0）。
 
 ### ONT-M2-104 权限和安全校验器
 
@@ -660,6 +661,7 @@ flowchart LR
 - 验收：
   - 高风险 action 没有 confirmation 或 audit 时不能发布；
   - 敏感字段无 property policy 时不能进入 Agent full context。
+- 进度（2026-09-09，待验证）：`PolicyValidator` 已实现——approval/reversible-write/irreversible-write 缺确认配置报 ONT-POL-031（带 set-confirmation-required 修复建议）、irreversible-write 标记 executable 报 ONT-POL-032（error，m0 硬性规则）、sensitive=hide 属性出现在投影字段清单报 ONT-POL-033。两个校验器已接入 OntologyValidationService 与发布门禁。platform-core 编译通过。
 
 ### ONT-M2-105 跨工件校验
 

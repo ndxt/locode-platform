@@ -1,7 +1,9 @@
 package net.locode.platform.ontology.service;
 
 import net.locode.platform.ontology.validation.DefinitionSchemaValidator;
+import net.locode.platform.ontology.validation.ImplementationValidator;
 import net.locode.platform.ontology.validation.OntologyDiagnostic;
+import net.locode.platform.ontology.validation.PolicyValidator;
 import net.locode.platform.ontology.validation.ReferenceValidator;
 import net.locode.platform.ontology.validation.SemanticGraphValidator;
 import com.alibaba.fastjson2.JSONObject;
@@ -35,6 +37,12 @@ public class OntologyValidationService {
     @Autowired
     private SemanticGraphValidator semanticGraphValidator;
 
+    @Autowired
+    private ImplementationValidator implementationValidator;
+
+    @Autowired
+    private PolicyValidator policyValidator;
+
     /**
      * 校验合并后的本体定义（草稿或发布前快照），返回排序后的诊断列表
      */
@@ -43,6 +51,8 @@ public class OntologyValidationService {
         diagnostics.addAll(definitionSchemaValidator.validate(mergedDefinition));
         diagnostics.addAll(referenceValidator.validate(mergedDefinition));
         diagnostics.addAll(semanticGraphValidator.validate(mergedDefinition));
+        diagnostics.addAll(implementationValidator.validate(mergedDefinition));
+        diagnostics.addAll(policyValidator.validate(mergedDefinition));
         diagnostics.sort(BY_SEVERITY.thenComparing(OntologyDiagnostic::getCode,
                 Comparator.nullsLast(Comparator.naturalOrder())));
         return diagnostics;
