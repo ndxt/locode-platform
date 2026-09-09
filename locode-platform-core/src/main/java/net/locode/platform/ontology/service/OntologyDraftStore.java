@@ -1,0 +1,116 @@
+package net.locode.platform.ontology.service;
+
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.application.service.ApplicationDocumentManager;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Map;
+
+/**
+ * 本体草稿存储：封装 ApplicationDocumentManager（DOC_TYPE=ontology）。
+ * 默认（无名）文档存顶层定义（scope/groups 清单/共享值类型/策略/跨组 Link），
+ * 分组命名文档（DOC_NAME=groupId）存该组的 objects/links/actions/lifecycles。
+ * 合并读取 = 校验与发布的逻辑定义来源（ADR-6，见 ontology-storage-design.md §2）。
+ */
+@Service
+public class OntologyDraftStore {
+
+    public static final String DOC_TYPE = ApplicationDocument.DOC_TYPE_ONTOLOGY;
+
+    /** 组文档参与合并的数组字段（groups/policies/valueTypes 共享定义只在顶层文档维护） */
+    private static final String[] MERGED_ARRAY_FIELDS = {
+            "objects", "links", "actions", "lifecycles", "functions", "projections"
+    };
+
+    @Autowired
+    private ApplicationDocumentManager documentManager;
+
+    /**
+     * 读取顶层（默认）草稿文档内容，不存在返回 null
+     */
+    @Transactional(readOnly = true)
+    public JSONObject getDefaultDraft(String applicationId, String moduleId) {
+        return documentManager.getDocumentJson(applicationId, moduleId, DOC_TYPE, null);
+    }
+
+    /**
+     * 合并读取：默认文档为基底，叠加全部组文档的数组字段与 provenance 子图；
+     * 模块没有任何 ontology 文档时返回 null
+     */
+    @Transactional(readOnly = true)
+    public JSONObject getMergedDraft(String applicationId, String moduleId) {
+        Map<String, JSONObject> documents = documentManager.listDocumentJsons(
+                applicationId, moduleId, DOC_TYPE);
+        if (documents.isEmpty()) {
+            return null;
+        }
+        JSONObject merged = documents.get("");
+        if (merged == null) {
+            merged = new JSONObject();
+        }
+        for (Map.Entry<String, JSONObject> entry : documents.entrySet()) {
+            if (entry.getKey().isEmpty() || entry.getValue() == null) {
+                continue;
+            }
+            mergeGroupDocument(merged, entry.getValue());
+        }
+        return merged;
+    }
+
+    private void mergeGroupDocument(JSONObject merged, JSONObject groupDoc) {
+        for (String field : MERGED_ARRAY_FIELDS) {
+            JSONArray source = groupDoc.getJSONArray(field);
+            if (source == null || source.isEmpty()) {
+                continue;
+            }
+            JSONArray target = merged.getJSONArray(field);
+            if (target == null) {
+                target = new JSONArray();
+                merged.put(field, target);
+            }
+            target.addAll(source);
+        }
+        JSONObject provenance = groupDoc.getJSONObject("provenance");
+        if (provenance != null && !provenance.isEmpty()) {
+            JSONObject mergedProvenance = merged.getJSONObject("provenance");
+            if (mergedProvenance == null) {
+                mergedProvenance = new JSONObject();
+                merged.put("provenance", mergedProvenance);
+            }
+            for (Map.Entry<String, Object> category : provenance.entrySet()) {
+                if (!(category.getValue() instanceof JSONObject categoryMap)) {
+                    continue;
+                }
+                JSONObject targetCategory = mergedProvenance.getJSONObject(category.getKey());
+                if (targetCategory == null) {
+                    targetCategory = new JSONObject();
+                    mergedProvenance.put(category.getKey(), targetCategory);
+                }
+                targetCategory.putAll(categoryMap);
+            }
+        }
+    }
+
+    /**
+     * 加锁草稿文档（insert-or-lock-update，事务内使用）；
+     * groupId 为空加锁顶层默认文档
+     */
+    @Transactional(propagation = Propagation.REQUIRED)
+    public ApplicationDocument lockDraft(String applicationId, String moduleId, String groupId) {
+        return documentManager.lockDocument(applicationId, moduleId, DOC_TYPE, groupId);
+    }
+
+    /**
+     * 写回草稿内容（须与 lockDraft 同事务）
+     */
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void saveLockedDraft(ApplicationDocument document, JSONObject definition, String userCode) {
+        documentManager.updateLockedDocument(document, definition == null ? null : definition.toJSONString(),
+                userCode, null);
+    }
+}

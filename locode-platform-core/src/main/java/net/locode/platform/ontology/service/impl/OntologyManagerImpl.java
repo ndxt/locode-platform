@@ -1,0 +1,503 @@
+package net.locode.platform.ontology.service.impl;
+
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
+import com.centit.support.security.Md5Encoder;
+import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.ontology.dao.OntologyActionIndexDao;
+import net.locode.platform.ontology.dao.OntologyDefineDao;
+import net.locode.platform.ontology.dao.OntologyDependencyDao;
+import net.locode.platform.ontology.dao.OntologyObjectIndexDao;
+import net.locode.platform.ontology.po.OntologyActionIndex;
+import net.locode.platform.ontology.po.OntologyDefine;
+import net.locode.platform.ontology.po.OntologyDependency;
+import net.locode.platform.ontology.po.OntologyObjectIndex;
+import net.locode.platform.ontology.service.OntologyDraftStore;
+import net.locode.platform.ontology.service.OntologyManager;
+import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.TreeSet;
+
+/**
+ * 本体管理实现。发布流程：合并草稿 → 校验草稿完整性（M1 只做结构级基本检查，
+ * 语义校验器 M2 接入）→ 快照 + 索引重建，同事务。
+ */
+@Service
+@Transactional
+public class OntologyManagerImpl implements OntologyManager {
+
+    private static final Logger logger = LoggerFactory.getLogger(OntologyManagerImpl.class);
+
+    /** 本体草稿状态值（与 Schema version.state 枚举一致） */
+    public static final String STATE_DRAFT = "draft";
+    public static final String STATE_PUBLISHED = "published";
+
+    @Autowired
+    private OntologyDraftStore draftStore;
+    @Autowired
+    private OntologyDefineDao ontologyDefineDao;
+    @Autowired
+    private OntologyObjectIndexDao objectIndexDao;
+    @Autowired
+    private OntologyActionIndexDao actionIndexDao;
+    @Autowired
+    private OntologyDependencyDao dependencyDao;
+
+    @Override
+    @Transactional(readOnly = true)
+    public JSONObject getMergedDraft(String applicationId, String moduleId) {
+        return draftStore.getMergedDraft(applicationId, moduleId);
+    }
+
+    /**
+     * 保存草稿：lockDocument 行锁 + baseVersion 乐观检查，冲突报 ONT-VER-301
+     */
+    @Override
+    public ApplicationDocument saveDraft(String applicationId, String moduleId, String groupId,
+                                         JSONObject definition, long baseVersion, String userCode) {
+        if (definition == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "本体定义不能为空");
+        }
+        ApplicationDocument document = draftStore.lockDraft(applicationId, moduleId, groupId);
+        long currentNumber = readDraftNumber(document.getDocContent());
+        if (baseVersion != currentNumber) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "ONT-VER-301 保存冲突：baseVersion " + baseVersion + " 落后于当前草稿版本 " + currentNumber);
+        }
+        JSONObject version = definition.getJSONObject("version");
+        if (version == null) {
+            version = new JSONObject();
+            definition.put("version", version);
+        }
+        version.put("number", currentNumber + 1);
+        version.put("baseVersion", currentNumber);
+        version.putIfAbsent("state", STATE_DRAFT);
+        draftStore.saveLockedDraft(document, definition, userCode);
+        logger.info("本体草稿已保存: applicationId={}, moduleId={}, groupId={}, number={}",
+                applicationId, moduleId, groupId, currentNumber + 1);
+        return document;
+    }
+
+    /**
+     * 发布：合并草稿 → 快照（版本递增、不可变）→ 重建三张索引，同事务
+     */
+    @Override
+    public OntologyDefine publishOntology(String applicationId, String moduleId, String userCode) {
+        JSONObject merged = draftStore.getMergedDraft(applicationId, moduleId);
+        if (merged == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "未找到模块 " + moduleId + " 的本体草稿");
+        }
+        String ontologyId = merged.getString("ontologyId");
+        if (StringUtils.isBlank(ontologyId)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "本体定义缺少 ontologyId");
+        }
+        JSONArray objects = merged.getJSONArray("objects");
+        if (objects == null || objects.isEmpty()) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "本体定义缺少对象（objects 为空）");
+        }
+        JSONObject scope = merged.getJSONObject("scope");
+        String topUnit = scope == null ? null : scope.getString("topUnit");
+        if (StringUtils.isBlank(topUnit)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "本体定义缺少 scope.topUnit");
+        }
+
+        int version = ontologyDefineDao.nextVersion(ontologyId);
+        OntologyDefine define = new OntologyDefine();
+        define.setOntologyId(ontologyId);
+        define.setVersion(version);
+        define.setTopUnit(topUnit);
+        define.setApplicationId(applicationId);
+        define.setModuleId(moduleId);
+        define.setPublishState(OntologyDefine.PUBLISH_STATE_PUBLISHED);
+        define.setDefinitionJson(merged.toJSONString());
+        define.setDependencyHash(computeDependencyHash(merged));
+        JSONObject defaultDraft = draftStore.getDefaultDraft(applicationId, moduleId);
+        if (defaultDraft != null) {
+            define.setSourceDraftId(ApplicationDocument.buildDocId(
+                    applicationId, moduleId, OntologyDraftStore.DOC_TYPE, null));
+        }
+        define.setPublishedBy(userCode);
+        define.setPublishTime(new Date());
+        ontologyDefineDao.saveDefine(define);
+
+        rebuildIndexes(ontologyId, version, merged);
+        markDraftPublished(applicationId, moduleId, userCode);
+        logger.info("本体已发布: ontologyId={}, version={}, applicationId={}, moduleId={}",
+                ontologyId, version, applicationId, moduleId);
+        return define;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OntologyDefine getLatestPublished(String ontologyId) {
+        return ontologyDefineDao.getLatestPublished(ontologyId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OntologyDefine getPublished(String ontologyId, int version) {
+        return ontologyDefineDao.getDefine(ontologyId, version);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<OntologyDefine> listVersions(String ontologyId) {
+        return ontologyDefineDao.listVersions(ontologyId);
+    }
+
+    private long readDraftNumber(String draftContent) {
+        if (StringUtils.isBlank(draftContent)) {
+            return 0L;
+        }
+        JSONObject version = JSONObject.parseObject(draftContent).getJSONObject("version");
+        return version == null ? 0L : version.getLongValue("number");
+    }
+
+    private void markDraftPublished(String applicationId, String moduleId, String userCode) {
+        ApplicationDocument document = draftStore.lockDraft(applicationId, moduleId, null);
+        JSONObject draft = StringUtils.isBlank(document.getDocContent())
+                ? null : JSONObject.parseObject(document.getDocContent());
+        if (draft == null) {
+            return;
+        }
+        JSONObject version = draft.getJSONObject("version");
+        if (version == null) {
+            version = new JSONObject();
+            draft.put("version", version);
+        }
+        version.put("state", STATE_PUBLISHED);
+        draftStore.saveLockedDraft(document, draft, userCode);
+    }
+
+    /**
+     * 依赖 hash：收集全部来源绑定的 artifactId@version 快照，排序后取 MD5，
+     * 用于发布时的依赖版本固化与后续漂移对比
+     */
+    private String computeDependencyHash(JSONObject merged) {
+        TreeSet<String> snapshots = new TreeSet<>();
+        collectSourceSnapshots(merged, snapshots);
+        return Md5Encoder.encode(String.join(";", snapshots).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void collectSourceSnapshots(JSONObject merged, TreeSet<String> snapshots) {
+        JSONArray objects = merged.getJSONArray("objects");
+        if (objects != null) {
+            for (int i = 0; i < objects.size(); i++) {
+                JSONObject object = objects.getJSONObject(i);
+                JSONObject key = object.getJSONObject("key");
+                if (key != null) {
+                    addSourceSnapshot(snapshots, key.getJSONObject("source"));
+                }
+                JSONArray properties = object.getJSONArray("properties");
+                if (properties != null) {
+                    for (int j = 0; j < properties.size(); j++) {
+                        addSourceSnapshot(snapshots, properties.getJSONObject(j).getJSONObject("source"));
+                    }
+                }
+            }
+        }
+        JSONArray links = merged.getJSONArray("links");
+        if (links != null) {
+            for (int i = 0; i < links.size(); i++) {
+                addSourceSnapshot(snapshots, links.getJSONObject(i).getJSONObject("source"));
+            }
+        }
+        JSONArray actions = merged.getJSONArray("actions");
+        if (actions != null) {
+            for (int i = 0; i < actions.size(); i++) {
+                addSourceSnapshot(snapshots, actions.getJSONObject(i).getJSONObject("implementation"));
+            }
+        }
+    }
+
+    private void addSourceSnapshot(TreeSet<String> snapshots, JSONObject source) {
+        if (source == null) {
+            return;
+        }
+        String id = sourceIdOf(source);
+        if (StringUtils.isBlank(id)) {
+            return;
+        }
+        snapshots.add(source.getString("kind") + ":" + id + "@"
+                + StringUtils.defaultString(source.getString("version"), ""));
+    }
+
+    private String sourceIdOf(JSONObject source) {
+        if (source == null) {
+            return null;
+        }
+        for (String field : new String[]{"tableId", "relationId", "optApiId", "flowCode", "pageId"}) {
+            String value = source.getString(field);
+            if (StringUtils.isNotBlank(value)) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private String provenanceStatus(JSONObject provenance, String category, String elementId) {
+        if (provenance == null || elementId == null) {
+            return "verified";
+        }
+        JSONObject categoryMap = provenance.getJSONObject(category);
+        if (categoryMap == null) {
+            return "verified";
+        }
+        JSONObject entry = categoryMap.getJSONObject(elementId);
+        if (entry == null) {
+            return "verified";
+        }
+        return StringUtils.defaultIfBlank(entry.getString("status"), "verified");
+    }
+
+    private String md5(String content) {
+        return Md5Encoder.encode(content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void addDependency(List<OntologyDependency> rows, String ontologyId, int version,
+                               String fromType, String fromId, String toType, String toId,
+                               String kind, String requiredVersion) {
+        if (StringUtils.isBlank(toId)) {
+            return;
+        }
+        OntologyDependency row = new OntologyDependency();
+        row.setOntologyId(ontologyId);
+        row.setVersion(version);
+        row.setFromType(fromType);
+        row.setFromId(fromId);
+        row.setToType(toType);
+        row.setToId(toId);
+        row.setDependencyKind(kind);
+        row.setRequiredVersion(requiredVersion);
+        row.setVerificationState("verified");
+        rows.add(row);
+    }
+
+    private void rebuildIndexes(String ontologyId, int version, JSONObject merged) {
+        JSONObject provenance = merged.getJSONObject("provenance");
+        List<OntologyObjectIndex> objectRows = new ArrayList<>();
+        List<OntologyActionIndex> actionRows = new ArrayList<>();
+        List<OntologyDependency> dependencyRows = new ArrayList<>();
+        buildObjectIndex(ontologyId, version, merged, provenance, objectRows, dependencyRows);
+        buildLinkDependencies(ontologyId, version, merged, dependencyRows);
+        buildActionIndex(ontologyId, version, merged, provenance, actionRows, dependencyRows);
+        buildLifecycleDependencies(ontologyId, version, merged, dependencyRows);
+        buildProjectionDependencies(ontologyId, version, merged, dependencyRows);
+
+        objectIndexDao.deleteIndex(ontologyId, version);
+        actionIndexDao.deleteIndex(ontologyId, version);
+        dependencyDao.deleteIndex(ontologyId, version);
+        objectIndexDao.saveIndexBatch(objectRows);
+        actionIndexDao.saveIndexBatch(actionRows);
+        dependencyDao.saveIndexBatch(dependencyRows);
+    }
+
+    private void buildObjectIndex(String ontologyId, int version, JSONObject merged, JSONObject provenance,
+                                  List<OntologyObjectIndex> objectRows,
+                                  List<OntologyDependency> dependencyRows) {
+        JSONArray objects = merged.getJSONArray("objects");
+        if (objects == null) {
+            return;
+        }
+        for (int i = 0; i < objects.size(); i++) {
+            JSONObject object = objects.getJSONObject(i);
+            String objectId = object.getString("id");
+            JSONObject key = object.getJSONObject("key");
+            JSONArray keyProps = key == null ? null : key.getJSONArray("properties");
+            JSONObject keySource = key == null ? null : key.getJSONObject("source");
+
+            OntologyObjectIndex row =
+                    new OntologyObjectIndex();
+            row.setOntologyId(ontologyId);
+            row.setVersion(version);
+            row.setObjectId(objectId);
+            row.setGroupId(object.getString("group"));
+            row.setLabel(object.getString("displayName"));
+            row.setKeyProperty(keyProps == null || keyProps.isEmpty() ? null : keyProps.getString(0));
+            row.setSourceType(keySource == null ? null : keySource.getString("kind"));
+            row.setSourceId(sourceIdOf(keySource));
+            row.setState(provenanceStatus(provenance, "objects", objectId));
+            row.setContentHash(md5(object.toJSONString()));
+            objectRows.add(row);
+
+            if (keySource != null) {
+                addDependency(dependencyRows, ontologyId, version, "object", objectId,
+                        keySource.getString("kind"), sourceIdOf(keySource),
+                        "source", keySource.getString("version"));
+            }
+            buildPropertyDependencies(ontologyId, version, object, objectId, dependencyRows);
+            JSONArray policyRefs = object.getJSONArray("policyRefs");
+            if (policyRefs != null) {
+                for (int j = 0; j < policyRefs.size(); j++) {
+                    addDependency(dependencyRows, ontologyId, version, "object", objectId,
+                            "policy", policyRefs.getString(j), "policy", null);
+                }
+            }
+        }
+    }
+
+    private void buildPropertyDependencies(String ontologyId, int version, JSONObject object,
+                                           String objectId, List<OntologyDependency> dependencyRows) {
+        JSONArray properties = object.getJSONArray("properties");
+        if (properties == null) {
+            return;
+        }
+        for (int i = 0; i < properties.size(); i++) {
+            JSONObject property = properties.getJSONObject(i);
+            String fromId = objectId + "." + property.getString("id");
+            JSONObject source = property.getJSONObject("source");
+            if (source != null && StringUtils.isNotBlank(source.getString("column"))) {
+                addDependency(dependencyRows, ontologyId, version, "property", fromId,
+                        "column", source.getString("tableId") + "." + source.getString("column"),
+                        "source", source.getString("version"));
+            }
+            String enumRef = property.getString("enumRef");
+            if (StringUtils.isNotBlank(enumRef)) {
+                addDependency(dependencyRows, ontologyId, version, "property", fromId,
+                        "valueType", enumRef, "reference", null);
+            }
+            JSONObject computed = property.getJSONObject("computed");
+            if (computed != null && StringUtils.isNotBlank(computed.getString("functionRef"))) {
+                addDependency(dependencyRows, ontologyId, version, "property", fromId,
+                        "function", computed.getString("functionRef"), "reference", null);
+            }
+        }
+    }
+
+    private void buildLinkDependencies(String ontologyId, int version, JSONObject merged,
+                                       List<OntologyDependency> dependencyRows) {
+        JSONArray links = merged.getJSONArray("links");
+        if (links == null) {
+            return;
+        }
+        for (int i = 0; i < links.size(); i++) {
+            JSONObject link = links.getJSONObject(i);
+            String linkId = link.getString("id");
+            addDependency(dependencyRows, ontologyId, version, "link", linkId,
+                    "object", link.getString("from"), "reference", null);
+            addDependency(dependencyRows, ontologyId, version, "link", linkId,
+                    "object", link.getString("to"), "reference", null);
+            JSONObject source = link.getJSONObject("source");
+            if (source != null && StringUtils.isNotBlank(source.getString("relationId"))) {
+                addDependency(dependencyRows, ontologyId, version, "link", linkId,
+                        "relation", source.getString("relationId"), "source", source.getString("version"));
+            }
+        }
+    }
+
+    private void buildActionIndex(String ontologyId, int version, JSONObject merged, JSONObject provenance,
+                                  List<OntologyActionIndex> actionRows,
+                                  List<OntologyDependency> dependencyRows) {
+        JSONArray actions = merged.getJSONArray("actions");
+        if (actions == null) {
+            return;
+        }
+        for (int i = 0; i < actions.size(); i++) {
+            JSONObject action = actions.getJSONObject(i);
+            String actionId = action.getString("id");
+            JSONObject implementation = action.getJSONObject("implementation");
+            JSONObject security = action.getJSONObject("security");
+
+            OntologyActionIndex row =
+                    new OntologyActionIndex();
+            row.setOntologyId(ontologyId);
+            row.setVersion(version);
+            row.setActionId(actionId);
+            row.setTargetObject(action.getString("target"));
+            row.setGroupId(action.getString("group"));
+            row.setKind(action.getString("kind"));
+            row.setRisk(security == null ? null : security.getString("risk"));
+            row.setImplementationType(implementation == null ? null : implementation.getString("kind"));
+            row.setDiscoverable(action.getBooleanValue("discoverable", true) ? "Y" : "N");
+            // Agent 可执行白名单在 M5 权限评估后开放，发布索引默认 N（m0 权限矩阵：高风险默认关闭）
+            row.setExecutable("N");
+            actionRows.add(row);
+
+            if (implementation != null) {
+                if (StringUtils.isNotBlank(implementation.getString("optApiId"))) {
+                    addDependency(dependencyRows, ontologyId, version, "action", actionId,
+                            "dde-api", implementation.getString("optApiId"),
+                            "implementation", implementation.getString("version"));
+                }
+                if (StringUtils.isNotBlank(implementation.getString("flowCode"))) {
+                    addDependency(dependencyRows, ontologyId, version, "action", actionId,
+                            "workflow", implementation.getString("flowCode"),
+                            "implementation", implementation.getString("version"));
+                }
+                if (StringUtils.isNotBlank(implementation.getString("functionRef"))) {
+                    addDependency(dependencyRows, ontologyId, version, "action", actionId,
+                            "function", implementation.getString("functionRef"),
+                            "implementation", null);
+                }
+            }
+            if (security != null && StringUtils.isNotBlank(security.getString("policy"))) {
+                addDependency(dependencyRows, ontologyId, version, "action", actionId,
+                        "policy", security.getString("policy"), "policy", null);
+            }
+            if (StringUtils.isNotBlank(action.getString("target"))) {
+                addDependency(dependencyRows, ontologyId, version, "action", actionId,
+                        "object", action.getString("target"), "reference", null);
+            }
+        }
+    }
+
+    private void buildLifecycleDependencies(String ontologyId, int version, JSONObject merged,
+                                            List<OntologyDependency> dependencyRows) {
+        JSONArray lifecycles = merged.getJSONArray("lifecycles");
+        if (lifecycles == null) {
+            return;
+        }
+        for (int i = 0; i < lifecycles.size(); i++) {
+            JSONObject lifecycle = lifecycles.getJSONObject(i);
+            String lifecycleId = lifecycle.getString("id");
+            addDependency(dependencyRows, ontologyId, version, "lifecycle", lifecycleId,
+                    "object", lifecycle.getString("object"), "reference", null);
+            JSONArray transitions = lifecycle.getJSONArray("transitions");
+            if (transitions != null) {
+                for (int j = 0; j < transitions.size(); j++) {
+                    addDependency(dependencyRows, ontologyId, version, "lifecycle", lifecycleId,
+                            "action", transitions.getJSONObject(j).getString("action"), "reference", null);
+                }
+            }
+        }
+    }
+
+    private void buildProjectionDependencies(String ontologyId, int version, JSONObject merged,
+                                             List<OntologyDependency> dependencyRows) {
+        JSONArray projections = merged.getJSONArray("projections");
+        if (projections == null) {
+            return;
+        }
+        for (int i = 0; i < projections.size(); i++) {
+            JSONObject projection = projections.getJSONObject(i);
+            String fromId = StringUtils.defaultIfBlank(projection.getString("object"),
+                    projection.getString("lifecycle"));
+            if (StringUtils.isBlank(fromId)) {
+                fromId = projection.getString("kind");
+            }
+            if (StringUtils.isNotBlank(projection.getString("pageId"))) {
+                addDependency(dependencyRows, ontologyId, version, "projection", fromId,
+                        "page", projection.getString("pageId"), "projection", null);
+            }
+            if (StringUtils.isNotBlank(projection.getString("optApiId"))) {
+                addDependency(dependencyRows, ontologyId, version, "projection", fromId,
+                        "dde-api", projection.getString("optApiId"), "projection", null);
+            }
+            if (StringUtils.isNotBlank(projection.getString("flowCode"))) {
+                addDependency(dependencyRows, ontologyId, version, "projection", fromId,
+                        "workflow", projection.getString("flowCode"), "projection", null);
+            }
+        }
+    }
+}

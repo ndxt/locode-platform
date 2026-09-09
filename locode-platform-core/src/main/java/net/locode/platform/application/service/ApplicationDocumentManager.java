@@ -92,6 +92,12 @@ public interface ApplicationDocumentManager {
     List<ApplicationDocument> listApplicationDocuments(String applicationId);
 
     /**
+     * 模块下某类型的全部文档内容（本体草稿合并读取等场景用），
+     * 键为 DOC_NAME（默认文档键为空串），内容为解析后的 JSON
+     */
+    java.util.Map<String, JSONObject> listDocumentJsons(String applicationId, String moduleId, String docType);
+
+    /**
      * insert-or-lock-update 并发通道：对确定性主键先 SELECT ... FOR UPDATE，
      * 不存在则 INSERT 空行，撞主键冲突后回退加锁读取。事务内使用。
      *

@@ -159,6 +159,22 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
         return applicationDocumentDao.listDocumentsByApplication(applicationId);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, JSONObject> listDocumentJsons(String applicationId, String moduleId, String docType) {
+        List<ApplicationDocument> documents = applicationDocumentDao.listDocuments(
+                applicationId, normalizeModuleId(applicationId, moduleId), docType);
+        Map<String, JSONObject> result = new HashMap<>();
+        for (ApplicationDocument document : documents) {
+            if (StringUtils.isBlank(document.getDocContent())) {
+                continue;
+            }
+            result.put(StringUtils.defaultString(document.getDocName()),
+                    JSON.parseObject(document.getDocContent()));
+        }
+        return result;
+    }
+
     /**
      * insert-or-lock-update：确定性主键保证并发首写只有一方 INSERT 成功，
      * 冲突方捕获主键异常后回退为加锁读取，不会锁不住不存在的行。

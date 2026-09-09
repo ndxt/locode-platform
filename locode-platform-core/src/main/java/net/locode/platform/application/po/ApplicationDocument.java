@@ -35,6 +35,8 @@ public class ApplicationDocument implements Serializable {
     public static final String DOC_TYPE_APPLICATION_MAP = "applicationMap";
     /** 测试中心统计索引（应用级，单例） */
     public static final String DOC_TYPE_TEST_STATS = "testStats";
+    /** 业务本体草稿（模块级；默认文档存顶层定义，按组拆分的命名文档 DOC_NAME=groupId） */
+    public static final String DOC_TYPE_ONTOLOGY = "ontology";
 
     @Id
     @Column(name = "DOC_ID")

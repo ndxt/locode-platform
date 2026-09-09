@@ -386,7 +386,8 @@ flowchart LR
 - 依赖：ONT-M1-001
 - 预计：5 人日
 - 建议包：`net.locode.platform.ontology.po`
- - 存储口径：[ontology-storage-design.md](./ontology-storage-design.md)（草稿/快照/索引/版本仓库/审计的总存储方案）
+- 存储口径：[ontology-storage-design.md](./ontology-storage-design.md)（草稿/快照/索引/版本仓库/审计的总存储方案）
+- 进度（2026-09-09，待验证）：PO（OntologyDefine/OntologyObjectIndex/OntologyActionIndex/OntologyDependency，复合主键多 @Id 与 FlowOrganizeDefine 同模式）、4 个 DAO（显式 bean 名，含来源反查与索引重建删除）、`OntologyDraftStore`（封装 ApplicationDocumentManager，默认文档 + 组文档合并读取；`listDocumentJsons` 为对文档表管理器的最小扩展）、`ApplicationDocument.DOC_TYPE_ONTOLOGY` 常量已加。platform-core 编译通过。
 - 工作内容：
   - 新增 OntologyDefine；
   - 新增 OntologyObjectIndex；
@@ -412,7 +413,8 @@ flowchart LR
 - 负责人：后端负责人、运维
 - 依赖：ONT-M1-004
 - 预计：4 人日
- - DDL 口径：[ontology-storage-design.md](./ontology-storage-design.md) §3/§4，落 `document/sql/p10_create_f_ontology.sql`
+- DDL 口径：[ontology-storage-design.md](./ontology-storage-design.md) §3/§4，落 `document/sql/p10_create_f_ontology.sql`
+- 进度（2026-09-09，待执行）：[p10_create_f_ontology.sql](../sql/p10_create_f_ontology.sql) 已就绪（4 张新表 + 回滚语句），`document/createTables.sql` 与 `locode-background-apis/src/test/resources/schema.sql` 已同步；**待执行**：开发库执行 p10、H2 与 MySQL 测试库验证（§9.0）。
 - 工作内容：
   - 增加 F_ONTOLOGY_DEFINE；
   - 增加对象、动作和依赖索引表；
@@ -462,6 +464,7 @@ flowchart LR
 - 验收：
   - 两个用户基于同一 baseVersion 修改时，后提交者得到冲突诊断；
   - 已发布版本不能通过普通更新接口修改。
+- 进度（2026-09-09，待验证）：`OntologyManager`/`OntologyManagerImpl` 已实现——saveDraft（lockDocument 行锁 + baseVersion 乐观检查，冲突报 ONT-VER-301）、publishOntology（合并草稿 → F_ONTOLOGY_DEFINE 不可变快照（版本递增 + dependencyHash）→ 三张索引同事务重建 → 草稿状态置 published）、版本查询接口。platform-core 编译通过。说明：后端暂无测试框架（AGENTS.md），验收用例待引入 spring-boot-starter-test 后补；语义校验器（M2）接入后发布门禁才生效。
 
 ## 5.3 M2：来源绑定、候选导入和漂移检测
 
