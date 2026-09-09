@@ -699,6 +699,7 @@ flowchart LR
 - 验收：
   - 同一用户通过 API、MCP 和编辑器获取一致的上下文；
   - 不返回凭据、被拒绝对象的敏感信息或未发布实现。
+- 进度（2026-09-09，待验证）：`OntologyContextService` 已实现三级粒度——summary（对象/动作紧凑摘要，意图检索）、full（对象详情：hide 属性剔除、inferred 元素不进上下文）、neighborhood（一跳关系邻域）；只读已发布版本（草稿不参与运行时）；Controller 新增 `/app/ontology/context/summary|full|neighborhood` 端点（应用读权限校验）。待办：按本体版本缓存、跨模块共享值类型合并（P4）、MCP 同源暴露（M3-003）。
 
 ### ONT-M2-107 影响分析服务
 
@@ -712,6 +713,7 @@ flowchart LR
   - 返回阻断项、警告项和建议发布顺序。
 - 验收：
   - 变更订单状态字段可以列出页面状态徽标、审批流程和 API 返回的影响。
+- 进度（2026-09-09，待验证）：`OntologyImpactService` 已实现正反查询——impactOfSource（ind_to 反查来源工件影响的本体元素，含 requirement 章节）、dependenciesOfElement（ind_from 正查元素依赖的资源）；Controller 新增 `/app/ontology/impact/source|element` 端点。待办：阻断项/建议发布顺序的聚合（随 M2-105 跨工件校验）。
 
 ## 5.5 M3：后端 API 和 MCP/Agent
 

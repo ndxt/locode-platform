@@ -1,6 +1,7 @@
 package net.locode.platform.ontology.controller;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.common.ObjectException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -20,6 +21,8 @@ import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.ontology.po.OntologyDefine;
 import net.locode.platform.ontology.binding.OntologyDriftDetector;
+import net.locode.platform.ontology.service.OntologyContextService;
+import net.locode.platform.ontology.service.OntologyImpactService;
 import net.locode.platform.ontology.service.OntologyManager;
 import net.locode.platform.ontology.service.OntologyValidationService;
 import net.locode.platform.ontology.validation.OntologyDiagnostic;
@@ -33,6 +36,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
 
@@ -60,6 +64,12 @@ public class OntologyDefineController extends BaseController {
     @Autowired
     private OntologyDriftDetector ontologyDriftDetector;
 
+    @Autowired
+    private OntologyContextService ontologyContextService;
+
+    @Autowired
+    private OntologyImpactService ontologyImpactService;
+
     @Operation(summary = "漂移检测", description = "核对草稿来源工件当前状态，产出 stale/broken 诊断"
             + "（提示级，ADR-9：不阻断、不修改本体）")
     @PostMapping("/draft/drift/{applicationId}/{moduleId}")
@@ -71,6 +81,75 @@ public class OntologyDefineController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkModulePower(applicationId, moduleId, currentUser, false);
         return ontologyDriftDetector.detect(applicationId, moduleId);
+    }
+
+    @Operation(summary = "语义上下文摘要", description = "已发布版本的紧凑对象/动作摘要，供 AI 意图检索；"
+            + "不含 inferred 元素与 hide 属性")
+    @GetMapping("/context/summary/{ontologyId}")
+    @WrapUpResponseBody
+    public JSONObject contextSummary(
+            @Parameter(description = "本体ID", required = true) @PathVariable String ontologyId,
+            HttpServletRequest request) {
+        OntologyDefine definition = checkPublishedReadable(ontologyId, request);
+        return definition == null ? null : ontologyContextService.summary(ontologyId);
+    }
+
+    @Operation(summary = "对象详情上下文", description = "属性（hide 除外）、关系、关联动作与生命周期")
+    @GetMapping("/context/full/{ontologyId}/{objectId}")
+    @WrapUpResponseBody
+    public JSONObject contextFull(
+            @Parameter(description = "本体ID", required = true) @PathVariable String ontologyId,
+            @Parameter(description = "对象ID", required = true) @PathVariable String objectId,
+            HttpServletRequest request) {
+        OntologyDefine definition = checkPublishedReadable(ontologyId, request);
+        return definition == null ? null : ontologyContextService.full(ontologyId, objectId);
+    }
+
+    @Operation(summary = "对象关系邻域", description = "对象一跳关联（关系、方向、基数、邻居摘要）")
+    @GetMapping("/context/neighborhood/{ontologyId}/{objectId}")
+    @WrapUpResponseBody
+    public JSONObject contextNeighborhood(
+            @Parameter(description = "本体ID", required = true) @PathVariable String ontologyId,
+            @Parameter(description = "对象ID", required = true) @PathVariable String objectId,
+            HttpServletRequest request) {
+        OntologyDefine definition = checkPublishedReadable(ontologyId, request);
+        return definition == null ? null : ontologyContextService.neighborhood(ontologyId, objectId);
+    }
+
+    @Operation(summary = "来源影响分析", description = "来源工件（表/API/流程/页面/需求章节）变更影响的本体元素")
+    @GetMapping("/impact/source")
+    @WrapUpResponseBody
+    public JSONArray impactOfSource(
+            @Parameter(description = "来源类型", required = true) @RequestParam String toType,
+            @Parameter(description = "来源ID", required = true) @RequestParam String toId,
+            HttpServletRequest request) {
+        SessionDataUtils.assertGetSessionUser(request);
+        return ontologyImpactService.impactOfSource(toType, toId);
+    }
+
+    @Operation(summary = "元素依赖分析", description = "本体元素依赖的全部资源（动作写哪些资源）")
+    @GetMapping("/impact/element")
+    @WrapUpResponseBody
+    public JSONArray dependenciesOfElement(
+            @Parameter(description = "本体ID（可选，限定范围）") @RequestParam(required = false) String ontologyId,
+            @Parameter(description = "元素类型", required = true) @RequestParam String fromType,
+            @Parameter(description = "元素ID", required = true) @RequestParam String fromId,
+            HttpServletRequest request) {
+        SessionDataUtils.assertGetSessionUser(request);
+        return ontologyImpactService.dependenciesOfElement(ontologyId, fromType, fromId);
+    }
+
+    /**
+     * 已发布本体的可读性检查：存在且有应用读权限；返回非 null 表示可读
+     */
+    private OntologyDefine checkPublishedReadable(String ontologyId, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        OntologyDefine define = ontologyManager.getLatestPublished(ontologyId);
+        if (define == null) {
+            return null;
+        }
+        checkApplicationPower(define.getApplicationId(), currentUser, false);
+        return define;
     }
 
     @Operation(summary = "校验本体草稿", description = "对合并后的草稿运行结构/引用/语义图校验，"
