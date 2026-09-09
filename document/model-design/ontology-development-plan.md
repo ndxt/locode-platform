@@ -606,6 +606,7 @@ flowchart LR
 - 验收：
   - 每个错误带 path 和稳定 code；
   - 错误定义不能进入 validated。
+- 进度（2026-09-09，待验证）：`DefinitionSchemaValidator`（结构校验 ONT-SCH-101：必填/枚举/ID 模式手写映射 Schema v1 关键约束，不引入 JSON Schema 库以避免二次映射；禁止内容扫描 ONT-SEC-501：SQL 关键字/JS 形态/凭据字面量/保留标识符）与 `ReferenceValidator`（悬空引用 ONT-REF-202 覆盖 link/transition.action/enumRef/functionRef/policyRef/group/key.properties，引用 inferred 元素 ONT-REF-203）已实现；fixture 手工验证工具（OntologyValidatorManualTest，src/test ad-hoc main）通过：错误 fixture 12 项违规全部报出。
 
 ### ONT-M2-102 语义图校验器
 
@@ -624,6 +625,7 @@ flowchart LR
 - 验收：
   - 构造的 cycle、孤立对象、悬空关系和状态死路均能被定位；
   - 无任何动作或投影引用的对象/关系产生 warning 诊断，但不阻断发布。
+- 进度（2026-09-09，待验证）：`SemanticGraphValidator` 已实现——id 重复与同义词命中（ONT-SEM-001）、缺稳定业务键（ONT-SEM-023，带来源表主键自动修复建议）、纸上建模预警（ONT-SEM-102）、inferred 未确认（ONT-SEM-103）；`OntologyValidationService` 门面（error→warning→info 排序 + hasBlockingError）已接入 Controller 校验端点（`POST /app/ontology/draft/validate/{applicationId}/{moduleId}`）与发布门禁（publishOntology error 阻断，诊断列表放 objectData）。手工验证：typical fixture 仅剩提示级诊断。待办：状态死路/cycle 检测（图遍历）、transition-action 一致性深化随 M2-103/105。
 
 ### ONT-M2-103 实现契约校验器
 

@@ -15,6 +15,8 @@ import net.locode.platform.ontology.po.OntologyDependency;
 import net.locode.platform.ontology.po.OntologyObjectIndex;
 import net.locode.platform.ontology.service.OntologyDraftStore;
 import net.locode.platform.ontology.service.OntologyManager;
+import net.locode.platform.ontology.service.OntologyValidationService;
+import net.locode.platform.ontology.validation.OntologyDiagnostic;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,6 +54,8 @@ public class OntologyManagerImpl implements OntologyManager {
     private OntologyActionIndexDao actionIndexDao;
     @Autowired
     private OntologyDependencyDao dependencyDao;
+    @Autowired
+    private OntologyValidationService ontologyValidationService;
 
     @Override
     @Transactional(readOnly = true)
@@ -105,6 +109,17 @@ public class OntologyManagerImpl implements OntologyManager {
         JSONArray objects = merged.getJSONArray("objects");
         if (objects == null || objects.isEmpty()) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "本体定义缺少对象（objects 为空）");
+        }
+        // 发布门禁：error 级诊断阻断发布（诊断列表放入 objectData 供前端展示）；
+        // warning 需确认（M2 后续接入确认留痕），info 仅提示
+        List<OntologyDiagnostic> diagnostics = ontologyValidationService.validate(merged);
+        if (ontologyValidationService.hasBlockingError(diagnostics)) {
+            ObjectException exception = new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "本体定义存在 " + (int) diagnostics.stream()
+                            .filter(d -> OntologyDiagnostic.SEVERITY_ERROR.equals(d.getSeverity())).count()
+                            + " 个 error 级诊断，阻断发布");
+            exception.setObjectData(diagnostics);
+            throw exception;
         }
         JSONObject scope = merged.getJSONObject("scope");
         String topUnit = scope == null ? null : scope.getString("topUnit");

@@ -225,6 +225,29 @@
       "implementation": { "kind": "dde-api", "optApiId": "API_APPROVE_ORDER" },
       "security": { "policy": "order.approve", "risk": "approval", "confirmation": "human-approval" },
       "audit": { "required": true, "eventType": "ORDER_APPROVE" }
+    },
+    {
+      "id": "order.approve",
+      "displayName": "批准订单",
+      "kind": "command",
+      "target": "order",
+      "group": "trading",
+      "effects": [{ "kind": "state", "property": "status", "to": "approved" }],
+      "implementation": { "kind": "dde-api", "optApiId": "API_APPROVE_ORDER" },
+      "security": { "policy": "order.approve", "risk": "approval", "confirmation": "human-approval" },
+      "audit": { "required": true, "eventType": "ORDER_APPROVE" }
+    },
+    {
+      "id": "order.reject",
+      "displayName": "驳回订单",
+      "kind": "command",
+      "target": "order",
+      "group": "trading",
+      "parameters": [{ "id": "comment", "type": "string", "required": true }],
+      "effects": [{ "kind": "state", "property": "status", "to": "rejected" }],
+      "implementation": { "kind": "dde-api", "optApiId": "API_REJECT_ORDER" },
+      "security": { "policy": "order.approve", "risk": "reversible-write", "confirmation": "required" },
+      "audit": { "required": true, "eventType": "ORDER_REJECT" }
     }
   ],
   "policies": [

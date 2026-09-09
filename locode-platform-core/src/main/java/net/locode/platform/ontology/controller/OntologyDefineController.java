@@ -20,6 +20,8 @@ import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.ontology.po.OntologyDefine;
 import net.locode.platform.ontology.service.OntologyManager;
+import net.locode.platform.ontology.service.OntologyValidationService;
+import net.locode.platform.ontology.validation.OntologyDiagnostic;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,6 +52,27 @@ public class OntologyDefineController extends BaseController {
 
     @Autowired
     private ModuleManager moduleManager;
+
+    @Autowired
+    private OntologyValidationService ontologyValidationService;
+
+    @Operation(summary = "校验本体草稿", description = "对合并后的草稿运行结构/引用/语义图校验，"
+            + "返回按 error→warning→info 排序的诊断列表（诊断格式见 m1/ontology-diagnostics-codes.md）")
+    @PostMapping("/draft/validate/{applicationId}/{moduleId}")
+    @WrapUpResponseBody
+    public List<OntologyDiagnostic> validateDraft(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        checkModulePower(applicationId, moduleId, currentUser, false);
+        JSONObject draft = ontologyManager.getMergedDraft(applicationId, moduleId);
+        if (draft == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "未找到模块 " + moduleId + " 的本体草稿");
+        }
+        return ontologyValidationService.validate(draft);
+    }
 
     @Operation(summary = "读取合并后的本体草稿", description = "默认文档与全部分组文档合并为一个逻辑定义，不存在返回 null")
     @GetMapping("/draft/{applicationId}/{moduleId}")
