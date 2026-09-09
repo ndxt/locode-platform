@@ -8,7 +8,7 @@ import { studioStore } from './store';
 
 afterEach(() => {
   cleanup();
-  studioStore.set({ selectedObjectId: 'order', view: 'canvas', drawer: null, wizardOpen: false });
+  studioStore.set({ selectedObjectId: 'order', view: 'canvas', wizardOpen: false });
 });
 
 describe('ontology studio plugin', () => {
@@ -36,14 +36,14 @@ describe('ontology studio plugin', () => {
 });
 
 describe('ontology studio app', () => {
-  it('renders tabs, diagnostics bar and opens requirement drawer', () => {
+  it('renders tabs and diagnostics bar without embedded requirement/agent panels', () => {
     render(<OntologyStudioApp />);
     expect(screen.getByText('本体画布')).toBeTruthy();
     expect(screen.getByText('策略矩阵')).toBeTruthy();
     expect(screen.getByText('ONT-REF-201')).toBeTruthy();
+    // ADR-8：不内嵌需求文档/Agent 阅读或聊天面板
+    expect(screen.queryByText('需求文档')).toBeNull();
     expect(screen.queryByText('Agent 助手')).toBeNull();
-    fireEvent.click(screen.getByText('需求文档'));
-    expect(screen.getByText(/订单中心负责客户下单/)).toBeTruthy();
   });
 
   it('side panel groups objects and selection syncs to store', () => {

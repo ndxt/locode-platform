@@ -1,9 +1,8 @@
 import React from 'react';
-import { FileText } from 'lucide-react';
-import { studioStore, useStudioState, type StudioView } from '../store';
+import { useStudioState, type StudioView } from '../store';
+import { studioStore } from '../store';
 import { OntologyCanvasView } from './OntologyCanvasView';
 import { DiagnosticsBar, LifecycleView, PolicyView, PreviewView, RuntimeView } from './SimpleViews';
-import { RequirementDrawer } from './Drawers';
 import { ReverseModelingWizard } from './ReverseModelingWizard';
 
 const VIEW_TABS: Array<[StudioView, string]> = [
@@ -18,9 +17,11 @@ const VIEW_TABS: Array<[StudioView, string]> = [
  * Ontology Studio 主工作区（M0.1 原型）：五视图 + 需求文档抽屉 + 逆向建模向导 + 诊断栏。
  * Agent 编辑入口复用 IDE 全局 Agent 面板（editor-plugin-agent），本体插件向其暴露
  * ontology.* 命令/工具（M3），不在 Studio 内嵌独立聊天面板。
+ * 需求文档/表结构不设阅读面板（ADR-8）：资料阅读通道面向 Agent；溯源信息在详情面板
+ * "绑定与溯源"页签只读展示，跳转 IDE 现有页面。
  */
 export function OntologyStudioApp() {
-  const { view, drawer, wizardOpen } = useStudioState();
+  const { view, wizardOpen } = useStudioState();
   return (
     <div className="ontology-studio">
       <div className="ont-tabs">
@@ -33,14 +34,6 @@ export function OntologyStudioApp() {
             {label}
           </button>
         ))}
-        <div className="ont-tab-actions">
-          <button
-            className="ont-small-btn"
-            onClick={() => studioStore.set({ drawer: drawer === 'req' ? null : 'req' })}
-          >
-            <FileText size={12} /> 需求文档
-          </button>
-        </div>
       </div>
       <div className="ont-views">
         {view === 'canvas' && <OntologyCanvasView />}
@@ -50,7 +43,6 @@ export function OntologyStudioApp() {
         {view === 'runtime' && <RuntimeView />}
       </div>
       <DiagnosticsBar />
-      {drawer === 'req' && <RequirementDrawer />}
       {wizardOpen && <ReverseModelingWizard />}
     </div>
   );

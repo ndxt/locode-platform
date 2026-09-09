@@ -309,7 +309,7 @@ flowchart LR
 - 工作内容：
   - 并入的前置产出（初稿即可，正式签字仍属 M0 门禁）：ONT-P0-001 术语初稿（视图命名与状态徽章的词源）、ONT-P0-003 的动作风险分级初稿（动作列表色彩规范与确认交互的词源）；两项初稿已于 2026-09-08 完成（见 m0/）；
   - 设计 IDE 左侧导航栏入口：Ontology Studio 图标位于导航最上方（网站地图之上，order 小于 sitemap 的 20），图标建议 lucide `Waypoints`（节点连线，贴合对象/关系语义）；
-  - 制作可交互效果图原型（[m0/ontology-studio-mockup.html](./m0/ontology-studio-mockup.html)），覆盖方案 §13 全部 10 个视图与逆向建模向导；
+  - 制作可交互效果图原型（最终形态为 IDE 内嵌插件 `@shenbi/editor-plugin-ontology`，React 原生实现；首轮独立 HTML 讨论稿已随插件落地废弃删除，历史见 git），覆盖方案 §13 全部 10 个视图与逆向建模向导；
   - 通过效果图评审细化：视图组织（左侧面板分组）、面板布局（画布 + 详情 + 诊断三段式）、状态徽章视觉规范（inferred/已确认/stale/broken）、动作风险等级色彩规范（与 m0/permission-matrix-and-action-risk.md §2 一致）；
   - 评审结论回写方案 §13、M1 Schema 决策（面板字段反向细化 Schema）和 M6 任务（ONT-M6-001 至 ONT-M6-008）。
 - UI 决策记录（2026-09-08，评审中）：
@@ -317,7 +317,7 @@ flowchart LR
   - 双通道编辑：本体编辑 = 人工编辑 + Agent 编辑，Agent 通道为一等能力；Agent 只写草稿、必附语义差异（diff）与依据、人工确认后生效，不具备授权能力；**Agent 入口复用 IDE 全局 Agent 面板（editor-plugin-agent / ai-chat），Studio 不内嵌独立聊天按钮/面板**——本体插件向全局 Agent 暴露 ontology.* 命令与上下文（M3 的 MCP 工具走同一草稿通道）；
   - 逆向建模表结构可视：向导第一步的表清单直接展示 f_meta_table/f_meta_column 结构（列名/类型/注释/主键，可展开），勾选即选定建模范围，不需要离开向导去查表结构；
   - 分组（Group）：对象过多时按业务子域分组（如 OA 的"报销""考勤与考评"）；分组是一级语义概念——本体 JSON 顶层 `groups` 清单，对象/关系/动作单归属 `group` 字段，进 M1 Schema；LLM 建模按表前缀/业务背景建议候选分组（inferred）；侧栏树按组折叠、画布按组过滤、搜索按组限定；组折叠状态与画布坐标是视图状态，不进语义 diff；
-  - 技术栈对齐：Studio 前端与其他编辑器插件同栈——React 19 + TypeScript + editor-plugin-api 协议 + @xyflow/react 画布 + lucide-react 图标 + 插件内作用域样式（ont- 前缀），不用 iframe 内嵌独立 HTML（iframe 仅为首轮讨论过渡，已废弃）；document/model-design/m0/ontology-studio-mockup.html 保留为首轮讨论快照；
+  - 技术栈对齐：Studio 前端与其他编辑器插件同栈——React 19 + TypeScript + editor-plugin-api 协议 + @xyflow/react 画布 + lucide-react 图标 + 插件内作用域样式（ont- 前缀），不用 iframe 内嵌独立 HTML（首轮 HTML 讨论稿已废弃删除）；
   - IDE 内嵌：原型以 `@shenbi/editor-plugin-ontology` 插件植入真实 IDE（导航最上方，order=10 位于网站地图之上）；M6 替换为真实实现时入口注册保持不变。
 - 交付物：
   - 交互原型 HTML；

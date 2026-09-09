@@ -1,19 +1,16 @@
 import { useSyncExternalStore } from 'react';
 
-export type DrawerKind = 'req' | null;
 export type StudioView = 'canvas' | 'lifecycle' | 'policy' | 'preview' | 'runtime';
 
 export interface StudioState {
   selectedObjectId: string;
   view: StudioView;
-  drawer: DrawerKind;
   wizardOpen: boolean;
 }
 
 let state: StudioState = {
   selectedObjectId: 'order',
   view: 'canvas',
-  drawer: null,
   wizardOpen: false,
 };
 
