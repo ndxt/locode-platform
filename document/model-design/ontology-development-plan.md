@@ -503,14 +503,15 @@ flowchart LR
 - 负责人：后端负责人、AI/MCP 负责人
 - 依赖：M1 完成
 - 预计：5 人日
+- **定位修订（2026-09-09）：不做语义猜测**——动作语义生成归 AI Agent（以本体为输入，EXT-001）；本适配器职责收敛为两类事实服务：① 存量实现清单（模块内已有 DDE API 的事实字段：optApiId/optName/optDesc/routeUrl/taskType/apiTag/发布时间），供逆向建模选择绑定、避免重复造轮子（工件复用率）；② 绑定对账（optApiId 存在性校验，支撑漂移检测与影响分析）。
 - 建议类：
   - DdeOntologyBindingAdapter；
   - DdeActionContractMapper；
   - DdeOutputObjectMapper。
 - 工作内容：
-  - 读取 OptApiInfo 的 optName、optDesc、apiTag、taskType；
-  - 读取 extProps/schemaProps 的输入和返回契约；
-  - 识别 query、command、workflow-trigger 候选；
+  - 输出模块 API 存量清单（事实字段，不含语义推断）；
+  - 实现绑定存在性对账（isImplementationAvailable）；
+  - 读取 extProps/schemaProps 的输入和返回契约（供 Agent 绑定与发布前对账使用，不做规则化语义识别）；
   - 将 API 参数映射到对象属性或 action parameter；
   - 将 API 返回结构映射到对象、列表或结果类型；
   - 只引用 OptApiInfo/OptApiDraft ID，不复制 dataOptDescJson。
@@ -518,6 +519,7 @@ flowchart LR
   - 未发布 API 只能成为草稿实现，不能成为生产 action；
   - 参数类型不兼容时校验失败；
   - API 删除或禁用后动作变为 broken。
+- 进度（2026-09-09）：`DdeOntologyBindingAdapter` 已按修订后定位实现——`listApiInventory(moduleId)` 存量清单 + `isImplementationAvailable(optApiId)` 绑定对账；编译通过。参数/返回契约对账（DdeActionContractMapper）随 M2-103 实现契约校验器补齐。
 
 ### ONT-M2-003 工作流生命周期适配器
 
@@ -535,6 +537,7 @@ flowchart LR
   - 本体生命周期可以跳转到原流程设计；
   - FlowInfo 发布新版本时旧本体版本仍能解释旧实例；
   - 缺少流程版本或子流程时产生依赖错误。
+- 进度（2026-09-09）：`WorkflowOntologyBindingAdapter` 已实现生命周期骨架生成——取模块每个 flowCode 最新正式版本（flowVersion>0 且 NORMAL/PUBLISHED），nodeList → 状态集合、transList → transitions（action 留空待绑定）、firstNodeId → initial；目标对象与状态字段留空待指派，全部 rule-import + inferred。编译通过。NodeInfo 角色/权限表达式映射随 M2-104 权限校验器补齐。
 
 ### ONT-M2-004 页面投影适配器
 
@@ -550,6 +553,8 @@ flowchart LR
 - 验收：
   - 页面投影只读时不改变原页面；
   - 页面字段映射缺失时显示诊断而不是静默忽略。
+- **定位修订（2026-09-09）**：与 M2-002 同口径——不做语义猜测；职责为页面存量清单 + 投影绑定对账。
+- 进度（2026-09-09）：`PageOntologyBindingAdapter` 已按修订后定位实现——`listPageInventory(moduleId)` + `isProjectionAvailable(pageId)`；编译通过。字段/按钮映射记录属投影生成（M4）与 Agent 绑定阶段。
 
 ### ONT-M2-005 统一来源和依赖索引
 

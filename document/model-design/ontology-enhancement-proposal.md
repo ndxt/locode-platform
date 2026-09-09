@@ -1083,7 +1083,7 @@ AI 生成的任何工件都应带有：
 
 交互上应支持：
 
-- 需求文档常驻联动：requirement 文档按章节展示，段落与本体元素双向溯源，段落可触发生成候选（2026-09-08 增补）；
+- 需求文档与表结构溯源联动：本体元素展示需求段落（requirementRef）与来源工件引用，点击跳转 IDE 现有页面阅读；Studio 不内嵌阅读面板，资料阅读通道面向 Agent（上下文服务/MCP 工具）（2026-09-08 增补，2026-09-09 修订 ADR-8）；
 - 双通道编辑：人工编辑与 Agent 编辑等价，Agent 变更只写草稿、附语义差异与依据、人工确认后生效；Agent 入口复用 IDE 全局 Agent 面板，Studio 不内嵌聊天面板（2026-09-08 增补并修订）；
 - 从表、API、流程反向创建对象候选；
 - 拖拽连接对象并生成候选 Link；
@@ -1202,10 +1202,10 @@ AI 生成的任何工件都应带有：
 2. MetaColumn.fieldLabelName/columnComment → 属性显示名和描述；
 3. 主键字段 → 对象键候选；
 4. MetaRelation → Link 候选；
-5. OptApiInfo.optName/optDesc/apiTag/taskType → Query/Command 候选；
-6. API 请求/返回 schema → 动作参数和效果候选；
-7. FlowInfo、状态字段和节点转换 → Lifecycle 候选；
-8. 页面标题、数据结构和动作 → Projection 候选；
+5. OptApiInfo/DDE API → 存量实现清单与绑定对账（不做语义猜测，2026-09-09 修订）；动作语义归 Agent 生成；
+6. API 请求/返回 schema → 发布前契约对账输入（ONT-IMPL-401），不做规则化候选；
+7. FlowInfo、状态字段和节点转换 → Lifecycle 骨架候选（节点/转换是结构事实；目标对象、状态字段、动作绑定待指派）；
+8. 页面 → 存量页面清单与投影绑定对账（不做语义猜测，2026-09-09 修订）；投影语义归 Agent 生成；
 9. RoleFormula、OptDataScope、RolePower → Policy 引用候选；
 10. LLM 辅助生成：由大模型基于 tableSummary、字段注释、API 描述和需求文档生成对象/属性/动作/状态候选，必须标注 inferred、附假设与置信度，并由用户确认；低置信度候选不进入 AI 上下文。
 
