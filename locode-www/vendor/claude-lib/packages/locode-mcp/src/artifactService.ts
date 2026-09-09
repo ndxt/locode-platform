@@ -441,6 +441,45 @@ export class LocodeArtifactService {
     }
   }
 
+  // ---- Ontology（本体层只读工具，M3-003；全部只读已发布版本或草稿诊断，不产生副作用）----
+
+  /** 本体紧凑摘要（对象/动作），供 AI 意图检索 */
+  async getOntologySummary(ontologyId: string): Promise<unknown> {
+    return await this.client.request(
+      `/app/ontology/context/summary/${encodeURIComponent(ontologyId)}`,
+    );
+  }
+
+  /** 对象详情上下文（属性 hide 除外、关系、动作、生命周期） */
+  async getOntologyObjectFull(ontologyId: string, objectId: string): Promise<unknown> {
+    return await this.client.request(
+      `/app/ontology/context/full/${encodeURIComponent(ontologyId)}/${encodeURIComponent(objectId)}`,
+    );
+  }
+
+  /** 对象一跳关系邻域 */
+  async getOntologyNeighborhood(ontologyId: string, objectId: string): Promise<unknown> {
+    return await this.client.request(
+      `/app/ontology/context/neighborhood/${encodeURIComponent(ontologyId)}/${encodeURIComponent(objectId)}`,
+    );
+  }
+
+  /** 校验模块合并草稿，返回 ONT-* 诊断列表（error→warning→info） */
+  async validateOntologyDraft(applicationId: string, moduleId: string): Promise<unknown> {
+    return await this.client.request(
+      `/app/ontology/draft/validate/${encodeURIComponent(applicationId)}/${encodeURIComponent(moduleId)}`,
+      { method: 'POST' },
+    );
+  }
+
+  /** 漂移检测：来源工件变更的 stale/broken 诊断（只诊断不修改） */
+  async detectOntologyDrift(applicationId: string, moduleId: string): Promise<unknown> {
+    return await this.client.request(
+      `/app/ontology/draft/drift/${encodeURIComponent(applicationId)}/${encodeURIComponent(moduleId)}`,
+      { method: 'POST' },
+    );
+  }
+
   private async loadApplicationContext(): Promise<LocodeApplicationContext> {
     const [application, modules, applicationMap] = await Promise.all([
       this.getApplicationInfo(),

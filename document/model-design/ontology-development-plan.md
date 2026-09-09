@@ -798,6 +798,7 @@ ontology.get_impact
 - 验收：
   - 使用同一业务问题，Agent 能先搜索对象/动作，再请求详细契约；
   - 工具调用不产生生产副作用。
+- 进度（2026-09-09，待验证）：locode-mcp 新增 5 个只读工具——`mcp__locode_ontology__summary/full/neighborhood`（已发布版本上下文，经后端 `/app/ontology/context/*`）、`mcp__locode_ontology__validate/drift`（草稿校验与漂移诊断）；工具定义/服务方法/处理器分发齐备，包类型检查通过；既有 17 个失败用例与 HEAD 一致（存量问题，与本次无关）。待办：响应带 ontologyVersion、越权过滤的端到端验证（需运行环境）。
 
 ### ONT-M3-004 locode-bridge 工具接入
 

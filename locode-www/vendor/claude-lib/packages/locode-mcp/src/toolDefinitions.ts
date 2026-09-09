@@ -1,4 +1,9 @@
 export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
+export const LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME = 'mcp__locode_ontology__summary';
+export const LOCODE_ONTOLOGY_FULL_TOOL_NAME = 'mcp__locode_ontology__full';
+export const LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME = 'mcp__locode_ontology__neighborhood';
+export const LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME = 'mcp__locode_ontology__validate';
+export const LOCODE_ONTOLOGY_DRIFT_TOOL_NAME = 'mcp__locode_ontology__drift';
 export const LOCODE_APPLICATION_MAP_GET_TOOL_NAME = 'mcp__locode_application_map__get';
 export const LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME = 'mcp__locode_application_map__validate';
 export const LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME = 'mcp__locode_application_map__stage';
@@ -272,6 +277,75 @@ const LOCODE_BASE_TOOLS: Array<{
     description:
       'Read Locode application context, modules, current page/api/flow/react-page drafts, default module ids, and available locode skills.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME,
+    description:
+      'Read the compact summary of a published business ontology (objects with ids/labels/aliases/keys/groups and actions with kind/risk/target). Inferred elements and hide-sensitive properties are excluded. Use this first for intent retrieval before drilling into full/neighborhood.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ontologyId: { type: 'string' },
+      },
+      required: ['ontologyId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_FULL_TOOL_NAME,
+    description:
+      'Read one ontology object in full: properties (hide-sensitive excluded), links, related actions and lifecycle from the published ontology version.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ontologyId: { type: 'string' },
+        objectId: { type: 'string' },
+      },
+      required: ['ontologyId', 'objectId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME,
+    description:
+      'Read the one-hop neighborhood of an ontology object: links with direction/cardinality and neighbor object summaries from the published ontology version.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ontologyId: { type: 'string' },
+        objectId: { type: 'string' },
+      },
+      required: ['ontologyId', 'objectId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME,
+    description:
+      'Validate the merged ontology draft of a module (structure/reference/semantic graph/implementation/policy checks). Returns diagnostics sorted error→warning→info with stable codes (ONT-*) and optional autofix suggestions.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        applicationId: { type: 'string' },
+        moduleId: { type: 'string' },
+      },
+      required: ['applicationId', 'moduleId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_DRIFT_TOOL_NAME,
+    description:
+      'Detect source drift for a module ontology draft: deleted tables/columns/relations/APIs (broken), column type or API version changes (stale), requirement section content changes (info-level). Diagnostics only; never modifies the ontology.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        applicationId: { type: 'string' },
+        moduleId: { type: 'string' },
+      },
+      required: ['applicationId', 'moduleId'],
+      additionalProperties: false,
+    },
   },
   {
     name: LOCODE_APPLICATION_MAP_GET_TOOL_NAME,

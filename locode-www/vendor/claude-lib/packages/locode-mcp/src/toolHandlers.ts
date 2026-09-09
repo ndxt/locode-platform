@@ -57,6 +57,11 @@ import {
   LOCODE_ID_GENERATE_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
   LOCODE_MENU_LIST_TOOL_NAME,
+  LOCODE_ONTOLOGY_DRIFT_TOOL_NAME,
+  LOCODE_ONTOLOGY_FULL_TOOL_NAME,
+  LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME,
+  LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME,
+  LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME,
   LOCODE_MENU_STAGE_TOOL_NAME,
   LOCODE_MENU_VALIDATE_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
@@ -233,6 +238,56 @@ async function executeLocodeArtifactToolInternal(
     };
   }
   if (name === LOCODE_CONTEXT_GET_TOOL_NAME) return await service.getContext();
+  // Ontology 本体只读工具（M3-003）：已发布版本上下文 + 草稿校验/漂移诊断，均无写副作用
+  if (name === LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.ontologyId !== 'string' || !parsed.ontologyId.trim()) {
+      throw new Error('ontologyId is required.');
+    }
+    return await service.getOntologySummary(parsed.ontologyId.trim());
+  }
+  if (name === LOCODE_ONTOLOGY_FULL_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.ontologyId !== 'string' || !parsed.ontologyId.trim()) {
+      throw new Error('ontologyId is required.');
+    }
+    if (typeof parsed.objectId !== 'string' || !parsed.objectId.trim()) {
+      throw new Error('objectId is required.');
+    }
+    return await service.getOntologyObjectFull(parsed.ontologyId.trim(), parsed.objectId.trim());
+  }
+  if (name === LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.ontologyId !== 'string' || !parsed.ontologyId.trim()) {
+      throw new Error('ontologyId is required.');
+    }
+    if (typeof parsed.objectId !== 'string' || !parsed.objectId.trim()) {
+      throw new Error('objectId is required.');
+    }
+    return await service.getOntologyNeighborhood(parsed.ontologyId.trim(), parsed.objectId.trim());
+  }
+  if (name === LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.moduleId !== 'string' || !parsed.moduleId.trim()) {
+      throw new Error('moduleId is required.');
+    }
+    const applicationId =
+      typeof parsed.applicationId === 'string' && parsed.applicationId.trim()
+        ? parsed.applicationId.trim()
+        : service.applicationId;
+    return await service.validateOntologyDraft(applicationId, parsed.moduleId.trim());
+  }
+  if (name === LOCODE_ONTOLOGY_DRIFT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.moduleId !== 'string' || !parsed.moduleId.trim()) {
+      throw new Error('moduleId is required.');
+    }
+    const applicationId =
+      typeof parsed.applicationId === 'string' && parsed.applicationId.trim()
+        ? parsed.applicationId.trim()
+        : service.applicationId;
+    return await service.detectOntologyDrift(applicationId, parsed.moduleId.trim());
+  }
   if (name === LOCODE_APPLICATION_MAP_GET_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
     return await service.getApplicationMap({
