@@ -196,6 +196,12 @@ document/mcp/
 | M6 Ontology Studio | 第 12-19 周 | 前端对象/关系/动作/诊断编辑器 | M1、Schema 完成 | 业务人员可完成试点维护 |
 | M7 灰度和推广 | 第 20-24 周 | 指标、文档、回滚、试点复盘 | M3-M6 完成 | 试点上线并可关闭回退 |
 
+里程碑进度（2026-09-09）：
+
+- M0：四份决策文档初稿完成（[m0/](./m0/)），待业务签字三项（试点选定、自动执行写动作白名单、术语与令牌参数确认）；
+- M0.1：效果图与 React 原生插件完成（`@shenbi/editor-plugin-ontology`，IDE 导航最上方），UI 决策已回写方案 §13 与 M1 Schema；
+- M1：**定义层契约与后端持久化全部完成，代码级达成退出门禁（可保存/读取草稿，REST 入口 `/app/ontology/draft/*` 已提前落地）**——M1-001/002/003 待评审，M1-004/006 待验证（编译通过），M1-005 p10 脚本 MySQL 测试库已验证、开发库待执行；剩余事项：后端测试框架引入后补验收用例。
+
 依赖关系：
 
 ~~~mermaid
@@ -414,7 +420,7 @@ flowchart LR
 - 依赖：ONT-M1-004
 - 预计：4 人日
 - DDL 口径：[ontology-storage-design.md](./ontology-storage-design.md) §3/§4，落 `document/sql/p10_create_f_ontology.sql`
-- 进度（2026-09-09，待执行）：[p10_create_f_ontology.sql](../sql/p10_create_f_ontology.sql) 已就绪（4 张新表 + 回滚语句），`document/createTables.sql` 与 `locode-background-apis/src/test/resources/schema.sql` 已同步；**待执行**：开发库执行 p10、H2 与 MySQL 测试库验证（§9.0）。
+- 进度（2026-09-09）：[p10_create_f_ontology.sql](../sql/p10_create_f_ontology.sql) 已就绪（4 张新表 + 回滚语句），`document/createTables.sql` 与 `locode-background-apis/src/test/resources/schema.sql` 已同步；**MySQL 专用测试库（192.168.137.63:30308/test）已执行并验证通过**（4 表建表成功，主键/索引/默认值符合 DDL）；待办：开发库执行 p10、H2 冒烟（随后端测试框架引入后补）。
 - 工作内容：
   - 增加 F_ONTOLOGY_DEFINE；
   - 增加对象、动作和依赖索引表；
@@ -726,6 +732,7 @@ POST   /ontology/draft/{ontologyId}/publish
   - 开发者可以编辑草稿；
   - 只有授权角色可以 approve/publish；
   - 接口无法读取其他租户的本体。
+- 进度（2026-09-09，部分提前完成）：为闭合 M1 退出门禁（可保存/读取草稿），草稿读写与发布子集已提前落地——`OntologyDefineController`（`/app/ontology`）：`GET/PUT /draft/{applicationId}/{moduleId}`（合并草稿读、baseVersion 乐观保存）、`POST /publish/{applicationId}/{moduleId}`、`GET /published/{ontologyId}`、`GET /versions/{ontologyId}`；权限沿用文档控制器口径（读=租户成员，写=开发者），操作日志 module=ontology。platform-core 与 background-apis 编译通过。说明：实际 URL 形态与上表建议不同（按应用/模块寻址而非 ontologyId 寻址，与文档表 API 一致）；validate/impact/stage/approve/删除 待 M2 校验器接入后补齐。
 
 ### ONT-M3-002 本体 Meta Controller
 

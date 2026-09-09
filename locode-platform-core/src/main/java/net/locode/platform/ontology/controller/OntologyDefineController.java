@@ -1,0 +1,166 @@
+package net.locode.platform.ontology.controller;
+
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.application.service.ModuleManager;
+import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.common.WebOptUtils;
+import net.locode.platform.framework.controller.BaseController;
+import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.ontology.po.OntologyDefine;
+import net.locode.platform.ontology.service.OntologyManager;
+import net.locode.platform.system.po.UserInfo;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+import java.util.List;
+
+/**
+ * 本体定义接口（M1：草稿读写 + 发布 + 版本查询）。
+ * 语义校验、上下文检索与 MCP 工具在 M2/M3 接入；运行时对象查询与动作在 M5。
+ */
+@Tag(name = "业务本体定义接口", description = "本体草稿读写、发布与版本查询")
+@Controller
+@RequestMapping("/app/ontology")
+public class OntologyDefineController extends BaseController {
+
+    @Autowired
+    private OntologyManager ontologyManager;
+
+    @Autowired
+    private ApplicationManager applicationManager;
+
+    @Autowired
+    private ModuleManager moduleManager;
+
+    @Operation(summary = "读取合并后的本体草稿", description = "默认文档与全部分组文档合并为一个逻辑定义，不存在返回 null")
+    @GetMapping("/draft/{applicationId}/{moduleId}")
+    @WrapUpResponseBody
+    public JSONObject getDraft(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        checkModulePower(applicationId, moduleId, currentUser, false);
+        return ontologyManager.getMergedDraft(applicationId, moduleId);
+    }
+
+    @Operation(summary = "保存本体草稿", description = "body: {groupId?, baseVersion, definition}；乐观并发冲突报 ONT-VER-301")
+    @PutMapping("/draft/{applicationId}/{moduleId}")
+    @WrapUpResponseBody
+    public JSONObject saveDraft(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
+            @RequestBody JSONObject body,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        checkModulePower(applicationId, moduleId, currentUser, true);
+        JSONObject definition = body.getJSONObject("definition");
+        if (definition == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "本体定义（definition）不能为空");
+        }
+        ontologyManager.saveDraft(applicationId, moduleId, body.getString("groupId"),
+                definition, body.getLongValue("baseVersion"), currentUser.getUserCode());
+        logOperation(applicationId, "save", "保存本体草稿：" + definition.getString("ontologyId"),
+                currentUser, request);
+        // 返回最新草稿（含递增后的版本号），供前端更新 baseVersion
+        return ontologyManager.getMergedDraft(applicationId, moduleId);
+    }
+
+    @Operation(summary = "发布本体", description = "合并草稿快照为新版本（不可变）并重建索引，同事务")
+    @PostMapping("/publish/{applicationId}/{moduleId}")
+    @WrapUpResponseBody
+    public OntologyDefine publishOntology(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        checkModulePower(applicationId, moduleId, currentUser, true);
+        OntologyDefine define = ontologyManager.publishOntology(
+                applicationId, moduleId, currentUser.getUserCode());
+        logOperation(applicationId, "publish",
+                "发布本体：" + define.getOntologyId() + " v" + define.getVersion(), currentUser, request);
+        return define;
+    }
+
+    @Operation(summary = "读取最新已发布版本", description = "不存在返回 null；运行时使用已发布版本，草稿不参与运行时")
+    @GetMapping("/published/{ontologyId}")
+    @WrapUpResponseBody
+    public OntologyDefine getLatestPublished(
+            @Parameter(description = "本体ID", required = true) @PathVariable String ontologyId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        OntologyDefine define = ontologyManager.getLatestPublished(ontologyId);
+        if (define != null) {
+            checkApplicationPower(define.getApplicationId(), currentUser, false);
+        }
+        return define;
+    }
+
+    @Operation(summary = "本体发布版本列表", description = "新版本在前")
+    @GetMapping("/versions/{ontologyId}")
+    @WrapUpResponseBody
+    public List<OntologyDefine> listVersions(
+            @Parameter(description = "本体ID", required = true) @PathVariable String ontologyId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        List<OntologyDefine> versions = ontologyManager.listVersions(ontologyId);
+        if (versions != null && !versions.isEmpty()) {
+            checkApplicationPower(versions.get(0).getApplicationId(), currentUser, false);
+        }
+        return versions;
+    }
+
+    private void checkModulePower(String applicationId, String moduleId,
+                                  UserInfo currentUser, boolean needWrite) {
+        ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);
+        if (moduleInfo == null || !StringUtils.equals(applicationId, moduleInfo.getApplicationId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.604.module_not_found"));
+        }
+        checkApplicationPower(applicationId, currentUser, needWrite);
+    }
+
+    private void checkApplicationPower(String applicationId, UserInfo currentUser, boolean needWrite) {
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
+        if (applicationInfo == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        if (needWrite) {
+            SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(),
+                    applicationId, currentUser.getUserCode());
+        } else {
+            SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
+        }
+    }
+
+    private void logOperation(String applicationId, String method, String content,
+                              UserInfo currentUser, HttpServletRequest request) {
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
+        OperationLogCenter.log(OperationLog.create()
+                .module("ontology").method(method)
+                .user(currentUser.getUserCode())
+                .topUnit(applicationInfo != null ? applicationInfo.getTopUnit() : null)
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .content(content + "（模块：" + applicationId + "）"));
+    }
+}
