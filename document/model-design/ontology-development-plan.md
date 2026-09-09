@@ -313,7 +313,7 @@ flowchart LR
   - 通过效果图评审细化：视图组织（左侧面板分组）、面板布局（画布 + 详情 + 诊断三段式）、状态徽章视觉规范（inferred/已确认/stale/broken）、动作风险等级色彩规范（与 m0/permission-matrix-and-action-risk.md §2 一致）；
   - 评审结论回写方案 §13、M1 Schema 决策（面板字段反向细化 Schema）和 M6 任务（ONT-M6-001 至 ONT-M6-008）。
 - UI 决策记录（2026-09-08，评审中）：
-  - 需求文档联动：需求文档（F_APPLICATION_DOCUMENT 的 requirement 文档）作为 Studio 常驻抽屉面板，按章节展示，段落与本体元素双向溯源（段落 hash 记入 Provenance），每段提供"从本段生成候选"——正向建模入口，与逆向建模向导对称；
+  - 需求文档联动（2026-09-09 修订，ADR-8）：**Studio 不内嵌需求文档阅读面板**——需求文档与表结构是 Agent 的建模输入（上下文服务/MCP 工具），人工阅读走 IDE 现有的需求文档维护页与表结构设计页；溯源信息（requirementRef 段落引用、来源绑定）在详情面板"绑定与溯源"只读展示，点击跳转 IDE 对应页面；正向建模入口（从需求段落生成候选）由全局 Agent 面板经 ontology.* 工具触发，不设 Studio 按钮；
   - 双通道编辑：本体编辑 = 人工编辑 + Agent 编辑，Agent 通道为一等能力；Agent 只写草稿、必附语义差异（diff）与依据、人工确认后生效，不具备授权能力；**Agent 入口复用 IDE 全局 Agent 面板（editor-plugin-agent / ai-chat），Studio 不内嵌独立聊天按钮/面板**——本体插件向全局 Agent 暴露 ontology.* 命令与上下文（M3 的 MCP 工具走同一草稿通道）；
   - 逆向建模表结构可视：向导第一步的表清单直接展示 f_meta_table/f_meta_column 结构（列名/类型/注释/主键，可展开），勾选即选定建模范围，不需要离开向导去查表结构；
   - 分组（Group）：对象过多时按业务子域分组（如 OA 的"报销""考勤与考评"）；分组是一级语义概念——本体 JSON 顶层 `groups` 清单，对象/关系/动作单归属 `group` 字段，进 M1 Schema；LLM 建模按表前缀/业务背景建议候选分组（inferred）；侧栏树按组折叠、画布按组过滤、搜索按组限定；组折叠状态与画布坐标是视图状态，不进语义 diff；
@@ -561,6 +561,7 @@ flowchart LR
   - 建立 Action → API/Flow/Function；
   - 建立 Projection → Page/API/Flow；
   - 建立 Policy → RoleFormula/OptDataScope/RolePower；
+  - 建立 元素 → requirement 章节（requirementRef：toType=requirement，toId=docId:sectionId，hash 口径见 [m1/requirement-traceability.md](./m1/requirement-traceability.md)，2026-09-09 增补）；
   - 提供正向和反向查询。
 - 验收：
   - 给定任意来源工件能查询受影响的本体元素；
@@ -576,6 +577,7 @@ flowchart LR
   - 在读取、发布前和定时任务中执行验证；
   - 定义 verified、stale、broken、inferred；
   - 区分可自动修复和必须人工确认的变化；
+  - 需求章节漂移：requirementRef hash 对比（归一化函数单点实现 `RequirementSectionHash`），产出 ONT-BIND-120/121 提示级诊断（ADR-9：不阻断）（2026-09-09 增补）；
   - 输出影响对象、页面、API、流程和 MCP 工具。
 - 验收：
   - 删除列、改类型、删 API、改流程版本均能触发诊断；

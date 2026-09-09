@@ -485,10 +485,10 @@
         "verifiedBy": { "type": "string" },
         "requirementRef": {
           "type": "object",
-          "description": "需求来源：requirement 文档段落溯源",
+          "description": "需求来源：requirement 文档章节溯源。sectionId 为锚点 ID（无锚点时标题文本兜底），hash 为章节正文归一化 MD5；口径见 m1/requirement-traceability.md",
           "properties": {
             "docId": { "type": "string" },
-            "section": { "type": "string" },
+            "sectionId": { "type": "string" },
             "hash": { "type": "string" }
           },
           "additionalProperties": false

@@ -267,13 +267,13 @@
         "status": "verified",
         "confidence": 1.0,
         "verifiedAt": "2026-09-08T02:00:00Z",
-        "requirementRef": { "docId": "req001", "section": "§2 客户管理", "hash": "3d09a1" }
+        "requirementRef": { "docId": "req001", "sectionId": "sec-customer-mgmt", "hash": "3d09a1" }
       },
       "order": {
         "source": "user-confirmed",
         "status": "verified",
         "confidence": 1.0,
-        "requirementRef": { "docId": "req001", "section": "§3 订单流程", "hash": "7c21e9" }
+        "requirementRef": { "docId": "req001", "sectionId": "sec-order-flow", "hash": "7c21e9" }
       },
       "orderItem": {
         "source": "llm-inferred",

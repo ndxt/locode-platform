@@ -67,6 +67,8 @@
 | ONT-SCH-101 | error | 结构校验失败：{ajvPath} {ajvMessage} | — | ajv/everit 错误映射，path 用 instancePath |
 | ONT-BIND-110 | warning | 来源 {table}.{column} 类型已变更（stale） | `sync-binding-hash` | 效果图已用 |
 | ONT-BIND-111 | warning | 来源 {artifact} 内容 hash 与绑定不一致（stale） | `sync-binding-hash` | 漂移检测 |
+| ONT-BIND-120 | info | 需求段落 {sectionId} 内容已变化，请复核 | `sync-requirement-hash` | 需求溯源（ADR-9：提示级，不阻断） |
+| ONT-BIND-121 | warning | 需求引用 {sectionId} 匹配失败（锚点与标题均失效），请重新绑定 | — | 需求溯源 |
 | ONT-REF-201 | error | 引用的 {artifactType} {artifactId} 已删除（broken） | `remove-dangling-implementation`（降级为 manual 绑定） | 效果图已用 |
 | ONT-REF-202 | error | 悬空引用：{path} 指向不存在的 {targetKind} {targetId} | `remove-dangling-ref` | link.from/to、transition.action、enumRef、functionRef、policyRef、group |
 | ONT-REF-203 | warning | {path} 引用了 inferred 状态的元素 {targetId} | — | 发布检查升为 error |
@@ -87,6 +89,7 @@
 | --- | --- | --- | --- |
 | `add-key-property` | ONT-SEM-023 | 以来源表主键列补 key.properties | 低 |
 | `sync-binding-hash` | ONT-BIND-110/111 | 接受来源当前 hash/类型快照，状态置 verified | 中（需展示差异） |
+| `sync-requirement-hash` | ONT-BIND-120 | 接受需求段落当前 hash，状态置 verified | 低（提示级） |
 | `remove-dangling-ref` | ONT-REF-202 | 删除悬空引用字段 | 中 |
 | `remove-dangling-implementation` | ONT-REF-201 | 实现绑定降级为 manual 并标记待补 | 中 |
 | `set-confirmation-required` | ONT-POL-031 | confirmation 置 required | 低 |
