@@ -41,6 +41,7 @@ import net.locode.platform.system.service.CodeVerifyManager;
 import net.locode.platform.system.service.UserAuthManager;
 import net.locode.platform.system.utils.LoginUtil;
 import net.locode.platform.system.utils.UserInfoUtil;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -157,6 +158,18 @@ public class AuthController extends BaseController {
     public JSONObject login(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
         LoginUtil.verifyCheckCode(request, loginInfo.getCheckCode());
         // 记录日志 - 登录
+        loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
+        loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
+        UserInfo userInfo = userAuthManager.userLogin(loginInfo, request);
+        return UserInfoUtil.toJsonWithoutSensitive(userInfo);
+    }
+
+    @Operation(summary = "测试用户登录", description = "登录名只能是 codefan、zk、tr")
+    @RequestMapping(value = "/testLogin", method = RequestMethod.POST)
+    @WrapUpResponseBody
+    public JSONObject loginTest(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
+        //LoginUtil.verifyCheckCode(request, loginInfo.getCheckCode());
+        assert Strings.CS.equalsAny(loginInfo.getUsername(), "codefan", "zk", "tr");
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
         UserInfo userInfo = userAuthManager.userLogin(loginInfo, request);

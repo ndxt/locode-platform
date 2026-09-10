@@ -173,6 +173,7 @@ public class PersonalSettingController extends BaseController {
         codeVerifyManager.checkVerifyCode(userInfoDto, false);
         LoginDto loginDto = new LoginDto();
         loginDto.setUserCode(userInfo.getUserCode());
+        loginDto.setNewPassword(userInfoDto.getNewPassword());
         userInfoManager.changeUserPassword(loginDto, 3);
         OperationLogCenter.log(OperationLog.create()
             .module("user").method("changePassword")
