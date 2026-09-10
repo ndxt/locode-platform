@@ -132,3 +132,9 @@ ONT-M2-001 表和字段绑定适配器 的作用我能理解，因为我们需�
 其他的ONT-M2-002 DDE API 绑定适配器、ONT-M2-003 工作流生命周期适配器、ONT-M2-004 页面投影适配器 用来干什么？
 
 生成数据库表结构、页面、DDE API 和工作流 都适用现有的AI Agents的能力，只是通过输入本体层概念提高准确性。
+
+开发库已经执行  p10 ，（locode-background-apis）已启动， 试点使用 topUnit ： Txuy9xgj ，applicationId：P5r46zx8 ， moduleId：P5r46zx8_7jFPWQVQThagZUqYdhB9Sg， docId：09d3926f770a82d58055761849f9563e 对应的 tableDesign 文档
+
+我添加了一个测试登录接口
+/sys/auth/testLogin 
+登录信息 username ：codefan  password ： abc@Loco1 
