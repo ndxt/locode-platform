@@ -200,7 +200,7 @@ document/mcp/
 
 - M0：四份决策文档初稿完成（[m0/](./m0/)），待业务签字三项（试点选定、自动执行写动作白名单、术语与令牌参数确认）；
 - M0.1：效果图与 React 原生插件完成（`@shenbi/editor-plugin-ontology`，IDE 导航最上方），UI 决策已回写方案 §13 与 M1 Schema；
-- M1：**定义层契约与后端持久化全部完成，代码级达成退出门禁（可保存/读取草稿，REST 入口 `/app/ontology/draft/*` 已提前落地）**——M1-001/002/003 待评审，M1-004/006 待验证（编译通过），M1-005 p10 脚本 MySQL 测试库已验证、开发库待执行；剩余事项：后端测试框架引入后补验收用例。
+- M1：**定义层契约与后端持久化全部完成，代码级达成退出门禁（可保存/读取草稿，REST 入口 `/app/ontology/draft/*` 已提前落地）**——M1-001/002/003 待评审，M1-004/006 待验证（编译通过），M1-005 p10/p11 脚本已在 MySQL 测试库和开发库执行；剩余事项：后端测试框架引入后补验收用例。
 
 依赖关系：
 
@@ -420,7 +420,7 @@ flowchart LR
 - 依赖：ONT-M1-004
 - 预计：4 人日
 - DDL 口径：[ontology-storage-design.md](./ontology-storage-design.md) §3/§4，落 `document/sql/p10_create_f_ontology.sql`
-- 进度（2026-09-09）：[p10_create_f_ontology.sql](../sql/p10_create_f_ontology.sql) 已就绪（4 张新表 + 回滚语句），`document/createTables.sql` 与 `locode-background-apis/src/test/resources/schema.sql` 已同步；**MySQL 专用测试库（192.168.137.63:30308/test）已执行并验证通过**（4 表建表成功，主键/索引/默认值符合 DDL）；待办：开发库执行 p10、H2 冒烟（随后端测试框架引入后补）。
+- 进度（2026-09-10）：[p10_create_f_ontology.sql](../sql/p10_create_f_ontology.sql) 已就绪（4 张新表 + 回滚语句），`document/createTables.sql` 与 `locode-background-apis/src/test/resources/schema.sql` 已同步；**MySQL 专用测试库（192.168.137.63:30308/test）和开发库均已执行并验证通过**。开发库执行 [p11_alter_f_ontology_dependency_ids.sql](../sql/p11_alter_f_ontology_dependency_ids.sql) 后，`F_ONTOLOGY_DEPENDENCY.FROM_ID/TO_ID` 已扩展为 `varchar(192)`，用于承载统一数据库设计中的长来源标识；p10 已同步使用 192 长度。待办：H2 冒烟（随后端测试框架引入后补）。
 - 工作内容：
   - 增加 F_ONTOLOGY_DEFINE；
   - 增加对象、动作和依赖索引表；
@@ -496,7 +496,7 @@ flowchart LR
   - 导入不会写入或修改现有 MetaTable；
   - 每个候选都有来源和置信度；
   - 缺主键、重复字段、关系列不存在时生成诊断。
-- 进度（2026-09-09，进行中）：`MetaTableOntologyBindingAdapter` 已实现快速建模内核——从模块全部 tableDesign 文档取表/关系清单（与 publishModuleTables 同口径），按工作内容前四条生成候选对象/属性/关系（全部 rule-import + inferred + 置信度）；语义 slug 复用 `FieldType.mapToHumpName`，值类型优先用元数据已归一的 `fieldType`、缺失时用 `FieldType.mapToFieldType(columnType)` 归一（同步修复存量调用点 DataSchemaServiceImpl）；只读导入不改 MetaTable。待办：checkRuleId/字典引用映射、缺主键等诊断由 M2-101/102 校验器输出、漂移 hash 快照随 ONT-M2-006。
+- 进度（2026-09-10，已验证）：`MetaTableOntologyBindingAdapter` 已实现快速建模内核——从模块全部 tableDesign 文档取表/关系清单（与 publishModuleTables 同口径），按工作内容前四条生成候选对象/属性/关系（全部 rule-import + inferred + 置信度）；语义 slug 复用 `FieldType.mapToHumpName`，值类型优先用元数据已归一的 `fieldType`、缺失时用 `FieldType.mapToFieldType(columnType)` 归一（同步修复存量调用点 DataSchemaServiceImpl）；只读导入不改 MetaTable。兼容应用模块 ER 旧结构与数据库资源统一结构（`format=unified`）：从 `sources.draft/metadata/physical` 解析首选来源，元数据尚未发布时使用内嵌 physical 快照；同时解析 `graph.relations`、生成表/列来源版本 hash，并保留 `V_` 视图前缀避免同表名与视图语义 ID 冲突。试点 `tableDesign` 已导入 227 个对象、0 error、454 条 inferred 待确认提示，来源表和属性均带 hash。待办：checkRuleId/字典引用映射；缺主键等诊断继续由 M2-101/102 校验器输出。
 
 ### ONT-M2-002 DDE API 绑定适配器
 
@@ -589,7 +589,7 @@ flowchart LR
 - 验收：
   - 删除列、改类型、删 API、改流程版本均能触发诊断；
   - 漂移不会自动改变 published ontology。
-- 进度（2026-09-09，待验证）：`OntologyDriftDetector` 已实现——表/列删除 broken（ONT-REF-201）、列类型变更 stale（ONT-BIND-110 带 sync-binding-hash 修复）、关系删除 broken、API 发布版本漂移 stale（ONT-BIND-111 带 accept-dependency-version）、需求章节漂移（ONT-BIND-120/121 提示级，hash 口径单点实现 `RequirementSectionHash`：锚点优先/标题兜底/归一化正文 MD5）；Controller 新增 `POST /app/ontology/draft/drift/{applicationId}/{moduleId}`。只诊断不改本体（ADR-3/9）。platform-core 编译通过。待办：流程版本漂移（M2-003 适配器扩展）、定时任务接入（M7）。
+- 进度（2026-09-10，已验证）：`OntologyDriftDetector` 已实现——表/列删除 broken（ONT-REF-201）、列类型变更 stale（ONT-BIND-110 带 sync-binding-hash 修复）、关系删除 broken、API 发布版本漂移 stale（ONT-BIND-111 带 accept-dependency-version）、需求章节漂移（ONT-BIND-120/121 提示级，hash 口径单点实现 `RequirementSectionHash`：锚点优先/标题兜底/归一化正文 MD5）；Controller 新增 `POST /app/ontology/draft/drift/{applicationId}/{moduleId}`。检测表结构时优先核对元数据；物理表尚未发布时使用 unified tableDesign 内嵌 physical 快照，因此既不误报 broken，也能在列/表设计快照变化时报 stale。只诊断不改本体（ADR-3/9）。试点已验证：227 个对象、0 条漂移诊断，保存并发布 `v2`（dependencyHash `015d71e2a8ef5e19320f8cce12c98215`）。待办：流程版本漂移（M2-003 适配器扩展）、定时任务接入（M7）。
 
 ## 5.4 M2：校验、上下文和影响分析
 

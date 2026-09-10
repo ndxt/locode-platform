@@ -2,7 +2,9 @@ package net.locode.platform.ontology.binding;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.service.ApplicationDocumentManager;
+import net.locode.platform.application.utils.TableDesignJsonUtils;
 import net.locode.platform.ontology.service.OntologyDraftStore;
 import net.locode.platform.ontology.utils.RequirementSectionHash;
 import net.locode.platform.ontology.validation.OntologyDiagnostic;
@@ -17,7 +19,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 漂移检测（ONT-M2-006）：读取模块合并草稿，逐项核对来源工件的当前状态，
@@ -56,7 +60,8 @@ public class OntologyDriftDetector {
         if (draft == null) {
             return diagnostics;
         }
-        detectTableBindings(draft, diagnostics);
+        detectTableBindings(draft, diagnostics,
+                readTableSnapshots(applicationId, moduleId));
         detectLinkBindings(draft, diagnostics);
         detectImplementationStaleness(draft, diagnostics);
         detectRequirementDrift(draft, diagnostics);
@@ -66,7 +71,8 @@ public class OntologyDriftDetector {
     /**
      * 表与列绑定：表/列已删除 → broken（ONT-REF-201）；列类型变化 → stale（ONT-BIND-110）
      */
-    private void detectTableBindings(JSONObject draft, List<OntologyDiagnostic> diagnostics) {
+    private void detectTableBindings(JSONObject draft, List<OntologyDiagnostic> diagnostics,
+                                     Map<String, TableDesignJsonUtils.TableSnapshot> snapshots) {
         JSONArray objects = draft.getJSONArray("objects");
         if (objects == null) {
             return;
@@ -85,12 +91,21 @@ public class OntologyDriftDetector {
                 continue;
             }
             MetaTable table = metaTableDao.getObjectById(tableId);
-            if (table == null) {
+            TableDesignJsonUtils.TableSnapshot snapshot = snapshots.get(tableId);
+            if (table == null && snapshot == null) {
                 diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
                         "ONT-REF-201", path + ".key.source",
                         "引用的 表 " + tableId + " 已删除（broken）", "OntologyDriftDetector")
                         .addRelated("table", tableId));
                 continue;
+            }
+            if (table == null && !StringUtils.equals(
+                    keySource.getString("version"), snapshot.tableHash())) {
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
+                        "ONT-BIND-110", path + ".key.source",
+                        "来源表设计快照已变化（stale）", "OntologyDriftDetector")
+                        .addRelated("table", tableId)
+                        .addSuggestion("接受当前表结构快照", "sync-binding-hash", null));
             }
             JSONArray properties = object.getJSONArray("properties");
             if (properties == null) {
@@ -105,6 +120,25 @@ public class OntologyDriftDetector {
                 }
                 String columnName = source.getString("column");
                 String propPath = path + ".properties." + property.getString("id") + ".source";
+                if (table == null) {
+                    String currentHash = snapshot.columnHashes().get(columnName);
+                    if (currentHash == null) {
+                        diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                                "ONT-REF-201", propPath,
+                                "引用的 列 " + tableId + "." + columnName + " 已删除（broken）",
+                                "OntologyDriftDetector")
+                                .addRelated("table", tableId));
+                    } else if (!StringUtils.equals(source.getString("version"), currentHash)) {
+                        diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
+                                "ONT-BIND-110", propPath,
+                                "来源 " + tableId + "." + columnName
+                                        + " 设计快照已变化（stale）",
+                                "OntologyDriftDetector")
+                                .addRelated("table", tableId)
+                                .addSuggestion("接受当前类型快照", "sync-binding-hash", null));
+                    }
+                    continue;
+                }
                 MetaColumn column = metaColumnDao.getMetaColumnById(tableId, columnName);
                 if (column == null) {
                     diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
@@ -128,6 +162,17 @@ public class OntologyDriftDetector {
                 }
             }
         }
+    }
+
+    private Map<String, TableDesignJsonUtils.TableSnapshot> readTableSnapshots(
+            String applicationId, String moduleId) {
+        Map<String, TableDesignJsonUtils.TableSnapshot> snapshots = new HashMap<>();
+        Map<String, JSONObject> designs = documentManager.listDocumentJsons(
+                applicationId, moduleId, ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
+        for (JSONObject design : designs.values()) {
+            snapshots.putAll(TableDesignJsonUtils.extraUnifiedTableSnapshots(design));
+        }
+        return snapshots;
     }
 
     /**

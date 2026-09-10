@@ -2,6 +2,8 @@ package net.locode.platform.ontology.reverse;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.ontology.binding.DdeOntologyBindingAdapter;
 import net.locode.platform.ontology.binding.MetaTableOntologyBindingAdapter;
@@ -41,6 +43,9 @@ public class ReverseModelingManager {
     private ApplicationDocumentManager documentManager;
 
     @Autowired
+    private ApplicationManager applicationManager;
+
+    @Autowired
     private OntologyValidationService validationService;
 
     /**
@@ -50,6 +55,7 @@ public class ReverseModelingManager {
     @Transactional(readOnly = true)
     public JSONObject buildWizardPreview(String applicationId, String moduleId, String serviceId) {
         JSONObject preview = new JSONObject();
+        ApplicationInfo application = applicationManager.getApplicationInfoById(applicationId);
 
         // 候选定义骨架（scope 先行，校验器需要顶层字段）
         JSONObject definition = new JSONObject();
@@ -57,7 +63,7 @@ public class ReverseModelingManager {
         definition.put("ontologyId", toSemanticId(moduleId));
         definition.put("displayName", moduleId);
         definition.put("scope", new JSONObject()
-                .fluentPut("topUnit", "")
+                .fluentPut("topUnit", application == null ? "" : application.getTopUnit())
                 .fluentPut("applicationId", applicationId)
                 .fluentPut("moduleId", moduleId));
         definition.put("version", new JSONObject()

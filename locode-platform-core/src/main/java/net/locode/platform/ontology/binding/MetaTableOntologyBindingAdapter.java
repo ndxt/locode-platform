@@ -2,6 +2,7 @@ package net.locode.platform.ontology.binding;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.database.utils.FieldType;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.service.ApplicationDocumentManager;
@@ -18,9 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 表结构绑定适配器 / 快速建模内核（方案 §15 规则 1-4、ONT-M2-001、ONT-EXT-006 快速模式）：
@@ -46,39 +49,44 @@ public class MetaTableOntologyBindingAdapter {
      */
     @Transactional(readOnly = true)
     public JSONObject buildTableCandidates(String applicationId, String moduleId, String serviceId) {
-        // 模块表清单与关系来自全部 tableDesign 设计文档（与 publishModuleTables 同口径）
+        // 模块表清单与关系来自全部 tableDesign 设计文档。兼容应用模块 ER 设计
+        // 和数据库资源统一设计两种格式；数据库资源文档内嵌物理快照时无须先发布元数据。
         Map<String, JSONObject> designs = documentManager.listDocumentJsons(
                 applicationId, moduleId, ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
-        List<String> tableIds = new ArrayList<>();
+        List<TableCandidate> tableCandidates = new ArrayList<>();
         List<MetaRelation> relations = new ArrayList<>();
+        Set<String> seenTableIds = new HashSet<>();
+        Map<String, TableDesignJsonUtils.TableSnapshot> snapshotIndex = new HashMap<>();
         for (JSONObject design : designs.values()) {
-            List<String> ids = TableDesignJsonUtils.extraReferenceTables(design, "TV");
-            if (ids != null) {
-                tableIds.addAll(ids);
+            if (TableDesignJsonUtils.isUnifiedTableDesign(design)) {
+                snapshotIndex.putAll(TableDesignJsonUtils.extraUnifiedTableSnapshots(design));
+                appendUnifiedTableCandidates(design, serviceId, tableCandidates, seenTableIds,
+                        snapshotIndex);
+            } else {
+                List<String> ids = TableDesignJsonUtils.extraReferenceTables(design, "TV");
+                if (ids != null) {
+                    for (String tableId : ids) {
+                        appendLegacyTableCandidate(tableId, serviceId,
+                                tableCandidates, seenTableIds);
+                    }
+                }
             }
             List<MetaRelation> rels = TableDesignJsonUtils.extraReferenceRelations(design);
             if (rels != null) {
                 relations.addAll(rels);
             }
         }
-        tableIds = tableIds.stream().distinct().toList();
-        if (tableIds.isEmpty()) {
+        if (tableCandidates.isEmpty()) {
             return null;
         }
 
         Map<String, String> tableObjectIds = new HashMap<>();
         JSONArray objects = new JSONArray();
         JSONObject provenanceObjects = new JSONObject();
-        for (String tableId : tableIds) {
-            MetaTable table = metaTableDao.getObjectById(tableId);
-            if (table == null) {
-                continue;
-            }
-            List<MetaColumn> columns = metaColumnDao.listObjectsByProperties(
-                    Map.of("tableId", tableId));
-            String objectId = toSemanticId(table.getTableName());
-            tableObjectIds.put(tableId, objectId);
-            JSONObject candidate = buildObjectCandidate(table, columns, serviceId, objectId);
+        for (TableCandidate source : tableCandidates) {
+            String objectId = toObjectSemanticId(source.table().getTableName());
+            tableObjectIds.put(source.tableId(), objectId);
+            JSONObject candidate = buildObjectCandidate(source, objectId);
             objects.add(candidate);
             // 结构事实源（规则导入）置信度 1.0；语义（名称/描述）仍待确认
             provenanceObjects.put(objectId, new JSONObject()
@@ -100,12 +108,118 @@ public class MetaTableOntologyBindingAdapter {
         return fragment;
     }
 
+    private void appendUnifiedTableCandidates(JSONObject design, String fallbackServiceId,
+                                              List<TableCandidate> candidates,
+                                              Set<String> seenTableIds,
+                                              Map<String, TableDesignJsonUtils.TableSnapshot> snapshotIndex) {
+        JSONArray tables = design.getJSONArray("tables");
+        String designServiceId = StringUtils.defaultIfBlank(
+                design.getString("resourceId"), fallbackServiceId);
+        if (tables == null) {
+            return;
+        }
+        for (int i = 0; i < tables.size(); i++) {
+            JSONObject tableJson = tables.getJSONObject(i);
+            String tableId = TableDesignJsonUtils.extraUnifiedTableReferenceId(tableJson);
+            JSONObject source = TableDesignJsonUtils.extraUnifiedTablePreferredSource(tableJson);
+            if (StringUtils.isBlank(tableId) || source == null || !seenTableIds.add(tableId)) {
+                continue;
+            }
+
+            JSONObject sources = tableJson.getJSONObject("sources");
+            JSONObject metadata = sources == null ? null : sources.getJSONObject("metadata");
+            MetaTable table = metadata == null ? null
+                    : metaTableDao.getObjectById(metadata.getString("id"));
+            List<MetaColumn> columns = null;
+            if (table != null) {
+                columns = metaColumnDao.listObjectsByProperties(
+                        Map.of("tableId", table.getTableId()));
+                table.setTableId(tableId);
+            } else {
+                table = buildTableFromDesign(tableJson, source, tableId, designServiceId);
+                columns = buildColumnsFromDesign(source, tableId);
+            }
+            candidates.add(new TableCandidate(tableId, designServiceId, table, columns,
+                    snapshotIndex.get(tableId)));
+        }
+    }
+
+    private void appendLegacyTableCandidate(String tableId, String serviceId,
+                                            List<TableCandidate> candidates,
+                                            Set<String> seenTableIds) {
+        if (StringUtils.isBlank(tableId) || !seenTableIds.add(tableId)) {
+            return;
+        }
+        MetaTable table = metaTableDao.getObjectById(tableId);
+        if (table == null) {
+            return;
+        }
+        List<MetaColumn> columns = metaColumnDao.listObjectsByProperties(
+                Map.of("tableId", tableId));
+        candidates.add(new TableCandidate(tableId, serviceId, table, columns, null));
+    }
+
+    private MetaTable buildTableFromDesign(JSONObject tableJson, JSONObject source,
+                                           String tableId, String serviceId) {
+        MetaTable table = new MetaTable();
+        table.setTableId(tableId);
+        table.setServiceId(serviceId);
+        table.setTableName(StringUtils.defaultIfBlank(source.getString("tableName"),
+                StringUtils.removeStart(tableJson.getString("id"), "table:")));
+        table.setTableLabelName(StringUtils.defaultIfBlank(source.getString("tableLabelName"),
+                table.getTableName()));
+        table.setTableComment(source.getString("tableComment"));
+        table.setTableType(source.getString("tableType"));
+        return table;
+    }
+
+    private List<MetaColumn> buildColumnsFromDesign(JSONObject source, String tableId) {
+        JSONArray columnJsons = source.getJSONArray("columns");
+        List<MetaColumn> columns = new ArrayList<>();
+        if (columnJsons == null) {
+            return columns;
+        }
+        for (int i = 0; i < columnJsons.size(); i++) {
+            JSONObject columnJson = columnJsons.getJSONObject(i);
+            JSONObject raw = columnJson.getJSONObject("raw");
+            String columnName = StringUtils.defaultIfBlank(
+                    raw == null ? null : raw.getString("columnName"), columnJson.getString("name"));
+            if (StringUtils.isBlank(columnName)) {
+                continue;
+            }
+            MetaColumn column = new MetaColumn(tableId, columnName);
+            column.setFieldLabelName(StringUtils.defaultIfBlank(
+                    raw == null ? null : raw.getString("fieldLabelName"), columnJson.getString("label")));
+            column.setColumnComment(StringUtils.defaultIfBlank(
+                    raw == null ? null : raw.getString("columnComment"), columnJson.getString("comment")));
+            column.setColumnType(StringUtils.defaultIfBlank(
+                    raw == null ? null : raw.getString("columnType"), columnJson.getString("type")));
+            column.setFieldType(StringUtils.defaultIfBlank(
+                    raw == null ? null : raw.getString("fieldType"), columnJson.getString("fieldType")));
+            column.setPrimaryKey(BooleanBaseOpt.castObjectToBoolean(
+                    raw == null ? null : raw.get("primaryKey"),
+                    BooleanBaseOpt.castObjectToBoolean(columnJson.get("isPrimaryKey"), false)));
+            column.setMandatory(BooleanBaseOpt.castObjectToBoolean(
+                    raw == null ? null : raw.get("mandatory"),
+                    BooleanBaseOpt.castObjectToBoolean(columnJson.get("notNull"), false)));
+            column.setColumnLength(raw == null ? columnJson.getInteger("length")
+                    : raw.getInteger("columnLength"));
+            column.setScale(raw == null ? columnJson.getInteger("scale")
+                    : raw.getInteger("scale"));
+            column.setColumnOrder(raw == null ? null : raw.getInteger("columnOrder"));
+            column.setSensitiveType(raw == null ? null : raw.getString("sensitiveType"));
+            columns.add(column);
+        }
+        return columns;
+    }
+
     /**
      * 单表 → 候选对象：tableLabelName/tableComment → 显示名与描述；主键列 → 对象键；
      * 列 → 属性（fieldLabelName/columnComment、类型映射、敏感级别）
      */
-    private JSONObject buildObjectCandidate(MetaTable table, List<MetaColumn> columns,
-                                            String serviceId, String objectId) {
+    private JSONObject buildObjectCandidate(TableCandidate candidate, String objectId) {
+        MetaTable table = candidate.table();
+        List<MetaColumn> columns = candidate.columns();
         JSONObject object = new JSONObject();
         object.put("id", objectId);
         object.put("displayName", StringUtils.defaultIfBlank(table.getTableLabelName(),
@@ -140,10 +254,16 @@ public class MetaTableOntologyBindingAdapter {
                     && StringUtils.equalsIgnoreCase(table.getObjectTitle(), column.getColumnName())) {
                 property.put("title", true);
             }
-            property.put("source", new JSONObject()
+            JSONObject propertySource = new JSONObject()
                     .fluentPut("kind", "column")
                     .fluentPut("tableId", table.getTableId())
-                    .fluentPut("column", column.getColumnName()));
+                    .fluentPut("column", column.getColumnName());
+            String columnVersion = candidate.snapshot() == null ? null
+                    : candidate.snapshot().columnHashes().get(column.getColumnName());
+            if (StringUtils.isNotBlank(columnVersion)) {
+                propertySource.put("version", columnVersion);
+            }
+            property.put("source", propertySource);
             properties.add(property);
         }
 
@@ -153,10 +273,14 @@ public class MetaTableOntologyBindingAdapter {
                 ? new JSONArray().fluentAdd(toSemanticId(sortedColumns.isEmpty()
                         ? "id" : sortedColumns.get(0).getColumnName()))
                 : keyProps);
-        key.put("source", new JSONObject()
+        JSONObject keySource = new JSONObject()
                 .fluentPut("kind", "table")
                 .fluentPut("tableId", table.getTableId())
-                .fluentPut("serviceId", serviceId));
+                .fluentPut("serviceId", candidate.serviceId());
+        if (candidate.snapshot() != null) {
+            keySource.put("version", candidate.snapshot().tableHash());
+        }
+        key.put("source", keySource);
         object.put("key", key);
         object.put("properties", properties);
         return object;
@@ -197,6 +321,15 @@ public class MetaTableOntologyBindingAdapter {
         return StringUtils.isBlank(id) ? "object" : id;
     }
 
+    /** 表名转对象 ID；保留 V_ 前缀，避免同名物理表与视图生成重复语义 ID。 */
+    static String toObjectSemanticId(String tableName) {
+        if (StringUtils.startsWithIgnoreCase(tableName, "V_")) {
+            String id = FieldType.mapToHumpName(StringUtils.defaultString(tableName), false, false);
+            return StringUtils.isBlank(id) ? "object" : id;
+        }
+        return toSemanticId(tableName);
+    }
+
     /**
      * 平台字段类型 → 本体值类型映射。优先用元数据已归一的 fieldType，
      * 缺失时用 FieldType.mapToFieldType 从数据库原生类型归一；
@@ -221,5 +354,10 @@ public class MetaTableOntologyBindingAdapter {
             case FieldType.JSON_OBJECT, FieldType.OBJECT_LIST -> "json";
             default -> "string";
         };
+    }
+
+    private record TableCandidate(String tableId, String serviceId, MetaTable table,
+                                  List<MetaColumn> columns,
+                                  TableDesignJsonUtils.TableSnapshot snapshot) {
     }
 }
