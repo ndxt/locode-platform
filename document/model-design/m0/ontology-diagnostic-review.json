@@ -1,0 +1,4800 @@
+{
+  "scope": {
+    "topUnit": "Txuy9xgj",
+    "applicationId": "P5r46zx8",
+    "moduleId": "P5r46zx8_7jFPWQVQThagZUqYdhB9Sg"
+  },
+  "baseline": {
+    "source": "2026-09-10 authenticated HTTP draft + validate, backed up before write",
+    "version": {
+      "number": 2,
+      "state": "published",
+      "baseVersion": 1
+    },
+    "diagnostics": 454,
+    "codes": {
+      "ONT-SEM-102": 227,
+      "ONT-SEM-103": 227
+    }
+  },
+  "classificationRule": "按真实tableId解析表名，再按前缀初筛；非业务范围结论。API线索来自SQL文本提取，不等同于已确认绑定。",
+  "counts": {
+    "其他业务候选": 147,
+    "平台/流程候选": 41,
+    "审批试点": 3,
+    "视图候选": 36
+  },
+  "objects": [
+    {
+      "objectId": "blankCert",
+      "tableId": "vVj3aUL9T_aXhkHnIGYmTQ",
+      "tableName": "BLANK_CERT",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "9b3d7e14",
+          "name": "空白证使用保存"
+        },
+        {
+          "id": "ad12ef34",
+          "name": "空白证申请审核"
+        },
+        {
+          "id": "ca1e6002",
+          "name": "空白证作废保存"
+        },
+        {
+          "id": "d69a496a",
+          "name": "空白证入库保存"
+        },
+        {
+          "id": "e4ae77b2",
+          "name": "空白证类型选项_带额度"
+        },
+        {
+          "id": "f0a1b2c3",
+          "name": "空白证申请超期撤回"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "blankCertApplication",
+      "tableId": "yKO95aUhQ3uGyuxmf8nsmw",
+      "tableName": "BLANK_CERT_APPLICATION",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "ad12ef34",
+          "name": "空白证申请审核"
+        },
+        {
+          "id": "b0e1c2d3",
+          "name": "空白证申请出库"
+        },
+        {
+          "id": "c5f0b8ec",
+          "name": "空白证申请保存"
+        },
+        {
+          "id": "c8d4e2a1",
+          "name": "空白证申请撤销"
+        },
+        {
+          "id": "f0a1b2c3",
+          "name": "空白证申请超期撤回"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "blankCertApplicationDetail",
+      "tableId": "cYXtEQ2KTZe370jezpgyMQ",
+      "tableName": "BLANK_CERT_APPLICATION_DETAIL",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "a5b7c9d0",
+          "name": "空白证申请查询"
+        },
+        {
+          "id": "ad12ef34",
+          "name": "空白证申请审核"
+        },
+        {
+          "id": "c5f0b8ec",
+          "name": "空白证申请保存"
+        },
+        {
+          "id": "c8d4e2a1",
+          "name": "空白证申请撤销"
+        },
+        {
+          "id": "e0d1c2b3",
+          "name": "空白证申请导出数据"
+        },
+        {
+          "id": "e6d7c8b1",
+          "name": "空白证超期申请记录查询"
+        },
+        {
+          "id": "f0a1b2c3",
+          "name": "空白证申请超期撤回"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "blankCertCancel",
+      "tableId": "maIAcaZdRSeHDyJROZGckg",
+      "tableName": "BLANK_CERT_CANCEL",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "f0a1b2c3",
+          "name": "空白证申请超期撤回"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "blankCertInstock",
+      "tableId": "PfYZJyedRyuLcmi3ZjcXCQ",
+      "tableName": "BLANK_CERT_INSTOCK",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "7c97fab4",
+          "name": "空白证入库查询"
+        },
+        {
+          "id": "d69a496a",
+          "name": "空白证入库保存"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "applyUserinfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:APPLY_USERINFO",
+      "tableName": "APPLY_USERINFO",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "24b03bcd2516",
+          "name": "企业密码重置"
+        },
+        {
+          "id": "8260f771",
+          "name": "企业注册审核查询"
+        },
+        {
+          "id": "9f130bf2",
+          "name": "企业密码修改查询"
+        },
+        {
+          "id": "a9bd2f067d59",
+          "name": "企业注册审核保存"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "appsms",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:APPSMS",
+      "tableName": "APPSMS",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "appsmsservice",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:APPSMSSERVICE",
+      "tableName": "APPSMSSERVICE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "bnInfApply",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:BN_INF_APPLY",
+      "tableName": "BN_INF_APPLY",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "bnInfApplyProcess",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:BN_INF_APPLY_PROCESS",
+      "tableName": "BN_INF_APPLY_PROCESS",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "bnInfApplyResult",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:BN_INF_APPLY_RESULT",
+      "tableName": "BN_INF_APPLY_RESULT",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "dataenterprise",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:B_DATAENTERPRISE",
+      "tableName": "B_DATAENTERPRISE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "dataindividual",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:B_DATAINDIVIDUAL",
+      "tableName": "B_DATAINDIVIDUAL",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "power",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:B_POWER",
+      "tableName": "B_POWER",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "07416a05",
+          "name": "权力发布查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "powerchglog",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:B_POWERCHGLOG",
+      "tableName": "B_POWERCHGLOG",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "powerchgprocess",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:B_POWERCHGPROCESS",
+      "tableName": "B_POWERCHGPROCESS",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "powerstatechglog",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:B_POWERSTATECHGLOG",
+      "tableName": "B_POWERSTATECHGLOG",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "suppower",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:B_SUPPOWER",
+      "tableName": "B_SUPPOWER",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "279e18b3",
+          "name": "行政审批业务统计查询"
+        },
+        {
+          "id": "4eb2aff0",
+          "name": "权力大项维护查询"
+        },
+        {
+          "id": "5af6a8de",
+          "name": "市行政审批业务统计查询"
+        },
+        {
+          "id": "a9f27f1d",
+          "name": "权力大项发布查询"
+        },
+        {
+          "id": "c8f31a1e",
+          "name": "行政审批业务统计导出"
+        },
+        {
+          "id": "c8f31a1f",
+          "name": "市行政审批业务统计导出"
+        },
+        {
+          "id": "f6c9a1d2b3e4",
+          "name": "权力大项维护状态变更"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "generalModuleParam",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:C_GENERAL_MODULE_PARAM",
+      "tableName": "C_GENERAL_MODULE_PARAM",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "b93cf98f",
+          "name": "通用运行模块配置查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "powerOptInfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:C_POWER_OPT_INFO",
+      "tableName": "C_POWER_OPT_INFO",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "powerOrgInfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:C_POWER_ORG_INFO",
+      "tableName": "C_POWER_ORG_INFO",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "dataExchangeLog",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:DATA_EXCHANGE_LOG",
+      "tableName": "DATA_EXCHANGE_LOG",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "departmentattribute",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:DEPARTMENTATTRIBUTE",
+      "tableName": "DEPARTMENTATTRIBUTE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "document",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:DOCUMENT",
+      "tableName": "DOCUMENT",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "documentFile",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:DOCUMENT_FILE",
+      "tableName": "DOCUMENT_FILE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "accessLog",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_ACCESS_LOG",
+      "tableName": "F_ACCESS_LOG",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "addressBook",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_ADDRESS_BOOK",
+      "tableName": "F_ADDRESS_BOOK",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "datacatalog",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_DATACATALOG",
+      "tableName": "F_DATACATALOG",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "16908e04",
+          "name": "数据字典管理查询"
+        }
+      ],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "datadictionary",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_DATADICTIONARY",
+      "tableName": "F_DATADICTIONARY",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "16908e04",
+          "name": "数据字典管理查询"
+        },
+        {
+          "id": "63597be5",
+          "name": "系统业务查询"
+        },
+        {
+          "id": "af55e6ec",
+          "name": "信访办理统计查询"
+        },
+        {
+          "id": "bcdae391",
+          "name": "模版管理查询"
+        },
+        {
+          "id": "c8f31a21",
+          "name": "信访办理统计导出"
+        }
+      ],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "evaluation",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_EVALUATION",
+      "tableName": "F_EVALUATION",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optdef",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_OPTDEF",
+      "tableName": "F_OPTDEF",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optflownoinfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_OPTFLOWNOINFO",
+      "tableName": "F_OPTFLOWNOINFO",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optflownopool",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_OPTFLOWNOPOOL",
+      "tableName": "F_OPTFLOWNOPOOL",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optinfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_OPTINFO",
+      "tableName": "F_OPTINFO",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "5999b6c7",
+          "name": "系统日志查询"
+        }
+      ],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optLog",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_OPT_LOG",
+      "tableName": "F_OPT_LOG",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optRunRec",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_OPT_RUN_REC",
+      "tableName": "F_OPT_RUN_REC",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optVariable",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_OPT_VARIABLE",
+      "tableName": "F_OPT_VARIABLE",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "queued",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_QUEUED",
+      "tableName": "F_QUEUED",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "roleinfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_ROLEINFO",
+      "tableName": "F_ROLEINFO",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "ef5f779c",
+          "name": "角色定义查询"
+        }
+      ],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "rolepower",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_ROLEPOWER",
+      "tableName": "F_ROLEPOWER",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "unitinfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_UNITINFO",
+      "tableName": "F_UNITINFO",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "07416a05",
+          "name": "权力发布查询"
+        },
+        {
+          "id": "0a8126e8",
+          "name": "部门用户管理查询"
+        },
+        {
+          "id": "27416c49",
+          "name": "下属部门管理查询"
+        },
+        {
+          "id": "59604a93",
+          "name": "机构管理查询"
+        },
+        {
+          "id": "8260f771",
+          "name": "企业注册审核查询"
+        },
+        {
+          "id": "c7968737",
+          "name": "用户管理查询"
+        },
+        {
+          "id": "edce99e0",
+          "name": "权力库管理查询"
+        }
+      ],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "userinfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_USERINFO",
+      "tableName": "F_USERINFO",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "05573b5a",
+          "name": "用户拓展信息查询"
+        },
+        {
+          "id": "0a8126e8",
+          "name": "部门用户管理查询"
+        },
+        {
+          "id": "5999b6c7",
+          "name": "系统日志查询"
+        },
+        {
+          "id": "c7968737",
+          "name": "用户管理查询"
+        },
+        {
+          "id": "c8f31a09",
+          "name": "用户拓展信息详情"
+        }
+      ],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "userrole",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_USERROLE",
+      "tableName": "F_USERROLE",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "usersetting",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_USERSETTING",
+      "tableName": "F_USERSETTING",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "userunit",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_USERUNIT",
+      "tableName": "F_USERUNIT",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "05573b5a",
+          "name": "用户拓展信息查询"
+        },
+        {
+          "id": "0a8126e8",
+          "name": "部门用户管理查询"
+        },
+        {
+          "id": "c7968737",
+          "name": "用户管理查询"
+        },
+        {
+          "id": "c8f31a09",
+          "name": "用户拓展信息详情"
+        }
+      ],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "userBindzww",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_USER_BINDZWW",
+      "tableName": "F_USER_BINDZWW",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "window",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_WINDOW",
+      "tableName": "F_WINDOW",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "winUser",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_WIN_USER",
+      "tableName": "F_WIN_USER",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "monitorSupervise",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:MONITOR_SUPERVISE",
+      "tableName": "MONITOR_SUPERVISE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "monitorSuperviseReply",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:MONITOR_SUPERVISE_REPLY",
+      "tableName": "MONITOR_SUPERVISE_REPLY",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "monitorSuperviseResult",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:MONITOR_SUPERVISE_RESULT",
+      "tableName": "MONITOR_SUPERVISE_RESULT",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "addressbooks",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_ADDRESSBOOKS",
+      "tableName": "M_ADDRESSBOOKS",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "applicant",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_APPLICANT",
+      "tableName": "M_APPLICANT",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "apply",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_APPLY",
+      "tableName": "M_APPLY",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "applydoc",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_APPLYDOC",
+      "tableName": "M_APPLYDOC",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "applylog",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_APPLYLOG",
+      "tableName": "M_APPLYLOG",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "applyprocess",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_APPLYPROCESS",
+      "tableName": "M_APPLYPROCESS",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "applyresult",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_APPLYRESULT",
+      "tableName": "M_APPLYRESULT",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "applyresultlog",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_APPLYRESULTLOG",
+      "tableName": "M_APPLYRESULTLOG",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "certificatefileneed",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_CERTIFICATEFILENEED",
+      "tableName": "M_CERTIFICATEFILENEED",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "collarrecord",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_COLLARRECORD",
+      "tableName": "M_COLLARRECORD",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "ebb15883",
+          "name": "领用记录查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "collarrecordFile",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_COLLARRECORD_FILE",
+      "tableName": "M_COLLARRECORD_FILE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "outway",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_OUTWAY",
+      "tableName": "M_OUTWAY",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "outwaycalc",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_OUTWAYCALC",
+      "tableName": "M_OUTWAYCALC",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "outwayparam",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_OUTWAYPARAM",
+      "tableName": "M_OUTWAYPARAM",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "supervisebasic",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_SUPERVISEBASIC",
+      "tableName": "M_SUPERVISEBASIC",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "superviselog",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_SUPERVISELOG",
+      "tableName": "M_SUPERVISELOG",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "supervisereply",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_SUPERVISEREPLY",
+      "tableName": "M_SUPERVISEREPLY",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "superviseresult",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_SUPERVISERESULT",
+      "tableName": "M_SUPERVISERESULT",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "tracklog",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_TRACKLOG",
+      "tableName": "M_TRACKLOG",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "oaWorkingTime",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OA_WORKING_TIME",
+      "tableName": "OA_WORKING_TIME",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "oaWorkDay",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OA_WORK_DAY",
+      "tableName": "OA_WORK_DAY",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optAcceptanceInfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_ACCEPTANCE_INFO",
+      "tableName": "OPT_ACCEPTANCE_INFO",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "79712bf8",
+          "name": "受理预警查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optApplyInfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_APPLY_INFO",
+      "tableName": "OPT_APPLY_INFO",
+      "category": "审批试点",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "3d5aac15afa6",
+          "name": "行政审批登记删除"
+        },
+        {
+          "id": "79712bf8",
+          "name": "受理预警查询"
+        },
+        {
+          "id": "9b0a823b",
+          "name": "补正预警查询"
+        },
+        {
+          "id": "af55e6ec",
+          "name": "信访办理统计查询"
+        },
+        {
+          "id": "c318262e2fc1",
+          "name": "行政审批登记保存"
+        },
+        {
+          "id": "c8f31a21",
+          "name": "信访办理统计导出"
+        },
+        {
+          "id": "fe988f83",
+          "name": "收件预警查询"
+        }
+      ],
+      "disposition": "来源投影已保存并经HTTP复验消除102；103仍待业务确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optApplyInfoAssess",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_APPLY_INFO_ASSESS",
+      "tableName": "OPT_APPLY_INFO_ASSESS",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optApplyInfoNet",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_APPLY_INFO_NET",
+      "tableName": "OPT_APPLY_INFO_NET",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optApplyInfoNetStation",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_APPLY_INFO_NET_STATION",
+      "tableName": "OPT_APPLY_INFO_NET_STATION",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optArrived",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_ARRIVED",
+      "tableName": "OPT_ARRIVED",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optAuctionCancel",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_AUCTION_CANCEL",
+      "tableName": "OPT_AUCTION_CANCEL",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optBaseInfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_BASE_INFO",
+      "tableName": "OPT_BASE_INFO",
+      "category": "审批试点",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "032fae383093",
+          "name": "行政审批流程发起"
+        },
+        {
+          "id": "3d5aac15afa6",
+          "name": "行政审批登记删除"
+        },
+        {
+          "id": "af55e6ec",
+          "name": "信访办理统计查询"
+        },
+        {
+          "id": "c318262e2fc1",
+          "name": "行政审批登记保存"
+        },
+        {
+          "id": "c8f31a21",
+          "name": "信访办理统计导出"
+        },
+        {
+          "id": "e21d3a58",
+          "name": "电子钥匙删除"
+        }
+      ],
+      "disposition": "来源投影已保存并经HTTP复验消除102；103仍待业务确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optBaseInfoNet",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_BASE_INFO_NET",
+      "tableName": "OPT_BASE_INFO_NET",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "c2b63fdd",
+          "name": "电子钥匙预受理查询"
+        },
+        {
+          "id": "c8f31a13",
+          "name": "电子钥匙预受理详情"
+        },
+        {
+          "id": "e21d3a58",
+          "name": "电子钥匙删除"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optCheckresultRecord",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_CHECKRESULT_RECORD",
+      "tableName": "OPT_CHECKRESULT_RECORD",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "79712bf8",
+          "name": "受理预警查询"
+        },
+        {
+          "id": "9b0a823b",
+          "name": "补正预警查询"
+        },
+        {
+          "id": "fe988f83",
+          "name": "收件预警查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optCitymaterialSeal",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_CITYMATERIAL_SEAL",
+      "tableName": "OPT_CITYMATERIAL_SEAL",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optCityAcceptance",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_CITY_ACCEPTANCE",
+      "tableName": "OPT_CITY_ACCEPTANCE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optCityExamine",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_CITY_EXAMINE",
+      "tableName": "OPT_CITY_EXAMINE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optCityPrint",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_CITY_PRINT",
+      "tableName": "OPT_CITY_PRINT",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optCommissionPrint",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_COMMISSION_PRINT",
+      "tableName": "OPT_COMMISSION_PRINT",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optCommonProblem",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_COMMON_PROBLEM",
+      "tableName": "OPT_COMMON_PROBLEM",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "c8f31a03",
+          "name": "常见问题详情"
+        },
+        {
+          "id": "c8f31a04",
+          "name": "常见问题回复保存"
+        },
+        {
+          "id": "c8f31a05",
+          "name": "常见问题删除"
+        },
+        {
+          "id": "f13e8efa",
+          "name": "常见问题查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optConfirmReceipt",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_CONFIRM_RECEIPT",
+      "tableName": "OPT_CONFIRM_RECEIPT",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optCorrection",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_CORRECTION",
+      "tableName": "OPT_CORRECTION",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "fe988f83",
+          "name": "收件预警查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optDigitialCheck",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_DIGITIAL_CHECK",
+      "tableName": "OPT_DIGITIAL_CHECK",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "e21d3a58",
+          "name": "电子钥匙删除"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optDigitialKey",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_DIGITIAL_KEY",
+      "tableName": "OPT_DIGITIAL_KEY",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "36a09522",
+          "name": "电子钥匙统计查询"
+        },
+        {
+          "id": "3e0d0a58",
+          "name": "电子钥匙删除查询"
+        },
+        {
+          "id": "c8f31a15",
+          "name": "电子钥匙受理详情"
+        },
+        {
+          "id": "c8f31a17",
+          "name": "电子钥匙受理新增保存"
+        },
+        {
+          "id": "c8f31a22",
+          "name": "电子钥匙统计导出"
+        },
+        {
+          "id": "c8f31a34",
+          "name": "电子钥匙查询统计导出"
+        },
+        {
+          "id": "d47af09d",
+          "name": "电子钥匙查询统计查询"
+        },
+        {
+          "id": "de28cd0b",
+          "name": "电子钥匙受理查询"
+        },
+        {
+          "id": "e21d3a58",
+          "name": "电子钥匙删除"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optDigitialKeyMaterial",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_DIGITIAL_KEY_MATERIAL",
+      "tableName": "OPT_DIGITIAL_KEY_MATERIAL",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "e21d3a58",
+          "name": "电子钥匙删除"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optDigitialKeyNet",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_DIGITIAL_KEY_NET",
+      "tableName": "OPT_DIGITIAL_KEY_NET",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "c8f31a13",
+          "name": "电子钥匙预受理详情"
+        },
+        {
+          "id": "c8f31a19",
+          "name": "电子钥匙预受理审查保存"
+        },
+        {
+          "id": "e21d3a58",
+          "name": "电子钥匙删除"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optDigitialKeyRecord",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_DIGITIAL_KEY_RECORD",
+      "tableName": "OPT_DIGITIAL_KEY_RECORD",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "c8f31a33",
+          "name": "电子钥匙导入"
+        },
+        {
+          "id": "cb7ab18d",
+          "name": "电子钥匙导入查询查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optDiplomaChange",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_DIPLOMA_CHANGE",
+      "tableName": "OPT_DIPLOMA_CHANGE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optDispatchCert",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_DISPATCH_CERT",
+      "tableName": "OPT_DISPATCH_CERT",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optDissentHandle",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_DISSENT_HANDLE",
+      "tableName": "OPT_DISSENT_HANDLE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optDobasicMessage",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_DOBASIC_MESSAGE",
+      "tableName": "OPT_DOBASIC_MESSAGE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "e21d3a58",
+          "name": "电子钥匙删除"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optDocMaking",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_DOC_MAKING",
+      "tableName": "OPT_DOC_MAKING",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optDoubleItems",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_DOUBLE_ITEMS",
+      "tableName": "OPT_DOUBLE_ITEMS",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "249b7e3e",
+          "name": "两用物项受理查询"
+        },
+        {
+          "id": "c8f31a26",
+          "name": "两用物项受理详情"
+        },
+        {
+          "id": "c8f31a27",
+          "name": "两用物项受理保存"
+        },
+        {
+          "id": "c8f31a28",
+          "name": "两用物项受理删除"
+        },
+        {
+          "id": "c8f31a29",
+          "name": "两用物项受理导出"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optDoPermission",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_DO_PERMISSION",
+      "tableName": "OPT_DO_PERMISSION",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optDribblewareNotice",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_DRIBBLEWARE_NOTICE",
+      "tableName": "OPT_DRIBBLEWARE_NOTICE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "9b0a823b",
+          "name": "补正预警查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optDribblewareRecord",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_DRIBBLEWARE_RECORD",
+      "tableName": "OPT_DRIBBLEWARE_RECORD",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "9b0a823b",
+          "name": "补正预警查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optEnterpriseFile",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_ENTERPRISE_FILE",
+      "tableName": "OPT_ENTERPRISE_FILE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "3fdc89c4",
+          "name": "企业信息审核查询"
+        },
+        {
+          "id": "b4e6c2a98173",
+          "name": "企业信息审核保存"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optEnterpriseKu",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_ENTERPRISE_KU",
+      "tableName": "OPT_ENTERPRISE_KU",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "8260f771",
+          "name": "企业注册审核查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optEnterpriseKuTemporary",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_ENTERPRISE_KU_TEMPORARY",
+      "tableName": "OPT_ENTERPRISE_KU_TEMPORARY",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optExamineSituation",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_EXAMINE_SITUATION",
+      "tableName": "OPT_EXAMINE_SITUATION",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optExpertReview",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_EXPERT_REVIEW",
+      "tableName": "OPT_EXPERT_REVIEW",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optExpressMessage",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_EXPRESS_MESSAGE",
+      "tableName": "OPT_EXPRESS_MESSAGE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "e21d3a58",
+          "name": "电子钥匙删除"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optFiled",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_FILED",
+      "tableName": "OPT_FILED",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optFiledCatalog",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_FILED_CATALOG",
+      "tableName": "OPT_FILED_CATALOG",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "440f2f24",
+          "name": "归档目录查询查询"
+        },
+        {
+          "id": "c8f31a23",
+          "name": "归档目录查询导出"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optFileinfoFs",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_FILEINFO_FS",
+      "tableName": "OPT_FILEINFO_FS",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optFinalUsers",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_FINAL_USERS",
+      "tableName": "OPT_FINAL_USERS",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "bf20ba1e",
+          "name": "最终用户和用途证明受理查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optIdeaInfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_IDEA_INFO",
+      "tableName": "OPT_IDEA_INFO",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "e21d3a58",
+          "name": "电子钥匙删除"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optIsanyDissent",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_ISANY_DISSENT",
+      "tableName": "OPT_ISANY_DISSENT",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optJointReview",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_JOINT_REVIEW",
+      "tableName": "OPT_JOINT_REVIEW",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optMaterialConfig",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_MATERIAL_CONFIG",
+      "tableName": "OPT_MATERIAL_CONFIG",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optMaterialSeal",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_MATERIAL_SEAL",
+      "tableName": "OPT_MATERIAL_SEAL",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optMaterialShare",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_MATERIAL_SHARE",
+      "tableName": "OPT_MATERIAL_SHARE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "e9796db0",
+          "name": "人员材料共享查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optMessageCode",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_MESSAGE_CODE",
+      "tableName": "OPT_MESSAGE_CODE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optMidCode",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_MID_CODE",
+      "tableName": "OPT_MID_CODE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "77a365cf",
+          "name": "MID码生成菜单查询"
+        },
+        {
+          "id": "c8f31a2e",
+          "name": "MID码详情"
+        },
+        {
+          "id": "c8f31a2f",
+          "name": "MID码保存"
+        },
+        {
+          "id": "c8f31a30",
+          "name": "MID码删除"
+        },
+        {
+          "id": "c8f31a31",
+          "name": "MID码导出"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optMidCodeRecord",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_MID_CODE_RECORD",
+      "tableName": "OPT_MID_CODE_RECORD",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "c8f31a2b",
+          "name": "MID码导入"
+        },
+        {
+          "id": "fef8fa31",
+          "name": "MID码导入查询查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optNewlyIdea",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_NEWLY_IDEA",
+      "tableName": "OPT_NEWLY_IDEA",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "e21d3a58",
+          "name": "电子钥匙删除"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optPickupMessage",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_PICKUP_MESSAGE",
+      "tableName": "OPT_PICKUP_MESSAGE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "697a4bd4",
+          "name": "收件人信息查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optPointProvince",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_POINT_PROVINCE",
+      "tableName": "OPT_POINT_PROVINCE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optPrintProvince",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_PRINT_PROVINCE",
+      "tableName": "OPT_PRINT_PROVINCE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optProcAttention",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_PROC_ATTENTION",
+      "tableName": "OPT_PROC_ATTENTION",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optProcInfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_PROC_INFO",
+      "tableName": "OPT_PROC_INFO",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optProject",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_PROJECT",
+      "tableName": "OPT_PROJECT",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optProvinceFeedback",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_PROVINCE_FEEDBACK",
+      "tableName": "OPT_PROVINCE_FEEDBACK",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optProvinceTakeno",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_PROVINCE_TAKENO",
+      "tableName": "OPT_PROVINCE_TAKENO",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optReleasePublicity",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_RELEASE_PUBLICITY",
+      "tableName": "OPT_RELEASE_PUBLICITY",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optReportProvincial",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_REPORT_PROVINCIAL",
+      "tableName": "OPT_REPORT_PROVINCIAL",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optRiskInfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_RISK_INFO",
+      "tableName": "OPT_RISK_INFO",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optSendMessage",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_SEND_MESSAGE",
+      "tableName": "OPT_SEND_MESSAGE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "b563dd03",
+          "name": "发件人信息查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optStuffInfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_STUFF_INFO",
+      "tableName": "OPT_STUFF_INFO",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "e21d3a58",
+          "name": "电子钥匙删除"
+        },
+        {
+          "id": "e9796db0",
+          "name": "人员材料共享查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optStuffInfoNet",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_STUFF_INFO_NET",
+      "tableName": "OPT_STUFF_INFO_NET",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optStuffInfoCopy1",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_STUFF_INFO_copy1",
+      "tableName": "OPT_STUFF_INFO_copy1",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optTelegraphProvince",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_TELEGRAPH_PROVINCE",
+      "tableName": "OPT_TELEGRAPH_PROVINCE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optWindowBack",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_WINDOW_BACK",
+      "tableName": "OPT_WINDOW_BACK",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optWritdef",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_WRITDEF",
+      "tableName": "OPT_WRITDEF",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optWrittenNotice",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_WRITTEN_NOTICE",
+      "tableName": "OPT_WRITTEN_NOTICE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optZwh",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_ZWH",
+      "tableName": "OPT_ZWH",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "optZwhReserved",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_ZWH_RESERVED",
+      "tableName": "OPT_ZWH_RESERVED",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "fileinfoFs",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:P_FILEINFO_FS",
+      "tableName": "P_FILEINFO_FS",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "27a638e322b2",
+          "name": "企业服务表格删除"
+        },
+        {
+          "id": "bd2f53a0",
+          "name": "企业服务表格管理查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "qlInfInter",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:QL_INF_INTER",
+      "tableName": "QL_INF_INTER",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "querycolumn",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:Q_QUERYCOLUMN",
+      "tableName": "Q_QUERYCOLUMN",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "querycondition",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:Q_QUERYCONDITION",
+      "tableName": "Q_QUERYCONDITION",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "querymodel",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:Q_QUERYMODEL",
+      "tableName": "Q_QUERYMODEL",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "suppowerstuffgroup",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:SUPPOWERSTUFFGROUP",
+      "tableName": "SUPPOWERSTUFFGROUP",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "suppowerstuffinfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:SUPPOWERSTUFFINFO",
+      "tableName": "SUPPOWERSTUFFINFO",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "targettable",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:TARGETTABLE",
+      "tableName": "TARGETTABLE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "templateFile",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:TEMPLATE_FILE",
+      "tableName": "TEMPLATE_FILE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "tongtimData",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:TONGTIM_DATA",
+      "tableName": "TONGTIM_DATA",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "tongtimMsg",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:TONGTIM_MSG",
+      "tableName": "TONGTIM_MSG",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "tongtimMsgservice",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:TONGTIM_MSGSERVICE",
+      "tableName": "TONGTIM_MSGSERVICE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "tongtimMsgtype",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:TONGTIM_MSGTYPE",
+      "tableName": "TONGTIM_MSGTYPE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "tongtimMsgBak",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:TONGTIM_MSG_BAK",
+      "tableName": "TONGTIM_MSG_BAK",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "tongtimTrigger",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:TONGTIM_TRIGGER",
+      "tableName": "TONGTIM_TRIGGER",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "transInfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:TRANS_INFO",
+      "tableName": "TRANS_INFO",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "57156c4f",
+          "name": "消息接收列表查询"
+        },
+        {
+          "id": "c8f31a0b",
+          "name": "消息详情"
+        },
+        {
+          "id": "dec57701",
+          "name": "消息发送列表查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "transInfoFile",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:TRANS_INFO_FILE",
+      "tableName": "TRANS_INFO_FILE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "transInfoReply",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:TRANS_INFO_REPLY",
+      "tableName": "TRANS_INFO_REPLY",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "transInfoUser",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:TRANS_INFO_USER",
+      "tableName": "TRANS_INFO_USER",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "57156c4f",
+          "name": "消息接收列表查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "ywblAttachment",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:T_YWBL_ATTACHMENT",
+      "tableName": "T_YWBL_ATTACHMENT",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "userBusinessscope",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:USER_BUSINESSSCOPE",
+      "tableName": "USER_BUSINESSSCOPE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "05573b5a",
+          "name": "用户拓展信息查询"
+        },
+        {
+          "id": "c8f31a09",
+          "name": "用户拓展信息详情"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "wfActionLog",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:WF_ACTION_LOG",
+      "tableName": "WF_ACTION_LOG",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "wfActionTask",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:WF_ACTION_TASK",
+      "tableName": "WF_ACTION_TASK",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "wfFlowDefine",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:WF_FLOW_DEFINE",
+      "tableName": "WF_FLOW_DEFINE",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "wfFlowInstance",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:WF_FLOW_INSTANCE",
+      "tableName": "WF_FLOW_INSTANCE",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "7a44e384",
+          "name": "流程实例管理查询"
+        },
+        {
+          "id": "8bd1cc2e",
+          "name": "任务管理查询"
+        },
+        {
+          "id": "9821ef5e",
+          "name": "暂缓列表查询"
+        }
+      ],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "wfFlowStage",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:WF_FLOW_STAGE",
+      "tableName": "WF_FLOW_STAGE",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "wfFlowVariable",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:WF_FLOW_VARIABLE",
+      "tableName": "WF_FLOW_VARIABLE",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "wfManageAction",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:WF_MANAGE_ACTION",
+      "tableName": "WF_MANAGE_ACTION",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "wfNode",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:WF_NODE",
+      "tableName": "WF_NODE",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "8bd1cc2e",
+          "name": "任务管理查询"
+        },
+        {
+          "id": "9821ef5e",
+          "name": "暂缓列表查询"
+        }
+      ],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "wfNodeInstance",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:WF_NODE_INSTANCE",
+      "tableName": "WF_NODE_INSTANCE",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "8bd1cc2e",
+          "name": "任务管理查询"
+        },
+        {
+          "id": "9821ef5e",
+          "name": "暂缓列表查询"
+        }
+      ],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "wfOrganize",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:WF_ORGANIZE",
+      "tableName": "WF_ORGANIZE",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "wfRoleRelegate",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:WF_ROLE_RELEGATE",
+      "tableName": "WF_ROLE_RELEGATE",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "fa53ce80",
+          "name": "任务委托查询"
+        }
+      ],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "wfStageInstance",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:WF_STAGE_INSTANCE",
+      "tableName": "WF_STAGE_INSTANCE",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "wfTeam",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:WF_TEAM",
+      "tableName": "WF_TEAM",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "wfTransition",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:WF_TRANSITION",
+      "tableName": "WF_TRANSITION",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "windowStaffmemo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:WINDOW_STAFFMEMO",
+      "tableName": "WINDOW_STAFFMEMO",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "8e744638",
+          "name": "人员备忘录查询"
+        },
+        {
+          "id": "c8f31a0d",
+          "name": "人员备忘录详情"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "workDay",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:WORK_DAY",
+      "tableName": "WORK_DAY",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "24712e48",
+          "name": "节假日设定保存"
+        },
+        {
+          "id": "24712e49",
+          "name": "节假日设定删除"
+        },
+        {
+          "id": "4ccfe613",
+          "name": "节假日设定查询"
+        },
+        {
+          "id": "79712bf8",
+          "name": "受理预警查询"
+        },
+        {
+          "id": "fe988f83",
+          "name": "收件预警查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vPowerchange",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:B_V_POWERCHANGE",
+      "tableName": "B_V_POWERCHANGE",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vPowerinusing",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:B_V_POWERINUSING",
+      "tableName": "B_V_POWERINUSING",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "7102bd46",
+          "name": "权力部门关联查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vPowerwithoutlob",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:B_V_POWERWITHOUTLOB",
+      "tableName": "B_V_POWERWITHOUTLOB",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "9c34fd97",
+          "name": "行政审批事项查看查询"
+        },
+        {
+          "id": "edce99e0",
+          "name": "权力库管理查询"
+        }
+      ],
+      "disposition": "按API线索核实对象边界、读写行为与页面映射",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vLastvertionflow",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_V_LASTVERTIONFLOW",
+      "tableName": "F_V_LASTVERTIONFLOW",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "a9e0e855ac70",
+          "name": "旧流程定义迁移查询"
+        },
+        {
+          "id": "c843743b",
+          "name": "工作流程定义查询"
+        }
+      ],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vUseroptlist",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_V_USEROPTLIST",
+      "tableName": "F_V_USEROPTLIST",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vUseroptmoudlelist",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_V_USEROPTMOUDLELIST",
+      "tableName": "F_V_USEROPTMOUDLELIST",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vUserroles",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:F_V_USERROLES",
+      "tableName": "F_V_USERROLES",
+      "category": "平台/流程候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实是否应纳入业务本体；保留为来源或独立技术本体的方案待确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vTracklog",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:M_V_TRACKLOG",
+      "tableName": "M_V_TRACKLOG",
+      "category": "其他业务候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "补查动态SQL、跨API调用及页面DATA_STRUCTURE，不能认定为无用对象",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vApply",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_APPLY",
+      "tableName": "V_APPLY",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vEnterpriseKuData",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_ENTERPRISE_KU_DATA",
+      "tableName": "V_ENTERPRISE_KU_DATA",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vExpressApply",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_EXPRESS_APPLY",
+      "tableName": "V_EXPRESS_APPLY",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "54c72e2d",
+          "name": "快递信息查询"
+        },
+        {
+          "id": "651ce56e",
+          "name": "快递信息确认单查询"
+        },
+        {
+          "id": "c8f31a07",
+          "name": "快递信息详情"
+        },
+        {
+          "id": "cd711810",
+          "name": "快递信息统计查询"
+        }
+      ],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vHiOptinfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_HI_OPTINFO",
+      "tableName": "V_HI_OPTINFO",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vHiUnitinfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_HI_UNITINFO",
+      "tableName": "V_HI_UNITINFO",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vInnerUserTaskList",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_INNER_USER_TASK_LIST",
+      "tableName": "V_INNER_USER_TASK_LIST",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vMonitorsupervise",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_MONITORSUPERVISE",
+      "tableName": "V_MONITORSUPERVISE",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vNodeInstdetail",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_NODE_INSTDETAIL",
+      "tableName": "V_NODE_INSTDETAIL",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vOptdef",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_OPTDEF",
+      "tableName": "V_OPTDEF",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vOptAcceptanceInfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_OPT_ACCEPTANCE_INFO",
+      "tableName": "V_OPT_ACCEPTANCE_INFO",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vOptApplyInfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_OPT_APPLY_INFO",
+      "tableName": "V_OPT_APPLY_INFO",
+      "category": "审批试点",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "02c88339",
+          "name": "行政审批登记查询"
+        },
+        {
+          "id": "525d3b3e7ab0",
+          "name": "行政审批任务详情"
+        },
+        {
+          "id": "737e49fa",
+          "name": "行政审批综合查询"
+        },
+        {
+          "id": "c30f8c32",
+          "name": "双公示信息查询"
+        },
+        {
+          "id": "c8f31a11",
+          "name": "审批办件详情查询"
+        },
+        {
+          "id": "c8f31a1a",
+          "name": "行政审批查询导出"
+        },
+        {
+          "id": "c8f31a1b",
+          "name": "双公示信息导出"
+        }
+      ],
+      "disposition": "来源投影已保存并经HTTP复验消除102；103仍待业务确认",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vOptApplyInfoNet",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_OPT_APPLY_INFO_NET",
+      "tableName": "V_OPT_APPLY_INFO_NET",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "532a8377",
+          "name": "许可证书寄送查询"
+        }
+      ],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vOptApplyInfoSearch",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_OPT_APPLY_INFO_SEARCH",
+      "tableName": "V_OPT_APPLY_INFO_SEARCH",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "12e8598f",
+          "name": "加油站日常监督统计查询"
+        },
+        {
+          "id": "279e18b3",
+          "name": "行政审批业务统计查询"
+        },
+        {
+          "id": "2bf123b9",
+          "name": "成品油审批项目统计查询"
+        },
+        {
+          "id": "3ad0c2ea",
+          "name": "对外展会审批项目统计查询"
+        },
+        {
+          "id": "5af6a8de",
+          "name": "市行政审批业务统计查询"
+        },
+        {
+          "id": "78d0155c",
+          "name": "拍卖审批项目统计查询"
+        },
+        {
+          "id": "8c821aa3",
+          "name": "行政审批办件查询查询"
+        },
+        {
+          "id": "c8f31a1c",
+          "name": "成品油审批项目统计导出"
+        },
+        {
+          "id": "c8f31a1d",
+          "name": "审批项目统计通用导出"
+        },
+        {
+          "id": "c8f31a1e",
+          "name": "行政审批业务统计导出"
+        },
+        {
+          "id": "c8f31a1f",
+          "name": "市行政审批业务统计导出"
+        },
+        {
+          "id": "c8f31a20",
+          "name": "加油站日常监督统计导出"
+        },
+        {
+          "id": "cbf4bc70",
+          "name": "外资审批审批项目统计查询"
+        },
+        {
+          "id": "d8fdec79",
+          "name": "典当审批项目统计查询"
+        },
+        {
+          "id": "f0d08d0a",
+          "name": "境外投资备案审批项目统计查询"
+        },
+        {
+          "id": "f151456b",
+          "name": "对外承包工程审批项目统计查询"
+        }
+      ],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vOptApplyTaskList",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_OPT_APPLY_TASK_LIST",
+      "tableName": "V_OPT_APPLY_TASK_LIST",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "79712bf8",
+          "name": "受理预警查询"
+        },
+        {
+          "id": "9b0a823b",
+          "name": "补正预警查询"
+        },
+        {
+          "id": "fe988f83",
+          "name": "收件预警查询"
+        }
+      ],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vOptDigitialTaskList",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_OPT_DIGITIAL_TASK_LIST",
+      "tableName": "V_OPT_DIGITIAL_TASK_LIST",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "a35861b4",
+          "name": "电子钥匙待办查询"
+        }
+      ],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vOptDribblenwareNotice",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_OPT_DRIBBLENWARE_NOTICE",
+      "tableName": "V_OPT_DRIBBLENWARE_NOTICE",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vOptEnterpriseKu",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_OPT_ENTERPRISE_KU",
+      "tableName": "V_OPT_ENTERPRISE_KU",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "3fdc89c4",
+          "name": "企业信息审核查询"
+        },
+        {
+          "id": "c8f31a0f",
+          "name": "企业信息详情"
+        },
+        {
+          "id": "d17218cd",
+          "name": "企业信息库查询"
+        }
+      ],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vOptStuffInfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_OPT_STUFF_INFO",
+      "tableName": "V_OPT_STUFF_INFO",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vOrgsuppower",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_ORGSUPPOWER",
+      "tableName": "V_ORGSUPPOWER",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [
+        {
+          "id": "12e8598f",
+          "name": "加油站日常监督统计查询"
+        },
+        {
+          "id": "2bf123b9",
+          "name": "成品油审批项目统计查询"
+        },
+        {
+          "id": "3ad0c2ea",
+          "name": "对外展会审批项目统计查询"
+        },
+        {
+          "id": "43ddfc8d90e5",
+          "name": "行政审批流程映射查询"
+        },
+        {
+          "id": "78d0155c",
+          "name": "拍卖审批项目统计查询"
+        },
+        {
+          "id": "c8f31a1c",
+          "name": "成品油审批项目统计导出"
+        },
+        {
+          "id": "c8f31a1d",
+          "name": "审批项目统计通用导出"
+        },
+        {
+          "id": "c8f31a20",
+          "name": "加油站日常监督统计导出"
+        },
+        {
+          "id": "cbf4bc70",
+          "name": "外资审批审批项目统计查询"
+        },
+        {
+          "id": "d8fdec79",
+          "name": "典当审批项目统计查询"
+        },
+        {
+          "id": "f0d08d0a",
+          "name": "境外投资备案审批项目统计查询"
+        },
+        {
+          "id": "f151456b",
+          "name": "对外承包工程审批项目统计查询"
+        }
+      ],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vPowerOptInfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_POWER_OPT_INFO",
+      "tableName": "V_POWER_OPT_INFO",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vPowerOrgInfo",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_POWER_ORG_INFO",
+      "tableName": "V_POWER_ORG_INFO",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vProcAttention",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_PROC_ATTENTION",
+      "tableName": "V_PROC_ATTENTION",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vProcTransUsers",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_PROC_TRANS_USERS",
+      "tableName": "V_PROC_TRANS_USERS",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vQueued",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_QUEUED",
+      "tableName": "V_QUEUED",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vSrApplyUser",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_SR_APPLY_USER",
+      "tableName": "V_SR_APPLY_USER",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vSupervisebasic",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_SUPERVISEBASIC",
+      "tableName": "V_SUPERVISEBASIC",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vSuperviseBizCommon",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_SUPERVISE_BIZ_COMMON",
+      "tableName": "V_SUPERVISE_BIZ_COMMON",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vSuperviseOnwork",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_SUPERVISE_ONWORK",
+      "tableName": "V_SUPERVISE_ONWORK",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vSuppowerwithoutlob",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_SUPPOWERWITHOUTLOB",
+      "tableName": "V_SUPPOWERWITHOUTLOB",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vSuppowerwithoutopt",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_SUPPOWERWITHOUTOPT",
+      "tableName": "V_SUPPOWERWITHOUTOPT",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vUserTaskList",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_USER_TASK_LIST",
+      "tableName": "V_USER_TASK_LIST",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vUserTaskListAll",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_USER_TASK_LIST_ALL",
+      "tableName": "V_USER_TASK_LIST_ALL",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vUserTaskListCommon",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_USER_TASK_LIST_COMMON",
+      "tableName": "V_USER_TASK_LIST_COMMON",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vUserTaskListSupervise",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_USER_TASK_LIST_SUPERVISE",
+      "tableName": "V_USER_TASK_LIST_SUPERVISE",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vUserTaskListSuperviseOld",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_USER_TASK_LIST_SUPERVISE_OLD",
+      "tableName": "V_USER_TASK_LIST_SUPERVISE_OLD",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vUserTransaffair",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_USER_TRANSAFFAIR",
+      "tableName": "V_USER_TRANSAFFAIR",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    },
+    {
+      "objectId": "vUserUnits",
+      "tableId": "7jFPWQVQThagZUqYdhB9Sg:V_USER_UNITS",
+      "tableName": "V_USER_UNITS",
+      "category": "视图候选",
+      "diagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ],
+      "apiLeads": [],
+      "disposition": "核实视图类型、主体对象和稳定主键，评估改为查询投影",
+      "businessConfirmation": "pending",
+      "remainingDiagnostics": [
+        "ONT-SEM-102",
+        "ONT-SEM-103"
+      ]
+    }
+  ],
+  "result": {
+    "version": {
+      "number": 3,
+      "state": "draft",
+      "baseVersion": 2
+    },
+    "diagnostics": 451,
+    "codes": {
+      "ONT-SEM-102": 224,
+      "ONT-SEM-103": 227
+    },
+    "removed": [
+      {
+        "code": "ONT-SEM-102",
+        "path": "objects.optApplyInfo"
+      },
+      {
+        "code": "ONT-SEM-102",
+        "path": "objects.optBaseInfo"
+      },
+      {
+        "code": "ONT-SEM-102",
+        "path": "objects.vOptApplyInfo"
+      }
+    ],
+    "objectsPreserved": 227,
+    "provenancePreserved": true,
+    "published": false,
+    "backupSha256": "1ca90ac67e9e76981a0f8702a6a4fc3e85ce6b042d597d5f2572c3c28b21b362",
+    "httpMcpSmokePassed": true,
+    "existingPublishedVersion": 2
+  }
+}

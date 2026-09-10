@@ -294,6 +294,8 @@
         "object": { "type": "string", "description": "引用 objects[].id" },
         "stateProperty": { "type": "string", "description": "引用对象的状态属性 id" },
         "initial": { "type": "string" },
+        "states": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+        "source": { "$ref": "#/$defs/sourceBinding" },
         "transitions": {
           "type": "array",
           "minItems": 1,
@@ -305,6 +307,7 @@
               "from": { "type": "array", "minItems": 1, "items": { "type": "string" } },
               "to": { "type": "string" },
               "action": { "type": "string", "description": "引用 actions[].id，转换由动作触发" },
+              "label": { "type": "string" },
               "roles": { "type": "array", "items": { "type": "string" } }
             },
             "additionalProperties": false

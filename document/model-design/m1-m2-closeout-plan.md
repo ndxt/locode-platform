@@ -171,4 +171,6 @@ mvn -pl locode-platform-core -am test -DskipTests=false -Dtest=SemanticGraphVali
 | --- | --- | --- | --- | --- | --- | --- |
 | 待实施后填写 | — | — | — | — | — | 未验证 |
 
+第二轮进展：首轮已提交并推送 `1e65d51fd`；CL-07 已有同一审批业务的来源映射及 H2/MySQL 定义服务闭环证据。CL-08 业务确认具体化为 [审批试点确认单](./m0/approval-business-mapping.md)，待用户确认对象边界和只读角色范围。测试环境中的模拟复核不等于业务验收签字。
+
 最初 Maven 插件依赖解析失败的问题已恢复，未降低插件版本。基线与收尾目标回归已通过；详见 [实施与验收记录](./m1-m2-closeout-results.md)。未勾选项包含业务验收或评审，不能仅凭本轮自动化结果宣告通过。接口、迁移及简化状态机详见 [收尾契约](./ontology-closeout-api-and-migration.md)。

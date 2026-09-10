@@ -170,8 +170,9 @@ public class WorkflowOntologyBindingAdapter {
                 }
             }
         }
-        String firstNodeId = StringUtils.defaultIfBlank(flowJson.getString("firstNodeId"),
-                nodeList.getJSONObject(0).getString("nodeId"));
+        String firstNodeId = StringUtils.defaultIfBlank(flow.getFirstNodeId(),
+                StringUtils.defaultIfBlank(flowJson.getString("firstNodeId"),
+                        nodeList.getJSONObject(0).getString("nodeId")));
         JSONArray transitions = new JSONArray();
         JSONArray transList = flowJson.getJSONArray("transList");
         if (transList != null) {
@@ -199,13 +200,14 @@ public class WorkflowOntologyBindingAdapter {
             }
         }
         JSONObject lifecycle = new JSONObject();
-        lifecycle.put("id", FieldType.mapToHumpName(flow.getFlowCode(), false, true) + ".lifecycle");
+        lifecycle.put("id", "flow-" + FieldType.mapToHumpName(flow.getFlowCode(), false, true) + ".lifecycle");
         lifecycle.put("object", "");
         lifecycle.put("stateProperty", "");
         lifecycle.put("initial", FieldType.mapToHumpName(firstNodeId, false, true));
-        lifecycle.put("states", nodeNames.values().stream()
+        lifecycle.put("states", nodeNames.keySet().stream()
                 .map(name -> FieldType.mapToHumpName(name, false, true))
                 .distinct()
+                .sorted()
                 .toList());
         lifecycle.put("transitions", transitions);
         lifecycle.put("source", new JSONObject()

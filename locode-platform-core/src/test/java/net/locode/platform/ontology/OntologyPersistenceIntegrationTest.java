@@ -151,9 +151,9 @@ class OntologyPersistenceIntegrationTest {
                 """);
     }
 
-    private <T extends BaseDaoImpl<?, ?>> T dao(T dao, DataSource source) { dao.setDataSource(source); return dao; }
+    static <T extends BaseDaoImpl<?, ?>> T dao(T dao, DataSource source) { dao.setDataSource(source); return dao; }
 
-    private DataSource prefixed(DataSource delegate, String prefix) {
+    static DataSource prefixed(DataSource delegate, String prefix) {
         return new AbstractDataSource() {
             @Override public Connection getConnection() throws SQLException { return wrap(delegate.getConnection(), Connection.class, prefix); }
             @Override public Connection getConnection(String user, String password) throws SQLException { return getConnection(); }
@@ -161,8 +161,8 @@ class OntologyPersistenceIntegrationTest {
     }
 
     @SuppressWarnings("unchecked")
-    private <T> T wrap(T target, Class<T> type, String prefix) {
-        return (T) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{type}, (proxy, method, args) -> {
+    private static <T> T wrap(T target, Class<T> type, String prefix) {
+        return (T) Proxy.newProxyInstance(OntologyPersistenceIntegrationTest.class.getClassLoader(), new Class<?>[]{type}, (proxy, method, args) -> {
             if (args != null && args.length > 0 && args[0] instanceof String sql) {
                 for (String table : TABLES) { sql = sql.replaceAll("(?i)\\b" + table + "\\b", prefix + table); }
                 args[0] = sql;

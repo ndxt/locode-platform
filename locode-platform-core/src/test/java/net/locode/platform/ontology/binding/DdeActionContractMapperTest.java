@@ -12,6 +12,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DdeActionContractMapperTest {
 
     @Test
+    void readsPublishedLegacyNamedParameterMaps() {
+        OptApiInfo api = new OptApiInfo();
+        api.setExtProps(JSONObject.parseObject("{\"params\":[{\"pageNo\":{\"type\":\"number\"},\"caseId\":{\"type\":\"string\",\"required\":true}}]}"));
+        JSONArray parameters = new DdeActionContractMapper().toContract(api).getJSONArray("parameters");
+        assertEquals(2, parameters.size());
+        assertTrue(parameters.stream().map(item -> (JSONObject) item)
+                .anyMatch(item -> "caseId".equals(item.getString("id")) && item.getBooleanValue("required")));
+        assertFalse(api.getExtProps().toJSONString().contains("paramName"));
+    }
+
+    @Test
     void mapsParamsBodyAndResponsesWithoutCopyingExecutorGraph() {
         JSONObject extProps = new JSONObject()
                 .fluentPut("params", new JSONArray()

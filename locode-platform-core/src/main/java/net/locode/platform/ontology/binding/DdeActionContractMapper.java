@@ -38,9 +38,16 @@ public class DdeActionContractMapper {
                 if (!(item instanceof JSONObject parameter)) {
                     continue;
                 }
-                JSONObject normalized = normalizeParameter(parameter, "query");
-                if (normalized != null) {
-                    parameters.add(normalized);
+                if (StringUtils.isNotBlank(parameter.getString("paramName"))) {
+                    parameters.add(normalizeParameter(parameter, "query"));
+                } else {
+                    // Published legacy APIs also store params as [{name: {type, required, ...}}].
+                    for (String name : parameter.keySet()) {
+                        if (!(parameter.get(name) instanceof JSONObject spec)) { continue; }
+                        JSONObject named = JSONObject.parseObject(spec.toJSONString());
+                        named.put("paramName", name);
+                        parameters.add(normalizeParameter(named, "query"));
+                    }
                 }
             }
         }

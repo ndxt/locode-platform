@@ -1,6 +1,6 @@
 # Locode 业务本体层详细开发计划
 
-> 2026-09-10 收尾实施更新：[验证结果与剩余门禁](./m1-m2-closeout-results.md)、[接口及迁移契约](./ontology-closeout-api-and-migration.md)。自动化验证及开发库真实来源只读验证通过；已找到同应用跨模块 API/页面/流程，业务绑定闭环与语义确认仍待完成，不能据此宣布 M1/M2 全部验收。
+> 2026-09-10 收尾实施更新：[验证结果与剩余门禁](./m1-m2-closeout-results.md)、[接口及迁移契约](./ontology-closeout-api-and-migration.md)。首轮提交 `1e65d51fd` 已推送；第二轮已完成审批工件事实映射及 H2/MySQL 定义服务闭环，业务语义与角色范围见 [确认单](./m0/approval-business-mapping.md)。真实业务执行与 HTTP/MCP 会话联调不等同于本轮隔离测试，尚不宣布全部验收。
 
 > 关联方案：[ontology-enhancement-proposal.md](./ontology-enhancement-proposal.md)
 > 基线文档：[architecture.md](../platform/architecture.md)
