@@ -8,8 +8,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Date;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 语义上下文服务（ONT-M2-106）：向 AI/Agent 与前端提供按粒度裁剪的本体语义。
@@ -20,8 +27,13 @@ import java.util.List;
 @Service
 public class OntologyContextService {
 
+    private static final int DEFAULT_LIMIT = 50;
+    private static final int MAX_LIMIT = 200;
+
     @Autowired
     private OntologyManager ontologyManager;
+
+    private final Map<String, DefinitionSnapshot> definitionCache = new ConcurrentHashMap<>();
 
     /**
      * 紧凑摘要：对象（id/显示名/别名/键/分组）+ 动作（id/显示名/种类/风险/目标）。
@@ -29,15 +41,30 @@ public class OntologyContextService {
      */
     @Transactional(readOnly = true)
     public JSONObject summary(String ontologyId) {
-        JSONObject definition = loadPublishedDefinition(ontologyId);
+        return summary(ontologyId, null, DEFAULT_LIMIT);
+    }
+
+    @Transactional(readOnly = true)
+    public JSONObject summary(String ontologyId, String keyword, Integer limit) {
+        DefinitionSnapshot snapshot = loadPublishedDefinition(ontologyId);
+        JSONObject definition = snapshot == null ? null : snapshot.definition();
         if (definition == null) {
             return null;
         }
+        int boundedLimit = boundedLimit(limit);
         JSONObject context = new JSONObject();
-        context.put("ontologyId", ontologyId);
+        putMetadata(context, ontologyId, snapshot.version());
         context.put("displayName", definition.getString("displayName"));
         JSONArray objects = new JSONArray();
+        boolean truncated = false;
         for (JSONObject object : visibleObjects(definition)) {
+            if (!matchesKeyword(object, keyword)) {
+                continue;
+            }
+            if (objects.size() >= boundedLimit) {
+                truncated = true;
+                break;
+            }
             JSONObject item = new JSONObject();
             item.put("id", object.getString("id"));
             item.put("displayName", object.getString("displayName"));
@@ -50,6 +77,13 @@ public class OntologyContextService {
         context.put("objects", objects);
         JSONArray actions = new JSONArray();
         for (JSONObject action : visibleActions(definition)) {
+            if (!matchesAction(action, keyword)) {
+                continue;
+            }
+            if (actions.size() >= boundedLimit) {
+                truncated = true;
+                break;
+            }
             JSONObject item = new JSONObject();
             item.put("id", action.getString("id"));
             item.put("displayName", action.getString("displayName"));
@@ -60,6 +94,7 @@ public class OntologyContextService {
             actions.add(item);
         }
         context.put("actions", actions);
+        context.put("truncated", truncated);
         return context;
     }
 
@@ -68,7 +103,8 @@ public class OntologyContextService {
      */
     @Transactional(readOnly = true)
     public JSONObject full(String ontologyId, String objectId) {
-        JSONObject definition = loadPublishedDefinition(ontologyId);
+        DefinitionSnapshot snapshot = loadPublishedDefinition(ontologyId);
+        JSONObject definition = snapshot == null ? null : snapshot.definition();
         if (definition == null) {
             return null;
         }
@@ -90,6 +126,7 @@ public class OntologyContextService {
             detail.put("properties", visible);
         }
         JSONObject result = new JSONObject();
+        putMetadata(result, ontologyId, snapshot.version());
         result.put("object", detail);
         result.put("links", linksOf(definition, objectId));
         result.put("actions", actionsOf(definition, objectId));
@@ -98,11 +135,17 @@ public class OntologyContextService {
     }
 
     /**
-     * 关系邻域：对象 + 一跳关联对象摘要
+     * 关系邻域：对象 + 一跳/两跳关联对象摘要
      */
     @Transactional(readOnly = true)
     public JSONObject neighborhood(String ontologyId, String objectId) {
-        JSONObject definition = loadPublishedDefinition(ontologyId);
+        return neighborhood(ontologyId, objectId, 1, DEFAULT_LIMIT);
+    }
+
+    @Transactional(readOnly = true)
+    public JSONObject neighborhood(String ontologyId, String objectId, int depth, Integer limit) {
+        DefinitionSnapshot snapshot = loadPublishedDefinition(ontologyId);
+        JSONObject definition = snapshot == null ? null : snapshot.definition();
         if (definition == null) {
             return null;
         }
@@ -111,51 +154,136 @@ public class OntologyContextService {
             return null;
         }
         JSONObject result = new JSONObject();
+        putMetadata(result, ontologyId, snapshot.version());
         JSONObject center = new JSONObject();
         center.put("id", objectId);
         center.put("displayName", object.getString("displayName"));
         result.put("object", center);
         JSONArray neighbors = new JSONArray();
-        JSONArray links = definition.getJSONArray("links");
-        if (links != null) {
-            for (int i = 0; i < links.size(); i++) {
+        int boundedDepth = depth <= 1 ? 1 : Math.min(depth, 2);
+        int boundedLimit = boundedLimit(limit);
+        collectNeighbors(definition, objectId, boundedDepth, boundedLimit,
+                neighbors, new HashSet<>(), new ArrayDeque<>());
+        result.put("neighbors", neighbors);
+        result.put("depth", boundedDepth);
+        result.put("truncated", neighbors.size() >= boundedLimit);
+        return result;
+    }
+
+    private void collectNeighbors(JSONObject definition, String objectId, int maxDepth,
+                                  int limit, JSONArray result, Set<String> visited,
+                                  Deque<NeighborStep> queue) {
+        visited.add(objectId);
+        queue.add(new NeighborStep(objectId, 0));
+        while (!queue.isEmpty() && result.size() < limit) {
+            NeighborStep current = queue.removeFirst();
+            if (current.depth() >= maxDepth) {
+                continue;
+            }
+            JSONArray links = definition.getJSONArray("links");
+            if (links == null) {
+                continue;
+            }
+            for (int i = 0; i < links.size() && result.size() < limit; i++) {
                 JSONObject link = links.getJSONObject(i);
                 String other = null;
                 String direction = null;
-                if (StringUtils.equals(objectId, link.getString("from"))) {
+                if (StringUtils.equals(current.objectId(), link.getString("from"))) {
                     other = link.getString("to");
                     direction = "out";
-                } else if (StringUtils.equals(objectId, link.getString("to"))) {
+                } else if (StringUtils.equals(current.objectId(), link.getString("to"))) {
                     other = link.getString("from");
                     direction = "in";
                 }
-                if (other == null) {
+                if (StringUtils.isBlank(other) || isInferred(definition, "objects", other)) {
                     continue;
                 }
                 JSONObject neighborObject = findObject(definition, other);
-                if (neighborObject == null || isInferred(definition, "objects", other)) {
+                if (neighborObject == null || !visited.add(other)
+                        || findNeighbor(result, other) != null) {
                     continue;
                 }
-                neighbors.add(new JSONObject()
+                int nextDepth = current.depth() + 1;
+                result.add(new JSONObject()
                         .fluentPut("linkId", link.getString("id"))
                         .fluentPut("linkName", link.getString("displayName"))
                         .fluentPut("direction", direction)
+                        .fluentPut("depth", nextDepth)
                         .fluentPut("cardinality", link.getString("cardinality"))
                         .fluentPut("object", new JSONObject()
                                 .fluentPut("id", other)
                                 .fluentPut("displayName", neighborObject.getString("displayName"))));
+                queue.add(new NeighborStep(other, nextDepth));
             }
         }
-        result.put("neighbors", neighbors);
-        return result;
     }
 
-    private JSONObject loadPublishedDefinition(String ontologyId) {
+    private JSONObject findNeighbor(JSONArray neighbors, String objectId) {
+        for (int i = 0; i < neighbors.size(); i++) {
+            JSONObject neighbor = neighbors.getJSONObject(i);
+            JSONObject object = neighbor.getJSONObject("object");
+            if (object != null && StringUtils.equals(objectId, object.getString("id"))) {
+                return neighbor;
+            }
+        }
+        return null;
+    }
+
+    private DefinitionSnapshot loadPublishedDefinition(String ontologyId) {
         OntologyDefine define = ontologyManager.getLatestPublished(ontologyId);
         if (define == null || StringUtils.isBlank(define.getDefinitionJson())) {
             return null;
         }
-        return JSONObject.parseObject(define.getDefinitionJson());
+        String cacheKey = ontologyId + ":" + define.getVersion();
+        return definitionCache.computeIfAbsent(cacheKey, key ->
+                new DefinitionSnapshot(JSONObject.parseObject(define.getDefinitionJson()),
+                        define.getVersion()));
+    }
+
+    private void putMetadata(JSONObject result, String ontologyId, int version) {
+        result.put("ontologyId", ontologyId);
+        result.put("version", version);
+        result.put("generatedAt", new Date());
+    }
+
+    private int boundedLimit(Integer limit) {
+        if (limit == null || limit <= 0) {
+            return DEFAULT_LIMIT;
+        }
+        return Math.min(limit, MAX_LIMIT);
+    }
+
+    private boolean matchesKeyword(JSONObject object, String keyword) {
+        if (StringUtils.isBlank(keyword)) {
+            return true;
+        }
+        if (StringUtils.containsIgnoreCase(object.getString("id"), keyword)
+                || StringUtils.containsIgnoreCase(object.getString("displayName"), keyword)
+                || StringUtils.containsIgnoreCase(object.getString("group"), keyword)) {
+            return true;
+        }
+        JSONArray aliases = object.getJSONArray("aliases");
+        if (aliases != null) {
+            for (int i = 0; i < aliases.size(); i++) {
+                if (StringUtils.containsIgnoreCase(aliases.getString(i), keyword)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean matchesAction(JSONObject action, String keyword) {
+        return StringUtils.isBlank(keyword)
+                || StringUtils.containsIgnoreCase(action.getString("id"), keyword)
+                || StringUtils.containsIgnoreCase(action.getString("displayName"), keyword)
+                || StringUtils.containsIgnoreCase(action.getString("target"), keyword);
+    }
+
+    private record DefinitionSnapshot(JSONObject definition, int version) {
+    }
+
+    private record NeighborStep(String objectId, int depth) {
     }
 
     private List<JSONObject> visibleObjects(JSONObject definition) {

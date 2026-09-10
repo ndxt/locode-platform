@@ -1,6 +1,7 @@
 package net.locode.platform.ontology.service;
 
 import net.locode.platform.ontology.validation.DefinitionSchemaValidator;
+import net.locode.platform.ontology.validation.CrossArtifactValidator;
 import net.locode.platform.ontology.validation.ImplementationValidator;
 import net.locode.platform.ontology.validation.OntologyDiagnostic;
 import net.locode.platform.ontology.validation.PolicyValidator;
@@ -38,6 +39,9 @@ public class OntologyValidationService {
     private SemanticGraphValidator semanticGraphValidator;
 
     @Autowired
+    private CrossArtifactValidator crossArtifactValidator;
+
+    @Autowired
     private ImplementationValidator implementationValidator;
 
     @Autowired
@@ -51,6 +55,7 @@ public class OntologyValidationService {
         diagnostics.addAll(definitionSchemaValidator.validate(mergedDefinition));
         diagnostics.addAll(referenceValidator.validate(mergedDefinition));
         diagnostics.addAll(semanticGraphValidator.validate(mergedDefinition));
+        diagnostics.addAll(crossArtifactValidator.validate(mergedDefinition));
         diagnostics.addAll(implementationValidator.validate(mergedDefinition));
         diagnostics.addAll(policyValidator.validate(mergedDefinition));
         diagnostics.sort(BY_SEVERITY.thenComparing(OntologyDiagnostic::getCode,

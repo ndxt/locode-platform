@@ -7,8 +7,10 @@ import com.centit.support.database.utils.FieldType;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.application.utils.TableDesignJsonUtils;
+import net.locode.platform.resource.dao.DataDictionaryDao;
 import net.locode.platform.resource.dao.MetaColumnDao;
 import net.locode.platform.resource.dao.MetaTableDao;
+import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaRelation;
 import net.locode.platform.resource.po.MetaTable;
@@ -18,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -42,6 +45,9 @@ public class MetaTableOntologyBindingAdapter {
 
     @Autowired
     private MetaColumnDao metaColumnDao;
+
+    @Autowired
+    private DataDictionaryDao dataDictionaryDao;
 
     /**
      * 生成模块的快速建模候选（locode.business-ontology/v1 片段：objects/links/provenance）。
@@ -83,10 +89,11 @@ public class MetaTableOntologyBindingAdapter {
         Map<String, String> tableObjectIds = new HashMap<>();
         JSONArray objects = new JSONArray();
         JSONObject provenanceObjects = new JSONObject();
+        Map<String, JSONObject> valueTypes = new LinkedHashMap<>();
         for (TableCandidate source : tableCandidates) {
             String objectId = toObjectSemanticId(source.table().getTableName());
             tableObjectIds.put(source.tableId(), objectId);
-            JSONObject candidate = buildObjectCandidate(source, objectId);
+            JSONObject candidate = buildObjectCandidate(source, objectId, valueTypes);
             objects.add(candidate);
             // 结构事实源（规则导入）置信度 1.0；语义（名称/描述）仍待确认
             provenanceObjects.put(objectId, new JSONObject()
@@ -101,6 +108,9 @@ public class MetaTableOntologyBindingAdapter {
         fragment.put("objects", objects);
         if (!links.isEmpty()) {
             fragment.put("links", links);
+        }
+        if (!valueTypes.isEmpty()) {
+            fragment.put("valueTypes", new JSONArray(valueTypes.values()));
         }
         JSONObject provenance = new JSONObject();
         provenance.put("objects", provenanceObjects);
@@ -208,6 +218,9 @@ public class MetaTableOntologyBindingAdapter {
                     : raw.getInteger("scale"));
             column.setColumnOrder(raw == null ? null : raw.getInteger("columnOrder"));
             column.setSensitiveType(raw == null ? null : raw.getString("sensitiveType"));
+            column.setReferenceType(raw == null ? null : raw.getString("referenceType"));
+            column.setReferenceData(raw == null ? null : raw.getString("referenceData"));
+            column.setCheckRuleId(raw == null ? null : raw.getString("checkRuleId"));
             columns.add(column);
         }
         return columns;
@@ -217,7 +230,8 @@ public class MetaTableOntologyBindingAdapter {
      * 单表 → 候选对象：tableLabelName/tableComment → 显示名与描述；主键列 → 对象键；
      * 列 → 属性（fieldLabelName/columnComment、类型映射、敏感级别）
      */
-    private JSONObject buildObjectCandidate(TableCandidate candidate, String objectId) {
+    private JSONObject buildObjectCandidate(TableCandidate candidate, String objectId,
+                                            Map<String, JSONObject> valueTypes) {
         MetaTable table = candidate.table();
         List<MetaColumn> columns = candidate.columns();
         JSONObject object = new JSONObject();
@@ -241,7 +255,9 @@ public class MetaTableOntologyBindingAdapter {
             property.put("id", propId);
             property.put("displayName", StringUtils.defaultIfBlank(column.getFieldLabelName(),
                     StringUtils.defaultIfBlank(column.getColumnComment(), column.getColumnName())));
-            property.put("type", mapToOntologyType(column));
+            JSONObject dictionaryValueType = dictionaryValueType(column, valueTypes);
+            property.put("type", dictionaryValueType == null
+                    ? mapToOntologyType(column) : "enum");
             if (Boolean.TRUE.equals(column.getPrimaryKey())) {
                 property.put("required", true);
                 keyProps.add(propId);
@@ -258,6 +274,16 @@ public class MetaTableOntologyBindingAdapter {
                     .fluentPut("kind", "column")
                     .fluentPut("tableId", table.getTableId())
                     .fluentPut("column", column.getColumnName());
+            if (StringUtils.isNotBlank(column.getCheckRuleId())) {
+                propertySource.put("checkRuleId", column.getCheckRuleId());
+            }
+            if (StringUtils.isNotBlank(column.getReferenceType())) {
+                propertySource.put("referenceType", column.getReferenceType());
+            }
+            if (dictionaryValueType != null) {
+                property.put("enumRef", dictionaryValueType.getString("id"));
+                propertySource.put("dictionaryCode", column.getReferenceData());
+            }
             String columnVersion = candidate.snapshot() == null ? null
                     : candidate.snapshot().columnHashes().get(column.getColumnName());
             if (StringUtils.isNotBlank(columnVersion)) {
@@ -284,6 +310,52 @@ public class MetaTableOntologyBindingAdapter {
         object.put("key", key);
         object.put("properties", properties);
         return object;
+    }
+
+    private JSONObject dictionaryValueType(MetaColumn column, Map<String, JSONObject> valueTypes) {
+        if (!"1".equalsIgnoreCase(StringUtils.trimToEmpty(column.getReferenceType()))
+                || StringUtils.isBlank(column.getReferenceData())
+                || StringUtils.startsWith(column.getReferenceData(), "{")) {
+            return null;
+        }
+        String catalogCode = column.getReferenceData().trim();
+        if (valueTypes.containsKey(catalogCode)) {
+            return valueTypes.get(catalogCode);
+        }
+        List<DataDictionary> dictionaries = dataDictionaryDao.listDataDictionary(catalogCode);
+        if (dictionaries == null || dictionaries.isEmpty()) {
+            return null;
+        }
+        JSONArray values = new JSONArray();
+        Set<String> valueIds = new HashSet<>();
+        dictionaries.stream()
+                .filter(item -> !"F".equalsIgnoreCase(item.getDataStatus()))
+                .sorted(Comparator.comparing(DataDictionary::getDataOrder,
+                                Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(DataDictionary::getDataCode))
+                .forEach(item -> {
+                    String valueId = toSemanticId(item.getDataCode());
+                    if (!valueIds.add(valueId)) {
+                        return;
+                    }
+                    JSONObject value = new JSONObject()
+                            .fluentPut("id", valueId)
+                            .fluentPut("label", StringUtils.defaultIfBlank(
+                                    item.getLocalDataValue("zh_CN"), item.getDataCode()));
+                    if (item.getDataOrder() != null) {
+                        value.put("order", item.getDataOrder());
+                    }
+                    values.add(value);
+                });
+        if (values.isEmpty()) {
+            return null;
+        }
+        JSONObject valueType = new JSONObject()
+                .fluentPut("id", "dict-" + toSemanticId(catalogCode))
+                .fluentPut("type", "enum")
+                .fluentPut("values", values);
+        valueTypes.put(catalogCode, valueType);
+        return valueType;
     }
 
     /**

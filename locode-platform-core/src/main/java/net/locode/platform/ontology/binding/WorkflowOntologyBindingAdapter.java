@@ -11,9 +11,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 工作流生命周期适配器（方案 §15 规则 7、ONT-M2-003）：
@@ -26,6 +29,60 @@ public class WorkflowOntologyBindingAdapter {
 
     @Autowired
     private FlowInfoDao flowInfoDao;
+
+    @Transactional(readOnly = true)
+    public boolean isImplementationAvailable(String flowCode) {
+        return isUsableFlow(StringUtils.isBlank(flowCode)
+                ? null : flowInfoDao.getLastVersionFlowByCode(flowCode));
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isVersionAvailable(String flowCode, String version) {
+        if (StringUtils.isBlank(flowCode) || StringUtils.isBlank(version)) {
+            return false;
+        }
+        try {
+            return isUsableFlow(flowInfoDao.getFlowDefineById(
+                    flowCode, Integer.valueOf(version)));
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public String getLatestVersionText(String flowCode) {
+        if (StringUtils.isBlank(flowCode)) {
+            return null;
+        }
+        FlowInfo flow = flowInfoDao.getLastVersionFlowByCode(flowCode);
+        return isUsableFlow(flow) ? String.valueOf(flow.getFlowVersion()) : null;
+    }
+
+    /**
+     * 检查流程节点引用的子流程是否存在；返回缺失的 flowCode 列表。
+     */
+    @Transactional(readOnly = true)
+    public JSONArray listMissingSubflows(String flowCode, String version) {
+        JSONArray missing = new JSONArray();
+        FlowInfo flow = resolveFlow(flowCode, version);
+        if (flow == null || flow.getFlowJsonDesc() == null) {
+            return missing;
+        }
+        JSONArray nodes = flow.getFlowJsonDesc().getJSONArray("nodeList");
+        if (nodes == null) {
+            return missing;
+        }
+        Set<String> checked = new HashSet<>();
+        for (int i = 0; i < nodes.size(); i++) {
+            String subFlowCode = nodes.getJSONObject(i).getString("subFlowCode");
+            if (StringUtils.isNotBlank(subFlowCode)
+                    && checked.add(subFlowCode)
+                    && !isImplementationAvailable(subFlowCode)) {
+                missing.add(subFlowCode);
+            }
+        }
+        return missing;
+    }
 
     /**
      * 生成模块的生命周期候选片段（lifecycles + provenance）；无已发布流程返回 null。
@@ -100,10 +157,18 @@ public class WorkflowOntologyBindingAdapter {
             return null;
         }
         Map<String, String> nodeNames = new HashMap<>();
+        Map<String, List<String>> nodeRoles = new HashMap<>();
         for (int i = 0; i < nodeList.size(); i++) {
             JSONObject node = nodeList.getJSONObject(i);
-            nodeNames.put(node.getString("nodeId"),
-                    StringUtils.defaultIfBlank(node.getString("nodeName"), node.getString("nodeId")));
+            String nodeId = node.getString("nodeId");
+            nodeNames.put(nodeId,
+                    StringUtils.defaultIfBlank(node.getString("nodeName"), nodeId));
+            if (StringUtils.isNotBlank(node.getString("roleCode"))) {
+                List<String> roles = nodeRoles.computeIfAbsent(nodeId, key -> new ArrayList<>());
+                if (!roles.contains(node.getString("roleCode"))) {
+                    roles.add(node.getString("roleCode"));
+                }
+            }
         }
         String firstNodeId = StringUtils.defaultIfBlank(flowJson.getString("firstNodeId"),
                 nodeList.getJSONObject(0).getString("nodeId"));
@@ -125,6 +190,9 @@ public class WorkflowOntologyBindingAdapter {
                 transition.put("to", FieldType.mapToHumpName(to, false, true));
                 // 转换触发动作待绑定（流程节点引用的 DDE API 在合并阶段对账）
                 transition.put("action", "");
+                if (nodeRoles.containsKey(to)) {
+                    transition.put("roles", nodeRoles.get(to));
+                }
                 transition.put("label", nodeNames.getOrDefault(from, from) + " → "
                         + nodeNames.getOrDefault(to, to));
                 transitions.add(transition);
@@ -145,5 +213,29 @@ public class WorkflowOntologyBindingAdapter {
                 .fluentPut("flowCode", flow.getFlowCode())
                 .fluentPut("version", String.valueOf(flow.getFlowVersion())));
         return lifecycle;
+    }
+
+    private boolean isUsableFlow(FlowInfo flow) {
+        if (flow == null || flow.isDeleted() || flow.getFlowVersion() == null
+                || flow.getFlowVersion() <= 0) {
+            return false;
+        }
+        String state = flow.getFlowState();
+        return FlowInfo.FLOW_STATE_NORMAL.equals(state)
+                || FlowInfo.FLOW_STATE_PUBLISHED.equals(state);
+    }
+
+    private FlowInfo resolveFlow(String flowCode, String version) {
+        if (StringUtils.isBlank(flowCode)) {
+            return null;
+        }
+        if (StringUtils.isBlank(version)) {
+            return flowInfoDao.getLastVersionFlowByCode(flowCode);
+        }
+        try {
+            return flowInfoDao.getFlowDefineById(flowCode, Integer.valueOf(version));
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 }

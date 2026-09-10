@@ -25,6 +25,9 @@ public class DdeOntologyBindingAdapter {
     @Autowired
     private OptApiInfoDao optApiInfoDao;
 
+    @Autowired
+    private DdeActionContractMapper contractMapper;
+
     /**
      * 模块 DDE API 存量清单（事实字段，不含语义推断）；无 API 时返回空数组。
      */
@@ -47,6 +50,10 @@ public class DdeOntologyBindingAdapter {
             item.put("taskType", api.getTaskType());
             item.put("apiTag", api.getApiTag());
             item.put("publishTime", api.getPublishTime());
+            item.put("optStatus", api.getOptStatus());
+            JSONObject contract = contractMapper.toContract(api);
+            item.put("parameters", contract.getJSONArray("parameters"));
+            item.put("responses", contract.getJSONArray("responses"));
             inventory.add(item);
         }
         return inventory;
@@ -61,7 +68,20 @@ public class DdeOntologyBindingAdapter {
             return false;
         }
         OptApiInfo api = optApiInfoDao.getObjectById(optApiId);
-        return api != null && !api.isDeleted();
+        return api != null && !api.isDeleted()
+                && !"F".equalsIgnoreCase(api.getOptStatus())
+                && api.getPublishTime() != null;
+    }
+
+    /**
+     * 读取归一化实现契约；API 不存在时返回 null。
+     */
+    @Transactional(readOnly = true)
+    public JSONObject getApiContract(String optApiId) {
+        if (StringUtils.isBlank(optApiId)) {
+            return null;
+        }
+        return contractMapper.toContract(optApiInfoDao.getObjectById(optApiId));
     }
 
     /**

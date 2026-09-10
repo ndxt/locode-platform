@@ -64,6 +64,9 @@
 | ONT-SEM-023 | error | 缺少稳定业务键（对象必须声明 id 属性） | `add-key-property` | 效果图已用 |
 | ONT-SEM-102 | warning | {element} 未被任何动作或投影引用（纸上建模预警） | — | 对应 §17.1 指标 |
 | ONT-SEM-103 | warning | inferred 元素未经用户确认 | `mark-reviewed` | 发布检查以 error 级别报出 |
+| ONT-SEM-104 | info | 生命周期状态 {state} 没有后继转换；如为终态可忽略 | — | 状态死路提示，不阻断发布 |
+| ONT-SEM-105 | info | 生命周期存在状态环 {cycle}；如业务允许循环可忽略 | — | 状态环提示，不阻断发布 |
+| ONT-SEM-106 | warning | 生命周期状态 {state} 或状态字段未在对象/流程中正确声明 | — | 跨工件状态一致性提示 |
 | ONT-SCH-101 | error | 结构校验失败：{ajvPath} {ajvMessage} | — | ajv/everit 错误映射，path 用 instancePath |
 | ONT-BIND-110 | warning | 来源 {table}.{column} 类型已变更（stale） | `sync-binding-hash` | 效果图已用 |
 | ONT-BIND-111 | warning | 来源 {artifact} 内容 hash 与绑定不一致（stale） | `sync-binding-hash` | 漂移检测 |
@@ -75,10 +78,15 @@
 | ONT-POL-031 | warning | {risk} 级动作缺少确认配置（confirmation） | `set-confirmation-required` | 效果图已用 |
 | ONT-POL-032 | error | irreversible-write 动作 {action} 不允许标记 executable | — | m0 权限矩阵硬性规则 |
 | ONT-POL-033 | warning | 敏感属性 {property}（hide）出现在投影或 AI 上下文中 | `remove-from-projection` | 防泄露 |
+| ONT-POL-034 | error | {risk} 级动作 {action} 缺少策略锚点或审计 | — | 高风险动作发布门禁 |
+| ONT-POL-035 | warning | {risk} 级动作 {action} 未声明幂等键 | `add-idempotency-key` | 防止重复确认/执行 |
 | ONT-VER-301 | error | 保存冲突：baseVersion {base} 落后于当前 {current} | — | 乐观并发 |
 | ONT-VER-302 | warning | 来源工件版本变化：{artifact} {oldVer} → {newVer} | `accept-dependency-version` | 依赖版本治理 |
 | ONT-IMPL-401 | error | 动作参数与实现 {optApiId} 的参数契约不匹配：{detail} | — | DDE 契约对账 |
-| ONT-IMPL-402 | error | 生命周期状态属性 {property} 在流程 {flowCode} 中无对应字段 | — | 流程对账 |
+| ONT-IMPL-402 | error | 生命周期状态属性 {property} 在流程 {flowCode} 中无对应字段 | — | 流程状态字段对账 |
+| ONT-IMPL-403 | error | 只读动作不得声明写入型 effect（{kind}） | — | 防止 query/read 动作产生隐式写入 |
+| ONT-IMPL-405 | error | Function {id} 的实现类型或实现引用无效 | — | Function 实现目录对账 |
+| ONT-IMPL-406 | error | 工作流 {flowCode} 的固定版本 {version} 不存在 | — | 流程版本对账 |
 | ONT-SEC-501 | error | 定义包含禁止内容：{kind}（原始 SQL/任意脚本/凭据/未登记函数/无边界数据源） | — | §6.1 禁止字段 |
 
 ## 4. 自动修复动作注册表
@@ -94,6 +102,7 @@
 | `remove-dangling-implementation` | ONT-REF-201 | 实现绑定降级为 manual 并标记待补 | 中 |
 | `set-confirmation-required` | ONT-POL-031 | confirmation 置 required | 低 |
 | `remove-from-projection` | ONT-POL-033 | 从投影/上下文移除敏感属性 | 低 |
+| `add-idempotency-key` | ONT-POL-035 | 以对象键 + 动作 ID 生成幂等键模板 | 低 |
 | `accept-dependency-version` | ONT-VER-302 | 接受新依赖版本并重算 dependencyHash | 中 |
 | `mark-reviewed` | ONT-SEM-103 | inferred 批量标记 verified（需二次确认弹窗） | 高 |
 

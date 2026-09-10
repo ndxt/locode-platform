@@ -50,6 +50,9 @@ public class OntologyDriftDetector {
     @Autowired
     private DdeOntologyBindingAdapter ddeAdapter;
 
+    @Autowired
+    private WorkflowOntologyBindingAdapter workflowAdapter;
+
     /**
      * 检测模块本体草稿的来源漂移，返回诊断列表（无草稿返回空列表）
      */
@@ -64,6 +67,7 @@ public class OntologyDriftDetector {
                 readTableSnapshots(applicationId, moduleId));
         detectLinkBindings(draft, diagnostics);
         detectImplementationStaleness(draft, diagnostics);
+        detectWorkflowStaleness(draft, diagnostics);
         detectRequirementDrift(draft, diagnostics);
         return diagnostics;
     }
@@ -231,6 +235,55 @@ public class OntologyDriftDetector {
                         .addRelated("dde-api", optApiId)
                         .addSuggestion("接受新依赖版本", "accept-dependency-version", null));
             }
+        }
+    }
+
+    /**
+     * 流程版本漂移：动作绑定或生命周期来源固定的 flowVersion 与当前最新正式版本不一致 → stale
+     */
+    private void detectWorkflowStaleness(JSONObject draft, List<OntologyDiagnostic> diagnostics) {
+        JSONArray actions = draft.getJSONArray("actions");
+        if (actions != null) {
+            for (int i = 0; i < actions.size(); i++) {
+                JSONObject action = actions.getJSONObject(i);
+                JSONObject implementation = action.getJSONObject("implementation");
+                if (implementation == null
+                        || !"workflow".equals(implementation.getString("kind"))) {
+                    continue;
+                }
+                addWorkflowDrift(diagnostics, "actions." + action.getString("id")
+                                + ".implementation", implementation);
+            }
+        }
+        JSONArray lifecycles = draft.getJSONArray("lifecycles");
+        if (lifecycles != null) {
+            for (int i = 0; i < lifecycles.size(); i++) {
+                JSONObject lifecycle = lifecycles.getJSONObject(i);
+                JSONObject source = lifecycle.getJSONObject("source");
+                if (source != null && "workflow".equals(source.getString("kind"))) {
+                    addWorkflowDrift(diagnostics, "lifecycles." + lifecycle.getString("id")
+                            + ".source", source);
+                }
+            }
+        }
+    }
+
+    private void addWorkflowDrift(List<OntologyDiagnostic> diagnostics, String path,
+                                  JSONObject source) {
+        String flowCode = source.getString("flowCode");
+        String boundVersion = source.getString("version");
+        if (StringUtils.isAnyBlank(flowCode, boundVersion)) {
+            return;
+        }
+        String currentVersion = workflowAdapter.getLatestVersionText(flowCode);
+        if (currentVersion != null && !StringUtils.equals(boundVersion, currentVersion)) {
+            diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
+                    "ONT-BIND-111", path,
+                    "来源工作流 " + flowCode + " 版本已变化（"
+                            + boundVersion + " → " + currentVersion + "，stale）",
+                    "OntologyDriftDetector")
+                    .addRelated("workflow", flowCode)
+                    .addSuggestion("接受当前流程版本", "accept-dependency-version", null));
         }
     }
 

@@ -83,6 +83,7 @@ public class ReverseModelingManager {
         if (tableFragment != null) {
             mergeFragment(definition, tableFragment, "objects");
             mergeFragment(definition, tableFragment, "links");
+            mergeFragment(definition, tableFragment, "valueTypes");
             mergeProvenance(definition, tableFragment);
         }
         // 工作流生命周期骨架（结构事实）

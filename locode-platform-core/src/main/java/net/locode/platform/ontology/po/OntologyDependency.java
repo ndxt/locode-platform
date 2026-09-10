@@ -42,7 +42,7 @@ public class OntologyDependency implements Serializable {
 
     @Id
     @Column(name = "TO_TYPE")
-    @Schema(title = "被依赖方类型", description = "table/column/relation/dde-api/workflow/page/valueType/object/action/function")
+    @Schema(title = "被依赖方类型", description = "table/column/relation/dde-api/workflow/page/valueType/object/action/function/check-rule/requirement")
     private String toType;
 
     @Id
@@ -52,7 +52,7 @@ public class OntologyDependency implements Serializable {
 
     @Id
     @Column(name = "DEPENDENCY_KIND")
-    @Schema(title = "依赖种类", description = "source/implementation/reference/policy/projection")
+    @Schema(title = "依赖种类", description = "source/implementation/reference/policy/projection/requirement")
     private String dependencyKind;
 
     @Column(name = "REQUIRED_VERSION")

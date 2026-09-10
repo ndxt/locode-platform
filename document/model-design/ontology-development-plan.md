@@ -476,6 +476,8 @@ flowchart LR
 
 > 工作量提示：企业本体落地实践（FDE 系列报告第 16 篇）表明，中等复杂度项目中语义映射层（绑定、清洗、映射调试、漂移处理）的开发调试工作量通常占整体的五到六成，高于语义设计本身。M2 是本计划的“长极”里程碑：各适配器任务的人日估计应按此比例审视，进度风险优先向本里程碑暴露，ONT-EXT-001（LLM 辅助候选生成）的收益也主要体现在这里。
 
+> M2 状态（2026-09-10）：M2-001 至 M2-107 的后端代码级工作已闭合。M2-106 的 `instance` 粒度及实例级权限过滤依赖 M5 运行时对象查询，按架构边界移至 M5；M2 只提供已发布定义级 summary/full/neighborhood。新增单元测试覆盖生命周期环/死路、DDE 契约映射、跨工件引用、上下文过滤/邻域和影响分析聚合。
+
 ### ONT-M2-001 表和字段绑定适配器
 
 - 负责人：后端负责人
@@ -496,7 +498,7 @@ flowchart LR
   - 导入不会写入或修改现有 MetaTable；
   - 每个候选都有来源和置信度；
   - 缺主键、重复字段、关系列不存在时生成诊断。
-- 进度（2026-09-10，已验证）：`MetaTableOntologyBindingAdapter` 已实现快速建模内核——从模块全部 tableDesign 文档取表/关系清单（与 publishModuleTables 同口径），按工作内容前四条生成候选对象/属性/关系（全部 rule-import + inferred + 置信度）；语义 slug 复用 `FieldType.mapToHumpName`，值类型优先用元数据已归一的 `fieldType`、缺失时用 `FieldType.mapToFieldType(columnType)` 归一（同步修复存量调用点 DataSchemaServiceImpl）；只读导入不改 MetaTable。兼容应用模块 ER 旧结构与数据库资源统一结构（`format=unified`）：从 `sources.draft/metadata/physical` 解析首选来源，元数据尚未发布时使用内嵌 physical 快照；同时解析 `graph.relations`、生成表/列来源版本 hash，并保留 `V_` 视图前缀避免同表名与视图语义 ID 冲突。试点 `tableDesign` 已导入 227 个对象、0 error、454 条 inferred 待确认提示，来源表和属性均带 hash。待办：checkRuleId/字典引用映射；缺主键等诊断继续由 M2-101/102 校验器输出。
+- 进度（2026-09-10，已完成）：`MetaTableOntologyBindingAdapter` 已实现快速建模内核——从模块全部 tableDesign 文档取表/关系清单（与 publishModuleTables 同口径），按工作内容前四条生成候选对象/属性/关系（全部 rule-import + inferred + 置信度）；语义 slug 复用 `FieldType.mapToHumpName`，值类型优先用元数据已归一的 `fieldType`、缺失时用 `FieldType.mapToFieldType(columnType)` 归一（同步修复存量调用点 DataSchemaServiceImpl）；只读导入不改 MetaTable。兼容应用模块 ER 旧结构与数据库资源统一结构（`format=unified`）：从 `sources.draft/metadata/physical` 解析首选来源，元数据尚未发布时使用内嵌 physical 快照；同时解析 `graph.relations`、生成表/列来源版本 hash，并保留 `V_` 视图前缀避免同表名与视图语义 ID 冲突。`checkRuleId` 作为来源事实写入并提供 `check-rule` 依赖；单一字典引用（`referenceType=1`）从 `F_DATA_DICTIONARY` 生成 `valueTypes` 候选并建立 `enumRef`，复杂映射仍保留为来源事实交由 Agent/人工确认。试点 `tableDesign` 已导入 227 个对象、0 error、454 条 inferred 待确认提示，来源表和属性均带 hash。
 
 ### ONT-M2-002 DDE API 绑定适配器
 
@@ -519,7 +521,7 @@ flowchart LR
   - 未发布 API 只能成为草稿实现，不能成为生产 action；
   - 参数类型不兼容时校验失败；
   - API 删除或禁用后动作变为 broken。
-- 进度（2026-09-09）：`DdeOntologyBindingAdapter` 已按修订后定位实现——`listApiInventory(moduleId)` 存量清单 + `isImplementationAvailable(optApiId)` 绑定对账；编译通过。参数/返回契约对账（DdeActionContractMapper）随 M2-103 实现契约校验器补齐。
+- 进度（2026-09-10，已完成）：`DdeOntologyBindingAdapter` 提供模块 API 存量清单和绑定对账；`isImplementationAvailable` 同时检查删除、禁用和未发布状态。新增 `DdeActionContractMapper`，将 `extProps.params/requestBody/responses` 归一化为参数和响应契约，供逆向建模与 Agent 复用；不读取或复制 `dataOptDescJson` 执行图。契约缺失保持宽松，明确声明的必填参数和类型不一致由 ONT-IMPL-401 阻断。
 
 ### ONT-M2-003 工作流生命周期适配器
 
@@ -528,7 +530,7 @@ flowchart LR
 - 预计：5 人日
 - 工作内容：
   - 从 FlowInfo 和 flowJsonDesc 识别状态/节点/转换；
-  - 将 NodeInfo 的人工节点、角色和权限表达式映射到 Action；
+  - 将 NodeInfo 的人工节点角色代码作为 transition.roles 事实带入；权限表达式不复制、不二次解释，仍以工作流定义为权威；
   - 将 FlowTransition 的条件映射到 lifecycle transition；
   - 将 FlowInstance/NodeInstance 的运行关联映射到对象实例；
   - 固定运行时引用的 flowVersion；
@@ -537,7 +539,7 @@ flowchart LR
   - 本体生命周期可以跳转到原流程设计；
   - FlowInfo 发布新版本时旧本体版本仍能解释旧实例；
   - 缺少流程版本或子流程时产生依赖错误。
-- 进度（2026-09-09）：`WorkflowOntologyBindingAdapter` 已实现生命周期骨架生成——取模块每个 flowCode 最新正式版本（flowVersion>0 且 NORMAL/PUBLISHED），nodeList → 状态集合、transList → transitions（action 留空待绑定）、firstNodeId → initial；目标对象与状态字段留空待指派，全部 rule-import + inferred。编译通过。NodeInfo 角色/权限表达式映射随 M2-104 权限校验器补齐。
+- 进度（2026-09-10，已完成）：`WorkflowOntologyBindingAdapter` 生成生命周期骨架——取模块每个 flowCode 最新正式版本（flowVersion>0 且 NORMAL/PUBLISHED），nodeList → 状态集合、transList → transitions、firstNodeId → initial，NodeInfo.roleCode → transition.roles；目标对象、状态字段与 action 触发绑定留待 Agent/人工确认。适配器提供最新版本和固定版本查询、子流程缺失清单；漂移检测对动作实现和 lifecycle source 的固定 flowVersion 做 stale 对比，implementation 校验对固定版本及子流程做 broken/error 对账。权限表达式不在本体层二次解释，仍以工作流定义为权威事实。
 
 ### ONT-M2-004 页面投影适配器
 
@@ -554,7 +556,7 @@ flowchart LR
   - 页面投影只读时不改变原页面；
   - 页面字段映射缺失时显示诊断而不是静默忽略。
 - **定位修订（2026-09-09）**：与 M2-002 同口径——不做语义猜测；职责为页面存量清单 + 投影绑定对账。
-- 进度（2026-09-09）：`PageOntologyBindingAdapter` 已按修订后定位实现——`listPageInventory(moduleId)` + `isProjectionAvailable(pageId)`；编译通过。字段/按钮映射记录属投影生成（M4）与 Agent 绑定阶段。
+- 进度（2026-09-10，已完成）：`PageOntologyBindingAdapter` 提供 `listPageInventory(moduleId)` + `isProjectionAvailable(pageId)`；字段/按钮语义映射仍属 M4 生成阶段，避免在 M2 依据字段名做猜测。
 
 ### ONT-M2-005 统一来源和依赖索引
 
@@ -572,7 +574,7 @@ flowchart LR
 - 验收：
   - 给定任意来源工件能查询受影响的本体元素；
   - 给定 action 能查询其所有写入资源。
-- 进度（2026-09-09，进行中）：依赖索引随发布重建已实现（ONT-M1-006 publishOntology → 三张索引表，覆盖 object→table/column、link→relation/object、action→dde-api/workflow/function/policy/object、lifecycle→object/action、projection→page/api/flow 五类依赖，ind_to/ind_from 双向查询 DAO 就绪）；requirementRef 登记（toType=requirement）待发布重建逻辑补充。
+- 进度（2026-09-10，已完成）：依赖索引随发布重建（ONT-M1-006 publishOntology → 三张索引表），覆盖 object→table/column、property→column/valueType/function/check-rule、link→relation/object、action→dde-api/workflow/function/policy/object、lifecycle→object/action、projection→page/api/flow/action，以及元素→requirement 章节；requirement hash、checkRuleId、dictionaryCode 同时纳入 dependencyHash。ind_to/ind_from 双向查询 DAO 就绪。
 
 ### ONT-M2-006 漂移检测
 
@@ -589,7 +591,7 @@ flowchart LR
 - 验收：
   - 删除列、改类型、删 API、改流程版本均能触发诊断；
   - 漂移不会自动改变 published ontology。
-- 进度（2026-09-10，已验证）：`OntologyDriftDetector` 已实现——表/列删除 broken（ONT-REF-201）、列类型变更 stale（ONT-BIND-110 带 sync-binding-hash 修复）、关系删除 broken、API 发布版本漂移 stale（ONT-BIND-111 带 accept-dependency-version）、需求章节漂移（ONT-BIND-120/121 提示级，hash 口径单点实现 `RequirementSectionHash`：锚点优先/标题兜底/归一化正文 MD5）；Controller 新增 `POST /app/ontology/draft/drift/{applicationId}/{moduleId}`。检测表结构时优先核对元数据；物理表尚未发布时使用 unified tableDesign 内嵌 physical 快照，因此既不误报 broken，也能在列/表设计快照变化时报 stale。只诊断不改本体（ADR-3/9）。试点已验证：227 个对象、0 条漂移诊断，保存并发布 `v2`（dependencyHash `015d71e2a8ef5e19320f8cce12c98215`）。待办：流程版本漂移（M2-003 适配器扩展）、定时任务接入（M7）。
+- 进度（2026-09-10，已完成）：`OntologyDriftDetector` 覆盖表/列删除 broken、列类型变更 stale、关系删除 broken、DDE API 发布版本漂移 stale、工作流固定版本漂移 stale、需求章节漂移。检测表结构时优先核对元数据，物理表尚未发布时使用 unified tableDesign 内嵌 physical 快照。Controller 提供 `POST /app/ontology/draft/drift/{applicationId}/{moduleId}`；只诊断不改本体（ADR-3/9）。试点 227 个对象、0 条漂移诊断并发布 `v2`。定时任务接入保留 M7。
 
 ## 5.4 M2：校验、上下文和影响分析
 
@@ -608,7 +610,7 @@ flowchart LR
 - 验收：
   - 每个错误带 path 和稳定 code；
   - 错误定义不能进入 validated。
-- 进度（2026-09-09，待验证）：`DefinitionSchemaValidator`（结构校验 ONT-SCH-101：必填/枚举/ID 模式手写映射 Schema v1 关键约束，不引入 JSON Schema 库以避免二次映射；禁止内容扫描 ONT-SEC-501：SQL 关键字/JS 形态/凭据字面量/保留标识符）与 `ReferenceValidator`（悬空引用 ONT-REF-202 覆盖 link/transition.action/enumRef/functionRef/policyRef/group/key.properties，引用 inferred 元素 ONT-REF-203）已实现；fixture 手工验证工具（OntologyValidatorManualTest，src/test ad-hoc main）通过：错误 fixture 12 项违规全部报出。
+- 进度（2026-09-10，已完成）：`DefinitionSchemaValidator`（结构校验 ONT-SCH-101；禁止内容扫描 ONT-SEC-501）与 `ReferenceValidator`（悬空引用 ONT-REF-202 覆盖 link/transition.action/effect.property/effect.link/enumRef/functionRef/policyRef/group/key.properties/projection.object/lifecycle/projection.actions，引用 inferred 元素 ONT-REF-203）已实现，并接入统一校验门面。
 
 ### ONT-M2-102 语义图校验器
 
@@ -627,7 +629,7 @@ flowchart LR
 - 验收：
   - 构造的 cycle、孤立对象、悬空关系和状态死路均能被定位；
   - 无任何动作或投影引用的对象/关系产生 warning 诊断，但不阻断发布。
-- 进度（2026-09-09，待验证）：`SemanticGraphValidator` 已实现——id 重复与同义词命中（ONT-SEM-001）、缺稳定业务键（ONT-SEM-023，带来源表主键自动修复建议）、纸上建模预警（ONT-SEM-102）、inferred 未确认（ONT-SEM-103）；`OntologyValidationService` 门面（error→warning→info 排序 + hasBlockingError）已接入 Controller 校验端点（`POST /app/ontology/draft/validate/{applicationId}/{moduleId}`）与发布门禁（publishOntology error 阻断，诊断列表放 objectData）。手工验证：typical fixture 仅剩提示级诊断。待办：状态死路/cycle 检测（图遍历）、transition-action 一致性深化随 M2-103/105。
+- 进度（2026-09-10，已完成）：`SemanticGraphValidator` 覆盖 id 重复/同义词、缺稳定业务键、纸上建模、inferred 未确认，以及生命周期死路/环（ONT-SEM-104/105，仅 info，不阻断发布）；`OntologyValidationService` 门面统一排序并接入校验端点和发布门禁。新增 `SemanticGraphValidatorTest`。
 
 ### ONT-M2-103 实现契约校验器
 
@@ -638,14 +640,14 @@ flowchart LR
   - DDE API 参数与 action parameter 对齐；
   - DDE 返回与 object/property 对齐；
   - workflow flowCode/version 存在；
-  - workflow role/power expression 可解析；
+  - workflow role 事实可追溯；power/unit 表达式只做存在性提示，解释权归工作流运行时；
   - page projection 引用存在；
   - function 实现类型在目录中；
   - 读 action 不得声明写 effects；
   - 写 action 必须声明风险、权限和审计。
 - 验收：
   - API/流程契约错误在发布前发现，不等到运行时抛错。
-- 进度（2026-09-09，待验证）：`ImplementationValidator` 已实现实现工件存在性对账——动作实现（dde-api/workflow）与投影目标（page/api/flow）不存在时报 ONT-REF-201 broken（带 related 与降级修复建议），复用绑定适配器的 isImplementationAvailable/isProjectionAvailable；未绑定实现的动作报 error。参数/返回契约深度对账（ONT-IMPL-401/402）待 schemaProps 契约解析后补齐。说明：实现契约校验依赖 DAO，手工验证需数据库环境（§9.0）。
+- 进度（2026-09-10，已完成后端契约）：`ImplementationValidator` 对 DDE API、工作流、页面/API/投影、Function 实现做存在性对账；DDE 参数按归一化契约检查必填和类型（ONT-IMPL-401），工作流固定版本/子流程检查（ONT-IMPL-406/ONT-REF-201），query/read 动作禁止写 effects（ONT-IMPL-403），Function 实现类型和引用完整性（ONT-IMPL-405）。历史 ONT-IMPL-402 保留给流程状态字段深度对账，当前本体层以引用工作流权威定义为主，不在本体二次解释权限表达式。
 
 ### ONT-M2-104 权限和安全校验器
 
@@ -663,7 +665,7 @@ flowchart LR
 - 验收：
   - 高风险 action 没有 confirmation 或 audit 时不能发布；
   - 敏感字段无 property policy 时不能进入 Agent full context。
-- 进度（2026-09-09，待验证）：`PolicyValidator` 已实现——approval/reversible-write/irreversible-write 缺确认配置报 ONT-POL-031（带 set-confirmation-required 修复建议）、irreversible-write 标记 executable 报 ONT-POL-032（error，m0 硬性规则）、sensitive=hide 属性出现在投影字段清单报 ONT-POL-033。两个校验器已接入 OntologyValidationService 与发布门禁。platform-core 编译通过。
+- 进度（2026-09-10，已完成）：`PolicyValidator` 覆盖高风险动作确认、策略锚点、审计（ONT-POL-031/034）、irreversible-write executable 硬阻断（ONT-POL-032）、写动作幂等键提示（ONT-POL-035）和 hide 属性投影暴露（ONT-POL-033）；接入统一校验与发布门禁。实例级权限执行仍在 M5。
 
 ### ONT-M2-105 跨工件校验
 
@@ -681,6 +683,7 @@ flowchart LR
 - 验收：
   - 试点本体能生成完整 dependency graph；
   - 删除一个来源工件时能给出完整影响列表。
+- 进度（2026-09-10，已完成）：新增 `CrossArtifactValidator`，校验生命周期状态字段、states/initial/transition、动作 state/property/link effects 与对象/关系一致性；ReferenceValidator 补齐 projection→object/lifecycle/actions；发布索引覆盖来源工件、需求、check-rule 和投影动作。试点 dependency graph 由发布事务重建。
 
 ### ONT-M2-106 上下文服务
 
@@ -691,7 +694,7 @@ flowchart LR
   - summary；
   - full；
   - neighborhood；
-  - instance；
+  - instance（依赖 M5 运行时对象查询与实例权限，故实施阶段调整到 M5）；
   - 关键词、对象、动作、应用和模块过滤；
   - token/记录数量限制；
   - 权限过滤和敏感字段裁剪；
@@ -699,7 +702,7 @@ flowchart LR
 - 验收：
   - 同一用户通过 API、MCP 和编辑器获取一致的上下文；
   - 不返回凭据、被拒绝对象的敏感信息或未发布实现。
-- 进度（2026-09-09，待验证）：`OntologyContextService` 已实现三级粒度——summary（对象/动作紧凑摘要，意图检索）、full（对象详情：hide 属性剔除、inferred 元素不进上下文）、neighborhood（一跳关系邻域）；只读已发布版本（草稿不参与运行时）；Controller 新增 `/app/ontology/context/summary|full|neighborhood` 端点（应用读权限校验）。待办：按本体版本缓存、跨模块共享值类型合并（P4）、MCP 同源暴露（M3-003）。
+- 进度（2026-09-10，已完成定义级上下文）：summary 支持 keyword/limit，full 剔除 hide/inferred，neighborhood 支持 depth=1/2 和 limit；响应带 ontologyId/version/generatedAt/truncated；按 ontologyId:version 缓存解析后的定义。Controller `/app/ontology/context/summary|full|neighborhood` 保留应用读权限。`instance` 粒度属于实例数据读取和行级权限，移至 M5 运行时服务实现；跨模块共享 valueType 合并保留 P4，MCP 同源暴露随 M3-003。
 
 ### ONT-M2-107 影响分析服务
 
@@ -713,7 +716,7 @@ flowchart LR
   - 返回阻断项、警告项和建议发布顺序。
 - 验收：
   - 变更订单状态字段可以列出页面状态徽标、审批流程和 API 返回的影响。
-- 进度（2026-09-09，待验证）：`OntologyImpactService` 已实现正反查询——impactOfSource（ind_to 反查来源工件影响的本体元素，含 requirement 章节）、dependenciesOfElement（ind_from 正查元素依赖的资源）；Controller 新增 `/app/ontology/impact/source|element` 端点。待办：阻断项/建议发布顺序的聚合（随 M2-105 跨工件校验）。
+- 进度（2026-09-10，已完成）：`OntologyImpactService` 保留原正反查询，并新增 `/impact/analyze/source|element` 聚合端点——返回 impactCount、impacts、同版本 downstream、blocking/warnings、建议发布顺序；action 元素额外返回 effects 和 externalSystems。新增 `OntologyImpactServiceTest` 覆盖 column→property→projection/action→API 的下游追溯。
 
 ## 5.5 M3：后端 API 和 MCP/Agent
 

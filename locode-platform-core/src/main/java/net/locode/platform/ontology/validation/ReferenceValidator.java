@@ -35,6 +35,7 @@ public class ReferenceValidator {
         validateLinks(definition, diagnostics, objectIds, groupIds);
         validateObjects(definition, diagnostics, valueTypeIds, functionIds, policyIds, groupIds);
         validateLifecycles(definition, diagnostics, objectIds, actionIds);
+        validateProjections(definition, diagnostics, objectIds, actionIds);
         validateActions(definition, diagnostics, objectIds, policyIds, functionIds, groupIds,
                 inferredIds);
         return diagnostics;
@@ -166,6 +167,32 @@ public class ReferenceValidator {
                         "actions." + actionId + ".target 引用了 inferred 状态的元素 " + target,
                         "ReferenceValidator"));
             }
+        }
+    }
+
+    private void validateProjections(JSONObject definition, List<OntologyDiagnostic> diagnostics,
+                                     Set<String> objectIds, Set<String> actionIds) {
+        JSONArray projections = definition.getJSONArray("projections");
+        if (projections == null) {
+            return;
+        }
+        Set<String> lifecycleIds = collectIds(definition.getJSONArray("lifecycles"));
+        for (int i = 0; i < projections.size(); i++) {
+            JSONObject projection = projections.getJSONObject(i);
+            String path = "projections[" + i + "]";
+            checkRef(diagnostics, objectIds, projection.getString("object"),
+                    path + ".object", "object");
+            checkRef(diagnostics, actionIds, projection.getString("action"),
+                    path + ".action", "action");
+            JSONArray actions = projection.getJSONArray("actions");
+            if (actions != null) {
+                for (int j = 0; j < actions.size(); j++) {
+                    checkRef(diagnostics, actionIds, actions.getString(j),
+                            path + ".actions[" + j + "]", "action");
+                }
+            }
+            checkRef(diagnostics, lifecycleIds, projection.getString("lifecycle"),
+                    path + ".lifecycle", "lifecycle");
         }
     }
 

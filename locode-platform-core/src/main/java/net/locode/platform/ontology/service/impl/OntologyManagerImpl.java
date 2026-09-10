@@ -234,6 +234,29 @@ public class OntologyManagerImpl implements OntologyManager {
                 addSourceSnapshot(snapshots, actions.getJSONObject(i).getJSONObject("implementation"));
             }
         }
+        collectRequirementSnapshots(merged.getJSONObject("provenance"), snapshots);
+    }
+
+    private void collectRequirementSnapshots(JSONObject provenance, TreeSet<String> snapshots) {
+        if (provenance == null) {
+            return;
+        }
+        for (String category : new String[]{"objects", "properties", "links", "actions", "lifecycles"}) {
+            JSONObject elements = provenance.getJSONObject(category);
+            if (elements == null) {
+                continue;
+            }
+            for (String elementId : elements.keySet()) {
+                JSONObject entry = elements.getJSONObject(elementId);
+                JSONObject requirementRef = entry == null
+                        ? null : entry.getJSONObject("requirementRef");
+                String requirementId = requirementIdOf(requirementRef);
+                if (StringUtils.isNotBlank(requirementId)) {
+                    snapshots.add("requirement:" + requirementId + "@"
+                            + StringUtils.defaultString(requirementRef.getString("hash")));
+                }
+            }
+        }
     }
 
     private void addSourceSnapshot(TreeSet<String> snapshots, JSONObject source) {
@@ -246,6 +269,12 @@ public class OntologyManagerImpl implements OntologyManager {
         }
         snapshots.add(source.getString("kind") + ":" + id + "@"
                 + StringUtils.defaultString(source.getString("version"), ""));
+        if (StringUtils.isNotBlank(source.getString("checkRuleId"))) {
+            snapshots.add("check-rule:" + source.getString("checkRuleId") + "@");
+        }
+        if (StringUtils.isNotBlank(source.getString("dictionaryCode"))) {
+            snapshots.add("dictionary:" + source.getString("dictionaryCode") + "@");
+        }
     }
 
     private String sourceIdOf(JSONObject source) {
@@ -309,6 +338,7 @@ public class OntologyManagerImpl implements OntologyManager {
         buildActionIndex(ontologyId, version, merged, provenance, actionRows, dependencyRows);
         buildLifecycleDependencies(ontologyId, version, merged, dependencyRows);
         buildProjectionDependencies(ontologyId, version, merged, dependencyRows);
+        buildRequirementDependencies(ontologyId, version, provenance, dependencyRows);
 
         objectIndexDao.deleteIndex(ontologyId, version);
         actionIndexDao.deleteIndex(ontologyId, version);
@@ -376,6 +406,10 @@ public class OntologyManagerImpl implements OntologyManager {
                 addDependency(dependencyRows, ontologyId, version, "property", fromId,
                         "column", source.getString("tableId") + "." + source.getString("column"),
                         "source", source.getString("version"));
+                if (StringUtils.isNotBlank(source.getString("checkRuleId"))) {
+                    addDependency(dependencyRows, ontologyId, version, "property", fromId,
+                            "check-rule", source.getString("checkRuleId"), "reference", null);
+                }
             }
             String enumRef = property.getString("enumRef");
             if (StringUtils.isNotBlank(enumRef)) {
@@ -513,6 +547,47 @@ public class OntologyManagerImpl implements OntologyManager {
                 addDependency(dependencyRows, ontologyId, version, "projection", fromId,
                         "workflow", projection.getString("flowCode"), "projection", null);
             }
+            JSONArray actions = projection.getJSONArray("actions");
+            if (actions != null) {
+                for (int j = 0; j < actions.size(); j++) {
+                    addDependency(dependencyRows, ontologyId, version, "projection", fromId,
+                            "action", actions.getString(j), "projection", null);
+                }
+            }
         }
+    }
+
+    private void buildRequirementDependencies(String ontologyId, int version, JSONObject provenance,
+                                              List<OntologyDependency> dependencyRows) {
+        if (provenance == null) {
+            return;
+        }
+        for (String category : new String[]{"objects", "properties", "links", "actions", "lifecycles"}) {
+            JSONObject elements = provenance.getJSONObject(category);
+            if (elements == null) {
+                continue;
+            }
+            String fromType = category.substring(0, category.length() - 1);
+            for (String elementId : elements.keySet()) {
+                JSONObject entry = elements.getJSONObject(elementId);
+                JSONObject requirementRef = entry == null
+                        ? null : entry.getJSONObject("requirementRef");
+                String requirementId = requirementIdOf(requirementRef);
+                if (StringUtils.isNotBlank(requirementId)) {
+                    addDependency(dependencyRows, ontologyId, version, fromType, elementId,
+                            "requirement", requirementId, "requirement",
+                            requirementRef.getString("hash"));
+                }
+            }
+        }
+    }
+
+    private String requirementIdOf(JSONObject requirementRef) {
+        if (requirementRef == null || StringUtils.isBlank(requirementRef.getString("docId"))) {
+            return null;
+        }
+        String docId = requirementRef.getString("docId");
+        String sectionId = requirementRef.getString("sectionId");
+        return StringUtils.isBlank(sectionId) ? docId : docId + ":" + sectionId;
     }
 }

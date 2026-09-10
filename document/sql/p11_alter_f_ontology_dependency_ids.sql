@@ -1,4 +1,4 @@
--- 兼容统一数据库设计中的来源标识：serviceId:tableName.columnName 可超过 64 字符。
+-- 兼容统一数据库设计中的来源标识：表来源标识.columnName 可超过 64 字符。
 -- p10 已在开发库执行时，使用本脚本升级既有表结构。
 
 ALTER TABLE F_ONTOLOGY_DEPENDENCY

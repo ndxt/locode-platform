@@ -107,9 +107,11 @@ public class OntologyDefineController extends BaseController {
     @WrapUpResponseBody
     public JSONObject contextSummary(
             @Parameter(description = "本体ID", required = true) @PathVariable String ontologyId,
+            @Parameter(description = "关键词过滤（对象/动作）") @RequestParam(required = false) String keyword,
+            @Parameter(description = "最大记录数，服务端上限 200") @RequestParam(required = false) Integer limit,
             HttpServletRequest request) {
         OntologyDefine definition = checkPublishedReadable(ontologyId, request);
-        return definition == null ? null : ontologyContextService.summary(ontologyId);
+        return definition == null ? null : ontologyContextService.summary(ontologyId, keyword, limit);
     }
 
     @Operation(summary = "对象详情上下文", description = "属性（hide 除外）、关系、关联动作与生命周期")
@@ -129,9 +131,12 @@ public class OntologyDefineController extends BaseController {
     public JSONObject contextNeighborhood(
             @Parameter(description = "本体ID", required = true) @PathVariable String ontologyId,
             @Parameter(description = "对象ID", required = true) @PathVariable String objectId,
+            @Parameter(description = "邻域深度：1 或 2") @RequestParam(defaultValue = "1") int depth,
+            @Parameter(description = "最大邻居数，服务端上限 200") @RequestParam(required = false) Integer limit,
             HttpServletRequest request) {
         OntologyDefine definition = checkPublishedReadable(ontologyId, request);
-        return definition == null ? null : ontologyContextService.neighborhood(ontologyId, objectId);
+        return definition == null ? null
+                : ontologyContextService.neighborhood(ontologyId, objectId, depth, limit);
     }
 
     @Operation(summary = "来源影响分析", description = "来源工件（表/API/流程/页面/需求章节）变更影响的本体元素")
@@ -155,6 +160,29 @@ public class OntologyDefineController extends BaseController {
             HttpServletRequest request) {
         SessionDataUtils.assertGetSessionUser(request);
         return ontologyImpactService.dependenciesOfElement(ontologyId, fromType, fromId);
+    }
+
+    @Operation(summary = "来源变更影响分析", description = "聚合受影响本体元素、下游实现/投影、诊断和建议发布顺序")
+    @GetMapping("/impact/analyze/source")
+    @WrapUpResponseBody
+    public JSONObject analyzeSourceImpact(
+            @Parameter(description = "来源类型", required = true) @RequestParam String toType,
+            @Parameter(description = "来源ID", required = true) @RequestParam String toId,
+            HttpServletRequest request) {
+        SessionDataUtils.assertGetSessionUser(request);
+        return ontologyImpactService.analyzeSource(toType, toId);
+    }
+
+    @Operation(summary = "本体元素变更影响分析", description = "聚合同版本依赖、反向引用和建议发布顺序")
+    @GetMapping("/impact/analyze/element")
+    @WrapUpResponseBody
+    public JSONObject analyzeElementImpact(
+            @Parameter(description = "本体ID（可选）") @RequestParam(required = false) String ontologyId,
+            @Parameter(description = "元素类型", required = true) @RequestParam String fromType,
+            @Parameter(description = "元素ID", required = true) @RequestParam String fromId,
+            HttpServletRequest request) {
+        SessionDataUtils.assertGetSessionUser(request);
+        return ontologyImpactService.analyzeElement(ontologyId, fromType, fromId);
     }
 
     /**
