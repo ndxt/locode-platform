@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## cloud-v0.1.28 - 2026-09-10
+
+- Version: 0.1.28
+- Previous tag: cloud-v0.1.27
+- Source commit: 2e633a085b4cdc2e10d8a63102ba74e3218a7a95
+
+### Changes
+
+- 2e633a085 fix(workflow): initialize instance list context in production
+
 ## cloud-v0.1.27 - 2026-09-10
 
 - Version: 0.1.27
