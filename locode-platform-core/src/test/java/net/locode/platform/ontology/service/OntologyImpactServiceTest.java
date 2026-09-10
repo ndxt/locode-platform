@@ -20,6 +20,13 @@ class OntologyImpactServiceTest {
         OntologyDependencyDao dao = mock(OntologyDependencyDao.class);
         OntologyImpactService service = new OntologyImpactService();
         ReflectionTestUtils.setField(service, "dependencyDao", dao);
+        var definitions = mock(net.locode.platform.ontology.dao.OntologyDefineDao.class);
+        var definition = new net.locode.platform.ontology.po.OntologyDefine();
+        definition.setVersion(2);
+        definition.setOntologyId("order-center");
+        when(definitions.getLatestPublished("order-center")).thenReturn(definition);
+        ReflectionTestUtils.setField(service, "ontologyDefineDao", definitions);
+        ReflectionTestUtils.setField(service, "access", mock(OntologyAccess.class));
 
         OntologyDependency propertyImpact = dependency("property", "order.status",
                 "column", "T_ORDER.STATUS", "source");
@@ -30,15 +37,15 @@ class OntologyImpactServiceTest {
         OntologyDependency apiDependency = dependency("action", "order.approve",
                 "dde-api", "API_APPROVE", "implementation");
 
-        when(dao.listByTarget("column", "T_ORDER.STATUS")).thenReturn(List.of(propertyImpact));
-        when(dao.listByFrom("property", "order.status")).thenReturn(List.of());
-        when(dao.listByTarget("property", "order.status")).thenReturn(List.of());
-        when(dao.listByFrom("projection", "order"))
+        when(dao.listByTarget("order-center", 2, "column", "T_ORDER.STATUS")).thenReturn(List.of(propertyImpact));
+        when(dao.listByFrom("order-center", 2, "property", "order.status")).thenReturn(List.of());
+        when(dao.listByTarget("order-center", 2, "property", "order.status")).thenReturn(List.of());
+        when(dao.listByFrom("order-center", 2, "projection", "order"))
                 .thenReturn(List.of(pageDependency, actionDependency));
-        when(dao.listByFrom("action", "order.approve")).thenReturn(List.of(apiDependency));
-        when(dao.listByTarget("action", "order.approve")).thenReturn(List.of());
+        when(dao.listByFrom("order-center", 2, "action", "order.approve")).thenReturn(List.of(apiDependency));
+        when(dao.listByTarget("order-center", 2, "action", "order.approve")).thenReturn(List.of());
 
-        JSONObject result = service.analyzeSource("column", "T_ORDER.STATUS");
+        JSONObject result = service.analyzeSource("order-center", "column", "T_ORDER.STATUS");
 
         assertEquals(1, result.getIntValue("impactCount"));
         assertEquals(2, result.getJSONArray("downstream").size());

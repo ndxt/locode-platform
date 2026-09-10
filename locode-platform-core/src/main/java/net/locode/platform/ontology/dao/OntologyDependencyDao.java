@@ -20,17 +20,17 @@ public class OntologyDependencyDao extends BaseDaoImpl<OntologyDependency, JSONO
     /**
      * 反向查询：来源工件变更影响哪些本体元素（ind_to）
      */
-    public List<OntologyDependency> listByTarget(String toType, String toId) {
+    public List<OntologyDependency> listByTarget(String ontologyId, int version, String toType, String toId) {
         return listObjectsByProperties(CollectionsOpt.createHashMap(
-                "toType", toType, "toId", toId));
+                "ontologyId", ontologyId, "version", version, "toType", toType, "toId", toId));
     }
 
     /**
      * 正向查询：某个动作/对象依赖哪些资源（ind_from）
      */
-    public List<OntologyDependency> listByFrom(String fromType, String fromId) {
+    public List<OntologyDependency> listByFrom(String ontologyId, int version, String fromType, String fromId) {
         return listObjectsByProperties(CollectionsOpt.createHashMap(
-                "fromType", fromType, "fromId", fromId));
+                "ontologyId", ontologyId, "version", version, "fromType", fromType, "fromId", fromId));
     }
 
     public void saveIndexBatch(List<OntologyDependency> rows) {

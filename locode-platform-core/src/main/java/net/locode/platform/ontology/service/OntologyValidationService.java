@@ -46,6 +46,8 @@ public class OntologyValidationService {
 
     @Autowired
     private PolicyValidator policyValidator;
+    @Autowired
+    private net.locode.platform.ontology.validation.OntologySourceScope sourceScope;
 
     /**
      * 校验合并后的本体定义（草稿或发布前快照），返回排序后的诊断列表
@@ -53,6 +55,13 @@ public class OntologyValidationService {
     public List<OntologyDiagnostic> validate(JSONObject mergedDefinition) {
         List<OntologyDiagnostic> diagnostics = new ArrayList<>();
         diagnostics.addAll(definitionSchemaValidator.validate(mergedDefinition));
+        if (hasBlockingError(diagnostics)) {
+            return diagnostics;
+        }
+        diagnostics.addAll(sourceScope.validate(mergedDefinition));
+        if (hasBlockingError(diagnostics)) {
+            return diagnostics;
+        }
         diagnostics.addAll(referenceValidator.validate(mergedDefinition));
         diagnostics.addAll(semanticGraphValidator.validate(mergedDefinition));
         diagnostics.addAll(crossArtifactValidator.validate(mergedDefinition));

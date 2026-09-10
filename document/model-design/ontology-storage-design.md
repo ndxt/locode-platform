@@ -1,5 +1,7 @@
 # 本体层文档与对象存储方案
 
+> 2026-09-10 收尾补充：[身份、修订、发布和迁移契约](./ontology-closeout-api-and-migration.md)。数据库 ONTOLOGY_ID 使用范围派生 ID，JSON 中保留语义 slug；同一模块的本体写入通过模块行锁串行化。本文原有按组存储结构保持，原有身份和并发说明以该补充为准。
+
 > 状态：设计定稿（M1 实施依据）
 > 日期：2026-09-08
 > 关联：[ontology-enhancement-proposal.md](./ontology-enhancement-proposal.md) §9、[ontology-development-plan.md](./ontology-development-plan.md) ONT-M1-004/005、[application-document-refactor-plan.md](../ai-prompt/reconsitution/application-document-refactor-plan.md)、ADR-6（[m0/ontology-terminology-and-boundaries.md](./m0/ontology-terminology-and-boundaries.md)）

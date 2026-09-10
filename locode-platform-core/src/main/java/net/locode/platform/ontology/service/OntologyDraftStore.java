@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * 本体草稿存储：封装 ApplicationDocumentManager（DOC_TYPE=ontology）。
@@ -53,13 +54,22 @@ public class OntologyDraftStore {
         if (merged == null) {
             merged = new JSONObject();
         }
-        for (Map.Entry<String, JSONObject> entry : documents.entrySet()) {
+        for (Map.Entry<String, JSONObject> entry : new TreeMap<>(documents).entrySet()) {
             if (entry.getKey().isEmpty() || entry.getValue() == null) {
                 continue;
             }
             mergeGroupDocument(merged, entry.getValue());
         }
         return merged;
+    }
+
+    public JSONObject getRevisions(String applicationId, String moduleId) {
+        JSONObject revisions = new JSONObject();
+        documentManager.listDocumentJsons(applicationId, moduleId, DOC_TYPE).forEach((group, doc) -> {
+            JSONObject version = doc.getJSONObject("version");
+            revisions.put(group, version == null ? 0L : version.getLongValue("number"));
+        });
+        return revisions;
     }
 
     private void mergeGroupDocument(JSONObject merged, JSONObject groupDoc) {

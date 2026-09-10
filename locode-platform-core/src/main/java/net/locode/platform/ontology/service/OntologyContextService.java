@@ -32,8 +32,12 @@ public class OntologyContextService {
 
     @Autowired
     private OntologyManager ontologyManager;
+    @Autowired
+    private OntologyContextPolicy contextPolicy;
 
-    private final Map<String, DefinitionSnapshot> definitionCache = new ConcurrentHashMap<>();
+    private final com.github.benmanes.caffeine.cache.Cache<String, DefinitionSnapshot> definitionCache =
+            com.github.benmanes.caffeine.cache.Caffeine.newBuilder().maximumSize(128)
+                    .expireAfterAccess(java.time.Duration.ofMinutes(10)).build();
 
     /**
      * 紧凑摘要：对象（id/显示名/别名/键/分组）+ 动作（id/显示名/种类/风险/目标）。
@@ -80,7 +84,7 @@ public class OntologyContextService {
             if (!matchesAction(action, keyword)) {
                 continue;
             }
-            if (actions.size() >= boundedLimit) {
+            if (objects.size() + actions.size() >= boundedLimit) {
                 truncated = true;
                 break;
             }
@@ -95,7 +99,7 @@ public class OntologyContextService {
         }
         context.put("actions", actions);
         context.put("truncated", truncated);
-        return context;
+        return boundedResponse(context);
     }
 
     /**
@@ -118,6 +122,7 @@ public class OntologyContextService {
         if (properties != null) {
             JSONArray visible = new JSONArray();
             for (int i = 0; i < properties.size(); i++) {
+                if (visible.size() >= MAX_LIMIT) { break; }
                 JSONObject property = properties.getJSONObject(i);
                 if (!"hide".equals(property.getString("sensitive"))) {
                     visible.add(property);
@@ -131,7 +136,8 @@ public class OntologyContextService {
         result.put("links", linksOf(definition, objectId));
         result.put("actions", actionsOf(definition, objectId));
         result.put("lifecycle", lifecycleOf(definition, objectId));
-        return result;
+        result.put("truncated", properties != null && properties.size() > MAX_LIMIT);
+        return boundedResponse(result);
     }
 
     /**
@@ -167,7 +173,7 @@ public class OntologyContextService {
         result.put("neighbors", neighbors);
         result.put("depth", boundedDepth);
         result.put("truncated", neighbors.size() >= boundedLimit);
-        return result;
+        return boundedResponse(result);
     }
 
     private void collectNeighbors(JSONObject definition, String objectId, int maxDepth,
@@ -235,9 +241,40 @@ public class OntologyContextService {
             return null;
         }
         String cacheKey = ontologyId + ":" + define.getVersion();
-        return definitionCache.computeIfAbsent(cacheKey, key ->
+        DefinitionSnapshot cached = definitionCache.get(cacheKey, key ->
                 new DefinitionSnapshot(JSONObject.parseObject(define.getDefinitionJson()),
                         define.getVersion()));
+        return new DefinitionSnapshot(contextPolicy.filter(cached.definition()), cached.version());
+    }
+
+    /** Hard transport budget (32 KiB UTF-8), independent of user-provided description size. */
+    private JSONObject boundedResponse(JSONObject result) {
+        final int budget = 32768;
+        result.putIfAbsent("truncated", false);
+        if (result.toJSONString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= budget) {
+            return result;
+        }
+        result.put("truncated", true);
+        for (String field : new String[]{"neighbors", "actions", "links", "objects"}) {
+            JSONArray items = result.getJSONArray(field);
+            while (items != null && !items.isEmpty()) {
+                items.remove(items.size() - 1);
+                if (result.toJSONString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= budget) {
+                    return result;
+                }
+            }
+        }
+        JSONObject object = result.getJSONObject("object");
+        JSONArray properties = object == null ? null : object.getJSONArray("properties");
+        while (properties != null && !properties.isEmpty()) {
+            properties.remove(properties.size() - 1);
+            if (result.toJSONString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= budget) {
+                return result;
+            }
+        }
+        return new JSONObject().fluentPut("version", result.get("version"))
+                .fluentPut("generatedAt", result.get("generatedAt"))
+                .fluentPut("truncated", true).fluentPut("reason", "context-budget-exceeded");
     }
 
     private void putMetadata(JSONObject result, String ontologyId, int version) {

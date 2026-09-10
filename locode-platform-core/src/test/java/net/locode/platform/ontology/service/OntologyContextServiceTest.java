@@ -18,6 +18,9 @@ class OntologyContextServiceTest {
         OntologyManager manager = mock(OntologyManager.class);
         OntologyContextService service = new OntologyContextService();
         ReflectionTestUtils.setField(service, "ontologyManager", manager);
+        OntologyContextPolicy policy = mock(OntologyContextPolicy.class);
+        when(policy.filter(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> call.getArgument(0));
+        ReflectionTestUtils.setField(service, "contextPolicy", policy);
 
         JSONObject definition = new JSONObject()
                 .fluentPut("displayName", "订单中心")

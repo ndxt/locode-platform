@@ -24,6 +24,8 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
 
     @Autowired
     private ApplicationDocumentDao applicationDocumentDao;
+    @Autowired
+    private org.springframework.beans.factory.ObjectProvider<net.locode.platform.application.service.ApplicationDocumentWriteGuard> writeGuards;
 
     @Override
     @Transactional(readOnly = true)
@@ -67,15 +69,21 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     @Override
     public ApplicationDocument saveDocument(String applicationId, String moduleId, String docType,
                                             String docName, String content, String userCode) {
+        lockDocumentSet(applicationId, moduleId, docType);
         String docId = resolveDocId(applicationId, moduleId, docType, docName);
         ApplicationDocument document = applicationDocumentDao.getDocumentById(docId);
         Date now = DatetimeOpt.currentUtilDate();
         if (document == null) {
             document = newDocument(docId, applicationId, normalizeModuleId(applicationId, moduleId),
                     docType, ApplicationDocument.isSingletonDocType(docType) ? null : docName);
+            content = guardContent(document, content, userCode);
             fillContent(document, content, userCode, now);
             applicationDocumentDao.saveDocument(document);
         } else {
+            if (ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(document.getDocType())) {
+                document = applicationDocumentDao.getDocumentForUpdate(docId);
+            }
+            content = guardContent(document, content, userCode);
             fillContent(document, content, userCode, now);
             applicationDocumentDao.updateDocumentContent(document);
         }
@@ -85,6 +93,7 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     @Override
     public ApplicationDocument createDocument(String applicationId, String moduleId, String docType,
                                               String docName, String content, String userCode) {
+        lockDocumentSet(applicationId, moduleId, docType);
         String normalizedDocName = ApplicationDocument.isSingletonDocType(docType) ? null : docName;
         String docId = ApplicationDocument.buildDocId(
                 applicationId, normalizeModuleId(applicationId, moduleId), docType, normalizedDocName);
@@ -94,6 +103,7 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
         }
         ApplicationDocument document = newDocument(docId, applicationId,
                 normalizeModuleId(applicationId, moduleId), docType, normalizedDocName);
+        content = guardContent(document, content, userCode);
         fillContent(document, content, userCode, DatetimeOpt.currentUtilDate());
         applicationDocumentDao.saveDocument(document);
         return document;
@@ -105,6 +115,12 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
         if (document == null) {
             return null;
         }
+        lockDocumentSet(document.getApplicationId(), document.getModuleId(), document.getDocType());
+        if (ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(document.getDocType())) {
+            document = applicationDocumentDao.getDocumentForUpdate(docId);
+        }
+        if (document == null) { return null; }
+        content = guardContent(document, content, userCode);
         fillContent(document, content, userCode, DatetimeOpt.currentUtilDate());
         applicationDocumentDao.updateDocumentContent(document);
         return document;
@@ -119,7 +135,13 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
      * 按 DOC_ID 删除文档，不存在则忽略
      */
     public void deleteDocument(String docId) {
-        if (StringUtils.isNotBlank(docId) && applicationDocumentDao.getDocumentById(docId) != null) {
+        ApplicationDocument document = StringUtils.isBlank(docId) ? null
+                : applicationDocumentDao.getDocumentById(docId);
+        if (document != null) {
+            lockDocumentSet(document.getApplicationId(), document.getModuleId(), document.getDocType());
+            if (writeGuards != null) {
+                for (var guard : writeGuards) { if (guard.supports(document.getDocType())) { guard.beforeDelete(document); } }
+            }
             applicationDocumentDao.deleteDocument(docId);
         }
     }
@@ -129,6 +151,7 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
         if (StringUtils.isBlank(moduleId)) {
             return;
         }
+        applicationDocumentDao.lockModule(moduleId);
         applicationDocumentDao.deleteDocumentsByModule(moduleId);
     }
 
@@ -182,6 +205,7 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     @Override
     public ApplicationDocument lockDocument(String applicationId, String moduleId, String docType,
                                             String docName) {
+        lockDocumentSet(applicationId, moduleId, docType);
         docName = normalizeDocName(docType, docName);
         String docId = ApplicationDocument.buildDocId(
                 applicationId, normalizeModuleId(applicationId, moduleId), docType, docName);
@@ -203,9 +227,25 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     @Override
     public void updateLockedDocument(ApplicationDocument document, String content,
                                      String userCode, Date now) {
+        lockDocumentSet(document.getApplicationId(), document.getModuleId(), document.getDocType());
         fillContent(document, content, userCode,
                 now == null ? DatetimeOpt.currentUtilDate() : now);
         applicationDocumentDao.updateDocumentContent(document);
+    }
+
+    private void lockDocumentSet(String applicationId, String moduleId, String docType) {
+        if (ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(docType)) {
+            applicationDocumentDao.lockModule(normalizeModuleId(applicationId, moduleId));
+        }
+    }
+
+    private String guardContent(ApplicationDocument document, String content, String userCode) {
+        if (writeGuards != null) {
+            for (var guard : writeGuards) {
+                if (guard.supports(document.getDocType())) { content = guard.beforeWrite(document, content, userCode); }
+            }
+        }
+        return content;
     }
 
     private ApplicationDocument newDocument(String docId, String applicationId,

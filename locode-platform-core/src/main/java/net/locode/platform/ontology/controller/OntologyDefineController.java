@@ -73,6 +73,8 @@ public class OntologyDefineController extends BaseController {
 
     @Autowired
     private ReverseModelingManager reverseModelingManager;
+    @Autowired
+    private net.locode.platform.ontology.service.OntologyAccess access;
 
     @Operation(summary = "逆向建模向导预览", description = "表结构候选 + 生命周期骨架 + 编译检查 + "
             + "API/页面存量清单（全部 inferred 候选，不写草稿）")
@@ -143,18 +145,19 @@ public class OntologyDefineController extends BaseController {
     @GetMapping("/impact/source")
     @WrapUpResponseBody
     public JSONArray impactOfSource(
+            @RequestParam String ontologyId,
             @Parameter(description = "来源类型", required = true) @RequestParam String toType,
             @Parameter(description = "来源ID", required = true) @RequestParam String toId,
             HttpServletRequest request) {
         SessionDataUtils.assertGetSessionUser(request);
-        return ontologyImpactService.impactOfSource(toType, toId);
+        return ontologyImpactService.impactOfSource(ontologyId, toType, toId);
     }
 
     @Operation(summary = "元素依赖分析", description = "本体元素依赖的全部资源（动作写哪些资源）")
     @GetMapping("/impact/element")
     @WrapUpResponseBody
     public JSONArray dependenciesOfElement(
-            @Parameter(description = "本体ID（可选，限定范围）") @RequestParam(required = false) String ontologyId,
+            @Parameter(description = "本体存储ID") @RequestParam String ontologyId,
             @Parameter(description = "元素类型", required = true) @RequestParam String fromType,
             @Parameter(description = "元素ID", required = true) @RequestParam String fromId,
             HttpServletRequest request) {
@@ -166,18 +169,19 @@ public class OntologyDefineController extends BaseController {
     @GetMapping("/impact/analyze/source")
     @WrapUpResponseBody
     public JSONObject analyzeSourceImpact(
+            @RequestParam String ontologyId,
             @Parameter(description = "来源类型", required = true) @RequestParam String toType,
             @Parameter(description = "来源ID", required = true) @RequestParam String toId,
             HttpServletRequest request) {
         SessionDataUtils.assertGetSessionUser(request);
-        return ontologyImpactService.analyzeSource(toType, toId);
+        return ontologyImpactService.analyzeSource(ontologyId, toType, toId);
     }
 
     @Operation(summary = "本体元素变更影响分析", description = "聚合同版本依赖、反向引用和建议发布顺序")
     @GetMapping("/impact/analyze/element")
     @WrapUpResponseBody
     public JSONObject analyzeElementImpact(
-            @Parameter(description = "本体ID（可选）") @RequestParam(required = false) String ontologyId,
+            @Parameter(description = "本体存储ID") @RequestParam String ontologyId,
             @Parameter(description = "元素类型", required = true) @RequestParam String fromType,
             @Parameter(description = "元素ID", required = true) @RequestParam String fromId,
             HttpServletRequest request) {
@@ -228,6 +232,12 @@ public class OntologyDefineController extends BaseController {
         return ontologyManager.getMergedDraft(applicationId, moduleId);
     }
 
+    @GetMapping("/draft/revisions/{applicationId}/{moduleId}")
+    @WrapUpResponseBody
+    public JSONObject draftRevisions(@PathVariable String applicationId, @PathVariable String moduleId) {
+        return ontologyManager.getDraftRevisions(applicationId, moduleId);
+    }
+
     @Operation(summary = "保存本体草稿", description = "body: {groupId?, baseVersion, definition}；乐观并发冲突报 ONT-VER-301")
     @PutMapping("/draft/{applicationId}/{moduleId}")
     @WrapUpResponseBody
@@ -256,11 +266,13 @@ public class OntologyDefineController extends BaseController {
     public OntologyDefine publishOntology(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
+            @RequestBody(required = false) JSONObject review,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkModulePower(applicationId, moduleId, currentUser, true);
         OntologyDefine define = ontologyManager.publishOntology(
-                applicationId, moduleId, currentUser.getUserCode());
+                applicationId, moduleId, currentUser.getUserCode(),
+                review == null ? null : review.getString("confirmationToken"));
         logOperation(applicationId, "publish",
                 "发布本体：" + define.getOntologyId() + " v" + define.getVersion(), currentUser, request);
         return define;
@@ -296,12 +308,16 @@ public class OntologyDefineController extends BaseController {
 
     private void checkModulePower(String applicationId, String moduleId,
                                   UserInfo currentUser, boolean needWrite) {
-        ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);
-        if (moduleInfo == null || !StringUtils.equals(applicationId, moduleInfo.getApplicationId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    I18nSupport.getMessage("error.604.module_not_found"));
-        }
-        checkApplicationPower(applicationId, currentUser, needWrite);
+        access.requireModule(applicationId, moduleId, needWrite);
+    }
+
+    @GetMapping("/published/{applicationId}/{moduleId}/{slug}")
+    @WrapUpResponseBody
+    public OntologyDefine publishedByScope(@PathVariable String applicationId,
+                                           @PathVariable String moduleId, @PathVariable String slug) {
+        ApplicationInfo app = access.requireModule(applicationId, moduleId);
+        return ontologyManager.getLatestPublished(net.locode.platform.ontology.utils.OntologyIdentity
+                .storageId(app.getTopUnit(), applicationId, moduleId, slug));
     }
 
     private void checkApplicationPower(String applicationId, UserInfo currentUser, boolean needWrite) {

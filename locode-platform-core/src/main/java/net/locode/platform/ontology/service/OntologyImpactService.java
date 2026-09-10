@@ -33,18 +33,28 @@ public class OntologyImpactService {
 
     @Autowired
     private OntologyDefineDao ontologyDefineDao;
+    @Autowired
+    private OntologyAccess access;
+
+    private OntologyDefine requirePublished(String id) {
+        if (StringUtils.isBlank(id)) { throw OntologyAccess.denied(); }
+        OntologyDefine define = ontologyDefineDao.getLatestPublished(id);
+        access.requireDefinition(define);
+        return define;
+    }
 
     /**
      * 反向影响：来源工件（如 table:T_ORDER、dde-api:API_X、requirement:docId:secId）
      * 变更影响的本体元素列表
      */
     @Transactional(readOnly = true)
-    public JSONArray impactOfSource(String toType, String toId) {
+    public JSONArray impactOfSource(String ontologyId, String toType, String toId) {
+        OntologyDefine scope = requirePublished(ontologyId);
         JSONArray result = new JSONArray();
         if (StringUtils.isBlank(toType) || StringUtils.isBlank(toId)) {
             return result;
         }
-        List<OntologyDependency> rows = dependencyDao.listByTarget(toType, toId);
+        List<OntologyDependency> rows = dependencyDao.listByTarget(ontologyId, scope.getVersion(), toType, toId);
         for (OntologyDependency row : rows) {
             result.add(toJson(row));
         }
@@ -56,11 +66,12 @@ public class OntologyImpactService {
      */
     @Transactional(readOnly = true)
     public JSONArray dependenciesOfElement(String ontologyId, String fromType, String fromId) {
+        OntologyDefine scope = requirePublished(ontologyId);
         JSONArray result = new JSONArray();
         if (StringUtils.isBlank(fromType) || StringUtils.isBlank(fromId)) {
             return result;
         }
-        List<OntologyDependency> rows = dependencyDao.listByFrom(fromType, fromId);
+        List<OntologyDependency> rows = dependencyDao.listByFrom(ontologyId, scope.getVersion(), fromType, fromId);
         for (OntologyDependency row : rows) {
             if (StringUtils.isNotBlank(ontologyId)
                     && !StringUtils.equals(ontologyId, row.getOntologyId())) {
@@ -75,14 +86,15 @@ public class OntologyImpactService {
      * 影响分析聚合：来源变更 → 本体元素 → 实现/投影工件 + 诊断与建议顺序。
      */
     @Transactional(readOnly = true)
-    public JSONObject analyzeSource(String toType, String toId) {
+    public JSONObject analyzeSource(String ontologyId, String toType, String toId) {
+        OntologyDefine scope = requirePublished(ontologyId);
         JSONObject result = new JSONObject();
         result.put("query", new JSONObject().fluentPut("direction", "source-change")
                 .fluentPut("toType", toType).fluentPut("toId", toId));
         if (StringUtils.isBlank(toType) || StringUtils.isBlank(toId)) {
             return emptyAnalysis(result);
         }
-        List<OntologyDependency> impacts = dependencyDao.listByTarget(toType, toId);
+        List<OntologyDependency> impacts = dependencyDao.listByTarget(ontologyId, scope.getVersion(), toType, toId);
         JSONArray downstream = collectDownstream(impacts);
         return buildAnalysis(result, impacts, downstream);
     }
@@ -92,6 +104,7 @@ public class OntologyImpactService {
      */
     @Transactional(readOnly = true)
     public JSONObject analyzeElement(String ontologyId, String fromType, String fromId) {
+        OntologyDefine scope = requirePublished(ontologyId);
         JSONObject result = new JSONObject();
         result.put("query", new JSONObject().fluentPut("direction", "element-change")
                 .fluentPut("ontologyId", ontologyId)
@@ -99,8 +112,8 @@ public class OntologyImpactService {
         if (StringUtils.isBlank(fromType) || StringUtils.isBlank(fromId)) {
             return emptyAnalysis(result);
         }
-        List<OntologyDependency> dependencies = dependencyDao.listByFrom(fromType, fromId);
-        List<OntologyDependency> impacts = dependencyDao.listByTarget(fromType, fromId);
+        List<OntologyDependency> dependencies = dependencyDao.listByFrom(ontologyId, scope.getVersion(), fromType, fromId);
+        List<OntologyDependency> impacts = dependencyDao.listByTarget(ontologyId, scope.getVersion(), fromType, fromId);
         JSONArray referenced = new JSONArray();
         for (OntologyDependency row : dependencies) {
             if (StringUtils.isBlank(ontologyId)
@@ -200,13 +213,13 @@ public class OntologyImpactService {
                 continue;
             }
             List<OntologyDependency> rows = dependencyDao.listByFrom(
-                    impact.getFromType(), impact.getFromId());
+                    impact.getOntologyId(), impact.getVersion(), impact.getFromType(), impact.getFromId());
             collectTargets(rows, impact, result, seenArtifacts, visitedElements, queue);
             List<OntologyDependency> consumers = dependencyDao.listByTarget(
-                    impact.getFromType(), impact.getFromId());
+                    impact.getOntologyId(), impact.getVersion(), impact.getFromType(), impact.getFromId());
             collectConsumers(consumers, impact, visitedElements, queue);
             if ("object".equals(impact.getFromType())) {
-                collectTargets(dependencyDao.listByFrom("projection", impact.getFromId()),
+                collectTargets(dependencyDao.listByFrom(impact.getOntologyId(), impact.getVersion(), "projection", impact.getFromId()),
                         impact, result, seenArtifacts, visitedElements, queue);
             }
         }

@@ -1,5 +1,17 @@
 # M1 诊断契约与错误码表（ONT-M1-003）
 
+## 2026-09-10 收尾新增与实现口径
+
+| 代码 | 级别 | 含义 |
+| --- | --- | --- |
+| ONT-SCH-101 | error | canonical JSON Schema 校验失败，采用 networknt Draft 2020-12，path 为 instanceLocation |
+| ONT-VER-303 | error | 旧身份发布历史尚未迁移，拒绝创建分叉历史（302 仍保留原含义） |
+| ONT-SEC-502 | error | 来源引用不属于当前应用/模块授权范围 |
+| ONT-PUB-601 | error | 发布门禁失败，包括未确认 inferred；诊断集合保留各项具体原因 |
+| ONT-PUB-602 | warning/阻止发布 | 当前 warning 尚未人工确认；响应含 confirmationToken 与诊断集合 |
+
+范围访问拒绝返回统一 403，不泄露目标存在性。确认回执及迁移协议见 [收尾契约](../ontology-closeout-api-and-migration.md)。
+
 > 任务：ONT-M1-003 定义诊断和错误码
 > 状态：待评审（初稿 2026-09-08）
 > 关联：[ontology-schema-v1.json](../ontology-schema-v1.json)、[m0/metrics-and-quality-gates.md](../m0/metrics-and-quality-gates.md) §3.1 发布门禁、Ontology Studio 诊断栏（M0.1 效果图）

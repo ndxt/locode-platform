@@ -54,8 +54,9 @@ public class PolicyValidator {
                     || "approval".equals(risk) || "irreversible-write".equals(risk);
             if (("approval".equals(risk) || "reversible-write".equals(risk)
                     || "irreversible-write".equals(risk))
-                    && StringUtils.isBlank(security.getString("confirmation"))) {
-                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
+                    && (StringUtils.isBlank(security.getString("confirmation"))
+                        || "none".equals(security.getString("confirmation")))) {
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
                         CODE_MISSING_CONFIRMATION, path,
                         risk + " 级动作缺少确认配置（confirmation）", "PolicyValidator")
                         .addSuggestion("confirmation 置 required", "set-confirmation-required", null));

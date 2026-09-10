@@ -17,6 +17,8 @@ public interface OntologyManager {
      */
     JSONObject getMergedDraft(String applicationId, String moduleId);
 
+    JSONObject getDraftRevisions(String applicationId, String moduleId);
+
     /**
      * 保存草稿（乐观并发：baseVersion 不等于当前草稿版本号时报 ONT-VER-301 冲突）。
      * groupId 为空保存顶层默认文档，否则保存对应分组文档。
@@ -33,6 +35,9 @@ public interface OntologyManager {
      * @return 新发布版本行
      */
     OntologyDefine publishOntology(String applicationId, String moduleId, String userCode);
+
+    OntologyDefine publishOntology(String applicationId, String moduleId, String userCode,
+                                   String confirmationToken);
 
     /**
      * 最新已发布版本，不存在返回 null

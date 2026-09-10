@@ -58,8 +58,25 @@ public class OntologyDriftDetector {
      */
     @Transactional(readOnly = true)
     public List<OntologyDiagnostic> detect(String applicationId, String moduleId) {
-        List<OntologyDiagnostic> diagnostics = new ArrayList<>();
+        access.requireModule(applicationId, moduleId);
         JSONObject draft = draftStore.getMergedDraft(applicationId, moduleId);
+        if (draft != null) {
+            List<OntologyDiagnostic> structural = new net.locode.platform.ontology.validation.DefinitionSchemaValidator().validate(draft);
+            if (!structural.isEmpty()) { return structural; }
+            List<OntologyDiagnostic> scopeDiagnostics = sourceScope.validate(draft);
+            if (!scopeDiagnostics.isEmpty()) { return scopeDiagnostics; }
+        }
+        return detectSnapshot(applicationId, moduleId, draft);
+    }
+
+    @Autowired
+    private net.locode.platform.ontology.service.OntologyAccess access;
+    @Autowired
+    private net.locode.platform.ontology.validation.OntologySourceScope sourceScope;
+
+    /** Validate exactly the snapshot held by the publishing transaction. */
+    public List<OntologyDiagnostic> detectSnapshot(String applicationId, String moduleId, JSONObject draft) {
+        List<OntologyDiagnostic> diagnostics = new ArrayList<>();
         if (draft == null) {
             return diagnostics;
         }

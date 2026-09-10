@@ -41,6 +41,13 @@ public class OntologyDefineDao extends BaseDaoImpl<OntologyDefine, JSONObject> {
         return max == null ? 1 : Integer.parseInt(max.toString()) + 1;
     }
 
+    public boolean hasLegacyIdentity(String applicationId, String moduleId, String slug, String storageId) {
+        List<OntologyDefine> definitions = listObjectsByProperties(CollectionsOpt.createHashMap(
+                "applicationId", applicationId, "moduleId", moduleId));
+        return definitions.stream().anyMatch(define -> !storageId.equals(define.getOntologyId())
+                && slug.equals(JSONObject.parseObject(define.getDefinitionJson()).getString("ontologyId")));
+    }
+
     public void saveDefine(OntologyDefine define) {
         super.saveNewObject(define);
     }

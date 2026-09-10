@@ -16,6 +16,10 @@ import net.locode.platform.ontology.po.OntologyObjectIndex;
 import net.locode.platform.ontology.service.OntologyDraftStore;
 import net.locode.platform.ontology.service.OntologyManager;
 import net.locode.platform.ontology.service.OntologyValidationService;
+import net.locode.platform.ontology.service.OntologyAccess;
+import net.locode.platform.ontology.binding.OntologyDriftDetector;
+import net.locode.platform.ontology.utils.OntologyIdentity;
+import net.locode.platform.ontology.utils.OntologyPublication;
 import net.locode.platform.ontology.validation.OntologyDiagnostic;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -56,10 +60,15 @@ public class OntologyManagerImpl implements OntologyManager {
     private OntologyDependencyDao dependencyDao;
     @Autowired
     private OntologyValidationService ontologyValidationService;
+    @Autowired
+    private OntologyAccess access;
+    @Autowired
+    private OntologyDriftDetector driftDetector;
 
     @Override
     @Transactional(readOnly = true)
     public JSONObject getMergedDraft(String applicationId, String moduleId) {
+        access.requireModule(applicationId, moduleId);
         return draftStore.getMergedDraft(applicationId, moduleId);
     }
 
@@ -72,6 +81,14 @@ public class OntologyManagerImpl implements OntologyManager {
         if (definition == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "本体定义不能为空");
         }
+        var app = access.requireModule(applicationId, moduleId, true);
+        if (!StringUtils.equals(userCode, access.currentUser())) {
+            throw OntologyAccess.denied();
+        }
+        if (StringUtils.isBlank(groupId)) {
+            access.requireScope(definition, app, moduleId);
+        }
+        draftStore.lockDraft(applicationId, moduleId, null);
         ApplicationDocument document = draftStore.lockDraft(applicationId, moduleId, groupId);
         long currentNumber = readDraftNumber(document.getDocContent());
         if (baseVersion != currentNumber) {
@@ -85,8 +102,19 @@ public class OntologyManagerImpl implements OntologyManager {
         }
         version.put("number", currentNumber + 1);
         version.put("baseVersion", currentNumber);
-        version.putIfAbsent("state", STATE_DRAFT);
+        version.put("state", STATE_DRAFT);
+        definition.remove("x-publish-review");
         draftStore.saveLockedDraft(document, definition, userCode);
+        if (StringUtils.isNotBlank(groupId)) {
+            ApplicationDocument root = draftStore.lockDraft(applicationId, moduleId, null);
+            if (StringUtils.isNotBlank(root.getDocContent())) {
+                JSONObject rootDefinition = JSONObject.parseObject(root.getDocContent());
+                JSONObject rootVersion = rootDefinition.getJSONObject("version");
+                if (rootVersion != null) { rootVersion.put("state", STATE_DRAFT); }
+                rootDefinition.remove("x-publish-review");
+                draftStore.saveLockedDraft(root, rootDefinition, userCode);
+            }
+        }
         logger.info("本体草稿已保存: applicationId={}, moduleId={}, groupId={}, number={}",
                 applicationId, moduleId, groupId, currentNumber + 1);
         return document;
@@ -97,6 +125,17 @@ public class OntologyManagerImpl implements OntologyManager {
      */
     @Override
     public OntologyDefine publishOntology(String applicationId, String moduleId, String userCode) {
+        return publishOntology(applicationId, moduleId, userCode, null);
+    }
+
+    @Override
+    public OntologyDefine publishOntology(String applicationId, String moduleId, String userCode,
+                                           String confirmationToken) {
+        var app = access.requireModule(applicationId, moduleId, true);
+        if (!StringUtils.equals(userCode, access.currentUser())) {
+            throw OntologyAccess.denied();
+        }
+        draftStore.lockDraft(applicationId, moduleId, null);
         JSONObject merged = draftStore.getMergedDraft(applicationId, moduleId);
         if (merged == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -106,13 +145,24 @@ public class OntologyManagerImpl implements OntologyManager {
         if (StringUtils.isBlank(ontologyId)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "本体定义缺少 ontologyId");
         }
+        access.requireScope(merged, app, moduleId);
+        ontologyId = OntologyIdentity.storageId(app.getTopUnit(), applicationId, moduleId, ontologyId);
+        if (ontologyDefineDao.hasLegacyIdentity(applicationId, moduleId, merged.getString("ontologyId"), ontologyId)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "ONT-VER-303 请先执行本体身份迁移，禁止拆分已有发布历史");
+        }
         JSONArray objects = merged.getJSONArray("objects");
         if (objects == null || objects.isEmpty()) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "本体定义缺少对象（objects 为空）");
         }
         // 发布门禁：error 级诊断阻断发布（诊断列表放入 objectData 供前端展示）；
-        // warning 需确认（M2 后续接入确认留痕），info 仅提示
+        // warning 复核回执绑定当前内容与分组修订，info 仅提示
         List<OntologyDiagnostic> diagnostics = ontologyValidationService.validate(merged);
+        if (!ontologyValidationService.hasBlockingError(diagnostics)) {
+            diagnostics.addAll(driftDetector.detectSnapshot(applicationId, moduleId, merged));
+        }
+        merged.put("x-draft-revisions", draftStore.getRevisions(applicationId, moduleId));
+        OntologyPublication.enforce(merged, diagnostics, confirmationToken, userCode);
         if (ontologyValidationService.hasBlockingError(diagnostics)) {
             ObjectException exception = new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "本体定义存在 " + (int) diagnostics.stream()
@@ -128,6 +178,10 @@ public class OntologyManagerImpl implements OntologyManager {
         }
 
         int version = ontologyDefineDao.nextVersion(ontologyId);
+        JSONObject publishedVersion = merged.getJSONObject("version");
+        publishedVersion.put("number", version);
+        publishedVersion.put("state", STATE_PUBLISHED);
+        publishedVersion.put("dependencyHash", computeDependencyHash(merged));
         OntologyDefine define = new OntologyDefine();
         define.setOntologyId(ontologyId);
         define.setVersion(version);
@@ -156,19 +210,35 @@ public class OntologyManagerImpl implements OntologyManager {
     @Override
     @Transactional(readOnly = true)
     public OntologyDefine getLatestPublished(String ontologyId) {
-        return ontologyDefineDao.getLatestPublished(ontologyId);
+        OntologyDefine define = ontologyDefineDao.getLatestPublished(ontologyId);
+        access.requireDefinition(define);
+        return define;
     }
 
     @Override
     @Transactional(readOnly = true)
     public OntologyDefine getPublished(String ontologyId, int version) {
-        return ontologyDefineDao.getDefine(ontologyId, version);
+        OntologyDefine define = ontologyDefineDao.getDefine(ontologyId, version);
+        access.requireDefinition(define);
+        return define;
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<OntologyDefine> listVersions(String ontologyId) {
-        return ontologyDefineDao.listVersions(ontologyId);
+        List<OntologyDefine> versions = ontologyDefineDao.listVersions(ontologyId);
+        if (versions.isEmpty()) {
+            throw OntologyAccess.denied();
+        }
+        versions.forEach(access::requireDefinition);
+        return versions;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public JSONObject getDraftRevisions(String applicationId, String moduleId) {
+        access.requireModule(applicationId, moduleId);
+        return draftStore.getRevisions(applicationId, moduleId);
     }
 
     private long readDraftNumber(String draftContent) {

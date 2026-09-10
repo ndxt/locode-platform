@@ -11,6 +11,13 @@ import java.util.List;
 @Repository("applicationDocumentDao")
 public class ApplicationDocumentDao extends BaseDaoImpl<ApplicationDocument, String> {
 
+    /** Serialize document-set mutations, including insertion of a previously absent group. */
+    public void lockModule(String moduleId) {
+        DatabaseOptUtils.getScalarObjectQuery(this,
+                "select MODULE_ID from F_MODULE_INFO where MODULE_ID = ? for update",
+                new Object[]{moduleId});
+    }
+
     public ApplicationDocument getDocumentById(String docId) {
         return this.getObjectById(docId);
     }
@@ -34,6 +41,12 @@ public class ApplicationDocumentDao extends BaseDaoImpl<ApplicationDocument, Str
      * 按模块与类型列出文档（含内容）
      */
     public List<ApplicationDocument> listDocuments(String applicationId, String moduleId, String docType) {
+        if (ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(docType)
+                && !org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            return listObjectsBySql("select * from F_APPLICATION_DOCUMENT where APPLICATION_ID = ? "
+                            + "and MODULE_ID = ? and DOC_TYPE = ? order by DOC_ID for update",
+                    new Object[]{applicationId, moduleId, docType});
+        }
         return this.listObjectsByProperties(CollectionsOpt.createHashMap(
                 "applicationId", applicationId, "moduleId", moduleId, "docType", docType));
     }

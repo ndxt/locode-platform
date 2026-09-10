@@ -285,7 +285,11 @@ const LOCODE_BASE_TOOLS: Array<{
     inputSchema: {
       type: 'object',
       properties: {
-        ontologyId: { type: 'string' },
+        ontologyId: {
+          type: 'string',
+          description:
+            'Published storage ID returned by /app/ontology/published/{applicationId}/{moduleId}/{slug}; not the semantic slug. Results are caller-filtered and may be truncated at 32 KiB.',
+        },
       },
       required: ['ontologyId'],
       additionalProperties: false,
@@ -298,7 +302,11 @@ const LOCODE_BASE_TOOLS: Array<{
     inputSchema: {
       type: 'object',
       properties: {
-        ontologyId: { type: 'string' },
+        ontologyId: {
+          type: 'string',
+          description:
+            'Published storage ID returned by /app/ontology/published/{applicationId}/{moduleId}/{slug}; not the semantic slug. Results are caller-filtered and may be truncated at 32 KiB.',
+        },
         objectId: { type: 'string' },
       },
       required: ['ontologyId', 'objectId'],
@@ -312,7 +320,11 @@ const LOCODE_BASE_TOOLS: Array<{
     inputSchema: {
       type: 'object',
       properties: {
-        ontologyId: { type: 'string' },
+        ontologyId: {
+          type: 'string',
+          description:
+            'Published storage ID returned by /app/ontology/published/{applicationId}/{moduleId}/{slug}; not the semantic slug. Results are caller-filtered and may be truncated at 32 KiB.',
+        },
         objectId: { type: 'string' },
       },
       required: ['ontologyId', 'objectId'],
