@@ -438,6 +438,8 @@ function FlowCanvasInner({
     movedNodeIds: string[];
   } | null>(null);
   const stageTransitionTimerRef = useRef<number | undefined>(undefined);
+  /** RF 回传的节点测量尺寸；回填到渲染节点上，避免每帧重建时节点被判为未初始化而整屏闪烁 */
+  const measuredByNodeIdRef = useRef(new Map<string, { width: number; height: number }>());
   const [localActiveTool, setLocalActiveTool] = useState<CanvasToolMode>('select');
   const [isSpacePressed, setIsSpacePressed] = useState(false);
   const [isViewportPanning, setIsViewportPanning] = useState(false);
@@ -578,6 +580,14 @@ function FlowCanvasInner({
 
   const handleNodesChange = useCallback(
     (changes: NodeChange<FlowCanvasNode>[]) => {
+      for (const change of changes) {
+        if (change.type === 'dimensions' && change.dimensions) {
+          measuredByNodeIdRef.current.set(change.id, {
+            width: change.dimensions.width,
+            height: change.dimensions.height,
+          });
+        }
+      }
       if (readOnly) {
         return;
       }
@@ -1464,40 +1474,100 @@ function FlowCanvasInner({
     [renderedPortState.edges, selectedNodeIds],
   );
 
-  const renderedNodes = useMemo(
-    () =>
-      renderedPortState.nodes.map((node) => {
+  const renderedNodesIdentityRef = useRef(
+    new Map<
+      string,
+      {
+        rendered: FlowCanvasNode;
+        source: FlowCanvasNode;
+        selected: boolean;
+        stageTransition: boolean;
+        measured: { width: number; height: number } | undefined;
+      }
+    >(),
+  );
+
+  const renderedNodes = useMemo(() => {
+    const previousIdentity = renderedNodesIdentityRef.current;
+    const nextIdentity = new Map<
+      string,
+      {
+        rendered: FlowCanvasNode;
+        source: FlowCanvasNode;
+        selected: boolean;
+        stageTransition: boolean;
+        measured: { width: number; height: number } | undefined;
+      }
+    >();
+    const nodes = renderedPortState.nodes.map((node) => {
+      const selected = selectedNodeIdSet.has(node.id);
+      const stageTransition = stageTransitionNodeIds.has(node.id);
+      const measured = measuredByNodeIdRef.current.get(node.id);
+      const cached = previousIdentity.get(node.id);
+      const reusable =
+        cached &&
+        cached.source === node &&
+        cached.selected === selected &&
+        cached.stageTransition === stageTransition &&
+        cached.measured === measured;
+      let rendered = cached?.rendered;
+      if (!rendered || !reusable) {
         const { selected: _selected, ...nodeWithoutSelection } = node;
-        const selected = selectedNodeIdSet.has(node.id);
-        return {
+        rendered = {
           ...nodeWithoutSelection,
           data: {
             ...node.data,
             selectionState: selected ? 'selected' : undefined,
           },
-          className: stageTransitionNodeIds.has(node.id)
+          className: stageTransition
             ? [node.className, 'flow-node-stage-transition'].filter(Boolean).join(' ')
             : node.className,
+          ...(measured ? { measured } : {}),
         } as FlowCanvasNode;
-      }),
-    [renderedPortState.nodes, selectedNodeIdSet, stageTransitionNodeIds],
+      }
+      nextIdentity.set(node.id, { rendered, source: node, selected, stageTransition, measured });
+      return rendered;
+    });
+    renderedNodesIdentityRef.current = nextIdentity;
+    return nodes;
+  }, [renderedPortState.nodes, selectedNodeIdSet, stageTransitionNodeIds]);
+
+  const renderedEdgesIdentityRef = useRef(
+    new Map<
+      string,
+      { rendered: FlowCanvasEdge; source: FlowCanvasEdge; selected: boolean; connected: boolean }
+    >(),
   );
 
-  const renderedEdges = useMemo(
-    () =>
-      renderedPortState.edges.map((edge) => {
-        const selected = selectedElement.kind === 'edge' && selectedElement.id === edge.id;
-        return {
+  const renderedEdges = useMemo(() => {
+    const previousIdentity = renderedEdgesIdentityRef.current;
+    const nextIdentity = new Map<
+      string,
+      { rendered: FlowCanvasEdge; source: FlowCanvasEdge; selected: boolean; connected: boolean }
+    >();
+    const edges = renderedPortState.edges.map((edge) => {
+      const selected = selectedElement.kind === 'edge' && selectedElement.id === edge.id;
+      const connected = !selected && connectedEdgeIds.has(edge.id);
+      const cached = previousIdentity.get(edge.id);
+      const reusable =
+        cached && cached.source === edge && cached.selected === selected && cached.connected === connected;
+      let rendered = cached?.rendered;
+      if (!rendered || !reusable) {
+        rendered = {
           ...edge,
           selected,
           data: {
             ...(edge.data ?? { properties: {} }),
-            selectionState: !selected && connectedEdgeIds.has(edge.id) ? 'connected' : undefined,
+            selectionState: connected ? 'connected' : undefined,
           },
         } as FlowCanvasEdge;
-      }),
-    [connectedEdgeIds, renderedPortState.edges, selectedElement],
-  );
+      }
+      nextIdentity.set(edge.id, { rendered, source: edge, selected, connected });
+      return rendered;
+    });
+    renderedEdgesIdentityRef.current = nextIdentity;
+    return edges;
+  }, [connectedEdgeIds, renderedPortState.edges, selectedElement]);
 
   const handleNodeClick = useCallback(
     (event: React.MouseEvent, node: FlowCanvasNode) => {
