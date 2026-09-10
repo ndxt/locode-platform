@@ -80,7 +80,7 @@ function normalizePortOffset(value: unknown): number {
   return Math.max(0, Math.min(1, numberValue));
 }
 
-function normalizeNodePorts(value: unknown): FlowNodePort[] | undefined {
+export function normalizeNodePorts(value: unknown): FlowNodePort[] | undefined {
   if (!Array.isArray(value)) {
     return undefined;
   }

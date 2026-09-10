@@ -6,6 +6,7 @@ import type {
   BackendFlowNode,
   BackendFlowTrans,
 } from './types';
+import { normalizeNodePorts } from './flow-document';
 import { prepareFlowBranchRoutesForPersist } from './flow-branch-routes';
 import { compileFlowGroupsForPersist } from './flow-groups';
 
@@ -122,6 +123,11 @@ function buildBackendNode(node: FlowDocumentNode): BackendFlowNode {
     iconPos: { x: node.x, y: node.y },
   };
 
+  const ports = normalizeNodePorts(node.ports);
+  if (ports) {
+    backendNode.ports = ports;
+  }
+
   if (def.routerType) {
     backendNode.optType = def.routerType;
   }
@@ -166,6 +172,8 @@ function buildBackendTrans(edge: FlowDocumentEdge): BackendFlowTrans {
     timeLimit: typeof props.timeLimit === 'string' ? props.timeLimit : undefined,
     canIgnore: props.canIgnore,
     transDesc: typeof props.transDesc === 'string' ? props.transDesc : undefined,
+    ...(typeof edge.sourceHandle === 'string' ? { sourceHandle: edge.sourceHandle } : {}),
+    ...(typeof edge.targetHandle === 'string' ? { targetHandle: edge.targetHandle } : {}),
   };
 }
 
@@ -231,11 +239,14 @@ function buildFrontendNode(backendNode: BackendFlowNode): FlowDocumentNode {
   if (backendNode.noticeMessage) properties.noticeMessage = backendNode.noticeMessage;
   if (backendNode.nodeDesc) properties.nodeDesc = backendNode.nodeDesc;
 
+  const ports = normalizeNodePorts(backendNode.ports);
+
   return {
     id: backendNode.nodeId,
     type: frontendType,
     x: backendNode.iconPos?.x ?? 120,
     y: backendNode.iconPos?.y ?? 160,
+    ...(ports ? { ports } : {}),
     properties,
   };
 }
@@ -254,6 +265,12 @@ function buildFrontendEdge(backendTrans: BackendFlowTrans): FlowDocumentEdge {
     startNodeId: backendTrans.startNodeId,
     endNodeId: backendTrans.endNodeId,
     type: 'customLine',
+    ...(typeof backendTrans.sourceHandle === 'string'
+      ? { sourceHandle: backendTrans.sourceHandle }
+      : {}),
+    ...(typeof backendTrans.targetHandle === 'string'
+      ? { targetHandle: backendTrans.targetHandle }
+      : {}),
     properties,
   };
 }
