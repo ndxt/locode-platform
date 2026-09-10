@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## cloud-v0.1.28 - 2026-09-10
+
+- Version: 0.1.28
+- Previous tag: cloud-v0.1.27
+- Source commit: 2e633a085b4cdc2e10d8a63102ba74e3218a7a95
+
+### Changes
+
+- 2e633a085 fix(workflow): initialize instance list context in production
+
+## cloud-v0.1.27 - 2026-09-10
+
+- Version: 0.1.27
+- Previous tag: cloud-v0.1.26
+- Source commit: ff74a2f19248d333f7d0c2202dbe21b91c1aba84
+
+### Changes
+
+- No committed changes since the previous cloud release tag.
+
 ## cloud-v0.1.26 - 2026-09-10
 
 - Version: 0.1.26
@@ -15,7 +35,6 @@
 - f7662ab21 修改密码添加验证码校验
 - d0d511bc6 Merge remote-tracking branch 'origin/master'
 - 26f3c6a66 docs(model-design): 本体层方案增补逆向建模与设计文档存储决策
-
 
 ## cloud-v0.1.25 - 2026-09-08
 

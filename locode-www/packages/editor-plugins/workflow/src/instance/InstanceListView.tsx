@@ -611,7 +611,6 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
   });
   const queryRef = useRef<FlowInstanceSearchParams>({});
   const paginationRef = useRef<TablePaginationConfig>(pagination);
-  const isStrictModeStableRef = useRef(false);
   const loadRowsRef = useRef<typeof loadRows>(undefined as never);
 
   const FLOW_INSTANCE_STATES: FlowDictOption[] = [
@@ -661,18 +660,15 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
     paginationRef.current = pagination;
   }, [pagination]);
 
-  // 标记组件已通过 StrictMode 的双重挂载验证，避免开发模式下重复请求
-  useEffect(() => {
-    return () => {
-      isStrictModeStableRef.current = true;
-    };
-  }, []);
-
   const loadRows = useCallback(
     async (
       nextQuery: FlowInstanceSearchParams = queryRef.current,
       nextPage: TablePaginationConfig = paginationRef.current,
     ) => {
+      // 应用上下文异步加载，手动刷新/搜索也必须等待其就绪。
+      if (!flowCode || !hostContext.applicationId) {
+        return;
+      }
       const pageNo = Number(nextPage.current ?? 1);
       const pageSize = Number(nextPage.pageSize ?? DEFAULT_PAGE_SIZE);
       setLoading(true);
@@ -712,18 +708,12 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
   }, [loadRows]);
 
   useEffect(() => {
-    if (!isStrictModeStableRef.current) {
-      return;
-    }
     void loadMeta().catch((error) => {
       message.error(error instanceof Error ? error.message : '流程实例元数据加载失败');
     });
   }, [loadMeta]);
 
   useEffect(() => {
-    if (!isStrictModeStableRef.current) {
-      return;
-    }
     if (!flowCode || !hostContext.applicationId) {
       return;
     }
