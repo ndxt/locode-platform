@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## cloud-v0.1.26 - 2026-09-10
+
+- Version: 0.1.26
+- Previous tag: cloud-v0.1.25
+- Source commit: ff8400afe217a9da655a5a5cee4a265fd4fa24d5
+
+### Changes
+
+- ff8400afe fix(workflow): 修复画布拖拽时整体闪烁
+- 49cf184aa fix(workflow): 实例图渲染端口把手并弱化未执行线标签
+- 901b579d0 fix(workflow): 持久化流转线起止端口位置并在加载时还原
+- 08c917a94 1
+- f7662ab21 修改密码添加验证码校验
+- d0d511bc6 Merge remote-tracking branch 'origin/master'
+- 26f3c6a66 docs(model-design): 本体层方案增补逆向建模与设计文档存储决策
+
+
 ## cloud-v0.1.25 - 2026-09-08
 
 - Version: 0.1.25
