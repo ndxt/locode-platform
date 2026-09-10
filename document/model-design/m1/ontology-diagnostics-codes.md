@@ -54,7 +54,7 @@
 | --- | --- | --- | --- |
 | ONT-NAME | 0xx | 命名与描述规范 | DefinitionSchemaValidator |
 | ONT-SEM | 0xx | 语义图：键、重复定义、冲突、引用健康 | SemanticGraphValidator |
-| ONT-SCH | 1xx | JSON Schema 结构校验（ajv/everit 映射） | DefinitionSchemaValidator |
+| ONT-SCH | 1xx | JSON Schema 结构校验（后端 networknt Draft 2020-12） | DefinitionSchemaValidator |
 | ONT-BIND | 1xx | 来源绑定漂移（来源仍存但内容变化，stale） | DriftDetector |
 | ONT-REF | 2xx | 引用悬空（本体内引用、实现工件已删除，broken） | ReferenceValidator |
 | ONT-POL | 0xx | 权限与安全配置 | PolicyValidator |
@@ -79,7 +79,7 @@
 | ONT-SEM-104 | info | 生命周期状态 {state} 没有后继转换；如为终态可忽略 | — | 状态死路提示，不阻断发布 |
 | ONT-SEM-105 | info | 生命周期存在状态环 {cycle}；如业务允许循环可忽略 | — | 状态环提示，不阻断发布 |
 | ONT-SEM-106 | warning | 生命周期状态 {state} 或状态字段未在对象/流程中正确声明 | — | 跨工件状态一致性提示 |
-| ONT-SCH-101 | error | 结构校验失败：{ajvPath} {ajvMessage} | — | ajv/everit 错误映射，path 用 instancePath |
+| ONT-SCH-101 | error | 结构校验失败：{ajvPath} {ajvMessage} | — | 后端 networknt 错误映射，path 用 instanceLocation |
 | ONT-BIND-110 | warning | 来源 {table}.{column} 类型已变更（stale） | `sync-binding-hash` | 效果图已用 |
 | ONT-BIND-111 | warning | 来源 {artifact} 内容 hash 与绑定不一致（stale） | `sync-binding-hash` | 漂移检测 |
 | ONT-BIND-120 | info | 需求段落 {sectionId} 内容已变化，请复核 | `sync-requirement-hash` | 需求溯源（ADR-9：提示级，不阻断） |
@@ -108,20 +108,20 @@
 | autofix | 适用 code | 动作 | 风险 |
 | --- | --- | --- | --- |
 | `add-key-property` | ONT-SEM-023 | 以来源表主键列补 key.properties | 低 |
-| `sync-binding-hash` | ONT-BIND-110/111 | 接受来源当前 hash/类型快照，状态置 verified | 中（需展示差异） |
-| `sync-requirement-hash` | ONT-BIND-120 | 接受需求段落当前 hash，状态置 verified | 低（提示级） |
+| `sync-binding-hash` | ONT-BIND-110/111 | 展示并接受来源快照差异；保留业务确认状态，语义变化需重新评审 | 中（需展示差异） |
+| `sync-requirement-hash` | ONT-BIND-120 | 接受需求段落当前 hash；不自动确认业务语义，记录复核意见 | 低（提示级） |
 | `remove-dangling-ref` | ONT-REF-202 | 删除悬空引用字段 | 中 |
-| `remove-dangling-implementation` | ONT-REF-201 | 实现绑定降级为 manual 并标记待补 | 中 |
+| `remove-dangling-implementation` | ONT-REF-201 | 提出解除绑定差异并标记不可执行；不能通过降级 manual 绕过原发布/执行条件 | 中 |
 | `set-confirmation-required` | ONT-POL-031 | confirmation 置 required | 低 |
 | `remove-from-projection` | ONT-POL-033 | 从投影/上下文移除敏感属性 | 低 |
-| `add-idempotency-key` | ONT-POL-035 | 以对象键 + 动作 ID 生成幂等键模板 | 低 |
+| `add-idempotency-key` | ONT-POL-035 | 提出含本次业务操作标识、作用域及参数摘要的幂等方案；禁止对象键+动作 ID 永久去重 | 中 |
 | `accept-dependency-version` | ONT-VER-302 | 接受新依赖版本并重算 dependencyHash | 中 |
-| `mark-reviewed` | ONT-SEM-103 | inferred 批量标记 verified（需二次确认弹窗） | 高 |
+| `mark-reviewed` | ONT-SEM-103 | 对明确选定且证据一致的范围逐项确认，绑定定义 hash、确认人和理由；禁止仅凭批量弹窗确认全部候选 | 高 |
 
 ## 5. 前端渲染约定（与 M0.1 效果图诊断栏一致）
 
 1. 诊断行：`severity 圆点 + code + path + message + 操作按钮`；path 紫色等宽字体、点击跳转定位到元素；
-2. 排序 error → warning → info，同 severity 按 code；头部汇总计数与"一键修复"（批量执行全部低风险 autofix）；
+2. 排序 error → warning → info，同 severity 按 code；头部汇总计数与"一键修复"（仅批量执行经预览选定、无语义判断的修复；身份/关系/确认不纳入一键处理）；
 3. 有 autofix 的显示"自动修复"按钮，中/高风险修复先弹差异确认；
 4. 发布对话框按门禁分组展示：error 阻断（不可发布）、warning 需逐条或批量确认（确认留痕）、info 折叠；
 5. MCP 返回与 Studio 展示使用同一 DTO JSON，不做二次封装。

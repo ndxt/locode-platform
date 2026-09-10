@@ -1,6 +1,7 @@
 # Locode 业务本体层建设方案
 
-> 状态：方案建议
+> 状态：2026-09-10 修订方案，待业务评审；实施状态见研发计划
+> 本次复审：[设计修订与生命周期定位](./ontology-design-review-2026-09.md)。
 > 目标：在现有表结构元数据、页面、DDE API 和工作流之上增加一层可执行的业务语义模型，让平台内置 AI 和外部 Agent 能够基于业务对象、关系、动作、状态和权限生成更符合预期的 API、页面及工作流。
 > 依据：[architecture.md](../platform/architecture.md)、Palantir-Foundry.md、document/mcp 相关设计，以及 locode-platform-core 中的资源、DDE、页面和工作流实现。
 > 2026-09 增补：[reference-features-analysis.md](./reference-features-analysis.md)（Semantica、allmeta Ontology、Foundry 2026 及同类语义层工具的特性取舍分析）。
@@ -29,27 +30,18 @@
 4. AI 不应直接根据自然语言拼接 SQL 或写入生产数据，而应遵循“本体上下文 → 生成草稿 → 定义级校验 → 差异与影响分析 → 人工确认 → 发布/执行”的闭环。
 5. 第一阶段不需要引入 RDF/OWL 或图数据库。建议使用版本化 JSON 作为定义载体，用关系表建立索引，复用现有服务和权限体系。
 
-最终希望形成的链路是：
+以下是启用本体时的两种典型链路，并非平台全部开发场景或强制过程。本体可采用、后补或省略；SOP 中的自由探索、原型驱动、迭代增强等过程同样有效。未采用本体的项目直接以需求、工件与测试形成闭环，无需额外豁免：
 
 ~~~text
-正向（业务研发）：
-  需求描述
-    → 业务本体草案（对象/关系/动作/状态/策略）
-    → 生成或调整表、API、页面、流程
-    → 跨工件校验与影响分析
-    → 暂存、评审、发布
-    → 运行时查询对象或执行动作
-    → 运行日志、人工决策和结果反馈回到本体治理
-
-逆向（数据中台/数据治理，2026-09-08 增补）：
-  存量数据库表结构（+ 业务背景说明）
-    → 逆向建模向导（快速建模规则映射 / LLM 建模语义补齐）
-    → 候选预览与精炼 → 编译检查 → 确认入本体草稿
-    → 与正向链路汇合（校验、发布、治理）
-    → 库表结构变更 → 漂移检测 → 增量更新本体草稿
+普通业务：需求文档 → 本体层设计（模型设计）→ 表结构设计
+  → 页面、接口、流程设计 → 测试与验收
+数据中台：需求文档 + 已有数据库表结构及数据 → 本体层设计（模型设计）
+  → 统计分析页面、接口、定时任务、血缘设计 → 测试与验收
 ~~~
 
-两个方向共享同一份本体定义、校验器、版本与权限体系。逆向方向服务数据中台和数据治理类业务：存量系统的库表是事实源，本体通过逆向建模建立语义层，再向 API/页面/流程投影或直接向 Agent 提供业务上下文。参照对象见 §3.3。
+本体承接需求并输出下游设计的语义基线。正向建模允许物理实现尚不存在；逆向建模结合业务问题、表结构和授权数据剖析，不能把每张表自动视为已确认业务对象。需求→模型→工件→测试与业务确认形成可追溯链；SOP 负责组织该过程，默认提供建议，可按项目裁剪。
+
+具体阶段输入/输出、数据中台指标口径、候选隔离、证据与版本边界以[本次修订](./ontology-design-review-2026-09.md)第 2–5 节为准。新增契约先经案例验证再扩展 canonical Schema，不将设计建议误作已实现字段。
 
 ## 2. 为什么现有元数据还不够
 
@@ -300,7 +292,7 @@ flowchart TB
 | Value Type | 可复用值类型，如 Money、Address、OrderStatus | 复用字段类型、字典、格式和校验 |
 | Link Type | 对象间有方向的业务关系，如“客户下单” | 可由 MetaRelation、外键、DDE 查询或流程关联实现 |
 | Computed Property / Metric | 从对象、关系或事件计算的属性/指标 | 可由表达式、DDE 查询或物化任务实现 |
-| Function | 可复用的服务端业务逻辑，可纯读、计算或在 Action 内参与变更 | 映射 DDE 查询/逻辑节点、指标计算和受控后端函数；不能绕过 Action 门面独立写入 |
+| Function | 可复用的服务端业务逻辑，仅承担只读查询、计算和校验 | 映射 DDE 查询/逻辑节点、指标计算和受控后端函数；不能绕过 Action 门面独立写入 |
 | Action Type | 对对象执行的业务命令或查询能力 | 绑定 DDE API、MetaObject 操作、工作流或外部 API |
 | Interface | 多个对象共同遵守的属性/能力契约 | 第一阶段作为可复用 JSON schema 和校验模板，后续再支持对象多态 |
 | Lifecycle | 对象状态、合法转换和转换动作 | 关联状态字段、流程定义和动作 |
@@ -386,7 +378,7 @@ flowchart TB
 
 动作与函数必须明确分工：
 
-- **Function** 是可组合的服务端业务逻辑，可以做风险计算、候选筛选、指标聚合、对象查询或外部数据补充；它可以包含变更逻辑，但不能绕过动作门面直接获得生产写权限；
+- **Function** 是可组合的服务端业务逻辑，可以做风险计算、候选筛选、指标聚合、对象查询或外部数据补充；v1 不包含变更逻辑，写入和副作用绑定到 Action 的执行实现；
 - **Action** 是改变对象、属性、关系、流程或外部系统状态的业务事务，拥有参数、提交标准、效果、重试/幂等、权限和副作用定义，也可以调用一个或多个 Function；
 - Function 可以被页面、API、工作流和 Agent 作为受控能力复用；任何写入必须归属于一个经过授权、确认和审计的 Action；
 - 现有 DDE 的 SQL、集合、逻辑、脚本和统计节点可以作为 Function 的候选实现，但不能因为节点可执行就自动暴露为业务 Action。
@@ -435,254 +427,11 @@ Function 的版本与运行治理需满足三条细则：
 
 文件内容由服务端解析和校验，编辑器、MCP 和导入导出均使用同一份契约。前端文件只是编辑传输层，不产生第二份事实。
 
-### 7.2 示例
+### 7.2 规范示例
 
-下面是一个简化的“订单审批”本体示例。ID、API 和表 ID 仅作示意。
+使用受 canonical Schema 校验的仓库 fixture 作为唯一结构示例：[最小定义](./fixtures/ontology-minimal.json)、[典型定义](./fixtures/ontology-typical.json)、[Schema](./ontology-schema-v1.json)。这些是测试样例，不代表真实业务已确认。
 
-~~~json
-{
-  "$schema": "locode.business-ontology/v1",
-  "ontologyId": "sales-order",
-  "displayName": "销售订单业务本体",
-  "description": "描述客户、订单及订单审批动作",
-  "scope": {
-    "topUnit": "T001",
-    "applicationId": "APP_SALES",
-    "moduleId": "MOD_ORDER"
-  },
-  "version": { "number": 1, "state": "draft", "baseVersion": 0 },
-  "objects": [
-    {
-      "id": "customer",
-      "displayName": "客户",
-      "aliases": ["买方", "客户单位"],
-      "key": {
-        "properties": ["customerId"],
-        "source": { "kind": "table", "tableId": "T_CUSTOMER", "serviceId": "DS_MAIN" }
-      },
-      "properties": [
-        {
-          "id": "customerId",
-          "displayName": "客户编号",
-          "type": "string",
-          "required": true,
-          "source": { "column": "CUSTOMER_ID" }
-        },
-        {
-          "id": "name",
-          "displayName": "客户名称",
-          "type": "string",
-          "title": true,
-          "source": { "column": "CUSTOMER_NAME" }
-        },
-        {
-          "id": "region",
-          "displayName": "所属区域",
-          "type": "string",
-          "source": { "column": "REGION_CODE" }
-        }
-      ],
-      "policyRefs": ["customer.read"]
-    },
-    {
-      "id": "order",
-      "displayName": "销售订单",
-      "aliases": ["订单", "采购订单"],
-      "key": {
-        "properties": ["orderId"],
-        "source": { "kind": "table", "tableId": "T_ORDER", "serviceId": "DS_MAIN" }
-      },
-      "properties": [
-        {
-          "id": "orderId",
-          "displayName": "订单编号",
-          "type": "string",
-          "required": true,
-          "source": { "column": "ORDER_ID" }
-        },
-        {
-          "id": "status",
-          "displayName": "订单状态",
-          "type": "enum",
-          "enumRef": "order-status",
-          "source": { "column": "STATUS" }
-        },
-        {
-          "id": "amount",
-          "displayName": "订单金额",
-          "type": "money",
-          "required": true,
-          "source": { "column": "TOTAL_AMOUNT" },
-          "constraints": [{ "rule": "gt", "value": 0 }]
-        },
-        {
-          "id": "riskLevel",
-          "displayName": "风险等级",
-          "type": "enum",
-          "enumRef": "risk-level",
-          "computed": {
-            "kind": "expression",
-            "expression": "if amount >= 100000 then 'high' else 'normal'"
-          }
-        }
-      ],
-      "policyRefs": ["order.read", "order.write"]
-    }
-  ],
-  "valueTypes": [
-    {
-      "id": "order-status",
-      "type": "enum",
-      "values": [
-        { "id": "draft", "label": "草稿" },
-        { "id": "submitted", "label": "待审批" },
-        { "id": "approved", "label": "已批准" },
-        { "id": "rejected", "label": "已驳回" },
-        { "id": "cancelled", "label": "已取消" }
-      ]
-    },
-    {
-      "id": "risk-level",
-      "type": "enum",
-      "values": [
-        { "id": "normal", "label": "普通" },
-        { "id": "high", "label": "高风险" }
-      ]
-    }
-  ],
-  "links": [
-    {
-      "id": "order.customer",
-      "displayName": "订单归属客户",
-      "from": "order",
-      "to": "customer",
-      "cardinality": "many-to-one",
-      "source": { "kind": "relation", "relationId": "REL_ORDER_CUSTOMER" }
-    }
-  ],
-  "lifecycles": [
-    {
-      "id": "order.lifecycle",
-      "object": "order",
-      "stateProperty": "status",
-      "initial": "draft",
-      "transitions": [
-        { "id": "submit", "from": ["draft"], "to": "submitted", "action": "order.submit" },
-        { "id": "approve", "from": ["submitted"], "to": "approved", "action": "order.approve" },
-        { "id": "reject", "from": ["submitted"], "to": "rejected", "action": "order.reject" }
-      ]
-    }
-  ],
-  "actions": [
-    {
-      "id": "order.submit",
-      "displayName": "提交订单审批",
-      "kind": "command",
-      "target": "order",
-      "parameters": [
-        { "id": "orderId", "type": "objectKey", "required": true },
-        { "id": "comment", "type": "string", "required": false }
-      ],
-      "preconditions": [
-        { "expression": "status == 'draft'" },
-        { "expression": "amount > 0" }
-      ],
-      "effects": [
-        { "kind": "state", "property": "status", "to": "submitted" },
-        { "kind": "event", "event": "OrderSubmitted" }
-      ],
-      "implementation": {
-        "kind": "workflow",
-        "flowCode": "ORDER_APPROVAL",
-        "startApiId": "API_START_ORDER_APPROVAL"
-      },
-      "security": {
-        "policy": "order.submit",
-        "risk": "reversible-write",
-        "confirmation": "required"
-      },
-      "audit": { "required": true, "eventType": "ORDER_SUBMIT" }
-    },
-    {
-      "id": "order.approve",
-      "displayName": "批准订单",
-      "kind": "command",
-      "target": "order",
-      "parameters": [
-        { "id": "orderId", "type": "objectKey", "required": true },
-        { "id": "comment", "type": "string", "required": true }
-      ],
-      "preconditions": [
-        { "expression": "status == 'submitted'" },
-        { "expression": "riskLevel != 'high' || actor.hasRole('order_manager')" }
-      ],
-      "effects": [
-        { "kind": "state", "property": "status", "to": "approved" }
-      ],
-      "implementation": { "kind": "dde-api", "optApiId": "API_APPROVE_ORDER" },
-      "security": {
-        "policy": "order.approve",
-        "risk": "irreversible-write",
-        "confirmation": "human-approval"
-      },
-      "idempotency": {
-        "key": "orderId + ':approve'",
-        "duplicate": "return-existing-result"
-      },
-      "audit": { "required": true, "eventType": "ORDER_APPROVE" }
-    }
-  ],
-  "policies": [
-    {
-      "id": "order.read",
-      "object": "order",
-      "operations": ["discover", "read"],
-      "rowFilter": { "kind": "role-formula", "formulaCode": "ORDER_REGION_SCOPE" },
-      "propertyRules": [
-        { "property": "amount", "roles": ["order_viewer", "order_manager"] }
-      ]
-    },
-    {
-      "id": "order.approve",
-      "object": "order",
-      "operations": ["execute"],
-      "roles": ["order_manager"],
-      "condition": "status == 'submitted'"
-    }
-  ],
-  "projections": [
-    {
-      "kind": "page",
-      "pageId": "PAGE_ORDER_LIST",
-      "view": "list-detail",
-      "object": "order",
-      "actions": ["order.submit", "order.approve"]
-    },
-    {
-      "kind": "api",
-      "optApiId": "API_QUERY_ORDER",
-      "operation": "query",
-      "object": "order"
-    },
-    {
-      "kind": "workflow",
-      "flowCode": "ORDER_APPROVAL",
-      "lifecycle": "order.lifecycle"
-    }
-  ],
-  "provenance": {
-    "objects": {
-      "order": {
-        "source": "user-confirmed",
-        "confidence": 1.0,
-        "verifiedAt": "2026-07-30T00:00:00Z"
-      }
-    }
-  }
-}
-~~~
-
-示例中的 source、implementation、policy 和 projections 是关键：它们把业务语义与现有实现关联起来，同时保留来源、权限和风险信息。实际规范应另行提供 JSON Schema，避免只靠示例约束。
+业务评审内容见[审批映射确认单](./m0/approval-business-mapping.md)。设计评审阶段可引用草稿修订/hash；生产调用只使用通过相应发布与执行检查的版本。业务兼容性等级与整数发布序号分开，新增 SOP 证据/指标口径不得直接写入未支持的 Schema 字段。
 
 ## 8. 与现有工件的映射策略
 
@@ -822,9 +571,9 @@ draft
 - validated 必须包含校验快照和依赖版本；
 - staged 记录 AI 或用户产生的差异；
 - approved 记录审批人、审批意见和风险确认；
-- published 固定本体版本及其依赖工件版本；
+- published 固定本体定义及发布时依赖证据；依赖工件是否支持历史版本执行需单独声明，页面/API 当前覆盖式发布不提供该保证；
 - 运行时查询和动作只使用已发布版本；
-- 发布失败不能留下“本体已发布但 API/流程未发布”的半状态，应使用依赖检查、事务或补偿记录。
+- 本体自身发布保持事务完整；跨工件发布记录执行顺序、部分失败与恢复办法，不承诺跨库/DDL/外部系统原子提交。
 
 不建议覆盖历史版本。对象语义变更应产生新版本，并保留旧版本对历史流程实例和审计记录的解释能力。
 

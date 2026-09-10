@@ -38,13 +38,13 @@
 | 应用级共享本体 | APPLICATION_ID | `ontology` | NULL / groupId | 共享值类型、通用对象（P4） |
 
 - `DOC_ID` 沿用确定性主键口径：`MD5(CONCAT_WS('/', APPLICATION_ID, MODULE_ID, 'ontology', DOC_NAME或''))`，与 Java 侧 `Md5Encoder.encode(UTF-8)` 一致；
-- 小模块可以只有默认文档（全部定义都在顶层），对象增多后由 Studio 执行"按组拆分"（演进式，不强制）；组身份以 docId 为准，改名（DOC_NAME 变更）不影响版本跟踪；
+- 小模块可以只有默认文档（全部定义都在顶层），对象增多后由 Studio 执行"按组拆分"（演进式，不强制）；DOC_NAME 参与确定性身份计算，改名须显式迁移身份及引用，不能假设自动保持历史；
 - 草稿的内部状态字段（schemaVersion、baseVersion、status、contentHash、diagnostics）作为 definitionJson 的内部字段存于 DOC_CONTENT，不落独立列；
 - 校验与发布的**合并语义**：OntologyDraftStore 合并模块下全部 ontology 文档为一个逻辑定义（先例：`publishModuleTables` 合并模块全部 tableDesign 文档）；跨组 Link、共享 valueType 引用在合并后校验。
 
 ### 2.2 并发与审计
 
-- 写路径统一走 `ApplicationDocumentManager.lockDocument`（insert-or-lock-update），按文档行加锁，组级并发互不阻塞；
+- 写路径统一走 `ApplicationDocumentManager.lockDocument`（insert-or-lock-update），文档行锁之外，以模块行锁串行化本体写入，并校验草稿修订号；同模块不同组写入并非完全并行；
 - 操作日志、lastUpdator/lastUpdateTime 由文档表机制记录；决策记录（ONT-EXT-003）随发布审计扩展。
 
 ## 3. 发布快照：F_ONTOLOGY_DEFINE（新增）
@@ -54,7 +54,7 @@
 ```sql
 -- 本体发布快照（每次发布一行，不可变）
 CREATE TABLE F_ONTOLOGY_DEFINE (
-  ONTOLOGY_ID     varchar(64)  NOT NULL COMMENT '本体ID（语义 slug，模块内唯一）',
+  ONTOLOGY_ID     varchar(64)  NOT NULL COMMENT '本体范围派生ID；语义slug保留在JSON中',
   VERSION         int          NOT NULL COMMENT '发布版本号，从 1 递增',
   TOP_UNIT        varchar(32)  NOT NULL COMMENT '租户ID',
   APPLICATION_ID  varchar(32)  NOT NULL COMMENT '业务系统ID',
@@ -195,3 +195,7 @@ CREATE TABLE F_ONTOLOGY_ACTION_AUDIT (
 ```
 
 迁移要求（ONT-M1-005）：DDL 落 `document/sql/p10_create_f_ontology.sql`；先在 H2 测试库跑通、再在 MySQL 专用测试库验证（计划 §9.0）；同步更新 `document/createTables.sql` 与 `locode-background-apis/src/test/resources/schema.sql`；回滚脚本为 `DROP TABLE` 四张新表（不影响现有表数据）。
+
+## 2026-09-10 候选与证据存储边界
+
+当前所有 ontology 分组都参与模块合并；分组不是候选隔离或发布排除机制。候选独立载体及迁移预览是 ONT-RV-002 待实现内容。SOP 证据先存项目评审文档，后续由 SOP 服务持有，本体只提供定义版本/hash 与检查结果。文档表保存不等于已提交 Git，需要实际导出/提交链路；历史快照也不等于依赖工件可历史执行。含业务数据的环境不能用删表作为常规回滚，须按备份和迁移账本恢复。
