@@ -415,7 +415,8 @@
 
 .flow-node--instance-ready,
 .flow-node--instance-pending,
-.flow-node--instance-skipped {
+.flow-node--instance-skipped,
+.flow-edge__label--pending {
   opacity: 0.45;
   filter: grayscale(1);
 }

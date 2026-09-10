@@ -67,7 +67,11 @@ export function InstanceEdge({
               pointerEvents: 'auto',
             }}
           >
-            <div className="flow-edge__label">{label}</div>
+            <div
+              className={`flow-edge__label${executed || selected ? '' : ' flow-edge__label--pending'}`}
+            >
+              {label}
+            </div>
           </div>
         </EdgeLabelRenderer>
       )}

@@ -14,7 +14,7 @@ import {
   TimerReset,
   UserRoundCheck,
 } from 'lucide-react';
-import type { FlowCanvasNode, FlowNodeType } from '../types';
+import type { FlowCanvasNode, FlowNodePort, FlowNodePortSide, FlowNodeType } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
 import { FLOW_BRANCH_EMPTY_ROUTE_HANDLE_ID } from '../flow-branch-routes';
 
@@ -73,6 +73,50 @@ function renderSourceHandles(nodeType: FlowNodeType, sourceHandleIds: string[] |
   ));
 }
 
+function mapPortSideToPosition(side: FlowNodePortSide): Position {
+  switch (side) {
+    case 'top':
+      return Position.Top;
+    case 'right':
+      return Position.Right;
+    case 'left':
+      return Position.Left;
+    case 'bottom':
+    default:
+      return Position.Bottom;
+  }
+}
+
+function getPortHandleStyle(port: FlowNodePort): React.CSSProperties {
+  const percentage = `${Math.max(0, Math.min(1, port.offset)) * 100}%`;
+  if (port.side === 'top' || port.side === 'bottom') {
+    return { left: percentage };
+  }
+  return { top: percentage };
+}
+
+function renderPortHandles(ports: FlowNodePort[]) {
+  return ports.map((port) => (
+    <Handle
+      key={port.id}
+      id={port.id}
+      type={port.kind}
+      position={mapPortSideToPosition(port.side)}
+      className="flow-node__handle flow-node__handle--port"
+      style={getPortHandleStyle(port)}
+    />
+  ));
+}
+
+function readNodePorts(value: unknown): FlowNodePort[] {
+  return Array.isArray(value)
+    ? value.filter(
+        (port): port is FlowNodePort =>
+          Boolean(port) && typeof (port as FlowNodePort).id === 'string',
+      )
+    : [];
+}
+
 export function InstanceNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
   if (!isFlowNodeType(data.nodeType)) {
     return null;
@@ -92,6 +136,10 @@ export function InstanceNodeView({ data, selected }: NodeProps<FlowCanvasNode>) 
   const instanceClass = instanceState ? ` flow-node--instance-${instanceState}` : '';
   const progressClass = data.instance?.progressEnabled ? ' flow-node--progress-enabled' : '';
   const instanceCount = data.instance?.count;
+  const ports = readNodePorts(data.ports);
+  const hasPorts = ports.length > 0;
+  const targetPorts = ports.filter((port) => port.kind === 'target');
+  const sourcePorts = ports.filter((port) => port.kind === 'source');
 
   return (
     <div
@@ -99,7 +147,8 @@ export function InstanceNodeView({ data, selected }: NodeProps<FlowCanvasNode>) 
       style={{ '--flow-node-color': definition.color } as React.CSSProperties}
       title={data.instance?.progressEnabled ? '点击查看节点办理进度' : undefined}
     >
-      {shouldRenderTargetHandle(nodeType) ? (
+      {hasPorts ? renderPortHandles(ports) : null}
+      {shouldRenderTargetHandle(nodeType) && (!hasPorts || targetPorts.length === 0) ? (
         <Handle type="target" position={Position.Top} className="flow-node__handle" />
       ) : null}
       <div className="flow-node__icon">
@@ -116,7 +165,9 @@ export function InstanceNodeView({ data, selected }: NodeProps<FlowCanvasNode>) 
           <div className="flow-node__code">{nodeCode}</div>
         ) : null}
       </div>
-      {renderSourceHandles(nodeType, data.sourceHandleIds)}
+      {!hasPorts || sourcePorts.length === 0
+        ? renderSourceHandles(nodeType, data.sourceHandleIds)
+        : null}
       {instanceCount && instanceCount > 1 ? (
         <FloatingTooltip label={`节点办理次数：${instanceCount}`} placement="top">
           {(triggerProps) => (
