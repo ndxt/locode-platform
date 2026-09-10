@@ -422,9 +422,6 @@
 
 .flow-node--instance-complete {
   opacity: 0.8;
-  filter: grayscale(0.85);
-  background: #f1f5f9;
-  border-color: #94a3b8;
 }
 
 .flow-node--instance-waiting {
@@ -433,6 +430,7 @@
     0 0 0 2px rgba(16, 185, 129, 0.18),
     0 1px 2px rgba(15, 23, 42, 0.1),
     0 8px 18px rgba(15, 23, 42, 0.2);
+    border-width: 3px;
 }
 
 .flow-node--instance-suspend {
