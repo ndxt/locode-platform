@@ -169,9 +169,9 @@ public class AuthController extends BaseController {
     @WrapUpResponseBody
     public JSONObject loginTest(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
         //LoginUtil.verifyCheckCode(request, loginInfo.getCheckCode());
-        assert Strings.CS.equalsAny(loginInfo.getUsername(), "codefan", "zk", "tr");
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
+        assert Strings.CS.equalsAny(loginInfo.getUsername(), "codefan", "zk", "tr");
         UserInfo userInfo = userAuthManager.userLogin(loginInfo, request);
         return UserInfoUtil.toJsonWithoutSensitive(userInfo);
     }
