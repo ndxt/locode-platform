@@ -226,8 +226,16 @@
       "callParams": {
         "resultType": "data",
         "returnData": {
-          "__type__": "variable",
-          "value": "${findReview[0]}"
+          "requestId": {
+            "__type__": "variable",
+            "value": "loadRequest.requestId"
+          },
+          "flowInstId": {
+            "__type__": "variable",
+            "value": "${findReview[0].flowInstId}"
+          },
+          "flowCode": "ontOilReviewV1",
+          "reviewState": "pending"
         }
       },
       "position": {
@@ -305,8 +313,16 @@
       "callParams": {
         "resultType": "data",
         "returnData": {
-          "__type__": "variable",
-          "value": "createReview"
+          "requestId": {
+            "__type__": "variable",
+            "value": "loadRequest.requestId"
+          },
+          "flowInstId": {
+            "__type__": "variable",
+            "value": "createReview.flowInstId"
+          },
+          "flowCode": "ontOilReviewV1",
+          "reviewState": "pending"
         }
       },
       "position": {

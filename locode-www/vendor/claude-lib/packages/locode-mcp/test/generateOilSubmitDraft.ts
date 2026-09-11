@@ -80,6 +80,13 @@ const error = (id: string, message: string, x: number) =>
     x,
     360,
   );
+// Return the same business contract for new and recovered instances, without leaking workflow rows.
+const submissionResult = (instanceExpression: string) => ({
+  requestId: { __type__: 'variable', value: 'loadRequest.requestId' },
+  flowInstId: { __type__: 'variable', value: instanceExpression },
+  flowCode: 'ontOilReviewV1',
+  reviewState: 'pending',
+});
 const document = {
   id: 'ontOilSubmitV1',
   name: '提交出库单据审核（未发布草稿）',
@@ -164,7 +171,7 @@ const document = {
       'end',
       {
         resultType: 'data',
-        returnData: { __type__: 'variable', value: "${findReview[0]}" },
+        returnData: submissionResult('${findReview[0].flowInstId}'),
       },
       1800,
       600,
@@ -190,7 +197,7 @@ const document = {
     node(
       'end',
       'end',
-      { resultType: 'data', returnData: { __type__: 'variable', value: 'createReview' } },
+      { resultType: 'data', returnData: submissionResult('createReview.flowInstId') },
       2400,
     ),
   ],

@@ -107,7 +107,9 @@ class OilOutboundSubmitProjectionTest {
                     + ", second=" + trans.attainExpressionValue("findReview[1]")
                     + ", state=" + trans.attainExpressionValue("findReview[0].instState");
         });
-        Assertions.assertEquals(instance, OptNodeParamUtil.getParam(node("recovered"), new BizModelJSONTransform(model), "returnData"));
+        Assertions.assertEquals(Map.of("requestId", "request-1", "flowInstId", "flow-1",
+                        "flowCode", "ontOilReviewV1", "reviewState", "pending"),
+                OptNodeParamUtil.getParam(node("recovered"), new BizModelJSONTransform(model), "returnData"));
         for (String field : new String[]{"flowCode", "flowOptId", "userCode", "flowInstId"}) {
             Object original = instance.get(field);
             instance.put(field, "flowInstId".equals(field) ? "" : "other");

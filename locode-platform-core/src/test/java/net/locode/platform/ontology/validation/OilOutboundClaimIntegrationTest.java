@@ -31,7 +31,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-/** Real SQL operator, independent H2 connections and resource scopes; no workflow/database simulation. */
+/** Real SQL operator, H2 connections and resource scopes; workflow IO is a controlled test double. */
 class OilOutboundClaimIntegrationTest {
     private DataService service;
     private RunSqlOperation operation;
@@ -159,6 +159,11 @@ class OilOutboundClaimIntegrationTest {
 
     private DataOptResult runGraph(JSONArray existing, java.util.concurrent.atomic.AtomicInteger created,
                                   String policy) throws Exception {
+        return runGraph(existing, created, policy, false);
+    }
+
+    private DataOptResult runGraph(JSONArray existing, java.util.concurrent.atomic.AtomicInteger created,
+                                  String policy, boolean loseCreateResponse) throws Exception {
         JSONObject graph;
         try (var stream = getClass().getResourceAsStream("/ontology/oil-outbound-submit-backend.json")) {
             graph = JSONObject.parseObject(new String(java.util.Objects.requireNonNull(stream).readAllBytes(), StandardCharsets.UTF_8));
@@ -184,6 +189,13 @@ class OilOutboundClaimIntegrationTest {
         });
         engine.registerOperation("createFlow", (model, node, context) -> {
             created.incrementAndGet();
+            if (loseCreateResponse) {
+                // Simulate an independently persisted instance followed by a failed response.
+                // This does not verify the real workflow database transaction boundary.
+                existing.add(JSONObject.of("flowInstId", "new-instance", "flowCode", "ontOilReviewV1",
+                        "flowOptId", "request-1", "userCode", "Urlk7ejo", "instState", "N"));
+                throw new IllegalStateException("test response lost after workflow creation");
+            }
             model.putDataSet(node.getId(), JSONObject.of("flowInstId", "new-instance"));
             return BizOptUtil.createResponseSuccessData(1);
         });
@@ -207,7 +219,7 @@ class OilOutboundClaimIntegrationTest {
                 "flowOptId", "request-1", "userCode", "Urlk7ejo", "instState", "N");
         DataOptResult result = runGraph(JSONArray.of(existing), created);
         Assertions.assertFalse(result.hasErrors());
-        Assertions.assertEquals(existing, result.getResultData());
+        Assertions.assertEquals(submissionResult("existing-instance"), result.getResultData());
         Assertions.assertEquals(0, created.get());
         Assertions.assertEquals(0, run(node(), "Urlk7ejo", true).getIntValue("affectedRows"));
     }
@@ -224,10 +236,32 @@ class OilOutboundClaimIntegrationTest {
     @Test
     void emptyQueryCreatesOneInstanceAndRepeatSubmissionCannotCreateAgain() throws Exception {
         var created = new java.util.concurrent.atomic.AtomicInteger();
-        Assertions.assertFalse(runGraph(new JSONArray(), created).hasErrors());
+        DataOptResult result = runGraph(new JSONArray(), created);
+        Assertions.assertFalse(result.hasErrors());
+        Assertions.assertEquals(submissionResult("new-instance"), result.getResultData());
         Assertions.assertEquals(1, created.get());
         Assertions.assertTrue(runGraph(new JSONArray(), created).hasErrors());
         Assertions.assertEquals(1, created.get());
+    }
+
+    private JSONObject submissionResult(String instanceId) {
+        return JSONObject.of("requestId", "request-1", "flowInstId", instanceId,
+                "flowCode", "ontOilReviewV1", "reviewState", "pending");
+    }
+
+    @Test
+    void lostCreateResponseRollsBackBusinessClaimAndRetryReusesPersistedInstance() throws Exception {
+        var created = new java.util.concurrent.atomic.AtomicInteger();
+        JSONArray instances = new JSONArray();
+        Assertions.assertThrows(com.centit.support.common.ObjectException.class,
+                () -> runGraph(instances, created, "rollbackOnError", true));
+        Assertions.assertEquals(1, created.get());
+        Assertions.assertEquals(1, instances.size());
+        DataOptResult retry = runGraph(instances, created);
+        Assertions.assertFalse(retry.hasErrors());
+        Assertions.assertEquals(submissionResult("new-instance"), retry.getResultData());
+        Assertions.assertEquals(1, created.get());
+        Assertions.assertEquals(0, run(node(), "Urlk7ejo", true).getIntValue("affectedRows"));
     }
 
     @Test
