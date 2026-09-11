@@ -2884,32 +2884,32 @@ describe('database resources adapters', () => {
       },
       tables: [],
     };
-    const client = {
-      request: vi.fn(async (path: string) => {
-        if (path === '/app/document/list/app-1?docType=tableDesign') {
-          return [
-            {
-              docId: 'doc-legacy-module',
-              applicationId: 'app-1',
-              moduleId: 'app-1_svc-dual',
-              docType: 'tableDesign',
-              docName: '旧模块文档',
-            },
-            {
-              docId: 'doc-app-level',
-              applicationId: 'app-1',
-              moduleId: 'app-1',
-              docType: 'tableDesign',
-              docName: '应用级文档',
-            },
-          ];
-        }
-        if (path === '/app/document/doc-legacy-module' || path === '/app/document/doc-app-level') {
-          return unifiedContent;
-        }
-        throw new Error(`Unexpected request: ${path}`);
-      }),
-    } as unknown as LocodeApiClient;
+    // 独立持有 mock 引用：client 断言为 LocodeApiClient 后 .mock 不在类型上
+    const requestMock = vi.fn(async (path: string) => {
+      if (path === '/app/document/list/app-1?docType=tableDesign') {
+        return [
+          {
+            docId: 'doc-legacy-module',
+            applicationId: 'app-1',
+            moduleId: 'app-1_svc-dual',
+            docType: 'tableDesign',
+            docName: '旧模块文档',
+          },
+          {
+            docId: 'doc-app-level',
+            applicationId: 'app-1',
+            moduleId: 'app-1',
+            docType: 'tableDesign',
+            docName: '应用级文档',
+          },
+        ];
+      }
+      if (path === '/app/document/doc-legacy-module' || path === '/app/document/doc-app-level') {
+        return unifiedContent;
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const client = { request: requestMock } as unknown as LocodeApiClient;
 
     await expect(
       readLocodeDatabaseResourceTableDesign(client, {
@@ -2919,10 +2919,10 @@ describe('database resources adapters', () => {
     ).resolves.toBeDefined();
     // 应用级优先：resolve 探测 + 最终读取共访问应用级文档两次，旧模块文档仅被探测一次
     expect(
-      client.request.mock.calls.filter(([path]) => path === '/app/document/doc-app-level'),
+      requestMock.mock.calls.filter(([path]) => path === '/app/document/doc-app-level'),
     ).toHaveLength(2);
     expect(
-      client.request.mock.calls.filter(([path]) => path === '/app/document/doc-legacy-module'),
+      requestMock.mock.calls.filter(([path]) => path === '/app/document/doc-legacy-module'),
     ).toHaveLength(1);
   });
 
