@@ -32,6 +32,11 @@ test('approval graph is model-driven and validates against existing gateway cont
   assert.deepEqual(submit.config.userCode, { __type__: 'variable', value: '__session_user.userCode' });
   assert.equal(submit.config.approvalResult, 'agree');
   assert.equal(submit.config.optParams, undefined);
+  for (const id of ['writeState', 'recoverState']) {
+    const config = result.document.nodes.find(node => node.id === id)!.config;
+    assert.ok(config.runSql.includes('and owner = :expectedApplicant'));
+    assert.deepEqual(config.runParams.expectedApplicant, { __type__: 'variable', value: 'loadRecord.owner' });
+  }
 });
 
 test('projection rejects unbound owners, nonterminal decisions and unimplemented effects', () => {
@@ -43,6 +48,11 @@ test('projection rejects unbound owners, nonterminal decisions and unimplemented
   const effects = model();
   effects.actions[0]!.effects.push({ kind: 'property', property: 'owner', to: 'somebody' });
   assert.throws(() => generateOntologyApprovalDraft(effects, options));
+  for (const column of ['', 'id', 'status', 'owner;drop']) {
+    const invalid = model();
+    invalid.objects[0]!.properties[1]!.source.column = column;
+    assert.throws(() => generateOntologyApprovalDraft(invalid, options));
+  }
 });
 
 test('rejection requires stopped flow plus matching completed rejection node, not any stopped instance', () => {

@@ -479,4 +479,4 @@ node --import tsx test/runOilApprovalHttp.ts verify
 
 verify 使用 UserA/UserB 执行新建单据、提交、同意/驳回、重复调用、申请人拒绝及错单据节点拒绝；codefan用于只读业务表回读。每次会新增有标记的测试记录，保留供复核。`inspect`只读上次verify的流程/节点；`recover`只针对上次verify最后一条已完成驳回节点尝试回写，不创建或重新提交审批。各次运行的带时间戳报告留在core/target/ontology-generation/oil-outbound/。
 
-后端回归：`mvn -pl locode-platform-core test -DskipTests=false -Dtest=OilOutboundApprovalExecutionTest -B`（8/8）。前端协议/生成回归：`node --import tsx --test test/ontology.test.ts test/ontologyTransitionDraft.test.ts test/ontologyApprovalDraft.test.ts`（29/29）。本轮后端Java只增加测试，无需重启后台即可加载新发布的DDE/流程定义。页面仅为只读模型模板，正式M6交互方案仍待讨论。
+后端回归：`mvn -pl locode-platform-core test -DskipTests=false -Dtest=OilOutboundApprovalExecutionTest -B`（10/10）。前端协议/生成回归：`node --import tsx --test test/ontology.test.ts test/ontologyTransitionDraft.test.ts test/ontologyApprovalDraft.test.ts`（29/29）。本轮后端Java只增加测试，无需重启后台即可加载新发布的DDE/流程定义。页面仅为只读模型模板，正式M6交互方案仍待讨论。

@@ -37,6 +37,7 @@ class OilOutboundApprovalExecutionTest {
     private boolean loseResponse;
     private boolean failWrite;
     private boolean conflictingWrite;
+    private boolean conflictingOwner;
 
     @BeforeEach
     void setup() throws Exception {
@@ -113,6 +114,7 @@ class OilOutboundApprovalExecutionTest {
         });
         engine.registerOperation("sqlRun", (model, node, context) -> {
             if (conflictingWrite) update("update ont_test_outbound_request set review_state='rejected'");
+            if (conflictingOwner) update("update ont_test_outbound_request set applicant_id='another-applicant'");
             var result = sql.runOpt(model, node, context);
             if (failWrite) throw new IllegalStateException("failure after SQL before business commit");
             return result;
@@ -186,6 +188,30 @@ class OilOutboundApprovalExecutionTest {
         conflictingWrite = true;
         Assertions.assertTrue(run("approve").hasErrors());
         Assertions.assertEquals("rejected", record().getString("reviewState"));
+        Assertions.assertEquals(1, submissions);
+    }
+
+    @Test
+    void concurrentApplicantChangeBlocksInitialWriteback() throws Exception {
+        conflictingOwner = true;
+        Assertions.assertTrue(run("approve").hasErrors());
+        Assertions.assertEquals("pending", record().getString("reviewState"));
+        Assertions.assertEquals("another-applicant", record().getString("applicantId"));
+        Assertions.assertEquals(1, submissions);
+        conflictingOwner = false;
+        Assertions.assertTrue(run("approve").hasErrors());
+        Assertions.assertEquals(1, submissions);
+    }
+
+    @Test
+    void concurrentApplicantChangeBlocksRecoveryWriteback() throws Exception {
+        loseResponse = true;
+        Assertions.assertThrows(Exception.class, () -> run("approve"));
+        loseResponse = false;
+        conflictingOwner = true;
+        Assertions.assertTrue(run("approve").hasErrors());
+        Assertions.assertEquals("pending", record().getString("reviewState"));
+        Assertions.assertEquals("another-applicant", record().getString("applicantId"));
         Assertions.assertEquals(1, submissions);
     }
 

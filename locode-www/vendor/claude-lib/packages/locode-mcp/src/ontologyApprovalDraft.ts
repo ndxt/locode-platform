@@ -28,6 +28,14 @@ export function generateOntologyApprovalDraft(input: OntologyTransitionInput, op
       applicant[0]?.source?.serviceId !== options.binding.serviceId || options.applicantProperty === key ||
       options.applicantProperty === state) throw new Error('Applicant must be a distinct persisted property on the bound object');
   const fragment = generateOntologyTransitionDraft(input, { ...options, storedKeyExpression: `loadRecord.${key}` });
+  const applicantColumn = applicant[0]!.source!.column;
+  if (!applicantColumn || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(applicantColumn) ||
+      object.properties.some(item => (item.id === key || item.id === state) && item.source?.column === applicantColumn))
+    throw new Error('Applicant requires a distinct, safe storage column');
+  // Preserve the record-to-workflow owner binding across a separate workflow commit.
+  // Both initial writeback and recovery must reject concurrent ownership changes.
+  fragment.config.runSql += ` and ${applicantColumn} = :expectedApplicant`;
+  fragment.config.runParams.expectedApplicant = { __type__: 'variable', value: `loadRecord.${options.applicantProperty}` };
   const transition = lifecycle.transitions.find(item => item.id === options.transitionId)!;
   const action = input.actions!.find(item => item.id === transition.action)!;
   if (transition.from.length !== 1 || [...transition.from, transition.to].some(value => !/^[A-Za-z0-9_-]+$/.test(value)))

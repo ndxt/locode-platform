@@ -318,14 +318,18 @@
       "name": "writeState",
       "callParams": {
         "databaseId": "Pczof9e0:H2",
-        "runSql": "update ont_test_outbound_request set review_state = :targetState where request_id = :objectKey and review_state in (:sourceState0)",
+        "runSql": "update ont_test_outbound_request set review_state = :targetState where request_id = :objectKey and review_state in (:sourceState0) and applicant_id = :expectedApplicant",
         "runParams": {
           "targetState": "approved",
           "objectKey": {
             "__type__": "variable",
             "value": "loadRecord.requestId"
           },
-          "sourceState0": "pending"
+          "sourceState0": "pending",
+          "expectedApplicant": {
+            "__type__": "variable",
+            "value": "loadRecord.applicantId"
+          }
         },
         "isAppendRequestParams": false
       },
@@ -366,14 +370,18 @@
       "name": "recoverState",
       "callParams": {
         "databaseId": "Pczof9e0:H2",
-        "runSql": "update ont_test_outbound_request set review_state = :targetState where request_id = :objectKey and review_state in (:sourceState0)",
+        "runSql": "update ont_test_outbound_request set review_state = :targetState where request_id = :objectKey and review_state in (:sourceState0) and applicant_id = :expectedApplicant",
         "runParams": {
           "targetState": "approved",
           "objectKey": {
             "__type__": "variable",
             "value": "loadRecord.requestId"
           },
-          "sourceState0": "pending"
+          "sourceState0": "pending",
+          "expectedApplicant": {
+            "__type__": "variable",
+            "value": "loadRecord.applicantId"
+          }
         },
         "isAppendRequestParams": false
       },
