@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { generateOntologyTransitionDraft, type OntologyTransitionInput } from '../src/ontologyTransitionDraft.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
+import { selectOntologyGenerationCandidates, type OntologyGenerationCandidate } from '../src/ontologyCandidateSelection.js';
 
 function model(objectId = 'request', actionId = 'approve', to = 'approved'): OntologyTransitionInput {
   const source = { tableId: 'table-1', serviceId: 'resource-1' };
@@ -45,6 +46,48 @@ test('service generates from reviewed backend context and propagates evidence wi
   payload.contentHash = 'hash-1';
   definition['x-design-review'].status = 'staged';
   await assert.rejects(service.generateReviewedOntologyTransition('module', options));
+});
+
+test('accepted unbound candidates generate a fragment without entering the saved or published model', async () => {
+  const full = model();
+  const base = { ...full, actions: [], lifecycles: [],
+    'x-design-review': { status: 'approved', reviewId: 'review-base', contentHash: 'base-hash' } };
+  const candidates: OntologyGenerationCandidate[] = [
+    { candidateId: 'action', category: 'actions', content: full.actions![0]! },
+    { candidateId: 'lifecycle', category: 'lifecycles', content: full.lifecycles![0]! },
+  ].map(item => ({ ...item, revision: 2, status: 'accepted', contentHash: item.candidateId + '-hash',
+    reviews: [{ decision: 'accepted', contentHash: item.candidateId + '-hash', user: 'reviewer' }] }));
+  const requests: string[] = [];
+  const service = new LocodeArtifactService({ applicationId: 'app', baseUrl: 'https://example.test',
+    fetchImpl: async url => {
+      const path = new URL(String(url)).pathname; requests.push(path);
+      const payload = path.includes('/generation-context/')
+        ? { kind: 'reviewed-design-generation-context', runnable: false, definition: base, contentHash: 'base-hash' }
+        : candidates.find(item => path.endsWith('/' + item.candidateId));
+      return new Response(JSON.stringify({ code: 0, data: payload }), { headers: { 'Content-Type': 'application/json' } });
+    },
+  });
+  const result = await service.generateReviewedOntologyTransition('module', options, ['action', 'lifecycle']);
+  assert.equal(result.config.runParams.targetState, 'approved');
+  assert.equal(result.candidateEvidence.length, 2);
+  assert.equal(result.runnable, false);
+  assert.deepEqual(base.actions, []);
+  assert.deepEqual(base.lifecycles, []);
+  assert.equal(requests.length, 3);
+  candidates[0]!.status = 'deferred';
+  await assert.rejects(service.generateReviewedOntologyTransition('module', options, ['action', 'lifecycle']));
+});
+
+test('candidate selection rejects stale reviews, duplicates and collisions with existing model elements', () => {
+  const input = model();
+  const candidate: OntologyGenerationCandidate = { candidateId: 'candidate', category: 'actions',
+    content: input.actions![0]!, contentHash: 'hash', revision: 2, status: 'accepted',
+    reviews: [{ decision: 'accepted', contentHash: 'hash', user: 'reviewer' }] };
+  assert.throws(() => selectOntologyGenerationCandidates(input, [candidate]));
+  input.actions = [];
+  assert.throws(() => selectOntologyGenerationCandidates(input, [candidate, candidate]));
+  candidate.reviews![0]!.contentHash = 'old-hash';
+  assert.throws(() => selectOntologyGenerationCandidates(input, [candidate]));
 });
 
 test('approval, rejection and non-approval transitions share a model-driven projection', () => {

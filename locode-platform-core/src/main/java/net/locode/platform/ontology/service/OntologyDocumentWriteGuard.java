@@ -30,6 +30,7 @@ public class OntologyDocumentWriteGuard implements ApplicationDocumentWriteGuard
         }
         version.put("number", revision + 1); version.put("state", "draft");
         definition.remove("x-publish-review");
+        definition.remove(net.locode.platform.ontology.utils.OntologyDesignReview.FIELD);
         return definition.toJSONString();
     }
 

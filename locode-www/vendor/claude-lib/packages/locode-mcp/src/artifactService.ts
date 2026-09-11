@@ -1,4 +1,5 @@
 import { generateOntologyTransitionDraft, type OntologyTransitionInput } from './ontologyTransitionDraft.js';
+import { selectOntologyGenerationCandidates, type OntologyGenerationCandidate } from './ontologyCandidateSelection.js';
 import {
   validateGatewayApiStaticDocument,
   validatePageStaticDocument,
@@ -464,7 +465,11 @@ export class LocodeArtifactService {
   async generateReviewedOntologyTransition(
     moduleId: string,
     options: Parameters<typeof generateOntologyTransitionDraft>[1],
+    candidateIds: string[] = [],
   ) {
+    if (candidateIds.length > 20 || new Set(candidateIds).size !== candidateIds.length ||
+        candidateIds.some(id => !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(id)))
+      throw new Error('Select at most 20 distinct valid candidate IDs');
     const raw = await this.getOntologyGenerationContext(moduleId);
     if (!raw || typeof raw !== 'object') throw new Error('Missing reviewed design context');
     const context = raw as Record<string, unknown>;
@@ -477,8 +482,16 @@ export class LocodeArtifactService {
         context.contentHash !== review.contentHash) {
       throw new Error('Current design approval is required before generating a transition');
     }
+    const candidates = await Promise.all(candidateIds.map(async id =>
+      await this.client.request(
+        `/app/ontology/candidates/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}/${encodeURIComponent(id)}`,
+      ) as OntologyGenerationCandidate));
+    if (candidates.some((candidate, i) => !candidate || candidate.candidateId !== candidateIds[i]))
+      throw new Error('Candidate response identity does not match the requested selection');
+    const selection = selectOntologyGenerationCandidates(definition, candidates);
     return {
-      ...generateOntologyTransitionDraft(definition, options),
+      ...generateOntologyTransitionDraft(selection.input, options),
+      candidateEvidence: selection.candidateEvidence,
       designReviewId: review.reviewId,
       designContentHash: context.contentHash,
       draftRevisions: context.draftRevisions,

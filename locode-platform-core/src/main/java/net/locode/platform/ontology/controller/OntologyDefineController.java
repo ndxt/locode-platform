@@ -78,6 +78,36 @@ public class OntologyDefineController extends BaseController {
     private net.locode.platform.ontology.service.OntologyAccess access;
     @Autowired
     private net.locode.platform.ontology.service.OntologyActionPreviewService actionPreview;
+    @Autowired
+    private net.locode.platform.ontology.service.OntologyCandidateManager candidates;
+
+    @Operation(summary = "读取独立本体候选", description = "开发者范围，候选不参与本体草稿合并或发布")
+    @GetMapping("/candidates/{applicationId}/{moduleId}/{candidateId}")
+    @WrapUpResponseBody
+    public JSONObject getCandidate(@PathVariable String applicationId, @PathVariable String moduleId,
+                                    @PathVariable String candidateId) {
+        return candidates.get(applicationId, moduleId, candidateId);
+    }
+
+    @Operation(summary = "保存独立本体候选", description = "来源与内容变更后重新待审；历史内容及确认保留")
+    @PutMapping("/candidates/{applicationId}/{moduleId}/{candidateId}")
+    @WrapUpResponseBody
+    public JSONObject saveCandidate(@PathVariable String applicationId, @PathVariable String moduleId,
+                                     @PathVariable String candidateId, @RequestBody JSONObject body) {
+        if (body.getLong("baseVersion") == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "baseVersion 必填");
+        return candidates.save(applicationId, moduleId, candidateId, body.getLongValue("baseVersion"),
+                body.getString("category"), body.getJSONObject("content"), body.getJSONObject("evidence"));
+    }
+
+    @Operation(summary = "记录候选评审结果", description = "采纳/拒绝/延后与当前 hash 绑定，不自动导入或发布")
+    @PostMapping("/candidates/{applicationId}/{moduleId}/{candidateId}/decision")
+    @WrapUpResponseBody
+    public JSONObject decideCandidate(@PathVariable String applicationId, @PathVariable String moduleId,
+                                       @PathVariable String candidateId, @RequestBody JSONObject body) {
+        if (body.getLong("baseVersion") == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "baseVersion 必填");
+        return candidates.decide(applicationId, moduleId, candidateId, body.getLongValue("baseVersion"),
+                body.getString("contentHash"), body.getString("decision"), body.getString("reason"));
+    }
 
     @Operation(summary = "动作定义预检", description = "要求独立 preview 权限及当前发布版本；未检查实例权限和前置条件，固定不可执行")
     @PostMapping("/runtime/{ontologyId}/actions/{actionId}/preview")

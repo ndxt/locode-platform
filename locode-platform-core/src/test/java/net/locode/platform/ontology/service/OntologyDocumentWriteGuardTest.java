@@ -21,6 +21,9 @@ class OntologyDocumentWriteGuardTest {
         document.setDocContent("{\"version\":{\"number\":3}}");
         String content = "{\"version\":{\"baseVersion\":3,\"number\":99,\"state\":\"published\"},\"x-publish-review\":{}}";
         JSONObject saved = JSONObject.parseObject(guard.beforeWrite(document, content, "u"));
+        JSONObject forged = JSONObject.parseObject(content);
+        forged.put("x-design-review", JSONObject.of("status", "approved", "approvedBy", "someone-else"));
+        Assertions.assertFalse(JSONObject.parseObject(guard.beforeWrite(document, forged.toJSONString(), "u")).containsKey("x-design-review"));
         Assertions.assertEquals(4, saved.getJSONObject("version").getIntValue("number"));
         Assertions.assertEquals("draft", saved.getJSONObject("version").getString("state"));
         Assertions.assertFalse(saved.containsKey("x-publish-review"));

@@ -221,3 +221,13 @@ GET /app/ontology/draft/generation-context/{applicationId}/{moduleId} 要求当�
 新增 POST /app/ontology/runtime/{ontologyId}/actions/{actionId}/preview?expectedVersion=N。服务从最新发布定义取得动作，检查模块/租户访问、版本及独立 preview 策略；discover/read/execute 均不隐含 preview。静态角色条件和对象策略共同检查，未确认元素、错绑/重复策略、未知行/属性条件拒绝，不执行策略字符串。
 
 当前是 action-definition-preflight：executable=false、sideEffects=false，明确返回实例权限、参数、前置条件、实现权限尚未检查。不返回潜在隐藏的属性名和效果表达式；没有调用 DDE/工作流、读取业务行或提供 execute。此阶段仅为 M5 权限及版本边界实现，不能标为完整 Action Preview。后端设计评审/生成上下文/预检/安全 14/14 通过。
+
+## 17. 候选独立存储与显式生成选择（2026-09-11）
+
+候选使用 F_APPLICATION_DOCUMENT 的 ontoCandidate 类型（兼容现有 DOC_TYPE varchar(16)），按 candidateId 命名，不使用 ontology 类型。新增 GET/PUT /app/ontology/candidates/{applicationId}/{moduleId}/{candidateId}，及 POST 同路径 /decision。保存包含 baseVersion/category/content/evidence；确认包含 baseVersion/contentHash/decision/reason，decision 为 accepted/rejected/deferred，服务端记录当前用户。新内容或来源变化恢复 pending，完整旧内容与历史评审保留。不会自动导入草稿、发布或置 verified，原有 227 个对象没有迁移或删除。
+
+通用文档写入口禁止编辑/删除候选，避免绕过 hash、修订和历史记录；通用 ontology 文档保存也移除伪造的 x-design-review。候选管理仅开发者可用。真实 H2 + ApplicationDocument DAO 测试验证现有列宽下的存储、采纳后仍不参与草稿合并、事务回滚保留旧确认和通用写入拒绝；权限及历史/修订测试同轮共 3/3。
+
+M4 的 generateReviewedOntologyTransition 新增显式 candidateIds（最多20个、不重复）。只选择当前已采纳、最新评审 hash 一致的 action/lifecycle 候选，拒绝与基础模型 ID 冲突。仅在内存生成视图组合，输出带每个候选修订/hash 和设计评审 hash，不写 canonical actions，也不伪造已发布实现。这样可先生成尚待登记的实现工件，再按平台发布事实建立 Action 绑定。MCP 发现/生成 19/19、类型检查通过。
+
+待办：候选清单分页/迁移预览与恢复、真实 HTTP/界面评审、候选生成 Schema 与平台工件完整验证、实际实现登记及执行验收。测试替身的 accepted 不代表业务签认。
