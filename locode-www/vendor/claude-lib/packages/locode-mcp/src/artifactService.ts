@@ -1,3 +1,4 @@
+import { generateOntologyTransitionDraft, type OntologyTransitionInput } from './ontologyTransitionDraft.js';
 import {
   validateGatewayApiStaticDocument,
   validatePageStaticDocument,
@@ -451,6 +452,37 @@ export class LocodeArtifactService {
   /** 服务端结构校验实际使用的唯一 JSON Schema */
   async getOntologySchema(): Promise<unknown> {
     return await this.client.request('/app/ontology/meta/schema');
+  }
+
+  /** Developer-only reviewed design input. Does not grant runtime action permissions. */
+  async getOntologyGenerationContext(moduleId: string): Promise<unknown> {
+    return await this.client.request(
+      `/app/ontology/draft/generation-context/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}`,
+    );
+  }
+
+  async generateReviewedOntologyTransition(
+    moduleId: string,
+    options: Parameters<typeof generateOntologyTransitionDraft>[1],
+  ) {
+    const raw = await this.getOntologyGenerationContext(moduleId);
+    if (!raw || typeof raw !== 'object') throw new Error('Missing reviewed design context');
+    const context = raw as Record<string, unknown>;
+    const definition = context.definition as OntologyTransitionInput & {
+      'x-design-review'?: { status?: string; reviewId?: string; contentHash?: string };
+    };
+    const review = definition?.['x-design-review'];
+    if (context.kind !== 'reviewed-design-generation-context' || context.runnable !== false ||
+        review?.status !== 'approved' || !review.reviewId || !review.contentHash ||
+        context.contentHash !== review.contentHash) {
+      throw new Error('Current design approval is required before generating a transition');
+    }
+    return {
+      ...generateOntologyTransitionDraft(definition, options),
+      designReviewId: review.reviewId,
+      designContentHash: context.contentHash,
+      draftRevisions: context.draftRevisions,
+    };
   }
 
   /** 当前应用模块内最新已发布本体，用于解析存储 ontologyId 与版本 */

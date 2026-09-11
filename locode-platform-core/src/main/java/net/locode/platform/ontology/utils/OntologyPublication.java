@@ -91,7 +91,7 @@ public final class OntologyPublication {
                 .fluentPut("time", new Date()).fluentPut("token", token).fluentPut("warnings", warnings));
     }
 
-    private static Object canonical(Object value) {
+    static Object canonical(Object value) {
         if (value instanceof Map<?, ?> map) {
             Map<String, Object> sorted = new TreeMap<>();
             map.forEach((key, item) -> sorted.put(key.toString(), canonical(item)));

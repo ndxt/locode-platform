@@ -76,6 +76,52 @@ public class OntologyDefineController extends BaseController {
     private ReverseModelingManager reverseModelingManager;
     @Autowired
     private net.locode.platform.ontology.service.OntologyAccess access;
+    @Autowired
+    private net.locode.platform.ontology.service.OntologyActionPreviewService actionPreview;
+
+    @Operation(summary = "动作定义预检", description = "要求独立 preview 权限及当前发布版本；未检查实例权限和前置条件，固定不可执行")
+    @PostMapping("/runtime/{ontologyId}/actions/{actionId}/preview")
+    @WrapUpResponseBody
+    public JSONObject previewAction(@PathVariable String ontologyId, @PathVariable String actionId,
+                                    @RequestParam int expectedVersion, HttpServletRequest request) {
+        SessionDataUtils.assertGetSessionUser(request);
+        return actionPreview.preview(ontologyId, expectedVersion, actionId);
+    }
+
+    @Operation(summary = "暂存本体设计评审", description = "绑定当前草稿内容和全部分组修订，不确认推断业务事实")
+    @PostMapping("/draft/stage/{applicationId}/{moduleId}")
+    @WrapUpResponseBody
+    public JSONObject stageDraft(@PathVariable String applicationId, @PathVariable String moduleId,
+                                 @RequestBody JSONObject body, HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        checkModulePower(applicationId, moduleId, user, true);
+        JSONObject result = ontologyManager.stageDraft(applicationId, moduleId, body.getJSONObject("expectedRevisions"));
+        logOperation(applicationId, "stage", "暂存本体设计评审：" + result.getString("reviewId"), user, request);
+        return result;
+    }
+
+    @Operation(summary = "确认本体设计评审", description = "仅确认对应内容的设计评审；不授予业务动作执行权限，不改变 inferred 标记")
+    @PostMapping("/draft/approve/{applicationId}/{moduleId}")
+    @WrapUpResponseBody
+    public JSONObject approveDraft(@PathVariable String applicationId, @PathVariable String moduleId,
+                                   @RequestBody JSONObject body, HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        checkModulePower(applicationId, moduleId, user, true);
+        JSONObject result = ontologyManager.approveDraft(applicationId, moduleId, body.getString("reviewId"),
+                body.getString("contentHash"), body.getString("comment"));
+        logOperation(applicationId, "approve", "确认本体设计评审：" + result.getString("reviewId"), user, request);
+        return result;
+    }
+
+    @Operation(summary = "读取已评审设计生成上下文", description = "仅开发者读取完整设计定义；不是普通用户定义发现或业务执行授权")
+    @GetMapping("/draft/generation-context/{applicationId}/{moduleId}")
+    @WrapUpResponseBody
+    public JSONObject generationContext(@PathVariable String applicationId, @PathVariable String moduleId,
+                                        HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        checkModulePower(applicationId, moduleId, user, true);
+        return ontologyManager.getGenerationContext(applicationId, moduleId);
+    }
 
     @Operation(summary = "发布前技术检查", description = "开发者查看阻断诊断、分组修订和 warning 确认信息；"
             + "不修改草稿、不代表业务批准，发布时仍重新校验")

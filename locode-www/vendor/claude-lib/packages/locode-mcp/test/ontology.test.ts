@@ -39,6 +39,12 @@ test('ontology schema reads the canonical backend contract without application i
   assert.equal(requests[0]?.pathname, '/apis/app/ontology/meta/schema');
 });
 
+test('reviewed generation context uses a separate developer endpoint within configured application', async () => {
+  const { service, requests, payload } = fixture();
+  assert.deepEqual(await service.getOntologyGenerationContext('module/one'), payload);
+  assert.equal(requests[0]?.pathname, '/apis/app/ontology/draft/generation-context/app1/module%2Fone');
+});
+
 test('ontology scope defaults to the embedded module and remains inside the configured application', async () => {
   const { service, requests, payload } = fixture();
   const result = await executeLocodeArtifactTool(service, SCOPE, {});

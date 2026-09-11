@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { generateOntologyTransitionDraft, type OntologyTransitionInput } from '../src/ontologyTransitionDraft.js';
+import { LocodeArtifactService } from '../src/artifactService.js';
 
 function model(objectId = 'request', actionId = 'approve', to = 'approved'): OntologyTransitionInput {
   const source = { tableId: 'table-1', serviceId: 'resource-1' };
@@ -26,6 +27,25 @@ const options = {
   binding: { serviceId: 'resource-1', tableId: 'table-1', tableName: 'test_record' },
   storedKeyExpression: 'loadedRecord.id',
 };
+
+test('service generates from reviewed backend context and propagates evidence without granting execution', async () => {
+  const definition = { ...model(), 'x-design-review': { status: 'approved', reviewId: 'review-1', contentHash: 'hash-1' } };
+  const payload = { kind: 'reviewed-design-generation-context', runnable: false,
+    definition, contentHash: 'hash-1', draftRevisions: { '': 1 } };
+  const service = new LocodeArtifactService({ applicationId: 'app', baseUrl: 'https://example.test',
+    fetchImpl: async () => new Response(JSON.stringify({ code: 0, data: payload }),
+      { headers: { 'Content-Type': 'application/json' } }),
+  });
+  const result = await service.generateReviewedOntologyTransition('module', options);
+  assert.equal(result.designReviewId, 'review-1');
+  assert.equal(result.runnable, false);
+  assert.deepEqual(result.draftRevisions, { '': 1 });
+  payload.contentHash = 'changed';
+  await assert.rejects(service.generateReviewedOntologyTransition('module', options));
+  payload.contentHash = 'hash-1';
+  definition['x-design-review'].status = 'staged';
+  await assert.rejects(service.generateReviewedOntologyTransition('module', options));
+});
 
 test('approval, rejection and non-approval transitions share a model-driven projection', () => {
   for (const [object, action, state] of [['request', 'approve', 'approved'], ['request', 'reject', 'rejected'], ['task', 'finish', 'completed']]) {

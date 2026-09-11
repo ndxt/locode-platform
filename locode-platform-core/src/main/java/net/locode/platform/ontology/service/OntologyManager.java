@@ -22,6 +22,13 @@ public interface OntologyManager {
     /** 发布前技术检查，不修改草稿或记录业务批准；实际发布仍重新校验。 */
     JSONObject previewPublication(String applicationId, String moduleId);
 
+    JSONObject stageDraft(String applicationId, String moduleId, JSONObject expectedRevisions);
+
+    JSONObject approveDraft(String applicationId, String moduleId, String reviewId,
+                            String contentHash, String comment);
+
+    JSONObject getGenerationContext(String applicationId, String moduleId);
+
     /**
      * 保存草稿（乐观并发：baseVersion 不等于当前草稿版本号时报 ONT-VER-301 冲突）。
      * groupId 为空保存顶层默认文档，否则保存对应分组文档。

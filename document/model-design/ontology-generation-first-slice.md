@@ -205,3 +205,19 @@ node --import tsx --test test/ontologyTransitionDraft.test.ts
 options.json 指定 lifecycleId、transitionId、binding（serviceId/tableId/tableName）、storedKeyExpression。输入需先通过 canonical Schema 和调用方权限检查；此入口不是 Schema 或权限服务。输出文件必须不存在，记录原始模型及 options 的 SHA-256，防止覆盖已评审结果。油料候选缺少 canonical 审批 action/lifecycle，因此仍不能通过此入口完成实际审批生成；后续候选评审/绑定是明确依赖。
 
 验证覆盖通过/驳回/普通任务完成、模型变更传播、状态参数化、多源状态、动作错绑/缺失/重复、状态效果冲突、字段绑定漂移和输出防覆盖。5 项 Node 测试、MCP TypeScript 检查通过；没有运行数据库或真实工作流，不作为业务执行验收。目标复盘：本轮开始将测试生成器里的状态回写规律沉淀为通用投影，油料没有成为通用代码中的特例。
+
+## 15. M3 设计评审与 M4 已评审生成上下文（2026-09-11）
+
+新增 POST /app/ontology/draft/stage/{applicationId}/{moduleId}（expectedRevisions）与 approve 同路径（reviewId/contentHash/comment）。根草稿行锁串行化正常本体保存和评审；服务端从当前登录取得评审人，沿用现有管理员/开发者设计写权限，记录操作日志。暂存先检查阻断诊断，批准绑定规范化内容 hash 和全部分组修订；重暂存后旧 reviewId 失效。保存根或组草稿移除根评审记录，客户端提交的 x-design-review 不被保留。
+
+GET /app/ontology/draft/generation-context/{applicationId}/{moduleId} 要求当前设计批准有效，只对开发者开放完整设计。与普通用户已发布 discovery 的权限裁剪分离，不改变 inferred 事实，不授权业务执行。MCP 包服务新增 generateReviewedOntologyTransition，从该接口取定义后生成通用回写片段，携带 designReviewId/designContentHash/draftRevisions；尚未注册独立工具或接入界面。
+
+本次设计批准门禁用于新增生成入口。历史 publish 接口仍沿用既有技术诊断与 warning 确认机制，尚未强制 stage/approve；该迁移和发布全链路回归继续待办，不宣布 M3-001 全部完成。现有 ApplicationDocument 通用写入口和并发分组修改的真实事务测试也需集中核验，单元测试不替代数据库事务证明。
+
+后端评审/预检/安全 11/11，MCP 发现及生成 17/17、类型检查通过。没有调用真实批准或发布接口，没有重启现有服务。下一步继续 M5 的动作预检和执行授权边界，不将设计可见性当成执行许可。
+
+## 16. M5 动作定义预检边界（2026-09-11）
+
+新增 POST /app/ontology/runtime/{ontologyId}/actions/{actionId}/preview?expectedVersion=N。服务从最新发布定义取得动作，检查模块/租户访问、版本及独立 preview 策略；discover/read/execute 均不隐含 preview。静态角色条件和对象策略共同检查，未确认元素、错绑/重复策略、未知行/属性条件拒绝，不执行策略字符串。
+
+当前是 action-definition-preflight：executable=false、sideEffects=false，明确返回实例权限、参数、前置条件、实现权限尚未检查。不返回潜在隐藏的属性名和效果表达式；没有调用 DDE/工作流、读取业务行或提供 execute。此阶段仅为 M5 权限及版本边界实现，不能标为完整 Action Preview。后端设计评审/生成上下文/预检/安全 14/14 通过。

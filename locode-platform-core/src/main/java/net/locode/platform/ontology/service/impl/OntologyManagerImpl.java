@@ -20,6 +20,7 @@ import net.locode.platform.ontology.service.OntologyAccess;
 import net.locode.platform.ontology.binding.OntologyDriftDetector;
 import net.locode.platform.ontology.utils.OntologyIdentity;
 import net.locode.platform.ontology.utils.OntologyPublication;
+import net.locode.platform.ontology.utils.OntologyDesignReview;
 import net.locode.platform.ontology.validation.OntologyDiagnostic;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -104,6 +105,7 @@ public class OntologyManagerImpl implements OntologyManager {
         version.put("baseVersion", currentNumber);
         version.put("state", STATE_DRAFT);
         definition.remove("x-publish-review");
+        definition.remove(OntologyDesignReview.FIELD);
         draftStore.saveLockedDraft(document, definition, userCode);
         if (StringUtils.isNotBlank(groupId)) {
             ApplicationDocument root = draftStore.lockDraft(applicationId, moduleId, null);
@@ -112,6 +114,7 @@ public class OntologyManagerImpl implements OntologyManager {
                 JSONObject rootVersion = rootDefinition.getJSONObject("version");
                 if (rootVersion != null) { rootVersion.put("state", STATE_DRAFT); }
                 rootDefinition.remove("x-publish-review");
+                rootDefinition.remove(OntologyDesignReview.FIELD);
                 draftStore.saveLockedDraft(root, rootDefinition, userCode);
             }
         }
@@ -153,6 +156,74 @@ public class OntologyManagerImpl implements OntologyManager {
         }
         merged.put("x-draft-revisions", revisions);
         return OntologyPublication.preview(merged, diagnostics, access.currentUser());
+    }
+
+    @Override
+    public JSONObject stageDraft(String applicationId, String moduleId, JSONObject expectedRevisions) {
+        var app = access.requireModule(applicationId, moduleId, true);
+        ApplicationDocument root = draftStore.lockDraft(applicationId, moduleId, null);
+        JSONObject merged = draftStore.getMergedDraft(applicationId, moduleId);
+        if (merged == null || StringUtils.isBlank(root.getDocContent())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "未找到本体根草稿");
+        }
+        access.requireScope(merged, app, moduleId);
+        JSONObject revisions = draftStore.getRevisions(applicationId, moduleId);
+        if (!revisions.equals(expectedRevisions)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ONT-VER-301 草稿修订已变化，请重新读取");
+        }
+        List<OntologyDiagnostic> diagnostics = ontologyValidationService.validate(merged);
+        if (ontologyValidationService.hasBlockingError(diagnostics)) {
+            ObjectException error = new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "本体存在阻断诊断，不能暂存评审");
+            error.setObjectData(diagnostics);
+            throw error;
+        }
+        JSONObject receipt = OntologyDesignReview.stage(merged, revisions, access.currentUser());
+        saveReview(root, receipt, "staged");
+        return receipt;
+    }
+
+    @Override
+    public JSONObject approveDraft(String applicationId, String moduleId, String reviewId,
+                                   String contentHash, String comment) {
+        var app = access.requireModule(applicationId, moduleId, true);
+        ApplicationDocument root = draftStore.lockDraft(applicationId, moduleId, null);
+        JSONObject merged = draftStore.getMergedDraft(applicationId, moduleId);
+        if (merged == null || StringUtils.isBlank(root.getDocContent())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "未找到本体根草稿");
+        }
+        access.requireScope(merged, app, moduleId);
+        JSONObject receipt = OntologyDesignReview.approve(merged, draftStore.getRevisions(applicationId, moduleId),
+                reviewId, contentHash, access.currentUser(), comment);
+        saveReview(root, receipt, "approved");
+        return receipt;
+    }
+
+    private void saveReview(ApplicationDocument root, JSONObject receipt, String state) {
+        JSONObject definition = JSONObject.parseObject(root.getDocContent());
+        definition.put(OntologyDesignReview.FIELD, receipt);
+        definition.getJSONObject("version").put("state", state);
+        definition.remove("x-publish-review");
+        draftStore.saveLockedDraft(root, definition, access.currentUser());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public JSONObject getGenerationContext(String applicationId, String moduleId) {
+        var app = access.requireModule(applicationId, moduleId, true);
+        JSONObject revisions = draftStore.getRevisions(applicationId, moduleId);
+        JSONObject merged = draftStore.getMergedDraft(applicationId, moduleId);
+        if (merged == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "未找到本体草稿");
+        access.requireScope(merged, app, moduleId);
+        OntologyDesignReview.requireApproved(merged, revisions);
+        if (!revisions.equals(draftStore.getRevisions(applicationId, moduleId))) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ONT-VER-301 草稿已变化，请重新读取");
+        }
+        // Explicit developer-only design context; never reuse the business definition discovery endpoint.
+        return JSONObject.of("kind", "reviewed-design-generation-context", "runnable", false,
+                "definition", JSONObject.parseObject(merged.toJSONString()), "draftRevisions", revisions,
+                "contentHash", OntologyDesignReview.hash(merged),
+                "remainingChecks", List.of("candidate-business-confirmation", "artifact-validation",
+                        "implementation-permission", "runtime-preconditions", "execution-acceptance"));
     }
 
     @Override
