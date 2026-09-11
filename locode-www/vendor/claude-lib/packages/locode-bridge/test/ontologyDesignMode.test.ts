@@ -29,3 +29,80 @@ test('design mode exposes ontology discovery and diagnostics without enabling bu
     }
   }
 });
+
+test('embedded candidate discovery preserves server denial without retrying another scope', async () => {
+  const paths: string[] = [];
+  const service = new LocodeArtifactService({ applicationId: 'app1', moduleId: 'module1',
+    baseUrl: 'https://example.test', fetchImpl: async url => {
+      paths.push(new URL(String(url)).pathname);
+      return new Response(JSON.stringify({ code: 403, message: 'developer access denied' }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } });
+    },
+  });
+  const tool = createLocodeRuntimeToolRegistry({ chatMode: 'design', locodeArtifactService: service })
+    .createTools({ planMode: { enabled: false } } as never)
+    .find(item => item.name === 'mcp__locode_ontology__candidates')!;
+  const iterator = tool.execute({}, { toolUseId: 'denied', services: {
+    sessionId: 'denied', currentDirectory: '',
+  } } as never);
+  let step = await iterator.next();
+  while (!step.done) step = await iterator.next();
+  assert.equal(step.value.isError, true);
+  assert.equal(paths.length, 1);
+  assert.ok(paths[0]?.endsWith('/candidates/app1/module1'));
+});
+
+test('embedded design tools forward scoped requests and preserve non-executing results', async () => {
+  const requests: Array<{ path: string; method: string; body: unknown }> = [];
+  const source = { serviceId: 'db', tableId: 'table' };
+  const definition = {
+    ontologyId: 'model',
+    'x-design-review': { status: 'approved', reviewId: 'review', contentHash: 'hash' },
+    objects: [{ id: 'record', key: { properties: ['id'], source }, properties: [
+      { id: 'id', source: { ...source, column: 'id' } },
+      { id: 'state', source: { ...source, column: 'state' } },
+    ] }],
+    lifecycles: [{ id: 'lifecycle', object: 'record', stateProperty: 'state', states: ['pending', 'done'],
+      transitions: [{ id: 'finish', action: 'finish', from: ['pending'], to: 'done' }] }],
+    actions: [{ id: 'finish', target: 'record', kind: 'command', effects: [{ kind: 'state', property: 'state', to: 'done' }] }],
+  };
+  const service = new LocodeArtifactService({ applicationId: 'app1', moduleId: 'module1',
+    baseUrl: 'https://example.test', apiPrefix: '/apis', fetchImpl: async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      requests.push({ path, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      const data = path.includes('/generation-context/')
+        ? { kind: 'reviewed-design-generation-context', runnable: false, definition, contentHash: 'hash', draftRevisions: { '': 1 } }
+        : path.endsWith('/preview') ? { executable: false, sideEffects: false, checks: { parameters: 'passed' } }
+          : { candidates: [], total: 0, hasMore: false };
+      return new Response(JSON.stringify({ code: 0, data }), { headers: { 'Content-Type': 'application/json' } });
+    },
+  });
+  const tools = createLocodeRuntimeToolRegistry({ chatMode: 'design', locodeArtifactService: service })
+    .createTools({ planMode: { enabled: false } } as never);
+  const run = async (suffix: string, input: unknown) => {
+    const tool = tools.find(item => item.name === `mcp__locode_ontology__${suffix}`)!;
+    const iterator = tool.execute(input, { toolUseId: 'embedded-test', services: {
+      sessionId: 'embedded-test', currentDirectory: '', permissionChannel: {
+        async *request() { throw new Error('These tools must not request write approval'); },
+      },
+    } } as never);
+    let step = await iterator.next();
+    while (!step.done) step = await iterator.next();
+    assert.equal(step.value.isError, undefined);
+    return step.value.data as any;
+  };
+  assert.equal((await run('candidates', {})).total, 0);
+  assert.equal(requests[0]?.path, '/apis/app/ontology/candidates/app1/module1');
+  const draft = await run('transition_draft', { moduleId: 'module1', lifecycleId: 'lifecycle',
+    transitionId: 'finish', binding: { ...source, tableName: 'test_record' }, storedKeyExpression: '${loaded.id}' });
+  assert.equal(draft.runnable, false);
+  assert.equal(draft.designReviewId, 'review');
+  assert.equal(draft.config.runParams.targetState, 'done');
+  const preview = await run('action_preview', { ontologyId: 'model', actionId: 'finish',
+    expectedVersion: 1, parameters: { value: '${literal}' } });
+  assert.equal(preview.executable, false);
+  assert.equal(preview.sideEffects, false);
+  assert.equal(requests.length, 4);
+  assert.deepEqual(requests.map(item => item.method), ['GET', 'GET', 'GET', 'POST']);
+  assert.deepEqual(requests[3]?.body, { value: '${literal}' });
+});
