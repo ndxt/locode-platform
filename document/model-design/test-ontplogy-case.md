@@ -374,3 +374,11 @@ mvn -pl locode-platform-core '-Dtest=OilOutboundSubmitProjectionTest' '-DskipTes
 ```
 
 结果：Node 1/1、Java 4/4 通过。仅生成本地未发布草稿，不登录、不写业务库、不创建流程。Java 使用 `oil-outbound-submit-backend.json` 执行真实 DDE 表达式、参数解析与 Map 算子；Node 确保 fixture 与当前模型生成图一致。并发提交/跨资源一致性/审批回写/办理页仍未实现，报告 runnable=false。界面仍为 M0.1，不能用 Studio 当前展示判断生成和后端联调是否已经完成。
+
+### 条件提交 SQL 回归（2026-09-11 续）
+
+```powershell
+mvn -pl locode-platform-core '-Dtest=OilOutboundSubmitProjectionTest,OilOutboundClaimIntegrationTest' '-DskipTests=false' test -B
+```
+
+本次 9/9 通过。新增测试使用 JVM 内随机命名 H2 数据库和平台真实 SQL 算子，验证独立连接并发、回滚重试、批次失败回滚及统一 `{affectedRows, sql, parameters}` 输出；不需要开发库账号、不修改已运行服务的 H2 数据。本节更新前一节“并发未实现”：条件更新草稿与单库并发已验证，真实 HTTP 并发及跨流程库恢复仍待完成。SQL 节点新版本尚未部署，禁止在旧服务直接发布依赖 affectedRows 的提交草稿。

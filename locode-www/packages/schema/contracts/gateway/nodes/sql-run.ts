@@ -55,11 +55,14 @@ export const sqlRunContract: GatewayNodeContract = {
   category: 'gateway-database',
   icon: 'Play',
   color: '#f59e0b',
-  description: '执行 update、insert、delete 或存储过程调用',
+  description:
+    '执行 SQL，返回 {affectedRows, sql, parameters}；sql 为实际 JDBC SQL，parameters 为按占位符顺序绑定的参数数组。批量执行时 affectedRows 为合计，sql 和 parameters 为逐次执行的对应数组。错误走平台异常通道。',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: sqlRunProps,
   ports: {
     inputs: [{ id: 'params', label: '参数', dataType: 'object' }],
-    outputs: [{ id: 'result', label: '执行结果', dataType: 'object' }],
+    outputs: [
+      { id: 'result', label: '执行结果（affectedRows / sql / parameters）', dataType: 'object' },
+    ],
   },
 };

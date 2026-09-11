@@ -29,6 +29,22 @@ const environment = await readFile(
 const reviewer = environment.match(/^\| UserB \| ([A-Za-z0-9_-]+) \|/m)?.[1];
 if (!reviewer)
   throw new Error('Reviewer binding missing or changed; recheck the real UserB identity');
+// Reviewed physical binding for this isolated slice; fail closed on resource/schema drift.
+const columns = Object.fromEntries(
+  header.properties.map((property: { id: string; source?: { column?: string } }) => [
+    property.id,
+    property.source?.column,
+  ]),
+);
+if (
+  header.key.source.tableId !== 'jtZcFDT1SZuZgXm5IBgb0Q' ||
+  header.key.source.serviceId !== 'Pczof9e0:H2' ||
+  columns.requestId !== 'request_id' ||
+  columns.applicantId !== 'applicant_id' ||
+  columns.reviewState !== 'review_state'
+) {
+  throw new Error('Recheck the isolated physical binding before generating conditional SQL');
+}
 const node = (id: string, kind: string, config: Record<string, unknown>, x: number, y = 120) => ({
   id,
   kind,
@@ -103,6 +119,24 @@ const document = {
     ),
     error('ownerError', '申请不存在或不可提交', 800),
     node(
+      'claimRequest',
+      'sql-run',
+      {
+        databaseId: header.key.source.serviceId,
+        runSql:
+          "update ont_test_outbound_request set review_state = 'pending' where request_id = :requestId and applicant_id = :applicantId and applicant_id <> :reviewer and review_state = 'draft'",
+        runParams: {
+          requestId: { __type__: 'variable', value: 'loadRequest.requestId' },
+          applicantId: { __type__: 'variable', value: '__session_user.userCode' },
+          reviewer,
+        },
+        isAppendRequestParams: false,
+      },
+      1000,
+    ),
+    gate('claimGate', 'claimRequest.affectedRows == 1', 1200),
+    error('claimError', '申请状态已变化，请刷新后重试', 1200),
+    node(
       'createReview',
       'create-flow',
       {
@@ -116,30 +150,10 @@ const document = {
           applicantId: { __type__: 'variable', value: 'loadRequest.applicantId' },
         },
       },
-      1000,
-    ),
-    gate('createdGate', 'isnotempty(createReview.flowInstId)', 1200),
-    error('createError', '审核流程未创建，未更新单据状态', 1200),
-    node(
-      'pendingRequest',
-      'map',
-      {
-        data: { __type__: 'variable', value: 'loadRequest' },
-        fieldMap: { requestId: 'requestId', reviewState: "'pending'" },
-      },
       1400,
     ),
-    node(
-      'savePending',
-      'update',
-      {
-        tableId: header.key.source.tableId,
-        updateType: 'update',
-        relations: [],
-        data: { __type__: 'variable', value: 'pendingRequest' },
-      },
-      1600,
-    ),
+    gate('createdGate', 'isnotempty(createReview.flowInstId)', 1600),
+    error('createError', '未取得审核流程标识，提交失败', 1600),
     node(
       'end',
       'end',
@@ -155,12 +169,13 @@ const document = {
     edge('existsGate', 'else', 'requestError', 'result'),
     edge('existsGate', 'valid', 'ownerGate', 'condition'),
     edge('ownerGate', 'else', 'ownerError', 'result'),
-    edge('ownerGate', 'valid', 'createReview', 'params'),
+    edge('ownerGate', 'valid', 'claimRequest', 'params'),
+    edge('claimRequest', 'result', 'claimGate', 'condition'),
+    edge('claimGate', 'valid', 'createReview', 'params'),
+    edge('claimGate', 'else', 'claimError', 'result'),
     edge('createReview', 'flowId', 'createdGate', 'condition'),
     edge('createdGate', 'else', 'createError', 'result'),
-    edge('createdGate', 'valid', 'pendingRequest', 'input'),
-    edge('pendingRequest', 'output', 'savePending', 'data'),
-    edge('savePending', 'result', 'end', 'result'),
+    edge('createdGate', 'valid', 'end', 'result'),
   ],
 };
 const validation = validateGatewayApiStaticDocument(document);
@@ -184,7 +199,7 @@ await writeFile(
       },
       blockers: [
         'Flow definition and review page are not registered or published',
-        'Concurrent submission needs a persisted claim/version guard; a read-then-update is insufficient',
+        'Concurrent claim is projected; real HTTP concurrency and rollback/recovery still require verification',
         'Flow database and business resource atomicity/recovery must be verified before publication',
         'Review result writeback and request/instance binding still need implementation',
         'API role permission and real two-account execution have not been verified',

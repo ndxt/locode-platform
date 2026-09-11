@@ -48,6 +48,8 @@ Use this before generating or reviewing a Gateway `sql-run` node.
 
 ## Batch Data Formats
 
+The node output is `{ affectedRows, sql, parameters }`. Use `<nodeId>.affectedRows` for conditional-update decisions. Single execution returns a SQL string and its positional parameter array; batch execution returns corresponding arrays for each execution and a total affected-row count. Errors retain the platform exception handling and rollback behavior.
+
 Use one of these formats only when the request payload is already an array of row objects, or when
 an upstream node has transformed the payload into that shape.
 

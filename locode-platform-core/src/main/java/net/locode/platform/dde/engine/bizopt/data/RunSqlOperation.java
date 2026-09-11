@@ -1,6 +1,7 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.*;
@@ -25,7 +26,8 @@ import java.util.Map;
 
 @Service("runSqlOperation")
 public class RunSqlOperation implements BizOperation {
-    public static final String ALGORITHM_VERSION = "sql-run-v1";
+    // v2 节点输出统一为 affectedRows/sql/parameters；SQL 错误继续抛给现有执行器处理。
+    public static final String ALGORITHM_VERSION = "sql-run-v2";
 
     @Autowired
     private MetaDataCache metaDataCache;
@@ -104,6 +106,8 @@ public class RunSqlOperation implements BizOperation {
             // SQL 文本相同的行复用同一条 PreparedStatement；行间文本变化（如集合参数
             // in 展开占位符数量不同）时重新 prepare，避免参数绑定到不一致的语句上
             int count = 0;
+            JSONArray executedSql = new JSONArray();
+            JSONArray boundParams = new JSONArray();
             PreparedStatement statement = null;
             String preparedSql = null;
             try {
@@ -126,6 +130,10 @@ public class RunSqlOperation implements BizOperation {
                         preparedSql = rowParams.getQuery();
                     }
                     DatabaseAccess.setQueryStmtParameters(statement, rowParams.getParams());
+                    executedSql.add(rowParams.getQuery());
+                    boundParams.add(rowParams.getParams());
+                    dataOptContext.checkOutputForPublication(
+                            JSONObject.of("affectedRows", count, "sql", executedSql, "parameters", boundParams), 1);
                     count += statement.executeUpdate();
                 }
             } finally {
@@ -133,7 +141,9 @@ public class RunSqlOperation implements BizOperation {
                     statement.close();
                 }
             }
-            bizModel.putDataSet(bizOptNode.getId(), runSql);
+            JSONObject result = JSONObject.of("affectedRows", count, "sql", executedSql, "parameters", boundParams);
+            dataOptContext.checkOutputForPublication(result, 1);
+            bizModel.putDataSet(bizOptNode.getId(), result);
             return BizOptUtil.createResponseSuccessData(count);
         } else {
             Map<String, Object> queryParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "runParams");
@@ -154,9 +164,10 @@ public class RunSqlOperation implements BizOperation {
             // 注入参数不可被调用方参数覆盖，同名不同值直接拒绝
             Map<String, Object> executeParams = DataScopePowerUtil.mergeTranslatedParams(qap, queryParams);
             QueryAndNamedParams executeQap = new QueryAndNamedParams(qap.getQuery(), executeParams);
-            dataOptContext.checkOutputForPublication(executeQap, 1);
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
             QueryAndParams q = QueryAndParams.createFromQueryAndNamedParams(executeQap);
+            JSONObject result = JSONObject.of("affectedRows", 0, "sql", q.getQuery(), "parameters", q.getParams());
+            dataOptContext.checkOutputForPublication(result, 1);
             int count;
             try (java.sql.PreparedStatement statement = conn.prepareStatement(q.getQuery())) {
                 DdeJdbcTimeouts.apply(statement, dataOptContext);
@@ -164,7 +175,9 @@ public class RunSqlOperation implements BizOperation {
                 dataOptContext.checkExecutionAllowed();
                 count = statement.executeUpdate();
             }
-            bizModel.putDataSet(bizOptNode.getId(), executeQap);
+            result.put("affectedRows", count);
+            dataOptContext.checkOutputForPublication(result, 1);
+            bizModel.putDataSet(bizOptNode.getId(), result);
             return BizOptUtil.createResponseSuccessData(count);
         }
     }

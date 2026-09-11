@@ -111,6 +111,57 @@
       }
     },
     {
+      "id": "claimRequest",
+      "type": "sqlRun",
+      "name": "claimRequest",
+      "callParams": {
+        "databaseId": "Pczof9e0:H2",
+        "runSql": "update ont_test_outbound_request set review_state = 'pending' where request_id = :requestId and applicant_id = :applicantId and applicant_id <> :reviewer and review_state = 'draft'",
+        "runParams": {
+          "requestId": {
+            "__type__": "variable",
+            "value": "loadRequest.requestId"
+          },
+          "applicantId": {
+            "__type__": "variable",
+            "value": "__session_user.userCode"
+          },
+          "reviewer": "Uscubjwi"
+        },
+        "isAppendRequestParams": false
+      },
+      "position": {
+        "x": 1000,
+        "y": 120
+      }
+    },
+    {
+      "id": "claimGate",
+      "type": "branch",
+      "name": "claimGate",
+      "callParams": {},
+      "position": {
+        "x": 1200,
+        "y": 120
+      }
+    },
+    {
+      "id": "claimError",
+      "type": "results",
+      "name": "claimError",
+      "callParams": {
+        "resultType": "error",
+        "returnData": {
+          "code": 701,
+          "message": "申请状态已变化，请刷新后重试"
+        }
+      },
+      "position": {
+        "x": 1200,
+        "y": 360
+      }
+    },
+    {
       "id": "createReview",
       "type": "createFlow",
       "name": "createReview",
@@ -143,7 +194,7 @@
         }
       },
       "position": {
-        "x": 1000,
+        "x": 1400,
         "y": 120
       }
     },
@@ -153,7 +204,7 @@
       "name": "createdGate",
       "callParams": {},
       "position": {
-        "x": 1200,
+        "x": 1600,
         "y": 120
       }
     },
@@ -165,49 +216,12 @@
         "resultType": "error",
         "returnData": {
           "code": 701,
-          "message": "审核流程未创建，未更新单据状态"
-        }
-      },
-      "position": {
-        "x": 1200,
-        "y": 360
-      }
-    },
-    {
-      "id": "pendingRequest",
-      "type": "map",
-      "name": "pendingRequest",
-      "callParams": {
-        "data": {
-          "__type__": "variable",
-          "value": "loadRequest"
-        },
-        "fieldMap": {
-          "requestId": "requestId",
-          "reviewState": "'pending'"
-        }
-      },
-      "position": {
-        "x": 1400,
-        "y": 120
-      }
-    },
-    {
-      "id": "savePending",
-      "type": "update",
-      "name": "savePending",
-      "callParams": {
-        "tableId": "jtZcFDT1SZuZgXm5IBgb0Q",
-        "updateType": "update",
-        "relations": [],
-        "data": {
-          "__type__": "variable",
-          "value": "pendingRequest"
+          "message": "未取得审核流程标识，提交失败"
         }
       },
       "position": {
         "x": 1600,
-        "y": 120
+        "y": 360
       }
     },
     {
@@ -400,9 +414,9 @@
       }
     },
     {
-      "id": "ownerGate-createReview",
+      "id": "ownerGate-claimRequest",
       "sourceNodeId": "ownerGate",
-      "targetNodeId": "createReview",
+      "targetNodeId": "claimRequest",
       "stepOrder": "1",
       "edgeType": "T",
       "label": "继续",
@@ -425,9 +439,9 @@
       }
     },
     {
-      "id": "createReview-createdGate",
-      "sourceNodeId": "createReview",
-      "targetNodeId": "createdGate",
+      "id": "claimRequest-claimGate",
+      "sourceNodeId": "claimRequest",
+      "targetNodeId": "claimGate",
       "stepOrder": "9",
       "edgeType": "T",
       "layout": {
@@ -448,9 +462,34 @@
       }
     },
     {
-      "id": "createdGate-createError",
-      "sourceNodeId": "createdGate",
-      "targetNodeId": "createError",
+      "id": "claimGate-createReview",
+      "sourceNodeId": "claimGate",
+      "targetNodeId": "createReview",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "继续",
+      "expression": "claimRequest.affectedRows == 1",
+      "layout": {
+        "labelPoint": {
+          "x": 1300,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 1200,
+            "y": 120
+          },
+          {
+            "x": 1400,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimGate-claimError",
+      "sourceNodeId": "claimGate",
+      "targetNodeId": "claimError",
       "stepOrder": "2",
       "edgeType": "T",
       "label": "否则",
@@ -473,34 +512,9 @@
       }
     },
     {
-      "id": "createdGate-pendingRequest",
-      "sourceNodeId": "createdGate",
-      "targetNodeId": "pendingRequest",
-      "stepOrder": "1",
-      "edgeType": "T",
-      "label": "继续",
-      "expression": "isnotempty(createReview.flowInstId)",
-      "layout": {
-        "labelPoint": {
-          "x": 1300,
-          "y": 120
-        },
-        "pointsList": [
-          {
-            "x": 1200,
-            "y": 120
-          },
-          {
-            "x": 1400,
-            "y": 120
-          }
-        ]
-      }
-    },
-    {
-      "id": "pendingRequest-savePending",
-      "sourceNodeId": "pendingRequest",
-      "targetNodeId": "savePending",
+      "id": "createReview-createdGate",
+      "sourceNodeId": "createReview",
+      "targetNodeId": "createdGate",
       "stepOrder": "12",
       "edgeType": "T",
       "layout": {
@@ -521,11 +535,38 @@
       }
     },
     {
-      "id": "savePending-end",
-      "sourceNodeId": "savePending",
-      "targetNodeId": "end",
-      "stepOrder": "13",
+      "id": "createdGate-createError",
+      "sourceNodeId": "createdGate",
+      "targetNodeId": "createError",
+      "stepOrder": "2",
       "edgeType": "T",
+      "label": "否则",
+      "expression": "else",
+      "layout": {
+        "labelPoint": {
+          "x": 1600,
+          "y": 240
+        },
+        "pointsList": [
+          {
+            "x": 1600,
+            "y": 120
+          },
+          {
+            "x": 1600,
+            "y": 360
+          }
+        ]
+      }
+    },
+    {
+      "id": "createdGate-end",
+      "sourceNodeId": "createdGate",
+      "targetNodeId": "end",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "继续",
+      "expression": "isnotempty(createReview.flowInstId)",
       "layout": {
         "labelPoint": {
           "x": 1700,

@@ -1,9 +1,7 @@
 package net.locode.platform.ontology.validation;
 
 import com.alibaba.fastjson2.JSONObject;
-import net.locode.platform.dde.engine.bizopt.logic.MapDataOperation;
 import net.locode.platform.dde.model.BizModel;
-import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
@@ -11,7 +9,6 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Locale;
 import java.util.Map;
 
 /** Executes projected expressions using the real DDE evaluator; does not claim a live workflow test. */
@@ -86,9 +83,13 @@ class OilOutboundSubmitProjectionTest {
     }
 
     @Test
-    void pendingPatchContainsOnlyPersistedKeyAndPendingState() throws Exception {
+    void conditionalClaimUsesTrustedKeyAndIdentityAndRequiresExactlyOneRow() throws Exception {
         BizModel model = model("Urlk7ejo", "Urlk7ejo", "draft");
-        new MapDataOperation().runOpt(model, node("pendingRequest"), new DataOptContext(Locale.CHINA));
-        Assertions.assertEquals(Map.of("requestId", "request-1", "reviewState", "pending"), model.getDataSet("pendingRequest"));
+        Assertions.assertEquals(Map.of("requestId", "request-1", "applicantId", "Urlk7ejo", "reviewer", "Uscubjwi"),
+                OptNodeParamUtil.getMapParam(node("claimRequest"), new BizModelJSONTransform(model), "runParams"));
+        for (int count : new int[]{0, 1, 2}) {
+            model.putDataSet("claimRequest", JSONObject.of("affectedRows", count));
+            Assertions.assertEquals(count == 1, gate(model, "claimGate"));
+        }
     }
 }

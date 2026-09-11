@@ -6,7 +6,7 @@ Source: `packages/schema/contracts/gateway`
 - kind: `sql-run`
 - nodeType: `sql-run`
 - category: `gateway-database`
-- description: 执行 update、insert、delete 或存储过程调用
+- description: 执行 SQL，返回包含 affectedRows、sql、parameters 的对象；错误走平台异常通道。
 
 ## Config Props
 
@@ -31,7 +31,19 @@ Source: `packages/schema/contracts/gateway`
 
 ### Outputs
 
-- `result`: 执行结果; object
+- `result`: 执行结果（affectedRows / sql / parameters）; object
+
+## Result Contract (sql-run-v2)
+
+The node dataset is always an object; no output-mode option is needed.
+
+- `affectedRows`: total rows affected, including zero when a conditional update did not match.
+- `sql`: actual JDBC SQL with positional placeholders. In batch mode, an array of SQL strings in execution order.
+- `parameters`: the positional parameter array corresponding to `sql`. In batch mode, an array of parameter arrays matching each SQL entry; expanded collection parameters are included.
+
+For a conditional claim, branch on `claimRequest.affectedRows == 1`. SQL execution failure still throws through the existing DDE error/transaction handling, never returns a success object containing `error`. Do not infer cross-resource atomicity from one successful node.
+
+Migration: the former single-row output was a QueryAndNamedParams object, and the batch output was a SQL string. Consumers of those outputs must adopt this object contract; `parameters` now describes actual positional bindings, not a named parameter map.
 
 ## Hard Rules
 
