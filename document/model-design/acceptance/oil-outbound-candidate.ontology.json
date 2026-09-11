@@ -1,0 +1,419 @@
+{
+  "$schema": "locode.business-ontology/v1",
+  "ontologyId": "oilOutboundReview",
+  "displayName": "油料出库单据审核候选模型",
+  "scope": {
+    "topUnit": "Toftxj8v",
+    "applicationId": "TestOnt01",
+    "moduleId": "ijMR5mihToOJWwyoEmzkPA"
+  },
+  "version": {
+    "number": 1,
+    "state": "draft",
+    "baseVersion": 0
+  },
+  "objects": [
+    {
+      "id": "outboundRequest",
+      "displayName": "出库申请单",
+      "description": "单据审核范围；approved 仅表示审核通过，不表示货物已出库，不触发库存扣减。",
+      "key": {
+        "properties": [
+          "requestId"
+        ],
+        "source": {
+          "kind": "table",
+          "tableId": "jtZcFDT1SZuZgXm5IBgb0Q",
+          "serviceId": "Pczof9e0:H2"
+        }
+      },
+      "properties": [
+        {
+          "id": "requestId",
+          "displayName": "单据主键",
+          "type": "string",
+          "required": true,
+          "source": {
+            "kind": "column",
+            "tableId": "jtZcFDT1SZuZgXm5IBgb0Q",
+            "serviceId": "Pczof9e0:H2",
+            "column": "request_id"
+          }
+        },
+        {
+          "id": "requestNo",
+          "displayName": "出库单号",
+          "type": "string",
+          "required": true,
+          "source": {
+            "kind": "column",
+            "tableId": "jtZcFDT1SZuZgXm5IBgb0Q",
+            "serviceId": "Pczof9e0:H2",
+            "column": "request_no"
+          }
+        },
+        {
+          "id": "applicantId",
+          "displayName": "申请人身份",
+          "type": "string",
+          "required": false,
+          "description": "与取货人分开；默认值与身份映射待确认 Q-02",
+          "source": {
+            "kind": "column",
+            "tableId": "jtZcFDT1SZuZgXm5IBgb0Q",
+            "serviceId": "Pczof9e0:H2",
+            "column": "applicant_id"
+          }
+        },
+        {
+          "id": "collector",
+          "displayName": "取货人",
+          "type": "string",
+          "required": true,
+          "source": {
+            "kind": "column",
+            "tableId": "jtZcFDT1SZuZgXm5IBgb0Q",
+            "serviceId": "Pczof9e0:H2",
+            "column": "collector"
+          }
+        },
+        {
+          "id": "department",
+          "displayName": "领用部门",
+          "type": "string",
+          "required": true,
+          "source": {
+            "kind": "column",
+            "tableId": "jtZcFDT1SZuZgXm5IBgb0Q",
+            "serviceId": "Pczof9e0:H2",
+            "column": "department"
+          }
+        },
+        {
+          "id": "requestedAt",
+          "displayName": "申请时间",
+          "type": "datetime",
+          "required": false,
+          "description": "查询时间口径候选，待确认 Q-06",
+          "source": {
+            "kind": "column",
+            "tableId": "jtZcFDT1SZuZgXm5IBgb0Q",
+            "serviceId": "Pczof9e0:H2",
+            "column": "requested_at"
+          }
+        },
+        {
+          "id": "reviewState",
+          "displayName": "单据审核状态",
+          "type": "enum",
+          "required": true,
+          "enumRef": "reviewStates",
+          "source": {
+            "kind": "column",
+            "tableId": "jtZcFDT1SZuZgXm5IBgb0Q",
+            "serviceId": "Pczof9e0:H2",
+            "column": "review_state"
+          }
+        }
+      ]
+    },
+    {
+      "id": "outboundLine",
+      "displayName": "出库申请明细",
+      "key": {
+        "properties": [
+          "lineId"
+        ],
+        "source": {
+          "kind": "table",
+          "tableId": "72JtPaD5Tj6aTTG7kKdTFw",
+          "serviceId": "Pczof9e0:H2"
+        }
+      },
+      "properties": [
+        {
+          "id": "lineId",
+          "displayName": "明细主键",
+          "type": "string",
+          "required": true,
+          "source": {
+            "kind": "column",
+            "tableId": "72JtPaD5Tj6aTTG7kKdTFw",
+            "serviceId": "Pczof9e0:H2",
+            "column": "line_id"
+          }
+        },
+        {
+          "id": "requestId",
+          "displayName": "所属申请单",
+          "type": "objectKey",
+          "required": true,
+          "source": {
+            "kind": "column",
+            "tableId": "72JtPaD5Tj6aTTG7kKdTFw",
+            "serviceId": "Pczof9e0:H2",
+            "column": "request_id"
+          }
+        },
+        {
+          "id": "productName",
+          "displayName": "产品名称",
+          "type": "string",
+          "required": true,
+          "source": {
+            "kind": "column",
+            "tableId": "72JtPaD5Tj6aTTG7kKdTFw",
+            "serviceId": "Pczof9e0:H2",
+            "column": "product_name"
+          }
+        },
+        {
+          "id": "specification",
+          "displayName": "规格",
+          "type": "string",
+          "required": true,
+          "source": {
+            "kind": "column",
+            "tableId": "72JtPaD5Tj6aTTG7kKdTFw",
+            "serviceId": "Pczof9e0:H2",
+            "column": "specification"
+          }
+        },
+        {
+          "id": "quantity",
+          "displayName": "申请数量",
+          "type": "number",
+          "required": true,
+          "description": "隔离验收已确认：2 位小数，单位升。数量必须大于零为待验证的实现约定。",
+          "scale": 2,
+          "unit": "升",
+          "source": {
+            "kind": "column",
+            "tableId": "72JtPaD5Tj6aTTG7kKdTFw",
+            "serviceId": "Pczof9e0:H2",
+            "column": "quantity"
+          }
+        },
+        {
+          "id": "unit",
+          "displayName": "数量单位",
+          "type": "string",
+          "required": false,
+          "description": "隔离验收固定使用升；不提供用户自由换算单位功能",
+          "source": {
+            "kind": "column",
+            "tableId": "72JtPaD5Tj6aTTG7kKdTFw",
+            "serviceId": "Pczof9e0:H2",
+            "column": "unit"
+          }
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "id": "requestLines",
+      "displayName": "申请明细",
+      "from": "outboundRequest",
+      "to": "outboundLine",
+      "cardinality": "one-to-many",
+      "description": "单据可有多条明细为本轮建模假设；关联约束待评审",
+      "source": {
+        "kind": "relation",
+        "relationId": "5656aMe_Qzu_PBIxOEXJcA",
+        "serviceId": "Pczof9e0:H2"
+      }
+    }
+  ],
+  "valueTypes": [
+    {
+      "id": "reviewStates",
+      "type": "enum",
+      "values": [
+        {
+          "id": "draft",
+          "label": "草稿"
+        },
+        {
+          "id": "pending",
+          "label": "待审核"
+        },
+        {
+          "id": "approved",
+          "label": "单据审核通过（未出库）"
+        },
+        {
+          "id": "rejected",
+          "label": "单据审核驳回"
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "objects": {
+      "outboundRequest": {
+        "source": "llm-inferred",
+        "status": "inferred",
+        "assumptions": [
+          "切片范围已确认；对象细则、身份映射及实现绑定仍需评审"
+        ]
+      },
+      "outboundLine": {
+        "source": "llm-inferred",
+        "status": "inferred",
+        "assumptions": [
+          "切片范围已确认；对象细则、身份映射及实现绑定仍需评审"
+        ]
+      }
+    },
+    "properties": {
+      "outboundRequest.requestId": {
+        "source": "llm-inferred",
+        "status": "inferred"
+      },
+      "outboundRequest.requestNo": {
+        "source": "llm-inferred",
+        "status": "inferred"
+      },
+      "outboundRequest.applicantId": {
+        "source": "llm-inferred",
+        "status": "inferred"
+      },
+      "outboundRequest.collector": {
+        "source": "llm-inferred",
+        "status": "inferred"
+      },
+      "outboundRequest.department": {
+        "source": "llm-inferred",
+        "status": "inferred"
+      },
+      "outboundRequest.requestedAt": {
+        "source": "llm-inferred",
+        "status": "inferred"
+      },
+      "outboundRequest.reviewState": {
+        "source": "llm-inferred",
+        "status": "inferred"
+      },
+      "outboundLine.lineId": {
+        "source": "llm-inferred",
+        "status": "inferred"
+      },
+      "outboundLine.requestId": {
+        "source": "llm-inferred",
+        "status": "inferred"
+      },
+      "outboundLine.productName": {
+        "source": "llm-inferred",
+        "status": "inferred"
+      },
+      "outboundLine.specification": {
+        "source": "llm-inferred",
+        "status": "inferred"
+      },
+      "outboundLine.quantity": {
+        "source": "llm-inferred",
+        "status": "inferred"
+      },
+      "outboundLine.unit": {
+        "source": "llm-inferred",
+        "status": "inferred"
+      }
+    },
+    "links": {
+      "requestLines": {
+        "source": "llm-inferred",
+        "status": "inferred",
+        "assumptions": [
+          "单据与多明细关系需评审"
+        ]
+      }
+    }
+  },
+  "x-source-evidence": {
+    "file": "oil-outbound-source.json",
+    "documentSha256": "1e87bd3f9bd36184b7b0735f296a60cd1b93929e99689153af9489df4f1b0406",
+    "note": "文件/段落 SHA-256 证据，不冒充平台 requirementRef 的章节 MD5"
+  },
+  "x-generation-scope": {
+    "confirmedBy": "user",
+    "date": "2026-09-11",
+    "included": [
+      "出库申请单",
+      "明细",
+      "单据审核",
+      "查询"
+    ],
+    "deferred": [
+      "FIFO批次指派",
+      "二次校验",
+      "库存扣减"
+    ],
+    "approvalDoesNotDeductStock": true
+  },
+  "x-open-questions": [],
+  "x-action-intents": [
+    {
+      "id": "query",
+      "target": "outboundRequest",
+      "status": "unbound",
+      "note": "按单号/时间/人员查询；登记实现待发现"
+    },
+    {
+      "id": "save",
+      "target": "outboundRequest",
+      "status": "implementation-registered",
+      "note": "隔离正式 API 已发布并仅授予申请人角色；真实 UserA 保存及主从回读通过；重复提交/事务失败回滚仍待验收",
+      "implementation": {
+        "kind": "dde-api",
+        "optApiId": "ontOilSaveV1"
+      }
+    },
+    {
+      "id": "submit",
+      "target": "outboundRequest",
+      "status": "unbound",
+      "note": "提交单据审核；固定 UserB，禁止自审，实现待绑定"
+    },
+    {
+      "id": "review",
+      "target": "outboundRequest",
+      "status": "unbound",
+      "note": "仅改变审核状态；禁止扣库存，审批实现待绑定"
+    }
+  ],
+  "x-generation-warnings": [
+    "本文件是离线候选，不是已保存或发布的本体",
+    "未登记实现时不构造虚假的 canonical action 或 API ID",
+    "状态枚举为候选，不能把 approved 当出库完成",
+    "source.tableId/column 已回读至本轮隔离表元数据；物理表已发布，页面/API/流程仍未接通，不代表完整业务可执行"
+  ],
+  "x-acceptance-decisions": {
+    "scope": "isolated-test-only",
+    "confirmedBy": "user",
+    "date": "2026-09-11",
+    "quantityScale": 2,
+    "quantityUnit": "升",
+    "specificationInput": "manual",
+    "reviewerLogin": "UserB",
+    "selfReviewAllowed": false,
+    "collectorSeparateFromApplicant": true,
+    "collectorAndDepartmentInput": "manual",
+    "requestNumber": "platform-unique-id",
+    "queryTime": "requestedAt",
+    "states": [
+      "draft",
+      "pending",
+      "approved",
+      "rejected"
+    ],
+    "rejectionTerminates": true,
+    "editAndVoidEnabled": false
+  },
+  "x-implementation-assumptions": [
+    "产品名称先手填",
+    "数量必须大于零",
+    "每张申请至少一条明细；数量不超过数据库所选总位数",
+    "上述实现约定仅用于隔离验收，不代表真实仓库业务签认"
+  ]
+}

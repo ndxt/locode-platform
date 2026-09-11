@@ -1,0 +1,520 @@
+{
+  "description": "保存出库申请（隔离草稿）",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "start",
+      "callParams": {},
+      "position": {
+        "x": 0,
+        "y": 120
+      }
+    },
+    {
+      "id": "copyInput",
+      "type": "assignment",
+      "name": "copyInput",
+      "callParams": {
+        "targetData": {
+          "__type__": "leftValue",
+          "value": "input"
+        },
+        "assignType": "assign",
+        "data": {
+          "__type__": "variable",
+          "value": "__request_body"
+        }
+      },
+      "position": {
+        "x": 120,
+        "y": 120
+      }
+    },
+    {
+      "id": "checkHeader",
+      "type": "check",
+      "name": "checkHeader",
+      "callParams": {
+        "targetData": {
+          "__type__": "leftValue",
+          "value": "input"
+        },
+        "appendResult": false,
+        "appendMsg": false,
+        "checkRules": [
+          {
+            "checkField": "collector",
+            "ruleKey": "collectorRequired",
+            "ruleName": "取货人必填",
+            "ruleFormula": "isnotempty(checkValue)",
+            "faultMessage": "取货人必填"
+          },
+          {
+            "checkField": "department",
+            "ruleKey": "departmentRequired",
+            "ruleName": "领用部门必填",
+            "ruleFormula": "isnotempty(checkValue)",
+            "faultMessage": "领用部门必填"
+          },
+          {
+            "checkField": "requestLines",
+            "ruleKey": "linesRequired",
+            "ruleName": "至少一条明细",
+            "ruleFormula": "isnotempty(checkValue)",
+            "faultMessage": "至少一条明细"
+          }
+        ]
+      },
+      "position": {
+        "x": 240,
+        "y": 120
+      }
+    },
+    {
+      "id": "headerGate",
+      "type": "branch",
+      "name": "headerGate",
+      "callParams": {},
+      "position": {
+        "x": 480,
+        "y": 120
+      }
+    },
+    {
+      "id": "headerError",
+      "type": "results",
+      "name": "headerError",
+      "callParams": {
+        "resultType": "error",
+        "returnData": {
+          "code": 701,
+          "message": "申请单输入校验失败"
+        }
+      },
+      "position": {
+        "x": 480,
+        "y": 360
+      }
+    },
+    {
+      "id": "checkLines",
+      "type": "check",
+      "name": "checkLines",
+      "callParams": {
+        "targetData": {
+          "__type__": "leftValue",
+          "value": "input.requestLines"
+        },
+        "appendResult": false,
+        "appendMsg": false,
+        "checkRules": [
+          {
+            "checkField": "productName",
+            "ruleKey": "productRequired",
+            "ruleName": "产品名称必填",
+            "ruleFormula": "isnotempty(checkValue)",
+            "faultMessage": "产品名称必填"
+          },
+          {
+            "checkField": "specification",
+            "ruleKey": "specRequired",
+            "ruleName": "规格必填",
+            "ruleFormula": "isnotempty(checkValue)",
+            "faultMessage": "规格必填"
+          },
+          {
+            "checkField": "quantity",
+            "ruleKey": "quantityPositive",
+            "ruleName": "数量必须大于零",
+            "ruleFormula": "checkValue > 0",
+            "faultMessage": "数量必须大于零"
+          },
+          {
+            "checkField": "quantity",
+            "ruleKey": "quantityScale",
+            "ruleName": "数量最多两位小数",
+            "ruleFormula": "checkValue == round(checkValue, 2)",
+            "faultMessage": "数量最多两位小数"
+          }
+        ]
+      },
+      "position": {
+        "x": 720,
+        "y": 120
+      }
+    },
+    {
+      "id": "lineGate",
+      "type": "branch",
+      "name": "lineGate",
+      "callParams": {},
+      "position": {
+        "x": 960,
+        "y": 120
+      }
+    },
+    {
+      "id": "lineError",
+      "type": "results",
+      "name": "lineError",
+      "callParams": {
+        "resultType": "error",
+        "returnData": {
+          "code": 701,
+          "message": "明细输入校验失败"
+        }
+      },
+      "position": {
+        "x": 960,
+        "y": 360
+      }
+    },
+    {
+      "id": "mapLines",
+      "type": "map",
+      "name": "mapLines",
+      "callParams": {
+        "data": {
+          "__type__": "variable",
+          "value": "__request_body.requestLines"
+        },
+        "fieldMap": {
+          "lineId": "uuid()",
+          "productName": "productName",
+          "specification": "specification",
+          "quantity": "quantity",
+          "unit": "'升'"
+        }
+      },
+      "position": {
+        "x": 1200,
+        "y": 120
+      }
+    },
+    {
+      "id": "mapHeader",
+      "type": "map",
+      "name": "mapHeader",
+      "callParams": {
+        "data": {
+          "__type__": "variable",
+          "value": "__request_body"
+        },
+        "fieldMap": {
+          "requestId": "uuid()",
+          "requestNo": "uuid()",
+          "collector": "collector",
+          "department": "department",
+          "applicantId": "__.__session_user.userCode",
+          "requestedAt": "currentDate()",
+          "reviewState": "'draft'",
+          "requestLines": "__.mapLines"
+        }
+      },
+      "position": {
+        "x": 1440,
+        "y": 120
+      }
+    },
+    {
+      "id": "saveRequest",
+      "type": "update",
+      "name": "saveRequest",
+      "callParams": {
+        "tableId": "jtZcFDT1SZuZgXm5IBgb0Q",
+        "updateType": "new",
+        "relations": [
+          "requestLines"
+        ],
+        "data": {
+          "__type__": "variable",
+          "value": "mapHeader"
+        }
+      },
+      "position": {
+        "x": 1680,
+        "y": 120
+      }
+    },
+    {
+      "id": "end",
+      "type": "results",
+      "name": "end",
+      "callParams": {
+        "resultType": "data",
+        "returnData": {
+          "__type__": "variable",
+          "value": "mapHeader"
+        }
+      },
+      "position": {
+        "x": 1920,
+        "y": 120
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "start-copyInput",
+      "sourceNodeId": "start",
+      "targetNodeId": "copyInput",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 60,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 0,
+            "y": 120
+          },
+          {
+            "x": 120,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "copyInput-checkHeader",
+      "sourceNodeId": "copyInput",
+      "targetNodeId": "checkHeader",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 180,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 120,
+            "y": 120
+          },
+          {
+            "x": 240,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "checkHeader-headerGate",
+      "sourceNodeId": "checkHeader",
+      "targetNodeId": "headerGate",
+      "stepOrder": "3",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 360,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 240,
+            "y": 120
+          },
+          {
+            "x": 480,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "headerGate-checkLines",
+      "sourceNodeId": "headerGate",
+      "targetNodeId": "checkLines",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "校验通过",
+      "expression": "isempty(checkHeader)",
+      "layout": {
+        "labelPoint": {
+          "x": 600,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 480,
+            "y": 120
+          },
+          {
+            "x": 720,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "headerGate-headerError",
+      "sourceNodeId": "headerGate",
+      "targetNodeId": "headerError",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "label": "否则",
+      "expression": "else",
+      "layout": {
+        "labelPoint": {
+          "x": 480,
+          "y": 240
+        },
+        "pointsList": [
+          {
+            "x": 480,
+            "y": 120
+          },
+          {
+            "x": 480,
+            "y": 360
+          }
+        ]
+      }
+    },
+    {
+      "id": "checkLines-lineGate",
+      "sourceNodeId": "checkLines",
+      "targetNodeId": "lineGate",
+      "stepOrder": "6",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 840,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 720,
+            "y": 120
+          },
+          {
+            "x": 960,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "lineGate-mapLines",
+      "sourceNodeId": "lineGate",
+      "targetNodeId": "mapLines",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "校验通过",
+      "expression": "isempty(checkLines)",
+      "layout": {
+        "labelPoint": {
+          "x": 1080,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 960,
+            "y": 120
+          },
+          {
+            "x": 1200,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "lineGate-lineError",
+      "sourceNodeId": "lineGate",
+      "targetNodeId": "lineError",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "label": "否则",
+      "expression": "else",
+      "layout": {
+        "labelPoint": {
+          "x": 960,
+          "y": 240
+        },
+        "pointsList": [
+          {
+            "x": 960,
+            "y": 120
+          },
+          {
+            "x": 960,
+            "y": 360
+          }
+        ]
+      }
+    },
+    {
+      "id": "mapLines-mapHeader",
+      "sourceNodeId": "mapLines",
+      "targetNodeId": "mapHeader",
+      "stepOrder": "9",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 1320,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 1200,
+            "y": 120
+          },
+          {
+            "x": 1440,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "mapHeader-saveRequest",
+      "sourceNodeId": "mapHeader",
+      "targetNodeId": "saveRequest",
+      "stepOrder": "10",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 1560,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 1440,
+            "y": 120
+          },
+          {
+            "x": 1680,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "saveRequest-end",
+      "sourceNodeId": "saveRequest",
+      "targetNodeId": "end",
+      "stepOrder": "11",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 1800,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 1680,
+            "y": 120
+          },
+          {
+            "x": 1920,
+            "y": 120
+          }
+        ]
+      }
+    }
+  ]
+}

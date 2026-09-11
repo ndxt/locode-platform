@@ -7,6 +7,8 @@
 | 文件 | 用途 |
 | --- | --- |
 | [scenario.fixture.json](./scenario.fixture.json) | 两条主业务旅程、8 张合成单据、明细、精确金额、统计快照和非法输入样本 |
+| [oil-outbound-source.json](./oil-outbound-source.json) | 用户确认的油料最小切片范围、原始 DOCX 与段落 hash；不是生成工件或业务签认结果 |
+| [oil-outbound-candidate.ontology.json](./oil-outbound-candidate.ontology.json) | 两对象离线候选，符合现有 canonical Schema；对象/属性/关系均 inferred，无虚构 API 绑定，不代表已保存或发布 |
 | [modeling-inputs.md](./modeling-inputs.md) | 普通业务、已有数据分析的建模输入/输出模板及需求映射 |
 | [run-manifest.template.json](./run-manifest.template.json) | 实际运行的代码、账号、作用域、工件版本和清理清单 |
 | [case-results.template.json](./case-results.template.json) | 32 个技术用例及 4 个外部待办的初始记录，全部 pending |

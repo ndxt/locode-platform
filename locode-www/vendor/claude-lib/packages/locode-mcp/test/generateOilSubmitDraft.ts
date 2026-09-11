@@ -1,0 +1,197 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { validateGatewayApiStaticDocument } from '@shenbi/schema';
+import { gatewayDocumentToBackendFlow } from '../src/gatewayDraft.js';
+
+const root = new URL('../../../../../../', import.meta.url);
+const model = JSON.parse(
+  await readFile(
+    new URL('document/model-design/acceptance/oil-outbound-candidate.ontology.json', root),
+    'utf8',
+  ),
+);
+const decisions = model['x-acceptance-decisions'];
+const header = model.objects.find((item: { id: string }) => item.id === 'outboundRequest');
+if (
+  !header?.key?.source?.tableId ||
+  decisions?.reviewerLogin !== 'UserB' ||
+  decisions.selfReviewAllowed !== false ||
+  decisions.rejectionTerminates !== true ||
+  model['x-generation-scope']?.approvalDoesNotDeductStock !== true ||
+  JSON.stringify(decisions.states) !== JSON.stringify(['draft', 'pending', 'approved', 'rejected'])
+) {
+  throw new Error('Model decisions changed; review the submit projection before regeneration');
+}
+// Environment identity is separate from the business model. Do not infer a userCode from a login name.
+const environment = await readFile(
+  new URL('document/model-design/test-ontplogy-case.md', root),
+  'utf8',
+);
+const reviewer = environment.match(/^\| UserB \| ([A-Za-z0-9_-]+) \|/m)?.[1];
+if (!reviewer)
+  throw new Error('Reviewer binding missing or changed; recheck the real UserB identity');
+const node = (id: string, kind: string, config: Record<string, unknown>, x: number, y = 120) => ({
+  id,
+  kind,
+  label: id,
+  position: { x, y },
+  config,
+});
+const edge = (source: string, sourceHandle: string, target: string, targetHandle: string) => ({
+  id: `${source}-${target}`,
+  source,
+  sourceHandle,
+  target,
+  targetHandle,
+});
+const gate = (id: string, expression: string, x: number) =>
+  node(
+    id,
+    'branch',
+    {
+      conditions: [{ id: 'valid', name: '继续', expression, order: 1 }],
+      elseBranch: true,
+    },
+    x,
+  );
+const error = (id: string, message: string, x: number) =>
+  node(
+    id,
+    'end',
+    {
+      resultType: 'error',
+      returnData: { code: 701, message },
+    },
+    x,
+    360,
+  );
+const document = {
+  id: 'ontOilSubmitV1',
+  name: '提交出库单据审核（未发布草稿）',
+  type: 'api-gateway' as const,
+  meta: {
+    taskType: 'P',
+    routeUrl: '/ontology-test/outbound/submit',
+    requestBodyType: 'json',
+    exitWhenError: true,
+  },
+  nodes: [
+    node('start', 'start', { httpMethod: 'POST', path: '/ontology-test/outbound/submit' }, 0),
+    gate(
+      'inputGate',
+      'isnotempty(__request_body.requestId) && isnotempty(__session_user.userCode)',
+      200,
+    ),
+    error('inputError', '申请标识或登录信息缺失', 200),
+    node(
+      'loadRequest',
+      'query',
+      {
+        tableId: header.key.source.tableId,
+        queryType: 'get',
+        relations: [],
+        isAppendRequestParams: false,
+        queryParams: { requestId: { __type__: 'variable', value: '__request_body.requestId' } },
+      },
+      400,
+    ),
+    gate('existsGate', 'isnotempty(loadRequest)', 600),
+    error('requestError', '申请不存在或不可提交', 600),
+    gate(
+      'ownerGate',
+      `isnotempty(loadRequest.applicantId) && loadRequest.applicantId == __session_user.userCode && loadRequest.applicantId != '${reviewer}' && loadRequest.reviewState == 'draft'`,
+      800,
+    ),
+    error('ownerError', '申请不存在或不可提交', 800),
+    node(
+      'createReview',
+      'create-flow',
+      {
+        flowCode: 'ontOilReviewV1',
+        flowOptId: { __type__: 'variable', value: 'loadRequest.requestId' },
+        flowOptName: { __type__: 'variable', value: 'loadRequest.requestNo' },
+        userCode: { __type__: 'variable', value: '__session_user.userCode' },
+        workTeam: { oilReviewer: reviewer },
+        variables: {
+          requestId: { __type__: 'variable', value: 'loadRequest.requestId' },
+          applicantId: { __type__: 'variable', value: 'loadRequest.applicantId' },
+        },
+      },
+      1000,
+    ),
+    gate('createdGate', 'isnotempty(createReview.flowInstId)', 1200),
+    error('createError', '审核流程未创建，未更新单据状态', 1200),
+    node(
+      'pendingRequest',
+      'map',
+      {
+        data: { __type__: 'variable', value: 'loadRequest' },
+        fieldMap: { requestId: 'requestId', reviewState: "'pending'" },
+      },
+      1400,
+    ),
+    node(
+      'savePending',
+      'update',
+      {
+        tableId: header.key.source.tableId,
+        updateType: 'update',
+        relations: [],
+        data: { __type__: 'variable', value: 'pendingRequest' },
+      },
+      1600,
+    ),
+    node(
+      'end',
+      'end',
+      { resultType: 'data', returnData: { __type__: 'variable', value: 'createReview' } },
+      1800,
+    ),
+  ],
+  edges: [
+    edge('start', 'request', 'inputGate', 'condition'),
+    edge('inputGate', 'else', 'inputError', 'result'),
+    edge('inputGate', 'valid', 'loadRequest', 'params'),
+    edge('loadRequest', 'result', 'existsGate', 'condition'),
+    edge('existsGate', 'else', 'requestError', 'result'),
+    edge('existsGate', 'valid', 'ownerGate', 'condition'),
+    edge('ownerGate', 'else', 'ownerError', 'result'),
+    edge('ownerGate', 'valid', 'createReview', 'params'),
+    edge('createReview', 'flowId', 'createdGate', 'condition'),
+    edge('createdGate', 'else', 'createError', 'result'),
+    edge('createdGate', 'valid', 'pendingRequest', 'input'),
+    edge('pendingRequest', 'output', 'savePending', 'data'),
+    edge('savePending', 'result', 'end', 'result'),
+  ],
+};
+const validation = validateGatewayApiStaticDocument(document);
+if (!validation.ok) throw new Error(JSON.stringify(validation));
+const output = new URL('locode-platform-core/target/ontology-generation/oil-outbound/', root);
+await mkdir(output, { recursive: true });
+await writeFile(new URL('ontOilSubmitV1.api.json', output), JSON.stringify(document, null, 2));
+await writeFile(
+  new URL('submit-draft-report.json', output),
+  JSON.stringify(
+    {
+      validation,
+      runnable: false,
+      backend: gatewayDocumentToBackendFlow(document),
+      trace: {
+        ontologyId: model.ontologyId ?? model.id,
+        objectId: header.id,
+        decision: 'x-acceptance-decisions',
+        reviewerLogin: 'UserB',
+        reviewerUserCode: reviewer,
+      },
+      blockers: [
+        'Flow definition and review page are not registered or published',
+        'Concurrent submission needs a persisted claim/version guard; a read-then-update is insufficient',
+        'Flow database and business resource atomicity/recovery must be verified before publication',
+        'Review result writeback and request/instance binding still need implementation',
+        'API role permission and real two-account execution have not been verified',
+      ],
+    },
+    null,
+    2,
+  ),
+);
+console.log(JSON.stringify({ validation, runnable: false }));

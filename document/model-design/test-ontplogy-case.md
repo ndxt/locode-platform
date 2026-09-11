@@ -1,7 +1,7 @@
 # 本体层研发专用测试环境
 
 > 更新：2026-09-11。继承[平台通用测试环境](../platform/测试环境信息.md)的数据库、Redis、登录接口及服务构建/启停方法。本文负责本体角色、租户应用、需求资料、专用测试命令及历史证据。
-> 资源由用户提供；“已提供”不表示本轮已登录、检查权限或完成验收。保留现有文件名 test-ontplogy-case.md，避免打断引用。
+> 资源由用户提供；最新登录与角色实测见第 15 节。“已提供”与“已验证”分别记录，不代表业务闭环已验收。保留现有文件名 test-ontplogy-case.md，避免打断引用。
 
 ## 1. 当前租户、应用和待补资源
 
@@ -34,7 +34,7 @@ D/A/B/U/M 按主租户 Toftxj8v 准备，O 按另一租户 Txuy9xgj 准备；实
 
 ## 3. testLogin 与就绪核对
 
-当前工作区 AuthController 已列出六个 User 账号，继续使用真实用户名和密码登录。完整构建、重启步骤及接口行为见[平台通用环境](../platform/测试环境信息.md)。本轮只整理文档，未启动新版服务，也未对上述账号做登录验证。
+当前工作区 AuthController 已列出六个 User 账号，继续使用真实用户名和密码登录。完整构建、重启步骤及接口行为见[平台通用环境](../platform/测试环境信息.md)。文档整理时未启动新版服务；随后已使用现有运行服务完成六账号登录和角色范围检查，结果见第 15 节。该检查不证明运行服务已加载所有工作区修改。
 
 逐个账号独立执行：
 
@@ -43,7 +43,7 @@ D/A/B/U/M 按主租户 Toftxj8v 准备，O 按另一租户 Txuy9xgj 准备；实
 3. 记录脱敏 userCode/roleCode/可见应用与状态；禁止在角色间共享 token。U 登录成功是认证成功，随后读取主应用应被拒绝。
 4. 分别验证模型 discover、实例 read、preview/execute。DEV-07 未就绪前，不将接口缺失当成授权用例已通过。
 
-准备状态：六个真实用户名和两个租户/三个应用已提供；userCode、moduleId、roleCode、受派关系和在线连通性待验证。此状态不修改联合用例的 pending 状态。
+准备状态：六账号 userCode、主应用现有模块和两个业务 roleCode 已核对（第 15 节）；实际受派关系、业务 API 权限及无本体回归模块仍待后续准备。联合用例保持 pending，角色准备仅作前置证据。
 
 ## 4. 需求资料与场景选择
 
@@ -240,3 +240,137 @@ Pop-Location
 ```
 
 本轮分别通过 16、1、1 项测试及两个包的类型检查。用例验证设计模式可发现七个只读本体工具，以及非法显式 moduleId 在联网前被拒绝；无需启动后端或连接数据库。类型检查复用当前安装的依赖与构建产物，不替代全工作区构建。真实浏览器 Agent 调用仍在最终集中验收中执行。
+
+## 15. 真实账号与角色准备结果（2026-09-11）
+
+使用 codefan（userCode=Ulu2vldq）的主租户 tenantAdmin 权限，创建并分配两个仅属于 Toftxj8v / TestOnt01 的 S 类应用角色。未授予任何具体业务 API 权限，没有修改其他账号的已有权限。
+
+| 登录名 | 实测 userCode | 主应用权限/本轮变更 |
+| --- | --- | --- |
+| UserD | Uuxbgvbt | 已有 TestOnt01 manager；另有 TestOnt02 developer，保留原配置，不以 D 验证跨应用拒绝 |
+| UserA | Urlk7ejo | 新增“本体验收申请人” Rt1nu6k7tu，重新登录可见 TestOnt01 |
+| UserB | Uscubjwi | 新增“本体验收审批人” Rpw57xz326，重新登录可见 TestOnt01 |
+| UserU | U5qoqkot | 无主应用权限，保持不授权 |
+| UserM | Ugo4divy | 当前无管理组角色和应用权限；仅是备用账号，不据名称认定管理员 |
+| UserO | Uvybypyd | 可在 Txuy9xgj 建立登录会话，当前无应用权限；拒绝主应用访问，不代表已验证本租户应用正向访问 |
+
+主应用已有模块：应用入口 qVf4fHTjSK-Y-rqzIcItBw、通用模块 ijMR5mihToOJWwyoEmzkPA，另外两个内部模块 TestOnt01_files/TestOnt01_flow 保留。当前选通用模块做只读 scope 探测，不写本体或业务数据。D/A/B 返回主应用 scope，U/M/O 拒绝（403），6/6 通过。它验证的是定义入口范围，不是对象实例读权限或业务执行权限。
+
+可复用入口 [prepare-ontology-test-roles.mjs](../platform/scripts/prepare-ontology-test-roles.mjs)：
+
+```powershell
+# 默认只读：分别登录六个账号、盘点角色、检查已有角色分配及 scope 访问
+node document/platform/scripts/prepare-ontology-test-roles.mjs
+# 显式准备：仅补建两个指定角色并分配给 A/B；已有匹配项复用，不授予 API 权限
+node document/platform/scripts/prepare-ontology-test-roles.mjs --apply
+```
+
+脚本读取平台通用账号作为 codefan 管理会话，从本文六账号表读取专用登录凭据；凭据/token 仅在内存使用。角色冲突、scope 校验失败或网络错误停止并输出非零退出码；角色尚未创建时默认盘点可正常返回，但 passed=false，不视为环境已准备。超时写请求先重新盘点角色/分配，不盲目重试；脚本不删除/替换已有权限。
+
+脱敏报告：`locode-platform-core/target/ontology-test-role-preparation.json`（最近一次执行覆盖此文件，需留证时先归档）。首次 --apply 创建并分配成功，随后默认模式重新登录验证通过且 operations=[]，未重复写入。
+
+当前无须用户额外提供资料即可继续 DEV-02。后续再准备本体专用/无本体模块、实际业务工件和任务分配；若要启用 UserM 管理正例或 UserO 本租户应用访问正例，需明确它们的预期授权范围，不能自动授予租户管理员。
+
+## 16. DEV-02 发布前技术检查（开发中，未部署）
+
+新增 `POST /app/ontology/draft/publication-preview/{applicationId}/{moduleId}`，要求开发者/管理员权限。结果包含 kind=publication-precheck、status、contentHash（SHA-256）、draftRevisions、reviewer、diagnostics、requiresWarningConfirmation；warning 需确认时附 confirmationToken。返回 ready 仅表示当前技术检查无阻断，不修改草稿、不记录业务批准、不冻结远程实现。
+
+实际 publish 仍重新合并、校验和检查漂移；确认 token 绑定用户、内容及分组修订，变更后不能复用。候选独立载体、语义确认依据及 staged/approved 持久状态尚未完成。该接口未注册为新 MCP 工具，也未重启部署到现有后台。
+
+```powershell
+mvn -pl locode-platform-core test '-DskipTests=false' '-Dtest=OntologyPublicationPreviewTest,OntologyCloseoutTest,OntologyContextServiceTest,OntologySecurityTest' -B
+```
+
+本轮 22 项通过（其中新增发布预检 4 项），无失败或跳过；覆盖 warning token 兼容、内容/用户/分组变化、inferred 阻断、无写入和访问控制等。不是 HTTP/浏览器新接口验收结果。
+
+## 17. 生成价值切片与上下文更新（2026-09-11）
+
+用户已确认油料场景首轮范围为出库申请单、明细、单据审核和查询，审批通过不扣库存，FIFO/二次校验/库存扣减后续实施。见[生成价值切片](./ontology-generation-first-slice.md)及[原文证据](./acceptance/oil-outbound-source.json)。现有金额 fixture 是独立技术回归，不作为油料数量对账。
+
+full 上下文字段契约修复的后端回归：沿用第 16 节 Maven 命令，23 项通过。新增 required/title/derived/constraints 及可见对象引用的 valueTypes；omittedContractSections 表示仍需额外取得的生成契约。新代码未部署到当前服务，尚无四类生成工件/浏览器对照结果。
+
+候选模型离线校验：
+
+```powershell
+node locode-www/skills/locode-ontology/scripts/validate-ontology-json.mjs document/model-design/acceptance/oil-outbound-candidate.ontology.json --schema document/model-design/ontology-schema-v1.json
+```
+
+本轮结构校验通过，候选仍为 inferred，未写库或发布。新增超长枚举预算用例后，上下文回归 9/9 通过；不等于新 HTTP 接口或真实生成收益验收。
+
+
+## 出库生成切片：本轮更新（2026-09-11）
+
+隔离业务约定见 [首个生成切片 §7](./ontology-generation-first-slice.md)。UserB 固定审核、禁止自审；数量 2 位小数、单位升；取货人与申请人分开。上述规则仅用于隔离验收。
+
+在仓库根目录进入 MCP 包后执行：
+
+```powershell
+Set-Location locode-www/vendor/claude-lib/packages/locode-mcp
+node --import tsx --test test/ontologyPageDraft.test.ts test/ontologyPageReconcile.test.ts test/ontologyTableDraft.test.ts test/ontologyNumericSchema.test.ts
+node --import tsx test/generateOilReviewDrafts.ts
+node --import tsx test/discoverOilResources.ts
+```
+
+第一条执行离线回归；第二条生成页面 JSON 及报告，不登录；第三条使用通用环境文档中的 codefan 真实登录，读取 TestOnt01 工件及表元数据，不读取业务行。需要已启动本地 8080 后台。
+
+`node --import tsx test/prepareOilTableDrafts.ts` 生成本地数据设计计划；加 `--apply` 创建元数据设计草稿。本轮已执行，创建：
+
+| 表 | tableId | 状态 |
+| --- | --- | --- |
+| ont_test_outbound_request | jtZcFDT1SZuZgXm5IBgb0Q | 物理隔离测试表已发布，元数据回读通过 |
+| ont_test_outbound_line | 72JtPaD5Tj6aTTG7kKdTFw | 物理隔离测试表已发布，元数据回读通过 |
+
+资源为实际绑定的 Pczof9e0:H2。脚本遇到同名表会停止，不覆盖既有设计；创建后不要盲目重跑 `--apply`。报告路径是仓库根目录下 `locode-platform-core/target/ontology-generation/oil-outbound/`，不含登录凭证。
+
+当前 MCP 定向回归 31 项通过，后端 schema/context/security/publication/closeout 回归 26 项通过。仍需真实编辑器、DDE 保存/查询/审核、工作流与业务数据核对；本轮未把这些项目标记通过。新增 scale/unit 上下文尚未部署到运行中的后台。
+
+
+已追加执行 `node --import tsx test/prepareOilTableDrafts.ts --publish`：仅接受已登记 tableId、匹配所有权标记、单条新建隔离表 SQL；创建草稿和发布分步执行，不允许组合参数。两张表均已发布，结果见 `table-publish-results.json`。日后应先用默认模式检查现状，不重复发布；脚本不做清理或删除。
+
+`node --import tsx test/generateOilProcessDrafts.ts` 生成查询 DDE/审批流程骨架及 `process-draft-report.json`，只在本地输出，不登录、不保存后端流程、不执行查询。先运行 `generateOilReviewDrafts.ts` 创建输出目录。该骨架通过结构校验，仍缺查询权限/办理页/保存提交审核 API，自审拒绝等业务结果尚待实际验证。
+
+
+## 出库保存链路：当前状态与重跑
+
+本节覆盖此前“未授予 API/仅元数据草稿”的历史状态：两张隔离表已发布，requestLines 关联已登记（5656aMe_Qzu_PBIxOEXJcA）。ontOilSaveV1 已发布，申请人角色 Rt1nu6k7tu 具有该接口权限；审批人角色仍未授予保存权限。创建 DDE 草稿用 UserD（现有 manager），不是 codefan（本应用仅 projectMember）。脚本从本文的账号表读取密码，不在报告中保存密码或 token。
+
+在前述 MCP 包目录执行：
+
+```powershell
+node --import tsx test/generateOilSaveDraft.ts
+node --import tsx test/runOilSaveDraft.ts inspect
+node --import tsx test/runOilSaveDraft.ts verify-applicant
+node --import tsx test/runOilSaveDraft.ts denied
+node --import tsx test/runOilSaveDraft.ts rollback
+```
+
+- generateOilSaveDraft：本地生成保存 DDE、静态校验及后台转换报告；不表示当前部署状态，也不自动改服务端。
+- inspect / verify-applicant：核对当前隔离草稿，回读最近一次 UserA 成功调用的主从记录。
+- denied：分别建立独立 UserB、UserU、匿名会话，验证未授权访问返回 403/401。
+- rollback：以 UserA 调用正式保存 API，使用唯一 AI_TEST_ROLLBACK 标记和超长明细规格，触发存储错误；调用前后检查主从记录均为 0。该模式尝试写入隔离测试数据，不是只读；若失败，应按报告标记核查，脚本不擅自清理。
+- applicant：以 UserA 正式保存一张 2.50 升的新申请；每次执行都会创建新样本，随后 verify-applicant 回读。valid 为 UserD 草稿调试样本，verify 回读该样本。
+- provision 已执行，不重复创建；update 只更新带本轮标记的草稿；enable-applicant 已执行，会发布保存 API 并配置该接口的申请人角色权限，不作为日常回归命令。
+- prepareOilTableDrafts 的 --relation 已执行，重复执行会拒绝同名/同父子关联；日常使用默认模式盘点即可。
+
+保存算子测试使用 `locode-platform-core/src/test/resources/ontology/oil-outbound-save-backend.json`，由 oilSaveGeneration.test.ts 检查它与当前模型生成结果一致。后端定向测试可追加 `OilOutboundGeneratedOperatorsTest`；该测试执行真实 Check/Assignment/Map 算子，不是手写业务规则模拟器。
+
+真实执行结果：UserD 调试保存与 UserA 正式保存均成功，分别回读主从各 1 行；超精度被 701 拒绝；UserB/UserU 为 403，匿名为 401；真实明细存储错误后主从均无残留。尚未执行固定 UserB 的审批闭环及页面交互，不得据此标记整体验收通过。底层数据库错误信息映射仍留待后续修复/验收。
+
+最终定向回归：MCP 32/32、后端 30/30 通过；MCP TypeScript 检查通过。以上统计不包含尚未完成的固定 UserB 审批闭环与页面端到端验收。
+
+### 提交审核投影回归（2026-09-11 续）
+
+在 `locode-www/vendor/claude-lib/packages/locode-mcp` 运行：
+
+```powershell
+node --import tsx test/generateOilSubmitDraft.ts
+node --import tsx --test test/oilSubmitGeneration.test.ts
+```
+
+在仓库根运行：
+
+```powershell
+mvn -pl locode-platform-core '-Dtest=OilOutboundSubmitProjectionTest' '-DskipTests=false' test -B
+```
+
+结果：Node 1/1、Java 4/4 通过。仅生成本地未发布草稿，不登录、不写业务库、不创建流程。Java 使用 `oil-outbound-submit-backend.json` 执行真实 DDE 表达式、参数解析与 Map 算子；Node 确保 fixture 与当前模型生成图一致。并发提交/跨资源一致性/审批回写/办理页仍未实现，报告 runnable=false。界面仍为 M0.1，不能用 Studio 当前展示判断生成和后端联调是否已经完成。

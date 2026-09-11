@@ -1,5 +1,7 @@
 # Locode 业务本体层详细开发计划
 
+> **当前最高优先级（2026-09-11 目标校准）**：按[增强方案 §1.0](./ontology-enhancement-proposal.md)和[生成价值切片 GEN-A～E](./ontology-generation-first-slice.md)推进，提高 Agent 生成数据、页面、DDE API、工作流的需求符合度，并复用平台组件和可视化能力。用户已确认“出库申请单＋明细＋单据审核＋查询”，审核不扣库存。GEN 顺序优先于下文旧 DEV 顺序：先补生成上下文、最小工件生成和可视化修正；通用运行网关、复杂发布/补偿按实际依赖后移。旧任务和安全要求保留，不因后移标完成。
+
 > 测试资源更新（2026-09-11）：[本体专用环境](./test-ontplogy-case.md)已收录用户提供的 UserD/A/B/U/M/O、Toftxj8v 下 TestOnt01/TestOnt02、另一租户 Txuy9xgj 的 P5r46zx8 及油料仓库需求参考；实际 userCode/roleCode、moduleId 和权限仍待核对。通用服务/数据库配置继续由[平台测试环境](../platform/测试环境信息.md)维护，历史试点脚本不能直接作为新应用验收。
 
 > DEV-01 离线输入进展（2026-09-11）：[验收基线包](./acceptance/README.md)已包含普通业务/已有数据建模模板、精确金额及跨日统计 fixture、账号资源清单和 36 条待执行记录；10 项离线校验回归通过。真实账号/资源仍待准备，不计联合验收通过。下一步推进 DEV-02 的候选与确认依据分离及草稿状态契约。
@@ -2515,3 +2517,17 @@ M3-005 更新（2026-09-11）：新增无第三方运行时依赖的 `validate-o
 `summary` 新增可选 offset（默认 0），HTTP、MCP 和浏览器 Runtime 共用同一契约。响应提供 total、returned、hasMore、nextOffset，基于权限过滤后的对象优先、动作随后顺序续读；不提供隐藏元素计数。达到传输预算时按实际返回条数推进，超长单条保留 id/target 并标记 detailsOmitted，避免跳项或无法前进。跨页须保持相同关键词；发布版本或调用者权限发生变化时从第一页重读，当前不提供跨请求快照锁定。
 
 后端上下文与权限 11 项、MCP/Runtime 16 项测试通过，MCP TypeScript 检查通过。本轮尚未重启后端或进行真实 HTTP 分页验收。scope 列表分页及全量解析的容量优化仍未完成，不能据此认定 M3 的全部容量要求已验收。
+
+### DEV-02 首个实现与环境准备（2026-09-11）
+
+- 主租户六账号真实登录已核对，使用 codefan 创建申请/审批两个应用角色并分配给 UserA/UserB；重新登录后主应用 scope 的 D/A/B 正例与 U/M/O 拒绝共 6 项通过。UserD 沿用现有 manager，UserM 仍无管理权，UserO 的本租户应用正向访问仍未验证。资源和角色 ID 见[本体专用环境第 15 节](./test-ontplogy-case.md)。
+- 新增只读 publication-preview：复用现有发布校验、漂移及 warning 确认机制，输出内容 hash、分组修订与 blocked/confirmation-required/ready；不保存草稿、不声称语义批准。发布时重新验证，不使用预检结果替代授权或来源检查。
+- 发布预检/收尾/上下文/安全 22 项回归通过。当前运行服务未部署新预检接口；候选载体、语义确认依据、stage/approve 状态迁移和真实评审界面继续待开发。接口及复现命令见专用环境第 16 节。
+
+### GEN-B 上下文字段契约修复（2026-09-11）
+
+full 上下文保留可见属性的 required/title/derived/constraints，附上该对象可见属性引用的 valueTypes。隐藏属性的枚举、无关枚举及 inferred 枚举定义不返回。新增 omittedContractSections 明确计算公式、动作参数/前置条件/效果、生命周期转换等仍未提供，Agent 不应据缺失字段推断无约束或完整执行规则。
+
+定向后端回归共 23 项通过（上下文 8、安全 4、发布预检 4、收尾 7），无失败或跳过。未重启部署，真实生成工件和对照收益尚未验收。下一步按[生成价值切片](./ontology-generation-first-slice.md) GEN-C 盘点可复用工件、记录未确认规则并生成最小草稿，不继续优先扩展通用运行治理。
+
+补充：已生成 acceptance/oil-outbound-candidate.ontology.json，两个对象及属性/关系保持 inferred，未知实现以待绑定意图记录，不虚构 API ID；canonical Schema 离线校验通过。新增超长枚举预算测试后上下文 9/9 通过，未部署。

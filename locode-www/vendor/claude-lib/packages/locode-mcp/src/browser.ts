@@ -6,3 +6,6 @@ export {
   type LocodeStageRecord,
   type StageRepository,
 } from './stageRepository.js';
+export { generateOntologyPageDrafts, type OntologyPageInput } from './ontologyPageDraft.js';
+export { reconcileOntologyPageDraft } from './ontologyPageReconcile.js';
+export { generateOntologyTableDrafts } from './ontologyTableDraft.js';
